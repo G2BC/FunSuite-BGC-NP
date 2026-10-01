@@ -26,6 +26,8 @@ export const RippPrecursorViewer: React.FC<RippPrecursorViewerProps> = ({ predic
   const cleavageHypothesis = details.cleavage_hypothesis
     ? String(details.cleavage_hypothesis)
     : null;
+  // T115: a region GenBank the search could not read is not "no motif": the search did not run.
+  const searchError = details.source_mode === 'none' && details.error ? String(details.error) : null;
   const hunterMethod = details.ripp_hunter_method
     ? String(details.ripp_hunter_method)
     : null;
@@ -100,7 +102,9 @@ export const RippPrecursorViewer: React.FC<RippPrecursorViewerProps> = ({ predic
             </span>
           ) : (
             <span className="text-slate-600 dark:text-slate-400">
-              No motif supported a leader/core boundary for this cluster.
+              {searchError
+                ? `The precursor search did not run: ${searchError}`
+                : 'No motif supported a leader/core boundary for this cluster.'}
             </span>
           )}
         </div>

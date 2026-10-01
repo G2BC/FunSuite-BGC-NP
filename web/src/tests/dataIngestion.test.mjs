@@ -680,6 +680,57 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.match(dictionary, /\| `structure_completeness` \| `string` \| `complete` or `partial`/);
   });
 
+  // T115: the problems Step 2 records live in free-form metadata dictionaries (no Pydantic field), so
+  // the three places are checked against the code that writes them: stages, keys and raichu_details keys.
+  it('should type and document the Step 2 problems recorded in metadata (T115)', () => {
+    const step2 = fs.readFileSync(
+      path.join(repoRoot, 'src', 'funsuite_bgc_np', 'step2_structure_predictor.py'),
+      'utf-8'
+    );
+    const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+    const labels = fs.readFileSync(path.join(webDir, 'src', 'utils', 'step2Problems.ts'), 'utf-8');
+
+    // The entry's keys are the ones step2_warning() returns.
+    const entry = step2.match(/return \{"stage": stage, "bgc_id": bgc_id, "file": file, "message": message\}/);
+    assert.ok(entry, 'step2_warning() must return {stage, bgc_id, file, message}');
+    assert.deepStrictEqual([...tsInterfaceFields(types, 'Step2Warning')].sort(), ['bgc_id', 'file', 'message', 'stage']);
+    const section = dictionarySection(dictionary, 'Step2Warning');
+    for (const field of ['stage', 'bgc_id', 'file', 'message']) {
+      assert.ok(section.includes(`| \`${field}\` |`), `the dictionary must document ${field}`);
+    }
+    // Every stage the code records is documented and has a label in the web view.
+    const stages = [...new Set([...step2.matchAll(/step2_warning\(\s*"([a-z-]+)"/g)].map((m) => m[1]))].sort();
+    assert.deepStrictEqual(stages, [
+      'antismash-dir',
+      'antismash-gbk',
+      'antismash-json',
+      'raichu-cyclic',
+      'raichu-region',
+      'raichu-structure',
+      'raichu-svg',
+      'region-domains',
+      'ripp-hunter',
+      'ripp-structure',
+      'ripp-svg',
+    ]);
+    for (const stage of stages) {
+      assert.ok(section.includes(`\`${stage}\``), `the dictionary must document the stage ${stage}`);
+      assert.match(labels, new RegExp(`'${stage}': '`), `the web view must label the stage ${stage}`);
+    }
+    // raichu_details keys the views read, and the report/BGC metadata keys, are in the dictionary.
+    const raichuRow = dictionary.split('\n').find((line) => line.startsWith('| `raichu_details` |')) ?? '';
+    for (const key of ['error', 'svg_error', 'cyclic_products_failed', 'region_parse_error']) {
+      assert.ok(raichuRow.includes(`\`${key}\``), `raichu_details.${key} must be documented`);
+      assert.match(types, new RegExp(`\\n {4}${key}\\?: `), `bgc.ts raichu_details must type ${key}`);
+    }
+    const reportSection = dictionarySection(dictionary, 'Step2StructureReport');
+    for (const key of ['raichu_structures_failed', 'step2_warnings', 'step2_warnings_by_stage']) {
+      assert.ok(reportSection.includes(`\`${key}\``), `the report metadata must document ${key}`);
+    }
+    assert.ok(dictionarySection(dictionary, 'TierAStructurePrediction').includes('`step2_warnings`'));
+  });
+
   // T64: `metadata.bigscape` is typed in all three places, like the starfish records.
   it('should type and document the BiG-SCAPE run record and its edges (T64)', () => {
     const models = fs.readFileSync(

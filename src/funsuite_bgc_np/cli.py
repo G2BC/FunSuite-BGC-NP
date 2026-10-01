@@ -3717,9 +3717,13 @@ def main(argv: list[str] | None = None) -> int:
             f"Hypothesising fungal RiPP precursors & assembling linear structures for {gbk_p.name}...",
             log_file=log,
         )
-        from .ripp import predict_ripp_from_genbank
+        from .ripp import RippInputError, predict_ripp_from_genbank
 
-        res = predict_ripp_from_genbank(gbk_p, output_svg_dir=getattr(args, "svg_dir", None))
+        try:
+            res = predict_ripp_from_genbank(gbk_p, output_svg_dir=getattr(args, "svg_dir", None))
+        except RippInputError as exc:  # an unreadable GenBank is the user's input: stop with the reason (T115)
+            reporter.close(ok=False)
+            parser.error(f"cannot read the GenBank file: {exc}")
 
         out_p = getattr(args, "output", None)
         if out_p:

@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import importlib.util
+import sys
 import tempfile
+import types
 from pathlib import Path
 
 import pytest
@@ -17,7 +19,9 @@ from funsuite_bgc_np.ripp import (
     FungalRippPrecursorHunter,
     RaichuUnavailableError,
     RaichuRippRunner,
+    RippInputError,
     predict_ripp_from_genbank,
+    read_genbank_records,
 )
 from funsuite_bgc_np.step2_structure_predictor import Step2StructurePredictor, TractabilityGate
 
@@ -274,3 +278,267 @@ def test_step2_routes_ripp_cluster():
         assert pred.raichu_details.get("is_cyclic") is False
         assert "ripp_family" not in pred.raichu_details
         assert "cleavage_type" not in pred.raichu_details
+
+
+# ==============================================================================
+# T115: no failure is swallowed
+# ==============================================================================
+
+
+def _cut(path: Path, fraction: float) -> Path:
+    """Truncate a GenBank file inside its feature table (Biopython then raises ValueError)."""
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text[: int(len(text) * fraction)], encoding="utf-8")
+    return path
+
+
+def _unreadable_genbanks(tmp_p: Path) -> dict[str, Path]:
+    """Every way a region GenBank can be unreadable: empty, not GenBank, cut, not UTF-8, missing."""
+    cut_dir = tmp_p / "cut"
+    cut_dir.mkdir()
+    (tmp_p / "empty.gbk").write_text("", encoding="utf-8")
+    (tmp_p / "text.gbk").write_text("this is not a GenBank file\n", encoding="utf-8")
+    (tmp_p / "binary.gbk").write_bytes(b"\xff\xfe\x00LOCUS\x80\x81")
+    return {
+        "empty": tmp_p / "empty.gbk",
+        "text": tmp_p / "text.gbk",
+        "cut": _cut(create_synthetic_ripp_genbank(cut_dir), 0.45),
+        "binary": tmp_p / "binary.gbk",
+        "missing": tmp_p / "missing.gbk",
+    }
+
+
+def test_an_unreadable_genbank_raises_naming_the_file_and_the_reason():
+    """T115: Biopython yields no record, without an error, for an empty or non-GenBank file, raises
+    ValueError for a cut one and UnicodeDecodeError (a ValueError) for bytes that are not UTF-8,
+    OSError for a missing path; every one is a RippInputError that names the file."""
+    with tempfile.TemporaryDirectory() as td:
+        bad = _unreadable_genbanks(Path(td))
+        reasons = {}
+        for kind, path in bad.items():
+            for call in (read_genbank_records, FungalRippPrecursorHunter.hunt, FungalRippPrecursorHunter.detect_machinery,
+                         FungalRippPrecursorHunter.extract_candidate_smorfs):
+                with pytest.raises(RippInputError) as excinfo:
+                    call(path)
+                assert path.name in str(excinfo.value)
+                reasons[kind] = str(excinfo.value)
+        assert "no GenBank record" in reasons["empty"] and "no GenBank record" in reasons["text"]
+        assert "ValueError" in reasons["cut"] and "UnicodeDecodeError" in reasons["binary"]
+        assert "FileNotFoundError" in reasons["missing"]
+
+
+def test_a_readable_genbank_is_not_an_input_error():
+    with tempfile.TemporaryDirectory() as td:
+        gbk = create_synthetic_ripp_genbank(Path(td))
+        assert len(read_genbank_records(gbk)) == 1
+        assert FungalRippPrecursorHunter.hunt(gbk)["warnings"] == []
+
+
+def test_the_smorf_scan_names_what_it_skipped():
+    """T115: a codon that is not DNA makes Biopython's translate raise TranslationError (not a
+    ValueError); the ORF is skipped and counted in the hunter's warnings, never dropped silently."""
+    from Bio import SeqIO
+
+    with tempfile.TemporaryDirectory() as td:
+        precursor = "ATGTCAGACATCAACGCCACCCGCCTCGTCCCCGGAGCCACCGCCACCCGCTGGGGCATCGGCTGCAACCCCTGA"  # MSDIN...
+        bad_orf = "ATGAAACCCZZZGGGTTTAAACCCGGGTAA"  # a codon ("ZZZ") that is not IUPAC DNA
+        rec = SeqRecord(Seq("AAAAAAAATTTTTTTTGGGGGGGG" + bad_orf + "CCCCCCCCAAAAAAAA" + precursor + "TTTTTTTTGGGGGGGG"), id="r1", name="r1")
+        rec.annotations["molecule_type"] = "DNA"
+        gbk = Path(td) / "r1.gbk"
+        SeqIO.write([rec], str(gbk), "genbank")
+        res = FungalRippPrecursorHunter.hunt(gbk)
+        assert any("codon that is not DNA" in w and gbk.name in w for w in res["warnings"])
+        # the rest of the scan is unaffected: the real MSDIN precursor is still found
+        assert any(c["sequence"].startswith("MSDIN") for c in res["candidates"])
+
+
+def test_a_record_without_sequence_is_named_and_its_annotated_cds_kept():
+    with tempfile.TemporaryDirectory() as td:
+        path = Path(td) / "noseq.gbk"
+        path.write_text(
+            "LOCUS       noseq                    100 bp    DNA     linear   UNK 01-JAN-1980\n"
+            "FEATURES             Location/Qualifiers\n"
+            "     CDS             1..60\n"
+            '                     /locus_tag="P1"\n'
+            '                     /translation="MSDINATRLVPGATATRWGIGCNP"\n'
+            "ORIGIN\n//\n",
+            encoding="utf-8",
+        )
+        res = FungalRippPrecursorHunter.hunt(path)
+        assert any("has no sequence" in w for w in res["warnings"])
+        assert [c["locus_tag"] for c in res["candidates"]] == ["P1"]
+
+
+def _fake_raichu_modules(monkeypatch, *, ripp_cluster=None, drawer=None, to_smiles=None):
+    """Stand-ins for the three RAIChU/PIKAChU modules ``synthesize_structure`` imports."""
+
+    class Cluster:
+        def __init__(self, *args, **kwargs):
+            if ripp_cluster is not None:
+                raise ripp_cluster
+            self.chain_intermediate = object()
+
+        def make_peptide(self):
+            return None
+
+    class Drawer:
+        def __init__(self, *args, **kwargs):
+            if isinstance(drawer, BaseException):
+                raise drawer
+
+        def draw_structure(self):
+            return None
+
+        def write_svg(self, path):
+            if drawer == "write-nothing":
+                return None
+            Path(path).write_text("<svg/>", encoding="utf-8")
+
+    modules = {
+        "pikachu": types.ModuleType("pikachu"),
+        "pikachu.general": types.ModuleType("pikachu.general"),
+        "raichu": types.ModuleType("raichu"),
+        "raichu.drawing": types.ModuleType("raichu.drawing"),
+        "raichu.drawing.drawer": types.ModuleType("raichu.drawing.drawer"),
+        "raichu.ripp": types.ModuleType("raichu.ripp"),
+    }
+    modules["pikachu.general"].structure_to_smiles = to_smiles or (lambda structure: "NCC(=O)O")
+    modules["raichu.drawing.drawer"].RaichuDrawer = Drawer
+    modules["raichu.ripp"].RiPPCluster = Cluster
+    for name, module in modules.items():
+        monkeypatch.setitem(sys.modules, name, module)
+
+
+def test_a_failing_raichu_assembly_sets_the_error_field(monkeypatch, tmp_path):
+    """T115: RAIChU raises ValueError, RuntimeError and, for input conditions, a bare Exception, so the
+    catch stays broad; it records the type and message in ``error`` and the SMILES stays null."""
+    _fake_raichu_modules(monkeypatch, ripp_cluster=RuntimeError("Could not release chain"))
+    res = RaichuRippRunner.synthesize_structure(core_peptide="RWGIGCNP", output_svg_path=tmp_path / "x.svg")
+    assert res["error"] == "RuntimeError: Could not release chain"
+    assert res["smiles"] is None and res["svg_path"] is None and res["svg_error"] is None
+
+
+@pytest.mark.parametrize(
+    ("drawer", "reason"),
+    [(ValueError("no coordinates"), "ValueError: no coordinates"), ("write-nothing", "RAIChU wrote no SVG")],
+)
+def test_a_failing_svg_draw_sets_svg_error_and_keeps_the_smiles(monkeypatch, tmp_path, drawer, reason):
+    _fake_raichu_modules(monkeypatch, drawer=drawer)
+    res = RaichuRippRunner.synthesize_structure(core_peptide="RWGIGCNP", output_svg_path=tmp_path / "x.svg")
+    assert res["smiles"] == "NCC(=O)O" and res["error"] is None
+    assert res["svg_path"] is None and reason in res["svg_error"]
+
+
+def test_a_drawn_svg_has_no_svg_error(monkeypatch, tmp_path):
+    _fake_raichu_modules(monkeypatch)
+    res = RaichuRippRunner.synthesize_structure(core_peptide="RWGIGCNP", output_svg_path=tmp_path / "x.svg")
+    assert res["svg_path"] == str(tmp_path / "x.svg") and res["svg_error"] is None and res["error"] is None
+
+
+def test_the_facade_reports_a_failed_assembly_instead_of_success(monkeypatch):
+    with tempfile.TemporaryDirectory() as td:
+        gbk = create_synthetic_ripp_genbank(Path(td))
+        _fake_raichu_modules(monkeypatch, ripp_cluster=ValueError("bad residue"))
+        res = predict_ripp_from_genbank(gbk)
+        assert res["status"] != "Success" and res["error"] == "ValueError: bad residue" and res["smiles"] is None
+        assert res["core_peptide"] == "RWGIGCNP"  # the hypothesis is still reported
+
+
+def test_funsuite_ripp_stops_with_the_reason_on_an_unreadable_genbank(tmp_path, capsys):
+    from funsuite_bgc_np.cli import main
+
+    empty = tmp_path / "empty.gbk"
+    empty.write_text("", encoding="utf-8")
+    with pytest.raises(SystemExit) as excinfo:
+        main(["ripp", str(empty), "--log-dir", str(tmp_path / "logs")])
+    assert excinfo.value.code == 2
+    assert "cannot read the GenBank file" in capsys.readouterr().err
+
+
+def _ripp_bgc() -> ConsolidatedBGC:
+    from funsuite_bgc_np.consolidation.models import MobilomeContext
+
+    return ConsolidatedBGC(
+        consolidated_id="BGC_RIPP_001",
+        scaffold="test_ripp_scaffold",
+        max_start=1,
+        max_end=1000,
+        consensus_tier="High",
+        consensus_class="RiPP",
+        genes=[],
+        tool_predictions=[],
+        mobilome=MobilomeContext(is_starship_linked=False),
+    )
+
+
+class TestStep2RecordsRippFailures:
+    """T115: a RiPP BGC whose precursor search or structure failed still has a prediction, and it says why."""
+
+    def test_an_unreadable_region_genbank_is_recorded_on_the_bgc_and_in_the_predictor(self, tmp_path):
+        (tmp_path / "test_ripp_scaffold.region001.gbk").write_text("", encoding="utf-8")
+        predictor = Step2StructurePredictor(tools=[])
+        pred = predictor.predict_bgc(_ripp_bgc(), antismash_dir=tmp_path, skip_bgc_map=True)
+
+        assert pred.tractability_tier == "Tier A" and pred.status == TractabilityGate.STATUS_RIPP  # never dropped
+        assert pred.predicted_structure_smiles is None and pred.method is None
+        assert pred.raichu_details["source_mode"] == "none"
+        assert "test_ripp_scaffold.region001.gbk: no GenBank record" in pred.raichu_details["error"]
+        (warning,) = pred.metadata["step2_warnings"]
+        assert warning["stage"] == "ripp-hunter" and warning["bgc_id"] == "BGC_RIPP_001"
+        assert warning["file"] == "test_ripp_scaffold.region001.gbk" and "could not be read" in warning["message"]
+        assert predictor.step2_warnings == [warning]
+        # the hunter did run (and failed): the record says so instead of crediting an engine that did not
+        assert pred.metadata["engine"] == "ripp_hunter_raichu"
+
+    def test_a_failing_ripp_structure_sets_the_error_field_and_keeps_the_hypothesis(self, tmp_path, monkeypatch):
+        create_synthetic_ripp_genbank(tmp_path)
+        monkeypatch.setattr(
+            RaichuRippRunner,
+            "synthesize_structure",
+            staticmethod(lambda **kwargs: {"smiles": None, "svg_path": None, "error": "RuntimeError: boom", "svg_error": None}),
+        )
+        predictor = Step2StructurePredictor(tools=[])
+        pred = predictor.predict_bgc(_ripp_bgc(), antismash_dir=tmp_path, skip_bgc_map=True)
+
+        assert pred.predicted_structure_smiles is None and pred.method is None
+        assert pred.raichu_details["error"] == "RuntimeError: boom"
+        assert pred.raichu_details["core_peptide"] == "RWGIGCNP"  # the FunSuite hypothesis is still reported
+        (warning,) = pred.metadata["step2_warnings"]
+        assert warning["stage"] == "ripp-structure" and "RuntimeError: boom" in warning["message"]
+        assert predictor.step2_warnings == [warning]
+
+    def test_a_failing_ripp_svg_keeps_the_smiles(self, tmp_path, monkeypatch):
+        create_synthetic_ripp_genbank(tmp_path)
+        monkeypatch.setattr(
+            RaichuRippRunner,
+            "synthesize_structure",
+            staticmethod(
+                lambda **kwargs: {"smiles": "NCC(=O)O", "svg_path": None, "error": None, "svg_error": "ValueError: no coordinates"}
+            ),
+        )
+        pred = Step2StructurePredictor(tools=[]).predict_bgc(_ripp_bgc(), antismash_dir=tmp_path, skip_bgc_map=True)
+        assert pred.predicted_structure_smiles == "NCC(=O)O" and pred.raichu_product_svg is None
+        assert pred.raichu_details["svg_error"] == "ValueError: no coordinates" and "error" not in pred.raichu_details
+        assert [w["stage"] for w in pred.metadata["step2_warnings"]] == ["ripp-svg"]
+
+    def test_a_missing_raichu_still_stops_the_run(self, tmp_path, monkeypatch):
+        create_synthetic_ripp_genbank(tmp_path)
+
+        def unavailable(**kwargs):
+            raise RaichuUnavailableError("RAIChU/PIKAChU are not importable (funsuite setup)")
+
+        monkeypatch.setattr(RaichuRippRunner, "synthesize_structure", staticmethod(unavailable))
+        with pytest.raises(RaichuUnavailableError):
+            Step2StructurePredictor(tools=[]).predict_bgc(_ripp_bgc(), antismash_dir=tmp_path, skip_bgc_map=True)
+
+    def test_a_readable_region_records_nothing(self, tmp_path, monkeypatch):
+        create_synthetic_ripp_genbank(tmp_path)
+        monkeypatch.setattr(
+            RaichuRippRunner,
+            "synthesize_structure",
+            staticmethod(lambda **kwargs: {"smiles": "NCC(=O)O", "svg_path": None, "error": None, "svg_error": None}),
+        )
+        predictor = Step2StructurePredictor(tools=[])
+        pred = predictor.predict_bgc(_ripp_bgc(), antismash_dir=tmp_path, skip_bgc_map=True)
+        assert "step2_warnings" not in pred.metadata and predictor.step2_warnings == []
+        assert pred.raichu_details["source_mode"] == "fungal_ripp_hunter" and "error" not in pred.raichu_details

@@ -704,6 +704,58 @@ def test_step2_cards_name_the_partial_structures_and_do_not_count_them_as_scored
     )
 
 
+def test_step2_cards_count_the_recorded_failures():
+    """T115: the RAIChU and RiPP cards say how many failures the report recorded, and RAIChU failing on
+    every BGC it was given is a failed card, not a completed one with 0 structures."""
+    jm = JobManager()
+    jm.create_job(job_id="j", sample_name=SAMPLE, input_path="in", output_dir="out")
+
+    def report(predictions, **metadata):
+        return pipeline_runner.Step2StructureReport.model_validate(
+            {
+                "sample_id": SAMPLE,
+                "created_at": "2026-09-30T00:00:00+00:00",
+                "total_bgcs": len(predictions),
+                "tier_a_eligible_count": len(predictions),
+                "tier_a_bypassed_count": 0,
+                "predictions": predictions,
+                "metadata": {"bgc_map_skipped": True, "bgc_map_warnings": [], **metadata},
+            }
+        )
+
+    ripp = {"bgc_id": "R", "consensus_class": "RiPP", "status": "ok", "metadata": {"engine": "ripp_hunter_raichu"}}
+    drawn = {"bgc_id": "A", "consensus_class": "NRPS", "status": "ok", "predicted_structure_smiles": "NCC(=O)O"}
+    pipeline_runner._report_step2_status(
+        jm,
+        "j",
+        report(
+            [drawn, ripp],
+            raichu_structures_failed=1,
+            step2_warnings_by_stage={"antismash-json": 1, "raichu-svg": 2, "ripp-hunter": 1},
+        ),
+        Path("r.json"),
+        Path("t.tsv"),
+        Path("svg"),
+    )
+    cards = _cards(jm.get_job("j"))
+    assert cards["raichu"][0] == "completed"  # one structure was drawn
+    assert "; RAIChU failed on 1 BGC(s)" in cards["raichu"][1]
+    assert "3 warning(s) in metadata.step2_warnings (antismash-json 1, raichu-svg 2)" in cards["raichu"][1]
+    assert cards["ripp"][:2] == (
+        "completed",
+        "0 of 1 RiPP BGC(s) searched gave a core peptide hypothesis; 1 warning(s) in metadata.step2_warnings (ripp-hunter 1)",
+    )
+
+    failed = {"bgc_id": "B", "consensus_class": "NRPS", "status": "ok", "raichu_details": {"error": "RuntimeError: boom"}}
+    pipeline_runner._report_step2_status(
+        jm, "j", report([failed], raichu_structures_failed=1), Path("r.json"), Path("t.tsv"), Path("svg")
+    )
+    assert _cards(jm.get_job("j"))["raichu"][:2] == (
+        "failed",
+        "0 SMILES and 0 product SVG(s) for 1 Tier A BGC(s); RAIChU failed on 1 BGC(s)",
+    )
+
+
 def test_step3_and_step4_cards_say_a_fragment_was_withheld_and_nothing_was_sent():
     jm = JobManager()
     jm.create_job(job_id="j", sample_name=SAMPLE, input_path="in", output_dir="out")

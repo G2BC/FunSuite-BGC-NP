@@ -255,6 +255,20 @@ export interface StructureCompleteness {
   method: MethodLabel;
 }
 
+// One problem Step 2 recorded instead of logging it at DEBUG (T115): `metadata.step2_warnings` of a
+// Step 2 prediction lists the ones that concern that BGC (the report's own `metadata.step2_warnings`
+// lists every one once). `stage` names what failed: antismash-gbk, antismash-json, antismash-dir,
+// region-domains, raichu-region, raichu-structure, raichu-cyclic, raichu-svg, ripp-hunter,
+// ripp-structure or ripp-svg. `bgc_id` is null in the report's list for a problem of a sample-wide
+// file; `file` is the file it is about, when there is one. Absent on BGCs without a problem and on
+// reports older than T115 (their `raichu_details.error` / `region_parse_error` are still shown).
+export interface Step2Warning {
+  stage: string;
+  bgc_id?: string | null;
+  file?: string | null;
+  message: string;
+}
+
 export interface TierAStructurePrediction {
   bgc_id: string;
   consensus_class: string;
@@ -279,6 +293,16 @@ export interface TierAStructurePrediction {
     region_file?: string | null;
     /** Why RAIChU could not parse that region file, when it fell back to the synthetic path. */
     region_parse_error?: string | null;
+    /**
+     * Why this BGC has no structure: the RAIChU assembly raised ("<type>: <message>"), nothing could be
+     * assembled ("no collinear module ..."), or, for a RiPP, its region GenBank could not be read
+     * (`source_mode` "none").
+     */
+    error?: string | null;
+    /** Which diagram RAIChU did not draw and why (T115); the SMILES is kept. */
+    svg_error?: string | null;
+    /** The reasons of the cyclic products that could not be written as SMILES (T115). */
+    cyclic_products_failed?: string[];
     cyclisation_type?: string;
     modules_count?: number;
     cyclic_products_count?: number;

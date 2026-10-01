@@ -18,6 +18,7 @@ import {
   chamoisState,
   chamoisStateCounts,
 } from '../utils/chamois.ts';
+import { step2Problems, STEP2_STAGE_LABELS } from '../utils/step2Problems.ts';
 import {
   bgcPartialStructure,
   countPartialStructures,
@@ -1732,5 +1733,65 @@ describe('a SMILES with a wildcard atom is a partial structure: flagged, kept, n
     assert.match(about, /A partial structure \(a SMILES with a wildcard atom for an unassigned module\) is never sent: the fields stay null/);
     assert.match(about, /A partial structure \(a wildcard atom\) is never sent, even when Deep-PK is requested/);
     assert.match(read('pages/HelpPage.tsx'), /is shown as a partial fragment and is not scored, classified or sent to any service/);
+  });
+});
+
+
+describe('Step 2 says what it could not read, parse or draw for a BGC instead of hiding it (T115)', () => {
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+
+  it('lists the recorded warnings, then the raichu_details reasons no warning already says', () => {
+    assert.deepStrictEqual(step2Problems(null), []);
+    assert.deepStrictEqual(step2Problems({ metadata: {}, raichu_details: {} }), []);
+    // New report: each warning once, labelled; the details that repeat a warning are not listed twice.
+    const recorded = {
+      metadata: {
+        step2_warnings: [
+          { stage: 'antismash-json', bgc_id: 'B', file: 'x.json', message: 'antiSMASH JSON x.json could not be read (JSONDecodeError: cut)' },
+          { stage: 'raichu-svg', bgc_id: 'B', message: 'product SVG: ValueError: no coordinates; the SMILES is kept' },
+          { stage: 'not-a-known-stage', message: 'kept as written' },
+          { stage: 'raichu-svg', message: '   ' },
+          null,
+        ],
+      },
+      raichu_details: { svg_error: 'product SVG: ValueError: no coordinates', error: 'no collinear module could be assembled' },
+    };
+    const problems = step2Problems(recorded);
+    assert.deepStrictEqual(
+      problems.map((p) => [p.stage, p.label, p.file]),
+      [
+        ['antismash-json', 'antiSMASH JSON', 'x.json'],
+        ['raichu-svg', 'RAIChU diagram', null],
+        ['not-a-known-stage', 'not-a-known-stage', null],
+        ['raichu-structure', 'RAIChU structure', null],
+      ]
+    );
+    assert.strictEqual(problems[3].message, 'no collinear module could be assembled');
+    // Older report: only the details exist, and they are still shown as written.
+    const older = step2Problems({ raichu_details: { region_parse_error: 'ValueError: cut', error: 'RuntimeError: boom' } });
+    assert.deepStrictEqual(older.map((p) => [p.stage, p.message]), [
+      ['raichu-region', 'ValueError: cut'],
+      ['raichu-structure', 'RuntimeError: boom'],
+    ]);
+    // Nothing is invented for a clean BGC, and every label is a word, not the raw stage.
+    assert.deepStrictEqual(step2Problems({ raichu_details: { source_mode: 'antismash_region', error: null, svg_error: '' } }), []);
+    for (const [stage, label] of Object.entries(STEP2_STAGE_LABELS)) assert.notStrictEqual(label, stage);
+  });
+
+  it('draws a dual-theme note above the structure and says the RiPP search did not run when it did not', () => {
+    const notice = read('components/common/Step2Problems.tsx');
+    assert.match(notice, /if \(problems.length === 0\) return null;/);
+    assert.match(notice, /role="note"/);
+    assert.match(notice, /border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950\/30/);
+    assert.match(notice, /text-amber-900 dark:text-amber-200/);
+    assert.doesNotMatch(notice, /<button/);
+    const viewer = read('components/structure/ChemicalStructureViewer.tsx');
+    assert.match(viewer, /const problems = step2Problems\(prediction\);/);
+    assert.match(viewer, /<Step2ProblemsNotice problems=\{problems\} \/>/);
+    const ripp = read('components/structure/RippPrecursorViewer.tsx');
+    assert.match(ripp, /details\.source_mode === 'none' && details\.error/);
+    assert.match(ripp, /The precursor search did not run: /);
+    // The generic empty text stays for the real "no motif" outcome.
+    assert.match(ripp, /No motif supported a leader\/core boundary for this cluster\./);
   });
 });

@@ -74,6 +74,7 @@ import logging
 import os
 import re
 from abc import ABC, abstractmethod
+from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -81,6 +82,8 @@ from importlib import metadata as importlib_metadata
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, ClassVar
+
+from Bio import SeqIO
 
 from .bgc_mac_map import ESM_BATCHING_LENGTH_SORTED, METHOD_BGC_MAP
 from .consolidation.models import (
@@ -112,7 +115,7 @@ from .maspr import (
     missing_maspr_assets,
 )
 from .reporting import TimeLimit
-from .ripp import RaichuUnavailableError
+from .ripp import RaichuUnavailableError, RippInputError
 from .structure_completeness import (
     CONSUMER_BGC_MAP,
     TOOLKIT_PIKACHU,
@@ -215,6 +218,43 @@ class TractabilityGate:
 # ==============================================================================
 
 
+
+def step2_warning(
+    stage: str, message: str, *, bgc_id: str | None = None, file: str | None = None, log: bool = True
+) -> dict[str, Any]:
+    """One recorded Step 2 problem, logged at WARNING (T115); the caller stores the returned entry.
+
+    A failure that leaves a prediction incomplete is never a debug line: the entry goes to the
+    affected BGC's ``metadata.step2_warnings`` and to the report's ``metadata.step2_warnings``.
+    ``stage`` names what failed (``antismash-gbk``, ``antismash-json``, ``region-domains``,
+    ``raichu-region``, ``raichu-structure``, ``raichu-cyclic``, ``raichu-svg``, ``ripp-hunter``,
+    ``ripp-structure``, ``ripp-svg``). ``log=False`` when the raising module already logged it.
+    """
+    if log:
+        logger.warning("%s%s", f"{bgc_id}: " if bgc_id else "", message)
+    return {"stage": stage, "bgc_id": bgc_id, "file": file, "message": message}
+
+
+def error_text(exc: BaseException) -> str:
+    """``"<type>: <message>"``: the form every recorded failure takes (an empty message stays informative)."""
+    return f"{type(exc).__name__}: {exc}"
+
+
+class AntiSmashHarvest(dict[str, list[dict[str, Any]]]):
+    """The ``{locus_tag: [domain dict]}`` of :meth:`AntiSmashHarvester.harvest_domains`, plus its problems.
+
+    A plain dict for every consumer. ``problems`` lists each antiSMASH file that could not be read
+    (:func:`step2_warning` entries, stage ``antismash-gbk`` or ``antismash-json``, ``file`` = its name;
+    ``antismash-dir`` when the named directory does not exist),
+    so the caller records them where the reader of the report sees them instead of in a debug line.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.problems: list[dict[str, Any]] = []
+
+
+
 class AntiSmashHarvester:
     """Automated harvester for antiSMASH NRPS/PKS catalytic domain predictions.
 
@@ -228,7 +268,7 @@ class AntiSmashHarvester:
     @staticmethod
     def harvest_domains(
         antismash_dir: Path | str | None,
-    ) -> dict[str, list[dict[str, Any]]]:
+    ) -> AntiSmashHarvest:
         """Harvest catalytic A and AT domain features from an antiSMASH output directory.
 
         Args:
@@ -236,15 +276,26 @@ class AntiSmashHarvester:
 
         Returns:
             Dictionary mapping locus_tag to lists of extracted domain dictionaries,
-            ordered collinearly by genomic start position.
+            ordered collinearly by genomic start position. Its ``problems`` attribute lists every
+            antiSMASH file that could not be read (``OSError``, malformed content, an empty file),
+            each already logged at WARNING; the harvest goes on with the files that can be read.
         """
+        harvest = AntiSmashHarvest()
         if not antismash_dir:
-            return {}
+            return harvest
 
         p = Path(antismash_dir).expanduser().resolve()
         if not p.is_dir():
-            logger.debug("antiSMASH directory not found: %s", p)
-            return {}
+            # A directory the caller named (Step 2 auto-detects one only when it exists).
+            harvest.problems.append(
+                step2_warning(
+                    "antismash-dir",
+                    f"antiSMASH directory {p} does not exist, so no antiSMASH domain call, coordinate "
+                    "or protein sequence was harvested",
+                    file=p.name,
+                )
+            )
+            return harvest
 
         # 1. Parse GenBank files for exact domain coordinates and translations
         gbk_files = list(p.glob("*genomic.gbk")) or list(p.glob("*.gbk"))
@@ -254,57 +305,70 @@ class AntiSmashHarvester:
         # in Step 2 has access to it once the GenBank is closed.
         cds_proteins: dict[str, str] = {}
 
-        try:
-            from Bio import SeqIO
-
-            for gf in gbk_files:
-                try:
-                    for rec in SeqIO.parse(gf, "genbank"):
-                        for feat in rec.features:
-                            if feat.type == "CDS":
-                                cds_locus = feat.qualifiers.get("locus_tag", [""])[0]
-                                cds_translation = feat.qualifiers.get("translation", [""])[0]
-                                if cds_locus and cds_translation:
-                                    cds_proteins[cds_locus] = cds_translation
-                            elif feat.type == "aSDomain":
-                                did = feat.qualifiers.get("domain_id", [""])[0]
-                                if not did:
-                                    continue
-                                gbk_domains[did] = {
-                                    # 1-based inclusive (FunSuite contract); Biopython
-                                    # is 0-based half-open
-                                    "start": int(feat.location.start) + 1,
-                                    "end": int(feat.location.end),
-                                    "strand": int(feat.location.strand),
-                                    "translation": feat.qualifiers.get(
-                                        "translation", [""]
-                                    )[0],
-                                    "locus_tag": feat.qualifiers.get(
-                                        "locus_tag", [""]
-                                    )[0],
-                                    "score": (
-                                        float(feat.qualifiers.get("score", [0])[0])
-                                        if feat.qualifiers.get("score")
-                                        else None
-                                    ),
-                                    "evalue": feat.qualifiers.get("evalue", [""])[0],
-                                }
-                except Exception as gbk_err:
-                    logger.debug("Error reading antiSMASH GBK file %s: %s", gf, gbk_err)
-        except ImportError:
-            logger.debug("BioPython not available; relying on antiSMASH JSON records.")
+        for gf in gbk_files:
+            records_read = 0
+            try:
+                for rec in SeqIO.parse(gf, "genbank"):
+                    records_read += 1
+                    for feat in rec.features:
+                        if feat.type == "CDS":
+                            cds_locus = feat.qualifiers.get("locus_tag", [""])[0]
+                            cds_translation = feat.qualifiers.get("translation", [""])[0]
+                            if cds_locus and cds_translation:
+                                cds_proteins[cds_locus] = cds_translation
+                        elif feat.type == "aSDomain":
+                            did = feat.qualifiers.get("domain_id", [""])[0]
+                            if not did:
+                                continue
+                            if feat.location.strand is None:  # an aSDomain joined across both strands
+                                raise ValueError(f"aSDomain {did} has no single strand")
+                            gbk_domains[did] = {
+                                # 1-based inclusive (FunSuite contract); Biopython
+                                # is 0-based half-open
+                                "start": int(feat.location.start) + 1,
+                                "end": int(feat.location.end),
+                                "strand": int(feat.location.strand),
+                                "translation": feat.qualifiers.get(
+                                    "translation", [""]
+                                )[0],
+                                "locus_tag": feat.qualifiers.get(
+                                    "locus_tag", [""]
+                                )[0],
+                                "score": (
+                                    float(feat.qualifiers.get("score", [0])[0])
+                                    if feat.qualifiers.get("score")
+                                    else None
+                                ),
+                                "evalue": feat.qualifiers.get("evalue", [""])[0],
+                            }
+                if not records_read:  # Biopython yields no record, and no error, for an empty file
+                    raise ValueError("no GenBank record found (empty or not a GenBank file)")
+            except (OSError, ValueError) as exc:
+                # SeqIO raises OSError (missing or unreadable file) or ValueError (a file cut inside
+                # its feature table, bytes that are not UTF-8: UnicodeDecodeError, a score that is
+                # not a number); anything else is a bug and propagates.
+                harvest.problems.append(
+                    step2_warning(
+                        "antismash-gbk",
+                        f"antiSMASH GenBank {gf.name} could not be read ({error_text(exc)}); reading "
+                        "of the file stopped there, so the domain coordinates and protein sequences "
+                        "it holds are missing",
+                        file=gf.name,
+                    )
+                )
 
         # 2. Parse antiSMASH JSON for nrps_pks module predictions
         json_files = list(p.glob("*genomic.json")) or list(p.glob("*.json"))
-        domains_by_locus: dict[str, list[dict[str, Any]]] = {}
+        domains_by_locus = harvest
 
         for jf in json_files:
             try:
                 with open(jf, "r", encoding="utf-8") as f:
                     data = json.load(f)
+                if not isinstance(data, dict) or not isinstance(data.get("records"), list):
+                    raise ValueError("not an antiSMASH result: no top-level 'records' list")
 
-                records = data.get("records", [])
-                for rec in records:
+                for rec in data["records"]:
                     nrps_pks = rec.get("modules", {}).get(
                         "antismash.modules.nrps_pks", {}
                     )
@@ -438,8 +502,19 @@ class AntiSmashHarvester:
                             }
                             domains_by_locus.setdefault(locus, []).append(entry)
 
-            except Exception as json_err:
-                logger.debug("Error parsing antiSMASH JSON file %s: %s", jf, json_err)
+            except (OSError, ValueError) as exc:
+                # json.load raises json.JSONDecodeError or UnicodeDecodeError (both ValueError) for
+                # a truncated or non-UTF-8 file and OSError for an unreadable one; a score that is
+                # not a number is a ValueError too. A layout antiSMASH never writes (AttributeError,
+                # KeyError, TypeError) is not classed as "no data": it propagates.
+                domains_by_locus.problems.append(
+                    step2_warning(
+                        "antismash-json",
+                        f"antiSMASH JSON {jf.name} could not be read ({error_text(exc)}); the "
+                        "NRPS/PKS domain predictions it holds are missing",
+                        file=jf.name,
+                    )
+                )
 
         # Order domains per locus as the protein reads them (strand-aware)
         for locus in domains_by_locus:
@@ -1743,7 +1818,8 @@ def predict_sample_with_maspr(
         "created_at": datetime.now(timezone.utc).isoformat(),
         "predictions": rows,
         "uncalled": uncalled,
-        "warnings": list(runner.warnings),
+        # antiSMASH files that could not be read (T115) come first: they are why domains may be missing
+        "warnings": [*getattr(antismash_data, "problems", []), *runner.warnings],
     }
     if output_path:
         out_p = Path(output_path).expanduser().resolve()
@@ -2279,6 +2355,14 @@ class RaichuRunner:
         RAIChU's ``KRDomainSubtype`` is wired here, so RAIChU applies its own default
         rather than a guessed subtype. Coordinates are 1-based inclusive and each record
         carries its ``strand`` so it can be placed in protein order.
+
+        No file (``None`` or a path that is not a file) gives no domain, as before. A file that
+        exists and cannot be read raises (T115): the caller records it with its reason.
+
+        Raises:
+            OSError: the file cannot be read.
+            ValueError: the file is cut inside its feature table, is not UTF-8, or holds no GenBank
+                record (``SeqIO.parse`` yields none, without an error, for an empty file).
         """
         if not region_gbk:
             return []
@@ -2286,37 +2370,31 @@ class RaichuRunner:
         if not gbk_path.is_file():
             return []
 
-        try:
-            from Bio import SeqIO
-        except ImportError:  # pragma: no cover - biopython is a hard dependency
-            logger.debug("BioPython unavailable; cannot harvest module domains.")
-            return []
-
         harvested: list[dict[str, Any]] = []
-        try:
-            for rec in SeqIO.parse(str(gbk_path), "genbank"):
-                for feat in rec.features:
-                    if feat.type != "aSDomain":
-                        continue
-                    as_name = feat.qualifiers.get("aSDomain", [""])[0]
-                    raichu_type = cls.ANTISMASH_MODULE_DOMAINS.get(as_name)
-                    if not raichu_type:
-                        continue
-                    harvested.append(
-                        {
-                            "domain_id": feat.qualifiers.get("domain_id", [""])[0],
-                            "locus_tag": feat.qualifiers.get("locus_tag", [""])[0],
-                            "domain_type": raichu_type,
-                            "antismash_domain": as_name,
-                            # 1-based inclusive, matching the FunSuite coordinate contract
-                            "start": int(feat.location.start) + 1,
-                            "end": int(feat.location.end),
-                            "strand": int(feat.location.strand or 1),
-                        }
-                    )
-        except Exception as exc:
-            logger.debug("Could not read aSDomain features from %s: %s", gbk_path, exc)
-            return []
+        records_read = 0
+        for rec in SeqIO.parse(str(gbk_path), "genbank"):
+            records_read += 1
+            for feat in rec.features:
+                if feat.type != "aSDomain":
+                    continue
+                as_name = feat.qualifiers.get("aSDomain", [""])[0]
+                raichu_type = cls.ANTISMASH_MODULE_DOMAINS.get(as_name)
+                if not raichu_type:
+                    continue
+                harvested.append(
+                    {
+                        "domain_id": feat.qualifiers.get("domain_id", [""])[0],
+                        "locus_tag": feat.qualifiers.get("locus_tag", [""])[0],
+                        "domain_type": raichu_type,
+                        "antismash_domain": as_name,
+                        # 1-based inclusive, matching the FunSuite coordinate contract
+                        "start": int(feat.location.start) + 1,
+                        "end": int(feat.location.end),
+                        "strand": int(feat.location.strand or 1),
+                    }
+                )
+        if not records_read:
+            raise ValueError("no GenBank record found (empty or not a GenBank file)")
 
         return order_domain_dicts(harvested)
 
@@ -2549,11 +2627,25 @@ class RaichuRunner:
     ) -> dict[str, Any]:
         """Assemble the collinear product with RAIChU and render its SVG diagrams.
 
+        Every failure of the RAIChU/PIKAChU calls is recorded, never swallowed (T115): the result's
+        ``warnings`` holds one :func:`step2_warning` entry per problem (already logged at WARNING),
+        and ``details`` carries the reason where it belongs: ``region_parse_error`` (the region
+        file RAIChU could not parse; the structure then comes from the harvested domains),
+        ``error`` (no structure: the assembly failed, or nothing could be assembled),
+        ``cyclic_products_failed`` (the reasons of the cyclic products that did not serialise) and
+        ``svg_error`` (a diagram that was not drawn; the SMILES is kept).
+
+        RAIChU and PIKAChU have no exception contract (raichu 1.0.2 and pikachu-chem 1.1.6 raise
+        ``ValueError``, ``RuntimeError``, ``StructureError``, ``DrawingError`` and, for input
+        conditions such as a region with no module, a bare ``Exception``), so the catches around
+        their calls stay broad; each one records the type and message it caught.
+
         Raises:
             RaichuUnavailableError: RAIChU / PIKAChU are not installed.
         """
         api = _require_raichu()
 
+        warnings: list[dict[str, Any]] = []
         result: dict[str, Any] = {
             "smiles": None,
             "linear_smiles": None,
@@ -2561,6 +2653,7 @@ class RaichuRunner:
             "pathway_svg": None,
             "product_svg": None,
             "details": {},
+            "warnings": warnings,
         }
 
         build: _ClusterBuild | None = None
@@ -2570,21 +2663,38 @@ class RaichuRunner:
         if as_region and as_region.is_file():
             try:
                 build = self.build_cluster_from_region(bgc, domains, as_region)
+            except RaichuUnavailableError:
+                raise
+            # RAIChU's load_antismash_gbk raises a bare Exception ("Cluster is empty", e.g. Type III PKS),
+            # ValueError (a cut file) or UnicodeDecodeError; the failure is recorded, never dropped
             except Exception as exc:
-                region_parse_error = f"{type(exc).__name__}: {exc}"
-                logger.debug(
-                    "RAIChU could not parse antiSMASH region %s for %s: %s; "
-                    "assembling from the harvested catalytic domains instead",
-                    as_region.name,
-                    bgc.consolidated_id,
-                    exc,
+                region_parse_error = error_text(exc)
+                warnings.append(
+                    step2_warning(
+                        "raichu-region",
+                        f"RAIChU could not parse antiSMASH region {as_region.name} ({region_parse_error}); "
+                        "the structure is assembled from the harvested catalytic domains instead",
+                        bgc_id=bgc.consolidated_id,
+                        file=as_region.name,
+                    )
                 )
                 build = None
 
         if build is None:
-            build = self.build_synthetic_cluster(
-                bgc, domains, module_domains=self.harvest_module_domains(as_region)
-            )
+            module_domains: list[dict[str, Any]] = []
+            try:
+                module_domains = self.harvest_module_domains(as_region)
+            except (OSError, ValueError) as exc:
+                warnings.append(
+                    step2_warning(
+                        "region-domains",
+                        f"KR/DH/ER and TE/TD domains could not be read from {as_region.name if as_region else 'the region file'} "
+                        f"({error_text(exc)}); the assembled modules lack them",
+                        bgc_id=bgc.consolidated_id,
+                        file=as_region.name if as_region else None,
+                    )
+                )
+            build = self.build_synthetic_cluster(bgc, domains, module_domains=module_domains)
 
         if build is None or not build.representation.modules:
             result["details"] = {
@@ -2621,6 +2731,7 @@ class RaichuRunner:
         }
         result["details"] = details
 
+        cluster = None
         try:
             cluster = api.build_cluster(build.representation, strict=False)
             cluster.compute_structures(compute_cyclic_products=True)
@@ -2629,15 +2740,13 @@ class RaichuRunner:
             linear_smiles = api.structure_to_smiles(linear_mol) if linear_mol else None
 
             cyclic_smiles: list[str] = []
+            cyclic_failures: list[str] = []
             for cyclic_prod in cluster.cyclic_products or []:
                 try:
                     s = api.structure_to_smiles(cyclic_prod)
+                # PIKAChU's GraphToSmiles raises a bare Exception ("Cycle should contain the current atom.")
                 except Exception as draw_exc:
-                    logger.debug(
-                        "RAIChU could not serialise a cyclic product of %s: %s",
-                        bgc.consolidated_id,
-                        draw_exc,
-                    )
+                    cyclic_failures.append(error_text(draw_exc))
                     continue
                 if s and s not in cyclic_smiles:
                     cyclic_smiles.append(s)
@@ -2647,42 +2756,64 @@ class RaichuRunner:
             result["cyclic_smiles"] = cyclic_smiles
             details["cyclisation_type"] = getattr(cluster, "cyclisation_type", None)
             details["cyclic_products_count"] = len(cyclic_smiles)
-
-            if output_svg_dir:
-                svg_dir = Path(output_svg_dir).expanduser().resolve()
-                svg_dir.mkdir(parents=True, exist_ok=True)
-
-                p_svg = svg_dir / f"{bgc.consolidated_id}_raichu_pathway.svg"
-                try:
-                    cluster.draw_cluster(as_string=False, out_file=str(p_svg))
-                    if p_svg.is_file() and p_svg.stat().st_size > 0:
-                        result["pathway_svg"] = str(p_svg)
-                except Exception as exc:
-                    logger.debug(
-                        "Failed rendering pathway SVG for %s: %s",
-                        bgc.consolidated_id,
-                        exc,
+            if cyclic_failures:
+                details["cyclic_products_failed"] = cyclic_failures
+                warnings.append(
+                    step2_warning(
+                        "raichu-cyclic",
+                        f"{len(cyclic_failures)} cyclic product(s) could not be written as SMILES "
+                        f"({cyclic_failures[0]}); the other product(s) are kept",
+                        bgc_id=bgc.consolidated_id,
                     )
-
-                prod_svg = svg_dir / f"{bgc.consolidated_id}_raichu_product.svg"
-                try:
-                    cluster.draw_product(as_string=False, out_file=str(prod_svg))
-                    if prod_svg.is_file() and prod_svg.stat().st_size > 0:
-                        result["product_svg"] = str(prod_svg)
-                except Exception as exc:
-                    logger.debug(
-                        "Failed rendering product SVG for %s: %s",
-                        bgc.consolidated_id,
-                        exc,
-                    )
-
+                )
+        # RAIChU's compute_structures and PIKAChU raise ValueError, RuntimeError, StructureError, a bare Exception...
         except Exception as exc:
-            logger.debug(
-                "RAIChU structure computation failed for %s: %s",
-                bgc.consolidated_id,
-                exc,
+            cluster = None
+            details["error"] = error_text(exc)
+            warnings.append(
+                step2_warning(
+                    "raichu-structure",
+                    f"RAIChU could not assemble the structure ({details['error']}); the BGC has no SMILES",
+                    bgc_id=bgc.consolidated_id,
+                )
             )
-            details["error"] = str(exc)
+
+        if cluster is not None and output_svg_dir:
+            svg_dir = Path(output_svg_dir).expanduser().resolve()
+            svg_dir.mkdir(parents=True, exist_ok=True)  # our own output directory: an OSError is loud
+            svg_errors: list[str] = []
+
+            p_svg = svg_dir / f"{bgc.consolidated_id}_raichu_pathway.svg"
+            try:
+                cluster.draw_cluster(as_string=False, out_file=str(p_svg))
+                if p_svg.is_file() and p_svg.stat().st_size > 0:
+                    result["pathway_svg"] = str(p_svg)
+                else:
+                    svg_errors.append(f"pathway SVG: RAIChU wrote no {p_svg.name}")
+            # RAIChU's drawers raise ValueError, KeyError, DrawingError, a bare Exception...
+            except Exception as exc:
+                svg_errors.append(f"pathway SVG: {error_text(exc)}")
+
+            prod_svg = svg_dir / f"{bgc.consolidated_id}_raichu_product.svg"
+            try:
+                cluster.draw_product(as_string=False, out_file=str(prod_svg))
+                if prod_svg.is_file() and prod_svg.stat().st_size > 0:
+                    result["product_svg"] = str(prod_svg)
+                else:
+                    svg_errors.append(f"product SVG: RAIChU wrote no {prod_svg.name}")
+            # the same drawers as above
+            except Exception as exc:
+                svg_errors.append(f"product SVG: {error_text(exc)}")
+
+            if svg_errors:
+                details["svg_error"] = "; ".join(svg_errors)
+                warnings.append(
+                    step2_warning(
+                        "raichu-svg",
+                        f"{details['svg_error']}; the SMILES is kept",
+                        bgc_id=bgc.consolidated_id,
+                    )
+                )
 
         return result
 
@@ -2735,6 +2866,9 @@ class Step2StructurePredictor:
         self._pending_map: list[tuple[TierAStructurePrediction, str, str, Path]] = []
         self._map_unavailable: bool = False
         self.bgc_map_warnings: list[dict[str, Any]] = []
+        # Every antiSMASH, RAIChU and RiPP problem of the sample (T115), written to the report's
+        # `metadata.step2_warnings`; each BGC's own are also in its `metadata.step2_warnings`.
+        self.step2_warnings: list[dict[str, Any]] = []
         self.timeout_min = timeout_min
         self.cpus = cpus
         self._time_limit: TimeLimit | None = None
@@ -2869,7 +3003,6 @@ class Step2StructurePredictor:
                 RIPP_HUNTER_METHOD,
                 FungalRippPrecursorHunter,
                 RaichuRippRunner,
-                RaichuUnavailableError,
             )
 
             predicted_smiles = None
@@ -2878,6 +3011,7 @@ class Step2StructurePredictor:
             raichu_details = {}
             monomers = []
             ripp_ran = False
+            warnings: list[dict[str, Any]] = []
 
             gbk_file = self._find_bgc_genbank(bgc, antismash_dir=antismash_dir)
             # RAIChU assembles the core peptide, so this branch runs only for the engines whose
@@ -2893,50 +3027,84 @@ class Step2StructurePredictor:
             ):
                 ripp_ran = True
                 try:
-                    hunt_res = FungalRippPrecursorHunter.hunt(gbk_file)
-                    top_cand = hunt_res.get("top_candidate")
-                    if top_cand and top_cand.get("core_peptide"):
-                        core_pep = top_cand["core_peptide"]
-                        full_pep = top_cand.get("sequence", core_pep)
-                        gene_name = top_cand.get("locus_tag", bgc.consolidated_id)
-
-                        prod_svg = None
-                        if output_svg_dir:
-                            svg_dir = Path(output_svg_dir).expanduser().resolve()
-                            svg_dir.mkdir(parents=True, exist_ok=True)
-                            prod_svg = str(svg_dir / f"{bgc.consolidated_id}_ripp_product.svg")
-
-                        synth_res = RaichuRippRunner.synthesize_structure(
-                            core_peptide=core_pep,
-                            full_peptide=full_pep,
-                            gene_name=gene_name,
-                            output_svg_path=prod_svg,
+                    hunt_res: dict[str, Any] | None = FungalRippPrecursorHunter.hunt(gbk_file)
+                except RippInputError as exc:
+                    # The region file cannot be read: no precursor was searched. Recorded on the BGC
+                    # (its raichu_details.error) and in the report, not a "no candidate" result.
+                    hunt_res = None
+                    raichu_details = {"source_mode": "none", "region_file": gbk_file.name, "error": str(exc)}
+                    warnings.append(
+                        step2_warning(
+                            "ripp-hunter",
+                            f"RiPP precursor search skipped, its GenBank could not be read: {exc}",
+                            bgc_id=bgc.consolidated_id,
+                            file=gbk_file.name,
                         )
-                        predicted_smiles = synth_res.get("smiles")
-                        cyclic_smiles_list = synth_res.get("cyclic_smiles", [])
-                        product_svg_path = synth_res.get("svg_path")
-                        monomers = list(core_pep)
-                        raichu_details = {
-                            "source_mode": "fungal_ripp_hunter",
-                            "core_peptide": core_pep,
-                            "full_precursor": full_pep,
-                            "ripp_family_hypothesis": top_cand.get("ripp_family_hypothesis"),
-                            "cleavage_hypothesis": top_cand.get("cleavage_hypothesis"),
-                            "ripp_hunter_method": RIPP_HUNTER_METHOD,
-                            "machinery": hunt_res.get("machinery", []),
-                            "is_cyclic": synth_res.get("is_cyclic", False),
-                            # The residues RAIChU assembled are the hunter's hypothesis,
-                            # not a call by any published predictor.
-                            "substrate_source": RIPP_HUNTER_METHOD,
-                            "raichu_version": self._raichu.version,
-                            "tailoring_reactions_declared": 0,
-                            "macrocyclisations_declared": 0,
-                        }
-                except RaichuUnavailableError:
-                    # Missing RAIChU is an installation failure; never degrade silently.
-                    raise
-                except Exception as ripp_exc:
-                    logger.debug("RiPP structure prediction failed for %s: %s", bgc.consolidated_id, ripp_exc)
+                    )
+                for note in (hunt_res or {}).get("warnings", []):
+                    warnings.append(step2_warning("ripp-hunter", note, bgc_id=bgc.consolidated_id, file=gbk_file.name))
+                top_cand = (hunt_res or {}).get("top_candidate")
+                if hunt_res is not None and top_cand and top_cand.get("core_peptide"):
+                    core_pep = top_cand["core_peptide"]
+                    full_pep = top_cand.get("sequence", core_pep)
+                    gene_name = top_cand.get("locus_tag", bgc.consolidated_id)
+
+                    prod_svg = None
+                    if output_svg_dir:
+                        svg_dir = Path(output_svg_dir).expanduser().resolve()
+                        svg_dir.mkdir(parents=True, exist_ok=True)
+                        prod_svg = str(svg_dir / f"{bgc.consolidated_id}_ripp_product.svg")
+
+                    # RaichuUnavailableError (RAIChU not installed) propagates; any other RAIChU
+                    # failure comes back in synth_res["error"] / ["svg_error"] and is recorded below.
+                    synth_res = RaichuRippRunner.synthesize_structure(
+                        core_peptide=core_pep,
+                        full_peptide=full_pep,
+                        gene_name=gene_name,
+                        output_svg_path=prod_svg,
+                    )
+                    predicted_smiles = synth_res.get("smiles")
+                    cyclic_smiles_list = synth_res.get("cyclic_smiles", [])
+                    product_svg_path = synth_res.get("svg_path")
+                    monomers = list(core_pep)
+                    raichu_details = {
+                        "source_mode": "fungal_ripp_hunter",
+                        "core_peptide": core_pep,
+                        "full_precursor": full_pep,
+                        "ripp_family_hypothesis": top_cand.get("ripp_family_hypothesis"),
+                        "cleavage_hypothesis": top_cand.get("cleavage_hypothesis"),
+                        "ripp_hunter_method": RIPP_HUNTER_METHOD,
+                        "machinery": hunt_res.get("machinery", []),
+                        "is_cyclic": synth_res.get("is_cyclic", False),
+                        # The residues RAIChU assembled are the hunter's hypothesis,
+                        # not a call by any published predictor.
+                        "substrate_source": RIPP_HUNTER_METHOD,
+                        "raichu_version": self._raichu.version,
+                        "tailoring_reactions_declared": 0,
+                        "macrocyclisations_declared": 0,
+                    }
+                    # ripp.py has already logged both at WARNING (log=False: one line per failure)
+                    if synth_res.get("error"):
+                        raichu_details["error"] = synth_res["error"]
+                        warnings.append(
+                            step2_warning(
+                                "ripp-structure",
+                                f"RAIChU could not assemble the RiPP core peptide {core_pep} of {gene_name} "
+                                f"({synth_res['error']}); the BGC has no SMILES",
+                                bgc_id=bgc.consolidated_id,
+                                log=False,
+                            )
+                        )
+                    if synth_res.get("svg_error"):
+                        raichu_details["svg_error"] = synth_res["svg_error"]
+                        warnings.append(
+                            step2_warning(
+                                "ripp-svg",
+                                f"RiPP product SVG of {gene_name} not drawn ({synth_res['svg_error']}); the SMILES is kept",
+                                bgc_id=bgc.consolidated_id,
+                                log=False,
+                            )
+                        )
 
             prediction = TierAStructurePrediction(
                 bgc_id=bgc.consolidated_id,
@@ -2971,6 +3139,7 @@ class Step2StructurePredictor:
                     "bgc_map_method": METHOD_NOT_COMPUTED,
                 },
             )
+            self._attach_warnings(prediction, warnings)
             bgc.structure_prediction = prediction
             # Cross-modal structure matching with BGC-MAP (upstream code; misses are recorded)
             self._queue_bgc_map(prediction, bgc, predicted_smiles, gbk_file, skip_bgc_map)
@@ -3047,6 +3216,10 @@ class Step2StructurePredictor:
 
         structure_method: str | None = None
         raichu_used = not skip_raichu and engine in ("ensemble", "raichu")
+        # What could not be read for this BGC (T115): the antiSMASH files its domains come from
+        # (listed once in the report, inherited here) and what RAIChU failed on (the BGC's own).
+        inherited = self._antismash_problems_for(bgc, antismash_data, antismash_dir)
+        warnings: list[dict[str, Any]] = []
         if raichu_used:
             raichu_res = self._raichu.predict_structure(
                 bgc=bgc,
@@ -3054,6 +3227,7 @@ class Step2StructurePredictor:
                 antismash_dir=antismash_dir,
                 output_svg_dir=output_svg_dir,
             )
+            warnings = list(raichu_res.get("warnings", []))
             predicted_smiles = raichu_res.get("smiles")
             cyclic_smiles_list = raichu_res.get("cyclic_smiles", [])
             pathway_svg_path = raichu_res.get("pathway_svg")
@@ -3090,6 +3264,7 @@ class Step2StructurePredictor:
                 "bgc_map_method": METHOD_NOT_COMPUTED,
             },
         )
+        self._attach_warnings(prediction, warnings, inherited=inherited)
         bgc.structure_prediction = prediction
 
         # 5. Cross-modal structure matching with BGC-MAP (upstream code; misses are recorded). A
@@ -3100,6 +3275,53 @@ class Step2StructurePredictor:
             if not defer_bgc_map:
                 self.score_pending_bgc_map()
         return prediction
+
+    # -- Recorded failures (T115) ------------------------------------------------------------
+
+    def _antismash_problems_for(
+        self,
+        bgc: ConsolidatedBGC,
+        antismash_data: dict[str, list[dict[str, Any]]] | None,
+        antismash_dir: Path | str | None,
+    ) -> list[dict[str, Any]]:
+        """The unreadable antiSMASH files (``antismash_data.problems``) this BGC's domains depend on.
+
+        The JSON holds every record's NRPS/PKS calls and a whole-genome or whole-record GenBank
+        holds every region's coordinates and proteins, so theirs concern every BGC; a region
+        GenBank (``<record>.regionNNN.gbk``) concerns only the BGC it was chosen for
+        (:func:`locate_antismash_region`). Copies carrying ``bgc_id``, so the report lists each
+        problem once (with ``bgc_id`` ``None``) and each BGC shows the ones it is affected by.
+        """
+        problems = getattr(antismash_data, "problems", None)
+        if not problems:
+            return []
+        region = locate_antismash_region(bgc, antismash_dir)
+        region_name = region.name if region else None
+        return [
+            {**problem, "bgc_id": bgc.consolidated_id}
+            for problem in problems
+            if not (
+                problem.get("file")
+                and _REGION_FILE_RE.match(problem["file"])
+                and problem["file"] != region_name
+            )
+        ]
+
+    def _attach_warnings(
+        self,
+        prediction: TierAStructurePrediction,
+        own: Sequence[dict[str, Any]],
+        inherited: Sequence[dict[str, Any]] = (),
+    ) -> None:
+        """Put this BGC's problems in ``prediction.metadata["step2_warnings"]``.
+
+        ``own`` are also appended to the sample's :attr:`step2_warnings` (the report's
+        ``metadata.step2_warnings``); ``inherited`` are copies of problems listed there already.
+        """
+        if not own and not inherited:
+            return
+        prediction.metadata["step2_warnings"] = [*inherited, *own]
+        self.step2_warnings.extend(own)
 
     # -- Partial structures (T113) -----------------------------------------------------------
 
@@ -3381,6 +3603,7 @@ class Step2StructurePredictor:
             antismash_dir = _default_antismash_dir(in_p)
 
         antismash_data = AntiSmashHarvester.harvest_domains(antismash_dir)
+        self.step2_warnings = list(getattr(antismash_data, "problems", []))
 
         # Resolve output SVG directory for RAIChU diagrams
         svg_target: Path | None = None
@@ -3495,6 +3718,16 @@ class Step2StructurePredictor:
                 ),
                 "specificity_tsv": str(tsv_target) if tsv_target else None,
                 "raichu_structures_predicted": raichu_smiles_count,
+                # BGCs RAIChU has no structure for because its assembly raised (T115); a BGC with
+                # nothing to assemble has `raichu_details.error` too but is no failure and is not counted.
+                "raichu_structures_failed": sum(
+                    1 for p in predictions if p.raichu_details.get("source_mode") != "none" and p.raichu_details.get("error")
+                ),
+                # Every antiSMASH, RAIChU and RiPP problem of the run, each once, with the file and the
+                # reason (T115); `stage` counts say what failed. The affected BGC's own record lists the
+                # ones that concern it in its `metadata.step2_warnings`.
+                "step2_warnings": list(self.step2_warnings),
+                "step2_warnings_by_stage": dict(Counter(w["stage"] for w in self.step2_warnings)),
                 # SMILES with a wildcard atom (an unassigned module): kept and flagged, never
                 # scored; each record's metadata.withheld says what was not run on it (T113).
                 "raichu_structures_partial": sum(
