@@ -10,9 +10,9 @@ from typing import Any
 from .base import MiningStrategy, run_step_command
 
 try:
-    from ..adapters.base import config_options, cpus_options
+    from ..adapters.base import config_options, cpus_options, only_options
 except (ImportError, ValueError):
-    from adapters.base import config_options, cpus_options
+    from adapters.base import config_options, cpus_options, only_options
 
 logger = logging.getLogger(__name__)
 
@@ -57,7 +57,11 @@ class ConsensusMiningStrategy(MiningStrategy):
     ``["mibig_evalue"]`` and ``["mibig_db_dir"]`` (``--mibig-dir``), the ``skip_bigscape`` /
     ``skip_mibig_blast`` / ``skip_corefinder`` switches, ``assembly`` / ``gff`` (``--assembly`` /
     ``--gff``) and the ``organism`` / ``strain`` / ``taxonomy`` / ``tax_id`` entries of
-    ``sample_metadata``. ``threads`` becomes ``--cpus`` (the cores of the BiG-SCAPE run, the
+    ``sample_metadata``. ``config["only"]``, a list of directory names below ``sample_dir``,
+    becomes ``--only``: the ``bgc_consolidation`` rule passes the directories it declares (its
+    ``input:``), so a tool directory an earlier run left under the sample is not read as a current
+    result (T146); without it the command reads every tool directory present, as it does by hand.
+    ``threads`` becomes ``--cpus`` (the cores of the BiG-SCAPE run, the
     DIAMOND threads of the MIBiG search and CoreFinder made inside consolidation; ``None`` adds no
     flag, so the command uses every available CPU) and ``config["timeout_min"]``
     (``timeouts.consolidation``) its ``--timeout-min``, which also stops the command past it (T88).
@@ -92,6 +96,7 @@ class ConsensusMiningStrategy(MiningStrategy):
         if gff is not None:
             cmd += ["--gff", str(gff)]
         cmd += config_options(cfg, _VALUE_OPTIONS)
+        cmd += only_options(cfg)
         cmd += [flag for key, flag in _SWITCH_OPTIONS.items() if cfg.get(key)]
         cmd += self._metadata_options(sample_metadata)
 

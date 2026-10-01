@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import inspect
+import os
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
@@ -137,6 +138,40 @@ NON_MINING_RESULT_DIRS: frozenset[str] = frozenset(
         "bioactivity",
     }
 )
+
+
+def declared_directories(
+    input_dir: str | Path, only: Iterable[str | Path], label: str = "--only"
+) -> list[Path]:
+    """The directories below ``input_dir`` that ``only`` names, as absolute paths (T133, T146).
+
+    The one reading of ``--only DIR[,DIR...]`` for ``funsuite bigscape`` and ``funsuite
+    consolidate``, the two commands the Snakemake rules give the mining directories they declare:
+    each entry is a path relative to ``input_dir`` (a bare name such as ``antismash``) or an
+    absolute path below it. A symbolic link is kept as written, like the file listing that is
+    matched against it. ``label`` names the option in the error messages (``BiG-SCAPE --only``).
+
+    Raises:
+        ValueError: If nothing is named, or an entry lies outside ``input_dir``.
+        FileNotFoundError: If an entry is not a directory: a declared input that is missing is
+            an error, never a directory that is skipped.
+    """
+    root = Path(input_dir).expanduser().resolve()
+    directories: list[Path] = []
+    for entry in only:
+        name = str(entry).strip()
+        if not name:
+            continue
+        directory = Path(os.path.normpath(root / name))
+        if not directory.is_relative_to(root):
+            raise ValueError(f"{label}: {name!r} is not below the input directory {root}.")
+        if not directory.is_dir():
+            raise FileNotFoundError(f"{label}: {name!r} is not a directory under {root}.")
+        if directory not in directories:
+            directories.append(directory)
+    if not directories:
+        raise ValueError(f"{label} names no directory below {root}.")
+    return directories
 
 
 def _tool_sort_key(tool: BaseTool) -> tuple[int, int, str]:

@@ -875,14 +875,19 @@ class TestBigscapeRuleInputScope(unittest.TestCase):
         self.assertEqual((args.input_path, args.only, args.output_dir), ("results/s1", "antismash,funbgcex", "results/s1/bigscape"))
 
     def test_declared_directories_are_named_relative_to_the_sample_and_must_lie_below_it(self):
+        """One helper for both rule scripts (T146 moved it from ``run_bigscape.py`` to ``adapters/base.py``)."""
         import run_bigscape
+        import run_consolidation
+        from adapters.base import declared_subdirectories
 
+        self.assertIs(run_bigscape.declared_subdirectories, declared_subdirectories)
+        self.assertIs(run_consolidation.declared_subdirectories, declared_subdirectories)
         self.assertEqual(
-            run_bigscape.declared_subdirectories(Path("results/s1"), ["results/s1/antismash", "results/s1/icsbgc"]),
+            declared_subdirectories(Path("results/s1"), ["results/s1/antismash", "results/s1/icsbgc"]),
             ["antismash", "icsbgc"],
         )
         with self.assertRaises(ValueError) as ctx:
-            run_bigscape.declared_subdirectories(Path("results/s1"), ["results/s1/antismash", "results/s2/antismash"])
+            declared_subdirectories(Path("results/s1"), ["results/s1/antismash", "results/s2/antismash"])
         self.assertIn("results/s2/antismash", str(ctx.exception))
 
     def test_the_standalone_script_takes_only_and_the_adapter_leaves_it_out_when_it_is_not_given(self):
@@ -971,6 +976,7 @@ class TestConsolidationStrategyWiring(unittest.TestCase):
         "skip_mibig_blast": True,
         "skip_corefinder": True,
         "timeout_min": 90,
+        "only": ["antismash", "funbgcex"],
     }
     METADATA = {
         "organism": "Aspergillus fumigatus",
@@ -982,7 +988,7 @@ class TestConsolidationStrategyWiring(unittest.TestCase):
         "--output-dir", "--cpus", "--assembly", "--gff", "--min-overlap-bp", "--min-overlap-fraction",
         "--bigscape-cutoff", "--bigscape-classify", "--mibig-evalue", "--mibig-dir", "--skip-bigscape",
         "--skip-mibig-blast", "--skip-corefinder", "--organism", "--strain", "--taxonomy", "--tax-id",
-        "--timeout-min",
+        "--timeout-min", "--only",
     }
 
     @staticmethod
@@ -1055,6 +1061,7 @@ class TestConsolidationStrategyWiring(unittest.TestCase):
         for key, value in self.METADATA.items():
             self.assertEqual(getattr(args, key), value)
         self.assertEqual(args.timeout_min, 90)
+        self.assertEqual(args.only, "antismash,funbgcex")  # T146: one comma-separated value
         self.assertEqual((captured["timeout_min"], captured["timeout_key"]), (90, "consolidation"))
 
     def test_empty_config_passes_only_the_mandatory_arguments(self):
@@ -1085,6 +1092,20 @@ class TestConsolidationStrategyWiring(unittest.TestCase):
                 self.assertEqual(args.cpus, available_cpus())
                 self.assertIsNone(args.assembly)
                 self.assertIsNone(args.organism)
+
+    def test_only_is_forwarded_as_one_option_and_left_out_when_unset_or_empty(self):
+        """T146: a list of directory names becomes ``--only a,b``; None or [] adds nothing, so the
+        command reads every tool directory present (its default, as when run by hand)."""
+        parser, _commands = TestThresholdsDefinedOnce._subparsers()
+        with tempfile.TemporaryDirectory() as tmp:
+            cmd, _captured, _result = self._mine(tmp, {"only": ["antismash", "funbgcex", "icsbgc"]})
+        self.assertEqual(cmd[cmd.index("--only") + 1], "antismash,funbgcex,icsbgc")
+        self.assertEqual(self._flags(cmd).count("--only"), 1)
+        self.assertEqual(parser.parse_args(cmd[1:]).only, "antismash,funbgcex,icsbgc")
+        for absent in (None, []):
+            with tempfile.TemporaryDirectory() as tmp:
+                bare, _captured, _result = self._mine(tmp, {"only": absent})
+            self.assertNotIn("--only", bare)
 
     def test_threads_become_cpus_and_the_limit_stops_the_command(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1199,6 +1220,11 @@ class TestConsolidationRuleScript(unittest.TestCase):
     def _run_rule(cls, params, **kwargs):
         """main_snakemake with the real strategy in a scratch working directory and the command
         replaced: (command, run kwargs)."""
+        return cls._run_rule_with(cls._smk(params, **kwargs))
+
+    @classmethod
+    def _run_rule_with(cls, smk):
+        """The same for a job object the test built (its ``input`` set to the directories declared)."""
         import run_consolidation
 
         captured = {}
@@ -1213,7 +1239,7 @@ class TestConsolidationRuleScript(unittest.TestCase):
                     "strategies.base.run_logged_command",
                     side_effect=lambda cmd, **kw: captured.update(cmd=cmd, **kw) or 0,
                 ):
-                    run_consolidation.main_snakemake(cls._smk(params, **kwargs))
+                    run_consolidation.main_snakemake(smk)
             finally:
                 os.chdir(cwd)
         return captured["cmd"], captured
@@ -1273,7 +1299,8 @@ class TestConsolidationRuleScript(unittest.TestCase):
         cmd, captured = self._run_rule(params, threads=3, config={"timeouts": {"consolidation": 45}})
         flags = TestConsolidationStrategyWiring._flags(cmd)
         self.assertEqual(len(flags), len(set(flags)))
-        # the rule has no assembly or annotation input: every other option is forwarded
+        # the rule has no assembly or annotation input: every other option is forwarded, `--only`
+        # (T146) from the rule's declared input directories
         self.assertEqual(set(flags), TestConsolidationStrategyWiring.FULL_FLAGS - {"--assembly", "--gff"})
         parser, _commands = TestThresholdsDefinedOnce._subparsers()
         args = parser.parse_args(cmd[1:])
@@ -1283,16 +1310,59 @@ class TestConsolidationRuleScript(unittest.TestCase):
         self.assertEqual(args.mibig_dir, str(Path("/db/antismash").resolve()))
         self.assertEqual((args.cpus, args.timeout_min), (3, 45.0))
         self.assertEqual((args.organism, args.tax_id), ("Aspergillus fumigatus", "taxon:746128"))
+        self.assertEqual(args.only, "antismash,mibig_blast")  # the two directories `_smk` declares
         self.assertEqual(captured["log_file"], Path("logs/s1/consolidation.log"))
 
     def test_params_the_config_leaves_unset_are_not_forwarded(self):
         """The rule reads `.get("<key>")` without a default; the command applies the table's."""
         cmd, captured = self._run_rule(self.UNSET, threads=4)
+        # what the rule declares is the one option it always passes (T146)
         self.assertEqual(
             cmd,
-            ["funsuite", "consolidate", "results/s1", "--output-dir", "results/s1/consolidated", "--cpus", "4"],
+            [
+                "funsuite", "consolidate", "results/s1", "--output-dir", "results/s1/consolidated", "--cpus", "4",
+                "--only", "antismash,mibig_blast",
+            ],
         )
         self.assertIsNone(captured["timeout_min"])
+
+    def test_the_rule_reads_the_directories_it_declares_and_not_the_whole_sample(self):
+        """T146: `funsuite consolidate results/<sample> --only <declared directories>`. A mining tool that
+        is not in `tools.step1` (its directory left by an earlier run, e.g. `icsbgc/`) is not named; the
+        annotation tools' directories are (they are skipped by the command, T108)."""
+        from funsuite_bgc_np.base import NON_MINING_RESULT_DIRS
+
+        step1 = ["antismash", "funbgcex", "corefinder", "mibig_blast", "bigscape", "consolidate"]
+        ns = _load_step1_input_functions({"tools": {"step1": step1}})
+        wc = types.SimpleNamespace(sample="s1")
+        declared = ns["get_sample_mining_dirs"](wc)
+        self.assertEqual(
+            declared,
+            [f"results/s1/{name}" for name in ("antismash", "funbgcex", "corefinder", "mibig_blast", "bigscape")],
+        )
+        # what the rule declares beyond the mining tools' outputs is what the command never reads as predictions
+        beyond = {Path(d).name for d in declared} - {Path(d).name for d in ns["get_primary_mining_dirs"](wc)}
+        self.assertEqual(beyond, {"corefinder", "mibig_blast", "bigscape"})
+        self.assertLessEqual(beyond, NON_MINING_RESULT_DIRS)
+        block = _parse_rule_blocks(RULES_DIR / "step_01_bgc_mining.smk")["bgc_consolidation"]
+        self.assertIn("get_sample_mining_dirs", block)
+
+        smk = self._smk({**self.UNSET})
+        smk.input = declared
+        cmd, _captured = self._run_rule_with(smk)
+
+        self.assertEqual(cmd[:3], ["funsuite", "consolidate", "results/s1"])
+        self.assertEqual(cmd[cmd.index("--only") + 1], "antismash,funbgcex,corefinder,mibig_blast,bigscape")
+        self.assertNotIn("icsbgc", " ".join(cmd))
+        parser, _commands = TestThresholdsDefinedOnce._subparsers()
+        self.assertEqual(parser.parse_args(cmd[1:]).only, "antismash,funbgcex,corefinder,mibig_blast,bigscape")
+
+    def test_a_declared_directory_outside_the_sample_stops_the_rule_before_the_command(self):
+        smk = self._smk({**self.UNSET})
+        smk.input = ["results/s1/antismash", "results/s2/antismash"]
+        with self.assertRaises(ValueError) as ctx:
+            self._run_rule_with(smk)
+        self.assertIn("results/s2/antismash", str(ctx.exception))
 
     def test_the_database_dir_is_resolved_and_empty_keeps_the_setup_default(self):
         cmd, _captured = self._run_rule({**self.UNSET, "mibig_db_dir": "/db/antismash"})
@@ -1342,8 +1412,22 @@ class TestConsolidationRuleScript(unittest.TestCase):
         self.assertEqual((args.organism, args.timeout_min), ("Aspergillus niger", 30.0))
         self.assertTrue(args.skip_bigscape)
         # without a flag nothing is forwarded, the thread count included: the command's own
-        # defaults apply, and its --cpus default is every available CPU (T100)
+        # defaults apply, and its --cpus default is every available CPU (T100); the standalone
+        # script reads every directory of the sample unless --only names some (T146)
         self.assertEqual(TestConsolidationStrategyWiring._flags(bare_cmd), ["--output-dir"])
+        self.assertEqual(args.only, None)
+
+    def test_standalone_cli_takes_only_like_the_command(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sample = Path(tmp) / "results" / "s1"
+            out = sample / "consolidated"
+            out.mkdir(parents=True)
+            (out / "fungi_bgc_consolidated.json").write_text("{}", encoding="utf-8")
+            code, cmd, _captured = self._run_cli(sample, "--only", "antismash, funbgcex,")
+        self.assertEqual(code, 0)
+        self.assertEqual(cmd[cmd.index("--only") + 1], "antismash,funbgcex")
+        parser, _commands = TestThresholdsDefinedOnce._subparsers()
+        self.assertEqual(parser.parse_args(cmd[1:]).only, "antismash,funbgcex")
 
     def test_standalone_cli_refuses_an_unregistered_strategy_and_a_missing_directory(self):
         import run_consolidation

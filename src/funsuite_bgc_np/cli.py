@@ -20,12 +20,12 @@ except ImportError:
 from .admet_ai import AdmetAiError, run_admet_ai_payload
 from .chamois import ChamoisError, run_chamois_payload
 from .annotation import annotate_bgc
-from .base import registry
+from .base import declared_directories, registry
 from .bgc_mac_map import (
     bootstrap_bgc_annotation,
     run_bgc_mac_map_batch,
 )
-from .bigscape import declared_directories, run_bigscape, stage_sample_inputs
+from .bigscape import run_bigscape, stage_sample_inputs
 from .cassis import (
     CASSIS_DEFAULT_FIMO_PVALUE,
     CASSIS_DEFAULT_FREQUENCY,
@@ -1247,6 +1247,21 @@ def build_parser() -> argparse.ArgumentParser:
         default=False,
         help="Skip pre-consolidation DIAMOND BLAST against MIBiG database across candidate BGCs.",
     )
+    consolidate_parser.add_argument(
+        "--only",
+        default=None,
+        metavar="DIR[,DIR...]",
+        help=(
+            "Read the tool predictions only from these directories of sample_dir (names or paths "
+            "relative to it, e.g. antismash,funbgcex); every other directory of sample_dir is left "
+            "unread. The Snakemake bgc_consolidation rule passes the directories it declares, so a "
+            "tool that is no longer active but whose directory an earlier run left on disk is not "
+            "read as a current result. Directories of other steps and of consolidation itself "
+            "(consolidated/, corefinder/, ...) are never read as predictions, named or not. A named "
+            "directory that does not exist is an error. The names are recorded as metadata.only of "
+            "the report. Default: every tool directory of sample_dir."
+        ),
+    )
     _add_cpus_option(
         consolidate_parser,
         "for the BiG-SCAPE run (--cores), the DIAMOND search (--threads) and CoreFinder made inside the consolidation",
@@ -2197,6 +2212,25 @@ def _mibig_dir_arg(value: str | None) -> Path | None:
     return Path(value).expanduser().resolve() if value else None
 
 
+def _only_argument(
+    parser: argparse.ArgumentParser, value: str | None, input_dir: Path, label: str
+) -> list[str] | None:
+    """``--only DIR[,DIR...]`` (``funsuite bigscape`` and ``consolidate``) as a list of names.
+
+    ``None`` when the option is absent: every directory is read. A wrong one (nothing named, a
+    directory that is missing or outside ``input_dir``) is a usage error naming it, raised here so
+    it fails before the pre-flight, a reporter or any work (T133, T146).
+    """
+    if value is None:
+        return None
+    names = [name for name in value.split(",") if name.strip()]
+    try:
+        declared_directories(input_dir, names, label)
+    except (ValueError, FileNotFoundError) as exc:
+        parser.error(str(exc))
+    return names
+
+
 def _resolve_consolidated_input(
     parser: argparse.ArgumentParser, raw_input: str
 ) -> tuple[Path, Path]:
@@ -2590,6 +2624,8 @@ def main(argv: list[str] | None = None) -> int:
         reporter.close()
 
     elif args.command in ("mine-consolidate", "consolidate"):
+        # A wrong --only fails before the reporter and any work, naming the directory (T146)
+        only = _only_argument(parser, args.only, Path(args.sample_dir), "consolidate --only")
         reporter = PipelineReporter(args.log_dir)
         reporter.complete_initialization()
         run_cf = getattr(args, "run_corefinder", False) and not getattr(args, "skip_corefinder", False)
@@ -2624,6 +2660,7 @@ def main(argv: list[str] | None = None) -> int:
             corefinder_threads=args.cpus,
             timeout_min=args.timeout_min,
             sample_metadata=_sample_metadata_from_args(args),
+            only=only,
         )
         reporter.progress(
             f"Consolidated {len(report.bgcs)} BGC(s) across {len(report.tools_detected)} tool(s).",
@@ -2637,12 +2674,8 @@ def main(argv: list[str] | None = None) -> int:
 
     elif args.command == "bigscape":
         in_p = Path(args.input_path).expanduser().resolve()
-        only = None if args.only is None else [name for name in args.only.split(",") if name.strip()]
-        if only is not None:
-            try:  # a wrong --only fails before anything else, naming the directory (T133)
-                declared_directories(in_p, only)
-            except (ValueError, FileNotFoundError) as exc:
-                parser.error(str(exc))
+        # a wrong --only fails before anything else, naming the directory (T133)
+        only = _only_argument(parser, args.only, in_p, "BiG-SCAPE --only")
         reporter = PipelineReporter(args.log_dir)
         _apply_pfam_path(args.pfam_path)
         ensure_tool_ready("bigscape", reporter=reporter, auto_download=False)

@@ -18,6 +18,15 @@ search and the thread pools of CoreFinder made inside consolidation (``funsuite 
 --cpus``); ``--threads`` left out is every available CPU. ``timeouts.consolidation`` bounds every external program the consolidation
 runs (``funsuite consolidate --timeout-min``, T88).
 
+The rule reads the directories it declares (``--only``, T146): ``main_snakemake`` passes the names
+of its ``input:`` directories below ``results/<sample>/`` (the active mining tools plus the
+annotation tools' outputs, ``get_sample_mining_dirs``) to ``funsuite consolidate --only``, so the
+predictions of a tool that is no longer in ``tools.step1`` but whose directory an earlier run left
+under the sample are not read as current results. The annotation tools' directories
+(``corefinder/``, ``mibig_blast/``, ``bigscape/``) hold no candidate BGC and are skipped by the
+command whether named or not. The standalone ``--only`` is the same option; without it every tool
+directory of the sample is read, as ``funsuite consolidate <dir>`` does by hand.
+
 The KnownClusterBlast database of that search is the rule's ``mibig_db_dir`` param
 (``mibig_blast.database_dir``, ``--mibig-dir``), passed explicitly rather than only through the
 ``FUNSUITE_MIBIG_DIR`` the onstart block exports (T98). Consolidation writes its MIBiG summary
@@ -36,7 +45,7 @@ script_dir = Path(__file__).resolve().parent
 if str(script_dir) not in sys.path:
     sys.path.insert(0, str(script_dir))
 
-from adapters.base import rule_threads, rule_timeout_min
+from adapters.base import declared_subdirectories, rule_threads, rule_timeout_min
 from factory import StrategyFactory
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -62,6 +71,7 @@ def run_consolidation_job(
     threads: int | None = None,
     timeout_min: float | None = None,
     log_file: Path | None = None,
+    only: list[str] | None = None,
 ) -> Path:
     """Run the configured Step 1 strategy on one sample and return the output JSON path.
 
@@ -82,6 +92,9 @@ def run_consolidation_job(
     ``sample_metadata`` holds the sample sheet's optional ``organism`` / ``strain`` /
     ``taxonomy`` / ``tax_id`` columns (or the matching CLI flags); it overrides the GenBank
     ORGANISM/source fields in the consolidated report.
+
+    ``only`` is the list of directory names below ``sample_dir`` to read the tool predictions
+    from (``funsuite consolidate --only``, T146); ``None`` or empty reads every tool directory.
     """
     mining = StrategyFactory.get_mining_strategy(strategy)
     target_output_dir = output_dir or (sample_dir / "consolidated")
@@ -96,6 +109,7 @@ def run_consolidation_job(
         "mibig_evalue": mibig_evalue,
         "mibig_db_dir": mibig_db_dir,
         "timeout_min": timeout_min,
+        "only": only or None,
     }
     logger.info(f"Consolidating sample results from {sample_dir} with strategy: {mining.name}")
     output_json = mining.mine(
@@ -115,6 +129,8 @@ def run_consolidation_job(
 def main_snakemake(smk: object) -> None:
     sample = getattr(getattr(smk, "wildcards", None), "sample", None)
     sample_dir = Path("results") / sample if sample else Path(smk.input[0])
+    # Only what the rule declares is read, not every directory an earlier run left under the sample
+    only = declared_subdirectories(sample_dir, list(smk.input)) if sample else None
     output_file = Path(smk.output[0])
     output_dir = output_file.parent
     log_file = Path(smk.log[0]) if getattr(smk, "log", None) else None
@@ -162,6 +178,7 @@ def main_snakemake(smk: object) -> None:
         # finished job.
         timeout_min=rule_timeout_min(smk, "consolidation"),
         log_file=log_file,
+        only=only,
         **thresholds,
     )
 
@@ -211,6 +228,12 @@ def main_cli() -> int:
     parser.add_argument("--skip-bigscape", action="store_true", help="Skip BiG-SCAPE")
     parser.add_argument("--skip-corefinder", action="store_true", help="Skip CoreFinder")
     parser.add_argument("--skip-mibig-blast", action="store_true", help="Skip MIBiG BLAST")
+    parser.add_argument(
+        "--only",
+        default=None,
+        help="Comma-separated directories of the sample to read the predictions from "
+        "(funsuite consolidate --only; default: every tool directory of the sample)",
+    )
     parser.add_argument("--organism", default=None, help="Scientific organism name")
     parser.add_argument("--strain", default=None, help="Strain or isolate code")
     parser.add_argument("--taxonomy", default=None, help="Semicolon-separated lineage")
@@ -240,6 +263,7 @@ def main_cli() -> int:
         threads=args.threads,
         timeout_min=args.timeout_min,
         log_file=args.log,
+        only=None if args.only is None else [name.strip() for name in args.only.split(",") if name.strip()],
         sample_metadata={
             key: value
             for key, value in (

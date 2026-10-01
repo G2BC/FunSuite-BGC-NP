@@ -717,6 +717,24 @@ def test_discover_bgcs_consolidates_every_genome_before_raising(tmp_path: Path) 
     assert isinstance(excinfo.value.__cause__, ValueError)
 
 
+def test_discover_bgcs_reads_every_tool_directory_present_when_it_consolidates(tmp_path: Path) -> None:
+    """T146: ``funsuite mine`` and the web runner give the consolidation no ``only``, so it reads every
+    tool directory of the sample (incremental use: mine with one tool, later with another, consolidate
+    both). Only the ``bgc_consolidation`` rule restricts it, through ``funsuite consolidate --only``."""
+    sample_dir = tmp_path / "sample_01"
+    sample_dir.mkdir()
+    touch_files(sample_dir, "genome.gbff")
+
+    with (
+        patch.object(AntiSMASHTool, "run", _fake_antismash_run),
+        patch("funsuite_bgc_np.consolidation.consolidate_sample") as consolidate,
+    ):
+        discover_bgcs([sample_dir], output_dir=tmp_path / "results", tools=["antismash"])
+
+    consolidate.assert_called_once()
+    assert "only" not in consolidate.call_args.kwargs
+
+
 # ------------------------------------------------------------------------------
 # T104: every option discover_bgcs takes belongs to a Step 1 tool or the consolidation, and
 # the consolidation gets each keyword once (the `funsuite mine` regression found in T98).
