@@ -193,8 +193,8 @@ class ADomainFeature(BaseModel):
     locus_tag: str
     domain_type: str = "A"  # "A" for Adenylation (NRPS), "AT" for Acyltransferase (PKS)
     gene_name: str | None = None
-    start: int = 0
-    end: int = 0
+    start: int = 0  # 1-based inclusive, on the scaffold (T150); a report written before T150 may hold region-relative numbers
+    end: int = 0  # as start
     strand: int = 1
     sequence: str | None = None
     predicted_substrate: str | None = None

@@ -190,8 +190,8 @@ export interface ADomainFeature {
   locus_tag: string;
   domain_type: 'A' | 'AT' | string;
   gene_name?: string | null;
-  start: number;
-  end: number;
+  start: number; // 1-based inclusive, on the scaffold (T150); a report written before T150 may hold region-relative numbers
+  end: number; // as start
   strand: number;
   sequence?: string | null;
   predicted_substrate?: string | null;

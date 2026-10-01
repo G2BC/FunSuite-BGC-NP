@@ -258,6 +258,13 @@ class AntiSmashHarvester:
     - Adenylation (A) domains with consensus amino acid substrates and Stachelhaus codes
     - Acyltransferase (AT) domains with Minowa and ATSignature acyl extender predictions
     - Exact genomic coordinates, strand, boundaries, and translated sequences.
+
+    Every coordinate is 1-based inclusive **on the scaffold** (T150). antiSMASH writes the same
+    ``aSDomain`` (same ``domain_id``) twice: in the record GenBank, in scaffold coordinates, and in the
+    GenBank of the region that holds it (``<record>.regionNNN.gbk``), in coordinates relative to that
+    file. A region GenBank is therefore read shifted by its ``Orig. start``
+    (:func:`antismash_region_origin`), so both files give the same number whichever is read, and the
+    harvest does not depend on the order the file system lists them.
     """
 
     @staticmethod
@@ -292,8 +299,13 @@ class AntiSmashHarvester:
             )
             return harvest
 
-        # 1. Parse GenBank files for exact domain coordinates and translations
-        gbk_files = list(p.glob("*genomic.gbk")) or list(p.glob("*.gbk"))
+        # 1. Parse GenBank files for exact domain coordinates and translations. Region files are read
+        #    first and record-level files last, each group by name: the listing order of the file system
+        #    never decides a coordinate, and a record-level (scaffold) value outranks a region file's.
+        gbk_files = sorted(
+            list(p.glob("*genomic.gbk")) or list(p.glob("*.gbk")),
+            key=lambda f: (_REGION_FILE_RE.match(f.name) is None, f.name),
+        )
         gbk_domains: dict[str, dict[str, Any]] = {}
         # Parent CDS translation per locus tag. A domain feature carries only its own
         # slice; MASPR's extractor needs the surrounding protein (T37), and nothing else
@@ -302,9 +314,16 @@ class AntiSmashHarvester:
 
         for gf in gbk_files:
             records_read = 0
+            region_without_origin = False
             try:
                 for rec in SeqIO.parse(gf, "genbank"):
                     records_read += 1
+                    # 0 for a record-level GenBank; a region GenBank's coordinates start at its
+                    # `Orig. start` bases into the record (1-based inclusive scaffold coordinates below).
+                    origin = antismash_region_origin(rec)
+                    if origin is None:
+                        origin = 0
+                        region_without_origin = region_without_origin or _REGION_FILE_RE.match(gf.name) is not None
                     for feat in rec.features:
                         if feat.type == "CDS":
                             cds_locus = feat.qualifiers.get("locus_tag", [""])[0]
@@ -318,10 +337,10 @@ class AntiSmashHarvester:
                             if feat.location.strand is None:  # an aSDomain joined across both strands
                                 raise ValueError(f"aSDomain {did} has no single strand")
                             gbk_domains[did] = {
-                                # 1-based inclusive (FunSuite contract); Biopython
-                                # is 0-based half-open
-                                "start": int(feat.location.start) + 1,
-                                "end": int(feat.location.end),
+                                # 1-based inclusive scaffold coordinates (FunSuite contract);
+                                # Biopython is 0-based half-open
+                                "start": int(feat.location.start) + 1 + origin,
+                                "end": int(feat.location.end) + origin,
                                 "strand": int(feat.location.strand),
                                 "translation": feat.qualifiers.get(
                                     "translation", [""]
@@ -338,6 +357,15 @@ class AntiSmashHarvester:
                             }
                 if not records_read:  # Biopython yields no record, and no error, for an empty file
                     raise ValueError("no GenBank record found (empty or not a GenBank file)")
+                if region_without_origin:
+                    harvest.problems.append(
+                        step2_warning(
+                            "antismash-gbk",
+                            f"antiSMASH region GenBank {gf.name} has no readable 'Orig. start' / 'Orig. end' "
+                            "comment, so its domain coordinates are relative to the file, not to the scaffold",
+                            file=gf.name,
+                        )
+                    )
             except (OSError, ValueError) as exc:
                 # SeqIO raises OSError (missing or unreadable file) or ValueError (a file cut inside
                 # its feature table, bytes that are not UTF-8: UnicodeDecodeError, a score that is
@@ -353,7 +381,7 @@ class AntiSmashHarvester:
                 )
 
         # 2. Parse antiSMASH JSON for nrps_pks module predictions
-        json_files = list(p.glob("*genomic.json")) or list(p.glob("*.json"))
+        json_files = sorted(list(p.glob("*genomic.json")) or list(p.glob("*.json")))
         domains_by_locus = harvest
 
         for jf in json_files:
@@ -1897,6 +1925,28 @@ def order_domain_dicts(domains: Sequence[dict[str, Any]]) -> list[dict[str, Any]
     )
 
 
+def _antismash_orig_bounds(record: Any) -> tuple[int, int] | None:
+    """``(Orig. start, Orig. end)`` of a parsed antiSMASH region record, as written; ``None`` when absent or unreadable."""
+    comment = record.annotations.get("structured_comment", {}).get("antiSMASH-Data", {})
+    try:
+        return int(comment["Orig. start"]), int(comment["Orig. end"])
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def antismash_region_origin(record: Any) -> int | None:
+    """The bases of its scaffold that precede an antiSMASH region GenBank record: ``Orig. start``, or ``None``.
+
+    A coordinate of a region GenBank is relative to the file; adding this number gives the coordinate on
+    the scaffold (1-based inclusive stays 1-based inclusive), the coordinate system of the record-level
+    GenBank and of FunSuite's data contract (T150). antiSMASH writes ``Orig. start`` / ``Orig. end`` into the
+    region files only, so ``None`` also means a record-level GenBank (no shift) or a comment that cannot be
+    read (:func:`antismash_region_span` returns ``None`` for the same file).
+    """
+    bounds = _antismash_orig_bounds(record)
+    return None if bounds is None else bounds[0]
+
+
 def antismash_region_span(region_gbk: Path | str) -> tuple[int, int] | None:
     """The 1-based inclusive span of an antiSMASH region GenBank in its parent record.
 
@@ -1914,11 +1964,8 @@ def antismash_region_span(region_gbk: Path | str) -> tuple[int, int] | None:
     except (OSError, ValueError, StopIteration) as exc:  # unreadable, malformed or empty
         logger.debug("Could not read %s: %s", region_gbk, exc)
         return None
-    comment = record.annotations.get("structured_comment", {}).get("antiSMASH-Data", {})
-    try:
-        return int(comment["Orig. start"]) + 1, int(comment["Orig. end"])
-    except (KeyError, TypeError, ValueError):
-        return None
+    bounds = _antismash_orig_bounds(record)
+    return None if bounds is None else (bounds[0] + 1, bounds[1])
 
 
 #: The name antiSMASH gives a region GenBank, ``<record.id>.region<NNN>.gbk``
@@ -2348,8 +2395,11 @@ class RaichuRunner:
         ``"Thioesterase"`` and friends); nothing is inferred. KR stereochemistry subtypes
         are deliberately not read: no verified mapping from antiSMASH's output to
         RAIChU's ``KRDomainSubtype`` is wired here, so RAIChU applies its own default
-        rather than a guessed subtype. Coordinates are 1-based inclusive and each record
-        carries its ``strand`` so it can be placed in protein order.
+        rather than a guessed subtype. Coordinates are 1-based inclusive **on the scaffold**
+        (the region file's own numbers shifted by its ``Orig. start``,
+        :func:`antismash_region_origin`), the system of :meth:`AntiSmashHarvester.harvest_domains`:
+        the synthetic assembly orders these domains together with the harvested A/AT domains
+        (T150). Each record carries its ``strand`` so it can be placed in protein order.
 
         No file (``None`` or a path that is not a file) gives no domain, as before. A file that
         exists and cannot be read raises (T115): the caller records it with its reason.
@@ -2369,6 +2419,7 @@ class RaichuRunner:
         records_read = 0
         for rec in SeqIO.parse(str(gbk_path), "genbank"):
             records_read += 1
+            origin = antismash_region_origin(rec) or 0  # no `Orig. start`: the file is read as written
             for feat in rec.features:
                 if feat.type != "aSDomain":
                     continue
@@ -2382,9 +2433,9 @@ class RaichuRunner:
                         "locus_tag": feat.qualifiers.get("locus_tag", [""])[0],
                         "domain_type": raichu_type,
                         "antismash_domain": as_name,
-                        # 1-based inclusive, matching the FunSuite coordinate contract
-                        "start": int(feat.location.start) + 1,
-                        "end": int(feat.location.end),
+                        # 1-based inclusive scaffold coordinates, matching the FunSuite coordinate contract
+                        "start": int(feat.location.start) + 1 + origin,
+                        "end": int(feat.location.end) + origin,
                         "strand": int(feat.location.strand or 1),
                     }
                 )
