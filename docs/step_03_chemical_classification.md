@@ -2,7 +2,7 @@
 
 ## 1. Overview & Architecture
 
-Step 3 of **FunSuite-BGC-NP** consumes the Step 2 predictions (`structures/step2_predictions.json`, or the Step 1 `consolidated/fungi_bgc_consolidated.json` when Step 2 output is absent) and writes one `ChemicalClassification` record per BGC. For BGC-MAC and CHAMOIS it also reads the Step 1 report (each BGC's scaffold, span and antiSMASH evidence) and the antiSMASH region files under `antismash/`, to locate the region each BGC's coordinates fall in (§2.7, **Region lookup**); the Snakemake rule declares the Step 1 report as an input. A Step 2 input also takes each BGC's MIBiG top hit from that report (`mibig_chemical_class`, §2.2). Six sources fill the record (CHAMOIS only when it is asked for: it is opt-in, T101); every other field is left `null` and declared as such in `metadata.provenance`:
+Step 3 of **FunSuite-BGC-NP** consumes the Step 2 predictions (`structures/step2_predictions.json`, or the Step 1 `consolidated/fungi_bgc_consolidated.json` when Step 2 output is absent; the run says so, see "Input report and exit status" in section 4) and writes one `ChemicalClassification` record per BGC. For BGC-MAC and CHAMOIS it also reads the Step 1 report (each BGC's scaffold, span and antiSMASH evidence) and the antiSMASH region files under `antismash/`, to locate the region each BGC's coordinates fall in (§2.7, **Region lookup**); the Snakemake rule declares the Step 1 report as an input. A Step 2 input also takes each BGC's MIBiG top hit from that report (`mibig_chemical_class`, §2.2). Six sources fill the record (CHAMOIS only when it is asked for: it is opt-in, T101); every other field is left `null` and declared as such in `metadata.provenance`:
 
 | Field(s) | Producer | Provenance |
 | :--- | :--- | :--- |
@@ -402,6 +402,18 @@ funsuite classify results/GCA_014839625.1/structures/step2_predictions.json \
     --output-tsv results/GCA_014839625.1/classification/chemical_classification.tsv
 ```
 
+**Input report and exit status (T136).** A sample directory is read from `structures/step2_predictions.json`, else `structures/fungi_bgc_consolidated_with_structures.json`, else `consolidated/fungi_bgc_consolidated.json`; a file path is read as given. What the command does with each input:
+
+| Input | Exit | What is said |
+| :--- | :--- | :--- |
+| a sample directory with none of the three reports | 2 | `funsuite: error: No report in <dir>: looked for <the three files>. Run `funsuite structure <dir>` first ...`; no traceback, no run directory, nothing written |
+| a file that is not JSON, JSON that is not an object, an object with neither a `predictions` nor a `bgcs` list, or a list whose entries are not objects | 2 | `funsuite: error: Cannot read <file> as a JSON report: ...` or `<file> is not a FunSuite report: expected ...; its keys are: ...` |
+| a Step 1 report and no `structures/step2_predictions.json` beside it | 0 | one `[WARNING] [Step 3]` line (terminal and the tool log): the file read, the Step 2 report that is missing, `funsuite structure <dir>`, and how many BGCs carry a predicted structure: the NPClassifier and ClassyFire fields (they classify a structure) stay null for the rest; the MIBiG-hit class, the rule class and BGC-MAC do not need one |
+| a report with 0 BGCs | 0 | `0 BGCs in <file>: nothing to classify (a genome with no BGC is a result, not an error: exit status 0)` instead of `Step 3 Complete`; the report is written with `total_classified_bgcs: 0` |
+| a report with BGCs and no predicted structure | 0 | `Step 3 Complete: N BGC(s) processed.` and `0 of N BGC(s) have a predicted structure: NPClassifier and ClassyFire had nothing to classify` (only the services this run did not skip are named) |
+
+Exit 2 is the usage-error status `funsuite structure` already uses for a missing input; it is raised before the pre-flight and any work. Exit 0 for a genome with no BGC is intended: the web app shows a zero-BGC dataset as a truthful state, and Snakemake and the web runner reach this case with the Step 2 report of a Step 1 report with no BGC. `Step3ChemicalClassifier.process_sample` raises `funsuite_bgc_np.step_reports.ReportInputError` (a `ValueError`) for the first two rows, before it writes anything.
+
 **Snakemake.** The `step3_chemical_classification` rule forwards the `npclassifier:` section of `config/config.yaml` (`enabled`, `endpoint`, `timeout_s`, `max_retries`, `requests_per_second`, `cache_dir`) to `funsuite classify` as `--npclassifier-*` flags and the `classyfire:` section (`enabled`, `mirror`, `endpoint`, `submit_queries`, `timeout_s`, `max_retries`, `requests_per_second`, `poll_interval_s`, `poll_timeout_s`, `cache_dir`) as `--classyfire-*` flags (`submit_queries: false` → `--classyfire-lookup-only`) through `BgcMacClassificationStrategy`; `enabled: false` passes `--skip-npclassifier` / `--skip-classyfire`. CHAMOIS is opt-in: the `step3.chamois:` section with `enabled: true` passes `--chamois` (the default `enabled: false` passes nothing: no CHAMOIS run, no pre-flight of it). The `npclassifier` and `classyfire` tool adapters (`workflow/scripts/adapters/npclassifier.py`, `classyfire.py`, registered in `ToolAdapterFactory`; `workflow/envs/classyfire.yaml` is the latter's minimal environment) wrap the standalone `funsuite npclassifier` / `funsuite classyfire --input … --output …` for any SMILES list. The integration config (`.tests/integration/config/config.yaml`) sets both `enabled: false` so the test workflow never touches the network.
 
 ### Programmatic Python API
@@ -423,6 +435,7 @@ report = classifier.process_sample(
     # skip_npclassifier=True / skip_classyfire=True make no request to that service at all
 )
 
+# A sample with no report (or an unreadable one) raises funsuite_bgc_np.step_reports.ReportInputError, a ValueError (T136).
 print(f"Total classified BGCs: {report.total_classified_bgcs}")
 print(f"NPClassifier: {report.metadata['npclassifier_classified']} classified, "
       f"{len(report.metadata['npclassifier_warnings'])} failed")

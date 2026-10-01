@@ -53,7 +53,9 @@ from funsuite_bgc_np.step4_bioactivity_properties import (
     PikachuUnavailableError,
     Step4BioactivityPropertiesPredictor,
     pikachu_method_label,
+    read_step4_input,
 )
+from funsuite_bgc_np.step_reports import ReportInputError
 
 GLY_ALA_SMILES = "NCC(=O)NC(C)C(=O)O"  # C5H10N2O3, average mass 146.14
 PHE_SMILES = "NC(Cc1ccccc1)C(=O)O"  # C9H11NO2, average mass 165.19
@@ -1099,3 +1101,165 @@ class TestStep4LogsEachLineOnce:
             assert len(lines) == 1 and "[INFO] [Step 4]" in lines[0]
         assert first.read_text(encoding="utf-8").count(start) == 2
         assert second.read_text(encoding="utf-8").count(start) == 1
+
+
+# ------------------------------------------------------------------ input reports (T136)
+
+
+def _write_report(path: Path, payload) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(payload if isinstance(payload, str) else json.dumps(payload), encoding="utf-8")
+    return path
+
+
+def _bioactivity_offline(target: Path, tmp_path: Path, *extra: str, logs: str = "logs") -> int:
+    """`funsuite bioactivity --skip-admet-ai` with the pre-flight (host assets) patched out.
+
+    ``logs`` names the run-log directory under ``tmp_path`` (two runs of one second in one process
+    need two: the run directory is named after the second and the process).
+    """
+    with patch("funsuite_bgc_np.cli.ensure_tool_ready"):
+        return main(["bioactivity", str(target), "--skip-admet-ai", "--log-dir", str(tmp_path / logs), *extra])
+
+
+def _step4_warnings(tmp_path: Path) -> list[str]:
+    """The Step 4 WARNING records of the tool logs of every run under ``tmp_path``."""
+    return [
+        line
+        for log_file in sorted(tmp_path.rglob("*.log"))
+        for line in log_file.read_text(encoding="utf-8").splitlines()
+        if "[WARNING] [Step 4]" in line
+    ]
+
+
+class TestStep4InputReports:
+    """T136: a sample with no report, an unreadable file and JSON of another shape are a clean usage
+    error (exit 2, no traceback); a report read while the previous step's is missing is warned about;
+    a report of no BGC says so and still exits 0."""
+
+    def test_a_sample_with_no_report_is_a_usage_error_naming_the_files_and_the_command(
+        self, tmp_path: Path, capsys
+    ) -> None:
+        sample = tmp_path / "empty"
+        sample.mkdir()
+        with pytest.raises(SystemExit) as exit_info:
+            _bioactivity_offline(sample, tmp_path)
+        assert exit_info.value.code == 2
+        err = capsys.readouterr().err
+        for fragment in (
+            str(sample.resolve()),
+            "classification/step3_classification.json",
+            "structures/step2_predictions.json",
+            "consolidated/fungi_bgc_consolidated.json",
+            f"funsuite classify {sample.resolve()}",
+        ):
+            assert fragment in err
+        assert "Traceback" not in err
+        assert not (tmp_path / "logs").exists() and not (sample / "bioactivity").exists()
+
+    @pytest.mark.parametrize(
+        ("content", "message"),
+        [
+            ('{"classifications": [', "as a JSON report"),
+            ("[]", "expected a JSON object"),
+            ({"sample_id": "x", "total": 3}, "its keys are: sample_id, total"),
+            ({"classifications": ["BGC_1"]}, "must be a JSON object"),
+        ],
+    )
+    def test_an_unreadable_or_foreign_report_is_a_usage_error_for_a_directory_and_a_file(
+        self, tmp_path: Path, capsys, content, message: str
+    ) -> None:
+        report = _write_report(tmp_path / "sample" / "classification" / "step3_classification.json", content)
+        for target in (tmp_path / "sample", report):
+            with pytest.raises(SystemExit) as exit_info:
+                _bioactivity_offline(target, tmp_path)
+            assert exit_info.value.code == 2
+            err = capsys.readouterr().err
+            assert str(report.resolve()) in err and message in err
+            assert "Traceback" not in err
+        assert not (tmp_path / "sample" / "bioactivity").exists() and not (tmp_path / "logs").exists()
+
+    def test_a_step_1_report_is_read_with_one_warning_naming_what_is_missing(self, tmp_path: Path, capsys) -> None:
+        sample = tmp_path / "only_step1"
+        step1 = _write_report(
+            sample / "consolidated" / "fungi_bgc_consolidated.json",
+            {"bgcs": [{"consolidated_id": "B1", "consensus_class": "NRPS"}, {"consolidated_id": "B2"}]},
+        )
+        assert _bioactivity_offline(sample, tmp_path) == 0
+        (warning,) = _step4_warnings(tmp_path)
+        assert "a Step 1 report" in warning and str(step1.resolve()) in warning
+        assert str((sample / "classification" / "step3_classification.json").resolve()) in warning
+        assert f"funsuite structure {sample.resolve()}`, then `funsuite classify {sample.resolve()}" in warning
+        assert "0 of 2 BGC(s) carry a predicted structure" in warning and "molecular weight" in warning
+        out = capsys.readouterr().out
+        assert "Step 4 Complete: 2 BGC(s) processed" in out
+        assert "0 of 2 BGC(s) have a predicted structure: PIKAChU had nothing to profile" in out
+        report = json.loads((sample / "bioactivity" / "step4_bioactivity.json").read_text(encoding="utf-8"))
+        assert report["metadata"]["source_file"] == str(step1.resolve())
+
+    def test_a_step_2_report_without_a_step_3_report_is_warned_about_and_loses_nothing(
+        self, tmp_path: Path
+    ) -> None:
+        sample = tmp_path / "no_step3"
+        step2 = _write_step2(sample, [{"bgc_id": "BGC_TEST", "consensus_class": "NRPS", "predicted_structure_smiles": PHE_SMILES}])
+        assert _bioactivity_offline(sample, tmp_path) == 0
+        (warning,) = _step4_warnings(tmp_path)
+        assert "a Step 2 report" in warning and str(step2.resolve()) in warning
+        assert f"run `funsuite classify {sample.resolve()}`" in warning and "values do not change" in warning
+        report = json.loads((sample / "bioactivity" / "step4_bioactivity.json").read_text(encoding="utf-8"))
+        assert report["predictions"][0]["molecular_weight"] == 165.19
+
+    def test_the_snakemake_call_with_the_step_2_report_and_a_step_3_report_beside_it_is_silent(
+        self, tmp_path: Path, capsys
+    ) -> None:
+        sample = tmp_path / "rule"
+        step2 = _write_step2(sample, [{"bgc_id": "BGC_TEST", "consensus_class": "NRPS", "predicted_structure_smiles": PHE_SMILES}])
+        _write_step3(sample, [{"bgc_id": "BGC_TEST", "predicted_structure_smiles": PHE_SMILES}])
+        # `funsuite bioactivity results/<sample>/structures/step2_predictions.json --output ...`
+        (tmp_path / "out").mkdir()
+        assert _bioactivity_offline(step2, tmp_path, "--output", str(tmp_path / "out" / "b.json")) == 0
+        assert _bioactivity_offline(sample, tmp_path, logs="logs_dir") == 0
+        assert _step4_warnings(tmp_path) == []
+        assert "0 of" not in capsys.readouterr().out
+
+    def test_a_report_of_no_bgc_says_so_and_exits_0(self, tmp_path: Path, capsys) -> None:
+        sample = tmp_path / "zero"
+        step3 = _write_step3(sample, [])
+        assert _bioactivity_offline(sample, tmp_path) == 0
+        out = capsys.readouterr().out
+        assert f"0 BGCs in {step3.resolve()}: nothing to profile" in out and "exit status 0" in out
+        assert "Step 4 Complete" not in out
+        report = json.loads((sample / "bioactivity" / "step4_bioactivity.json").read_text(encoding="utf-8"))
+        assert report["total_evaluated_bgcs"] == 0 and report["predictions"] == []
+        assert _step4_warnings(tmp_path) == []
+
+    def test_records_without_a_structure_say_what_had_nothing_to_profile(self, tmp_path: Path, capsys) -> None:
+        sample = tmp_path / "no_smiles"
+        _write_step3(sample, [{"bgc_id": "B1"}, {"bgc_id": "B2"}])
+        with patch("funsuite_bgc_np.cli.ensure_tool_ready"):
+            rc = main(["bioactivity", str(sample), "--log-dir", str(tmp_path / "logs")])
+        assert rc == 0
+        out = capsys.readouterr().out
+        assert "Step 4 Complete: 2 BGC(s) processed" in out
+        assert "0 of 2 BGC(s) have a predicted structure: ADMET-AI and PIKAChU had nothing to profile" in out
+
+    def test_the_report_is_picked_in_the_documented_order(self, tmp_path: Path) -> None:
+        sample = tmp_path / "order"
+        step1 = _write_report(sample / "consolidated" / "fungi_bgc_consolidated.json", {"bgcs": []})
+        assert read_step4_input(sample).source_json == step1.resolve()
+        with_structures = _write_report(sample / "structures" / "fungi_bgc_consolidated_with_structures.json", {"bgcs": []})
+        assert read_step4_input(sample).source_json == with_structures.resolve()
+        step2 = _write_report(sample / "structures" / "step2_predictions.json", {"predictions": []})
+        assert read_step4_input(sample).source_json == step2.resolve()
+        step3 = _write_step3(sample, [])
+        chosen = read_step4_input(sample)
+        assert chosen.source_json == step3.resolve() and chosen.sample_dir == sample.resolve()
+        assert chosen.kind == "classifications"
+
+    def test_a_missing_report_raises_a_value_error_before_anything_is_written(self, tmp_path: Path) -> None:
+        sample = tmp_path / "nothing"
+        sample.mkdir()
+        with pytest.raises(ReportInputError, match="funsuite classify") as raised:
+            Step4BioactivityPropertiesPredictor(skip_admet_ai=True).process_sample(sample)
+        assert isinstance(raised.value, ValueError)
+        assert list(sample.iterdir()) == []

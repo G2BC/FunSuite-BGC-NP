@@ -85,6 +85,7 @@ from funsuite_bgc_np.step3_chemical_classifier import (
     mibig_class_of_hit,
     rule_based_class,
 )
+from funsuite_bgc_np.step_reports import ReportInputError
 
 CLASSYFIRE_FIELDS = (
     "classyfire_kingdom",
@@ -1429,6 +1430,187 @@ class TestStep3CliIntegration:
 
 
 # ------------------------------------------------------------------------ ClassyFire client
+
+
+# ------------------------------------------------------------------ input reports (T136)
+
+
+def _write_report(path: Path, payload) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(payload if isinstance(payload, str) else json.dumps(payload), encoding="utf-8")
+    return path
+
+
+def _classify_offline(sample: Path, tmp_path: Path, *extra: str, logs: str = "logs") -> int:
+    """`funsuite classify` with no service and no BGC-MAC, the pre-flight (host assets) patched out.
+
+    ``logs`` names the run-log directory under ``tmp_path`` (two runs of one second in one process
+    need two: the run directory is named after the second and the process).
+    """
+    with patch("funsuite_bgc_np.cli.ensure_tool_ready"):
+        return main(
+            ["classify", str(sample), "--skip-bgc-mac", "--skip-npclassifier", "--skip-classyfire",
+             "--log-dir", str(tmp_path / logs), *extra]
+        )
+
+
+def _warnings_in_logs(tmp_path: Path) -> list[str]:
+    """The Step 3 WARNING records of the tool logs of every run under ``tmp_path``."""
+    return [
+        line
+        for log_file in sorted(tmp_path.rglob("*.log"))
+        for line in log_file.read_text(encoding="utf-8").splitlines()
+        if "[WARNING] [Step 3]" in line
+    ]
+
+
+class TestStep3InputReports:
+    """T136: a sample with no report, an unreadable file and JSON of another shape are a clean usage
+    error (exit 2, no traceback); a Step 1 report is read with a warning; a report of no BGC says so."""
+
+    def test_a_sample_with_no_report_is_a_usage_error_naming_the_files_and_the_command(
+        self, tmp_path: Path, capsys
+    ) -> None:
+        sample = tmp_path / "empty"
+        sample.mkdir()
+        with pytest.raises(SystemExit) as exit_info:
+            _classify_offline(sample, tmp_path)
+        assert exit_info.value.code == 2
+        err = capsys.readouterr().err
+        for fragment in (
+            str(sample.resolve()),
+            "structures/step2_predictions.json",
+            "structures/fungi_bgc_consolidated_with_structures.json",
+            "consolidated/fungi_bgc_consolidated.json",
+            f"funsuite structure {sample.resolve()}",
+        ):
+            assert fragment in err
+        assert "Traceback" not in err
+        # Refused before the reporter and the pre-flight: no run directory, nothing written.
+        assert not (tmp_path / "logs").exists() and not (sample / "classification").exists()
+
+    @pytest.mark.parametrize(
+        ("content", "message"),
+        [
+            ('{"predictions": [', "as a JSON report"),
+            ("[]", "expected a JSON object"),
+            ({"classifications": []}, "its keys are: classifications"),
+            ({"predictions": ["BGC_1"]}, "must be a JSON object"),
+            ({}, "its keys are: no keys"),
+        ],
+    )
+    def test_an_unreadable_or_foreign_report_is_a_usage_error_for_a_directory_and_a_file(
+        self, tmp_path: Path, capsys, content, message: str
+    ) -> None:
+        report = _write_report(tmp_path / "sample" / "structures" / "step2_predictions.json", content)
+        for target in (tmp_path / "sample", report):
+            with pytest.raises(SystemExit) as exit_info:
+                _classify_offline(target, tmp_path)
+            assert exit_info.value.code == 2
+            err = capsys.readouterr().err
+            assert str(report.resolve()) in err and message in err
+            assert "Traceback" not in err
+        assert not (tmp_path / "sample" / "classification").exists()
+        assert not (tmp_path / "logs").exists()
+
+    def test_a_step_1_report_is_read_with_one_warning_naming_what_is_missing(self, tmp_path: Path, capsys) -> None:
+        sample = tmp_path / "only_step1"
+        step1 = _write_report(
+            sample / "consolidated" / "fungi_bgc_consolidated.json",
+            {"bgcs": [{"consolidated_id": "B1", "consensus_class": "NRPS"}, {"consolidated_id": "B2", "consensus_class": "terpene"}]},
+        )
+        assert _classify_offline(sample, tmp_path) == 0
+        (warning,) = _warnings_in_logs(tmp_path)
+        assert "a Step 1 report" in warning and str(step1.resolve()) in warning
+        assert str((sample / "structures" / "step2_predictions.json").resolve()) in warning
+        assert f"funsuite structure {sample.resolve()}" in warning
+        assert "0 of 2 BGC(s) carry a predicted structure" in warning and "NPClassifier and ClassyFire" in warning
+        out = capsys.readouterr().out
+        assert "Step 3 Complete: 2 BGC(s) processed" in out
+        assert "0 of 2 BGC(s) have a predicted structure" in out
+        report = json.loads((sample / "classification" / "step3_classification.json").read_text(encoding="utf-8"))
+        assert report["total_classified_bgcs"] == 2 and report["metadata"]["source_file"] == str(step1.resolve())
+
+    def test_the_warning_counts_the_structures_a_step_1_report_carries(self, tmp_path: Path, capsys) -> None:
+        sample = tmp_path / "augmented"
+        _write_report(
+            sample / "consolidated" / "fungi_bgc_consolidated.json",
+            {"bgcs": [
+                {"consolidated_id": "B1", "consensus_class": "NRPS",
+                 "structure_prediction": {"predicted_structure_smiles": CYCLIC_DIPEPTIDE}},
+                {"consolidated_id": "B2", "consensus_class": "terpene"},
+            ]},
+        )
+        assert _classify_offline(sample, tmp_path) == 0
+        (warning,) = _warnings_in_logs(tmp_path)
+        assert "1 of 2 BGC(s) carry a predicted structure" in warning
+        assert "0 of 2" not in capsys.readouterr().out
+
+    def test_the_step_2_report_is_read_silently_and_so_is_a_step_1_report_beside_it(self, tmp_path: Path) -> None:
+        sample = tmp_path / "full"
+        _write_step2(sample, CYCLIC_DIPEPTIDE)
+        step1 = _write_report(sample / "consolidated" / "fungi_bgc_consolidated.json", {"bgcs": [{"consolidated_id": "BGC_TEST"}]})
+        assert _classify_offline(sample, tmp_path) == 0
+        # The Snakemake rule names the Step 2 report; the Step 1 file named on purpose while the Step 2
+        # report exists is the user's choice, not a missing report.
+        assert _classify_offline(step1, tmp_path, logs="logs_step1") == 0
+        assert _warnings_in_logs(tmp_path) == []
+
+    def test_a_report_of_no_bgc_says_so_and_exits_0(self, tmp_path: Path, capsys) -> None:
+        sample = tmp_path / "zero"
+        step2 = _write_report(sample / "structures" / "step2_predictions.json", {"predictions": []})
+        assert _classify_offline(sample, tmp_path) == 0
+        out = capsys.readouterr().out
+        assert f"0 BGCs in {step2.resolve()}: nothing to classify" in out and "exit status 0" in out
+        assert "Step 3 Complete" not in out and "Processed 0 BGCs" not in out
+        assert "0 BGCs in step2_predictions.json" in out  # the tool line
+        report = json.loads((sample / "classification" / "step3_classification.json").read_text(encoding="utf-8"))
+        assert report["total_classified_bgcs"] == 0 and report["classifications"] == []
+        assert _warnings_in_logs(tmp_path) == []
+
+    def test_a_step_1_report_of_no_bgc_is_a_fallback_and_an_empty_result(self, tmp_path: Path, capsys) -> None:
+        sample = tmp_path / "zero_step1"
+        _write_report(sample / "consolidated" / "fungi_bgc_consolidated.json", {"bgcs": []})
+        assert _classify_offline(sample, tmp_path) == 0
+        (warning,) = _warnings_in_logs(tmp_path)
+        assert "0 of 0 BGC(s)" in warning
+        assert "nothing to classify" in capsys.readouterr().out
+
+    def test_records_without_a_structure_say_what_had_nothing_to_classify(self, tmp_path: Path, capsys) -> None:
+        sample = tmp_path / "no_smiles"
+        _write_report(
+            sample / "structures" / "step2_predictions.json",
+            {"predictions": [{"bgc_id": "B1", "consensus_class": "terpene"}, {"bgc_id": "B2", "consensus_class": "NRPS"}]},
+        )
+        with patch("funsuite_bgc_np.cli.ensure_tool_ready"), patch(
+            "funsuite_bgc_np.npclassifier.urllib_transport", side_effect=AssertionError("no network")
+        ), patch("funsuite_bgc_np.classyfire.urllib_transport", side_effect=AssertionError("no network")):
+            rc = main(
+                ["classify", str(sample), "--skip-bgc-mac", "--npclassifier-cache-dir", str(tmp_path / "np"),
+                 "--classyfire-cache-dir", str(tmp_path / "cf"), "--log-dir", str(tmp_path / "logs")]
+            )
+        assert rc == 0
+        out = capsys.readouterr().out
+        assert "Step 3 Complete: 2 BGC(s) processed" in out
+        assert "0 of 2 BGC(s) have a predicted structure: NPClassifier and ClassyFire had nothing to classify" in out
+
+    def test_the_report_is_picked_in_the_documented_order(self, tmp_path: Path) -> None:
+        sample = tmp_path / "order"
+        step1 = _write_report(sample / "consolidated" / "fungi_bgc_consolidated.json", {"bgcs": []})
+        assert Step3ChemicalClassifier.read_input(sample).source_json == step1.resolve()
+        with_structures = _write_report(sample / "structures" / "fungi_bgc_consolidated_with_structures.json", {"bgcs": []})
+        assert Step3ChemicalClassifier.read_input(sample).source_json == with_structures.resolve()
+        step2 = _write_report(sample / "structures" / "step2_predictions.json", {"predictions": []})
+        chosen = Step3ChemicalClassifier.read_input(sample)
+        assert chosen.source_json == step2.resolve() and chosen.sample_dir == sample.resolve() and not chosen.from_step1
+
+    def test_a_missing_report_raises_a_value_error_before_anything_is_written(self, tmp_path: Path) -> None:
+        sample = tmp_path / "nothing"
+        sample.mkdir()
+        with pytest.raises(ReportInputError, match="funsuite structure") as raised:
+            Step3ChemicalClassifier().process_sample(sample)
+        assert isinstance(raised.value, ValueError)
+        assert list(sample.iterdir()) == []
 
 
 class TestParseEntityResponse:

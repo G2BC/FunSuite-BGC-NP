@@ -344,6 +344,39 @@ def test_steps_3_and_4_write_and_enrich_from_the_output_contract_names(worker, m
     assert bgc["bioactivity_properties"]["molecular_weight"] == 146.15
 
 
+def test_a_genome_with_no_bgc_runs_the_real_steps_3_and_4_and_completes_the_job(worker, monkeypatch):
+    """T136: `funsuite classify` / `bioactivity` now refuse a sample with no report, and the runner
+    calls the same `process_sample` methods. A Step 1 report of no BGC gives a Step 2 report of no
+    prediction: Steps 3 and 4 (the real classes, nothing stubbed but the host checks) read it and the
+    Step 3 report, write their empty reports and the job still completes, as before."""
+    run, results = worker
+    sample_dir = results / SAMPLE
+    empty_step2 = {**STEP2_REPORT, "total_bgcs": 0, "tier_a_eligible_count": 0, "tier_a_bypassed_count": 0, "predictions": []}
+
+    def consolidate(sample_dir, **kwargs):
+        (Path(sample_dir) / CONSOLIDATED).write_text(json.dumps({"sample_id": SAMPLE, "bgcs": [], "metadata": {}}))
+
+    def step2(self, command, **kwargs):
+        out = Path(command[command.index("--output") + 1])
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(empty_step2))
+
+    monkeypatch.setattr("funsuite_bgc_np.consolidation.consolidate_sample", consolidate)
+    monkeypatch.setattr(pipeline_runner.JobPipelineReporter, "stream_command", step2)
+    # No BGC-MAC run exists to start with no region; the host's readiness is not the test's subject.
+    monkeypatch.setattr(
+        "funsuite_bgc_np.bgc_mac_map.check_bgc_annotation_assets", lambda: {"ready": True, "errors": []}
+    )
+
+    job = run()
+
+    assert job.status == "completed", job.error_message
+    step3 = json.loads((sample_dir / "classification" / "step3_classification.json").read_text())
+    step4 = json.loads((sample_dir / "bioactivity" / "step4_bioactivity.json").read_text())
+    assert step3["total_classified_bgcs"] == 0 and step3["metadata"]["source_file"].endswith("step2_predictions.json")
+    assert step4["total_evaluated_bgcs"] == 0 and step4["metadata"]["source_file"].endswith("step3_classification.json")
+
+
 # ------------------------------------------------------------------------------
 # A job whose results did not reach the dataset is not "completed" (T116)
 # ------------------------------------------------------------------------------
