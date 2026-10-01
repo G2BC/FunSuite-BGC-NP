@@ -113,7 +113,7 @@ def _fake_raichu_env(root: Path, *, exit_code: int = 0, hang_pid_file: Path | No
 @pytest.fixture
 def worker(tmp_path, monkeypatch):
     """A job ready to run, with an older dataset of this sample and another sample's."""
-    monkeypatch.chdir(tmp_path)  # JobPipelineReporter writes logs/ under the cwd
+    monkeypatch.chdir(tmp_path)  # the server's working directory: a job leaves no logs/ here (T129)
     monkeypatch.setattr(pipeline_runner, "_preflight", lambda *args, **kwargs: None)
 
     def fake_antismash_run(self, genome, output_dir, **kwargs):
@@ -487,18 +487,67 @@ def test_a_diagram_that_cannot_be_read_is_a_job_warning_not_a_failure_and_not_a_
 
 
 def test_run_logs_that_cannot_be_saved_are_a_job_warning_not_only_a_server_log_line(worker, monkeypatch):
-    import shutil
+    real_write_text = Path.write_text
 
-    def refuse(*args, **kwargs):
-        raise shutil.Error([("a", "b", "disk full")])
+    def refuse(self, *args, **kwargs):
+        if self.name == "pipeline_execution.log":
+            raise OSError(28, "disk full")
+        return real_write_text(self, *args, **kwargs)
 
-    monkeypatch.setattr(pipeline_runner.shutil, "copytree", refuse)
+    monkeypatch.setattr(Path, "write_text", refuse)
     job, sample_dir, *_ = _run_steps_3_and_4(worker, monkeypatch, SimpleNamespace(predictions=[], metadata={}))
 
     assert job.status == "completed", job.error_message
     assert len(job.warnings) == 1
     assert job.warnings[0].startswith(f"The run logs could not be saved to {sample_dir / 'logs'}") and "disk full" in job.warnings[0]
     assert "completed successfully" not in "\n".join(job.logs)
+
+
+def test_a_jobs_logs_are_in_the_sample_from_the_start_and_the_servers_directory_gets_none(worker, monkeypatch, tmp_path):
+    """T129: the reporter's run directory is `<results>/<sample>/logs/run-<second>-<pid>` (it was `logs/` of
+    the server's working directory, copied into the sample at the end of a finished job), so a job
+    that fails keeps its tool logs and the ZIP download, which packs the sample, carries them."""
+    job, sample_dir, *_ = _run_steps_3_and_4(worker, monkeypatch, SimpleNamespace(predictions=[], metadata={}))
+
+    assert job.status == "completed", job.error_message
+    assert not (tmp_path / "logs").exists()  # the working directory (the fixture's cwd) has no logs/
+    (run_dir,) = (sample_dir / "logs").glob("run-*")
+    assert (run_dir / "initialization.log").is_file()
+    # the tool logs of every step are in the run directory, where the job's own lines point
+    step_logs = sorted(path.relative_to(run_dir).parts[0] for path in run_dir.glob("step_*/tool_*.log"))
+    assert step_logs == sorted(set(step_logs)) and any(name.startswith("step_02_") for name in step_logs)
+    saved = (sample_dir / "logs" / "pipeline_execution.log").read_text(encoding="utf-8").split("\n")
+    assert saved and job.logs[: len(saved)] == saved  # the job's log up to the moment it is saved
+    assert not (sample_dir / "logs" / "tool_logs").exists()  # the end-of-job copy is gone
+    assert f"(log: {run_dir}" in "\n".join(job.logs)
+
+
+def test_a_job_that_fails_before_its_first_tool_still_has_its_logs_in_the_sample(worker, monkeypatch, tmp_path):
+    run, results = worker
+
+    def refuse(jm, jid, reporter, step, tools, **kwargs):
+        raise RuntimeError("Tool 'antismash' failed pre-flight verification: FUNSUITE_ANTISMASH_ENV is not set")
+
+    monkeypatch.setattr(pipeline_runner, "_preflight", refuse)
+    job = run()
+    assert job.status == "failed"
+    (run_dir,) = (results / SAMPLE / "logs").glob("run-*")
+    assert (run_dir / "initialization.log").is_file()
+    assert not (tmp_path / "logs").exists()
+
+
+def test_the_servers_log_dir_variable_moves_the_jobs_tool_logs_but_not_the_zipped_job_log(worker, monkeypatch, tmp_path):
+    """`FUNSUITE_LOG_DIR` (or `funsuite view --log-dir`) is the user's explicit choice, so it wins over the
+    sample's logs/; the job's own log stays in `<sample>/logs/pipeline_execution.log` for the ZIP."""
+    elsewhere = tmp_path / "all-logs"
+    monkeypatch.setenv("FUNSUITE_LOG_DIR", str(elsewhere))
+    job, sample_dir, *_ = _run_steps_3_and_4(worker, monkeypatch, SimpleNamespace(predictions=[], metadata={}))
+
+    assert job.status == "completed", job.error_message
+    (run_dir,) = elsewhere.glob("run-*")
+    assert (run_dir / "initialization.log").is_file()
+    assert [path.name for path in (sample_dir / "logs").iterdir()] == ["pipeline_execution.log"]
+    assert not (tmp_path / "logs").exists()
 
 
 def test_a_run_directory_that_cannot_be_made_fails_the_job_instead_of_leaving_it_pending(worker, monkeypatch):

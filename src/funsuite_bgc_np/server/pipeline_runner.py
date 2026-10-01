@@ -8,7 +8,6 @@ import dataclasses
 import json
 import logging
 import os
-import shutil
 import subprocess
 import threading
 import time
@@ -60,7 +59,7 @@ from ..mibig_blast import (
 )
 from ..mining import discover_bgcs
 from ..npclassifier import NPClassifierConfig
-from ..reporting import PipelineReporter, TimeLimit, ToolTimeoutError
+from ..reporting import PipelineReporter, TimeLimit, ToolTimeoutError, resolve_log_root
 from ..setup_envs import RAICHU_ENV_VAR
 from ..setup_tools import (
     check_tool_health,
@@ -132,7 +131,10 @@ def _invalid_sample_name_message(sample_name: Any) -> str:
 class JobPipelineReporter(PipelineReporter):
     """Custom PipelineReporter bridging live terminal outputs directly into JobManager."""
 
-    def __init__(self, job_id: str, job_manager: JobManager, log_root: str | Path = "logs") -> None:
+    def __init__(self, job_id: str, job_manager: JobManager, log_root: str | Path | None = None) -> None:
+        """``log_root`` is where the job's ``run-<timestamp>-<pid>/`` log directory is made: the
+        runner passes the sample's ``logs/`` (T129); ``None`` resolves as the CLI does without a
+        directory to be beside (``FUNSUITE_LOG_DIR``, else ``logs/`` of the working directory)."""
         super().__init__(log_root)
         self.job_id = job_id
         self.job_manager = job_manager
@@ -1249,7 +1251,12 @@ def run_pipeline_worker(
         # Inside the try (T116): a run directory that cannot be made (two jobs started in the same
         # second share its name) fails the job with the reason. Outside it the thread died with a
         # traceback on stderr only, and the job stayed "pending" for ever.
-        reporter = JobPipelineReporter(job_id=job_id, job_manager=job_manager)
+        # The job's run logs go to <sample>/logs/run-<timestamp>-<pid>/ from the start (T129; before,
+        # the server's working directory, copied into the sample's logs/ at the end of a finished
+        # job). FUNSUITE_LOG_DIR, when the server's environment sets it, wins as it does for the CLI.
+        reporter = JobPipelineReporter(
+            job_id=job_id, job_manager=job_manager, log_root=resolve_log_root(beside=sample_out_dir)
+        )
         job_manager.start_job(job_id)
 
         # -------------------------------------------------------------
@@ -1711,19 +1718,16 @@ def run_pipeline_worker(
 
         reporter.close()
 
-        # Save pipeline execution logs inside sample output directory
+        # Save the job's execution log beside the tool logs, in the sample's logs/ directory (the
+        # one the ZIP download reads); the tool logs are already there, in the run directory.
         try:
             logs_dir = sample_out_dir / "logs"
             logs_dir.mkdir(parents=True, exist_ok=True)
             job = job_manager.get_job(job_id)
             if job and job.logs:
                 (logs_dir / "pipeline_execution.log").write_text("\n".join(job.logs), encoding="utf-8")
-            if hasattr(reporter, "run_dir") and Path(reporter.run_dir).is_dir():
-                tool_logs_dest = logs_dir / "tool_logs"
-                if not tool_logs_dest.exists():
-                    shutil.copytree(reporter.run_dir, tool_logs_dest, dirs_exist_ok=True)
-        except OSError as log_err:  # mkdir/write_text/copytree: shutil.Error is an OSError
-            # The results are complete, only their run logs are not saved: a warning of the job,
+        except OSError as log_err:  # mkdir/write_text
+            # The results are complete, only their run log is not saved: a warning of the job,
             # kept in its state and log, not a line of the server log alone.
             logger.warning("Could not persist run logs to results dir: %s", log_err)
             job_manager.add_warning(job_id, f"The run logs could not be saved to {sample_out_dir / 'logs'}: {log_err}")

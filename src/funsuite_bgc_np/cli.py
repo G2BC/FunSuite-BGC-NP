@@ -7,6 +7,8 @@ import json
 import os
 import sys
 import tempfile
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 # Force headless non-GUI matplotlib backend (Agg) to prevent macOS thread crash
@@ -20,7 +22,7 @@ except ImportError:
 from .admet_ai import AdmetAiError, run_admet_ai_payload
 from .chamois import ChamoisError, run_chamois_payload
 from .annotation import annotate_bgc
-from .base import declared_directories, registry
+from .base import declared_directories, extract_sample_name, registry, sample_root_dir, tool_output_path
 from .bgc_mac_map import (
     bootstrap_bgc_annotation,
     run_bgc_mac_map_batch,
@@ -85,7 +87,7 @@ from .npclassifier import (
     run_npclassifier,
     smiles_from_input,
 )
-from .reporting import PipelineReporter, TimeLimit
+from .reporting import LOG_DIR_VARIABLE, PipelineReporter, TimeLimit, resolve_log_root
 from .server import DEFAULT_SOURCE_URL, run_server, validate_source_url
 from .setup_tools import (
     bootstrap_bigscape,
@@ -190,6 +192,138 @@ def _source_url(value: str) -> str:
         return validate_source_url(value)
     except ValueError as exc:
         raise argparse.ArgumentTypeError(str(exc)) from exc
+
+
+@dataclass(frozen=True)
+class LogHome:
+    """Where one command's run logs go when neither ``--log-dir`` nor ``FUNSUITE_LOG_DIR`` says (T129).
+
+    ``beside`` maps the parsed arguments to the directory whose ``logs/`` holds the run: the
+    sample's results directory, or the output directory of a command that works on no sample;
+    ``None`` is a command with nothing to be beside (or whose input does not exist: a mistyped
+    sample name makes no results directory), which logs to ``logs/`` in the current directory.
+    ``where`` says so in ``--help``. Every subcommand with ``--log-dir`` declares one
+    (``_add_log_dir_option``), and a test fails for a command that does not.
+    """
+
+    where: str
+    beside: Callable[[argparse.Namespace], Path | None]
+
+
+def _no_directory(args: argparse.Namespace) -> Path | None:
+    return None
+
+
+def _report_sample_dir(raw: str) -> Path:
+    """The sample directory of a Step 2-4 input: the directory itself, or the one a report in
+    ``consolidated/``, ``structures/`` or ``classification/`` belongs to (as the steps resolve it)."""
+    path = Path(raw).expanduser().resolve()
+    if not (path.is_file() or path.suffix.lower() == ".json"):
+        return path
+    return path.parent.parent if path.parent.name in ("structures", "classification", "consolidated") else path.parent
+
+
+def _existing(path: Path) -> Path | None:
+    """``path`` when it exists, else ``None``: an input that is not there (a mistyped sample name)
+    gives the run nothing to be beside, so it never makes a results directory of its own."""
+    return path if path.exists() else None
+
+
+def _beside_report(args: argparse.Namespace) -> Path | None:
+    """``structure``, ``maspr``, ``classify``, ``bioactivity``: the sample the report belongs to."""
+    raw = next(
+        (
+            getattr(args, name)
+            for name in ("input_path", "sample_dir_or_json", "sample_dir_or_input", "input_file")
+            if getattr(args, name, None)
+        ),
+        "results",  # `funsuite classify` / `bioactivity` without an input read the results directory
+    )
+    return _existing(_report_sample_dir(raw))
+
+
+def _beside_output_file(args: argparse.Namespace) -> Path | None:
+    """The tool commands that print their result (``-o`` writes it): the directory of ``-o``, else
+    the ``--workdir`` of ``admet-ai`` / ``chamois``, else nothing to be beside."""
+    output = getattr(args, "output", None)
+    if output:
+        return Path(output).expanduser().resolve().parent
+    workdir = getattr(args, "workdir", None)
+    return Path(workdir).expanduser().resolve() if workdir else None
+
+
+def _beside_mining_sample(args: argparse.Namespace) -> Path | None:
+    """``mine``, ``antismash``: ``<output-dir>/<sample>``, where ``discover_bgcs`` writes the sample."""
+    if _existing(Path(args.genome_folder).expanduser()) is None:
+        return None
+    return sample_root_dir(args.output_dir, extract_sample_name(args.genome_folder))
+
+
+def _beside_output_dir(args: argparse.Namespace) -> Path | None:
+    return Path(args.output_dir).expanduser().resolve()
+
+
+def _logs_beside_argument(name: str) -> LogHome:
+    """``consolidate``, ``bigscape``, ``mibig-blast``: the sample directory the command is given as ``name``."""
+
+    def beside(args: argparse.Namespace) -> Path | None:
+        sample = Path(getattr(args, name)).expanduser().resolve()
+        return sample if sample.is_dir() else None
+
+    return LogHome(f"<{name}>/logs, in the sample's results directory", beside)
+
+
+def _logs_beside_tool_sample(tool: str, input_name: str = "genome_folder") -> LogHome:
+    """A single Step 1 tool command: the sample directory its output ``<sample>/<tool>`` is in."""
+
+    def beside(args: argparse.Namespace) -> Path | None:
+        given = getattr(args, input_name)
+        if _existing(Path(given).expanduser()) is None:
+            return None
+        return tool_output_path(given, args.output_dir, tool).parent
+
+    return LogHome("<output-dir>/<sample>/logs, beside the sample's results", beside)
+
+
+LOGS_IN_CWD = LogHome("logs/ in the current directory", _no_directory)
+LOGS_BESIDE_MINING = LogHome("<output-dir>/<sample>/logs, beside the sample's results", _beside_mining_sample)
+LOGS_BESIDE_REPORT = LogHome("<sample>/logs, beside the report's sample directory", _beside_report)
+LOGS_BESIDE_OUTPUT_DIR = LogHome("<output-dir>/logs", _beside_output_dir)
+LOGS_PER_WEB_JOB = LogHome("<results>/<sample>/logs for each web job it runs", _no_directory)
+LOGS_BESIDE_OUTPUT_FILE = LogHome(
+    "logs/ beside the -o file (else the --workdir; with neither, logs/ in the current directory)",
+    _beside_output_file,
+)
+
+
+def _add_log_dir_option(parser: argparse.ArgumentParser, home: LogHome) -> None:
+    """``--log-dir`` of one command (T129): no default of its own, the command resolves it.
+
+    The order is the one :func:`~funsuite_bgc_np.reporting.resolve_log_root` applies: this option,
+    then ``FUNSUITE_LOG_DIR``, then ``home``. ``--help`` says which directory ``home`` is.
+    """
+    parser.add_argument(
+        "--log-dir",
+        default=None,
+        metavar="DIR",
+        help=(
+            f"Directory for structured run logs (a run-<timestamp>-<pid>/ directory is made in it). "
+            f"Default: ${LOG_DIR_VARIABLE} if set, else {home.where}."
+        ),
+    )
+    parser.set_defaults(log_home=home)
+
+
+def _log_root(args: argparse.Namespace) -> Path:
+    """The directory the run logs of this command go in: ``--log-dir``, else ``FUNSUITE_LOG_DIR``,
+    else the command's :class:`LogHome` (T129)."""
+    home: LogHome = args.log_home
+    return resolve_log_root(args.log_dir, beside=home.beside(args))
+
+
+def _reporter(args: argparse.Namespace, stage: str = "Initialization") -> PipelineReporter:
+    """The ``PipelineReporter`` of this command, its run directory made in :func:`_log_root`."""
+    return PipelineReporter(_log_root(args), stage=stage)
 
 
 def _add_timeout_option(parser: argparse.ArgumentParser, key: str | None, what: str) -> None:
@@ -771,9 +905,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--corefinder-model-dir",
         help="Custom path to CoreFinder pre-trained model directory.",
     )
-    mine_parser.add_argument(
-        "--log-dir", default="logs", help="Directory for structured run logs."
-    )
+    _add_log_dir_option(mine_parser, LOGS_BESIDE_MINING)
 
     # Dedicated tool commands for maximum isolation & replaceability
     antismash_parser = subparsers.add_parser(
@@ -818,9 +950,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=True,
         help="Disable smCOG phylogenetic tree inference.",
     )
-    antismash_parser.add_argument(
-        "--log-dir", default="logs", help="Directory for structured run logs."
-    )
+    _add_log_dir_option(antismash_parser, LOGS_BESIDE_MINING)
 
     fbgm_parser = subparsers.add_parser(
         "fbgm", help="Step 1, Tool: identify BGCs with f-BGM (deep learning)."
@@ -851,9 +981,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Submodel number for prediction, 1-16 (default: %(default)s).",
     )
     _add_cpus_option(fbgm_parser, "for f-BGM's HMMER and AUGUSTUS steps (--n_thread_hmmer / --n_thread_augustus)")
-    fbgm_parser.add_argument(
-        "--log-dir", default="logs", help="Directory for structured run logs."
-    )
+    _add_log_dir_option(fbgm_parser, _logs_beside_tool_sample("fbgm"))
 
     bootstrap_fbgm_parser = subparsers.add_parser(
         "bootstrap-fbgm",
@@ -865,9 +993,7 @@ def build_parser() -> argparse.ArgumentParser:
     bootstrap_fbgm_parser.add_argument(
         "--no-models", action="store_true", help="Skip downloading Figshare models."
     )
-    bootstrap_fbgm_parser.add_argument(
-        "--log-dir", default="logs", help="Directory for structured run logs."
-    )
+    _add_log_dir_option(bootstrap_fbgm_parser, LOGS_IN_CWD)
 
     funbgcex_parser = subparsers.add_parser(
         "funbgcex",
@@ -960,9 +1086,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Do not include analysis CSV files in output.",
     )
-    funbgcex_parser.add_argument(
-        "--log-dir", default="logs", help="Directory for structured run logs."
-    )
+    _add_log_dir_option(funbgcex_parser, _logs_beside_tool_sample("funbgcex"))
     # No bootstrap-funbgcex (T74): FunBGCeX has nothing to download (its databases ship in
     # the pinned wheel); `funsuite setup --tools funbgcex` creates its environment.
 
@@ -1002,9 +1126,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Directory holding the MEME Suite binaries (bin/ of the funsuite-meme env, workflow/envs/meme.yaml) when meme/fimo are not on PATH. Default: $FUNSUITE_MEME_DIR.",
     )
-    icsbgc_parser.add_argument(
-        "--log-dir", default="logs", help="Directory for structured run logs."
-    )
+    _add_log_dir_option(icsbgc_parser, _logs_beside_tool_sample("icsbgc"))
 
     bootstrap_ics_parser = subparsers.add_parser(
         "bootstrap-icsbgc",
@@ -1013,9 +1135,7 @@ def build_parser() -> argparse.ArgumentParser:
     bootstrap_ics_parser.add_argument(
         "--assets-dir", help="Directory for ICS BGC managed assets."
     )
-    bootstrap_ics_parser.add_argument(
-        "--log-dir", default="logs", help="Directory for structured run logs."
-    )
+    _add_log_dir_option(bootstrap_ics_parser, LOGS_IN_CWD)
 
     cassis_parser = subparsers.add_parser(
         "cassis",
@@ -1085,9 +1205,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Directory holding the MEME Suite binaries (bin/ of the funsuite-meme env, workflow/envs/meme.yaml) when meme/fimo are not on PATH. Default: $FUNSUITE_MEME_DIR.",
     )
-    cassis_parser.add_argument(
-        "--log-dir", default="logs", help="Directory for structured run logs."
-    )
+    _add_log_dir_option(cassis_parser, _logs_beside_tool_sample("cassis"))
 
     bootstrap_cassis_parser = subparsers.add_parser(
         "bootstrap-cassis",
@@ -1096,9 +1214,7 @@ def build_parser() -> argparse.ArgumentParser:
     bootstrap_cassis_parser.add_argument(
         "--assets-dir", help="Directory for CASSIS managed assets."
     )
-    bootstrap_cassis_parser.add_argument(
-        "--log-dir", default="logs", help="Directory for structured run logs."
-    )
+    _add_log_dir_option(bootstrap_cassis_parser, LOGS_IN_CWD)
 
     smips_parser = subparsers.add_parser(
         "smips",
@@ -1132,9 +1248,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Allow InterProScan's online Matches API lookup of precalculated matches (default: off, --no-matches-api, fully local).",
     )
     _add_cpus_option(smips_parser, "for InterProScan: the most tasks run in parallel (--max-workers)")
-    smips_parser.add_argument(
-        "--log-dir", default="logs", help="Directory for structured run logs."
-    )
+    _add_log_dir_option(smips_parser, _logs_beside_tool_sample("smips"))
 
     starfish_parser = subparsers.add_parser(
         "starfish",
@@ -1162,9 +1276,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=STARFISH_DEFAULT_SKETCH_MERGE_BP,
         help=f"starfish sketch -m: candidate captains closer than this many bp form one neighbourhood (default: {STARFISH_DEFAULT_SKETCH_MERGE_BP}, the upstream tutorial value). A neighbourhood is not an element boundary.",
     )
-    starfish_parser.add_argument(
-        "--log-dir", default="logs", help="Directory for structured run logs."
-    )
+    _add_log_dir_option(starfish_parser, _logs_beside_tool_sample("starfish"))
 
     bootstrap_starfish_parser = subparsers.add_parser(
         "bootstrap-starfish",
@@ -1173,9 +1285,7 @@ def build_parser() -> argparse.ArgumentParser:
     bootstrap_starfish_parser.add_argument(
         "--assets-dir", help="Directory for Starfish managed assets."
     )
-    bootstrap_starfish_parser.add_argument(
-        "--log-dir", default="logs", help="Directory for structured run logs."
-    )
+    _add_log_dir_option(bootstrap_starfish_parser, LOGS_IN_CWD)
 
     corefinder_parser = subparsers.add_parser(
         "corefinder", help="Step 1, Tool: annotate BGC regions with CoreFinder."
@@ -1194,17 +1304,13 @@ def build_parser() -> argparse.ArgumentParser:
     corefinder_parser.add_argument(
         "--model-dir", help="Path to the downloaded CoreFinder model directory."
     )
-    corefinder_parser.add_argument(
-        "--log-dir", default="logs", help="Directory for structured run logs."
-    )
+    _add_log_dir_option(corefinder_parser, _logs_beside_tool_sample("corefinder", "input_path"))
 
     bootstrap_cf_parser = subparsers.add_parser(
         "bootstrap-corefinder",
         help="Pre-download CoreFinder source code and model into third_party/corefinder.",
     )
-    bootstrap_cf_parser.add_argument(
-        "--log-dir", default="logs", help="Directory for structured run logs."
-    )
+    _add_log_dir_option(bootstrap_cf_parser, LOGS_IN_CWD)
 
     consolidate_parser = subparsers.add_parser(
         "mine-consolidate",
@@ -1294,9 +1400,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_sample_metadata_args(consolidate_parser)
     _add_consolidation_search_args(consolidate_parser)
-    consolidate_parser.add_argument(
-        "--log-dir", default="logs", help="Directory for structured run logs."
-    )
+    _add_log_dir_option(consolidate_parser, _logs_beside_argument("sample_dir"))
 
     view_parser = subparsers.add_parser(
         "view",
@@ -1346,9 +1450,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Do not automatically open browser.",
     )
-    view_parser.add_argument(
-        "--log-dir", default="logs", help="Directory for structured run logs."
-    )
+    _add_log_dir_option(view_parser, LOGS_PER_WEB_JOB)
 
     # Step 2: Chemical Structure Prediction
     structure_parser = subparsers.add_parser(
@@ -1462,9 +1564,7 @@ def build_parser() -> argparse.ArgumentParser:
         default="maspr,raichu",
         help="Comma-separated Tier A engine ids, kept for the config contract; the runners that execute are chosen by --engine.",
     )
-    structure_parser.add_argument(
-        "--log-dir", default="logs", help="Directory for structured run logs."
-    )
+    _add_log_dir_option(structure_parser, LOGS_BESIDE_REPORT)
 
     # MASPR Standalone Command (T37)
     maspr_parser = subparsers.add_parser(
@@ -1515,17 +1615,13 @@ def build_parser() -> argparse.ArgumentParser:
         default=900.0,
         help="Seconds to wait for maspr_server.py to load ESM-2 650M and serve (default 900).",
     )
-    maspr_parser.add_argument(
-        "--log-dir", default="logs", help="Directory for structured run logs."
-    )
+    _add_log_dir_option(maspr_parser, LOGS_BESIDE_REPORT)
 
     bootstrap_maspr_parser = subparsers.add_parser(
         "bootstrap-maspr",
         help="Clone MASPR at its pinned commit into third_party/maspr and prefetch the ESM-2 650M weights (installation only).",
     )
-    bootstrap_maspr_parser.add_argument(
-        "--log-dir", default="logs", help="Directory for structured run logs."
-    )
+    _add_log_dir_option(bootstrap_maspr_parser, LOGS_IN_CWD)
 
     # Step 3: Chemical Classification
     classify_parser = subparsers.add_parser(
@@ -1598,9 +1694,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=False,
         help=argparse.SUPPRESS,
     )
-    classify_parser.add_argument(
-        "--log-dir", default="logs", help="Directory for structured run logs."
-    )
+    _add_log_dir_option(classify_parser, LOGS_BESIDE_REPORT)
 
     # Step 4: Bioactivity and Properties
     bioactivity_parser = subparsers.add_parser(
@@ -1668,9 +1762,7 @@ def build_parser() -> argparse.ArgumentParser:
         help=argparse.SUPPRESS,
     )
     _add_deeppk_options(bioactivity_parser, prefix="--deeppk-")
-    bioactivity_parser.add_argument(
-        "--log-dir", default="logs", help="Directory for structured run logs."
-    )
+    _add_log_dir_option(bioactivity_parser, LOGS_BESIDE_REPORT)
 
     # Legacy shims (deprecated)
     annotate_parser = subparsers.add_parser(
@@ -1685,9 +1777,7 @@ def build_parser() -> argparse.ArgumentParser:
         default="results/annotations",
         help="Directory for annotation outputs.",
     )
-    annotate_parser.add_argument(
-        "--log-dir", default="logs", help="Directory for structured run logs."
-    )
+    _add_log_dir_option(annotate_parser, LOGS_BESIDE_OUTPUT_DIR)
 
     bigscape_parser = subparsers.add_parser(
         "bigscape",
@@ -1753,17 +1843,13 @@ def build_parser() -> argparse.ArgumentParser:
             "output_files/<label>_<YYYY-MM-DD_HH-MM-SS>_c<cutoff>/ (default: funsuite)."
         ),
     )
-    bigscape_parser.add_argument(
-        "--log-dir", default="logs", help="Directory for structured run logs."
-    )
+    _add_log_dir_option(bigscape_parser, _logs_beside_argument("input_path"))
 
     bootstrap_bs_parser = subparsers.add_parser(
         "bootstrap-bigscape",
         help="Verify and configure BiG-SCAPE 2 binary and Pfam database assets.",
     )
-    bootstrap_bs_parser.add_argument(
-        "--log-dir", default="logs", help="Directory for structured run logs."
-    )
+    _add_log_dir_option(bootstrap_bs_parser, LOGS_IN_CWD)
 
     mibig_parser = subparsers.add_parser(
         "mibig-blast",
@@ -1824,9 +1910,7 @@ def build_parser() -> argparse.ArgumentParser:
             "another value makes the ranking differ from antiSMASH's)."
         ),
     )
-    mibig_parser.add_argument(
-        "--log-dir", default="logs", help="Directory for structured run logs."
-    )
+    _add_log_dir_option(mibig_parser, _logs_beside_argument("input_path"))
     # Fungal RiPP Precursor & Structure Predictor Command
     ripp_parser = subparsers.add_parser(
         "ripp",
@@ -1851,9 +1935,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Optional output JSON path. Defaults to stdout.",
     )
-    ripp_parser.add_argument(
-        "--log-dir", default="logs", help="Directory for structured run logs."
-    )
+    _add_log_dir_option(ripp_parser, LOGS_BESIDE_OUTPUT_FILE)
 
     # BGC-MAC Standalone Command
     mac_parser = subparsers.add_parser(
@@ -1882,9 +1964,7 @@ def build_parser() -> argparse.ArgumentParser:
         "its MAC_*.csv instead of scoring through the batch driver (both run with the interpreter "
         "of FUNSUITE_BGC_MAC_MAP_ENV, conda env funsuite-bgc-mac-map).",
     )
-    mac_parser.add_argument(
-        "--log-dir", default="logs", help="Directory for structured run logs."
-    )
+    _add_log_dir_option(mac_parser, LOGS_BESIDE_OUTPUT_FILE)
 
     # BGC-MAP Standalone Command
     map_parser = subparsers.add_parser(
@@ -1923,9 +2003,7 @@ def build_parser() -> argparse.ArgumentParser:
         "subprocess and parse its MAP_*.csv instead of scoring through the batch driver (both run "
         "with the interpreter of FUNSUITE_BGC_MAC_MAP_ENV, conda env funsuite-bgc-mac-map).",
     )
-    map_parser.add_argument(
-        "--log-dir", default="logs", help="Directory for structured run logs."
-    )
+    _add_log_dir_option(map_parser, LOGS_BESIDE_OUTPUT_FILE)
 
     # NPClassifier Standalone Command (T38)
     np_parser = subparsers.add_parser(
@@ -1953,9 +2031,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Output JSON path (results + failures). Defaults to stdout.",
     )
     _add_npclassifier_options(np_parser, prefix="--")
-    np_parser.add_argument(
-        "--log-dir", default="logs", help="Directory for structured run logs."
-    )
+    _add_log_dir_option(np_parser, LOGS_BESIDE_OUTPUT_FILE)
 
     # ClassyFire Standalone Command (T39)
     cf_parser = subparsers.add_parser(
@@ -1984,9 +2060,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Output JSON path (results + failures). Defaults to stdout.",
     )
     _add_classyfire_options(cf_parser, prefix="--")
-    cf_parser.add_argument(
-        "--log-dir", default="logs", help="Directory for structured run logs."
-    )
+    _add_log_dir_option(cf_parser, LOGS_BESIDE_OUTPUT_FILE)
 
     # Deep-PK Standalone Command (T91)
     deeppk_parser = subparsers.add_parser(
@@ -2015,9 +2089,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Output JSON path (results + failures + jobs). Defaults to stdout.",
     )
     _add_deeppk_options(deeppk_parser, prefix="--")
-    deeppk_parser.add_argument(
-        "--log-dir", default="logs", help="Directory for structured run logs."
-    )
+    _add_log_dir_option(deeppk_parser, LOGS_BESIDE_OUTPUT_FILE)
 
     # ADMET-AI Standalone Command (T40)
     admet_parser = subparsers.add_parser(
@@ -2058,9 +2130,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Forwarded as admet_predict --num_workers (data-loader workers; upstream default: 0 on CPU).",
     )
-    admet_parser.add_argument(
-        "--log-dir", default="logs", help="Directory for structured run logs."
-    )
+    _add_log_dir_option(admet_parser, LOGS_BESIDE_OUTPUT_FILE)
 
     # CHAMOIS Standalone Command (T51)
     chamois_parser = subparsers.add_parser(
@@ -2094,9 +2164,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--cpus",
         "--jobs",
     )
-    chamois_parser.add_argument(
-        "--log-dir", default="logs", help="Directory for structured run logs."
-    )
+    _add_log_dir_option(chamois_parser, LOGS_BESIDE_OUTPUT_FILE)
 
     # Bootstrap BGC-MAC/BGC-MAP Command
     bootstrap_mac_parser = subparsers.add_parser(
@@ -2104,9 +2172,7 @@ def build_parser() -> argparse.ArgumentParser:
         aliases=["bootstrap-bgc-mac", "bootstrap-bgc-map"],
         help="Download and install BGC-MAC/BGC-MAP ensemble checkpoints and ESM-2 weights.",
     )
-    bootstrap_mac_parser.add_argument(
-        "--log-dir", default="logs", help="Directory for structured run logs."
-    )
+    _add_log_dir_option(bootstrap_mac_parser, LOGS_IN_CWD)
 
     setup_parser = subparsers.add_parser(
         "setup",
@@ -2141,9 +2207,7 @@ def build_parser() -> argparse.ArgumentParser:
             "build them on its first run."
         ),
     )
-    setup_parser.add_argument(
-        "--log-dir", default="logs", help="Directory for structured run logs."
-    )
+    _add_log_dir_option(setup_parser, LOGS_IN_CWD)
 
     # One time limit per command (T88): it bounds every external program the command runs.
     for command_parser, key, what in (
@@ -2315,7 +2379,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.command == "mine":
-        reporter = PipelineReporter(args.log_dir)
+        reporter = _reporter(args)
         tool_names = [t.strip().lower() for t in args.tools.split(",") if t.strip()]
         if len(tool_names) == 1 and tool_names[0] == "all":
             tool_names = [t.name for t in registry.list_tools(step=1) if t.name != "corefinder"]
@@ -2456,7 +2520,7 @@ def main(argv: list[str] | None = None) -> int:
         reporter.close()
 
     elif args.command == "antismash":
-        reporter = PipelineReporter(args.log_dir)
+        reporter = _reporter(args)
         ensure_tool_ready("antismash", reporter=reporter, auto_download=False)
         prepare_antismash(reporter=reporter)
         reporter.complete_initialization()
@@ -2480,7 +2544,7 @@ def main(argv: list[str] | None = None) -> int:
         reporter.close()
 
     elif args.command == "fbgm":
-        reporter = PipelineReporter(args.log_dir)
+        reporter = _reporter(args)
         ensure_tool_ready("fbgm", reporter=reporter, auto_download=False)
         prepare_fbgm(reporter=reporter, script=args.fbgm_script)
         reporter.complete_initialization()
@@ -2499,7 +2563,7 @@ def main(argv: list[str] | None = None) -> int:
         reporter.close()
 
     elif args.command == "bootstrap-fbgm":
-        reporter = PipelineReporter(args.log_dir, stage="Installation")
+        reporter = _reporter(args, stage="Installation")
         bootstrap_fbgm(
             assets_dir=args.assets_dir,
             reporter=reporter,
@@ -2508,7 +2572,7 @@ def main(argv: list[str] | None = None) -> int:
         reporter.close()
 
     elif args.command == "funbgcex":
-        reporter = PipelineReporter(args.log_dir)
+        reporter = _reporter(args)
         ensure_tool_ready("funbgcex", reporter=reporter, auto_download=False)
         prepare_funbgcex(reporter=reporter, explicit_path=args.funbgcex_script)
         reporter.complete_initialization()
@@ -2536,7 +2600,7 @@ def main(argv: list[str] | None = None) -> int:
         reporter.close()
 
     elif args.command == "icsbgc":
-        reporter = PipelineReporter(args.log_dir)
+        reporter = _reporter(args)
         _apply_meme_bin_dir(args.meme_bin_dir)
         if not args.skip_cassis:
             ensure_tool_ready("icsbgc", reporter=reporter, auto_download=False)
@@ -2558,7 +2622,7 @@ def main(argv: list[str] | None = None) -> int:
         reporter.close()
 
     elif args.command == "bootstrap-icsbgc":
-        reporter = PipelineReporter(args.log_dir, stage="Installation")
+        reporter = _reporter(args, stage="Installation")
         bootstrap_icsbgc(
             assets_dir=Path(args.assets_dir) if args.assets_dir else None,
             reporter=reporter,
@@ -2566,7 +2630,7 @@ def main(argv: list[str] | None = None) -> int:
         reporter.close()
 
     elif args.command == "cassis":
-        reporter = PipelineReporter(args.log_dir)
+        reporter = _reporter(args)
         _apply_meme_bin_dir(args.meme_bin_dir)
         ensure_tool_ready("cassis", reporter=reporter, auto_download=False)
         prepare_cassis(reporter=reporter)
@@ -2590,7 +2654,7 @@ def main(argv: list[str] | None = None) -> int:
         reporter.close()
 
     elif args.command == "bootstrap-cassis":
-        reporter = PipelineReporter(args.log_dir, stage="Installation")
+        reporter = _reporter(args, stage="Installation")
         bootstrap_cassis(
             assets_dir=Path(args.assets_dir) if args.assets_dir else None,
             reporter=reporter,
@@ -2598,7 +2662,7 @@ def main(argv: list[str] | None = None) -> int:
         reporter.close()
 
     elif args.command == "smips":
-        reporter = PipelineReporter(args.log_dir)
+        reporter = _reporter(args)
         _apply_interproscan(args.interproscan)
         if args.interproscan_tsv is None:
             ensure_tool_ready("smips", reporter=reporter, auto_download=False)
@@ -2626,7 +2690,7 @@ def main(argv: list[str] | None = None) -> int:
         reporter.close()
 
     elif args.command == "starfish":
-        reporter = PipelineReporter(args.log_dir)
+        reporter = _reporter(args)
         ensure_tool_ready("starfish", reporter=reporter, auto_download=False)
         prepare_starfish(reporter=reporter)
         reporter.complete_initialization()
@@ -2642,7 +2706,7 @@ def main(argv: list[str] | None = None) -> int:
         reporter.close()
 
     elif args.command == "bootstrap-starfish":
-        reporter = PipelineReporter(args.log_dir, stage="Installation")
+        reporter = _reporter(args, stage="Installation")
         bootstrap_starfish(
             assets_dir=Path(args.assets_dir) if args.assets_dir else None,
             reporter=reporter,
@@ -2650,7 +2714,7 @@ def main(argv: list[str] | None = None) -> int:
         reporter.close()
 
     elif args.command == "corefinder":
-        reporter = PipelineReporter(args.log_dir)
+        reporter = _reporter(args)
         ensure_tool_ready("corefinder", reporter=reporter, auto_download=False)
         prepare_corefinder(reporter=reporter)
         reporter.complete_initialization()
@@ -2671,8 +2735,8 @@ def main(argv: list[str] | None = None) -> int:
         reporter.close()
 
     elif args.command == "setup":
-        reporter = PipelineReporter(
-            args.log_dir, stage="Pre-flight" if args.check_only else "Installation"
+        reporter = _reporter(
+            args, stage="Pre-flight" if args.check_only else "Installation"
         )
         tools = [t.strip() for t in args.tools.split(",") if t.strip()] if args.tools else None
         try:
@@ -2689,14 +2753,14 @@ def main(argv: list[str] | None = None) -> int:
             return 1
 
     elif args.command == "bootstrap-corefinder":
-        reporter = PipelineReporter(args.log_dir, stage="Installation")
+        reporter = _reporter(args, stage="Installation")
         bootstrap_corefinder(reporter=reporter)
         reporter.close()
 
     elif args.command in ("mine-consolidate", "consolidate"):
         # A wrong --only fails before the reporter and any work, naming the directory (T146)
         only = _only_argument(parser, args.only, Path(args.sample_dir), "consolidate --only")
-        reporter = PipelineReporter(args.log_dir)
+        reporter = _reporter(args)
         run_cf = getattr(args, "run_corefinder", False) and not getattr(args, "skip_corefinder", False)
         # Pre-flight: every search this consolidation will run (MIBiG DIAMOND, BiG-SCAPE, CoreFinder
         # when asked), against the database directory it will use, before the first prediction is
@@ -2754,7 +2818,7 @@ def main(argv: list[str] | None = None) -> int:
         in_p = Path(args.input_path).expanduser().resolve()
         # a wrong --only fails before anything else, naming the directory (T133)
         only = _only_argument(parser, args.only, in_p, "BiG-SCAPE --only")
-        reporter = PipelineReporter(args.log_dir)
+        reporter = _reporter(args)
         _apply_pfam_path(args.pfam_path)
         ensure_tool_ready("bigscape", reporter=reporter, auto_download=False)
         reporter.complete_initialization()
@@ -2785,7 +2849,7 @@ def main(argv: list[str] | None = None) -> int:
         reporter.close()
 
     elif args.command == "bootstrap-bigscape":
-        reporter = PipelineReporter(args.log_dir, stage="Installation")
+        reporter = _reporter(args, stage="Installation")
         bootstrap_bigscape(reporter=reporter)
         reporter.close()
 
@@ -2793,7 +2857,7 @@ def main(argv: list[str] | None = None) -> int:
         in_p = Path(args.input_path).expanduser().resolve()
         # A wrong --only fails before the reporter, the pre-flight and any work, naming the directory (T148)
         only = _only_argument(parser, args.only, in_p, "mibig-blast --only")
-        reporter = PipelineReporter(args.log_dir)
+        reporter = _reporter(args)
         _apply_mibig_dir(args.mibig_dir)
         ensure_tool_ready("mibig_blast", reporter=reporter, auto_download=False)
         reporter.complete_initialization()
@@ -2827,6 +2891,10 @@ def main(argv: list[str] | None = None) -> int:
         reporter.close()
 
     elif args.command in ("view", "serve", "server"):
+        # The server writes no run log of its own: a web job's reporter resolves its directory
+        # when it starts, so the flag reaches the jobs as FUNSUITE_LOG_DIR (T129; before, ignored).
+        if args.log_dir is not None:
+            os.environ[LOG_DIR_VARIABLE] = str(Path(args.log_dir).expanduser().resolve())
         return run_view(
             results_path=args.results_path,
             port=args.port,
@@ -2863,7 +2931,7 @@ def main(argv: list[str] | None = None) -> int:
             else None
         )
 
-        reporter = PipelineReporter(args.log_dir)
+        reporter = _reporter(args)
         engine = getattr(args, "engine", "ensemble")
         skip_raichu = getattr(args, "skip_raichu", False)
         skip_bgc_map = getattr(args, "skip_bgc_map", False)
@@ -2972,7 +3040,7 @@ def main(argv: list[str] | None = None) -> int:
             step3_input = Step3ChemicalClassifier.read_input(in_p)
         except ReportInputError as exc:
             parser.error(str(exc))
-        reporter = PipelineReporter(args.log_dir)
+        reporter = _reporter(args)
         skip_bgc_mac = getattr(args, "skip_bgc_mac", False)
         skip_npclassifier = getattr(args, "skip_npclassifier", False)
         skip_classyfire = getattr(args, "skip_classyfire", False)
@@ -3147,7 +3215,7 @@ def main(argv: list[str] | None = None) -> int:
             step4_input = read_step4_input(in_p)
         except ReportInputError as exc:
             parser.error(str(exc))
-        reporter = PipelineReporter(args.log_dir)
+        reporter = _reporter(args)
         # Pre-flight: PIKAChU and, unless skipped, the upstream admet_predict command are verified
         # before any work starts, and the Deep-PK settings only when --deeppk asks for it (no
         # network); nothing is installed at run time.
@@ -3269,7 +3337,7 @@ def main(argv: list[str] | None = None) -> int:
         reporter.close()
 
     elif args.command == "annotate":
-        reporter = PipelineReporter(args.log_dir)
+        reporter = _reporter(args)
         reporter.complete_initialization()
         log = reporter.start_tool(1, 1, 1, "FunSuite consolidation/annotation")
         reporter.progress(
@@ -3305,7 +3373,7 @@ def main(argv: list[str] | None = None) -> int:
         if not admet_smiles:
             parser.error("No SMILES to profile in the input.")
 
-        reporter = PipelineReporter(getattr(args, "log_dir", "logs"))
+        reporter = _reporter(args)
         # Pre-flight: the upstream admet_predict command and the bundled weights must be present.
         ensure_tool_ready("admet_ai", reporter=reporter, auto_download=False)
         reporter.complete_initialization()
@@ -3373,7 +3441,7 @@ def main(argv: list[str] | None = None) -> int:
         absent = [str(p) for p in gbk_files if not p.is_file()]
         if absent:
             parser.error(f"GenBank file(s) not found: {', '.join(absent)}")
-        reporter = PipelineReporter(getattr(args, "log_dir", "logs"))
+        reporter = _reporter(args)
         # Pre-flight: the upstream chamois command, its packages and its bundled model and HMMs.
         ensure_tool_ready("chamois", reporter=reporter, auto_download=False)
         reporter.complete_initialization()
@@ -3452,7 +3520,7 @@ def main(argv: list[str] | None = None) -> int:
             parser.error(str(exc))
         _ensure_npclassifier_ready(np_config)
 
-        reporter = PipelineReporter(getattr(args, "log_dir", "logs"))
+        reporter = _reporter(args)
         reporter.complete_initialization()
         log = reporter.start_tool(3, 1, 1, "NPClassifier (GNPS2 REST service)")
         reporter.progress(
@@ -3518,7 +3586,7 @@ def main(argv: list[str] | None = None) -> int:
             parser.error(str(exc))
         _ensure_deeppk_ready(dp_config)
 
-        reporter = PipelineReporter(getattr(args, "log_dir", "logs"))
+        reporter = _reporter(args)
         reporter.complete_initialization()
         log = reporter.start_tool(4, 1, 1, "Deep-PK (REST service)")
         reporter.progress(
@@ -3585,7 +3653,7 @@ def main(argv: list[str] | None = None) -> int:
             parser.error(str(exc))
         _ensure_classyfire_ready(cf_config)
 
-        reporter = PipelineReporter(getattr(args, "log_dir", "logs"))
+        reporter = _reporter(args)
         reporter.complete_initialization()
         log = reporter.start_tool(3, 1, 1, "ClassyFire (REST service)")
         reporter.progress(
@@ -3643,7 +3711,7 @@ def main(argv: list[str] | None = None) -> int:
 
         ensure_tool_ready("bgc_mac_map")
 
-        reporter = PipelineReporter(getattr(args, "log_dir", "logs"))
+        reporter = _reporter(args)
         reporter.complete_initialization()
         log = reporter.start_tool(3, 1, 1, "BGC-MAC Biosynthetic Classification")
 
@@ -3750,7 +3818,7 @@ def main(argv: list[str] | None = None) -> int:
 
         ensure_tool_ready("bgc_mac_map")
 
-        reporter = PipelineReporter(getattr(args, "log_dir", "logs"))
+        reporter = _reporter(args)
         reporter.complete_initialization()
         log = reporter.start_tool(2, 1, 1, "BGC-MAP Cross-Modal Structure Matching")
         reporter.progress(f"Scoring {len(smiles_list)} candidate structure(s) against {gbk_p.name} with BGC-MAP...", log_file=log)
@@ -3813,7 +3881,7 @@ def main(argv: list[str] | None = None) -> int:
         reporter.close()
 
     elif args.command == "ripp":
-        reporter = PipelineReporter(getattr(args, "log_dir", "logs"))
+        reporter = _reporter(args)
         reporter.complete_initialization()
         log = reporter.start_tool(
             2, 1, 1, "Fungal RiPP precursor hunter (heuristic) & RAIChU linear assembly"
@@ -3851,7 +3919,7 @@ def main(argv: list[str] | None = None) -> int:
         reporter.close()
 
     elif args.command in ("bootstrap-bgc-annotation", "bootstrap-bgc-mac", "bootstrap-bgc-map"):
-        reporter = PipelineReporter(getattr(args, "log_dir", "logs"), stage="Installation")
+        reporter = _reporter(args, stage="Installation")
         reporter.complete_initialization()
         log = reporter.start_tool(0, 1, 1, "Bootstrap BGC-MAC and BGC-MAP Assets")
         reporter.progress("Bootstrapping BGC-MAC and BGC-MAP ensemble checkpoints & ESM-2 weights...", log_file=log)
@@ -3868,7 +3936,7 @@ def main(argv: list[str] | None = None) -> int:
             else structures_dir / "maspr_predictions.json"
         )
         _apply_maspr_env(getattr(args, "maspr_env", None))
-        reporter = PipelineReporter(getattr(args, "log_dir", "logs"))
+        reporter = _reporter(args)
         ensure_tool_ready("maspr", reporter=reporter, auto_download=False)
         reporter.complete_initialization()
         log = reporter.start_tool(2, 1, 1, "MASPR A-domain specificity (upstream server)")
@@ -3902,7 +3970,7 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     elif args.command == "bootstrap-maspr":
-        reporter = PipelineReporter(getattr(args, "log_dir", "logs"), stage="Installation")
+        reporter = _reporter(args, stage="Installation")
         reporter.complete_initialization()
         log = reporter.start_tool(0, 1, 1, "Bootstrap MASPR Assets")
         reporter.progress("Cloning MASPR at its pinned commit and prefetching ESM-2 650M...", log_file=log)

@@ -41,6 +41,7 @@ class BigScapeAdapter(ToolAdapter):
         ]
 
         cmd += self.timeout_options()
+        cmd += self.log_dir_options(log_file)
         self._execute_command(cmd, log_file=log_file)
         return output_dir
 

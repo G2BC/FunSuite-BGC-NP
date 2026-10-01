@@ -66,6 +66,7 @@ class CassisAdapter(ToolAdapter):
             cmd += ["--meme-bin-dir", str(cfg["meme_bin_dir"])]
 
         cmd += self.timeout_options()
+        cmd += self.log_dir_options(log_file)
         self._execute_command(cmd, log_file=log_file)
         return output_dir
 

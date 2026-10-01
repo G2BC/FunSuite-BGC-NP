@@ -78,8 +78,7 @@ class AdmetAiAdapter(ToolAdapter):
             str(workdir),
         ]
         cmd += self.cpus_options(threads)
-        if log_file:
-            cmd.extend(["--log-dir", str(Path(log_file).parent)])
+        cmd += self.log_dir_options(log_file)
 
         cmd += self.timeout_options()
         self._execute_command(cmd, log_file=log_file)

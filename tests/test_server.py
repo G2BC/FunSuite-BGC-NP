@@ -441,6 +441,30 @@ class TestServerEndpoints:
                 log_data = zf.read("sample_zip_test/logs/pipeline_execution.log").decode("utf-8")
                 assert "Pipeline initialized" in log_data
 
+    def test_download_results_zip_carries_the_tool_logs_of_the_jobs_run_directory(self, server):
+        """T129: a job's tool logs are in `<sample>/logs/run-<second>-<pid>/` from the start, so the
+        archive of the sample packs them next to `pipeline_execution.log`."""
+        base_url, _, jm, results_dir = server
+        sample_dir = results_dir / "zip_logs_sample"
+        (sample_dir / "consolidated").mkdir(parents=True)
+        (sample_dir / "consolidated" / "fungi_bgc_consolidated.json").write_text(
+            json.dumps({"sample_id": "zip_logs_sample", "bgcs": []}), encoding="utf-8"
+        )
+        run_dir = sample_dir / "logs" / "run-20261001T000000Z-1"
+        (run_dir / "step_01_bgc_mining").mkdir(parents=True)
+        (run_dir / "initialization.log").write_text("started\n", encoding="utf-8")
+        (run_dir / "step_01_bgc_mining" / "tool_01_antismash.log").write_text("antismash output\n", encoding="utf-8")
+        jm.create_job(job_id="job-zip-logs", sample_name="zip_logs_sample", input_path="/tmp/in", output_dir=str(sample_dir))
+        jm.append_log("job-zip-logs", "Pipeline initialized")
+
+        with urllib.request.urlopen(f"{base_url}/api/results/download?sample=zip_logs_sample&job_id=job-zip-logs") as resp:
+            with zipfile.ZipFile(io.BytesIO(resp.read()), "r") as zf:
+                names = set(zf.namelist())
+                assert "zip_logs_sample/logs/run-20261001T000000Z-1/initialization.log" in names
+                assert "zip_logs_sample/logs/run-20261001T000000Z-1/step_01_bgc_mining/tool_01_antismash.log" in names
+                # the job's own log is added when the run did not save it
+                assert "zip_logs_sample/logs/pipeline_execution.log" in names
+
     def test_download_nonexistent_sample_returns_404(self, server):
         base_url, _, _, _ = server
         with pytest.raises(urllib.error.HTTPError) as exc_info:
@@ -1284,9 +1308,10 @@ class TestWorkerAnchorTools:
         jm = JobManager()
 
         def run(job_id: str, **kwargs):
-            # The reporter writes logs/run-<second>-<pid>/ under the working directory: one each.
+            # The reporter makes logs/run-<second>-<pid>/ in the sample's directory (T129): a second job of
+            # S1 in the same second would share the name, so each job logs in a directory of its own.
             (tmp_path / job_id).mkdir()
-            monkeypatch.chdir(tmp_path / job_id)
+            monkeypatch.setenv("FUNSUITE_LOG_DIR", str(tmp_path / job_id))
             jm.create_job(job_id, "S1", str(tmp_path), str(tmp_path / "results"))
             pipeline_runner.run_pipeline_worker(
                 job_id, "S1", tmp_path, tmp_path / "results", skip_bigscape=True, skip_mibig_blast=True,

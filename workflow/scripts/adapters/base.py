@@ -250,6 +250,18 @@ def cpus_options(threads: int | None, flag: str = "--cpus") -> list[str]:
     return [] if threads is None else [flag, str(int(threads))]
 
 
+def log_dir_options(log_file: Path | str | None) -> list[str]:
+    """``["--log-dir", <directory of the rule's log>]``, nothing when the rule has no log (T129).
+
+    Every ``funsuite`` command a rule runs writes its structured run logs
+    (``run-<timestamp>-<pid>/``) into the directory of the rule's own log, next to it, so no job
+    leaves ``logs/run-*`` in Snakemake's working directory. With no ``log_file`` (a standalone call
+    of a script) the command resolves its own log directory: ``FUNSUITE_LOG_DIR``, else beside its
+    results (``funsuite_bgc_np.reporting.resolve_log_root``). The adapters never import the package.
+    """
+    return [] if not log_file else ["--log-dir", str(Path(log_file).parent)]
+
+
 class ToolAdapter(ABC):
     """Abstract base class defining the uniform tool adapter interface.
 
@@ -268,6 +280,8 @@ class ToolAdapter(ABC):
 
     #: ``[flag, threads]`` for the rule's threads (see :func:`cpus_options`).
     cpus_options = staticmethod(cpus_options)
+    #: ``["--log-dir", <the rule log's directory>]`` (see :func:`log_dir_options`).
+    log_dir_options = staticmethod(log_dir_options)
 
     def timeout_options(self) -> list[str]:
         """``["--timeout-min", <value>]`` when a time limit is configured, else nothing."""

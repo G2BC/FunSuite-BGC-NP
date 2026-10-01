@@ -314,16 +314,61 @@ def configure_step_logger(name: str, label: str, log_file: str | Path | None = N
     return log
 
 
+#: Environment variable that sets the directory of the run logs of every ``funsuite`` command that
+#: is not given ``--log-dir`` (T129). Read only through :func:`resolve_log_root`.
+LOG_DIR_VARIABLE = "FUNSUITE_LOG_DIR"
+
+
+def resolve_log_root(
+    explicit: str | Path | None = None, *, beside: str | Path | None = None
+) -> Path:
+    """The directory a run's ``run-<timestamp>-<pid>/`` log directory is made in (T129).
+
+    One order, for the CLI, the web runner and the Snakemake adapters alike:
+
+    1. ``explicit``, the command's ``--log-dir``;
+    2. the ``FUNSUITE_LOG_DIR`` environment variable (:data:`LOG_DIR_VARIABLE`; empty is unset);
+    3. ``<beside>/logs``, where ``beside`` is the sample's results directory (or the output
+       directory) the command works on, so a run's logs sit next to its results wherever the
+       command is started from;
+    4. ``logs/`` in the current directory, which only a command with nothing to be beside
+       (``setup``, ``bootstrap-*``, a result printed to the terminal) reaches.
+
+    The path is returned as given (``~`` expanded); :class:`PipelineReporter` makes it absolute.
+    """
+    if explicit is not None and str(explicit) != "":
+        return Path(explicit).expanduser()
+    from_environment = os.environ.get(LOG_DIR_VARIABLE, "").strip()
+    if from_environment:
+        return Path(from_environment).expanduser()
+    if beside is not None:
+        return Path(beside).expanduser() / "logs"
+    return Path("logs")
+
+
 class PipelineReporter:
     """Report pipeline status without flooding the terminal with tool output."""
 
-    def __init__(self, log_root: str | Path = "logs", stage: str = "Initialization") -> None:
-        """``stage`` names what the setup messages belong to: ``Initialization`` (the pre-flight
+    def __init__(self, log_root: str | Path | None = None, stage: str = "Initialization") -> None:
+        """``log_root`` is the directory the run's own ``run-<timestamp>-<pid>/`` is made in;
+        ``None`` resolves it as :func:`resolve_log_root` does without a directory to be beside
+        (``FUNSUITE_LOG_DIR``, else ``logs/`` in the current directory).
+
+        ``stage`` names what the setup messages belong to: ``Initialization`` (the pre-flight
         of a run) or ``Installation`` (``funsuite setup`` and the ``bootstrap-*`` commands)."""
         self.stage = stage
         timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-        self.run_dir = Path(log_root).resolve() / f"run-{timestamp}-{os.getpid()}"
-        self.run_dir.mkdir(parents=True, exist_ok=False)
+        self.run_dir = resolve_log_root(log_root).resolve() / f"run-{timestamp}-{os.getpid()}"
+        try:
+            self.run_dir.mkdir(parents=True, exist_ok=False)
+        except FileExistsError:
+            raise
+        except OSError as exc:
+            raise OSError(
+                exc.errno,
+                f"cannot make the run-log directory {self.run_dir}: {exc.strerror or exc}. Name a "
+                f"directory you can write with --log-dir or {LOG_DIR_VARIABLE}.",
+            ) from exc
         self.initialization_log = self.run_dir / "initialization.log"
         self.current_step: int | None = None
         self._write(
