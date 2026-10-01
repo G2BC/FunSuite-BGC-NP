@@ -25,7 +25,12 @@ export const ToolConsensusMatrix: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc })
         </span>
       </div>
 
-      <div className="overflow-x-auto">
+      <div
+        role="region"
+        aria-label={`Tool predictions that contributed to the consensus of ${bgc.consolidated_id} (scrolls sideways on a narrow screen)`}
+        tabIndex={0}
+        className="overflow-x-auto focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+      >
         <table className="w-full text-left text-xs sm:text-sm">
           <thead>
             <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-semibold uppercase tracking-wider text-xs">

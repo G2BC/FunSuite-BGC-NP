@@ -64,6 +64,13 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
     { id: 'network', label: 'GCF Network', icon: Network, path: '#/gcf-network' },
   ];
 
+  // "About Pipeline" and "How to Use" are the header's right-hand buttons from `md` (768 px); below it the header
+  // is two compact rows and they are the last two tabs of the strip, so a phone still reaches both pages (T154).
+  const infoItems = [
+    { id: 'about', label: 'About Pipeline', icon: BookOpen, path: '#/pipeline' },
+    { id: 'help', label: 'How to Use', icon: HelpCircle, path: '#/help' },
+  ];
+
   const isPipelineActive = currentRoute === '#/pipeline';
   const isHelpActive = currentRoute === '#/help';
 
@@ -78,7 +85,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
     return currentRoute.startsWith(path);
   };
 
-  const renderNavButton = (item: { id: string; label: string; icon: LucideIcon; path: string }) => {
+  const renderNavButton = (item: { id: string; label: string; icon: LucideIcon; path: string }, extraClass = '') => {
     const Icon = item.icon;
     const isActive = getIsActive(item.id, item.path);
     return (
@@ -86,7 +93,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
         type="button"
         key={item.id}
         onClick={() => navigate(item.path)}
-        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-nav font-bold transition-all whitespace-nowrap cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 focus-visible:outline-none ${
+        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-nav font-bold transition-all whitespace-nowrap cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 focus-visible:outline-none ${extraClass} ${
           isActive
             ? 'bg-cyan-500 text-slate-950 dark:bg-cyan-400 dark:text-slate-950 shadow-md shadow-cyan-500/25 border border-cyan-400'
             : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-dark-800'
@@ -100,30 +107,30 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
   };
 
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-slate-200 dark:border-slate-800/80 bg-white/95 dark:bg-dark-950/95 backdrop-blur-md shadow-sm">
+    <header className="sticky [@media(max-height:500px)]:static top-0 z-40 w-full border-b border-slate-200 dark:border-slate-800/80 bg-white/95 dark:bg-dark-950/95 backdrop-blur-md shadow-sm">
       {/* LINE 1: Brand + top-right utility links */}
       <div className="border-b border-slate-200/80 dark:border-slate-800/60">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 sm:py-3 flex items-center justify-between gap-4">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-1.5 md:py-3 flex items-center justify-between gap-2 md:gap-4">
           {/* Brand Logo & Platform Title */}
           <button
             type="button"
-            className="flex items-center gap-3.5 cursor-pointer group text-left focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none rounded-xl p-0.5"
+            className="flex items-center gap-2 sm:gap-2.5 md:gap-3.5 cursor-pointer group text-left focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none rounded-xl p-0.5"
             onClick={() => navigate('#/')}
             aria-label="FunSuite-BGC-NP Home"
           >
-            <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-gradient-to-tr from-cyan-600 via-indigo-600 to-purple-600 flex items-center justify-center shadow-md shadow-cyan-500/20 border border-cyan-400/40 group-hover:scale-105 transition-transform">
-              <Dna className="w-6 h-6 sm:w-7 sm:h-7 text-white animate-spin-slow" aria-hidden="true" />
+            <div className="w-9 h-9 md:w-12 md:h-12 rounded-xl md:rounded-2xl bg-gradient-to-tr from-cyan-600 via-indigo-600 to-purple-600 flex items-center justify-center shadow-md shadow-cyan-500/20 border border-cyan-400/40 group-hover:scale-105 transition-transform">
+              <Dna className="w-5 h-5 md:w-7 md:h-7 text-white animate-spin-slow" aria-hidden="true" />
             </div>
             <div>
               <div className="flex items-center gap-2.5 flex-wrap">
-                <span className="text-2xl sm:text-3xl font-extrabold tracking-tight bg-gradient-to-r from-slate-900 via-indigo-950 to-cyan-600 dark:from-white dark:via-slate-100 dark:to-cyan-300 bg-clip-text text-transparent">
+                <span className="text-base min-[360px]:text-lg sm:text-xl md:text-3xl font-extrabold tracking-tight bg-gradient-to-r from-slate-900 via-indigo-950 to-cyan-600 dark:from-white dark:via-slate-100 dark:to-cyan-300 bg-clip-text text-transparent">
                   FunSuite-BGC-NP
                 </span>
-                <span className="text-caption font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-950/70 dark:text-emerald-400 dark:border-emerald-800">
+                <span className="hidden sm:inline text-caption font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-950/70 dark:text-emerald-400 dark:border-emerald-800">
                   v0.6
                 </span>
               </div>
-              <p className="text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-400 mt-0.5">
+              <p className="hidden md:block text-sm font-medium text-slate-600 dark:text-slate-400 mt-0.5">
                 End-to-End Fungal Genome Mining &amp; NP Discovery Platform
               </p>
             </div>
@@ -137,17 +144,19 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
                 onClick={() => navigate('#/progress')}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-100 text-cyan-900 border border-cyan-400 dark:bg-cyan-950/80 dark:border-cyan-500/60 dark:text-cyan-300 text-xs font-mono font-bold animate-pulse hover:bg-cyan-200 dark:hover:bg-cyan-900/80 cursor-pointer shadow-md shadow-cyan-500/20 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
                 title="Pipeline is currently executing — click to view live telemetry"
-                aria-label="Pipeline is currently executing, click to view live telemetry"
+                aria-label="Executing Steps: the pipeline is running, open the live progress"
               >
                 <Activity className="w-3.5 h-3.5 text-cyan-700 dark:text-cyan-400" aria-hidden="true" />
-                <span className="hidden lg:inline">Executing Steps &rarr;</span>
+                <span className="hidden lg:inline">
+                  Executing Steps <span aria-hidden="true">&rarr;</span>
+                </span>
               </button>
             )}
 
             <button
               type="button"
               onClick={() => navigate('#/pipeline')}
-              className={`hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer border focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none ${
+              className={`hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer border focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none ${
                 isPipelineActive
                   ? 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-500/40'
                   : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-dark-800 border-transparent'
@@ -161,7 +170,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
             <button
               type="button"
               onClick={() => navigate('#/help')}
-              className={`hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer border focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none ${
+              className={`hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer border focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none ${
                 isHelpActive
                   ? 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-500/40'
                   : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-dark-800 border-transparent'
@@ -172,7 +181,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
               <span>How to Use</span>
             </button>
 
-            <div className="w-px h-5 bg-slate-200 dark:bg-slate-700 hidden sm:block mx-1" aria-hidden="true" />
+            <div className="w-px h-5 bg-slate-200 dark:bg-slate-700 hidden md:block mx-1" aria-hidden="true" />
 
             <button
               type="button"
@@ -192,7 +201,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
       </div>
 
       {/* LINE 2: Core pipeline navigation tabs */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-1 md:py-2">
         <nav aria-label="Main Pipeline Navigation" className="flex items-center gap-1 overflow-x-auto bg-slate-100 dark:bg-dark-900/90 p-1 rounded-xl border border-slate-200/80 dark:border-slate-800/80 scrollbar-none">
           {/* Home — always visible */}
           {renderNavButton(homeItem)}
@@ -201,7 +210,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
           {hasActiveRun && (
             <>
               <div className="w-px h-5 bg-slate-300 dark:bg-slate-700 mx-0.5 shrink-0" aria-hidden="true" />
-              {dashboardItems.map(renderNavButton)}
+              {dashboardItems.map((item) => renderNavButton(item))}
             </>
           )}
 
@@ -209,9 +218,13 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
           {hasActiveRun && (
             <>
               <div className="w-px h-5 bg-slate-300 dark:bg-slate-700 mx-0.5 shrink-0" aria-hidden="true" />
-              {additionalItems.map(renderNavButton)}
+              {additionalItems.map((item) => renderNavButton(item))}
             </>
           )}
+
+          {/* About / How to Use as the last tabs of the strip, below `md` only */}
+          <div className="w-px h-5 bg-slate-300 dark:bg-slate-700 mx-0.5 shrink-0 md:hidden" aria-hidden="true" />
+          {infoItems.map((item) => renderNavButton(item, 'md:hidden'))}
         </nav>
       </div>
     </header>

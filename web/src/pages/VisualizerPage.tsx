@@ -208,7 +208,7 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
             type="button"
             disabled={!prevBgc}
             onClick={handlePrev}
-            aria-label="Previous BGC"
+            aria-label="Prev BGC: open the previous cluster"
             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-900 hover:bg-slate-50 dark:hover:bg-dark-850 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-medium disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"
           >
             <ChevronLeft className="w-3.5 h-3.5" />

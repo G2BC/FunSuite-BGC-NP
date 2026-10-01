@@ -668,7 +668,7 @@ export const GcfNetworkGraph: React.FC<{
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
               title="Concentric Orbit Layout — GCFs arranged in concentric rings by family size"
-              aria-label="Concentric orbit layout"
+              aria-label="Orbits: concentric orbit layout"
             >
               Orbits
             </button>
@@ -1131,7 +1131,11 @@ export const GcfNetworkGraph: React.FC<{
                 BiG-SCAPE distances
               </span>
               {selectedEdges.length > 0 ? (
-                <ul className="space-y-1 max-h-32 overflow-y-auto">
+                <ul
+                  aria-label={`BiG-SCAPE distances of ${selectedNode.id}, closest first (scrolls when long)`}
+                  tabIndex={0}
+                  className="space-y-1 max-h-32 overflow-y-auto rounded-md focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+                >
                   {selectedEdges.map((e) => (
                     <li key={e.otherId} className="flex justify-between items-center gap-2 font-mono">
                       <span className="text-slate-700 dark:text-slate-300 truncate" title={e.otherId}>

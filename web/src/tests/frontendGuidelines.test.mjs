@@ -2384,9 +2384,9 @@ describe('Pages fit a 390 px and a 320 px viewport: nothing out of sight widens 
     // 766 px wide from 640 to 757 px (the About / How to use buttons are there from 640 px, and a 768 px window with a scrollbar was still 4 px short): `lg` (1024 px) is the first width with room.
     const pill = navbar.match(/<button[^>]*\n\s*type="button"\n\s*onClick=\{\(\) => navigate\('#\/progress'\)\}[\s\S]*?<\/button>/);
     assert.ok(pill, 'the Executing pill must stay in the navbar');
-    assert.match(pill[0], /aria-label="Pipeline is currently executing, click to view live telemetry"/);
+    assert.match(pill[0], /aria-label="Executing Steps: the pipeline is running, open the live progress"/);
     assert.match(pill[0], /title="Pipeline is currently executing/);
-    assert.match(pill[0], /<span className="hidden lg:inline">Executing Steps &rarr;<\/span>/);
+    assert.match(pill[0], /<span className="hidden lg:inline">\s*Executing Steps <span aria-hidden="true">&rarr;<\/span>\s*<\/span>/);
     assert.match(pill[0], /<Activity [^>]*aria-hidden="true"/);
     // Icon (14) + 12 px padding each side + border stays above the 24 px target floor.
     assert.match(pill[0], /\bpx-3 py-1\.5\b/);
@@ -2408,6 +2408,252 @@ describe('Pages fit a 390 px and a 320 px viewport: nothing out of sight widens 
       assert.doesNotMatch(code, /text-\[(?:[0-9]|10)px\]/, name);
     }
     assert.match(overlap, /text-slate-600 dark:text-slate-400/);
+  });
+});
+
+describe('A compact header on a phone, accessible names that hold the visible words, scroll regions reachable by keyboard (T154)', () => {
+  const read = (...parts) => fs.readFileSync(path.join(webSrcDir, ...parts), 'utf-8');
+  const navbar = read('components', 'layout', 'Navbar.tsx');
+  const RING = 'focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none';
+  const tsxFiles = getAllFiles(webSrcDir, ['.tsx']);
+
+  // ---- the header --------------------------------------------------------------------------------------------
+
+  it('is two compact rows below 768 px (brand + utilities, then the tabs) and the same header as before from 768 px', () => {
+    // Measured in headless Chrome before the change (mobile emulation, no job): 252.8 px at 320, 199.2 at 360-390, 165.6 at
+    // 430-500, 145.6 at 600, 269.6 at 640 and 248 at 700 (the brand wrapped to four lines beside the two text buttons).
+    // After: 110 px from 320 to 767 px. Every compaction is a class that `md:` (768 px) turns back into the old value.
+    assert.match(navbar, /py-1\.5 md:py-3 flex items-center justify-between gap-2 md:gap-4/, 'brand row: 6 px, 12 px from md');
+    assert.match(navbar, /px-4 sm:px-6 lg:px-8 py-1 md:py-2">\s*<nav aria-label="Main Pipeline Navigation"/, 'tab row: 4 px, 8 px from md');
+    assert.match(navbar, /gap-2 sm:gap-2\.5 md:gap-3\.5 cursor-pointer group text-left/, 'logo to title gap');
+    assert.match(navbar, /w-9 h-9 md:w-12 md:h-12 rounded-xl md:rounded-2xl bg-gradient-to-tr/, 'logo tile: 36 px, 48 px from md');
+    assert.match(navbar, /<Dna className="w-5 h-5 md:w-7 md:h-7 text-white animate-spin-slow"/);
+    assert.match(navbar, /text-base min-\[360px\]:text-lg sm:text-xl md:text-3xl font-extrabold/, 'title: 17.33 px at 320, 3xl from md');
+    assert.match(navbar, /<p className="hidden md:block text-sm font-medium/, 'the two-line tagline only from md (the footer repeats it)');
+    assert.match(navbar, /<span className="hidden sm:inline text-caption font-mono font-bold/, 'the version badge from sm');
+    // Nothing that the old header drew at 768 px and wider changed: the old values are all still there behind `md:`.
+    for (const cls of ['md:py-3', 'md:gap-4', 'md:gap-3.5', 'md:w-12', 'md:h-12', 'md:rounded-2xl', 'md:w-7', 'md:h-7', 'md:text-3xl', 'md:block', 'md:py-2']) {
+      assert.ok(navbar.includes(cls), `${cls} must restore the desktop value`);
+    }
+    assert.doesNotMatch(navbar, /text-2xl|py-2\.5 sm:py-3|w-11 h-11/, 'the phone-only sizes of the old header are gone');
+  });
+
+  it('keeps every text at or above the 12px floor and every control at or above 24 px', () => {
+    assert.doesNotMatch(navbar, /text-\[(?:[0-9]|10|11)px\]/);
+    assert.match(navbar, /min-w-\[36px\] min-h-\[36px\]/, 'the theme toggle keeps its 36 px target');
+    // The title steps through the design tokens (`base` 17.33, `lg` 19.33, `xl` 21.33 px, `3xl` 31.33 px), never an arbitrary size.
+    assert.doesNotMatch(navbar, /text-\[\d/);
+    // Tabs: 12 px text (`text-nav`, the navigation floor) + 6 px padding above and below.
+    assert.match(navbar, /px-3 py-1\.5 rounded-lg text-nav font-bold/);
+  });
+
+  it('is sticky only while the viewport leaves room for it, and scrolls away in a short window', () => {
+    // A phone held sideways is 375-430 px high: a sticky header of 110-177 px there takes 26-47 % of the screen.
+    const header = navbar.match(/<header className="([^"]*)"/);
+    assert.ok(header, 'the navbar keeps its <header> landmark');
+    assert.match(header[1], /(?:^|\s)sticky(?:\s|$)/);
+    assert.match(header[1], /\[@media\(max-height:500px\)\]:static/);
+    assert.match(header[1], /\btop-0\b/);
+  });
+
+  it('keeps About Pipeline and How to Use reachable on a phone: the last two tabs below md, buttons of the first row from md', () => {
+    // Below 640 px the two text buttons were `hidden` and nothing else linked the pages: no phone could open them.
+    assert.match(navbar, /const infoItems = \[\s*\{ id: 'about', label: 'About Pipeline', icon: BookOpen, path: '#\/pipeline' \},\s*\{ id: 'help', label: 'How to Use', icon: HelpCircle, path: '#\/help' \},\s*\];/);
+    assert.match(navbar, /\{infoItems\.map\(\(item\) => renderNavButton\(item, 'md:hidden'\)\)\}/);
+    assert.match(navbar, /\$\{extraClass\}/, 'the strip button takes the md:hidden class');
+    const rowOne = [...navbar.matchAll(/onClick=\{\(\) => navigate\('(#\/pipeline|#\/help)'\)\}\s*className=\{`([^`]*)`/g)];
+    assert.strictEqual(rowOne.length, 2, 'both first-row buttons');
+    for (const [, , classes] of rowOne) assert.match(classes, /^hidden md:flex /, 'text buttons from 768 px, as before');
+    assert.match(navbar, /w-px h-5 bg-slate-200 dark:bg-slate-700 hidden md:block mx-1/);
+    // Every strip button is a real button with a type, the active page marked.
+    assert.match(navbar, /aria-current=\{isActive \? 'page' : undefined\}/);
+  });
+
+  it('names the running-job pill with the words it shows', () => {
+    const pill = navbar.match(/<button[^>]*\n\s*type="button"\n\s*onClick=\{\(\) => navigate\('#\/progress'\)\}[\s\S]*?<\/button>/);
+    assert.ok(pill);
+    const label = pill[0].match(/aria-label="([^"]*)"/)[1];
+    const visible = pill[0].match(/<span className="hidden lg:inline">\s*([A-Za-z ]+?)\s*<span aria-hidden/)[1];
+    assert.strictEqual(visible, 'Executing Steps');
+    assert.ok(label.startsWith(visible), `the name "${label}" must start with the visible words "${visible}" (WCAG 2.2 SC 2.5.3)`);
+    // Below lg only the icon shows: the same name, and the tooltip keeps its longer sentence.
+    assert.match(pill[0], /<Activity [^>]*aria-hidden="true"/);
+    assert.match(pill[0], /title="Pipeline is currently executing — click to view live telemetry"/);
+  });
+
+  // ---- Label in Name (WCAG 2.2 SC 2.5.3) for every button and link -----------------------------------------------
+
+  // The end of an opening tag whose attributes may hold quotes and braces.
+  const elementBody = (code, tag, found) => {
+    const from = found.index + found.fullTag.length;
+    const close = code.indexOf(`</${tag}>`, from);
+    return close < 0 ? '' : code.slice(from, close);
+  };
+  const norm = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const ENTITIES = { '&rarr;': '', '&amp;': '&', '&bull;': '', '&middot;': '', '&nbsp;': ' ', '&times;': '' };
+  // The first run of literal words an element shows (a badge or tagline after the name is not its label): the text
+  // outside tags and braces, with the content of aria-hidden / sr-only spans left out.
+  const visibleLabel = (body) => {
+    let text = body.replace(/<span[^>]*(?:sr-only|aria-hidden="true")[^>]*>[^<]*<\/span>/g, ' ');
+    for (let pass = 0; pass < 6; pass++) text = text.replace(/\{[^{}]*\}/g, ' ');
+    text = text.replace(/<[^>]*>/g, '\u0000').replace(/&[a-z]+;/g, (e) => ENTITIES[e] ?? ' ');
+    const first = text.split('\u0000').map((part) => norm(part)).find((part) => /[a-z]{2}/.test(part));
+    return first ?? '';
+  };
+
+  it('gives every button and link with an aria-label a name that contains the words it shows (SC 2.5.3 Label in Name)', () => {
+    const violations = [];
+    let checked = 0;
+    for (const file of tsxFiles) {
+      const code = fs.readFileSync(file, 'utf-8');
+      for (const tag of ['button', 'a']) {
+        for (const found of findOpeningTags(code, tag)) {
+          if (found.fullTag.endsWith('/>')) continue;
+          const literal = found.attributes.match(/aria-label="([^"]*)"/);
+          const template = found.attributes.match(/aria-label=\{`([^`]*)`\}/);
+          if (!literal && !template) continue;
+          const visible = visibleLabel(elementBody(code, tag, found));
+          if (!visible) continue; // an icon-only control: the name is all it has
+          checked += 1;
+          const name = norm((literal ? literal[1] : template[1].replace(/\$\{[^}]*\}/g, ' ')));
+          if (!name.includes(visible)) {
+            violations.push(`${path.relative(webSrcDir, file)}: aria-label "${literal ? literal[1] : template[1]}" does not contain the visible "${visible}"`);
+          }
+        }
+      }
+    }
+    assert.ok(checked >= 10, `the scan must find the named controls with a visible label (found ${checked})`);
+    assert.deepStrictEqual(violations, []);
+  });
+
+  // ---- scroll regions -----------------------------------------------------------------------------------------
+
+  const SCROLLER = /(?:^|[\s"'`{])overflow-(?:x-|y-)?(?:auto|scroll)(?=[\s"'`}]|$)/;
+  const TAGS = ['div', 'nav', 'ul', 'ol', 'p', 'section', 'pre', 'table', 'main', 'aside', 'dl'];
+  // A control a keyboard reaches inside a scroller. `renderNavButton(` is the navbar's own button factory.
+  const FOCUSABLE = /<button\b|<a\s[^>]*href|<input\b|<select\b|<textarea\b|<summary\b|tabIndex=\{0\}|tabIndex="0"|role="button"|renderNavButton\(/;
+  const subtree = (code, tag, found) => {
+    const re = new RegExp(`<(/?)${tag}(?=[\\s>/])`, 'g');
+    re.lastIndex = found.index + found.fullTag.length;
+    let depth = 1;
+    let m;
+    while ((m = re.exec(code))) {
+      if (m[1]) {
+        depth -= 1;
+        if (depth === 0) return code.slice(found.index + found.fullTag.length, m.index);
+      } else {
+        const open = findOpeningTags(code.slice(m.index), tag)[0];
+        if (open && !open.fullTag.endsWith('/>')) depth += 1;
+      }
+    }
+    return code.slice(found.index + found.fullTag.length);
+  };
+  const scrollers = () => {
+    const found = [];
+    for (const file of tsxFiles) {
+      const code = fs.readFileSync(file, 'utf-8');
+      for (const tag of TAGS) {
+        for (const el of findOpeningTags(code, tag)) {
+          if (!SCROLLER.test(el.attributes)) continue;
+          found.push({
+            file: path.relative(webSrcDir, file),
+            line: code.slice(0, el.index).split('\n').length,
+            tag,
+            attributes: el.attributes,
+            body: subtree(code, tag, el),
+          });
+        }
+      }
+    }
+    return found;
+  };
+  // The ring pair of T143, or, on a panel that is dark in both themes (the Progress terminal: `focus-on-dark`), its dark half.
+  const DARK_PANEL_RING = ['focus-visible:ring-2', 'focus-visible:ring-cyan-400', 'focus-visible:outline-none'];
+  const hasClass = (attributes, cls) => new RegExp(`(?:^|[\\s"'\`])${cls.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=[\\s"'\`]|$)`).test(attributes);
+  const hasRing = (attributes) =>
+    attributes.includes(RING) ||
+    (DARK_PANEL_RING.every((c) => hasClass(attributes, c)) && !attributes.includes('ring-cyan-700') && /Live pipeline execution logs/.test(attributes));
+  const isNamedStop = (attributes) =>
+    /\baria-label(?:ledby)?=/.test(attributes) && /\btabIndex=\{0\}/.test(attributes) && hasRing(attributes);
+
+  it('makes every scroll container either a named, focusable region or the holder of a control the keyboard reaches', () => {
+    // Chrome 130+ and Firefox focus a scroller that has no focusable child on their own; Safari does not, so a table or
+    // a log that scrolls and holds no control must be a tab stop with a name (WCAG 2.1.1, 4.1.2) like the three dashboard
+    // scrollers of T124. A scroller that holds a control already scrolls when that control takes focus.
+    const all = scrollers();
+    assert.ok(all.length >= 25, `the scan must find the app's scroll containers (found ${all.length})`);
+    const violations = [];
+    for (const s of all) {
+      if (isNamedStop(s.attributes) || FOCUSABLE.test(s.body)) continue;
+      violations.push(`${s.file}:${s.line} <${s.tag}> scrolls and holds no control: give it role="region", an aria-label, tabIndex={0} and the ring`);
+    }
+    assert.deepStrictEqual(violations, []);
+  });
+
+  it('keeps a region only where it has a name, and the ring pair, and never a region with no name', () => {
+    for (const s of scrollers()) {
+      if (/role="region"/.test(s.attributes)) {
+        assert.match(s.attributes, /aria-label=/, `${s.file}:${s.line} a region needs a name`);
+        assert.match(s.attributes, /tabIndex=\{0\}/, `${s.file}:${s.line} a scrolling region is a tab stop`);
+        assert.ok(hasRing(s.attributes), `${s.file}:${s.line} the region draws the ring pair of T143 with the outline class of T155`);
+        assert.doesNotMatch(s.attributes, /overflow-x-hidden|overflow-hidden/, `${s.file}:${s.line} scroll, never clip`);
+      }
+    }
+  });
+
+  it('names the scroll regions that hold a table, a log or a list with no control of its own', () => {
+    // Each of these showed a scrollbar in headless Chrome at 390 px (or scrolled vertically) and holds nothing a Tab reaches.
+    const MUST_BE_NAMED = [
+      ['components/inspector/ToolConsensusMatrix.tsx', /aria-label=\{`Tool predictions that contributed to the consensus of \$\{bgc\.consolidated_id\}/],
+      ['components/inspector/MobilomeDeepDive.tsx', /aria-label=\{`Candidate captains on contig \$\{bgc\.scaffold\}/],
+      ['components/network/GcfNetworkGraph.tsx', /aria-label=\{`BiG-SCAPE distances of \$\{selectedNode\.id\}, closest first/],
+      ['pages/ProgressPage.tsx', /aria-label="Live pipeline execution logs \(scrolls\)"/],
+      ['pages/ProgressPage.tsx', /aria-label="Error message of the failed job \(scrolls when long\)"/],
+      ['pages/AboutPipelinePage.tsx', /aria-label="Tool encyclopedia: integration status and references/],
+      ['pages/DiscoveryPage.tsx', /aria-label="Chemical classification of each predicted structure/],
+      ['pages/DiscoveryPage.tsx', /aria-label="Bioactivity properties of each predicted structure/],
+    ];
+    const all = scrollers();
+    for (const [file, label] of MUST_BE_NAMED) {
+      const hit = all.find((s) => s.file === path.normalize(file) && label.test(s.attributes));
+      assert.ok(hit, `${file}: a named scroll region matching ${label}`);
+      assert.ok(isNamedStop(hit.attributes), `${file}:${hit.line} named, tabIndex={0}, ring pair`);
+    }
+    // The two that sit directly in an `overflow-hidden` panel draw the ring inside, or the panel would clip it.
+    for (const [file, label] of [
+      ['pages/AboutPipelinePage.tsx', /Tool encyclopedia/],
+      ['pages/ProgressPage.tsx', /Live pipeline execution logs/],
+    ]) {
+      const hit = all.find((s) => s.file === path.normalize(file) && label.test(s.attributes));
+      assert.match(hit.attributes, /focus-visible:ring-inset/, `${file}: ring-inset keeps the ring inside the clipping parent`);
+    }
+    // The log terminal is dark in both themes: its ring is the dark pair only.
+    const log = all.find((s) => /Live pipeline execution logs/.test(s.attributes));
+    assert.match(log.attributes, /focus-visible:ring-cyan-400/);
+    assert.doesNotMatch(log.attributes, /focus-visible:ring-cyan-700/);
+  });
+
+  it('keeps every other scroll container one that holds a control (the tabs, the lists of buttons, the rows)', () => {
+    // These scroll and are reached through the controls inside them: the tab strips, the run list, the legend, the
+    // explorer / gene / domain tables whose rows are tab stops, the ribbon modules, the scatter points.
+    const HOLDERS = [
+      'components/layout/Navbar.tsx',
+      'pages/VisualizerPage.tsx',
+      'pages/HomePage.tsx',
+      'components/dashboard/ClassDistribution.tsx',
+      'components/explorer/BgcDataGrid.tsx',
+      'components/inspector/GeneFeatureTable.tsx',
+      'components/structure/CatalyticDomainTable.tsx',
+      'components/structure/AssemblyRibbon.tsx',
+      'components/discovery/ChemicalSpaceScatter.tsx',
+      'components/structure/ChemicalStructureViewer.tsx',
+    ];
+    const all = scrollers();
+    for (const file of HOLDERS) {
+      const mine = all.filter((s) => s.file === path.normalize(file));
+      assert.ok(mine.length > 0, `${file} must still hold a scroll container`);
+      for (const s of mine) assert.match(s.body, FOCUSABLE, `${file}:${s.line} scrolls: it must hold a control`);
+    }
   });
 });
 

@@ -160,7 +160,12 @@ export const MobilomeDeepDive: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) =>
             No candidate captain on contig <span className="font-mono">{bgc.scaffold}</span>.
           </p>
         ) : (
-          <div className="overflow-x-auto">
+          <div
+            role="region"
+            aria-label={`Candidate captains on contig ${bgc.scaffold} (scrolls sideways on a narrow screen)`}
+            tabIndex={0}
+            className="overflow-x-auto focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+          >
             <table className="w-full text-xs text-left">
               <caption className="sr-only">
                 {CAPTAIN_LABEL} records on contig {bgc.scaffold}
