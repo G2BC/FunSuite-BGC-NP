@@ -23,7 +23,8 @@ from unittest.mock import patch
 
 import pytest
 from Bio.Seq import Seq
-from Bio.SeqFeature import FeatureLocation, SeqFeature
+from Bio import SeqIO
+from Bio.SeqFeature import CompoundLocation, FeatureLocation, SeqFeature
 from Bio.SeqRecord import SeqRecord
 
 from funsuite_bgc_np.consolidation.merger import RawBGC
@@ -1234,6 +1235,123 @@ class TestQueryProteinCounts:
         bgc = RawBGC(tool_name="smips", original_id="B1", scaffold="s1", start=1, end=9, raw_class="x")
         found = collect_bgc_cds_proteins("k", bgc)
         assert (found.proteins, found.source) == ([], None)
+        assert (found.untranslatable, found.region_gbk_problem) == ([], None)
+
+    def test_a_cds_whose_translation_cannot_be_derived_is_listed_with_its_reason(self):
+        """T114: each CDS that falls out for lack of a protein is named, with why, never dropped unseen."""
+        coding = "ATGAAGGTCCTCGTTCTAGGCTCGGGAGGCATCGGAAGCCGTTGA"  # MKVLVLGSGGIGSR*
+        rec = SeqRecord(Seq(coding + "ZZZ" * 5 + "TAAATGATG" + "ATG" * 4), id="s1")
+
+        def cds(start: int, end: int, name: str, **qualifiers) -> SeqFeature:
+            return SeqFeature(
+                FeatureLocation(start, end, strand=1), type="CDS", qualifiers={"locus_tag": [name], **qualifiers}
+            )
+
+        rec.features = [
+            cds(0, 45, "DERIVED"),  # no /translation: derived from its nucleotides
+            cds(0, 45, "DECLARED", translation=["MTESTPROTEINSEQUENCELONG12345"]),
+            cds(45, 60, "BAD_CODON"),  # ZZZ is no codon: Bio.Data.CodonTable.TranslationError
+            cds(60, 69, "STOP_FIRST"),  # TAA ATG ATG: nothing before the first stop
+            SeqFeature(
+                CompoundLocation([FeatureLocation(0, 9, strand=1, ref="OTHER"), FeatureLocation(12, 21, strand=1)]),
+                type="CDS",
+                qualifiers={"locus_tag": ["OTHER_SEQUENCE"]},
+            ),  # ValueError: the feature references another sequence
+        ]
+        bgc = RawBGC(tool_name="funbgcex", original_id="B1", scaffold="s1", start=1, end=81, raw_class="PKS")
+
+        found = collect_bgc_cds_proteins("k", bgc, {"s1": rec})
+
+        assert [name for name, _ in found.proteins] == ["k___DERIVED", "k___DECLARED"]
+        assert dict(found.proteins)["k___DERIVED"] == "MKVLVLGSGGIGSR"
+        assert found.source == "assembly" and found.dropped_no_translation == 3
+        reasons = {item["cds"]: item["reason"] for item in found.untranslatable}
+        assert set(reasons) == {"BAD_CODON", "STOP_FIRST", "OTHER_SEQUENCE"}
+        assert {item["source"] for item in found.untranslatable} == {"assembly"}
+        assert "TranslationError" in reasons["BAD_CODON"] and "ZZZ" in reasons["BAD_CODON"]
+        assert reasons["STOP_FIRST"].endswith("have a stop codon first")
+        assert "ValueError" in reasons["OTHER_SEQUENCE"] and "another sequence" in reasons["OTHER_SEQUENCE"]
+
+    def test_the_real_region_genbank_is_read_without_a_problem(self):
+        """The gliotoxin region of Af293 (real antiSMASH 8 output): 32 CDS, all with their /translation."""
+        region = AntiSMASHParser().parse(FIXTURES / "antismash", "fixture")[0]
+        found = collect_bgc_cds_proteins("gliotoxin", region)
+        assert (found.source, len(found.proteins)) == ("region_gbk", 32)
+        assert (found.region_gbk_problem, found.untranslatable) == (None, [])
+        assert found.dropped_no_translation == found.dropped_too_short == found.dropped_duplicate_name == 0
+
+    @staticmethod
+    def _broken_region_genbank(directory: Path, kind: str) -> Path:
+        """A region GenBank that cannot be used, of one of the ways a file goes wrong."""
+        path = directory / f"region_{kind}.gbk"
+        real = (FIXTURES / "antismash" / "NC_007199.1.region001.gbk").read_text(encoding="utf-8")
+        if kind == "truncated":  # cut inside the feature table: Biopython raises ValueError
+            path.write_text(real[: len(real) * 3 // 10], encoding="utf-8")
+        elif kind == "second_record_truncated":  # a record whose CDS were already read, then a broken one
+            rec = SeqRecord(Seq("ATG" * 20), id="R1", name="R1", annotations={"molecule_type": "DNA"})
+            rec.features.append(
+                SeqFeature(
+                    FeatureLocation(0, 30, strand=1),
+                    type="CDS",
+                    qualifiers={"locus_tag": ["FROM_THE_FILE"], "translation": ["MTESTPROTEINSEQUENCELONG12345"]},
+                )
+            )
+            SeqIO.write(rec, path, "genbank")
+            with path.open("a", encoding="utf-8") as handle:
+                handle.write("LOCUS       BROKEN                    60 bp    DNA     linear   UNK 01-JAN-2026\n")
+                handle.write("FEATURES             Location/Qualifiers\n     CDS             join(1..3,")
+        elif kind == "not_genbank":  # Biopython yields no record at all: no error to catch
+            path.write_text("this is not a GenBank file\n", encoding="utf-8")
+        elif kind == "not_utf8":
+            path.write_bytes(b"LOCUS       X  10 bp\n\xff\xfe\n")
+        return path  # "missing": never written
+
+    @pytest.mark.parametrize(
+        ("kind", "expected"),
+        [
+            ("truncated", "ValueError: Problem with"),
+            ("second_record_truncated", "ValueError: Problem with 'CDS' feature"),
+            ("not_genbank", "it holds no CDS feature"),
+            ("not_utf8", "UnicodeDecodeError"),
+            ("missing", "FileNotFoundError"),
+        ],
+    )
+    def test_an_unreadable_region_genbank_is_reported_and_replaced_not_mixed(self, tmp_path: Path, kind: str, expected: str):
+        """T114: the file and the error are recorded, the proteins come from the next source, and
+        nothing already read from the failed file is kept alongside them."""
+        region = self._broken_region_genbank(tmp_path, kind)
+        bgc = RawBGC(
+            tool_name="antiSMASH_8",
+            original_id="region001",
+            scaffold="s1",
+            start=1,
+            end=9,
+            raw_class="PKS",
+            gbk_path=region,
+            gene_annotations={"FALLBACK": {"translation": "MTESTPROTEINSEQUENCELONG12345"}},
+        )
+
+        found = collect_bgc_cds_proteins("k", bgc)
+
+        assert found.region_gbk_problem is not None
+        assert found.region_gbk_problem.startswith(f"{region}: ") and expected in found.region_gbk_problem
+        assert found.source == "gene_annotations"
+        assert found.proteins == [("k___FALLBACK", "MTESTPROTEINSEQUENCELONG12345")]
+        assert found.untranslatable == []
+
+    def test_an_unreadable_region_genbank_with_no_other_source_leaves_no_protein(self, tmp_path: Path):
+        bgc = RawBGC(
+            tool_name="antiSMASH_8",
+            original_id="region001",
+            scaffold="s1",
+            start=1,
+            end=9,
+            raw_class="PKS",
+            gbk_path=tmp_path / "gone.gbk",
+        )
+        found = collect_bgc_cds_proteins("k", bgc)
+        assert (found.proteins, found.source) == ([], None)
+        assert "FileNotFoundError" in (found.region_gbk_problem or "")
 
 
 PROTEIN = "MTESTPROTEINSEQUENCELONG12345"
@@ -1291,6 +1409,7 @@ class TestSearchDiagnostics:
             "seen": 3,
             "skipped_parser_hit": {"count": 1, "ids": ["funbgcex_scaffold_1_region001"]},
             "no_query_proteins": {"count": 1, "ids": ["smips_scaffold_1_a1"]},
+            "region_gbk_unreadable": {"count": 0, "ids": []},
             "searched": 1,
             "ranked": 0,
         }
@@ -1318,6 +1437,44 @@ class TestSearchDiagnostics:
         assert (by_status["searched"]["bgc_key"], by_status["searched"]["protein_source"]) == (key, "gene_annotations")
         assert by_status["searched"]["query_proteins"] == 2
         assert by_status["searched"]["diamond"] == asdict(KcbBgcCounts())
+
+    def test_unreadable_region_genbank_and_untranslatable_cds_are_warned_once_and_recorded(
+        self, tmp_path: Path, database: Path, caplog
+    ):
+        """T114: one warning per BGC and problem, naming the file, the error and the replacing source; the
+        summary's per-BGC rows and the ``bgcs`` block carry the same."""
+        real = (FIXTURES / "antismash" / "NC_007199.1.region001.gbk").read_text(encoding="utf-8")
+        truncated = tmp_path / "region001.gbk"
+        truncated.write_text(real[: len(real) // 3], encoding="utf-8")
+        broken = _diagnosed_bgc("BGC_1", "G1", "G2")
+        broken.gbk_path = truncated
+        broken.gene_annotations.update({f"NOTR{n}": {} for n in range(5)})
+        lonely = _diagnosed_bgc("BGC_2")
+        lonely.gbk_path = tmp_path / "gone.gbk"
+        broken_key, lonely_key = bgc_query_key(broken, 0, {}), "funbgcex_scaffold_1_BGC_2"
+
+        with caplog.at_level("WARNING", logger="funsuite_bgc_np.mibig_blast"):
+            block = self._search([broken, lonely], tmp_path, database, [])
+
+        messages = [record.getMessage() for record in caplog.records]
+        about_broken = [m for m in messages if m.startswith(f"{broken_key}: ")]
+        assert len(about_broken) == 2  # once for the file, once for the CDS
+        assert f"its region GenBank cannot be used ({truncated}: ValueError: " in about_broken[0]
+        assert "the query proteins come from the gene annotations of its parser instead" in about_broken[0]
+        assert "5 CDS without a derivable translation not searched: NOTR0 (no translation in the parser's gene annotation); " in about_broken[1]
+        assert "; and 2 more (all listed in the summary" in about_broken[1]
+        (about_lonely,) = [m for m in messages if m.startswith(f"{lonely_key}: ")]
+        assert "no other source gave a protein, so nothing is searched for it" in about_lonely
+
+        rows = {row["bgc_key"]: row for row in block["per_bgc"]}
+        assert rows[broken_key]["region_gbk_problem"].startswith(f"{truncated}: ValueError: ")
+        assert rows[broken_key]["protein_source"] == "gene_annotations" and rows[broken_key]["query_proteins"] == 2
+        assert [item["cds"] for item in rows[broken_key]["untranslatable_cds"]] == [f"NOTR{n}" for n in range(5)]
+        assert {item["source"] for item in rows[broken_key]["untranslatable_cds"]} == {"gene_annotations"}
+        assert rows[lonely_key]["status"] == "no_query_proteins" and "FileNotFoundError" in rows[lonely_key]["region_gbk_problem"]
+        assert block["bgcs"]["region_gbk_unreadable"] == {"count": 2, "ids": [broken_key, lonely_key]}
+        assert block["query_proteins"]["dropped_no_translation"] == 5
+        assert "2 whose region GenBank could not be read (proteins from another source)" in describe_mibig_search(block)
 
     def test_a_funbgcex_bgc_with_a_funbgcs_entry_is_searched_and_ranked_against_mibig(
         self, tmp_path: Path, database: Path

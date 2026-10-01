@@ -1844,6 +1844,158 @@ class TestPostConsolidationCoreFinder:
         # Check consensus class was updated from Other to PKS / Polyketide
         assert bgc.consensus_class in ("PKS", "Polyketide")
 
+    @staticmethod
+    def _report_with_one_bgc() -> ConsolidatedSampleReport:
+        bgc = ConsolidatedBGC(
+            consolidated_id="TEST_BGC001",
+            scaffold="scaffold_1",
+            consensus_class="Other",
+            consensus_tier="Low",
+            max_start=100,
+            max_end=2000,
+            genes=[
+                GeneFeature(locus_tag="g1", start=100, end=800, strand=1),
+                GeneFeature(locus_tag="g2", start=900, end=1500, strand=1),
+            ],
+            tool_predictions=[
+                ToolEvidence(tool_name="f-BGM", original_id="fbgm_01", raw_class="Other", start=100, end=2000)
+            ],
+            mobilome=MobilomeContext(is_starship_linked=False),
+        )
+        return ConsolidatedSampleReport(
+            sample_id="SAMPLE_X",
+            created_at="2026-09-12T00:00:00Z",
+            tools_detected=["f-BGM"],
+            total_consolidated_bgcs=1,
+            tier_summary={"Low": 1},
+            class_summary={"Other": 1},
+            bgcs=[bgc],
+        )
+
+    @staticmethod
+    def _good_summary_json() -> dict:
+        return {
+            "sample": "SAMPLE_X",
+            "method": "upstream:bgc-finder@0123456789ab",
+            "regions": {
+                "TEST_BGC001": {
+                    "product": "Polyketide",
+                    "core_genes": ["g1"],
+                    "tailoring_genes": ["g2"],
+                    "genes": [
+                        {"locus_tag": "g1", "gene_function": "biosynthetic", "is_core": True, "is_tailoring": False},
+                        {"locus_tag": "g2", "gene_function": "biosynthetic-additional", "is_core": False, "is_tailoring": True},
+                    ],
+                }
+            },
+        }
+
+    TSV_HEADER = "sample\tregion\tproduct\tlocus_tag\tgene_function\tis_core\tis_tailoring\n"
+    TSV_ROWS = (
+        "SAMPLE_X\tTEST_BGC001\tPolyketide\tg1\tbiosynthetic\tTrue\tFalse\n"
+        "SAMPLE_X\tTEST_BGC001\tPolyketide\tg2\tbiosynthetic-additional\tFalse\tTrue\n"
+    )
+
+    def test_integrate_corefinder_results_reads_a_json_a_tsv_and_a_directory_of_either(self, tmp_path, caplog):
+        good_json = json.dumps(self._good_summary_json())
+        (tmp_path / "s.json").write_text(good_json, encoding="utf-8")
+        (tmp_path / "s.tsv").write_text(self.TSV_HEADER + self.TSV_ROWS, encoding="utf-8")
+        only_tsv = tmp_path / "only_tsv"
+        only_tsv.mkdir()
+        (only_tsv / "SAMPLE_X_corefinder_summary.tsv").write_text(self.TSV_HEADER + self.TSV_ROWS, encoding="utf-8")
+        with_json = tmp_path / "with_json"
+        with_json.mkdir()
+        (with_json / "SAMPLE_X_corefinder_summary.json").write_text(good_json, encoding="utf-8")
+
+        for source in (tmp_path / "s.json", tmp_path / "s.tsv", only_tsv, with_json):
+            report = self._report_with_one_bgc()
+            assert ConsolidationEngine().integrate_corefinder_results(report, source) == 1, source
+            (evidence,) = [p for p in report.bgcs[0].tool_predictions if p.tool_name == "CoreFinder"]
+            assert (evidence.raw_class, evidence.metadata["core_genes"]) == ("Polyketide", ["g1"]), source
+            assert evidence.method == ("upstream:bgc-finder@0123456789ab" if "json" in source.name or source == with_json else None)
+
+    def test_integrate_corefinder_results_reads_a_directory_of_upstream_pickles(self, tmp_path):
+        with (tmp_path / "TEST_BGC001.gbk_annotations.pkl").open("wb") as fh:
+            pickle.dump({"product": "Terpene", "gene_function": ["biosynthetic", "other"], "gene_name": ["g1", "g2"]}, fh)
+        report = self._report_with_one_bgc()
+        assert ConsolidationEngine().integrate_corefinder_results(report, tmp_path) == 1
+        (evidence,) = [p for p in report.bgcs[0].tool_predictions if p.tool_name == "CoreFinder"]
+        assert (evidence.raw_class, evidence.metadata["core_genes"], evidence.metadata["tailoring_genes"]) == ("Terpene", ["g1"], [])
+
+    @pytest.mark.parametrize(
+        ("name", "content", "reason"),
+        [
+            (
+                "truncated.json",
+                json.dumps({"sample": "SAMPLE_X", "regions": {"TEST_BGC001": {"product": "Polyketide", "genes": [{"locus_tag": "g1"}]}}})[:70],
+                "Unterminated string",
+            ),
+            ("empty.json", "", "Expecting value"),
+            ("list.json", "[1, 2]", "holds no 'regions' object"),
+            ("no_regions.json", json.dumps({"sample": "SAMPLE_X"}), "holds no 'regions' object"),
+            ("bad_bytes.json", b"\xff\xfe{}", "codec can't decode"),
+            ("empty.tsv", "", "its header lacks region, locus_tag, is_core, is_tailoring"),
+            ("old_format.tsv", "Gene\tStart\tEnd\n", "its header lacks region, locus_tag, is_core, is_tailoring"),
+            ("cut_row.tsv", None, "line 3 does not have the header's 7 columns"),
+            ("notes.txt", "x", "is not a summary: expected a .json or .tsv file"),
+        ],
+    )
+    def test_integrate_corefinder_results_refuses_a_summary_it_cannot_read(self, tmp_path, name, content, reason):
+        """T114: a summary that exists and cannot be read is an error naming the file, never "0 enriched"."""
+        from funsuite_bgc_np.consolidation.etl import CoreFinderSummaryError
+
+        path = tmp_path / name
+        if content is None:  # a TSV cut in the middle of its last row
+            content = self.TSV_HEADER + self.TSV_ROWS.splitlines()[0] + "\n" + "SAMPLE_X\tTEST_BGC001\tPolyk"
+        path.write_bytes(content if isinstance(content, bytes) else content.encode("utf-8"))
+        report = self._report_with_one_bgc()
+
+        with pytest.raises(CoreFinderSummaryError, match=re.escape(str(path))) as error:
+            ConsolidationEngine().integrate_corefinder_results(report, path)
+
+        assert isinstance(error.value, ValueError) and reason in str(error.value)
+        assert all(p.tool_name != "CoreFinder" for p in report.bgcs[0].tool_predictions)
+        assert "CoreFinder" not in report.tools_detected
+
+    def test_integrate_corefinder_results_refuses_a_corrupt_summary_in_a_directory(self, tmp_path):
+        """No fallback to the next file: a corrupt JSON next to a good TSV is still an error."""
+        from funsuite_bgc_np.consolidation.etl import CoreFinderSummaryError
+
+        (tmp_path / "SAMPLE_X_corefinder_summary.json").write_text('{"regions": {"TEST_BGC001": {"genes": [', encoding="utf-8")
+        (tmp_path / "SAMPLE_X_corefinder_summary.tsv").write_text(self.TSV_HEADER + self.TSV_ROWS, encoding="utf-8")
+        with pytest.raises(CoreFinderSummaryError, match=r"SAMPLE_X_corefinder_summary\.json cannot be read"):
+            ConsolidationEngine().integrate_corefinder_results(self._report_with_one_bgc(), tmp_path)
+
+    def test_integrate_corefinder_results_refuses_a_corrupt_pickle(self, tmp_path):
+        from funsuite_bgc_np.consolidation.etl import CoreFinderSummaryError
+
+        whole = pickle.dumps({"product": "Terpene", "gene_function": ["biosynthetic"], "gene_name": ["g1"]})
+        (tmp_path / "TEST_BGC001.gbk_annotations.pkl").write_bytes(whole[: len(whole) // 2])  # a killed write
+        with pytest.raises(CoreFinderSummaryError, match=r"TEST_BGC001\.gbk_annotations\.pkl"):
+            ConsolidationEngine().integrate_corefinder_results(self._report_with_one_bgc(), tmp_path)
+
+    def test_integrate_corefinder_results_refuses_a_path_that_does_not_exist(self, tmp_path):
+        from funsuite_bgc_np.consolidation.etl import CoreFinderSummaryError
+
+        with pytest.raises(CoreFinderSummaryError, match="does not exist"):
+            ConsolidationEngine().integrate_corefinder_results(self._report_with_one_bgc(), tmp_path / "gone.json")
+
+    def test_integrate_corefinder_results_says_why_there_is_nothing_to_integrate(self, tmp_path, caplog):
+        """A directory with no summary, and a summary that lists no region, return 0 with the reason."""
+        (tmp_path / "unrelated.txt").write_text("x", encoding="utf-8")
+        empty_summary = tmp_path / "empty_regions.json"
+        empty_summary.write_text(json.dumps({"sample": "SAMPLE_X", "regions": {}}), encoding="utf-8")
+        engine = ConsolidationEngine()
+
+        with caplog.at_level("WARNING", logger="funsuite_bgc_np.consolidation.etl"):
+            assert engine.integrate_corefinder_results(self._report_with_one_bgc(), tmp_path) == 0
+            assert engine.integrate_corefinder_results(self._report_with_one_bgc(), empty_summary) == 0
+
+        assert (
+            f"nothing to integrate from {tmp_path.resolve()}: it holds no *_corefinder_summary.json / .tsv and no *_annotations.pkl"
+        ) in caplog.text
+        assert f"nothing to integrate from {empty_summary.resolve()}: it lists no region" in caplog.text
+
     def test_consolidate_sample_runs_and_integrates_corefinder(self, tmp_path, monkeypatch):
         sample_dir = tmp_path / "SAMPLE_Z"
         sample_dir.mkdir()
@@ -1951,6 +2103,54 @@ class TestPostConsolidationCoreFinder:
         assert all(
             p.tool_name != "CoreFinder" for bgc in report.bgcs for p in bgc.tool_predictions
         )
+
+    @pytest.mark.parametrize("damage", ["truncated", "empty", "not_a_summary"])
+    def test_consolidate_sample_records_an_unreadable_corefinder_summary_as_failed(self, tmp_path, monkeypatch, damage):
+        """T114: CoreFinder ran and its summary JSON is cut short (a killed write): the run is ``failed`` with
+        the file and the parse error, not ``completed`` with ``bgcs_enriched: 0``."""
+        sample_dir = tmp_path / "SAMPLE_T"
+        (sample_dir / "antismash").mkdir(parents=True)
+        gbk_text = _region_gbk_text()
+        (sample_dir / "antismash" / "scaffold_1.region001.gbk").write_text(gbk_text)
+        (sample_dir / "genome.gbk").write_text(gbk_text)
+        _fake_corefinder_assets(tmp_path, monkeypatch)
+        good = json.dumps({"sample": "SAMPLE_T", "regions": {"scaffold_1_region001": {"product": "Terpene", "genes": []}}})
+        written = {"truncated": good[: len(good) // 2], "empty": "", "not_a_summary": "[]"}[damage]
+
+        def annotate_then_cut_short(input_dir, output_dir, **kwargs):
+            out_p = Path(output_dir) / "corefinder"
+            out_p.mkdir(parents=True, exist_ok=True)
+            (out_p / "manifest.tsv").write_text("input\toutput\n")
+            (out_p / "SAMPLE_T_corefinder_summary.json").write_text(written)
+            return out_p / "manifest.tsv"
+
+        monkeypatch.setattr("funsuite_bgc_np.corefinder.annotate_with_corefinder", annotate_then_cut_short)
+        warnings: list[str] = []
+
+        class _Reporter:
+            def warning(self, message, log_file=None):
+                warnings.append(message)
+
+            def progress(self, *args, **kwargs):
+                pass
+
+        report = consolidate_sample(
+            sample_dir=sample_dir,
+            assembly_path=sample_dir / "genome.gbk",
+            run_corefinder=True,
+            run_mibig_blast=False,
+            skip_bigscape=True,
+            reporter=_Reporter(),
+        )
+
+        summary = sample_dir / "consolidated" / "corefinder" / "SAMPLE_T_corefinder_summary.json"
+        record = report.metadata["corefinder"]
+        assert record["status"] == "failed" and "bgcs_enriched" not in record
+        assert record["output_dir"] == str(summary.parent.resolve())
+        assert f"CoreFinder summary {summary.resolve()} cannot be read: " in record["error"]
+        assert any("CoreFinder failed; consolidated output written without CoreFinder evidence" in w for w in warnings)
+        assert "CoreFinder" not in report.tools_detected
+        assert report.total_consolidated_bgcs == 1
 
     def test_consolidate_sample_fails_upfront_when_corefinder_assets_are_missing(
         self, tmp_path, monkeypatch

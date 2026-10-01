@@ -458,6 +458,9 @@ def stage_predicted_bgcs(
     - Is named ``<tool>_<scaffold>_<original id>.gbk`` (``staged_record_stem``) and has a
       valid LOCUS line <= 16 characters; two candidates with the same name raise
       ``ValueError`` instead of overwriting each other.
+    - Is the candidate's own GenBank file (``gbk_path``, antiSMASH's region) when it has one. One
+      that is missing, malformed or empty raises ``ValueError`` naming it: it is never replaced
+      by a slice of the assembly, which lacks the region features BiG-SCAPE bins by (T114).
     - Has CDS features with a /translation (BiG-SCAPE's Pfam scan reads it): the declared one,
       or one derived by ``derive_cds_translation`` (:func:`_stage_cds`). CDS flagged /pseudo
       or without a derivable translation are left out rather than staged with an empty,
@@ -495,32 +498,46 @@ def stage_predicted_bgcs(
         staged_by_stem[file_stem] = f"{bgc.tool_name}:{bgc.original_id}"
         out_file = staging_dir / f"{file_stem}.gbk"
 
-        # 1. If BGC already has an existing .gbk file, read and standardize
+        # 1. If BGC already has an existing .gbk file, read and standardize. That file is the
+        # tool's own record: antiSMASH's region GenBank, whose region / protocluster features give
+        # BiG-SCAPE the product it bins by and whose gene_kind qualifiers mark the core genes it
+        # extends a comparison from (2.0.3 comparison/binning.py, comparable_region.py). A slice
+        # of the assembly has neither: with --force-gbk BiG-SCAPE reads it as one artificial
+        # region of product "other". A file that cannot be read is therefore an error naming it,
+        # never a silent substitute record (T114).
         gbk_path = getattr(bgc, "gbk_path", None)
-        if gbk_path and Path(gbk_path).is_file():
+        if gbk_path:
             try:
                 recs = list(SeqIO.parse(str(gbk_path), "genbank"))
-                if recs:
-                    rec = recs[0]
-                    rec.name = sanitize_locus_tag(file_stem)
-                    # Keep the CDS with a declared or derivable protein; drop the others
-                    kept_features = []
-                    skipped: list[str] = []
-                    for feat in rec.features:
-                        if feat.type == "CDS":
-                            reason = _stage_cds(feat, rec.seq)
-                            if reason is not None:
-                                skipped.append(f"{_cds_label(feat)}: {reason}")
-                                continue
-                        kept_features.append(feat)
-                    rec.features = kept_features
-                    SeqIO.write(rec, str(out_file), "genbank")
-                    result.files.append(out_file)
-                    if skipped:
-                        result.skipped_cds[file_stem] = skipped
-                    continue
-            except Exception:
-                pass
+            except (OSError, ValueError) as exc:  # a missing file; Biopython's parse errors, UnicodeDecodeError
+                raise ValueError(
+                    f"{bgc.tool_name}:{bgc.original_id}: its GenBank file {gbk_path} cannot be staged "
+                    f"for BiG-SCAPE ({type(exc).__name__}: {exc}). It is not replaced by a slice of the "
+                    "assembly, which lacks the tool's own region features; repair or regenerate that file."
+                ) from exc
+            if not recs:
+                raise ValueError(
+                    f"{bgc.tool_name}:{bgc.original_id}: its GenBank file {gbk_path} holds no GenBank record "
+                    "and cannot be staged for BiG-SCAPE; repair or regenerate that file."
+                )
+            rec = recs[0]
+            rec.name = sanitize_locus_tag(file_stem)
+            # Keep the CDS with a declared or derivable protein; drop the others
+            kept_features = []
+            skipped: list[str] = []
+            for feat in rec.features:
+                if feat.type == "CDS":
+                    reason = _stage_cds(feat, rec.seq)
+                    if reason is not None:
+                        skipped.append(f"{_cds_label(feat)}: {reason}")
+                        continue
+                kept_features.append(feat)
+            rec.features = kept_features
+            SeqIO.write(rec, str(out_file), "genbank")
+            result.files.append(out_file)
+            if skipped:
+                result.skipped_cds[file_stem] = skipped
+            continue
 
         # 2. Slice scaffold from assembly_records
         start = int(bgc.start)

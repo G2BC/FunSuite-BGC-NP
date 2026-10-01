@@ -52,7 +52,10 @@ output directory and reuses the ``mibig_blast`` rule's summary only when that re
 (:func:`reusable_mibig_rankings`, T98). ``search.diagnostics`` (:func:`mibig_search_diagnostics`,
 T109) adds what was queried, what DIAMOND returned and what each filter removed, so that "no hit"
 tells "nothing was queried" from "DIAMOND returned nothing" and "everything was filtered"; it is an
-output, not part of the reuse key.
+output, not part of the reuse key. Its per-BGC rows also say where the query proteins came from
+and what could not be used (T114): ``region_gbk_problem`` (a region GenBank that cannot be read,
+so another source replaced it) and ``untranslatable_cds`` (each CDS left out for lack of a
+translation, with its reason); both are warned once per BGC.
 
 Rule:
 All database lookups check local disk only. If the required database files are
@@ -76,6 +79,7 @@ from pathlib import Path
 from typing import Any
 
 from Bio import SeqIO
+from Bio.Data.CodonTable import TranslationError
 from Bio.SeqRecord import SeqRecord
 
 from .defaults import TOOL_DEFAULTS, resolve_cpus
@@ -428,11 +432,15 @@ def parse_mibig_clusters_txt(clusters_file: Path) -> dict[str, MibigClusterDef]:
 
 @dataclass
 class ExtractedProteins:
-    """The query proteins of one BGC and the CDS that were not sent (T109).
+    """The query proteins of one BGC and the CDS that were not sent (T109, T114).
 
     ``source`` is where they came from: ``region_gbk`` (the region's own GenBank file),
     ``assembly`` (the CDS overlapping the span in the assembly) or ``gene_annotations``; ``None``
     when nothing was found. The three ``dropped_*`` counters cover every source tried for the BGC.
+    ``untranslatable`` lists the CDS behind ``dropped_no_translation`` (``cds``, the ``source`` it
+    was read from and the ``reason``). ``region_gbk_problem`` says why the region's GenBank file
+    could not be used (``"<file>: <error>"``) when the BGC has one, so the proteins come from
+    another source.
     """
 
     proteins: list[tuple[str, str]] = field(default_factory=list)
@@ -440,6 +448,30 @@ class ExtractedProteins:
     dropped_no_translation: int = 0
     dropped_too_short: int = 0
     dropped_duplicate_name: int = 0
+    untranslatable: list[dict[str, str]] = field(default_factory=list)
+    region_gbk_problem: str | None = None
+
+
+def _feature_translation(feat: Any, sequence: Any) -> tuple[str, str]:
+    """``(protein, "")`` of a CDS: its ``/translation``, else its nucleotides translated to the first stop.
+
+    ``("", reason)`` when neither gives a protein. ``Seq.translate`` raises ``TranslationError`` on
+    a codon that is no nucleotide triplet, ``SeqFeature.extract`` ``ValueError`` (a location
+    referencing another sequence, an undefined sequence) or ``TypeError`` (an unknown position);
+    those are the failures of one CDS and are recorded, anything else propagates.
+    """
+    declared = feat.qualifiers.get("translation", [None])[0]
+    if declared:
+        return declared, ""
+    if not feat.location:
+        return "", "no /translation and no location to translate"
+    try:
+        protein = str(feat.extract(sequence).translate(to_stop=True))
+    except (TypeError, ValueError, TranslationError) as exc:
+        return "", f"no /translation and its nucleotides cannot be translated ({type(exc).__name__}: {exc})"
+    if not protein:
+        return "", "no /translation and its nucleotides have a stop codon first"
+    return protein, ""
 
 
 def collect_bgc_cds_proteins(
@@ -453,16 +485,22 @@ def collect_bgc_cds_proteins(
     protein_id) so that they match the tools' ``core_genes``; a name seen twice in one
     BGC is kept once. A CDS without a translation (none in the record and none from its
     nucleotides), a protein shorter than :data:`MIN_QUERY_PROTEIN_LENGTH` and a repeated name are
-    dropped, and counted in the result.
+    dropped, and counted in the result; the CDS without a translation are listed with their
+    reason (``untranslatable``).
+
+    A region GenBank file the BGC names that cannot be read (missing, malformed, or holding no CDS)
+    is not silently replaced: ``region_gbk_problem`` holds the file and the error, and the
+    proteins come from the next source (T114). Nothing from a file that failed part-way is kept.
     """
     found = ExtractedProteins()
     cds_list = found.proteins
     seen: set[str] = set()
 
-    def _add(name: str, translation: str) -> None:
+    def _add(name: str, translation: str, source: str, why: str = "") -> None:
         query_id = f"{bgc_id}{QUERY_ID_SEPARATOR}{name}"
         if not translation:
             found.dropped_no_translation += 1
+            found.untranslatable.append({"cds": name, "source": source, "reason": why or "no translation"})
         elif len(translation) < MIN_QUERY_PROTEIN_LENGTH:
             found.dropped_too_short += 1
         elif query_id in seen:
@@ -480,25 +518,25 @@ def collect_bgc_cds_proteins(
 
     # 1. If raw_bgc has an associated .gbk file, read features directly
     gbk_path = getattr(raw_bgc, "gbk_path", None)
-    if gbk_path and Path(gbk_path).is_file():
+    if gbk_path:
+        region_cds: list[tuple[str | None, str, str]] = []
         try:
             for rec in SeqIO.parse(str(gbk_path), "genbank"):
                 for feat in rec.features:
                     if feat.type == "CDS":
-                        lt = _cds_name(feat) or f"{bgc_id}_cds_{len(cds_list)+1}"
-                        trans = feat.qualifiers.get("translation", [None])[0]
-                        if not trans and feat.location:
-                            try:
-                                subseq = feat.extract(rec.seq)
-                                trans = str(subseq.translate(to_stop=True))
-                            except Exception:
-                                trans = ""
-                        _add(lt, trans or "")
-            if cds_list:
-                found.source = "region_gbk"
-                return found
-        except Exception:
-            pass
+                        translation, why = _feature_translation(feat, rec.seq)
+                        region_cds.append((_cds_name(feat), translation, why))
+        except (OSError, ValueError) as exc:  # a missing file; Biopython's parse errors and UnicodeDecodeError
+            region_cds = []
+            found.region_gbk_problem = f"{gbk_path}: {type(exc).__name__}: {exc}"
+        else:
+            if not region_cds:
+                found.region_gbk_problem = f"{gbk_path}: it holds no CDS feature (empty, not GenBank, or no genes)"
+        for name, translation, why in region_cds:
+            _add(name or f"{bgc_id}_cds_{len(cds_list)+1}", translation, "region_gbk", why)
+        if cds_list:
+            found.source = "region_gbk"
+            return found
 
     # 2. If assembly record is available, slice CDS within [start, end]
     scaffold = getattr(raw_bgc, "scaffold", "")
@@ -512,14 +550,8 @@ def collect_bgc_cds_proteins(
                 f_end = int(feat.location.end)
                 if f_start <= end and f_end >= start:
                     lt = _cds_name(feat) or f"{scaffold}_{f_start}_{f_end}"
-                    trans = feat.qualifiers.get("translation", [None])[0]
-                    if not trans:
-                        try:
-                            subseq = feat.extract(rec.seq)
-                            trans = str(subseq.translate(to_stop=True))
-                        except Exception:
-                            trans = ""
-                    _add(lt, trans or "")
+                    translation, why = _feature_translation(feat, rec.seq)
+                    _add(lt, translation, "assembly", why)
         if cds_list:
             found.source = "assembly"
             return found
@@ -527,7 +559,7 @@ def collect_bgc_cds_proteins(
     # 3. Fallback to gene annotations if translations were parsed
     gene_annotations = getattr(raw_bgc, "gene_annotations", {})
     for lt, ann in gene_annotations.items():
-        _add(lt, ann.get("translation") or "")
+        _add(lt, ann.get("translation") or "", "gene_annotations", "no translation in the parser's gene annotation")
     if cds_list:
         found.source = "gene_annotations"
     return found
@@ -1091,6 +1123,7 @@ def mibig_search_diagnostics(
     """
     skipped = [row["bgc_key"] for row in bgc_rows if row["status"] == "skipped_parser_hit"]
     empty = [row["bgc_key"] for row in bgc_rows if row["status"] == "no_query_proteins"]
+    unreadable = [row["bgc_key"] for row in bgc_rows if row.get("region_gbk_problem")]
     searched = [row["bgc_key"] for row in bgc_rows if row["status"] == "searched"]
     queried = sum(row["query_proteins"] or 0 for row in bgc_rows)
 
@@ -1134,6 +1167,7 @@ def mibig_search_diagnostics(
             "seen": len(bgc_rows),
             "skipped_parser_hit": {"count": len(skipped), "ids": skipped},
             "no_query_proteins": {"count": len(empty), "ids": empty},
+            "region_gbk_unreadable": {"count": len(unreadable), "ids": unreadable},
             "searched": len(searched),
             "ranked": bgcs_ranked,
         },
@@ -1158,6 +1192,11 @@ def describe_mibig_search(diagnostics: Mapping[str, Any]) -> str:
     )
     if bgcs["no_query_proteins"]["count"]:
         head += f", {bgcs['no_query_proteins']['count']} without query proteins"
+    if bgcs["region_gbk_unreadable"]["count"]:
+        head += (
+            f", {bgcs['region_gbk_unreadable']['count']} whose region GenBank could not be read "
+            "(proteins from another source)"
+        )
     status = diamond["status"]
     if status == "nothing_queried":
         return head + "; nothing was queried, so DIAMOND was not run"
@@ -1179,6 +1218,42 @@ def _note(reporter: PipelineReporter | None, message: str, *, warning: bool = Fa
         logger.warning(message)
     else:
         logger.info(message)
+
+
+#: What ``ExtractedProteins.source`` names, in a warning about a replaced region GenBank.
+_PROTEIN_SOURCE_LABELS = {
+    "assembly": "the CDS of the assembly that overlap its span",
+    "gene_annotations": "the gene annotations of its parser",
+}
+
+
+def _warn_about_extraction(bgc_key: str, found: ExtractedProteins, reporter: PipelineReporter | None) -> None:
+    """At most two warnings per BGC (T114): an unusable region GenBank and the CDS that were not searched.
+
+    The full lists are in the summary (``search.diagnostics.per_bgc``: ``region_gbk_problem``,
+    ``untranslatable_cds``); the message names the first few.
+    """
+    if found.region_gbk_problem:
+        replacement = (
+            f"the query proteins come from {_PROTEIN_SOURCE_LABELS[found.source]} instead"
+            if found.source in _PROTEIN_SOURCE_LABELS
+            else "no other source gave a protein, so nothing is searched for it"
+        )
+        _note(
+            reporter,
+            f"{bgc_key}: its region GenBank cannot be used ({found.region_gbk_problem}); {replacement}",
+            warning=True,
+        )
+    if found.untranslatable:
+        shown = "; ".join(f"{item['cds']} ({item['reason']})" for item in found.untranslatable[:3])
+        more = len(found.untranslatable) - 3
+        _note(
+            reporter,
+            f"{bgc_key}: {len(found.untranslatable)} CDS without a derivable translation not searched: "
+            f"{shown}{f'; and {more} more' if more > 0 else ''} "
+            "(all listed in the summary, search.diagnostics.per_bgc)",
+            warning=True,
+        )
 
 
 def annotate_raw_bgcs_with_mibig(
@@ -1228,6 +1303,8 @@ def annotate_raw_bgcs_with_mibig(
     what each filter removed. It is written by the run that makes the ranking (a reused search
     keeps the DIAMOND counts of the summary it reuses) and is not part of the reuse key. When
     ``diagnostics`` is a dict it is cleared and filled with the same block (for the run log).
+    A BGC whose region GenBank cannot be read, and the CDS of a BGC without a derivable
+    translation, are warned once per BGC and recorded in its ``per_bgc`` row (T114).
 
     Returns:
         int: Number of candidate BGCs annotated with MIBiG hits.
@@ -1268,11 +1345,14 @@ def annotate_raw_bgcs_with_mibig(
                     "dropped_no_translation": None,
                     "dropped_too_short": None,
                     "dropped_duplicate_name": None,
+                    "untranslatable_cds": None,
+                    "region_gbk_problem": None,
                 }
             )
             continue
 
         found = collect_bgc_cds_proteins(bgc_key, bgc, assembly_records)
+        _warn_about_extraction(bgc_key, found, reporter)
         all_queries.extend(found.proteins)
         core_genes[bgc_key] = set(getattr(bgc, "core_genes", None) or [])
         bgc_rows.append(
@@ -1285,6 +1365,8 @@ def annotate_raw_bgcs_with_mibig(
                 "dropped_no_translation": found.dropped_no_translation,
                 "dropped_too_short": found.dropped_too_short,
                 "dropped_duplicate_name": found.dropped_duplicate_name,
+                "untranslatable_cds": found.untranslatable,
+                "region_gbk_problem": found.region_gbk_problem,
             }
         )
 
