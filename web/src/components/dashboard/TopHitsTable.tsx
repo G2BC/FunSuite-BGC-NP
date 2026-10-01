@@ -44,7 +44,12 @@ export const TopHitsTable: React.FC<TopHitsTableProps> = ({ bgcs, onInspectBgc }
         </span>
       </div>
 
-      <div className="overflow-x-auto">
+      <div
+        role="region"
+        aria-label="High-priority candidate clusters (scrolls sideways on a narrow screen)"
+        tabIndex={0}
+        className="overflow-x-auto focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
+      >
         <table className="w-full text-left text-xs sm:text-sm">
           <thead>
             <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-semibold uppercase tracking-wider text-xs">

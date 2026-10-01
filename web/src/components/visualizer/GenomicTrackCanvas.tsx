@@ -503,15 +503,15 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
       {/* Top Header / View Controls */}
       <div className="flex flex-wrap items-center justify-between gap-4 mb-4 pb-3 border-b border-slate-100 dark:border-slate-800/80">
         <div>
-          <div className="flex items-center gap-2.5">
-            <span className="font-mono text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            <span className="font-mono text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 [overflow-wrap:anywhere]">
               {bgc.consolidated_id}
             </span>
             <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border border-cyan-500/20">
               {bgc.consensus_class}
             </span>
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-mono">
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-mono [overflow-wrap:anywhere]">
             {bgc.scaffold}:{bgc.max_start.toLocaleString()}–{bgc.max_end.toLocaleString()} bp (
             {formatBp(clusterSpan)}) • {bgc.genes.length} Genes
           </p>
@@ -895,7 +895,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
         </div>
 
         {/* Keyboard navigation tip */}
-        <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400 font-mono">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-400 font-mono">
           <span>Shortcuts:</span>
           <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-800 text-slate-700 dark:text-slate-300">
             Drag pan

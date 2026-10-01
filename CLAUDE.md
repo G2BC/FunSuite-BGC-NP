@@ -125,6 +125,7 @@ Some existing modules predate this rule. `starfish.py` and `cassis.py` (CASSIS +
 - No chart or graph library: every visualization is hand-written SVG, including `components/network/GcfNetworkGraph.tsx` and `components/visualizer/GenomicTrackCanvas.tsx` (SVG despite the name). Tables paginate client-side; nothing is virtualized.
 - API calls go through `web/src/services/api.ts` (same-origin `fetch`). There is no error boundary and no shared empty/loading component yet; states are inlined per page.
 - Do not add a dependency for something this stack already does. Propose it first.
+- Pages must fit 390 and 320 px with no sideways page scroll (T124). `index.css` positions every `overflow-*-auto|scroll` container (components layer), because an `absolute` descendant such as `sr-only` text in a table cell is clipped by a scroller only when the scroller is its containing block; never write `static` on a scroller, never hide overflow on `body`/`html`, and wrap rows of chips or legends with `flex-wrap`. Measure with CDP `Emulation.setDeviceMetricsOverride` (`mobile: true` and `false`): `documentElement.scrollWidth` must not exceed `clientWidth`, and with `mobile: true` `innerWidth` must stay the device width (it inflates to the widest content).
 
 ## Gotchas
 

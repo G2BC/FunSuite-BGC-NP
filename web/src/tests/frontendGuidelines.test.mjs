@@ -2157,3 +2157,96 @@ describe('Genome upload: the accepted extensions are one table, the server\'s (T
     assert.doesNotMatch(withoutTable, /\(\.gbk, \.gbff\)/);
   });
 });
+
+describe('Pages fit a 390 px and a 320 px viewport: nothing out of sight widens the page (T124)', () => {
+  const read = (...parts) => fs.readFileSync(path.join(webSrcDir, ...parts), 'utf-8');
+  const css = read('index.css');
+  const navbar = read('components', 'layout', 'Navbar.tsx');
+  const topHits = read('components', 'dashboard', 'TopHitsTable.tsx');
+  const overlap = read('components', 'dashboard', 'ToolOverlapMatrix.tsx');
+  const radar = read('components', 'dashboard', 'MobilomeRadar.tsx');
+  const track = read('components', 'visualizer', 'GenomicTrackCanvas.tsx');
+
+  // The quoted strings of a source file: the class lists the app writes in className="..." and `...`.
+  const classStrings = (code) => [...code.matchAll(/"([^"\n]*)"|'([^'\n]*)'|`([^`]*)`/g)].map((m) => m[1] ?? m[2] ?? m[3]);
+  const SCROLL = /(?:^|\s)overflow-(?:x-|y-)?(?:auto|scroll)(?=\s|$)/;
+
+  it('positions every scroll container, so text hidden with sr-only scrolls with its table instead of widening the page', () => {
+    // Measured at 390 px: a `sr-only` span (position: absolute) in a table cell of an unpositioned `overflow-x-auto`
+    // wrapper escaped the wrapper's clip and set the page's scroll width (630 px dashboard, 751 px Step 4, 1021 px explorer).
+    const block = css.match(/@layer components \{([\s\S]*?)\n\}/);
+    assert.ok(block, 'index.css must keep the components-layer rule that positions scroll containers');
+    for (const cls of ['overflow-auto', 'overflow-x-auto', 'overflow-y-auto', 'overflow-scroll', 'overflow-x-scroll', 'overflow-y-scroll']) {
+      assert.ok(block[1].includes(`.${cls}`), `.${cls} must be positioned`);
+    }
+    assert.match(block[1], /position:\s*relative/);
+    // In the components layer, so a `fixed` / `absolute` / `sticky` utility on the same element still wins.
+    assert.doesNotMatch(block[1], /!important/);
+  });
+
+  it('never opts a scroll container out of that rule with `static`', () => {
+    const offenders = [];
+    for (const file of getAllFiles(webSrcDir, ['.tsx'])) {
+      for (const cls of classStrings(fs.readFileSync(file, 'utf-8'))) {
+        if (SCROLL.test(cls) && /(?:^|\s)static(?=\s|$)/.test(cls)) offenders.push(`${path.relative(webSrcDir, file)}: ${cls}`);
+      }
+    }
+    assert.deepStrictEqual(offenders, []);
+  });
+
+  it('keeps wide dashboard figures and tables in their own scroll region, reachable and named for the keyboard', () => {
+    for (const [name, code, label] of [
+      ['TopHitsTable', topHits, /aria-label="High-priority candidate clusters/],
+      ['ToolOverlapMatrix', overlap, /aria-label="Multi-tool consensus overlap matrix/],
+      ['MobilomeRadar', radar, /aria-label="Candidate captains by family chart/],
+    ]) {
+      const region = code.match(/<div\s+(?:ref=\{wrapRef\}\s+)?role="region"[\s\S]*?>/);
+      assert.ok(region, `${name}: the scroll wrapper must be a labelled region`);
+      assert.match(region[0], label, name);
+      assert.match(region[0], /tabIndex=\{0\}/, `${name}: a scroller with no focusable content needs tabIndex=0`);
+      assert.match(region[0], /\boverflow-x-auto\b/, name);
+      assert.match(region[0], /focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden/, name);
+      assert.doesNotMatch(region[0], /overflow-x-hidden/, `${name}: scroll, never clip`);
+    }
+  });
+
+  it('never hides sideways overflow on the page itself', () => {
+    assert.doesNotMatch(css, /(?:html|body)[^{}]*\{[^}]*overflow-x:\s*(?:hidden|clip)/);
+    for (const file of ['App.tsx', path.join('components', 'layout', 'Navbar.tsx')]) {
+      assert.doesNotMatch(read(file), /overflow-x-hidden|overflow-hidden/, file);
+    }
+    const index = fs.readFileSync(path.join(webDir, 'index.html'), 'utf-8');
+    assert.doesNotMatch(index, /overflow-x-(?:hidden|clip)/);
+  });
+
+  it('shows the running-job pill as its icon below 1024 px, with the same name and tooltip, so the header fits', () => {
+    // With the words ("Executing Steps →", 182 px) beside the brand the header was 435 px wide at 390 and at 320 px, and
+    // 766 px wide from 640 to 757 px (the About / How to use buttons are there from 640 px, and a 768 px window with a scrollbar was still 4 px short): `lg` (1024 px) is the first width with room.
+    const pill = navbar.match(/<button[^>]*\n\s*type="button"\n\s*onClick=\{\(\) => navigate\('#\/progress'\)\}[\s\S]*?<\/button>/);
+    assert.ok(pill, 'the Executing pill must stay in the navbar');
+    assert.match(pill[0], /aria-label="Pipeline is currently executing, click to view live telemetry"/);
+    assert.match(pill[0], /title="Pipeline is currently executing/);
+    assert.match(pill[0], /<span className="hidden lg:inline">Executing Steps &rarr;<\/span>/);
+    assert.match(pill[0], /<Activity [^>]*aria-hidden="true"/);
+    // Icon (14) + 12 px padding each side + border stays above the 24 px target floor.
+    assert.match(pill[0], /\bpx-3 py-1\.5\b/);
+    assert.match(pill[0], /focus-visible:ring-2 focus-visible:ring-cyan-500/);
+  });
+
+  it('lets legends and keyboard hints wrap instead of forcing one line', () => {
+    // 320 px: the overlap matrix legend + "Top 3 of 3 patterns" chip (357 px) and the visualizer's shortcut chips (357 px).
+    assert.match(overlap, /flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs/);
+    assert.match(overlap, /<div className="flex flex-wrap items-center gap-x-4 gap-y-1">/);
+    assert.match(track, /<div className="flex flex-wrap items-center gap-2 text-xs[^"]*font-mono">\s*<span>Shortcuts:<\/span>/);
+    // The BGC id + class pill and the coordinates line of the visualizer header: an unbreakable id no longer pushes the pill out of its card.
+    assert.match(track, /<div className="flex flex-wrap items-center gap-x-2\.5 gap-y-1">\s*<span className="font-mono[^"]*\[overflow-wrap:anywhere\]">\s*\{bgc\.consolidated_id\}/);
+    assert.match(track, /mt-1 font-mono \[overflow-wrap:anywhere\]">\s*\{bgc\.scaffold\}/);
+  });
+
+  it('keeps the text floor and the dual-theme classes on everything this card touched', () => {
+    for (const [name, code] of [['ToolOverlapMatrix', overlap], ['GenomicTrackCanvas', track]]) {
+      assert.doesNotMatch(code, /text-\[(?:[0-9]|10)px\]/, name);
+    }
+    assert.match(overlap, /text-slate-600 dark:text-slate-400/);
+  });
+});
