@@ -23,6 +23,25 @@ Records carrying `method`: `ConsolidatedBGC`, `ToolEvidence`, `MibigHit`, `Funbg
 
 ---
 
+## 0b. Path fields: pointers and provenance
+
+Several string fields of the reports hold a file-system path, written as the tool saw it (absolute). They are of two kinds, and **neither is relativised: the schema is unchanged** (T138). This matters when a results tree is copied or moved (README, *Moving or copying a results tree*).
+
+**Pointers to a file inside `results/<sample>/`.** After a move they name a place that no longer exists; nothing the web app displays depends on them (`enrich_consolidated_json` runs on every `GET /api/results` and takes a RAIChU diagram's text from the recorded path only when that file exists, otherwise from `structures/raichu/` by BGC id; the web app reads no other path field):
+
+| Report | Fields |
+| :--- | :--- |
+| `structures/step2_predictions.json` | `predictions[].raichu_product_svg`, `raichu_pathway_svg`, `specificity_tsv_path`; `metadata.source_file`, `metadata.antismash_dir`, `metadata.specificity_tsv`, `metadata.raichu_svg_dir` |
+| `consolidated/fungi_bgc_consolidated.json` | `bgcs[].structure_prediction.raichu_product_svg`, `raichu_pathway_svg` (the same fields as Step 2's); `metadata.bigscape.output_dir` |
+| `classification/step3_classification.json` | `classification_tsv_path`, `metadata.source_file` |
+| `bioactivity/step4_bioactivity.json` | `bioactivity_tsv_path`, `metadata.source_file`, `metadata.admet_ai.input_csv`, `metadata.admet_ai.output_csv` |
+| `<sample>_mibig_blast.json` | `reused_from` |
+| `corefinder/<sample>_corefinder_summary.json` | `regions.*.source_genbank` |
+
+**Provenance: where the tool that produced the record ran.** Absolute by design and left as they were: the `command` lists of the f-BGM, FunBGCeX, CASSIS and SMIPS manifests, the `*_script` and `interproscan_install` entries of `tool_version`, starfish's `toolkit.bin` and `tool_version.executables.*`, `search.database_dir`, CoreFinder's `run.model_dir` and the Stachelhaus-NN table path. Two of them are also compared by a reuse check: CoreFinder's `run.model_dir` (a summary whose record differs is not reused and CoreFinder runs again) and, inside BiG-SCAPE's cache key, the `Pfam-A.hmm` path (a different path is a cache miss and BiG-SCAPE runs again). Both fail safe.
+
+---
+
 ## 1. Top-Level Entity: `ConsolidatedSampleReport`
 
 The root object representing all consolidated biosynthetic gene cluster predictions and mobilome contexts for a fungal genome assembly.
