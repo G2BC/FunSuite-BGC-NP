@@ -34,6 +34,11 @@ from .parsers.base import RawBGC
 CONSENSUS_SWEEP_METHOD = heuristic_method("consensus-sweep")
 #: Provenance label of ``MobilomeContext.nearest_captain`` (see docs/data_dictionary.md §4).
 CAPTAIN_PROXIMITY_METHOD = heuristic_method("captain-proximity")
+#: Distinct tools a consolidated BGC needs for each consensus confidence tier (``tier_summary`` of
+#: the report): "High" from this many, "Medium" from this many, "Low" below. The one place these
+#: numbers live: :func:`compute_consensus_tier` applies them and a web job records them (T126,
+#: ``metadata.parameters``). No option changes them.
+CONSENSUS_TIER_MIN_TOOLS: dict[str, int] = {"High": 4, "Medium": 2}
 
 
 # =============================================================================
@@ -148,7 +153,7 @@ def calculate_boundary_span(predictions: Sequence[RawBGC]) -> tuple[int, int]:
 def compute_consensus_tier(unique_tool_count: int) -> str:
     """Compute the consensus confidence tier from the count of distinct agreeing tools.
 
-    Scoring Tiers:
+    Scoring Tiers (:data:`CONSENSUS_TIER_MIN_TOOLS`):
         - "High": Predicted by 4 or more distinct tools.
         - "Medium": Predicted by 2 or 3 distinct tools.
         - "Low": Predicted by a single standalone tool.
@@ -162,9 +167,9 @@ def compute_consensus_tier(unique_tool_count: int) -> str:
     Returns:
         Confidence tier string: "High", "Medium", or "Low".
     """
-    if unique_tool_count >= 4:
+    if unique_tool_count >= CONSENSUS_TIER_MIN_TOOLS["High"]:
         return "High"
-    if unique_tool_count >= 2:
+    if unique_tool_count >= CONSENSUS_TIER_MIN_TOOLS["Medium"]:
         return "Medium"
     return "Low"
 

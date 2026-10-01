@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import contextlib
+import copy
+import dataclasses
 import json
 import logging
 import os
@@ -25,17 +27,38 @@ with contextlib.suppress(ImportError, ValueError):
 
     matplotlib.use("Agg", force=True)
 
-from ..cassis import prepare_smips, resolve_anchors, smips_perl_problems
-from ..defaults import resolve_cpus, thread_environment
+from ..bgc_mac_map import esm_working_set_limit
+from ..bigscape import BIGSCAPE_HASH_SEED, BIGSCAPE_NUMPY_SEED
+from ..cassis import (
+    CASSIS_DEFAULT_FIMO_PVALUE,
+    CASSIS_DEFAULT_FREQUENCY,
+    CASSIS_DEFAULT_GAP_LENGTH,
+    CASSIS_DEFAULT_MEME_EVALUE,
+    normalise_interproscan_applications,
+    prepare_smips,
+    resolve_anchors,
+    smips_perl_problems,
+)
+from ..classyfire import ClassyFireConfig
+from ..consolidation.consolidator import CONSENSUS_TIER_MIN_TOOLS
 from ..consolidation.models import Step2StructureReport
-from ..deeppk import DeepPKError
+from ..deeppk import DeepPKConfig, DeepPKError
+from ..defaults import TOOL_DEFAULTS, resolve_cpus, thread_environment
 from ..icsbgc import (
     BOUNDARY_NOT_COMPUTED,
+    ICSBGC_CASSIS_PARAMETERS,
     load_icsbgc_manifest,
     prepare_icsbgc,
     verify_icsbgc_dependencies,
 )
+from ..mibig_blast import (
+    KCB_MIN_PERC_IDENTITY,
+    KCB_MIN_QUERY_HITS,
+    KCB_MIN_SEQ_COVERAGE,
+    MIN_QUERY_PROTEIN_LENGTH,
+)
 from ..mining import discover_bgcs
+from ..npclassifier import NPClassifierConfig
 from ..reporting import PipelineReporter, TimeLimit, ToolTimeoutError
 from ..setup_envs import RAICHU_ENV_VAR
 from ..setup_tools import (
@@ -75,6 +98,11 @@ STEP3_CLASSIFICATION_JSON = Path("classification") / "step3_classification.json"
 STEP3_CLASSIFICATION_TSV = Path("classification") / "chemical_classification.tsv"
 STEP4_BIOACTIVITY_JSON = Path("bioactivity") / "step4_bioactivity.json"
 STEP4_BIOACTIVITY_TSV = Path("bioactivity") / "bioactivity_predictions.tsv"
+#: What a web job asks of ``funsuite structure`` besides its paths (:func:`step2_command`): the
+#: ensemble engine, and no ``--skip-<name>`` (RAIChU, BGC-MAP and the RiPP hunter all run). The record
+#: of the thresholds a job ran with (:func:`job_parameters`) reads the same two names.
+STEP2_ENGINE = "ensemble"
+STEP2_SKIPPED: tuple[str, ...] = ()
 
 
 def plain_name(raw: Any) -> str | None:
@@ -305,6 +333,21 @@ def _embed_svgs(prediction: dict[str, Any], bgc_id: str, svg_dir: Path | None, w
         prediction["raichu_pathway_svg_content"] = pathway_content
 
 
+def _write_json_atomic(path: Path, data: Any) -> None:
+    """Replace ``path`` with ``data`` as indented JSON in one step: a concurrent reader sees the old
+    file or the new one, never a cut one. A path that is a link is written through (the target is
+    what gets replaced). ``OSError`` when it cannot be written; the partial file is then removed."""
+    target = Path(path).resolve()
+    tmp = target.with_name(f"{target.name}.tmp")
+    try:
+        tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        os.replace(tmp, target)
+    except OSError:
+        with contextlib.suppress(OSError):  # best-effort tidy-up of the partial file; the caller reports the failure
+            tmp.unlink()
+        raise
+
+
 def enrich_consolidated_json(
     consolidated_json_path: Path,
     step2_json_path: Path | None = None,
@@ -405,16 +448,10 @@ def enrich_consolidated_json(
     if failures:
         return Enrichment(data=data, failures=failures, warnings=warnings)
 
-    # A dataset that is a link is written through, as before: the target is what gets replaced.
-    target = consolidated_p.resolve()
-    tmp = target.with_name(f"{target.name}.tmp")
     save_error: str | None = None
     try:
-        tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
-        os.replace(tmp, target)
+        _write_json_atomic(consolidated_p, data)
     except OSError as err:
-        with contextlib.suppress(OSError):  # best-effort tidy-up of the partial file; save_error below is the record
-            tmp.unlink()
         save_error = f"the enriched dataset could not be saved to {consolidated_p}: {err}"
     return Enrichment(data=data, failures=failures, warnings=warnings, save_error=save_error)
 
@@ -630,9 +667,9 @@ def step2_command(
     """The ``funsuite structure`` call of a web job (T87), run with ``python`` (``step2_python``).
 
     The same run the runner made in-process before: the ensemble engine with RAIChU, BGC-MAP and
-    the RiPP hunter (no ``--skip-*``), the sample's antiSMASH directory, and the output-contract
-    paths the Snakemake rule declares. Its own run logs go under ``log_dir``. ``--cpus`` is the
-    job's allocation (``None``: every available CPU, T100).
+    the RiPP hunter (:data:`STEP2_ENGINE`, :data:`STEP2_SKIPPED`), the sample's antiSMASH
+    directory, and the output-contract paths the Snakemake rule declares. Its own run logs go
+    under ``log_dir``. ``--cpus`` is the job's allocation (``None``: every available CPU, T100).
     """
     return [
         str(python),
@@ -645,7 +682,8 @@ def step2_command(
         "--output-tsv",
         str(sample_out_dir / STEP2_STACHELHAUS_TSV),
         "--engine",
-        "ensemble",
+        STEP2_ENGINE,
+        *(f"--skip-{name}" for name in STEP2_SKIPPED),
         "--antismash-dir",
         str(sample_out_dir / "antismash"),
         "--svg-dir",
@@ -666,6 +704,157 @@ def _step2_env(cpus: int | None = None) -> dict[str, str]:
     env = tool_subprocess_env(bin_dir) if bin_dir is not None else dict(os.environ)
     env["PYTHONUNBUFFERED"] = "1"
     return thread_environment(cpus, base=env)
+
+
+# ---------------------------------------------------------------------------------------------
+# The thresholds a job ran with (T126, decision 21)
+# ---------------------------------------------------------------------------------------------
+
+#: Key of the thresholds record in ``metadata`` of the consolidated report (data dictionary §1.C).
+JOB_PARAMETERS_KEY = "parameters"
+#: Who wrote the record. The web launcher accepts no threshold (decision 21), so every value in it
+#: is the documented default that was in force when the job started.
+JOB_PARAMETERS_SOURCE = "funsuite-web"
+JOB_PARAMETERS_BASIS = (
+    "The web app sets no threshold: every value is the documented default in force when the job "
+    "started, read from funsuite_bgc_np.defaults.TOOL_DEFAULTS and from the constants and settings "
+    "each step reads. Another value needs `funsuite mine` / the Snakemake workflow."
+)
+
+
+def _settings(config: Any) -> dict[str, Any]:
+    """The fields of a service-settings dataclass (``NPClassifierConfig`` ...) as they are in force,
+    without ``cache_dir``: a place on this host, not a setting of the service call."""
+    return {f.name: getattr(config, f.name) for f in dataclasses.fields(config) if f.name != "cache_dir"}
+
+
+def job_parameters(
+    *,
+    mining_tools: Sequence[str],
+    cpus: int | None,
+    skip_corefinder: bool,
+    skip_bigscape: bool,
+    skip_mibig_blast: bool,
+    starfish_sketch_merge_bp: int,
+    smips_on_tsv: bool,
+    icsbgc_skip_cassis: bool,
+    deeppk: bool,
+    chamois: bool,
+) -> dict[str, Any]:
+    """The thresholds and switches a web job runs with, the record stored as
+    ``metadata["parameters"]`` of its report (T126).
+
+    Nothing here is a number of its own: a tool's section is a copy of ``TOOL_DEFAULTS[<tool>]``
+    (every key it has, so a threshold added there appears here), the other values are the constants
+    and settings classes the steps read (``CASSIS_DEFAULT_*``, ``ICSBGC_CASSIS_PARAMETERS``,
+    ``KCB_*``, ``CONSENSUS_TIER_MIN_TOOLS``, ``BIGSCAPE_*_SEED``, ``NPClassifierConfig()`` ...) and the
+    arguments this runner passes (``starfish_sketch_merge_bp``, the skip switches, ``cpus``). A
+    stage the job skips or did not ask for says so and carries no number: none is in force. An
+    unusable ``FUNSUITE_BGC_MAC_MAP_ESM_MB`` raises here, naming the variable, before Step 1.
+    """
+
+    def defaults(section: str) -> dict[str, Any]:
+        return copy.deepcopy(TOOL_DEFAULTS[section])
+
+    step1: dict[str, Any] = {"mining_tools": list(mining_tools)}
+    for tool in ("antismash", "fbgm", "funbgcex"):
+        if tool in mining_tools:
+            step1[tool] = defaults(tool)
+    if "icsbgc" in mining_tools:
+        step1["icsbgc"] = {**defaults("icsbgc"), "skip_cassis": bool(icsbgc_skip_cassis)}
+        if not icsbgc_skip_cassis:
+            step1["icsbgc"]["cassis_parameters"] = dict(ICSBGC_CASSIS_PARAMETERS)
+    if "cassis" in mining_tools:
+        step1["cassis"] = {
+            "gap_length": CASSIS_DEFAULT_GAP_LENGTH,
+            "frequency": CASSIS_DEFAULT_FREQUENCY,
+            "meme_evalue": CASSIS_DEFAULT_MEME_EVALUE,
+            "fimo_pvalue": CASSIS_DEFAULT_FIMO_PVALUE,
+        }
+    if "smips" in mining_tools:
+        # On an uploaded InterProScan TSV no analysis runs here: the uploader chose them.
+        step1["smips"] = {
+            "interproscan_tsv_supplied": bool(smips_on_tsv),
+            "applications": None if smips_on_tsv else normalise_interproscan_applications(None),
+        }
+    if "starfish" in mining_tools:
+        step1["starfish"] = {"sketch_merge_bp": starfish_sketch_merge_bp}
+    step1["consolidation"] = {**defaults("consolidation"), "consensus_tier_min_tools": dict(CONSENSUS_TIER_MIN_TOOLS)}
+    step1["mibig_blast"] = {"run": not skip_mibig_blast}
+    if not skip_mibig_blast:
+        step1["mibig_blast"].update(
+            defaults("mibig_blast"),
+            min_perc_identity_exclusive=KCB_MIN_PERC_IDENTITY,
+            min_seq_coverage_exclusive=KCB_MIN_SEQ_COVERAGE,
+            min_query_hits_multi_gene_reference=KCB_MIN_QUERY_HITS,
+            min_query_protein_length=MIN_QUERY_PROTEIN_LENGTH,
+        )
+    step1["bigscape"] = {"run": not skip_bigscape}
+    if not skip_bigscape:
+        step1["bigscape"].update(defaults("bigscape"), hash_seed=BIGSCAPE_HASH_SEED, numpy_seed=BIGSCAPE_NUMPY_SEED)
+    step1["corefinder"] = {"run": not skip_corefinder}
+
+    esm_mb = esm_working_set_limit() // 1_000_000
+    return {
+        "source": JOB_PARAMETERS_SOURCE,
+        "basis": JOB_PARAMETERS_BASIS,
+        "cpus": resolve_cpus(cpus),
+        "step1": step1,
+        "step2": {
+            "engine": STEP2_ENGINE,
+            "skipped": list(STEP2_SKIPPED),
+            "bgc_map": {"esm_working_set_mb": esm_mb},
+        },
+        "step3": {
+            "bgc_mac": {"esm_working_set_mb": esm_mb},
+            "npclassifier": _settings(NPClassifierConfig()),
+            "classyfire": _settings(ClassyFireConfig()),
+            "chamois": {"requested": bool(chamois)},
+        },
+        "step4": {
+            "deeppk": {"requested": bool(deeppk), **(_settings(DeepPKConfig()) if deeppk else {})},
+        },
+    }
+
+
+def describe_job_parameters(parameters: Mapping[str, Any]) -> list[str]:
+    """``parameters`` as log lines, one per tool or stage (``step1 fbgm: pred_score_top_ratio=0.01 ...``)."""
+    lines = [f"cpus: {parameters.get('cpus')}"]
+    for step in ("step1", "step2", "step3", "step4"):
+        for name, values in (parameters.get(step) or {}).items():
+            if isinstance(values, Mapping):
+                lines.append(f"{step} {name}: " + ", ".join(f"{key}={json.dumps(value)}" for key, value in values.items()))
+            else:
+                lines.append(f"{step} {name}: {json.dumps(values)}")
+    return lines
+
+
+def _recorded_tool_methods(data: Mapping[str, Any]) -> dict[str, list[str]]:
+    """The ``method`` labels the dataset already carries, by tool: those of the Step 1 evidence
+    (``bgcs[].tool_predictions[]``) and BiG-SCAPE's. Copied, never composed: a tool whose evidence
+    has no label (antiSMASH's) is absent."""
+    methods: dict[str, set[str]] = {}
+    for bgc in data.get("bgcs") or []:
+        for evidence in (bgc.get("tool_predictions") or []) if isinstance(bgc, dict) else []:
+            if isinstance(evidence, dict) and evidence.get("tool_name") and evidence.get("method"):
+                methods.setdefault(str(evidence["tool_name"]), set()).add(str(evidence["method"]))
+    bigscape = (data.get("metadata") or {}).get("bigscape")
+    if isinstance(bigscape, dict) and bigscape.get("method"):
+        methods.setdefault("BiG-SCAPE", set()).add(str(bigscape["method"]))
+    return {tool: sorted(labels) for tool, labels in sorted(methods.items())}
+
+
+def record_job_parameters(consolidated_json: Path, data: dict[str, Any], parameters: Mapping[str, Any]) -> None:
+    """Write ``parameters`` into ``data["metadata"]["parameters"]`` and ``data`` back to
+    ``consolidated_json`` (atomically), with the ``tool_methods`` the dataset already records.
+
+    ``data`` is the dataset Step 1 just wrote, already read and checked by the caller; nothing else
+    of it changes. Raises ``OSError`` when it cannot be written: a report that silently lacks the
+    record is worse than a failed job.
+    """
+    metadata = data.setdefault("metadata", {})
+    metadata[JOB_PARAMETERS_KEY] = {**parameters, "tool_methods": _recorded_tool_methods(data)}
+    _write_json_atomic(consolidated_json, data)
 
 
 def _report_step2_status(
@@ -1004,6 +1193,10 @@ def run_pipeline_worker(
     box, off by default; decision 15, T101) runs CHAMOIS in Step 3 (in-process, through its own
     conda env, ``FUNSUITE_CHAMOIS_ENV``; nothing is sent anywhere) and verifies it before Step 1
     starts; without it no CHAMOIS run happens and its card is ``bypassed``.
+
+    The job sets no threshold (decision 21): every tool runs on its documented default. The values
+    in force are logged once the pre-flight has passed and written into the dataset Step 1
+    produces, as ``metadata["parameters"]`` (:func:`job_parameters`, T126).
     """
     if plain_name(sample_name) is None:
         # Before anything is written: <results root>/<sample> must stay under the results root.
@@ -1051,6 +1244,22 @@ def run_pipeline_worker(
         # PF05141 assets, as `funsuite mine --icsbgc-skip-cassis` does. Without the toggle icsbgc's
         # gate requires cassis.pl, perl and MEME, and the job fails here when they are missing.
         icsbgc_scan_only = "icsbgc" in mining_tools_list and bool(icsbgc_skip_cassis)
+        # The thresholds this job runs with (T126): the launcher sets none, so they are the documented
+        # defaults the steps below read themselves. Built before anything runs (an unusable
+        # FUNSUITE_BGC_MAC_MAP_ESM_MB fails here, naming it), logged once the pre-flight has passed
+        # and written into the dataset Step 1 produces.
+        parameters = job_parameters(
+            mining_tools=mining_tools_list,
+            cpus=cpus,
+            skip_corefinder=skip_corefinder,
+            skip_bigscape=skip_bigscape,
+            skip_mibig_blast=skip_mibig_blast,
+            starfish_sketch_merge_bp=starfish_sketch_merge_bp,
+            smips_on_tsv=smips_on_tsv,
+            icsbgc_skip_cassis=icsbgc_scan_only,
+            deeppk=deeppk,
+            chamois=chamois,
+        )
         step1_required = [
             *(
                 t
@@ -1098,6 +1307,11 @@ def run_pipeline_worker(
         # Only now has every check above passed: said before them, the log claimed that a job
         # whose pre-flight then failed had passed it.
         reporter.complete_initialization()
+        job_manager.append_log(
+            job_id, "Thresholds in force (the web app sets none: the documented defaults, as `funsuite mine` would use):"
+        )
+        for line in describe_job_parameters(parameters):
+            job_manager.append_log(job_id, f"[parameters] {line}")
 
         # A card turns `running` when its tool really starts (the reporter's start_tool): the mining
         # tools run one after another, so marking them all running here gave each the whole Step 1
@@ -1165,11 +1379,24 @@ def run_pipeline_worker(
         # The dataset consolidation just wrote feeds the cards below and every later step: one that
         # cannot be read is a failed job here, not empty cards that send the reader to a log.
         try:
-            consolidated_meta = json.loads(consolidated_json.read_text(encoding="utf-8")).get("metadata", {})
+            consolidated_data = json.loads(consolidated_json.read_text(encoding="utf-8"))
+            consolidated_meta = consolidated_data.get("metadata", {})
         except (OSError, ValueError, AttributeError) as err:  # AttributeError: a JSON value that is no object
             raise RuntimeError(f"Step 1 wrote a consolidated dataset that cannot be read: {consolidated_json}: {err}") from err
         if not isinstance(consolidated_meta, dict):
             raise RuntimeError(f"Step 1 wrote a consolidated dataset whose 'metadata' is not an object: {consolidated_json}")
+
+        # The dataset says which thresholds produced it, from here on: a job that fails in a later step
+        # leaves this Step 1 dataset behind, and it must not look like the product of other settings.
+        try:
+            record_job_parameters(consolidated_json, consolidated_data, parameters)
+        except OSError as err:
+            raise RuntimeError(
+                f"The thresholds this job ran with could not be recorded in {consolidated_json}: {err}"
+            ) from err
+        job_manager.append_log(
+            job_id, f"Recorded the thresholds in force in metadata.{JOB_PARAMETERS_KEY} of {consolidated_json.name}."
+        )
 
         if skip_bigscape:
             job_manager.update_tool_status(job_id, "bigscape", "bypassed", "BiG-SCAPE clustering skipped")

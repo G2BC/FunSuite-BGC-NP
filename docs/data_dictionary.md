@@ -61,7 +61,7 @@ The root object representing all consolidated biosynthetic gene cluster predicti
 | `class_summary` | `dict[string, integer]` | Yes | Frequency of clusters grouped by secondary metabolite product class. |
 | `bgcs` | `list[ConsolidatedBGC]` | Yes | Array of consolidated BGC objects. |
 | `starfish_captains` | `list[StarfishCaptain]` | No | Every candidate Starship captain of the sample's starfish run, in `sketch` BED order (§4.B). `[]` when starfish did not run or found none; absent in reports written before T77. Upstream values, never elements. |
-| `metadata` | `dict[string, any]` | No | Additional pipeline provenance, parameters, and environment logs: `total_raw_predictions` counts the candidate BGC predictions merged (records that carry a span; CoreFinder's gene-role summaries are annotations and are not counted, T108). `only` (`list[string]`, T146) is present only when `funsuite consolidate --only` (the `bgc_consolidation` rule passes it) limited the tool directories read: the directory names below the sample as given, non-mining ones such as `corefinder` or `bigscape` included (they are never read as predictions); absent when every tool directory present was read and in every report written before T146. When CoreFinder was requested (`--run-corefinder`), `metadata.corefinder` records the outcome: `{"status": "completed", "reused": bool, "reused_from", "output_dir", "bgcs_enriched"}` (`output_dir` is the run integrated: the consolidation's own `consolidated/corefinder/`, or the matching run it reused, also named by `reused_from`, `null` for a run made here; a run is reused only when its summary's `run` record lists the same cluster files by SHA-256 and the same revisions, T105), `{"status": "skipped", "reason"}` (no cluster GenBank with a translated CDS) or `{"status": "failed", "output_dir", "error"}` (the upstream run or its output contract failed; the report then carries no CoreFinder evidence). Missing CoreFinder packages or assets are a pre-flight failure, not a status. Unless `--skip-bigscape`, `metadata.bigscape` records the BiG-SCAPE run as a `BigscapeMetadata` record (§1.A), with its below-cutoff pairs as `BigscapeEdge` records (§1.B). |
+| `metadata` | `dict[string, any]` | No | Additional pipeline provenance, parameters, and environment logs: `total_raw_predictions` counts the candidate BGC predictions merged (records that carry a span; CoreFinder's gene-role summaries are annotations and are not counted, T108). `only` (`list[string]`, T146) is present only when `funsuite consolidate --only` (the `bgc_consolidation` rule passes it) limited the tool directories read: the directory names below the sample as given, non-mining ones such as `corefinder` or `bigscape` included (they are never read as predictions); absent when every tool directory present was read and in every report written before T146. When CoreFinder was requested (`--run-corefinder`), `metadata.corefinder` records the outcome: `{"status": "completed", "reused": bool, "reused_from", "output_dir", "bgcs_enriched"}` (`output_dir` is the run integrated: the consolidation's own `consolidated/corefinder/`, or the matching run it reused, also named by `reused_from`, `null` for a run made here; a run is reused only when its summary's `run` record lists the same cluster files by SHA-256 and the same revisions, T105), `{"status": "skipped", "reason"}` (no cluster GenBank with a translated CDS) or `{"status": "failed", "output_dir", "error"}` (the upstream run or its output contract failed; the report then carries no CoreFinder evidence). Missing CoreFinder packages or assets are a pre-flight failure, not a status. Unless `--skip-bigscape`, `metadata.bigscape` records the BiG-SCAPE run as a `BigscapeMetadata` record (§1.A), with its below-cutoff pairs as `BigscapeEdge` records (§1.B). A report written by a **web job** (T126) also carries `metadata.parameters`, the thresholds that job ran with (`JobParameters`, §1.C); reports from `funsuite mine` / `funsuite consolidate`, from Snakemake and from before T126 do not, and the web reads them unchanged. |
 
 ### A. Sub-Entity: `BigscapeMetadata` (`metadata.bigscape`)
 
@@ -101,6 +101,39 @@ One row of the run's `<bin>_c<cutoff>.network` files. Every value is BiG-SCAPE's
 | `target_bgc` | `string \| null` | No | Same for `target`. |
 
 The GCF network (`web/src/components/network/GcfNetworkGraph.tsx`) draws these edges and nothing else: record pairs are collapsed to one edge per pair of consolidated BGCs, keeping the smallest distance; a pair with a `null` end or with both ends in the same BGC is not drawn, only counted. A family without an edge between its BGCs is drawn without one and the page says so; the cutoff label shows the run's `cutoff` with BiG-SCAPE's `<` rule and is absent when the run recorded none.
+
+### C. Sub-Entity: `JobParameters` (`metadata.parameters`)
+
+The thresholds and switches a **web job** ran with (T126, decision 21). The web launcher accepts no threshold: a job runs the documented defaults, so the record states them instead of leaving them to be looked up in the code of the revision that ran. It is written by the runner (`server/pipeline_runner.py`, `job_parameters` / `record_job_parameters`) into the dataset Step 1 just wrote, before Step 2 starts, so a job that fails in a later step leaves a Step 1 dataset that still says what produced it; the final enrichment keeps it. It is also logged once, after the pre-flight, in the job log (`logs/pipeline_execution.log`). `funsuite mine`, `funsuite consolidate` and the Snakemake workflow do not write it (their thresholds are the command line and `config/config.yaml`), and a report written before T126 does not have it: nothing reads it, so every report loads as before. The key is free-form (`metadata` is a `dict[string, any]`; no Pydantic model checks it).
+
+No number is typed into the runner: a tool's section is a copy of its `TOOL_DEFAULTS` section (`src/funsuite_bgc_np/defaults.py`, every key it has: the table the `funsuite` flags read), the other values are the constants and settings classes the steps read, and a stage the job skipped or did not ask for says so and carries no number. Tests compare each value with the default of the `funsuite` flag and of the function that uses it.
+
+| Field | Type | Description |
+| :--- | :--- | :--- |
+| `source` | `string` | `funsuite-web`. |
+| `basis` | `string` | The sentence that says what the values are: the documented defaults in force when the job started; another value needs `funsuite mine` or the Snakemake workflow. |
+| `cpus` | `integer` | The job's CPU allocation (the launcher's value; by default every CPU the server may use, `defaults.resolve_cpus`). |
+| `step1` | `object` | Step 1, below. |
+| `step2` | `object` | `engine` (`ensemble`, `STEP2_ENGINE`), `skipped` (`[]`: RAIChU, BGC-MAP and the RiPP hunter all run, `STEP2_SKIPPED`) and `bgc_map.esm_working_set_mb`: the working set one ESM-2 batch may use (`FUNSUITE_BGC_MAC_MAP_ESM_MB`, default 8000; `bgc_mac_map.esm_working_set_limit`). |
+| `step3` | `object` | `bgc_mac.esm_working_set_mb` (the same limit); `npclassifier` and `classyfire`: the service settings in force (`NPClassifierConfig()` / `ClassyFireConfig()`: `endpoint` (ClassyFire also `mirror`, `submit_queries`), `timeout_s`, `max_retries`, `requests_per_second`, ClassyFire's `poll_interval_s`, `poll_timeout_s`; not the cache directory); `chamois.requested` (opt-in, `false` unless the launcher's box was ticked). |
+| `step4` | `object` | `deeppk.requested` (opt-in, `false` unless the box was ticked) and, only when requested, the settings in force (`DeepPKConfig()`: `endpoint`, `pred_type`, `timeout_s`, `max_retries`, `poll_interval_s`, `job_timeout_s`). |
+| `tool_methods` | `dict[string, list[string]]` | The `method` labels the dataset already records, by tool name: those of the Step 1 evidence (`bgcs[].tool_predictions[].method`, e.g. `f-BGM` → `upstream:f-bgm@1d5430b`) and BiG-SCAPE's (`metadata.bigscape.method`). Copied, never composed; a tool whose evidence carries no label (antiSMASH's) is absent. |
+
+`step1` holds `mining_tools` (the mining tools the job ran) and one entry per tool or stage; a mining tool's entry exists only when the job ran it:
+
+| Entry | Keys | Source of the values |
+| :--- | :--- | :--- |
+| `antismash` | `annotation_profile` | `TOOL_DEFAULTS["antismash"]` |
+| `fbgm` | `pred_score_top_ratio`, `pred_score_threshold`, `n_submodel` | `TOOL_DEFAULTS["fbgm"]` |
+| `funbgcex` | `mode`, `gap`, `bgc_gap`, `min_length`, `num_checked`, `min_identity`, `additional_genes` | `TOOL_DEFAULTS["funbgcex"]` |
+| `icsbgc` | `evalue`, `skip_cassis` (the launcher's anchor-scan-only box) and, unless it is set, `cassis_parameters` (`gap_length`, `frequency`, `meme_evalue`, `fimo_pvalue` of the `cassis.pl` runs that delimit each anchor) | `TOOL_DEFAULTS["icsbgc"]`; `icsbgc.ICSBGC_CASSIS_PARAMETERS` |
+| `cassis` | `gap_length`, `frequency`, `meme_evalue`, `fimo_pvalue` | `cassis.CASSIS_DEFAULT_*` |
+| `smips` | `interproscan_tsv_supplied` and `applications` (the InterProScan analyses; `null` on an uploaded TSV, whose analyses the uploader chose) | `cassis.INTERPROSCAN_APPLICATIONS` |
+| `starfish` | `sketch_merge_bp` | the runner's own argument (`starfish.STARFISH_DEFAULT_SKETCH_MERGE_BP`) |
+| `consolidation` | `min_overlap_bp`, `min_overlap_fraction` and `consensus_tier_min_tools` (`{"High": 4, "Medium": 2}`, §10.B) | `TOOL_DEFAULTS["consolidation"]`; `consolidator.CONSENSUS_TIER_MIN_TOOLS` |
+| `mibig_blast` | `run` and, when it ran, `evalue`, `min_perc_identity_exclusive`, `min_seq_coverage_exclusive`, `min_query_hits_multi_gene_reference`, `min_query_protein_length` | `TOOL_DEFAULTS["mibig_blast"]`; `mibig_blast.KCB_*` (the search's own summary `consolidated/<sample>_mibig_blast.json` records the same) |
+| `bigscape` | `run` and, when it ran, `cutoff`, `classify`, `hash_seed`, `numpy_seed` (the run's own `cutoff`, `classify` and `mix` are in `metadata.bigscape`, §1.A) | `TOOL_DEFAULTS["bigscape"]`; `bigscape.BIGSCAPE_HASH_SEED`, `BIGSCAPE_NUMPY_SEED` |
+| `corefinder` | `run` (opt-in) | the launcher's switch |
 
 ---
 
@@ -613,7 +646,7 @@ Exported to `<sample_dir>/bioactivity/bioactivity_predictions.tsv` on every exec
    $$\text{max\_start} = \min_{p \in \text{cluster}} p.start, \quad \text{max\_end} = \max_{p \in \text{cluster}} p.end$$
 
 ### B. Consensus Tier Assignment
-Confidence tiers reflect agreement across independent computational methodologies:
+Confidence tiers reflect agreement across independent computational methodologies (the two limits are `consolidator.CONSENSUS_TIER_MIN_TOOLS`, `{"High": 4, "Medium": 2}`; a web job records them in `metadata.parameters`, §1.C):
 - **High Tier ($\ge 4$ tools)**: Supported by 4 or more distinct mining tools. High confidence for wet-lab validation.
 - **Medium Tier ($2 - 3$ tools)**: Supported by 2 or 3 distinct mining tools.
 - **Low Tier ($1$ tool)**: Novel or specialized cluster detected by a single standalone tool (e.g. a CASSIS-only co-regulated island). Preserved under Zero Data Loss. starfish calls no BGC, so it never adds to a tier.

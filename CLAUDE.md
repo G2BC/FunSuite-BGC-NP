@@ -22,7 +22,7 @@ The `funsuite` CLI (`src/funsuite_bgc_np/cli.py`, argparse) is the shared contra
 
 1. **CLI** → package modules directly.
 2. **Snakemake** → `workflow/scripts/adapters/*` → shells out to `funsuite <tool>`. Adapters never import the package.
-3. **Web** → stdlib `ThreadingHTTPServer` in `server/app.py` (no FastAPI/Flask) → `server/pipeline_runner.py` runs the steps in-process in a thread, with state in `server/job_manager.py`. It does NOT run Snakemake.
+3. **Web** → stdlib `ThreadingHTTPServer` in `server/app.py` (no FastAPI/Flask) → `server/pipeline_runner.py` runs the steps in-process in a thread, with state in `server/job_manager.py`. It does NOT run Snakemake. It takes no threshold (decision 21, T126): a job runs the documented defaults and records them as `metadata.parameters` of the consolidated report (`job_parameters`; fields in `docs/data_dictionary.md` §1.C), built from `TOOL_DEFAULTS` and the constants the steps read, never retyped.
 
 A new tool or option must be wired in all three, plus `setup_tools.py`, the package `ToolRegistry` (`base.py`) and the workflow `ToolAdapterFactory` (`workflow/scripts/factory.py`). These two registries are separate.
 

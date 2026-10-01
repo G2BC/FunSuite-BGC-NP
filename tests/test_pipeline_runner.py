@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -416,7 +417,13 @@ def test_a_step_output_that_cannot_be_merged_fails_the_job_and_never_says_comple
 
 
 def test_a_merge_that_cannot_be_saved_fails_the_job(worker, monkeypatch):
+    real_replace = os.replace
+
     def refuse(src, dst):
+        # Only the final merge (the file that now holds the Step 2-4 records): the thresholds record
+        # of Step 1 is written through the same call and has its own test.
+        if "structure_prediction" not in Path(src).read_text(encoding="utf-8"):
+            return real_replace(src, dst)
         raise PermissionError(13, "Permission denied", str(dst))
 
     monkeypatch.setattr(pipeline_runner.os, "replace", refuse)
@@ -1225,3 +1232,364 @@ def test_the_job_runs_icsbgc_in_the_mode_asked_and_reports_its_loci(worker, monk
     assert card.log_snippet.startswith("Anchor scan only (cassis.pl not run): 2 ICS loci: 2 anchor gene only")
     assert card.output_artifact == str(results / SAMPLE / "icsbgc" / "genome_ics_summary.json")
     assert "delimited" not in card.log_snippet
+
+
+# ---------------------------------------------------------------------------------------------
+# T126 (decision 21): the web launcher sets no threshold, and the report of a job records the
+# thresholds it ran with. Every value must come from the objects the steps read, never from a
+# second copy of the numbers.
+# ---------------------------------------------------------------------------------------------
+
+ALL_MINING_TOOLS = ["antismash", "fbgm", "funbgcex", "smips", "cassis", "starfish", "icsbgc"]
+
+
+def _parameters(**overrides):
+    options = {
+        "mining_tools": ALL_MINING_TOOLS,
+        "cpus": 4,
+        "skip_corefinder": True,
+        "skip_bigscape": False,
+        "skip_mibig_blast": False,
+        "starfish_sketch_merge_bp": pipeline_runner.STARFISH_DEFAULT_SKETCH_MERGE_BP,
+        "smips_on_tsv": False,
+        "icsbgc_skip_cassis": False,
+        "deeppk": False,
+        "chamois": False,
+        **overrides,
+    }
+    return pipeline_runner.job_parameters(**options)
+
+
+def _cli_commands():
+    import argparse
+
+    from funsuite_bgc_np.cli import build_parser
+
+    parser = build_parser()
+    return next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction)).choices
+
+
+def _at(record, *path):
+    for key in path:
+        record = record[key]
+    return record
+
+
+#: (funsuite command, argparse dest) -> where the record states the same threshold.
+CLI_THRESHOLDS = [
+    ("antismash", "annotation_profile", ("step1", "antismash", "annotation_profile")),
+    ("mine", "antismash_annotation_profile", ("step1", "antismash", "annotation_profile")),
+    *[("fbgm", key, ("step1", "fbgm", key)) for key in ("pred_score_top_ratio", "pred_score_threshold", "n_submodel")],
+    *[("mine", key, ("step1", "fbgm", key)) for key in ("pred_score_top_ratio", "pred_score_threshold", "n_submodel")],
+    *[
+        ("funbgcex", key, ("step1", "funbgcex", key))
+        for key in ("mode", "gap", "bgc_gap", "min_length", "num_checked", "min_identity", "additional_genes")
+    ],
+    *[
+        ("mine", f"funbgcex_{key}", ("step1", "funbgcex", key))
+        for key in ("mode", "gap", "bgc_gap", "min_length", "num_checked", "min_identity", "additional_genes")
+    ],
+    ("icsbgc", "evalue", ("step1", "icsbgc", "evalue")),
+    ("mine", "icsbgc_evalue", ("step1", "icsbgc", "evalue")),
+    ("mibig-blast", "evalue", ("step1", "mibig_blast", "evalue")),
+    ("consolidate", "mibig_evalue", ("step1", "mibig_blast", "evalue")),
+    ("mine", "mibig_evalue", ("step1", "mibig_blast", "evalue")),
+    ("bigscape", "cutoff", ("step1", "bigscape", "cutoff")),
+    ("bigscape", "classify", ("step1", "bigscape", "classify")),
+    ("consolidate", "bigscape_cutoff", ("step1", "bigscape", "cutoff")),
+    ("consolidate", "bigscape_classify", ("step1", "bigscape", "classify")),
+    ("mine", "bigscape_cutoff", ("step1", "bigscape", "cutoff")),
+    ("mine", "bigscape_classify", ("step1", "bigscape", "classify")),
+    ("consolidate", "min_overlap_bp", ("step1", "consolidation", "min_overlap_bp")),
+    ("consolidate", "min_overlap_fraction", ("step1", "consolidation", "min_overlap_fraction")),
+    *[("cassis", key, ("step1", "cassis", key)) for key in ("gap_length", "frequency", "meme_evalue", "fimo_pvalue")],
+    ("starfish", "sketch_merge_bp", ("step1", "starfish", "sketch_merge_bp")),
+    ("mine", "starfish_sketch_merge_bp", ("step1", "starfish", "sketch_merge_bp")),
+]
+
+
+@pytest.mark.parametrize(("command", "dest", "path"), CLI_THRESHOLDS, ids=[f"{c} {d}" for c, d, _ in CLI_THRESHOLDS])
+def test_the_recorded_threshold_is_the_default_of_the_funsuite_flag(command, dest, path):
+    """What a web job runs with is what `funsuite <command>` runs with when no flag is given."""
+    assert _at(_parameters(), *path) == _cli_commands()[command].get_default(dest)
+
+
+def test_the_recorded_service_settings_are_those_the_cli_builds_without_flags():
+    from funsuite_bgc_np import cli
+
+    commands = _cli_commands()
+    classify = commands["classify"].parse_args(["sample"])
+    assert _at(_parameters(), "step3", "npclassifier") == pipeline_runner._settings(cli._npclassifier_config_from_args(classify))
+    assert _at(_parameters(), "step3", "classyfire") == pipeline_runner._settings(cli._classyfire_config_from_args(classify))
+    bioactivity = commands["bioactivity"].parse_args(["sample", "--deeppk"])
+    asked = _at(_parameters(deeppk=True), "step4", "deeppk")
+    assert asked.pop("requested") is True
+    assert asked == pipeline_runner._settings(cli._deeppk_config_from_args(bioactivity))
+
+
+def test_the_recorded_thresholds_are_the_defaults_of_the_functions_the_job_calls():
+    """The web runner passes no threshold, so each tool runs on the default of its own `run_*`
+    function (or of `consolidate_sample`): the record equals those, not a copy of them."""
+    import inspect
+
+    from funsuite_bgc_np import bigscape, cassis, fbgm, funbgcex, icsbgc, mibig_blast, mining, starfish
+    from funsuite_bgc_np.consolidation import etl
+
+    def default(function, name):
+        return inspect.signature(function).parameters[name].default
+
+    record = _parameters()["step1"]
+    for key, value in record["fbgm"].items():
+        assert default(fbgm.run_fbgm, key) == value, key
+    for key, value in record["funbgcex"].items():
+        assert default(funbgcex.run_funbgcex, key) == value, key
+    for key, value in record["cassis"].items():
+        assert default(cassis.run_cassis, key) == value, key
+    assert record["antismash"]["annotation_profile"] == default(mining.run_antismash, "annotation_profile")
+    assert record["icsbgc"]["evalue"] == default(icsbgc.run_icsbgc, "evalue_threshold")
+    assert record["starfish"]["sketch_merge_bp"] == default(starfish.run_starfish, "sketch_merge_bp")
+    assert record["bigscape"]["cutoff"] == default(bigscape.run_bigscape, "cutoff")
+    assert record["bigscape"]["classify"] == default(bigscape.run_bigscape, "classify")
+    consolidation = record["consolidation"]
+    for key in ("min_overlap_bp", "min_overlap_fraction"):
+        assert consolidation[key] == default(etl.consolidate_sample, key), key
+    assert record["mibig_blast"]["evalue"] == default(etl.consolidate_sample, "mibig_evalue")
+    assert record["mibig_blast"]["evalue"] == default(mibig_blast.annotate_raw_bgcs_with_mibig, "evalue")
+    assert record["bigscape"]["cutoff"] == default(etl.consolidate_sample, "bigscape_cutoff")
+    assert record["bigscape"]["classify"] == default(etl.consolidate_sample, "bigscape_classify")
+    # The cut-offs the KnownClusterBlast scoring applies and the seeds BiG-SCAPE runs with are the ones in the record.
+    assert record["mibig_blast"]["min_perc_identity_exclusive"] == default(mibig_blast.group_hits_by_bgc, "min_perc_identity")
+    assert record["mibig_blast"]["min_seq_coverage_exclusive"] == default(mibig_blast.group_hits_by_bgc, "min_seq_coverage")
+    assert record["mibig_blast"]["min_query_hits_multi_gene_reference"] == mibig_blast.KCB_MIN_QUERY_HITS
+    assert record["mibig_blast"]["min_query_protein_length"] == mibig_blast.MIN_QUERY_PROTEIN_LENGTH
+    assert record["bigscape"]["hash_seed"] == bigscape.BIGSCAPE_HASH_SEED
+    assert record["bigscape"]["numpy_seed"] == bigscape.BIGSCAPE_NUMPY_SEED
+
+
+def test_the_consensus_tier_limits_are_the_ones_the_merger_applies():
+    from funsuite_bgc_np.consolidation.consolidator import compute_consensus_tier
+
+    limits = _parameters()["step1"]["consolidation"]["consensus_tier_min_tools"]
+    assert limits == {"High": 4, "Medium": 2}
+    assert compute_consensus_tier(limits["High"]) == "High" and compute_consensus_tier(limits["High"] - 1) == "Medium"
+    assert compute_consensus_tier(limits["Medium"]) == "Medium" and compute_consensus_tier(limits["Medium"] - 1) == "Low"
+
+
+def test_the_record_reads_the_defaults_when_the_job_starts_and_keeps_no_copy(monkeypatch):
+    """A table value changed (a test, a future release) shows in the record: nothing is cached or
+    retyped, and a threshold added to a section of the table appears without a change here."""
+    from funsuite_bgc_np.defaults import TOOL_DEFAULTS
+
+    assert _parameters()["step1"]["bigscape"]["cutoff"] == 0.3
+    monkeypatch.setitem(TOOL_DEFAULTS["bigscape"], "cutoff", 0.77)
+    monkeypatch.setitem(TOOL_DEFAULTS["fbgm"], "n_submodel", 5)
+    monkeypatch.setitem(TOOL_DEFAULTS["consolidation"], "min_overlap_bp", 9)
+    monkeypatch.setitem(TOOL_DEFAULTS["mibig_blast"], "evalue", 1e-3)
+    monkeypatch.setitem(TOOL_DEFAULTS["funbgcex"], "a_new_threshold", 12)
+    step1 = _parameters()["step1"]
+    assert step1["bigscape"]["cutoff"] == 0.77
+    assert step1["fbgm"]["n_submodel"] == 5
+    assert step1["consolidation"]["min_overlap_bp"] == 9
+    assert step1["mibig_blast"]["evalue"] == 1e-3
+    assert step1["funbgcex"]["a_new_threshold"] == 12
+    # The record is a copy: changing it does not change the table.
+    step1["fbgm"]["n_submodel"] = 99
+    assert TOOL_DEFAULTS["fbgm"]["n_submodel"] == 5
+
+
+def test_the_record_names_only_what_the_job_runs():
+    record = _parameters(mining_tools=["antismash"], skip_bigscape=True, skip_mibig_blast=True, skip_corefinder=False)["step1"]
+    assert record["mining_tools"] == ["antismash"]
+    assert set(record) == {"mining_tools", "antismash", "consolidation", "mibig_blast", "bigscape", "corefinder"}
+    # A stage the job skips carries no number: none is in force.
+    assert record["mibig_blast"] == {"run": False} and record["bigscape"] == {"run": False}
+    assert record["corefinder"] == {"run": True}
+    assert _parameters(smips_on_tsv=True)["step1"]["smips"] == {"interproscan_tsv_supplied": True, "applications": None}
+    assert _parameters()["step1"]["smips"]["applications"] == ["PROSITE-patterns", "SUPERFAMILY", "Pfam", "SMART", "NCBIFAM"]
+    scan_only = _parameters(icsbgc_skip_cassis=True)["step1"]["icsbgc"]
+    assert scan_only == {"evalue": 1.0e-4, "skip_cassis": True}
+    with_cassis = _parameters()["step1"]["icsbgc"]
+    assert with_cassis["cassis_parameters"] == {"gap_length": 2, "frequency": 14, "meme_evalue": 1.0e5, "fimo_pvalue": 0.00006}
+    assert _parameters(starfish_sketch_merge_bp=1234)["step1"]["starfish"] == {"sketch_merge_bp": 1234}
+
+
+def test_the_opt_in_services_are_recorded_as_not_requested_unless_the_box_was_ticked():
+    default = _parameters()
+    assert default["step3"]["chamois"] == {"requested": False}
+    assert default["step4"]["deeppk"] == {"requested": False}  # no setting: nothing is sent
+    ticked = _parameters(deeppk=True, chamois=True)
+    assert ticked["step3"]["chamois"] == {"requested": True}
+    assert ticked["step4"]["deeppk"]["requested"] is True and ticked["step4"]["deeppk"]["endpoint"].startswith("https://")
+    assert "cache_dir" not in ticked["step4"]["deeppk"] and "cache_dir" not in default["step3"]["npclassifier"]
+
+
+def test_step2_options_are_the_ones_the_command_passes(tmp_path):
+    step2 = _parameters()["step2"]
+    command = pipeline_runner.step2_command(Path("python"), tmp_path / "c.json", tmp_path, tmp_path, 3)
+    assert command[command.index("--engine") + 1] == step2["engine"] == "ensemble"
+    assert [flag for flag in command if flag.startswith("--skip-")] == [f"--skip-{name}" for name in step2["skipped"]] == []
+
+
+def test_the_cpus_and_the_esm_limit_are_what_the_steps_use(monkeypatch):
+    from funsuite_bgc_np.defaults import available_cpus
+
+    assert _parameters(cpus=3)["cpus"] == 3
+    assert _parameters(cpus=None)["cpus"] == available_cpus()
+    assert _parameters()["step2"]["bgc_map"] == {"esm_working_set_mb": 8000}
+    monkeypatch.setenv("FUNSUITE_BGC_MAC_MAP_ESM_MB", "6000")
+    record = _parameters()
+    assert record["step2"]["bgc_map"] == {"esm_working_set_mb": 6000}
+    assert record["step3"]["bgc_mac"] == {"esm_working_set_mb": 6000}
+
+
+def test_the_data_dictionary_documents_every_key_of_the_record():
+    """§1.C of docs/data_dictionary.md names each key a job writes (the three places of the data
+    contract are kept in step for the keys the web reads; this one the dictionary alone)."""
+    dictionary = (Path(__file__).resolve().parents[1] / "docs" / "data_dictionary.md").read_text(encoding="utf-8")
+    start = dictionary.index("### C. Sub-Entity: `JobParameters`")
+    section = dictionary[start : dictionary.index("\n---\n", start)]
+    record = {**_parameters(deeppk=True, chamois=True, skip_corefinder=False), "tool_methods": {}}
+
+    def keys(value):
+        for key, inner in value.items():
+            yield key
+            # `tool_methods` is keyed by tool name and the tier limits by tier: values, not fields.
+            if isinstance(inner, dict) and key not in ("tool_methods", "consensus_tier_min_tools"):
+                yield from keys(inner)
+
+    def documented(key):  # as `key`, or inside a dotted name such as `deeppk.requested` or `bgc_map.esm_working_set_mb`
+        return re.search(rf"`(?:[\w.]*\.)?{re.escape(key)}(?:\.[\w.]*)?`", section) is not None
+
+    undocumented = sorted({key for key in keys(record) if not documented(key)})
+    assert undocumented == []
+    assert "metadata.parameters" in dictionary
+
+
+def _consolidated_step1_output():
+    return {
+        "sample_id": SAMPLE,
+        "bgcs": [
+            {
+                "consolidated_id": "BGC_1",
+                "tool_predictions": [
+                    {"tool_name": "f-BGM", "method": "upstream:f-bgm@1d5430b"},
+                    {"tool_name": "f-BGM", "method": "upstream:f-bgm@1d5430b"},
+                    {"tool_name": "antiSMASH_8", "method": None},
+                ],
+            },
+            "not a record",
+        ],
+        "metadata": {
+            "total_raw_predictions": 3,
+            "bigscape": {"status": "completed", "method": "upstream:big-scape@2.0.3", "cutoff": 0.3},
+        },
+    }
+
+
+def test_a_job_records_its_thresholds_in_the_dataset_step_1_wrote_and_changes_nothing_else(worker, monkeypatch):
+    run, results = worker
+    produced = _consolidated_step1_output()
+
+    def consolidate(sample_dir, **kwargs):
+        (Path(sample_dir) / CONSOLIDATED).write_text(json.dumps(produced))
+
+    monkeypatch.setattr("funsuite_bgc_np.consolidation.consolidate_sample", consolidate)
+    job = run(skip_bigscape=False, skip_mibig_blast=False, cpus=1)
+
+    assert job.error_message == "Step 2 started"  # Step 1 finished, as before
+    data = json.loads((results / SAMPLE / CONSOLIDATED).read_text())
+    parameters = data["metadata"].pop("parameters")
+    assert data == produced  # the record is the only change
+    assert parameters.pop("tool_methods") == {
+        "BiG-SCAPE": ["upstream:big-scape@2.0.3"],
+        "f-BGM": ["upstream:f-bgm@1d5430b"],
+    }
+    assert parameters == _parameters(mining_tools=["antismash"], cpus=1)
+    assert parameters["source"] == "funsuite-web" and "documented default" in parameters["basis"]
+
+
+def test_the_job_log_states_the_thresholds_before_the_first_tool_and_says_where_they_are_recorded(worker, monkeypatch):
+    run, _results = worker
+    monkeypatch.setattr(
+        "funsuite_bgc_np.consolidation.consolidate_sample",
+        lambda sample_dir, **kwargs: (Path(sample_dir) / CONSOLIDATED).write_text(json.dumps(_consolidated_step1_output())),
+    )
+    log = "\n".join(run().logs)
+
+    assert log.index("All pre-flight checks passed") < log.index("Thresholds in force") < log.index("Started Tool")
+    assert "[parameters] step1 bigscape: run=true, cutoff=0.3, classify=\"category\", hash_seed=\"0\", numpy_seed=0" in log
+    assert "[parameters] step1 consolidation: min_overlap_bp=1, min_overlap_fraction=0.0, consensus_tier_min_tools={\"High\": 4, \"Medium\": 2}" in log
+    assert "[parameters] step1 mibig_blast: run=true, evalue=1e-05" in log
+    assert "[parameters] step3 chamois: requested=false" in log and "[parameters] step4 deeppk: requested=false" in log
+    assert "Recorded the thresholds in force in metadata.parameters of fungi_bgc_consolidated.json" in log
+
+
+def test_a_finished_job_keeps_the_record_through_the_final_merge(worker, monkeypatch):
+    job, sample_dir, *_ = _run_steps_3_and_4(worker, monkeypatch, SimpleNamespace(predictions=[], metadata={}))
+
+    assert job.status == "completed", job.error_message
+    data = json.loads((sample_dir / CONSOLIDATED).read_text())
+    assert data["metadata"]["parameters"]["source"] == "funsuite-web"
+    assert data["bgcs"][0]["structure_prediction"]  # and the merge still happened
+
+
+def test_a_dataset_without_metadata_gets_the_record_and_the_job_goes_on(worker, monkeypatch):
+    run, results = worker
+    monkeypatch.setattr(
+        "funsuite_bgc_np.consolidation.consolidate_sample",
+        lambda sample_dir, **kwargs: (Path(sample_dir) / CONSOLIDATED).write_text(json.dumps({"sample_id": SAMPLE, "bgcs": []})),
+    )
+    job = run()
+
+    assert job.error_message == "Step 2 started"
+    assert list(json.loads((results / SAMPLE / CONSOLIDATED).read_text())["metadata"]) == ["parameters"]
+
+
+def test_a_record_that_cannot_be_written_fails_the_job_before_step_2(worker, monkeypatch):
+    run, results = worker
+    monkeypatch.setattr(
+        "funsuite_bgc_np.consolidation.consolidate_sample",
+        lambda sample_dir, **kwargs: (Path(sample_dir) / CONSOLIDATED).write_text(json.dumps(_consolidated_step1_output())),
+    )
+
+    def refuse(src, dst):
+        raise PermissionError(13, "Permission denied", str(dst))
+
+    monkeypatch.setattr(pipeline_runner.os, "replace", refuse)
+    job = run()
+
+    assert job.status == "failed"
+    assert f"The thresholds this job ran with could not be recorded in {results / SAMPLE / CONSOLIDATED}" in job.error_message
+    assert "STEP 2" not in "\n".join(job.logs)
+    assert not list((results / SAMPLE / "consolidated").glob("*.tmp"))  # the partial file is removed
+
+
+def test_an_unusable_esm_limit_fails_the_job_naming_the_variable_before_any_tool_runs(worker, monkeypatch):
+    run, _results = worker
+    monkeypatch.setenv("FUNSUITE_BGC_MAC_MAP_ESM_MB", "lots")
+    job = run()
+
+    assert job.status == "failed"
+    assert "FUNSUITE_BGC_MAC_MAP_ESM_MB='lots'" in job.error_message
+    assert "Started Tool" not in "\n".join(job.logs)
+
+
+def test_a_report_without_the_record_loads_and_is_enriched_as_before(tmp_path):
+    """Reports from the CLI, Snakemake or before T126 have no `metadata.parameters`: they validate,
+    are served and merged exactly as they were, and no record is invented for them."""
+    from funsuite_bgc_np.consolidation.models import ConsolidatedSampleReport
+
+    older = {"sample_id": SAMPLE, "created_at": "2026-01-01T00:00:00+00:00", "bgcs": [], "metadata": {"total_raw_predictions": 0}}
+    assert ConsolidatedSampleReport.model_validate(older).metadata == {"total_raw_predictions": 0}
+    path = tmp_path / "fungi_bgc_consolidated.json"
+    path.write_text(json.dumps(older))
+    enrichment = pipeline_runner.enrich_consolidated_json(path)
+    assert enrichment.failures == [] and enrichment.save_error is None
+    assert enrichment.data["metadata"] == {"total_raw_predictions": 0}
+    assert json.loads(path.read_text())["metadata"] == {"total_raw_predictions": 0}
+
+    newer = {**older, "metadata": {**older["metadata"], "parameters": _parameters()}}
+    report = ConsolidatedSampleReport.model_validate(newer)
+    assert report.metadata["parameters"]["step1"]["bigscape"]["cutoff"] == 0.3
+    path.write_text(json.dumps(newer))
+    assert pipeline_runner.enrich_consolidated_json(path).data["metadata"]["parameters"] == report.metadata["parameters"]
