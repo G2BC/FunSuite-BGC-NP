@@ -71,7 +71,7 @@ from .deeppk import (
 )
 from .defaults import TOOL_DEFAULTS, TOOL_TIMEOUTS_MIN, available_cpus
 from .fbgm import bootstrap_fbgm, prepare_fbgm, run_fbgm
-from .funbgcex import prepare_funbgcex, run_funbgcex
+from .funbgcex import check_funbgcex_query, funbgcex_launches_package, prepare_funbgcex, run_funbgcex
 from .icsbgc import bootstrap_icsbgc, prepare_icsbgc, run_icsbgc
 from .maspr import MASPR_DEFAULT_FLANK, MASPR_DEFAULT_K, MASPR_ENV_VAR, bootstrap_maspr
 from .mining import discover_bgcs, prepare_antismash
@@ -190,16 +190,26 @@ def _source_url(value: str) -> str:
         raise argparse.ArgumentTypeError(str(exc)) from exc
 
 
-def _add_timeout_option(parser: argparse.ArgumentParser, key: str, what: str) -> None:
-    """``--timeout-min`` of one command (T88), its default read from ``TOOL_TIMEOUTS_MIN[key]``."""
+def _add_timeout_option(parser: argparse.ArgumentParser, key: str | None, what: str) -> None:
+    """``--timeout-min`` of one command (T88), its default read from ``TOOL_TIMEOUTS_MIN[key]``.
+
+    ``key=None`` is ``funsuite mine`` (T117): it runs several tools, and ``TOOL_TIMEOUTS_MIN``
+    has one limit per tool and none for the command, so the option has no default of its own
+    (``None``: every tool and the consolidation keep their own limit). A value is one limit
+    *per tool run*, the same number for each, which is how ``funsuite consolidate --timeout-min``
+    covers each of the consolidation's DIAMOND, BiG-SCAPE and CoreFinder runs: ``what`` names them.
+    """
+    if key is None:
+        default = None
+        ending = "(default: each tool's own limit, timeouts.<tool> in config/config.yaml)."
+    else:
+        default = TOOL_TIMEOUTS_MIN[key]
+        ending = f"(default: %(default)s; timeouts.{key} in config/config.yaml)."
     parser.add_argument(
         "--timeout-min",
         type=_positive_minutes,
-        default=TOOL_TIMEOUTS_MIN[key],
-        help=(
-            f"Stop {what} past this many minutes, killing every process it started, and fail "
-            f"(default: %(default)s; timeouts.{key} in config/config.yaml)."
-        ),
+        default=default,
+        help=f"Stop {what} past this many minutes, killing every process it started, and fail {ending}",
     )
 
 
@@ -686,10 +696,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="FunBGCeX mode: all, ripps, target, pfam, sre, human (default: %(default)s).",
     )
     mine_parser.add_argument(
-        "--funbgcex-fasta", help="FunBGCeX target protein FASTA file (target mode)."
+        "--funbgcex-fasta",
+        help="FunBGCeX target protein FASTA file (target mode; it must exist, checked before any tool runs).",
     )
     mine_parser.add_argument(
-        "--funbgcex-pfam", help="FunBGCeX target Pfam domain name (pfam mode)."
+        "--funbgcex-pfam",
+        help=(
+            "FunBGCeX protein family name (pfam mode): one of the NAME lines of the funbgcex "
+            "package's fungalSM.hmm, e.g. PKS_KS (case-sensitive); any other name is refused "
+            "before any tool runs, with the closest names."
+        ),
     )
     mine_parser.add_argument(
         "--funbgcex-gap",
@@ -870,9 +886,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="Search mode: all, ripps, target, pfam, sre, human (default: %(default)s).",
     )
     funbgcex_parser.add_argument(
-        "-f", "--fasta", help="FASTA query file for target mode."
+        "-f", "--fasta", help="FASTA query file for target mode (it must exist, checked before the run)."
     )
-    funbgcex_parser.add_argument("-p", "--pfam", help="Pfam domain name for pfam mode.")
+    funbgcex_parser.add_argument(
+        "-p",
+        "--pfam",
+        help=(
+            "Protein family name for pfam mode: one of the NAME lines of the funbgcex package's "
+            "fungalSM.hmm, e.g. PKS_KS (case-sensitive); any other name is refused before the run, "
+            "with the closest names."
+        ),
+    )
     funbgcex_parser.add_argument(
         "-g",
         "--gap",
@@ -2119,6 +2143,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     # One time limit per command (T88): it bounds every external program the command runs.
     for command_parser, key, what in (
+        (
+            mine_parser,
+            None,
+            "any one tool of this command: each Step 1 tool run (antiSMASH, f-BGM, FunBGCeX, icsBGC, "
+            "CASSIS with all its anchors, SMIPS, starfish) and each of the consolidation's DIAMOND, "
+            "BiG-SCAPE and CoreFinder runs gets this limit, it is not one limit for the whole command",
+        ),
         (antismash_parser, "antismash", "antiSMASH"),
         (fbgm_parser, "fbgm", "f-BGM"),
         (funbgcex_parser, "funbgcex", "FunBGCeX"),
@@ -2328,7 +2359,15 @@ def main(argv: list[str] | None = None) -> int:
         if "fbgm" in tool_names:
             prepare_fbgm(reporter=reporter)
         if "funbgcex" in tool_names:
-            prepare_funbgcex(reporter=reporter, explicit_path=args.funbgcex_script)
+            funbgcex_cmd = prepare_funbgcex(reporter=reporter, explicit_path=args.funbgcex_script)
+            # A `target` FASTA or `pfam` name upstream would refuse fails here, before any tool
+            # has run (T117), not after hours of antiSMASH.
+            check_funbgcex_query(
+                args.funbgcex_mode,
+                fasta=args.funbgcex_fasta,
+                pfam=args.funbgcex_pfam,
+                check_pfam_names=funbgcex_launches_package(funbgcex_cmd),
+            )
         if "icsbgc" in tool_names:
             prepare_icsbgc(reporter=reporter, skip_cassis=icsbgc_skip_cassis)
         if "cassis" in tool_names:
@@ -2398,6 +2437,8 @@ def main(argv: list[str] | None = None) -> int:
             mibig_evalue=args.mibig_evalue,
             mibig_db_dir=_mibig_dir_arg(args.mibig_dir),
             sample_metadata=_sample_metadata_from_args(args),
+            # None: every tool and the consolidation run on their own limit (TOOL_TIMEOUTS_MIN).
+            timeout_min=args.timeout_min,
         )
         reporter.complete_step(1)
         reporter.close()

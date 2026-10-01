@@ -868,6 +868,7 @@ def run_bgc_mac_map_batch(
         try:
             proc = subprocess.Popen(
                 cmd,
+                stdin=subprocess.DEVNULL,  # the driver reads its request from a file, not the terminal (T117)
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,

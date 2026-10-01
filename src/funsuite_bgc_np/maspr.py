@@ -723,8 +723,14 @@ class MasprServer:
         self._log_handle = open(self.log_file, "ab")  # noqa: SIM115  (closed in stop())
         logger.info("Starting MASPR server: %s (cwd=%s, log=%s)", " ".join(cmd), self.root, self.log_file)
         try:
+            # A server that serves HTTP reads no terminal: its input is closed (T117).
             self.process = subprocess.Popen(
-                cmd, cwd=self.root, env=env, stdout=self._log_handle, stderr=subprocess.STDOUT
+                cmd,
+                cwd=self.root,
+                env=env,
+                stdin=subprocess.DEVNULL,
+                stdout=self._log_handle,
+                stderr=subprocess.STDOUT,
             )
         except OSError as exc:
             self._close_log()

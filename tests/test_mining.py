@@ -795,6 +795,95 @@ def test_mine_reaches_the_consolidation_with_each_option_once(
     assert call["mibig_threads"] == 3 and call["bigscape_cores"] == 3
 
 
+@pytest.mark.parametrize(("flags", "expected"), [(["--timeout-min", "7"], 7.0), ([], None)])
+def test_mine_timeout_min_reaches_every_tool_and_the_consolidation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flags: list[str], expected: float | None
+) -> None:
+    """T117: `funsuite mine --timeout-min N` is one limit per tool run: the Step 1 tools and the
+    consolidation all get N; left out, `None` reaches them and each keeps its own
+    TOOL_TIMEOUTS_MIN limit (antiSMASH 2880, f-BGM 1440, ...), as before the option existed."""
+    from funsuite_bgc_np import cli
+
+    monkeypatch.setattr(cli, "ensure_tool_ready", lambda *a, **k: None)
+    monkeypatch.setattr(cli, "prepare_antismash", lambda *a, **k: None)
+    calls: list[dict] = []
+    monkeypatch.setattr("funsuite_bgc_np.consolidation.consolidate_sample", _recording_consolidation(calls))
+    tool_options: list[dict] = []
+
+    def antismash_run(self, genome, output_dir, **kwargs):
+        tool_options.append(kwargs)
+        return _fake_antismash_run(self, genome, output_dir)
+
+    monkeypatch.setattr(AntiSMASHTool, "run", antismash_run)
+    genome = tmp_path / "NC_000001.1"
+    genome.mkdir()
+    touch_files(genome, "genome.gbff")
+    argv = ["mine", str(genome), "--output-dir", str(tmp_path / "results"), "--log-dir", str(tmp_path / "logs")]
+
+    assert cli.main([*argv, *flags]) == 0
+
+    assert [options["timeout_min"] for options in tool_options] == [expected]
+    assert [call["timeout_min"] for call in calls] == [expected]
+
+
+def test_every_step_1_tool_takes_the_timeout_that_mine_passes_on() -> None:
+    """`discover_bgcs(timeout_min=N)` gives N to each tool only if the tool names it."""
+    from funsuite_bgc_np.base import registry
+    from funsuite_bgc_np.consolidation.etl import CONSOLIDATE_SAMPLE_OPTIONS
+    from funsuite_bgc_np.mining import register_step1_tools
+
+    register_step1_tools()
+    tools = registry.list_tools(step=1)
+    assert {tool.name for tool in tools} >= {"antismash", "fbgm", "funbgcex", "icsbgc", "cassis", "smips", "starfish"}
+    assert [tool.name for tool in tools if "timeout_min" not in tool.run_options] == []
+    assert "timeout_min" in CONSOLIDATE_SAMPLE_OPTIONS
+
+
+def test_mine_timeout_min_is_validated_and_says_what_it_bounds(capsys: pytest.CaptureFixture[str]) -> None:
+    parser = build_parser()
+    assert parser.parse_args(["mine", "g"]).timeout_min is None  # no limit of its own: each tool keeps its own
+    assert parser.parse_args(["mine", "g", "--timeout-min", "90"]).timeout_min == 90.0
+    for bad in ("0", "-5", "soon"):
+        with pytest.raises(SystemExit):
+            parser.parse_args(["mine", "g", "--timeout-min", bad])
+    capsys.readouterr()
+    with pytest.raises(SystemExit):
+        parser.parse_args(["mine", "--help"])
+    help_text = " ".join(capsys.readouterr().out.split())
+    assert "--timeout-min" in help_text
+    assert "each Step 1 tool run" in help_text and "not one limit for the whole command" in help_text
+    assert "default: each tool's own limit" in help_text
+
+
+def test_mine_refuses_a_bad_funbgcex_pfam_name_before_any_tool_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """T117: a FunBGCeX name upstream would prompt about fails in the pre-flight of `funsuite
+    mine`, not after the tools that run before FunBGCeX."""
+    from funsuite_bgc_np import cli
+
+    monkeypatch.setattr(cli, "ensure_tool_ready", lambda *a, **k: None)
+    monkeypatch.setattr(cli, "prepare_antismash", lambda *a, **k: None)
+    launcher = ["python", "-m", "funsuite_bgc_np.funbgcex_launcher"]
+    monkeypatch.setattr(cli, "prepare_funbgcex", lambda *a, **k: launcher)
+    package = tmp_path / "funbgcex"
+    hmm = package / "data" / "hmm" / "fungalSM" / "fungalSM.hmm"
+    hmm.parent.mkdir(parents=True)
+    hmm.write_text("NAME  PKS_AT\nNAME  PKS_KS\n", encoding="utf-8")
+    monkeypatch.setattr("funsuite_bgc_np.funbgcex.module_location", lambda *a, **k: package)
+    ran = MagicMock()
+    monkeypatch.setattr(AntiSMASHTool, "run", ran)
+    genome = tmp_path / "NC_000001.1"
+    genome.mkdir()
+    touch_files(genome, "genome.gbff")
+    argv = ["mine", str(genome), "--tools", "antismash,funbgcex", "--output-dir", str(tmp_path / "results")]
+    argv += ["--log-dir", str(tmp_path / "logs"), "--funbgcex-mode", "pfam"]
+
+    with pytest.raises(ValueError, match="Closest names: PKS_KS"):
+        cli.main([*argv, "--funbgcex-pfam", "PKS_K"])
+    ran.assert_not_called()
+
+
 def test_mine_icsbgc_evalue_reaches_the_anchor_scan(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """`funsuite mine --icsbgc-evalue` is the PF05141 threshold of `funsuite icsbgc --evalue`;
     left out, the scan runs on TOOL_DEFAULTS["icsbgc"]["evalue"]."""

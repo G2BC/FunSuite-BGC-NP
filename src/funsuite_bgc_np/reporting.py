@@ -4,6 +4,12 @@ Every external command a FunSuite step runs goes through :func:`run_process` or
 :meth:`PipelineReporter.run_command` with a :class:`TimeLimit` (T88): the command runs in its
 own process group, and when the limit expires the whole group is terminated and
 :class:`ToolTimeoutError` names the tool, the limit and how to raise it.
+
+Both start the command with a closed standard input (``stdin=subprocess.DEVNULL``, T117): no
+wrapped tool is meant to read the terminal, and one that asks a question there (FunBGCeX's "Do
+you want to check the available protein family names? y/n") would otherwise wait for an answer
+its captured output never shows. A reader gets end-of-file at once. ``stdin=None`` hands the
+caller's own standard input to the command; no tool FunSuite runs needs it.
 """
 
 from __future__ import annotations
@@ -22,7 +28,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
 
 from .defaults import INSTALL_TIMEOUT_S, PROBE_TIMEOUT_S, TOOL_TIMEOUTS_MIN
 
@@ -77,6 +83,19 @@ class TimeLimit:
     def fixed(cls, tool: str, seconds: float, setting: str) -> TimeLimit:
         """A fixed limit that no option changes (installation commands, probes)."""
         return cls(tool=tool, minutes=seconds / 60, setting=setting, deadline=time.monotonic() + seconds)
+
+    @classmethod
+    def probe(cls, what: str, seconds: float = PROBE_TIMEOUT_S) -> TimeLimit:
+        """The limit of one short probe (a version, a module lookup in another interpreter, a
+        health check), fixed at ``seconds`` (``PROBE_TIMEOUT_S``; a health check passes
+        ``HEALTH_CHECK_TIMEOUT_S``): the probe runs in its own process group, so what it started
+        dies with it, and nothing raises the limit."""
+        return cls.fixed(
+            what,
+            seconds,
+            "nothing: probes have a fixed limit (PROBE_TIMEOUT_S and HEALTH_CHECK_TIMEOUT_S in "
+            "funsuite_bgc_np/defaults.py)",
+        )
 
     @classmethod
     def installation(cls, tool: str) -> TimeLimit:
@@ -207,19 +226,22 @@ def run_process(
     limit: TimeLimit,
     check: bool = False,
     capture_output: bool = False,
+    stdin: int | IO[Any] | None = subprocess.DEVNULL,
     **popen_kwargs: Any,
 ) -> subprocess.CompletedProcess[Any]:
-    """``subprocess.run`` bounded by ``limit`` (T88).
+    """``subprocess.run`` bounded by ``limit`` (T88), with a closed standard input (T117).
 
     The command runs in its own process group; past the limit the whole group (the tool and
-    every worker it started) is terminated and :class:`ToolTimeoutError` is raised. ``check``,
+    every worker it started) is terminated and :class:`ToolTimeoutError` is raised. ``stdin``
+    is ``/dev/null`` unless the caller passes another value (``None`` inherits this process's
+    input): a program that reads it gets end-of-file instead of waiting for a terminal. ``check``,
     ``capture_output`` and the other keyword arguments (``cwd``, ``env``, ``stdout``,
     ``stderr``, ``text``) behave as for ``subprocess.run``.
     """
     args = [str(part) for part in command]
     if capture_output:
         popen_kwargs["stdout"] = popen_kwargs["stderr"] = subprocess.PIPE
-    with subprocess.Popen(args, start_new_session=True, **popen_kwargs) as proc:
+    with subprocess.Popen(args, start_new_session=True, stdin=stdin, **popen_kwargs) as proc:
         with guard_process(proc, limit, args):
             stdout, stderr = proc.communicate()
     result = subprocess.CompletedProcess(args, proc.returncode, stdout, stderr)
@@ -290,9 +312,17 @@ class PipelineReporter:
 
     def version(self, label: str, command: Sequence[str]) -> None:
         """Record a tool version without displaying its raw output (a probe: fixed limit)."""
+        # A plain subprocess.run is enough here (T117): the commands are one program's
+        # `--version` (antiSMASH's, CoreFinder's), which starts no worker that could outlive
+        # the timeout, so there is no process group to kill; stdin is closed as for every tool.
         try:
             result = subprocess.run(
-                command, capture_output=True, text=True, check=False, timeout=PROBE_TIMEOUT_S
+                command,
+                capture_output=True,
+                text=True,
+                check=False,
+                stdin=subprocess.DEVNULL,
+                timeout=PROBE_TIMEOUT_S,
             )
         except subprocess.TimeoutExpired:
             self.initialization(f"{label} version: unavailable (no answer within {PROBE_TIMEOUT_S} s)")
@@ -391,12 +421,15 @@ class PipelineReporter:
         cwd: str | Path | None = None,
         env: Mapping[str, str] | None = None,
         on_line: Callable[[str], None] | None = None,
+        stdin: int | IO[Any] | None = subprocess.DEVNULL,
     ) -> None:
         """Run a tool, recording merged stdout/stderr to its dedicated log.
 
         ``on_line`` receives each non-blank output line as it arrives (the web job log). A
         non-zero exit raises ``CalledProcessError`` whose ``output`` holds the last lines; a run
         past ``limit`` raises :class:`ToolTimeoutError` once its process group is killed.
+        ``stdin`` is ``/dev/null`` unless given (T117, as for :func:`run_process`): the output
+        is captured, so a question the tool asked on the terminal would never be seen.
         """
         command = [str(part) for part in command]
         self.record(log_file, "$ " + " ".join(command))
@@ -406,6 +439,7 @@ class PipelineReporter:
                 command,
                 cwd=cwd,
                 env=env,
+                stdin=stdin,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,

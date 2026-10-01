@@ -58,13 +58,13 @@ from .cassis import (
 )
 from .chamois import CHAMOIS_ENV_FILE, CHAMOIS_ENV_NAME, CHAMOIS_ENV_VAR
 from .corefinder import COREFINDER_ENV_FILE, COREFINDER_ENV_NAME, COREFINDER_ENV_VAR
-from .defaults import PROBE_TIMEOUT_S
+from .defaults import HEALTH_CHECK_TIMEOUT_S, PROBE_TIMEOUT_S
 from .fbgm import FBGM_ENV_FILE, FBGM_ENV_NAME, FBGM_ENV_VAR
 from .funbgcex import FUNBGCEX_ENV_FILE, FUNBGCEX_ENV_NAME, FUNBGCEX_ENV_VAR
 from .maspr import MASPR_ENV_VAR
 from .mibig_blast import MIBIG_BLAST_ENV_FILE, MIBIG_BLAST_ENV_NAME, MIBIG_BLAST_ENV_VAR
 from .mining import ANTISMASH_ENV_FILE, ANTISMASH_ENV_NAME, ANTISMASH_ENV_VAR
-from .reporting import PipelineReporter, run_installation
+from .reporting import PipelineReporter, TimeLimit, ToolTimeoutError, run_installation, run_process
 from .starfish import (
     STARFISH_ENV_VAR,
     STARFISH_TOOLKIT_ENV_FILE,
@@ -312,9 +312,13 @@ def conda_env_prefixes() -> dict[str, Path]:
     conda = conda_executable()
     if conda is None:
         return {}
+    # A plain subprocess.run is enough for this probe and the two below (T117): each is one
+    # program that answers and exits (conda itself, sysctl, /usr/bin/arch running /usr/bin/true)
+    # and starts no worker that could outlive the timeout, so no process group needs killing.
     try:
         proc = subprocess.run(
             [conda, "env", "list", "--json"],
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             check=False,
@@ -351,6 +355,7 @@ def apple_silicon() -> bool:
     try:
         proc = subprocess.run(
             ["sysctl", "-n", "hw.optional.arm64"],
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             check=False,
@@ -372,6 +377,7 @@ def rosetta_problem() -> str | None:
     try:
         proc = subprocess.run(
             ["/usr/bin/arch", "-x86_64", "/usr/bin/true"],
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             check=False,
             timeout=PROBE_TIMEOUT_S,
@@ -686,15 +692,16 @@ def check_tool_health_in_env(tool: str, spec: CondaEnvSpec) -> dict[str, Any]:
             tool,
             f"conda env '{spec.name}' does not exist: 'funsuite setup' creates it from {spec.file}.",
         )
+    # Through run_process (T117): the check runs under bash and conda's activation and starts each
+    # binary's `--version`, so past the limit the whole process group dies with the probe.
     try:
-        proc = subprocess.run(
+        proc = run_process(
             _activated(prefix, ["python", "-c", _HEALTH_PROBE, tool]),
+            limit=TimeLimit.probe(f"the health check of {tool} in conda env '{spec.name}'", HEALTH_CHECK_TIMEOUT_S),
             capture_output=True,
             text=True,
-            check=False,
-            timeout=600,
         )
-    except (OSError, subprocess.SubprocessError, RuntimeError) as exc:
+    except (OSError, RuntimeError) as exc:  # RuntimeError: no conda, or ToolTimeoutError
         return _not_ready(tool, f"cannot run the check inside conda env '{spec.name}': {exc}")
     for line in reversed(proc.stdout.splitlines()):
         if line.startswith(_HEALTH_MARKER):
@@ -730,16 +737,17 @@ def check_tools_health_with(python: Path, tools: Sequence[str]) -> dict[str, dic
             )
             for tool in tools
         }
+    # Through run_process (T117), as in check_tool_health_in_env: the probe starts each tool's
+    # binaries, so its process group dies with it past the limit.
     try:
-        proc = subprocess.run(
+        proc = run_process(
             [str(python), "-c", _HEALTH_PROBE, *tools],
+            limit=TimeLimit.probe(f"the health check with {python}", HEALTH_CHECK_TIMEOUT_S),
             capture_output=True,
             text=True,
-            check=False,
-            timeout=600,
             env=tool_subprocess_env(python.parent),
         )
-    except (OSError, subprocess.SubprocessError) as exc:
+    except (OSError, ToolTimeoutError) as exc:
         return {tool: _not_ready(tool, f"cannot run the check with {python}: {exc}") for tool in tools}
     reported = [
         line[len(_HEALTH_MARKER) :]
