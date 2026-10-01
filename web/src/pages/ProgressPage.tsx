@@ -333,7 +333,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
             <button
               type="button"
               onClick={() => setShowCompletionAlert(false)}
-              className="absolute top-4 right-4 p-2 rounded-xl text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-dark-800 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
+              className="absolute top-4 right-4 p-2 rounded-xl text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-dark-800 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-hidden"
               title="Dismiss alert"
               aria-label="Dismiss completion alert"
             >
@@ -391,7 +391,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
               <button
                 type="button"
                 onClick={handleDownloadZip}
-                className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-slate-950 font-black text-xs sm:text-sm shadow-xl shadow-emerald-500/25 transition cursor-pointer transform hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
+                className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-slate-950 font-black text-xs sm:text-sm shadow-xl shadow-emerald-500/25 transition cursor-pointer transform hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 focus-visible:outline-hidden"
               >
                 <Download className="w-4 h-4" aria-hidden="true" />
                 <span>Download Results &amp; Logs (.zip)</span>
@@ -400,7 +400,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
               <button
                 type="button"
                 onClick={handleViewResults}
-                className="inline-flex items-center justify-center gap-1.5 px-4 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 dark:bg-dark-800 dark:hover:bg-dark-750 dark:text-slate-200 dark:hover:text-white border border-slate-300 dark:border-slate-700 text-xs font-bold transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 dark:bg-dark-800 dark:hover:bg-dark-750 dark:text-slate-200 dark:hover:text-white border border-slate-300 dark:border-slate-700 text-xs font-bold transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-hidden"
               >
                 <span>Explore Results &rarr;</span>
               </button>
@@ -461,7 +461,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
             <button
               type="button"
               onClick={() => navigate('#/')}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-500 hover:from-cyan-400 hover:to-indigo-400 text-slate-950 font-black text-xs sm:text-sm shadow-lg shadow-cyan-500/25 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-500 hover:from-cyan-400 hover:to-indigo-400 text-slate-950 font-black text-xs sm:text-sm shadow-lg shadow-cyan-500/25 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 focus-visible:outline-hidden"
             >
               <span>Start Pipeline on Home &rarr;</span>
             </button>
@@ -472,7 +472,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
               type="button"
               onClick={handleStopPipeline}
               disabled={isStopping}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-800 border border-rose-300 dark:bg-rose-950/50 dark:hover:bg-rose-900/60 dark:text-rose-300 dark:border-rose-800 text-xs font-bold transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-800 border border-rose-300 dark:bg-rose-950/50 dark:hover:bg-rose-900/60 dark:text-rose-300 dark:border-rose-800 text-xs font-bold transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-hidden"
             >
               <StopCircle className="w-4 h-4 text-rose-600 dark:text-rose-400" aria-hidden="true" />
               <span>{isStopping ? 'Cancelling...' : 'Cancel Job'}</span>
@@ -484,7 +484,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
               <button
                 type="button"
                 onClick={handleDownloadZip}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-xs sm:text-sm shadow-lg shadow-emerald-500/25 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-xs sm:text-sm shadow-lg shadow-emerald-500/25 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 focus-visible:outline-hidden"
                 title="Download results and logs zip"
               >
                 <Download className="w-4 h-4" aria-hidden="true" />
@@ -493,7 +493,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
               <button
                 type="button"
                 onClick={handleViewResults}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 hover:from-cyan-400 hover:to-emerald-400 text-slate-950 font-black text-xs sm:text-sm shadow-lg shadow-cyan-500/25 transition cursor-pointer transform hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 hover:from-cyan-400 hover:to-emerald-400 text-slate-950 font-black text-xs sm:text-sm shadow-lg shadow-cyan-500/25 transition cursor-pointer transform hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 focus-visible:outline-hidden"
               >
                 <span>View Results &rarr;</span>
               </button>
@@ -564,7 +564,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
             <button
               type="button"
               onClick={handleDownloadZip}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 text-xs font-black transition cursor-pointer shadow-md shadow-emerald-500/20 focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 text-xs font-black transition cursor-pointer shadow-md shadow-emerald-500/20 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 focus-visible:outline-hidden"
             >
               <Download className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Download Results &amp; Logs (.zip)</span>
@@ -572,7 +572,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
             <button
               type="button"
               onClick={handleViewResults}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 dark:bg-dark-800 dark:hover:bg-dark-750 dark:text-slate-200 dark:hover:text-white border border-slate-300 dark:border-slate-700 text-xs font-bold transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 dark:bg-dark-800 dark:hover:bg-dark-750 dark:text-slate-200 dark:hover:text-white border border-slate-300 dark:border-slate-700 text-xs font-bold transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-hidden"
             >
               <span>Explore Dataset</span>
               <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
@@ -618,7 +618,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
               <button
                 type="button"
                 onClick={handleViewResults}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 dark:bg-dark-800 dark:hover:bg-dark-750 dark:text-slate-200 dark:hover:text-white border border-slate-300 dark:border-slate-700 text-xs font-bold transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 dark:bg-dark-800 dark:hover:bg-dark-750 dark:text-slate-200 dark:hover:text-white border border-slate-300 dark:border-slate-700 text-xs font-bold transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-hidden"
               >
                 <span>Open results of {sampleDisplayName}</span>
                 <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
@@ -658,12 +658,12 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
                   key={s.step}
                   onClick={() => setActiveStepIndex(s.step)}
                   aria-pressed={isViewed}
-                  className={`text-left p-4 rounded-2xl border transition-all cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden ${
+                  className={`text-left p-4 rounded-2xl border transition-all cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-hidden ${
                     isViewed
                       ? 'bg-white dark:bg-dark-850 border-cyan-500 shadow-md shadow-cyan-500/10'
                       : isPassed
                       ? 'bg-white dark:bg-dark-900/80 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
-                      : 'bg-slate-50 dark:bg-dark-950/60 border-slate-200 dark:border-slate-900 opacity-60'
+                      : 'bg-slate-50 dark:bg-dark-950/60 border-slate-200 dark:border-slate-900 opacity-60 focus-visible:opacity-100'
                   }`}
                 >
                   <div className="flex items-center justify-between mb-2">
@@ -779,7 +779,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
       )}
 
       {/* LIVE STREAMING TERMINAL CONSOLE */}
-      <div className="bg-slate-950 border border-slate-800 rounded-3xl overflow-hidden shadow-2xl">
+      <div className="focus-on-dark bg-slate-950 border border-slate-800 rounded-3xl overflow-hidden shadow-2xl">
         <div className="bg-slate-900 px-4 py-2.5 border-b border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Terminal className="w-4 h-4 text-cyan-400" aria-hidden="true" />
@@ -792,7 +792,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
             <button
               type="button"
               onClick={() => setAutoScroll(!autoScroll)}
-              className={`text-caption font-mono px-2 py-1 rounded-md border transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden ${
+              className={`text-caption font-mono px-2 py-1 rounded-md border transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:outline-hidden ${
                 autoScroll
                   ? 'bg-cyan-950 border-cyan-800 text-cyan-300'
                   : 'bg-slate-200 dark:bg-dark-800 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400'
@@ -803,7 +803,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
             <button
               type="button"
               onClick={handleCopyLogs}
-              className="p-1 rounded-md bg-slate-200 hover:bg-slate-300 dark:bg-dark-800 dark:hover:bg-dark-750 border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
+              className="p-1 rounded-md bg-slate-200 hover:bg-slate-300 dark:bg-dark-800 dark:hover:bg-dark-750 border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:outline-hidden"
               title="Copy terminal logs"
               aria-label="Copy terminal logs"
             >

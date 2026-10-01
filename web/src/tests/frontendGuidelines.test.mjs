@@ -749,7 +749,7 @@ describe('icsBGC anchor-scan-only toggle and truthful boundaries (T71)', () => {
     assert.ok(toggle, 'the launcher must render the icsBGC anchor-scan-only checkbox');
     assert.match(toggle.attributes, /type="checkbox"/);
     assert.match(toggle.attributes, /checked=\{icsbgcAnchorScanOnly\}/);
-    assert.match(toggle.attributes, /focus-visible:ring-2 focus-visible:ring-cyan-500/);
+    assert.match(toggle.attributes, /focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400/);
     assert.match(toggle.attributes, /aria-describedby="icsbgc-mode-status"/);
     assert.match(home, /<label htmlFor="icsbgc-anchor-scan-only"/);
     assert.match(home, /id="icsbgc-mode-status"/);
@@ -908,7 +908,7 @@ describe('Deep-PK is opt-in everywhere: launcher box, stage card and Step 4 view
     assert.match(box.attributes, /type="checkbox"/);
     assert.match(box.attributes, /checked=\{deeppk\}/);
     assert.match(box.attributes, /onChange=\{\(e\) => setDeeppk\(e\.target\.checked\)\}/);
-    assert.match(box.attributes, /focus-visible:ring-2 focus-visible:ring-cyan-500/);
+    assert.match(box.attributes, /focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400/);
     assert.match(box.attributes, /aria-describedby="deeppk-status"/);
     assert.match(home, /<label htmlFor="deeppk-opt-in" className="flex items-start gap-2 min-h-6 py-0\.5 /, 'the label is the click target: at least 24px tall (WCAG 2.5.8)');
     // The label carries the privacy statement: what it sends and where.
@@ -1102,7 +1102,7 @@ describe('Deep-PK is opt-in everywhere: launcher box, stage card and Step 4 view
     assert.ok(region, 'the table wrapper must be a labelled region');
     assert.match(region.attributes, /tabIndex=\{0\}/);
     assert.match(region.attributes, /aria-label=/);
-    assert.match(region.attributes, /focus-visible:ring-2 focus-visible:ring-cyan-500/);
+    assert.match(region.attributes, /focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400/);
     // Same-named properties keep both producers' labels: the block is its own card, apart from ADMET-AI's.
     assert.match(card, /kept apart from the ADMET-AI values/);
     // Truthful empty states, named after what happened, in both themes.
@@ -1184,7 +1184,7 @@ describe('CHAMOIS is opt-in everywhere: launcher box, stage card and Step 3 view
     assert.match(box.attributes, /type="checkbox"/);
     assert.match(box.attributes, /checked=\{chamois\}/);
     assert.match(box.attributes, /onChange=\{\(e\) => setChamois\(e\.target\.checked\)\}/);
-    assert.match(box.attributes, /focus-visible:ring-2 focus-visible:ring-cyan-500/);
+    assert.match(box.attributes, /focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400/);
     assert.match(box.attributes, /aria-describedby="chamois-status"/);
     assert.match(home, /<label htmlFor="chamois-opt-in" className="flex items-start gap-2 min-h-6 py-0\.5 /, 'the label is the click target: at least 24px tall (WCAG 2.5.8)');
     // The label says what it does and that nothing leaves the machine.
@@ -1310,7 +1310,7 @@ describe('CHAMOIS is opt-in everywhere: launcher box, stage card and Step 3 view
     assert.ok(region, 'the table wrapper must be a labelled region');
     assert.match(region.attributes, /tabIndex=\{0\}/);
     assert.match(region.attributes, /aria-label=/);
-    assert.match(region.attributes, /focus-visible:ring-2 focus-visible:ring-cyan-500/);
+    assert.match(region.attributes, /focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400/);
     // Kept apart from ClassyFire's labels: a different input (the genes, not the SMILES).
     assert.match(card, /independent of ClassyFire&apos;s\s+labels above/);
     assert.match(card, /CHAMOIS: ChemOnt classes from the BGC genes \(local, optional\)/);
@@ -1544,7 +1544,7 @@ describe('a loaded dataset with no BGC is not "no dataset", and no evidence row 
     assert.match(notice, /report\.tools_detected/);
     assert.match(notice, /Tools that reported:/);
     assert.match(notice, /type="button"/);
-    assert.match(notice, /focus-visible:ring-2 focus-visible:ring-cyan-500/);
+    assert.match(notice, /focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400/);
     assert.match(notice, /aria-hidden="true"/, 'the icon is decorative');
     // Dual theme: every light colour class has a dark counterpart.
     assert.match(notice, /bg-white dark:bg-dark-900/);
@@ -1659,7 +1659,7 @@ describe('FunBGCeX\'s FunBGCs entry is shown as such, never as a MIBiG hit (T134
     for (const anchor of anchors) {
       assert.match(anchor, /rel="noreferrer"/);
       assert.match(anchor, /target="_blank"/);
-      assert.match(anchor, /focus-visible:ring-2 focus-visible:ring-cyan-500/);
+      assert.match(anchor, /focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400/);
       assert.match(anchor, /aria-label=/);
       assert.match(anchor, /text-cyan-700 dark:text-cyan-300/);
     }
@@ -2303,7 +2303,7 @@ describe('Pages fit a 390 px and a 320 px viewport: nothing out of sight widens 
       assert.match(region[0], label, name);
       assert.match(region[0], /tabIndex=\{0\}/, `${name}: a scroller with no focusable content needs tabIndex=0`);
       assert.match(region[0], /\boverflow-x-auto\b/, name);
-      assert.match(region[0], /focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden/, name);
+      assert.match(region[0], /focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-hidden/, name);
       assert.doesNotMatch(region[0], /overflow-x-hidden/, `${name}: scroll, never clip`);
     }
   });
@@ -2328,7 +2328,7 @@ describe('Pages fit a 390 px and a 320 px viewport: nothing out of sight widens 
     assert.match(pill[0], /<Activity [^>]*aria-hidden="true"/);
     // Icon (14) + 12 px padding each side + border stays above the 24 px target floor.
     assert.match(pill[0], /\bpx-3 py-1\.5\b/);
-    assert.match(pill[0], /focus-visible:ring-2 focus-visible:ring-cyan-500/);
+    assert.match(pill[0], /focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400/);
   });
 
   it('lets legends and keyboard hints wrap instead of forcing one line', () => {
@@ -2442,7 +2442,7 @@ describe('Anchor-only evidence, tool scores and the GCF network are labelled and
     assert.ok(familyCircle, 'the family circle must exist');
     assert.match(familyCircle.attributes, /aria-hidden="true"/);
     assert.match(network, /<details\s+open=\{listOpen\}/);
-    assert.match(network, /<summary className="[^"]*focus-visible:ring-2 focus-visible:ring-cyan-500/);
+    assert.match(network, /<summary className="[^"]*focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400/);
     const listButton = findOpeningTags(network, 'button').find((b) => /show details/.test(b.attributes));
     assert.ok(listButton, 'every node must be reachable as a button in the list');
     assert.match(listButton.attributes, /type="button"/);
@@ -2460,7 +2460,7 @@ describe('Anchor-only evidence, tool scores and the GCF network are labelled and
     assert.match(ring, /group-focus-visible:opacity-100/);
     // Each of the two shapes (a path and a circle) draws both tones.
     assert.strictEqual((ring.match(/className="stroke-slate-900 dark:stroke-white"/g) ?? []).length, 2);
-    assert.strictEqual((ring.match(/className="stroke-cyan-500"/g) ?? []).length, 2);
+    assert.strictEqual((ring.match(/className="stroke-focus dark:stroke-focus-dark"/g) ?? []).length, 2);
     assert.match(ring, /vectorEffect: 'non-scaling-stroke'/);
     assert.match(ring, /aria-hidden="true"/);
     assert.match(css, /\.svg-own-focus-ring:focus-visible\s*\{\s*outline:\s*none;\s*\}/);
@@ -2766,7 +2766,7 @@ describe('recorded reasons reach the views: why a service has no answer for a BG
     assert.match(list, /data-testid="tool-runs"/);
     assert.match(list, /describeToolRun\(row\)/);
     assert.match(list, /<details\b/);
-    assert.match(list, /<summary className="[^"]*focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"/);
+    assert.match(list, /<summary className="[^"]*focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-hidden"/);
     assert.match(list, /more note\{hidden\.length === 1 \? '' : 's'\} for \{row\.label\}/, 'the disclosure names its tool');
     assert.match(list, /text-slate-700 dark:text-slate-300/);
     assert.match(list, /text-slate-900 dark:text-slate-100/);
@@ -2811,7 +2811,7 @@ describe('recorded reasons reach the views: why a service has no answer for a BG
   });
 });
 
-describe('Accent text, text on a fill and the skip link reach WCAG 2.2 AA contrast in both themes (T142)', () => {
+describe('Accent text, text on a fill, the skip link (T142) and the keyboard focus ring (T143) reach WCAG 2.2 AA contrast in both themes', () => {
   // Tailwind 3.4's default palette (tailwindcss/colors), the shades 50..950 of every hue. The scan below turns a class
   // such as `text-cyan-600` into a colour through this table, so a new hue or shade needs no change here but a hue
   // missing from the table fails the scan. A test cross-checks the table with the installed `tailwindcss` package.
@@ -3250,5 +3250,255 @@ describe('Accent text, text on a fill and the skip link reach WCAG 2.2 AA contra
     assert.match(synteny, /fill=\{REFERENCE_FILL\}/);
     const gcf = fs.readFileSync(path.join(webSrcDir, 'components/network/GcfNetworkGraph.tsx'), 'utf-8');
     assert.match(gcf, /color: readableTextColor\(CLASS_COLORS\[selectedNode\.cluster_class\] \|\| '#64748b'\)/);
+  });
+
+  // ---- The keyboard focus ring (T143) -----------------------------------------------------------------------------
+  // WCAG 2.2 SC 1.4.11 wants 3:1 for the focus indicator, and AGENTS.md says "the ring must reach 3:1 against the
+  // surface in both themes" with the example `focus-visible:ring-2 focus-visible:ring-cyan-700
+  // dark:focus-visible:ring-cyan-400 focus-visible:outline-hidden`. The scan below reads every focus-state ring or
+  // border colour class of an element, computes it from the same palette table as the text scan above (never by eye)
+  // and fails on one that is under 3:1 on its surface, has no `dark:` counterpart, or touches a fill it cannot reach
+  // 3:1 against without `ring-offset-2`. It reads ring and border classes only: the text scan never reads them.
+  const FOCUS_RING_PAIR = 'focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400';
+  const LIGHT_RING_SURFACES = [toRgb('ffffff'), colorOf('slate', 50), colorOf('slate', 100)]; // card, page, input / chip
+  const DARK_RING_SURFACES = [colorOf('dark', 950), colorOf('dark', 900), colorOf('dark', 800)]; // page, card, input / chip
+  const TERMINAL_SURFACES = [colorOf('slate', 900), colorOf('slate', 950)]; // the Progress page console, dark in both themes
+  const FOCUS_COLOUR = /^((?:[a-z0-9[\]-]+:)*)(focus-visible|focus|focus-within):(ring|border)-([a-z]+)-(\d{2,3})(?:\/(\d{1,3}))?$/;
+  const FOCUS_RING_WIDTH = /^(?:[a-z0-9[\]-]+:)*(?:focus-visible|focus|focus-within):ring-\d$/;
+  const round2 = (n) => Math.round(n * 100) / 100;
+
+  /**
+   * The focus-state colours of one element's class text (every string of its opening tag). Returns the failing
+   * findings: a ring or border colour under 3:1 on the light surfaces (white, slate-50, slate-100) or, for a `dark:`
+   * one, on the dark ones (dark-950, dark-900, dark-800); a ring or border with no `dark:` counterpart (and a `dark:`
+   * one with no light colour: Tailwind would draw its translucent default blue); a ring width with no colour; a ring
+   * that touches a fill (resting, hover or `dark:`) it holds under 3:1 against, with no `focus-visible:ring-offset-2`
+   * (the offset gap carries the surface), or an offset with no `dark:` colour (the default offset gap is white).
+   * `terminal` judges the element on the always-dark terminal surfaces and asks for no `dark:` counterpart.
+   */
+  function scanFocusColours(text, { terminal = false } = {}) {
+    const found = [];
+    const words = text.match(/[A-Za-z0-9:/[\]._-]+/g) ?? [];
+    const colours = [];
+    for (const raw of words) {
+      const m = FOCUS_COLOUR.exec(raw);
+      if (!m) continue;
+      const variants = m[1].split(':').filter(Boolean);
+      if (variants.some((v) => !RESPONSIVE.has(v) && v !== 'dark')) continue; // hover:, group-*: not the focus indicator itself
+      colours.push({
+        raw,
+        kind: m[3],
+        dark: variants.includes('dark'),
+        alpha: m[6] === undefined ? 1 : Number(m[6]) / 100,
+        hue: m[4],
+        shade: m[5],
+        color: colorOf(m[4], m[5]),
+      });
+    }
+    for (const kind of ['ring', 'border']) {
+      const mine = colours.filter((c) => c.kind === kind);
+      for (const c of mine) {
+        if (!c.color) {
+          found.push({ token: c.raw, why: `unknown colour "${c.hue}-${c.shade}": add the hue to PALETTE` });
+          continue;
+        }
+        const surfaces = terminal ? TERMINAL_SURFACES : c.dark ? DARK_RING_SURFACES : LIGHT_RING_SURFACES;
+        const worst = Math.min(...surfaces.map((s) => ratio(over(c.color, c.alpha, s), s)));
+        if (worst < 3) {
+          found.push({ token: c.raw, ratio: round2(worst), need: 3, on: terminal ? 'the dark terminal surfaces' : c.dark ? 'dark surfaces (dark-950/900/800)' : 'white / slate-50 / slate-100' });
+        }
+      }
+      if (!terminal && mine.length && !mine.some((c) => c.dark)) {
+        found.push({ token: mine[0].raw, why: `no dark: counterpart (${FOCUS_RING_PAIR.replace('ring', kind)}): the light colour is only judged on light surfaces` });
+      }
+      if (!terminal && mine.length && !mine.some((c) => !c.dark)) {
+        found.push({ token: mine[0].raw, why: 'a dark: colour with no light-mode one: the ring falls back to Tailwind\'s translucent blue' });
+      }
+    }
+    if (!colours.some((c) => c.kind === 'ring') && words.some((w) => FOCUS_RING_WIDTH.test(w))) {
+      found.push({ token: words.find((w) => FOCUS_RING_WIDTH.test(w)), why: 'a ring width with no ring colour: Tailwind draws its translucent default blue' });
+    }
+    const rings = colours.filter((c) => c.kind === 'ring' && c.color);
+    // element opacity dims the ring with the element (cyan-700 at opacity-60 over slate-50 measured 2.5:1): a dimmed element
+    // that can take the focus returns to full opacity while it has it
+    const dimmed = words.find((w) => /^(?:(?:sm|md|lg|xl|2xl):)*opacity-(?:\d|[1-9]\d)$/.test(w));
+    if (rings.length && dimmed && !words.includes('focus-visible:opacity-100')) {
+      found.push({ token: dimmed, why: `the ring is drawn through ${dimmed}: add focus-visible:opacity-100` });
+    }
+    if (rings.length && !terminal) {
+      const fills = words.map(parseToken).filter((t) => t && FILL_KINDS.includes(t.kind) && t.color && !t.ignored);
+      const surfaceBehind = (dark) => (dark ? colorOf('dark', 900) : toRgb('ffffff'));
+      const fillsIn = (dark) =>
+        FILL_KINDS.flatMap((kind) => {
+          const own = fills.filter((t) => t.kind === kind && t.dark === dark);
+          return own.length || !dark ? own : fills.filter((t) => t.kind === kind && !t.dark);
+        });
+      let touching = null;
+      for (const dark of [false, true]) {
+        const ring = rings.find((c) => c.dark === dark) ?? rings.find((c) => !c.dark);
+        if (!ring) continue;
+        for (const f of fillsIn(dark)) {
+          const fill = over(f.color, f.alpha, surfaceBehind(dark));
+          const r = ratio(over(ring.color, ring.alpha, surfaceBehind(dark)), fill);
+          if (r < 3 && (!touching || r < touching.ratio)) touching = { fill: f.raw, ring: ring.raw, ratio: round2(r), dark };
+        }
+      }
+      const offset = words.includes('focus-visible:ring-offset-2');
+      const darkOffset = words.some((w) => /^dark:focus-visible:ring-offset-(?:dark-\d{3}|slate-\d{2,3}|black)$/.test(w));
+      if (touching && !offset) {
+        found.push({ token: touching.ring, ratio: touching.ratio, need: 3, on: `its own fill ${touching.fill}${touching.dark ? ' (dark mode)' : ''}: add focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900` });
+      }
+      if (offset && !darkOffset) {
+        found.push({ token: 'focus-visible:ring-offset-2', why: 'an offset with no dark: colour (dark:focus-visible:ring-offset-dark-900): the default offset gap is white' });
+      }
+    }
+    return found;
+  }
+
+  function scanFocusSource(code, file) {
+    const clean = code.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' ')).replace(/^\s*\/\/.*$/gm, (m) => ' '.repeat(m.length));
+    const tags = allOpeningTags(clean);
+    const consoleStart = file.endsWith('ProgressPage.tsx') ? code.indexOf('LIVE STREAMING TERMINAL CONSOLE') : -1; // in the raw code: `clean` blanks the comment that holds the marker
+    const units = tags.map((t) => ({ start: t.start, text: clean.slice(t.start, t.end), terminal: consoleStart >= 0 && t.start > consoleStart }));
+    // a class list written outside any tag (a constant, a helper's return value)
+    for (const lit of clean.matchAll(/(["'`])((?:\\.|(?!\1)[^\\\n])*)\1/g)) {
+      if (!/\bfocus(?:-visible|-within)?:(?:ring|border)-/.test(lit[2])) continue;
+      if (tags.some((t) => t.start <= lit.index && lit.index < t.end)) continue;
+      units.push({ start: lit.index, text: lit[2], terminal: false });
+    }
+    const violations = [];
+    for (const unit of units) {
+      if (!/\bfocus(?:-visible|-within)?:(?:ring|border)-/.test(unit.text)) continue;
+      for (const f of scanFocusColours(unit.text, { terminal: unit.terminal })) {
+        const at = unit.start + Math.max(0, unit.text.indexOf(f.token));
+        violations.push({ file, line: clean.slice(0, at).split('\n').length, ...f });
+      }
+    }
+    return violations;
+  }
+
+  it('flags a focus ring under 3:1, without a dark: pair, or merged into its own fill (the scan itself)', () => {
+    const failing = (classes, opts) => scanFocusColours(classes, opts).map((f) => f.token);
+    // the card's numbers: cyan-500 is 2.43:1 on white (and 2.32 on slate-50), cyan-700 5.36:1
+    const old = scanFocusColours('focus-visible:ring-2 focus-visible:ring-cyan-500 dark:focus-visible:ring-cyan-400');
+    assert.deepStrictEqual(old.map((f) => f.token), ['focus-visible:ring-cyan-500']);
+    assert.strictEqual(old[0].ratio, 2.22, 'the worst light surface is slate-100: 2.22:1');
+    assert.deepStrictEqual(failing(`focus-visible:ring-2 ${FOCUS_RING_PAIR} focus-visible:outline-hidden`), [], 'the AGENTS.md example passes');
+    assert.deepStrictEqual(failing('focus:ring-2 focus:ring-cyan-500 dark:focus:ring-cyan-400'), ['focus:ring-cyan-500'], 'focus: is read like focus-visible:');
+    // a light colour needs its dark pair, a dark one its light pair, a width needs a colour
+    assert.deepStrictEqual(failing('focus-visible:ring-2 focus-visible:ring-cyan-700'), ['focus-visible:ring-cyan-700']);
+    assert.deepStrictEqual(failing('focus-visible:ring-2 dark:focus-visible:ring-cyan-400'), ['dark:focus-visible:ring-cyan-400']);
+    assert.deepStrictEqual(failing('focus-visible:ring-2 focus:outline-hidden'), ['focus-visible:ring-2']);
+    // each theme is judged on its own surfaces: cyan-400 is 1.81:1 on white, cyan-900 is 2.11:1 on dark-900
+    assert.deepStrictEqual(failing('focus-visible:ring-cyan-400 dark:focus-visible:ring-cyan-400'), ['focus-visible:ring-cyan-400']);
+    assert.deepStrictEqual(failing('focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-900'), ['dark:focus-visible:ring-cyan-900']);
+    // purple-500 (the starfish views) holds 3.61:1 on slate-100, the worst light surface; its dark pair is purple-400
+    assert.deepStrictEqual(failing('focus-visible:ring-2 focus-visible:ring-purple-500 dark:focus-visible:ring-purple-400'), []);
+    // a border that is the focus cue of an input is judged the same way
+    assert.deepStrictEqual(failing('focus:border-cyan-500 dark:focus:border-cyan-400'), ['focus:border-cyan-500']);
+    assert.deepStrictEqual(failing('focus:border-cyan-700 dark:focus:border-cyan-400'), []);
+    assert.deepStrictEqual(failing('focus:border-cyan-700'), ['focus:border-cyan-700'], 'a border has no dark pair either');
+    // hover and group variants are not the focus indicator
+    assert.deepStrictEqual(failing('hover:ring-cyan-500 group-hover:ring-cyan-500'), []);
+    // a ring that touches a fill it cannot reach 3:1 against needs the offset gap, and the gap needs a dark colour
+    const onFill = (fill) => `${fill} text-white focus-visible:ring-2 ${FOCUS_RING_PAIR}`;
+    assert.deepStrictEqual(failing(onFill('bg-cyan-700 hover:bg-cyan-800')), ['focus-visible:ring-cyan-700'], 'cyan-700 on a cyan-700 button is 1:1');
+    const darkFill = scanFocusColours(onFill('bg-cyan-500 dark:bg-cyan-400'));
+    assert.deepStrictEqual(darkFill.map((f) => [f.token, f.ratio]), [['dark:focus-visible:ring-cyan-400', 1]], 'the worst pair is dark mode: cyan-400 on a cyan-400 fill (light: cyan-700 on cyan-500 is 2.2:1)');
+    assert.deepStrictEqual(failing(`${onFill('bg-cyan-700')} focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900`), []);
+    assert.deepStrictEqual(failing(`${onFill('bg-cyan-700')} focus-visible:ring-offset-2`), ['focus-visible:ring-offset-2'], 'a white gap on a dark page');
+    assert.deepStrictEqual(failing(onFill('bg-gradient-to-r from-purple-600 to-indigo-600')), ['focus-visible:ring-cyan-700']);
+    assert.deepStrictEqual(failing(onFill('bg-slate-100 hover:bg-slate-200 dark:bg-dark-800')), [], 'a pale fill needs no gap: cyan-700 is 4.35:1 on slate-200');
+    assert.deepStrictEqual(failing(onFill('bg-cyan-100 dark:bg-cyan-950/50')), []);
+    // a dimmed element dims its ring: 2.5:1 at opacity-60, so it returns to full opacity while focused
+    assert.deepStrictEqual(failing(`bg-slate-50 dark:bg-dark-950/60 opacity-60 focus-visible:ring-2 ${FOCUS_RING_PAIR}`), ['opacity-60']);
+    assert.deepStrictEqual(failing(`bg-slate-50 dark:bg-dark-950/60 opacity-60 focus-visible:opacity-100 focus-visible:ring-2 ${FOCUS_RING_PAIR}`), []);
+    assert.deepStrictEqual(failing(`bg-slate-50 dark:bg-dark-950/60 disabled:opacity-50 focus-visible:ring-2 ${FOCUS_RING_PAIR}`), [], 'a disabled control takes no focus');
+    // the always-dark terminal: its ring is cyan-400 in both themes, a light-theme ring colour fails there
+    assert.deepStrictEqual(failing('focus-visible:ring-2 focus-visible:ring-cyan-400', { terminal: true }), []);
+    assert.deepStrictEqual(failing('focus-visible:ring-2 focus-visible:ring-cyan-900', { terminal: true }), ['focus-visible:ring-cyan-900'], 'a dark colour on the dark terminal');
+    // an unknown hue is a failure, not a pass
+    assert.ok(scanFocusColours('focus-visible:ring-chartreuse-600 dark:focus-visible:ring-cyan-400').some((f) => /unknown colour/.test(f.why)));
+  });
+
+  it('keeps every focus ring and focus border at 3:1 on its surface in both themes, with a dark: pair, and a gap where it meets a fill', () => {
+    const violations = [];
+    for (const file of getAllFiles(webSrcDir, ['.tsx', '.ts'])) {
+      const rel = path.relative(webSrcDir, file);
+      if (rel.startsWith('tests')) continue;
+      violations.push(...scanFocusSource(fs.readFileSync(file, 'utf-8'), rel));
+    }
+    assert.strictEqual(
+      violations.length,
+      0,
+      `Found ${violations.length} focus indicators under WCAG 2.2 SC 1.4.11 (3:1 on the surface in both themes; AGENTS.md: ${FOCUS_RING_PAIR}):\n` +
+        violations.map((v) => `${v.file}:${v.line} ${v.token} ${v.ratio ?? ''}${v.need ? `/${v.need}` : ''} ${v.on ? `on ${v.on}` : (v.why ?? '')}`).join('\n'),
+    );
+  });
+
+  it('draws the Progress page terminal ring in the dark colour and gives the panel the dark focus variable', () => {
+    // The terminal (bg-slate-950 / bg-slate-900) is dark in both themes: the dark-theme ring (cyan-400, 9.88:1 on slate-900) is the one that
+    // belongs there; the light-theme cyan-700 would still pass but only at 3.33:1.
+    const progress = fs.readFileSync(path.join(webSrcDir, 'pages', 'ProgressPage.tsx'), 'utf-8');
+    const terminal = progress.slice(progress.indexOf('LIVE STREAMING TERMINAL CONSOLE'));
+    assert.match(terminal, /<div className="focus-on-dark bg-slate-950 /, 'the panel carries .focus-on-dark (the global outline reads --focus-ring)');
+    const rings = terminal.match(/focus-visible:ring-(?:cyan|purple|emerald)-\d{3}\b/g) ?? [];
+    assert.ok(rings.length >= 2, 'the Autoscroll and Copy buttons');
+    assert.deepStrictEqual([...new Set(rings)], ['focus-visible:ring-cyan-400']);
+    assert.deepStrictEqual(scanFocusSource(progress, 'pages/ProgressPage.tsx'), []);
+  });
+
+  it('keeps the focus token, the global outline, the SVG ring and the AGENTS.md example on one colour pair', () => {
+    const token = /focus:\s*\{\s*DEFAULT:\s*'#([0-9a-fA-F]{6})'[^}]*?dark:\s*'#([0-9a-fA-F]{6})'/.exec(configText);
+    assert.ok(token, 'tailwind.config.js defines the `focus` token ({ DEFAULT, dark })');
+    const [light, dark] = [token[1].toLowerCase(), token[2].toLowerCase()];
+    assert.strictEqual(light, PALETTE.cyan[SHADES.indexOf(700)], 'light: cyan-700');
+    assert.strictEqual(dark, PALETTE.cyan[SHADES.indexOf(400)], 'dark: cyan-400');
+    // 3:1 against every surface a ring sits on, in its own theme (the numbers of the card: 5.36 / 5.12 / 4.89 and 10.62 / 11.03)
+    for (const s of LIGHT_RING_SURFACES) assert.ok(ratio(toRgb(light), s) >= 3, `the light focus colour on ${s}`);
+    for (const s of DARK_RING_SURFACES) assert.ok(ratio(toRgb(dark), s) >= 3, `the dark focus colour on ${s}`);
+    assert.ok(Math.abs(ratio(toRgb(light), toRgb('ffffff')) - 5.36) < 0.01);
+    assert.ok(Math.abs(ratio(toRgb(dark), colorOf('dark', 900)) - 10.62) < 0.01);
+    // the class pair of the example spells the same two colours
+    const spelled = FOCUS_RING_PAIR.split(' ').map((w) => FOCUS_COLOUR.exec(w)).map((m) => colorOf(m[4], m[5]));
+    assert.deepStrictEqual(spelled, [toRgb(light), toRgb(dark)]);
+    // the global outline reads the same colours through one variable per theme, never a hex of its own
+    const css = fs.readFileSync(path.join(webSrcDir, 'index.css'), 'utf-8');
+    assert.match(css, /:root\s*\{\s*--focus-ring:\s*theme\('colors\.focus\.DEFAULT'\);\s*\}/);
+    assert.match(css, /\.dark,\s*\.focus-on-dark\s*\{\s*--focus-ring:\s*theme\('colors\.focus\.dark'\);\s*\}/);
+    const outline = /:focus-visible\s*\{([^}]*)\}/.exec(css);
+    assert.ok(outline, 'the global :focus-visible rule stays');
+    assert.match(outline[1], /outline:\s*2px solid var\(--focus-ring\)/);
+    assert.doesNotMatch(outline[1], /#[0-9a-fA-F]{3,6}/, 'no literal colour in the global outline');
+    // the SVG ring's focus stroke is the token too (class names `stroke-focus` / `stroke-focus-dark`)
+    const svgRing = fs.readFileSync(path.join(webSrcDir, 'components', 'common', 'SvgFocusRing.tsx'), 'utf-8');
+    assert.strictEqual((svgRing.match(/className="stroke-focus dark:stroke-focus-dark"/g) ?? []).length, 2);
+    assert.doesNotMatch(svgRing, /stroke-cyan-500/);
+    // and the ring is the one AGENTS.md prescribes: the same pair on both lines of the example, the 3:1 sentence, no cyan-500
+    const agents = fs.readFileSync(path.join(webDir, '..', 'AGENTS.md'), 'utf-8').split('\n');
+    const examples = agents.filter((l) => l.includes('focus-visible:ring-2'));
+    assert.strictEqual(examples.length, 2, 'the two example lines of AGENTS.md (accessible focus states, the focus-indicator test rule)');
+    for (const line of examples) {
+      assert.ok(line.includes(`focus-visible:ring-2 ${FOCUS_RING_PAIR}`), line);
+      assert.doesNotMatch(line, /ring-cyan-500/);
+    }
+    assert.ok(examples.some((l) => l.includes('the ring must reach 3:1 against the surface in both themes')));
+    // the rules that name cyan-500 as a ring are gone from the project guidance too
+    for (const rel of [path.join('..', 'CLAUDE.md'), path.join('..', '.claude', 'rules', 'frontend.md'), path.join('..', 'README.md')]) {
+      const text = fs.readFileSync(path.join(webDir, rel), 'utf-8');
+      assert.doesNotMatch(text, /focus-visible:ring-cyan-500/, rel);
+    }
+  });
+
+  it('draws the SVG focus ring so that its outer stroke and its focus stroke each hold 3:1 on the canvas in both themes', () => {
+    // GcfNetworkGraph / GenomicTrackCanvas canvases: white and slate-50 in light mode, dark-900 / dark-950 in dark mode.
+    const outer = [['slate-900', 'light', LIGHT_RING_SURFACES], ['white', 'dark', DARK_RING_SURFACES]];
+    for (const [name, theme, canvases] of outer) {
+      const [hue, shade] = name.split('-');
+      const c = colorOf(hue, shade);
+      for (const canvas of canvases) assert.ok(ratio(c, canvas) >= 3, `outer stroke ${name} on the ${theme} canvas`);
+    }
+    for (const canvas of LIGHT_RING_SURFACES) assert.ok(ratio(colorOf('cyan', 700), canvas) >= 3, 'focus stroke cyan-700 on the light canvas');
+    for (const canvas of DARK_RING_SURFACES) assert.ok(ratio(colorOf('cyan', 400), canvas) >= 3, 'focus stroke cyan-400 on the dark canvas');
   });
 });

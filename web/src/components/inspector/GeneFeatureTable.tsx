@@ -122,7 +122,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
           <button
             type="button"
             onClick={(e) => toggleExpand(fieldKey, e)}
-            className={`inline-flex items-center px-1.5 py-0.5 rounded border text-caption font-bold cursor-pointer transition-colors whitespace-nowrap focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden ${moreBadgeClassName}`}
+            className={`inline-flex items-center px-1.5 py-0.5 rounded border text-caption font-bold cursor-pointer transition-colors whitespace-nowrap focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-hidden ${moreBadgeClassName}`}
             title={isExpanded ? 'Show less' : `+${remainingCount} more: ${items.slice(maxVisible).join(', ')}`}
             aria-label={isExpanded ? 'Show less' : `Show ${remainingCount} more items`}
           >
@@ -172,7 +172,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
               aria-label="Search orthology, KEGG, GO, Pfam, locus"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-9 pr-3 py-1.5 rounded-lg bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-800 text-xs text-slate-900 dark:text-slate-200 focus:outline-hidden focus:border-cyan-500 placeholder-slate-400"
+              className="w-full pl-9 pr-3 py-1.5 rounded-lg bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-800 text-xs text-slate-900 dark:text-slate-200 focus:outline-hidden focus:border-cyan-700 dark:focus:border-cyan-400 placeholder-slate-400"
             />
           </div>
         </div>
@@ -211,7 +211,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                         onSelectGene(gene);
                       }
                     }}
-                    className={`cursor-pointer transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500 ${
+                    className={`cursor-pointer transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 ${
                       isSelected
                         ? 'bg-cyan-500/10 ring-1 ring-cyan-500/40'
                         : 'hover:bg-slate-50 dark:hover:bg-dark-800/60'

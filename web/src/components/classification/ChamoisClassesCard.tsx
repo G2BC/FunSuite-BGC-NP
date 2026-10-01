@@ -145,7 +145,7 @@ export const ChamoisClassesCard: React.FC<{ classification?: ChemicalClassificat
           role="region"
           aria-label={`CHAMOIS ChemOnt classes of ${classification?.bgc_id ?? 'this BGC'}`}
           tabIndex={0}
-          className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-1 focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
+          className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-1 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-hidden"
         >
           <table className="w-full min-w-[28rem] text-left text-caption border-collapse">
             <caption className="sr-only">

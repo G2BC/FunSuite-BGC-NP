@@ -15,10 +15,11 @@ interface SvgFocusRingProps {
  * this ring inside it; it shows only while the `<g>` matches `:focus-visible`, so a mouse click
  * leaves no ring and a keyboard focus always does.
  *
- * Two tones, the same way an AGENTS.md ring is cyan-500: a wide neutral stroke (slate-900 on the
- * light canvas, white on the dark one) under a narrower cyan-500 stroke. The neutral outline is
- * what reaches 3:1 against the canvas (cyan-500 alone is 2.4:1 on white); the cyan keeps the ring
- * in the colour family of every other focus ring. Strokes keep their pixel width at any zoom.
+ * Two tones: a wide neutral stroke (slate-900 on the light canvas, white on the dark one) under a
+ * narrower stroke in the `focus` colour of tailwind.config.js (cyan-700 / cyan-400, T143), the colour
+ * of every other focus ring. The neutral outline holds 3:1 on any canvas colour (an edge, a node
+ * fill) and the focus stroke holds it on the plain canvas by itself. Strokes keep their pixel width
+ * at any zoom.
  */
 export const SvgFocusRing: React.FC<SvgFocusRingProps> = ({ cx, cy, r, d }) => {
   const common = {
@@ -31,12 +32,12 @@ export const SvgFocusRing: React.FC<SvgFocusRingProps> = ({ cx, cy, r, d }) => {
       {d ? (
         <>
           <path d={d} {...common} strokeWidth={5} className="stroke-slate-900 dark:stroke-white" />
-          <path d={d} {...common} strokeWidth={2.5} className="stroke-cyan-500" />
+          <path d={d} {...common} strokeWidth={2.5} className="stroke-focus dark:stroke-focus-dark" />
         </>
       ) : (
         <>
           <circle cx={cx} cy={cy} r={r} {...common} strokeWidth={5} className="stroke-slate-900 dark:stroke-white" />
-          <circle cx={cx} cy={cy} r={r} {...common} strokeWidth={2.5} className="stroke-cyan-500" />
+          <circle cx={cx} cy={cy} r={r} {...common} strokeWidth={2.5} className="stroke-focus dark:stroke-focus-dark" />
         </>
       )}
     </g>

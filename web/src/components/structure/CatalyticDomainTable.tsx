@@ -80,7 +80,7 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
                         onSelectDomain && onSelectDomain(dom);
                       }
                     }}
-                    className={`hover:bg-slate-50/90 dark:hover:bg-dark-800/60 transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500 ${
+                    className={`hover:bg-slate-50/90 dark:hover:bg-dark-800/60 transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 ${
                       isSelected ? 'bg-cyan-50/60 dark:bg-cyan-950/40 font-semibold' : ''
                     }`}
                   >
@@ -155,7 +155,7 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
                           aria-expanded={isExpanded}
                           aria-label={`Toggle ${alts.length} alternative substrates for ${dom.domain_id}`}
                           onClick={(e) => toggleExpand(dom.domain_id, e)}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-caption font-semibold bg-slate-100 dark:bg-dark-800 hover:bg-slate-200 dark:hover:bg-dark-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-caption font-semibold bg-slate-100 dark:bg-dark-800 hover:bg-slate-200 dark:hover:bg-dark-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"
                         >
                           <span>{alts.length} Alts</span>
                           {isExpanded ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
