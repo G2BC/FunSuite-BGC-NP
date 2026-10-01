@@ -13,6 +13,7 @@ Rules are in `AGENTS.md` (Frontend Accessibility & Quality, Testing & Verificati
 - Every surface/border/text class has its light + dark pair (`bg-white dark:bg-dark-900`, `text-slate-600 dark:text-slate-400`).
 - No mock data or fallback scores in running views; show dual-theme empty states (see the `frontend-mock-data-policy` skill).
 - Check 390 and 320 px: on every page you touched (also with the running-job pill in the header) `document.documentElement.scrollWidth` must not exceed `clientWidth` (`mobile: true` and `false`). A wide table or figure gets its own scroll wrapper (`overflow-x-auto`, positioned by `index.css`; `role="region"`, `aria-label`, `tabIndex={0}` and the focus ring when it holds no focusable control); never `overflow-x: hidden` on the page.
+- SVG click targets: a `<g>` / `<circle>` with `onClick` needs `role="button"`, `tabIndex`, `onKeyDown` and `aria-label`, a roving tabindex when the figure has many (arrows via `utils/graphNavigation.ts`), a target of at least 24 CSS px (a transparent hit shape), `SvgFocusRing` for the focus ring, Escape to close what it opens with the focus handed back, and a list or control that reaches the same thing without the figure. Decorative shapes are `aria-hidden="true"`.
 - Before adding a component or utility, run the `ponytail` ladder: check `web/src/components`, `web/src/utils`, `web/src/services` and `web/package.json` first.
 
 ## Using `ui-ux-master` here

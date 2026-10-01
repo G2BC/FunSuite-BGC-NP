@@ -5,7 +5,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // Pure helper of the running app, loaded through Node's TypeScript type stripping (types-only imports).
-import { boundaryProvenance } from '../utils/boundaryProvenance.ts';
+import {
+  ANCHOR_ONLY_TEXT,
+  boundaryProvenance,
+  boundarySentence,
+  evidenceBasis,
+} from '../utils/boundaryProvenance.ts';
+import { GRAPH_NAVIGATION_KEYS, nextNodeId } from '../utils/graphNavigation.ts';
+import { NO_SCORE_TEXT, TOOL_SCORE_MEANING, toolScoreView } from '../utils/toolScores.ts';
 import {
   deepPkInterpretation,
   deepPkState,
@@ -2248,5 +2255,319 @@ describe('Pages fit a 390 px and a 320 px viewport: nothing out of sight widens 
       assert.doesNotMatch(code, /text-\[(?:[0-9]|10)px\]/, name);
     }
     assert.match(overlap, /text-slate-600 dark:text-slate-400/);
+  });
+});
+
+describe('Anchor-only evidence, tool scores and the GCF network are labelled and operable truthfully (T125)', () => {
+  const read = (...parts) => fs.readFileSync(path.join(webSrcDir, ...parts), 'utf-8');
+  const track = read('components', 'visualizer', 'GenomicTrackCanvas.tsx');
+  const matrix = read('components', 'inspector', 'ToolConsensusMatrix.tsx');
+  const badge = read('components', 'common', 'ConsensusBadge.tsx');
+  const note = read('components', 'common', 'AnchorOnlyNote.tsx');
+  const ring = read('components', 'common', 'SvgFocusRing.tsx');
+  const grid = read('components', 'explorer', 'BgcDataGrid.tsx');
+  const topHits = read('components', 'dashboard', 'TopHitsTable.tsx');
+  const network = read('components', 'network', 'GcfNetworkGraph.tsx');
+  const css = read('index.css');
+  const tsxFiles = getAllFiles(webSrcDir, ['.tsx']);
+
+  // ---- (30) every drawn click target is keyboard-operable ------------------------------------------------
+
+  it('gives every SVG shape with an onClick a role, a tab stop, a key handler and a name', () => {
+    // A <g onClick> is invisible to the keyboard and to a screen reader unless it says what it is. The one
+    // exception is a shape that is decorative because a real button does the same: the donut arcs of the class
+    // chart, whose legend buttons call the same onSelectClass.
+    const DECORATIVE = new Set([path.join('components', 'dashboard', 'ClassDistribution.tsx')]);
+    const violations = [];
+    let checked = 0;
+    for (const file of tsxFiles) {
+      const content = fs.readFileSync(file, 'utf-8');
+      const rel = path.relative(webSrcDir, file);
+      for (const tag of ['g', 'circle', 'rect', 'path', 'polygon', 'polyline', 'ellipse', 'line', 'text', 'image', 'use']) {
+        for (const el of findOpeningTags(content, tag)) {
+          if (!/\bonClick\s*=/.test(el.attributes)) continue;
+          checked += 1;
+          const hidden = /\baria-hidden\s*=\s*["']true["']/.test(el.attributes);
+          const operable =
+            /\brole\s*=\s*["']button["']/.test(el.attributes) &&
+            /\btabIndex\s*=/.test(el.attributes) &&
+            /\bonKeyDown\s*=/.test(el.attributes) &&
+            /\baria-label\s*=/.test(el.attributes);
+          if (operable || (hidden && DECORATIVE.has(rel))) continue;
+          violations.push({ file: rel, tag: el.fullTag.replace(/\s+/g, ' ').slice(0, 110) });
+        }
+      }
+    }
+    assert.ok(checked >= 4, `the scan must find the SVG click targets (found ${checked})`);
+    assert.deepStrictEqual(violations, []);
+  });
+
+  it('makes each GCF node a roving-tabindex button with a name, a hit target and a focus ring', () => {
+    const node = findOpeningTags(network, 'g').find((g) => /role="button"/.test(g.attributes));
+    assert.ok(node, 'a GCF node must be a <g role="button">');
+    assert.match(node.attributes, /tabIndex=\{node\.id === tabStopId \? 0 : -1\}/, 'one tab stop (roving tabindex)');
+    assert.match(node.attributes, /aria-label=\{`\$\{node\.id\}, \$\{node\.cluster_class\}, \$\{node\.gcf_id\}/, 'named by BGC id, class and GCF');
+    assert.match(node.attributes, /aria-expanded=\{isSelected\}/);
+    assert.match(node.attributes, /aria-controls=\{isSelected \? 'gcf-node-details' : undefined\}/);
+    assert.match(node.attributes, /onKeyDown=\{\(e\) => handleNodeKeyDown\(e, node\)\}/);
+    assert.match(node.attributes, /onFocus=/);
+    assert.match(node.attributes, /onBlur=/);
+    assert.match(node.attributes, /className="group cursor-pointer svg-own-focus-ring"/);
+    // The invisible hit circle: 24 CSS px across at any zoom (12.5 px radius divided by the measured scale).
+    assert.match(network, /const hitRadius = Math\.min\(48, Math\.max\(r \+ 2, 12\.5 \/ pxPerUnit\)\)/);
+    assert.match(network, /<circle cx=\{node\.x\} cy=\{node\.y\} r=\{hitRadius\} fill="transparent" \/>/);
+    assert.match(network, /getScreenCTM\(\)\?\.a/, 'the pixel scale is measured, not assumed');
+    assert.match(network, /<SvgFocusRing cx=\{node\.x\} cy=\{node\.y\}/);
+    // A focused node shows what a hovered one shows.
+    assert.match(network, /focusedNode\?\.id === node\.id/);
+    assert.match(network, /focusedNode\?\.gcf_id/);
+  });
+
+  it('handles Enter, Space, Escape, the arrows, Home and End on a node, and returns the focus on close', () => {
+    const handler = network.slice(network.indexOf('const handleNodeKeyDown'), network.indexOf('const baseWidth'));
+    assert.match(handler, /e\.key === 'Enter' \|\| e\.key === ' '/);
+    assert.match(handler, /e\.key === 'Escape'/);
+    assert.match(handler, /GRAPH_NAVIGATION_KEYS\.includes\(e\.key\)/);
+    assert.match(handler, /nextNodeId\(filteredNodes, node\.id, e\.key\)/);
+    assert.match(handler, /e\.preventDefault\(\)/);
+    for (const key of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End']) {
+      assert.ok(GRAPH_NAVIGATION_KEYS.includes(key), `${key} must move between nodes`);
+    }
+    // The panel is a named region that takes Escape and hands the focus back to what opened it.
+    const drawer = findOpeningTags(network, 'div').find((d) => /id="gcf-node-details"/.test(d.attributes));
+    assert.ok(drawer, 'the details panel must carry the id the nodes point to');
+    assert.match(drawer.attributes, /role="region"/);
+    assert.match(drawer.attributes, /aria-label=\{`Details of \$\{selectedNode\.id\}`\}/);
+    assert.match(drawer.attributes, /tabIndex=\{-1\}/);
+    assert.match(drawer.attributes, /e\.key === 'Escape'[\s\S]*closeDetails\(true\)/);
+    assert.match(network, /openerRef\.current = opener;/);
+    assert.match(network, /if \(restoreFocus\) target\?\.focus\(\);/);
+    const close = findOpeningTags(network, 'button').find((b) => /aria-label="Close details"/.test(b.attributes));
+    assert.match(close.attributes, /onClick=\{\(\) => closeDetails\(true\)\}/);
+  });
+
+  it('keeps the family circles decorative and offers the nodes as a list, so no pointer is needed', () => {
+    const familyCircle = findOpeningTags(network, 'circle').find((c) => /setHoveredGcfId\(cluster\.gcf_id\)/.test(c.attributes));
+    assert.ok(familyCircle, 'the family circle must exist');
+    assert.match(familyCircle.attributes, /aria-hidden="true"/);
+    assert.match(network, /<details\s+open=\{listOpen\}/);
+    assert.match(network, /<summary className="[^"]*focus-visible:ring-2 focus-visible:ring-cyan-500/);
+    const listButton = findOpeningTags(network, 'button').find((b) => /show details/.test(b.attributes));
+    assert.ok(listButton, 'every node must be reachable as a button in the list');
+    assert.match(listButton.attributes, /type="button"/);
+    assert.match(listButton.attributes, /openDetails\(node, e\.currentTarget, true\)/);
+    assert.match(network, /nodeFamilies\.map\(\(\[gcfId, members\]\)/);
+    // The keyboard help the svg is described by.
+    assert.match(network, /id="gcf-network-keyboard-help"/);
+    const svg = findOpeningTags(network, 'svg')[0];
+    assert.match(svg.attributes, /role="group"/);
+    assert.match(svg.attributes, /aria-label=\{`GCF network:/);
+    assert.match(svg.attributes, /aria-describedby="gcf-network-keyboard-help"/);
+  });
+
+  it('draws the SVG focus ring in two tones for both themes, only while :focus-visible, with no box outline on top', () => {
+    assert.match(ring, /group-focus-visible:opacity-100/);
+    // Each of the two shapes (a path and a circle) draws both tones.
+    assert.strictEqual((ring.match(/className="stroke-slate-900 dark:stroke-white"/g) ?? []).length, 2);
+    assert.strictEqual((ring.match(/className="stroke-cyan-500"/g) ?? []).length, 2);
+    assert.match(ring, /vectorEffect: 'non-scaling-stroke'/);
+    assert.match(ring, /aria-hidden="true"/);
+    assert.match(css, /\.svg-own-focus-ring:focus-visible\s*\{\s*outline:\s*none;\s*\}/);
+    // Every focusable SVG shape that uses the ring marks its <g> as the group the ring reads.
+    for (const [name, code] of [['GcfNetworkGraph', network], ['GenomicTrackCanvas', track]]) {
+      assert.match(code, /className="group cursor-pointer svg-own-focus-ring"/, name);
+      assert.match(code, /<SvgFocusRing /, name);
+    }
+  });
+
+  it('moves between nodes with the arrows without wrapping, and Home / End go to the ends', () => {
+    // Verification-only coordinates (never rendered): a plus-shaped layout and one far node.
+    const nodes = [
+      { id: 'centre', x: 100, y: 100 },
+      { id: 'east', x: 160, y: 104 },
+      { id: 'west', x: 40, y: 98 },
+      { id: 'north', x: 102, y: 40 },
+      { id: 'south', x: 98, y: 165 },
+      { id: 'far-east', x: 400, y: 100 },
+    ];
+    assert.strictEqual(nextNodeId(nodes, 'centre', 'ArrowRight'), 'east');
+    assert.strictEqual(nextNodeId(nodes, 'east', 'ArrowRight'), 'far-east');
+    assert.strictEqual(nextNodeId(nodes, 'far-east', 'ArrowRight'), null, 'no wrap-around');
+    assert.strictEqual(nextNodeId(nodes, 'centre', 'ArrowLeft'), 'west');
+    assert.strictEqual(nextNodeId(nodes, 'centre', 'ArrowUp'), 'north');
+    assert.strictEqual(nextNodeId(nodes, 'centre', 'ArrowDown'), 'south');
+    assert.strictEqual(nextNodeId(nodes, 'west', 'ArrowLeft'), null);
+    // Nothing in the cone: the nearest node on that side, a sideways offset counting double.
+    const sparse = [
+      { id: 'a', x: 0, y: 0 },
+      { id: 'b', x: 10, y: 100 },
+      { id: 'c', x: 90, y: 60 },
+    ];
+    assert.strictEqual(nextNodeId(sparse, 'a', 'ArrowRight'), 'c');
+    assert.strictEqual(nextNodeId(nodes, 'centre', 'Home'), null, 'Home on the first node stays');
+    assert.strictEqual(nextNodeId(nodes, 'east', 'Home'), 'centre');
+    assert.strictEqual(nextNodeId(nodes, 'east', 'End'), 'far-east');
+    assert.strictEqual(nextNodeId(nodes, 'far-east', 'End'), null);
+    assert.strictEqual(nextNodeId(nodes, 'gone', 'ArrowRight'), 'centre', 'an unknown node falls back to the first');
+    assert.strictEqual(nextNodeId(nodes, 'centre', 'Tab'), null, 'only the movement keys are handled');
+    assert.strictEqual(nextNodeId([], 'centre', 'ArrowRight'), null);
+  });
+
+  it('makes each gene arrow of the visualizer a roving-tabindex button that keeps Left / Right for itself', () => {
+    const arrow = findOpeningTags(track, 'g').find((g) => /role="button"/.test(g.attributes));
+    assert.ok(arrow, 'a gene arrow must be a <g role="button">');
+    assert.match(arrow.attributes, /tabIndex=\{tabIndex\}/);
+    assert.match(arrow.attributes, /aria-label=\{label\}/);
+    assert.match(arrow.attributes, /onFocus=\{\(e\) => onFocusGene\(gene, e\.currentTarget\)\}/);
+    assert.match(arrow.attributes, /onBlur=\{\(\) => onHover\(null\)\}/);
+    // The window handler reads Left / Right as "previous / next BGC" and Space as "reset zoom": a focused
+    // gene must stop those keys from reaching it.
+    assert.match(arrow.attributes, /GENE_KEYS\.includes\(e\.key\)[\s\S]*e\.stopPropagation\(\)[\s\S]*onNavigate\(gene, e\.key\)/);
+    assert.match(arrow.attributes, /e\.key === 'Enter' \|\| e\.key === ' '[\s\S]*e\.stopPropagation\(\)[\s\S]*onSelect\(gene\)/);
+    assert.match(track, /tabIndex=\{gene\.locus_tag === tabStopTag \? 0 : -1\}/);
+    assert.match(track, /On a gene: ← \/ → move, Enter select/);
+  });
+
+  // ---- (29a) anchor-only spans are drawn and worded as what they are -----------------------------------
+
+  it('words an evidence span by what its producer recorded, and an anchor-only one always the same way', () => {
+    assert.strictEqual(ANCHOR_ONLY_TEXT, 'anchor gene only: no cluster boundary computed');
+    const anchor = boundaryProvenance({ method: 'upstream:pyhmmer-PF05141@0.12.3', metadata: { boundary_method: 'not_computed' } });
+    assert.strictEqual(boundarySentence(anchor, 'ICSBGC'), ANCHOR_ONLY_TEXT);
+    const delimited = boundaryProvenance({ method: 'upstream:cassis@aacb854', metadata: { boundary_method: 'upstream:cassis@aacb854' } });
+    assert.strictEqual(boundarySentence(delimited, 'ICSBGC'), 'cluster span, borders computed by upstream:cassis@aacb854');
+    const own = boundaryProvenance({ method: 'upstream:antismash@8.0.4', metadata: {} });
+    assert.strictEqual(boundarySentence(own, 'antiSMASH'), "antiSMASH's own predicted span (upstream:antismash@8.0.4)");
+    assert.strictEqual(boundarySentence(boundaryProvenance({}), 'FunBGCeX'), "FunBGCeX's own predicted span (method not recorded)");
+    // Nothing worded as a cluster for an anchor-only span.
+    assert.doesNotMatch(boundarySentence(anchor, 'SMIPS'), /cluster span|borders computed/);
+  });
+
+  it('draws an anchor-only span as a dashed marker with a diamond and a text alternative, never as a filled bar', () => {
+    const body = track.slice(track.indexOf('const ToolEvidenceTrack'), track.indexOf("ToolEvidenceTrack.displayName"));
+    assert.match(body, /const provenance = boundaryProvenance\(p\);/);
+    assert.match(body, /const anchorOnly = provenance\.kind === 'not_computed';/);
+    assert.match(body, /boundarySentence\(provenance, toolName\)/);
+    // Both marks carry role="img", an aria-label and a <title>, the same sentence.
+    assert.strictEqual((body.match(/role="img" aria-label=\{description\}/g) ?? []).length, 2);
+    assert.strictEqual((body.match(/<title>\{description\}<\/title>/g) ?? []).length, 2);
+    const anchorBranch = body.slice(body.indexOf('if (anchorOnly) {'), body.indexOf('return (\n                <g key={pIdx} role="img" aria-label={description}>\n                  <title>{description}</title>\n                  <rect'));
+    assert.match(anchorBranch, /strokeDasharray="4 3"/);
+    assert.match(anchorBranch, /fillOpacity=\{0\.3\}/);
+    assert.match(anchorBranch, /className="stroke-slate-700 dark:stroke-slate-300"/);
+    assert.match(anchorBranch, /className="fill-slate-700 dark:fill-slate-300"/);
+    assert.match(anchorBranch, /\{ANCHOR_LABEL\}/);
+    assert.doesNotMatch(anchorBranch, /fillOpacity=\{0\.85\}|stroke="#ffffff"/, 'the anchor marker must not look like a cluster bar');
+    assert.match(track, /const ANCHOR_LABEL = 'anchor gene only';/);
+    // The old in-bar "(score)" next to a class, with no caption, is gone.
+    assert.doesNotMatch(body, /p\.score \?/);
+    assert.doesNotMatch(body, /toFixed\(2\)/);
+    assert.match(body, /score\.recorded \? `\$\{score\.label\}: \$\{score\.value\}` : null/);
+  });
+
+  it('puts the same sentence in the track legend, the export legend and the header of an all-anchor-only BGC', () => {
+    assert.match(track, /Track 3 dashed marker: \{ANCHOR_ONLY_TEXT\}/);
+    assert.match(track, /Dashed Track 3 marker: \$\{ANCHOR_ONLY_TEXT\}/);
+    assert.match(track, /Track 3 filled bar: the span the tool reported/);
+    assert.match(track, /hasAnchorOnlyEvidence && \(/);
+    assert.match(track, /<AnchorOnlyNote predictions=\{bgc\.tool_predictions\} \/>/);
+    assert.match(track, /Track 3: Individual Tool Evidence/);
+    assert.doesNotMatch(track, /Boundary Comparison/, 'the track no longer calls every row a boundary');
+    // Dual-theme dashed swatch.
+    assert.match(track, /border-slate-700 dark:border-slate-300/);
+  });
+
+  it('counts the tools as the tier does and says how many of them only located a gene', () => {
+    const preds = [
+      { tool_name: 'antiSMASH_8', method: null, metadata: {} },
+      { tool_name: 'FunBGCeX', method: 'upstream:funbgcex@1.0.1', metadata: {} },
+      { tool_name: 'SMIPS', method: 'upstream:smips@x', metadata: { boundary_method: 'not_computed' } },
+      { tool_name: 'SMIPS', method: 'upstream:smips@x', metadata: { boundary_method: 'not_computed' } },
+      { tool_name: 'icsbgc', method: 'upstream:cassis@aacb854', metadata: { boundary_method: 'upstream:cassis@aacb854' } },
+      { tool_name: 'icsbgc', method: 'upstream:pyhmmer-PF05141@0.12.3', metadata: { boundary_method: 'not_computed' } },
+    ];
+    const basis = evidenceBasis(preds);
+    // Distinct tools by display name: what the consolidation counts for the tier (anchor-only ones included).
+    assert.deepStrictEqual(basis.tools, ['antiSMASH', 'FunBGCeX', 'SMIPS', 'ICSBGC']);
+    // icsBGC has one delimited row in this BGC, so it is not an anchor-only tool here; SMIPS only has anchors.
+    assert.deepStrictEqual(basis.anchorOnlyTools, ['SMIPS']);
+    assert.deepStrictEqual(basis.spanTools, ['antiSMASH', 'FunBGCeX', 'ICSBGC']);
+    assert.strictEqual(basis.allAnchorOnly, false);
+    const only = evidenceBasis([{ tool_name: 'icsbgc', metadata: { boundary_method: 'not_computed' } }]);
+    assert.strictEqual(only.allAnchorOnly, true);
+    assert.deepStrictEqual(only.spanTools, []);
+    assert.strictEqual(evidenceBasis([]).allAnchorOnly, false, 'no evidence is not "anchor-only"');
+    assert.strictEqual(evidenceBasis(undefined).tools.length, 0);
+    // The badge keeps the tier's count and adds the anchor-only share.
+    assert.match(badge, /const basis = evidenceBasis\(toolPredictions\);/);
+    assert.match(badge, /const count = basis\.tools\.length;/);
+    assert.match(badge, /anchor-only evidence: no boundary computed/);
+    assert.match(badge, /of \$\{count\} anchor-only: no boundary computed/);
+    assert.match(badge, /text-slate-700 dark:text-slate-300/);
+  });
+
+  it('flags a BGC whose whole span is anchor-only in the explorer grid and the dashboard table', () => {
+    for (const [name, code] of [['BgcDataGrid', grid], ['TopHitsTable', topHits]]) {
+      assert.match(code, /import \{ AnchorOnlyNote \} from '\.\.\/common\/AnchorOnlyNote';/, name);
+      assert.match(code, /<AnchorOnlyNote predictions=\{bgc\.tool_predictions\} \/>/, name);
+    }
+    // The dashboard's average size does not pass an anchor gene off as a cluster length either.
+    const kpi = read('components', 'dashboard', 'KpiBanner.tsx');
+    assert.match(kpi, /evidenceBasis\(b\.tool_predictions\)\.allAnchorOnly/);
+    assert.match(kpi, /Avg size: \$\{avgSizeKb\} kb\$\{anchorOnlyNote\}/);
+    assert.match(kpi, /is' : 's are'\} an anchor gene only/);
+    assert.match(note, /evidenceBasis\(predictions\)\.allAnchorOnly/);
+    assert.match(note, /title=\{ANCHOR_ONLY_TEXT\}/);
+    assert.match(note, /bg-amber-50 text-amber-900 border-amber-700 dark:bg-amber-950\/40 dark:text-amber-200 dark:border-amber-500/);
+    assert.match(note, /text-slate-700 dark:text-slate-300/);
+  });
+
+  // ---- (29b) one caption per tool score ---------------------------------------------------------------
+
+  it('heads the score column "Tool score" and captions each value by what its producer recorded', () => {
+    assert.match(matrix, /<th scope="col" className="pb-3 pl-3">Tool score<\/th>/);
+    assert.doesNotMatch(matrix, /Confidence Score|Rule-based/);
+    assert.match(matrix, /toolScoreView\(p\.tool_name, p\.score\)/);
+    assert.match(matrix, /toolScore\.label/);
+    assert.match(matrix, /Scores of different tools are\s+not comparable and are neither sorted nor coloured on one scale\./);
+    // One neutral colour for every tool's value: the old green read as "good" on any scale.
+    const cell = matrix.slice(matrix.indexOf('{toolScore.recorded ?'), matrix.indexOf('<td className="py-3">\n                    <div className="flex items-center gap-2.5">'));
+    assert.doesNotMatch(cell, /emerald|green/);
+    assert.match(cell, /text-slate-900 dark:text-slate-100/);
+    assert.match(cell, /text-slate-600 dark:text-slate-400/);
+    // No other view prints a tool's score under a shared heading.
+    assert.doesNotMatch(track, /Confidence Score|Rule-based/);
+  });
+
+  it('captions f-BGM\'s score a confidence and icsBGC\'s an HMM bit score, never the other way round', () => {
+    // Verification-only values.
+    const fbgm = toolScoreView('f-BGM', 0.99811);
+    assert.deepStrictEqual([fbgm.recorded, fbgm.value, fbgm.kind], [true, '0.998', 'confidence']);
+    assert.match(fbgm.label, /mean confidence/);
+    const ics = toolScoreView('icsbgc', 318.5702209472656);
+    assert.deepStrictEqual([ics.recorded, ics.value, ics.kind], [true, '318.6 bits', 'hmm_bit_score']);
+    assert.match(ics.label, /HMM bit score/);
+    assert.match(ics.label, /not a probability/);
+    assert.doesNotMatch(ics.label + ics.description, /confidence/i, 'an HMM bit score is not a confidence');
+    // A tool with no value says so, in the same words for every tool: never "Rule-based".
+    for (const tool of ['antiSMASH_8', 'FunBGCeX', 'CASSIS', 'SMIPS', 'CoreFinder', 'icsbgc', 'f-BGM']) {
+      for (const empty of [null, undefined, Number.NaN]) {
+        const view = toolScoreView(tool, empty);
+        assert.deepStrictEqual([view.recorded, view.value, view.label], [false, NO_SCORE_TEXT, '']);
+      }
+    }
+    assert.strictEqual(NO_SCORE_TEXT, 'none recorded');
+    // A value for a tool the table does not describe is shown as written, with no borrowed caption.
+    const stray = toolScoreView('SomeNewTool', 7.25);
+    assert.deepStrictEqual([stray.recorded, stray.value, stray.kind], [true, '7.25', 'unknown']);
+    assert.match(stray.label, /meaning not documented/);
+    const strayKnownNone = toolScoreView('CASSIS', 0.01);
+    assert.match(strayKnownNone.label, /meaning not documented/);
+    // Only f-BGM's caption may speak of confidence; the table names its source for every tool.
+    const confidenceTools = Object.entries(TOOL_SCORE_MEANING).filter(([, m]) => /confidence/i.test(m.label));
+    assert.deepStrictEqual(confidenceTools.map(([tool]) => tool), ['f-BGM']);
+    for (const [tool, meaning] of Object.entries(TOOL_SCORE_MEANING)) {
+      assert.ok(meaning.description.length > 20, `${tool} must say what its score is (or why it has none)`);
+    }
   });
 });

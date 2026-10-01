@@ -1,6 +1,7 @@
 import React from 'react';
-import { TIER_CONFIG, formatToolDisplayName } from '../../utils/colorScales';
+import { TIER_CONFIG } from '../../utils/colorScales';
 import { ToolEvidence } from '../../types/bgc';
+import { evidenceBasis } from '../../utils/boundaryProvenance';
 
 interface ConsensusBadgeProps {
   tier: string;
@@ -13,10 +14,12 @@ export const ConsensusBadge: React.FC<ConsensusBadgeProps> = ({
   toolPredictions = [],
 }) => {
   const cfg = TIER_CONFIG[tier] || TIER_CONFIG.Low;
-  const toolNames = Array.from(
-    new Set(toolPredictions.map((t) => formatToolDisplayName(t.tool_name)))
-  );
-  const count = toolNames.length;
+  // The tier counts distinct tools, anchor-only ones included (the consolidation does not tell them
+  // apart). The badge keeps that count and says how many of those tools only located a gene (T125).
+  const basis = evidenceBasis(toolPredictions);
+  const count = basis.tools.length;
+  const anchorOnly = basis.anchorOnlyTools.length;
+  const anchorOnlyTitle = `${basis.anchorOnlyTools.join(', ')}: anchor gene only, no cluster boundary computed. The tier counts distinct tools, these included.`;
 
   return (
     <div className="inline-block">
@@ -28,6 +31,16 @@ export const ConsensusBadge: React.FC<ConsensusBadgeProps> = ({
           {tier}
         </span>
       </span>
+      {anchorOnly > 0 && (
+        <span
+          className="mt-1 block max-w-[14rem] whitespace-normal text-caption text-slate-700 dark:text-slate-300"
+          title={anchorOnlyTitle}
+        >
+          {basis.allAnchorOnly
+            ? 'anchor-only evidence: no boundary computed'
+            : `${anchorOnly} of ${count} anchor-only: no boundary computed`}
+        </span>
+      )}
     </div>
   );
 };

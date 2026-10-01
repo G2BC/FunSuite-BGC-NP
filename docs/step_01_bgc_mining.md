@@ -547,7 +547,14 @@ the JSON boolean `icsbgc_skip_cassis`: with it the job verifies only the PF05141
 stack, gates the job, and the launcher blocks the start when `GET /api/tools/availability` reports that
 mode not ready (`icsbgc.delimit_ready` / `icsbgc.anchor_scan_ready`). The icsBGC progress card counts
 the loci of `<sample>_ics_summary.json` per `boundary_method`, and the Tool Consensus Matrix labels each
-evidence `Delimited` (with its `boundary_method`) or `Not computed` (the anchor gene alone).
+evidence `Delimited` (with its `boundary_method`) or `Not computed` (the anchor gene alone). The BGC
+Visualizer's Track 3 draws an anchor-only span as what it is (T125): a dashed marker on the anchor gene
+with a diamond and the words "anchor gene only", whose text alternative reads "anchor gene only: no
+cluster boundary computed", while a span the tool or `cassis.pl` computed stays a filled bar; the
+explorer grid and the dashboard table add `Anchor gene only` under the coordinates of a BGC whose every
+tool is anchor-only, and the consensus badge says how many of its counted tools are. The icsBGC score
+(`anchor_score`) is `pyhmmer`'s `Hit.score`, the PF05141 anchor's HMM bit score: the matrix shows it as
+`318.6 bits` under that caption, never as a confidence.
 `POST /api/pipeline/start` refuses any field that names a tool location or a server path
 (`smips_interproscan`, `interproscan_tsv`, `cassis_anchors_file`, `cassis_meme_bin_dir`,
 `icsbgc_meme_bin_dir`, ...): InterProScan, MEME and the perl environments come only from the server's

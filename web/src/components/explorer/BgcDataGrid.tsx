@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { ConsolidatedBGC } from '../../types/bgc';
 import { ConsensusBadge } from '../common/ConsensusBadge';
+import { AnchorOnlyNote } from '../common/AnchorOnlyNote';
 import { NearestCaptainCell } from '../common/NearestCaptainCell';
 import { BioactivityNotComputed } from '../bioactivity/BioactivityNotComputed';
 import { topBioactivityScore } from '../../utils/bioactivityScores';
@@ -195,6 +196,7 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                       <div className="text-slate-500 dark:text-slate-400">
                         {bgc.max_start.toLocaleString()} – {bgc.max_end.toLocaleString()} bp
                       </div>
+                      <AnchorOnlyNote predictions={bgc.tool_predictions} />
                     </td>
 
                     {/* Consensus Tier */}

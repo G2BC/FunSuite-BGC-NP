@@ -3,6 +3,7 @@ import { Layers, CheckCircle2, Dna, Compass } from 'lucide-react';
 import { useBgcData } from '../../context/BgcDataContext';
 import { OrganismPanel } from '../common/OrganismPanel';
 import { isNovelCandidate } from '../../utils/novelty';
+import { evidenceBasis } from '../../utils/boundaryProvenance';
 import { bigscapeCutoff, readBigscapeMetadata } from '../../utils/bigscapeNetwork';
 import {
   CAPTAIN_LABEL,
@@ -23,6 +24,11 @@ export const KpiBanner: React.FC = () => {
     totalBgcs > 0
       ? (bgcs.reduce((acc, b) => acc + Math.abs(b.max_end - b.max_start + 1), 0) / totalBgcs / 1000).toFixed(1)
       : '0.0';
+  // A BGC whose every tool recorded only an anchor gene has that gene as its "size" (T125): say so
+  // beside the average instead of letting it pass for the length of a cluster.
+  const anchorOnlyBgcs = bgcs.filter((b) => evidenceBasis(b.tool_predictions).allAnchorOnly).length;
+  const anchorOnlyNote =
+    anchorOnlyBgcs > 0 ? ` (${anchorOnlyBgcs} BGC${anchorOnlyBgcs === 1 ? ' is' : 's are'} an anchor gene only)` : '';
 
   // Multi-Tool Agreement Index: >= 3 tools
   const highAgreementCount = bgcs.filter((b) => {
@@ -60,7 +66,7 @@ export const KpiBanner: React.FC = () => {
     {
       label: 'Consolidated BGCs',
       value: totalBgcs.toLocaleString(),
-      subvalue: `Avg size: ${avgSizeKb} kb · ${uniqueScaffolds} scaffold${uniqueScaffolds !== 1 ? 's' : ''}`,
+      subvalue: `Avg size: ${avgSizeKb} kb${anchorOnlyNote} · ${uniqueScaffolds} scaffold${uniqueScaffolds !== 1 ? 's' : ''}`,
       icon: Layers,
       color: 'from-cyan-500/20 to-blue-500/20',
       border: 'border-cyan-500/30',

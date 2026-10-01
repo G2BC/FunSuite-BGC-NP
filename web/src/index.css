@@ -48,6 +48,14 @@
   outline-offset: 2px;
 }
 
+/*
+ * A focusable SVG shape draws its own two-tone ring (SvgFocusRing, T125); the box outline above would
+ * add a rectangle around the shape's bounding box on top of it. Class selector: it beats `:focus-visible`.
+ */
+.svg-own-focus-ring:focus-visible {
+  outline: none;
+}
+
 /* Accessibility Skip Link */
 .skip-link {
   position: absolute;

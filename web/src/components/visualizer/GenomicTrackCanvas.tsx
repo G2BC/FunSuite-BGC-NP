@@ -14,8 +14,12 @@ import {
   formatToolDisplayName,
 } from '../../utils/colorScales';
 import { formatBp, calculateTicks } from '../../utils/coordinateMath';
+import { ANCHOR_ONLY_TEXT, boundaryProvenance, boundarySentence, evidenceBasis } from '../../utils/boundaryProvenance';
+import { toolScoreView } from '../../utils/toolScores';
 import { useBgcData } from '../../context/BgcDataContext';
 import { ExportButton } from '../common/ExportButton';
+import { AnchorOnlyNote } from '../common/AnchorOnlyNote';
+import { SvgFocusRing } from '../common/SvgFocusRing';
 import {
   CAPTAIN_LABEL,
   ElementNotComputed,
@@ -45,12 +49,23 @@ interface GeneArrowProps {
   trackY: number;
   isSelected: boolean;
   isHovered: boolean;
+  /** Roving tabindex: 0 on the one gene that is the tab stop, -1 on the others. */
+  tabIndex: 0 | -1;
   onSelect: (gene: GeneFeature) => void;
   onHover: (gene: GeneFeature | null) => void;
+  /** Keyboard focus: shows the same popover a hover shows. */
+  onFocusGene: (gene: GeneFeature, element: SVGGElement) => void;
+  /** Left / Right / Home / End move the focus along the cluster instead of switching BGC. */
+  onNavigate: (gene: GeneFeature, key: string) => void;
+  registerRef: (locusTag: string, element: SVGGElement | null) => void;
 }
 
+// Keys a focused gene keeps for itself: the page-level handler of the canvas reads Left and Right as
+// previous and next BGC, and Space as reset zoom, so a gene stops them from reaching it.
+const GENE_KEYS = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
+
 const GeneArrow: React.FC<GeneArrowProps> = React.memo(
-  ({ gene, bpToX, trackY, isSelected, isHovered, onSelect, onHover }) => {
+  ({ gene, bpToX, trackY, isSelected, isHovered, tabIndex, onSelect, onHover, onFocusGene, onNavigate, registerRef }) => {
     const gx1 = bpToX(gene.start);
     const gx2 = bpToX(gene.end);
     const xLeft = Math.min(gx1, gx2);
@@ -76,15 +91,38 @@ const GeneArrow: React.FC<GeneArrowProps> = React.memo(
             y + arrowHeight
           } Z`;
 
+    const name = gene.gene_name || gene.locus_tag;
+    const label = `${name}, ${roleCol.label}, ${gene.product || 'uncharacterized protein'}, ${gene.start.toLocaleString()} to ${gene.end.toLocaleString()} bp, ${
+      gene.strand > 0 ? 'plus' : 'minus'
+    } strand`;
+
     return (
       <g
+        role="button"
+        tabIndex={tabIndex}
+        aria-label={label}
+        aria-current={isSelected ? 'true' : undefined}
+        ref={(el) => registerRef(gene.locus_tag, el)}
         onClick={(e) => {
           e.stopPropagation();
           onSelect(gene);
         }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            e.stopPropagation();
+            onSelect(gene);
+          } else if (GENE_KEYS.includes(e.key)) {
+            e.preventDefault();
+            e.stopPropagation();
+            onNavigate(gene, e.key);
+          }
+        }}
         onMouseEnter={() => onHover(gene)}
         onMouseLeave={() => onHover(null)}
-        className="cursor-pointer"
+        onFocus={(e) => onFocusGene(gene, e.currentTarget)}
+        onBlur={() => onHover(null)}
+        className="group cursor-pointer svg-own-focus-ring"
       >
         <path
           d={pathData}
@@ -94,6 +132,7 @@ const GeneArrow: React.FC<GeneArrowProps> = React.memo(
           className="transition-all duration-150 hover:brightness-110"
           filter={isSelected || isHovered ? 'drop-shadow(0 0 6px rgba(6,182,212,0.5))' : 'none'}
         />
+        <SvgFocusRing d={pathData} />
       </g>
     );
   }
@@ -154,10 +193,20 @@ interface ToolEvidenceTrackProps {
   trackStartY: number;
   rowHeight: number;
   barHeight: number;
+  canvasWidth: number;
 }
 
+const ANCHOR_LABEL = 'anchor gene only';
+// Width of ANCHOR_LABEL at the track's 13.33 px monospace face (about 8 px a character).
+const ANCHOR_LABEL_WIDTH = ANCHOR_LABEL.length * 8;
+
+// What a tool's span is, drawn as what it is (T125). A span the tool, or cassis.pl, computed is a
+// filled bar. A `not_computed` span is the anchor gene alone: a hollow dashed marker with a diamond
+// on the gene and the words "anchor gene only", never a bar a reader could take for cluster
+// borders. Every mark has a text alternative that says which it is, with the method label or the
+// anchor-only sentence, and the tool's own score under the caption of that tool (utils/toolScores).
 const ToolEvidenceTrack: React.FC<ToolEvidenceTrackProps> = React.memo(
-  ({ uniqueTools, toolPredictions, bpToX, trackStartY, rowHeight, barHeight }) => (
+  ({ uniqueTools, toolPredictions, bpToX, trackStartY, rowHeight, barHeight, canvasWidth }) => (
     <g>
       {uniqueTools.map((toolName, tIdx) => {
         const ty = trackStartY + tIdx * rowHeight + 6;
@@ -176,12 +225,61 @@ const ToolEvidenceTrack: React.FC<ToolEvidenceTrackProps> = React.memo(
               {toolName}
             </text>
             {preds.map((p, pIdx) => {
+              const provenance = boundaryProvenance(p);
+              const anchorOnly = provenance.kind === 'not_computed';
               const px1 = bpToX(p.start);
               const px2 = bpToX(p.end);
-              const pw = Math.max(4, px2 - px1);
+              const pw = Math.max(anchorOnly ? 10 : 4, px2 - px1);
+              const score = toolScoreView(p.tool_name, p.score);
+              const description = [
+                `${toolName} ${p.original_id}`,
+                p.raw_class ? `class ${p.raw_class}` : null,
+                `${p.start.toLocaleString()} to ${p.end.toLocaleString()} bp`,
+                boundarySentence(provenance, toolName),
+                anchorOnly && provenance.note ? provenance.note : null,
+                score.recorded ? `${score.label}: ${score.value}` : null,
+              ]
+                .filter((part): part is string => part !== null)
+                .join('; ');
+
+              if (anchorOnly) {
+                const cx = px1 + pw / 2;
+                const cy = ty + barHeight / 2;
+                const labelRight = px1 + pw + 8 + ANCHOR_LABEL_WIDTH <= canvasWidth;
+                return (
+                  <g key={pIdx} role="img" aria-label={description}>
+                    <title>{description}</title>
+                    <rect
+                      x={px1}
+                      y={ty}
+                      width={pw}
+                      height={barHeight}
+                      rx={3}
+                      fill={toolColor}
+                      fillOpacity={0.3}
+                      strokeWidth={1.5}
+                      strokeDasharray="4 3"
+                      className="stroke-slate-700 dark:stroke-slate-300"
+                    />
+                    <path
+                      d={`M ${cx} ${cy - 5} L ${cx + 5} ${cy} L ${cx} ${cy + 5} L ${cx - 5} ${cy} Z`}
+                      className="fill-slate-700 dark:fill-slate-300"
+                    />
+                    <text
+                      x={labelRight ? px1 + pw + 8 : px1 - 8}
+                      y={cy + 4}
+                      textAnchor={labelRight ? 'start' : 'end'}
+                      className="fill-slate-700 dark:fill-slate-300 font-mono text-xs pointer-events-none"
+                    >
+                      {ANCHOR_LABEL}
+                    </text>
+                  </g>
+                );
+              }
 
               return (
-                <g key={pIdx}>
+                <g key={pIdx} role="img" aria-label={description}>
+                  <title>{description}</title>
                   <rect
                     x={px1}
                     y={ty}
@@ -193,14 +291,14 @@ const ToolEvidenceTrack: React.FC<ToolEvidenceTrackProps> = React.memo(
                     stroke="#ffffff"
                     strokeWidth={1}
                   />
-                  {pw > 60 && (
+                  {pw > 60 && p.raw_class && (
                     <text
                       x={px1 + pw / 2}
                       y={ty + barHeight / 2 + 4}
                       textAnchor="middle"
                       className="fill-white font-mono text-xs font-semibold pointer-events-none"
                     >
-                      {p.raw_class} {p.score ? `(${p.score.toFixed(2)})` : ''}
+                      {p.raw_class}
                     </text>
                   )}
                 </g>
@@ -362,6 +460,40 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
   const [hoveredGene, setHoveredGene] = useState<GeneFeature | null>(null);
   const [mousePos, setMousePos] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
 
+  // Keyboard access to the gene arrows (T125): a roving tabindex (the selected gene, else the first,
+  // is the one tab stop) and Left / Right / Home / End along the cluster in coordinate order.
+  const geneOrder = useMemo(
+    () => [...bgc.genes].sort((a, b) => a.start - b.start || a.end - b.end),
+    [bgc.genes]
+  );
+  const geneRefs = useRef<Map<string, SVGGElement>>(new Map());
+  const registerGeneRef = useCallback((locusTag: string, element: SVGGElement | null) => {
+    if (element) geneRefs.current.set(locusTag, element);
+    else geneRefs.current.delete(locusTag);
+  }, []);
+  const tabStopTag =
+    selectedGene && geneOrder.some((g) => g.locus_tag === selectedGene.locus_tag)
+      ? selectedGene.locus_tag
+      : geneOrder[0]?.locus_tag;
+  const handleGeneNavigate = useCallback(
+    (gene: GeneFeature, key: string) => {
+      const index = geneOrder.findIndex((g) => g.locus_tag === gene.locus_tag);
+      if (index < 0) return;
+      const target =
+        key === 'ArrowRight' ? index + 1 : key === 'ArrowLeft' ? index - 1 : key === 'Home' ? 0 : geneOrder.length - 1;
+      const next = geneOrder[Math.max(0, Math.min(geneOrder.length - 1, target))];
+      geneRefs.current.get(next.locus_tag)?.focus();
+    },
+    [geneOrder]
+  );
+  // A focused gene shows the popover a hovered one shows, placed under the gene instead of the pointer.
+  const handleGeneFocus = useCallback((gene: GeneFeature, element: SVGGElement) => {
+    setHoveredGene(gene);
+    const box = canvasBoxRef.current?.getBoundingClientRect();
+    const rect = element.getBoundingClientRect();
+    if (box) setMousePos({ x: rect.left - box.left + rect.width / 2, y: rect.bottom - box.top });
+  }, []);
+
   // Reset viewport when BGC or standard viewport changes
   useEffect(() => {
     setViewport({ start: standardStart, end: standardEnd });
@@ -475,6 +607,12 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
     [bgc.tool_predictions]
   );
 
+  // Anchor-only evidence (T125): drawn as markers, and named in the legend only when present.
+  const hasAnchorOnlyEvidence = useMemo(
+    () => evidenceBasis(bgc.tool_predictions).anchorOnlyTools.length > 0,
+    [bgc.tool_predictions]
+  );
+
   const toolBarHeight = 16;
   const toolRowHeight = 24;
   const totalSvgHeight = toolTrackStartY + uniqueTools.length * toolRowHeight + 45;
@@ -515,6 +653,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
             {bgc.scaffold}:{bgc.max_start.toLocaleString()}–{bgc.max_end.toLocaleString()} bp (
             {formatBp(clusterSpan)}) • {bgc.genes.length} Genes
           </p>
+          <AnchorOnlyNote predictions={bgc.tool_predictions} />
         </div>
 
         {/* Action Buttons: Zoom, Reset, Export */}
@@ -566,6 +705,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
               { label: 'Resistance', color: '#ec4899' },
               { label: 'Unknown', color: '#64748b' },
               ...(captainsInView ? [{ label: CAPTAIN_LABEL, color: '#9333ea' }] : []),
+              ...(hasAnchorOnlyEvidence ? [{ label: `Dashed Track 3 marker: ${ANCHOR_ONLY_TEXT}`, color: '#334155' }] : []),
             ]}
           />
         </div>
@@ -683,8 +823,12 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
                 trackY={consensusTrackY}
                 isSelected={selectedGene?.locus_tag === gene.locus_tag}
                 isHovered={hoveredGene?.locus_tag === gene.locus_tag}
+                tabIndex={gene.locus_tag === tabStopTag ? 0 : -1}
                 onSelect={onSelectGene}
                 onHover={setHoveredGene}
+                onFocusGene={handleGeneFocus}
+                onNavigate={handleGeneNavigate}
+                registerRef={registerGeneRef}
               />
             ))}
           </g>
@@ -775,7 +919,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
             y={toolTrackStartY - 14}
             className="fill-cyan-700 dark:fill-cyan-400 font-bold text-xs uppercase tracking-wider"
           >
-            Track 3: Individual Tool Boundary Comparison ({uniqueTools.length} tools)
+            Track 3: Individual Tool Evidence ({uniqueTools.length} tools)
           </text>
           <line
             x1={10}
@@ -794,6 +938,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
             trackStartY={toolTrackStartY}
             rowHeight={toolRowHeight}
             barHeight={toolBarHeight}
+            canvasWidth={canvasWidth}
           />
         </svg>
 
@@ -892,6 +1037,25 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
               <span className="text-slate-700 dark:text-slate-300 text-xs font-medium">Candidate captain</span>
             </div>
           )}
+          {uniqueTools.length > 0 && (
+            <div className="flex items-center gap-1.5">
+              <span className="w-6 h-3.5 rounded-sm bg-slate-500 dark:bg-slate-400" aria-hidden="true" />
+              <span className="text-slate-700 dark:text-slate-300 text-xs font-medium">
+                Track 3 filled bar: the span the tool reported
+              </span>
+            </div>
+          )}
+          {hasAnchorOnlyEvidence && (
+            <div className="flex items-center gap-1.5">
+              <span
+                className="w-6 h-3.5 rounded-sm border-2 border-dashed border-slate-700 dark:border-slate-300 bg-slate-300/60 dark:bg-slate-600/60"
+                aria-hidden="true"
+              />
+              <span className="text-slate-700 dark:text-slate-300 text-xs font-medium">
+                Track 3 dashed marker: {ANCHOR_ONLY_TEXT}
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Keyboard navigation tip */}
@@ -908,6 +1072,9 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
           </span>
           <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-800 text-slate-700 dark:text-slate-300">
             ← / → Next
+          </span>
+          <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-800 text-slate-700 dark:text-slate-300">
+            On a gene: ← / → move, Enter select
           </span>
         </div>
       </div>
