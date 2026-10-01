@@ -52,7 +52,9 @@ Defines active tools to run across the four pipeline stages:
 - **`step3`**: Chemotaxonomy classification (`classify`).
 - **`step4`**: Bioactivity and ADMET scoring (`bioactivity`).
 
-Every name in these lists is verified by the Snakemake `onstart` pre-flight before any job runs: Steps 1, 3 and 4 by `preflight_check_tools` in the environment Snakemake runs in, Step 2 with the interpreter of the environment its rule runs in (below). Step names expand to the real tools they call (`structure` → Stachelhaus-NN matcher + RAIChU + BGC-MAP, `classify` → BGC-MAC, `bioactivity` → `pikachu-chem` + `rdkit` (T113: it counts the wildcard atoms of a SMILES), `consolidate` → `biopython` + `pydantic`); a tool is ready only with its binaries, packages and weights present, and an unknown name aborts the run. Nothing is downloaded or pip-installed at this stage: run `funsuite setup` first, and create the environments below.
+Every name in these lists is verified by the Snakemake `onstart` pre-flight before any job of a real run starts: Steps 1, 3 and 4 by `preflight_check_tools` in the environment Snakemake runs in, Step 2 with the interpreter of the environment its rule runs in (below). Step names expand to the real tools they call (`structure` → Stachelhaus-NN matcher + RAIChU + BGC-MAP, `classify` → BGC-MAC, `bioactivity` → `pikachu-chem` + `rdkit` (T113: it counts the wildcard atoms of a SMILES), `consolidate` → `biopython` + `pydantic`); a tool is ready only with its binaries, packages and weights present, and an unknown name aborts the run. Nothing is downloaded or pip-installed at this stage: run `funsuite setup` first, and create the environments below.
+
+**A dry run does not run this check.** Snakemake skips `onstart` with `-n` and with `--no-hooks`, so `snakemake -n` passes with a tool missing or with every `FUNSUITE_*` variable unset, and a shell that predates `funsuite setup` only finds out in a real run, which then stops at the gate before its first job. Run `funsuite setup --check-only` first, from the shell that will run Snakemake: it applies the same readiness check (`check_tool_health`) to every tool (`--tools a,b` to some), starts no job, downloads nothing and ends with `ACTION NEEDED` when that shell lacks the variables setup stored (`conda deactivate && conda activate funsuite-bgc-np`). What a dry run does fail on is what the workflow checks when it is parsed: the sample sheet (`samples`, above), the `containers:` entries (`use_container`, below), `corefinder` without `antismash` (below), `cassis` without anchor genes, and an unknown key in `consolidation:` or `timeouts:`.
 
 What the gate verifies beyond the names in the lists (T118), so that it checks what the run will do and no more:
 
@@ -96,6 +98,30 @@ Each name maps to a **wrapped** upstream tool, a **FunSuite heuristic** that sta
 | `step4_bioactivity_and_properties` (`bioactivity`) | heavy | ADMET-AI's `admet_predict` (torch/OpenMP pools; its `--num_workers` is data-loader processes, not compute threads, and is only forwarded when `funsuite admet-ai --num-workers` names it). Deep-PK is a REST call and PIKAChU takes none. |
 
 A rule is "heavy" when its tool can use every core, and gets `workflow.cores`; the only other class is FunBGCeX's single process. A rule that takes all the cores Snakemake was given leaves none to another rule, so the heavy rules of one run follow one another: a tool that scales badly wastes the cores it cannot use, and setting a lower `threads:` under two tool sections lets their rules run side by side. `workflow.cores` is the local `--cores`: with a cluster executor, set the `threads:` overrides to what a node gives one job.
+
+**Example: f-BGM beside FunBGCeX.** With `--cores 10` and no override, f-BGM asks for all ten cores, so FunBGCeX, which needs one, cannot start while f-BGM runs. Give f-BGM nine and the two fit the ten cores together:
+
+```yaml
+# config/config.yaml, or a copy of it passed with --configfile
+fbgm:
+  threads: 9   # f-BGM takes nine of the ten cores; FunBGCeX keeps its one
+```
+
+```bash
+# the plan, with your config/samples.tsv in place: the threads each rule gets (rule_cpus in workflow/rules/common.smk)
+snakemake -n -p --cores 10 --snakefile workflow/Snakefile --configfile config/config.yaml 2>&1 \
+  | grep -A8 -E '^rule (fbgm_mining|funbgcex_mining)' | grep -E '^rule|threads'
+# rule funbgcex_mining:      <- no threads line: Snakemake prints it only when it is not 1
+# rule fbgm_mining:
+#     threads: 9             <- 10 without the override
+
+# the run: --resources keeps the rules that run together within the host's memory
+# (mem_mb is in MB: use your host's RAM less what the system needs; 24000 suits a 32 GB host)
+snakemake --snakefile workflow/Snakefile --configfile config/config.yaml --cores 10 --use-conda \
+  --resources mem_mb=24000
+```
+
+`fbgm.mem_mb` and `funbgcex.mem_mb` are 8000 each in `config.yaml`, so `mem_mb=16000` or more lets both start together and a smaller value makes Snakemake run them one after the other. Every other rule still asks for all ten cores, so no other pair of rules overlaps. The two numbers above are what the dry run prints (checked on 2026-10-01 with Snakemake 9.27.0 and the integration sample); that Snakemake then starts the two together is its scheduler's core accounting (9 + 1 = 10) and was not run here.
 
 **Memory is the price.** More threads do not raise one job's memory peak (measured below), but every heavy rule declares the memory it needs (`mem_mb`, in each tool section), and `snakemake --resources mem_mb=<the host's RAM in MB>` keeps jobs that Snakemake would run side by side (a rule with a lower `threads:` override, or two samples) within it. The heavy rules of one run never overlap on their own (each takes every core), so the flag matters as soon as `threads:` overrides or several samples let rules overlap. BGC-MAC/BGC-MAP is the memory-hungry step. On the CPU upstream pads each ESM-2 batch of 32 proteins to its longest protein, and memory grows with the number of proteins times the square of that length, not with the threads (T85: 15 GB for 5 regions and 38 GB for a 30-BGC sample on a 32 GB Mac; the region behind it has a 3839-aa protein among 15, about 49 GB above the model). Since T112 the driver bounds it: upstream's batches are kept whenever each needs at most `FUNSUITE_BGC_MAC_MAP_ESM_MB` (default 8000 MB) above the model, and otherwise the region's proteins are sorted by length and packed into batches that fit (measured equal to upstream's embeddings up to float rounding, `docs/step_03_chemical_classification.md` §2.6). One driver process therefore peaks at about 15 to 16 GB whatever the region or the sample (measured below), and `step3.mem_mb` (16000) and `step2.mem_mb` (17000) in `config.yaml` declare those measured peaks. A host with less memory lowers the variable (a 16 GB machine: start near 2000; not measured), one with more raises it to keep upstream's batches; a protein that does not fit the limit even alone (about 6.2k aa at the default) is refused with a message naming it, and its region has no BGC-MAC/BGC-MAP value.
 
