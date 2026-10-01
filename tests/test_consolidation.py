@@ -67,6 +67,7 @@ from funsuite_bgc_np.consolidation import (
 from funsuite_bgc_np.consolidation.consolidator import CAPTAIN_PROXIMITY_METHOD
 from funsuite_bgc_np.consolidation.models import (
     BigscapeMetadata,
+    CaptainProximity,
     FunbgcsSimilarBgc,
     StarfishCaptain,
     is_funbgcs_accession,
@@ -180,7 +181,7 @@ class TestModels:
             consensus_tier="Low",
             max_start=1,
             max_end=10,
-            mobilome=MobilomeContext(is_starship_linked=False),
+            mobilome=MobilomeContext(),
             method=label,
             mibig_top_hit={"accession": "BGC0000001", "method": label},
         )
@@ -203,7 +204,7 @@ class TestModels:
                 consensus_tier="Low",
                 max_start=1,
                 max_end=10,
-                mobilome=MobilomeContext(is_starship_linked=False),
+                mobilome=MobilomeContext(),
                 mibig_top_hit={"accession": "BGC0000001", "method": label},
             )
 
@@ -253,15 +254,18 @@ class TestModels:
         assert len(gene.origins) == 1
 
     def test_mobilome_context(self):
-        mob = MobilomeContext(
-            is_starship_linked=True,
-            element_id="ship_01",
-            captain_gene="captain_01",
-            distance_to_bgc=1200,
-            tir_boundaries=(5000, 45000),
+        # T127: the context is a distance to a candidate captain and nothing else; a single-genome run
+        # delimits no element, so there is no field to say one is linked.
+        assert set(MobilomeContext.model_fields) == {"nearest_captain"}
+        assert MobilomeContext().nearest_captain is None
+        prox = CaptainProximity(
+            gene_id="cap_01",
+            contig="scaffold_1",
+            distance_bp=1200,
+            bgc_side="3prime",
+            method=CAPTAIN_PROXIMITY_METHOD,
         )
-        assert mob.is_starship_linked is True
-        assert mob.distance_to_bgc == 1200
+        assert MobilomeContext(nearest_captain=prox).model_dump()["nearest_captain"]["distance_bp"] == 1200
 
     def test_consolidated_bgc_and_report_serialization(self):
         bgc = ConsolidatedBGC(
@@ -289,7 +293,7 @@ class TestModels:
                     end=50000,
                 ),
             ],
-            mobilome=MobilomeContext(is_starship_linked=False),
+            mobilome=MobilomeContext(),
         )
         report = ConsolidatedSampleReport(
             sample_id="SAMPLE_A",
@@ -729,6 +733,21 @@ class TestParsers:
         assert tiers[110000] == "Low"
 
 
+#: The Starship element keys that every ``mobilome`` object of a report written before T127 holds, with the
+#: constants the retired producer always wrote (a single-genome run delimits no element). The model has no
+#: field for them any more; ``extra="ignore"`` lets such a report load. The TSV columns (two of them under the
+#: names ``starship_element`` and ``starship_distance``), the GFF3 attribute and the GenBank qualifiers carried
+#: the same constants.
+RETIRED_MOBILOME_KEYS = {
+    "is_starship_linked": False,
+    "element_id": None,
+    "captain_gene": None,
+    "distance_to_bgc": -1,
+    "tir_boundaries": None,
+}
+RETIRED_EXPORT_NAMES = {*RETIRED_MOBILOME_KEYS, "starship_element", "starship_distance", "starship_linked"}
+
+
 class TestStarfishCaptainReport:
     """Single-genome starfish records in the consolidated report (T77), from the real T31 fixture.
 
@@ -813,21 +832,14 @@ class TestStarfishCaptainReport:
 
         assert by_scaffold[self.NO_CAPTAIN[0]].mobilome.nearest_captain is None
         for bgc in report.bgcs:
-            mob = bgc.mobilome
-            assert mob.is_starship_linked is False
-            assert (mob.element_id, mob.captain_gene, mob.tir_boundaries, mob.distance_to_bgc) == (
-                None,
-                None,
-                None,
-                -1,
-            )
+            assert set(bgc.mobilome.model_dump()) == {"nearest_captain"}  # no element field (T127)
 
     def test_reports_written_before_the_field_existed_still_load(self):
         report = ConsolidatedSampleReport.model_validate(
             {"sample_id": "old", "created_at": "2026-01-01T00:00:00+00:00", "bgcs": []}
         )
         assert report.starfish_captains == []
-        assert MobilomeContext.model_validate({"is_starship_linked": False}).nearest_captain is None
+        assert MobilomeContext.model_validate({}).nearest_captain is None
 
     def test_reports_with_the_retired_element_list_still_load(self):
         # Reports written before T90 carry the always-empty Starship element list (and those of
@@ -848,6 +860,63 @@ class TestStarfishCaptainReport:
         assert set(dumped) == set(ConsolidatedSampleReport.model_fields)
         assert dumped["metadata"] == legacy["metadata"]  # free-form provenance is kept as written
         assert ConsolidatedSampleReport.model_validate(dumped).model_dump(mode="json") == dumped
+
+    def test_reports_with_the_retired_mobilome_element_keys_still_load(self, tmp_path):
+        """T127: a report written before the five constant element fields were removed still loads.
+
+        ``MobilomeContext`` ignores the keys, ``nearest_captain`` is read as written, and what is written
+        back (JSON, TSV, GFF3) no longer carries them.
+        """
+        captain = {
+            "gene_id": "AFUA_6G09800",
+            "captain_family": "tardis",
+            "contig": "NC_007199.1",
+            "distance_bp": 0,
+            "bgc_side": "overlaps",
+            "method": CAPTAIN_PROXIMITY_METHOD,
+        }
+
+        def old_bgc(index: int, mobilome: dict) -> dict:
+            return {
+                "consolidated_id": f"BGC_{index:03d}_NC_007199.1",
+                "scaffold": "NC_007199.1",
+                "consensus_class": "NRPS",
+                "consensus_tier": "Low",
+                "max_start": 9700 + index,
+                "max_end": 109000,
+                "mobilome": mobilome,
+                "tool_predictions": [
+                    {"tool_name": "antiSMASH_8", "original_id": "region001", "raw_class": "NRPS", "start": 9700, "end": 109000}
+                ],
+            }
+
+        old = {
+            "sample_id": "old",
+            "created_at": "2026-09-29T00:00:00+00:00",
+            "bgcs": [
+                old_bgc(1, {**RETIRED_MOBILOME_KEYS, "nearest_captain": captain}),
+                old_bgc(2, dict(RETIRED_MOBILOME_KEYS)),
+            ],
+            "starfish_captains": [],
+        }
+        report = ConsolidatedSampleReport.model_validate_json(json.dumps(old))
+        assert report == ConsolidatedSampleReport.model_validate(old)
+        near, none = (bgc.mobilome.nearest_captain for bgc in report.bgcs)
+        assert (near.gene_id, near.captain_family, near.distance_bp, near.bgc_side) == ("AFUA_6G09800", "tardis", 0, "overlaps")
+        assert none is None
+        assert set(MobilomeContext.model_fields) == {"nearest_captain"}
+
+        written = report.model_dump_json()
+        assert not [name for name in RETIRED_MOBILOME_KEYS if name in written]
+        assert [set(b["mobilome"]) for b in json.loads(written)["bgcs"]] == [{"nearest_captain"}] * 2
+        assert ConsolidatedSampleReport.model_validate_json(written) == report
+
+        engine = ConsolidationEngine()
+        engine._export_tsv(report, tmp_path / "old.tsv")
+        engine._export_gff3(report, tmp_path / "old.gff3")
+        for exported in (tmp_path / "old.tsv", tmp_path / "old.gff3"):
+            text = exported.read_text(encoding="utf-8")
+            assert not [name for name in RETIRED_EXPORT_NAMES if name in text], exported.name
 
     def test_parser_record_is_the_report_record(self):
         assert issubclass(RawStarfishCaptain, StarfishCaptain)
@@ -993,6 +1062,59 @@ class TestOneLocusOneScaffoldSpelling:
         assert {b["scaffold"] for b in raw["bgcs"]} == {self.RECORD}
         assert ConsolidatedSampleReport.model_validate(raw).model_dump(mode="json") == raw
 
+    #: ``fungi_bgc_consolidated.tsv``: 17 columns since T127 (it had 20: three constant element columns
+    #: stood between ``core_genes`` and ``cassis_refined_bounds``)
+    TSV_COLUMNS = [
+        "consolidated_id",
+        "organism",
+        "strain",
+        "scaffold",
+        "start",
+        "end",
+        "length_bp",
+        "consensus_class",
+        "consensus_tier",
+        "gcf_id",
+        "tool_count",
+        "tools",
+        "gene_count",
+        "core_genes",
+        "cassis_refined_bounds",
+        "top_mibig_hit",
+        "funbgcs_similar_bgc",
+    ]
+
+    def test_no_export_carries_a_starship_element_field(self, tmp_path):
+        """T127: the JSON, TSV, GFF3 and GenBank a run writes name none of the five retired element fields.
+
+        The BGC does have a nearest candidate captain (JSON only: the TSV, GFF3 and GenBank never carried
+        captains), so the absence is not a missing captain.
+        """
+        sample_dir = self._sample_dir(tmp_path, funbgcex_scaffold=self.RECORD)
+        report = consolidate_sample(
+            sample_dir=sample_dir,
+            assembly_path=self._assembly(tmp_path),
+            run_mibig_blast=False,
+            run_bigscape=False,
+        )
+        [bgc] = report.bgcs
+        assert bgc.mobilome.nearest_captain is not None
+
+        out = sample_dir / "consolidated"
+        raw = json.loads((out / "fungi_bgc_consolidated.json").read_text(encoding="utf-8"))
+        assert set(raw["bgcs"][0]["mobilome"]) == {"nearest_captain"}
+        assert ConsolidatedSampleReport.model_validate(raw).model_dump(mode="json") == raw
+
+        tsv_lines = (out / "fungi_bgc_consolidated.tsv").read_text(encoding="utf-8").splitlines()
+        assert tsv_lines[0].split("\t") == self.TSV_COLUMNS
+        assert len(tsv_lines) == 2 and len(tsv_lines[1].split("\t")) == len(self.TSV_COLUMNS)
+        for name in ("json", "tsv", "gff3", "gbk"):
+            text = (out / f"fungi_bgc_consolidated.{name}").read_text(encoding="utf-8")
+            assert not [word for word in RETIRED_EXPORT_NAMES if word in text], name
+        [exported] = list(SeqIO.parse(str(out / "fungi_bgc_consolidated.gbk"), "genbank"))
+        [region] = [f for f in exported.features if f.type == "region"]
+        assert not [key for key in region.qualifiers if key.startswith(("starship", "captain"))]
+
     def test_a_funbgcex_only_locus_has_no_mibig_hit_and_keeps_its_funbgcs_entry(self, tmp_path):
         """T134: without antiSMASH nothing sets a MIBiG hit, and FunBGCeX's entry is not one."""
         sample_dir = self._sample_dir(tmp_path, funbgcex_scaffold=self.RECORD)
@@ -1041,7 +1163,7 @@ class TestOneLocusOneScaffoldSpelling:
                     "consensus_tier": "Low",
                     "max_start": 9700,
                     "max_end": 109000,
-                    "mobilome": {"is_starship_linked": False},
+                    "mobilome": {},
                     "mibig_top_hit": {
                         "accession": "FBGC00058",
                         "description": "gliotoxin",
@@ -1091,7 +1213,7 @@ class TestOneLocusOneScaffoldSpelling:
                     "consensus_tier": "Low",
                     "max_start": 9700,
                     "max_end": 109000,
-                    "mobilome": {"is_starship_linked": False},
+                    "mobilome": {},
                     "tool_predictions": [
                         {"tool_name": "FunBGCeX", "original_id": "1", "raw_class": "NRPS", "start": 9700, "end": 109000}
                     ],
@@ -1103,7 +1225,7 @@ class TestOneLocusOneScaffoldSpelling:
                     "consensus_tier": "Low",
                     "max_start": 9538,
                     "max_end": 110042,
-                    "mobilome": {"is_starship_linked": False},
+                    "mobilome": {},
                     "tool_predictions": [
                         {"tool_name": "antiSMASH_8", "original_id": "region001", "raw_class": "NRPS", "start": 9538, "end": 110042}
                     ],
@@ -1542,11 +1664,13 @@ class TestGenbankExport:
                 ),
             ],
             mobilome=MobilomeContext(
-                is_starship_linked=True,
-                element_id="starship_01",
-                captain_gene="capt_01",
-                distance_to_bgc=500,
-                tir_boundaries=(10, 40),
+                nearest_captain=CaptainProximity(
+                    gene_id="capt_01",
+                    contig="scaffold_01",
+                    distance_bp=500,
+                    bgc_side="3prime",
+                    method=CAPTAIN_PROXIMITY_METHOD,
+                )
             ),
         )
 
@@ -1579,7 +1703,8 @@ class TestGenbankExport:
         reg = next(f for f in loaded_rec.features if f.type == "region")
         assert reg.qualifiers["product"] == ["PKS"]
         assert reg.qualifiers["consensus_tier"] == ["High"]
-        assert "starship_linked" in reg.qualifiers
+        # a captain is in the report only: the GenBank carries no Starship or captain qualifier (T127)
+        assert not [key for key in reg.qualifiers if key.startswith(("starship", "captain"))]
 
         # Check CDS enrichment
         loaded_cds = next(f for f in loaded_rec.features if f.type == "CDS")
@@ -1683,7 +1808,7 @@ class TestPostConsolidationCoreFinder:
                     end=800,
                 )
             ],
-            mobilome=MobilomeContext(is_starship_linked=False),
+            mobilome=MobilomeContext(),
         )
 
         export = export_cluster_genbanks(records_dict, [bgc], tmp_path)
@@ -1717,7 +1842,7 @@ class TestPostConsolidationCoreFinder:
             max_end=800,
             genes=genes or [GeneFeature(locus_tag="gene_01", start=1, end=300, strand=1)],
             tool_predictions=[ToolEvidence(tool_name="antiSMASH", original_id="r1", raw_class="T1PKS", start=1, end=800)],
-            mobilome=MobilomeContext(is_starship_linked=False),
+            mobilome=MobilomeContext(),
         )
 
     def test_missing_scaffold_yields_excluded_placeholder(self, tmp_path):
@@ -1794,7 +1919,7 @@ class TestPostConsolidationCoreFinder:
                     end=2000,
                 )
             ],
-            mobilome=MobilomeContext(is_starship_linked=False),
+            mobilome=MobilomeContext(),
         )
         report = ConsolidatedSampleReport(
             sample_id="SAMPLE_X",
@@ -1860,7 +1985,7 @@ class TestPostConsolidationCoreFinder:
             tool_predictions=[
                 ToolEvidence(tool_name="f-BGM", original_id="fbgm_01", raw_class="Other", start=100, end=2000)
             ],
-            mobilome=MobilomeContext(is_starship_linked=False),
+            mobilome=MobilomeContext(),
         )
         return ConsolidatedSampleReport(
             sample_id="SAMPLE_X",
@@ -2796,7 +2921,7 @@ def _slice_bgc(number: int, scaffold: str = "scaffold_1", start: int = 1, end: i
         consensus_tier="Medium",
         max_start=start,
         max_end=end,
-        mobilome=MobilomeContext(is_starship_linked=False),
+        mobilome=MobilomeContext(),
     )
 
 

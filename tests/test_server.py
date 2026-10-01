@@ -710,7 +710,7 @@ class TestEnrichmentAndEmptyServe:
                     "max_end": 50000,
                     "genes": [],
                     "tool_predictions": [],
-                    "mobilome": {"is_starship_linked": False, "distance_to_bgc": 0},
+                    "mobilome": {},
                 }
             ],
         }

@@ -35,6 +35,43 @@ const repoRoot = path.resolve(webDir, '..');
 // MethodLabel type in web/src/types/bgc.ts and docs/data_dictionary.md §0.
 const METHOD_LABEL_PATTERN = /^(?:upstream:[^\s@]+@\S+|funsuite-heuristic:\S+|not_computed)$/;
 
+// The five Starship element keys that `MobilomeContext` carried until T127. A single-genome run delimits
+// no element, so a producer could only write their constants; a report written before T127 still holds
+// them, and consolidation/models.py ignores them on load (extra="ignore").
+const RETIRED_MOBILOME_CONSTANTS = {
+  is_starship_linked: false,
+  element_id: null,
+  captain_gene: null,
+  distance_to_bgc: -1,
+  tir_boundaries: null,
+};
+const RETIRED_MOBILOME_KEYS = Object.keys(RETIRED_MOBILOME_CONSTANTS);
+
+// A mobilome object holds `nearest_captain` and, in a report written before T127, the retired keys with
+// the constants the old producer always wrote. Anything else is a field the contract does not declare.
+function assertMobilomeCarriesNoElement(mobilome, where) {
+  assert.ok(typeof mobilome === 'object' && mobilome !== null, `${where}.mobilome must be an object`);
+  for (const [key, value] of Object.entries(mobilome)) {
+    if (key === 'nearest_captain') continue;
+    assert.ok(key in RETIRED_MOBILOME_CONSTANTS, `${where}.mobilome.${key} is not a MobilomeContext field`);
+    assert.deepStrictEqual(value, RETIRED_MOBILOME_CONSTANTS[key], `${where}.mobilome.${key} must hold its retired constant`);
+  }
+}
+
+// Every non-test source of the web app (components, pages, context, services, utils, types).
+function webSourceFiles(dir) {
+  const out = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name !== 'tests') out.push(...webSourceFiles(full));
+    } else if (/\.(tsx?|mjs|css)$/.test(entry.name)) {
+      out.push(full);
+    }
+  }
+  return out;
+}
+
 function assertMethodLabel(value, where) {
   if (value === null || value === undefined) return;
   assert.strictEqual(typeof value, 'string', `${where}.method must be a string when present`);
@@ -169,8 +206,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       assert.ok(typeof bgc.consensus_class === 'string');
       assert.ok(Array.isArray(bgc.tool_predictions), 'tool_predictions must be array');
       assert.ok(bgc.tool_predictions.length > 0, 'Every BGC must have >= 1 tool prediction');
-      assert.ok(typeof bgc.mobilome === 'object', 'mobilome must be an object');
-      assert.strictEqual(typeof bgc.mobilome.is_starship_linked, 'boolean');
+      assert.ok(typeof bgc.mobilome === 'object' && bgc.mobilome !== null, 'mobilome must be an object');
 
       // Verify genes array
       assert.ok(Array.isArray(bgc.genes));
@@ -183,18 +219,14 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     }
   });
 
-  // T77: a report that carries `starfish_captains` comes from the single-genome scope, where no
-  // element, boundary or Starship link exists. Reports written before T77 (no such key) may still
-  // hold element links from the engine deleted in T17 and keep the older distance check.
-  it('should keep every element field empty in a single-genome report', { skip: skipReason }, () => {
+  // T127: the mobilome of a BGC is `nearest_captain` and nothing else. A report written before T127
+  // still holds five constant element keys (RETIRED_MOBILOME_KEYS); they are read by nothing, so they
+  // are tolerated here, but only with the values the retired producer always wrote.
+  it('should carry only nearest_captain in the mobilome, tolerating the retired constants of an older report', { skip: skipReason }, () => {
     const data = JSON.parse(fs.readFileSync(samplePath, 'utf-8'));
-    if (!('starfish_captains' in data)) return;
-    assert.ok(Array.isArray(data.starfish_captains), 'starfish_captains must be an array');
+    if ('starfish_captains' in data) assert.ok(Array.isArray(data.starfish_captains), 'starfish_captains must be an array');
     for (const bgc of data.bgcs) {
-      const mob = bgc.mobilome;
-      assert.strictEqual(mob.is_starship_linked, false, `${bgc.consolidated_id} must not be Starship-linked`);
-      assert.ok(mob.element_id === null || mob.element_id === undefined, `${bgc.consolidated_id}.element_id must be null`);
-      assert.ok(mob.tir_boundaries === null || mob.tir_boundaries === undefined, `${bgc.consolidated_id}.tir_boundaries must be null`);
+      assertMobilomeCarriesNoElement(bgc.mobilome, bgc.consolidated_id);
     }
   });
 
@@ -229,20 +261,45 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     }
   });
 
-  it('should correctly evaluate mobilome linkage constraints', { skip: skipReason }, () => {
-    const rawContent = fs.readFileSync(samplePath, 'utf-8');
-    const data = JSON.parse(rawContent);
-
-    for (const bgc of data.bgcs) {
-      if (bgc.mobilome.is_starship_linked) {
-        assert.ok(
-          bgc.mobilome.distance_to_bgc >= 0 && bgc.mobilome.distance_to_bgc <= 50000,
-          `Linked starship distance must be <= 50kb, got ${bgc.mobilome.distance_to_bgc}`
-        );
-        assert.ok(bgc.mobilome.element_id, 'Linked starship must have element_id');
-      } else {
-        assert.strictEqual(bgc.mobilome.distance_to_bgc, -1);
+  // T127: no type, document or source of the web carries the five retired element fields, and a report
+  // that still holds them (written before T127) needs none of them to be read.
+  it('should declare no element field in MobilomeContext and read none of the retired keys anywhere in the web', () => {
+    const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+    assert.deepStrictEqual(tsInterfaceFields(types, 'MobilomeContext'), ['nearest_captain']);
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+    const hits = [];
+    for (const [where, text] of [
+      ['web/src/types/bgc.ts', types],
+      ['docs/data_dictionary.md', dictionary],
+      ...webSourceFiles(path.join(webDir, 'src')).map((f) => [path.relative(repoRoot, f), fs.readFileSync(f, 'utf-8')]),
+    ]) {
+      for (const key of RETIRED_MOBILOME_KEYS) {
+        if (new RegExp(`\\b${key}\\b`).test(text)) hits.push(`${where} names ${key}`);
       }
+    }
+    assert.deepStrictEqual(hits, []);
+  });
+
+  it('should read a mobilome written before T127 (five constant element keys) and one written now alike', () => {
+    const legacy = {
+      ...RETIRED_MOBILOME_CONSTANTS,
+      nearest_captain: {
+        gene_id: 'AFUA_1G00100',
+        captain_family: null,
+        contig: 'chr1',
+        distance_bp: 0,
+        bgc_side: 'overlaps',
+        method: 'funsuite-heuristic:captain-proximity',
+      },
+    };
+    const { nearest_captain: nearest, ...retired } = legacy;
+    assert.deepStrictEqual(Object.keys(retired).sort(), [...RETIRED_MOBILOME_KEYS].sort());
+    const current = { nearest_captain: nearest };
+    for (const [where, mobilome] of [['legacy', legacy], ['current', current], ['no captain', {}], ['null captain', { nearest_captain: null }]]) {
+      assertMobilomeCarriesNoElement(mobilome, where);
+      // every reader of the views does exactly this (`bgc.mobilome?.nearest_captain ?? null`)
+      const read = mobilome?.nearest_captain ?? null;
+      assert.strictEqual(read === null ? null : read.gene_id, where === 'legacy' || where === 'current' ? 'AFUA_1G00100' : null);
     }
   });
 

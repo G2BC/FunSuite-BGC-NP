@@ -249,7 +249,7 @@ def test_step2_routes_ripp_cluster():
             tools_present=["antismash"],
             genes=[],
             tool_predictions=[],
-            mobilome=MobilomeContext(is_starship_linked=False),
+            mobilome=MobilomeContext(),
         )
 
         # 1. Test TractabilityGate eligibility
@@ -467,7 +467,7 @@ def _ripp_bgc() -> ConsolidatedBGC:
         consensus_class="RiPP",
         genes=[],
         tool_predictions=[],
-        mobilome=MobilomeContext(is_starship_linked=False),
+        mobilome=MobilomeContext(),
     )
 
 
