@@ -268,9 +268,11 @@ The merger groups candidates by the exact scaffold string, so every tool's name 
 
 ### 4.2 Agreement Tiers
 Each consensus cluster is assigned an agreement tier based on multi-tool consensus:
-- **High Tier**: Supported by $\ge 3$ distinct tools (highest confidence).
-- **Medium Tier**: Supported by exactly $2$ distinct tools.
+- **High Tier**: Supported by $\ge 4$ distinct tools (highest confidence).
+- **Medium Tier**: Supported by $2$ or $3$ distinct tools.
 - **Low Tier**: Detected by only $1$ tool (singleton / tool-specific candidate).
+
+The two limits are `consolidator.CONSENSUS_TIER_MIN_TOOLS` (`{"High": 4, "Medium": 2}`); no option changes them, and a web job records them with its other thresholds (below).
 
 ### 4.3 Mobilome: starfish candidate captains (single genome)
 
@@ -531,6 +533,8 @@ funsuite server
 # or specify results directory and port:
 funsuite server results/GCA_014839625.1 --port 8000
 ```
+
+The web launcher sets no threshold (decision 21, T126): a web job runs every tool on its documented default (`defaults.TOOL_DEFAULTS` and the constants each tool reads, as `funsuite mine` does when no flag is given) and records the values it ran with. They are logged once the pre-flight has passed (the `[parameters]` lines) and written into the dataset Step 1 produces as `metadata.parameters` of `results/<sample>/consolidated/fungi_bgc_consolidated.json` (`docs/data_dictionary.md` §1.C), before Step 2 starts. For another value, run `funsuite mine ... --bigscape-cutoff 0.5 --mibig-evalue 1e-10` (or Snakemake) and open the results with `funsuite view results`.
 
 In the web launcher, SMIPS and CASSIS (T70) are selectable when the server's own pre-flight passes
 (`GET /api/tools/availability`: `check_tool_health("cassis")`; for SMIPS both routes, the server's

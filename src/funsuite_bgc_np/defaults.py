@@ -7,7 +7,9 @@ the same values under the same section and key names (pinned by
 and the Snakemake adapters and rules pass a flag only when its config key is set, so they
 keep no copy of their own. The web runner passes none of these values, so it runs with the
 package's own signature defaults, which read this table too (T97; the same test proves it by
-importing the package against a table of sentinels).
+importing the package against a table of sentinels), and it records the values in force in the
+``metadata["parameters"]`` of its report (T126, decision 21; read from this table when the job
+starts, never a copy).
 
 This module imports nothing from the package, so any module can import it.
 """

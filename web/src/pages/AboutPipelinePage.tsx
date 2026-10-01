@@ -8,6 +8,7 @@ import {
   Search,
   BookOpen,
   Cpu,
+  SlidersHorizontal,
 } from 'lucide-react';
 
 type IntegrationStatus = 'wrapped' | 'heuristic' | 'not integrated';
@@ -433,6 +434,31 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
           </div>
         </div>
       </div>
+
+      {/* WEB RUNS SET NO THRESHOLD, AND EACH JOB RECORDS THE ONES IT USED (T126, decision 21) */}
+      <section aria-labelledby="web-thresholds-heading" className="space-y-4">
+        <h2
+          id="web-thresholds-heading"
+          className="text-xl font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2"
+        >
+          <SlidersHorizontal className="w-5 h-5 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
+          <span>Thresholds: the web app runs the documented defaults</span>
+        </h2>
+        <div className="p-6 rounded-2xl bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3 text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+          <p>
+            The launcher cannot set a threshold. Every web job runs each tool on its documented default: the BiG-SCAPE cutoff and classify mode, the MIBiG E-value, the consensus overlap and tier limits, the f-BGM, FunBGCeX, CASSIS and icsBGC cut-offs, and the Step 3 and Step 4 service settings. The launcher has no control for them and the server reads none from a request.
+          </p>
+          <p>
+            Each job says which values it used. The dataset a web job writes holds them in <code className="font-mono">metadata.parameters</code> of <code className="font-mono [overflow-wrap:anywhere]">results/&lt;sample&gt;/consolidated/fungi_bgc_consolidated.json</code> (also in the ZIP download), and the job log lists them after the pre-flight (the <code className="font-mono">[parameters]</code> lines). Results made by <code className="font-mono">funsuite mine</code> or Snakemake, and results written before this record existed, do not carry it: their thresholds are the command line and <code className="font-mono">config/config.yaml</code>.
+          </p>
+          <p>
+            To use another value, run the command line and open its results here:
+          </p>
+          <code className="block px-3 py-2 rounded-lg bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-800 font-mono text-caption text-slate-800 dark:text-slate-200 whitespace-pre-wrap [overflow-wrap:anywhere]">
+            funsuite mine data/genomes/&lt;sample&gt; --bigscape-cutoff 0.5 --mibig-evalue 1e-10 --output-dir results{'\n'}funsuite view results
+          </code>
+        </div>
+      </section>
 
       {/* INTERACTIVE TOOL MATRIX WITH SCIENTIFIC DOIS */}
       <div className="space-y-4 pt-4">

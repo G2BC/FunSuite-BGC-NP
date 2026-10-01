@@ -2571,3 +2571,52 @@ describe('Anchor-only evidence, tool scores and the GCF network are labelled and
     }
   });
 });
+
+describe('The About page says the web app sets no threshold and where each job records the ones it used (T126)', () => {
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const repoRoot = path.resolve(webDir, '..');
+  const about = read('pages/AboutPipelinePage.tsx');
+  const start = about.indexOf('<section aria-labelledby="web-thresholds-heading"');
+  const section = start >= 0 ? about.slice(start, about.indexOf('</section>', start)) : '';
+
+  it('is a labelled landmark, with a heading that names it and a decorative icon', () => {
+    assert.ok(start > 0, 'the About page must have the thresholds section');
+    assert.match(section, /<h2\s+id="web-thresholds-heading"/);
+    assert.match(section, /<SlidersHorizontal className="[^"]*" aria-hidden="true" \/>/);
+    assert.match(section, /Thresholds: the web app runs the documented defaults/);
+  });
+
+  it('says the web app cannot set thresholds, where a job records them and how to use other values', () => {
+    assert.match(section, /The launcher cannot set a threshold\./);
+    assert.match(section, /Every web job runs each tool on its documented default/);
+    assert.match(section, /metadata\.parameters/);
+    assert.match(section, /results\/&lt;sample&gt;\/consolidated\/fungi_bgc_consolidated\.json/);
+    assert.match(section, /\[parameters\]/);
+    // Results of the CLI, of Snakemake and from before the record do not have it, and the page says so.
+    assert.match(section, /do not carry it/);
+    assert.match(section, /funsuite mine data\/genomes\/&lt;sample&gt; --bigscape-cutoff 0\.5 --mibig-evalue 1e-10 --output-dir results/);
+    assert.match(section, /funsuite view results/);
+  });
+
+  it('names the key and the log marker the runner writes, and the command flags the CLI has', () => {
+    const runner = fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/server/pipeline_runner.py'), 'utf-8');
+    const cli = fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/cli.py'), 'utf-8');
+    assert.match(runner, /JOB_PARAMETERS_KEY = "parameters"/);
+    assert.match(runner, /job_manager\.append_log\(job_id, f"\[parameters\] \{line\}"\)/);
+    for (const flag of ['--bigscape-cutoff', '--mibig-evalue']) {
+      assert.ok(cli.includes(`"${flag}"`), `funsuite mine must take ${flag}, which the page tells the reader to use`);
+    }
+  });
+
+  it('keeps the launcher free of threshold controls: the start request and the form carry none', () => {
+    const api = read('services/api.ts');
+    const options = api.slice(api.indexOf('export interface PipelineStartOptions'), api.indexOf('\n}', api.indexOf('export interface PipelineStartOptions')));
+    assert.doesNotMatch(options, /cutoff|evalue|overlap|threshold|identity|min_|max_/i);
+    const home = read('pages/HomePage.tsx');
+    for (const tag of ['input', 'select', 'textarea']) {
+      for (const { attributes } of findOpeningTags(home, tag)) {
+        assert.doesNotMatch(attributes, /cutoff|evalue|e-value|threshold|overlap/i, `the launcher must not offer a threshold control: <${tag} ${attributes.slice(0, 80)}`);
+      }
+    }
+  });
+});

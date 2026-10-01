@@ -854,11 +854,53 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
         assert.ok(section.includes(`| \`${field}\` |`), `data dictionary ${entity} must document ${field}`);
       }
     }
-    assert.match(types, /export type ReportMetadata = JsonObject & \{ bigscape\?: BigscapeMetadata \| null \}/);
+    assert.match(types, /export type ReportMetadata = JsonObject & \{ bigscape\?: BigscapeMetadata \| null; parameters\?: JobParameters \| null \}/);
     assert.match(types, /\n {2}metadata\?: ReportMetadata;\n\}\n?$/, 'ConsolidatedSampleReport.metadata must be ReportMetadata');
     // The unused network shapes and the never-produced 'Singleton' sentinel are gone.
     for (const dead of ['GcfNode', 'GcfEdge', 'GcfNetworkData']) {
       assert.doesNotMatch(types, new RegExp(`\\b${dead}\\b`), `bgc.ts must not declare ${dead}`);
+    }
+  });
+
+  // T126: `metadata.parameters` is free-form on the Python side (a `dict`, written by the web runner only); the
+  // fields the report names are typed in bgc.ts and documented in §1.C, and nothing requires the key.
+  it('should type and document the thresholds a web job records, and not require them (T126)', () => {
+    const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+    const runner = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'server', 'pipeline_runner.py'), 'utf-8');
+
+    const fields = [...tsInterfaceFields(types, 'JobParameters')].sort();
+    assert.deepStrictEqual(fields, ['basis', 'cpus', 'source', 'step1', 'step2', 'step3', 'step4', 'tool_methods']);
+    const section = dictionarySection(dictionary, 'JobParameters');
+    for (const field of fields) {
+      assert.ok(section.includes(`| \`${field}\` |`), `data dictionary JobParameters must document ${field}`);
+    }
+    // The key is the one the runner writes, and the metadata row says which reports have it.
+    assert.match(runner, /JOB_PARAMETERS_KEY = "parameters"/);
+    assert.match(runner, /JOB_PARAMETERS_SOURCE = "funsuite-web"/);
+    assert.match(dictionary, /carries `metadata\.parameters`/);
+    assert.match(section, /do not write it/);
+    // Optional everywhere: a report without it (the CLI, Snakemake, before T126) is a valid ConsolidatedSampleReport.
+    assert.match(types, /parameters\?: JobParameters \| null/);
+    assert.doesNotMatch(types, /\n {2}parameters: JobParameters/);
+  });
+
+  it('should read the report as before whether or not it carries the thresholds record (T126)', { skip: skipReason }, () => {
+    const data = JSON.parse(fs.readFileSync(samplePath, 'utf-8'));
+    const parameters = data.metadata && data.metadata.parameters;
+    if (parameters === undefined || parameters === null) return; // a CLI or Snakemake report, or one from before T126
+    assert.strictEqual(parameters.source, 'funsuite-web');
+    assert.strictEqual(typeof parameters.basis, 'string');
+    assert.ok(Number.isInteger(parameters.cpus) && parameters.cpus >= 1);
+    for (const step of ['step1', 'step2', 'step3', 'step4']) {
+      assert.strictEqual(typeof parameters[step], 'object', `parameters.${step}`);
+    }
+    assert.strictEqual(typeof parameters.tool_methods, 'object');
+    // A completed BiG-SCAPE run says the same cutoff in both records.
+    const run = data.metadata.bigscape;
+    if (run && run.status === 'completed' && parameters.step1.bigscape && parameters.step1.bigscape.run) {
+      assert.strictEqual(parameters.step1.bigscape.cutoff, run.cutoff);
+      assert.strictEqual(parameters.step1.bigscape.classify, run.classify);
     }
   });
 
