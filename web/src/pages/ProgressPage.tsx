@@ -513,7 +513,12 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
           </div>
           <div className="min-w-0">
             <h3 className="text-sm font-bold text-rose-900 dark:text-rose-200">The pipeline failed</h3>
-            <p className="text-xs text-rose-900 dark:text-rose-200 mt-1 font-mono whitespace-pre-wrap break-words [overflow-wrap:anywhere] max-h-48 overflow-y-auto">
+            <p
+              role="region"
+              aria-label="Error message of the failed job (scrolls when long)"
+              tabIndex={0}
+              className="text-xs text-rose-900 dark:text-rose-200 mt-1 font-mono whitespace-pre-wrap break-words [overflow-wrap:anywhere] max-h-48 overflow-y-auto rounded-md focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+            >
               {activeJob.error_message}
             </p>
           </div>
@@ -814,7 +819,10 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
 
         <div
           ref={consoleRef}
-          className="p-4 font-mono text-xs text-slate-300 bg-black/40 h-80 overflow-y-auto space-y-1 scrollbar-thin scrollbar-thumb-slate-800"
+          role="region"
+          aria-label="Live pipeline execution logs (scrolls)"
+          tabIndex={0}
+          className="p-4 font-mono text-xs text-slate-300 bg-black/40 h-80 overflow-y-auto space-y-1 scrollbar-thin scrollbar-thumb-slate-800 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400 focus-visible:outline-none"
         >
           {logLines.length === 0 ? (
             <div className="text-slate-500 dark:text-slate-400 italic">No logs recorded yet. Waiting for tool progress...</div>

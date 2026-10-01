@@ -244,7 +244,12 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
             consequence={PARTIAL_STRUCTURE_CONSEQUENCE.step3}
           />
 
-          <div className="overflow-x-auto">
+          <div
+            role="region"
+            aria-label="Chemical classification of each predicted structure (scrolls sideways on a narrow screen)"
+            tabIndex={0}
+            className="overflow-x-auto focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+          >
             <table className="w-full text-left text-xs border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 uppercase text-caption tracking-wider">
@@ -343,7 +348,12 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
             consequence={`${PARTIAL_STRUCTURE_CONSEQUENCE.step4} Their cells read "Withheld", never 0.`}
           />
 
-          <div className="overflow-x-auto">
+          <div
+            role="region"
+            aria-label="Bioactivity properties of each predicted structure (scrolls sideways on a narrow screen)"
+            tabIndex={0}
+            className="overflow-x-auto focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+          >
             <table className="w-full text-left text-xs border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 uppercase text-caption tracking-wider">

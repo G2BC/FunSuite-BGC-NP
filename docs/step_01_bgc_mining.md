@@ -606,7 +606,11 @@ the loci of `<sample>_ics_summary.json` per `boundary_method`, and the Tool Cons
 evidence `Delimited` (with its `boundary_method`) or `Not computed` (the anchor gene alone). The BGC
 Visualizer's Track 3 draws an anchor-only span as what it is (T125): a dashed marker on the anchor gene
 with a diamond and the words "anchor gene only", whose text alternative reads "anchor gene only: no
-cluster boundary computed", while a span the tool or `cassis.pl` computed stays a filled bar; the
+cluster boundary computed", while a span the tool or `cassis.pl` computed stays a filled bar. The words
+sit at the marker's right or, when another mark of the row is in the way, at its left (T158,
+`web/src/utils/trackLabels.ts`): a label never covers another mark of the row, another label or the tool's
+name, and a marker with no room on either side (two markers a few pixels apart) is drawn without them, its
+text alternative and the legend line still saying what it is; the
 explorer grid and the dashboard table add `Anchor gene only` under the coordinates of a BGC whose every
 tool is anchor-only, and the consensus badge says how many of its counted tools are. The icsBGC score
 (`anchor_score`) is `pyhmmer`'s `Hit.score`, the PF05141 anchor's HMM bit score: the matrix shows it as

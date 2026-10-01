@@ -153,7 +153,7 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
                         <button
                           type="button"
                           aria-expanded={isExpanded}
-                          aria-label={`Toggle ${alts.length} alternative substrates for ${dom.domain_id}`}
+                          aria-label={`${alts.length} Alts: toggle the alternative substrates for ${dom.domain_id}`}
                           onClick={(e) => toggleExpand(dom.domain_id, e)}
                           className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-caption font-semibold bg-slate-100 dark:bg-dark-800 hover:bg-slate-200 dark:hover:bg-dark-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"
                         >
