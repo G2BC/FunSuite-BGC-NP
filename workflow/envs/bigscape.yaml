@@ -1,10 +1,11 @@
 # The dedicated BiG-SCAPE environment (conda env `funsuite-bigscape`) and the environment of
 # the `bigscape_clustering` rule. BiG-SCAPE exists nowhere else: the root environment.yml does
-# not carry it. FunSuite runs BiG-SCAPE 2 as `python -m big_scape cluster` with this env's
-# interpreter: inside it (the rule), or from any funsuite environment (`funsuite bigscape`, the
-# pre-consolidation run of `funsuite consolidate` / `bgc_consolidation`) through
-# FUNSUITE_BIGSCAPE_ENV, which `funsuite setup` stores after creating it. Only the base funsuite
-# package is needed (no extras). bigscape is pinned: FunSuite parses the 2.0.3 output layout,
+# not carry it. FunSuite runs BiG-SCAPE 2 as `python -c <launcher> cluster ...` with this env's
+# interpreter, the launcher being `numpy.random.seed(0)` followed by upstream's own `__main__`
+# (`bigscape.BIGSCAPE_LAUNCHER`, T135): inside it (the rule), or from any funsuite environment
+# (`funsuite bigscape`, the pre-consolidation run of `funsuite consolidate` / `bgc_consolidation`)
+# through FUNSUITE_BIGSCAPE_ENV, which `funsuite setup` stores after creating it. Only the base
+# funsuite package is needed (no extras). bigscape is pinned: FunSuite parses the 2.0.3 output layout,
 # and big-scape 2.0.3 itself requires Python >= 3.11. Its Pfam-A.hmm is the one of the antiSMASH
 # databases (third_party/antismash/databases), pressed by `funsuite setup`.
 # sqlalchemy is pinned to 2.0.2, the version BiG-SCAPE's own environment.yml declares at tag
@@ -13,6 +14,16 @@
 # resolves SQLAlchemy 2.1, where every run fails at start: `DB.init_run` passes a compiled
 # `insert(...).compile()` to `Connection.execute` -> `sqlalchemy.exc.ObjectNotExecutableError:
 # Not an executable object: StrSQLCompiler`. With the pin the solver picks Python 3.11, upstream's.
+# The numeric stack is pinned to the versions every measurement of BiG-SCAPE 2.0.3 in this project ran
+# with (T111, T135): numpy=2.4.6, scikit-learn=1.9.1, scipy=1.17.1, pyhmmer=0.12.3. The bioconda recipe
+# (recipes/bigscape/meta.yaml, 2.0.3) leaves numpy, scikit-learn and scipy unpinned and asks pyhmmer
+# >=0.12.0, so these are allowed; BiG-SCAPE's own environment.yml at v2.0.3 pins older ones (numpy
+# 1.26.0, scikit-learn 1.3.1, scipy 1.11.3, pyhmmer 0.12.0), which FunSuite has not measured. What the
+# pins protect: BiG-SCAPE's families come from scikit-learn's AffinityPropagation, whose tie-breaking
+# noise is drawn from numpy's global generator, and FunSuite seeds that generator in its launcher, so
+# the partition one seed selects is a property of this scikit-learn and this numpy, not of BiG-SCAPE
+# alone; pyhmmer sets the domain hits (BiG-SCAPE warns about versions older than 0.8.2, an env_start
+# offset that changes the DSS).
 # `-e ../..` installs the funsuite package (editable) from the repository root. conda runs
 # the pip section from this file's directory (workflow/envs/) and Snakemake copies the file
 # into <workdir>/.snakemake/conda/ before creating the env, so both resolve to the root.
@@ -27,7 +38,10 @@ dependencies:
   - sqlalchemy=2.0.2
   - hmmer>=3.4
   - biopython>=1.78,<1.82
-  - numpy>=1.26
+  - numpy=2.4.6
+  - scikit-learn=1.9.1
+  - scipy=1.17.1
+  - pyhmmer=0.12.3
   - pandas>=2.0
   - pip
   - pip:

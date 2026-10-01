@@ -754,8 +754,9 @@ def check_tool_health(tool_name: str, *, host_only: bool = False) -> dict[str, A
                 status["errors"].append(problem)
 
     elif name == "bigscape":
-        # What the run needs: `python -m big_scape` 2.x in the BiG-SCAPE environment
-        # (FUNSUITE_BIGSCAPE_ENV, else this one); a `bigscape` executable elsewhere does not count.
+        # What the run needs: `big_scape` 2.x importable by the BiG-SCAPE environment's interpreter
+        # (FUNSUITE_BIGSCAPE_ENV, else this one), which runs it through the seeding launcher (T135);
+        # a `bigscape` executable elsewhere does not count.
         from .bigscape import bigscape_runtime_problem
 
         runtime_problem = bigscape_runtime_problem()
