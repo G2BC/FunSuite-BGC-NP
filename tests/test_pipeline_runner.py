@@ -783,16 +783,20 @@ def test_step2_runs_funsuite_structure_with_the_raichu_env_interpreter(step2_job
                 "1 of the 2 A domain(s) antiSMASH left unassigned called from the reference table "
                 "(3 A domain(s) in Tier A BGCs)"
             ),
-            "",
+            # The reference-table TSV was not written by this stand-in: the card names the report.
+            str(report_json),
         ),
-        "ripp": ("completed", "0 of 1 RiPP BGC(s) searched gave a core peptide hypothesis", ""),
+        "ripp": ("completed", "0 of 1 RiPP BGC(s) searched gave a core peptide hypothesis", str(report_json)),
         "raichu": (
             "completed",
             "1 SMILES and 1 product SVG(s) for 2 Tier A BGC(s)",
             str(sample_dir / "structures" / "raichu"),
         ),
-        "bgcmap": ("completed", "1 of 1 structure(s) scored", ""),
+        "bgcmap": ("completed", "1 of 1 structure(s) scored", str(report_json)),
     }
+    # The five cards ran as ONE process: none carries a duration of its own (T122); the stage has it.
+    assert {job.tools[t].duration for t in pipeline_runner.STEP2_TOOL_CARDS} == {""}
+    assert {1, 2} <= set(job.step_durations), "Step 1 and Step 2 finished, so each has its own time"
 
 
 def test_a_failing_step2_fails_the_job_with_its_output(step2_job, tmp_path, monkeypatch):
@@ -1004,6 +1008,128 @@ def test_step2_cards_are_the_job_manager_step2_stages():
     assert set(pipeline_runner.STEP2_TOOL_CARDS) == set(step2)
     assert step2["stachelhaus_nn"].startswith("Stachelhaus-NN")
     assert "maspr" not in {t["id"] for t in ALL_PIPELINE_TOOLS}
+
+
+def test_every_card_that_ran_names_a_file_or_folder_the_runner_wrote():
+    """T122: the artifact of a finished card is a real path (the stage's report, or the tool's own
+    output), never an invented name. The Step 3 and 4 cards that call one in-process step all
+    point at that step's report; bypassed cards name nothing."""
+    jm = JobManager()
+    jm.create_job(job_id="j", sample_name=SAMPLE, input_path="in", output_dir="out")
+    step3, step4 = Path("results/S/classification/step3_classification.json"), Path("results/S/bioactivity/step4.json")
+    meta3 = {
+        "npclassifier_unique_smiles": 2, "npclassifier_classified": 2, "npclassifier_warnings": [],
+        "classyfire_unique_smiles": 2, "classyfire_classified": 0, "classyfire_warnings": [{"x": 1}],
+    }
+    pipeline_runner._report_npclassifier_status(jm, "j", meta3, step3)
+    pipeline_runner._report_classyfire_status(jm, "j", meta3, step3)
+    pipeline_runner._report_admet_ai_status(
+        jm, "j", {"admet_ai": {"enabled": True, "smiles_submitted": 2, "smiles_predicted": 2, "version": "2.0"}}, step4
+    )
+    tools = jm.get_job("j").tools
+    assert (tools["npclassifier"].status, tools["npclassifier"].output_artifact) == ("completed", str(step3))
+    assert (tools["classyfire"].status, tools["classyfire"].output_artifact) == ("failed", str(step3))
+    # ADMET-AI's own CSV when the report names one, else the report that holds the profiles.
+    assert tools["admet_ai"].output_artifact == str(step4)
+    pipeline_runner._report_admet_ai_status(
+        jm,
+        "j",
+        {"admet_ai": {"enabled": True, "smiles_submitted": 1, "smiles_predicted": 1, "output_csv": "bio/admet_ai/p.csv"}},
+        step4,
+    )
+    assert tools["admet_ai"].output_artifact == "bio/admet_ai/p.csv"
+    # A card of a tool that did not run has no artifact.
+    pipeline_runner._report_npclassifier_status(jm, "j", {"npclassifier_skipped": True}, step3)
+    assert jm.get_job("j").tools["npclassifier"].status == "bypassed"
+
+
+def test_cards_of_what_the_job_will_not_run_are_bypassed_before_step1_starts(worker, monkeypatch):
+    """T122: a card of a tool that is not selected, a skipped search or an opt-in tool that was not
+    asked for says so from the start, instead of waiting as "pending" for the end of its stage; the
+    tool that is running is `running`, and the ones that will run later stay `pending`."""
+    run, _results = worker
+    seen: dict[str, tuple[str, str]] = {}
+
+    def look(self, genome, output_dir, **kwargs):
+        job = kwargs["reporter"].job_manager.get_job(JOB_ID)
+        seen.update({t: (card.status, card.log_snippet) for t, card in job.tools.items()})
+        Path(output_dir).mkdir(parents=True, exist_ok=True)
+        return Path(output_dir)
+
+    monkeypatch.setattr(AntiSMASHTool, "run", look)
+    run()  # the default launcher run: antiSMASH only, CoreFinder skipped, nothing opt-in
+    assert seen["antismash"][0] == "running"
+    for tool in ("fbgm", "funbgcex", "smips", "cassis", "starfish", "icsbgc"):
+        assert seen[tool] == ("bypassed", f"{tool} not selected"), tool
+    assert seen["corefinder"] == ("bypassed", "CoreFinder skipped (optional tool)")
+    assert seen["chamois"] == ("bypassed", pipeline_runner.CHAMOIS_NOT_REQUESTED)
+    assert seen["deeppk"] == ("bypassed", pipeline_runner.DEEPPK_NOT_REQUESTED)
+    # What will run later waits: pending, not running.
+    for tool in ("consensus", "bigscape", "tractability", "bgcmac", "pikachu"):
+        assert seen[tool][0] == "pending", tool
+
+
+def test_an_opt_in_tool_that_was_asked_for_is_not_bypassed_up_front(worker, monkeypatch):
+    run, _results = worker
+    seen: dict[str, str] = {}
+
+    def look(self, genome, output_dir, **kwargs):
+        job = kwargs["reporter"].job_manager.get_job(JOB_ID)
+        seen.update({t: card.status for t, card in job.tools.items()})
+        Path(output_dir).mkdir(parents=True, exist_ok=True)
+        return Path(output_dir)
+
+    monkeypatch.setattr(AntiSMASHTool, "run", look)
+    run(chamois=True, deeppk=True, skip_bigscape=True)
+    assert seen["chamois"] == "pending" and seen["deeppk"] == "pending"
+    assert seen["bigscape"] == "bypassed"
+
+
+def test_a_mining_card_keeps_the_time_its_own_tool_run_gave_it(worker, monkeypatch):
+    """T122: every mining tool used to be marked running at once and re-marked completed at the end
+    of Step 1, so each card showed the whole of Step 1 as its own time. Now the card is timed by its
+    tool's own start and end, and the runner's closing update of the card leaves that time alone."""
+    run, _results = worker
+
+    def timed(self, genome, output_dir, **kwargs):
+        card = kwargs["reporter"].job_manager.get_job(JOB_ID).tools["antismash"]
+        assert card.status == "running" and card.start_time is not None
+        card.start_time -= 100  # this tool has been running for 100 s
+        Path(output_dir).mkdir(parents=True, exist_ok=True)
+        return Path(output_dir)
+
+    monkeypatch.setattr(AntiSMASHTool, "run", timed)
+    job = run()
+    assert job.tools["antismash"].status == "completed"
+    assert job.tools["antismash"].duration == "1m 40s"
+    # The stage has its own time too, from the same clock.
+    assert "1" in {str(step) for step in job.step_durations}
+
+
+def test_a_mining_card_shows_its_output_on_its_own_line_not_inside_the_summary(tmp_path):
+    """T122: the reporter hands the tool's output path to the card as its artifact; the summary
+    line is the plain "<tool> completed", which does not repeat the path."""
+    jm = JobManager()
+    jm.create_job(job_id="j", sample_name=SAMPLE, input_path="in", output_dir="out")
+    reporter = pipeline_runner.JobPipelineReporter("j", jm, log_root=tmp_path / "logs")
+    reporter.start_tool(1, 1, 2, f"ANTISMASH ({SAMPLE})")
+    assert jm.get_job("j").tools["antismash"].status == "running"
+    reporter.complete_tool(1, 1, 2, f"ANTISMASH ({SAMPLE})", details=str(tmp_path / "antismash"))
+    card = jm.get_job("j").tools["antismash"]
+    assert (card.status, card.log_snippet, card.output_artifact) == (
+        "completed",
+        f"ANTISMASH ({SAMPLE}) completed",
+        str(tmp_path / "antismash"),
+    )
+
+
+def test_a_sample_named_like_a_tool_does_not_move_other_tools_to_that_tools_card():
+    """T122: the reporter reads a tool's label, not the "(sample)" suffix that follows it."""
+    reporter = pipeline_runner.JobPipelineReporter.__new__(pipeline_runner.JobPipelineReporter)
+    assert reporter._map_tool_id("FBGM (antismash_test)") == "fbgm"
+    assert reporter._map_tool_id("FUNBGCEX (cassis_run)") == "funbgcex"
+    assert reporter._map_tool_id("STARFISH (smips_1)") == "starfish"
+    assert reporter._map_tool_id("ANTISMASH (physics)") == "antismash"
 
 
 def test_runner_file_names_are_the_snakemake_rule_paths():

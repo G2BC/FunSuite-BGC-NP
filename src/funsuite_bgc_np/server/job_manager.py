@@ -48,7 +48,7 @@ ALL_PIPELINE_TOOLS = [
     # CHAMOIS (T51, opt-in since T101): ChemOnt classes predicted from the genes of each region
     # GenBank by the upstream `chamois predict --cds`, run locally; its card is `bypassed`
     # ("not requested") unless the launcher's box was ticked (no card may claim it ran, T11).
-    {"id": "chamois", "name": "CHAMOIS (ChemOnt classes from the BGC genes, local; optional)", "step": 3, "stageName": "Step 3: Chemical Classification"},
+    {"id": "chamois", "name": "CHAMOIS (ChemOnt classes from the BGC genes, local; optional)", "step": 3, "stageName": "Step 3: Chemical Classification", "optIn": True},
     # Step 4: PIKAChU (molecular weight from the predicted SMILES) and ADMET-AI (T40: the upstream
     # admet_predict command, RDKit physicochemical block + TDC ADMET endpoints per unique SMILES).
     # Deep-PK (T91, opt-in since T95) sends the SMILES to an external server, so its card is
@@ -56,8 +56,51 @@ ALL_PIPELINE_TOOLS = [
     # when it did not (T11).
     {"id": "pikachu", "name": "PIKAChU (molecular weight from SMILES)", "step": 4, "stageName": "Step 4: Bioactivity & Properties"},
     {"id": "admet_ai", "name": "ADMET-AI (physicochemical & ADMET endpoints from SMILES)", "step": 4, "stageName": "Step 4: Bioactivity & Properties"},
-    {"id": "deeppk", "name": "Deep-PK (pharmacokinetics & toxicity, external server; optional)", "step": 4, "stageName": "Step 4: Bioactivity & Properties"},
+    {"id": "deeppk", "name": "Deep-PK (pharmacokinetics & toxicity, external server; optional)", "step": 4, "stageName": "Step 4: Bioactivity & Properties", "optIn": True},
 ]
+
+
+#: The four stages of a web job, as the progress page names them (T122: the page keeps no list of
+#: its own). ``alsoRuns`` names what the stage runs without a card of its own, so the stage's
+#: description is everything the runner runs: the tools of ``ALL_PIPELINE_TOOLS`` plus these.
+PIPELINE_STEPS = [
+    {
+        "step": 1,
+        "title": "BGC Mining & Mobilome",
+        "badge": "Step 1",
+        "alsoRuns": ["MIBiG DIAMOND search (KnownClusterBlast scoring)"],
+    },
+    {"step": 2, "title": "Chemical Structure Prediction", "badge": "Step 2", "alsoRuns": []},
+    {
+        "step": 3,
+        "title": "Chemical Classification",
+        "badge": "Step 3",
+        "alsoRuns": ["MIBiG-hit class", "FunSuite rule class"],
+    },
+    {"step": 4, "title": "Bioactivity & Properties", "badge": "Step 4", "alsoRuns": []},
+]
+
+#: Stages that run as ONE process or call (Step 2: ``funsuite structure``; Steps 3 and 4: one
+#: ``process_sample`` call each). Their cards start and end together, so a card's own duration
+#: would be the stage's, repeated on every card: they get none, and ``Job.step_durations`` carries
+#: the stage's. Step 1 runs its mining tools one after another and each one is timed.
+STAGE_TIMED_STEPS = frozenset({2, 3, 4})
+
+
+def pipeline_catalogue() -> dict[str, Any]:
+    """The cards and stages every web job has, for ``GET /api/pipeline/tools``: what the progress
+    page shows before a job exists, from the list the job itself is built from."""
+    return {
+        "tools": [dict(tool) for tool in ALL_PIPELINE_TOOLS],
+        "steps": [{**step, "alsoRuns": list(step["alsoRuns"])} for step in PIPELINE_STEPS],
+    }
+
+
+def format_elapsed(seconds: float) -> str:
+    """``"7s"`` or ``"3m 07s"`` for a span of ``seconds`` (at least one second)."""
+    elapsed = max(1, int(seconds))
+    m, s = divmod(elapsed, 60)
+    return f"{m}m {s:02d}s" if m > 0 else f"{s}s"
 
 
 @dataclass
@@ -71,6 +114,7 @@ class ToolState:
     output_artifact: str = ""
     log_snippet: str = ""
     start_time: float | None = None
+    opt_in: bool = False
 
 
 @dataclass
@@ -96,6 +140,16 @@ class Job:
     #: reach the dataset is not "completed with warnings": it is ``failed`` with the reason.
     warnings: list[str] = field(default_factory=list)
     cancel_requested: bool = False
+    #: When each stage began (epoch seconds) and how long each finished stage took (T122): the
+    #: stage's own time, for the stages whose cards share one process (``STAGE_TIMED_STEPS``).
+    step_started: dict[int, float] = field(default_factory=dict)
+    step_durations: dict[int, str] = field(default_factory=dict)
+
+    def close_step(self, now: float) -> None:
+        """End the timing of the current stage at ``now`` (once: a stage already closed keeps its time)."""
+        started = self.step_started.get(self.current_step)
+        if started is not None and self.current_step not in self.step_durations:
+            self.step_durations[self.current_step] = format_elapsed(now - started)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -111,6 +165,7 @@ class Job:
             "error_message": self.error_message,
             "results_path": self.results_path,
             "warnings": list(self.warnings),
+            "step_durations": {str(step): text for step, text in sorted(self.step_durations.items())},
             "tools": [
                 {
                     "id": t.id,
@@ -121,6 +176,7 @@ class Job:
                     "duration": t.duration,
                     "outputArtifact": t.output_artifact,
                     "logSnippet": t.log_snippet,
+                    "optIn": t.opt_in,
                 }
                 for t in self.tools.values()
             ],
@@ -152,6 +208,7 @@ class JobManager:
                     step=t["step"],
                     stageName=t["stageName"],
                     status="pending",
+                    opt_in=bool(t.get("optIn", False)),
                 )
                 for t in ALL_PIPELINE_TOOLS
             }
@@ -186,6 +243,7 @@ class JobManager:
                 job.status = "running"
                 job.start_time = time.time()
                 job.current_step = 1
+                job.step_started[1] = job.start_time
                 job.progress_percent = 5
                 self.append_log_unlocked(job, f"Pipeline execution started for sample '{job.sample_name}'.")
 
@@ -197,6 +255,7 @@ class JobManager:
                 job.current_step = 4
                 job.progress_percent = 100
                 job.end_time = time.time()
+                job.close_step(job.end_time)
                 if job.start_time:
                     elapsed = int(job.end_time - job.start_time)
                     m, s = divmod(elapsed, 60)
@@ -214,6 +273,7 @@ class JobManager:
                 job.status = "failed"
                 job.error_message = error_message
                 job.end_time = time.time()
+                job.close_step(job.end_time)
                 if job.start_time:
                     elapsed = int(job.end_time - job.start_time)
                     m, s = divmod(elapsed, 60)
@@ -236,6 +296,7 @@ class JobManager:
                 job.cancel_requested = True
                 job.status = "cancelled"
                 job.end_time = time.time()
+                job.close_step(job.end_time)
                 self.append_log_unlocked(job, "Pipeline cancellation requested by user.")
                 return True
             return False
@@ -244,6 +305,11 @@ class JobManager:
         with self._lock:
             job = self._jobs.get(job_id)
             if job:
+                if step != job.current_step:
+                    # The stage that was running ends where the next one begins (T122).
+                    now = time.time()
+                    job.close_step(now)
+                    job.step_started[step] = now
                 job.current_step = step
                 job.progress_percent = min(100, max(job.progress_percent, progress))
 
@@ -265,10 +331,16 @@ class JobManager:
             now = time.time()
             if status == "running" and tool.start_time is None:
                 tool.start_time = now
-            elif status in ("completed", "bypassed", "failed") and tool.start_time:
-                elapsed = max(1, int(now - tool.start_time))
-                m, s = divmod(elapsed, 60)
-                tool.duration = f"{m}m {s:02d}s" if m > 0 else f"{s}s"
+            elif (
+                status in ("completed", "bypassed", "failed")
+                and tool.start_time
+                and not tool.duration
+                and tool.step not in STAGE_TIMED_STEPS
+            ):
+                # The first end of a card that was timed on its own (T122): a later update of the
+                # same card (its final status, its summary line) never re-times it, and the cards of
+                # a stage that runs as one process (STAGE_TIMED_STEPS) have no time of their own.
+                tool.duration = format_elapsed(now - tool.start_time)
 
             tool.status = status
             if snippet:

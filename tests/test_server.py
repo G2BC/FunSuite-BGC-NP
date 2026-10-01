@@ -149,6 +149,53 @@ class TestJobManager:
         assert job.status == "cancelled"
         assert job.cancel_requested is True
 
+    def test_stage_cards_have_no_duration_of_their_own_and_the_stage_has_its_time(self, tmp_path):
+        """T122: Step 2 runs as one process and Steps 3 and 4 as one call each, so their cards start
+        and end together: none carries a duration (five equal numbers would read as five runs); the
+        stage's own time is in `step_durations`. A Step 1 mining tool is timed by its own run, and a
+        later update of the same card does not re-time it."""
+        jm = JobManager()
+        job = jm.create_job("job-t", "S", str(tmp_path), str(tmp_path))
+        jm.start_job("job-t")
+        job.step_started[1] -= 90  # Step 1 has been running for 90 s
+        jm.update_tool_status("job-t", "antismash", "running")
+        job.tools["antismash"].start_time -= 65
+        jm.update_tool_status("job-t", "antismash", "completed")
+        assert job.tools["antismash"].duration == "1m 05s"
+        job.tools["antismash"].start_time -= 600  # a later update, long after the card ended
+        jm.update_tool_status("job-t", "antismash", "completed", snippet="final marking")
+        assert job.tools["antismash"].duration == "1m 05s", "a later update never re-times a card"
+        assert job.tools["antismash"].log_snippet == "final marking"
+
+        jm.set_current_step("job-t", 2, 40)
+        assert job.step_durations == {1: "1m 30s"}
+        for tool in ("tractability", "raichu"):
+            jm.update_tool_status("job-t", tool, "running")
+            job.tools[tool].start_time -= 200
+            jm.update_tool_status("job-t", tool, "completed")
+        assert job.tools["tractability"].duration == job.tools["raichu"].duration == ""
+        job.step_started[2] -= 125
+        jm.set_current_step("job-t", 3, 70)
+        assert job.step_durations == {1: "1m 30s", 2: "2m 05s"}
+        sent = job.to_dict()
+        assert sent["step_durations"] == {"1": "1m 30s", "2": "2m 05s"}
+        assert {t["id"]: t["duration"] for t in sent["tools"] if t["id"] in ("antismash", "raichu")} == {
+            "antismash": "1m 05s",
+            "raichu": "",
+        }
+        # A stage that is still running has no time yet; a failure closes it.
+        assert "3" not in sent["step_durations"]
+        jm.fail_job("job-t", "boom")
+        assert set(job.step_durations) == {1, 2, 3}
+        # A closed stage keeps its time when the job is cancelled afterwards (the worker may go on).
+        before = dict(job.step_durations)
+        jm.set_current_step("job-t", 4, 88)
+        assert job.step_durations[3] == before[3]
+
+    def test_cards_carry_the_opt_in_flag_only_for_chamois_and_deeppk(self, tmp_path):
+        job = JobManager().create_job("job-o", "S", str(tmp_path), str(tmp_path))
+        assert {t["id"] for t in job.to_dict()["tools"] if t["optIn"]} == {"chamois", "deeppk"}
+
     def test_tool_order_corefinder_after_bigscape(self, tmp_path):
         """Verify that CoreFinder is ordered after BiG-SCAPE in the pipeline tool sequence."""
         jm = JobManager()
@@ -528,6 +575,34 @@ class TestServerEndpoints:
             assert resp.status == 200
             data = json.loads(resp.read().decode("utf-8"))
             assert any("Step 1 started" in l for l in data["lines"])
+
+    def test_pipeline_tools_endpoint_is_the_list_every_job_is_built_from(self, server):
+        """T122: the progress page shows its cards before a job exists from this list, so it can not
+        drift from the cards a job has (it used to keep its own, with file names no code wrote)."""
+        base_url, _, jm, _ = server
+        with urllib.request.urlopen(f"{base_url}/api/pipeline/tools") as resp:
+            assert resp.status == 200
+            data = json.loads(resp.read().decode("utf-8"))
+        job = jm.create_job("job-cat", "S", "/in", "/out")
+        sent = job.to_dict()["tools"]
+        # The same cards, in the same order, with the same names and stages.
+        assert [(t["id"], t["name"], t["step"], t["stageName"]) for t in data["tools"]] == [
+            (t["id"], t["name"], t["step"], t["stageName"]) for t in sent
+        ]
+        ids = {t["id"] for t in data["tools"]}
+        assert {"npclassifier", "classyfire", "chamois", "deeppk", "stachelhaus_nn"} <= ids
+        assert next(t for t in data["tools"] if t["id"] == "ripp")["name"] == "Fungal RiPP Hunter (FunSuite heuristic)"
+        assert {t["id"] for t in data["tools"] if t.get("optIn")} == {"chamois", "deeppk"}
+        # Four stages, each with the extra things it runs that have no card of their own.
+        assert [s["step"] for s in data["steps"]] == [1, 2, 3, 4]
+        assert {t["step"] for t in data["tools"]} == {s["step"] for s in data["steps"]}
+        assert data["steps"][2]["alsoRuns"] == ["MIBiG-hit class", "FunSuite rule class"]
+        assert data["steps"][0]["alsoRuns"] == ["MIBiG DIAMOND search (KnownClusterBlast scoring)"]
+
+    def test_pipeline_tools_endpoint_answers_get_only(self, server):
+        base_url, _, _, _ = server
+        status, data = _request(f"{base_url}/api/pipeline/tools", payload={})
+        assert status == 404 and "Endpoint not found" in data["error"]
 
     def test_pipeline_start_endpoint(self, server, tmp_path, monkeypatch):
         base_url, upload_dir, jm, results_dir = server

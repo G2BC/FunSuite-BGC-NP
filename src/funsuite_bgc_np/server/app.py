@@ -44,7 +44,7 @@ from ..base import extract_sample_name
 from ..cassis import resolve_anchors
 from ..defaults import available_cpus
 from ..setup_envs import env_variables_warning
-from .job_manager import JobManager, global_job_manager
+from .job_manager import JobManager, global_job_manager, pipeline_catalogue
 from .pipeline_runner import (
     EnrichmentError,
     enrich_consolidated_json,
@@ -556,6 +556,12 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
                     "env_warning": env_variables_warning(),
                 }
             )
+            return
+
+        if path == "/api/pipeline/tools":
+            # The cards and stages every job has (T122): the progress page shows them, and the
+            # stage descriptions, from this list instead of one of its own before a job exists.
+            self.send_json_response(pipeline_catalogue())
             return
 
         if path == "/api/pipeline/status":

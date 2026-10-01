@@ -90,9 +90,34 @@ export interface ToolTelemetry {
   step: number;
   stageName: string;
   status: 'pending' | 'running' | 'completed' | 'bypassed' | 'failed';
+  /**
+   * The card's own run time. Empty for the cards of a stage that runs as one process (Steps 2-4):
+   * the stage's time is in `JobState.step_durations`, never repeated on each card (T122).
+   */
   duration?: string;
+  /** The real file or folder the card produced, as the runner wrote it (absolute); empty until then. */
   outputArtifact?: string;
   logSnippet?: string;
+  /** An opt-in tool (CHAMOIS, Deep-PK): it runs only when the launcher's box was ticked. */
+  optIn?: boolean;
+}
+
+/** One stage of a job, from `GET /api/pipeline/tools`. */
+export interface PipelineStepInfo {
+  step: number;
+  title: string;
+  badge: string;
+  /** What the stage runs without a card of its own. */
+  alsoRuns: string[];
+}
+
+/**
+ * The cards and stages every job has (`GET /api/pipeline/tools`, T122): what the progress page shows
+ * before a job exists. The same list a job is built from, so the page keeps none of its own.
+ */
+export interface PipelineCatalogue {
+  tools: Pick<ToolTelemetry, 'id' | 'name' | 'step' | 'stageName' | 'optIn'>[];
+  steps: PipelineStepInfo[];
 }
 
 export interface JobState {
@@ -115,6 +140,8 @@ export interface JobState {
    * is `failed` with its `error_message`, not `completed` with a warning.
    */
   warnings: string[];
+  /** How long each finished stage took, keyed by its number ("1".."4"); a stage still running is absent. */
+  step_durations: Record<string, string>;
   tools: ToolTelemetry[];
   total_logs: number;
 }
@@ -304,6 +331,21 @@ export async function startPipeline(options: PipelineStartOptions): Promise<Pipe
   }
 
   return data as PipelineStartResult;
+}
+
+/**
+ * The cards and stages every job has, from the server (`GET /api/pipeline/tools`)
+ */
+export async function getPipelineCatalogue(): Promise<PipelineCatalogue> {
+  const res = await fetch(`${BASE_URL}/api/pipeline/tools`);
+  if (!res.ok) {
+    throw new Error(`Failed to fetch the pipeline's tool list: HTTP ${res.status}`);
+  }
+  const data = await res.json();
+  if (!Array.isArray(data?.tools) || !Array.isArray(data?.steps)) {
+    throw new Error("The server's tool list is not in the expected shape (tools and steps).");
+  }
+  return data as PipelineCatalogue;
 }
 
 /**

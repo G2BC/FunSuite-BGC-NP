@@ -65,6 +65,12 @@ STEP2_STACHELHAUS_TSV = Path("structures") / "stachelhaus_nn_predictions.tsv"
 STEP2_SVG_DIR = Path("structures") / "raichu"
 #: The web tool cards of Step 2 (job_manager), all filled from the Step 2 report (T87).
 STEP2_TOOL_CARDS = ("tractability", "stachelhaus_nn", "ripp", "raichu", "bgcmap")
+#: The Step 1 cards of the mining tools `discover_bgcs` runs one after another (the consolidation's
+#: own cards, `consensus`, `bigscape` and `corefinder`, are filled after it).
+MINING_CARDS = ("antismash", "fbgm", "funbgcex", "smips", "cassis", "starfish", "icsbgc")
+#: What the card of an opt-in tool (decision 15) says when the launcher's box was not ticked.
+CHAMOIS_NOT_REQUESTED = "Not requested: CHAMOIS did not run (opt-in, nothing to send anywhere)"
+DEEPPK_NOT_REQUESTED = "Not requested: no SMILES was sent to the Deep-PK server"
 STEP3_CLASSIFICATION_JSON = Path("classification") / "step3_classification.json"
 STEP3_CLASSIFICATION_TSV = Path("classification") / "chemical_classification.tsv"
 STEP4_BIOACTIVITY_JSON = Path("bioactivity") / "step4_bioactivity.json"
@@ -103,7 +109,9 @@ class JobPipelineReporter(PipelineReporter):
         self.job_manager = job_manager
 
     def _map_tool_id(self, name: str) -> str | None:
-        n = name.lower()
+        # A tool's label is what precedes its "(sample)" or "(command)" suffix: a sample called
+        # "antismash_test" must not credit every Step 1 tool to the antiSMASH card (T122).
+        n = name.split(" (", 1)[0].lower()
         if "antismash" in n:
             return "antismash"
         if "fbgm" in n or "f-bgm" in n:
@@ -165,12 +173,13 @@ class JobPipelineReporter(PipelineReporter):
         super().complete_tool(step, tool, tool_count, name, details=details)
         t_id = self._map_tool_id(name)
         if t_id:
-            snippet = f"{name} completed" + (f": {details}" if details else "")
+            # `details` is the tool's output path: it is the card's artifact, shown on its own
+            # line, so the summary line does not repeat it (T122).
             self.job_manager.update_tool_status(
                 self.job_id,
                 t_id,
                 "completed",
-                snippet=snippet,
+                snippet=f"{name} completed",
                 artifact=details,
             )
         self.job_manager.append_log(
@@ -410,12 +419,17 @@ def enrich_consolidated_json(
     return Enrichment(data=data, failures=failures, warnings=warnings, save_error=save_error)
 
 
-def _report_npclassifier_status(job_manager: JobManager, job_id: str, meta: dict[str, Any]) -> None:
+def _report_npclassifier_status(
+    job_manager: JobManager, job_id: str, meta: dict[str, Any], step3_json: Path | None = None
+) -> None:
     """Tool card of the NPClassifier REST call from the Step 3 report metadata (T38).
 
     ``bypassed`` when no SMILES was available or the call was skipped, ``failed`` when every
-    SMILES failed, otherwise ``completed`` with the number of failures shown.
+    SMILES failed, otherwise ``completed`` with the number of failures shown. The artifact of a
+    card that called the service is the Step 3 report (``step3_json``), whose ``npclassifier_*``
+    fields hold the answers and the warnings (T122).
     """
+    artifact = str(step3_json) if step3_json else ""
     unique = int(meta.get("npclassifier_unique_smiles", 0) or 0)
     classified = int(meta.get("npclassifier_classified", 0) or 0)
     failed = len(meta.get("npclassifier_warnings", []) or [])
@@ -434,7 +448,11 @@ def _report_npclassifier_status(job_manager: JobManager, job_id: str, meta: dict
         )
     elif classified == 0 and failed:
         job_manager.update_tool_status(
-            job_id, "npclassifier", "failed", f"All {failed} SMILES failed at {meta.get('npclassifier_endpoint')}{held}"
+            job_id,
+            "npclassifier",
+            "failed",
+            f"All {failed} SMILES failed at {meta.get('npclassifier_endpoint')}{held}",
+            artifact,
         )
     else:
         job_manager.update_tool_status(
@@ -442,15 +460,20 @@ def _report_npclassifier_status(job_manager: JobManager, job_id: str, meta: dict
             "npclassifier",
             "completed",
             f"{classified} BGC(s) classified, {failed} SMILES failed, {meta.get('npclassifier_cache_hits', 0)} cache hit(s){held}",
+            artifact,
         )
 
 
-def _report_classyfire_status(job_manager: JobManager, job_id: str, meta: dict[str, Any]) -> None:
+def _report_classyfire_status(
+    job_manager: JobManager, job_id: str, meta: dict[str, Any], step3_json: Path | None = None
+) -> None:
     """Tool card of the ClassyFire REST lookups from the Step 3 report metadata (T39).
 
     ``bypassed`` when no SMILES was available or the call was skipped, ``failed`` when every
-    SMILES failed or was unclassified, otherwise ``completed`` with the misses shown.
+    SMILES failed or was unclassified, otherwise ``completed`` with the misses shown. The artifact
+    of a card that called the service is the Step 3 report (``step3_json``), as for NPClassifier.
     """
+    artifact = str(step3_json) if step3_json else ""
     unique = int(meta.get("classyfire_unique_smiles", 0) or 0)
     classified = int(meta.get("classyfire_classified", 0) or 0)
     failed = len(meta.get("classyfire_warnings", []) or [])
@@ -470,7 +493,7 @@ def _report_classyfire_status(job_manager: JobManager, job_id: str, meta: dict[s
         )
     elif classified == 0 and failed:
         job_manager.update_tool_status(
-            job_id, "classyfire", "failed", f"All {failed} SMILES unclassified or failed at {hosts}{held}"
+            job_id, "classyfire", "failed", f"All {failed} SMILES unclassified or failed at {hosts}{held}", artifact
         )
     else:
         job_manager.update_tool_status(
@@ -480,11 +503,18 @@ def _report_classyfire_status(job_manager: JobManager, job_id: str, meta: dict[s
             f"{classified} BGC(s) classified, {failed} SMILES unclassified/failed, "
             f"{meta.get('classyfire_queries_submitted', 0)} quer(y/ies) submitted, "
             f"{meta.get('classyfire_cache_hits', 0)} cache hit(s){held}",
+            artifact,
         )
 
 
-def _report_admet_ai_status(job_manager: JobManager, job_id: str, meta: dict[str, Any]) -> None:
-    """Tool card of ADMET-AI (T40) from the Step 4 report metadata: run, no SMILES, or skipped."""
+def _report_admet_ai_status(
+    job_manager: JobManager, job_id: str, meta: dict[str, Any], step4_json: Path | None = None
+) -> None:
+    """Tool card of ADMET-AI (T40) from the Step 4 report metadata: run, no SMILES, or skipped.
+
+    The artifact is the CSV the upstream ``admet_predict`` wrote when the report names one, else
+    the Step 4 report (``step4_json``) that holds the profiles (T122).
+    """
     info = meta.get("admet_ai") or {}
     submitted = int(info.get("smiles_submitted") or 0)
     withheld = int(meta.get("admet_ai_withheld") or 0)
@@ -509,7 +539,7 @@ def _report_admet_ai_status(job_manager: JobManager, job_id: str, meta: dict[str
         "completed",
         f"{predicted}/{submitted} SMILES profiled by ADMET-AI {info.get('version', '?')} "
         f"(logP, TPSA, HBD/HBA, QED, Lipinski + TDC ADMET endpoints); bioactivity scores not computed{held}",
-        artifact=str(info.get("output_csv") or ""),
+        artifact=str(info.get("output_csv") or step4_json or ""),
     )
 
 
@@ -526,9 +556,7 @@ def _report_deeppk_status(
     """
     info = meta.get("deeppk") or {}
     if not info.get("enabled"):
-        job_manager.update_tool_status(
-            job_id, "deeppk", "bypassed", "Not requested: no SMILES was sent to the Deep-PK server"
-        )
+        job_manager.update_tool_status(job_id, "deeppk", "bypassed", DEEPPK_NOT_REQUESTED)
         return
     submitted = int(info.get("smiles_submitted") or 0)
     withheld = int(meta.get("deeppk_withheld") or 0)
@@ -571,9 +599,7 @@ def _report_chamois_status(
     ``chamois`` blocks hold the answers.
     """
     if meta.get("chamois_skipped"):
-        job_manager.update_tool_status(
-            job_id, "chamois", "bypassed", "Not requested: CHAMOIS did not run (opt-in, nothing to send anywhere)"
-        )
+        job_manager.update_tool_status(job_id, "chamois", "bypassed", CHAMOIS_NOT_REQUESTED)
         return
     warnings = [w for w in (meta.get("chamois_warnings") or []) if isinstance(w, dict)]
     classified = int(meta.get("chamois_classified") or 0)
@@ -672,7 +698,7 @@ def _report_step2_status(
             "completed",
             f"{called} of the {len(matched)} A domain(s) antiSMASH left unassigned called from the "
             f"reference table ({len(a_domains)} A domain(s) in Tier A BGCs)",
-            str(specificity_tsv) if specificity_tsv.is_file() else "",
+            str(specificity_tsv) if specificity_tsv.is_file() else str(report_json),
         )
     else:
         job_manager.update_tool_status(
@@ -704,6 +730,7 @@ def _report_step2_status(
             "ripp",
             "completed",
             f"{proposed} of {hunted} RiPP BGC(s) searched gave a core peptide hypothesis" + _problems(ripp_problems),
+            str(report_json),
         )
     else:
         job_manager.update_tool_status(
@@ -728,7 +755,8 @@ def _report_step2_status(
             else ""
         )
         + _problems(other_problems),
-        str(svg_dir) if svgs and svg_dir.is_dir() else "",
+        # The diagrams when any were drawn, else the report that holds the (partial) structures.
+        str(svg_dir) if svgs and svg_dir.is_dir() else str(report_json),
     )
 
     scored = int(meta.get("bgc_map_scored") or 0)
@@ -765,6 +793,7 @@ def _report_step2_status(
             f"{scored} of {whole} structure(s) scored"
             + (f", {warnings} warning(s) in metadata.bgc_map_warnings" if warnings else "")
             + held,
+            str(report_json),
         )
 
 
@@ -904,6 +933,35 @@ def _check_cassis_anchor_source(
             raise RuntimeError(str(exc)) from exc
 
 
+def _mark_cards_that_will_not_run(
+    job_manager: JobManager,
+    job_id: str,
+    *,
+    mining_tools: list[str],
+    skip_bigscape: bool,
+    skip_corefinder: bool,
+    chamois: bool,
+    deeppk: bool,
+) -> None:
+    """Turn the card of every tool this job will not run to ``bypassed``, before Step 1 starts (T122).
+
+    The job's options already say which mining tools were not selected, whether BiG-SCAPE and
+    CoreFinder are skipped and whether the opt-in tools (CHAMOIS, Deep-PK) were asked for. Left
+    ``pending`` until their stage ended, those cards read as tools waiting their turn for hours.
+    """
+    for tool in MINING_CARDS:
+        if tool not in mining_tools:
+            job_manager.update_tool_status(job_id, tool, "bypassed", f"{tool} not selected")
+    if skip_bigscape:
+        job_manager.update_tool_status(job_id, "bigscape", "bypassed", "BiG-SCAPE clustering skipped")
+    if skip_corefinder:
+        job_manager.update_tool_status(job_id, "corefinder", "bypassed", "CoreFinder skipped (optional tool)")
+    if not chamois:
+        job_manager.update_tool_status(job_id, "chamois", "bypassed", CHAMOIS_NOT_REQUESTED)
+    if not deeppk:
+        job_manager.update_tool_status(job_id, "deeppk", "bypassed", DEEPPK_NOT_REQUESTED)
+
+
 def _file_signature(path: Path) -> tuple[int, int, int] | None:
     """``(inode, size, mtime_ns)`` of ``path``, or ``None`` when it does not exist."""
     try:
@@ -1041,9 +1099,19 @@ def run_pipeline_worker(
         # whose pre-flight then failed had passed it.
         reporter.complete_initialization()
 
-        # Mark active mining tools as running
-        for t_id in mining_tools_list:
-            job_manager.update_tool_status(job_id, t_id, "running")
+        # A card turns `running` when its tool really starts (the reporter's start_tool): the mining
+        # tools run one after another, so marking them all running here gave each the whole Step 1
+        # time as its own and showed the later ones running while they waited (T122). The cards of
+        # what this job will not run say so from the start instead of waiting as "pending".
+        _mark_cards_that_will_not_run(
+            job_manager,
+            job_id,
+            mining_tools=mining_tools_list,
+            skip_bigscape=skip_bigscape,
+            skip_corefinder=skip_corefinder,
+            chamois=chamois,
+            deeppk=deeppk,
+        )
 
         # Only the dataset this job's consolidation writes is accepted: snapshot any older
         # one so an unchanged file left by a previous run is refused after Step 1.
@@ -1081,11 +1149,12 @@ def run_pipeline_worker(
                 "an older or another sample's dataset is never used in its place."
             )
 
-        # Mark Step 1 tools as completed or bypassed
-        for t in ["antismash", "fbgm", "funbgcex", "smips", "cassis", "starfish", "icsbgc"]:
+        # Mark the Step 1 tools this job ran as completed (the unselected ones are bypassed since the
+        # start; a card keeps the duration its tool's own start and end gave it).
+        for t in MINING_CARDS:
             if t not in mining_tools_list:
-                job_manager.update_tool_status(job_id, t, "bypassed", f"{t} not selected")
-            elif t == "icsbgc":
+                continue
+            if t == "icsbgc":
                 # Counted per boundary_method from its summary: an anchor-only locus is never
                 # reported as a delimited cluster (T71).
                 ics_status, ics_snippet, ics_artifact = icsbgc_card_status(sample_out_dir / "icsbgc")
@@ -1265,9 +1334,7 @@ def run_pipeline_worker(
                 "(a shared region once); usually a few seconds",
             )
         else:
-            job_manager.update_tool_status(
-                job_id, "chamois", "bypassed", "Not requested: CHAMOIS did not run (opt-in, nothing to send anywhere)"
-            )
+            job_manager.update_tool_status(job_id, "chamois", "bypassed", CHAMOIS_NOT_REQUESTED)
 
         # NPClassifier runs on the public GNPS2 endpoint and ClassyFire on the Fiehn mirror plus
         # the Wishart origin with the package defaults (NPClassifierConfig / ClassyFireConfig);
@@ -1283,9 +1350,11 @@ def run_pipeline_worker(
         )
 
         mac_count = sum(1 for c in report3.classifications if c.bgc_mac_prediction)
-        job_manager.update_tool_status(job_id, "bgcmac", "completed", f"{mac_count} BGC-MAC attention scored")
-        _report_npclassifier_status(job_manager, job_id, report3.metadata)
-        _report_classyfire_status(job_manager, job_id, report3.metadata)
+        job_manager.update_tool_status(
+            job_id, "bgcmac", "completed", f"{mac_count} BGC-MAC attention scored", str(step3_out)
+        )
+        _report_npclassifier_status(job_manager, job_id, report3.metadata, step3_out)
+        _report_classyfire_status(job_manager, job_id, report3.metadata, step3_out)
         _report_chamois_status(job_manager, job_id, report3.metadata, step3_out)
 
         reporter.complete_step(3)
@@ -1324,9 +1393,7 @@ def run_pipeline_worker(
                 "(University of Queensland); one job, usually 1-2 minutes",
             )
         else:
-            job_manager.update_tool_status(
-                job_id, "deeppk", "bypassed", "Not requested: no SMILES was sent to the Deep-PK server"
-            )
+            job_manager.update_tool_status(job_id, "deeppk", "bypassed", DEEPPK_NOT_REQUESTED)
 
         # Step 4 reads the Step 3 report (what `funsuite bioactivity <sample>` picks), which
         # carries the Step 2 SMILES; never the consolidated JSON, which has none yet.
@@ -1355,8 +1422,9 @@ def run_pipeline_worker(
                 if mw_withheld
                 else ""
             ),
+            str(step4_out),
         )
-        _report_admet_ai_status(job_manager, job_id, report4.metadata)
+        _report_admet_ai_status(job_manager, job_id, report4.metadata, step4_out)
         _report_deeppk_status(job_manager, job_id, report4.metadata, step4_out)
 
         reporter.complete_step(4)

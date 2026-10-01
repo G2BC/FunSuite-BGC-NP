@@ -127,7 +127,9 @@ describe('starfish single-genome scope in the web (T78)', () => {
       .readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/starfish.py'), 'utf-8')
       .match(/^STARFISH_MANIFEST = "([^"]+)"/m);
     assert.ok(manifest, 'starfish.py must define STARFISH_MANIFEST');
-    assert.ok(progress.includes(`outputArtifact: 'starfish/${manifest[1]}'`), 'the progress card must name the run manifest');
+    // The page names no file (T122): the starfish card is the server's, and its artifact is the
+    // tool's output directory, where the run manifest sits.
+    assert.doesNotMatch(progress, /outputArtifact: '/);
 
     for (const page of ['pages/AboutPipelinePage.tsx', 'pages/HelpPage.tsx']) {
       assert.doesNotMatch(read(page), /starfish[^.]*not (yet )?wrapped|until its upstream wrapper lands/i, page);
