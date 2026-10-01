@@ -537,7 +537,7 @@ In the web launcher, SMIPS and CASSIS (T70) are selectable when the server's own
 InterProScan and `smips.pl` alone for an uploaded TSV), and start only with their inputs: SMIPS on the
 server's InterProScan or on an InterProScan TSV uploaded for the staged genome
 (`POST /api/upload/interproscan-tsv?sample=<staged sample>`, stored in `<upload dir>/.launcher_inputs/`,
-never in the genome folder), CASSIS on the anchors SMIPS lists in the same run or on typed anchor IDs.
+never in the genome folder; the TSV is streamed to disk and summarised line by line, T123), CASSIS on the anchors SMIPS lists in the same run or on typed anchor IDs.
 The job's Step 1 pre-flight matches the CLI: `smips` on a TSV is verified by `prepare_smips` without
 InterProScan, and CASSIS without an anchor source fails before any tool runs. icsBGC (selected by
 default) has an explicit **Anchor scan only (no cassis.pl)** toggle (T71), off by default and sent as

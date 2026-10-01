@@ -2110,3 +2110,50 @@ describe('The progress page shows the server\'s cards, artifacts and times; the 
     assert.match(progress, /The server did not answer, so the state of the job is not known\./);
   });
 });
+
+describe('Genome upload: the accepted extensions are one table, the server\'s (T123)', () => {
+  const repoDir = path.resolve(webDir, '..');
+  const home = fs.readFileSync(path.join(webSrcDir, 'pages', 'HomePage.tsx'), 'utf-8');
+  const serverApp = fs.readFileSync(path.join(repoDir, 'src', 'funsuite_bgc_np', 'server', 'app.py'), 'utf-8');
+
+  // `kind -> [extensions]` of the server's STEP1_EXTENSION_GROUPS tuple of pairs
+  const serverGroups = () => {
+    const block = serverApp.match(/STEP1_EXTENSION_GROUPS = \(\n([\s\S]*?)\n\)\n/);
+    assert.ok(block, 'server/app.py must define STEP1_EXTENSION_GROUPS');
+    const groups = {};
+    for (const [, kind, list] of block[1].matchAll(/\("([A-Za-z]+)", \(([^)]*)\)\)/g)) {
+      groups[kind.toLowerCase()] = [...list.matchAll(/"(\.[a-z0-9.]+)"/g)].map((m) => m[1]);
+    }
+    return groups;
+  };
+  // the same table in HomePage.tsx
+  const pageGroups = () => {
+    const block = home.match(/const STEP1_EXTENSION_GROUPS = \{\n([\s\S]*?)\n\};/);
+    assert.ok(block, 'HomePage.tsx must define STEP1_EXTENSION_GROUPS');
+    const groups = {};
+    for (const [, kind, list] of block[1].matchAll(/(\w+): \[([^\]]*)\]/g)) {
+      groups[kind] = [...list.matchAll(/'(\.[a-z0-9.]+)'/g)].map((m) => m[1]);
+    }
+    return groups;
+  };
+
+  it('lists, by kind, the same extensions as the server\'s allow-list', () => {
+    const server = serverGroups();
+    assert.deepStrictEqual(Object.keys(server), ['genbank', 'fasta', 'gff', 'archive']);
+    assert.deepStrictEqual(pageGroups(), server);
+    assert.ok(server.genbank.includes('.gb') && server.genbank.includes('.genbank') && server.archive.includes('.tgz'));
+  });
+
+  it('builds the picker filter, the check and the refusal text from that table, not from typed lists', () => {
+    assert.match(home, /accept=\{ALLOWED_STEP1_EXTENSIONS\.join\(','\)\}/);
+    assert.match(home, /ALLOWED_STEP1_EXTENSIONS\.some\(\(ext\) => lower\.endsWith\(ext\)\)/);
+    assert.match(home, /GenBank \(\$\{g\.genbank\.join\(', '\)\}\)/);
+    assert.match(home, /FASTA \(\$\{g\.fasta\.join\(', '\)\}\) with optional GFF \(\$\{g\.gff\.join\(', '\)\}\)/);
+    assert.match(home, /compressed archive \(\$\{g\.archive\.join\(', '\)\}\)/);
+    assert.match(home, /setUploadError\(step1RejectionMessage\(file\.name\)\)/);
+    // No extension is typed again outside the table (an `accept=".gbk,..."` or a message listing them).
+    const withoutTable = home.replace(/const STEP1_EXTENSION_GROUPS = \{[\s\S]*?\n\};/, '');
+    assert.doesNotMatch(withoutTable, /accept="[^"]*\.gbk/);
+    assert.doesNotMatch(withoutTable, /\(\.gbk, \.gbff\)/);
+  });
+});
