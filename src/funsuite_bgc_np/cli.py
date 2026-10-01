@@ -25,7 +25,7 @@ from .bgc_mac_map import (
     bootstrap_bgc_annotation,
     run_bgc_mac_map_batch,
 )
-from .bigscape import run_bigscape, stage_sample_inputs
+from .bigscape import declared_directories, run_bigscape, stage_sample_inputs
 from .cassis import (
     CASSIS_DEFAULT_FIMO_PVALUE,
     CASSIS_DEFAULT_FREQUENCY,
@@ -1658,9 +1658,23 @@ def build_parser() -> argparse.ArgumentParser:
             "Directory containing BGC GenBank (.gbk) files, or a sample results directory. Every "
             ".gbk below it is read except those in the results directories of other steps "
             "(consolidated/, bigscape/, predicted_bgcs/, mibig_blast/, corefinder/, logs/, "
-            "structures/, classification/, bioactivity/) and antiSMASH's whole-record GenBank, "
-            "which BiG-SCAPE refuses when it holds several regions; the files read are copied "
-            "to <output-dir>/funsuite_input/."
+            "structures/, classification/, bioactivity/), antiSMASH's whole-record GenBank, "
+            "which BiG-SCAPE refuses when it holds several regions, and any file whose bytes equal "
+            "those of one already selected (FunBGCeX writes each BGC twice); the files read are "
+            "copied to <output-dir>/funsuite_input/."
+        ),
+    )
+    bigscape_parser.add_argument(
+        "--only",
+        default=None,
+        metavar="DIR[,DIR...]",
+        help=(
+            "Read only the .gbk files below these directories of input_path (names or paths "
+            "relative to it, e.g. antismash,funbgcex); every other directory of input_path is "
+            "left out and reported. The Snakemake bigscape_clustering rule passes the mining "
+            "directories it declares, so a tool that is no longer active but whose directory an "
+            "earlier run left on disk is not read. A named directory that does not exist is an error. "
+            "Default: every directory of input_path."
         ),
     )
     bigscape_parser.add_argument(
@@ -2621,11 +2635,17 @@ def main(argv: list[str] | None = None) -> int:
         reporter.close()
 
     elif args.command == "bigscape":
+        in_p = Path(args.input_path).expanduser().resolve()
+        only = None if args.only is None else [name for name in args.only.split(",") if name.strip()]
+        if only is not None:
+            try:  # a wrong --only fails before anything else, naming the directory (T133)
+                declared_directories(in_p, only)
+            except (ValueError, FileNotFoundError) as exc:
+                parser.error(str(exc))
         reporter = PipelineReporter(args.log_dir)
         _apply_pfam_path(args.pfam_path)
         ensure_tool_ready("bigscape", reporter=reporter, auto_download=False)
         reporter.complete_initialization()
-        in_p = Path(args.input_path).expanduser().resolve()
         out_dir = (
             Path(args.output_dir).expanduser().resolve()
             if args.output_dir
@@ -2633,8 +2653,9 @@ def main(argv: list[str] | None = None) -> int:
         )
         log = reporter.start_tool(1, 1, 1, "BiG-SCAPE Clustering")
         # Only the selected files reach BiG-SCAPE (T108): the same set before and after the
-        # sample was consolidated, whatever else lies under the directory.
-        staged = stage_sample_inputs(in_p, out_dir, reporter=reporter, log_file=log)
+        # sample was consolidated, whatever else lies under the directory; with --only, only the
+        # directories the rule declared (T133).
+        staged = stage_sample_inputs(in_p, out_dir, reporter=reporter, log_file=log, only=only)
         bs_run = run_bigscape(
             input_dir=staged,
             output_dir=out_dir,

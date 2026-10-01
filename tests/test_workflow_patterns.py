@@ -826,6 +826,77 @@ class TestBigscapeRuleInputScope(unittest.TestCase):
         self.assertIn("stage_sample_inputs(in_p, out_dir", command)
         self.assertLess(command.index("stage_sample_inputs("), command.index("run_bigscape("))
         self.assertIn("input_dir=staged", command)
+        self.assertIn("only=only", command)  # T133: the declared directories reach the selection
+
+    @staticmethod
+    def _smk(inputs, sample="s1"):
+        return types.SimpleNamespace(
+            wildcards=types.SimpleNamespace(sample=sample),
+            input=list(inputs),
+            output=[f"results/{sample}/bigscape"],
+            log=[f"logs/{sample}/bigscape.log"],
+            params={"cutoff": None, "classify": None},
+            threads=3,
+            config={},
+        )
+
+    @staticmethod
+    def _rule_command(smk):
+        """The command `run_bigscape.main_snakemake` gives `funsuite`, with the process replaced."""
+        import run_bigscape
+
+        captured = {}
+        adapter = ToolAdapterFactory.get_adapter("bigscape")
+        with (
+            mock.patch.object(run_bigscape.ToolAdapterFactory, "get_adapter", return_value=adapter),
+            mock.patch.object(
+                adapter, "_execute_command", side_effect=lambda cmd, log_file=None, **kw: captured.update(cmd=cmd)
+            ),
+        ):
+            run_bigscape.main_snakemake(smk)
+        return captured["cmd"]
+
+    def test_the_rule_reads_the_directories_it_declares_and_not_the_whole_sample(self):
+        """T133: `funsuite bigscape results/<sample> --only <declared directories>`; a mining tool
+        that is not in `tools.step1` (its directory left by an earlier run) is not named."""
+        from funsuite_bgc_np.cli import build_parser
+
+        # the declared inputs of a sample whose tools.step1 lists antismash and funbgcex only
+        ns = _load_step1_input_functions({"tools": {"step1": ["antismash", "funbgcex", "bigscape", "consolidate"]}})
+        inputs = ns["get_primary_mining_dirs"](types.SimpleNamespace(sample="s1"))
+        self.assertEqual(inputs, ["results/s1/antismash", "results/s1/funbgcex"])
+
+        cmd = self._rule_command(self._smk(inputs))
+
+        self.assertEqual(cmd[:3], ["funsuite", "bigscape", "results/s1"])
+        self.assertEqual(cmd[cmd.index("--only") + 1], "antismash,funbgcex")
+        self.assertNotIn("fbgm", " ".join(cmd))
+        args = build_parser().parse_args(cmd[1:])
+        self.assertEqual((args.input_path, args.only, args.output_dir), ("results/s1", "antismash,funbgcex", "results/s1/bigscape"))
+
+    def test_declared_directories_are_named_relative_to_the_sample_and_must_lie_below_it(self):
+        import run_bigscape
+
+        self.assertEqual(
+            run_bigscape.declared_subdirectories(Path("results/s1"), ["results/s1/antismash", "results/s1/icsbgc"]),
+            ["antismash", "icsbgc"],
+        )
+        with self.assertRaises(ValueError) as ctx:
+            run_bigscape.declared_subdirectories(Path("results/s1"), ["results/s1/antismash", "results/s2/antismash"])
+        self.assertIn("results/s2/antismash", str(ctx.exception))
+
+    def test_the_standalone_script_takes_only_and_the_adapter_leaves_it_out_when_it_is_not_given(self):
+        adapter = ToolAdapterFactory.get_adapter("bigscape")
+        captured = {}
+        with mock.patch.object(
+            adapter, "_execute_command", side_effect=lambda cmd, log_file=None, **kw: captured.update(cmd=cmd)
+        ):
+            adapter.run(Path("results/s1"), Path("out"), config={"cutoff": None, "classify": None, "only": None})
+            self.assertNotIn("--only", captured["cmd"])
+            adapter.run(Path("results/s1"), Path("out"), config={"only": []})
+            self.assertNotIn("--only", captured["cmd"])
+            adapter.run(Path("results/s1"), Path("out"), config={"only": ["antismash", "fbgm"]})
+        self.assertEqual(captured["cmd"][captured["cmd"].index("--only") + 1], "antismash,fbgm")
 
 
 class _ProbeAdapter(ToolAdapter):

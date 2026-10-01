@@ -616,13 +616,17 @@ class BigscapeSelection:
 
     ``files`` are the selected paths (sorted, absolute). ``elsewhere`` are ``.gbk`` files below a
     directory of another step or of consolidation (:data:`~funsuite_bgc_np.base.NON_MINING_RESULT_DIRS`)
-    or below the output directory; ``whole_record`` are antiSMASH whole-record GenBank files.
+    or below the output directory; ``whole_record`` are antiSMASH whole-record GenBank files;
+    ``undeclared`` are files outside the directories ``only`` named (T133); ``duplicates`` are
+    files byte-identical to an earlier selected one (T133).
     """
 
     root: Path
     files: list[Path] = field(default_factory=list)
     elsewhere: list[Path] = field(default_factory=list)
     whole_record: list[Path] = field(default_factory=list)
+    undeclared: list[Path] = field(default_factory=list)
+    duplicates: list[Path] = field(default_factory=list)
 
     def summary(self) -> str:
         """One sentence: how many files were selected under ``root`` and how many were left out."""
@@ -631,6 +635,10 @@ class BigscapeSelection:
             left.append(f"{len(self.elsewhere)} in results directories of other steps")
         if self.whole_record:
             left.append(f"{len(self.whole_record)} antiSMASH whole-record GenBank file(s)")
+        if self.undeclared:
+            left.append(f"{len(self.undeclared)} in directories the run does not declare (--only)")
+        if self.duplicates:
+            left.append(f"{len(self.duplicates)} byte-identical copy(ies) of a selected file")
         return (
             f"BiG-SCAPE input: {len(self.files)} GenBank file(s) under {self.root}"
             + (f"; left out: {', '.join(left)}" if left else "")
@@ -659,7 +667,39 @@ def _antismash_whole_records(files: Iterable[Path]) -> set[Path]:
     return {path for path in listed if (path.parent, path.stem) in with_regions}
 
 
-def select_bigscape_inputs(input_dir: Path, exclude: Iterable[Path] = ()) -> BigscapeSelection:
+def declared_directories(input_dir: Path, only: Iterable[str | Path]) -> list[Path]:
+    """The directories below ``input_dir`` that ``only`` names, as absolute paths (T133).
+
+    Each entry is a path relative to ``input_dir`` (a bare name such as ``antismash``) or an
+    absolute path below it. A symbolic link is kept as written, like the file listing that is
+    matched against it.
+
+    Raises:
+        ValueError: If nothing is named, or an entry lies outside ``input_dir``.
+        FileNotFoundError: If an entry is not a directory: a declared input that is missing is
+            an error, never a directory that is skipped.
+    """
+    root = Path(input_dir).expanduser().resolve()
+    directories: list[Path] = []
+    for entry in only:
+        name = str(entry).strip()
+        if not name:
+            continue
+        directory = Path(os.path.normpath(root / name))
+        if not directory.is_relative_to(root):
+            raise ValueError(f"BiG-SCAPE --only: {name!r} is not below the input directory {root}.")
+        if not directory.is_dir():
+            raise FileNotFoundError(f"BiG-SCAPE --only: {name!r} is not a directory under {root}.")
+        if directory not in directories:
+            directories.append(directory)
+    if not directories:
+        raise ValueError(f"BiG-SCAPE --only names no directory below {root}.")
+    return directories
+
+
+def select_bigscape_inputs(
+    input_dir: Path, exclude: Iterable[Path] = (), only: Iterable[str | Path] | None = None
+) -> BigscapeSelection:
     """The ``.gbk`` files under ``input_dir`` that ``funsuite bigscape`` gives BiG-SCAPE (T108).
 
     Every ``.gbk`` below ``input_dir`` (BiG-SCAPE's recursive mode) except:
@@ -670,13 +710,24 @@ def select_bigscape_inputs(input_dir: Path, exclude: Iterable[Path] = ()) -> Big
       depth below ``input_dir``) or below a path in ``exclude`` (the output directory): they are
       the results of other steps and of consolidation, so the selection is the same before and
       after the sample was consolidated, and never includes this run's own staged copies;
-    * antiSMASH's whole-record GenBank next to its region files (:func:`_antismash_whole_records`).
+    * files outside the directories ``only`` names (``funsuite bigscape --only``, T133), when it
+      is given: the ``bigscape_clustering`` rule reads the mining directories it declares, so the
+      ``.gbk`` files of a tool that is no longer active but whose directory an earlier run left
+      on disk are not read as current results. ``None`` (the default) restricts nothing;
+    * antiSMASH's whole-record GenBank next to its region files (:func:`_antismash_whole_records`);
+    * a file whose bytes equal those of a file already selected (the first in sorted path
+      order is kept, T133). BiG-SCAPE 2.0.3 drops them itself (``load_files.remove_duplicate_gbk``
+      compares the SHA-256 of the file's content, ``GBK.parse``), so the results are the same
+      either way; dropping them here keeps the staged copy, the cache key and the run manifest
+      to the files BiG-SCAPE reads, each once. FunBGCeX writes every BGC GenBank twice, under
+      ``all_clusters/`` and under ``results/<stem>_results/BGCs/``; no directory is named for that.
 
     ``consolidation`` stages its own directory of candidate records and does not use this: it gives
     :func:`run_bigscape` that directory, whose files are all read.
     """
     root = Path(input_dir).expanduser().resolve()
     skipped_roots = [Path(p).expanduser().resolve() for p in exclude]
+    declared = declared_directories(root, only) if only is not None else None
     selection = BigscapeSelection(root=root)
     candidates: list[Path] = []
     for path in bigscape_input_files(root):
@@ -685,11 +736,20 @@ def select_bigscape_inputs(input_dir: Path, exclude: Iterable[Path] = ()) -> Big
             path.resolve().is_relative_to(skipped) for skipped in skipped_roots
         ):
             selection.elsewhere.append(path)
+        elif declared is not None and not any(path.is_relative_to(directory) for directory in declared):
+            selection.undeclared.append(path)
         else:
             candidates.append(path)
     whole_records = _antismash_whole_records(candidates)
+    first_with_content: dict[str, Path] = {}
     for path in candidates:
-        (selection.whole_record if path in whole_records else selection.files).append(path)
+        if path in whole_records:
+            selection.whole_record.append(path)
+        elif (digest := _sha256_file(path)) in first_with_content:
+            selection.duplicates.append(path)
+        else:
+            first_with_content[digest] = path
+            selection.files.append(path)
     return selection
 
 
@@ -698,6 +758,7 @@ def stage_sample_inputs(
     output_dir: Path,
     reporter: PipelineReporter | None = None,
     log_file: Path | None = None,
+    only: Iterable[str | Path] | None = None,
 ) -> Path:
     """Copy the files :func:`select_bigscape_inputs` selects into ``<output_dir>/funsuite_input/``.
 
@@ -706,17 +767,19 @@ def stage_sample_inputs(
     their path relative to ``input_dir``, and that directory is the run's input. The staged list
     is what :func:`run_bigscape` hashes into its cache key and records as ``input_files`` in its
     manifest. ``.gbk`` files an earlier staging left there are removed first (that directory is
-    FunSuite's; nothing else is touched). Returns the staging directory.
+    FunSuite's; nothing else is touched). ``only`` limits the selection to those directories below
+    ``input_dir`` (:func:`select_bigscape_inputs`, T133). Returns the staging directory.
 
     Raises:
-        FileNotFoundError: If ``input_dir`` does not exist.
+        FileNotFoundError: If ``input_dir`` does not exist, or a directory ``only`` names does not.
+        ValueError: If ``only`` names nothing or a directory outside ``input_dir``.
         RuntimeError: If no file is selected (the message says what was left out).
     """
     root = Path(input_dir).expanduser().resolve()
     if not root.is_dir():
         raise FileNotFoundError(f"BiG-SCAPE input directory not found: {root}")
     staging = Path(output_dir).expanduser().resolve() / INPUT_DIR
-    selection = select_bigscape_inputs(root, exclude=[Path(output_dir)])
+    selection = select_bigscape_inputs(root, exclude=[Path(output_dir)], only=only)
     if not selection.files:
         raise RuntimeError(f"No .gbk input for BiG-SCAPE under {root}. {selection.summary()}.")
     if staging.is_dir():

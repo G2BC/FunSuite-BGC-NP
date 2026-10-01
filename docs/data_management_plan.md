@@ -20,7 +20,7 @@ FunSuite-BGC-NP/
 │       ├── fbgm/             # Raw f-BGM deep learning predictions (putative_BGC.csv)
 │       ├── starfish/         # Raw Starfish mobile element predictions & cargo
 │       ├── corefinder/       # funsuite corefinder / the corefinder_annotation rule: CoreFinder labels of the antiSMASH regions (consolidation reads its gene roles only, never as candidate BGCs; T108)
-│       ├── bigscape/         # funsuite bigscape / the bigscape_clustering rule: BiG-SCAPE 2 run (label funsuite) on the mining tools' GenBank files only, copied to funsuite_input/ (T108)
+│       ├── bigscape/         # funsuite bigscape / the bigscape_clustering rule: BiG-SCAPE 2 run (label funsuite) on the GenBank files of the declared mining directories only, each distinct file once, copied to funsuite_input/ (T108, T133)
 │       ├── funbgcex/         # Raw FunBGCeX predictions
 │       ├── cassis/           # Raw CASSIS motif co-regulation islands
 │       ├── icsbgc/           # Raw ICSBGC isocyanide predictions
