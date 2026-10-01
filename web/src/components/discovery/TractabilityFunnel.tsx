@@ -3,6 +3,7 @@ import { Zap } from 'lucide-react';
 import { BioactivityNotComputed, BIOACTIVITY_NOT_COMPUTED_REASON } from '../bioactivity/BioactivityNotComputed';
 import { ConsolidatedBGC } from '../../types/bgc';
 import { bioactivityScores, isHighBioactivity } from '../../utils/bioactivityScores';
+import { countPartialStructures } from '../../utils/structureCompleteness';
 
 interface TractabilityFunnelProps {
   bgcs: ConsolidatedBGC[];
@@ -22,6 +23,9 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
   const smilesCount = bgcs.filter(
     (b) => b.structure_prediction?.predicted_structure_smiles
   ).length;
+  // T113: a structure with a wildcard atom counts as synthesized but is never scored or profiled;
+  // the stage says how many of its structures are such fragments (they are not counted as zero drug-likeness).
+  const partialCount = countPartialStructures(bgcs);
   const drugLikeCount = bgcs.filter((b) => {
     const qed = b.bioactivity_properties?.qed;
     return qed !== undefined && qed !== null && qed >= 0.5;
@@ -57,6 +61,7 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
       name: 'Synthesized Structures',
       count: smilesCount,
       desc: 'RAIChU 2D chemical scaffolds',
+      note: partialCount > 0 ? `${partialCount} partial (wildcard atom): kept, not scored` : undefined,
       color: 'from-teal-500 to-emerald-500',
       textColor: 'text-emerald-700 dark:text-emerald-400',
       bgLight: 'bg-emerald-50 dark:bg-emerald-950/40',
@@ -163,6 +168,11 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
                 <div className="text-caption text-slate-600 dark:text-slate-400 mt-0.5 line-clamp-1">
                   {st.desc}
                 </div>
+                {st.note && (
+                  <div className="text-caption font-semibold text-amber-800 dark:text-amber-300 mt-0.5" data-testid="funnel-partial-note">
+                    {st.note}
+                  </div>
+                )}
               </div>
 
               <div className="mt-3 flex items-baseline justify-between border-t border-slate-200/50 dark:border-slate-800/50 pt-2">

@@ -1,4 +1,5 @@
 import type { BioactivityProperties, DeepPKEndpointPrediction, DeepPKProfile } from '../types/bgc';
+import { withheldReason } from './structureCompleteness.ts';
 
 /**
  * What a Step 4 record can say about Deep-PK (T95, decision 15). Deep-PK is opt-in: its SMILES go
@@ -8,6 +9,9 @@ import type { BioactivityProperties, DeepPKEndpointPrediction, DeepPKProfile } f
  * `predicted_structure_smiles`); nothing is inferred and no value is invented.
  *
  * - `available`: the service answered; `profile` holds its own endpoints.
+ * - `withheld`: the run asked for Deep-PK but the structure is partial (T113: it has a wildcard
+ *   atom, so it is a fragment and not a compound): it was not sent, and `metadata.withheld.deeppk`
+ *   names why. Not a failure of the service.
  * - `failed`: the run asked for Deep-PK but the service refused or could not process this
  *   structure (`metadata.deeppk_error` names why).
  * - `not_requested`: the run did not ask for Deep-PK (`metadata.deeppk_requested` is `false`):
@@ -19,6 +23,7 @@ import type { BioactivityProperties, DeepPKEndpointPrediction, DeepPKProfile } f
  */
 export type DeepPkState =
   | { kind: 'available'; profile: DeepPKProfile }
+  | { kind: 'withheld'; reason: string }
   | { kind: 'failed'; error: string }
   | { kind: 'not_requested' }
   | { kind: 'no_smiles' }
@@ -31,6 +36,8 @@ const nonEmptyString = (value: unknown): string | null =>
 export function deepPkState(bp?: BioactivityProperties | null): DeepPkState | null {
   if (!bp) return null;
   if (bp.deeppk) return { kind: 'available', profile: bp.deeppk };
+  const withheld = withheldReason(bp, 'deeppk');
+  if (withheld) return { kind: 'withheld', reason: withheld };
   const error = nonEmptyString(bp.metadata?.deeppk_error);
   if (error) return { kind: 'failed', error };
   const requested = bp.metadata?.deeppk_requested;
@@ -86,6 +93,7 @@ export function deepPkInterpretation(text?: string | null): string | null {
 export function deepPkStateCounts(records: Array<BioactivityProperties | null | undefined>): Record<DeepPkState['kind'], number> {
   const counts: Record<DeepPkState['kind'], number> = {
     available: 0,
+    withheld: 0,
     failed: 0,
     not_requested: 0,
     no_smiles: 0,

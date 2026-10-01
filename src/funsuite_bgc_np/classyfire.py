@@ -14,7 +14,12 @@ FunSuite output was returned by ClassyFire together with its ``chemont_id`` and
 Verified against the live services and the upstream API documentation on 2026-09-23:
 
 * The structure key is the standard InChIKey, computed here with RDKit (``Chem.MolToInchiKey``);
-  a SMILES RDKit cannot parse is reported as a failure without any request.
+  a SMILES RDKit cannot parse is reported as a failure without any request, and so is one RDKit
+  parses but InChI cannot encode (the two messages differ). An InChI has no wildcard atom, so a
+  SMILES with a dummy atom, which RAIChU draws for an unassigned module, has no InChIKey: it is a
+  fragment and not a compound (T113, decision 19) and is withheld before any lookup, cache read
+  or submission, with the reason ``incomplete structure: ...`` (``withheld: true`` in the
+  failures), never as a parse error.
 * ``GET {mirror}/entities/{InChIKey}.json`` answers ``200`` ``application/json`` with the entity:
   ``inchikey`` (``"InChIKey=..."``), ``smiles``, ``classification_version`` (``"2.1"``),
   ``kingdom`` / ``superclass`` / ``class`` / ``subclass`` / ``direct_parent`` (each
@@ -70,6 +75,7 @@ from typing import Any
 
 from .consolidation.models import upstream_method
 from .npclassifier import smiles_from_input, unique_smiles
+from .structure_completeness import incomplete_reason, split_wildcard
 
 __all__ = [
     "DEFAULT_ENDPOINT",
@@ -622,9 +628,22 @@ def inchikey_from_smiles(smiles: str) -> str:
         ) from exc
     with rdBase.BlockLogs():
         mol = Chem.MolFromSmiles(smiles)
-        key = Chem.MolToInchiKey(mol) if mol is not None else ""
+        if mol is None:
+            raise ClassyFireError(
+                smiles, "RDKit could not parse the SMILES, no InChIKey; nothing was sent to ClassyFire"
+            )
+        wildcards = sum(1 for atom in mol.GetAtoms() if atom.GetAtomicNum() == 0)
+        if wildcards:
+            # RDKit parses `[*]`, but an InChI has no wildcard atom: there is no key to look up.
+            raise ClassyFireError(
+                smiles, f"{incomplete_reason(wildcards)}; nothing was sent to ClassyFire"
+            )
+        key = Chem.MolToInchiKey(mol)
     if not key or not INCHIKEY_RE.match(key):
-        raise ClassyFireError(smiles, "RDKit could not parse the SMILES, no InChIKey; nothing was sent to ClassyFire")
+        raise ClassyFireError(
+            smiles,
+            "RDKit parsed the SMILES but InChI gave no valid InChIKey for it; nothing was sent to ClassyFire",
+        )
     return key
 
 
@@ -898,6 +917,9 @@ class ClassyFireClient:
         smiles = smiles.strip()
         if not smiles:
             raise ClassyFireError(smiles, "empty SMILES")
+        _, fragments = split_wildcard([smiles])
+        if fragments:
+            raise ClassyFireError(smiles, f"{fragments[smiles]}; nothing was sent to ClassyFire")
         inchikey = self._inchikey(smiles)
         cached = self._read_cache(smiles, inchikey)
         if cached is not None:
@@ -941,12 +963,28 @@ class ClassyFireClient:
         Returns ``({smiles: result}, [{"stage": "classyfire", "smiles", "inchikey", "message",
         "attempts", "http_status"}])``. A SMILES that failed is absent from the mapping. Once
         every configured host is unreachable, the remaining uncached SMILES of this call are not
-        attempted and are reported with ``attempts: 0``; cached answers are still served.
+        attempted and are reported with ``attempts: 0``; cached answers are still served. A SMILES
+        with a wildcard atom (T113) is never looked up, cached or submitted: it is reported first,
+        with the reason as its message, ``withheld: true`` and ``attempts: 0``.
         """
         results: dict[str, ClassyFireResult] = {}
         failures: list[dict[str, Any]] = []
         unreachable: str | None = None
-        for smiles in unique_smiles(smiles_iterable):
+        whole, fragments = split_wildcard(unique_smiles(smiles_iterable))
+        for smiles, reason in fragments.items():
+            logger.warning("ClassyFire: %s: %s; not sent", smiles, reason)
+            failures.append(
+                {
+                    "stage": "classyfire",
+                    "smiles": smiles,
+                    "inchikey": None,
+                    "message": f"{reason}; nothing was sent to ClassyFire",
+                    "attempts": 0,
+                    "http_status": None,
+                    "withheld": True,
+                }
+            )
+        for smiles in whole:
             if unreachable is not None:
                 try:
                     inchikey = self._inchikey(smiles)

@@ -67,6 +67,17 @@ consolidated report and writes one ``ChemicalClassification`` record per BGC:
   derived from the consensus class.
 * ``scaffold_family`` and ``confidence``: always ``None`` and declared ``not_computed`` in
   ``metadata.provenance``; no tool produces them.
+* ``structure_completeness`` and ``metadata.withheld`` (T113, decision 19): Step 2 flags a SMILES
+  with a wildcard atom (an unassigned module) as ``partial``. Step 3 copies that flag, or, for a
+  record without one (a report older than T113) or with a ``complete`` one, checks the SMILES
+  itself with RDKit (:func:`~funsuite_bgc_np.structure_completeness.completeness_from_record`), so
+  a wildcard SMILES is never sent retroactively. A partial structure keeps its SMILES in the
+  record but is not asked of NPClassifier or ClassyFire: the ``npclassifier_*`` / ``classyfire_*``
+  slots stay ``None``, ``metadata.withheld.npclassifier`` / ``.classyfire`` hold the reason
+  (``incomplete structure: ...``, only for a service the run did not skip), no request is made for
+  it and it is counted in neither ``*_unique_smiles`` nor ``*_warnings``; the report counts them in
+  ``structures_partial`` / ``npclassifier_withheld`` / ``classyfire_withheld``. BGC-MAC and CHAMOIS
+  read the region GenBank file, not the SMILES, and are unaffected.
 
 BGC-MAC and CHAMOIS read the same region GenBank file of a BGC, located by the BGC's
 coordinates (T102, :meth:`Step3ChemicalClassifier._find_bgc_genbank`): the slice consolidation
@@ -97,12 +108,21 @@ from .consolidation.models import (
     ChemicalClassification,
     ConsolidatedBGC,
     Step3ClassificationReport,
+    StructureCompleteness,
     heuristic_method,
     is_funbgcs_accession,
 )
 from .npclassifier import NPClassifierClient, NPClassifierConfig, NPClassifierResult
 from .reporting import TimeLimit
 from .step2_structure_predictor import antismash_region_lookup
+from .structure_completeness import (
+    CONSUMER_CLASSYFIRE,
+    CONSUMER_NPCLASSIFIER,
+    WITHHELD_KEY,
+    completeness_from_record,
+    flag_as_written,
+    is_partial,
+)
 
 logger = logging.getLogger("funsuite.step3")
 
@@ -248,6 +268,8 @@ class Step3ChemicalClassifier:
         chamois_requested: bool = False,
         chamois_error: str | None = None,
         mibig_hit_unread: str | None = None,
+        structure_completeness: StructureCompleteness | None = None,
+        withheld: dict[str, str] | None = None,
     ) -> ChemicalClassification:
         """Build the Step 3 record for one BGC.
 
@@ -267,8 +289,17 @@ class Step3ChemicalClassifier:
         is given and to ``not_computed`` otherwise. ``mibig_hit_unread`` is why the MIBiG hit
         could not be read at all (:func:`mibig_class_of_hit`); ``mibig_chemical_class`` is then
         ``None`` and ``metadata.mibig_chemical_class_reason`` holds that text.
+        ``structure_completeness`` is the flag of ``smiles`` (T113) and ``withheld`` the
+        ``{service: reason}`` of the services the caller did not ask because the structure is
+        partial; both are written into the record (``metadata.withheld``), and a service answer
+        for a partial structure is a caller error (``ValueError``).
         """
         monomers = monomers or []
+        if is_partial(structure_completeness) and (npclassifier is not None or classyfire is not None):
+            raise ValueError(
+                f"{bgc_id}: a service answer was passed for a partial structure "
+                f"({structure_completeness.reason if structure_completeness else ''})"
+            )
         is_cyclic = bool(cyclic_smiles) or (
             raichu_details is not None
             and raichu_details.get("cyclic_products_count", 0) > 0
@@ -322,6 +353,8 @@ class Step3ChemicalClassifier:
             meta["cyclic_smiles_count"] = len(cyclic_smiles)
         if raichu_details:
             meta["raichu_details"] = raichu_details
+        if withheld:
+            meta[WITHHELD_KEY] = dict(withheld)
         if chamois_requested and chamois is None and chamois_error:
             meta["chamois_error"] = chamois_error
         if npclassifier is not None:
@@ -335,6 +368,7 @@ class Step3ChemicalClassifier:
         return ChemicalClassification(
             bgc_id=bgc_id,
             predicted_structure_smiles=smiles,
+            structure_completeness=structure_completeness,
             # ChemOnt labels exactly as ClassyFire returned them (ids in metadata.classyfire).
             classyfire_kingdom=classyfire.label("kingdom") if classyfire else None,
             classyfire_superclass=classyfire.label("superclass") if classyfire else None,
@@ -744,6 +778,7 @@ class Step3ChemicalClassifier:
                         "smiles": pred.get("predicted_structure_smiles"),
                         "cyclic_smiles": pred.get("predicted_structure_cyclic_smiles", []),
                         "raichu_details": pred.get("raichu_details", {}),
+                        "structure_completeness": pred.get("structure_completeness"),
                     }
                 )
         elif "bgcs" in raw_data and isinstance(raw_data["bgcs"], list):
@@ -759,6 +794,7 @@ class Step3ChemicalClassifier:
                         "smiles": struct_pred.get("predicted_structure_smiles"),
                         "cyclic_smiles": struct_pred.get("predicted_structure_cyclic_smiles", []),
                         "raichu_details": struct_pred.get("raichu_details", {}),
+                        "structure_completeness": struct_pred.get("structure_completeness"),
                         # Its coordinates and tool evidence locate its region GenBank.
                         "consolidated": bgc,
                     }
@@ -869,11 +905,39 @@ class Step3ChemicalClassifier:
         np_results: dict[str, NPClassifierResult] = {}
         np_warnings: list[dict[str, Any]] = []
         np_client: NPClassifierClient | None = None
-        unique_smiles = [s for s in dict.fromkeys(r.get("smiles") for r in records) if s]
+
+        # Partial structures (T113): a SMILES with a wildcard atom is a fragment and is sent to no
+        # service. The flag Step 2 wrote is honoured; a record without it, or with "complete", is
+        # checked here against its SMILES (so an older report is never scored retroactively). The
+        # check is only needed when a service would be asked.
+        check_structures = not (skip_npclassifier and skip_classyfire)
+        for rec in records:
+            rec["structure_completeness"] = (
+                completeness_from_record(rec.get("structure_completeness"), rec.get("smiles"))
+                if check_structures
+                else flag_as_written(rec.get("structure_completeness"))
+            )
+        partial_smiles = {
+            rec["smiles"].strip() for rec in records if rec.get("smiles") and is_partial(rec["structure_completeness"])
+        }
+        if partial_smiles and check_structures:
+            log.info(
+                "%d BGC(s) have a partial structure (a wildcard atom: an unassigned module): their "
+                "SMILES is kept, but no NPClassifier or ClassyFire request is made for it",
+                sum(1 for r in records if is_partial(r["structure_completeness"])),
+            )
+        unique_smiles = [
+            s
+            for s in dict.fromkeys(r.get("smiles") for r in records)
+            if s and s.strip() not in partial_smiles
+        ]
         if skip_npclassifier:
             log.info("NPClassifier skipped (--skip-npclassifier); npclassifier_* fields stay null")
         elif not unique_smiles:
-            log.info("NPClassifier not called: no predicted SMILES in %s", source_json.name)
+            log.info(
+                "NPClassifier not called: no whole predicted SMILES in %s (%d partial structure(s) withheld)",
+                source_json.name, len(partial_smiles),
+            )
         else:
             np_client = npclassifier_client or NPClassifierClient(NPClassifierConfig())
             log.info(
@@ -895,7 +959,10 @@ class Step3ChemicalClassifier:
         if skip_classyfire:
             log.info("ClassyFire skipped (--skip-classyfire); classyfire_* fields stay null")
         elif not unique_smiles:
-            log.info("ClassyFire not called: no predicted SMILES in %s", source_json.name)
+            log.info(
+                "ClassyFire not called: no whole predicted SMILES in %s (%d partial structure(s) withheld)",
+                source_json.name, len(partial_smiles),
+            )
         else:
             cf_client = classyfire_client or ClassyFireClient(ClassyFireConfig())
             log.info(
@@ -921,6 +988,14 @@ class Step3ChemicalClassifier:
                 index, (None, None, METHOD_NOT_COMPUTED)
             )
             smiles = rec.get("smiles")
+            completeness = rec["structure_completeness"]
+            partial = is_partial(completeness)
+            withheld: dict[str, str] = {}
+            if partial and completeness is not None and completeness.reason:
+                if not skip_npclassifier:
+                    withheld[CONSUMER_NPCLASSIFIER] = completeness.reason
+                if not skip_classyfire:
+                    withheld[CONSUMER_CLASSYFIRE] = completeness.reason
             classification = self.classify_bgc(
                 bgc_id=rec["bgc_id"],
                 consensus_class=rec["consensus_class"],
@@ -933,11 +1008,13 @@ class Step3ChemicalClassifier:
                 bgc_mac_prediction=mac_pred,
                 bgc_mac_probabilities=mac_probs,
                 bgc_mac_method=mac_method,
-                npclassifier=np_results.get(smiles.strip()) if smiles else None,
-                classyfire=cf_results.get(smiles.strip()) if smiles else None,
+                npclassifier=np_results.get(smiles.strip()) if smiles and not partial else None,
+                classyfire=cf_results.get(smiles.strip()) if smiles and not partial else None,
                 chamois=chamois_results.get(index),
                 chamois_requested=chamois,
                 chamois_error=chamois_miss_of.get(rec["bgc_id"]) or chamois_run_wide,
+                structure_completeness=completeness,
+                withheld=withheld,
             )
             if not (skip_bgc_mac and not chamois):
                 # The file BGC-MAC and CHAMOIS read for this BGC (null: none was located; the
@@ -963,7 +1040,9 @@ class Step3ChemicalClassifier:
         for warning in mibig_warnings:
             log.warning("MIBiG class: %s: %s", warning["bgc_id"], warning["message"])
 
-        smiles_count = sum(1 for c in classifications if c.predicted_structure_smiles)
+        smiles_count = sum(
+            1 for c in classifications if c.predicted_structure_smiles and not is_partial(c.structure_completeness)
+        )
         np_classified = sum(1 for c in classifications if c.metadata.get("npclassifier"))
         cf_classified = sum(1 for c in classifications if c.metadata.get("classyfire"))
 
@@ -976,6 +1055,15 @@ class Step3ChemicalClassifier:
             metadata={
                 "source_file": str(source_json),
                 "raichu_structures_classified": smiles_count,
+                # BGCs whose SMILES has a wildcard atom (T113): kept, never sent to a service;
+                # each record's metadata.withheld says which services were not asked.
+                "structures_partial": sum(1 for c in classifications if is_partial(c.structure_completeness)),
+                "npclassifier_withheld": sum(
+                    1 for c in classifications if CONSUMER_NPCLASSIFIER in c.metadata.get(WITHHELD_KEY, {})
+                ),
+                "classyfire_withheld": sum(
+                    1 for c in classifications if CONSUMER_CLASSYFIRE in c.metadata.get(WITHHELD_KEY, {})
+                ),
                 # BGCs whose MIBiG top hit carries a cluster_type (T106); each other record's
                 # metadata.mibig_chemical_class_reason says why it has none.
                 "mibig_chemical_class_classified": sum(1 for c in classifications if c.mibig_chemical_class),
@@ -1033,7 +1121,11 @@ class Step3ChemicalClassifier:
         ``chamois_classes`` holds the ChemOnt classes CHAMOIS predicted, "; "-joined as
         ``<CHEMONTID> <name> (<probability>)``, or ``N/A`` when CHAMOIS gave no value (an empty
         string when it predicted no class); ``method`` carries the provenance of the rule-based
-        class (per-source provenance is in the JSON record's ``metadata.provenance``).
+        class (per-source provenance is in the JSON record's ``metadata.provenance``);
+        ``structure_completeness`` is ``complete`` or ``partial`` (a wildcard atom: the
+        ``classyfire_*`` and ``npclassifier_*`` columns are then ``N/A`` because nothing was asked,
+        the reason is in the JSON record's ``metadata.withheld``) or ``N/A`` (no SMILES, or not
+        assessed).
         """
         tsv_path.parent.mkdir(parents=True, exist_ok=True)
         headers = [
@@ -1054,6 +1146,7 @@ class Step3ChemicalClassifier:
             "bgc_mac_probabilities",
             "chamois_classes",
             "method",
+            "structure_completeness",
         ]
         with open(tsv_path, "w", encoding="utf-8", newline="") as f:
             writer = csv.writer(f, delimiter="\t")
@@ -1081,5 +1174,6 @@ class Step3ChemicalClassifier:
                         else "N/A"
                     ),
                     c.method or "N/A",
+                    c.structure_completeness.status if c.structure_completeness is not None else "N/A",
                 ])
         return tsv_path

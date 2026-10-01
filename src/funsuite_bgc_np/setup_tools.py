@@ -862,9 +862,10 @@ def check_tool_health(tool_name: str, *, host_only: bool = False) -> dict[str, A
         return _composite_health(name, required_tools_for_step(3))
 
     elif name in ("bioactivity", "predict"):
-        # Step 4's PIKAChU molecular weight; ADMET-AI is the separate "admet_ai" gate that
-        # ``required_tools_for_step(4)`` adds unless --skip-admet-ai.
-        _check_packages(status, {"pikachu": "pikachu-chem"})
+        # Step 4's PIKAChU molecular weight and its RDKit check for a SMILES with a wildcard atom
+        # (T113: such a fragment is withheld from every scorer); ADMET-AI is the separate
+        # "admet_ai" gate that ``required_tools_for_step(4)`` adds unless --skip-admet-ai.
+        _check_packages(status, {"pikachu": "pikachu-chem", "rdkit": "rdkit"})
 
     elif name == "admet_ai":
         # ADMET-AI (T40): the upstream `admet_predict` console script and the packages it imports.

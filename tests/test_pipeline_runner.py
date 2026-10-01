@@ -667,6 +667,72 @@ def test_step2_cards_say_what_did_not_run():
     assert cards["raichu"][:2] == ("completed", "0 SMILES and 0 product SVG(s) for 0 Tier A BGC(s)")
 
 
+def test_step2_cards_name_the_partial_structures_and_do_not_count_them_as_scored_or_failed():
+    """T113: a wildcard SMILES is flagged and not scored; the BGC-MAP card says so."""
+    jm = JobManager()
+    jm.create_job(job_id="j", sample_name=SAMPLE, input_path="in", output_dir="out")
+
+    def report(**metadata):
+        return pipeline_runner.Step2StructureReport.model_validate(
+            {
+                "sample_id": SAMPLE,
+                "created_at": "2026-09-30T00:00:00+00:00",
+                "total_bgcs": 2,
+                "tier_a_eligible_count": 2,
+                "tier_a_bypassed_count": 0,
+                "predictions": [
+                    {"bgc_id": "A", "consensus_class": "NRPS", "status": "ok", "predicted_structure_smiles": "NCC(=O)O"},
+                    {"bgc_id": "B", "consensus_class": "T1PKS", "status": "ok", "predicted_structure_smiles": "OC(=O)C[*]"},
+                ],
+                "metadata": {"bgc_map_skipped": False, "bgc_map_warnings": [], **metadata},
+            }
+        )
+
+    pipeline_runner._report_step2_status(
+        jm, "j", report(bgc_map_scored=1, raichu_structures_partial=1, bgc_map_withheld=1), Path("r.json"), Path("t.tsv"), Path("svg")
+    )
+    cards = _cards(jm.get_job("j"))
+    assert cards["bgcmap"][:2] == ("completed", "1 of 1 structure(s) scored, 1 partial structure(s) withheld (wildcard atom)")
+    assert "1 partial (a wildcard atom for an unassigned module: flagged, not scored)" in cards["raichu"][1]
+
+    pipeline_runner._report_step2_status(
+        jm, "j", report(bgc_map_scored=0, raichu_structures_partial=2, bgc_map_withheld=2), Path("r.json"), Path("t.tsv"), Path("svg")
+    )
+    assert _cards(jm.get_job("j"))["bgcmap"][:2] == (
+        "bypassed",
+        "No whole structure to score: 2 partial structure(s) withheld (wildcard atom)",
+    )
+
+
+def test_step3_and_step4_cards_say_a_fragment_was_withheld_and_nothing_was_sent():
+    jm = JobManager()
+    jm.create_job(job_id="j", sample_name=SAMPLE, input_path="in", output_dir="out")
+    meta3 = {
+        "npclassifier_unique_smiles": 0, "npclassifier_withheld": 2, "npclassifier_warnings": [],
+        "classyfire_unique_smiles": 3, "classyfire_classified": 3, "classyfire_withheld": 1, "classyfire_warnings": [],
+    }
+    pipeline_runner._report_npclassifier_status(jm, "j", meta3)
+    pipeline_runner._report_classyfire_status(jm, "j", meta3)
+    meta4 = {
+        "admet_ai": {"enabled": True, "smiles_submitted": 0},
+        "admet_ai_withheld": 2,
+        "deeppk": {"enabled": True, "smiles_submitted": 0},
+        "deeppk_withheld": 2,
+    }
+    pipeline_runner._report_admet_ai_status(jm, "j", meta4)
+    pipeline_runner._report_deeppk_status(jm, "j", meta4, Path("s4.json"))
+    tools = jm.get_job("j").tools
+    assert (tools["npclassifier"].status, tools["npclassifier"].log_snippet) == (
+        "bypassed",
+        "No whole predicted SMILES to classify: 2 partial structure(s) withheld (wildcard atom, nothing sent)",
+    )
+    assert tools["classyfire"].status == "completed"
+    assert tools["classyfire"].log_snippet.endswith(", 1 partial structure(s) withheld (wildcard atom, nothing sent)")
+    assert tools["admet_ai"].status == "bypassed" and "2 partial structure(s) withheld (wildcard atom)" in tools["admet_ai"].log_snippet
+    assert tools["deeppk"].status == "bypassed"
+    assert "nothing was sent" in tools["deeppk"].log_snippet and "2 partial structure(s) withheld" in tools["deeppk"].log_snippet
+
+
 def test_step2_cards_are_the_job_manager_step2_stages():
     """The runner fills exactly the Step 2 cards a job has, and the matcher's card carries its own
     tool id, never the name of the upstream MASPR wrapper (T68)."""

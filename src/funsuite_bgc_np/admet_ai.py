@@ -59,6 +59,7 @@ from .consolidation.models import upstream_method
 from .defaults import thread_environment
 from .npclassifier import unique_smiles
 from .reporting import TimeLimit, run_process
+from .structure_completeness import split_wildcard
 from .tool_envs import (
     distribution_version,
     env_bin_dir,
@@ -221,6 +222,9 @@ class AdmetAiRun:
     output_csv: Path
     results: dict[str, AdmetAiPrediction] = field(default_factory=dict)
     failures: dict[str, str] = field(default_factory=dict)
+    #: SMILES with a wildcard atom (T113): never written to the input CSV, so never profiled;
+    #: ``{smiles: reason}``. Not counted in ``smiles_submitted`` and not failures of ADMET-AI.
+    withheld: dict[str, str] = field(default_factory=dict)
 
     def summary(self) -> dict[str, Any]:
         """JSON-ready description of the run for a report's ``metadata``."""
@@ -233,6 +237,7 @@ class AdmetAiRun:
             "smiles_submitted": len(self.results) + len(self.failures),
             "smiles_predicted": len(self.results),
             "failures": dict(self.failures),
+            "withheld": dict(self.withheld),
         }
 
 
@@ -367,9 +372,18 @@ def run_admet_predict(
     :class:`AdmetAiUnavailableError`; a non-zero exit or a missing/invalid output raises
     :class:`AdmetAiError`. An empty SMILES list is a caller error (``ValueError``): the
     command is never invoked for nothing.
+
+    A SMILES with a wildcard atom (T113: a fragment, not a compound) is never written to the
+    input CSV and is returned in ``AdmetAiRun.withheld`` with the reason; when every SMILES is
+    one, nothing is run and :class:`AdmetAiError` says so.
     """
-    unique = unique_smiles(smiles_list)
+    unique, withheld = split_wildcard(unique_smiles(smiles_list))
     if not unique:
+        if withheld:
+            raise AdmetAiError(
+                "run_admet_predict: every SMILES has a wildcard atom, so nothing was submitted to "
+                "ADMET-AI: " + "; ".join(f"{smi}: {why}" for smi, why in withheld.items())
+            )
         raise ValueError("run_admet_predict: no SMILES to submit")
     workdir = Path(workdir)
     workdir.mkdir(parents=True, exist_ok=True)
@@ -426,6 +440,7 @@ def run_admet_predict(
         output_csv=output_csv,
         results=results,
         failures=failures,
+        withheld={smi: f"{why}; nothing was sent to ADMET-AI" for smi, why in withheld.items()},
     )
 
 

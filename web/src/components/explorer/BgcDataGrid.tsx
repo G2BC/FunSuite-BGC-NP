@@ -17,6 +17,8 @@ import { knownClusterHit, NOVEL_CANDIDATE_LABEL, NOVELTY_RULE } from '../../util
 import { funbgcsEntryOf } from '../../utils/funbgcs';
 import { FunbgcsEntryChip } from '../common/FunbgcsEntry';
 import { useBgcData } from '../../context/BgcDataContext';
+import { WithheldValue } from '../common/PartialStructure';
+import { isPartialStructure, withheldReason } from '../../utils/structureCompleteness';
 
 interface BgcDataGridProps {
   bgcs?: ConsolidatedBGC[];
@@ -123,13 +125,23 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                     {/* Structure */}
                     <td className="py-3.5 whitespace-nowrap">
                       {bgc.structure_prediction?.predicted_structure_smiles ? (
-                        <span
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-cyan-50 dark:bg-cyan-950/60 border border-cyan-200 dark:border-cyan-800 text-cyan-700 dark:text-cyan-300 font-mono text-caption font-semibold"
-                          title={`SMILES: ${bgc.structure_prediction.predicted_structure_smiles}`}
-                        >
-                          <Atom className="w-3 h-3 text-cyan-500 shrink-0" />
-                          <span>2D Model</span>
-                        </span>
+                        isPartialStructure(bgc.structure_prediction) ? (
+                          <span
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-300 font-mono text-caption font-semibold"
+                            title={`Partial structure (a wildcard atom for an unassigned module). SMILES: ${bgc.structure_prediction.predicted_structure_smiles}`}
+                          >
+                            <Atom className="w-3 h-3 shrink-0" aria-hidden="true" />
+                            <span>Partial model</span>
+                          </span>
+                        ) : (
+                          <span
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-cyan-50 dark:bg-cyan-950/60 border border-cyan-200 dark:border-cyan-800 text-cyan-700 dark:text-cyan-300 font-mono text-caption font-semibold"
+                            title={`SMILES: ${bgc.structure_prediction.predicted_structure_smiles}`}
+                          >
+                            <Atom className="w-3 h-3 text-cyan-500 shrink-0" />
+                            <span>2D Model</span>
+                          </span>
+                        )
                       ) : (
                         <span className="text-slate-500 dark:text-slate-400 text-caption">—</span>
                       )}
@@ -142,6 +154,8 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                         <span className="font-bold text-cyan-600 dark:text-cyan-400">
                           {(bgc.structure_prediction.bgc_map_match_score * 100).toFixed(0)}%
                         </span>
+                      ) : withheldReason(bgc.structure_prediction, 'bgc_map') ? (
+                        <WithheldValue reason={withheldReason(bgc.structure_prediction, 'bgc_map') ?? ''} />
                       ) : (
                         <span className="text-slate-500 dark:text-slate-400">—</span>
                       )}
@@ -154,6 +168,8 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                         <span className="font-bold text-slate-700 dark:text-slate-300">
                           {bgc.bioactivity_properties.qed.toFixed(2)}
                         </span>
+                      ) : withheldReason(bgc.bioactivity_properties, 'admet_ai') ? (
+                        <WithheldValue reason={withheldReason(bgc.bioactivity_properties, 'admet_ai') ?? ''} />
                       ) : (
                         <span className="text-slate-500 dark:text-slate-400">—</span>
                       )}

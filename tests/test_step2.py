@@ -25,6 +25,7 @@ from funsuite_bgc_np.consolidation.models import (
     GeneFeature,
     MobilomeContext,
     Step2StructureReport,
+    TierAStructurePrediction,
     ToolEvidence,
 )
 from funsuite_bgc_np.maspr import MASPR_TOOL, MasprPredictionError
@@ -2444,3 +2445,187 @@ class TestMasprCli:
         ):
             main(["structure", str(tmp_path / "s"), "--engine", "maspr", "--log-dir", str(tmp_path / "logs")])
         assert [c.args[0] for c in gate.call_args_list] == ["maspr"]
+
+
+# ==============================================================================
+# PARTIAL STRUCTURES: a wildcard atom is flagged, kept, and withheld from BGC-MAP (T113)
+# ==============================================================================
+
+#: BGC_008 of NC_007194.1 (PKS): RAIChU's SMILES for a cluster whose module was not called.
+WILDCARD_SMILES = "OC(=O)C[*]"
+WHOLE_SMILES = "CC(C)CC(N)C(=O)O"
+WILDCARD_MODULES = [
+    {"module_index": 0, "module_type": "PKS", "raichu_substrate": "ACETYL_COA", "substrate_source": SUBSTRATE_SOURCE_DOMAIN_CALL},
+    {"module_index": 1, "module_type": "PKS", "raichu_substrate": RAICHU_PKS_WILDCARD, "substrate_source": SUBSTRATE_SOURCE_NONE},
+]
+
+
+class TestPartialStructures:
+    """Decision 19: the fragment stays visible with a flag FunSuite owns; BGC-MAP is not run on it."""
+
+    def _sample(self, tmp_path: Path, bgcs: list[ConsolidatedBGC]) -> tuple[Path, Path]:
+        report = ConsolidatedSampleReport(sample_id="GCA_T113.1", created_at="2026-09-30T00:00:00Z", bgcs=bgcs)
+        in_file = tmp_path / "fungi_bgc_consolidated.json"
+        in_file.write_text(report.model_dump_json(), encoding="utf-8")
+        region = tmp_path / "region001.gbk"
+        region.write_text("LOCUS x\n", encoding="utf-8")
+        return in_file, region
+
+    def _run(
+        self,
+        tmp_path: Path,
+        bgcs: list[ConsolidatedBGC],
+        smiles: dict[str, str],
+        *,
+        skip_bgc_map: bool = False,
+    ) -> tuple[Step2StructureReport, list[dict[str, Any]]]:
+        in_file, region = self._sample(tmp_path, bgcs)
+        driver_jobs: list[dict[str, Any]] = []
+
+        def fake_structure(self: Any, bgc: ConsolidatedBGC, domains: Any, **kwargs: Any) -> dict:
+            details = {"modules": WILDCARD_MODULES} if WILDCARD_SMILES in smiles[bgc.consolidated_id] else {}
+            return {"smiles": smiles[bgc.consolidated_id], "details": details}
+
+        def fake_batch(map_jobs: Any = None, **kwargs: Any) -> dict[str, Any]:
+            driver_jobs.append({k: (str(g), list(s)) for k, (g, s) in map_jobs.items()})
+            return {
+                "mac": {},
+                "map": {
+                    key: {"result": [{"match_score": 0.61, "warnings": [], "method": "upstream:bgc-map@zenodo-20688675"}]}
+                    for key in map_jobs
+                },
+            }
+
+        ready = {"ready": True, "errors": [], "packages": {}, "assets": {}}
+        with (
+            patch.object(StachelhausNnRunner, "predict", lambda self, bgc, domains, **kw: domains),
+            patch.object(RaichuRunner, "predict_structure", fake_structure),
+            patch.object(Step2StructurePredictor, "_find_bgc_genbank", staticmethod(lambda bgc, **kw: region)),
+            patch("funsuite_bgc_np.bgc_mac_map.check_bgc_annotation_assets", return_value=ready),
+            patch("funsuite_bgc_np.bgc_mac_map.run_bgc_mac_map_batch", side_effect=fake_batch),
+        ):
+            report = Step2StructurePredictor().process_sample(
+                input_path=in_file, output_path=tmp_path / "structures" / "step2_predictions.json", skip_bgc_map=skip_bgc_map
+            )
+        return report, driver_jobs
+
+    def test_the_wildcard_smiles_is_flagged_kept_and_not_scored(
+        self, tmp_path: Path, mock_nrps_bgc: ConsolidatedBGC, mock_hybrid_bgc: ConsolidatedBGC
+    ) -> None:
+        report, driver_jobs = self._run(
+            tmp_path,
+            [mock_nrps_bgc, mock_hybrid_bgc],
+            {"BGC_001_scaffold_1": WHOLE_SMILES, "BGC_003_scaffold_1": WILDCARD_SMILES},
+        )
+        whole = next(p for p in report.predictions if p.bgc_id == "BGC_001_scaffold_1")
+        partial = next(p for p in report.predictions if p.bgc_id == "BGC_003_scaffold_1")
+
+        # the fragment is kept exactly as RAIChU wrote it, with FunSuite's own flag next to it
+        assert partial.predicted_structure_smiles == WILDCARD_SMILES
+        flag = partial.structure_completeness
+        assert flag is not None and flag.status == "partial" and flag.wildcard_atoms == 1
+        assert flag.unassigned_modules == [1]  # the WILDCARD module of raichu_details.modules
+        assert flag.method == "funsuite-heuristic:wildcard-atom" and flag.toolkit.startswith("pikachu-chem@")
+        assert partial.method != flag.method  # RAIChU's provenance for the SMILES is not overwritten
+        assert flag.reason is not None and "incomplete structure" in flag.reason and "module_index 1" in flag.reason
+
+        # BGC-MAP: the driver is asked about the whole structure only, the fragment's score is null
+        assert len(driver_jobs) == 1
+        assert [s for _gbk, s in driver_jobs[0].values()] == [[WHOLE_SMILES]]
+        assert partial.bgc_map_match_score is None and partial.metadata["bgc_map_match_score"] is None
+        assert partial.metadata["bgc_map_method"] == METHOD_NOT_COMPUTED
+        assert partial.metadata["withheld"] == {"bgc_map": flag.reason}
+        assert whole.bgc_map_match_score == 0.61 and "withheld" not in whole.metadata
+        assert whole.structure_completeness is not None and whole.structure_completeness.status == "complete"
+
+        # the report counts them, and a withheld structure is not a BGC-MAP failure
+        assert report.metadata["raichu_structures_predicted"] == 2
+        assert report.metadata["raichu_structures_partial"] == 1
+        assert report.metadata["bgc_map_withheld"] == 1 and report.metadata["bgc_map_scored"] == 1
+        assert report.metadata["bgc_map_warnings"] == []
+
+    def test_only_partial_structures_run_no_bgc_map_driver_at_all(
+        self, tmp_path: Path, mock_nrps_bgc: ConsolidatedBGC
+    ) -> None:
+        report, driver_jobs = self._run(tmp_path, [mock_nrps_bgc], {"BGC_001_scaffold_1": WILDCARD_SMILES})
+        assert driver_jobs == []  # no ESM-2 load, nothing queued
+        (prediction,) = report.predictions
+        assert prediction.predicted_structure_smiles == WILDCARD_SMILES and prediction.bgc_map_match_score is None
+        assert report.metadata["bgc_map_scored"] == 0 and report.metadata["bgc_map_withheld"] == 1
+        assert report.metadata["bgc_map_warnings"] == []
+
+    def test_skipping_bgc_map_records_no_withheld_value(self, tmp_path: Path, mock_nrps_bgc: ConsolidatedBGC) -> None:
+        """Nothing was withheld if BGC-MAP was never going to run; the flag is still set."""
+        report, driver_jobs = self._run(
+            tmp_path, [mock_nrps_bgc], {"BGC_001_scaffold_1": WILDCARD_SMILES}, skip_bgc_map=True
+        )
+        (prediction,) = report.predictions
+        assert driver_jobs == [] and "withheld" not in prediction.metadata and report.metadata["bgc_map_withheld"] == 0
+        assert prediction.structure_completeness is not None and prediction.structure_completeness.status == "partial"
+
+    def test_the_flag_reaches_the_written_reports(self, tmp_path: Path, mock_nrps_bgc: ConsolidatedBGC) -> None:
+        self._run(tmp_path, [mock_nrps_bgc], {"BGC_001_scaffold_1": WILDCARD_SMILES})
+        step2 = json.loads((tmp_path / "structures" / "step2_predictions.json").read_text(encoding="utf-8"))
+        written = step2["predictions"][0]
+        assert written["predicted_structure_smiles"] == WILDCARD_SMILES
+        assert written["structure_completeness"]["status"] == "partial"
+        assert written["structure_completeness"]["method"] == "funsuite-heuristic:wildcard-atom"
+        assert written["metadata"]["withheld"]["bgc_map"].startswith("incomplete structure")
+        augmented = json.loads(
+            (tmp_path / "structures" / "fungi_bgc_consolidated_with_structures.json").read_text(encoding="utf-8")
+        )
+        assert augmented["bgcs"][0]["structure_prediction"]["structure_completeness"] == written["structure_completeness"]
+
+    def test_assessment_names_the_unassigned_modules_and_ignores_a_whole_smiles(self) -> None:
+        flag = Step2StructurePredictor.assess_structure_completeness(WILDCARD_SMILES, {"modules": WILDCARD_MODULES})
+        assert flag is not None and flag.unassigned_modules == [1]
+        assert Step2StructurePredictor.assess_structure_completeness(WILDCARD_SMILES, None).unassigned_modules == []  # type: ignore[union-attr]
+        whole = Step2StructurePredictor.assess_structure_completeness(WHOLE_SMILES, {"modules": WILDCARD_MODULES})
+        assert whole is not None and whole.status == "complete" and whole.unassigned_modules == []
+        assert Step2StructurePredictor.assess_structure_completeness(None, {}) is None
+        assert Step2StructurePredictor.assess_structure_completeness("not-a-smiles", {}) is None
+
+    def test_a_driver_answer_that_withholds_a_fragment_is_not_a_bgc_map_failure(
+        self, tmp_path: Path, mock_nrps_bgc: ConsolidatedBGC
+    ) -> None:
+        """The driver's own RDKit check is the net for a SMILES PIKAChU could not parse: its
+        ``withheld`` answer is recorded as withheld, never as a warning, and no score is written."""
+        prediction = TierAStructurePrediction(
+            bgc_id="BGC_001_scaffold_1", consensus_class="NRPS", status="Eligible - Processed",
+            predicted_structure_smiles="[*]C(=O)O",
+        )
+        region = tmp_path / "region001.gbk"
+        region.write_text("LOCUS x\n", encoding="utf-8")
+        predictor = Step2StructurePredictor()
+        predictor._pending_map = [(prediction, "BGC_001_scaffold_1", "[*]C(=O)O", region)]
+        answer = {"map": {"0": {"result": [{"match_score": None, "withheld": "incomplete structure: r", "warnings": ["w"]}]}}}
+        ready = {"ready": True, "errors": [], "packages": {}, "assets": {}}
+        with (
+            patch("funsuite_bgc_np.bgc_mac_map.check_bgc_annotation_assets", return_value=ready),
+            patch("funsuite_bgc_np.bgc_mac_map.run_bgc_mac_map_batch", return_value=answer),
+        ):
+            assert predictor.score_pending_bgc_map() == 0
+        assert prediction.bgc_map_match_score is None
+        assert prediction.metadata["withheld"] == {"bgc_map": "incomplete structure: r"}
+        assert predictor.bgc_map_warnings == []
+
+    @pytest.mark.integration
+    @needs_raichu
+    def test_real_raichu_draws_the_wildcard_and_step2_flags_it(self, mock_nrps_bgc: ConsolidatedBGC) -> None:
+        """RAIChU's own output for an uncalled PKS module holds `[*]`; nothing in it is changed."""
+        runner = RaichuRunner()
+        domains = [
+            ADomainFeature(
+                locus_tag="PKS_1", domain_id="at1", domain_type="AT", start=100, end=500, strand=1, tool="test-fixture"
+            ),
+            ADomainFeature(
+                locus_tag="PKS_1", domain_id="at2", domain_type="AT", start=600, end=1000, strand=1,
+                tool="test-fixture", predicted_substrate="mal",
+            ),
+        ]
+        result = runner.predict_structure(mock_nrps_bgc, domains)
+        assert result["smiles"] and "[*]" in result["smiles"]
+        unassigned = [m["module_index"] for m in result["details"]["modules"] if m["raichu_substrate"] in (RAICHU_PKS_WILDCARD, RAICHU_NRPS_UNKNOWN)]
+        assert unassigned
+        flag = Step2StructurePredictor.assess_structure_completeness(result["smiles"], result["details"])
+        assert flag is not None and flag.status == "partial" and flag.unassigned_modules == unassigned

@@ -355,22 +355,29 @@ def _report_npclassifier_status(job_manager: JobManager, job_id: str, meta: dict
     unique = int(meta.get("npclassifier_unique_smiles", 0) or 0)
     classified = int(meta.get("npclassifier_classified", 0) or 0)
     failed = len(meta.get("npclassifier_warnings", []) or [])
+    withheld = int(meta.get("npclassifier_withheld", 0) or 0)
+    held = f", {withheld} partial structure(s) withheld (wildcard atom, nothing sent)" if withheld else ""
     if meta.get("npclassifier_skipped"):
         job_manager.update_tool_status(job_id, "npclassifier", "bypassed", "NPClassifier skipped")
     elif unique == 0:
         job_manager.update_tool_status(
-            job_id, "npclassifier", "bypassed", "No predicted SMILES to classify"
+            job_id,
+            "npclassifier",
+            "bypassed",
+            "No predicted SMILES to classify"
+            if not withheld
+            else f"No whole predicted SMILES to classify: {withheld} partial structure(s) withheld (wildcard atom, nothing sent)",
         )
     elif classified == 0 and failed:
         job_manager.update_tool_status(
-            job_id, "npclassifier", "failed", f"All {failed} SMILES failed at {meta.get('npclassifier_endpoint')}"
+            job_id, "npclassifier", "failed", f"All {failed} SMILES failed at {meta.get('npclassifier_endpoint')}{held}"
         )
     else:
         job_manager.update_tool_status(
             job_id,
             "npclassifier",
             "completed",
-            f"{classified} BGC(s) classified, {failed} SMILES failed, {meta.get('npclassifier_cache_hits', 0)} cache hit(s)",
+            f"{classified} BGC(s) classified, {failed} SMILES failed, {meta.get('npclassifier_cache_hits', 0)} cache hit(s){held}",
         )
 
 
@@ -383,16 +390,23 @@ def _report_classyfire_status(job_manager: JobManager, job_id: str, meta: dict[s
     unique = int(meta.get("classyfire_unique_smiles", 0) or 0)
     classified = int(meta.get("classyfire_classified", 0) or 0)
     failed = len(meta.get("classyfire_warnings", []) or [])
+    withheld = int(meta.get("classyfire_withheld", 0) or 0)
+    held = f", {withheld} partial structure(s) withheld (wildcard atom, nothing sent)" if withheld else ""
     hosts = ", ".join(h for h in (meta.get("classyfire_mirror"), meta.get("classyfire_endpoint")) if h)
     if meta.get("classyfire_skipped"):
         job_manager.update_tool_status(job_id, "classyfire", "bypassed", "ClassyFire skipped")
     elif unique == 0:
         job_manager.update_tool_status(
-            job_id, "classyfire", "bypassed", "No predicted SMILES to classify"
+            job_id,
+            "classyfire",
+            "bypassed",
+            "No predicted SMILES to classify"
+            if not withheld
+            else f"No whole predicted SMILES to classify: {withheld} partial structure(s) withheld (wildcard atom, nothing sent)",
         )
     elif classified == 0 and failed:
         job_manager.update_tool_status(
-            job_id, "classyfire", "failed", f"All {failed} SMILES unclassified or failed at {hosts}"
+            job_id, "classyfire", "failed", f"All {failed} SMILES unclassified or failed at {hosts}{held}"
         )
     else:
         job_manager.update_tool_status(
@@ -401,7 +415,7 @@ def _report_classyfire_status(job_manager: JobManager, job_id: str, meta: dict[s
             "completed",
             f"{classified} BGC(s) classified, {failed} SMILES unclassified/failed, "
             f"{meta.get('classyfire_queries_submitted', 0)} quer(y/ies) submitted, "
-            f"{meta.get('classyfire_cache_hits', 0)} cache hit(s)",
+            f"{meta.get('classyfire_cache_hits', 0)} cache hit(s){held}",
         )
 
 
@@ -409,11 +423,20 @@ def _report_admet_ai_status(job_manager: JobManager, job_id: str, meta: dict[str
     """Tool card of ADMET-AI (T40) from the Step 4 report metadata: run, no SMILES, or skipped."""
     info = meta.get("admet_ai") or {}
     submitted = int(info.get("smiles_submitted") or 0)
+    withheld = int(meta.get("admet_ai_withheld") or 0)
+    held = f"; {withheld} partial structure(s) withheld (wildcard atom, not profiled)" if withheld else ""
     if not info.get("enabled", True):
         job_manager.update_tool_status(job_id, "admet_ai", "bypassed", "ADMET-AI skipped")
         return
     if submitted == 0:
-        job_manager.update_tool_status(job_id, "admet_ai", "bypassed", "No predicted SMILES to profile")
+        job_manager.update_tool_status(
+            job_id,
+            "admet_ai",
+            "bypassed",
+            "No predicted SMILES to profile"
+            if not withheld
+            else f"No whole predicted SMILES to profile: {withheld} partial structure(s) withheld (wildcard atom)",
+        )
         return
     predicted = int(info.get("smiles_predicted") or 0)
     job_manager.update_tool_status(
@@ -421,7 +444,7 @@ def _report_admet_ai_status(job_manager: JobManager, job_id: str, meta: dict[str
         "admet_ai",
         "completed",
         f"{predicted}/{submitted} SMILES profiled by ADMET-AI {info.get('version', '?')} "
-        "(logP, TPSA, HBD/HBA, QED, Lipinski + TDC ADMET endpoints); bioactivity scores not computed",
+        f"(logP, TPSA, HBD/HBA, QED, Lipinski + TDC ADMET endpoints); bioactivity scores not computed{held}",
         artifact=str(info.get("output_csv") or ""),
     )
 
@@ -444,9 +467,16 @@ def _report_deeppk_status(
         )
         return
     submitted = int(info.get("smiles_submitted") or 0)
+    withheld = int(meta.get("deeppk_withheld") or 0)
     if submitted == 0:
         job_manager.update_tool_status(
-            job_id, "deeppk", "bypassed", "No predicted SMILES to send to Deep-PK: nothing was sent"
+            job_id,
+            "deeppk",
+            "bypassed",
+            "No predicted SMILES to send to Deep-PK: nothing was sent"
+            if not withheld
+            else f"No whole predicted SMILES to send to Deep-PK: {withheld} partial structure(s) withheld "
+            "(wildcard atom), nothing was sent",
         )
         return
     predicted = int(info.get("smiles_predicted") or 0)
@@ -460,6 +490,8 @@ def _report_deeppk_status(
     )
     if failures:
         snippet += f"; {len(failures)} refused by the service (metadata.deeppk.failures)"
+    if withheld:
+        snippet += f"; {withheld} partial structure(s) withheld (wildcard atom, not sent)"
     job_manager.update_tool_status(job_id, "deeppk", "completed", snippet, artifact=str(step4_json))
 
 
@@ -605,17 +637,26 @@ def _report_step2_status(
 
     drawn = sum(1 for p in preds if p.predicted_structure_smiles)
     svgs = sum(1 for p in preds if p.raichu_product_svg)
+    meta = report.metadata
+    partial = int(meta.get("raichu_structures_partial") or 0)
     job_manager.update_tool_status(
         job_id,
         "raichu",
         "completed",
-        f"{drawn} SMILES and {svgs} product SVG(s) for {report.tier_a_eligible_count} Tier A BGC(s)",
+        f"{drawn} SMILES and {svgs} product SVG(s) for {report.tier_a_eligible_count} Tier A BGC(s)"
+        + (
+            f"; {partial} partial (a wildcard atom for an unassigned module: flagged, not scored)"
+            if partial
+            else ""
+        ),
         str(svg_dir) if svgs and svg_dir.is_dir() else "",
     )
 
-    meta = report.metadata
     scored = int(meta.get("bgc_map_scored") or 0)
     warnings = len(meta.get("bgc_map_warnings") or [])
+    withheld = int(meta.get("bgc_map_withheld") or 0)
+    whole = drawn - withheld
+    held = f", {withheld} partial structure(s) withheld (wildcard atom)" if withheld else ""
     if meta.get("bgc_map_skipped") or not drawn:
         job_manager.update_tool_status(
             job_id,
@@ -623,20 +664,28 @@ def _report_step2_status(
             "bypassed",
             "BGC-MAP skipped" if meta.get("bgc_map_skipped") else "No RAIChU SMILES to score",
         )
+    elif whole <= 0:
+        job_manager.update_tool_status(
+            job_id,
+            "bgcmap",
+            "bypassed",
+            f"No whole structure to score: {withheld} partial structure(s) withheld (wildcard atom)",
+        )
     elif scored == 0 and warnings:
         job_manager.update_tool_status(
             job_id,
             "bgcmap",
             "failed",
-            f"No structure scored: {warnings} warning(s) in metadata.bgc_map_warnings",
+            f"No structure scored: {warnings} warning(s) in metadata.bgc_map_warnings{held}",
         )
     else:
         job_manager.update_tool_status(
             job_id,
             "bgcmap",
             "completed",
-            f"{scored} of {drawn} structure(s) scored"
-            + (f", {warnings} warning(s) in metadata.bgc_map_warnings" if warnings else ""),
+            f"{scored} of {whole} structure(s) scored"
+            + (f", {warnings} warning(s) in metadata.bgc_map_warnings" if warnings else "")
+            + held,
         )
 
 
@@ -1207,11 +1256,17 @@ def run_pipeline_worker(
             raise
 
         mw_count = sum(1 for p in report4.predictions if p.molecular_weight is not None)
+        mw_withheld = int(report4.metadata.get("molecular_weights_withheld") or 0)
         job_manager.update_tool_status(
             job_id,
             "pikachu",
             "completed",
-            f"{mw_count} molecular weight(s) from predicted SMILES",
+            f"{mw_count} molecular weight(s) from predicted SMILES"
+            + (
+                f"; {mw_withheld} partial structure(s) withheld (wildcard atom: a fragment has no molecular weight)"
+                if mw_withheld
+                else ""
+            ),
         )
         _report_admet_ai_status(job_manager, job_id, report4.metadata)
         _report_deeppk_status(job_manager, job_id, report4.metadata, step4_out)

@@ -53,6 +53,16 @@ Prediction Engines:
    ``ripp_family_hypothesis`` / ``cleavage_hypothesis``; RAIChU then assembles only the
    **linear** core peptide, because nothing determines the macrocyclisation atoms
    (see ``docs/step_02_structure_prediction.md`` §4.7, remediation task T22).
+
+Partial structures (T113, decision 19): a module no predictor called keeps RAIChU's
+``**Unknown**`` / ``WILDCARD`` sentinel, and RAIChU draws a wildcard atom (``[*]``) for it, so the
+SMILES of that BGC is a fragment, not a compound. Step 2 keeps the fragment visible and flags it
+(``structure_completeness``: ``status`` ``partial``, the wildcard atoms counted by PIKAChU on the
+parsed structure, the unassigned ``module_index`` values, ``method`` =
+``funsuite-heuristic:wildcard-atom``; RAIChU's own output is untouched), and withholds it from
+BGC-MAP: ``bgc_map_match_score`` stays ``null`` and ``metadata.withheld.bgc_map`` holds the reason
+(:mod:`funsuite_bgc_np.structure_completeness` is the one place the rule lives; Steps 3 and 4 apply
+it to their own scorers and services).
 """
 
 from __future__ import annotations
@@ -80,6 +90,7 @@ from .consolidation.models import (
     ConsolidatedSampleReport,
     GeneFeature,
     Step2StructureReport,
+    StructureCompleteness,
     TierAStructurePrediction,
     heuristic_method,
     upstream_method,
@@ -102,6 +113,13 @@ from .maspr import (
 )
 from .reporting import TimeLimit
 from .ripp import RaichuUnavailableError
+from .structure_completeness import (
+    CONSUMER_BGC_MAP,
+    TOOLKIT_PIKACHU,
+    WITHHELD_KEY,
+    assess_structure,
+    is_partial,
+)
 from .tool_assets import asset_dir_variable, asset_root_hint, tool_asset_root
 
 logger = logging.getLogger("funsuite.step2")
@@ -2929,6 +2947,9 @@ class Step2StructurePredictor:
                 predicted_monomer_sequence=monomers,
                 predicted_structure_smiles=predicted_smiles,
                 predicted_structure_cyclic_smiles=cyclic_smiles_list,
+                structure_completeness=self.assess_structure_completeness(
+                    predicted_smiles, raichu_details
+                ),
                 raichu_product_svg=product_svg_path,
                 raichu_details=raichu_details,
                 # RAIChU assembled the peptide; raichu_details names where the peptide
@@ -3050,6 +3071,9 @@ class Step2StructurePredictor:
             predicted_monomer_sequence=monomers,
             predicted_structure_smiles=predicted_smiles,
             predicted_structure_cyclic_smiles=cyclic_smiles_list,
+            structure_completeness=self.assess_structure_completeness(
+                predicted_smiles, raichu_details
+            ),
             raichu_pathway_svg=pathway_svg_path,
             raichu_product_svg=product_svg_path,
             raichu_details=raichu_details,
@@ -3068,13 +3092,37 @@ class Step2StructurePredictor:
         )
         bgc.structure_prediction = prediction
 
-        # 5. Cross-modal structure matching with BGC-MAP (upstream code; misses are recorded)
+        # 5. Cross-modal structure matching with BGC-MAP (upstream code; misses are recorded). A
+        # partial structure (a wildcard atom) is not scored: `_queue_bgc_map` records why (T113).
         if not skip_bgc_map and predicted_smiles:
             gbk_file = self._find_bgc_genbank(bgc, antismash_dir=antismash_dir)
             self._queue_bgc_map(prediction, bgc, predicted_smiles, gbk_file, skip_bgc_map)
             if not defer_bgc_map:
                 self.score_pending_bgc_map()
         return prediction
+
+    # -- Partial structures (T113) -----------------------------------------------------------
+
+    @staticmethod
+    def assess_structure_completeness(
+        smiles: str | None, raichu_details: dict[str, Any] | None = None
+    ) -> StructureCompleteness | None:
+        """FunSuite's flag for ``smiles`` (:func:`structure_completeness.assess_structure`).
+
+        The wildcard atoms are counted on the structure PIKAChU parses (``funsuite-raichu`` carries
+        PIKAChU, the toolkit that wrote the SMILES, and no RDKit), never by looking for ``*`` in
+        the string. ``raichu_details["modules"]`` names the modules whose substrate stayed one of
+        RAIChU's sentinels (``**Unknown**`` / ``WILDCARD``); they are recorded as
+        ``unassigned_modules``. ``None`` when there is no SMILES or PIKAChU cannot parse it.
+        """
+        modules = [
+            m["module_index"]
+            for m in (raichu_details or {}).get("modules", [])
+            if isinstance(m, dict)
+            and m.get("raichu_substrate") in RAICHU_SENTINELS
+            and isinstance(m.get("module_index"), int)
+        ]
+        return assess_structure(smiles, toolkit=TOOLKIT_PIKACHU, unassigned_modules=modules)
 
     # -- BGC-MAP (upstream EvoCatalysis code, T43) -------------------------------------------
 
@@ -3094,9 +3142,22 @@ class Step2StructurePredictor:
         """Queue ``smiles`` against the BGC's region GenBank for :meth:`score_pending_bgc_map`.
 
         Nothing is queued when BGC-MAP is skipped or there is no SMILES; a missing region file
-        is recorded in ``bgc_map_warnings`` (the score stays ``None``, ``not_computed``).
+        is recorded in ``bgc_map_warnings`` (the score stays ``None``, ``not_computed``). A
+        partial structure (a wildcard atom, T113) is never queued: the score stays ``None``,
+        ``not_computed``, and ``metadata.withheld.bgc_map`` holds the reason (it is a fragment, not
+        a compound, so a match probability would mean nothing); it is not a BGC-MAP failure and
+        adds no ``bgc_map_warnings`` entry.
         """
         if skip or not smiles:
+            return
+        if is_partial(prediction.structure_completeness):
+            assert prediction.structure_completeness is not None
+            prediction.metadata.setdefault(WITHHELD_KEY, {})[CONSUMER_BGC_MAP] = (
+                prediction.structure_completeness.reason
+            )
+            logger.info(
+                "BGC-MAP not run for %s: %s", bgc.consolidated_id, prediction.structure_completeness.reason
+            )
             return
         if not (gbk_file and Path(gbk_file).is_file()):
             self._map_warning(bgc.consolidated_id, "no region GenBank file found for BGC-MAP")
@@ -3143,6 +3204,11 @@ class Step2StructurePredictor:
                 self._map_warning(bgc_id, f"upstream BGC-MAP failed on {gbk.name}: {entry['error']}")
                 continue
             res = entry["result"][0]
+            if res.get("withheld"):
+                # The driver's own check found a wildcard atom this step's flag did not (PIKAChU
+                # could not parse the SMILES): not a BGC-MAP failure, and not scored (T113).
+                prediction.metadata.setdefault(WITHHELD_KEY, {})[CONSUMER_BGC_MAP] = res["withheld"]
+                continue
             for message in res.get("warnings", []):
                 self._map_warning(bgc_id, message)
             if res.get("match_score") is None:
@@ -3429,6 +3495,11 @@ class Step2StructurePredictor:
                 ),
                 "specificity_tsv": str(tsv_target) if tsv_target else None,
                 "raichu_structures_predicted": raichu_smiles_count,
+                # SMILES with a wildcard atom (an unassigned module): kept and flagged, never
+                # scored; each record's metadata.withheld says what was not run on it (T113).
+                "raichu_structures_partial": sum(
+                    1 for p in predictions if is_partial(p.structure_completeness)
+                ),
                 "raichu_svg_dir": str(svg_target) if svg_target else None,
                 # `--engine maspr` and `--engine antismash` synthesise no SMILES, so BGC-MAP has
                 # nothing to score and is not pre-flighted either: the report says so rather than
@@ -3438,6 +3509,9 @@ class Step2StructurePredictor:
                     1 for p in predictions if p.bgc_map_match_score is not None
                 ),
                 "bgc_map_skipped": skip_bgc_map or not bgc_map_possible,
+                "bgc_map_withheld": sum(
+                    1 for p in predictions if CONSUMER_BGC_MAP in p.metadata.get(WITHHELD_KEY, {})
+                ),
                 "bgc_map_warnings": list(self.bgc_map_warnings),
             },
         )

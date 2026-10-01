@@ -23,6 +23,7 @@ import { PhysicochemicalMetrics } from '../bioactivity/PhysicochemicalMetrics';
 import { LipinskiAuditCard } from '../bioactivity/LipinskiAuditCard';
 import { MechanismTargetChips } from '../bioactivity/MechanismTargetChips';
 import { DeepPkProfileCard } from '../bioactivity/DeepPkProfileCard';
+import { withheldReason } from '../../utils/structureCompleteness';
 
 interface ChemicalDiscoveryCockpitProps {
   bgc: ConsolidatedBGC;
@@ -65,6 +66,7 @@ export const ChemicalDiscoveryCockpit: React.FC<ChemicalDiscoveryCockpitProps> =
           <BgcMapScorecard
             score={sp?.bgc_map_match_score}
             bgcId={bgc.consolidated_id}
+            withheldReason={withheldReason(sp, 'bgc_map')}
           />
 
           {sp && <RippPrecursorViewer prediction={sp} />}

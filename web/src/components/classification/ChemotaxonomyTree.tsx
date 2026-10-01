@@ -1,6 +1,8 @@
 import React from 'react';
 import { Tag, Compass, GitMerge, Award, Info } from 'lucide-react';
 import { ChemicalClassification } from '../../types/bgc';
+import { PartialStructureNotice } from '../common/PartialStructure';
+import { PARTIAL_STRUCTURE_CONSEQUENCE, partialStructure, withheldReason } from '../../utils/structureCompleteness';
 
 interface ChemotaxonomyTreeProps {
   classification?: ChemicalClassification | null;
@@ -56,6 +58,11 @@ export const ChemotaxonomyTree: React.FC<ChemotaxonomyTreeProps> = ({
     { label: 'Class', val: classification.npclassifier_class },
   ].filter((lvl) => lvl.val);
 
+  // T113: a partial structure (a wildcard atom) is sent to neither service; each records why.
+  const partial = partialStructure(classification);
+  const classyfireWithheld = withheldReason(classification, 'classyfire');
+  const npclassifierWithheld = withheldReason(classification, 'npclassifier');
+
   return (
     <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-6 shadow-xs space-y-6">
       {/* Header */}
@@ -81,6 +88,8 @@ export const ChemotaxonomyTree: React.FC<ChemotaxonomyTreeProps> = ({
           </span>
         )}
       </div>
+
+      {partial && <PartialStructureNotice completeness={partial} consequence={PARTIAL_STRUCTURE_CONSEQUENCE.step3} />}
 
       {/* Row 1: Dual Taxonomies */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -109,6 +118,11 @@ export const ChemotaxonomyTree: React.FC<ChemotaxonomyTreeProps> = ({
                   </div>
                 </div>
               ))
+            ) : classyfireWithheld ? (
+              <div className="text-xs text-slate-700 dark:text-slate-300 break-words" data-testid="classyfire-withheld">
+                <span className="font-semibold">ClassyFire was not asked: </span>
+                {classyfireWithheld}.
+              </div>
             ) : (
               <div className="text-xs text-slate-600 dark:text-slate-400 italic">
                 No ClassyFire classification: the BGC has no predicted SMILES, the service was skipped, or it holds no entity for this structure.
@@ -139,6 +153,11 @@ export const ChemotaxonomyTree: React.FC<ChemotaxonomyTreeProps> = ({
                   </div>
                 </div>
               ))
+            ) : npclassifierWithheld ? (
+              <div className="text-xs text-slate-700 dark:text-slate-300 break-words" data-testid="npclassifier-withheld">
+                <span className="font-semibold">NPClassifier was not asked: </span>
+                {npclassifierWithheld}.
+              </div>
             ) : (
               <div className="text-xs text-slate-600 dark:text-slate-400 italic">No NPClassifier ontology: the BGC has no predicted SMILES, the service was skipped, or it failed.</div>
             )}

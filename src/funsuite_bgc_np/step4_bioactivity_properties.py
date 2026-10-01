@@ -43,6 +43,22 @@ What this step computes
   record's ``metadata.deeppk_requested`` is ``false``: a report that says "not requested", never
   one that looks like missing data.
 
+Partial structures (T113, decision 19)
+---------------------------------------
+A SMILES with a wildcard atom (Step 2 flags it ``structure_completeness.status == "partial"``: an
+unassigned module that RAIChU drew as ``[*]``) is a fragment, not a compound, so a molecular
+weight, a QED or a toxicity endpoint of it is not a property of any compound. The record keeps
+the SMILES and the flag but nothing is computed or sent for it: ``molecular_weight``, the
+ADMET-AI fields and ``deeppk`` stay ``null`` and ``metadata.withheld.molecular_weight`` /
+``.admet_ai`` / ``.deeppk`` hold the reason (``incomplete structure: ...``; ``admet_ai`` only when
+the run did not skip it, ``deeppk`` only when it was requested). The partial SMILES is left out of
+the ADMET-AI CSV and of the Deep-PK job, so no value and no request exists for it; the report
+counts them in ``structures_partial`` / ``molecular_weights_withheld`` / ``admet_ai_withheld`` /
+``deeppk_withheld``. The flag is the one the input record carries (a Step 3 record copies Step 2's);
+a record without it (a report older than T113) or with ``complete`` is checked against its SMILES
+with RDKit here (:func:`~funsuite_bgc_np.structure_completeness.completeness_from_record`), so a
+wildcard SMILES is never scored retroactively.
+
 What this step does NOT compute (``null``, provenance ``not_computed``)
 --------------------------------------------------------------------
 * ``rotatable_bonds``: ADMET-AI has no such column and no other descriptor tool is wired.
@@ -76,11 +92,20 @@ from .consolidation.models import (
     METHOD_NOT_COMPUTED,
     BioactivityProperties,
     Step4BioactivityReport,
+    StructureCompleteness,
     upstream_method,
 )
 from .deeppk import DeepPKClient, DeepPKConfig, DeepPKResult
 from .npclassifier import unique_smiles
 from .reporting import TimeLimit
+from .structure_completeness import (
+    CONSUMER_ADMET_AI,
+    CONSUMER_DEEPPK,
+    CONSUMER_MOLECULAR_WEIGHT,
+    WITHHELD_KEY,
+    completeness_from_record,
+    is_partial,
+)
 
 logger = logging.getLogger("funsuite.step4")
 
@@ -222,6 +247,7 @@ def _records_from_report(raw_data: dict[str, Any], source_json: Path) -> list[di
                     ),
                     "monomers": meta.get("monomers", []),
                     "smiles": item.get("predicted_structure_smiles"),
+                    "structure_completeness": item.get("structure_completeness"),
                 }
             )
     # Case 1: Step 2 Structure Report
@@ -233,6 +259,7 @@ def _records_from_report(raw_data: dict[str, Any], source_json: Path) -> list[di
                     "consensus_class": pred.get("consensus_class", "Unknown"),
                     "monomers": pred.get("predicted_monomer_sequence", []),
                     "smiles": pred.get("predicted_structure_smiles"),
+                    "structure_completeness": pred.get("structure_completeness"),
                 }
             )
     # Case 2: Step 1 Consolidated Sample Report (optionally augmented with structures)
@@ -245,6 +272,7 @@ def _records_from_report(raw_data: dict[str, Any], source_json: Path) -> list[di
                     "consensus_class": bgc.get("consensus_class", "Unknown"),
                     "monomers": struct_pred.get("predicted_monomer_sequence", []),
                     "smiles": struct_pred.get("predicted_structure_smiles") or bgc.get("predicted_structure_smiles"),
+                    "structure_completeness": struct_pred.get("structure_completeness"),
                 }
             )
     return records
@@ -294,6 +322,7 @@ class Step4BioactivityPropertiesPredictor:
         admet_error: str | None = None,
         deeppk: DeepPKResult | None = None,
         deeppk_error: str | None = None,
+        structure_completeness: StructureCompleteness | dict[str, Any] | None = None,
     ) -> BioactivityProperties:
         """Build the Step 4 record for one BGC.
 
@@ -304,12 +333,34 @@ class Step4BioactivityPropertiesPredictor:
         ``deeppk`` block only; ``deeppk_error`` is the service's reason for not predicting it.
         ``consensus_class`` and ``monomers`` are recorded in ``metadata`` for traceability;
         they drive no value.
+
+        ``structure_completeness`` is the flag of ``smiles`` as the input record carries it (T113);
+        it is honoured when ``partial`` and otherwise checked against the SMILES itself
+        (:func:`~funsuite_bgc_np.structure_completeness.completeness_from_record`). A partial
+        structure gets no molecular weight, and an ADMET-AI row or a Deep-PK answer passed for it is
+        a caller error (``ValueError``): the record states under ``metadata.withheld`` that nothing
+        was computed or sent.
         """
         monomers = list(monomers or [])
+        completeness = completeness_from_record(structure_completeness, smiles)
+        partial = is_partial(completeness)
+        withheld: dict[str, str] = {}
+        if partial:
+            assert completeness is not None and completeness.reason is not None
+            if admet is not None or deeppk is not None:
+                raise ValueError(
+                    f"{bgc_id}: a profile was passed for a partial structure ({completeness.reason})"
+                )
+            withheld[CONSUMER_MOLECULAR_WEIGHT] = completeness.reason
+            if not self.skip_admet_ai:
+                withheld[CONSUMER_ADMET_AI] = completeness.reason
+            if self.deeppk_requested:
+                withheld[CONSUMER_DEEPPK] = completeness.reason
+            admet_error = deeppk_error = None
 
         mw: float | None = None
         mw_error: str | None = None
-        if smiles:
+        if smiles and not partial:
             mw, mw_error = molecular_weight_from_smiles(smiles)
             if mw_error:
                 self.logger.warning("%s: molecular weight not computed: %s", bgc_id, mw_error)
@@ -351,6 +402,8 @@ class Step4BioactivityPropertiesPredictor:
             "deeppk_requested": deeppk_requested,
             "provenance": provenance,
         }
+        if withheld:
+            metadata[WITHHELD_KEY] = withheld
         if mw_error:
             metadata["molecular_weight_error"] = mw_error
         if admet_error:
@@ -361,6 +414,7 @@ class Step4BioactivityPropertiesPredictor:
         return BioactivityProperties(
             bgc_id=bgc_id,
             predicted_structure_smiles=smiles,
+            structure_completeness=completeness,
             molecular_weight=mw,
             deeppk=deeppk.profile() if deeppk is not None else None,
             method=method,
@@ -421,8 +475,25 @@ class Step4BioactivityPropertiesPredictor:
             raw_data = json.load(f)
         records = _records_from_report(raw_data, source_json)
 
+        # Partial structures (T113): a SMILES with a wildcard atom gets no value and is sent to no
+        # tool. The input record's flag is honoured; without it (an older report) or with
+        # "complete" the SMILES is checked here, so nothing is scored retroactively.
+        for record in records:
+            record["structure_completeness"] = completeness_from_record(
+                record.get("structure_completeness"), record.get("smiles")
+            )
+        partial_smiles = {
+            r["smiles"].strip() for r in records if r.get("smiles") and is_partial(r["structure_completeness"])
+        }
+        if partial_smiles:
+            log.info(
+                "%d BGC(s) have a partial structure (a wildcard atom: an unassigned module): their SMILES "
+                "is kept, but no molecular weight, ADMET-AI profile or Deep-PK request is made for it",
+                sum(1 for r in records if is_partial(r["structure_completeness"])),
+            )
+
         # ADMET-AI: one admet_predict run over the unique SMILES of the sample (T40).
-        smiles_list = unique_smiles(r["smiles"] for r in records)
+        smiles_list = [s for s in unique_smiles(r["smiles"] for r in records) if s not in partial_smiles]
         admet_run: AdmetAiRun | None = None
         admet_meta: dict[str, Any] = {
             "enabled": not self.skip_admet_ai,
@@ -434,8 +505,10 @@ class Step4BioactivityPropertiesPredictor:
             admet_meta["reason"] = "skipped (--skip-admet-ai / step4.admet_ai.enabled: false)"
             log.info("ADMET-AI skipped: logP/TPSA/HBD/HBA/QED/Lipinski stay null (not_computed)")
         elif not smiles_list:
-            admet_meta["reason"] = "no predicted SMILES to submit"
-            log.info("ADMET-AI not run: no predicted SMILES in %s", source_json.name)
+            admet_meta["reason"] = "no predicted SMILES to submit" + (
+                f" ({len(partial_smiles)} partial structure(s) withheld)" if partial_smiles else ""
+            )
+            log.info("ADMET-AI not run: no whole predicted SMILES in %s", source_json.name)
         else:
             workdir = Path(out_json).parent / ADMET_AI_WORKDIR_NAME
             log.info("Running ADMET-AI (admet_predict) on %d unique SMILES in %s", len(smiles_list), workdir)
@@ -471,8 +544,10 @@ class Step4BioactivityPropertiesPredictor:
             deeppk_meta["reason"] = DEEPPK_NOT_REQUESTED_REASON
             log.info("Deep-PK not requested: no SMILES sent, every deeppk block stays null")
         elif not smiles_list:
-            deeppk_meta["reason"] = "no predicted SMILES to submit"
-            log.info("Deep-PK not called: no predicted SMILES in %s", source_json.name)
+            deeppk_meta["reason"] = "no predicted SMILES to submit" + (
+                f" ({len(partial_smiles)} partial structure(s) withheld)" if partial_smiles else ""
+            )
+            log.info("Deep-PK not called: no whole predicted SMILES in %s", source_json.name)
         else:
             client = self.deeppk_client or DeepPKClient(DeepPKConfig())
             log.info(
@@ -500,9 +575,10 @@ class Step4BioactivityPropertiesPredictor:
         predictions: list[BioactivityProperties] = []
         for record in records:
             smiles = record["smiles"]
-            admet = admet_run.results.get(smiles) if (admet_run is not None and smiles) else None
-            admet_error = admet_run.failures.get(smiles) if (admet_run is not None and smiles) else None
-            key = smiles.strip() if smiles else None
+            partial = is_partial(record["structure_completeness"])
+            admet = admet_run.results.get(smiles) if (admet_run is not None and smiles and not partial) else None
+            admet_error = admet_run.failures.get(smiles) if (admet_run is not None and smiles and not partial) else None
+            key = smiles.strip() if smiles and not partial else None
             predictions.append(
                 self.predict_for_bgc(
                     bgc_id=record["bgc_id"],
@@ -513,10 +589,13 @@ class Step4BioactivityPropertiesPredictor:
                     admet_error=admet_error,
                     deeppk=deeppk_results.get(key) if key else None,
                     deeppk_error=deeppk_failures.get(key) if key else None,
+                    structure_completeness=record["structure_completeness"],
                 )
             )
 
-        with_smiles = sum(1 for p in predictions if p.predicted_structure_smiles)
+        with_smiles = sum(
+            1 for p in predictions if p.predicted_structure_smiles and not is_partial(p.structure_completeness)
+        )
         with_mw = sum(1 for p in predictions if p.molecular_weight is not None)
         with_admet = sum(1 for p in predictions if p.metadata.get("admet_ai"))
         with_deeppk = sum(1 for p in predictions if p.deeppk is not None)
@@ -533,6 +612,18 @@ class Step4BioactivityPropertiesPredictor:
                 "admet_ai": admet_meta,
                 "deeppk": deeppk_meta,
                 "raichu_structures_profiled": with_smiles,
+                # BGCs whose SMILES has a wildcard atom (T113): kept, nothing computed or sent for
+                # them; each record's metadata.withheld says which values were not computed.
+                "structures_partial": sum(1 for p in predictions if is_partial(p.structure_completeness)),
+                "molecular_weights_withheld": sum(
+                    1 for p in predictions if CONSUMER_MOLECULAR_WEIGHT in p.metadata.get(WITHHELD_KEY, {})
+                ),
+                "admet_ai_withheld": sum(
+                    1 for p in predictions if CONSUMER_ADMET_AI in p.metadata.get(WITHHELD_KEY, {})
+                ),
+                "deeppk_withheld": sum(
+                    1 for p in predictions if CONSUMER_DEEPPK in p.metadata.get(WITHHELD_KEY, {})
+                ),
                 "molecular_weights_computed": with_mw,
                 "admet_ai_profiles": with_admet,
                 "deeppk_profiles": with_deeppk,
@@ -553,7 +644,12 @@ class Step4BioactivityPropertiesPredictor:
 
     @staticmethod
     def export_tsv(predictions: list[BioactivityProperties], tsv_path: Path) -> Path:
-        """Export the Step 4 records as the 16-column TSV; every value Step 4 does not compute is ``N/A``."""
+        """Export the Step 4 records as the 17-column TSV; every value Step 4 does not compute is ``N/A``.
+
+        The last column, ``structure_completeness`` (T113), is ``complete`` or ``partial`` (a
+        wildcard atom: every value column is then ``N/A`` because nothing was computed, the reason
+        is in the JSON record's ``metadata.withheld``) or ``N/A`` (no SMILES, or not assessed).
+        """
         tsv_path.parent.mkdir(parents=True, exist_ok=True)
         headers = [
             "bgc_id",
@@ -572,6 +668,7 @@ class Step4BioactivityPropertiesPredictor:
             "antiviral_score",
             "immunosuppressive_score",
             "predicted_targets",
+            "structure_completeness",
         ]
         with open(tsv_path, "w", encoding="utf-8", newline="") as f:
             writer = csv.writer(f, delimiter="\t")
@@ -594,5 +691,6 @@ class Step4BioactivityPropertiesPredictor:
                     f"{p.antiviral_score:.2f}" if p.antiviral_score is not None else "N/A",
                     f"{p.immunosuppressive_score:.2f}" if p.immunosuppressive_score is not None else "N/A",
                     "; ".join(p.predicted_targets) if p.predicted_targets else "N/A",
+                    p.structure_completeness.status if p.structure_completeness is not None else "N/A",
                 ])
         return tsv_path

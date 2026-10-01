@@ -3,6 +3,8 @@ import { Atom, Copy, Check, ArrowUpRight } from 'lucide-react';
 import { BioactivityNotComputed } from '../bioactivity/BioactivityNotComputed';
 import { ConsolidatedBGC } from '../../types/bgc';
 import { topBioactivityScore } from '../../utils/bioactivityScores';
+import { WithheldValue } from '../common/PartialStructure';
+import { isPartialStructure, withheldReason } from '../../utils/structureCompleteness';
 
 interface MoleculeGalleryProps {
   bgcs: ConsolidatedBGC[];
@@ -67,6 +69,10 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
           const mapScore = sp.bgc_map_match_score;
           const isCopied = copiedId === b.consolidated_id;
           const topBio = topBioactivityScore(bp);
+          // T113: a structure with a wildcard atom is a fragment; it is drawn, never scored.
+          const partial = isPartialStructure(sp);
+          const mapWithheld = withheldReason(sp, 'bgc_map');
+          const qedWithheld = withheldReason(bp, 'admet_ai');
 
           return (
             <div
@@ -96,6 +102,14 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
                   </div>
 
                   <div className="flex items-center gap-1.5">
+                    {partial && (
+                      <span
+                        className="px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-800 text-caption font-bold text-amber-800 dark:text-amber-300"
+                        title="Partial structure: a wildcard atom stands for an unassigned module"
+                      >
+                        Partial
+                      </span>
+                    )}
                     <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-dark-800 border border-slate-200 dark:border-slate-700 text-caption font-bold text-slate-800 dark:text-slate-300">
                       {b.consensus_class}
                     </span>
@@ -136,7 +150,10 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
 
                 {/* Chemotaxonomy summary */}
                 <div className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate mb-2">
-                  {cc?.npclassifier_class || cc?.classyfire_class || cc?.scaffold_family || 'Synthesized Natural Product'}
+                  {cc?.npclassifier_class ||
+                    cc?.classyfire_class ||
+                    cc?.scaffold_family ||
+                    (partial ? 'Partial structure (not classified)' : 'Synthesized Natural Product')}
                 </div>
               </div>
 
@@ -146,9 +163,13 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
                 <div className="p-1.5 rounded-lg bg-slate-50 dark:bg-dark-950/60 border border-slate-200/50 dark:border-slate-800/50">
                   <span className="text-caption text-slate-600 dark:text-slate-400 block font-medium">BGC-MAP</span>
                   <span className="font-mono font-bold text-cyan-700 dark:text-cyan-400">
-                    {mapScore !== null && mapScore !== undefined
-                      ? `${(mapScore * 100).toFixed(0)}%`
-                      : 'N/A'}
+                    {mapScore !== null && mapScore !== undefined ? (
+                      `${(mapScore * 100).toFixed(0)}%`
+                    ) : mapWithheld ? (
+                      <WithheldValue reason={mapWithheld} label="Not scored" />
+                    ) : (
+                      'N/A'
+                    )}
                   </span>
                 </div>
 
@@ -156,7 +177,13 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
                 <div className="p-1.5 rounded-lg bg-slate-50 dark:bg-dark-950/60 border border-slate-200/50 dark:border-slate-800/50">
                   <span className="text-caption text-slate-600 dark:text-slate-400 block font-medium">QED Score</span>
                   <span className="font-mono font-bold text-slate-900 dark:text-slate-100">
-                    {qed !== null && qed !== undefined ? qed.toFixed(2) : 'N/A'}
+                    {qed !== null && qed !== undefined ? (
+                      qed.toFixed(2)
+                    ) : qedWithheld ? (
+                      <WithheldValue reason={qedWithheld} />
+                    ) : (
+                      'N/A'
+                    )}
                   </span>
                 </div>
 

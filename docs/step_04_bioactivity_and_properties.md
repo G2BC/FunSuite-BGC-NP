@@ -37,7 +37,7 @@ Step 4 is the last pipeline step. It reads the Step 3 classification report (`cl
                     ┌──────────────────┴──────────────────┐
                     ▼                                     ▼
          [step4_bioactivity.json]             [bioactivity_predictions.tsv]
-         • one record per BGC                 • 16 columns, N/A where not computed
+         • one record per BGC                 • 17 columns, N/A where not computed
          • per-field provenance               [admet_ai/admet_ai_input.csv]
          • raw ADMET-AI row per SMILES        [admet_ai/admet_ai_predictions.csv]
          • Deep-PK block per SMILES
@@ -53,7 +53,8 @@ Step 4 is the last pipeline step. It reads the Step 3 classification report (`cl
 
 | Field | Value | Provenance (`metadata.provenance.<field>`) |
 | :--- | :--- | :--- |
-| `predicted_structure_smiles` | SMILES from Step 2 (RAIChU), copied through | inherited from Step 2 |
+| `predicted_structure_smiles` | SMILES from Step 2 (RAIChU), copied through (a partial structure's too) | inherited from Step 2 |
+| `structure_completeness` | the flag of the SMILES (T113, §2.1): the input record's `partial` flag as written, else Step 4's own RDKit check | `funsuite-heuristic:wildcard-atom` (`structure_completeness.method`) |
 | `molecular_weight` | PIKAChU average mass (g/mol, 2 decimals) when a SMILES parses; else `null` | `upstream:pikachu-chem@<version>` or `not_computed` |
 | `logp` | ADMET-AI `logP` (RDKit Crippen `MolLogP`) | `upstream:admet-ai@<version>` or `not_computed` |
 | `tpsa` | ADMET-AI `tpsa` (RDKit `CalcTPSA`, Å²) | idem |
@@ -67,6 +68,13 @@ Step 4 is the last pipeline step. It reads the Step 3 classification report (`cl
 | `method` | `upstream:admet-ai@<version>` when ADMET-AI predicted the SMILES, else `upstream:pikachu-chem@<version>` when `molecular_weight` was computed, else `not_computed` | record-level label |
 
 `metadata` also carries `source`, `chemoinformatics_engine` (`pikachu-chem@<version>` or `null`), `admet_ai` (the raw ADMET-AI row: `method`, `physchem`, `admet`, `drugbank_percentiles`; `null` when ADMET-AI did not predict the SMILES), `consensus_class` and `monomer_count` (traceability only; they drive no value) `deeppk_requested` (`true` when the run asked for Deep-PK, `false` when it did not: the record alone says "not requested" apart from "requested, no answer"; absent in reports older than T95) and, on failure, `molecular_weight_error` / `admet_ai_error` / `deeppk_error`.
+
+### 2.1 Partial structures: a wildcard atom gets no value and is sent nowhere (T113, decision 19)
+A SMILES with a wildcard (dummy) atom, which RAIChU draws for an unassigned module (Step 2 guide §4.4 item 6), is a fragment, not a compound: a molecular weight, a QED or a toxicity endpoint of it is not a property of any compound, and Deep-PK would hand a third-party server a string that is not a structure. Step 4 therefore **keeps the SMILES and the flag in the record and computes or sends nothing for it**:
+- `molecular_weight`, `logp`, `tpsa`, `hbd`, `hba`, `qed`, `lipinski_violations` and `deeppk` stay `null` (`not_computed`); `metadata.withheld` holds `{"molecular_weight": reason, "admet_ai": reason, "deeppk": reason}` (`admet_ai` only when the run did not skip it, `deeppk` only when it was requested; the reason reads `incomplete structure: the SMILES has <n> wildcard atom(s) (`*`), so it is a fragment and not a whole compound`). It is not a failure: there is no `molecular_weight_error`, `admet_ai_error` or `deeppk_error`.
+- PIKAChU is not asked, the SMILES is left out of `admet_ai/admet_ai_input.csv`, and it is not in the Deep-PK job (`funsuite bioactivity --deeppk` sends the whole structures only). `metadata.admet_ai.smiles_submitted` and `metadata.deeppk.smiles_submitted` count the whole ones; a sample whose SMILES are all partial runs neither tool and says "no predicted SMILES to submit (N partial structure(s) withheld)". The report counts them: `metadata.structures_partial`, `molecular_weights_withheld`, `admet_ai_withheld`, `deeppk_withheld`; `raichu_structures_profiled` counts whole structures only. The wrappers re-check on their own (`funsuite admet-ai` and `funsuite deeppk` report a wildcard SMILES as withheld and send nothing).
+- **Older reports.** The flag is read from the input record (a Step 3 record copies Step 2's). A record without it (a report written before T113), or with `complete`, is checked here against its SMILES with RDKit (an atom of atomic number 0), so a wildcard SMILES from an older file is not scored retroactively and the record Step 4 writes carries the flag (`toolkit: rdkit@<version>`). Reading an older file never rewrites it; values an older Step 4 report already holds for a wildcard SMILES stay as written until the step is re-run. The `bioactivity` pre-flight therefore verifies `rdkit` besides `pikachu-chem`.
+- The web shows "Withheld" (with the reason as the tooltip and for screen readers) in the Step 4 table, the explorer and the gallery, a "Not computed" card with a partial-structure notice in the inspector, and a summary line above the table; the chemical-space scatter says how many partial structures it does not plot. Nothing counts a withheld value as zero.
 
 ---
 
@@ -157,7 +165,7 @@ Top-level container conforming to `Step4BioactivityReport` (values below are fro
 The Deep-PK part of the same report (`--deeppk` was given) is shown in [§3.4](#34-deep-pk-block); without `--deeppk` it is `null` and marked "not requested". With `--skip-admet-ai`, `metadata.admet_ai` is `{"enabled": false, "smiles_submitted": 0, "smiles_predicted": 0, "failures": {}, "reason": "skipped (...)"}`, every record's `admet_ai` is `null`, the six fields are `null` / `not_computed` and `not_computed` lists all seven physicochemical fields. A SMILES ADMET-AI could not parse appears in `metadata.admet_ai.failures` and in that record's `metadata.admet_ai_error`.
 
 ### 3.2 Tabular Summary: `bioactivity_predictions.tsv`
-Standardized 16-column tab-delimited file. `molecular_weight`, `logp`, `tpsa`, `hbd`, `hba`, `qed` and `lipinski_violations` hold a value when the corresponding tool produced one; `rotatable_bonds` and columns 11-16 are always `N/A`. The TSV does not carry provenance; consult the JSON record.
+Standardized 17-column tab-delimited file. `molecular_weight`, `logp`, `tpsa`, `hbd`, `hba`, `qed` and `lipinski_violations` hold a value when the corresponding tool produced one; `rotatable_bonds` and columns 11-16 are always `N/A`. The last column, `structure_completeness` (T113), is `complete` or `partial` (a SMILES with a wildcard atom: every value column is then `N/A` because nothing was computed or sent, see §2.1) or `N/A` (no SMILES, or not assessed). The TSV does not carry provenance or the withheld reasons; consult the JSON record.
 1. `bgc_id`
 2. `predicted_structure_smiles`
 3. `molecular_weight`
@@ -174,9 +182,10 @@ Standardized 16-column tab-delimited file. `molecular_weight`, `logp`, `tpsa`, `
 14. `antiviral_score`
 15. `immunosuppressive_score`
 16. `predicted_targets`
+17. `structure_completeness`
 
 ### 3.3 Raw ADMET-AI files: `admet_ai/`
-`admet_ai_input.csv` (one `smiles` column, the unique SMILES submitted) and `admet_ai_predictions.csv` (the upstream output, unchanged: SMILES, 11 physicochemical columns, 41 ADMET endpoints, 52 DrugBank percentile columns) are kept next to the reports for reproducibility.
+`admet_ai_input.csv` (one `smiles` column, the unique whole SMILES submitted; a partial structure is never written to it, §2.1) and `admet_ai_predictions.csv` (the upstream output, unchanged: SMILES, 11 physicochemical columns, 41 ADMET endpoints, 52 DrugBank percentile columns) are kept next to the reports for reproducibility.
 
 ### 3.4 Deep-PK block
 Values below are from the live run of `funsuite bioactivity` on GCA_014839625.1 (2026-09-28, when Deep-PK still ran by default: today that run is `funsuite bioactivity --deeppk`): the 11 unique Step 2 SMILES went out as one job, answered in 127.5 s, and all 13 records with a SMILES got 73 endpoints (four shown). ADMET-AI's `logp` of the same record is -1.0084; Deep-PK's own `Log(P)` endpoint says -0.58, and both are kept.

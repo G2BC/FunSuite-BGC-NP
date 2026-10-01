@@ -34,6 +34,7 @@ import { PhysicochemicalMetrics } from '../components/bioactivity/Physicochemica
 import { LipinskiAuditCard } from '../components/bioactivity/LipinskiAuditCard';
 import { MechanismTargetChips } from '../components/bioactivity/MechanismTargetChips';
 import { DeepPkProfileCard } from '../components/bioactivity/DeepPkProfileCard';
+import { withheldReason } from '../utils/structureCompleteness';
 
 interface VisualizerPageProps {
   bgcId?: string;
@@ -276,6 +277,7 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
                 <BgcMapScorecard
                   score={currentBgc.structure_prediction?.bgc_map_match_score}
                   bgcId={currentBgc.consolidated_id}
+                  withheldReason={withheldReason(currentBgc.structure_prediction, 'bgc_map')}
                 />
                 {currentBgc.structure_prediction && (
                   <RippPrecursorViewer prediction={currentBgc.structure_prediction} />

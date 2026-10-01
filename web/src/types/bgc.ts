@@ -235,6 +235,26 @@ export interface RaichuModuleProvenance {
   termination_domains?: string[] | null;
 }
 
+// FunSuite's own check of whether a predicted SMILES is a whole molecule (T113, decision 19).
+// RAIChU draws a wildcard (dummy) atom, `[*]`, for a module no predictor called, so the SMILES of
+// such a BGC is a fragment, not a compound. `status` is `partial` when the SMILES has at least one
+// atom of atomic number 0 (counted on the parsed structure by `toolkit`, never by searching the
+// string for `*`), else `complete`. The flag is FunSuite's, not RAIChU's (`method` is
+// `funsuite-heuristic:wildcard-atom`); `unassigned_modules` holds the `module_index` of the
+// `raichu_details.modules` whose substrate stayed a sentinel (empty when a consumer that sees only
+// the SMILES set the flag). A partial structure stays visible, but no scorer or service is run on
+// it; each record says so in `metadata.withheld[<consumer>]` (`utils/structureCompleteness.ts`).
+// Absent on a BGC without a SMILES and on reports older than T113: their values are shown as
+// written, and nothing here is recomputed.
+export interface StructureCompleteness {
+  status: 'complete' | 'partial';
+  wildcard_atoms: number;
+  reason?: string | null;
+  unassigned_modules?: number[];
+  toolkit: string;
+  method: MethodLabel;
+}
+
 export interface TierAStructurePrediction {
   bgc_id: string;
   consensus_class: string;
@@ -244,6 +264,9 @@ export interface TierAStructurePrediction {
   predicted_monomer_sequence: string[];
   predicted_structure_smiles?: string | null;
   predicted_structure_cyclic_smiles?: string[];
+  // Is the SMILES a whole molecule (T113)? For a `partial` one `bgc_map_match_score` is null and
+  // `metadata.withheld.bgc_map` holds the reason: BGC-MAP was not run on it.
+  structure_completeness?: StructureCompleteness | null;
   raichu_pathway_svg?: string | null;
   raichu_pathway_svg_content?: string | null;
   raichu_product_svg?: string | null;
@@ -311,6 +334,11 @@ export interface ChamoisPrediction {
 export interface ChemicalClassification {
   bgc_id: string;
   predicted_structure_smiles?: string | null;
+  // The flag of the SMILES (T113), copied from Step 2 or set by Step 3's own check. For a `partial`
+  // structure neither service was asked: the `classyfire_*` and `npclassifier_*` fields are null and
+  // `metadata.withheld.classyfire` / `.npclassifier` hold the reason. BGC-MAC and CHAMOIS read the
+  // region GenBank file, not the SMILES, and are unaffected.
+  structure_completeness?: StructureCompleteness | null;
   classyfire_kingdom?: string | null;
   classyfire_superclass?: string | null;
   classyfire_class?: string | null;
@@ -376,6 +404,11 @@ export interface DeepPKProfile {
 export interface BioactivityProperties {
   bgc_id: string;
   predicted_structure_smiles?: string | null;
+  // The flag of the SMILES (T113). For a `partial` structure the molecular weight, the ADMET-AI
+  // fields and `deeppk` are null and `metadata.withheld.molecular_weight` / `.admet_ai` / `.deeppk`
+  // hold the reason: a mass, a QED or a toxicity endpoint of a fragment is not a property of any
+  // compound, and nothing was sent to Deep-PK for it.
+  structure_completeness?: StructureCompleteness | null;
   molecular_weight?: number | null;
   logp?: number | null;
   tpsa?: number | null;
