@@ -228,10 +228,15 @@ describe('Frontend Guidelines & WCAG 2.2 AA Compliance Suite', () => {
     for (const file of tsxFiles) {
       const content = fs.readFileSync(file, 'utf-8');
       const lines = content.split('\n');
+      // The dedicated dark terminal console of ProgressPage runs from its marker comment to the end of the
+      // file (it is found by marker, not by line number: a banner above it must not move the exemption).
+      const consoleStart = file.endsWith('ProgressPage.tsx')
+        ? lines.findIndex((l) => l.includes('LIVE STREAMING TERMINAL CONSOLE'))
+        : -1;
 
       lines.forEach((line, lineNo) => {
         // Exclude dedicated dark code/terminal streaming console in ProgressPage
-        if (file.endsWith('ProgressPage.tsx') && lineNo >= 754 && lineNo <= 799) return;
+        if (consoleStart >= 0 && lineNo >= consoleStart) return;
 
         // Check for isolated text-slate-400 / text-gray-400 on light mode without dark: or hover: or aria-hidden
         const regex = /(?<!dark:|hover:|focus:|group-hover:|peer-focus:)text-(?:slate|gray|zinc)-400\b/g;
@@ -1793,5 +1798,104 @@ describe('Step 2 says what it could not read, parse or draw for a BGC instead of
     assert.match(ripp, /The precursor search did not run: /);
     // The generic empty text stays for the real "no motif" outcome.
     assert.match(ripp, /No motif supported a leader\/core boundary for this cluster\./);
+  });
+});
+
+describe('A job that finished with problems, or failed, says so; an unreadable sample is listed as such (T116)', () => {
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const repoRoot = path.resolve(webDir, '..');
+  const serverDir = path.join(repoRoot, 'src', 'funsuite_bgc_np', 'server');
+  const progress = read('pages/ProgressPage.tsx');
+  const api = read('services/api.ts');
+  const context = read('context/BgcDataContext.tsx');
+  const jobManager = fs.readFileSync(path.join(serverDir, 'job_manager.py'), 'utf-8');
+  const app = fs.readFileSync(path.join(serverDir, 'app.py'), 'utf-8');
+
+  it('types the job state exactly as Job.to_dict sends it, warnings included', () => {
+    const body = jobManager.slice(jobManager.indexOf('def to_dict'), jobManager.indexOf('class JobManager'));
+    const sent = [...body.matchAll(/^ {12}"([a-z_]+)":/gm)].map((m) => m[1]);
+    assert.ok(sent.includes('warnings') && sent.includes('error_message'), 'Job.to_dict must send warnings and error_message');
+    const iface = api.slice(api.indexOf('export interface JobState'), api.indexOf('export interface PipelineStatusResult'));
+    const typed = [...iface.matchAll(/^ {2}([a-z_]+): /gm)].map((m) => m[1]);
+    // `duration` is sent under that name; every other key is typed under its own.
+    assert.deepStrictEqual([...typed].sort(), [...sent].sort(), 'JobState must declare the keys Job.to_dict sends');
+    assert.match(iface, /warnings: string\[\];/);
+  });
+
+  it('never shows a job with warnings as a clean success', () => {
+    assert.match(progress, /const jobWarnings = activeJob\?\.warnings \?\? \[\];/);
+    assert.match(progress, /const hasWarnings = jobWarnings\.length > 0;/);
+    // The clean wording exists only on the branch where there is no warning.
+    for (const clean of ['All 4 Pipeline Steps Completed Successfully!', 'Execution Finished Successfully!']) {
+      const at = progress.indexOf(clean);
+      assert.ok(at > 0, `the clean wording "${clean}" must remain for a clean run`);
+      assert.match(progress.slice(Math.max(0, at - 260), at), /hasWarnings[\s\S]*\?[\s\S]*:\s*'$/, `"${clean}" must sit on the no-warning branch of a hasWarnings conditional`);
+    }
+    assert.match(progress, /All 4 Pipeline Steps Ran, With \$\{warningCount\}/);
+    assert.match(progress, /Execution Finished With \$\{warningCount\}/);
+    assert.match(progress, /<JobWarningList warnings=\{jobWarnings\} \/>/);
+    // The warnings are listed where they are read, in both themes.
+    const list = progress.slice(progress.indexOf('const JobWarningList'), progress.indexOf('export const ProgressPage'));
+    assert.match(list, /text-amber-900 dark:text-amber-200/);
+    assert.match(list, /\[overflow-wrap:anywhere\]/, 'a warning names a file path: it must wrap at 390px instead of widening the page');
+    assert.match(list, /<li key=\{warning\}>/);
+    // The status pill keeps the job's status and adds the count beside it.
+    assert.match(progress, /jobStatus === 'completed' && hasWarnings/);
+  });
+
+  it('shows why a job failed above the fold, as an alert', () => {
+    const at = progress.indexOf("jobStatus === 'failed' && activeJob?.error_message");
+    assert.ok(at > 0, 'ProgressPage must show the failure reason');
+    const banner = progress.slice(at, at + 1400);
+    assert.match(banner, /role="alert"/);
+    assert.match(banner, /bg-rose-50 dark:bg-rose-950\/40 border-2 border-rose-400 dark:border-rose-500\/50/);
+    assert.match(banner, /text-rose-900 dark:text-rose-200/);
+    assert.match(banner, /\{activeJob\.error_message\}/);
+    assert.match(banner, /whitespace-pre-wrap break-words \[overflow-wrap:anywhere\] max-h-48 overflow-y-auto/, 'a long reason (a path has no space to break at) wraps and scrolls, at 390px too');
+  });
+
+  it('colours WARNING lines of the log amber before the error rule can take them', () => {
+    const consoleAt = progress.indexOf('LIVE STREAMING TERMINAL CONSOLE');
+    const log = progress.slice(consoleAt);
+    const warn = log.indexOf("line.includes('WARNING')");
+    const err = log.indexOf("line.includes('ERROR')");
+    assert.ok(warn > 0 && err > warn, 'the WARNING rule must come first: a warning may quote an "error"');
+    assert.match(log, /text-amber-300/);
+  });
+
+  it('lists an unreadable sample as unreadable, with the reason, in every list of samples', () => {
+    assert.match(app, /"unreadable": error is not None,/);
+    assert.match(app, /"error": error,/);
+    assert.match(api, /unreadable\?: boolean;/);
+    assert.match(context, /export interface AvailableSample \{/);
+    assert.match(context, /unreadable\?: boolean;/);
+    assert.match(context, /\.\.\.\(s\.unreadable \? \{ unreadable: true, error: s\.error \|\| /);
+    const lists = [
+      'pages/HomePage.tsx',
+      'pages/DashboardPage.tsx',
+      'pages/DiscoveryPage.tsx',
+      'pages/ExplorerPage.tsx',
+      'components/network/GcfNetworkGraph.tsx',
+    ];
+    for (const rel of lists) {
+      const src = read(rel);
+      assert.ok(src.includes('availableSamples.map('), `${rel} lists the samples`);
+      assert.match(src, /s\.unreadable/, `${rel} must mark an unreadable sample`);
+      assert.match(src, /text-rose-800 dark:text-rose-300/, `${rel} must pair the unreadable colours for both themes`);
+    }
+    // Home keeps the sample openable (the error screen then shows the server's full reason) and says what it does.
+    const home = read('pages/HomePage.tsx');
+    assert.match(home, /cannot be read: \$\{s\.error\}\. Open it to see the reason\./);
+    assert.match(home, /s\.unreadable \? 'Details →' : 'Load →'/);
+  });
+
+  it('shows the words of the server when a sample cannot be loaded, not only an HTTP status', () => {
+    assert.match(api, /export async function responseErrorMessage\(res: Response\): Promise<string \| null>/);
+    assert.match(context, /const reason = await responseErrorMessage\(res\);/);
+    // The words of the server name a file path: the error screen wraps them at 390px instead of widening the page.
+    assert.match(read('App.tsx'), /<p className="text-xs text-slate-600 dark:text-slate-400 break-words \[overflow-wrap:anywhere\]">\{error\}<\/p>/);
+    assert.match(context, /throw new Error\(reason \?\? `The server returned HTTP \$\{res\.status\} while loading sample/);
+    // The server answers 500 with {error, status} for a dataset it cannot read or merge, never a 404.
+    assert.match(app, /except SampleResultsError as err:\s+self\.send_error_json\(str\(err\), status=500\)/);
   });
 });

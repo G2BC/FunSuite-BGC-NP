@@ -224,12 +224,16 @@ def test_dataset_written_by_this_job_is_accepted(worker, monkeypatch):
     assert job.error_message == "Step 2 started"
 
 
-def _run_steps_3_and_4(worker, monkeypatch, step4_report, step3_report=None, **options):
+def _run_steps_3_and_4(
+    worker, monkeypatch, step4_report, step3_report=None, *, step2_report=None, corrupt=None, **options
+):
     """Run a job through Steps 3 and 4 with stub classifier and predictor (Step 1-2 stubbed).
 
     Returns ``(job, sample_dir, written, constructed, called)``: what each step read and wrote,
     the keyword arguments it was constructed with and the ones ``process_sample`` got.
-    ``step3_report`` is what the stub classifier returns (default: a report of no BGC).
+    ``step3_report`` is what the stub classifier returns (default: a report of no BGC);
+    ``step2_report`` is what the Step 2 stub writes (default: :data:`STEP2_REPORT`); ``corrupt``
+    maps a step (3 or 4) to the text its stub writes to its output file in place of the records.
     """
     run, results = worker
     sample_dir = results / SAMPLE
@@ -242,7 +246,7 @@ def _run_steps_3_and_4(worker, monkeypatch, step4_report, step3_report=None, **o
     def step2(self, command, **kwargs):
         out = Path(command[command.index("--output") + 1])
         out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(json.dumps(STEP2_REPORT))
+        out.write_text(json.dumps(step2_report or STEP2_REPORT))
 
     monkeypatch.setattr("funsuite_bgc_np.consolidation.consolidate_sample", consolidate)
     monkeypatch.setattr(pipeline_runner.JobPipelineReporter, "stream_command", step2)
@@ -259,7 +263,7 @@ def _run_steps_3_and_4(worker, monkeypatch, step4_report, step3_report=None, **o
                 called[step] = kwargs
                 written[step] = (Path(input_path), Path(output_path), Path(kwargs["output_tsv"]))
                 Path(output_path).parent.mkdir(parents=True, exist_ok=True)
-                Path(output_path).write_text(json.dumps({key: [record]}))
+                Path(output_path).write_text((corrupt or {}).get(step) or json.dumps({key: [record]}))
                 if isinstance(report, Exception):
                     raise report
                 return report
@@ -305,6 +309,145 @@ def test_steps_3_and_4_write_and_enrich_from_the_output_contract_names(worker, m
     assert bgc["structure_prediction"]["predicted_structure_smiles"] == "CC(C)C(N)C(=O)O"
     assert bgc["chemical_classification"]["funsuite_rule_based_class"] == "NRP"
     assert bgc["bioactivity_properties"]["molecular_weight"] == 146.15
+
+
+# ------------------------------------------------------------------------------
+# A job whose results did not reach the dataset is not "completed" (T116)
+# ------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("step", "report", "label"),
+    [
+        (3, "classification/step3_classification.json", "Step 3 classifications"),
+        (4, "bioactivity/step4_bioactivity.json", "Step 4 bioactivity"),
+    ],
+)
+def test_a_step_output_that_cannot_be_merged_fails_the_job_and_never_says_completed(
+    worker, monkeypatch, step, report, label
+):
+    """Step 3 or 4's report exists but is cut: the web app would show that step empty. The job used
+    to log a warning to the server log, write the dataset and finish with "All 4 pipeline steps
+    completed successfully!"."""
+    job, sample_dir, *_ = _run_steps_3_and_4(
+        worker,
+        monkeypatch,
+        SimpleNamespace(predictions=[], metadata={}),
+        corrupt={step: '{"classifications": [{"bgc_id": ' if step == 3 else '{"predictions": ['},
+    )
+
+    assert job.status == "failed"
+    assert job.results_path is None
+    assert job.error_message.startswith("Steps 1-4 ran, but their results did not all reach the dataset")
+    assert f"{label} report {sample_dir / report} exists but cannot be merged" in job.error_message
+    log = "\n".join(job.logs)
+    assert "completed successfully" not in log and "Pipeline successfully completed" not in log
+    assert "ERROR: Pipeline execution failed" in log and report in log
+    # The dataset is what Step 1 wrote: no half-merged Step 2 data either.
+    bgc = json.loads((sample_dir / CONSOLIDATED).read_text())["bgcs"][0]
+    assert "structure_prediction" not in bgc and "chemical_classification" not in bgc
+    assert job.warnings == []
+
+
+def test_a_merge_that_cannot_be_saved_fails_the_job(worker, monkeypatch):
+    def refuse(src, dst):
+        raise PermissionError(13, "Permission denied", str(dst))
+
+    monkeypatch.setattr(pipeline_runner.os, "replace", refuse)
+    job, sample_dir, *_ = _run_steps_3_and_4(worker, monkeypatch, SimpleNamespace(predictions=[], metadata={}))
+
+    assert job.status == "failed"
+    assert f"the enriched dataset could not be saved to {sample_dir / CONSOLIDATED}" in job.error_message
+    assert "completed successfully" not in "\n".join(job.logs)
+
+
+def test_a_dataset_that_cannot_be_read_at_the_final_merge_fails_the_job(worker, monkeypatch):
+    real = pipeline_runner.enrich_consolidated_json
+
+    def cut_then_enrich(consolidated_json_path, **kwargs):
+        Path(consolidated_json_path).write_text('{"sample_id": "NC_007194.1", "bgcs": [')
+        return real(consolidated_json_path, **kwargs)
+
+    monkeypatch.setattr(pipeline_runner, "enrich_consolidated_json", cut_then_enrich)
+    job, sample_dir, *_ = _run_steps_3_and_4(worker, monkeypatch, SimpleNamespace(predictions=[], metadata={}))
+
+    assert job.status == "failed"
+    assert f"the consolidated dataset {sample_dir / CONSOLIDATED} cannot be read" in job.error_message
+    assert "completed successfully" not in "\n".join(job.logs)
+
+
+def test_a_dataset_step_1_wrote_that_cannot_be_read_fails_the_job_before_step_2(worker, monkeypatch):
+    run, results = worker
+
+    def consolidate(sample_dir, **kwargs):
+        (Path(sample_dir) / CONSOLIDATED).write_text('{"sample_id": "NC_007194.1", "bgcs": [')
+
+    monkeypatch.setattr("funsuite_bgc_np.consolidation.consolidate_sample", consolidate)
+    job = run()
+
+    assert job.status == "failed"
+    assert f"Step 1 wrote a consolidated dataset that cannot be read: {results / SAMPLE / CONSOLIDATED}" in job.error_message
+    assert "STEP 2" not in "\n".join(job.logs)
+
+
+def test_a_diagram_that_cannot_be_read_is_a_job_warning_not_a_failure_and_not_a_clean_success(worker, monkeypatch, tmp_path):
+    svg = tmp_path / "BGC_1_raichu_product.svg"
+    svg.write_bytes(b"\xff\xfe\x00<svg")  # exists, is not UTF-8
+    step2_report = json.loads(json.dumps(STEP2_REPORT))
+    step2_report["predictions"][0]["raichu_product_svg"] = str(svg)
+
+    job, sample_dir, *_ = _run_steps_3_and_4(
+        worker, monkeypatch, SimpleNamespace(predictions=[], metadata={}), step2_report=step2_report
+    )
+
+    assert job.status == "completed", job.error_message
+    assert len(job.warnings) == 1 and str(svg) in job.warnings[0] and "its structure is kept" in job.warnings[0]
+    assert job.to_dict()["warnings"] == job.warnings
+    log = "\n".join(job.logs)
+    assert f"WARNING: {job.warnings[0]}" in log
+    assert "Pipeline completed with 1 warning(s)!" in log
+    assert "completed successfully" not in log
+    assert "All 4 pipeline steps ran and their results are in the dataset, with 1 warning(s)" in log
+    bgc = json.loads((sample_dir / CONSOLIDATED).read_text())["bgcs"][0]
+    assert bgc["structure_prediction"]["predicted_structure_smiles"] == "CC(C)C(N)C(=O)O"  # the structure is there
+    assert "raichu_svg" not in bgc["structure_prediction"]
+
+
+def test_run_logs_that_cannot_be_saved_are_a_job_warning_not_only_a_server_log_line(worker, monkeypatch):
+    import shutil
+
+    def refuse(*args, **kwargs):
+        raise shutil.Error([("a", "b", "disk full")])
+
+    monkeypatch.setattr(pipeline_runner.shutil, "copytree", refuse)
+    job, sample_dir, *_ = _run_steps_3_and_4(worker, monkeypatch, SimpleNamespace(predictions=[], metadata={}))
+
+    assert job.status == "completed", job.error_message
+    assert len(job.warnings) == 1
+    assert job.warnings[0].startswith(f"The run logs could not be saved to {sample_dir / 'logs'}") and "disk full" in job.warnings[0]
+    assert "completed successfully" not in "\n".join(job.logs)
+
+
+def test_a_run_directory_that_cannot_be_made_fails_the_job_instead_of_leaving_it_pending(worker, monkeypatch):
+    """Two jobs started in the same second share `logs/run-<second>-<pid>`: the reporter raised before
+    the try block, the thread died with a traceback on stderr and the job stayed "pending" for ever."""
+    run, _results = worker
+
+    def refuse(self, log_root="logs"):
+        raise FileExistsError(17, "File exists", "logs/run-20260930T210216Z-1")
+
+    monkeypatch.setattr(pipeline_runner.PipelineReporter, "__init__", refuse)
+    job = run()
+
+    assert job.status == "failed"
+    assert "File exists" in job.error_message and "run-20260930T210216Z-1" in job.error_message
+
+
+def test_a_clean_job_has_no_warning_and_says_so(worker, monkeypatch):
+    job, *_ = _run_steps_3_and_4(worker, monkeypatch, SimpleNamespace(predictions=[], metadata={}))
+    assert job.status == "completed" and job.warnings == []
+    assert job.to_dict()["warnings"] == []
+    assert "All 4 pipeline steps completed successfully!" in "\n".join(job.logs)
 
 
 def _deeppk_card(job) -> tuple[str, str, str]:

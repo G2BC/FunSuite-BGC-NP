@@ -90,6 +90,11 @@ class Job:
     results_path: str | None = None
     tools: dict[str, ToolState] = field(default_factory=dict)
     logs: list[str] = field(default_factory=list)
+    #: Problems a job survived (T116): it finished, but something its results should hold is
+    #: missing or was not saved (a RAIChU diagram that exists and cannot be read, the run logs
+    #: that could not be written to the results directory). A job whose Step 2-4 results did not
+    #: reach the dataset is not "completed with warnings": it is ``failed`` with the reason.
+    warnings: list[str] = field(default_factory=list)
     cancel_requested: bool = False
 
     def to_dict(self) -> dict[str, Any]:
@@ -105,6 +110,7 @@ class Job:
             "duration": self.duration_str,
             "error_message": self.error_message,
             "results_path": self.results_path,
+            "warnings": list(self.warnings),
             "tools": [
                 {
                     "id": t.id,
@@ -196,7 +202,10 @@ class JobManager:
                     m, s = divmod(elapsed, 60)
                     job.duration_str = f"{m}m {s:02d}s"
                 job.results_path = results_path
-                self.append_log_unlocked(job, f"Pipeline successfully completed! Results consolidated at: {results_path}")
+                outcome = (
+                    f"completed with {len(job.warnings)} warning(s)" if job.warnings else "successfully completed"
+                )
+                self.append_log_unlocked(job, f"Pipeline {outcome}! Results consolidated at: {results_path}")
 
     def fail_job(self, job_id: str, error_message: str) -> None:
         with self._lock:
@@ -210,6 +219,15 @@ class JobManager:
                     m, s = divmod(elapsed, 60)
                     job.duration_str = f"{m}m {s:02d}s"
                 self.append_log_unlocked(job, f"ERROR: Pipeline execution failed: {error_message}")
+
+    def add_warning(self, job_id: str, message: str) -> None:
+        """Record ``message`` as a warning of the job (kept in its state, shown by the progress
+        page) and append it to the job log. The same text twice is recorded once."""
+        with self._lock:
+            job = self._jobs.get(job_id)
+            if job and message not in job.warnings:
+                job.warnings.append(message)
+                self.append_log_unlocked(job, f"WARNING: {message}")
 
     def cancel_job(self, job_id: str) -> bool:
         with self._lock:

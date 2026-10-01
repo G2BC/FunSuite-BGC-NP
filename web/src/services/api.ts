@@ -105,8 +105,16 @@ export interface JobState {
   progress_percent: number;
   created_at: string;
   duration: string;
+  /** Why the job failed (`status: 'failed'`); `null` otherwise. */
   error_message: string | null;
   results_path: string | null;
+  /**
+   * Problems a job survived (T116): it finished and its results are in the dataset, but something
+   * they should hold is missing or was not saved (a RAIChU diagram that exists and cannot be read,
+   * the run logs that could not be written). A job whose Step 2-4 results did not reach the dataset
+   * is `failed` with its `error_message`, not `completed` with a warning.
+   */
+  warnings: string[];
   tools: ToolTelemetry[];
   total_logs: number;
 }
@@ -129,11 +137,29 @@ export interface PipelineLogsResult {
 export interface SampleItem {
   id: string;
   name: string;
+  organism?: string;
+  strain?: string;
   path: string;
   is_bundled: boolean;
+  /** True when the sample's consolidated JSON cannot be read (T116); `error` says why. */
+  unreadable?: boolean;
+  error?: string | null;
 }
 
 const BASE_URL = '';
+
+/**
+ * The `error` the server put in the body of a failed request (`{"error": ..., "status": ...}`), or
+ * `null` when the body is not that (an empty or non-JSON body, a proxy's HTML page).
+ */
+export async function responseErrorMessage(res: Response): Promise<string | null> {
+  try {
+    const data = await res.json();
+    return typeof data?.error === 'string' && data.error.trim() ? data.error : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Check backend health
@@ -342,7 +368,8 @@ export async function fetchSampleResults(sampleId: string): Promise<Consolidated
   }
   const res = await fetch(`${BASE_URL}/api/results?sample=${encodeURIComponent(id)}`);
   if (!res.ok) {
-    throw new Error(`Failed to fetch results for sample ${id} (HTTP ${res.status})`);
+    const reason = await responseErrorMessage(res);
+    throw new Error(reason ?? `Failed to fetch results for sample ${id} (HTTP ${res.status})`);
   }
   return (await res.json()) as ConsolidatedSampleReport;
 }

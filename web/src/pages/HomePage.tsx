@@ -554,13 +554,22 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                             navigate('#/dashboard');
                           }}
                           className="w-full text-left flex items-center justify-between p-2 rounded-xl bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 hover:border-cyan-500 hover:bg-cyan-50/50 dark:hover:bg-dark-850 cursor-pointer transition group focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
-                          aria-label={`Load completed run for sample ${s.id}`}
+                          aria-label={
+                            s.unreadable
+                              ? `Sample ${s.id} cannot be read: ${s.error}. Open it to see the reason.`
+                              : `Load completed run for sample ${s.id}`
+                          }
                         >
                           <div className="min-w-0 pr-2">
                             <div className="text-xs font-semibold text-slate-800 dark:text-slate-200 group-hover:text-cyan-700 dark:group-hover:text-cyan-300 transition truncate font-mono">
                               {s.id}
                             </div>
-                            {(s.organism || s.strain) && (
+                            {s.unreadable && (
+                              <div className="text-caption text-rose-800 dark:text-rose-300 break-words mt-0.5">
+                                <span className="font-bold">Unreadable dataset:</span> {s.error}
+                              </div>
+                            )}
+                            {!s.unreadable && (s.organism || s.strain) && (
                               <div className="text-caption text-slate-600 dark:text-slate-400 truncate mt-0.5">
                                 (<em className="text-slate-700 dark:text-slate-300">{s.organism}</em>
                                 {s.organism && s.strain && ' '}
@@ -568,7 +577,13 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                               </div>
                             )}
                           </div>
-                          <span className="text-caption text-cyan-600 dark:text-cyan-400 font-mono shrink-0 font-bold">Load →</span>
+                          <span
+                            className={`text-caption font-mono shrink-0 font-bold ${
+                              s.unreadable ? 'text-rose-800 dark:text-rose-300' : 'text-cyan-600 dark:text-cyan-400'
+                            }`}
+                          >
+                            {s.unreadable ? 'Details →' : 'Load →'}
+                          </span>
                         </button>
                       ))}
                     </div>

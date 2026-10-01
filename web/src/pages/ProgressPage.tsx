@@ -216,6 +216,15 @@ const OPTIONAL_TOOL_LABELS: Record<string, string> = {
   deeppk: 'Deep-PK pharmacokinetic and toxicity endpoints',
 };
 
+// The problems a finished job survived (T116), one per line: the same text is in the job log.
+const JobWarningList: React.FC<{ warnings: string[] }> = ({ warnings }) => (
+  <ul className="list-disc pl-5 space-y-1 text-caption font-mono text-amber-900 dark:text-amber-200 break-words [overflow-wrap:anywhere]">
+    {warnings.map((warning) => (
+      <li key={warning}>{warning}</li>
+    ))}
+  </ul>
+);
+
 export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ navigate }) => {
   const { activeSampleName, loadSampleById } = useBgcData();
   const [activeJobId, setActiveJobId] = useState<string | null>(() => {
@@ -429,13 +438,29 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
     .filter((t) => t.id in OPTIONAL_TOOL_LABELS && t.status === 'completed')
     .map((t) => OPTIONAL_TOOL_LABELS[t.id]);
   const sampleDisplayName = activeJob?.sample_name || activeSampleName;
+  // A completed job with warnings is never shown as a clean success (T116): its results are in the
+  // dataset, but something they should hold is missing or was not saved, and the warnings say what.
+  const jobWarnings = activeJob?.warnings ?? [];
+  const hasWarnings = jobWarnings.length > 0;
+  const warningCount = `${jobWarnings.length} warning${jobWarnings.length === 1 ? '' : 's'}`;
+  const completionTone = hasWarnings
+    ? {
+        frame: 'border-amber-500/70 shadow-amber-500/20',
+        icon: 'bg-amber-100 dark:bg-amber-500/20 border-amber-400 dark:border-amber-500/40 text-amber-800 dark:text-amber-300',
+        badge: 'bg-amber-100 dark:bg-amber-950 border-amber-400 dark:border-amber-800 text-amber-900 dark:text-amber-300',
+      }
+    : {
+        frame: 'border-emerald-500/60 shadow-emerald-500/20',
+        icon: 'bg-emerald-100 dark:bg-emerald-500/20 border-emerald-300 dark:border-emerald-500/40 text-emerald-700 dark:text-emerald-400',
+        badge: 'bg-emerald-100 dark:bg-emerald-950 border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-400',
+      };
 
   return (
     <div className="space-y-8 pb-12">
       {/* COMPLETION ALERT MODAL */}
       {showCompletionAlert && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="relative w-full max-w-lg rounded-3xl bg-white dark:bg-dark-900 border-2 border-emerald-500/60 p-6 sm:p-8 shadow-2xl shadow-emerald-500/20 space-y-6">
+          <div className={`relative w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-3xl bg-white dark:bg-dark-900 border-2 p-6 sm:p-8 shadow-2xl space-y-6 ${completionTone.frame}`}>
             {/* Close button */}
             <button
               type="button"
@@ -449,15 +474,19 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
 
             {/* Header Icon & Title */}
             <div className="flex items-start gap-4">
-              <div className="w-12 h-12 rounded-2xl bg-emerald-100 dark:bg-emerald-500/20 border border-emerald-300 dark:border-emerald-500/40 flex items-center justify-center text-emerald-700 dark:text-emerald-400 shrink-0 shadow-sm">
-                <CheckCircle2 className="w-7 h-7" aria-hidden="true" />
+              <div className={`w-12 h-12 rounded-2xl border flex items-center justify-center shrink-0 shadow-sm ${completionTone.icon}`}>
+                {hasWarnings ? (
+                  <AlertCircle className="w-7 h-7" aria-hidden="true" />
+                ) : (
+                  <CheckCircle2 className="w-7 h-7" aria-hidden="true" />
+                )}
               </div>
               <div>
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-400 text-caption font-mono font-bold uppercase tracking-wider mb-1">
-                  Pipeline Complete
+                <div className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-caption font-mono font-bold uppercase tracking-wider mb-1 ${completionTone.badge}`}>
+                  {hasWarnings ? 'Pipeline Complete With Warnings' : 'Pipeline Complete'}
                 </div>
                 <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-                  Execution Finished Successfully!
+                  {hasWarnings ? `Execution Finished With ${warningCount}` : 'Execution Finished Successfully!'}
                 </h2>
                 <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 font-mono">
                   Sample: <strong className="text-cyan-700 dark:text-cyan-300">{sampleDisplayName}</strong>
@@ -474,6 +503,14 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
                 <p className="leading-relaxed">
                   The optional tools you asked for also ran: {optionalToolsRan.join('; ')}.
                 </p>
+              )}
+              {hasWarnings && (
+                <div className="space-y-1.5">
+                  <p className="leading-relaxed font-bold text-amber-900 dark:text-amber-200">
+                    The run finished, but {warningCount} need{jobWarnings.length === 1 ? 's' : ''} your attention:
+                  </p>
+                  <JobWarningList warnings={jobWarnings} />
+                </div>
               )}
               <div className="flex items-center gap-2 pt-1 text-caption font-mono text-emerald-700 dark:text-emerald-400 font-semibold">
                 <FileArchive className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -527,6 +564,11 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
             >
               {jobStatus}
             </span>
+            {jobStatus === 'completed' && hasWarnings && (
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-amber-100 text-amber-900 border border-amber-400 dark:bg-amber-950/80 dark:text-amber-300 dark:border-amber-700">
+                {warningCount}
+              </span>
+            )}
           </div>
 
           <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
@@ -592,20 +634,62 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
         </div>
       </div>
 
-      {/* OVERALL COMPLETION BANNER */}
+      {/* FAILURE BANNER: why the job failed, not only the last red line of the log */}
+      {jobStatus === 'failed' && activeJob?.error_message && (
+        <div
+          role="alert"
+          className="p-5 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border-2 border-rose-400 dark:border-rose-500/50 flex items-start gap-3.5 shadow-md shadow-rose-500/10"
+        >
+          <div className="w-10 h-10 rounded-xl bg-rose-100 dark:bg-rose-500/20 border border-rose-300 dark:border-rose-500/40 flex items-center justify-center text-rose-700 dark:text-rose-300 shrink-0">
+            <AlertCircle className="w-5 h-5" aria-hidden="true" />
+          </div>
+          <div className="min-w-0">
+            <h3 className="text-sm font-bold text-rose-900 dark:text-rose-200">The pipeline failed</h3>
+            <p className="text-xs text-rose-900 dark:text-rose-200 mt-1 font-mono whitespace-pre-wrap break-words [overflow-wrap:anywhere] max-h-48 overflow-y-auto">
+              {activeJob.error_message}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* OVERALL COMPLETION BANNER: amber, with the warnings, when the run finished with any */}
       {jobStatus === 'completed' && (
-        <div className="p-5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border-2 border-emerald-400 dark:border-emerald-500/50 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-md shadow-emerald-500/10">
-          <div className="flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-500/20 border border-emerald-300 dark:border-emerald-500/40 flex items-center justify-center text-emerald-700 dark:text-emerald-400 shrink-0">
-              <CheckCircle className="w-5 h-5" aria-hidden="true" />
+        <div
+          role="status"
+          className={`p-5 rounded-2xl border-2 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-md ${
+            hasWarnings
+              ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-500 dark:border-amber-500/50 shadow-amber-500/10'
+              : 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-400 dark:border-emerald-500/50 shadow-emerald-500/10'
+          }`}
+        >
+          <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+            <div className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${completionTone.icon}`}>
+              {hasWarnings ? (
+                <AlertCircle className="w-5 h-5" aria-hidden="true" />
+              ) : (
+                <CheckCircle className="w-5 h-5" aria-hidden="true" />
+              )}
             </div>
-            <div>
-              <h3 className="text-sm font-bold text-emerald-900 dark:text-emerald-200">
-                All 4 Pipeline Steps Completed Successfully!
+            <div className="min-w-0">
+              <h3
+                className={`text-sm font-bold ${
+                  hasWarnings ? 'text-amber-900 dark:text-amber-200' : 'text-emerald-900 dark:text-emerald-200'
+                }`}
+              >
+                {hasWarnings
+                  ? `All 4 Pipeline Steps Ran, With ${warningCount}`
+                  : 'All 4 Pipeline Steps Completed Successfully!'}
               </h3>
               <p className="text-xs text-slate-700 dark:text-slate-300 mt-0.5">
-                Consolidated dataset generated with 2D RAIChU chemical structures, BGC-MAC biosynthetic class predictions, and PIKAChU molecular weights.
+                {hasWarnings
+                  ? 'Their results are in the consolidated dataset, but something they should hold is missing or was not saved:'
+                  : 'Consolidated dataset generated with 2D RAIChU chemical structures, BGC-MAC biosynthetic class predictions, and PIKAChU molecular weights.'}
               </p>
+              {hasWarnings && (
+                <div className="mt-1.5">
+                  <JobWarningList warnings={jobWarnings} />
+                </div>
+              )}
             </div>
           </div>
           <div className="flex items-center gap-2.5 shrink-0">
@@ -793,7 +877,9 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
               <div
                 key={idx}
                 className={
-                  line.includes('ERROR') || line.includes('error')
+                  line.includes('WARNING') || line.includes('warning(s)')
+                    ? 'text-amber-300'
+                    : line.includes('ERROR') || line.includes('error')
                     ? 'text-rose-400'
                     : line.includes('✓') || line.includes('Completed') || line.includes('completed')
                     ? 'text-emerald-400'
