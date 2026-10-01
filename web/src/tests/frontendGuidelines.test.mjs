@@ -2710,3 +2710,102 @@ describe('The About page says the web app sets no threshold and where each job r
     }
   });
 });
+
+describe('recorded reasons reach the views: why a service has no answer for a BGC, and what each tool produced (T141)', () => {
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const tree = read('components/classification/ChemotaxonomyTree.tsx');
+  const list = read('components/common/ToolRunsList.tsx');
+  const notice = read('components/common/NoBgcNotice.tsx');
+  const matrix = read('components/dashboard/ToolOverlapMatrix.tsx');
+  const runs = read('utils/toolRuns.ts');
+  const reasons = read('utils/serviceReasons.ts');
+
+  it('shows the recorded ClassyFire and NPClassifier reason between the "not asked" reason and the generic sentence', () => {
+    assert.match(tree, /import \{ serviceReason \} from '\.\.\/\.\.\/utils\/serviceReasons'/);
+    assert.match(tree, /serviceReason\(classification, 'classyfire'\)/);
+    assert.match(tree, /serviceReason\(classification, 'npclassifier'\)/);
+    for (const [service, generic] of [
+      ['classyfire', 'No ClassyFire classification: the BGC has no predicted SMILES'],
+      ['npclassifier', 'No NPClassifier ontology: the BGC has no predicted SMILES'],
+    ]) {
+      const withheld = tree.indexOf(`data-testid="${service}-withheld"`);
+      const recorded = tree.indexOf(`data-testid="${service}-error"`);
+      const fallback = tree.indexOf(generic);
+      assert.ok(withheld > 0 && recorded > withheld, `${service}: the recorded reason comes after the withheld reason`);
+      assert.ok(fallback > recorded, `${service}: the generic sentence stays last, for a report that records no reason`);
+    }
+    // The text is the report's own, verbatim, with its HTTP status when it has one.
+    assert.match(tree, /\{classyfireReason\.message\}/);
+    assert.match(tree, /\{npclassifierReason\.message\}/);
+    assert.match(tree, /\(HTTP \{classyfireReason\.httpStatus\}\)/);
+    assert.match(tree, /\(HTTP \{npclassifierReason\.httpStatus\}\)/);
+  });
+
+  it('draws the reasons in a dual-theme, wrapping empty state at the 12.33px floor or above', () => {
+    for (const service of ['classyfire', 'npclassifier']) {
+      const at = tree.indexOf(`data-testid="${service}-error"`);
+      const block = tree.slice(tree.lastIndexOf('<div', at), tree.indexOf('</div>', at));
+      assert.match(block, /text-xs text-slate-700 dark:text-slate-300/, `${service}: the reason needs both themes`);
+      assert.match(block, /break-words \[overflow-wrap:anywhere\]/, `${service}: a long failure message must wrap`);
+      assert.match(block, /text-caption font-mono text-slate-600 dark:text-slate-400/, `${service}: the status sits on the caption token`);
+      assert.doesNotMatch(block, /(?<!dark:)text-slate-[45]00(?! dark)/);
+      assert.doesNotMatch(block, /text-\[(?:[0-9]|10)px\]/);
+    }
+  });
+
+  it('reads only what Step 3 recorded: the keys, never the SMILES', () => {
+    assert.match(reasons, /`\$\{service\}_error`/);
+    assert.match(reasons, /`\$\{service\}_http_status`/);
+    assert.doesNotMatch(reasons, /predicted_structure_smiles|\|\|\s*['"`]|\?\?\s*['"`]/, 'no message of its own: absent means no reason');
+    assert.doesNotMatch(tree, /classyfireReason\s*\?\?\s*['"`]|classyfireReason\s*\|\|\s*['"`]/);
+  });
+
+  it('lists the tools with their recorded counts and notes as a labelled list with an accessible disclosure', () => {
+    assert.match(list, /<ul\s+aria-labelledby=\{labelledBy\}/);
+    assert.match(list, /data-testid="tool-runs"/);
+    assert.match(list, /describeToolRun\(row\)/);
+    assert.match(list, /<details\b/);
+    assert.match(list, /<summary className="[^"]*focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"/);
+    assert.match(list, /more note\{hidden\.length === 1 \? '' : 's'\} for \{row\.label\}/, 'the disclosure names its tool');
+    assert.match(list, /text-slate-700 dark:text-slate-300/);
+    assert.match(list, /text-slate-900 dark:text-slate-100/);
+    assert.match(list, /text-cyan-700 dark:text-cyan-300/);
+    assert.match(list, /\[overflow-wrap:anywhere\]/);
+    assert.doesNotMatch(list, /(?<!dark:)text-slate-[45]00(?! dark)/);
+    assert.doesNotMatch(list, /(?<!dark:)text-cyan-[456]00(?! dark)/);
+    assert.doesNotMatch(list, /text-\[(?:[0-9]|10)px\]/);
+    assert.doesNotMatch(list, /<button\b/, 'a disclosure needs no button: <summary> is the control');
+  });
+
+  it('invents no tool, count or note: every string of the list comes from the report', () => {
+    for (const source of [list, runs, reasons]) {
+      for (const tool of ['CASSIS', 'SMIPS', 'starfish', 'FunBGCeX', 'f-BGM', 'icsbgc', 'CoreFinder']) {
+        // formatToolDisplayName (utils/colorScales) spells the names; nothing here types one.
+        assert.ok(!new RegExp(`['"\`]${tool}['"\`]`).test(source), `no source of the tool list may hard-code ${tool}`);
+      }
+      assert.doesNotMatch(source, /MOCK_|Math\.random|\bfake\b|\bdummy\b/i);
+    }
+    assert.match(runs, /predictions: runs\[tool\]\?\.predictions \?\? null/, 'a tool with no entry has no count');
+    assert.match(runs, /if \(row\.predictions === null\) return null;/);
+    assert.match(runs, /return 'ran, 0 predictions';/);
+  });
+
+  it('keeps the zero-BGC notice as it was for a report without tool_runs and lists the tools with theirs otherwise', () => {
+    assert.match(notice, /const detailed = hasToolRuns\(report\);/);
+    assert.match(notice, /Tools that reported:\{' '\}/, 'the old sentence stays for a report written before T141');
+    assert.match(notice, /Tools that reported, with what each one produced:/);
+    assert.match(notice, /\{detailed && <ToolRunsList rows=\{toolRunRows\(report\)\} labelledBy="zero-bgc-tools" \/>\}/);
+    assert.match(notice, /<p id="zero-bgc-tools"/);
+  });
+
+  it('adds a "Tool runs" section to the dashboard tool card only when the report records them', () => {
+    assert.match(matrix, /\{hasToolRuns\(report\) && \(/);
+    assert.match(matrix, /<section aria-labelledby="tool-runs-heading"/);
+    assert.match(matrix, /<h4 id="tool-runs-heading"/);
+    assert.match(matrix, /<ToolRunsList rows=\{toolRunRows\(report\)\} labelledBy="tool-runs-heading"/);
+    assert.match(matrix, /border-slate-200 dark:border-slate-800/);
+    assert.match(matrix, /text-slate-600 dark:text-slate-400/);
+    // The matrix itself is unchanged: it still counts BGCs per tool and falls back to nothing invented.
+    assert.match(matrix, /No multi-tool prediction overlaps detected in the active dataset\./);
+  });
+});

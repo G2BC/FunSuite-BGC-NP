@@ -358,6 +358,12 @@ export interface ChemicalClassification {
   // `metadata.withheld.classyfire` / `.npclassifier` hold the reason. BGC-MAC and CHAMOIS read the
   // region GenBank file, not the SMILES, and are unaffected.
   structure_completeness?: StructureCompleteness | null;
+  // When a service has no answer for this record although the run asked for it and the structure was
+  // not withheld, `metadata.classyfire_error` / `metadata.npclassifier_error` (T141) say why: the
+  // report's own warning for this SMILES (e.g. `HTTP 500 from ClassyFire ...`), `skipped (--skip-<service>,
+  // or <service>.enabled: false in the config)` or `no predicted SMILES`, with `metadata.<service>_http_status`
+  // (a number) when the failure had one. Absent when the service answered, for a withheld structure
+  // (`metadata.withheld`) and in reports older than T141; `utils/serviceReasons.ts` reads them.
   classyfire_kingdom?: string | null;
   classyfire_superclass?: string | null;
   classyfire_class?: string | null;
@@ -564,13 +570,34 @@ export interface JobParameters {
   tool_methods: Record<string, string[]>;
 }
 
-/** Free-form report provenance; `bigscape` (T64) and `parameters` (T126) are the typed keys. */
-export type ReportMetadata = JsonObject & { bigscape?: BigscapeMetadata | null; parameters?: JobParameters | null };
+/**
+ * `ConsolidatedSampleReport.metadata.tool_runs[<tool>]` (T141; data dictionary §1): what one parser
+ * that found its output produced. `predictions` is the number of raw predictions it returned: 0 for
+ * a tool that ran and called nothing, and always 0 for starfish, which calls no BGC. `notes` are the
+ * sentences the parser or the consolidation recorded about input it did not turn into a prediction
+ * (CASSIS: each anchor that gave no cluster; starfish: how many candidate captains it read).
+ */
+export interface ToolRun {
+  predictions: number;
+  notes: string[];
+}
+
+/**
+ * Free-form report provenance; `bigscape` (T64), `parameters` (T126) and `tool_runs` (T141) are the
+ * typed keys. `tool_runs` is keyed by the names of `tools_detected`; it is absent in a report written
+ * before T141 and has no entry for a tool that only annotates (CoreFinder). `utils/toolRuns.ts` reads it.
+ */
+export type ReportMetadata = JsonObject & { bigscape?: BigscapeMetadata | null; parameters?: JobParameters | null; tool_runs?: Record<string, ToolRun> | null };
 
 export interface ConsolidatedSampleReport {
   sample_id: string;
   assembly_id: string;
   created_at: string;
+  /**
+   * The mining tools whose output the consolidation found and parsed (and CoreFinder when its gene
+   * roles reached a BGC). A tool that ran and predicted nothing is listed, so this is not "tools
+   * that contributed a prediction": `metadata.tool_runs` holds each tool's count (T141).
+   */
   tools_detected: string[];
   total_consolidated_bgcs: number;
   tier_summary: Record<string, number>;

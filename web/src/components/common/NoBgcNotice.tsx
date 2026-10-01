@@ -1,6 +1,8 @@
 import React from 'react';
 import { SearchX } from 'lucide-react';
 import { useBgcData } from '../../context/BgcDataContext';
+import { hasToolRuns, toolRunRows } from '../../utils/toolRuns';
+import { ToolRunsList } from './ToolRunsList';
 
 /**
  * Shown by every page that lists, draws or scores BGCs when a dataset IS loaded (it has a sample
@@ -8,7 +10,10 @@ import { useBgcData } from '../../context/BgcDataContext';
  * (T140). A page shows it instead of its "No Consolidated Dataset Loaded" screen, which reads as a
  * failed run and, for this sample, is false. It states what the report records and nothing else:
  * the sample, the tools that reported (`tools_detected`), and what this page therefore has nothing
- * to show. No count or placeholder is invented.
+ * to show. No count or placeholder is invented. When the report records what each tool produced
+ * (`metadata.tool_runs`, T141) the tools are listed with it, so "CASSIS ran and gave 0 predictions"
+ * (with the run's notes) is not mistaken for a tool that never ran; a report written before T141
+ * keeps the plain list of names.
  */
 export const NoBgcNotice: React.FC<{
   navigate: (route: string) => void;
@@ -17,6 +22,7 @@ export const NoBgcNotice: React.FC<{
 }> = ({ navigate, nothingTo }) => {
   const { report } = useBgcData();
   const tools = report.tools_detected ?? [];
+  const detailed = hasToolRuns(report);
   return (
     <section
       aria-labelledby="zero-bgc-heading"
@@ -29,11 +35,19 @@ export const NoBgcNotice: React.FC<{
         <SearchX className="w-5 h-5 shrink-0 text-cyan-700 dark:text-cyan-300" aria-hidden="true" />
         <span className="min-w-0 break-words [overflow-wrap:anywhere]">No consolidated BGCs in {report.sample_id}</span>
       </h2>
-      <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+      <p id="zero-bgc-tools" className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
         The run finished and this dataset is loaded, but no mining tool called a candidate BGC in this
-        genome, so there is nothing to {nothingTo}. Tools that reported:{' '}
-        <span className="font-mono">{tools.length > 0 ? tools.join(', ') : 'none'}</span>.
+        genome, so there is nothing to {nothingTo}.{' '}
+        {detailed ? (
+          'Tools that reported, with what each one produced:'
+        ) : (
+          <>
+            Tools that reported:{' '}
+            <span className="font-mono">{tools.length > 0 ? tools.join(', ') : 'none'}</span>.
+          </>
+        )}
       </p>
+      {detailed && <ToolRunsList rows={toolRunRows(report)} labelledBy="zero-bgc-tools" />}
       <button
         type="button"
         onClick={() => navigate('#/')}

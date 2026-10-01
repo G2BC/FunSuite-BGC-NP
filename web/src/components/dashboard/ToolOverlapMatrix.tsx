@@ -2,6 +2,8 @@ import React, { useRef } from 'react';
 import { TOOL_COLORS, formatToolDisplayName } from '../../utils/colorScales';
 import { ExportButton } from '../common/ExportButton';
 import { useBgcData } from '../../context/BgcDataContext';
+import { ToolRunsList } from '../common/ToolRunsList';
+import { hasToolRuns, toolRunRows } from '../../utils/toolRuns';
 
 export const ToolOverlapMatrix: React.FC = () => {
   const { report } = useBgcData();
@@ -286,6 +288,21 @@ export const ToolOverlapMatrix: React.FC = () => {
           Top {topCombos.length} of {Object.keys(comboCounts).length} patterns
         </span>
       </div>
+
+      {/* T141: what each tool's output gave before consolidation (a tool that ran and called nothing is
+          not a row of the matrix above); only when the report recorded it (metadata.tool_runs). */}
+      {hasToolRuns(report) && (
+        <section aria-labelledby="tool-runs-heading" className="mt-3 pt-2.5 border-t border-slate-200 dark:border-slate-800">
+          <h4 id="tool-runs-heading" className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            Tool runs
+          </h4>
+          <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5 mb-2">
+            Raw predictions each tool&apos;s output gave before they were merged into BGCs. A tool that ran and called
+            nothing is listed too, with the notes its run recorded.
+          </p>
+          <ToolRunsList rows={toolRunRows(report)} labelledBy="tool-runs-heading" className="md:grid md:grid-cols-2 md:gap-x-8 md:gap-y-2 md:space-y-0" />
+        </section>
+      )}
     </div>
   );
 };

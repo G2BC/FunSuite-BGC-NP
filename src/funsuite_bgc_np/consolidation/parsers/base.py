@@ -144,3 +144,11 @@ class BaseParser(ABC):
         names each record by ``standardize_scaffold_name(name, known_scaffolds)``.
         """
         ...
+
+    def run_notes(self) -> list[str]:
+        """What the last :meth:`parse` call has to say about a run that gave fewer predictions than
+        its output suggests (T141): one sentence per anchor, record or cluster the parser read and
+        did not turn into a :class:`RawBGC`. Recorded by consolidation in
+        ``metadata.tool_runs[<tool>].notes``. A parser with nothing to say keeps this default, ``[]``.
+        """
+        return []

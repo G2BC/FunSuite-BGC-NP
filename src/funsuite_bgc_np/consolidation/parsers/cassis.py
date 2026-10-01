@@ -51,7 +51,10 @@ the full prediction table). ``score`` stays ``None``: the MEME E-value is not a 
 confidence. A prediction whose promoter range crosses a contig boundary (upstream itself
 flags it as "spanning multiple contigs") cannot be a single interval and is skipped with a
 warning; a run whose table has rows but no result directory, a promoter table that does not
-match the predictions, or a missing annotation are inconsistent runs and raise.
+match the predictions, or a missing annotation are inconsistent runs and raise. What the parser
+reads and does not turn into a :class:`RawBGC` (an anchor whose table holds only its header: no
+cluster prediction; a skipped cluster) is also returned by :meth:`CASSISParser.run_notes`, which
+the consolidation records in ``metadata.tool_runs.CASSIS.notes`` (T141).
 
 Verified against a real run: ``tests/fixtures/cassis`` holds the driver's output for
 *Aspergillus fumigatus* Af293 chromosome 6 (anchor ``AFUA_6G09660``, gliotoxin) produced
@@ -401,8 +404,14 @@ def read_cassis_anchor_results(
     predictions_csv: str | Path,
     promoters: list[CassisPromoter],
     annotation: dict[str, CassisAnnotationRow],
+    notes: list[str] | None = None,
 ) -> list[CassisCluster]:
-    """Assemble the cluster(s) ``cassis.pl`` reported for one anchor from its ``CLUSTER/`` tree."""
+    """Assemble the cluster(s) ``cassis.pl`` reported for one anchor from its ``CLUSTER/`` tree.
+
+    ``notes``, when given, receives one sentence for each anchor that gave no cluster (an empty
+    prediction table) and for each cluster skipped because it spans contigs (T141): what the
+    parser did not turn into a :class:`RawBGC`, so that the report can say it.
+    """
     predictions_csv = Path(predictions_csv)
     anchor = predictions_csv.name[: -len(CASSIS_PREDICTIONS_SUFFIX)]
     cluster_dir = predictions_csv.parent
@@ -410,6 +419,11 @@ def read_cassis_anchor_results(
     predictions = read_cassis_predictions(predictions_csv)
     if not predictions:
         logger.info("CASSIS: no cluster prediction for anchor %s (%s)", anchor, predictions_csv)
+        if notes is not None:
+            notes.append(
+                f"anchor {anchor}: no cluster prediction ({predictions_csv.name} has no rows); the "
+                f"run's own log, {cluster_name}/cassis.log, says why (no motif, small contig, ...)"
+            )
         return []
 
     result_dirs = sorted(entry for entry in cluster_dir.iterdir() if entry.is_dir())
@@ -456,6 +470,11 @@ def read_cassis_anchor_results(
                 anchor,
                 ", ".join(sorted(contigs)),
             )
+            if notes is not None:
+                notes.append(
+                    f"anchor {anchor}: cluster {result_dir.name} skipped, its promoters span "
+                    f"contigs {', '.join(sorted(contigs))} (no single interval)"
+                )
             continue
         genes = tuple(dict.fromkeys(gene for promoter in span for gene in promoter.genes))
         missing = [gene for gene in genes if gene not in annotation]
@@ -516,6 +535,13 @@ class CASSISParser(BaseParser):
 
     tool_name = "CASSIS"
 
+    def __init__(self) -> None:
+        self._notes: list[str] = []
+
+    def run_notes(self) -> list[str]:
+        """The anchors that gave no cluster and the clusters skipped by the last :meth:`parse` (T141)."""
+        return list(self._notes)
+
     def can_parse(self, tool_dir: Path) -> bool:
         if not tool_dir.is_dir():
             return False
@@ -530,6 +556,7 @@ class CASSISParser(BaseParser):
         sample_name: str,
         known_scaffolds: set[str] | None = None,
     ) -> list[RawBGC]:
+        self._notes = []
         if not self.can_parse(tool_dir):
             return []
         manifest = _load_manifest(tool_dir)
@@ -550,7 +577,7 @@ class CASSISParser(BaseParser):
         for predictions_csv in sorted(
             tool_dir.glob(f"*/{CASSIS_CLUSTER_SUBDIR}/*{CASSIS_PREDICTIONS_SUFFIX}")
         ):
-            for cluster in read_cassis_anchor_results(predictions_csv, promoters, annotation):
+            for cluster in read_cassis_anchor_results(predictions_csv, promoters, annotation, self._notes):
                 raw_bgcs.append(self._to_raw_bgc(cluster, manifest, method, known_scaffolds))
         return raw_bgcs
 

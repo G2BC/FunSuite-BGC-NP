@@ -420,6 +420,9 @@ class ConsolidatedSampleReport(BaseModel):
     strain: str | None = None
     tax_id: str | None = None
     created_at: str
+    # The mining tools whose output the consolidation found and parsed (and CoreFinder when its gene
+    # roles reached a BGC). A tool that ran and predicted nothing is in the list, so it does not
+    # mean "contributed a prediction": ``metadata["tool_runs"]`` holds each tool's count (T141).
     tools_detected: list[str] = Field(default_factory=list)
     total_consolidated_bgcs: int = 0
     tier_summary: dict[str, int] = Field(default_factory=dict)
@@ -427,7 +430,16 @@ class ConsolidatedSampleReport(BaseModel):
     bgcs: list[ConsolidatedBGC] = Field(default_factory=list)
     starfish_captains: list[StarfishCaptain] = Field(default_factory=list)
     # Free-form provenance; ``metadata["bigscape"]``, when present, must follow
-    # ``BigscapeMetadata`` (checked here, kept as written).
+    # ``BigscapeMetadata`` (checked here, kept as written). ``metadata["tool_runs"]`` (T141) is
+    # ``{<tool name>: {"predictions": <int>, "notes": [<str>, ...]}}``, one entry for each parser
+    # that found its output, by the name ``tools_detected`` lists: ``predictions`` is the number of
+    # raw predictions the parser returned (0 for a tool that ran and called nothing, and always 0
+    # for starfish, which calls no BGC), ``notes`` is what the parser or the consolidation says about
+    # input it did not turn into a prediction (CASSIS: each anchor that gave no cluster and each
+    # cluster skipped for spanning contigs; icsbgc: a scan that found no anchor gene; starfish: how
+    # many candidate captains it read). Absent
+    # in a report written before T141, which therefore says nothing about a tool's count; ``{}``
+    # when no parser found any output. A tool that only annotates (CoreFinder) has no entry.
     metadata: dict[str, Any] = Field(default_factory=dict)
 
     @field_validator("metadata")
@@ -498,6 +510,14 @@ class ChemicalClassification(BaseModel):
     ask for it (``metadata["chamois_requested"]`` is ``False``; nothing ran), or when it was
     requested and gave this BGC no prediction (``metadata["chamois_error"]`` says why: no region
     GenBank file, a run that failed, ...); reports older than T101 have no ``chamois_requested``.
+
+    ``metadata["classyfire_error"]`` / ``metadata["npclassifier_error"]`` (T141), with an optional
+    ``classyfire_http_status`` / ``npclassifier_http_status`` (``int``), say why a service has no
+    answer for this record when the run asked for it and the structure was not withheld: the
+    matching ``*_warnings`` message of the report, ``skipped (--skip-<service>, or
+    <service>.enabled: false in the config)`` or ``no predicted SMILES``. Absent when the service
+    answered, for a withheld structure (``metadata["withheld"]`` holds that reason) and in reports
+    written before T141.
 
     ``structure_completeness`` (T113) is the flag of ``predicted_structure_smiles``, copied from
     the Step 2 record or, when that record has none (a report older than T113), set by Step 3's own

@@ -2259,6 +2259,149 @@ class TestPartialStructuresInStep3:
         assert record.metadata["provenance"]["classyfire"] == METHOD_NOT_COMPUTED
 
 
+# ------------------------------------------------------------------ per-BGC service reasons (T141)
+
+
+class TestPerBgcServiceReasons:
+    """T141: why a record has no ClassyFire / NPClassifier answer is written into that record
+    (``metadata.<service>_error``), in the way of ``chamois_error``; a withheld structure keeps its
+    reason in ``metadata.withheld`` alone and a record the service answered has neither key."""
+
+    @staticmethod
+    def _write_sample(sample_dir: Path) -> None:
+        structures_dir = sample_dir / "structures"
+        structures_dir.mkdir(parents=True)
+        (structures_dir / "step2_predictions.json").write_text(
+            json.dumps(
+                {
+                    "sample_id": sample_dir.name,
+                    "predictions": [
+                        {"bgc_id": "BGC_OK", "consensus_class": "NRPS", "predicted_structure_smiles": ASPIRIN},
+                        {"bgc_id": "BGC_500", "consensus_class": "NRPS", "predicted_structure_smiles": CYCLIC_DIPEPTIDE},
+                        {"bgc_id": "BGC_MISS", "consensus_class": "Terpene", "predicted_structure_smiles": ETHANOL},
+                        {"bgc_id": "BGC_NONE", "consensus_class": "T1PKS"},
+                        {"bgc_id": "BGC_FRAG", "consensus_class": "T1PKS", "predicted_structure_smiles": FRAGMENT_SMILES},
+                    ],
+                }
+            )
+        )
+
+    def _run(self, tmp_path: Path, **kwargs):
+        sample_dir = tmp_path / "sample_reasons"
+        self._write_sample(sample_dir)
+        np_transport = FakeTransport(
+            {ASPIRIN: [ok(ASPIRIN_ANSWER)], CYCLIC_DIPEPTIDE: [(500, HTML_500)], ETHANOL: [(500, HTML_500)]}
+        )
+        cf_transport = FakeCfTransport(
+            {
+                ("GET", MIRROR_ASPIRIN): [(200, ASPIRIN_ENTITY)],
+                ("GET", MIRROR_PEPTIDE): [(200, mirror_miss(PEPTIDE_INCHIKEY))],
+                ("GET", ORIGIN_PEPTIDE): [(404, ORIGIN_MISS)],
+                ("POST", QUERIES_URL): [(500, {"status": 500, "error": "Internal Server Error"})],
+                ("GET", MIRROR_ETHANOL): [(200, mirror_miss(ETHANOL_INCHIKEY))],
+                ("GET", ORIGIN_ETHANOL): [(404, ORIGIN_MISS)],
+            }
+        )
+        report = Step3ChemicalClassifier().process_sample(
+            sample_dir,
+            skip_bgc_mac=True,
+            npclassifier_client=make_client(tmp_path, np_transport, max_retries=2),
+            classyfire_client=make_cf_client(tmp_path, cf_transport, max_retries=2),
+            **kwargs,
+        )
+        return sample_dir, report
+
+    def test_a_failed_lookup_is_recorded_on_its_bgc_with_the_warnings_own_text(self, tmp_path: Path) -> None:
+        _, report = self._run(tmp_path)
+        by_id = {c.bgc_id: c.metadata for c in report.classifications}
+        cf_warning = {w["smiles"]: w for w in report.metadata["classyfire_warnings"]}
+        np_warning = {w["smiles"]: w for w in report.metadata["npclassifier_warnings"]}
+
+        # The submission failed with HTTP 500: the BGC says so, and keeps the status.
+        meta = by_id["BGC_500"]
+        assert meta["classyfire_error"] == cf_warning[CYCLIC_DIPEPTIDE]["message"]
+        assert "HTTP 500" in meta["classyfire_error"] and meta["classyfire_http_status"] == 500
+        assert meta["npclassifier_error"] == np_warning[CYCLIC_DIPEPTIDE]["message"]
+        assert "HTTP 500" in meta["npclassifier_error"] and meta["npclassifier_http_status"] == 500
+
+        # After that failure ClassyFire stopped submitting: no entity, "not submitted", no HTTP status.
+        meta = by_id["BGC_MISS"]
+        assert meta["classyfire_error"] == cf_warning[ETHANOL]["message"] and "not submitted" in meta["classyfire_error"]
+        assert "classyfire_http_status" not in meta  # the lookup had no HTTP failure to report
+        assert meta["npclassifier_http_status"] == 500
+
+    def test_an_answered_record_has_no_reason_and_the_other_cases_name_theirs(self, tmp_path: Path) -> None:
+        _, report = self._run(tmp_path)
+        by_id = {c.bgc_id: c.metadata for c in report.classifications}
+        answered = by_id["BGC_OK"]
+        assert not [k for k in answered if k.endswith("_error") or k.endswith("_http_status")]
+        assert "classyfire" in answered and "npclassifier" in answered
+
+        none = by_id["BGC_NONE"]  # no SMILES: nothing to ask
+        assert none["classyfire_error"] == none["npclassifier_error"] == "no predicted SMILES"
+        assert "classyfire_http_status" not in none and "npclassifier_http_status" not in none
+
+        # A fragment is withheld: its reason is metadata.withheld and is not repeated as an error.
+        frag = by_id["BGC_FRAG"]
+        assert set(frag["withheld"]) == {"classyfire", "npclassifier"}
+        assert not [k for k in frag if k.endswith("_error") or k.endswith("_http_status")]
+
+    def test_a_skipped_service_says_so_on_every_record(self, tmp_path: Path) -> None:
+        _, report = self._run(tmp_path, skip_classyfire=True)
+        by_id = {c.bgc_id: c.metadata for c in report.classifications}
+        skipped = "skipped (--skip-classyfire, or classyfire.enabled: false in the config)"
+        for bgc_id in ("BGC_OK", "BGC_500", "BGC_MISS", "BGC_NONE", "BGC_FRAG"):
+            assert by_id[bgc_id]["classyfire_error"] == skipped, bgc_id
+            assert "classyfire_http_status" not in by_id[bgc_id]
+        assert "classyfire" not in by_id["BGC_OK"]
+        # NPClassifier was not skipped: it keeps its own outcome for each record.
+        assert "npclassifier_error" not in by_id["BGC_OK"]
+        assert by_id["BGC_500"]["npclassifier_http_status"] == 500
+        assert list(by_id["BGC_FRAG"]["withheld"]) == ["npclassifier"]  # only a service the run asked
+
+    def test_the_reasons_are_in_the_written_json_and_the_tsv_is_unchanged(self, tmp_path: Path) -> None:
+        sample_dir, _ = self._run(tmp_path)
+        written = json.loads((sample_dir / "classification" / "step3_classification.json").read_text())
+        record = next(c for c in written["classifications"] if c["bgc_id"] == "BGC_500")
+        assert "HTTP 500" in record["metadata"]["classyfire_error"]
+        assert record["metadata"]["classyfire_http_status"] == 500
+        with open(sample_dir / "classification" / "chemical_classification.tsv", encoding="utf-8", newline="") as f:
+            columns = next(csv.reader(f, delimiter="\t"))
+        assert not [c for c in columns if "error" in c or "http" in c]
+
+    def test_classify_bgc_writes_a_reason_only_for_a_service_with_no_answer(self) -> None:
+        classifier = Step3ChemicalClassifier()
+        record = classifier.classify_bgc(
+            bgc_id="BGC_X", consensus_class="Other", smiles=ASPIRIN,
+            npclassifier=_aspirin_result(), npclassifier_error="stale text", npclassifier_http_status=500,
+            classyfire_error="ClassyFire gave no usable answer", classyfire_http_status=None,
+        )
+        assert "npclassifier_error" not in record.metadata and "npclassifier_http_status" not in record.metadata
+        assert record.metadata["classyfire_error"] == "ClassyFire gave no usable answer"
+        assert "classyfire_http_status" not in record.metadata  # a failure without an HTTP status
+        bare = classifier.classify_bgc(bgc_id="BGC_Y", consensus_class="Other", smiles=ASPIRIN)
+        assert "classyfire_error" not in bare.metadata and "npclassifier_error" not in bare.metadata
+
+    def test_service_miss_orders_its_cases_and_invents_nothing(self) -> None:
+        from funsuite_bgc_np.step3_chemical_classifier import service_miss, warnings_by_smiles
+
+        warnings = warnings_by_smiles(
+            [{"smiles": f" {ASPIRIN} ", "message": " why ", "http_status": 503}, {"smiles": ETHANOL, "message": "no status", "http_status": None}]
+        )
+
+        def miss(smiles, **kw):
+            args = {"service": "classyfire", "skipped": False, "withheld": False, "answered": False, "warnings_of": warnings}
+            return service_miss(smiles, **{**args, **kw})
+
+        assert miss(ASPIRIN) == ("why", 503) and miss(ETHANOL) == ("no status", None)
+        assert miss(ASPIRIN, answered=True) == (None, None)
+        assert miss(ASPIRIN, withheld=True) == (None, None)  # metadata.withheld holds it
+        assert miss(ASPIRIN, skipped=True, withheld=True)[0].startswith("skipped (--skip-classyfire")
+        assert miss(None) == miss("  ") == ("no predicted SMILES", None)
+        assert miss(CYCLIC_DIPEPTIDE) == (None, None)  # no warning, no answer: no reason is made up
+        assert miss(ASPIRIN, warnings_of={}) == (None, None)
+
+
 # ------------------------------------------------------------------ MIBiG hit class (T106)
 
 ANTISMASH_FIXTURES = Path(__file__).parent / "fixtures" / "antismash"
