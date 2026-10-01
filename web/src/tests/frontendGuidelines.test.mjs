@@ -1480,3 +1480,92 @@ describe('a loaded dataset with no BGC is not "no dataset", and no evidence row 
     assert.match(matrix, /text-caption italic text-slate-600 dark:text-slate-400/);
   });
 });
+
+describe('FunBGCeX\'s FunBGCs entry is shown as such, never as a MIBiG hit (T134)', () => {
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const sources = getAllFiles(webSrcDir, ['.tsx', '.ts']).filter(
+    (file) => !path.relative(webSrcDir, file).startsWith('tests')
+  );
+  const rel = (file) => path.relative(webSrcDir, file);
+  const card = read('components/common/FunbgcsEntry.tsx');
+  const synteny = read('components/inspector/SyntenyTab.tsx');
+
+  it('reads mibig_top_hit only through utils/funbgcs (mibigHitOf), never as a raw field of a view', () => {
+    const offenders = sources
+      .filter((file) => !['utils/funbgcs.ts', 'utils/novelty.ts', 'types/bgc.ts'].includes(rel(file)))
+      // The card's own sentence about old reports names the field in a string, not a read of it.
+      .filter((file) => /\.mibig_top_hit\b/.test(fs.readFileSync(file, 'utf-8')))
+      .map(rel);
+    assert.deepStrictEqual(offenders, [], 'views read the MIBiG hit through knownClusterHit / mibigHitOf');
+  });
+
+  it('never links a FunBGCs id to MIBiG, and builds the FunBGCs link in one place', () => {
+    const mibigLinks = sources.filter((file) => fs.readFileSync(file, 'utf-8').includes('mibig.secondarymetabolites.org'));
+    assert.deepStrictEqual(mibigLinks.map(rel), ['components/inspector/SyntenyTab.tsx']);
+    // The MIBiG link takes its accession from the MIBiG hit (knownClusterHit), which excludes FunBGCs ids.
+    assert.match(synteny, /const hit = knownClusterHit\(bgc\);/);
+    assert.match(synteny, /repository\/\$\{hit\.accession\}/);
+    const funbgcsLinks = sources.filter((file) => fs.readFileSync(file, 'utf-8').includes('staffweb1.cityu.edu.hk'));
+    assert.deepStrictEqual(funbgcsLinks.map(rel), ['utils/funbgcs.ts']);
+    assert.match(card, /funbgcsEntryUrl\(entry\.accession\)/);
+  });
+
+  it('shows the entry apart from the MIBiG hit in the Synteny tab, also when there is no MIBiG hit', () => {
+    assert.match(synteny, /const funbgcs = funbgcsEntryOf\(bgc\);/);
+    assert.strictEqual((synteny.match(/<FunbgcsEntryCard view=\{funbgcs\} \/>/g) ?? []).length, 2, 'once per branch');
+    const empty = synteny.slice(synteny.indexOf('if (!hit) {'), synteny.indexOf('// Synteny Visualization Dimensions'));
+    assert.match(empty, /No MIBiG Homolog Recorded/);
+    assert.match(empty, /<FunbgcsEntryCard view=\{funbgcs\} \/>/);
+  });
+
+  it('labels the entry a FunBGCs entry that is not a MIBiG hit, with its provenance and score', () => {
+    assert.match(card, /FunBGCeX Similar BGC \(FunBGCs database\)/);
+    assert.match(card, /\{FUNBGCS_ENTRY_LABEL\}, not a MIBiG hit/);
+    assert.match(card, /FunBGCeX similarity score/);
+    assert.match(card, /entry\.method \?\? 'not declared'/);
+    assert.match(card, /'not reported'/, 'a missing score or metabolite is said to be missing, never 0');
+    assert.match(card, /fromMibigField &&/, 'an old report says where its entry was stored');
+  });
+
+  it('keeps the entry\'s link and tags accessible in light and dark mode', () => {
+    const anchors = findOpeningTags(card, 'a').map((tag) => tag.fullTag);
+    assert.strictEqual(anchors.length, 1, 'the entry has one link, to its FunBGCs page');
+    for (const anchor of anchors) {
+      assert.match(anchor, /rel="noreferrer"/);
+      assert.match(anchor, /target="_blank"/);
+      assert.match(anchor, /focus-visible:ring-2 focus-visible:ring-cyan-500/);
+      assert.match(anchor, /aria-label=/);
+      assert.match(anchor, /text-cyan-700 dark:text-cyan-300/);
+    }
+    assert.match(card, /<section\s+aria-labelledby=\{headingId\}/);
+    assert.match(card, /<dl /);
+    assert.doesNotMatch(card, /(?<!dark:)text-slate-[45]00/, 'no bare low-contrast text on the light theme');
+    assert.doesNotMatch(card, /text-\[\d+px\]/);
+    // Every light background/border class has its dark counterpart on the same element string.
+    for (const tag of card.match(/className="[^"]*"/g) ?? []) {
+      if (/\b(?:bg-white|bg-slate-\d+|border-slate-\d+)\b/.test(tag)) {
+        assert.match(tag, /dark:/, `no dark counterpart in ${tag}`);
+      }
+    }
+  });
+
+  it('shows the entry beside "Novel candidate" in the tables and the network panel', () => {
+    for (const consumer of ['components/dashboard/TopHitsTable.tsx', 'components/explorer/BgcDataGrid.tsx']) {
+      const code = read(consumer);
+      assert.match(code, /funbgcsEntryOf\(bgc\)/, `${consumer} reads the entry through funbgcsEntryOf`);
+      assert.match(code, /\{funbgcs && <FunbgcsEntryChip view=\{funbgcs\} \/>\}/, `${consumer} shows the entry`);
+    }
+    const network = read('components/network/GcfNetworkGraph.tsx');
+    assert.match(network, /funbgcs: funbgcsEntryOf\(b\)/);
+    assert.match(network, /FunBGCs entry:/);
+    assert.match(network, />MIBiG hit:</, 'the network row is labelled a MIBiG hit');
+    assert.match(read('context/BgcDataContext.tsx'), /mibigHitScore\(knownClusterHit\(b\)\)/, 'the score filter reads MIBiG hits only');
+    assert.match(read('pages/VisualizerPage.tsx'), /highlight: knownClusterHit\(currentBgc\) !== null/);
+  });
+
+  it('states the novelty rule without the FunBGCs entry, once', () => {
+    const novelty = read('utils/novelty.ts');
+    assert.match(novelty, /export const NOVELTY_RULE =\s*'No MIBiG reference-cluster hit \(mibig_top_hit is empty\); a FunBGCs entry does not count/);
+    assert.match(read('components/dashboard/KpiBanner.tsx'), /with no MIBiG hit/);
+  });
+});

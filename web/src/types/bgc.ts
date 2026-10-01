@@ -108,6 +108,28 @@ export interface MobilomeContext {
   nearest_captain?: CaptainProximity | null;
 }
 
+/**
+ * FunBGCeX's own "Similar BGC" of a BGC (`ConsolidatedBGC.funbgcs_similar_bgc`, T134): an entry of
+ * the FunBGCs database FunBGCeX ships (`FBGC#####` for a cluster, `FPROT#####` for a protein), the
+ * three `allBGCs.csv` columns `Similar BGC`, `Metabolite from similar BGC` and `Similarity score`.
+ * It is NOT a MIBiG hit: `mibig_top_hit` never holds it. Read it through `funbgcsEntryOf()` from
+ * `utils/funbgcs`, which also finds it in a report written before T134.
+ */
+export interface FunbgcsSimilarBgc {
+  accession: string;
+  description: string;
+  /** FunBGCeX's `Similarity score`: average identity x (genes hit / genes of the entry). */
+  similarity?: number | null;
+  /** `upstream:funbgcex@<version>`. */
+  method?: MethodLabel | null;
+}
+
+/**
+ * A MIBiG reference-cluster hit (data dictionary §5): antiSMASH's KnownClusterBlast record or the
+ * same algorithm run by FunSuite's DIAMOND search. Since T134 the accession is always a MIBiG one;
+ * a report written before it may hold FunBGCeX's `FBGC#####` here, which `mibigHitOf()` from
+ * `utils/funbgcs` leaves out.
+ */
 export interface MibigHit {
   accession: string;
   description: string;
@@ -116,8 +138,8 @@ export interface MibigHit {
   /**
    * KnownClusterBlast similarity, `int(100 * reference genes hit / reference genes)`:
    * antiSMASH's own value (`method: upstream:antiSMASH@<version>`) or the same algorithm
-   * run by `mibig_blast.py` (`upstream:antismash-kcb-algorithm@8.0.4`); on FunBGCeX hits,
-   * its "Similarity score" column. Read it through `mibigHitScore()` from `utils/mibigScore`.
+   * run by `mibig_blast.py` (`upstream:antismash-kcb-algorithm@8.0.4`). Read it through
+   * `mibigHitScore()` from `utils/mibigScore`.
    */
   similarity?: number; // 0 - 100 percentage
   compound?: string;
@@ -388,6 +410,7 @@ export interface ConsolidatedBGC {
   mobilome: MobilomeContext;
   gcf_id?: string | null;
   mibig_top_hit?: MibigHit | null;
+  funbgcs_similar_bgc?: FunbgcsSimilarBgc | null;
   structure_prediction?: TierAStructurePrediction | null;
   chemical_classification?: ChemicalClassification | null;
   bioactivity_properties?: BioactivityProperties | null;

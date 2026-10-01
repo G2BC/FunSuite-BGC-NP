@@ -6,6 +6,8 @@ import { NearestCaptainCell } from '../common/NearestCaptainCell';
 import { formatBp } from '../../utils/coordinateMath';
 import { mibigHitScore, mibigHitScoreLabel } from '../../utils/mibigScore';
 import { knownClusterHit, NOVEL_CANDIDATE_LABEL, NOVELTY_RULE } from '../../utils/novelty';
+import { funbgcsEntryOf } from '../../utils/funbgcs';
+import { FunbgcsEntryChip } from '../common/FunbgcsEntry';
 import { useBgcData } from '../../context/BgcDataContext';
 
 interface TopHitsTableProps {
@@ -65,6 +67,7 @@ export const TopHitsTable: React.FC<TopHitsTableProps> = ({ bgcs, onInspectBgc }
             ) : (
               topHits.map((bgc) => {
                 const hit = knownClusterHit(bgc);
+                const funbgcs = funbgcsEntryOf(bgc);
                 const sim = mibigHitScore(hit);
               const lengthBp = Math.abs(bgc.max_end - bgc.max_start + 1);
               const compoundName = hit?.compound || hit?.description || hit?.accession || 'Reference cluster';
@@ -120,7 +123,10 @@ export const TopHitsTable: React.FC<TopHitsTableProps> = ({ bgcs, onInspectBgc }
                         )}
                       </div>
                     ) : (
-                      <span className="text-slate-600 dark:text-slate-400 italic" title={NOVELTY_RULE}>{NOVEL_CANDIDATE_LABEL}</span>
+                      <div className="flex flex-col items-start gap-1">
+                        <span className="text-slate-600 dark:text-slate-400 italic" title={NOVELTY_RULE}>{NOVEL_CANDIDATE_LABEL}</span>
+                        {funbgcs && <FunbgcsEntryChip view={funbgcs} />}
+                      </div>
                     )}
                   </td>
                   <td className="py-3 text-right pr-2 whitespace-nowrap">

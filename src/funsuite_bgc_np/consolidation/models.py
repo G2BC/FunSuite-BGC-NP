@@ -233,6 +233,36 @@ class TierAStructurePrediction(BaseModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
+#: The ids FunBGCeX writes in its ``Similar BGC`` column: entries of the FunBGCs database it ships
+#: (``FBGC#####`` for a cluster, ``FPROT#####`` for a protein), which FunBGCeX's own report links to
+#: ``http://staffweb1.cityu.edu.hk/ymatsuda/funbgcs/funbgcs/<id>.html``. Neither is a MIBiG accession.
+FUNBGCS_ACCESSION_PATTERN = re.compile(r"^(?:FBGC|FPROT)\d+$")
+
+
+def is_funbgcs_accession(accession: object) -> bool:
+    """True when ``accession`` is an id of the FunBGCs database (``FBGC#####`` / ``FPROT#####``).
+
+    Reports written before T134 stored FunBGCeX's entry in ``mibig_top_hit``; this is how a reader
+    recognises one there (it is never a MIBiG accession, ``BGC#######.<version>``).
+    """
+    return isinstance(accession, str) and FUNBGCS_ACCESSION_PATTERN.match(accession) is not None
+
+
+class FunbgcsSimilarBgc(BaseModel):
+    """FunBGCeX's own "Similar BGC" of one BGC: an entry of the FunBGCs database (T134).
+
+    The three ``allBGCs.csv`` columns ``Similar BGC``, ``Metabolite from similar BGC`` and
+    ``Similarity score``, unchanged. It is not a MIBiG hit and never enters ``mibig_top_hit``.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    accession: str
+    description: str = ""
+    similarity: float | None = None
+    method: MethodLabel | None = None
+
+
 class ConsolidatedBGC(BaseModel):
     """Unified consensus BGC synthesizing predictions from across the tool ensemble."""
 
@@ -252,8 +282,13 @@ class ConsolidatedBGC(BaseModel):
     mobilome: MobilomeContext
     gcf_id: str | None = None
     # Free-form ``MibigHit`` record (see docs/data_dictionary.md §5); its optional
-    # ``method`` key follows the same vocabulary as ``MethodLabel``.
+    # ``method`` key follows the same vocabulary as ``MethodLabel``. Only a MIBiG reference
+    # cluster (antiSMASH's KnownClusterBlast or FunSuite's search) is written here since T134;
+    # a report written before it may hold FunBGCeX's FunBGCs entry (``FBGC#####``) in this field
+    # and still loads unchanged (``is_funbgcs_accession`` tells one apart).
     mibig_top_hit: dict[str, Any] | None = None
+    # FunBGCeX's own "Similar BGC": an entry of the FunBGCs database, not of MIBiG (T134).
+    funbgcs_similar_bgc: FunbgcsSimilarBgc | None = None
     structure_prediction: TierAStructurePrediction | None = None
     chemical_classification: ChemicalClassification | None = None
     bioactivity_properties: BioactivityProperties | None = None

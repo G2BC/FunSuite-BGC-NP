@@ -11,7 +11,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..models import MethodLabel, StarfishCaptain, ToolEvidence
+from ..models import FunbgcsSimilarBgc, MethodLabel, StarfishCaptain, ToolEvidence
 from ..ontology import standardize_product_class
 
 logger = logging.getLogger(__name__)
@@ -60,7 +60,12 @@ class RawBGC(BaseModel):
     all_genes: list[str] = Field(default_factory=list)
     domains: list[dict[str, Any]] = Field(default_factory=list)
     gene_annotations: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    #: A MIBiG reference cluster only (antiSMASH's KnownClusterBlast, or FunSuite's search in
+    #: ``mibig_blast.py``); the search skips a BGC that already carries one (T134).
     mibig_top_hit: dict[str, Any] | None = None
+    #: FunBGCeX's own "Similar BGC", an entry of the FunBGCs database (not MIBiG): kept apart so
+    #: that the MIBiG search still covers the BGC (T134).
+    funbgcs_similar_bgc: FunbgcsSimilarBgc | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
     gbk_path: Path | None = None
 

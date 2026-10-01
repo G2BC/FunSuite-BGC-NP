@@ -19,6 +19,7 @@ import { ConsolidatedBGC } from '../../types/bgc';
 import { CLASS_COLORS } from '../../utils/colorScales';
 import { mibigHitScore, mibigHitScoreLabel } from '../../utils/mibigScore';
 import { knownClusterHit, NOVEL_CANDIDATE_LABEL, NOVELTY_RULE } from '../../utils/novelty';
+import { funbgcsEntryOf, funbgcsEntryTitle, type FunbgcsEntryView } from '../../utils/funbgcs';
 import {
   bigscapeCutoff,
   bigscapeVersion,
@@ -38,8 +39,10 @@ interface NetworkNode {
   tier: string;
   scaffold: string;
   gcf_id: string;
-  /** False for a novel candidate (utils/novelty): no reference-cluster hit. */
+  /** False for a novel candidate (utils/novelty): no MIBiG hit. */
   has_known_hit: boolean;
+  /** FunBGCeX's own FunBGCs entry (T134): not a MIBiG hit, shown beside the hit line. */
+  funbgcs: FunbgcsEntryView | null;
   /** The hit's score through `mibigHitScore`; null when the hit carries none. */
   mibig_score: number | null;
   mibig_score_label: string;
@@ -141,6 +144,7 @@ export const GcfNetworkGraph: React.FC<{
         cluster_class: b.consensus_class, tier: b.consensus_tier, scaffold: b.scaffold,
         gcf_id: gcfKey,
         has_known_hit: hit !== null,
+        funbgcs: funbgcsEntryOf(b),
         mibig_score: mibigHitScore(hit),
         mibig_score_label: mibigHitScoreLabel(hit),
         mibig_compound: hit?.compound || hit?.description || null,
@@ -935,7 +939,7 @@ export const GcfNetworkGraph: React.FC<{
               </div>
 
               <div className="flex justify-between items-center py-0.5 gap-2">
-                <span className="text-slate-600 dark:text-slate-400 shrink-0">Reference-cluster hit:</span>
+                <span className="text-slate-600 dark:text-slate-400 shrink-0">MIBiG hit:</span>
                 {selectedNode.has_known_hit ? (
                   <span
                     className="font-semibold text-emerald-700 dark:text-emerald-400 text-right truncate max-w-[170px]"
@@ -956,6 +960,18 @@ export const GcfNetworkGraph: React.FC<{
                   </span>
                 )}
               </div>
+
+              {selectedNode.funbgcs && (
+                <div className="flex justify-between items-center py-0.5 gap-2">
+                  <span className="text-slate-600 dark:text-slate-400 shrink-0">FunBGCs entry:</span>
+                  <span
+                    className="font-mono text-slate-700 dark:text-slate-300 text-right truncate max-w-[170px] cursor-help"
+                    title={funbgcsEntryTitle(selectedNode.funbgcs.entry)}
+                  >
+                    {selectedNode.funbgcs.entry.accession}
+                  </span>
+                </div>
+              )}
             </div>
 
             {/* Real BiG-SCAPE distances of this BGC, closest first */}

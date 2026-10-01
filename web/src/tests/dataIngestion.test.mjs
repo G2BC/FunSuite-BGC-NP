@@ -13,6 +13,14 @@ import {
   collapseBgcEdges,
   readBigscapeMetadata,
 } from '../utils/bigscapeNetwork.ts';
+import {
+  FUNBGCS_ENTRY_BASE_URL,
+  funbgcsEntryOf,
+  funbgcsEntryTitle,
+  funbgcsEntryUrl,
+  isFunbgcsAccession,
+  mibigHitOf,
+} from '../utils/funbgcs.ts';
 import { isNovelCandidate, knownClusterHit } from '../utils/novelty.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -448,6 +456,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
         }
       }
       if (bgc.mibig_top_hit) assertMethodLabel(bgc.mibig_top_hit.method, `${id}.mibig_top_hit`);
+      if (bgc.funbgcs_similar_bgc) assertMethodLabel(bgc.funbgcs_similar_bgc.method, `${id}.funbgcs_similar_bgc`);
       if (bgc.structure_prediction) {
         assertMethodLabel(bgc.structure_prediction.method, `${id}.structure_prediction`);
         for (const dom of bgc.structure_prediction.a_domains ?? []) {
@@ -538,6 +547,36 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       [...fields].sort(),
       'data dictionary §1 must document exactly the models.py report fields'
     );
+  });
+
+  // T134: FunBGCeX's own "Similar BGC" (a FunBGCs-database entry, not a MIBiG hit) is typed and
+  // documented in all three places, and ConsolidatedBGC carries it in its own field.
+  it('should type and document the FunBGCs entry of a BGC (T134)', () => {
+    const models = fs.readFileSync(
+      path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'),
+      'utf-8'
+    );
+    const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+
+    const fields = pydanticFields(models, 'FunbgcsSimilarBgc');
+    assert.deepStrictEqual(fields, ['accession', 'description', 'similarity', 'method']);
+    assert.deepStrictEqual(
+      [...tsInterfaceFields(types, 'FunbgcsSimilarBgc')].sort(),
+      [...fields].sort(),
+      'bgc.ts FunbgcsSimilarBgc must declare exactly the models.py fields'
+    );
+    const section = dictionarySection(dictionary, 'FunbgcsSimilarBgc');
+    for (const field of fields) {
+      assert.ok(section.includes(`| \`${field}\` |`), `data dictionary FunbgcsSimilarBgc must document ${field}`);
+    }
+
+    assert.ok(pydanticFields(models, 'ConsolidatedBGC').includes('funbgcs_similar_bgc'));
+    assert.ok(tsInterfaceFields(types, 'ConsolidatedBGC').includes('funbgcs_similar_bgc'));
+    assert.match(types, /\n {2}funbgcs_similar_bgc\?: FunbgcsSimilarBgc \| null;/);
+    assert.match(dictionarySection(dictionary, 'ConsolidatedBGC'), /\| `funbgcs_similar_bgc` \|/);
+    // The accession pattern is the same in the Python model and the web helper.
+    assert.match(models, /FUNBGCS_ACCESSION_PATTERN = re\.compile\(r"\^\(\?:FBGC\|FPROT\)\\d\+\$"\)/);
   });
 
   // T91: the Deep-PK block of the Step 4 record is typed and documented in all three places.
@@ -652,13 +691,70 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.strictEqual(readBigscapeMetadata({ metadata: { bigscape: { status: 'failed' } } }), null);
   });
 
-  it('should define novelty once: no reference-cluster hit, whatever its score', () => {
+  it('should define novelty once: no MIBiG hit, whatever its score', () => {
     // Synthetic hits: verification-only, never rendered by the app.
     assert.strictEqual(isNovelCandidate({ mibig_top_hit: null }), true);
     assert.strictEqual(isNovelCandidate({}), true);
     assert.strictEqual(isNovelCandidate({ mibig_top_hit: { accession: 'BGC0000001.5', description: 'x', similarity: 3 } }), false);
-    assert.strictEqual(isNovelCandidate({ mibig_top_hit: { accession: 'FBGC00253', description: 'x', similarity: null } }), false);
     assert.strictEqual(knownClusterHit({ mibig_top_hit: undefined }), null);
+  });
+
+  // T134: FunBGCeX's "Similar BGC" is an entry of the FunBGCs database, not a MIBiG hit. A BGC with
+  // only that entry has no MIBiG hit, so it is a novel candidate (before T134 it counted as known
+  // and the MIBiG search skipped it); its entry is shown beside the label, never as a MIBiG hit.
+  it('should not count a FunBGCs entry as a MIBiG hit, in a new report or an old one', () => {
+    const entry = { accession: 'FBGC00058', description: 'gliotoxin', similarity: 80, method: 'upstream:funbgcex@1.0.1' };
+    const mibig = { accession: 'BGC0002162.3', description: 'sesterfisherol', similarity: 100, method: 'upstream:antiSMASH@8.0.4' };
+
+    // New report: the entry has its own field.
+    const onlyEntry = { mibig_top_hit: null, funbgcs_similar_bgc: entry };
+    assert.strictEqual(isNovelCandidate(onlyEntry), true);
+    assert.strictEqual(knownClusterHit(onlyEntry), null);
+    assert.deepStrictEqual(funbgcsEntryOf(onlyEntry), { entry, fromMibigField: false });
+    const both = { mibig_top_hit: mibig, funbgcs_similar_bgc: entry };
+    assert.strictEqual(isNovelCandidate(both), false);
+    assert.strictEqual(knownClusterHit(both), mibig);
+    assert.strictEqual(funbgcsEntryOf(both).entry, entry);
+
+    // Old report (before T134): the entry sits in mibig_top_hit. It loads as written and is read
+    // as the FunBGCs entry it is: not a MIBiG hit, not a MIBiG link, not "known".
+    for (const accession of ['FBGC00253', 'FPROT00001']) {
+      const old = { mibig_top_hit: { accession, description: 'x', similarity: 80, method: 'upstream:funbgcex@1.0.1' } };
+      assert.strictEqual(mibigHitOf(old), null, `${accession} in mibig_top_hit is not a MIBiG hit`);
+      assert.strictEqual(isNovelCandidate(old), true);
+      assert.strictEqual(knownClusterHit(old), null);
+      assert.deepStrictEqual(funbgcsEntryOf(old), {
+        entry: { accession, description: 'x', similarity: 80, method: 'upstream:funbgcex@1.0.1' },
+        fromMibigField: true,
+      });
+    }
+    const oldNoScore = funbgcsEntryOf({ mibig_top_hit: { accession: 'FBGC00253', description: 'x' } });
+    assert.strictEqual(oldNoScore.entry.similarity, null);
+    assert.strictEqual(oldNoScore.entry.method, null);
+
+    // A MIBiG hit is never taken for a FunBGCs entry, and nothing is invented for a BGC without either.
+    assert.strictEqual(mibigHitOf({ mibig_top_hit: mibig }), mibig);
+    assert.strictEqual(funbgcsEntryOf({ mibig_top_hit: mibig }), null);
+    assert.strictEqual(funbgcsEntryOf({}), null);
+    assert.strictEqual(funbgcsEntryOf({ mibig_top_hit: null, funbgcs_similar_bgc: null }), null);
+    assert.strictEqual(mibigHitOf({}), null);
+  });
+
+  it('should recognise FunBGCs ids exactly and link them as FunBGCeX\'s own report does', () => {
+    for (const id of ['FBGC00001', 'FBGC05837', 'FPROT00269']) assert.strictEqual(isFunbgcsAccession(id), true, id);
+    for (const id of ['BGC0000001.5', 'FBGC', 'fbgc00001', 'XFBGC00001', 'FBGC00001.1', 'FBGC00001 ', '', null, undefined]) {
+      assert.strictEqual(isFunbgcsAccession(id), false, String(id));
+    }
+    assert.strictEqual(FUNBGCS_ENTRY_BASE_URL, 'http://staffweb1.cityu.edu.hk/ymatsuda/funbgcs/funbgcs/');
+    assert.strictEqual(funbgcsEntryUrl('FBGC00058'), 'http://staffweb1.cityu.edu.hk/ymatsuda/funbgcs/funbgcs/FBGC00058.html');
+    assert.strictEqual(funbgcsEntryUrl('FPROT00001'), 'http://staffweb1.cityu.edu.hk/ymatsuda/funbgcs/funbgcs/FPROT00001.html');
+    // No link is built from an id that is not a FunBGCs one.
+    assert.strictEqual(funbgcsEntryUrl('BGC0000001.5'), null);
+    assert.strictEqual(funbgcsEntryUrl('FBGC00058/../x'), null);
+    const title = funbgcsEntryTitle({ accession: 'FBGC00058', description: 'gliotoxin', similarity: 80 });
+    assert.match(title, /FunBGCs entry FBGC00058 \(gliotoxin\), FunBGCeX similarity score 80/);
+    assert.match(title, /not a MIBiG hit/);
+    assert.doesNotMatch(funbgcsEntryTitle({ accession: 'FPROT00001', description: '' }), /score|\(\)/);
   });
 
   it('should carry a well-formed BiG-SCAPE run record when the report has one', { skip: skipReason }, () => {
@@ -750,6 +846,28 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
         'funsuite-heuristic:mibig-synteny',
         `${bgc.consolidated_id}.mibig_top_hit carries a FunSuite score without its method label`
       );
+    }
+  });
+
+  // T134: `mibig_top_hit` holds a MIBiG accession only, and FunBGCeX's own entry is in its own
+  // field. A report written before T134 has no `funbgcs_similar_bgc` key at all and may still hold
+  // the FunBGCs entry in `mibig_top_hit` (the views read it as the FunBGCs entry it is).
+  it('should keep FunBGCs ids out of mibig_top_hit and in funbgcs_similar_bgc', { skip: skipReason }, () => {
+    const data = JSON.parse(fs.readFileSync(samplePath, 'utf-8'));
+    for (const bgc of data.bgcs) {
+      const id = bgc.consolidated_id;
+      const entry = bgc.funbgcs_similar_bgc;
+      if (entry) {
+        assert.ok(isFunbgcsAccession(entry.accession), `${id}.funbgcs_similar_bgc.accession is not a FunBGCs id: ${entry.accession}`);
+        assert.strictEqual(typeof entry.description, 'string', `${id}.funbgcs_similar_bgc.description`);
+        assert.ok(entry.similarity === null || entry.similarity === undefined || typeof entry.similarity === 'number');
+      }
+      if ('funbgcs_similar_bgc' in bgc) {
+        assert.ok(
+          !isFunbgcsAccession(bgc.mibig_top_hit?.accession),
+          `${id}.mibig_top_hit holds the FunBGCs entry ${bgc.mibig_top_hit?.accession}`
+        );
+      }
     }
   });
 

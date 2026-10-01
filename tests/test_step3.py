@@ -1912,7 +1912,7 @@ ANTISMASH_FIXTURES = Path(__file__).parent / "fixtures" / "antismash"
 MIBIG_FIXTURES = Path(__file__).parent / "fixtures" / "mibig"
 
 #: Layout of FunBGCeX's ``allBGCs.csv`` (``BGCeXtractorMain``; see ``tests/test_funbgcex.py``): its
-#: "Similar BGC" columns are the whole MIBiG evidence it writes, no reference class among them.
+#: "Similar BGC" columns name an entry of the FunBGCs database, not a MIBiG hit (T134).
 FUNBGCEX_HEADER = (
     ",Fungus,BGC no.,Scaffold,Start position,End position,Locus tag start,Locus tag end,"
     "Number of genes,Core enzymes,Duplicated fungal proteins,Duplicated human homologues,"
@@ -1920,7 +1920,7 @@ FUNBGCEX_HEADER = (
 )
 FUNBGCEX_ROW = (
     "0,Aspergillus fumigatus Af293,1,NC_007194.1,1000,9000,AFUA_1G00100,AFUA_1G00140,5,"
-    'PKS,none,none,BGC0000001,80,fumagillin,"[AFUA_1G00100: KAsynt, ketoacyl-synt]"\n'
+    'PKS,none,none,FBGC00287,80,fumagillin/pseurotin,"[AFUA_1G00100: KAsynt, ketoacyl-synt]"\n'
 )
 
 #: Every ``cluster_type`` of the real ``clusters.txt`` excerpt: the strings KnownClusterBlast writes.
@@ -1982,7 +1982,11 @@ def producer_bgcs(tmp_path_factory: pytest.TempPathFactory) -> dict[str, RawBGC]
       region; its KnownClusterBlast top hit, ``method: upstream:antiSMASH@8.0.4``.
     * ``diamond``: the entry ``mibig_blast.py`` writes into its summary for the real DIAMOND rows
       of the same region (``kcb_hit_record``, ``method: upstream:antismash-kcb-algorithm@8.0.4``).
-    * ``funbgcex``: ``parsers/funbgcex.py`` on an ``allBGCs.csv`` row with a "Similar BGC".
+    * ``funbgcex``: ``parsers/funbgcex.py`` on an ``allBGCs.csv`` row with a "Similar BGC": a
+      FunBGCs-database entry that the parser keeps in ``funbgcs_similar_bgc``, so the BGC has no
+      MIBiG hit (T134).
+    * ``funbgcex_searched``: the same BGC once the MIBiG search ranked it; the ranking is set the
+      way ``annotate_raw_bgcs_with_mibig`` sets it (``mibig_top_hit``), and its FunBGCs entry stays.
     """
     antismash = AntiSMASHParser().parse(ANTISMASH_FIXTURES, "fixture")[0]
     queries = extract_bgc_cds_proteins("gliotoxin", antismash)
@@ -2000,7 +2004,10 @@ def producer_bgcs(tmp_path_factory: pytest.TempPathFactory) -> dict[str, RawBGC]
     (funbgcex_dir / "allBGCs.csv").write_text(FUNBGCEX_HEADER + FUNBGCEX_ROW, encoding="utf-8")
     (funbgcex_dir / FUNBGCEX_MANIFEST_NAME).write_text(json.dumps({"version": "1.0.1"}), encoding="utf-8")
     funbgcex = FunBGCeXParser().parse(funbgcex_dir, "genome")[0]
-    return {"antismash": antismash, "diamond": diamond, "funbgcex": funbgcex}
+    searched = funbgcex.model_copy(
+        update={"original_id": "2", "scaffold": "scaffold_funbgcex_searched", "mibig_top_hit": ranked[0]}
+    )
+    return {"antismash": antismash, "diamond": diamond, "funbgcex": funbgcex, "funbgcex_searched": searched}
 
 
 def _producer_sample(tmp_path: Path, producer_bgcs: dict[str, RawBGC]) -> tuple[Path, dict[str, str]]:
@@ -2037,15 +2044,23 @@ class TestMibigClassFromRealProducers:
         assert top_type == "terpene"
         assert producer_bgcs["antismash"].mibig_top_hit["cluster_type"] == top_type
         assert producer_bgcs["diamond"].mibig_top_hit["cluster_type"] == top_type
-        assert "cluster_type" not in producer_bgcs["funbgcex"].mibig_top_hit
+        assert producer_bgcs["funbgcex_searched"].mibig_top_hit["cluster_type"] == top_type
+        # FunBGCeX's own entry is not a MIBiG hit: no `mibig_top_hit`, and no class in the entry.
+        assert producer_bgcs["funbgcex"].mibig_top_hit is None
+        assert "cluster_type" not in producer_bgcs["funbgcex"].funbgcs_similar_bgc.model_dump()
         for raw in producer_bgcs.values():
-            assert not {"product_class", "class"} & set(raw.mibig_top_hit)
+            assert not {"product_class", "class"} & set(raw.mibig_top_hit or {})
 
-    def test_both_input_paths_give_the_class_of_the_hits_and_null_for_funbgcex(
+    def test_both_input_paths_give_the_class_of_the_hits_and_null_without_a_mibig_hit(
         self, tmp_path: Path, producer_bgcs: dict[str, RawBGC]
     ) -> None:
         sample_dir, ids = _producer_sample(tmp_path, producer_bgcs)
-        expected = {ids["antismash"]: "terpene", ids["diamond"]: "terpene", ids["funbgcex"]: None}
+        expected = {
+            ids["antismash"]: "terpene",
+            ids["diamond"]: "terpene",
+            ids["funbgcex"]: None,
+            ids["funbgcex_searched"]: "terpene",  # ranked by the MIBiG search (T134): it has a class now
+        }
 
         # Step 2 input: the hits are joined from the Step 1 report by id.
         step2_report = _offline_step3(sample_dir)
@@ -2056,15 +2071,14 @@ class TestMibigClassFromRealProducers:
         assert {c.bgc_id: c.mibig_chemical_class for c in step1_report.classifications} == expected
 
         for report in (step2_report, step1_report):
-            assert report.metadata["mibig_chemical_class_classified"] == 2
+            assert report.metadata["mibig_chemical_class_classified"] == 3
             assert report.metadata["mibig_chemical_class_warnings"] == []
             by_id = {c.bgc_id: c for c in report.classifications}
             assert "mibig_chemical_class_reason" not in by_id[ids["antismash"]].metadata
-            # Honest null: FunBGCeX names an accession but no class, and none is inferred from it.
-            assert by_id[ids["funbgcex"]].metadata["mibig_chemical_class_reason"] == (
-                "the MIBiG hit BGC0000001 (upstream:funbgcex@1.0.1) carries no cluster_type; "
-                "no class is inferred from its accession or description"
-            )
+            assert "mibig_chemical_class_reason" not in by_id[ids["funbgcex_searched"]].metadata
+            # Honest null: MIBiG ranked nothing for it (FunBGCeX's FunBGCs entry is not a MIBiG
+            # hit), and no class is inferred from that entry.
+            assert by_id[ids["funbgcex"]].metadata["mibig_chemical_class_reason"] == "no MIBiG hit"
 
         written = json.loads((sample_dir / "classification" / "step3_classification.json").read_text())
         assert {c["bgc_id"]: c["mibig_chemical_class"] for c in written["classifications"]} == expected
@@ -2109,6 +2123,38 @@ class TestMibigClassFromRealProducers:
             f"MIBiG hit not read: no consolidated record ({report_path} not found)"
         }
         assert ids  # the three BGCs were classified in each case
+
+    def test_a_report_written_before_t134_names_the_funbgcs_entry_it_holds_in_mibig_top_hit(
+        self, tmp_path: Path
+    ) -> None:
+        """Old Step 1 reports store FunBGCeX's `FBGC#####` as `mibig_top_hit`: read as written, it
+        yields no class, and the reason says what the entry is instead of calling it a MIBiG hit."""
+        sample_dir = tmp_path / "sample"
+        for sub in ("structures", "consolidated"):
+            (sample_dir / sub).mkdir(parents=True)
+        (sample_dir / "structures" / "step2_predictions.json").write_text(
+            json.dumps({"predictions": [{"bgc_id": "BGC_A", "consensus_class": "NRPS"}]}), encoding="utf-8"
+        )
+        old_hit = {
+            "accession": "FBGC00058",
+            "description": "gliotoxin",
+            "similarity": 80.0,
+            "method": "upstream:funbgcex@1.0.1",
+        }
+        (sample_dir / "consolidated" / "fungi_bgc_consolidated.json").write_text(
+            json.dumps({"bgcs": [{"consolidated_id": "BGC_A", "mibig_top_hit": old_hit}]}), encoding="utf-8"
+        )
+        report = _offline_step3(sample_dir)
+        record = report.classifications[0]
+        assert record.mibig_chemical_class is None
+        reason = record.metadata["mibig_chemical_class_reason"]
+        assert reason == (
+            "the entry FBGC00058 (upstream:funbgcex@1.0.1) in mibig_top_hit is a FunBGCs-database entry "
+            "(FunBGCeX's Similar BGC, stored there by a report written before T134), not a MIBiG hit; "
+            "no class is inferred from it"
+        )
+        assert "the MIBiG hit" not in reason
+        assert mibig_class_of_hit(old_hit) == (None, reason)
 
     def test_a_step1_hit_that_is_not_an_object_is_reported_not_crashed_on(self, tmp_path: Path) -> None:
         sample_dir = tmp_path / "sample"

@@ -773,6 +773,10 @@ def export_consolidated_genbank(
             reg_qualifiers["mibig_hit"] = [
                 f"{bgc.mibig_top_hit.get('accession')}: {bgc.mibig_top_hit.get('description')}"
             ]
+        if bgc.funbgcs_similar_bgc:
+            reg_qualifiers["funbgcs_similar_bgc"] = [
+                f"{bgc.funbgcs_similar_bgc.accession}: {bgc.funbgcs_similar_bgc.description}"
+            ]
         if bgc.gcf_id:
             reg_qualifiers["gcf_id"] = [bgc.gcf_id]
         if bgc.mobilome.is_starship_linked:

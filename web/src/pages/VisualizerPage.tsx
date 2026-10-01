@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useBgcData } from '../context/BgcDataContext';
 import { GeneFeature } from '../types/bgc';
+import { knownClusterHit } from '../utils/novelty';
 import { OrganismPanel } from '../components/common/OrganismPanel';
 import { GenomicTrackCanvas } from '../components/visualizer/GenomicTrackCanvas';
 import { MobilomeDeepDive } from '../components/inspector/MobilomeDeepDive';
@@ -155,7 +156,7 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
       id: 'synteny',
       label: 'MIBiG Synteny',
       icon: Award,
-      highlight: !!currentBgc.mibig_top_hit,
+      highlight: knownClusterHit(currentBgc) !== null,
     },
   ];
 

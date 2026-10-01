@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import inspect
 import itertools
 import json
@@ -64,7 +65,12 @@ from funsuite_bgc_np.consolidation import (
     upstream_method,
 )
 from funsuite_bgc_np.consolidation.consolidator import CAPTAIN_PROXIMITY_METHOD
-from funsuite_bgc_np.consolidation.models import BigscapeMetadata, StarfishCaptain
+from funsuite_bgc_np.consolidation.models import (
+    BigscapeMetadata,
+    FunbgcsSimilarBgc,
+    StarfishCaptain,
+    is_funbgcs_accession,
+)
 from funsuite_bgc_np.consolidation.parsers.base import BaseParser, RawStarfishCaptain
 from funsuite_bgc_np.consolidation.parsers.cassis import (
     read_cassis_annotation,
@@ -888,7 +894,7 @@ class TestOneLocusOneScaffoldSpelling:
         (fun_dir / "funbgcex_manifest.json").write_text('{"version": "1.0.1"}', encoding="utf-8")
         row = (
             f"0,Aspergillus fumigatus Af293,1,{funbgcex_scaffold},9700,109000,AFUA_6G09570,AFUA_6G09930,"
-            '20,NRPS,none,none,BGC0000361,80,gliotoxin,"[AFUA_6G09610: Condensation]"\n'
+            '20,NRPS,none,none,FBGC00058,80,gliotoxin,"[AFUA_6G09610: Condensation]"\n'
         )
         (fun_dir / "allBGCs.csv").write_text(self.ALLBGCS_HEADER + row, encoding="utf-8")
         return sample_dir
@@ -961,6 +967,17 @@ class TestOneLocusOneScaffoldSpelling:
         assert (bgc.max_start, bgc.max_end) == (9538, 110042)
         assert report.total_consolidated_bgcs == 1
 
+        # FunBGCeX's "Similar BGC" is a FunBGCs entry (T134): carried in its own field, never in
+        # `mibig_top_hit`, which holds antiSMASH's MIBiG hit (a 100 % hit that a FunBGCs entry at
+        # 80 % never competed with).
+        assert bgc.mibig_top_hit["accession"] == "BGC0002162.3"
+        assert bgc.mibig_top_hit["method"] == "upstream:antiSMASH@8.0.4"
+        assert bgc.funbgcs_similar_bgc == FunbgcsSimilarBgc(
+            accession="FBGC00058", description="gliotoxin", similarity=80.0, method="upstream:funbgcex@1.0.1"
+        )
+        fun_evidence = next(ev for ev in bgc.tool_predictions if ev.tool_name == "FunBGCeX")
+        assert fun_evidence.metadata["similar_bgc"] == "FBGC00058"  # the raw columns stay in the evidence
+
         # The T77 lookup only counts captains on the BGC's own contig: it works across spellings.
         on_contig = [c for c in report.starfish_captains if c.contig == self.RECORD]
         assert on_contig, "the real starfish fixture has candidate captains on chromosome 6"
@@ -975,6 +992,91 @@ class TestOneLocusOneScaffoldSpelling:
         raw = json.loads((sample_dir / "consolidated" / "fungi_bgc_consolidated.json").read_text(encoding="utf-8"))
         assert {b["scaffold"] for b in raw["bgcs"]} == {self.RECORD}
         assert ConsolidatedSampleReport.model_validate(raw).model_dump(mode="json") == raw
+
+    def test_a_funbgcex_only_locus_has_no_mibig_hit_and_keeps_its_funbgcs_entry(self, tmp_path):
+        """T134: without antiSMASH nothing sets a MIBiG hit, and FunBGCeX's entry is not one."""
+        sample_dir = self._sample_dir(tmp_path, funbgcex_scaffold=self.RECORD)
+        shutil.rmtree(sample_dir / "antismash")
+        report = consolidate_sample(
+            sample_dir=sample_dir,
+            assembly_path=self._assembly(tmp_path),
+            run_mibig_blast=False,
+            run_bigscape=False,
+        )
+        [bgc] = report.bgcs
+        assert bgc.mibig_top_hit is None
+        assert bgc.funbgcs_similar_bgc.accession == "FBGC00058"
+
+        out = sample_dir / "consolidated"
+        with open(out / "fungi_bgc_consolidated.tsv", encoding="utf-8", newline="") as fh:
+            [row] = list(csv.DictReader(fh, delimiter="\t"))
+        assert row["top_mibig_hit"] == "None"
+        assert row["funbgcs_similar_bgc"] == "FBGC00058: gliotoxin"
+        gff3 = (out / "fungi_bgc_consolidated.gff3").read_text(encoding="utf-8")
+        assert "funbgcs_similar_bgc=FBGC00058" in gff3 and "mibig_hit=" not in gff3
+        [exported] = list(SeqIO.parse(str(out / "fungi_bgc_consolidated.gbk"), "genbank"))
+        [region] = [f for f in exported.features if f.type == "region"]
+        assert region.qualifiers["funbgcs_similar_bgc"] == ["FBGC00058: gliotoxin"]
+        assert "mibig_hit" not in region.qualifiers
+        raw = json.loads((out / "fungi_bgc_consolidated.json").read_text(encoding="utf-8"))
+        assert raw["bgcs"][0]["mibig_top_hit"] is None
+        assert raw["bgcs"][0]["funbgcs_similar_bgc"] == {
+            "accession": "FBGC00058",
+            "description": "gliotoxin",
+            "similarity": 80.0,
+            "method": "upstream:funbgcex@1.0.1",
+        }
+
+    def test_a_report_written_before_t134_loads_with_its_funbgcs_entry_where_it_was_stored(self, tmp_path):
+        """Old reports hold FunBGCeX's `FBGC#####` in `mibig_top_hit`. It is read as written (no
+        silent move to the new field) and `is_funbgcs_accession` is how a consumer recognises it."""
+        old = {
+            "sample_id": self.SAMPLE,
+            "created_at": "2026-09-01T00:00:00+00:00",
+            "bgcs": [
+                {
+                    "consolidated_id": f"BGC_001_{self.RECORD}",
+                    "scaffold": self.RECORD,
+                    "consensus_class": "NRPS",
+                    "consensus_tier": "Low",
+                    "max_start": 9700,
+                    "max_end": 109000,
+                    "mobilome": {"is_starship_linked": False},
+                    "mibig_top_hit": {
+                        "accession": "FBGC00058",
+                        "description": "gliotoxin",
+                        "similarity": 80.0,
+                        "method": "upstream:funbgcex@1.0.1",
+                    },
+                    "tool_predictions": [
+                        {"tool_name": "FunBGCeX", "original_id": "1", "raw_class": "NRPS", "start": 9700, "end": 109000}
+                    ],
+                }
+            ],
+        }
+        report = ConsolidatedSampleReport.model_validate(old)
+        [bgc] = report.bgcs
+        assert bgc.funbgcs_similar_bgc is None
+        assert bgc.mibig_top_hit["accession"] == "FBGC00058"
+        assert is_funbgcs_accession(bgc.mibig_top_hit["accession"])
+        assert json.loads(report.model_dump_json())["bgcs"][0]["mibig_top_hit"]["accession"] == "FBGC00058"
+
+    @pytest.mark.parametrize(
+        ("accession", "expected"),
+        [
+            ("FBGC00058", True),
+            ("FPROT00001", True),
+            ("BGC0002162.3", False),  # a MIBiG accession
+            ("FBGC", False),
+            ("fbgc00058", False),
+            ("XFBGC00058", False),
+            ("FBGC00058.1", False),
+            (None, False),
+            (58, False),
+        ],
+    )
+    def test_funbgcs_accessions_are_told_apart_from_mibig_ones(self, accession, expected):
+        assert is_funbgcs_accession(accession) is expected
 
     def test_reports_written_before_the_fix_still_load_and_export(self, tmp_path):
         """Old reports hold both spellings; the scaffold is a free string and the alias still finds the record."""
