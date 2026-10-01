@@ -4562,4 +4562,370 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
       assert.doesNotMatch(global[2], /!important/);
     });
   });
+
+  // ---- The colour that marks a SELECTED state (T162) ---------------------------------------------------------------------
+  // SC 1.4.11 asks 3:1 of "visual information required to identify user interface components and states". T143 swept the
+  // keyboard focus ring and focus border; the colours that mark a component as the selected, pressed, viewed or checked one
+  // are a different class string (`isSelected ? '... border-cyan-500' : '...'`) that its scan never read, and eight of them
+  // were a `cyan-500` or paler border, ring or fill: 2.43:1 on white, 2.32:1 on the page, 2.22:1 on slate-100. The scan below
+  // reads each file with the TypeScript parser, finds the class strings an element draws only while it is selected, and
+  // judges their resting `border-*` / `ring-*` colours on the same surfaces and with the same palette table as the focus ring;
+  // a second one judges the `accent-*` colour of a native checkbox or slider (the fill of its checked state).
+  describe('The border, ring and accent that mark a selected state hold 3:1 on their surface in both themes (T162)', () => {
+    const ts = createRequire(import.meta.url)('typescript');
+
+    // An identifier that says "this is the chosen one": `isSelected`, `isViewed`, `isPipelineActive`, `activeTab`, `selectedDomainId`,
+    // `isDragging`. `current` alone is too common (`currentBgc`): only `isCurrent` / `current` itself.
+    const SELECTED_NAME = /(?:^|(?<=[a-z0-9]))(?:[Ss]elected|[Aa]ctive|[Vv]iewed|[Cc]hecked|[Pp]ressed|[Ff]iltered|[Hh]ighlighted|[Dd]ragging|[Cc]hosen)(?![a-z])|^(?:isCurrent|current)$/;
+    // the ARIA state attributes: their own identifiers also make a class condition a selected-state one (`shownTab === tab.id`)
+    const SELECTED_ARIA = new Set(['aria-selected', 'aria-pressed', 'aria-current', 'aria-checked']);
+    const SELECTED_COLOUR = /^((?:[a-z0-9[\]-]+:)*)(border|ring)(-[trblxyse])?-([a-z]+)-(\d{2,3})(?:\/(\d{1,3}))?$/;
+    const ACCENT_COLOUR = /^((?:[a-z0-9[\]-]+:)*)accent-([a-z]+)-(\d{2,3})(?:\/(\d{1,3}))?$/;
+    const isTheme = (variants) => variants.every((v) => v === 'dark' || RESPONSIVE.has(v));
+
+    const identifiersOf = (node) => {
+      const out = [];
+      const walk = (n) => {
+        if (ts.isIdentifier(n)) out.push(n.text);
+        ts.forEachChild(n, walk);
+      };
+      walk(node);
+      return out;
+    };
+    const literalsOf = (node) => {
+      const out = [];
+      const walk = (n) => {
+        if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n)) out.push(n);
+        ts.forEachChild(n, walk);
+      };
+      walk(node);
+      return out;
+    };
+
+    /**
+     * `colours` (`{ raw, line, side, dark, alpha, color }`) judged against the surfaces of their theme: a colour with a
+     * `dark:` pair of the same side is judged on the dark surfaces by that pair and on the light ones by its plain
+     * colour; a plain colour with no pair applies in dark mode too (Tailwind) and is judged on both. A finding is
+     * `{ token, ratio, need: 3, on }`.
+     */
+    function judgeColours(colours, file) {
+      const found = [];
+      for (const dark of [false, true]) {
+        for (const t of colours) {
+          const pair = colours.some((x) => x.side === t.side && x.dark);
+          const applies = t.dark === dark || (dark && !t.dark && !pair);
+          if (!applies) continue;
+          if (!t.color) {
+            found.push({ file, line: t.line, token: t.raw, why: `unknown colour "${t.hue}-${t.shade}": add the hue to PALETTE` });
+            continue;
+          }
+          const surfaces = dark ? DARK_RING_SURFACES : LIGHT_RING_SURFACES;
+          const worst = Math.min(...surfaces.map((s) => ratio(over(t.color, t.alpha, s), s)));
+          if (worst < 3) found.push({ file, line: t.line, token: t.raw, ratio: round2(worst), need: 3, on: dark ? 'dark surfaces (dark-950 / dark-900 / dark-800)' : 'white / slate-50 / slate-100' });
+        }
+      }
+      return found;
+    }
+
+    /** the border and ring colour words of some string literals, with the line of each */
+    function coloursIn(literals, sf, pattern, shape) {
+      const out = [];
+      for (const lit of literals) {
+        let at = 0;
+        for (const word of lit.text.split(/(\s+)/)) {
+          const offset = at;
+          at += word.length;
+          const m = word.trim() ? pattern.exec(word) : null;
+          if (!m) continue;
+          const variants = m[1].split(':').filter(Boolean);
+          if (!isTheme(variants)) continue; // hover:, focus:, group-*: a transient state, not read here
+          out.push({ raw: word, line: sf.getLineAndCharacterOfPosition(lit.getStart(sf) + 1 + offset).line + 1, dark: variants.includes('dark'), ...shape(m) });
+        }
+      }
+      return out;
+    }
+
+    /**
+     * Every resting border or ring colour that an element draws only while it is selected, and under 3:1 on its surfaces:
+     * `{ file, line, token, ratio, need, on }`. Selected: the true branch of a conditional class string whose condition
+     * names a selected-state identifier (SELECTED_NAME) or an identifier of the element's own `aria-selected|pressed|
+     * current|checked`, or the right side of `&&` on such a condition (a `!` swaps the branches). A variant other than
+     * `dark:` and the breakpoints (`hover:`, `focus:`, `group-*`) is a transient state and is not read.
+     */
+    function scanSelectedCues(code, file = 'x.tsx') {
+      const sf = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+      const found = [];
+      const judge = (literals) =>
+        found.push(
+          ...judgeColours(
+            coloursIn(literals, sf, SELECTED_COLOUR, (m) => ({ side: `${m[2]}${m[3] ?? ''}`, alpha: m[6] === undefined ? 1 : Number(m[6]) / 100, hue: m[4], shade: m[5], color: colorOf(m[4], m[5]) })),
+            file,
+          ),
+        );
+      const visit = (node) => {
+        if (ts.isJsxAttribute(node) && node.name.getText(sf) === 'className' && node.initializer) {
+          const ariaNames = new Set();
+          for (const a of node.parent.properties.filter(ts.isJsxAttribute)) {
+            if (SELECTED_ARIA.has(a.name.getText(sf)) && a.initializer) identifiersOf(a.initializer).forEach((i) => ariaNames.add(i));
+          }
+          const selectedCondition = (cond) => identifiersOf(cond).some((i) => SELECTED_NAME.test(i) || ariaNames.has(i));
+          const inner = (n) => {
+            if (ts.isConditionalExpression(n) && selectedCondition(n.condition)) {
+              const negated = ts.isPrefixUnaryExpression(n.condition) && n.condition.operator === ts.SyntaxKind.ExclamationToken;
+              judge(literalsOf(negated ? n.whenFalse : n.whenTrue));
+            } else if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken && selectedCondition(n.left)) {
+              judge(literalsOf(n.right));
+            }
+            ts.forEachChild(n, inner);
+          };
+          inner(node.initializer);
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(sf);
+      // one finding per source token: the light and the dark judgement of a token that has no pair read the same word
+      return found.filter((f, i) => found.findIndex((g) => g.line === f.line && g.token === f.token) === i);
+    }
+
+    /**
+     * The `accent-*` colour of a native `<input>` is the fill of its checked box and of a slider's thumb and filled track:
+     * 3:1 on the surfaces of its theme, like a selected border. `{ file, line, token, ratio, need, on }` for each one under.
+     */
+    function scanAccents(code, file = 'x.tsx', seen = []) {
+      const sf = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+      const found = [];
+      const visit = (node) => {
+        const opening = ts.isJsxSelfClosingElement(node) ? node : ts.isJsxOpeningElement(node) ? node : null;
+        if (opening && opening.tagName.getText(sf) === 'input') {
+          const cls = opening.attributes.properties.find((a) => ts.isJsxAttribute(a) && a.name.getText(sf) === 'className');
+          if (cls?.initializer) {
+            const colours = coloursIn(literalsOf(cls.initializer), sf, ACCENT_COLOUR, (m) => ({ side: 'accent', alpha: m[4] === undefined ? 1 : Number(m[4]) / 100, hue: m[2], shade: m[3], color: colorOf(m[2], m[3]) }));
+            seen.push(...colours.map((c) => c.raw));
+            found.push(...judgeColours(colours, file));
+          }
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(sf);
+      return found.filter((f, i) => found.findIndex((g) => g.line === f.line && g.token === f.token) === i);
+    }
+
+    /**
+     * A side colour (`border-t-cyan-700`) beside a dark colour for all four sides (`dark:border-slate-800`) with no `dark:` colour
+     * of its own for that side: Tailwind writes `dark:border-slate-800` after `border-t-cyan-700`, so in dark mode the side takes
+     * the all-sides colour and the side colour never shows (the active inspector tab's accent bar was missing in dark mode that way).
+     * Returns the side tokens that lose.
+     */
+    function sideBorderLostInDark(classes) {
+      const words = classes.split(/\s+/).filter(Boolean);
+      const allSides = words.some((w) => /^dark:border-(?:[a-z]+-\d{2,3}|white|black)(?:\/\d+)?$/.test(w));
+      if (!allSides) return [];
+      return words
+        .filter((w) => /^border-[trblxy]-[a-z]+-\d{2,3}(?:\/\d+)?$/.test(w))
+        .filter((w) => {
+          const side = /^border-([trblxy])-/.exec(w)[1];
+          return !words.some((d) => d.startsWith(`dark:border-${side}-`) && /-\d{2,3}/.test(d));
+        });
+    }
+
+    // Selected-state colours that stay under 3:1 on purpose, each with the cue that carries the state instead. `uses` pins
+    // the count: a new one fails, a fixed one fails until its row is deleted.
+    const SELECTED_ALLOWED = [
+      {
+        file: 'components/structure/AssemblyRibbon.tsx',
+        token: 'ring-cyan-400/40',
+        uses: 1,
+        why: 'a translucent halo beside the border: the state is the border (cyan-700 / dark cyan-500, 5.36:1 on white and 6.87:1 on dark-800) plus the cyan-50 fill; the halo only softens it',
+      },
+      {
+        file: 'pages/HomePage.tsx',
+        token: 'border-cyan-400',
+        uses: 1,
+        why: 'the edge of a tool option card that is checked: the native checkbox inside it (accent-cyan-700 / dark cyan-500, with its check mark) carries the state; the tinted card and its edge repeat it',
+      },
+      {
+        file: 'pages/HomePage.tsx',
+        token: 'dark:border-cyan-500/50',
+        uses: 1,
+        why: 'the dark-mode edge of the same checked option card: the native checkbox inside it carries the state',
+      },
+      {
+        file: 'pages/HomePage.tsx',
+        token: 'border-emerald-300',
+        uses: 1,
+        why: 'the hairline of the option card\'s badge (its text is the tool kind and holds 4.5:1; the checkbox carries the state), not a state boundary',
+      },
+      {
+        file: 'pages/HomePage.tsx',
+        token: 'dark:border-emerald-800',
+        uses: 1,
+        why: 'the dark-mode hairline of the same badge: not a state boundary, the checkbox carries the state',
+      },
+      {
+        file: 'pages/VisualizerPage.tsx',
+        token: 'border-slate-200',
+        uses: 1,
+        why: 'the active tab\'s side edges, the same slate-200 as the strip\'s bottom rule so the tab reads as part of it: the state is the 2 px top bar (cyan-700, 5.12:1 on the page) beside them',
+      },
+      {
+        file: 'pages/VisualizerPage.tsx',
+        token: 'dark:border-slate-800',
+        uses: 1,
+        why: 'the dark-mode side edges of the same tab: the state is the top bar (dark cyan-500, 8.2:1)',
+      },
+    ];
+
+    it('flags a selected border, ring or accent under 3:1 on its surface, in the true branch only (the scan itself)', () => {
+      const tokens = (code) => scanSelectedCues(code).map((f) => f.token);
+      // the card's numbers: cyan-500 is 2.43:1 on white, 2.32:1 on slate-50 and 2.22:1 on slate-100 (the worst light surface)
+      const old = scanSelectedCues('const A = () => <button type="button" aria-pressed={isViewed} className={`p-4 border ${isViewed ? "bg-white border-cyan-500 shadow-md" : "border-slate-200"}`}>x</button>;');
+      assert.deepStrictEqual(old.map((f) => [f.token, f.ratio, f.line]), [['border-cyan-500', 2.22, 1]]);
+      assert.deepStrictEqual(tokens('const A = () => <div className={isSelected ? "border-cyan-700 dark:border-cyan-500" : "border-slate-200"} />;'), [], 'the pair holds 5.36:1 and 6.87:1');
+      assert.deepStrictEqual(tokens('const A = () => <div className={isSelected ? "ring-2 ring-cyan-500" : ""} />;'), ['ring-cyan-500']);
+      assert.deepStrictEqual(tokens('const A = () => <div className={isSelected ? "border-t-2 border-t-cyan-500" : ""} />;'), ['border-t-cyan-500'], 'a side border is read');
+      // dark mode is judged too: a plain colour applies there, a dark: pair replaces it
+      assert.deepStrictEqual(tokens('const A = () => <div className={isActive ? "border-cyan-700 dark:border-cyan-900" : ""} />;'), ['dark:border-cyan-900'], 'cyan-900 is 2.1:1 on dark-900');
+      assert.deepStrictEqual(tokens('const A = () => <div className={isActive ? "border-cyan-300" : ""} />;'), ['border-cyan-300'], 'a plain pale colour fails on the light surfaces');
+      // a translucent colour is judged over the surface
+      assert.deepStrictEqual(tokens('const A = () => <div className={isSelected ? "ring-2 ring-cyan-400/40" : ""} />;'), ['ring-cyan-400/40']);
+      // the unselected branch, a hover or focus colour and an unrelated condition are not read
+      assert.deepStrictEqual(tokens('const A = () => <div className={isSelected ? "border-cyan-700 dark:border-cyan-500" : "border-cyan-200 hover:border-cyan-300"} />;'), []);
+      assert.deepStrictEqual(tokens('const A = () => <div className={isSelected ? "border-cyan-700 dark:border-cyan-500 hover:border-cyan-300" : ""} />;'), []);
+      assert.deepStrictEqual(tokens('const A = () => <div className={error ? "border-rose-400" : "border-slate-200"} />;'), [], 'an error colour is not a selected state');
+      assert.deepStrictEqual(tokens('const A = () => <div className={currentBgc ? "border-cyan-200" : ""} />;'), [], '`currentBgc` is data, not a selection');
+      // a `!` swaps the branches; `&&` reads its right side
+      assert.deepStrictEqual(tokens('const A = () => <div className={!isSelected ? "border-slate-200" : "border-cyan-500"} />;'), ['border-cyan-500']);
+      assert.deepStrictEqual(tokens('const A = () => <div className={`p-2 ${isFiltered && "border-cyan-500"}`} />;'), ['border-cyan-500']);
+      // the element's own aria-* binding makes its condition a selected-state one, whatever the identifier is called
+      assert.deepStrictEqual(tokens('const A = () => <button type="button" role="tab" aria-selected={shownTab === tab.id} className={shownTab === tab.id ? "border-cyan-500" : ""} />;'), ['border-cyan-500']);
+      assert.deepStrictEqual(tokens('const A = () => <button type="button" className={shownTab === tab.id ? "border-cyan-500" : ""} />;'), [], 'with no selected-state name and no aria binding the condition is not recognised');
+      // an unknown hue is a failure, not a pass
+      assert.ok(scanSelectedCues('const A = () => <div className={isSelected ? "border-chartreuse-500" : ""} />;').some((f) => /unknown colour/.test(f.why)));
+      // the accent of a native input: the fill of a checked box
+      const accents = (code) => scanAccents(code).map((f) => f.token);
+      assert.deepStrictEqual(accents('const A = () => <input type="checkbox" className="w-4 h-4 accent-cyan-500" />;'), ['accent-cyan-500']);
+      assert.deepStrictEqual(accents('const A = () => <input type="checkbox" className="w-4 h-4 accent-cyan-700 dark:accent-cyan-500" />;'), []);
+      assert.deepStrictEqual(accents('const A = () => <div className="accent-cyan-500" />;'), [], 'only a native input has a checked fill');
+    });
+
+    it('keeps every border or ring of a selected state at 3:1 on its surface in both themes, but the ones a cue beside it carries', () => {
+      const found = [];
+      for (const file of getAllFiles(webSrcDir, ['.tsx', '.ts'])) {
+        const rel = path.relative(webSrcDir, file);
+        if (rel.startsWith('tests')) continue;
+        found.push(...scanSelectedCues(fs.readFileSync(file, 'utf-8'), rel));
+      }
+      const unexplained = found.filter((f) => !SELECTED_ALLOWED.some((a) => a.file === f.file && a.token === f.token));
+      assert.deepStrictEqual(
+        unexplained.map((f) => `${f.file}:${f.line} ${f.token} ${f.ratio ?? ''}${f.need ? `/${f.need}` : ''} ${f.on ? `on ${f.on}` : (f.why ?? '')}`),
+        [],
+        'the border or ring that marks a selected state needs 3:1 on its surface (WCAG 2.2 SC 1.4.11): `border-cyan-700 dark:border-cyan-500` (5.36:1 on white, 6.87:1 on dark-800), or list it in SELECTED_ALLOWED with the cue that carries the state instead',
+      );
+      for (const a of SELECTED_ALLOWED) {
+        const uses = found.filter((f) => f.file === a.file && f.token === a.token).length;
+        assert.strictEqual(uses, a.uses, `${a.file} has ${uses} selected-state ${a.token} under 3:1, the entry says ${a.uses}: one was fixed (drop or lower the entry) or a new one was added`);
+        assert.ok(a.why.length > 40, 'say which cue carries the state');
+      }
+    });
+
+    it('keeps the accent of every native checkbox and slider at 3:1 on its surface in both themes', () => {
+      const found = [];
+      const seen = [];
+      for (const file of getAllFiles(webSrcDir, ['.tsx', '.ts'])) {
+        const rel = path.relative(webSrcDir, file);
+        if (rel.startsWith('tests')) continue;
+        scanAccents(fs.readFileSync(file, 'utf-8'), rel, seen).forEach((f) => found.push(f));
+      }
+      // the launcher's seven checkboxes and its slider, and the explorer's slider
+      const inputs = seen.filter((w) => !w.startsWith('dark:')).length;
+      assert.ok(inputs >= 9, `the launcher's checkboxes and sliders and the explorer's slider: ${inputs} inputs with an accent found`);
+      assert.deepStrictEqual(found.map((f) => `${f.file}:${f.line} ${f.token} ${f.ratio}/${f.need} on ${f.on}`), [], 'accent-cyan-500 is 2.43:1 on white: the pair is accent-cyan-700 dark:accent-cyan-500');
+    });
+
+    it('finds a side border colour that the all-sides dark colour overrides in dark mode, and none in the source', () => {
+      assert.deepStrictEqual(sideBorderLostInDark('border-t-2 border-t-cyan-500 border-x border-slate-200 dark:border-slate-800'), ['border-t-cyan-500'], 'the base: the bar was slate-800 in dark mode (measured 1.36:1)');
+      assert.deepStrictEqual(sideBorderLostInDark('border-t-2 border-t-cyan-700 dark:border-t-cyan-500 border-x border-slate-200 dark:border-slate-800'), []);
+      assert.deepStrictEqual(sideBorderLostInDark('border-l-4 border-l-emerald-600 border-slate-200'), [], 'no dark colour for all sides: nothing overrides it');
+      assert.deepStrictEqual(sideBorderLostInDark('border-b border-b-slate-300 dark:border-b-slate-700 dark:border-slate-800'), []);
+      const lost = [];
+      for (const file of getAllFiles(webSrcDir, ['.tsx', '.ts'])) {
+        const rel = path.relative(webSrcDir, file);
+        if (rel.startsWith('tests')) continue;
+        const code = fs.readFileSync(file, 'utf-8');
+        for (const lit of code.matchAll(/(["'`])((?:\\.|(?!\1)[^\\\n])*)\1/g)) {
+          for (const token of sideBorderLostInDark(lit[2])) lost.push(`${rel}:${code.slice(0, lit.index).split('\n').length} ${token}`);
+        }
+      }
+      assert.deepStrictEqual(lost, [], 'a side border colour needs its own dark: colour when the same class string sets dark:border-<colour> for all sides');
+    });
+
+    // ---- the decisions, one by one -------------------------------------------------------------------------------------
+    const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+    // the class strings of the first JSX opening tag of `rel` that holds `needle` (a comparison or a unique class)
+    const tagWith = (rel, needle) => {
+      const code = read(rel);
+      const at = code.indexOf(needle);
+      assert.ok(at >= 0, `${rel}: ${needle} not found`);
+      const tag = allOpeningTags(code).filter((t) => t.start <= at && at < t.end).sort((a, b) => b.start - a.start)[0];
+      assert.ok(tag, `${rel}: ${needle} is not inside an opening tag`);
+      return code.slice(tag.start, tag.end);
+    };
+
+    it('draws the active inspector tab\'s top bar in cyan-700 (dark cyan-500), and the engine puts the dark colour after `dark:border-slate-800` (the bar was missing in dark mode)', async () => {
+      const tab = tagWith('pages/VisualizerPage.tsx', "aria-selected={isActive}");
+      assert.match(tab, /border-t-2 border-t-cyan-700 dark:border-t-cyan-500 border-x border-slate-200 dark:border-slate-800/);
+      assert.doesNotMatch(tab, /(?<!dark:)border-t-cyan-500/, 'no plain cyan-500 bar (2.32:1 on the page)');
+      // `dark:border-slate-800` sets all four sides: at the base `border-t-cyan-500` lost to it in dark mode (measured: the
+      // top edge read slate-800, 1.36:1). A later rule wins, so the dark top colour must come after the all-sides one.
+      const postcss = createRequire(import.meta.url)('postcss');
+      const tailwindcss = createRequire(import.meta.url)('tailwindcss');
+      const config = (await import(pathToFileURL(path.join(webDir, 'tailwind.config.js')).href)).default;
+      const out = await postcss([tailwindcss({ ...config, content: [{ raw: 'dark:border-slate-800 dark:border-t-cyan-500 border-t-cyan-700', extension: 'html' }] })]).process('@tailwind utilities;', { from: undefined });
+      const at = (needle) => out.css.indexOf(needle);
+      assert.ok(at('dark\\:border-t-cyan-500') > at('dark\\:border-slate-800'), 'dark:border-t-cyan-500 after dark:border-slate-800');
+      assert.ok(at('.border-t-cyan-700') >= 0, 'the light bar colour is a rule the engine draws');
+      assert.ok(ratio(colorOf('cyan', 700), colorOf('slate', 50)) >= 3 && ratio(colorOf('cyan', 500), colorOf('dark', 950)) >= 3);
+    });
+
+    it('draws the selected funnel stage\'s ring in cyan-700 (dark cyan-500) and keeps the focus ring readable on top of it with a gap', () => {
+      const code = read('components/discovery/TractabilityFunnel.tsx');
+      const selected = /isSelected\s*\?\s*`([^`]*)`/.exec(code);
+      assert.ok(selected, 'the selected branch of the stage card');
+      assert.match(selected[1], /\bring-2 ring-cyan-700 dark:ring-cyan-500\b/);
+      // the focus ring is cyan-700 / cyan-400 as well: with no gap a focused selected stage would look the same as a resting one
+      assert.match(selected[1], /\bfocus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900\b/);
+      assert.deepStrictEqual(scanFocusColours(`focus-visible:ring-2 ${FOCUS_RING_PAIR} ${selected[1]}`), []);
+    });
+
+    it('draws the viewed Progress step, the ribbon module, the GCF class chip, the drop zone, the About and How-to pills and the gene row with the 3:1 pair', () => {
+      const cases = [
+        ['pages/ProgressPage.tsx', 'aria-pressed={isViewed}', /isViewed\s*\?\s*'[^']*\bborder-cyan-700 dark:border-cyan-500\b/],
+        ['components/structure/AssemblyRibbon.tsx', 'Module ${idx + 1}:', /isSelected\s*\?\s*'[^']*\bborder-cyan-700 dark:border-cyan-500\b/],
+        ['components/network/GcfNetworkGraph.tsx', 'title={`Filter by ${cls}`}', /isFiltered\s*\?\s*'[^']*\bborder-cyan-700 dark:border-cyan-500\b/],
+        ['pages/HomePage.tsx', 'onDragOver={handleDragOver}', /isDragging\s*\?\s*'[^']*\bborder-cyan-700 dark:border-cyan-500\b/],
+        ['components/layout/Navbar.tsx', 'title="About Pipeline"', /isPipelineActive\s*\?\s*'[^']*\bborder-cyan-700 dark:border-cyan-500\b/],
+        ['components/layout/Navbar.tsx', 'title="How to Use"', /isHelpActive\s*\?\s*'[^']*\bborder-cyan-700 dark:border-cyan-500\b/],
+        ['components/inspector/GeneFeatureTable.tsx', 'Inspect gene ${gene.gene_name', /isSelected\s*\?\s*'[^']*\bring-1 ring-cyan-700 dark:ring-cyan-500\b/],
+      ];
+      for (const [rel, needle, expected] of cases) assert.match(tagWith(rel, needle), expected, `${rel}: ${needle}`);
+    });
+
+    it('fills the active navigation tab and the chosen isomer button 3:1 against their surface, keeping the dark label at 4.5:1', () => {
+      const nav = /isActive\s*\?\s*'([^']*)'/.exec(read('components/layout/Navbar.tsx'));
+      const iso = /selectedIsomerIdx === idx\s*\?\s*'([^']*)'/.exec(read('components/structure/ChemicalStructureViewer.tsx'));
+      assert.ok(nav && iso, 'the two filled selected branches');
+      assert.match(nav[1], /\bbg-cyan-600\b.*\bdark:bg-cyan-400\b/);
+      assert.match(iso[1], /\bbg-cyan-600 dark:bg-cyan-500\b/);
+      for (const classes of [nav[1], iso[1]]) {
+        // the label: 4.5:1 on the fill, resting and in dark mode (the existing text scan, with the fill it declares)
+        assert.deepStrictEqual(scanClassString(classes).map((f) => f.token), [], classes);
+        // the fill itself against the surfaces it sits on: white and slate-50 in light mode, dark-950 / dark-900 in dark mode
+        const fill = colorOf('cyan', 600);
+        for (const s of [toRgb('ffffff'), colorOf('slate', 50)]) assert.ok(ratio(fill, s) >= 3, `${classes}: the light fill on ${s}`);
+        const darkFill = colorOf('cyan', /dark:bg-cyan-(\d{3})/.exec(classes)[1]);
+        for (const s of [colorOf('dark', 950), colorOf('dark', 900)]) assert.ok(ratio(darkFill, s) >= 3, `${classes}: the dark fill on ${s}`);
+      }
+      assert.ok(ratio(colorOf('cyan', 500), toRgb('ffffff')) < 3, 'the old fill, cyan-500, was 2.43:1');
+    });
+  });
 });

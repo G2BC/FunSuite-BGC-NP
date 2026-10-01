@@ -213,7 +213,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                     }}
                     className={`cursor-pointer transition-colors focus-visible:-outline-offset-2 ${
                       isSelected
-                        ? 'bg-cyan-500/10 ring-1 ring-cyan-500/40'
+                        ? 'bg-cyan-500/10 ring-1 ring-cyan-700 dark:ring-cyan-500'
                         : 'hover:bg-slate-50 dark:hover:bg-dark-800/60'
                     }`}
                   >

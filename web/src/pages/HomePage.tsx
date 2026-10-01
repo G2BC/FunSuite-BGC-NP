@@ -506,7 +506,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                   onClick={() => fileInputRef.current?.click()}
                   className={`relative group cursor-pointer border-2 border-dashed rounded-2xl py-3 px-4 text-center transition-all duration-300 ${
                     isDragging
-                      ? 'border-cyan-500 bg-cyan-50/80 dark:bg-cyan-950/30 scale-[1.01] shadow-xl shadow-cyan-500/10'
+                      ? 'border-cyan-700 dark:border-cyan-500 bg-cyan-50/80 dark:bg-cyan-950/30 scale-[1.01] shadow-xl shadow-cyan-500/10'
                       : 'border-slate-300 dark:border-slate-700/80 bg-slate-50/80 dark:bg-dark-900/60 hover:border-cyan-500 dark:hover:border-cyan-500/80 hover:bg-slate-100/80 dark:hover:bg-dark-850/80 shadow-md'
                   }`}
                   role="button"
@@ -688,7 +688,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                     disabled={serverCpus === null}
                     onChange={(e) => setCpus(Number(e.target.value))}
                     aria-label="Parallel CPU Threads"
-                    className="w-full accent-cyan-500 cursor-pointer mt-2 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+                    className="w-full accent-cyan-700 dark:accent-cyan-500 cursor-pointer mt-2 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
                   />
                   <p className="text-caption text-slate-600 dark:text-slate-400" role="status">
                     {serverCpus !== null
@@ -760,6 +760,8 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                   {STEP1_TOOL_DEFINITIONS.map((tool) => {
                     const lockReason = tool.gated ? gatedToolLock(tool.id) : null;
                     const isLocked = !!tool.disabled || lockReason !== null;
+                    // T162: the native checkbox below (accent-cyan-700 / dark cyan-500, with its check mark) is what tells a checked
+                    // option from an unchecked one; the tinted card and its cyan-400 edge repeat it and stay under 3:1 on purpose.
                     const isChecked = isSelected(tool.id);
                     return (
                       <label
@@ -782,7 +784,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                               }));
                             }
                           }}
-                          className="mt-0.5 w-4 h-4 rounded border-slate-300 dark:border-slate-700 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none accent-cyan-500 disabled:cursor-not-allowed"
+                          className="mt-0.5 w-4 h-4 rounded border-slate-300 dark:border-slate-700 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none accent-cyan-700 dark:accent-cyan-500 disabled:cursor-not-allowed"
                         />
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-1.5 flex-wrap mb-1">
@@ -827,7 +829,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                         checked={icsbgcAnchorScanOnly}
                         onChange={(e) => setIcsbgcAnchorScanOnly(e.target.checked)}
                         aria-describedby="icsbgc-mode-status"
-                        className="mt-0.5 w-4 h-4 rounded border-slate-400 dark:border-slate-600 accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+                        className="mt-0.5 w-4 h-4 rounded border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
                       />
                       <span>
                         Anchor scan only (no cassis.pl): each locus is the PF05141 anchor gene alone and its cluster boundaries are not computed (<span className="font-mono">boundary_method = not_computed</span>).
@@ -886,7 +888,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                             checked={smipsInput === 'interproscan'}
                             disabled={!availability?.smips.interproscan_ready}
                             onChange={() => setSmipsInput('interproscan')}
-                            className="mt-0.5 w-4 h-4 border-slate-400 dark:border-slate-600 accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none disabled:cursor-not-allowed"
+                            className="mt-0.5 w-4 h-4 border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none disabled:cursor-not-allowed"
                           />
                           <span>
                             Run InterProScan 6 installed on this server (offline; a whole proteome can take an hour or more)
@@ -904,7 +906,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                             value="uploaded_tsv"
                             checked={smipsInput === 'uploaded_tsv'}
                             onChange={() => setSmipsInput('uploaded_tsv')}
-                            className="mt-0.5 w-4 h-4 border-slate-400 dark:border-slate-600 accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none disabled:cursor-not-allowed"
+                            className="mt-0.5 w-4 h-4 border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none disabled:cursor-not-allowed"
                           />
                           <span>Use an InterProScan TSV computed for this genome&apos;s proteins (IDs = locus tags)</span>
                         </label>
@@ -949,7 +951,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                             value="smips"
                             checked={cassisAnchorSource === 'smips'}
                             onChange={() => setCassisAnchorSource('smips')}
-                            className="mt-0.5 w-4 h-4 border-slate-400 dark:border-slate-600 accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none disabled:cursor-not-allowed"
+                            className="mt-0.5 w-4 h-4 border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none disabled:cursor-not-allowed"
                           />
                           <span>
                             The anchors SMIPS lists in this run (PKS, NRPS, hybrids, DMATS; SMIPS runs first)
@@ -965,7 +967,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                             value="ids"
                             checked={cassisAnchorSource === 'ids'}
                             onChange={() => setCassisAnchorSource('ids')}
-                            className="mt-0.5 w-4 h-4 border-slate-400 dark:border-slate-600 accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none disabled:cursor-not-allowed"
+                            className="mt-0.5 w-4 h-4 border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none disabled:cursor-not-allowed"
                           />
                           <span>Anchor gene IDs I give</span>
                         </label>
@@ -1008,7 +1010,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                       checked={chamois}
                       onChange={(e) => setChamois(e.target.checked)}
                       aria-describedby="chamois-status"
-                      className="mt-0.5 w-4 h-4 rounded border-slate-400 dark:border-slate-600 accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+                      className="mt-0.5 w-4 h-4 rounded border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
                     />
                     <span>Predict ChemOnt classes from the BGC sequence with CHAMOIS (runs locally, sends nothing anywhere)</span>
                   </label>
@@ -1058,7 +1060,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                       checked={deeppk}
                       onChange={(e) => setDeeppk(e.target.checked)}
                       aria-describedby="deeppk-status"
-                      className="mt-0.5 w-4 h-4 rounded border-slate-400 dark:border-slate-600 accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+                      className="mt-0.5 w-4 h-4 rounded border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
                     />
                     <span>Predict pharmacokinetics/toxicity with Deep-PK (sends predicted structures to an external server)</span>
                   </label>
