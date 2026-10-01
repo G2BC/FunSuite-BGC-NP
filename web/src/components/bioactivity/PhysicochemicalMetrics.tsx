@@ -39,7 +39,7 @@ export const PhysicochemicalMetrics: React.FC<PhysicochemicalMetricsProps> = ({ 
         : 'N/A',
       ideal: '160 – 500 Da',
       icon: Pill,
-      color: 'text-blue-500',
+      color: 'text-blue-700 dark:text-blue-500',
     },
     {
       label: 'Lipophilicity',
@@ -49,7 +49,7 @@ export const PhysicochemicalMetrics: React.FC<PhysicochemicalMetricsProps> = ({ 
         : 'N/A',
       ideal: '-0.4 – 5.0',
       icon: Droplets,
-      color: 'text-cyan-500',
+      color: 'text-cyan-700 dark:text-cyan-500',
     },
     {
       label: 'Polar Surface Area',
@@ -59,7 +59,7 @@ export const PhysicochemicalMetrics: React.FC<PhysicochemicalMetricsProps> = ({ 
         : 'N/A',
       ideal: '< 140 Å²',
       icon: Compass,
-      color: 'text-emerald-500',
+      color: 'text-emerald-700 dark:text-emerald-500',
     },
     {
       label: 'H-Bond Donors',
@@ -69,7 +69,7 @@ export const PhysicochemicalMetrics: React.FC<PhysicochemicalMetricsProps> = ({ 
         : 'N/A',
       ideal: '≤ 5',
       icon: Link2,
-      color: 'text-purple-500',
+      color: 'text-purple-700 dark:text-purple-400',
     },
     {
       label: 'H-Bond Acceptors',
@@ -79,7 +79,7 @@ export const PhysicochemicalMetrics: React.FC<PhysicochemicalMetricsProps> = ({ 
         : 'N/A',
       ideal: '≤ 10',
       icon: Layers,
-      color: 'text-amber-500',
+      color: 'text-amber-700 dark:text-amber-500',
     },
     {
       label: 'Rotatable Bonds',
@@ -89,7 +89,7 @@ export const PhysicochemicalMetrics: React.FC<PhysicochemicalMetricsProps> = ({ 
         : 'N/A',
       ideal: '≤ 10',
       icon: Sparkles,
-      color: 'text-pink-500',
+      color: 'text-pink-700 dark:text-pink-500',
     },
   ];
 

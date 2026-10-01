@@ -8,10 +8,14 @@ import {
 } from 'lucide-react';
 import { CaptainProximity, ConsolidatedBGC, GeneFeature, StarfishCaptain, ToolEvidence } from '../../types/bgc';
 import {
+  DARK_INK_FILL_CLASS,
   getGeneRoleColor,
+  INK_FILL_CLASS,
+  INK_LIGHT,
   TOOL_COLORS,
   ROLE_COLORS,
   formatToolDisplayName,
+  readableTextColor,
 } from '../../utils/colorScales';
 import { formatBp, calculateTicks } from '../../utils/coordinateMath';
 import { ANCHOR_ONLY_TEXT, boundaryProvenance, boundarySentence, evidenceBasis } from '../../utils/boundaryProvenance';
@@ -211,6 +215,9 @@ const ToolEvidenceTrack: React.FC<ToolEvidenceTrackProps> = React.memo(
       {uniqueTools.map((toolName, tIdx) => {
         const ty = trackStartY + tIdx * rowHeight + 6;
         const toolColor = TOOL_COLORS[toolName] || '#06b6d4';
+        // The bar is drawn at 0.85 over the page: white in light mode, dark-950 in dark mode. One ink per theme.
+        const toolInkLight = readableTextColor(toolColor, { alpha: 0.85, surfaces: ['#ffffff'] });
+        const toolInkDark = readableTextColor(toolColor, { alpha: 0.85, surfaces: ['#06090e'] });
         const preds = toolPredictions.filter(
           (t) => formatToolDisplayName(t.tool_name) === toolName
         );
@@ -296,7 +303,7 @@ const ToolEvidenceTrack: React.FC<ToolEvidenceTrackProps> = React.memo(
                       x={px1 + pw / 2}
                       y={ty + barHeight / 2 + 4}
                       textAnchor="middle"
-                      className="fill-white font-mono text-xs font-semibold pointer-events-none"
+                      className={`font-mono text-xs font-semibold pointer-events-none ${INK_FILL_CLASS[toolInkLight]} ${DARK_INK_FILL_CLASS[toolInkDark]}`}
                     >
                       {p.raw_class}
                     </text>
@@ -645,7 +652,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
             <span className="font-mono text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 [overflow-wrap:anywhere]">
               {bgc.consolidated_id}
             </span>
-            <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border border-cyan-500/20">
+            <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-cyan-500/10 text-cyan-700 dark:text-cyan-400 border border-cyan-500/20">
               {bgc.consensus_class}
             </span>
           </div>
@@ -802,7 +809,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
                       x={(cx1 + cx2) / 2}
                       y={consensusTrackY - 30}
                       textAnchor="middle"
-                      className="fill-rose-500 dark:fill-rose-400 font-mono text-xs font-bold"
+                      className="fill-rose-700 dark:fill-rose-400 font-mono text-xs font-bold"
                     >
                       CASSIS Co-regulated Island [
                       {formatBp(bgc.cassis_boundaries[1] - bgc.cassis_boundaries[0])}]
@@ -874,7 +881,8 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
                   fontSize="12.33"
                   fontWeight={isSel || isHov ? '800' : '700'}
                   fontFamily="'JetBrains Mono', Menlo, monospace"
-                  className="fill-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]"
+                  fill={role.text}
+                  className={role.text === INK_LIGHT ? 'drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]' : undefined}
                   textLength={needsCompress ? availableWidth : undefined}
                   lengthAdjust="spacingAndGlyphs"
                 >
@@ -952,12 +960,15 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
             }}
           >
             <div className="flex items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-2 mb-2">
-              <span className="font-mono font-bold text-cyan-600 dark:text-cyan-300 text-sm">
+              <span className="font-mono font-bold text-cyan-700 dark:text-cyan-300 text-sm">
                 {hoveredGene.gene_name || hoveredGene.locus_tag}
               </span>
               <span
-                className="px-2 py-0.5 rounded text-xs font-semibold text-white shadow-xs"
-                style={{ backgroundColor: getGeneRoleColor(hoveredGene).bg }}
+                className="px-2 py-0.5 rounded text-xs font-semibold shadow-xs"
+                style={{
+                  backgroundColor: getGeneRoleColor(hoveredGene).bg,
+                  color: getGeneRoleColor(hoveredGene).text,
+                }}
               >
                 {getGeneRoleColor(hoveredGene).label}
               </span>
@@ -978,7 +989,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
               {hoveredGene.ec_numbers && hoveredGene.ec_numbers.length > 0 && (
                 <div>
                   <span className="text-slate-500 dark:text-slate-400 font-medium">EC Number: </span>
-                  <span className="text-emerald-600 dark:text-emerald-400 font-mono font-medium">
+                  <span className="text-emerald-700 dark:text-emerald-400 font-mono font-medium">
                     {hoveredGene.ec_numbers.join(', ')}
                   </span>
                 </div>
@@ -994,7 +1005,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
               {hoveredGene.cazyme && hoveredGene.cazyme.length > 0 && (
                 <div>
                   <span className="text-slate-500 dark:text-slate-400 font-medium">CAZyme: </span>
-                  <span className="text-amber-600 dark:text-amber-400 font-mono font-medium">
+                  <span className="text-amber-700 dark:text-amber-400 font-mono font-medium">
                     {hoveredGene.cazyme.join(', ')}
                   </span>
                 </div>
@@ -1002,7 +1013,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
               {hoveredGene.secreted && hoveredGene.secreted.length > 0 && (
                 <div>
                   <span className="text-slate-500 dark:text-slate-400 font-medium">Secreted: </span>
-                  <span className="text-pink-600 dark:text-pink-400 font-mono">
+                  <span className="text-pink-700 dark:text-pink-400 font-mono">
                     {hoveredGene.secreted.join(', ')}
                   </span>
                 </div>

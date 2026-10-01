@@ -88,7 +88,7 @@ export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = (
       {/* Header with Title, Status & Actions */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
         <div className="flex items-center gap-2.5">
-          <div className="p-2 rounded-xl bg-cyan-50 dark:bg-cyan-950/50 border border-cyan-200 dark:border-cyan-800 text-cyan-600 dark:text-cyan-400">
+          <div className="p-2 rounded-xl bg-cyan-50 dark:bg-cyan-950/50 border border-cyan-200 dark:border-cyan-800 text-cyan-700 dark:text-cyan-400">
             <Atom className="w-5 h-5" />
           </div>
           <div>
@@ -163,11 +163,11 @@ export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = (
         ) : smiles ? (
           /* Visual SMILES Structure Card when pre-rendered SVG is not available */
           <div className="w-full max-w-lg p-6 rounded-2xl bg-gradient-to-br from-slate-50 to-cyan-50/30 dark:from-dark-950 dark:to-cyan-950/20 border border-slate-200 dark:border-slate-800 text-center">
-            <Atom className="w-16 h-16 text-cyan-500/80 dark:text-cyan-400 mx-auto mb-3" />
+            <Atom className="w-16 h-16 text-cyan-700/80 dark:text-cyan-400 mx-auto mb-3" />
             <div className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
               Synthesized SMILES Representation
             </div>
-            <code className="text-xs sm:text-sm font-mono text-cyan-600 dark:text-cyan-300 bg-white dark:bg-dark-900 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 block break-all font-bold">
+            <code className="text-xs sm:text-sm font-mono text-cyan-700 dark:text-cyan-300 bg-white dark:bg-dark-900 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 block break-all font-bold">
               {currentSmiles}
             </code>
             <div className="text-xs text-slate-600 dark:text-slate-400 mt-2">
@@ -184,7 +184,7 @@ export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = (
       {/* Isomer & Candidate Selector (if cyclic isomers exist) */}
       {allIsomers.length > 1 && (
         <div className="flex items-center gap-2 mb-4 p-2.5 rounded-xl bg-slate-50 dark:bg-dark-950/70 border border-slate-200 dark:border-slate-800 text-xs">
-          <GitBranch className="w-4 h-4 text-cyan-500 shrink-0" />
+          <GitBranch className="w-4 h-4 text-cyan-600 dark:text-cyan-500 shrink-0" />
           <span className="font-semibold text-slate-700 dark:text-slate-300">
             Synthesized Isomers ({allIsomers.length}):
           </span>
@@ -251,7 +251,7 @@ export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = (
 
         <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200/60 dark:border-slate-800/60">
           <div className="text-slate-500 dark:text-slate-400 font-medium">BGC-MAP Match</div>
-          <div className="text-cyan-600 dark:text-cyan-400 font-bold text-sm mt-0.5 font-mono">
+          <div className="text-cyan-700 dark:text-cyan-400 font-bold text-sm mt-0.5 font-mono">
             {prediction.bgc_map_match_score !== null && prediction.bgc_map_match_score !== undefined ? (
               `${(prediction.bgc_map_match_score * 100).toFixed(1)}%`
             ) : mapWithheld ? (

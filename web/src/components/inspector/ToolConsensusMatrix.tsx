@@ -107,7 +107,7 @@ export const ToolConsensusMatrix: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc })
                       </div>
                     )}
                   </td>
-                  <td className="py-3 font-mono text-cyan-600 dark:text-cyan-400 font-medium text-xs">
+                  <td className="py-3 font-mono text-cyan-700 dark:text-cyan-400 font-medium text-xs">
                     {formatBp(pSpan)}
                   </td>
                   <td className="py-3 pl-3 pr-3 text-xs align-top">

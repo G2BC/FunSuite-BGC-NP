@@ -144,7 +144,7 @@ export const TopHitsTable: React.FC<TopHitsTableProps> = ({ bgcs, onInspectBgc }
                         onInspectBgc(bgc.consolidated_id);
                       }}
                       aria-label={`Inspect candidate cluster ${bgc.consolidated_id}`}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30 font-medium transition-colors cursor-pointer text-xs focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-800 dark:text-cyan-300 border border-cyan-500/30 font-medium transition-colors cursor-pointer text-xs focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
                     >
                       <span>View</span>
                       <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />

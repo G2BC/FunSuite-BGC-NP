@@ -99,7 +99,7 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
 
                     {/* Locus & Domain ID */}
                     <td className="py-3 whitespace-nowrap">
-                      <div className="font-mono text-cyan-600 dark:text-cyan-300 font-bold">
+                      <div className="font-mono text-cyan-700 dark:text-cyan-300 font-bold">
                         {dom.locus_tag}
                       </div>
                       <div className="text-caption text-slate-600 dark:text-slate-400 font-mono truncate max-w-xs">
@@ -134,7 +134,7 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
                     {/* Signature Code */}
                     <td className="py-3 whitespace-nowrap">
                       {dom.signature_code ? (
-                        <code className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-dark-950 font-mono text-xs text-amber-600 dark:text-amber-400 border border-slate-200 dark:border-slate-800">
+                        <code className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-dark-950 font-mono text-xs text-amber-700 dark:text-amber-400 border border-slate-200 dark:border-slate-800">
                           {dom.signature_code}
                         </code>
                       ) : (
@@ -181,7 +181,7 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
                             >
                               <span className="font-semibold">{alt.substrate}</span>
                               {(alt.confidence !== undefined || alt.probability !== undefined) && (
-                                <span className="text-cyan-600 dark:text-cyan-400 font-bold">
+                                <span className="text-cyan-700 dark:text-cyan-400 font-bold">
                                   ({(((alt.confidence ?? alt.probability ?? 0) > 1 ? 1 : (alt.confidence ?? alt.probability ?? 0)) * 100).toFixed(0)}%)
                                 </span>
                               )}

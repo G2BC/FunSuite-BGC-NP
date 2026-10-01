@@ -43,7 +43,7 @@ export const FacetedFilters: React.FC = () => {
             Faceted Explorer Filters
           </h3>
           <span className="text-xs text-slate-500 dark:text-slate-400 font-mono">
-            (Showing <span className="text-cyan-600 dark:text-cyan-400 font-bold">{filteredBgcs.length}</span> of{' '}
+            (Showing <span className="text-cyan-700 dark:text-cyan-400 font-bold">{filteredBgcs.length}</span> of{' '}
             <span className="text-slate-700 dark:text-slate-300 font-bold">{bgcs.length}</span> BGCs)
           </span>
         </div>
@@ -52,7 +52,7 @@ export const FacetedFilters: React.FC = () => {
           <button
             type="button"
             onClick={resetFilters}
-            className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400 hover:text-cyan-600 dark:hover:text-cyan-300 transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500 rounded-md px-1"
+            className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400 hover:text-cyan-700 dark:hover:text-cyan-300 transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500 rounded-md px-1"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Reset Filters</span>
@@ -140,7 +140,7 @@ export const FacetedFilters: React.FC = () => {
             aria-label="Minimum MIBiG hit score percentage"
             className="w-32 accent-cyan-500 cursor-pointer"
           />
-          <span className="font-mono text-cyan-600 dark:text-cyan-400 font-bold w-12 text-right">
+          <span className="font-mono text-cyan-700 dark:text-cyan-400 font-bold w-12 text-right">
             {minSimilarity}%
           </span>
         </div>

@@ -44,7 +44,7 @@ export const ChemicalDiscoveryCockpit: React.FC<ChemicalDiscoveryCockpitProps> =
       {/* Tractability Gate Executive Callout */}
       {isBypassed && (
         <div className="p-4 rounded-2xl border border-amber-200 dark:border-amber-800/80 bg-amber-50/50 dark:bg-amber-950/20 flex items-start gap-3">
-          <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+          <AlertTriangle className="w-5 h-5 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
           <div className="text-xs text-amber-800 dark:text-amber-200 leading-relaxed">
             <span className="font-bold text-sm block mb-0.5">
               Tractability Gate: Bypassed Non-Collinear Pathway

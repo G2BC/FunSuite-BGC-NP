@@ -258,7 +258,7 @@ export const HelpPage: React.FC = () => {
                   className="w-full px-6 py-4 flex items-center justify-between text-left hover:bg-slate-50 dark:hover:bg-dark-850/60 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
                 >
                   <div className="flex items-center gap-3">
-                    <div className="p-2 rounded-xl bg-slate-100 dark:bg-dark-950 border border-slate-200 dark:border-slate-800 text-cyan-600 dark:text-cyan-400">
+                    <div className="p-2 rounded-xl bg-slate-100 dark:bg-dark-950 border border-slate-200 dark:border-slate-800 text-cyan-700 dark:text-cyan-400">
                       <Icon className="w-5 h-5" aria-hidden="true" />
                     </div>
                     <span className="font-bold text-sm sm:text-base text-slate-900 dark:text-slate-100">{sec.title}</span>

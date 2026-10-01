@@ -218,7 +218,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                     }`}
                   >
                     {/* Locus Tag */}
-                    <td className="py-3 pl-2 font-mono font-semibold text-cyan-600 dark:text-cyan-300 whitespace-nowrap text-xs">
+                    <td className="py-3 pl-2 font-mono font-semibold text-cyan-700 dark:text-cyan-300 whitespace-nowrap text-xs">
                       <div>{gene.gene_name || gene.locus_tag}</div>
                       {gene.gene_name && (
                         <div className="text-xs text-slate-600 dark:text-slate-400 font-normal">{gene.locus_tag}</div>
@@ -228,8 +228,8 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                     {/* Role */}
                     <td className="py-3 whitespace-nowrap">
                       <span
-                        className="px-2.5 py-0.5 rounded-md text-xs font-semibold text-white inline-block shadow-xs"
-                        style={{ backgroundColor: role.bg }}
+                        className="px-2.5 py-0.5 rounded-md text-xs font-semibold inline-block shadow-xs"
+                        style={{ backgroundColor: role.bg, color: role.text }}
                       >
                         {role.label}
                       </span>
@@ -251,8 +251,8 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                         gene.kegg,
                         `${gene.locus_tag}_kegg`,
                         (k) => `https://www.genome.jp/entry/${k}`,
-                        'bg-teal-500/15 text-teal-700 dark:text-teal-300 border-teal-500/30 hover:bg-teal-500/30',
-                        'bg-teal-500/20 text-teal-700 dark:text-teal-300 border-teal-500/40 hover:bg-teal-500/35',
+                        'bg-teal-500/15 text-teal-800 dark:text-teal-300 border-teal-500/30 hover:bg-teal-500/30',
+                        'bg-teal-500/20 text-teal-800 dark:text-teal-300 border-teal-500/40 hover:bg-teal-500/35',
                         'View in KEGG:',
                         undefined,
                         1
@@ -270,8 +270,8 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                               gene.eggnog,
                               `${gene.locus_tag}_eggnog`,
                               (e) => `https://www.uniprot.org/uniprotkb?query=${e}`,
-                              'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30 hover:bg-sky-500/30',
-                              'bg-sky-500/20 text-sky-700 dark:text-sky-300 border-sky-500/40 hover:bg-sky-500/35',
+                              'bg-sky-500/15 text-sky-800 dark:text-sky-300 border-sky-500/30 hover:bg-sky-500/30',
+                              'bg-sky-500/20 text-sky-800 dark:text-sky-300 border-sky-500/40 hover:bg-sky-500/35',
                               'View in UniProt:',
                               (e) => `EggNog:${e}`,
                               1
@@ -283,7 +283,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                               `${gene.locus_tag}_busco`,
                               (b) => `https://www.orthodb.org/?query=${b}`,
                               'bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/30 hover:bg-blue-500/30',
-                              'bg-blue-500/20 text-blue-700 dark:text-blue-300 border-blue-500/40 hover:bg-blue-500/35',
+                              'bg-blue-500/20 text-blue-800 dark:text-blue-300 border-blue-500/40 hover:bg-blue-500/35',
                               'View in OrthoDB:',
                               (b) => `BUSCO:${b}`,
                               1
@@ -300,7 +300,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                         `${gene.locus_tag}_go`,
                         (raw) => `https://amigo.geneontology.org/amigo/medial_search?q=${encodeURIComponent(getGoId(raw))}`,
                         'bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/30 hover:bg-blue-500/30',
-                        'bg-blue-500/20 text-blue-700 dark:text-blue-300 border-blue-500/40 hover:bg-blue-500/35',
+                        'bg-blue-500/20 text-blue-800 dark:text-blue-300 border-blue-500/40 hover:bg-blue-500/35',
                         'View in AmiGO 2:',
                         (raw) => getGoId(raw),
                         1
@@ -314,7 +314,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                         `${gene.locus_tag}_pfam`,
                         (p) => `https://www.ebi.ac.uk/interpro/entry/pfam/${p}`,
                         'bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/30 hover:bg-purple-500/30',
-                        'bg-purple-500/20 text-purple-700 dark:text-purple-300 border-purple-500/40 hover:bg-purple-500/35',
+                        'bg-purple-500/20 text-purple-800 dark:text-purple-300 border-purple-500/40 hover:bg-purple-500/35',
                         'View in InterPro/Pfam:',
                         undefined,
                         1
@@ -365,7 +365,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                             target="_blank"
                             rel="noreferrer"
                             onClick={(e) => e.stopPropagation()}
-                            className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/30 transition-colors"
+                            className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/30 transition-colors"
                             title={`EC: ${gene.ec_numbers.join(', ')}`}
                           >
                             EC:{gene.ec_numbers[0]}
@@ -379,7 +379,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                             target="_blank"
                             rel="noreferrer"
                             onClick={(e) => e.stopPropagation()}
-                            className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 hover:bg-amber-500/30 transition-colors"
+                            className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30 hover:bg-amber-500/30 transition-colors"
                             title={`View ${gene.cazyme[0]} in CAZy`}
                           >
                             CAZy:{gene.cazyme[0]}
@@ -419,11 +419,14 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                 <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
                   <span>{selectedGene.locus_tag}</span>
                   {selectedGene.gene_name && (
-                    <span className="text-cyan-600 dark:text-cyan-300 font-normal">({selectedGene.gene_name})</span>
+                    <span className="text-cyan-700 dark:text-cyan-300 font-normal">({selectedGene.gene_name})</span>
                   )}
                   <span
-                    className="px-2 py-0.5 rounded-full text-xs font-semibold text-white shadow-xs"
-                    style={{ backgroundColor: getGeneRoleColor(selectedGene).bg }}
+                    className="px-2 py-0.5 rounded-full text-xs font-semibold shadow-xs"
+                    style={{
+                      backgroundColor: getGeneRoleColor(selectedGene).bg,
+                      color: getGeneRoleColor(selectedGene).text,
+                    }}
                   >
                     {getGeneRoleColor(selectedGene).label}
                   </span>
@@ -444,7 +447,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
             {/* Column 1: Functional Pathways (KEGG, EggNOG / UniProt) */}
             <div className="space-y-3 p-3.5 rounded-xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-slate-800">
               <div className="font-semibold text-slate-900 dark:text-slate-200 flex items-center gap-1.5">
-                <Database className="w-3.5 h-3.5 text-teal-500" />
+                <Database className="w-3.5 h-3.5 text-teal-600 dark:text-teal-500" />
                 <span>Pathway & Orthology Databases</span>
               </div>
 
@@ -461,7 +464,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                         href={`https://www.genome.jp/entry/${k}`}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-teal-500/15 text-teal-700 dark:text-teal-300 border border-teal-500/30 hover:bg-teal-500/25 transition-colors font-mono font-bold text-xs"
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-teal-500/15 text-teal-800 dark:text-teal-300 border border-teal-500/30 hover:bg-teal-500/25 transition-colors font-mono font-bold text-xs"
                       >
                         <span>KEGG:{k}</span>
                         <ExternalLink className="w-3 h-3" />
@@ -536,7 +539,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                         href={`https://enzyme.expasy.org/EC/${ec}`}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 transition-colors font-mono font-bold text-xs"
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 transition-colors font-mono font-bold text-xs"
                       >
                         <span>EC:{ec}</span>
                         <ExternalLink className="w-3 h-3" />
@@ -550,7 +553,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
             {/* Column 2: Structural & Transport Motifs (Secreted, TransMembrane) */}
             <div className="space-y-3 p-3.5 rounded-xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-slate-800">
               <div className="font-semibold text-slate-900 dark:text-slate-200 flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-pink-500" />
+                <Sparkles className="w-3.5 h-3.5 text-pink-600 dark:text-pink-500" />
                 <span>Structural & Transport Motifs</span>
               </div>
 

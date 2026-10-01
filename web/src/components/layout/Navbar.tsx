@@ -177,14 +177,14 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
             <button
               type="button"
               onClick={toggleTheme}
-              className="p-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-800 hover:bg-slate-100 dark:hover:bg-dark-750 text-slate-700 dark:text-slate-300 hover:text-amber-500 dark:hover:text-amber-400 transition-colors shadow-xs cursor-pointer min-w-[36px] min-h-[36px] flex items-center justify-center focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
+              className="p-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-800 hover:bg-slate-100 dark:hover:bg-dark-750 text-slate-700 dark:text-slate-300 hover:text-amber-700 dark:hover:text-amber-400 transition-colors shadow-xs cursor-pointer min-w-[36px] min-h-[36px] flex items-center justify-center focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
               title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
               aria-label={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
             >
               {theme === 'dark' ? (
-                <Sun className="w-4 h-4 text-amber-400 animate-spin-slow" aria-hidden="true" />
+                <Sun className="w-4 h-4 text-amber-700 dark:text-amber-400 animate-spin-slow" aria-hidden="true" />
               ) : (
-                <Moon className="w-4 h-4 text-indigo-600" aria-hidden="true" />
+                <Moon className="w-4 h-4 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
               )}
             </button>
           </div>

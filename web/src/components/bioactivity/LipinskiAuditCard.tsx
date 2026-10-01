@@ -48,15 +48,15 @@ export const LipinskiAuditCard: React.FC<LipinskiAuditCardProps> = ({ bioactivit
 
   // QED Rating
   let qedRating = 'Low Drug-likeness';
-  let qedColor = 'text-amber-500';
+  let qedColor = 'text-amber-700 dark:text-amber-500';
   let qedRing = '#f59e0b';
   if (qed !== null && qed !== undefined && qed >= 0.67) {
     qedRating = 'Desirable Drug-likeness';
-    qedColor = 'text-emerald-500';
+    qedColor = 'text-emerald-700 dark:text-emerald-500';
     qedRing = '#10b981';
   } else if (qed !== null && qed !== undefined && qed >= 0.49) {
     qedRating = 'Acceptable Drug-likeness';
-    qedColor = 'text-cyan-500';
+    qedColor = 'text-cyan-700 dark:text-cyan-500';
     qedRing = '#06b6d4';
   }
 
@@ -147,7 +147,7 @@ export const LipinskiAuditCard: React.FC<LipinskiAuditCardProps> = ({ bioactivit
                 {r.pass === null ? (
                   <MinusCircle className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
                 ) : r.pass ? (
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-500 shrink-0" />
                 ) : (
                   <XCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
                 )}
