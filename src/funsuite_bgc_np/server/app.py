@@ -180,6 +180,69 @@ def extract_tar_gz(archive: Path, dest: Path) -> None:
         t.extractall(dest, members=members, filter="data")
 
 
+#: The notice a results ZIP carries when some entries of the sample could not be archived (T138).
+MISSING_ENTRIES_NAME = "MISSING.txt"
+
+
+def zip_results_tree(zf: zipfile.ZipFile, sample_dir: Path, arc_root: str) -> list[str]:
+    """Add every file under ``sample_dir`` to ``zf`` as ``<arc_root>/<path relative to it>``.
+
+    A link is archived through its target, a link to a directory included: ``os.walk`` lists it
+    with the directories and does not enter it, so it dropped out of the ZIP without a word
+    (f-BGM's ``putative_BGC_detail``, T138). What the walk cannot reach does not stop the
+    archive: it is returned, one line per entry, for the caller to report. That is a link to
+    nothing (an absolute link in a tree that was copied or moved, which made ``zf.write`` raise), a
+    link back to a directory that contains it (followed once, never in a circle), and an entry
+    or a directory the server cannot stat or list (``os.walk`` skipped these silently). A file
+    that exists and cannot be read still raises, as before. Empty directories are not archived.
+    """
+    unarchived: list[str] = []
+
+    def add(directory: Path, walking: frozenset[Path]) -> None:
+        walking = walking | {directory.resolve()}
+        try:
+            names = sorted(os.listdir(directory))
+        except OSError as err:
+            where = directory.relative_to(sample_dir).as_posix()
+            unarchived.append(f"{where} (directory cannot be listed: {err.strerror or type(err).__name__})")
+            return
+        for name in names:
+            path = directory / name
+            relative = path.relative_to(sample_dir).as_posix()
+            try:
+                if path.is_dir():
+                    kind = "loop" if path.resolve() in walking else "directory"
+                else:
+                    kind = "file" if path.exists() else "nothing"
+                target = os.readlink(path) if kind == "nothing" and path.is_symlink() else None
+            except OSError as err:
+                unarchived.append(f"{relative} (cannot be examined: {err.strerror or type(err).__name__})")
+                continue
+            if kind == "directory":
+                add(path, walking)
+            elif kind == "file":
+                zf.write(path, arcname=str(Path(arc_root) / relative))
+            elif kind == "loop":
+                unarchived.append(f"{relative} (a link to a directory that contains it; not followed)")
+            else:
+                unarchived.append(f"{relative}{f' -> {target}' if target else ''} (a link to nothing)")
+
+    add(sample_dir, frozenset())
+    return unarchived
+
+
+def missing_entries_notice(sample: str, unarchived: list[str]) -> str:
+    """Text of the ``MISSING.txt`` of a results ZIP that could not hold every entry."""
+    count = f"{len(unarchived)} entr{'y' if len(unarchived) == 1 else 'ies'}"
+    return (
+        f"{count} of results/{sample} could not be archived, so they are not in this ZIP:\n\n"
+        + "\n".join(f"  {line}" for line in unarchived)
+        + "\n\nA link to nothing is usually a link written with an absolute path (f-BGM's "
+        "putative_BGC.csv and putative_BGC_detail before T138) in a tree that was copied or moved "
+        "afterwards; the README's 'Moving or copying a results tree' gives the repair.\n"
+    )
+
+
 def is_loopback_host(host: str) -> bool:
     """Whether ``host`` (a name or an address, IPv6 with or without brackets) is this machine."""
     name = host.strip().strip("[]").lower()
@@ -1163,11 +1226,16 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
         # Build in-memory zip archive containing results and logs
         zip_buffer = io.BytesIO()
         with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zf:
-            for root, _, files in os.walk(sample_dir):
-                for file in sorted(files):
-                    full_p = Path(root) / file
-                    rel_p = full_p.relative_to(sample_dir)
-                    zf.write(full_p, arcname=str(Path(safe_sample) / rel_p))
+            unarchived = zip_results_tree(zf, sample_dir, safe_sample)
+            if unarchived:
+                # Said in the archive and in the server log, never a failed download (T138).
+                logger.warning(
+                    "Download of sample '%s': %d entries could not be archived: %s",
+                    safe_sample,
+                    len(unarchived),
+                    "; ".join(unarchived),
+                )
+                zf.writestr(f"{safe_sample}/{MISSING_ENTRIES_NAME}", missing_entries_notice(safe_sample, unarchived))
 
             # Ensure execution log is packaged inside the zip
             job = self.job_manager.get_job(job_id) if job_id else None

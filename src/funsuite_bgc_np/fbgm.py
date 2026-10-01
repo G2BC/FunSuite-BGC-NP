@@ -604,7 +604,13 @@ def _upstream_exception(text: str) -> str | None:
 
 
 def _link_latest_result(sample_output: Path, run_dir: Path) -> None:
-    """Point ``putative_BGC.csv`` and ``putative_BGC_detail`` at the sample root to run_dir."""
+    """Point ``putative_BGC.csv`` and ``putative_BGC_detail`` at the sample root to run_dir.
+
+    The links are relative (``prediction_result/<stamp>/putative_BGC.csv``), so a copied, moved or
+    zipped results tree keeps them working (T138): an absolute target pointed into the tree where
+    the run was made and dangled everywhere else. Where a link cannot be made the file or the
+    directory is copied instead.
+    """
     for name in (FBGM_CSV_NAME, "putative_BGC_detail"):
         source = run_dir / name
         top = sample_output / name
@@ -615,7 +621,7 @@ def _link_latest_result(sample_output: Path, run_dir: Path) -> None:
         if not source.exists():
             continue
         try:
-            top.symlink_to(source)
+            top.symlink_to(os.path.relpath(source, top.parent), target_is_directory=source.is_dir())
         except OSError:
             if source.is_dir():
                 shutil.copytree(source, top)

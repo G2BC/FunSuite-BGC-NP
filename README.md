@@ -209,7 +209,7 @@ results/
      │       └── ...
      ├── antismash/             # antiSMASH interactive HTML and .region*.gbk records
      ├── corefinder/            # funsuite corefinder / the corefinder_annotation rule: CoreFinder labels of the antiSMASH regions (or genome) + TSV/JSON summaries; consolidation reads its gene roles only (annotations, never candidate BGCs, and only while its run record matches the current antiSMASH regions; T108) and never writes it
-     ├── fbgm/                  # f-BGM runs in prediction_result/<unix time>/ (putative_BGC.csv, putative_BGC_detail/), newest linked at the root, fbgm_manifest.json
+     ├── fbgm/                  # f-BGM runs in prediction_result/<unix time>/ (putative_BGC.csv, putative_BGC_detail/), newest linked at the root by relative links (T138), fbgm_manifest.json
      ├── funbgcex/              # FunBGCeX allBGCs.csv and cluster GenBanks
      ├── smips/                 # SMIPS: proteins.fasta + annotation.tsv (inputs), proteins.fasta.tsv (InterProScan), the two smips.pl tables, <sample>_smips_anchors.txt, <sample>_smips_runs.json
      ├── cassis/                # CASSIS: annotation.tsv + genome.fasta (cassis.pl inputs), PROMOTERS/ and <anchor>/{meme,fimo,CLUSTER}/ (written by cassis.pl), <sample>_cassis_runs.json
@@ -229,6 +229,29 @@ All 8 Step 1 tools automatically detect if complete results already exist in `re
 • Reused completed f-BGM output: /path/to/results/NC_007194.1/fbgm
 ```
 This guarantees fast, idempotent reruns across the entire suite. CoreFinder reuses a completed run only when its `<sample>_corefinder_summary.json` records the same run (the GenBank files read, by name and SHA-256, and the BGC-Finder, classifier and ESM-2 revisions); otherwise it says why (`Not reusing the CoreFinder run in …: its run differs in inputs …`) and runs again (T105). The consolidation reuses a BiG-SCAPE or CoreFinder run the same way, only from its record, never from file names.
+
+### Moving or copying a results tree
+
+A `results/<sample>/` directory can be copied (`cp -a`, `rsync -a`, `tar`), moved, zipped, or served from another location (`funsuite view <other results directory>`): the web app reads the files inside the tree and nothing else. Since T138 f-BGM's two root entries, `fbgm/putative_BGC.csv` and `fbgm/putative_BGC_detail`, are **relative** links (`prediction_result/<unix time>/putative_BGC.csv`), so they still resolve after the tree moves; an absolute link pointed into the tree where the run was made and dangled everywhere else. The consolidation does not read these two links (it takes the newest `prediction_result/<unix time>/putative_BGC.csv` itself), so a dangling one never changed a result.
+
+The path strings inside the reports are of two kinds (the field-by-field lists are in `docs/data_dictionary.md`, *Path fields*):
+
+- **Pointers to a file inside the tree** (the RAIChU SVG paths of `structures/step2_predictions.json` and of every `structure_prediction` in `consolidated/fungi_bgc_consolidated.json`, the `*_tsv_path` fields and `metadata.source_file` of the Step 2-4 reports, `metadata.bigscape.output_dir`, `reused_from` of `<sample>_mibig_blast.json`, `source_genbank` of the CoreFinder summary): absolute, as written. They are left absolute on purpose: the web app displays nothing through them (it takes a diagram's text from the recorded path only when that file exists and otherwise finds it by BGC id in `structures/raichu/`; a copy read while the original still exists at the recorded path therefore shows the same diagram), and changing them would change the data contract for no display benefit.
+- **Provenance** (what ran, where): the `command` lists of the f-BGM, FunBGCeX, CASSIS and SMIPS manifests, the `*_script` and `interproscan_install` entries of `tool_version`, starfish's `toolkit.bin` and `tool_version.executables`, `search.database_dir`, CoreFinder's `model_dir`, the Stachelhaus-NN table path. They record the machine the tool ran on and stay as they were.
+
+What compares an absolute string is a reuse check, and it fails safe, by recomputing. **CoreFinder** reuses a run only when its summary's `run` record has the same `model_dir` (the classifier directory under the checkout's `third_party/corefinder/model/`) as the run about to be made, and **BiG-SCAPE** puts the path of the `Pfam-A.hmm` it reads in its cache key. A tree opened by a checkout whose `third_party/` lies elsewhere (another machine, another clone) therefore has both re-run: CoreFinder says why (`Not reusing the CoreFinder run in …: its run differs in model_dir`) and takes about 14 minutes for six regions, BiG-SCAPE seconds. The same checkout, at the same path, reuses both. Default asset roots are resolved paths (T138, like `FUNSUITE_<TOOL>_DIR`): a checkout and its git worktree, or a `third_party/` that is a link to a bigger disk, record the real path, so they agree with each other; a tree made before T138 through such a link recorded the link's path and is recomputed once.
+
+The ZIP of `GET /api/results/download` (the web app's download button) archives a link through its target, a link to a directory included, and never fails on a link that points nowhere: that entry is left out and named in a `MISSING.txt` inside the ZIP (and in the server log). The one other absolute link a run leaves is `corefinder/.staged_inputs/<stem>.gbk`, made only when CoreFinder's input is a `.gbff` / `.genbank` file: it points at the input genome, is not a result, and is named in `MISSING.txt` once the tree has moved.
+
+**Repair a tree written before T138** (absolute f-BGM links, now dangling after a copy; nothing else needs repair), from `results/<sample>/fbgm/`:
+
+```bash
+cd results/<sample>/fbgm
+RUN=$(jq -r .run_dir fbgm_manifest.json)        # prediction_result/<unix time>
+ln -sfn "$RUN/putative_BGC.csv" putative_BGC.csv
+ln -sfn "$RUN/putative_BGC_detail" putative_BGC_detail
+ls -l putative_BGC.csv putative_BGC_detail      # both relative now
+```
 
 ## Installation & Automated Setup
 

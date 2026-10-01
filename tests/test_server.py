@@ -399,6 +399,48 @@ class TestServerEndpoints:
             urllib.request.urlopen(f"{base_url}/api/results/download?sample=does_not_exist")
         assert exc_info.value.code == 404
 
+    def test_download_zip_survives_a_dangling_link_and_carries_a_directory_link(self, server):
+        """A tree moved after f-BGM wrote absolute links answered 500 (T138): the ZIP is served, holds
+        what the links reach and says what they do not."""
+        base_url, _, _, results_dir = server
+        fbgm = results_dir / "S2" / "fbgm"
+        run = fbgm / "prediction_result" / "1790000000"
+        (run / "putative_BGC_detail").mkdir(parents=True)
+        (run / "putative_BGC.csv").write_text("csv\n", encoding="utf-8")
+        (run / "putative_BGC_detail" / "BGC_1.txt").write_text("detail\n", encoding="utf-8")
+        (fbgm / "ok.txt").write_text("ok\n", encoding="utf-8")
+        (fbgm / "putative_BGC_detail").symlink_to(
+            "prediction_result/1790000000/putative_BGC_detail", target_is_directory=True
+        )
+        (fbgm / "putative_BGC.csv").symlink_to("/nonexistent/old-tree/putative_BGC.csv")
+
+        with urllib.request.urlopen(f"{base_url}/api/results/download?sample=S2") as resp:
+            assert resp.status == 200
+            assert resp.headers["Content-Type"] == "application/zip"
+            with zipfile.ZipFile(io.BytesIO(resp.read())) as zf:
+                names = set(zf.namelist())
+                assert zf.testzip() is None
+                assert zf.read("S2/fbgm/putative_BGC_detail/BGC_1.txt") == b"detail\n"
+                notice = zf.read("S2/MISSING.txt").decode("utf-8")
+        assert {
+            "S2/fbgm/ok.txt",
+            "S2/fbgm/prediction_result/1790000000/putative_BGC.csv",
+            "S2/fbgm/prediction_result/1790000000/putative_BGC_detail/BGC_1.txt",
+            "S2/fbgm/putative_BGC_detail/BGC_1.txt",
+            "S2/MISSING.txt",
+        } <= names
+        assert "S2/fbgm/putative_BGC.csv" not in names
+        assert "fbgm/putative_BGC.csv -> /nonexistent/old-tree/putative_BGC.csv (a link to nothing)" in notice
+        assert "1 entry of results/S2" in notice
+
+    def test_download_zip_of_an_intact_tree_has_no_notice(self, server):
+        base_url, _, _, results_dir = server
+        (results_dir / "S3").mkdir()
+        (results_dir / "S3" / "a.txt").write_text("a\n", encoding="utf-8")
+        with urllib.request.urlopen(f"{base_url}/api/results/download?sample=S3") as resp:
+            with zipfile.ZipFile(io.BytesIO(resp.read())) as zf:
+                assert zf.namelist() == ["S3/a.txt"]
+
     def test_upload_rejects_json(self, server):
         base_url, _, _, _ = server
         boundary = "----WebKitFormBoundaryTest123"
@@ -1438,6 +1480,89 @@ class TestServerSecurity:
             status, data, _ = _send(url)
             assert status == 404 and "No results directory" in data["error"], sample
         assert _send(f"{base_url}/api/results/download?sample=S1")[0] == 200
+
+
+def _zip_of(sample: Path, arc_root: str = "S") -> tuple[dict[str, bytes], list[str]]:
+    from funsuite_bgc_np.server.app import zip_results_tree
+
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as zf:
+        unarchived = zip_results_tree(zf, sample, arc_root)
+    with zipfile.ZipFile(io.BytesIO(buffer.getvalue())) as zf:
+        return {name: zf.read(name) for name in zf.namelist()}, unarchived
+
+
+def test_zip_results_tree_follows_links_once_and_reports_what_it_cannot_reach(tmp_path) -> None:
+    sample = tmp_path / "S"
+    run = sample / "fbgm" / "prediction_result" / "1790000000"
+    (run / "putative_BGC_detail").mkdir(parents=True)
+    (run / "putative_BGC.csv").write_text("csv\n")
+    (run / "putative_BGC_detail" / "BGC_1.txt").write_text("detail\n")
+    fbgm = sample / "fbgm"
+    (fbgm / "putative_BGC.csv").symlink_to("prediction_result/1790000000/putative_BGC.csv")
+    (fbgm / "putative_BGC_detail").symlink_to(
+        "prediction_result/1790000000/putative_BGC_detail", target_is_directory=True
+    )
+    (fbgm / "gone.csv").symlink_to("/nonexistent/old-tree/gone.csv")
+    (fbgm / "itself").symlink_to("itself")  # ELOOP: neither a file nor a directory
+    (fbgm / "up").symlink_to("..", target_is_directory=True)  # the sample directory, which contains it
+
+    members, unarchived = _zip_of(sample)
+
+    assert members == {
+        "S/fbgm/putative_BGC.csv": b"csv\n",
+        "S/fbgm/putative_BGC_detail/BGC_1.txt": b"detail\n",
+        "S/fbgm/prediction_result/1790000000/putative_BGC.csv": b"csv\n",
+        "S/fbgm/prediction_result/1790000000/putative_BGC_detail/BGC_1.txt": b"detail\n",
+    }
+    assert unarchived == [
+        "fbgm/gone.csv -> /nonexistent/old-tree/gone.csv (a link to nothing)",
+        "fbgm/itself -> itself (a link to nothing)",
+        "fbgm/up (a link to a directory that contains it; not followed)",
+    ]
+
+
+def test_zip_results_tree_follows_a_link_to_a_directory_outside_the_sample(tmp_path) -> None:
+    (tmp_path / "bigger-disk").mkdir()
+    (tmp_path / "bigger-disk" / "x.txt").write_text("x\n")
+    sample = tmp_path / "S"
+    sample.mkdir()
+    (sample / "antismash").symlink_to(tmp_path / "bigger-disk", target_is_directory=True)
+    (tmp_path / "bigger-disk" / "back").symlink_to(sample, target_is_directory=True)  # a circle through the link
+
+    members, unarchived = _zip_of(sample)
+
+    assert members == {"S/antismash/x.txt": b"x\n"}
+    assert unarchived == ["antismash/back (a link to a directory that contains it; not followed)"]
+
+
+def test_zip_results_tree_reports_a_directory_it_cannot_list_and_still_raises_on_an_unreadable_file(
+    tmp_path, monkeypatch
+) -> None:
+    import os
+
+    sample = tmp_path / "S"
+    (sample / "locked").mkdir(parents=True)
+    (sample / "locked" / "hidden.txt").write_text("h\n")
+    (sample / "a.txt").write_text("a\n")
+    real_listdir = os.listdir
+
+    def listdir(path="."):
+        if Path(path).name == "locked":
+            raise PermissionError(13, "Permission denied")
+        return real_listdir(path)
+
+    monkeypatch.setattr(os, "listdir", listdir)
+    members, unarchived = _zip_of(sample)
+    assert members == {"S/a.txt": b"a\n"}
+    assert unarchived == ["locked (directory cannot be listed: Permission denied)"]
+
+    monkeypatch.undo()
+    (sample / "locked" / "hidden.txt").chmod(0)
+    if os.access(sample / "locked" / "hidden.txt", os.R_OK):  # root reads everything
+        return
+    with pytest.raises(PermissionError):
+        _zip_of(sample)
 
 
 def test_the_runner_refuses_a_sample_name_that_is_not_plain(tmp_path, monkeypatch) -> None:

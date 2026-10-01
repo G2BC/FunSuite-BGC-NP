@@ -1589,10 +1589,68 @@ def test_default_asset_roots_do_not_depend_on_the_working_directory(
     monkeypatch.delenv("FUNSUITE_COREFINDER_DIR", raising=False)
     monkeypatch.delenv("FUNSUITE_FBGM_DIR", raising=False)
 
+    # Resolved (T138): a checkout whose third_party/ is a link (a worktree) reports the real one.
     checkout = Path(tool_assets.__file__).resolve().parents[2]
-    assert tool_assets.third_party_dir() == checkout / "third_party"
-    assert corefinder_assets_dir() == checkout / "third_party" / "corefinder"
-    assert fbgm_assets_dir() == checkout / "third_party" / "fbgm"
+    third_party = (checkout / "third_party").resolve()
+    assert tool_assets.third_party_dir() == third_party
+    assert corefinder_assets_dir() == third_party / "corefinder"
+    assert fbgm_assets_dir() == third_party / "fbgm"
+
+
+def test_a_symlinked_default_base_gives_the_asset_root_of_its_real_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A default root is resolved like FUNSUITE_<TOOL>_DIR is (T138): InterProScan's Nextflow
+    pipeline failed in its containers (exit 127) when it was reached through a link."""
+    from funsuite_bgc_np import tool_assets
+    from funsuite_bgc_np.cassis import interproscan_dir, managed_interproscan_dir
+    from funsuite_bgc_np.corefinder import corefinder_assets_dir
+    from funsuite_bgc_np.mining import antismash_database_dir
+
+    real = tmp_path / "bigger-disk" / "third_party"
+    (real / "interproscan-6.0.2.2" / "pipeline").mkdir(parents=True)
+    (real / "corefinder").mkdir()
+    link = tmp_path / "checkout" / "third_party"
+    link.parent.mkdir()
+    link.symlink_to(real, target_is_directory=True)
+    # A link inside the base, and a base that does not exist yet: both resolve.
+    (tmp_path / "home" / ".funsuite").mkdir(parents=True)
+    (tmp_path / "elsewhere" / "icsbgc").mkdir(parents=True)
+    (tmp_path / "home" / ".funsuite" / "icsbgc").symlink_to(tmp_path / "elsewhere" / "icsbgc")
+    monkeypatch.setattr(tool_assets, "third_party_dir", lambda: link)
+    monkeypatch.setattr(tool_assets, "home_assets_dir", lambda: tmp_path / "home" / ".funsuite")
+    for variable in ("FUNSUITE_INTERPROSCAN_DIR", "FUNSUITE_COREFINDER_DIR", "FUNSUITE_ANTISMASH_DIR", "FUNSUITE_ICSBGC_DIR"):
+        monkeypatch.delenv(variable, raising=False)
+
+    assert interproscan_dir() == real / "interproscan-6.0.2.2"
+    assert managed_interproscan_dir() == real / "interproscan-6.0.2.2"
+    assert (interproscan_dir() / "pipeline").is_dir()
+    assert corefinder_assets_dir() == real / "corefinder"
+    assert antismash_database_dir() == real / "antismash" / "databases"  # absent: still the real place
+    assert tool_assets.tool_asset_root("icsbgc", tool_assets.HOME) == (tmp_path / "elsewhere" / "icsbgc")
+    for path in (interproscan_dir(), corefinder_assets_dir(), antismash_database_dir()):
+        assert path == path.resolve()
+
+    # An override is what it was: resolved, strict, and never replaced by the default.
+    named = tmp_path / "named" / "interproscan"
+    monkeypatch.setenv("FUNSUITE_INTERPROSCAN_DIR", str(named))
+    assert interproscan_dir() == named.resolve()
+    (tmp_path / "named-link").symlink_to(tmp_path / "named", target_is_directory=True)
+    monkeypatch.setenv("FUNSUITE_INTERPROSCAN_DIR", str(tmp_path / "named-link" / "interproscan"))
+    assert interproscan_dir() == named.resolve() == (tmp_path / "named").resolve() / "interproscan"
+
+
+def test_third_party_dir_resolves_a_linked_third_party_entry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """``third_party_dir`` resolved ``__file__`` only: a ``third_party`` link was returned as it is."""
+    from funsuite_bgc_np import tool_assets
+
+    checkout = tmp_path / "checkout"
+    (checkout / "src" / "funsuite_bgc_np").mkdir(parents=True)
+    (tmp_path / "real-third-party").mkdir()
+    (checkout / "third_party").symlink_to(tmp_path / "real-third-party", target_is_directory=True)
+    monkeypatch.setattr(tool_assets, "__file__", str(checkout / "src" / "funsuite_bgc_np" / "tool_assets.py"))
+
+    assert tool_assets.third_party_dir() == tmp_path / "real-third-party"
 
 
 def test_starfish_dir_override_is_the_only_profile_directory(

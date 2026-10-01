@@ -3,6 +3,8 @@
 import csv
 import hashlib
 import io
+import os
+import shutil
 import subprocess
 import zipfile
 from pathlib import Path
@@ -24,6 +26,7 @@ from funsuite_bgc_np.fbgm import (
     FBGMTool,
     _download_and_extract_figshare_zip,
     _find_augustus_config_path,
+    _link_latest_result,
     _patch_fbgm_compat,
     _pending_fbgm_patches,
     bootstrap_fbgm,
@@ -263,6 +266,54 @@ def test_run_fbgm_writes_manifest_and_links_newest_run(tmp_path: Path) -> None:
     assert manifest["figshare_md5"]["model.zip"] == "845fc143111f71503a3e7e3f8e2cc499"
     top = sample_out / "putative_BGC.csv"
     assert top.resolve() == (sample_out / "prediction_result" / "1790000000" / "putative_BGC.csv")
+    # Relative links (T138): a copied or moved tree keeps them working.
+    assert os.readlink(top) == "prediction_result/1790000000/putative_BGC.csv"
+    assert os.readlink(sample_out / "putative_BGC_detail") == "prediction_result/1790000000/putative_BGC_detail"
+
+
+def test_the_links_of_the_newest_run_are_relative_and_survive_moving_the_tree(tmp_path: Path) -> None:
+    sample = tmp_path / "a" / "fbgm"
+    old_run = write_run(sample, "1700000000", [ROW])
+    run = write_run(sample, "1790000000", [ROW, ROW])
+    (old_run / "putative_BGC_detail" / "old.txt").write_text("old\n")
+    (run / "putative_BGC_detail" / "BGC_1.txt").write_text("detail\n")
+
+    _link_latest_result(sample, old_run)
+    _link_latest_result(sample, run)  # a re-run replaces the links of the earlier one
+
+    for name, expected in (
+        ("putative_BGC.csv", "prediction_result/1790000000/putative_BGC.csv"),
+        ("putative_BGC_detail", "prediction_result/1790000000/putative_BGC_detail"),
+    ):
+        link = sample / name
+        assert link.is_symlink()
+        assert os.readlink(link) == expected and not os.path.isabs(os.readlink(link))
+    assert (sample / "putative_BGC_detail").is_dir()
+
+    (tmp_path / "a").rename(tmp_path / "b")  # the tree moves: the links do not dangle
+    moved = tmp_path / "b" / "fbgm"
+    assert moved.joinpath("putative_BGC.csv").read_text().count("\n") == 3
+    assert (moved / "putative_BGC_detail" / "BGC_1.txt").read_text() == "detail\n"
+    assert not (moved / "putative_BGC_detail" / "old.txt").exists()
+
+    copied = tmp_path / "copy"
+    shutil.copytree(tmp_path / "b", copied, symlinks=True)  # cp -a: links are kept as they are
+    assert (copied / "fbgm" / "putative_BGC.csv").read_text() == moved.joinpath("putative_BGC.csv").read_text()
+    assert os.readlink(copied / "fbgm" / "putative_BGC.csv") == "prediction_result/1790000000/putative_BGC.csv"
+
+
+def test_the_links_fall_back_to_copies_where_a_link_cannot_be_made(tmp_path: Path) -> None:
+    sample = tmp_path / "fbgm"
+    run = write_run(sample, "1790000000", [ROW])
+    (run / "putative_BGC_detail" / "BGC_1.txt").write_text("detail\n")
+
+    with patch.object(Path, "symlink_to", side_effect=OSError("symlinks are not allowed here")):
+        _link_latest_result(sample, run)
+
+    assert not (sample / "putative_BGC.csv").is_symlink()
+    assert (sample / "putative_BGC.csv").read_text() == (run / "putative_BGC.csv").read_text()
+    assert not (sample / "putative_BGC_detail").is_symlink()
+    assert (sample / "putative_BGC_detail" / "BGC_1.txt").read_text() == "detail\n"
 
 
 def test_run_fbgm_fails_when_upstream_swallowed_an_exception(tmp_path: Path) -> None:
