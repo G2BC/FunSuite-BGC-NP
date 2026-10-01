@@ -27,7 +27,7 @@ FunSuite-BGC-NP/
 │       ├── smips/            # Raw SMIPS anchor predictions
 │       ├── mibig_blast/      # funsuite mibig-blast / the mibig_blast rule: <sample_id>_mibig_blast.tsv/.json only, from the declared mining directories (--only)
 │       ├── consolidated/     # Step 1 Final consolidated consensus outputs
-│       │   ├── fungi_bgc_consolidated.json  # Primary database schema for FungiBGC-View (enriched with Steps 2–4)
+│       │   ├── fungi_bgc_consolidated.json  # Primary database schema for FungiBGC-View (Step 1; a web job also embeds Steps 2–4, the web server merges them in memory when it serves a sample)
 │       │   ├── fungi_bgc_consolidated.gbk   # Full multi-record GenBank with consensus annotations
 │       │   ├── fungi_bgc_consolidated.tsv   # Tabular summary for downstream statistical analysis
 │       │   ├── <sample_id>_mibig_blast.tsv/.json  # The MIBiG search behind the consolidated hits (searched here, or reused from mibig_blast/)

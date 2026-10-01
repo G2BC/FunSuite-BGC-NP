@@ -55,8 +55,8 @@ from .multipart import (
 from .pipeline_runner import (
     EnrichmentError,
     cached_launcher_tool_availability,
-    enrich_consolidated_json,
     launch_pipeline_async,
+    load_merged_dataset,
     plain_name,
 )
 
@@ -1212,12 +1212,16 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
         legacy flat ``fungi_bgc_consolidated.json``). Anything else returns ``None`` and the caller
         answers 404, so the UI can only ever show results that exist for the sample it asked for.
 
+        The Step 2-4 reports of the sample are merged into the dataset **in memory** and nothing is
+        written (T151): opening a sample leaves every file under ``<results_dir>/<sample_id>`` as it
+        was, so the dataset Snakemake's Steps 2-4 take as an input never looks newer than their
+        outputs, and a read-only results tree opens like any other.
+
         A dataset that exists and cannot be served is not a 404 (T116): ``SampleResultsError`` names
         the file and the reason and the caller answers 500, for a dataset that cannot be read and for
         a Step 2-4 report that exists and cannot be merged into it (serving the dataset without that
-        step would show the step as empty). A RAIChU diagram that cannot be read, or a merged
-        dataset that cannot be written back (a read-only results tree), is logged at WARNING and the
-        dataset is served.
+        step would show the step as empty). A RAIChU diagram that cannot be read is logged at
+        WARNING and the dataset is served.
         """
         target = (sample_id or "").strip()
         if not target or target in (".", "..") or target != os.path.basename(target):
@@ -1239,7 +1243,7 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             return None
 
         try:
-            enrichment = enrich_consolidated_json(cand)
+            enrichment = load_merged_dataset(cand)
         except EnrichmentError as err:
             logger.error("Sample '%s' cannot be served: %s", target, err)
             raise SampleResultsError(f"Sample '{target}' cannot be loaded: {err}") from err
@@ -1251,10 +1255,6 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             )
         for warning in enrichment.warnings:
             logger.warning("Sample '%s': %s", target, warning)
-        if enrichment.save_error:
-            # The merged dataset is in memory and is served: only the copy on disk is not refreshed
-            # (a read-only results tree opens as before).
-            logger.warning("Sample '%s': %s", target, enrichment.save_error)
         return enrichment.data
 
     def _handle_download(self, query: dict[str, list[str]]) -> None:

@@ -345,6 +345,29 @@ def test_steps_3_and_4_write_and_enrich_from_the_output_contract_names(worker, m
     assert bgc["bioactivity_properties"]["molecular_weight"] == 146.15
 
 
+def test_a_job_writes_its_dataset_twice_the_thresholds_after_step_1_and_the_merged_one_at_the_end(worker, monkeypatch):
+    """T151: opening a sample no longer writes the dataset (the server merges in memory), so the web
+    job's two writes of it are the only ones: the thresholds record right after Step 1 (T126), before
+    any Step 2-4 payload exists, and the one final write that embeds Steps 2-4 and keeps that record."""
+    writes: list[tuple[Path, dict]] = []
+    real = pipeline_runner._write_json_atomic
+
+    def spy(path, data):
+        writes.append((Path(path), json.loads(json.dumps(data))))
+        return real(path, data)
+
+    monkeypatch.setattr(pipeline_runner, "_write_json_atomic", spy)
+    job, sample_dir, *_ = _run_steps_3_and_4(worker, monkeypatch, SimpleNamespace(predictions=[], metadata={}))
+
+    assert job.status == "completed", job.error_message
+    assert [path for path, _ in writes] == [sample_dir / CONSOLIDATED] * 2
+    after_step_1, final = (data for _, data in writes)
+    assert "parameters" in after_step_1["metadata"]
+    assert not {"structure_prediction", "chemical_classification", "bioactivity_properties"} & set(after_step_1["bgcs"][0])
+    assert {"structure_prediction", "chemical_classification", "bioactivity_properties"} <= set(final["bgcs"][0])
+    assert final["metadata"]["parameters"] == after_step_1["metadata"]["parameters"]
+
+
 def test_a_genome_with_no_bgc_runs_the_real_steps_3_and_4_and_completes_the_job(worker, monkeypatch):
     """T136: `funsuite classify` / `bioactivity` now refuse a sample with no report, and the runner
     calls the same `process_sample` methods. A Step 1 report of no BGC gives a Step 2 report of no

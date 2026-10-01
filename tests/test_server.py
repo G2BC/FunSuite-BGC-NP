@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import inspect
 import io
 import json
+import os
 import random
 import socket
 import tarfile
@@ -25,7 +27,11 @@ from funsuite_bgc_np.server import (
     is_allowed_step1_file,
 )
 from funsuite_bgc_np.server.pipeline_runner import _preflight as REAL_PREFLIGHT
-from funsuite_bgc_np.server.pipeline_runner import enrich_consolidated_json
+from funsuite_bgc_np.server.pipeline_runner import (
+    enrich_consolidated_json,
+    load_merged_dataset,
+    merge_step_reports,
+)
 
 
 class TestExtensionValidation:
@@ -2081,8 +2087,10 @@ def _sample_tree(root: Path, sample: str = "S1") -> tuple[Path, Path]:
 
 
 class TestEnrichmentIsNeverSilent:
-    """``enrich_consolidated_json`` used to log a failed merge at WARNING and write the dataset
-    anyway, so a job whose Step 2-4 results never reached it finished as "completed"."""
+    """``enrich_consolidated_json`` (the web job's one write of the merged dataset) used to log a
+    failed merge at WARNING and write the dataset anyway, so a job whose Step 2-4 results never
+    reached it finished as "completed". The merge itself, which ``GET /api/results`` runs without
+    writing, is covered in ``TestOpeningASampleWritesNothing``."""
 
     @pytest.mark.parametrize(
         ("report", "content", "label", "reason"),
@@ -2275,19 +2283,6 @@ class TestUnreadableSamples:
         (sample_dir / "classification/step3_classification.json").unlink()  # the step has not run: served
         status, data, _ = _send(f"{base_url}/api/results?sample=half")
         assert status == 200 and data["bgcs"][0]["structure_prediction"]["bgc_id"] == "BGC_1"
-
-    def test_a_results_tree_that_cannot_be_written_still_opens_with_a_warning_in_the_server_log(self, server, monkeypatch, caplog):
-        base_url, _, _, results_dir = server
-        _sample_tree(results_dir, "ro")
-
-        def refuse(src, dst):
-            raise PermissionError(13, "Read-only file system", str(dst))
-
-        monkeypatch.setattr("funsuite_bgc_np.server.pipeline_runner.os.replace", refuse)
-        with caplog.at_level("WARNING"):
-            status, data, _ = _send(f"{base_url}/api/results?sample=ro")
-        assert status == 200 and data["bgcs"][0]["structure_prediction"]["predicted_structure_smiles"] == "CC(=O)O"
-        assert any("could not be saved" in r.getMessage() and r.levelname == "WARNING" for r in caplog.records)
 
     def test_a_diagram_that_cannot_be_read_is_logged_at_warning_and_the_sample_is_served(self, server, caplog):
         base_url, _, _, results_dir = server
@@ -2851,3 +2846,187 @@ class TestStaleIncomingDirectories:
 
         assert sweep_stale_incoming(tmp_path) == [stale]
         assert sorted(p.name for p in tmp_path.iterdir()) == sorted([*keep, f"{INCOMING_PREFIX}{gone.pid}-file"])
+
+
+def _snapshot(root: Path) -> dict[str, tuple[int, int, str | None]]:
+    """Every file and directory under ``root`` (and ``root``): ``(mtime_ns, size, sha256 of a file)``.
+    A rewritten file changes its mtime or its bytes, and a temporary file made and renamed changes
+    its directory's mtime, so two equal snapshots mean nothing was written."""
+    state: dict[str, tuple[int, int, str | None]] = {}
+    for path in [root, *sorted(root.rglob("*"))]:
+        stat = path.lstat()
+        digest = hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
+        state[str(path.relative_to(root))] = (stat.st_mtime_ns, stat.st_size, digest)
+    return state
+
+
+def _age(path: Path, seconds: int = 1_000_000_000) -> None:
+    """Give ``path`` a modification time far in the past, so any later write is visible."""
+    os.utime(path, ns=(seconds * 10**9, seconds * 10**9))
+
+
+class TestOpeningASampleWritesNothing:
+    """T151: ``GET /api/results`` merged the Step 2-4 reports into ``fungi_bgc_consolidated.json`` and
+    wrote it back, so the input of Snakemake's Steps 2-4 became newer than their outputs, the Step 1
+    product depended on who had opened it, and a read-only tree logged a save that was never needed.
+    The merge is now in memory; the web job alone writes the dataset, once, after Step 4."""
+
+    server = TestServerEndpoints.server
+
+    def test_opening_a_sample_serves_the_merged_dataset_and_changes_no_file_under_it(self, server):
+        base_url, _, _, results_dir = server
+        sample_dir, consolidated = _sample_tree(results_dir, "S1")
+        (sample_dir / "structures" / "raichu").mkdir()
+        (sample_dir / "structures" / "raichu" / "BGC_1_raichu_product.svg").write_text("<svg>p</svg>", encoding="utf-8")
+        _age(consolidated)
+        before = _snapshot(sample_dir)
+        before_results_root = _snapshot(results_dir)
+
+        status, data, _ = _send(f"{base_url}/api/results?sample=S1")
+
+        assert status == 200
+        bgc = data["bgcs"][0]
+        assert bgc["structure_prediction"]["predicted_structure_smiles"] == "CC(=O)O"
+        assert bgc["structure_prediction"]["raichu_product_svg_content"] == "<svg>p</svg>"
+        assert bgc["chemical_classification"]["funsuite_rule_based_class"] == "NRP"
+        assert bgc["bioactivity_properties"]["molecular_weight"] == 60.05
+        assert _snapshot(sample_dir) == before  # content, size and mtime of every file and directory
+        assert _snapshot(results_dir) == before_results_root
+        assert "structure_prediction" not in json.loads(consolidated.read_text(encoding="utf-8"))["bgcs"][0]
+
+    def test_what_is_served_is_what_the_web_job_embeds_in_the_dataset(self, server, tmp_path):
+        """One merge, two callers: the opened sample and the job's dataset hold the same data."""
+        base_url, _, _, results_dir = server
+        _sample_tree(results_dir, "S1")
+        _, job_consolidated = _sample_tree(tmp_path / "job", "S1")
+        enrich_consolidated_json(job_consolidated)
+
+        _, served, _ = _send(f"{base_url}/api/results?sample=S1")
+
+        assert served == json.loads(job_consolidated.read_text(encoding="utf-8"))
+
+    def test_concurrent_opens_all_serve_the_same_dataset_and_write_nothing(self, server):
+        base_url, _, _, results_dir = server
+        sample_dir, consolidated = _sample_tree(results_dir, "S1")
+        _age(consolidated)
+        before = _snapshot(sample_dir)
+        answers: list[tuple[int, object]] = []
+        lock = threading.Lock()
+
+        def open_sample():
+            status, data, _ = _send(f"{base_url}/api/results?sample=S1")
+            with lock:
+                answers.append((status, data))
+
+        threads = [threading.Thread(target=open_sample) for _ in range(8)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+
+        assert len(answers) == 8 and {status for status, _ in answers} == {200}
+        assert all(data == answers[0][1] for _, data in answers)
+        assert _snapshot(sample_dir) == before
+
+    def test_opening_never_calls_the_atomic_write(self, server, monkeypatch):
+        base_url, _, _, results_dir = server
+        _sample_tree(results_dir, "S1")
+
+        def forbidden(path, data):
+            raise AssertionError(f"GET /api/results wrote {path}")
+
+        monkeypatch.setattr("funsuite_bgc_np.server.pipeline_runner._write_json_atomic", forbidden)
+        status, data, _ = _send(f"{base_url}/api/results?sample=S1")
+        assert status == 200 and data["bgcs"][0]["structure_prediction"]["bgc_id"] == "BGC_1"
+
+    def test_a_read_only_results_tree_opens_without_a_warning_about_a_save_never_attempted(self, server, caplog):
+        base_url, _, _, results_dir = server
+        sample_dir, consolidated = _sample_tree(results_dir, "ro")
+        locked = [consolidated, consolidated.parent, sample_dir]
+        modes = {path: path.stat().st_mode for path in locked}
+        try:
+            consolidated.chmod(0o444)
+            consolidated.parent.chmod(0o555)
+            sample_dir.chmod(0o555)
+            with caplog.at_level("DEBUG"):
+                status, data, _ = _send(f"{base_url}/api/results?sample=ro")
+        finally:
+            for path in locked:  # unlock so that the temporary directory can be removed
+                path.chmod(modes[path] & 0o7777)
+
+        assert status == 200 and data["bgcs"][0]["structure_prediction"]["predicted_structure_smiles"] == "CC(=O)O"
+        assert [r.getMessage() for r in caplog.records if r.levelname in ("WARNING", "ERROR")] == []
+        assert not any("saved" in r.getMessage() for r in caplog.records)
+
+    def test_a_report_that_cannot_be_merged_is_still_a_500_and_still_writes_nothing(self, server):
+        base_url, _, _, results_dir = server
+        sample_dir, consolidated = _sample_tree(results_dir, "half")
+        (sample_dir / "classification/step3_classification.json").write_text('{"classifications": [', encoding="utf-8")
+        _age(consolidated)
+        before = _snapshot(sample_dir)
+        status, data, _ = _send(f"{base_url}/api/results?sample=half")
+        assert status == 500 and "Step 3 classifications report" in data["error"]
+        assert _snapshot(sample_dir) == before
+
+    def test_a_payload_embedded_by_an_older_web_run_is_kept_when_no_report_is_found(self, server):
+        base_url, _, _, results_dir = server
+        sample_dir = results_dir / "old_web_run"
+        consolidated = sample_dir / "consolidated" / "fungi_bgc_consolidated.json"
+        consolidated.parent.mkdir(parents=True)
+        embedded = {"bgc_id": "BGC_1", "molecular_weight": 146.15}
+        consolidated.write_text(
+            json.dumps({"sample_id": "old_web_run", "bgcs": [{"consolidated_id": "BGC_1", "bioactivity_properties": embedded}]}),
+            encoding="utf-8",
+        )
+        status, data, _ = _send(f"{base_url}/api/results?sample=old_web_run")
+        assert status == 200 and data["bgcs"][0]["bioactivity_properties"] == embedded
+
+    def test_load_merged_dataset_keeps_the_t116_contract_and_writes_nothing(self, tmp_path):
+        from funsuite_bgc_np.server.pipeline_runner import EnrichmentError
+
+        sample_dir, consolidated = _sample_tree(tmp_path)
+        svg_dir = sample_dir / "structures" / "raichu"
+        svg_dir.mkdir()
+        (svg_dir / "BGC_1_raichu_product.svg").write_bytes(b"\xff\xfe\x00<svg")  # exists, not UTF-8
+        (sample_dir / "classification/step3_classification.json").write_text("{", encoding="utf-8")
+        _age(consolidated)
+        before = _snapshot(sample_dir)
+
+        enrichment = load_merged_dataset(consolidated)
+
+        assert [f.split(" report ")[0] for f in enrichment.failures] == ["Step 3 classifications"]  # exists, cannot be merged
+        assert len(enrichment.warnings) == 1 and "product diagram" in enrichment.warnings[0]  # unreadable diagram
+        assert enrichment.save_error is None
+        bgc = enrichment.data["bgcs"][0]
+        assert "chemical_classification" not in bgc  # nothing of a failed step is merged
+        assert bgc["structure_prediction"]["predicted_structure_smiles"] == "CC(=O)O"
+        assert bgc["bioactivity_properties"]["molecular_weight"] == 60.05
+        assert _snapshot(sample_dir) == before
+
+        (sample_dir / "classification/step3_classification.json").unlink()  # the step has not run: no failure
+        assert load_merged_dataset(consolidated).failures == []
+        assert load_merged_dataset(tmp_path / "gone.json").data == {}  # no file, nothing to merge
+
+        consolidated.write_text('{"sample_id": "S1", "bgcs": [', encoding="utf-8")
+        with pytest.raises(EnrichmentError, match="cannot be read"):
+            load_merged_dataset(consolidated)
+
+    def test_merge_step_reports_merges_into_the_dict_it_is_given_and_creates_no_file(self, tmp_path):
+        sample_dir, consolidated = _sample_tree(tmp_path)
+        listing = sorted(path.relative_to(tmp_path).as_posix() for path in tmp_path.rglob("*"))
+        data = {"sample_id": "S1", "bgcs": [{"consolidated_id": "BGC_1"}, {"consolidated_id": "BGC_2"}]}
+
+        enrichment = merge_step_reports(data, sample_dir)
+
+        assert enrichment.data is data
+        assert data["bgcs"][0]["structure_prediction"]["bgc_id"] == "BGC_1"
+        assert "structure_prediction" not in data["bgcs"][1]  # a BGC without a record keeps none
+        assert sorted(path.relative_to(tmp_path).as_posix() for path in tmp_path.rglob("*")) == listing
+
+    def test_a_flat_legacy_dataset_is_merged_with_the_reports_beside_it(self, tmp_path):
+        sample_dir, consolidated = _sample_tree(tmp_path)
+        flat = sample_dir / "fungi_bgc_consolidated.json"
+        flat.write_bytes(consolidated.read_bytes())
+        consolidated.unlink()
+        assert load_merged_dataset(flat).data["bgcs"][0]["structure_prediction"]["bgc_id"] == "BGC_1"
+

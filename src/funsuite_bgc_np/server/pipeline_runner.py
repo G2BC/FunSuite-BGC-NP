@@ -81,7 +81,7 @@ logger = logging.getLogger(__name__)
 
 # Step 2-4 outputs inside <results>/<sample>/, named as `funsuite structure`, `funsuite classify`,
 # `funsuite bioactivity` and the Snakemake rules write them. The web runner writes these and
-# `enrich_consolidated_json` looks up only these (T84), so a sample produced by any of the three
+# `merge_step_reports` looks up only these (T84), so a sample produced by any of the three
 # paths opens in the web with its Step 2-4 data.
 STEP2_PREDICTIONS_JSON = Path("structures") / "step2_predictions.json"
 STEP2_STACHELHAUS_TSV = Path("structures") / "stachelhaus_nn_predictions.tsv"
@@ -255,7 +255,8 @@ class EnrichmentError(RuntimeError):
 
 @dataclass
 class Enrichment:
-    """The outcome of :func:`enrich_consolidated_json`.
+    """The outcome of :func:`load_merged_dataset` (what ``GET /api/results`` serves) and of
+    :func:`enrich_consolidated_json` (the web job's one write of the same dataset).
 
     ``data`` is the dataset with every Step 2-4 report that could be merged. ``failures`` lists
     the reports that exist but could not be merged (unreadable, not JSON, not the expected shape):
@@ -264,8 +265,8 @@ class Enrichment:
     not be read (a RAIChU diagram): the structure is still in the dataset, and a job finishes with
     them as job warnings. A file that does not exist is neither: a step that has not run has no
     report. ``save_error`` is the reason the merged dataset could not be written back to its file
-    (``None`` when it was, or when a failure stopped the write): a job is ``failed``, because its
-    results did not reach the dataset on disk, while ``GET /api/results`` still serves ``data``.
+    (``None`` when it was, when a failure stopped the write, and always for a merge that writes
+    nothing): a job is ``failed``, because its results did not reach the dataset on disk.
     """
 
     data: dict[str, Any]
@@ -351,36 +352,20 @@ def _write_json_atomic(path: Path, data: Any) -> None:
         raise
 
 
-def enrich_consolidated_json(
-    consolidated_json_path: Path,
-    step2_json_path: Path | None = None,
-    step3_json_path: Path | None = None,
-    step4_json_path: Path | None = None,
-    svg_dir: Path | None = None,
-) -> Enrichment:
-    """Enrich fungi_bgc_consolidated.json in-place with Step 2, Step 3, Step 4 results and SVGs.
+def sample_dir_of(consolidated_json_path: Path) -> Path:
+    """The sample directory (``results/<sample>``) a consolidated dataset belongs to: the parent of
+    ``consolidated/``, or the directory itself for the legacy flat ``fungi_bgc_consolidated.json``."""
+    sample_dir = Path(consolidated_json_path).parent
+    return sample_dir.parent if sample_dir.name == "consolidated" else sample_dir
 
-    A report path not given is looked up in the sample directory under the output-contract name
-    only (``STEP2_PREDICTIONS_JSON``, ``STEP3_CLASSIFICATION_JSON``, ``STEP4_BIOACTIVITY_JSON``);
-    the names web runs wrote before T84 (``step3_chemical_classifications.json``,
-    ``step4_bioactivity_properties.json``) are not read. A payload already embedded in the JSON is
-    kept when no report is found, so a finished older web run still shows its Step 3/4 data.
 
-    Nothing is skipped silently (T116). A report that does not exist is skipped (that step has
-    not run). A report that exists and cannot be merged is an entry of ``Enrichment.failures``
-    and nothing of that step is merged; while any failure stands the dataset file is left as it
-    was, so a half-merged dataset is never written. A RAIChU diagram that exists and cannot be
-    read is an entry of ``Enrichment.warnings``. The write replaces the file atomically, so a
-    concurrent reader sees the old dataset or the new one, never a cut one; a write that fails is
-    ``Enrichment.save_error``. Returns an ``Enrichment`` (``data`` is the dataset as merged; empty
-    when ``consolidated_json_path`` is no file) and raises ``EnrichmentError`` when the dataset
-    itself cannot be read as a JSON object with a ``bgcs`` list (nothing can be enriched or
-    served then).
+def read_consolidated_dataset(consolidated_json_path: Path) -> dict[str, Any]:
+    """The consolidated dataset as Step 1 wrote it: a JSON object whose ``bgcs`` is a list.
+
+    Raises ``EnrichmentError`` naming the file and the reason when it cannot be read, is not JSON
+    or is not a BGC report (nothing can be merged into it or served from it then).
     """
     consolidated_p = Path(consolidated_json_path)
-    if not consolidated_p.is_file():
-        return Enrichment(data={})
-
     try:
         data = json.loads(consolidated_p.read_text(encoding="utf-8"))
     except (OSError, ValueError) as err:  # ValueError: JSONDecodeError and UnicodeDecodeError
@@ -389,7 +374,34 @@ def enrich_consolidated_json(
         raise EnrichmentError(
             f"the consolidated dataset {consolidated_p} is not a BGC report: expected a JSON object with a 'bgcs' list"
         )
+    return data
 
+
+def merge_step_reports(
+    data: dict[str, Any],
+    sample_dir: Path,
+    step2_json_path: Path | None = None,
+    step3_json_path: Path | None = None,
+    step4_json_path: Path | None = None,
+    svg_dir: Path | None = None,
+) -> Enrichment:
+    """Merge the Step 2, Step 3 and Step 4 reports of a sample, and the RAIChU SVGs, into ``data``.
+
+    ``data`` is the dataset of :func:`read_consolidated_dataset`; it is merged in place and
+    returned as ``Enrichment.data``. **No file is written** (T151): the dataset on disk stays what
+    Step 1 wrote, so opening a sample never changes the input that Snakemake's Steps 2-4 depend
+    on. A report path not given is looked up under ``sample_dir`` by the output-contract name only
+    (``STEP2_PREDICTIONS_JSON``, ``STEP3_CLASSIFICATION_JSON``, ``STEP4_BIOACTIVITY_JSON``); the
+    names web runs wrote before T84 (``step3_chemical_classifications.json``,
+    ``step4_bioactivity_properties.json``) are not read. A payload already embedded in ``data``
+    is kept when no report is found, so a finished older web run still shows its Step 3/4 data.
+
+    Nothing is skipped silently (T116). A report that does not exist is skipped (that step has
+    not run). A report that exists and cannot be merged is an entry of ``Enrichment.failures``
+    and nothing of that step is merged. A RAIChU diagram that exists and cannot be read is an
+    entry of ``Enrichment.warnings``.
+    """
+    sample_dir = Path(sample_dir)
     bgc_map: dict[str, dict[str, Any]] = {}
     for b in data.get("bgcs", []):
         if isinstance(b, dict):
@@ -398,11 +410,7 @@ def enrich_consolidated_json(
             if cid:
                 bgc_map[str(cid)] = b
 
-    # Auto-discover Step 2, 3, 4 files from sample folder if not explicitly provided
-    sample_dir = consolidated_p.parent
-    if sample_dir.name == "consolidated":
-        sample_dir = sample_dir.parent
-
+    # Auto-discover Step 2, 3, 4 files from the sample folder if not explicitly provided
     if not step2_json_path:
         cand2 = sample_dir / STEP2_PREDICTIONS_JSON
         if cand2.is_file():
@@ -448,15 +456,68 @@ def enrich_consolidated_json(
                 _embed_svgs(record, bid, svg_dir, warnings)
             bgc_map[bid][bgc_field] = record
 
-    if failures:
-        return Enrichment(data=data, failures=failures, warnings=warnings)
+    return Enrichment(data=data, failures=failures, warnings=warnings)
 
-    save_error: str | None = None
+
+def load_merged_dataset(
+    consolidated_json_path: Path,
+    step2_json_path: Path | None = None,
+    step3_json_path: Path | None = None,
+    step4_json_path: Path | None = None,
+    svg_dir: Path | None = None,
+) -> Enrichment:
+    """The dataset ``GET /api/results`` serves: ``consolidated_json_path`` read and merged with the
+    Step 2-4 reports of its sample in memory (:func:`merge_step_reports`). **Writes nothing** (T151).
+
+    ``Enrichment.data`` is empty when ``consolidated_json_path`` is no file. Raises
+    ``EnrichmentError`` when the dataset itself cannot be read as a JSON object with a ``bgcs``
+    list (nothing can be merged into it or served then).
+    """
+    consolidated_p = Path(consolidated_json_path)
+    if not consolidated_p.is_file():
+        return Enrichment(data={})
+    return merge_step_reports(
+        read_consolidated_dataset(consolidated_p),
+        sample_dir_of(consolidated_p),
+        step2_json_path=step2_json_path,
+        step3_json_path=step3_json_path,
+        step4_json_path=step4_json_path,
+        svg_dir=svg_dir,
+    )
+
+
+def enrich_consolidated_json(
+    consolidated_json_path: Path,
+    step2_json_path: Path | None = None,
+    step3_json_path: Path | None = None,
+    step4_json_path: Path | None = None,
+    svg_dir: Path | None = None,
+) -> Enrichment:
+    """The web job's one write of the merged dataset: :func:`load_merged_dataset`, then the result
+    written back to ``consolidated_json_path``. Only a web job calls it, once, after Step 4: the
+    dataset is that job's own, and a finished run keeps its Steps 2-4 in the one file. ``GET
+    /api/results`` never does (it merges in memory, T151).
+
+    While any failure stands the dataset file is left as it was, so a half-merged dataset is never
+    written. The write replaces the file atomically, so a concurrent reader sees the old dataset
+    or the new one, never a cut one; a write that fails is ``Enrichment.save_error``. Raises
+    ``EnrichmentError`` as :func:`load_merged_dataset` does.
+    """
+    consolidated_p = Path(consolidated_json_path)
+    enrichment = load_merged_dataset(
+        consolidated_p,
+        step2_json_path=step2_json_path,
+        step3_json_path=step3_json_path,
+        step4_json_path=step4_json_path,
+        svg_dir=svg_dir,
+    )
+    if enrichment.failures or not consolidated_p.is_file():
+        return enrichment
     try:
-        _write_json_atomic(consolidated_p, data)
+        _write_json_atomic(consolidated_p, enrichment.data)
     except OSError as err:
-        save_error = f"the enriched dataset could not be saved to {consolidated_p}: {err}"
-    return Enrichment(data=data, failures=failures, warnings=warnings, save_error=save_error)
+        enrichment.save_error = f"the enriched dataset could not be saved to {consolidated_p}: {err}"
+    return enrichment
 
 
 def _report_npclassifier_status(
@@ -1696,6 +1757,9 @@ def run_pipeline_worker(
         # UNIFIED DATASET ENRICHMENT & SVG EMBEDDING
         # -------------------------------------------------------------
         job_manager.append_log(job_id, "Consolidating Step 1-4 multi-omics discovery datasets...")
+        # The one write of the merged dataset, and the only one that is not Step 1's own (T151): this
+        # job produced Steps 1-4 as a unit, so its dataset keeps all of them in one file. Opening a
+        # sample later merges the same reports in memory and writes nothing.
         # An unreadable dataset raises EnrichmentError (the job fails below with the reason).
         enrichment = enrich_consolidated_json(
             consolidated_json_path=consolidated_json,
