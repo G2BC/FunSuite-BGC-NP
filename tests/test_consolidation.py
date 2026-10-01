@@ -3756,6 +3756,165 @@ class TestToolRuns:
 
 
 # ------------------------------------------------------------------------------
+# T149: the antiSMASH parser names the files it could not read
+# ------------------------------------------------------------------------------
+
+
+class TestAntiSMASHParserNamesTheFilesItCouldNotRead:
+    """A region GenBank or a JSON report that cannot be read used to vanish: the BGC was kept with
+    no genes, or the region was not a BGC at all, and ``Parsed N prediction(s)`` could be read as
+    "every region". ``AntiSMASHParser.run_notes()`` now names each file with the error, and says what
+    it cost; the consolidation records the sentences in ``metadata.tool_runs`` (T141). Truncated
+    inputs are cut from the real antiSMASH 8.0.4 files of ``tests/fixtures/antismash``: a cut inside
+    the feature table is what Biopython rejects (``ValueError``), an empty file it silently yields no
+    record for."""
+
+    GBK = "NC_007199.1.region001.gbk"
+    JSON = "NC_007199.1_gliotoxin_slice.json"
+    LOST = "region001 keeps the coordinates and class the antiSMASH JSON gives, but its genes, core genes and domains are missing"
+
+    @staticmethod
+    def _cut(path: Path, fraction: float) -> None:
+        data = path.read_bytes()
+        path.write_bytes(data[: int(len(data) * fraction)])
+
+    @pytest.fixture
+    def as_dir(self, tmp_path: Path) -> Path:
+        """The real report and region GenBank, copied."""
+        target = tmp_path / "antismash"
+        shutil.copytree(ANTISMASH_FIXTURES, target, ignore=shutil.ignore_patterns("README.md"))
+        return target
+
+    def test_the_real_output_parses_with_no_note_and_no_warning(self, as_dir, caplog):
+        parser = AntiSMASHParser()
+        with caplog.at_level(logging.WARNING):
+            [bgc] = parser.parse(as_dir, "AF293")
+            assert parser.run_notes() == []
+            (as_dir / self.JSON).unlink()  # the GenBank-only route of the same output
+            [from_gbk] = parser.parse(as_dir, "AF293")
+        assert parser.run_notes() == []
+        assert bgc.core_genes == from_gbk.core_genes == ["AFUA_6G09610", "AFUA_6G09660", "AFUA_6G09770"]
+        assert [r for r in caplog.records if r.name == "funsuite_bgc_np.consolidation.parsers.antismash"] == []
+
+    def test_a_truncated_region_genbank_with_its_json_keeps_the_bgc_and_says_it_has_no_genes(self, as_dir, caplog):
+        self._cut(as_dir / self.GBK, 0.33)
+        parser = AntiSMASHParser()
+        with caplog.at_level(logging.WARNING):
+            [bgc] = parser.parse(as_dir, "AF293")
+        assert (bgc.original_id, bgc.start, bgc.end, bgc.raw_class) == ("region001", 9538, 110042, "NRPS, terpene")
+        assert (bgc.core_genes, bgc.all_genes, bgc.domains, bgc.gene_annotations) == ([], [], [], {})
+        assert bgc.mibig_top_hit is not None  # what the JSON holds is kept
+        assert bgc.gbk_path == as_dir / self.GBK  # so MIBiG and BiG-SCAPE report the file (T114)
+        [note] = parser.run_notes()
+        assert note.startswith(f"{self.GBK} cannot be parsed (ValueError: ")
+        assert note.endswith(f": {self.LOST}")
+        assert "\n" not in note
+        # the same sentence reaches a command-line reader through the module's logger, once
+        assert [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING] == [f"antiSMASH: {note}"]
+        # the notes are those of the last parse
+        shutil.copy(ANTISMASH_FIXTURES / self.GBK, as_dir / self.GBK)
+        assert parser.parse(as_dir, "AF293")[0].core_genes and parser.run_notes() == []
+
+    @pytest.mark.parametrize(
+        "content, why",
+        [(b"", "holds no GenBank record (it is empty or not a GenBank file)"), (b"not a genbank file\n", "holds no GenBank record")],
+    )
+    def test_an_empty_or_non_genbank_region_file_is_named_too(self, as_dir, content, why):
+        (as_dir / self.GBK).write_bytes(content)
+        parser = AntiSMASHParser()
+        [bgc] = parser.parse(as_dir, "AF293")
+        assert bgc.core_genes == [] and (bgc.start, bgc.end) == (9538, 110042)
+        [note] = parser.run_notes()
+        assert note.startswith(f"{self.GBK} {why}") and note.endswith(self.LOST)
+
+    def test_a_region_genbank_the_json_lists_but_the_directory_lacks_is_named_too(self, as_dir):
+        (as_dir / self.GBK).unlink()
+        parser = AntiSMASHParser()
+        [bgc] = parser.parse(as_dir, "AF293")
+        assert bgc.gbk_path is None and bgc.all_genes == []
+        assert parser.run_notes() == [f"{self.GBK} is not next to {self.JSON}: {self.LOST}"]
+
+    def test_a_region_nothing_else_lists_is_named_as_dropped_and_the_others_are_unchanged(self, as_dir):
+        (as_dir / self.JSON).unlink()
+        second = as_dir / "NC_007199.1.region002.gbk"
+        shutil.copy(as_dir / self.GBK, second)
+        self._cut(second, 0.33)
+        parser = AntiSMASHParser()
+        results = parser.parse(as_dir, "AF293")
+        assert [b.original_id for b in results] == ["NC_007199.1.region001"]  # the count of the silent version
+        assert results[0].core_genes == ["AFUA_6G09610", "AFUA_6G09660", "AFUA_6G09770"]
+        [note] = parser.run_notes()
+        assert note.startswith("NC_007199.1.region002.gbk cannot be parsed (ValueError: ")
+        assert note.endswith(": the region is dropped, as no readable antiSMASH JSON lists it")
+
+    def test_a_truncated_json_is_named_and_the_fallback_to_the_region_genbanks_says_so(self, as_dir):
+        self._cut(as_dir / self.JSON, 0.33)
+        parser = AntiSMASHParser()
+        [bgc] = parser.parse(as_dir, "AF293")
+        assert bgc.original_id == "NC_007199.1.region001"  # read from the GenBank: named after its file
+        assert bgc.core_genes == ["AFUA_6G09610", "AFUA_6G09660", "AFUA_6G09770"] and bgc.mibig_top_hit is None
+        notes = parser.run_notes()
+        assert len(notes) == 2
+        assert notes[0].startswith(f"{self.JSON} cannot be read (JSONDecodeError: ")
+        assert notes[1].startswith("the antiSMASH JSON above could not be read, so the 1 region GenBank file(s) were read instead")
+        assert "KnownClusterBlast hit that only the JSON holds are missing" in notes[1]
+
+    def test_an_empty_json_is_named_as_empty(self, as_dir):
+        (as_dir / self.JSON).write_bytes(b"")
+        parser = AntiSMASHParser()
+        assert len(parser.parse(as_dir, "AF293")) == 1
+        assert parser.run_notes()[0] == f"{self.JSON} is empty (0 bytes)"
+
+    def test_a_truncated_json_beside_no_region_genbank_says_that_no_region_was_read(self, as_dir):
+        self._cut(as_dir / self.JSON, 0.33)
+        (as_dir / self.GBK).unlink()
+        parser = AntiSMASHParser()
+        assert parser.parse(as_dir, "AF293") == []
+        notes = parser.run_notes()
+        assert notes[0].startswith(f"{self.JSON} cannot be read (JSONDecodeError: ")
+        assert notes[1] == "the antiSMASH JSON above could not be read and no region GenBank file is beside it, so no region was read"
+
+    def test_a_report_that_parses_but_holds_a_malformed_area_is_named_and_its_region_notes_are_dropped(self, as_dir):
+        report = json.loads((as_dir / self.JSON).read_text("utf-8"))
+        report["records"][0]["areas"][0]["start"] = "not-a-number"
+        (as_dir / self.JSON).write_text(json.dumps(report), encoding="utf-8")
+        self._cut(as_dir / self.GBK, 0.33)  # the JSON path would have noted this file as kept without genes
+        parser = AntiSMASHParser()
+        assert parser.parse(as_dir, "AF293") == []  # the cut region GenBank is dropped: nothing else lists it
+        notes = parser.run_notes()
+        assert notes[0].startswith(f"{self.JSON} is not a readable antiSMASH report (ValueError: invalid literal for int()")
+        assert notes[1].startswith("the antiSMASH JSON above could not be read, so the 1 region GenBank")
+        assert notes[2].endswith("the region is dropped, as no readable antiSMASH JSON lists it")
+        assert not any(self.LOST in n for n in notes)
+
+    @pytest.mark.filterwarnings("ignore::Bio.BiopythonParserWarning")
+    def test_a_region_cut_inside_its_sequence_keeps_every_gene_and_needs_no_note(self, as_dir):
+        """Biopython still parses it (a ``BiopythonParserWarning`` only) and every feature precedes
+        the sequence: nothing this parser reads is lost, so there is nothing to name."""
+        intact = AntiSMASHParser().parse(as_dir, "AF293")[0]
+        self._cut(as_dir / self.GBK, 0.95)
+        parser = AntiSMASHParser()
+        [cut] = parser.parse(as_dir, "AF293")
+        assert (cut.core_genes, cut.all_genes, cut.domains) == (intact.core_genes, intact.all_genes, intact.domains)
+        assert parser.run_notes() == []
+
+    def test_the_notes_reach_the_report_beside_the_count(self, as_dir, tmp_path):
+        """``Parsed 1 prediction(s)`` is no longer all the report says: the tool run carries the note."""
+        sample = tmp_path / "NC_007199.1"
+        sample.mkdir()
+        shutil.move(as_dir, sample / "antismash")
+        self._cut(sample / "antismash" / self.GBK, 0.33)
+        runs: dict = {}
+        _bgcs, _captains, tools = ConsolidationEngine().extract_predictions(
+            sample, "NC_007199.1", {"NC_007199.1"}, tool_runs=runs
+        )
+        assert tools == ["antiSMASH_8"]
+        assert runs["antiSMASH_8"]["predictions"] == 1
+        [note] = runs["antiSMASH_8"]["notes"]
+        assert note.startswith(f"{self.GBK} cannot be parsed (ValueError: ") and note.endswith(self.LOST)
+
+
+# ------------------------------------------------------------------------------
 # T146: `funsuite consolidate --only`, the directories the bgc_consolidation rule declares
 # ------------------------------------------------------------------------------
 
