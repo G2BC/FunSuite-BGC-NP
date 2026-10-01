@@ -27,7 +27,7 @@ Records carrying `method`: `ConsolidatedBGC`, `ToolEvidence`, `MibigHit`, `Funbg
 
 Several string fields of the reports hold a file-system path, written as the tool saw it (absolute). They are of two kinds, and **neither is relativised: the schema is unchanged** (T138). This matters when a results tree is copied or moved (README, *Moving or copying a results tree*).
 
-**Pointers to a file inside `results/<sample>/`.** After a move they name a place that no longer exists; nothing the web app displays depends on them (`enrich_consolidated_json` runs on every `GET /api/results` and takes a RAIChU diagram's text from the recorded path only when that file exists, otherwise from `structures/raichu/` by BGC id; the web app reads no other path field):
+**Pointers to a file inside `results/<sample>/`.** After a move they name a place that no longer exists; nothing the web app displays depends on them (`merge_step_reports` runs in memory on every `GET /api/results`, writing nothing, and takes a RAIChU diagram's text from the recorded path only when that file exists, otherwise from `structures/raichu/` by BGC id; the web app reads no other path field):
 
 | Report | Fields |
 | :--- | :--- |
