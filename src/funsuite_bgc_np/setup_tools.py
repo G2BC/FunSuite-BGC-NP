@@ -390,6 +390,30 @@ def required_tools_for_consolidation(
     return tools
 
 
+def _setting_is_true(value: Any) -> bool:
+    """An opt-in switch as the adapters read it: ``true`` or one of ``"1"``, ``"true"``, ``"yes"``, ``"on"``.
+
+    Snakemake's ``--config 'k={enabled: true}'`` hands the rule the *string* ``"true"``, so the
+    adapters' ``chamois_enabled`` / ``deeppk_enabled`` accept the string spellings (case and
+    surrounding space ignored); every other value (``1``, ``null``, ``[]``, ...) is off. The package
+    never imports the adapters: ``tests/test_workflow_patterns.py`` keeps this equal to them.
+    """
+    if isinstance(value, str):
+        return value.strip().lower() in ("1", "true", "yes", "on")
+    return value is True
+
+
+def _setting_is_false(value: Any) -> bool:
+    """An opt-out switch as the adapter reads it: ``false`` or one of ``"0"``, ``"false"``, ``"no"``, ``"off"``.
+
+    The mirror of :func:`_setting_is_true`, equal to ``_is_false`` of
+    ``workflow/scripts/adapters/admet_ai.py`` (ADMET-AI's ``enabled: false`` becomes ``--skip-admet-ai``).
+    """
+    if isinstance(value, str):
+        return value.strip().lower() in ("0", "false", "no", "off")
+    return value is False
+
+
 def step3_options_from_config(config: Mapping[str, Any]) -> dict[str, bool]:
     """Keyword arguments of ``required_tools_for_step(3, ...)`` that a Snakemake config asks for (T118).
 
@@ -402,15 +426,30 @@ def step3_options_from_config(config: Mapping[str, Any]) -> dict[str, bool]:
     ``tests/test_workflow_patterns.py`` fails when the two read different flags.
     """
     chamois_setting = ((config.get("step3") or {}).get("chamois") or {}).get("enabled", False)
-    chamois_on = (
-        chamois_setting.strip().lower() in ("1", "true", "yes", "on")
-        if isinstance(chamois_setting, str)
-        else chamois_setting is True
-    )
     return {
         "skip_npclassifier": (config.get("npclassifier") or {}).get("enabled", True) is False,
         "skip_classyfire": (config.get("classyfire") or {}).get("enabled", True) is False,
-        "chamois": chamois_on,
+        "chamois": _setting_is_true(chamois_setting),
+    }
+
+
+def step4_options_from_config(config: Mapping[str, Any]) -> dict[str, bool]:
+    """Keyword arguments of ``required_tools_for_step(4, ...)`` that a Snakemake config asks for (T152).
+
+    The same two switches the Step 4 rule's adapters turn into ``funsuite bioactivity`` flags
+    (``workflow/scripts/adapters/admet_ai.py`` and ``deeppk.py``, run by the strategy in
+    ``bioactivity_strategies.py``), with their spellings: ``step4.admet_ai.enabled`` of ``false``,
+    ``"false"``, ``"no"``, ``"off"`` or ``"0"`` becomes ``--skip-admet-ai`` (``_is_false``), and
+    ``deeppk.enabled`` of ``true``, ``"true"``, ``"yes"``, ``"on"`` or ``"1"`` becomes ``--deeppk``
+    (opt-in, T95: ``deeppk_enabled``). That matters because ``snakemake --config 'deeppk={enabled:
+    true}'`` gives the rule the *string* ``"true"``, which sends the SMILES out: the ``onstart`` gate
+    must verify Deep-PK then, as it does for a boolean ``true``. ``tests/test_workflow_patterns.py``
+    fails when this and the adapters read a value differently.
+    """
+    admet_ai_setting = ((config.get("step4") or {}).get("admet_ai") or {}).get("enabled")
+    return {
+        "skip_admet_ai": _setting_is_false(admet_ai_setting),
+        "deeppk": _setting_is_true((config.get("deeppk") or {}).get("enabled")),
     }
 
 

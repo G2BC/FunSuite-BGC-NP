@@ -26,24 +26,6 @@ STEP1_TOOLS = ENABLED_TOOLS.get("step1", ["antismash", "consolidate"])
 STEP2_TOOLS = ENABLED_TOOLS.get("step2", ["structure"])
 STEP3_TOOLS = ENABLED_TOOLS.get("step3", ["classify"])
 STEP4_TOOLS = ENABLED_TOOLS.get("step4", ["bioactivity"])
-# ADMET-AI (T40) is verified with Step 4 unless step4.admet_ai.enabled is false, which makes
-# the rule pass --skip-admet-ai. Its packages live only in workflow/envs/admet_ai.yaml.
-if (
-    ("bioactivity" in STEP4_TOOLS or "predict" in STEP4_TOOLS)
-    and "admet_ai" not in STEP4_TOOLS
-    and config.get("step4", {}).get("admet_ai", {}).get("enabled", True) is not False
-):
-    STEP4_TOOLS = [*STEP4_TOOLS, "admet_ai"]
-# The Deep-PK REST adapter (T91) is opt-in (T95): its SMILES go to an external server, so it is
-# verified with Step 4 (settings, cache directory, rdkit; no network) only when deeppk.enabled is
-# true, which is also what makes the rule pass --deeppk. Off (the default), no flag is passed,
-# nothing is sent and the gate does not check it.
-if (
-    ("bioactivity" in STEP4_TOOLS or "predict" in STEP4_TOOLS)
-    and "deeppk" not in STEP4_TOOLS
-    and config.get("deeppk", {}).get("enabled", False) is True
-):
-    STEP4_TOOLS = [*STEP4_TOOLS, "deeppk"]
 
 # Build pipeline target list across detected samples
 TARGETS = []
@@ -238,6 +220,26 @@ onstart:
             for t in required_tools_for_step(3, **step3_options_from_config(config))
             if t not in step3_gate
         )
+    # Step 4's gate follows the two switches the rule's adapters turn into `funsuite bioactivity` flags
+    # (T152): ADMET-AI (T40) is verified unless `step4.admet_ai.enabled` is false (--skip-admet-ai),
+    # and the Deep-PK REST adapter (T91), whose SMILES go to an external server, only when
+    # `deeppk.enabled` is true (--deeppk, opt-in, T95): settings, cache directory and rdkit, no network.
+    # One function (`step4_options_from_config`) reads both with the adapters' own spellings, the
+    # string "true" / "false" that `--config` produces included, and tests/test_workflow_patterns.py
+    # keeps it equal to them. "predict" is the alias of "bioactivity", checked as the same tool.
+    step4_gate = list(STEP4_TOOLS)
+    if {"bioactivity", "predict"} & set(step4_gate):
+        from funsuite_bgc_np.setup_tools import (
+            required_tools_for_step,
+            step4_options_from_config,
+        )
+
+        step4_listed = {"bioactivity" if t == "predict" else t for t in step4_gate}
+        step4_gate.extend(
+            t
+            for t in required_tools_for_step(4, **step4_options_from_config(config))
+            if t not in step4_listed
+        )
     # `use_container: true` (T81): an active tool whose rule runs in an image (starfish only
     # since T103) is verified in two parts, what the host holds (assets, clones, this
     # environment's packages) here and what the image holds (its binaries) by running the
@@ -258,7 +260,7 @@ onstart:
         tools={
             "step1": step1_gate,
             "step3": step3_gate,
-            "step4": STEP4_TOOLS,
+            "step4": step4_gate,
         },
         tool_settings=rest_settings_from_config(config),
         auto_download=False,

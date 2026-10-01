@@ -38,8 +38,11 @@ DEEPPK_OPTION_KEYS: tuple[tuple[str, str], ...] = (
 def deeppk_enabled(config: dict[str, Any] | None) -> bool:
     """Whether ``deeppk.enabled`` asks for Deep-PK: only a true value does (opt-in, T95).
 
-    A missing key, ``false``, ``null`` and every other spelling mean off: the SMILES go to an
-    external server, so nothing is sent unless the config says ``enabled: true``.
+    ``true`` and the strings ``"1"``, ``"true"``, ``"yes"`` and ``"on"`` (case and surrounding space
+    ignored: ``snakemake --config 'deeppk={enabled: true}'`` gives the string) enable it. A missing
+    key, ``false``, ``null`` and every other value mean off: the SMILES go to an external server,
+    so nothing is sent unless the config says ``enabled: true``. The ``onstart`` gate reads the
+    switch with ``setup_tools.step4_options_from_config``, which a test keeps equal to this.
     """
     value = (config or {}).get("enabled")
     if isinstance(value, str):

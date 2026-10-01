@@ -2133,12 +2133,182 @@ class TestDeepPKOptIn(unittest.TestCase):
         config = yaml.safe_load((REPO_ROOT / "config" / "config.yaml").read_text(encoding="utf-8"))
         self.assertNotIn("deeppk", self._step4_gate({**config, "tools": {**config["tools"], "step1": [], "step2": []}}))
 
+    def test_the_gate_adds_deeppk_for_every_spelling_the_rule_enables(self):
+        """`snakemake --config 'deeppk={enabled: true}'` hands the rule the string "true", which the
+        adapter turns into --deeppk (the SMILES go out), so the gate must verify Deep-PK then too (T152)."""
+        for value in ("true", "True", " TRUE ", "yes", "on", "1"):
+            with self.subTest(enabled=value):
+                self.assertEqual(
+                    self._step4_gate({"tools": self.NO_STEP2, "deeppk": {"enabled": value}}),
+                    ["bioactivity", "admet_ai", "deeppk"],
+                )
+
+    def test_the_gate_leaves_deeppk_out_for_every_spelling_the_rule_leaves_off(self):
+        for value in ("false", "no", "off", "0", "", "enabled", 1, 0, [], {}):
+            with self.subTest(enabled=value):
+                self.assertEqual(
+                    self._step4_gate({"tools": self.NO_STEP2, "deeppk": {"enabled": value}}),
+                    ["bioactivity", "admet_ai"],
+                )
+
     def test_the_rule_and_snakefile_describe_the_opt_in(self):
         snakefile = (REPO_ROOT / "workflow" / "Snakefile").read_text(encoding="utf-8")
         rule = (REPO_ROOT / "workflow" / "rules" / "step_04_bioactivity_and_properties.smk").read_text(encoding="utf-8")
         for text in (snakefile, rule):
             self.assertNotIn("skip-deeppk", text)
-        self.assertIn('.get("enabled", False) is True', snakefile)
+        # One function reads the switch, with the adapter's spellings (T152); the literal-true test is gone.
+        self.assertIn("step4_options_from_config(config)", snakefile)
+        self.assertNotIn('.get("enabled", False) is True', snakefile)
+        self.assertNotIn('"deeppk" not in STEP4_TOOLS', snakefile)
+
+
+class TestOnstartStep4Flags(unittest.TestCase):
+    """T152: the Step 4 gate verifies the tools the rule will use, reading `step4.admet_ai.enabled`
+    and `deeppk.enabled` with the spellings the rule's adapters read them with (`_is_false`,
+    `deeppk_enabled`), by one function that a test keeps equal to them. Snakemake's
+    `--config 'deeppk={enabled: true}'` gives the string "true": the adapter enables Deep-PK (the
+    SMILES go to an external server), so the gate must verify it, and the string "false" makes the
+    rule pass --skip-admet-ai, so the gate must not demand ADMET-AI."""
+
+    #: Values a config (YAML or `--config`) can hold for an `enabled` key.
+    VALUES = [
+        True, False, None, "true", "True", " TRUE ", " yes ", "on", "1", "false", " FALSE ", "no", "off", "0",
+        1, 0, "", "enabled", [], {},
+    ]
+
+    #: Step 4 settings as a config can spell them.
+    SETTINGS = [
+        {},
+        {"deeppk": {"enabled": True}},
+        {"deeppk": {"enabled": "true"}},
+        {"deeppk": {"enabled": "yes", "cache_dir": "/c"}},
+        {"deeppk": {"enabled": "false"}},
+        {"deeppk": {"enabled": 1}},
+        {"deeppk": None},
+        {"step4": {"admet_ai": {"enabled": False}}},
+        {"step4": {"admet_ai": {"enabled": "false"}}},
+        {"step4": {"admet_ai": {"enabled": "off"}}},
+        {"step4": {"admet_ai": {"enabled": "0"}}},
+        {"step4": {"admet_ai": {"enabled": True}}},
+        {"step4": {"admet_ai": {"enabled": "true"}}},
+        {"step4": {"admet_ai": {"enabled": 0}}},  # not a false spelling: ADMET-AI stays on
+        {"step4": {"admet_ai": None}},
+        {"step4": None},
+        {"step4": {"admet_ai": {"enabled": "false"}}, "deeppk": {"enabled": "true"}},
+    ]
+
+    @staticmethod
+    def _flags_the_strategy_passes(settings: dict) -> dict:
+        """What `funsuite bioactivity` is given for ``settings``: the strategy run with the params the rule builds."""
+        strat = StrategyFactory.get_bioactivity_strategy("ensemble")
+        calls: list[list[str]] = []
+        with tempfile.TemporaryDirectory() as tmp, mock.patch(
+            "strategies.base.run_logged_command", side_effect=lambda cmd, **kw: calls.append(cmd) or 0
+        ):
+            strat.predict_bioactivity(
+                Path("s.json"),
+                Path("c.json"),
+                Path(tmp) / "b.json",
+                Path(tmp) / "b.tsv",
+                config={  # the rule's params (step_04_bioactivity_and_properties.smk) and run_bioactivity_prediction.py
+                    "admet_ai": dict(((settings.get("step4") or {}).get("admet_ai")) or {}),
+                    "deeppk": dict(settings.get("deeppk") or {}),
+                },
+            )
+        (command,) = calls
+        return {"skip_admet_ai": "--skip-admet-ai" in command, "deeppk": "--deeppk" in command}
+
+    @staticmethod
+    def _gate_step4(settings: dict, step4=("bioactivity",)) -> list[str]:
+        return _gate({"tools": _no_step1(step4=list(step4)), **settings})["tools"]["step4"]
+
+    def test_the_gate_reads_the_flags_the_strategy_passes(self):
+        from funsuite_bgc_np.setup_tools import required_tools_for_step, step4_options_from_config
+
+        for settings in self.SETTINGS:
+            with self.subTest(settings=settings):
+                flags = self._flags_the_strategy_passes(settings)
+                self.assertEqual(step4_options_from_config(settings), flags)
+                self.assertEqual(self._gate_step4(settings), required_tools_for_step(4, **flags))
+
+    def test_the_deeppk_spelling_is_the_adapters(self):
+        from adapters.deeppk import deeppk_bioactivity_options, deeppk_enabled
+        from funsuite_bgc_np.setup_tools import step4_options_from_config
+
+        for value in self.VALUES:
+            with self.subTest(value=value):
+                expected = deeppk_enabled({"enabled": value})
+                self.assertEqual(step4_options_from_config({"deeppk": {"enabled": value}})["deeppk"], expected)
+                self.assertEqual(bool(deeppk_bioactivity_options({"enabled": value})), expected)
+
+    def test_the_admet_ai_spelling_is_the_adapters(self):
+        from adapters.admet_ai import _is_false, admet_ai_cli_options
+        from funsuite_bgc_np.setup_tools import step4_options_from_config
+
+        for value in self.VALUES:
+            with self.subTest(value=value):
+                expected = _is_false(value)
+                self.assertEqual(
+                    step4_options_from_config({"step4": {"admet_ai": {"enabled": value}}})["skip_admet_ai"], expected
+                )
+                self.assertEqual(bool(admet_ai_cli_options({"enabled": value})), expected)
+
+    def test_every_flag_the_rule_can_pass_is_one_the_gate_reads(self):
+        """A new option of the adapters that the gate does not read fails here, instead of the gate
+        checking a tool the run does not use (or skipping one it does)."""
+        from adapters.admet_ai import ADMET_AI_SKIP_FLAG
+        from adapters.deeppk import DEEPPK_ENABLE_FLAG
+        from funsuite_bgc_np.setup_tools import step4_options_from_config
+
+        self.assertEqual((ADMET_AI_SKIP_FLAG, DEEPPK_ENABLE_FLAG), ("--skip-admet-ai", "--deeppk"))
+        self.assertEqual(set(step4_options_from_config({})), {"skip_admet_ai", "deeppk"})
+        source = (SCRIPTS_DIR / "strategies" / "bioactivity_strategies.py").read_text(encoding="utf-8")
+        self.assertEqual(set(re.findall(r'"--skip-([a-z-]+)"', source)), set())  # the flags come from the two adapters
+
+    def test_the_rule_hands_the_strategy_the_sections_the_gate_reads(self):
+        rule = (RULES_DIR / "step_04_bioactivity_and_properties.smk").read_text(encoding="utf-8")
+        for expected in ('config.get("step4", {}).get("admet_ai", {})', 'config.get("deeppk", {})'):
+            self.assertIn(expected, rule)
+
+    def test_a_string_true_gates_deeppk_and_a_string_false_does_not_gate_admet_ai(self):
+        # the two values `snakemake --config 'deeppk={enabled: true}' 'step4={admet_ai: {enabled: false}}'` produces
+        self.assertEqual(self._gate_step4({"deeppk": {"enabled": "true"}}), ["bioactivity", "admet_ai", "deeppk"])
+        self.assertEqual(self._gate_step4({"step4": {"admet_ai": {"enabled": "false"}}}), ["bioactivity"])
+        self.assertEqual(
+            self._gate_step4({"step4": {"admet_ai": {"enabled": "false"}}, "deeppk": {"enabled": "true"}}),
+            ["bioactivity", "deeppk"],
+        )
+
+    def test_the_booleans_and_the_strings_give_one_gate(self):
+        for boolean, string in ((True, "true"), (False, "false")):
+            with self.subTest(enabled=boolean):
+                self.assertEqual(
+                    self._gate_step4({"deeppk": {"enabled": boolean}, "step4": {"admet_ai": {"enabled": boolean}}}),
+                    self._gate_step4({"deeppk": {"enabled": string}, "step4": {"admet_ai": {"enabled": string}}}),
+                )
+
+    def test_the_default_gate_is_what_it_was(self):
+        for settings in ({}, {"deeppk": {}}, {"deeppk": {"enabled": False}}, {"step4": {"admet_ai": {"enabled": True}}}):
+            with self.subTest(settings=settings):
+                self.assertEqual(self._gate_step4(settings), ["bioactivity", "admet_ai"])
+
+    def test_listed_names_are_kept_and_the_predict_alias_is_one_tool_with_bioactivity(self):
+        # An explicitly listed tool stays gated whatever the switches say (STEP4_TOOLS means the listed names).
+        self.assertEqual(
+            self._gate_step4({"step4": {"admet_ai": {"enabled": "false"}}}, step4=("bioactivity", "admet_ai")),
+            ["bioactivity", "admet_ai"],
+        )
+        self.assertEqual(self._gate_step4({}, step4=("deeppk", "bioactivity")), ["deeppk", "bioactivity", "admet_ai"])
+        # `predict` is `bioactivity`'s alias (TARGETS accepts either): checked once, as before.
+        self.assertEqual(self._gate_step4({}, step4=("predict",)), ["predict", "admet_ai"])
+        self.assertEqual(
+            self._gate_step4({"deeppk": {"enabled": "true"}}, step4=("predict",)), ["predict", "admet_ai", "deeppk"]
+        )
+
+    def test_a_config_that_does_not_run_step_4_gates_nothing_of_it(self):
+        for settings in ({}, {"deeppk": {"enabled": "true"}}, {"deeppk": {"enabled": True}}):
+            with self.subTest(settings=settings):
+                self.assertEqual(self._gate_step4(settings, step4=()), [])
 
 
 class TestChamoisOptIn(unittest.TestCase):
