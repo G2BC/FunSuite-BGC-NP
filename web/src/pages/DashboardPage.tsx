@@ -5,6 +5,7 @@ import { ClassDistribution } from '../components/dashboard/ClassDistribution';
 import { ToolOverlapMatrix } from '../components/dashboard/ToolOverlapMatrix';
 import { MobilomeRadar } from '../components/dashboard/MobilomeRadar';
 import { TopHitsTable } from '../components/dashboard/TopHitsTable';
+import { NoBgcNotice } from '../components/common/NoBgcNotice';
 import { useBgcData } from '../context/BgcDataContext';
 
 export const DashboardPage: React.FC<{ navigate: (route: string) => void }> = ({ navigate }) => {
@@ -28,36 +29,13 @@ export const DashboardPage: React.FC<{ navigate: (route: string) => void }> = ({
   }
 
   // A dataset IS loaded (it has a sample id) but the mining tools called no BGC (a starfish-only run,
-  // a small genome or a slice): say so, and keep the candidate captains visible instead of the
-  // "no dataset" screen, which would read as a failed run and hide real starfish results.
+  // a small genome or a slice): say so (NoBgcNotice, shared with the other pages, T140), and keep the
+  // candidate captains visible instead of the "no dataset" screen, which would read as a failed run
+  // and hide real starfish results.
   if (bgcs.length === 0 && report.sample_id) {
-    const tools = report.tools_detected ?? [];
     return (
       <div className="space-y-6">
-        <section
-          aria-labelledby="zero-bgc-heading"
-          className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-dark-900 p-6 space-y-3 shadow-xs"
-        >
-          <h2
-            id="zero-bgc-heading"
-            className="flex items-center gap-2 text-lg font-bold text-slate-900 dark:text-white tracking-tight"
-          >
-            <LayoutDashboard className="w-5 h-5 text-cyan-700 dark:text-cyan-300" aria-hidden="true" />
-            No consolidated BGCs in {report.sample_id}
-          </h2>
-          <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
-            The run finished and this dataset is loaded, but no mining tool called a candidate BGC in this
-            genome, so there is nothing to classify, score or draw. Tools that reported:{' '}
-            <span className="font-mono">{tools.length > 0 ? tools.join(', ') : 'none'}</span>.
-          </p>
-          <button
-            type="button"
-            onClick={() => navigate('#/')}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-900 hover:border-cyan-500 text-sm font-semibold text-slate-900 dark:text-slate-100 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
-          >
-            <span>Back to Home &rarr;</span>
-          </button>
-        </section>
+        <NoBgcNotice navigate={navigate} nothingTo="classify, score or draw" />
         <MobilomeRadar />
       </div>
     );

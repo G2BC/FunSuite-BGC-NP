@@ -551,7 +551,16 @@ the JSON boolean `icsbgc_skip_cassis`: with it the job verifies only the PF05141
 (`prepare_icsbgc(skip_cassis=True)`, as `funsuite mine --icsbgc-skip-cassis`) and every locus keeps
 `boundary_method = not_computed`; without it `check_tool_health("icsbgc")`, which requires the CASSIS
 stack, gates the job, and the launcher blocks the start when `GET /api/tools/availability` reports that
-mode not ready (`icsbgc.delimit_ready` / `icsbgc.anchor_scan_ready`). The icsBGC progress card counts
+mode not ready (`icsbgc.delimit_ready` / `icsbgc.anchor_scan_ready`). The Home page asks for
+`GET /api/tools/availability` when it opens (T140), not after a genome is staged, so every card
+already shows its readiness at the first paint of the configuration view; a request that failed is
+asked again when a genome is staged, and the error text of a failure is unchanged. The checks are the
+job pre-flight's own (seven health checks, one with a Docker/Nextflow probe) and took 1.2 to 3.7 s on
+a fully installed Apple-silicon host, so `server/pipeline_runner.cached_launcher_tool_availability`
+reuses one run for 30 s (concurrent requests share it, a failed run is never kept); the JSON the
+endpoint returns is unchanged. A tool installed or repaired meanwhile shows on the first ask after
+those 30 s, and `funsuite setup` still needs the server restarted, as its stored variables only reach
+a fresh process. The icsBGC progress card counts
 the loci of `<sample>_ics_summary.json` per `boundary_method`, and the Tool Consensus Matrix labels each
 evidence `Delimited` (with its `boundary_method`) or `Not computed` (the anchor gene alone). The BGC
 Visualizer's Track 3 draws an anchor-only span as what it is (T125): a dashed marker on the anchor gene

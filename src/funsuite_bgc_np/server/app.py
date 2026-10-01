@@ -54,9 +54,9 @@ from .multipart import (
 )
 from .pipeline_runner import (
     EnrichmentError,
+    cached_launcher_tool_availability,
     enrich_consolidated_json,
     launch_pipeline_async,
-    launcher_tool_availability,
     plain_name,
 )
 
@@ -677,8 +677,8 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
 
         if path == "/api/tools/availability":
             # The launcher's CASSIS / SMIPS cards (T70) and icsBGC modes (T71), from the job
-            # pre-flight's own checks.
-            self.send_json_response({"tools": launcher_tool_availability()})
+            # pre-flight's own checks; the Home page asks on every visit, so one run answers 30 s (T140).
+            self.send_json_response({"tools": cached_launcher_tool_availability()})
             return
 
         # Static assets fallback for SPA

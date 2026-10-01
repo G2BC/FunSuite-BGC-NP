@@ -1485,10 +1485,20 @@ describe('tool cards keep their own first sentence when the banner explains the 
   });
 });
 
-describe('a loaded dataset with no BGC is not "no dataset", and no evidence row shows an empty pill (fix-e2e-tools)', () => {
+describe('a loaded dataset with no BGC is not "no dataset", and no evidence row shows an empty pill (fix-e2e-tools, T140)', () => {
   const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
   const dashboard = read('pages/DashboardPage.tsx');
   const matrix = read('components/inspector/ToolConsensusMatrix.tsx');
+  const notice = read('components/common/NoBgcNotice.tsx');
+
+  // The five views that list, draw or score BGCs, each with the screen it shows for "no dataset".
+  const PAGES = [
+    ['pages/DashboardPage.tsx', 'No Consolidated Dataset Loaded'],
+    ['pages/ExplorerPage.tsx', 'No Consolidated Dataset Loaded'],
+    ['pages/DiscoveryPage.tsx', 'No Consolidated Dataset Loaded'],
+    ['pages/VisualizerPage.tsx', 'No biosynthetic gene cluster selected'],
+    ['components/network/GcfNetworkGraph.tsx', 'No Consolidated Dataset Loaded'],
+  ];
 
   it('tells a loaded zero-BGC dataset from the empty context, and keeps the captains panel visible', () => {
     // A starfish-only run (or a small slice) has a sample id, no BGC and real candidate captains.
@@ -1498,21 +1508,101 @@ describe('a loaded dataset with no BGC is not "no dataset", and no evidence row 
     assert.ok(zero < none, 'the loaded-dataset branch must come before the "no dataset" screen');
     const branch = dashboard.slice(zero, none);
     assert.match(branch, /<MobilomeRadar \/>/);
-    assert.match(branch, /No consolidated BGCs in \{report\.sample_id\}/);
-    assert.match(branch, /aria-labelledby="zero-bgc-heading"/);
-    assert.match(branch, /id="zero-bgc-heading"/);
-    assert.match(branch, /type="button"/);
-    assert.match(branch, /focus-visible:ring-2 focus-visible:ring-cyan-500/);
-    // Dual theme: every light colour class has a dark counterpart in this branch.
-    assert.match(branch, /bg-white dark:bg-dark-900/);
-    assert.match(branch, /text-slate-700 dark:text-slate-300/);
-    assert.doesNotMatch(branch, /text-slate-[45]00(?! dark)/);
+    assert.match(branch, /<NoBgcNotice navigate=\{navigate\}/);
+  });
+
+  it('shows the same notice on all five pages, before their "no dataset" screen, and keeps that screen for no dataset (T140)', () => {
+    for (const [rel, noDataset] of PAGES) {
+      const code = read(rel);
+      const zero = code.indexOf('bgcs.length === 0 && report.sample_id');
+      const none = code.indexOf(noDataset);
+      assert.ok(zero > 0, `${rel} must branch on a loaded dataset that has no BGC`);
+      assert.ok(none > 0, `${rel} must keep its screen for no dataset: ${noDataset}`);
+      assert.ok(zero < none, `${rel}: the zero-BGC branch must come before the "${noDataset}" screen`);
+      assert.match(code.slice(zero, none), /<NoBgcNotice\b/, `${rel} must show NoBgcNotice for a zero-BGC dataset`);
+      assert.match(code, /import \{ NoBgcNotice \} from '[^']*common\/NoBgcNotice'/);
+    }
+    // Each page says what it has nothing to show.
+    for (const [rel] of PAGES) {
+      assert.match(read(rel), /nothingTo="[^"]+"/, `${rel} must say what it has nothing to show`);
+    }
+  });
+
+  it('keeps the navigation to every page for a loaded dataset that has no BGC, not only for one that has', () => {
+    const navbar = read('components/layout/Navbar.tsx');
+    assert.match(
+      navbar,
+      /const hasActiveRun = \(Array\.isArray\(report\.bgcs\) && report\.bgcs\.length > 0\) \|\| !!report\.sample_id;/
+    );
+  });
+
+  it('draws the notice as a labelled, dual-theme section from what the report records, with a real button', () => {
+    assert.match(notice, /aria-labelledby="zero-bgc-heading"/);
+    assert.match(notice, /id="zero-bgc-heading"/);
+    assert.match(notice, /No consolidated BGCs in \{report\.sample_id\}/);
+    assert.match(notice, /report\.tools_detected/);
+    assert.match(notice, /Tools that reported:/);
+    assert.match(notice, /type="button"/);
+    assert.match(notice, /focus-visible:ring-2 focus-visible:ring-cyan-500/);
+    assert.match(notice, /aria-hidden="true"/, 'the icon is decorative');
+    // Dual theme: every light colour class has a dark counterpart.
+    assert.match(notice, /bg-white dark:bg-dark-900/);
+    assert.match(notice, /border-slate-200 dark:border-slate-800/);
+    // The button's own border is a control boundary: at least 3:1 on both surfaces (slate-500 is 4.8:1 on white).
+    assert.match(notice, /border border-slate-500 dark:border-slate-500 bg-white dark:bg-dark-900/);
+    assert.match(notice, /text-slate-700 dark:text-slate-300/);
+    assert.match(notice, /text-cyan-700 dark:text-cyan-300/);
+    assert.doesNotMatch(notice, /text-slate-[45]00(?! dark)/);
+    assert.doesNotMatch(notice, /text-cyan-[456]00(?! dark)/);
+    assert.doesNotMatch(notice, /text-\[(?:[0-9]|10)px\]/);
+    // No invented number or placeholder: it counts nothing and falls back to nothing.
+    assert.doesNotMatch(notice, /\|\|\s*\d|\?\?\s*\d|Math\.|MOCK_|\.length\s*[*+/-]/);
   });
 
   it('never renders an empty class pill for a tool that reports no class (CASSIS)', () => {
     assert.match(matrix, /\{p\.raw_class \? \(/);
     assert.match(matrix, />Not reported<\/span>/);
     assert.match(matrix, /text-caption italic text-slate-600 dark:text-slate-400/);
+  });
+});
+
+describe('the launcher asks the server about its installation when the page opens, not after an upload (T140)', () => {
+  const home = fs.readFileSync(path.join(webSrcDir, 'pages', 'HomePage.tsx'), 'utf-8');
+  // The effect (from `useEffect(` to its dependency list) that holds a call.
+  const effectAround = (code, call) => {
+    const at = code.indexOf(call);
+    assert.ok(at >= 0, `HomePage must call ${call}`);
+    const start = code.lastIndexOf('useEffect(', at);
+    const deps = code.indexOf('\n  }, [', at);
+    assert.ok(start >= 0 && deps > at, `${call} must sit inside a useEffect`);
+    return { body: code.slice(start, deps), deps: code.slice(deps, code.indexOf(']', deps) + 1) };
+  };
+
+  it('requests /api/tools/availability in an effect that is not gated by the staged genome', () => {
+    const effect = effectAround(home, 'fetchLauncherToolAvailability()');
+    assert.doesNotMatch(effect.body, /isConfiguring|stagedInfo/, 'the request must not wait for an upload');
+    assert.doesNotMatch(effect.body, /if \(!is\w+\) return/);
+    assert.match(effect.deps, /\[availabilityAttempt\]/, 'it runs on mount and when a failed check is retried');
+    assert.equal(
+      home.split('fetchLauncherToolAvailability()').length - 1,
+      1,
+      'one request site: the cards, the SMIPS default and the error text all come from it'
+    );
+  });
+
+  it('keeps the answer for the life of the page: staging a genome does not clear it or ask again', () => {
+    const effect = effectAround(home, 'fetchLauncherToolAvailability()');
+    assert.doesNotMatch(effect.body, /setAvailability\(null\)/, 'a staged genome must not blank an answer already received');
+    // Only a check that FAILED is asked again when a genome is staged.
+    const retry = effectAround(home, 'setAvailabilityAttempt((n) => n + 1)');
+    assert.match(retry.body, /isConfiguring && availabilityError !== null/);
+    assert.match(retry.deps, /\[isConfiguring\]/);
+  });
+
+  it('keeps the error text of a failed check and the SMIPS default from the server answer', () => {
+    assert.match(home, /Could not check this server's CASSIS\/SMIPS\/icsBGC installation\./);
+    assert.match(home, /setSmipsInput\(result\.smips\.interproscan_ready \? 'interproscan' : 'uploaded_tsv'\)/);
+    assert.match(home, /Checking this server's installation…/, 'the card still says so while the request is in flight');
   });
 });
 

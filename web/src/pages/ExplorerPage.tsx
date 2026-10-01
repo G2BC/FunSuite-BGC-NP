@@ -4,6 +4,7 @@ import { FacetedFilters } from '../components/explorer/FacetedFilters';
 import { BgcDataGrid } from '../components/explorer/BgcDataGrid';
 import { useBgcData } from '../context/BgcDataContext';
 import { OrganismPanel } from '../components/common/OrganismPanel';
+import { NoBgcNotice } from '../components/common/NoBgcNotice';
 
 export const ExplorerPage: React.FC<{ navigate: (route: string) => void }> = ({ navigate }) => {
   const { report, setSelectedBgcId, isLoading, availableSamples, loadSampleById } = useBgcData();
@@ -21,6 +22,16 @@ export const ExplorerPage: React.FC<{ navigate: (route: string) => void }> = ({ 
         <p className="text-caption text-slate-600 dark:text-slate-400 font-mono">
           Fetching multi-omics BGC annotations, chemical structures, and bioactivities.
         </p>
+      </div>
+    );
+  }
+
+  // A dataset is loaded but no tool called a BGC: say so instead of the "no dataset" screen below (T140).
+  if (bgcs.length === 0 && report.sample_id) {
+    return (
+      <div className="space-y-6">
+        <OrganismPanel />
+        <NoBgcNotice navigate={navigate} nothingTo="list, filter or inspect" />
       </div>
     );
   }

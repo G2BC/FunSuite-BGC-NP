@@ -29,6 +29,7 @@ import {
 } from '../../utils/bigscapeNetwork';
 import { GRAPH_NAVIGATION_KEYS, nextNodeId } from '../../utils/graphNavigation';
 import { ExportButton } from '../common/ExportButton';
+import { NoBgcNotice } from '../common/NoBgcNotice';
 import { SvgFocusRing } from '../common/SvgFocusRing';
 import { ElementNotComputed } from '../inspector/MobilomeDeepDive';
 import { useBgcData } from '../../context/BgcDataContext';
@@ -470,6 +471,16 @@ export const GcfNetworkGraph: React.FC<{
           Fetching multi-omics BGC annotations, chemical structures, and bioactivities.
         </p>
       </div>
+    );
+  }
+
+  // A dataset is loaded but no tool called a BGC, so there is no node to draw: say so (T140).
+  if (bgcs.length === 0 && report.sample_id) {
+    return (
+      <NoBgcNotice
+        navigate={navigate ?? ((route: string) => { window.location.hash = route; })}
+        nothingTo="place in a gene cluster family network"
+      />
     );
   }
 

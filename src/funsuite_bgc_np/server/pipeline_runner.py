@@ -11,6 +11,7 @@ import os
 import shutil
 import subprocess
 import threading
+import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -1054,6 +1055,34 @@ def launcher_tool_availability() -> dict[str, Any]:
         "deeppk": {"ready": bool(deeppk["ready"]), "errors": list(deeppk["errors"])},
         "chamois": {"ready": bool(chamois["ready"]), "errors": list(chamois["errors"])},
     }
+
+
+#: How long ``GET /api/tools/availability`` reuses one run of the checks (T140). They are the job
+#: pre-flight's own, include a Docker/Nextflow probe, and took 1.9-3.7 s on a fully installed server,
+#: and the launcher now asks for them every time the Home page opens. 30 s is long enough to answer
+#: repeated visits and concurrent tabs from one run and short enough that a tool fixed meanwhile shows up
+#: on the next visit; nothing is cached past a ``funsuite setup`` because the server is restarted after
+#: one anyway (its stored variables only reach a fresh process).
+AVAILABILITY_MAX_AGE_SECONDS = 30.0
+
+_availability_lock = threading.Lock()
+_availability_cache: tuple[float, dict[str, Any]] | None = None
+
+
+def cached_launcher_tool_availability() -> dict[str, Any]:
+    """``launcher_tool_availability()``, run again only when its last answer is older than 30 s.
+
+    The answer is exactly what ``launcher_tool_availability`` returns. The lock makes concurrent
+    requests share one run instead of starting one each; a run that raises is not cached.
+    """
+    global _availability_cache
+    with _availability_lock:
+        cached = _availability_cache
+        if cached is not None and time.monotonic() - cached[0] < AVAILABILITY_MAX_AGE_SECONDS:
+            return cached[1]
+        report = launcher_tool_availability()
+        _availability_cache = (time.monotonic(), report)
+        return report
 
 
 def _loci(count: int) -> str:

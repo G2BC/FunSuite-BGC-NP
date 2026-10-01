@@ -34,8 +34,12 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
     };
   }, []);
 
-  /** True when a completed run with BGC data is loaded */
-  const hasActiveRun = Array.isArray(report.bgcs) && report.bgcs.length > 0;
+  /**
+   * True when a completed run is loaded: one with BGC data, or one in which no tool called a BGC
+   * (it still has a sample id). Each page then says what it has for that dataset (T140), so the
+   * links stay; without them a zero-BGC dataset left only "Home" in the navigation.
+   */
+  const hasActiveRun = (Array.isArray(report.bgcs) && report.bgcs.length > 0) || !!report.sample_id;
 
   // Always-visible home item
   const homeItem = { id: 'home', label: 'Home', icon: Home, path: '#/' };
