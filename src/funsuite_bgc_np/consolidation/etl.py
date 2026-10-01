@@ -365,8 +365,10 @@ class ConsolidationEngine:
         # 2. Extract: parse all tool predictions, and the gene roles CoreFinder annotated (never
         # candidates: T108). A prediction without a span is not a candidate either, so only the
         # placed ones are searched against MIBiG, staged for BiG-SCAPE and merged as BGCs.
+        tool_runs: dict[str, dict[str, Any]] = {}
         raw_bgcs, captains, tools_detected = self.extract_predictions(
-            sample_dir, sample_name, known_scaffolds, reporter=reporter, log_file=log_file, only=only_names
+            sample_dir, sample_name, known_scaffolds, reporter=reporter, log_file=log_file, only=only_names,
+            tool_runs=tool_runs,
         )
         annotations = self.extract_corefinder_annotations(
             sample_dir, sample_name, known_scaffolds, reporter=reporter, log_file=log_file
@@ -467,7 +469,9 @@ class ConsolidationEngine:
             class_summary=class_counts,
             bgcs=consolidated,
             starfish_captains=captains,
-            metadata={"total_raw_predictions": len(candidates)},
+            # tool_runs (T141): what each parser that ran produced, so a tool that ran and called
+            # nothing is not only a name in tools_detected.
+            metadata={"total_raw_predictions": len(candidates), "tool_runs": tool_runs},
         )
         if only_names is not None:
             report.metadata["only"] = only_names  # the scope of the read; absent: every directory
@@ -588,11 +592,23 @@ class ConsolidationEngine:
         reporter: PipelineReporter | None = None,
         log_file: Path | None = None,
         only: Iterable[str | Path] | None = None,
+        tool_runs: dict[str, dict[str, Any]] | None = None,
     ) -> tuple[list[RawBGC], list[StarfishCaptain], list[str]]:
         """Extract: parse the predictions of every tool whose output lies under ``sample_dir``.
 
         Returns the raw BGCs, the starfish candidate captains and the names of the tools
-        detected. Nothing is written. Only the mining tools' directories are read: the directories
+        detected. Nothing is written.
+
+        ``tool_runs``, when given, is filled with what each parser that ran produced (T141), by
+        tool name: ``{"predictions": <number of raw predictions the parser returned>, "notes":
+        [<sentence>, ...]}``. A tool is detected when its output was found and parsed, so one
+        that predicted nothing is listed with ``predictions: 0``; the notes are the parser's own
+        (:meth:`~funsuite_bgc_np.consolidation.parsers.base.BaseParser.run_notes`, e.g. the CASSIS
+        anchors that gave no cluster) and, for starfish, how many candidate captains were read,
+        since starfish calls no BGC. The values are counted here, from what the parsers returned:
+        nothing is estimated.
+
+        Only the mining tools' directories are read: the directories
         of other steps and of consolidation's own outputs (``base.NON_MINING_RESULT_DIRS``) are
         skipped, and so is ``corefinder/``, whose gene-role summaries locate no BGC and are read
         by :meth:`extract_corefinder_annotations` (T108).
@@ -657,6 +673,9 @@ class ConsolidationEngine:
                 tools_detected.append(parser.tool_name)
                 parsed = parser.parse(target_dir, sample_name, known_scaffolds=known_scaffolds)
                 raw_bgcs.extend(parsed)
+                run_record: dict[str, Any] = {"predictions": len(parsed), "notes": parser.run_notes()}
+                if tool_runs is not None:
+                    tool_runs[parser.tool_name] = run_record
 
                 if reporter:
                     reporter.progress(
@@ -666,11 +685,17 @@ class ConsolidationEngine:
 
                 if isinstance(parser, StarfishParser):
                     # Candidate captains only: a single-genome run delimits no Starship element.
-                    captains.extend(
+                    run_captains = [
                         StarfishCaptain.model_validate(c.model_dump())
                         for c in parser.parse_candidate_captains(
                             target_dir, sample_name, known_scaffolds=known_scaffolds
                         )
+                    ]
+                    captains.extend(run_captains)
+                    # starfish calls no BGC, so "0 predictions" is its normal result: say what it read.
+                    run_record["notes"].append(
+                        f"{len(run_captains)} candidate captain(s) read (a single-genome run delimits "
+                        "no Starship element and calls no BGC)"
                     )
                     if reporter:
                         reporter.progress(

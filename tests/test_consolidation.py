@@ -792,9 +792,22 @@ class TestStarfishCaptainReport:
         assert "starfish" in loaded.tools_detected
         # the written report holds the model's fields and nothing else: no element list (T90)
         assert set(raw) == set(ConsolidatedSampleReport.model_fields)
-        assert raw["metadata"] == {"total_raw_predictions": 2}
         expected = StarfishParser().parse_candidate_captains(STARFISH_FIXTURES, self.SAMPLE)
         assert expected, "the T31 fixture holds candidate captains"
+        # T141: starfish ran and called no BGC (its normal result); the note says what it did read.
+        assert raw["metadata"] == {
+            "total_raw_predictions": 2,
+            "tool_runs": {
+                "f-BGM": {"predictions": 2, "notes": []},
+                "starfish": {
+                    "predictions": 0,
+                    "notes": [
+                        f"{len(expected)} candidate captain(s) read (a single-genome run delimits no "
+                        "Starship element and calls no BGC)"
+                    ],
+                },
+            },
+        }
         assert [c.model_dump() for c in loaded.starfish_captains] == [c.model_dump() for c in expected]
         for captain in raw["starfish_captains"]:
             assert captain["method"] == "upstream:starfish@1.1.0"
@@ -3351,6 +3364,21 @@ class TestCASSISParser:
         assert CASSISParser().can_parse(tool_dir) is True
         assert CASSISParser().parse(tool_dir, "sample") == []
 
+    def test_header_only_table_is_a_note_naming_the_anchor_and_its_log(self, tmp_path):
+        """T141: an anchor that gave no cluster is said, not only logged at INFO."""
+        tool_dir = _cassis_tool_dir(
+            tmp_path, annotation=SYNTHETIC_ANNOTATION, promoters=SYNTHETIC_PROMOTERS, predictions=""
+        )
+        parser = CASSISParser()
+        assert parser.run_notes() == []  # nothing parsed yet
+        assert parser.parse(tool_dir, "sample") == []
+        assert parser.run_notes() == [
+            "anchor G3: no cluster prediction (G3_all_predictions.csv has no rows); the run's own log, "
+            "G3/cassis.log, says why (no motif, small contig, ...)"
+        ]
+        # The notes are those of the last parse: a directory CASSIS does not own clears them.
+        assert parser.parse(tmp_path / "nowhere", "sample") == [] and parser.run_notes() == []
+
     def test_cluster_spanning_contigs_is_skipped(self, tmp_path, caplog):
         tool_dir = _cassis_tool_dir(
             tmp_path,
@@ -3359,9 +3387,13 @@ class TestCASSISParser:
             predictions=_tsv(("+1_-1", "1.0e-003", 4, 5, "G5", "G6", 2)),
             result_dirs={"G5_to_G6": {"+1_-1": None}},
         )
+        parser = CASSISParser()
         with caplog.at_level(logging.WARNING):
-            assert CASSISParser().parse(tool_dir, "sample") == []
+            assert parser.parse(tool_dir, "sample") == []
         assert "spans contigs ctg1, ctg2" in caplog.text
+        assert parser.run_notes() == [
+            "anchor G3: cluster G5_to_G6 skipped, its promoters span contigs ctg1, ctg2 (no single interval)"
+        ]
 
     @pytest.mark.parametrize(
         ("mutate", "message"),
@@ -3600,6 +3632,127 @@ class TestSMIPSParser:
         with pytest.raises(ValueError, match="is not the smips.pl header"):
             read_smips_anchor_domains(tool_dir / "proteins.fasta.tsv.anchor_gene_domains.csv")
         assert SMIPS_ANCHOR_DOMAINS_HEADER[0] == "# ID"
+
+
+# ------------------------------------------------------------------------------
+# T141: metadata.tool_runs, what every parser that ran produced
+# ------------------------------------------------------------------------------
+
+
+class TestToolRuns:
+    """``metadata.tool_runs`` is ``{tool: {"predictions": n, "notes": [...]}}`` for every parser
+    that found its output: a tool that ran and called nothing is no longer only a name in
+    ``tools_detected``. The real parsers run on real or CASSIS-shaped files."""
+
+    SAMPLE = "SAMPLE_T141"
+    NO_CLUSTER_NOTE = (
+        "anchor G3: no cluster prediction (G3_all_predictions.csv has no rows); the run's own log, "
+        "G3/cassis.log, says why (no motif, small contig, ...)"
+    )
+
+    @pytest.fixture
+    def env(self, tmp_path: Path, monkeypatch) -> SimpleNamespace:
+        return _consolidation_env(tmp_path, monkeypatch, self.SAMPLE)
+
+    @staticmethod
+    def _extract(sample: Path, name: str, known: set[str]) -> dict:
+        runs: dict = {}
+        ConsolidationEngine().extract_predictions(sample, name, known, tool_runs=runs)
+        return runs
+
+    def test_the_real_cassis_run_is_one_prediction_and_no_note(self, tmp_path):
+        sample = tmp_path / "NC_007199.1"
+        shutil.copytree(CASSIS_FIXTURES, sample / "cassis")
+        runs = self._extract(sample, "NC_007199.1", {"NC_007199.1"})
+        assert runs == {"CASSIS": {"predictions": 1, "notes": []}}
+
+    def test_an_anchor_without_a_cluster_is_a_note_beside_the_anchor_that_gave_one(self, tmp_path):
+        sample = tmp_path / "NC_007199.1"
+        shutil.copytree(CASSIS_FIXTURES, sample / "cassis")
+        quiet = sample / "cassis" / "AFUA_6G03480" / "CLUSTER"
+        quiet.mkdir(parents=True)
+        (quiet / "AFUA_6G03480_all_predictions.csv").write_text(CASSIS_PREDICTIONS_HEADER_LINE, encoding="utf-8")
+        runs = self._extract(sample, "NC_007199.1", {"NC_007199.1"})
+        assert runs == {
+            "CASSIS": {
+                "predictions": 1,
+                "notes": [
+                    "anchor AFUA_6G03480: no cluster prediction (AFUA_6G03480_all_predictions.csv has no rows); "
+                    "the run's own log, AFUA_6G03480/cassis.log, says why (no motif, small contig, ...)"
+                ],
+            }
+        }
+
+    def test_a_tool_that_ran_and_called_nothing_is_listed_with_zero_predictions(self, env):
+        _cassis_tool_dir(
+            env.sample, annotation=SYNTHETIC_ANNOTATION, promoters=SYNTHETIC_PROMOTERS, predictions=""
+        )
+        report = consolidate_sample(
+            sample_dir=env.sample, assembly_path=env.sample / "genome.gbk", run_mibig_blast=False
+        )
+        assert report.tools_detected == ["CASSIS", "antiSMASH_8"]  # the name alone could not say it called nothing
+        assert report.metadata["tool_runs"] == {
+            "antiSMASH_8": {"predictions": 1, "notes": []},
+            "CASSIS": {"predictions": 0, "notes": [self.NO_CLUSTER_NOTE]},
+        }
+        assert report.metadata["total_raw_predictions"] == 1
+        on_disk = json.loads((env.sample / "consolidated" / "fungi_bgc_consolidated.json").read_text("utf-8"))
+        assert on_disk["metadata"]["tool_runs"] == report.metadata["tool_runs"]
+        loaded = ConsolidatedSampleReport.model_validate(on_disk)  # the report still loads and round-trips
+        assert loaded.metadata["tool_runs"]["CASSIS"]["predictions"] == 0
+
+    def test_only_the_directories_that_were_read_are_listed(self, env):
+        _cassis_tool_dir(
+            env.sample, annotation=SYNTHETIC_ANNOTATION, promoters=SYNTHETIC_PROMOTERS, predictions=""
+        )
+        report = consolidate_sample(
+            sample_dir=env.sample, assembly_path=env.sample / "genome.gbk", run_mibig_blast=False,
+            only=["antismash"],
+        )
+        assert report.metadata["tool_runs"] == {"antiSMASH_8": {"predictions": 1, "notes": []}}
+
+    def test_an_icsbgc_scan_that_found_no_anchor_is_zero_predictions_with_its_reason(self, tmp_path):
+        """The real default run on NC_007199.1 (Af293 chromosome 6) wrote ``[]``: icsbgc ran, 0 anchors."""
+        sample = tmp_path / "NC_007199.1"
+        (sample / "icsbgc").mkdir(parents=True)
+        (sample / "icsbgc" / "NC_007199.1_ics_summary.json").write_text("[]", encoding="utf-8")
+        (sample / "icsbgc" / "NC_007199.1_ics_summary.tsv").write_text("cluster_id\tcontig\n", encoding="utf-8")
+        runs = self._extract(sample, "NC_007199.1", {"NC_007199.1"})
+        assert runs == {
+            "icsbgc": {
+                "predictions": 0,
+                "notes": [
+                    "NC_007199.1_ics_summary.json holds no locus: the PF05141 anchor scan found no anchor "
+                    "gene, so cassis.pl had no locus to delimit"
+                ],
+            }
+        }
+        # A summary with a locus has no note.
+        (sample / "icsbgc" / "NC_007199.1_ics_summary.json").write_text(
+            json.dumps([{"cluster_id": "ics_001", "contig": "NC_007199.1", "start": 100, "end": 400, "anchor_locus_tag": "G"}]),
+            encoding="utf-8",
+        )
+        assert self._extract(sample, "NC_007199.1", {"NC_007199.1"}) == {"icsbgc": {"predictions": 1, "notes": []}}
+
+    def test_a_sample_with_no_tool_output_has_an_empty_record_not_a_missing_one(self, tmp_path):
+        sample = tmp_path / "EMPTY"
+        sample.mkdir()
+        assert self._extract(sample, "EMPTY", {"EMPTY"}) == {}
+
+    def test_the_default_call_changes_nothing_for_callers_that_do_not_ask(self, tmp_path):
+        sample = tmp_path / "NC_007199.1"
+        shutil.copytree(CASSIS_FIXTURES, sample / "cassis")
+        raw_bgcs, captains, tools = ConsolidationEngine().extract_predictions(sample, "NC_007199.1", {"NC_007199.1"})
+        assert (len(raw_bgcs), captains, tools) == (1, [], ["CASSIS"])
+
+    def test_a_report_written_before_t141_has_no_tool_runs_and_still_loads(self, env):
+        report = consolidate_sample(
+            sample_dir=env.sample, assembly_path=env.sample / "genome.gbk", run_mibig_blast=False
+        )
+        raw = json.loads((env.sample / "consolidated" / "fungi_bgc_consolidated.json").read_text("utf-8"))
+        del raw["metadata"]["tool_runs"]
+        assert "tool_runs" not in ConsolidatedSampleReport.model_validate(raw).metadata
+        assert report.metadata["tool_runs"] == {"antiSMASH_8": {"predictions": 1, "notes": []}}
 
 
 # ------------------------------------------------------------------------------

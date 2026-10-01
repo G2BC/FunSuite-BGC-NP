@@ -311,6 +311,17 @@ Measured with the real tools (2026-09-30, the same Af293 `GCF_000002655.1` sampl
 
 ---
 
+### 4.5 What each tool produced: `metadata.tool_runs` (T141)
+
+`tools_detected` lists every tool whose output the consolidation found and parsed, which includes a tool that **ran and predicted nothing** (CASSIS for an anchor that gave no cluster, starfish, which calls no BGC in a single genome). A name alone cannot tell the two apart, so `ConsolidationEngine.extract_predictions(..., tool_runs=...)` also records, per parser that ran, `{"predictions": <number of raw predictions it returned>, "notes": [<sentence>, ...]}` in `ConsolidatedSampleReport.metadata["tool_runs"]` (data dictionary §1.D). The counts are taken from what the parsers returned; nothing is estimated.
+
+- `predictions` is `0` for a tool that ran and called nothing. It counts raw predictions, before they are merged into consolidated BGCs.
+- `notes` is what a parser says about input it did not turn into a prediction (`BaseParser.run_notes()`; a parser with nothing to say returns `[]`). The CASSIS parser notes each anchor whose `<anchor>_all_predictions.csv` holds only its header (`anchor <anchor>: no cluster prediction (...); the run's own log, <cluster>/cassis.log, says why (no motif, small contig, ...)`: the wrapper's own words, `cassis.pl`'s log holds the cause) and each cluster skipped because its promoters span contigs; the icsbgc parser notes a scan that wrote an empty summary (no PF05141 anchor gene, so `cassis.pl` had no locus to delimit: the real default run on Af293 chromosome 6); the consolidation notes how many candidate captains the starfish run gave.
+- A tool that only annotates (CoreFinder) has no entry. With `funsuite consolidate --only` only the directories read are listed. A report written before T141 has no `tool_runs` and loads unchanged.
+- The web app shows it on the zero-BGC notice (every page) and the dashboard's "Tool runs" section: `CASSIS: ran, 0 predictions` with its notes, instead of the bare name.
+
+To see it on a sample: `jq '.metadata.tool_runs' results/<sample>/consolidated/fungi_bgc_consolidated.json`.
+
 ## 5. MIBiG KnownClusterBlast Scoring
 
 `src/funsuite_bgc_np/mibig_blast.py` runs the real DIAMOND and reimplements only antiSMASH's KnownClusterBlast **scoring**, line by line from antiSMASH 8.0.4 (`antismash/modules/clusterblast/core.py` and `data_structures.py`; the module docstring cites the line ranges). Every hit it writes carries `method: upstream:antismash-kcb-algorithm@8.0.4`: it names the upstream algorithm, not an antiSMASH run, whose hits read from antiSMASH's JSON carry `upstream:antiSMASH@<version>`. Both carry the same fields ([`docs/data_dictionary.md` §5](data_dictionary.md#5-sub-entity-mibighit)).

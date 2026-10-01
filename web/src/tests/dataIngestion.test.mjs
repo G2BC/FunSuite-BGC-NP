@@ -24,6 +24,8 @@ import {
 import { isNovelCandidate, knownClusterHit } from '../utils/novelty.ts';
 import { boundaryProvenance, evidenceBasis } from '../utils/boundaryProvenance.ts';
 import { TOOL_SCORE_MEANING, toolScoreView } from '../utils/toolScores.ts';
+import { serviceReason } from '../utils/serviceReasons.ts';
+import { describeToolRun, hasToolRuns, readToolRuns, toolRunRows } from '../utils/toolRuns.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -447,6 +449,27 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
         assert.ok(cc.chamois === null || cc.chamois === undefined, `${cc.bgc_id}: chamois_error and a block are exclusive`);
         assert.strictEqual(typeof cc.metadata.chamois_error, 'string');
       }
+      // T141: why a service has no answer for this BGC (`<service>_error`, with an optional HTTP status).
+      // Written only when the service gave no answer and the structure was not withheld (that reason is
+      // `metadata.withheld`, never repeated); reports older than T141 carry neither key.
+      for (const service of ['classyfire', 'npclassifier']) {
+        const meta = cc.metadata || {};
+        const error = meta[`${service}_error`];
+        const status = meta[`${service}_http_status`];
+        if (error !== undefined) {
+          assert.strictEqual(typeof error, 'string', `${cc.bgc_id}.metadata.${service}_error must be a string`);
+          assert.ok(error.trim() !== '', `${cc.bgc_id}.metadata.${service}_error must not be blank`);
+          assert.ok(!meta[service], `${cc.bgc_id}: ${service}_error and a ${service} answer are exclusive`);
+          assert.ok(
+            !(meta.withheld && typeof meta.withheld === 'object' && meta.withheld[service]),
+            `${cc.bgc_id}: a withheld ${service} keeps its reason in metadata.withheld, not in ${service}_error`
+          );
+        }
+        if (status !== undefined) {
+          assert.ok(error !== undefined, `${cc.bgc_id}: ${service}_http_status only exists beside ${service}_error`);
+          assert.ok(Number.isInteger(status), `${cc.bgc_id}.metadata.${service}_http_status must be an integer`);
+        }
+      }
       if (cc.chamois) {
         assert.match(cc.chamois.method, /^upstream:chamois@\S+$/);
         assert.strictEqual(provenance.chamois, cc.chamois.method);
@@ -821,6 +844,137 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.ok(dictionarySection(dictionary, 'TierAStructurePrediction').includes('`step2_warnings`'));
   });
 
+  // T141: two recorded reasons that used to stop at the report. `metadata.tool_runs` and the per-BGC
+  // `classyfire_error` / `npclassifier_error` live in free-form metadata dictionaries (no Pydantic field), so
+  // the three places are checked against the code that writes them, as T115 does for the Step 2 problems.
+  it('should type and document the per-tool run record and the per-BGC service reasons (T141)', () => {
+    const models = fs.readFileSync(
+      path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'),
+      'utf-8'
+    );
+    const etl = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'etl.py'), 'utf-8');
+    const step3 = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'step3_chemical_classifier.py'), 'utf-8');
+    const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+
+    // metadata.tool_runs: written by the consolidation, described by the model, typed, documented.
+    assert.match(etl, /metadata=\{"total_raw_predictions": len\(candidates\), "tool_runs": tool_runs\}/);
+    assert.match(models, /``metadata\["tool_runs"\]`` \(T141\)/);
+    assert.ok(models.includes('{<tool name>: {"predictions": <int>, "notes": [<str>, ...]}}'), 'models.py must state the tool_runs shape');
+    assert.deepStrictEqual([...tsInterfaceFields(types, 'ToolRun')].sort(), ['notes', 'predictions']);
+    assert.match(types, /tool_runs\?: Record<string, ToolRun> \| null/);
+    const section = dictionarySection(dictionary, 'ToolRun');
+    for (const field of ['predictions', 'notes']) {
+      assert.ok(section.includes(`| \`${field}\` |`), `data dictionary ToolRun must document ${field}`);
+    }
+    assert.match(section, /older than T141|before T141/);
+    assert.match(section, /free-form/);
+    const metadataRow = dictionary.split('\n').find((line) => line.startsWith('| `metadata` | `dict[string, any]` | No | Additional pipeline provenance')) ?? '';
+    assert.ok(metadataRow.includes('`tool_runs`'), 'the report metadata row must name tool_runs');
+    // tools_detected no longer claims to list the tools that contributed predictions.
+    const toolsRow = dictionary.split('\n').find((line) => line.startsWith('| `tools_detected` |')) ?? '';
+    assert.match(toolsRow, /ran and predicted nothing/);
+    assert.ok(!/List of Step 1 mining tools contributing predictions/.test(toolsRow));
+    assert.match(types, /A tool that ran and predicted nothing is listed/);
+
+    // The per-BGC reasons: the keys Step 3 writes, in the three places, with the same four names.
+    for (const key of ['classyfire_error', 'npclassifier_error', 'classyfire_http_status', 'npclassifier_http_status']) {
+      assert.ok(models.includes(key), `models.py must name ${key}`);
+    }
+    assert.match(step3, /meta\[f"\{service\}_error"\] = error/);
+    assert.match(step3, /meta\[f"\{service\}_http_status"\] = status/);
+    assert.match(models, /``metadata\["classyfire_error"\]`` \/ ``metadata\["npclassifier_error"\]`` \(T141\)/);
+    assert.match(types, /`metadata\.classyfire_error` \/ `metadata\.npclassifier_error` \(T141\)/);
+    const classification = dictionarySection(dictionary, 'ChemicalClassification');
+    for (const key of ['classyfire_error', 'npclassifier_error', 'classyfire_http_status', 'npclassifier_http_status']) {
+      assert.ok(classification.includes(`\`${key}\``), `data dictionary ChemicalClassification must document ${key}`);
+    }
+    assert.match(dictionary, /a report written before T141 has none, and loads and renders as before/);
+  });
+
+  it('should read the per-BGC service reasons only as recorded, and an older record as having none (T141)', () => {
+    const record = {
+      metadata: {
+        classyfire_error: '  ClassyFire gave no usable answer ... HTTP 500 from ClassyFire  ',
+        classyfire_http_status: 500,
+        npclassifier_error: 'skipped (--skip-npclassifier, or npclassifier.enabled: false in the config)',
+      },
+    };
+    assert.deepStrictEqual(serviceReason(record, 'classyfire'), {
+      message: 'ClassyFire gave no usable answer ... HTTP 500 from ClassyFire',
+      httpStatus: 500,
+    });
+    // A failure that had no HTTP status, and a status that is not an integer, read as none.
+    assert.deepStrictEqual(serviceReason(record, 'npclassifier'), { message: record.metadata.npclassifier_error, httpStatus: null });
+    assert.strictEqual(serviceReason({ metadata: { classyfire_error: 'x', classyfire_http_status: '500' } }, 'classyfire').httpStatus, null);
+    assert.strictEqual(serviceReason({ metadata: { classyfire_error: 'x', classyfire_http_status: 50.5 } }, 'classyfire').httpStatus, null);
+    // The two services do not read each other's keys.
+    assert.strictEqual(serviceReason({ metadata: { classyfire_error: 'x' } }, 'npclassifier'), null);
+    // An older report (no key), a blank or non-string value, and no record: nothing is shown or invented.
+    for (const none of [{ metadata: {} }, { metadata: { classyfire_error: '   ' } }, { metadata: { classyfire_error: 7 } }, { metadata: null }, {}, null, undefined]) {
+      assert.strictEqual(serviceReason(none, 'classyfire'), null);
+    }
+  });
+
+  it('should read the per-tool run record, and a report without one, without inventing a count (T141)', () => {
+    const report = {
+      tools_detected: ['CASSIS', 'CoreFinder', 'antiSMASH_8', 'starfish'],
+      metadata: {
+        tool_runs: {
+          CASSIS: { predictions: 0, notes: ['anchor G3: no cluster prediction (G3_all_predictions.csv has no rows)', '', 7] },
+          antiSMASH_8: { predictions: 1, notes: [] },
+          starfish: { predictions: 0, notes: ['3 candidate captain(s) read'] },
+          icsbgc: { predictions: 2, notes: [] },
+        },
+      },
+    };
+    assert.strictEqual(hasToolRuns(report), true);
+    const rows = toolRunRows(report);
+    // tools_detected order first, then an entry it does not name; CoreFinder only annotates: no count.
+    assert.deepStrictEqual(rows.map((r) => r.tool), ['CASSIS', 'CoreFinder', 'antiSMASH_8', 'starfish', 'icsbgc']);
+    assert.deepStrictEqual(rows.map((r) => r.label), ['CASSIS', 'CoreFinder', 'antiSMASH', 'starfish', 'ICSBGC']);
+    assert.deepStrictEqual(rows.map((r) => describeToolRun(r)), ['ran, 0 predictions', null, '1 prediction', 'ran, 0 predictions', '2 predictions']);
+    assert.deepStrictEqual(rows[0].notes, ['anchor G3: no cluster prediction (G3_all_predictions.csv has no rows)']);
+    assert.strictEqual(rows[1].predictions, null);
+
+    // Malformed entries are dropped, never repaired: a negative, fractional or missing count is not a count.
+    const malformed = {
+      metadata: { tool_runs: { A: { predictions: -1, notes: [] }, B: { predictions: 1.5 }, C: 'x', D: null, E: { notes: ['n'] }, F: { predictions: 3 } } },
+    };
+    assert.deepStrictEqual(readToolRuns(malformed), { F: { predictions: 3, notes: [] } });
+    for (const bad of [[], 'x', 7, null]) assert.deepStrictEqual(readToolRuns({ metadata: { tool_runs: bad } }), {});
+
+    // A report written before T141: no record, so the tools are listed by name only, as before.
+    const old = { tools_detected: ['antiSMASH_8', 'CoreFinder'], metadata: { total_raw_predictions: 3 } };
+    assert.strictEqual(hasToolRuns(old), false);
+    assert.strictEqual(hasToolRuns({ tools_detected: [], metadata: { tool_runs: {} } }), false);
+    assert.strictEqual(hasToolRuns({ tools_detected: [] }), false);
+    assert.deepStrictEqual(toolRunRows(old).map((r) => [r.tool, r.predictions, describeToolRun(r), r.notes]), [
+      ['antiSMASH_8', null, null, []],
+      ['CoreFinder', null, null, []],
+    ]);
+    assert.deepStrictEqual(toolRunRows({ tools_detected: undefined, metadata: undefined }), []);
+  });
+
+  it('should carry a well-formed tool-run record, and one consistent with the tools detected, when the report has one (T141)', { skip: skipReason }, () => {
+    const data = JSON.parse(fs.readFileSync(samplePath, 'utf-8'));
+    const runs = data.metadata && data.metadata.tool_runs;
+    if (runs === undefined) return; // a report written before T141
+    assert.ok(runs && typeof runs === 'object' && !Array.isArray(runs), 'metadata.tool_runs must be an object');
+    for (const [tool, run] of Object.entries(runs)) {
+      assert.ok(data.tools_detected.includes(tool), `tool_runs.${tool} must be a tool of tools_detected`);
+      assert.ok(Number.isInteger(run.predictions) && run.predictions >= 0, `tool_runs.${tool}.predictions`);
+      assert.ok(Array.isArray(run.notes) && run.notes.every((n) => typeof n === 'string' && n.trim() !== ''), `tool_runs.${tool}.notes`);
+      // starfish calls no BGC in a single-genome run: its count is 0 and the captains are separate records.
+      if (tool === 'starfish') assert.strictEqual(run.predictions, 0);
+    }
+    // The raw predictions of the tools that locate BGCs are at least the BGCs' evidence rows' tools.
+    const evidenceTools = new Set(data.bgcs.flatMap((b) => b.tool_predictions.map((t) => t.tool_name)));
+    for (const tool of evidenceTools) {
+      if (runs[tool] !== undefined) assert.ok(runs[tool].predictions >= 1, `${tool} has evidence on a BGC, so it parsed a prediction`);
+    }
+  });
+
   // T125: `ToolEvidence.score` holds a different kind of number per producer, so the matrix captions each value
   // from one table (utils/toolScores.ts). A parser that starts passing a score must be added to that table first.
   it('should keep the tool-score table in step with the parsers that record a score (T125)', () => {
@@ -911,7 +1065,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
         assert.ok(section.includes(`| \`${field}\` |`), `data dictionary ${entity} must document ${field}`);
       }
     }
-    assert.match(types, /export type ReportMetadata = JsonObject & \{ bigscape\?: BigscapeMetadata \| null; parameters\?: JobParameters \| null \}/);
+    assert.match(types, /export type ReportMetadata = JsonObject & \{ bigscape\?: BigscapeMetadata \| null; parameters\?: JobParameters \| null; tool_runs\?: Record<string, ToolRun> \| null \}/);
     assert.match(types, /\n {2}metadata\?: ReportMetadata;\n\}\n?$/, 'ConsolidatedSampleReport.metadata must be ReportMetadata');
     // The unused network shapes and the never-produced 'Singleton' sentinel are gone.
     for (const dead of ['GcfNode', 'GcfEdge', 'GcfNetworkData']) {

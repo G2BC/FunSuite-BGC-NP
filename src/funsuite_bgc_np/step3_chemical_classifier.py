@@ -84,6 +84,18 @@ a usage error, exit status 2; T136):
   ``structures_partial`` / ``npclassifier_withheld`` / ``classyfire_withheld``. BGC-MAC and CHAMOIS
   read the region GenBank file, not the SMILES, and are unaffected.
 
+* ``metadata.classyfire_error`` / ``metadata.npclassifier_error`` and their ``*_http_status`` (T141):
+  why one record has no answer from a service that the run neither skipped nor withheld the
+  structure from, in the way of ``chamois_error``, so a view can say it for that BGC instead of a
+  generic sentence. The text is the matching entry of the report's ``*_warnings`` (matched by
+  SMILES: the service's own failure message, e.g. ``HTTP 500 from ClassyFire ...``;
+  ``*_http_status`` is that entry's ``http_status`` and is written only when it has one), or
+  ``skipped (--skip-<service>, or <service>.enabled: false in the config)``, or ``no predicted
+  SMILES``. A withheld structure keeps its reason in ``metadata.withheld`` only (never duplicated
+  here); a record the service answered has neither key; a report written before T141 has none, and
+  a view then keeps its generic sentence. Nothing is inferred: a record whose SMILES has no
+  warning and no answer gets no key.
+
 BGC-MAC and CHAMOIS read the same region GenBank file of a BGC, located by the BGC's
 coordinates (T102, :meth:`Step3ChemicalClassifier._find_bgc_genbank`): the slice consolidation
 cut for it, ``consolidated/clusters/<id>.gbk``, when that file's DEFINITION names this BGC's id,
@@ -160,6 +172,54 @@ CHAMOIS_NOT_REQUESTED_REASON = (
     "not requested (opt-in: --chamois / step3.chamois.enabled: true / the web launcher's CHAMOIS "
     "box): no CHAMOIS run happened"
 )
+
+
+#: ``metadata.<service>_error`` of a record with no SMILES to ask a service about (T141).
+NO_SMILES_REASON = "no predicted SMILES"
+
+
+def skipped_reason(service: str) -> str:
+    """``metadata.<service>_error`` of a run that skipped the service (T141): the CLI flag and the
+    config key that say so on the three execution paths."""
+    return f"skipped (--skip-{service}, or {service}.enabled: false in the config)"
+
+
+def service_miss(
+    smiles: str | None,
+    *,
+    service: str,
+    skipped: bool,
+    withheld: bool,
+    answered: bool,
+    warnings_of: dict[str, dict[str, Any]],
+) -> tuple[str | None, int | None]:
+    """``(why, http_status)`` of a record that has no answer from ``service`` (T141), or ``(None, None)``.
+
+    ``why`` is, in this order: ``skipped (...)`` when the run skipped the service; nothing for a
+    structure the service was not asked about because it is partial (``metadata.withheld`` already
+    holds that reason, and is not repeated), nor for a record the service answered; ``no predicted
+    SMILES``; else the ``message`` of the report's warning for this SMILES (``warnings_of`` is
+    :func:`warnings_by_smiles` of the service's warnings) and its ``http_status``. A SMILES with no
+    warning, which the clients never produce, yields nothing: no reason is invented.
+    """
+    if skipped:
+        return skipped_reason(service), None
+    if withheld or answered:
+        return None, None
+    if not (smiles and smiles.strip()):
+        return NO_SMILES_REASON, None
+    warning = warnings_of.get(smiles.strip())
+    if not warning:
+        return None, None
+    status = warning.get("http_status")
+    return str(warning.get("message") or "").strip() or None, status if isinstance(status, int) else None
+
+
+def warnings_by_smiles(warnings: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """The entries of a service's ``*_warnings`` by their SMILES (the clients report each SMILES once)."""
+    return {
+        w["smiles"].strip(): w for w in warnings if isinstance(w.get("smiles"), str) and w["smiles"].strip()
+    }
 
 
 def setup_logger(log_file: Path | None = None) -> logging.Logger:
@@ -285,6 +345,10 @@ class Step3ChemicalClassifier:
         mibig_hit_unread: str | None = None,
         structure_completeness: StructureCompleteness | None = None,
         withheld: dict[str, str] | None = None,
+        classyfire_error: str | None = None,
+        classyfire_http_status: int | None = None,
+        npclassifier_error: str | None = None,
+        npclassifier_http_status: int | None = None,
     ) -> ChemicalClassification:
         """Build the Step 3 record for one BGC.
 
@@ -308,6 +372,10 @@ class Step3ChemicalClassifier:
         ``{service: reason}`` of the services the caller did not ask because the structure is
         partial; both are written into the record (``metadata.withheld``), and a service answer
         for a partial structure is a caller error (``ValueError``).
+        ``classyfire_error`` / ``npclassifier_error`` (:func:`service_miss`, T141) are why the
+        record has no answer from that service, with the ``*_http_status`` of the failure when it
+        had one; they are written into ``metadata`` only when the service gave no answer, so a
+        record never holds both.
         """
         monomers = monomers or []
         if is_partial(structure_completeness) and (npclassifier is not None or classyfire is not None):
@@ -372,6 +440,14 @@ class Step3ChemicalClassifier:
             meta[WITHHELD_KEY] = dict(withheld)
         if chamois_requested and chamois is None and chamois_error:
             meta["chamois_error"] = chamois_error
+        for service, answer, error, status in (
+            (CONSUMER_NPCLASSIFIER, npclassifier, npclassifier_error, npclassifier_http_status),
+            (CONSUMER_CLASSYFIRE, classyfire, classyfire_error, classyfire_http_status),
+        ):
+            if answer is None and error:
+                meta[f"{service}_error"] = error
+                if status is not None:
+                    meta[f"{service}_http_status"] = status
         if npclassifier is not None:
             # Verbatim service answer: the schema fields below are its "; "-joined scalar form.
             meta["npclassifier"] = npclassifier.to_dict()
@@ -1019,6 +1095,8 @@ class Step3ChemicalClassifier:
 
         # Why a requested run gave a BGC no prediction: its own warning, else the run-wide one
         # (host not ready, run failed), so each record can say it (T101).
+        np_warning_of = warnings_by_smiles(np_warnings)
+        cf_warning_of = warnings_by_smiles(cf_warnings)
         chamois_miss_of = {w["bgc_id"]: w["message"] for w in chamois_warnings if w["bgc_id"]}
         chamois_run_wide = "; ".join(w["message"] for w in chamois_warnings if not w["bgc_id"]) or None
 
@@ -1036,6 +1114,18 @@ class Step3ChemicalClassifier:
                     withheld[CONSUMER_NPCLASSIFIER] = completeness.reason
                 if not skip_classyfire:
                     withheld[CONSUMER_CLASSYFIRE] = completeness.reason
+            np_result = np_results.get(smiles.strip()) if smiles and not partial else None
+            cf_result = cf_results.get(smiles.strip()) if smiles and not partial else None
+            # Why a record has no answer from a service (T141); a withheld structure keeps its
+            # reason in `withheld` alone.
+            np_error, np_status = service_miss(
+                smiles, service=CONSUMER_NPCLASSIFIER, skipped=skip_npclassifier, withheld=partial,
+                answered=np_result is not None, warnings_of=np_warning_of,
+            )
+            cf_error, cf_status = service_miss(
+                smiles, service=CONSUMER_CLASSYFIRE, skipped=skip_classyfire, withheld=partial,
+                answered=cf_result is not None, warnings_of=cf_warning_of,
+            )
             classification = self.classify_bgc(
                 bgc_id=rec["bgc_id"],
                 consensus_class=rec["consensus_class"],
@@ -1048,13 +1138,17 @@ class Step3ChemicalClassifier:
                 bgc_mac_prediction=mac_pred,
                 bgc_mac_probabilities=mac_probs,
                 bgc_mac_method=mac_method,
-                npclassifier=np_results.get(smiles.strip()) if smiles and not partial else None,
-                classyfire=cf_results.get(smiles.strip()) if smiles and not partial else None,
+                npclassifier=np_result,
+                classyfire=cf_result,
                 chamois=chamois_results.get(index),
                 chamois_requested=chamois,
                 chamois_error=chamois_miss_of.get(rec["bgc_id"]) or chamois_run_wide,
                 structure_completeness=completeness,
                 withheld=withheld,
+                classyfire_error=cf_error,
+                classyfire_http_status=cf_status,
+                npclassifier_error=np_error,
+                npclassifier_http_status=np_status,
             )
             if not (skip_bgc_mac and not chamois):
                 # The file BGC-MAC and CHAMOIS read for this BGC (null: none was located; the

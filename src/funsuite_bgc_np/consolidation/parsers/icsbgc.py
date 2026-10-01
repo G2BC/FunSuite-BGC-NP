@@ -60,6 +60,13 @@ class ICSBGCParser(BaseParser):
 
     tool_name = "icsbgc"
 
+    def __init__(self) -> None:
+        self._notes: list[str] = []
+
+    def run_notes(self) -> list[str]:
+        """Why the last :meth:`parse` returned no locus, when the summary says so (T141)."""
+        return list(self._notes)
+
     def can_parse(self, tool_dir: Path) -> bool:
         if not tool_dir.is_dir():
             return False
@@ -74,12 +81,19 @@ class ICSBGCParser(BaseParser):
         sample_name: str,
         known_scaffolds: set[str] | None = None,
     ) -> list[RawBGC]:
+        self._notes = []
         json_files = list(tool_dir.glob("*_ics_summary.json"))
         tsv_files = list(tool_dir.glob("*_ics_summary.tsv"))
 
         if json_files:
             records = safe_read_json(json_files[0])
             if isinstance(records, list):
+                if not records:
+                    # The scan ran and wrote an empty summary: no anchor gene, so nothing to delimit.
+                    self._notes.append(
+                        f"{json_files[0].name} holds no locus: the PF05141 anchor scan found no anchor "
+                        "gene, so cassis.pl had no locus to delimit"
+                    )
                 return self._parse_records(records, sample_name, known_scaffolds)
 
         if tsv_files:

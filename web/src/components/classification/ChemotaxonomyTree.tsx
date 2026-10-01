@@ -3,6 +3,7 @@ import { Tag, Compass, GitMerge, Award, Info } from 'lucide-react';
 import { ChemicalClassification } from '../../types/bgc';
 import { PartialStructureNotice } from '../common/PartialStructure';
 import { PARTIAL_STRUCTURE_CONSEQUENCE, partialStructure, withheldReason } from '../../utils/structureCompleteness';
+import { serviceReason } from '../../utils/serviceReasons';
 
 interface ChemotaxonomyTreeProps {
   classification?: ChemicalClassification | null;
@@ -62,6 +63,11 @@ export const ChemotaxonomyTree: React.FC<ChemotaxonomyTreeProps> = ({
   const partial = partialStructure(classification);
   const classyfireWithheld = withheldReason(classification, 'classyfire');
   const npclassifierWithheld = withheldReason(classification, 'npclassifier');
+  // T141: why the service gave no answer for this BGC (its failure message, a skipped run, no SMILES),
+  // recorded by Step 3 in `metadata.classyfire_error` / `.npclassifier_error`. A report older than T141
+  // has none, and the generic sentence below stays.
+  const classyfireReason = serviceReason(classification, 'classyfire');
+  const npclassifierReason = serviceReason(classification, 'npclassifier');
 
   return (
     <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-6 shadow-xs space-y-6">
@@ -123,6 +129,14 @@ export const ChemotaxonomyTree: React.FC<ChemotaxonomyTreeProps> = ({
                 <span className="font-semibold">ClassyFire was not asked: </span>
                 {classyfireWithheld}.
               </div>
+            ) : classyfireReason ? (
+              <div className="text-xs text-slate-700 dark:text-slate-300 break-words [overflow-wrap:anywhere]" data-testid="classyfire-error">
+                <span className="font-semibold">No ClassyFire classification for this BGC: </span>
+                {classyfireReason.message}{' '}
+                {classyfireReason.httpStatus !== null && (
+                  <span className="ml-1.5 text-caption font-mono text-slate-600 dark:text-slate-400">(HTTP {classyfireReason.httpStatus})</span>
+                )}
+              </div>
             ) : (
               <div className="text-xs text-slate-600 dark:text-slate-400 italic">
                 No ClassyFire classification: the BGC has no predicted SMILES, the service was skipped, or it holds no entity for this structure.
@@ -157,6 +171,14 @@ export const ChemotaxonomyTree: React.FC<ChemotaxonomyTreeProps> = ({
               <div className="text-xs text-slate-700 dark:text-slate-300 break-words" data-testid="npclassifier-withheld">
                 <span className="font-semibold">NPClassifier was not asked: </span>
                 {npclassifierWithheld}.
+              </div>
+            ) : npclassifierReason ? (
+              <div className="text-xs text-slate-700 dark:text-slate-300 break-words [overflow-wrap:anywhere]" data-testid="npclassifier-error">
+                <span className="font-semibold">No NPClassifier ontology for this BGC: </span>
+                {npclassifierReason.message}{' '}
+                {npclassifierReason.httpStatus !== null && (
+                  <span className="ml-1.5 text-caption font-mono text-slate-600 dark:text-slate-400">(HTTP {npclassifierReason.httpStatus})</span>
+                )}
               </div>
             ) : (
               <div className="text-xs text-slate-600 dark:text-slate-400 italic">No NPClassifier ontology: the BGC has no predicted SMILES, the service was skipped, or it failed.</div>
