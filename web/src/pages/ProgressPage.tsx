@@ -441,7 +441,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
 
           <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
             Sample:{' '}
-            <span className="text-cyan-600 dark:text-cyan-400 font-mono">
+            <span className="text-cyan-700 dark:text-cyan-400 font-mono">
               {sampleDisplayName || 'Standby (Ready for Execution)'}
             </span>
           </h1>
@@ -454,7 +454,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
         <div className="flex flex-wrap items-center gap-3 shrink-0">
           <div className="px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-dark-950 border border-slate-200 dark:border-slate-800 text-center min-w-28">
             <div className="text-xs text-slate-600 dark:text-slate-400 font-mono">Overall Progress</div>
-            <div className="text-xl font-mono font-black text-cyan-600 dark:text-cyan-400">{progressPercent}%</div>
+            <div className="text-xl font-mono font-black text-cyan-700 dark:text-cyan-400">{progressPercent}%</div>
           </div>
 
           {jobStatus === 'idle' && (
@@ -585,7 +585,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
       <div className="space-y-2">
         <div className="flex items-center justify-between text-xs font-mono">
           <span className="text-slate-600 dark:text-slate-400">Sequential Execution Progress</span>
-          <span className="text-cyan-600 dark:text-cyan-400 font-bold">{progressPercent}%</span>
+          <span className="text-cyan-700 dark:text-cyan-400 font-bold">{progressPercent}%</span>
         </div>
         <div className="w-full h-3 bg-slate-200 dark:bg-dark-950 rounded-full overflow-hidden border border-slate-300 dark:border-slate-800 p-0.5">
           <div

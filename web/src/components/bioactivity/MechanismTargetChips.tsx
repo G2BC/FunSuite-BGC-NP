@@ -29,7 +29,7 @@ export const MechanismTargetChips: React.FC<MechanismTargetChipsProps> = ({ bioa
             key={idx}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-dark-950 border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 shadow-2xs hover:border-cyan-500/50 transition-colors"
           >
-            <Sparkles className="w-3 h-3 text-cyan-500 shrink-0" />
+            <Sparkles className="w-3 h-3 text-cyan-600 dark:text-cyan-500 shrink-0" />
             <span>{target}</span>
           </div>
         ))}

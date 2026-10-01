@@ -16,7 +16,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { ConsolidatedBGC } from '../../types/bgc';
-import { CLASS_COLORS } from '../../utils/colorScales';
+import { CLASS_COLORS, readableTextColor } from '../../utils/colorScales';
 import { mibigHitScore, mibigHitScoreLabel } from '../../utils/mibigScore';
 import { knownClusterHit, NOVEL_CANDIDATE_LABEL, NOVELTY_RULE } from '../../utils/novelty';
 import { funbgcsEntryOf, funbgcsEntryTitle, type FunbgcsEntryView } from '../../utils/funbgcs';
@@ -503,7 +503,7 @@ export const GcfNetworkGraph: React.FC<{
           <button
             type="button"
             onClick={() => (navigate ? navigate('#/') : (window.location.hash = '#/'))}
-            className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-black text-sm shadow-lg shadow-purple-500/25 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:outline-hidden"
+            className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white font-black text-sm shadow-lg shadow-purple-500/25 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:outline-hidden"
           >
             <span>Go to Home (Upload &amp; Execute) &rarr;</span>
           </button>
@@ -664,7 +664,7 @@ export const GcfNetworkGraph: React.FC<{
               onClick={() => setLayoutMode('concentric')}
               className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500 ${
                 layoutMode === 'concentric'
-                  ? 'bg-white dark:bg-dark-800 text-cyan-600 dark:text-cyan-300 font-bold shadow-xs'
+                  ? 'bg-white dark:bg-dark-800 text-cyan-700 dark:text-cyan-300 font-bold shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
               title="Concentric Orbit Layout — GCFs arranged in concentric rings by family size"
@@ -677,7 +677,7 @@ export const GcfNetworkGraph: React.FC<{
               onClick={() => setLayoutMode('grid')}
               className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer flex items-center gap-1 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500 ${
                 layoutMode === 'grid'
-                  ? 'bg-white dark:bg-dark-800 text-cyan-600 dark:text-cyan-300 font-bold shadow-xs'
+                  ? 'bg-white dark:bg-dark-800 text-cyan-700 dark:text-cyan-300 font-bold shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
               title="Grid Matrix Layout — GCF families arranged in a regular grid"
@@ -735,7 +735,7 @@ export const GcfNetworkGraph: React.FC<{
               <button
                 type="button"
                 onClick={() => (navigate ? navigate('#/bgcs') : (window.location.hash = '#/bgcs'))}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-semibold text-xs transition cursor-pointer focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:outline-hidden shadow-sm"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-semibold text-xs transition cursor-pointer focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:outline-hidden shadow-sm"
               >
                 <span>Explore BGCs in Table View &rarr;</span>
               </button>
@@ -967,7 +967,7 @@ export const GcfNetworkGraph: React.FC<{
                   paintOrder="stroke fill"
                   className={
                     isClusterActive
-                      ? 'fill-cyan-600 dark:fill-cyan-300 stroke-white dark:stroke-slate-950 drop-shadow-md'
+                      ? 'fill-cyan-800 dark:fill-cyan-300 stroke-white dark:stroke-slate-950 drop-shadow-md'
                       : 'fill-cyan-700 dark:fill-cyan-300 stroke-white dark:stroke-slate-950 drop-shadow-xs'
                   }
                 >
@@ -1065,8 +1065,11 @@ export const GcfNetworkGraph: React.FC<{
               <div className="flex justify-between items-center py-0.5">
                 <span className="text-slate-500 dark:text-slate-400">Biosynthetic Class:</span>
                 <span
-                  className="font-semibold px-2 py-0.5 rounded-md text-white text-caption"
-                  style={{ backgroundColor: CLASS_COLORS[selectedNode.cluster_class] || '#64748b' }}
+                  className="font-semibold px-2 py-0.5 rounded-md text-caption"
+                  style={{
+                    backgroundColor: CLASS_COLORS[selectedNode.cluster_class] || '#64748b',
+                    color: readableTextColor(CLASS_COLORS[selectedNode.cluster_class] || '#64748b'),
+                  }}
                 >
                   {selectedNode.cluster_class}
                 </span>
@@ -1158,7 +1161,7 @@ export const GcfNetworkGraph: React.FC<{
             <button
               type="button"
               onClick={() => onInspectBgc(selectedNode.bgc_id)}
-              className="mt-4 w-full py-2 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-medium text-xs rounded-lg shadow-md transition-all cursor-pointer flex items-center justify-center gap-1.5 focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
+              className="mt-4 w-full py-2 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white font-medium text-xs rounded-lg shadow-md transition-all cursor-pointer flex items-center justify-center gap-1.5 focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
             >
               <span>Inspect BGC in Visualizer</span>
               <ArrowUpRight className="w-3.5 h-3.5" />
@@ -1241,7 +1244,7 @@ export const GcfNetworkGraph: React.FC<{
             </span>
             <span>•</span>
             <span>
-              Clustered: <strong className="text-cyan-600 dark:text-cyan-400">{stats.clusteredCount}</strong> ({Math.round((stats.clusteredCount / Math.max(1, stats.totalBgcs)) * 100)}%)
+              Clustered: <strong className="text-cyan-700 dark:text-cyan-400">{stats.clusteredCount}</strong> ({Math.round((stats.clusteredCount / Math.max(1, stats.totalBgcs)) * 100)}%)
             </span>
             <span>•</span>
             <span>

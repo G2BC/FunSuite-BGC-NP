@@ -113,7 +113,7 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
                     <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-dark-800 border border-slate-200 dark:border-slate-700 text-caption font-bold text-slate-800 dark:text-slate-300">
                       {b.consensus_class}
                     </span>
-                    <div className="p-1 rounded-md text-slate-500 dark:text-slate-400 group-hover:text-cyan-600 dark:group-hover:text-cyan-400 group-hover:bg-cyan-50 dark:group-hover:bg-cyan-950/50 transition-colors">
+                    <div className="p-1 rounded-md text-slate-500 dark:text-slate-400 group-hover:text-cyan-700 dark:group-hover:text-cyan-400 group-hover:bg-cyan-50 dark:group-hover:bg-cyan-950/50 transition-colors">
                       <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
                     </div>
                   </div>
@@ -128,7 +128,7 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
                     />
                   ) : (
                     <div className="text-center p-2">
-                      <Atom className="w-10 h-10 text-cyan-500/60 mx-auto mb-2" aria-hidden="true" />
+                      <Atom className="w-10 h-10 text-cyan-700/80 dark:text-cyan-500/60 mx-auto mb-2" aria-hidden="true" />
                       <code className="text-caption font-mono text-cyan-700 dark:text-cyan-300 block truncate max-w-full font-bold">
                         {smiles}
                       </code>
@@ -143,7 +143,7 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
                     title="Copy SMILES"
                     aria-label={`Copy SMILES for ${b.consolidated_id}`}
                   >
-                    {isCopied ? <Check className="w-3 h-3 text-emerald-500" aria-hidden="true" /> : <Copy className="w-3 h-3" aria-hidden="true" />}
+                    {isCopied ? <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-500" aria-hidden="true" /> : <Copy className="w-3 h-3" aria-hidden="true" />}
                     <span>{isCopied ? 'Copied' : 'SMILES'}</span>
                   </button>
                 </div>

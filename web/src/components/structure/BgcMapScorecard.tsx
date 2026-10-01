@@ -14,18 +14,18 @@ export const BgcMapScorecard: React.FC<BgcMapScorecardProps> = ({ score, bgcId, 
 
   // Rating color & label
   let ratingLabel = 'Putative Alignment';
-  let ratingColor = 'text-amber-600 dark:text-amber-400';
+  let ratingColor = 'text-amber-700 dark:text-amber-400';
   let ringColor = '#f59e0b';
   let badgeBg = 'bg-amber-50 dark:bg-amber-950/60 border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300';
 
   if (score && score >= 0.7) {
     ratingLabel = 'High Cross-Modal Alignment';
-    ratingColor = 'text-emerald-600 dark:text-emerald-400';
+    ratingColor = 'text-emerald-700 dark:text-emerald-400';
     ringColor = '#10b981';
     badgeBg = 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300';
   } else if (score && score >= 0.4) {
     ratingLabel = 'Moderate Cross-Modal Alignment';
-    ratingColor = 'text-cyan-600 dark:text-cyan-400';
+    ratingColor = 'text-cyan-700 dark:text-cyan-400';
     ringColor = '#06b6d4';
     badgeBg = 'bg-cyan-50 dark:bg-cyan-950/60 border-cyan-200 dark:border-cyan-800 text-cyan-700 dark:text-cyan-300';
   }

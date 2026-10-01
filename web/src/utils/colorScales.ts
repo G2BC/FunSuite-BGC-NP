@@ -1,44 +1,105 @@
+/**
+ * Text drawn on a coloured chip, bar or arrow (the class, role and tool colours below are fills, not text colours).
+ * The two ink colours are white and Tailwind slate-950; `readableTextColor` returns whichever has the higher WCAG 2.x
+ * contrast ratio against the fill, so a label is never lower than the better of the two (4.5:1 for every colour in this
+ * file, which `frontendGuidelines.test.mjs` checks). The chip keeps its hue: only the ink changes.
+ */
+export const INK_LIGHT = '#ffffff';
+export const INK_DARK = '#020617';
+
+function channels(hex: string): [number, number, number] {
+  const h = hex.replace('#', '');
+  return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)) as [number, number, number];
+}
+
+function relativeLuminance([r, g, b]: [number, number, number]): number {
+  const lin = (v: number) => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+
+/** WCAG 2.x contrast ratio of two opaque `#rrggbb` colours. */
+export function contrastRatio(a: string, b: string): number {
+  const la = relativeLuminance(channels(a));
+  const lb = relativeLuminance(channels(b));
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
+function blend(fill: string, alpha: number, surface: string): [number, number, number] {
+  const f = channels(fill);
+  const s = channels(surface);
+  return [0, 1, 2].map((i) => f[i] * alpha + s[i] * (1 - alpha)) as [number, number, number];
+}
+
+/** Tailwind fill classes for the two inks (literal strings, so the class scanner of the build sees them). */
+export const INK_FILL_CLASS: Record<string, string> = { [INK_LIGHT]: 'fill-white', [INK_DARK]: 'fill-slate-950' };
+export const DARK_INK_FILL_CLASS: Record<string, string> = { [INK_LIGHT]: 'dark:fill-white', [INK_DARK]: 'dark:fill-slate-950' };
+
+/**
+ * The ink (white or slate-950) for text on `background`. A fill drawn at `alpha` over `surfaces` (the page behind it
+ * in each theme: pass both) is judged on its worst blend, so the ink holds in light and dark mode alike.
+ */
+export function readableTextColor(
+  background: string,
+  options: { alpha?: number; surfaces?: string[] } = {},
+): string {
+  const alpha = options.alpha ?? 1;
+  const surfaces = options.surfaces ?? ['#ffffff'];
+  const worst = (ink: string) =>
+    Math.min(
+      ...surfaces.map((surface) => {
+        const bg = blend(background, alpha, surface);
+        const inkLum = relativeLuminance(channels(ink));
+        const bgLum = relativeLuminance(bg);
+        return (Math.max(inkLum, bgLum) + 0.05) / (Math.min(inkLum, bgLum) + 0.05);
+      }),
+    );
+  return worst(INK_LIGHT) >= worst(INK_DARK) ? INK_LIGHT : INK_DARK;
+}
+
 export const ROLE_COLORS: Record<string, { bg: string; border: string; text: string; label: string }> = {
   core: {
     bg: '#6366f1', // Indigo
     border: '#4338ca',
-    text: '#ffffff',
+    text: readableTextColor('#6366f1'),
     label: 'Core Biosynthetic',
   },
   biosynthetic: {
     bg: '#6366f1',
     border: '#4338ca',
-    text: '#ffffff',
+    text: readableTextColor('#6366f1'),
     label: 'Core Biosynthetic',
   },
   tailoring: {
     bg: '#06b6d4', // Cyan
     border: '#0e7490',
-    text: '#ffffff',
+    text: readableTextColor('#06b6d4'),
     label: 'Additional / Tailoring',
   },
   transport: {
     bg: '#f59e0b', // Amber
     border: '#b45309',
-    text: '#ffffff',
+    text: readableTextColor('#f59e0b'),
     label: 'Transport / Efflux',
   },
   regulator: {
     bg: '#10b981', // Emerald
     border: '#047857',
-    text: '#ffffff',
+    text: readableTextColor('#10b981'),
     label: 'Regulator / TF',
   },
   resistance: {
     bg: '#ec4899', // Pink
     border: '#be185d',
-    text: '#ffffff',
+    text: readableTextColor('#ec4899'),
     label: 'Resistance',
   },
   other: {
     bg: '#64748b', // Slate
     border: '#475569',
-    text: '#ffffff',
+    text: readableTextColor('#64748b'),
     label: 'Unknown',
   },
 };

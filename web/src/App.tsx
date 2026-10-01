@@ -54,7 +54,7 @@ const AppContent: React.FC = () => {
     if (isLoading) {
       return (
         <div className="py-32 flex flex-col items-center justify-center gap-3 text-slate-600 dark:text-slate-400">
-          <Loader2 className="w-8 h-8 text-cyan-500 animate-spin" />
+          <Loader2 className="w-8 h-8 text-cyan-600 dark:text-cyan-500 animate-spin" />
           <p className="text-sm font-medium">Loading Consolidated Fungal BGC Dataset...</p>
         </div>
       );
@@ -63,7 +63,7 @@ const AppContent: React.FC = () => {
     if (error) {
       return (
         <div className="py-24 max-w-lg mx-auto text-center space-y-3">
-          <div className="w-12 h-12 rounded-2xl bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto border border-rose-500/20">
+          <div className="w-12 h-12 rounded-2xl bg-rose-500/10 text-rose-700 dark:text-rose-400 flex items-center justify-center mx-auto border border-rose-500/20">
             <AlertCircle className="w-6 h-6" />
           </div>
           <h3 className="text-base font-bold text-slate-900 dark:text-white">Failed to Load Dataset</h3>

@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 // Pure helper of the running app, loaded through Node's TypeScript type stripping (types-only imports).
@@ -2807,5 +2808,447 @@ describe('recorded reasons reach the views: why a service has no answer for a BG
     assert.match(matrix, /text-slate-600 dark:text-slate-400/);
     // The matrix itself is unchanged: it still counts BGCs per tool and falls back to nothing invented.
     assert.match(matrix, /No multi-tool prediction overlaps detected in the active dataset\./);
+  });
+});
+
+describe('Accent text, text on a fill and the skip link reach WCAG 2.2 AA contrast in both themes (T142)', () => {
+  // Tailwind 3.4's default palette (tailwindcss/colors), the shades 50..950 of every hue. The scan below turns a class
+  // such as `text-cyan-600` into a colour through this table, so a new hue or shade needs no change here but a hue
+  // missing from the table fails the scan. A test cross-checks the table with the installed `tailwindcss` package.
+  const SHADES = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950];
+  const PALETTE = {
+    slate: ['f8fafc', 'f1f5f9', 'e2e8f0', 'cbd5e1', '94a3b8', '64748b', '475569', '334155', '1e293b', '0f172a', '020617'],
+    gray: ['f9fafb', 'f3f4f6', 'e5e7eb', 'd1d5db', '9ca3af', '6b7280', '4b5563', '374151', '1f2937', '111827', '030712'],
+    zinc: ['fafafa', 'f4f4f5', 'e4e4e7', 'd4d4d8', 'a1a1aa', '71717a', '52525b', '3f3f46', '27272a', '18181b', '09090b'],
+    neutral: ['fafafa', 'f5f5f5', 'e5e5e5', 'd4d4d4', 'a3a3a3', '737373', '525252', '404040', '262626', '171717', '0a0a0a'],
+    stone: ['fafaf9', 'f5f5f4', 'e7e5e4', 'd6d3d1', 'a8a29e', '78716c', '57534e', '44403c', '292524', '1c1917', '0c0a09'],
+    red: ['fef2f2', 'fee2e2', 'fecaca', 'fca5a5', 'f87171', 'ef4444', 'dc2626', 'b91c1c', '991b1b', '7f1d1d', '450a0a'],
+    orange: ['fff7ed', 'ffedd5', 'fed7aa', 'fdba74', 'fb923c', 'f97316', 'ea580c', 'c2410c', '9a3412', '7c2d12', '431407'],
+    amber: ['fffbeb', 'fef3c7', 'fde68a', 'fcd34d', 'fbbf24', 'f59e0b', 'd97706', 'b45309', '92400e', '78350f', '451a03'],
+    yellow: ['fefce8', 'fef9c3', 'fef08a', 'fde047', 'facc15', 'eab308', 'ca8a04', 'a16207', '854d0e', '713f12', '422006'],
+    lime: ['f7fee7', 'ecfccb', 'd9f99d', 'bef264', 'a3e635', '84cc16', '65a30d', '4d7c0f', '3f6212', '365314', '1a2e05'],
+    green: ['f0fdf4', 'dcfce7', 'bbf7d0', '86efac', '4ade80', '22c55e', '16a34a', '15803d', '166534', '14532d', '052e16'],
+    emerald: ['ecfdf5', 'd1fae5', 'a7f3d0', '6ee7b7', '34d399', '10b981', '059669', '047857', '065f46', '064e3b', '022c22'],
+    teal: ['f0fdfa', 'ccfbf1', '99f6e4', '5eead4', '2dd4bf', '14b8a6', '0d9488', '0f766e', '115e59', '134e4a', '042f2e'],
+    cyan: ['ecfeff', 'cffafe', 'a5f3fc', '67e8f9', '22d3ee', '06b6d4', '0891b2', '0e7490', '155e75', '164e63', '083344'],
+    sky: ['f0f9ff', 'e0f2fe', 'bae6fd', '7dd3fc', '38bdf8', '0ea5e9', '0284c7', '0369a1', '075985', '0c4a6e', '082f49'],
+    blue: ['eff6ff', 'dbeafe', 'bfdbfe', '93c5fd', '60a5fa', '3b82f6', '2563eb', '1d4ed8', '1e40af', '1e3a8a', '172554'],
+    indigo: ['eef2ff', 'e0e7ff', 'c7d2fe', 'a5b4fc', '818cf8', '6366f1', '4f46e5', '4338ca', '3730a3', '312e81', '1e1b4b'],
+    violet: ['f5f3ff', 'ede9fe', 'ddd6fe', 'c4b5fd', 'a78bfa', '8b5cf6', '7c3aed', '6d28d9', '5b21b6', '4c1d95', '2e1065'],
+    purple: ['faf5ff', 'f3e8ff', 'e9d5ff', 'd8b4fe', 'c084fc', 'a855f7', '9333ea', '7e22ce', '6b21a8', '581c87', '3b0764'],
+    fuchsia: ['fdf4ff', 'fae8ff', 'f5d0fe', 'f0abfc', 'e879f9', 'd946ef', 'c026d3', 'a21caf', '86198f', '701a75', '4a044e'],
+    pink: ['fdf2f8', 'fce7f3', 'fbcfe8', 'f9a8d4', 'f472b6', 'ec4899', 'db2777', 'be185d', '9d174d', '831843', '500724'],
+    rose: ['fff1f2', 'ffe4e6', 'fecdd3', 'fda4af', 'fb7185', 'f43f5e', 'e11d48', 'be123c', '9f1239', '881337', '4c0519'],
+  };
+  const NEUTRAL_HUES = new Set(['slate', 'gray', 'zinc', 'neutral', 'stone']);
+
+  // The project's own colours (`dark-*`) come from tailwind.config.js, never from a copy here.
+  const configText = fs.readFileSync(path.join(webDir, 'tailwind.config.js'), 'utf-8');
+  const DARK_SURFACES = {};
+  for (const m of /dark:\s*\{([^}]*)\}/.exec(configText)[1].matchAll(/(\d+):\s*'#([0-9a-fA-F]{6})'/g)) {
+    DARK_SURFACES[m[1]] = m[2].toLowerCase();
+  }
+
+  const toRgb = (hex) => [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const luminance = ([r, g, b]) => {
+    const lin = (v) => {
+      const c = v / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    };
+    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  };
+  const ratio = (a, b) => {
+    const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return (hi + 0.05) / (lo + 0.05);
+  };
+  const over = (fg, alpha, bg) => fg.map((v, i) => v * alpha + bg[i] * (1 - alpha));
+
+  /** `cyan-600` or `white` or `dark-800` to an rgb triple, or null when the name is not a colour. */
+  function colorOf(hue, shade) {
+    if (hue === 'white' || hue === 'black') return toRgb(hue === 'white' ? 'ffffff' : '000000');
+    if (hue === 'dark') return DARK_SURFACES[shade] ? toRgb(DARK_SURFACES[shade]) : undefined;
+    const row = PALETTE[hue];
+    const at = SHADES.indexOf(Number(shade));
+    return row && at >= 0 ? toRgb(row[at]) : undefined;
+  }
+
+  const LIGHT_PAGE = [toRgb('ffffff'), colorOf('slate', 50)]; // cards are white, the page behind them is slate-50
+  const DARK_PAGE = [colorOf('dark', 800)]; // the lightest dark surface text sits on without a surface of its own
+
+  const TOKEN = /^((?:[a-z0-9[\]-]+:)*)(text|fill|bg|from|via|to)-(white|black|transparent|[a-z]+-\d{2,3})(?:\/(\d{1,3}))?$/;
+  const RESPONSIVE = new Set(['sm', 'md', 'lg', 'xl', '2xl']);
+  const INACTIVE_OR_PSEUDO = new Set(['selection', 'placeholder', 'file', 'marker', 'before', 'after', 'disabled', 'print', 'peer-disabled']);
+  const STATES = new Set(['hover', 'group-hover', 'focus', 'focus-visible', 'focus-within', 'active', 'group-focus-visible']);
+
+  function parseToken(raw) {
+    const m = TOKEN.exec(raw);
+    if (!m) return null;
+    const variants = m[1].split(':').filter(Boolean);
+    const [kind, name, alpha] = [m[2], m[3], m[4] === undefined ? 1 : Number(m[4]) / 100];
+    if (name === 'transparent') return null;
+    const [hue, shade] = name.includes('-') ? name.split(/-(?=\d)/) : [name, null];
+    return {
+      kind,
+      hue,
+      shade,
+      alpha,
+      raw,
+      dark: variants.includes('dark'),
+      state: variants.some((v) => STATES.has(v) || v.startsWith('peer-')),
+      ignored: variants.some((v) => INACTIVE_OR_PSEUDO.has(v) || (!RESPONSIVE.has(v) && !STATES.has(v) && v !== 'dark' && !v.startsWith('peer-') && !v.startsWith('group-') && !v.startsWith('motion-') && !v.startsWith('max-') && !v.startsWith('min-'))),
+      color: colorOf(hue, shade),
+    };
+  }
+
+  /** The opening tags of a TSX file with their start and end offsets (a generic version of findOpeningTags). */
+  function allOpeningTags(code) {
+    const tags = [];
+    for (const open of code.matchAll(/<([A-Za-z][\w.]*)(?=[\s>/])/g)) {
+      let i = open.index + open[0].length;
+      let depth = 0;
+      let quote = null;
+      while (i < code.length) {
+        const ch = code[i];
+        if (quote) {
+          if (ch === quote && code[i - 1] !== '\\') quote = null;
+        } else if (ch === '"' || ch === "'" || ch === '`') quote = ch;
+        else if (ch === '{') depth++;
+        else if (ch === '}') depth--;
+        else if (ch === '>' && depth === 0) {
+          tags.push({ name: open[1], start: open.index, end: i + 1 });
+          break;
+        }
+        i++;
+      }
+    }
+    return tags;
+  }
+
+  const lucideNames = (code) => {
+    const names = new Set();
+    for (const m of code.matchAll(/import\s*\{([^}]*)\}\s*from\s*['"]lucide-react['"]/g)) {
+      for (const part of m[1].split(',')) {
+        const name = part.trim().split(/\s+as\s+/).pop();
+        if (name) names.add(name);
+      }
+    }
+    return names;
+  };
+
+  // A text colour whose surface is a parent the class string cannot see. Each entry names the parent's own classes, so the
+  // pair is still computed (and must pass): add one only for a surface that is the same in both themes.
+  const PARENT_SURFACES = [
+    {
+      file: 'components/discovery/ChemicalSpaceScatter.tsx',
+      token: 'text-cyan-400',
+      surface: 'bg-slate-900',
+      reason: 'the hover tooltip is bg-slate-900 text-white in light and in dark mode',
+    },
+    {
+      file: 'components/layout/Navbar.tsx',
+      token: 'text-white',
+      surface: 'from-cyan-600 via-indigo-600 to-purple-600',
+      reason: 'the white logo glyph sits on the gradient tile of the header (3:1 for an icon)',
+    },
+  ];
+
+  // Pairs that stay below 4.5:1 today and are the subject of another card: the scan skips exactly these, the test
+  // below asserts each is still in the source (so the list cannot grow unnoticed), and it fails once the card fixes one.
+  const KNOWN_DEVIATIONS = [
+    {
+      file: 'pages/DashboardPage.tsx',
+      token: 'text-slate-950',
+      fill: 'to-indigo-600',
+      card: 'T156',
+      why: 'dark label on a from-cyan-500 to-indigo-600 gradient button: 3.2:1 at the indigo end',
+    },
+    {
+      file: 'pages/DiscoveryPage.tsx',
+      token: 'text-slate-950',
+      fill: 'to-indigo-600',
+      card: 'T156',
+      why: 'dark label on a from-cyan-500 to-indigo-600 gradient button: 3.2:1 at the indigo end',
+    },
+    {
+      file: 'pages/ExplorerPage.tsx',
+      token: 'text-slate-950',
+      fill: 'to-indigo-600',
+      card: 'T156',
+      why: 'dark label on a from-cyan-500 to-indigo-600 gradient button: 3.2:1 at the indigo end',
+    },
+    {
+      file: 'pages/HomePage.tsx',
+      token: 'text-slate-950',
+      fill: 'to-purple-600',
+      card: 'T156',
+      why: 'dark "Start Pipeline" label on a from-cyan-500 via-emerald-500 to-purple-600 gradient: 3.75:1 at the purple end',
+    },
+  ];
+
+  const FILL_KINDS = ['bg', 'from', 'via', 'to'];
+
+  /**
+   * Every colour pair a class string declares: the text colour against the element's own fill (a `bg-*` or the stops of a
+   * gradient, a hover or dark one where the state or theme has its own), or, with none, against the surfaces text sits
+   * on (white and slate-50 in light mode, dark-800 in dark mode). `need` is 4.5 for text and 3 for an icon. A neutral
+   * hue (slate, gray...) is only judged against a fill of its own. Returns the failing pairs.
+   */
+  function scanClassString(classes, { icon = false, file = '', parentSurface = '', svgText = false } = {}) {
+    // on an SVG <text> the `fill-*` class is the text colour; on any other shape it is a drawing colour, not judged here
+    const tokens = classes
+      .split(/\s+/)
+      .filter(Boolean)
+      .map(parseToken)
+      .filter((t) => t && !t.ignored && (t.kind !== 'fill' || svgText))
+      .map((t) => (t.kind === 'fill' ? { ...t, kind: 'text' } : t));
+    const inherited = parentSurface.split(/\s+/).filter(Boolean).map(parseToken).filter(Boolean);
+    const found = [];
+    const need = icon ? 3 : 4.5;
+    const judged = (fg, fills, dark, label) => {
+      if (!fg.color) {
+        found.push({ token: fg.raw, why: `unknown colour "${fg.hue}-${fg.shade}": add the hue to PALETTE` });
+        return;
+      }
+      if (KNOWN_DEVIATIONS.some((d) => d.file === file && d.token === fg.raw && fills.some((f) => f.raw === d.fill))) return;
+      if (NEUTRAL_HUES.has(fg.hue) && !fills.length && !svgText) return;
+      const page = dark ? DARK_PAGE : LIGHT_PAGE;
+      let backgrounds = page;
+      if (fills.length) {
+        const known = fills.filter((f) => f.color);
+        for (const f of fills.filter((x) => !x.color)) {
+          found.push({ token: f.raw, why: `unknown colour "${f.hue}-${f.shade}": add the hue to PALETTE` });
+        }
+        backgrounds = known.map((f) => over(f.color, f.alpha, page[0]));
+      }
+      let worst = Infinity;
+      for (const bg of backgrounds) worst = Math.min(worst, ratio(over(fg.color, fg.alpha, bg), bg));
+      if (worst < need) {
+        found.push({ token: fg.raw, ratio: Math.round(worst * 100) / 100, need, on: fills.length ? fills.map((f) => f.raw).join(' ') : label });
+      }
+    };
+    for (const dark of [false, true]) {
+      const mine = tokens.filter((t) => t.dark === dark);
+      // Tailwind: a plain class still applies in dark mode unless a dark: class replaces it
+      const plain = tokens.filter((t) => !t.dark);
+      const pick = (kind, state) => {
+        const own = mine.filter((t) => t.kind === kind && t.state === state);
+        if (own.length) return own;
+        if (state) return [];
+        return dark ? plain.filter((t) => t.kind === kind && !t.state) : [];
+      };
+      const fillsFor = (state) =>
+        FILL_KINDS.flatMap((kind) => {
+          const own = pick(kind, state);
+          if (own.length) return own;
+          const resting = state ? pick(kind, false) : [];
+          return resting.length ? resting : inherited.filter((t) => t.kind === kind && !t.dark);
+        });
+      const resting = pick('text', false);
+      const hover = pick('text', true);
+      const hoverFillKinds = FILL_KINDS.some((kind) => mine.some((t) => t.kind === kind && t.state));
+      const label = dark ? 'dark surfaces' : 'white / slate-50';
+      for (const fg of resting) judged(fg, fillsFor(false), dark, label);
+      for (const fg of hover) judged(fg, fillsFor(true), dark, label);
+      if (hoverFillKinds) for (const fg of hover.length ? [] : resting) judged(fg, fillsFor(true), dark, label);
+    }
+    return found;
+  }
+
+  function scanSource(code, file) {
+    const tags = allOpeningTags(code);
+    const lucide = lucideNames(code);
+    const consoleStart = file.endsWith('ProgressPage.tsx') ? code.indexOf('LIVE STREAMING TERMINAL CONSOLE') : -1;
+    // comments are not class lists
+    const clean = code.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' ')).replace(/^\s*\/\/.*$/gm, (m) => ' '.repeat(m.length));
+    const violations = [];
+    for (const lit of clean.matchAll(/(["'`])((?:\\.|(?!\1)[^\\\n])*)\1/g)) {
+      const body = lit[2];
+      if (!/(?:^|\s)(?:[a-z0-9:-]*:)?(?:text|fill|bg|from|via|to)-/.test(body)) continue;
+      const at = lit.index + 1;
+      if (consoleStart >= 0 && at >= consoleStart) continue; // the dedicated dark terminal console of the Progress page
+      // a string compared with, or searched for (`cls.includes('text-white')`), is code that reads classes, not a class list
+      if (/(?:includes|startsWith|endsWith|has|indexOf)\(\s*$|[!=]==?\s*$/.test(clean.slice(Math.max(0, lit.index - 16), lit.index))) continue;
+      const tag = tags.filter((t) => t.start <= at && at < t.end).sort((a, b) => b.start - a.start)[0];
+      const tagText = tag ? code.slice(tag.start, tag.end) : '';
+      const svgText = !!tag && (tag.name === 'text' || tag.name === 'tspan');
+      const icon =
+        !!tag &&
+        lucide.has(tag.name) &&
+        /\b[wh]-\d/.test(tagText) &&
+        !/\baria-label(?:ledby)?=/.test(tagText);
+      const parent = PARENT_SURFACES.find((e) => e.file === file && body.split(/\s+/).includes(e.token));
+      for (const f of scanClassString(body, { icon, file, svgText, parentSurface: parent ? parent.surface : '' })) {
+        violations.push({ file, line: code.slice(0, at).split('\n').length, ...f, icon });
+      }
+    }
+    // an SVG <text> coloured by a fill="#hex" attribute (and no fill-* class to override it) has no dark pair: it must read on both
+    for (const tag of tags.filter((t) => t.name === 'text' || t.name === 'tspan')) {
+      const text = code.slice(tag.start, tag.end);
+      const hex = /\bfill="#([0-9a-fA-F]{6})"/.exec(text);
+      if (!hex || /(?:^|[\s"'`])(?:dark:)?fill-[a-z]+-\d{2,3}/.test(text)) continue;
+      const fg = toRgb(hex[1].toLowerCase());
+      for (const [theme, page] of [['light', LIGHT_PAGE], ['dark', DARK_PAGE]]) {
+        const worst = Math.min(...page.map((bg) => ratio(fg, bg)));
+        if (worst < 4.5) {
+          violations.push({ file, line: code.slice(0, tag.start).split('\n').length, token: `fill="#${hex[1]}"`, ratio: Math.round(worst * 100) / 100, need: 4.5, on: `${theme} surfaces (give the <text> a fill-* class and its dark: pair)` });
+        }
+      }
+    }
+    return violations;
+  }
+
+  it('keeps the colour table equal to the installed Tailwind palette', () => {
+    const colorsFile = path.join(webDir, 'node_modules', 'tailwindcss', 'colors.js');
+    assert.ok(fs.existsSync(colorsFile), 'run `npm --prefix web ci`: the tests compare the table with tailwindcss/colors');
+    const colors = createRequire(import.meta.url)(colorsFile);
+    for (const [hue, row] of Object.entries(PALETTE)) {
+      SHADES.forEach((shade, i) => {
+        assert.strictEqual(`#${row[i]}`, colors[hue][shade], `${hue}-${shade}`);
+      });
+    }
+    assert.deepStrictEqual(Object.keys(DARK_SURFACES).sort(), ['600', '700', '750', '800', '850', '900', '950'], 'the dark-* surfaces read from tailwind.config.js');
+  });
+
+  it('flags light-mode accent text under 4.5:1, an icon under 3:1, and a text/fill pair under 4.5:1 (the scan itself)', () => {
+    const failing = (classes, opts) => [...new Set(scanClassString(classes, opts).map((f) => f.token))];
+    // the card's numbers: cyan-600 is 3.68:1 on white, cyan-700 5.36:1
+    assert.deepStrictEqual(failing('font-bold text-cyan-600 dark:text-cyan-400'), ['text-cyan-600']);
+    assert.deepStrictEqual(failing('font-bold text-cyan-700 dark:text-cyan-300'), []);
+    assert.deepStrictEqual(failing('text-cyan-800 dark:text-cyan-300'), [], 'the footer link pair stays accepted');
+    // the same class in a hover state, and for the other accent hues
+    assert.deepStrictEqual(failing('text-slate-700 hover:text-cyan-600 dark:hover:text-cyan-400'), ['hover:text-cyan-600']);
+    assert.deepStrictEqual(failing('group-hover:text-amber-600'), ['group-hover:text-amber-600']);
+    assert.deepStrictEqual(failing('text-emerald-600'), ['text-emerald-600']);
+    assert.deepStrictEqual(failing('text-emerald-700 dark:text-emerald-400'), []);
+    assert.deepStrictEqual(failing('text-cyan-700'), ['text-cyan-700'], 'a light-only accent class is unreadable on the dark surfaces (cyan-700 is 3.1:1 on dark-800)');
+    assert.deepStrictEqual(failing('text-rose-600'), ['text-rose-600'], 'rose-600 is 4.49:1 on the slate-50 page');
+    assert.deepStrictEqual(failing('text-pink-600'), ['text-pink-600'], 'pink-600 is 4.39:1 on the slate-50 page');
+    // a dark: class is judged on the dark surfaces: a dark shade there is unreadable
+    assert.deepStrictEqual(failing('text-cyan-700 dark:text-cyan-800'), ['dark:text-cyan-800']);
+    // SVG text: the fill-* class is the text colour (only on a <text>), a neutral one is judged too
+    assert.deepStrictEqual(failing('fill-rose-500 dark:fill-rose-400', { svgText: true }), ['fill-rose-500']);
+    assert.deepStrictEqual(failing('fill-rose-700 dark:fill-rose-400', { svgText: true }), []);
+    assert.deepStrictEqual(failing('fill-slate-400 dark:fill-slate-400', { svgText: true }), ['fill-slate-400']);
+    assert.deepStrictEqual(failing('fill-cyan-500', { svgText: false }), [], 'a fill on a shape is a drawing colour, not text');
+    // an icon (a lucide component with a size) needs 3:1: cyan-600 passes, cyan-500 does not
+    assert.deepStrictEqual(failing('w-4 h-4 text-cyan-600 dark:text-cyan-400', { icon: true }), []);
+    assert.deepStrictEqual(failing('w-4 h-4 text-cyan-500', { icon: true }), ['text-cyan-500']);
+    // a fill under 4.5:1 with white text, resting or on hover, and a neutral text on a tinted surface
+    assert.deepStrictEqual(failing('bg-cyan-600 text-white'), ['text-white']);
+    assert.deepStrictEqual(failing('bg-cyan-700 hover:bg-cyan-500 text-white'), ['text-white']);
+    assert.deepStrictEqual(failing('bg-cyan-700 hover:bg-cyan-800 text-white'), []);
+    assert.deepStrictEqual(failing('bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white'), ['text-white']);
+    assert.deepStrictEqual(failing('bg-slate-100 dark:bg-dark-800 text-slate-500'), ['text-slate-500'], 'slate-500 is 4.34:1 on slate-100 and 3.51:1 on dark-800');
+    assert.strictEqual(scanClassString('bg-slate-100 dark:bg-dark-800 text-slate-500').length, 2, 'the light pair and the dark pair both fail');
+    assert.deepStrictEqual(failing('bg-slate-100 dark:bg-dark-800 text-slate-600 dark:text-slate-400'), []);
+    // text on its own dark surface is judged on that surface
+    assert.deepStrictEqual(failing('bg-slate-900 text-cyan-400'), []);
+    // an unknown hue is a failure, not a pass
+    const unknown = scanClassString('text-chartreuse-600');
+    assert.ok(unknown.length > 0 && unknown.every((f) => /unknown colour/.test(f.why)));
+  });
+
+  it('keeps every light-mode accent text class at 4.5:1 (icons at 3:1), every text on a fill likewise, in both themes', () => {
+    const violations = [];
+    for (const file of getAllFiles(webSrcDir, ['.tsx', '.ts'])) {
+      const rel = path.relative(webSrcDir, file);
+      if (rel.startsWith('tests')) continue;
+      violations.push(...scanSource(fs.readFileSync(file, 'utf-8'), rel));
+    }
+    assert.strictEqual(
+      violations.length,
+      0,
+      `Found ${violations.length} colour pairs under WCAG 2.2 AA (text 4.5:1, icon 3:1; cyan/emerald/amber/teal/blue/purple/pink/rose -700 on light surfaces):\n` +
+        violations.map((v) => `${v.file}:${v.line} ${v.token}${v.icon ? ' (icon)' : ''} ${v.ratio ?? ''}${v.need ? `/${v.need}` : ''} on ${v.on ?? v.why}`).join('\n'),
+    );
+  });
+
+  it('lists every parent surface and every known deviation, and each still matches the source', () => {
+    for (const e of PARENT_SURFACES) {
+      const code = fs.readFileSync(path.join(webSrcDir, e.file), 'utf-8');
+      assert.ok(code.includes(e.token), `${e.file} no longer has ${e.token}: drop the entry`);
+      for (const cls of e.surface.split(/\s+/)) assert.ok(code.includes(cls), `${e.file}: the surface ${cls} the entry relies on is gone`);
+      assert.ok(e.reason.length > 20);
+    }
+    for (const d of KNOWN_DEVIATIONS) {
+      const code = fs.readFileSync(path.join(webSrcDir, d.file), 'utf-8');
+      assert.ok(code.includes(d.token), `${d.file} no longer has ${d.token}: ${d.card} is fixed, drop the entry`);
+      assert.match(d.card, /^T\d+$/);
+      assert.ok(d.why.length > 20);
+    }
+  });
+
+  it('draws the skip link in white on cyan-700 (5.36:1), not cyan-600 (3.68:1)', () => {
+    const css = fs.readFileSync(path.join(webSrcDir, 'index.css'), 'utf-8');
+    const rule = /\.skip-link\s*\{([^}]*)\}/.exec(css)[1];
+    const bg = /background-color:\s*#([0-9a-fA-F]{6})/.exec(rule)[1];
+    const fg = /(?:^|[\s;])color:\s*#([0-9a-fA-F]{6})/.exec(rule)[1];
+    assert.ok(ratio(toRgb(fg), toRgb(bg)) >= 4.5, `skip link ${fg} on ${bg} is ${ratio(toRgb(fg), toRgb(bg)).toFixed(2)}:1`);
+  });
+
+  it('draws the breadcrumb separator as a decorative, 4.5:1 character in both themes', () => {
+    const page = fs.readFileSync(path.join(webSrcDir, 'pages', 'VisualizerPage.tsx'), 'utf-8');
+    const sep = /<span className="([^"]*)" aria-hidden="true">\/<\/span>/.exec(page);
+    assert.ok(sep, 'the "/" between "BGC Explorer" and the BGC id is aria-hidden');
+    assert.deepStrictEqual(scanClassString(`bg-slate-50 dark:bg-dark-950 ${sep[1]}`).map((f) => f.token), []);
+    assert.match(sep[1], /text-slate-500 dark:text-slate-400/);
+  });
+
+  it('chooses white or slate-950 ink for every class, role and tool fill so the label holds 4.5:1', async () => {
+    const scales = await import('../utils/colorScales.ts');
+    const fills = [
+      ...Object.entries(scales.CLASS_COLORS).map(([k, v]) => [`class ${k}`, v]),
+      ...Object.entries(scales.ROLE_COLORS).map(([k, v]) => [`role ${k}`, v.bg]),
+      ...Object.entries(scales.TOOL_COLORS).map(([k, v]) => [`tool ${k}`, v]),
+      ['fallback', '#64748b'],
+      ['fallback', '#06b6d4'],
+    ];
+    for (const [name, fill] of fills) {
+      const ink = scales.readableTextColor(fill);
+      assert.ok([scales.INK_LIGHT, scales.INK_DARK].includes(ink), name);
+      const r = ratio(toRgb(ink.slice(1)), toRgb(fill.slice(1)));
+      assert.ok(r >= 4.5, `${name}: ${ink} on ${fill} is ${r.toFixed(2)}:1`);
+    }
+    // the stored role ink is the helper's answer, so a chip never needs its own text-white
+    for (const [name, role] of Object.entries(scales.ROLE_COLORS)) {
+      assert.strictEqual(role.text, scales.readableTextColor(role.bg), name);
+    }
+    // the tool bars are drawn at 0.85 opacity over the page: white in light mode, dark-950 in dark mode, one ink per theme
+    for (const [name, fill] of Object.entries(scales.TOOL_COLORS)) {
+      for (const [surface, theme] of [['ffffff', 'light'], ['06090e', 'dark']]) {
+        const ink = scales.readableTextColor(fill, { alpha: 0.85, surfaces: [`#${surface}`] });
+        const blend = over(toRgb(fill.slice(1)), 0.85, toRgb(surface));
+        assert.ok(ratio(toRgb(ink.slice(1)), blend) >= 4.5, `${name} (${theme}): ${ink} on ${fill} at 0.85 over #${surface}`);
+      }
+    }
+    assert.deepStrictEqual(Object.keys(scales.INK_FILL_CLASS).sort(), [scales.INK_DARK, scales.INK_LIGHT].sort());
+    assert.strictEqual(scales.INK_FILL_CLASS[scales.INK_LIGHT], 'fill-white');
+    assert.strictEqual(scales.DARK_INK_FILL_CLASS[scales.INK_DARK], 'dark:fill-slate-950');
+  });
+
+  it('uses that ink at every place a label is drawn on a role, class or tool fill (no text-white on an inline background)', () => {
+    for (const rel of ['components/inspector/GeneFeatureTable.tsx', 'components/inspector/SyntenyTab.tsx', 'components/visualizer/GenomicTrackCanvas.tsx', 'components/network/GcfNetworkGraph.tsx']) {
+      const code = fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+      for (const tag of allOpeningTags(code)) {
+        const text = code.slice(tag.start, tag.end);
+        if (/style=\{\{\s*backgroundColor:/.test(text)) {
+          assert.doesNotMatch(text, /\btext-white\b/, `${rel}: a label on an inline fill takes its ink from readableTextColor`);
+        }
+      }
+      for (const tag of allOpeningTags(code).filter((t) => t.name === 'text')) {
+        assert.doesNotMatch(code.slice(tag.start, tag.end), /\bfill-(?:white|black)\b/, `${rel}: an SVG label on a coloured shape takes its ink from the fill`);
+      }
+    }
+    const track = fs.readFileSync(path.join(webSrcDir, 'components/visualizer/GenomicTrackCanvas.tsx'), 'utf-8');
+    assert.match(track, /fill=\{role\.text\}/, 'the locus tag on a gene arrow');
+    assert.match(track, /\$\{INK_FILL_CLASS\[toolInkLight\]\} \$\{DARK_INK_FILL_CLASS\[toolInkDark\]\}/, 'the class label on a tool bar');
+    assert.match(track, /readableTextColor\(toolColor, \{ alpha: 0\.85, surfaces: \['#ffffff'\] \}\)/);
+    assert.match(track, /readableTextColor\(toolColor, \{ alpha: 0\.85, surfaces: \['#06090e'\] \}\)/);
+    const synteny = fs.readFileSync(path.join(webSrcDir, 'components/inspector/SyntenyTab.tsx'), 'utf-8');
+    assert.match(synteny, /const ink = getGeneRoleColor\(g\)\.text;/, 'the query gene labels');
+    assert.match(synteny, /const REFERENCE_INK = readableTextColor\(REFERENCE_FILL\);/, 'the reference gene labels');
+    assert.match(synteny, /fill=\{REFERENCE_FILL\}/);
+    const gcf = fs.readFileSync(path.join(webSrcDir, 'components/network/GcfNetworkGraph.tsx'), 'utf-8');
+    assert.match(gcf, /color: readableTextColor\(CLASS_COLORS\[selectedNode\.cluster_class\] \|\| '#64748b'\)/);
   });
 });

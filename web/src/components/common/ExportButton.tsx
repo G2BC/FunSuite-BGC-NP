@@ -125,8 +125,8 @@ export const ExportButton: React.FC<ExportButtonProps> = ({
                   Light theme · title · full legend · defs preserved
                 </div>
               </div>
-              {exporting === 'svg' && <Loader className="w-4 h-4 text-cyan-500 animate-spin shrink-0" aria-hidden="true" />}
-              {lastExported === 'svg' && exporting !== 'svg' && <Check className="w-4 h-4 text-emerald-500 shrink-0" aria-hidden="true" />}
+              {exporting === 'svg' && <Loader className="w-4 h-4 text-cyan-600 dark:text-cyan-500 animate-spin shrink-0" aria-hidden="true" />}
+              {lastExported === 'svg' && exporting !== 'svg' && <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-500 shrink-0" aria-hidden="true" />}
             </button>
 
             {/* PNG option */}
@@ -149,7 +149,7 @@ export const ExportButton: React.FC<ExportButtonProps> = ({
                 </div>
               </div>
               {exporting === 'png' && <Loader className="w-4 h-4 text-purple-500 animate-spin shrink-0" aria-hidden="true" />}
-              {lastExported === 'png' && exporting !== 'png' && <Check className="w-4 h-4 text-emerald-500 shrink-0" aria-hidden="true" />}
+              {lastExported === 'png' && exporting !== 'png' && <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-500 shrink-0" aria-hidden="true" />}
             </button>
 
             {/* Error banner */}

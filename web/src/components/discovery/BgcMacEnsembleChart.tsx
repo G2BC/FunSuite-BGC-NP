@@ -95,7 +95,7 @@ export const BgcMacEnsembleChart: React.FC<BgcMacEnsembleChartProps> = ({ bgcs }
 
       <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-caption text-slate-500 dark:text-slate-400 flex items-center justify-between">
         <span>Attention Transformer Ensemble</span>
-        <span className="font-semibold text-cyan-600 dark:text-cyan-400">Step 3 Classifier</span>
+        <span className="font-semibold text-cyan-700 dark:text-cyan-400">Step 3 Classifier</span>
       </div>
     </div>
   );

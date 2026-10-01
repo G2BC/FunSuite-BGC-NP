@@ -414,7 +414,7 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
               <span className="text-xs font-mono font-bold px-2.5 py-1 rounded bg-slate-100 dark:bg-dark-950 text-amber-700 dark:text-amber-400 border border-slate-300 dark:border-amber-800">
                 STEP 4
               </span>
-              <Activity className="w-5 h-5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+              <Activity className="w-5 h-5 text-amber-700 dark:text-amber-400" aria-hidden="true" />
             </div>
             <div>
               <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">Bioactivity &amp; Properties</h3>

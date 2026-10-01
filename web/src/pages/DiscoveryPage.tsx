@@ -40,7 +40,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
   if (isLoading) {
     return (
       <div className="py-24 max-w-2xl mx-auto text-center space-y-4">
-        <div className="w-16 h-16 rounded-3xl bg-cyan-500/10 dark:bg-cyan-500/20 text-cyan-600 dark:text-cyan-400 flex items-center justify-center mx-auto border border-cyan-500/30 shadow-xl animate-pulse">
+        <div className="w-16 h-16 rounded-3xl bg-cyan-500/10 dark:bg-cyan-500/20 text-cyan-700 dark:text-cyan-400 flex items-center justify-center mx-auto border border-cyan-500/30 shadow-xl animate-pulse">
           <Loader2 className="w-8 h-8 animate-spin" aria-hidden="true" />
         </div>
         <h2 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
@@ -67,7 +67,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
   if (bgcs.length === 0) {
     return (
       <div className="py-16 max-w-2xl mx-auto text-center space-y-6">
-        <div className="w-20 h-20 rounded-3xl bg-cyan-500/10 dark:bg-cyan-500/20 text-cyan-500 flex items-center justify-center mx-auto border border-cyan-500/30 shadow-xl">
+        <div className="w-20 h-20 rounded-3xl bg-cyan-500/10 dark:bg-cyan-500/20 text-cyan-700 dark:text-cyan-500 flex items-center justify-center mx-auto border border-cyan-500/30 shadow-xl">
           <Atom className="w-10 h-10 animate-pulse" />
         </div>
         <div className="space-y-2">
@@ -101,7 +101,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
                   onClick={() => loadSampleById(s.id)}
                   className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white dark:bg-dark-900 border border-slate-300 dark:border-slate-700 hover:border-cyan-500 hover:bg-cyan-50/50 dark:hover:bg-dark-800 text-xs font-mono font-bold text-slate-900 dark:text-slate-100 transition cursor-pointer shadow-xs focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
                 >
-                  <span className="text-cyan-600 dark:text-cyan-400">{s.id}</span>
+                  <span className="text-cyan-700 dark:text-cyan-400">{s.id}</span>
                   {s.organism && (
                     <span className="font-sans font-normal text-slate-600 dark:text-slate-400">
                       ({s.organism})
@@ -112,7 +112,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
                       (unreadable: {s.error})
                     </span>
                   )}
-                  <span className="text-cyan-600 dark:text-cyan-400 font-bold">&rarr;</span>
+                  <span className="text-cyan-700 dark:text-cyan-400 font-bold">&rarr;</span>
                 </button>
               ))}
             </div>
@@ -318,7 +318,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
         <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-dark-900/90 shadow-sm p-6 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-4">
             <div className="flex items-center gap-2">
-              <div className="p-2 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400">
+              <div className="p-2 rounded-xl bg-amber-500/10 text-amber-700 dark:text-amber-400">
                 <Activity className="w-5 h-5" aria-hidden="true" />
               </div>
               <div>

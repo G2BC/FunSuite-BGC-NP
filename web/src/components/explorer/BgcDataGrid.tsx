@@ -99,7 +99,7 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                     className="hover:bg-slate-50 dark:hover:bg-dark-800/60 transition-colors group cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500"
                   >
                     {/* Cluster ID */}
-                    <td className="py-3.5 pl-4 font-mono font-semibold text-cyan-600 dark:text-cyan-300 group-hover:underline whitespace-nowrap">
+                    <td className="py-3.5 pl-4 font-mono font-semibold text-cyan-700 dark:text-cyan-300 group-hover:underline whitespace-nowrap">
                       {bgc.consolidated_id}
                     </td>
 
@@ -117,7 +117,7 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                           Tier A
                         </span>
                       ) : (
-                        <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-dark-800 border border-slate-200 dark:border-slate-700 text-slate-500 text-caption">
+                        <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-dark-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 text-caption">
                           Bypassed
                         </span>
                       )}
@@ -139,7 +139,7 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                             className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-cyan-50 dark:bg-cyan-950/60 border border-cyan-200 dark:border-cyan-800 text-cyan-700 dark:text-cyan-300 font-mono text-caption font-semibold"
                             title={`SMILES: ${bgc.structure_prediction.predicted_structure_smiles}`}
                           >
-                            <Atom className="w-3 h-3 text-cyan-500 shrink-0" />
+                            <Atom className="w-3 h-3 text-cyan-600 dark:text-cyan-500 shrink-0" />
                             <span>2D Model</span>
                           </span>
                         )
@@ -152,7 +152,7 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                     <td className="py-3.5 whitespace-nowrap font-mono text-caption">
                       {bgc.structure_prediction?.bgc_map_match_score !== null &&
                       bgc.structure_prediction?.bgc_map_match_score !== undefined ? (
-                        <span className="font-bold text-cyan-600 dark:text-cyan-400">
+                        <span className="font-bold text-cyan-700 dark:text-cyan-400">
                           {(bgc.structure_prediction.bgc_map_match_score * 100).toFixed(0)}%
                         </span>
                       ) : withheldReason(bgc.structure_prediction, 'bgc_map') ? (
@@ -191,7 +191,7 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                     <td className="py-3.5 text-slate-700 dark:text-slate-300 font-mono text-xs whitespace-nowrap">
                       <div className="font-semibold text-slate-900 dark:text-slate-200 flex items-center gap-1.5">
                         <span>{bgc.scaffold}</span>
-                        <span className="text-cyan-600 dark:text-cyan-400 font-bold">[{formatBp(lengthBp)}]</span>
+                        <span className="text-cyan-700 dark:text-cyan-400 font-bold">[{formatBp(lengthBp)}]</span>
                       </div>
                       <div className="text-slate-500 dark:text-slate-400">
                         {bgc.max_start.toLocaleString()} – {bgc.max_end.toLocaleString()} bp
@@ -267,7 +267,7 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                         <button
                           type="button"
                           onClick={() => onInspectBgc(bgc.consolidated_id)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-600 dark:text-cyan-300 border border-cyan-500/30 font-medium transition-colors cursor-pointer text-xs focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-800 dark:text-cyan-300 border border-cyan-500/30 font-medium transition-colors cursor-pointer text-xs focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500"
                           aria-label={`Inspect ${bgc.consolidated_id}`}
                         >
                           <span>Inspect</span>

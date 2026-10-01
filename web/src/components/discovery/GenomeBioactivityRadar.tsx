@@ -156,7 +156,7 @@ export const GenomeBioactivityRadar: React.FC<GenomeBioactivityRadarProps> = ({ 
 
       <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-caption text-slate-500 dark:text-slate-400 flex items-center justify-between">
         <span>Averaged across {n} natural products</span>
-        <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+        <span className="font-semibold text-emerald-700 dark:text-emerald-400">
           Strain Propensity
         </span>
       </div>

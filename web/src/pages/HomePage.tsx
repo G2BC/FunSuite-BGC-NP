@@ -71,14 +71,14 @@ const PIPELINE_STEPS = [
     step: 'Step 1',
     title: 'BGC Mining & Mobilome',
     icon: Dna,
-    color: 'border-cyan-500/40 text-cyan-600 dark:text-cyan-400',
+    color: 'border-cyan-500/40 text-cyan-700 dark:text-cyan-400',
     desc: 'Multi-model cluster discovery, starfish candidate captains & BiG-SCAPE GCF clustering.',
   },
   {
     step: 'Step 2',
     title: 'Structure Prediction',
     icon: Binary,
-    color: 'border-emerald-500/40 text-emerald-600 dark:text-emerald-400',
+    color: 'border-emerald-500/40 text-emerald-700 dark:text-emerald-400',
     desc: 'Tractability gating, Stachelhaus-NN A-domain code matching, RiPP precursor cleavage & RAIChU 2D synthesis.',
   },
   {
@@ -92,7 +92,7 @@ const PIPELINE_STEPS = [
     step: 'Step 4',
     title: 'Bioactivity & Properties',
     icon: Activity,
-    color: 'border-amber-500/40 text-amber-600 dark:text-amber-400',
+    color: 'border-amber-500/40 text-amber-700 dark:text-amber-400',
     desc: 'PIKAChU molecular weight and ADMET-AI logP, TPSA, QED and Lipinski per predicted structure; Deep-PK pharmacokinetics and toxicity only if you opt in (external server). Bioactivity scores are not computed: no predictor is wired.',
   },
 ];
@@ -528,7 +528,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                     aria-label="Select genome sequence file"
                   />
                   <div className="flex flex-col items-center justify-center space-y-1.5 max-w-sm mx-auto">
-                    <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-600/15 to-purple-600/15 border border-cyan-500/30 flex items-center justify-center text-cyan-600 dark:text-cyan-400 group-hover:scale-110 transition-all duration-300 shadow-sm">
+                    <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-600/15 to-purple-600/15 border border-cyan-500/30 flex items-center justify-center text-cyan-800 dark:text-cyan-400 group-hover:scale-110 transition-all duration-300 shadow-sm">
                       <UploadCloud className="w-5 h-5 animate-pulse" aria-hidden="true" />
                     </div>
                     <div className="space-y-0.5">
@@ -542,7 +542,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                   </div>
 
                   {isUploading && (
-                    <div className="absolute inset-0 bg-white/90 dark:bg-dark-950/80 backdrop-blur-xs rounded-2xl flex items-center justify-center gap-3 text-cyan-600 dark:text-cyan-400 font-semibold text-sm">
+                    <div className="absolute inset-0 bg-white/90 dark:bg-dark-950/80 backdrop-blur-xs rounded-2xl flex items-center justify-center gap-3 text-cyan-700 dark:text-cyan-400 font-semibold text-sm">
                       <div className="w-5 h-5 border-2 border-cyan-500 border-t-transparent rounded-full animate-spin" />
                       <span>Uploading and staging genome…</span>
                     </div>
@@ -596,7 +596,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                           </div>
                           <span
                             className={`text-caption font-mono shrink-0 font-bold ${
-                              s.unreadable ? 'text-rose-800 dark:text-rose-300' : 'text-cyan-600 dark:text-cyan-400'
+                              s.unreadable ? 'text-rose-800 dark:text-rose-300' : 'text-cyan-700 dark:text-cyan-400'
                             }`}
                           >
                             {s.unreadable ? 'Details →' : 'Load →'}
@@ -614,7 +614,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
               {/* Top Banner: Staged File Overview & Replace Action */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-cyan-600/15 to-purple-600/15 border border-cyan-500/30 flex items-center justify-center text-cyan-600 dark:text-cyan-400 shrink-0 shadow-sm">
+                  <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-cyan-600/15 to-purple-600/15 border border-cyan-500/30 flex items-center justify-center text-cyan-800 dark:text-cyan-400 shrink-0 shadow-sm">
                     {stagedInfo.filename.endsWith('.zip') || stagedInfo.filename.endsWith('.tar.gz') ? (
                       <Archive className="w-5 h-5" aria-hidden="true" />
                     ) : (
@@ -730,7 +730,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                         setDeeppk(false);
                         setChamois(false);
                       }}
-                      className="text-caption font-mono font-semibold text-cyan-600 dark:text-cyan-400 hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden rounded px-1"
+                      className="text-caption font-mono font-semibold text-cyan-700 dark:text-cyan-400 hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden rounded px-1"
                     >
                       Defaults
                     </button>
@@ -782,7 +782,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                               }));
                             }
                           }}
-                          className="mt-0.5 w-4 h-4 rounded border-slate-300 dark:border-slate-700 text-cyan-600 focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden accent-cyan-500 disabled:cursor-not-allowed"
+                          className="mt-0.5 w-4 h-4 rounded border-slate-300 dark:border-slate-700 focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden accent-cyan-500 disabled:cursor-not-allowed"
                         />
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-1.5 flex-wrap mb-1">

@@ -2,7 +2,11 @@ import React, { useRef, useState, useMemo } from 'react';
 import { Network, ExternalLink, Award, ZoomIn, ZoomOut, RotateCcw } from 'lucide-react';
 import { ConsolidatedBGC } from '../../types/bgc';
 import { ExportButton } from '../common/ExportButton';
-import { getGeneRoleColor } from '../../utils/colorScales';
+import { INK_LIGHT, getGeneRoleColor, readableTextColor } from '../../utils/colorScales';
+
+// The reference gene boxes are one fixed violet: their label takes the ink that reads on it (both themes).
+const REFERENCE_FILL = '#8b5cf6';
+const REFERENCE_INK = readableTextColor(REFERENCE_FILL);
 import { mibigHitScore, mibigHitScoreLabel } from '../../utils/mibigScore';
 import { funbgcsEntryOf } from '../../utils/funbgcs';
 import { knownClusterHit } from '../../utils/novelty';
@@ -38,7 +42,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
     return (
       <div className="space-y-4">
         <div className="py-12 text-center text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-dark-950/40 rounded-2xl border border-slate-200 dark:border-slate-800 p-6">
-          <Award className="w-8 h-8 text-cyan-500 mx-auto mb-2 opacity-80" />
+          <Award className="w-8 h-8 text-cyan-700 dark:text-cyan-500 mx-auto mb-2 opacity-80" />
           <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-200">No MIBiG Homolog Recorded</h4>
           <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 max-w-md mx-auto">
             No MIBiG reference cluster passed the DIAMOND search for this locus, so no homolog is reported. A cluster without a recorded hit is a candidate for follow-up, not a confirmed novel pathway.
@@ -207,7 +211,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
                     textAnchor="middle"
                     fontSize="12.33"
                     fontWeight="700"
-                    fill="#0891b2"
+                    className="fill-cyan-700 dark:fill-cyan-400"
                     fontFamily="'JetBrains Mono', Menlo, monospace"
                   >
                     {idt.toFixed(0)}%
@@ -275,6 +279,8 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
               const needsCompress = naturalTextWidth > availableWidth;
               if (needsCompress && availableWidth < 20) return null;
 
+              const ink = getGeneRoleColor(g).text;
+
               return (
                 <text
                   key={`text_${g.locus_tag}`}
@@ -285,7 +291,8 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
                   fontSize="12.33"
                   fontFamily="'JetBrains Mono', Menlo, monospace"
                   fontWeight="700"
-                  className="fill-black dark:fill-white dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]"
+                  fill={ink}
+                  className={ink === INK_LIGHT ? 'drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]' : undefined}
                   textLength={needsCompress ? availableWidth : undefined}
                   lengthAdjust="spacingAndGlyphs"
                 >
@@ -320,7 +327,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
                     width={rw}
                     height={20}
                     rx={3}
-                    fill="#8b5cf6"
+                    fill={REFERENCE_FILL}
                     stroke="#c084fc"
                     strokeWidth={1}
                   >
@@ -334,7 +341,8 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
                     fontSize="12.33"
                     fontFamily="'JetBrains Mono', Menlo, monospace"
                     fontWeight="700"
-                    className="fill-black dark:fill-white pointer-events-none dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]"
+                    fill={REFERENCE_INK}
+                    className={REFERENCE_INK === INK_LIGHT ? 'pointer-events-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]' : 'pointer-events-none'}
                     textLength={needsCompress ? availableWidth : undefined}
                     lengthAdjust="spacingAndGlyphs"
                   >
