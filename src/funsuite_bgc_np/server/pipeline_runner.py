@@ -88,8 +88,10 @@ STEP2_STACHELHAUS_TSV = Path("structures") / "stachelhaus_nn_predictions.tsv"
 STEP2_SVG_DIR = Path("structures") / "raichu"
 #: The web tool cards of Step 2 (job_manager), all filled from the Step 2 report (T87).
 STEP2_TOOL_CARDS = ("tractability", "stachelhaus_nn", "ripp", "raichu", "bgcmap")
-#: The Step 1 cards of the mining tools `discover_bgcs` runs one after another (the consolidation's
-#: own cards, `consensus`, `bigscape` and `corefinder`, are filled after it).
+#: The Step 1 cards of the mining tools `discover_bgcs` runs one after another. The consolidation's
+#: own cards (`consensus`, `bigscape`, `corefinder`) turn running and completed from the reporter calls
+#: `consolidate_sample` makes around each stage (`consolidation.etl.ConsolidationStages`, T153); what
+#: the runner does with them after `discover_bgcs` is their final summary line and output.
 MINING_CARDS = ("antismash", "fbgm", "funbgcex", "smips", "cassis", "starfish", "icsbgc")
 #: What the card of an opt-in tool (decision 15) says when the launcher's box was not ticked.
 CHAMOIS_NOT_REQUESTED = "Not requested: CHAMOIS did not run (opt-in, nothing to send anywhere)"
@@ -159,9 +161,11 @@ class JobPipelineReporter(PipelineReporter):
             return "starfish"
         if "ics" in n or "isc" in n or "isocyanide" in n:
             return "icsbgc"
+        # The consolidation's own stages (consolidation.etl.STAGE_*, T153) reach the card of the tool
+        # they run; the MIBiG search ("MIBiG DIAMOND search") has none.
         if "consensus" in n or "consolidation" in n:
             return "consensus"
-        if "bigscape" in n:
+        if "bigscape" in n or "big-scape" in n:
             return "bigscape"
         # The matcher has its own card (T68). Upstream MASPR has none (web jobs run the ensemble
         # engine without it), so a MASPR name is credited to no card.
@@ -1495,6 +1499,9 @@ def run_pipeline_worker(
             job_id, f"Recorded the thresholds in force in metadata.{JOB_PARAMETERS_KEY} of {consolidated_json.name}."
         )
 
+        # The three consolidation cards were timed by their own stage (T153: the reporter's start and
+        # end of the BiG-SCAPE run, the merge and the CoreFinder run); the updates below word each
+        # one's outcome from the dataset's metadata and name its output, and keep that time.
         if skip_bigscape:
             job_manager.update_tool_status(job_id, "bigscape", "bypassed", "BiG-SCAPE clustering skipped")
         else:

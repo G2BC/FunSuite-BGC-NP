@@ -27,6 +27,7 @@ from Bio.SeqRecord import SeqRecord
 
 from funsuite_bgc_np.bigscape import parse_bigscape_results
 from funsuite_bgc_np.cli import build_parser
+from funsuite_bgc_np.reporting import PipelineReporter
 from funsuite_bgc_np.consolidation import (
     METHOD_NOT_COMPUTED,
     SYNTHETIC_PLACEHOLDER_NOTE,
@@ -2266,10 +2267,19 @@ class TestPostConsolidationCoreFinder:
         warnings: list[str] = []
 
         class _Reporter:
+            """What consolidate_sample calls on a reporter: warnings, progress and, since T153, the
+            start and end of each stage it runs (a PipelineReporter has all four)."""
+
             def warning(self, message, log_file=None):
                 warnings.append(message)
 
             def progress(self, *args, **kwargs):
+                pass
+
+            def start_tool(self, *args, **kwargs):
+                return None
+
+            def complete_tool(self, *args, **kwargs):
                 pass
 
         report = consolidate_sample(
@@ -2683,6 +2693,128 @@ class TestConsolidationKeepsOutOfTheBigscapeAndCorefinderOutputs:
             "output_dir": str(env.sample / "corefinder"),
             "bgcs_enriched": first.metadata["corefinder"]["bgcs_enriched"],
         }
+
+
+# ------------------------------------------------------------------------------
+# T153: each stage of a consolidation is a tool of the reporter while it runs
+# ------------------------------------------------------------------------------
+
+
+class _StageRecorder(PipelineReporter):
+    """A reporter that also lists the ``start_tool`` / ``complete_tool`` calls it receives."""
+
+    def __init__(self, root: Path) -> None:
+        super().__init__(root)
+        self.events: list[tuple[str, int, int, str]] = []
+
+    def start_tool(self, step, tool, tool_count, name):
+        self.events.append(("start", tool, tool_count, name))
+        return super().start_tool(step, tool, tool_count, name)
+
+    def complete_tool(self, step, tool, tool_count, name, details=None):
+        self.events.append(("complete", tool, tool_count, name))
+        super().complete_tool(step, tool, tool_count, name, details=details)
+
+
+class TestConsolidationReportsItsStages:
+    """T153: the MIBiG search, BiG-SCAPE, the consensus merge and CoreFinder are started and completed
+    on the reporter as they run, so the web job's cards turn running and completed with their own
+    stage, not all at the end of Step 1. A stage that does not run, or that fails, is never completed."""
+
+    SAMPLE = "SAMPLE_T153"
+    MIBIG = "MIBiG DIAMOND search (KnownClusterBlast scoring)"
+    BIGSCAPE = "BiG-SCAPE Clustering"
+    MERGE = "FunSuite consensus merge"
+    COREFINDER = "CoreFinder"
+
+    @pytest.fixture
+    def env(self, tmp_path: Path, monkeypatch) -> SimpleNamespace:
+        env = _consolidation_env(tmp_path, monkeypatch, self.SAMPLE)
+        env.searched = []
+
+        def mibig(raw_bgcs, **kwargs):
+            env.searched.append(len(raw_bgcs))
+            return len(raw_bgcs)
+
+        monkeypatch.setattr("funsuite_bgc_np.consolidation.etl.annotate_raw_bgcs_with_mibig", mibig)
+        env.reporter = _StageRecorder(tmp_path / "logs")
+        # With a reporter and a log the upstream CoreFinder command runs through reporter.run_command,
+        # not corefinder.run_process: the same stub stands in for it.
+        stub = _corefinder_stub(env.corefinder)
+        monkeypatch.setattr(env.reporter, "run_command", lambda command, **kwargs: stub(command))
+        return env
+
+    def _consolidate(self, env, **kwargs):
+        return consolidate_sample(
+            sample_dir=env.sample,
+            assembly_path=env.sample / "genome.gbk",
+            reporter=env.reporter,
+            **kwargs,
+        )
+
+    def test_every_stage_that_runs_is_started_then_completed_in_the_order_it_runs(self, env):
+        report = self._consolidate(env, run_corefinder=True)
+        assert report.metadata["corefinder"]["status"] == "completed"
+        assert env.searched == [1]
+        assert env.reporter.events == [
+            ("start", 1, 4, self.MIBIG),
+            ("complete", 1, 4, self.MIBIG),
+            ("start", 2, 4, self.BIGSCAPE),
+            ("complete", 2, 4, self.BIGSCAPE),
+            ("start", 3, 4, self.MERGE),
+            ("complete", 3, 4, self.MERGE),
+            ("start", 4, 4, self.COREFINDER),
+            ("complete", 4, 4, self.COREFINDER),
+        ]
+
+    def test_corefinder_is_one_tool_not_two(self, env):
+        """`annotate_with_corefinder` starts a "CoreFinder (<sample>)" tool of its own when it is given no
+        log; consolidation gives it the stage's, so the card is started and ended once."""
+        self._consolidate(env, run_corefinder=True, skip_bigscape=True, skip_mibig_blast=True)
+        assert [name for kind, _, _, name in env.reporter.events if kind == "start"] == [self.MERGE, self.COREFINDER]
+        assert (env.sample / "consolidated" / "corefinder" / f"{self.SAMPLE}_corefinder_summary.json").is_file()
+        step1 = env.reporter.run_dir / "step_01_bgc_mining"
+        assert sorted(f.name for f in step1.glob("tool_*.log")) == [
+            "tool_01_funsuite_consensus_merge.log",
+            "tool_02_corefinder.log",
+        ]
+        assert "CoreFinder: annotated 1 BGC cluster(s)" in (step1 / "tool_02_corefinder.log").read_text()
+
+    def test_a_stage_the_options_skip_is_not_reported(self, env):
+        self._consolidate(env, skip_bigscape=True, skip_mibig_blast=True)
+        assert env.reporter.events == [("start", 1, 1, self.MERGE), ("complete", 1, 1, self.MERGE)]
+        assert env.searched == [] and env.bigscape.calls == []
+
+    def test_a_corefinder_run_that_is_reused_is_not_started(self, env):
+        self._consolidate(env, run_corefinder=True, skip_bigscape=True, skip_mibig_blast=True)
+        env.reporter.events.clear()
+        report = self._consolidate(env, run_corefinder=True, skip_bigscape=True, skip_mibig_blast=True)
+        assert report.metadata["corefinder"]["reused"] is True
+        assert [name for _, _, _, name in env.reporter.events] == [self.MERGE, self.MERGE]
+
+    def test_a_corefinder_failure_that_is_recorded_is_not_reported_as_completed(self, env, monkeypatch):
+        def fails(input_dir, output_dir, **kwargs):
+            raise RuntimeError("CoreFinder output x.pkl does not match the upstream contract")
+
+        monkeypatch.setattr("funsuite_bgc_np.corefinder.annotate_with_corefinder", fails)
+        report = self._consolidate(env, run_corefinder=True, skip_bigscape=True, skip_mibig_blast=True)
+        assert report.metadata["corefinder"]["status"] == "failed"
+        assert env.reporter.events == [
+            ("start", 1, 2, self.MERGE),
+            ("complete", 1, 2, self.MERGE),
+            ("start", 2, 2, self.COREFINDER),
+        ]
+
+    def test_a_bigscape_failure_is_not_reported_as_completed_and_ends_the_consolidation(self, env, monkeypatch):
+        from funsuite_bgc_np import bigscape
+
+        monkeypatch.setattr(
+            bigscape, "run_process", lambda *a, **k: SimpleNamespace(returncode=1, stdout="", stderr="boom")
+        )
+        with pytest.raises(RuntimeError, match="BiG-SCAPE execution failed"):
+            self._consolidate(env, skip_mibig_blast=True)
+        assert env.reporter.events == [("start", 1, 2, self.BIGSCAPE)]
+
 
 
 # ------------------------------------------------------------------------------
