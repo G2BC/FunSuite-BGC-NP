@@ -96,7 +96,7 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                         onInspectBgc(bgc.consolidated_id);
                       }
                     }}
-                    className="hover:bg-slate-50 dark:hover:bg-dark-800/60 transition-colors group cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500"
+                    className="hover:bg-slate-50 dark:hover:bg-dark-800/60 transition-colors group cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"
                   >
                     {/* Cluster ID */}
                     <td className="py-3.5 pl-4 font-mono font-semibold text-cyan-700 dark:text-cyan-300 group-hover:underline whitespace-nowrap">
@@ -257,7 +257,7 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                         <button
                           type="button"
                           onClick={(e) => handleExportClusterJson(bgc, e)}
-                          className="p-1.5 rounded-lg bg-slate-100 dark:bg-dark-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:text-purple-600 dark:hover:text-purple-400 transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-purple-500"
+                          className="p-1.5 rounded-lg bg-slate-100 dark:bg-dark-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:text-purple-600 dark:hover:text-purple-400 transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-purple-500 dark:focus-visible:ring-purple-400"
                           title={`Export ${bgc.consolidated_id} JSON`}
                           aria-label={`Export ${bgc.consolidated_id} JSON`}
                         >
@@ -267,7 +267,7 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                         <button
                           type="button"
                           onClick={() => onInspectBgc(bgc.consolidated_id)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-800 dark:text-cyan-300 border border-cyan-500/30 font-medium transition-colors cursor-pointer text-xs focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-800 dark:text-cyan-300 border border-cyan-500/30 font-medium transition-colors cursor-pointer text-xs focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"
                           aria-label={`Inspect ${bgc.consolidated_id}`}
                         >
                           <span>Inspect</span>
@@ -295,7 +295,7 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
               type="button"
               disabled={page <= 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-800 text-slate-700 dark:text-slate-200 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 dark:hover:bg-dark-750 cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500"
+              className="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-800 text-slate-700 dark:text-slate-200 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 dark:hover:bg-dark-750 cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"
               aria-label="Previous page"
             >
               Previous
@@ -304,7 +304,7 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
               type="button"
               disabled={page >= totalPages}
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              className="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-800 text-slate-700 dark:text-slate-200 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 dark:hover:bg-dark-750 cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500"
+              className="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-800 text-slate-700 dark:text-slate-200 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 dark:hover:bg-dark-750 cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"
               aria-label="Next page"
             >
               Next

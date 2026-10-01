@@ -669,7 +669,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
             <button
               type="button"
               onClick={() => handleZoom(0.75)}
-              className="p-1.5 hover:bg-white dark:hover:bg-dark-700 text-slate-600 dark:text-slate-300 rounded-md transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500"
+              className="p-1.5 hover:bg-white dark:hover:bg-dark-700 text-slate-600 dark:text-slate-300 rounded-md transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"
               title="Zoom In (+)"
               aria-label="Zoom in genomic track"
             >
@@ -678,7 +678,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
             <button
               type="button"
               onClick={() => handleZoom(1.33)}
-              className="p-1.5 hover:bg-white dark:hover:bg-dark-700 text-slate-600 dark:text-slate-300 rounded-md transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500"
+              className="p-1.5 hover:bg-white dark:hover:bg-dark-700 text-slate-600 dark:text-slate-300 rounded-md transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"
               title="Zoom Out (-)"
               aria-label="Zoom out genomic track"
             >
@@ -687,7 +687,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
             <button
               type="button"
               onClick={handleResetZoom}
-              className="p-1.5 hover:bg-white dark:hover:bg-dark-700 text-slate-600 dark:text-slate-300 rounded-md transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500"
+              className="p-1.5 hover:bg-white dark:hover:bg-dark-700 text-slate-600 dark:text-slate-300 rounded-md transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"
               title="Reset Zoom (Space)"
               aria-label="Reset zoom on genomic track"
             >

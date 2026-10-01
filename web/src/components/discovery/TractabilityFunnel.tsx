@@ -104,7 +104,7 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
           <button
             type="button"
             onClick={() => onSelectStage(null)}
-            className="text-caption font-semibold text-cyan-700 dark:text-cyan-400 hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden rounded px-1"
+            className="text-caption font-semibold text-cyan-700 dark:text-cyan-400 hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-hidden rounded px-1"
           >
             Reset Filter
           </button>
@@ -151,7 +151,7 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
                   onSelectStage(isSelected ? null : st.id);
                 }
               }}
-              className={`p-3.5 rounded-xl border transition-all cursor-pointer relative flex flex-col justify-between focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden ${
+              className={`p-3.5 rounded-xl border transition-all cursor-pointer relative flex flex-col justify-between focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-hidden ${
                 isSelected
                   ? `${st.bgLight} ${st.border} ring-2 ring-cyan-500 shadow-md scale-102`
                   : 'bg-slate-50/70 dark:bg-dark-950/60 border-slate-200/70 dark:border-slate-800/70 hover:border-slate-300 dark:hover:border-slate-700'

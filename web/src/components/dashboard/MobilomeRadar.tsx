@@ -100,7 +100,7 @@ export const MobilomeRadar: React.FC = () => {
             role="region"
             aria-label="Candidate captains by family chart (scrolls sideways on a narrow screen)"
             tabIndex={0}
-            className="w-full overflow-x-auto focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
+            className="w-full overflow-x-auto focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-hidden"
           >
             <svg
               ref={svgRef}

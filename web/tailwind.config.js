@@ -31,6 +31,14 @@ export default {
           resistance: '#ec4899',
           other: '#64748b',
         },
+        // The keyboard focus colour (T143), the one place the ring, the global outline and the SVG ring read.
+        // Light surfaces take cyan-700 (5.36:1 on white), dark ones cyan-400 (10.62:1 on dark-900). The class
+        // strings spell the same pair (`focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400`, the AGENTS.md
+        // example) and frontendGuidelines.test.mjs pins them to this token: change both together.
+        focus: {
+          DEFAULT: '#0e7490', // cyan-700
+          dark: '#22d3ee', // cyan-400
+        },
       },
       boxShadow: {
         'starship-glow': '0 0 25px -3px rgba(245, 158, 11, 0.35), 0 0 15px -2px rgba(168, 85, 247, 0.35)',

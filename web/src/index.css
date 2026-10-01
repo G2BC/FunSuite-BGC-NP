@@ -42,9 +42,23 @@
   }
 }
 
+/*
+ * Keyboard focus colour (T143): the `focus` token of tailwind.config.js, cyan-700 on light surfaces (5.36:1 on
+ * white, 3:1 is the floor) and cyan-400 on dark ones, one variable per theme so the global outline and the ring
+ * classes (`focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400`) never disagree. `.focus-on-dark` is for a
+ * panel that stays dark in both themes (the Progress page's terminal).
+ */
+:root {
+  --focus-ring: theme('colors.focus.DEFAULT');
+}
+.dark,
+.focus-on-dark {
+  --focus-ring: theme('colors.focus.dark');
+}
+
 /* Accessible focus ring style */
 :focus-visible {
-  outline: 2px solid #06b6d4;
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 

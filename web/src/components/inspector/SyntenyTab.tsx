@@ -96,7 +96,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
             <button
               type="button"
               onClick={() => setZoomLevel((prev) => Math.min(3.0, prev + 0.25))}
-              className="p-1 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500 rounded"
+              className="p-1 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 rounded"
               title="Zoom In"
               aria-label="Zoom in synteny alignment"
             >
@@ -105,7 +105,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
             <button
               type="button"
               onClick={() => setZoomLevel((prev) => Math.max(0.75, prev - 0.25))}
-              className="p-1 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500 rounded"
+              className="p-1 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 rounded"
               title="Zoom Out"
               aria-label="Zoom out synteny alignment"
             >
@@ -114,7 +114,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
             <button
               type="button"
               onClick={() => setZoomLevel(1)}
-              className="p-1 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500 rounded"
+              className="p-1 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 rounded"
               title="Reset Zoom"
               aria-label="Reset synteny alignment zoom"
             >
@@ -129,7 +129,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
             href={`https://mibig.secondarymetabolites.org/repository/${hit.accession}`}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-1 text-xs text-cyan-700 dark:text-cyan-400 hover:text-cyan-900 dark:hover:text-cyan-300 transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500 rounded"
+            className="inline-flex items-center gap-1 text-xs text-cyan-700 dark:text-cyan-400 hover:text-cyan-900 dark:hover:text-cyan-300 transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 rounded"
           >
             <span>MIBiG Entry</span>
             <ExternalLink className="w-3.5 h-3.5" />

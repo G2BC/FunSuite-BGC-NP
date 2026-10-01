@@ -84,7 +84,7 @@ export const ExportButton: React.FC<ExportButtonProps> = ({
           setIsOpen(!isOpen);
           setExportError(null);
         }}
-        className={`inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700/80 bg-white dark:bg-dark-800/90 text-slate-800 dark:text-slate-200 hover:text-cyan-700 dark:hover:text-cyan-400 hover:border-cyan-500/50 hover:bg-slate-50 dark:hover:bg-dark-750 transition-all shadow-xs font-medium focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden ${
+        className={`inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700/80 bg-white dark:bg-dark-800/90 text-slate-800 dark:text-slate-200 hover:text-cyan-700 dark:hover:text-cyan-400 hover:border-cyan-500/50 hover:bg-slate-50 dark:hover:bg-dark-750 transition-all shadow-xs font-medium focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-hidden ${
           isSmall ? 'px-2.5 py-1 text-xs' : 'px-3 py-1.5 text-xs sm:text-sm'
         }`}
         title="Export publication-quality figure (forced light background, 300+ DPI PNG)"
@@ -112,7 +112,7 @@ export const ExportButton: React.FC<ExportButtonProps> = ({
               type="button"
               onClick={handleExportSvg}
               disabled={exporting !== null}
-              className="w-full flex items-center justify-between px-3 py-2.5 text-xs text-left rounded-lg text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-dark-800 hover:text-cyan-700 dark:hover:text-cyan-300 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-wait focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
+              className="w-full flex items-center justify-between px-3 py-2.5 text-xs text-left rounded-lg text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-dark-800 hover:text-cyan-700 dark:hover:text-cyan-300 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-wait focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-hidden"
             >
               <div>
                 <div className="font-semibold flex items-center gap-1.5">
@@ -134,7 +134,7 @@ export const ExportButton: React.FC<ExportButtonProps> = ({
               type="button"
               onClick={handleExportPng}
               disabled={exporting !== null}
-              className="w-full flex items-center justify-between px-3 py-2.5 text-xs text-left rounded-lg text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-dark-800 hover:text-purple-700 dark:hover:text-purple-300 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-wait focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
+              className="w-full flex items-center justify-between px-3 py-2.5 text-xs text-left rounded-lg text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-dark-800 hover:text-purple-700 dark:hover:text-purple-300 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-wait focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-hidden"
             >
               <div>
                 <div className="font-semibold flex items-center gap-1.5">
