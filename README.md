@@ -672,6 +672,8 @@ flowchart TD
 
 `funsuite consolidate` (alias of `funsuite mine-consolidate`) runs the consensus merge over the tool outputs already in a sample results directory (the former `scripts/run_step1_etl.py` was removed in T63):
 
+The sample directory must exist, here and on `funsuite bigscape` and `funsuite mibig-blast`: a path that is not there (a mistyped sample name) or is a file stops the command with exit 2 and one line, `funsuite: error: Input path does not exist: <path>` or `Input path is not a directory: <path>`, before the pre-flight, the run log and any work, so it makes nothing (no `logs/`, no `<sample>/consolidated/`; T160). Before, `consolidate` made `<sample>/consolidated/`, reported "Consolidated 0 BGC(s) across 0 tool(s)." and exited 0, and the other two failed with a traceback after their pre-flight.
+
 ```bash
 # Run Step 1 consensus merging directly
 funsuite consolidate results/NC_007194.1

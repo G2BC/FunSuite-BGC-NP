@@ -2328,3 +2328,114 @@ class TestConsolidateVerifiesItsSearches:
         database = tmp_path / "db"
         cli.main(["mine", str(genome), "--tools", "antismash", "--mibig-dir", str(database), "--log-dir", str(tmp_path / "logs")])
         assert ("mibig_blast", str(database.resolve())) in seen
+
+
+# ---------------------------------------------------------------------------------------------
+# T160: a sample directory that does not exist is a usage error
+# ---------------------------------------------------------------------------------------------
+
+
+class TestSampleDirectoryMustExist:
+    """`funsuite consolidate`, `bigscape` and `mibig-blast` refuse a sample directory that is not
+    there (a mistyped sample name) as `structure`, `classify` and `bioactivity` refuse a missing
+    input (T136): exit 2, one line naming the path, before the reporter, the pre-flight and any
+    work, so nothing is made. Before, `consolidate` made `<sample>/consolidated/`, reported
+    "Consolidated 0 BGC(s) across 0 tool(s)." and exited 0; `bigscape` and `mibig-blast` ran their
+    pre-flight and failed with a traceback, each after making a `logs/` of its own."""
+
+    COMMANDS = ("consolidate", "mine-consolidate", "bigscape", "mibig-blast")
+
+    @pytest.fixture
+    def started_here(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+        """The directory the command is started in (empty); anything the command makes lands in it."""
+        from funsuite_bgc_np import cli
+
+        monkeypatch.delenv("FUNSUITE_LOG_DIR", raising=False)
+        here = tmp_path / "started-here"
+        here.mkdir()
+        monkeypatch.chdir(here)
+        # No reporter and no pre-flight: the refusal comes first, so neither may be reached.
+        monkeypatch.setattr(cli, "_reporter", lambda *a, **k: pytest.fail("the reporter was made"))
+        monkeypatch.setattr(cli, "ensure_tool_ready", lambda *a, **k: pytest.fail("the pre-flight ran"))
+        monkeypatch.setattr(cli, "consolidate_sample", lambda *a, **k: pytest.fail("consolidation ran"))
+        return here
+
+    @pytest.mark.parametrize("command", COMMANDS)
+    def test_a_missing_directory_is_a_usage_error_naming_the_path_that_makes_nothing(
+        self, command: str, started_here: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        from funsuite_bgc_np import cli
+
+        missing = tmp_path / "results" / "NC_0071991"  # the results directory is not there either
+        with pytest.raises(SystemExit) as exit_info:
+            cli.main([command, str(missing)])
+        assert exit_info.value.code == 2
+        err = capsys.readouterr().err
+        assert f"funsuite: error: Input path does not exist: {missing.resolve()}\n" in err
+        assert "Traceback" not in err
+        assert not (tmp_path / "results").exists()  # no sample directory, no consolidated/, no logs/ beside it
+        assert os.listdir(started_here) == []  # and no logs/ where the command was started
+
+    @pytest.mark.parametrize("command", COMMANDS)
+    def test_a_relative_path_is_named_by_its_absolute_form(
+        self, command: str, started_here: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        from funsuite_bgc_np import cli
+
+        with pytest.raises(SystemExit) as exit_info:
+            cli.main([command, "./no-such-sample"])
+        assert exit_info.value.code == 2
+        assert f"Input path does not exist: {(started_here / 'no-such-sample').resolve()}" in capsys.readouterr().err
+        assert os.listdir(started_here) == []
+
+    @pytest.mark.parametrize("command", COMMANDS)
+    def test_a_file_is_not_a_sample_directory(
+        self, command: str, started_here: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        from funsuite_bgc_np import cli
+
+        report = tmp_path / "fungi_bgc_consolidated.json"
+        report.write_text("{}", encoding="utf-8")
+        with pytest.raises(SystemExit) as exit_info:
+            cli.main([command, str(report)])
+        assert exit_info.value.code == 2
+        assert f"funsuite: error: Input path is not a directory: {report.resolve()}\n" in capsys.readouterr().err
+        assert os.listdir(started_here) == [] and report.read_text(encoding="utf-8") == "{}"
+
+    @pytest.mark.parametrize("command", COMMANDS)
+    def test_the_missing_directory_is_named_before_a_wrong_only_is(
+        self, command: str, started_here: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """`--only DIR` names directories below the sample: with no sample, that is the problem to
+        report, not "'antismash' is not a directory under <missing>". Their own messages are
+        unchanged for a sample that exists (T133, T146, T148: their tests)."""
+        from funsuite_bgc_np import cli
+
+        missing = tmp_path / "NC_0071991"
+        with pytest.raises(SystemExit) as exit_info:
+            cli.main([command, str(missing), "--only", "antismash"])
+        assert exit_info.value.code == 2
+        err = capsys.readouterr().err
+        assert f"Input path does not exist: {missing.resolve()}" in err and "--only" not in err.split("error:")[1]
+        assert os.listdir(started_here) == []
+
+    @pytest.mark.parametrize(
+        ("command", "message"),
+        [
+            ("consolidate", "consolidate --only: 'fbgm' is not a directory under"),
+            ("bigscape", "BiG-SCAPE --only: 'fbgm' is not a directory under"),
+            ("mibig-blast", "mibig-blast --only: 'fbgm' is not a directory under"),
+        ],
+    )
+    def test_a_directory_that_exists_still_reaches_the_only_check(
+        self, command: str, message: str, started_here: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        from funsuite_bgc_np import cli
+
+        sample = tmp_path / "S1"
+        (sample / "antismash").mkdir(parents=True)
+        with pytest.raises(SystemExit) as exit_info:
+            cli.main([command, str(sample), "--only", "fbgm"])
+        assert exit_info.value.code == 2
+        assert message in capsys.readouterr().err
+        assert os.listdir(started_here) == [] and sorted(p.name for p in sample.iterdir()) == ["antismash"]

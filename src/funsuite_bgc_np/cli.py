@@ -2327,6 +2327,24 @@ def _mibig_dir_arg(value: str | None) -> Path | None:
     return Path(value).expanduser().resolve() if value else None
 
 
+def _sample_directory_argument(parser: argparse.ArgumentParser, value: str) -> Path:
+    """The sample directory of ``consolidate``, ``bigscape`` and ``mibig-blast``, as an absolute path.
+
+    A path that does not exist (a mistyped sample name) or is not a directory is a usage error
+    naming it (exit 2), worded as ``funsuite structure``, ``classify`` and ``bioactivity`` word a
+    missing input (T136) and raised before the reporter, the pre-flight and any work, so it makes
+    nothing: no ``logs/``, no ``<sample>/consolidated/``. Before, ``consolidate`` reported
+    "Consolidated 0 BGC(s) across 0 tool(s)." and exited 0 after making the directory, and
+    ``bigscape`` and ``mibig-blast`` failed with a traceback after their pre-flight (T160).
+    """
+    path = Path(value).expanduser().resolve()
+    if not path.exists():
+        parser.error(f"Input path does not exist: {path}")
+    if not path.is_dir():
+        parser.error(f"Input path is not a directory: {path}")
+    return path
+
+
 def _only_argument(
     parser: argparse.ArgumentParser, value: str | None, input_dir: Path, label: str
 ) -> list[str] | None:
@@ -2754,8 +2772,10 @@ def main(argv: list[str] | None = None) -> int:
         reporter.close()
 
     elif args.command in ("mine-consolidate", "consolidate"):
-        # A wrong --only fails before the reporter and any work, naming the directory (T146)
-        only = _only_argument(parser, args.only, Path(args.sample_dir), "consolidate --only")
+        # A sample directory that is not there (T160) and a wrong --only (T146) fail before the
+        # reporter and any work, naming the path
+        sample_dir = _sample_directory_argument(parser, args.sample_dir)
+        only = _only_argument(parser, args.only, sample_dir, "consolidate --only")
         reporter = _reporter(args)
         run_cf = getattr(args, "run_corefinder", False) and not getattr(args, "skip_corefinder", False)
         # Pre-flight: every search this consolidation will run (MIBiG DIAMOND, BiG-SCAPE, CoreFinder
@@ -2811,8 +2831,9 @@ def main(argv: list[str] | None = None) -> int:
         reporter.close()
 
     elif args.command == "bigscape":
-        in_p = Path(args.input_path).expanduser().resolve()
-        # a wrong --only fails before anything else, naming the directory (T133)
+        # a sample directory that is not there (T160) and a wrong --only (T133) fail before anything
+        # else, naming the path
+        in_p = _sample_directory_argument(parser, args.input_path)
         only = _only_argument(parser, args.only, in_p, "BiG-SCAPE --only")
         reporter = _reporter(args)
         _apply_pfam_path(args.pfam_path)
@@ -2850,8 +2871,9 @@ def main(argv: list[str] | None = None) -> int:
         reporter.close()
 
     elif args.command == "mibig-blast":
-        in_p = Path(args.input_path).expanduser().resolve()
-        # A wrong --only fails before the reporter, the pre-flight and any work, naming the directory (T148)
+        # A sample directory that is not there (T160) and a wrong --only (T148) fail before the
+        # reporter, the pre-flight and any work, naming the path
+        in_p = _sample_directory_argument(parser, args.input_path)
         only = _only_argument(parser, args.only, in_p, "mibig-blast --only")
         reporter = _reporter(args)
         _apply_mibig_dir(args.mibig_dir)
