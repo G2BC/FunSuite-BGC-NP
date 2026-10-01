@@ -1202,6 +1202,211 @@ def test_a_mining_card_shows_its_output_on_its_own_line_not_inside_the_summary(t
     )
 
 
+# ------------------------------------------------------------------------------
+# T153: the consolidation's cards turn running and completed with their own stage
+# ------------------------------------------------------------------------------
+
+CONSOLIDATION_CARDS = ("consensus", "bigscape", "corefinder")
+
+
+def _region_genbank(locus: str = "scaffold_1") -> str:
+    """An antiSMASH-like region of one 1 kb scaffold with two CDS (the real consolidation reads it)."""
+    from io import StringIO
+
+    from Bio import SeqIO
+    from Bio.Seq import Seq
+    from Bio.SeqRecord import SeqRecord
+
+    record = SeqRecord(Seq("a" * 1000), id=locus, name=locus, description=".", annotations={"molecule_type": "DNA"})
+    out = StringIO()
+    SeqIO.write([record], out, "genbank")
+    features = (
+        "     source          1..1000\n"
+        "     region          1..1000\n"
+        '                     /product="terpene"\n'
+        "     CDS             100..400\n"
+        '                     /locus_tag="GENE_A"\n'
+        '                     /translation="MAAAAAAAA"\n'
+        "     CDS             500..800\n"
+        '                     /locus_tag="GENE_B"\n'
+        '                     /translation="MEEEEEEEE"\n'
+    )
+    marker = "FEATURES             Location/Qualifiers\n"
+    return out.getvalue().replace(marker, marker + features)
+
+
+@pytest.fixture
+def real_consolidation(worker, monkeypatch, tmp_path):
+    """The web job with the REAL consolidation (extraction, staging, merge, exports and the stage
+    reports of ``consolidate_sample``) over one antiSMASH region, and a stand-in for each program it
+    runs: the MIBiG search, BiG-SCAPE and BGC-Finder. Each stand-in records what the three
+    consolidation cards read while it runs, and spends the time a long run would (the card's clock
+    is moved back, as the mining-card test does): 100 s for BiG-SCAPE, 125 s for CoreFinder.
+
+    Returns ``(run, results, seen)``; ``seen[<program>]`` is ``{card: (status, duration)}``.
+    """
+    from funsuite_bgc_np import corefinder
+    from funsuite_bgc_np.consolidation import etl
+
+    run, results = worker
+    (tmp_path / "uploads" / f"{SAMPLE}_sequence" / "sample.gbk").write_text(_region_genbank())
+    seen: dict[str, dict[str, tuple[str, str]]] = {}
+
+    def look(program, reporter, spend=0):
+        job = reporter.job_manager.get_job(JOB_ID)
+        seen[program] = {card: (job.tools[card].status, job.tools[card].duration) for card in CONSOLIDATION_CARDS}
+        if spend:
+            job.tools[program].start_time -= spend
+
+    def antismash(self, genome, output_dir, **kwargs):
+        Path(output_dir).mkdir(parents=True, exist_ok=True)
+        (Path(output_dir) / "scaffold_1.region001.gbk").write_text(_region_genbank())
+        return Path(output_dir)
+
+    def mibig(raw_bgcs, **kwargs):
+        look("mibig_blast", kwargs["reporter"])
+        return len(raw_bgcs)
+
+    def bigscape(**kwargs):
+        look("bigscape", kwargs["reporter"], spend=100)
+        return SimpleNamespace(
+            output_dir=Path(kwargs["output_dir"]),
+            run_label="funsuite_candidates_2026-10-01_00-00-00",
+            cutoff=0.3,
+            classify="category",
+            mix=False,
+            version="2.0.3",
+            reused=False,
+        )
+
+    def corefinder_run(input_dir, output_dir, **kwargs):
+        look("corefinder", kwargs["reporter"], spend=125)
+        out = Path(output_dir) / "corefinder"
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "manifest.tsv").write_text("input\toutput\n")
+        region = next(Path(input_dir).glob("*.gbk")).stem
+        (out / f"{SAMPLE}_corefinder_summary.json").write_text(
+            json.dumps({"sample": SAMPLE, "regions": {region: {"product": "Terpene", "genes": []}}})
+        )
+        return out / "manifest.tsv"
+
+    monkeypatch.setattr(AntiSMASHTool, "run", antismash)
+    monkeypatch.setattr(etl, "annotate_raw_bgcs_with_mibig", mibig)
+    monkeypatch.setattr(etl, "run_bigscape", bigscape)
+    monkeypatch.setattr(etl, "parse_bigscape_results", lambda *args, **kwargs: ({}, []))
+    monkeypatch.setattr(corefinder, "verify_corefinder_dependencies", lambda: None)
+    monkeypatch.setattr(corefinder, "annotate_with_corefinder", corefinder_run)
+    assets = tmp_path / "corefinder_assets"
+    monkeypatch.setattr(corefinder, "corefinder_assets_dir", lambda: assets)
+    (assets / "source").mkdir(parents=True)
+    (assets / "source" / "main.py").touch()
+    classifier = assets / "model" / "corefinder_model"
+    classifier.mkdir(parents=True)
+    for name in ("config.json", "pytorch_model.bin"):
+        (classifier / name).touch()
+    snapshot = corefinder.esm_snapshot_dir(assets)
+    snapshot.mkdir(parents=True)
+    for name in corefinder.ESM_FILES:
+        (snapshot / name).touch()
+    return run, results, seen
+
+
+def test_the_consolidation_cards_run_one_after_another_and_keep_their_own_time(real_consolidation):
+    """T153: the consensus merge, BiG-SCAPE and CoreFinder cards used to read "waiting" until Step 1 ended
+    (BiG-SCAPE and CoreFinder run for minutes to hours). Each is `running` only while its stage runs, in
+    the order the consolidation runs them, and is `completed` with the time of that stage."""
+    run, _results, seen = real_consolidation
+    job = run(skip_corefinder=False)
+
+    # The MIBiG search has no card: every consolidation card still waits while it runs.
+    assert seen["mibig_blast"] == {c: ("pending", "") for c in CONSOLIDATION_CARDS}
+    # BiG-SCAPE's own run: its card is running, the ones behind it wait.
+    assert seen["bigscape"] == {"consensus": ("pending", ""), "bigscape": ("running", ""), "corefinder": ("pending", "")}
+    # CoreFinder's run (after the merge, which BiG-SCAPE's results feed): BiG-SCAPE and the merge are
+    # completed with their own times, CoreFinder is the one running.
+    assert seen["corefinder"]["bigscape"] == ("completed", "1m 40s")
+    assert seen["corefinder"]["consensus"][0] == "completed" and seen["corefinder"]["consensus"][1] != ""
+    assert seen["corefinder"]["corefinder"] == ("running", "")
+
+    # The runner's closing summary of each card keeps the time its stage gave it.
+    assert job.error_message == "Step 2 started"  # Step 1 itself went through
+    assert {c: job.tools[c].status for c in CONSOLIDATION_CARDS} == dict.fromkeys(CONSOLIDATION_CARDS, "completed")
+    assert job.tools["bigscape"].duration == "1m 40s"
+    assert job.tools["corefinder"].duration == "2m 05s"
+    assert job.tools["consensus"].duration not in ("", "1m 40s")
+    assert "candidate BGC(s)" in job.tools["bigscape"].log_snippet  # the runner's summary, not "<name> completed"
+    assert job.tools["consensus"].output_artifact.endswith(str(CONSOLIDATED))
+    # The MIBiG search is on the log (and the terminal), numbered with the stages of its consolidation.
+    log = "\n".join(job.logs)
+    assert "Started Tool: MIBiG DIAMOND search (KnownClusterBlast scoring) (Step 1/4, Tool 1/4)" in log
+    assert "Started Tool: BiG-SCAPE Clustering (Step 1/4, Tool 2/4)" in log
+    assert "Started Tool: CoreFinder (Step 1/4, Tool 4/4)" in log
+    assert "mibig_blast" not in job.tools
+
+
+def test_a_skipped_search_stays_bypassed_from_the_start_and_is_never_running(real_consolidation, monkeypatch):
+    from funsuite_bgc_np.server.job_manager import JobManager
+
+    run, _results, seen = real_consolidation
+    history: list[tuple[str, str]] = []
+    update = JobManager.update_tool_status
+
+    def spy(self, job_id, tool_id, status, snippet="", artifact=""):
+        history.append((tool_id, status))
+        return update(self, job_id, tool_id, status, snippet, artifact)
+
+    monkeypatch.setattr(JobManager, "update_tool_status", spy)
+    job = run(skip_bigscape=True, skip_corefinder=True)
+
+    assert set(seen) == {"mibig_blast"}  # neither BiG-SCAPE nor BGC-Finder was run
+    assert seen["mibig_blast"] == {
+        "consensus": ("pending", ""),
+        "bigscape": ("bypassed", ""),
+        "corefinder": ("bypassed", ""),
+    }
+    for card in ("bigscape", "corefinder"):
+        assert {status for tool, status in history if tool == card} == {"bypassed"}
+        assert job.tools[card].duration == ""
+    # The merge is the one consolidation stage that ran: running, completed, and the runner's summary.
+    assert [status for tool, status in history if tool == "consensus"] == ["running", "completed", "completed"]
+
+
+def test_a_failed_bigscape_run_leaves_its_card_failed_not_running(real_consolidation, monkeypatch):
+    """The stage that was running when the job failed is `failed`, with the time it ran; the merge that
+    never started still waits."""
+    from funsuite_bgc_np.consolidation import etl
+
+    run, _results, _seen = real_consolidation
+
+    def fails(**kwargs):
+        raise RuntimeError("BiG-SCAPE execution failed (exit 1): boom")
+
+    monkeypatch.setattr(etl, "run_bigscape", fails)
+    job = run()
+
+    assert job.status == "failed" and "BiG-SCAPE execution failed (exit 1): boom" in job.error_message
+    assert job.tools["bigscape"].status == "failed"
+    assert job.tools["bigscape"].log_snippet.startswith("Stopped: the job failed while this tool was running")
+    assert job.tools["bigscape"].duration != ""
+    assert job.tools["consensus"].status == "pending"
+    assert [t.id for t in job.tools.values() if t.status == "running"] == []
+
+
+def test_the_names_a_consolidation_reports_reach_the_cards_of_those_tools():
+    """The reporter finds a card by its tool's name (T122): the names `consolidate_sample` reports are the
+    ones that reach the consensus, BiG-SCAPE and CoreFinder cards; the MIBiG search has none."""
+    from funsuite_bgc_np.consolidation import etl
+
+    reporter = pipeline_runner.JobPipelineReporter.__new__(pipeline_runner.JobPipelineReporter)
+    assert reporter._map_tool_id(etl.STAGE_MERGE) == "consensus"
+    assert reporter._map_tool_id(etl.STAGE_BIGSCAPE) == "bigscape"
+    assert reporter._map_tool_id(etl.STAGE_COREFINDER) == "corefinder"
+    assert reporter._map_tool_id(etl.STAGE_MIBIG) is None
+    # The names `funsuite bigscape` / `funsuite corefinder` give their own runs reach the same cards.
+    assert reporter._map_tool_id("BiG-SCAPE Clustering") == "bigscape"
+    assert reporter._map_tool_id("CoreFinder (SAMPLE)") == "corefinder"
+
+
 def test_a_sample_named_like_a_tool_does_not_move_other_tools_to_that_tools_card():
     """T122: the reporter reads a tool's label, not the "(sample)" suffix that follows it."""
     reporter = pipeline_runner.JobPipelineReporter.__new__(pipeline_runner.JobPipelineReporter)

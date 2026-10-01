@@ -605,7 +605,13 @@ def test_discover_bgcs_multi_tool_reporting_and_log_isolation(tmp_path: Path) ->
     step1_dir = reporter.run_dir / "step_01_bgc_mining"
     assert step1_dir.is_dir()
     tool_logs = list(step1_dir.glob("tool_*.log"))
-    assert len(tool_logs) == 2
+    # One log per mining tool, and the consolidation's own: it reports each stage it runs as a tool
+    # (here only the consensus merge: no candidate to search or cluster, T153), with a log of its own.
+    assert sorted(f.name for f in tool_logs if "mock" in f.name) == [
+        "tool_01_mocka_sample_01.log",
+        "tool_02_mockb_sample_01.log",
+    ]
+    assert [f.name for f in tool_logs if "mock" not in f.name] == ["tool_01_funsuite_consensus_merge.log"]
 
     log_a = next(f for f in tool_logs if "mocka" in f.name)
     log_b = next(f for f in tool_logs if "mockb" in f.name)

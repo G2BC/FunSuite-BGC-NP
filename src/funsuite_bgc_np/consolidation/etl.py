@@ -6,7 +6,7 @@ import csv
 import inspect
 import json
 import logging
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -62,6 +62,55 @@ def _warn(reporter: PipelineReporter | None, message: str, log_file: Path | None
         reporter.warning(message, log_file=log_file)
     else:
         logger.warning(message)
+
+
+#: What a consolidation calls each stage it runs when it reports it to the reporter as a tool
+#: (``start_tool`` / ``complete_tool``, T153). ``JobPipelineReporter`` maps a name to the web
+#: card of the same tool by what it contains, so the three with a card (``bigscape``, ``consensus``,
+#: ``corefinder``) turn ``running`` when that stage starts and ``completed``, with their own run time,
+#: when it ends; the MIBiG search has no card (the Step 1 ``alsoRuns`` line names it) and appears
+#: in the job log and the terminal only. A test keeps the names and the cards together.
+STAGE_MIBIG = "MIBiG DIAMOND search (KnownClusterBlast scoring)"
+STAGE_BIGSCAPE = "BiG-SCAPE Clustering"
+STAGE_MERGE = "FunSuite consensus merge"
+STAGE_COREFINDER = "CoreFinder"
+
+
+class ConsolidationStages:
+    """The stages of one consolidation (the MIBiG search, BiG-SCAPE, the consensus merge, CoreFinder)
+    reported to ``reporter`` as its tools, in the order they run (T153).
+
+    ``planned`` lists the stages the options and the candidates say will run, so the reporter's
+    ``Tool i/n`` counts this consolidation's own stages; a stage that is planned and then does not run
+    (BiG-SCAPE with nothing it can stage, CoreFinder with a reusable run) is simply never started.
+    Each stage is started right before its program runs and completed right after it succeeded:
+    a failure ends the consolidation (BiG-SCAPE, MIBiG) or is recorded in ``metadata`` (CoreFinder)
+    and is never reported as completed. With no reporter every call does nothing, as for the
+    Snakemake path that has none of its own (its rule scripts reach this through ``funsuite
+    consolidate``, whose reporter is a :class:`~funsuite_bgc_np.reporting.PipelineReporter`).
+    """
+
+    STEP = 1
+
+    def __init__(self, reporter: PipelineReporter | None, planned: Sequence[str] = ()) -> None:
+        self.reporter = reporter
+        self.planned = list(planned)
+
+    def _position(self, name: str) -> int:
+        if name not in self.planned:
+            self.planned.append(name)
+        return self.planned.index(name) + 1
+
+    def start(self, name: str) -> Path | None:
+        """Report ``name`` as started; the path of its tool log (``None`` without a reporter)."""
+        if self.reporter is None:
+            return None
+        return self.reporter.start_tool(self.STEP, self._position(name), len(self.planned), name)
+
+    def complete(self, name: str) -> None:
+        """Report ``name`` as completed: it ran and succeeded."""
+        if self.reporter is not None:
+            self.reporter.complete_tool(self.STEP, self._position(name), len(self.planned), name)
 
 
 class CoreFinderSummaryError(ValueError):
@@ -375,6 +424,19 @@ class ConsolidationEngine:
         )
         candidates = self._span_candidates(raw_bgcs, reporter, log_file)
 
+        # The stages this consolidation runs, told to the reporter as they start and end (T153): the
+        # web job's cards of BiG-SCAPE, the consensus merge and CoreFinder turn running and completed
+        # from these calls, not from the end of Step 1.
+        stages = ConsolidationStages(
+            reporter,
+            [
+                *([STAGE_MIBIG] if run_mibig_blast and not skip_mibig_blast and candidates else []),
+                *([STAGE_BIGSCAPE] if run_bigscape and not skip_bigscape and candidates else []),
+                STAGE_MERGE,
+                *([STAGE_COREFINDER] if run_corefinder and not skip_corefinder and raw_bgcs else []),
+            ],
+        )
+
         # 2.5 Pre-Consolidation Enrichment:
         # A. MIBiG DIAMOND search + antiSMASH KnownClusterBlast scoring across all raw_bgcs
         # Its failures propagate, as BiG-SCAPE's do: the hits were asked for, so consolidation
@@ -385,6 +447,7 @@ class ConsolidationEngine:
         if run_mibig_blast and not skip_mibig_blast and candidates:
             _tsv, rule_summary = mibig_summary_paths(sample_dir / "mibig_blast", sample_name)
             mibig_diagnostics: dict[str, Any] = {}
+            mibig_log = stages.start(STAGE_MIBIG)
             mibig_count = annotate_raw_bgcs_with_mibig(
                 raw_bgcs=candidates,
                 assembly_records=assembly_recs,
@@ -406,8 +469,9 @@ class ConsolidationEngine:
                     describe_mibig_search(mibig_diagnostics)
                     if mibig_diagnostics
                     else f"MIBiG search: {mibig_count} candidate BGC(s) ranked by antiSMASH KnownClusterBlast scoring",
-                    log_file=log_file,
+                    log_file=log_file or mibig_log,
                 )
+            stages.complete(STAGE_MIBIG)
 
         # B. BiG-SCAPE 2 GCF clustering across all candidate BGCs. Its failures propagate:
         # the GCFs were asked for, so consolidation stops rather than writing a dataset
@@ -427,18 +491,21 @@ class ConsolidationEngine:
                     bigscape_cutoff=bigscape_cutoff,
                     bigscape_classify=bigscape_classify,
                     time_limit=limit,
+                    stages=stages,
                 )
             else:
                 bigscape_meta = {"status": "skipped", "reason": "no candidate BGCs to cluster"}
 
         # 3. Transform & Merge: FunSuite consensus sweep (method = funsuite-heuristic:consensus-sweep),
         # plus each BGC's nearest candidate captain (funsuite-heuristic:captain-proximity)
+        stages.start(STAGE_MERGE)
         consolidated = self.merger.merge(
             raw_bgcs=raw_bgcs,
             assembly_record=assembly_recs,
             captains=captains,
             annotations=annotations,
         )
+        stages.complete(STAGE_MERGE)
         # A tool that only annotated (CoreFinder) is listed as detected when its gene roles
         # reached a BGC, as integrate_corefinder_results lists it once it enriched one.
         annotated_by = {a.tool_name for a in annotations} & {
@@ -504,6 +571,7 @@ class ConsolidationEngine:
                 model_dir=model_dir,
                 threads=corefinder_threads,
                 time_limit=limit,
+                stages=stages,
             )
             tier_counts = {"High": 0, "Medium": 0, "Low": 0}
             class_counts = {}
@@ -970,6 +1038,7 @@ class ConsolidationEngine:
         bigscape_cutoff: float = TOOL_DEFAULTS["bigscape"]["cutoff"],
         bigscape_classify: str = TOOL_DEFAULTS["bigscape"]["classify"],
         time_limit: TimeLimit | None = None,
+        stages: ConsolidationStages | None = None,
     ) -> dict[str, Any]:
         """Stage candidate BGCs, execute BiG-SCAPE 2, and annotate raw_bgcs with GCF IDs.
 
@@ -986,7 +1055,11 @@ class ConsolidationEngine:
         run (label, cutoff, classify mode, version, ``output_dir``), the family count and the
         below-cutoff edges of the run's network files, or ``status: "skipped"`` with a reason
         when no candidate could be staged. Errors of BiG-SCAPE or of its output contract propagate.
+
+        ``stages`` (what :meth:`consolidate_sample` passes) is told when the BiG-SCAPE run starts, once
+        something was staged for it, and when it and its results' integration have succeeded (T153).
         """
+        stages = stages or ConsolidationStages(None)
         staging_dir = output_dir / "predicted_bgcs"
         staging = stage_predicted_bgcs(
             raw_bgcs=raw_bgcs,
@@ -1006,6 +1079,10 @@ class ConsolidationEngine:
                 reporter.warning(f"BiG-SCAPE skipped: {reason}.", log_file=log_file)
             return {"status": "skipped", "reason": reason}
 
+        # The stage's own tool log takes the lines of the run unless the caller (``funsuite
+        # consolidate``) gave one, as a mining tool's log takes its own.
+        stage_log = stages.start(STAGE_BIGSCAPE)
+        log_file = log_file or stage_log
         run = run_bigscape(
             input_dir=staging_dir,
             output_dir=output_dir / "bigscape",
@@ -1028,6 +1105,7 @@ class ConsolidationEngine:
                 f"in {gcf_count} GCF(s) at cutoff {run.cutoff}; the rest are singletons",
                 log_file=log_file,
             )
+        stages.complete(STAGE_BIGSCAPE)
         return {
             "status": "completed",
             "method": f"upstream:big-scape@{run.version}",
@@ -1057,6 +1135,7 @@ class ConsolidationEngine:
         model_dir: str | Path | None = None,
         threads: int | None = None,
         time_limit: TimeLimit | None = None,
+        stages: ConsolidationStages | None = None,
     ) -> None:
         """Export cluster GenBanks and run CoreFinder post-consolidation across all BGCs.
 
@@ -1078,7 +1157,13 @@ class ConsolidationEngine:
         the run wrote that cannot be read (:class:`CoreFinderSummaryError`, T114: truncated or
         corrupt) are recorded as ``failed`` with the message, and the consolidated output is
         written without CoreFinder evidence.
+
+        ``stages`` (what :meth:`consolidate_sample` passes) is told when the CoreFinder run starts,
+        after the checks that can end the stage without running it (nothing to classify, a reusable run),
+        and when the run and the reading of its summary have succeeded: a failure recorded as ``failed``
+        is never reported as completed (T153).
         """
+        stages = stages or ConsolidationStages(None)
         if not report.bgcs:
             return
 
@@ -1159,6 +1244,11 @@ class ConsolidationEngine:
             }
             return
 
+        # With a log of its own ``annotate_with_corefinder`` does not start a tool of its own (it did,
+        # as "CoreFinder (<sample>)", whenever it was given none): this stage is the job's CoreFinder
+        # tool (T153).
+        stage_log = stages.start(STAGE_COREFINDER)
+        log_file = log_file or stage_log
         if reporter and log_file:
             reporter.progress(
                 f"Running post-consolidation CoreFinder across {len(cluster_files)} cluster(s) "
@@ -1205,6 +1295,7 @@ class ConsolidationEngine:
             "output_dir": str(cf_dir),
             "bgcs_enriched": enriched,
         }
+        stages.complete(STAGE_COREFINDER)
 
     def integrate_corefinder_results(
         self,

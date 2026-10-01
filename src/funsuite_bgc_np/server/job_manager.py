@@ -80,6 +80,9 @@ PIPELINE_STEPS = [
     {"step": 4, "title": "Bioactivity & Properties", "badge": "Step 4", "alsoRuns": []},
 ]
 
+#: What a card says when its job failed while it was running (:meth:`JobManager.fail_job`).
+INTERRUPTED_SNIPPET = "Stopped: the job failed while this tool was running; the reason is in the log below"
+
 #: Stages that run as ONE process or call (Step 2: ``funsuite structure``; Steps 3 and 4: one
 #: ``process_sample`` call each). Their cards start and end together, so a card's own duration
 #: would be the stage's, repeated on every card: they get none, and ``Job.step_durations`` carries
@@ -274,6 +277,12 @@ class JobManager:
                 job.error_message = error_message
                 job.end_time = time.time()
                 job.close_step(job.end_time)
+                # A job that failed has no tool still running (T153): the one that was running when
+                # it failed (a BiG-SCAPE run that exited non-zero) is `failed`, never left `running`
+                # beside a failed job; its reason is the job's own error and log.
+                for tool in job.tools.values():
+                    if tool.status == "running":
+                        self._update_tool_unlocked(tool, "failed", INTERRUPTED_SNIPPET)
                 if job.start_time:
                     elapsed = int(job.end_time - job.start_time)
                     m, s = divmod(elapsed, 60)
@@ -328,25 +337,29 @@ class JobManager:
             tool = job.tools.get(tool_id)
             if not tool:
                 return
-            now = time.time()
-            if status == "running" and tool.start_time is None:
-                tool.start_time = now
-            elif (
-                status in ("completed", "bypassed", "failed")
-                and tool.start_time
-                and not tool.duration
-                and tool.step not in STAGE_TIMED_STEPS
-            ):
-                # The first end of a card that was timed on its own (T122): a later update of the
-                # same card (its final status, its summary line) never re-times it, and the cards of
-                # a stage that runs as one process (STAGE_TIMED_STEPS) have no time of their own.
-                tool.duration = format_elapsed(now - tool.start_time)
+            self._update_tool_unlocked(tool, status, snippet, artifact)
 
-            tool.status = status
-            if snippet:
-                tool.log_snippet = snippet
-            if artifact:
-                tool.output_artifact = artifact
+    @staticmethod
+    def _update_tool_unlocked(tool: ToolState, status: str, snippet: str = "", artifact: str = "") -> None:
+        now = time.time()
+        if status == "running" and tool.start_time is None:
+            tool.start_time = now
+        elif (
+            status in ("completed", "bypassed", "failed")
+            and tool.start_time
+            and not tool.duration
+            and tool.step not in STAGE_TIMED_STEPS
+        ):
+            # The first end of a card that was timed on its own (T122): a later update of the
+            # same card (its final status, its summary line) never re-times it, and the cards of
+            # a stage that runs as one process (STAGE_TIMED_STEPS) have no time of their own.
+            tool.duration = format_elapsed(now - tool.start_time)
+
+        tool.status = status
+        if snippet:
+            tool.log_snippet = snippet
+        if artifact:
+            tool.output_artifact = artifact
 
     def append_log(self, job_id: str, line: str) -> None:
         with self._lock:

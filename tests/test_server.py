@@ -26,6 +26,7 @@ from funsuite_bgc_np.server import (
     JobManager,
     is_allowed_step1_file,
 )
+from funsuite_bgc_np.server.job_manager import INTERRUPTED_SNIPPET
 from funsuite_bgc_np.server.pipeline_runner import _preflight as REAL_PREFLIGHT
 from funsuite_bgc_np.server.pipeline_runner import (
     enrich_consolidated_json,
@@ -213,6 +214,23 @@ class TestJobManager:
         bigscape_idx = tool_ids.index("bigscape")
         corefinder_idx = tool_ids.index("corefinder")
         assert corefinder_idx == bigscape_idx + 1, "CoreFinder must immediately follow BiG-SCAPE"
+
+    def test_a_failed_job_leaves_no_card_running(self, tmp_path):
+        """T153: the tool that was running when the job failed is `failed` (with the time it ran, when
+        its card is timed on its own), not `running` beside a failed job; the other cards are untouched."""
+        jm = JobManager()
+        job = jm.create_job("job-f", "S", str(tmp_path), str(tmp_path))
+        jm.update_tool_status("job-f", "antismash", "completed")
+        jm.update_tool_status("job-f", "bigscape", "running")
+        job.tools["bigscape"].start_time -= 65
+        jm.update_tool_status("job-f", "raichu", "running")  # Step 2: its cards share the stage's time
+        jm.fail_job("job-f", "BiG-SCAPE exited with status 1")
+        assert (job.tools["bigscape"].status, job.tools["bigscape"].duration) == ("failed", "1m 05s")
+        assert job.tools["bigscape"].log_snippet == INTERRUPTED_SNIPPET
+        assert (job.tools["raichu"].status, job.tools["raichu"].duration) == ("failed", "")
+        assert job.tools["antismash"].status == "completed" and job.tools["antismash"].log_snippet == ""
+        assert job.tools["corefinder"].status == "pending"
+        assert job.status == "failed" and job.error_message == "BiG-SCAPE exited with status 1"
 
 
 def get_free_port() -> int:
