@@ -168,6 +168,7 @@ UNPREFIXED_HOST_VARIABLES = (
     "COREFINDER_SCRIPT",  # corefinder.py: a CoreFinder script other than the clone's
     "TORCH_HOME",  # maspr.py, bgc_mac_map.py: where the ESM-2 weights are looked for
     "XDG_CACHE_HOME",  # the same lookup, when TORCH_HOME is unset
+    "DOCKER_HOST",  # cassis.py: the daemon `docker info` reaches; named in the remedy of a failed probe
 )
 
 

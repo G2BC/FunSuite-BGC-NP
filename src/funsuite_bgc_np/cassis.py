@@ -124,6 +124,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import urllib.request
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
@@ -447,6 +448,8 @@ __all__ = [
     "check_interproscan",
     "classify_smips_anchor",
     "container_engine_problem",
+    "container_engine_problems",
+    "container_engine_remedy",
     "detect_container_engine",
     "find_interproscan",
     "find_meme_binaries",
@@ -825,6 +828,12 @@ def container_engine_problem(engine: str) -> str | None:
     return None
 
 
+def container_engine_problems() -> dict[str, str | None]:
+    """Every engine of :data:`INTERPROSCAN_CONTAINER_ENGINES` with its own
+    :func:`container_engine_problem` (``None``: usable), in preference order."""
+    return {engine: container_engine_problem(engine) for engine in INTERPROSCAN_CONTAINER_ENGINES}
+
+
 def detect_container_engine() -> str | None:
     """The first usable engine of :data:`INTERPROSCAN_CONTAINER_ENGINES` (installation time)."""
     for engine in INTERPROSCAN_CONTAINER_ENGINES:
@@ -833,14 +842,96 @@ def detect_container_engine() -> str | None:
     return None
 
 
-def interproscan_no_engine_hint() -> str:
-    """What remains on a host without a usable container engine: nothing is downloaded there."""
+def container_engine_remedy(engine: str) -> str:
+    """What makes ``engine`` usable again on this platform, as a sentence fragment.
+
+    It tells an engine that is not installed (not on this shell's ``PATH``) from one that is
+    installed but does not answer: Docker's daemon (Docker Desktop on macOS), Podman's machine
+    (macOS) or service (Linux). Apptainer and SingularityCE have no daemon: they only need to run.
+    """
+    if shutil.which(engine) is None:
+        return f"install {engine} or put it on the PATH of this shell"
+    if engine == "docker":
+        if sys.platform == "darwin":
+            start = "start Docker Desktop (`open -a Docker`)"
+        elif sys.platform.startswith("linux"):
+            start = "start the Docker daemon (`sudo systemctl start docker`)"
+        else:
+            start = "start the Docker daemon"
+        remedy = f"{start} and wait until `docker info` answers"
+        host = os.environ.get("DOCKER_HOST")
+        if host:
+            remedy += f" (this shell sets DOCKER_HOST={host}: unset it if that is not the daemon to use)"
+        return remedy
+    if engine == "podman":
+        if sys.platform == "darwin":
+            return "start the Podman machine (`podman machine start`) and wait until `podman info` answers"
+        return (
+            "start the Podman service and wait until `podman info` answers "
+            "(`systemctl --user start podman.socket` starts the rootless API socket)"
+        )
+    return f"fix {engine}: `{engine} --version` must run"
+
+
+def _interproscan_files_problems(install_dir: str | Path) -> list[str]:
+    """The part of :func:`interproscan_install_problems` that needs no engine: the pipeline clone
+    and its data directories (the images live in the engine and cannot be checked without it)."""
+    install = Path(install_dir)
+    if not (install / INTERPROSCAN_PIPELINE_DIR / "main.nf").is_file():
+        return [f"{install / INTERPROSCAN_PIPELINE_DIR / 'main.nf'} missing"]
+    problems: list[str] = []
+    version = interproscan_pipeline_version(install)
+    if version != INTERPROSCAN_VERSION:
+        problems.append(f"pipeline release {version}, not {INTERPROSCAN_VERSION}")
+    return problems + interproscan_data_problems(install)
+
+
+def _interproscan_install_state(install_dir: str | Path) -> str:
+    """One sentence on what is on disk when no engine answers (empty: no InterProScan clone yet)."""
+    install = Path(install_dir)
+    if not (install / INTERPROSCAN_PIPELINE_DIR / "main.nf").is_file():
+        return ""
+    problems = _interproscan_files_problems(install)
+    if problems:
+        return f"The InterProScan install in {install} is also incomplete: {' '.join(problems)} "
+    recorded = (interproscan_install_record(install) or {}).get("container_engine")
+    pulled = ""
+    if recorded in INTERPROSCAN_CONTAINER_ENGINES:
+        pulled = f"; 'funsuite setup' pulled its images with {recorded}"
+    return (
+        f"InterProScan {INTERPROSCAN_VERSION} is installed in {install} (its pipeline and data are "
+        f"intact{pulled}): only a working container engine is missing, and the images cannot be "
+        "checked until one answers. "
+    )
+
+
+def interproscan_no_engine_hint(
+    install_dir: str | Path | None = None, problems: Mapping[str, str | None] | None = None
+) -> str:
+    """What remains on a host without a usable container engine: nothing is downloaded there.
+
+    Every engine is named with its own reason (``problems``, else :func:`container_engine_problems`),
+    so "not on PATH" is told from "installed but not answering"; when ``install_dir`` holds an
+    InterProScan clone the message says whether it is intact, and the remedy of the engine
+    ``funsuite setup`` recorded (else of each installed one that does not answer) closes it.
+    """
+    found = dict(problems) if problems is not None else container_engine_problems()
+    reasons = "; ".join(f"{engine}: {problem or 'usable'}" for engine, problem in found.items())
+    record = interproscan_install_record(install_dir) if install_dir else None
+    recorded = (record or {}).get("container_engine")
+    failing = [engine for engine, problem in found.items() if problem]
+    candidates = [recorded] if recorded in failing else []
+    candidates += [engine for engine in failing if engine != recorded and shutil.which(engine)]
+    if candidates:
+        remedy = "; or ".join(container_engine_remedy(engine) for engine in candidates)
+    else:
+        remedy = "install Docker (Docker Desktop on macOS), Podman, Apptainer or SingularityCE"
+    state = _interproscan_install_state(install_dir) if install_dir else ""
     return (
         "InterProScan 6 runs its member tools in linux/amd64 containers and needs Docker, Podman, "
-        "Apptainer or SingularityCE; none is usable here "
-        f"({', '.join(INTERPROSCAN_CONTAINER_ENGINES)}: not on PATH or not running). Install or "
-        "start one and rerun 'funsuite setup', or run SMIPS on an InterProScan TSV computed "
-        "elsewhere (smips.interproscan_tsv / --interproscan-tsv)."
+        f"Apptainer or SingularityCE; none is usable here ({reasons}). {state}Nothing was "
+        f"downloaded. To fix it, {remedy}, then rerun 'funsuite setup'; or run SMIPS on an "
+        "InterProScan TSV computed elsewhere (smips.interproscan_tsv / --interproscan-tsv)."
     )
 
 
@@ -879,11 +970,13 @@ def interproscan_container_problems(
         ]
     problem = container_engine_problem(engine)
     if problem:
+        remedy = container_engine_remedy(engine)
         return [
             (
                 f"InterProScan runs its member tools in {engine} containers ('funsuite setup' "
-                f"pulled them with {engine}), but {problem}. Start {engine}, or rerun 'funsuite "
-                "setup' with another engine available."
+                f"pulled them with {engine}), but {problem}. "
+                f"{remedy[:1].upper()}{remedy[1:]}, or rerun 'funsuite setup' with another engine "
+                "available."
             )
         ]
     missing = [
@@ -1341,15 +1434,7 @@ def interproscan_install_problems(install_dir: str | Path) -> list[str]:
     install = Path(install_dir)
     if not (install / INTERPROSCAN_PIPELINE_DIR / "main.nf").is_file():
         return [f"{install / INTERPROSCAN_PIPELINE_DIR / 'main.nf'} missing"]
-    problems: list[str] = []
-    version = interproscan_pipeline_version(install)
-    if version != INTERPROSCAN_VERSION:
-        problems.append(f"pipeline release {version}, not {INTERPROSCAN_VERSION}")
-    return (
-        problems
-        + interproscan_data_problems(install)
-        + interproscan_container_problems(install)
-    )
+    return _interproscan_files_problems(install) + interproscan_container_problems(install)
 
 
 def _download_verified(url: str, target: Path, md5: str) -> None:
@@ -1522,7 +1607,7 @@ def bootstrap_interproscan(reporter: PipelineReporter | None = None) -> Path | N
         else detect_container_engine()
     )
     if engine is None:
-        _announce(reporter, interproscan_no_engine_hint())
+        _announce(reporter, interproscan_no_engine_hint(target))
         return None
     if not interproscan_install_problems(target):
         _announce(reporter, f"InterProScan {INTERPROSCAN_VERSION} already installed in {target}")

@@ -19,6 +19,7 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 import tarfile
 import urllib.request
 from collections.abc import Sequence
@@ -43,6 +44,7 @@ from funsuite_bgc_np.cassis import (
     INTERPROSCAN_APPLICATION_IMAGES,
     INTERPROSCAN_APPLICATIONS,
     INTERPROSCAN_COMMIT,
+    INTERPROSCAN_CONTAINER_ENGINES,
     INTERPROSCAN_DATA_ARCHIVES,
     INTERPROSCAN_DATA_URL,
     INTERPROSCAN_VERSION,
@@ -69,6 +71,8 @@ from funsuite_bgc_np.cassis import (
     check_interproscan,
     classify_smips_anchor,
     container_engine_problem,
+    container_engine_problems,
+    container_engine_remedy,
     detect_container_engine,
     find_interproscan,
     find_meme_binaries,
@@ -927,8 +931,10 @@ def test_bootstrap_interproscan_downloads_nothing_without_a_container_engine(
 ) -> None:
     monkeypatch.delenv("FUNSUITE_INTERPROSCAN_DIR", raising=False)
     monkeypatch.setattr("funsuite_bgc_np.tool_assets.third_party_dir", lambda: tmp_path / "third_party")
+    nothing_found = {engine: f"'{engine}' not found on PATH" for engine in INTERPROSCAN_CONTAINER_ENGINES}
     with (
         patch("funsuite_bgc_np.cassis.detect_container_engine", return_value=None),
+        patch("funsuite_bgc_np.cassis.container_engine_problems", return_value=nothing_found),
         patch("funsuite_bgc_np.cassis.urllib.request.urlopen") as urlopen,
         patch("funsuite_bgc_np.cassis.subprocess.run") as run,
     ):
@@ -1086,6 +1092,252 @@ def test_bootstrap_interproscan_pulls_apptainer_images_where_nextflow_looks(tmp_
     ]
     assert len(pulls) == 4
     assert interproscan_install_record(install)["container_engine"] == "apptainer"
+
+
+# --- a container engine that is missing, down or fine: each message names the engine, its own reason
+# and the remedy of the platform (T144). The engines are shell scripts on a PATH of their own, the
+# platform is patched, and an install action (download, clone, pull) is made impossible. ---
+
+DOCKER_DOWN = (
+    "echo 'Cannot connect to the Docker daemon at unix:///var/run/docker.sock. "
+    "Is the docker daemon running?' >&2\nexit 1\n"
+)
+DOCKER_DOWN_REASON = (
+    "'docker info' failed: Cannot connect to the Docker daemon at unix:///var/run/docker.sock. "
+    "Is the docker daemon running?"
+)
+
+
+@pytest.fixture
+def engine_host(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    """An empty ``PATH`` directory (no engine anywhere), macOS, and no ``DOCKER_HOST``; returns it."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    monkeypatch.setenv("PATH", str(bin_dir))
+    monkeypatch.delenv("DOCKER_HOST", raising=False)
+    monkeypatch.setattr(sys, "platform", "darwin")
+    return bin_dir
+
+
+def _no_install_actions(stack: ExitStack) -> None:
+    """Anything that would download, clone or pull fails the test: the engine probes (``docker
+    info``) are the only commands these scenarios may run."""
+    forbidden = AssertionError("an install action ran without a usable container engine")
+    stack.enter_context(patch("funsuite_bgc_np.cassis.run_installation", side_effect=forbidden))
+    stack.enter_context(patch("funsuite_bgc_np.cassis.urllib.request.urlopen", side_effect=forbidden))
+
+
+def test_container_engine_problems_name_each_engine_with_its_own_reason(engine_host: Path) -> None:
+    # nothing installed: every engine is "not found", never "not running"
+    assert container_engine_problems() == {
+        engine: f"'{engine}' not found on PATH" for engine in INTERPROSCAN_CONTAINER_ENGINES
+    }
+    hint = interproscan_no_engine_hint()
+    assert (
+        "none is usable here (docker: 'docker' not found on PATH; podman: 'podman' not found on PATH; "
+        "apptainer: 'apptainer' not found on PATH; singularity: 'singularity' not found on PATH)"
+    ) in hint
+    assert "not on PATH or not running" not in hint
+    assert "Nothing was downloaded. To fix it, install Docker (Docker Desktop on macOS), Podman" in hint
+    assert hint.endswith("(smips.interproscan_tsv / --interproscan-tsv).")
+
+    # docker installed and its daemon down, apptainer installed and broken, podman and singularity absent
+    _executable(engine_host / "docker", DOCKER_DOWN)
+    _executable(engine_host / "apptainer", "echo 'apptainer: bad ELF' >&2\nexit 126\n")
+    problems = container_engine_problems()
+    assert problems == {
+        "docker": DOCKER_DOWN_REASON,
+        "podman": "'podman' not found on PATH",
+        "apptainer": "'apptainer --version' failed: apptainer: bad ELF",
+        "singularity": "'singularity' not found on PATH",
+    }
+    hint = interproscan_no_engine_hint()
+    assert f"docker: {DOCKER_DOWN_REASON}; podman: 'podman' not found on PATH; apptainer: " in hint
+    # the engines that are installed and do not answer get a remedy each; the absent ones do not
+    assert (
+        "To fix it, start Docker Desktop (`open -a Docker`) and wait until `docker info` answers; "
+        "or fix apptainer: `apptainer --version` must run, then rerun 'funsuite setup'"
+    ) in hint
+    assert "Install" not in hint and "install Docker" not in hint
+
+    # one usable engine is the answer of detect_container_engine, and is shown as such
+    _executable(engine_host / "podman", '[ "$1" = info ] && echo "host: {}"\n')
+    assert container_engine_problems()["podman"] is None
+    assert detect_container_engine() == "podman"
+
+
+@pytest.mark.parametrize(
+    ("platform", "expected"),
+    [
+        ("darwin", "start Docker Desktop (`open -a Docker`) and wait until `docker info` answers"),
+        ("linux", "start the Docker daemon (`sudo systemctl start docker`) and wait until `docker info` answers"),
+        ("freebsd14", "start the Docker daemon and wait until `docker info` answers"),
+    ],
+)
+def test_container_engine_remedy_of_a_docker_daemon_that_is_down(
+    monkeypatch: pytest.MonkeyPatch, engine_host: Path, platform: str, expected: str
+) -> None:
+    monkeypatch.setattr(sys, "platform", platform)
+    # not installed: the remedy is to install it, on any platform
+    assert container_engine_remedy("docker") == "install docker or put it on the PATH of this shell"
+    _executable(engine_host / "docker", DOCKER_DOWN)
+    assert container_engine_remedy("docker") == expected
+    assert ("open -a Docker" in expected) is (platform == "darwin")
+    # a DOCKER_HOST that names another daemon is said, because starting Docker would not help
+    monkeypatch.setenv("DOCKER_HOST", "unix:///elsewhere.sock")
+    assert container_engine_remedy("docker") == (
+        f"{expected} (this shell sets DOCKER_HOST=unix:///elsewhere.sock: unset it if that is not the "
+        "daemon to use)"
+    )
+
+
+def test_container_engine_remedy_of_podman_apptainer_and_singularity(
+    monkeypatch: pytest.MonkeyPatch, engine_host: Path
+) -> None:
+    for engine in ("podman", "apptainer", "singularity"):
+        assert container_engine_remedy(engine) == f"install {engine} or put it on the PATH of this shell"
+        _executable(engine_host / engine, "exit 1\n")
+    assert container_engine_remedy("podman") == (
+        "start the Podman machine (`podman machine start`) and wait until `podman info` answers"
+    )
+    monkeypatch.setattr(sys, "platform", "linux")
+    assert "`systemctl --user start podman.socket`" in container_engine_remedy("podman")
+    assert "podman machine" not in container_engine_remedy("podman")
+    for engine in ("apptainer", "singularity"):
+        assert container_engine_remedy(engine) == f"fix {engine}: `{engine} --version` must run"
+
+
+@pytest.mark.parametrize(
+    ("platform", "remedy"),
+    [
+        ("darwin", "Start Docker Desktop (`open -a Docker`) and wait until `docker info` answers"),
+        ("linux", "Start the Docker daemon (`sudo systemctl start docker`) and wait until `docker info` answers"),
+    ],
+)
+def test_preflight_message_of_a_recorded_engine_that_is_down_names_the_remedy(
+    monkeypatch: pytest.MonkeyPatch, engine_host: Path, tmp_path: Path, platform: str, remedy: str
+) -> None:
+    monkeypatch.setattr(sys, "platform", platform)
+    install = _fake_interproscan_install(tmp_path, engine="docker")
+
+    # recorded, installed, and the daemon does not answer
+    _executable(engine_host / "docker", DOCKER_DOWN)
+    [problem] = interproscan_container_problems(install)
+    assert problem == (
+        "InterProScan runs its member tools in docker containers ('funsuite setup' pulled them with "
+        f"docker), but {DOCKER_DOWN_REASON}. {remedy}, or rerun 'funsuite setup' with another engine "
+        "available."
+    )
+
+    # recorded, and no longer on this shell's PATH: told apart from a daemon that is down
+    (engine_host / "docker").unlink()
+    [problem] = interproscan_container_problems(install)
+    assert problem == (
+        "InterProScan runs its member tools in docker containers ('funsuite setup' pulled them with "
+        "docker), but 'docker' not found on PATH. Install docker or put it on the PATH of this shell, "
+        "or rerun 'funsuite setup' with another engine available."
+    )
+
+
+def test_bootstrap_interproscan_names_the_recorded_engine_that_is_down_and_the_intact_install(
+    monkeypatch: pytest.MonkeyPatch,
+    engine_host: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    install = _fake_interproscan_install(tmp_path / "third_party", engine="docker")
+    monkeypatch.setenv("FUNSUITE_INTERPROSCAN_DIR", str(install))
+    _executable(engine_host / "docker", DOCKER_DOWN)
+    before = sorted(install.rglob("*"))
+    with ExitStack() as stack:
+        _no_install_actions(stack)
+        assert bootstrap_interproscan() is None
+    assert sorted(install.rglob("*")) == before  # nothing was written
+    out = capsys.readouterr().out
+    assert (
+        f"none is usable here (docker: {DOCKER_DOWN_REASON}; podman: 'podman' not found on PATH; "
+        "apptainer: 'apptainer' not found on PATH; singularity: 'singularity' not found on PATH)"
+    ) in out
+    assert (
+        f"InterProScan {INTERPROSCAN_VERSION} is installed in {install} (its pipeline and data are "
+        "intact; 'funsuite setup' pulled its images with docker): only a working container engine is "
+        "missing"
+    ) in out
+    assert (
+        "Nothing was downloaded. To fix it, start Docker Desktop (`open -a Docker`) and wait until "
+        "`docker info` answers, then rerun 'funsuite setup'; or run SMIPS on an InterProScan TSV"
+    ) in out
+    assert "not on PATH or not running" not in out
+    # the engine is the only thing the install check still reports
+    assert interproscan_data_problems(install) == []
+    [problem] = interproscan_install_problems(install)
+    assert "docker containers" in problem and DOCKER_DOWN_REASON in problem
+
+    # the recorded engine is gone from the PATH and another one is installed but down: both remedies,
+    # the recorded engine's first
+    (engine_host / "docker").unlink()
+    _executable(engine_host / "podman", "echo 'Cannot connect to Podman' >&2\nexit 125\n")
+    with ExitStack() as stack:
+        _no_install_actions(stack)
+        assert bootstrap_interproscan() is None
+    out = capsys.readouterr().out
+    assert "podman: 'podman info' failed: Cannot connect to Podman;" in out
+    assert (
+        "To fix it, install docker or put it on the PATH of this shell; or start the Podman machine "
+        "(`podman machine start`) and wait until `podman info` answers, then rerun"
+    ) in out
+
+
+def test_bootstrap_interproscan_says_when_the_install_is_incomplete_or_absent_and_no_engine_answers(
+    monkeypatch: pytest.MonkeyPatch,
+    engine_host: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _executable(engine_host / "docker", DOCKER_DOWN)
+    # the pipeline clone is there but a data directory is gone: not called intact
+    install = _fake_interproscan_install(tmp_path / "partial", engine="docker")
+    (install / "data" / "pfam" / "38.2").rmdir()
+    monkeypatch.setenv("FUNSUITE_INTERPROSCAN_DIR", str(install))
+    with ExitStack() as stack:
+        _no_install_actions(stack)
+        assert bootstrap_interproscan() is None
+    out = capsys.readouterr().out
+    assert f"The InterProScan install in {install} is also incomplete: " in out and "Pfam: " in out
+    assert "are intact" not in out and "To fix it, start Docker Desktop" in out
+
+    # nothing installed yet (no clone): the install is not described at all
+    empty = tmp_path / "nothing"
+    monkeypatch.setenv("FUNSUITE_INTERPROSCAN_DIR", str(empty))
+    with ExitStack() as stack:
+        _no_install_actions(stack)
+        assert bootstrap_interproscan() is None
+    out = capsys.readouterr().out
+    assert "installed in" not in out and "incomplete" not in out and "intact" not in out
+    assert "none is usable here (docker: 'docker info' failed" in out
+    assert "To fix it, start Docker Desktop (`open -a Docker`)" in out
+    assert not empty.exists()
+
+
+def test_a_working_engine_is_never_reported_as_a_problem(
+    monkeypatch: pytest.MonkeyPatch,
+    engine_host: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    install = _fake_interproscan_install(tmp_path / "third_party", engine="docker")
+    monkeypatch.setenv("FUNSUITE_INTERPROSCAN_DIR", str(install))
+    _fake_docker(engine_host, interproscan_images())
+    assert container_engine_problems()["docker"] is None
+    assert detect_container_engine() == "docker"
+    assert interproscan_container_problems(install) == []
+    assert interproscan_install_problems(install) == []
+    with ExitStack() as stack:
+        _no_install_actions(stack)
+        assert bootstrap_interproscan() == install
+    out = capsys.readouterr().out
+    assert f"InterProScan {INTERPROSCAN_VERSION} already installed in {install}" in out
+    assert "none is usable" not in out and "To fix it" not in out
 
 
 def test_prepare_cassis_zero_download_enforcement() -> None:
