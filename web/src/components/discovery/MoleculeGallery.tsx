@@ -28,7 +28,7 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
 
   if (moleculeBgcs.length === 0) {
     return (
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-12 text-center shadow-xs">
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-12 text-center shadow-sm">
         <Atom className="w-12 h-12 text-slate-500 dark:text-slate-400 mx-auto mb-3 animate-pulse" aria-hidden="true" />
         <h4 className="text-base font-bold text-slate-800 dark:text-slate-200">
           No 2D Synthesized Structures Found
@@ -87,7 +87,7 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
                   onInspectBgc(b.consolidated_id);
                 }
               }}
-              className="group rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 hover:border-cyan-400 dark:hover:border-cyan-600 hover:shadow-lg transition-all p-5 flex flex-col justify-between cursor-pointer relative overflow-hidden focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-hidden"
+              className="group rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 hover:border-cyan-400 dark:hover:border-cyan-600 hover:shadow-lg transition-all p-5 flex flex-col justify-between cursor-pointer relative overflow-hidden focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
             >
               {/* Card Header: BGC ID, Class Badge, Inspect Arrow */}
               <div>
@@ -139,7 +139,7 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
                   <button
                     type="button"
                     onClick={(e) => handleCopy(b.consolidated_id, smiles, e)}
-                    className="absolute bottom-2 right-2 p-1.5 rounded-lg bg-white/90 dark:bg-dark-900/90 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:text-cyan-700 dark:hover:text-cyan-400 hover:border-cyan-400 shadow-xs text-caption font-semibold flex items-center gap-1 transition-all cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-hidden"
+                    className="absolute bottom-2 right-2 p-1.5 rounded-lg bg-white/90 dark:bg-dark-900/90 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:text-cyan-700 dark:hover:text-cyan-400 hover:border-cyan-400 shadow-sm text-caption font-semibold flex items-center gap-1 transition-all cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
                     title="Copy SMILES"
                     aria-label={`Copy SMILES for ${b.consolidated_id}`}
                   >

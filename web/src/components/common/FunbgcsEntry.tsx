@@ -50,7 +50,7 @@ export const FunbgcsEntryCard: React.FC<{ view: FunbgcsEntryView }> = ({ view })
               href={url}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 text-cyan-700 dark:text-cyan-300 underline hover:text-cyan-900 dark:hover:text-cyan-200 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 rounded"
+              className="inline-flex items-center gap-1 text-cyan-700 dark:text-cyan-300 underline hover:text-cyan-900 dark:hover:text-cyan-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 rounded"
               aria-label={`${entry.accession}, entry of the FunBGCs database (opens in a new tab)`}
             >
               <span>{entry.accession}</span>

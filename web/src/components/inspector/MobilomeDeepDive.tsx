@@ -114,7 +114,7 @@ export const MobilomeDeepDive: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) =>
     <div className="space-y-6">
       <section
         aria-labelledby="nearest-captain-heading"
-        className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-dark-900 p-5 space-y-2 shadow-xs"
+        className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-dark-900 p-5 space-y-2 shadow-sm"
       >
         <h3
           id="nearest-captain-heading"
@@ -135,7 +135,7 @@ export const MobilomeDeepDive: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) =>
 
       <section
         aria-labelledby="contig-captains-heading"
-        className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-dark-900 p-5 space-y-3 shadow-xs"
+        className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-dark-900 p-5 space-y-3 shadow-sm"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3

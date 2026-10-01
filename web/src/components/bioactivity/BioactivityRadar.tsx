@@ -16,7 +16,7 @@ export const BioactivityRadar: React.FC<BioactivityRadarProps> = ({ bioactivity,
   const axes = bioactivityScores(bioactivity);
   if (!axes) {
     return (
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-xs space-y-3">
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-sm space-y-3">
         <h4 className="flex items-center gap-2 text-sm font-bold text-slate-800 dark:text-slate-100">
           <Shield className="w-4 h-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
           5-Axis Bioactivity Propensity Radar
@@ -58,7 +58,7 @@ export const BioactivityRadar: React.FC<BioactivityRadarProps> = ({ bioactivity,
   }));
 
   return (
-    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-xs flex flex-col justify-between h-full">
+    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-sm flex flex-col justify-between h-full">
       {/* Header */}
       <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
         <div className="flex items-center gap-2">
@@ -147,7 +147,7 @@ export const BioactivityRadar: React.FC<BioactivityRadarProps> = ({ bioactivity,
                   fill={axis.color}
                   stroke="#ffffff"
                   strokeWidth="1.5"
-                  className="shadow-xs"
+                  className="shadow-sm"
                 />
                 <text
                   x={lx}

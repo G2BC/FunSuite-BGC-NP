@@ -12,7 +12,7 @@ import {
 } from '../../utils/deeppk';
 
 const CARD =
-  'rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-xs space-y-3';
+  'rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-sm space-y-3';
 
 const NOTE =
   'flex items-start gap-2 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-dark-950/40 px-3 py-2';
@@ -185,7 +185,7 @@ export const DeepPkProfileCard: React.FC<{ bioactivity?: BioactivityProperties |
               role="region"
               aria-label={`Deep-PK ${group.category} endpoints`}
               tabIndex={0}
-              className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-1 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-hidden"
+              className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-1 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
             >
               <table className="w-full min-w-[32rem] text-left text-caption border-collapse">
                 <caption className="sr-only">Deep-PK {group.category} endpoints of {bioactivity?.bgc_id}</caption>

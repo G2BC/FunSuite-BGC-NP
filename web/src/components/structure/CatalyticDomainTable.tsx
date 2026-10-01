@@ -29,7 +29,7 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
   };
 
   return (
-    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 shadow-xs overflow-hidden">
+    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 shadow-sm overflow-hidden">
       <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Activity className="w-4 h-4 text-purple-600 dark:text-purple-400" />
@@ -80,7 +80,7 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
                         onSelectDomain && onSelectDomain(dom);
                       }
                     }}
-                    className={`hover:bg-slate-50/90 dark:hover:bg-dark-800/60 transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 ${
+                    className={`hover:bg-slate-50/90 dark:hover:bg-dark-800/60 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 ${
                       isSelected ? 'bg-cyan-50/60 dark:bg-cyan-950/40 font-semibold' : ''
                     }`}
                   >
@@ -155,7 +155,7 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
                           aria-expanded={isExpanded}
                           aria-label={`Toggle ${alts.length} alternative substrates for ${dom.domain_id}`}
                           onClick={(e) => toggleExpand(dom.domain_id, e)}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-caption font-semibold bg-slate-100 dark:bg-dark-800 hover:bg-slate-200 dark:hover:bg-dark-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-caption font-semibold bg-slate-100 dark:bg-dark-800 hover:bg-slate-200 dark:hover:bg-dark-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"
                         >
                           <span>{alts.length} Alts</span>
                           {isExpanded ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
@@ -177,7 +177,7 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
                           {alts.map((alt, aidx) => (
                             <span
                               key={aidx}
-                              className="px-2 py-0.5 rounded-md bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 font-mono text-caption text-slate-700 dark:text-slate-300 flex items-center gap-1 shadow-2xs"
+                              className="px-2 py-0.5 rounded-md bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 font-mono text-caption text-slate-700 dark:text-slate-300 flex items-center gap-1 shadow-sm"
                             >
                               <span className="font-semibold">{alt.substrate}</span>
                               {(alt.confidence !== undefined || alt.probability !== undefined) && (

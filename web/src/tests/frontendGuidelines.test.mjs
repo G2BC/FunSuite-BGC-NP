@@ -3,7 +3,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 // Pure helper of the running app, loaded through Node's TypeScript type stripping (types-only imports).
 import {
@@ -2303,7 +2303,7 @@ describe('Pages fit a 390 px and a 320 px viewport: nothing out of sight widens 
       assert.match(region[0], label, name);
       assert.match(region[0], /tabIndex=\{0\}/, `${name}: a scroller with no focusable content needs tabIndex=0`);
       assert.match(region[0], /\boverflow-x-auto\b/, name);
-      assert.match(region[0], /focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-hidden/, name);
+      assert.match(region[0], /focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none/, name);
       assert.doesNotMatch(region[0], /overflow-x-hidden/, `${name}: scroll, never clip`);
     }
   });
@@ -2766,7 +2766,7 @@ describe('recorded reasons reach the views: why a service has no answer for a BG
     assert.match(list, /data-testid="tool-runs"/);
     assert.match(list, /describeToolRun\(row\)/);
     assert.match(list, /<details\b/);
-    assert.match(list, /<summary className="[^"]*focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-hidden"/);
+    assert.match(list, /<summary className="[^"]*focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"/);
     assert.match(list, /more note\{hidden\.length === 1 \? '' : 's'\} for \{row\.label\}/, 'the disclosure names its tool');
     assert.match(list, /text-slate-700 dark:text-slate-300/);
     assert.match(list, /text-slate-900 dark:text-slate-100/);
@@ -3254,8 +3254,8 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
 
   // ---- The keyboard focus ring (T143) -----------------------------------------------------------------------------
   // WCAG 2.2 SC 1.4.11 wants 3:1 for the focus indicator, and AGENTS.md says "the ring must reach 3:1 against the
-  // surface in both themes" with the example `focus-visible:ring-2 focus-visible:ring-cyan-700
-  // dark:focus-visible:ring-cyan-400 focus-visible:outline-hidden`. The scan below reads every focus-state ring or
+  // surface in both themes" with the example ring `focus-visible:ring-2 focus-visible:ring-cyan-700
+  // dark:focus-visible:ring-cyan-400` (the outline class beside it is the T155 describe's). The scan below reads every focus-state ring or
   // border colour class of an element, computes it from the same palette table as the text scan above (never by eye)
   // and fails on one that is under 3:1 on its surface, has no `dark:` counterpart, or touches a fill it cannot reach
   // 3:1 against without `ring-offset-2`. It reads ring and border classes only: the text scan never reads them.
@@ -3383,12 +3383,12 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
     const old = scanFocusColours('focus-visible:ring-2 focus-visible:ring-cyan-500 dark:focus-visible:ring-cyan-400');
     assert.deepStrictEqual(old.map((f) => f.token), ['focus-visible:ring-cyan-500']);
     assert.strictEqual(old[0].ratio, 2.22, 'the worst light surface is slate-100: 2.22:1');
-    assert.deepStrictEqual(failing(`focus-visible:ring-2 ${FOCUS_RING_PAIR} focus-visible:outline-hidden`), [], 'the AGENTS.md example passes');
+    assert.deepStrictEqual(failing(`focus-visible:ring-2 ${FOCUS_RING_PAIR} focus-visible:outline-none`), [], 'the AGENTS.md example (ring pair + the outline class the build emits) passes');
     assert.deepStrictEqual(failing('focus:ring-2 focus:ring-cyan-500 dark:focus:ring-cyan-400'), ['focus:ring-cyan-500'], 'focus: is read like focus-visible:');
     // a light colour needs its dark pair, a dark one its light pair, a width needs a colour
     assert.deepStrictEqual(failing('focus-visible:ring-2 focus-visible:ring-cyan-700'), ['focus-visible:ring-cyan-700']);
     assert.deepStrictEqual(failing('focus-visible:ring-2 dark:focus-visible:ring-cyan-400'), ['dark:focus-visible:ring-cyan-400']);
-    assert.deepStrictEqual(failing('focus-visible:ring-2 focus:outline-hidden'), ['focus-visible:ring-2']);
+    assert.deepStrictEqual(failing('focus-visible:ring-2 focus:outline-none'), ['focus-visible:ring-2']);
     // each theme is judged on its own surfaces: cyan-400 is 1.81:1 on white, cyan-900 is 2.11:1 on dark-900
     assert.deepStrictEqual(failing('focus-visible:ring-cyan-400 dark:focus-visible:ring-cyan-400'), ['focus-visible:ring-cyan-400']);
     assert.deepStrictEqual(failing('focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-900'), ['dark:focus-visible:ring-cyan-900']);
@@ -3500,5 +3500,240 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
     }
     for (const canvas of LIGHT_RING_SURFACES) assert.ok(ratio(colorOf('cyan', 700), canvas) >= 3, 'focus stroke cyan-700 on the light canvas');
     for (const canvas of DARK_RING_SURFACES) assert.ok(ratio(colorOf('cyan', 400), canvas) >= 3, 'focus stroke cyan-400 on the dark canvas');
+  });
+
+  // ---- Tailwind 3 class names and one focus indicator per element (T155) -----------------------------------------------
+  // The project is on Tailwind 3.4 (package.json), where a Tailwind 4 spelling is a class that matches no rule: the
+  // element silently has no shadow, no blur, no outline switch. T125 found `outline-hidden` (117 uses, the AGENTS.md
+  // example), `shadow-xs`, `backdrop-blur-xs` and `drop-shadow-xs` that way. The tests below ask Tailwind itself (the
+  // installed engine, this project's tailwind.config.js) whether a name draws a rule, so the list of v4-only names is
+  // verified when the suite runs and cannot go stale or be guessed.
+  describe('Tailwind 3 class names and one focus indicator per element (T155)', () => {
+    const nodeRequire = createRequire(import.meta.url);
+    const postcss = nodeRequire('postcss');
+    const tailwindcss = nodeRequire('tailwindcss');
+    const resolveConfig = nodeRequire('tailwindcss/resolveConfig');
+    const tailwindVersion = nodeRequire('tailwindcss/package.json').version;
+    let projectConfig = null;
+    const loadConfig = async () => (projectConfig ??= (await import(pathToFileURL(path.join(webDir, 'tailwind.config.js')).href)).default);
+
+    // A class name as it appears in a CSS selector: every character that is not a name character is escaped.
+    const escapeClass = (name) => name.replace(/[^A-Za-z0-9_-]/g, (c) => `\\${c}`);
+
+    /** Runs Tailwind over `names` and says which of them it drew a rule for (`has`), with the CSS it produced. */
+    async function emitted(names) {
+      const config = await loadConfig();
+      const out = await postcss([tailwindcss({ ...config, content: [{ raw: names.join(' '), extension: 'html' }] })]).process('@tailwind utilities;', { from: undefined });
+      const has = (name) => {
+        const needle = `.${escapeClass(name)}`;
+        for (let i = out.css.indexOf(needle); i !== -1; i = out.css.indexOf(needle, i + 1)) {
+          if (!/[\w-]/.test(out.css[i + needle.length] ?? ' ')) return true;
+        }
+        return false;
+      };
+      return { css: out.css, has };
+    }
+
+    // Tailwind 4 spellings, each with the Tailwind 3.4 name of the same thing (null: no 3.4 name). `emitted` confirms
+    // every entry (v4 name draws nothing, v3 name draws a rule) before the source is judged against the list.
+    const V4_RENAMES = {
+      'outline-hidden': 'outline-none',
+      'shadow-xs': 'shadow-sm',
+      'shadow-2xs': 'shadow-sm',
+      'drop-shadow-xs': 'drop-shadow-sm',
+      'drop-shadow-2xs': 'drop-shadow-sm',
+      'blur-xs': 'blur-sm',
+      'backdrop-blur-xs': 'backdrop-blur-sm',
+      'rounded-xs': 'rounded-sm',
+      'ring-3': 'ring',
+      'inset-shadow-sm': null,
+      'inset-ring': null,
+      'text-shadow-sm': null,
+      'bg-linear-to-r': 'bg-gradient-to-r',
+      'bg-radial': null,
+      'bg-conic': null,
+    };
+    // Tailwind 4 takes any integer or fraction where Tailwind 3 has a fixed scale: a numeric form is only v3 when the
+    // engine's own theme has the key. These regexes only NOMINATE a class; the engine decides whether it is dead.
+    const V4_CANDIDATES = [
+      /^outline-hidden$/,
+      /^(?:drop-)?shadow-2?xs$/,
+      /^(?:backdrop-)?blur-xs$/,
+      /^rounded(?:-[a-z]{1,2})?-xs$/,
+      /^(?:inset-shadow|text-shadow)-/,
+      /^inset-ring(?:-|$)/,
+      /^ring-3$/,
+      /^bg-(?:linear|radial|conic)(?:-|$)/,
+      /^-?scale(?:-[xyz])?-\d+$/,
+      /^aspect-\d+\/\d+$/,
+      /^(?:bg|text|border|ring|fill|stroke|from|via|to|divide|outline|shadow|decoration|accent|caret)-[a-z]+(?:-\d{2,3})?\/\d{1,3}$/,
+    ];
+    const VARIANTS = /^(?:[A-Za-z0-9[\]&>*.=_-]+:)+/;
+    const baseName = (token) => token.replace(VARIANTS, '').replace(/^!/, '');
+    const stripComments = (code) =>
+      code.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' ')).replace(/^\s*\/\/.*$/gm, (m) => ' '.repeat(m.length));
+
+    /** Tokens of `code` (comments blanked) that look like a Tailwind 4-only class, with their line. */
+    function v4Candidates(code) {
+      const clean = stripComments(code);
+      const found = [];
+      for (const m of clean.matchAll(/[A-Za-z0-9:/[\]._!%-]+/g)) {
+        const base = baseName(m[0]);
+        if (V4_CANDIDATES.some((rx) => rx.test(base))) {
+          found.push({ token: m[0], base, line: clean.slice(0, m.index).split('\n').length });
+        }
+      }
+      return found;
+    }
+
+    // Uses that stay, each with the card that owns them. A count is pinned: a new use fails, and a fixed one fails
+    // until its row is deleted here.
+    const KNOWN_V4_USES = [
+      // T163: v4 integer forms that would change behaviour or layout when spelled the v3 way (a hover scale on an SVG
+      // node needs its transform-origin first; an aspect ratio moves boxes), so they are not part of T155's sweep.
+      { file: 'components/discovery/ChemicalSpaceScatter.tsx', token: 'hover:scale-130', count: 1, card: 'T163' },
+      { file: 'components/discovery/ChemicalSpaceScatter.tsx', token: 'focus:scale-130', count: 1, card: 'T163' },
+      { file: 'components/discovery/TractabilityFunnel.tsx', token: 'scale-102', count: 1, card: 'T163' },
+      { file: 'components/structure/AssemblyRibbon.tsx', token: 'scale-102', count: 1, card: 'T163' },
+      { file: 'components/discovery/MoleculeGallery.tsx', token: 'aspect-4/3', count: 1, card: 'T163' },
+      { file: 'components/structure/ChemicalStructureViewer.tsx', token: 'aspect-4/3', count: 1, card: 'T163' },
+    ];
+
+    it('knows which Tailwind 4 names the installed Tailwind 3.4 draws nothing for, and the 3.4 name of each', async () => {
+      assert.match(tailwindVersion, /^3\./, `Tailwind ${tailwindVersion} is installed: this list is about the 3.x engine; review V4_RENAMES for the upgrade`);
+      const names = Object.entries(V4_RENAMES).flatMap(([v4, v3]) => (v3 ? [v4, v3] : [v4]));
+      const out = await emitted(names);
+      for (const [v4, v3] of Object.entries(V4_RENAMES)) {
+        assert.ok(!out.has(v4), `${v4} draws a rule in Tailwind ${tailwindVersion}: it is no longer v4-only, drop it from V4_RENAMES`);
+        if (v3) assert.ok(out.has(v3), `${v3} (the 3.4 name of ${v4}) draws no rule`);
+      }
+      // the variant forms the app writes, and what Tailwind 3.4 draws for the name that does the job
+      const variants = await emitted(['focus-visible:outline-hidden', 'focus:outline-hidden', 'focus-visible:outline-none', 'focus:outline-none', 'dark:bg-cyan-500/8', 'dark:bg-cyan-500/[0.08]', 'bg-white/98', 'bg-white/[0.98]', 'scale-102', 'scale-[1.02]', 'aspect-4/3', 'aspect-[4/3]']);
+      for (const dead of ['focus-visible:outline-hidden', 'focus:outline-hidden', 'dark:bg-cyan-500/8', 'bg-white/98', 'scale-102', 'aspect-4/3']) assert.ok(!variants.has(dead), `${dead} draws a rule`);
+      for (const live of ['focus-visible:outline-none', 'focus:outline-none', 'dark:bg-cyan-500/[0.08]', 'bg-white/[0.98]', 'scale-[1.02]', 'aspect-[4/3]']) assert.ok(variants.has(live), `${live} draws no rule`);
+      // the integer forms: Tailwind 3's own scale decides (a numeric form is v3 only where the theme has the key)
+      const theme = resolveConfig(await loadConfig()).theme;
+      assert.ok('105' in theme.scale && !('102' in theme.scale) && !('130' in theme.scale), 'scale: 3.4 has 105, not 102 or 130');
+      assert.ok(!Object.keys(theme.aspectRatio).some((k) => /\d+\/\d+/.test(k)), 'aspect-ratio: 3.4 names auto, square and video only');
+      assert.ok('95' in theme.opacity && !('98' in theme.opacity) && !('8' in theme.opacity), 'opacity: 3.4 has /95, not /98 or /8');
+    });
+
+    it('uses no Tailwind 4-only class anywhere in the running app (the 3.4 engine draws nothing for it)', async () => {
+      const seen = [];
+      for (const file of getAllFiles(webSrcDir, ['.tsx', '.ts', '.css', '.html'])) {
+        const rel = path.relative(webSrcDir, file);
+        if (rel.startsWith('tests')) continue;
+        for (const c of v4Candidates(fs.readFileSync(file, 'utf-8'))) seen.push({ file: rel, ...c });
+      }
+      const index = path.join(webDir, 'index.html');
+      if (fs.existsSync(index)) for (const c of v4Candidates(fs.readFileSync(index, 'utf-8'))) seen.push({ file: 'index.html', ...c });
+      // the engine, not the regexes, says whether a candidate is dead
+      const out = await emitted([...new Set(seen.map((s) => s.token))]);
+      const dead = seen.filter((s) => !out.has(s.token));
+      const known = new Map(KNOWN_V4_USES.map((k) => [`${k.file}|${k.token}`, k]));
+      const counts = new Map();
+      const unexpected = [];
+      for (const d of dead) {
+        const key = `${d.file}|${d.token}`;
+        if (known.has(key)) counts.set(key, (counts.get(key) ?? 0) + 1);
+        else unexpected.push(d);
+      }
+      assert.deepStrictEqual(
+        unexpected.map((d) => `${d.file}:${d.line} ${d.token}${V4_RENAMES[d.base] ? ` (Tailwind 3.4: ${V4_RENAMES[d.base]})` : ''}`),
+        [],
+        'Tailwind 3.4 draws nothing for these classes: use the 3.4 name (V4_RENAMES), or an arbitrary value such as bg-white/[0.98], scale-[1.02], aspect-[4/3]',
+      );
+      for (const k of KNOWN_V4_USES) {
+        assert.strictEqual(counts.get(`${k.file}|${k.token}`) ?? 0, k.count, `${k.file} ${k.token}: pinned at ${k.count} (${k.card}); a fixed use is deleted from KNOWN_V4_USES, a new one is refused`);
+      }
+    });
+
+    it('draws focus-visible:outline-none as Tailwind 3 spells it: a transparent outline that wins over the global rule and that forced-colours mode still draws', async () => {
+      const out = await emitted(['focus-visible:outline-none', 'focus:outline-none']);
+      assert.match(out.css, /\.focus-visible\\:outline-none:focus-visible\s*\{\s*outline:\s*2px solid transparent;\s*outline-offset:\s*2px;?\s*\}/);
+      assert.match(out.css, /\.focus\\:outline-none:focus\s*\{\s*outline:\s*2px solid transparent;\s*outline-offset:\s*2px;?\s*\}/);
+      // `outline: none` would take the forced-colours cue away too: neither class may be spelled that way
+      assert.doesNotMatch(out.css, /outline:\s*none/);
+      // a class plus a pseudo-class (0,2,0) beats the global `:focus-visible` (0,1,0) with no !important
+      const css = fs.readFileSync(path.join(webSrcDir, 'index.css'), 'utf-8');
+      const global = /(^|\n)\s*:focus-visible\s*\{([^}]*)\}/.exec(css);
+      assert.ok(global, 'the global :focus-visible rule is the one indicator of an element that declares no ring');
+      assert.match(global[2], /outline:\s*2px solid var\(--focus-ring\)/);
+      assert.doesNotMatch(global[2], /!important/, 'an !important outline would win over focus-visible:outline-none');
+    });
+
+    // Every focusable element has ONE indicator: a ring (and `outline-none`, so the global outline does not draw beside
+    // it), or the global outline alone. An element that switches the outline off must keep a ring of its own (the 7
+    // inputs and selects whose only other cue is a 1 px border colour change were found by this), and an element with a
+    // ring must switch the outline off (T155 measured both indicators on every ringed button before the fix).
+    const OUTLINE_OFF = /(?:^|[^\w-])(?:focus|focus-visible):outline-none(?![\w-])/;
+    const RING_COLOUR = /(?:^|[^\w-])(?:focus|focus-visible):ring-(?!offset)[a-z]+-\d{2,3}/;
+
+    /** The class texts of `code`: every opening tag, and every string literal with a ring that sits outside a tag. */
+    function ringUnits(code) {
+      const clean = stripComments(code);
+      const tags = allOpeningTags(clean);
+      const units = tags.map((t) => ({ start: t.start, text: clean.slice(t.start, t.end), tag: t.name }));
+      for (const lit of clean.matchAll(/(["'`])((?:\\.|(?!\1)[^\\\n])*)\1/g)) {
+        if (!/\bfocus(?:-visible)?:(?:ring|outline)-/.test(lit[2])) continue;
+        if (tags.some((t) => t.start <= lit.index && lit.index < t.end)) continue;
+        units.push({ start: lit.index, text: lit[2], tag: null });
+      }
+      return units.map((u) => ({ ...u, line: clean.slice(0, u.start).split('\n').length }));
+    }
+    // The only element allowed to drop the outline with no ring: a landmark that takes the focus from the skip link
+    // (`tabIndex={-1}`, never a tab stop, nothing to operate).
+    const isProgrammaticFocusTarget = (u) => u.tag === 'main' && /tabIndex=\{-1\}/.test(u.text);
+
+    function focusIndicatorFindings(code) {
+      const found = [];
+      for (const u of ringUnits(code)) {
+        const off = OUTLINE_OFF.test(u.text);
+        const ring = RING_COLOUR.test(u.text);
+        if (off && !ring && !isProgrammaticFocusTarget(u)) found.push({ line: u.line, why: 'drops the outline and draws no ring: no focus indicator is left' });
+        if (ring && !off) found.push({ line: u.line, why: 'draws a ring and keeps the global outline: two indicators (add focus-visible:outline-none)' });
+      }
+      return found;
+    }
+
+    it('flags an element that drops the outline without a ring, and a ring that keeps the outline (the scan itself)', () => {
+      const f = (cls, tag = 'button') => focusIndicatorFindings(`<${tag} className="${cls}">x</${tag}>`).map((x) => x.why.split(':')[0]);
+      assert.deepStrictEqual(f(`focus-visible:ring-2 ${FOCUS_RING_PAIR} focus-visible:outline-none`), []);
+      assert.deepStrictEqual(f(`focus:outline-none focus-visible:ring-2 ${FOCUS_RING_PAIR} focus:border-cyan-700 dark:focus:border-cyan-400`, 'input'), []);
+      assert.deepStrictEqual(f('focus:outline-none focus:border-cyan-700 dark:focus:border-cyan-400', 'input'), ['drops the outline and draws no ring']);
+      assert.deepStrictEqual(f(`focus-visible:ring-2 ${FOCUS_RING_PAIR}`), ['draws a ring and keeps the global outline']);
+      assert.deepStrictEqual(f('focus-visible:ring-2 focus-visible:outline-none'), ['drops the outline and draws no ring'], 'a width is not a ring colour');
+      assert.deepStrictEqual(f('p-2 text-sm'), [], 'an element with neither keeps the global outline: one indicator');
+      assert.deepStrictEqual(f('focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 focus-visible:outline-none'), ['drops the outline and draws no ring'], 'an offset is not a ring');
+      assert.strictEqual(f('focus:outline-none', 'main').length, 1);
+      assert.deepStrictEqual(focusIndicatorFindings('<main id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">x</main>'), [], 'the skip link target is no control');
+      // a ring list written outside any tag (a constant) is judged too
+      assert.strictEqual(focusIndicatorFindings(`const BTN = 'focus-visible:ring-2 ${FOCUS_RING_PAIR}';`).length, 1);
+    });
+
+    it('gives every element one focus indicator: a ring with focus-visible:outline-none, or the global outline alone', () => {
+      const violations = [];
+      for (const file of getAllFiles(webSrcDir, ['.tsx'])) {
+        const rel = path.relative(webSrcDir, file);
+        if (rel.startsWith('tests')) continue;
+        for (const v of focusIndicatorFindings(fs.readFileSync(file, 'utf-8'))) violations.push(`${rel}:${v.line} ${v.why}`);
+      }
+      assert.deepStrictEqual(violations, []);
+    });
+
+    it('keeps a ring beside the border change of every input and select that switches its outline off', () => {
+      let inputs = 0;
+      for (const file of getAllFiles(webSrcDir, ['.tsx'])) {
+        const rel = path.relative(webSrcDir, file);
+        if (rel.startsWith('tests')) continue;
+        for (const u of ringUnits(fs.readFileSync(file, 'utf-8'))) {
+          if (!['input', 'select', 'textarea'].includes(u.tag ?? '')) continue;
+          if (!OUTLINE_OFF.test(u.text)) continue;
+          inputs++;
+          assert.match(u.text, new RegExp(`focus-visible:ring-2 ${FOCUS_RING_PAIR.replace(/[-:]/g, (c) => `\\${c}`)}`), `${rel}:${u.line}: a field whose outline is off keeps the ring pair (a 1 px border change alone is no 3:1 indicator in forced-colours mode)`);
+        }
+      }
+      assert.ok(inputs >= 7, `the explorer filters, the gene table search and the GCF toolbar: ${inputs} fields found`);
+    });
   });
 });

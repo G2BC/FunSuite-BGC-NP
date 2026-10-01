@@ -643,7 +643,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
   return (
     <div
       ref={containerRef}
-      className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-dark-900 shadow-sm dark:shadow-xl backdrop-blur-xs p-5 transition-all duration-500 select-none"
+      className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-dark-900 shadow-sm dark:shadow-xl backdrop-blur-sm p-5 transition-all duration-500 select-none"
     >
       {/* Top Header / View Controls */}
       <div className="flex flex-wrap items-center justify-between gap-4 mb-4 pb-3 border-b border-slate-100 dark:border-slate-800/80">
@@ -669,7 +669,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
             <button
               type="button"
               onClick={() => handleZoom(0.75)}
-              className="p-1.5 hover:bg-white dark:hover:bg-dark-700 text-slate-600 dark:text-slate-300 rounded-md transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"
+              className="p-1.5 hover:bg-white dark:hover:bg-dark-700 text-slate-600 dark:text-slate-300 rounded-md transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"
               title="Zoom In (+)"
               aria-label="Zoom in genomic track"
             >
@@ -678,7 +678,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
             <button
               type="button"
               onClick={() => handleZoom(1.33)}
-              className="p-1.5 hover:bg-white dark:hover:bg-dark-700 text-slate-600 dark:text-slate-300 rounded-md transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"
+              className="p-1.5 hover:bg-white dark:hover:bg-dark-700 text-slate-600 dark:text-slate-300 rounded-md transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"
               title="Zoom Out (-)"
               aria-label="Zoom out genomic track"
             >
@@ -687,7 +687,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
             <button
               type="button"
               onClick={handleResetZoom}
-              className="p-1.5 hover:bg-white dark:hover:bg-dark-700 text-slate-600 dark:text-slate-300 rounded-md transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"
+              className="p-1.5 hover:bg-white dark:hover:bg-dark-700 text-slate-600 dark:text-slate-300 rounded-md transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"
               title="Reset Zoom (Space)"
               aria-label="Reset zoom on genomic track"
             >
@@ -953,7 +953,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
         {/* Rich Hover Popover - Positioned Smartly with Zero Clipping */}
         {hoveredGene && (
           <div
-            className="absolute z-50 pointer-events-none bg-white/98 dark:bg-dark-900/98 border border-slate-200 dark:border-slate-700 rounded-xl p-3.5 shadow-2xl backdrop-blur-md max-w-sm text-xs text-slate-800 dark:text-slate-200 animate-in fade-in zoom-in-95 duration-75"
+            className="absolute z-50 pointer-events-none bg-white/[0.98] dark:bg-dark-900/[0.98] border border-slate-200 dark:border-slate-700 rounded-xl p-3.5 shadow-2xl backdrop-blur-md max-w-sm text-xs text-slate-800 dark:text-slate-200 animate-in fade-in zoom-in-95 duration-75"
             style={{
               left: tooltipLeft,
               top: tooltipTop,
@@ -964,7 +964,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
                 {hoveredGene.gene_name || hoveredGene.locus_tag}
               </span>
               <span
-                className="px-2 py-0.5 rounded text-xs font-semibold shadow-xs"
+                className="px-2 py-0.5 rounded text-xs font-semibold shadow-sm"
                 style={{
                   backgroundColor: getGeneRoleColor(hoveredGene).bg,
                   color: getGeneRoleColor(hoveredGene).text,

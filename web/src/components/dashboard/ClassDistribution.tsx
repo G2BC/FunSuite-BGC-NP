@@ -60,7 +60,7 @@ export const ClassDistribution: React.FC<{ onSelectClass?: (c: string) => void }
   }));
 
   return (
-    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/80 p-5 shadow-sm dark:shadow-lg backdrop-blur-xs flex flex-col h-full">
+    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/80 p-5 shadow-sm dark:shadow-lg backdrop-blur-sm flex flex-col h-full">
       <div className="flex items-center justify-between mb-4">
         <div>
           <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
@@ -156,7 +156,7 @@ export const ClassDistribution: React.FC<{ onSelectClass?: (c: string) => void }
                 onMouseEnter={() => setHoveredClass(cls)}
                 onMouseLeave={() => setHoveredClass(null)}
                 aria-label={`Filter by class ${cls}: ${count} clusters`}
-                className={`flex items-center justify-between gap-4 text-xs px-2.5 py-1.5 rounded-lg text-left transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-hidden ${
+                className={`flex items-center justify-between gap-4 text-xs px-2.5 py-1.5 rounded-lg text-left transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none ${
                   isHovered
                     ? 'bg-slate-100 dark:bg-dark-800 ring-1 ring-slate-300 dark:ring-slate-700'
                     : 'hover:bg-slate-50 dark:hover:bg-dark-850'

@@ -118,7 +118,7 @@ export const KpiBanner: React.FC = () => {
           return (
             <div
               key={i}
-              className={`relative overflow-hidden rounded-2xl border bg-white/95 dark:bg-dark-900/80 p-5 shadow-sm dark:shadow-lg backdrop-blur-xs transition-all hover:shadow-md dark:hover:bg-dark-850 ${card.border}`}
+              className={`relative overflow-hidden rounded-2xl border bg-white/95 dark:bg-dark-900/80 p-5 shadow-sm dark:shadow-lg backdrop-blur-sm transition-all hover:shadow-md dark:hover:bg-dark-850 ${card.border}`}
             >
               <div className="flex items-center justify-between mb-3">
                 <span className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">

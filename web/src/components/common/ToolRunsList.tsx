@@ -36,7 +36,7 @@ export const ToolRunsList: React.FC<{
           )}
           {hidden.length > 0 && (
             <details className="mt-1 ml-5 text-xs text-slate-700 dark:text-slate-300">
-              <summary className="cursor-pointer rounded-sm font-semibold text-cyan-700 dark:text-cyan-300 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-hidden">
+              <summary className="cursor-pointer rounded-sm font-semibold text-cyan-700 dark:text-cyan-300 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none">
                 {hidden.length} more note{hidden.length === 1 ? '' : 's'} for {row.label}
               </summary>
               <ul className="mt-1 ml-5 list-disc space-y-0.5 [overflow-wrap:anywhere]">

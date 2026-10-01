@@ -34,7 +34,7 @@ export const LipinskiAuditCard: React.FC<LipinskiAuditCardProps> = ({ bioactivit
     // T113: ADMET-AI was not run on a partial structure; the recorded reason comes first.
     const withheld = withheldReason(bioactivity, 'admet_ai');
     return (
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-xs space-y-3">
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-sm space-y-3">
         {title}
         <BioactivityNotComputed
           reason={
@@ -73,7 +73,7 @@ export const LipinskiAuditCard: React.FC<LipinskiAuditCardProps> = ({ bioactivit
   ];
 
   return (
-    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-xs space-y-4">
+    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-sm space-y-4">
       <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
         {title}
         {violations !== null && violations !== undefined && (
