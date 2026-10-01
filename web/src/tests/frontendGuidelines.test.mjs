@@ -20,12 +20,21 @@ import {
 } from '../utils/chamois.ts';
 import { step2Problems, STEP2_STAGE_LABELS } from '../utils/step2Problems.ts';
 import {
+  artifactLabel,
+  cardDetail,
+  cardStatusLabel,
+  sampleResultsDir,
+  shortToolName,
+  stepSummary,
+} from '../utils/progressCards.ts';
+import {
   bgcPartialStructure,
   countPartialStructures,
   isPartialStructure,
   partialStructure,
   withheldReason,
 } from '../utils/structureCompleteness.ts';
+import { sampleDisplayFields, withServedSample } from '../utils/sampleKey.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -607,23 +616,29 @@ describe('SMIPS and CASSIS in the launcher (T70)', () => {
   });
 
   it('tracks SMIPS and CASSIS as separate tools in the progress telemetry', () => {
-    const progress = read('pages/ProgressPage.tsx');
-    assert.match(toolBlock(progress, 'smips'), /smips\/<sample>_smips_anchors\.txt/);
-    assert.match(toolBlock(progress, 'cassis'), /cassis\/<sample>_cassis_runs\.json/);
+    // The progress page keeps no list of its own (T122): its cards are the server's, so the two
+    // tools are two entries of the server's list.
+    const jobManager = fs.readFileSync(path.resolve(webDir, '..', 'src/funsuite_bgc_np/server/job_manager.py'), 'utf-8');
+    for (const id of ['smips', 'cassis']) {
+      assert.ok(jobManager.split('\n').some((l) => l.includes(`"id": "${id}"`)), `job_manager.py must list ${id}`);
+    }
+    assert.doesNotMatch(read('pages/ProgressPage.tsx'), /id: 'smips'|id: 'cassis'/);
   });
 });
 
-describe('Step 3/4 artifacts carry the output-contract file names (T84)', () => {
-  const progress = fs.readFileSync(path.join(webSrcDir, 'pages/ProgressPage.tsx'), 'utf-8');
-  const toolBlock = (id) => {
-    const start = progress.indexOf(`id: '${id}'`);
-    assert.ok(start >= 0, `progress telemetry must list ${id}`);
-    return progress.slice(start, progress.indexOf('}', start));
-  };
+describe('Step 3/4 artifacts carry the output-contract file names (T84, T122)', () => {
+  const repoRoot = path.resolve(webDir, '..');
+  const runner = fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/server/pipeline_runner.py'), 'utf-8');
 
-  it('names the files funsuite classify, funsuite bioactivity and Snakemake write', () => {
-    assert.match(toolBlock('bgcmac'), /outputArtifact: 'classification\/chemical_classification\.tsv'/);
-    assert.match(toolBlock('pikachu'), /outputArtifact: 'bioactivity\/bioactivity_predictions\.tsv'/);
+  it('hands the cards the files funsuite classify, funsuite bioactivity and Snakemake write', () => {
+    // The page names no file (T122): the runner gives each finished card the path it really wrote.
+    assert.match(runner, /STEP3_CLASSIFICATION_JSON = Path\("classification"\) \/ "step3_classification\.json"/);
+    assert.match(runner, /STEP4_BIOACTIVITY_JSON = Path\("bioactivity"\) \/ "step4_bioactivity\.json"/);
+    assert.match(runner, /f"\{mac_count\} BGC-MAC attention scored", str\(step3_out\)/);
+    assert.match(runner, /_report_npclassifier_status\(job_manager, job_id, report3\.metadata, step3_out\)/);
+    assert.match(runner, /_report_classyfire_status\(job_manager, job_id, report3\.metadata, step3_out\)/);
+    assert.match(runner, /_report_admet_ai_status\(job_manager, job_id, report4\.metadata, step4_out\)/);
+    assert.match(runner, /\n\s+str\(step4_out\),\n\s+\)\n\s+_report_admet_ai_status/, 'the PIKAChU card names the Step 4 report');
   });
 
   it('keeps none of the names web runs wrote before T84', () => {
@@ -698,11 +713,8 @@ describe('the Stachelhaus-NN matcher has its own stage id (T68)', () => {
     const entry = jobManager.split('\n').find((l) => l.includes('"id": "stachelhaus_nn"'));
     assert.ok(entry, 'job_manager.py must list the stachelhaus_nn stage');
     assert.match(entry, /"name": "Stachelhaus-NN \(A-domain code matcher, FunSuite heuristic\)"/);
-    const start = progress.indexOf("id: 'stachelhaus_nn'");
-    assert.ok(start >= 0, 'progress telemetry must list stachelhaus_nn');
-    const block = progress.slice(start, progress.indexOf('}', start));
-    assert.match(block, /name: 'Stachelhaus-NN \(A-domain code matcher, FunSuite heuristic\)'/);
-    assert.match(block, /outputArtifact: 'structures\/stachelhaus_nn_predictions\.tsv'/);
+    // The page has no list of its own (T122): the card is the server's.
+    assert.doesNotMatch(progress, /id: 'stachelhaus_nn'/);
   });
 
   it('keeps no stage called maspr: that id names only the upstream MASPR wrapper', () => {
@@ -758,13 +770,11 @@ describe('icsBGC anchor-scan-only toggle and truthful boundaries (T71)', () => {
     const name = 'icsBGC (PF05141 anchors; cassis.pl borders or anchor scan only)';
     const entry = jobManager.split('\n').find((l) => l.includes('"id": "icsbgc"'));
     assert.ok(entry && entry.includes(`"name": "${name}"`), 'job_manager.py must name both modes');
-    const start = progress.indexOf("id: 'icsbgc'");
-    const block = progress.slice(start, progress.indexOf('}', start));
-    assert.ok(block.includes(`name: '${name}'`));
-    assert.match(block, /outputArtifact: 'icsbgc\/<sample>_ics_summary\.json'/);
     assert.doesNotMatch(progress + jobManager, /icsbgc_predictions\.tsv|anchor scan \+ cassis\.pl borders/);
-    // The card shows the server's whole line (loci per boundary_method), not a truncated one.
-    assert.match(progress, /font-mono leading-relaxed break-words[\s\S]{0,400}\{tool\.logSnippet \|\| tool\.outputArtifact/);
+    // The card shows the server's whole line (loci per boundary_method), not a truncated one, and
+    // the summary file the runner counted from (T122: the page names no file of its own).
+    assert.match(progress, /font-mono leading-relaxed break-words[\s\S]{0,400}\{cardDetail\(tool, cardContext\)\}/);
+    assert.match(progress, /<span className="font-bold">Output:<\/span> \{output\}/);
   });
 
   it('shows every evidence row with its boundary provenance in the consensus table', () => {
@@ -940,12 +950,9 @@ describe('Deep-PK is opt-in everywhere: launcher box, stage card and Step 4 view
   it('gives Deep-PK a stage card whose artifact is a file the runner really writes', () => {
     const entry = jobManager.split('\n').find((l) => l.includes('"id": "deeppk"'));
     assert.ok(entry && /"step": 4/.test(entry), 'job_manager.py must have a Step 4 deeppk card');
-    const start = progress.indexOf("id: 'deeppk'");
-    assert.ok(start > 0, 'ProgressPage must list the deeppk card');
-    const block = progress.slice(start, progress.indexOf('}', start));
-    assert.match(block, /step: 4,/);
-    assert.match(block, /outputArtifact: 'bioactivity\/step4_bioactivity\.json'/);
-    // ...which is what the runner writes and hands to the card, never an invented name.
+    // The page lists no card of its own (T122): the card is the server's, and the file it names is
+    // what the runner writes and hands to the card, never an invented name.
+    assert.doesNotMatch(progress, /id: 'deeppk'/);
     assert.match(runner, /STEP4_BIOACTIVITY_JSON = Path\("bioactivity"\) \/ "step4_bioactivity\.json"/);
     assert.match(runner, /_report_deeppk_status\(job_manager, job_id, report4\.metadata, step4_out\)/);
     assert.doesNotMatch(progress + jobManager, /deeppk_results\.json|deeppk_predictions|deeppk\/</);
@@ -1218,11 +1225,7 @@ describe('CHAMOIS is opt-in everywhere: launcher box, stage card and Step 3 view
   it('gives CHAMOIS a stage card whose artifact is a file the runner really writes', () => {
     const entry = jobManager.split('\n').find((l) => l.includes('"id": "chamois"'));
     assert.ok(entry && /"step": 3/.test(entry), 'job_manager.py must have a Step 3 chamois card');
-    const start = progress.indexOf("id: 'chamois'");
-    assert.ok(start > 0, 'ProgressPage must list the chamois card');
-    const block = progress.slice(start, progress.indexOf('}', start));
-    assert.match(block, /step: 3,/);
-    assert.match(block, /outputArtifact: 'classification\/step3_classification\.json'/);
+    assert.doesNotMatch(progress, /id: 'chamois'/, 'the page lists no card of its own (T122)');
     assert.match(runner, /STEP3_CLASSIFICATION_JSON = Path\("classification"\) \/ "step3_classification\.json"/);
     assert.match(runner, /_report_chamois_status\(job_manager, job_id, report3\.metadata, step3_out\)/);
     assert.doesNotMatch(progress + jobManager, /chamois_results\.json|chamois_predictions\.tsv/);
@@ -1897,5 +1900,213 @@ describe('A job that finished with problems, or failed, says so; an unreadable s
     assert.match(context, /throw new Error\(reason \?\? `The server returned HTTP \$\{res\.status\} while loading sample/);
     // The server answers 500 with {error, status} for a dataset it cannot read or merge, never a 404.
     assert.match(app, /except SampleResultsError as err:\s+self\.send_error_json\(str\(err\), status=500\)/);
+  });
+});
+
+describe('The progress page shows the server\'s cards, artifacts and times; the open sample is keyed by its directory (T122)', () => {
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const repoRoot = path.resolve(webDir, '..');
+  const serverDir = path.join(repoRoot, 'src', 'funsuite_bgc_np', 'server');
+  const progress = read('pages/ProgressPage.tsx');
+  const api = read('services/api.ts');
+  const context = read('context/BgcDataContext.tsx');
+  const jobManager = fs.readFileSync(path.join(serverDir, 'job_manager.py'), 'utf-8');
+  const app = fs.readFileSync(path.join(serverDir, 'app.py'), 'utf-8');
+  const runnerSource = fs.readFileSync(path.join(serverDir, 'pipeline_runner.py'), 'utf-8');
+  // The code without its comments: a comment may quote what the code must no longer do.
+  const withoutComments = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+
+  it('stores the results directory the server answered for as the key of the open sample, never the report\'s sample_id', () => {
+    const body = withoutComments(
+      context.slice(context.indexOf('const loadSampleById'), context.indexOf('// Restore active sample on mount'))
+    );
+    assert.ok(body.length > 400, 'loadSampleById must be found');
+    assert.doesNotMatch(body, /sample_id/, 'loadSampleById must not read the report\'s sample_id: it is a display field');
+    assert.match(body, /setActiveSampleName\(targetId\);/);
+    assert.match(body, /sessionStorage\.setItem\('funsuite_active_sample', targetId\);/);
+    assert.match(body, /sessionStorage\.setItem\('funsuite_active_sample_name', targetId\);/);
+    assert.match(body, /withServedSample\(prev, targetId, loadedData\)/);
+    // A reload asks the server for the stored key again, silently (a 404 then really means the directory is gone).
+    assert.match(context, /loadSampleById\(savedSample, \{ silent: true \}\)/);
+    // The other places that store a key store a directory name too: the job's sample name is the results directory.
+    assert.match(read('pages/HomePage.tsx'), /sessionStorage\.setItem\('funsuite_active_sample', res\.sample_name\);/);
+    assert.match(progress, /sessionStorage\.setItem\('funsuite_active_sample', job\.sample_name\);/);
+  });
+
+  it('keys the sample list by the directory name and lists a renamed directory under it', () => {
+    const report = {
+      sample_id: 'GCF_000002655.1', // what the pipeline wrote inside a copy kept in results/renamed_copy/
+      species: 'Aspergillus fumigatus',
+      strain: 'Af293',
+      bgcs: [],
+    };
+    const listed = withServedSample([], 'renamed_copy', report);
+    assert.deepStrictEqual(listed, [
+      { id: 'renamed_copy', name: 'renamed_copy', organism: 'Aspergillus fumigatus', strain: 'Af293', isReal: true },
+    ]);
+    // Opening it again keeps one entry, clears a stale unreadable mark, and never adds the sample_id as a key.
+    const stale = [{ id: 'renamed_copy', name: 'renamed_copy', organism: '', strain: '', isReal: true, unreadable: true, error: 'x' }];
+    const reopened = withServedSample(stale, 'renamed_copy', report);
+    assert.deepStrictEqual(reopened.map((s) => s.id), ['renamed_copy']);
+    assert.strictEqual(reopened[0].unreadable, undefined);
+    assert.ok(!listed.some((s) => s.id === report.sample_id));
+    // A sample the list did not have goes first, the rest keep their order.
+    const other = { id: 'other', name: 'other', organism: '', strain: '', isReal: true };
+    assert.deepStrictEqual(withServedSample([other], 'renamed_copy', report).map((s) => s.id), ['renamed_copy', 'other']);
+    // The organism falls back to the metadata, then to nothing.
+    assert.strictEqual(sampleDisplayFields({ sample_id: 'x', bgcs: [], metadata: { organism: 'A. niger' } }).organism, 'A. niger');
+    assert.deepStrictEqual(sampleDisplayFields({ sample_id: 'x', bgcs: [] }), { organism: '', strain: '' });
+  });
+
+  it('keeps no list of tools or output files in the page: the cards are the server\'s', () => {
+    assert.doesNotMatch(progress, /DEFAULT_TOOLS/);
+    assert.doesNotMatch(progress, /outputArtifact:\s*'/, 'no output file name is written in the page');
+    assert.doesNotMatch(progress, /\bid: '(antismash|fbgm|funbgcex|bigscape|corefinder|tractability|ripp|raichu|bgcmap|bgcmac|pikachu|admet_ai)'/);
+    assert.match(progress, /getPipelineCatalogue\(\)/);
+    assert.match(progress, /\(catalogue\?\.tools \?\? \[\]\)\.map\(\(tool\) => \(\{ \.\.\.tool, status: 'pending' as const \}\)\)/);
+    assert.match(api, /\$\{BASE_URL\}\/api\/pipeline\/tools/);
+    assert.match(app, /if path == "\/api\/pipeline\/tools":[\s\S]{0,400}pipeline_catalogue\(\)/);
+    // The cards the old list lacked, and the server's name for the RiPP card, are in the server's list.
+    for (const id of ['npclassifier', 'classyfire', 'chamois', 'deeppk']) {
+      assert.ok(jobManager.split('\n').some((l) => l.includes(`"id": "${id}"`)), `job_manager.py must list ${id}`);
+    }
+    assert.ok(jobManager.includes('"name": "Fungal RiPP Hunter (FunSuite heuristic)"'));
+    assert.doesNotMatch(progress, /Fungal RiPP Precursor Hunter/);
+  });
+
+  it('names no output file that no code writes', () => {
+    // The names the idle list used to show for files nothing in src/ or workflow/ writes (T122 card, checked by grep).
+    const invented = [
+      'fbgm_predictions.json',
+      'funbgcex_clusters.json',
+      'Network_Annotations_Full.tsv',
+      'corefinder_tokens.tsv',
+      'tractability_audit.json',
+      'ripp_precursors.json',
+      'bgc_map_rankings.tsv',
+    ];
+    const sources = [
+      ...getAllFiles(webSrcDir, ['.tsx', '.ts']).filter((file) => !path.relative(webSrcDir, file).startsWith('tests')),
+      path.join(serverDir, 'job_manager.py'),
+      path.join(serverDir, 'pipeline_runner.py'),
+    ];
+    const hits = [];
+    for (const file of sources) {
+      const code = fs.readFileSync(file, 'utf-8');
+      for (const name of invented) if (code.includes(name)) hits.push(`${path.relative(repoRoot, file)}: ${name}`);
+    }
+    assert.deepStrictEqual(hits, []);
+    // The artifact a finished card shows is what the runner handed it: a report, a tool directory or a file it found.
+    assert.match(runnerSource, /str\(report_json\),\n\s+\)\n/);
+    assert.match(runnerSource, /str\(svg_dir\) if svgs and svg_dir\.is_dir\(\) else str\(report_json\)/);
+  });
+
+  it('words a card by its state: "Running", "Waiting for an earlier stage", "Not run yet", never "Awaiting stage execution trigger."', () => {
+    for (const rel of getAllFiles(webSrcDir, ['.tsx', '.ts']).filter((f) => !path.relative(webSrcDir, f).startsWith('tests'))) {
+      assert.doesNotMatch(withoutComments(fs.readFileSync(rel, 'utf-8')), /Awaiting stage execution trigger/);
+    }
+    const card = (status, extra = {}) => ({ id: 'x', name: 'X', step: 3, stageName: 'Step 3', status, ...extra });
+    const running = { hasJob: true, jobStatus: 'running', currentStep: 3 };
+    assert.strictEqual(cardDetail(card('running'), running), 'Running');
+    assert.strictEqual(cardDetail(card('running', { logSnippet: '  Running X...  ' }), running), 'Running X...');
+    assert.strictEqual(cardDetail(card('completed'), running), 'Finished');
+    assert.strictEqual(cardDetail(card('bypassed'), running), 'Did not run');
+    assert.match(cardDetail(card('failed'), running), /^Failed: the reason is in the log below$/);
+    // A pending card says what it waits for.
+    assert.strictEqual(cardDetail(card('pending', { step: 4 }), running), 'Waiting for an earlier stage');
+    assert.strictEqual(cardDetail(card('pending', { step: 3 }), running), 'Waiting for an earlier tool of this stage');
+    // ...and a card of a job that ended before it was reached says so; with no job at all it is "not run yet".
+    assert.strictEqual(
+      cardDetail(card('pending', { step: 4 }), { hasJob: true, jobStatus: 'failed', currentStep: 2 }),
+      'Did not run: the job ended before this card'
+    );
+    assert.strictEqual(cardDetail(card('pending'), { hasJob: false, jobStatus: 'idle', currentStep: 1 }), 'Not run yet');
+    assert.strictEqual(cardStatusLabel(card('pending'), { hasJob: false, jobStatus: 'idle', currentStep: 1 }), 'not run yet');
+    assert.strictEqual(cardStatusLabel(card('pending'), running), 'pending');
+    assert.strictEqual(cardStatusLabel(card('completed'), running), 'completed');
+    // The page words every card through these functions.
+    assert.match(progress, /\{cardDetail\(tool, cardContext\)\}/);
+    assert.match(progress, /\{cardStatusLabel\(tool, cardContext\)\}/);
+  });
+
+  it('describes a stage by what the job runs, from the server\'s list', () => {
+    const tools = [
+      { id: 'bgcmac', name: 'BGC-MAC (Biosynthetic Ensemble)', step: 3, stageName: 's', status: 'pending' },
+      { id: 'npclassifier', name: 'NPClassifier (GNPS2 REST service)', step: 3, stageName: 's', status: 'pending' },
+      { id: 'classyfire', name: 'ClassyFire (ChemOnt REST service)', step: 3, stageName: 's', status: 'pending' },
+      { id: 'chamois', name: 'CHAMOIS (ChemOnt classes from the BGC genes, local; optional)', step: 3, stageName: 's', status: 'pending', optIn: true },
+      { id: 'pikachu', name: 'PIKAChU (molecular weight from SMILES)', step: 4, stageName: 's', status: 'pending' },
+    ];
+    const step3 = { step: 3, title: 'Chemical Classification', badge: 'Step 3', alsoRuns: ['MIBiG-hit class', 'FunSuite rule class'] };
+    // Before a job: every card, the opt-in one marked.
+    assert.strictEqual(
+      stepSummary(step3, tools),
+      'BGC-MAC, NPClassifier, ClassyFire, CHAMOIS (opt-in), MIBiG-hit class, FunSuite rule class'
+    );
+    // A job that did not ask for CHAMOIS has it bypassed: the stage no longer claims to run it.
+    const bypassed = tools.map((t) => (t.id === 'chamois' ? { ...t, status: 'bypassed' } : t));
+    assert.strictEqual(stepSummary(step3, bypassed), 'BGC-MAC, NPClassifier, ClassyFire, MIBiG-hit class, FunSuite rule class');
+    assert.strictEqual(shortToolName('f-BGM (Deep Learning)'), 'f-BGM');
+    assert.strictEqual(shortToolName('antiSMASH 8.0'), 'antiSMASH 8.0');
+    assert.match(progress, /\{stepSummary\(s, cards\)\}/);
+    assert.doesNotMatch(progress, /BGC-MAC Multi-Attention Ensemble/);
+  });
+
+  it('shows a card\'s output relative to the sample\'s results directory, and a stage\'s time once, in its header', () => {
+    const dir = sampleResultsDir('/data/results/', 'NC_007199.1');
+    assert.strictEqual(dir, '/data/results/NC_007199.1');
+    // A results root that is the sample's own directory (`funsuite view <results>/<sample>`).
+    assert.strictEqual(sampleResultsDir('/data/results/NC_007199.1', 'NC_007199.1'), '/data/results/NC_007199.1');
+    assert.strictEqual(sampleResultsDir('', 'S'), null);
+    assert.strictEqual(artifactLabel('/data/results/NC_007199.1/structures/step2_predictions.json', dir), 'structures/step2_predictions.json');
+    assert.strictEqual(artifactLabel('/elsewhere/x.json', dir), '/elsewhere/x.json');
+    assert.strictEqual(artifactLabel('', dir), null);
+    assert.strictEqual(artifactLabel(undefined, dir), null);
+    // The path is wrapped at 390px and its colours are paired for both themes.
+    assert.match(progress, /text-slate-700 dark:text-slate-300 break-words \[overflow-wrap:anywhere\]">\s*<span className="font-bold">Output:<\/span> \{output\}/);
+    // The stage time sits in the matrix header and under each finished stage's button; a card shows its own time only.
+    assert.match(api, /step_durations: Record<string, string>;/);
+    assert.match(progress, /stage time \$\{stepTime\(activeStepIndex\)\}/);
+    assert.match(progress, /Stage time \{took\}/);
+    assert.match(progress, /\{tool\.duration && \(/);
+  });
+
+  it('marks a stopped stage, not a spinner, and the stage the job is really in', () => {
+    // The icon follows the job's stage and status, not the stage being viewed.
+    assert.match(progress, /const isPassed = jobStep > s\.step \|\| jobStatus === 'completed';/);
+    assert.match(progress, /const isRunning = hasJob && jobStatus === 'running' && jobStep === s\.step;/);
+    assert.match(progress, /const isStopped = hasJob && \(jobStatus === 'failed' \|\| jobStatus === 'cancelled'\) && jobStep === s\.step;/);
+    assert.match(progress, /isStopped \? \(\s*<AlertCircle className="w-4 h-4 text-rose-700 dark:text-rose-400"/);
+    assert.match(progress, /aria-pressed=\{isViewed\}/);
+  });
+
+  it('polls the job once per interval: the effect does not depend on the app\'s navigate, and the view keeps the stage the reader picked', () => {
+    // `navigate` is recreated on every render of the app; a dependency on it restarted the poll, and
+    // every restart of a finished job loaded the sample again: thousands of /api/results requests.
+    assert.match(progress, /const navigateRef = useRef\(navigate\);\s*navigateRef\.current = navigate;/);
+    assert.match(progress, /navigateRef\.current\('#\/'\);/);
+    assert.match(progress, /\}, \[activeJobId, loadSampleById\]\);/);
+    assert.doesNotMatch(progress, /\}, \[activeJobId, loadSampleById, navigate\]\);/);
+    // The view follows the job to its next stage and is otherwise left where the reader put it.
+    assert.match(progress, /if \(job\.current_step !== lastJobStepRef\.current\) \{\s*lastJobStepRef\.current = job\.current_step;\s*setActiveStepIndex\(job\.current_step \|\| 1\);/);
+    assert.doesNotMatch(progress, /\n\s+setActiveStepIndex\(job\.current_step \|\| 1\);\n\s+setProgressPercent/);
+  });
+
+  it('says so when the server has no record of the job this tab remembers, instead of showing it as running', () => {
+    assert.match(progress, /setUnknownJob\(true\);\s*setJobStatus\('idle'\);\s*setProgressPercent\(0\);/);
+    assert.match(progress, /sessionStorage\.removeItem\(key\)/);
+    const at = progress.indexOf('{unknownJob && (');
+    assert.ok(at > 0, 'ProgressPage must render the unknown-job notice');
+    const notice = progress.slice(at, at + 2600);
+    assert.match(notice, /role="status"/);
+    assert.match(notice, /The server has no record of this job/);
+    assert.match(notice, /bg-amber-50 dark:bg-amber-950\/40 border-2 border-amber-500 dark:border-amber-500\/50/);
+    assert.match(notice, /text-amber-900 dark:text-amber-200/);
+    assert.match(notice, /text-slate-700 dark:text-slate-300/);
+    assert.match(notice, /type="button"/);
+    // The server unreachable or the list unreadable are said, as alerts, never a blank page or an invented list.
+    assert.match(progress, /role=\{catalogueError \? 'alert' : 'status'\}/);
+    assert.match(progress, /The list of pipeline stages could not be read from the server: \$\{catalogueError\}/);
+    assert.match(progress, /The server did not answer, so the state of the job is not known\./);
   });
 });

@@ -26,189 +26,25 @@ import { useBgcData } from '../context/BgcDataContext';
 import {
   getPipelineStatus,
   getPipelineLogs,
+  getPipelineCatalogue,
   stopPipeline,
   getResultsDownloadUrl,
+  PipelineCatalogue,
   ToolTelemetry,
   JobState,
 } from '../services/api';
+import {
+  artifactLabel,
+  cardDetail,
+  cardStatusLabel,
+  sampleResultsDir,
+  stepSummary,
+} from '../utils/progressCards';
 
-const DEFAULT_TOOLS: ToolTelemetry[] = [
-  // STEP 1
-  {
-    id: 'antismash',
-    name: 'antiSMASH 8.0',
-    step: 1,
-    stageName: 'Step 1: BGC Mining',
-    status: 'pending',
-    outputArtifact: 'antismash/*.region*.gbk',
-  },
-  {
-    id: 'fbgm',
-    name: 'f-BGM (Deep Learning)',
-    step: 1,
-    stageName: 'Step 1: BGC Mining',
-    status: 'pending',
-    outputArtifact: 'fbgm/fbgm_predictions.json',
-  },
-  {
-    id: 'funbgcex',
-    name: 'funbgcex (Domain-Less)',
-    step: 1,
-    stageName: 'Step 1: BGC Mining',
-    status: 'pending',
-    outputArtifact: 'funbgcex/funbgcex_clusters.json',
-  },
-  {
-    id: 'smips',
-    name: 'SMIPS (anchor genes from InterProScan domains)',
-    step: 1,
-    stageName: 'Step 1: BGC Mining',
-    status: 'pending',
-    outputArtifact: 'smips/<sample>_smips_anchors.txt',
-  },
-  {
-    id: 'cassis',
-    name: 'CASSIS (cluster borders around anchor genes)',
-    step: 1,
-    stageName: 'Step 1: BGC Mining',
-    status: 'pending',
-    outputArtifact: 'cassis/<sample>_cassis_runs.json',
-  },
-  {
-    id: 'starfish',
-    name: 'starfish (candidate captains, one genome)',
-    step: 1,
-    stageName: 'Step 1: BGC Mining',
-    status: 'pending',
-    outputArtifact: 'starfish/funsuite_starfish_run.json',
-  },
-  {
-    id: 'icsbgc',
-    // Every anchor delimited by cassis.pl, or the anchor scan alone (T71); the server fills the
-    // card with the loci counted per boundary_method from <sample>_ics_summary.json.
-    name: 'icsBGC (PF05141 anchors; cassis.pl borders or anchor scan only)',
-    step: 1,
-    stageName: 'Step 1: BGC Mining',
-    status: 'pending',
-    outputArtifact: 'icsbgc/<sample>_ics_summary.json',
-  },
-  {
-    id: 'consensus',
-    name: 'FunSuite Consensus Merger (FunSuite heuristic)',
-    step: 1,
-    stageName: 'Step 1: BGC Mining',
-    status: 'pending',
-    outputArtifact: 'consolidated/fungi_bgc_consolidated.json',
-  },
-  {
-    id: 'bigscape',
-    name: 'BiG-SCAPE 2.0 (GCF Networks)',
-    step: 1,
-    stageName: 'Step 1: BGC Mining',
-    status: 'pending',
-    outputArtifact: 'bigscape/Network_Annotations_Full.tsv',
-  },
-  {
-    id: 'corefinder',
-    name: 'CoreFinder (ESM-2/RoBERTa)',
-    step: 1,
-    stageName: 'Step 1: BGC Mining',
-    status: 'pending',
-    outputArtifact: 'corefinder/corefinder_tokens.tsv',
-  },
-
-  // STEP 2
-  {
-    id: 'tractability',
-    name: 'Tractability Gate (FunSuite rule)',
-    step: 2,
-    stageName: 'Step 2: Structure Prediction',
-    status: 'pending',
-    outputArtifact: 'structures/tractability_audit.json',
-  },
-  {
-    id: 'stachelhaus_nn',
-    name: 'Stachelhaus-NN (A-domain code matcher, FunSuite heuristic)',
-    step: 2,
-    stageName: 'Step 2: Structure Prediction',
-    status: 'pending',
-    outputArtifact: 'structures/stachelhaus_nn_predictions.tsv',
-  },
-  {
-    id: 'ripp',
-    name: 'Fungal RiPP Precursor Hunter',
-    step: 2,
-    stageName: 'Step 2: Structure Prediction',
-    status: 'pending',
-    outputArtifact: 'structures/ripp_precursors.json',
-  },
-  {
-    id: 'raichu',
-    name: 'RAIChU Enzymatic Synthesis',
-    step: 2,
-    stageName: 'Step 2: Structure Prediction',
-    status: 'pending',
-    outputArtifact: 'structures/raichu/*.svg, step2_predictions.json',
-  },
-  {
-    id: 'bgcmap',
-    name: 'BGC-MAP Cross-Modal Match',
-    step: 2,
-    stageName: 'Step 2: Structure Prediction',
-    status: 'pending',
-    outputArtifact: 'structures/bgc_map_rankings.tsv',
-  },
-
-  // STEP 3
-  {
-    id: 'bgcmac',
-    name: 'BGC-MAC (Biosynthetic Ensemble)',
-    step: 3,
-    stageName: 'Step 3: Chemical Classification',
-    status: 'pending',
-    outputArtifact: 'classification/chemical_classification.tsv',
-  },
-  // CHAMOIS (T51) is opt-in (T101): its card reads "not requested" (bypassed) unless the launcher's
-  // box was ticked, so no card may claim it ran when it did not (T11). It runs locally: nothing is
-  // sent anywhere. Its artifact is the Step 3 report, which holds the `chamois` blocks.
-  {
-    id: 'chamois',
-    name: 'CHAMOIS (ChemOnt classes from the BGC genes, local; optional)',
-    step: 3,
-    stageName: 'Step 3: Chemical Classification',
-    status: 'pending',
-    outputArtifact: 'classification/step3_classification.json',
-  },
-
-  // STEP 4: PIKAChU (molecular weight from the predicted SMILES) and ADMET-AI (T40: the
-  // upstream admet_predict command per unique SMILES). Deep-PK (T91) is opt-in (T95): its card
-  // reads "not requested" (bypassed) unless the launcher's box was ticked, so no card may claim
-  // it ran when nothing was sent (T11). Its artifact is the Step 4 report, which holds the answers.
-  {
-    id: 'pikachu',
-    name: 'PIKAChU (molecular weight from SMILES)',
-    step: 4,
-    stageName: 'Step 4: Bioactivity & Properties',
-    status: 'pending',
-    outputArtifact: 'bioactivity/bioactivity_predictions.tsv',
-  },
-  {
-    id: 'admet_ai',
-    name: 'ADMET-AI (physicochemical & ADMET endpoints from SMILES)',
-    step: 4,
-    stageName: 'Step 4: Bioactivity & Properties',
-    status: 'pending',
-    outputArtifact: 'bioactivity/admet_ai/admet_ai_predictions.csv',
-  },
-  {
-    id: 'deeppk',
-    name: 'Deep-PK (pharmacokinetics & toxicity, external server; optional)',
-    step: 4,
-    stageName: 'Step 4: Bioactivity & Properties',
-    status: 'pending',
-    outputArtifact: 'bioactivity/step4_bioactivity.json',
-  },
-];
+// No list of tools lives in this page (T122). Before a job exists the cards come from the server's
+// own list (`GET /api/pipeline/tools`), the one a job is built from; once a job exists they are the
+// job's. The page can therefore neither name an output file no code writes nor drift from the
+// server's cards.
 
 // The opt-in tools (CHAMOIS, T101; Deep-PK, T95) and how the completion text names them.
 const OPTIONAL_TOOL_LABELS: Record<string, string> = {
@@ -232,9 +68,14 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
   });
 
   const [activeJob, setActiveJob] = useState<JobState | null>(null);
-  const [tools, setTools] = useState<ToolTelemetry[]>(() =>
-    DEFAULT_TOOLS.map((t) => ({ ...t, status: 'pending', duration: undefined, logSnippet: undefined }))
-  );
+  // The server's own list of cards and stages, read once (T122).
+  const [catalogue, setCatalogue] = useState<PipelineCatalogue | null>(null);
+  const [catalogueError, setCatalogueError] = useState<string | null>(null);
+  // The first answer about the job has arrived (cards are not worded before it), the server did not
+  // answer the last poll, and the server has no job of the id this tab remembers (a restart).
+  const [telemetryChecked, setTelemetryChecked] = useState<boolean>(false);
+  const [serverUnreachable, setServerUnreachable] = useState<boolean>(false);
+  const [unknownJob, setUnknownJob] = useState<boolean>(false);
   const [activeStepIndex, setActiveStepIndex] = useState<number>(1);
   const [progressPercent, setProgressPercent] = useState<number>(() => {
     const saved = sessionStorage.getItem('funsuite_active_job_progress');
@@ -257,6 +98,33 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
   const logOffsetRef = useRef<number>(0);
   const completedHandledRef = useRef<boolean>(false);
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  // `navigate` is a new function on every render of the app, and a silent load of the finished sample
+  // re-renders it: as a dependency of the polling effect it restarted the poll, which loaded the sample
+  // again, without end (thousands of /api/results requests, the stage the reader picked reset each time).
+  // The poll reads the current one through a ref instead (T122).
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
+  // The stage of the job the view last followed: the view moves with the job to its next stage and
+  // otherwise stays on the stage the reader picked (it used to be reset on every 1.5 s poll).
+  const lastJobStepRef = useRef<number | null>(null);
+
+  // The server's own list of cards and stages, read once: what the page shows before a job exists
+  // and the stage titles and descriptions while one runs.
+  useEffect(() => {
+    let isMounted = true;
+    getPipelineCatalogue()
+      .then((list) => {
+        if (isMounted) setCatalogue(list);
+      })
+      .catch((err: unknown) => {
+        if (isMounted) {
+          setCatalogueError(err instanceof Error ? err.message : "The server's tool list could not be read.");
+        }
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   // Poll Backend REST API for live job telemetry
   useEffect(() => {
@@ -266,6 +134,8 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
       try {
         const statusRes = await getPipelineStatus(activeJobId || undefined);
         if (!isMounted) return;
+        setTelemetryChecked(true);
+        setServerUnreachable(false);
 
         if (statusRes.job) {
           const job = statusRes.job;
@@ -276,13 +146,12 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
           }
           setJobStatus(job.status);
           sessionStorage.setItem('funsuite_active_job_status', job.status);
-          setActiveStepIndex(job.current_step || 1);
+          if (job.current_step !== lastJobStepRef.current) {
+            lastJobStepRef.current = job.current_step;
+            setActiveStepIndex(job.current_step || 1);
+          }
           setProgressPercent(job.progress_percent || 0);
           sessionStorage.setItem('funsuite_active_job_progress', String(job.progress_percent || 0));
-
-          if (job.tools && job.tools.length > 0) {
-            setTools(job.tools);
-          }
 
           // Fetch incremental logs
           const logsRes = await getPipelineLogs(job.id, logOffsetRef.current);
@@ -323,14 +192,30 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
               pollIntervalRef.current = null;
             }
           }
-        } else {
+        } else if (!activeJobId) {
           // If no job is active or running, redirect to home (page only shown during execution)
-          if (!activeJobId && isMounted) {
-            navigate('#/');
+          navigateRef.current('#/');
+        } else {
+          // This tab remembers a job the server does not have (it was restarted since): the page
+          // must not go on calling it "running", with the progress the tab remembers. It says so,
+          // and forgets the job.
+          setUnknownJob(true);
+          setJobStatus('idle');
+          setProgressPercent(0);
+          for (const key of ['funsuite_active_job_id', 'funsuite_active_job_status', 'funsuite_active_job_progress']) {
+            sessionStorage.removeItem(key);
+          }
+          if (pollIntervalRef.current) {
+            clearInterval(pollIntervalRef.current);
+            pollIntervalRef.current = null;
           }
         }
       } catch {
-        // Backend not serving a live job
+        // The server did not answer: the page says so while it has no job state to show.
+        if (isMounted) {
+          setTelemetryChecked(true);
+          setServerUnreachable(true);
+        }
       }
     };
 
@@ -344,7 +229,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
         pollIntervalRef.current = null;
       }
     };
-  }, [activeJobId, loadSampleById, navigate]);
+  }, [activeJobId, loadSampleById]);
 
   // Autoscroll terminal
   useEffect(() => {
@@ -400,41 +285,24 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
     navigate('#/dashboard');
   };
 
-  const stepMeta = [
-    {
-      step: 1,
-      title: 'BGC Mining & Mobilome',
-      badge: 'Step 1',
-      tools: 'antiSMASH 8, f-BGM, FunBGCeX, icsbgc (PF05141 anchor scan, cassis.pl borders), FunSuite Consensus Merger (heuristic), MIBiG DIAMOND search (KnownClusterBlast scoring), BiG-SCAPE 2, CoreFinder (optional), starfish (optional: candidate captains in one genome, no element boundaries), SMIPS (optional: InterProScan domains, server install or uploaded TSV), CASSIS (optional: cassis.pl per anchor gene, from SMIPS or given IDs)',
-      color: 'cyan',
-    },
-    {
-      step: 2,
-      title: 'Chemical Structure Prediction',
-      badge: 'Step 2',
-      tools: 'Tractability Gate, Stachelhaus-NN code matcher, RiPP Hunter, RAIChU Enzymatic Synthesis, BGC-MAP',
-      color: 'emerald',
-    },
-    {
-      step: 3,
-      title: 'Chemical Classification',
-      badge: 'Step 3',
-      tools: 'BGC-MAC Multi-Attention Ensemble, MIBiG-hit class, FunSuite rule-based class, CHAMOIS (optional, local: ChemOnt classes from the BGC genes)',
-      color: 'purple',
-    },
-    {
-      step: 4,
-      title: 'Bioactivity & Properties',
-      badge: 'Step 4',
-      tools: 'ADMET-AI physicochemical & ADMET profile, PIKAChU molecular weight, Deep-PK (optional, external server); no bioactivity-propensity predictor is wired',
-      color: 'amber',
-    },
-  ];
+  // The cards: the job's own once the server has a job, else the server's list of cards, none of
+  // them started (T122). The stages, their titles and descriptions come from the same list.
+  const hasJob = activeJob !== null;
+  const jobStep = activeJob?.current_step ?? 1;
+  const cards: ToolTelemetry[] =
+    activeJob && activeJob.tools.length > 0
+      ? activeJob.tools
+      : (catalogue?.tools ?? []).map((tool) => ({ ...tool, status: 'pending' as const }));
+  const cardContext = { hasJob, jobStatus, currentStep: jobStep };
+  const steps = catalogue?.steps ?? [];
+  const activeStepInfo = steps.find((s) => s.step === activeStepIndex);
+  const stepTime = (step: number): string | undefined => activeJob?.step_durations?.[String(step)];
+  const resultsDir = activeJob ? sampleResultsDir(activeJob.output_dir, activeJob.sample_name) : null;
 
-  const currentStepTools = tools.filter((t) => t.step === activeStepIndex);
+  const currentStepTools = cards.filter((t) => t.step === activeStepIndex);
   // The opt-in tools the job asked for and that completed are named in the completion text; a tool that
   // did not run is never implied by the fixed sentence above it.
-  const optionalToolsRan = tools
+  const optionalToolsRan = cards
     .filter((t) => t.id in OPTIONAL_TOOL_LABELS && t.status === 'completed')
     .map((t) => OPTIONAL_TOOL_LABELS[t.id]);
   const sampleDisplayName = activeJob?.sample_name || activeSampleName;
@@ -727,110 +595,188 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
         </div>
       </div>
 
-      {/* 4 STAGE STEPPER BUTTONS */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        {stepMeta.map((s) => {
-          const isCurrent = activeStepIndex === s.step;
-          const isPassed = activeStepIndex > s.step || jobStatus === 'completed';
-
-          return (
-            <button
-              type="button"
-              key={s.step}
-              onClick={() => setActiveStepIndex(s.step)}
-              className={`text-left p-4 rounded-2xl border transition-all cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden ${
-                isCurrent
-                  ? 'bg-white dark:bg-dark-850 border-cyan-500 shadow-md shadow-cyan-500/10'
-                  : isPassed
-                  ? 'bg-white dark:bg-dark-900/80 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
-                  : 'bg-slate-50 dark:bg-dark-950/60 border-slate-200 dark:border-slate-900 opacity-60'
-              }`}
-            >
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-caption font-mono font-bold uppercase px-2 py-0.5 rounded-md bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-800 text-slate-700 dark:text-slate-300">
-                  {s.badge}
-                </span>
-                {isPassed ? (
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-                ) : isCurrent ? (
-                  <Loader2 className="w-4 h-4 text-cyan-600 dark:text-cyan-400 animate-spin" aria-hidden="true" />
-                ) : (
-                  <Clock className="w-4 h-4 text-slate-500 dark:text-slate-400" aria-hidden="true" />
-                )}
-              </div>
-              <div className="text-xs font-bold text-slate-900 dark:text-white">{s.title}</div>
-              <div className="text-caption text-slate-600 dark:text-slate-400 truncate mt-1">{s.tools}</div>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* ACTIVE STAGE TOOL MATRIX */}
-      <div className="bg-white dark:bg-dark-900/80 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 space-y-4 shadow-xl">
-        <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
-          <div className="flex items-center gap-2">
-            <Layers className="w-4 h-4 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-              {stepMeta.find((s) => s.step === activeStepIndex)?.title} &bull; Individual Tool Telemetry
-            </h3>
-          </div>
-          <span className="text-xs text-slate-600 dark:text-slate-400 font-mono">
-            {currentStepTools.length} tool(s) registered
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-          {currentStepTools.map((tool) => (
-            <div
-              key={tool.id}
-              className={`p-3.5 rounded-xl border transition-all ${
-                tool.status === 'completed'
-                  ? 'bg-emerald-50/40 dark:bg-dark-950 border-emerald-200 dark:border-emerald-900/60'
-                  : tool.status === 'running'
-                  ? 'bg-cyan-50/60 dark:bg-cyan-950/20 border-cyan-400 dark:border-cyan-500/60 animate-pulse'
-                  : tool.status === 'failed'
-                  ? 'bg-rose-50 dark:bg-rose-950/30 border-rose-400 dark:border-rose-700'
-                  : 'bg-slate-50 dark:bg-dark-950/40 border-slate-200 dark:border-slate-800'
-              }`}
-            >
-              <div className="flex items-center justify-between mb-1.5">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-slate-900 dark:text-slate-100">{tool.name}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  {tool.duration && (
-                    <span className="text-caption font-mono text-slate-600 dark:text-slate-500">{tool.duration}</span>
-                  )}
-                  <span
-                    className={`px-2 py-0.5 rounded-md text-caption font-mono font-bold uppercase ${
-                      tool.status === 'completed'
-                        ? 'bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-950 dark:text-emerald-400 dark:border-emerald-800'
-                        : tool.status === 'running'
-                        ? 'bg-cyan-100 text-cyan-800 border border-cyan-300 dark:bg-cyan-950 dark:text-cyan-400 dark:border-cyan-800'
-                        : tool.status === 'failed'
-                        ? 'bg-rose-100 text-rose-900 border border-rose-400 dark:bg-rose-950 dark:text-rose-300 dark:border-rose-700'
-                        : 'bg-slate-100 text-slate-700 border border-slate-200 dark:bg-dark-900 dark:text-slate-400 dark:border-slate-800'
-                    }`}
-                  >
-                    {tool.status}
-                  </span>
-                </div>
-              </div>
-
-              <div
-                className={`text-caption font-mono leading-relaxed break-words ${
-                  tool.status === 'failed'
-                    ? 'text-rose-800 dark:text-rose-300 font-semibold'
-                    : 'text-slate-600 dark:text-slate-400'
-                }`}
-                role={tool.status === 'failed' ? 'alert' : undefined}
-              >
-                {tool.logSnippet || tool.outputArtifact || 'Awaiting stage execution trigger.'}
-              </div>
+      {/* A job this tab remembers and the server does not have (a restart): said, not shown as running */}
+      {unknownJob && (
+        <div
+          role="status"
+          className="p-5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border-2 border-amber-500 dark:border-amber-500/50 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-md shadow-amber-500/10"
+        >
+          <div className="flex items-start gap-3.5 min-w-0">
+            <div className="w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 bg-amber-100 dark:bg-amber-500/20 border-amber-400 dark:border-amber-500/40 text-amber-800 dark:text-amber-300">
+              <AlertCircle className="w-5 h-5" aria-hidden="true" />
             </div>
-          ))}
+            <div className="min-w-0">
+              <h3 className="text-sm font-bold text-amber-900 dark:text-amber-200">The server has no record of this job</h3>
+              <p className="text-xs text-slate-700 dark:text-slate-300 mt-0.5 break-words [overflow-wrap:anywhere]">
+                Job {activeJobId} is not on the server any more (it was probably restarted since), so nothing is shown as
+                running. A finished run stays listed under Completed Runs on the Home page.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2.5 shrink-0">
+            {sampleDisplayName && (
+              <button
+                type="button"
+                onClick={handleViewResults}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 dark:bg-dark-800 dark:hover:bg-dark-750 dark:text-slate-200 dark:hover:text-white border border-slate-300 dark:border-slate-700 text-xs font-bold transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
+              >
+                <span>Open results of {sampleDisplayName}</span>
+                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
         </div>
-      </div>
+      )}
+
+      {!catalogue ? (
+        <div
+          role={catalogueError ? 'alert' : 'status'}
+          className={`p-5 rounded-2xl border-2 text-xs break-words [overflow-wrap:anywhere] ${
+            catalogueError
+              ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-400 dark:border-rose-500/50 text-rose-900 dark:text-rose-200'
+              : 'bg-slate-50 dark:bg-dark-950/60 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
+          }`}
+        >
+          {catalogueError
+            ? `The list of pipeline stages could not be read from the server: ${catalogueError}`
+            : 'Reading the list of pipeline stages from the server...'}
+        </div>
+      ) : (
+        <>
+          {/* 4 STAGE STEPPER BUTTONS */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {steps.map((s) => {
+              const isViewed = activeStepIndex === s.step;
+              const isPassed = jobStep > s.step || jobStatus === 'completed';
+              const isRunning = hasJob && jobStatus === 'running' && jobStep === s.step;
+              const isStopped = hasJob && (jobStatus === 'failed' || jobStatus === 'cancelled') && jobStep === s.step;
+              const took = stepTime(s.step);
+
+              return (
+                <button
+                  type="button"
+                  key={s.step}
+                  onClick={() => setActiveStepIndex(s.step)}
+                  aria-pressed={isViewed}
+                  className={`text-left p-4 rounded-2xl border transition-all cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden ${
+                    isViewed
+                      ? 'bg-white dark:bg-dark-850 border-cyan-500 shadow-md shadow-cyan-500/10'
+                      : isPassed
+                      ? 'bg-white dark:bg-dark-900/80 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                      : 'bg-slate-50 dark:bg-dark-950/60 border-slate-200 dark:border-slate-900 opacity-60'
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-caption font-mono font-bold uppercase px-2 py-0.5 rounded-md bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-800 text-slate-700 dark:text-slate-300">
+                      {s.badge}
+                    </span>
+                    {isPassed ? (
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                    ) : isRunning ? (
+                      <Loader2 className="w-4 h-4 text-cyan-600 dark:text-cyan-400 animate-spin" aria-hidden="true" />
+                    ) : isStopped ? (
+                      <AlertCircle className="w-4 h-4 text-rose-700 dark:text-rose-400" aria-hidden="true" />
+                    ) : (
+                      <Clock className="w-4 h-4 text-slate-500 dark:text-slate-400" aria-hidden="true" />
+                    )}
+                  </div>
+                  <div className="text-xs font-bold text-slate-900 dark:text-white">{s.title}</div>
+                  <div className="text-caption text-slate-600 dark:text-slate-400 truncate mt-1">{stepSummary(s, cards)}</div>
+                  {took && (
+                    <div className="text-caption font-mono text-slate-700 dark:text-slate-300 mt-1">Stage time {took}</div>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* ACTIVE STAGE TOOL MATRIX */}
+          <div className="bg-white dark:bg-dark-900/80 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 space-y-4 shadow-xl">
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-slate-200 dark:border-slate-800 pb-3">
+              <div className="flex items-center gap-2">
+                <Layers className="w-4 h-4 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  {activeStepInfo?.title} &bull; Individual Tool Telemetry
+                </h3>
+              </div>
+              <span className="text-xs text-slate-600 dark:text-slate-400 font-mono">
+                {currentStepTools.length} tool(s) registered
+                {stepTime(activeStepIndex) ? ` \u00b7 stage time ${stepTime(activeStepIndex)}` : ''}
+              </span>
+            </div>
+
+            {!telemetryChecked ? (
+              <p role="status" className="text-xs text-slate-700 dark:text-slate-300">
+                Reading the job from the server...
+              </p>
+            ) : serverUnreachable && !hasJob ? (
+              <p role="alert" className="text-xs font-semibold text-rose-800 dark:text-rose-300">
+                The server did not answer, so the state of the job is not known. The cards appear when it does.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                {currentStepTools.map((tool) => {
+                  const output = artifactLabel(tool.outputArtifact, resultsDir);
+                  return (
+                    <div
+                      key={tool.id}
+                      className={`p-3.5 rounded-xl border transition-all ${
+                        tool.status === 'completed'
+                          ? 'bg-emerald-50/40 dark:bg-dark-950 border-emerald-200 dark:border-emerald-900/60'
+                          : tool.status === 'running'
+                          ? 'bg-cyan-50/60 dark:bg-cyan-950/20 border-cyan-400 dark:border-cyan-500/60 animate-pulse'
+                          : tool.status === 'failed'
+                          ? 'bg-rose-50 dark:bg-rose-950/30 border-rose-400 dark:border-rose-700'
+                          : 'bg-slate-50 dark:bg-dark-950/40 border-slate-200 dark:border-slate-800'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="text-xs font-bold text-slate-900 dark:text-slate-100 break-words [overflow-wrap:anywhere]">{tool.name}</span>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {tool.duration && (
+                            <span className="text-caption font-mono text-slate-700 dark:text-slate-400">{tool.duration}</span>
+                          )}
+                          <span
+                            className={`px-2 py-0.5 rounded-md text-caption font-mono font-bold uppercase ${
+                              tool.status === 'completed'
+                                ? 'bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-950 dark:text-emerald-400 dark:border-emerald-800'
+                                : tool.status === 'running'
+                                ? 'bg-cyan-100 text-cyan-800 border border-cyan-300 dark:bg-cyan-950 dark:text-cyan-400 dark:border-cyan-800'
+                                : tool.status === 'failed'
+                                ? 'bg-rose-100 text-rose-900 border border-rose-400 dark:bg-rose-950 dark:text-rose-300 dark:border-rose-700'
+                                : 'bg-slate-100 text-slate-700 border border-slate-200 dark:bg-dark-900 dark:text-slate-400 dark:border-slate-800'
+                            }`}
+                          >
+                            {cardStatusLabel(tool, cardContext)}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div
+                        className={`text-caption font-mono leading-relaxed break-words [overflow-wrap:anywhere] ${
+                          tool.status === 'failed'
+                            ? 'text-rose-800 dark:text-rose-300 font-semibold'
+                            : 'text-slate-600 dark:text-slate-400'
+                        }`}
+                        role={tool.status === 'failed' ? 'alert' : undefined}
+                      >
+                        {cardDetail(tool, cardContext)}
+                      </div>
+                      {output && (
+                        <div className="mt-1.5 text-caption font-mono leading-relaxed text-slate-700 dark:text-slate-300 break-words [overflow-wrap:anywhere]">
+                          <span className="font-bold">Output:</span> {output}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </>
+      )}
 
       {/* LIVE STREAMING TERMINAL CONSOLE */}
       <div className="bg-slate-950 border border-slate-800 rounded-3xl overflow-hidden shadow-2xl">

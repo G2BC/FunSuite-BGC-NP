@@ -3,6 +3,7 @@ import { ConsolidatedSampleReport, ConsolidatedBGC } from '../types/bgc';
 import { mibigHitScore } from '../utils/mibigScore';
 import { knownClusterHit } from '../utils/novelty';
 import { responseErrorMessage } from '../services/api';
+import { withServedSample } from '../utils/sampleKey';
 
 /** A processed sample the server lists; `unreadable` is set when its consolidated JSON cannot be read (T116). */
 export interface AvailableSample {
@@ -176,29 +177,16 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
 
       setReport(loadedData);
-      const sName = loadedData.sample_id || targetId;
-      const speciesName =
-        loadedData.species ||
-        loadedData.organism ||
-        (loadedData.metadata?.organism as string) ||
-        (loadedData.metadata?.species as string) ||
-        '';
-      const strainName = loadedData.strain || (loadedData.metadata?.strain as string) || '';
-      setActiveSampleName(sName);
+      // The key of the open sample is the results directory the server answered for (`targetId`),
+      // never the report's own `sample_id`, which differs for a copied or renamed results directory:
+      // a reload would then ask for a directory that does not exist (T122, utils/sampleKey.ts).
+      setActiveSampleName(targetId);
       setSelectedBgcId(loadedData.bgcs[0]?.consolidated_id || null);
-      sessionStorage.setItem('funsuite_active_sample', sName);
-      sessionStorage.setItem('funsuite_active_sample_name', sName);
+      sessionStorage.setItem('funsuite_active_sample', targetId);
+      sessionStorage.setItem('funsuite_active_sample_name', targetId);
 
       // Keep available samples in sync
-      setAvailableSamples((prev) => {
-        if (prev.some((s) => s.id === sName)) {
-          // It loaded, so it is readable now: drop a stale unreadable mark.
-          return prev.map((s) =>
-            s.id === sName ? { id: s.id, name: s.name, organism: speciesName, strain: strainName, isReal: s.isReal } : s
-          );
-        }
-        return [{ id: sName, name: sName, organism: speciesName, strain: strainName, isReal: true }, ...prev];
-      });
+      setAvailableSamples((prev) => withServedSample(prev, targetId, loadedData));
     } catch (err: unknown) {
       console.warn('Dataset fetch failed:', err);
       clearActiveSample();
