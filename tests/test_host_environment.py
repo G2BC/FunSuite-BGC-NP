@@ -2,9 +2,10 @@
 
 ``conftest.py`` (``_no_host_tool_envs``) removes every ``FUNSUITE_*`` variable and the few
 unprefixed names of ``UNPREFIXED_HOST_VARIABLES`` before each test outside the integration tier.
-Since T99 a wrong ``FUNSUITE_PFAM_PATH`` / ``PFAM_PATH`` / ``FUNSUITE_BIGSCAPE_MIBIG`` is a hard
-failure, and every asset root (T89, T73) is strict too, so a variable exported in a developer's
-shell would otherwise break tests that assert the fresh-checkout behaviour.
+Since T99 a wrong ``FUNSUITE_PFAM_PATH`` / ``PFAM_PATH`` / ``FUNSUITE_BIGSCAPE_REFERENCE_DIR`` is a
+hard failure, since T130 so is ``FUNSUITE_BIGSCAPE_MIBIG`` (the retired name of the last one, refused
+whatever it holds), and every asset root (T89, T73) is strict too, so a variable exported in a
+developer's shell would otherwise break tests that assert the fresh-checkout behaviour.
 
 These tests pin that policy: a test starts without any host variable, the clearing does not depend
 on a list for the ``FUNSUITE_`` names, and a variable the package starts reading later that the
@@ -112,9 +113,9 @@ def test_the_clearing_needs_no_list_for_funsuite_variables(clear_host_variables,
     """A ``FUNSUITE_*`` name nobody has written yet is cleared too; other variables are left alone."""
     hostile_names = [
         "FUNSUITE_A_FUTURE_ASSET_DIR",  # a variable added by a later card
-        "FUNSUITE_BIGSCAPE_REFERENCE_DIR",  # a rename the board announces
+        "FUNSUITE_BIGSCAPE_REFERENCE_DIR",  # T130's name
         "FUNSUITE_PFAM_PATH",
-        "FUNSUITE_BIGSCAPE_MIBIG",
+        "FUNSUITE_BIGSCAPE_MIBIG",  # T130's retired name: a host that still exports it must not trip the refusal
         "FUNSUITE_MIBIG_DIR",
         "FUNSUITE_STARFISH_DIR",
         "FUNSUITE_CHAMOIS_ENV",
@@ -136,15 +137,18 @@ def test_the_clearing_needs_no_list_for_funsuite_variables(clear_host_variables,
 
 def test_hostile_values_change_no_lookup_once_cleared(clear_host_variables, tmp_path, monkeypatch):
     """T99's strict lookups see a fresh checkout, not the value a shell exports."""
-    from funsuite_bgc_np.bigscape import find_bigscape_mibig_ref, find_pfam_database
+    from funsuite_bgc_np.bigscape import RetiredVariableError, find_bigscape_reference_dir, find_pfam_database
 
     monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
-    for name in ("FUNSUITE_PFAM_PATH", "PFAM_PATH", "FUNSUITE_BIGSCAPE_MIBIG", "FUNSUITE_BIGSCAPE_ENV"):
+    for name in ("FUNSUITE_PFAM_PATH", "PFAM_PATH", "FUNSUITE_BIGSCAPE_REFERENCE_DIR", "FUNSUITE_BIGSCAPE_ENV"):
         monkeypatch.setenv(name, HOSTILE)
     with pytest.raises(FileNotFoundError, match="named by FUNSUITE_PFAM_PATH"):
         find_pfam_database()  # what the host's value would do without the clearing
-    with pytest.raises(FileNotFoundError, match="named by FUNSUITE_BIGSCAPE_MIBIG"):
-        find_bigscape_mibig_ref()
+    with pytest.raises(FileNotFoundError, match="named by FUNSUITE_BIGSCAPE_REFERENCE_DIR"):
+        find_bigscape_reference_dir()
+    monkeypatch.setenv("FUNSUITE_BIGSCAPE_MIBIG", HOSTILE)
+    with pytest.raises(RetiredVariableError, match="FUNSUITE_BIGSCAPE_MIBIG is no longer read"):
+        find_bigscape_reference_dir()  # a host that still exports the old name, without the clearing
 
     clear_host_variables(monkeypatch)
     monkeypatch.setenv("FUNSUITE_ANTISMASH_DIR", str(tmp_path / "no-antismash-databases"))  # no default Pfam either
@@ -152,18 +156,18 @@ def test_hostile_values_change_no_lookup_once_cleared(clear_host_variables, tmp_
     with pytest.raises(FileNotFoundError, match="not found on local disk") as pfam_error:
         find_pfam_database()
     assert HOSTILE not in str(pfam_error.value)
-    assert find_bigscape_mibig_ref() is None
+    assert find_bigscape_reference_dir() is None
 
 
 def test_every_variable_of_the_package_carries_the_prefix_the_clearing_uses():
     """The generic clearing keys on the prefix: a tool env, an asset root and the two BiG-SCAPE
     paths must all have it (the unprefixed exceptions are the tuple in ``conftest.py``)."""
-    from funsuite_bgc_np.bigscape import MIBIG_REF_VARIABLE
+    from funsuite_bgc_np.bigscape import REFERENCE_DIR_VARIABLE, RETIRED_REFERENCE_VARIABLE
     from funsuite_bgc_np.setup_envs import TOOL_ENVS
     from funsuite_bgc_np.tool_assets import asset_dir_variable
 
     prefixed = [spec.variable for spec in TOOL_ENVS.values() if spec.variable]
-    prefixed += [asset_dir_variable("any_tool"), MIBIG_REF_VARIABLE]
+    prefixed += [asset_dir_variable("any_tool"), REFERENCE_DIR_VARIABLE, RETIRED_REFERENCE_VARIABLE]
     assert [name for name in prefixed if not name.startswith("FUNSUITE_")] == []
 
 
