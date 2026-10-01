@@ -101,7 +101,7 @@ version must do (the repository is the source of the unmodified version only).
 | KnownClusterBlast scoring port in `mibig_blast.py` | AGPL-3.0-or-later (antiSMASH 8.0.4) | **B1**: AGPL-3.0-or-later covers it; notice added (T65 stage 2) |
 | `classify_smips_anchor` in `cassis.py` | GPL-3.0-or-later (smips.pl `cfbd7fc`) | **B2**: stays GPL-3.0-or-later inside the AGPL work (section 13); notice added |
 | `workflow/containers/starfish.def` | AGPL-3.0-or-later (starfish `37a0544`) | **B3**: AGPL-3.0-or-later covers it; notice added |
-| One loop of `bgc_mac_map.py` (`generate_embedding`'s ESM-2 loop, "mirrored line by line") | EvoCatalysis/BGC_annotation `d611981`: **no licence** (no LICENSE file; GitHub API `license: null`) | not copyleft, but a few lines of all-rights-reserved code inside an AGPL file: listed in `NOTICE`; rewrite them or ask the authors (follow-up, T132) |
+| ~~One loop of `bgc_mac_map.py` (a line-by-line copy of the ESM-2 loop of `generate_embedding`)~~ | EvoCatalysis/BGC_annotation `d611981`: **no licence** (no LICENSE file; GitHub API `license: null`) | **removed in T132 (decision 24)**: `bgc_mac_map.py` now calls upstream's own `data_preparation.esm2_emb_cal.generate_embedding` (imported from the clone in the `funsuite-bgc-mac-map` environment) and only decides which proteins go into which call, so no FunSuite file reproduces an upstream function; the licence request to its authors is drafted in section 7 |
 | Formats, file layouts and command lines described in docstrings, README and parsers (with upstream line references) | facts about the upstream programs, not copies of their code | no issue |
 | Starfish tutorial command lines quoted in `README.md` and `starfish.py` | starfish wiki (AGPL repository) | a few command lines; de minimis |
 | `src/funsuite_bgc_np/data/starfish/*` (7 files + README) | AGPL-3.0-or-later | **removed in T65** |
@@ -136,7 +136,7 @@ FunSuite's code runs in the root env and in every tool env that installs the fun
 | --- | --- | --- | --- |
 | root `funsuite-bgc-np` (`environment.yml`) | CLI, consolidation, web server, setup, Steps 3-4 clients | biopython 1.81; pyhmmer 0.12.3; pydantic 2.13; numpy; pandas; PyYAML; rdkit 2026.3.6 (ClassyFire, Deep-PK InChIKeys); pikachu-chem 1.1.6 (Step 4 properties); huggingface_hub (CoreFinder setup only); Snakemake 9.27 runs the Snakefile's `onstart` | Biopython License Agreement (`LICENSE.rst` at `biopython-181`); pyhmmer MIT AND BSD-3-Clause AND BSD-2-Clause; pydantic MIT; numpy / pandas / rdkit BSD-3-Clause; PyYAML MIT; pikachu MIT (`LICENSE.txt` since 2022-01, before 1.1.6); huggingface_hub Apache-2.0; Snakemake MIT (all from the env's metadata) |
 | `funsuite-raichu` (Step 2, T87) | `step2_structure_predictor`, `ripp` | raichu 1.0.2, pikachu-chem, matplotlib; with `--engine maspr` also MASPR's `substrate_smiles.py` (loaded with `importlib` from `third_party/maspr`) | RAIChU MIT (`LICENSE.txt` since 2022-11, before 1.0.2 of 2024-04); matplotlib PSF-based; **MASPR: no licence** |
-| `funsuite-bgc-mac-map` (Steps 2-3, T85) | `bgc_mac_map`, `bgc_mac_map_driver` | EvoCatalysis/BGC_annotation modules (`data_preparation`, `experiment`, `model`); torch 2.13; fair-esm 2.0.0; hydra-core; omegaconf; rdkit; tensorboard; scikit-learn; gradnorm-pytorch | **BGC_annotation: no licence**; torch BSD-3-Clause (plus bundled permissive licences); fair-esm MIT; hydra-core MIT; omegaconf BSD-3-Clause; tensorboard Apache-2.0; gradnorm-pytorch MIT (PyPI) |
+| `funsuite-bgc-mac-map` (Steps 2-3, T85) | `bgc_mac_map`, `bgc_mac_map_driver` | EvoCatalysis/BGC_annotation modules (`data_preparation`, including `esm2_emb_cal.generate_embedding` since T132, `experiment`, `model`); torch 2.13; fair-esm 2.0.0; hydra-core; omegaconf; rdkit; tensorboard; scikit-learn; gradnorm-pytorch | **BGC_annotation: no licence**; torch BSD-3-Clause (plus bundled permissive licences); fair-esm MIT; hydra-core MIT; omegaconf BSD-3-Clause; tensorboard Apache-2.0; gradnorm-pytorch MIT (PyPI) |
 | `funsuite-corefinder` | `corefinder_driver` | HUST-NingKang-Lab/BGC-Finder `main.py` (commit `873bd12`), transformers 4.41.2, tokenizers, torch | **BGC-Finder code: no licence**; transformers / tokenizers / safetensors Apache-2.0 |
 | `funsuite-funbgcex` | `funbgcex_launcher` | funbgcex 1.0.1 (and TensorFlow 2.21.0 through it) | FunBGCeX MIT (PyPI, `LICENSE` in the repository); TensorFlow Apache-2.0 |
 | `funsuite-antismash` | `mining` wrappers (antiSMASH itself is a subprocess) | **nrpys 0.1.1** in `check_nrpys_import` | **AGPL-3.0-or-later (B4: compatible; nothing to add)** |
@@ -233,9 +233,10 @@ git-ignored and not in the sdist or wheel.
 - **No licence declared** (all rights reserved by default): MASPR (runtime and the Stachelhaus-NN
   table), EvoCatalysis/BGC_annotation, the BGC-Finder code, Fungal_ICSBGCs' `pfam_biosynthetic.txt`.
   FunSuite ships none of them; `funsuite setup` downloads them for the user from the authors'
-  public repositories, and FunSuite imports three of them in-process (section 3.2) and mirrors one
-  loop of BGC_annotation in `bgc_mac_map.py`. Asking the authors for a licence would remove the
-  doubt.
+  public repositories, and FunSuite imports three of them in-process (section 3.2). Since T132 it
+  no longer mirrors any of their code (the loop of BGC_annotation's `generate_embedding` that
+  `bgc_mac_map.py` copied is gone: upstream's function is called). Asking the authors for a licence
+  would remove the doubt: the four requests are drafted in section 7 and not yet sent.
 - **Keep upstream notices** when redistributing any environment or container image built from
   `workflow/envs/` or `workflow/containers/` (AGPL/GPL tools inside: antiSMASH, BiG-SCAPE,
   starfish, DIAMOND, CASSIS/SMIPS, CHAMOIS, metaeuk, ...). FunSuite does not publish such images.
@@ -292,7 +293,7 @@ tensorboard, tensorflow, transformers 4.41.2, tokenizers and safetensors (Apache
 (MPL-2.0 AND MIT, file-level). The only copyleft imports are nrpys 0.1.1 (AGPL-3.0-or-later, B4)
 and, for the antiSMASH wrappers, nothing else. The unlicensed code imported in-process (MASPR,
 BGC_annotation, BGC-Finder) is not made usable by the choice of AGPL; `NOTICE` lists it and the
-follow-up (card T132).
+follow-up (card T132, section 7).
 
 Packaging: `python -m build`-equivalent builds (`uv build`) of the sdist and wheel with hatchling
 1.27.0 and with the newest release put `License-Expression: AGPL-3.0-or-later` and both
@@ -303,3 +304,191 @@ needs no `include` entry for the two files (`license-files` pulls them in); it d
 `docs/third_party_licenses.md`, which `NOTICE` refers to. The `License :: OSI Approved :: GNU
 Affero General Public License v3 or later (AGPLv3+)` classifier built beside the expression, but
 PEP 639 deprecates it there and lets a build tool refuse it, so only the expression is declared.
+
+## 7. Licence requests to the four unlicensed upstreams (T132, decision 24): drafted 2026-10-01, NOT sent
+
+**Nothing in this section was sent, posted or e-mailed by the run that drafted it, and no
+service was contacted on anyone's behalf: the maintainer decides whether to send each text, in
+what form, and from which account.** Why they are needed: section 3 found four upstream repositories
+whose pinned commits hold no LICENSE or COPYING file and whose GitHub API `license` is `null` (read
+again on 2026-10-01: all four still `null`, issues enabled on all four). Under default copyright law
+that grants no right to copy, modify or redistribute them; this is the project's reading, not legal
+advice. FunSuite ships none of their files: `funsuite setup` clones each repository (or downloads one
+file) from its authors' public site at a pinned commit, for the user, and the user's machine runs
+it. What changed with T132: the one place where FunSuite itself reproduced an upstream function
+(`bgc_mac_map.py`'s mirror of the embedding loop of `generate_embedding`) is gone, so what is left
+is running and importing the upstream code unchanged, which a licence or a written permission would
+settle.
+
+**Record (fill in as each request is sent and answered; the same table is summarised in `NOTICE`):**
+
+| Repository | Pinned commit | Drafted | Sent (date, by whom, where) | Answer (date, licence or permission, link) | Result |
+| --- | --- | --- | --- | --- | --- |
+| EvoCatalysis/BGC_annotation | `d611981` | 2026-10-01 | not sent | none | in-process imports stay |
+| abhinadduri/MASPR | `bf975f7` | 2026-10-01 | not sent | none | in-process import and data table stay |
+| HUST-NingKang-Lab/BGC-Finder | `873bd12` | 2026-10-01 | not sent | none | in-process import stays |
+| gnick18/Fungal_ICSBGCs | `dd5d13e` | 2026-10-01 | not sent | none | one downloaded data file stays |
+
+**What is asked, the same for the four.** A licence file in the repository, or a written
+permission, covering the use below. Any of these would do: a permissive licence (MIT, BSD-3-Clause,
+Apache-2.0) or a copyleft licence compatible with AGPL-3.0-or-later (GPL-3.0-or-later,
+AGPL-3.0-or-later); for a data file, CC0 1.0 or CC BY 4.0. If a licence is not possible, an e-mail
+or an issue reply that says FunSuite users may clone the code at the pinned commit and run or
+import it unchanged (nothing is redistributed by FunSuite) is enough to record in `NOTICE`.
+FunSuite's own licence is AGPL-3.0-or-later (board decision 13); it keeps each upstream's copyright
+and cites each paper. Nothing is asked about endorsement, and no change to the upstream code.
+
+**What to do with the answers.** Record the date sent and the date and wording of each answer in
+the table above and in the same lines of `NOTICE`; a granted licence moves the repository from
+`NOTICE` section 4 to its licence section and from "no licence" to the licence in sections 3.2 and
+3.4. A refusal, or no answer, changes nothing in the code today (decision 24: the remaining
+in-process imports stay until a licence arrives); what to do with a refusal (a subprocess-only
+integration, or dropping the tool) is a new decision for the board.
+
+**How to reach each maintainer.** All four repositories have GitHub issues enabled. Open an issue on
+the repository (the texts below are written as issues). An e-mail address is not given here
+because none of them is recorded in this repository, and none was looked up or invented: if an
+e-mail is preferred, it has to come from the place named in each draft's "Contact" line. Replace
+`<FunSuite repository URL>` and `<name>` before sending.
+
+### 7.1 EvoCatalysis/BGC_annotation (BGC-MAC and BGC-MAP)
+
+Contact: the issue tracker, https://github.com/EvoCatalysis/BGC_annotation/issues . The repository
+has no contact address; one would have to come from the corresponding-author line of the paper
+(Lu et al., *J. Chem. Inf. Model.*, DOI 10.1021/acs.jcim.5c02082) or from the creators of the
+Zenodo records (10.5281/zenodo.20688675 for the weights).
+
+```text
+Title: Licence for BGC_annotation (BGC-MAC / BGC-MAP): may FunSuite users run it?
+
+Hello, and thank you for BGC-MAC and BGC-MAP (Lu et al., J. Chem. Inf. Model., DOI
+10.1021/acs.jcim.5c02082).
+
+I maintain FunSuite-BGC-NP (<FunSuite repository URL>), an open-source pipeline (AGPL-3.0-or-later)
+that mines fungal biosynthetic gene clusters and predicts their products. BGC-MAC (cluster class)
+and BGC-MAP (match of a predicted structure to a cluster) are default steps of it.
+
+This repository has no LICENSE file (commit d611981, the GitHub API reports no licence), so by
+default no right to use, copy or redistribute it is granted. What FunSuite does with it:
+- FunSuite does not ship or copy any file of this repository. `funsuite setup` clones it at commit
+  d611981 into the user's own machine and downloads the checkpoints from Zenodo
+  (10.5281/zenodo.20688675, CC BY 4.0), with an md5 check.
+- At run time one process in a dedicated conda environment imports your data_preparation
+  (BGC, BGCdataset, esm2_emb_cal.generate_embedding), experiment (dataloaders, ensemble_utils,
+  train.get_smiles_index) and model modules unchanged, and also runs experiment/predict_new.py
+  unchanged as a reference mode. FunSuite's own code only orchestrates this (which regions, how
+  many proteins per call to keep memory bounded) and records the upstream commit and weights
+  DOI with every result.
+
+Could you add a licence file (for example MIT, BSD-3-Clause or Apache-2.0, or GPL-3.0-or-later /
+AGPL-3.0-or-later, which are compatible with FunSuite's AGPL-3.0-or-later)? If that is not possible,
+a reply here saying that FunSuite users may clone this repository and run or import it unchanged
+would be enough for us to record. We credit the paper and the repository in our NOTICE and docs, and
+we ask nothing else of you.
+
+Thank you, <name>
+```
+
+### 7.2 abhinadduri/MASPR (A-domain substrate predictor)
+
+Contact: the issue tracker, https://github.com/abhinadduri/MASPR/issues . The repository is owned by
+a user account and carries no contact address; one would have to come from the corresponding-author
+line of the paper (Adduri et al. 2025, *bioRxiv*, DOI 10.1101/2025.01.13.632878).
+
+```text
+Title: Licence for MASPR: may FunSuite users run the server and read the data table?
+
+Hello, and thank you for MASPR (Adduri et al., bioRxiv, DOI 10.1101/2025.01.13.632878).
+
+I maintain FunSuite-BGC-NP (<FunSuite repository URL>), an open-source pipeline (AGPL-3.0-or-later)
+that mines fungal biosynthetic gene clusters and predicts their products; its structure step can use
+MASPR to predict the substrate of NRPS A-domains.
+
+The repository has no LICENSE file (commit bf975f7, the GitHub API reports no licence), so by default
+no right to use, copy or redistribute it is granted. What FunSuite does with it:
+- FunSuite does not ship or copy any file of the repository. `funsuite setup` clones it at commit
+  bf975f7 on the user's machine and downloads adomain_context_training_data.tsv from that commit
+  (sha256-checked).
+- At run time FunSuite starts maspr_server.py (with the bundled aden_predict binary and
+  maspr_model.pt) as a separate process in its own conda environment and calls POST /predict.
+  It also loads substrate_smiles.py in-process to read the sub_to_smiles table.
+- FunSuite's own nearest-neighbour matcher reads adomain_context_training_data.tsv as a reference
+  table (the Stachelhaus code and its substrate); the table is not stored in our repository.
+
+Could you add a licence file (for example MIT, BSD-3-Clause or Apache-2.0, or GPL-3.0-or-later /
+AGPL-3.0-or-later, which are compatible with FunSuite's AGPL-3.0-or-later), and say whether the
+data table is covered by it (or by CC0 1.0 / CC BY 4.0)? If that is not possible, a reply here saying
+that FunSuite users may clone the repository and run, import and read it unchanged would be enough
+for us to record. We credit the paper and the repository in our NOTICE and docs.
+
+Thank you, <name>
+```
+
+### 7.3 HUST-NingKang-Lab/BGC-Finder (CoreFinder)
+
+Contact: the issue tracker, https://github.com/HUST-NingKang-Lab/BGC-Finder/issues . The repository
+has no contact address; one would have to come from the corresponding-author line of the paper
+(Kang et al. 2025, *bioRxiv*, DOI 10.1101/2025.04.29.651206). The classifier weights on Hugging
+Face (`KangHuggingface/BGC-Finder`) are published under MIT (model card at revision `3fd913a`);
+the code repository is the one without a licence.
+
+```text
+Title: Licence for BGC-Finder code: may FunSuite users run it (CoreFinder)?
+
+Hello, and thank you for BGC-Finder (Kang et al., bioRxiv, DOI 10.1101/2025.04.29.651206).
+
+I maintain FunSuite-BGC-NP (<FunSuite repository URL>), an open-source pipeline (AGPL-3.0-or-later)
+that mines fungal biosynthetic gene clusters; it offers BGC-Finder, under the name CoreFinder, as an
+optional step that labels the genes of a cluster.
+
+The Hugging Face model card of KangHuggingface/BGC-Finder declares MIT, but this code repository has
+no LICENSE file (commit 873bd12, the GitHub API reports no licence), so by default no right to use,
+copy or redistribute it is granted. What FunSuite does with it:
+- FunSuite does not ship or copy any file of the repository. `funsuite setup` clones it at commit
+  873bd12 on the user's machine and downloads the Hugging Face weights.
+- At run time a small driver in its own conda environment puts the clone on sys.path, makes the
+  checkpoint loading strict, imports your main.py and calls its main() with the `annotate`
+  arguments, once per cluster GenBank file. Your code is run unchanged; FunSuite checks its output
+  labels and records the upstream commit.
+
+Could you add a licence file to the repository (for example MIT, to match the model card, or
+BSD-3-Clause or Apache-2.0, or GPL-3.0-or-later / AGPL-3.0-or-later, compatible with FunSuite's
+AGPL-3.0-or-later)? If that is not possible, a reply here saying that FunSuite users may clone the
+repository and run or import it unchanged would be enough for us to record. We credit the paper and
+the repository in our NOTICE and docs.
+
+Thank you, <name>
+```
+
+### 7.4 gnick18/Fungal_ICSBGCs (isocyanide synthase BGCs)
+
+Contact: the issue tracker, https://github.com/gnick18/Fungal_ICSBGCs/issues , or the addresses in
+the repository's own description (the GitHub "About" text of the repository names a contact for data
+questions and the corresponding authors of the paper, Nickles, Oestereicher, Keller and Drott,
+*Nucleic Acids Res.* 2023, 51(14):7220-7235, DOI 10.1093/nar/gkad573). Take an address from there
+if an e-mail is preferred; none is copied into this repository.
+
+```text
+Title: Licence for Fungal_ICSBGCs: may FunSuite download pfam_biosynthetic.txt?
+
+Hello, and thank you for Fungal_ICSBGCs (Nickles, Oestereicher, Keller and Drott, Nucleic Acids
+Research 2023, DOI 10.1093/nar/gkad573).
+
+I maintain FunSuite-BGC-NP (<FunSuite repository URL>), an open-source pipeline (AGPL-3.0-or-later)
+that mines fungal biosynthetic gene clusters. Its isocyanide-synthase tool follows the procedure of
+your paper (PF05141 anchor scan, then CASSIS with the parameters of GetAnchor_RunCassis.sh, and the
+first-row rule of CassisToClusters.py); FunSuite wrote its own code for it and cites you.
+
+The repository has no LICENSE file (commit dd5d13e, the GitHub API reports no licence), so by default
+no right to use, copy or redistribute it is granted. What FunSuite does with it:
+- FunSuite does not ship any file of the repository. `funsuite setup` downloads one file,
+  BiosyntheticDomains_List/pfam_biosynthetic.txt, from commit dd5d13e (sha256-checked) to the
+  user's machine, and the tool reads it as data: a flanking gene is marked biosynthetic when one
+  of its Pfam accessions is in that list.
+
+Could you add a licence file (for example MIT, BSD-3-Clause or Apache-2.0 for the code, and CC0 1.0 or
+CC BY 4.0 for the data and lists), or say that the list may be downloaded and read by FunSuite
+users? We credit the paper and the repository in our NOTICE and docs.
+
+Thank you, <name>
+```

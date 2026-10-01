@@ -3384,8 +3384,9 @@ class Step2StructurePredictor:
     def score_pending_bgc_map(self) -> int:
         """Score every queued BGC with one BGC-MAP driver run; returns how many were scored.
 
-        The driver runs in ``funsuite-bgc-mac-map`` (``bgc_mac_map.run_bgc_mac_map_batch``), so
-        ESM-2 650M and the MAP ensemble are loaded once per sample. A score upstream produced is
+        The driver runs in ``funsuite-bgc-mac-map`` (``bgc_mac_map.run_bgc_mac_map_batch``): the
+        MAP ensemble is loaded once per sample and the proteins of every queued region are embedded
+        together by upstream's ``generate_embedding`` (T132). A score upstream produced is
         written to ``bgc_map_match_score`` and ``metadata`` (``bgc_map_method`` becomes the
         BGC-MAP label); every miss (host not ready, driver failure, upstream error or warning,
         a cluster upstream cannot score) leaves it ``None`` / ``not_computed`` and is appended to
@@ -3435,8 +3436,9 @@ class Step2StructurePredictor:
             prediction.metadata["bgc_map_match_score"] = res["match_score"]
             prediction.metadata["bgc_map_method"] = res.get("method", METHOD_BGC_MAP)
             if res.get("esm_batching") == ESM_BATCHING_LENGTH_SORTED:
-                # ESM-2's batches for this region were sorted by length to bound the memory
-                # (T112): the score is upstream's up to float rounding; say so in the record.
+                # The sample's proteins were sorted by length to bound the memory of upstream's
+                # generate_embedding (T112, T132): the score is upstream's up to float rounding;
+                # say so in the record.
                 prediction.metadata["bgc_map_esm_batching"] = ESM_BATCHING_LENGTH_SORTED
             scored += 1
         return scored

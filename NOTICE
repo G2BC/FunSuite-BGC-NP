@@ -119,18 +119,27 @@ authors' public repository, at the pinned commit, for the user.
   commit; the model runs as a local server in its own environment.
 - BGC-MAC / BGC-MAP code (EvoCatalysis/BGC_annotation, commit d611981). The batch driver
   imports its data_preparation, experiment and model modules in-process, in the bgc-mac-map
-  environment. One loop of src/funsuite_bgc_np/bgc_mac_map.py (the ESM-2 embedding loop of
-  generate_embedding, "mirrored line by line") is FunSuite code derived from it.
+  environment, and calls its generate_embedding (the ESM-2 representations) as it is. Since T132
+  (decision 24) no FunSuite file reproduces an upstream function: the embedding loop that
+  src/funsuite_bgc_np/bgc_mac_map.py used to mirror was removed.
 - BGC-Finder (HUST-NingKang-Lab/BGC-Finder, commit 873bd12), the code CoreFinder runs: the
   CoreFinder driver imports its main.py in-process, in the corefinder environment.
 - Fungal_ICSBGCs (gnick18/Fungal_ICSBGCs, commit dd5d13e): its list pfam_biosynthetic.txt is
   downloaded by `funsuite setup` (sha256-checked) and read as data by the ICS-BGC tool.
 
 Choosing AGPL-3.0-or-later for FunSuite gives none of them a licence. Open follow-up (remediation
-card T132): the maintainer will ask each author for a licence or a written permission (an issue
-on each repository), record every answer and its date here and in docs/third_party_licenses.md,
-and rewrite the mirrored loop if an answer is a refusal or never comes. No request had been sent
-on 2026-09-29.
+card T132, decision 24): a licence request to the maintainers of each of the four repositories
+was DRAFTED on 2026-10-01, as section 7 of docs/third_party_licenses.md (texts the maintainer can
+paste into an issue on each repository, with the contact route). NONE HAS BEEN SENT: nothing was
+sent, posted or e-mailed on anyone's behalf. The maintainer sends them and records here, for each
+repository, the date it was sent and the answer with its date (the table in section 7 of that
+file holds the same record). Until an answer grants a licence or a written permission, the
+in-process imports listed above stay as they are.
+
+  EvoCatalysis/BGC_annotation   drafted 2026-10-01   sent: not yet   answer: none
+  abhinadduri/MASPR             drafted 2026-10-01   sent: not yet   answer: none
+  HUST-NingKang-Lab/BGC-Finder  drafted 2026-10-01   sent: not yet   answer: none
+  gnick18/Fungal_ICSBGCs        drafted 2026-10-01   sent: not yet   answer: none
 
 
 5. Everything else

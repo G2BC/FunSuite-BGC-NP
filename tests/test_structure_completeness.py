@@ -271,7 +271,7 @@ def _bare_runner(tmp_path: Path) -> BgcMacMapRunner:
     runner.root = tmp_path
     runner.device = types.SimpleNamespace(type="cpu")
     runner.upstream_commit = None
-    runner._esm_plans = {}
+    runner._esm_batching = {}
     return runner
 
 

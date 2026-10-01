@@ -16,44 +16,53 @@ How FunSuite runs them (T43, T85)
 * **Batch driver** (:func:`run_bgc_mac_map_batch`): Steps 2 and 3, ``funsuite bgc-mac`` and
   ``funsuite bgc-map`` hand every region of a sample to one
   ``python -m funsuite_bgc_np.bgc_mac_map_driver`` process (JSON in, JSON out), which runs one
-  :class:`BgcMacMapRunner` for the whole batch, so ESM-2 650M and each ensemble are loaded once.
+  :class:`BgcMacMapRunner` for the whole batch: the proteins of all its regions are embedded up
+  front in the few calls of :meth:`BgcMacMapRunner.prefetch_embeddings`, and each ensemble is
+  loaded once.
 * **Runner** (:class:`BgcMacMapRunner`, inside that process): the upstream clone in
   ``third_party/bgc_annotation`` is imported and its own code does the work: featurisation is
   ``data_preparation.BGC.Bgc(gbk, database="new").get_enzyme_list()`` (an aSDomain replaces
-  its parent CDS; a CDS without domains contributes its whole translation), the ESM-2 batches
-  come from ``data_preparation.esm2_emb_cal.Esm_BGC`` and the alphabet's batch converter, the
-  datasets and collate functions are ``MACDataset`` / ``MAPDataset`` / ``MAC_collate_fn`` /
-  ``MAP_collate_fn``, the ensembles are built by ``experiment.ensemble_utils.generate_ensemblelist``
-  (strict ``load_state_dict``) and scored by ``predict_MAC`` / ``predict_MAP``, and SMILES are
-  canonicalised with RDKit and tokenised by ``experiment.train.get_smiles_index`` exactly as
-  ``experiment/predict_new.py`` does. The only loop written here is the ESM-2 embedding loop of
-  ``generate_embedding``, mirrored line by line so that the 650M model stays resident instead of
-  being reloaded from disk for every cluster, with one addition that bounds its memory on the CPU
-  (see "Memory of the ESM-2 embedding" below).
+  its parent CDS; a CDS without domains contributes its whole translation), the ESM-2
+  representations come from a call into upstream's own
+  ``data_preparation.esm2_emb_cal.generate_embedding(df, esm_ckpt)`` (T132: FunSuite keeps no
+  copy of its loop; it only decides which proteins go into which call, see "Memory of the ESM-2
+  embedding" below), the datasets and collate functions are ``MACDataset`` / ``MAPDataset`` /
+  ``MAC_collate_fn`` / ``MAP_collate_fn``, the ensembles are built by
+  ``experiment.ensemble_utils.generate_ensemblelist`` (strict ``load_state_dict``) and scored by
+  ``predict_MAC`` / ``predict_MAP``, and SMILES are canonicalised with RDKit and tokenised by
+  ``experiment.train.get_smiles_index`` exactly as ``experiment/predict_new.py`` does. No
+  FunSuite code reproduces an upstream function.
 * **Subprocess** (:func:`run_upstream_predict`): runs ``experiment/predict_new.py`` unchanged and
   parses its CSV, with the same interpreter. This is the ground truth the runner and the driver
   are tested against (``tests/test_bgc_mac_map.py``); ``funsuite bgc-mac --upstream-cli``
   exposes it.
 
-Memory of the ESM-2 embedding (T112)
--------------------------------------
-On the CPU upstream embeds whole proteins, in batches of 32 that the batch converter pads to the
-longest protein of the batch, and fair-esm 2.0.0's rotary attention materialises the scores
-(``torch.bmm``, ``masked_fill``, ``softmax``: about two float32 ``heads x T x T`` matrices per
-protein). The working set of one batch of ``B`` proteins padded to ``T`` tokens is therefore
-about ``190 * B * T^2 + 115000 * B * T`` bytes on top of the ~5.3 GB the model occupies once loaded
+Memory of the ESM-2 embedding (T112, T132)
+------------------------------------------
+``generate_embedding(df, esm_ckpt)`` reloads the 650M model on every call, has no batching hook and
+fixes ``batch_size=32``: it flattens the proteins of every row of ``df`` into one list and embeds
+consecutive runs of 32, so a batch spans BGC boundaries and is padded by the alphabet's batch
+converter to the longest protein it holds. On the CPU fair-esm 2.0.0's rotary attention
+materialises the scores (``torch.bmm``, ``masked_fill``, ``softmax``: about two float32
+``heads x T x T`` matrices per protein), so the working set of one batch of ``B`` proteins
+padded to ``T`` tokens is about ``190 * B * T^2 + 115000 * B * T`` bytes on top of the model
 (:func:`esm_batch_bytes`; measured on the development Mac, ``docs/step_03_chemical_classification.md``):
-one 3839-aa protein in a batch of 15 is ~49 GB, matching the 38-50 GB peaks that swapped a 32 GB machine (T85).
-:meth:`BgcMacMapRunner.embed_sequences` keeps upstream's batches whenever each fits
-``FUNSUITE_BGC_MAC_MAP_ESM_MB`` (default 8000 MB: :func:`esm_working_set_limit`), so every region
-whose batches fit is embedded exactly as upstream does. A region with a batch above the limit
-has its proteins sorted by length and packed into batches that fit (:func:`plan_esm_batches`);
-this changes only the padding a protein sees (the attention mask ignores padding), which moves
-the representations by float rounding only (measured: the docs), and every result records it
-(``esm_batching``). A protein that does not fit the limit even alone is refused with its name,
-length and the memory it needs (:class:`EsmMemoryError`); the region then has no BGC-MAC / BGC-MAP
-value and the warning says why. On CUDA upstream's own truncation bounds the batch, so none of
-this applies there.
+one 3839-aa protein in a batch of 15 is ~49 GB, matching the 38-50 GB peaks that swapped a 32 GB
+machine (T85). One call over a whole sample would pad 31 proteins to its longest one, so
+:meth:`BgcMacMapRunner.prefetch_embeddings` plans the calls (:func:`plan_esm_calls`): when upstream's
+own batches over the sample's proteins in their order all fit ``FUNSUITE_BGC_MAC_MAP_ESM_MB``
+(default 8000 MB: :func:`esm_working_set_limit`) it makes that single call, exactly what upstream
+does with a frame of many BGCs; otherwise it hands upstream's function one frame row per protein,
+the sample's proteins sorted by length, longest first, in as many calls as it takes for every batch
+of every call to fit (a call that cannot hold a full batch of 32 at its longest protein holds only
+the proteins that fit, and the first call that can holds all that remain). The upstream function is
+called unchanged; only its input is arranged. This changes only the padding a protein sees (the
+attention mask ignores padding), which moves the representations by float rounding only
+(measured: the docs), and every result records it (``esm_batching``). A protein that does not fit
+the limit even alone is refused with its name, length and the memory it needs
+(:class:`EsmMemoryError`); the region then has no BGC-MAC / BGC-MAP value and the warning says
+why. On CUDA upstream's own truncation to 1022 tokens bounds the batch, so none of this applies
+there: one call, upstream's batches.
 
 Every asset (two ensemble checkpoints, the ESM-2 650M weights and their contact-regression
 head) is downloaded by ``funsuite setup`` only and md5-verified against the Zenodo records
@@ -88,7 +97,6 @@ References:
 
 from __future__ import annotations
 
-import argparse
 import csv
 import hashlib
 import json
@@ -103,7 +111,7 @@ from collections import deque
 from collections.abc import Callable, Mapping, Sequence
 from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from .consolidation.models import upstream_method
 from .defaults import resolve_cpus, thread_environment
@@ -924,7 +932,9 @@ ESM_ATTENTION_BYTES_PER_PAIR: int = 190
 ESM_ACTIVATION_BYTES_PER_TOKEN: int = 115_000
 #: The upstream batch size (``generate_embedding``).
 ESM_UPSTREAM_BATCH_SIZE: int = 32
-#: ``esm_batching`` of a result: upstream's batches, or the sorted and packed ones.
+#: ``esm_batching`` of a result: the sample's proteins went through one ``generate_embedding`` call in
+#: their own order (upstream's batches), or were sorted by length and split into the calls that fit
+#: the memory limit (:func:`plan_esm_calls`).
 ESM_BATCHING_UPSTREAM = "upstream"
 ESM_BATCHING_LENGTH_SORTED = "length-sorted"
 
@@ -965,44 +975,58 @@ def esm_working_set_limit(environ: Mapping[str, str] | None = None) -> int:
     return megabytes * 1_000_000
 
 
-class EsmBatchPlan:
-    """Which proteins go through ESM-2 together: ``batches`` of indices into the sequence list."""
+def _batches_of(call: Sequence[int], batch_size: int) -> list[list[int]]:
+    """The batches ``generate_embedding`` forms from one frame: consecutive runs of ``batch_size`` (``DataLoader(shuffle=False)``)."""
+    return [list(call[i : i + batch_size]) for i in range(0, len(call), batch_size)]
 
-    def __init__(self, batches: list[list[int]], strategy: str, peak_bytes: int) -> None:
-        self.batches = batches
+
+class EsmCallPlan:
+    """How proteins reach ``generate_embedding``: ``calls`` of indices into the protein list.
+
+    The proteins of one call go into one frame in the order listed, and upstream embeds them in
+    consecutive batches of ``batch_size`` (:attr:`batches`, each padded to its longest protein).
+    """
+
+    def __init__(
+        self,
+        calls: list[list[int]],
+        strategy: str,
+        peak_bytes: int,
+        batch_size: int = ESM_UPSTREAM_BATCH_SIZE,
+    ) -> None:
+        self.calls = calls
         self.strategy = strategy
         #: Estimated working set of the largest batch (:func:`esm_batch_bytes`).
         self.peak_bytes = peak_bytes
+        self.batch_size = batch_size
+
+    @property
+    def batches(self) -> list[list[int]]:
+        """Every batch upstream will form, call after call."""
+        return [batch for call in self.calls for batch in _batches_of(call, self.batch_size)]
 
     def __repr__(self) -> str:  # pragma: no cover - debugging aid
-        return f"EsmBatchPlan({self.strategy}, {len(self.batches)} batches, {self.peak_bytes / 1e9:.1f} GB)"
+        return (
+            f"EsmCallPlan({self.strategy}, {len(self.calls)} call(s), {len(self.batches)} batches, "
+            f"{self.peak_bytes / 1e9:.1f} GB)"
+        )
 
 
-def upstream_esm_batches(count: int, batch_size: int = ESM_UPSTREAM_BATCH_SIZE) -> list[list[int]]:
-    """Upstream's batches of ``count`` proteins: consecutive runs of ``batch_size`` (``DataLoader(shuffle=False)``)."""
-    return [list(range(i, min(i + batch_size, count))) for i in range(0, count, batch_size)]
-
-
-def plan_esm_batches(
+def refuse_protein_too_long(
     token_lengths: Sequence[int],
     limit_bytes: int,
     batch_size: int = ESM_UPSTREAM_BATCH_SIZE,
     names: Sequence[str] | None = None,
-) -> EsmBatchPlan:
-    """Group proteins for ESM-2 so that no batch exceeds ``limit_bytes``, deviating from upstream as little as possible.
+) -> None:
+    """Raise :class:`EsmMemoryError` when the longest protein does not fit ``limit_bytes`` even alone.
 
-    ``token_lengths`` holds ``len(protein) + 2`` per protein, in the enzyme-list order.
-    Upstream's batches (consecutive runs of ``batch_size``, each padded to its longest protein)
-    are returned unchanged, strategy ``"upstream"``, when every one of them fits. Otherwise the
-    proteins are sorted by length, longest first, and packed greedily into batches of at most
-    ``batch_size`` that fit, strategy ``"length-sorted"``: the attention mask ignores padding,
-    so only the padding a protein sees changes, never which proteins are embedded.
-    A protein that does not fit alone raises :class:`EsmMemoryError` naming it (``names``,
-    default its position), its length, the memory it needs and the variable that raises the limit.
+    ``token_lengths`` holds ``len(protein) + 2`` per protein. The error names the protein
+    (``names``, default its position), its length, the memory it needs, what upstream's batch
+    would take and the variable that raises the limit.
     """
     count = len(token_lengths)
     if count == 0:
-        return EsmBatchPlan([], ESM_BATCHING_UPSTREAM, 0)
+        return
     longest = max(range(count), key=lambda i: (token_lengths[i], -i))
     alone = esm_batch_bytes(1, token_lengths[longest])
     if alone > limit_bytes:
@@ -1015,42 +1039,79 @@ def plan_esm_batches(
             f"above this run's limit of {limit_bytes / 1e9:.1f} GB; raise {ESM_MEM_MB_VAR} on a host "
             "with the memory (upstream truncates to 1022 tokens on CUDA only)"
         )
-    upstream = upstream_esm_batches(count, batch_size)
-    upstream_peak = max(esm_batch_bytes(len(b), max(token_lengths[i] for i in b)) for b in upstream)
-    if upstream_peak <= limit_bytes:
-        return EsmBatchPlan(upstream, ESM_BATCHING_UPSTREAM, upstream_peak)
-    batches: list[list[int]] = []
-    current: list[int] = []
-    for index in sorted(range(count), key=lambda i: (-token_lengths[i], i)):
-        if current and (
-            len(current) >= batch_size
-            or esm_batch_bytes(len(current) + 1, token_lengths[current[0]]) > limit_bytes
-        ):
-            batches.append(current)
-            current = []
-        current.append(index)
-    batches.append(current)
-    peak = max(esm_batch_bytes(len(b), token_lengths[b[0]]) for b in batches)
-    return EsmBatchPlan(batches, ESM_BATCHING_LENGTH_SORTED, peak)
 
 
-def embed_in_plan(
-    batches: Sequence[Sequence[int]],
-    count: int,
-    embed_batch: Callable[[list[int]], Sequence[Any]],
-) -> list[Any]:
-    """Run ``embed_batch`` on each batch of indices and return one vector per protein, in input order.
+def _plan_peak(batches: Sequence[Sequence[int]], token_lengths: Sequence[int]) -> int:
+    return max(
+        (esm_batch_bytes(len(batch), max(token_lengths[i] for i in batch)) for batch in batches),
+        default=0,
+    )
 
-    ``embed_batch(indices)`` returns one vector per index, in the order given; the batches may
-    be in any order (the sorted and packed plan runs the longest proteins first), so the vectors
-    are put back at the position of their protein, which is the order ``MACDataset`` expects.
+
+def plan_esm_calls(
+    token_lengths: Sequence[int],
+    limit_bytes: int,
+    batch_size: int = ESM_UPSTREAM_BATCH_SIZE,
+    names: Sequence[str] | None = None,
+) -> EsmCallPlan:
+    """Plan the ``generate_embedding`` calls so that no batch upstream forms exceeds ``limit_bytes``.
+
+    ``token_lengths`` holds ``len(protein) + 2`` per protein, in the order the caller gives them
+    (the proteins of every region of the sample). Upstream's function embeds the proteins of a
+    frame in consecutive batches of ``batch_size``, each padded to its longest protein, reloads the
+    model on every call and offers no batching hook, so memory is controlled by what goes into a
+    frame and in which order:
+
+    * When the proteins in the given order already batch within the limit, one call holds them all
+      (strategy ``"upstream"``: what upstream itself does with a frame of many BGCs).
+    * Otherwise the proteins are sorted by length, longest first (ties keep their order), and
+      cut into calls (strategy ``"length-sorted"``). A call starts at the longest protein left,
+      ``T`` tokens. If a full batch of ``batch_size`` proteins padded to ``T`` fits, every later
+      protein (no longer than ``T``) fits in a batch of its own padded length, so the call takes
+      all that is left; if not, the call takes exactly the ``k < batch_size`` proteins that fit
+      together at ``T`` (a single batch) and the next call starts after them. Calls therefore
+      cost a model reload each, and only the long proteins need more than one.
+
+    A protein that does not fit alone raises :class:`EsmMemoryError` naming it
+    (:func:`refuse_protein_too_long`).
     """
-    vectors: dict[int, Any] = {}
-    for batch in batches:
-        indices = list(batch)
-        for index, vector in zip(indices, embed_batch(indices), strict=True):
-            vectors[index] = vector
-    return [vectors[i] for i in range(count)]
+    count = len(token_lengths)
+    if count == 0:
+        return EsmCallPlan([], ESM_BATCHING_UPSTREAM, 0, batch_size)
+    refuse_protein_too_long(token_lengths, limit_bytes, batch_size, names)
+    natural = [list(range(count))]
+    natural_peak = _plan_peak(_batches_of(natural[0], batch_size), token_lengths)
+    if natural_peak <= limit_bytes:
+        return EsmCallPlan(natural, ESM_BATCHING_UPSTREAM, natural_peak, batch_size)
+    order = sorted(range(count), key=lambda i: (-token_lengths[i], i))
+    calls: list[list[int]] = []
+    position = 0
+    while position < count:
+        fits = limit_bytes // esm_batch_bytes(1, token_lengths[order[position]])  # >= 1: nothing is too long alone
+        if fits >= batch_size:
+            calls.append(order[position:])
+            break
+        calls.append(order[position : position + fits])
+        position += fits
+    plan = EsmCallPlan(calls, ESM_BATCHING_LENGTH_SORTED, 0, batch_size)
+    plan.peak_bytes = _plan_peak(plan.batches, token_lengths)
+    return plan
+
+
+class EsmRegion(NamedTuple):
+    """One region whose proteins :meth:`BgcMacMapRunner.prefetch_embeddings` embeds."""
+
+    key: str  # the resolved GenBank path: the cache key
+    bgc_number: str
+    sequences: Sequence[str]
+    names: Sequence[str]
+
+
+class EsmBatching(NamedTuple):
+    """How a region's proteins were embedded: ``esm_batching`` and ``esm_batches`` of its results."""
+
+    strategy: str
+    batches: int
 
 
 # ---------------------------------------------------------------------------------------------
@@ -1063,18 +1124,16 @@ class BgcMacMapRunner:
 
     It needs torch and the rest of the stack in the running interpreter, so FunSuite creates it
     only inside ``funsuite-bgc-mac-map``, in the batch driver (:mod:`.bgc_mac_map_driver`).
-    Models are loaded lazily, once, and every checkpoint is md5-verified before it is read.
-    The ensembles stay on the CPU (``generate_ensemblelist`` never moves them, so upstream
-    scores on the CPU too); ESM-2 runs on CUDA when available, as in ``generate_embedding``.
+    The ESM-2 representations come from upstream's ``generate_embedding``, which loads the model
+    it needs on each call (after the md5 check of :meth:`verify_esm_assets`) and runs it on CUDA
+    when available; the ensembles are loaded lazily, once, each md5-verified before it is read,
+    and stay on the CPU (``generate_ensemblelist`` never moves them, so upstream scores on the
+    CPU too).
     """
 
     ESM_BATCH_SIZE: int = ESM_UPSTREAM_BATCH_SIZE  # data_preparation/esm2_emb_cal.py::generate_embedding
-    ESM_MAX_TOKENS: int = 1022  # idem; applied on CUDA only (upstream behaviour)
-    ESM_LAYER: int = 33
 
-    def __init__(
-        self, device: str | None = None, lazy_load: bool = True, threads: int | None = None
-    ) -> None:
+    def __init__(self, lazy_load: bool = True, threads: int | None = None) -> None:
         import torch
 
         # torch's intra-op pool follows the job's allocation (``None``: every available CPU;
@@ -1090,29 +1149,26 @@ class BgcMacMapRunner:
             )
         prepare_upstream_imports(self.root)
 
-        if device:
-            self.device = torch.device(device)
-        else:
-            self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        #: Where ESM-2 runs: upstream's ``generate_embedding`` picks CUDA when it is available.
+        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-        self._esm_model: Any = None
-        self._esm_alphabet: Any = None
         self._mac_models: list[Any] | None = None
         self._mac_config: Any = None
         self._map_models: list[Any] | None = None
         self._map_config: Any = None
         self._verified: set[str] = set()
         self._cache: dict[str, dict[str, list[Any]]] = {}
-        #: How each region's embedding was batched (:class:`EsmBatchPlan`), by the cache key.
-        self._esm_plans: dict[str, EsmBatchPlan] = {}
-        #: The plan of the last :meth:`embed_sequences` call (``None`` on CUDA: upstream's own).
-        self.last_esm_plan: EsmBatchPlan | None = None
+        #: How each region's embedding was batched, by the cache key (:class:`EsmBatching`).
+        self._esm_batching: dict[str, EsmBatching] = {}
+        #: Regions with a protein too long for the limit, and regions whose ESM-2 call failed.
+        self._esm_refused: dict[str, EsmMemoryError] = {}
+        self._esm_failed: dict[str, Exception] = {}
         #: Working set one ESM-2 batch may use on the CPU (T112); a bad variable fails the batch.
         self.esm_limit_bytes = esm_working_set_limit()
         self.upstream_commit = upstream_clone_commit(self.root)
 
         if not lazy_load:
-            self.load_esm_model()
+            self.verify_esm_assets()
             self.load_mac_ensemble()
             self.load_map_ensemble()
 
@@ -1124,24 +1180,14 @@ class BgcMacMapRunner:
             verify_asset_checksums(pending, root=self.root)
             self._verified.update(pending)
 
-    def load_esm_model(self) -> None:
-        """Load ESM-2 650M strictly (regression head co-located, as ``load_model_and_alphabet_local`` requires)."""
-        if self._esm_model is not None:
-            return
-        import esm
-        import torch
+    def verify_esm_assets(self) -> None:
+        """md5-verify ESM-2 650M's weights and contact-regression head (nothing is loaded here).
 
-        # esm2_emb_cal.py does this at import: the checkpoint pickles an argparse.Namespace.
-        torch.serialization.add_safe_globals([argparse.Namespace])
+        ``generate_embedding`` loads the model itself, strictly, with
+        ``esm.pretrained.load_model_and_alphabet_local`` (the head must sit next to the weights),
+        so this is the gate that keeps it from reading a corrupt file.
+        """
         self._verify(ESM_ASSETS)
-        weights = get_checkpoint_paths(self.root)["esm2_weights"]
-        logger.info("Loading ESM-2 650M from %s", weights)
-        model, alphabet = esm.pretrained.load_model_and_alphabet_local(str(weights))
-        model.eval()
-        if self.device.type == "cuda":
-            model = model.cuda()
-        self._esm_model = model
-        self._esm_alphabet = alphabet
 
     def _load_ensemble(self, name: str, expected_task: str) -> tuple[list[Any], Any]:
         import torch
@@ -1220,93 +1266,202 @@ class BgcMacMapRunner:
             frame.loc[len(frame)] = info
         return frame
 
-    # -- ESM-2 embedding (mirror of generate_embedding with a resident model) ----------------
+    # -- ESM-2 embedding: upstream's generate_embedding, called on planned groups of proteins ---
 
-    def embed_sequences(
-        self,
-        bgc_number: str,
-        sequences: Sequence[str],
-        names: Sequence[str] | None = None,
-    ) -> dict[str, list[Any]]:
-        """Layer-33 first-token ESM-2 representations, one tensor per sequence, in input order.
+    @staticmethod
+    def upstream_generate_embedding() -> Callable[[Any, str], dict[Any, list[Any]]]:
+        """``data_preparation.esm2_emb_cal.generate_embedding(df, esm_ckpt)``, imported from the clone.
 
-        Mirrors ``data_preparation/esm2_emb_cal.py::generate_embedding`` (dataset ``Esm_BGC``,
-        the alphabet's batch converter as collate, consecutive batches of 32, truncation to 1022
-        tokens on CUDA only, ``representations[33][i, 0, :]``) with the model already loaded by
-        :meth:`load_esm_model` instead of reloading it from disk per call. The batches are
-        upstream's (consecutive runs of 32) unless one of them would exceed the working-set limit
-        of this run on the CPU, in which case :func:`plan_esm_batches` sorts and packs them
-        (T112); :attr:`last_esm_plan` says which. ``names`` label the proteins in the error a
-        protein too long for the limit raises (:class:`EsmMemoryError`, before anything runs).
+        It takes a frame with ``BGC_number`` and ``enzyme_list`` columns and the ESM-2 weights
+        path, loads the model on every call (``esm.pretrained.load_model_and_alphabet_local``),
+        embeds the flattened proteins in consecutive batches of 32 (truncated to 1022 tokens on
+        CUDA only) and returns ``{BGC_number: [layer-33 first-token vector per protein]}``.
         """
-        import pandas as pd
-        import torch
-        from data_preparation.esm2_emb_cal import Esm_BGC
+        from data_preparation.esm2_emb_cal import generate_embedding
 
-        self.load_esm_model()
-        if not sequences:
-            self.last_esm_plan = None
-            return {}
-        if self.device.type == "cuda":
-            # Truncated to 1022 tokens below, so upstream's batches are bounded on the GPU.
-            plan = EsmBatchPlan(
-                upstream_esm_batches(len(sequences), self.ESM_BATCH_SIZE), ESM_BATCHING_UPSTREAM, 0
+        return generate_embedding
+
+    @staticmethod
+    def _disk_cache_path(bgc_number: str, cache_dir: Path | str | None) -> Path | None:
+        return Path(cache_dir).expanduser() / f"{bgc_number}_esm.pt" if cache_dir else None
+
+    def _load_disk_cache(self, key: str, bgc_number: str, cache_dir: Path | str | None) -> bool:
+        """Put the region's ``<bgc_number>_esm.pt`` into the memory cache; ``False`` when it has none."""
+        disk_cache = self._disk_cache_path(bgc_number, cache_dir)
+        if disk_cache is None or not disk_cache.is_file():
+            return False
+        import torch
+
+        self._cache[key] = torch.load(str(disk_cache), map_location="cpu", weights_only=True)
+        return True
+
+    def _known_embedding(self, key: str) -> dict[str, list[Any]] | None:
+        """The region's embedding when it is known, its recorded failure raised, ``None`` when pending."""
+        if key in self._cache:
+            return self._cache[key]
+        if key in self._esm_refused:
+            raise self._esm_refused[key]
+        if key in self._esm_failed:
+            raise self._esm_failed[key]
+        return None
+
+    def prefetch_embeddings(
+        self,
+        gbk_paths: Sequence[Path | str],
+        cache_dir: Path | str | None = None,
+        report: Callable[[str], None] | None = None,
+    ) -> None:
+        """Embed the proteins of every region of a batch up front, in as few upstream calls as the memory limit allows.
+
+        The regions are featurised with upstream's parser and the proteins of all of them are
+        handed to :meth:`embed_regions` together, so that upstream's ``generate_embedding`` is
+        called per planned group of proteins (:func:`plan_esm_calls`) and not once per region.
+        A region that is cached (memory or ``<bgc_number>_esm.pt`` in ``cache_dir``), has no
+        protein, or that upstream's parser rejects is left to the scoring call, which says so (the
+        parser's error is raised again there and recorded for that region).
+        """
+        regions: list[EsmRegion] = []
+        seen: set[str] = set()
+        for gbk in gbk_paths:
+            key = str(Path(gbk).expanduser().resolve())
+            if key in seen or key in self._cache or key in self._esm_refused or key in self._esm_failed:
+                continue
+            seen.add(key)
+            try:
+                bgc = self.featurise(key)
+            except Exception as exc:  # noqa: BLE001  (raised again by the scoring call, which records it for this region)
+                logger.debug("ESM-2 prefetch: %s not featurised (%s: %s)", key, type(exc).__name__, exc)
+                continue
+            sequences = self.enzyme_sequences(bgc)
+            if sequences and not self._load_disk_cache(key, bgc.bgc_number, cache_dir):
+                regions.append(EsmRegion(key, bgc.bgc_number, sequences, self.enzyme_names(bgc)))
+        if regions:
+            self.embed_regions(regions, cache_dir=cache_dir, report=report)
+
+    def embed_regions(
+        self,
+        regions: Sequence[EsmRegion],
+        cache_dir: Path | str | None = None,
+        report: Callable[[str], None] | None = None,
+    ) -> None:
+        """Layer-33 first-token ESM-2 representations of every protein of ``regions``, by upstream's function.
+
+        Calls ``data_preparation.esm2_emb_cal.generate_embedding`` (:meth:`upstream_generate_embedding`)
+        once per call of :func:`plan_esm_calls`, with a frame that has one row per protein (label
+        ``BGC_number`` = the protein's position in the batch of regions) so that the order and
+        grouping of proteins is the plan's. The vectors are put back per region in enzyme-list order
+        into the cache (``{bgc_number: [tensor per protein]}``, which :meth:`get_bgc_embedding`
+        returns and ``<bgc_number>_esm.pt`` stores) and ``esm_batching`` / ``esm_batches`` are recorded
+        for each region. On the CPU a region with a protein that does not fit the limit even alone
+        is refused (:class:`EsmMemoryError`, recorded and raised for that region by
+        :meth:`get_bgc_embedding`); a call that fails is recorded for the regions it held, and
+        raised here only when no call at all succeeded.
+        """
+        import gc
+        import math
+
+        import pandas as pd
+
+        self.verify_esm_assets()
+        cuda = self.device.type == "cuda"
+        embeddable: list[EsmRegion] = []
+        for region in regions:
+            if not cuda:  # CUDA: upstream truncates to 1022 tokens, which bounds every batch
+                try:
+                    refuse_protein_too_long(
+                        [len(seq) + 2 for seq in region.sequences],
+                        self.esm_limit_bytes,
+                        self.ESM_BATCH_SIZE,
+                        region.names,
+                    )
+                except EsmMemoryError as exc:
+                    self._esm_refused[region.key] = exc
+                    continue
+            if region.sequences:
+                embeddable.append(region)
+        if not embeddable:
+            return
+
+        proteins: list[str] = []
+        positions: list[list[int]] = []  # per region: indices into ``proteins``
+        for region in embeddable:
+            positions.append(list(range(len(proteins), len(proteins) + len(region.sequences))))
+            proteins.extend(region.sequences)
+        token_lengths = [len(seq) + 2 for seq in proteins]
+        if cuda:
+            plan = EsmCallPlan(
+                [list(range(len(proteins)))], ESM_BATCHING_UPSTREAM, 0, self.ESM_BATCH_SIZE
             )
         else:
-            plan = plan_esm_batches(
-                [len(seq) + 2 for seq in sequences],
-                self.esm_limit_bytes,
-                batch_size=self.ESM_BATCH_SIZE,
-                names=names,
+            plan = plan_esm_calls(token_lengths, self.esm_limit_bytes, self.ESM_BATCH_SIZE)
+
+        generate_embedding = self.upstream_generate_embedding()
+        weights = str(get_checkpoint_paths(self.root)["esm2_weights"])
+        vectors: dict[int, Any] = {}
+        failed: dict[int, Exception] = {}
+        for number, call in enumerate(plan.calls, start=1):
+            message = (
+                f"ESM-2 650M, upstream generate_embedding call {number}/{len(plan.calls)}: "
+                f"{len(call)} protein(s) in {math.ceil(len(call) / self.ESM_BATCH_SIZE)} batch(es), "
+                f"longest {max(token_lengths[i] for i in call) - 2} aa"
             )
-        self.last_esm_plan = plan
-        frame = pd.DataFrame({"BGC_number": [bgc_number], "enzyme_list": [list(sequences)]})
-        dataset = Esm_BGC.from_df(frame)
-        collate = self._esm_alphabet.get_batch_converter()
+            logger.info(message)
+            if report is not None:
+                report(message)
+            frame = pd.DataFrame({"BGC_number": list(call), "enzyme_list": [[proteins[i]] for i in call]})
+            try:
+                result = generate_embedding(frame, weights)
+            except Exception as exc:  # noqa: BLE001  (recorded for the regions this call held)
+                logger.error("ESM-2 call %d/%d failed: %s: %s", number, len(plan.calls), type(exc).__name__, exc)
+                # No traceback is kept: its frames hold the model of the failed call (2.6 GB).
+                failed.update({i: exc.with_traceback(None) for i in call})
+                continue
+            finally:
+                gc.collect()  # the model of this call is garbage before the next call loads its own
+            for i in call:
+                vectors[i] = result[i][0]
+        if failed and not vectors:
+            raise next(iter(failed.values()))
 
-        def embed_batch(indices: list[int]) -> list[Any]:
-            # What DataLoader(dataset, collate_fn=collate, batch_size=32) does for one batch.
-            _labels, _strs, toks = collate([dataset[i] for i in indices])
-            if self.device.type == "cuda":
-                toks = toks.to(device="cuda", non_blocking=True)
-                toks = toks[:, : self.ESM_MAX_TOKENS]
-            out = self._esm_model(toks, repr_layers=[self.ESM_LAYER], return_contacts=False)
-            representations = {
-                layer: t.to(device="cpu") for layer, t in out["representations"].items()
-            }
-            # one requested layer: the first token of each protein
-            return [t[position, 0, :].clone() for position in range(len(indices)) for t in representations.values()]
+        batch_of = {i: number for number, batch in enumerate(plan.batches) for i in batch}
+        for region, indices in zip(embeddable, positions, strict=True):
+            error = next((failed[i] for i in indices if i in failed), None)
+            if error is not None:
+                self._esm_failed[region.key] = error
+                continue
+            esm_rep = {region.bgc_number: [vectors[i] for i in indices]}
+            self._cache[region.key] = esm_rep
+            self._esm_batching[region.key] = EsmBatching(
+                plan.strategy, len({batch_of[i] for i in indices})
+            )
+            disk_cache = self._disk_cache_path(region.bgc_number, cache_dir)
+            if disk_cache is not None:
+                import torch
 
-        with torch.no_grad():
-            vectors = embed_in_plan(plan.batches, len(sequences), embed_batch)
-        return {bgc_number: vectors}
+                disk_cache.parent.mkdir(parents=True, exist_ok=True)
+                torch.save(esm_rep, str(disk_cache))
 
     def get_bgc_embedding(
         self, bgc: Any, cache_dir: Path | str | None = None
     ) -> dict[str, list[Any]]:
-        """``{bgc_number: [tensor per enzyme]}`` for one ``Bgc`` (memory and optional disk cache)."""
-        import torch
+        """``{bgc_number: [tensor per enzyme]}`` for one ``Bgc`` (memory and optional disk cache).
 
+        Regions the driver prefetched are answered from the cache (or with their recorded
+        :class:`EsmMemoryError` / failure); any other region is embedded now, alone.
+        """
         key = str(Path(bgc.gbk).resolve())
-        if key in self._cache:
+        known = self._known_embedding(key)
+        if known is not None:
+            return known
+        if self._load_disk_cache(key, bgc.bgc_number, cache_dir):
             return self._cache[key]
-        disk_cache: Path | None = None
-        if cache_dir:
-            disk_cache = Path(cache_dir).expanduser() / f"{bgc.bgc_number}_esm.pt"
-            if disk_cache.is_file():
-                esm_rep = torch.load(str(disk_cache), map_location="cpu", weights_only=True)
-                self._cache[key] = esm_rep
-                return esm_rep
-        esm_rep = self.embed_sequences(
-            bgc.bgc_number, self.enzyme_sequences(bgc), names=self.enzyme_names(bgc)
+        self.embed_regions(
+            [EsmRegion(key, bgc.bgc_number, self.enzyme_sequences(bgc), self.enzyme_names(bgc))],
+            cache_dir=cache_dir,
         )
-        self._cache[key] = esm_rep
-        if self.last_esm_plan is not None:
-            self._esm_plans[key] = self.last_esm_plan
-        if disk_cache is not None:
-            disk_cache.parent.mkdir(parents=True, exist_ok=True)
-            torch.save(esm_rep, str(disk_cache))
-        return esm_rep
+        known = self._known_embedding(key)
+        assert known is not None
+        return known
 
     # -- scoring (upstream datasets, collate functions and predictors) ----------------------
 
@@ -1358,8 +1513,9 @@ class BgcMacMapRunner:
             "n_sequences": len(bgc.get_enzyme_list()),
             "n_cds": bgc.gene_number,
             "esm_truncated_to_1022": self.device.type == "cuda",
-            # How the ESM-2 batches were formed (T112): "upstream" or "length-sorted"; null when
-            # nothing was embedded (no sequence, a protein too long for the limit, a disk cache).
+            # How the ESM-2 batches were formed (T112, T132): "upstream" or "length-sorted" and the
+            # number of batches that held this region's proteins; null when nothing was embedded
+            # (no sequence, a protein too long for the limit, a disk cache).
             "esm_batching": None,
             "esm_batches": None,
             "upstream_commit": self.upstream_commit,
@@ -1368,10 +1524,10 @@ class BgcMacMapRunner:
 
     def _esm_fields(self, bgc: Any) -> dict[str, Any]:
         """``esm_batching`` / ``esm_batches`` of the embedding :meth:`get_bgc_embedding` made for ``bgc``."""
-        plan = self._esm_plans.get(str(Path(bgc.gbk).resolve()))
-        if plan is None:
+        batching = self._esm_batching.get(str(Path(bgc.gbk).resolve()))
+        if batching is None:
             return {}
-        return {"esm_batching": plan.strategy, "esm_batches": len(plan.batches)}
+        return {"esm_batching": batching.strategy, "esm_batches": batching.batches}
 
     def predict_class(
         self, gbk_path: Path | str, cache_dir: Path | str | None = None
