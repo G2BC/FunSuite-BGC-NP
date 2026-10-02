@@ -5378,3 +5378,68 @@ describe('The Chemotaxonomy tab fits a phone: a ChemOnt chip shrinks and wraps i
     assert.doesNotMatch(tree, /overflow-x-hidden|overflow-hidden/);
   });
 });
+
+describe('The Progress page of a finished job fits every width: its actions and chips wrap instead of widening the page (T171)', () => {
+  // Measured on the base build (headless Chrome, `documentElement.scrollWidth` against `clientWidth`, 20 stubbed job states, 11 widths
+  // from 1280 to 320 px): a completed job was 24 px too wide at 768 px (112 px with one warning, 800 px too) and a completed job with
+  // warnings 38 to 46 px too wide at 320 px; a long, unbroken sample name (an uploaded file name) widened every state at every width.
+  // The actions row (`flex-wrap ... shrink-0`) never wrapped beside the title, the status chips could not wrap, and the name could
+  // not break.
+  const progress = fs.readFileSync(path.join(webSrcDir, 'pages', 'ProgressPage.tsx'), 'utf-8');
+  const tokens = (classes) => classes.split(/\s+/).filter(Boolean);
+  const after = (code, marker, pattern) => {
+    const at = code.indexOf(marker);
+    assert.ok(at >= 0, `${marker} must stay in ProgressPage`);
+    const m = code.slice(at).match(pattern);
+    assert.ok(m, `${marker}: ${pattern}`);
+    return m[1];
+  };
+  const header = '{/* HEADER & RUNTIME STATUS BANNER */}';
+
+  it('lets the actions drop under the title when they do not fit beside it, and lets the title block shrink', () => {
+    const box = after(progress, header, /<div className="([^"]*)">/);
+    for (const token of ['flex', 'flex-col', 'md:flex-row', 'md:flex-wrap', 'md:items-center', 'justify-between']) assert.ok(tokens(box).includes(token), `header block: ${token}`);
+    const title = after(progress, header, /<div className="([^"]*)">\s*<div className="[^"]*">\s*<div className="inline-flex/);
+    assert.ok(tokens(title).includes('min-w-0'), 'the title block must be able to shrink: min-w-0');
+    const actions = after(progress, '{/* Global Progress & Actions */}', /<div className="([^"]*)">/);
+    assert.ok(tokens(actions).includes('flex-wrap'), 'the actions row wraps');
+    assert.ok(!tokens(actions).includes('shrink-0'), 'shrink-0 kept the row at its full width (498 px) beside the title: it overflowed 768 px');
+  });
+
+  it('wraps the status chips and breaks a long sample name anywhere', () => {
+    const chips = after(progress, header, /<div className="([^"]*)">\s*<div className="inline-flex items-center gap-1\.5 px-3 py-1 rounded-full/);
+    assert.ok(tokens(chips).includes('flex-wrap'), 'the Monitor, status and warning chips wrap (the "1 warning" chip was 38 px past a 320 px page)');
+    assert.ok(!tokens(chips).includes('gap-2.5'), 'a wrapped row names its row gap too: gap-x-2.5 gap-y-1.5');
+    const h1 = after(progress, header, /<h1 className="([^"]*)">/);
+    assert.ok(tokens(h1).includes('[overflow-wrap:anywhere]'), 'an unbroken sample name sets the page width otherwise (1022 px for 87 characters)');
+  });
+
+  it('breaks the sample name of the unknown-job button and of the completion alert too', () => {
+    const group = after(progress, 'The server has no record of this job', /<div className="(flex items-center gap-2\.5 shrink-0[^"]*)">\s*\{sampleDisplayName && \(/);
+    for (const token of ['max-w-full', 'sm:max-w-[50%]']) assert.ok(tokens(group).includes(token), `button group: ${token}`);
+    const button = after(progress, 'The server has no record of this job', /<button[^>]*className="([^"]*)"[^>]*>\s*<span className="([^"]*)">Open results of/);
+    assert.ok(tokens(button).includes('min-w-0'), 'button: min-w-0');
+    const label = after(progress, 'The server has no record of this job', /<span className="([^"]*)">Open results of/);
+    assert.ok(tokens(label).includes('[overflow-wrap:anywhere]'), 'button label: [overflow-wrap:anywhere]');
+    const alertName = after(progress, 'COMPLETION ALERT MODAL', /<p className="([^"]*)">\s*Sample: <strong/);
+    assert.ok(tokens(alertName).includes('[overflow-wrap:anywhere]'), 'alert name line');
+    const alertBlock = after(progress, 'COMPLETION ALERT MODAL', /<div className="([^"]*)">\s*<div className=\{`inline-flex items-center gap-1\.5 px-2\.5 py-0\.5/);
+    assert.ok(tokens(alertBlock).includes('min-w-0'), 'alert text block: min-w-0');
+  });
+
+  it('never gives a wrapping row `shrink-0` (it then keeps its one-line width beside its sibling and cannot wrap) anywhere in the app', () => {
+    const offenders = [];
+    for (const file of getAllFiles(webSrcDir, ['.tsx'])) {
+      for (const m of fs.readFileSync(file, 'utf-8').matchAll(/"([^"\n]*)"|'([^'\n]*)'|`([^`]*)`/g)) {
+        const classes = tokens(m[1] ?? m[2] ?? m[3]);
+        if (classes.includes('flex-wrap') && classes.includes('shrink-0')) offenders.push(`${path.relative(webSrcDir, file)}: ${classes.join(' ')}`);
+      }
+    }
+    assert.deepStrictEqual(offenders, []);
+  });
+
+  it('fixes the width at its source: the page and the header block never clip their overflow', () => {
+    assert.doesNotMatch(progress, /overflow-x-(?:hidden|clip)/);
+    assert.doesNotMatch(after(progress, header, /<div className="([^"]*)">/), /overflow-/);
+  });
+});
