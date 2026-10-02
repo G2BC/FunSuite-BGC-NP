@@ -634,7 +634,16 @@ cluster boundary computed", while a span the tool or `cassis.pl` computed stays 
 sit at the marker's right or, when another mark of the row is in the way, at its left (T158,
 `web/src/utils/trackLabels.ts`): a label never covers another mark of the row, another label or the tool's
 name, and a marker with no room on either side (two markers a few pixels apart) is drawn without them, its
-text alternative and the legend line still saying what it is; the
+text alternative and the legend line still saying what it is. The tool names own the left of Track 3 (T169,
+`web/src/utils/trackLayout.ts`): the marks of a row are cut at the data area's edge, right of the longest
+tool name of the BGC's rows (`toolDataStart`: name x + 8 px a character + an 8 px gap), and at the canvas's
+right edge, so a name is never drawn under a bar; the default view's left buffer is at least that wide
+(`leftBufferBp`, the one coordinate mapping of every track, only the window grows by up to ~20 px of the
+980) so the bars of a cluster that begins at its start are not cut in it; the class text of a bar is
+centred on the part of the bar in the data area and left out, never shortened, when it does not fit there
+with 2 px on each side (`placeBarText`: the bar's text alternative still carries the class); and the
+CASSIS island's dashed box on Track 1 starts below the Track 1 title with its caption under the box, centred
+on the part of the island in the canvas (`islandGeometry`, `placeIslandCaption`); the
 explorer grid and the dashboard table add `Anchor gene only` under the coordinates of a BGC whose every
 tool is anchor-only, and the consensus badge says how many of its counted tools are. The icsBGC score
 (`anchor_score`) is `pyhmmer`'s `Hit.score`, the PF05141 anchor's HMM bit score: the matrix shows it as
