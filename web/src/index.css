@@ -77,6 +77,31 @@
   outline: none;
 }
 
+/*
+ * A focused control is never left under the sticky header (T170, WCAG 2.2 SC 2.4.11 Focus Not Obscured). The browser
+ * scrolls a control that takes the focus into view "nearest", so Shift+Tab up a page stopped with the control at the very
+ * top edge of the viewport, behind the header (14 of 60 stops on a BGC page at 390 px). `scroll-padding-top` of the
+ * scrolling root moves the edge it scrolls to: the header's own height, which Navbar writes to `--header-height` from a
+ * ResizeObserver (it differs by width: 110 px below 768 px, 155-177 px from it, more with the running-job pill), plus
+ * 0.5rem, so the 4 px focus ring (2 px ring or outline + 2 px offset) keeps a gap below the header. The same padding
+ * serves `scrollIntoView` and `#` navigation. In a window under 500 px high the header is `static` (Navbar's
+ * `[@media(max-height:500px)]:static`), covers nothing once scrolled and takes no padding: keep the two queries equal.
+ * A control of the header itself needs no room below the header (it is always on screen), and with the padding the
+ * browser would scroll the page up to bring it below its own header (every nav tab took the page up by 64 px): the
+ * padding is off while one has the keyboard focus.
+ */
+html {
+  scroll-padding-top: calc(var(--header-height, 0px) + 0.5rem);
+}
+html:has(header :focus-visible) {
+  scroll-padding-top: 0;
+}
+@media (max-height: 500px) {
+  html {
+    scroll-padding-top: 0;
+  }
+}
+
 /* Accessibility Skip Link */
 .skip-link {
   position: absolute;
