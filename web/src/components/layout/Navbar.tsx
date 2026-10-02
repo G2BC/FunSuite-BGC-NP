@@ -150,7 +150,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
               <button
                 type="button"
                 onClick={() => navigate('#/progress')}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-100 text-cyan-900 border border-cyan-400 dark:bg-cyan-950/80 dark:border-cyan-500/60 dark:text-cyan-300 text-xs font-mono font-bold animate-pulse hover:bg-cyan-200 dark:hover:bg-cyan-900/80 cursor-pointer shadow-md shadow-cyan-500/20 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-100 text-cyan-900 border border-cyan-400 dark:bg-cyan-950/80 dark:border-cyan-500/60 dark:text-cyan-300 text-xs font-mono font-bold running-halo hover:bg-cyan-200 dark:hover:bg-cyan-900/80 cursor-pointer shadow-md shadow-cyan-500/20 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
                 title="Pipeline is currently executing — click to view live telemetry"
                 aria-label="Executing Steps: the pipeline is running, open the live progress"
               >

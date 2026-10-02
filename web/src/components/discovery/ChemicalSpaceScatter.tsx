@@ -126,7 +126,7 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
             y2={height - padding.bottom}
             stroke="currentColor"
             strokeWidth="1.5"
-            className="text-slate-300 dark:text-slate-700"
+            className="text-slate-500 dark:text-slate-400"
           />
           <line
             x1={padding.left}
@@ -135,7 +135,7 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
             y2={height - padding.bottom}
             stroke="currentColor"
             strokeWidth="1.5"
-            className="text-slate-300 dark:text-slate-700"
+            className="text-slate-500 dark:text-slate-400"
           />
 
           {/* X Axis Labels (MW) */}
