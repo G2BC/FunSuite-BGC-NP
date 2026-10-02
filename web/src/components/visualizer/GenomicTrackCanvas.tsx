@@ -141,12 +141,18 @@ const GeneArrow: React.FC<GeneArrowProps> = React.memo(
         onBlur={() => onHover(null)}
         className="group cursor-pointer svg-own-focus-ring"
       >
+        {/* The selected gene's outline is a neutral pair (T174): slate-900 on the white canvas (17.9:1), white on the
+            dark one (19.9:1 on #06090e). It was a slate-900 hex attribute, which has no `dark:` pair and read 1.12:1
+            on the dark canvas, so only the 50 % cyan glow told the selected gene from its neighbours. A class
+            beats the `stroke` attribute, which keeps the role border and the hover colour for the other genes, and
+            the figure's export reads the computed light-theme stroke (utils/exportUtils `withLightTheme`), so the
+            outline survives in the file as the slate-900 one. */}
         <path
           d={pathData}
           fill={roleCol.bg}
-          stroke={isSelected ? '#0f172a' : isHovered ? '#38bdf8' : roleCol.border}
+          stroke={isHovered ? '#38bdf8' : roleCol.border}
           strokeWidth={isSelected ? 2.5 : 1}
-          className="transition-all duration-150 hover:brightness-110"
+          className={`transition-all duration-150 hover:brightness-110${isSelected ? ' stroke-slate-900 dark:stroke-white' : ''}`}
           filter={isSelected || isHovered ? 'drop-shadow(0 0 6px rgba(6,182,212,0.5))' : 'none'}
         />
         <SvgFocusRing d={pathData} />

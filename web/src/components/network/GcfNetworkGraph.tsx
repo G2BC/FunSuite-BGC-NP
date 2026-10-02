@@ -812,10 +812,10 @@ export const GcfNetworkGraph: React.FC<{
                   r={cluster.haloR}
                   fill={isClusterActive ? '#06b6d4' : '#8b5cf6'}
                   fillOpacity={isClusterActive ? 0.16 : 0.04}
-                  stroke={isClusterActive ? '#06b6d4' : '#8b5cf6'}
+                  stroke={isClusterActive ? undefined : '#8b5cf6'}
                   strokeWidth={isClusterActive ? 2 : 1}
                   strokeDasharray={isClusterActive ? 'none' : '4 4'}
-                  className="cursor-pointer transition-all duration-150 pointer-events-auto"
+                  className={`cursor-pointer transition-all duration-150 pointer-events-auto${isClusterActive ? ' stroke-cyan-700 dark:stroke-cyan-500' : ''}`}
                   onMouseEnter={() => setHoveredGcfId(cluster.gcf_id)}
                   onMouseLeave={() => setHoveredGcfId(null)}
                   aria-hidden="true"
@@ -909,14 +909,15 @@ export const GcfNetworkGraph: React.FC<{
                       r={r + 4}
                       fill="#06b6d4"
                       fillOpacity={0.2}
-                      stroke="#06b6d4"
                       strokeWidth={1.5}
+                      className="stroke-cyan-700 dark:stroke-cyan-500"
                     />
                   )}
 
-                  {/* Selected Node Halo. Its cyan-500 stroke is 2.32:1 on the light canvas (T162 left it): the node is
-                      also larger (12 against 8), its id is printed above it and its details drawer is open, so the halo is
-                      not the only cue; a stroke written as an attribute has no dark: pair, and card T174 reviews it. */}
+                  {/* Selected Node Halo (T174). Its ring was a cyan-500 hex attribute: 2.32:1 on the light canvas, and an
+                      attribute has no `dark:` pair. It is the class pair now: cyan-700 on the light canvas (5.12:1), cyan-500
+                      on the dark one (8.2:1). The node is also larger (12 against 8), its id is printed above it and its
+                      details drawer is open. */}
                   {isSelected && (
                     <circle
                       cx={node.x}
@@ -924,8 +925,8 @@ export const GcfNetworkGraph: React.FC<{
                       r={r + 6}
                       fill="#06b6d4"
                       fillOpacity={0.25}
-                      stroke="#06b6d4"
                       strokeWidth={2}
+                      className="stroke-cyan-700 dark:stroke-cyan-500"
                     />
                   )}
 
@@ -1300,7 +1301,7 @@ export const GcfNetworkGraph: React.FC<{
             </span>
             <div className="space-y-1.5 text-slate-700 dark:text-slate-300">
               <div className="flex items-center gap-2">
-                <span className="w-4 h-4 rounded-full border-2 border-cyan-400 bg-cyan-500/20 inline-block shrink-0" />
+                <span className="w-4 h-4 rounded-full border-2 border-cyan-700 dark:border-cyan-500 bg-cyan-500/20 inline-block shrink-0" />
                 <span>
                   <strong>Selected BGC Node</strong>: active cluster focus
                 </span>

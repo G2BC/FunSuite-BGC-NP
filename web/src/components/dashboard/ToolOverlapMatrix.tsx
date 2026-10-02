@@ -233,16 +233,17 @@ export const ToolOverlapMatrix: React.FC = () => {
 
               return (
                 <g key={cIdx}>
-                  {/* Vertical connecting line */}
+                  {/* Vertical connecting line, in the colour of the active dots it joins (T174: it was a cyan-500 hex,
+                      2.43:1 on the white card, with no dark: pair) */}
                   {activeRowIndices.length > 1 && (
                     <line
                       x1={colX}
                       y1={minY}
                       x2={colX}
                       y2={maxY}
-                      stroke="#06b6d4"
                       strokeWidth={3}
                       strokeLinecap="round"
+                      className="stroke-cyan-600 dark:stroke-cyan-400"
                     />
                   )}
 

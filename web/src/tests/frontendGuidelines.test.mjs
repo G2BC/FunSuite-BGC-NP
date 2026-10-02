@@ -5680,6 +5680,314 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
       }
       assert.ok(ratio(colorOf('cyan', 500), toRgb('ffffff')) < 3, 'the old fill, cyan-500, was 2.43:1');
     });
+
+    // ---- The stroke and fill that mark a selected state of an SVG figure (T174) ----------------------------------------------
+    // T162's scan reads class strings. Two SVG cues are colour ATTRIBUTES (a hex on an element), which it cannot see: the Track's
+    // selected gene was outlined `stroke="#0f172a"` (slate-900: 17.9:1 on the white canvas, 1.12:1 on the dark one #06090e, so in
+    // dark mode only a 50 % glow told the selected gene) and the GCF network's selected node had a `stroke="#06b6d4"` halo
+    // (cyan-500: 2.32:1 on the slate-50 canvas). An attribute has no `dark:` pair and the export reads computed styles, so a cue
+    // that must change with the theme is a class pair (`stroke-slate-900 dark:stroke-white`), which a CSS rule applies over the
+    // attribute and which `utils/exportUtils.ts` stamps in its light-theme value. The scan below reads every SVG shape
+    // (`<path|circle|rect|line|polygon|polyline|ellipse>`, not `<text>`: a text colour is the T142 scan's, and its stroke is a halo
+    // behind the letters) that an element draws only while it is selected, and judges its `stroke` and opaque `fill`, written as a
+    // hex or rgba attribute or as a `stroke-*` / `fill-*` class, on the same surfaces as the T162 borders.
+    describe('The stroke and fill that mark a selected state of an SVG shape hold 3:1 on the canvas in both themes (T174)', () => {
+      const SVG_SHAPES = new Set(['path', 'circle', 'rect', 'line', 'polygon', 'polyline', 'ellipse']);
+      const PAINT_CLASS = /^((?:[a-z0-9[\]-]+:)*)(stroke|fill)-(?:([a-z]+)-(\d{2,3})|(white|black))(?:\/(\d{1,3}))?$/;
+      const PAINT_ATTRIBUTES = ['stroke', 'fill'];
+      const OPACITY_ATTRIBUTES = new Set(['opacity', 'strokeOpacity']);
+
+      /** `#rgb`, `#rrggbb` or `rgba(r, g, b[, a])` to `{ color, alpha }`, or null for a keyword, `none`, `currentColor` or a variable. */
+      function parsePaint(text) {
+        const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(text.trim());
+        if (hex) {
+          const h = hex[1].length === 3 ? [...hex[1]].map((c) => c + c).join('') : hex[1];
+          return { color: toRgb(h.toLowerCase()), alpha: 1 };
+        }
+        const rgba = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+)\s*)?\)$/.exec(text.trim());
+        if (rgba) return { color: [Number(rgba[1]), Number(rgba[2]), Number(rgba[3])], alpha: rgba[4] === undefined ? 1 : Number(rgba[4]) };
+        return null;
+      }
+
+      /**
+       * The SVG shapes of `code` that are drawn only while something is selected (or active, viewed, checked ...), with the
+       * colours they paint that state with, judged at 3:1 on the light and the dark surfaces. A shape is "in a selected state" when
+       * its own attribute or class string is a conditional on a selected-state name (the true branch is read, a `!` swaps) or when it
+       * is rendered only by such a condition (`{isSelected && <circle .../>}`). A `stroke` / `fill` attribute that a `stroke-*` /
+       * `fill-*` class of the same element covers is not read (the class wins in CSS). A `fill` with a `fillOpacity` is a tint and is
+       * not read. Findings: `{ file, line, token, ratio, need, on }` or `{ file, line, token, why }`.
+       */
+      function scanSvgSelectedCues(code, file = 'x.tsx') {
+        const sf = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+        const found = [];
+        const lineOf = (node) => sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+        const selectedCondition = (cond) => identifiersOf(cond).some((i) => SELECTED_NAME.test(i));
+        const negated = (cond) => ts.isPrefixUnaryExpression(cond) && cond.operator === ts.SyntaxKind.ExclamationToken;
+        // The literals an expression draws only in a selected state: the taken branch of a selected-state conditional, nested anywhere.
+        const selectedLiterals = (expr) => {
+          const out = [];
+          const visit = (n) => {
+            if (ts.isConditionalExpression(n) && selectedCondition(n.condition)) out.push(...literalsOf(negated(n.condition) ? n.whenFalse : n.whenTrue));
+            else if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken && selectedCondition(n.left) && !negated(n.left)) out.push(...literalsOf(n.right));
+            ts.forEachChild(n, visit);
+          };
+          visit(expr);
+          return out;
+        };
+        const drawnOnlyWhenSelected = (element) => {
+          for (let n = element, p = element.parent; p; n = p, p = p.parent) {
+            if (ts.isBinaryExpression(p) && p.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken && p.right === n && selectedCondition(p.left) && !negated(p.left)) return true;
+            if (ts.isConditionalExpression(p) && selectedCondition(p.condition) && n === (negated(p.condition) ? p.whenFalse : p.whenTrue)) return true;
+          }
+          return false;
+        };
+        const initializerOf = (attribute) => (attribute.initializer && ts.isJsxExpression(attribute.initializer) ? attribute.initializer.expression : attribute.initializer);
+        const visit = (node) => {
+          const opening = ts.isJsxSelfClosingElement(node) ? node : ts.isJsxElement(node) ? node.openingElement : null;
+          if (opening && SVG_SHAPES.has(opening.tagName.getText(sf))) {
+            const attrs = opening.attributes.properties.filter(ts.isJsxAttribute);
+            const attr = (name) => attrs.find((a) => a.name.getText(sf) === name);
+            const inside = drawnOnlyWhenSelected(node);
+            const literalsFor = (attribute) => {
+              const expr = attribute && initializerOf(attribute);
+              if (!expr) return [];
+              return inside ? literalsOf(expr) : selectedLiterals(expr);
+            };
+            // classes: every `stroke-*` / `fill-*` word of the selected-state strings, and the kinds any class string of the element covers
+            const classAttr = attr('className');
+            const classWords = [];
+            for (const lit of literalsFor(classAttr)) {
+              let at = 0;
+              for (const word of lit.text.split(/(\s+)/)) {
+                const offset = at;
+                at += word.length;
+                const m = word.trim() ? PAINT_CLASS.exec(word) : null;
+                if (!m) continue;
+                const variants = m[1].split(':').filter(Boolean);
+                if (!isTheme(variants)) continue;
+                classWords.push({ raw: word, line: sf.getLineAndCharacterOfPosition(lit.getStart(sf) + 1 + offset).line + 1, side: m[2], dark: variants.includes('dark'), alpha: m[6] === undefined ? 1 : Number(m[6]) / 100, hue: m[3] ?? m[5], shade: m[4], color: colorOf(m[3] ?? m[5], m[4]) });
+              }
+            }
+            const coveredByClass = new Set();
+            if (classAttr) {
+              for (const lit of literalsOf(initializerOf(classAttr) ?? classAttr)) {
+                for (const word of lit.text.split(/\s+/)) {
+                  const m = PAINT_CLASS.exec(word);
+                  if (m && isTheme(m[1].split(':').filter(Boolean))) coveredByClass.add(m[2]);
+                }
+              }
+            }
+            const hasOpacity = attrs.some((a) => OPACITY_ATTRIBUTES.has(a.name.getText(sf)));
+            const tint = attrs.some((a) => a.name.getText(sf) === 'fillOpacity');
+            const colours = [];
+            for (const kind of classWords) {
+              if (kind.side === 'fill' && tint) continue;
+              colours.push(kind);
+            }
+            for (const name of PAINT_ATTRIBUTES) {
+              if (coveredByClass.has(name)) continue;
+              if (name === 'fill' && tint) continue;
+              for (const lit of literalsFor(attr(name))) {
+                const line = sf.getLineAndCharacterOfPosition(lit.getStart(sf) + 1).line + 1;
+                const paint = parsePaint(lit.text);
+                if (!paint) continue;
+                colours.push({ raw: lit.text, line, side: `${name}-attribute`, dark: false, alpha: paint.alpha, color: paint.color });
+              }
+            }
+            if (colours.length && hasOpacity) found.push({ file, line: lineOf(node), token: colours[0].raw, why: 'an opacity on the shape: its contrast is not the colour\'s' });
+            else found.push(...judgeColours(colours, file));
+          }
+          ts.forEachChild(node, visit);
+        };
+        visit(sf);
+        return found.filter((f, i) => found.findIndex((g) => g.line === f.line && g.token === f.token) === i);
+      }
+
+      // Selected-state shapes that stay under 3:1 on purpose, each with the cue that carries the state instead. `uses` pins the count.
+      const SVG_SELECTED_ALLOWED = [
+        {
+          file: 'components/network/GcfNetworkGraph.tsx',
+          token: '#ffffff',
+          uses: 1,
+          why: 'the white 3-unit outline of the selected node, between its fill and its halo: a separating gap, not the cue (white on the slate-50 canvas is 1.04:1 and the halo\'s tinted disc is behind it); the state is the halo ring (cyan-700 / dark cyan-500, 5.12:1 / 8.2:1), the larger node (12 against 8), its printed id and the open details drawer',
+        },
+        {
+          file: 'components/dashboard/ToolOverlapMatrix.tsx',
+          token: 'stroke-white',
+          uses: 1,
+          why: 'the 1.5 px separator between a dot of the matrix and the connector line through it (white on the white card): the state of the dot is its fill, cyan-600 / dark cyan-400 (3.68:1 / 9.9:1 on the card), with the "active" dot also larger (6 against 3.5)',
+        },
+        {
+          file: 'components/dashboard/ToolOverlapMatrix.tsx',
+          token: 'dark:stroke-dark-900',
+          uses: 1,
+          why: 'the dark-mode separator of the same dots (the card colour): the dot\'s fill carries the state',
+        },
+      ];
+
+      const tokensOf = (code) => scanSvgSelectedCues(code).map((f) => f.token);
+
+      it('flags a selected-state stroke or fill under 3:1 on its canvas, written as an attribute or as a class (the scan itself)', () => {
+        // the two findings of the card: an attribute colour on a conditional, and one on a shape a selected condition renders
+        const gene = scanSvgSelectedCues('const A = () => <path d={d} fill={bg} stroke={isSelected ? "#0f172a" : isHovered ? "#38bdf8" : border} strokeWidth={isSelected ? 2.5 : 1} />;');
+        assert.deepStrictEqual(gene.map((f) => [f.token, f.line, f.on]), [['#0f172a', 1, 'dark surfaces (dark-950 / dark-900 / dark-800)']]);
+        assert.ok(gene[0].ratio < 1.2, `slate-900 on the dark canvas is 1.12:1 (the worst dark surface reads ${gene[0].ratio})`);
+        const halo = scanSvgSelectedCues('const A = () => <g>{isSelected && (<circle r={r + 6} fill="#06b6d4" fillOpacity={0.25} stroke="#06b6d4" strokeWidth={2} />)}</g>;');
+        assert.deepStrictEqual(halo.map((f) => [f.token, f.ratio, f.on]), [['#06b6d4', 2.22, 'white / slate-50 / slate-100']], 'cyan-500 is 2.43:1 on white, 2.32 on slate-50, 2.22 on slate-100');
+        // the fix: a class pair, in the branch or on the shape a selected condition renders
+        assert.deepStrictEqual(tokensOf('const A = () => <path className={`x${isSelected ? " stroke-slate-900 dark:stroke-white" : ""}`} />;'), []);
+        assert.deepStrictEqual(tokensOf('const A = () => <g>{isSelected && <circle className="stroke-cyan-700 dark:stroke-cyan-500" strokeWidth={2} />}</g>;'), []);
+        // a pair half of which fails is flagged by that half; a plain pale colour fails on the light surfaces
+        assert.deepStrictEqual(tokensOf('const A = () => <circle className={isSelected ? "stroke-cyan-700 dark:stroke-slate-900" : ""} />;'), ['dark:stroke-slate-900']);
+        assert.deepStrictEqual(tokensOf('const A = () => <circle className={isActive ? "stroke-cyan-400" : ""} />;'), ['stroke-cyan-400']);
+        assert.deepStrictEqual(tokensOf('const A = () => <circle className={isActive ? "stroke-white dark:stroke-dark-900" : ""} />;'), ['stroke-white', 'dark:stroke-dark-900'], 'a white ring on a white canvas');
+        // an opaque fill is read, a tint (fillOpacity) is not
+        assert.deepStrictEqual(tokensOf('const A = () => <circle className={isActive ? "fill-cyan-600 dark:fill-cyan-400" : "fill-slate-300"} />;'), []);
+        assert.deepStrictEqual(tokensOf('const A = () => <circle fill="#06b6d4" fillOpacity={0.2} className="stroke-cyan-700 dark:stroke-cyan-500" />;'), []);
+        assert.deepStrictEqual(tokensOf('const A = () => <g>{isSelected && <circle fill="#bae6fd" />}</g>;'), ['#bae6fd']);
+        // rgba is parsed with its alpha over the surface: cyan-700 at 40 % is under 3:1
+        assert.deepStrictEqual(tokensOf('const A = () => <rect stroke={isSelected ? "rgba(14, 116, 144, 0.4)" : "none"} />;'), ['rgba(14, 116, 144, 0.4)']);
+        // an attribute that a class of the same element covers is not read (CSS applies the class), the class is
+        assert.deepStrictEqual(tokensOf('const A = () => <line stroke={isEdgeActive ? "#06b6d4" : "#64748b"} className={isEdgeActive ? "stroke-cyan-600 dark:stroke-cyan-400" : "stroke-slate-500 dark:stroke-slate-400"} />;'), []);
+        assert.deepStrictEqual(tokensOf('const A = () => <line stroke={isEdgeActive ? "#06b6d4" : "#64748b"} className={isEdgeActive ? "stroke-cyan-300" : ""} />;'), ['stroke-cyan-300']);
+        // the unselected branch, a hover, an error, an unconditional shape, a text and a `<g>` are not read; a `!` swaps the branches
+        assert.deepStrictEqual(tokensOf('const A = () => <path stroke={isSelected ? "#0f172a" : "#e2e8f0"} className="x" />;').filter((t) => t === '#e2e8f0'), [], 'the unselected branch is not read');
+        assert.deepStrictEqual(tokensOf('const A = () => <path stroke={isHovered ? "#38bdf8" : border} />;'), []);
+        assert.deepStrictEqual(tokensOf('const A = () => <path stroke={error ? "#fca5a5" : border} />;'), []);
+        assert.deepStrictEqual(tokensOf('const A = () => <circle stroke="#06b6d4" />;'), [], 'drawn in every state: a graphical-object matter (T172), not a selected state');
+        assert.deepStrictEqual(tokensOf('const A = () => <text stroke={isSelected ? "#ffffff" : "#000"} className={isSelected ? "stroke-white" : ""} />;'), [], 'a text colour is the T142 scan\'s and its stroke is a halo behind the letters');
+        assert.deepStrictEqual(tokensOf('const A = () => <g className={isSelected ? "stroke-white" : ""} />;'), []);
+        assert.deepStrictEqual(tokensOf('const A = () => <circle stroke={!isSelected ? "#e2e8f0" : "#06b6d4"} />;'), ['#06b6d4']);
+        assert.deepStrictEqual(tokensOf('const A = () => <g>{!isSelected && <circle stroke="#06b6d4" />}</g>;'), [], 'rendered only when it is NOT selected: not a selected-state cue');
+        // `&&` with two names (`isFamilyActive && !isSelected`) is a selected-state guard
+        assert.deepStrictEqual(tokensOf('const A = () => <g>{isFamilyActive && !isSelected && <circle stroke="#06b6d4" />}</g>;'), ['#06b6d4']);
+        // an opacity on a judged shape cannot be judged: it fails with its reason
+        assert.match(scanSvgSelectedCues('const A = () => <circle strokeOpacity={0.5} stroke={isSelected ? "#06b6d4" : "none"} />;')[0].why, /opacity/);
+        // an unknown hue is a failure, not a pass
+        assert.ok(scanSvgSelectedCues('const A = () => <circle className={isSelected ? "stroke-chartreuse-500" : ""} />;').some((f) => /unknown colour/.test(f.why)));
+      });
+
+      it('keeps every selected-state stroke and fill of an SVG shape at 3:1 on the canvas in both themes, but the separators a cue beside them carries', () => {
+        const found = [];
+        for (const file of getAllFiles(webSrcDir, ['.tsx'])) {
+          const rel = path.relative(webSrcDir, file);
+          if (rel.startsWith('tests')) continue;
+          found.push(...scanSvgSelectedCues(fs.readFileSync(file, 'utf-8'), rel));
+        }
+        const unexplained = found.filter((f) => !SVG_SELECTED_ALLOWED.some((a) => a.file === f.file && a.token === f.token));
+        assert.deepStrictEqual(
+          unexplained.map((f) => `${f.file}:${f.line} ${f.token} ${f.ratio ?? ''}${f.need ? `/${f.need}` : ''} ${f.on ? `on ${f.on}` : (f.why ?? '')}`),
+          [],
+          'the stroke or fill that marks a selected state of an SVG shape needs 3:1 on its canvas (WCAG 2.2 SC 1.4.11) in both themes: write it as a class pair (`stroke-cyan-700 dark:stroke-cyan-500`; a hex attribute has no dark: pair), or list it in SVG_SELECTED_ALLOWED with the cue that carries the state instead',
+        );
+        for (const a of SVG_SELECTED_ALLOWED) {
+          const uses = found.filter((f) => f.file === a.file && f.token === a.token).length;
+          assert.strictEqual(uses, a.uses, `${a.file} has ${uses} selected-state ${a.token} under 3:1, the entry says ${a.uses}: one was fixed (drop or lower the entry) or a new one was added`);
+          assert.ok(a.why.length > 40, 'say which cue carries the state');
+        }
+      });
+
+      it('reads the shapes the source draws for a selected state, so a pass is not a scan that found nothing', () => {
+        const found = [];
+        const shapes = [];
+        for (const file of getAllFiles(webSrcDir, ['.tsx'])) {
+          const rel = path.relative(webSrcDir, file);
+          if (rel.startsWith('tests')) continue;
+          const code = fs.readFileSync(file, 'utf-8');
+          found.push(...scanSvgSelectedCues(code, rel));
+          // the same shapes through a probe that records them: an attribute or class of a `<circle|path|...>` under a selected-state name
+          for (const m of code.matchAll(/<(?:path|circle|rect|line|polygon|polyline|ellipse)\b[^>]*?(?:stroke|fill)[^>]*>/gs)) {
+            if (/(?:[Ss]elected|[Aa]ctive|[Vv]iewed|[Cc]hecked)/.test(m[0])) shapes.push(`${rel}:${code.slice(0, m.index).split('\n').length}`);
+          }
+        }
+        // what the allowed entries name is found (they are the ones that stay under 3:1), and the shapes with a selected-state paint exist
+        for (const a of SVG_SELECTED_ALLOWED) assert.ok(found.some((f) => f.file === a.file && f.token === a.token), `${a.file}: ${a.token} is still found`);
+        assert.ok(shapes.length >= 3, `the node outline, the family circle and the edge are shapes with a selected-state paint (${shapes.join(', ')})`);
+        // the node's own outline is the allowed hex attribute, the one a class scan alone never saw
+        assert.ok(scanSvgSelectedCues('const A = () => <circle stroke={isSelected ? "#ffffff" : "#0f172a"} />;').some((f) => f.token === '#ffffff'));
+      });
+
+      // ---- the decisions, one by one ----------------------------------------------------------------------------------------
+      const slate50 = colorOf('slate', 50);
+      const white = toRgb('ffffff');
+      const darkCanvas = toRgb('06090e'); // the SVG canvas of both figures in dark mode (`fill-[#06090e]` = dark-950)
+
+      it('outlines the selected gene in slate-900 on the light canvas and white on the dark one (3:1 each), where it was slate-900 on both', () => {
+        const rel = 'components/visualizer/GenomicTrackCanvas.tsx';
+        const code = read(rel);
+        const arrow = tagWith(rel, 'strokeWidth={isSelected ? 2.5 : 1}');
+        assert.match(arrow, /className=\{`transition-all duration-150 hover:brightness-110\$\{isSelected \? ' stroke-slate-900 dark:stroke-white' : ''\}`\}/);
+        assert.match(arrow, /stroke=\{isHovered \? '#38bdf8' : roleCol\.border\}/, 'the attribute keeps the hover and the role border for the unselected genes');
+        assert.ok(!/#0f172a/i.test(code), 'no slate-900 hex in the file: the attribute was 1.12:1 on the dark canvas');
+        // the canvas of the figure is its own rect: white, and #06090e in dark mode
+        assert.match(code, /className="fill-white dark:fill-\[#06090e\]"/);
+        assert.deepStrictEqual(darkCanvas, colorOf('dark', 950));
+        assert.ok(ratio(colorOf('slate', 900), white) >= 17 && ratio(colorOf('slate', 900), slate50) >= 16, 'light: the outline against the canvas');
+        assert.ok(ratio(white, darkCanvas) >= 19, 'dark: the outline against the canvas');
+        assert.ok(ratio(toRgb('0f172a'), darkCanvas) < 1.2, 'the old dark-mode outline: 1.12:1 (measured 1.12 from the render)');
+        // an unselected gene draws its outline over the canvas in its role colour, 1 px: the selected one is 2.5 px of the neutral colour
+        assert.match(arrow, /strokeWidth=\{isSelected \? 2\.5 : 1\}/);
+        // the keyboard ring of a gene (SvgFocusRing) stays: neutral under cyan, drawn after the arrow
+        assert.match(code, /<SvgFocusRing d=\{pathData\} \/>/);
+      });
+
+      it('draws the selected node\'s halo, the family glow and the active family circle with cyan-700 (dark cyan-500) and its legend swatch the same', () => {
+        const rel = 'components/network/GcfNetworkGraph.tsx';
+        const code = read(rel);
+        const halo = tagWith(rel, 'r={r + 6}');
+        const glow = tagWith(rel, 'r={r + 4}');
+        for (const [name, tag] of [['halo', halo], ['glow', glow]]) {
+          assert.match(tag, /className="stroke-cyan-700 dark:stroke-cyan-500"/, name);
+          assert.doesNotMatch(tag, /\bstroke=/, `${name}: the attribute would be the dead colour a class covers`);
+          assert.match(tag, /fill="#06b6d4"\s+fillOpacity=\{0\.2/, `${name}: the tint keeps its attribute (the export keeps fill-opacity, which it does not stamp)`);
+        }
+        const family = tagWith(rel, 'r={cluster.haloR}');
+        assert.match(family, /stroke=\{isClusterActive \? undefined : '#8b5cf6'\}/);
+        assert.match(family, /\$\{isClusterActive \? ' stroke-cyan-700 dark:stroke-cyan-500' : ''\}/);
+        assert.ok(!/stroke="#06b6d4"|stroke=\{[^}]*'#06b6d4'/.test(code), 'no cyan-500 hex stroke is left');
+        // the legend swatch copies the halo's colour
+        assert.match(code, /w-4 h-4 rounded-full border-2 border-cyan-700 dark:border-cyan-500 bg-cyan-500\/20/);
+        // the numbers: cyan-700 on the slate-50 canvas and white, cyan-500 on the dark canvas
+        assert.ok(ratio(colorOf('cyan', 700), slate50) >= 5 && ratio(colorOf('cyan', 700), white) >= 5.3, 'light halo');
+        assert.ok(ratio(colorOf('cyan', 500), darkCanvas) >= 8, 'dark halo');
+        assert.ok(ratio(colorOf('cyan', 500), slate50) < 2.4, 'the old light halo, cyan-500: 2.32:1 (measured 2.32 from the render)');
+        // the keyboard ring of a selected node is drawn outside the halo, so a focused selected node keeps both
+        assert.match(code, /<SvgFocusRing cx=\{node\.x\} cy=\{node\.y\} r=\{r \+ \(isSelected \? 9 : 5\)\} \/>/);
+        assert.match(halo, /r=\{r \+ 6\}/);
+      });
+
+      it('draws the minimap\'s viewport window with the class pair too (it was a cyan-500 hex attribute: 2.43:1 on the white card)', () => {
+        const rel = 'components/visualizer/MiniMap.tsx';
+        const window = tagWith(rel, 'rx={4}');
+        assert.match(window, /className="pointer-events-none stroke-cyan-700 dark:stroke-cyan-500"/);
+        assert.doesNotMatch(window, /\bstroke="/);
+        assert.match(read(rel), /bg-white dark:bg-dark-900/, 'the card the window sits on');
+        assert.ok(ratio(colorOf('cyan', 700), white) >= 5.3 && ratio(colorOf('cyan', 500), colorOf('dark', 900)) >= 7);
+      });
+
+      it('keeps a class-drawn stroke in an exported SVG: the exporter stamps the light-theme computed stroke, its width and its fill, and the engine writes the pair', async () => {
+        // utils/exportUtils.ts clones the figure, reads the LIVE figure's computed styles with `<html class="dark">` off and stamps them on
+        // the clone: `stroke` and `stroke-width` are in its list, so the outline of the selected gene and the halo of the selected node
+        // (both classes, which a file with no stylesheet does not carry) leave as slate-900 and cyan-700. `fill-opacity` is not stamped:
+        // the halo's tint is an attribute, which the clone keeps.
+        const exporter = read('utils/exportUtils.ts');
+        const props = /const INLINE_PROPS = \[([^\]]*)\]/.exec(exporter);
+        assert.ok(props, 'the stamped properties');
+        for (const p of ['fill', 'stroke', 'stroke-width']) assert.ok(props[1].includes(`'${p}'`), `${p} is stamped`);
+        assert.match(exporter, /withLightTheme\(\(\) => \{\s*inlineComputedStyles\(live, copy\);/);
+        assert.match(exporter, /to\.setAttribute\(prop, val\)/);
+        // Tailwind 3.4 writes both halves of each pair (a class that is not in the sheet draws nothing)
+        const postcss = createRequire(import.meta.url)('postcss');
+        const tailwindcss = createRequire(import.meta.url)('tailwindcss');
+        const config = (await import(pathToFileURL(path.join(webDir, 'tailwind.config.js')).href)).default;
+        const names = 'stroke-slate-900 dark:stroke-white stroke-cyan-700 dark:stroke-cyan-500';
+        const out = await postcss([tailwindcss({ ...config, content: [{ raw: names, extension: 'html' }] })]).process('@tailwind utilities;', { from: undefined });
+        assert.match(out.css, /\.stroke-slate-900\s*\{\s*stroke:\s*#0f172a/);
+        assert.match(out.css, /\.stroke-cyan-700\s*\{\s*stroke:\s*#0e7490/);
+        assert.match(out.css, /\.dark\\:stroke-white:is\(\.dark \*\)\s*\{\s*stroke:\s*#fff/);
+        assert.match(out.css, /\.dark\\:stroke-cyan-500:is\(\.dark \*\)\s*\{\s*stroke:\s*#06b6d4/);
+      });
+    });
   });
 });
 
