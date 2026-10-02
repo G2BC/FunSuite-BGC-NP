@@ -22,7 +22,7 @@ import {
   mibigHitOf,
 } from '../utils/funbgcs.ts';
 import { isNovelCandidate, knownClusterHit } from '../utils/novelty.ts';
-import { syntenyLadder } from '../utils/syntenyPairs.ts';
+import { referencePosition, referenceView, syntenyLadder } from '../utils/syntenyPairs.ts';
 import { boundaryProvenance, evidenceBasis } from '../utils/boundaryProvenance.ts';
 import { TOOL_SCORE_MEANING, toolScoreView } from '../utils/toolScores.ts';
 import { serviceReason } from '../utils/serviceReasons.ts';
@@ -1381,23 +1381,77 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     }
   });
 
-  // T159: the report records what KnownClusterBlast scored (query CDS, reference locus tag, identity) and no
-  // position or strand of the reference gene, so the synteny tab draws a ladder of pairs. A pair is tied to
-  // the gene it names by locus tag and to no other; one whose query gene is not in the BGC is listed as such.
-  it('should record each synteny pair as query CDS, reference locus tag and identity only, and tie it to its own gene', { skip: skipReason }, () => {
+  // T164: a synteny pair holds the same fields in its three places (the producers, `bgc.ts`, the data dictionary),
+  // so the reference gene's position cannot be written by one and unknown to the others.
+  it('should produce, type and document the same synteny pair fields, with the reference position in the reference cluster frame', () => {
+    const pairFields = ['source_locus', 'target_locus', 'identity', 'target_start', 'target_end', 'target_strand'];
+    const producer = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'mibig_blast.py'), 'utf-8');
+    const record = producer.slice(producer.indexOf('def kcb_pair_record('));
+    const returned = record.slice(record.indexOf('    return {'), record.indexOf('\n    }', record.indexOf('    return {')));
+    assert.deepStrictEqual([...returned.matchAll(/^ {8}"(\w+)":/gm)].map((m) => m[1]), pairFields);
+    // the antiSMASH parser builds its pairs through the same function: one record, one conversion of "+" / "-"
+    const parser = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'parsers', 'antismash.py'), 'utf-8');
+    assert.match(parser, /from \.\.\.mibig_blast import kcb_pair_record/);
+    assert.match(parser, /subject\.get\("start"\),\s+subject\.get\("end"\),\s+subject\.get\("strand"\),/);
+    assert.match(producer, /subject\.perc_ident, subject\.start, subject\.end, subject\.strand/);
+    assert.match(producer, /\{"\+": 1, "-": -1\}/, 'the strand is converted in one place');
+
+    const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+    const block = types.slice(types.indexOf('  synteny_genes?: Array<{'));
+    const declared = block.slice(0, block.indexOf('  }>;'));
+    assert.deepStrictEqual([...declared.matchAll(/^ {4}(\w+)\??:/gm)].map((m) => m[1]), pairFields);
+    for (const optional of ['target_start', 'target_end', 'target_strand']) {
+      assert.match(declared, new RegExp(`^ {4}${optional}\\?: number \\| null;`, 'm'), `${optional} is optional: a report written before T164 has none`);
+    }
+    assert.match(declared, /REFERENCE CLUSTER's own frame/);
+
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+    const row = dictionarySection(dictionary, 'MibigHit').split('\n').find((line) => line.startsWith('| `synteny_genes` |'));
+    assert.ok(row, 'the dictionary documents synteny_genes');
+    for (const field of pairFields) assert.ok(row.includes(`\`${field}\``), `the dictionary row names ${field}`);
+    assert.match(row, /1-based inclusive/);
+    assert.match(row, /reference cluster's own frame/);
+    assert.match(row, /not MIBiG record coordinates/);
+  });
+
+  // T159, T164: the report records what KnownClusterBlast scored (query CDS, reference locus tag, identity) and, since
+  // T164, where upstream puts the reference gene. A report written before T164 has the first three only and the tab draws
+  // a ladder; one written since has all six on every pair of a hit (or none of the three position fields, never some)
+  // and the tab draws the matched reference genes to scale. A pair is tied to the gene it names by locus tag and to no
+  // other; one whose query gene is not in the BGC is listed as such.
+  it('should record each synteny pair completely or not at all, and tie it to its own gene', { skip: skipReason }, () => {
     const data = JSON.parse(fs.readFileSync(samplePath, 'utf-8'));
+    const BASE = ['identity', 'source_locus', 'target_locus'];
+    const POSITION = ['target_end', 'target_start', 'target_strand'];
     for (const bgc of data.bgcs) {
       const hit = knownClusterHit(bgc);
       const pairs = hit?.synteny_genes ?? [];
       for (const pair of pairs) {
-        assert.deepStrictEqual(
-          Object.keys(pair).sort(),
-          ['identity', 'source_locus', 'target_locus'],
-          `${bgc.consolidated_id}: a pair that carries a reference position needs the tab to draw it (T159 option B)`
+        const keys = Object.keys(pair).sort();
+        assert.ok(
+          JSON.stringify(keys) === JSON.stringify(BASE) || JSON.stringify(keys) === JSON.stringify([...BASE, ...POSITION].sort()),
+          `${bgc.consolidated_id}: a pair holds source_locus, target_locus and identity, with all three target_* fields or none (got ${keys})`
         );
+      }
+      const withPosition = pairs.filter((pair) => 'target_start' in pair);
+      assert.ok(
+        withPosition.length === 0 || withPosition.length === pairs.length,
+        `${bgc.consolidated_id}: the pairs of one hit are all written by one producer (${withPosition.length} of ${pairs.length} carry a position)`
+      );
+      for (const pair of withPosition) {
+        // upstream's own values: a pair that has them has them whole, 1-based, in order and on a strand
+        const position = referencePosition(pair);
+        assert.ok(position, `${bgc.consolidated_id}: ${pair.source_locus} -> ${pair.target_locus} holds an incomplete or impossible reference position`);
+        assert.ok([1, -1].includes(pair.target_strand) && position.start >= 1 && position.end >= position.start);
       }
       const { placed, unplaced } = syntenyLadder(bgc.genes, pairs);
       assert.strictEqual(placed.length + unplaced.length, pairs.length, `${bgc.consolidated_id}: every pair is drawn or listed`);
+      const view = referenceView(pairs, placed);
+      assert.strictEqual(
+        view.mode === 'scale',
+        pairs.length > 0 && withPosition.length === pairs.length && placed.length > 0,
+        `${bgc.consolidated_id}: the tab draws to scale exactly when every pair has a position`
+      );
       const known = new Set(bgc.genes.map((g) => g.locus_tag));
       for (const { gene, pair } of placed) {
         assert.strictEqual(gene.locus_tag, pair.source_locus, `${bgc.consolidated_id}: ${pair.source_locus} is drawn as another gene`);

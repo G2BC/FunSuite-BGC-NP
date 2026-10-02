@@ -1696,7 +1696,7 @@ describe('FunBGCeX\'s FunBGCs entry is shown as such, never as a MIBiG hit (T134
   });
 });
 
-describe('The MIBiG synteny tab draws only the pairs and positions the report records (T159)', () => {
+describe('The MIBiG synteny tab draws only the pairs and positions the report records (T159, T164)', () => {
   const synteny = fs.readFileSync(path.join(webSrcDir, 'components/inspector/SyntenyTab.tsx'), 'utf-8');
   const helper = fs.readFileSync(path.join(webSrcDir, 'utils/syntenyPairs.ts'), 'utf-8');
   const stripComments = (code) =>
@@ -1707,17 +1707,85 @@ describe('The MIBiG synteny tab draws only the pairs and positions the report re
     assert.doesNotMatch(body, /%\s*2\b/, 'an offset that depends on the parity of an index is an invented coordinate');
     assert.doesNotMatch(body, /\bgenes\[[^\]]*\]/, 'a pair is never paired with the idx-th gene of the BGC');
     assert.doesNotMatch(body, /\|\|\s*bgc\.genes/, 'no `|| bgc.genes...` fallback for a pair whose query gene is missing');
-    assert.doesNotMatch(body, /\bscaleX\b|\brx[12]\b|\bqx[12]\b/, 'the pairs are not placed on a coordinate scale: the report has no reference position');
+    assert.doesNotMatch(body, /\bscaleX\b|\brx[12]\b|\bqx[12]\b/, 'the names of the retired invented reference x and query x');
     assert.doesNotMatch(synteny + helper, /simulated|invented|placeholder/i);
-    // the one reference column: the same x on every row, not a function of the pair or of its query gene
+    // the ladder (a report with no complete reference position): one reference column, the same x on every row,
+    // not a function of the pair or of its query gene
     const refX = synteny.match(/const refX = ([^;]+);/);
     assert.ok(refX, 'the reference column has one x');
     assert.doesNotMatch(refX[1], /pair|gene|\bg\b|start|end|order|\bi\b/);
-    assert.strictEqual((synteny.match(/x=\{refX\}/g) ?? []).length, 1, 'the reference box takes its x from the column');
+    assert.strictEqual((synteny.match(/x=\{refX\}/g) ?? []).length, 1, 'the ladder box takes its x from the column');
+  });
+
+  // T164 replaces the T159 rule "no reference x is derived from the data" by "the only reference x derived from the data
+  // is a function of the recorded target_start / target_end".
+  it('takes the x of a reference gene only from its recorded target_start / target_end (T164)', () => {
+    const fnBody = (code, name) => {
+      const start = code.indexOf(`export const ${name} = `);
+      assert.ok(start >= 0, `${name} is exported by utils/syntenyPairs`);
+      const next = code.indexOf('\nexport ', start + 1);
+      return stripComments(next >= 0 ? code.slice(start, next) : code.slice(start));
+    };
+    // the one place a position is read from a pair: the three recorded fields, nothing derived or defaulted
+    const position = fnBody(helper, 'referencePosition');
+    assert.match(position, /const \{ target_start: start, target_end: end, target_strand: strand \} = pair;/);
+    assert.doesNotMatch(position, /\bgene\b|source_locus|target_locus|identity|order|index/, 'a position is read from the three fields of the pair alone');
+    assert.doesNotMatch(position, /\?\?|\b(?:start|end|strand)\s*\|\|\s*[-\d]/, 'no default for a missing position, start or strand');
+    // the one place an x is computed: a function of that position and of the scale, of nothing else
+    const x = fnBody(helper, 'referenceX');
+    assert.match(x, /position\.start - scale\.lo/);
+    assert.match(x, /position\.end - scale\.lo \+ 1/);
+    assert.doesNotMatch(x, /\bpair\b|\bgene\b|\border\b|\bindex\b|\bidx\b|\bi\b|identity|locus|%\s*2\b|Math\.random/);
+    // the scale is the span of the drawn genes' recorded positions
+    const view = fnBody(helper, 'referenceView');
+    assert.match(view, /referencePosition\(pair\)/);
+    assert.match(view, /lo = Math\.min\(lo, position\.start\)/);
+    assert.match(view, /hi = Math\.max\(hi, position\.end\)/);
+    assert.doesNotMatch(view, /\bgene\b|\.start\b(?!\))[\s\S]*\bgene\b/);
+    // the component draws a reference arrow from that and from nothing else
+    const code = stripComments(synteny);
+    assert.strictEqual((code.match(/referenceX\(/g) ?? []).length, 1, 'one call computes a reference x');
+    assert.match(code, /const position = view\.mode === 'scale' \? referencePosition\(pair\) : null;/);
+    assert.match(code, /referenceX\(position, view\.scale, LANE_W\)/);
+    assert.match(code, /view = useMemo\(\(\) => referenceView\(hit\?\.synteny_genes, ladder\.placed\), \[hit, ladder\]\);/);
+    const arrows = [...code.matchAll(/arrowPoints\(([^;]*?)\)\}/g)].map((m) => m[1]);
+    assert.strictEqual(arrows.length, 1, 'one reference arrow');
+    assert.match(arrows[0], /^laneX \+ lane\.x1, laneX \+ Math\.max\(lane\.x2, lane\.x1 \+ MIN_GENE_W\), top, top \+ BOX_H, position\.strand, ARROW_W$/);
+    // the lane's width and the narrowest drawn gene are constants
+    assert.match(code, /const LANE_W = \d+;/);
+    assert.match(code, /const MIN_GENE_W = \d+;/);
+    // the strand of a reference arrow is the recorded one: not the query gene's, not a default
+    assert.doesNotMatch(code, /position\.strand\s*(\?\?|\|\|)/);
+    assert.doesNotMatch(code, /lane\.x[12]\s*[+-]\s*(?!MIN_GENE_W)\d/, 'no constant offset on a reference x');
+  });
+
+  it('draws to scale only when the report records every position, and says so in words (T164)', () => {
+    const code = stripComments(synteny);
+    // scale or ladder is the helper's decision: all pairs positioned, else the whole hit keeps the ladder
+    assert.match(code, /const toScale = view\.mode === 'scale';/);
+    assert.match(helper, /positioned !== all\.length/);
+    assert.match(synteny, /The reference genes are drawn at the positions recorded for them, in bases of the reference cluster itself/);
+    assert.match(synteny, /on a scale of their own: only the reference genes that matched a query gene are drawn, not the rest of the reference cluster/);
+    assert.match(synteny, /not coordinates of the MIBiG record/);
+    assert.match(synteny, /a different scale, so distances cannot be compared between the two sides/);
+    assert.match(synteny, /reference positions are recorded for only \$\{view\.positioned\} of the \$\{view\.recorded\} pairs, so no reference gene is placed/);
+    assert.match(synteny, /reference genes at recorded positions, own scale, matched genes only; query scale differs/, 'the export subtitle');
+    // the export sheet is as wide as the figure: a subtitle longer than the old ladder's (126 characters with its prefix) is cut off
+    const subtitle = synteny.match(/subtitle=\{[\s\S]*?toScale\s*\?\s*`([^`]*)`\s*:\s*`([^`]*)`/);
+    assert.ok(subtitle, 'both export subtitles are template literals');
+    for (const text of subtitle.slice(1)) assert.ok(`KnownClusterBlast similarity: 100% • ${text.replace(/^\$\{[^}]*\}: \$\{[^}]*\}% • /, '')}`.length <= 130, `the export subtitle fits the sheet: ${text}`);
+    assert.match(synteny, /The reference genes are drawn at their recorded positions on a scale of their own/, 'the figure label');
+    // the ruler is decoration for the figure's own label: hidden from the accessibility tree, text at the floor size
+    const ruler = findOpeningTags(synteny, 'g').find((t) => t.attributes.includes('aria-hidden="true"'));
+    assert.ok(ruler, 'the ruler group is aria-hidden');
   });
 
   it('ties a pair to its query gene through utils/syntenyPairs, by locus tag only', () => {
-    assert.match(synteny, /import \{ identityLabel, syntenyLadder \} from '\.\.\/\.\.\/utils\/syntenyPairs';/);
+    const imported = synteny.match(/import \{([^}]*)\} from '\.\.\/\.\.\/utils\/syntenyPairs';/);
+    assert.ok(imported, 'the tab imports its pair helpers from utils/syntenyPairs');
+    for (const name of ['identityLabel', 'syntenyLadder', 'referencePosition', 'referenceView', 'referenceX']) {
+      assert.ok(imported[1].split(',').map((n) => n.trim()).includes(name), `${name} is imported from utils/syntenyPairs`);
+    }
     assert.match(synteny, /syntenyLadder\(bgc\.genes, hit\?\.synteny_genes\)/);
     assert.match(helper, /byLocusTag\.get\(pair\.source_locus\)/);
     assert.match(helper, /else ladder\.unplaced\.push\(\{ order, pair \}\)/);

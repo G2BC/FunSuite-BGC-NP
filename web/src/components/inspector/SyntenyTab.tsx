@@ -6,14 +6,22 @@ import { INK_LIGHT, getGeneRoleColor, readableTextColor } from '../../utils/colo
 import { mibigHitScore, mibigHitScoreLabel } from '../../utils/mibigScore';
 import { funbgcsEntryOf } from '../../utils/funbgcs';
 import { knownClusterHit } from '../../utils/novelty';
-import { identityLabel, syntenyLadder } from '../../utils/syntenyPairs';
+import {
+  arrowPoints,
+  identityLabel,
+  referencePosition,
+  referenceTicks,
+  referenceView,
+  referenceX,
+  syntenyLadder,
+} from '../../utils/syntenyPairs';
 import { FunbgcsEntryCard } from '../common/FunbgcsEntry';
 
 // The reference gene boxes are one fixed violet: their label takes the ink that reads on it (both themes).
 const REFERENCE_FILL = '#8b5cf6';
 const REFERENCE_INK = readableTextColor(REFERENCE_FILL);
 
-// Ladder geometry, in SVG user units (one unit is one CSS pixel: the figure is never scaled down, so its
+// Figure geometry, in SVG user units (one unit is one CSS pixel: the figure is never scaled down, so its
 // 12.33px text stays 12.33px; a narrow screen scrolls it). JetBrains Mono advances 0.6em per character.
 const FONT_SIZE = 12.33;
 const CHAR_W = 7.4;
@@ -24,6 +32,17 @@ const MIN_FIG_W = 640;
 const ORDER_X = 36;
 const QUERY_X = 46;
 const FIRST_ROW_Y = 54;
+// Only when the report records every reference position (T164): the lane that stands for the span of the matched
+// reference genes, with its ruler above the rows. A gene narrower than MIN_GENE_W is drawn that wide so it can be
+// seen; its start is never moved.
+const LANE_W = 340;
+const LANE_GAP = 6;
+const SCALE_CONNECTOR_W = 84;
+const TICK_GAP = 70;
+const MIN_GENE_W = 3;
+const RULER_LABEL_Y = 40;
+const AXIS_Y = 48;
+const SCALE_FIRST_ROW_Y = 76;
 
 const fmtPosition = (n: number) => n.toLocaleString('en-US');
 const strandSign = (strand: number) => (strand === 1 ? '+' : strand === -1 ? '-' : '?');
@@ -41,6 +60,9 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
   // The pairs KnownClusterBlast scored, each tied to its query gene by locus tag only (T159): a pair whose
   // query gene is not in this BGC is `unplaced`, never matched to another gene.
   const ladder = useMemo(() => syntenyLadder(bgc.genes, hit?.synteny_genes), [bgc.genes, hit]);
+  // How the reference side is drawn (T164): to scale only when the report records a complete position for every
+  // pair, else the ladder of T159, whatever the reason (an older report, or a hit with only some positions).
+  const view = useMemo(() => referenceView(hit?.synteny_genes, ladder.placed), [hit, ladder]);
 
   if (!hit) {
     return (
@@ -57,9 +79,12 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
     );
   }
 
-  // Synteny Visualization Dimensions: a ladder of the scored pairs, one row each, in scoring order. The query
-  // gene is at its real coordinates and strand; no position of the reference gene is recorded, so none is drawn.
+  // Synteny Visualization Dimensions: the scored pairs, one row each, in scoring order. The query gene is at its
+  // real coordinates and strand. The reference gene is drawn at the position the report records for it on a lane
+  // of its own scale (`view.mode === 'scale'`), or, when the report records no complete position for every
+  // pair, not at all: the pair's row then holds the reference locus tag in one fixed column (the T159 ladder).
   const { placed, unplaced } = ladder;
+  const toScale = view.mode === 'scale';
   const totalPairs = placed.length + unplaced.length;
   const coordinateTexts = placed.map(({ gene: g }) => `${fmtPosition(g.start)}-${fmtPosition(g.end)} (${strandSign(g.strand)})`);
   const queryW = boxWidth(longest(placed.map(({ gene: g }) => g.locus_tag)), ARROW_W + 21);
@@ -67,16 +92,29 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
   const coordW = Math.ceil(longest(coordinateTexts) * CHAR_W);
   const queryHeading = `Query: ${bgc.consolidated_id} (${bgc.consensus_class})`;
   const refHeading = `Reference: ${hit.accession}`;
-  const figW = Math.max(
+  const scaleHeading = view.mode === 'scale' ? `${refHeading} (${fmtPosition(view.scale.lo)}-${fmtPosition(view.scale.hi)} bp)` : refHeading;
+  const coordX = QUERY_X + queryW + 10;
+  const lineX1 = coordX + coordW + 8;
+  // the lane starts after the connector, and never under the query heading (a long BGC id or class)
+  const laneX = Math.max(lineX1 + SCALE_CONNECTOR_W + LANE_GAP, QUERY_X + Math.ceil(queryHeading.length * CHAR_W) + 24);
+  const tagX = laneX + LANE_W + 12;
+  const tagW = Math.ceil(longest(placed.map(({ pair }) => pair.target_locus)) * CHAR_W);
+  const ladderW = Math.max(
     MIN_FIG_W,
     QUERY_X + queryW + 10 + coordW + 100 + refW + 16,
     QUERY_X + Math.ceil(queryHeading.length * CHAR_W) + 24 + Math.ceil(refHeading.length * CHAR_W) + 16,
   );
-  const figH = FIRST_ROW_Y + (placed.length - 1) * ROW_H + BOX_H / 2 + 14;
+  const scaleW = Math.max(
+    MIN_FIG_W,
+    tagX + tagW + 16,
+    laneX + Math.ceil(scaleHeading.length * CHAR_W) + 16,
+  );
+  const figW = toScale ? scaleW : ladderW;
+  const firstRowY = toScale ? SCALE_FIRST_ROW_Y : FIRST_ROW_Y;
+  const figH = firstRowY + (placed.length - 1) * ROW_H + BOX_H / 2 + 14;
   const refX = figW - 16 - refW;
-  const coordX = QUERY_X + queryW + 10;
-  const lineX1 = coordX + coordW + 8;
-  const lineX2 = refX - 6;
+  const lineX2 = toScale ? laneX - LANE_GAP : refX - 6;
+  const ticks = view.mode === 'scale' ? referenceTicks(view.scale, LANE_W, TICK_GAP) : [];
   const roleLegend = [
     ...new Map(
       placed.map(({ gene: g }) => {
@@ -85,10 +123,22 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
       }),
     ).values(),
   ];
+  const positionText = (pair: (typeof placed)[number]['pair']) => {
+    const position = referencePosition(pair);
+    return position ? `${fmtPosition(position.start)}-${fmtPosition(position.end)} (${strandSign(position.strand)})` : null;
+  };
   const figureLabel =
-    `MIBiG synteny ladder, ${placed.length} scored gene ${placed.length === 1 ? 'pair' : 'pairs'} between ${bgc.consolidated_id} and ${hit.accession} ` +
-    `in KnownClusterBlast scoring order, not to scale: ` +
-    placed.map(({ pair }) => `${pair.source_locus} to ${pair.target_locus} at ${identityLabel(pair.identity)}`).join('; ');
+    view.mode === 'scale'
+      ? `MIBiG synteny, ${placed.length} scored gene ${placed.length === 1 ? 'pair' : 'pairs'} between ${bgc.consolidated_id} and ${hit.accession} ` +
+        `in KnownClusterBlast scoring order. The reference genes are drawn at their recorded positions on a scale of their own, ` +
+        `${fmtPosition(view.scale.lo)} to ${fmtPosition(view.scale.hi)} bases of the reference cluster, only the matched genes; ` +
+        `the query genes keep their own coordinates, on another scale: ` +
+        placed
+          .map(({ pair }) => `${pair.source_locus} to ${pair.target_locus} at ${identityLabel(pair.identity)}, reference gene at ${positionText(pair)}`)
+          .join('; ')
+      : `MIBiG synteny ladder, ${placed.length} scored gene ${placed.length === 1 ? 'pair' : 'pairs'} between ${bgc.consolidated_id} and ${hit.accession} ` +
+        `in KnownClusterBlast scoring order, not to scale: ` +
+        placed.map(({ pair }) => `${pair.source_locus} to ${pair.target_locus} at ${identityLabel(pair.identity)}`).join('; ');
 
   return (
     <div className="space-y-4">
@@ -132,11 +182,15 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
               filename={`${bgc.consolidated_id}_synteny`}
               size="sm"
               title={`MIBiG Synteny: ${bgc.consolidated_id} vs ${hit.accession} (${hit.compound || 'MIBiG Compound'})`}
-              subtitle={`${hitScoreLabel}: ${hitScore ?? 'n/a'}% • reference positions not recorded: pairs in KnownClusterBlast scoring order, not to scale`}
+              subtitle={
+                toScale
+                  ? `${hitScoreLabel}: ${hitScore ?? 'n/a'}% • reference genes at recorded positions, own scale, matched genes only; query scale differs`
+                  : `${hitScoreLabel}: ${hitScore ?? 'n/a'}% • reference positions not recorded: pairs in KnownClusterBlast scoring order, not to scale`
+              }
               metadata="FunSuite-BGC-Map Synteny"
               legend={[
                 ...roleLegend,
-                { label: 'MIBiG reference gene (locus tag only)', color: REFERENCE_FILL },
+                { label: toScale ? 'MIBiG reference gene (matched only, at its recorded position)' : 'MIBiG reference gene (locus tag only)', color: REFERENCE_FILL },
                 { label: 'Scored pair (DIAMOND identity)', color: '#0e7490', shape: 'line' },
               ]}
             />
@@ -153,7 +207,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
         </div>
       )}
 
-      {/* The ladder: one row per scored pair, in scoring order */}
+      {/* One row per scored pair, in scoring order: the ladder, or the reference lane to scale (T164) */}
       {placed.length > 0 && (
         <div
           role="region"
@@ -178,16 +232,42 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
             >
               {queryHeading}
             </text>
-            <text x={figW - 16} y={20} textAnchor="end"
+            <text x={toScale ? laneX : figW - 16} y={20} textAnchor={toScale ? 'start' : 'end'}
               fontSize={FONT_SIZE} fontWeight="700"
               fontFamily="'JetBrains Mono', Menlo, monospace"
               className="fill-purple-700 dark:fill-purple-300"
             >
-              {refHeading}
+              {toScale ? scaleHeading : refHeading}
             </text>
 
+            {/* The ruler of the reference lane: the matched genes' span, positions in the reference cluster */}
+            {view.mode === 'scale' && (
+              <g aria-hidden="true">
+                {ticks.map((tick) => (
+                  <g key={tick.position}>
+                    <line
+                      x1={laneX + tick.x} y1={AXIS_Y} x2={laneX + tick.x} y2={figH - 6} strokeWidth={1}
+                      className="stroke-slate-300 dark:stroke-slate-700"
+                    />
+                    <text
+                      x={laneX + tick.x} y={RULER_LABEL_Y} textAnchor="middle"
+                      fontSize={FONT_SIZE}
+                      fontFamily="'JetBrains Mono', Menlo, monospace"
+                      className="fill-slate-700 dark:fill-slate-300"
+                    >
+                      {fmtPosition(tick.position)}
+                    </text>
+                  </g>
+                ))}
+                <line x1={laneX} y1={AXIS_Y} x2={laneX + LANE_W} y2={AXIS_Y} strokeWidth={1} className="stroke-slate-500 dark:stroke-slate-400" />
+              </g>
+            )}
+
             {placed.map(({ order, pair, gene: g }, i) => {
-              const cy = FIRST_ROW_Y + i * ROW_H;
+              const cy = firstRowY + i * ROW_H;
+              // The recorded position of the reference gene, in the lane's own scale: null in the ladder.
+              const position = view.mode === 'scale' ? referencePosition(pair) : null;
+              const lane = position && view.mode === 'scale' ? referenceX(position, view.scale, LANE_W) : null;
               const top = cy - BOX_H / 2;
               const role = getGeneRoleColor(g);
               const ink = role.text;
@@ -209,7 +289,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
 
               return (
                 <g key={order}>
-                  <title>{`Pair ${order}: ${g.locus_tag} (${fmtPosition(g.start)}-${fmtPosition(g.end)}, strand ${strandSign(g.strand)}) matches ${pair.target_locus} of MIBiG ${hit.accession} at ${idLabel} identity; the reference position is not recorded`}</title>
+                  <title>{`Pair ${order}: ${g.locus_tag} (${fmtPosition(g.start)}-${fmtPosition(g.end)}, strand ${strandSign(g.strand)}) matches ${pair.target_locus} of MIBiG ${hit.accession} at ${idLabel} identity; ${position ? `the reference gene is at ${positionText(pair)} in the reference cluster's own frame` : 'the reference position is not recorded'}`}</title>
                   <text
                     x={ORDER_X} y={cy} textAnchor="end" dominantBaseline="central"
                     fontSize={FONT_SIZE}
@@ -251,31 +331,53 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
                   >
                     {idLabel}
                   </text>
-                  <rect
-                    x={refX}
-                    y={top}
-                    width={refW}
-                    height={BOX_H}
-                    rx={3}
-                    fill={REFERENCE_FILL}
-                    stroke="#c084fc"
-                    strokeWidth={1}
-                  />
-                  <text
-                    x={refX + refW / 2}
-                    y={cy + 0.5}
-                    textAnchor="middle"
-                    dominantBaseline="central"
-                    fontSize={FONT_SIZE}
-                    fontFamily="'JetBrains Mono', Menlo, monospace"
-                    fontWeight="700"
-                    fill={REFERENCE_INK}
-                    className={REFERENCE_INK === INK_LIGHT ? 'pointer-events-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]' : 'pointer-events-none'}
-                    textLength={refCompress ? refAvail : undefined}
-                    lengthAdjust="spacingAndGlyphs"
-                  >
-                    {pair.target_locus}
-                  </text>
+                  {position && lane ? (
+                    <>
+                      <line x1={lineX2} y1={cy} x2={laneX + lane.x1} y2={cy} strokeWidth={1} strokeDasharray="2 3" className="stroke-cyan-700 dark:stroke-cyan-400" />
+                      <polygon
+                        points={arrowPoints(laneX + lane.x1, laneX + Math.max(lane.x2, lane.x1 + MIN_GENE_W), top, top + BOX_H, position.strand, ARROW_W)}
+                        fill={REFERENCE_FILL}
+                        stroke="#c084fc"
+                        strokeWidth={1}
+                      />
+                      <text
+                        x={tagX} y={cy} dominantBaseline="central"
+                        fontSize={FONT_SIZE} fontWeight="700"
+                        fontFamily="'JetBrains Mono', Menlo, monospace"
+                        className="fill-purple-700 dark:fill-purple-300"
+                      >
+                        {pair.target_locus}
+                      </text>
+                    </>
+                  ) : (
+                    <>
+                      <rect
+                        x={refX}
+                        y={top}
+                        width={refW}
+                        height={BOX_H}
+                        rx={3}
+                        fill={REFERENCE_FILL}
+                        stroke="#c084fc"
+                        strokeWidth={1}
+                      />
+                      <text
+                        x={refX + refW / 2}
+                        y={cy + 0.5}
+                        textAnchor="middle"
+                        dominantBaseline="central"
+                        fontSize={FONT_SIZE}
+                        fontFamily="'JetBrains Mono', Menlo, monospace"
+                        fontWeight="700"
+                        fill={REFERENCE_INK}
+                        className={REFERENCE_INK === INK_LIGHT ? 'pointer-events-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]' : 'pointer-events-none'}
+                        textLength={refCompress ? refAvail : undefined}
+                        lengthAdjust="spacingAndGlyphs"
+                      >
+                        {pair.target_locus}
+                      </text>
+                    </>
+                  )}
                 </g>
               );
             })}
@@ -283,9 +385,14 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
         </div>
       )}
 
-      {placed.length > 0 && (
+      {placed.length > 0 && view.mode === 'scale' && (
         <p className="text-xs text-slate-600 dark:text-slate-400 max-w-3xl">
-          {totalPairs} KnownClusterBlast gene {totalPairs === 1 ? 'pair' : 'pairs'}, listed in scoring order (the numbers) and not to scale: reference positions are not recorded. Query genes show their real coordinates and strand in this BGC; the percentage is DIAMOND identity.
+          {totalPairs} KnownClusterBlast gene {totalPairs === 1 ? 'pair' : 'pairs'}, listed in scoring order (the numbers). The reference genes are drawn at the positions recorded for them, in bases of the reference cluster itself (counted from its first gene; not coordinates of the MIBiG record), on a scale of their own: only the reference genes that matched a query gene are drawn, not the rest of the reference cluster. Query genes show their real coordinates and strand in this BGC, a different scale, so distances cannot be compared between the two sides. The percentage is DIAMOND identity.
+        </p>
+      )}
+      {placed.length > 0 && view.mode === 'ladder' && (
+        <p className="text-xs text-slate-600 dark:text-slate-400 max-w-3xl">
+          {totalPairs} KnownClusterBlast gene {totalPairs === 1 ? 'pair' : 'pairs'}{`, listed in scoring order (the numbers) and not to scale: ${view.positioned === 0 ? 'reference positions are not recorded' : `reference positions are recorded for only ${view.positioned} of the ${view.recorded} pairs, so no reference gene is placed`}. Query genes show their real coordinates and strand in this BGC; the percentage is DIAMOND identity.`}
         </p>
       )}
 
@@ -302,6 +409,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
             {unplaced.map(({ order, pair }) => (
               <li key={order}>
                 {order}. {pair.source_locus} → {pair.target_locus}, {identityLabel(pair.identity)} identity
+                {toScale && `, reference gene at ${positionText(pair)}`}
               </li>
             ))}
           </ul>

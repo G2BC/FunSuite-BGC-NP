@@ -155,11 +155,29 @@ export interface MibigHit {
   blast_score?: number;
   /** KnownClusterBlast database version (`4.0`). */
   data_version?: string | null;
-  /** The query/reference gene pairs KnownClusterBlast scored, with percent identity. */
+  /**
+   * The query/reference gene pairs KnownClusterBlast scored, in scoring order, with percent identity.
+   * The reference gene's position is upstream's own (T164): antiSMASH's `pairings[].subject.start/end/strand`
+   * or the `start-end|strand` of the DIAMOND subject id. A report written before T164 has no
+   * `target_*` field and the synteny tab then draws a ladder of pairs, not to scale; a pair for which
+   * upstream gave none holds `null`. Read the position through `referencePosition()` from
+   * `utils/syntenyPairs`, which accepts only a complete, 1-based position.
+   */
   synteny_genes?: Array<{
     source_locus: string;
     target_locus: string;
     identity: number; // 0 - 100
+    /**
+     * First base of the reference gene, 1-based inclusive, in the REFERENCE CLUSTER's own frame: the
+     * KnownClusterBlast database rebases each reference cluster so that its first gene starts at 1
+     * (verified against the MIBiG GenBank of BGC0002162.3). Not a MIBiG record coordinate, and not
+     * comparable with the query gene's position on the scaffold.
+     */
+    target_start?: number | null;
+    /** Last base of the reference gene, 1-based inclusive, same frame as `target_start`. */
+    target_end?: number | null;
+    /** Strand of the reference gene: `1` or `-1` (upstream's `"+"` / `"-"`, converted once by the producers). */
+    target_strand?: number | null;
   }>;
   method?: MethodLabel | null;
   /**

@@ -29,6 +29,18 @@
      13,
      "NFIA_055500"
     ]
+   ],
+   "subject_positions": [
+    {
+     "start": 1,
+     "end": 1829,
+     "strand": "-"
+    },
+    {
+     "start": 2989,
+     "end": 5465,
+     "strand": "+"
+    }
    ]
   },
   {
@@ -53,6 +65,18 @@
      1,
      "ATEG_10304"
     ]
+   ],
+   "subject_positions": [
+    {
+     "start": 8188,
+     "end": 15255,
+     "strand": "-"
+    },
+    {
+     "start": 5797,
+     "end": 7323,
+     "strand": "+"
+    }
    ]
   },
   {
@@ -102,6 +126,43 @@
      10,
      "TRIVIDRAFT_91346"
     ]
+   ],
+   "subject_positions": [
+    {
+     "start": 8720,
+     "end": 10228,
+     "strand": "+"
+    },
+    {
+     "start": 18245,
+     "end": 20187,
+     "strand": "-"
+    },
+    {
+     "start": 2100,
+     "end": 3461,
+     "strand": "-"
+    },
+    {
+     "start": 7360,
+     "end": 8283,
+     "strand": "-"
+    },
+    {
+     "start": 10861,
+     "end": 11666,
+     "strand": "+"
+    },
+    {
+     "start": 14373,
+     "end": 15421,
+     "strand": "-"
+    },
+    {
+     "start": 3940,
+     "end": 5507,
+     "strand": "+"
+    }
    ]
   },
   {
@@ -126,6 +187,18 @@
      1,
      "NFIA_055310"
     ]
+   ],
+   "subject_positions": [
+    {
+     "start": 1,
+     "end": 7132,
+     "strand": "-"
+    },
+    {
+     "start": 11236,
+     "end": 12765,
+     "strand": "+"
+    }
    ]
   },
   {
@@ -155,6 +228,23 @@
      7,
      "AQZ42164.1"
     ]
+   ],
+   "subject_positions": [
+    {
+     "start": 17058,
+     "end": 18223,
+     "strand": "+"
+    },
+    {
+     "start": 32049,
+     "end": 33346,
+     "strand": "-"
+    },
+    {
+     "start": 18636,
+     "end": 19175,
+     "strand": "-"
+    }
    ]
   },
   {
@@ -184,6 +274,23 @@
      11,
      "AO090001000037"
     ]
+   ],
+   "subject_positions": [
+    {
+     "start": 31218,
+     "end": 32588,
+     "strand": "+"
+    },
+    {
+     "start": 28355,
+     "end": 29208,
+     "strand": "+"
+    },
+    {
+     "start": 23522,
+     "end": 24519,
+     "strand": "-"
+    }
    ]
   },
   {
@@ -208,6 +315,18 @@
      10,
      "ATEG_03471"
     ]
+   ],
+   "subject_positions": [
+    {
+     "start": 20777,
+     "end": 22213,
+     "strand": "+"
+    },
+    {
+     "start": 13946,
+     "end": 15517,
+     "strand": "-"
+    }
    ]
   },
   {
@@ -232,6 +351,18 @@
      6,
      "AAS92546.1"
     ]
+   ],
+   "subject_positions": [
+    {
+     "start": 5608,
+     "end": 7104,
+     "strand": "+"
+    },
+    {
+     "start": 20624,
+     "end": 21496,
+     "strand": "+"
+    }
    ]
   },
   {
@@ -256,6 +387,18 @@
      11,
      "QPP19380.1"
     ]
+   ],
+   "subject_positions": [
+    {
+     "start": 50547,
+     "end": 53110,
+     "strand": "+"
+    },
+    {
+     "start": 40029,
+     "end": 41095,
+     "strand": "-"
+    }
    ]
   },
   {
@@ -280,6 +423,18 @@
      6,
      "QVK45108.1"
     ]
+   ],
+   "subject_positions": [
+    {
+     "start": 48388,
+     "end": 49732,
+     "strand": "-"
+    },
+    {
+     "start": 13253,
+     "end": 14141,
+     "strand": "-"
+    }
    ]
   }
  ]

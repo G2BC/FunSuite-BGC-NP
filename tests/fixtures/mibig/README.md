@@ -26,8 +26,13 @@ KnownClusterBlast does. Nothing here is hand-written.
   references (`total_hits` 10). Kept per reference: `accession`, `cluster_label`,
   `description`, `cluster_type`, the score parts antiSMASH serialises (`hits`,
   `core_gene_hits`, `core_bonus`, `synteny_score`, `blast_score`, `similarity`) and its
-  scored pairings as `[query CDS name, query index, reference locus tag]`. The slice run in
-  `tests/fixtures/antismash/` reports the same top 3.
+  scored pairings as `[query CDS name, query index, reference locus tag]`, with
+  `subject_positions` (T164) beside them: for each pairing, in the same order, the
+  `start`, `end` and `strand` (`"+"` / `"-"`) of antiSMASH's own `pairings[].subject`, verbatim
+  (the reference gene's position in its reference cluster, 27 pairings). The ranking and the
+  pairings were checked equal to region 4 of the NC_007199.1 antiSMASH 8.0.4 run (same
+  database 4.0, `knowncluster.results[region_number == 4]`) before the positions were copied.
+  The slice run in `tests/fixtures/antismash/` reports the same top 3.
 
 ## Regenerating
 

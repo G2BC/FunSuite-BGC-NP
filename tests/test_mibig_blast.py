@@ -36,6 +36,7 @@ from funsuite_bgc_np.defaults import TOOL_TIMEOUTS_MIN
 from funsuite_bgc_np.mibig_blast import (
     KCB_COUNT_FIELDS,
     KCB_METHOD,
+    KCB_RECORD_FORMAT,
     KcbBgcCounts,
     annotate_raw_bgcs_with_mibig,
     bgc_query_key,
@@ -45,9 +46,11 @@ from funsuite_bgc_np.mibig_blast import (
     extract_bgc_cds_proteins,
     find_mibig_database,
     kcb_data_version,
+    kcb_pair_record,
     parse_blast_tabular,
     parse_kcb_subject,
     parse_mibig_clusters_txt,
+    reference_strand,
     run_diamond_search,
     score_knownclusterblast_hits,
 )
@@ -139,11 +142,14 @@ class TestClustersAndSubjects:
             "methyltransferase",
         )
         assert (plain.perc_ident, plain.blastscore, plain.perc_coverage) == (83, 100, 50.0)
+        # The subject id's `start-end|strand` fields, as antiSMASH's `parse_subject` reads them (T164).
+        assert (plain.start, plain.end, plain.strand) == (1, 1083, "+")
 
         linearised = parse_kcb_subject(
             _hit("b___q", "BGC0000009.1|c1|10-20|+|linearised5-20|tagL|annot|nameL", 50, 50), 100
         )
         assert (linearised.name, linearised.annotation, linearised.locus_tag) == ("tagL", "annot", "nameL")
+        assert (linearised.start, linearised.end, linearised.strand) == (10, 20, "+")
 
         untagged = parse_kcb_subject(
             _hit("b___q", "BGC0000009.1|c1|10-20|+|no_locus_tag|annot|nameN", 50, 50), 100
@@ -170,6 +176,16 @@ class TestScoring:
         assert [[(p["source_locus"], p["target_locus"]) for p in h["synteny_genes"]] for h in ranked] == [
             [(query, subject) for query, _index, subject in h["pairings"]] for h in expected["ranking"]
         ]
+        # T164: the reference gene's position and strand of every pair of every ranked reference equal what
+        # antiSMASH 8.0.4 itself recorded for the pair (`pairings[].subject.start/end/strand`), with its
+        # `"+"` / `"-"` written as 1 / -1 and the positions untouched.
+        assert [
+            [(p["target_start"], p["target_end"], p["target_strand"]) for p in h["synteny_genes"]] for h in ranked
+        ] == [
+            [(s["start"], s["end"], {"+": 1, "-": -1}[s["strand"]]) for s in h["subject_positions"]]
+            for h in expected["ranking"]
+        ]
+        assert sum(len(h["synteny_genes"]) for h in ranked) == sum(len(h["subject_positions"]) for h in expected["ranking"]) == 27
         top = ranked[0]
         assert top["score"] == top["hits"] + top["core_bonus"] + top["core_gene_hits"] + top["synteny_score"]
         assert top["method"] == KCB_METHOD
@@ -188,6 +204,40 @@ class TestScoring:
         ours = dict(ranked[0])
         assert ours.pop("method") == KCB_METHOD
         assert ours == from_antismash
+
+    def test_reference_strand_is_converted_once_and_never_guessed(self):
+        """T164: upstream spells the strand `+` / `-`; the report holds 1 / -1, and `None` for anything else."""
+        assert (reference_strand("+"), reference_strand("-")) == (1, -1)
+        for unknown in (None, "", "?", ".", 1, -1, 0, "1", "+1", b"+"):
+            assert reference_strand(unknown) is None, unknown
+
+    def test_pair_record_carries_upstream_positions_and_none_where_upstream_gave_none(self):
+        assert kcb_pair_record("G1", "R1", 83, 10, 20, "-") == {
+            "source_locus": "G1",
+            "target_locus": "R1",
+            "identity": 83,
+            "target_start": 10,
+            "target_end": 20,
+            "target_strand": -1,
+        }
+        unread = kcb_pair_record("G1", "R1", 83, "10", None, "x")
+        assert (unread["target_start"], unread["target_end"], unread["target_strand"]) == (None, None, None)
+        assert kcb_pair_record("G1", "R1", 83, True, False, "+")["target_start"] is None, "a bool is not a position"
+
+    def test_a_pair_scored_here_takes_its_position_from_the_subject_id(self, sample_clusters_txt: Path):
+        """The positions of a pair come from the `start-end|strand` of the DIAMOND subject id: two hits to
+        two genes of one reference, one on each strand."""
+        clusters = parse_mibig_clusters_txt(sample_clusters_txt)
+        hits = [
+            _hit("b___g1", "BGC0000001.5|c1|1-1083|+|protA|annot|protA", 90, 100, 200),
+            _hit("b___g2", "BGC0000001.5|c1|1500-2999|-|protB|annot|protB", 80, 100, 150),
+        ]
+        ranked = score_knownclusterblast_hits(hits, clusters, {"b___g1": 100, "b___g2": 100})["b"]
+        (pairs,) = [h["synteny_genes"] for h in ranked if h["accession"] == "BGC0000001.5"]
+        assert [(p["source_locus"], p["target_locus"], p["target_start"], p["target_end"], p["target_strand"]) for p in pairs] == [
+            ("g1", "protA", 1, 1083, 1),
+            ("g2", "protB", 1500, 2999, -1),
+        ]
 
     def test_method_label_follows_the_vocabulary(self):
         assert validate_method_label(KCB_METHOD) == "upstream:antismash-kcb-algorithm@8.0.4"
@@ -893,6 +943,25 @@ class TestSearchRecord:
         summary.write_text("{not json")
         reused, why = reusable_mibig_rankings(summary, search)
         assert reused is None and why.startswith("it cannot be read")
+
+    def test_a_summary_written_before_the_pair_positions_is_not_reused(self, db_dir: Path, tmp_path: Path):
+        """T164: the same search by the code before this card gives pairs without `target_start` /
+        `target_end` / `target_strand`, so its rankings are searched again, and the reason says why."""
+        from funsuite_bgc_np.mibig_blast import MIBIG_REUSE_FIELDS, reusable_mibig_rankings
+
+        search = self._record(db_dir)
+        assert search["record_format"] == KCB_RECORD_FORMAT and "record_format" in MIBIG_REUSE_FIELDS
+        rankings = {"k1": [{"accession": "BGC0000001.5", "synteny_genes": [{"source_locus": "G1"}]}]}
+        summary = tmp_path / "s_mibig_blast.json"
+        older = {name: value for name, value in search.items() if name != "record_format"}
+        summary.write_text(json.dumps({"search": older, "bgcs": rankings}))
+        reused, why = reusable_mibig_rankings(summary, search)
+        assert reused is None
+        assert why == (
+            "its search differs in record_format (written before T164: its gene pairs hold no reference gene positions)"
+        )
+        summary.write_text(json.dumps({"search": {**search, "record_format": KCB_RECORD_FORMAT - 1}, "bgcs": rankings}))
+        assert reusable_mibig_rankings(summary, search) == (None, "its search differs in record_format")
 
 
 class TestConsolidationKeepsOutOfTheMibigBlastOutput:
