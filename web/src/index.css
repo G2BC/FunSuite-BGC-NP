@@ -120,6 +120,19 @@
 .dark ::-webkit-scrollbar-thumb:hover {
   background: #06b6d4;
 }
+/*
+ * A panel that is dark in both themes keeps its scrollbar dark too (T161). The terminal's focus outline is drawn inside
+ * the box, over the scrollbar's track on that side: a light-theme track under it read 1.6:1 against the cyan-400 outline.
+ */
+.focus-on-dark ::-webkit-scrollbar-track {
+  background: #0a0f18;
+}
+.focus-on-dark ::-webkit-scrollbar-thumb {
+  background: #334155;
+}
+.focus-on-dark ::-webkit-scrollbar-thumb:hover {
+  background: #06b6d4;
+}
 
 @keyframes spinSlow {
   from {

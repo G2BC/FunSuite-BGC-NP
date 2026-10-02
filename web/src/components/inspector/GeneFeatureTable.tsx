@@ -211,7 +211,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                         onSelectGene(gene);
                       }
                     }}
-                    className={`cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 ${
+                    className={`cursor-pointer transition-colors focus-visible:-outline-offset-2 ${
                       isSelected
                         ? 'bg-cyan-500/10 ring-1 ring-cyan-500/40'
                         : 'hover:bg-slate-50 dark:hover:bg-dark-800/60'
@@ -365,7 +365,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                             target="_blank"
                             rel="noreferrer"
                             onClick={(e) => e.stopPropagation()}
-                            className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/30 transition-colors"
+                            className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/30 transition-colors focus-visible:-outline-offset-2"
                             title={`EC: ${gene.ec_numbers.join(', ')}`}
                           >
                             EC:{gene.ec_numbers[0]}
@@ -379,7 +379,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                             target="_blank"
                             rel="noreferrer"
                             onClick={(e) => e.stopPropagation()}
-                            className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30 hover:bg-amber-500/30 transition-colors"
+                            className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30 hover:bg-amber-500/30 transition-colors focus-visible:-outline-offset-2"
                             title={`View ${gene.cazyme[0]} in CAZy`}
                           >
                             CAZy:{gene.cazyme[0]}
@@ -393,7 +393,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                             target="_blank"
                             rel="noreferrer"
                             onClick={(e) => e.stopPropagation()}
-                            className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-200 transition-colors"
+                            className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-200 transition-colors focus-visible:-outline-offset-2"
                             title={`View COG ${gene.cog[0]} in NCBI COG`}
                           >
                             COG:{gene.cog[0]}
@@ -625,7 +625,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                           href={`https://amigo.geneontology.org/amigo/medial_search?q=${encodeURIComponent(goId)}`}
                           target="_blank"
                           rel="noreferrer"
-                          className="block p-2 rounded-lg bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 hover:border-blue-500/50 transition-colors group"
+                          className="block p-2 rounded-lg bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 hover:border-blue-500/50 transition-colors group focus-visible:-outline-offset-2"
                         >
                           <div className="flex items-center justify-between gap-1 mb-0.5">
                             <span className="font-mono font-bold text-blue-600 dark:text-blue-400 text-xs group-hover:underline">

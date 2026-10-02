@@ -256,7 +256,7 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
               aria-selected={isActive}
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`flex items-center gap-2 px-4 py-2 rounded-t-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 ${
+              className={`flex items-center gap-2 px-4 py-2 rounded-t-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:-outline-offset-2 ${
                 isActive
                   ? 'bg-white dark:bg-dark-850 text-cyan-700 dark:text-cyan-300 border-t-2 border-t-cyan-500 border-x border-slate-200 dark:border-slate-800 shadow-sm'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-dark-900'

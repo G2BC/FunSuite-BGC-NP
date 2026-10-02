@@ -2567,12 +2567,12 @@ describe('A compact header on a phone, accessible names that hold the visible wo
     }
     return found;
   };
-  // The ring pair of T143, or, on a panel that is dark in both themes (the Progress terminal: `focus-on-dark`), its dark half.
-  const DARK_PANEL_RING = ['focus-visible:ring-2', 'focus-visible:ring-cyan-400', 'focus-visible:outline-none'];
+  // The ring pair of T143, or, where the box has a scrollbar of its own that would hide an inset ring on that side (the Progress
+  // terminal), the global outline moved inside the box with `focus-visible:-outline-offset-2` (T161: it paints over the scrollbar,
+  // draws in the panel's `focus-on-dark` colour and is the one indicator, so it comes with no ring and no `outline-none`).
   const hasClass = (attributes, cls) => new RegExp(`(?:^|[\\s"'\`])${cls.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=[\\s"'\`]|$)`).test(attributes);
-  const hasRing = (attributes) =>
-    attributes.includes(RING) ||
-    (DARK_PANEL_RING.every((c) => hasClass(attributes, c)) && !attributes.includes('ring-cyan-700') && /Live pipeline execution logs/.test(attributes));
+  const hasInsideOutline = (attributes) => hasClass(attributes, 'focus-visible:-outline-offset-2') && !/focus(?:-visible)?:(?:ring-|outline-none)/.test(attributes);
+  const hasRing = (attributes) => attributes.includes(RING) || hasInsideOutline(attributes);
   const isNamedStop = (attributes) =>
     /\baria-label(?:ledby)?=/.test(attributes) && /\btabIndex=\{0\}/.test(attributes) && hasRing(attributes);
 
@@ -2595,7 +2595,7 @@ describe('A compact header on a phone, accessible names that hold the visible wo
       if (/role="region"/.test(s.attributes)) {
         assert.match(s.attributes, /aria-label=/, `${s.file}:${s.line} a region needs a name`);
         assert.match(s.attributes, /tabIndex=\{0\}/, `${s.file}:${s.line} a scrolling region is a tab stop`);
-        assert.ok(hasRing(s.attributes), `${s.file}:${s.line} the region draws the ring pair of T143 with the outline class of T155`);
+        assert.ok(hasRing(s.attributes), `${s.file}:${s.line} the region draws the ring pair of T143 with the outline class of T155 (or the outline moved inside, T161)`);
         assert.doesNotMatch(s.attributes, /overflow-x-hidden|overflow-hidden/, `${s.file}:${s.line} scroll, never clip`);
       }
     }
@@ -2619,18 +2619,18 @@ describe('A compact header on a phone, accessible names that hold the visible wo
       assert.ok(hit, `${file}: a named scroll region matching ${label}`);
       assert.ok(isNamedStop(hit.attributes), `${file}:${hit.line} named, tabIndex={0}, ring pair`);
     }
-    // The two that sit directly in an `overflow-hidden` panel draw the ring inside, or the panel would clip it.
-    for (const [file, label] of [
-      ['pages/AboutPipelinePage.tsx', /Tool encyclopedia/],
-      ['pages/ProgressPage.tsx', /Live pipeline execution logs/],
-    ]) {
-      const hit = all.find((s) => s.file === path.normalize(file) && label.test(s.attributes));
-      assert.match(hit.attributes, /focus-visible:ring-inset/, `${file}: ring-inset keeps the ring inside the clipping parent`);
-    }
-    // The log terminal is dark in both themes: its ring is the dark pair only.
+    // The two that sit directly in an `overflow-hidden` panel draw the indicator inside, or the panel would clip it: the
+    // encyclopedia with an inset ring, the log with the outline moved inside (its scrollbar covers the right side of an inset
+    // ring: the box-shadow is painted under it, the outline over it; T161 measured 1.0:1 on that side).
+    const encyclopedia = all.find((s) => s.file === path.normalize('pages/AboutPipelinePage.tsx') && /Tool encyclopedia/.test(s.attributes));
+    assert.match(encyclopedia.attributes, /focus-visible:ring-inset/, 'pages/AboutPipelinePage.tsx: ring-inset keeps the ring inside the clipping parent');
+    // The log terminal is dark in both themes: the panel is `focus-on-dark` (the outline takes the dark colour, and the
+    // scrollbar the dark track) and the log keeps no ring of its own.
     const log = all.find((s) => /Live pipeline execution logs/.test(s.attributes));
-    assert.match(log.attributes, /focus-visible:ring-cyan-400/);
-    assert.doesNotMatch(log.attributes, /focus-visible:ring-cyan-700/);
+    assert.ok(hasInsideOutline(log.attributes), 'pages/ProgressPage.tsx: the log draws the global outline inside its box');
+    assert.doesNotMatch(log.attributes, /focus-visible:ring/);
+    const progress = fs.readFileSync(path.join(webSrcDir, 'pages/ProgressPage.tsx'), 'utf-8');
+    assert.match(progress.slice(progress.indexOf('LIVE STREAMING TERMINAL CONSOLE')), /<div className="focus-on-dark /, 'the console panel is focus-on-dark');
   });
 
   it('keeps every other scroll container one that holds a control (the tabs, the lists of buttons, the rows)', () => {
@@ -4313,6 +4313,253 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
       const surface = over(toRgb('000000'), 0.4, colorOf('slate', 950));
       assert.ok(ratio(colorOf('slate', shade[1]), surface) >= 4.5, `${line[1]} on the terminal surface`);
       assert.ok(ratio(colorOf('slate', 500), surface) < 4.5, 'the old slate-500 was under 4.5:1 there');
+    });
+  });
+
+  // ---- The focus indicator stays inside the container that clips it (T161) -------------------------------------------
+  // A box-shadow ring and an outline are painted OUTSIDE the border box (2 px; 4 px with `ring-offset-2`), and an ancestor
+  // with `overflow: hidden | auto | scroll | clip` cuts everything outside its padding box: T143's live sweep found a ring
+  // visible on one side or none for the launcher's run list, the Help accordions, the table rows and the Progress terminal
+  // (and a partly hidden tab in the 390 px navbar strip), and T161's own sweep read the same on the dashboard's class list,
+  // the BGC page's tab strip, the gene table's chips and the gene panel's GO links. The technique per case:
+  //   - a full-width control (a button, a tab, a link) draws its ring INSIDE: `focus-visible:ring-inset`, with the transparent
+  //     outline that `outline-none` leaves (the forced-colours cue, where box-shadows are dropped) moved inside too:
+  //     `focus-visible:-outline-offset-2`;
+  //   - a table row, a link with no ring and the Progress log draw the global outline INSIDE: `focus-visible:-outline-offset-2`.
+  //     It is the one indicator (no ring, no `outline-none`), it takes the `focus` token colour of the theme (`focus-on-dark`
+  //     for the terminal), it paints over a scrollbar (a box-shadow is painted under it: an inset ring on the log read 1.0:1 on
+  //     the scrollbar side) and over a cell, and engines paint a `<tr>` outline where they may not paint its box-shadow;
+  //   - a control that a scroller leaves partly outside (Chrome counts an element as visible once 32 px of it are in the
+  //     scroller, and does not scroll it on focus) is brought wholly in with `onFocus={revealFocused}` and `scroll-m-1.5`.
+  // The scan below reads each file with the TypeScript parser. It cannot see an ancestor in another file, nor how wide a
+  // table is: a control whose clipper is defined elsewhere is checked by the rendered sweep (Tab through every page, read the
+  // indicator on all four sides from a screenshot), which found none that the scan misses.
+  describe('The focus indicator stays inside the container that clips it (T161)', () => {
+    const ts = createRequire(import.meta.url)('typescript');
+    const nodeRequire = createRequire(import.meta.url);
+
+    const CLIPPER = /(?:^|[\s"'`:])overflow(?:-[xy])?-(?:hidden|auto|scroll|clip)(?=[\s"'`]|$)/;
+    // an SVG shape draws its own ring (SvgFocusRing, T125) and the scatter's points are SVG: not read here
+    const SVG_TAGS = new Set(['svg', 'g', 'circle', 'rect', 'path', 'line', 'polyline', 'polygon', 'ellipse', 'text', 'tspan']);
+    const HTML_FOCUSABLE = new Set(['a', 'button', 'input', 'select', 'textarea', 'summary']);
+    // padding or margin on a side (`p-0` and `m-auto` are none), on the container or any element down to the control
+    const ROOM = {
+      left: /(?:^|[\s"'`:])(?:p|px|pl|ps|m|mx|ml)-(?!0(?:[\s"'`]|$)|auto)/,
+      right: /(?:^|[\s"'`:])(?:p|px|pr|pe|m|mx|mr)-(?!0(?:[\s"'`]|$)|auto)/,
+      top: /(?:^|[\s"'`:])(?:p|py|pt|m|my|mt)-(?!0(?:[\s"'`]|$)|auto)/,
+      bottom: /(?:^|[\s"'`:])(?:p|py|pb|m|my|mb)-(?!0(?:[\s"'`]|$)|auto)/,
+    };
+    const DRAWS_RING = /(?:^|[\s"'`:])focus(?:-visible)?:ring-2(?=[\s"'`]|$)/;
+    const RING_INSIDE = /(?:^|[\s"'`:])focus-visible:ring-inset(?=[\s"'`]|$)/;
+    const OUTLINE_INSIDE = /(?:^|[\s"'`:])focus-visible:-outline-offset-\d(?=[\s"'`]|$)/;
+    const OUTLINE_OFF = /(?:^|[\s"'`:])focus(?:-visible)?:outline-none(?=[\s"'`]|$)/;
+
+    /**
+     * Every focusable HTML element of `code` that sits in a clipping container of the same file and leaves its indicator
+     * outside its box: `{ file, line, tag, text, why }`. A control is read when it is an `a`, `button`, `input`, `select`,
+     * `textarea`, `summary` or has `tabIndex={0}`, and is not a component or an SVG shape. Its container is the nearest
+     * JSX ancestor with an `overflow-hidden|auto|scroll|clip` class (a conditional class string counts). The container is
+     * harmless when padding or a margin on every side, on it or on an element between it and the control, leaves the
+     * indicator room (`p-1`, `px-4`, `pr-2` ...); otherwise a control with a ring needs `focus-visible:ring-inset` and
+     * `focus-visible:-outline-offset-N` (the transparent outline of `outline-none`, the forced-colours cue), and one without
+     * a ring needs `focus-visible:-outline-offset-N`. An element with no ring and `outline-none` draws nothing of its own
+     * (the one-indicator scan above refuses that).
+     */
+    function scanClippedFocus(code, file = 'x.tsx') {
+      const sf = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+      const found = [];
+      const open = (el) => (ts.isJsxElement(el) ? el.openingElement : el);
+      const tagOf = (el) => open(el).tagName.getText(sf);
+      const classOf = (el) => {
+        const a = open(el).attributes.properties.find((p) => ts.isJsxAttribute(p) && p.name.getText(sf) === 'className');
+        return a?.initializer ? a.initializer.getText(sf) : '';
+      };
+      const parentOf = (n) => {
+        for (let p = n.parent; p; p = p.parent) if (ts.isJsxElement(p) || ts.isJsxSelfClosingElement(p)) return p;
+        return null;
+      };
+      const focusable = (el) => {
+        const tag = tagOf(el);
+        if (/^[A-Z]/.test(tag) || SVG_TAGS.has(tag)) return false;
+        return HTML_FOCUSABLE.has(tag) || /\btabIndex=\{0\}/.test(open(el).getText(sf));
+      };
+      const visit = (node) => {
+        if ((ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node)) && focusable(node)) {
+          const own = classOf(node);
+          const ring = DRAWS_RING.test(own);
+          if (!(OUTLINE_OFF.test(own) && !ring)) {
+            const chain = [];
+            for (let p = parentOf(node); p; p = parentOf(p)) {
+              chain.push(classOf(p));
+              if (CLIPPER.test(chain[chain.length - 1])) break;
+            }
+            if (chain.length && CLIPPER.test(chain[chain.length - 1])) {
+              const missing = Object.entries(ROOM).filter(([, re]) => !chain.some((c) => re.test(c))).map(([side]) => side);
+              const inside = ring ? RING_INSIDE.test(own) && OUTLINE_INSIDE.test(own) : OUTLINE_INSIDE.test(own);
+              if (missing.length && !inside) {
+                const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+                found.push({
+                  file,
+                  line,
+                  tag: tagOf(node),
+                  text: open(node).getText(sf),
+                  why: `<${tagOf(node)}> sits in a container that clips (${chain[chain.length - 1].replace(/\s+/g, ' ').slice(0, 50)}) with no room on its ${missing.join(', ')} side: ${ring ? 'add focus-visible:ring-inset focus-visible:-outline-offset-2' : 'add focus-visible:-outline-offset-2'}`,
+                });
+              }
+            }
+          }
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(sf);
+      return found;
+    }
+
+    // Controls inside a clipper whose room the scan cannot see, each read in the render: the cell's own padding, a heading or
+    // a cap above or beside them. `uses` is how many there are in the file, so a new one fails and a changed one fails until
+    // its entry follows.
+    const ROOM_REVIEWED = [
+      { file: 'components/dashboard/TopHitsTable.tsx', match: /View candidate cluster/, uses: 1, why: 'the last cell of a row (`pr-2`, `py-3`): the table\'s other columns are to its left' },
+      { file: 'components/explorer/BgcDataGrid.tsx', match: /Export \$\{bgc\.consolidated_id\} JSON/, uses: 1, why: 'the last cell of a row (`pr-4`, `py-3.5`): the other columns are to its left' },
+      { file: 'components/explorer/BgcDataGrid.tsx', match: /Inspect \$\{bgc\.consolidated_id\}`/, uses: 1, why: 'the last cell of a row (`pr-4`, `py-3.5`): the other columns are to its left' },
+      { file: 'components/structure/CatalyticDomainTable.tsx', match: /toggle the alternative substrates/, uses: 1, why: 'the last cell of a row (`pr-4`, `py-3`): the other columns are to its left' },
+      { file: 'components/network/GcfNetworkGraph.tsx', match: /show details/, uses: 1, why: 'a member button under its family heading, in a list with `px-4 pb-4`: the heading, not the container\'s top edge, is above it' },
+      { file: 'components/structure/AssemblyRibbon.tsx', match: /Module \$\{idx \+ 1\}/, uses: 1, why: 'a module between the Initiation and Termination caps of the chain, which are not focusable: no module touches an edge' },
+    ];
+
+    const sourceFiles = () => getAllFiles(webSrcDir, ['.tsx']).filter((f) => !path.relative(webSrcDir, f).startsWith('tests'));
+
+    it('flags a control in a clipping container with no room, and nothing that has room or draws inside (the scan itself)', () => {
+      const why = (code) => scanClippedFocus(code).map((f) => f.why.replace(/ \(.*?\)/, ''));
+      const RING = 'focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none';
+      // the Help accordion: a full-width button in an `overflow-hidden` card with no padding
+      assert.strictEqual(scanClippedFocus(`const A = () => <div className="rounded-2xl overflow-hidden"><button type="button" className="w-full ${RING}">x</button></div>;`).length, 1);
+      assert.match(why(`const A = () => <div className="overflow-hidden"><button type="button" className="${RING}">x</button></div>;`)[0], /no room on its left, right, top, bottom side: add focus-visible:ring-inset focus-visible:-outline-offset-2/);
+      // the run list: `pr-1` leaves room on one side only
+      assert.match(why(`const A = () => <div className="max-h-32 overflow-y-auto pr-1"><button type="button" className="${RING}">x</button></div>;`)[0], /no room on its left, top, bottom side/);
+      // a row of a table in a scroller, and a link with no ring: the outline moves inside
+      assert.match(why('const A = () => <div className="overflow-x-auto"><table><tbody><tr tabIndex={0} className="cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"><td>x</td></tr></tbody></table></div>;')[0], /add focus-visible:ring-inset focus-visible:-outline-offset-2/);
+      assert.match(why('const A = () => <div className="overflow-y-auto pr-1"><a href="/x" className="block p-2">x</a></div>;')[0], /add focus-visible:-outline-offset-2/);
+      // room on every side (`p-1`, `px-4 py-2`): the strip of tabs keeps its ring and offset
+      assert.deepStrictEqual(why(`const A = () => <nav className="flex overflow-x-auto p-1"><button type="button" className="${RING}">x</button></nav>;`), []);
+      assert.deepStrictEqual(why(`const A = () => <div className="overflow-hidden px-4"><div className="py-2"><button type="button" className="${RING}">x</button></div></div>;`), []);
+      // inside: an inset ring with the outline moved inside too for a ring, the moved outline for a control with none
+      assert.deepStrictEqual(why(`const A = () => <div className="overflow-hidden"><button type="button" className="focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none focus-visible:-outline-offset-2">x</button></div>;`), []);
+      // an inset ring alone leaves the forced-colours outline outside the box (box-shadows are dropped there, the outline is the cue)
+      assert.strictEqual(why(`const A = () => <div className="overflow-hidden"><button type="button" className="focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none">x</button></div>;`).length, 1);
+      assert.deepStrictEqual(why('const A = () => <div className="overflow-x-auto"><table><tbody><tr tabIndex={0} className="focus-visible:-outline-offset-2"><td>x</td></tr></tbody></table></div>;'), []);
+      // a ring that is not inset stays flagged although an outline offset sits beside it: the box-shadow is what is cut
+      assert.strictEqual(why(`const A = () => <div className="overflow-hidden"><button type="button" className="${RING} focus-visible:-outline-offset-2">x</button></div>;`).length, 1);
+      // no container, an unfocusable element, a component, an SVG shape: not read
+      assert.deepStrictEqual(why(`const A = () => <div><button type="button" className="${RING}">x</button></div>;`), []);
+      assert.deepStrictEqual(why(`const A = () => <div className="overflow-hidden"><span className="${RING}">x</span><Card className="${RING}" /></div>;`), []);
+      assert.deepStrictEqual(why('const A = () => <div className="overflow-x-auto"><svg><circle tabIndex={0} className="cursor-pointer" /></svg></div>;'), []);
+      // a conditional class string counts, and so does `tabIndex={0}` on a div
+      assert.strictEqual(why(`const A = () => <div className={\`overflow-hidden \${open ? 'rounded' : ''}\`}><div role="button" tabIndex={0} className="${RING}">x</div></div>;`).length, 1);
+      assert.strictEqual(scanClippedFocus(`const A = () => <div className="overflow-hidden">\n<button type="button" className="${RING}">x</button></div>;`)[0].line, 2);
+    });
+
+    it('draws no control\'s indicator outside the clipping container it sits in (every file of the app)', () => {
+      const all = [];
+      for (const file of sourceFiles()) all.push(...scanClippedFocus(fs.readFileSync(file, 'utf-8'), path.relative(webSrcDir, file)));
+      const seen = new Map();
+      const unexplained = [];
+      for (const f of all) {
+        const entry = ROOM_REVIEWED.find((r) => r.file === f.file && r.match.test(f.text));
+        if (entry) seen.set(entry, (seen.get(entry) ?? 0) + 1);
+        else unexplained.push(`${f.file}:${f.line} ${f.why}`);
+      }
+      assert.deepStrictEqual(unexplained, [], 'a ring or outline outside its box is cut by an overflow ancestor (T161): draw it inside, or review the control and list it in ROOM_REVIEWED');
+      for (const r of ROOM_REVIEWED) {
+        assert.strictEqual(seen.get(r) ?? 0, r.uses, `${r.file} ${r.match}: ${seen.get(r) ?? 0} found, the entry says ${r.uses}`);
+        assert.ok(r.why.length > 30);
+      }
+    });
+
+    it('draws each control the card names with the technique that fits it', () => {
+      const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+      const tag = (code, needle, name) => {
+        const i = code.indexOf(needle);
+        assert.ok(i >= 0, `${name}: ${needle} is in the file`);
+        const start = code.lastIndexOf(`<${name}`, i);
+        const end = code.indexOf('>', code.indexOf('className', start));
+        return code.slice(start, end);
+      };
+      // full-width controls: the ring inside
+      for (const [rel, needle, name, label] of [
+        ['pages/HomePage.tsx', 'Load completed run for sample', 'button', 'the launcher\'s run list'],
+        ['pages/HelpPage.tsx', 'aria-expanded={isOpen}', 'button', 'the Help accordions'],
+        ['components/dashboard/ClassDistribution.tsx', 'Filter by class', 'button', 'the dashboard\'s class list'],
+        ['pages/VisualizerPage.tsx', 'role="tab"', 'button', 'the BGC page\'s tab strip'],
+      ]) {
+        const t = tag(read(rel), needle, name);
+        assert.match(t, /focus-visible:ring-inset/, `${label}: ring-inset`);
+        assert.match(t, /focus-visible:-outline-offset-2/, `${label}: the forced-colours outline inside too`);
+        assert.match(t, /focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400/, `${label}: the ring pair of T143`);
+        assert.doesNotMatch(t, /ring-offset/, `${label}: an offset does not combine with ring-inset`);
+      }
+      // rows, links with no ring: the global outline moved inside, the one indicator
+      for (const [rel, needle, name, label] of [
+        ['components/explorer/BgcDataGrid.tsx', 'Inspect BGC ${bgc.consolidated_id}', 'tr', 'the explorer\'s rows'],
+        ['components/structure/CatalyticDomainTable.tsx', 'Domain ${dom.domain_id}, predicted substrate', 'tr', 'the domain table\'s rows'],
+        ['components/inspector/GeneFeatureTable.tsx', 'Inspect gene ${gene.gene_name', 'tr', 'the gene table\'s rows'],
+        ['components/inspector/GeneFeatureTable.tsx', 'enzyme.expasy.org/EC/${gene.ec_numbers[0]}', 'a', 'the EC chip of the gene table'],
+        ['components/inspector/GeneFeatureTable.tsx', 'www.cazy.org', 'a', 'the CAZy chip of the gene table'],
+        ['components/inspector/GeneFeatureTable.tsx', 'research/cog', 'a', 'the COG chip of the gene table'],
+        ['components/inspector/GeneFeatureTable.tsx', 'medial_search?q=${encodeURIComponent(goId)}', 'a', 'the GO links of the gene panel'],
+      ]) {
+        const t = tag(read(rel), needle, name);
+        assert.match(t, /focus-visible:-outline-offset-2/, `${label}: the outline inside`);
+        assert.doesNotMatch(t, /focus(?:-visible)?:ring-|outline-none/, `${label}: one indicator, no ring beside the outline`);
+      }
+      // the Progress log: its scrollbar covers an inset ring, so the outline is the indicator, on a panel that is dark in both themes
+      const progress = read('pages/ProgressPage.tsx');
+      const log = tag(progress, 'aria-label="Live pipeline execution logs (scrolls)"', 'div');
+      assert.match(log, /focus-visible:-outline-offset-2/);
+      assert.doesNotMatch(log, /focus(?:-visible)?:ring-|outline-none/);
+      // that scrollbar is dark in both themes too: a light track under the cyan-400 outline read 1.6:1
+      const css = read('index.css');
+      assert.match(css, /\.focus-on-dark ::-webkit-scrollbar-track\s*\{\s*background:\s*#0a0f18;/);
+      const track = /\.focus-on-dark ::-webkit-scrollbar-track\s*\{\s*background:\s*#([0-9a-f]{6});/.exec(css)[1];
+      assert.ok(ratio(colorOf('cyan', 400), toRgb(track)) >= 3, 'the terminal outline on its scrollbar track');
+    });
+
+    it('brings a keyboard-focused tab or link wholly into the scroller that cuts it (the navbar strip, the About references)', () => {
+      const util = fs.readFileSync(path.join(webSrcDir, 'utils', 'focusScroll.ts'), 'utf-8');
+      assert.match(util, /matches\(':focus-visible'\)/, 'only keyboard focus moves anything: a click focuses too');
+      assert.match(util, /scrollIntoView\(\{ block: 'nearest', inline: 'nearest' \}\)/);
+      const navbar = fs.readFileSync(path.join(webSrcDir, 'components', 'layout', 'Navbar.tsx'), 'utf-8');
+      const tab = /<button\s+type="button"\s+key=\{item\.id\}[\s\S]*?className=\{`([^`]*)`/.exec(navbar);
+      assert.ok(tab, 'the strip\'s tab button');
+      assert.match(navbar, /onFocus=\{revealFocused\}/, 'the tab reveals itself on a keyboard focus');
+      assert.match(tab[1], /\bscroll-m-1\.5\b/, 'the 6 px scroll margin leaves room for the 4 px of ring and offset');
+      assert.match(tab[1], /ring-offset-2/, 'the strip keeps the T143 ring with its offset (p-1 holds its 4 px)');
+      const about = fs.readFileSync(path.join(webSrcDir, 'pages', 'AboutPipelinePage.tsx'), 'utf-8');
+      const link = /<a\s+href=\{`https:\/\/doi\.org\/\$\{tool\.doi\}`\}[\s\S]*?className="([^"]*)"/.exec(about);
+      assert.ok(link, 'the reference link');
+      assert.match(about, /onFocus=\{revealFocused\}/);
+      assert.match(link[1], /\bscroll-m-1\.5\b/);
+    });
+
+    it('lets the installed Tailwind engine draw what the technique uses, and the outline offset beat the global rule', async () => {
+      const postcss = nodeRequire('postcss');
+      const tailwindcss = nodeRequire('tailwindcss');
+      const config = (await import(pathToFileURL(path.join(webDir, 'tailwind.config.js')).href)).default;
+      const names = ['focus-visible:-outline-offset-2', 'focus-visible:ring-inset', 'scroll-m-1.5'];
+      const out = await postcss([tailwindcss({ ...config, content: [{ raw: names.join(' '), extension: 'html' }] })]).process('@tailwind utilities;', { from: undefined });
+      assert.match(out.css, /\.focus-visible\\:-outline-offset-2:focus-visible\s*\{\s*outline-offset:\s*-2px;?\s*\}/);
+      assert.match(out.css, /\.focus-visible\\:ring-inset:focus-visible\s*\{\s*--tw-ring-inset:\s*inset;?\s*\}/);
+      assert.match(out.css, /\.scroll-m-1\\\.5\s*\{\s*scroll-margin:\s*0\.375rem;?\s*\}/);
+      // beside `outline-none` (a transparent 2px outline at offset 2px, the forced-colours cue) the offset must come LATER in the
+      // sheet to win on equal specificity, for the `focus:` and the `focus-visible:` spelling of `outline-none` alike
+      const both = await postcss([tailwindcss({ ...config, content: [{ raw: 'focus-visible:outline-none focus:outline-none focus-visible:-outline-offset-2', extension: 'html' }] })]).process('@tailwind utilities;', { from: undefined });
+      const at = (needle) => both.css.indexOf(needle);
+      assert.ok(at('.focus-visible\\:-outline-offset-2:focus-visible') > at('.focus-visible\\:outline-none:focus-visible'), 'focus-visible:-outline-offset-2 after focus-visible:outline-none');
+      assert.ok(at('.focus-visible\\:-outline-offset-2:focus-visible') > at('.focus\\:outline-none:focus'), 'focus-visible:-outline-offset-2 after focus:outline-none');
+      // a class plus a pseudo-class (0,2,0) beats the global `:focus-visible` (0,1,0) without !important
+      const global = /(^|\n)\s*:focus-visible\s*\{([^}]*)\}/.exec(fs.readFileSync(path.join(webSrcDir, 'index.css'), 'utf-8'));
+      assert.match(global[2], /outline-offset:\s*2px/);
+      assert.doesNotMatch(global[2], /!important/);
     });
   });
 });

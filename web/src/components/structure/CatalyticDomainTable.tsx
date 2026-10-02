@@ -80,7 +80,7 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
                         onSelectDomain && onSelectDomain(dom);
                       }
                     }}
-                    className={`hover:bg-slate-50/90 dark:hover:bg-dark-800/60 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 ${
+                    className={`hover:bg-slate-50/90 dark:hover:bg-dark-800/60 transition-colors cursor-pointer focus-visible:-outline-offset-2 ${
                       isSelected ? 'bg-cyan-50/60 dark:bg-cyan-950/40 font-semibold' : ''
                     }`}
                   >

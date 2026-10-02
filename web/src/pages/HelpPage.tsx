@@ -255,7 +255,7 @@ export const HelpPage: React.FC = () => {
                   type="button"
                   onClick={() => toggleSection(sec.id)}
                   aria-expanded={isOpen}
-                  className="w-full px-6 py-4 flex items-center justify-between text-left hover:bg-slate-50 dark:hover:bg-dark-850/60 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+                  className="w-full px-6 py-4 flex items-center justify-between text-left hover:bg-slate-50 dark:hover:bg-dark-850/60 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none focus-visible:-outline-offset-2"
                 >
                   <div className="flex items-center gap-3">
                     <div className="p-2 rounded-xl bg-slate-100 dark:bg-dark-950 border border-slate-200 dark:border-slate-800 text-cyan-700 dark:text-cyan-400">
