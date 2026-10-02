@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useId, useMemo, useCallback } from 'react';
 import {
   ZoomIn,
   ZoomOut,
@@ -21,6 +21,14 @@ import { formatBp, calculateTicks } from '../../utils/coordinateMath';
 import { ANCHOR_ONLY_TEXT, boundaryProvenance, boundarySentence, evidenceBasis } from '../../utils/boundaryProvenance';
 import { toolScoreView } from '../../utils/toolScores';
 import { placeAnchorLabels } from '../../utils/trackLabels';
+import {
+  islandGeometry,
+  leftBufferBp,
+  placeBarText,
+  placeIslandCaption,
+  toolDataStart,
+  visibleSpan,
+} from '../../utils/trackLayout';
 import { geneArrowShape, strandPhrase, strandWords } from '../../utils/geneStrand';
 import { useBgcData } from '../../context/BgcDataContext';
 import { ExportButton } from '../common/ExportButton';
@@ -70,13 +78,32 @@ interface GeneArrowProps {
 // previous and next BGC, and Space as reset zoom, so a gene stops them from reaching it.
 const GENE_KEYS = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
 
+// Track 1 (T169): a gene arrow is this high, centred on the track's line; the title's baseline is TRACK1_TITLE_OFFSET above
+// the line (2 px higher than before, so the island's box has room under it), and the CASSIS island's box starts below it
+// (utils/trackLayout `islandGeometry`) with its caption underneath.
+const GENE_ARROW_HEIGHT = 22;
+const TRACK1_TITLE_OFFSET = 16;
+const ISLAND_BOX_STROKE = 1.5;
+const ISLAND_METRICS = {
+  titleOffset: TRACK1_TITLE_OFFSET,
+  geneHeight: GENE_ARROW_HEIGHT,
+  boxStroke: ISLAND_BOX_STROKE,
+  geneStroke: 1,
+  clearance: 1.5,
+  // Cap height of the 13.33 px monospace face of the caption (0.73 em), and the space under the box line.
+  captionCapHeight: 9.8,
+  captionGap: 3,
+};
+// A caption keeps this far from the canvas edge when the island is cut by it.
+const ISLAND_CAPTION_MARGIN = 4;
+
 const GeneArrow: React.FC<GeneArrowProps> = React.memo(
   ({ gene, bpToX, trackY, isSelected, isHovered, tabIndex, onSelect, onHover, onFocusGene, onNavigate, registerRef }) => {
     const gx1 = bpToX(gene.start);
     const gx2 = bpToX(gene.end);
     const xLeft = Math.min(gx1, gx2);
     const xRight = Math.max(gx1, gx2);
-    const arrowHeight = 22;
+    const arrowHeight = GENE_ARROW_HEIGHT;
     const y = trackY - arrowHeight / 2;
     // T165: an arrow in the gene's own direction; a gene whose report records no strand is a plain box.
     const { path: pathData } = geneArrowShape(xLeft, xRight, y, arrowHeight, gene.strand);
@@ -184,6 +211,10 @@ interface ToolEvidenceTrackProps {
   rowHeight: number;
   barHeight: number;
   canvasWidth: number;
+  /** Left edge of the data area, right of the longest tool name (T169): a bar is cut here, never drawn under a name. */
+  dataMinX: number;
+  /** Id of the clip path (declared in the canvas's own `<defs>`, where the export copies it from) that cuts the marks to the data area. */
+  clipId: string;
 }
 
 const ANCHOR_LABEL = 'anchor gene only';
@@ -194,6 +225,9 @@ const ANCHOR_LABEL_WIDTH = ANCHOR_LABEL.length * MONO_CHAR_WIDTH;
 // A tool's name is drawn at this x; the labels of its row stay this far from the end of the name.
 const TOOL_NAME_X = 14;
 const TOOL_NAME_CLEARANCE = 12;
+// Free space between the end of the longest tool name and the first bar (T169).
+const TOOL_NAME_BAR_GAP = 8;
+const TOOL_NAME_METRICS = { nameX: TOOL_NAME_X, charWidth: MONO_CHAR_WIDTH, gap: TOOL_NAME_BAR_GAP };
 
 // What a tool's span is, drawn as what it is (T125). A span the tool, or cassis.pl, computed is a
 // filled bar. A `not_computed` span is the anchor gene alone: a hollow dashed marker with a diamond
@@ -203,125 +237,146 @@ const TOOL_NAME_CLEARANCE = 12;
 // The words sit at a marker's right or, when another mark of the row is in the way, at its left; a
 // marker with room on neither side is drawn without them (T158, utils/trackLabels): its text
 // alternative and the legend line still say what it is, and the label never covers another mark.
+// The tool names own the left of the track (T169, utils/trackLayout): the marks are cut at the data
+// area's edge, right of the longest name, so a name is never drawn under a bar (the default view leaves
+// room for it, so nothing is cut there), and the class text of a bar is centred on the part of the bar
+// in the data area and left out when it does not fit there, so it never leaves the bar or the canvas.
 const ToolEvidenceTrack: React.FC<ToolEvidenceTrackProps> = React.memo(
-  ({ uniqueTools, toolPredictions, bpToX, trackStartY, rowHeight, barHeight, canvasWidth }) => (
-    <g>
-      {uniqueTools.map((toolName, tIdx) => {
-        const ty = trackStartY + tIdx * rowHeight + 6;
-        const toolColor = TOOL_COLORS[toolName] || '#06b6d4';
-        // The bar is drawn at 0.85 over the page: white in light mode, dark-950 in dark mode. One ink per theme.
-        const toolInkLight = readableTextColor(toolColor, { alpha: 0.85, surfaces: ['#ffffff'] });
-        const toolInkDark = readableTextColor(toolColor, { alpha: 0.85, surfaces: ['#06090e'] });
-        const preds = toolPredictions.filter(
-          (t) => formatToolDisplayName(t.tool_name) === toolName
-        );
-        // Every mark of the row as drawn, then where each anchor-only label goes without covering one.
-        const rowMarks = preds.map((p) => {
-          const anchorOnly = boundaryProvenance(p).kind === 'not_computed';
-          const x1 = bpToX(p.start);
-          return { x1, x2: x1 + Math.max(anchorOnly ? 10 : 4, bpToX(p.end) - x1), labelled: anchorOnly };
-        });
-        const anchorLabels = placeAnchorLabels(rowMarks, {
-          width: ANCHOR_LABEL_WIDTH,
-          minX: TOOL_NAME_X + toolName.length * MONO_CHAR_WIDTH + TOOL_NAME_CLEARANCE,
-          maxX: canvasWidth,
-        });
+  ({ uniqueTools, toolPredictions, bpToX, trackStartY, rowHeight, barHeight, canvasWidth, dataMinX, clipId }) => {
+    const dataArea = { minX: dataMinX, maxX: canvasWidth };
+    return (
+      <g>
+        {uniqueTools.map((toolName, tIdx) => {
+          const ty = trackStartY + tIdx * rowHeight + 6;
+          const toolColor = TOOL_COLORS[toolName] || '#06b6d4';
+          // The bar is drawn at 0.85 over the page: white in light mode, dark-950 in dark mode. One ink per theme.
+          const toolInkLight = readableTextColor(toolColor, { alpha: 0.85, surfaces: ['#ffffff'] });
+          const toolInkDark = readableTextColor(toolColor, { alpha: 0.85, surfaces: ['#06090e'] });
+          const preds = toolPredictions.filter(
+            (t) => formatToolDisplayName(t.tool_name) === toolName
+          );
+          // Every mark of the row as drawn, and the part of it that is in the data area.
+          const rowMarks = preds.map((p) => {
+            const anchorOnly = boundaryProvenance(p).kind === 'not_computed';
+            const x1 = bpToX(p.start);
+            const x2 = x1 + Math.max(anchorOnly ? 10 : 4, bpToX(p.end) - x1);
+            return { x1, x2, anchorOnly, visible: visibleSpan({ x1, x2 }, dataArea) };
+          });
+          // Where each anchor-only label goes without covering a mark that is in view (a mark cut away is no obstacle).
+          const inView = rowMarks.flatMap((mark, i) => (mark.visible ? [{ i, ...mark.visible, labelled: mark.anchorOnly }] : []));
+          const placed = placeAnchorLabels(inView, {
+            width: ANCHOR_LABEL_WIDTH,
+            minX: TOOL_NAME_X + toolName.length * MONO_CHAR_WIDTH + TOOL_NAME_CLEARANCE,
+            maxX: canvasWidth,
+          });
+          const anchorLabels = new Map(inView.map((mark, k) => [mark.i, placed[k]]));
 
-        return (
-          <g key={toolName}>
-            <text
-              x={TOOL_NAME_X}
-              y={ty + barHeight / 2 + 4}
-              className="fill-slate-700 dark:fill-slate-300 font-mono text-xs font-semibold"
-            >
-              {toolName}
-            </text>
-            {preds.map((p, pIdx) => {
-              const provenance = boundaryProvenance(p);
-              const anchorOnly = provenance.kind === 'not_computed';
-              const px1 = rowMarks[pIdx].x1;
-              const pw = rowMarks[pIdx].x2 - px1;
-              const score = toolScoreView(p.tool_name, p.score);
-              const description = [
-                `${toolName} ${p.original_id}`,
-                p.raw_class ? `class ${p.raw_class}` : null,
-                `${p.start.toLocaleString()} to ${p.end.toLocaleString()} bp`,
-                boundarySentence(provenance, toolName),
-                anchorOnly && provenance.note ? provenance.note : null,
-                score.recorded ? `${score.label}: ${score.value}` : null,
-              ]
-                .filter((part): part is string => part !== null)
-                .join('; ');
+          return (
+            <g key={toolName}>
+              <text
+                x={TOOL_NAME_X}
+                y={ty + barHeight / 2 + 4}
+                className="fill-slate-700 dark:fill-slate-300 font-mono text-xs font-semibold"
+              >
+                {toolName}
+              </text>
+              {preds.map((p, pIdx) => {
+                const provenance = boundaryProvenance(p);
+                const anchorOnly = provenance.kind === 'not_computed';
+                const px1 = rowMarks[pIdx].x1;
+                const pw = rowMarks[pIdx].x2 - px1;
+                const score = toolScoreView(p.tool_name, p.score);
+                const description = [
+                  `${toolName} ${p.original_id}`,
+                  p.raw_class ? `class ${p.raw_class}` : null,
+                  `${p.start.toLocaleString()} to ${p.end.toLocaleString()} bp`,
+                  boundarySentence(provenance, toolName),
+                  anchorOnly && provenance.note ? provenance.note : null,
+                  score.recorded ? `${score.label}: ${score.value}` : null,
+                ]
+                  .filter((part): part is string => part !== null)
+                  .join('; ');
 
-              if (anchorOnly) {
-                const cx = px1 + pw / 2;
-                const cy = ty + barHeight / 2;
-                const labelBox = anchorLabels[pIdx];
+                if (anchorOnly) {
+                  const cx = px1 + pw / 2;
+                  const cy = ty + barHeight / 2;
+                  const labelBox = anchorLabels.get(pIdx) ?? null;
+                  return (
+                    <g key={pIdx} role="img" aria-label={description}>
+                      <title>{description}</title>
+                      <g clipPath={`url(#${clipId})`}>
+                        <rect
+                          x={px1}
+                          y={ty}
+                          width={pw}
+                          height={barHeight}
+                          rx={3}
+                          fill={toolColor}
+                          fillOpacity={0.3}
+                          strokeWidth={1.5}
+                          strokeDasharray="4 3"
+                          className="stroke-slate-700 dark:stroke-slate-300"
+                        />
+                        <path
+                          d={`M ${cx} ${cy - 5} L ${cx + 5} ${cy} L ${cx} ${cy + 5} L ${cx - 5} ${cy} Z`}
+                          className="fill-slate-700 dark:fill-slate-300"
+                        />
+                      </g>
+                      {labelBox && (
+                        <text
+                          x={labelBox.side === 'right' ? labelBox.x1 : labelBox.x2}
+                          y={cy + 4}
+                          textAnchor={labelBox.side === 'right' ? 'start' : 'end'}
+                          className="fill-slate-700 dark:fill-slate-300 font-mono text-xs pointer-events-none"
+                        >
+                          {ANCHOR_LABEL}
+                        </text>
+                      )}
+                    </g>
+                  );
+                }
+
+                // The class text: centred on the part of the bar in the data area, and only where it fits there.
+                const classBox =
+                  pw > 60 && p.raw_class
+                    ? placeBarText({ x1: px1, x2: px1 + pw }, p.raw_class.length * MONO_CHAR_WIDTH, dataArea)
+                    : null;
+
                 return (
                   <g key={pIdx} role="img" aria-label={description}>
                     <title>{description}</title>
-                    <rect
-                      x={px1}
-                      y={ty}
-                      width={pw}
-                      height={barHeight}
-                      rx={3}
-                      fill={toolColor}
-                      fillOpacity={0.3}
-                      strokeWidth={1.5}
-                      strokeDasharray="4 3"
-                      className="stroke-slate-700 dark:stroke-slate-300"
-                    />
-                    <path
-                      d={`M ${cx} ${cy - 5} L ${cx + 5} ${cy} L ${cx} ${cy + 5} L ${cx - 5} ${cy} Z`}
-                      className="fill-slate-700 dark:fill-slate-300"
-                    />
-                    {labelBox && (
+                    <g clipPath={`url(#${clipId})`}>
+                      <rect
+                        x={px1}
+                        y={ty}
+                        width={pw}
+                        height={barHeight}
+                        rx={3}
+                        fill={toolColor}
+                        fillOpacity={0.85}
+                        stroke="#ffffff"
+                        strokeWidth={1}
+                      />
+                    </g>
+                    {classBox && (
                       <text
-                        x={labelBox.side === 'right' ? labelBox.x1 : labelBox.x2}
-                        y={cy + 4}
-                        textAnchor={labelBox.side === 'right' ? 'start' : 'end'}
-                        className="fill-slate-700 dark:fill-slate-300 font-mono text-xs pointer-events-none"
+                        x={classBox.centre}
+                        y={ty + barHeight / 2 + 4}
+                        textAnchor="middle"
+                        className={`font-mono text-xs font-semibold pointer-events-none ${INK_FILL_CLASS[toolInkLight]} ${DARK_INK_FILL_CLASS[toolInkDark]}`}
                       >
-                        {ANCHOR_LABEL}
+                        {p.raw_class}
                       </text>
                     )}
                   </g>
                 );
-              }
-
-              return (
-                <g key={pIdx} role="img" aria-label={description}>
-                  <title>{description}</title>
-                  <rect
-                    x={px1}
-                    y={ty}
-                    width={pw}
-                    height={barHeight}
-                    rx={3}
-                    fill={toolColor}
-                    fillOpacity={0.85}
-                    stroke="#ffffff"
-                    strokeWidth={1}
-                  />
-                  {pw > 60 && p.raw_class && (
-                    <text
-                      x={px1 + pw / 2}
-                      y={ty + barHeight / 2 + 4}
-                      textAnchor="middle"
-                      className={`font-mono text-xs font-semibold pointer-events-none ${INK_FILL_CLASS[toolInkLight]} ${DARK_INK_FILL_CLASS[toolInkDark]}`}
-                    >
-                      {p.raw_class}
-                    </text>
-                  )}
-                </g>
-              );
-            })}
-          </g>
-        );
-      })}
-    </g>
-  )
+              })}
+            </g>
+          );
+        })}
+      </g>
+    );
+  }
 );
 ToolEvidenceTrack.displayName = 'ToolEvidenceTrack';
 
@@ -445,11 +500,25 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
   const clusterSpan = Math.max(1, clusterEnd - clusterStart);
   const bufferBp = Math.max(2000, Math.round(clusterSpan * 0.1));
 
-  const totalStart = Math.max(0, clusterStart - bufferBp);
-  const totalEnd = clusterEnd + bufferBp;
-  const totalSpan = totalEnd - totalStart;
-
   const canvasWidth = 980;
+
+  // The tools of Track 3, one row each (T169: their names decide how much room the left of the track keeps).
+  const uniqueTools = useMemo(
+    () =>
+      Array.from(
+        new Set((bgc.tool_predictions || []).map((t) => formatToolDisplayName(t.tool_name)))
+      ),
+    [bgc.tool_predictions]
+  );
+  // Track 3's data area starts right of the longest tool name. The default view's left buffer is at least that
+  // wide, so the bars of a cluster that begin at its start are not cut there, and every track keeps one mapping.
+  const toolDataMinX = toolDataStart(uniqueTools, TOOL_NAME_METRICS);
+  const leftBufferBpValue = leftBufferBp(clusterSpan, bufferBp, toolDataMinX, canvasWidth);
+  const clipSuffix = useId().replace(/[^A-Za-z0-9_-]/g, '');
+  const toolClipId = `track3-data-area-${clipSuffix}`;
+
+  const totalStart = Math.max(0, clusterStart - leftBufferBpValue);
+  const totalEnd = clusterEnd + bufferBp;
 
   // Standard viewport fits the complete cluster with buffer in the canvas
   const standardStart = totalStart;
@@ -611,15 +680,6 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
   const captainTrackY = isZoomedIn ? 195 : 170;
   const toolTrackStartY = isZoomedIn ? 272 : 237;
 
-  // Tool predictions memoized
-  const uniqueTools = useMemo(
-    () =>
-      Array.from(
-        new Set((bgc.tool_predictions || []).map((t) => formatToolDisplayName(t.tool_name)))
-      ),
-    [bgc.tool_predictions]
-  );
-
   // Anchor-only evidence (T125): drawn as markers, and named in the legend only when present.
   const hasAnchorOnlyEvidence = useMemo(
     () => evidenceBasis(bgc.tool_predictions).anchorOnlyTools.length > 0,
@@ -766,6 +826,18 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
             className="fill-white dark:fill-[#06090e]"
           />
 
+          {/* The data area of Track 3: right of the longest tool name, left of the canvas edge (T169). In the canvas's own defs, which the export copies once. */}
+          <defs>
+            <clipPath id={toolClipId}>
+              <rect
+                x={toolDataMinX}
+                y={toolTrackStartY}
+                width={canvasWidth - toolDataMinX}
+                height={uniqueTools.length * toolRowHeight}
+              />
+            </clipPath>
+          </defs>
+
           {/* Genomic Ruler Track */}
           <RulerTrack
             ticks={ticks}
@@ -777,7 +849,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
           {/* Track 1 Label: Consolidated consensus CDS Arrows */}
           <text
             x={12}
-            y={consensusTrackY - 14}
+            y={consensusTrackY - TRACK1_TITLE_OFFSET}
             className="fill-slate-700 dark:fill-slate-300 font-bold text-xs uppercase tracking-wider"
           >
             Track 1: Consolidated Consensus Architecture
@@ -792,34 +864,43 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
             strokeDasharray="3 3"
           />
 
-          {/* CASSIS Refined Boundary Bracket */}
+          {/* CASSIS Refined Boundary Bracket: the box starts below the Track 1 title, the caption sits under it (T169) */}
           {bgc.cassis_boundaries && (
             <g>
               {(() => {
                 const cx1 = bpToX(bgc.cassis_boundaries[0]);
                 const cx2 = bpToX(bgc.cassis_boundaries[1]);
+                const island = islandGeometry(consensusTrackY, ISLAND_METRICS);
+                const caption = `CASSIS Co-regulated Island [${formatBp(bgc.cassis_boundaries[1] - bgc.cassis_boundaries[0])}]`;
+                const captionBox = placeIslandCaption(
+                  { x1: cx1, x2: cx2 },
+                  caption.length * MONO_CHAR_WIDTH,
+                  canvasWidth,
+                  ISLAND_CAPTION_MARGIN
+                );
                 return (
                   <>
                     <rect
                       x={cx1}
-                      y={consensusTrackY - 26}
+                      y={island.boxY}
                       width={Math.max(4, cx2 - cx1)}
-                      height={40}
+                      height={island.boxHeight}
                       fill="rgba(244, 63, 94, 0.08)"
                       stroke="#f43f5e"
-                      strokeWidth={1.5}
+                      strokeWidth={ISLAND_BOX_STROKE}
                       strokeDasharray="4 3"
                       rx={6}
                     />
-                    <text
-                      x={(cx1 + cx2) / 2}
-                      y={consensusTrackY - 30}
-                      textAnchor="middle"
-                      className="fill-rose-700 dark:fill-rose-400 font-mono text-xs font-bold"
-                    >
-                      CASSIS Co-regulated Island [
-                      {formatBp(bgc.cassis_boundaries[1] - bgc.cassis_boundaries[0])}]
-                    </text>
+                    {captionBox && (
+                      <text
+                        x={captionBox.centre}
+                        y={island.captionY}
+                        textAnchor="middle"
+                        className="fill-rose-700 dark:fill-rose-400 font-mono text-xs font-bold"
+                      >
+                        {caption}
+                      </text>
+                    )}
                   </>
                 );
               })()}
@@ -856,7 +937,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
               const gx2 = bpToX(gene.end);
               const xLeft = Math.min(gx1, gx2);
               const xRight = Math.max(gx1, gx2);
-              const arrowHeight = 22;
+              const arrowHeight = GENE_ARROW_HEIGHT;
               const { width: w, headWidth, centerX: cx } = geneArrowShape(xLeft, xRight, 0, arrowHeight, gene.strand);
               const isSel = selectedGene?.locus_tag === gene.locus_tag;
               const isHov = hoveredGene?.locus_tag === gene.locus_tag;
@@ -950,6 +1031,8 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
             rowHeight={toolRowHeight}
             barHeight={toolBarHeight}
             canvasWidth={canvasWidth}
+            dataMinX={toolDataMinX}
+            clipId={toolClipId}
           />
         </svg>
 

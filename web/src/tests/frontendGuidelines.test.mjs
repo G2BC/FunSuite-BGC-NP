@@ -2931,7 +2931,7 @@ describe('Anchor-only evidence, tool scores and the GCF network are labelled and
     // Both marks carry role="img", an aria-label and a <title>, the same sentence.
     assert.strictEqual((body.match(/role="img" aria-label=\{description\}/g) ?? []).length, 2);
     assert.strictEqual((body.match(/<title>\{description\}<\/title>/g) ?? []).length, 2);
-    const anchorBranch = body.slice(body.indexOf('if (anchorOnly) {'), body.indexOf('return (\n                <g key={pIdx} role="img" aria-label={description}>\n                  <title>{description}</title>\n                  <rect'));
+    const anchorBranch = body.slice(body.indexOf('if (anchorOnly) {'), body.indexOf('// The class text:'));
     assert.match(anchorBranch, /strokeDasharray="4 3"/);
     assert.match(anchorBranch, /fillOpacity=\{0\.3\}/);
     assert.match(anchorBranch, /className="stroke-slate-700 dark:stroke-slate-300"/);
@@ -2962,10 +2962,11 @@ describe('Anchor-only evidence, tool scores and the GCF network are labelled and
     // as drawn and draws each label from its box, at the side it names, or not at all.
     const body = track.slice(track.indexOf('const ToolEvidenceTrack'), track.indexOf('ToolEvidenceTrack.displayName'));
     assert.match(track, /import \{ placeAnchorLabels \} from '\.\.\/\.\.\/utils\/trackLabels';/);
-    assert.match(body, /const anchorLabels = placeAnchorLabels\(rowMarks, \{/);
-    // Every mark of the row is an obstacle, at the width it is drawn at; only an anchor-only one asks for a label.
-    assert.match(body, /x2: x1 \+ Math\.max\(anchorOnly \? 10 : 4, bpToX\(p\.end\) - x1\)/);
-    assert.match(body, /labelled: anchorOnly/);
+    assert.match(body, /const placed = placeAnchorLabels\(inView, \{/);
+    // Every mark of the row that is in view is an obstacle, at the width it is drawn at (T169: the part of it in the
+    // data area); only an anchor-only one asks for a label.
+    assert.match(body, /const x2 = x1 \+ Math\.max\(anchorOnly \? 10 : 4, bpToX\(p\.end\) - x1\);/);
+    assert.match(body, /labelled: mark\.anchorOnly/);
     assert.match(body, /minX: TOOL_NAME_X \+ toolName\.length \* MONO_CHAR_WIDTH \+ TOOL_NAME_CLEARANCE/);
     assert.match(body, /maxX: canvasWidth/);
     assert.match(body, /width: ANCHOR_LABEL_WIDTH/);
@@ -2984,6 +2985,64 @@ describe('Anchor-only evidence, tool scores and the GCF network are labelled and
     assert.match(css, /--fs-xs:\s+calc\(12px \+ 1pt\);/, 'a different text-xs size needs a different MONO_CHAR_WIDTH');
     assert.match(read('..', 'tailwind.config.js'), /'xs': \['var\(--fs-xs, 13\.33px\)'/);
     // The export serializes the live SVG, so a label that is not drawn on screen is not in the figure either.
+    assert.match(track, /<ExportButton\s+targetRef=\{svgRef\}/);
+  });
+
+  it('keeps the tool names, the text on a bar and the CASSIS island clear of every other shape, with utils/trackLayout (T169)', () => {
+    // Positions in, boxes out (web/src/tests/trackLayout.test.mjs checks the rules); the component only feeds them.
+    const body = track.slice(track.indexOf('const ToolEvidenceTrack'), track.indexOf('ToolEvidenceTrack.displayName'));
+    const imported = track.match(/import \{([^}]*)\} from '\.\.\/\.\.\/utils\/trackLayout';/);
+    assert.ok(imported, 'the canvas imports its placement rules from utils/trackLayout');
+    for (const name of ['islandGeometry', 'leftBufferBp', 'placeBarText', 'placeIslandCaption', 'toolDataStart', 'visibleSpan']) {
+      assert.ok(imported[1].includes(name), `${name} is imported`);
+    }
+    // (1) The names own the left of Track 3: the data area starts right of the longest name, the marks are cut there and at
+    // the canvas edge, and the default view leaves that room on the left so nothing is cut in it.
+    assert.match(track, /const TOOL_NAME_METRICS = \{ nameX: TOOL_NAME_X, charWidth: MONO_CHAR_WIDTH, gap: TOOL_NAME_BAR_GAP \};/);
+    assert.match(track, /const toolDataMinX = toolDataStart\(uniqueTools, TOOL_NAME_METRICS\);/);
+    assert.match(track, /const leftBufferBpValue = leftBufferBp\(clusterSpan, bufferBp, toolDataMinX, canvasWidth\);/);
+    assert.match(track, /const totalStart = Math\.max\(0, clusterStart - leftBufferBpValue\);/);
+    assert.match(track, /dataMinX=\{toolDataMinX\}/);
+    assert.match(track, /clipId=\{toolClipId\}/);
+    assert.match(track, /const clipSuffix = useId\(\)\.replace\(/, 'the clip path id is unique to the canvas');
+    // The clip path is declared in the canvas's own <defs>, a direct child of the svg: the exporter copies those once and skips them
+    // in the figure's body (a <defs> nested in a group would be copied twice, with a duplicate id).
+    assert.match(track, /<defs>\s*<clipPath id=\{toolClipId\}>\s*<rect\s+x=\{toolDataMinX\}\s+y=\{toolTrackStartY\}\s+width=\{canvasWidth - toolDataMinX\}\s+height=\{uniqueTools\.length \* toolRowHeight\}/);
+    assert.doesNotMatch(body, /<defs>|<clipPath/, 'no <defs> nested in the track group');
+    assert.match(read('utils', 'exportUtils.ts'), /const defs = src\.querySelector\('defs'\);/, 'the exporter copies the first <defs> of the figure');
+    // Both kinds of mark (the filled bar, the dashed anchor marker and its diamond) are drawn only inside the clip group.
+    const clipped = [...body.matchAll(/<g clipPath=\{`url\(#\$\{clipId\}\)`\}>([\s\S]*?)<\/g>/g)].map((m) => m[1]);
+    assert.strictEqual(clipped.length, 2, 'one clip group for the anchor marker, one for the bar');
+    assert.ok(clipped.every((group) => /<rect\s/.test(group)));
+    assert.strictEqual((body.match(/<rect\s/g) ?? []).length, 2, 'the anchor marker and the bar: no mark outside a clip group');
+    assert.match(body, /const dataArea = \{ minX: dataMinX, maxX: canvasWidth \};/);
+    assert.match(body, /visible: visibleSpan\(\{ x1, x2 \}, dataArea\)/);
+    assert.match(body, /\(mark\.visible \? \[\{ i, \.\.\.mark\.visible, labelled: mark\.anchorOnly \}\] : \[\]\)/, 'a mark cut away is no obstacle to a label');
+    // (2) The class text is centred on the part of the bar in the data area and drawn only where it fits there.
+    assert.match(body, /placeBarText\(\{ x1: px1, x2: px1 \+ pw \}, p\.raw_class\.length \* MONO_CHAR_WIDTH, dataArea\)/);
+    assert.match(body, /\{classBox && \(\s*<text\s+x=\{classBox\.centre\}/);
+    assert.doesNotMatch(body, /pw > 60 && p\.raw_class && \(/, 'the text is not drawn on the guess "the bar is wider than 60 px"');
+    assert.doesNotMatch(body, /x=\{px1 \+ pw \/ 2\}/, 'the class text is no longer centred on the whole bar, whatever is in view');
+    // (3) The island's box starts below the Track 1 title and its caption sits under the box, inside the canvas.
+    assert.match(track, /const TRACK1_TITLE_OFFSET = 16;/);
+    assert.match(track, /y=\{consensusTrackY - TRACK1_TITLE_OFFSET\}/, 'the title is drawn from the one constant the island reads');
+    assert.match(track, /titleOffset: TRACK1_TITLE_OFFSET,/);
+    assert.match(track, /const GENE_ARROW_HEIGHT = 22;/);
+    assert.match(track, /geneHeight: GENE_ARROW_HEIGHT,/);
+    assert.match(track, /const ISLAND_BOX_STROKE = 1\.5;/);
+    assert.match(track, /strokeWidth=\{ISLAND_BOX_STROKE\}/);
+    assert.match(track, /boxStroke: ISLAND_BOX_STROKE,/);
+    // The numbers trackLayout.test.mjs assumes for the island are the ones the canvas declares.
+    assert.match(track, /geneStroke: 1,\s+clearance: 1\.5,[\s\S]*?captionCapHeight: 9\.8,\s+captionGap: 3,/);
+    assert.match(track, /const ISLAND_CAPTION_MARGIN = 4;/);
+    assert.match(track, /const TOOL_NAME_BAR_GAP = 8;/);
+    assert.match(track, /const island = islandGeometry\(consensusTrackY, ISLAND_METRICS\);/);
+    assert.match(track, /y=\{island\.boxY\}/);
+    assert.match(track, /height=\{island\.boxHeight\}/);
+    assert.match(track, /\{captionBox && \(\s*<text\s+x=\{captionBox\.centre\}\s+y=\{island\.captionY\}/);
+    assert.doesNotMatch(track, /consensusTrackY - 26|consensusTrackY - 30|height=\{40\}/, 'the box that started under the title is gone');
+    assert.match(track, /placeIslandCaption\(\s*\{ x1: cx1, x2: cx2 \},\s*caption\.length \* MONO_CHAR_WIDTH,\s*canvasWidth,\s*ISLAND_CAPTION_MARGIN\s*\)/);
+    // The export serializes the live SVG, so the clip path and what it cuts are in the figure too.
     assert.match(track, /<ExportButton\s+targetRef=\{svgRef\}/);
   });
 
