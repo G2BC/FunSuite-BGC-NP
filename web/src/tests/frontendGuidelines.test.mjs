@@ -4584,23 +4584,9 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
     }
 
     // A dimmed element that holds text and is known and owed to another card: `uses` is how many there are in the file, so a
-    // new one fails, and one that was fixed fails until its entry is dropped (the test below).
-    const OPACITY_ALLOWED = [
-      {
-        file: 'components/layout/Navbar.tsx',
-        token: 'animate-pulse',
-        uses: 1,
-        card: 'T172',
-        why: 'the header pill of a running job pulses: the keyframes take the button, its label included, to 50 % opacity at the midpoint of every 2 s cycle, so the label dips under 4.5:1 for part of each cycle',
-      },
-      {
-        file: 'pages/ProgressPage.tsx',
-        token: 'animate-pulse',
-        uses: 2,
-        card: 'T172',
-        why: 'the status pill of a running job and the running tool card pulse: the keyframes take the element, its text included, to 50 % opacity at the midpoint of every 2 s cycle, so the text dips under 4.5:1 for part of each cycle',
-      },
-    ];
+    // new one fails, and one that was fixed fails until its entry is dropped (the test below). Empty since T172 gave the
+    // three running-job pulses (the header pill, the Progress status pill, the running tool card) a halo that is not the text.
+    const OPACITY_ALLOWED = [];
 
     it('flags a dimmed element that holds text or an informative icon, and nothing that is not (the scan itself)', () => {
       const tokens = (code) => scanOpacity(code).map((f) => f.token);
@@ -4724,6 +4710,251 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
       const surface = over(toRgb('000000'), 0.4, colorOf('slate', 950));
       assert.ok(ratio(colorOf('slate', shade[1]), surface) >= 4.5, `${line[1]} on the terminal surface`);
       assert.ok(ratio(colorOf('slate', 500), surface) < 4.5, 'the old slate-500 was under 4.5:1 there');
+    });
+  });
+
+  // ---- The running-job cue is not a fade of the text, and a stroke drawn with currentColor is a graphical object (T172) ------
+  // `animate-pulse` (Tailwind's keyframes: `50% { opacity: .5 }`, 2 s) took the three running-job elements, their text
+  // included, to half opacity at the middle of every cycle: the header pill's label read 2.41:1 and the Progress status
+  // pill's 2.23:1 in light mode (8.14:1 and 6.49:1 at rest). They ring a halo now (`running-halo` in index.css: the
+  // box-shadow of an out-of-flow ::after), so the text is at full opacity at every instant. The second half of this block
+  // is the other finding of T157's render pass: the Discovery scatter drew its axes as `<line stroke="currentColor"
+  // className="text-slate-300 dark:text-slate-700">` (1.48:1 and 1.85:1), which no class scan read, because the colour of such
+  // a shape is the `text-*` class of the shape or of an ancestor and the shape is neither text nor a lucide icon.
+  describe('The running-job cue is not a fade of the text, and a stroke drawn with currentColor is a graphical object (T172)', () => {
+    const ts = createRequire(import.meta.url)('typescript');
+    const css = fs.readFileSync(path.join(webSrcDir, 'index.css'), 'utf-8');
+
+    const sourceOf = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+    // the string literal that follows `<condition> ?` in a class list: what the element draws in that state
+    const branch = (code, condition, mustHave) => {
+      const escaped = condition.replace(/[.*+?^$(){}|[\]\\]/g, '\\$&');
+      const found = [...code.matchAll(new RegExp(escaped + "\\s*\\?\\s*'([^']*)'", 'g'))].map((m) => m[1]).filter((cls) => cls.includes(mustHave));
+      assert.strictEqual(found.length, 1, `the "${condition}" branch that holds ${mustHave} is not found exactly once: update this test`);
+      return found[0];
+    };
+
+    it('rings a halo around the header pill, the Progress status pill and the running tool card, and fades nothing', () => {
+      const navbar = sourceOf('components/layout/Navbar.tsx');
+      const pill = allOpeningTags(navbar)
+        .filter((t) => t.name === 'button')
+        .map((t) => navbar.slice(t.start, t.end))
+        .filter((text) => text.includes('aria-label="Executing Steps'));
+      assert.strictEqual(pill.length, 1, 'the running-job pill of the header');
+      assert.match(pill[0], /\brunning-halo\b/);
+      assert.doesNotMatch(pill[0], /animate-pulse|\bopacity-/, 'the pill is not faded: its label is text');
+      const progress = sourceOf('pages/ProgressPage.tsx');
+      for (const [what, cls] of [
+        ['the status pill', branch(progress, "jobStatus === 'running'", 'bg-cyan-100')],
+        ['the running tool card', branch(progress, "tool.status === 'running'", 'border-cyan-400')],
+      ]) {
+        assert.match(cls, /\brunning-halo\b/, `${what} rings the halo`);
+        assert.doesNotMatch(cls, /animate-pulse|\bopacity-/, `${what} is not faded: it holds text`);
+      }
+      // what is left of animate-pulse is a bare glyph, an empty dot or the empty-state tile of a placeholder (scanOpacity, with an empty allow-list, sees no text under it)
+      for (const rel of ['components/layout/Navbar.tsx', 'pages/ProgressPage.tsx']) assert.doesNotMatch(sourceOf(rel), /animate-pulse/, rel);
+    });
+
+    it('animates the halo as a box-shadow only, stops it for reduced motion and under the keyboard focus, and pairs it per theme', () => {
+      const keyframes = [...css.matchAll(/@keyframes\s+([\w-]+)\s*\{((?:[^{}]|\{[^{}]*\})*)\}/g)].map((m) => ({ name: m[1], body: m[2] }));
+      assert.ok(keyframes.some((k) => k.name === 'runningHalo'), 'the halo keyframes');
+      for (const k of keyframes) {
+        const properties = new Set([...k.body.matchAll(/([a-z-]+)\s*:/g)].map((m) => m[1]));
+        // a keyframe that fades an element (opacity, filter, a colour) takes its text with it: the only ones the app has move or shadow something
+        assert.deepStrictEqual([...properties].filter((p) => !['transform', 'box-shadow'].includes(p)), [], `@keyframes ${k.name} animates only transform or box-shadow`);
+      }
+      const halo = css.slice(css.indexOf('.running-halo {'), css.indexOf('@keyframes runningHalo'));
+      assert.match(halo, /\.running-halo \{\s*position: relative;/, 'the pseudo-element is placed from the element');
+      assert.match(halo, /\.running-halo::after \{[^}]*content: '';[^}]*position: absolute;[^}]*inset: -1px;[^}]*border-radius: inherit;[^}]*pointer-events: none;[^}]*animation: runningHalo 2s [^;]*infinite;/, 'an out-of-flow, click-through ::after over the border box: no box moves');
+      assert.match(halo, /\.running-halo:focus-visible::after \{\s*animation: none;/, 'the keyboard ring is the one indicator of a focused pill (T143)');
+      const reduced = /@media \(prefers-reduced-motion: reduce\) \{\s*\.running-halo::after \{\s*animation: none;/.exec(css);
+      assert.ok(reduced, 'no animation for a user who asked for less motion: the words "running" and "Executing Steps" carry the state');
+      // the cyan pair of the focus token: cyan-700 on a light surface, cyan-400 on a dark one
+      const rgb = (re) => re.exec(css)[1].split(' ').map(Number);
+      assert.deepStrictEqual(rgb(/\.running-halo::after \{\s*--halo-rgb: ([\d ]+);/), toRgb(PALETTE.cyan[SHADES.indexOf(700)]));
+      assert.deepStrictEqual(rgb(/\.dark \.running-halo::after \{\s*--halo-rgb: ([\d ]+);/), toRgb(PALETTE.cyan[SHADES.indexOf(400)]));
+      const spread = /0 0 0 (\d+)px/.exec(keyframes.find((k) => k.name === 'runningHalo').body.split('100%')[1]);
+      assert.ok(Number(spread[1]) <= 6, 'the halo stays inside the 8 px gap the header pill has to its neighbour');
+    });
+
+    // ---- the graphical-object scan --------------------------------------------------------------------------------------
+    const SHAPES = new Set(['line', 'path', 'circle', 'rect', 'polygon', 'polyline', 'ellipse']);
+    const COLOUR_CLASS = /^(?:[a-z0-9[\]-]+:)*text-(?:[a-z]+-\d{2,3}|white|black)(?:\/\d{1,3})?$/;
+    const ALPHA_ATTRIBUTES = new Set(['opacity', 'strokeOpacity', 'fillOpacity']);
+
+    /**
+     * Every SVG shape of `code` painted with `currentColor` (a `stroke="currentColor"` or `fill="currentColor"` attribute),
+     * with the Tailwind classes that colour it: the strings of its own `className`, or, when it names no `text-<colour>`,
+     * those of the nearest JSX ancestor that does (`<g className="text-slate-300">`). `{ file, line, tag, classes, from }`,
+     * `from` being 'own', 'ancestor', or 'none' (no colour class in this file: it comes from a parent the scan cannot see) and
+     * `alpha` true for a shape with an opacity attribute (its contrast is not the class colour's).
+     */
+    function currentColourShapes(code, file = 'x.tsx') {
+      const sf = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+      const found = [];
+      const opening = (el) => (ts.isJsxElement(el) ? el.openingElement : el);
+      const attrs = (el) => opening(el).attributes.properties.filter(ts.isJsxAttribute);
+      const classesOf = (el) => {
+        const attribute = attrs(el).find((a) => a.name.getText(sf) === 'className');
+        const strings = [];
+        const walk = (n) => {
+          if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n)) strings.push(n.text);
+          ts.forEachChild(n, walk);
+        };
+        if (attribute?.initializer) walk(attribute.initializer);
+        return strings.join(' ');
+      };
+      const namesColour = (classes) => classes.split(/\s+/).some((c) => COLOUR_CLASS.test(c));
+      const visit = (node) => {
+        if ((ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) && SHAPES.has(node.tagName.getText(sf))) {
+          const paint = node.attributes.properties.filter(ts.isJsxAttribute).filter((a) => ['stroke', 'fill'].includes(a.name.getText(sf)));
+          const current = paint.some((a) => {
+            const v = a.initializer && ts.isJsxExpression(a.initializer) ? a.initializer.expression : a.initializer;
+            return v && ts.isStringLiteralLike(v) && v.text === 'currentColor';
+          });
+          if (current) {
+            const own = ts.isJsxOpeningElement(node) ? node.parent : node;
+            let classes = classesOf(own);
+            let from = 'own';
+            if (!namesColour(classes)) {
+              from = 'none';
+              for (let n = own.parent; n; n = n.parent) {
+                if (ts.isJsxElement(n) && namesColour(classesOf(n))) {
+                  classes = `${classes} ${classesOf(n)}`;
+                  from = 'ancestor';
+                  break;
+                }
+              }
+            }
+            found.push({
+              file,
+              line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1,
+              tag: node.tagName.getText(sf),
+              classes,
+              from,
+              alpha: attrs(own).some((a) => ALPHA_ATTRIBUTES.has(a.name.getText(sf))) || /(?:^|\s)opacity-/.test(classes),
+            });
+          }
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(sf);
+      return found;
+    }
+
+    /** The shapes of `code` whose currentColor stroke or fill is under 3:1 (a graphical object, SC 1.4.11) in either theme, or whose colour cannot be judged. */
+    function lowContrastShapes(code, file = 'x.tsx') {
+      return currentColourShapes(code, file).flatMap((shape) => {
+        const base = { file, line: shape.line, tag: shape.tag };
+        if (shape.from === 'none') return [{ ...base, tokens: [], why: 'no text-<colour> class on the shape or on a JSX ancestor in this file: its colour comes from a parent the scan cannot see' }];
+        if (shape.alpha) return [{ ...base, tokens: [], why: 'an opacity on the shape: its contrast is not the class colour\'s' }];
+        const failing = scanClassString(shape.classes, { icon: true, file });
+        if (!failing.length) return [];
+        return [{ ...base, tokens: [...new Set(failing.map((f) => f.token))], why: failing.map((f) => `${f.token} ${f.ratio ?? ''}:1 on ${f.on ?? f.why}`).join(', ') }];
+      });
+    }
+
+    // Shapes under 3:1 that are not needed to understand the figure: every value they frame is also written as text. A new one fails.
+    const GRAPHICS_ALLOWED = [
+      {
+        file: 'components/discovery/ChemicalSpaceScatter.tsx',
+        tokens: ['text-slate-200', 'dark:text-slate-800'],
+        elements: 1,
+        why: 'the dashed quartile gridlines of the scatter: the y tick labels give the values, the x tick labels the molecular weights, and every point has its own value in its tooltip; the axes themselves are 3:1 (slate-500 / dark slate-400)',
+      },
+      {
+        file: 'components/bioactivity/BioactivityRadar.tsx',
+        tokens: ['text-slate-200', 'dark:text-slate-800'],
+        elements: 2,
+        why: 'the rings and the spokes of the radar are scaffolding: every axis is named with its value next to its vertex (`Antibacterial (62%)`) and the dominant propensity is stated under the figure',
+      },
+      {
+        file: 'components/discovery/GenomeBioactivityRadar.tsx',
+        tokens: ['text-slate-200', 'dark:text-slate-800'],
+        elements: 2,
+        why: 'the rings and the spokes of the genome radar are scaffolding: every axis is named with its percentage next to its vertex (`Antibacterial (62%)`)',
+      },
+      {
+        file: 'components/bioactivity/LipinskiAuditCard.tsx',
+        tokens: ['text-slate-200', 'dark:text-slate-800'],
+        elements: 1,
+        why: 'the unfilled track of the QED dial: the value is written in the middle of the dial and the coloured arc is the information',
+      },
+      {
+        file: 'components/structure/BgcMapScorecard.tsx',
+        tokens: ['text-slate-200', 'dark:text-slate-800'],
+        elements: 1,
+        why: 'the unfilled track of the BGC-MAP score dial: the percentage is written in the middle of the dial and the coloured arc is the information',
+      },
+    ];
+
+    it('reads the colour of a stroke or fill drawn with currentColor and judges it at 3:1 (the scan itself)', () => {
+      const low = (code) => lowContrastShapes(code).map((f) => f.tokens);
+      // the finding: the scatter's axes, slate-300 on white 1.48:1, dark slate-700 on dark-800 under 3:1
+      const axis = '<line x1={0} stroke="currentColor" strokeWidth="1.5" className="text-slate-300 dark:text-slate-700" />';
+      assert.deepStrictEqual(low(`const A = () => <svg>${axis}</svg>;`), [['text-slate-300', 'dark:text-slate-700']]);
+      assert.ok(ratio(colorOf('slate', 300), toRgb('ffffff')) < 1.5 && ratio(colorOf('slate', 700), colorOf('dark', 800)) < 3);
+      // the fix: slate-500 is 4.76:1 on white, slate-400 7.5:1 on dark-900
+      assert.deepStrictEqual(low('const A = () => <line stroke="currentColor" className="text-slate-500 dark:text-slate-400" />;'), []);
+      assert.ok(ratio(colorOf('slate', 500), toRgb('ffffff')) >= 4.5 && ratio(colorOf('slate', 400), colorOf('dark', 900)) >= 7);
+      // a pair with no dark: class keeps its light colour in dark mode (slate-500 is 3.5:1 on dark-800: passes), a light shade does not
+      assert.deepStrictEqual(low('const A = () => <path stroke="currentColor" className="text-slate-500" />;'), []);
+      assert.deepStrictEqual(low('const A = () => <path stroke="currentColor" className="text-slate-400 dark:text-slate-300" />;'), [['text-slate-400']]);
+      // fill="currentColor" on a circle, a conditional class, a JSX expression
+      assert.deepStrictEqual(low('const A = () => <circle fill="currentColor" className={on ? "text-slate-300" : "text-slate-500 dark:text-slate-400"} />;'), [['text-slate-300']]);
+      assert.deepStrictEqual(low('const A = () => <circle fill={"currentColor"} className="text-cyan-500" />;'), [['text-cyan-500']], 'cyan-500 is 2.43:1 on white');
+      // the colour of a group is the colour of what it holds
+      const group = currentColourShapes('const A = () => <svg><g className="text-slate-300 dark:text-slate-700"><line stroke="currentColor" /><path d="M0 0" stroke="#fff" /></g></svg>;');
+      assert.deepStrictEqual(group.map((s) => [s.tag, s.from]), [['line', 'ancestor']], 'a literal colour is not read, a currentColor one takes its ancestor\'s class');
+      assert.deepStrictEqual(low('const A = () => <svg><g className="text-slate-300 dark:text-slate-700"><line stroke="currentColor" /></g></svg>;'), [['text-slate-300', 'dark:text-slate-700']]);
+      // a colour the file does not show, and a translucent one, are not guessed at
+      assert.match(lowContrastShapes('const A = () => <line stroke="currentColor" />;')[0].why, /comes from a parent/);
+      assert.match(lowContrastShapes('const A = () => <line stroke="currentColor" strokeOpacity={0.4} className="text-slate-700" />;')[0].why, /opacity/);
+      // what it must not read: a shape with a literal colour, a size class (`text-xs` is not a colour), a lucide icon, other tags
+      assert.deepStrictEqual(currentColourShapes('const A = () => <line stroke="#cbd5e1" className="text-slate-300" />;'), []);
+      assert.deepStrictEqual(currentColourShapes('const A = () => <div stroke="currentColor" className="text-slate-300" />;'), []);
+      assert.strictEqual(currentColourShapes('const A = () => <line stroke="currentColor" className="text-xs" />;')[0].from, 'none');
+      assert.strictEqual(currentColourShapes('const A = () => <line stroke="currentColor" className="text-slate-500" />;')[0].line, 1);
+    });
+
+    it('draws no stroke or fill of currentColor under 3:1 in either theme, but the gridlines, rings and dial tracks whose values are written as text', () => {
+      const found = [];
+      for (const file of getAllFiles(webSrcDir, ['.tsx'])) {
+        const rel = path.relative(webSrcDir, file);
+        if (rel.startsWith('tests')) continue;
+        found.push(...lowContrastShapes(fs.readFileSync(file, 'utf-8'), rel));
+      }
+      const allowed = (f) => GRAPHICS_ALLOWED.some((a) => a.file === f.file && f.tokens.length > 0 && f.tokens.every((t) => a.tokens.includes(t)));
+      assert.deepStrictEqual(
+        found.filter((f) => !allowed(f)).map((f) => `${f.file}:${f.line} <${f.tag}> ${f.why}`),
+        [],
+        'a line or shape drawn with currentColor is a graphical object (WCAG 2.2 SC 1.4.11, 3:1 against the surface in both themes, with a dark: pair): recolour it (axes: text-slate-500 dark:text-slate-400), or list it in GRAPHICS_ALLOWED with the text that carries what it frames',
+      );
+      for (const a of GRAPHICS_ALLOWED) {
+        const uses = found.filter((f) => f.file === a.file && allowed(f)).length;
+        assert.strictEqual(uses, a.elements, `${a.file} has ${uses} allowed shapes, the entry says ${a.elements}: one was recoloured (lower the entry) or a new one was added`);
+        assert.ok(a.why.length > 40);
+      }
+      // and the shapes that are judged are the ones the source draws: the scatter's three lines and the eight others
+      const all = [];
+      for (const file of getAllFiles(webSrcDir, ['.tsx'])) {
+        const rel = path.relative(webSrcDir, file);
+        if (!rel.startsWith('tests')) all.push(...currentColourShapes(fs.readFileSync(file, 'utf-8'), rel).map((s) => `${rel}:${s.tag}`));
+      }
+      assert.deepStrictEqual(all.filter((s) => s.startsWith('components/discovery/ChemicalSpaceScatter.tsx')), ['components/discovery/ChemicalSpaceScatter.tsx:line', 'components/discovery/ChemicalSpaceScatter.tsx:line', 'components/discovery/ChemicalSpaceScatter.tsx:line'], 'the gridlines and the two axes of the scatter');
+    });
+
+    it('draws the two axes of the Discovery scatter at 3:1 or more on the card in both themes (they were slate-300 / slate-700: 1.48:1 and 1.85:1)', () => {
+      const code = sourceOf('components/discovery/ChemicalSpaceScatter.tsx');
+      const axes = currentColourShapes(code, 'ChemicalSpaceScatter.tsx').filter((s) => s.classes.includes('text-slate-500'));
+      assert.strictEqual(axes.length, 2, 'the x axis and the y axis');
+      for (const axis of axes) {
+        assert.match(axis.classes, /text-slate-500 dark:text-slate-400/);
+        // the card is bg-white/95 (light) and bg-dark-900/90 (dark) over the slate-50 / dark-950 page
+        for (const surface of [toRgb('ffffff'), colorOf('slate', 50)]) assert.ok(ratio(colorOf('slate', 500), surface) >= 3, 'light');
+        for (const surface of [colorOf('dark', 900), colorOf('dark', 800), colorOf('dark', 950)]) assert.ok(ratio(colorOf('slate', 400), surface) >= 3, 'dark');
+      }
+      assert.doesNotMatch(code, /text-slate-300 dark:text-slate-700/);
     });
   });
 

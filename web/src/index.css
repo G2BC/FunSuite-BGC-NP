@@ -171,3 +171,45 @@ html:has(header :focus-visible) {
 .animate-spin-slow {
   animation: spinSlow 20s linear infinite;
 }
+
+/*
+ * The running-job cue (T172): a halo that rings the element, not a fade of the element. Tailwind's `animate-pulse` takes the
+ * element, its text and its icons to opacity .5 at the middle of every 2 s cycle, which put a label at 2.2-3.6:1 for part of
+ * each cycle (6.5:1 and more at rest). The halo is the box-shadow of an out-of-flow ::after laid over the element's own
+ * border box, so the text and the icons keep their colour at every instant, the element's own box-shadow (the keyboard ring)
+ * is not replaced, and no box moves. The words ("running", "Executing Steps") carry the state; the halo only says it is live,
+ * so it stops for a user who asked for less motion, and while the element has the keyboard focus (the ring is the one
+ * indicator then, T143). It takes the cyan of the focus token in each theme, like the border of the element it rings.
+ */
+.running-halo {
+  position: relative;
+}
+.running-halo::after {
+  --halo-rgb: 14 116 144; /* cyan-700 */
+  content: '';
+  position: absolute;
+  inset: -1px; /* the border box: an absolute child is placed from the padding box */
+  border-radius: inherit;
+  pointer-events: none;
+  animation: runningHalo 2s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+.dark .running-halo::after {
+  --halo-rgb: 34 211 238; /* cyan-400 */
+}
+.running-halo:focus-visible::after {
+  animation: none;
+}
+@keyframes runningHalo {
+  0% {
+    box-shadow: 0 0 0 0 rgb(var(--halo-rgb) / 0.6);
+  }
+  75%,
+  100% {
+    box-shadow: 0 0 0 6px rgb(var(--halo-rgb) / 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .running-halo::after {
+    animation: none;
+  }
+}
