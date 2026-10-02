@@ -974,7 +974,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
         {/* Rich Hover Popover - Positioned Smartly with Zero Clipping */}
         {hoveredGene && (
           <div
-            className="absolute z-50 pointer-events-none bg-white/[0.98] dark:bg-dark-900/[0.98] border border-slate-200 dark:border-slate-700 rounded-xl p-3.5 shadow-2xl backdrop-blur-md max-w-sm text-xs text-slate-800 dark:text-slate-200 animate-in fade-in zoom-in-95 duration-75"
+            className="absolute z-50 pointer-events-none bg-white/[0.98] dark:bg-dark-900/[0.98] border border-slate-200 dark:border-slate-700 rounded-xl p-3.5 shadow-2xl backdrop-blur-md max-w-sm text-xs text-slate-800 dark:text-slate-200"
             style={{
               left: tooltipLeft,
               top: tooltipTop,

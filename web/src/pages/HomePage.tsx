@@ -561,7 +561,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                   {availableSamples.length === 0 ? (
                     <p className="text-caption text-slate-600 dark:text-slate-400 text-center py-2.5">No processed runs yet — upload a genome above.</p>
                   ) : (
-                    <div className="space-y-1.5 max-h-32 sm:max-h-36 overflow-y-auto scrollbar-thin pr-1">
+                    <div className="space-y-1.5 max-h-32 sm:max-h-36 overflow-y-auto pr-1">
                       {availableSamples.map((s) => (
                         <button
                           type="button"
@@ -610,7 +610,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
             </div>
           ) : (
             /* WHOLE CANVAS VIEW: PIPELINE CONFIGURATION SCREEN */
-            <div className="space-y-4 animate-in fade-in duration-200">
+            <div className="space-y-4">
               {/* Top Banner: Staged File Overview & Replace Action */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
                 <div className="flex items-center gap-3">

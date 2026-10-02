@@ -327,7 +327,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
     <div className="space-y-8 pb-12">
       {/* COMPLETION ALERT MODAL */}
       {showCompletionAlert && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
           <div className={`relative w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-3xl bg-white dark:bg-dark-900 border-2 p-6 sm:p-8 shadow-2xl space-y-6 ${completionTone.frame}`}>
             {/* Close button */}
             <button
@@ -836,7 +836,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
           role="region"
           aria-label="Live pipeline execution logs (scrolls)"
           tabIndex={0}
-          className="p-4 font-mono text-xs text-slate-300 bg-black/40 h-80 overflow-y-auto space-y-1 scrollbar-thin scrollbar-thumb-slate-800 focus-visible:-outline-offset-2"
+          className="p-4 font-mono text-xs text-slate-300 bg-black/40 h-80 overflow-y-auto space-y-1 focus-visible:-outline-offset-2"
         >
           {logLines.length === 0 ? (
             <div className="text-slate-400 italic">No logs recorded yet. Waiting for tool progress...</div>

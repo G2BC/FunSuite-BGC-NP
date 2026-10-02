@@ -120,7 +120,7 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
                 </div>
 
                 {/* 2D Chemical Drawing Area */}
-                <div className="relative w-full aspect-4/3 rounded-xl bg-slate-50/80 dark:bg-dark-950/60 border border-slate-100 dark:border-slate-800/80 p-3 flex items-center justify-center overflow-hidden mb-3">
+                <div className="relative w-full rounded-xl bg-slate-50/80 dark:bg-dark-950/60 border border-slate-100 dark:border-slate-800/80 p-3 flex items-center justify-center overflow-hidden mb-3">
                   {svgContent ? (
                     <div
                       className="w-full h-full flex items-center justify-center dark:[&_svg]:filter dark:[&_svg]:invert dark:[&_svg]:hue-rotate-180"
