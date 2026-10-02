@@ -4,6 +4,7 @@ import { ExportButton } from '../common/ExportButton';
 import { BioactivityNotComputed } from '../bioactivity/BioactivityNotComputed';
 import { ConsolidatedBGC } from '../../types/bgc';
 import { countPartialStructures } from '../../utils/structureCompleteness';
+import { SvgFocusRing } from '../common/SvgFocusRing';
 
 interface ChemicalSpaceScatterProps {
   bgcs: ConsolidatedBGC[];
@@ -22,11 +23,18 @@ const PATHWAY_COLORS: Record<string, string> = {
   Other: '#64748b',
 };
 
+// The point grows by this factor while it is hovered or has the keyboard focus (`hover:scale-[1.3] focus-visible:scale-[1.3]`).
+const FOCUS_SCALE = 1.3;
+
 export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
   bgcs,
   onInspectBgc,
 }) => {
   const svgRef = useRef<SVGSVGElement>(null);
+  // The keyboard focus ring of a point (T173). It is drawn after every point, in a layer of its own: a ring inside the point
+  // (or the global outline of its box) was covered by any neighbour drawn later, and BGCs of one family sit on top of each
+  // other in this plot (the ring of a focused point read 1.7:1 at a corner behind its neighbour).
+  const [focusRing, setFocusRing] = useState<{ cx: number; cy: number; r: number } | null>(null);
   const [hoveredPoint, setHoveredPoint] = useState<{
     bgc: ConsolidatedBGC;
     x: number;
@@ -212,7 +220,11 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
                 role="button"
                 tabIndex={0}
                 aria-label={`BGC ${b.consolidated_id}: MW ${mw.toFixed(1)} Da, QED ${qed.toFixed(2)}, ${pathway}`}
-                className="cursor-pointer origin-center [transform-box:fill-box] hover:scale-[1.3] focus-visible:scale-[1.3] transition-transform duration-150 motion-reduce:transition-none"
+                className="svg-own-focus-ring cursor-pointer origin-center [transform-box:fill-box] hover:scale-[1.3] focus-visible:scale-[1.3] transition-transform duration-150 motion-reduce:transition-none"
+                onFocus={(e) =>
+                  setFocusRing(e.currentTarget.matches(':focus-visible') ? { cx, cy, r: r * FOCUS_SCALE + 5 } : null)
+                }
+                onBlur={() => setFocusRing(null)}
                 onClick={() => onInspectBgc(b.consolidated_id)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
@@ -225,6 +237,9 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
               />
             );
           })}
+
+          {/* Keyboard focus ring: two-tone, both themes (components/common/SvgFocusRing), above every point */}
+          {focusRing && <SvgFocusRing visible cx={focusRing.cx} cy={focusRing.cy} r={focusRing.r} />}
         </svg>
       </div>
 

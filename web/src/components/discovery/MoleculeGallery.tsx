@@ -5,6 +5,7 @@ import { ConsolidatedBGC } from '../../types/bgc';
 import { topBioactivityScore } from '../../utils/bioactivityScores';
 import { WithheldValue } from '../common/PartialStructure';
 import { isPartialStructure, withheldReason } from '../../utils/structureCompleteness';
+import { withoutAtomLinks } from '../../utils/structureSvg';
 
 interface MoleculeGalleryProps {
   bgcs: ConsolidatedBGC[];
@@ -124,7 +125,7 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
                   {svgContent ? (
                     <div
                       className="w-full h-full flex items-center justify-center dark:[&_svg]:filter dark:[&_svg]:invert dark:[&_svg]:hue-rotate-180"
-                      dangerouslySetInnerHTML={{ __html: svgContent }}
+                      dangerouslySetInnerHTML={{ __html: withoutAtomLinks(svgContent) }}
                     />
                   ) : (
                     <div className="text-center p-2">

@@ -7,6 +7,11 @@ interface SvgFocusRingProps {
   r?: number;
   /** ...or the outline of any path. */
   d?: string;
+  /**
+   * Always drawn, for a ring that sits in a layer of its own after every shape (a scatter's focused point is covered
+   * by a point drawn later: T173). The default ring lives inside the focusable `<g>` and reads its `:focus-visible`.
+   */
+  visible?: boolean;
 }
 
 /**
@@ -21,14 +26,14 @@ interface SvgFocusRingProps {
  * fill) and the focus stroke holds it on the plain canvas by itself. Strokes keep their pixel width
  * at any zoom.
  */
-export const SvgFocusRing: React.FC<SvgFocusRingProps> = ({ cx, cy, r, d }) => {
+export const SvgFocusRing: React.FC<SvgFocusRingProps> = ({ cx, cy, r, d, visible = false }) => {
   const common = {
     fill: 'none',
     strokeLinejoin: 'round' as const,
     vectorEffect: 'non-scaling-stroke' as const,
   };
   return (
-    <g className="pointer-events-none opacity-0 group-focus-visible:opacity-100" aria-hidden="true">
+    <g className={visible ? 'pointer-events-none' : 'pointer-events-none opacity-0 group-focus-visible:opacity-100'} aria-hidden="true">
       {d ? (
         <>
           <path d={d} {...common} strokeWidth={5} className="stroke-slate-900 dark:stroke-white" />

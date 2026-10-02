@@ -13,6 +13,7 @@ import {
   evidenceBasis,
 } from '../utils/boundaryProvenance.ts';
 import { GRAPH_NAVIGATION_KEYS, nextNodeId } from '../utils/graphNavigation.ts';
+import { withoutAtomLinks } from '../utils/structureSvg.ts';
 import { NO_SCORE_TEXT, TOOL_SCORE_MEANING, toolScoreView } from '../utils/toolScores.ts';
 import {
   deepPkInterpretation,
@@ -2700,11 +2701,14 @@ describe('A compact header on a phone, accessible names that hold the visible wo
       assert.ok(hit, `${file}: a named scroll region matching ${label}`);
       assert.ok(isNamedStop(hit.attributes), `${file}:${hit.line} named, tabIndex={0}, ring pair`);
     }
-    // The two that sit directly in an `overflow-hidden` panel draw the indicator inside, or the panel would clip it: the
-    // encyclopedia with an inset ring, the log with the outline moved inside (its scrollbar covers the right side of an inset
-    // ring: the box-shadow is painted under it, the outline over it; T161 measured 1.0:1 on that side).
+    // The two that sit directly in an `overflow-hidden` panel draw the indicator inside, or the panel would clip it, and both draw
+    // it with the outline moved inside, never an inset ring: the box-shadow of a ring is painted under the box's own content and
+    // under its scrollbar, the outline over both (the log's scrollbar covered the right side of an inset ring, T161: 1.0:1; the
+    // encyclopedia's table head, a filled row, covered the TOP and the head's width of both sides of it, T173: 1.0:1 on a 5 175 px
+    // tall region whose top edge is on screen at 320, 390 and 1280 px).
     const encyclopedia = all.find((s) => s.file === path.normalize('pages/AboutPipelinePage.tsx') && /Tool encyclopedia/.test(s.attributes));
-    assert.match(encyclopedia.attributes, /focus-visible:ring-inset/, 'pages/AboutPipelinePage.tsx: ring-inset keeps the ring inside the clipping parent');
+    assert.ok(hasInsideOutline(encyclopedia.attributes), 'pages/AboutPipelinePage.tsx: the encyclopedia draws the global outline inside its box (a ring is hidden by the table head)');
+    assert.doesNotMatch(encyclopedia.attributes, /focus-visible:ring/);
     // The log terminal is dark in both themes: the panel is `focus-on-dark` (the outline takes the dark colour, and the
     // scrollbar the dark track) and the log keeps no ring of its own.
     const log = all.find((s) => /Live pipeline execution logs/.test(s.attributes));
@@ -2749,8 +2753,8 @@ describe('A focused control is never left under the sticky header (T170, WCAG 2.
   it('scrolls a focused control to just below the header: scroll-padding-top is the header height plus a gap that clears the focus ring', () => {
     // Without it the browser scrolls a control that takes the focus into view "nearest": Shift+Tab up a page left it at the top
     // edge of the viewport, behind the sticky header (14 of 60 stops on a BGC page, 11 on the explorer, at 390 px).
-    const rule = code.match(/(?:^|\n)html\s*\{\s*scroll-padding-top:\s*calc\(var\(--header-height,\s*0px\)\s*\+\s*([\d.]+)(rem|px)\);\s*\}/);
-    assert.ok(rule, 'index.css must declare html { scroll-padding-top: calc(var(--header-height, 0px) + <gap>) }');
+    const rule = code.match(/(?:^|\n)html\s*\{\s*scroll-padding-top:\s*calc\(var\(--header-height,\s*0px\)\s*\+\s*([\d.]+)(rem|px)\);\s*(?:scroll-padding-bottom:\s*[^;]+;\s*)?\}/);
+    assert.ok(rule, 'index.css must declare html { scroll-padding-top: calc(var(--header-height, 0px) + <gap>) } (T173 adds the bottom value to the same rule)');
     // The ring the keyboard focus draws reaches this far outside the box: the global outline (2 px + a 2 px offset), also
     // the 2 px `ring-2` + 2 px `ring-offset-2` of a filled control.
     const outline = code.match(/:focus-visible\s*\{\s*outline:\s*(\d+)px solid var\(--focus-ring\);\s*outline-offset:\s*(\d+)px;/);
@@ -2844,6 +2848,113 @@ describe('A focused control is never left under the sticky header (T170, WCAG 2.
       if (sticky || fixed) found.set(path.relative(webSrcDir, file), [sticky && `sticky=${sticky}`, fixed && `fixed=${fixed}`].filter(Boolean).join(' '));
     }
     assert.deepStrictEqual([...found].sort(), [...KNOWN].sort(), 'a new sticky/fixed element: give a focused control room below it (scroll-padding-top on its scroller) and list it here');
+  });
+});
+
+describe('The focus indicator has room at the bottom edge of the viewport and in the Progress terminal header (T173)', () => {
+  const read = (...parts) => fs.readFileSync(path.join(webSrcDir, ...parts), 'utf-8');
+  const code = read('index.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  const progress = read('pages', 'ProgressPage.tsx');
+  const tokens = (classes) => classes.split(/\s+/).filter(Boolean);
+  const px = (value, unit) => Number(value) * (unit === 'rem' ? 16 : 1);
+
+  it('keeps the bottom edge of the viewport clear of the ring: scroll-padding-bottom in the root rule, larger than the ring plus a scrollbar, never turned off', () => {
+    // Chrome stops scrolling a focused element as soon as its box touches the edge of the viewport, so the 4 px of its ring on that
+    // side were beyond the screen (on the demo sample, 18 to 28 of about 1 500 Tab / Shift+Tab stops per width: a card, a button or a
+    // field flush with the bottom). And it aligns a scroll region WITHOUT its horizontal scrollbar: with only 0.5rem a region that
+    // scrolls sideways (the tables at 390 and 320 px) stopped 8 - 6 = 2 px above the edge, the cyan part of its ring off screen.
+    const rule = code.match(/(?:^|\n)html\s*\{\s*scroll-padding-top:\s*calc\([^;]*\);\s*scroll-padding-bottom:\s*calc\(([\d.]+)rem \+ (\d+)px\);\s*\}/);
+    assert.ok(rule, 'index.css must declare scroll-padding-bottom: calc(<gap>rem + <scrollbar>px) in the same html rule as scroll-padding-top');
+    const outline = code.match(/:focus-visible\s*\{\s*outline:\s*(\d+)px solid var\(--focus-ring\);\s*outline-offset:\s*(\d+)px;/);
+    assert.ok(outline, 'the global focus outline is the reference for the ring');
+    const reach = Number(outline[1]) + Number(outline[2]);
+    assert.ok(Number(rule[1]) * 16 > reach, `the gap (${Number(rule[1]) * 16} px) must be larger than the ${reach} px the ring reaches, or the ring is cut by the screen edge`);
+    // The scrollbar term is the height the stylesheet gives every horizontal scrollbar: one number in two places.
+    const scrollbar = code.match(/::-webkit-scrollbar\s*\{\s*width:\s*(\d+)px;\s*height:\s*(\d+)px;\s*\}/);
+    assert.ok(scrollbar, 'index.css sizes the scrollbar of every scroller');
+    assert.strictEqual(Number(rule[2]), Number(scrollbar[2]), 'the padding adds the height of the scroller\'s own horizontal scrollbar');
+    // No override: the header's :has() rule and the short-window query zero the TOP only (nothing is below the page to clear).
+    assert.strictEqual((code.match(/scroll-padding-bottom/g) ?? []).length, 1, 'scroll-padding-bottom is declared once, on the root');
+  });
+
+  it('lets the terminal header wrap under its title, keeps the Autoscroll label on one line and the buttons inside the panel', () => {
+    // At 320 px the row did not wrap or shrink: `Autoscroll: ON` wrapped to two lines (99 x 45 px) and overlapped the 24 px copy button,
+    // and both ended 3.3 and 0.3 px beyond the panel's `overflow-hidden` edge, which cut the right side of their ring.
+    const at = progress.indexOf('{/* LIVE STREAMING TERMINAL CONSOLE */}');
+    assert.ok(at >= 0, 'the terminal console stays in ProgressPage');
+    const head = progress.slice(at).match(/<div className="(bg-slate-900 [^"]*)">\s*<div className="([^"]*)">\s*<Terminal className="([^"]*)"/);
+    assert.ok(head, 'the terminal header row: a title block with the Terminal icon');
+    for (const token of ['flex', 'flex-wrap', 'items-center', 'justify-between']) assert.ok(tokens(head[1]).includes(token), `terminal header: ${token}`);
+    assert.ok(tokens(head[1]).some((t) => /^gap-x-/.test(t)) && tokens(head[1]).some((t) => /^gap-y-/.test(t)), 'a wrapped row names its column and row gaps');
+    assert.ok(!tokens(head[1]).includes('shrink-0'), 'the wrapping row itself is never shrink-0 (T171)');
+    assert.ok(tokens(head[2]).includes('min-w-0'), 'the title block shrinks to the line instead of pushing the buttons out: min-w-0');
+    assert.ok(tokens(head[3]).includes('shrink-0'), 'the icon keeps its 16 px when the title wraps');
+    const auto = progress.slice(at).match(/onClick=\{\(\) => setAutoScroll\(!autoScroll\)\}\s*className=\{`([^`]*)`/);
+    assert.ok(auto, 'the Autoscroll toggle');
+    assert.ok(tokens(auto[1]).includes('whitespace-nowrap'), 'the label never wraps to a second line (it was 99 x 45 px at 320 px)');
+    const copy = progress.slice(at).match(/onClick=\{handleCopyLogs\}\s*className="([^"]*)"/);
+    assert.ok(copy, 'the copy button');
+    assert.ok(tokens(copy[1]).includes('p-1') && !tokens(copy[1]).some((t) => /^(?:w|h|size)-[0-4]$/.test(t)), 'the copy button stays 24 x 24 px (a 14 px icon, 4 px padding, 1 px border)');
+  });
+
+  it('turns the atom links of a generated structure drawing into plain groups: no Tab stop, nothing drawn differently', () => {
+    // RAIChU / PIKAChU's matplotlib SVG wraps every atom label in <a xlink:href="N_7" target="_blank">: 148 unnamed links across the
+    // pages of the demo sample, each with a 2 px outline around a 3-10 px glyph that crosses bonds and the edge of the <svg>, and a
+    // href (/N_7) that opens nothing. The drawing is a picture; the downloaded file is not changed (only the injected copy is).
+    const drawing = [
+      '<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="10pt"><g id="text_1">',
+      '<a xlink:href="N_7" target="_blank"><!-- N --><g transform="translate(1 2)"><use xlink:href="#DejaVuSans-31"/></g></a>',
+      '<a xlink:href="O_10" target="_blank"><path d="M 0 0 L 1 1"/></a>',
+      '<animate attributeName="x"/><altGlyph/></g></svg>',
+    ].join('\n');
+    const plain = withoutAtomLinks(drawing);
+    assert.doesNotMatch(plain, /<a[\s>]|<\/a>/, 'no anchor is left');
+    assert.doesNotMatch(plain, /target="_blank"/);
+    assert.strictEqual((plain.match(/<g>/g) ?? []).length, 2, 'each anchor became one group');
+    assert.strictEqual((plain.match(/<\/g>/g) ?? []).length, (drawing.match(/<\/g>/g) ?? []).length + 2, 'and each closing tag matches');
+    assert.match(plain, /<animate attributeName="x"\/><altGlyph\/>/, 'an element that merely starts with "a" is not an anchor');
+    assert.match(plain, /<use xlink:href="#DejaVuSans-31"\/>/, 'the glyph references (xlink:href on <use>) stay');
+    assert.strictEqual(withoutAtomLinks(plain), plain, 'idempotent');
+    assert.strictEqual(withoutAtomLinks('<svg/>'), '<svg/>');
+  });
+
+  it('draws the focus ring of a scatter point in a layer after every point, so a neighbour drawn later never covers it', () => {
+    // An SVG paints in document order, and the outline of a point is painted with it: on the demo sample the ring of BGC_003 read
+    // 1.7:1 (light) and 2.4:1 (dark) at the corner another point of its family covered. The ring is a two-tone SvgFocusRing in a
+    // layer of its own, last in the <svg>, set by the point's own focus (only a keyboard focus), and the box outline is off.
+    const scatter = fs.readFileSync(path.join(webSrcDir, 'components', 'discovery', 'ChemicalSpaceScatter.tsx'), 'utf-8');
+    const ring = fs.readFileSync(path.join(webSrcDir, 'components', 'common', 'SvgFocusRing.tsx'), 'utf-8');
+    const point = findOpeningTags(scatter, 'circle').find((c) => /role="button"/.test(c.attributes));
+    assert.ok(point, 'a scatter point is a <circle role="button">');
+    assert.match(point.attributes, /className="svg-own-focus-ring /, 'one indicator: the box outline of the point is off');
+    assert.match(point.attributes, /onFocus=\{\(e\) =>\s*setFocusRing\(e\.currentTarget\.matches\(':focus-visible'\) \? \{ cx, cy, r: r \* FOCUS_SCALE \+ 5 \} : null\)\s*\}/, 'a keyboard focus only (a click focuses the point too)');
+    assert.match(point.attributes, /onBlur=\{\(\) => setFocusRing\(null\)\}/);
+    // the ring clears the point at its grown size: the scale of the class and the constant are one number
+    const scale = scatter.match(/const FOCUS_SCALE = ([\d.]+);/);
+    assert.ok(scale, 'FOCUS_SCALE');
+    assert.ok(point.attributes.includes(`focus-visible:scale-[${scale[1]}]`) && point.attributes.includes(`hover:scale-[${scale[1]}]`), 'FOCUS_SCALE is the scale of the class');
+    // the layer comes after the map of the points and before the end of the <svg>
+    const points = scatter.indexOf('validPoints.map((b)');
+    const layer = scatter.indexOf('<SvgFocusRing visible cx={focusRing.cx} cy={focusRing.cy} r={focusRing.r} />');
+    assert.ok(points >= 0 && layer > points && layer < scatter.indexOf('</svg>'), 'the ring is drawn after every point');
+    assert.match(scatter, /\{focusRing && <SvgFocusRing visible /);
+    // the ring component draws that layer without waiting for a `group` focus, and stays the two-tone ring everywhere else
+    assert.match(ring, /visible \? 'pointer-events-none' : 'pointer-events-none opacity-0 group-focus-visible:opacity-100'/);
+    assert.match(ring, /visible = false/);
+  });
+
+  it('puts every injected structure drawing through it', () => {
+    const offenders = [];
+    let sites = 0;
+    for (const file of getAllFiles(webSrcDir, ['.tsx'])) {
+      const source = fs.readFileSync(file, 'utf-8');
+      for (const m of source.matchAll(/dangerouslySetInnerHTML=\{\{\s*__html:\s*([^}]*)\}\}/g)) {
+        sites += 1;
+        if (!/^withoutAtomLinks\(\w+\)\s*$/.test(m[1].trim())) offenders.push(`${path.relative(webSrcDir, file)}: ${m[1].trim()}`);
+      }
+    }
+    assert.strictEqual(sites, 2, 'the structure viewer and the molecule gallery are the two places that inject an SVG string');
+    assert.deepStrictEqual(offenders, [], 'raw markup injected: its atom links would be Tab stops with a ring over the artwork');
   });
 });
 

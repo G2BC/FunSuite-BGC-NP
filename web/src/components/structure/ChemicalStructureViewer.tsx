@@ -15,6 +15,7 @@ import { PartialStructureNotice, WithheldValue } from '../common/PartialStructur
 import { Step2ProblemsNotice } from '../common/Step2Problems';
 import { step2Problems } from '../../utils/step2Problems';
 import { PARTIAL_STRUCTURE_CONSEQUENCE, partialStructure, withheldReason } from '../../utils/structureCompleteness';
+import { withoutAtomLinks } from '../../utils/structureSvg';
 
 interface ChemicalStructureViewerProps {
   prediction?: TierAStructurePrediction | null;
@@ -157,7 +158,7 @@ export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = (
           <div className="relative w-full max-w-md flex items-center justify-center p-4 rounded-xl bg-slate-50/70 dark:bg-dark-950/60 border border-slate-100 dark:border-slate-800/80">
             <div
               className="w-full h-full flex items-center justify-center dark:[&_svg]:filter dark:[&_svg]:invert dark:[&_svg]:hue-rotate-180"
-              dangerouslySetInnerHTML={{ __html: svgContent }}
+              dangerouslySetInnerHTML={{ __html: withoutAtomLinks(svgContent) }}
             />
           </div>
         ) : smiles ? (

@@ -799,9 +799,9 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
 
       {/* LIVE STREAMING TERMINAL CONSOLE */}
       <div className="focus-on-dark bg-slate-950 border border-slate-800 rounded-3xl overflow-hidden shadow-2xl">
-        <div className="bg-slate-900 px-4 py-2.5 border-b border-slate-800 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Terminal className="w-4 h-4 text-cyan-400" aria-hidden="true" />
+        <div className="bg-slate-900 px-4 py-2.5 border-b border-slate-800 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <Terminal className="w-4 h-4 shrink-0 text-cyan-400" aria-hidden="true" />
             <span className="text-xs font-mono font-bold text-slate-200">
               Live Pipeline Execution Logs (PipelineReporter)
             </span>
@@ -811,7 +811,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
             <button
               type="button"
               onClick={() => setAutoScroll(!autoScroll)}
-              className={`text-caption font-mono px-2 py-1 rounded-md border transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:outline-none ${
+              className={`text-caption font-mono whitespace-nowrap px-2 py-1 rounded-md border transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:outline-none ${
                 autoScroll
                   ? 'bg-cyan-950 border-cyan-800 text-cyan-300'
                   : 'bg-slate-200 dark:bg-dark-800 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400'

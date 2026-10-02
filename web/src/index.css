@@ -89,9 +89,18 @@
  * A control of the header itself needs no room below the header (it is always on screen), and with the padding the
  * browser would scroll the page up to bring it below its own header (every nav tab took the page up by 64 px): the
  * padding is off while one has the keyboard focus.
+ *
+ * The bottom edge needs the same room (T173): the browser stops scrolling as soon as the focused box touches the edge of
+ * the viewport, so the 4 px of its ring on that side were beyond the screen (19, 20 and 26 of 860 stops at 1280, 390 and
+ * 320 px had a box that fits). `scroll-padding-bottom` is the same 0.5rem plus the 6 px of a scroller's horizontal scrollbar
+ * (the height of `::-webkit-scrollbar` below): Chrome aligns a scroll region WITHOUT its scrollbar, so a region that scrolls
+ * sideways (the tables at 390 and 320 px) stopped 8 - 6 = 2 px above the edge, with the cyan part of its ring beyond the
+ * screen (6 stops measured with 0.5rem alone). Nothing sticks to the bottom, so the padding has no override: neither the
+ * header rule below nor the short window turns it off.
  */
 html {
   scroll-padding-top: calc(var(--header-height, 0px) + 0.5rem);
+  scroll-padding-bottom: calc(0.5rem + 6px);
 }
 html:has(header :focus-visible) {
   scroll-padding-top: 0;
