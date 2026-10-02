@@ -21,6 +21,7 @@ import { formatBp, calculateTicks } from '../../utils/coordinateMath';
 import { ANCHOR_ONLY_TEXT, boundaryProvenance, boundarySentence, evidenceBasis } from '../../utils/boundaryProvenance';
 import { toolScoreView } from '../../utils/toolScores';
 import { placeAnchorLabels } from '../../utils/trackLabels';
+import { geneArrowShape, strandPhrase, strandWords } from '../../utils/geneStrand';
 import { useBgcData } from '../../context/BgcDataContext';
 import { ExportButton } from '../common/ExportButton';
 import { AnchorOnlyNote } from '../common/AnchorOnlyNote';
@@ -75,31 +76,15 @@ const GeneArrow: React.FC<GeneArrowProps> = React.memo(
     const gx2 = bpToX(gene.end);
     const xLeft = Math.min(gx1, gx2);
     const xRight = Math.max(gx1, gx2);
-    const w = Math.max(12, xRight - xLeft);
-    const strand = gene.strand || 1;
     const arrowHeight = 22;
-    const headWidth = Math.min(10, w * 0.35);
     const y = trackY - arrowHeight / 2;
+    // T165: an arrow in the gene's own direction; a gene whose report records no strand is a plain box.
+    const { path: pathData } = geneArrowShape(xLeft, xRight, y, arrowHeight, gene.strand);
 
     const roleCol = getGeneRoleColor(gene);
 
-    const pathData =
-      strand === 1
-        ? `M ${xLeft} ${y} L ${xRight - headWidth} ${y} L ${xRight} ${
-            y + arrowHeight / 2
-          } L ${xRight - headWidth} ${y + arrowHeight} L ${xLeft} ${
-            y + arrowHeight
-          } Z`
-        : `M ${xRight} ${y} L ${xLeft + headWidth} ${y} L ${xLeft} ${
-            y + arrowHeight / 2
-          } L ${xLeft + headWidth} ${y + arrowHeight} L ${xRight} ${
-            y + arrowHeight
-          } Z`;
-
     const name = gene.gene_name || gene.locus_tag;
-    const label = `${name}, ${roleCol.label}, ${gene.product || 'uncharacterized protein'}, ${gene.start.toLocaleString()} to ${gene.end.toLocaleString()} bp, ${
-      gene.strand > 0 ? 'plus' : 'minus'
-    } strand`;
+    const label = `${name}, ${roleCol.label}, ${gene.product || 'uncharacterized protein'}, ${gene.start.toLocaleString()} to ${gene.end.toLocaleString()} bp, ${strandWords(gene.strand)}`;
 
     return (
       <g
@@ -871,13 +856,10 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
               const gx2 = bpToX(gene.end);
               const xLeft = Math.min(gx1, gx2);
               const xRight = Math.max(gx1, gx2);
-              const w = Math.max(12, xRight - xLeft);
-              const strand = gene.strand || 1;
               const arrowHeight = 22;
-              const headWidth = Math.min(10, w * 0.35);
+              const { width: w, headWidth, centerX: cx } = geneArrowShape(xLeft, xRight, 0, arrowHeight, gene.strand);
               const isSel = selectedGene?.locus_tag === gene.locus_tag;
               const isHov = hoveredGene?.locus_tag === gene.locus_tag;
-              const cx = xLeft + w / 2 - (strand === 1 ? headWidth / 4 : -headWidth / 4);
               const cy = consensusTrackY + 4;
 
               if (cx < -50 || cx > canvasWidth + 50) return null;
@@ -1004,8 +986,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
               </div>
               <div className="font-mono text-slate-700 dark:text-slate-300">
                 <span className="text-slate-500 dark:text-slate-400 font-sans">Coordinates: </span>
-                {hoveredGene.start.toLocaleString()} – {hoveredGene.end.toLocaleString()} bp (Strand:{' '}
-                {hoveredGene.strand > 0 ? '+' : '-'})
+                {hoveredGene.start.toLocaleString()} – {hoveredGene.end.toLocaleString()} bp ({strandPhrase(hoveredGene.strand)})
               </div>
               {hoveredGene.ec_numbers && hoveredGene.ec_numbers.length > 0 && (
                 <div>

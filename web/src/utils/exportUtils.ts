@@ -1,24 +1,28 @@
 /**
  * Publication-quality SVG/PNG exporter for FunSuite-BGC-Map.
  *
- * Key design:
- * 1.  inlineComputedStyles()  — walks every descendant of the live SVG and
- *     stamps the browser-resolved fill/stroke/font-* as inline attributes
- *     BEFORE cloning.  This is the only reliable way to capture Tailwind
- *     dark-mode class values (dark:fill-white, dark:fill-slate-200 …) which
- *     are computed by the browser but are NOT written as inline attrs and
- *     are therefore lost when the element is cloned and serialized.
+ * Key design (T165: an export is the same figure whatever the theme of the page it is taken from):
+ * 1.  withLightTheme()        — runs a reader with the page in its LIGHT theme: a `dark:fill-*` class is a
+ *     class on `<html class="dark">`, so the figure's computed fills are the light ones only while that
+ *     class is off. It is switched off and back on inside one task (no frame is painted between) with
+ *     transitions frozen, so the page does not flash.
  *
- * 2.  normalizeLightTheme()   — after inlining, sweeps the cloned tree and
- *     converts any remaining dark-palette fills / strokes to the light
- *     publication palette (white bg → #ffffff, white text → #0f172a, etc.).
+ * 2.  inlineComputedStyles()  — walks the LIVE figure and its clone in step and stamps the light-theme
+ *     fill/stroke/font-* the browser resolved on the CLONE as inline attributes (Tailwind classes are not
+ *     in the exported file, which has no stylesheet). The live figure is not touched.
  *
- * 3.  buildPublicationSvgDocument() — composes a fixed-1920px-wide SVG with
- *     title, subtitle, watermark, defs (gradients, clipPaths), content, and
- *     a properly-spaced legend grid.
+ * 3.  markTextsOnShapes()     — a text drawn over a tinted shape (a gene arrow, a bar) keeps the ink its
+ *     producer chose against that shape; every other text is checked against the white sheet by
+ *     legibleTextOnSheet() (utils/exportSheet.ts, pure and unit-tested) when the file is serialized.
  *
- * 4.  exportSvg / exportPng — top-level entry points called by ExportButton.
+ * 4.  buildPublicationSvgDocument() — composes a fixed-width SVG with title, tag, subtitle, watermark, defs
+ *     (gradients, clipPaths), content, and a properly-spaced legend grid.
+ *
+ * 5.  exportSvg / exportPng — top-level entry points called by ExportButton.
  */
+
+import { ON_SHAPE_ATTRIBUTE, isTintedSurface, layoutHeader, legibleTextOnSheet } from './exportSheet.ts';
+import type { HeaderRole } from './exportSheet.ts';
 
 export interface LegendItem {
   label: string;
@@ -37,24 +41,32 @@ export interface FigureExportOptions {
 }
 
 // ---------------------------------------------------------------------------
-// Palette constants
+// 1. Read the figure's styles in the light theme
 // ---------------------------------------------------------------------------
-const DARK_BG_FILLS = new Set([
-  '#06090e', '#0a0f18', '#020617', '#000000', '#0f172a',
-  '#141e30', '#0d1117', '#111827', '#1e293b', '#070d14',
-]);
 
-const DARK_TEXT_FILLS = new Set([
-  '#ffffff', '#fff', 'white', '#f8fafc', '#f1f5f9', '#e2e8f0', '#cbd5e1',
-]);
-
-const MID_TEXT_FILLS = new Set([
-  '#94a3b8', '#7f8ea3', '#64748b', '#6b7280',
-]);
-
-// ---------------------------------------------------------------------------
-// 1. Inline computed styles onto every SVG descendant
-// ---------------------------------------------------------------------------
+/**
+ * Runs `read` with the page in its light theme and restores it. Tailwind's `dark:` variants hang off
+ * `<html class="dark">`, so a figure's computed fills are its light ones only while that class is off.
+ * Everything happens inside one task, so no frame shows the light theme; CSS transitions and animations
+ * are frozen for the swap (and for the restore) so that nothing starts fading back when the page returns
+ * to dark. A page that is already light is read as it is.
+ */
+export function withLightTheme<T>(read: () => T): T {
+  const root = document.documentElement;
+  if (!root.classList.contains('dark')) return read();
+  const freeze = document.createElement('style');
+  freeze.textContent = '*,*::before,*::after{transition:none !important;animation:none !important}';
+  document.head.appendChild(freeze);
+  root.classList.remove('dark');
+  try {
+    return read();
+  } finally {
+    root.classList.add('dark');
+    // Resolve the restored theme while the transitions are still off, then let them back.
+    void root.offsetHeight;
+    freeze.remove();
+  }
+}
 
 const INLINE_PROPS = [
   'fill',
@@ -73,117 +85,101 @@ const INLINE_PROPS = [
 ] as const;
 
 /**
- * Walk a *live* SVG element and stamp every meaningful computed style as an
- * inline attribute.  Must be called BEFORE cloneNode() so the browser styles
- * are still accessible.
+ * Stamp every meaningful computed style of the LIVE SVG `live` as an inline attribute on its clone `copy`
+ * (same structure: the clone is taken first). The live figure is left as it is, so the page does not keep
+ * a stale `fill` attribute that a later theme switch would not override.
  */
-export function inlineComputedStyles(root: SVGElement): void {
-  const walk = (el: Element) => {
-    if (!(el instanceof SVGElement)) return;
+export function inlineComputedStyles(live: SVGElement, copy: SVGElement): void {
+  const walk = (from: Element, to: Element) => {
+    if (!(from instanceof SVGElement) || !(to instanceof SVGElement)) return;
 
     // Skip <defs>, <title>, <desc> — their children don't need style inlining
-    const tag = el.tagName.toLowerCase();
+    const tag = from.tagName.toLowerCase();
     if (tag === 'defs' || tag === 'title' || tag === 'desc' || tag === 'style') return;
 
     try {
-      const cs = window.getComputedStyle(el);
+      const cs = window.getComputedStyle(from);
       for (const prop of INLINE_PROPS) {
         const val = cs.getPropertyValue(prop);
         if (val && val !== 'none' && val !== '' && val !== 'normal') {
-          // Prefer camelCase attribute names for SVG
-          el.setAttribute(prop, val);
+          to.setAttribute(prop, val);
         }
       }
     } catch {
       // getComputedStyle can throw for detached / foreign elements — ignore
     }
 
-    for (const child of Array.from(el.children)) {
-      walk(child);
+    for (let i = 0; i < from.children.length && i < to.children.length; i += 1) {
+      walk(from.children[i], to.children[i]);
     }
   };
 
-  walk(root);
+  walk(live, copy);
 }
 
 // ---------------------------------------------------------------------------
-// 2. Normalize a cloned SVG tree to a clean light palette
+// 2. Which texts sit on a shape of their own
 // ---------------------------------------------------------------------------
 
-function isLightColor(str: string): boolean {
-  if (DARK_TEXT_FILLS.has(str)) return true;
-  const m = str.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
-  if (m) {
-    const r = parseInt(m[1], 10);
-    const g = parseInt(m[2], 10);
-    const b = parseInt(m[3], 10);
-    const brightness = (r * 299 + g * 587 + b * 114) / 1000;
-    return brightness > 160;
+const PAINTED_SHAPES = 'text, rect, path, polygon, circle, ellipse';
+const UNPAINTED_CONTAINERS = 'defs, clipPath, mask, pattern, marker, symbol';
+
+/** The element's box in screen coordinates (its own transform and every ancestor's applied), or null when it has none. */
+function screenBox(el: SVGGraphicsElement): { x1: number; y1: number; x2: number; y2: number } | null {
+  try {
+    const m = el.getScreenCTM();
+    const b = el.getBBox();
+    if (!m || (b.width === 0 && b.height === 0)) return null;
+    const xs: number[] = [];
+    const ys: number[] = [];
+    for (const [x, y] of [[b.x, b.y], [b.x + b.width, b.y], [b.x, b.y + b.height], [b.x + b.width, b.y + b.height]]) {
+      xs.push(m.a * x + m.c * y + m.e);
+      ys.push(m.b * x + m.d * y + m.f);
+    }
+    return { x1: Math.min(...xs), y1: Math.min(...ys), x2: Math.max(...xs), y2: Math.max(...ys) };
+  } catch {
+    return null;
   }
-  return false;
 }
 
-function normalizeLightTheme(svg: SVGSVGElement): void {
-  // -- Background rects → white
-  svg.querySelectorAll('rect').forEach((rect) => {
-    const fill = (rect.getAttribute('fill') || '').toLowerCase().trim();
-    if (DARK_BG_FILLS.has(fill) || fill.startsWith('rgba(6,') || fill.startsWith('rgba(10,')) {
-      rect.setAttribute('fill', '#ffffff');
+/**
+ * Marks (`data-on-shape`) every text of the clone whose centre lies inside a tinted shape that is painted
+ * before it: a gene arrow, a tool bar, a coloured badge. Its producer chose its ink against that shape
+ * (`readableTextColor`), so the sheet check must not turn it dark. `live` and `copy` are walked in step,
+ * and the class of every text is dropped (the file carries no stylesheet, the fills are inline).
+ */
+function markTextsOnShapes(live: SVGSVGElement, copy: SVGSVGElement): void {
+  const liveNodes = Array.from(live.querySelectorAll<SVGGraphicsElement>(PAINTED_SHAPES));
+  const copyNodes = Array.from(copy.querySelectorAll(PAINTED_SHAPES));
+  if (liveNodes.length !== copyNodes.length) return;
+  const shapes: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
+  liveNodes.forEach((node, i) => {
+    if (node.closest(UNPAINTED_CONTAINERS)) return;
+    const box = screenBox(node);
+    if (!box) return;
+    if (node.tagName.toLowerCase() !== 'text') {
+      if (isTintedSurface(copyNodes[i].getAttribute('fill'))) shapes.push(box);
+      return;
+    }
+    const cx = (box.x1 + box.x2) / 2;
+    const cy = (box.y1 + box.y2) / 2;
+    const onShape = shapes.some((s) => cx >= s.x1 && cx <= s.x2 && cy >= s.y1 && cy <= s.y2);
+    if (onShape) {
+      copyNodes[i].setAttribute(ON_SHAPE_ATTRIBUTE, '1');
+      copyNodes[i].querySelectorAll('tspan').forEach((t) => t.setAttribute(ON_SHAPE_ATTRIBUTE, '1'));
     }
   });
+  copy.querySelectorAll('text').forEach((text) => text.removeAttribute('class'));
+}
 
-  // -- Text: white / light fills → dark slate
-  svg.querySelectorAll('text').forEach((text) => {
-    const fill = (text.getAttribute('fill') || '').toLowerCase().trim();
-    const cls = text.getAttribute('class') || '';
-
-    // Is this text inside a colored arrow / badge (keep white)?
-    const parentPath = text.parentElement?.querySelector(
-      'path[fill]:not([fill="#ffffff"]):not([fill="none"])'
-    );
-    const parentRect = text.parentElement?.querySelector(
-      'rect[fill]:not([fill="#ffffff"]):not([fill="none"])'
-    );
-    const insideColoredShape = !!(parentPath || parentRect);
-
-    if (!insideColoredShape) {
-      if (isLightColor(fill) ||
-          cls.includes('fill-white') || cls.includes('text-white') ||
-          cls.includes('fill-slate-100') || cls.includes('fill-slate-200') ||
-          cls.includes('fill-slate-300')) {
-        text.setAttribute('fill', '#0f172a');
-      } else if (MID_TEXT_FILLS.has(fill) ||
-                 cls.includes('fill-slate-400') || cls.includes('fill-slate-500')) {
-        text.setAttribute('fill', '#475569');
-      }
-    }
-    // Remove dark-mode class fragments to prevent leftover rendering hints
-    text.removeAttribute('class');
+/** A copy of the live figure carrying its light-theme styles inline and the on-shape marks. */
+function lightThemeClone(live: SVGSVGElement): SVGSVGElement {
+  const copy = live.cloneNode(true) as SVGSVGElement;
+  withLightTheme(() => {
+    inlineComputedStyles(live, copy);
+    markTextsOnShapes(live, copy);
   });
-
-  // -- Lines: very dark strokes → neutral
-  svg.querySelectorAll('line').forEach((line) => {
-    const stroke = (line.getAttribute('stroke') || '').toLowerCase().trim();
-    if (DARK_BG_FILLS.has(stroke)) {
-      line.setAttribute('stroke', '#e2e8f0');
-    }
-  });
-
-  // -- Paths: dark fills → white, but NOT colored biosynthetic paths
-  svg.querySelectorAll('path').forEach((path) => {
-    const fill = (path.getAttribute('fill') || '').toLowerCase().trim();
-    if (DARK_BG_FILLS.has(fill)) {
-      path.setAttribute('fill', '#ffffff');
-    }
-  });
-
-  // -- Circles: dark fills → white background
-  svg.querySelectorAll('circle').forEach((circle) => {
-    const fill = (circle.getAttribute('fill') || '').toLowerCase().trim();
-    if (DARK_BG_FILLS.has(fill)) {
-      circle.setAttribute('fill', '#f8fafc');
-    }
-  });
+  return copy;
 }
 
 // ---------------------------------------------------------------------------
@@ -198,6 +194,36 @@ function copyDefs(src: SVGSVGElement, dst: SVGSVGElement): void {
     dstDefs.appendChild(child.cloneNode(true));
   }
   dst.insertBefore(dstDefs, dst.firstChild);
+}
+
+// ---------------------------------------------------------------------------
+// 3b. Header measuring and serialization
+// ---------------------------------------------------------------------------
+
+const SANS = 'Inter, ui-sans-serif, system-ui, -apple-system, sans-serif';
+const HEADER_FONTS: Record<HeaderRole, { font: string; size: number; spacing: number }> = {
+  title: { font: `800 21.33px ${SANS}`, size: 21.33, spacing: -0.3 },
+  tag: { font: `600 12.33px ${SANS}`, size: 12.33, spacing: 0 },
+  subtitle: { font: `500 15.33px ${SANS}`, size: 15.33, spacing: 0 },
+};
+
+/**
+ * Widths of the header's lines as the page's own canvas measures them, plus 4 % because the file may be
+ * opened where Inter is not installed. Without a canvas the estimate is 0.6 em per character.
+ */
+function headerMeasurer(): (text: string, role: HeaderRole) => number {
+  const ctx = document.createElement('canvas').getContext('2d');
+  return (text, role) => {
+    const spec = HEADER_FONTS[role];
+    if (!ctx) return text.length * spec.size * 0.6;
+    ctx.font = spec.font;
+    return ctx.measureText(text).width * 1.04 + spec.spacing * text.length;
+  };
+}
+
+/** The sheet as text: the file of the SVG export and the source of the PNG, with every text checked against the white sheet. */
+function serializeSheet(doc: SVGSVGElement): string {
+  return legibleTextOnSheet(new XMLSerializer().serializeToString(doc));
 }
 
 // ---------------------------------------------------------------------------
@@ -230,10 +256,23 @@ export function buildPublicationSvgDocument(
   const contentW = Math.max(rawW, MIN_WIDTH);
   const totalWidth = contentW + padX * 2;
 
-  // --- Header ---
+  // --- Header: the title and the subtitle wrap to the sheet; a title too long to share its line with
+  // the tag leaves the tag a line of its own (T165: it used to run under the tag) ---
+  const tagText = metadata || 'FunSuite-BGC-Map • Step 1 BGC Mining';
+  const header = layoutHeader({ title, subtitle, tag: tagText }, totalWidth - padX * 2, headerMeasurer());
+  const TITLE_LINE = 26;
+  const TAG_LINE = 18;
+  const SUBTITLE_LINE = 20;
   let headerHeight = 0;
   if (title || subtitle) {
-    headerHeight = 28 + (title ? 32 : 0) + (subtitle ? 22 : 0) + 20;
+    headerHeight =
+      28 +
+      (title ? 32 : 0) +
+      (subtitle ? 22 : 0) +
+      20 +
+      Math.max(0, header.titleLines.length - 1) * TITLE_LINE +
+      (header.tagOnOwnLine ? TAG_LINE : 0) +
+      Math.max(0, header.subtitleLines.length - 1) * SUBTITLE_LINE;
   }
 
   // --- Legend sizing: auto-column width from label length ---
@@ -288,39 +327,45 @@ export function buildPublicationSvgDocument(
   let yCursor = padTop;
 
   if (title) {
-    yCursor += 26;
-    const titleText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-    titleText.setAttribute('x', String(padX));
-    titleText.setAttribute('y', String(yCursor));
-    titleText.setAttribute('font-size', '21.33');
-    titleText.setAttribute('font-weight', '800');
-    titleText.setAttribute('fill', '#0f172a');
-    titleText.setAttribute('letter-spacing', '-0.3');
-    titleText.textContent = title;
-    doc.appendChild(titleText);
+    header.titleLines.forEach((line, i) => {
+      yCursor += i === 0 ? 26 : TITLE_LINE;
+      const titleText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      titleText.setAttribute('x', String(padX));
+      titleText.setAttribute('y', String(yCursor));
+      titleText.setAttribute('font-size', '21.33');
+      titleText.setAttribute('font-weight', '800');
+      titleText.setAttribute('fill', '#0f172a');
+      titleText.setAttribute('letter-spacing', '-0.3');
+      titleText.textContent = line;
+      doc.appendChild(titleText);
+    });
 
-    // Watermark (top right)
+    // Watermark: top right of the first title line, or a line of its own under a long title.
+    // #0e7490 (cyan-700) is 5.36:1 on the white sheet; the old #0891b2 was 3.68:1.
+    if (header.tagOnOwnLine) yCursor += TAG_LINE;
     const watermark = document.createElementNS('http://www.w3.org/2000/svg', 'text');
     watermark.setAttribute('x', String(totalWidth - padX));
-    watermark.setAttribute('y', String(yCursor - 2));
+    watermark.setAttribute('y', String(header.tagOnOwnLine ? yCursor : padTop + 24));
     watermark.setAttribute('text-anchor', 'end');
     watermark.setAttribute('font-size', '12.33');
     watermark.setAttribute('font-weight', '600');
-    watermark.setAttribute('fill', '#0891b2');
-    watermark.textContent = metadata || 'FunSuite-BGC-Map • Step 1 BGC Mining';
+    watermark.setAttribute('fill', '#0e7490');
+    watermark.textContent = tagText;
     doc.appendChild(watermark);
   }
 
   if (subtitle) {
-    yCursor += 22;
-    const subText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-    subText.setAttribute('x', String(padX));
-    subText.setAttribute('y', String(yCursor));
-    subText.setAttribute('font-size', '15.33');
-    subText.setAttribute('font-weight', '500');
-    subText.setAttribute('fill', '#475569');
-    subText.textContent = subtitle;
-    doc.appendChild(subText);
+    header.subtitleLines.forEach((line, i) => {
+      yCursor += i === 0 ? 22 : SUBTITLE_LINE;
+      const subText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      subText.setAttribute('x', String(padX));
+      subText.setAttribute('y', String(yCursor));
+      subText.setAttribute('font-size', '15.33');
+      subText.setAttribute('font-weight', '500');
+      subText.setAttribute('fill', '#475569');
+      subText.textContent = line;
+      doc.appendChild(subText);
+    });
   }
 
   if (title || subtitle) {
@@ -335,12 +380,8 @@ export function buildPublicationSvgDocument(
     doc.appendChild(headerLine);
   }
 
-  // --- Inner SVG content ---
-  // Inline styles on the LIVE element before cloning
-  inlineComputedStyles(svgElement);
-
-  const clonedInner = svgElement.cloneNode(true) as SVGSVGElement;
-  normalizeLightTheme(clonedInner);
+  // --- Inner SVG content: a clone carrying the figure's light-theme styles ---
+  const clonedInner = lightThemeClone(svgElement);
   copyDefs(clonedInner, doc);
 
   const bodyGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
@@ -443,7 +484,7 @@ export function buildPublicationSvgDocument(
   creditText.setAttribute('text-anchor', 'middle');
   creditText.setAttribute('font-size', '12.33');
   creditText.setAttribute('font-weight', '500');
-  creditText.setAttribute('fill', '#94a3b8');
+  creditText.setAttribute('fill', '#64748b'); // slate-500, 4.76:1 on white (slate-400 was 2.56:1)
   creditText.textContent = `FunSuite-BGC-Map • Fungal Genome Mining Platform • ${new Date().toISOString().split('T')[0]}`;
   doc.appendChild(creditText);
 
@@ -461,7 +502,7 @@ export function exportSvg(
 ): void {
   try {
     const publicationDoc = buildPublicationSvgDocument(svgElement, options);
-    const svgData = new XMLSerializer().serializeToString(publicationDoc);
+    const svgData = serializeSheet(publicationDoc);
     const blob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
     const url = URL.createObjectURL(blob);
 
@@ -494,7 +535,7 @@ export function exportPng(
       const totalWidth = parseInt(publicationDoc.getAttribute('width') || '1200', 10);
       const totalHeight = parseInt(publicationDoc.getAttribute('height') || '600', 10);
 
-      const svgData = new XMLSerializer().serializeToString(publicationDoc);
+      const svgData = serializeSheet(publicationDoc);
       const svgBlob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
       const url = URL.createObjectURL(svgBlob);
 

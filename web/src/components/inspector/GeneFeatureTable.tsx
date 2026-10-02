@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { ConsolidatedBGC, GeneFeature } from '../../types/bgc';
 import { getGeneRoleColor } from '../../utils/colorScales';
+import { strandClause, strandMark } from '../../utils/geneStrand';
 
 interface GeneFeatureTableProps {
   bgc: ConsolidatedBGC;
@@ -237,7 +238,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
 
                     {/* Coordinates */}
                     <td className="py-3 font-mono text-xs text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                      {gene.start.toLocaleString()} – {gene.end.toLocaleString()} ({gene.strand > 0 ? '+' : '-'})
+                      {gene.start.toLocaleString()} – {gene.end.toLocaleString()} ({strandMark(gene.strand)})
                     </td>
 
                     {/* Product */}
@@ -432,7 +433,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                   </span>
                 </h4>
                 <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-                  {selectedGene.product || 'Uncharacterized protein'} • Coordinates: {selectedGene.start.toLocaleString()} - {selectedGene.end.toLocaleString()} ({selectedGene.strand > 0 ? '+ strand' : '- strand'}, {(selectedGene.end - selectedGene.start + 1).toLocaleString()} bp)
+                  {selectedGene.product || 'Uncharacterized protein'} • Coordinates: {selectedGene.start.toLocaleString()} - {selectedGene.end.toLocaleString()} ({strandClause(selectedGene.strand)}, {(selectedGene.end - selectedGene.start + 1).toLocaleString()} bp)
                 </p>
               </div>
             </div>
