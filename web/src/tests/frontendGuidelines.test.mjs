@@ -5663,6 +5663,30 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
       for (const [rel, needle, expected] of cases) assert.match(tagWith(rel, needle), expected, `${rel}: ${needle}`);
     });
 
+    it('marks the selected row of the domain table with a 4 px bar in cyan-700 (dark cyan-500) that holds 3:1, and keeps the focused selected module apart from the resting one (T175)', async () => {
+      // The row's own cue, `bg-cyan-50/60` (dark `bg-cyan-950/40`) and a heavier weight, was reachable by nobody until T175 wired the
+      // selection: measured in the render, the tint is 1.03:1 on white (1.11:1 in dark mode), so the bar is the cue. It is an inset
+      // shadow on the first cell, which moves nothing (0 of 1100 elements moved when a row was selected, 1280 and 390 px).
+      const table = read('components/structure/CatalyticDomainTable.tsx');
+      const bar = /isSelected\s*\?\s*'(shadow-\[inset_4px_0_0_0_theme\(colors\.cyan\.700\)\] dark:shadow-\[inset_4px_0_0_0_theme\(colors\.cyan\.500\)\])'/.exec(table);
+      assert.ok(bar, 'the first cell of a selected row draws the cyan-700 / dark cyan-500 bar');
+      assert.ok(ratio(colorOf('cyan', 700), toRgb('ffffff')) >= 3 && ratio(colorOf('cyan', 700), colorOf('slate', 50)) >= 3, 'light bar on white / slate-50');
+      for (const surface of [colorOf('dark', 950), colorOf('dark', 900), colorOf('dark', 800)]) assert.ok(ratio(colorOf('cyan', 500), surface) >= 3, `dark bar on ${surface}`);
+      const tint = ratio(over(colorOf('cyan', 50), 0.6, toRgb('ffffff')), toRgb('ffffff'));
+      assert.ok(tint < 1.1, `the tint alone is ${tint.toFixed(2)}:1: not a cue`);
+      // the engine draws both classes (a class it has no rule for draws nothing: T155), with the two colours
+      const postcss = createRequire(import.meta.url)('postcss');
+      const tailwindcss = createRequire(import.meta.url)('tailwindcss');
+      const config = (await import(pathToFileURL(path.join(webDir, 'tailwind.config.js')).href)).default;
+      const css = (await postcss([tailwindcss({ ...config, content: [{ raw: bar[1], extension: 'html' }] })]).process('@tailwind utilities;', { from: undefined })).css;
+      assert.match(css, /inset 4px 0 0 0 #0e7490/, 'the light bar is a rule, cyan-700');
+      assert.match(css, /dark\\:shadow-\\\[inset_4px_0_0_0_theme\\\(colors\\\.cyan\\\.500\\\)\\\][^{]*\{[^}]*inset 4px 0 0 0 #06b6d4/, 'the dark bar is a rule, cyan-500');
+      // a selected module that has the keyboard focus draws its (cyan-700 / cyan-400) ring with a gap, so it differs from a resting one
+      const selected = /isSelected\s*\?\s*'([^']*\bborder-cyan-700[^']*)'/.exec(read('components/structure/AssemblyRibbon.tsx'));
+      assert.ok(selected, 'the selected branch of the module');
+      assert.match(selected[1], /\bfocus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900\b/);
+    });
+
     it('fills the active navigation tab and the chosen isomer button 3:1 against their surface, keeping the dark label at 4.5:1', () => {
       const nav = /isActive\s*\?\s*'([^']*)'/.exec(read('components/layout/Navbar.tsx'));
       const iso = /selectedIsomerIdx === idx\s*\?\s*'([^']*)'/.exec(read('components/structure/ChemicalStructureViewer.tsx'));
@@ -6091,5 +6115,137 @@ describe('The Progress page of a finished job fits every width: its actions and 
   it('fixes the width at its source: the page and the header block never clip their overflow', () => {
     assert.doesNotMatch(progress, /overflow-x-(?:hidden|clip)/);
     assert.doesNotMatch(after(progress, header, /<div className="([^"]*)">/), /overflow-/);
+  });
+});
+
+describe('The assembly ribbon and the catalytic domain table share one selected domain, and a module with no domain record is not a control (T175)', () => {
+  // `VisualizerPage` rendered <AssemblyRibbon monomers domains /> and <CatalyticDomainTable domains /> with no selection props: each
+  // module was `role="button"` with a tab stop under the words "Click any module to inspect catalytic specificity", and a click or
+  // Enter did nothing; the selected style was drawn by no page (only the unused ChemicalDiscoveryCockpit wired it).
+  const ts = createRequire(import.meta.url)('typescript');
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const page = read('pages/VisualizerPage.tsx');
+  const cockpit = read('components/inspector/ChemicalDiscoveryCockpit.tsx');
+  const ribbon = read('components/structure/AssemblyRibbon.tsx');
+  const table = read('components/structure/CatalyticDomainTable.tsx');
+
+  /** The attributes (name -> initializer text) of every JSX element called `name` in `source`. */
+  function jsxAttributes(source, name) {
+    const sf = ts.createSourceFile('x.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const found = [];
+    const visit = (node) => {
+      const opening = ts.isJsxSelfClosingElement(node) ? node : ts.isJsxElement(node) ? node.openingElement : null;
+      if (opening && opening.tagName.getText(sf) === name) {
+        found.push(Object.fromEntries(opening.attributes.properties.filter(ts.isJsxAttribute).map((a) => [a.name.getText(sf), a.initializer ? a.initializer.getText(sf) : 'true'])));
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    return found;
+  }
+
+  /** What is wrong with how a page or a view hands the one selected domain to the ribbon and to the table. */
+  function wiringFindings(source, label, { resets }) {
+    const found = [];
+    const state = /const \[(\w*DomainId), (set\w*DomainId)\] = useState<string \| null>\(null\);/.exec(source);
+    if (!state) return [`${label}: no \`const [selectedDomainId, setSelectedDomainId] = useState<string | null>(null)\`: the two views have no selection of their own`];
+    const [, id, setId] = state;
+    const ribbons = jsxAttributes(source, 'AssemblyRibbon');
+    const tables = jsxAttributes(source, 'CatalyticDomainTable');
+    if (ribbons.length !== 1) found.push(`${label}: expected one <AssemblyRibbon>, found ${ribbons.length}`);
+    if (tables.length !== 1) found.push(`${label}: expected one <CatalyticDomainTable>, found ${tables.length}`);
+    for (const [name, [attrs]] of [['AssemblyRibbon', [ribbons[0] ?? {}]], ['CatalyticDomainTable', [tables[0] ?? {}]]].map(([n, a]) => [n, a])) {
+      if (attrs.selectedDomainId !== `{${id}}`) found.push(`${label}: <${name}> must get selectedDomainId={${id}}, it has ${attrs.selectedDomainId ?? 'none'}`);
+      if (!attrs.onSelectDomain) found.push(`${label}: <${name}> has no onSelectDomain: its ${name === 'AssemblyRibbon' ? 'modules' : 'rows'} would look clickable and do nothing`);
+    }
+    if (ribbons[0]?.onSelectDomain && tables[0]?.onSelectDomain && ribbons[0].onSelectDomain !== tables[0].onSelectDomain) {
+      found.push(`${label}: the ribbon and the table must select through the same handler (${ribbons[0].onSelectDomain} vs ${tables[0].onSelectDomain})`);
+    }
+    if (resets) {
+      if (!new RegExp(`useEffect\\(\\(\\) => \\{\\s*${setId}\\(null\\);\\s*\\}, \\[currentBgc\\?\\.consolidated_id\\]\\);`).test(source)) {
+        found.push(`${label}: ${setId}(null) must run when the BGC changes: useEffect(..., [currentBgc?.consolidated_id])`);
+      }
+      // a reload of #/bgcs/<id> renders once with no dataset: every hook runs before that early return (error #310, T83)
+      if (!(source.indexOf(state[0]) < source.indexOf('if (bgcs.length === 0 && report.sample_id)'))) found.push(`${label}: the selection hooks must come before the early returns`);
+    }
+    return found;
+  }
+
+  /** What is wrong with the two components: required props, a plain box for a module with no record, the hint, the row. */
+  function componentFindings(ribbonSource, tableSource) {
+    const found = [];
+    for (const [label, source] of [['AssemblyRibbon', ribbonSource], ['CatalyticDomainTable', tableSource]]) {
+      if (!/\n  selectedDomainId: string \| null;/.test(source)) found.push(`${label}: selectedDomainId must be a required prop (string | null)`);
+      if (!/\n  onSelectDomain: \(domain: ADomainFeature\) => void;/.test(source)) found.push(`${label}: onSelectDomain must be a required prop`);
+      if (/onSelectDomain &&/.test(source)) found.push(`${label}: no \`onSelectDomain &&\` guard: a missing handler is a type error, not a dead control`);
+      if (!/aria-current=\{isSelected \? 'true' : undefined\}/.test(source)) found.push(`${label}: the selected ${label === 'AssemblyRibbon' ? 'module' : 'row'} must say so to a screen reader: aria-current`);
+      if (!/const shownSelection = useRef\(selectedDomainId\);/.test(source) || !/if \(shownSelection\.current === selectedDomainId\) return;/.test(source)) {
+        found.push(`${label}: the reveal must skip the mount (shownSelection), or coming back to the tab moves the page`);
+      }
+    }
+    // the ribbon: a module with no domain record is a plain box, a module with one is the control
+    const sf = ts.createSourceFile('AssemblyRibbon.tsx', ribbonSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    let plain = null;
+    const visit = (node) => {
+      if (ts.isIfStatement(node) && node.expression.getText(sf) === '!domain') plain = node.thenStatement.getText(sf);
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    if (plain === null) found.push('AssemblyRibbon: no `if (!domain)` branch: a module with no domain record would still be a button that does nothing');
+    else if (/\brole=|tabIndex|onClick|onKeyDown|cursor-pointer|aria-label|aria-current|hover:|focus/.test(plain)) {
+      found.push('AssemblyRibbon: the module with no domain record must be a plain box (no role, tab stop, handler, pointer, hover or focus style)');
+    }
+    const control = plain === null ? ribbonSource : ribbonSource.replace(plain, '');
+    for (const needle of ['role="button"', 'tabIndex={0}', 'onClick={select}', "if (e.key === 'Enter' || e.key === ' ')"]) {
+      if (!control.includes(needle)) found.push(`AssemblyRibbon: the module with a domain record must keep ${needle}`);
+    }
+    if (!/\{domains\.length > 0 && \(\s*<span[^>]*>\s*Click any module to inspect catalytic specificity\s*<\/span>\s*\)\}/.test(ribbonSource)) {
+      found.push('AssemblyRibbon: the "Click any module..." hint is shown only while a module can be clicked (domains.length > 0), never over a ribbon with none');
+    }
+    if (/scrollIntoView\(/.test(ribbonSource) || !/scroller\.scrollTo\(\{ left/.test(ribbonSource)) found.push('AssemblyRibbon: a row picked below scrolls the strip sideways (scrollTo({ left })), never the page (scrollIntoView)');
+    // the table: the row selects, a key pressed on its own Alts button stays that button's, and the picked row is brought into view
+    if (!/onClick=\{\(\) => onSelectDomain\(dom\)\}/.test(tableSource)) found.push('CatalyticDomainTable: a click on a row must call onSelectDomain(dom)');
+    if (!tableSource.includes('if (e.target !== e.currentTarget) return;')) found.push("CatalyticDomainTable: the row's key handler must ignore a key pressed on its Alts button (preventDefault there cancelled the button's Enter)");
+    if (!/scrollIntoView\(\{ block: 'nearest', inline: 'nearest' \}\)/.test(tableSource)) found.push('CatalyticDomainTable: a module picked above brings its row into view (scrollIntoView, block nearest)');
+    return found;
+  }
+
+  it('shares one selected-domain id between the ribbon and the table in both Step 2 views, and resets it when the BGC changes', () => {
+    assert.deepStrictEqual(wiringFindings(page, 'VisualizerPage', { resets: true }), []);
+    // the Cockpit is not rendered by any page, but four scans still read it as the second Step 2/3/4 view: it must not drift
+    assert.deepStrictEqual(wiringFindings(cockpit, 'ChemicalDiscoveryCockpit', { resets: false }), []);
+  });
+
+  it('makes the selection props required, draws a module with no domain record as a plain box, and names what a click does', () => {
+    assert.deepStrictEqual(componentFindings(ribbon, table), []);
+  });
+
+  it('flags each way the affordance can go dead again (the scan itself, run over mutated sources)', () => {
+    const only = (findings, text) => assert.ok(findings.length === 1 && findings[0].includes(text), `expected one finding about "${text}", got ${JSON.stringify(findings)}`);
+    const mutate = (source, from, to) => {
+      assert.ok(source.includes(from), `mutation anchor missing: ${from} (the file no longer has this shape: the test above says why)`);
+      return source.replace(from, to);
+    };
+    const pageFindings = (source) => wiringFindings(source, 'VisualizerPage', { resets: true });
+    // the page
+    const RIBBON_PROPS = '                domains={currentBgc.structure_prediction.a_domains || []}\n                selectedDomainId={selectedDomainId}\n                onSelectDomain={selectDomain}\n';
+    const TABLE_PROPS = '                domains={currentBgc.structure_prediction.a_domains}\n                selectedDomainId={selectedDomainId}\n                onSelectDomain={selectDomain}\n';
+    only(pageFindings(mutate(page, RIBBON_PROPS, RIBBON_PROPS.replace('                selectedDomainId={selectedDomainId}\n', ''))), '<AssemblyRibbon> must get selectedDomainId');
+    only(pageFindings(mutate(page, TABLE_PROPS, TABLE_PROPS.replace('                selectedDomainId={selectedDomainId}\n', ''))), '<CatalyticDomainTable> must get selectedDomainId');
+    only(pageFindings(mutate(page, RIBBON_PROPS, RIBBON_PROPS.replace('                onSelectDomain={selectDomain}\n', ''))), '<AssemblyRibbon> has no onSelectDomain');
+    only(pageFindings(mutate(page, TABLE_PROPS, TABLE_PROPS.replace('onSelectDomain={selectDomain}', 'onSelectDomain={() => undefined}'))), 'same handler');
+    only(pageFindings(mutate(page, '[currentBgc?.consolidated_id]);', '[]);')), 'must run when the BGC changes');
+    only(pageFindings(mutate(page, 'const [selectedDomainId, setSelectedDomainId] = useState<string | null>(null);', 'const selectedDomainId = null; const setSelectedDomainId = (_: string) => undefined;')), 'no `const [selectedDomainId');
+    // the components
+    only(componentFindings(mutate(ribbon, '  selectedDomainId: string | null;', '  selectedDomainId?: string | null;'), table), 'selectedDomainId must be a required prop');
+    only(componentFindings(ribbon, mutate(table, '  onSelectDomain: (domain: ADomainFeature) => void;', '  onSelectDomain?: (domain: ADomainFeature) => void;')), 'onSelectDomain must be a required prop');
+    only(componentFindings(mutate(ribbon, 'const select = () => onSelectDomain(domain);', 'const select = () => domain && onSelectDomain && onSelectDomain(domain);'), table), 'no `onSelectDomain &&` guard');
+    only(componentFindings(mutate(ribbon, '<div className="relative flex flex-col items-center p-3 rounded-xl border bg-white', '<div role="button" tabIndex={0} className="cursor-pointer relative flex flex-col items-center p-3 rounded-xl border bg-white'), table), 'must be a plain box');
+    only(componentFindings(mutate(ribbon, '        {domains.length > 0 && (', '        {(\n'), table), 'hint is shown only while a module can be clicked');
+    only(componentFindings(mutate(ribbon, 'aria-current={isSelected ? \'true\' : undefined}', ''), table), 'must say so to a screen reader');
+    only(componentFindings(mutate(ribbon, 'scroller.scrollTo({ left: right - scroller.clientWidth })', 'node.scrollIntoView()'), table), 'scrollTo({ left })');
+    only(componentFindings(ribbon, mutate(table, 'if (e.target !== e.currentTarget) return;', '')), "ignore a key pressed on its Alts button");
+    only(componentFindings(ribbon, mutate(table, 'if (shownSelection.current === selectedDomainId) return;', '')), 'skip the mount');
+    only(componentFindings(ribbon, mutate(table, "scrollIntoView({ block: 'nearest', inline: 'nearest' })", 'focus()')), 'brings its row into view');
   });
 });

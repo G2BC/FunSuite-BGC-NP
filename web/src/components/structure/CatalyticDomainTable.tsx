@@ -1,11 +1,14 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Sparkles, Dna, Info, ChevronDown, ChevronRight, Activity } from 'lucide-react';
 import { ADomainFeature } from '../../types/bgc';
 
+// Both selection props are required (T175): the page owns the one selected domain and shares it with the assembly ribbon, so a
+// caller that forgets them fails the type check instead of drawing rows that look clickable and do nothing.
 interface CatalyticDomainTableProps {
   domains: ADomainFeature[];
-  selectedDomainId?: string | null;
-  onSelectDomain?: (domain: ADomainFeature) => void;
+  /** The selected domain's id (the page's one selection, shared with `AssemblyRibbon`), or null. */
+  selectedDomainId: string | null;
+  onSelectDomain: (domain: ADomainFeature) => void;
 }
 
 export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
@@ -14,6 +17,17 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
   onSelectDomain,
 }) => {
   const [expandedDomainId, setExpandedDomainId] = useState<string | null>(null);
+
+  // A module of the ribbon above picked a domain: bring its row into view (the row is where the specificity is written). The
+  // browser scrolls only as far as the row needs, below the sticky header (T170) and clear of the bottom edge (T173). Not at
+  // mount: coming back to this tab with a selection kept must not move the page.
+  const rowRefs = useRef(new Map<string, HTMLTableRowElement>());
+  const shownSelection = useRef(selectedDomainId);
+  useEffect(() => {
+    if (shownSelection.current === selectedDomainId) return;
+    shownSelection.current = selectedDomainId;
+    if (selectedDomainId) rowRefs.current.get(selectedDomainId)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [selectedDomainId]);
 
   if (!domains || domains.length === 0) {
     return (
@@ -70,22 +84,35 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
               return (
                 <React.Fragment key={dom.domain_id}>
                   <tr
+                    ref={(node) => {
+                      if (node) rowRefs.current.set(dom.domain_id, node);
+                      else rowRefs.current.delete(dom.domain_id);
+                    }}
                     role="row"
                     tabIndex={0}
                     aria-label={`Domain ${dom.domain_id}, predicted substrate ${dom.predicted_substrate || 'N/A'}`}
-                    onClick={() => onSelectDomain && onSelectDomain(dom)}
+                    aria-current={isSelected ? 'true' : undefined}
+                    onClick={() => onSelectDomain(dom)}
                     onKeyDown={(e) => {
+                      // A key pressed on the row's own "Alts" button is that button's: selecting here would cancel its Enter.
+                      if (e.target !== e.currentTarget) return;
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
-                        onSelectDomain && onSelectDomain(dom);
+                        onSelectDomain(dom);
                       }
                     }}
                     className={`hover:bg-slate-50/90 dark:hover:bg-dark-800/60 transition-colors cursor-pointer focus-visible:-outline-offset-2 ${
                       isSelected ? 'bg-cyan-50/60 dark:bg-cyan-950/40 font-semibold' : ''
                     }`}
                   >
-                    {/* Domain Type Badge */}
-                    <td className="py-3 pl-4 whitespace-nowrap">
+                    {/* Domain Type Badge. The selected row's cue (T175) is the 4 px bar down this cell's left edge: an inset
+                        shadow, so it moves nothing, in cyan-700 (5.36:1 on white) / dark cyan-500 (6.87:1 on dark-800) like
+                        the ribbon module's border. The row's faint cyan tint and weight are not enough alone (1.05:1). */}
+                    <td
+                      className={`py-3 pl-4 whitespace-nowrap ${
+                        isSelected ? 'shadow-[inset_4px_0_0_0_theme(colors.cyan.700)] dark:shadow-[inset_4px_0_0_0_theme(colors.cyan.500)]' : ''
+                      }`}
+                    >
                       <span
                         className={`px-2 py-0.5 rounded text-xs font-bold ${
                           dom.domain_type === 'A'
