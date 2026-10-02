@@ -88,8 +88,11 @@ class TestJobManager:
         )
         assert job.status == "pending"
         assert job.current_step == 1
-        assert len(job.tools) == 22
+        assert len(job.tools) == 23
         assert "toucan" not in job.tools  # the Pfam-window classifier was removed
+        # The MIBiG DIAMOND search has a Step 1 card of its own (T168), before BiG-SCAPE's.
+        assert job.tools["mibig_blast"].step == 1 and job.tools["mibig_blast"].status == "pending"
+        assert job.tools["mibig_blast"].name == "MIBiG DIAMOND search (KnownClusterBlast scoring)"
         assert "icsbgc" in job.tools
         assert "bgcmac" in job.tools
         # NPClassifier (T38) and ClassyFire (T39) are real REST calls and get a card each.
@@ -214,6 +217,8 @@ class TestJobManager:
         bigscape_idx = tool_ids.index("bigscape")
         corefinder_idx = tool_ids.index("corefinder")
         assert corefinder_idx == bigscape_idx + 1, "CoreFinder must immediately follow BiG-SCAPE"
+        # The MIBiG search runs before BiG-SCAPE (T168) and its card comes before BiG-SCAPE's.
+        assert tool_ids.index("mibig_blast") == bigscape_idx - 1
 
     def test_a_failed_job_leaves_no_card_running(self, tmp_path):
         """T153: the tool that was running when the job failed is `failed` (with the time it ran, when
@@ -646,7 +651,10 @@ class TestServerEndpoints:
         assert [s["step"] for s in data["steps"]] == [1, 2, 3, 4]
         assert {t["step"] for t in data["tools"]} == {s["step"] for s in data["steps"]}
         assert data["steps"][2]["alsoRuns"] == ["MIBiG-hit class", "FunSuite rule class"]
-        assert data["steps"][0]["alsoRuns"] == ["MIBiG DIAMOND search (KnownClusterBlast scoring)"]
+        # Step 1 runs nothing without a card: the MIBiG DIAMOND search it used to list has one (T168),
+        # so the page lists it once, from the cards, and a new card needs no web list.
+        assert data["steps"][0]["alsoRuns"] == []
+        assert "mibig_blast" in ids
 
     def test_pipeline_tools_endpoint_answers_get_only(self, server):
         base_url, _, _, _ = server

@@ -66,10 +66,10 @@ def _warn(reporter: PipelineReporter | None, message: str, log_file: Path | None
 
 #: What a consolidation calls each stage it runs when it reports it to the reporter as a tool
 #: (``start_tool`` / ``complete_tool``, T153). ``JobPipelineReporter`` maps a name to the web
-#: card of the same tool by what it contains, so the three with a card (``bigscape``, ``consensus``,
+#: card of the same tool by what it contains, so the four (``mibig_blast``, ``bigscape``, ``consensus``,
 #: ``corefinder``) turn ``running`` when that stage starts and ``completed``, with their own run time,
-#: when it ends; the MIBiG search has no card (the Step 1 ``alsoRuns`` line names it) and appears
-#: in the job log and the terminal only. A test keeps the names and the cards together.
+#: when it ends (the MIBiG search has its own card since T168, so a Step 1 card reads ``running`` while
+#: DIAMOND runs). A test keeps the names and the cards together.
 STAGE_MIBIG = "MIBiG DIAMOND search (KnownClusterBlast scoring)"
 STAGE_BIGSCAPE = "BiG-SCAPE Clustering"
 STAGE_MERGE = "FunSuite consensus merge"
@@ -83,6 +83,11 @@ class ConsolidationStages:
     ``planned`` lists the stages the options and the candidates say will run, so the reporter's
     ``Tool i/n`` counts this consolidation's own stages; a stage that is planned and then does not run
     (BiG-SCAPE with nothing it can stage, CoreFinder with a reusable run) is simply never started.
+    ``tools_before`` is how many tools of the same step already ran when this consolidation began
+    (``discover_bgcs`` passes its mining tools, T168): the numbers continue after them
+    (``Tool 1/1: ANTISMASH``, ``Tool 2/4: MIBiG DIAMOND search``, ...), so a ``funsuite mine`` run does
+    not seem to start again at 1; ``0`` (``funsuite consolidate``, the Snakemake rule) numbers the
+    consolidation's own stages from 1. Only the numbers change: no reporter is asked for anything new.
     Each stage is started right before its program runs and completed right after it succeeded:
     a failure ends the consolidation (BiG-SCAPE, MIBiG) or is recorded in ``metadata`` (CoreFinder)
     and is never reported as completed. With no reporter every call does nothing, as for the
@@ -92,25 +97,33 @@ class ConsolidationStages:
 
     STEP = 1
 
-    def __init__(self, reporter: PipelineReporter | None, planned: Sequence[str] = ()) -> None:
+    def __init__(
+        self, reporter: PipelineReporter | None, planned: Sequence[str] = (), tools_before: int = 0
+    ) -> None:
+        if tools_before < 0:
+            raise ValueError(f"tools_before must be 0 or more, got {tools_before}")
         self.reporter = reporter
         self.planned = list(planned)
+        self.tools_before = tools_before
 
     def _position(self, name: str) -> int:
         if name not in self.planned:
             self.planned.append(name)
-        return self.planned.index(name) + 1
+        return self.tools_before + self.planned.index(name) + 1
+
+    def _count(self) -> int:
+        return self.tools_before + len(self.planned)
 
     def start(self, name: str) -> Path | None:
         """Report ``name`` as started; the path of its tool log (``None`` without a reporter)."""
         if self.reporter is None:
             return None
-        return self.reporter.start_tool(self.STEP, self._position(name), len(self.planned), name)
+        return self.reporter.start_tool(self.STEP, self._position(name), self._count(), name)
 
     def complete(self, name: str) -> None:
         """Report ``name`` as completed: it ran and succeeded."""
         if self.reporter is not None:
-            self.reporter.complete_tool(self.STEP, self._position(name), len(self.planned), name)
+            self.reporter.complete_tool(self.STEP, self._position(name), self._count(), name)
 
 
 class CoreFinderSummaryError(ValueError):
@@ -312,6 +325,7 @@ class ConsolidationEngine:
         sample_metadata: Mapping[str, Any] | None = None,
         timeout_min: float | None = None,
         only: Iterable[str | Path] | None = None,
+        tools_before: int = 0,
     ) -> ConsolidatedSampleReport:
         """Execute consensus merging ETL across all available tool results for a sample.
 
@@ -340,6 +354,13 @@ class ConsolidationEngine:
         naming it, raised before anything is written. ``None`` (the default, and what ``funsuite
         mine`` and the web runner pass) reads every tool directory present. The names are recorded
         as ``metadata["only"]`` of the report; without ``only`` the key is absent.
+
+        ``tools_before`` (T168) is how many tools of Step 1 the caller already ran: ``discover_bgcs``
+        passes its mining tools so the stages' ``Tool i/n`` lines continue their numbers
+        (:class:`ConsolidationStages`). It is a keyword of the calling code and never a user option:
+        ``funsuite mine`` refuses it (``mining.CONSOLIDATION_ARGUMENTS``) and ``funsuite consolidate``
+        and the ``bgc_consolidation`` rule leave it at ``0``. With several genomes every
+        consolidation continues from the same mining tools.
 
         ``mibig_db_dir`` / ``mibig_evalue`` / ``mibig_threads`` are forwarded to
         :func:`~funsuite_bgc_np.mibig_blast.annotate_raw_bgcs_with_mibig` (``funsuite
@@ -435,6 +456,7 @@ class ConsolidationEngine:
                 STAGE_MERGE,
                 *([STAGE_COREFINDER] if run_corefinder and not skip_corefinder and raw_bgcs else []),
             ],
+            tools_before=tools_before,
         )
 
         # 2.5 Pre-Consolidation Enrichment:
@@ -1516,6 +1538,7 @@ def consolidate_sample(
     sample_metadata: Mapping[str, Any] | None = None,
     timeout_min: float | None = None,
     only: Iterable[str | Path] | None = None,
+    tools_before: int = 0,
 ) -> ConsolidatedSampleReport:
     """Convenience functional interface for sample consolidation.
 
@@ -1554,6 +1577,7 @@ def consolidate_sample(
         sample_metadata=sample_metadata,
         timeout_min=timeout_min,
         only=only,
+        tools_before=tools_before,
     )
 
 

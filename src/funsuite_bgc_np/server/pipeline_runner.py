@@ -27,6 +27,7 @@ with contextlib.suppress(ImportError, ValueError):
 
     matplotlib.use("Agg", force=True)
 
+from ..base import extract_sample_name
 from ..bgc_mac_map import esm_working_set_limit
 from ..bigscape import BIGSCAPE_HASH_SEED, BIGSCAPE_NUMPY_SEED
 from ..cassis import (
@@ -56,6 +57,7 @@ from ..mibig_blast import (
     KCB_MIN_QUERY_HITS,
     KCB_MIN_SEQ_COVERAGE,
     MIN_QUERY_PROTEIN_LENGTH,
+    mibig_summary_paths,
 )
 from ..mining import discover_bgcs
 from ..npclassifier import NPClassifierConfig
@@ -89,10 +91,14 @@ STEP2_SVG_DIR = Path("structures") / "raichu"
 #: The web tool cards of Step 2 (job_manager), all filled from the Step 2 report (T87).
 STEP2_TOOL_CARDS = ("tractability", "stachelhaus_nn", "ripp", "raichu", "bgcmap")
 #: The Step 1 cards of the mining tools `discover_bgcs` runs one after another. The consolidation's
-#: own cards (`consensus`, `bigscape`, `corefinder`) turn running and completed from the reporter calls
-#: `consolidate_sample` makes around each stage (`consolidation.etl.ConsolidationStages`, T153); what
-#: the runner does with them after `discover_bgcs` is their final summary line and output.
+#: own cards (`mibig_blast`, `bigscape`, `consensus`, `corefinder`) turn running and completed from the
+#: reporter calls `consolidate_sample` makes around each stage (`consolidation.etl.ConsolidationStages`,
+#: T153, T168); what the runner does with them after `discover_bgcs` is their final summary line and
+#: output.
 MINING_CARDS = ("antismash", "fbgm", "funbgcex", "smips", "cassis", "starfish", "icsbgc")
+#: What the MIBiG search's card says when the job skips the search (`skip_mibig_blast`), and (with the
+#: reason appended) when the consolidation had no candidate BGC to search, so the stage never started.
+MIBIG_SEARCH_SKIPPED = "MIBiG search skipped"
 #: What the card of an opt-in tool (decision 15) says when the launcher's box was not ticked.
 CHAMOIS_NOT_REQUESTED = "Not requested: CHAMOIS did not run (opt-in, nothing to send anywhere)"
 DEEPPK_NOT_REQUESTED = "Not requested: no SMILES was sent to the Deep-PK server"
@@ -161,8 +167,10 @@ class JobPipelineReporter(PipelineReporter):
             return "starfish"
         if "ics" in n or "isc" in n or "isocyanide" in n:
             return "icsbgc"
-        # The consolidation's own stages (consolidation.etl.STAGE_*, T153) reach the card of the tool
-        # they run; the MIBiG search ("MIBiG DIAMOND search") has none.
+        # The consolidation's own stages (consolidation.etl.STAGE_*, T153, T168) reach the card of the
+        # tool they run, the MIBiG search ("MIBiG DIAMOND search") included.
+        if "mibig" in n:
+            return "mibig_blast"
         if "consensus" in n or "consolidation" in n:
             return "consensus"
         if "bigscape" in n or "big-scape" in n:
@@ -1223,6 +1231,7 @@ def _mark_cards_that_will_not_run(
     job_id: str,
     *,
     mining_tools: list[str],
+    skip_mibig_blast: bool,
     skip_bigscape: bool,
     skip_corefinder: bool,
     chamois: bool,
@@ -1230,13 +1239,16 @@ def _mark_cards_that_will_not_run(
 ) -> None:
     """Turn the card of every tool this job will not run to ``bypassed``, before Step 1 starts (T122).
 
-    The job's options already say which mining tools were not selected, whether BiG-SCAPE and
-    CoreFinder are skipped and whether the opt-in tools (CHAMOIS, Deep-PK) were asked for. Left
-    ``pending`` until their stage ended, those cards read as tools waiting their turn for hours.
+    The job's options already say which mining tools were not selected, whether the MIBiG search,
+    BiG-SCAPE and CoreFinder are skipped and whether the opt-in tools (CHAMOIS, Deep-PK) were asked
+    for. Left ``pending`` until their stage ended, those cards read as tools waiting their turn for
+    hours.
     """
     for tool in MINING_CARDS:
         if tool not in mining_tools:
             job_manager.update_tool_status(job_id, tool, "bypassed", f"{tool} not selected")
+    if skip_mibig_blast:
+        job_manager.update_tool_status(job_id, "mibig_blast", "bypassed", MIBIG_SEARCH_SKIPPED)
     if skip_bigscape:
         job_manager.update_tool_status(job_id, "bigscape", "bypassed", "BiG-SCAPE clustering skipped")
     if skip_corefinder:
@@ -1245,6 +1257,40 @@ def _mark_cards_that_will_not_run(
         job_manager.update_tool_status(job_id, "chamois", "bypassed", CHAMOIS_NOT_REQUESTED)
     if not deeppk:
         job_manager.update_tool_status(job_id, "deeppk", "bypassed", DEEPPK_NOT_REQUESTED)
+
+
+def _close_mibig_search_card(
+    job_manager: JobManager,
+    job_id: str,
+    *,
+    skip_mibig_blast: bool,
+    sample_dir: Path,
+    candidates: Any,
+) -> None:
+    """Word the MIBiG search's card once the consolidation ended (T168).
+
+    Its stage turned the card ``running`` and ``completed`` itself when it ran: the card then only
+    names the summary table the search wrote. A search that was skipped is ``bypassed``. A
+    consolidation with no candidate BGC (``metadata.total_raw_predictions`` of the dataset is the
+    number it found) plans no search, and a card its stage never started says why instead of waiting
+    for ever as ``pending``.
+    """
+    if skip_mibig_blast:
+        job_manager.update_tool_status(job_id, "mibig_blast", "bypassed", MIBIG_SEARCH_SKIPPED)
+        return
+    job = job_manager.get_job(job_id)
+    card = job.tools.get("mibig_blast") if job else None
+    if card is None:
+        return
+    if card.status == "completed":
+        summary, _json = mibig_summary_paths(sample_dir / "consolidated", extract_sample_name(sample_dir))
+        if summary.is_file():
+            job_manager.update_tool_status(job_id, "mibig_blast", "completed", artifact=str(summary))
+    elif card.status == "pending":
+        reason = (
+            "no candidate BGC to search" if candidates == 0 else "its stage did not start; see the Step 1 log"
+        )
+        job_manager.update_tool_status(job_id, "mibig_blast", "bypassed", f"{MIBIG_SEARCH_SKIPPED}: {reason}")
 
 
 def _file_signature(path: Path) -> tuple[int, int, int] | None:
@@ -1422,6 +1468,7 @@ def run_pipeline_worker(
             job_manager,
             job_id,
             mining_tools=mining_tools_list,
+            skip_mibig_blast=skip_mibig_blast,
             skip_bigscape=skip_bigscape,
             skip_corefinder=skip_corefinder,
             chamois=chamois,
@@ -1499,9 +1546,16 @@ def run_pipeline_worker(
             job_id, f"Recorded the thresholds in force in metadata.{JOB_PARAMETERS_KEY} of {consolidated_json.name}."
         )
 
-        # The three consolidation cards were timed by their own stage (T153: the reporter's start and
-        # end of the BiG-SCAPE run, the merge and the CoreFinder run); the updates below word each
-        # one's outcome from the dataset's metadata and name its output, and keep that time.
+        # The four consolidation cards were timed by their own stage (T153, T168: the reporter's start
+        # and end of the MIBiG search, the BiG-SCAPE run, the merge and the CoreFinder run); the updates
+        # below word each one's outcome from the dataset's metadata, name its output, and keep that time.
+        _close_mibig_search_card(
+            job_manager,
+            job_id,
+            skip_mibig_blast=skip_mibig_blast,
+            sample_dir=sample_out_dir,
+            candidates=consolidated_meta.get("total_raw_predictions"),
+        )
         if skip_bigscape:
             job_manager.update_tool_status(job_id, "bigscape", "bypassed", "BiG-SCAPE clustering skipped")
         else:

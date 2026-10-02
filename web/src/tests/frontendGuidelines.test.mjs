@@ -2206,6 +2206,19 @@ describe('The progress page shows the server\'s cards, artifacts and times; the 
     // A job that did not ask for CHAMOIS has it bypassed: the stage no longer claims to run it.
     const bypassed = tools.map((t) => (t.id === 'chamois' ? { ...t, status: 'bypassed' } : t));
     assert.strictEqual(stepSummary(step3, bypassed), 'BGC-MAC, NPClassifier, ClassyFire, MIBiG-hit class, FunSuite rule class');
+    // T168: the MIBiG DIAMOND search is a card of the server's list (Step 1's `alsoRuns` is empty), so the
+    // stage names it once, from the cards, and the page keeps no card or tool name of its own for it.
+    const step1 = { step: 1, title: 'BGC Mining & Mobilome', badge: 'Step 1', alsoRuns: [] };
+    const mining = [
+      { id: 'antismash', name: 'antiSMASH 8.0', step: 1, stageName: 's', status: 'completed' },
+      { id: 'mibig_blast', name: 'MIBiG DIAMOND search (KnownClusterBlast scoring)', step: 1, stageName: 's', status: 'running' },
+      { id: 'bigscape', name: 'BiG-SCAPE 2.0 (GCF Networks)', step: 1, stageName: 's', status: 'pending' },
+    ];
+    assert.strictEqual(stepSummary(step1, mining), 'antiSMASH 8.0, MIBiG DIAMOND search, BiG-SCAPE 2.0');
+    // A skipped search is bypassed from the start: the stage no longer claims to run it.
+    const skipped = mining.map((t) => (t.id === 'mibig_blast' ? { ...t, status: 'bypassed' } : t));
+    assert.strictEqual(stepSummary(step1, skipped), 'antiSMASH 8.0, BiG-SCAPE 2.0');
+    assert.doesNotMatch(progress, /mibig_blast|MIBiG DIAMOND/, 'the page keeps no card or tool name of its own (T122, T168)');
     assert.strictEqual(shortToolName('f-BGM (Deep Learning)'), 'f-BGM');
     assert.strictEqual(shortToolName('antiSMASH 8.0'), 'antiSMASH 8.0');
     assert.match(progress, /\{stepSummary\(s, cards\)\}/);

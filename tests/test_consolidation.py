@@ -2770,6 +2770,40 @@ class TestConsolidationReportsItsStages:
             ("complete", 4, 4, self.COREFINDER),
         ]
 
+    def test_the_numbers_continue_after_the_tools_the_caller_already_ran(self, env):
+        """T168: `discover_bgcs` passes how many mining tools it ran, so a `funsuite mine` run prints
+        `Tool 1/1: ANTISMASH` and then `Tool 2/5: MIBiG...` instead of starting again at 1; the stage logs
+        are numbered the same way. The reporter is asked for nothing new: only the numbers change."""
+        self._consolidate(env, run_corefinder=True, tools_before=1)
+        assert env.reporter.events == [
+            ("start", 2, 5, self.MIBIG),
+            ("complete", 2, 5, self.MIBIG),
+            ("start", 3, 5, self.BIGSCAPE),
+            ("complete", 3, 5, self.BIGSCAPE),
+            ("start", 4, 5, self.MERGE),
+            ("complete", 4, 5, self.MERGE),
+            ("start", 5, 5, self.COREFINDER),
+            ("complete", 5, 5, self.COREFINDER),
+        ]
+        step1 = env.reporter.run_dir / "step_01_bgc_mining"
+        assert sorted(f.name for f in step1.glob("tool_*.log")) == [
+            "tool_02_mibig_diamond_search_knownclusterblast_scoring.log",
+            "tool_03_big-scape_clustering.log",
+            "tool_04_funsuite_consensus_merge.log",
+            "tool_05_corefinder.log",
+        ]
+
+    def test_without_tools_before_a_consolidation_numbers_its_own_stages_from_one(self, env):
+        """`funsuite consolidate` and the Snakemake rule (which calls it) pass nothing: unchanged numbers."""
+        self._consolidate(env, skip_bigscape=True, skip_mibig_blast=True)
+        assert env.reporter.events == [("start", 1, 1, self.MERGE), ("complete", 1, 1, self.MERGE)]
+
+    def test_tools_before_is_a_keyword_of_the_caller_not_a_number_below_zero(self, env):
+        from funsuite_bgc_np.consolidation.etl import ConsolidationStages
+
+        with pytest.raises(ValueError, match="tools_before must be 0 or more"):
+            ConsolidationStages(env.reporter, [], tools_before=-1)
+
     def test_corefinder_is_one_tool_not_two(self, env):
         """`annotate_with_corefinder` starts a "CoreFinder (<sample>)" tool of its own when it is given no
         log; consolidation gives it the stage's, so the card is started and ended once."""

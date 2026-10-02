@@ -1203,10 +1203,10 @@ def test_a_mining_card_shows_its_output_on_its_own_line_not_inside_the_summary(t
 
 
 # ------------------------------------------------------------------------------
-# T153: the consolidation's cards turn running and completed with their own stage
+# T153, T168: the consolidation's cards turn running and completed with their own stage
 # ------------------------------------------------------------------------------
 
-CONSOLIDATION_CARDS = ("consensus", "bigscape", "corefinder")
+CONSOLIDATION_CARDS = ("consensus", "mibig_blast", "bigscape", "corefinder")
 
 
 def _region_genbank(locus: str = "scaffold_1") -> str:
@@ -1239,9 +1239,10 @@ def _region_genbank(locus: str = "scaffold_1") -> str:
 def real_consolidation(worker, monkeypatch, tmp_path):
     """The web job with the REAL consolidation (extraction, staging, merge, exports and the stage
     reports of ``consolidate_sample``) over one antiSMASH region, and a stand-in for each program it
-    runs: the MIBiG search, BiG-SCAPE and BGC-Finder. Each stand-in records what the three
+    runs: the MIBiG search, BiG-SCAPE and BGC-Finder. Each stand-in records what the four
     consolidation cards read while it runs, and spends the time a long run would (the card's clock
-    is moved back, as the mining-card test does): 100 s for BiG-SCAPE, 125 s for CoreFinder.
+    is moved back, as the mining-card test does): 30 s for the MIBiG search, 100 s for BiG-SCAPE,
+    125 s for CoreFinder.
 
     Returns ``(run, results, seen)``; ``seen[<program>]`` is ``{card: (status, duration)}``.
     """
@@ -1264,7 +1265,13 @@ def real_consolidation(worker, monkeypatch, tmp_path):
         return Path(output_dir)
 
     def mibig(raw_bgcs, **kwargs):
-        look("mibig_blast", kwargs["reporter"])
+        from funsuite_bgc_np.mibig_blast import mibig_summary_paths
+
+        look("mibig_blast", kwargs["reporter"], spend=30)
+        # The summary table the real search writes beside the consolidated dataset.
+        table, _summary = mibig_summary_paths(kwargs["output_dir"], kwargs["sample_name"])
+        table.parent.mkdir(parents=True, exist_ok=True)
+        table.write_text("bgc_key\ttool\n")
         return len(raw_bgcs)
 
     def bigscape(**kwargs):
@@ -1313,17 +1320,29 @@ def real_consolidation(worker, monkeypatch, tmp_path):
 
 def test_the_consolidation_cards_run_one_after_another_and_keep_their_own_time(real_consolidation):
     """T153: the consensus merge, BiG-SCAPE and CoreFinder cards used to read "waiting" until Step 1 ended
-    (BiG-SCAPE and CoreFinder run for minutes to hours). Each is `running` only while its stage runs, in
-    the order the consolidation runs them, and is `completed` with the time of that stage."""
+    (BiG-SCAPE and CoreFinder run for minutes to hours); T168: so did the MIBiG search, which had no card,
+    so between the last mining tool and BiG-SCAPE no Step 1 card was running. Each is `running` only while
+    its stage runs, in the order the consolidation runs them, and is `completed` with the time of that stage."""
     run, _results, seen = real_consolidation
     job = run(skip_corefinder=False)
 
-    # The MIBiG search has no card: every consolidation card still waits while it runs.
-    assert seen["mibig_blast"] == {c: ("pending", "") for c in CONSOLIDATION_CARDS}
-    # BiG-SCAPE's own run: its card is running, the ones behind it wait.
-    assert seen["bigscape"] == {"consensus": ("pending", ""), "bigscape": ("running", ""), "corefinder": ("pending", "")}
-    # CoreFinder's run (after the merge, which BiG-SCAPE's results feed): BiG-SCAPE and the merge are
-    # completed with their own times, CoreFinder is the one running.
+    # The MIBiG search is the card running while DIAMOND searches; the ones behind it wait.
+    assert seen["mibig_blast"] == {
+        "consensus": ("pending", ""),
+        "mibig_blast": ("running", ""),
+        "bigscape": ("pending", ""),
+        "corefinder": ("pending", ""),
+    }
+    # BiG-SCAPE's own run: the search is completed with its own time, BiG-SCAPE is running, the ones behind it wait.
+    assert seen["bigscape"] == {
+        "consensus": ("pending", ""),
+        "mibig_blast": ("completed", "30s"),
+        "bigscape": ("running", ""),
+        "corefinder": ("pending", ""),
+    }
+    # CoreFinder's run (after the merge, which BiG-SCAPE's results feed): the search, BiG-SCAPE and the merge
+    # are completed with their own times, CoreFinder is the one running.
+    assert seen["corefinder"]["mibig_blast"] == ("completed", "30s")
     assert seen["corefinder"]["bigscape"] == ("completed", "1m 40s")
     assert seen["corefinder"]["consensus"][0] == "completed" and seen["corefinder"]["consensus"][1] != ""
     assert seen["corefinder"]["corefinder"] == ("running", "")
@@ -1331,17 +1350,22 @@ def test_the_consolidation_cards_run_one_after_another_and_keep_their_own_time(r
     # The runner's closing summary of each card keeps the time its stage gave it.
     assert job.error_message == "Step 2 started"  # Step 1 itself went through
     assert {c: job.tools[c].status for c in CONSOLIDATION_CARDS} == dict.fromkeys(CONSOLIDATION_CARDS, "completed")
+    assert job.tools["mibig_blast"].duration == "30s"
     assert job.tools["bigscape"].duration == "1m 40s"
     assert job.tools["corefinder"].duration == "2m 05s"
     assert job.tools["consensus"].duration not in ("", "1m 40s")
     assert "candidate BGC(s)" in job.tools["bigscape"].log_snippet  # the runner's summary, not "<name> completed"
     assert job.tools["consensus"].output_artifact.endswith(str(CONSOLIDATED))
-    # The MIBiG search is on the log (and the terminal), numbered with the stages of its consolidation.
+    # The search's card names the summary table the search wrote (the card's Output line).
+    assert job.tools["mibig_blast"].output_artifact.endswith(f"consolidated/{SAMPLE}_mibig_blast.tsv")
+    assert job.tools["mibig_blast"].log_snippet == "MIBiG DIAMOND search (KnownClusterBlast scoring) completed"
+    # The log numbers the tools of Step 1 continuously: the mining tool, then the consolidation's stages (T168).
     log = "\n".join(job.logs)
-    assert "Started Tool: MIBiG DIAMOND search (KnownClusterBlast scoring) (Step 1/4, Tool 1/4)" in log
-    assert "Started Tool: BiG-SCAPE Clustering (Step 1/4, Tool 2/4)" in log
-    assert "Started Tool: CoreFinder (Step 1/4, Tool 4/4)" in log
-    assert "mibig_blast" not in job.tools
+    assert "Started Tool: ANTISMASH (Step 1/4, Tool 1/1)" in log
+    assert "Started Tool: MIBiG DIAMOND search (KnownClusterBlast scoring) (Step 1/4, Tool 2/5)" in log
+    assert "Started Tool: BiG-SCAPE Clustering (Step 1/4, Tool 3/5)" in log
+    assert "Started Tool: FunSuite consensus merge (Step 1/4, Tool 4/5)" in log
+    assert "Started Tool: CoreFinder (Step 1/4, Tool 5/5)" in log
 
 
 def test_a_skipped_search_stays_bypassed_from_the_start_and_is_never_running(real_consolidation, monkeypatch):
@@ -1361,14 +1385,81 @@ def test_a_skipped_search_stays_bypassed_from_the_start_and_is_never_running(rea
     assert set(seen) == {"mibig_blast"}  # neither BiG-SCAPE nor BGC-Finder was run
     assert seen["mibig_blast"] == {
         "consensus": ("pending", ""),
+        "mibig_blast": ("running", ""),
         "bigscape": ("bypassed", ""),
         "corefinder": ("bypassed", ""),
     }
     for card in ("bigscape", "corefinder"):
         assert {status for tool, status in history if tool == card} == {"bypassed"}
         assert job.tools[card].duration == ""
-    # The merge is the one consolidation stage that ran: running, completed, and the runner's summary.
+    # The merge is the one other consolidation stage that ran: running, completed, and the runner's summary.
     assert [status for tool, status in history if tool == "consensus"] == ["running", "completed", "completed"]
+    # With only the search and the merge to run, the log counts the mining tool and those two (T168).
+    log = "\n".join(job.logs)
+    assert "(Step 1/4, Tool 2/3)" in log and "Started Tool: FunSuite consensus merge (Step 1/4, Tool 3/3)" in log
+
+
+def test_a_skipped_mibig_search_has_its_card_bypassed_from_the_start_and_never_running(real_consolidation, monkeypatch):
+    """T168: `skip_mibig_blast` turns the card `bypassed` before Step 1 starts and nothing ever makes it
+    `running` (the search is not made); the cards behind it still run."""
+    from funsuite_bgc_np.server.job_manager import JobManager
+
+    run, _results, seen = real_consolidation
+    history: list[tuple[str, str]] = []
+    update = JobManager.update_tool_status
+
+    def spy(self, job_id, tool_id, status, snippet="", artifact=""):
+        history.append((tool_id, status))
+        return update(self, job_id, tool_id, status, snippet, artifact)
+
+    monkeypatch.setattr(JobManager, "update_tool_status", spy)
+    job = run(skip_mibig_blast=True)
+
+    assert "mibig_blast" not in seen  # the search was not made
+    assert seen["bigscape"]["mibig_blast"] == ("bypassed", "")
+    assert {status for tool, status in history if tool == "mibig_blast"} == {"bypassed"}
+    card = job.tools["mibig_blast"]
+    assert (card.status, card.duration, card.log_snippet) == ("bypassed", "", pipeline_runner.MIBIG_SEARCH_SKIPPED)
+    assert job.tools["bigscape"].status == "completed"  # the other cards of the stage are not affected
+
+
+def test_a_consolidation_with_no_candidate_leaves_the_mibig_card_bypassed_with_the_reason(real_consolidation, monkeypatch):
+    """T168: no candidate BGC means no search is planned; the card is `bypassed` with that reason after
+    the consolidation, never `pending` for ever (BiG-SCAPE's card already said so)."""
+    run, _results, seen = real_consolidation
+
+    def finds_nothing(self, genome, output_dir, **kwargs):
+        Path(output_dir).mkdir(parents=True, exist_ok=True)
+        return Path(output_dir)
+
+    monkeypatch.setattr(AntiSMASHTool, "run", finds_nothing)
+    job = run()
+
+    assert job.error_message == "Step 2 started" and seen == {}  # no program ran
+    card = job.tools["mibig_blast"]
+    assert (card.status, card.duration) == ("bypassed", "")
+    assert card.log_snippet == f"{pipeline_runner.MIBIG_SEARCH_SKIPPED}: no candidate BGC to search"
+    assert job.tools["bigscape"].status == "bypassed" and "no candidate BGCs" in job.tools["bigscape"].log_snippet
+
+
+def test_a_failed_mibig_search_leaves_its_card_failed_not_running(real_consolidation, monkeypatch):
+    """The search ends the consolidation with its error: its card is `failed` with the time it ran, the
+    cards behind it never started."""
+    from funsuite_bgc_np.consolidation import etl
+
+    run, _results, _seen = real_consolidation
+
+    def fails(raw_bgcs, **kwargs):
+        raise RuntimeError("DIAMOND exited with status 1: boom")
+
+    monkeypatch.setattr(etl, "annotate_raw_bgcs_with_mibig", fails)
+    job = run()
+
+    assert job.status == "failed" and "DIAMOND exited with status 1: boom" in job.error_message
+    assert job.tools["mibig_blast"].status == "failed"
+    assert job.tools["mibig_blast"].log_snippet.startswith("Stopped: the job failed while this tool was running")
+    assert job.tools["bigscape"].status == "pending" and job.tools["consensus"].status == "pending"
+    assert [t.id for t in job.tools.values() if t.status == "running"] == []
 
 
 def test_a_failed_bigscape_run_leaves_its_card_failed_not_running(real_consolidation, monkeypatch):
@@ -1388,20 +1479,29 @@ def test_a_failed_bigscape_run_leaves_its_card_failed_not_running(real_consolida
     assert job.tools["bigscape"].status == "failed"
     assert job.tools["bigscape"].log_snippet.startswith("Stopped: the job failed while this tool was running")
     assert job.tools["bigscape"].duration != ""
+    assert job.tools["mibig_blast"].status == "completed"  # the search before it finished
     assert job.tools["consensus"].status == "pending"
     assert [t.id for t in job.tools.values() if t.status == "running"] == []
 
 
 def test_the_names_a_consolidation_reports_reach_the_cards_of_those_tools():
-    """The reporter finds a card by its tool's name (T122): the names `consolidate_sample` reports are the
-    ones that reach the consensus, BiG-SCAPE and CoreFinder cards; the MIBiG search has none."""
+    """The reporter finds a card by its tool's name (T122): every name `consolidate_sample` reports (the
+    `STAGE_*` constants) reaches the card of that tool, so a stage added to the consolidation without its
+    card fails here (T168: the MIBiG search had none, and no Step 1 card ran while it searched)."""
     from funsuite_bgc_np.consolidation import etl
+    from funsuite_bgc_np.server.job_manager import ALL_PIPELINE_TOOLS
 
     reporter = pipeline_runner.JobPipelineReporter.__new__(pipeline_runner.JobPipelineReporter)
     assert reporter._map_tool_id(etl.STAGE_MERGE) == "consensus"
     assert reporter._map_tool_id(etl.STAGE_BIGSCAPE) == "bigscape"
     assert reporter._map_tool_id(etl.STAGE_COREFINDER) == "corefinder"
-    assert reporter._map_tool_id(etl.STAGE_MIBIG) is None
+    assert reporter._map_tool_id(etl.STAGE_MIBIG) == "mibig_blast"
+    stages = {name: value for name, value in vars(etl).items() if name.startswith("STAGE_")}
+    assert set(stages) == {"STAGE_MIBIG", "STAGE_BIGSCAPE", "STAGE_MERGE", "STAGE_COREFINDER"}
+    step1 = {tool["id"]: tool["name"] for tool in ALL_PIPELINE_TOOLS if tool["step"] == 1}
+    assert {reporter._map_tool_id(name) for name in stages.values()} <= set(step1)
+    # The card of the search is named as its stage, so the log line and the card say the same thing.
+    assert step1["mibig_blast"] == etl.STAGE_MIBIG
     # The names `funsuite bigscape` / `funsuite corefinder` give their own runs reach the same cards.
     assert reporter._map_tool_id("BiG-SCAPE Clustering") == "bigscape"
     assert reporter._map_tool_id("CoreFinder (SAMPLE)") == "corefinder"
