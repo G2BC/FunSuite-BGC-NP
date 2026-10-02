@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Table,
   Search,
@@ -13,6 +13,7 @@ import {
 import { ConsolidatedBGC, GeneFeature } from '../../types/bgc';
 import { getGeneRoleColor } from '../../utils/colorScales';
 import { strandClause, strandMark } from '../../utils/geneStrand';
+import { useHeightVariable } from '../../utils/useHeightVariable';
 
 interface GeneFeatureTableProps {
   bgc: ConsolidatedBGC;
@@ -28,6 +29,11 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
   const [searchTerm, setSearchTerm] = useState('');
   const [expandedFields, setExpandedFields] = useState<Record<string, boolean>>({});
   const genes = bgc.genes || [];
+  // The header row sticks to the top of the table's own scroller and would cover the row that takes the keyboard focus
+  // when Shift+Tab walks up the table: the scroller's `scroll-padding-top` is that row's measured height (T170).
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const theadRef = useRef<HTMLTableSectionElement>(null);
+  useHeightVariable(theadRef, '--thead-height', scrollerRef);
 
   const toggleExpand = (key: string, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -178,9 +184,9 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
           </div>
         </div>
 
-        <div className="overflow-x-auto max-h-96 overflow-y-auto">
+        <div ref={scrollerRef} className="overflow-x-auto max-h-96 overflow-y-auto scroll-pt-[calc(var(--thead-height,0px)_+_0.5rem)]">
           <table className="w-full text-left text-xs sm:text-sm">
-            <thead className="sticky top-0 bg-slate-50 dark:bg-dark-950 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-semibold uppercase tracking-wider text-xs z-10">
+            <thead ref={theadRef} className="sticky top-0 bg-slate-50 dark:bg-dark-950 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-semibold uppercase tracking-wider text-xs z-10">
               <tr>
                 <th scope="col" className="py-3 pl-2">Locus Tag / Name</th>
                 <th scope="col" className="py-3">Role</th>

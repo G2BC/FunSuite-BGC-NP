@@ -4,6 +4,7 @@ import { useBgcData } from '../../context/BgcDataContext';
 import { useTheme } from '../../context/ThemeContext';
 import { getPipelineStatus } from '../../services/api';
 import { revealFocused } from '../../utils/focusScroll';
+import { useHeightVariable } from '../../utils/useHeightVariable';
 
 interface NavbarProps {
   currentRoute: string;
@@ -14,6 +15,11 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
   const { report, selectedBgcId } = useBgcData();
   const { theme, toggleTheme } = useTheme();
   const [isJobExecuting, setIsJobExecuting] = React.useState<boolean>(false);
+  const headerRef = React.useRef<HTMLElement>(null);
+
+  // The header's height (it changes with the width, the wrapped rows and the running-job pill) is the page's
+  // `scroll-padding-top` (index.css): a control that takes the keyboard focus is scrolled to just below it, never under it (T170).
+  useHeightVariable(headerRef, '--header-height');
 
   React.useEffect(() => {
     let isMounted = true;
@@ -109,7 +115,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
   };
 
   return (
-    <header className="sticky [@media(max-height:500px)]:static top-0 z-40 w-full border-b border-slate-200 dark:border-slate-800/80 bg-white/95 dark:bg-dark-950/95 backdrop-blur-md shadow-sm">
+    <header ref={headerRef} className="sticky [@media(max-height:500px)]:static top-0 z-40 w-full border-b border-slate-200 dark:border-slate-800/80 bg-white/95 dark:bg-dark-950/95 backdrop-blur-md shadow-sm">
       {/* LINE 1: Brand + top-right utility links */}
       <div className="border-b border-slate-200/80 dark:border-slate-800/60">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-1.5 md:py-3 flex items-center justify-between gap-2 md:gap-4">

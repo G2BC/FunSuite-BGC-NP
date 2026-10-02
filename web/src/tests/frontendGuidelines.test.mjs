@@ -2530,7 +2530,7 @@ describe('A compact header on a phone, accessible names that hold the visible wo
 
   it('is sticky only while the viewport leaves room for it, and scrolls away in a short window', () => {
     // A phone held sideways is 375-430 px high: a sticky header of 110-177 px there takes 26-47 % of the screen.
-    const header = navbar.match(/<header className="([^"]*)"/);
+    const header = navbar.match(/<header (?:ref=\{headerRef\} )?className="([^"]*)"/);
     assert.ok(header, 'the navbar keeps its <header> landmark');
     assert.match(header[1], /(?:^|\s)sticky(?:\s|$)/);
     assert.match(header[1], /\[@media\(max-height:500px\)\]:static/);
@@ -2735,6 +2735,115 @@ describe('A compact header on a phone, accessible names that hold the visible wo
       assert.ok(mine.length > 0, `${file} must still hold a scroll container`);
       for (const s of mine) assert.match(s.body, FOCUSABLE, `${file}:${s.line} scrolls: it must hold a control`);
     }
+  });
+});
+
+describe('A focused control is never left under the sticky header (T170, WCAG 2.2 SC 2.4.11 Focus Not Obscured)', () => {
+  const read = (...parts) => fs.readFileSync(path.join(webSrcDir, ...parts), 'utf-8');
+  const css = read('index.css');
+  const code = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const navbar = read('components', 'layout', 'Navbar.tsx');
+  const tsxFiles = getAllFiles(webSrcDir, ['.tsx']);
+  const px = (value, unit) => Number(value) * (unit === 'rem' ? 16 : 1);
+
+  it('scrolls a focused control to just below the header: scroll-padding-top is the header height plus a gap that clears the focus ring', () => {
+    // Without it the browser scrolls a control that takes the focus into view "nearest": Shift+Tab up a page left it at the top
+    // edge of the viewport, behind the sticky header (14 of 60 stops on a BGC page, 11 on the explorer, at 390 px).
+    const rule = code.match(/(?:^|\n)html\s*\{\s*scroll-padding-top:\s*calc\(var\(--header-height,\s*0px\)\s*\+\s*([\d.]+)(rem|px)\);\s*\}/);
+    assert.ok(rule, 'index.css must declare html { scroll-padding-top: calc(var(--header-height, 0px) + <gap>) }');
+    // The ring the keyboard focus draws reaches this far outside the box: the global outline (2 px + a 2 px offset), also
+    // the 2 px `ring-2` + 2 px `ring-offset-2` of a filled control.
+    const outline = code.match(/:focus-visible\s*\{\s*outline:\s*(\d+)px solid var\(--focus-ring\);\s*outline-offset:\s*(\d+)px;/);
+    assert.ok(outline, 'the global focus outline is the reference for the ring');
+    const reach = Number(outline[1]) + Number(outline[2]);
+    assert.ok(px(rule[1], rule[2]) > reach, `the gap (${px(rule[1], rule[2])} px) must be larger than the ${reach} px the ring reaches, or the ring sits under the header`);
+  });
+
+  it('takes the header height from the header itself: a ResizeObserver on its border box, removed on unmount', () => {
+    // The height is 110 px below 768 px, 155-177 px from it and 22-34 px more with the running-job pill: measured, never typed.
+    const hook = read('utils', 'useHeightVariable.ts');
+    assert.match(hook, /export function useHeightVariable\(/);
+    assert.match(hook, /useLayoutEffect\(/, 'the first paint already has the height');
+    assert.match(hook, /const owner = target \? target\.current : document\.documentElement;/, 'the root unless a scroller is given');
+    assert.match(hook, /owner\.style\.setProperty\(name, `\$\{measured\.getBoundingClientRect\(\)\.height\}px`\)/);
+    assert.match(hook, /new ResizeObserver\(publish\)/);
+    assert.match(hook, /observer\.observe\(measured, \{ box: 'border-box' \}\)/, 'the 1 px border is part of the bar');
+    assert.match(hook, /observer\.disconnect\(\);\s*owner\.style\.removeProperty\(name\);/);
+    assert.match(navbar, /import \{ useHeightVariable \} from '\.\.\/\.\.\/utils\/useHeightVariable';/);
+    assert.match(navbar, /const headerRef = React\.useRef<HTMLElement>\(null\);/);
+    assert.match(navbar, /useHeightVariable\(headerRef, '--header-height'\);/);
+    assert.match(navbar, /<header ref=\{headerRef\} className="/);
+    // One writer, one reader: nothing else spells the variable.
+    for (const file of tsxFiles) {
+      if (file.endsWith(path.join('components', 'layout', 'Navbar.tsx'))) continue;
+      assert.ok(!fs.readFileSync(file, 'utf-8').includes('--header-height'), `${path.relative(webSrcDir, file)} must not set or read the header height`);
+    }
+  });
+
+  it('takes no padding where the header is not sticky (a short window) and uses the header\'s own query for it', () => {
+    const header = navbar.match(/<header ref=\{headerRef\} className="([^"]*)"/);
+    assert.ok(header, 'the navbar keeps its <header> landmark');
+    const sticky = header[1].match(/\[@media\(max-height:(\d+)px\)\]:static/);
+    assert.ok(sticky, 'the header scrolls away in a short window');
+    const short = code.match(/@media\s*\(max-height:\s*(\d+)px\)\s*\{\s*html\s*\{\s*scroll-padding-top:\s*0;\s*\}\s*\}/);
+    assert.ok(short, 'index.css must zero the padding in the same short window');
+    assert.strictEqual(short[1], sticky[1], 'the two queries must be the same height: a static header covers nothing once scrolled');
+  });
+
+  it('does not scroll the page when a control of the header itself takes the keyboard focus', () => {
+    // With the padding on, Chrome scrolls the page up to bring a header tab "below the header" (64 px per tab, up to the top):
+    // the header is always on screen, so the padding is off while one of its controls has the keyboard focus.
+    assert.match(code, /html:has\(header :focus-visible\)\s*\{\s*scroll-padding-top:\s*0;\s*\}/);
+  });
+
+  it('is not overridden: no other scroll padding on the root, no overflow on the root that would move the scroller', () => {
+    const declared = [...code.matchAll(/([^{}]+)\{[^{}]*\bscroll-padding(?:-[a-z]+)?\s*:/g)].map((m) => m[1].replace(/\s+/g, ' ').trim());
+    assert.deepStrictEqual(declared, ['html', 'html:has(header :focus-visible)', 'html'], 'the three rules above (the last one inside the short-window query) are the only scroll padding of the stylesheet');
+    assert.doesNotMatch(code, /(?:^|\n)(?:html|body|#root)\s*\{[^}]*\boverflow(?:-y)?\s*:\s*(?:auto|scroll|hidden)/, 'the root must stay the scroller: the padding is set on it');
+    assert.doesNotMatch(read('App.tsx'), /scroll-p[a-z]*-|scrollPadding/);
+    const index = fs.readFileSync(path.join(webDir, 'index.html'), 'utf-8');
+    assert.doesNotMatch(index, /scroll-padding|overflow-y:\s*(?:auto|scroll|hidden)/);
+  });
+
+  it('gives the gene table\'s sticky header row the same room inside its own scroller', () => {
+    // The row (64 px high) sticks to the top of the table's scroller: Shift+Tab up the table left the focused row or link behind it
+    // (4 of 26 stops wholly hidden, 5 more partly, at every width).
+    const table = read('components', 'inspector', 'GeneFeatureTable.tsx');
+    assert.match(table, /import \{ useHeightVariable \} from '\.\.\/\.\.\/utils\/useHeightVariable';/);
+    assert.match(table, /const scrollerRef = useRef<HTMLDivElement>\(null\);\s*const theadRef = useRef<HTMLTableSectionElement>\(null\);\s*useHeightVariable\(theadRef, '--thead-height', scrollerRef\);/);
+    const scroller = table.match(/<div ref=\{scrollerRef\} className="([^"]*)">/);
+    assert.ok(scroller, 'the table\'s scroller carries the ref');
+    assert.match(scroller[1], /\boverflow-y-auto\b/);
+    const gap = scroller[1].match(/scroll-pt-\[calc\(var\(--thead-height,0px\)_\+_([\d.]+)rem\)\]/);
+    assert.ok(gap, 'the scroller\'s scroll-padding-top is the measured height of the header row plus a gap');
+    assert.ok(Number(gap[1]) * 16 > 4, 'the gap must clear the 4 px ring');
+    assert.match(table, /<thead ref=\{theadRef\} className="sticky top-0 /);
+  });
+
+  it('knows every bar that sticks or floats over the page, so a new one is given room too', () => {
+    // A second sticky or fixed bar would hide a focused control the same way. The ones that exist: the header and the gene
+    // table's header row (inside its own scroller), each given room above, and three overlays that take the whole screen (the
+    // export menu's click-catcher, the structure viewer's full-screen mode and the job-finished dialog).
+    const KNOWN = new Map([
+      [path.join('components', 'layout', 'Navbar.tsx'), 'sticky=1'],
+      [path.join('components', 'inspector', 'GeneFeatureTable.tsx'), 'sticky=1'],
+      [path.join('components', 'common', 'ExportButton.tsx'), 'fixed=1'],
+      [path.join('components', 'structure', 'ChemicalStructureViewer.tsx'), 'fixed=1'],
+      [path.join('pages', 'ProgressPage.tsx'), 'fixed=1'],
+    ]);
+    const found = new Map();
+    for (const file of tsxFiles) {
+      const source = fs.readFileSync(file, 'utf-8');
+      let sticky = 0;
+      let fixed = 0;
+      for (const m of source.matchAll(/className=(?:"([^"]*)"|\{`([^`]*)`\})/g)) {
+        const classes = m[1] ?? m[2];
+        sticky += (classes.match(/(?<![\w:-])sticky(?![\w-])/g) ?? []).length;
+        fixed += (classes.match(/(?<![\w:-])fixed(?![\w-])/g) ?? []).length;
+      }
+      if (sticky || fixed) found.set(path.relative(webSrcDir, file), [sticky && `sticky=${sticky}`, fixed && `fixed=${fixed}`].filter(Boolean).join(' '));
+    }
+    assert.deepStrictEqual([...found].sort(), [...KNOWN].sort(), 'a new sticky/fixed element: give a focused control room below it (scroll-padding-top on its scroller) and list it here');
   });
 });
 
