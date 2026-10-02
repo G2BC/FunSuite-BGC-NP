@@ -4,6 +4,7 @@ import { ConsolidatedBGC } from '../../types/bgc';
 import { ExportButton } from '../common/ExportButton';
 import { INK_LIGHT, getGeneRoleColor, readableTextColor } from '../../utils/colorScales';
 import { mibigHitScore, mibigHitScoreLabel } from '../../utils/mibigScore';
+import { strandSign } from '../../utils/geneStrand';
 import { funbgcsEntryOf } from '../../utils/funbgcs';
 import { knownClusterHit } from '../../utils/novelty';
 import {
@@ -45,7 +46,6 @@ const AXIS_Y = 48;
 const SCALE_FIRST_ROW_Y = 76;
 
 const fmtPosition = (n: number) => n.toLocaleString('en-US');
-const strandSign = (strand: number) => (strand === 1 ? '+' : strand === -1 ? '-' : '?');
 const longest = (items: string[]) => items.reduce((m, s) => Math.max(m, s.length), 0);
 const boxWidth = (chars: number, extra: number) => Math.max(96, Math.min(300, Math.ceil(chars * CHAR_W) + extra));
 

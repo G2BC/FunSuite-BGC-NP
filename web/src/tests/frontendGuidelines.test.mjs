@@ -5119,3 +5119,41 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
     });
   });
 });
+
+describe('The Chemotaxonomy tab fits a phone: a ChemOnt chip shrinks and wraps instead of widening the page (T165)', () => {
+  // Measured on the base build at 390 and at 320 px, mobile emulation on and off, both themes: `#/bgcs/BGC_003_NC_007199.1`,
+  // Step 3 tab, the page was 435 px wide (51 px past the viewport at 390 px, 121 px at 320 px). The chip of the ClassyFire
+  // Superclass held "Organoheterocyclic compounds" beside "CHEMONTID:0000002", a `flex-1` item whose minimum width was its
+  // longest unbreakable run, so the column could not shrink below it.
+  const tree = fs.readFileSync(path.join(webSrcDir, 'components', 'classification', 'ChemotaxonomyTree.tsx'), 'utf-8');
+
+  it('lets the ClassyFire chip shrink below its longest word and wrap its name and its identifier', () => {
+    const chip = tree.match(/<div className="([^"]*)">\s*<span className="([^"]*)">\{lvl\.val\}<\/span>\s*\{lvl\.id && \(\s*<span className="([^"]*)">\{lvl\.id\}<\/span>/);
+    assert.ok(chip, 'the chip with the level name and its ChemOnt identifier');
+    const [, box, name, id] = chip;
+    for (const token of ['min-w-0', 'flex-1', 'flex-wrap']) assert.ok(box.split(/\s+/).includes(token), `chip: ${token}`);
+    assert.ok(!/(?:^|\s)flex items-center justify-between gap-2(?:\s|$)/.test(box), 'the old chip, a flex row that cannot wrap');
+    for (const [what, classes] of [['level name', name], ['identifier', id]]) {
+      assert.ok(classes.split(/\s+/).includes('min-w-0'), `${what}: min-w-0`);
+      assert.ok(classes.includes('[overflow-wrap:anywhere]'), `${what}: [overflow-wrap:anywhere] (an unbreakable CHEMONTID:0000002 is 17 characters)`);
+      assert.ok(classes.split(/\s+/).includes('break-words'), `${what}: break-words`);
+    }
+  });
+
+  it('lets the NPClassifier chip shrink and wrap as well, and stacks every level name above its chip below 640 px', () => {
+    const np = tree.match(/<div className="([^"]*)">\s*\{lvl\.val\}\s*<\/div>/);
+    assert.ok(np, 'the NPClassifier chip');
+    for (const token of ['min-w-0', 'flex-1', 'break-words', '[overflow-wrap:anywhere]']) assert.ok(np[1].split(/\s+/).includes(token), `NPClassifier chip: ${token}`);
+    const rows = [...tree.matchAll(/<div key=\{idx\} className="([^"]*)">\s*<div className="([^"]*)">\s*\{lvl\.label\}:/g)];
+    assert.strictEqual(rows.length, 2, 'the ClassyFire and the NPClassifier rows');
+    for (const [, row, label] of rows) {
+      for (const token of ['flex', 'flex-col', 'sm:flex-row', 'sm:items-start', 'sm:gap-2.5']) assert.ok(row.split(/\s+/).includes(token), `row: ${token}`);
+      for (const token of ['sm:w-20', 'sm:shrink-0']) assert.ok(label.split(/\s+/).includes(token), `label: ${token}`);
+      assert.ok(!/(?:^|\s)w-20(?:\s|$)/.test(label), 'a fixed 80 px label column would be back below 640 px');
+    }
+  });
+
+  it('keeps the page unclipped: the fix is the chip, never a hidden overflow', () => {
+    assert.doesNotMatch(tree, /overflow-x-hidden|overflow-hidden/);
+  });
+});

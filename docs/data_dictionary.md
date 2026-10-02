@@ -190,7 +190,7 @@ Represents an individual protein-coding gene (CDS) located within a consolidated
 | `product` | `string \| null` | No | Functional product description (e.g., `polyketide synthase`). |
 | `start` | `integer` | Yes | 1-based genomic start position. |
 | `end` | `integer` | Yes | 1-based genomic end position ($end \ge start$). |
-| `strand` | `integer` | Yes | Transcription orientation ($+1$ for forward, $-1$ for reverse). |
+| `strand` | `integer` | Yes | Transcription orientation ($+1$ for forward, $-1$ for reverse). The parsers write one of the two. A report that carries another value (`0`, from another producer, an older report or a hand edit) records no orientation: the web app draws the gene as a plain box, without an arrowhead, and says "strand not recorded" (T165); it never reads it as forward or reverse. |
 | `function` | `string` | Yes | Functional role: `core`, `biosynthetic`, `tailoring`, `transport`, `regulator`, or `other`. |
 | `is_core` | `boolean` | Yes | True if designated as a core biosynthetic enzyme by any mining tool or CoreFinder. |
 | `is_tailoring` | `boolean` | No | True if designated as an enzymatic tailoring / modifying gene by CoreFinder or native tool. |

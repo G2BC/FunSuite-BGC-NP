@@ -112,14 +112,17 @@ export const ChemotaxonomyTree: React.FC<ChemotaxonomyTreeProps> = ({
           <div className="space-y-2.5">
             {classyLevels.length > 0 ? (
               classyLevels.map((lvl, idx) => (
-                <div key={idx} className="flex items-start gap-2.5">
-                  <div className="w-20 shrink-0 text-caption font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 pt-0.5">
+                <div key={idx} className="flex flex-col gap-1 sm:flex-row sm:items-start sm:gap-2.5">
+                  <div className="sm:w-20 sm:shrink-0 text-caption font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 sm:pt-0.5">
                     {lvl.label}:
                   </div>
-                  <div className="px-2.5 py-1 rounded-lg bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-200 shadow-sm flex-1 flex items-center justify-between gap-2">
-                    <span>{lvl.val}</span>
+                  {/* T165: below `sm` the level name sits above its chip, and `min-w-0` lets the chip shrink below its
+                      longest word with the two spans wrapping, so a long class name beside its `CHEMONTID:0000002`
+                      identifier cannot push the page wider than a phone (435 px at 390 and at 320). */}
+                  <div className="px-2.5 py-1 rounded-lg bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-200 shadow-sm min-w-0 flex-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+                    <span className="min-w-0 break-words [overflow-wrap:anywhere]">{lvl.val}</span>
                     {lvl.id && (
-                      <span className="text-caption font-mono font-normal text-slate-600 dark:text-slate-400">{lvl.id}</span>
+                      <span className="min-w-0 text-caption font-mono font-normal text-slate-600 dark:text-slate-400 break-words [overflow-wrap:anywhere]">{lvl.id}</span>
                     )}
                   </div>
                 </div>
@@ -158,11 +161,11 @@ export const ChemotaxonomyTree: React.FC<ChemotaxonomyTreeProps> = ({
           <div className="space-y-2.5">
             {npLevels.length > 0 ? (
               npLevels.map((lvl, idx) => (
-                <div key={idx} className="flex items-start gap-2.5">
-                  <div className="w-20 shrink-0 text-caption font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 pt-0.5">
+                <div key={idx} className="flex flex-col gap-1 sm:flex-row sm:items-start sm:gap-2.5">
+                  <div className="sm:w-20 sm:shrink-0 text-caption font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 sm:pt-0.5">
                     {lvl.label}:
                   </div>
-                  <div className="px-2.5 py-1 rounded-lg bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 text-xs font-semibold text-emerald-700 dark:text-emerald-300 shadow-sm flex-1">
+                  <div className="px-2.5 py-1 rounded-lg bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 text-xs font-semibold text-emerald-700 dark:text-emerald-300 shadow-sm min-w-0 flex-1 break-words [overflow-wrap:anywhere]">
                     {lvl.val}
                   </div>
                 </div>
