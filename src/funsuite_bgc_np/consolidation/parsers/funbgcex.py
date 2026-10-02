@@ -7,6 +7,10 @@ The ``Similar BGC`` column names an entry of the FunBGCs database FunBGCeX ships
 ``FPROT#####``; upstream's ``HTMLgenerator.py`` links each one to the FunBGCs site), not a MIBiG
 cluster. It goes to ``RawBGC.funbgcs_similar_bgc`` and never to ``mibig_top_hit`` (T134): the
 MIBiG search then still covers the BGC.
+
+A row the parser cannot turn into a prediction is never dropped silently (T166):
+:meth:`FunBGCeXParser.run_notes` names it, and the consolidation records the sentences in
+``metadata.tool_runs["FunBGCeX"].notes`` beside the number of predictions the run gave.
 """
 
 from __future__ import annotations
@@ -18,7 +22,7 @@ from typing import Any
 
 from ..models import FunbgcsSimilarBgc, upstream_method
 from ..ontology import standardize_scaffold_name
-from .base import BaseParser, RawBGC, safe_read_json
+from .base import BaseParser, RawBGC, integer_field, safe_read_json
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +42,17 @@ class FunBGCeXParser(BaseParser):
 
     tool_name = "FunBGCeX"
 
+    def __init__(self) -> None:
+        self._notes: list[str] = []
+
+    def run_notes(self) -> list[str]:
+        """The rows of the last :meth:`parse` that were read and not turned into a prediction (T166),
+        one sentence per row: a row whose ``Start position`` or ``End position`` is not an integer, or
+        that ends before its last column (a cut file). Such a row is not in the predictions. ``[]``
+        when every row of ``allBGCs.csv`` became one.
+        """
+        return list(self._notes)
+
     def can_parse(self, tool_dir: Path) -> bool:
         if not tool_dir.is_dir():
             return False
@@ -49,6 +64,7 @@ class FunBGCeXParser(BaseParser):
         sample_name: str,
         known_scaffolds: set[str] | None = None,
     ) -> list[RawBGC]:
+        self._notes = []
         csv_file = tool_dir / "allBGCs.csv"
         if not csv_file.is_file() or csv_file.stat().st_size == 0:
             return []
@@ -68,13 +84,22 @@ class FunBGCeXParser(BaseParser):
             reader = csv.DictReader(fh)
             for row in reader:
                 bgc_no = row.get("BGC no.", "FunBGC")
+                # `csv.DictReader` gives None for the columns a short row lacks.
+                cut_at = next((column for column, value in row.items() if value is None), None)
+                if cut_at is not None:
+                    self._skip_row(
+                        csv_file, bgc_no, reader.line_num, f'the row ends before its "{cut_at}" column'
+                    )
+                    continue
                 scaffold_raw = row.get("Scaffold", sample_name)
                 scaffold = standardize_scaffold_name(scaffold_raw, known_scaffolds)
 
-                try:
-                    start = int(row.get("Start position", 1))
-                    end = int(row.get("End position", start))
-                except ValueError:
+                start, problem = integer_field(row, "Start position", 1)
+                end = None
+                if problem is None:
+                    end, problem = integer_field(row, "End position", start)
+                if problem is not None:
+                    self._skip_row(csv_file, bgc_no, reader.line_num, problem)
                     continue
 
                 raw_class = row.get("Core enzymes", "Other").strip()
@@ -126,6 +151,14 @@ class FunBGCeXParser(BaseParser):
                 )
 
         return raw_bgcs
+
+    def _skip_row(self, csv_file: Path, bgc_no: str | None, line: int, why: str) -> None:
+        """Say that a row is not a prediction: in :meth:`run_notes`, and on this module's logger so
+        that a command-line run shows it beside the ``Parsed N prediction(s)`` line (T166)."""
+        name = bgc_no if bgc_no else f"on line {line}"
+        note = f"{csv_file.name} row {name} is not a prediction: {why}"
+        self._notes.append(note)
+        logger.warning("FunBGCeX: %s", note)
 
     def _parse_funbgcex_domains(self, raw_str: str) -> list[dict[str, Any]]:
         import re

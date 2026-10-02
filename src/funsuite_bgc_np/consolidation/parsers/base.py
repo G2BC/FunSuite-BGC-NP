@@ -6,6 +6,7 @@ import csv
 import json
 import logging
 from abc import ABC, abstractmethod
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +16,78 @@ from ..models import FunbgcsSimilarBgc, MethodLabel, StarfishCaptain, ToolEviden
 from ..ontology import standardize_product_class
 
 logger = logging.getLogger(__name__)
+
+#: A Biopython parse error quotes the feature it stopped in, which can run to many lines; a value
+#: read from a file can be as long. A parser note holds at most this much of either (T149, T166).
+_MAX_NOTE_TEXT_CHARS = 200
+
+
+def one_line(text: str) -> str:
+    """``text`` on one line and at most ``_MAX_NOTE_TEXT_CHARS`` long, for a parser note."""
+    text = " ".join(text.split())
+    if len(text) > _MAX_NOTE_TEXT_CHARS:
+        text = text[: _MAX_NOTE_TEXT_CHARS - 3].rstrip() + "..."
+    return text
+
+
+def error_text(exc: BaseException) -> str:
+    """``<type>: <message>`` on one line, for a parser note (T149)."""
+    return f"{type(exc).__name__}: {one_line(str(exc))}"
+
+
+def read_json_report(file_path: Path) -> tuple[Any, str | None]:
+    """``(data, None)``, or ``(None, "<why>")`` for a JSON file that cannot be read (T149, T166).
+
+    ``json.load`` raises ``JSONDecodeError`` for a cut or corrupt file and ``UnicodeDecodeError``
+    for bad bytes (both are ``ValueError``), ``OSError`` for an unreadable one; an empty file is a
+    ``JSONDecodeError`` too, but is named as what it is. Unlike :func:`safe_read_json`, which logs
+    the error and returns ``None``, the reason comes back, so that a parser can say it in
+    :meth:`BaseParser.run_notes`.
+    """
+    try:
+        if file_path.stat().st_size == 0:
+            return None, "is empty (0 bytes)"
+        with open(file_path, encoding="utf-8") as fh:
+            return json.load(fh), None
+    except (OSError, ValueError) as exc:
+        return None, f"cannot be read ({error_text(exc)})"
+
+
+def read_tabular_report(
+    file_path: Path, delimiter: str = "\t"
+) -> tuple[list[dict[str, str | None]], str | None]:
+    """``(rows, None)``, or ``([], "<why>")`` for a delimited file that cannot be read (T166).
+
+    Reads exactly as :func:`safe_read_tabular` does and, like :func:`read_json_report`, returns the
+    reason. A file that holds only its header is ``([], None)``: that is a readable file with no
+    row. A row shorter than the header has ``None`` for the columns it lacks (``csv.DictReader``'s
+    ``restval``).
+    """
+    try:
+        if file_path.stat().st_size == 0:
+            return [], "is empty (0 bytes)"
+        with open(file_path, encoding="utf-8", errors="replace") as fh:
+            reader = csv.DictReader(fh, delimiter=delimiter)
+            return [row for row in reader if row], None
+    except (OSError, ValueError, csv.Error) as exc:
+        return [], f"cannot be read ({error_text(exc)})"
+
+
+def integer_field(record: Mapping[str, Any], field: str, default: int) -> tuple[int | None, str | None]:
+    """``(int, None)`` for ``int(record.get(field, default))``, or ``(None, "<why>")`` (T166).
+
+    The reason names the field and its value, for a parser note about a record it drops.
+    ``int()`` raises ``ValueError`` for a text that is not an integer (``'abc'``, ``''``,
+    ``'1.0'``), ``TypeError`` for ``None`` (the column a short row lacks, a JSON ``null``) or a list,
+    and ``OverflowError`` for the ``Infinity`` that Python's ``json`` accepts.
+    """
+    value = record.get(field, default)
+    try:
+        return int(value), None
+    except (ValueError, TypeError, OverflowError):
+        if value is None:
+            return None, f"{field} is missing"
+        return None, f"{field} {one_line(repr(value))} is not an integer"
 
 
 def safe_read_json(file_path: Path) -> Any | None:

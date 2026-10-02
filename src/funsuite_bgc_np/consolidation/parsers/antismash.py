@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import logging
 from pathlib import Path
 from typing import Any
@@ -11,7 +10,7 @@ from Bio import SeqIO
 from Bio.SeqRecord import SeqRecord
 
 from ..ontology import standardize_scaffold_name
-from .base import BaseParser, RawBGC
+from .base import BaseParser, RawBGC, error_text, read_json_report
 
 logger = logging.getLogger(__name__)
 
@@ -22,16 +21,6 @@ logger = logging.getLogger(__name__)
 _CORE_GENE_KIND = "biosynthetic"
 _TAILORING_GENE_KIND = "biosynthetic-additional"
 _KCB_SCORE_FIELDS = ("hits", "core_gene_hits", "core_bonus", "synteny_score", "blast_score")
-# A Biopython parse error quotes the feature it stopped in, which can run to many lines.
-_MAX_ERROR_CHARS = 200
-
-
-def _error_text(exc: BaseException) -> str:
-    """``<type>: <message>`` on one line and at most ``_MAX_ERROR_CHARS`` long (T149)."""
-    message = " ".join(str(exc).split())
-    if len(message) > _MAX_ERROR_CHARS:
-        message = message[: _MAX_ERROR_CHARS - 3].rstrip() + "..."
-    return f"{type(exc).__name__}: {message}"
 
 
 def _region_gbk_name(record_id: str, region_number: int) -> str:
@@ -122,7 +111,7 @@ class AntiSMASHParser(BaseParser):
         )
         report_unreadable = False
         for jf in sequence_reports + other_reports:
-            data, problem = self._read_report(jf)
+            data, problem = read_json_report(jf)
             if problem:
                 self._notes.append(f"{jf.name} {problem}")
                 report_unreadable = True
@@ -133,7 +122,7 @@ class AntiSMASHParser(BaseParser):
             try:
                 res = self._parse_json(data, jf, sample_name, known_scaffolds, region_notes)
             except ValueError as exc:  # int() of a malformed coordinate; pydantic's ValidationError
-                self._notes.append(f"{jf.name} is not a readable antiSMASH report ({_error_text(exc)})")
+                self._notes.append(f"{jf.name} is not a readable antiSMASH report ({error_text(exc)})")
                 report_unreadable = True
                 continue
             if res:
@@ -152,22 +141,6 @@ class AntiSMASHParser(BaseParser):
         ``Parsed N prediction(s)`` line (the report holds the same sentences)."""
         for note in self._notes:
             logger.warning("antiSMASH: %s", note)
-
-    @staticmethod
-    def _read_report(json_path: Path) -> tuple[Any, str | None]:
-        """``(data, None)``, or ``(None, "<why>")`` for a report that cannot be read.
-
-        ``json.load`` raises ``JSONDecodeError`` for a cut or corrupt file and ``UnicodeDecodeError``
-        for bad bytes (both are ``ValueError``), ``OSError`` for an unreadable one; an empty file
-        is a ``JSONDecodeError`` too, but is named as what it is.
-        """
-        try:
-            if json_path.stat().st_size == 0:
-                return None, "is empty (0 bytes)"
-            with open(json_path, encoding="utf-8") as fh:
-                return json.load(fh), None
-        except (OSError, ValueError) as exc:
-            return None, f"cannot be read ({_error_text(exc)})"
 
     def _parse_json(
         self,
@@ -297,7 +270,7 @@ class AntiSMASHParser(BaseParser):
         try:
             records = list(SeqIO.parse(str(gbk_path), "genbank"))
         except (OSError, ValueError) as exc:
-            return [], f"cannot be parsed ({_error_text(exc)})"
+            return [], f"cannot be parsed ({error_text(exc)})"
         if not records:
             return [], "holds no GenBank record (it is empty or not a GenBank file)"
         return records, None

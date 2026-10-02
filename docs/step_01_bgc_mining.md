@@ -95,6 +95,19 @@ guessing a position. Verified against real `smips.pl` runs in `tests/fixtures/sm
 there): *A. fumigatus* chromosome 6 (gliP, pyr2, fmqA, fmqC, fsqF, …) and a synthetic table
 covering every other anchor type.
 
+#### Reading FunBGCeX output (`consolidation/parsers/funbgcex.py`)
+
+One BGC per row of `allBGCs.csv` (upstream's BGCeXtractor writes it with pandas, so its first column is the unnamed index): `BGC no.`, `Scaffold` (the GenBank LOCUS name, resolved to the record id, T107), `Start position` / `End position` (1-based inclusive), `Core enzymes`, the two locus tags, the `Pfam domains` and the `Similar BGC` columns (an entry of the FunBGCs database, T134). `method` is `upstream:funbgcex@<version>` from `funbgcex_manifest.json`.
+
+**A row that is not a prediction is named, never dropped silently (T166).** Before T166 a row whose `Start position` or `End position` was not an integer was skipped with no trace (three rows with a bad second one gave `['B1', 'B3']` and `Parsed 2 prediction(s)`), and a row cut short (a truncated file) stopped the whole consolidation with a `TypeError` (cut inside the positions) or an `AttributeError` (cut after them). Now `FunBGCeXParser.run_notes()` returns one sentence per such row, the consolidation records them in `metadata.tool_runs["FunBGCeX"].notes` (§4.5) and each goes to the module's logger as `FunBGCeX: <sentence>`; the row is still not in the predictions, and no row that was read changes:
+
+| What cannot be read | The note |
+| --- | --- |
+| a `Start position` / `End position` that is not an integer (`abc`, empty, `1000.0`) | `allBGCs.csv row <BGC no.> is not a prediction: Start position 'abc' is not an integer` |
+| a row shorter than the header (the file was cut) | `allBGCs.csv row <BGC no.> is not a prediction: the row ends before its "<first missing column>" column` (`row on line <n>` when the row has no `BGC no.`) |
+
+An `allBGCs.csv` read whole has no note. `tests/fixtures/funbgcex/` is a real FunBGCeX 1.0.1 output that parses with none.
+
 #### Reading icsbgc output (`consolidation/parsers/icsbgc.py`)
 
 `funsuite icsbgc` (upstream Fungal_ICSBGCs steps 1–3, T36) writes one row per locus to
@@ -110,6 +123,17 @@ working directory in `boundaries/`:
 | `boundary_note` | why a locus was not delimited (`--skip-cassis`, anchor absent from the `cassis.pl` annotation, no prediction, borders on two contigs) | `metadata.boundary_note`; the record is then the anchor CDS alone, `boundary_method = not_computed`, and `method` is the anchor scan's label |
 | `boundaries/<sample>_cassis_runs.json` | the T32 wrapper's manifest (clone commit `tool_version.cassis_commit` with `cassis_commit_error` beside it, the reason when that commit is `null`, see the SMIPS section; perl and MEME versions, the exact command per anchor) | the clone commit of `boundary_method` |
 | `funsuite_icsbgc_run.json` | the icsbgc run manifest (T71), written last: `options` (`skip_cassis`, `evalue_threshold`, `cassis_parameters`), the summary names, loci per `boundary_method` | nothing (reuse only): `funsuite icsbgc`, `funsuite mine` and the web job reuse an output only when these options match the requested ones, so a rerun in the other mode never returns the previous mode's loci |
+
+**A summary the parser cannot read, and a record that is not a prediction, are named (T166).** Before T166 a truncated `<sample>_ics_summary.json` with no TSV gave `Parsed 0 prediction(s)`, which the report could not tell from the real run whose PF05141 scan found no anchor gene (whose note T141 added), and a record whose `start` was not an integer vanished. `ICSBGCParser.run_notes()` now returns one sentence for each, recorded in `metadata.tool_runs["icsbgc"].notes` (§4.5) and logged as `icsbgc: <sentence>` (the "holds no locus" sentence is a normal result and is not logged). The JSON is read first and, when it cannot be, the note is made before the TSV is tried:
+
+| What | What the parser does | The note |
+| --- | --- | --- |
+| the JSON is cut or corrupt, has bad bytes, is empty, or holds something other than a list | reads the TSV instead; with no TSV there are no loci | `<sample>_ics_summary.json cannot be read (<error>)` / `... is empty (0 bytes)` / `... holds a JSON object, not the list of loci icsbgc writes`, then `; <sample>_ics_summary.tsv is read instead` or `; there is no TSV summary to read instead, so this run's loci are unknown` |
+| the TSV cannot be read (empty, unreadable) | no loci | `<sample>_ics_summary.tsv is empty (0 bytes); this run's loci are unknown` (or `cannot be read (<error>)`) |
+| the summary is a readable empty list (JSON `[]`), or a TSV holding only its header when there is no JSON | no loci | `<summary> holds no locus: the PF05141 anchor scan found no anchor gene, so cassis.pl had no locus to delimit` |
+| a record whose `start` or `end` is not an integer, or is missing (a TSV row cut short) | the record is not a prediction, the others are kept | `<summary> record <cluster_id> is not a prediction: start 'abc' is not an integer` (`start is missing`; `record #<n>` for a row with no `cluster_id`) |
+
+A TSV is read with `errors="replace"`, as before: a byte that is not UTF-8 becomes `U+FFFD` and is not an error, so it is not named. A summary read whole has no note beyond "holds no locus" for an empty one. `tests/fixtures/icsbgc/` holds the real summaries of Af293 chromosomes 5 (one delimited locus) and 6 (no anchor gene).
 
 `boundaries/` is deliberately not named `cassis`: consolidation matches tool directories by name
 one level below `results/<sample>/<tool>/`, and the CASSIS parser would otherwise ingest the same
@@ -346,7 +370,7 @@ Measured with the real tools (2026-09-30, the same Af293 `GCF_000002655.1` sampl
 `tools_detected` lists every tool whose output the consolidation found and parsed, which includes a tool that **ran and predicted nothing** (CASSIS for an anchor that gave no cluster, starfish, which calls no BGC in a single genome). A name alone cannot tell the two apart, so `ConsolidationEngine.extract_predictions(..., tool_runs=...)` also records, per parser that ran, `{"predictions": <number of raw predictions it returned>, "notes": [<sentence>, ...]}` in `ConsolidatedSampleReport.metadata["tool_runs"]` (data dictionary §1.D). The counts are taken from what the parsers returned; nothing is estimated.
 
 - `predictions` is `0` for a tool that ran and called nothing. It counts raw predictions, before they are merged into consolidated BGCs.
-- `notes` is what a parser says about input it did not turn into a prediction (`BaseParser.run_notes()`; a parser with nothing to say returns `[]`). The CASSIS parser notes each anchor whose `<anchor>_all_predictions.csv` holds only its header (`anchor <anchor>: no cluster prediction (...); the run's own log, <cluster>/cassis.log, says why (no motif, small contig, ...)`: the wrapper's own words, `cassis.pl`'s log holds the cause) and each cluster skipped because its promoters span contigs; the antiSMASH parser names each JSON report or region GenBank it could not read, with the error and what it cost (T149, §2.1: a BGC kept without genes, a region dropped, or the fallback to the region GenBanks); the icsbgc parser notes a scan that wrote an empty summary (no PF05141 anchor gene, so `cassis.pl` had no locus to delimit: the real default run on Af293 chromosome 6); the consolidation notes how many candidate captains the starfish run gave.
+- `notes` is what a parser says about input it did not turn into a prediction (`BaseParser.run_notes()`; a parser with nothing to say returns `[]`). The CASSIS parser notes each anchor whose `<anchor>_all_predictions.csv` holds only its header (`anchor <anchor>: no cluster prediction (...); the run's own log, <cluster>/cassis.log, says why (no motif, small contig, ...)`: the wrapper's own words, `cassis.pl`'s log holds the cause) and each cluster skipped because its promoters span contigs; the antiSMASH parser names each JSON report or region GenBank it could not read, with the error and what it cost (T149, §2.1: a BGC kept without genes, a region dropped, or the fallback to the region GenBanks); the icsbgc parser notes a scan that wrote an empty summary (no PF05141 anchor gene, so `cassis.pl` had no locus to delimit: the real default run on Af293 chromosome 6), a summary it could not read and a record that is not a prediction (T166, §2.1); the FunBGCeX parser notes each `allBGCs.csv` row it could not turn into a prediction (T166, §2.1); the consolidation notes how many candidate captains the starfish run gave.
 - A tool that only annotates (CoreFinder) has no entry. With `funsuite consolidate --only` only the directories read are listed. A report written before T141 has no `tool_runs` and loads unchanged.
 - The web app shows it on the zero-BGC notice (every page) and the dashboard's "Tool runs" section: `CASSIS: ran, 0 predictions` with its notes, instead of the bare name.
 

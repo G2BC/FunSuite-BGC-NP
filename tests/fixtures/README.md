@@ -14,12 +14,13 @@ the tests themselves, not stored here.
 | [`chamois/`](chamois/README.md) | CHAMOIS 0.2.2 `chamois predict --cds` on the two fixture antiSMASH regions (gliotoxin, terpene) through the FunSuite wrapper: the AnnData HDF5 output, its JSON export and the `funsuite chamois` payload | `test_chamois.py` |
 | [`cassis/`](cassis/README.md) | `cassis.pl` run on Af293 chromosome 6, anchor `AFUA_6G09660` (`_all_predictions.csv`, promoter table, cluster directory) | `test_consolidation.py`, `test_icsbgc.py` |
 | [`deeppk/`](deeppk/README.md) | raw HTTP bodies of the public Deep-PK web service (submission, running / failed / finished polls, refused input, HTTP 400 and 500 answers), recorded with `curl` on 2026-09-28; the finished jobs hold aspirin alone and caffeine + aspirin | `test_deeppk.py` |
+| [`funbgcex/`](funbgcex/README.md) | FunBGCeX 1.0.1 `allBGCs.csv` of *A. fumigatus* Af293 chromosome 6 (10 BGC rows, six with a "Similar BGC" entry of the FunBGCs database) | `test_consolidation.py` |
+| [`icsbgc/`](icsbgc/README.md) | `<sample>_ics_summary.json` / `.tsv` of the icsbgc wrapper: one `cassis.pl`-delimited locus on Af293 chromosome 5 and the empty summary of chromosome 6 (no PF05141 anchor gene) | `test_consolidation.py` |
 | [`mibig/`](mibig/README.md) | DIAMOND hits and antiSMASH KnownClusterBlast rankings for the gliotoxin region | `test_mibig_blast.py` |
 | [`smips/`](smips/README.md) | `smips.pl` tables (`.anchor_genes.csv`, `.anchor_gene_domains.csv`) for nine Af293 proteins on a hand-assembled InterProScan-layout table; [`smips/interproscan6/`](smips/interproscan6/README.md): a real InterProScan 6.0.2.2 run (InterPro 110.0, Docker) on all 1248 proteins of Af293 chromosome 6, and `smips.pl` on its TSV. **Its TSV, tables, `annotation.tsv` and log are not tracked** (PROSITE and SMART terms; the README there says why and how to regenerate them), so the tests that read them are `integration` tests and skip without them | `test_cassis.py`, `test_consolidation.py` |
 | [`starfish/`](starfish/README.md) | starfish 1.1.0 single-genome chain on Af293 (`GCF_000002655.1`) via `funsuite starfish` in a linux/amd64 container (metaeuk 6.a5d39d9, HMMER 3.3.2, bedtools 2.30.0): `annotate`'s `.filt_intersect.*` and rename tables, `sketch`'s `.bed`/`.mat`, the family `hmmsearch --tblout`, the run manifest and ID maps; `no_gene_models/` is the same assembly without gene models (`.filt.*`) | `test_starfish_parser.py` |
 
-Wrapped tools with no fixture here yet: f-BGM (`putative_BGC.csv`) and FunBGCeX (`allBGCs.csv`).
-Their tests build the upstream layout in `tmp_path`. starfish's element files (`.elements.*`) are
+Wrapped tools with no fixture here yet: f-BGM (`putative_BGC.csv`). Its tests build the upstream layout in `tmp_path`. starfish's element files (`.elements.*`) are
 never produced: FunSuite runs starfish on one genome (decision 7).
 
 ## Adding a fixture
