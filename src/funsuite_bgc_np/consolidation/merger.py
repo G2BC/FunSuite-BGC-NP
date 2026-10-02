@@ -305,7 +305,9 @@ class ConsensusMerger:
                     if f_start <= max_end and f_end >= max_start:
                         locus = feat.qualifiers.get("locus_tag", [None])[0]
                         if locus:
-                            strand = feat.location.strand if feat.location.strand is not None else 1
+                            # 1 / -1 as the record says; 0, "not recorded", for a CDS with no single strand
+                            # (Biopython gives None for join(complement(10..30),50..90)), never forward (T176).
+                            strand = feat.location.strand or 0
                             ann = extract_comprehensive_gene_annotations(
                                 feat, related_gene_feat=gene_feat_map.get(locus)
                             )

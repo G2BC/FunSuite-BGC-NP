@@ -22,7 +22,7 @@ from types import SimpleNamespace
 import pytest
 from Bio import SeqIO
 from Bio.Seq import Seq
-from Bio.SeqFeature import FeatureLocation, SeqFeature
+from Bio.SeqFeature import CompoundLocation, FeatureLocation, SeqFeature
 from Bio.SeqRecord import SeqRecord
 
 from funsuite_bgc_np.bigscape import parse_bigscape_results
@@ -1679,6 +1679,179 @@ class TestFastaGffSynthesis:
         source = inspect.getsource(genome_io)
         assert '"M" + "A"' not in source
         assert '"A" *' not in source
+
+
+class TestUnknownGeneStrand:
+    """T176: a strand the source does not give is ``0`` in the report and ``.`` in the GFF3, never forward."""
+
+    CODING = "ATG" + "GCC" * 10 + "TAA"
+    PROTEIN = str(Seq(CODING).translate()).rstrip("*")
+
+    @staticmethod
+    def _mixed_strand_record() -> SeqRecord:
+        """One CDS per case of the card: two on both strands (Biopython gives them no strand), three plain."""
+        features = (
+            "     source          1..1000\n"
+            "     CDS             join(complement(10..30),50..90)\n"
+            '                     /locus_tag="MIXED_JOIN"\n'
+            "     CDS             order(100..130,complement(150..190))\n"
+            '                     /locus_tag="MIXED_ORDER"\n'
+            "     CDS             200..290\n"
+            '                     /locus_tag="PLUS"\n'
+            "     CDS             complement(300..390)\n"
+            '                     /locus_tag="MINUS"\n'
+            "     CDS             complement(join(400..420,440..470))\n"
+            '                     /locus_tag="MINUS_JOIN"\n'
+        )
+        return SeqIO.read(StringIO(_genbank_text("scaf", "a" * 1000, features)), "genbank")
+
+    @staticmethod
+    def _raw(end: int) -> RawBGC:
+        return RawBGC(tool_name="antismash", original_id="r1", scaffold="scaf", start=1, end=end, raw_class="NRPS")
+
+    def test_a_cds_with_no_single_strand_is_written_unknown_not_forward(self):
+        rec = self._mixed_strand_record()
+        rec.features.append(  # a location Biopython itself calls "not stranded"
+            SeqFeature(FeatureLocation(600, 690, strand=0), type="CDS", qualifiers={"locus_tag": ["ZERO"]})
+        )
+        by_tag = {f.qualifiers["locus_tag"][0]: f for f in rec.features if f.type == "CDS"}
+        assert by_tag["MIXED_JOIN"].location.strand is None and by_tag["MIXED_ORDER"].location.strand is None
+
+        genes = ConsensusMerger()._consolidate_genes("scaf", 1, 1000, [self._raw(1000)], {"scaf": rec}, [])
+
+        assert {g.locus_tag: g.strand for g in genes} == {
+            "MIXED_JOIN": 0,
+            "MIXED_ORDER": 0,
+            "PLUS": 1,
+            "MINUS": -1,
+            "MINUS_JOIN": -1,
+            "ZERO": 0,
+        }
+        assert {g.locus_tag: (g.start, g.end) for g in genes}["MIXED_JOIN"] == (10, 90), "the span is kept whole"
+        # a report that records 0 is a report like any other: it round-trips and loads
+        report = ConsolidatedSampleReport(
+            sample_id="s",
+            created_at="2026-10-02T00:00:00+00:00",
+            bgcs=[
+                ConsolidatedBGC(
+                    consolidated_id="BGC_001",
+                    scaffold="scaf",
+                    max_start=1,
+                    max_end=1000,
+                    consensus_class="NRPS",
+                    consensus_tier="High",
+                    genes=genes,
+                    mobilome=MobilomeContext(),
+                )
+            ],
+        )
+        again = ConsolidatedSampleReport.model_validate_json(report.model_dump_json())
+        assert [g.strand for g in again.bgcs[0].genes] == [0, 0, 1, -1, -1, 0]
+
+    def test_a_mixed_strand_cds_is_still_translated_part_by_part(self):
+        """Not a reason to refuse: each part is read on its own strand, as upstream's feature table says."""
+        coding = "ATGAAGGTCCTCGTTCTAGGCTCGGGAGGCATCGGAAGCCGTTGA"  # MKVLVLGSGGIGSR*
+        seq = Seq(coding[:21] + "A" * 27 + str(Seq(coding[21:]).reverse_complement()))
+        both = CompoundLocation([FeatureLocation(0, 21, strand=1), FeatureLocation(48, 72, strand=-1)])
+        assert both.strand is None and derive_cds_translation(SeqFeature(both, type="CDS"), seq) == (
+            "MKVLVLGSGGIGSR",
+            None,
+        )
+
+    @pytest.mark.parametrize(
+        "location",
+        [
+            FeatureLocation(0, 12, strand=0),
+            FeatureLocation(0, 12, strand=None),
+            CompoundLocation([FeatureLocation(0, 6, strand=0), FeatureLocation(12, 18, strand=0)]),
+            CompoundLocation([FeatureLocation(0, 6, strand=1), FeatureLocation(12, 18, strand=None)]),
+        ],
+        ids=["strand-0", "strand-None", "parts-0", "one-part-None"],
+    )
+    def test_a_cds_with_a_part_on_neither_strand_has_no_derivable_translation(self, location):
+        seq = Seq("ATGGCCAAATAAGGGCCCTTTAAACCCGGG")
+        protein, reason = derive_cds_translation(SeqFeature(location, type="CDS"), seq)
+        assert protein is None and reason is not None and reason.startswith("strand unknown")
+        assert genome_io.location_strand_unknown(location)
+
+    def _gff3_record(self, tmp_path) -> tuple[SeqRecord, int]:
+        gap = "GGG" * 5
+        minus = str(Seq(self.CODING).reverse_complement())
+        seq = self.CODING + gap + self.CODING + gap + self.CODING + gap + minus + gap
+        step = len(self.CODING) + len(gap)
+        (tmp_path / "g.fasta").write_text(f">scaf\n{seq}\n", encoding="utf-8")
+        body = "##gff-version 3\n"
+        for n, (name, sign) in enumerate((("DOT", "."), ("QMARK", "?"), ("PLUS", "+"), ("MINUS", "-"))):
+            first = 1 + n * step
+            body += f"scaf\ttest\tCDS\t{first}\t{first + len(self.CODING) - 1}\t.\t{sign}\t0\tID={name};Name={name}\n"
+        (tmp_path / "g.gff3").write_text(body, encoding="utf-8")
+        return create_records_from_fasta_gff(tmp_path / "g.fasta", tmp_path / "g.gff3")["scaf"], len(seq)
+
+    def test_a_gff3_strand_that_is_not_plus_or_minus_is_not_recorded_and_not_translated(self, tmp_path):
+        rec, length = self._gff3_record(tmp_path)
+
+        by_tag = {f.type + ":" + f.qualifiers["locus_tag"][0]: f for f in rec.features}
+        for tag in ("DOT", "QMARK"):
+            cds, gene = by_tag[f"CDS:{tag}"], by_tag[f"gene:{tag}"]
+            assert (cds.location.strand, gene.location.strand) == (0, 0), tag
+            assert "translation" not in cds.qualifiers and cds.qualifiers["pseudo"] == [None], tag
+            note = cds.qualifiers["note"][0]
+            assert note.startswith(TRANSLATION_UNAVAILABLE_NOTE) and "strand unknown" in note, tag
+        for tag, strand in (("PLUS", 1), ("MINUS", -1)):  # a stranded gene reads exactly as before
+            assert by_tag[f"CDS:{tag}"].location.strand == strand == by_tag[f"gene:{tag}"].location.strand
+            assert by_tag[f"CDS:{tag}"].qualifiers["translation"] == [self.PROTEIN], tag
+
+        genes = ConsensusMerger()._consolidate_genes("scaf", 1, length, [self._raw(length)], {"scaf": rec}, [])
+        assert {g.locus_tag: g.strand for g in genes} == {"DOT": 0, "QMARK": 0, "PLUS": 1, "MINUS": -1}
+
+        # the unknown-strand genes are left out of the tools' protein inputs, with the reason, and not read forward
+        bgc = ConsolidatedBGC(
+            consolidated_id="BGC_001",
+            scaffold="scaf",
+            max_start=1,
+            max_end=length,
+            consensus_class="NRPS",
+            consensus_tier="High",
+            genes=genes,
+            mobilome=MobilomeContext(),
+        )
+        result = export_cluster_genbanks({"scaf": rec}, [bgc], tmp_path / "out")
+        assert [d.split(":")[0] for d in result.dropped_cds["BGC_001"]] == ["DOT", "QMARK"]
+        assert all("strand unknown" in d for d in result.dropped_cds["BGC_001"])
+        written = SeqIO.read(result.usable[0], "genbank")
+        assert [f.qualifiers["locus_tag"][0] for f in written.features if f.type == "CDS"] == ["PLUS", "MINUS"]
+
+    def test_the_gff3_export_writes_a_dot_for_a_gene_whose_strand_is_not_recorded(self, tmp_path):
+        genes = [
+            GeneFeature(locus_tag=tag, start=start, end=start + 80, strand=strand)
+            for tag, start, strand in (("PLUS", 1, 1), ("MINUS", 101, -1), ("ZERO", 201, 0), ("TWO", 301, 2), ("M3", 401, -3))
+        ]
+        report = ConsolidatedSampleReport(
+            sample_id="s",
+            created_at="2026-10-02T00:00:00+00:00",
+            bgcs=[
+                ConsolidatedBGC(
+                    consolidated_id="BGC_001",
+                    scaffold="scaf",
+                    max_start=1,
+                    max_end=500,
+                    consensus_class="NRPS",
+                    consensus_tier="High",
+                    genes=genes,
+                    mobilome=MobilomeContext(),
+                )
+            ],
+        )
+        out = tmp_path / "w.gff3"
+        ConsolidationEngine()._export_gff3(report, out)
+        columns = [line.split("\t") for line in out.read_text(encoding="utf-8").splitlines() if "\tCDS\t" in line]
+        assert {c[8].split(";")[2].removeprefix("locus_tag="): c[6] for c in columns} == {
+            "PLUS": "+",
+            "MINUS": "-",
+            "ZERO": ".",
+            "TWO": ".",
+            "M3": ".",
+        }
 
 
 class TestGenbankExport:

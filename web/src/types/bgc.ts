@@ -54,7 +54,7 @@ export interface GeneFeature {
   product?: string | null;
   start: number;
   end: number;
-  strand: number; // 1 or -1; any other value is "not recorded" (utils/geneStrand.ts, T165)
+  strand: number; // 1 or -1; 0, which the consolidation writes since T176, or any other value is "not recorded" (utils/geneStrand.ts, T165)
   function: string; // "core", "biosynthetic", "tailoring", "transport", "regulator", "other"
   is_core: boolean;
   is_tailoring?: boolean;

@@ -1022,7 +1022,8 @@ class ConsolidationEngine:
                     f"{b.scaffold}\tFungiBGC-Consolidate\tgene_cluster\t{b.max_start}\t{b.max_end}\t.\t+\t.\t{';'.join(attrs)}\n"
                 )
                 for g in b.genes:
-                    g_strand = "+" if g.strand >= 0 else "-"
+                    # GFF3's "." (not stranded) for a strand the report does not record (0), never "+" (T176)
+                    g_strand = {1: "+", -1: "-"}.get(g.strand, ".")
                     g_attrs = [
                         f"ID={b.consolidated_id}_{g.locus_tag}",
                         f"Parent={b.consolidated_id}",

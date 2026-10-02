@@ -480,6 +480,11 @@ def _feature_translation(feat: Any, sequence: Any) -> tuple[str, str]:
         return declared, ""
     if not feat.location:
         return "", "no /translation and no location to translate"
+    # Imported here: consolidation.etl imports this module at import time.
+    from .consolidation.genome_io import location_strand_unknown
+
+    if location_strand_unknown(feat.location):
+        return "", "no /translation and the CDS has no strand to translate it on (strand unknown)"
     try:
         protein = str(feat.extract(sequence).translate(to_stop=True))
     except (TypeError, ValueError, TranslationError) as exc:
