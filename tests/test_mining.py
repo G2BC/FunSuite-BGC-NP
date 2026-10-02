@@ -611,7 +611,8 @@ def test_discover_bgcs_multi_tool_reporting_and_log_isolation(tmp_path: Path) ->
         "tool_01_mocka_sample_01.log",
         "tool_02_mockb_sample_01.log",
     ]
-    assert [f.name for f in tool_logs if "mock" not in f.name] == ["tool_01_funsuite_consensus_merge.log"]
+    # ... numbered after the mining tools, not from 1 again (T168).
+    assert [f.name for f in tool_logs if "mock" not in f.name] == ["tool_03_funsuite_consensus_merge.log"]
 
     log_a = next(f for f in tool_logs if "mocka" in f.name)
     log_b = next(f for f in tool_logs if "mockb" in f.name)
@@ -625,6 +626,79 @@ def test_discover_bgcs_multi_tool_reporting_and_log_isolation(tmp_path: Path) ->
     # Clean up mock tools from singleton registry
     registry._tools.pop("mocka", None)
     registry._tools.pop("mockb", None)
+
+
+def test_discover_bgcs_numbers_the_consolidation_stages_after_the_mining_tools(tmp_path: Path) -> None:
+    """T168: `funsuite mine` printed `Tool 1/1: ANTISMASH` and then `Tool 1/4: MIBiG ...`, as if it started
+    again. The consolidation's stages continue the numbers of the mining tools, and the reporter is asked for
+    nothing new (a reporter that only knows start_tool / complete_tool keeps working)."""
+    from funsuite_bgc_np.base import BaseTool, registry
+    from funsuite_bgc_np.reporting import PipelineReporter
+
+    sample_dir = tmp_path / "sample_01"
+    sample_dir.mkdir()
+    touch_files(sample_dir, "genome.gbff")
+
+    class MockNumbered(BaseTool):
+        name = "mocknum"
+        step = 1
+        step_name = "BGC Identification"
+        description = "Mock tool"
+
+        def check_dependencies(self) -> bool:
+            return True
+
+        def bootstrap(self, reporter=None):
+            pass
+
+        def run(self, input_path, output_dir, reporter=None, log_file=None, **kwargs):
+            out = Path(output_dir) / Path(input_path).name
+            out.mkdir(parents=True, exist_ok=True)
+            return out
+
+    class Recorder(PipelineReporter):
+        def __init__(self, root: Path) -> None:
+            super().__init__(root)
+            self.events: list[tuple[str, int, int, str]] = []
+
+        def start_tool(self, step, tool, tool_count, name):
+            self.events.append(("start", tool, tool_count, name))
+            return super().start_tool(step, tool, tool_count, name)
+
+        def complete_tool(self, step, tool, tool_count, name, details=None):
+            self.events.append(("complete", tool, tool_count, name))
+            super().complete_tool(step, tool, tool_count, name, details=details)
+
+    registry.register(MockNumbered())
+    try:
+        reporter = Recorder(tmp_path / "logs")
+        discover_bgcs([sample_dir], output_dir=tmp_path / "results", tools=["mocknum"], reporter=reporter)
+        reporter.close()
+    finally:
+        registry._tools.pop("mocknum", None)
+
+    # No candidate to search or cluster: the consolidation reports its merge only, as the tool after the mining one.
+    assert reporter.events == [
+        ("start", 1, 1, "MOCKNUM"),
+        ("complete", 1, 1, "MOCKNUM"),
+        ("start", 2, 2, "FunSuite consensus merge"),
+        ("complete", 2, 2, "FunSuite consensus merge"),
+    ]
+
+
+def test_tools_before_is_set_by_discover_bgcs_and_is_no_option_of_mine(capsys: pytest.CaptureFixture[str]) -> None:
+    """The number of mining tools reaches the consolidation as a reserved keyword, never as an option: `mine`
+    (and a direct `discover_bgcs` call) refuse it by name, like `reporter` and `log_file`."""
+    from funsuite_bgc_np.mining import CONSOLIDATION_ARGUMENTS, check_step1_options, step1_option_names
+
+    assert "tools_before" in CONSOLIDATION_ARGUMENTS
+    assert "tools_before" not in step1_option_names()
+    with pytest.raises(TypeError, match="sets tools_before itself"):
+        check_step1_options({"tools_before": 3})
+    with pytest.raises(SystemExit):
+        build_parser().parse_args(["mine", "genome.gbk", "--tools-before", "3"])
+    assert "--tools-before" not in build_parser().format_help()
+    capsys.readouterr()
 
 
 def test_discover_bgcs_filters_non_mining_tools(tmp_path: Path) -> None:

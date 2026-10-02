@@ -27,6 +27,11 @@ ALL_PIPELINE_TOOLS = [
     # launcher's toggle asks for it (T71); its card counts the loci per boundary_method.
     {"id": "icsbgc", "name": "icsBGC (PF05141 anchors; cassis.pl borders or anchor scan only)", "step": 1, "stageName": "Step 1: BGC Mining"},
     {"id": "consensus", "name": "FunSuite Consensus Merger (FunSuite heuristic)", "step": 1, "stageName": "Step 1: BGC Mining"},
+    # The MIBiG DIAMOND search of `consolidate_sample` (T168; its name is `consolidation.etl.STAGE_MIBIG`,
+    # so the job log and the card say the same) runs before BiG-SCAPE: each consolidation card is
+    # `running` only while its own stage runs (T153), so a Step 1 card reads `running` as long as the
+    # job is busy. CoreFinder stays right after BiG-SCAPE (a test pins it).
+    {"id": "mibig_blast", "name": "MIBiG DIAMOND search (KnownClusterBlast scoring)", "step": 1, "stageName": "Step 1: BGC Mining"},
     {"id": "bigscape", "name": "BiG-SCAPE 2.0 (GCF Networks)", "step": 1, "stageName": "Step 1: BGC Mining"},
     {"id": "corefinder", "name": "CoreFinder (ESM-2/RoBERTa)", "step": 1, "stageName": "Step 1: BGC Mining"},
     # Step 2. The matcher's card carries its tool id `stachelhaus_nn` (T68); `maspr` names only the
@@ -64,12 +69,7 @@ ALL_PIPELINE_TOOLS = [
 #: its own). ``alsoRuns`` names what the stage runs without a card of its own, so the stage's
 #: description is everything the runner runs: the tools of ``ALL_PIPELINE_TOOLS`` plus these.
 PIPELINE_STEPS = [
-    {
-        "step": 1,
-        "title": "BGC Mining & Mobilome",
-        "badge": "Step 1",
-        "alsoRuns": ["MIBiG DIAMOND search (KnownClusterBlast scoring)"],
-    },
+    {"step": 1, "title": "BGC Mining & Mobilome", "badge": "Step 1", "alsoRuns": []},
     {"step": 2, "title": "Chemical Structure Prediction", "badge": "Step 2", "alsoRuns": []},
     {
         "step": 3,

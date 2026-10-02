@@ -708,8 +708,10 @@ def _tool_unavailable_error(unavailable: dict[str, str]) -> RuntimeError:
 
 
 #: The consolidation keywords ``discover_bgcs`` sets itself for each genome: never an option.
+#: ``tools_before`` (T168) is the number of mining tools it ran, so the consolidation's ``Tool i/n``
+#: lines continue theirs; `funsuite mine` takes no option for it.
 CONSOLIDATION_ARGUMENTS: frozenset[str] = frozenset(
-    {"sample_dir", "output_dir", "assembly_path", "reporter", "log_file"}
+    {"sample_dir", "output_dir", "assembly_path", "reporter", "log_file", "tools_before"}
 )
 
 def _consolidation_switch(options: dict[str, Any], stage: str, default: bool) -> bool:
@@ -797,7 +799,9 @@ def discover_bgcs(
     available CPU, T100); the tools run one after another, so each one gets all of them.
 
     With ``consolidate=True`` a consolidation error (BiG-SCAPE, MIBiG BLAST, a parser)
-    for any genome raises ``RuntimeError`` naming every failed sample.
+    for any genome raises ``RuntimeError`` naming every failed sample. The consolidation reports each
+    stage it runs as one more tool of Step 1, numbered after the mining tools (``Tool 1/1:
+    ANTISMASH``, then ``Tool 2/4: MIBiG DIAMOND search``, T168).
 
     ``kwargs`` holds every Step 1 tool's options and the consolidation's at once; each tool
     picks its own (``BaseTool.run_options``) and the consolidation the ones
@@ -944,6 +948,7 @@ def discover_bgcs(
                         sample_dir=sample_root,
                         assembly_path=genome,
                         reporter=reporter,
+                        tools_before=total_tools,
                         run_mibig_blast=run_mibig,
                         skip_mibig_blast=not run_mibig,
                         run_bigscape=run_bs,
