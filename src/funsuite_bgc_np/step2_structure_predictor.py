@@ -230,6 +230,20 @@ def step2_warning(
     return {"stage": stage, "bgc_id": bgc_id, "file": file, "message": message}
 
 
+#: ``metadata["sequence_note"]`` of a catalytic domain whose ``sequence`` is ``None`` (T167). A domain's
+#: sequence is the translation its producer wrote for that domain or nothing: it is never cut out of the
+#: gene protein, because a genomic offset is not a protein position (it ignores the strand and the
+#: introns) and a consolidated gene keeps only its span and strand, not its exons.
+SEQUENCE_NOTE_NO_TRANSLATION = (
+    "no sequence: {producer} wrote no translation for this domain, and none is cut out of the gene "
+    "protein (an offset in nucleotides ignores the strand and the introns)"
+)
+SEQUENCE_NOTE_PFAM_ACCESSION = (
+    "no sequence: the Pfam accession {accession} of the gene carries no position inside its protein, "
+    "so the domain spans the gene and has no translation of its own"
+)
+
+
 def error_text(exc: BaseException) -> str:
     """``"<type>: <message>"``: the form every recorded failure takes (an empty message stays informative)."""
     return f"{type(exc).__name__}: {exc}"
@@ -936,6 +950,13 @@ class StachelhausNnRunner(BaseTierATool):
         Sorts genes and domains collinearly by genomic start coordinate to preserve
         the modular assembly-line order across NRPS, PKS, and Hybrids.
 
+        A domain's ``sequence`` is the translation its producer wrote for it (antiSMASH's
+        ``/translation`` of the ``aSDomain``, or the ``sequence`` of a Step 1 domain entry), or
+        ``None`` with ``metadata["sequence_note"]`` saying why (T167): never a slice of the gene
+        protein, and never the whole gene protein standing in for a domain. The Step 1 domain
+        entries of antiSMASH, FunBGCeX and f-BGM carry no sequence, so a domain taken from them,
+        or from a Pfam accession of the gene, has none.
+
         Args:
             bgc: Eligible ConsolidatedBGC instance.
             antismash_data: Optional dictionary of pre-harvested antiSMASH domains.
@@ -957,8 +978,8 @@ class StachelhausNnRunner(BaseTierATool):
                 for idx, h in enumerate(harvested, start=1):
                     dtype = h.get("domain_type", "A")
                     dom_id = h.get("domain_id") or f"{gene.locus_tag}_{dtype}{idx}"
-                    seq = h.get("sequence") or self._extract_subsequence(
-                        gene, int(h.get("start", gene.start)), int(h.get("end", gene.end))
+                    seq, seq_meta = self._domain_sequence(
+                        h.get("sequence"), SEQUENCE_NOTE_NO_TRANSLATION.format(producer="antiSMASH")
                     )
 
                     stach_code = h.get("stachelhaus_code") or "N/A"
@@ -982,6 +1003,7 @@ class StachelhausNnRunner(BaseTierATool):
                                 "source": "antiSMASH_Harvester",
                                 "stachelhaus_code": stach_code,
                                 "consensus": h.get("consensus"),
+                                **seq_meta,
                             },
                         )
                     )
@@ -1023,8 +1045,10 @@ class StachelhausNnRunner(BaseTierATool):
 
                         d_start = int(dom.get("start", gene.start))
                         d_end = int(dom.get("end", gene.end))
-                        seq = dom.get("sequence") or self._extract_subsequence(
-                            gene, d_start, d_end
+                        dom_source = dom.get("source", "Step1_Domain")
+                        seq, seq_meta = self._domain_sequence(
+                            dom.get("sequence"),
+                            SEQUENCE_NOTE_NO_TRANSLATION.format(producer=dom_source),
                         )
 
                         gene_domains.append(
@@ -1039,8 +1063,9 @@ class StachelhausNnRunner(BaseTierATool):
                                 sequence=seq,
                                 tool=self.name,
                                 metadata={
-                                    "source": dom.get("source", "Step1_Domain"),
+                                    "source": dom_source,
                                     "original_domain": dom_name,
+                                    **seq_meta,
                                 },
                             )
                         )
@@ -1050,7 +1075,6 @@ class StachelhausNnRunner(BaseTierATool):
                 has_pf00501 = any("PF00501" in p.upper() for p in gene.pfam)
                 has_pf00698 = any("PF00698" in p.upper() for p in gene.pfam)
                 if has_pf00501:
-                    seq = self._extract_gene_translation(gene)
                     gene_domains.append(
                         ADomainFeature(
                             domain_id=f"{gene.locus_tag}_A1",
@@ -1060,13 +1084,15 @@ class StachelhausNnRunner(BaseTierATool):
                             start=gene.start,
                             end=gene.end,
                             strand=gene.strand,
-                            sequence=seq,
+                            sequence=None,
                             tool=self.name,
-                            metadata={"source": "Pfam_PF00501"},
+                            metadata={
+                                "source": "Pfam_PF00501",
+                                "sequence_note": SEQUENCE_NOTE_PFAM_ACCESSION.format(accession="PF00501"),
+                            },
                         )
                     )
                 elif has_pf00698:
-                    seq = self._extract_gene_translation(gene)
                     gene_domains.append(
                         ADomainFeature(
                             domain_id=f"{gene.locus_tag}_AT1",
@@ -1076,9 +1102,12 @@ class StachelhausNnRunner(BaseTierATool):
                             start=gene.start,
                             end=gene.end,
                             strand=gene.strand,
-                            sequence=seq,
+                            sequence=None,
                             tool=self.name,
-                            metadata={"source": "Pfam_PF00698"},
+                            metadata={
+                                "source": "Pfam_PF00698",
+                                "sequence_note": SEQUENCE_NOTE_PFAM_ACCESSION.format(accession="PF00698"),
+                            },
                         )
                     )
 
@@ -1106,19 +1135,21 @@ class StachelhausNnRunner(BaseTierATool):
             return trans.strip()
         return None
 
-    def _extract_subsequence(
-        self, gene: GeneFeature, start: int, end: int
-    ) -> str | None:
-        """Extract subsequence corresponding to domain coordinates if full translation exists."""
-        full_seq = self._extract_gene_translation(gene)
-        if not full_seq:
-            return None
-        if start >= gene.start and end <= gene.end:
-            rel_start = max(0, (start - gene.start) // 3)
-            rel_end = min(len(full_seq), (end - gene.start + 1) // 3)
-            if rel_end > rel_start:
-                return full_seq[rel_start:rel_end]
-        return full_seq
+    @staticmethod
+    def _domain_sequence(own: Any, note: str) -> tuple[str | None, dict[str, str]]:
+        """``(sequence, metadata)`` of one catalytic domain: its producer's translation, else ``None`` (T167).
+
+        ``own`` is the amino acid sequence the producer wrote for this domain (antiSMASH's
+        ``/translation`` of the ``aSDomain`` feature, or the ``sequence`` of a Step 1 domain entry):
+        returned as written, with no extra key. With none, the sequence is ``None`` and
+        ``metadata["sequence_note"]`` (``note``) says why. The sequence is never cut out of the gene
+        protein from the domain's coordinates: a genomic offset divided by 3 is not a protein position
+        on the minus strand (the N-terminus is at the right end) nor after an intron, and
+        :class:`~funsuite_bgc_np.consolidation.models.GeneFeature` keeps no exons to correct it.
+        """
+        if isinstance(own, str) and own.strip():
+            return own, {}
+        return None, {"sequence_note": note}
 
     def parse_output(self, output_path: Path | str) -> dict[str, dict[str, Any]]:
         """Parse an external specificity predictions file (TSV, CSV or JSON)."""
