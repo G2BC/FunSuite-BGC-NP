@@ -5,7 +5,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
 
-import { ANCHOR_LABEL_GAP, LABEL_CLEARANCE, placeAnchorLabels } from '../utils/trackLabels.ts';
+import { ANCHOR_LABEL_GAP, LABEL_CLEARANCE, pickLabelBoxes, placeAnchorLabels } from '../utils/trackLabels.ts';
 
 const W = 128; // 'anchor gene only' at 8 px a character
 const SMIPS_MIN_X = 14 + 5 * 8 + 12; // the tool name 'SMIPS' ends at 54; the labels stay 12 px clear of it
@@ -218,5 +218,31 @@ describe('placing the anchor-only labels of one Track 3 row (T158)', () => {
     // The generator really exercises both outcomes.
     assert.ok(rowsWithLabels > 100, `only ${rowsWithLabels} of 400 random rows had a label`);
     assert.ok(rowsWithBareMarker > 20, `only ${rowsWithBareMarker} of 400 random rows had a bare marker`);
+  });
+});
+
+// T184: the rule both the anchor-only labels (Track 3) and the captain labels (Track 2) pick their boxes with.
+describe('picking the boxes of a row of labels (T184)', () => {
+  const box = (x1, x2, preferred = false) => ({ x1, x2, preferred });
+  const like = (b) => b.preferred;
+
+  it('takes the most labels, then the most preferred boxes, and answers in the order of the candidates', () => {
+    // Marker 0 can take a preferred box that blocks marker 1, or a plain one that does not: two labels beat one preferred.
+    const candidates = [[box(100, 300, true), box(0, 50)], [box(120, 200, true)], []];
+    const picks = pickLabelBoxes(candidates, [0, 1, 2], LABEL_CLEARANCE, like);
+    assert.deepStrictEqual(picks, [box(0, 50), box(120, 200, true), null]);
+    // With the same count, the preferred one wins.
+    assert.deepStrictEqual(pickLabelBoxes([[box(0, 50), box(10, 60, true)]], [0], LABEL_CLEARANCE, like), [box(10, 60, true)]);
+  });
+
+  it('keeps the clearance between two picked boxes and the order of the markers it is given', () => {
+    const candidates = [[box(0, 100)], [box(100 + LABEL_CLEARANCE - 1, 300)], [box(100 + LABEL_CLEARANCE, 400)]];
+    assert.deepStrictEqual(pickLabelBoxes(candidates, [0, 1, 2], LABEL_CLEARANCE, like), [box(0, 100), null, box(100 + LABEL_CLEARANCE, 400)]);
+    // The second marker comes first along the track here, so its box is the one the first is measured against.
+    assert.deepStrictEqual(pickLabelBoxes([[box(200, 300)], [box(0, 100)]], [1, 0], LABEL_CLEARANCE, like), [box(200, 300), box(0, 100)]);
+  });
+
+  it('answers for no marker', () => {
+    assert.deepStrictEqual(pickLabelBoxes([], [], LABEL_CLEARANCE, like), []);
   });
 });

@@ -3011,6 +3011,75 @@ describe('The skip link moves the focus to <main> and keeps the hash route (T179
   });
 });
 
+describe('A gene that takes the keyboard focus outside the track\'s view is brought into it; close captain markers keep their labels apart (T184)', () => {
+  // WCAG 2.2 SC 2.4.7 / 2.4.11. Tracks 1 and 2 are cut at the canvas edge (T178), so the arrow of a gene the view has left is
+  // drawn nowhere: Left / Right / Home / End (T125) and Tab can put the focus on it. The pure rules are in utils/trackLayout.ts
+  // (`revealGene`, `placeCaptainLabels`; web/src/tests/trackLayout.test.mjs holds their oracles); this scan pins how the canvas uses them.
+  const track = fs.readFileSync(path.join(webSrcDir, 'components', 'visualizer', 'GenomicTrackCanvas.tsx'), 'utf-8');
+
+  function panFindings(source) {
+    const found = [];
+    const imported = source.match(/import \{([^}]*)\} from '\.\.\/\.\.\/utils\/trackLayout';/)?.[1] ?? '';
+    for (const name of ['revealGene', 'placeCaptainLabels']) if (!imported.includes(name)) found.push(`${name} is not imported from utils/trackLayout`);
+    if (/\bkeepTextInCanvas\b/.test(source)) found.push('the captain labels no longer use keepTextInCanvas on their own: placeCaptainLabels checks the whole row');
+    for (const [name, value] of [['REVEAL_MARGIN_PX', 24], ['REVEAL_REACH_PX', 10], ['CAPTAIN_LABEL_EDGE_KEEP', 60]]) {
+      if (!new RegExp(`const ${name} = ${value};`).test(source)) found.push(`const ${name} = ${value}; is missing or changed`);
+    }
+    const start = source.indexOf('const handleGeneFocus = useCallback(');
+    const body = start < 0 ? '' : source.slice(start, source.indexOf('// Reset viewport when BGC', start));
+    if (!body) found.push('handleGeneFocus is not a useCallback followed by the viewport reset');
+    if (!/const view = viewportRef\.current;/.test(body)) found.push('handleGeneFocus must read the current view from viewportRef (it is a stable callback)');
+    if (!/element\.matches\(':focus-visible'\)\s*\? revealGene\(view, gene, REVEAL_MARGIN_PX \* bpPerPx, REVEAL_REACH_PX \* bpPerPx\)\s*: null/.test(body)) {
+      found.push("only a keyboard focus (element.matches(':focus-visible')) pans the view, by revealGene with the margin and reach in canvas px converted to bp");
+    }
+    if (!/if \(next\) \{\s*popoverAfterPanRef\.current = \{ element, gene \};\s*setViewport\(next\);\s*\} else \{\s*placePopover\(element\);\s*\}/.test(body)) {
+      found.push('a pan sets the view and leaves the popover to the layout effect; no pan places it at once');
+    }
+    if (!/viewportRef\.current = viewport;/.test(source)) found.push('viewportRef must follow the view state');
+    if (!/useLayoutEffect\(\(\) => \{\s*const pending = popoverAfterPanRef\.current;\s*if \(!pending\) return;\s*popoverAfterPanRef\.current = null;\s*const toClient = svgRef\.current\?\.getScreenCTM\(\);\s*const centre = \(bpToX\(pending\.gene\.start\) \+ bpToX\(pending\.gene\.end\)\) \/ 2;\s*placePopover\(pending\.element, toClient \? toClient\.a \* centre \+ toClient\.e : undefined\);\s*\}, \[viewport, bpToX, placePopover\]\);/.test(source)) {
+      found.push('the popover is placed after the pan in a layout effect on the view, from the gene\'s new x in the canvas (an arrow\'s d is in a 150 ms transition, so its rectangle still reads the old place)');
+    }
+    if ((source.match(/\brevealGene\(/g) ?? []).length !== 1) found.push('revealGene is called in one place, the keyboard focus handler: a hover or a click never moves the view');
+    // The mouse paths of a gene arrow only select and hover.
+    const arrow = source.slice(source.indexOf('const GeneArrow'), source.indexOf('GeneArrow.displayName'));
+    if (/setViewport|revealGene/.test(arrow)) found.push('a gene arrow does not move the view');
+    // The captain labels: one placement for the row, drawn from its boxes; the marker names itself in full without its label.
+    const captains = source.slice(source.indexOf('const CaptainTrack'), source.indexOf('CaptainTrack.displayName'));
+    if (!/const labelBoxes = placeCaptainLabels\(\s*drawn\.map\(\(d\) => \(\{ x1: d\.x1, x2: d\.x1 \+ d\.w, width: d\.labelText\.length \* MONO_CHAR_WIDTH \}\)\),\s*\{ canvasWidth, margin: CANVAS_TEXT_MARGIN, edgeKeep: CAPTAIN_LABEL_EDGE_KEEP \}\s*\);/.test(captains)) {
+      found.push('the captain labels come from one placeCaptainLabels call over every marker in view, 8 px a character, 4 px from the edges, 60 px edge keep');
+    }
+    if (!/const labelBox = labelBoxes\[i\];/.test(captains)) found.push('each label is drawn from its own box');
+    if (!/<g key=\{captain\.gene_id\} role="img" aria-label=\{description\}>/.test(captains)) found.push('a captain marker is a role="img" with the aria-label that names it, so a marker left without its label still says the words');
+    if (!/<title>\{description\}<\/title>/.test(captains)) found.push('the marker keeps the same words as its tooltip');
+    return found;
+  }
+
+  it('pans the view to a gene the keyboard focuses outside it, never for a hover or a click, and places the popover after the pan', () => {
+    assert.deepStrictEqual(panFindings(track), []);
+  });
+
+  it('flags a canvas that stops panning, pans for the mouse, or places the popover before the pan (the scan itself)', () => {
+    const mutated = (from, to) => {
+      assert.ok(track.includes(from), `mutation anchor missing: ${from} (GenomicTrackCanvas.tsx no longer has this shape: the test above says why)`);
+      return panFindings(track.replace(from, to));
+    };
+    const only = (findings, text) => assert.ok(findings.length === 1 && findings[0].includes(text), `expected one finding about "${text}", got ${JSON.stringify(findings)}`);
+    only(mutated("element.matches(':focus-visible')\n        ? revealGene(view, gene, REVEAL_MARGIN_PX * bpPerPx, REVEAL_REACH_PX * bpPerPx)\n        : null", 'revealGene(view, gene, REVEAL_MARGIN_PX * bpPerPx, REVEAL_REACH_PX * bpPerPx)'), "only a keyboard focus");
+    only(mutated('revealGene(view, gene, REVEAL_MARGIN_PX * bpPerPx, REVEAL_REACH_PX * bpPerPx)', 'revealGene(view, gene, 0)'), 'only a keyboard focus');
+    only(mutated('        setViewport(next);\n', ''), 'a pan sets the view');
+    only(mutated('const REVEAL_MARGIN_PX = 24;', 'const REVEAL_MARGIN_PX = 0;'), 'REVEAL_MARGIN_PX');
+    only(mutated('viewportRef.current = viewport;', ''), 'viewportRef must follow');
+    only(mutated('    placePopover(pending.element, toClient ? toClient.a * centre + toClient.e : undefined);\n', ''), 'layout effect');
+    only(mutated('placePopover(pending.element, toClient ? toClient.a * centre + toClient.e : undefined);', 'placePopover(pending.element);'), 'layout effect');
+    only(mutated('const view = viewportRef.current;', 'const view = { start: 0, end: 1 };'), 'viewportRef');
+    only(mutated('onMouseEnter={() => onHover(gene)}', 'onMouseEnter={() => { onHover(gene); setViewport({ start: 0, end: 1 }); }}'), 'does not move the view');
+    only(mutated('const labelBox = labelBoxes[i];', 'const labelBox = null;'), 'its own box');
+    only(mutated('<g key={captain.gene_id} role="img" aria-label={description}>', '<g key={captain.gene_id}>'), 'role="img"');
+    only(mutated('const labelBoxes = placeCaptainLabels(', 'const labelBoxes = placeCaptainLabelsOld('), 'placeCaptainLabels call');
+    only(mutated('  revealGene,\n', ''), 'revealGene is not imported');
+  });
+});
+
 describe('Anchor-only evidence, tool scores and the GCF network are labelled and operable truthfully (T125)', () => {
   const read = (...parts) => fs.readFileSync(path.join(webSrcDir, ...parts), 'utf-8');
   const track = read('components', 'visualizer', 'GenomicTrackCanvas.tsx');
@@ -3324,7 +3393,7 @@ describe('Anchor-only evidence, tool scores and the GCF network are labelled and
     // feeds them the view and draws what they return. The cut at the canvas edge is a clip path in the canvas's own <defs>.
     const imported = track.match(/import \{([^}]*)\} from '\.\.\/\.\.\/utils\/trackLayout';/);
     assert.ok(imported, 'the canvas imports its placement rules from utils/trackLayout');
-    for (const name of ['RulerLayout', 'keepTextInCanvas', 'layoutRuler', 'placeLocusTag']) {
+    for (const name of ['RulerLayout', 'layoutRuler', 'placeLocusTag']) {
       assert.ok(imported[1].includes(name), `${name} is imported`);
     }
     assert.match(track, /import \{ formatBp \} from '\.\.\/\.\.\/utils\/coordinateMath';/);
@@ -3392,12 +3461,9 @@ describe('Anchor-only evidence, tool scores and the GCF network are labelled and
     assert.doesNotMatch(track, /cx < -50|cx > canvasWidth \+ 50/, 'the guess "within 50 px of the canvas" is gone');
     assert.doesNotMatch(track, /needsCompress|availableWidth/, 'the room is placeLocusTag\'s');
 
-    // (4) The label under a captain marker stays inside the canvas, moved inwards, and is left out only when wider than the canvas.
-    assert.match(captains, /const labelText = `\$\{captain\.gene_id\} \(\$\{family\}\)`;/);
-    assert.match(
-      captains,
-      /keepTextInCanvas\(\s*Math\.min\(Math\.max\(x1 \+ w \/ 2, 60\), canvasWidth - 60\),\s*labelText\.length \* MONO_CHAR_WIDTH,\s*canvasWidth,\s*CANVAS_TEXT_MARGIN\s*\)/
-    );
+    // (4) The label under a captain marker stays inside the canvas, moved inwards, and is left out only when no room is left for it
+    // (T184: placeCaptainLabels, which keeps the T178 position for a label that covers no other, and checks the whole row).
+    assert.match(captains, /labelText: `\$\{captain\.gene_id\} \(\$\{family\}\)`/);
     assert.match(captains, /\{labelBox && \(\s*<text\s+x=\{labelBox\.centre\}/);
   });
 

@@ -3,6 +3,7 @@
 // The numbers below are synthetic and live only in this test; the "measured" cases reproduce the x positions the
 // demo sample NC_007199.1 had in the canvas's 980 px when the card was written (BGC_001/003/005/007/009).
 // T178 adds the ruler's tick labels, the locus tag on a gene arrow and the label under a captain marker.
+// T184 adds the labels of close captain markers and the view a keyboard-focused gene is brought into.
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
 
@@ -16,11 +17,14 @@ import {
   layoutRuler,
   leftBufferBp,
   placeBarText,
+  placeCaptainLabels,
   placeIslandCaption,
   placeLocusTag,
+  revealGene,
   toolDataStart,
   visibleSpan,
 } from '../utils/trackLayout.ts';
+import { LABEL_CLEARANCE } from '../utils/trackLabels.ts';
 import { nextTickStep, niceTickStep, tickLabels, tickPositions } from '../utils/coordinateMath.ts';
 
 const W = 980;
@@ -619,5 +623,331 @@ describe('the locus tag on a gene arrow (T178)', () => {
       }
     }
     assert.ok(inView > 1000 && cut > 1000 && shown > 2000 && left > 1000, `${inView} in view, ${cut} cut, ${shown} drawn, ${left} left out: every outcome must be exercised`);
+  });
+});
+
+
+// ---------------------------------------------------------------------------------------------------------------------
+// T184: the labels under close captain markers
+// ---------------------------------------------------------------------------------------------------------------------
+const CAPTAIN_LAYOUT = { canvasWidth: W, margin: 4, edgeKeep: 60 };
+// A captain marker as drawn (x1..x2 in canvas px, from the clamp the canvas applies) and a label `chars` characters wide.
+const cap = (x1, x2, chars) => ({ x1, x2, width: chars * CHAR });
+// The position the label under a captain marker always had (T178): centred, kept 60 px from the edges, moved inwards.
+const oldCaptainLabel = (mark) =>
+  keepTextInCanvas(Math.min(Math.max((mark.x1 + mark.x2) / 2, 60), W - 60), mark.width, W, 4);
+
+// The rules the card asks for, read from the output alone: a label is inside the canvas minus its margins, as wide as its text,
+// at least the clearance from every other label; and it names its marker from under it (centred, or held to one end of the
+// part of the marker that is in the canvas).
+function assertCaptainLabels(marks, boxes, layout = CAPTAIN_LAYOUT, clearance = LABEL_CLEARANCE) {
+  assert.strictEqual(boxes.length, marks.length);
+  boxes.forEach((box, i) => {
+    if (box === null) return;
+    assert.ok(Math.abs(box.x2 - box.x1 - marks[i].width) < 1e-9, `label ${i} keeps the width of its text`);
+    assert.ok(Math.abs(box.centre - (box.x1 + box.x2) / 2) < 1e-9, `label ${i}: centre is the middle of the box`);
+    assert.ok(box.x1 >= layout.margin - 1e-9 && box.x2 <= layout.canvasWidth - layout.margin + 1e-9, `label ${i} leaves the canvas`);
+    if (box.place === 'centre') {
+      assert.deepStrictEqual({ x1: box.x1, x2: box.x2, centre: box.centre }, oldCaptainLabel(marks[i]), `label ${i} is where it always was`);
+    } else {
+      const visible = visibleSpan(marks[i], { minX: 0, maxX: layout.canvasWidth });
+      assert.ok(visible, `label ${i} is held to the end of a marker that is in the canvas`);
+      if (box.place === 'start') assert.strictEqual(box.x1, visible.x1, `label ${i} starts where its marker's visible part starts`);
+      else assert.strictEqual(box.x2, visible.x2, `label ${i} ends where its marker's visible part ends`);
+    }
+    boxes.forEach((other, k) => {
+      if (k <= i || other === null) return;
+      assert.ok(box.x2 + clearance <= other.x1 + 1e-9 || other.x2 + clearance <= box.x1 + 1e-9, `labels ${i} and ${k} are closer than ${clearance} px`);
+    });
+  });
+}
+
+describe('the labels under the captain markers of Track 2 (T184)', () => {
+  it('gives a lone marker the label it always had, centred under it', () => {
+    const marks = [cap(300, 340, 25)];
+    const boxes = placeCaptainLabels(marks, CAPTAIN_LAYOUT);
+    assert.deepStrictEqual(boxes, [{ x1: 220, x2: 420, centre: 320, place: 'centre' }]);
+    assertCaptainLabels(marks, boxes);
+  });
+
+  it('keeps a lone marker\'s label where T178 put it, at the edges too: kept 60 px in, moved inwards, left out only when wider than the canvas', () => {
+    for (const mark of [cap(-20, 40, 12), cap(-20, 5, 60), cap(940, 1000, 12), cap(950, 1000, 61), cap(10, 20, 3), cap(-20, 0, 40)]) {
+      const boxes = placeCaptainLabels([mark], CAPTAIN_LAYOUT);
+      const old = oldCaptainLabel(mark);
+      assert.deepStrictEqual(boxes[0] === null ? null : { x1: boxes[0].x1, x2: boxes[0].x2, centre: boxes[0].centre }, old, JSON.stringify(mark));
+    }
+    assert.deepStrictEqual(placeCaptainLabels([cap(400, 500, 122)], CAPTAIN_LAYOUT), [null], '976 px is wider than the 972 the canvas holds with its margins');
+    assert.ok(placeCaptainLabels([cap(400, 500, 121)], CAPTAIN_LAYOUT)[0] !== null);
+  });
+
+  it('holds two close markers\' labels to the two outer ends instead of drawing one through the other', () => {
+    // Centred, two 200-px labels under markers 40 px apart sat 40 px apart: 160 px over each other.
+    const marks = [cap(400, 410, 25), cap(440, 450, 25)];
+    const boxes = placeCaptainLabels(marks, CAPTAIN_LAYOUT);
+    assert.deepStrictEqual(
+      boxes.map((b) => [b.place, b.x1, b.x2]),
+      [
+        ['end', 210, 410],
+        ['start', 440, 640],
+      ]
+    );
+    assertCaptainLabels(marks, boxes);
+  });
+
+  it('labels the outer two of three close markers and leaves the middle one to its tooltip', () => {
+    const marks = [cap(400, 410, 25), cap(420, 430, 25), cap(440, 450, 25)];
+    const boxes = placeCaptainLabels(marks, CAPTAIN_LAYOUT);
+    assert.deepStrictEqual(boxes.map((b) => b?.place ?? null), ['end', null, 'start']);
+    assertCaptainLabels(marks, boxes);
+  });
+
+  it('leaves every label where it was when the markers are far enough apart', () => {
+    const marks = [cap(100, 140, 20), cap(400, 480, 30), cap(800, 830, 20)];
+    const boxes = placeCaptainLabels(marks, CAPTAIN_LAYOUT);
+    assert.deepStrictEqual(boxes.map((b) => b.place), ['centre', 'centre', 'centre']);
+    boxes.forEach((box, i) => assert.deepStrictEqual({ x1: box.x1, x2: box.x2, centre: box.centre }, oldCaptainLabel(marks[i])));
+  });
+
+  it('labels as many markers as it can and no more than the canvas has room for, in the order of the markers', () => {
+    // Ten 200-px labels cannot share 972 px with their clearance.
+    const marks = Array.from({ length: 10 }, (_, i) => cap(200 + i * 20, 210 + i * 20, 25));
+    const boxes = placeCaptainLabels(marks, CAPTAIN_LAYOUT);
+    assertCaptainLabels(marks, boxes);
+    const drawn = boxes.filter((b) => b !== null);
+    assert.ok(drawn.length >= 2 && drawn.length < 10, `${drawn.length} labels`);
+    assert.deepStrictEqual(drawn, [...drawn].sort((a, b) => a.x1 - b.x1), 'the labels read left to right as the markers do');
+  });
+
+  it('returns the labels in the order of the markers it was given, whatever their order along the track', () => {
+    const marks = [cap(440, 450, 25), cap(400, 410, 25)];
+    const boxes = placeCaptainLabels(marks, CAPTAIN_LAYOUT);
+    assert.deepStrictEqual(boxes.map((b) => b.place), ['start', 'end']);
+    assertCaptainLabels(marks, boxes);
+  });
+
+  it('draws no label for a marker that is wholly outside the canvas where the centred one is the only choice, and never ties it to a marker it does not touch', () => {
+    const boxes = placeCaptainLabels([cap(-20, 0, 12), cap(500, 560, 12)], CAPTAIN_LAYOUT);
+    assert.deepStrictEqual(boxes.map((b) => b.place), ['centre', 'centre']);
+  });
+
+  it('does not change its input, gives the same answer twice, and answers for no marker', () => {
+    const marks = [cap(400, 410, 25), cap(420, 430, 25), cap(440, 450, 25)];
+    const copy = JSON.parse(JSON.stringify(marks));
+    assert.deepStrictEqual(placeCaptainLabels(marks, CAPTAIN_LAYOUT), placeCaptainLabels(marks, CAPTAIN_LAYOUT));
+    assert.deepStrictEqual(marks, copy);
+    assert.deepStrictEqual(placeCaptainLabels([], CAPTAIN_LAYOUT), []);
+  });
+
+  it('never overlaps, stays inside the canvas and labels the most markers that keep their order, on random tracks (brute-force oracle)', () => {
+    const random = generator(20261102);
+    // The oracle tries every assignment of {none, centred, start, end} to the markers, keeps those whose labels do not come closer than
+    // the clearance and follow the markers' order, and takes the best by (labels, centred labels): the rule the function states.
+    const candidatesOf = (mark) => {
+      const options = [null];
+      const centred = oldCaptainLabel(mark);
+      if (centred) options.push({ ...centred, place: 'centre' });
+      const visible = visibleSpan(mark, { minX: 0, maxX: W });
+      if (visible) {
+        const start = visible.x1;
+        const end = visible.x2 - mark.width;
+        if (mark.width <= W - 8 && start >= 4 && start + mark.width <= W - 4) options.push({ x1: start, x2: start + mark.width, place: 'start' });
+        if (mark.width <= W - 8 && end >= 4 && end + mark.width <= W - 4) options.push({ x1: end, x2: end + mark.width, place: 'end' });
+      }
+      return options;
+    };
+    const oracle = (marks) => {
+      const order = marks.map((_, i) => i).sort((a, b) => marks[a].x1 - marks[b].x1 || marks[a].x2 - marks[b].x2 || a - b);
+      const options = marks.map(candidatesOf);
+      let best = { count: -1, centred: -1 };
+      const walk = (k, last, count, centred) => {
+        if (k === order.length) {
+          if (count > best.count || (count === best.count && centred > best.centred)) best = { count, centred };
+          return;
+        }
+        for (const box of options[order[k]]) {
+          if (box === null) walk(k + 1, last, count, centred);
+          else if (last === null || box.x1 >= last + LABEL_CLEARANCE - 1e-9) walk(k + 1, box.x2, count + 1, centred + (box.place === 'centre' ? 1 : 0));
+        }
+      };
+      walk(0, null, 0, 0);
+      return best;
+    };
+
+    let withLabels = 0;
+    let withBare = 0;
+    let moved = 0;
+    for (let round = 0; round < 500; round++) {
+      const n = 1 + Math.floor(random() * 6);
+      const marks = [];
+      for (let k = 0; k < n; k++) {
+        const x1 = Math.round(random() * 1040 - 40);
+        const width = Math.round(10 + random() * (random() < 0.3 ? 220 : 30));
+        const chars = 8 + Math.floor(random() * 28);
+        marks.push({ x1: Math.max(-20, x1), x2: Math.min(W + 20, x1 + width) > Math.max(-20, x1) + 9 ? Math.min(W + 20, x1 + width) : Math.max(-20, x1) + 10, width: chars * CHAR });
+      }
+      const boxes = placeCaptainLabels(marks, CAPTAIN_LAYOUT);
+      assertCaptainLabels(marks, boxes);
+      const want = oracle(marks);
+      const drawn = boxes.filter((b) => b !== null);
+      assert.strictEqual(drawn.length, want.count, `round ${round}: as many labels as the best layout gives (${JSON.stringify(marks)})`);
+      assert.strictEqual(drawn.filter((b) => b.place === 'centre').length, want.centred, `round ${round}: the most centred labels among those`);
+      const order = marks.map((_, i) => i).sort((a, b) => marks[a].x1 - marks[b].x1 || marks[a].x2 - marks[b].x2 || a - b);
+      const inOrder = order.map((i) => boxes[i]).filter((b) => b !== null);
+      assert.deepStrictEqual(inOrder, [...inOrder].sort((a, b) => a.x1 - b.x1), `round ${round}: labels keep the order of their markers`);
+      if (drawn.length > 0) withLabels++;
+      if (drawn.length < n) withBare++;
+      if (drawn.some((b) => b.place !== 'centre')) moved++;
+    }
+    assert.ok(withLabels > 400 && withBare > 100 && moved > 100, `${withLabels} rows labelled, ${withBare} with a bare marker, ${moved} with a held label: every outcome must be exercised`);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// T184: the view a keyboard-focused gene is brought into
+// ---------------------------------------------------------------------------------------------------------------------
+describe('bringing a keyboard-focused gene into the view (T184)', () => {
+  // Measured on the demo sample (NC_007199.1, BGC_003 zoomed in 3 times, 1280 px): the view was 733,698..767,123 bp (33,425 bp over
+  // the canvas's 980 px, 34.1 bp a px), Tab landed on AFUA_6G03375 at x = -411 and End on mcsA at x = 1456..1500.
+  const VIEW = { start: 733698, end: 767123 };
+  const MARGIN = 24 * (33425 / 980);
+  const REACH = 10 * (33425 / 980);
+
+  it('leaves the view alone when the gene is wholly in view', () => {
+    assert.strictEqual(revealGene(VIEW, { start: 740000, end: 741000 }, MARGIN, REACH), null);
+    assert.strictEqual(revealGene(VIEW, { start: 733698 + 400, end: 767123 - 400 }, MARGIN, REACH), null, 'just inside the reach at both ends');
+    assert.strictEqual(revealGene({ start: 100, end: 200 }, { start: 100, end: 200 }, 0), null, 'a gene as long as the view, no margin, no reach');
+  });
+
+  it('pans right to the first gene, so it lies one margin inside the left end, and keeps the zoom', () => {
+    const view = revealGene(VIEW, { start: 719686, end: 720070 }, MARGIN, REACH);
+    assert.deepStrictEqual(view, { start: 718867, end: 718867 + 33425 });
+    assert.ok(719686 - view.start >= MARGIN && 719686 - view.start < MARGIN + 1);
+  });
+
+  it('pans left to the last gene (mcsA), so it lies one margin inside the right end', () => {
+    const view = revealGene(VIEW, { start: 783347, end: 784866 }, MARGIN, REACH);
+    assert.deepStrictEqual(view, { start: 752260, end: 785685 });
+    assert.ok(view.end - 784866 >= MARGIN && view.end - 784866 < MARGIN + 1);
+  });
+
+  it('treats a gene within the reach of an end as at it: its focus ring would be cut by the canvas there', () => {
+    // 5 px inside the right end: wholly in view, but the ring (half outside the arrow) is cut by the canvas's edge.
+    const gene = { start: 766000, end: 767123 - 5 * (33425 / 980) };
+    const view = revealGene(VIEW, gene, MARGIN, REACH);
+    assert.ok(view && view.start > VIEW.start, 'pans right');
+    assert.ok(view.end - gene.end >= MARGIN);
+    // 15 px inside is in view: the ring is whole.
+    assert.strictEqual(revealGene(VIEW, { start: 766000, end: 767123 - 15 * (33425 / 980) }, MARGIN, REACH), null);
+  });
+
+  it('centres a gene too long for the view and leaves a view already centred on it', () => {
+    const long = { start: 700000, end: 800000 };
+    const view = revealGene(VIEW, long, MARGIN, REACH);
+    assert.deepStrictEqual(view, { start: 733288, end: 733288 + 33425 }, '750,000 - 16,712.5, rounded');
+    assert.strictEqual(revealGene(view, long, MARGIN, REACH), null, 'calling again changes nothing');
+    // A gene that covers the view is no closer to fitting: centred too.
+    assert.ok(revealGene(VIEW, { start: 733000, end: 768000 }, MARGIN, REACH) !== null);
+  });
+
+  it('never starts the view before 0, and does not move a view that is already at 0', () => {
+    assert.deepStrictEqual(revealGene({ start: 5000, end: 9000 }, { start: 100, end: 300 }, 200, 50), { start: 0, end: 4000 });
+    assert.strictEqual(revealGene({ start: 0, end: 4000 }, { start: 10, end: 300 }, 200, 50), null, 'the gene is in view; the view cannot go further');
+    assert.strictEqual(revealGene({ start: 0, end: 4000 }, { start: 1, end: 3999 }, 200, 50), null, 'nothing to gain at 0');
+  });
+
+  it('is not defeated by a reversed gene, a degenerate view or a non-finite number', () => {
+    assert.deepStrictEqual(revealGene(VIEW, { start: 784866, end: 783347 }, MARGIN, REACH), revealGene(VIEW, { start: 783347, end: 784866 }, MARGIN, REACH));
+    assert.strictEqual(revealGene({ start: 10, end: 10 }, { start: 1, end: 2 }, 1), null);
+    assert.strictEqual(revealGene({ start: 10, end: 5 }, { start: 1, end: 2 }, 1), null);
+    assert.strictEqual(revealGene(VIEW, { start: NaN, end: 5 }, 1), null);
+    assert.strictEqual(revealGene({ start: 0, end: Infinity }, { start: 1, end: 2 }, 1), null);
+  });
+
+  it('keeps the margin on the side it moves towards when the margin is a fraction of a bp, as the canvas gives it (24 px of a 34.1 bp/px view)', () => {
+    const random = generator(20261104);
+    let towards = 0;
+    for (let round = 0; round < 4000; round++) {
+      const span = 60 + Math.floor(random() * 300);
+      const start = 200 + Math.floor(random() * 300);
+      const view = { start, end: start + span };
+      const geneStart = Math.floor(random() * 1000);
+      const geneEnd = geneStart + Math.floor(random() * span);
+      const reach = random() * 8;
+      const margin = reach + random() * 25;
+      const name = `round ${round}: view ${start}+${span}, gene ${geneStart}..${geneEnd}, margin ${margin}, reach ${reach}`;
+      const result = revealGene(view, { start: geneStart, end: geneEnd }, margin, reach);
+      if (geneStart >= view.start + reach && geneEnd <= view.end - reach) {
+        assert.strictEqual(result, null, name);
+        continue;
+      }
+      if (result === null) continue;
+      assert.strictEqual(result.end - result.start, span, `${name}: the zoom is kept`);
+      assert.ok(Number.isInteger(result.start), `${name}: whole bp`);
+      if (geneEnd - geneStart + 2 * margin <= span && result.start > 0) {
+        towards++;
+        const left = geneStart - result.start;
+        const right = result.end - geneEnd;
+        assert.ok(geneStart < view.start + reach ? left >= margin - 1e-9 : right >= margin - 1e-9, `${name}: the margin holds on the side the view moved towards`);
+        assert.ok(left > margin - 1 - 1e-9 && right > margin - 1 - 1e-9, `${name}: the other side is short by under 1 bp at most (${left}, ${right})`);
+      }
+    }
+    assert.ok(towards > 1000, `${towards} pans with a fractional margin`);
+  });
+
+  it('holds every rule on random views and genes (brute-force oracle over the whole-bp views)', () => {
+    const random = generator(20261103);
+    let still = 0;
+    let panned = 0;
+    let centred = 0;
+    let clamped = 0;
+    for (let round = 0; round < 4000; round++) {
+      const span = 50 + Math.floor(random() * 400);
+      const start = Math.floor(random() * 300);
+      const view = { start, end: start + span };
+      const geneStart = Math.floor(random() * 700);
+      const geneEnd = geneStart + Math.floor(random() * (random() < 0.2 ? span * 1.5 : span * 0.5));
+      const reach = Math.floor(random() * 15);
+      const margin = reach + Math.floor(random() * 30);
+      const name = `round ${round}: view ${start}+${span}, gene ${geneStart}..${geneEnd}, margin ${margin}, reach ${reach}`;
+      const result = revealGene(view, { start: geneStart, end: geneEnd }, margin, reach);
+
+      const inView = geneStart >= view.start + reach && geneEnd <= view.end - reach;
+      if (inView) {
+        still++;
+        assert.strictEqual(result, null, `${name}: a gene in view does not move the view`);
+        continue;
+      }
+      // Every whole-bp view start >= 0 that holds the gene with its margins, and the one nearest to the current start.
+      const fits = [];
+      for (let s = 0; s <= 1200; s++) if (geneStart >= s + margin && geneEnd <= s + span - margin) fits.push(s);
+      const slack = span - (geneEnd - geneStart) - 2 * margin;
+      let want;
+      if (slack < 0) {
+        want = Math.max(0, Math.round((geneStart + geneEnd) / 2 - span / 2));
+        centred++;
+      } else if (fits.length > 0) {
+        want = fits.reduce((best, s) => (Math.abs(s - view.start) < Math.abs(best - view.start) ? s : best));
+      } else {
+        want = 0; // the margin cannot hold before the start of the contig: the gene is at the start of it
+        clamped++;
+      }
+      if (want === view.start) {
+        assert.strictEqual(result, null, `${name}: no move possible`);
+        continue;
+      }
+      assert.ok(result, `${name}: the view moves to ${want}`);
+      panned++;
+      assert.strictEqual(result.end - result.start, span, `${name}: the zoom is kept`);
+      assert.strictEqual(result.start, want, `${name}: the least pan that holds the margins`);
+      assert.ok(result.start >= 0, `${name}: never before 0`);
+      if (slack >= 0 && fits.length > 0) {
+        assert.ok(geneStart >= result.start + margin && geneEnd <= result.end - margin, `${name}: the gene is a margin inside both ends`);
+      } else if (slack >= 0) {
+        assert.ok(geneStart >= result.start && geneEnd <= result.end, `${name}: the gene is at least inside the view`);
+      }
+      // Asking again about the same gene changes nothing.
+      assert.strictEqual(revealGene(result, { start: geneStart, end: geneEnd }, margin, reach), null, `${name}: idempotent`);
+    }
+    assert.ok(still > 300 && panned > 1500 && centred > 100 && clamped > 20, `${still} in view, ${panned} panned, ${centred} centred, ${clamped} clamped at 0: every outcome must be exercised`);
   });
 });
