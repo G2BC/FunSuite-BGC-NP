@@ -97,7 +97,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
         onFocus={revealFocused}
         className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-nav font-bold transition-all whitespace-nowrap cursor-pointer scroll-m-1.5 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 focus-visible:outline-none ${extraClass} ${
           isActive
-            ? 'bg-cyan-500 text-slate-950 dark:bg-cyan-400 dark:text-slate-950 shadow-md shadow-cyan-500/25 border border-cyan-400'
+            ? 'bg-cyan-600 text-slate-950 dark:bg-cyan-400 dark:text-slate-950 shadow-md shadow-cyan-500/25 border border-cyan-700 dark:border-cyan-400'
             : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-dark-800'
         }`}
         aria-current={isActive ? 'page' : undefined}
@@ -160,7 +160,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
               onClick={() => navigate('#/pipeline')}
               className={`hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer border focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none ${
                 isPipelineActive
-                  ? 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-500/40'
+                  ? 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-700 dark:border-cyan-500'
                   : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-dark-800 border-transparent'
               }`}
               title="About Pipeline"
@@ -174,7 +174,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
               onClick={() => navigate('#/help')}
               className={`hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer border focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none ${
                 isHelpActive
-                  ? 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-500/40'
+                  ? 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-700 dark:border-cyan-500'
                   : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-dark-800 border-transparent'
               }`}
               title="How to Use"

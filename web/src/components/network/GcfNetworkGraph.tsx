@@ -914,7 +914,9 @@ export const GcfNetworkGraph: React.FC<{
                     />
                   )}
 
-                  {/* Selected Node Halo */}
+                  {/* Selected Node Halo. Its cyan-500 stroke is 2.32:1 on the light canvas (T162 left it): the node is
+                      also larger (12 against 8), its id is printed above it and its details drawer is open, so the halo is
+                      not the only cue; a stroke written as an attribute has no dark: pair, and card T174 reviews it. */}
                   {isSelected && (
                     <circle
                       cx={node.x}
@@ -1277,7 +1279,7 @@ export const GcfNetworkGraph: React.FC<{
                       onClick={() => setClassFilter(isFiltered ? 'All' : cls)}
                       className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-medium transition-all cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none ${
                         isFiltered
-                          ? 'bg-slate-200 dark:bg-dark-800 border-cyan-500 text-slate-900 dark:text-white shadow-sm'
+                          ? 'bg-slate-200 dark:bg-dark-800 border-cyan-700 dark:border-cyan-500 text-slate-900 dark:text-white shadow-sm'
                           : 'bg-white dark:bg-dark-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-slate-400 dark:hover:border-slate-700'
                       }`}
                       title={`Filter by ${cls}`}

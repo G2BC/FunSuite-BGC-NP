@@ -138,7 +138,7 @@ export const FacetedFilters: React.FC = () => {
             value={minSimilarity}
             onChange={(e) => setMinSimilarity(parseInt(e.target.value, 10))}
             aria-label="Minimum MIBiG hit score percentage"
-            className="w-32 accent-cyan-500 cursor-pointer"
+            className="w-32 accent-cyan-700 dark:accent-cyan-500 cursor-pointer"
           />
           <span className="font-mono text-cyan-700 dark:text-cyan-400 font-bold w-12 text-right">
             {minSimilarity}%

@@ -669,7 +669,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
                   aria-pressed={isViewed}
                   className={`text-left p-4 rounded-2xl border transition-all cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none ${
                     isViewed
-                      ? 'bg-white dark:bg-dark-850 border-cyan-500 shadow-md shadow-cyan-500/10'
+                      ? 'bg-white dark:bg-dark-850 border-cyan-700 dark:border-cyan-500 shadow-md shadow-cyan-500/10'
                       : isPending
                       ? 'bg-slate-50 dark:bg-dark-950/60 border-dashed border-slate-500'
                       : 'bg-white dark:bg-dark-900/80 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'

@@ -196,7 +196,7 @@ export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = (
                 onClick={() => setSelectedIsomerIdx(idx)}
                 className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 ${
                   selectedIsomerIdx === idx
-                    ? 'bg-cyan-500 text-slate-950 font-bold shadow-sm'
+                    ? 'bg-cyan-600 dark:bg-cyan-500 text-slate-950 font-bold shadow-sm'
                     : 'bg-white dark:bg-dark-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-dark-700 border border-slate-200 dark:border-slate-700'
                 }`}
               >
