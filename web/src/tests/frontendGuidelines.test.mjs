@@ -5259,7 +5259,7 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
       { file: 'components/explorer/BgcDataGrid.tsx', match: /Inspect \$\{bgc\.consolidated_id\}`/, uses: 1, why: 'the last cell of a row (`pr-4`, `py-3.5`): the other columns are to its left' },
       { file: 'components/structure/CatalyticDomainTable.tsx', match: /toggle the alternative substrates/, uses: 1, why: 'the last cell of a row (`pr-4`, `py-3`): the other columns are to its left' },
       { file: 'components/network/GcfNetworkGraph.tsx', match: /show details/, uses: 1, why: 'a member button under its family heading, in a list with `px-4 pb-4`: the heading, not the container\'s top edge, is above it' },
-      { file: 'components/structure/AssemblyRibbon.tsx', match: /Module \$\{idx \+ 1\}/, uses: 1, why: 'a module between the Initiation and Termination caps of the chain, which are not focusable: no module touches an edge' },
+      { file: 'components/structure/AssemblyRibbon.tsx', match: /Module \$\{idx \+ 1\}/, uses: 1, why: 'a module between the Initiation and Termination caps of the chain, which are not focusable: none touches an edge at rest, and when the keyboard focus scrolls one to the scroller\'s edge `scroll-m-1.5` (T180) leaves the 6 px that hold its 2 px ring (4 px with the selected offset)' },
     ];
 
     const sourceFiles = () => getAllFiles(webSrcDir, ['.tsx']).filter((f) => !path.relative(webSrcDir, f).startsWith('tests'));
@@ -6329,5 +6329,206 @@ describe('The assembly ribbon and the catalytic domain table share one selected 
     only(componentFindings(ribbon, mutate(table, 'if (e.target !== e.currentTarget) return;', '')), "ignore a key pressed on its Alts button");
     only(componentFindings(ribbon, mutate(table, 'if (shownSelection.current === selectedDomainId) return;', '')), 'skip the mount');
     only(componentFindings(ribbon, mutate(table, "scrollIntoView({ block: 'nearest', inline: 'nearest' })", 'focus()')), 'brings its row into view');
+  });
+});
+
+describe('A tab or module of a strip that scrolls sideways is brought wholly into it by the keyboard focus (T180)', () => {
+  // Chrome treats an element as visible once 32 px of it are inside a scroller and does not scroll it when it takes the focus,
+  // so Tab left a tab of the BGC inspector's strip (`role="tablist"`, `overflow-x-auto`, seven tabs wider than the page up to
+  // 1280 px) 136-240 px beyond the strip's edge: its label cut, and the far side of its ring too. T161 fixed the navbar's
+  // strip and the About references with `onFocus={revealFocused}` (`utils/focusScroll.ts`) and `scroll-m-1.5`; this card gave
+  // the inspector's tabs the same, and so the assembly ribbon's modules (a chain of buttons in an `overflow-x-auto` row: the
+  // third module of BGC_007 and BGC_008 sat 145 px beyond the ribbon's edge at 390 px), and the scan below is what keeps a
+  // strip from missing them again. The scrollers that hold a table or a figure are not strips: a row of a table is wider than
+  // its scroller (the row's outline is drawn inside, T161) and the render sweep found no other control of one cut by its edge.
+  const ts = createRequire(import.meta.url)('typescript');
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+
+  // `overflow-x-auto` and `overflow-auto` scroll sideways; `overflow-y-auto` does not
+  const SIDEWAYS = /(?:^|[\s"'`:])overflow-(?:x-)?(?:auto|scroll)(?=[\s"'`]|$)/;
+  const SCROLL_MARGIN = /(?:^|[\s"'`:])scroll-m-1\.5(?=[\s"'`]|$)/;
+  // a full-window panel (the structure viewer's fullscreen state) keeps its controls inside its own padding: not a strip
+  const FIXED = /(?:^|[\s"'`:])fixed(?=[\s"'`]|$)/;
+  const TABLE_OR_FIGURE = new Set(['table', 'svg', 'canvas']);
+  const SVG_TAGS = new Set(['svg', 'g', 'circle', 'rect', 'path', 'line', 'polyline', 'polygon', 'ellipse', 'text', 'tspan']);
+  const HTML_FOCUSABLE = new Set(['a', 'button', 'input', 'select', 'textarea', 'summary']);
+
+  /**
+   * The strips of `code` and what is wrong with their controls: `{ strips: [{ file, line, controls }], findings: [string] }`.
+   * A strip is a JSX element that scrolls sideways (`overflow-x-auto`, `overflow-auto` ...), is not a `fixed` panel, and is a
+   * `role="tablist"`, a `<nav>`, or holds focusable controls and no `<table>`, `<svg>` or `<canvas>`: a row of tabs, pills or
+   * modules, each as wide as its label, where a table's wide row or a figure is not. Its controls are
+   * the focusable HTML elements (`a`, `button`, `input`, `select`, `textarea`, `summary`, `tabIndex={0}`, `role="tab"`) below it
+   * in the JSX, and those made by a function of the same file that the strip calls (`{renderNavButton(item)}`). Each control
+   * needs `onFocus={revealFocused}` and `scroll-m-1.5`: without them a tab at the edge stays cut when it takes the focus.
+   */
+  function scanStrips(code, file = 'x.tsx') {
+    const sf = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const open = (el) => (ts.isJsxElement(el) ? el.openingElement : el);
+    const isElement = (n) => ts.isJsxElement(n) || ts.isJsxSelfClosingElement(n);
+    const tagOf = (el) => open(el).tagName.getText(sf);
+    const attrOf = (el, name) => {
+      const a = open(el).attributes.properties.find((p) => ts.isJsxAttribute(p) && p.name.getText(sf) === name);
+      return a ? (a.initializer ? a.initializer.getText(sf) : 'true') : undefined;
+    };
+    const focusable = (el) => {
+      const tag = tagOf(el);
+      if (/^[A-Z]/.test(tag) || SVG_TAGS.has(tag)) return false;
+      return HTML_FOCUSABLE.has(tag) || attrOf(el, 'tabIndex') === '{0}' || attrOf(el, 'role') === '"tab"';
+    };
+    // the functions of this file a strip can call to make its controls
+    const functions = new Map();
+    const collect = (n) => {
+      if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer && (ts.isArrowFunction(n.initializer) || ts.isFunctionExpression(n.initializer))) functions.set(n.name.text, n.initializer);
+      if (ts.isFunctionDeclaration(n) && n.name) functions.set(n.name.text, n);
+      ts.forEachChild(n, collect);
+    };
+    collect(sf);
+    const within = (node, test, found = []) => {
+      ts.forEachChild(node, (child) => {
+        if (test(child)) found.push(child);
+        within(child, test, found);
+      });
+      return found;
+    };
+    const strips = [];
+    const findings = [];
+    const visit = (node) => {
+      const cls = isElement(node) ? (attrOf(node, 'className') ?? '') : '';
+      if (isElement(node) && SIDEWAYS.test(cls) && !FIXED.test(cls)) {
+        const controls = new Set(within(node, (n) => isElement(n) && focusable(n)));
+        for (const call of within(node, (n) => ts.isCallExpression(n) && ts.isIdentifier(n.expression))) {
+          const made = functions.get(call.expression.text);
+          if (made) for (const c of within(made, (n) => isElement(n) && focusable(n))) controls.add(c);
+        }
+        const named = attrOf(node, 'role') === '"tablist"' || tagOf(node) === 'nav';
+        const figure = within(node, (n) => isElement(n) && TABLE_OR_FIGURE.has(tagOf(n))).length > 0;
+        if (named || (controls.size > 0 && !figure)) strips.push({ file, line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1, controls: controls.size });
+        else controls.clear();
+        const line = (n) => sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1;
+        for (const c of controls) {
+          if (attrOf(c, 'onFocus') !== '{revealFocused}') findings.push(`${file}:${line(c)} <${tagOf(c)}> of the sideways-scrolling strip at line ${line(node)} has no onFocus={revealFocused}: Tab leaves it cut by the strip's edge`);
+          if (!SCROLL_MARGIN.test(attrOf(c, 'className') ?? '')) findings.push(`${file}:${line(c)} <${tagOf(c)}> of the sideways-scrolling strip at line ${line(node)} has no scroll-m-1.5: the 4 px of ring and offset have no room inside the edge`);
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    return { strips, findings };
+  }
+
+  const sourceFiles = () => getAllFiles(webSrcDir, ['.tsx']).filter((f) => !path.relative(webSrcDir, f).startsWith('tests'));
+  const TAB = 'role="tab"\n        onFocus={revealFocused}\n        className="px-4 scroll-m-1.5"';
+
+  it('reads a strip and its controls (the scan itself)', () => {
+    const strip = (cls, tabs, extra = '') => `${extra}const A = () => <div role="tablist" className="${cls}">{tabs.map((t) => (${tabs}))}</div>;`;
+    // the inspector's shape: a tablist that scrolls, a map of tabs
+    assert.deepStrictEqual(scanStrips(strip('flex overflow-x-auto', `<button type="button" ${TAB}>x</button>`)).findings, []);
+    // each of the two missing parts is named on its own
+    const noHandler = scanStrips(strip('flex overflow-x-auto', '<button type="button" role="tab" className="px-4 scroll-m-1.5">x</button>')).findings;
+    assert.strictEqual(noHandler.length, 1);
+    assert.match(noHandler[0], /no onFocus=\{revealFocused\}/);
+    const noMargin = scanStrips(strip('flex overflow-x-auto', '<button type="button" role="tab" onFocus={revealFocused} className="px-4">x</button>')).findings;
+    assert.strictEqual(noMargin.length, 1);
+    assert.match(noMargin[0], /no scroll-m-1\.5/);
+    // another handler is no reveal, and a margin that is not the 6 px of T161 is not the room
+    assert.strictEqual(scanStrips(strip('flex overflow-x-auto', '<button type="button" role="tab" onFocus={() => undefined} className="scroll-m-1.5">x</button>')).findings.length, 1);
+    assert.strictEqual(scanStrips(strip('flex overflow-x-auto', '<button type="button" role="tab" onFocus={revealFocused} className="scroll-m-1">x</button>')).findings.length, 1);
+    // `overflow-auto` scrolls sideways too; a conditional class string is read; `tabIndex={0}` and `role="tab"` make a control of a div
+    assert.strictEqual(scanStrips(strip('flex overflow-auto', '<div role="tab" className="p-2">x</div>')).findings.length, 2);
+    assert.strictEqual(scanStrips('const A = () => <nav className={`flex ${wide ? \'overflow-x-auto\' : \'\'}`}><a href="/x">x</a></nav>;').findings.length, 2);
+    // the ribbon's shape: no role, no <nav>, a plain scroller holding a chain of focusable boxes
+    const RIBBON = (box) => `const A = () => <div className="overflow-x-auto pb-3 pt-1"><div className="flex min-w-max">{modules.map((m) => ${box})}</div></div>;`;
+    assert.deepStrictEqual(scanStrips(RIBBON('<div role="button" tabIndex={0} onFocus={revealFocused} className="scroll-m-1.5 p-3">x</div>')).findings, []);
+    assert.strictEqual(scanStrips(RIBBON('<div role="button" tabIndex={0} className="p-3">x</div>')).findings.length, 2);
+    assert.deepStrictEqual(scanStrips(RIBBON('<div role="button" tabIndex={0} className="p-3">x</div>')).strips.map((s) => s.controls), [1]);
+    // a plain box in that chain (a module with no domain record) is no control; a scroller with none is no strip
+    assert.deepStrictEqual(scanStrips(RIBBON('<div className="p-3">x</div>')), { strips: [], findings: [] });
+    // a scroller that holds a table or a figure is not a strip even when it holds a control, nor is a fixed full-window panel
+    assert.deepStrictEqual(scanStrips('const A = () => <div className="overflow-x-auto"><table><tbody><tr><td><button type="button">x</button></td></tr></tbody></table></div>;'), { strips: [], findings: [] });
+    assert.deepStrictEqual(scanStrips('const A = () => <div className="overflow-x-auto"><svg><g /></svg><button type="button">x</button></div>;'), { strips: [], findings: [] });
+    assert.deepStrictEqual(scanStrips('const A = () => <div className={`rounded ${full ? \'fixed inset-4 overflow-auto p-8\' : \'p-6\'}`}><button type="button">x</button></div>;'), { strips: [], findings: [] });
+    // a strip that does not scroll sideways, one that only scrolls down, a table's scroller and a component are not read
+    assert.deepStrictEqual(scanStrips(strip('flex flex-wrap', '<button type="button" role="tab">x</button>')), { strips: [], findings: [] });
+    assert.deepStrictEqual(scanStrips(strip('flex overflow-y-auto', '<button type="button" role="tab">x</button>')).strips, []);
+    assert.deepStrictEqual(scanStrips('const A = () => <div className="overflow-x-auto"><table><tbody><tr><td><a href="/x">x</a></td></tr></tbody></table></div>;').strips, []);
+    assert.deepStrictEqual(scanStrips(strip('flex overflow-x-auto', '<Tab role="tab">x</Tab>')).findings, []);
+    // the navbar's shape: the strip calls a function of the file that makes the buttons
+    const NAV = (button) => `const render = (item) => ${button};\nconst A = () => <nav className="flex overflow-x-auto">{render(home)}{items.map((i) => render(i))}</nav>;`;
+    assert.deepStrictEqual(scanStrips(NAV('<button type="button" onFocus={revealFocused} className="scroll-m-1.5">x</button>')).findings, []);
+    assert.deepStrictEqual(scanStrips(NAV('<button type="button" onFocus={revealFocused} className="scroll-m-1.5">x</button>')).strips.map((s) => s.controls), [1]);
+    assert.strictEqual(scanStrips(NAV('<button type="button" className="scroll-m-1.5">x</button>')).findings.length, 1);
+    // the finding names the line
+    assert.match(scanStrips(`const x = 1;\n${strip('flex overflow-x-auto', '<button type="button" role="tab">x</button>')}`).findings[0], /^x\.tsx:2 <button>/);
+  });
+
+  it('gives every control of every sideways-scrolling strip of the app the reveal and its margin (every file)', () => {
+    const strips = [];
+    const findings = [];
+    for (const file of sourceFiles()) {
+      const found = scanStrips(fs.readFileSync(file, 'utf-8'), path.relative(webSrcDir, file));
+      strips.push(...found.strips);
+      findings.push(...found.findings);
+    }
+    assert.deepStrictEqual(findings, [], 'a tab or pill at the edge of a strip that scrolls sideways stays cut when it takes the keyboard focus (T180): onFocus={revealFocused} and scroll-m-1.5');
+    // the scan is not vacuous: the three strips of the app are read, each with a control (the navbar's through its render function)
+    for (const file of ['pages/VisualizerPage.tsx', 'components/layout/Navbar.tsx', 'components/structure/AssemblyRibbon.tsx']) {
+      assert.ok(strips.some((s) => s.file === file && s.controls >= 1), `${file}: its strip is read and holds a control`);
+    }
+  });
+
+  it('keeps the inspector\'s tab with its inset ring, its outline inside and its reveal', () => {
+    const page = read('pages/VisualizerPage.tsx');
+    assert.match(page, /import \{ revealFocused \} from '\.\.\/utils\/focusScroll';/);
+    const tab = /<button\s+type="button"\s+role="tab"[\s\S]*?className=\{`([^`]*)`/.exec(page);
+    assert.ok(tab, 'the inspector\'s tab button');
+    assert.match(tab[0], /onFocus=\{revealFocused\}/);
+    assert.match(tab[1], /\bscroll-m-1\.5\b/);
+    // the strip has no padding: the ring stays inside the tab (T161), and the room the margin leaves is the strip's own
+    assert.match(tab[1], /focus-visible:ring-inset/);
+    assert.match(tab[1], /focus-visible:-outline-offset-2/);
+    assert.match(page, /role="tablist"\s+aria-label="BGC inspection tabs"\s+className="[^"]*\boverflow-x-auto\b/);
+    // the helper moves the scroll position on a keyboard focus only: a click focuses the tab too, and must not move the strip
+    const util = read('utils/focusScroll.ts');
+    assert.match(util, /if \(el\.matches\(':focus-visible'\)\) el\.scrollIntoView\(\{ block: 'nearest', inline: 'nearest' \}\)/);
+  });
+
+  it('keeps the ribbon\'s module a button with its reveal, and the structure viewer\'s fullscreen panel out of the scan', () => {
+    const ribbon = read('components/structure/AssemblyRibbon.tsx');
+    assert.match(ribbon, /import \{ revealFocused \} from '\.\.\/\.\.\/utils\/focusScroll';/);
+    const module = /role="button"\s+tabIndex=\{0\}[\s\S]*?className=\{`([^`]*)`/.exec(ribbon);
+    assert.ok(module, 'the module button');
+    assert.match(module[0], /onFocus=\{revealFocused\}/);
+    assert.match(module[1], /\bscroll-m-1\.5\b/);
+    // the ring stays outside the box (2 px, 4 px with the selected offset): the 6 px margin is its room inside the scroller's edge
+    assert.match(module[1], /focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400/);
+    assert.match(ribbon, /<div ref=\{scrollerRef\} className="overflow-x-auto pb-3 pt-1">/);
+    const viewer = read('components/structure/ChemicalStructureViewer.tsx');
+    assert.match(viewer, /'fixed inset-4 z-50 overflow-auto p-8/);
+    assert.deepStrictEqual(scanStrips(viewer, 'components/structure/ChemicalStructureViewer.tsx'), { strips: [], findings: [] });
+  });
+
+  it('fails when a strip loses its reveal or its margin (the scan, run over mutated sources)', () => {
+    const mutate = (source, from, to) => {
+      assert.ok(source.includes(from), `mutation anchor missing: ${from}`);
+      return source.replace(from, to);
+    };
+    const only = (findings, text) => assert.ok(findings.length === 1 && findings[0].includes(text), `expected one finding about "${text}", got ${JSON.stringify(findings)}`);
+    const page = read('pages/VisualizerPage.tsx');
+    const navbar = read('components/layout/Navbar.tsx');
+    const ribbon = read('components/structure/AssemblyRibbon.tsx');
+    assert.deepStrictEqual(scanStrips(page, 'pages/VisualizerPage.tsx').findings, []);
+    assert.deepStrictEqual(scanStrips(navbar, 'components/layout/Navbar.tsx').findings, []);
+    assert.deepStrictEqual(scanStrips(ribbon, 'components/structure/AssemblyRibbon.tsx').findings, []);
+    only(scanStrips(mutate(page, '              onFocus={revealFocused}\n', ''), 'pages/VisualizerPage.tsx').findings, 'no onFocus={revealFocused}');
+    only(scanStrips(mutate(page, 'onFocus={revealFocused}', 'onFocus={() => undefined}'), 'pages/VisualizerPage.tsx').findings, 'no onFocus={revealFocused}');
+    only(scanStrips(mutate(page, ' scroll-m-1.5', ''), 'pages/VisualizerPage.tsx').findings, 'no scroll-m-1.5');
+    only(scanStrips(mutate(navbar, '        onFocus={revealFocused}\n', ''), 'components/layout/Navbar.tsx').findings, 'no onFocus={revealFocused}');
+    only(scanStrips(mutate(navbar, ' scroll-m-1.5', ''), 'components/layout/Navbar.tsx').findings, 'no scroll-m-1.5');
+    only(scanStrips(mutate(ribbon, '                  onFocus={revealFocused}\n', ''), 'components/structure/AssemblyRibbon.tsx').findings, 'no onFocus={revealFocused}');
+    only(scanStrips(mutate(ribbon, ' scroll-m-1.5', ''), 'components/structure/AssemblyRibbon.tsx').findings, 'no scroll-m-1.5');
+    // a new strip of tabs that scrolls sideways and has neither is caught wherever it is
+    const NEW = 'const B = () => <div role="tablist" className="flex gap-2 overflow-x-auto">{tabs.map((t) => <button type="button" role="tab" key={t}>{t}</button>)}</div>;';
+    assert.strictEqual(scanStrips(`${page}\n${NEW}`, 'pages/VisualizerPage.tsx').findings.length, 2);
   });
 });

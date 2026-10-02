@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { ArrowRight, Dna, Layers, Zap } from 'lucide-react';
 import { ADomainFeature } from '../../types/bgc';
+import { revealFocused } from '../../utils/focusScroll';
 
 // Both selection props are required (T175): the page owns the one selected domain and shares it with the domain table, so a
 // caller that forgets them fails the type check instead of drawing modules that look clickable and do nothing.
@@ -130,13 +131,14 @@ export const AssemblyRibbon: React.FC<AssemblyRibbonProps> = ({
                   aria-label={`Module ${idx + 1}: ${domain.domain_type} domain, monomer ${monomer}`}
                   aria-current={isSelected ? 'true' : undefined}
                   onClick={select}
+                  onFocus={revealFocused}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
                       select();
                     }
                   }}
-                  className={`group relative flex flex-col items-center p-3 rounded-xl border transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 ${
+                  className={`group relative flex flex-col items-center p-3 rounded-xl border transition-all scroll-m-1.5 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 ${
                     isSelected
                       ? 'bg-cyan-50 dark:bg-cyan-950/80 border-cyan-700 dark:border-cyan-500 shadow-md ring-2 ring-cyan-400/40 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900'
                       : 'bg-white dark:bg-dark-950/70 border-slate-200 dark:border-slate-800 hover:border-cyan-400 dark:hover:border-cyan-600 hover:bg-slate-50 dark:hover:bg-dark-900'
