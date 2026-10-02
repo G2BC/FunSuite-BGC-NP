@@ -3,6 +3,8 @@
 // (capturing the figure's styles in the light theme) is checked by rendering; here the colours the exporter writes,
 // the string pass over the serialized file and the header's line breaks are checked without a browser. The fixture
 // colours are the real `dark:fill-*` tokens of the figures that mount an ExportButton, read from their sources.
+// T177 adds where the figure sits on the sheet: `fitFigureOnSheet` is checked against a brute-force oracle, and the
+// builder's use of it (and `drawnTextExtent`'s rules, which need a browser to run) by scanning `exportUtils.ts`.
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -13,14 +15,18 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   HEADER_GAP,
   ON_SHAPE_ATTRIBUTE,
+  EDGE_CLEARANCE,
   contrastOnSheet,
+  fitFigureOnSheet,
   isTintedSurface,
   layoutHeader,
   legibleOnSheet,
   legibleTextOnSheet,
+  mergeExtents,
   minimumContrast,
   onSheet,
   parseCssColor,
+  projectedXExtent,
   wrapText,
 } from '../utils/exportSheet.ts';
 
@@ -303,5 +309,216 @@ describe('the sheet\'s header wraps a long title and keeps the tag clear of it (
     assert.match(code, /header\.titleLines\.forEach/);
     assert.match(code, /header\.subtitleLines\.forEach/);
     assert.match(code, /header\.tagOnOwnLine/);
+  });
+});
+
+describe('fitFigureOnSheet sizes the sheet from what the figure draws, not from its box (T177)', () => {
+  const PADDING = 48;
+  const MIN = 1200;
+  const SLACK = PADDING - EDGE_CLEARANCE; // how far past the padded area a drawing may lie before it is too close to the edge
+  const fit = (boxWidth, drawn, minContentWidth = MIN, padding = PADDING) => fitFigureOnSheet({ boxWidth, minContentWidth, padding, drawn });
+  // what the sheet was before T177: the box alone sized it, and the figure always sat on the padding
+  const before = (boxWidth, minContentWidth = MIN, padding = PADDING) => {
+    const contentWidth = Math.max(boxWidth, minContentWidth);
+    return { shift: 0, contentWidth, sheetWidth: contentWidth + padding * 2 };
+  };
+
+  it('moves the radar right by the part of its label left of the box (measured on the real figures)', () => {
+    // BioactivityRadar: a 280 px box whose text spans -50.61 .. 302.29 (rendered, light and dark page)
+    const radar = fit(280, { min: -50.61, max: 302.29 });
+    assert.deepStrictEqual(radar, { shift: 51, contentWidth: 1200, sheetWidth: 1296 });
+    assert.ok(PADDING + radar.shift - 50.61 >= PADDING, 'the label lands on the padding: it began 2.6 px left of the sheet edge');
+    // GenomeBioactivityRadar: a 260 px box, text -49.2 .. 280.88
+    assert.deepStrictEqual(fit(260, { min: -49.2, max: 280.88 }), { shift: 50, contentWidth: 1200, sheetWidth: 1296 });
+  });
+
+  it('leaves a figure that fits exactly as it was: the measured text extents of the nine figures and of the Track\'s view states', () => {
+    // [box width, text min, text max] as rendered on the demo sample at 1280 px: the Track, the synteny figure, the
+    // three dashboard figures, the scatter, the GCF network ...
+    for (const [box, min, max] of [
+      [980, 12, 945.44],
+      [640, 28.59, 624],
+      [260, 88.2, 171.8],
+      [448, 11.81, 425.69],
+      [500, 26, 352.7],
+      [500, 0.61, 481.1],
+      [500, -0.52, 481.1], // the same scatter at a 390 px window: an em box, not ink
+      [1100, 422.48, 771.77],
+      // ... and Track view states whose ruler's first and last labels stick out of the canvas without reaching the sheet's edge
+      [980, -12.64, 991.57], // BGC_001 default view
+      [980, -30.22, 1008.82], // BGC_001 zoomed in once: 17.8 px from the sheet's edge
+      [980, -33.31, 975.05], // BGC_003 zoomed in four times: the widest overhang short of the edge's clearance
+      [980, 12, 1035.77], // BGC_007 zoomed in six times: 56 px right of the canvas, inside the 1200 px minimum
+    ]) {
+      assert.deepStrictEqual(fit(box, { min, max }), before(box), `box ${box}, text ${min}..${max}`);
+    }
+  });
+
+  it('moves the one Track view state whose label the sheet cuts, and only that one', () => {
+    // BGC_009 zoomed in six times: "AFUA_6G13900" spans -66.61 .. (it was cut 18.6 px left of the sheet on the base build)
+    assert.deepStrictEqual(fit(980, { min: -66.61, max: 972.21 }), { shift: 67, contentWidth: 1200, sheetWidth: 1296 });
+  });
+
+  it('is the old sheet when the drawing is unknown or has no finite extent', () => {
+    for (const drawn of [null, { min: Number.NaN, max: 10 }, { min: 0, max: Number.POSITIVE_INFINITY }, { min: Number.NEGATIVE_INFINITY, max: 5 }]) {
+      assert.deepStrictEqual(fit(280, drawn), before(280));
+    }
+  });
+
+  it('widens the sheet only when the area between the paddings cannot hold the shifted figure and its right overhang', () => {
+    // a 1500 px figure with a label 60 px right of its box and 40 px left of it: shifted by 40, 1600 px of content
+    assert.deepStrictEqual(fit(1500, { min: -40, max: 1560 }), { shift: 40, contentWidth: 1600, sheetWidth: 1696 });
+    // a label right of a narrow box stays inside the 1200 px minimum: the width does not change
+    assert.strictEqual(fit(280, { min: 20, max: 700 }).contentWidth, 1200);
+    // the shifted box itself (a background rectangle) must still end inside the content area
+    assert.strictEqual(fit(1195, { min: -40, max: 1100 }).contentWidth, 1200, 'shifted 40 px, its right edge is 13 px from the sheet\'s edge: held');
+    assert.strictEqual(fit(1195, { min: -45, max: 1100 }).contentWidth, 1240, 'shifted 45 px, it would be 8 px from the edge: widened');
+  });
+
+  it('is the minimum change: it starts one pixel past the clearance, in whole pixels rounded up', () => {
+    assert.strictEqual(fit(280, { min: -SLACK, max: 100 }).shift, 0, 'EDGE_CLEARANCE px from the sheet\'s edge is not too close');
+    assert.strictEqual(fit(280, { min: -SLACK - 0.01, max: 100 }).shift, SLACK + 1);
+    assert.strictEqual(fit(280, { min: -50.01, max: 100 }).shift, 51);
+    assert.strictEqual(fit(280, { min: -51, max: 100 }).shift, 51);
+    assert.strictEqual(fit(1200, { min: 0, max: 1200 + SLACK }).contentWidth, 1200);
+    assert.strictEqual(fit(1200, { min: 0, max: 1200 + SLACK + 0.01 }).contentWidth, 1237);
+  });
+
+  it('brute force: nothing drawn is ever outside the sheet, nothing the sheet holds ever moves, nothing moves twice', () => {
+    // mulberry32: a fixed seed, so a failure reproduces
+    let seed = 20261002;
+    const random = () => {
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const between = (lo, hi) => lo + (hi - lo) * random();
+    let moved = 0;
+    let widened = 0;
+    let unchanged = 0;
+    for (let i = 0; i < 20000; i += 1) {
+      const boxWidth = between(20, 3000);
+      const minContentWidth = random() < 0.5 ? MIN : between(0, 400);
+      const padding = random() < 0.7 ? PADDING : between(EDGE_CLEARANCE, 120);
+      const slack = padding - EDGE_CLEARANCE;
+      // a drawing: sometimes inside the box, sometimes far out on either side
+      const min = random() < 0.4 ? between(0, boxWidth) : between(-600, boxWidth);
+      const max = random() < 0.4 ? between(min, boxWidth) : between(min, boxWidth + 600);
+      const got = fit(boxWidth, { min, max }, minContentWidth, padding);
+      const place = (x) => padding + got.shift + x; // a figure x on the sheet
+      const base = Math.max(boxWidth, minContentWidth);
+
+      assert.ok(Number.isInteger(got.shift) && got.shift >= 0, `shift ${got.shift}`);
+      assert.strictEqual(got.sheetWidth, got.contentWidth + padding * 2);
+      assert.ok(got.contentWidth >= base);
+      // 1. nothing drawn is outside the sheet: every point of the drawing and the box keeps EDGE_CLEARANCE from both edges
+      for (const x of [min, max, (min + max) / 2, 0, boxWidth]) {
+        assert.ok(place(x) >= EDGE_CLEARANCE - 1e-9, `x ${x} is ${place(x)} from the left edge`);
+        assert.ok(place(x) <= got.sheetWidth - EDGE_CLEARANCE + 1e-9, `x ${x} at ${place(x)} of ${got.sheetWidth}`);
+      }
+      // 2. a drawing the sheet already holds (EDGE_CLEARANCE or more from both edges, the box in its place) is the sheet it always was
+      const held = min >= -slack && max <= base + slack;
+      if (held) {
+        assert.deepStrictEqual(got, before(boxWidth, minContentWidth, padding));
+        unchanged += 1;
+      } else {
+        moved += got.shift > 0 ? 1 : 0;
+        widened += got.contentWidth > base ? 1 : 0;
+      }
+      // 3. minimal: the shift is exactly the overhang on the left once it is too close to the edge, and zero before
+      assert.strictEqual(got.shift, min < -slack ? Math.ceil(-min) : 0);
+      // 4. a moved figure's drawing lands on the padding; a widened sheet's right end lands on it too
+      if (got.shift > 0) assert.ok(place(min) >= padding - 1e-9, 'a moved drawing lands on the padding');
+      if (got.contentWidth > base) assert.ok(Math.abs(place(Math.max(max, boxWidth)) - (got.sheetWidth - padding)) < 1, 'a widened sheet ends on the padding');
+      // 5. idempotent: the figure as placed (drawing shifted by `shift`) needs no further move
+      assert.strictEqual(fit(boxWidth, { min: min + got.shift, max: max + got.shift }, minContentWidth, padding).shift, 0, 'a second fit does not move it again');
+    }
+    // the generator reached every branch (a vacuous oracle would pass anything)
+    assert.ok(unchanged > 1000 && moved > 1000 && widened > 100, `unchanged ${unchanged}, moved ${moved}, widened ${widened}`);
+  });
+
+  it('is monotone: a drawing that reaches further left never moves the figure less, one that reaches further right never makes the sheet narrower', () => {
+    for (let box = 50; box <= 2500; box += 275) {
+      let lastShift = 0;
+      for (let out = 0; out <= 400; out += 7) {
+        const shift = fit(box, { min: -out, max: box }).shift;
+        assert.ok(shift >= lastShift, `box ${box}, ${out} px left of it`);
+        lastShift = shift;
+      }
+      let lastWidth = 0;
+      for (let out = 0; out <= 3000; out += 37) {
+        const width = fit(box, { min: 0, max: box + out }).sheetWidth;
+        assert.ok(width >= lastWidth, `box ${box}, ${out} px right of it`);
+        lastWidth = width;
+      }
+    }
+  });
+});
+
+describe('projectedXExtent and mergeExtents turn text boxes into one x range (T177)', () => {
+  const box = { x: 10, y: 20, width: 100, height: 14 };
+  const identity = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
+
+  it('applies a translation and a scale to the box', () => {
+    assert.deepStrictEqual(projectedXExtent(box, identity), { min: 10, max: 110 });
+    assert.deepStrictEqual(projectedXExtent(box, { ...identity, e: -60 }), { min: -50, max: 50 });
+    assert.deepStrictEqual(projectedXExtent(box, { ...identity, a: 2, e: 5 }), { min: 25, max: 225 });
+  });
+
+  it('takes all four corners, so a rotated text and a mirrored axis count', () => {
+    // rotate(-90): x' = y, y' = -x: the text's height becomes its x range (the scatter's y-axis title)
+    const rotated = projectedXExtent(box, { a: 0, b: -1, c: 1, d: 0, e: 0, f: 0 });
+    assert.deepStrictEqual(rotated, { min: 20, max: 34 });
+    // a negative scale puts the box's right edge on the left
+    assert.deepStrictEqual(projectedXExtent(box, { ...identity, a: -1, e: 0 }), { min: -110, max: -10 });
+    // 45 degrees: the diagonal is wider than the box
+    const c = Math.SQRT1_2;
+    const slanted = projectedXExtent(box, { a: c, b: c, c: -c, d: c, e: 0, f: 0 });
+    assert.ok(slanted.max - slanted.min > 100 * c);
+  });
+
+  it('merges ranges, and starts from nothing', () => {
+    assert.deepStrictEqual(mergeExtents(null, { min: 3, max: 4 }), { min: 3, max: 4 });
+    assert.deepStrictEqual(mergeExtents({ min: 3, max: 4 }, { min: -2, max: 3.5 }), { min: -2, max: 4 });
+    assert.deepStrictEqual(mergeExtents({ min: -5, max: 40 }, { min: 0, max: 10 }), { min: -5, max: 40 });
+  });
+});
+
+describe('the builder places the figure from what it draws, and measures only what the page shows (T177)', () => {
+  const code = src('utils/exportUtils.ts');
+  const measure = code.slice(code.indexOf('export function drawnTextExtent'), code.indexOf('/** A copy of the live figure carrying'));
+
+  it('sizes the sheet and shifts the body from fitFigureOnSheet, with the same padding and minimum width as before', () => {
+    assert.match(code, /const padX = 48;/);
+    assert.match(code, /const MIN_WIDTH = 1200;/);
+    assert.match(code, /fitFigureOnSheet\(\{ boxWidth: rawW, minContentWidth: MIN_WIDTH, padding: padX, drawn: drawnTextExtent\(svgElement\) \}\)/);
+    assert.match(code, /const totalWidth = fit\.sheetWidth;/);
+    assert.match(code, /bodyGroup\.setAttribute\('transform', `translate\(\$\{padX \+ fit\.shift\}, \$\{contentStartY\}\)`\)/);
+    assert.doesNotMatch(code, /Math\.max\(rawW, MIN_WIDTH\)/, 'the box no longer sizes the sheet by itself');
+  });
+
+  it('measures the live figure in its user units, from text only, and writes nothing on it', () => {
+    assert.ok(measure.length > 200, 'drawnTextExtent is found');
+    assert.match(measure, /getScreenCTM\(\)/);
+    assert.match(measure, /toFigure\.multiply\(m\)/, 'the text box is taken to the root figure\'s user space');
+    assert.match(measure, /querySelectorAll<SVGTextContentElement>\('text'\)/, 'only texts are measured: a zoomed track\'s gene arrows spill far past its canvas');
+    assert.doesNotMatch(measure, /querySelectorAll\([^)]*(?:rect|path|circle|polygon|line)/, 'no mark widens the sheet');
+    assert.doesNotMatch(measure, /\.setAttribute\(|\.removeAttribute\(|\.classList\.|\.style\./, 'reading only: the live figure gets no attribute, class or style');
+  });
+
+  it('leaves out what the page does not draw: no display, hidden, opacity 0, a clip path, an unpainted container, a clipping viewport', () => {
+    assert.match(measure, /overflowX !== 'visible'\) return null/, 'a figure whose own viewport clips draws nothing outside its box');
+    assert.match(measure, /visibility === 'hidden'/);
+    assert.match(measure, /style\.display === 'none'/);
+    assert.match(measure, /style\.opacity === '0'/);
+    assert.match(measure, /style\.clipPath !== 'none'/, 'Track 3\'s bars are clipped to the data area and the export keeps the clip');
+    assert.match(measure, /text\.closest\(UNPAINTED_CONTAINERS\)/);
+  });
+
+  it('is the one place the sheet width comes from: the PNG export goes through the same builder', () => {
+    assert.strictEqual((code.match(/buildPublicationSvgDocument\(svgElement, options\)/g) ?? []).length, 2, 'SVG and PNG');
+    assert.strictEqual((code.match(/export function drawnTextExtent\(live: SVGSVGElement\)/g) ?? []).length, 1, 'defined once');
+    assert.strictEqual((code.match(/drawn: drawnTextExtent\(svgElement\)/g) ?? []).length, 1, 'called once, by the builder');
   });
 });

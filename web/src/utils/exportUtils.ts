@@ -15,14 +15,27 @@
  *     producer chose against that shape; every other text is checked against the white sheet by
  *     legibleTextOnSheet() (utils/exportSheet.ts, pure and unit-tested) when the file is serialized.
  *
- * 4.  buildPublicationSvgDocument() — composes a fixed-width SVG with title, tag, subtitle, watermark, defs
+ * 4.  drawnTextExtent()      — the x range of the text the live figure draws, which an `overflow-visible` SVG
+ *     (the radars' axis labels) can place outside its own box; fitFigureOnSheet() (utils/exportSheet.ts, pure and
+ *     unit-tested, T177) turns it into where the figure sits on the sheet and how wide the sheet is, so the
+ *     sheet's edge does not cut a label.
+ *
+ * 5.  buildPublicationSvgDocument() — composes a fixed-width SVG with title, tag, subtitle, watermark, defs
  *     (gradients, clipPaths), content, and a properly-spaced legend grid.
  *
- * 5.  exportSvg / exportPng — top-level entry points called by ExportButton.
+ * 6.  exportSvg / exportPng — top-level entry points called by ExportButton.
  */
 
-import { ON_SHAPE_ATTRIBUTE, isTintedSurface, layoutHeader, legibleTextOnSheet } from './exportSheet.ts';
-import type { HeaderRole } from './exportSheet.ts';
+import {
+  ON_SHAPE_ATTRIBUTE,
+  fitFigureOnSheet,
+  isTintedSurface,
+  layoutHeader,
+  legibleTextOnSheet,
+  mergeExtents,
+  projectedXExtent,
+} from './exportSheet.ts';
+import type { Extent, HeaderRole } from './exportSheet.ts';
 
 export interface LegendItem {
   label: string;
@@ -172,6 +185,49 @@ function markTextsOnShapes(live: SVGSVGElement, copy: SVGSVGElement): void {
   copy.querySelectorAll('text').forEach((text) => text.removeAttribute('class'));
 }
 
+/**
+ * The x range, in the live figure's own user units (the units its children are drawn in, which the sheet keeps),
+ * of the text it draws, or null when it draws none or its viewport clips (then nothing lies outside the box).
+ *
+ * Only text counts (T177). A text is information: cut by the sheet's edge it is lost (the radars' "Immunosuppressive
+ * (41%)" is drawn 50 px left of its 280 px box by an `overflow-visible` SVG). A mark outside the box is the figure's
+ * own spill and stays as it is: a Track zoomed in three times draws gene arrows from x = -433 to 1336 on a 980-unit
+ * canvas (card T178 is to clip them), and `getBBox` of the whole figure, which ignores clip paths, reads -449..1461 there and
+ * -1735..2791 after six zooms. The sheet has always cut that spill at its edge, so sizing it from the marks would make
+ * the export 2000 to 4600 px wide instead of 1296. For the same reason a text that is not drawn is left out: one
+ * under `display: none`, `visibility: hidden`, `opacity: 0` or a clip path (Track 3's bars are clipped to its data
+ * area, and the export copies the clip path, so they stay clipped).
+ *
+ * A mark's stroke or glow (the track's 6 px drop-shadow on the selected gene reaches about 18 px) is not measured
+ * either: it belongs to a mark, and inside the box it lies in the sheet's 48 px padding.
+ */
+export function drawnTextExtent(live: SVGSVGElement): Extent | null {
+  const root = live.getScreenCTM();
+  if (!root || getComputedStyle(live).overflowX !== 'visible') return null;
+  const toFigure = root.inverse();
+  const isDrawn = (text: Element): boolean => {
+    if (getComputedStyle(text).visibility === 'hidden') return false;
+    for (let node: Element | null = text; node && node !== live; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (style.display === 'none' || style.opacity === '0' || style.clipPath !== 'none') return false;
+    }
+    return true;
+  };
+  let extent: Extent | null = null;
+  for (const text of Array.from(live.querySelectorAll<SVGTextContentElement>('text'))) {
+    if (text.closest(UNPAINTED_CONTAINERS) || !isDrawn(text)) continue;
+    try {
+      const m = text.getScreenCTM();
+      const box = text.getBBox();
+      if (!m || (box.width === 0 && box.height === 0)) continue;
+      extent = mergeExtents(extent, projectedXExtent(box, toFigure.multiply(m)));
+    } catch {
+      // a text that has no box (detached, not rendered) draws nothing
+    }
+  }
+  return extent;
+}
+
 /** A copy of the live figure carrying its light-theme styles inline and the on-shape marks. */
 function lightThemeClone(live: SVGSVGElement): SVGSVGElement {
   const copy = live.cloneNode(true) as SVGSVGElement;
@@ -253,8 +309,9 @@ export function buildPublicationSvgDocument(
   const padTop = 32;
   const padBottom = 32;
   const MIN_WIDTH = 1200;
-  const contentW = Math.max(rawW, MIN_WIDTH);
-  const totalWidth = contentW + padX * 2;
+  // The sheet is sized from what the figure draws, not from its box (T177): the radars' axis labels lie outside it.
+  const fit = fitFigureOnSheet({ boxWidth: rawW, minContentWidth: MIN_WIDTH, padding: padX, drawn: drawnTextExtent(svgElement) });
+  const totalWidth = fit.sheetWidth;
 
   // --- Header: the title and the subtitle wrap to the sheet; a title too long to share its line with
   // the tag leaves the tag a line of its own (T165: it used to run under the tag) ---
@@ -385,7 +442,7 @@ export function buildPublicationSvgDocument(
   copyDefs(clonedInner, doc);
 
   const bodyGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-  bodyGroup.setAttribute('transform', `translate(${padX}, ${contentStartY})`);
+  bodyGroup.setAttribute('transform', `translate(${padX + fit.shift}, ${contentStartY})`);
 
   // Move all children (skip <defs> since we already copied them)
   Array.from(clonedInner.children).forEach((child) => {

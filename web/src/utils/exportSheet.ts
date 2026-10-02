@@ -1,6 +1,7 @@
 /**
- * The pure half of the figure exporter (`exportUtils.ts`, T165): what the white export sheet needs of a text
- * colour, and where the lines of the sheet's header go. Nothing here touches the DOM, so `node:test` runs it.
+ * The pure half of the figure exporter (`exportUtils.ts`, T165, T177): what the white export sheet needs of a text
+ * colour, where the lines of the sheet's header go, and where the figure sits on the sheet and how wide the sheet is
+ * (`fitFigureOnSheet`). Nothing here touches the DOM, so `node:test` runs it.
  *
  * The exporter captures a figure's styles in the LIGHT theme (so a `dark:fill-slate-200` label is the slate it
  * is on a light page) and then makes sure no text is lighter than the sheet allows: a fill that fails WCAG 2.x
@@ -223,4 +224,92 @@ export function layoutHeader(
     titleLines.length > 0 && measure(titleLines[0], 'title') + HEADER_GAP + measure(tag, 'tag') > width;
   const subtitleLines = subtitle ? wrapText(subtitle, width, (s) => measure(s, 'subtitle')) : [];
   return { titleLines, tagOnOwnLine, subtitleLines };
+}
+
+// ---------------------------------------------------------------------------
+// Where the figure sits on the sheet (T177)
+// ---------------------------------------------------------------------------
+
+/** A closed range along one axis, in the figure's own user units. */
+export interface Extent {
+  min: number;
+  max: number;
+}
+
+/** The six numbers of an SVG / DOM matrix: x' = a x + c y + e, y' = b x + d y + f. */
+export interface Matrix {
+  a: number;
+  b: number;
+  c: number;
+  d: number;
+  e: number;
+  f: number;
+}
+
+/**
+ * The least clear space (px) the sheet keeps between what a figure draws and its own edge: one em of the 12.33 px
+ * text. A text that comes closer than that to the edge is cut or nearly cut and moves the figure; one that stays
+ * farther from it is left where it is, so a figure the sheet already holds is placed exactly as it always was. That
+ * matters because the sheet has 48 px of padding that a label can lie in without harm: 32 of the 54 view states of the
+ * Track measured (9 BGCs of the demo sample x 6 zoom levels) draw a text outside the canvas, up to 67 px left and 56 px
+ * right of it (the first and last ruler labels are centred on ticks at the edge, the locus tags of a cut arrow with it),
+ * and only one of them, BGC_009 zoomed in six times at -66.6 px, reaches the sheet's edge. `getBBox` returns a text's em
+ * box, which is taller than its glyphs and rounds with the scale the page draws the figure at (the Chemical-space
+ * scatter's rotated y-axis title measures x = +0.61 at a 1280 px window and -0.52 at 390 px), and 12 px keeps such
+ * noise from moving anything.
+ */
+export const EDGE_CLEARANCE = 12;
+
+/** The x range covered by the box `[x, x + width] x [y, y + height]` of an element once `m` is applied (all four corners, so a rotated text counts). */
+export function projectedXExtent(box: { x: number; y: number; width: number; height: number }, m: Matrix): Extent {
+  const xs = [box.x, box.x + box.width].flatMap((x) => [box.y, box.y + box.height].map((y) => m.a * x + m.c * y + m.e));
+  return { min: Math.min(...xs), max: Math.max(...xs) };
+}
+
+/** The range that covers both, or `b` alone when there is no `a` yet. */
+export function mergeExtents(a: Extent | null, b: Extent): Extent {
+  return a === null ? b : { min: Math.min(a.min, b.min), max: Math.max(a.max, b.max) };
+}
+
+export interface SheetFit {
+  /** How far right of the sheet's left padding the figure's x = 0 is placed: the part of the drawing that lies left of the box. */
+  shift: number;
+  /** The width of the area between the two paddings, which holds the figure, the header and the legend. */
+  contentWidth: number;
+  /** The width of the sheet: `contentWidth` plus the padding on both sides. */
+  sheetWidth: number;
+}
+
+/**
+ * Where a figure goes on the sheet, from its box and from what it draws (T177). Nothing a figure draws is cut by the
+ * sheet's edge, and a figure that the sheet already holds is not moved:
+ *  - a drawing that stays at least `EDGE_CLEARANCE` from both edges of the sheet, the box in its usual place with
+ *    `padding` of room around it, is left alone: shift 0 and `max(boxWidth, minContentWidth)`, the sheet as it was
+ *    before T177 (so is a drawing that is unknown, `null`);
+ *  - a drawing that comes closer than that to the left edge moves the whole figure right by the part of it that lies
+ *    left of x = 0 (whole pixels, rounded up), so its left end lands on the padding like the title and the legend:
+ *    the radars' axis labels, drawn 50 px left of a 280 px box by an `overflow-visible` SVG, were cut that way;
+ *  - one that comes closer to the right edge widens the sheet until its right end lands on the padding (a label right
+ *    of a narrow box lies in the 1200 px minimum, so the width rarely changes).
+ * The shifted box itself is held the same way, so a figure's own background rectangle is never cut either.
+ */
+export function fitFigureOnSheet({
+  boxWidth,
+  minContentWidth,
+  padding,
+  drawn,
+}: {
+  boxWidth: number;
+  minContentWidth: number;
+  padding: number;
+  drawn: Extent | null;
+}): SheetFit {
+  const usable = drawn !== null && Number.isFinite(drawn.min) && Number.isFinite(drawn.max);
+  // how far past the padded area a drawing may lie before it is too close to the sheet's edge
+  const slack = Math.max(0, padding - EDGE_CLEARANCE);
+  const base = Math.max(boxWidth, minContentWidth);
+  const shift = usable && drawn.min < -slack ? Math.ceil(-drawn.min) : 0;
+  const reach = Math.max(boxWidth, usable ? drawn.max : boxWidth);
+  const contentWidth = shift + reach > base + slack ? shift + Math.ceil(reach) : base;
+  return { shift, contentWidth, sheetWidth: contentWidth + padding * 2 };
 }
