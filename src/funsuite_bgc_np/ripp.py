@@ -158,6 +158,12 @@ class FungalRippPrecursorHunter:
     ) -> list[dict[str, Any]]:
         """Extract candidate precursor peptides from existing CDS and small 6-frame ORFs (smORFs).
 
+        Every candidate has a ``strand``: ``1`` / ``-1`` for the strand a smORF was found on, and for
+        an annotated CDS the strand of its location, or ``None`` (not recorded) when the CDS has no
+        single strand, as a ``join`` of parts on both strands has none (T183). The strand is never
+        read as forward, and nothing in Step 2 or the ``funsuite ripp`` output depends on it: the
+        candidate is its declared translation.
+
         Raises:
             RippInputError: the file cannot be read (:func:`read_genbank_records`).
         """
@@ -189,7 +195,10 @@ class FungalRippPrecursorHunter:
                                 "sequence": seq_str,
                                 "start": int(feat.location.start),
                                 "end": int(feat.location.end),
-                                "strand": int(feat.location.strand or 1),
+                                # None when the CDS has no single strand (a location whose parts lie
+                                # on both strands): the declared translation is still the candidate,
+                                # but no orientation is invented for it (T183).
+                                "strand": feat.location.strand if feat.location.strand in (1, -1) else None,
                             })
 
             # 2. Six-frame smORF scan across the record DNA sequence

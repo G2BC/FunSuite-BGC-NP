@@ -12,6 +12,11 @@ anchor scan's own label (``upstream:pyhmmer-PF05141@<version>``). Summary coordi
 A summary the parser cannot read, and a record it cannot turn into a prediction, are never dropped
 silently (T166): :meth:`ICSBGCParser.run_notes` names each one, so that a run whose summary could
 not be read is told apart from one whose anchor scan found no anchor gene.
+
+What the run itself left out of its input is named there too (T183): ``funsuite icsbgc`` skips a CDS
+with no single strand (a GenBank location whose parts lie on both strands, a GFF3 strand column that
+is not ``+`` / ``-``) instead of reading it as forward, and writes the count in the ``notes`` of its
+run manifest (:data:`ICSBGC_RUN_MANIFEST`), whose sentences :meth:`ICSBGCParser.run_notes` returns.
 """
 
 from __future__ import annotations
@@ -25,6 +30,11 @@ from ..ontology import standardize_scaffold_name
 from .base import BaseParser, RawBGC, integer_field, read_json_report, read_tabular_report
 
 logger = logging.getLogger(__name__)
+
+#: The run manifest ``funsuite icsbgc`` writes last into ``results/<sample>/icsbgc/`` (T71): the options
+#: that produced the loci and, since T183, the ``notes`` of the run. The producer
+#: (:mod:`funsuite_bgc_np.icsbgc`) imports the name from here, as it does the CASSIS constants.
+ICSBGC_RUN_MANIFEST = "funsuite_icsbgc_run.json"
 
 #: How ``funsuite icsbgc`` takes the borders from cassis.pl's table (upstream's
 #: ``CassisToClusters.py``); recorded in ``metadata.boundary_rule`` of delimited loci.
@@ -80,7 +90,9 @@ class ICSBGCParser(BaseParser):
         ``cassis.pl`` had no locus to delimit), a summary that exists and cannot be read (cut or
         corrupt JSON, bad bytes, an empty file, a TSV the same way) and a record that is not a
         prediction (a ``start`` or ``end`` that is not an integer, or missing). One sentence each.
-        ``[]`` when the summary was read whole and every record became a locus.
+        The sentences of the run manifest come first (T183): what ``funsuite icsbgc`` left out of its
+        input, such as the CDS features with no single strand. ``[]`` when the summary was read whole,
+        every record became a locus and the run skipped nothing.
         """
         return list(self._notes)
 
@@ -99,6 +111,7 @@ class ICSBGCParser(BaseParser):
         known_scaffolds: set[str] | None = None,
     ) -> list[RawBGC]:
         self._notes = []
+        self._manifest_notes(tool_dir)
         json_files = list(tool_dir.glob("*_ics_summary.json"))
         tsv_files = list(tool_dir.glob("*_ics_summary.tsv"))
 
@@ -131,6 +144,24 @@ class ICSBGCParser(BaseParser):
                 return self._parse_records(records, summary.name, sample_name, known_scaffolds)
 
         return []
+
+    def _manifest_notes(self, tool_dir: Path) -> None:
+        """The ``notes`` of the run manifest: what the run left out of its input (T183).
+
+        A directory written before T183 (or by hand) has no manifest, or none with ``notes``: that
+        is nothing to say. A manifest that exists and cannot be read is said, because the notes it
+        holds are then unknown.
+        """
+        path = tool_dir / ICSBGC_RUN_MANIFEST
+        if not path.is_file():
+            return
+        manifest, problem = read_json_report(path)
+        if problem is not None:
+            self._problem(f"{path.name} {problem}; what the run left out of its input is unknown")
+            return
+        notes = manifest.get("notes") if isinstance(manifest, dict) else None
+        if isinstance(notes, list):
+            self._notes.extend(str(note) for note in notes if note)
 
     def _no_locus(self, summary: Path) -> None:
         """The scan ran and wrote a summary with no locus: no anchor gene, so nothing to delimit.

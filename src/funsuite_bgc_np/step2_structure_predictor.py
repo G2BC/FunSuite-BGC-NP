@@ -63,6 +63,15 @@ parsed structure, the unassigned ``module_index`` values, ``method`` =
 BGC-MAP: ``bgc_map_match_score`` stays ``null`` and ``metadata.withheld.bgc_map`` holds the reason
 (:mod:`funsuite_bgc_np.structure_completeness` is the one place the rule lives; Steps 3 and 4 apply
 it to their own scorers and services).
+
+Strand policy (T176, T183): a domain's strand is ``1``, ``-1`` or ``0`` (:data:`STRAND_NOT_RECORDED`),
+never a forward strand nobody read. A harvested ``aSDomain`` with no single strand (its parts lie on
+both strands) is refused by both GenBank readers (:meth:`AntiSmashHarvester.harvest_domains`,
+:meth:`RaichuRunner.harvest_module_domains`) and recorded; a domain the antiSMASH JSON calls but
+whose ``aSDomain`` is absent from the GenBank (it then has no position either) takes the strand of its
+consolidated gene, which is itself ``0`` when the gene's strand is not recorded. :func:`collinear_order`
+puts the domains of a gene with no recorded strand in genomic order, which says nothing of the gene's
+direction, and the domain TSV writes ``.`` for such a strand.
 """
 
 from __future__ import annotations
@@ -127,6 +136,10 @@ from .tool_assets import asset_dir_variable, asset_root_hint, tool_asset_root
 #: Step 2's records go to stderr, once each (T119): ``propagate`` is off, because PIKAChU's own
 #: module-level ``logging.info()`` installs a root handler that would print every later record again.
 logger = configure_step_logger("funsuite.step2", "Step 2")
+
+#: A strand no producer recorded (T176, T183): ``0``, the value the consolidation writes for a gene whose
+#: strand it does not know. It is never read as forward.
+STRAND_NOT_RECORDED = 0
 
 
 # ==============================================================================
@@ -249,6 +262,19 @@ def error_text(exc: BaseException) -> str:
     return f"{type(exc).__name__}: {exc}"
 
 
+def asdomain_strand(feature: Any, domain_id: str) -> int:
+    """The strand of an antiSMASH ``aSDomain`` feature: ``1`` or ``-1``, or ``ValueError`` (T183).
+
+    A location whose parts lie on both strands has no single strand (Biopython gives it ``None``), and
+    ``SeqFeature.extract`` and a GenBank writer would both read it as forward: both GenBank readers of
+    this module refuse such a feature instead, and their caller records the reason.
+    """
+    strand = feature.location.strand
+    if strand not in (1, -1):
+        raise ValueError(f"aSDomain {domain_id} has no single strand")
+    return int(strand)
+
+
 class AntiSmashHarvest(dict[str, list[dict[str, Any]]]):
     """The ``{locus_tag: [domain dict]}`` of :meth:`AntiSmashHarvester.harvest_domains`, plus its problems.
 
@@ -292,7 +318,9 @@ class AntiSmashHarvester:
 
         Returns:
             Dictionary mapping locus_tag to lists of extracted domain dictionaries,
-            ordered collinearly by genomic start position. Its ``problems`` attribute lists every
+            ordered collinearly by genomic start position (:func:`collinear_order`), each with its
+            ``strand`` (``1`` / ``-1``; ``0`` for a domain the GenBank holds no ``aSDomain`` for, T183).
+            Its ``problems`` attribute lists every
             antiSMASH file that could not be read (``OSError``, malformed content, an empty file),
             each already logged at WARNING; the harvest goes on with the files that can be read.
         """
@@ -348,14 +376,13 @@ class AntiSmashHarvester:
                             did = feat.qualifiers.get("domain_id", [""])[0]
                             if not did:
                                 continue
-                            if feat.location.strand is None:  # an aSDomain joined across both strands
-                                raise ValueError(f"aSDomain {did} has no single strand")
+                            strand = asdomain_strand(feat, did)  # ValueError: joined across both strands
                             gbk_domains[did] = {
                                 # 1-based inclusive scaffold coordinates (FunSuite contract);
                                 # Biopython is 0-based half-open
                                 "start": int(feat.location.start) + 1 + origin,
                                 "end": int(feat.location.end) + origin,
-                                "strand": int(feat.location.strand),
+                                "strand": strand,
                                 "translation": feat.qualifiers.get(
                                     "translation", [""]
                                 )[0],
@@ -413,6 +440,8 @@ class AntiSmashHarvester:
                     consensus_map = nrps_pks.get("consensus", {})
 
                     for did, dpred in domain_preds.items():
+                        # No aSDomain of this id in the GenBank: the domain has no position (0 / 0) and no
+                        # strand (STRAND_NOT_RECORDED, never forward; extract_features takes its gene's, T183)
                         info = gbk_domains.get(did, {})
                         parts = did.replace("nrpspksdomains_", "")
                         if "_AMP-binding" in parts:
@@ -467,7 +496,7 @@ class AntiSmashHarvester:
                                 "domain_type": "A",
                                 "start": info.get("start", 0),
                                 "end": info.get("end", 0),
-                                "strand": info.get("strand", 1),
+                                "strand": info.get("strand", STRAND_NOT_RECORDED),
                                 "sequence": info.get("translation"),
                                 "predicted_substrate": top_sub,
                                 "confidence": conf,
@@ -526,7 +555,7 @@ class AntiSmashHarvester:
                                 "domain_type": "AT",
                                 "start": info.get("start", 0),
                                 "end": info.get("end", 0),
-                                "strand": info.get("strand", 1),
+                                "strand": info.get("strand", STRAND_NOT_RECORDED),
                                 "sequence": info.get("translation"),
                                 "predicted_substrate": top_sub,
                                 "confidence": round(float(conf), 2) if conf is not None else None,
@@ -992,7 +1021,9 @@ class StachelhausNnRunner(BaseTierATool):
                             gene_name=gene.gene_name,
                             start=int(h.get("start", gene.start)),
                             end=int(h.get("end", gene.end)),
-                            strand=int(h.get("strand", gene.strand)),
+                            # the harvester's strand; 0 (its GenBank holds no aSDomain for the domain) leaves
+                            # the domain with its gene's, which is 0 itself when the gene's is not recorded
+                            strand=int(h.get("strand") or gene.strand),
                             sequence=seq,
                             predicted_substrate=h.get("predicted_substrate"),
                             confidence=h.get("confidence"),
@@ -1925,13 +1956,19 @@ def collinear_order(
     ascending start on the plus strand, descending on the minus strand, where the
     N-terminal module carries the highest coordinate. Sorting everything by genomic
     start (the previous behaviour) reversed every minus-strand multi-module gene.
+
+    A gene none of whose domains has a recorded strand (``0`` or ``None``, :data:`STRAND_NOT_RECORDED`)
+    has an unknown protein direction, so its domains stay in genomic order (ascending start). That is a
+    statement about the order of the list only: the gene is not read as a forward gene, and nothing
+    else takes its strand from here (T183). One domain on the minus strand is enough to order its gene
+    descending, as before.
     """
     groups: dict[str, list[Any]] = {}
     for item in items:
         groups.setdefault(str(locus(item) or ""), []).append(item)
     ordered: list[Any] = []
     for group in sorted(groups.values(), key=lambda g: min(int(start(i)) for i in g)):
-        minus = any(int(strand(i) or 1) < 0 for i in group)
+        minus = any(int(strand(i) or STRAND_NOT_RECORDED) < 0 for i in group)
         ordered.extend(sorted(group, key=lambda i: int(start(i)), reverse=minus))
     return ordered
 
@@ -1952,7 +1989,7 @@ def order_domain_dicts(domains: Sequence[dict[str, Any]]) -> list[dict[str, Any]
         domains,
         locus=lambda d: d.get("locus_tag"),
         start=lambda d: d.get("start", 0),
-        strand=lambda d: d.get("strand", 1),
+        strand=lambda d: d.get("strand", STRAND_NOT_RECORDED),
     )
 
 
@@ -2430,15 +2467,18 @@ class RaichuRunner:
         (the region file's own numbers shifted by its ``Orig. start``,
         :func:`antismash_region_origin`), the system of :meth:`AntiSmashHarvester.harvest_domains`:
         the synthetic assembly orders these domains together with the harvested A/AT domains
-        (T150). Each record carries its ``strand`` so it can be placed in protein order.
+        (T150). Each record carries its ``strand`` (``1`` / ``-1``) so it can be placed in protein order.
 
         No file (``None`` or a path that is not a file) gives no domain, as before. A file that
-        exists and cannot be read raises (T115): the caller records it with its reason.
+        exists and cannot be read raises (T115): the caller records it with its reason. So does a
+        KR/DH/ER or TE/TD ``aSDomain`` with no single strand, as :meth:`harvest_domains` refuses one
+        (:func:`asdomain_strand`, T183): it is never read as forward.
 
         Raises:
             OSError: the file cannot be read.
-            ValueError: the file is cut inside its feature table, is not UTF-8, or holds no GenBank
-                record (``SeqIO.parse`` yields none, without an error, for an empty file).
+            ValueError: the file is cut inside its feature table, is not UTF-8, holds no GenBank
+                record (``SeqIO.parse`` yields none, without an error, for an empty file) or holds a
+                module domain whose location has no single strand.
         """
         if not region_gbk:
             return []
@@ -2458,16 +2498,18 @@ class RaichuRunner:
                 raichu_type = cls.ANTISMASH_MODULE_DOMAINS.get(as_name)
                 if not raichu_type:
                     continue
+                domain_id = feat.qualifiers.get("domain_id", [""])[0]
+                strand = asdomain_strand(feat, domain_id)
                 harvested.append(
                     {
-                        "domain_id": feat.qualifiers.get("domain_id", [""])[0],
+                        "domain_id": domain_id,
                         "locus_tag": feat.qualifiers.get("locus_tag", [""])[0],
                         "domain_type": raichu_type,
                         "antismash_domain": as_name,
                         # 1-based inclusive scaffold coordinates, matching the FunSuite coordinate contract
                         "start": int(feat.location.start) + 1 + origin,
                         "end": int(feat.location.end) + origin,
-                        "strand": int(feat.location.strand or 1),
+                        "strand": strand,
                     }
                 )
         if not records_read:
@@ -2506,7 +2548,7 @@ class RaichuRunner:
             {
                 "locus_tag": red.get("locus_tag"),
                 "start": int(red.get("start", 0)),
-                "strand": red.get("strand", 1),
+                "strand": red.get("strand", STRAND_NOT_RECORDED),
                 "domain_type": str(red.get("domain_type", "")).upper(),
                 "feature": None,
             }
@@ -3587,7 +3629,8 @@ class Step2StructurePredictor:
 
             for pred in predictions:
                 for dom in pred.a_domains:
-                    strand_str = "+" if dom.strand >= 0 else "-"
+                    # '.' for a strand that is not recorded (0): never '+' for a strand nobody read (T183)
+                    strand_str = {1: "+", -1: "-"}.get(dom.strand, ".")
                     conf_str = (
                         f"{dom.confidence:.4f}" if dom.confidence is not None else "N/A"
                     )

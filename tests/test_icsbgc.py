@@ -12,7 +12,7 @@ from unittest.mock import patch
 import pytest
 from Bio import SeqIO
 from Bio.Seq import Seq
-from Bio.SeqFeature import FeatureLocation, SeqFeature
+from Bio.SeqFeature import CompoundLocation, FeatureLocation, SeqFeature
 from Bio.SeqRecord import SeqRecord
 
 import funsuite_bgc_np.icsbgc as icsbgc_module
@@ -427,6 +427,8 @@ def test_parse_genome_inputs_genbank(tmp_path: Path) -> None:
     assert gdata.all_cds[0].locus_tag == "gene1"
     assert gdata.all_cds[1].locus_tag == "gene2"
     assert gdata.all_cds[2].locus_tag == "gene3"
+    assert [cds.strand for cds in gdata.all_cds] == [1, 1, -1]
+    assert gdata.notes == []  # every CDS had a strand: nothing was left out
 
 
 def test_parse_genome_inputs_fasta_and_gff(tmp_path: Path) -> None:
@@ -449,6 +451,191 @@ def test_parse_genome_inputs_fasta_and_gff(tmp_path: Path) -> None:
     assert len(gdata.all_cds) == 2
     assert gdata.all_cds[0].locus_tag == "gene1"
     assert gdata.all_cds[1].locus_tag == "gene2"
+    assert [cds.strand for cds in gdata.all_cds] == [1, -1]
+    assert gdata.notes == []
+
+
+# ------------------------------------------------------------------------------
+# Strand policy (T183): a CDS with no single strand is skipped and counted, never read as forward
+# ------------------------------------------------------------------------------
+
+
+def _record_with_a_mixed_strand_cds() -> SeqRecord:
+    """The five-gene record plus ``mixed1``: a CDS whose parts lie on both strands (declared translation).
+
+    Biopython gives ``join(complement(11500..11800),12000..12300)`` no strand (``None``), and
+    ``SeqFeature.extract`` and a GenBank writer both read such a location as forward.
+    """
+    rec = _make_five_gene_record()
+    loc = CompoundLocation([FeatureLocation(11500, 11800, strand=-1), FeatureLocation(12000, 12300, strand=1)])
+    assert loc.strand is None
+    rec.features.append(
+        SeqFeature(
+            loc,
+            type="CDS",
+            qualifiers={
+                "locus_tag": ["mixed1"],
+                "protein_id": ["prot_mixed1"],
+                "product": ["trans-spliced protein"],
+                "translation": ["M" * 100],
+            },
+        )
+    )
+    return rec
+
+
+def test_parse_genome_inputs_genbank_skips_a_cds_with_no_single_strand(tmp_path: Path) -> None:
+    gdata = parse_genome_inputs(_genome_dir(tmp_path, _record_with_a_mixed_strand_cds()))
+    # The base code gave `mixed1` strand 1 (`int(strand) if strand else 1`) and kept it in `all_cds`.
+    assert [cds.locus_tag for cds in gdata.all_cds] == [f"gene{i}" for i in range(1, 6)]
+    assert {cds.strand for cds in gdata.all_cds} == {1}
+    assert "mixed1" not in {c.locus_tag for cds_list in gdata.cds_by_contig.values() for c in cds_list}
+    assert gdata.notes == [
+        "1 CDS feature(s) with no single strand (a location whose parts lie on both strands, or on none) "
+        "were skipped: they are not scanned for PF05141 and not placed in a locus, because their "
+        "orientation would have to be invented (read as forward)"
+    ]
+
+
+def test_parse_genome_inputs_gff3_skips_a_cds_whose_strand_is_not_plus_or_minus(tmp_path: Path) -> None:
+    genome_dir = tmp_path / "gff_strands"
+    genome_dir.mkdir()
+    (genome_dir / "genome.fna").write_text(">contig_1\n" + "ATGCGT" * 1000 + "\n", encoding="utf-8")
+    (genome_dir / "genome.gff3").write_text(
+        "##gff-version 3\n"
+        "contig_1\tNCBI\tCDS\t100\t1000\t.\t+\t0\tID=cds_plus;locus_tag=plus\n"
+        "contig_1\tNCBI\tCDS\t1200\t2500\t.\t-\t0\tID=cds_minus;locus_tag=minus\n"
+        "contig_1\tNCBI\tCDS\t2600\t3500\t.\t.\t0\tID=cds_dot;locus_tag=dot\n"
+        "contig_1\tNCBI\tCDS\t3600\t4500\t.\t?\t0\tID=cds_qmark;locus_tag=qmark\n"
+        "other_contig\tNCBI\tCDS\t10\t90\t.\t.\t0\tID=cds_elsewhere;locus_tag=elsewhere\n"
+        "contig_1\tNCBI\tgene\t2600\t3500\t.\t.\t.\tID=gene_dot\n",
+        encoding="utf-8",
+    )
+    gdata = parse_genome_inputs(genome_dir)
+    # The base code read the `.` and the `?` as forward: four CDS, strands 1, -1, 1, 1.
+    assert [(cds.locus_tag, cds.strand) for cds in gdata.all_cds] == [("plus", 1), ("minus", -1)]
+    # Only the two CDS lines of a contig of the FASTA count: a CDS elsewhere and a gene line are not skipped CDS.
+    assert gdata.notes == [
+        "2 CDS feature(s) with no single strand (a GFF3 strand column that is not '+' or '-') were "
+        "skipped: they are not scanned for PF05141 and not placed in a locus, because their "
+        "orientation would have to be invented (read as forward)"
+    ]
+
+
+def test_export_cluster_artifacts_writes_a_dot_for_a_strand_that_is_not_plus_or_minus(tmp_path: Path) -> None:
+    """The locus GFF3 wrote `-` for any strand but 1 (and the GenBank a location without `complement`)."""
+    rec = _make_five_gene_record()
+    gdata = parse_genome_inputs(_genome_dir(tmp_path, rec))
+    gdata.cds_by_contig["contig_1"][1].strand = -1
+    gdata.cds_by_contig["contig_1"][3].strand = 0  # a producer that kept a strand it did not read
+    anchor = _hit(gdata, "gene3")
+    locus = PredictedCluster(
+        cluster_id="ics_cluster_01",
+        anchor=anchor,
+        contig_id="contig_1",
+        cluster_start=gdata.all_cds[0].start,
+        cluster_end=gdata.all_cds[-1].end,
+        start_gene="gene1",
+        end_gene="gene5",
+        method=anchor_method_label(),
+        boundary_method=BOUNDARY_NOT_COMPUTED,
+        genes=list(gdata.all_cds),
+    )
+    out = tmp_path / "out"
+    export_cluster_artifacts([locus], gdata, out, set())
+    columns = {}
+    for line in (out / "genome_ics_cluster_01.gff").read_text(encoding="utf-8").splitlines():
+        if line.startswith("#"):
+            continue
+        fields = line.split("\t")
+        columns.setdefault(fields[8].split("locus_tag=")[1].split(";")[0], set()).add(fields[6])
+    assert columns == {"gene1": {"+"}, "gene2": {"-"}, "gene3": {"+"}, "gene4": {"."}, "gene5": {"+"}}
+
+
+def _run_skip_cassis(tmp_path: Path, record: SeqRecord, log_dir: Path) -> tuple[Path, list[str]]:
+    genome_dir = _genome_dir(tmp_path, record, "strands")
+    seen: list[str] = []
+
+    def fake_scan(genome_data: GenomeData, hmm_path: Path, evalue_threshold: float) -> list:
+        seen.extend(c.locus_tag for c in genome_data.all_cds)
+        return [_hit(genome_data, "gene3")]
+
+    reporter = PipelineReporter(log_dir)
+    with (
+        patch("funsuite_bgc_np.icsbgc.prepare_icsbgc"),
+        patch("funsuite_bgc_np.icsbgc.find_ics_anchors", side_effect=fake_scan),
+    ):
+        res = run_icsbgc(genome_dir, output_dir=tmp_path / "results", skip_cassis=True, reporter=reporter)
+    reporter.close()
+    return res, seen
+
+
+def test_run_icsbgc_records_what_it_skipped_in_its_log_manifest_and_consolidation_notes(tmp_path: Path) -> None:
+    res, scanned = _run_skip_cassis(tmp_path, _record_with_a_mixed_strand_cds(), tmp_path / "logs")
+    assert scanned == [f"gene{i}" for i in range(1, 6)]  # `mixed1` never reaches the PF05141 scan
+    sentence = load_icsbgc_manifest(res)["notes"][0]
+    assert sentence.startswith("1 CDS feature(s) with no single strand")
+    assert load_icsbgc_manifest(res)["notes"] == [sentence]
+    log = "".join(p.read_text(encoding="utf-8") for p in (tmp_path / "logs").rglob("*.log"))
+    assert f"Note: {sentence}" in log
+    # The locus slice holds no CDS it could only have written forward.
+    rows = _summary_rows(res, "strands")
+    assert rows[0]["gene_locus_tags"] == "gene3"
+    # The consolidation says it in the run record of the tool.
+    parser = ICSBGCParser()
+    assert len(parser.parse(res, "strands")) == 1
+    assert parser.run_notes() == [sentence]
+
+
+def test_run_icsbgc_of_an_input_with_a_strand_on_every_cds_has_no_notes(tmp_path: Path) -> None:
+    res, scanned = _run_skip_cassis(tmp_path, _make_five_gene_record(), tmp_path / "logs")
+    assert scanned == [f"gene{i}" for i in range(1, 6)]
+    assert load_icsbgc_manifest(res)["notes"] == []
+    parser = ICSBGCParser()
+    parser.parse(res, "strands")
+    assert parser.run_notes() == []
+    log = "".join(p.read_text(encoding="utf-8") for p in (tmp_path / "logs").rglob("*.log"))
+    assert "Note: " not in log
+
+
+def test_run_icsbgc_with_no_anchor_still_writes_the_notes(tmp_path: Path) -> None:
+    genome_dir = _genome_dir(tmp_path, _record_with_a_mixed_strand_cds(), "strands")
+    with (
+        patch("funsuite_bgc_np.icsbgc.prepare_icsbgc"),
+        patch("funsuite_bgc_np.icsbgc.find_ics_anchors", return_value=[]),
+    ):
+        res = run_icsbgc(genome_dir, output_dir=tmp_path / "results", skip_cassis=True)
+    assert load_icsbgc_manifest(res)["notes"][0].startswith("1 CDS feature(s) with no single strand")
+    assert load_icsbgc_manifest(res)["loci"] == 0
+
+
+def test_consolidation_parser_reads_the_manifest_notes_only_when_it_has_them(tmp_path: Path) -> None:
+    summary = json.dumps(
+        [{"cluster_id": "ics_cluster_01", "contig": "c", "start": 1, "end": 9, "anchor_locus_tag": "g1",
+          "anchor_method": "upstream:pyhmmer-PF05141@0.0.0", "boundary_method": "not_computed"}]
+    )
+    tool_dir = tmp_path / "icsbgc"
+    tool_dir.mkdir()
+    (tool_dir / "s_ics_summary.json").write_text(summary, encoding="utf-8")
+    parser = ICSBGCParser()
+
+    # No manifest (an output written before T71) and a manifest without `notes` (before T183): nothing to say.
+    assert len(parser.parse(tool_dir, "s")) == 1 and parser.run_notes() == []
+    (tool_dir / ICSBGC_RUN_MANIFEST).write_text(json.dumps({"tool": "icsbgc", "loci": 1}), encoding="utf-8")
+    assert len(parser.parse(tool_dir, "s")) == 1 and parser.run_notes() == []
+
+    # `notes`: its sentences come first, before the summary's own problems.
+    (tool_dir / ICSBGC_RUN_MANIFEST).write_text(json.dumps({"notes": ["2 CDS feature(s) skipped", ""]}), encoding="utf-8")
+    (tool_dir / "s_ics_summary.json").write_text("[]", encoding="utf-8")
+    parser.parse(tool_dir, "s")
+    assert parser.run_notes()[0] == "2 CDS feature(s) skipped"
+    assert "holds no locus" in parser.run_notes()[1] and len(parser.run_notes()) == 2
+
+    # A manifest that cannot be read: its notes are unknown, and that is said.
+    (tool_dir / ICSBGC_RUN_MANIFEST).write_text('{"notes": ["cut', encoding="utf-8")
+    parser.parse(tool_dir, "s")
+    assert parser.run_notes()[0].startswith(f"{ICSBGC_RUN_MANIFEST} cannot be read")
+    assert "what the run left out of its input is unknown" in parser.run_notes()[0]
 
 
 def test_parse_genome_inputs_missing_raises(tmp_path: Path) -> None:

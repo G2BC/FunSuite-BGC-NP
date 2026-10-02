@@ -889,6 +889,25 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.match(dictionaryStart, /T150/);
   });
 
+  // T183: ADomainFeature.strand is 1, -1 or 0 ("not recorded") in all three places, and its default is 0: the model
+  // used to give a record that carries no strand `1`, a forward strand nobody read. The default is not a field name,
+  // so the check is on the words each place uses (as for start/end above).
+  it('should declare ADomainFeature.strand as 0 = not recorded, never forward, in models.py, bgc.ts and the dictionary (T183)', () => {
+    const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+    const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+    const classBody = models.slice(models.indexOf('class ADomainFeature(BaseModel):'), models.indexOf('class StructureCompleteness('));
+    const modelLine = classBody.split('\n').find((line) => /^ {4}strand: int/.test(line)) ?? '';
+    assert.match(modelLine, /^ {4}strand: int = 0 {2}# 1 or -1; 0 = not recorded \(T176, T183\)/, 'the model default of ADomainFeature.strand must be 0');
+    const typeBody = types.slice(types.indexOf('export interface ADomainFeature {'), types.indexOf('\n}', types.indexOf('export interface ADomainFeature {')));
+    assert.match(typeBody, /strand: number; \/\/ 1 or -1; 0 = not recorded \(T176, T183\)/);
+    const section = dictionarySection(dictionary, 'ADomainFeature');
+    const row = section.split('\n').find((line) => line.startsWith('| `strand` |')) ?? '';
+    assert.match(row, /`0` is \*\*not recorded\*\* \(T176, T183\)/);
+    assert.match(row, /never read as forward/);
+    assert.match(row, /The model's default is `0`/);
+  });
+
   // T141: two recorded reasons that used to stop at the report. `metadata.tool_runs` and the per-BGC
   // `classyfire_error` / `npclassifier_error` live in free-form metadata dictionaries (no Pydantic field), so
   // the three places are checked against the code that writes them, as T115 does for the Step 2 problems.

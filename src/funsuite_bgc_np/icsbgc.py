@@ -47,6 +47,18 @@ Not reproduced: upstream step 4 (BiG-SCAPE with ``--anchorfile anchor_domainsNEW
 wired, and the coordinate filtering of upstream's ``GffFilterer.py`` / ``FastaFilterer.py`` is
 replaced by the CDS features of the input that lie inside the span.
 
+Strand policy (T183): a CDS has a strand here only when the input gives it one, ``1`` or ``-1``.
+A GenBank CDS whose location has no single strand (its parts lie on both strands, as in
+``join(complement(10..30),50..90)``, to which Biopython gives ``None``) and a GFF3 CDS whose strand
+column is ``.`` or ``?`` are **skipped**: they are neither scanned for PF05141 nor placed in a locus,
+because the only way to keep them would be to read them as forward (a GenBank location written
+without ``complement`` is forward, and ``SeqFeature.extract`` translates it forward). ``cassis.pl``'s
+own gene table leaves such genes out the same way (:mod:`funsuite_bgc_np.cassis`). The skip is never
+silent: :attr:`GenomeData.notes` counts them, the run logs the note and
+:data:`ICSBGC_RUN_MANIFEST` records it in ``notes`` (the consolidation lists it in
+``metadata.tool_runs["icsbgc"].notes``). The locus GFF3 writes ``.`` for any strand that is not
+``1`` / ``-1``.
+
 Verified against upstream on 2026-09-23: the cut-offs above (``ReproducipleScripts.md`` lines
 732 and 804) and the first-row rule (``CassisToClusters.py`` in the same file). The driver runs
 ``cassis.pl`` from the ``funsuite-cassis`` Perl environment with MEME 4.12.0 (``funsuite-meme``);
@@ -97,10 +109,16 @@ from .consolidation.parsers.cassis import (
     read_cassis_annotation,
     read_cassis_predictions,
 )
+from .consolidation.parsers.icsbgc import ICSBGC_RUN_MANIFEST
 from .defaults import TOOL_DEFAULTS
 from .mining import antismash_database_dir
 from .reporting import PipelineReporter, TimeLimit, run_installation
 from .tool_assets import HOME, asset_root_hint, tool_asset_root
+
+# ``ICSBGC_RUN_MANIFEST`` (imported above) names the run manifest of ``results/<sample>/icsbgc/``,
+# written after every other output (T71): the options that produced the loci next to it, so a run in
+# the other mode is never answered with them, and the notes of the run (T183). The name lives with the
+# parser that reads those notes back (``consolidation/parsers/icsbgc.py``), as the CASSIS constants do.
 
 # Standard constants
 PF05141_ACCESSION = "PF05141"
@@ -135,11 +153,6 @@ ICSBGC_CASSIS_PARAMETERS: dict[str, Any] = {
     "meme_evalue": 1.0e5,
     "fimo_pvalue": 0.00006,
 }
-
-#: Run manifest of ``results/<sample>/icsbgc/``, written after every other output (T71): the
-#: options that produced the loci next to it, so a run in the other mode is never answered with
-#: them.
-ICSBGC_RUN_MANIFEST = "funsuite_icsbgc_run.json"
 
 #: Pfam accession token (``PFxxxxx``) as it appears in ``db_xref`` / ``inference`` /
 #: ``sec_met_domain`` qualifiers of an annotated input genome.
@@ -445,19 +458,24 @@ class CDSAnnotation:
     product: str
     start: int  # 0-based inclusive
     end: int  # 0-based exclusive
-    strand: int  # 1 for forward, -1 for reverse
+    strand: int  # 1 for forward, -1 for reverse; a CDS with no single strand is not read (T183)
     protein_seq: str
     feature: SeqFeature
 
 
 @dataclass
 class GenomeData:
-    """Parsed contig sequences and CDS annotations for an input genome."""
+    """Parsed contig sequences and CDS annotations for an input genome.
+
+    ``notes`` says what the reader left out, one sentence each (T183): the CDS features with no
+    single strand, which are not in ``all_cds`` / ``cds_by_contig``.
+    """
 
     sample_name: str
     records: dict[str, SeqRecord]
     cds_by_contig: dict[str, list[CDSAnnotation]]
     all_cds: list[CDSAnnotation]
+    notes: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -560,8 +578,22 @@ def _clean_str(val: Any, default: str = "") -> str:
     return str(val).strip()
 
 
+def _strand_note(unstranded: int, source: str) -> str:
+    """The note of ``unstranded`` CDS features the reader of ``source`` skipped (T183)."""
+    return (
+        f"{unstranded} CDS feature(s) with no single strand ({source}) were skipped: they are not "
+        "scanned for PF05141 and not placed in a locus, because their orientation would have to be "
+        "invented (read as forward)"
+    )
+
+
 def parse_genome_inputs(input_path: Path) -> GenomeData:
-    """Parse genome files (GenBank or FASTA + GFF) into standardized GenomeData."""
+    """Parse genome files (GenBank or FASTA + GFF) into standardized GenomeData.
+
+    A CDS keeps the strand the input gives it, ``1`` or ``-1``. One with no single strand (a GenBank
+    location whose parts lie on both strands, a GFF3 strand column that is neither ``+`` nor ``-``)
+    is skipped and counted in :attr:`GenomeData.notes`, never read as forward (T183).
+    """
     input_path = input_path.resolve()
     target_files: list[Path] = []
     if input_path.is_file():
@@ -586,6 +618,8 @@ def parse_genome_inputs(input_path: Path) -> GenomeData:
     records: dict[str, SeqRecord] = {}
     cds_by_contig: dict[str, list[CDSAnnotation]] = {}
     all_cds: list[CDSAnnotation] = []
+    notes: list[str] = []
+    unstranded = 0
 
     if gbk_files:
         gbk_file = gbk_files[0]
@@ -596,6 +630,9 @@ def parse_genome_inputs(input_path: Path) -> GenomeData:
             cds_by_contig[rec.id] = []
             for feat in rec.features:
                 if feat.type == "CDS":
+                    if feat.location.strand not in (1, -1):
+                        unstranded += 1
+                        continue
                     quals = feat.qualifiers
                     locus_tag = _clean_str(
                         quals.get("locus_tag") or quals.get("ID") or f"{rec.id}_cds"
@@ -605,7 +642,7 @@ def parse_genome_inputs(input_path: Path) -> GenomeData:
                         quals.get("gene") or quals.get("Name") or locus_tag
                     )
                     product = _clean_str(quals.get("product") or "hypothetical protein")
-                    strand = int(feat.location.strand) if feat.location.strand else 1
+                    strand = int(feat.location.strand)
                     start = int(feat.location.start)
                     end = int(feat.location.end)
 
@@ -631,6 +668,10 @@ def parse_genome_inputs(input_path: Path) -> GenomeData:
                     )
                     cds_by_contig[rec.id].append(cds_item)
                     all_cds.append(cds_item)
+        if unstranded:
+            notes.append(
+                _strand_note(unstranded, "a location whose parts lie on both strands, or on none")
+            )
     elif fasta_files and gff_files:
         fasta_file = fasta_files[0]
         gff_file = gff_files[0]
@@ -664,9 +705,12 @@ def parse_genome_inputs(input_path: Path) -> GenomeData:
                 if seq_id not in records:
                     continue
 
+                strand = {"+": 1, "-": -1}.get(strand_s)
+                if strand is None:  # '.' (not stranded), '?' (unknown) or anything else
+                    unstranded += 1
+                    continue
                 start = int(start_s) - 1
                 end = int(end_s)
-                strand = -1 if strand_s == "-" else 1
 
                 attrs: dict[str, str] = {}
                 for item in attr_s.split(";"):
@@ -709,6 +753,8 @@ def parse_genome_inputs(input_path: Path) -> GenomeData:
                 )
                 cds_by_contig[seq_id].append(cds_item)
                 all_cds.append(cds_item)
+        if unstranded:
+            notes.append(_strand_note(unstranded, "a GFF3 strand column that is not '+' or '-'"))
     else:
         raise ValueError(
             f"Directory '{input_path}' must contain either a GenBank (.gbk/.gbff) file, "
@@ -723,6 +769,7 @@ def parse_genome_inputs(input_path: Path) -> GenomeData:
         records=records,
         cds_by_contig=cds_by_contig,
         all_cds=all_cds,
+        notes=notes,
     )
 
 
@@ -1138,7 +1185,7 @@ def export_cluster_artifacts(
                     continue
                 start_1 = int(feat.location.start) + 1
                 end_1 = int(feat.location.end)
-                strand_c = "+" if feat.location.strand == 1 else "-"
+                strand_c = {1: "+", -1: "-"}.get(feat.location.strand, ".")
                 attr_tokens: list[str] = []
                 for k, v in feat.qualifiers.items():
                     if isinstance(v, (list, tuple)):
@@ -1286,8 +1333,13 @@ def _write_run_manifest(
     genome_sample: str,
     options: dict[str, Any],
     clusters: Sequence[PredictedCluster],
+    notes: Sequence[str] = (),
 ) -> Path:
-    """Write :data:`ICSBGC_RUN_MANIFEST` last, once every other output of the run exists."""
+    """Write :data:`ICSBGC_RUN_MANIFEST` last, once every other output of the run exists.
+
+    ``notes`` is what the run left out of its input (:attr:`GenomeData.notes`, T183), one sentence
+    each; ``[]`` when it read every CDS feature.
+    """
     delimited = sum(c.boundary_method != BOUNDARY_NOT_COMPUTED for c in clusters)
     manifest = {
         "tool": "icsbgc",
@@ -1298,6 +1350,7 @@ def _write_run_manifest(
         "loci": len(clusters),
         "loci_delimited": delimited,
         "loci_not_computed": len(clusters) - delimited,
+        "notes": list(notes),
     }
     path = output_dir / ICSBGC_RUN_MANIFEST
     path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
@@ -1327,13 +1380,14 @@ def run_icsbgc(
     1. Reuses a complete earlier output only when its run manifest records the same mode and
        anchor cut-off (:func:`icsbgc_run_options`, T71); an output of the other mode is rerun.
     2. Performs pre-flight verification (zero network downloads).
-    3. Parses genome contigs and annotations.
+    3. Parses genome contigs and annotations; a CDS with no single strand is skipped and noted
+       (:attr:`GenomeData.notes`, T183), never read as forward.
     4. Detects PF05141 isocyanide synthase anchor genes (pyhmmer).
     5. Delimits every anchor with the upstream ``cassis.pl``
        (:func:`delimit_anchors_with_cassis`, ``boundaries/``) unless ``skip_cassis`` is set,
        in which case each locus is its anchor CDS with ``boundary_method = not_computed``.
     6. Exports standard GenBank (.gbk), FASTA (.fna), GFF3, and summary files, then the run
-       manifest (:data:`ICSBGC_RUN_MANIFEST`).
+       manifest (:data:`ICSBGC_RUN_MANIFEST`, with the ``notes`` of step 3).
     """
     genome_path = Path(genome_folder).expanduser().resolve()
     sample_out = resolve_tool_output_dir(
@@ -1390,6 +1444,8 @@ def run_icsbgc(
             f"Input: {len(genome_data.records)} contig(s), {len(genome_data.all_cds)} CDS features",
             log_file=log_file,
         )
+        for note in genome_data.notes:
+            reporter.progress(f"Note: {note}", log_file=log_file)
         reporter.progress(
             f"Scanning against {PF05141_ACCESSION} HMM (E <= {evalue_threshold})...",
             log_file=log_file,
@@ -1407,7 +1463,7 @@ def run_icsbgc(
             output_dir=sample_out,
             biosynthetic_pfams=biosyn_set,
         )
-        _write_run_manifest(sample_out, genome_data.sample_name, options, [])
+        _write_run_manifest(sample_out, genome_data.sample_name, options, [], genome_data.notes)
         if reporter and log_file:
             reporter.progress(
                 "0 isocyanide synthase (ICS) anchor genes detected",
@@ -1470,7 +1526,7 @@ def run_icsbgc(
         output_dir=sample_out,
         biosynthetic_pfams=biosyn_set,
     )
-    _write_run_manifest(sample_out, genome_data.sample_name, options, clusters)
+    _write_run_manifest(sample_out, genome_data.sample_name, options, clusters, genome_data.notes)
 
     if reporter and log_file:
         for c in clusters:

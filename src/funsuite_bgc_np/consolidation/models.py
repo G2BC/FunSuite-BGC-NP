@@ -195,7 +195,7 @@ class ADomainFeature(BaseModel):
     gene_name: str | None = None
     start: int = 0  # 1-based inclusive, on the scaffold (T150); a report written before T150 may hold region-relative numbers
     end: int = 0  # as start
-    strand: int = 1
+    strand: int = 0  # 1 or -1; 0 = not recorded (T176, T183): never read as forward, and the default of a record with none
     sequence: str | None = None
     predicted_substrate: str | None = None
     confidence: float | None = None
