@@ -645,7 +645,18 @@ right edge, so a name is never drawn under a bar; the default view's left buffer
 centred on the part of the bar in the data area and left out, never shortened, when it does not fit there
 with 2 px on each side (`placeBarText`: the bar's text alternative still carries the class); and the
 CASSIS island's dashed box on Track 1 starts below the Track 1 title with its caption under the box, centred
-on the part of the island in the canvas (`islandGeometry`, `placeIslandCaption`); the
+on the part of the island in the canvas (`islandGeometry`, `placeIslandCaption`). The ruler and Tracks 1 and 2
+stay inside the canvas whatever the zoom or the pan (T178, `web/src/utils/trackLayout.ts` and
+`coordinateMath.ts`): the tick step starts at the 1, 2 or 5 times a power of ten near an eighth of the view
+and goes up to the next one for as long as two neighbouring labels would come closer than 8 px
+(`layoutRuler`, 8 px a character); a label carries the decimals it needs to name its tick and never repeats
+within a ruler (`tickLabels`: a tick at 2,325,000 is `2.325 Mb`, not `2.33 Mb`; `formatBp` prints what it
+always printed for every other caller); a label that would come within 4 px of the canvas's edge is moved
+inwards, and left out, its tick kept, when that would put it within the gap of its neighbour, so none is cut.
+The gene arrows, the captain markers and the island's box are cut at the canvas's edge by a clip path in the
+canvas's own `<defs>` (the export copies it), the locus tag of an arrow is laid out in the part of its body
+that is in view (`placeLocusTag`: an arrow wholly in view keeps its tag, one wholly out of view has none) and
+the label under a captain marker is moved inwards rather than leave the canvas (`keepTextInCanvas`). The
 explorer grid and the dashboard table add `Anchor gene only` under the coordinates of a BGC whose every
 tool is anchor-only, and the consensus badge says how many of its counted tools are. The icsBGC score
 (`anchor_score`) is `pyhmmer`'s `Hit.score`, the PF05141 anchor's HMM bit score: the matrix shows it as

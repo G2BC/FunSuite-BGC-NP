@@ -17,15 +17,19 @@ import {
   formatToolDisplayName,
   readableTextColor,
 } from '../../utils/colorScales';
-import { formatBp, calculateTicks } from '../../utils/coordinateMath';
+import { formatBp } from '../../utils/coordinateMath';
 import { ANCHOR_ONLY_TEXT, boundaryProvenance, boundarySentence, evidenceBasis } from '../../utils/boundaryProvenance';
 import { toolScoreView } from '../../utils/toolScores';
 import { placeAnchorLabels } from '../../utils/trackLabels';
 import {
+  RulerLayout,
   islandGeometry,
+  keepTextInCanvas,
+  layoutRuler,
   leftBufferBp,
   placeBarText,
   placeIslandCaption,
+  placeLocusTag,
   toolDataStart,
   visibleSpan,
 } from '../../utils/trackLayout';
@@ -97,6 +101,18 @@ const ISLAND_METRICS = {
 // A caption keeps this far from the canvas edge when the island is cut by it.
 const ISLAND_CAPTION_MARGIN = 4;
 
+// Text that must not leave the canvas (T178) keeps this far from its edges: the ruler's tick labels, the locus tags on the
+// gene arrows (a tag is also kept inside the part of its arrow that is in view) and the labels under the captain markers.
+const CANVAS_TEXT_MARGIN = 4;
+// The ruler's tick labels are `font-mono text-xs`, 8 px a character like the rest of the track's monospace texts; ticks are
+// at 1, 2 or 5 times a power of ten, about RULER_TARGET_TICKS of them over the view unless the labels would come closer than
+// RULER_LABEL_GAP (utils/trackLayout `layoutRuler`).
+const RULER_TARGET_TICKS = 8;
+const RULER_LABEL_GAP = 8;
+// The 12.33 px monospace face of a locus tag on a gene arrow: the width the placement assumes for one character.
+const LOCUS_TAG_FONT_SIZE = 12.33;
+const LOCUS_TAG_CHAR_RATIO = 0.58;
+
 const GeneArrow: React.FC<GeneArrowProps> = React.memo(
   ({ gene, bpToX, trackY, isSelected, isHovered, tabIndex, onSelect, onHover, onFocusGene, onNavigate, registerRef }) => {
     const gx1 = bpToX(gene.start);
@@ -163,14 +179,14 @@ const GeneArrow: React.FC<GeneArrowProps> = React.memo(
 GeneArrow.displayName = 'GeneArrow';
 
 interface RulerTrackProps {
-  ticks: Array<{ pos: number; label: string }>;
-  bpToX: (bp: number) => number;
+  /** The ticks and where their labels go (utils/trackLayout `layoutRuler`): no label overlaps another or leaves the canvas. */
+  layout: RulerLayout;
   rulerY: number;
   canvasWidth: number;
 }
 
 const RulerTrack: React.FC<RulerTrackProps> = React.memo(
-  ({ ticks, bpToX, rulerY, canvasWidth }) => (
+  ({ layout, rulerY, canvasWidth }) => (
     <g>
       <line
         x1={0}
@@ -180,30 +196,28 @@ const RulerTrack: React.FC<RulerTrackProps> = React.memo(
         className="stroke-slate-300 dark:stroke-slate-700"
         strokeWidth={1.5}
       />
-      {ticks.map((t) => {
-        const tx = bpToX(t.pos);
-        if (tx < 0 || tx > canvasWidth) return null;
-        return (
-          <g key={t.pos}>
-            <line
-              x1={tx}
-              y1={rulerY - 5}
-              x2={tx}
-              y2={rulerY + 5}
-              className="stroke-slate-400 dark:stroke-slate-600"
-              strokeWidth={1}
-            />
+      {layout.ticks.map((t) => (
+        <g key={t.pos}>
+          <line
+            x1={t.x}
+            y1={rulerY - 5}
+            x2={t.x}
+            y2={rulerY + 5}
+            className="stroke-slate-400 dark:stroke-slate-600"
+            strokeWidth={1}
+          />
+          {t.box && (
             <text
-              x={tx}
+              x={t.box.centre}
               y={rulerY - 9}
               textAnchor="middle"
               className="fill-slate-600 dark:fill-slate-400 font-mono text-xs"
             >
               {t.label}
             </text>
-          </g>
-        );
-      })}
+          )}
+        </g>
+      ))}
     </g>
   )
 );
@@ -396,12 +410,15 @@ interface CaptainTrackProps {
   viewEnd: number;
   trackY: number;
   canvasWidth: number;
+  /** Id of the clip path (in the canvas's own `<defs>`) that cuts the markers to the canvas (T178). */
+  clipId: string;
 }
 
 // Track 2: starfish candidate captains on this BGC's contig (T78). A captain is a gene, so it
-// is drawn like one; starfish gives no element extent in a single-genome run.
+// is drawn like one; starfish gives no element extent in a single-genome run. A marker the view cuts is cut at the
+// canvas's edge by the clip path, and its label stays inside the canvas (T178, utils/trackLayout `keepTextInCanvas`).
 const CaptainTrack: React.FC<CaptainTrackProps> = React.memo(
-  ({ runState, scaffold, contigCaptains, nearest, bpToX, viewStart, viewEnd, trackY, canvasWidth }) => {
+  ({ runState, scaffold, contigCaptains, nearest, bpToX, viewStart, viewEnd, trackY, canvasWidth, clipId }) => {
     const inView = contigCaptains.filter((c) => c.end >= viewStart && c.start <= viewEnd);
     const lower = contigCaptains.filter((c) => c.end < viewStart).length;
     const higher = contigCaptains.filter((c) => c.start > viewEnd).length;
@@ -430,21 +447,34 @@ const CaptainTrack: React.FC<CaptainTrackProps> = React.memo(
               ? `M ${x1} ${y} L ${x1 + w - head} ${y} L ${x1 + w} ${trackY} L ${x1 + w - head} ${y + markerHeight} L ${x1} ${y + markerHeight} Z`
               : `M ${x1 + w} ${y} L ${x1 + head} ${y} L ${x1} ${trackY} L ${x1 + head} ${y + markerHeight} L ${x1 + w} ${y + markerHeight} Z`;
           const family = captain.captain_family ?? NO_FAMILY_HIT;
+          // Under its marker, as it always was (kept 60 px from the edges), and moved inwards when the text is wider than that
+          // allows: left out only when it is wider than the canvas (the marker's tooltip carries the same words).
+          const labelText = `${captain.gene_id} (${family})`;
+          const labelBox = keepTextInCanvas(
+            Math.min(Math.max(x1 + w / 2, 60), canvasWidth - 60),
+            labelText.length * MONO_CHAR_WIDTH,
+            canvasWidth,
+            CANVAS_TEXT_MARGIN
+          );
           return (
             <g key={captain.gene_id}>
-              <path d={path} className="fill-purple-600 dark:fill-purple-400" stroke="none">
-                <title>
-                  {`${CAPTAIN_LABEL}: ${captain.gene_id} · ${family} · ${captain.contig}:${captain.start.toLocaleString()}–${captain.end.toLocaleString()} (${captain.strand === 1 ? '+' : '−'}) · sketch neighbourhood ${captain.neighbourhood_id}`}
-                </title>
-              </path>
-              <text
-                x={Math.min(Math.max(x1 + w / 2, 60), canvasWidth - 60)}
-                y={trackY + 21}
-                textAnchor="middle"
-                className="fill-purple-700 dark:fill-purple-300 font-mono text-xs font-semibold pointer-events-none"
-              >
-                {captain.gene_id} ({family})
-              </text>
+              <g clipPath={`url(#${clipId})`}>
+                <path d={path} className="fill-purple-600 dark:fill-purple-400" stroke="none">
+                  <title>
+                    {`${CAPTAIN_LABEL}: ${captain.gene_id} · ${family} · ${captain.contig}:${captain.start.toLocaleString()}–${captain.end.toLocaleString()} (${captain.strand === 1 ? '+' : '−'}) · sketch neighbourhood ${captain.neighbourhood_id}`}
+                  </title>
+                </path>
+              </g>
+              {labelBox && (
+                <text
+                  x={labelBox.centre}
+                  y={trackY + 21}
+                  textAnchor="middle"
+                  className="fill-purple-700 dark:fill-purple-300 font-mono text-xs font-semibold pointer-events-none"
+                >
+                  {labelText}
+                </text>
+              )}
             </g>
           );
         })}
@@ -522,6 +552,9 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
   const leftBufferBpValue = leftBufferBp(clusterSpan, bufferBp, toolDataMinX, canvasWidth);
   const clipSuffix = useId().replace(/[^A-Za-z0-9_-]/g, '');
   const toolClipId = `track3-data-area-${clipSuffix}`;
+  // Tracks 1 and 2 are cut at the canvas's edge, so a view that is zoomed in or panned never draws a gene arrow, a captain
+  // marker or the island's box outside it (T178).
+  const canvasClipId = `track12-canvas-${clipSuffix}`;
 
   const totalStart = Math.max(0, clusterStart - leftBufferBpValue);
   const totalEnd = clusterEnd + bufferBp;
@@ -696,9 +729,18 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
   const toolRowHeight = 24;
   const totalSvgHeight = toolTrackStartY + uniqueTools.length * toolRowHeight + 45;
 
-  // Ruler ticks memoized
-  const ticks = useMemo(
-    () => calculateTicks(viewport.start, viewport.end, 8),
+  // Where a locus tag may be drawn: inside the canvas, with its margin (T178)
+  const tagArea = { minX: CANVAS_TEXT_MARGIN, maxX: canvasWidth - CANVAS_TEXT_MARGIN };
+
+  // Ruler ticks memoized: the labels never overlap, repeat or leave the canvas (T178)
+  const rulerLayout = useMemo(
+    () =>
+      layoutRuler(viewport.start, viewport.end, canvasWidth, {
+        charWidth: MONO_CHAR_WIDTH,
+        gap: RULER_LABEL_GAP,
+        margin: CANVAS_TEXT_MARGIN,
+        targetTicks: RULER_TARGET_TICKS,
+      }),
     [viewport.start, viewport.end]
   );
 
@@ -832,7 +874,8 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
             className="fill-white dark:fill-[#06090e]"
           />
 
-          {/* The data area of Track 3: right of the longest tool name, left of the canvas edge (T169). In the canvas's own defs, which the export copies once. */}
+          {/* The data area of Track 3: right of the longest tool name, left of the canvas edge (T169), and the canvas itself, for the
+              marks of Tracks 1 and 2 (T178). Both in the canvas's own defs, which the export copies once. */}
           <defs>
             <clipPath id={toolClipId}>
               <rect
@@ -842,15 +885,13 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
                 height={uniqueTools.length * toolRowHeight}
               />
             </clipPath>
+            <clipPath id={canvasClipId}>
+              <rect x={0} y={0} width={canvasWidth} height={totalSvgHeight} />
+            </clipPath>
           </defs>
 
           {/* Genomic Ruler Track */}
-          <RulerTrack
-            ticks={ticks}
-            bpToX={bpToX}
-            rulerY={rulerY}
-            canvasWidth={canvasWidth}
-          />
+          <RulerTrack layout={rulerLayout} rulerY={rulerY} canvasWidth={canvasWidth} />
 
           {/* Track 1 Label: Consolidated consensus CDS Arrows */}
           <text
@@ -886,17 +927,19 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
                 );
                 return (
                   <>
-                    <rect
-                      x={cx1}
-                      y={island.boxY}
-                      width={Math.max(4, cx2 - cx1)}
-                      height={island.boxHeight}
-                      fill="rgba(244, 63, 94, 0.08)"
-                      stroke="#f43f5e"
-                      strokeWidth={ISLAND_BOX_STROKE}
-                      strokeDasharray="4 3"
-                      rx={6}
-                    />
+                    <g clipPath={`url(#${canvasClipId})`}>
+                      <rect
+                        x={cx1}
+                        y={island.boxY}
+                        width={Math.max(4, cx2 - cx1)}
+                        height={island.boxHeight}
+                        fill="rgba(244, 63, 94, 0.08)"
+                        stroke="#f43f5e"
+                        strokeWidth={ISLAND_BOX_STROKE}
+                        strokeDasharray="4 3"
+                        rx={6}
+                      />
+                    </g>
                     {captionBox && (
                       <text
                         x={captionBox.centre}
@@ -913,8 +956,8 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
             </g>
           )}
 
-          {/* Track 1: Consolidated Gene Features (CDS Arrows) */}
-          <g>
+          {/* Track 1: Consolidated Gene Features (CDS Arrows), cut at the canvas's edge (T178) */}
+          <g clipPath={`url(#${canvasClipId})`}>
             {bgc.genes.map((gene) => (
               <GeneArrow
                 key={gene.locus_tag}
@@ -949,22 +992,17 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
               const isHov = hoveredGene?.locus_tag === gene.locus_tag;
               const cy = consensusTrackY + 4;
 
-              if (cx < -50 || cx > canvasWidth + 50) return null;
-
-              // Fit text inside available body width of arrow
-              const availableWidth = Math.max(8, w - headWidth - 4);
-              if (availableWidth < 14 && !isSel && !isHov) return null;
-
-              const fontSize = 12.33;
-              const charWidthRatio = 0.58;
-              const naturalTextWidth = gene.locus_tag.length * (fontSize * charWidthRatio);
-              const needsCompress = naturalTextWidth > availableWidth;
-              if (needsCompress && availableWidth < 20 && !isSel && !isHov) return null;
+              // The tag is laid out in the part of the arrow's body that is in the canvas (utils/trackLayout
+              // `placeLocusTag`): an arrow cut by the edge keeps its tag inside what is drawn of it, and an arrow
+              // wholly out of view has none. An arrow wholly in view gets the tag it always got.
+              const naturalTextWidth = gene.locus_tag.length * (LOCUS_TAG_FONT_SIZE * LOCUS_TAG_CHAR_RATIO);
+              const tag = placeLocusTag({ centre: cx, room: w - headWidth - 4 }, naturalTextWidth, tagArea, isSel || isHov);
+              if (!tag) return null;
 
               return (
                 <text
                   key={`lbl_${gene.locus_tag}`}
-                  x={cx}
+                  x={tag.centre}
                   y={cy}
                   textAnchor="middle"
                   dominantBaseline="central"
@@ -973,7 +1011,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
                   fontFamily="'JetBrains Mono', Menlo, monospace"
                   fill={role.text}
                   className={role.text === INK_LIGHT ? 'drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]' : undefined}
-                  textLength={needsCompress ? availableWidth : undefined}
+                  textLength={tag.squeezed ? tag.width : undefined}
                   lengthAdjust="spacingAndGlyphs"
                 >
                   {gene.locus_tag}
@@ -1009,6 +1047,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
             viewEnd={viewport.end}
             trackY={captainTrackY}
             canvasWidth={canvasWidth}
+            clipId={canvasClipId}
           />
 
           {/* Track 3: Tool Prediction Interval Range Bars */}
