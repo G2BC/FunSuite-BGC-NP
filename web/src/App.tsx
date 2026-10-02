@@ -31,6 +31,14 @@ const AppContent: React.FC = () => {
     setCurrentRoute(route);
   };
 
+  // The skip link names the <main> landmark by id, but the app routes by `location.hash`: left to the browser, activating it
+  // would make the hash "#main-content", no route matches it and renderRoute() would fall through to the launcher (T179).
+  // So the click moves the keyboard focus to <main> and the hash (the route) stays as it is.
+  const skipToMain = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault();
+    document.getElementById('main-content')?.focus();
+  };
+
   // Route matching
   const renderRoute = () => {
     // Top-level workflow and static routes: Never blocked or unmounted by dataset loading
@@ -131,7 +139,7 @@ const AppContent: React.FC = () => {
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 dark:bg-dark-950 dark:text-slate-100 selection:bg-cyan-500/30 selection:text-cyan-200 transition-colors duration-200">
-      <a href="#main-content" className="skip-link">Skip to main content</a>
+      <a href="#main-content" onClick={skipToMain} className="skip-link">Skip to main content</a>
       <Navbar currentRoute={currentRoute} navigate={navigate} />
       <main id="main-content" tabIndex={-1} className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-3 focus:outline-none">
         {renderRoute()}

@@ -2847,6 +2847,59 @@ describe('A focused control is never left under the sticky header (T170, WCAG 2.
   });
 });
 
+describe('The skip link moves the focus to <main> and keeps the hash route (T179, WCAG 2.2 SC 2.4.1 Bypass Blocks)', () => {
+  // The app routes by `location.hash`. A plain `<a href="#main-content">` sets the hash to "#main-content", no route matches it
+  // and renderRoute() falls through to the launcher: the person who asked to skip the navigation was taken to the Home page.
+  const app = fs.readFileSync(path.join(webSrcDir, 'App.tsx'), 'utf-8');
+  const FALLBACK = '// Fallback: Home Page\n    return <HomePage navigate={navigate} />;\n  };';
+
+  function skipLinkFindings(source) {
+    const found = [];
+    const link = source.match(/<a\b[^>]*\bclassName="skip-link"[^>]*>/);
+    if (!link) return ['no skip link: keyboard users cannot bypass the header'];
+    if (!/\bhref="#main-content"/.test(link[0])) found.push('the skip link must keep href="#main-content" (the id of the <main> landmark)');
+    if (!/<main id="main-content" tabIndex=\{-1\}/.test(source)) found.push('<main id="main-content" tabIndex={-1}> is the skip link target and must be focusable by a script');
+    const handlerName = link[0].match(/\bonClick=\{(\w+)\}/)?.[1];
+    if (!handlerName) {
+      found.push('the skip link has no onClick: the browser sets location.hash to "#main-content" and the app shows the launcher');
+    } else {
+      const definition = source.match(new RegExp(`const ${handlerName} = \\([^)]*\\)[^=]*=> \\{([\\s\\S]*?)\\n  \\};`));
+      const body = definition?.[1] ?? '';
+      if (!definition) found.push(`the click handler ${handlerName} is not defined as "const ${handlerName} = (event) => { ... };"`);
+      else {
+        if (!/\bevent\.preventDefault\(\)/.test(body)) found.push('the handler must call event.preventDefault() so the hash is not touched');
+        if (!/document\.getElementById\('main-content'\)\?\.focus\(/.test(body)) found.push("the handler must focus document.getElementById('main-content')");
+        if (/\blocation\b|\bhash\b|\bnavigate\(|\bsetCurrentRoute\(/.test(body)) found.push('the handler must not change the route');
+      }
+    }
+    // The route table has no entry for the skip target, and its Home fallback (a typo in the URL shows the launcher) stays as it was.
+    if (/currentRoute\b[^;\n]*main-content/.test(source)) found.push('a route for "main-content": the skip link target is an id, not a page');
+    if (!source.includes(FALLBACK)) found.push('renderRoute() must still end with the Home page fallback');
+    return found;
+  }
+
+  it("keeps the current route and focuses <main> when the skip link is activated: preventDefault + focus of #main-content, the route table and the Home fallback untouched", () => {
+    assert.deepStrictEqual(skipLinkFindings(app), []);
+  });
+
+  it('flags a skip link that would change the route again (the scan itself)', () => {
+    const mutated = (from, to) => {
+      assert.ok(app.includes(from), `mutation anchor missing: ${from} (App.tsx no longer has this shape: the test above says why)`);
+      return skipLinkFindings(app.replace(from, to));
+    };
+    const only = (findings, text) => assert.ok(findings.length === 1 && findings[0].includes(text), `expected one finding about "${text}", got ${JSON.stringify(findings)}`);
+    only(mutated(' onClick={skipToMain}', ''), 'has no onClick');
+    only(mutated('    event.preventDefault();\n', ''), 'event.preventDefault()');
+    only(mutated("document.getElementById('main-content')?.focus();", "document.getElementById('main-content');"), 'must focus');
+    only(mutated('?.focus();', "?.focus();\n    window.location.hash = '#/';"), 'must not change the route');
+    only(mutated('href="#main-content"', 'href="#/bgcs"'), 'must keep href');
+    only(mutated('<main id="main-content" tabIndex={-1}', '<main id="main-content"'), 'focusable by a script');
+    only(mutated('return <HomePage navigate={navigate} />;\n  };', 'return null;\n  };'), 'Home page fallback');
+    only(mutated("if (currentRoute === '#/help') {", "if (currentRoute === '#main-content') {"), 'a route for "main-content"');
+    only(skipLinkFindings('<div />'), 'no skip link');
+  });
+});
+
 describe('Anchor-only evidence, tool scores and the GCF network are labelled and operable truthfully (T125)', () => {
   const read = (...parts) => fs.readFileSync(path.join(webSrcDir, ...parts), 'utf-8');
   const track = read('components', 'visualizer', 'GenomicTrackCanvas.tsx');
