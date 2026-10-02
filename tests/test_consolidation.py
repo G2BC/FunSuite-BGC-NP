@@ -545,9 +545,25 @@ class TestParsers:
             "synteny_score": 2,
             "blast_score": 2059.0,
             "score": 8,
+            # Each pair also carries the reference gene's position in its reference cluster
+            # (T164): antiSMASH's `subject.start` / `end` and its `"+"` / `"-"` as 1 / -1.
             "synteny_genes": [
-                {"source_locus": "AFUA_6G09760", "target_locus": "NFIA_055490", "identity": 76},
-                {"source_locus": "AFUA_6G09770", "target_locus": "NFIA_055500", "identity": 87},
+                {
+                    "source_locus": "AFUA_6G09760",
+                    "target_locus": "NFIA_055490",
+                    "identity": 76,
+                    "target_start": 1,
+                    "target_end": 1829,
+                    "target_strand": -1,
+                },
+                {
+                    "source_locus": "AFUA_6G09770",
+                    "target_locus": "NFIA_055500",
+                    "identity": 87,
+                    "target_start": 2989,
+                    "target_end": 5465,
+                    "target_strand": 1,
+                },
             ],
             "data_version": "4.0",
             "method": "upstream:antiSMASH@8.0.4",
@@ -564,6 +580,42 @@ class TestParsers:
         )
         assert hit["similarity"] == 0
         assert hit["blast_score"] == 1929.0
+
+    def test_antismash_pairs_record_the_subject_position_and_never_invent_one(self):
+        """T164: `target_start` / `target_end` / `target_strand` are the subject's own `start` / `end` /
+        `strand` (`"+"` is 1, `"-"` is -1); a subject that lacks one, or spells it differently, gives
+        `None` for it, never a guess."""
+        from funsuite_bgc_np.consolidation.parsers.antismash import _kcb_top_hit
+
+        def pair(**subject) -> dict:
+            hit = _kcb_top_hit(
+                {"accession": "BGC0000001.5", "cluster_label": "c1", "description": "x", "cluster_type": "PKS"},
+                {
+                    "hits": 1,
+                    "core_gene_hits": 0,
+                    "core_bonus": 0,
+                    "synteny_score": 0,
+                    "blast_score": 10.0,
+                    "similarity": 50,
+                    "pairings": [["in|c1|1-9|+|G1|prod", 0, {"name": "R1", "perc_ident": 80, **subject}]],
+                },
+            )
+            (only,) = hit["synteny_genes"]
+            return only
+
+        assert pair(start=10, end=20, strand="+") == {
+            "source_locus": "G1",
+            "target_locus": "R1",
+            "identity": 80,
+            "target_start": 10,
+            "target_end": 20,
+            "target_strand": 1,
+        }
+        assert pair(start=10, end=20, strand="-")["target_strand"] == -1
+        missing = pair()
+        assert (missing["target_start"], missing["target_end"], missing["target_strand"]) == (None, None, None)
+        odd = pair(start="10", end=True, strand="?")
+        assert (odd["target_start"], odd["target_end"], odd["target_strand"]) == (None, None, None)
 
     def test_antismash_json_protoclusters_hold_no_core_genes(self):
         """antiSMASH 8 never serialises gene membership into the JSON areas.

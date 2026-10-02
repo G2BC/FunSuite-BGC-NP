@@ -47,7 +47,7 @@ upstream algorithm it reproduces; hits read from antiSMASH's own JSON carry
 another value makes the search, and hence the ranking, differ from antiSMASH's.
 
 Every summary JSON records the search that made it (``search``: E-value, database content,
-query proteins; :func:`mibig_search_record`). Consolidation writes its own summary into its
+query proteins, the shape of its hit records ``record_format``; :func:`mibig_search_record`). Consolidation writes its own summary into its
 output directory and reuses the ``mibig_blast`` rule's summary only when that record matches
 (:func:`reusable_mibig_rankings`, T98). ``search.diagnostics`` (:func:`mibig_search_diagnostics`,
 T109) adds what was queried, what DIAMOND returned and what each filter removed, so that "no hit"
@@ -98,6 +98,11 @@ MIBIG_BLAST_ENV_VAR = "FUNSUITE_MIBIG_BLAST_ENV"
 KCB_ALGORITHM_VERSION = "8.0.4"
 #: Provenance label stamped on every hit scored here (``docs/data_dictionary.md`` §0).
 KCB_METHOD = f"upstream:antismash-kcb-algorithm@{KCB_ALGORITHM_VERSION}"
+#: Shape of the hit records a summary's ``bgcs`` hold. 2 (T164): every ``synteny_genes`` pair also carries
+#: the reference gene's ``target_start`` / ``target_end`` / ``target_strand``; a summary written before has
+#: no ``record_format`` and its pairs have none of them. It is a reuse field (:data:`MIBIG_REUSE_FIELDS`):
+#: the same search made by the older code would give rankings without the positions.
+KCB_RECORD_FORMAT = 2
 #: Exclusive lower bounds antiSMASH applies to KnownClusterBlast hits (known.py:119-121).
 KCB_MIN_PERC_IDENTITY = 45
 KCB_MIN_SEQ_COVERAGE = 40.0
@@ -141,6 +146,7 @@ MIBIG_REUSE_FIELDS = (
     "proteins_dmnd_sha256",
     "clusters_txt_sha256",
     "queries_sha256",
+    "record_format",
 )
 
 logger = logging.getLogger(__name__)
@@ -925,6 +931,47 @@ def rank_reference_clusters(
     return sorted(results.values(), reverse=True, key=lambda pair: pair[1].sort_score())
 
 
+def reference_strand(strand: object) -> int | None:
+    """A reference gene's strand as the report writes it: ``1`` or ``-1``.
+
+    The KnownClusterBlast database spells it ``+`` / ``-`` (the fourth field of a subject id, and
+    ``subject.strand`` of antiSMASH's JSON, which stores ``str(strand)``); this is the one place that
+    converts it. Anything else is ``None``: no strand is invented.
+    """
+    return {"+": 1, "-": -1}.get(strand) if isinstance(strand, str) else None
+
+
+def _position(value: object) -> int | None:
+    """An integer position as upstream wrote it, or ``None``."""
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def kcb_pair_record(
+    source_locus: str,
+    target_locus: str | None,
+    identity: int | None,
+    start: object,
+    end: object,
+    strand: object,
+) -> dict[str, Any]:
+    """One ``MibigHit.synteny_genes`` pair (docs/data_dictionary.md §5), from upstream's own values.
+
+    ``target_start`` / ``target_end`` are the reference gene's first and last base, **1-based inclusive,
+    in the reference cluster's own frame** (the KnownClusterBlast database rebases each reference cluster
+    so that its first gene starts at 1; they are not MIBiG GenBank record coordinates) and
+    ``target_strand`` is ``1`` / ``-1`` (:func:`reference_strand`). Both producers, this module's DIAMOND
+    scoring and the antiSMASH parser, build the pair here so that the two records are the same.
+    """
+    return {
+        "source_locus": source_locus,
+        "target_locus": target_locus,
+        "identity": identity,
+        "target_start": _position(start),
+        "target_end": _position(end),
+        "target_strand": reference_strand(strand),
+    }
+
+
 def kcb_hit_record(
     reference: MibigClusterDef, score: KcbScore, data_version: str | None = None
 ) -> dict[str, Any]:
@@ -943,7 +990,9 @@ def kcb_hit_record(
         "synteny_score": score.synteny_score,
         "blast_score": score.blast_score,
         "synteny_genes": [
-            {"source_locus": query.id, "target_locus": subject.name, "identity": subject.perc_ident}
+            kcb_pair_record(
+                query.id, subject.name, subject.perc_ident, subject.start, subject.end, subject.strand
+            )
             for query, subject in score.scored_pairings
         ],
         "data_version": data_version,
@@ -1040,6 +1089,7 @@ def mibig_search_record(
     )
     return {
         "method": KCB_METHOD,
+        "record_format": KCB_RECORD_FORMAT,
         "evalue": float(evalue),
         "database_dir": str(Path(dmnd_path).parent),
         "data_version": kcb_data_version(clusters_path),
@@ -1075,6 +1125,8 @@ def reusable_mibig_rankings(
     differing = [name for name in MIBIG_REUSE_FIELDS if recorded.get(name) != search.get(name)]
     if differing:
         reason = "its search differs in " + ", ".join(differing)
+        if "record_format" in differing and recorded.get("record_format") is None:
+            reason += " (written before T164: its gene pairs hold no reference gene positions)"
         scope = recorded.get("only")
         if "queries_sha256" in differing and isinstance(scope, list) and scope:
             reason += f" (it searched the predictions of --only {','.join(str(name) for name in scope)})"

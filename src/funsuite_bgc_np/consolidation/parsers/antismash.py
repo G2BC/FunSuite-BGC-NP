@@ -9,6 +9,7 @@ from typing import Any
 from Bio import SeqIO
 from Bio.SeqRecord import SeqRecord
 
+from ...mibig_blast import kcb_pair_record
 from ..ontology import standardize_scaffold_name
 from .base import BaseParser, RawBGC, error_text, read_json_report
 
@@ -54,13 +55,18 @@ def _kcb_top_hit(
     score_parts = [parts.get(k) for k in ("hits", "core_bonus", "core_gene_hits", "synteny_score")]
     record["score"] = sum(score_parts) if all(isinstance(v, int) for v in score_parts) else None
     # Each pairing is (query entry "input|c<N>|<loc>|<strand>|<cds name>|<product>",
-    # query index, subject fields).
+    # query index, subject fields). The subject's start, end and strand ("+" / "-") are the
+    # reference gene's position in its reference cluster (T164); `kcb_pair_record` writes them
+    # as `target_start` / `target_end` / `target_strand` (1 / -1), the same as `mibig_blast.py`.
     record["synteny_genes"] = [
-        {
-            "source_locus": str(entry).split("|")[4],
-            "target_locus": subject.get("name"),
-            "identity": subject.get("perc_ident"),
-        }
+        kcb_pair_record(
+            str(entry).split("|")[4],
+            subject.get("name"),
+            subject.get("perc_ident"),
+            subject.get("start"),
+            subject.get("end"),
+            subject.get("strand"),
+        )
         for entry, _index, subject in parts.get("pairings", [])
         if len(str(entry).split("|")) > 4 and isinstance(subject, dict)
     ]
