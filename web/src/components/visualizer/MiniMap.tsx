@@ -83,7 +83,8 @@ export const MiniMap: React.FC<MiniMapProps> = ({
         })}
 
         {/* Viewport Window Indicator: the range the track below shows, so a state of the figure. Its edge was the
-            attribute `#06b6d4` (cyan-500, 2.43:1 on the white card and no `dark:` pair); T174 draws it with the class pair. */}
+            attribute `#06b6d4` (cyan-500, 2.43:1 on the white card and no `dark:` pair); T174 draws it with the class pair, T181 gives it
+            a width in CSS px (it was 0.45 px wide at 390 px, where the strip is drawn at 0.3). */}
         <rect
           x={windowX1}
           y={1}
@@ -92,6 +93,7 @@ export const MiniMap: React.FC<MiniMapProps> = ({
           rx={4}
           fill="rgba(6, 182, 212, 0.15)"
           strokeWidth={1.5}
+          vectorEffect="non-scaling-stroke"
           className="pointer-events-none stroke-cyan-700 dark:stroke-cyan-500"
         />
       </svg>

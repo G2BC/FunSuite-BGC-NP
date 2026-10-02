@@ -28,6 +28,8 @@ import {
   readBigscapeMetadata,
 } from '../../utils/bigscapeNetwork';
 import { GRAPH_NAVIGATION_KEYS, nextNodeId } from '../../utils/graphNavigation';
+import { ACTIVE_EDGE_PX, ACTIVE_STROKE_PX, ringOffsetPx } from '../../utils/selectedStroke';
+import { useSvgPxPerUnit } from '../../utils/useSvgPxPerUnit';
 import { ExportButton } from '../common/ExportButton';
 import { NoBgcNotice } from '../common/NoBgcNotice';
 import { SvgFocusRing } from '../common/SvgFocusRing';
@@ -106,8 +108,6 @@ export const GcfNetworkGraph: React.FC<{
   const [focusedNode, setFocusedNode] = useState<NetworkNode | null>(null);
   const [rovingId, setRovingId] = useState<string | null>(null);
   const [listOpen, setListOpen] = useState<boolean>(false);
-  // Screen pixels per drawing unit, to keep every node's invisible hit circle at 24 CSS px.
-  const [pxPerUnit, setPxPerUnit] = useState<number>(1);
   const nodeRefs = useRef<Map<string, SVGGElement>>(new Map());
   const drawerRef = useRef<HTMLDivElement>(null);
   const openerRef = useRef<Element | null>(null);
@@ -436,19 +436,9 @@ export const GcfNetworkGraph: React.FC<{
   }, [filteredNodes]);
 
   const hasDrawing = allNodes.length > 0;
-  useEffect(() => {
-    const svg = svgRef.current;
-    if (!svg) return undefined;
-    const measure = () => {
-      const scale = svg.getScreenCTM()?.a;
-      if (scale && scale > 0) setPxPerUnit(scale);
-    };
-    measure();
-    if (typeof ResizeObserver === 'undefined') return undefined;
-    const observer = new ResizeObserver(measure);
-    observer.observe(svg);
-    return () => observer.disconnect();
-  }, [hasDrawing, isLoading, zoomLevel]);
+  // Screen pixels per drawing unit (measured, utils/useSvgPxPerUnit): keeps every node's invisible hit circle at 24 CSS px and
+  // places the focus ring of the selected node outside its halo, whose stroke is a width in CSS px (T181).
+  const pxPerUnit = useSvgPxPerUnit(svgRef, [hasDrawing, isLoading, zoomLevel]);
 
   // A panel opened from the list takes the focus (the list is far from the panel); one opened from a
   // node leaves it on the node.
@@ -813,7 +803,8 @@ export const GcfNetworkGraph: React.FC<{
                   fill={isClusterActive ? '#06b6d4' : '#8b5cf6'}
                   fillOpacity={isClusterActive ? 0.16 : 0.04}
                   stroke={isClusterActive ? undefined : '#8b5cf6'}
-                  strokeWidth={isClusterActive ? 2 : 1}
+                  strokeWidth={isClusterActive ? ACTIVE_STROKE_PX : 1}
+                  vectorEffect={isClusterActive ? 'non-scaling-stroke' : undefined}
                   strokeDasharray={isClusterActive ? 'none' : '4 4'}
                   className={`cursor-pointer transition-all duration-150 pointer-events-auto${isClusterActive ? ' stroke-cyan-700 dark:stroke-cyan-500' : ''}`}
                   onMouseEnter={() => setHoveredGcfId(cluster.gcf_id)}
@@ -850,7 +841,8 @@ export const GcfNetworkGraph: React.FC<{
                       ? 'stroke-cyan-600 dark:stroke-cyan-400'
                       : 'stroke-slate-500 dark:stroke-slate-400'
                   }
-                  strokeWidth={isEdgeActive ? 2.5 : 1.25}
+                  strokeWidth={isEdgeActive ? ACTIVE_EDGE_PX : 1.25}
+                  vectorEffect={isEdgeActive ? 'non-scaling-stroke' : undefined}
                   strokeDasharray={e.source_gcf === e.target_gcf ? undefined : '5 4'}
                 >
                   <title>
@@ -874,6 +866,7 @@ export const GcfNetworkGraph: React.FC<{
               // The invisible hit circle: 24 CSS px across at any zoom (12.5 px radius, in drawing units),
               // never smaller than the drawn node; the drawn circle stays 16 px.
               const hitRadius = Math.min(48, Math.max(r + 2, 12.5 / pxPerUnit));
+              const ringRadius = isSelected ? r + 6 + ringOffsetPx(ACTIVE_STROKE_PX) / pxPerUnit : r + 5;
 
               return (
                 <g
@@ -909,7 +902,8 @@ export const GcfNetworkGraph: React.FC<{
                       r={r + 4}
                       fill="#06b6d4"
                       fillOpacity={0.2}
-                      strokeWidth={1.5}
+                      strokeWidth={ACTIVE_STROKE_PX}
+                      vectorEffect="non-scaling-stroke"
                       className="stroke-cyan-700 dark:stroke-cyan-500"
                     />
                   )}
@@ -925,7 +919,8 @@ export const GcfNetworkGraph: React.FC<{
                       r={r + 6}
                       fill="#06b6d4"
                       fillOpacity={0.25}
-                      strokeWidth={2}
+                      strokeWidth={ACTIVE_STROKE_PX}
+                      vectorEffect="non-scaling-stroke"
                       className="stroke-cyan-700 dark:stroke-cyan-500"
                     />
                   )}
@@ -941,8 +936,10 @@ export const GcfNetworkGraph: React.FC<{
                     className="transition-all duration-150"
                   />
 
-                  {/* Keyboard focus ring: two-tone, both themes (components/common/SvgFocusRing) */}
-                  <SvgFocusRing cx={node.x} cy={node.y} r={r + (isSelected ? 9 : 5)} />
+                  {/* Keyboard focus ring: two-tone, both themes (components/common/SvgFocusRing). A selected node's is drawn
+                      outside its halo, whose ring is a width in CSS px: the offset is in px as well, so it follows the figure's
+                      scale (T181; at r + 9 it was 3 units, 0.8 px at 390 px, from a halo it then covered). */}
+                  <SvgFocusRing cx={node.x} cy={node.y} r={ringRadius} />
                 </g>
               );
             })}

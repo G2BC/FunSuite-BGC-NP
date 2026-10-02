@@ -34,7 +34,9 @@ import {
   toolDataStart,
   visibleSpan,
 } from '../../utils/trackLayout';
-import { geneArrowShape, strandPhrase, strandWords } from '../../utils/geneStrand';
+import { GENE_HEAD_MAX, geneArrowShape, strandPhrase, strandWords } from '../../utils/geneStrand';
+import { SELECTED_GENE_STROKE_PX, outsetPolygonPath, ringOffsetPx, ringReachPx } from '../../utils/selectedStroke';
+import { useSvgPxPerUnit } from '../../utils/useSvgPxPerUnit';
 import { useBgcData } from '../../context/BgcDataContext';
 import { ExportButton } from '../common/ExportButton';
 import { AnchorOnlyNote } from '../common/AnchorOnlyNote';
@@ -68,6 +70,8 @@ interface GeneArrowProps {
   trackY: number;
   isSelected: boolean;
   isHovered: boolean;
+  /** CSS px per drawing unit of the figure (`useSvgPxPerUnit`): where the ring of a selected gene goes, outside its outline. */
+  pxPerUnit: number;
   /** Roving tabindex: 0 on the one gene that is the tab stop, -1 on the others. */
   tabIndex: 0 | -1;
   onSelect: (gene: GeneFeature) => void;
@@ -87,6 +91,9 @@ const GENE_KEYS = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
 // the line (2 px higher than before, so the island's box has room under it), and the CASSIS island's box starts below it
 // (utils/trackLayout `islandGeometry`) with its caption underneath.
 const GENE_ARROW_HEIGHT = 22;
+// How much further than its offset the ring of a selected gene reaches at the tip of the longest arrowhead (1.35: the mitre of a 95 degree
+// corner, utils/selectedStroke `ringReachPx`).
+const ARROW_TIP_MITRE = Math.hypot(GENE_HEAD_MAX, GENE_ARROW_HEIGHT / 2) / (GENE_ARROW_HEIGHT / 2);
 const TRACK1_TITLE_OFFSET = 16;
 const ISLAND_BOX_STROKE = 1.5;
 const ISLAND_METRICS = {
@@ -116,7 +123,9 @@ const LOCUS_TAG_CHAR_RATIO = 0.58;
 // A gene that takes the keyboard focus outside the view is brought into it (T184, utils/trackLayout `revealGene`): the view is
 // panned, never zoomed, until the gene lies REVEAL_MARGIN canvas px inside the nearer edge. A gene within REVEAL_REACH of an edge
 // counts as at it: the focus ring's 5 px stroke is half outside the arrow, and the canvas's clip path cuts what is drawn beyond
-// the edge. A gene already inside both stays where it is, so nothing moves at the default view.
+// the edge. A gene already inside both stays where it is, so nothing moves at the default view. The ring of the SELECTED gene reaches
+// 8.25 CSS px beyond its arrow's edge and 10.3 at the tip of its head (T181), which is more than REVEAL_REACH canvas px once the figure
+// is drawn smaller than 1 (390 px: 29 canvas px), so for that gene the reach, and the margin with it, grow to what its ring needs.
 const REVEAL_MARGIN_PX = 24;
 const REVEAL_REACH_PX = 10;
 // A captain's label is centred under its marker and kept this far from the canvas edges, as it always was (T184 only moves it,
@@ -124,7 +133,7 @@ const REVEAL_REACH_PX = 10;
 const CAPTAIN_LABEL_EDGE_KEEP = 60;
 
 const GeneArrow: React.FC<GeneArrowProps> = React.memo(
-  ({ gene, bpToX, trackY, isSelected, isHovered, tabIndex, onSelect, onHover, onFocusGene, onNavigate, registerRef }) => {
+  ({ gene, bpToX, trackY, isSelected, isHovered, pxPerUnit, tabIndex, onSelect, onHover, onFocusGene, onNavigate, registerRef }) => {
     const gx1 = bpToX(gene.start);
     const gx2 = bpToX(gene.end);
     const xLeft = Math.min(gx1, gx2);
@@ -132,7 +141,10 @@ const GeneArrow: React.FC<GeneArrowProps> = React.memo(
     const arrowHeight = GENE_ARROW_HEIGHT;
     const y = trackY - arrowHeight / 2;
     // T165: an arrow in the gene's own direction; a gene whose report records no strand is a plain box.
-    const { path: pathData } = geneArrowShape(xLeft, xRight, y, arrowHeight, gene.strand);
+    const { path: pathData, points } = geneArrowShape(xLeft, xRight, y, arrowHeight, gene.strand);
+    // The ring of a focused SELECTED gene is the arrow pushed outwards, not the arrow's own edge, where the selected outline
+    // is (T181): the offset is in CSS px (the outline's width is), so it is divided by the figure's scale.
+    const ringPath = isSelected ? outsetPolygonPath(points, ringOffsetPx(SELECTED_GENE_STROKE_PX) / pxPerUnit) : pathData;
 
     const roleCol = getGeneRoleColor(gene);
 
@@ -172,16 +184,22 @@ const GeneArrow: React.FC<GeneArrowProps> = React.memo(
             on the dark canvas, so only the 50 % cyan glow told the selected gene from its neighbours. A class
             beats the `stroke` attribute, which keeps the role border and the hover colour for the other genes, and
             the figure's export reads the computed light-theme stroke (utils/exportUtils `withLightTheme`), so the
-            outline survives in the file as the slate-900 one. */}
+            outline survives in the file as the slate-900 one. T181: its width is in CSS px (`vectorEffect`; in drawing units
+            it was 0.9 px wide at 390 px, and at a device pixel ratio of 1 the selected gene could not be told from its
+            neighbours) and it is painted UNDER the opaque fill (`paintOrder="stroke"`), so what shows is a band of half the
+            stroke width outside the arrow and the arrow keeps all of its height (8 px at 390 px, where a stroke centred on
+            the edge left about 4 px of role colour). The focus ring is drawn outside that band (`ringPath`). */}
         <path
           d={pathData}
           fill={roleCol.bg}
           stroke={isHovered ? '#38bdf8' : roleCol.border}
-          strokeWidth={isSelected ? 2.5 : 1}
+          strokeWidth={isSelected ? SELECTED_GENE_STROKE_PX : 1}
+          vectorEffect={isSelected ? 'non-scaling-stroke' : undefined}
+          paintOrder={isSelected ? 'stroke' : undefined}
           className={`transition-all duration-150 hover:brightness-110${isSelected ? ' stroke-slate-900 dark:stroke-white' : ''}`}
           filter={isSelected || isHovered ? 'drop-shadow(0 0 6px rgba(6,182,212,0.5))' : 'none'}
         />
-        <SvgFocusRing d={pathData} />
+        <SvgFocusRing d={ringPath} />
       </g>
     );
   }
@@ -543,6 +561,8 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
   const canvasBoxRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const rafIdRef = useRef<number | null>(null);
+  // CSS px per drawing unit of the canvas (T181): 0.36 at 390 px, 1 from 980 px up (the SVG is as high as its viewBox).
+  const pxPerUnit = useSvgPxPerUnit(svgRef);
 
   // Buffer around BGC coordinates
   const clusterStart = bgc.max_start;
@@ -624,7 +644,9 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
   // A focused gene shows the popover a hovered one shows, placed under the gene instead of the pointer.
   const placePopover = useCallback((element: SVGGElement, centreClientX?: number) => {
     const box = canvasBoxRef.current?.getBoundingClientRect();
-    const rect = element.getBoundingClientRect();
+    // The popover goes under the ARROW: the `<g>` also holds the focus ring, which is hidden but has a box, and which is bigger for the
+    // selected gene (T181: the popover of a selected, focused gene sat 5.75 px lower and 0.65 px to the left of where it always was).
+    const rect = (element.querySelector('path') ?? element).getBoundingClientRect();
     if (box) setMousePos({ x: (centreClientX ?? rect.left + rect.width / 2) - box.left, y: rect.bottom - box.top });
   }, []);
   // A gene that takes the keyboard focus outside the view (Tab into the track, Left / Right / Home / End along it) is brought
@@ -636,14 +658,25 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
   // match) and a hover never move the view: that is the pointer's own drag.
   const viewportRef = useRef(viewport);
   viewportRef.current = viewport;
+  // What the focus handler needs of the selection and the scale, read at the moment of the focus (the callback stays stable).
+  const selectionRef = useRef({ locusTag: selectedGene?.locus_tag, pxPerUnit });
+  selectionRef.current = { locusTag: selectedGene?.locus_tag, pxPerUnit };
   const popoverAfterPanRef = useRef<{ element: SVGGElement; gene: GeneFeature } | null>(null);
   const handleGeneFocus = useCallback(
     (gene: GeneFeature, element: SVGGElement) => {
       setHoveredGene(gene);
       const view = viewportRef.current;
       const bpPerPx = Math.max(1, view.end - view.start) / canvasWidth;
+      // canvas px the ring of the selected gene reaches beyond its arrow at the figure's scale; the other genes' ring is within REVEAL_REACH_PX
+      const ringUnits =
+        gene.locus_tag === selectionRef.current.locusTag ? ringReachPx(SELECTED_GENE_STROKE_PX, ARROW_TIP_MITRE) / selectionRef.current.pxPerUnit : 0;
       const next = element.matches(':focus-visible')
-        ? revealGene(view, gene, REVEAL_MARGIN_PX * bpPerPx, REVEAL_REACH_PX * bpPerPx)
+        ? revealGene(
+            view,
+            gene,
+            Math.max(REVEAL_MARGIN_PX, ringUnits + 1) * bpPerPx,
+            Math.max(REVEAL_REACH_PX, ringUnits) * bpPerPx
+          )
         : null;
       if (next) {
         popoverAfterPanRef.current = { element, gene };
@@ -1016,6 +1049,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
                 trackY={consensusTrackY}
                 isSelected={selectedGene?.locus_tag === gene.locus_tag}
                 isHovered={hoveredGene?.locus_tag === gene.locus_tag}
+                pxPerUnit={pxPerUnit}
                 tabIndex={gene.locus_tag === tabStopTag ? 0 : -1}
                 onSelect={onSelectGene}
                 onHover={setHoveredGene}

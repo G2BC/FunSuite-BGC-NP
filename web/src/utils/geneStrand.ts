@@ -48,6 +48,11 @@ export const GENE_HEAD_MAX = 10;
 export interface GeneArrowShape {
   /** The outline (`d` of a `<path>`): an arrow in the gene's direction, or a plain box when the strand is not recorded. */
   path: string;
+  /**
+   * The corners of `path`, in its order (a convex pentagon, or the four corners of the box): what a ring drawn outside the
+   * outline is offset from (`utils/selectedStroke` `outsetPolygonPath`, T181).
+   */
+  points: ReadonlyArray<readonly [number, number]>;
   /** Length of the arrowhead, `0` for a box. */
   headWidth: number;
   /** Width the gene is laid out in: at least 12 px so a short gene stays visible. */
@@ -73,12 +78,13 @@ export const geneArrowShape = (
   const headWidth = known === null ? 0 : Math.min(GENE_HEAD_MAX, width * 0.35);
   const middle = y + height / 2;
   const bottom = y + height;
-  const path =
+  const points: ReadonlyArray<readonly [number, number]> =
     known === 1
-      ? `M ${xLeft} ${y} L ${xRight - headWidth} ${y} L ${xRight} ${middle} L ${xRight - headWidth} ${bottom} L ${xLeft} ${bottom} Z`
+      ? [[xLeft, y], [xRight - headWidth, y], [xRight, middle], [xRight - headWidth, bottom], [xLeft, bottom]]
       : known === -1
-        ? `M ${xRight} ${y} L ${xLeft + headWidth} ${y} L ${xLeft} ${middle} L ${xLeft + headWidth} ${bottom} L ${xRight} ${bottom} Z`
-        : `M ${xLeft} ${y} L ${xRight} ${y} L ${xRight} ${bottom} L ${xLeft} ${bottom} Z`;
+        ? [[xRight, y], [xLeft + headWidth, y], [xLeft, middle], [xLeft + headWidth, bottom], [xRight, bottom]]
+        : [[xLeft, y], [xRight, y], [xRight, bottom], [xLeft, bottom]];
+  const path = `M ${points.map(([px, py]) => `${px} ${py}`).join(' L ')} Z`;
   const centerX = xLeft + width / 2 - (known === 1 ? headWidth / 4 : known === -1 ? -headWidth / 4 : 0);
-  return { path, headWidth, width, centerX };
+  return { path, points, headWidth, width, centerX };
 };
