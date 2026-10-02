@@ -510,7 +510,7 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
             role="region"
             aria-label="Tool encyclopedia: integration status and references (scrolls sideways on a narrow screen)"
             tabIndex={0}
-            className="overflow-x-auto focus-visible:ring-inset focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none focus-visible:-outline-offset-2"
+            className="overflow-x-auto focus-visible:-outline-offset-2"
           >
             <table className="w-full text-left text-xs text-slate-700 dark:text-slate-300">
               <thead className="bg-slate-100 dark:bg-dark-950 text-slate-700 dark:text-slate-400 uppercase font-mono border-b border-slate-200 dark:border-slate-800">
