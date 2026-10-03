@@ -407,3 +407,62 @@ export function revealGene(view: GenomeView, gene: GeneSpan, margin: number, rea
   start = Math.max(0, start);
   return start === view.start ? null : { start, end: start + span };
 }
+
+// ---------------------------------------------------------------------------------------------
+// The zoom keys while a gene holds the keyboard focus (T185)
+// ---------------------------------------------------------------------------------------------
+
+/** How much room a gene keeps inside the view's ends, in canvas px (the track's canvas is `canvasWidth` units wide). */
+export interface RevealRoom {
+  /** Where a gene brought into the view lies from the nearer end. */
+  marginPx: number;
+  /** How near an end a gene may lie and still count as in view: the room its focus ring needs. */
+  reachPx: number;
+}
+
+/**
+ * `revealGene` with its room given in canvas px, converted to bp at the scale of `view` itself (`view` spans `canvasWidth`
+ * canvas px). One conversion for the two moments a gene must be in view: when it takes the keyboard focus (T184) and when a zoom
+ * key changes the view under it (T185), so the numbers of the room are written once, by the caller, and not twice.
+ */
+export function revealGeneInCanvas(view: GenomeView, gene: GeneSpan, canvasWidth: number, room: RevealRoom): GenomeView | null {
+  const bpPerPx = Math.max(1, view.end - view.start) / canvasWidth;
+  return revealGene(view, gene, room.marginPx * bpPerPx, room.reachPx * bpPerPx);
+}
+
+/** The span the zoom keys and buttons may give the view, in bp. */
+export interface ZoomLimits {
+  minSpan: number;
+  maxSpan: number;
+}
+
+/**
+ * The view a zoom by `factor` (below 1 zooms in) gives, about the midpoint of `view`: the span is `factor` times the current one,
+ * kept within `limits` (the lower limit wins over the upper one), the start is a whole bp and never before 0, and the end is the
+ * start plus the span rounded.
+ */
+export function zoomView(view: GenomeView, factor: number, limits: ZoomLimits): GenomeView {
+  const mid = (view.start + view.end) / 2;
+  const span = Math.max(limits.minSpan, Math.min(limits.maxSpan, Math.max(1, view.end - view.start) * factor));
+  const start = Math.max(0, Math.round(mid - span / 2));
+  return { start, end: Math.round(start + span) };
+}
+
+/**
+ * The view a zoom key gives while `gene` holds the keyboard focus: the view `zoomView` gives, panned by the least that keeps the
+ * gene in it (`revealGeneInCanvas`, with the room the focus handler uses), never by more and never changing the span. A zoom about the
+ * midpoint carries a gene that is off the midpoint toward an end of the view, and the track's clip path draws nothing beyond it, so
+ * the focus would sit on an arrow that is not drawn (WCAG 2.2 SC 2.4.7, 2.4.11); a gene that stays wholly in view leaves the zoomed
+ * view as `zoomView` gives it, so the zoom is the one a zoom with no focused gene makes.
+ */
+export function zoomKeepingGene(
+  view: GenomeView,
+  factor: number,
+  limits: ZoomLimits,
+  gene: GeneSpan,
+  canvasWidth: number,
+  room: RevealRoom
+): GenomeView {
+  const zoomed = zoomView(view, factor, limits);
+  return revealGeneInCanvas(zoomed, gene, canvasWidth, room) ?? zoomed;
+}
