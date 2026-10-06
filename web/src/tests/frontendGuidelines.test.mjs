@@ -44,6 +44,16 @@ import {
   withheldReason,
 } from '../utils/structureCompleteness.ts';
 import { sampleDisplayFields, withServedSample } from '../utils/sampleKey.ts';
+import {
+  ACTIVE_EDGE_PX,
+  ACTIVE_STROKE_PX,
+  FOCUS_RING_COLOUR_PX,
+  FOCUS_RING_GAP_PX,
+  FOCUS_RING_NEUTRAL_PX,
+  SELECTED_GENE_STROKE_PX,
+  ringOffsetPx,
+  ringReachPx,
+} from '../utils/selectedStroke.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -3029,9 +3039,13 @@ describe('A gene that takes the keyboard focus outside the track\'s view is brou
     const body = start < 0 ? '' : source.slice(start, source.indexOf('// Reset viewport when BGC', start));
     if (!body) found.push('handleGeneFocus is not a useCallback followed by the viewport reset');
     if (!/const view = viewportRef\.current;/.test(body)) found.push('handleGeneFocus must read the current view from viewportRef (it is a stable callback)');
-    if (!/element\.matches\(':focus-visible'\)\s*\? revealGene\(view, gene, REVEAL_MARGIN_PX \* bpPerPx, REVEAL_REACH_PX \* bpPerPx\)\s*: null/.test(body)) {
-      found.push("only a keyboard focus (element.matches(':focus-visible')) pans the view, by revealGene with the margin and reach in canvas px converted to bp");
+    if (!/element\.matches\(':focus-visible'\)\s*\? revealGene\(\s*view,\s*gene,\s*Math\.max\(REVEAL_MARGIN_PX, ringUnits \+ 1\) \* bpPerPx,\s*Math\.max\(REVEAL_REACH_PX, ringUnits\) \* bpPerPx\s*\)\s*: null/.test(body)) {
+      found.push("only a keyboard focus (element.matches(':focus-visible')) pans the view, by revealGene with the margin and reach in canvas px converted to bp (the ring of the selected gene widens both, T181)");
     }
+    if (!/const ringUnits =\s*gene\.locus_tag === selectionRef\.current\.locusTag \? ringReachPx\(SELECTED_GENE_STROKE_PX, ARROW_TIP_MITRE\) \/ selectionRef\.current\.pxPerUnit : 0;/.test(body)) {
+      found.push('the reach of the selected gene\'s ring in canvas px is ringReachPx(SELECTED_GENE_STROKE_PX) over the figure\'s scale, for that gene only (T181)');
+    }
+    if (!/selectionRef\.current = \{ locusTag: selectedGene\?\.locus_tag, pxPerUnit \};/.test(source)) found.push('selectionRef must follow the selection and the scale');
     if (!/if \(next\) \{\s*popoverAfterPanRef\.current = \{ element, gene \};\s*setViewport\(next\);\s*\} else \{\s*placePopover\(element\);\s*\}/.test(body)) {
       found.push('a pan sets the view and leaves the popover to the layout effect; no pan places it at once');
     }
@@ -3064,8 +3078,12 @@ describe('A gene that takes the keyboard focus outside the track\'s view is brou
       return panFindings(track.replace(from, to));
     };
     const only = (findings, text) => assert.ok(findings.length === 1 && findings[0].includes(text), `expected one finding about "${text}", got ${JSON.stringify(findings)}`);
-    only(mutated("element.matches(':focus-visible')\n        ? revealGene(view, gene, REVEAL_MARGIN_PX * bpPerPx, REVEAL_REACH_PX * bpPerPx)\n        : null", 'revealGene(view, gene, REVEAL_MARGIN_PX * bpPerPx, REVEAL_REACH_PX * bpPerPx)'), "only a keyboard focus");
-    only(mutated('revealGene(view, gene, REVEAL_MARGIN_PX * bpPerPx, REVEAL_REACH_PX * bpPerPx)', 'revealGene(view, gene, 0)'), 'only a keyboard focus');
+    const reveal = "revealGene(\n            view,\n            gene,\n            Math.max(REVEAL_MARGIN_PX, ringUnits + 1) * bpPerPx,\n            Math.max(REVEAL_REACH_PX, ringUnits) * bpPerPx\n          )";
+    only(mutated(`element.matches(':focus-visible')\n        ? ${reveal}\n        : null`, reveal), "only a keyboard focus");
+    only(mutated(reveal, 'revealGene(view, gene, 0)'), 'only a keyboard focus');
+    only(mutated('Math.max(REVEAL_MARGIN_PX, ringUnits + 1) * bpPerPx', 'REVEAL_MARGIN_PX * bpPerPx'), 'only a keyboard focus');
+    only(mutated('ringReachPx(SELECTED_GENE_STROKE_PX, ARROW_TIP_MITRE) / selectionRef.current.pxPerUnit', 'ringReachPx(SELECTED_GENE_STROKE_PX, ARROW_TIP_MITRE)'), 'reach of the selected gene');
+    only(mutated('selectionRef.current = { locusTag: selectedGene?.locus_tag, pxPerUnit };', ''), 'selectionRef');
     only(mutated('        setViewport(next);\n', ''), 'a pan sets the view');
     only(mutated('const REVEAL_MARGIN_PX = 24;', 'const REVEAL_MARGIN_PX = 0;'), 'REVEAL_MARGIN_PX');
     only(mutated('viewportRef.current = viewport;', ''), 'viewportRef must follow');
@@ -3138,7 +3156,9 @@ describe('Anchor-only evidence, tool scores and the GCF network are labelled and
     // The invisible hit circle: 24 CSS px across at any zoom (12.5 px radius divided by the measured scale).
     assert.match(network, /const hitRadius = Math\.min\(48, Math\.max\(r \+ 2, 12\.5 \/ pxPerUnit\)\)/);
     assert.match(network, /<circle cx=\{node\.x\} cy=\{node\.y\} r=\{hitRadius\} fill="transparent" \/>/);
-    assert.match(network, /getScreenCTM\(\)\?\.a/, 'the pixel scale is measured, not assumed');
+    assert.match(network, /const pxPerUnit = useSvgPxPerUnit\(svgRef, \[hasDrawing, isLoading, zoomLevel\]\);/, 'the pixel scale is measured (utils/useSvgPxPerUnit), not assumed');
+    assert.match(read('utils', 'useSvgPxPerUnit.ts'), /getScreenCTM\(\)\?\.a/);
+    assert.match(read('utils', 'useSvgPxPerUnit.ts'), /new ResizeObserver\(measure\)/);
     assert.match(network, /<SvgFocusRing cx=\{node\.x\} cy=\{node\.y\}/);
     // A focused node shows what a hovered one shows.
     assert.match(network, /focusedNode\?\.id === node\.id/);
@@ -5890,8 +5910,18 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
        * not read. Findings: `{ file, line, token, ratio, need, on }` or `{ file, line, token, why }`.
        */
       function scanSvgSelectedCues(code, file = 'x.tsx') {
-        const sf = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+        return selectedSvgShapes(code, file).findings;
+      }
+
+      /**
+       * The same walk, with the shapes it found too (T181): `{ findings, shapes }`, a shape being `{ file, line, node, strokeColours,
+       * nonScaling }` (`parsed`: a source file the caller made, so that the nodes can be compared with its own) for each SVG shape that an element draws with a stroke colour in a selected state (`node` is its JSX
+       * opening element, `nonScaling` whether it carries `vectorEffect="non-scaling-stroke"`).
+       */
+      function selectedSvgShapes(code, file = 'x.tsx', parsed = null) {
+        const sf = parsed ?? ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
         const found = [];
+        const shapes = [];
         const lineOf = (node) => sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
         const selectedCondition = (cond) => identifiersOf(cond).some((i) => SELECTED_NAME.test(i));
         const negated = (cond) => ts.isPrefixUnaryExpression(cond) && cond.operator === ts.SyntaxKind.ExclamationToken;
@@ -5968,12 +5998,105 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
             }
             if (colours.length && hasOpacity) found.push({ file, line: lineOf(node), token: colours[0].raw, why: 'an opacity on the shape: its contrast is not the colour\'s' });
             else found.push(...judgeColours(colours, file));
+            const strokeColours = colours.filter((c) => c.side === 'stroke' || c.side === 'stroke-attribute');
+            if (strokeColours.length) {
+              const effect = attr('vectorEffect');
+              const effectLiterals = effect ? literalsOf(initializerOf(effect) ?? effect) : [];
+              shapes.push({ file, line: lineOf(node), node: opening, strokeColours, nonScaling: effectLiterals.some((l) => l.text === 'non-scaling-stroke') });
+            }
           }
           ts.forEachChild(node, visit);
         };
         visit(sf);
-        return found.filter((f, i) => found.findIndex((g) => g.line === f.line && g.token === f.token) === i);
+        return { findings: found.filter((f, i) => found.findIndex((g) => g.line === f.line && g.token === f.token) === i), shapes };
       }
+
+      /**
+       * The selected-state strokes of `code` that are written in drawing units (T181): a shape an element draws with a stroke colour
+       * only while something is selected or active and that has no `vectorEffect="non-scaling-stroke"`. Such a stroke shrinks with
+       * the figure (the Track is drawn at 0.36 and the GCF network at 0.27 at 390 px, so a 2-unit ring is half a pixel), and
+       * at a device pixel ratio of 1 the state is not drawn at all. Findings: `{ file, line, token, why }`, the token being
+       * the shape's first stroke colour.
+       */
+      function scanSvgSelectedStrokeWidths(code, file = 'x.tsx') {
+        return selectedSvgShapes(code, file)
+          .shapes.filter((shape) => !shape.nonScaling)
+          .map((shape) => ({ file, line: shape.line, token: shape.strokeColours[0].raw, why: 'a selected-state stroke in drawing units: add vectorEffect="non-scaling-stroke" and a width in CSS px (utils/selectedStroke)' }));
+      }
+
+      /**
+       * The focus rings (`<SvgFocusRing .../>`) of `code` that sit on the edge of a shape which draws its own selected-state stroke
+       * (T181): in the ring's parent element, a shape with such a stroke (not inside another element of the parent). The ring's
+       * `d` / `r` must then be a pushed-out copy of the shape, `ringOffsetPx(<the stroke's width>) / pxPerUnit` beyond its edge,
+       * not the expression the shape itself is drawn with (an identifier is followed to its `const` declaration in the file): a
+       * ring on the edge covers the outline, whose colour is the ring's neutral stroke. Findings: `{ file, line, token, why }`.
+       */
+      function scanSelectedFocusRings(code, file = 'x.tsx') {
+        const sf = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+        const { shapes } = selectedSvgShapes(code, file, sf);
+        const found = [];
+        const declarations = new Map();
+        const collect = (n) => {
+          if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer) declarations.set(n.name.text, n.initializer.getText(sf));
+          ts.forEachChild(n, collect);
+        };
+        collect(sf);
+        const parentElement = (n) => {
+          for (let p = n.parent; p; p = p.parent) if (ts.isJsxElement(p)) return p;
+          return null;
+        };
+        // is `opening` a direct child of `parent`, seen through expressions (`{isSelected && (<circle/>)}`) but not through another element
+        const isDirectChild = (opening, parent) => {
+          for (let p = (ts.isJsxOpeningElement(opening) ? opening.parent : opening).parent; p; p = p.parent) {
+            if (p === parent) return true;
+            if (ts.isJsxElement(p) || ts.isJsxSelfClosingElement(p)) return false;
+          }
+          return false;
+        };
+        const visit = (node) => {
+          if (ts.isJsxSelfClosingElement(node) && node.tagName.getText(sf) === 'SvgFocusRing') {
+            const parent = parentElement(node);
+            const beside = parent ? shapes.filter((shape) => isDirectChild(shape.node, parent)) : [];
+            if (beside.length) {
+              const attrs = node.attributes.properties.filter(ts.isJsxAttribute);
+              const geometry = attrs.find((a) => ['d', 'r'].includes(a.name.getText(sf)));
+              const expr = geometry && geometry.initializer && ts.isJsxExpression(geometry.initializer) ? geometry.initializer.expression : null;
+              const text = expr ? (ts.isIdentifier(expr) && declarations.has(expr.text) ? declarations.get(expr.text) : expr.getText(sf)) : '';
+              const siblingGeometry = beside.flatMap((shape) =>
+                shape.node.attributes.properties.filter(ts.isJsxAttribute).filter((a) => ['d', 'r'].includes(a.name.getText(sf))).map((a) => (a.initializer && ts.isJsxExpression(a.initializer) ? a.initializer.expression.getText(sf) : '')));
+              const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+              if (!text) found.push({ file, line, token: 'SvgFocusRing', why: 'the ring has no d / r expression the scan can read' });
+              else if (siblingGeometry.includes(expr.getText(sf)) || siblingGeometry.includes(text)) found.push({ file, line, token: 'SvgFocusRing', why: 'the ring is the shape\'s own edge, where its selected stroke is: it covers it (the ring\'s neutral stroke is the outline\'s colour)' });
+              else if (!/\bringOffsetPx\b/.test(text) || !/\bpxPerUnit\b/.test(text)) found.push({ file, line, token: 'SvgFocusRing', why: 'the ring must sit ringOffsetPx(<stroke width>) / pxPerUnit outside the shape\'s selected stroke (utils/selectedStroke)' });
+            }
+          }
+          ts.forEachChild(node, visit);
+        };
+        visit(sf);
+        return found;
+      }
+
+      // Selected-state strokes that stay in drawing units on purpose, each with the reason. `uses` pins the count.
+      const SVG_STROKE_UNITS_ALLOWED = [
+        {
+          file: 'components/network/GcfNetworkGraph.tsx',
+          token: '#ffffff',
+          uses: 1,
+          why: 'the white 3-unit outline of the selected node, a separating gap between its fill and its halo and not the cue: the halo ring is the cue and has a width in CSS px (ACTIVE_STROKE_PX)',
+        },
+        {
+          file: 'components/dashboard/ToolOverlapMatrix.tsx',
+          token: 'stroke-white',
+          uses: 1,
+          why: 'the 1.5-unit separator ring of an active dot of the overlap matrix: that SVG is drawn at its own pixel width (`width={width}`, `min-w-full` only widens it), so a unit is a CSS px or more at every viewport and nothing shrinks',
+        },
+        {
+          file: 'components/dashboard/ToolOverlapMatrix.tsx',
+          token: 'stroke-cyan-600',
+          uses: 1,
+          why: 'the 3-unit line that joins the active dots of one column of the overlap matrix (its guard is `activeRowIndices`): the same fixed-width SVG, so the line is 3 CSS px or more wide at every viewport',
+        },
+      ];
 
       // Selected-state shapes that stay under 3:1 on purpose, each with the cue that carries the state instead. `uses` pins the count.
       const SVG_SELECTED_ALLOWED = [
@@ -6087,7 +6210,7 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
       it('outlines the selected gene in slate-900 on the light canvas and white on the dark one (3:1 each), where it was slate-900 on both', () => {
         const rel = 'components/visualizer/GenomicTrackCanvas.tsx';
         const code = read(rel);
-        const arrow = tagWith(rel, 'strokeWidth={isSelected ? 2.5 : 1}');
+        const arrow = tagWith(rel, 'strokeWidth={isSelected ? SELECTED_GENE_STROKE_PX : 1}');
         assert.match(arrow, /className=\{`transition-all duration-150 hover:brightness-110\$\{isSelected \? ' stroke-slate-900 dark:stroke-white' : ''\}`\}/);
         assert.match(arrow, /stroke=\{isHovered \? '#38bdf8' : roleCol\.border\}/, 'the attribute keeps the hover and the role border for the unselected genes');
         assert.ok(!/#0f172a/i.test(code), 'no slate-900 hex in the file: the attribute was 1.12:1 on the dark canvas');
@@ -6097,10 +6220,10 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
         assert.ok(ratio(colorOf('slate', 900), white) >= 17 && ratio(colorOf('slate', 900), slate50) >= 16, 'light: the outline against the canvas');
         assert.ok(ratio(white, darkCanvas) >= 19, 'dark: the outline against the canvas');
         assert.ok(ratio(toRgb('0f172a'), darkCanvas) < 1.2, 'the old dark-mode outline: 1.12:1 (measured 1.12 from the render)');
-        // an unselected gene draws its outline over the canvas in its role colour, 1 px: the selected one is 2.5 px of the neutral colour
-        assert.match(arrow, /strokeWidth=\{isSelected \? 2\.5 : 1\}/);
-        // the keyboard ring of a gene (SvgFocusRing) stays: neutral under cyan, drawn after the arrow
-        assert.match(code, /<SvgFocusRing d=\{pathData\} \/>/);
+        // an unselected gene draws its outline over the canvas in its role colour, 1 unit: the selected one is the neutral colour, in CSS px (T181)
+        assert.match(arrow, /strokeWidth=\{isSelected \? SELECTED_GENE_STROKE_PX : 1\}/);
+        // the keyboard ring of a gene (SvgFocusRing) stays: neutral under cyan, drawn after the arrow; of a selected gene it is the arrow pushed outwards (T181)
+        assert.match(code, /<SvgFocusRing d=\{ringPath\} \/>/);
       });
 
       it('draws the selected node\'s halo, the family glow and the active family circle with cyan-700 (dark cyan-500) and its legend swatch the same', () => {
@@ -6123,8 +6246,9 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
         assert.ok(ratio(colorOf('cyan', 700), slate50) >= 5 && ratio(colorOf('cyan', 700), white) >= 5.3, 'light halo');
         assert.ok(ratio(colorOf('cyan', 500), darkCanvas) >= 8, 'dark halo');
         assert.ok(ratio(colorOf('cyan', 500), slate50) < 2.4, 'the old light halo, cyan-500: 2.32:1 (measured 2.32 from the render)');
-        // the keyboard ring of a selected node is drawn outside the halo, so a focused selected node keeps both
-        assert.match(code, /<SvgFocusRing cx=\{node\.x\} cy=\{node\.y\} r=\{r \+ \(isSelected \? 9 : 5\)\} \/>/);
+        // the keyboard ring of a selected node is drawn outside the halo, so a focused selected node keeps both (T181: the offset is in CSS px)
+        assert.match(code, /<SvgFocusRing cx=\{node\.x\} cy=\{node\.y\} r=\{ringRadius\} \/>/);
+        assert.match(code, /const ringRadius = isSelected \? r \+ 6 \+ ringOffsetPx\(ACTIVE_STROKE_PX\) \/ pxPerUnit : r \+ 5;/);
         assert.match(halo, /r=\{r \+ 6\}/);
       });
 
@@ -6135,6 +6259,206 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
         assert.doesNotMatch(window, /\bstroke="/);
         assert.match(read(rel), /bg-white dark:bg-dark-900/, 'the card the window sits on');
         assert.ok(ratio(colorOf('cyan', 700), white) >= 5.3 && ratio(colorOf('cyan', 500), colorOf('dark', 900)) >= 7);
+      });
+
+      // ---- T181: a width in CSS px for the strokes of a selected or active state, and the focus ring outside them -----------------
+      // Both figures are drawn in a viewBox (980 and 1100 units) inside a `width="100%"` SVG, so at 390 px they are drawn at 0.36 and
+      // 0.27: the selected gene's 2.5-unit outline was 0.9 px wide, the halo's 2-unit ring 0.5 px, and at a device pixel ratio of 1
+      // (a narrow desktop window) the selected gene could not be told from its neighbours (selected against resting 1.00 to 1.09:1,
+      // measured in T174). And the focus ring of a keyboard-focused selected gene was drawn on the arrow's own edge, where the outline
+      // is, in the outline's colour: it covered it. The scans below keep both from coming back.
+      const strokeWidthFindings = (code, file = 'x.tsx') => scanSvgSelectedStrokeWidths(code, file).map((f) => `${f.token}@${f.line}`);
+      const ringFindings = (code, file = 'x.tsx') => scanSelectedFocusRings(code, file).map((f) => f.why);
+
+      it('keeps every selected-state stroke of an SVG shape at a width in CSS px, but the ones that stay in drawing units for a stated reason (T181)', () => {
+        const found = [];
+        const seen = [];
+        for (const file of getAllFiles(webSrcDir, ['.tsx'])) {
+          const rel = path.relative(webSrcDir, file);
+          if (rel.startsWith('tests')) continue;
+          const code = fs.readFileSync(file, 'utf-8');
+          found.push(...scanSvgSelectedStrokeWidths(code, rel));
+          seen.push(...selectedSvgShapes(code, rel).shapes.filter((shape) => shape.nonScaling).map((shape) => `${rel}:${shape.line}`));
+        }
+        const unexplained = found.filter((f) => !SVG_STROKE_UNITS_ALLOWED.some((a) => a.file === f.file && a.token === f.token));
+        assert.deepStrictEqual(
+          unexplained.map((f) => `${f.file}:${f.line} ${f.token} ${f.why}`),
+          [],
+          'a stroke that marks a selected or active state is `vectorEffect="non-scaling-stroke"` with a width in CSS px, or is listed in SVG_STROKE_UNITS_ALLOWED with the reason',
+        );
+        for (const a of SVG_STROKE_UNITS_ALLOWED) {
+          const uses = found.filter((f) => f.file === a.file && f.token === a.token).length;
+          assert.strictEqual(uses, a.uses, `${a.file} has ${uses} selected-state ${a.token} strokes in drawing units, the entry says ${a.uses}`);
+          assert.ok(a.why.length > 60, 'say why the stroke may shrink');
+        }
+        // the scan reads shapes: the gene, the halo, the glow, the family circle and the active edge are the ones with a width in CSS px
+        const px = seen.map((x) => x.split(':')[0]);
+        assert.strictEqual(px.filter((f) => f === 'components/visualizer/GenomicTrackCanvas.tsx').length, 1, 'the selected gene outline');
+        assert.strictEqual(px.filter((f) => f === 'components/network/GcfNetworkGraph.tsx').length, 4, 'the halo, the glow, the family circle and the active edge');
+      });
+
+      it('puts the focus ring of a shape that has a selected-state stroke outside that stroke, by a distance in CSS px divided by the figure\'s scale (T181)', () => {
+        const found = [];
+        const rings = [];
+        for (const file of getAllFiles(webSrcDir, ['.tsx'])) {
+          const rel = path.relative(webSrcDir, file);
+          if (rel.startsWith('tests')) continue;
+          const code = fs.readFileSync(file, 'utf-8');
+          found.push(...scanSelectedFocusRings(code, rel).map((f) => `${f.file}:${f.line} ${f.why}`));
+          for (const m of code.matchAll(/<SvgFocusRing\b/g)) rings.push(rel);
+        }
+        assert.deepStrictEqual(found, [], 'a ring on the edge of a shape that draws its own selected stroke covers it: offset it with ringOffsetPx(<stroke width>) / pxPerUnit');
+        assert.ok(rings.includes('components/visualizer/GenomicTrackCanvas.tsx') && rings.includes('components/network/GcfNetworkGraph.tsx'), 'the scan meets the two figures\' rings');
+      });
+
+      it('fails a selected-state stroke in drawing units and a ring on the edge of the shape it rings: the scans read the source (T181)', () => {
+        // a halo / glow / outline / edge in drawing units is found, a width in CSS px is not
+        assert.deepStrictEqual(strokeWidthFindings('const A = () => <g>{isSelected && <circle r={r + 6} strokeWidth={2} className="stroke-cyan-700 dark:stroke-cyan-500" />}</g>;'), ['stroke-cyan-700@1']);
+        assert.deepStrictEqual(strokeWidthFindings('const A = () => <g>{isSelected && <circle r={r + 6} strokeWidth={2} vectorEffect="non-scaling-stroke" className="stroke-cyan-700 dark:stroke-cyan-500" />}</g>;'), []);
+        assert.deepStrictEqual(strokeWidthFindings('const A = () => <path stroke={isSelected ? "#0f172a" : "#e2e8f0"} strokeWidth={isSelected ? 2.5 : 1} />;'), ['#0f172a@1'], 'an attribute colour in a selected state is read too');
+        assert.deepStrictEqual(strokeWidthFindings('const A = () => <line className={isEdgeActive ? "stroke-cyan-600 dark:stroke-cyan-400" : "stroke-slate-500"} strokeWidth={isEdgeActive ? 2.5 : 1.25} vectorEffect={isEdgeActive ? "non-scaling-stroke" : undefined} />;'), []);
+        assert.deepStrictEqual(strokeWidthFindings('const A = () => <circle stroke="#06b6d4" strokeWidth={2} />;'), [], 'drawn in every state: not a selected-state stroke');
+        assert.deepStrictEqual(strokeWidthFindings('const A = () => <circle className={isSelected ? "fill-cyan-600" : ""} />;'), [], 'a fill has no width');
+        // a ring on the very `d` of the selected shape, or on a `const` that does not push it out, is found
+        const gene = (ring) => `const A = () => { const ringPath = ${ring}; return <g role="button"><path d={pathData} className={isSelected ? "stroke-slate-900 dark:stroke-white" : ""} vectorEffect="non-scaling-stroke" /><SvgFocusRing d={ringPath} /></g>; };`;
+        assert.deepStrictEqual(ringFindings(gene('isSelected ? outsetPolygonPath(points, ringOffsetPx(4) / pxPerUnit) : pathData')), []);
+        assert.match(ringFindings(gene('pathData'))[0], /own edge/, 'the ring declared as the shape\'s own edge');
+        assert.match(ringFindings(gene('isSelected ? outsetPolygonPath(points, 2.5 / pxPerUnit) : pathData'))[0], /ring must sit ringOffsetPx/, 'a typed distance is not the offset of the stroke it must clear');
+        assert.match(ringFindings(gene('isSelected ? outsetPolygonPath(points, ringOffsetPx(4)) : pathData'))[0], /pxPerUnit/, 'the offset is in CSS px: it needs the figure\'s scale');
+        assert.match(ringFindings('const A = () => <g><path d={pathData} className={isSelected ? "stroke-slate-900" : ""} vectorEffect="non-scaling-stroke" /><SvgFocusRing d={pathData} /></g>;')[0], /own edge/);
+        assert.match(ringFindings('const A = () => <g><circle r={r + 6} className={isSelected ? "stroke-cyan-700" : ""} /><SvgFocusRing cx={x} cy={y} r={r + 6} /></g>;')[0], /own edge/);
+        // a ring beside shapes with no selected-state stroke, or one of another element, is not this scan's
+        assert.deepStrictEqual(ringFindings('const A = () => <g><path d={pathData} stroke="#475569" /><SvgFocusRing d={pathData} /></g>;'), []);
+        assert.deepStrictEqual(ringFindings('const A = () => <svg><g><circle className={isSelected ? "stroke-cyan-700" : ""} /></g><SvgFocusRing visible cx={x} cy={y} r={r} /></svg>;'), [], 'a shape inside another element is not a sibling');
+        // the real sources, each with the one thing the card is about taken out
+        const mutated = (rel, from, to) => {
+          const code = read(rel);
+          assert.ok(code.includes(from), `${rel}: ${from} not found`);
+          return code.replace(from, to);
+        };
+        const gcf = 'components/network/GcfNetworkGraph.tsx';
+        const trk = 'components/visualizer/GenomicTrackCanvas.tsx';
+        const haloTag = tagWith(gcf, 'r={r + 6}');
+        const glowTag = tagWith(gcf, 'r={r + 4}');
+        const familyTag = tagWith(gcf, 'r={cluster.haloR}');
+        const geneTag = tagWith(trk, 'strokeWidth={isSelected ? SELECTED_GENE_STROKE_PX : 1}');
+        const edgeTag = tagWith(gcf, 'strokeWidth={isEdgeActive ? ACTIVE_EDGE_PX : 1.25}');
+        assert.deepStrictEqual(strokeWidthFindings(read(gcf), gcf).filter((f) => !f.startsWith('#ffffff')), []);
+        for (const [rel, tag, label] of [[gcf, haloTag, 'halo'], [gcf, glowTag, 'glow'], [gcf, familyTag, 'family circle'], [gcf, edgeTag, 'active edge'], [trk, geneTag, 'selected gene']]) {
+          const without = mutated(rel, tag, tag.replace(/\s*vectorEffect=(?:"non-scaling-stroke"|\{[^}]*\})/, ''));
+          const found = strokeWidthFindings(without, rel).filter((f) => !f.startsWith('#ffffff'));
+          assert.strictEqual(found.length, 1, `${label} without its vectorEffect is one finding (${found})`);
+        }
+        // the rings: back on the shape's edge, or offset in drawing units
+        assert.match(ringFindings(mutated(trk, '<SvgFocusRing d={ringPath} />', '<SvgFocusRing d={pathData} />'), trk)[0], /own edge/);
+        assert.match(ringFindings(mutated(trk, 'ringOffsetPx(SELECTED_GENE_STROKE_PX) / pxPerUnit', 'ringOffsetPx(SELECTED_GENE_STROKE_PX)'), trk)[0], /pxPerUnit/);
+        assert.match(ringFindings(mutated(trk, 'ringOffsetPx(SELECTED_GENE_STROKE_PX) / pxPerUnit', '2.5 / pxPerUnit'), trk)[0], /ringOffsetPx/);
+        assert.match(ringFindings(mutated(gcf, 'r={ringRadius} />', 'r={r + 9} />'), gcf)[0], /ringOffsetPx/);
+        assert.match(ringFindings(mutated(gcf, 'r + 6 + ringOffsetPx(ACTIVE_STROKE_PX) / pxPerUnit', 'r + 6 + ringOffsetPx(ACTIVE_STROKE_PX)'), gcf)[0], /pxPerUnit/);
+        // and the unmutated sources have none
+        assert.deepStrictEqual(ringFindings(read(trk), trk), []);
+        assert.deepStrictEqual(ringFindings(read(gcf), gcf), []);
+      });
+
+      it('places the popover of a focused gene from its arrow, not from the group that also holds its (bigger, hidden) ring (T181)', () => {
+        const code = read('components/visualizer/GenomicTrackCanvas.tsx');
+        const from = code.indexOf('const placePopover = useCallback(');
+        const place = code.slice(from, code.indexOf('const viewportRef = useRef(viewport);', from));
+        assert.match(place, /const rect = \(element\.querySelector\('path'\) \?\? element\)\.getBoundingClientRect\(\);/);
+        assert.match(place, /y: rect\.bottom - box\.top/);
+        // the arrow is the first path of the gene's group, before the ring's two
+        const arrow = code.slice(code.indexOf('const GeneArrow'), code.indexOf('GeneArrow.displayName'));
+        assert.ok(arrow.indexOf('<path') < arrow.indexOf('<SvgFocusRing'), 'the arrow is drawn, and found, before the ring');
+      });
+
+      it('draws the selected gene\'s outline as a band of 2 CSS px outside an arrow that keeps all its height, and its ring beyond a clear gap (T181)', () => {
+        const rel = 'components/visualizer/GenomicTrackCanvas.tsx';
+        const code = read(rel);
+        const arrow = tagWith(rel, 'strokeWidth={isSelected ? SELECTED_GENE_STROKE_PX : 1}');
+        assert.match(arrow, /vectorEffect=\{isSelected \? 'non-scaling-stroke' : undefined\}/, 'a width in CSS px');
+        assert.match(arrow, /paintOrder=\{isSelected \? 'stroke' : undefined\}/, 'painted under the fill: only the outer half shows');
+        // the fill the stroke is painted under is opaque (a translucent one would show the inner half): every role colour is a 6-digit hex
+        const colours = read('utils/colorScales.ts');
+        const roleFills = [...colours.slice(colours.indexOf('export const ROLE_COLORS'), colours.indexOf('export const CLASS_COLORS')).matchAll(/bg: '(#[0-9a-fA-F]+)'/g)].map((m) => m[1]);
+        assert.ok(roleFills.length >= 6 && roleFills.every((hex) => /^#[0-9a-f]{6}$/i.test(hex)), `opaque role fills: ${roleFills}`);
+        assert.match(arrow, /fill=\{roleCol\.bg\}/);
+        // the numbers: the visible band is half of the stroke, a whole pixel row at any offset; the 0.36 scale of 390 px
+        assert.strictEqual(SELECTED_GENE_STROKE_PX, 4);
+        assert.ok(SELECTED_GENE_STROKE_PX / 2 >= 2, 'the band outside the edge covers a whole pixel row at any offset');
+        const arrowPxAt390 = 22 * 0.36;
+        assert.ok(arrowPxAt390 > 7.9 && arrowPxAt390 < 8, 'the arrow is 8 px high at 390 px');
+        assert.ok(2.5 / 2 * 2 / arrowPxAt390 > 0.3, 'centred on the edge, a 2.5 px outline took more than 30 % of that height (the render left about 4 px of role colour)');
+        // the ring: the neutral stroke of SvgFocusRing starts FOCUS_RING_GAP_PX beyond the outline's outer edge
+        assert.strictEqual(FOCUS_RING_NEUTRAL_PX, 5);
+        assert.strictEqual(FOCUS_RING_COLOUR_PX, 2.5);
+        assert.ok(FOCUS_RING_GAP_PX >= 1, 'a visible gap, a whole pixel at device pixel ratio 1');
+        assert.strictEqual(ringOffsetPx(SELECTED_GENE_STROKE_PX), 5.75);
+        assert.strictEqual(ringOffsetPx(SELECTED_GENE_STROKE_PX) - FOCUS_RING_NEUTRAL_PX / 2 - SELECTED_GENE_STROKE_PX / 2, FOCUS_RING_GAP_PX, 'the ring\'s inner neutral edge is the outline\'s outer edge plus the gap');
+        assert.strictEqual(ringReachPx(SELECTED_GENE_STROKE_PX), 8.25);
+        const ring = read('components/common/SvgFocusRing.tsx');
+        assert.match(ring, /strokeWidth=\{FOCUS_RING_NEUTRAL_PX\}/);
+        assert.match(ring, /strokeWidth=\{FOCUS_RING_COLOUR_PX\}/);
+        assert.doesNotMatch(ring, /strokeWidth=\{\d/, 'the two widths come from the constants the offset is computed from');
+        assert.match(code, /const ringPath = isSelected \? outsetPolygonPath\(points, ringOffsetPx\(SELECTED_GENE_STROKE_PX\) \/ pxPerUnit\) : pathData;/);
+        assert.match(code, /const pxPerUnit = useSvgPxPerUnit\(svgRef\);/, 'the scale of the canvas is measured');
+        assert.match(code, /pxPerUnit=\{pxPerUnit\}/, 'and handed to every arrow');
+        // T125's roving tabindex and its own ring stay
+        assert.match(code, /className="group cursor-pointer svg-own-focus-ring"/);
+      });
+
+      it('draws the GCF halo, the active family\'s glow and circle and the active edge with a width in CSS px, and the selected node\'s ring outside its halo (T181)', () => {
+        const rel = 'components/network/GcfNetworkGraph.tsx';
+        const code = read(rel);
+        for (const needle of ['r={r + 6}', 'r={r + 4}']) {
+          const tag = tagWith(rel, needle);
+          assert.match(tag, /strokeWidth=\{ACTIVE_STROKE_PX\}/, needle);
+          assert.match(tag, /vectorEffect="non-scaling-stroke"/, needle);
+        }
+        const family = tagWith(rel, 'r={cluster.haloR}');
+        assert.match(family, /strokeWidth=\{isClusterActive \? ACTIVE_STROKE_PX : 1\}/);
+        assert.match(family, /vectorEffect=\{isClusterActive \? 'non-scaling-stroke' : undefined\}/);
+        const edge = tagWith(rel, 'strokeWidth={isEdgeActive ? ACTIVE_EDGE_PX : 1.25}');
+        assert.match(edge, /vectorEffect=\{isEdgeActive \? 'non-scaling-stroke' : undefined\}/);
+        // a line 2 px wide always covers one whole pixel row; the ring: 2 px of halo, a gap, then the ring's 5 px stroke
+        assert.strictEqual(ACTIVE_STROKE_PX, 2);
+        assert.strictEqual(ACTIVE_EDGE_PX, 2.5);
+        assert.strictEqual(ringOffsetPx(ACTIVE_STROKE_PX), 4.75);
+        assert.strictEqual(ringOffsetPx(ACTIVE_STROKE_PX) - FOCUS_RING_NEUTRAL_PX / 2 - ACTIVE_STROKE_PX / 2, FOCUS_RING_GAP_PX);
+        // the node's resting outline and the family circle's resting dash stay in drawing units: a resting thing is not a state
+        assert.match(code, /stroke=\{isClusterActive \? undefined : '#8b5cf6'\}/);
+        // the minimap's viewport window (a state of the figure, drawn at 0.3 at 390 px: 0.45 px wide) has a width in CSS px as well
+        const window = tagWith('components/visualizer/MiniMap.tsx', 'rx={4}');
+        assert.match(window, /vectorEffect="non-scaling-stroke"/);
+        assert.match(window, /strokeWidth=\{1\.5\}/);
+      });
+
+      it('leaves the details drawer as the cue of a selected GCF node under it at 390 px: selection and drawer are one state, named by the node (T181)', () => {
+        // Measured in T174: at 390 px the drawer (282 x 474 px at 54,115 of a 390 x 844 window) lies over the selected node of the demo's
+        // network, and any overlay does: the figure is 300 x 245 px in the middle of a canvas that is at least 700 px high, and the
+        // drawer takes 474 of it. A drawer below the figure would sit 700 px under the tap; a halo cannot be drawn under an opaque card.
+        // What carries the state there is the drawer, because `selectedNode` is what opens it (no node is selected with the drawer shut), it
+        // names the node, and the node says so to assistive technology.
+        const rel = 'components/network/GcfNetworkGraph.tsx';
+        const code = read(rel);
+        assert.match(code, /\{selectedNode && \(\s*<div\s+id="gcf-node-details"/, 'the drawer is rendered exactly while a node is selected');
+        const drawer = findOpeningTags(code, 'div').find((d) => /id="gcf-node-details"/.test(d.attributes));
+        assert.match(drawer.attributes, /role="region"/);
+        assert.match(drawer.attributes, /aria-label=\{`Details of \$\{selectedNode\.id\}`\}/, 'named by the node it opens for');
+        assert.match(code, /<span className="font-mono font-bold text-slate-900 dark:text-cyan-300 text-xs">\s*\{selectedNode\.id\}\s*<\/span>/, 'and prints its id first');
+        const node = findOpeningTags(code, 'g').find((g) => /role="button"/.test(g.attributes));
+        assert.match(node.attributes, /aria-expanded=\{isSelected\}/);
+        assert.match(node.attributes, /aria-controls=\{isSelected \? 'gcf-node-details' : undefined\}/);
+        assert.match(code, /className="absolute top-4 right-4 left-4 sm:left-auto sm:w-80 /, 'the drawer stays an overlay on the figure (a bottom sheet would cover it as well, and a drawer below it is out of sight)');
+        assert.strictEqual((code.match(/setSelectedNode\((?!null)/g) ?? []).length, 1, 'a node is selected in one place');
+        assert.match(code.slice(code.indexOf('const openDetails'), code.indexOf('const closeDetails')), /setSelectedNode\(node\);/, 'openDetails, which is what opens the drawer');
+      });
+
+      it('exports the figures with the stroke widths in the file\'s own units: the clone drops `vector-effect`, which kept an outline 2 px wide however large the file was shown (T181)', () => {
+        const exporter = read('utils/exportUtils.ts');
+        assert.match(exporter, /to\.removeAttribute\('vector-effect'\);/);
+        // it is dropped before the computed styles are stamped, outside the try: a style that cannot be read leaves no stray attribute
+        assert.ok(exporter.indexOf("to.removeAttribute('vector-effect')") < exporter.indexOf('const cs = window.getComputedStyle(from)'));
+        for (const prop of ['stroke', 'stroke-width']) assert.ok(/const INLINE_PROPS = \[([^\]]*)\]/.exec(exporter)[1].includes(`'${prop}'`), `${prop} is stamped`);
       });
 
       it('keeps a class-drawn stroke in an exported SVG: the exporter stamps the light-theme computed stroke, its width and its fill, and the engine writes the pair', async () => {

@@ -110,6 +110,12 @@ export function inlineComputedStyles(live: SVGElement, copy: SVGElement): void {
     const tag = from.tagName.toLowerCase();
     if (tag === 'defs' || tag === 'title' || tag === 'desc' || tag === 'style') return;
 
+    // A stroke that keeps its width in screen px (`vector-effect="non-scaling-stroke"`: the selected gene's outline, the
+    // halo of the selected node, T181) must not keep it in the file: shown at twice its size the figure's outline stayed
+    // 2 px wide (measured), and a figure placed in a paper is always scaled. The stamped `stroke-width` is the width the live
+    // figure drew, which the file reads in its own units, as it has always done.
+    to.removeAttribute('vector-effect');
+
     try {
       const cs = window.getComputedStyle(from);
       for (const prop of INLINE_PROPS) {
