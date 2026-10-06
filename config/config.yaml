@@ -308,11 +308,17 @@ bigscape:
 # only one registered (it runs `funsuite consolidate`); any other name, or a null, stops the
 # workflow when it is parsed. The rule's threads are the cores of the BiG-SCAPE run, the DIAMOND
 # threads of the MIBiG search and the thread pools of CoreFinder that bgc_consolidation makes
-# itself (`funsuite consolidate --cpus`).
+# itself (`funsuite consolidate --cpus`). `captain_max_distance_bp` (T192) is the farthest a
+# starfish candidate captain may lie from a BGC, in bp between the two intervals (0 = overlapping
+# or touching; the boundary is inclusive), to be reported as that BGC's `mobilome.nearest_captain`
+# with its orientation against the BGC's first gene: a whole number, 0 or more, never a string
+# (YAML reads `1e3` as one). A value larger than the contig reports the nearest captain at any
+# distance. The report records it as `metadata.captain_max_distance_bp`.
 consolidation:
   strategy: "consensus" # Options: consensus (any other name aborts the run)
   min_overlap_bp: 1
   min_overlap_fraction: 0.0
+  captain_max_distance_bp: 1000
   skip_bigscape: false
   skip_mibig_blast: false
   skip_corefinder: false

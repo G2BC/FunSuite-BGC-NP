@@ -399,6 +399,7 @@ CONSOLIDATION_CONFIG_KEYS = (
     "strategy",
     "min_overlap_bp",
     "min_overlap_fraction",
+    "captain_max_distance_bp",
     "skip_bigscape",
     "skip_mibig_blast",
     "skip_corefinder",
@@ -424,6 +425,26 @@ def _check_consolidation_keys():
 
 
 _check_consolidation_keys()
+
+
+def _check_captain_max_distance():
+    """`consolidation.captain_max_distance_bp` is a whole number of bp, 0 or more (T192): the
+    farthest a starfish candidate captain may lie from a BGC to be reported as its nearest one.
+    Anything else (a negative number, a float, a string such as YAML's `1e3`, a bool) stops the
+    workflow when it is parsed, naming the key, instead of failing inside the consolidation job
+    or reporting every captain or none. Unset (or null) keeps `funsuite consolidate`'s default.
+    """
+    value = (config.get("consolidation") or {}).get("captain_max_distance_bp")
+    if value is not None and (
+        isinstance(value, bool) or not isinstance(value, int) or value < 0
+    ):
+        raise WorkflowError(
+            f"'consolidation.captain_max_distance_bp' must be a whole number of bp, 0 or more; "
+            f"got {value!r} (config/README.md)."
+        )
+
+
+_check_captain_max_distance()
 
 #: `step2:` keys that were removed, with what replaced them. A workflow that still sets one stops
 #: when it is parsed, naming the replacement: refused, never ignored and never read as an alias

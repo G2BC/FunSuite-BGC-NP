@@ -52,8 +52,12 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # BiG-SCAPE 2 `--gcf-cutoffs` and `--classify`, for `funsuite bigscape` and for the
     # pre-consolidation run inside `funsuite consolidate` alike.
     "bigscape": {"cutoff": 0.30, "classify": "category"},
-    # Consensus sweep merge thresholds of `funsuite consolidate`.
-    "consolidation": {"min_overlap_bp": 1, "min_overlap_fraction": 0.0},
+    # Consensus sweep merge thresholds of `funsuite consolidate`, and the farthest a starfish
+    # candidate captain may lie from a BGC to be reported as its `mobilome.nearest_captain`
+    # (T192, bp between the two 1-based inclusive intervals, 0 on overlap or contact; the boundary
+    # is inclusive). 1000 is the user's choice of 2026-10-06, not an upstream value: starfish
+    # delimits no element in one genome, so no upstream rule gives a distance.
+    "consolidation": {"min_overlap_bp": 1, "min_overlap_fraction": 0.0, "captain_max_distance_bp": 1000},
 }
 
 # Wall-clock limit of one run of a tool or step on one sample, in minutes (T88). It flows the

@@ -1679,6 +1679,8 @@ CLI_THRESHOLDS = [
     ("mine", "bigscape_classify", ("step1", "bigscape", "classify")),
     ("consolidate", "min_overlap_bp", ("step1", "consolidation", "min_overlap_bp")),
     ("consolidate", "min_overlap_fraction", ("step1", "consolidation", "min_overlap_fraction")),
+    ("consolidate", "captain_max_distance_bp", ("step1", "consolidation", "captain_max_distance_bp")),
+    ("mine", "captain_max_distance_bp", ("step1", "consolidation", "captain_max_distance_bp")),
     *[("cassis", key, ("step1", "cassis", key)) for key in ("gap_length", "frequency", "meme_evalue", "fimo_pvalue")],
     ("starfish", "sketch_merge_bp", ("step1", "starfish", "sketch_merge_bp")),
     ("mine", "starfish_sketch_merge_bp", ("step1", "starfish", "sketch_merge_bp")),
@@ -1735,7 +1737,7 @@ def test_the_recorded_thresholds_are_the_defaults_of_the_functions_the_job_calls
     assert record["bigscape"]["cutoff"] == default(bigscape.run_bigscape, "cutoff")
     assert record["bigscape"]["classify"] == default(bigscape.run_bigscape, "classify")
     consolidation = record["consolidation"]
-    for key in ("min_overlap_bp", "min_overlap_fraction"):
+    for key in ("min_overlap_bp", "min_overlap_fraction", "captain_max_distance_bp"):
         assert consolidation[key] == default(etl.consolidate_sample, key), key
     assert record["mibig_blast"]["evalue"] == default(etl.consolidate_sample, "mibig_evalue")
     assert record["mibig_blast"]["evalue"] == default(mibig_blast.annotate_raw_bgcs_with_mibig, "evalue")
@@ -1902,10 +1904,33 @@ def test_the_job_log_states_the_thresholds_before_the_first_tool_and_says_where_
 
     assert log.index("All pre-flight checks passed") < log.index("Thresholds in force") < log.index("Started Tool")
     assert "[parameters] step1 bigscape: run=true, cutoff=0.3, classify=\"category\", hash_seed=\"0\", numpy_seed=0" in log
-    assert "[parameters] step1 consolidation: min_overlap_bp=1, min_overlap_fraction=0.0, consensus_tier_min_tools={\"High\": 4, \"Medium\": 2}" in log
+    assert (
+        "[parameters] step1 consolidation: min_overlap_bp=1, min_overlap_fraction=0.0, captain_max_distance_bp=1000, "
+        "consensus_tier_min_tools={\"High\": 4, \"Medium\": 2}"
+    ) in log
     assert "[parameters] step1 mibig_blast: run=true, evalue=1e-05" in log
     assert "[parameters] step3 chamois: requested=false" in log and "[parameters] step4 deeppk: requested=false" in log
     assert "Recorded the thresholds in force in metadata.parameters of fungi_bgc_consolidated.json" in log
+
+
+def test_the_web_job_passes_no_captain_threshold_and_records_the_default(worker, monkeypatch):
+    """T192, decision 21: the launcher has no captain-distance field, so the job's consolidation runs on
+    the default of `consolidate_sample`, and the record states that default."""
+    from funsuite_bgc_np.defaults import TOOL_DEFAULTS
+
+    run, results = worker
+    seen = {}
+
+    def consolidate(sample_dir, **kwargs):
+        seen.update(kwargs)
+        (Path(sample_dir) / CONSOLIDATED).write_text(json.dumps(_consolidated_step1_output()))
+
+    monkeypatch.setattr("funsuite_bgc_np.consolidation.consolidate_sample", consolidate)
+    run()
+
+    assert "captain_max_distance_bp" not in seen
+    recorded = json.loads((results / SAMPLE / CONSOLIDATED).read_text())["metadata"]["parameters"]
+    assert recorded["step1"]["consolidation"]["captain_max_distance_bp"] == TOOL_DEFAULTS["consolidation"]["captain_max_distance_bp"] == 1000
 
 
 def test_a_finished_job_keeps_the_record_through_the_final_merge(worker, monkeypatch):

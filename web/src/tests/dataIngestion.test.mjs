@@ -285,7 +285,71 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       assert.ok(captain, `${where}.gene_id must be one of the report's starfish_captains`);
       assert.strictEqual(prox.contig, captain.contig);
       assert.strictEqual(prox.bgc_side === 'overlaps', prox.distance_bp === 0 && bgc.max_start <= captain.end && captain.start <= bgc.max_end);
+      // T192: a captain is reported only within the threshold the report records (inclusive).
+      const limit = data.metadata?.captain_max_distance_bp;
+      if (limit !== undefined && limit !== null) {
+        assert.ok(Number.isInteger(limit) && limit >= 0, 'metadata.captain_max_distance_bp must be a whole number of bp, 0 or more');
+        assert.ok(prox.distance_bp <= limit, `${where}.distance_bp ${prox.distance_bp} exceeds the report's threshold ${limit}`);
+      }
+      // T192: the orientation fields, when the report has them (a report written before T192 has none).
+      if ('captain_strand' in prox) {
+        assert.strictEqual(prox.captain_strand, captain.strand, `${where}.captain_strand is the captain's own strand`);
+        assert.ok(['same', 'opposite', 'undetermined'].includes(prox.strand_relation), `${where}.strand_relation: ${prox.strand_relation}`);
+        const first = prox.first_gene_id === null ? null : bgc.genes.find((g) => g.locus_tag === prox.first_gene_id);
+        if (prox.first_gene_id === null) {
+          assert.strictEqual(prox.first_gene_strand, null);
+        } else {
+          assert.ok(first, `${where}.first_gene_id must be one of the BGC's genes`);
+          assert.notStrictEqual(first.locus_tag, prox.gene_id, `${where}: the captain is never its own reference gene`);
+          assert.strictEqual(prox.first_gene_strand, [1, -1].includes(first.strand) ? first.strand : null);
+        }
+        const expected = prox.first_gene_strand === null ? 'undetermined' : prox.first_gene_strand === prox.captain_strand ? 'same' : 'opposite';
+        assert.strictEqual(prox.strand_relation, expected, `${where}.strand_relation follows from the two recorded strands only`);
+      }
     }
+  });
+
+  // T192: the orientation of a candidate captain against the BGC's first gene, and the threshold it was kept
+  // under, are hand-synced across models.py, bgc.ts and the data dictionary like the other starfish records
+  // (the field-for-field comparison is in the test above). What only this test pins: a record written before
+  // T192 loads and is never read as oriented the same, and the report states its threshold on every path.
+  it('should keep an older captain record readable and tell it from one whose orientation is undetermined (T192)', () => {
+    const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+    const etl = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'etl.py'), 'utf-8');
+    const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+
+    const klass = models.slice(models.indexOf('class CaptainProximity'), models.indexOf('class MobilomeContext'));
+    // the defaults of a record that lacks the fields: nothing is assumed "same"
+    assert.match(klass, /captain_strand: Literal\[1, -1\] \| None = None/);
+    assert.match(klass, /first_gene_id: str \| None = None/);
+    assert.match(klass, /first_gene_strand: Literal\[1, -1\] \| None = None/);
+    assert.match(klass, /strand_relation: Literal\["same", "opposite", "undetermined"\] = "undetermined"/);
+    // the TypeScript names the four fields optional and the relation's three values
+    const proximity = types.slice(types.indexOf('export interface CaptainProximity'), types.indexOf('export interface MobilomeContext'));
+    assert.match(proximity, /captain_strand\?: 1 \| -1 \| null;/);
+    assert.match(proximity, /first_gene_id\?: string \| null;/);
+    assert.match(proximity, /first_gene_strand\?: 1 \| -1 \| null;/);
+    assert.match(proximity, /strand_relation\?: 'same' \| 'opposite' \| 'undetermined';/);
+    // the discriminator is documented where the reader of the data looks for it
+    const section = dictionarySection(dictionary, 'CaptainProximity');
+    assert.match(section, /`captain_strand` is `null` only in a record written before T192/);
+    assert.match(section, /not recorded/i);
+
+    // the threshold: the report records it whichever path ran, and the dictionary says where
+    assert.match(etl, /"captain_max_distance_bp": self\.merger\.captain_max_distance_bp/);
+    assert.match(dictionary, /`captain_max_distance_bp`/);
+    assert.match(dictionarySection(dictionary, 'JobParameters'), /`captain_max_distance_bp`/);
+
+    // a record written before T192 and one written now, read the way a view must (nothing assumed)
+    const before = { gene_id: 'AFUA_1G00100', contig: 'chr1', distance_bp: 0, bgc_side: 'overlaps', method: 'funsuite-heuristic:captain-proximity' };
+    const now = { ...before, captain_strand: 1, first_gene_id: null, first_gene_strand: null, strand_relation: 'undetermined' };
+    const recorded = (p) => p.captain_strand !== undefined && p.captain_strand !== null;
+    assert.strictEqual(recorded(before), false, 'a record without the fields does not record the orientation');
+    assert.strictEqual(recorded(now), true, 'a record written now records it, even as undetermined');
+    // the same after the backend loaded the old record and wrote it back with its defaults
+    const reloaded = { ...before, captain_strand: null, first_gene_id: null, first_gene_strand: null, strand_relation: 'undetermined' };
+    assert.strictEqual(recorded(reloaded), false);
   });
 
   // T127: no type, document or source of the web carries the five retired element fields, and a report
@@ -922,7 +986,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
 
     // metadata.tool_runs: written by the consolidation, described by the model, typed, documented.
-    assert.match(etl, /metadata=\{"total_raw_predictions": len\(candidates\), "tool_runs": tool_runs\}/);
+    assert.match(etl, /"total_raw_predictions": len\(candidates\),\s*"tool_runs": tool_runs,/);
     assert.match(models, /``metadata\["tool_runs"\]`` \(T141\)/);
     assert.ok(models.includes('{<tool name>: {"predictions": <int>, "notes": [<str>, ...]}}'), 'models.py must state the tool_runs shape');
     assert.deepStrictEqual([...tsInterfaceFields(types, 'ToolRun')].sort(), ['notes', 'predictions']);
@@ -1132,7 +1196,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
         assert.ok(section.includes(`| \`${field}\` |`), `data dictionary ${entity} must document ${field}`);
       }
     }
-    assert.match(types, /export type ReportMetadata = JsonObject & \{ bigscape\?: BigscapeMetadata \| null; parameters\?: JobParameters \| null; tool_runs\?: Record<string, ToolRun> \| null \}/);
+    assert.match(types, /export type ReportMetadata = JsonObject & \{ bigscape\?: BigscapeMetadata \| null; parameters\?: JobParameters \| null; tool_runs\?: Record<string, ToolRun> \| null; captain_max_distance_bp\?: number \| null \}/);
     assert.match(types, /\n {2}metadata\?: ReportMetadata;\n\}\n?$/, 'ConsolidatedSampleReport.metadata must be ReportMetadata');
     // The unused network shapes and the never-produced 'Singleton' sentinel are gone.
     for (const dead of ['GcfNode', 'GcfEdge', 'GcfNetworkData']) {

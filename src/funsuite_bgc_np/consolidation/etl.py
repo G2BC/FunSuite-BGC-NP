@@ -280,10 +280,12 @@ class ConsolidationEngine:
         self,
         min_overlap_bp: int = TOOL_DEFAULTS["consolidation"]["min_overlap_bp"],
         min_overlap_fraction: float = TOOL_DEFAULTS["consolidation"]["min_overlap_fraction"],
+        captain_max_distance_bp: int = TOOL_DEFAULTS["consolidation"]["captain_max_distance_bp"],
     ) -> None:
         self.merger = ConsensusMerger(
             min_overlap_bp=min_overlap_bp,
             min_overlap_fraction=min_overlap_fraction,
+            captain_max_distance_bp=captain_max_distance_bp,
         )
         # The producers of candidate BGCs. CoreFinder is not one: its summaries label the genes
         # of antiSMASH regions and locate nothing (T108), so they are read separately by
@@ -528,6 +530,17 @@ class ConsolidationEngine:
             annotations=annotations,
         )
         stages.complete(STAGE_MERGE)
+        if captains and reporter:
+            # The threshold decides which BGCs carry a captain, so say what it did: with the default
+            # 1000 bp a genome whose captains lie far from every BGC reports none.
+            near = [bgc for bgc in consolidated if bgc.mobilome.nearest_captain is not None]
+            reporter.progress(
+                f"Candidate captains: {len(captains)} read; {len(near)} of {len(consolidated)} BGC(s) have one "
+                f"within {self.merger.captain_max_distance_bp:,} bp "
+                f"({sum(1 for bgc in near if bgc.mobilome.nearest_captain.strand_relation == 'same')} oriented "
+                "like the BGC's first gene; --captain-max-distance-bp)",
+                log_file=log_file,
+            )
         # A tool that only annotated (CoreFinder) is listed as detected when its gene roles
         # reached a BGC, as integrate_corefinder_results lists it once it enriched one.
         annotated_by = {a.tool_name for a in annotations} & {
@@ -560,7 +573,13 @@ class ConsolidationEngine:
             starfish_captains=captains,
             # tool_runs (T141): what each parser that ran produced, so a tool that ran and called
             # nothing is not only a name in tools_detected.
-            metadata={"total_raw_predictions": len(candidates), "tool_runs": tool_runs},
+            # captain_max_distance_bp (T192): the threshold `mobilome.nearest_captain` was kept under,
+            # whichever path ran this (CLI, Snakemake, web), so the report says why a BGC has no captain.
+            metadata={
+                "total_raw_predictions": len(candidates),
+                "tool_runs": tool_runs,
+                "captain_max_distance_bp": self.merger.captain_max_distance_bp,
+            },
         )
         if only_names is not None:
             report.metadata["only"] = only_names  # the scope of the read; absent: every directory
@@ -1521,6 +1540,7 @@ def consolidate_sample(
     log_file: Path | None = None,
     min_overlap_bp: int = TOOL_DEFAULTS["consolidation"]["min_overlap_bp"],
     min_overlap_fraction: float = TOOL_DEFAULTS["consolidation"]["min_overlap_fraction"],
+    captain_max_distance_bp: int = TOOL_DEFAULTS["consolidation"]["captain_max_distance_bp"],
     run_mibig_blast: bool = True,
     skip_mibig_blast: bool = False,
     mibig_db_dir: str | Path | None = None,
@@ -1543,14 +1563,15 @@ def consolidate_sample(
 ) -> ConsolidatedSampleReport:
     """Convenience functional interface for sample consolidation.
 
-    The merge thresholds (``min_overlap_bp``, ``min_overlap_fraction``) configure the
-    :class:`ConsolidationEngine`; every other option is forwarded to its
+    The merge thresholds (``min_overlap_bp``, ``min_overlap_fraction``, ``captain_max_distance_bp``)
+    configure the :class:`ConsolidationEngine`; every other option is forwarded to its
     ``consolidate_sample`` method by name. Every default reads ``TOOL_DEFAULTS`` and there is
     no ``**kwargs``: a misspelt keyword is a ``TypeError`` (T97).
     """
     engine = ConsolidationEngine(
         min_overlap_bp=min_overlap_bp,
         min_overlap_fraction=min_overlap_fraction,
+        captain_max_distance_bp=captain_max_distance_bp,
     )
     return engine.consolidate_sample(
         sample_results_dir=sample_dir,

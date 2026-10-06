@@ -688,6 +688,12 @@ funsuite consolidate results/NC_007194.1
 # With custom overlap thresholds, without the BiG-SCAPE and MIBiG enrichment
 funsuite consolidate results/NC_007194.1 --min-overlap-bp 1 --min-overlap-fraction 0.1 --skip-bigscape --skip-mibig-blast
 
+# How far a starfish candidate captain may lie from a BGC to be reported as its nearest captain, in bp
+# (default 1000, inclusive; consolidation.captain_max_distance_bp in config/config.yaml; also on `funsuite mine`).
+# A BGC with none within it has no nearest captain; the report records the value as
+# metadata.captain_max_distance_bp. A value larger than the contig reports the nearest captain at any distance.
+funsuite consolidate results/NC_007199.1 --only starfish,icsbgc --skip-bigscape --skip-mibig-blast --captain-max-distance-bp 60000
+
 # BiG-SCAPE cutoff/classify and MIBiG E-value of the searches inside consolidation (the `bigscape:` and
 # `mibig_blast:` values of config/config.yaml; defaults 0.3, category and 1e-5); metadata.bigscape.cutoff
 # records the cutoff that ran
@@ -1222,7 +1228,7 @@ A single-genome run never produces element boundaries, direct repeats, TIRs, tar
 
 - A `sketch` neighbourhood groups candidate captains that lie within `sketch_merge_bp` (default 10 kb) of each other, with the genes between them. It is not an element.
 - A candidate captain does not show that an element exists. starfish calls a captain with no element "unaffiliated".
-- Each BGC gets the distance and side to the nearest candidate captain on its contig (`mobilome.nearest_captain`), labelled as a FunSuite heuristic (`funsuite-heuristic:captain-proximity`, T77), not a "Starship-linked" verdict. A single-genome run delimits no element, so `mobilome` has no element field (T127).
+- Each BGC gets the distance and side to the nearest candidate captain on its contig that lies within `--captain-max-distance-bp` (default **1000 bp**, inclusive; `consolidation.captain_max_distance_bp` in the config; the web job runs the default), and whether that captain is oriented like the BGC's first gene, the BGC gene nearest the captain (`mobilome.nearest_captain`: `bgc_side`, `distance_bp`, `strand_relation` `same` / `opposite` / `undetermined`), labelled as a FunSuite heuristic (`funsuite-heuristic:captain-proximity`, T77, T192), not a "Starship-linked" verdict. A BGC with no captain within the threshold has none (every captain stays in `starfish_captains`; `metadata.captain_max_distance_bp` records the threshold). A single-genome run delimits no element, so `mobilome` has no element field (T127).
 - No command, flag, config key or web option runs `insert`, `flank`, `summarize`, `extend`, `dereplicate`, `sim`, `group`, `cargo`, the `*-viz` commands, `makeblastdb` or navis clustering, or accepts comparison genomes or a BLAST database. The wrapper refuses to launch any command outside the chain below.
 
 **What runs.** From `results/<sample>/starfish/`, with `{ome}` the genomeID and `{db}` the bundled `db/` directory (command lines from the upstream step-by-step tutorial, wiki commit `1bc06f1`):
@@ -1260,7 +1266,7 @@ hmmsearch --noali --notextw -E 0.001 --max --cpu {threads} --tblout geneFinder/{
   - `captain_family` with `family_evalue` and `family_bitscore`: the tutorial's `perl | cut | grep | sort -k3,3g | awk` pick, the lowest full-sequence E-value per captain, ties broken as `LC_ALL=C sort` does.
   - `method: upstream:starfish@1.1.0`, and always `boundaries: null`, `boundary_method: not_computed` and `scope: single-genome`.
 
-  The family fields are `null` for a captain without a profile hit at E ≤ 0.001. `parse()` always returns `[]`: starfish calls no BGC. The parser has no element reader, because element records need at least two genomes. The element files of `summarize`, `insert` and `flank` (`.elements.*`, `.insert.*`, `.flank.*`) are never read. A directory holding them without a single-genome manifest makes consolidation fail with "multi-genome starfish element calls are outside FunSuite's single-genome scope". Consolidation copies every record into the report's `starfish_captains` and gives each BGC `mobilome.nearest_captain`: the distance to the nearest captain on its contig (`0` on overlap, else the 1-based gap), and whether the BGC lies on the captain's `3prime` side (downstream, where cargo would lie if an element existed), its `5prime` side, or `overlaps` it. No cutoff, no link (T77, [docs/data_dictionary.md §4](docs/data_dictionary.md#4-sub-entity-mobilomecontext)).
+  The family fields are `null` for a captain without a profile hit at E ≤ 0.001. `parse()` always returns `[]`: starfish calls no BGC. The parser has no element reader, because element records need at least two genomes. The element files of `summarize`, `insert` and `flank` (`.elements.*`, `.insert.*`, `.flank.*`) are never read. A directory holding them without a single-genome manifest makes consolidation fail with "multi-genome starfish element calls are outside FunSuite's single-genome scope". Consolidation copies every record into the report's `starfish_captains` and gives each BGC `mobilome.nearest_captain`: the distance to the nearest captain on its contig that lies within `--captain-max-distance-bp` (default 1000 bp, inclusive; `0` on overlap, else the 1-based gap), whether the BGC lies on the captain's `3prime` side (downstream, where cargo would lie if an element existed), its `5prime` side, or `overlaps` it, and whether the captain is oriented like the BGC's first gene (`strand_relation`). A BGC with no captain within the threshold has none. No link (T77, T192, [docs/data_dictionary.md §4](docs/data_dictionary.md#4-sub-entity-mobilomecontext)).
 
 ## Step 2 Tools: Chemical Structure Prediction
 

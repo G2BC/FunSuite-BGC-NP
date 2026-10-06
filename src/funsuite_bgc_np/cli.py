@@ -170,6 +170,38 @@ def _positive_cpus(value: str) -> int:
     return count
 
 
+def _non_negative_bp(value: str) -> int:
+    """``--captain-max-distance-bp``: a whole number of bp, 0 or more."""
+    try:
+        bp = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"must be a whole number of bp, 0 or more, got {value}") from None
+    if bp < 0:
+        raise argparse.ArgumentTypeError(f"must be a whole number of bp, 0 or more, got {value}")
+    return bp
+
+
+def _add_captain_distance_option(parser: argparse.ArgumentParser) -> None:
+    """The distance threshold of the nearest candidate captain (T192; `mine`, `consolidate`).
+
+    The `consolidation.captain_max_distance_bp` value of config/config.yaml. A threshold is a
+    filter: a BGC with no starfish candidate captain within it has no `mobilome.nearest_captain`.
+    """
+    parser.add_argument(
+        "--captain-max-distance-bp",
+        type=_non_negative_bp,
+        default=TOOL_DEFAULTS["consolidation"]["captain_max_distance_bp"],
+        metavar="BP",
+        help=(
+            "Farthest a starfish candidate captain may lie from a BGC, in bp between the two "
+            "intervals (0 = overlapping or touching), to be reported as its nearest candidate "
+            "captain, with its orientation against the BGC's first gene; the boundary is "
+            "inclusive. A BGC with none within it has no captain. A value larger than the contig "
+            "reports the nearest one at any distance (default: %(default)s)."
+        ),
+    )
+
+
 def _add_cpus_option(
     parser: argparse.ArgumentParser | argparse._ArgumentGroup,
     what: str,
@@ -682,6 +714,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_sample_metadata_args(mine_parser)
     _add_consolidation_search_args(mine_parser)
+    _add_captain_distance_option(mine_parser)
     _add_cpus_option(
         mine_parser,
         "given to every mining tool, the BiG-SCAPE and DIAMOND runs of the consolidation and CoreFinder",
@@ -1375,6 +1408,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_sample_metadata_args(consolidate_parser)
     _add_consolidation_search_args(consolidate_parser)
+    _add_captain_distance_option(consolidate_parser)
     _add_log_dir_option(consolidate_parser, _logs_beside_argument("sample_dir"))
 
     view_parser = subparsers.add_parser(
@@ -2518,6 +2552,7 @@ def main(argv: list[str] | None = None) -> int:
             bigscape_classify=args.bigscape_classify,
             mibig_evalue=args.mibig_evalue,
             mibig_db_dir=_mibig_dir_arg(args.mibig_dir),
+            captain_max_distance_bp=args.captain_max_distance_bp,
             sample_metadata=_sample_metadata_from_args(args),
             # None: every tool and the consolidation run on their own limit (TOOL_TIMEOUTS_MIN).
             timeout_min=args.timeout_min,
@@ -2794,6 +2829,7 @@ def main(argv: list[str] | None = None) -> int:
             log_file=log,
             min_overlap_bp=args.min_overlap_bp,
             min_overlap_fraction=args.min_overlap_fraction,
+            captain_max_distance_bp=args.captain_max_distance_bp,
             run_corefinder=run_cf,
             skip_corefinder=not run_cf,
             skip_bigscape=args.skip_bigscape,

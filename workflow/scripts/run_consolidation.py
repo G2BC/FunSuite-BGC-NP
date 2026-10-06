@@ -60,6 +60,7 @@ def run_consolidation_job(
     strategy: str = "consensus",
     min_overlap_bp: int | None = None,
     min_overlap_fraction: float | None = None,
+    captain_max_distance_bp: int | None = None,
     skip_bigscape: bool = False,
     skip_corefinder: bool = False,
     skip_mibig_blast: bool = False,
@@ -78,6 +79,9 @@ def run_consolidation_job(
     ``strategy`` is the ``consolidation.strategy`` name resolved by ``StrategyFactory``; an
     unknown one raises ``ValueError`` naming the key and the valid choices. Every option left
     ``None`` is not forwarded, so ``funsuite consolidate`` applies its own default (T62).
+
+    ``captain_max_distance_bp`` is the `consolidation.captain_max_distance_bp` config value (T192):
+    the farthest a starfish candidate captain may lie from a BGC to be its nearest captain.
 
     ``bigscape_cutoff`` / ``bigscape_classify`` set the BiG-SCAPE run and ``mibig_evalue`` /
     ``mibig_db_dir`` the MIBiG DIAMOND search made inside consolidation: the `bigscape:` and
@@ -101,6 +105,7 @@ def run_consolidation_job(
     options = {
         "min_overlap_bp": min_overlap_bp,
         "min_overlap_fraction": min_overlap_fraction,
+        "captain_max_distance_bp": captain_max_distance_bp,
         "skip_bigscape": skip_bigscape,
         "skip_corefinder": skip_corefinder,
         "skip_mibig_blast": skip_mibig_blast,
@@ -148,6 +153,7 @@ def main_snakemake(smk: object) -> None:
         for name, cast in (
             ("min_overlap_bp", int),
             ("min_overlap_fraction", float),
+            ("captain_max_distance_bp", int),
             ("bigscape_cutoff", float),
             ("bigscape_classify", str),
             ("mibig_evalue", float),
@@ -198,6 +204,13 @@ def main_cli() -> int:
     # Every option below is passed only when given; `funsuite consolidate` supplies the default.
     parser.add_argument("--min-overlap-bp", type=int, default=None, help="Min overlap bp")
     parser.add_argument("--min-overlap-fraction", type=float, default=None, help="Min overlap frac")
+    parser.add_argument(
+        "--captain-max-distance-bp",
+        type=int,
+        default=None,
+        help="Farthest a starfish candidate captain may lie from a BGC, in bp (funsuite consolidate "
+        "--captain-max-distance-bp)",
+    )
     parser.add_argument("--bigscape-cutoff", type=float, default=None, help="BiG-SCAPE --gcf-cutoffs")
     parser.add_argument(
         "--bigscape-classify",
@@ -253,6 +266,7 @@ def main_cli() -> int:
         strategy=args.strategy,
         min_overlap_bp=args.min_overlap_bp,
         min_overlap_fraction=args.min_overlap_fraction,
+        captain_max_distance_bp=args.captain_max_distance_bp,
         skip_bigscape=args.skip_bigscape,
         skip_corefinder=args.skip_corefinder,
         skip_mibig_blast=args.skip_mibig_blast,

@@ -8,7 +8,9 @@ Tests:
 4. Consensus Tier & Class Synthesis: High / Medium / Low tiers and product classification,
    including the CLASS_MAP vocabulary (DMATS/prenyltransferase -> Alkaloid, starship* -> Other).
 5. Captain Proximity: distance and side from a BGC to the nearest starfish candidate captain on its
-   contig (``method = funsuite-heuristic:captain-proximity``), never a Starship link (T77).
+   contig within a configurable threshold (default 1000 bp, inclusive), and the captain's orientation
+   against the BGC's first gene (``method = funsuite-heuristic:captain-proximity``), never a
+   Starship link (T77, T192).
 6. Algorithmic Complexity: Linear/log-linear scaling across 1,000 synthetic intervals.
 7. Merger Provenance: every consolidated record carries ``method = funsuite-heuristic:consensus-sweep``
    and keeps every raw prediction (Zero Data Loss).
@@ -17,6 +19,7 @@ Tests:
 from __future__ import annotations
 
 import json
+import random
 import time
 from pathlib import Path
 
@@ -26,16 +29,21 @@ from funsuite_bgc_np.consolidation.consolidator import (
     CAPTAIN_PROXIMITY_METHOD,
     CONSENSUS_SWEEP_METHOD,
     calculate_boundary_span,
+    captain_strand_relation,
     compute_consensus_tier,
+    first_bgc_gene,
     nearest_captain_proximity,
     sweep_consensus_windows,
+    validate_captain_max_distance_bp,
 )
 from funsuite_bgc_np.consolidation.merger import ConsensusMerger
 from funsuite_bgc_np.consolidation.models import (
     CaptainProximity,
     ConsolidatedBGC,
+    GeneFeature,
     StarfishCaptain,
 )
+from funsuite_bgc_np.defaults import TOOL_DEFAULTS
 from funsuite_bgc_np.consolidation.ontology import (
     CANONICAL_CLASSES,
     CLASS_MAP,
@@ -609,31 +617,44 @@ def _captain(gene_id: str, contig: str, start: int, end: int, strand: int, famil
     )
 
 
+#: A threshold no test layout reaches: the old "no cutoff" reading, for the tests of distance and side.
+ANY_DISTANCE = 10**9
+
+
+def _gene(locus_tag: str, start: int, end: int, strand: int) -> GeneFeature:
+    """A synthetic consolidated gene of a BGC (verification only)."""
+    return GeneFeature(locus_tag=locus_tag, start=start, end=end, strand=strand)
+
+
+def _near(scaffold, start, end, captains, max_distance_bp=ANY_DISTANCE, genes=()):
+    return nearest_captain_proximity(scaffold, start, end, captains, max_distance_bp, genes)
+
+
 @pytest.mark.heuristic  # funsuite-heuristic:captain-proximity (T77)
 class TestCaptainProximity:
     """Distance and side from a BGC to the nearest candidate captain, 1-based inclusive."""
 
     def test_method_label_is_the_documented_heuristic(self):
         assert CAPTAIN_PROXIMITY_METHOD == "funsuite-heuristic:captain-proximity"
-        prox = nearest_captain_proximity("chr1", 5000, 6000, [_captain("cap", "chr1", 100, 200, 1, "galacticaFam")])
+        prox = _near("chr1", 5000, 6000, [_captain("cap", "chr1", 100, 200, 1, "galacticaFam")])
         assert isinstance(prox, CaptainProximity)
         assert prox.method == "funsuite-heuristic:captain-proximity"
         assert (prox.gene_id, prox.captain_family, prox.contig) == ("cap", "galacticaFam", "chr1")
 
     def test_plus_strand_captain_downstream_is_3prime(self):
         captains = [_captain("cap", "chr1", 1000, 2000, 1)]
-        downstream = nearest_captain_proximity("chr1", 2101, 9000, captains)
+        downstream = _near("chr1", 2101, 9000, captains)
         # bases 2001..2100 lie between the captain and the BGC
         assert (downstream.distance_bp, downstream.bgc_side) == (100, "3prime")
-        upstream = nearest_captain_proximity("chr1", 1, 899, captains)
+        upstream = _near("chr1", 1, 899, captains)
         # bases 900..999
         assert (upstream.distance_bp, upstream.bgc_side) == (100, "5prime")
 
     def test_minus_strand_captain_flips_the_side(self):
         captains = [_captain("cap", "chr1", 1000, 2000, -1)]
-        higher = nearest_captain_proximity("chr1", 2101, 9000, captains)
+        higher = _near("chr1", 2101, 9000, captains)
         assert (higher.distance_bp, higher.bgc_side) == (100, "5prime")
-        lower = nearest_captain_proximity("chr1", 1, 899, captains)
+        lower = _near("chr1", 1, 899, captains)
         assert (lower.distance_bp, lower.bgc_side) == (100, "3prime")
 
     @pytest.mark.parametrize(
@@ -643,40 +664,259 @@ class TestCaptainProximity:
     )
     @pytest.mark.parametrize("strand", [1, -1])
     def test_overlap_is_distance_zero(self, start, end, strand):
-        prox = nearest_captain_proximity("chr1", start, end, [_captain("cap", "chr1", 1000, 2000, strand)])
+        prox = _near("chr1", start, end, [_captain("cap", "chr1", 1000, 2000, strand)])
         assert (prox.distance_bp, prox.bgc_side) == (0, "overlaps")
 
     def test_adjacent_intervals_have_a_zero_gap_but_do_not_overlap(self):
         # 1-based inclusive: 2000 and 2001 are neighbouring bases, so no base lies between them.
         captains = [_captain("cap", "chr1", 1000, 2000, 1)]
-        after = nearest_captain_proximity("chr1", 2001, 5000, captains)
+        after = _near("chr1", 2001, 5000, captains)
         assert (after.distance_bp, after.bgc_side) == (0, "3prime")
-        before = nearest_captain_proximity("chr1", 10, 999, captains)
+        before = _near("chr1", 10, 999, captains)
         assert (before.distance_bp, before.bgc_side) == (0, "5prime")
 
     def test_captain_on_another_contig_gives_none(self):
-        assert nearest_captain_proximity("chr1", 1000, 2000, [_captain("cap", "chr2", 1000, 2000, 1)]) is None
+        assert _near("chr1", 1000, 2000, [_captain("cap", "chr2", 1000, 2000, 1)]) is None
 
     def test_no_captains_gives_none(self):
-        assert nearest_captain_proximity("chr1", 1000, 2000, []) is None
+        assert _near("chr1", 1000, 2000, []) is None
 
-    def test_nearest_captain_wins_with_no_distance_cutoff(self):
+    def test_nearest_captain_wins_when_the_threshold_allows_every_distance(self):
         captains = [
             _captain("far", "chr1", 9_000_000, 9_002_000, 1),
             _captain("other_contig", "chr2", 5000, 6000, 1),
             _captain("near", "chr1", 4_000_000, 4_002_000, -1),
         ]
-        prox = nearest_captain_proximity("chr1", 1000, 2000, captains)
+        prox = _near("chr1", 1000, 2000, captains)
         assert prox.gene_id == "near"
         assert (prox.distance_bp, prox.bgc_side) == (4_000_000 - 2000 - 1, "3prime")
 
     def test_ties_prefer_the_overlapping_captain_then_the_lower_start(self):
         adjacent = _captain("adjacent", "chr1", 5001, 6000, 1)
         overlapping = _captain("overlapping", "chr1", 4000, 4500, 1)
-        assert nearest_captain_proximity("chr1", 1000, 5000, [adjacent, overlapping]).gene_id == "overlapping"
+        assert _near("chr1", 1000, 5000, [adjacent, overlapping]).gene_id == "overlapping"
         left = _captain("left", "chr1", 100, 899, 1)
         right = _captain("right", "chr1", 2101, 3000, 1)
-        assert nearest_captain_proximity("chr1", 1000, 2000, [right, left]).gene_id == "left"
+        assert _near("chr1", 1000, 2000, [right, left]).gene_id == "left"
+
+    # --- the distance threshold (T192): a filter, inclusive at the boundary ----------------------
+
+    def test_the_default_threshold_is_1000_bp_and_is_read_from_the_table(self):
+        assert TOOL_DEFAULTS["consolidation"]["captain_max_distance_bp"] == 1000
+        assert ConsensusMerger().captain_max_distance_bp == 1000
+
+    @pytest.mark.parametrize("threshold", [0, 1, 999, 1000, 1001])
+    @pytest.mark.parametrize("gap", [0, 1, 998, 999, 1000, 1001, 1002, 50_000])
+    def test_a_captain_counts_only_within_the_threshold_and_the_boundary_is_inclusive(self, threshold, gap):
+        # the captain ends at 2000; the BGC starts `gap` bases after it (gap 0: the very next base)
+        captain = _captain("cap", "chr1", 1000, 2000, 1)
+        prox = _near("chr1", 2001 + gap, 9_000_000, [captain], threshold)
+        if gap <= threshold:
+            assert prox is not None and prox.distance_bp == gap
+        else:
+            assert prox is None
+
+    @pytest.mark.parametrize("threshold", [0, 1, 999, 1000, 1001])
+    def test_the_boundary_is_inclusive_on_the_other_side_too(self, threshold):
+        captain = _captain("cap", "chr1", 100_000, 100_500, -1)
+        # the BGC ends `threshold` bases before the captain: kept; one base farther: not
+        assert _near("chr1", 1, 100_000 - 1 - threshold, [captain], threshold).distance_bp == threshold
+        assert _near("chr1", 1, 100_000 - 2 - threshold, [captain], threshold) is None
+
+    def test_threshold_zero_keeps_only_overlapping_and_touching_captains(self):
+        assert _near("chr1", 1500, 1600, [_captain("in", "chr1", 1000, 2000, 1)], 0).bgc_side == "overlaps"
+        assert _near("chr1", 2001, 3000, [_captain("touch", "chr1", 1000, 2000, 1)], 0).distance_bp == 0
+        assert _near("chr1", 2002, 3000, [_captain("gap1", "chr1", 1000, 2000, 1)], 0) is None
+
+    def test_a_captain_beyond_the_threshold_is_dropped_whichever_one_is_nearer(self):
+        near_but_out = _captain("a", "chr1", 5001, 5100, 1)  # 3000 bp from the BGC
+        farther = _captain("b", "chr1", 9000, 9100, 1)
+        assert _near("chr1", 1000, 2000, [near_but_out, farther], 2999) is None
+        assert _near("chr1", 1000, 2000, [farther, near_but_out], 3000).gene_id == "a"
+
+    @pytest.mark.parametrize("bad", [-1, 1.5, 1000.0, "1000", None, True, False])
+    def test_a_threshold_that_is_not_a_whole_number_of_bp_is_refused(self, bad):
+        with pytest.raises(ValueError, match="captain_max_distance_bp"):
+            validate_captain_max_distance_bp(bad)
+        with pytest.raises(ValueError, match="captain_max_distance_bp"):
+            _near("chr1", 1, 10, [], bad)
+        with pytest.raises(ValueError, match="captain_max_distance_bp"):
+            ConsensusMerger(captain_max_distance_bp=bad)
+        assert validate_captain_max_distance_bp(0) == 0 and validate_captain_max_distance_bp(10**9) == 10**9
+
+    # --- the first gene and the orientation (T192) ------------------------------------------------
+
+    def test_the_first_gene_is_the_one_the_captain_meets_first_walking_into_the_bgc(self):
+        genes = [_gene("g1", 10_000, 10_900, 1), _gene("g2", 11_000, 11_900, -1), _gene("g3", 12_000, 12_900, 1)]
+        left = _captain("cap", "chr1", 5000, 5900, 1)
+        right = _captain("cap", "chr1", 20_000, 20_900, 1)
+        assert first_bgc_gene(left, genes).locus_tag == "g1"  # a captain left of the BGC meets its lowest start
+        assert first_bgc_gene(right, genes).locus_tag == "g3"  # one on the right meets the gene that ends last
+        # not the order of the list
+        assert first_bgc_gene(right, genes[::-1]).locus_tag == "g3"
+        assert first_bgc_gene(left, genes[::-1]).locus_tag == "g1"
+
+    def test_the_first_gene_by_coordinates_is_a_different_gene_when_the_captain_is_on_the_right(self):
+        """The user's reading (the BGC gene nearest the captain) and the other one (the lowest
+        start) agree only for a captain to the left of the BGC; the choice lives in first_bgc_gene."""
+        genes = [_gene("low", 10_000, 10_900, 1), _gene("high", 12_000, 12_900, 1)]
+        lowest_start = min(genes, key=lambda g: g.start).locus_tag
+        assert first_bgc_gene(_captain("c", "chr1", 5000, 5900, 1), genes).locus_tag == lowest_start
+        assert first_bgc_gene(_captain("c", "chr1", 20_000, 20_900, 1), genes).locus_tag != lowest_start
+
+    def test_a_captain_inside_the_bgc_never_takes_its_own_gene_as_the_first_gene(self):
+        genes = [_gene("g1", 10_000, 10_900, 1), _gene("cap", 11_000, 11_900, -1), _gene("g3", 12_000, 12_900, 1)]
+        by_tag = _captain("cap", "chr1", 11_000, 11_900, -1)
+        assert first_bgc_gene(by_tag, genes).locus_tag == "g1"  # g1 and g3 are 99 bp away; the lower start wins
+        # a metaeuk-predicted captain has its own name; the very same coordinates still name its gene
+        by_coordinates = _captain("tyr1", "chr1", 11_000, 11_900, -1)
+        assert first_bgc_gene(by_coordinates, genes).locus_tag == "g1"
+        assert first_bgc_gene(by_tag, [genes[1]]) is None  # nothing but the captain's own gene
+
+    def test_ties_go_to_the_lower_start_then_the_locus_tag(self):
+        captain = _captain("cap", "chr1", 1000, 1100, 1)
+        genes = [_gene("b", 1201, 1500, 1), _gene("a", 1201, 1400, 1), _gene("z", 900, 999, 1), _gene("c", 1200, 1300, 1)]
+        # z ends right before the captain (gap 0), c is 99 bp away, a and b 100 bp away
+        assert first_bgc_gene(captain, genes).locus_tag == "z"
+        assert first_bgc_gene(captain, genes[:2] + genes[3:]).locus_tag == "c"
+        assert first_bgc_gene(captain, [genes[0], genes[1]]).locus_tag == "a"  # same start and gap: the locus tag
+        # the same gap from both sides: the lower start wins
+        both = [_gene("right", 1201, 1300, 1), _gene("left", 800, 899, 1)]  # 100 bp away each side
+        assert first_bgc_gene(captain, both).locus_tag == "left"
+        assert first_bgc_gene(captain, []) is None
+
+    def test_a_gene_overlapping_the_captain_is_at_distance_zero_and_wins_over_a_farther_one(self):
+        captain = _captain("cap", "chr1", 1000, 2000, 1)
+        genes = [_gene("far", 3000, 3500, 1), _gene("over", 1900, 2600, -1)]
+        assert first_bgc_gene(captain, genes).locus_tag == "over"
+
+    @pytest.mark.parametrize(
+        ("captain_strand", "gene_strand", "relation"),
+        [(1, 1, "same"), (-1, -1, "same"), (1, -1, "opposite"), (-1, 1, "opposite"), (1, 0, "undetermined"), (-1, 0, "undetermined")],
+    )
+    def test_the_relation_comes_from_the_recorded_strands_only(self, captain_strand, gene_strand, relation):
+        assert captain_strand_relation(captain_strand, _gene("g", 1, 9, gene_strand)) == relation
+        prox = _near(
+            "chr1", 5000, 6000, [_captain("cap", "chr1", 100, 200, captain_strand)], 10_000, [_gene("g", 5000, 5500, gene_strand)]
+        )
+        assert prox.captain_strand == captain_strand
+        assert prox.first_gene_id == "g"
+        assert prox.first_gene_strand == (gene_strand or None)  # 0, "not recorded", is None: never forward
+        assert prox.strand_relation == relation
+
+    def test_a_bgc_with_no_gene_record_is_undetermined_never_same(self):
+        assert captain_strand_relation(1, None) == "undetermined"
+        prox = _near("chr1", 5000, 6000, [_captain("cap", "chr1", 100, 200, 1)])
+        assert (prox.captain_strand, prox.first_gene_id, prox.first_gene_strand, prox.strand_relation) == (
+            1,
+            None,
+            None,
+            "undetermined",
+        )
+        # only the captain's own gene in the BGC: still no first gene
+        prox = _near("chr1", 100, 6000, [_captain("cap", "chr1", 100, 200, 1)], 10, [_gene("cap", 100, 200, 1)])
+        assert (prox.first_gene_id, prox.strand_relation) == (None, "undetermined")
+
+    def test_an_unrecorded_first_gene_strand_is_kept_apart_from_the_next_gene(self):
+        """The first gene is the nearest one even when its strand is unrecorded: the relation is then
+        undetermined, and is not taken from the second gene."""
+        genes = [_gene("first", 5000, 5100, 0), _gene("second", 5200, 5300, 1)]
+        prox = _near("chr1", 5000, 6000, [_captain("cap", "chr1", 100, 200, 1)], 10_000, genes)
+        assert (prox.first_gene_id, prox.first_gene_strand, prox.strand_relation) == ("first", None, "undetermined")
+
+    def test_the_orientation_does_not_move_the_distance_or_the_side(self):
+        captain = _captain("cap", "chr1", 1000, 2000, 1)
+        genes = [_gene("g", 2101, 2900, -1)]
+        plain, with_genes = _near("chr1", 2101, 9000, [captain]), _near("chr1", 2101, 9000, [captain], genes=genes)
+        assert (plain.distance_bp, plain.bgc_side) == (with_genes.distance_bp, with_genes.bgc_side) == (100, "3prime")
+        assert with_genes.strand_relation == "opposite"
+
+    def test_proximity_oracle_agrees_with_a_base_by_base_reading(self):
+        """The whole rule against an independent reading of it: distances measured base by base (the
+        number of bases a walk crosses from one interval to the other), over random BGCs, genes
+        (strands 1, -1 and 0, one of them the captain's own), captains and the thresholds 0, 1, 999,
+        1000, 1001, plus each trial's own boundary (the nearest distance and one less)."""
+        rng = random.Random(192)
+
+        def walk(a: tuple[int, int], b: tuple[int, int]) -> int:
+            """Bases strictly between the two intervals; 0 when they overlap or touch."""
+            if set(range(a[0], a[1] + 1)) & set(range(b[0], b[1] + 1)):
+                return 0
+            first, second = (a, b) if a[0] < b[0] else (b, a)
+            return len(range(first[1] + 1, second[0]))
+
+        def reference(bgc, captains, genes, threshold):
+            candidates = []
+            for cap in captains:
+                gap = walk(bgc, (cap.start, cap.end))
+                if gap > threshold:
+                    continue
+                overlaps = bool(set(range(bgc[0], bgc[1] + 1)) & set(range(cap.start, cap.end + 1)))
+                if overlaps:
+                    side = "overlaps"
+                elif cap.strand == 1:
+                    side = "3prime" if bgc[0] > cap.end else "5prime"
+                else:
+                    side = "3prime" if bgc[1] < cap.start else "5prime"
+                candidates.append(((gap, not overlaps, cap.start, cap.end, cap.gene_id), cap, side))
+            if not candidates:
+                return None
+            _key, cap, side = min(candidates, key=lambda c: c[0])
+            others = [
+                g for g in genes if g.locus_tag != cap.gene_id and (g.start, g.end) != (cap.start, cap.end)
+            ]
+            first = min(others, key=lambda g: (walk((cap.start, cap.end), (g.start, g.end)), g.start, g.locus_tag), default=None)
+            if first is None or first.strand not in (1, -1):
+                relation = "undetermined"
+            else:
+                relation = "same" if first.strand == cap.strand else "opposite"
+            return (
+                cap.gene_id,
+                walk(bgc, (cap.start, cap.end)),
+                side,
+                cap.strand,
+                first.locus_tag if first else None,
+                first.strand if first and first.strand in (1, -1) else None,
+                relation,
+            )
+
+        trials = checked = kept = 0
+        for _ in range(300):
+            bgc_start = rng.randint(1500, 2500)
+            bgc = (bgc_start, bgc_start + rng.randint(0, 400))
+            captains = []
+            for i in range(rng.randint(1, 4)):
+                start = rng.randint(1, 4400)
+                captains.append(_captain(f"cap{i}", "chr1", start, start + rng.randint(0, 150), rng.choice([1, -1])))
+            genes = []
+            for i in range(rng.randint(0, 6)):
+                start = rng.randint(bgc[0], bgc[1])
+                genes.append(_gene(f"g{i}", start, start + rng.randint(0, 120), rng.choice([1, -1, 0])))
+            if rng.random() < 0.3:  # a captain that is one of the BGC's own genes
+                cap = rng.choice(captains)
+                genes.append(_gene(cap.gene_id if rng.random() < 0.5 else "other", cap.start, cap.end, rng.choice([1, -1, 0])))
+            nearest = min(walk(bgc, (c.start, c.end)) for c in captains)
+            for threshold in (0, 1, 999, 1000, 1001, nearest, max(nearest - 1, 0), ANY_DISTANCE):
+                trials += 1
+                got = nearest_captain_proximity("chr1", bgc[0], bgc[1], captains, threshold, genes)
+                want = reference(bgc, captains, genes, threshold)
+                if want is None:
+                    assert got is None, (bgc, threshold)
+                    continue
+                kept += 1
+                checked += 1
+                assert (
+                    got.gene_id,
+                    got.distance_bp,
+                    got.bgc_side,
+                    got.captain_strand,
+                    got.first_gene_id,
+                    got.first_gene_strand,
+                    got.strand_relation,
+                ) == want, (bgc, threshold)
+        assert trials == 2400 and kept > 600 and trials - kept > 600, (trials, kept)  # both outcomes are exercised
+
+    # --- the merger ---------------------------------------------------------------------------
 
     def test_merger_fills_nearest_captain_and_never_links_a_starship(self):
         merger = ConsensusMerger()
@@ -692,11 +932,43 @@ class TestCaptainProximity:
         assert mob.nearest_captain.gene_id == "cap_in_bgc"
         assert (mob.nearest_captain.distance_bp, mob.nearest_captain.bgc_side) == (0, "overlaps")
         assert mob.nearest_captain.method == CAPTAIN_PROXIMITY_METHOD
+        # no genome record here, so no gene: the orientation is not determinable (and never "same")
+        assert mob.nearest_captain.strand_relation == "undetermined"
         # The captain lies inside the BGC, and still nothing claims an element or a link: the context
         # has no field for one (T127), only the distance.
         assert set(mob.model_dump()) == {"nearest_captain"}
 
         assert by_scaffold["chr3"].mobilome.nearest_captain is None
+
+    def test_merger_applies_its_threshold_and_orients_the_captain_against_the_consolidated_genes(self):
+        """The merger measures against the genes it consolidated (reordered after them in T192)."""
+        from Bio.Seq import Seq
+        from Bio.SeqFeature import FeatureLocation, SeqFeature
+        from Bio.SeqRecord import SeqRecord
+
+        record = SeqRecord(Seq("A" * 100_000), id="chr1")
+        for tag, start, end, strand in (("g1", 10_000, 10_900, 1), ("g2", 11_000, 11_900, -1), ("g3", 12_000, 12_900, 1)):
+            record.features.append(
+                SeqFeature(FeatureLocation(start - 1, end, strand=strand), type="CDS", qualifiers={"locus_tag": [tag]})
+            )
+        raw = [RawBGC(tool_name="antiSMASH_8", original_id="as_01", scaffold="chr1", start=10_000, end=12_900, raw_class="NRPS")]
+        left = _captain("cap_left", "chr1", 8_000, 9_000, -1)  # 999 bp from the BGC, opposite to g1
+        right = _captain("cap_right", "chr1", 14_000, 14_900, 1)  # 1,099 bp from the BGC, same as g3
+
+        def merge(captains, threshold):
+            return ConsensusMerger(captain_max_distance_bp=threshold).merge(raw, assembly_record={"chr1": record}, captains=captains)[0]
+
+        bgc = merge([left, right], 1000)
+        prox = bgc.mobilome.nearest_captain
+        assert (prox.gene_id, prox.distance_bp, prox.first_gene_id, prox.strand_relation) == ("cap_left", 999, "g1", "opposite")
+        assert (prox.captain_strand, prox.first_gene_strand) == (-1, 1)
+        assert merge([left, right], 999).mobilome.nearest_captain.gene_id == "cap_left"  # inclusive
+        assert merge([left, right], 998).mobilome.nearest_captain is None  # both are beyond it
+        only_right = merge([right], 1099).mobilome.nearest_captain
+        assert (only_right.first_gene_id, only_right.strand_relation) == ("g3", "same")  # the gene nearest the captain
+        assert merge([right], 1098).mobilome.nearest_captain is None
+        # the genes the relation was read from are the consolidated ones
+        assert [g.locus_tag for g in bgc.genes] == ["g1", "g2", "g3"]
 
     def test_merger_without_captains_leaves_the_field_null(self):
         merged = ConsensusMerger().merge(
@@ -709,6 +981,20 @@ class TestCaptainProximity:
             CaptainProximity(gene_id="c", contig="chr1", distance_bp=-1, bgc_side="3prime", method=CAPTAIN_PROXIMITY_METHOD)
         with pytest.raises(ValueError):
             CaptainProximity(gene_id="c", contig="chr1", distance_bp=0, bgc_side="linked", method=CAPTAIN_PROXIMITY_METHOD)
+
+    def test_a_record_written_before_the_orientation_fields_loads_as_not_determined(self):
+        """An older report has none of the four fields: it is never shown as oriented like the gene."""
+        old = {"gene_id": "c", "contig": "chr1", "distance_bp": 5, "bgc_side": "3prime", "method": CAPTAIN_PROXIMITY_METHOD}
+        prox = CaptainProximity.model_validate(old)
+        assert (prox.captain_strand, prox.first_gene_id, prox.first_gene_strand, prox.strand_relation) == (
+            None,
+            None,
+            None,
+            "undetermined",
+        )
+        for bad in ({"captain_strand": 0}, {"first_gene_strand": 0}, {"strand_relation": "forward"}):
+            with pytest.raises(ValueError):
+                CaptainProximity.model_validate({**old, **bad})
 
 
 # =============================================================================

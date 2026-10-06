@@ -95,6 +95,7 @@ consolidation:
   strategy: "consensus"
   min_overlap_bp: 1
   min_overlap_fraction: 0.0
+  captain_max_distance_bp: 1000
   skip_bigscape: false
   skip_mibig_blast: false
   skip_corefinder: false

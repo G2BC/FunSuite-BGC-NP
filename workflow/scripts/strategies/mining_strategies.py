@@ -22,6 +22,7 @@ logger = logging.getLogger(__name__)
 _VALUE_OPTIONS: dict[str, str] = {
     "min_overlap_bp": "--min-overlap-bp",
     "min_overlap_fraction": "--min-overlap-fraction",
+    "captain_max_distance_bp": "--captain-max-distance-bp",
     "bigscape_cutoff": "--bigscape-cutoff",
     "bigscape_classify": "--bigscape-classify",
     "mibig_evalue": "--mibig-evalue",
@@ -53,7 +54,8 @@ class ConsensusMiningStrategy(MiningStrategy):
 
     ``mine`` runs ``funsuite consolidate <sample_dir> --output-dir <output_dir>`` and forwards
     every option the rule passes, only when it is set: ``config["min_overlap_bp"]``,
-    ``["min_overlap_fraction"]``, ``["bigscape_cutoff"]``, ``["bigscape_classify"]``,
+    ``["min_overlap_fraction"]``, ``["captain_max_distance_bp"]`` (``--captain-max-distance-bp``),
+    ``["bigscape_cutoff"]``, ``["bigscape_classify"]``,
     ``["mibig_evalue"]`` and ``["mibig_db_dir"]`` (``--mibig-dir``), the ``skip_bigscape`` /
     ``skip_mibig_blast`` / ``skip_corefinder`` switches, ``assembly`` / ``gff`` (``--assembly`` /
     ``--gff``) and the ``organism`` / ``strain`` / ``taxonomy`` / ``tax_id`` entries of
