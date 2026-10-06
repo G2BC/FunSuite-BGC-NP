@@ -2,18 +2,26 @@
 // (positions in, boxes out), so that no text crossing another shape or the canvas edge is checked without a browser.
 // The numbers below are synthetic and live only in this test; the "measured" cases reproduce the x positions the
 // demo sample NC_007199.1 had in the canvas's 980 px when the card was written (BGC_001/003/005/007/009).
+// T178 adds the ruler's tick labels, the locus tag on a gene arrow and the label under a captain marker.
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
 
 import {
   BAR_TEXT_PADDING,
+  TAG_MIN_ROOM,
+  TAG_MIN_SHOWN_ROOM,
+  TAG_MIN_SQUEEZED_ROOM,
   islandGeometry,
+  keepTextInCanvas,
+  layoutRuler,
   leftBufferBp,
   placeBarText,
   placeIslandCaption,
+  placeLocusTag,
   toolDataStart,
   visibleSpan,
 } from '../utils/trackLayout.ts';
+import { nextTickStep, niceTickStep, tickLabels, tickPositions } from '../utils/coordinateMath.ts';
 
 const W = 980;
 const CHAR = 8; // the track's 13.33 px monospace face
@@ -304,5 +312,312 @@ describe('the island\'s box and the Track 1 title (T169)', () => {
       assert.ok(geometry.boxY + geometry.boxHeight > trackY + 11);
       assert.ok(geometry.captionY > geometry.boxY + geometry.boxHeight);
     }
+  });
+});
+
+describe('a text kept inside the canvas (T178)', () => {
+  it('is centred where it was asked to be when it fits with its margins', () => {
+    const box = keepTextInCanvas(500, 100, W, 4);
+    assert.deepStrictEqual(box, { x1: 450, x2: 550, centre: 500 });
+  });
+
+  it('moves inwards by as much as it needs, no more, at either edge', () => {
+    // The captain label of a marker at the left edge: 480 px of text centred on x = 60 was drawn at -180..300.
+    assert.deepStrictEqual(keepTextInCanvas(60, 480, W, 4), { x1: 4, x2: 484, centre: 244 });
+    assert.deepStrictEqual(keepTextInCanvas(930, 480, W, 4), { x1: 496, x2: 976, centre: 736 });
+    assert.deepStrictEqual(keepTextInCanvas(40, 64, W, 4), { x1: 8, x2: 72, centre: 40 }, 'it fits: untouched');
+  });
+
+  it('is left out when it is wider than the canvas minus its margins', () => {
+    assert.strictEqual(keepTextInCanvas(490, W - 7, W, 4), null);
+    assert.ok(keepTextInCanvas(490, W - 8, W, 4) !== null);
+  });
+
+  it('is what the island caption uses: the same boxes as before', () => {
+    const caption = 36 * CHAR;
+    assert.deepStrictEqual(placeIslandCaption({ x1: -900, x2: 20 }, caption, W, 4), keepTextInCanvas(10, caption, W, 4));
+  });
+});
+
+// The step rule the ruler always had, and its labels, as the oracle for "a ruler that already kept its gap is unchanged".
+function oldRuler(start, end) {
+  const rough = Math.max(1, end - start) / 8;
+  const step = niceTickStep(rough);
+  return { step, positions: tickPositions(start, end, step) };
+}
+
+describe('the ruler of the genomic track (T178)', () => {
+  const METRICS = { charWidth: CHAR, gap: 8, margin: 4, targetTicks: 8 };
+  const width = (label) => label.length * CHAR;
+  const xOf = (pos, start, end, canvas) => ((pos - start) / Math.max(1, end - start)) * canvas;
+
+  // The views the demo sample NC_007199.1 had at its default zoom when the card was written (BGC_001 .. BGC_009), from the
+  // positions of the ticks measured in headless Chrome.
+  const VIEWS = {
+    BGC_001: [99259, 136784],
+    BGC_003: [709338, 790023],
+    BGC_004: [1457745, 1474829],
+    BGC_005: [1612424, 1627815],
+    BGC_007: [2255048, 2423649],
+    BGC_008: [2972228, 3073476],
+  };
+
+  it('widens a step whose labels overlapped: BGC_001 had 100.0 kb and 102.0 kb 52 px apart, 11 px over each other', () => {
+    const [start, end] = VIEWS.BGC_001;
+    const old = oldRuler(start, end);
+    assert.strictEqual(old.step, 2000);
+    assert.strictEqual(old.positions.length, 19, 'the 18-odd labels of the card');
+    assert.ok(xOf(102000, start, end, W) - xOf(100000, start, end, W) < 53, 'the old ticks were 52 px apart for labels 64 px wide');
+    const layout = layoutRuler(start, end, W, METRICS);
+    assert.strictEqual(layout.step, 5000);
+    assert.deepStrictEqual(layout.ticks.map((t) => t.label), ['100.0 kb', '105.0 kb', '110.0 kb', '115.0 kb', '120.0 kb', '125.0 kb', '130.0 kb', '135.0 kb']);
+    assert.ok(layout.ticks.every((t) => t.box !== null), 'every tick keeps its label');
+  });
+
+  it('keeps the step of a ruler whose labels already kept their gap, and every label centred on its tick', () => {
+    for (const name of ['BGC_007', 'BGC_008']) {
+      const [start, end] = VIEWS[name];
+      const layout = layoutRuler(start, end, W, METRICS);
+      assert.strictEqual(layout.step, oldRuler(start, end).step, name);
+      assert.deepStrictEqual(layout.ticks.map((t) => t.pos), oldRuler(start, end).positions, name);
+      for (const tick of layout.ticks) {
+        assert.ok(tick.box !== null, `${name} ${tick.label}`);
+        assert.ok(Math.abs(tick.box.centre - tick.x) < 1e-9 || tick.x - width(tick.label) / 2 < 4 || tick.x + width(tick.label) / 2 > W - 4, `${name} ${tick.label}: centred unless it is at an edge`);
+      }
+    }
+    assert.deepStrictEqual(layoutRuler(...VIEWS.BGC_007, W, METRICS).ticks.map((t) => t.label), ['2.26 Mb', '2.28 Mb', '2.30 Mb', '2.32 Mb', '2.34 Mb', '2.36 Mb', '2.38 Mb', '2.40 Mb', '2.42 Mb']);
+  });
+
+  it('prints three decimals where two made labels repeat: BGC_004 read 1.46 Mb four times in a row at its default view', () => {
+    const [start, end] = VIEWS.BGC_004;
+    const layout = layoutRuler(start, end, W, METRICS);
+    assert.strictEqual(layout.step, 2000, 'the step did not need to change');
+    assert.deepStrictEqual(layout.ticks.map((t) => t.label), ['1.458 Mb', '1.460 Mb', '1.462 Mb', '1.464 Mb', '1.466 Mb', '1.468 Mb', '1.470 Mb', '1.472 Mb', '1.474 Mb']);
+    // BGC_005: 15 labels of 1.61 / 1.62 / 1.63 Mb at 62 px; its 3-decimal labels are 64 px wide, so the step goes to 2 kb.
+    const second = layoutRuler(...VIEWS.BGC_005, W, METRICS);
+    assert.strictEqual(second.step, 2000);
+    assert.deepStrictEqual(second.ticks.map((t) => t.label), ['1.614 Mb', '1.616 Mb', '1.618 Mb', '1.620 Mb', '1.622 Mb', '1.624 Mb', '1.626 Mb']);
+  });
+
+  it('never repeats a label zoomed in on a Mb position: BGC_007 zoomed in 4 times read 2.32 2.33 2.33 2.33 2.34 ...', () => {
+    const layout = layoutRuler(2_312_000, 2_366_000, W, METRICS);
+    const labels = layout.ticks.map((t) => t.label);
+    assert.strictEqual(new Set(labels).size, labels.length);
+    assert.ok(labels.includes('2.325 Mb') || layout.step >= 10_000, 'a tick at 2,325,000 is 2.325 Mb');
+    assert.deepStrictEqual(layout.ticks.map((t) => t.label), ['2.315 Mb', '2.320 Mb', '2.325 Mb', '2.330 Mb', '2.335 Mb', '2.340 Mb', '2.345 Mb', '2.350 Mb', '2.355 Mb', '2.360 Mb', '2.365 Mb'].filter((label) => labels.includes(label)));
+  });
+
+  it('moves the first and last label inwards instead of drawing them out of the canvas: 100.0 kb was drawn at -12.6..51.4', () => {
+    const [start, end] = VIEWS.BGC_001;
+    const first = layoutRuler(start, end, W, METRICS).ticks[0];
+    assert.ok(Math.abs(first.x - 19.35) < 0.01, 'the tick is 19.35 px from the edge');
+    assert.deepStrictEqual([first.box.x1, first.box.x2], [4, 68], 'its label keeps the 4 px margin and was moved no further');
+    const last = layoutRuler(start, 136_784 + 1_600, W, METRICS).ticks.at(-1);
+    assert.ok(last.box.x2 <= W - 4 && last.box.x1 >= 4);
+  });
+
+  it('leaves a label out, and keeps its tick, when moving it inwards would put it within the gap of its neighbour', () => {
+    // BGC_002's view at the default zoom: ticks every 500 bp, 73.7 px apart; the tick at 178.0 kb is 30.6 px from the right edge,
+    // so its label would be moved to 912..976 and sit 4.3 px from the label of 177.5 kb.
+    const layout = layoutRuler(171_570, 178_207, W, METRICS);
+    assert.strictEqual(layout.step, 500);
+    const last = layout.ticks.at(-1);
+    assert.strictEqual(last.pos, 178_000);
+    assert.strictEqual(last.box, null, 'no label');
+    assert.ok(last.x > 0 && last.x < W, 'the tick stays');
+    assert.ok(layout.ticks.slice(0, -1).every((t) => t.box !== null));
+  });
+
+  it('gives a tick of a ruler no label rather than a cut one, whatever the canvas', () => {
+    const narrow = layoutRuler(0, 10_000, 90, METRICS);
+    for (const tick of narrow.ticks) assert.ok(tick.box === null || (tick.box.x1 >= 4 && tick.box.x2 <= 86));
+    const none = layoutRuler(0, 10_000, 60, METRICS);
+    assert.ok(none.ticks.every((t) => t.box === null || (t.box.x1 >= 4 && t.box.x2 <= 56)));
+  });
+
+  it('is finite and sound at the extremes: a 1 bp view, a view with no tick in it, a whole chromosome', () => {
+    for (const [start, end] of [[0, 1], [5, 5], [1, 5], [0, 12_000_000], [3_999_999, 4_000_001]]) {
+      const layout = layoutRuler(start, end, W, METRICS);
+      assert.ok(Number.isFinite(layout.step) && layout.step > 0, `${start}..${end}`);
+      assert.ok(layout.ticks.length <= 40, `${layout.ticks.length} ticks`);
+      for (const tick of layout.ticks) assert.ok(tick.x >= -1e-6 && tick.x <= W + 1e-6);
+    }
+  });
+
+  it('holds every rule on random views, widths and positions (brute-force oracle)', () => {
+    const random = generator(20261014);
+    let widened = 0;
+    let moved = 0;
+    let leftOut = 0;
+    let unchanged = 0;
+    for (let round = 0; round < 4000; round++) {
+      const canvas = [980, 980, 980, 700, 420][Math.floor(random() * 5)];
+      const start = Math.floor(random() * 6_000_000);
+      const span = Math.round(Math.pow(10, 3.17 + random() * 3.4)); // 1.5 kb .. 3.7 Mb
+      const end = start + span;
+      const layout = layoutRuler(start, end, canvas, METRICS);
+      const name = `round ${round}: ${start}..${end} on ${canvas}`;
+
+      // The ticks: every multiple of a nice step inside the view, the labels distinct and exact.
+      assert.strictEqual(niceTickStep(layout.step), layout.step, `${name}: step ${layout.step} is nice`);
+      assert.deepStrictEqual(layout.ticks.map((t) => t.pos), tickPositions(start, end, layout.step), name);
+      const labels = layout.ticks.map((t) => t.label);
+      assert.deepStrictEqual(labels, tickLabels(layout.ticks.map((t) => t.pos)), name);
+      assert.strictEqual(new Set(labels).size, labels.length, `${name}: a label repeats`);
+      for (const tick of layout.ticks) assert.ok(Math.abs(tick.x - xOf(tick.pos, start, end, canvas)) < 1e-9, name);
+
+      // The step: the first nice step from the old one up whose neighbouring labels keep the gap (checked label pair by label pair).
+      const keepsGap = (step) => {
+        const positions = tickPositions(start, end, step);
+        const text = tickLabels(positions);
+        return positions.every((pos, i) => i === 0 || xOf(pos, start, end, canvas) - xOf(positions[i - 1], start, end, canvas) >= (width(text[i - 1]) + width(text[i])) / 2 + 8 - 1e-9);
+      };
+      let expected = niceTickStep(span / 8);
+      const base = expected;
+      while (!keepsGap(expected)) expected = nextTickStep(expected);
+      assert.strictEqual(layout.step, expected, `${name}: the step`);
+      if (expected > base) widened++;
+      else unchanged++;
+
+      // The labels: every drawn box has its text's width, keeps the margin and the gap, and was moved no further than it had to be.
+      const boxes = layout.ticks.filter((t) => t.box !== null).map((t) => ({ tick: t, ...t.box }));
+      for (const { tick, x1, x2, centre } of boxes) {
+        assert.ok(Math.abs(x2 - x1 - width(tick.label)) < 1e-9, `${name}: box width`);
+        assert.ok(x1 >= 4 - 1e-9 && x2 <= canvas - 4 + 1e-9, `${name}: ${tick.label} at ${x1}..${x2} leaves the canvas`);
+        assert.ok(Math.abs(centre - (x1 + x2) / 2) < 1e-9, name);
+        const wanted1 = tick.x - width(tick.label) / 2;
+        if (wanted1 >= 4 && wanted1 + width(tick.label) <= canvas - 4) assert.ok(Math.abs(x1 - wanted1) < 1e-9, `${name}: a label that fits stays centred on its tick`);
+        else {
+          moved++;
+          assert.ok(Math.abs(x1 - 4) < 1e-9 || Math.abs(x2 - (canvas - 4)) < 1e-9, `${name}: a moved label sits against the margin it would have crossed`);
+        }
+      }
+      for (let i = 0; i < boxes.length; i++) {
+        for (let k = i + 1; k < boxes.length; k++) {
+          const a = boxes[i];
+          const b = boxes[k];
+          assert.ok(a.x2 + 8 <= b.x1 + 1e-9 || b.x2 + 8 <= a.x1 + 1e-9, `${name}: ${a.tick.label} and ${b.tick.label} are within the gap`);
+        }
+      }
+      // A label is left out only at an end of the ruler, and only because moving it inwards would not leave it clear of another.
+      layout.ticks.forEach((tick, i) => {
+        if (tick.box !== null) return;
+        leftOut++;
+        assert.ok(i === 0 || i === layout.ticks.length - 1, `${name}: ${tick.label} is left out but is not an end tick`);
+        const w = width(tick.label);
+        const x1 = Math.min(Math.max(tick.x - w / 2, 4), canvas - 4 - w);
+        const clash = boxes.some((b) => !(x1 + w + 8 <= b.x1 + 1e-9 || b.x2 + 8 <= x1 + 1e-9));
+        assert.ok(clash || w > canvas - 8, `${name}: ${tick.label} was left out although it fitted`);
+      });
+    }
+    assert.ok(widened > 400 && unchanged > 400, `${widened} widened, ${unchanged} unchanged: both outcomes must be exercised`);
+    assert.ok(moved > 500 && leftOut > 50, `${moved} moved and ${leftOut} left out: both must be exercised`);
+  });
+});
+
+// The code of GenomicTrackCanvas before T178, kept here as the oracle for "a gene wholly in view keeps its tag".
+function oldTag(centre, room, natural, forced, canvas) {
+  if (centre < -50 || centre > canvas + 50) return null;
+  const available = Math.max(8, room);
+  if (available < 14 && !forced) return null;
+  const squeezed = natural > available;
+  if (squeezed && available < 20 && !forced) return null;
+  return { centre, width: squeezed ? available : natural, squeezed };
+}
+
+describe('the locus tag on a gene arrow (T178)', () => {
+  const AREA_IN = { minX: 4, maxX: W - 4 };
+  const TAG_CHAR = 12.33 * 0.58;
+  const natural = (tag) => tag.length * TAG_CHAR;
+
+  it('is the tag the arrow always got when the arrow is in view', () => {
+    // BGC_003 of the default view: AFUA_6G03470 on an arrow whose body is centred on 428.25 with 37 px of room.
+    const tag = placeLocusTag({ centre: 428.25, room: 52 }, natural('AFUA_6G03470'), AREA_IN, false);
+    assert.deepStrictEqual(tag, { centre: 428.25, width: 52, squeezed: true });
+    const roomy = placeLocusTag({ centre: 600, room: 140 }, natural('AFUA_6G03470'), AREA_IN, false);
+    assert.deepStrictEqual(roomy, { centre: 600, width: natural('AFUA_6G03470'), squeezed: false });
+  });
+
+  it('is centred on the part of the arrow that is in the canvas, inside it, when the view cuts the arrow', () => {
+    // An arrow whose body runs from -300 to 330 (centre 15, room 626): only 4..330 is in the area; the tag was drawn at -43..73.
+    const tag = placeLocusTag({ centre: 15, room: 626 }, natural('AFUA_6G03470'), AREA_IN, false);
+    assert.strictEqual(tag.centre, (4 + 328) / 2);
+    assert.ok(tag.centre - tag.width / 2 >= 4 && tag.centre + tag.width / 2 <= 328 + 1e-9);
+    assert.strictEqual(tag.squeezed, false);
+    const right = placeLocusTag({ centre: 965, room: 100 }, natural('AFUA_6G03470'), AREA_IN, false);
+    assert.strictEqual(right.squeezed, true, '22 px of the arrow are in the canvas');
+    assert.ok(right.centre + right.width / 2 <= W - 4 + 1e-9);
+  });
+
+  it('is left out when what is left of the arrow in the canvas has too little room, selected or not', () => {
+    assert.strictEqual(placeLocusTag({ centre: -40, room: 100 }, natural('AFUA_6G03470'), AREA_IN, false), null, 'only 14 px of room... not shown');
+    assert.strictEqual(placeLocusTag({ centre: 1050, room: 100 }, natural('AFUA_6G03470'), AREA_IN, true), null, 'wholly out of the canvas: nothing to hold a tag, selected or not');
+    assert.strictEqual(placeLocusTag({ centre: -200, room: 100 }, natural('AFUA_6G03470'), AREA_IN, true), null);
+  });
+
+  it('keeps the tag of a selected or hovered tiny arrow, squeezed to 8 px, and keeps it inside the canvas', () => {
+    const tiny = placeLocusTag({ centre: 300, room: -2 }, natural('AFUA_6G03470'), AREA_IN, true);
+    assert.deepStrictEqual(tiny, { centre: 300, width: TAG_MIN_ROOM, squeezed: true });
+    assert.strictEqual(placeLocusTag({ centre: 300, room: -2 }, natural('AFUA_6G03470'), AREA_IN, false), null);
+    // A tiny selected arrow at the very edge: the squeezed tag is moved inwards, never cut.
+    const edge = placeLocusTag({ centre: 6, room: -2 }, natural('AFUA_6G03470'), AREA_IN, true);
+    assert.ok(edge === null || edge.centre - edge.width / 2 >= 4 - 1e-9);
+  });
+
+  it('shows a tag only where the thresholds of the old rule said (14 px of room, 20 when it must be squeezed)', () => {
+    assert.deepStrictEqual([TAG_MIN_ROOM, TAG_MIN_SHOWN_ROOM, TAG_MIN_SQUEEZED_ROOM], [8, 14, 20]);
+    assert.strictEqual(placeLocusTag({ centre: 400, room: 13.9 }, 10, AREA_IN, false), null);
+    assert.ok(placeLocusTag({ centre: 400, room: 14 }, 10, AREA_IN, false) !== null, 'a short tag that fits 14 px');
+    assert.strictEqual(placeLocusTag({ centre: 400, room: 19.9 }, 80, AREA_IN, false), null, 'would be squeezed into less than 20 px');
+    assert.ok(placeLocusTag({ centre: 400, room: 20 }, 80, AREA_IN, false) !== null);
+  });
+
+  it('holds every rule on random arrows (brute-force oracle against the old code and an independent recomputation)', () => {
+    const random = generator(20261015);
+    let inView = 0;
+    let cut = 0;
+    let shown = 0;
+    let left = 0;
+    for (let round = 0; round < 6000; round++) {
+      const arrowWidth = Math.round(1 + random() * (random() < 0.3 ? 60 : 800));
+      const xLeft = Math.round(random() * 1800 - 500);
+      const head = Math.min(10, Math.max(12, arrowWidth) * 0.35);
+      const centre = xLeft + Math.max(12, arrowWidth) / 2 - head / 4;
+      const room = Math.max(12, arrowWidth) - head - 4;
+      const nat = (3 + Math.floor(random() * 14)) * TAG_CHAR;
+      const forced = random() < 0.15;
+      const result = placeLocusTag({ centre, room }, nat, AREA_IN, forced);
+      const name = `round ${round}: arrow ${xLeft}+${arrowWidth}, tag ${nat}, forced ${forced}`;
+      const bodyLeft = centre - Math.max(8, room) / 2;
+      const bodyRight = centre + Math.max(8, room) / 2;
+
+      if (bodyLeft >= AREA_IN.minX && bodyRight <= AREA_IN.maxX) {
+        // Wholly in view: the old code's answer, exactly.
+        inView++;
+        assert.deepStrictEqual(result, oldTag(centre, room, nat, forced, W), name);
+      } else cut++;
+
+      // The part of the arrow's body in the area, and whether the tag has room there: recomputed here, not read back from the function.
+      const from = Math.max(bodyLeft, AREA_IN.minX);
+      const to = Math.min(bodyRight, AREA_IN.maxX);
+      const visibleRoom = Math.max(TAG_MIN_ROOM, to - from);
+      const shouldShow = to > from && (forced || (visibleRoom >= TAG_MIN_SHOWN_ROOM && (nat <= visibleRoom || visibleRoom >= TAG_MIN_SQUEEZED_ROOM)));
+      assert.strictEqual(result !== null, shouldShow, `${name}: shown or not`);
+      if (result === null) {
+        left++;
+        continue;
+      }
+      shown++;
+      assert.strictEqual(result.squeezed, nat > visibleRoom, `${name}: squeezed`);
+      assert.ok(Math.abs(result.width - (result.squeezed ? visibleRoom : nat)) < 1e-9, `${name}: width`);
+      // Never outside the canvas, margin included.
+      assert.ok(result.centre - result.width / 2 >= AREA_IN.minX - 1e-9 && result.centre + result.width / 2 <= AREA_IN.maxX + 1e-9, `${name}: the tag leaves the canvas`);
+      if (!forced) {
+        // Inside the part of the arrow's body that is in the canvas, centred on it.
+        assert.ok(result.centre - result.width / 2 >= from - 1e-9 && result.centre + result.width / 2 <= to + 1e-9, `${name}: not inside its arrow`);
+        if (bodyLeft < AREA_IN.minX || bodyRight > AREA_IN.maxX) assert.ok(Math.abs(result.centre - (from + to) / 2) < 1e-9, `${name}: centred on the part in view`);
+      }
+    }
+    assert.ok(inView > 1000 && cut > 1000 && shown > 2000 && left > 1000, `${inView} in view, ${cut} cut, ${shown} drawn, ${left} left out: every outcome must be exercised`);
   });
 });

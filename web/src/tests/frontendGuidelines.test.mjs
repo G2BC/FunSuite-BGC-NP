@@ -3319,6 +3319,88 @@ describe('Anchor-only evidence, tool scores and the GCF network are labelled and
     assert.match(track, /<ExportButton\s+targetRef=\{svgRef\}/);
   });
 
+  it('keeps the ruler labels, the gene arrows, the captain markers and the island inside the canvas, with utils/trackLayout (T178)', () => {
+    // Positions in, boxes out (web/src/tests/trackLayout.test.mjs and coordinateMath.test.mjs check the rules); the component only
+    // feeds them the view and draws what they return. The cut at the canvas edge is a clip path in the canvas's own <defs>.
+    const imported = track.match(/import \{([^}]*)\} from '\.\.\/\.\.\/utils\/trackLayout';/);
+    assert.ok(imported, 'the canvas imports its placement rules from utils/trackLayout');
+    for (const name of ['RulerLayout', 'keepTextInCanvas', 'layoutRuler', 'placeLocusTag']) {
+      assert.ok(imported[1].includes(name), `${name} is imported`);
+    }
+    assert.match(track, /import \{ formatBp \} from '\.\.\/\.\.\/utils\/coordinateMath';/);
+    assert.doesNotMatch(track, /calculateTicks/, 'the ruler no longer takes its ticks from a rule that ignores the label width');
+    assert.doesNotMatch(read('utils', 'coordinateMath.ts'), /export function calculateTicks/);
+
+    // (1) The ruler: ticks and label boxes from layoutRuler over the view, 8 px a character, 8 px between labels, 4 px from the edges.
+    assert.match(track, /const CANVAS_TEXT_MARGIN = 4;/);
+    assert.match(track, /const RULER_TARGET_TICKS = 8;/);
+    assert.match(track, /const RULER_LABEL_GAP = 8;/);
+    assert.match(track, /const MONO_CHAR_WIDTH = 8;/);
+    assert.match(
+      track,
+      /layoutRuler\(viewport\.start, viewport\.end, canvasWidth, \{\s*charWidth: MONO_CHAR_WIDTH,\s*gap: RULER_LABEL_GAP,\s*margin: CANVAS_TEXT_MARGIN,\s*targetTicks: RULER_TARGET_TICKS,\s*\}\)/
+    );
+    assert.match(track, /<RulerTrack layout=\{rulerLayout\} rulerY=\{rulerY\} canvasWidth=\{canvasWidth\} \/>/);
+    const ruler = track.slice(track.indexOf('const RulerTrack'), track.indexOf('RulerTrack.displayName'));
+    assert.match(ruler, /layout\.ticks\.map\(\(t\) => \(/, 'every tick is drawn');
+    assert.match(ruler, /x1=\{t\.x\}/);
+    assert.match(ruler, /\{t\.box && \(\s*<text\s+x=\{t\.box\.centre\}/, 'a label is drawn from its box, and only when it has one');
+    assert.match(ruler, /className="fill-slate-600 dark:fill-slate-400 font-mono text-xs"/);
+    assert.doesNotMatch(ruler, /tx < 0 \|\| tx > canvasWidth|bpToX/, 'the label is no longer centred on a tick whatever the canvas edge');
+    // The width of a label is characters times the advance of the `text-xs` monospace face (the T158 anchor is 16 characters = 127.97 px).
+    assert.match(css, /--fs-xs:\s+calc\(12px \+ 1pt\);/, 'a different text-xs size needs a different MONO_CHAR_WIDTH');
+
+    // (2) One clip path for the canvas, beside the Track 3 data area's, in the one <defs> the export copies.
+    assert.match(track, /const canvasClipId = `track12-canvas-\$\{clipSuffix\}`;/);
+    assert.strictEqual((track.match(/^\s*<defs>/gm) ?? []).length, 1, 'one <defs> element, a direct child of the svg');
+    const defs = track.slice(track.indexOf('<defs>'), track.indexOf('</defs>'));
+    assert.match(defs, /<clipPath id=\{toolClipId\}>/);
+    assert.match(defs, /<clipPath id=\{canvasClipId\}>\s*<rect x=\{0\} y=\{0\} width=\{canvasWidth\} height=\{totalSvgHeight\} \/>\s*<\/clipPath>/, 'the whole canvas: only x is cut');
+    // The island's box, the gene arrows and the captain markers are drawn only inside a clip group of that path.
+    const section = track.slice(track.indexOf('<RulerTrack layout='), track.indexOf('{/* Track 3: Tool Prediction'));
+    assert.strictEqual((section.match(/<rect\s/g) ?? []).length, 1, 'the island box is the one rect of Tracks 1 and 2');
+    assert.match(section, /<g clipPath=\{`url\(#\$\{canvasClipId\}\)`\}>\s*<rect\s+x=\{cx1\}/, 'the island box is cut at the canvas edge');
+    assert.match(
+      section,
+      /<g clipPath=\{`url\(#\$\{canvasClipId\}\)`\}>\s*\{bgc\.genes\.map\(\(gene\) => \(\s*<GeneArrow/,
+      'every gene arrow is cut at the canvas edge'
+    );
+    assert.match(track, /clipId=\{canvasClipId\}/, 'the captain markers get the same path');
+    const captains = track.slice(track.indexOf('const CaptainTrack'), track.indexOf('CaptainTrack.displayName'));
+    assert.match(captains, /<g clipPath=\{`url\(#\$\{clipId\}\)`\}>\s*<path d=\{path\}/, 'a captain marker is cut at the canvas edge');
+    assert.strictEqual((captains.match(/<path\s/g) ?? []).length, 1, 'no captain mark outside the clip group');
+    // Texts are never cut by it: they are placed (below), so no <text> is inside a clip group of Tracks 1 and 2.
+    const islandGroup = section.match(/<g clipPath=\{`url\(#\$\{canvasClipId\}\)`\}>\s*<rect\s+x=\{cx1\}[\s\S]*?<\/g>/);
+    assert.ok(islandGroup, 'the island clip group is found');
+    assert.doesNotMatch(islandGroup[0], /<text/);
+    const arrowsGroup = section.slice(section.indexOf('Track 1: Consolidated Gene Features'), section.indexOf('Track 1 Locus Tag Labels'));
+    assert.match(arrowsGroup, /<GeneArrow/);
+    assert.doesNotMatch(arrowsGroup, /<text/);
+    assert.doesNotMatch(captains.slice(captains.indexOf('<g clipPath'), captains.indexOf('</g>', captains.indexOf('<g clipPath'))), /<text/);
+    assert.match(read('utils', 'exportUtils.ts'), /for \(const child of Array\.from\(defs\.children\)\)/, 'the export copies every clip path of the canvas defs');
+
+    // (3) A locus tag is drawn where the arrow is in view: placeLocusTag over the arrow's body, kept off the canvas edges.
+    assert.match(track, /const LOCUS_TAG_FONT_SIZE = 12\.33;/);
+    assert.match(track, /const LOCUS_TAG_CHAR_RATIO = 0\.58;/);
+    assert.match(track, /const tagArea = \{ minX: CANVAS_TEXT_MARGIN, maxX: canvasWidth - CANVAS_TEXT_MARGIN \};/);
+    assert.match(track, /const naturalTextWidth = gene\.locus_tag\.length \* \(LOCUS_TAG_FONT_SIZE \* LOCUS_TAG_CHAR_RATIO\);/);
+    assert.match(track, /placeLocusTag\(\{ centre: cx, room: w - headWidth - 4 \}, naturalTextWidth, tagArea, isSel \|\| isHov\)/);
+    assert.match(track, /if \(!tag\) return null;/);
+    assert.match(track, /x=\{tag\.centre\}/);
+    assert.match(track, /textLength=\{tag\.squeezed \? tag\.width : undefined\}/);
+    assert.match(track, /fontSize="12\.33"/, 'the tag is drawn at the size the placement assumes');
+    assert.doesNotMatch(track, /cx < -50|cx > canvasWidth \+ 50/, 'the guess "within 50 px of the canvas" is gone');
+    assert.doesNotMatch(track, /needsCompress|availableWidth/, 'the room is placeLocusTag\'s');
+
+    // (4) The label under a captain marker stays inside the canvas, moved inwards, and is left out only when wider than the canvas.
+    assert.match(captains, /const labelText = `\$\{captain\.gene_id\} \(\$\{family\}\)`;/);
+    assert.match(
+      captains,
+      /keepTextInCanvas\(\s*Math\.min\(Math\.max\(x1 \+ w \/ 2, 60\), canvasWidth - 60\),\s*labelText\.length \* MONO_CHAR_WIDTH,\s*canvasWidth,\s*CANVAS_TEXT_MARGIN\s*\)/
+    );
+    assert.match(captains, /\{labelBox && \(\s*<text\s+x=\{labelBox\.centre\}/);
+  });
+
   it('counts the tools as the tier does and says how many of them only located a gene', () => {
     const preds = [
       { tool_name: 'antiSMASH_8', method: null, metadata: {} },
