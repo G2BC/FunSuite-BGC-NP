@@ -125,9 +125,9 @@ class ToolAdapterFactory:
         # below) runs the same driver.
         "maspr": MasprAdapter,
         "mibig_blast": MibigBlastAdapter,
-        # NPClassifier REST service (T38): `funsuite npclassifier`, one GET per unique SMILES.
-        # Step 3 itself (`funsuite classify`) calls the service in-process; this adapter is the
-        # standalone tool for any SMILES list.
+        # Upstream NP-Classifier (T38, T191): `funsuite npclassifier`, one local driver process in
+        # the funsuite-npclassifier env (no service). Step 3 itself (`funsuite classify`) runs the
+        # same driver; this adapter is the standalone tool for any SMILES list.
         "npclassifier": NPClassifierAdapter,
         # No "raichu" adapter: Step 2 is a pipeline stage, not an external CLI tool, so
         # it is a Strategy (``_structure_strategies`` below) that shells out to

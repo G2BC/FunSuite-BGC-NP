@@ -966,19 +966,20 @@ def test_check_tool_health_unknown_tool_is_not_ready() -> None:
     assert "Unknown tool" in health["errors"][0]
 
 
-def test_npclassifier_is_a_known_step3_tool_with_a_local_only_gate(tmp_path) -> None:
-    """The REST adapter is gated on its settings (URL, writable cache), never on the network."""
-    from funsuite_bgc_np.npclassifier import (
-        NPClassifierConfig,
-        check_npclassifier_health,
-    )
+def test_npclassifier_is_a_known_step3_tool_gated_on_its_local_install(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """T191: NP-Classifier runs locally, so its gate is the clone, the models and the helper
+    environment (no settings, no network); a host without them is not ready and is told to run
+    `funsuite setup --tools npclassifier`."""
     from funsuite_bgc_np.setup_tools import (
         KNOWN_TOOLS,
+        REST_SETTINGS_TOOLS,
         check_tool_health,
         required_tools_for_step,
     )
 
-    assert "npclassifier" in KNOWN_TOOLS
+    assert "npclassifier" in KNOWN_TOOLS and "npclassifier" not in REST_SETTINGS_TOOLS
     # CHAMOIS (T51) is opt-in (decision 15, T101): Step 3 verifies it only when the run asks for it.
     assert required_tools_for_step(3) == ["bgc_mac_map", "npclassifier", "classyfire"]
     assert required_tools_for_step(3, chamois=True) == ["bgc_mac_map", "npclassifier", "classyfire", "chamois"]
@@ -989,18 +990,19 @@ def test_npclassifier_is_a_known_step3_tool_with_a_local_only_gate(tmp_path) -> 
     with pytest.raises(TypeError):
         required_tools_for_step(3, skip_chamois=True)  # the old spelling is gone
 
-    with patch("funsuite_bgc_np.npclassifier.urllib_transport", side_effect=AssertionError("no network in pre-flight")):
-        ok = check_tool_health("npclassifier")
-        assert ok["ready"] is True
-        assert ok["assets"] == {"endpoint": True, "cache_dir": True}
-        bad_url = check_npclassifier_health(NPClassifierConfig(endpoint="ftp://nowhere", cache_dir=tmp_path))
-        assert bad_url["ready"] is False
-        assert "npclassifier.endpoint" in bad_url["errors"][0]
-        blocker = tmp_path / "not-a-dir"
-        blocker.write_text("x")
-        bad_cache = check_npclassifier_health(NPClassifierConfig(cache_dir=blocker / "cache"))
-        assert bad_cache["ready"] is False
-        assert "cache directory" in bad_cache["errors"][0]
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    monkeypatch.setenv("FUNSUITE_NPCLASSIFIER_DIR", str(empty))
+    monkeypatch.delenv("FUNSUITE_NPCLASSIFIER_ENV", raising=False)
+    with patch("funsuite_bgc_np.npclassifier.importlib.util.find_spec", return_value=None):  # not inside the helper env
+        health = check_tool_health("npclassifier")
+    assert health["ready"] is False
+    assert health["assets"] == {"upstream_clone": False, "models": False}
+    assert health["binaries"] == {"npclassifier_env_python": False}
+    errors = "\n".join(health["errors"])
+    assert "funsuite setup --tools npclassifier" in errors
+    assert "FUNSUITE_NPCLASSIFIER_DIR names this directory" in errors  # a wrong override is named, never replaced
+    assert "FUNSUITE_NPCLASSIFIER_ENV is not set here" in errors
 
 
 def test_classyfire_is_a_known_step3_tool_with_a_local_only_gate(tmp_path) -> None:
@@ -1759,7 +1761,6 @@ def test_the_defaults_that_were_hard_coded_come_from_the_asset_bases(
     from funsuite_bgc_np.classyfire import default_cache_dir as classyfire_cache
     from funsuite_bgc_np.deeppk import default_cache_dir as deeppk_cache
     from funsuite_bgc_np.mibig_blast import default_database_candidates
-    from funsuite_bgc_np.npclassifier import default_cache_dir as npclassifier_cache
 
     home = tmp_path / "moved-home" / ".funsuite"
     with pytest.MonkeyPatch.context() as moved:
@@ -1769,7 +1770,6 @@ def test_the_defaults_that_were_hard_coded_come_from_the_asset_bases(
         assert default_pfam_candidates() == [home / "pfam" / "Pfam-A.hmm"]
         assert default_reference_dir_candidates()[0] == home / "bigscape" / "mibig"
         assert default_database_candidates() == [home / "mibig", (tmp_path / "databases").resolve()]
-        assert npclassifier_cache() == home / "npclassifier" / "cache"
         assert deeppk_cache() == home / "deeppk" / "cache"
         assert classyfire_cache() == home / "classyfire" / "cache"
 
@@ -1779,7 +1779,6 @@ def test_the_defaults_that_were_hard_coded_come_from_the_asset_bases(
     assert default_pfam_candidates()[0] == real / "pfam" / "Pfam-A.hmm"
     assert default_reference_dir_candidates()[0] == real / "bigscape" / "mibig"
     assert default_database_candidates()[0] == real / "mibig"
-    assert npclassifier_cache() == real / "npclassifier" / "cache"
     assert deeppk_cache() == real / "deeppk" / "cache"
     assert classyfire_cache() == real / "classyfire" / "cache"
 
@@ -1975,7 +1974,7 @@ def test_asset_roots_are_resolved_only_by_the_helper() -> None:
     third_party = re.compile(r"""["']third_party["']\s*\)?\s*/|/\s*["']third_party["']""")
     home_root = re.compile(r"""\.funsuite["']\s*/\s*["'](\w+)["']""")
     other_mechanisms = {"FUNSUITE_MEME_DIR", "FUNSUITE_MIBIG_DIR"}
-    home_caches = {"classyfire", "npclassifier", "deeppk", "pfam", "bigscape", "mibig"}
+    home_caches = {"classyfire", "deeppk", "pfam", "bigscape", "mibig"}
 
     offenders = []
     for path in [*package.rglob("*.py"), *scripts.rglob("*.py")]:

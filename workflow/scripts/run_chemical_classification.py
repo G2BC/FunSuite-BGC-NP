@@ -1,8 +1,8 @@
 """Step 3 Chemical Classification runner using StrategyFactory.
 
 The rule's ``threads`` become ``funsuite classify --cpus``: the BGC-MAC driver's torch/BLAS pools
-and CHAMOIS' ``--jobs`` (its HMMER search) run with that many threads; the NPClassifier and
-ClassyFire web services use none (T100). The time limit is ``timeouts.step3`` of the workflow
+the NP-Classifier driver's TensorFlow pools and CHAMOIS' ``--jobs`` (its HMMER search) run with that
+many threads; the ClassyFire web service uses none (T100, T191). The time limit is ``timeouts.step3`` of the workflow
 config, passed as ``--timeout-min`` (T88).
 """
 
@@ -70,17 +70,7 @@ def main_cli() -> None:
     parser.add_argument(
         "--skip-npclassifier",
         action="store_true",
-        help="Make no NPClassifier request (npclassifier_* fields stay null).",
-    )
-    parser.add_argument(
-        "--npclassifier-endpoint",
-        default=None,
-        help="NPClassifier service base URL (default: the public GNPS2 deployment).",
-    )
-    parser.add_argument(
-        "--npclassifier-cache-dir",
-        default=None,
-        help="On-disk cache of NPClassifier answers (default ~/.funsuite/npclassifier/cache).",
+        help="Do not run NP-Classifier (npclassifier_* fields stay null).",
     )
     parser.add_argument(
         "--skip-classyfire",
@@ -106,10 +96,6 @@ def main_cli() -> None:
     args = parser.parse_args()
 
     npclassifier_cfg: dict[str, object] = {"enabled": not args.skip_npclassifier}
-    if args.npclassifier_endpoint:
-        npclassifier_cfg["endpoint"] = args.npclassifier_endpoint
-    if args.npclassifier_cache_dir:
-        npclassifier_cfg["cache_dir"] = args.npclassifier_cache_dir
 
     classyfire_cfg: dict[str, object] = {"enabled": not args.skip_classyfire}
     if args.classyfire_endpoint:

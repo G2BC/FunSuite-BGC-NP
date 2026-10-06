@@ -697,7 +697,7 @@ The gate is `check_tool_health` (`src/funsuite_bgc_np/setup_tools.py`), shared b
 | `raichu` | `raichu`, `pikachu-chem`, `timeout-decorator` packages |
 | `bgc_mac_map` | BGC-MAC / BGC-MAP checkpoints, ESM-2 650M weights, packages |
 | `structure` (Step 2) | `stachelhaus_nn` + `raichu` + `bgc_mac_map` (ensemble engine); `step2.engine: maspr` gates `maspr` alone |
-| `classify` (Step 3) | `bgc_mac_map` + `npclassifier` + `classyfire` (+ `chamois` only when asked); the Snakemake gate leaves out a service the config disables (`npclassifier.enabled: false`, `classyfire.enabled: false`, T118) |
+| `classify` (Step 3) | `bgc_mac_map` + `npclassifier` + `classyfire` (+ `chamois` only when asked); the Snakemake gate leaves out a tool the config disables (`npclassifier.enabled: false`, `classyfire.enabled: false`, T118); `npclassifier` is verified as a local install (T191: clone, models, `funsuite-npclassifier`), `classyfire` with its settings |
 | `bioactivity` (Step 4) | `pikachu-chem` package |
 | `consolidate` | `biopython`, `pydantic` packages |
 

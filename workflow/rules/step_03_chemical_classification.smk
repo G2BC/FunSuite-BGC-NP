@@ -1,5 +1,5 @@
 # ==============================================================================
-# Step 3: Chemical Classification Rule (BGC-MAC, CHAMOIS, NPClassifier, ClassyFire)
+# Step 3: Chemical Classification Rule (BGC-MAC, CHAMOIS, NP-Classifier, ClassyFire)
 # ==============================================================================
 
 
@@ -24,8 +24,9 @@ rule step3_chemical_classification:
         method=lambda wildcards: config.get(
             "step3_method", config.get("step3", {}).get("method", "bgc_mac")
         ),
-        # NPClassifier REST settings (T38): forwarded as `funsuite classify --npclassifier-*`;
-        # `enabled: false` passes --skip-npclassifier.
+        # NP-Classifier (T191): runs locally (the funsuite-npclassifier env through
+        # FUNSUITE_NPCLASSIFIER_ENV); its only setting is `enabled`, and `enabled: false` passes
+        # --skip-npclassifier. The REST keys of earlier versions are refused at parse time.
         npclassifier=lambda wildcards: config.get("npclassifier", {}),
         # ClassyFire REST settings (T39): forwarded as `funsuite classify --classyfire-*`;
         # `enabled: false` passes --skip-classyfire.

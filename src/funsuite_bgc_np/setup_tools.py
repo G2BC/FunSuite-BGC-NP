@@ -76,6 +76,7 @@ from .funbgcex import (
 )
 from .icsbgc import bootstrap_icsbgc, check_icsbgc_assets, icsbgc_assets_dir
 from .maspr import bootstrap_maspr, check_maspr_health
+from .npclassifier import bootstrap_npclassifier, check_npclassifier_health
 from .mining import (
     REQUIRED_ANTISMASH_DATABASES,
     antismash_binaries_problem,
@@ -238,7 +239,11 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     ),
     # MASPR reads the ESM-2 650M files that bgc_mac_map puts in the torch hub cache.
     SetupStep("maspr", after=("bgc_mac_map",), helpers=("maspr",), rule_envs=("raichu.yaml",)),
-    SetupStep("npclassifier", rule_envs=("bgc_mac_map.yaml",)),
+    # NP-Classifier (T191): upstream's classifier runs in the helper environment
+    # funsuite-npclassifier (FUNSUITE_NPCLASSIFIER_ENV) from any funsuite environment, from the
+    # clone and the three Zenodo models setup installs in third_party/npclassifier; the Step 3
+    # rule (bgc_mac_map.yaml) only launches its driver.
+    SetupStep("npclassifier", helpers=("npclassifier",), rule_envs=("bgc_mac_map.yaml",)),
     SetupStep("classyfire", rule_envs=("bgc_mac_map.yaml",)),
     # CHAMOIS (T51) runs from FUNSUITE_CHAMOIS_ENV, from any funsuite environment (the Step 3
     # rule runs in bgc_mac_map.yaml); its model and HMMs ship inside the conda package. It is
@@ -301,9 +306,10 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
 )
 
 #: The REST services whose health check reads the settings the run will use (T119): the workflow
-#: config sections ``npclassifier``, ``classyfire`` and ``deeppk``. Their endpoint, parameters and
-#: cache directory are the run's own, so the gate that verifies them takes them as ``settings``.
-REST_SETTINGS_TOOLS: tuple[str, ...] = ("npclassifier", "classyfire", "deeppk")
+#: config sections ``classyfire`` and ``deeppk``. Their endpoint, parameters and cache directory
+#: are the run's own, so the gate that verifies them takes them as ``settings``. NP-Classifier left
+#: the list in T191: it runs locally and reads no setting.
+REST_SETTINGS_TOOLS: tuple[str, ...] = ("classyfire", "deeppk")
 
 
 def required_tools_for_step(
@@ -456,12 +462,13 @@ def step4_options_from_config(config: Mapping[str, Any]) -> dict[str, bool]:
 def rest_settings_from_config(config: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
     """The settings of the REST services as the workflow rules read them (T119).
 
-    ``npclassifier:``, ``classyfire:`` and ``deeppk:`` of the workflow config: the sections
+    ``classyfire:`` and ``deeppk:`` of the workflow config: the sections
     ``step_03_chemical_classification.smk`` and ``step_04_bioactivity_and_properties.smk`` hand to
-    the strategies, which turn them into ``--npclassifier-*``, ``--classyfire-*`` and
-    ``--deeppk-*`` flags, so the ``onstart`` gate verifies the endpoint, parameters and cache
-    directory the job will use instead of the package defaults. Only the tools the gate lists are
-    verified; this reads all three, as the rules do. ``tests/test_workflow_patterns.py`` fails when
+    the strategies, which turn them into ``--classyfire-*`` and ``--deeppk-*`` flags, so the
+    ``onstart`` gate verifies the endpoint, parameters and cache directory the job will use instead
+    of the package defaults. Only the tools the gate lists are verified; this reads both, as the
+    rules do. (``npclassifier:`` is not one of them since T191: it runs locally and has only
+    ``enabled``.) ``tests/test_workflow_patterns.py`` fails when
     the settings the flags build and these differ.
     """
     sections: dict[str, dict[str, Any]] = {}
@@ -611,7 +618,7 @@ def _rest_health(
 ) -> dict[str, Any]:
     """``check`` of a REST adapter with the settings a run gives it, or with its defaults (T119).
 
-    ``settings`` is a workflow config section (``npclassifier:``, ``classyfire:``, ``deeppk:``): the
+    ``settings`` is a workflow config section (``classyfire:``, ``deeppk:``): the
     config object is built from it by the class's own ``from_mapping``, the reader the CLI flags
     end in, so the gate and the rule's own pre-flight verify the same endpoint and cache
     directory. A section that does not build (a value that is not a number, a ``pred_type`` the
@@ -1032,9 +1039,10 @@ def check_tool_health(
 
     elif name == "classify":
         # Step 3 (bgc_mac method): BGC-MAC checkpoints and ESM-2 650M weights (packages probed in
-        # FUNSUITE_BGC_MAC_MAP_ENV's interpreter), plus the NPClassifier and ClassyFire REST
-        # adapters (endpoint URLs, cache directories and, for ClassyFire, the rdkit package of
-        # the running environment; no local assets). CHAMOIS (FUNSUITE_CHAMOIS_ENV) is opt-in
+        # FUNSUITE_BGC_MAC_MAP_ENV's interpreter), the NP-Classifier clone, models and helper
+        # environment (FUNSUITE_NPCLASSIFIER_ENV's interpreter, T191) and the ClassyFire REST
+        # adapter (endpoint URLs, cache directory and the rdkit package of the running
+        # environment; no local assets). CHAMOIS (FUNSUITE_CHAMOIS_ENV) is opt-in
         # (T101) and so not part of this gate; a run that asks for it verifies `chamois` too, and
         # `funsuite setup` installs and checks it as its own step.
         return _composite_health(name, required_tools_for_step(3))
@@ -1100,12 +1108,9 @@ def check_tool_health(
         return check_bgc_annotation_assets()
 
     elif name == "npclassifier":
-        # REST service (T38): nothing is installed locally. The check validates the endpoint
-        # URL and the cache directory without touching the network; reachability is only
-        # known at run time, where a failed call leaves the fields null with a warning.
-        from .npclassifier import NPClassifierConfig, check_npclassifier_health
-
-        return _rest_health(name, NPClassifierConfig, check_npclassifier_health, settings)
+        # Upstream NP-Classifier (T191): pinned clone, the three Zenodo models (size and sha256),
+        # and the helper environment's packages (probed in its interpreter); nothing runs.
+        return check_npclassifier_health()
 
     elif name == "classyfire":
         # REST service (T39): nothing is installed locally beyond rdkit (InChIKeys). The check
@@ -1329,6 +1334,9 @@ def bootstrap_tool(
     elif name == "maspr":
         bootstrap_maspr(reporter=reporter)
         return True
+    elif name == "npclassifier":
+        bootstrap_npclassifier(reporter=reporter)
+        return True
     elif name == "stachelhaus_nn":
         bootstrap_stachelhaus_nn(reporter=reporter)
         return True
@@ -1341,10 +1349,9 @@ def bootstrap_tool(
         for component in components:
             bootstrap_tool(component, reporter=reporter)
         return True
-    elif name in ("bioactivity", "predict", "consolidate", "consolidation", "npclassifier", "deeppk"):
-        # Pure-Python pipeline steps and the NPClassifier / Deep-PK REST adapters: nothing to
-        # download; packages come from environment.yml (both clients use the stdlib; Deep-PK's
-        # cache keys use rdkit).
+    elif name in ("bioactivity", "predict", "consolidate", "consolidation", "deeppk"):
+        # Pure-Python pipeline steps and the Deep-PK REST adapter: nothing to download; packages
+        # come from environment.yml (the client uses the stdlib; its cache keys use rdkit).
         _report_no_assets(name, reporter=reporter)
         return True
     elif name == "admet_ai":

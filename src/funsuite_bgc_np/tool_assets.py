@@ -19,11 +19,11 @@ The two bases (board decision 23, T131: both stay, and this is the rule that tel
 * :data:`THIRD_PARTY`, ``third_party/`` of the checkout the package is installed from (every
   environment installs it editable): what is tied to the checkout, that is the pinned upstream
   code clones and the data, models and databases ``funsuite setup`` downloads for them (antiSMASH
-  databases, BGC-MAC/BGC-MAP, CoreFinder, f-BGM, InterProScan, MASPR, Stachelhaus-NN, and the
-  CASSIS, SMIPS and starfish clones).
+  databases, BGC-MAC/BGC-MAP, CoreFinder, f-BGM, InterProScan, MASPR, NP-Classifier, Stachelhaus-NN,
+  and the CASSIS, SMIPS and starfish clones).
 * :data:`HOME`, ``~/.funsuite/``: what belongs to the user and is not tied to a checkout, that is
   per-user assets and caches (the ICS BGC assets, starfish's profile HMMs copied from its clone,
-  the three REST answer caches, and the default places of the Pfam, BiG-SCAPE reference and
+  the two REST answer caches, ClassyFire's and Deep-PK's, and the default places of the Pfam, BiG-SCAPE reference and
   KnownClusterBlast candidates). No clone is made there except BGC-MAC/BGC-MAP's, which falls back
   to ``~/.funsuite/bgc_annotation`` when ``third_party/bgc_annotation`` does not exist (the two
   defaults earlier versions used, kept so that an existing installation is found).

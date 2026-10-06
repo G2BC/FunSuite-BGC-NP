@@ -119,8 +119,9 @@ step4:
   time_min: 10
 
 
-# NPClassifier (T38) is a remote REST service: the integration workflow never touches the
-# network, so no request is made and the npclassifier_* fields stay null.
+# NP-Classifier (T38, T191) runs locally from the funsuite-npclassifier environment and the clone and
+# models that `funsuite setup --tools npclassifier` installs (about 0.8 GB of models): the integration
+# workflow installs none of that, so no run is made and the npclassifier_* fields stay null.
 npclassifier:
   enabled: false
 

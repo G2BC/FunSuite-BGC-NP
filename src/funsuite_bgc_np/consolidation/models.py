@@ -500,9 +500,9 @@ class ChamoisPrediction(BaseModel):
 class ChemicalClassification(BaseModel):
     """Step 3: per-BGC class labels (BGC-MAC, CHAMOIS, MIBiG hit, FunSuite rule) and taxonomy slots.
 
-    The ``classyfire_*`` and ``npclassifier_*`` slots are only ever filled by a real service
-    call (the NPClassifier and ClassyFire REST adapters, T38/T39); FunSuite never derives them.
-    Whenever a service was not called or gave no answer they are ``None`` and
+    The ``classyfire_*`` and ``npclassifier_*`` slots are only ever filled by the tool's own answer
+    (upstream NP-Classifier run locally, T38/T191, and the ClassyFire REST adapter, T39); FunSuite
+    never derives them. Whenever a tool was not run or gave no answer they are ``None`` and
     ``metadata["provenance"]`` marks them ``not_computed``; a filled ClassyFire slot always has
     its ``chemont_id`` in ``metadata["classyfire"]``. ``chamois`` holds the ChemOnt classes
     CHAMOIS predicts from the BGC's genes (T51), with its own provenance; it never fills the
@@ -512,7 +512,8 @@ class ChemicalClassification(BaseModel):
     GenBank file, a run that failed, ...); reports older than T101 have no ``chamois_requested``.
 
     ``metadata["classyfire_error"]`` / ``metadata["npclassifier_error"]`` (T141), with an optional
-    ``classyfire_http_status`` / ``npclassifier_http_status`` (``int``), say why a service has no
+    ``classyfire_http_status`` (``int``; NP-Classifier has no HTTP status since T191, and a report
+    written before it may still carry one, read as written), say why a tool has no
     answer for this record when the run asked for it and the structure was not withheld: the
     matching ``*_warnings`` message of the report, ``skipped (--skip-<service>, or
     <service>.enabled: false in the config)`` or ``no predicted SMILES``. Absent when the service
@@ -522,7 +523,7 @@ class ChemicalClassification(BaseModel):
     ``structure_completeness`` (T113) is the flag of ``predicted_structure_smiles``, copied from
     the Step 2 record or, when that record has none (a report older than T113), set by Step 3's own
     check of the SMILES. For a ``partial`` structure (a wildcard atom: an unassigned module) neither
-    service is asked: the ``classyfire_*`` and ``npclassifier_*`` slots stay ``None`` and
+    tool is asked: the ``classyfire_*`` and ``npclassifier_*`` slots stay ``None`` and
     ``metadata["withheld"]["classyfire"|"npclassifier"]`` holds the reason; ``bgc_mac_*`` and
     ``chamois`` read the region GenBank file, not the SMILES, and are unaffected.
     """

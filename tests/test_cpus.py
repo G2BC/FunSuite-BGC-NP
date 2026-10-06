@@ -162,6 +162,7 @@ CPU_COMMANDS = {
     "admet-ai": "cpus",
     "chamois": "cpus",
     "maspr": "cpus",
+    "npclassifier": "cpus",
 }
 
 

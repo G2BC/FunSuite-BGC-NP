@@ -4,8 +4,8 @@ Step 2 keeps RAIChU's ``**Unknown**`` / ``WILDCARD`` sentinel for a module no pr
 and RAIChU draws a wildcard (dummy) atom, ``[*]``, in its place: the SMILES of such a BGC, for
 example ``OC(=O)C[*]``, is a fragment. A molecular weight, a QED, a toxicity endpoint, a ChemOnt
 class or a BGC-MAP match probability of a fragment with a dummy atom is not a property of any
-compound, and sending it to NPClassifier, ClassyFire or Deep-PK hands a third party a string that
-is not a structure. The policy, in one place:
+compound, and giving it to NP-Classifier, ClassyFire or Deep-PK (the last two over the network) hands a
+classifier or a third party a string that is not a structure. The policy, in one place:
 
 * **Flag** (Step 2): the SMILES stays in the report, with a :class:`StructureCompleteness` next to
   it (``status``, the number of wildcard atoms, the unassigned modules, the parser that counted
@@ -22,9 +22,9 @@ is not a structure. The policy, in one place:
   flag is checked again; a ``partial`` one is honoured as written. Nothing already stored in an
   older file is changed by reading it.
 
-The clients of the three services and ``bgc_mac_map`` re-check in their own entry points
-(:func:`refuse_wildcard`, :func:`split_wildcard`), so a SMILES that reaches them by any other path
-(``funsuite npclassifier --smiles ...``, a SMILES file) makes no request either.
+The NP-Classifier driver, the clients of the two services and ``bgc_mac_map`` re-check in their own
+entry points (:func:`refuse_wildcard`, :func:`split_wildcard`), so a SMILES that reaches them by any
+other path (``funsuite npclassifier --smiles ...``, a SMILES file) is not classified or sent either.
 """
 
 from __future__ import annotations

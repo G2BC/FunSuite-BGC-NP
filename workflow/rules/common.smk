@@ -451,6 +451,39 @@ def _check_step2_retired_keys():
 
 _check_step2_retired_keys()
 
+#: `npclassifier:` keys of the REST call NP-Classifier no longer makes (T191): the endpoint, request
+#: timeout, retries, request rate and answer cache. Only `enabled` is left. A workflow that still sets
+#: one stops when it is parsed, naming the new behaviour (refused, never ignored and never an alias).
+#: tests/test_workflow_patterns.py keeps this tuple equal to
+#: funsuite_bgc_np.npclassifier.RETIRED_REST_SETTINGS.
+RETIRED_NPCLASSIFIER_KEYS = (
+    "endpoint",
+    "timeout_s",
+    "max_retries",
+    "requests_per_second",
+    "cache_dir",
+)
+
+
+def _check_npclassifier_retired_keys():
+    """A removed `npclassifier:` key (see RETIRED_NPCLASSIFIER_KEYS) stops the workflow when it is parsed."""
+    section = config.get("npclassifier") or {}
+    retired = [key for key in RETIRED_NPCLASSIFIER_KEYS if key in section]
+    if retired:
+        raise WorkflowError(
+            "Removed key(s) in the 'npclassifier' config section: "
+            + ", ".join(f"npclassifier.{key}" for key in retired)
+            + ". NP-Classifier no longer runs through the GNPS2 REST service (T191), so there is no "
+            "endpoint, request timeout, retry count, request rate or answer cache to set: upstream's "
+            "classifier runs locally in the funsuite-npclassifier environment that "
+            "'funsuite setup --tools npclassifier' installs, bounded by `timeouts.step3` "
+            "(`timeouts.npclassifier` for the standalone `funsuite npclassifier`). Only "
+            "`npclassifier.enabled` is read. Remove the key(s) (config/README.md)."
+        )
+
+
+_check_npclassifier_retired_keys()
+
 #: Values of `consolidation.strategy` (T96): the Step 1 strategies registered in
 #: workflow/scripts/factory.py (`StrategyFactory.list_mining_strategies()`), which
 #: tests/test_workflow_patterns.py keeps equal to this tuple.
@@ -495,6 +528,7 @@ TIMEOUT_CONFIG_KEYS = (
     "admet_ai",
     "chamois",
     "maspr",
+    "npclassifier",
 )
 
 

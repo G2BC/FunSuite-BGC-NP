@@ -3,9 +3,11 @@ import type { ChemicalClassification } from '../types/bgc';
 /**
  * Why a Step 3 record has no answer from ClassyFire or NPClassifier (T141). Step 3 writes it into
  * the record's `metadata` in the way of `chamois_error`: `<service>_error` is the report's own
- * warning for this BGC's SMILES (the service's failure message, e.g. `HTTP 500 from ClassyFire ...`),
+ * warning for this BGC's SMILES (the tool's failure message, e.g. `HTTP 500 from ClassyFire ...` or
+ * upstream NP-Classifier's own exception text),
  * `skipped (--skip-<service>, or <service>.enabled: false in the config)` or `no predicted SMILES`,
- * and `<service>_http_status` the failure's HTTP status when it had one. It is absent when the
+ * and `<service>_http_status` the failure's HTTP status when it had one (NP-Classifier runs locally
+ * since T191 and records none; an older report's is still shown). It is absent when the
  * service answered, for a structure withheld as partial (T113: `metadata.withheld` holds that reason,
  * `utils/structureCompleteness.ts`) and in a report older than T141, in which case a view keeps its
  * generic sentence. Only what the report recorded is read: nothing is inferred from the SMILES.

@@ -110,28 +110,32 @@ class TestWorkflowPatterns(unittest.TestCase):
         self.assertIn("step2.engine", str(ctx.exception))
         self.assertIn("maspr", str(ctx.exception))
 
-    def test_classification_strategy_forwards_npclassifier_config(self):
-        """The `npclassifier:` config section becomes --npclassifier-* flags; enabled=false skips."""
+    def test_classification_strategy_reads_only_the_npclassifier_enabled_switch(self):
+        """The `npclassifier:` config section has one setting since T191: enabled=false skips; the removed
+        REST keys are refused (never forwarded, never ignored)."""
         strat = StrategyFactory.get_classification_strategy("bgc_mac")
         calls = []
         with mock.patch("strategies.base.run_logged_command", side_effect=lambda cmd, **kw: calls.append(cmd) or 0):
             strat.classify(
-                Path("s.json"), Path("out/c.json"), Path("out/c.tsv"),
-                config={"npclassifier": {"endpoint": "http://np.local:5000", "timeout_s": 5, "cache_dir": "/tmp/npc"}},
+                Path("s.json"), Path("out/c.json"), Path("out/c.tsv"), config={"npclassifier": {"enabled": True}}
             )
             strat.classify(
-                Path("s.json"), Path("out/c.json"), Path("out/c.tsv"),
-                config={"npclassifier": {"enabled": False, "endpoint": "http://np.local:5000"}},
+                Path("s.json"), Path("out/c.json"), Path("out/c.tsv"), config={"npclassifier": {"enabled": False}}
             )
             strat.classify(Path("s.json"), Path("out/c.json"), Path("out/c.tsv"))
+            for key in ("endpoint", "timeout_s", "max_retries", "requests_per_second", "cache_dir"):
+                with self.assertRaises(ValueError) as ctx:
+                    strat.classify(
+                        Path("s.json"), Path("out/c.json"), Path("out/c.tsv"), config={"npclassifier": {key: "x"}}
+                    )
+                self.assertIn("removed in T191", str(ctx.exception))
+                self.assertIn(key, str(ctx.exception))
+                self.assertIn("funsuite setup --tools npclassifier", str(ctx.exception))
+        self.assertEqual(len(calls), 3)  # the refused configs started no command
         self.assertEqual(calls[0][:3], ["funsuite", "classify", "s.json"])
-        self.assertIn("--npclassifier-endpoint", calls[0])
-        self.assertEqual(calls[0][calls[0].index("--npclassifier-endpoint") + 1], "http://np.local:5000")
-        self.assertIn("--npclassifier-timeout", calls[0])
-        self.assertIn("--npclassifier-cache-dir", calls[0])
+        self.assertFalse([a for a in calls[0] if a.startswith("--npclassifier-")])
         self.assertNotIn("--skip-npclassifier", calls[0])
         self.assertIn("--skip-npclassifier", calls[1])
-        self.assertNotIn("--npclassifier-endpoint", calls[1])
         self.assertNotIn("--skip-npclassifier", calls[2])
         self.assertNotIn("--npclassifier-endpoint", calls[2])
 
@@ -184,20 +188,30 @@ class TestWorkflowPatterns(unittest.TestCase):
     def test_npclassifier_adapter_command(self):
         """The standalone adapter shells out to `funsuite npclassifier --input ... --output ...`."""
         adapter = ToolAdapterFactory.get_adapter("npclassifier")
+        adapter.timeout_min = 90
         captured = {}
         with mock.patch.object(adapter, "_execute_command", side_effect=lambda cmd, log_file=None, **kw: captured.update(cmd=cmd)):
             out = adapter.run(
                 Path("results/s1/structures/step2_predictions.json"),
                 Path("results/s1/npclassifier"),
-                config={"endpoint": "http://np.local:5000", "max_retries": 2, "requests_per_second": 0},
+                config={"output_name": "np.json"},
+                threads=3,
             )
-        self.assertEqual(out, Path("results/s1/npclassifier/npclassifier_results.json"))
+        self.assertEqual(out, Path("results/s1/npclassifier/np.json"))
         cmd = captured["cmd"]
         self.assertEqual(cmd[:2], ["funsuite", "npclassifier"])
         self.assertEqual(cmd[cmd.index("--input") + 1], "results/s1/structures/step2_predictions.json")
-        self.assertEqual(cmd[cmd.index("--endpoint") + 1], "http://np.local:5000")
-        self.assertEqual(cmd[cmd.index("--retries") + 1], "2")
-        self.assertEqual(cmd[cmd.index("--rate") + 1], "0")
+        self.assertEqual(cmd[cmd.index("--output") + 1], "results/s1/npclassifier/np.json")
+        self.assertEqual(cmd[cmd.index("--cpus") + 1], "3")
+        self.assertEqual(cmd[cmd.index("--timeout-min") + 1], "90")
+        self.assertFalse([a for a in cmd if a in ("--endpoint", "--retries", "--rate", "--cache-dir", "--timeout")])
+        # The removed REST keys are refused, naming the replacement; no command is started.
+        for key in ("endpoint", "timeout_s", "max_retries", "requests_per_second", "cache_dir"):
+            with mock.patch.object(adapter, "_execute_command") as execute:
+                with self.assertRaises(ValueError) as ctx:
+                    adapter.run(Path("in.json"), Path("out"), config={key: "x"})
+            self.assertIn("removed in T191", str(ctx.exception))
+            execute.assert_not_called()
 
     def test_strategy_factory_classification(self):
         """Verify Step 3 chemical classification strategies."""
@@ -458,6 +472,7 @@ EXPECTED_ENV_EXTRAS: dict[str, set[str]] = {
     # T32: MEME 4.12.0 helper env for cassis.pl; see HELPER_ENVS (no pip section, no funsuite).
     "meme.yaml": set(),
     "maspr.yaml": set(),  # helper env of the upstream MASPR predictor, run by the batch driver (T37, T190)
+    "npclassifier.yaml": set(),  # helper env of upstream NP-Classifier, run by the batch driver (T191)
     "mibig_blast.yaml": set(),
     # T85: BGC-MAP runs in bgc_mac_map.yaml through its driver, so no torch here.
     "raichu.yaml": {"structure"},
@@ -516,9 +531,12 @@ ROOT_ENV_EXCLUDED = {
 # Helper envs (no funsuite package): the MEME Suite for cassis.pl (T32) and the upstream
 # maspr_server.py runtime the driver imports, whose numpy/pandas/scikit-learn pins exclude the package (T37, T190).
 # CHAMOIS (T51) is GPL-3.0-or-later and FunSuite never imports it: its env carries no funsuite.
+# NP-Classifier (T191) needs the RDKit 2021.03.5 and TensorFlow 2.10 its models were made for, which the
+# package's own requirements (pandas>=2, numpy>=1.26 ...) cannot share.
 HELPER_ENVS = {
     "meme.yaml",
     "maspr.yaml",
+    "npclassifier.yaml",
     "starfish_toolkit.yaml",
     "starfish_toolkit_macos.yaml",
     "chamois.yaml",
@@ -2898,6 +2916,61 @@ class TestMasprWrapperWiring(unittest.TestCase):
         self.assertEqual(step2["maspr_flank"], 250)
 
 
+class TestNPClassifierIsLocalInTheWorkflow(unittest.TestCase):
+    """T191: NP-Classifier runs locally; the `npclassifier:` section has one setting (`enabled`) and the
+    keys of the removed GNPS2 REST call are refused when the workflow is parsed, by the strategy and by
+    the adapter, with the same list the package refuses its CLI flags with."""
+
+    def test_the_retired_keys_are_the_packages_in_every_place_that_lists_them(self):
+        from adapters.npclassifier import RETIRED_NPCLASSIFIER_KEYS
+        from funsuite_bgc_np.npclassifier import RETIRED_REST_SETTINGS
+
+        self.assertEqual(set(RETIRED_NPCLASSIFIER_KEYS), set(RETIRED_REST_SETTINGS))
+        self.assertEqual(
+            set(_load_step1_input_functions({})["RETIRED_NPCLASSIFIER_KEYS"]), set(RETIRED_REST_SETTINGS)
+        )
+
+    def test_a_retired_key_stops_the_workflow_when_it_is_parsed(self):
+        for key in ("endpoint", "timeout_s", "max_retries", "requests_per_second", "cache_dir"):
+            with self.subTest(key=key), self.assertRaises(_FakeWorkflowError) as ctx:
+                _load_step1_input_functions({"npclassifier": {"enabled": True, key: "x"}})
+            message = str(ctx.exception)
+            self.assertIn(f"npclassifier.{key}", message)
+            self.assertIn("funsuite setup --tools npclassifier", message)
+            self.assertIn("timeouts.step3", message)
+        _load_step1_input_functions({"npclassifier": {"enabled": False}})
+        _load_step1_input_functions({"npclassifier": None})
+        _load_step1_input_functions({})
+
+    def test_the_shipped_configs_keep_only_the_enabled_switch(self):
+        self.assertIsNotNone(yaml)
+        for path in (
+            REPO_ROOT / "config" / "config.yaml",
+            REPO_ROOT / ".tests" / "integration" / "config" / "config.yaml",
+        ):
+            with self.subTest(path=str(path)):
+                section = yaml.safe_load(path.read_text(encoding="utf-8"))["npclassifier"]
+                self.assertEqual(set(section), {"enabled"})
+
+    def test_the_rule_declares_the_conda_env_that_only_launches_the_driver(self):
+        """The Step 3 rule keeps bgc_mac_map.yaml (BGC-MAC, RDKit for the wildcard rule); NP-Classifier's
+        own environment is reached through FUNSUITE_NPCLASSIFIER_ENV, which `funsuite setup` stores."""
+        rule = (REPO_ROOT / "workflow" / "rules" / "step_03_chemical_classification.smk").read_text(encoding="utf-8")
+        self.assertIn('"../envs/bgc_mac_map.yaml"', rule)
+        self.assertNotIn("npclassifier.yaml", rule)
+        from funsuite_bgc_np.setup_tools import SETUP_STEP_BY_TOOL
+
+        step = SETUP_STEP_BY_TOOL["npclassifier"]
+        self.assertEqual((step.helpers, step.rule_envs), (("npclassifier",), ("bgc_mac_map.yaml",)))
+
+    def test_the_gate_of_step3_lists_npclassifier_and_hands_it_no_settings(self):
+        gate = _gate({"tools": _no_step1(step3=["classify"])})
+        self.assertIn("npclassifier", gate["tools"]["step3"])
+        self.assertNotIn("npclassifier", gate["tool_settings"])
+        gate = _gate({"tools": _no_step1(step3=["classify"]), "npclassifier": {"enabled": False}})
+        self.assertNotIn("npclassifier", gate["tools"]["step3"])
+
+
 class TestMibigBlastWiring(unittest.TestCase):
     """T73: the mibig_blast rule writes only the MIBiG summary and forwards an explicit database dir."""
 
@@ -3687,6 +3760,7 @@ _TIMEOUT_COMMANDS = {
     "admet-ai": "admet_ai",
     "chamois": "chamois",
     "maspr": "maspr",
+    "npclassifier": "npclassifier",
 }
 
 # Adapter -> (config its run needs, funsuite subcommand it runs); its name is its timeouts key.
@@ -3705,6 +3779,7 @@ _TIMEOUT_ADAPTERS = {
     "admet_ai": ({}, "admet-ai"),
     "chamois": ({}, "chamois"),
     "maspr": ({}, "maspr"),
+    "npclassifier": ({}, "npclassifier"),
 }
 
 
@@ -3937,7 +4012,7 @@ class TestTimeLimitsDefinedOnce(unittest.TestCase):
 
     def test_every_subprocess_call_is_bounded(self):
         """A `subprocess.run/check_*/call` passes `timeout=`; a `subprocess.Popen` is one of the
-        guarded runners (its wait is bounded, MASPR's driver included: T190)."""
+        guarded runners (its wait is bounded, the MASPR and NP-Classifier drivers included: T190, T191)."""
         import ast
 
         guarded_popen = {
@@ -3945,6 +4020,7 @@ class TestTimeLimitsDefinedOnce(unittest.TestCase):
             ("src/funsuite_bgc_np/reporting.py", "run_command"),
             ("src/funsuite_bgc_np/bgc_mac_map.py", "run_bgc_mac_map_batch"),
             ("src/funsuite_bgc_np/maspr.py", "predict_many"),
+            ("src/funsuite_bgc_np/npclassifier.py", "_run"),
             ("workflow/scripts/adapters/base.py", "run_logged_command"),
         }
         unbounded, popen_sites, popen_with_open_stdin = [], set(), []
@@ -3988,13 +4064,14 @@ class TestTimeLimitsDefinedOnce(unittest.TestCase):
 
 
 class TestGateVerifiesTheConfiguredRestSettings(unittest.TestCase):
-    """T119 (36c): the `onstart` gate verifies NPClassifier, ClassyFire and Deep-PK with the
-    `npclassifier:`, `classyfire:` and `deeppk:` sections the rules forward as flags, not with the
-    package defaults (`~/.funsuite/<tool>/cache`): a configured cache directory that cannot be
-    written stops the run at the gate, before an earlier rule's hours of work."""
+    """T119 (36c): the `onstart` gate verifies ClassyFire and Deep-PK with the `classyfire:` and
+    `deeppk:` sections the rules forward as flags, not with the package defaults
+    (`~/.funsuite/<tool>/cache`): a configured cache directory that cannot be written stops the run at
+    the gate, before an earlier rule's hours of work. NP-Classifier left the list in T191: it runs
+    locally and reads no setting."""
 
-    CACHE_SETTING = {"npclassifier": "cache_dir", "classyfire": "cache_dir", "deeppk": "cache_dir"}
-    LISTED = {"step1": [], "step3": ["npclassifier", "classyfire"], "step4": ["deeppk"]}
+    CACHE_SETTING = {"classyfire": "cache_dir", "deeppk": "cache_dir"}
+    LISTED = {"step1": [], "step3": ["classyfire"], "step4": ["deeppk"]}
 
     def _tmp(self) -> Path:
         directory = tempfile.TemporaryDirectory()
@@ -4010,10 +4087,10 @@ class TestGateVerifiesTheConfiguredRestSettings(unittest.TestCase):
     def _writable(self) -> str:
         return str(self._tmp() / "cache")
 
-    def test_onstart_hands_the_three_sections_to_the_gate(self):
+    def test_onstart_hands_the_two_sections_to_the_gate(self):
         config = {
             "tools": _no_step1(step3=["classify"], step4=["bioactivity"]),
-            "npclassifier": {"cache_dir": "/np"},
+            "npclassifier": {"enabled": True},
             "classyfire": {"cache_dir": "/cf", "enabled": False},
             "deeppk": {"enabled": True, "cache_dir": "/dpk"},
         }
@@ -4021,12 +4098,11 @@ class TestGateVerifiesTheConfiguredRestSettings(unittest.TestCase):
         self.assertEqual(
             settings,
             {
-                "npclassifier": {"cache_dir": "/np"},
                 "classyfire": {"cache_dir": "/cf", "enabled": False},
                 "deeppk": {"enabled": True, "cache_dir": "/dpk"},
             },
         )
-        # A config without the sections still gives the three (empty: the defaults).
+        # A config without the sections still gives the two (empty: the defaults).
         self.assertEqual(_gate({"tools": _no_step1()})["tool_settings"], {tool: {} for tool in self.CACHE_SETTING})
 
     def test_onstart_reads_them_with_the_one_function_and_passes_them_to_the_gate(self):
@@ -4039,7 +4115,9 @@ class TestGateVerifiesTheConfiguredRestSettings(unittest.TestCase):
 
         with self.assertRaisesRegex(ValueError, "`deeppk:` section .* must be a mapping"):
             rest_settings_from_config({"deeppk": "enabled"})
-        self.assertEqual(rest_settings_from_config({"npclassifier": None}), {"npclassifier": {}, "classyfire": {}, "deeppk": {}})
+        self.assertEqual(rest_settings_from_config({"classyfire": None}), {"classyfire": {}, "deeppk": {}})
+        # NP-Classifier is local (T191): its section is no REST setting and is not handed to the gate.
+        self.assertEqual(rest_settings_from_config({"npclassifier": {"enabled": False}}), {"classyfire": {}, "deeppk": {}})
 
     def test_an_unwritable_configured_cache_directory_stops_the_gate_naming_it(self):
         from funsuite_bgc_np.setup_tools import preflight_check_tools
@@ -4081,7 +4159,6 @@ class TestGateVerifiesTheConfiguredRestSettings(unittest.TestCase):
         for tool, section, expected in (
             ("deeppk", {"pred_type": "not-a-type"}, "deeppk.pred_type must be one of"),
             ("deeppk", {"timeout_s": "soon"}, "could not convert string to float"),
-            ("npclassifier", {"max_retries": "many"}, "invalid literal for int"),
             ("classyfire", {"timeout_s": -1}, "timeout_s"),
         ):
             with self.subTest(tool=tool, section=section):
@@ -4093,7 +4170,7 @@ class TestGateVerifiesTheConfiguredRestSettings(unittest.TestCase):
     def test_a_bad_endpoint_is_named_too(self):
         from funsuite_bgc_np.setup_tools import check_tool_health
 
-        for tool in ("npclassifier", "deeppk"):
+        for tool in ("classyfire", "deeppk"):
             with self.subTest(tool=tool):
                 health = check_tool_health(tool, settings={"endpoint": "ftp://x", "cache_dir": self._writable()})
                 self.assertFalse(health["ready"])
@@ -4106,6 +4183,11 @@ class TestGateVerifiesTheConfiguredRestSettings(unittest.TestCase):
             check_tool_health("antismash", settings={})
         with self.assertRaisesRegex(ValueError, "do not apply"):
             preflight_check_tools(tools={"step1": []}, tool_settings={"antismash": {}})
+        # NP-Classifier ran through a REST section until T191 and reads none now.
+        with self.assertRaisesRegex(ValueError, "reads no settings"):
+            check_tool_health("npclassifier", settings={})
+        with self.assertRaisesRegex(ValueError, "do not apply"):
+            preflight_check_tools(tools={"step3": []}, tool_settings={"npclassifier": {}})
 
     def test_without_settings_the_defaults_are_checked_as_before(self):
         from funsuite_bgc_np import setup_tools
@@ -4120,7 +4202,6 @@ class TestGateVerifiesTheConfiguredRestSettings(unittest.TestCase):
         """The gate on the repository's own config verifies what it verified before this change."""
         from funsuite_bgc_np.classyfire import ClassyFireConfig
         from funsuite_bgc_np.deeppk import DeepPKConfig
-        from funsuite_bgc_np.npclassifier import NPClassifierConfig
         from funsuite_bgc_np.setup_tools import rest_settings_from_config
 
         self.assertIsNotNone(yaml)
@@ -4130,7 +4211,6 @@ class TestGateVerifiesTheConfiguredRestSettings(unittest.TestCase):
         ):
             settings = rest_settings_from_config(yaml.safe_load(path.read_text(encoding="utf-8")))
             with self.subTest(path=str(path)):
-                self.assertEqual(NPClassifierConfig.from_mapping(settings["npclassifier"]), NPClassifierConfig())
                 self.assertEqual(ClassyFireConfig.from_mapping(settings["classyfire"]), ClassyFireConfig())
                 self.assertEqual(DeepPKConfig.from_mapping(settings["deeppk"]), DeepPKConfig())
 
@@ -4140,11 +4220,9 @@ class TestGateVerifiesTheConfiguredRestSettings(unittest.TestCase):
         endpoint or directory than the job will use."""
         from adapters.classyfire import classyfire_cli_options
         from adapters.deeppk import deeppk_bioactivity_options
-        from adapters.npclassifier import npclassifier_cli_options
         from funsuite_bgc_np import cli
         from funsuite_bgc_np.classyfire import ClassyFireConfig
         from funsuite_bgc_np.deeppk import DeepPKConfig
-        from funsuite_bgc_np.npclassifier import NPClassifierConfig
 
         sections = (
             {},
@@ -4154,13 +4232,9 @@ class TestGateVerifiesTheConfiguredRestSettings(unittest.TestCase):
         parser = cli.build_parser()
         for section in sections:
             with self.subTest(section=section):
-                np_section = {k: v for k, v in section.items() if k != "endpoint" or v}
                 args = parser.parse_args(
-                    ["classify", "results/s", *npclassifier_cli_options(np_section, prefix="--npclassifier-"),
+                    ["classify", "results/s",
                      *classyfire_cli_options({**section, "submit_queries": False}, prefix="--classyfire-")]
-                )
-                self.assertEqual(
-                    cli._npclassifier_config_from_args(args), NPClassifierConfig.from_mapping(np_section)
                 )
                 self.assertEqual(
                     cli._classyfire_config_from_args(args),
