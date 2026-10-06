@@ -71,6 +71,6 @@ export const PARTIAL_STRUCTURE_MEANING =
 /** What happens to a partial structure, by step. */
 export const PARTIAL_STRUCTURE_CONSEQUENCE = {
   step2: 'It is kept and drawn as RAIChU wrote it, but BGC-MAP was not run on it.',
-  step3: 'NPClassifier and ClassyFire were not asked about it, so nothing was sent to either service.',
+  step3: 'NPClassifier and ClassyFire were not asked about it: it was not given to NP-Classifier and nothing was sent to ClassyFire.',
   step4: 'No molecular weight or ADMET-AI profile was computed for it and nothing was sent to Deep-PK.',
 } as const;

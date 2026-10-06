@@ -372,15 +372,16 @@ export interface ChemicalClassification {
   bgc_id: string;
   predicted_structure_smiles?: string | null;
   // The flag of the SMILES (T113), copied from Step 2 or set by Step 3's own check. For a `partial`
-  // structure neither service was asked: the `classyfire_*` and `npclassifier_*` fields are null and
+  // structure neither tool was asked: the `classyfire_*` and `npclassifier_*` fields are null and
   // `metadata.withheld.classyfire` / `.npclassifier` hold the reason. BGC-MAC and CHAMOIS read the
   // region GenBank file, not the SMILES, and are unaffected.
   structure_completeness?: StructureCompleteness | null;
   // When a service has no answer for this record although the run asked for it and the structure was
   // not withheld, `metadata.classyfire_error` / `metadata.npclassifier_error` (T141) say why: the
-  // report's own warning for this SMILES (e.g. `HTTP 500 from ClassyFire ...`), `skipped (--skip-<service>,
-  // or <service>.enabled: false in the config)` or `no predicted SMILES`, with `metadata.<service>_http_status`
-  // (a number) when the failure had one. Absent when the service answered, for a withheld structure
+  // report's own warning for this SMILES (e.g. `HTTP 500 from ClassyFire ...`, or upstream NP-Classifier's own
+  // exception text), `skipped (--skip-<service>, or <service>.enabled: false in the config)` or `no predicted
+  // SMILES`, with `metadata.classyfire_http_status` (a number) when the failure had one (NP-Classifier runs
+  // locally since T191 and writes none; an older report may carry `npclassifier_http_status`). Absent when the service answered, for a withheld structure
   // (`metadata.withheld`) and in reports older than T141; `utils/serviceReasons.ts` reads them.
   classyfire_kingdom?: string | null;
   classyfire_superclass?: string | null;

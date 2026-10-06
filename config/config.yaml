@@ -89,8 +89,8 @@ tools:
 # it started (its process group) are killed and the job fails with an error naming the tool,
 # the limit and this key: a stopped run never yields a partial result. `consolidation` covers
 # the DIAMOND, BiG-SCAPE and CoreFinder runs made inside bgc_consolidation; `step2`/`step3`/
-# `step4` the BGC-MAP, BGC-MAC + CHAMOIS and ADMET-AI runs of Steps 2-4 (the MASPR driver of
-# `step2.engine: maspr` runs under `step2`; NPClassifier, ClassyFire and Deep-PK have their own
+# `step4` the BGC-MAP, BGC-MAC + CHAMOIS + NP-Classifier and ADMET-AI runs of Steps 2-4 (the MASPR
+# driver of `step2.engine: maspr` runs under `step2`; ClassyFire and Deep-PK have their own
 # request timeouts). The values state the
 # defaults of src/funsuite_bgc_np/defaults.py (TOOL_TIMEOUTS_MIN), far above the slowest runs
 # measured; a key left out adds no job limit and the command applies that default. Raise a
@@ -115,6 +115,7 @@ timeouts:
   admet_ai: 1440 # standalone `funsuite admet-ai` (run_mining_tool.py admet_ai)
   chamois: 1440 # standalone `funsuite chamois` (run_mining_tool.py chamois)
   maspr: 1440 # standalone `funsuite maspr` (MASPR driver); `funsuite structure --engine maspr` runs under step2
+  npclassifier: 1440 # standalone `funsuite npclassifier` (NP-Classifier driver); inside Step 3 it runs under step3
 
 # ------------------------------------------------------------------------------
 # Threads (T100, board decision 17): every available core by default
@@ -363,24 +364,20 @@ step3:
   chamois:
     enabled: false
 
-# NPClassifier REST service (Step 3, T38; Kim et al. 2021, doi:10.1021/acs.jnatprod.1c00399).
-# `funsuite classify` sends one GET {endpoint}/classify?smiles= per unique Step 2 SMILES and
-# fills npclassifier_pathway/superclass/class from the answer (method
-# upstream:npclassifier@<retrieval date>: the API exposes no version). Nothing is installed
-# locally; every answer is cached under `cache_dir`, so a SMILES is sent once across samples
-# and runs, and a failed call (bounded `max_retries`) leaves the fields null with the reason
-# in the report's metadata.npclassifier_warnings; an unreachable endpoint stops the run's
-# remaining requests (cached answers still count). GNPS publishes no rate limit (checked
-# 2026-09-23): `requests_per_second` is FunSuite's own spacing (0 = none). On an air-gapped
-# cluster point `endpoint` at a self-hosted mwang87/NP-Classifier (its docker-compose.yml)
-# or set `enabled: false`, which passes --skip-npclassifier and makes no request at all.
+# NP-Classifier (Step 3, T38, T191; Kim et al. 2021, doi:10.1021/acs.jnatprod.1c00399): upstream's
+# classifier (mwang87/NP-Classifier at the pinned commit and its three Zenodo models) runs LOCALLY.
+# `funsuite classify` starts one driver process of the funsuite-npclassifier environment
+# (FUNSUITE_NPCLASSIFIER_ENV, stored by `funsuite setup --tools npclassifier`), which loads the
+# models once and answers every unique Step 2 SMILES by calling upstream's own function, and fills
+# npclassifier_pathway/superclass/class (method upstream:npclassifier@<commit>-zenodo-5068687). There
+# is no service, no network, no endpoint, no request rate and no answer cache, so the only setting
+# is `enabled`: `false` passes --skip-npclassifier and nothing is run. A SMILES upstream raises on
+# leaves the fields null with the reason in the report's metadata.npclassifier_warnings. The
+# `endpoint`, `timeout_s`, `max_retries`, `requests_per_second` and `cache_dir` keys of the
+# GNPS2 REST call were removed in T191 and stop the workflow when it is parsed. The run is
+# bounded by `timeouts.step3` (`timeouts.npclassifier` for the standalone `funsuite npclassifier`).
 npclassifier:
   enabled: true
-  endpoint: "https://npclassifier.gnps2.org"
-  timeout_s: 30
-  max_retries: 3
-  requests_per_second: 1.0
-  cache_dir: "~/.funsuite/npclassifier/cache"
 
 # ClassyFire REST service (Step 3, T39; Djoumbou Feunang et al. 2016, doi:10.1186/s13321-016-0174-y).
 # `funsuite classify` computes the standard InChIKey of each unique Step 2 SMILES with RDKit,

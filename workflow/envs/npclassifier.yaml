@@ -1,0 +1,54 @@
+# Helper environment of the NP-Classifier wrapper (T191): the runtime of upstream's classifier
+# (https://github.com/mwang87/NP-Classifier, pinned commit 78e52f1d27484841b303417dc2847430036092d6,
+# MIT; models: Zenodo record 5068687). The funsuite NP-Classifier batch driver
+# (src/funsuite_bgc_np/npclassifier_driver.py) runs in this environment with its interpreter, by path,
+# and imports upstream's app.py, whose _process_full_classification (the function behind its /classify
+# route) it calls on every SMILES. Nothing here serves HTTP and nothing is downloaded at run time.
+# Not a rule environment and, like maspr.yaml, a spec WITHOUT the funsuite package: the pins below are
+# the stack the models were made for, which the package's own requirements (numpy>=1.26, pandas>=2,
+# python>=3.10) cannot share. `funsuite classify` and `funsuite npclassifier` run in a funsuite
+# environment (root, or the Step 3 rule's) and start the driver with this environment's interpreter.
+# `funsuite setup --tools npclassifier` creates it, stores FUNSUITE_NPCLASSIFIER_ENV (its prefix) in the
+# funsuite environments (conda env config vars) and installs the clone and the three Keras models
+# (third_party/npclassifier, FUNSUITE_NPCLASSIFIER_DIR). By hand:
+#   conda env create -f workflow/envs/npclassifier.yaml
+#   export FUNSUITE_NPCLASSIFIER_ENV="$(conda env list | awk '$1=="funsuite-npclassifier"{print $NF}')"
+#
+# Why these pins (measured 2026-10-06, docs/step_03_chemical_classification.md section 2.3b):
+# - rdkit 2021.03.5. The models read Morgan fingerprints that upstream's calculate_fingerprint builds
+#   with RDKit, and upstream's own Dockerfile pins rdkit 2019.09.3.0. RDKit 2021.09.5, 2022.03.5 and
+#   2024.03.6 (the later releases tested) count the same molecule's Morgan environments differently (73
+#   of 73 test SMILES differ from 2019.09.3), and the models then answer "Alkaloids" for nearly
+#   everything; 2019.09.1, 2019.09.2, 2020.03.1, 2020.03.6, 2020.09.5, 2021.03.1, 2021.03.5 and 2021.09.1
+#   give the same fingerprints as 2019.09.3 for all of them. 2021.03.5 is the newest tested
+#   release that conda-forge builds for osx-arm64, linux-64 and osx-64 (osx-arm64 starts at 2021.03.1).
+# - tensorflow 2.10.0 (CPU build; keras 2.10 loads the NP_classifier_*_V1.hdf5 files upstream's
+#   convert_keras_to_tf.py loads). The newest TensorFlow that solves with rdkit 2021.03.5 (boost 1.74) on
+#   the three platforms; the service itself serves them with TensorFlow Serving 2.3.0. numpy 1.23
+#   because TensorFlow 2.10 uses np.object, which numpy 1.24 removed. python 3.9 is what both support.
+# - dash 2.18.2 with its deprecated dash-core-components / dash-html-components / dash-table shims,
+#   dash-bootstrap-components 1.7.1, flask < 3.1, werkzeug < 3.1, plotly, requests, pandas and tqdm:
+#   upstream's app.py imports them at module level to lay out the web page the service shows (and
+#   fingerprint_handler.py imports pandas and tqdm). Upstream pins Dash 1.11 / Flask 1.1.2 for Python
+#   3.7; the page is never served here, so a Dash 2 that imports the same names is enough, and
+#   the driver calls only the classification function.
+# Platforms: solved for osx-arm64 (built and run), linux-64 and osx-64 (solved, not run). No Rosetta.
+name: funsuite-npclassifier
+channels:
+  - conda-forge
+dependencies:
+  - python=3.9
+  - rdkit=2021.03.5
+  - tensorflow=2.10.0=cpu_*
+  - numpy=1.23
+  - pandas=2.3.1
+  - tqdm=4.67.1
+  - requests=2.32.5
+  - flask=3.0.3
+  - werkzeug=3.0.6
+  - dash=2.18.2
+  - dash-core-components=2.0.0
+  - dash-html-components=2.0.0
+  - dash-table=5.0.0
+  - dash-bootstrap-components=1.7.1
+  - plotly=6.3.0

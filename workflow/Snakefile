@@ -252,10 +252,11 @@ onstart:
     container_images = gate_container_images(
         DeploymentMethod.APPTAINER in workflow.deployment_settings.deployment_method
     )
-    # The REST services (NPClassifier, ClassyFire, Deep-PK) are verified with the `npclassifier:`,
-    # `classyfire:` and `deeppk:` sections the rules forward as flags (T119), so a configured
-    # endpoint or cache_dir is the one checked, not the package default. Only the ones listed in
-    # the Step 3/4 gates above are checked: a disabled service is not.
+    # The REST services (ClassyFire, Deep-PK) are verified with the `classyfire:` and `deeppk:`
+    # sections the rules forward as flags (T119), so a configured endpoint or cache_dir is the one
+    # checked, not the package default. Only the ones listed in the Step 3/4 gates above are
+    # checked: a disabled service is not. NP-Classifier runs locally (T191), reads no setting and
+    # is verified in the Step 3 gate like BGC-MAC: clone, models and funsuite-npclassifier.
     preflight_check_tools(
         tools={
             "step1": step1_gate,

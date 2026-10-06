@@ -1,12 +1,17 @@
 """Unit and integration test suite for Step 3 Chemical Classification.
 
-Neither the NPClassifier nor the ClassyFire REST service is contacted here: every client is
-built on a scripted transport (``FakeTransport`` / ``FakeCfTransport``) or the module's
-``urllib_transport`` is patched for the CLI paths. The scripted answers reproduce what the
-live services returned on 2026-09-23 (see ``docs/step_03_chemical_classification.md``):
-NPClassifier's ``200`` whose JSON body is labelled ``text/html`` and its ``500`` HTML page for
-an unparseable SMILES; ClassyFire's entity JSON, the mirror's ``200`` "Not Found" body, the
-origin's ``404``, and the ``500`` the origin gave every query submission that day.
+Neither upstream NP-Classifier nor the ClassyFire REST service is run or contacted here.
+NP-Classifier's driver class is ``ScriptedDriver``: the real ``NPClassifierDriver`` with only the
+launch of its process (``_run``) replaced by scripted answers in the shape of upstream's own
+(its four fields, or the text of the exception upstream raised), so the wildcard rule,
+de-duplication and failure handling under test are the real ones (the driver itself and the
+pre-flight are in ``tests/test_npclassifier.py``, the real models in
+``tests/test_npclassifier_real.py``). The ClassyFire client is built on a scripted transport
+(``FakeCfTransport``) or the module's ``urllib_transport`` is patched for the CLI paths. The
+scripted NP-Classifier answers are what the local models returned for aspirin and a cyclic
+dipeptide on 2026-10-06, identical to what the GNPS2 service answered; ClassyFire's are the
+entity JSON, the mirror's ``200`` "Not Found" body, the origin's ``404``, and the ``500`` the
+origin gave every query submission on 2026-09-23.
 """
 
 from __future__ import annotations
@@ -18,7 +23,6 @@ import logging
 import re
 from pathlib import Path
 from unittest.mock import patch
-from urllib.parse import parse_qs, urlparse
 
 import pytest
 from Bio.Seq import Seq
@@ -67,15 +71,10 @@ from funsuite_bgc_np.mibig_blast import (
     score_knownclusterblast_hits,
 )
 from funsuite_bgc_np.npclassifier import (
-    DEFAULT_ENDPOINT,
-    NPClassifierClient,
-    NPClassifierConfig,
-    NPClassifierError,
-    NPClassifierResponseError,
+    NPCLASSIFIER_MODEL_RECORD,
+    NPCLASSIFIER_PINNED_SHA,
+    NPClassifierDriver,
     NPClassifierResult,
-    NPClassifierTransportError,
-    parse_classify_response,
-    run_npclassifier,
     smiles_from_input,
     unique_smiles,
 )
@@ -98,11 +97,11 @@ NPCLASSIFIER_FIELDS = (
     "npclassifier_superclass",
     "npclassifier_class",
 )
-NP_METHOD_RE = re.compile(r"^upstream:npclassifier@\d{4}-\d{2}-\d{2}$")
+NP_METHOD_RE = re.compile(r"^upstream:npclassifier@[0-9a-f]{12}-zenodo-5068687$")
 
 ASPIRIN = "CC(=O)Oc1ccccc1C(=O)O"
 CYCLIC_DIPEPTIDE = "CC([C@H](NC(=O)CNC(=O)[C@@H](N2)Cc1ccccc1)C2=O)C"
-#: Live answer of https://npclassifier.gnps2.org/classify?smiles=<aspirin> on 2026-09-23.
+#: What upstream answers for aspirin (the local models, 2026-10-06; the GNPS2 service gave the same on 2026-09-23).
 ASPIRIN_ANSWER = {
     "class_results": ["Simple phenolic acids"],
     "superclass_results": ["Phenolic acids (C6-C1)"],
@@ -124,32 +123,43 @@ HTML_500 = (
 TEXT_HTML = "text/html; charset=utf-8"
 
 
-def ok(answer: dict) -> tuple[int, bytes]:
-    return 200, json.dumps(answer).encode()
+#: The text of the exception upstream raises on an unparseable SMILES (RDKit's ``AddHs(None)``).
+UPSTREAM_ERROR = (
+    "ArgumentError: Python argument types in rdkit.Chem.rdmolops.AddHs(NoneType) did not match C++ signature"
+)
 
 
-class FakeTransport:
-    """Scripted answers per SMILES: a list is consumed in order (the last entry repeats)."""
+class ScriptedDriver(NPClassifierDriver):
+    """The real driver class with its process launch replaced by scripted answers per SMILES.
 
-    def __init__(self, answers: dict[str, list]) -> None:
-        self.answers = {k: list(v) for k, v in answers.items()}
-        self.calls: list[str] = []
+    An entry is upstream's answer (a dict of its four fields) or the text of the exception it raised;
+    a SMILES with no entry is a ``KeyError`` (the test did not expect it to be asked).
+    """
 
-    def __call__(self, url: str, timeout_s: float) -> tuple[int, dict[str, str], bytes]:
-        self.calls.append(url)
-        smiles = parse_qs(urlparse(url).query)["smiles"][0]
-        script = self.answers[smiles]
-        step = script.pop(0) if len(script) > 1 else script[0]
-        if isinstance(step, Exception):
-            raise step
-        status, body = step
-        return status, {"content-type": TEXT_HTML, "date": "Wed, 23 Sep 2026 05:45:18 GMT"}, body
+    def __init__(self, answers: dict[str, object], **kwargs) -> None:
+        super().__init__(python="/not/used", **kwargs)
+        self.answers = answers
+        self.calls: list[list[str]] = []
+
+    def _run(self, smiles_list: list[str]) -> list:
+        self.calls.append(list(smiles_list))
+        self.runs += 1
+        self.tensorflow = "2.10.0"
+        return [self.answers[smiles] for smiles in smiles_list]
 
 
-def make_client(tmp_path: Path, transport: FakeTransport, **overrides) -> NPClassifierClient:
-    cfg = {"cache_dir": tmp_path / "npcache", "requests_per_second": 0.0}
-    cfg.update(overrides)
-    return NPClassifierClient(NPClassifierConfig(**cfg), transport=transport, sleep=lambda _s: None)
+def scripted_run(answers: dict[str, object]):
+    """A replacement for ``NPClassifierDriver._run`` (patched by the CLI tests) that records its calls."""
+    calls: list[list[str]] = []
+
+    def _run(self, smiles_list: list[str]) -> list:
+        calls.append(list(smiles_list))
+        self.runs += 1
+        self.tensorflow = "2.10.0"
+        return [answers[smiles] for smiles in smiles_list]
+
+    _run.calls = calls  # type: ignore[attr-defined]
+    return _run
 
 
 def _assert_no_classyfire(result: ChemicalClassification) -> None:
@@ -355,217 +365,6 @@ def _assert_aspirin_taxonomy(result: ChemicalClassification) -> None:
     assert verbatim["smiles"] == ASPIRIN
 
 
-# --------------------------------------------------------------------------- client
-
-
-class TestParseClassifyResponse:
-    """Status first, then the body; the content type is informative only."""
-
-    def test_200_json_labelled_text_html_is_accepted(self) -> None:
-        payload = parse_classify_response(ASPIRIN, 200, TEXT_HTML, json.dumps(ASPIRIN_ANSWER).encode())
-        assert payload == ASPIRIN_ANSWER
-
-    def test_500_html_page_is_a_retryable_failure_never_parsed(self) -> None:
-        with pytest.raises(NPClassifierResponseError) as info:
-            parse_classify_response("not-a-smiles", 500, TEXT_HTML, HTML_500)
-        assert info.value.status == 500
-        assert info.value.retryable is True
-        assert "HTTP 500" in str(info.value) and "HTML error page" in str(info.value)
-
-    def test_200_with_html_body_is_rejected(self) -> None:
-        with pytest.raises(NPClassifierResponseError) as info:
-            parse_classify_response(ASPIRIN, 200, TEXT_HTML, b"<html><body>maintenance</body></html>")
-        assert info.value.retryable is True
-        assert "HTML page" in str(info.value)
-
-    def test_4xx_is_not_retried(self) -> None:
-        with pytest.raises(NPClassifierResponseError) as info:
-            parse_classify_response(ASPIRIN, 404, TEXT_HTML, b"Not Found")
-        assert info.value.retryable is False
-
-    @pytest.mark.parametrize(
-        "body",
-        [
-            b'{"class_results": []}',
-            b'{"class_results": [], "superclass_results": [], "pathway_results": "x", "isglycoside": false}',
-            b'{"class_results": [], "superclass_results": [], "pathway_results": [], "isglycoside": "no"}',
-            b'{"class_results": [1], "superclass_results": [], "pathway_results": [], "isglycoside": false}',
-            b"[]",
-        ],
-    )
-    def test_unexpected_shape_is_rejected_without_retry(self, body: bytes) -> None:
-        with pytest.raises(NPClassifierResponseError) as info:
-            parse_classify_response(ASPIRIN, 200, "application/json", body)
-        assert info.value.retryable is False
-
-    def test_malformed_json_is_retryable(self) -> None:
-        with pytest.raises(NPClassifierResponseError) as info:
-            parse_classify_response(ASPIRIN, 200, TEXT_HTML, b'{"class_results": [')
-        assert info.value.retryable is True
-
-
-class TestNPClassifierConfig:
-    def test_defaults_and_validation(self) -> None:
-        cfg = NPClassifierConfig()
-        assert cfg.endpoint == DEFAULT_ENDPOINT == "https://npclassifier.gnps2.org"
-        assert cfg.classify_url("C(=O)O") == "https://npclassifier.gnps2.org/classify?smiles=C%28%3DO%29O"
-        assert NPClassifierConfig(endpoint="http://np.local:5000/").endpoint == "http://np.local:5000"
-        with pytest.raises(ValueError):
-            NPClassifierConfig(max_retries=0)
-        with pytest.raises(ValueError):
-            NPClassifierConfig(timeout_s=0)
-        with pytest.raises(ValueError):
-            NPClassifierConfig(requests_per_second=-1)
-
-    def test_from_mapping_ignores_unset_and_unknown_keys(self, tmp_path: Path) -> None:
-        cfg = NPClassifierConfig.from_mapping(
-            {"endpoint": "http://np.local:5000", "timeout_s": "5", "enabled": True, "cache_dir": str(tmp_path)}
-        )
-        assert cfg.endpoint == "http://np.local:5000"
-        assert cfg.timeout_s == 5.0
-        assert cfg.max_retries == 3
-        assert cfg.cache_dir == tmp_path
-        assert NPClassifierConfig.from_mapping(None) == NPClassifierConfig()
-
-
-class TestNPClassifierClient:
-    def test_one_request_per_smiles_then_disk_cache(self, tmp_path: Path) -> None:
-        transport = FakeTransport({ASPIRIN: [ok(ASPIRIN_ANSWER)]})
-        client = make_client(tmp_path, transport)
-
-        first = client.classify(ASPIRIN)
-        assert first.pathway_results == ("Shikimates and Phenylpropanoids",)
-        assert first.superclass_results == ("Phenolic acids (C6-C1)",)
-        assert first.class_results == ("Simple phenolic acids",)
-        assert first.isglycoside is False
-        assert first.from_cache is False
-        assert NP_METHOD_RE.match(first.method)
-        assert first.method == f"upstream:npclassifier@{first.retrieved_at[:10]}"
-        assert transport.calls == [NPClassifierConfig().classify_url(ASPIRIN)]
-        assert list((tmp_path / "npcache").rglob("*.json"))
-
-        second = client.classify(ASPIRIN)
-        assert second.from_cache is True
-        assert second.retrieved_at == first.retrieved_at  # the date the service answered
-        assert len(transport.calls) == 1
-        assert (client.requests_sent, client.cache_hits) == (1, 1)
-
-        # A fresh client on the same cache directory needs no request either.
-        again = make_client(tmp_path, transport).classify(ASPIRIN)
-        assert again.from_cache is True and len(transport.calls) == 1
-
-    def test_cache_is_keyed_by_endpoint(self, tmp_path: Path) -> None:
-        transport = FakeTransport({ASPIRIN: [ok(ASPIRIN_ANSWER)]})
-        make_client(tmp_path, transport).classify(ASPIRIN)
-        make_client(tmp_path, transport, endpoint="http://np.local:5000").classify(ASPIRIN)
-        assert len(transport.calls) == 2
-        assert transport.calls[1].startswith("http://np.local:5000/classify?")
-
-    def test_bounded_retries_then_failure_and_nothing_cached(self, tmp_path: Path) -> None:
-        transport = FakeTransport({"not-a-smiles": [(500, HTML_500)]})
-        sleeps: list[float] = []
-        client = NPClassifierClient(
-            NPClassifierConfig(cache_dir=tmp_path / "npcache", requests_per_second=0, max_retries=3),
-            transport=transport,
-            sleep=sleeps.append,
-        )
-        with pytest.raises(NPClassifierError) as info:
-            client.classify("not-a-smiles")
-        assert info.value.attempts == 3
-        assert info.value.status == 500
-        assert "HTTP 500" in str(info.value)
-        assert len(transport.calls) == 3
-        assert sleeps == [1.0, 2.0]  # back-off between attempts, never after the last
-        assert not list((tmp_path / "npcache").rglob("*.json"))
-
-    def test_transient_500_then_success(self, tmp_path: Path) -> None:
-        transport = FakeTransport({ASPIRIN: [(500, HTML_500), ok(ASPIRIN_ANSWER)]})
-        result = make_client(tmp_path, transport).classify(ASPIRIN)
-        assert result.class_results == ("Simple phenolic acids",)
-        assert len(transport.calls) == 2
-
-    def test_transport_errors_are_retried_then_reported(self, tmp_path: Path) -> None:
-        transport = FakeTransport({ASPIRIN: [NPClassifierTransportError("", "URLError: name resolution failed")]})
-        client = make_client(tmp_path, transport, max_retries=2)
-        with pytest.raises(NPClassifierError) as info:
-            client.classify(ASPIRIN)
-        assert info.value.attempts == 2
-        assert "name resolution failed" in str(info.value)
-
-    def test_unreachable_endpoint_stops_the_run_but_serves_the_cache(self, tmp_path: Path) -> None:
-        # Warm the cache for the peptide, then make the endpoint unreachable.
-        warm = FakeTransport({CYCLIC_DIPEPTIDE: [ok(PEPTIDE_ANSWER)]})
-        make_client(tmp_path, warm).classify(CYCLIC_DIPEPTIDE)
-        down = FakeTransport(
-            {
-                ASPIRIN: [NPClassifierTransportError("", "URLError: [Errno 8] nodename nor servname provided")],
-                "CCO": [ok(ASPIRIN_ANSWER)],
-            }
-        )
-        client = make_client(tmp_path, down, max_retries=2)
-        results, failures = client.classify_many([ASPIRIN, "CCO", CYCLIC_DIPEPTIDE])
-        assert set(results) == {CYCLIC_DIPEPTIDE}
-        assert results[CYCLIC_DIPEPTIDE].from_cache is True
-        assert len(down.calls) == 2  # ASPIRIN twice (max_retries); "CCO" never attempted
-        assert [f["smiles"] for f in failures] == [ASPIRIN, "CCO"]
-        assert failures[0]["attempts"] == 2 and failures[0]["http_status"] is None
-        assert failures[1]["attempts"] == 0 and "unreachable" in failures[1]["message"]
-
-    def test_4xx_is_not_retried(self, tmp_path: Path) -> None:
-        transport = FakeTransport({ASPIRIN: [(404, b"Not Found")]})
-        with pytest.raises(NPClassifierError) as info:
-            make_client(tmp_path, transport).classify(ASPIRIN)
-        assert info.value.attempts == 1
-        assert len(transport.calls) == 1
-
-    def test_requests_are_spaced_at_the_configured_rate(self, tmp_path: Path) -> None:
-        transport = FakeTransport({ASPIRIN: [ok(ASPIRIN_ANSWER)], CYCLIC_DIPEPTIDE: [ok(PEPTIDE_ANSWER)]})
-        now = [100.0]
-        sleeps: list[float] = []
-
-        def sleep(seconds: float) -> None:
-            sleeps.append(seconds)
-            now[0] += seconds
-
-        client = NPClassifierClient(
-            NPClassifierConfig(cache_dir=tmp_path / "npcache", requests_per_second=2.0),
-            transport=transport,
-            sleep=sleep,
-            clock=lambda: now[0],
-        )
-        client.classify(ASPIRIN)
-        client.classify(CYCLIC_DIPEPTIDE)
-        assert sleeps == [0.5]
-
-    def test_empty_smiles_is_rejected_without_a_request(self, tmp_path: Path) -> None:
-        transport = FakeTransport({})
-        with pytest.raises(NPClassifierError):
-            make_client(tmp_path, transport).classify("   ")
-        assert transport.calls == []
-
-    def test_classify_many_returns_failures_instead_of_raising(self, tmp_path: Path) -> None:
-        transport = FakeTransport({ASPIRIN: [ok(ASPIRIN_ANSWER)], "not-a-smiles": [(500, HTML_500)]})
-        client = make_client(tmp_path, transport, max_retries=1)
-        results, failures = client.classify_many([ASPIRIN, "not-a-smiles", ASPIRIN, "", None])
-        assert set(results) == {ASPIRIN}
-        assert len(failures) == 1
-        assert failures[0]["stage"] == "npclassifier"
-        assert failures[0]["smiles"] == "not-a-smiles"
-        assert failures[0]["http_status"] == 500
-        assert failures[0]["attempts"] == 1
-        assert len(transport.calls) == 2  # ASPIRIN once, the bad SMILES once
-
-    def test_run_npclassifier_payload(self, tmp_path: Path) -> None:
-        transport = FakeTransport({ASPIRIN: [ok(ASPIRIN_ANSWER)]})
-        payload = run_npclassifier([ASPIRIN, ASPIRIN], make_client(tmp_path, transport))
-        assert payload["tool"] == "npclassifier"
-        assert payload["endpoint"] == DEFAULT_ENDPOINT
-        assert payload["results"][0]["pathway_results"] == ["Shikimates and Phenylpropanoids"]
-        assert NP_METHOD_RE.match(payload["results"][0]["method"])
-        assert payload["failures"] == []
-        assert (payload["requests_sent"], payload["cache_hits"]) == (1, 0)
-
-
 class TestSmilesInputs:
     def test_unique_smiles_keeps_first_seen_order(self) -> None:
         assert unique_smiles([" C ", None, "CC", "C", "", 3, "CC"]) == ["C", "CC"]
@@ -627,8 +426,7 @@ def _aspirin_result(**overrides) -> NPClassifierResult:
         "superclass_results": ("Phenolic acids (C6-C1)",),
         "class_results": ("Simple phenolic acids",),
         "isglycoside": False,
-        "endpoint": DEFAULT_ENDPOINT,
-        "retrieved_at": "2026-09-23T05:45:18+00:00",
+        "tensorflow": "2.10.0",
     }
     fields.update(overrides)
     return NPClassifierResult(**fields)
@@ -715,8 +513,14 @@ class TestStep3ChemicalClassifier:
             bgc_id="BGC_N", consensus_class="Other", smiles=ASPIRIN, npclassifier=_aspirin_result()
         )
         _assert_aspirin_taxonomy(result)
-        assert result.metadata["provenance"]["npclassifier"] == "upstream:npclassifier@2026-09-23"
-        assert result.metadata["npclassifier"]["endpoint"] == DEFAULT_ENDPOINT
+        assert result.metadata["provenance"]["npclassifier"] == f"upstream:npclassifier@{NPCLASSIFIER_PINNED_SHA[:12]}-zenodo-5068687"
+        verbatim = result.metadata["npclassifier"]
+        assert (verbatim["upstream_commit"], verbatim["model_record"]) == (NPCLASSIFIER_PINNED_SHA, NPCLASSIFIER_MODEL_RECORD)
+        assert verbatim["models"] == [
+            "NP_classifier_class_V1.hdf5", "NP_classifier_pathway_V1.hdf5", "NP_classifier_superclass_V1.hdf5"
+        ]
+        assert verbatim["tensorflow"] == "2.10.0"
+        assert not {"endpoint", "retrieved_at", "from_cache"} & set(verbatim)  # no service, no date, no cache
         # The record-level method still describes the rule label; per-source provenance is in metadata.
         assert result.method == METHOD_NOT_COMPUTED
         _assert_no_classyfire(result)
@@ -741,7 +545,7 @@ class TestStep3ChemicalClassifier:
         )
         for field in NPCLASSIFIER_FIELDS:
             assert getattr(result, field) is None, field
-        assert result.metadata["provenance"]["npclassifier"] == "upstream:npclassifier@2026-09-23"
+        assert NP_METHOD_RE.match(result.metadata["provenance"]["npclassifier"])
 
     def test_answer_for_another_smiles_is_refused(self) -> None:
         with pytest.raises(ValueError, match="NPClassifier answer is for"):
@@ -784,12 +588,12 @@ class TestStep3ChemicalClassifier:
         with open(structures_dir / "step2_predictions.json", "w") as f:
             json.dump(step2_payload, f)
 
-        transport = FakeTransport({})
+        driver = ScriptedDriver({})
         cf_transport = FakeCfTransport({})
         report = classifier.process_sample(
             sample_dir,
             skip_bgc_mac=True,
-            npclassifier_client=make_client(tmp_path, transport),
+            npclassifier_driver=driver,
             classyfire_client=make_cf_client(tmp_path, cf_transport),
         )
         assert isinstance(report, Step3ClassificationReport)
@@ -800,8 +604,10 @@ class TestStep3ChemicalClassifier:
             _assert_no_classyfire(record)
             _assert_no_npclassifier(record)
         assert [c.funsuite_rule_based_class for c in report.classifications] == ["NRP", "Terpene"]
-        # No SMILES at all: the service is never contacted.
-        assert transport.calls == []
+        # No SMILES at all: NP-Classifier is never run and the service never contacted.
+        assert driver.calls == []
+        assert report.metadata["npclassifier_upstream_commit"] is None
+        assert report.metadata["npclassifier_driver_runs"] == 0
         assert report.metadata["npclassifier_unique_smiles"] == 0
         assert report.metadata["npclassifier_classified"] == 0
         assert report.metadata["npclassifier_warnings"] == []
@@ -812,7 +618,7 @@ class TestStep3ChemicalClassifier:
         assert report.metadata["classyfire_warnings"] == []
         assert report.metadata["classyfire_skipped"] is False
 
-    def test_process_sample_queries_each_unique_smiles_once(self, tmp_path: Path) -> None:
+    def test_process_sample_classifies_each_unique_smiles_once_in_one_run(self, tmp_path: Path) -> None:
         sample_dir = tmp_path / "sample_np"
         structures_dir = sample_dir / "structures"
         structures_dir.mkdir(parents=True)
@@ -826,11 +632,10 @@ class TestStep3ChemicalClassifier:
             ],
         }
         (structures_dir / "step2_predictions.json").write_text(json.dumps(step2_payload))
-        transport = FakeTransport({ASPIRIN: [ok(ASPIRIN_ANSWER)], "not-a-smiles": [(500, HTML_500)]})
-        client = make_client(tmp_path, transport, max_retries=2)
+        driver = ScriptedDriver({ASPIRIN: ASPIRIN_ANSWER, "not-a-smiles": UPSTREAM_ERROR})
 
         report = Step3ChemicalClassifier().process_sample(
-            sample_dir, skip_bgc_mac=True, npclassifier_client=client, skip_classyfire=True
+            sample_dir, skip_bgc_mac=True, npclassifier_driver=driver, skip_classyfire=True
         )
 
         by_id = {c.bgc_id: c for c in report.classifications}
@@ -839,17 +644,21 @@ class TestStep3ChemicalClassifier:
         _assert_no_npclassifier(by_id["BGC_C"])
         _assert_no_npclassifier(by_id["BGC_D"])
         assert by_id["BGC_C"].predicted_structure_smiles == "not-a-smiles"
-        # ASPIRIN once (shared by two BGCs), the bad SMILES twice (max_retries=2), nothing for BGC_D.
-        assert len(transport.calls) == 3
+        # One driver process for the whole sample: ASPIRIN once (shared by two BGCs), the bad SMILES
+        # once, nothing for BGC_D.
+        assert driver.calls == [[ASPIRIN, "not-a-smiles"]]
         meta = report.metadata
-        assert meta["npclassifier_endpoint"] == DEFAULT_ENDPOINT
+        assert (meta["npclassifier_upstream_commit"], meta["npclassifier_model_record"]) == (
+            NPCLASSIFIER_PINNED_SHA, NPCLASSIFIER_MODEL_RECORD
+        )
         assert meta["npclassifier_unique_smiles"] == 2
         assert meta["npclassifier_classified"] == 2
-        assert meta["npclassifier_requests_sent"] == 3
-        assert meta["npclassifier_cache_hits"] == 0
+        assert meta["npclassifier_driver_runs"] == 1
+        assert not {"npclassifier_endpoint", "npclassifier_requests_sent", "npclassifier_cache_hits"} & set(meta)
         assert len(meta["npclassifier_warnings"]) == 1
         assert meta["npclassifier_warnings"][0]["smiles"] == "not-a-smiles"
-        assert meta["npclassifier_warnings"][0]["http_status"] == 500
+        assert UPSTREAM_ERROR in meta["npclassifier_warnings"][0]["message"]
+        assert "http_status" not in meta["npclassifier_warnings"][0]
 
         # The written JSON and TSV carry the same values.
         written = json.loads((sample_dir / "classification" / "step3_classification.json").read_text())
@@ -862,22 +671,22 @@ class TestStep3ChemicalClassifier:
         assert rows["BGC_C"]["npclassifier_class"] == "N/A"
         assert rows["BGC_D"]["npclassifier_pathway"] == "N/A"
 
-    def test_process_sample_skip_npclassifier_makes_no_request(self, tmp_path: Path) -> None:
+    def test_process_sample_skip_npclassifier_runs_no_driver(self, tmp_path: Path) -> None:
         sample_dir = tmp_path / "sample_skip"
         structures_dir = sample_dir / "structures"
         structures_dir.mkdir(parents=True)
         (structures_dir / "step2_predictions.json").write_text(
             json.dumps({"predictions": [{"bgc_id": "BGC_A", "consensus_class": "NRPS", "predicted_structure_smiles": ASPIRIN}]})
         )
-        transport = FakeTransport({ASPIRIN: [ok(ASPIRIN_ANSWER)]})
+        driver = ScriptedDriver({ASPIRIN: ASPIRIN_ANSWER})
         report = Step3ChemicalClassifier().process_sample(
-            sample_dir, skip_bgc_mac=True, skip_npclassifier=True, npclassifier_client=make_client(tmp_path, transport),
+            sample_dir, skip_bgc_mac=True, skip_npclassifier=True, npclassifier_driver=driver,
             skip_classyfire=True,
         )
-        assert transport.calls == []
+        assert driver.calls == []
         _assert_no_npclassifier(report.classifications[0])
         assert report.metadata["npclassifier_skipped"] is True
-        assert report.metadata["npclassifier_endpoint"] is None
+        assert report.metadata["npclassifier_upstream_commit"] is None
         assert report.metadata["npclassifier_unique_smiles"] == 1
 
     def test_process_consolidated_report_copies_mibig_hit_class(self, tmp_path: Path) -> None:
@@ -903,9 +712,9 @@ class TestStep3ChemicalClassifier:
         with open(cons_dir / "fungi_bgc_consolidated.json", "w") as f:
             json.dump(payload, f)
 
-        transport = FakeTransport({ASPIRIN: [ok(ASPIRIN_ANSWER)]})
+        driver = ScriptedDriver({ASPIRIN: ASPIRIN_ANSWER})
         report = classifier.process_sample(
-            sample_dir, skip_bgc_mac=True, npclassifier_client=make_client(tmp_path, transport), skip_classyfire=True
+            sample_dir, skip_bgc_mac=True, npclassifier_driver=driver, skip_classyfire=True
         )
         by_id = {c.bgc_id: c for c in report.classifications}
         assert by_id["BGC_001_scaffold_1"].mibig_chemical_class == "PKS"
@@ -916,7 +725,7 @@ class TestStep3ChemicalClassifier:
         assert by_id["BGC_002_scaffold_1"].funsuite_rule_based_class is None
         assert by_id["BGC_002_scaffold_1"].method == METHOD_NOT_COMPUTED
         _assert_no_npclassifier(by_id["BGC_002_scaffold_1"])
-        assert len(transport.calls) == 1
+        assert driver.calls == [[ASPIRIN]]
 
 
 # ------------------------------------------------------------------------------- region lookup
@@ -1230,21 +1039,51 @@ class TestStep3CliIntegration:
         assert args.command == "classify"
         assert args.sample_dir_or_json == "results/sample"
         assert args.skip_npclassifier is False
-        assert args.npclassifier_endpoint is None
+        assert args.npclassifier_retired_endpoint is None
 
     def test_cli_parser_npclassifier_options(self) -> None:
         parser = build_parser()
-        args = parser.parse_args(
-            ["classify", "results/sample", "--skip-npclassifier", "--npclassifier-endpoint", "http://np.local:5000",
-             "--npclassifier-timeout", "5", "--npclassifier-retries", "2", "--npclassifier-rate", "0", "--npclassifier-cache-dir", "/tmp/npc"]
-        )
+        args = parser.parse_args(["classify", "results/sample", "--skip-npclassifier", "--timeout-min", "30", "--cpus", "2"])
         assert args.skip_npclassifier is True
-        assert (args.npclassifier_endpoint, args.npclassifier_timeout, args.npclassifier_retries) == ("http://np.local:5000", 5.0, 2)
-        assert (args.npclassifier_rate, args.npclassifier_cache_dir) == (0.0, "/tmp/npc")
-        standalone = parser.parse_args(["npclassifier", "--smiles", ASPIRIN, "--endpoint", "http://np.local:5000", "--rate", "0"])
+        assert (args.timeout_min, args.cpus) == (30.0, 2)
+        standalone = parser.parse_args(["npclassifier", "--smiles", ASPIRIN, "--timeout-min", "5", "--cpus", "3"])
         assert standalone.command == "npclassifier"
         assert standalone.smiles == ASPIRIN
-        assert standalone.npclassifier_endpoint == "http://np.local:5000"
+        assert (standalone.timeout_min, standalone.cpus) == (5.0, 3)
+        # The default limit of the standalone command is the table's (timeouts.npclassifier).
+        from funsuite_bgc_np.defaults import TOOL_TIMEOUTS_MIN
+
+        assert parser.parse_args(["npclassifier", "--smiles", ASPIRIN]).timeout_min == TOOL_TIMEOUTS_MIN["npclassifier"]
+
+    @pytest.mark.parametrize(
+        ("argv", "flags"),
+        [
+            (["classify", "SAMPLE", "--npclassifier-endpoint", "http://np.local:5000"], "--npclassifier-endpoint"),
+            (["classify", "SAMPLE", "--npclassifier-timeout", "5", "--npclassifier-retries", "2"], "--npclassifier-timeout, --npclassifier-retries"),
+            (["classify", "SAMPLE", "--npclassifier-rate", "0"], "--npclassifier-rate"),
+            (["classify", "SAMPLE", "--npclassifier-cache-dir", "/tmp/npc"], "--npclassifier-cache-dir"),
+            (["npclassifier", "--smiles", ASPIRIN, "--endpoint", "http://np.local:5000"], "--endpoint"),
+            (["npclassifier", "--smiles", ASPIRIN, "--timeout", "5", "--retries", "2"], "--timeout, --retries"),
+            (["npclassifier", "--smiles", ASPIRIN, "--rate", "0", "--cache-dir", "/tmp/npc"], "--rate, --cache-dir"),
+        ],
+    )
+    def test_the_rest_options_are_refused_naming_the_local_run(
+        self, tmp_path: Path, capsys, argv: list[str], flags: str
+    ) -> None:
+        """T191: NP-Classifier has no endpoint, timeout, retries, rate or cache any more; the old flags
+        fail loudly (never an alias, never ignored), before any pre-flight or work."""
+        sample_dir = tmp_path / "np_retired"
+        _write_step2(sample_dir, ASPIRIN)
+        argv = [str(sample_dir) if a == "SAMPLE" else a for a in argv]
+        with patch("funsuite_bgc_np.cli.ensure_tool_ready", side_effect=AssertionError("no pre-flight")), pytest.raises(
+            SystemExit
+        ) as raised:
+            main([*argv, "--log-dir", str(tmp_path / "logs")])
+        assert raised.value.code == 2
+        err = capsys.readouterr().err
+        assert f"{flags} was removed in T191" in err
+        assert "funsuite setup --tools npclassifier" in err and "--timeout-min" in err
+        assert not (sample_dir / "classification").exists()
 
     def test_cli_parser_aliases(self) -> None:
         parser = build_parser()
@@ -1259,8 +1098,8 @@ class TestStep3CliIntegration:
         _write_step2(sample_dir, CYCLIC_DIPEPTIDE)
 
         # Pre-flight is host-dependent (BGC-MAC checkpoints); it has its own tests.
-        with patch("funsuite_bgc_np.cli.ensure_tool_ready"), patch(
-            "funsuite_bgc_np.npclassifier.urllib_transport", side_effect=AssertionError("no network")
+        with patch("funsuite_bgc_np.cli.ensure_tool_ready"), patch.object(
+            NPClassifierDriver, "_run", side_effect=AssertionError("no driver run")
         ):
             rc = main(["classify", str(sample_dir), "--skip-bgc-mac", "--skip-npclassifier", "--skip-classyfire",
                        "--log-dir", str(tmp_path / "logs")])
@@ -1296,17 +1135,17 @@ class TestStep3CliIntegration:
         for field in CLASSYFIRE_FIELDS + NPCLASSIFIER_FIELDS + ("scaffold_family", "confidence"):
             assert row[field] == "N/A", field
 
-    def test_cli_execution_with_scripted_service(self, tmp_path: Path) -> None:
+    def test_cli_execution_with_scripted_driver(self, tmp_path: Path) -> None:
         sample_dir = tmp_path / "np_sample"
         _write_step2(sample_dir, ASPIRIN)
-        transport = FakeTransport({ASPIRIN: [ok(ASPIRIN_ANSWER)]})
-        with patch("funsuite_bgc_np.cli.ensure_tool_ready"), patch("funsuite_bgc_np.npclassifier.urllib_transport", transport):
+        run = scripted_run({ASPIRIN: ASPIRIN_ANSWER})
+        with patch("funsuite_bgc_np.cli.ensure_tool_ready"), patch.object(NPClassifierDriver, "_run", run):
             rc = main(
-                ["classify", str(sample_dir), "--skip-bgc-mac", "--skip-classyfire", "--npclassifier-rate", "0",
-                 "--npclassifier-cache-dir", str(tmp_path / "npcache"), "--log-dir", str(tmp_path / "logs")]
+                ["classify", str(sample_dir), "--skip-bgc-mac", "--skip-classyfire", "--cpus", "2",
+                 "--log-dir", str(tmp_path / "logs")]
             )
         assert rc == 0
-        assert len(transport.calls) == 1
+        assert run.calls == [[ASPIRIN]]
         report_data = json.loads((sample_dir / "classification" / "step3_classification.json").read_text())
         c0 = report_data["classifications"][0]
         assert c0["npclassifier_pathway"] == "Shikimates and Phenylpropanoids"
@@ -1319,11 +1158,17 @@ class TestStep3CliIntegration:
             row = next(csv.DictReader(f, delimiter="\t"))
         assert row["npclassifier_pathway"] == "Shikimates and Phenylpropanoids"
 
-    def test_cli_rejects_invalid_npclassifier_settings_before_any_work(self, tmp_path: Path) -> None:
-        sample_dir = tmp_path / "bad_sample"
+    def test_cli_stops_before_any_work_when_npclassifier_is_not_ready(self, tmp_path: Path) -> None:
+        """The pre-flight of NP-Classifier is the shared one (clone, models, helper env): a host without
+        it stops `funsuite classify` before anything is written, naming `funsuite setup`."""
+        sample_dir = tmp_path / "unready_sample"
         _write_step2(sample_dir, ASPIRIN)
-        with patch("funsuite_bgc_np.cli.ensure_tool_ready"), pytest.raises(RuntimeError, match="npclassifier.endpoint"):
-            main(["classify", str(sample_dir), "--skip-bgc-mac", "--npclassifier-endpoint", "ftp://nowhere", "--log-dir", str(tmp_path / "logs")])
+        not_ready = {"name": "npclassifier", "ready": False, "binaries": {}, "packages": {}, "assets": {},
+                     "errors": ["NP-Classifier helper environment not configured: run 'funsuite setup --tools npclassifier'."]}
+        with patch("funsuite_bgc_np.setup_tools.check_npclassifier_health", return_value=not_ready), patch(
+            "funsuite_bgc_np.setup_tools.check_tool_health", side_effect=lambda tool, **kw: not_ready if tool == "npclassifier" else {"ready": True, "errors": []}
+        ), pytest.raises(RuntimeError, match="funsuite setup --tools npclassifier"):
+            main(["classify", str(sample_dir), "--skip-bgc-mac", "--skip-classyfire", "--log-dir", str(tmp_path / "logs")])
         assert not (sample_dir / "classification").exists()
 
     def test_cli_rejects_invalid_classyfire_settings_before_any_work(self, tmp_path: Path) -> None:
@@ -1408,25 +1253,25 @@ class TestStep3CliIntegration:
         assert len(transport.calls) == 1  # only the aspirin lookup of the first command
 
     def test_standalone_npclassifier_command(self, tmp_path: Path) -> None:
-        transport = FakeTransport({ASPIRIN: [ok(ASPIRIN_ANSWER)], "not-a-smiles": [(500, HTML_500)]})
+        run = scripted_run({ASPIRIN: ASPIRIN_ANSWER, "not-a-smiles": UPSTREAM_ERROR})
         out = tmp_path / "np.json"
-        with patch("funsuite_bgc_np.npclassifier.urllib_transport", transport):
-            rc = main(["npclassifier", "--smiles", ASPIRIN, "--rate", "0", "--cache-dir", str(tmp_path / "npcache"),
-                       "--output", str(out), "--log-dir", str(tmp_path / "logs")])
+        with patch("funsuite_bgc_np.cli.ensure_tool_ready"), patch.object(NPClassifierDriver, "_run", run):
+            rc = main(["npclassifier", "--smiles", ASPIRIN, "--output", str(out), "--log-dir", str(tmp_path / "logs")])
         assert rc == 0
         payload = json.loads(out.read_text())
         assert payload["results"][0]["pathway_results"] == ["Shikimates and Phenylpropanoids"]
         assert payload["failures"] == []
+        assert NP_METHOD_RE.match(payload["method"]) and payload["upstream_commit"] == NPCLASSIFIER_PINNED_SHA
+        assert payload["driver_runs"] == 1 and not {"endpoint", "requests_sent", "cache_hits"} & set(payload)
 
         smi = tmp_path / "list.smi"
         smi.write_text("not-a-smiles\n")
-        with patch("funsuite_bgc_np.npclassifier.urllib_transport", transport):
-            rc = main(["npclassifier", "--input", str(smi), "--rate", "0", "--retries", "1",
-                       "--cache-dir", str(tmp_path / "npcache"), "--output", str(out), "--log-dir", str(tmp_path / "logs2")])
+        with patch("funsuite_bgc_np.cli.ensure_tool_ready"), patch.object(NPClassifierDriver, "_run", run):
+            rc = main(["npclassifier", "--input", str(smi), "--output", str(out), "--log-dir", str(tmp_path / "logs2")])
         assert rc == 1  # every SMILES failed
         payload = json.loads(out.read_text())
         assert payload["results"] == []
-        assert payload["failures"][0]["http_status"] == 500
+        assert UPSTREAM_ERROR in payload["failures"][0]["message"] and "http_status" not in payload["failures"][0]
 
 
 # ------------------------------------------------------------------------ ClassyFire client
@@ -1582,11 +1427,11 @@ class TestStep3InputReports:
             sample / "structures" / "step2_predictions.json",
             {"predictions": [{"bgc_id": "B1", "consensus_class": "terpene"}, {"bgc_id": "B2", "consensus_class": "NRPS"}]},
         )
-        with patch("funsuite_bgc_np.cli.ensure_tool_ready"), patch(
-            "funsuite_bgc_np.npclassifier.urllib_transport", side_effect=AssertionError("no network")
+        with patch("funsuite_bgc_np.cli.ensure_tool_ready"), patch.object(
+            NPClassifierDriver, "_run", side_effect=AssertionError("no driver run")
         ), patch("funsuite_bgc_np.classyfire.urllib_transport", side_effect=AssertionError("no network")):
             rc = main(
-                ["classify", str(sample), "--skip-bgc-mac", "--npclassifier-cache-dir", str(tmp_path / "np"),
+                ["classify", str(sample), "--skip-bgc-mac",
                  "--classyfire-cache-dir", str(tmp_path / "cf"), "--log-dir", str(tmp_path / "logs")]
             )
         assert rc == 0
@@ -2022,7 +1867,7 @@ class TestStep3WithClassyFire:
         )
         _assert_aspirin_taxonomy(result)
         _assert_aspirin_chemont(result)
-        assert result.metadata["provenance"]["npclassifier"] == "upstream:npclassifier@2026-09-23"
+        assert NP_METHOD_RE.match(result.metadata["provenance"]["npclassifier"])
 
     def test_process_sample_looks_up_each_unique_smiles_once(self, tmp_path: Path) -> None:
         sample_dir = tmp_path / "sample_cf"
@@ -2132,20 +1977,20 @@ class TestPartialStructuresInStep3:
     def _classify(self, tmp_path: Path, **kwargs):
         sample_dir = tmp_path / "sample_partial"
         _write_partial_sample(sample_dir)
-        np_transport = FakeTransport({ASPIRIN: [ok(ASPIRIN_ANSWER)]})  # any other SMILES: KeyError
+        np_driver = ScriptedDriver({ASPIRIN: ASPIRIN_ANSWER})  # any other SMILES: KeyError
         cf_transport = FakeCfTransport({("GET", MIRROR_ASPIRIN): [(200, ASPIRIN_ENTITY)]})  # any other: AssertionError
         report = Step3ChemicalClassifier().process_sample(
             sample_dir,
             skip_bgc_mac=True,
-            npclassifier_client=make_client(tmp_path, np_transport),
+            npclassifier_driver=np_driver,
             classyfire_client=make_cf_client(tmp_path, cf_transport),
             **kwargs,
         )
-        return sample_dir, report, np_transport, cf_transport
+        return sample_dir, report, np_driver, cf_transport
 
-    def test_no_request_reaches_either_service_for_a_fragment(self, tmp_path: Path) -> None:
-        _, report, np_transport, cf_transport = self._classify(tmp_path)
-        assert [parse_qs(urlparse(u).query)["smiles"][0] for u in np_transport.calls] == [ASPIRIN]
+    def test_no_fragment_reaches_either_tool_or_service(self, tmp_path: Path) -> None:
+        _, report, np_driver, cf_transport = self._classify(tmp_path)
+        assert np_driver.calls == [[ASPIRIN]]
         assert cf_transport.urls() == [MIRROR_ASPIRIN]
 
         by_id = {c.bgc_id: c for c in report.classifications}
@@ -2181,7 +2026,7 @@ class TestPartialStructuresInStep3:
         assert meta["npclassifier_withheld"] == 2 and meta["classyfire_withheld"] == 2
         assert meta["npclassifier_unique_smiles"] == 1 and meta["classyfire_unique_smiles"] == 1
         assert meta["npclassifier_warnings"] == [] and meta["classyfire_warnings"] == []
-        assert meta["npclassifier_requests_sent"] == 1 and meta["classyfire_requests_sent"] == 1
+        assert meta["npclassifier_driver_runs"] == 1 and meta["classyfire_requests_sent"] == 1
         assert meta["raichu_structures_classified"] == 1  # the two fragments were not classified
 
         written = json.loads((sample_dir / "classification" / "step3_classification.json").read_text())
@@ -2208,17 +2053,17 @@ class TestPartialStructuresInStep3:
         (structures_dir / "step2_predictions.json").write_text(
             json.dumps({"predictions": [{"bgc_id": "BGC_P", "consensus_class": "T1PKS", "predicted_structure_smiles": FRAGMENT_SMILES}]})
         )
-        np_transport, cf_transport = FakeTransport({}), FakeCfTransport({})
+        np_driver, cf_transport = ScriptedDriver({}), FakeCfTransport({})
         report = Step3ChemicalClassifier().process_sample(
             sample_dir,
             skip_bgc_mac=True,
-            npclassifier_client=make_client(tmp_path, np_transport),
+            npclassifier_driver=np_driver,
             classyfire_client=make_cf_client(tmp_path, cf_transport),
         )
-        assert np_transport.calls == [] and cf_transport.calls == []
+        assert np_driver.calls == [] and cf_transport.calls == []
         meta = report.metadata
         assert meta["npclassifier_unique_smiles"] == 0 and meta["classyfire_unique_smiles"] == 0
-        assert meta["npclassifier_requests_sent"] == 0 and meta["classyfire_requests_sent"] == 0
+        assert meta["npclassifier_driver_runs"] == 0 and meta["classyfire_requests_sent"] == 0
         assert meta["npclassifier_warnings"] == [] and meta["classyfire_warnings"] == []
         assert meta["structures_partial"] == 1
 
@@ -2289,9 +2134,7 @@ class TestPerBgcServiceReasons:
     def _run(self, tmp_path: Path, **kwargs):
         sample_dir = tmp_path / "sample_reasons"
         self._write_sample(sample_dir)
-        np_transport = FakeTransport(
-            {ASPIRIN: [ok(ASPIRIN_ANSWER)], CYCLIC_DIPEPTIDE: [(500, HTML_500)], ETHANOL: [(500, HTML_500)]}
-        )
+        np_driver = ScriptedDriver({ASPIRIN: ASPIRIN_ANSWER, CYCLIC_DIPEPTIDE: UPSTREAM_ERROR, ETHANOL: UPSTREAM_ERROR})
         cf_transport = FakeCfTransport(
             {
                 ("GET", MIRROR_ASPIRIN): [(200, ASPIRIN_ENTITY)],
@@ -2305,7 +2148,7 @@ class TestPerBgcServiceReasons:
         report = Step3ChemicalClassifier().process_sample(
             sample_dir,
             skip_bgc_mac=True,
-            npclassifier_client=make_client(tmp_path, np_transport, max_retries=2),
+            npclassifier_driver=np_driver,
             classyfire_client=make_cf_client(tmp_path, cf_transport, max_retries=2),
             **kwargs,
         )
@@ -2322,13 +2165,13 @@ class TestPerBgcServiceReasons:
         assert meta["classyfire_error"] == cf_warning[CYCLIC_DIPEPTIDE]["message"]
         assert "HTTP 500" in meta["classyfire_error"] and meta["classyfire_http_status"] == 500
         assert meta["npclassifier_error"] == np_warning[CYCLIC_DIPEPTIDE]["message"]
-        assert "HTTP 500" in meta["npclassifier_error"] and meta["npclassifier_http_status"] == 500
+        assert UPSTREAM_ERROR in meta["npclassifier_error"] and "npclassifier_http_status" not in meta  # no HTTP any more
 
         # After that failure ClassyFire stopped submitting: no entity, "not submitted", no HTTP status.
         meta = by_id["BGC_MISS"]
         assert meta["classyfire_error"] == cf_warning[ETHANOL]["message"] and "not submitted" in meta["classyfire_error"]
         assert "classyfire_http_status" not in meta  # the lookup had no HTTP failure to report
-        assert meta["npclassifier_http_status"] == 500
+        assert UPSTREAM_ERROR in meta["npclassifier_error"]
 
     def test_an_answered_record_has_no_reason_and_the_other_cases_name_theirs(self, tmp_path: Path) -> None:
         _, report = self._run(tmp_path)
@@ -2356,7 +2199,7 @@ class TestPerBgcServiceReasons:
         assert "classyfire" not in by_id["BGC_OK"]
         # NPClassifier was not skipped: it keeps its own outcome for each record.
         assert "npclassifier_error" not in by_id["BGC_OK"]
-        assert by_id["BGC_500"]["npclassifier_http_status"] == 500
+        assert UPSTREAM_ERROR in by_id["BGC_500"]["npclassifier_error"]
         assert list(by_id["BGC_FRAG"]["withheld"]) == ["npclassifier"]  # only a service the run asked
 
     def test_the_reasons_are_in_the_written_json_and_the_tsv_is_unchanged(self, tmp_path: Path) -> None:
@@ -2373,7 +2216,7 @@ class TestPerBgcServiceReasons:
         classifier = Step3ChemicalClassifier()
         record = classifier.classify_bgc(
             bgc_id="BGC_X", consensus_class="Other", smiles=ASPIRIN,
-            npclassifier=_aspirin_result(), npclassifier_error="stale text", npclassifier_http_status=500,
+            npclassifier=_aspirin_result(), npclassifier_error="stale text",
             classyfire_error="ClassyFire gave no usable answer", classyfire_http_status=None,
         )
         assert "npclassifier_error" not in record.metadata and "npclassifier_http_status" not in record.metadata

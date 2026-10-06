@@ -81,6 +81,7 @@ ROWS: dict[str, Row] = {
     "bootstrap-starfish": ([], lambda tmp: None),
     "bootstrap-corefinder": ([], lambda tmp: None),
     "bootstrap-maspr": ([], lambda tmp: None),
+    "bootstrap-npclassifier": ([], lambda tmp: None),
     "bootstrap-bigscape": ([], lambda tmp: None),
     "bootstrap-bgc-annotation": ([], lambda tmp: None),
     "setup": ([], lambda tmp: None),

@@ -50,15 +50,17 @@ a usage error, exit status 2; T136):
   class into the MIBiG-style vocabulary (``NRP``, ``Polyketide``, ``Polyketide+NRP``,
   ``Terpene``, ``Alkaloid``). It is labelled ``method: funsuite-heuristic:class-rule`` and is
   not a chemical classification of a structure.
-* ``npclassifier_pathway`` / ``_superclass`` / ``_class``: the answer of the NPClassifier REST
-  service (Kim et al. 2021; ``NPClassifierClient`` in ``npclassifier.py``) for the Step 2
-  ``predicted_structure_smiles``, one request per unique SMILES, cached on disk. Provenance
-  ``method: upstream:npclassifier@<retrieval date>`` in ``metadata.provenance.npclassifier``
-  and the verbatim lists plus ``isglycoside`` in ``metadata.npclassifier``. ``None`` and
-  ``not_computed`` when the BGC has no SMILES, with ``--skip-npclassifier``, or when the
-  service failed (bounded retries); every failure is one entry of the report's
-  ``metadata.npclassifier_warnings`` and is logged at WARNING level. Never derived from the
-  consensus class.
+* ``npclassifier_pathway`` / ``_superclass`` / ``_class``: the answer of upstream NP-Classifier
+  (Kim et al. 2021), run locally by ``NPClassifierDriver`` in ``npclassifier.py`` (one process of
+  the ``funsuite-npclassifier`` environment for the whole sample, T191: upstream's own
+  ``_process_full_classification`` on each unique Step 2 ``predicted_structure_smiles``; no
+  service, no network). Provenance ``method: upstream:npclassifier@<commit>-zenodo-5068687`` (the
+  pinned upstream commit and the model record) in ``metadata.provenance.npclassifier``
+  and the verbatim lists plus ``isglycoside``, the commit, the model files and the TensorFlow
+  version in ``metadata.npclassifier``. ``None`` and ``not_computed`` when the BGC has no SMILES,
+  with ``--skip-npclassifier``, or when upstream raised on the SMILES or the driver failed; every
+  failure is one entry of the report's ``metadata.npclassifier_warnings`` and is logged at WARNING
+  level. Never derived from the consensus class.
 * ``classyfire_kingdom`` / ``_superclass`` / ``_class`` / ``_subclass``: the ChemOnt labels
   the ClassyFire REST service (Djoumbou Feunang et al. 2016; ``ClassyFireClient`` in
   ``classyfire.py``) holds for the RDKit InChIKey of the Step 2 ``predicted_structure_smiles``
@@ -84,12 +86,13 @@ a usage error, exit status 2; T136):
   ``structures_partial`` / ``npclassifier_withheld`` / ``classyfire_withheld``. BGC-MAC and CHAMOIS
   read the region GenBank file, not the SMILES, and are unaffected.
 
-* ``metadata.classyfire_error`` / ``metadata.npclassifier_error`` and their ``*_http_status`` (T141):
+* ``metadata.classyfire_error`` / ``metadata.npclassifier_error`` and ``metadata.classyfire_http_status`` (T141):
   why one record has no answer from a service that the run neither skipped nor withheld the
   structure from, in the way of ``chamois_error``, so a view can say it for that BGC instead of a
   generic sentence. The text is the matching entry of the report's ``*_warnings`` (matched by
-  SMILES: the service's own failure message, e.g. ``HTTP 500 from ClassyFire ...``;
-  ``*_http_status`` is that entry's ``http_status`` and is written only when it has one), or
+  SMILES: the service's own failure message, e.g. ``HTTP 500 from ClassyFire ...``, or upstream
+  NP-Classifier's own exception text; ``classyfire_http_status`` is that entry's ``http_status``
+  and is written only when it has one: NP-Classifier has no HTTP status since T191), or
   ``skipped (--skip-<service>, or <service>.enabled: false in the config)``, or ``no predicted
   SMILES``. A withheld structure keeps its reason in ``metadata.withheld`` only (never duplicated
   here); a record the service answered has neither key; a report written before T141 has none, and
@@ -130,7 +133,12 @@ from .consolidation.models import (
     heuristic_method,
     is_funbgcs_accession,
 )
-from .npclassifier import NPClassifierClient, NPClassifierConfig, NPClassifierResult
+from .npclassifier import (
+    NPCLASSIFIER_MODEL_RECORD,
+    NPCLASSIFIER_PINNED_SHA,
+    NPClassifierDriver,
+    NPClassifierResult,
+)
 from .reporting import TimeLimit, configure_step_logger
 from .step2_structure_predictor import antismash_region_lookup
 from .step_reports import (
@@ -317,10 +325,11 @@ class Step3ChemicalClassifier:
         cpus: int | None = None,
     ) -> None:
         """``timeout_min`` (``funsuite classify --timeout-min``; default
-        ``TOOL_TIMEOUTS_MIN["step3"]``) bounds the BGC-MAC driver run and the CHAMOIS run of
-        each :meth:`process_sample`, each with its own budget (T88). ``cpus`` (``funsuite
-        classify --cpus``; ``None``: every available CPU, T100) is the job's allocation: the
-        BGC-MAC driver's torch/BLAS pools and CHAMOIS' ``--jobs`` run with that many threads."""
+        ``TOOL_TIMEOUTS_MIN["step3"]``) bounds the BGC-MAC driver run, the CHAMOIS run and the
+        NP-Classifier driver run of each :meth:`process_sample`, each with its own budget (T88, T191). ``cpus``
+        (``funsuite classify --cpus``; ``None``: every available CPU, T100) is the job's allocation: the
+        BGC-MAC driver's torch/BLAS pools, the NP-Classifier driver's TensorFlow pools and CHAMOIS'
+        ``--jobs`` run with that many threads."""
         self.logger = logger_instance or logger
         self.timeout_min = timeout_min
         self.cpus = cpus
@@ -348,7 +357,6 @@ class Step3ChemicalClassifier:
         classyfire_error: str | None = None,
         classyfire_http_status: int | None = None,
         npclassifier_error: str | None = None,
-        npclassifier_http_status: int | None = None,
     ) -> ChemicalClassification:
         """Build the Step 3 record for one BGC.
 
@@ -356,7 +364,7 @@ class Step3ChemicalClassifier:
         (``chamois``, from ``chamois.run_chamois_predict``) passed in by the caller, the
         chemical class of the Step 1 MIBiG top hit, ``funsuite_rule_based_class`` from
         ``rule_based_class``, the NPClassifier answer for ``smiles`` (``npclassifier``,
-        obtained by the caller from ``NPClassifierClient``) and the ClassyFire answer for the
+        obtained by the caller from ``NPClassifierDriver``) and the ClassyFire answer for the
         same SMILES (``classyfire``, from ``ClassyFireClient``); each service answer is ``None``
         when there is no SMILES, the service was skipped or it failed. ``scaffold_family`` and
         ``confidence`` stay ``None`` and ``not_computed`` in ``metadata["provenance"]``.
@@ -441,7 +449,7 @@ class Step3ChemicalClassifier:
         if chamois_requested and chamois is None and chamois_error:
             meta["chamois_error"] = chamois_error
         for service, answer, error, status in (
-            (CONSUMER_NPCLASSIFIER, npclassifier, npclassifier_error, npclassifier_http_status),
+            (CONSUMER_NPCLASSIFIER, npclassifier, npclassifier_error, None),
             (CONSUMER_CLASSYFIRE, classyfire, classyfire_error, classyfire_http_status),
         ):
             if answer is None and error:
@@ -449,7 +457,7 @@ class Step3ChemicalClassifier:
                 if status is not None:
                     meta[f"{service}_http_status"] = status
         if npclassifier is not None:
-            # Verbatim service answer: the schema fields below are its "; "-joined scalar form.
+            # Verbatim upstream answer: the schema fields below are its "; "-joined scalar form.
             meta["npclassifier"] = npclassifier.to_dict()
         if classyfire is not None:
             # Verbatim service answer: every level with its chemont_id, classification_version,
@@ -938,7 +946,7 @@ class Step3ChemicalClassifier:
         log_file: Path | None = None,
         skip_bgc_mac: bool = False,
         skip_npclassifier: bool = False,
-        npclassifier_client: NPClassifierClient | None = None,
+        npclassifier_driver: NPClassifierDriver | None = None,
         skip_classyfire: bool = False,
         classyfire_client: ClassyFireClient | None = None,
         chamois: bool = False,
@@ -949,12 +957,13 @@ class Step3ChemicalClassifier:
         distinct region GenBank files of the sample, its staged input, HDF5 output and JSON
         export kept in ``chamois/`` next to the JSON report; left out, no CHAMOIS run happens and
         the report says "not requested" (``metadata.chamois_skipped``, ``metadata.chamois_reason``).
-        ``npclassifier_client`` defaults to a client on the public GNPS2 endpoint
-        (``NPClassifierConfig()``) and ``classyfire_client`` to one on the Fiehn mirror plus
-        the Wishart origin (``ClassyFireConfig()``); pass clients built from
-        ``config/config.yaml`` or the CLI flags to change hosts, timeouts, retries, request
-        rate or cache directories. ``skip_npclassifier`` / ``skip_classyfire`` make no request
-        to that service at all (offline hosts).
+        ``npclassifier_driver`` defaults to an :class:`NPClassifierDriver` on the
+        ``funsuite-npclassifier`` environment (``FUNSUITE_NPCLASSIFIER_ENV``) with this
+        orchestrator's ``cpus`` and ``timeout_min`` (T191); ``classyfire_client`` defaults to a
+        client on the Fiehn mirror plus the Wishart origin (``ClassyFireConfig()``); pass a client
+        built from ``config/config.yaml`` or the CLI flags to change hosts, timeouts, retries,
+        request rate or cache directory. ``skip_npclassifier`` makes no NP-Classifier run and
+        ``skip_classyfire`` no request to that service at all (offline hosts).
 
         Raises :class:`~funsuite_bgc_np.step_reports.ReportInputError` (before anything is
         written) when the sample has no report, the file is not JSON or it is not a report.
@@ -1017,11 +1026,12 @@ class Step3ChemicalClassifier:
                 records, regions, Path(out_json).parent / "chamois", chamois_warnings, log, log_file
             )
 
-        # NPClassifier (T38): one request per unique Step 2 SMILES, cached on disk. A failed
-        # or skipped call leaves the npclassifier_* fields None; the reason is recorded, never hidden.
+        # NP-Classifier (T38, T191): upstream's classifier on every unique Step 2 SMILES, one
+        # driver process of funsuite-npclassifier. A failed or skipped call leaves the
+        # npclassifier_* fields None; the reason is recorded, never hidden.
         np_results: dict[str, NPClassifierResult] = {}
         np_warnings: list[dict[str, Any]] = []
-        np_client: NPClassifierClient | None = None
+        np_driver: NPClassifierDriver | None = None
 
         # Partial structures (T113): a SMILES with a wildcard atom is a fragment and is sent to no
         # service. The flag Step 2 wrote is honoured; a record without it, or with "complete", is
@@ -1040,7 +1050,7 @@ class Step3ChemicalClassifier:
         if partial_smiles and check_structures:
             log.info(
                 "%d BGC(s) have a partial structure (a wildcard atom: an unassigned module): their "
-                "SMILES is kept, but no NPClassifier or ClassyFire request is made for it",
+                "SMILES is kept, but it is given to neither NPClassifier nor ClassyFire",
                 sum(1 for r in records if is_partial(r["structure_completeness"])),
             )
         unique_smiles = [
@@ -1056,15 +1066,19 @@ class Step3ChemicalClassifier:
                 source_json.name, len(partial_smiles),
             )
         else:
-            np_client = npclassifier_client or NPClassifierClient(NPClassifierConfig())
-            log.info(
-                "NPClassifier: querying %s for %d unique SMILES (cache %s)",
-                np_client.config.endpoint, len(unique_smiles), np_client.config.cache_dir,
+            np_driver = npclassifier_driver or NPClassifierDriver(
+                threads=self.cpus,
+                time_limit=TimeLimit.start("step3", self.timeout_min, tool="NP-Classifier (Step 3, funsuite classify)"),
+                log=log,
             )
-            np_results, np_warnings = np_client.classify_many(unique_smiles)
             log.info(
-                "NPClassifier: %d classified, %d failed, %d request(s) sent, %d cache hit(s)",
-                len(np_results), len(np_warnings), np_client.requests_sent, np_client.cache_hits,
+                "NPClassifier: classifying %d unique SMILES locally (upstream %s, models %s)",
+                len(unique_smiles), NPCLASSIFIER_PINNED_SHA[:12], NPCLASSIFIER_MODEL_RECORD,
+            )
+            np_results, np_warnings = np_driver.classify_many(unique_smiles)
+            log.info(
+                "NPClassifier: %d classified, %d failed, %d driver run(s)",
+                len(np_results), len(np_warnings), np_driver.runs,
             )
 
         # ClassyFire (T39): RDKit InChIKey per unique SMILES, entity lookup on the mirror then the
@@ -1119,7 +1133,7 @@ class Step3ChemicalClassifier:
             cf_result = cf_results.get(smiles.strip()) if smiles and not partial else None
             # Why a record has no answer from a service (T141); a withheld structure keeps its
             # reason in `withheld` alone.
-            np_error, np_status = service_miss(
+            np_error, _ = service_miss(
                 smiles, service=CONSUMER_NPCLASSIFIER, skipped=skip_npclassifier, withheld=partial,
                 answered=np_result is not None, warnings_of=np_warning_of,
             )
@@ -1149,7 +1163,6 @@ class Step3ChemicalClassifier:
                 classyfire_error=cf_error,
                 classyfire_http_status=cf_status,
                 npclassifier_error=np_error,
-                npclassifier_http_status=np_status,
             )
             if not (skip_bgc_mac and not chamois):
                 # The file BGC-MAC and CHAMOIS read for this BGC (null: none was located; the
@@ -1214,12 +1227,14 @@ class Step3ChemicalClassifier:
                 "chamois_skipped": not chamois,
                 "chamois_reason": None if chamois else CHAMOIS_NOT_REQUESTED_REASON,
                 "chamois_warnings": chamois_warnings,
-                "npclassifier_endpoint": np_client.config.endpoint if np_client else None,
+                # Local run (T191): the pinned upstream code and model record that answered, or
+                # null when no run happened (skipped, or no whole SMILES to classify).
+                "npclassifier_upstream_commit": NPCLASSIFIER_PINNED_SHA if np_driver else None,
+                "npclassifier_model_record": NPCLASSIFIER_MODEL_RECORD if np_driver else None,
                 "npclassifier_skipped": skip_npclassifier,
                 "npclassifier_unique_smiles": len(unique_smiles),
                 "npclassifier_classified": np_classified,
-                "npclassifier_requests_sent": np_client.requests_sent if np_client else 0,
-                "npclassifier_cache_hits": np_client.cache_hits if np_client else 0,
+                "npclassifier_driver_runs": np_driver.runs if np_driver else 0,
                 "npclassifier_warnings": np_warnings,
                 "classyfire_mirror": (cf_client.config.mirror or None) if cf_client else None,
                 "classyfire_endpoint": (cf_client.config.endpoint or None) if cf_client else None,

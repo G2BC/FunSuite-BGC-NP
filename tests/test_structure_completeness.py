@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import csv
 import json
+import sys
 import types
 from pathlib import Path
 from typing import Any
@@ -40,12 +41,7 @@ from funsuite_bgc_np.consolidation.models import (
     TierAStructurePrediction,
 )
 from funsuite_bgc_np.deeppk import DeepPKClient, DeepPKConfig
-from funsuite_bgc_np.npclassifier import (
-    NPClassifierClient,
-    NPClassifierConfig,
-    NPClassifierError,
-    check_npclassifier_health,
-)
+from funsuite_bgc_np.npclassifier import NPClassifierDriver, check_npclassifier_health
 from funsuite_bgc_np.structure_completeness import (
     TOOLKIT_PIKACHU,
     TOOLKIT_RDKIT,
@@ -388,30 +384,26 @@ class TestBgcMap:
 
 
 class TestServices:
-    def test_npclassifier_classify_many_sends_nothing_for_a_fragment(self, tmp_path: Path) -> None:
-        client = NPClassifierClient(
-            NPClassifierConfig(cache_dir=tmp_path / "np"), transport=_no_request, sleep=lambda _s: None
-        )
-        results, failures = client.classify_many([FRAGMENT, TWO_WILDCARDS])
-        assert results == {} and client.requests_sent == 0 and client.cache_hits == 0
+    def test_npclassifier_classify_many_runs_nothing_for_a_fragment(self) -> None:
+        driver = NPClassifierDriver(python="/not/used")
+        with patch.object(NPClassifierDriver, "_run", side_effect=AssertionError("no driver run")):
+            results, failures = driver.classify_many([FRAGMENT, TWO_WILDCARDS])
+        assert results == {} and driver.runs == 0
         assert [f["smiles"] for f in failures] == [FRAGMENT, TWO_WILDCARDS]
-        assert all(f["withheld"] is True and f["attempts"] == 0 and f["http_status"] is None for f in failures)
-        assert failures[0]["message"] == f"{incomplete_reason(1)}; nothing was sent to NPClassifier"
-        assert not (tmp_path / "np").exists() or not list((tmp_path / "np").rglob("*.json"))
-
-    def test_npclassifier_classify_refuses_with_the_reason(self, tmp_path: Path) -> None:
-        client = NPClassifierClient(
-            NPClassifierConfig(cache_dir=tmp_path / "np"), transport=_no_request, sleep=lambda _s: None
-        )
-        with pytest.raises(NPClassifierError, match="incomplete structure"):
-            client.classify(FRAGMENT)
-        assert client.requests_sent == 0
+        assert all(f["withheld"] is True and "attempts" not in f and "http_status" not in f for f in failures)
+        assert failures[0]["message"] == f"{incomplete_reason(1)}; it was not given to NP-Classifier"
 
     def test_npclassifier_health_needs_rdkit_for_the_check(self) -> None:
-        assert check_npclassifier_health()["packages"] == {"rdkit": True}
-        with patch("funsuite_bgc_np.npclassifier.importlib.util.find_spec", return_value=None):
-            health = check_npclassifier_health()
-        assert health["ready"] is False and health["packages"] == {"rdkit": False}
+        """The wildcard rule counts dummy atoms with RDKit in the calling environment: its absence is a
+        pre-flight failure there, whatever the helper environment holds."""
+        helper = {"tensorflow": True}
+        with patch("funsuite_bgc_np.npclassifier.npclassifier_asset_problems", return_value={"upstream_clone": [], "models": []}), patch(
+            "funsuite_bgc_np.npclassifier.npclassifier_env_python", return_value=Path(sys.executable)
+        ), patch("funsuite_bgc_np.npclassifier.probe_packages", return_value=helper):
+            assert check_npclassifier_health()["packages"]["rdkit (this environment)"] is True
+            with patch("funsuite_bgc_np.npclassifier.importlib.util.find_spec", return_value=None):
+                health = check_npclassifier_health()
+        assert health["ready"] is False and health["packages"]["rdkit (this environment)"] is False
         assert any("rdkit" in error and "nothing is pip-installed" in error for error in health["errors"])
 
     def test_classyfire_classify_many_sends_and_reads_nothing_for_a_fragment(self, tmp_path: Path) -> None:
@@ -495,25 +487,29 @@ class TestServices:
 
 class TestStandaloneCommands:
     """``funsuite npclassifier|classyfire|deeppk --smiles 'OC(=O)C[*]'`` label the fragment WITHHELD
-    and make no request (the transport is the real one, pointed at a port nothing listens on: a request
-    would come back as a connection failure, not as WITHHELD)."""
+    and run or send nothing (the ClassyFire and Deep-PK transports are the real ones, pointed at a port
+    nothing listens on: a request would come back as a connection failure, not as WITHHELD; the
+    NP-Classifier driver run is replaced by one that fails the test if it is started)."""
 
     @pytest.mark.parametrize(
         ("command", "flags"),
         [
-            ("npclassifier", ["--endpoint", "http://127.0.0.1:9"]),
-            ("classyfire", ["--mirror", "http://127.0.0.1:9", "--endpoint", "http://127.0.0.1:9"]),
-            ("deeppk", ["--endpoint", "http://127.0.0.1:9/deeppk"]),
+            ("npclassifier", []),
+            ("classyfire", ["--mirror", "http://127.0.0.1:9", "--endpoint", "http://127.0.0.1:9", "--cache-dir", "CACHE"]),
+            ("deeppk", ["--endpoint", "http://127.0.0.1:9/deeppk", "--cache-dir", "CACHE"]),
         ],
     )
     def test_the_fragment_is_withheld_not_failed(
         self, command: str, flags: list[str], tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         out = tmp_path / f"{command}.json"
-        rc = main(
-            [command, "--smiles", FRAGMENT, *flags, "--cache-dir", str(tmp_path / "cache"), "--output", str(out),
-             "--log-dir", str(tmp_path / "logs")]
-        )
+        flags = [str(tmp_path / "cache") if flag == "CACHE" else flag for flag in flags]
+        with patch("funsuite_bgc_np.cli.ensure_tool_ready"), patch.object(
+            NPClassifierDriver, "_run", side_effect=AssertionError("no driver run")
+        ):
+            rc = main(
+                [command, "--smiles", FRAGMENT, *flags, "--output", str(out), "--log-dir", str(tmp_path / "logs")]
+            )
         assert rc == 1  # nothing was classified: it is not a success
         printed = capsys.readouterr().out
         assert f"[{FRAGMENT}] WITHHELD: incomplete structure" in printed and "FAILED" not in printed

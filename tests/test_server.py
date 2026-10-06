@@ -95,7 +95,7 @@ class TestJobManager:
         assert job.tools["mibig_blast"].name == "MIBiG DIAMOND search (KnownClusterBlast scoring)"
         assert "icsbgc" in job.tools
         assert "bgcmac" in job.tools
-        # NPClassifier (T38) and ClassyFire (T39) are real REST calls and get a card each.
+        # NPClassifier (T38, a local run since T191) and ClassyFire (T39, a REST service) get a card each.
         assert "npclassifier" in job.tools
         assert job.tools["npclassifier"].step == 3
         assert "classyfire" in job.tools

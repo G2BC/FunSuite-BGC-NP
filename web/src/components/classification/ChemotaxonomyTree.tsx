@@ -82,7 +82,7 @@ export const ChemotaxonomyTree: React.FC<ChemotaxonomyTreeProps> = ({
               Hierarchical Natural Product Chemotaxonomy
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              NPClassifier (GNPS2 REST) and ClassyFire ChemOnt (REST) ontologies of the predicted SMILES
+              NPClassifier (upstream, run locally) and ClassyFire ChemOnt (REST) ontologies of the predicted SMILES
             </p>
           </div>
         </div>
@@ -184,7 +184,7 @@ export const ChemotaxonomyTree: React.FC<ChemotaxonomyTreeProps> = ({
                 )}
               </div>
             ) : (
-              <div className="text-xs text-slate-600 dark:text-slate-400 italic">No NPClassifier ontology: the BGC has no predicted SMILES, the service was skipped, or it failed.</div>
+              <div className="text-xs text-slate-600 dark:text-slate-400 italic">No NPClassifier ontology: the BGC has no predicted SMILES, NP-Classifier was skipped, or it failed on this SMILES.</div>
             )}
           </div>
         </div>

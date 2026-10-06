@@ -1973,7 +1973,7 @@ describe('a SMILES with a wildcard atom is a partial structure: flagged, kept, n
 
   it('documents the flag where the tool cards and the help text say what is sent to a service', () => {
     const about = read('pages/AboutPipelinePage.tsx');
-    assert.match(about, /A partial structure \(a SMILES with a wildcard atom for an unassigned module\) is never sent: the fields stay null/);
+    assert.match(about, /A partial structure \(a SMILES with a wildcard atom for an unassigned module\) is never classified: the fields stay null/);
     assert.match(about, /A partial structure \(a wildcard atom\) is never sent, even when Deep-PK is requested/);
     assert.match(read('pages/HelpPage.tsx'), /is shown as a partial fragment and is not scored, classified or sent to any service/);
   });
@@ -2267,7 +2267,7 @@ describe('The progress page shows the server\'s cards, artifacts and times; the 
   it('describes a stage by what the job runs, from the server\'s list', () => {
     const tools = [
       { id: 'bgcmac', name: 'BGC-MAC (Biosynthetic Ensemble)', step: 3, stageName: 's', status: 'pending' },
-      { id: 'npclassifier', name: 'NPClassifier (GNPS2 REST service)', step: 3, stageName: 's', status: 'pending' },
+      { id: 'npclassifier', name: 'NPClassifier (upstream, local)', step: 3, stageName: 's', status: 'pending' },
       { id: 'classyfire', name: 'ClassyFire (ChemOnt REST service)', step: 3, stageName: 's', status: 'pending' },
       { id: 'chamois', name: 'CHAMOIS (ChemOnt classes from the BGC genes, local; optional)', step: 3, stageName: 's', status: 'pending', optIn: true },
       { id: 'pikachu', name: 'PIKAChU (molecular weight from SMILES)', step: 4, stageName: 's', status: 'pending' },

@@ -1,0 +1,936 @@
+{
+ "description": "What https://npclassifier.gnps2.org/classify?smiles=<SMILES> answered for each of these SMILES on 2026-10-06 (the REST client of origin/main 5f18d65, one request per second): upstream's own four fields, nothing added. The answers are the oracle of tests/test_npclassifier_real.py, which asks the local models (T191) the same questions. The data of NP-Classifier are CC0 (upstream README).",
+ "service": "https://npclassifier.gnps2.org",
+ "retrieved": "2026-10-06",
+ "answers": [
+  {
+   "smiles": "CC1(C)SC2C(NC(=O)Cc3ccccc3)C(=O)N2C1C(O)=O",
+   "pathway_results": [
+    "Amino acids and Peptides"
+   ],
+   "superclass_results": [
+    "β-lactams"
+   ],
+   "class_results": [
+    "Penicillins"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "Cn1cnc2c1c(=O)n(C)c(=O)n2C",
+   "pathway_results": [
+    "Alkaloids"
+   ],
+   "superclass_results": [
+    "Pseudoalkaloids"
+   ],
+   "class_results": [
+    "Purine alkaloids"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "CN1CCC23C4C1CC5=C2C(=C(C=C5)O)OC3C(C=C4)O",
+   "pathway_results": [
+    "Alkaloids"
+   ],
+   "superclass_results": [
+    "Tyrosine alkaloids"
+   ],
+   "class_results": [
+    "Isoquinoline alkaloids",
+    "Morphinan alkaloids"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "O=c1c(O)c(-c2ccc(O)c(O)c2)oc2cc(O)cc(O)c12",
+   "pathway_results": [
+    "Shikimates and Phenylpropanoids"
+   ],
+   "superclass_results": [
+    "Flavonoids"
+   ],
+   "class_results": [
+    "Flavonols"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "CCC(C)C(=O)OC1CC(C)C=C2C=CC(C)C(CCC3CC(O)CC(=O)O3)C12",
+   "pathway_results": [
+    "Polyketides"
+   ],
+   "superclass_results": [
+    "Cyclic polyketides"
+   ],
+   "class_results": [
+    "Monacolins and Monacolin derivatives"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "CC1CCC2C(C)C(=O)OC3OC4(C)CCC1C32OO4",
+   "pathway_results": [
+    "Terpenoids"
+   ],
+   "superclass_results": [
+    "Sesquiterpenoids"
+   ],
+   "class_results": [
+    "Arteminisin"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "CCC1C(C(C(C(=O)C(CC(C(C(C(C(C(=O)O1)C)OC2CC(C(C(O2)C)O)(C)OC)C)OC3C(C(CC(O3)C)N(C)C)O)(C)O)C)C)O)(C)O",
+   "pathway_results": [
+    "Polyketides"
+   ],
+   "superclass_results": [
+    "Macrolides"
+   ],
+   "class_results": [
+    "Erythromycins"
+   ],
+   "isglycoside": true
+  },
+  {
+   "smiles": "CC(C)CCCC(C)C1CCC2C1(CCC3C2CC=C4C3(CCC(C4)O)C)C",
+   "pathway_results": [
+    "Terpenoids"
+   ],
+   "superclass_results": [
+    "Steroids"
+   ],
+   "class_results": [
+    "Cholestane steroids"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "Oc1ccc(C=Cc2cc(O)cc(O)c2)cc1",
+   "pathway_results": [
+    "Shikimates and Phenylpropanoids"
+   ],
+   "superclass_results": [
+    "Stilbenoids"
+   ],
+   "class_results": [
+    "Monomeric stilbenes"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "COc1cc(C=CC(=O)CC(=O)C=Cc2ccc(O)c(OC)c2)ccc1O",
+   "pathway_results": [
+    "Shikimates and Phenylpropanoids"
+   ],
+   "superclass_results": [
+    "Diarylheptanoids"
+   ],
+   "class_results": [
+    "Linear diarylheptanoids"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "CN1CCCC1c1cccnc1",
+   "pathway_results": [
+    "Alkaloids"
+   ],
+   "superclass_results": [
+    "Nicotinic acid alkaloids"
+   ],
+   "class_results": [
+    "Pyridine alkaloids"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "CC(C)C1CCC(C)CC1O",
+   "pathway_results": [
+    "Terpenoids"
+   ],
+   "superclass_results": [
+    "Monoterpenoids"
+   ],
+   "class_results": [
+    "Menthane monoterpenoids",
+    "Monocyclic monoterpenoids"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "CC1=CCC(CC1)C(C)=C",
+   "pathway_results": [
+    "Terpenoids"
+   ],
+   "superclass_results": [
+    "Monoterpenoids"
+   ],
+   "class_results": [
+    "Menthane monoterpenoids",
+    "Monocyclic monoterpenoids"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "CC1=C(C(CCC1)(C)C)C=CC(=CC=CC(=CC=CC=C(C)C=CC=C(C)C=CC2=C(CCCC2(C)C)C)C)C",
+   "pathway_results": [
+    "Terpenoids"
+   ],
+   "superclass_results": [
+    "Carotenoids (C40)"
+   ],
+   "class_results": [
+    "Carotenoids (C40, β-β)"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "Oc1ccc(cc1)-c1coc2cc(O)cc(O)c2c1=O",
+   "pathway_results": [
+    "Shikimates and Phenylpropanoids"
+   ],
+   "superclass_results": [
+    "Isoflavonoids"
+   ],
+   "class_results": [
+    "Isoflavones"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "NC(Cc1c[nH]c2ccccc12)C(O)=O",
+   "pathway_results": [
+    "Amino acids and Peptides",
+    "Shikimates and Phenylpropanoids"
+   ],
+   "superclass_results": [
+    "Small peptides"
+   ],
+   "class_results": [
+    "Aminoacids"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "O=C1NC(Cc2ccccc2)C(=O)N2CCCC12",
+   "pathway_results": [
+    "Amino acids and Peptides"
+   ],
+   "superclass_results": [
+    "Small peptides"
+   ],
+   "class_results": [
+    "Dipeptides"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "COc1cc2OC3OC=CC3c2c2oc(=O)c3c(c12)CCC3=O",
+   "pathway_results": [
+    "Polyketides",
+    "Shikimates and Phenylpropanoids"
+   ],
+   "superclass_results": [
+    "Chromanes",
+    "Coumarins"
+   ],
+   "class_results": [
+    "Aflatoxins",
+    "Simple coumarins"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "COC1=CC(=O)CC(C)C12Oc1c(Cl)c(OC)cc(OC)c1C2=O",
+   "pathway_results": [
+    "Polyketides"
+   ],
+   "superclass_results": [
+    "Aromatic polyketides"
+   ],
+   "class_results": [
+    "Griseofulvins"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "Cc1cc(O)c2c(c1)C(=O)c1cc(O)cc(O)c1C2=O",
+   "pathway_results": [
+    "Polyketides"
+   ],
+   "superclass_results": [
+    "Polycyclic aromatic polyketides"
+   ],
+   "class_results": [
+    "Anthraquinones and anthrones"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "N#CC(OC1OC(COC2OC(CO)C(O)C(O)C2O)C(O)C(O)C1O)c1ccccc1",
+   "pathway_results": [
+    "Amino acids and Peptides"
+   ],
+   "superclass_results": [
+    "Amino acid glycosides"
+   ],
+   "class_results": [
+    "Cyanogenic glycosides"
+   ],
+   "isglycoside": true
+  },
+  {
+   "smiles": "Oc1ccc(OC2OC(CO)C(O)C(O)C2O)cc1",
+   "pathway_results": [
+    "Shikimates and Phenylpropanoids"
+   ],
+   "superclass_results": [],
+   "class_results": [],
+   "isglycoside": true
+  },
+  {
+   "smiles": "CC1OC(OCC2OC(Oc3c(-c4ccc(O)c(O)c4)oc4cc(O)cc(O)c4c3=O)C(O)C(O)C2O)C(O)C(O)C1O",
+   "pathway_results": [
+    "Shikimates and Phenylpropanoids"
+   ],
+   "superclass_results": [
+    "Flavonoids"
+   ],
+   "class_results": [
+    "Flavonols"
+   ],
+   "isglycoside": true
+  },
+  {
+   "smiles": "OCc1ccccc1OC1OC(CO)C(O)C(O)C1O",
+   "pathway_results": [
+    "Shikimates and Phenylpropanoids"
+   ],
+   "superclass_results": [
+    "Phenolic acids (C6-C1)"
+   ],
+   "class_results": [
+    "Simple phenolic acids"
+   ],
+   "isglycoside": true
+  },
+  {
+   "smiles": "CC(C)Cc1ccc(cc1)C(C)C(O)=O",
+   "pathway_results": [],
+   "superclass_results": [],
+   "class_results": [],
+   "isglycoside": false
+  },
+  {
+   "smiles": "CC(N)C(=O)NC(Cc1ccccc1)C(O)=O",
+   "pathway_results": [
+    "Amino acids and Peptides"
+   ],
+   "superclass_results": [
+    "Small peptides"
+   ],
+   "class_results": [
+    "Dipeptides"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "NCC(=O)NCC(=O)NCC(O)=O",
+   "pathway_results": [
+    "Amino acids and Peptides"
+   ],
+   "superclass_results": [
+    "Small peptides"
+   ],
+   "class_results": [
+    "Tripeptides"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "CC1NC(=O)C(C)NC1=O",
+   "pathway_results": [
+    "Amino acids and Peptides"
+   ],
+   "superclass_results": [
+    "Peptide alkaloids"
+   ],
+   "class_results": [
+    "Simple diketopiperazine alkaloids"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "CC(C)CC1NC(=O)C2CCCN2C1=O",
+   "pathway_results": [
+    "Amino acids and Peptides"
+   ],
+   "superclass_results": [
+    "Small peptides"
+   ],
+   "class_results": [
+    "Dipeptides"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "O=C1NC(Cc2ccccc2)C(=O)NC1Cc1ccccc1",
+   "pathway_results": [
+    "Alkaloids",
+    "Amino acids and Peptides"
+   ],
+   "superclass_results": [
+    "Peptide alkaloids",
+    "Small peptides"
+   ],
+   "class_results": [
+    "Dipeptides",
+    "Simple diketopiperazine alkaloids"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "CCCCCCCCCCCCCCCC(O)=O",
+   "pathway_results": [
+    "Fatty acids"
+   ],
+   "superclass_results": [
+    "Fatty Acids and Conjugates"
+   ],
+   "class_results": [
+    "Branched fatty acids",
+    "Unsaturated fatty acids"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "CCCCCCCCC=CCCCCCCCC(O)=O",
+   "pathway_results": [
+    "Fatty acids"
+   ],
+   "superclass_results": [
+    "Fatty Acids and Conjugates"
+   ],
+   "class_results": [
+    "Unsaturated fatty acids"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "Cc1cccc(O)c1C(O)=O",
+   "pathway_results": [
+    "Shikimates and Phenylpropanoids"
+   ],
+   "superclass_results": [
+    "Phenolic acids (C6-C1)"
+   ],
+   "class_results": [
+    "Simple phenolic acids"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "Cc1cc(O)cc(O)c1C(O)=O",
+   "pathway_results": [
+    "Shikimates and Phenylpropanoids"
+   ],
+   "superclass_results": [
+    "Phenolic acids (C6-C1)"
+   ],
+   "class_results": [
+    "Simple phenolic acids"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "CC(C)=CCCC(C)=CCCC(C)=CCO",
+   "pathway_results": [
+    "Terpenoids"
+   ],
+   "superclass_results": [
+    "Sesquiterpenoids",
+    "Monoterpenoids"
+   ],
+   "class_results": [
+    "Acyclic monoterpenoids",
+    "Farnesane sesquiterpenoids"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "CC(C)=CCCC(C)=CCCC=C(C)CCC=C(C)CCC=C(C)C",
+   "pathway_results": [
+    "Terpenoids"
+   ],
+   "superclass_results": [
+    "Triterpenoids"
+   ],
+   "class_results": [
+    "Acyclic triterpenoids"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "CC1(C)C2CCC1(C)C(=O)C2",
+   "pathway_results": [
+    "Terpenoids"
+   ],
+   "superclass_results": [
+    "Monoterpenoids"
+   ],
+   "class_results": [
+    "Camphane monoterpenoids"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "CC(C)=CCCC(C)(O)C=C",
+   "pathway_results": [
+    "Terpenoids"
+   ],
+   "superclass_results": [
+    "Monoterpenoids"
+   ],
+   "class_results": [
+    "Acyclic monoterpenoids"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "CC(C)=CCCC(C)=CCO",
+   "pathway_results": [
+    "Terpenoids"
+   ],
+   "superclass_results": [
+    "Monoterpenoids"
+   ],
+   "class_results": [
+    "Acyclic monoterpenoids"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "COc1ccc2cc3[n+](cc2c1OC)CCc1cc2OCOc2cc1-3",
+   "pathway_results": [
+    "Alkaloids"
+   ],
+   "superclass_results": [
+    "Tyrosine alkaloids"
+   ],
+   "class_results": [
+    "Isoquinoline alkaloids",
+    "Protoberberine alkaloids"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "COc1ccc2nccc(C(O)C3CC4CCN3CC4C=C)c2c1",
+   "pathway_results": [
+    "Alkaloids"
+   ],
+   "superclass_results": [
+    "Tryptophan alkaloids"
+   ],
+   "class_results": [],
+   "isglycoside": false
+  },
+  {
+   "smiles": "CN1C2CCC1CC(C2)OC(=O)C(CO)c1ccccc1",
+   "pathway_results": [
+    "Alkaloids"
+   ],
+   "superclass_results": [
+    "Ornithine alkaloids"
+   ],
+   "class_results": [
+    "Tropane alkaloids"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "COC(=O)C1C2CCC(CC1OC(=O)c1ccccc1)N2C",
+   "pathway_results": [
+    "Alkaloids"
+   ],
+   "superclass_results": [
+    "Ornithine alkaloids"
+   ],
+   "class_results": [
+    "Tropane alkaloids"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "COc1cc(C=CC(O)=O)ccc1O",
+   "pathway_results": [
+    "Shikimates and Phenylpropanoids"
+   ],
+   "superclass_results": [
+    "Phenylpropanoids (C6-C3)"
+   ],
+   "class_results": [
+    "Cinnamic acids and derivatives"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "OC(=O)C=Cc1ccc(O)c(O)c1",
+   "pathway_results": [
+    "Shikimates and Phenylpropanoids"
+   ],
+   "superclass_results": [
+    "Phenylpropanoids (C6-C3)"
+   ],
+   "class_results": [
+    "Cinnamic acids and derivatives"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "Oc1ccc(cc1)C1CC(=O)c2c(O)cc(O)cc2O1",
+   "pathway_results": [
+    "Shikimates and Phenylpropanoids"
+   ],
+   "superclass_results": [
+    "Flavonoids"
+   ],
+   "class_results": [
+    "Flavanones"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "Oc1cc(O)c2CC(O)C(Oc2c1)c1ccc(O)c(O)c1",
+   "pathway_results": [
+    "Shikimates and Phenylpropanoids"
+   ],
+   "superclass_results": [
+    "Flavonoids"
+   ],
+   "class_results": [
+    "Flavan-3-ols"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "O=C1C=C2C(O)OCC=C2O1",
+   "pathway_results": [
+    "Polyketides"
+   ],
+   "superclass_results": [
+    "Miscellaneous polyketides"
+   ],
+   "class_results": [
+    "Miscellaneous polyketides"
+   ],
+   "isglycoside": true
+  },
+  {
+   "smiles": "CC1Cc2c(Cl)cc(C(=O)NC(Cc3ccccc3)C(O)=O)c(O)c2C(=O)O1",
+   "pathway_results": [
+    "Shikimates and Phenylpropanoids"
+   ],
+   "superclass_results": [
+    "Coumarins"
+   ],
+   "class_results": [
+    "Isocoumarins"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "CC1CCCC(=O)CCCC=Cc2cc(O)cc(O)c2C(=O)O1",
+   "pathway_results": [
+    "Polyketides"
+   ],
+   "superclass_results": [
+    "Macrolides"
+   ],
+   "class_results": [
+    "Zearalenones"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "OCC1=CC(=O)C(O)=CO1",
+   "pathway_results": [
+    "Polyketides"
+   ],
+   "superclass_results": [
+    "Cyclic polyketides"
+   ],
+   "class_results": [
+    "4-pyrone derivatives"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "CCCCc1ccc(C(O)=O)nc1",
+   "pathway_results": [
+    "Alkaloids"
+   ],
+   "superclass_results": [
+    "Nicotinic acid alkaloids"
+   ],
+   "class_results": [
+    "Pyridine alkaloids"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "CC(C)C(C)C=CC(C)C1CCC2C3=CC=C4CC(O)CCC4(C)C3CCC12C",
+   "pathway_results": [
+    "Terpenoids"
+   ],
+   "superclass_results": [
+    "Steroids"
+   ],
+   "class_results": [
+    "Ergostane steroids"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "CC1CCCC=CC2CC(O)CC2C(O)C=CC(=O)O1",
+   "pathway_results": [
+    "Polyketides"
+   ],
+   "superclass_results": [
+    "Macrolides"
+   ],
+   "class_results": [
+    "Macrolide lactones"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "O=CC1CCCN1",
+   "pathway_results": [
+    "Amino acids and Peptides"
+   ],
+   "superclass_results": [],
+   "class_results": [],
+   "isglycoside": false
+  },
+  {
+   "smiles": "CC(C1C(N1)=O)CC",
+   "pathway_results": [
+    "Amino acids and Peptides"
+   ],
+   "superclass_results": [
+    "Peptide alkaloids"
+   ],
+   "class_results": [
+    "Simple diketopiperazine alkaloids"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "O=C(N4)C(NC(=O)C(NC(=O)C4CO)Cc(c[nH]3)c2c3cccc2)Cc1ccccc1",
+   "pathway_results": [
+    "Alkaloids",
+    "Amino acids and Peptides"
+   ],
+   "superclass_results": [
+    "Oligopeptides",
+    "Peptide alkaloids",
+    "Small peptides"
+   ],
+   "class_results": [
+    "Cyclic peptides",
+    "Dipeptides",
+    "Simple diketopiperazine alkaloids"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "CC(NC(=O)C(NC2=O)Cc(c[nH]3)c1c3cccc1)C(NC(C(NC2)=O)C)=O",
+   "pathway_results": [
+    "Amino acids and Peptides"
+   ],
+   "superclass_results": [
+    "Oligopeptides"
+   ],
+   "class_results": [
+    "Cyclic peptides"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "CC12CCC3C(CCC4=CC(=O)CCC34C)C1CCC2O",
+   "pathway_results": [
+    "Terpenoids"
+   ],
+   "superclass_results": [
+    "Steroids"
+   ],
+   "class_results": [
+    "Androstane steroids"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "CC(=O)OC1=CC=CC=C1C(O)=O",
+   "pathway_results": [
+    "Shikimates and Phenylpropanoids"
+   ],
+   "superclass_results": [
+    "Phenolic acids (C6-C1)"
+   ],
+   "class_results": [
+    "Simple phenolic acids"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "OC(=O)CC(O)(CC(O)=O)C(O)=O",
+   "pathway_results": [
+    "Fatty acids"
+   ],
+   "superclass_results": [
+    "Fatty Acids and Conjugates"
+   ],
+   "class_results": [
+    "Hydroxy fatty acids"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "NC(CCCNC(N)=N)C(O)=O",
+   "pathway_results": [
+    "Amino acids and Peptides"
+   ],
+   "superclass_results": [
+    "Small peptides"
+   ],
+   "class_results": [
+    "Aminoacids"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "OC1C(O)C(O)C(O)C(O)C1O",
+   "pathway_results": [
+    "Carbohydrates"
+   ],
+   "superclass_results": [
+    "Polyols"
+   ],
+   "class_results": [
+    "Cyclitols"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "C1=CC=C2C(=C1)C(=CN2)CCN",
+   "pathway_results": [
+    "Alkaloids"
+   ],
+   "superclass_results": [
+    "Tryptophan alkaloids"
+   ],
+   "class_results": [
+    "Simple indole alkaloids"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "CC(C)C1=CC2=CCC3C(C)(CCCC3(C)C(O)=O)C2CC1",
+   "pathway_results": [
+    "Terpenoids"
+   ],
+   "superclass_results": [
+    "Diterpenoids"
+   ],
+   "class_results": [
+    "Abietane diterpenoids"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "CC1=CC(=O)c2c(O)cccc2C1=O",
+   "pathway_results": [
+    "Polyketides"
+   ],
+   "superclass_results": [
+    "Naphthalenes"
+   ],
+   "class_results": [
+    "Naphthalenes and derivatives",
+    "Naphthoquinones"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "CCOC(=O)C=CC1=CC=CC=C1",
+   "pathway_results": [
+    "Shikimates and Phenylpropanoids"
+   ],
+   "superclass_results": [
+    "Phenylpropanoids (C6-C3)"
+   ],
+   "class_results": [
+    "Cinnamic acids and derivatives"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "OC[C@H]1O[C@@H](O[C@H]2[C@H](O)[C@@H](O)[C@H](O)O[C@@H]2CO)[C@H](O)[C@@H](O)[C@@H]1O",
+   "pathway_results": [
+    "Carbohydrates"
+   ],
+   "superclass_results": [
+    "Saccharides"
+   ],
+   "class_results": [
+    "Disaccharides",
+    "Polysaccharides"
+   ],
+   "isglycoside": true
+  },
+  {
+   "smiles": "O=C[C@@H]1CCCN1",
+   "pathway_results": [
+    "Amino acids and Peptides"
+   ],
+   "superclass_results": [],
+   "class_results": [],
+   "isglycoside": false
+  },
+  {
+   "smiles": "C[C@H]([C@H]1C(N1)=O)CC",
+   "pathway_results": [
+    "Amino acids and Peptides"
+   ],
+   "superclass_results": [
+    "Peptide alkaloids"
+   ],
+   "class_results": [
+    "Simple diketopiperazine alkaloids"
+   ],
+   "isglycoside": false
+  },
+  {
+   "smiles": "O=C(N4)[C@@H](NC(=O)[C@H](NC(=O)[C@@H]4CO)Cc(c[nH]3)c2c3cccc2)Cc1ccccc1",
+   "pathway_results": [
+    "Alkaloids",
+    "Amino acids and Peptides"
+   ],
+   "superclass_results": [
+    "Oligopeptides",
+    "Peptide alkaloids",
+    "Small peptides"
+   ],
+   "class_results": [
+    "Cyclic peptides",
+    "Dipeptides",
+    "Simple diketopiperazine alkaloids"
+   ],
+   "isglycoside": false
+  }
+ ]
+}

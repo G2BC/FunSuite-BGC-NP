@@ -1068,7 +1068,7 @@ def test_step3_and_step4_cards_say_a_fragment_was_withheld_and_nothing_was_sent(
     tools = jm.get_job("j").tools
     assert (tools["npclassifier"].status, tools["npclassifier"].log_snippet) == (
         "bypassed",
-        "No whole predicted SMILES to classify: 2 partial structure(s) withheld (wildcard atom, nothing sent)",
+        "No whole predicted SMILES to classify: 2 partial structure(s) withheld (wildcard atom, not classified)",
     )
     assert tools["classyfire"].status == "completed"
     assert tools["classyfire"].log_snippet.endswith(", 1 partial structure(s) withheld (wildcard atom, nothing sent)")
@@ -1696,7 +1696,14 @@ def test_the_recorded_service_settings_are_those_the_cli_builds_without_flags():
 
     commands = _cli_commands()
     classify = commands["classify"].parse_args(["sample"])
-    assert _at(_parameters(), "step3", "npclassifier") == pipeline_runner._settings(cli._npclassifier_config_from_args(classify))
+    # NP-Classifier runs locally (T191): nothing to tune, so the record names the pinned code and the models.
+    from funsuite_bgc_np.npclassifier import NPCLASSIFIER_MODEL_RECORD, NPCLASSIFIER_MODELS, NPCLASSIFIER_PINNED_SHA
+
+    assert _at(_parameters(), "step3", "npclassifier") == {
+        "upstream_commit": NPCLASSIFIER_PINNED_SHA,
+        "model_record": NPCLASSIFIER_MODEL_RECORD,
+        "models": sorted(NPCLASSIFIER_MODELS),
+    }
     assert _at(_parameters(), "step3", "classyfire") == pipeline_runner._settings(cli._classyfire_config_from_args(classify))
     bioactivity = commands["bioactivity"].parse_args(["sample", "--deeppk"])
     asked = _at(_parameters(deeppk=True), "step4", "deeppk")

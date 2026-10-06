@@ -84,12 +84,9 @@ from .maspr import (
 )
 from .mining import discover_bgcs, prepare_antismash
 from .npclassifier import (
-    DEFAULT_ENDPOINT as NPCLASSIFIER_DEFAULT_ENDPOINT,
-)
-from .npclassifier import (
-    NPClassifierClient,
-    NPClassifierConfig,
-    check_npclassifier_health,
+    RETIRED_REST_MESSAGE,
+    NPClassifierDriver,
+    bootstrap_npclassifier,
     run_npclassifier,
     smiles_from_input,
 )
@@ -398,72 +395,45 @@ def _add_consolidation_search_args(parser: argparse.ArgumentParser) -> None:
     )
 
 
+#: The five settings of the REST call NP-Classifier no longer makes (T191): ``(dest suffix, option
+#: suffix)``. They are declared hidden, only so that an old command line fails loudly naming the new
+#: behaviour (:data:`~funsuite_bgc_np.npclassifier.RETIRED_REST_MESSAGE`), never read as an alias.
+_NPCLASSIFIER_RETIRED_OPTIONS: tuple[tuple[str, str], ...] = (
+    ("endpoint", "endpoint"),
+    ("timeout", "timeout"),
+    ("retries", "retries"),
+    ("rate", "rate"),
+    ("cache_dir", "cache-dir"),
+)
+
+
 def _add_npclassifier_options(parser: argparse.ArgumentParser, prefix: str) -> None:
-    """NPClassifier REST options of ``funsuite classify`` (``--npclassifier-*``) and ``funsuite npclassifier`` (``--*``)."""
-    group = parser.add_argument_group(
-        "NPClassifier REST service (Kim et al. 2021; default: the public GNPS2 deployment)"
-    )
-    group.add_argument(
-        f"{prefix}endpoint",
-        dest="npclassifier_endpoint",
-        default=None,
-        help=f"Service base URL (default {NPCLASSIFIER_DEFAULT_ENDPOINT}); point it at a self-hosted "
-        "mwang87/NP-Classifier on an air-gapped host.",
-    )
-    group.add_argument(
-        f"{prefix}timeout",
-        dest="npclassifier_timeout",
-        type=float,
-        default=None,
-        help="Per-request timeout in seconds (default 30).",
-    )
-    group.add_argument(
-        f"{prefix}retries",
-        dest="npclassifier_retries",
-        type=int,
-        default=None,
-        help="Total attempts per SMILES before it is reported as failed (default 3).",
-    )
-    group.add_argument(
-        f"{prefix}rate",
-        dest="npclassifier_rate",
-        type=float,
-        default=None,
-        help="Maximum requests per second (default 1; 0 = no spacing). GNPS publishes no limit; "
-        "this is FunSuite's own spacing.",
-    )
-    group.add_argument(
-        f"{prefix}cache-dir",
-        dest="npclassifier_cache_dir",
-        default=None,
-        help="On-disk cache of service answers (default ~/.funsuite/npclassifier/cache): a SMILES is "
-        "sent once across samples and runs.",
-    )
+    """The retired REST options of ``funsuite classify`` (``--npclassifier-*``) and ``funsuite npclassifier`` (``--*``).
 
-
-def _npclassifier_config_from_args(args: argparse.Namespace) -> NPClassifierConfig:
-    """``NPClassifierConfig`` from the ``_add_npclassifier_options`` flags (unset flags keep the defaults)."""
-    return NPClassifierConfig.from_mapping(
-        {
-            "endpoint": getattr(args, "npclassifier_endpoint", None),
-            "timeout_s": getattr(args, "npclassifier_timeout", None),
-            "max_retries": getattr(args, "npclassifier_retries", None),
-            "requests_per_second": getattr(args, "npclassifier_rate", None),
-            "cache_dir": getattr(args, "npclassifier_cache_dir", None),
-        }
-    )
-
-
-def _ensure_npclassifier_ready(config: NPClassifierConfig) -> None:
-    """Pre-flight of the NPClassifier REST adapter with the settings actually given (no network)."""
-    health = check_npclassifier_health(config)
-    if not health["ready"]:
-        errors_str = "\n  - ".join(health["errors"])
-        raise RuntimeError(
-            f"Tool 'npclassifier' failed pre-flight verification:\n  - {errors_str}\n\n"
-            "Fix the --npclassifier-* flags (or the npclassifier: section of config/config.yaml), "
-            "or pass --skip-npclassifier to make no request."
+    NP-Classifier runs locally since T191 (``funsuite-npclassifier``, ``FUNSUITE_NPCLASSIFIER_ENV``),
+    so it has no endpoint, timeout, retries, request rate or answer cache: the old flags stay hidden
+    and are refused by :func:`_refuse_retired_npclassifier_options`.
+    """
+    for key, option in _NPCLASSIFIER_RETIRED_OPTIONS:
+        parser.add_argument(
+            f"{prefix}{option}",
+            dest=f"npclassifier_retired_{key}",
+            default=None,
+            help=argparse.SUPPRESS,
         )
+
+
+def _refuse_retired_npclassifier_options(
+    parser: argparse.ArgumentParser, args: argparse.Namespace, prefix: str
+) -> None:
+    """``parser.error`` naming every retired NP-Classifier option the command line carries (T191)."""
+    given = [
+        f"{prefix}{option}"
+        for key, option in _NPCLASSIFIER_RETIRED_OPTIONS
+        if getattr(args, f"npclassifier_retired_{key}", None) is not None
+    ]
+    if given:
+        parser.error(RETIRED_REST_MESSAGE.format(setting=", ".join(given)))
 
 
 def _add_deeppk_options(parser: argparse.ArgumentParser, prefix: str) -> None:
@@ -1631,11 +1601,17 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_log_dir_option(bootstrap_maspr_parser, LOGS_IN_CWD)
 
+    bootstrap_npclassifier_parser = subparsers.add_parser(
+        "bootstrap-npclassifier",
+        help="Clone NP-Classifier at its pinned commit into third_party/npclassifier and download its three Keras models from Zenodo (installation only).",
+    )
+    _add_log_dir_option(bootstrap_npclassifier_parser, LOGS_IN_CWD)
+
     # Step 3: Chemical Classification
     classify_parser = subparsers.add_parser(
         "classify",
         aliases=["classify-chemical", "step3"],
-        help="Step 3: Chemical Classification — BGC-MAC biosynthetic class ensemble, NPClassifier pathway/superclass/class (GNPS2 REST service) and ClassyFire ChemOnt kingdom/superclass/class/subclass (REST service, RDKit InChIKey) of the predicted SMILES, MIBiG-hit chemical class and a FunSuite rule-based class label per BGC, plus, only with --chamois, the CHAMOIS ChemOnt classes predicted from the genes of each region (opt-in; upstream chamois predict, run locally).",
+        help="Step 3: Chemical Classification — BGC-MAC biosynthetic class ensemble, NPClassifier pathway/superclass/class (upstream NP-Classifier, run locally in funsuite-npclassifier) and ClassyFire ChemOnt kingdom/superclass/class/subclass (REST service, RDKit InChIKey) of the predicted SMILES, MIBiG-hit chemical class and a FunSuite rule-based class label per BGC, plus, only with --chamois, the CHAMOIS ChemOnt classes predicted from the genes of each region (opt-in; upstream chamois predict, run locally).",
     )
     classify_parser.add_argument(
         "sample_dir_or_json",
@@ -1673,7 +1649,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--skip-npclassifier",
         action="store_true",
         default=False,
-        help="Make no NPClassifier request (offline hosts); the npclassifier_* fields stay null.",
+        help="Do not run NP-Classifier; the npclassifier_* fields stay null.",
     )
     _add_npclassifier_options(classify_parser, prefix="--npclassifier-")
     classify_parser.add_argument(
@@ -2016,8 +1992,9 @@ def build_parser() -> argparse.ArgumentParser:
     # NPClassifier Standalone Command (T38)
     np_parser = subparsers.add_parser(
         "npclassifier",
-        help="NPClassifier: natural-product pathway/superclass/class of SMILES from the GNPS2 REST "
-        "service (Kim et al. 2021), one request per unique SMILES, cached on disk.",
+        help="NPClassifier: natural-product pathway/superclass/class of SMILES with upstream "
+        "NP-Classifier (Kim et al. 2021), run locally in the funsuite-npclassifier environment "
+        "(one driver process, models loaded once; no service, no network).",
     )
     np_parser.add_argument(
         "--smiles",
@@ -2238,13 +2215,14 @@ def build_parser() -> argparse.ArgumentParser:
         (bigscape_parser, "bigscape", "BiG-SCAPE"),
         (mibig_parser, "mibig_blast", "the DIAMOND search"),
         (structure_parser, "step2", "the BGC-MAP runs of Step 2 and, with --engine maspr, its MASPR driver runs"),
-        (classify_parser, "step3", "the BGC-MAC run and the CHAMOIS run of Step 3 (each)"),
+        (classify_parser, "step3", "the BGC-MAC, CHAMOIS and NP-Classifier runs of Step 3 (each)"),
         (bioactivity_parser, "step4", "the ADMET-AI run of Step 4"),
         (mac_parser, "bgc_mac_map", "BGC-MAC"),
         (map_parser, "bgc_mac_map", "BGC-MAP"),
         (admet_parser, "admet_ai", "admet_predict"),
         (chamois_parser, "chamois", "chamois predict"),
         (maspr_parser, "maspr", "the MASPR driver runs (at most two)"),
+        (np_parser, "npclassifier", "the NP-Classifier driver run"),
     ):
         _add_timeout_option(command_parser, key, what)
 
@@ -2257,12 +2235,13 @@ def build_parser() -> argparse.ArgumentParser:
             structure_parser,
             "for the BGC-MAP driver's and the MASPR driver's torch pools (RAIChU and Stachelhaus-NN are single-threaded Python)",
         ),
-        (classify_parser, "for the BGC-MAC driver's torch pools and CHAMOIS --jobs"),
+        (classify_parser, "for the BGC-MAC driver's torch pools, the NP-Classifier driver's TensorFlow pools and CHAMOIS --jobs"),
         (bioactivity_parser, "for ADMET-AI's torch/OpenMP pools (--num-workers is data-loader processes, not this)"),
         (mac_parser, "for the BGC-MAC driver's torch pools"),
         (map_parser, "for the BGC-MAP driver's torch pools"),
         (admet_parser, "for ADMET-AI's torch/OpenMP pools (--num-workers is data-loader processes, not this)"),
         (maspr_parser, "for the MASPR driver's torch pools"),
+        (np_parser, "for the NP-Classifier driver's TensorFlow pools"),
     ):
         _add_cpus_option(command_parser, what)
 
@@ -3074,15 +3053,16 @@ def main(argv: list[str] | None = None) -> int:
         skip_npclassifier = getattr(args, "skip_npclassifier", False)
         skip_classyfire = getattr(args, "skip_classyfire", False)
         chamois = bool(getattr(args, "chamois", False))
+        _refuse_retired_npclassifier_options(parser, args, "--npclassifier-")
         try:
-            np_config = _npclassifier_config_from_args(args)
             cf_config = _classyfire_config_from_args(args)
         except ValueError as exc:
             parser.error(str(exc))
-        # Pre-flight: BGC-MAC assets, the NPClassifier / ClassyFire settings and, only with
-        # --chamois (opt-in, T101), CHAMOIS (FUNSUITE_CHAMOIS_ENV) are verified before any work
-        # starts (no downloads at runtime). The REST adapters are checked with the flags given
-        # here rather than with the package defaults.
+        # Pre-flight: BGC-MAC assets, NP-Classifier (clone, models, helper environment), the
+        # ClassyFire settings and, only with --chamois (opt-in, T101), CHAMOIS
+        # (FUNSUITE_CHAMOIS_ENV) are verified before any work starts (no downloads at runtime).
+        # The ClassyFire REST adapter is checked with the flags given here rather than with the
+        # package defaults.
         for tool in required_tools_for_step(
             3,
             skip_bgc_mac=skip_bgc_mac,
@@ -3090,9 +3070,7 @@ def main(argv: list[str] | None = None) -> int:
             skip_classyfire=skip_classyfire,
             chamois=chamois,
         ):
-            if tool == "npclassifier":
-                _ensure_npclassifier_ready(np_config)
-            elif tool == "classyfire":
+            if tool == "classyfire":
                 _ensure_classyfire_ready(cf_config)
             else:
                 ensure_tool_ready(tool, reporter=reporter, auto_download=False)
@@ -3120,7 +3098,6 @@ def main(argv: list[str] | None = None) -> int:
             log_file=log,
             skip_bgc_mac=skip_bgc_mac,
             skip_npclassifier=skip_npclassifier,
-            npclassifier_client=None if skip_npclassifier else NPClassifierClient(np_config),
             skip_classyfire=skip_classyfire,
             classyfire_client=None if skip_classyfire else ClassyFireClient(cf_config),
             chamois=chamois,
@@ -3530,6 +3507,7 @@ def main(argv: list[str] | None = None) -> int:
             return 1
 
     elif args.command == "npclassifier":
+        _refuse_retired_npclassifier_options(parser, args, "--")
         smiles_list: list[str] = []
         if getattr(args, "smiles", None):
             smiles_list = [args.smiles.strip()]
@@ -3543,22 +3521,24 @@ def main(argv: list[str] | None = None) -> int:
                 parser.error(f"Cannot read SMILES from {in_file}: {exc}")
         else:
             parser.error("Either --smiles or --input must be provided for npclassifier.")
-        try:
-            np_config = _npclassifier_config_from_args(args)
-        except ValueError as exc:
-            parser.error(str(exc))
-        _ensure_npclassifier_ready(np_config)
 
         reporter = _reporter(args)
+        ensure_tool_ready("npclassifier", reporter=reporter, auto_download=False)
         reporter.complete_initialization()
-        log = reporter.start_tool(3, 1, 1, "NPClassifier (GNPS2 REST service)")
+        log = reporter.start_tool(3, 1, 1, "NPClassifier (upstream, local driver)")
         reporter.progress(
-            f"Classifying {len(smiles_list)} unique SMILES at {np_config.endpoint} "
-            f"(cache {np_config.cache_dir})...",
+            f"Classifying {len(smiles_list)} unique SMILES with upstream NP-Classifier in the "
+            "funsuite-npclassifier env (one driver process, no service, no network)...",
             log_file=log,
         )
-        client = NPClassifierClient(np_config)
-        payload = run_npclassifier(smiles_list, client)
+        driver = NPClassifierDriver(
+            threads=args.cpus,
+            time_limit=TimeLimit.start(
+                "npclassifier", args.timeout_min, tool="the NP-Classifier driver (funsuite npclassifier)"
+            ),
+            on_line=lambda line: reporter.progress(f"[npclassifier driver] {line}", log_file=log, stdout=False),
+        )
+        payload = run_npclassifier(smiles_list, driver)
 
         out_p = getattr(args, "output", None)
         if out_p:
@@ -3567,12 +3547,11 @@ def main(argv: list[str] | None = None) -> int:
             with open(out_path, "w", encoding="utf-8") as jf:
                 json.dump(payload, jf, indent=2)
             for r in payload["results"]:
-                cached = ", cached" if r["from_cache"] else ""
                 print(
                     f"[{r['smiles']}] pathway: {'; '.join(r['pathway_results']) or 'none'} | "
                     f"superclass: {'; '.join(r['superclass_results']) or 'none'} | "
                     f"class: {'; '.join(r['class_results']) or 'none'} | "
-                    f"glycoside: {r['isglycoside']} ({r['method']}{cached})"
+                    f"glycoside: {r['isglycoside']} ({r['method']})"
                 )
             for f_rec in payload["failures"]:
                 print(f"[{f_rec['smiles']}] {'WITHHELD' if f_rec.get('withheld') else 'FAILED'}: {f_rec['message']}")
@@ -3586,14 +3565,23 @@ def main(argv: list[str] | None = None) -> int:
             3,
             1,
             1,
-            "NPClassifier (GNPS2 REST service)",
+            "NPClassifier (upstream, local driver)",
             details=f"{n_ok} classified, {n_failed - n_withheld} failed, {n_withheld} withheld (wildcard atom), "
-            f"{payload['requests_sent']} request(s), "
-            f"{payload['cache_hits']} cache hit(s)",
+            f"{payload['driver_runs']} driver run(s)",
         )
         reporter.close()
         if smiles_list and n_ok == 0:
             return 1
+
+    elif args.command == "bootstrap-npclassifier":
+        reporter = _reporter(args)
+        reporter.complete_initialization()
+        log = reporter.start_tool(0, 1, 1, "Bootstrap NP-Classifier Assets")
+        reporter.progress("Cloning NP-Classifier at its pinned commit and downloading its three Zenodo models...", log_file=log)
+        bootstrap_npclassifier(reporter=reporter)
+        reporter.progress("NP-Classifier assets verified and ready.", log_file=log)
+        reporter.complete_tool(0, 1, 1, "Bootstrap NP-Classifier Assets")
+        reporter.close()
 
     elif args.command == "deeppk":
         dp_smiles: list[str] = []

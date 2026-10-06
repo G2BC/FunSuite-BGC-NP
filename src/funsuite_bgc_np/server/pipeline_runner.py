@@ -60,7 +60,7 @@ from ..mibig_blast import (
     mibig_summary_paths,
 )
 from ..mining import discover_bgcs
-from ..npclassifier import NPClassifierConfig
+from ..npclassifier import NPCLASSIFIER_MODEL_RECORD, NPCLASSIFIER_MODELS, NPCLASSIFIER_PINNED_SHA
 from ..reporting import PipelineReporter, TimeLimit, ToolTimeoutError, resolve_log_root
 from ..setup_envs import RAICHU_ENV_VAR
 from ..setup_tools import (
@@ -535,11 +535,11 @@ def enrich_consolidated_json(
 def _report_npclassifier_status(
     job_manager: JobManager, job_id: str, meta: dict[str, Any], step3_json: Path | None = None
 ) -> None:
-    """Tool card of the NPClassifier REST call from the Step 3 report metadata (T38).
+    """Tool card of the local NP-Classifier run from the Step 3 report metadata (T38, T191).
 
-    ``bypassed`` when no SMILES was available or the call was skipped, ``failed`` when every
+    ``bypassed`` when no SMILES was available or the run was skipped, ``failed`` when every
     SMILES failed, otherwise ``completed`` with the number of failures shown. The artifact of a
-    card that called the service is the Step 3 report (``step3_json``), whose ``npclassifier_*``
+    card that ran NP-Classifier is the Step 3 report (``step3_json``), whose ``npclassifier_*``
     fields hold the answers and the warnings (T122).
     """
     artifact = str(step3_json) if step3_json else ""
@@ -547,7 +547,7 @@ def _report_npclassifier_status(
     classified = int(meta.get("npclassifier_classified", 0) or 0)
     failed = len(meta.get("npclassifier_warnings", []) or [])
     withheld = int(meta.get("npclassifier_withheld", 0) or 0)
-    held = f", {withheld} partial structure(s) withheld (wildcard atom, nothing sent)" if withheld else ""
+    held = f", {withheld} partial structure(s) withheld (wildcard atom, not classified)" if withheld else ""
     if meta.get("npclassifier_skipped"):
         job_manager.update_tool_status(job_id, "npclassifier", "bypassed", "NPClassifier skipped")
     elif unique == 0:
@@ -557,14 +557,14 @@ def _report_npclassifier_status(
             "bypassed",
             "No predicted SMILES to classify"
             if not withheld
-            else f"No whole predicted SMILES to classify: {withheld} partial structure(s) withheld (wildcard atom, nothing sent)",
+            else f"No whole predicted SMILES to classify: {withheld} partial structure(s) withheld (wildcard atom, not classified)",
         )
     elif classified == 0 and failed:
         job_manager.update_tool_status(
             job_id,
             "npclassifier",
             "failed",
-            f"All {failed} SMILES failed at {meta.get('npclassifier_endpoint')}{held}",
+            f"All {failed} SMILES failed in the local NP-Classifier run (see the report's npclassifier_warnings){held}",
             artifact,
         )
     else:
@@ -572,7 +572,7 @@ def _report_npclassifier_status(
             job_id,
             "npclassifier",
             "completed",
-            f"{classified} BGC(s) classified, {failed} SMILES failed, {meta.get('npclassifier_cache_hits', 0)} cache hit(s){held}",
+            f"{classified} BGC(s) classified, {failed} SMILES failed{held}",
             artifact,
         )
 
@@ -799,7 +799,7 @@ JOB_PARAMETERS_BASIS = (
 
 
 def _settings(config: Any) -> dict[str, Any]:
-    """The fields of a service-settings dataclass (``NPClassifierConfig`` ...) as they are in force,
+    """The fields of a service-settings dataclass (``ClassyFireConfig`` ...) as they are in force,
     without ``cache_dir``: a place on this host, not a setting of the service call."""
     return {f.name: getattr(config, f.name) for f in dataclasses.fields(config) if f.name != "cache_dir"}
 
@@ -823,7 +823,7 @@ def job_parameters(
     Nothing here is a number of its own: a tool's section is a copy of ``TOOL_DEFAULTS[<tool>]``
     (every key it has, so a threshold added there appears here), the other values are the constants
     and settings classes the steps read (``CASSIS_DEFAULT_*``, ``ICSBGC_CASSIS_PARAMETERS``,
-    ``KCB_*``, ``CONSENSUS_TIER_MIN_TOOLS``, ``BIGSCAPE_*_SEED``, ``NPClassifierConfig()`` ...) and the
+    ``KCB_*``, ``CONSENSUS_TIER_MIN_TOOLS``, ``BIGSCAPE_*_SEED``, ``ClassyFireConfig()`` ...) and the
     arguments this runner passes (``starfish_sketch_merge_bp``, the skip switches, ``cpus``). A
     stage the job skips or did not ask for says so and carries no number: none is in force. An
     unusable ``FUNSUITE_BGC_MAC_MAP_ESM_MB`` raises here, naming the variable, before Step 1.
@@ -883,7 +883,13 @@ def job_parameters(
         },
         "step3": {
             "bgc_mac": {"esm_working_set_mb": esm_mb},
-            "npclassifier": _settings(NPClassifierConfig()),
+            # Local run (T191): no setting to tune, so the record names what answers: the pinned
+            # upstream code and the model files of the Zenodo record.
+            "npclassifier": {
+                "upstream_commit": NPCLASSIFIER_PINNED_SHA,
+                "model_record": NPCLASSIFIER_MODEL_RECORD,
+                "models": sorted(NPCLASSIFIER_MODELS),
+            },
             "classyfire": _settings(ClassyFireConfig()),
             "chamois": {"requested": bool(chamois)},
         },
@@ -1721,9 +1727,10 @@ def run_pipeline_worker(
         else:
             job_manager.update_tool_status(job_id, "chamois", "bypassed", CHAMOIS_NOT_REQUESTED)
 
-        # NPClassifier runs on the public GNPS2 endpoint and ClassyFire on the Fiehn mirror plus
-        # the Wishart origin with the package defaults (NPClassifierConfig / ClassyFireConfig);
-        # the web runner exposes no endpoint/cache options yet. Step 3 reads the Step 2 report,
+        # NP-Classifier runs locally (upstream's code and models in funsuite-npclassifier, T191) and
+        # ClassyFire on the Fiehn mirror plus the Wishart origin with the package defaults
+        # (ClassyFireConfig); the web runner exposes no ClassyFire endpoint/cache options yet.
+        # Step 3 reads the Step 2 report,
         # as `funsuite classify` and the Snakemake rule do: the consolidated JSON holds no
         # predicted SMILES until the final enrichment below.
         classifier3 = Step3ChemicalClassifier(cpus=cpus)

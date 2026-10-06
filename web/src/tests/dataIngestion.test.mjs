@@ -941,18 +941,21 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.ok(!/List of Step 1 mining tools contributing predictions/.test(toolsRow));
     assert.match(types, /A tool that ran and predicted nothing is listed/);
 
-    // The per-BGC reasons: the keys Step 3 writes, in the three places, with the same four names.
-    for (const key of ['classyfire_error', 'npclassifier_error', 'classyfire_http_status', 'npclassifier_http_status']) {
+    // The per-BGC reasons: the keys Step 3 writes, in the three places, with the same three names (T191:
+    // NP-Classifier runs locally, so it has no HTTP status; an older report that carries one still loads).
+    for (const key of ['classyfire_error', 'npclassifier_error', 'classyfire_http_status']) {
       assert.ok(models.includes(key), `models.py must name ${key}`);
     }
+    assert.ok(!step3.includes('npclassifier_http_status'), 'Step 3 writes no npclassifier_http_status since T191');
     assert.match(step3, /meta\[f"\{service\}_error"\] = error/);
     assert.match(step3, /meta\[f"\{service\}_http_status"\] = status/);
     assert.match(models, /``metadata\["classyfire_error"\]`` \/ ``metadata\["npclassifier_error"\]`` \(T141\)/);
     assert.match(types, /`metadata\.classyfire_error` \/ `metadata\.npclassifier_error` \(T141\)/);
     const classification = dictionarySection(dictionary, 'ChemicalClassification');
-    for (const key of ['classyfire_error', 'npclassifier_error', 'classyfire_http_status', 'npclassifier_http_status']) {
+    for (const key of ['classyfire_error', 'npclassifier_error', 'classyfire_http_status']) {
       assert.ok(classification.includes(`\`${key}\``), `data dictionary ChemicalClassification must document ${key}`);
     }
+    assert.ok(classification.includes('an older report may still carry `npclassifier_http_status`'), 'the section must say an older report may carry the retired status');
     assert.match(dictionary, /a report written before T141 has none, and loads and renders as before/);
   });
 

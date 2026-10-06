@@ -252,10 +252,10 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
       name: 'NPClassifier',
       step: 'Step 3',
       category: 'Chemical Classification',
-      methodology: 'Deep Neural Network Natural Product Taxonomy (GNPS2 REST service)',
-      role: 'Maps each predicted SMILES onto natural product pathways, superclasses and classes through one REST call per unique SMILES (cached on disk); method upstream:npclassifier@<retrieval date>.',
+      methodology: 'Deep Neural Network Natural Product Taxonomy (upstream NP-Classifier, run locally)',
+      role: 'Maps each predicted SMILES onto natural product pathways, superclasses and classes by calling upstream NP-Classifier\'s own function (its three Keras models, loaded once in a local driver process of the funsuite-npclassifier environment: no service, no network); method upstream:npclassifier@<commit>-zenodo-5068687.',
       status: 'wrapped',
-      statusNote: 'The public GNPS2 service (or a self-hosted NP-Classifier) answers; nothing is computed locally. A BGC without SMILES, a skipped run or a service failure leaves the npclassifier_* fields null (not_computed) with the reason recorded in the report. A partial structure (a SMILES with a wildcard atom for an unassigned module) is never sent: the fields stay null and the record says why.',
+      statusNote: 'Upstream\'s code and models run on this machine (installed by funsuite setup, pinned commit and Zenodo record); FunSuite computes nothing of its own. A BGC without SMILES, a skipped run, a SMILES upstream raises on or a driver failure leaves the npclassifier_* fields null (not_computed) with the reason recorded in the report. A partial structure (a SMILES with a wildcard atom for an unassigned module) is never classified: the fields stay null and the record says why.',
       citation: 'Kim et al. (2021) J. Nat. Prod.',
       doi: '10.1021/acs.jnatprod.1c00399',
     },
@@ -398,7 +398,7 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
                 Directly from BGC sequences: <strong className="text-purple-700 dark:text-purple-300">BGC-MAC</strong> uses a 9-model multi-attention ensemble to evaluate 6 primary biosynthetic classes. The MIBiG-hit class is copied from the Step 1 top hit and a FunSuite string rule adds a coarse class label.
               </p>
               <p>
-                <strong className="text-purple-700 dark:text-purple-300">NPClassifier</strong> classifies each predicted SMILES into natural-product pathway, superclass and class through the GNPS2 REST service (one call per unique SMILES, cached on disk; <code className="font-mono">upstream:npclassifier@&lt;date&gt;</code>). <strong className="text-purple-700 dark:text-purple-300">ClassyFire</strong> classifies the same SMILES into the ChemOnt kingdom, superclass, class and subclass through its REST service (RDKit InChIKey lookup on the Fiehn mirror, then the Wishart origin; <code className="font-mono">upstream:classyfire@2.1</code>), each label with its <code className="font-mono">chemont_id</code>; a structure it does not hold leaves the fields <code className="font-mono">null</code> (<code className="font-mono">not_computed</code>).
+                <strong className="text-purple-700 dark:text-purple-300">NPClassifier</strong> classifies each predicted SMILES into natural-product pathway, superclass and class with upstream NP-Classifier, run locally (its three Keras models in one driver process, no service and no network; <code className="font-mono">upstream:npclassifier@&lt;commit&gt;-zenodo-5068687</code>). <strong className="text-purple-700 dark:text-purple-300">ClassyFire</strong> classifies the same SMILES into the ChemOnt kingdom, superclass, class and subclass through its REST service (RDKit InChIKey lookup on the Fiehn mirror, then the Wishart origin; <code className="font-mono">upstream:classyfire@2.1</code>), each label with its <code className="font-mono">chemont_id</code>; a structure it does not hold leaves the fields <code className="font-mono">null</code> (<code className="font-mono">not_computed</code>).
               </p>
               <p>
                 <strong className="text-purple-700 dark:text-purple-300">CHAMOIS</strong> is optional and off by default: only if you ask for it does the upstream <code className="font-mono">chamois</code> command predict ChemOnt classes from the genes of each BGC region, locally (nothing is sent anywhere). Its classes appear beside ClassyFire&apos;s labels, never merged with them.

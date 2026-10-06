@@ -191,6 +191,7 @@ def test_tool_envs_match_their_specs() -> None:
     assert keys[: len(helpers)] == helpers == [
         "meme",
         "maspr",
+        "npclassifier",
         "starfish_toolkit",
         "chamois",
         "antismash",
@@ -207,6 +208,11 @@ def test_tool_envs_match_their_specs() -> None:
     ]
     assert TOOL_ENVS["meme"].variable_value(Path("/p")) == "/p/bin"
     assert TOOL_ENVS["maspr"].variable_value(Path("/p")) == "/p"
+    # T191: NP-Classifier's helper env carries no funsuite package and is reached through its variable.
+    assert TOOL_ENVS["npclassifier"].variable == "FUNSUITE_NPCLASSIFIER_ENV"
+    assert TOOL_ENVS["npclassifier"].variable_value(Path("/p")) == "/p"
+    assert TOOL_ENVS["npclassifier"].file == "workflow/envs/npclassifier.yaml"
+    assert TOOL_ENVS["npclassifier"].carries_funsuite is False and TOOL_ENVS["npclassifier"].rosetta is False
     assert TOOL_ENVS["antismash"].variable == "FUNSUITE_ANTISMASH_ENV"
     assert TOOL_ENVS["antismash"].variable_value(Path("/p")) == "/p"
     assert TOOL_ENVS["antismash"].file == "workflow/envs/antismash.yaml"
@@ -295,6 +301,7 @@ def test_install_runs_envs_then_assets_then_rule_envs_then_verification(phases) 
     assert stored == {
         "FUNSUITE_MEME_DIR": "/envs/funsuite-meme/bin",
         "FUNSUITE_MASPR_ENV": "/envs/funsuite-maspr",
+        "FUNSUITE_NPCLASSIFIER_ENV": "/envs/funsuite-npclassifier",
         "FUNSUITE_STARFISH_ENV": "/envs/funsuite-starfish-toolkit",
         "FUNSUITE_CHAMOIS_ENV": "/envs/funsuite-chamois",
         "FUNSUITE_ANTISMASH_ENV": "/envs/funsuite-antismash",
@@ -317,6 +324,17 @@ def test_a_subset_creates_only_its_envs_and_rule_envs(phases) -> None:
     assert [t for k, t in calls if k == "env"] == ["meme", "cassis", "icsbgc"]
     assert [t for k, t in calls if k == "install"] == ["cassis", "icsbgc"]
     assert [t for k, t in calls if k == "rule_env"] == ["cassis.yaml", "icsbgc.yaml"]
+
+
+def test_npclassifier_creates_its_helper_env_and_stores_its_variable(phases) -> None:
+    """T191: `funsuite setup --tools npclassifier` builds funsuite-npclassifier (no Rosetta, no funsuite
+    package), installs the clone and the models, pre-builds the Step 3 rule env and stores the variable."""
+    calls, mocks = phases
+    assert setup_all_tools(tools=["npclassifier"]).ok
+    assert [t for k, t in calls if k == "env"] == ["npclassifier"]
+    assert [t for k, t in calls if k == "install"] == ["npclassifier"]
+    assert [t for k, t in calls if k == "rule_env"] == ["bgc_mac_map.yaml"]
+    assert mocks.store.call_args.args[0] == {"FUNSUITE_NPCLASSIFIER_ENV": "/envs/funsuite-npclassifier"}
 
 
 def test_bigscape_creates_its_own_env_and_the_antismash_env_it_requires(phases) -> None:
