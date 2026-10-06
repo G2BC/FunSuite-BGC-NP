@@ -739,8 +739,10 @@ describe('the Stachelhaus-NN matcher has its own stage id (T68)', () => {
   it('keeps no stage called maspr: that id names only the upstream MASPR wrapper', () => {
     assert.doesNotMatch(jobManager, /"id": "maspr"/);
     assert.doesNotMatch(progress, /id: 'maspr'/);
-    // The A-domain table lists each domain's producer; MASPR is only one of them.
-    assert.doesNotMatch(read('components/inspector/ChemicalDiscoveryCockpit.tsx'), /MASPR & Harvester/);
+    // The A-domain table lists each domain's producer; MASPR is only one of them: no component or page names it "MASPR & Harvester".
+    for (const file of getAllFiles(webSrcDir, ['.tsx', '.ts'])) {
+      assert.doesNotMatch(fs.readFileSync(file, 'utf-8'), /MASPR & Harvester/, `${path.relative(webSrcDir, file)} calls the A-domain table "MASPR & Harvester"`);
+    }
   });
 });
 
@@ -1143,10 +1145,8 @@ describe('Deep-PK is opt-in everywhere: launcher box, stage card and Step 4 view
     assert.match(util, /funsuite bioactivity --deeppk/);
   });
 
-  it('puts the card in both Step 4 views and the one-line summary above the Step 4 table', () => {
-    for (const rel of ['pages/VisualizerPage.tsx', 'components/inspector/ChemicalDiscoveryCockpit.tsx']) {
-      assert.match(read(rel), /<DeepPkProfileCard bioactivity=\{[^}]+\} \/>/, `${rel} must render the Deep-PK card`);
-    }
+  it('puts the card in the BGC page and the one-line summary above the Step 4 table', () => {
+    assert.match(read('pages/VisualizerPage.tsx'), /<DeepPkProfileCard bioactivity=\{[^}]+\} \/>/, 'the BGC page must render the Deep-PK card');
     const discovery = read('pages/DiscoveryPage.tsx');
     assert.match(discovery, /<DeepPkSampleSummary records=\{bgcs\.map\(\(b\) => b\.bioactivity_properties\)\} \/>/);
     // The summary says "not requested" when nothing was asked, never "0 profiled".
@@ -1352,10 +1352,8 @@ describe('CHAMOIS is opt-in everywhere: launcher box, stage card and Step 3 view
     assert.match(util, /funsuite classify --chamois/);
   });
 
-  it('puts the card in both Step 3 views and the one-line summary above the Step 3 table', () => {
-    for (const rel of ['pages/VisualizerPage.tsx', 'components/inspector/ChemicalDiscoveryCockpit.tsx']) {
-      assert.match(read(rel), /<ChamoisClassesCard classification=\{[^}]+\} \/>/, `${rel} must render the CHAMOIS card`);
-    }
+  it('puts the card in the BGC page and the one-line summary above the Step 3 table', () => {
+    assert.match(read('pages/VisualizerPage.tsx'), /<ChamoisClassesCard classification=\{[^}]+\} \/>/, 'the BGC page must render the CHAMOIS card');
     // In the visualizer it sits in the Step 3 tab, after (never inside) the ClassyFire tree.
     const visualizer = read('pages/VisualizerPage.tsx');
     const tab = visualizer.slice(visualizer.indexOf("shownTab === 'classification'"));
@@ -1915,9 +1913,7 @@ describe('a SMILES with a wildcard atom is a partial structure: flagged, kept, n
     const scorecard = read('components/structure/BgcMapScorecard.tsx');
     assert.match(scorecard, /BGC-MAP was not run on this structure: \{withheldReason\}/);
     assert.match(scorecard, /'Not Scored'/);
-    for (const rel of ['pages/VisualizerPage.tsx', 'components/inspector/ChemicalDiscoveryCockpit.tsx']) {
-      assert.match(read(rel), /withheldReason=\{withheldReason\([^)]*'bgc_map'\)\}/, `${rel} must hand the scorecard the reason`);
-    }
+    assert.match(read('pages/VisualizerPage.tsx'), /withheldReason=\{withheldReason\([^)]*'bgc_map'\)\}/, 'the BGC page must hand the scorecard the reason');
   });
 
   it('names why ClassyFire and NPClassifier were not asked, instead of the generic empty text', () => {
@@ -6593,11 +6589,11 @@ describe('The Progress page of a finished job fits every width: its actions and 
 describe('The assembly ribbon and the catalytic domain table share one selected domain, and a module with no domain record is not a control (T175)', () => {
   // `VisualizerPage` rendered <AssemblyRibbon monomers domains /> and <CatalyticDomainTable domains /> with no selection props: each
   // module was `role="button"` with a tab stop under the words "Click any module to inspect catalytic specificity", and a click or
-  // Enter did nothing; the selected style was drawn by no page (only the unused ChemicalDiscoveryCockpit wired it).
+  // Enter did nothing; the selected style was drawn by no page (only an unused second copy of the step views wired it; T182
+  // deleted that copy, so the page is the one place that wires the selection).
   const ts = createRequire(import.meta.url)('typescript');
   const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
   const page = read('pages/VisualizerPage.tsx');
-  const cockpit = read('components/inspector/ChemicalDiscoveryCockpit.tsx');
   const ribbon = read('components/structure/AssemblyRibbon.tsx');
   const table = read('components/structure/CatalyticDomainTable.tsx');
 
@@ -6616,8 +6612,8 @@ describe('The assembly ribbon and the catalytic domain table share one selected 
     return found;
   }
 
-  /** What is wrong with how a page or a view hands the one selected domain to the ribbon and to the table. */
-  function wiringFindings(source, label, { resets }) {
+  /** What is wrong with how the page hands the one selected domain to the ribbon and to the table. */
+  function wiringFindings(source, label) {
     const found = [];
     const state = /const \[(\w*DomainId), (set\w*DomainId)\] = useState<string \| null>\(null\);/.exec(source);
     if (!state) return [`${label}: no \`const [selectedDomainId, setSelectedDomainId] = useState<string | null>(null)\`: the two views have no selection of their own`];
@@ -6633,13 +6629,11 @@ describe('The assembly ribbon and the catalytic domain table share one selected 
     if (ribbons[0]?.onSelectDomain && tables[0]?.onSelectDomain && ribbons[0].onSelectDomain !== tables[0].onSelectDomain) {
       found.push(`${label}: the ribbon and the table must select through the same handler (${ribbons[0].onSelectDomain} vs ${tables[0].onSelectDomain})`);
     }
-    if (resets) {
-      if (!new RegExp(`useEffect\\(\\(\\) => \\{\\s*${setId}\\(null\\);\\s*\\}, \\[currentBgc\\?\\.consolidated_id\\]\\);`).test(source)) {
-        found.push(`${label}: ${setId}(null) must run when the BGC changes: useEffect(..., [currentBgc?.consolidated_id])`);
-      }
-      // a reload of #/bgcs/<id> renders once with no dataset: every hook runs before that early return (error #310, T83)
-      if (!(source.indexOf(state[0]) < source.indexOf('if (bgcs.length === 0 && report.sample_id)'))) found.push(`${label}: the selection hooks must come before the early returns`);
+    if (!new RegExp(`useEffect\\(\\(\\) => \\{\\s*${setId}\\(null\\);\\s*\\}, \\[currentBgc\\?\\.consolidated_id\\]\\);`).test(source)) {
+      found.push(`${label}: ${setId}(null) must run when the BGC changes: useEffect(..., [currentBgc?.consolidated_id])`);
     }
+    // a reload of #/bgcs/<id> renders once with no dataset: every hook runs before that early return (error #310, T83)
+    if (!(source.indexOf(state[0]) < source.indexOf('if (bgcs.length === 0 && report.sample_id)'))) found.push(`${label}: the selection hooks must come before the early returns`);
     return found;
   }
 
@@ -6682,10 +6676,8 @@ describe('The assembly ribbon and the catalytic domain table share one selected 
     return found;
   }
 
-  it('shares one selected-domain id between the ribbon and the table in both Step 2 views, and resets it when the BGC changes', () => {
-    assert.deepStrictEqual(wiringFindings(page, 'VisualizerPage', { resets: true }), []);
-    // the Cockpit is not rendered by any page, but four scans still read it as the second Step 2/3/4 view: it must not drift
-    assert.deepStrictEqual(wiringFindings(cockpit, 'ChemicalDiscoveryCockpit', { resets: false }), []);
+  it('shares one selected-domain id between the ribbon and the table on the BGC page, and resets it when the BGC changes', () => {
+    assert.deepStrictEqual(wiringFindings(page, 'VisualizerPage'), []);
   });
 
   it('makes the selection props required, draws a module with no domain record as a plain box, and names what a click does', () => {
@@ -6698,7 +6690,7 @@ describe('The assembly ribbon and the catalytic domain table share one selected 
       assert.ok(source.includes(from), `mutation anchor missing: ${from} (the file no longer has this shape: the test above says why)`);
       return source.replace(from, to);
     };
-    const pageFindings = (source) => wiringFindings(source, 'VisualizerPage', { resets: true });
+    const pageFindings = (source) => wiringFindings(source, 'VisualizerPage');
     // the page
     const RIBBON_PROPS = '                domains={currentBgc.structure_prediction.a_domains || []}\n                selectedDomainId={selectedDomainId}\n                onSelectDomain={selectDomain}\n';
     const TABLE_PROPS = '                domains={currentBgc.structure_prediction.a_domains}\n                selectedDomainId={selectedDomainId}\n                onSelectDomain={selectDomain}\n';
