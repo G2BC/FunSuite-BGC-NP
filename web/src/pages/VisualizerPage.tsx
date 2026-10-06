@@ -13,7 +13,7 @@ import {
   Activity,
 } from 'lucide-react';
 import { useBgcData } from '../context/BgcDataContext';
-import { GeneFeature } from '../types/bgc';
+import { ADomainFeature, GeneFeature } from '../types/bgc';
 import { knownClusterHit } from '../utils/novelty';
 import { OrganismPanel } from '../components/common/OrganismPanel';
 import { NoBgcNotice } from '../components/common/NoBgcNotice';
@@ -76,6 +76,13 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
   // `null` means no tab picked yet: the default below then follows the BGC on screen.
   const [activeTab, setActiveTab] = useState<TabId | null>(null);
   const [selectedGene, setSelectedGene] = useState<GeneFeature | null>(null);
+  // The domain picked in the assembly ribbon or in the catalytic domain table (T175): one id shared by both, so a module and
+  // its row are selected together whichever was clicked. A domain id belongs to one BGC, so the selection ends with it.
+  const [selectedDomainId, setSelectedDomainId] = useState<string | null>(null);
+  useEffect(() => {
+    setSelectedDomainId(null);
+  }, [currentBgc?.consolidated_id]);
+  const selectDomain = (domain: ADomainFeature) => setSelectedDomainId(domain.domain_id);
 
   // A dataset is loaded but no tool called a BGC, so there is none to open: say so (T140). The
   // message below stays for a session with no dataset at all.
@@ -301,12 +308,16 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
               <AssemblyRibbon
                 monomers={currentBgc.structure_prediction.predicted_monomer_sequence}
                 domains={currentBgc.structure_prediction.a_domains || []}
+                selectedDomainId={selectedDomainId}
+                onSelectDomain={selectDomain}
               />
             )}
 
             {currentBgc.structure_prediction?.a_domains && (
               <CatalyticDomainTable
                 domains={currentBgc.structure_prediction.a_domains}
+                selectedDomainId={selectedDomainId}
+                onSelectDomain={selectDomain}
               />
             )}
           </div>

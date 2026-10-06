@@ -1,12 +1,15 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { ArrowRight, Dna, Layers, Zap } from 'lucide-react';
 import { ADomainFeature } from '../../types/bgc';
 
+// Both selection props are required (T175): the page owns the one selected domain and shares it with the domain table, so a
+// caller that forgets them fails the type check instead of drawing modules that look clickable and do nothing.
 interface AssemblyRibbonProps {
   monomers: string[];
   domains: ADomainFeature[];
-  onSelectDomain?: (domain: ADomainFeature) => void;
-  selectedDomainId?: string | null;
+  /** The selected domain's id (the page's one selection, shared with `CatalyticDomainTable`), or null. */
+  selectedDomainId: string | null;
+  onSelectDomain: (domain: ADomainFeature) => void;
 }
 
 export const AssemblyRibbon: React.FC<AssemblyRibbonProps> = ({
@@ -15,6 +18,26 @@ export const AssemblyRibbon: React.FC<AssemblyRibbonProps> = ({
   onSelectDomain,
   selectedDomainId,
 }) => {
+  // The chain scrolls sideways on a narrow screen. When the selection changes (a table row picked it, or a module), bring the
+  // selected module into the scroller's view, sideways only: the page is not scrolled, because a row of the table far below
+  // was just clicked and must stay under the pointer. Not at mount: coming back to this tab keeps the chain where it is.
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const moduleRefs = useRef(new Map<string, HTMLElement>());
+  const shownSelection = useRef(selectedDomainId);
+  useEffect(() => {
+    if (shownSelection.current === selectedDomainId) return;
+    shownSelection.current = selectedDomainId;
+    const scroller = scrollerRef.current;
+    const node = selectedDomainId ? moduleRefs.current.get(selectedDomainId) : undefined;
+    if (!scroller || !node) return;
+    // `index.css` positions every scroller, so a module's offsetLeft is measured from the scroller's padding edge.
+    const margin = 8;
+    const left = node.offsetLeft - margin;
+    const right = node.offsetLeft + node.offsetWidth + margin;
+    if (left < scroller.scrollLeft) scroller.scrollTo({ left });
+    else if (right > scroller.scrollLeft + scroller.clientWidth) scroller.scrollTo({ left: right - scroller.clientWidth });
+  }, [selectedDomainId]);
+
   if (!monomers || monomers.length === 0) {
     return (
       <div className="p-4 rounded-xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 italic text-center">
@@ -35,13 +58,19 @@ export const AssemblyRibbon: React.FC<AssemblyRibbonProps> = ({
             {monomers.length} {monomers.length === 1 ? 'Monomer' : 'Monomers'}
           </span>
         </div>
-        <span className="text-xs text-slate-600 dark:text-slate-400">
-          Click any module to inspect catalytic specificity
-        </span>
+        {/* What a click does is true: it selects the module and its row of the specificity table below, which holds the
+            substrate, confidence, signature code and alternatives, and brings that row into view. The hint is shown only
+            while a module can be clicked: with no domain record at all (a RiPP core peptide has monomers and no A/AT
+            domain) no module is a control and nothing here promises one. */}
+        {domains.length > 0 && (
+          <span className="text-xs text-slate-600 dark:text-slate-400">
+            Click any module to inspect catalytic specificity
+          </span>
+        )}
       </div>
 
       {/* Assembly Flow Chain */}
-      <div className="overflow-x-auto pb-3 pt-1">
+      <div ref={scrollerRef} className="overflow-x-auto pb-3 pt-1">
         <div className="flex items-center gap-2 min-w-max">
           {/* Initiation Cap */}
           <div className="flex flex-col items-center px-3 py-2 rounded-xl bg-slate-100 dark:bg-dark-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300">
@@ -54,56 +83,87 @@ export const AssemblyRibbon: React.FC<AssemblyRibbonProps> = ({
           {/* Monomer & Domain Nodes */}
           {monomers.map((monomer, idx) => {
             const domain = domains[idx];
+            const moduleNumber = (
+              <span className="text-caption font-bold text-slate-500 dark:text-slate-400">#{idx + 1}</span>
+            );
+            const substrate = (
+              <div className="font-mono font-bold text-xs sm:text-sm text-slate-800 dark:text-slate-100 group-hover:text-cyan-700 dark:group-hover:text-cyan-300">
+                {monomer}
+              </div>
+            );
+            const arrow = idx < monomers.length - 1 && <ArrowRight className="w-4 h-4 text-cyan-600 shrink-0" />;
+
+            // A module with no domain record (the ribbon has more monomers than `a_domains`: a RiPP core peptide has residues and
+            // no A/AT domain at all) has nothing to select, so it is a plain box: no role, no tab stop, no pointer, no hover
+            // (card T175). It does not borrow an "A Domain" badge or a `mod_N` locus either: neither was recorded.
+            if (!domain) {
+              return (
+                <React.Fragment key={idx}>
+                  <div className="relative flex flex-col items-center p-3 rounded-xl border bg-white dark:bg-dark-950/70 border-slate-200 dark:border-slate-800">
+                    <div className="flex items-center gap-1.5 mb-1.5">
+                      {moduleNumber}
+                      <span className="px-1.5 py-0.5 rounded text-caption font-semibold bg-slate-100 dark:bg-dark-800 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-600">
+                        No domain record
+                      </span>
+                    </div>
+                    {substrate}
+                  </div>
+                  {arrow}
+                </React.Fragment>
+              );
+            }
+
             // T162: the selected module's cue is its border (cyan-700 / dark cyan-500); the ring-cyan-400/40 halo beside it is
-            // decoration. Only ChemicalDiscoveryCockpit passes a selection: VisualizerPage does not (card T175).
-            const isSelected = domain && domain.domain_id === selectedDomainId;
-            const domainType = domain?.domain_type || (monomer.includes('CoA') ? 'AT' : 'A');
+            // decoration. The selection is the page's: a click here or on the table row of the same domain sets it (card T175).
+            const isSelected = domain.domain_id === selectedDomainId;
+            const select = () => onSelectDomain(domain);
 
             return (
               <React.Fragment key={idx}>
                 <div
+                  ref={(node) => {
+                    if (node) moduleRefs.current.set(domain.domain_id, node);
+                    else moduleRefs.current.delete(domain.domain_id);
+                  }}
                   role="button"
                   tabIndex={0}
-                  aria-label={`Module ${idx + 1}: ${domainType} domain, monomer ${monomer}`}
-                  onClick={() => domain && onSelectDomain && onSelectDomain(domain)}
+                  aria-label={`Module ${idx + 1}: ${domain.domain_type} domain, monomer ${monomer}`}
+                  aria-current={isSelected ? 'true' : undefined}
+                  onClick={select}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
-                      domain && onSelectDomain && onSelectDomain(domain);
+                      select();
                     }
                   }}
                   className={`group relative flex flex-col items-center p-3 rounded-xl border transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 ${
                     isSelected
-                      ? 'bg-cyan-50 dark:bg-cyan-950/80 border-cyan-700 dark:border-cyan-500 shadow-md ring-2 ring-cyan-400/40'
+                      ? 'bg-cyan-50 dark:bg-cyan-950/80 border-cyan-700 dark:border-cyan-500 shadow-md ring-2 ring-cyan-400/40 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900'
                       : 'bg-white dark:bg-dark-950/70 border-slate-200 dark:border-slate-800 hover:border-cyan-400 dark:hover:border-cyan-600 hover:bg-slate-50 dark:hover:bg-dark-900'
                   }`}
                 >
                   {/* Module Number & Type Badge */}
                   <div className="flex items-center gap-1.5 mb-1.5">
-                    <span className="text-caption font-bold text-slate-500 dark:text-slate-400">
-                      #{idx + 1}
-                    </span>
+                    {moduleNumber}
                     <span
                       className={`px-1.5 py-0.5 rounded text-caption font-bold ${
-                        domainType === 'A'
+                        domain.domain_type === 'A'
                           ? 'bg-purple-100 dark:bg-purple-950/80 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800'
                           : 'bg-blue-100 dark:bg-blue-950/80 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800'
                       }`}
                     >
-                      {domainType} Domain
+                      {domain.domain_type} Domain
                     </span>
                   </div>
 
                   {/* Monomer Substrate */}
-                  <div className="font-mono font-bold text-xs sm:text-sm text-slate-800 dark:text-slate-100 group-hover:text-cyan-700 dark:group-hover:text-cyan-300">
-                    {monomer}
-                  </div>
+                  {substrate}
 
                   {/* Locus Tag or Confidence */}
                   <div className="text-caption text-slate-600 dark:text-slate-400 mt-1 flex items-center gap-1 font-mono">
                     <Dna className="w-2.5 h-2.5" />
-                    <span>{domain?.locus_tag || `mod_${idx + 1}`}</span>
-                    {domain?.confidence !== undefined && domain.confidence !== null && (
+                    <span>{domain.locus_tag}</span>
+                    {domain.confidence !== undefined && domain.confidence !== null && (
                       <span className="text-emerald-700 dark:text-emerald-400 font-semibold ml-1">
                         ({(domain.confidence > 1 ? 1 : domain.confidence * 100).toFixed(0)}%)
                       </span>
@@ -112,9 +172,7 @@ export const AssemblyRibbon: React.FC<AssemblyRibbonProps> = ({
                 </div>
 
                 {/* Arrow */}
-                {idx < monomers.length - 1 && (
-                  <ArrowRight className="w-4 h-4 text-cyan-600 shrink-0" />
-                )}
+                {arrow}
               </React.Fragment>
             );
           })}
