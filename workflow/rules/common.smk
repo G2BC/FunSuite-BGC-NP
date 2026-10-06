@@ -425,6 +425,32 @@ def _check_consolidation_keys():
 
 _check_consolidation_keys()
 
+#: `step2:` keys that were removed, with what replaced them. A workflow that still sets one stops
+#: when it is parsed, naming the replacement: refused, never ignored and never read as an alias
+#: (the retired-setting pattern of T130 / T131).
+RETIRED_STEP2_KEYS = {
+    "maspr_startup_timeout": (
+        "MASPR no longer runs a server (T190), so there is no start-up to wait for: upstream's "
+        "predictor is called by a batch driver process in the funsuite-maspr environment. The "
+        "driver run is bounded by `timeouts.step2` (`funsuite structure --timeout-min`), and "
+        "`timeouts.maspr` for the standalone `funsuite maspr`"
+    ),
+}
+
+
+def _check_step2_retired_keys():
+    """A removed `step2:` key (see RETIRED_STEP2_KEYS) stops the workflow when it is parsed."""
+    retired = sorted(set(config.get("step2") or {}) & set(RETIRED_STEP2_KEYS))
+    if retired:
+        raise WorkflowError(
+            "Removed key(s) in the 'step2' config section: "
+            + "; ".join(f"step2.{key}: {RETIRED_STEP2_KEYS[key]}" for key in retired)
+            + ". Remove the key (config/README.md)."
+        )
+
+
+_check_step2_retired_keys()
+
 #: Values of `consolidation.strategy` (T96): the Step 1 strategies registered in
 #: workflow/scripts/factory.py (`StrategyFactory.list_mining_strategies()`), which
 #: tests/test_workflow_patterns.py keeps equal to this tuple.
@@ -468,6 +494,7 @@ TIMEOUT_CONFIG_KEYS = (
     "bgc_mac_map",
     "admet_ai",
     "chamois",
+    "maspr",
 )
 
 

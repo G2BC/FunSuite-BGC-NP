@@ -82,11 +82,14 @@ TOOL_TIMEOUTS_MIN: dict[str, int] = {
     "step2": 1440,
     "step3": 1440,
     "step4": 1440,
-    # The standalone `funsuite bgc-mac` / `bgc-map`, `funsuite admet-ai` and `funsuite chamois`
-    # commands (CHAMOIS takes about a second for 31 regions: its limit is a hang guard).
+    # The standalone `funsuite bgc-mac` / `bgc-map`, `funsuite admet-ai`, `funsuite chamois` and
+    # `funsuite maspr` commands (CHAMOIS takes about a second for 31 regions: its limit is a hang
+    # guard; so is MASPR's, ~20 s on 36 queries once ESM-2 is in the page cache, T190).
+    # `funsuite structure --engine maspr` runs its MASPR driver under `step2`.
     "bgc_mac_map": 1440,
     "admet_ai": 1440,
     "chamois": 1440,
+    "maspr": 1440,
 }
 
 # Short probes (a `--version`, a module lookup in another interpreter, `conda env list`), health

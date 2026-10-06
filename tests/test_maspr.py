@@ -1,33 +1,33 @@
-"""Tests for the MASPR wrapper module (T37): assets, bootstrap, HTTP client and server launcher.
+"""Tests for the MASPR wrapper module (T37, T190): assets, bootstrap and the batch driver.
 
-The upstream server is never run here: the HTTP layer is exercised against a stdlib stub that
-answers exactly like ``maspr_server.py`` (``{"predictions": [[label, ...], ...]}`` and HTTP 500
-with a ``detail``), and the launcher against a fake interpreter script.
+Upstream is never run here (no ESM-2, no ``aden_predict``): the pre-flight and the launcher run
+against a fake clone whose ``maspr_server.py`` is a small stand-in that defines what the driver
+calls (a route function, its request model, the model object, an ``HTTPException``), and the
+driver script itself runs in a subprocess of the test interpreter. The real run, with the model,
+is ``tests/test_maspr_real.py`` (integration).
 """
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import json
+import os
 import shutil
 import stat
 import subprocess
 import sys
-import threading
-from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
 
-from funsuite_bgc_np import maspr
+from funsuite_bgc_np import maspr, maspr_driver
 from funsuite_bgc_np.maspr import (
     MASPR_PACKAGES,
-    MasprClient,
-    MasprPredictionError,
-    MasprServer,
-    MasprServerError,
+    MasprDriver,
+    MasprDriverError,
     bootstrap_maspr,
     check_maspr_health,
     load_upstream_substrate_smiles,
@@ -36,9 +36,67 @@ from funsuite_bgc_np.maspr import (
     missing_maspr_assets,
     probe_packages,
     torch_hub_checkpoints_dir,
+    upstream_entry_problem,
 )
+from funsuite_bgc_np.reporting import TimeLimit, ToolTimeoutError
 
 FAKE_SMILES = {"Val": "CC(C)C(C(=O)O)N", "Leu": "CC(C)CC(C(=O)O)N", "Orn": "C(CC(C(=O)O)N)CN"}
+
+#: Stand-in for upstream's ``maspr_server.py`` (pinned commit: line 152 builds the model at import,
+#: line 163 defines the route): the names the driver calls, answering like upstream does, an
+#: ``HTTPException`` whose ``detail`` is the message for a sequence it refuses. At import it
+#: writes a probe of the process it was imported in to ``$T190_PROBE``.
+FAKE_UPSTREAM = """\
+import json, os, sys
+
+
+class HTTPException(Exception):
+    def __init__(self, status_code, detail):
+        super().__init__(detail)
+        self.status_code, self.detail = status_code, detail
+
+
+class PredictionRequest:
+    def __init__(self, sequence, k):
+        self.sequence, self.k = sequence, k
+
+
+class _Response:
+    def __init__(self, predictions):
+        self.predictions = predictions
+
+
+class _Model:
+    device = type("Device", (), {"type": "cpu"})()
+
+
+maspr_model = _Model()
+if os.environ.get("T190_PROBE"):
+    with open(os.environ["T190_PROBE"], "w") as handle:
+        json.dump({"cwd": os.getcwd(), "path0": sys.path[0], "isolated": sys.flags.isolated,
+                   "torch_home": os.environ.get("TORCH_HOME"), "pid": os.getpid()}, handle)
+if os.environ.get("T190_CRASH"):
+    raise RuntimeError(os.environ["T190_CRASH"])
+if os.environ.get("T190_HANG"):
+    import time
+    time.sleep(300)
+
+
+def predict(request):
+    if request.sequence == "NONE":
+        raise HTTPException(500, "No A-domains found in the input sequence.")
+    return _Response([["Val", "Leu", "Orn", "Ala", "Gly"][: request.k]] * request.sequence.count("A"))
+"""
+
+#: Stand-in for ``torch``, which the driver imports to set the job's thread count.
+FAKE_TORCH = """\
+import os
+
+
+def set_num_threads(count):
+    with open(os.environ["T190_THREADS"], "w") as handle:
+        handle.write(str(count))
+"""
 
 
 def _git(git: str, root: Path, *args: str) -> str:
@@ -59,6 +117,8 @@ def fake_clone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespa
     (root / "substrate_smiles.py").write_text(
         "sub_to_smiles = " + json.dumps(FAKE_SMILES) + "\n", encoding="utf-8"
     )
+    (root / "maspr_server.py").write_text(FAKE_UPSTREAM, encoding="utf-8")
+    (root / "torch.py").write_text(FAKE_TORCH, encoding="utf-8")
     model = b"m" * 2048
     (root / maspr.MASPR_MODEL_FILE).write_bytes(model)
     binary = root / "osx_aden_predict"
@@ -157,6 +217,14 @@ def test_assets_ready_then_every_single_failure_is_named(
     assert fake_clone.head in msg and "not the pinned" in msg
     monkeypatch.setattr(maspr, "MASPR_PINNED_SHA", fake_clone.head)
 
+    # the file the driver imports must define what it calls (read as text, never imported)
+    server = fake_clone.root / "maspr_server.py"
+    server.write_text("maspr_model = None\ndef other(): pass\n", encoding="utf-8")
+    (msg,) = maspr_asset_problems()["upstream_clone"]
+    assert "predict, PredictionRequest" in msg and "batch driver" in msg
+    server.write_text(FAKE_UPSTREAM, encoding="utf-8")
+    assert maspr_asset_problems()["upstream_clone"] == []
+
     monkeypatch.setattr(maspr, "MASPR_MODEL_SHA256", "f" * 64)
     (msg,) = maspr_asset_problems()["maspr_model"]
     assert "sha256" in msg
@@ -185,8 +253,11 @@ def test_check_maspr_health_reports_env_packages_and_assets(
     assert health["assets"] == {key: True for key in maspr.MASPR_ASSET_KEYS}
     assert health["binaries"] == {"maspr_env_python": False}
     assert set(health["packages"]) == set(MASPR_PACKAGES.values())
+    assert "uvicorn" not in health["packages"]  # nothing serves HTTP any more (T190)
     assert not any(health["packages"].values())
     assert "FUNSUITE_MASPR_ENV" in health["errors"][0] and "maspr.yaml" in health["errors"][0]
+    # T190 / CLAUDE.md: an unset variable names the cause and the remedy (setup, then a fresh activation)
+    assert "is not set here" in health["errors"][0] and "funsuite setup" in health["errors"][0]
 
     env = tmp_path / "env"
     (env / "bin").mkdir(parents=True)
@@ -199,10 +270,10 @@ def test_check_maspr_health_reports_env_packages_and_assets(
     assert health["binaries"] == {"maspr_env_python": True}
     assert health["errors"] == []
 
-    with patch("funsuite_bgc_np.maspr.probe_packages", return_value={**all_ok, "torch": False, "uvicorn": False}):
+    with patch("funsuite_bgc_np.maspr.probe_packages", return_value={**all_ok, "torch": False, "pydantic": False}):
         health = check_maspr_health(env)
     assert health["ready"] is False
-    assert "torch, uvicorn" in health["errors"][0] and "maspr.yaml" in health["errors"][0]
+    assert "torch, pydantic" in health["errors"][0] and "maspr.yaml" in health["errors"][0]
 
     monkeypatch.setattr(maspr, "MASPR_MODEL_SIZE", 1)
     with patch("funsuite_bgc_np.maspr.probe_packages", return_value=all_ok):
@@ -294,162 +365,206 @@ def test_upstream_smiles_table_is_imported_from_the_clone(
 
 
 # ---------------------------------------------------------------------------------------------
-# HTTP client against a stub that answers like maspr_server.py
+# The batch driver (T190): upstream's route called in-process, no server, no port
 # ---------------------------------------------------------------------------------------------
 
 
-class _StubHandler(BaseHTTPRequestHandler):
-    def log_message(self, *args: object) -> None:  # silence
-        pass
-
-    def _send(self, code: int, payload: dict) -> None:
-        body = json.dumps(payload).encode("utf-8")
-        self.send_response(code)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-
-    def do_GET(self) -> None:
-        if self.path == "/openapi.json":
-            self._send(200, {"openapi": "3.1.0"})
-        else:
-            self._send(404, {"detail": "Not Found"})
-
-    def do_POST(self) -> None:
-        length = int(self.headers.get("Content-Length", "0"))
-        req = json.loads(self.rfile.read(length).decode("utf-8"))
-        self.server.requests.append(req)  # type: ignore[attr-defined]
-        seq = req["sequence"]
-        if seq == "NONE":
-            self._send(500, {"detail": "No A-domains found in the input sequence."})
-        elif seq == "BAD":
-            self._send(200, {"foo": 1})
-        elif seq == "HTML":
-            body = b"<html>proxy interception page</html>"
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-        else:
-            k = req["k"]
-            self._send(200, {"predictions": [["Val", "Leu", "Orn", "Ala", "Gly"][:k]] * seq.count("A")})
+def _driver(fake_clone: SimpleNamespace, **kwargs) -> MasprDriver:
+    """A driver whose "helper environment" is the test interpreter and whose clone is the fake one."""
+    return MasprDriver(root=fake_clone.root, python=Path(sys.executable), **kwargs)
 
 
 @pytest.fixture
-def stub_server():
-    server = HTTPServer(("127.0.0.1", 0), _StubHandler)
-    server.requests = []  # type: ignore[attr-defined]
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    try:
-        yield server
-    finally:
-        server.shutdown()
-        server.server_close()
+def probes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
+    """Where the stand-ins of upstream's module and ``torch`` record what they saw."""
+    probe, threads = tmp_path / "probe.json", tmp_path / "threads.txt"
+    monkeypatch.setenv("T190_PROBE", str(probe))
+    monkeypatch.setenv("T190_THREADS", str(threads))
+    return SimpleNamespace(probe=probe, threads=threads)
 
 
-def test_client_parses_predictions_and_surfaces_server_errors(stub_server: HTTPServer) -> None:
-    client = MasprClient(f"http://127.0.0.1:{stub_server.server_port}")
-    assert client.is_ready() is True
-    assert client.predict("AA", k=3) == [["Val", "Leu", "Orn"], ["Val", "Leu", "Orn"]]
-    assert stub_server.requests[-1] == {"sequence": "AA", "k": 3}
-    with pytest.raises(MasprPredictionError, match="HTTP 500: No A-domains found"):
-        client.predict("NONE")
-    with pytest.raises(MasprServerError, match="unexpected payload"):
-        client.predict("BAD")
+def test_the_driver_answers_a_batch_in_one_process_by_calling_upstreams_route(
+    fake_clone: SimpleNamespace, probes: SimpleNamespace, tmp_path: Path
+) -> None:
+    lines: list[str] = []
+    driver = _driver(fake_clone, threads=3, on_line=lines.append)
+    answers = driver.predict_many(["AA", "NONE", "A"], k=3)
+    assert answers == [
+        [["Val", "Leu", "Orn"], ["Val", "Leu", "Orn"]],
+        "No A-domains found in the input sequence.",  # upstream's own detail, verbatim
+        [["Val", "Leu", "Orn"]],
+    ]
+    assert driver.runs == 1  # one process: the model loads once for the whole batch
+    assert [line.split(":")[0] for line in lines] == ["MASPR 1/3 (2 aa)", "MASPR 2/3 (4 aa)", "MASPR 3/3 (1 aa)"]
+    assert "No A-domains found" in lines[1]
+    # what the process looked like: upstream imported from the clone (its relative paths resolve
+    # there), in isolated mode, with the torch cache the pre-flight verified and the job's threads
+    probe = json.loads(probes.probe.read_text(encoding="utf-8"))
+    assert Path(probe["cwd"]).resolve() == fake_clone.root.resolve()
+    assert Path(probe["path0"]).resolve() == fake_clone.root.resolve()
+    assert probe["isolated"] == 1
+    assert probe["torch_home"] == str(tmp_path / "torch")
+    assert probes.threads.read_text(encoding="utf-8") == "3"
+    assert probe["pid"] != os.getpid()
+    assert driver.predict_many([], k=3) == []  # nothing to ask, no process
+    assert driver.runs == 1
 
 
-def test_client_reports_an_unreachable_server() -> None:
-    with HTTPServer(("127.0.0.1", 0), _StubHandler) as probe:
-        port = probe.server_port
-    client = MasprClient(f"http://127.0.0.1:{port}")
-    assert client.is_ready() is False
-    with pytest.raises(MasprServerError, match="unreachable"):
-        client.predict("AA")
+def test_the_driver_command_runs_a_file_by_path_and_has_no_server_in_it(
+    fake_clone: SimpleNamespace, probes: SimpleNamespace
+) -> None:
+    started: list[dict] = []
+    real_popen = subprocess.Popen
+
+    def recording(cmd, **kwargs):
+        started.append({"cmd": list(cmd), **kwargs})
+        return real_popen(cmd, **kwargs)
+
+    with patch("funsuite_bgc_np.maspr.subprocess.Popen", side_effect=recording):
+        _driver(fake_clone).predict_many(["A"], k=1)
+    # the pre-flight probes (`aden_predict --version`, git) go through Popen too: take the driver's
+    (call,) = [c for c in started if str(maspr.MASPR_DRIVER_SCRIPT) in c["cmd"]]
+    cmd = call["cmd"]
+    assert cmd[:3] == [sys.executable, "-I", str(maspr.MASPR_DRIVER_SCRIPT)]
+    assert Path(cmd[3]).name == "request.json" and Path(cmd[4]).name == "response.json"
+    assert not any("uvicorn" in part or "--port" in part or part.startswith("http") for part in cmd)
+    assert Path(call["cwd"]) == fake_clone.root
+    assert call["stdin"] == subprocess.DEVNULL  # a driver reads its request from a file (T117)
+    assert call["start_new_session"] is True  # the time limit kills the whole group
+    assert call["env"]["PATH"].split(os.pathsep)[0] == str(Path(sys.executable).parent)
+    assert "PYTHONPATH" not in call["env"]
 
 
-# ---------------------------------------------------------------------------------------------
-# Server launcher with fake interpreters
-# ---------------------------------------------------------------------------------------------
+def test_the_driver_file_imports_nothing_of_the_package() -> None:
+    """funsuite-maspr carries no funsuite package: the driver is a file run by path (stdlib, torch,
+    upstream's module)."""
+    tree = ast.parse(Path(maspr_driver.__file__).read_text(encoding="utf-8"))
+    top_level = {
+        alias.name.split(".")[0]
+        for node in tree.body
+        if isinstance(node, ast.Import)
+        for alias in node.names
+    } | {node.module.split(".")[0] for node in tree.body if isinstance(node, ast.ImportFrom) and node.module}
+    assert top_level <= set(sys.stdlib_module_names)
+    assert not any(isinstance(node, ast.ImportFrom) and node.level for node in ast.walk(tree))
+    deferred = {
+        alias.name
+        for func in ast.walk(tree)
+        if isinstance(func, ast.FunctionDef)
+        for node in ast.walk(func)
+        if isinstance(node, ast.Import)
+        for alias in node.names
+    }
+    assert deferred == {"torch", "maspr_server"}
 
 
-def _fake_python(tmp_path: Path, body: str) -> Path:
-    """A fake helper-env interpreter: a shell script that ignores uvicorn's argv and runs ``body``."""
-    script = tmp_path / "env" / "bin" / "python"
-    script.parent.mkdir(parents=True, exist_ok=True)
-    server_py = tmp_path / "serve.py"
-    server_py.write_text(body, encoding="utf-8")
-    script.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{server_py}" "$@"\n', encoding="utf-8")
-    script.chmod(0o755)
-    return script
+def test_a_driver_that_fails_fails_the_batch_loudly_never_as_no_a_domain(
+    fake_clone: SimpleNamespace, probes: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("T190_CRASH", "ESM-2 weights cannot be loaded")
+    with pytest.raises(MasprDriverError, match="exited with 1 before answering") as info:
+        _driver(fake_clone).predict_many(["A"], k=1)
+    assert "ESM-2 weights cannot be loaded" in str(info.value)  # upstream's traceback comes back
 
 
-def test_server_refuses_to_start_without_env_or_assets(
+def test_a_driver_past_its_time_limit_is_killed(
+    fake_clone: SimpleNamespace, probes: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("T190_HANG", "1")
+    limit = TimeLimit.fixed("the MASPR driver", 2, "--timeout-min, or timeouts.maspr in config/config.yaml")
+    with pytest.raises(ToolTimeoutError, match="timeouts.maspr"):
+        _driver(fake_clone, time_limit=limit).predict_many(["A"], k=1)
+    probe = json.loads(probes.probe.read_text(encoding="utf-8"))
+    with pytest.raises(ProcessLookupError):
+        os.kill(probe["pid"], 0)  # the process (group) is gone
+
+
+def test_the_driver_refuses_to_start_without_env_or_assets(
     fake_clone: SimpleNamespace, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    with pytest.raises(MasprServerError, match="FUNSUITE_MASPR_ENV"):
-        MasprServer(python=tmp_path / "nope").start()
-    python = _fake_python(tmp_path, "raise SystemExit(0)\n")
+    with pytest.raises(MasprDriverError, match="FUNSUITE_MASPR_ENV"):
+        MasprDriver(root=fake_clone.root, python=tmp_path / "nope").predict_many(["A"])
     monkeypatch.setattr(maspr, "MASPR_MODEL_SIZE", 1)
-    with pytest.raises(MasprServerError, match="model weights"):
-        MasprServer(python=python).start()
+    with pytest.raises(MasprDriverError, match="model weights"):
+        _driver(fake_clone).predict_many(["A"])
 
 
-def test_server_reports_an_interpreter_that_exits_before_serving(
-    fake_clone: SimpleNamespace, tmp_path: Path
-) -> None:
-    python = _fake_python(tmp_path, "import sys\nprint('boom: no module named esm')\nsys.exit(3)\n")
-    server = MasprServer(python=python, startup_timeout=30, log_file=tmp_path / "srv.log")
-    with pytest.raises(MasprServerError, match="exited with code 3") as info:
-        server.start()
-    assert "boom" in str(info.value)
-    # the failed start cleans up after itself: no live process, no open log handle
-    assert server.process is None
-    assert server._log_handle is None
+def test_an_answer_that_breaks_the_contract_is_a_driver_error_not_a_refusal() -> None:
+    answers = MasprDriver._answers
+    good = {"answers": [{"key": "0", "predictions": [["Val"]]}, {"key": "1", "error": "No A-domains found."}]}
+    assert answers(["x", "y"], good) == [[["Val"]], "No A-domains found."]
+    for bad in (
+        None,
+        {"answers": "nope"},
+        {"answers": [{"key": "0", "predictions": [["Val"]]}]},  # one answer short
+        {"answers": [{"key": "1", "predictions": [["Val"]]}, {"key": "0", "error": "x"}]},  # out of order
+        {"answers": [{"key": "0", "predictions": [[1]]}, {"key": "1", "error": "x"}]},  # not labels
+        {"answers": [{"key": "0"}, {"key": "1", "error": "x"}]},
+    ):
+        with pytest.raises(MasprDriverError):
+            answers(["x", "y"], bad)
 
 
-def test_server_start_waits_for_the_port_then_stop_terminates(
-    fake_clone: SimpleNamespace, tmp_path: Path
-) -> None:
-    body = (
-        "import json, sys\n"
-        "from http.server import BaseHTTPRequestHandler, HTTPServer\n"
-        "port = int(sys.argv[sys.argv.index('--port') + 1])\n"
-        "assert sys.argv[1:4] == ['-m', 'uvicorn', 'maspr_server:app'], sys.argv\n"
-        "assert port == 0, 'the port must be left to the kernel'\n"
-        "class H(BaseHTTPRequestHandler):\n"
-        "    def log_message(self, *a): pass\n"
-        "    def _send(self, payload):\n"
-        "        b = json.dumps(payload).encode(); self.send_response(200)\n"
-        "        self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)\n"
-        "    def do_GET(self): self._send({'openapi': '3.1.0'})\n"
-        "    def do_POST(self):\n"
-        "        self.rfile.read(int(self.headers.get('Content-Length', '0')))\n"
-        "        self._send({'predictions': [['Orn', 'Val']]})\n"
-        "import os, pathlib\n"
-        # record what the child actually inherited, so the test asserts on the child's env
-        f"pathlib.Path({str(tmp_path / 'child_torch_home.txt')!r}).write_text(os.environ.get('TORCH_HOME', ''), encoding='utf-8')\n"
-        "srv = HTTPServer(('127.0.0.1', port), H)\n"
-        # uvicorn's banner is how the wrapper learns the port that was actually bound
-        "print('INFO:     Uvicorn running on http://127.0.0.1:%d (Press CTRL+C to quit)' % srv.server_address[1], flush=True)\n"
-        "srv.serve_forever()\n"
-    )
-    python = _fake_python(tmp_path, body)
-    torch_home_seen = tmp_path / "child_torch_home.txt"
-    server = MasprServer(python=python, startup_timeout=60, log_file=tmp_path / "srv.log")
-    client = server.start()
-    try:
-        assert server.process is not None and server.process.poll() is None
-        assert server.port and server.port > 0  # read back from uvicorn's banner, not pre-chosen
-        assert client.predict("SEQ", k=2) == [["Orn", "Val"]]
-        # the SERVER process must read the ESM-2 files the pre-flight verified
-        assert torch_home_seen.read_text(encoding="utf-8") == str(tmp_path / "torch")
-    finally:
-        server.stop()
-    assert server.process is None
-    assert client.is_ready() is False
+def test_the_driver_script_calls_upstream_and_returns_its_detail_verbatim(tmp_path: Path) -> None:
+    """``run_batch`` / ``main`` on a stand-in module: upstream's refusal is data, anything else ends the batch."""
+    upstream = SimpleNamespace()
+
+    class HTTPException(Exception):
+        def __init__(self, detail: str) -> None:
+            super().__init__(detail)
+            self.detail = detail
+
+    def route(request):
+        if request.sequence == "NONE":
+            raise HTTPException("No A-domains found in the input sequence.")
+        if request.sequence == "BOOM":
+            raise ZeroDivisionError("a bug upstream did not turn into an HTTP 500")
+        return SimpleNamespace(predictions=[["Val", "Leu"][: request.k]])
+
+    upstream.predict = route
+    upstream.PredictionRequest = lambda sequence, k: SimpleNamespace(sequence=sequence, k=k)
+    upstream.HTTPException = HTTPException
+    upstream.maspr_model = SimpleNamespace(device=SimpleNamespace(type="cpu"))
+
+    request = {"queries": [{"key": "a", "sequence": "S", "k": 2}, {"key": "b", "sequence": "NONE", "k": 2}]}
+    answer = maspr_driver.run_batch(request, upstream=upstream)
+    assert answer["answers"] == [
+        {"key": "a", "predictions": [["Val", "Leu"]]},
+        {"key": "b", "error": "No A-domains found in the input sequence."},
+    ]
+    assert answer["device"] == "cpu"
+
+    req, resp = tmp_path / "req.json", tmp_path / "resp.json"
+    req.write_text(json.dumps(request), encoding="utf-8")
+    assert maspr_driver.main([str(req), str(resp)], upstream=upstream) == 0
+    assert json.loads(resp.read_text(encoding="utf-8"))["answers"][1]["key"] == "b"
+    assert not (tmp_path / "resp.json.partial").exists()
+
+    resp.unlink()
+    req.write_text(json.dumps({"queries": [{"key": "c", "sequence": "BOOM", "k": 1}]}), encoding="utf-8")
+    assert maspr_driver.main([str(req), str(resp)], upstream=upstream) == 1  # the batch fails: no answer
+    assert not resp.exists()
+    assert maspr_driver.main([str(req)], upstream=upstream) == 2
+    assert maspr_driver.main([str(tmp_path / "missing.json"), str(resp)], upstream=upstream) == 2
+
+
+def test_the_retired_startup_timeout_names_what_replaced_it() -> None:
+    message = maspr.RETIRED_STARTUP_TIMEOUT_MESSAGE
+    assert "--timeout-min" in message and "timeouts.maspr" in message and "timeouts.step2" in message
+    assert "no longer runs a server" in message
+
+
+def test_upstream_entry_problem_reads_the_file_without_importing_it(tmp_path: Path) -> None:
+    ok = tmp_path / "ok.py"
+    ok.write_text(FAKE_UPSTREAM, encoding="utf-8")
+    assert upstream_entry_problem(ok) is None
+    bad = tmp_path / "bad.py"
+    bad.write_text("raise SystemExit('would run if imported')\n", encoding="utf-8")
+    assert "does not define predict, PredictionRequest, maspr_model" in upstream_entry_problem(bad)
+    broken = tmp_path / "broken.py"
+    broken.write_text("def (:\n", encoding="utf-8")
+    assert "cannot be read as Python" in upstream_entry_problem(broken)
+    assert "cannot be read as Python" in upstream_entry_problem(tmp_path / "absent.py")
 
 
 # ---------------------------------------------------------------------------------------------
@@ -487,34 +602,6 @@ def test_a_tampered_binary_is_rejected_by_its_pinned_sha256(fake_clone: SimpleNa
     binary.write_bytes(bytes(data))  # same length, different content
     (msg,) = maspr_asset_problems()["aden_predict"]
     assert "pinned sha256" in msg
-
-
-def test_loopback_requests_ignore_a_configured_proxy(
-    stub_server: HTTPServer, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A site-wide http_proxy must not swallow requests to the server on localhost."""
-    monkeypatch.setenv("http_proxy", "http://127.0.0.1:9")
-    monkeypatch.setenv("all_proxy", "http://127.0.0.1:9")
-    client = MasprClient(f"http://127.0.0.1:{stub_server.server_port}")
-    assert client.is_ready() is True
-    assert client.predict("A", k=1) == [["Val"]]
-
-
-def test_a_200_that_is_not_the_documented_payload_is_a_server_error(stub_server: HTTPServer) -> None:
-    """Another listener on the port answers 200 text/html: that is never a per-sequence answer."""
-    client = MasprClient(f"http://127.0.0.1:{stub_server.server_port}")
-    with pytest.raises(MasprServerError, match="not the documented"):
-        client.predict("HTML")          # body is not JSON at all
-    with pytest.raises(MasprServerError, match="unexpected payload"):
-        client.predict("BAD")           # JSON, but not {"predictions": [[...]]}
-    # Neither is a MasprPredictionError, so neither can be recorded as "this domain has no A-domain"
-    for seq in ("HTML", "BAD"):
-        try:
-            client.predict(seq)
-        except MasprServerError:
-            pass
-        except MasprPredictionError:  # pragma: no cover - would be the bug
-            raise AssertionError(f"{seq} was misclassified as a per-sequence answer") from None
 
 
 # ---------------------------------------------------------------------------------------------
@@ -557,7 +644,7 @@ def test_current_interpreter_is_used_only_when_it_carries_the_whole_runtime(
     with patch("funsuite_bgc_np.maspr.importlib.util.find_spec", return_value=object()):
         assert maspr_env_python() == Path(sys.executable)
     # one missing module is enough to disqualify it: a partial environment is not the helper env
-    for missing in ("uvicorn", "fastapi", "esm"):
+    for missing in ("fastapi", "esm", "torch"):
         with patch(
             "funsuite_bgc_np.maspr.importlib.util.find_spec",
             side_effect=lambda name, _m=missing: None if name == _m else object(),
@@ -565,51 +652,3 @@ def test_current_interpreter_is_used_only_when_it_carries_the_whole_runtime(
             assert maspr_env_python() is None, missing
 
 
-def test_a_500_whose_body_is_not_json_still_raises_a_prediction_error(tmp_path: Path) -> None:
-    """Upstream always sends {"detail": ...}; a proxy's HTML 500 must not crash the run."""
-
-    class _Html500(BaseHTTPRequestHandler):
-        def log_message(self, *args: object) -> None:
-            pass
-
-        def do_POST(self) -> None:
-            self.rfile.read(int(self.headers.get("Content-Length", "0")))
-            body = b"<html>gateway error</html>"
-            self.send_response(500)
-            self.send_header("Content-Type", "text/html")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-
-    server = HTTPServer(("127.0.0.1", 0), _Html500)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    try:
-        client = MasprClient(f"http://127.0.0.1:{server.server_port}")
-        with pytest.raises(MasprPredictionError, match="HTTP 500"):
-            client.predict("SEQ")
-    finally:
-        server.shutdown()
-        server.server_close()
-
-
-def test_a_server_that_never_serves_times_out_and_is_stopped(
-    fake_clone: SimpleNamespace, tmp_path: Path
-) -> None:
-    python = _fake_python(tmp_path, "import time\ntime.sleep(300)\n")
-    server = MasprServer(python=python, startup_timeout=3, log_file=tmp_path / "srv.log")
-    with pytest.raises(MasprServerError, match="did not become ready within"):
-        server.start()
-    assert server.process is None and server._log_handle is None
-
-
-def test_without_a_log_file_the_server_still_reports_why_it_failed(
-    fake_clone: SimpleNamespace, tmp_path: Path
-) -> None:
-    """The default temp log is what carries upstream's traceback back to the user."""
-    python = _fake_python(tmp_path, "import sys\nprint('ModuleNotFoundError: esm')\nsys.exit(1)\n")
-    server = MasprServer(python=python, startup_timeout=30)
-    assert server.log_file is None
-    with pytest.raises(MasprServerError, match="ModuleNotFoundError"):
-        server.start()
-    assert server.log_file is not None and Path(server.log_file).is_file()

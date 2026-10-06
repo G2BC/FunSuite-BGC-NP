@@ -116,7 +116,8 @@ authors' public repository, at the pinned commit, for the user.
 - MASPR runtime and its Stachelhaus-NN table (abhinadduri/MASPR, commit bf975f7). Step 2 with the
   `maspr` engine imports MASPR's substrate_smiles.py in-process (loaded from the clone with
   importlib); the table (adomain_context_training_data.tsv) is downloaded at a sha256-pinned
-  commit; the model runs as a local server in its own environment.
+  commit; the model runs in a batch driver process in its own environment (T190: it imports
+  MASPR's maspr_server.py unchanged and calls its predict function; no server is started).
 - BGC-MAC / BGC-MAP code (EvoCatalysis/BGC_annotation, commit d611981). The batch driver
   imports its data_preparation, experiment and model modules in-process, in the bgc-mac-map
   environment, and calls its generate_embedding (the ESM-2 representations) as it is. Since T132

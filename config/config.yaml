@@ -89,8 +89,9 @@ tools:
 # it started (its process group) are killed and the job fails with an error naming the tool,
 # the limit and this key: a stopped run never yields a partial result. `consolidation` covers
 # the DIAMOND, BiG-SCAPE and CoreFinder runs made inside bgc_consolidation; `step2`/`step3`/
-# `step4` the BGC-MAP, BGC-MAC + CHAMOIS and ADMET-AI runs of Steps 2-4 (the MASPR server, NPClassifier,
-# ClassyFire and Deep-PK have their own startup and request timeouts). The values state the
+# `step4` the BGC-MAP, BGC-MAC + CHAMOIS and ADMET-AI runs of Steps 2-4 (the MASPR driver of
+# `step2.engine: maspr` runs under `step2`; NPClassifier, ClassyFire and Deep-PK have their own
+# request timeouts). The values state the
 # defaults of src/funsuite_bgc_np/defaults.py (TOOL_TIMEOUTS_MIN), far above the slowest runs
 # measured; a key left out adds no job limit and the command applies that default. Raise a
 # value for a very large genome or a slow host. These limits are separate from `time_min`,
@@ -113,6 +114,7 @@ timeouts:
   bgc_mac_map: 1440 # standalone `funsuite bgc-mac` / `bgc-map` (run_mining_tool.py bgc_mac_map)
   admet_ai: 1440 # standalone `funsuite admet-ai` (run_mining_tool.py admet_ai)
   chamois: 1440 # standalone `funsuite chamois` (run_mining_tool.py chamois)
+  maspr: 1440 # standalone `funsuite maspr` (MASPR driver); `funsuite structure --engine maspr` runs under step2
 
 # ------------------------------------------------------------------------------
 # Threads (T100, board decision 17): every available core by default
@@ -318,14 +320,15 @@ consolidation:
 # Step 2: Chemical Structure Prediction
 # ------------------------------------------------------------------------------
 step2:
-  engine: "ensemble" # Options: ensemble, raichu, maspr (upstream MASPR server for every A domain, no RAIChU; T37)
+  engine: "ensemble" # Options: ensemble, raichu, maspr (upstream MASPR for every A domain, run by a local batch driver, no RAIChU; T37, T190)
   # `maspr` engine only: prefix or bin/ of the funsuite-maspr helper env (workflow/envs/maspr.yaml;
   # same as FUNSUITE_MASPR_ENV, used when empty), ranked labels per A-domain (upstream default 5)
-  # and the seconds allowed for maspr_server.py to load ESM-2 650M before serving.
+  # and the residues added to an antiSMASH AMP-binding feature when a domain is retried on its
+  # own window of the protein. There is no server and no start-up timeout: `maspr_startup_timeout`
+  # was removed in T190 and a workflow that sets it stops at parse time.
   maspr_env: ""
   maspr_k: 5
   maspr_flank: 250
-  maspr_startup_timeout: 900
   # BGC-MAP (ESM-2 650M + the 9-model MAP ensemble on the CPU). Its memory is set by the longest
   # protein of an ESM-2 batch, not by the threads (T100) or the sample: the driver bounds every batch
   # of upstream's generate_embedding to 8000 MB above the model (FUNSUITE_BGC_MAC_MAP_ESM_MB, T112,

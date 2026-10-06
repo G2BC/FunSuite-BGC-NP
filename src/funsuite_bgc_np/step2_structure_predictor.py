@@ -35,11 +35,12 @@ Prediction Engines:
    embedding or neural network runs here (see ``docs/step_02_structure_prediction.md`` §4.2).
    Substrates tied at the best similarity are recorded in ``metadata.stachelhaus_ties`` of the
    domain (T110), and the report's ``metadata.stachelhaus_nn`` names the reference table read.
-3. MASPR (upstream, ``method`` = ``upstream:maspr@<commit>``, ``--engine maspr``; T37):
-   :class:`MasprRunner` sends every gene holding A domains to the upstream
-   ``maspr_server.py`` (Adduri et al. 2025) launched in the ``funsuite-maspr`` helper
-   environment and aligns its ranked labels with the isolated A domains (``funsuite_bgc_np.maspr``,
-   §4.3 of the guide). ``confidence`` is ``null``: the server returns a ranking, not probabilities.
+3. MASPR (upstream, ``method`` = ``upstream:maspr@<commit>``, ``--engine maspr``; T37, T190):
+   :class:`MasprRunner` sends every gene holding A domains to the upstream predictor
+   (Adduri et al. 2025, ``maspr_server.py``'s route function, called in-process by a batch driver
+   process of the ``funsuite-maspr`` helper environment: no server, no port) and aligns its
+   ranked labels with the isolated A domains (``funsuite_bgc_np.maspr``, §4.3 of the guide).
+   ``confidence`` is ``null``: upstream returns a ranking, not probabilities.
    ``funsuite maspr`` writes the same calls to a JSON that ``--maspr-output`` feeds into any engine.
 4. Ensemble Engine (Default):
    Uses the antiSMASH NRPSPredictor call for an A-domain when Step 1 harvested one and the
@@ -83,7 +84,7 @@ import os
 import re
 from abc import ABC, abstractmethod
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from importlib import metadata as importlib_metadata
@@ -113,9 +114,8 @@ from .maspr import (
     MASPR_PINNED_SHA,
     MASPR_REPO_URL,
     MASPR_TOOL,
-    MasprClient,
-    MasprPredictionError,
-    MasprServer,
+    MasprDriver,
+    QueryAnswer,
     clone_commit,
     load_upstream_substrate_smiles,
     maspr_env_python,
@@ -1440,14 +1440,14 @@ class StachelhausNnRunner(BaseTierATool):
 
 
 class MasprRunner(BaseTierATool):
-    """A-domain substrates from the upstream MASPR server (``--engine maspr``, ``funsuite maspr``).
+    """A-domain substrates from upstream MASPR (``--engine maspr``, ``funsuite maspr``), run locally by a driver.
 
     Extracts nothing itself: it relabels the A domains :class:`StachelhausNnRunner` isolated.
 
     **What is sent.** Upstream's documented input is a gene protein sequence ("all A-domains
     in a given gene sequence", upstream ``README.md``): its ``aden_predict`` binary aligns the
-    query against its reference adenylation domain and returns one A-domain per hit, and the
-    server answers one ranked label list per hit, in protein order. So each gene's protein is
+    query against its reference adenylation domain and returns one A-domain per hit, and
+    upstream answers one ranked label list per hit, in protein order. So each gene's protein is
     sent once and the answers are aligned by position with Step 2's A domains of that gene.
     The protein is the consolidated gene translation, or the parent CDS translation harvested
     from the antiSMASH GenBank (``metadata.protein``).
@@ -1471,13 +1471,20 @@ class MasprRunner(BaseTierATool):
 
     Every value MASPR produced is labelled ``tool = "MASPR"`` and
     ``method = upstream:maspr@<commit of the clone>``. ``confidence`` is always ``None``,
-    because the server returns a ranking and no probability; the ranking is kept in
+    because upstream returns a ranking and no probability; the ranking is kept in
     ``metadata.maspr_ranking`` (labels 2..k also in ``alternative_substrates``) and the
     upstream SMILES of the top label in ``metadata.maspr_smiles``.
 
-    The server is started on first use with the helper environment's interpreter
-    (``env`` / ``FUNSUITE_MASPR_ENV``) and stopped by :meth:`close`; a ``client`` (and
-    ``smiles_table``) can be injected instead, which is how the tests mock the HTTP layer.
+    **How upstream is run (T190).** No server: a :class:`~funsuite_bgc_np.maspr.MasprDriver`
+    starts one batch driver process with the helper environment's interpreter (``env`` /
+    ``FUNSUITE_MASPR_ENV``), which loads ESM-2 650M once and answers every sequence of its batch
+    by calling upstream's route function. The window retry depends on the whole-protein answer,
+    so a sample takes at most two driver processes: :meth:`prepare` sends every gene's protein
+    in the first and, in the second, only the windows of the domains the first did not match.
+    :meth:`predict` runs :meth:`prepare` for its own BGC first (a no-op for what is answered),
+    so the orchestrator that prepares the whole sample up front makes no further process; the
+    answers are kept per sequence until :meth:`close`. A ``driver`` (and ``smiles_table``) can be
+    injected instead, which is how the tests mock the process.
     """
 
     def __init__(
@@ -1486,12 +1493,11 @@ class MasprRunner(BaseTierATool):
         flank: int = MASPR_DEFAULT_FLANK,
         env: str | Path | None = None,
         root: Path | str | None = None,
-        startup_timeout: float = 900.0,
-        request_timeout: float = 900.0,
-        server_log: Path | str | None = None,
-        client: MasprClient | None = None,
+        driver: MasprDriver | None = None,
         smiles_table: dict[str, str] | None = None,
         threads: int | None = None,
+        time_limit: TimeLimit | None = None,
+        on_line: Callable[[str], None] | None = None,
     ) -> None:
         if int(k) < 1:
             raise ValueError(f"MASPR k must be >= 1, got {k!r}")
@@ -1501,15 +1507,17 @@ class MasprRunner(BaseTierATool):
         self.flank = int(flank)
         self.env = env
         self.root = Path(root).expanduser().resolve() if root else maspr_root()
-        self.startup_timeout = float(startup_timeout)
-        self.request_timeout = float(request_timeout)
-        self.server_log = Path(server_log).expanduser().resolve() if server_log else None
         self.threads = threads
-        self._client = client
-        self._owns_client = client is None
-        self._server: MasprServer | None = None
+        #: Bounds every driver process this runner starts (``None``: each gets a fresh
+        #: ``TOOL_TIMEOUTS_MIN["maspr"]`` budget); Step 2 and ``funsuite maspr`` set one budget.
+        self.time_limit = time_limit
+        #: Receives every output line of the driver (the caller's run log); they also go to the logger.
+        self.on_line = on_line
+        self._driver = driver
         self._smiles_table = smiles_table
         self._version: str | None = None
+        #: Upstream's answer per protein sequence sent so far (``k`` is fixed per runner).
+        self._answers: dict[str, QueryAnswer] = {}
         self.warnings: list[dict[str, Any]] = []
 
     @property
@@ -1528,8 +1536,8 @@ class MasprRunner(BaseTierATool):
         return upstream_method("maspr", self.version)
 
     def is_available(self) -> bool:
-        """True when a client is injected, or the assets and the helper environment are present."""
-        if self._client is not None:
+        """True when a driver is injected, or the assets and the helper environment are present."""
+        if self._driver is not None:
             return True
         python = maspr_env_python(self.env)
         return not missing_maspr_assets(self.root) and python is not None and python.is_file()
@@ -1548,29 +1556,24 @@ class MasprRunner(BaseTierATool):
         rows = data.get("predictions", []) if isinstance(data, dict) else []
         return {str(r["domain_id"]): r for r in rows if isinstance(r, dict) and r.get("domain_id")}
 
-    # -- server lifecycle ---------------------------------------------------------------------
+    # -- driver -------------------------------------------------------------------------------
 
-    def client(self) -> MasprClient:
-        """The HTTP client, starting ``maspr_server.py`` in the helper environment on first use."""
-        if self._client is None:
-            self._server = MasprServer(
+    def driver(self) -> MasprDriver:
+        """The batch driver of the helper environment (made on first use; nothing starts yet)."""
+        if self._driver is None:
+            self._driver = MasprDriver(
                 root=self.root,
                 python=maspr_env_python(self.env),
-                startup_timeout=self.startup_timeout,
-                log_file=self.server_log,
                 threads=self.threads,
+                time_limit=self.time_limit,
+                log=logger,
+                on_line=self.on_line,
             )
-            self._client = self._server.start()
-            self._client.timeout = self.request_timeout
-        return self._client
+        return self._driver
 
     def close(self) -> None:
-        """Stop the server this runner started (a no-op for an injected client)."""
-        if self._server is not None:
-            self._server.stop()
-            self._server = None
-        if self._owns_client:
-            self._client = None
+        """Forget the answers kept for this sample (no process outlives a driver run)."""
+        self._answers.clear()
 
     # -- prediction ---------------------------------------------------------------------------
 
@@ -1636,17 +1639,87 @@ class MasprRunner(BaseTierATool):
             return None, "none"
         return sub_seq, "domain"
 
-    def _query(self, sequence: str) -> list[list[str]] | str:
-        """Ranked labels per A-domain of ``sequence``, or the server's error message.
+    def _ensure(self, sequences: Iterable[str]) -> None:
+        """Have upstream's answer for every sequence: one driver process for those not answered yet."""
+        missing = [seq for seq in dict.fromkeys(sequences) if seq not in self._answers]
+        if missing:
+            answers = self.driver().predict_many(missing, self.k)
+            self._answers.update(zip(missing, answers, strict=True))
 
-        A per-request error (HTTP 500 with a ``detail`` such as ``No A-domains found in the
-        input sequence.``) is data about that sequence and is returned as text; a server that
-        cannot be reached raises ``MasprServerError`` and aborts the run.
+    def _query(self, sequence: str) -> QueryAnswer:
+        """Ranked labels per A-domain of ``sequence``, or upstream's own message when it refused it.
+
+        A refusal (``No A-domains found in the input sequence.``, ``Error in 'aden_predict': ...``)
+        is data about that sequence and is returned as text; a driver that fails as a whole raises
+        ``MasprDriverError`` and aborts the run. The answer was normally fetched by :meth:`prepare`;
+        a sequence nobody prepared is sent now, alone, in a process of its own.
         """
-        try:
-            return self.client().predict(sequence, self.k)
-        except MasprPredictionError as exc:
-            return str(exc)
+        self._ensure([sequence])
+        return self._answers[sequence]
+
+    def _gene_groups(
+        self,
+        bgc: ConsolidatedBGC,
+        domains: Sequence[ADomainFeature],
+        antismash_data: dict[str, list[dict[str, Any]]] | None,
+    ) -> list[tuple[str, list[ADomainFeature], str | None]]:
+        """``(locus_tag, uncalled A domains, protein)`` per gene of ``bgc`` that holds some.
+
+        A domain that already carries a substrate was supplied by an external predictions file
+        (``--maspr-output``), which every engine applies first: it is never re-queried and never
+        overwritten. Under ``engine="maspr"`` the specificity runner has set every other A domain
+        to ``None``, so what is left here is exactly what the file did not cover.
+        """
+        genes = {g.locus_tag: g for g in bgc.genes}
+        proteins = self.harvested_proteins(antismash_data)
+        by_gene: dict[str, list[ADomainFeature]] = {}
+        for dom in domains:
+            if dom.domain_type == "A" and not dom.predicted_substrate:
+                by_gene.setdefault(dom.locus_tag, []).append(dom)
+        return [
+            (locus_tag, doms, self._gene_protein(genes.get(locus_tag), proteins.get(locus_tag)))
+            for locus_tag, doms in by_gene.items()
+        ]
+
+    def _whole_protein_rankings(
+        self, doms: Sequence[ADomainFeature], protein: str | None
+    ) -> list[list[str]] | None:
+        """The whole-protein answer when upstream found exactly the A domains Step 2 isolated, else ``None``."""
+        answer = self._answers.get(protein) if protein else None
+        return answer if isinstance(answer, list) and len(answer) == len(doms) else None
+
+    def _retries(
+        self, doms: Sequence[ADomainFeature], protein: str | None
+    ) -> list[tuple[ADomainFeature, str | None, str]]:
+        """``(domain, sequence, mode)`` of each domain retried on its own slice of the protein."""
+        return [(dom, *self._domain_query(dom, protein)) for dom in doms]
+
+    def prepare(
+        self,
+        items: Iterable[tuple[ConsolidatedBGC, Sequence[ADomainFeature]]],
+        antismash_data: dict[str, list[dict[str, Any]]] | None = None,
+    ) -> None:
+        """Fetch upstream's answers for every query :meth:`predict` will make over ``items``.
+
+        ``items`` are ``(bgc, domains)`` pairs as :meth:`predict` takes them. At most two driver
+        processes, each loading the model once: the first answers every gene's protein; the
+        second only the windows (or own slices) of the domains whose gene answer did not match
+        the A domains Step 2 isolated, which is what :meth:`predict` would ask next. What is
+        already answered is not sent again, so calling this twice, or per BGC, costs nothing.
+        """
+        groups = [
+            group
+            for bgc, domains in items
+            for group in self._gene_groups(bgc, domains, antismash_data)
+        ]
+        self._ensure(protein for _locus, _doms, protein in groups if protein)
+        self._ensure(
+            query
+            for _locus, doms, protein in groups
+            if self._whole_protein_rankings(doms, protein) is None
+            for _dom, query, _mode in self._retries(doms, protein)
+            if query
+        )
 
     def predict(
         self,
@@ -1664,35 +1737,23 @@ class MasprRunner(BaseTierATool):
         """
         if not domains:
             return []
-        # A domain that already carries a substrate was supplied by an external predictions
-        # file (`--maspr-output`), which every engine applies first: it is never re-queried
-        # and never overwritten. Under `engine="maspr"` the specificity runner has set every
-        # other A domain to None, so what is left here is exactly what the file did not cover.
         a_domains = [
             d for d in domains if d.domain_type == "A" and not d.predicted_substrate
         ]
         if not a_domains:
             return list(domains)
 
-        genes = {g.locus_tag: g for g in bgc.genes}
-        proteins = self.harvested_proteins(antismash_data)
-        by_gene: dict[str, list[ADomainFeature]] = {}
-        for dom in a_domains:
-            by_gene.setdefault(dom.locus_tag, []).append(dom)
-
+        self.prepare([(bgc, domains)], antismash_data)
         calls: dict[str, tuple[list[str], str]] = {}
         notes: dict[str, str] = {}
-        for locus_tag, doms in by_gene.items():
-            protein = self._gene_protein(genes.get(locus_tag), proteins.get(locus_tag))
-            gene_result: list[list[str]] | str | None = None
-            if protein:
-                gene_result = self._query(protein)
-                if isinstance(gene_result, list) and len(gene_result) == len(doms):
-                    for dom, ranking in zip(doms, gene_result, strict=True):
-                        calls[dom.domain_id] = (ranking, "gene")
-                    continue
-            for dom in doms:
-                query, mode = self._domain_query(dom, protein)
+        for locus_tag, doms, protein in self._gene_groups(bgc, domains, antismash_data):
+            gene_result: QueryAnswer | None = self._query(protein) if protein else None
+            whole = self._whole_protein_rankings(doms, protein)
+            if whole is not None:
+                for dom, ranking in zip(doms, whole, strict=True):
+                    calls[dom.domain_id] = (ranking, "gene")
+                continue
+            for dom, query, mode in self._retries(doms, protein):
                 if not query:
                     if isinstance(gene_result, list):
                         notes[dom.domain_id] = (
@@ -1788,10 +1849,10 @@ def predict_sample_with_maspr(
     flank: int = MASPR_DEFAULT_FLANK,
     env: str | Path | None = None,
     antismash_dir: Path | str | None = None,
-    startup_timeout: float = 900.0,
-    server_log: Path | str | None = None,
     runner: MasprRunner | None = None,
     threads: int | None = None,
+    timeout_min: float | None = None,
+    on_line: Callable[[str], None] | None = None,
 ) -> dict[str, Any]:
     """Standalone ``funsuite maspr``: MASPR calls for every A domain of every Tier A BGC.
 
@@ -1800,6 +1861,11 @@ def predict_sample_with_maspr(
     external-predictions format ``funsuite structure --maspr-output`` reads. Domains MASPR
     could not call are listed under ``uncalled`` and left out of ``predictions``, so a later
     ensemble run can still fill them from antiSMASH or the Stachelhaus-NN matcher.
+
+    Upstream runs in at most two driver processes for the whole sample (T190: the proteins of
+    every gene, then only the windows the first answers made necessary). ``timeout_min``
+    (``--timeout-min``; default ``TOOL_TIMEOUTS_MIN["maspr"]``) is one budget for both;
+    ``on_line`` receives the driver's output lines (the run log).
     """
     in_p = Path(input_path).expanduser().resolve()
     if not in_p.is_file():
@@ -1811,19 +1877,15 @@ def predict_sample_with_maspr(
         report = ConsolidatedSampleReport.model_validate(json.load(f))
 
     extractor = StachelhausNnRunner()
-    runner = runner or MasprRunner(
-        k=k,
-        flank=flank,
-        env=env,
-        startup_timeout=startup_timeout,
-        server_log=server_log,
-        threads=threads,
-    )
+    runner = runner or MasprRunner(k=k, flank=flank, env=env, threads=threads, on_line=on_line)
+    if timeout_min is not None or runner.time_limit is None:
+        runner.time_limit = TimeLimit.start("maspr", timeout_min, tool="the MASPR driver (funsuite maspr)")
     rows: list[dict[str, Any]] = []
     uncalled: list[dict[str, Any]] = []
     # Consolidated BGCs overlap, so the same gene appears in several of them. Without this the
-    # same protein is sent to the server once per BGC and the file holds duplicate domain_ids.
+    # same protein is sent once per BGC and the file holds duplicate domain_ids.
     seen_domains: set[str] = set()
+    batches: list[tuple[ConsolidatedBGC, list[ADomainFeature]]] = []
     try:
         for bgc in report.bgcs:
             eligible, status = TractabilityGate.route_bgc(bgc)
@@ -1840,17 +1902,25 @@ def predict_sample_with_maspr(
             seen_domains.update(d.domain_id for d in a_domains)
             # This command reports MASPR's own calls, so the antiSMASH values the extractor
             # carried over are cleared first: a domain that still held one would be treated as
-            # already supplied (the `--maspr-output` rule) and never sent to the server.
-            a_domains = [
-                d.model_copy(
-                    update={
-                        "predicted_substrate": None,
-                        "confidence": None,
-                        "alternative_substrates": [],
-                    }
+            # already supplied (the `--maspr-output` rule) and never sent to MASPR.
+            batches.append(
+                (
+                    bgc,
+                    [
+                        d.model_copy(
+                            update={
+                                "predicted_substrate": None,
+                                "confidence": None,
+                                "alternative_substrates": [],
+                            }
+                        )
+                        for d in a_domains
+                    ],
                 )
-                for d in a_domains
-            ]
+            )
+        # Every query of the sample goes to the driver up front (at most two processes).
+        runner.prepare(batches, antismash_data=antismash_data)
+        for bgc, a_domains in batches:
             for dom in runner.predict(bgc, a_domains, antismash_data=antismash_data):
                 if dom.tool == MASPR_TOOL and dom.predicted_substrate:
                     rows.append(
@@ -2960,19 +3030,19 @@ class Step2StructurePredictor:
         """Initialize Step 2 Structure Predictor.
 
         ``timeout_min`` (``funsuite structure --timeout-min``; default
-        ``TOOL_TIMEOUTS_MIN["step2"]``) bounds the BGC-MAP driver runs of each
-        :meth:`process_sample` together (T88). The MASPR server is bounded by its own startup
-        and request timeouts. ``cpus`` (``funsuite structure --cpus``; ``None``: every available
-        CPU, T100) is the job's allocation: the BGC-MAP driver's torch/BLAS pools and the MASPR
-        server this predictor starts run with that many threads. RAIChU and the Stachelhaus-NN
-        matcher are single-threaded Python and take no count.
+        ``TOOL_TIMEOUTS_MIN["step2"]``) bounds the BGC-MAP driver runs and, under
+        ``engine="maspr"``, the MASPR driver runs (T190) of each :meth:`process_sample` together
+        (T88). ``cpus`` (``funsuite structure --cpus``; ``None``: every available CPU, T100) is the
+        job's allocation: the torch/BLAS pools of the BGC-MAP driver and of the MASPR driver this
+        predictor starts run with that many threads. RAIChU and the Stachelhaus-NN matcher are
+        single-threaded Python and take no count.
 
         ``tools`` holds the specificity runners (the Strategy plug-in point). RAIChU is
         not one of them: it calls no substrate and extracts no domain feature, it only
         assembles what the runners decided, so it is held separately. ``maspr`` is the
         :class:`MasprRunner` used by ``engine="maspr"`` (created with the environment
-        defaults on first use when omitted); it owns the upstream server process, which
-        :meth:`close` stops.
+        defaults on first use when omitted); it starts the MASPR batch driver processes, at most
+        two per sample, and :meth:`close` forgets what they answered.
         """
         self._tools: list[BaseTierATool] = (
             list(tools) if tools else [StachelhausNnRunner()]
@@ -2996,7 +3066,7 @@ class Step2StructurePredictor:
         """The Step 2 budget: started by :meth:`process_sample`, else on first use."""
         if self._time_limit is None:
             self._time_limit = TimeLimit.start(
-                "step2", self.timeout_min, tool="BGC-MAP (Step 2, funsuite structure)"
+                "step2", self.timeout_min, tool="the BGC-MAP and MASPR driver runs (Step 2, funsuite structure)"
             )
         return self._time_limit
 
@@ -3006,13 +3076,13 @@ class Step2StructurePredictor:
         logger.info("Registered Tier A tool plugin: %s (%s)", tool.name, tool.version)
 
     def maspr_runner(self) -> MasprRunner:
-        """The MASPR runner of ``engine="maspr"`` (its server starts on the first prediction)."""
+        """The MASPR runner of ``engine="maspr"`` (its driver starts on the first query)."""
         if self._maspr is None:
             self._maspr = MasprRunner(threads=self.cpus)
         return self._maspr
 
     def close(self) -> None:
-        """Stop the MASPR server, if this predictor started one."""
+        """Release what the MASPR runner kept (the answers of the sample; no process outlives a run)."""
         if self._maspr is not None:
             self._maspr.close()
 
@@ -3055,6 +3125,55 @@ class Step2StructurePredictor:
                 return meta_gbk
 
         return None
+
+    def _specificity_domains(
+        self,
+        bgc: ConsolidatedBGC,
+        maspr_file: Path | str | None,
+        engine: str,
+        antismash_data: dict[str, list[dict[str, Any]]] | None,
+        **kwargs: Any,
+    ) -> list[ADomainFeature]:
+        """The catalytic A and AT domains of a Tier A ``bgc`` with every registered tool's call on them.
+
+        What :meth:`predict_bgc` hands :class:`MasprRunner` under ``engine="maspr"`` (and what
+        :meth:`process_sample` hands it up front to fetch the whole sample's answers in one go):
+        the domains the registered tools extracted, then each tool's prediction, the external
+        ``--maspr-output`` file applied first.
+        """
+        all_catalytic_domains: list[ADomainFeature] = []
+        for tool in self._tools:
+            if isinstance(tool, StachelhausNnRunner):
+                tool_domains = tool.extract_features(bgc, antismash_data=antismash_data)
+            else:
+                tool_domains = tool.extract_features(bgc)
+            if tool_domains:
+                all_catalytic_domains.extend(tool_domains)
+
+        if not all_catalytic_domains:
+            default_runner = StachelhausNnRunner()
+            all_catalytic_domains = default_runner.extract_features(
+                bgc, antismash_data=antismash_data
+            )
+
+        # Execute prediction / transformation pipeline across all registered tools
+        for tool in self._tools:
+            if isinstance(tool, StachelhausNnRunner):
+                all_catalytic_domains = tool.predict(
+                    bgc=bgc,
+                    domains=all_catalytic_domains,
+                    precomputed_file=maspr_file,
+                    engine=engine,
+                    **kwargs,
+                )
+            else:
+                all_catalytic_domains = tool.predict(
+                    bgc=bgc,
+                    domains=all_catalytic_domains,
+                    precomputed_file=maspr_file,
+                    **kwargs,
+                )
+        return all_catalytic_domains
 
     def predict_bgc(
         self,
@@ -3273,40 +3392,11 @@ class Step2StructurePredictor:
             bgc.consensus_class,
         )
 
-        all_catalytic_domains: list[ADomainFeature] = []
-        for tool in self._tools:
-            if isinstance(tool, StachelhausNnRunner):
-                tool_domains = tool.extract_features(bgc, antismash_data=antismash_data)
-            else:
-                tool_domains = tool.extract_features(bgc)
-            if tool_domains:
-                all_catalytic_domains.extend(tool_domains)
+        all_catalytic_domains = self._specificity_domains(
+            bgc, maspr_file, engine, antismash_data, **kwargs
+        )
 
-        if not all_catalytic_domains:
-            default_runner = StachelhausNnRunner()
-            all_catalytic_domains = default_runner.extract_features(
-                bgc, antismash_data=antismash_data
-            )
-
-        # Execute prediction / transformation pipeline across all registered tools
-        for tool in self._tools:
-            if isinstance(tool, StachelhausNnRunner):
-                all_catalytic_domains = tool.predict(
-                    bgc=bgc,
-                    domains=all_catalytic_domains,
-                    precomputed_file=maspr_file,
-                    engine=engine,
-                    **kwargs,
-                )
-            else:
-                all_catalytic_domains = tool.predict(
-                    bgc=bgc,
-                    domains=all_catalytic_domains,
-                    precomputed_file=maspr_file,
-                    **kwargs,
-                )
-
-        # MASPR engine: the upstream server relabels every A domain it can call (T37)
+        # MASPR engine: upstream MASPR relabels every A domain it can call (T37, T190)
         if engine == "maspr":
             all_catalytic_domains = self.maspr_runner().predict(
                 bgc=bgc,
@@ -3756,6 +3846,29 @@ class Step2StructurePredictor:
         bypassed_count = 0
 
         try:
+            if engine == "maspr":
+                # One go for the whole sample (at most two driver processes, each loading the
+                # model once): predict_bgc then finds every answer it needs already fetched.
+                maspr = self.maspr_runner()
+                maspr.time_limit = self.time_limit()
+                collinear = [
+                    bgc
+                    for bgc in report.bgcs
+                    if TractabilityGate.route_bgc(bgc)[0]
+                    and TractabilityGate.route_bgc(bgc)[1] != TractabilityGate.STATUS_RIPP
+                ]
+                maspr.prepare(
+                    [
+                        (
+                            bgc,
+                            self._specificity_domains(
+                                bgc, maspr_file, engine, antismash_data, **kwargs
+                            ),
+                        )
+                        for bgc in collinear
+                    ],
+                    antismash_data=antismash_data,
+                )
             for bgc in report.bgcs:
                 pred = self.predict_bgc(
                     bgc,
@@ -3776,7 +3889,7 @@ class Step2StructurePredictor:
                 else:
                     bypassed_count += 1
         finally:
-            # The MASPR server (engine "maspr") never outlives the sample it served.
+            # What MASPR answered (engine "maspr") never outlives the sample it served.
             self.close()
 
         # BGC-MAP: one driver run in funsuite-bgc-mac-map scores every queued SMILES (T85).

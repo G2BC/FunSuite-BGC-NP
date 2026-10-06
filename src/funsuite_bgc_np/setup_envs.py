@@ -11,7 +11,7 @@ here from the pinned specs in ``workflow/envs/``:
   ``FUNSUITE_<TOOL>_ENV`` variable from any funsuite environment: antiSMASH, DIAMOND
   (KnownClusterBlast), BiG-SCAPE, f-BGM, the perl of ``cassis.pl`` and that of ``smips.pl``
   with Nextflow, FunBGCeX, CoreFinder, ADMET-AI and BGC-MAC/BGC-MAP, plus the helper
-  environments without the funsuite package (MEME 4.12.0, the MASPR server, the starfish
+  environments without the funsuite package (MEME 4.12.0, the MASPR driver's runtime, the starfish
   toolkit, CHAMOIS). Each is created with
   ``conda env create`` (mamba when available), its ``<name>.post-deploy.sh`` runs inside it as
   Snakemake runs it, and the variables are stored with ``conda env config vars`` so every
@@ -144,7 +144,7 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
         variable_names_bin=True,
         rosetta=True,
     ),
-    # The upstream maspr_server.py runtime (T37).
+    # The runtime of upstream's maspr_server.py, which the MASPR batch driver imports (T37, T190).
     CondaEnvSpec(
         "maspr",
         "workflow/envs/maspr.yaml",
