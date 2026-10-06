@@ -15,6 +15,7 @@ import random
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import patch
 
@@ -32,7 +33,7 @@ from funsuite_bgc_np.consolidation.models import (
     TierAStructurePrediction,
     ToolEvidence,
 )
-from funsuite_bgc_np.maspr import MASPR_TOOL, MasprPredictionError
+from funsuite_bgc_np.maspr import MASPR_TOOL, MasprDriver
 from funsuite_bgc_np.step2_structure_predictor import (
     RAICHU_NRPS_UNKNOWN,
     RAICHU_PINNED_VERSION,
@@ -1967,31 +1968,42 @@ class TestReviewFollowUps:
 
 
 # ==============================================================================
-# MASPR RUNNER (upstream server, HTTP mocked; T37)
+# MASPR RUNNER (upstream predictor, the driver process mocked; T37, T190)
 # ==============================================================================
 
 MASPR_SMILES = {"Val": "CC(C)C(C(=O)O)N", "Leu": "CC(C)CC(C(=O)O)N", "Orn": "C(CC(C(=O)O)N)CN", "Phe": "C1=CC=C(C=C1)CC(C(=O)O)N"}
 
 
 class FakeMasprClient:
-    """Answers like maspr_server.py: one ranked list per A-domain, or HTTP 500 with a detail."""
+    """Answers like ``MasprDriver``: one process per ``predict_many`` call, one answer per sequence.
+
+    An answer is one ranked list per A-domain, or upstream's own refusal message (what its route
+    raised as ``HTTPException.detail``), exactly the two shapes the driver returns.
+    """
 
     def __init__(self, answers: dict[str, list[list[str]] | str]) -> None:
         self.answers = answers
-        self.calls: list[tuple[str, int]] = []
-        self.timeout = 0.0
+        self.batches: list[list[str]] = []
+        self.k = 0
 
-    def predict(self, sequence: str, k: int = 5) -> list[list[str]]:
-        self.calls.append((sequence, k))
-        answer = self.answers.get(sequence, "MASPR server HTTP 500: No A-domains found in the input sequence.")
-        if isinstance(answer, str):
-            raise MasprPredictionError(answer)
-        return [row[:k] for row in answer]
+    @property
+    def calls(self) -> list[tuple[str, int]]:
+        """Every sequence sent, in order, with the ``k`` it was sent with."""
+        return [(sequence, self.k) for batch in self.batches for sequence in batch]
+
+    def predict_many(self, sequences, k: int = 5) -> list[list[list[str]] | str]:
+        self.batches.append(list(sequences))
+        self.k = k
+        out: list[list[list[str]] | str] = []
+        for sequence in sequences:
+            answer = self.answers.get(sequence, "No A-domains found in the input sequence.")
+            out.append(answer if isinstance(answer, str) else [row[:k] for row in answer])
+        return out
 
 
 def _maspr_runner(answers: dict, tmp_path: Path, k: int = 3) -> tuple[MasprRunner, FakeMasprClient]:
     client = FakeMasprClient(answers)
-    return MasprRunner(k=k, root=tmp_path, client=client, smiles_table=MASPR_SMILES), client
+    return MasprRunner(k=k, root=tmp_path, driver=client, smiles_table=MASPR_SMILES), client
 
 
 def _maspr_a_domain(domain_id: str, locus_tag: str, sequence: str | None = None, **overrides: Any) -> ADomainFeature:
@@ -2004,7 +2016,7 @@ def _maspr_a_domain(domain_id: str, locus_tag: str, sequence: str | None = None,
 
 
 class TestMasprRunner:
-    """Every substrate labelled MASPR comes from the (mocked) upstream server; nothing is invented."""
+    """Every substrate labelled MASPR comes from the (mocked) upstream driver; nothing is invented."""
 
     def test_gene_level_query_is_aligned_by_position(self, mock_nrps_bgc: ConsolidatedBGC, tmp_path: Path):
         gene1 = mock_nrps_bgc.genes[0].annotations["translation"]
@@ -2018,7 +2030,8 @@ class TestMasprRunner:
         assert [(d.predicted_substrate, d.tool, d.confidence) for d in out] == [
             ("Val", MASPR_TOOL, None), ("Leu", MASPR_TOOL, None)
         ]
-        assert client.calls == [(gene1, 3), (gene2, 3)]  # one request per gene, k forwarded
+        assert client.calls == [(gene1, 3), (gene2, 3)]  # one query per gene, k forwarded
+        assert client.batches == [[gene1, gene2]]  # both in the one driver process (one model load)
         assert out[0].method == runner.method_label == f"upstream:maspr@{runner.version}"
         assert out[0].alternative_substrates == [
             {"substrate": "Leu", "confidence": None, "rank": 2},
@@ -2052,6 +2065,8 @@ class TestMasprRunner:
         assert {d.metadata["maspr_query"] for d in out} == {"window"}
         assert {d.metadata["maspr_flank"] for d in out} == {250}
         assert client.calls == [(translation, 2), (win1, 2), (win2, 2)]
+        # two driver processes for the whole BGC: the protein, then only the windows it made necessary
+        assert client.batches == [[translation], [win1, win2]]
         assert len(win1) == 650 and win1.startswith(sub1)  # feature + 250 residues of context
 
     def test_window_flank_is_configurable_and_clipped_at_the_protein_end(self, mock_mobilome, tmp_path: Path):
@@ -2118,7 +2133,7 @@ class TestMasprRunner:
         assert all(d.tool == STACHELHAUS_NN_TOOL for d in out)  # never credited to MASPR
         notes = {d.domain_id: d.metadata["maspr_note"] for d in out}
         assert notes["NOSEQ_A1"] == "no protein sequence for NOSEQ"
-        assert "No A-domains found" in notes["ERR_A1"]
+        assert notes["ERR_A1"] == "No A-domains found in the input sequence."  # upstream's text, verbatim
         assert "found 2 A-domain(s) in TWO, Step 2 isolated 1" in notes["TWO_A1"]
         assert "no sequence to retry with" in notes["TWO_A1"]
         assert [w["domain_id"] for w in runner.warnings] == ["NOSEQ_A1", "ERR_A1", "TWO_A1"]
@@ -2139,14 +2154,16 @@ class TestMasprRunner:
         assert out.predicted_substrate == "Dhpg" and out.metadata["maspr_smiles"] is None
         assert "substrate_smiles.py" in runner.warnings[0]["message"]
 
-    def test_k_must_be_positive_and_close_is_safe_for_an_injected_client(self, tmp_path: Path):
+    def test_k_must_be_positive_and_close_is_safe_for_an_injected_driver(self, tmp_path: Path):
         with pytest.raises(ValueError, match="k must be >= 1"):
-            MasprRunner(k=0, root=tmp_path, client=FakeMasprClient({}))
+            MasprRunner(k=0, root=tmp_path, driver=FakeMasprClient({}))
         with pytest.raises(ValueError, match="flank must be >= 0"):
-            MasprRunner(flank=-1, root=tmp_path, client=FakeMasprClient({}))
-        runner, client = _maspr_runner({}, tmp_path)
+            MasprRunner(flank=-1, root=tmp_path, driver=FakeMasprClient({}))
+        runner, client = _maspr_runner({"S": [["Val"]]}, tmp_path)
+        assert runner._query("S") == [["Val"]]
         runner.close()
-        assert runner.client() is client  # an injected client is never replaced by a server
+        assert runner._answers == {}  # close forgets the sample's answers
+        assert runner.driver() is client  # an injected driver is never replaced by a real one
 
     def test_process_sample_engine_maspr_end_to_end(self, tmp_path: Path, mock_nrps_bgc, mock_terpene_bgc):
         gene1 = mock_nrps_bgc.genes[0].annotations["translation"]
@@ -2212,7 +2229,7 @@ class TestMasprRunner:
         assert "found 2 A-domain(s) in the window sequence" in out.metadata["maspr_note"]
         assert "expected exactly 1" in out.metadata["maspr_note"]
 
-    def test_a_retry_rejected_by_the_server_keeps_upstreams_reason(self, mock_mobilome, tmp_path: Path):
+    def test_a_retry_refused_by_upstream_keeps_upstreams_reason(self, mock_mobilome, tmp_path: Path):
         """The commonest real uncalled path: the gene answer did not match and the retry is refused."""
         sub = "A" * 100
         protein = "M" + sub + "K" * 300
@@ -2243,35 +2260,33 @@ class TestMasprRunner:
         assert out.metadata["maspr_query"] == "domain" and out.metadata["maspr_flank"] is None
         assert client.calls == [(sub, 2)]  # the feature itself, no protein to widen it with
 
-    def test_the_runner_starts_and_stops_a_real_server_process(self, mock_nrps_bgc, tmp_path: Path):
-        """The lifecycle the production path uses: no injected client, a server is launched."""
-        started: dict[str, object] = {}
-
-        class FakeServer:
-            def __init__(self, **kwargs):
-                started.update(kwargs)
-                self.stopped = False
-
-            def start(self):
-                return FakeMasprClient({mock_nrps_bgc.genes[0].annotations["translation"]: [["Val"]],
-                                        mock_nrps_bgc.genes[1].annotations["translation"]: [["Leu"]]})
-
-            def stop(self):
-                self.stopped = True
-
+    def test_the_runner_builds_its_driver_from_the_environment_and_the_run_budget(
+        self, mock_nrps_bgc, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        """The production path: no injected driver, so one is made from the env, threads, budget and run log."""
         import funsuite_bgc_np.step2_structure_predictor as step2_mod
+        from funsuite_bgc_np.reporting import TimeLimit
 
-        with patch.object(step2_mod, "MasprServer", FakeServer):
-            runner = MasprRunner(
-                k=1, root=tmp_path, env="/envs/maspr", startup_timeout=42.0, smiles_table=MASPR_SMILES
-            )
+        env = tmp_path / "env"
+        (env / "bin").mkdir(parents=True)
+        (env / "bin" / "python").write_text("", encoding="utf-8")
+        lines: list[str] = []
+        budget = TimeLimit.fixed("the MASPR driver", 60, "test")
+        runner = MasprRunner(
+            k=1, root=tmp_path, env=env, smiles_table=MASPR_SMILES, threads=4, time_limit=budget, on_line=lines.append
+        )
+        driver = runner.driver()
+        assert isinstance(driver, MasprDriver)
+        assert runner.driver() is driver  # made once
+        assert (driver.root, driver.python, driver.threads) == (tmp_path.resolve(), env / "bin" / "python", 4)
+        assert driver.time_limit is budget and driver.on_line == lines.append and driver.log is step2_mod.logger
+        # it answers through the (here patched) process: nothing else is started
+        answers = {mock_nrps_bgc.genes[0].annotations["translation"]: [["Val"]],
+                   mock_nrps_bgc.genes[1].annotations["translation"]: [["Leu"]]}
+        with patch.object(MasprDriver, "predict_many", side_effect=lambda seqs, k: [answers[s] for s in seqs]) as run:
             out = runner.predict(mock_nrps_bgc, StachelhausNnRunner().extract_features(mock_nrps_bgc))
-            assert [d.predicted_substrate for d in out] == ["Val", "Leu"]
-            assert started["startup_timeout"] == 42.0 and started["root"] == tmp_path
-            server = runner._server
-            assert server is not None and server.stopped is False
-            runner.close()
-            assert server.stopped is True and runner._server is None
+        assert [d.predicted_substrate for d in out] == ["Val", "Leu"]
+        run.assert_called_once()  # one driver process for the whole BGC
 
     def test_a_gene_shared_by_overlapping_bgcs_is_queried_once(self, tmp_path: Path, mock_nrps_bgc, mock_mobilome):
         """Consolidated BGCs overlap; the driver must not re-query or duplicate a shared gene."""
@@ -2288,6 +2303,7 @@ class TestMasprRunner:
         ids = [r["domain_id"] for r in result["predictions"]]
         assert ids == sorted(set(ids)) == ["NRPS_GENE_1_A1", "NRPS_GENE_2_A1"]
         assert [c[0] for c in client.calls] == [gene1, gene2]  # two genes, two queries, not four
+        assert client.batches == [[gene1, gene2]]  # and one driver process for the sample
 
     def test_engine_maspr_never_reaches_raichu_through_the_ripp_branch(self, tmp_path: Path, mock_mobilome, monkeypatch):
         """--engine maspr gates only `maspr`, so no code path may call RAIChU (pre-flight contract)."""
@@ -2314,7 +2330,7 @@ class TestMasprRunner:
         in_file = tmp_path / "fungi_bgc_consolidated.json"
         in_file.write_text(report_in.model_dump_json(), encoding="utf-8")
         predictor = Step2StructurePredictor()
-        with patch.object(MasprRunner, "client", side_effect=AssertionError("MASPR must not run")):
+        with patch.object(MasprRunner, "driver", side_effect=AssertionError("MASPR must not run")):
             report = predictor.process_sample(
                 input_path=in_file, output_path=tmp_path / "out.json", engine="ensemble",
                 skip_raichu=True, skip_bgc_map=True, skip_ripp=True,
@@ -2350,6 +2366,7 @@ class TestMasprRunner:
         assert [u["domain_id"] for u in result["uncalled"]] == ["HYB_GENE_1_A1"]
         assert result["uncalled"][0]["note"] == "no protein sequence for HYB_GENE_1"
         assert len(client.calls) == 2  # the terpene BGC is bypassed and never queried
+        assert len(client.batches) == 1  # the whole sample went in one driver process
         saved = json.loads(out_json.read_text(encoding="utf-8"))
         assert saved["predictions"] == result["predictions"]
 
@@ -2376,7 +2393,8 @@ class TestMasprCli:
         parser = build_parser()
         args = parser.parse_args(["structure", "results/s", "--engine", "maspr", "--maspr-env", "/envs/m", "--maspr-k", "7", "--maspr-flank", "300"])
         assert (args.engine, args.maspr_env, args.maspr_k, args.maspr_flank) == ("maspr", "/envs/m", 7, 300)
-        assert args.maspr_startup_timeout == 900.0
+        assert args.maspr_startup_timeout_removed is None  # hidden: only here to refuse an old command line
+        assert args.timeout_min == 1440 and parser.parse_args(["maspr", "results/s"]).timeout_min == 1440
         assert parser.parse_args(["structure", "results/s"]).maspr_flank == 250
         args = parser.parse_args(["maspr", "results/s", "-o", "out.json", "--k", "4", "--maspr-env", "/envs/m"])
         assert (args.command, args.output_path, args.k, args.maspr_env) == ("maspr", "out.json", 4, "/envs/m")
@@ -2407,12 +2425,14 @@ class TestMasprCli:
         out = tmp_path / "out.json"
         rc = main([
             "maspr", str(tmp_path / "s"), "-o", str(out), "--k", "4", "--maspr-flank", "300",
-            "--maspr-env", str(tmp_path / "env"), "--maspr-startup-timeout", "120",
+            "--maspr-env", str(tmp_path / "env"), "--timeout-min", "45",
             "--antismash-dir", str(tmp_path / "as"), "--log-dir", str(tmp_path / "logs"),
         ])
         assert rc == 0
         assert order == ["gate:maspr", "driver"]  # pre-flight before any work
-        assert (captured["k"], captured["flank"], captured["startup_timeout"]) == (4, 300, 120.0)
+        assert (captured["k"], captured["flank"], captured["timeout_min"]) == (4, 300, 45.0)
+        assert "startup_timeout" not in captured and "server_log" not in captured  # no server (T190)
+        assert callable(captured["on_line"])  # the driver's output goes to the run log
         assert captured["output_path"] == out
         assert Path(captured["antismash_dir"]) == tmp_path / "as"
         # --maspr-env is exported so the health gate and the runner resolve the same environment
@@ -2451,6 +2471,48 @@ class TestMasprCli:
         ):
             main(["structure", str(tmp_path / "s"), "--engine", "maspr", "--log-dir", str(tmp_path / "logs")])
         assert [c.args[0] for c in gate.call_args_list] == ["maspr"]
+
+    @pytest.mark.parametrize("command", [["maspr"], ["structure", "--engine", "maspr"]])
+    def test_the_retired_startup_timeout_is_refused_naming_what_replaced_it(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], command: list[str]
+    ):
+        """No server, so no start-up to wait for: refused, never read as an alias or ignored (T190)."""
+        with patch("funsuite_bgc_np.cli.ensure_tool_ready") as gate, pytest.raises(SystemExit) as stop:
+            main([*command[:1], str(tmp_path / "s"), *command[1:], "--maspr-startup-timeout", "120",
+                  "--log-dir", str(tmp_path / "logs")])
+        assert stop.value.code == 2
+        err = capsys.readouterr().err
+        assert "--maspr-startup-timeout" in err and "no longer runs a server" in err
+        assert "--timeout-min" in err and "timeouts.maspr" in err and "timeouts.step2" in err
+        gate.assert_not_called()  # nothing ran
+
+    def test_structure_engine_maspr_passes_the_runner_no_server_setting(self, tmp_path: Path, monkeypatch):
+        sample = tmp_path / "s" / "consolidated"
+        sample.mkdir(parents=True)
+        (sample / "fungi_bgc_consolidated.json").write_text(
+            ConsolidatedSampleReport(sample_id="s", created_at="2026-10-06T00:00:00Z", bgcs=[]).model_dump_json(),
+            encoding="utf-8",
+        )
+        made: dict[str, Any] = {}
+
+        class RecordingRunner:
+            def __init__(self, **kwargs: Any) -> None:
+                made.update(kwargs)
+
+        monkeypatch.setattr("funsuite_bgc_np.cli.ensure_tool_ready", lambda *a, **k: None)
+        monkeypatch.setattr("funsuite_bgc_np.cli.MasprRunner", RecordingRunner)
+        monkeypatch.setattr(
+            "funsuite_bgc_np.cli.Step2StructurePredictor",
+            lambda **kw: SimpleNamespace(
+                process_sample=lambda **k: SimpleNamespace(
+                    total_bgcs=0, tier_a_eligible_count=0, tier_a_bypassed_count=0, predictions=[], metadata={}
+                )
+            ),
+        )
+        main(["structure", str(tmp_path / "s"), "--engine", "maspr", "--maspr-k", "4", "--timeout-min", "30",
+              "--log-dir", str(tmp_path / "logs")])
+        assert set(made) == {"k", "flank", "env", "threads", "on_line"}  # no startup_timeout, no server_log
+        assert made["k"] == 4
 
 
 # ==============================================================================

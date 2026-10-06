@@ -1,12 +1,18 @@
-# Helper environment of the MASPR wrapper (T37): the runtime of the upstream maspr_server.py
-# (https://github.com/abhinadduri/MASPR, pinned commit bf975f77b379245e0a98dbe17079389da80dbe99),
-# built from that repository's requirements.txt, pin for pin. Not a rule environment and, like
-# meme.yaml, a spec without the funsuite package: upstream pins numpy==1.24.3, pandas==1.4.2
-# and scikit-learn==1.0.2, which the package's own requirements (numpy>=1.26, pandas>=2.0,
-# scikit-learn>=1.4) cannot share, and pandas 1.4.2 / scikit-learn 1.0.2 / rdkit 2022.03.3 ship
-# wheels up to Python 3.10 only. `funsuite structure --engine maspr` and `funsuite maspr` run
-# in a funsuite environment (root or funsuite-raichu) and launch `python -m uvicorn
-# maspr_server:app` with this environment's interpreter. Create it during installation and
+# Helper environment of the MASPR wrapper (T37, T190): the runtime of the upstream
+# maspr_server.py module (https://github.com/abhinadduri/MASPR, pinned commit
+# bf975f77b379245e0a98dbe17079389da80dbe99), built from that repository's requirements.txt, pin
+# for pin. Nothing here serves HTTP any more (T190); uvicorn stays in the list only because this
+# spec mirrors upstream's requirements.txt, and the driver never imports it. The funsuite MASPR batch
+# driver (src/funsuite_bgc_np/maspr_driver.py) runs in this environment with its interpreter, by
+# path, and imports upstream's module, whose import loads ESM-2 650M and maspr_model.pt and
+# defines the route function the driver calls; fastapi and pydantic stay because that module
+# imports them to define its route and request model, and no server is started.
+# Not a rule environment and, like meme.yaml, a spec without the funsuite package: upstream pins
+# numpy==1.24.3, pandas==1.4.2 and scikit-learn==1.0.2, which the package's own requirements
+# (numpy>=1.26, pandas>=2.0, scikit-learn>=1.4) cannot share, and pandas 1.4.2 /
+# scikit-learn 1.0.2 / rdkit 2022.03.3 ship wheels up to Python 3.10 only. `funsuite structure
+# --engine maspr` and `funsuite maspr` run in a funsuite environment (root or funsuite-raichu)
+# and start the driver with this environment's interpreter. Create it during installation and
 # point FUNSUITE_MASPR_ENV (or `--maspr-env` / the `step2.maspr_env` config key) at it:
 #   `funsuite setup` does both: it creates this env and stores FUNSUITE_MASPR_ENV in the funsuite
 #   environments (conda env config vars); by hand:
@@ -16,8 +22,8 @@
 # by `funsuite setup` / `funsuite bootstrap-maspr` (never at run time). The aden_predict
 # binaries are x86-64 builds (Linux ELF and macOS Mach-O): Apple silicon needs Rosetta 2;
 # linux-aarch64 has no binary and cannot run MASPR.
-# Verified on 2026-09-23: this env solves and builds on osx-arm64 and the server it runs called
-# 19 of the 28 distinct A domains of GCA_014839625.1 end to end. Not exercised on linux-64.
+# Verified on 2026-09-23: this env solves and builds on osx-arm64 and upstream's module it runs
+# called 19 of the 28 distinct A domains of GCA_014839625.1 end to end. Not exercised on linux-64.
 name: funsuite-maspr
 channels:
   - conda-forge

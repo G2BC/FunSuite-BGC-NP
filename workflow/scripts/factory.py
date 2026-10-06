@@ -118,10 +118,11 @@ class ToolAdapterFactory:
         "fbgm": FbgmAdapter,
         "funbgcex": FunBgcExAdapter,
         "icsbgc": IcsBgcAdapter,
-        # MASPR (T37): `funsuite maspr`, the upstream maspr_server.py (FastAPI) launched in the
-        # funsuite-maspr helper env, one POST /predict per gene, written as the predictions JSON
-        # that `funsuite structure --maspr-output` reads. `funsuite structure --engine maspr`
-        # (the "maspr" structure strategy below) calls the same server in-process.
+        # MASPR (T37, T190): `funsuite maspr`, upstream's predictor (maspr_server.py's route
+        # function) called by a batch driver in the funsuite-maspr helper env, one query per gene,
+        # written as the predictions JSON that `funsuite structure --maspr-output` reads (no
+        # server, no port). `funsuite structure --engine maspr` (the "maspr" structure strategy
+        # below) runs the same driver.
         "maspr": MasprAdapter,
         "mibig_blast": MibigBlastAdapter,
         # NPClassifier REST service (T38): `funsuite npclassifier`, one GET per unique SMILES.

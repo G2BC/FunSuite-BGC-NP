@@ -80,12 +80,15 @@ class RaichuStructureStrategy(StructurePredictionStrategy):
 
 
 class MasprStructureStrategy(StructurePredictionStrategy):
-    """A-domain substrates from the upstream MASPR server, no RAIChU synthesis (T37).
+    """A-domain substrates from upstream MASPR, no RAIChU synthesis (T37, T190).
 
-    Runs ``funsuite structure --engine maspr``: every A domain of every Tier A BGC is sent to
-    the upstream ``maspr_server.py`` (launched with the ``funsuite-maspr`` helper environment
-    named by ``config["maspr_env"]`` / ``$FUNSUITE_MASPR_ENV``); AT domains keep their antiSMASH
-    values. ``config["maspr_k"]``, ``config["maspr_flank"]`` and ``config["maspr_startup_timeout"]`` are forwarded.
+    Runs ``funsuite structure --engine maspr``: every A domain of every Tier A BGC is answered by
+    upstream's predictor (``maspr_server.py``'s route function), called in-process by a batch
+    driver in the ``funsuite-maspr`` helper environment named by ``config["maspr_env"]`` /
+    ``$FUNSUITE_MASPR_ENV`` (no server, no port); AT domains keep their antiSMASH values.
+    ``config["maspr_k"]`` and ``config["maspr_flank"]`` are forwarded; the driver runs under
+    ``timeouts.step2``. ``config["maspr_startup_timeout"]`` (the wait for the server that no
+    longer exists) was removed in T190 and is refused.
     """
 
     name: str = "maspr"
@@ -112,14 +115,19 @@ class MasprStructureStrategy(StructurePredictionStrategy):
             "maspr",
         ]
         cfg = config or {}
+        if cfg.get("maspr_startup_timeout") is not None:
+            raise ValueError(
+                "step2.maspr_startup_timeout was removed in T190: MASPR no longer runs a server, so "
+                "there is no start-up to wait for; upstream's predictor is called by a batch driver "
+                "process in the funsuite-maspr environment. Drop the key: the driver run is bounded "
+                "by timeouts.step2 (--timeout-min)."
+            )
         if cfg.get("maspr_env"):
             cmd += ["--maspr-env", str(cfg["maspr_env"])]
         if cfg.get("maspr_k") is not None:
             cmd += ["--maspr-k", str(cfg["maspr_k"])]
         if cfg.get("maspr_flank") is not None:
             cmd += ["--maspr-flank", str(cfg["maspr_flank"])]
-        if cfg.get("maspr_startup_timeout") is not None:
-            cmd += ["--maspr-startup-timeout", str(cfg["maspr_startup_timeout"])]
 
         run_step_command(cmd, name="MasprStructureStrategy", timeout_key="step2", config=config, log_file=log_file, threads=threads)
 

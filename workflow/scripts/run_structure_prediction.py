@@ -1,7 +1,7 @@
 """Step 2 Chemical Structure Prediction runner using StrategyFactory.
 
 The rule's ``threads`` become ``funsuite structure --cpus``: the torch/BLAS pools of the BGC-MAP
-driver and of the MASPR server run with that many threads (RAIChU and the Stachelhaus-NN matcher
+driver and of the MASPR driver run with that many threads (RAIChU and the Stachelhaus-NN matcher
 are single-threaded Python and take none; T100). The time limit is ``timeouts.step2`` of the
 workflow config, passed as ``--timeout-min`` (T88).
 """
@@ -62,7 +62,7 @@ def main_cli() -> None:
     parser.add_argument("--maspr-env", default=None, help="MASPR helper env prefix or bin/ (engine maspr; default $FUNSUITE_MASPR_ENV)")
     parser.add_argument("--maspr-k", type=int, default=None, help="Ranked MASPR labels per A-domain (engine maspr; default 5)")
     parser.add_argument("--maspr-flank", type=int, default=None, help="Residues added to an antiSMASH AMP-binding feature for a MASPR window (engine maspr; default 250)")
-    parser.add_argument("--maspr-startup-timeout", type=float, default=None, help="Seconds to wait for maspr_server.py to serve (engine maspr; default 900)")
+    parser.add_argument("--maspr-startup-timeout", type=float, default=None, help=argparse.SUPPRESS)  # removed in T190: refused below
     parser.add_argument("--timeout-min", type=float, default=None, help="Stop Step 2 past this many minutes (timeouts.step2; default: funsuite structure's own)")
     parser.add_argument("--threads", type=int, default=None, help="CPUs (funsuite structure --cpus; default: every available CPU)")
     parser.add_argument("--log", type=Path, default=None, help="Log file")
@@ -78,6 +78,7 @@ def main_cli() -> None:
     if args.maspr_flank is not None:
         step2_config["maspr_flank"] = args.maspr_flank
     if args.maspr_startup_timeout is not None:
+        # Removed in T190 (MASPR runs no server): the strategy refuses the key, naming --timeout-min.
         step2_config["maspr_startup_timeout"] = args.maspr_startup_timeout
     step2_config["timeout_min"] = args.timeout_min
     strategy = StrategyFactory.get_structure_strategy(args.engine)

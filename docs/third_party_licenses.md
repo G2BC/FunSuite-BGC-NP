@@ -136,6 +136,7 @@ FunSuite's code runs in the root env and in every tool env that installs the fun
 | --- | --- | --- | --- |
 | root `funsuite-bgc-np` (`environment.yml`) | CLI, consolidation, web server, setup, Steps 3-4 clients | biopython 1.81; pyhmmer 0.12.3; pydantic 2.13; numpy; pandas; PyYAML; rdkit 2026.3.6 (ClassyFire, Deep-PK InChIKeys); pikachu-chem 1.1.6 (Step 4 properties); huggingface_hub (CoreFinder setup only); Snakemake 9.27 runs the Snakefile's `onstart` | Biopython License Agreement (`LICENSE.rst` at `biopython-181`); pyhmmer MIT AND BSD-3-Clause AND BSD-2-Clause; pydantic MIT; numpy / pandas / rdkit BSD-3-Clause; PyYAML MIT; pikachu MIT (`LICENSE.txt` since 2022-01, before 1.1.6); huggingface_hub Apache-2.0; Snakemake MIT (all from the env's metadata) |
 | `funsuite-raichu` (Step 2, T87) | `step2_structure_predictor`, `ripp` | raichu 1.0.2, pikachu-chem, matplotlib; with `--engine maspr` also MASPR's `substrate_smiles.py` (loaded with `importlib` from `third_party/maspr`) | RAIChU MIT (`LICENSE.txt` since 2022-11, before 1.0.2 of 2024-04); matplotlib PSF-based; **MASPR: no licence** |
+| `funsuite-maspr` (Step 2 `--engine maspr`, `funsuite maspr`, T190) | `maspr_driver.py` only (a file run by path: standard library, then upstream's module; no funsuite package is installed there) | abhinadduri/MASPR `maspr_server.py` (commit `bf975f7`: its import loads ESM-2 650M and `maspr_model.pt` and its `predict` function is called; `metrics.py`, `optimal_fingerprint.py`, `train_maspr.py` and `substrate_smiles.py` through it, `aden_predict` as a subprocess of upstream's own code); torch 2.2.0; fair-esm 2.0.0; fastapi 0.115.0 and pydantic (imported by upstream's module, no server started); rdkit; scikit-learn; pandas; numpy | **MASPR: no licence**; torch BSD-3-Clause; fair-esm MIT; fastapi MIT; pydantic MIT |
 | `funsuite-bgc-mac-map` (Steps 2-3, T85) | `bgc_mac_map`, `bgc_mac_map_driver` | EvoCatalysis/BGC_annotation modules (`data_preparation`, including `esm2_emb_cal.generate_embedding` since T132, `experiment`, `model`); torch 2.13; fair-esm 2.0.0; hydra-core; omegaconf; rdkit; tensorboard; scikit-learn; gradnorm-pytorch | **BGC_annotation: no licence**; torch BSD-3-Clause (plus bundled permissive licences); fair-esm MIT; hydra-core MIT; omegaconf BSD-3-Clause; tensorboard Apache-2.0; gradnorm-pytorch MIT (PyPI) |
 | `funsuite-corefinder` | `corefinder_driver` | HUST-NingKang-Lab/BGC-Finder `main.py` (commit `873bd12`), transformers 4.41.2, tokenizers, torch | **BGC-Finder code: no licence**; transformers / tokenizers / safetensors Apache-2.0 |
 | `funsuite-funbgcex` | `funbgcex_launcher` | funbgcex 1.0.1 (and TensorFlow 2.21.0 through it) | FunBGCeX MIT (PyPI, `LICENSE` in the repository); TensorFlow Apache-2.0 |
@@ -168,7 +169,7 @@ conda for the user and are not linked into FunSuite's code.
 | InterProScan 6.0.2.2 (`d431542`) | Apache-2.0 (`LICENSE` in the clone; docs `index.md`) | Nextflow pipeline; its member-tool images `interpro/pftools`, `interpro/hmmer`, `interpro/smart`, `interpro/groovy` run in containers |
 | starfish 1.1.0 toolkit (`egluckthaler::starfish`) | starfish AGPL-3.0-or-later; metaeuk GPL-3.0 (`LICENCE.md`); mmseqs2 GPLv3; mcl GPL3; circos GPLv2; eggnog-mapper AGPL-3.0-only (conda); prodigal GPL v3; bedtools MIT; HMMER 3.3.2 BSD; mummer4 Artistic-2.0; samtools MIT; minimap2 MIT; mafft BSD-3-Clause; blast public domain; sourmash BSD-3-Clause (conda metadata of `funsuite-starfish-toolkit`) | `starfish`, `metaeuk`, `hmmsearch`, `bedtools` binaries |
 | HMMER 3.4 | BSD-3-Clause (`LICENSE` of EddyRivasLab/hmmer; conda `BSD`) | `hmmsearch` / `hmmpress` binaries |
-| MASPR runtime (`maspr_server.py`, `aden_predict`, `maspr_model.pt`, `bf975f7`) | **no licence** (no LICENSE at `bf975f7`; GitHub API `license: null`) | local HTTP server in `funsuite-maspr` (no funsuite code in that env) |
+| MASPR runtime (`maspr_server.py`, `aden_predict`, `maspr_model.pt`, `bf975f7`) | **no licence** (no LICENSE at `bf975f7`; GitHub API `license: null`) | since T190 a batch driver process in `funsuite-maspr` that imports upstream's `maspr_server.py` and calls its route function (a file of the package run by path, `maspr_driver.py`: no funsuite code is imported in that env, nothing of the upstream file is copied; before T190 the run mode was a local HTTP server, `uvicorn maspr_server:app`, queried over loopback) |
 
 ### 3.4 Clones, weights and databases fetched at setup (never shipped)
 
@@ -325,7 +326,7 @@ settle.
 | Repository | Pinned commit | Drafted | Sent (date, by whom, where) | Answer (date, licence or permission, link) | Result |
 | --- | --- | --- | --- | --- | --- |
 | EvoCatalysis/BGC_annotation | `d611981` | 2026-10-01 | not sent | none | in-process imports stay |
-| abhinadduri/MASPR | `bf975f7` | 2026-10-01 | not sent | none | in-process import and data table stay |
+| abhinadduri/MASPR | `bf975f7` | 2026-10-01 (wording updated 2026-10-06, T190: the module is imported by a batch driver, no server) | not sent | none | the import of `maspr_server.py` in the driver process, the in-process import of `substrate_smiles.py` and the data table stay |
 | HUST-NingKang-Lab/BGC-Finder | `873bd12` | 2026-10-01 | not sent | none | in-process import stays |
 | gnick18/Fungal_ICSBGCs | `dd5d13e` | 2026-10-01 | not sent | none | one downloaded data file stays |
 
@@ -396,7 +397,7 @@ a user account and carries no contact address; one would have to come from the c
 line of the paper (Adduri et al. 2025, *bioRxiv*, DOI 10.1101/2025.01.13.632878).
 
 ```text
-Title: Licence for MASPR: may FunSuite users run the server and read the data table?
+Title: Licence for MASPR: may FunSuite users run it and read the data table?
 
 Hello, and thank you for MASPR (Adduri et al., bioRxiv, DOI 10.1101/2025.01.13.632878).
 
@@ -409,9 +410,10 @@ no right to use, copy or redistribute it is granted. What FunSuite does with it:
 - FunSuite does not ship or copy any file of the repository. `funsuite setup` clones it at commit
   bf975f7 on the user's machine and downloads adomain_context_training_data.tsv from that commit
   (sha256-checked).
-- At run time FunSuite starts maspr_server.py (with the bundled aden_predict binary and
-  maspr_model.pt) as a separate process in its own conda environment and calls POST /predict.
-  It also loads substrate_smiles.py in-process to read the sub_to_smiles table.
+- At run time FunSuite starts a small driver script of its own as a separate process in its own
+  conda environment; the script imports maspr_server.py (with the bundled aden_predict binary and
+  maspr_model.pt) unchanged and calls its predict function in that process, so no server is started
+  and no port is opened. It also loads substrate_smiles.py in-process to read the sub_to_smiles table.
 - FunSuite's own nearest-neighbour matcher reads adomain_context_training_data.tsv as a reference
   table (the Stachelhaus code and its substrate); the table is not stored in our repository.
 

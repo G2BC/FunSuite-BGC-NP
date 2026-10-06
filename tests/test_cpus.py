@@ -9,6 +9,7 @@ reaches the tool's own parallelism option and the thread pools of the libraries 
 from __future__ import annotations
 
 import ast
+import json
 import os
 import re
 import sys
@@ -530,7 +531,7 @@ class TestLibraryThreadPools:
             "chamois", "--no-color", "--jobs", "4",
         ]
 
-    def test_the_maspr_server_gets_the_allocation(self, tmp_path):
+    def test_the_maspr_driver_gets_the_allocation(self, tmp_path):
         from funsuite_bgc_np import maspr
 
         seen = {}
@@ -540,17 +541,20 @@ class TestLibraryThreadPools:
 
         def popen(cmd, **kwargs):
             seen["env"] = kwargs["env"]
+            seen["request"] = json.loads(Path(cmd[-2]).read_text(encoding="utf-8"))
             raise Stop
 
         for threads, expected in ((3, "3"), (None, str(available_cpus()))):
-            server = maspr.MasprServer(root=tmp_path, python=sys.executable, log_file=tmp_path / "s.log", threads=threads)
+            driver = maspr.MasprDriver(root=tmp_path, python=sys.executable, threads=threads)
             with (
                 patch.object(maspr, "missing_maspr_assets", return_value=[]),
                 patch.object(maspr.subprocess, "Popen", side_effect=popen),
                 pytest.raises(Stop),
             ):
-                server.start()
+                driver.predict_many(["A"])
+            # the process starts with its OpenMP/BLAS pools at the count and the driver sets torch's own to it
             assert {seen["env"][name] for name in THREAD_ENV_VARS} == {expected}
+            assert seen["request"]["threads"] == int(expected)
 
     def test_steps_2_3_4_hand_their_cpus_to_the_tools_they_run(self, tmp_path):
         from funsuite_bgc_np.step2_structure_predictor import Step2StructurePredictor

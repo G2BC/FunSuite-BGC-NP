@@ -75,7 +75,13 @@ from .defaults import TOOL_DEFAULTS, TOOL_TIMEOUTS_MIN, available_cpus
 from .fbgm import bootstrap_fbgm, prepare_fbgm, run_fbgm
 from .funbgcex import check_funbgcex_query, funbgcex_launches_package, prepare_funbgcex, run_funbgcex
 from .icsbgc import bootstrap_icsbgc, prepare_icsbgc, run_icsbgc
-from .maspr import MASPR_DEFAULT_FLANK, MASPR_DEFAULT_K, MASPR_ENV_VAR, bootstrap_maspr
+from .maspr import (
+    MASPR_DEFAULT_FLANK,
+    MASPR_DEFAULT_K,
+    MASPR_ENV_VAR,
+    RETIRED_STARTUP_TIMEOUT_MESSAGE,
+    bootstrap_maspr,
+)
 from .mining import discover_bgcs, prepare_antismash
 from .npclassifier import (
     DEFAULT_ENDPOINT as NPCLASSIFIER_DEFAULT_ENDPOINT,
@@ -1493,7 +1499,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--engine",
         choices=["ensemble", "maspr", "antismash", "raichu"],
         default="ensemble",
-        help="Prediction engine: 'ensemble' (antiSMASH values, else Stachelhaus-NN code matching, plus RAIChU [default]), 'maspr' (A-domain substrates from the upstream MASPR server launched in the funsuite-maspr helper env; AT domains from antiSMASH; no RAIChU), 'antismash' (antiSMASH NRPS/PKS predictors), or 'raichu' (RAIChU enzymatic synthesis).",
+        help="Prediction engine: 'ensemble' (antiSMASH values, else Stachelhaus-NN code matching, plus RAIChU [default]), 'maspr' (A-domain substrates from upstream MASPR, run by a local batch driver in the funsuite-maspr helper env, no server; AT domains from antiSMASH; no RAIChU), 'antismash' (antiSMASH NRPS/PKS predictors), or 'raichu' (RAIChU enzymatic synthesis).",
     )
     structure_parser.add_argument(
         "--antismash-dir",
@@ -1535,7 +1541,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--maspr-env",
         dest="maspr_env",
         default=None,
-        help=f"MASPR helper environment (prefix or bin/ of conda env 'funsuite-maspr', workflow/envs/maspr.yaml) whose interpreter runs the upstream maspr_server.py for --engine maspr. Default: ${MASPR_ENV_VAR}.",
+        help=f"MASPR helper environment (prefix or bin/ of conda env 'funsuite-maspr', workflow/envs/maspr.yaml) whose interpreter runs the MASPR batch driver (upstream's maspr_server.py predictor, called in-process) for --engine maspr. Default: ${MASPR_ENV_VAR}.",
     )
     structure_parser.add_argument(
         "--maspr-k",
@@ -1551,12 +1557,14 @@ def build_parser() -> argparse.ArgumentParser:
         default=MASPR_DEFAULT_FLANK,
         help=f"--engine maspr: {flank_help_text}",
     )
+    # Removed in T190: MASPR runs no server, so there is no start-up to wait for. The hidden flag
+    # stays only so that an old command line fails loudly, naming --timeout-min.
     structure_parser.add_argument(
         "--maspr-startup-timeout",
-        dest="maspr_startup_timeout",
+        dest="maspr_startup_timeout_removed",
         type=float,
-        default=900.0,
-        help="--engine maspr: seconds to wait for maspr_server.py to load ESM-2 650M and serve (default 900).",
+        default=None,
+        help=argparse.SUPPRESS,
     )
     structure_parser.add_argument(
         "--tools",
@@ -1568,7 +1576,7 @@ def build_parser() -> argparse.ArgumentParser:
     # MASPR Standalone Command (T37)
     maspr_parser = subparsers.add_parser(
         "maspr",
-        help="MASPR (upstream): predict NRPS A-domain substrates for every Tier A BGC of a Step 1 sample through the upstream maspr_server.py; writes a predictions JSON that `funsuite structure --maspr-output` consumes.",
+        help="MASPR (upstream): predict NRPS A-domain substrates for every Tier A BGC of a Step 1 sample with upstream's predictor (maspr_server.py's route function, called by a local batch driver in the funsuite-maspr env: no server, no port); writes a predictions JSON that `funsuite structure --maspr-output` consumes.",
     )
     maspr_parser.add_argument(
         "sample_dir_or_json",
@@ -1607,12 +1615,13 @@ def build_parser() -> argparse.ArgumentParser:
         default=MASPR_DEFAULT_FLANK,
         help=flank_help_text,
     )
+    # Removed in T190 (see the same flag of `structure`).
     maspr_parser.add_argument(
         "--maspr-startup-timeout",
-        dest="maspr_startup_timeout",
+        dest="maspr_startup_timeout_removed",
         type=float,
-        default=900.0,
-        help="Seconds to wait for maspr_server.py to load ESM-2 650M and serve (default 900).",
+        default=None,
+        help=argparse.SUPPRESS,
     )
     _add_log_dir_option(maspr_parser, LOGS_BESIDE_REPORT)
 
@@ -2228,13 +2237,14 @@ def build_parser() -> argparse.ArgumentParser:
         (consolidate_parser, "consolidation", "the DIAMOND, BiG-SCAPE and CoreFinder runs of the consolidation"),
         (bigscape_parser, "bigscape", "BiG-SCAPE"),
         (mibig_parser, "mibig_blast", "the DIAMOND search"),
-        (structure_parser, "step2", "the BGC-MAP runs of Step 2"),
+        (structure_parser, "step2", "the BGC-MAP runs of Step 2 and, with --engine maspr, its MASPR driver runs"),
         (classify_parser, "step3", "the BGC-MAC run and the CHAMOIS run of Step 3 (each)"),
         (bioactivity_parser, "step4", "the ADMET-AI run of Step 4"),
         (mac_parser, "bgc_mac_map", "BGC-MAC"),
         (map_parser, "bgc_mac_map", "BGC-MAP"),
         (admet_parser, "admet_ai", "admet_predict"),
         (chamois_parser, "chamois", "chamois predict"),
+        (maspr_parser, "maspr", "the MASPR driver runs (at most two)"),
     ):
         _add_timeout_option(command_parser, key, what)
 
@@ -2245,14 +2255,14 @@ def build_parser() -> argparse.ArgumentParser:
         (corefinder_parser, "for CoreFinder's torch/OpenMP thread pools"),
         (
             structure_parser,
-            "for the BGC-MAP driver's and the MASPR server's torch pools (RAIChU and Stachelhaus-NN are single-threaded Python)",
+            "for the BGC-MAP driver's and the MASPR driver's torch pools (RAIChU and Stachelhaus-NN are single-threaded Python)",
         ),
         (classify_parser, "for the BGC-MAC driver's torch pools and CHAMOIS --jobs"),
         (bioactivity_parser, "for ADMET-AI's torch/OpenMP pools (--num-workers is data-loader processes, not this)"),
         (mac_parser, "for the BGC-MAC driver's torch pools"),
         (map_parser, "for the BGC-MAP driver's torch pools"),
         (admet_parser, "for ADMET-AI's torch/OpenMP pools (--num-workers is data-loader processes, not this)"),
-        (maspr_parser, "for the MASPR server's torch pools"),
+        (maspr_parser, "for the MASPR driver's torch pools"),
     ):
         _add_cpus_option(command_parser, what)
 
@@ -2923,6 +2933,8 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     elif args.command in ("structure", "predict-structure", "step2"):
+        if getattr(args, "maspr_startup_timeout_removed", None) is not None:
+            parser.error(RETIRED_STARTUP_TIMEOUT_MESSAGE)
         raw_input = args.input_path or args.sample_dir_or_json
         if not raw_input:
             parser.error(
@@ -2979,9 +2991,8 @@ def main(argv: list[str] | None = None) -> int:
                 k=getattr(args, "maspr_k", MASPR_DEFAULT_K),
                 flank=getattr(args, "maspr_flank", MASPR_DEFAULT_FLANK),
                 env=getattr(args, "maspr_env", None),
-                startup_timeout=getattr(args, "maspr_startup_timeout", 900.0),
-                server_log=out_p.parent / "maspr_server.log",
                 threads=args.cpus,
+                on_line=lambda line: reporter.progress(f"[maspr driver] {line}", log_file=log, stdout=False),
             )
             if engine == "maspr"
             else None
@@ -3947,6 +3958,8 @@ def main(argv: list[str] | None = None) -> int:
         reporter.close()
 
     elif args.command == "maspr":
+        if getattr(args, "maspr_startup_timeout_removed", None) is not None:
+            parser.error(RETIRED_STARTUP_TIMEOUT_MESSAGE)
         consolidated_json, structures_dir = _resolve_consolidated_input(parser, args.sample_dir_or_json)
         out_p = (
             Path(args.output_path).expanduser().resolve()
@@ -3957,9 +3970,10 @@ def main(argv: list[str] | None = None) -> int:
         reporter = _reporter(args)
         ensure_tool_ready("maspr", reporter=reporter, auto_download=False)
         reporter.complete_initialization()
-        log = reporter.start_tool(2, 1, 1, "MASPR A-domain specificity (upstream server)")
+        log = reporter.start_tool(2, 1, 1, "MASPR A-domain specificity (upstream predictor, local driver)")
         reporter.progress(
-            f"Launching maspr_server.py and querying every Tier A A-domain of {consolidated_json.name} (k={args.k})...",
+            f"Running upstream's MASPR predictor in the funsuite-maspr env (batch driver, no server) on every "
+            f"Tier A A-domain of {consolidated_json.name} (k={args.k})...",
             log_file=log,
         )
         result = predict_sample_with_maspr(
@@ -3969,9 +3983,9 @@ def main(argv: list[str] | None = None) -> int:
             flank=getattr(args, "maspr_flank", MASPR_DEFAULT_FLANK),
             env=getattr(args, "maspr_env", None),
             antismash_dir=getattr(args, "antismash_dir", None),
-            startup_timeout=getattr(args, "maspr_startup_timeout", 900.0),
-            server_log=out_p.parent / "maspr_server.log",
             threads=args.cpus,
+            timeout_min=args.timeout_min,
+            on_line=lambda line: reporter.progress(f"[maspr driver] {line}", log_file=log, stdout=False),
         )
         reporter.progress(
             f"MASPR called {len(result['predictions'])} A-domain(s); {len(result['uncalled'])} left uncalled "
@@ -3980,7 +3994,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         for warning in result["warnings"]:
             reporter.progress(f"  warning: {warning['domain_id']}: {warning['message']}", log_file=log)
-        reporter.complete_tool(2, 1, 1, "MASPR A-domain specificity (upstream server)", details=out_p.name)
+        reporter.complete_tool(2, 1, 1, "MASPR A-domain specificity (upstream predictor, local driver)", details=out_p.name)
         reporter.close()
         print(
             f"MASPR: {len(result['predictions'])} A-domain call(s), {len(result['uncalled'])} uncalled -> {out_p}\n"

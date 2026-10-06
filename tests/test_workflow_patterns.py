@@ -457,7 +457,7 @@ EXPECTED_ENV_EXTRAS: dict[str, set[str]] = {
     "icsbgc.yaml": set(),
     # T32: MEME 4.12.0 helper env for cassis.pl; see HELPER_ENVS (no pip section, no funsuite).
     "meme.yaml": set(),
-    "maspr.yaml": set(),  # helper env of the upstream MASPR server (T37)
+    "maspr.yaml": set(),  # helper env of the upstream MASPR predictor, run by the batch driver (T37, T190)
     "mibig_blast.yaml": set(),
     # T85: BGC-MAP runs in bgc_mac_map.yaml through its driver, so no torch here.
     "raichu.yaml": {"structure"},
@@ -514,7 +514,7 @@ ROOT_ENV_EXCLUDED = {
 #: that cassis.pl calls (bioconda builds MEME < 5 on Python 3.6 / Perl 5.26, which cannot
 #: share an environment with the funsuite package).
 # Helper envs (no funsuite package): the MEME Suite for cassis.pl (T32) and the upstream
-# maspr_server.py runtime, whose numpy/pandas/scikit-learn pins exclude the package (T37).
+# maspr_server.py runtime the driver imports, whose numpy/pandas/scikit-learn pins exclude the package (T37, T190).
 # CHAMOIS (T51) is GPL-3.0-or-later and FunSuite never imports it: its env carries no funsuite.
 HELPER_ENVS = {
     "meme.yaml",
@@ -2807,7 +2807,6 @@ class TestMasprWrapperWiring(unittest.TestCase):
                     "flank": 300,
                     "maspr_env": "/envs/funsuite-maspr",
                     "antismash_dir": "results/s1/antismash",
-                    "startup_timeout": 1800,
                 },
                 log_file=Path("logs/s1/maspr.log"),
             )
@@ -2818,10 +2817,24 @@ class TestMasprWrapperWiring(unittest.TestCase):
         self.assertEqual(cmd[cmd.index("--maspr-flank") + 1], "300")
         self.assertEqual(cmd[cmd.index("--maspr-env") + 1], "/envs/funsuite-maspr")
         self.assertEqual(cmd[cmd.index("--antismash-dir") + 1], "results/s1/antismash")
-        self.assertEqual(cmd[cmd.index("--maspr-startup-timeout") + 1], "1800")
+        self.assertNotIn("--maspr-startup-timeout", cmd)  # no server, nothing to wait for (T190)
         options = self._cli_options("maspr")
         for token in (t for t in cmd if t.startswith("--")):
             self.assertIn(token, options, f"`funsuite maspr` has no option {token}")
+
+    def test_maspr_adapter_forwards_its_time_limit_and_refuses_the_retired_key(self):
+        """The driver run is bounded by `timeouts.maspr`; `startup_timeout` (the server's) is refused."""
+        adapter = ToolAdapterFactory.get_adapter("maspr", timeout_min=90.0)
+        with mock.patch.object(adapter, "_execute_command") as execute:
+            adapter.run(Path("in.json"), Path("out"), config={})
+        cmd = execute.call_args.args[0]
+        self.assertEqual(cmd[cmd.index("--timeout-min") + 1], "90.0")
+        with mock.patch.object(adapter, "_execute_command") as execute:
+            with self.assertRaises(ValueError) as ctx:
+                adapter.run(Path("in.json"), Path("out"), config={"startup_timeout": 1800})
+        execute.assert_not_called()
+        self.assertIn("startup_timeout was removed in T190", str(ctx.exception))
+        self.assertIn("timeouts.maspr", str(ctx.exception))
 
     def test_maspr_structure_strategy_forwards_every_step2_config_key(self):
         """`step2:` keys reach `funsuite structure --engine maspr` as options it really accepts."""
@@ -2836,7 +2849,6 @@ class TestMasprWrapperWiring(unittest.TestCase):
                     "maspr_env": "/envs/funsuite-maspr",
                     "maspr_k": 6,
                     "maspr_flank": 400,
-                    "maspr_startup_timeout": 1200,
                 },
             )
         cmd = captured["cmd"]
@@ -2845,10 +2857,32 @@ class TestMasprWrapperWiring(unittest.TestCase):
         self.assertEqual(cmd[cmd.index("--maspr-env") + 1], "/envs/funsuite-maspr")
         self.assertEqual(cmd[cmd.index("--maspr-k") + 1], "6")
         self.assertEqual(cmd[cmd.index("--maspr-flank") + 1], "400")
-        self.assertEqual(cmd[cmd.index("--maspr-startup-timeout") + 1], "1200")
+        self.assertNotIn("--maspr-startup-timeout", cmd)
         options = self._cli_options("structure")
         for token in (t for t in cmd if t.startswith("--")):
             self.assertIn(token, options, f"`funsuite structure` has no option {token}")
+
+    def test_the_retired_startup_timeout_is_refused_in_every_workflow_entry_point(self):
+        """T190: a `step2.maspr_startup_timeout` is refused at parse time, by the strategy and the script CLI."""
+        with self.assertRaises(_FakeWorkflowError) as ctx:
+            _load_step1_input_functions({"step2": {"engine": "maspr", "maspr_startup_timeout": 900}})
+        message = str(ctx.exception)
+        self.assertIn("step2.maspr_startup_timeout", message)
+        self.assertIn("no longer runs a server", message)
+        self.assertIn("timeouts.step2", message)
+        _load_step1_input_functions({"step2": {"engine": "maspr", "maspr_k": 5}})
+        _load_step1_input_functions({})
+
+        strategy = StrategyFactory.get_structure_strategy("maspr")
+        with mock.patch("strategies.base.run_logged_command") as run:
+            with self.assertRaises(ValueError) as strategy_error:
+                strategy.predict(
+                    consolidated_json=Path("in.json"), output_json=Path("o.json"), output_tsv=Path("o.tsv"),
+                    config={"maspr_startup_timeout": 900},
+                )
+        run.assert_not_called()
+        self.assertIn("step2.maspr_startup_timeout was removed in T190", str(strategy_error.exception))
+        self.assertIn("timeouts.step2", str(strategy_error.exception))
 
     def test_config_yaml_step2_keys_match_the_strategy(self):
         """Every `step2.maspr_*` key in config/config.yaml is one the strategy forwards."""
@@ -2857,8 +2891,9 @@ class TestMasprWrapperWiring(unittest.TestCase):
         config = yaml.safe_load((REPO_ROOT / "config" / "config.yaml").read_text(encoding="utf-8"))
         step2 = config["step2"]
         self.assertEqual(step2["engine"], "ensemble")
-        for key in ("maspr_env", "maspr_k", "maspr_flank", "maspr_startup_timeout"):
+        for key in ("maspr_env", "maspr_k", "maspr_flank"):
             self.assertIn(key, step2, f"config/config.yaml step2 lacks {key}")
+        self.assertNotIn("maspr_startup_timeout", step2)  # removed in T190
         self.assertEqual(step2["maspr_k"], 5)
         self.assertEqual(step2["maspr_flank"], 250)
 
@@ -3651,6 +3686,7 @@ _TIMEOUT_COMMANDS = {
     "bgc-map": "bgc_mac_map",
     "admet-ai": "admet_ai",
     "chamois": "chamois",
+    "maspr": "maspr",
 }
 
 # Adapter -> (config its run needs, funsuite subcommand it runs); its name is its timeouts key.
@@ -3668,6 +3704,7 @@ _TIMEOUT_ADAPTERS = {
     "bgc_mac_map": ({}, "bgc-mac"),
     "admet_ai": ({}, "admet-ai"),
     "chamois": ({}, "chamois"),
+    "maspr": ({}, "maspr"),
 }
 
 
@@ -3900,15 +3937,14 @@ class TestTimeLimitsDefinedOnce(unittest.TestCase):
 
     def test_every_subprocess_call_is_bounded(self):
         """A `subprocess.run/check_*/call` passes `timeout=`; a `subprocess.Popen` is one of the
-        guarded runners (its wait is bounded) or the MASPR server, whose startup and requests
-        carry their own timeouts."""
+        guarded runners (its wait is bounded, MASPR's driver included: T190)."""
         import ast
 
         guarded_popen = {
             ("src/funsuite_bgc_np/reporting.py", "run_process"),
             ("src/funsuite_bgc_np/reporting.py", "run_command"),
             ("src/funsuite_bgc_np/bgc_mac_map.py", "run_bgc_mac_map_batch"),
-            ("src/funsuite_bgc_np/maspr.py", "start"),
+            ("src/funsuite_bgc_np/maspr.py", "predict_many"),
             ("workflow/scripts/adapters/base.py", "run_logged_command"),
         }
         unbounded, popen_sites, popen_with_open_stdin = [], set(), []

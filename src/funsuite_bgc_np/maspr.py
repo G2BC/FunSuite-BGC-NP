@@ -1,4 +1,4 @@
-"""MASPR wrapper: the upstream A-domain substrate predictor, run through its own server (T37).
+"""MASPR wrapper: the upstream A-domain substrate predictor, run in a local batch driver (T37, T190).
 
 MASPR (Adduri et al. 2025, *bioRxiv*, https://doi.org/10.1101/2025.01.13.632878) predicts the
 substrate of NRPS adenylation (A) domains from ESM-2 650M embeddings of the ten Stachelhaus
@@ -6,58 +6,65 @@ residues. The upstream repository (https://github.com/abhinadduri/MASPR, no rele
 cloned at the pinned commit :data:`MASPR_PINNED_SHA` into ``third_party/maspr`` and nothing
 of it is modified or re-implemented here:
 
-* ``maspr_server.py`` (FastAPI) is the inference entry point. At import it loads ESM-2 650M
+* ``maspr_server.py`` (FastAPI) is the inference entry point. Importing it loads ESM-2 650M
   through ``esm.pretrained.esm2_t33_650M_UR50D()`` (read from the torch hub cache) and
-  ``maspr_model.pt`` (6,176,124 bytes, shipped in the tree), then serves ``POST /predict``
-  with body ``{"sequence": <protein>, "k": <int>}`` and answers
-  ``{"predictions": [[label, ...], ...]}``: one inner list per A-domain that the bundled
+  ``maspr_model.pt`` (6,176,124 bytes, shipped in the tree) into ``maspr_model = MASPR()`` (line
+  152) and defines one route, ``predict(request: PredictionRequest)`` (line 163): its body calls
+  ``maspr_model.predict(sequence, k)`` (lines 143-149) and answers
+  ``{"predictions": [[label, ...], ...]}``, one inner list per A-domain that the bundled
   ``aden_predict`` binary (``osx_aden_predict`` on macOS) extracts from the sequence, holding
-  the ``k`` best substrate labels ranked by cosine distance in fingerprint space
-  (``maspr_server.py`` lines 143-149 and 155-167). **No probability is returned**, so every
-  FunSuite record carries ``confidence = null``.
+  the ``k`` best substrate labels ranked by cosine distance in fingerprint space, or raises
+  ``HTTPException(500, detail=str(e))`` (``No A-domains found in the input sequence.``...).
+  **No probability is returned**, so every FunSuite record carries ``confidence = null``.
 * ``substrate_smiles.py`` holds ``sub_to_smiles``, the label -> SMILES table the model was
   trained on; labels are mapped to SMILES by importing that file from the clone.
 * ``aden_predict`` / ``osx_aden_predict`` are x86-64 binaries (ELF x86-64 and Mach-O x86_64):
   on Apple silicon they run under Rosetta 2, on linux-aarch64 there is no binary at all.
 
-What FunSuite adds is plumbing only: launching ``uvicorn maspr_server:app`` in the helper
-environment (``workflow/envs/maspr.yaml``, conda env ``funsuite-maspr``, reached through
-``FUNSUITE_MASPR_ENV`` exactly as the MEME Suite is reached through ``FUNSUITE_MEME_DIR``;
-its pins ``numpy==1.24.3`` / ``pandas==1.4.2`` / ``scikit-learn==1.0.2`` cannot share an
-environment with the funsuite package), waiting for the port, choosing which slice of a protein
+**No server runs (T190).** The module imports without serving anything (``app = FastAPI()`` is an
+object nobody serves) and its route is a plain function, so :class:`MasprDriver` runs
+:mod:`funsuite_bgc_np.maspr_driver` in the interpreter of the helper environment
+(``workflow/envs/maspr.yaml``, conda env ``funsuite-maspr``, reached through
+``FUNSUITE_MASPR_ENV`` exactly as BGC-MAC/BGC-MAP, FunBGCeX and CoreFinder reach theirs; its pins
+``numpy==1.24.3`` / ``pandas==1.4.2`` / ``scikit-learn==1.0.2`` cannot share an environment with
+the funsuite package, so the driver is a file run by path that imports nothing of the package):
+JSON in, JSON out, the model loaded once per process, every query answered by calling upstream's
+route function in that process. There is no HTTP port, no ``uvicorn``, no thread.
+
+What FunSuite adds is plumbing only: launching that process, choosing which slice of a protein
 to send, and aligning the answers to Step 2's domain records
 (``step2_structure_predictor.MasprRunner``). Nothing is downloaded at run time:
 :func:`bootstrap_maspr` (``funsuite setup`` / ``funsuite bootstrap-maspr``) clones the
 repository, checks out the pinned commit and prefetches the ESM-2 files into the torch hub
 cache; :func:`check_maspr_health` is the pre-flight that every execution path runs first.
 
-Verified on this host (darwin/arm64, CPU, 2026-09-23): the helper environment builds, the server
-loads ESM-2 650M and ``maspr_model.pt`` and serves ``/predict``, and ``funsuite maspr`` called 19
-of the 28 distinct Tier A A-domains of *Penicillium* cf. *maximae* GCA_014839625.1 (14 from
-whole-gene queries, 5 from domain windows). The x86-64 ``osx_aden_predict`` ran under Rosetta 2.
-The 9 uncalled domains carry upstream's own messages ("No A-domains found in the input sequence.",
-"no alignment to a domain found"): ``aden_predict`` recognises only a complete adenylation domain
-and is lossy on long multi-modular fungal NRPS proteins. Untested anywhere: linux-x86-64 (where
-``aden_predict`` is the ELF build) and CUDA.
+Verified on this host (darwin/arm64, CPU, 2026-09-23, with the server this module ran then): the
+helper environment builds, upstream's module loads ESM-2 650M and ``maspr_model.pt`` and answers,
+and ``funsuite maspr`` called 19 of the 28 distinct Tier A A-domains of *Penicillium* cf.
+*maximae* GCA_014839625.1 (14 from whole-gene queries, 5 from domain windows). The x86-64
+``osx_aden_predict`` ran under Rosetta 2. The 9 uncalled domains carry upstream's own messages
+("No A-domains found in the input sequence.", "no alignment to a domain found"): ``aden_predict``
+recognises only a complete adenylation domain and is lossy on long multi-modular fungal NRPS
+proteins. T190 (2026-10-06) then checked that the driver answers every query exactly as that
+server did (``docs/step_02_structure_prediction.md`` §4.3). Untested anywhere: linux-x86-64
+(where ``aden_predict`` is the ELF build) and CUDA.
 """
 
 from __future__ import annotations
 
+import ast
 import hashlib
-import http.client
 import importlib.util
 import json
 import logging
 import os
 import platform
-import re
 import shutil
 import subprocess
 import sys
 import tempfile
-import time
-import urllib.error
-import urllib.request
+from collections import deque
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -68,10 +75,16 @@ from .bgc_mac_map import (
     _size_ok,
 )
 from .bgc_mac_map import torch_hub_checkpoints_dir as _bgc_torch_hub_checkpoints_dir
-from .defaults import thread_environment
-from .reporting import run_installation
+from .defaults import resolve_cpus, thread_environment
+from .maspr_driver import (
+    UPSTREAM_MODEL_OBJECT,
+    UPSTREAM_MODULE,
+    UPSTREAM_REQUEST_MODEL,
+    UPSTREAM_ROUTE,
+)
+from .reporting import TimeLimit, guard_process, run_installation
 from .tool_assets import asset_dir_variable, asset_root_hint, tool_asset_root
-from .tool_envs import module_status
+from .tool_envs import module_status, tool_subprocess_env, unset_variable_note
 
 logger = logging.getLogger("funsuite.maspr")
 
@@ -117,7 +130,7 @@ MASPR_BINARIES: dict[str, tuple[str, int, str]] = {
     ),
 }
 
-#: Upstream modules ``maspr_server.py`` imports (plus the requirements file the env is built from).
+#: Upstream files the driver's import of ``maspr_server.py`` reads (plus the requirements file the env is built from).
 MASPR_SOURCE_FILES: tuple[str, ...] = (
     "maspr_server.py",
     "substrate_smiles.py",
@@ -127,17 +140,25 @@ MASPR_SOURCE_FILES: tuple[str, ...] = (
     "requirements.txt",
 )
 
-#: Import names probed inside the helper environment -> pip names (upstream requirements.txt).
+#: Import names probed inside the helper environment -> pip names: what the driver's import of
+#: upstream's ``maspr_server.py`` needs (its ``requirements.txt``, less ``uvicorn``: the env spec
+#: still lists it because it mirrors that file, but nothing imports it and only a server would use
+#: it, so it is not probed). ``fastapi`` and ``pydantic`` stay because the module imports them to
+#: define its route and request model, which the driver calls.
 MASPR_PACKAGES: dict[str, str] = {
     "esm": "fair-esm",
     "torch": "torch",
     "fastapi": "fastapi",
-    "uvicorn": "uvicorn",
+    "pydantic": "pydantic",
     "rdkit": "rdkit",
     "sklearn": "scikit-learn",
     "pandas": "pandas",
     "numpy": "numpy",
 }
+
+#: The file run by path in the helper environment (it imports nothing of this package).
+MASPR_DRIVER_SCRIPT = Path(__file__).with_name("maspr_driver.py")
+MASPR_DRIVER_NAME = "maspr_driver.py"
 
 MASPR_HELPER_ENV_HINT = (
     "'funsuite setup' creates workflow/envs/maspr.yaml (conda env 'funsuite-maspr') and stores "
@@ -146,13 +167,19 @@ MASPR_HELPER_ENV_HINT = (
     "installed at run time"
 )
 
+#: Why ``--maspr-startup-timeout`` / ``step2.maspr_startup_timeout`` / the adapter's
+#: ``startup_timeout`` are refused (T190): refused, never read as an alias or ignored.
+RETIRED_STARTUP_TIMEOUT_MESSAGE = (
+    "--maspr-startup-timeout (step2.maspr_startup_timeout) was removed in T190: MASPR no longer "
+    "runs a server, so there is no start-up to wait for; upstream's predictor is called by a "
+    "batch driver process in the funsuite-maspr environment. Drop it: the driver run is bounded "
+    "by --timeout-min (timeouts.maspr in config/config.yaml for `funsuite maspr`, timeouts.step2 "
+    "for `funsuite structure --engine maspr`)."
+)
 
-class MasprServerError(RuntimeError):
-    """The MASPR server could not be started or reached."""
 
-
-class MasprPredictionError(RuntimeError):
-    """The MASPR server answered a request with an error (its ``detail`` is the message)."""
+class MasprDriverError(RuntimeError):
+    """The MASPR driver process failed as a whole: no interpreter, a crash, or no answer written."""
 
 
 # ---------------------------------------------------------------------------------------------
@@ -193,8 +220,8 @@ def maspr_env_python(explicit: str | Path | None = None) -> Path | None:
 
     An explicit value (``--maspr-env`` / ``step2.maspr_env``) beats ``FUNSUITE_MASPR_ENV``.
     Both may name the environment prefix or its ``bin/`` directory. Without either, the
-    current interpreter is used only when it can already import ``uvicorn``, ``fastapi`` and
-    ``esm`` (a single environment that carries everything).
+    current interpreter is used only when it can already import ``fastapi``, ``esm`` and
+    ``torch`` (a single environment that carries everything).
     """
     raw = explicit or os.environ.get(MASPR_ENV_VAR)
     if raw:
@@ -203,7 +230,7 @@ def maspr_env_python(explicit: str | Path | None = None) -> Path | None:
             if candidate.is_file():
                 return candidate
         return base / "bin" / "python"  # reported as missing by the health check
-    if all(importlib.util.find_spec(m) is not None for m in ("uvicorn", "fastapi", "esm")):
+    if all(importlib.util.find_spec(m) is not None for m in ("fastapi", "esm", "torch")):
         return Path(sys.executable)
     return None
 
@@ -227,6 +254,43 @@ def clone_commit(root: Path | None = None) -> str | None:
     if res.returncode != 0:
         return None
     return res.stdout.strip() or None
+
+
+def upstream_entry_problem(source: Path) -> str | None:
+    """Why ``maspr_server.py`` lacks what the batch driver calls, or ``None`` when it has it.
+
+    The driver imports the module and calls its route function with its request model, then reads
+    the model object's device (:mod:`funsuite_bgc_np.maspr_driver`). The file is read as text and
+    parsed, never imported (importing loads ESM-2 650M), so a checkout that was edited or is not
+    the pinned one is told from one that is intact.
+    """
+    try:
+        tree = ast.parse(source.read_text(encoding="utf-8"))
+    except (OSError, SyntaxError, ValueError) as exc:
+        return f"{source} cannot be read as Python ({type(exc).__name__}: {exc})"
+    defined = {
+        node.name
+        for node in tree.body
+        if isinstance(node, (ast.FunctionDef, ast.ClassDef))
+    }
+    defined |= {
+        target.id
+        for node in tree.body
+        if isinstance(node, ast.Assign)
+        for target in node.targets
+        if isinstance(target, ast.Name)
+    }
+    missing = [
+        name
+        for name in (UPSTREAM_ROUTE, UPSTREAM_REQUEST_MODEL, UPSTREAM_MODEL_OBJECT)
+        if name not in defined
+    ]
+    if missing:
+        return (
+            f"{source} does not define {', '.join(missing)}, which the MASPR batch driver calls "
+            f"(the pinned commit {MASPR_PINNED_SHA[:12]} does)"
+        )
+    return None
 
 
 def _sha256(path: Path, chunk_size: int = 8 * 1024 * 1024) -> str:
@@ -279,6 +343,10 @@ def maspr_asset_problems(
                 f"MASPR clone at {root} is at commit {head}, not the pinned {MASPR_PINNED_SHA}. "
                 f"{setup_hint}"
             )
+        else:
+            entry = upstream_entry_problem(root / f"{UPSTREAM_MODULE}.py")
+            if entry:
+                problems["upstream_clone"].append(f"{entry}. {setup_hint}")
 
     model = root / MASPR_MODEL_FILE
     if not _size_ok(model, MASPR_MODEL_SIZE):
@@ -318,9 +386,9 @@ def maspr_asset_problems(
         else:
             # Both builds are x86-64, so the file can be present, intact and executable and still
             # not run (linux-aarch64, or Apple silicon without Rosetta 2). Upstream reports that
-            # as an ordinary HTTP 500 per sequence, which would look like "this domain has no
-            # A-domain" for every domain in the sample. Proving it runs here keeps that an
-            # installation failure instead of a silently empty result (7 ms).
+            # as an ordinary per-sequence error (its route's HTTP 500 detail), which would look
+            # like "this domain has no A-domain" for every domain in the sample. Proving it runs
+            # here keeps that an installation failure instead of a silently empty result (7 ms).
             error = _aden_predict_error(binary)
             if error:
                 problems["aden_predict"].append(error)
@@ -331,7 +399,7 @@ def maspr_asset_problems(
         if not _size_ok(hub_file, spec["size"]):
             problems["esm2_650M"].append(
                 f"ESM-2 650M file missing or truncated in the torch hub cache: {hub_file} "
-                f"(expected {spec['size']} bytes). maspr_server.py loads it from there and "
+                f"(expected {spec['size']} bytes). upstream's maspr_server.py loads it from there and "
                 f"never downloads it at run time. {setup_hint}"
             )
     return problems
@@ -386,9 +454,11 @@ def probe_packages(python: Path, modules: dict[str, str] | None = None) -> dict[
 def check_maspr_health(env: str | Path | None = None) -> dict[str, Any]:
     """Health record of the ``maspr`` tool id (the ``check_tool_health`` shape).
 
-    ``assets`` covers the pinned clone, the model, the platform ``aden_predict`` and the ESM-2
-    files; ``binaries`` the helper environment's interpreter; ``packages`` what that
-    interpreter can import. Nothing is downloaded or installed.
+    ``assets`` covers the pinned clone (and that its ``maspr_server.py`` defines what the batch
+    driver calls), the model, the platform ``aden_predict`` and the ESM-2 files; ``binaries`` the
+    helper environment's interpreter; ``packages`` what that interpreter can import, which is
+    what the driver's import of upstream's module needs. Nothing is downloaded or installed and
+    no server or model is started.
     """
     status: dict[str, Any] = {
         "name": "maspr",
@@ -412,8 +482,9 @@ def check_maspr_health(env: str | Path | None = None) -> dict[str, Any]:
         for pip in MASPR_PACKAGES.values():
             status["packages"][pip] = False
         where = f" ({python} does not exist)" if python is not None else ""
+        note = unset_variable_note(MASPR_ENV_VAR) if env is None else ""
         status["errors"].append(
-            f"MASPR helper environment not configured{where}: {MASPR_HELPER_ENV_HINT}."
+            f"MASPR helper environment not configured{where}: {MASPR_HELPER_ENV_HINT}.{note}"
         )
         return status
 
@@ -556,247 +627,161 @@ def load_upstream_substrate_smiles(root: Path | None = None) -> dict[str, str]:
 
 
 # ---------------------------------------------------------------------------------------------
-# Server process and HTTP client
+# Batch driver (T190): upstream's predictor in a process of funsuite-maspr, no server, no port
 # ---------------------------------------------------------------------------------------------
 
-
-#: uvicorn's start-up banner, which names the port it actually bound ("Uvicorn running on
-#: http://127.0.0.1:54056 (Press CTRL+C to quit)"). Reading the port back from it is what lets
-#: the server be started with ``--port 0``: pre-selecting a free port and handing it to a process
-#: that only binds minutes later (ESM-2 650M loads first) races with every other job doing the same.
-_UVICORN_PORT_RE = re.compile(r"Uvicorn running on https?://[^:]+:(\d+)")
+#: What one query answers: the ranked labels of every A-domain upstream found in the sequence, or
+#: upstream's own message when it refused the sequence (``No A-domains found in the input
+#: sequence.``, ``Error in 'aden_predict': ...``): data about that sequence, never an error of the run.
+QueryAnswer = list[list[str]] | str
 
 
-#: Opener that ignores ``http_proxy`` / ``all_proxy``: the MASPR server is on loopback, and a
-#: site-wide proxy would otherwise swallow every request to it.
-_NO_PROXY_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+class MasprDriver:
+    """Run :mod:`funsuite_bgc_np.maspr_driver` in the helper environment: JSON in, JSON out.
 
-
-class MasprClient:
-    """HTTP client of a running ``maspr_server.py`` (stdlib only; usable from any environment)."""
-
-    def __init__(self, base_url: str, timeout: float = 900.0) -> None:
-        self.base_url = base_url.rstrip("/")
-        self.timeout = timeout
-
-    def is_ready(self) -> bool:
-        """True once FastAPI answers ``GET /openapi.json`` (the app is importable and serving)."""
-        try:
-            with _NO_PROXY_OPENER.open(f"{self.base_url}/openapi.json", timeout=5) as resp:
-                return resp.status == 200
-        except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException):
-            return False
-
-    def predict(self, sequence: str, k: int = MASPR_DEFAULT_K) -> list[list[str]]:
-        """``POST /predict`` -> one ranked label list per A-domain found in ``sequence``.
-
-        Raises :class:`MasprPredictionError` with the server's ``detail`` (for example
-        ``No A-domains found in the input sequence.``) and :class:`MasprServerError` when
-        the server cannot be reached or answers something other than the documented shape.
-        """
-        body = json.dumps({"sequence": sequence, "k": int(k)}).encode("utf-8")
-        request = urllib.request.Request(
-            f"{self.base_url}/predict",
-            data=body,
-            headers={"Content-Type": "application/json", "Accept": "application/json"},
-            method="POST",
-        )
-        try:
-            with _NO_PROXY_OPENER.open(request, timeout=self.timeout) as resp:
-                payload = json.loads(resp.read().decode("utf-8"))
-        except (ValueError, UnicodeDecodeError, http.client.HTTPException) as exc:
-            # A 200 that is not the documented JSON (another listener on the port, a truncated
-            # body): an environment problem, never a statement about this sequence.
-            raise MasprServerError(
-                f"MASPR server at {self.base_url} answered something that is not the documented "
-                f"JSON payload: {type(exc).__name__}: {exc}"
-            ) from exc
-        except urllib.error.HTTPError as exc:
-            detail = exc.reason
-            try:
-                detail = json.loads(exc.read().decode("utf-8")).get("detail", detail)
-            except (ValueError, OSError):
-                pass
-            raise MasprPredictionError(f"MASPR server HTTP {exc.code}: {detail}") from exc
-        except (urllib.error.URLError, OSError) as exc:
-            raise MasprServerError(f"MASPR server unreachable at {self.base_url}: {exc}") from exc
-        predictions = payload.get("predictions") if isinstance(payload, dict) else None
-        if not isinstance(predictions, list) or not all(
-            isinstance(row, list) and all(isinstance(label, str) for label in row)
-            for row in predictions
-        ):
-            raise MasprServerError(
-                f"MASPR server answered an unexpected payload (expected "
-                f'{{"predictions": [[label, ...], ...]}}): {str(payload)[:200]}'
-            )
-        return [list(row) for row in predictions]
-
-
-class MasprServer:
-    """``uvicorn maspr_server:app`` in the helper environment, bound to a free loopback port.
-
-    The working directory is the clone, because ``maspr_server.py`` opens ``maspr_model.pt``
-    and ``./osx_aden_predict`` / ``./aden_predict`` by relative path. ``TORCH_HOME`` is passed
-    explicitly so the server reads the ESM-2 files the pre-flight verified. The process is
-    terminated by :meth:`stop` (also on context exit and object deletion).
+    :meth:`predict_many` starts one process with the helper environment's interpreter
+    (:func:`maspr_env_python`: ``--maspr-env`` / ``FUNSUITE_MASPR_ENV``) in the clone (upstream
+    opens ``maspr_model.pt`` and ``./aden_predict`` by relative path), which loads ESM-2 650M and
+    the model once and answers every sequence by calling upstream's own route function
+    (``maspr_server.predict``). It opens no port: the request and the answer are two files in a
+    temporary directory, and the process reads no terminal. ``TORCH_HOME`` is passed explicitly so
+    it reads the ESM-2 files the pre-flight verified. ``threads`` is the job's allocation (``None``:
+    every available CPU, T100): the process starts with its OpenMP/BLAS pools at that count and
+    the driver sets torch's own to it. ``time_limit`` bounds each process (default: a fresh
+    ``TOOL_TIMEOUTS_MIN["maspr"]`` budget); past it the process group is killed and
+    :class:`~funsuite_bgc_np.reporting.ToolTimeoutError` is raised. The driver's output lines go to
+    ``log`` (default: this module's logger) and to ``on_line`` (the caller's run log) as they come.
     """
 
     def __init__(
         self,
         root: Path | None = None,
         python: str | Path | None = None,
-        host: str = "127.0.0.1",
-        port: int | None = None,
-        startup_timeout: float = 900.0,
-        request_timeout: float = 900.0,
-        log_file: Path | None = None,
         threads: int | None = None,
+        time_limit: TimeLimit | None = None,
+        log: logging.Logger | None = None,
+        on_line: Callable[[str], None] | None = None,
     ) -> None:
         self.root = (root or maspr_root()).resolve()
-        #: The job's CPU allocation: the server's torch/OpenMP/BLAS pools run with that many
-        #: threads (``None``: every available CPU, T100).
-        self.threads = threads
         self.python = Path(python) if python else maspr_env_python()
-        self.host = host
-        #: ``None`` lets uvicorn bind an ephemeral port, which :meth:`start` reads back from its
-        #: banner; an explicit value is used as given.
-        self.port = port
-        self.startup_timeout = startup_timeout
-        self.request_timeout = request_timeout
-        self.log_file = log_file
-        self.process: subprocess.Popen[bytes] | None = None
-        self._log_handle: Any = None
+        self.threads = threads
+        self.time_limit = time_limit
+        self.log = log or logger
+        self.on_line = on_line
+        #: How many driver processes this object started (each loads the model once).
+        self.runs = 0
 
-    @property
-    def url(self) -> str:
-        return f"http://{self.host}:{self.port}"
+    def environment(self) -> dict[str, str]:
+        """Environment of the driver process: the helper env's ``bin/`` first on ``PATH``, none of
+        this environment's ``PYTHONPATH``, the thread pools at the job's allocation."""
+        env = tool_subprocess_env(Path(self.python or sys.executable).parent)
+        env["TORCH_HOME"] = str(torch_home())
+        env["PYTHONUNBUFFERED"] = "1"
+        return thread_environment(self.threads, base=env)
 
-    def _port_from_log(self) -> int | None:
-        """The port uvicorn reports in its banner, or ``None`` while it has not printed it."""
-        if not self.log_file:
-            return None
-        try:
-            text = Path(self.log_file).read_text(encoding="utf-8", errors="replace")
-        except OSError:
-            return None
-        match = _UVICORN_PORT_RE.search(text)
-        return int(match.group(1)) if match else None
+    def predict_many(self, sequences: Sequence[str], k: int = MASPR_DEFAULT_K) -> list[QueryAnswer]:
+        """One :data:`QueryAnswer` per sequence, in order, from a single driver process.
 
-    def start(self) -> MasprClient:
-        """Launch the server and block until it serves, or raise :class:`MasprServerError`."""
-        if self.process is not None and self.process.poll() is None:
-            return MasprClient(self.url)
+        Raises :class:`MasprDriverError` when the process cannot start, exits non-zero (the model
+        or the weights cannot be loaded, an exception upstream did not turn into an error answer)
+        or writes no readable answer: nothing is predicted then, and a run never records that as
+        "this domain has no A-domain".
+        """
+        sequences = list(sequences)
+        if not sequences:
+            return []
         if self.python is None or not Path(self.python).is_file():
-            raise MasprServerError(
+            raise MasprDriverError(
                 f"MASPR helper environment not configured: {MASPR_HELPER_ENV_HINT}."
+                f"{unset_variable_note(MASPR_ENV_VAR)}"
             )
         problems = missing_maspr_assets(self.root)
         if problems:
-            raise MasprServerError("MASPR is not ready:\n  - " + "\n  - ".join(problems))
-
-        requested_port = self.port
-        env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP")}
-        env["PATH"] = os.pathsep.join([str(Path(self.python).parent), env.get("PATH", "")])
-        env["TORCH_HOME"] = str(torch_home())
-        env["PYTHONUNBUFFERED"] = "1"
-        env = thread_environment(self.threads, base=env)
-        cmd = [
-            str(self.python),
-            "-m",
-            "uvicorn",
-            "maspr_server:app",
-            "--host",
-            self.host,
-            "--port",
-            # 0 = "any free port": uvicorn binds it itself and names it in its banner, so no
-            # other process can take it between the choice and the bind.
-            str(requested_port if requested_port is not None else 0),
-            "--log-level",
-            # info is the level at which uvicorn prints the banner the port is read from.
-            "info",
-        ]
-        if self.log_file is None:
-            fd, name = tempfile.mkstemp(prefix="maspr_server_", suffix=".log")
-            os.close(fd)
-            self.log_file = Path(name)
-        self.log_file.parent.mkdir(parents=True, exist_ok=True)
-        self._log_handle = open(self.log_file, "ab")  # noqa: SIM115  (closed in stop())
-        logger.info("Starting MASPR server: %s (cwd=%s, log=%s)", " ".join(cmd), self.root, self.log_file)
-        try:
-            # A server that serves HTTP reads no terminal: its input is closed (T117).
-            self.process = subprocess.Popen(
-                cmd,
-                cwd=self.root,
-                env=env,
-                stdin=subprocess.DEVNULL,
-                stdout=self._log_handle,
-                stderr=subprocess.STDOUT,
+            raise MasprDriverError("MASPR is not ready:\n  - " + "\n  - ".join(problems))
+        limit = self.time_limit or TimeLimit.start("maspr", tool="the MASPR driver")
+        threads = resolve_cpus(self.threads)
+        body = {
+            "root": str(self.root),
+            "threads": threads,
+            "queries": [
+                {"key": str(index), "sequence": sequence, "k": int(k)}
+                for index, sequence in enumerate(sequences)
+            ],
+        }
+        with tempfile.TemporaryDirectory(prefix="funsuite_maspr_") as tmp:
+            request = Path(tmp) / "request.json"
+            response = Path(tmp) / "response.json"
+            request.write_text(json.dumps(body), encoding="utf-8")
+            # -I: isolated mode. This package's directory (base.py, reporting.py, ...) must not lead
+            # sys.path in an environment that has none of its dependencies, and no PYTHON* variable
+            # of the caller may change what upstream imports.
+            cmd = [str(self.python), "-I", str(MASPR_DRIVER_SCRIPT), str(request), str(response)]
+            self.log.info(
+                "MASPR driver: %d sequence(s), k=%d, with %s on %d thread(s) (model loads once in the process)",
+                len(sequences), k, self.python, threads,
             )
-        except OSError as exc:
-            self._close_log()
-            raise MasprServerError(f"Could not start the MASPR server ({' '.join(cmd)}): {exc}") from exc
-
-        deadline = time.monotonic() + self.startup_timeout
-        while time.monotonic() < deadline:
-            if self.process.poll() is not None:
-                returncode = self.process.returncode
-                tail = self._log_tail()
-                self.stop()
-                raise MasprServerError(
-                    f"MASPR server exited with code {returncode} before serving. "
-                    f"Log: {self.log_file}\n{tail}"
+            tail: deque[str] = deque(maxlen=15)
+            self.runs += 1
+            try:
+                # A driver reads its request from a file, never the terminal (T117).
+                proc = subprocess.Popen(
+                    cmd,
+                    cwd=self.root,
+                    env=self.environment(),
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                    start_new_session=True,
                 )
-            self.port = requested_port if requested_port is not None else self._port_from_log()
-            if self.port is not None:
-                client = MasprClient(self.url, timeout=self.request_timeout)
-                if client.is_ready():
-                    logger.info("MASPR server ready at %s", self.url)
-                    return client
-            time.sleep(1.0)
-        tail = self._log_tail()
-        self.stop()
-        raise MasprServerError(
-            f"MASPR server did not become ready within {self.startup_timeout:.0f} s "
-            f"(loading ESM-2 650M on CPU can take minutes; raise --maspr-startup-timeout). "
-            f"Log: {self.log_file}\n{tail}"
-        )
-
-    def _log_tail(self, lines: int = 20) -> str:
-        try:
-            text = Path(self.log_file).read_text(encoding="utf-8", errors="replace") if self.log_file else ""
-        except OSError:
-            return ""
-        return "\n".join(text.splitlines()[-lines:])
-
-    def _close_log(self) -> None:
-        if self._log_handle is not None:
+            except OSError as exc:
+                raise MasprDriverError(f"cannot run {self.python}: {exc}") from exc
+            with proc:
+                assert proc.stdout is not None
+                with guard_process(proc, limit, cmd):
+                    for line in proc.stdout:
+                        line = line.rstrip()
+                        if line:
+                            tail.append(line)
+                            self.log.info("[maspr driver] %s", line)
+                            if self.on_line is not None:
+                                self.on_line(line)
+                    returncode = proc.wait()
+            if returncode != 0:
+                raise MasprDriverError(
+                    f"{MASPR_DRIVER_NAME} exited with {returncode} before answering:\n" + "\n".join(tail)
+                )
             try:
-                self._log_handle.close()
-            except OSError:
-                pass
-            self._log_handle = None
+                answer = json.loads(response.read_text(encoding="utf-8"))
+            except (OSError, ValueError) as exc:
+                raise MasprDriverError(f"the MASPR driver wrote no readable answer: {exc}") from exc
+        return self._answers(sequences, answer)
 
-    def stop(self) -> None:
-        """Terminate the server (SIGTERM, then SIGKILL after 10 s)."""
-        proc = self.process
-        if proc is not None and proc.poll() is None:
-            proc.terminate()
-            try:
-                proc.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                proc.wait(timeout=10)
-        self.process = None
-        self._close_log()
-
-    def __enter__(self) -> MasprClient:
-        return self.start()
-
-    def __exit__(self, *exc_info: object) -> None:
-        self.stop()
-
-    def __del__(self) -> None:  # pragma: no cover - safety net
-        try:
-            self.stop()
-        except Exception as exc:  # noqa: BLE001
-            logger.debug("MASPR server cleanup at deletion failed: %s", exc)
+    @staticmethod
+    def _answers(sequences: Sequence[str], answer: Any) -> list[QueryAnswer]:
+        """The driver's answers in query order; anything else than the documented shape is a driver error."""
+        rows = answer.get("answers") if isinstance(answer, dict) else None
+        if not isinstance(rows, list) or len(rows) != len(sequences):
+            raise MasprDriverError(
+                f"the MASPR driver answered {len(rows) if isinstance(rows, list) else 'no list of'} "
+                f"answer(s) for {len(sequences)} sequence(s): {str(answer)[:200]}"
+            )
+        results: list[QueryAnswer] = []
+        for index, row in enumerate(rows):
+            predictions = row.get("predictions") if isinstance(row, dict) else None
+            if (
+                isinstance(row, dict)
+                and row.get("key") == str(index)
+                and isinstance(predictions, list)
+                and all(isinstance(r, list) and all(isinstance(label, str) for label in r) for r in predictions)
+            ):
+                results.append([list(r) for r in predictions])
+            elif isinstance(row, dict) and row.get("key") == str(index) and isinstance(row.get("error"), str):
+                results.append(row["error"])
+            else:
+                # Not "this sequence has no A-domain": the driver broke its own contract.
+                raise MasprDriverError(
+                    f"the MASPR driver answered an unexpected payload for sequence {index} "
+                    f"(expected {{\"predictions\": [[label, ...], ...]}} or {{\"error\": text}}): {str(row)[:200]}"
+                )
+        return results
