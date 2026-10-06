@@ -1,12 +1,11 @@
 /**
- * A gene's strand as the views show it (T165). The data dictionary says `1` or `-1`, and the producers in this
- * repository write one of the two (`consolidation/merger.py` reads the CDS location of the assembly and turns an
- * unknown or mixed-strand one into `1`; the GFF3 reader of `genome_io.py` turns `.` into `1`; none writes `0`),
- * but the model types it as a plain `int` and the GenBank writer has a "strand unknown" path, so a report from
- * another producer, an older one or a hand-edited one can carry `0`. The track used to draw such a gene as a
- * forward gene (`gene.strand || 1`) and the tables printed it as `-`: an invented orientation. Here an
- * orientation is known only for exactly `1` or `-1`; anything else is "not recorded", drawn without an arrowhead
- * (as the synteny figure already did, T164) and worded as such.
+ * A gene's strand as the views show it (T165, T176). The report records `1`, `-1` or `0`, "not recorded":
+ * `consolidation/merger.py` writes `0` for a CDS whose parts lie on both strands, the GFF3 reader of `genome_io.py`
+ * keeps a `.` or `?` as `0` and the GFF3 export writes `.` for it. The model types it as a plain `int`, so a report
+ * from another producer, an older one (written before T176 it holds `1` for those genes) or a hand-edited one can
+ * carry any number. The track used to draw such a gene as a forward gene (`gene.strand || 1`) and the tables printed
+ * it as `-`: an invented orientation. Here an orientation is known only for exactly `1` or `-1`; anything else is
+ * "not recorded", drawn without an arrowhead (as the synteny figure already did, T164) and worded as such.
  */
 
 export type KnownStrand = 1 | -1;

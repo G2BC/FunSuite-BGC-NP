@@ -5,6 +5,10 @@ annotation or derived from the scaffold sequence by :func:`derive_cds_translatio
 transcript order, ``/codon_start`` and ``/transl_table`` honoured). It is never invented. A CDS
 whose protein cannot be derived is flagged ``/pseudo`` with ``/note="translation unavailable: …"``
 and is excluded from the CoreFinder and BiG-SCAPE inputs, which both require ``/translation``.
+
+Strand policy (T176): a gene's strand is ``1``, ``-1`` or ``0``, "not recorded". A GFF3 ``.`` or ``?``
+and a CDS whose parts lie on both strands are ``0`` and are never read as forward; such a CDS has no
+derivable translation (:func:`location_strand_unknown`).
 """
 
 from __future__ import annotations
@@ -335,6 +339,16 @@ def _sequence_is_defined(seq: Any) -> bool:
     return True
 
 
+def location_strand_unknown(location: Any) -> bool:
+    """True when a part of ``location`` is on neither the ``+`` nor the ``-`` strand (T176).
+
+    A location whose parts lie on both strands (``join(complement(10..30),50..90)``) is not unknown:
+    each part is read on its own strand. A part with strand ``0`` or ``None`` is read forward by
+    ``SeqFeature.extract``, so a protein derived from it would carry an orientation nobody recorded.
+    """
+    return location is not None and any(part.strand not in (1, -1) for part in location.parts)
+
+
 def derive_cds_translation(feature: SeqFeature, parent_seq: Any) -> tuple[str | None, str | None]:
     """Translate a CDS feature from its parent sequence, or return why that is impossible.
 
@@ -343,10 +357,13 @@ def derive_cds_translation(feature: SeqFeature, parent_seq: Any) -> tuple[str | 
     (GFF3 phase + 1) is applied and ``/transl_table`` is honoured. Nothing is invented: a trailing
     partial codon is dropped, one terminal stop is stripped, and ``(None, reason)`` is returned
     when the sequence is undefined, shorter than one codon, entirely ambiguous, or the frame
-    contains an internal stop codon.
+    contains an internal stop codon. A CDS with a part on neither strand has none either
+    (:func:`location_strand_unknown`): ``extract`` would read it forward.
     """
     if not _sequence_is_defined(parent_seq):
         return None, "no nucleotide sequence in the assembly record"
+    if location_strand_unknown(feature.location):
+        return None, "strand unknown (a part of the CDS location is on neither strand)"
     raw_codon_start = feature.qualifiers.get("codon_start", ["1"])[0]
     try:
         codon_start = int(raw_codon_start)
@@ -475,7 +492,9 @@ def create_records_from_fasta_gff(
             except ValueError:
                 continue
 
-            strand = -1 if strand_s == "-" else 1
+            # GFF3 column 7: "+", "-", "." (not stranded) or "?" (stranded, unknown). Only the first
+            # two are an orientation; the others are 0, "not recorded", never forward (T176).
+            strand = {"+": 1, "-": -1}.get(strand_s, 0)
             phase = int(phase_s) if phase_s in ("0", "1", "2") else 0
 
             attrs: dict[str, list[str]] = {}

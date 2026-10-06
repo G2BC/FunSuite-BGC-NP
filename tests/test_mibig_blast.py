@@ -1348,6 +1348,39 @@ class TestQueryProteinCounts:
         assert reasons["STOP_FIRST"].endswith("have a stop codon first")
         assert "ValueError" in reasons["OTHER_SEQUENCE"] and "another sequence" in reasons["OTHER_SEQUENCE"]
 
+    def test_a_cds_with_no_strand_is_not_translated_forward_and_is_listed(self):
+        """T176: ``SeqFeature.extract`` reads a part with strand 0 or None forward, an orientation nobody recorded.
+
+        A CDS with such a part and no declared /translation is named in ``untranslatable`` instead of
+        sending an invented protein to DIAMOND; a declared /translation is kept, and a CDS whose parts
+        lie on both strands is still read part by part.
+        """
+        coding = "ATGAAGGTCCTCGTTCTAGGCTCGGGAGGCATCGGAAGCCGTTGA"  # MKVLVLGSGGIGSR*
+        rec = SeqRecord(Seq(coding[:21] + "A" * 27 + str(Seq(coding[21:]).reverse_complement())), id="s1")
+
+        def cds(location, name: str, **qualifiers) -> SeqFeature:
+            return SeqFeature(location, type="CDS", qualifiers={"locus_tag": [name], **qualifiers})
+
+        rec.features = [
+            cds(FeatureLocation(0, 21, strand=1), "FORWARD"),
+            cds(CompoundLocation([FeatureLocation(0, 21, strand=1), FeatureLocation(48, 72, strand=-1)]), "BOTH"),
+            cds(FeatureLocation(0, 45, strand=0), "ZERO"),
+            cds(FeatureLocation(0, 45, strand=None), "NONE"),
+            cds(FeatureLocation(0, 45, strand=0), "DECLARED", translation=["MTESTPROTEINSEQUENCELONG12345"]),
+        ]
+        bgc = RawBGC(tool_name="funbgcex", original_id="B1", scaffold="s1", start=1, end=72, raw_class="PKS")
+
+        found = collect_bgc_cds_proteins("k", bgc, {"s1": rec})
+
+        assert dict(found.proteins) == {
+            "k___BOTH": "MKVLVLGSGGIGSR",
+            "k___DECLARED": "MTESTPROTEINSEQUENCELONG12345",
+        }  # FORWARD is 7 aa: below the 10 aa floor, as before
+        assert found.dropped_too_short == 1
+        reasons = {item["cds"]: item["reason"] for item in found.untranslatable}
+        assert set(reasons) == {"ZERO", "NONE"} and found.dropped_no_translation == 2
+        assert all("strand unknown" in reason for reason in reasons.values())
+
     def test_the_real_region_genbank_is_read_without_a_problem(self):
         """The gliotoxin region of Af293 (real antiSMASH 8 output): 32 CDS, all with their /translation."""
         region = AntiSMASHParser().parse(FIXTURES / "antismash", "fixture")[0]
