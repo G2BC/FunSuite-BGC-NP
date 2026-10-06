@@ -3026,30 +3026,38 @@ describe('A gene that takes the keyboard focus outside the track\'s view is brou
   function panFindings(source) {
     const found = [];
     const imported = source.match(/import \{([^}]*)\} from '\.\.\/\.\.\/utils\/trackLayout';/)?.[1] ?? '';
-    for (const name of ['revealGene', 'placeCaptainLabels']) if (!imported.includes(name)) found.push(`${name} is not imported from utils/trackLayout`);
+    for (const name of ['revealGeneInCanvas', 'placeCaptainLabels']) if (!imported.includes(name)) found.push(`${name} is not imported from utils/trackLayout`);
     if (/\bkeepTextInCanvas\b/.test(source)) found.push('the captain labels no longer use keepTextInCanvas on their own: placeCaptainLabels checks the whole row');
     for (const [name, value] of [['REVEAL_MARGIN_PX', 24], ['REVEAL_REACH_PX', 10], ['CAPTAIN_LABEL_EDGE_KEEP', 60]]) {
       if (!new RegExp(`const ${name} = ${value};`).test(source)) found.push(`const ${name} = ${value}; is missing or changed`);
     }
     const start = source.indexOf('const handleGeneFocus = useCallback(');
-    const body = start < 0 ? '' : source.slice(start, source.indexOf('// Reset viewport when BGC', start));
-    if (!body) found.push('handleGeneFocus is not a useCallback followed by the viewport reset');
+    const body = start < 0 ? '' : source.slice(start, source.indexOf('// The gene that holds the keyboard focus, when one does', start));
+    if (!body) found.push('handleGeneFocus is not a useCallback followed by keyboardFocusedGene');
     if (!/const view = viewportRef\.current;/.test(body)) found.push('handleGeneFocus must read the current view from viewportRef (it is a stable callback)');
-    if (!/element\.matches\(':focus-visible'\)\s*\? revealGene\(\s*view,\s*gene,\s*Math\.max\(REVEAL_MARGIN_PX, ringUnits \+ 1\) \* bpPerPx,\s*Math\.max\(REVEAL_REACH_PX, ringUnits\) \* bpPerPx\s*\)\s*: null/.test(body)) {
-      found.push("only a keyboard focus (element.matches(':focus-visible')) pans the view, by revealGene with the margin and reach in canvas px converted to bp (the ring of the selected gene widens both, T181)");
+    if (!/element\.matches\(':focus-visible'\) \? revealGeneInCanvas\(view, gene, canvasWidth, revealRoomFor\(gene\)\) : null/.test(body)) {
+      found.push("only a keyboard focus (element.matches(':focus-visible')) pans the view, by revealGeneInCanvas with the room revealRoomFor gives the gene (the ring of the selected gene widens it, T181)");
     }
-    if (!/const ringUnits =\s*gene\.locus_tag === selectionRef\.current\.locusTag \? ringReachPx\(SELECTED_GENE_STROKE_PX, ARROW_TIP_MITRE\) \/ selectionRef\.current\.pxPerUnit : 0;/.test(body)) {
+    // The room, in canvas px: the one place the numbers of T184 and the selected gene's ring (T181) are read.
+    const room = source.slice(source.indexOf('const revealRoomFor = useCallback('), source.indexOf('const handleGeneFocus = useCallback('));
+    if (!/const ringUnits =\s*gene\.locus_tag === selectionRef\.current\.locusTag \? ringReachPx\(SELECTED_GENE_STROKE_PX, ARROW_TIP_MITRE\) \/ selectionRef\.current\.pxPerUnit : 0;/.test(room)) {
       found.push('the reach of the selected gene\'s ring in canvas px is ringReachPx(SELECTED_GENE_STROKE_PX) over the figure\'s scale, for that gene only (T181)');
+    }
+    if (!/return \{ marginPx: Math\.max\(REVEAL_MARGIN_PX, ringUnits \+ 1\), reachPx: Math\.max\(REVEAL_REACH_PX, ringUnits\) \};/.test(room)) {
+      found.push('revealRoomFor returns the margin REVEAL_MARGIN_PX and the reach REVEAL_REACH_PX, each grown to what the selected gene\'s ring needs');
     }
     if (!/selectionRef\.current = \{ locusTag: selectedGene\?\.locus_tag, pxPerUnit \};/.test(source)) found.push('selectionRef must follow the selection and the scale');
     if (!/if \(next\) \{\s*popoverAfterPanRef\.current = \{ element, gene \};\s*setViewport\(next\);\s*\} else \{\s*placePopover\(element\);\s*\}/.test(body)) {
       found.push('a pan sets the view and leaves the popover to the layout effect; no pan places it at once');
     }
     if (!/viewportRef\.current = viewport;/.test(source)) found.push('viewportRef must follow the view state');
-    if (!/useLayoutEffect\(\(\) => \{\s*const pending = popoverAfterPanRef\.current;\s*if \(!pending\) return;\s*popoverAfterPanRef\.current = null;\s*const toClient = svgRef\.current\?\.getScreenCTM\(\);\s*const centre = \(bpToX\(pending\.gene\.start\) \+ bpToX\(pending\.gene\.end\)\) \/ 2;\s*placePopover\(pending\.element, toClient \? toClient\.a \* centre \+ toClient\.e : undefined\);\s*\}, \[viewport, bpToX, placePopover\]\);/.test(source)) {
-      found.push('the popover is placed after the pan in a layout effect on the view, from the gene\'s new x in the canvas (an arrow\'s d is in a 150 ms transition, so its rectangle still reads the old place)');
+    if (!/useLayoutEffect\(\(\) => \{\s*const pending = popoverAfterPanRef\.current;\s*if \(!pending\) return;\s*popoverAfterPanRef\.current = null;\s*if \(hoveredGene\?\.locus_tag !== pending\.gene\.locus_tag\) return;\s*const toClient = svgRef\.current\?\.getScreenCTM\(\);\s*const centre = \(bpToX\(pending\.gene\.start\) \+ bpToX\(pending\.gene\.end\)\) \/ 2;\s*placePopover\(pending\.element, toClient \? toClient\.a \* centre \+ toClient\.e : undefined\);\s*\}, \[viewport, bpToX, placePopover, hoveredGene\]\);/.test(source)) {
+      found.push('the popover is placed after the pan in a layout effect on the view, from the gene\'s new x in the canvas (an arrow\'s d is in a 150 ms transition, so its rectangle still reads the old place), when it is that gene\'s popover (T185)');
     }
-    if ((source.match(/\brevealGene\(/g) ?? []).length !== 1) found.push('revealGene is called in one place, the keyboard focus handler: a hover or a click never moves the view');
+    const code = source.replace(/^\s*\/\/.*$/gm, '');
+    if ((code.match(/\brevealGeneInCanvas\(/g) ?? []).length !== 1 || /\brevealGene\(/.test(code)) {
+      found.push('revealGeneInCanvas is called in one place, the keyboard focus handler (the zoom keys go through zoomKeepingGene, T185): a hover or a click never moves the view');
+    }
     // The mouse paths of a gene arrow only select and hover.
     const arrow = source.slice(source.indexOf('const GeneArrow'), source.indexOf('GeneArrow.displayName'));
     if (/setViewport|revealGene/.test(arrow)) found.push('a gene arrow does not move the view');
@@ -3074,10 +3082,10 @@ describe('A gene that takes the keyboard focus outside the track\'s view is brou
       return panFindings(track.replace(from, to));
     };
     const only = (findings, text) => assert.ok(findings.length === 1 && findings[0].includes(text), `expected one finding about "${text}", got ${JSON.stringify(findings)}`);
-    const reveal = "revealGene(\n            view,\n            gene,\n            Math.max(REVEAL_MARGIN_PX, ringUnits + 1) * bpPerPx,\n            Math.max(REVEAL_REACH_PX, ringUnits) * bpPerPx\n          )";
-    only(mutated(`element.matches(':focus-visible')\n        ? ${reveal}\n        : null`, reveal), "only a keyboard focus");
-    only(mutated(reveal, 'revealGene(view, gene, 0)'), 'only a keyboard focus');
-    only(mutated('Math.max(REVEAL_MARGIN_PX, ringUnits + 1) * bpPerPx', 'REVEAL_MARGIN_PX * bpPerPx'), 'only a keyboard focus');
+    const reveal = 'revealGeneInCanvas(view, gene, canvasWidth, revealRoomFor(gene))';
+    only(mutated(`element.matches(':focus-visible') ? ${reveal} : null`, reveal), "only a keyboard focus");
+    only(mutated(reveal, 'revealGeneInCanvas(view, gene, canvasWidth, { marginPx: 0, reachPx: 0 })'), 'only a keyboard focus');
+    only(mutated('marginPx: Math.max(REVEAL_MARGIN_PX, ringUnits + 1)', 'marginPx: REVEAL_MARGIN_PX'), 'revealRoomFor returns');
     only(mutated('ringReachPx(SELECTED_GENE_STROKE_PX, ARROW_TIP_MITRE) / selectionRef.current.pxPerUnit', 'ringReachPx(SELECTED_GENE_STROKE_PX, ARROW_TIP_MITRE)'), 'reach of the selected gene');
     only(mutated('selectionRef.current = { locusTag: selectedGene?.locus_tag, pxPerUnit };', ''), 'selectionRef');
     only(mutated('        setViewport(next);\n', ''), 'a pan sets the view');
@@ -3090,7 +3098,76 @@ describe('A gene that takes the keyboard focus outside the track\'s view is brou
     only(mutated('const labelBox = labelBoxes[i];', 'const labelBox = null;'), 'its own box');
     only(mutated('<g key={captain.gene_id} role="img" aria-label={description}>', '<g key={captain.gene_id}>'), 'role="img"');
     only(mutated('const labelBoxes = placeCaptainLabels(', 'const labelBoxes = placeCaptainLabelsOld('), 'placeCaptainLabels call');
-    only(mutated('  revealGene,\n', ''), 'revealGene is not imported');
+    only(mutated('  revealGeneInCanvas,\n', ''), 'revealGeneInCanvas is not imported');
+  });
+});
+
+describe('The zoom keys keep a keyboard-focused gene in the track\'s view (T185)', () => {
+  // WCAG 2.2 SC 2.4.7 / 2.4.11. `+` / `=` / `-` / `_` zoom about the midpoint of the view, which carries a gene that is off the midpoint toward an
+  // end of the view, where the clip path of Tracks 1 and 2 (T178) draws nothing: with a gene focused, the focus was on an arrow that was not
+  // drawn (30 of 54 states of the demo sample's nine BGCs, measured on the T184 build). The pure rule is utils/trackLayout `zoomKeepingGene`
+  // (web/src/tests/trackLayout.test.mjs holds its oracle); this scan pins how the canvas uses it.
+  const track = fs.readFileSync(path.join(webSrcDir, 'components', 'visualizer', 'GenomicTrackCanvas.tsx'), 'utf-8');
+
+  function zoomFindings(source) {
+    const found = [];
+    const imported = source.match(/import \{([^}]*)\} from '\.\.\/\.\.\/utils\/trackLayout';/)?.[1] ?? '';
+    for (const name of ['zoomKeepingGene', 'zoomView']) if (!imported.includes(name)) found.push(`${name} is not imported from utils/trackLayout`);
+    const code = source.replace(/^\s*\/\/.*$/gm, '');
+    if (!/const ZOOM_MIN_SPAN_BP = 1500;/.test(source)) found.push('const ZOOM_MIN_SPAN_BP = 1500; is missing or changed (the span limits of the zoom do not change)');
+    const start = source.indexOf('const handleZoom = useCallback(');
+    const body = start < 0 ? '' : source.slice(start, source.indexOf('const handleResetZoom', start));
+    if (!body) found.push('handleZoom is not a useCallback followed by handleResetZoom');
+    if (!/const limits: ZoomLimits = \{ minSpan: ZOOM_MIN_SPAN_BP, maxSpan: clusterSpan \* 4 \};/.test(body)) found.push('handleZoom keeps the span limits: ZOOM_MIN_SPAN_BP at least and four times the cluster at most');
+    if (!/const focused = keyboardFocusedGene\(\);/.test(body)) found.push('handleZoom asks which gene holds the keyboard focus');
+    if (!/if \(!focused\) \{\s*setViewport\(zoomView\(viewport, factor, limits\)\);\s*return;\s*\}/.test(body)) found.push('with no gene focused handleZoom zooms about the midpoint, as zoomView does, and nothing else');
+    if (!/popoverAfterPanRef\.current = focused;\s*setViewport\(zoomKeepingGene\(viewport, factor, limits, focused\.gene, canvasWidth, revealRoomFor\(focused\.gene\)\)\);/.test(body)) {
+      found.push('with a gene focused handleZoom keeps it in view with zoomKeepingGene and the room revealRoomFor gives (the same as the focus handler\'s) and leaves its popover to the layout effect');
+    }
+    if (!/\[viewport, clusterSpan, canvasWidth, keyboardFocusedGene, revealRoomFor\]\s*\);/.test(body)) found.push('handleZoom depends on the view, the cluster, the canvas, keyboardFocusedGene and revealRoomFor');
+    // The zoom's arithmetic lives in one place (zoomView); the numbers of the room live in revealRoomFor.
+    if (/Math\.round\(mid - /.test(code) || /viewSpan \* factor/.test(code) || /Math\.max\(1500/.test(code)) found.push('the zoom arithmetic is utils/trackLayout zoomView, not a second copy in the canvas');
+    if ((code.match(/\bREVEAL_MARGIN_PX\b/g) ?? []).length !== 2 || (code.match(/\bREVEAL_REACH_PX\b/g) ?? []).length !== 2) {
+      found.push('REVEAL_MARGIN_PX and REVEAL_REACH_PX are read once each, by revealRoomFor: the focus handler and the zoom keys share it');
+    }
+    const focusedGene = source.slice(source.indexOf('const keyboardFocusedGene = useCallback('), source.indexOf('// Reset viewport when BGC'));
+    if (!/const active = document\.activeElement;\s*if \(!\(active instanceof SVGGElement\) \|\| !active\.matches\(':focus-visible'\)\) return null;\s*const gene = geneOrder\.find\(\(g\) => geneRefs\.current\.get\(g\.locus_tag\) === active\);\s*return gene \? \{ element: active, gene \} : null;\s*\}, \[geneOrder\]\);/.test(focusedGene)) {
+      found.push("keyboardFocusedGene is the track's own gene arrow that is document.activeElement and matches :focus-visible, so a mouse focus never moves the view");
+    }
+    // The keys and the buttons all go through handleZoom, with the factors they always had.
+    if (!/if \(e\.key === '\+' \|\| e\.key === '='\) \{\s*handleZoom\(0\.75\);\s*\} else if \(e\.key === '-' \|\| e\.key === '_'\) \{\s*handleZoom\(1\.33\);/.test(source)) found.push('+ and = zoom in by 0.75, - and _ out by 1.33, through handleZoom');
+    if ((code.match(/onClick=\{\(\) => handleZoom\((0\.75|1\.33)\)\}/g) ?? []).length !== 2) found.push('the two zoom buttons call handleZoom(0.75) and handleZoom(1.33)');
+    return found;
+  }
+
+  it('zooms with the focused gene kept in view, by the one rule the focus handler uses, and as before with none focused', () => {
+    assert.deepStrictEqual(zoomFindings(track), []);
+  });
+
+  it('flags a canvas whose zoom keys forget the focused gene, copy the numbers of the room, widen the mouse path or change the zoom (the scan itself)', () => {
+    const mutated = (from, to) => {
+      assert.ok(track.includes(from), `mutation anchor missing: ${from} (GenomicTrackCanvas.tsx no longer has this shape: the test above says why)`);
+      return zoomFindings(track.replace(from, to));
+    };
+    const only = (findings, text) => assert.ok(findings.length === 1 && findings[0].includes(text), `expected one finding about "${text}", got ${JSON.stringify(findings)}`);
+    const keep = 'setViewport(zoomKeepingGene(viewport, factor, limits, focused.gene, canvasWidth, revealRoomFor(focused.gene)));';
+    only(mutated(keep, 'setViewport(zoomView(viewport, factor, limits));'), 'zoomKeepingGene');
+    only(mutated('revealRoomFor(focused.gene)', '{ marginPx: 24, reachPx: 10 }'), 'zoomKeepingGene');
+    only(mutated('      popoverAfterPanRef.current = focused;\n', ''), 'zoomKeepingGene');
+    only(mutated('const focused = keyboardFocusedGene();', 'const focused = null;'), 'which gene holds');
+    only(mutated("setViewport(zoomView(viewport, factor, limits));\n        return;", 'setViewport({ start: viewport.start, end: viewport.end });\n        return;'), 'zoomView');
+    only(mutated('minSpan: ZOOM_MIN_SPAN_BP, maxSpan: clusterSpan * 4', 'minSpan: 1000, maxSpan: clusterSpan * 4'), 'span limits');
+    only(mutated('minSpan: ZOOM_MIN_SPAN_BP, maxSpan: clusterSpan * 4', 'minSpan: ZOOM_MIN_SPAN_BP, maxSpan: clusterSpan * 8'), 'span limits');
+    only(mutated('const ZOOM_MIN_SPAN_BP = 1500;', 'const ZOOM_MIN_SPAN_BP = 1000;'), 'ZOOM_MIN_SPAN_BP');
+    only(mutated(" || !active.matches(':focus-visible')", ''), 'keyboardFocusedGene');
+    only(mutated('geneRefs.current.get(g.locus_tag) === active', 'true'), 'keyboardFocusedGene');
+    only(mutated('const gene = geneOrder.find', 'const gene = bgc.genes.find'), 'keyboardFocusedGene');
+    only(mutated('marginPx: Math.max(REVEAL_MARGIN_PX, ringUnits + 1), reachPx: Math.max(REVEAL_REACH_PX, ringUnits)', 'marginPx: Math.max(REVEAL_MARGIN_PX, ringUnits + 1), reachPx: Math.max(REVEAL_REACH_PX, ringUnits) + REVEAL_REACH_PX'), 'read once each');
+    only(mutated('handleZoom(0.75);\n      } else if', 'handleZoom(0.5);\n      } else if'), 'through handleZoom');
+    only(mutated('onClick={() => handleZoom(1.33)}', 'onClick={() => undefined}'), 'zoom buttons');
+    only(mutated('[viewport, clusterSpan, canvasWidth, keyboardFocusedGene, revealRoomFor]', '[viewport, clusterSpan]'), 'depends on');
+    only(mutated('  zoomKeepingGene,\n', ''), 'zoomKeepingGene is not imported');
+    only(zoomFindings(track.replace('const newStart', 'x') + '\n const mid = 1; Math.round(mid - newSpan / 2);'), 'second copy');
   });
 });
 

@@ -4,6 +4,7 @@
 // demo sample NC_007199.1 had in the canvas's 980 px when the card was written (BGC_001/003/005/007/009).
 // T178 adds the ruler's tick labels, the locus tag on a gene arrow and the label under a captain marker.
 // T184 adds the labels of close captain markers and the view a keyboard-focused gene is brought into.
+// T185 adds the zoom keys while a gene holds the keyboard focus.
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
 
@@ -21,8 +22,11 @@ import {
   placeIslandCaption,
   placeLocusTag,
   revealGene,
+  revealGeneInCanvas,
   toolDataStart,
   visibleSpan,
+  zoomKeepingGene,
+  zoomView,
 } from '../utils/trackLayout.ts';
 import { LABEL_CLEARANCE } from '../utils/trackLabels.ts';
 import { nextTickStep, niceTickStep, tickLabels, tickPositions } from '../utils/coordinateMath.ts';
@@ -949,5 +953,158 @@ describe('bringing a keyboard-focused gene into the view (T184)', () => {
       assert.strictEqual(revealGene(result, { start: geneStart, end: geneEnd }, margin, reach), null, `${name}: idempotent`);
     }
     assert.ok(still > 300 && panned > 1500 && centred > 100 && clamped > 20, `${still} in view, ${panned} panned, ${centred} centred, ${clamped} clamped at 0: every outcome must be exercised`);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// T185: the zoom keys while a gene holds the keyboard focus
+// ---------------------------------------------------------------------------------------------------------------------
+describe('zooming with a gene focused keeps it in the view (T185)', () => {
+  // `+` / `=` zoom in (factor 0.75) and `-` / `_` out (1.33) about the midpoint of the view, in the track's own limits: never under 1,500 bp,
+  // never over four times the cluster. Measured on the demo sample (NC_007199.1, BGC_001, default view, 1280 px) the focus was put on a gene at the
+  // right of the view and `+` carried its arrow past the canvas's edge (14 of 27 BGC / gene states after one press, 16 of 27 after three).
+  const LIMITS = { minSpan: 1500, maxSpan: 4 * 33425 };
+  const ROOM = { marginPx: 24, reachPx: 10 };
+  // what `handleZoom` computed before T185, written out here from that code (the span is `viewSpan * factor` with `viewSpan` at least 1)
+  const before = (view, factor, limits) => {
+    const viewSpan = Math.max(1, view.end - view.start);
+    const mid = (view.start + view.end) / 2;
+    const newSpan = Math.max(limits.minSpan, Math.min(limits.maxSpan, viewSpan * factor));
+    const newStart = Math.max(0, Math.round(mid - newSpan / 2));
+    return { start: newStart, end: Math.round(newStart + newSpan) };
+  };
+
+  it('has the same zoom as before when no gene is focused (zoomView), on views, factors and limits at and past their ends', () => {
+    const random = generator(20261105);
+    let clampedLow = 0;
+    let clampedHigh = 0;
+    let atZero = 0;
+    for (let round = 0; round < 6000; round++) {
+      const span = random() < 0.1 ? 1 + Math.floor(random() * 3000) : 1000 + Math.floor(random() * 200000);
+      const start = random() < 0.2 ? Math.floor(random() * 500) : Math.floor(random() * 5000000);
+      const view = { start, end: start + span };
+      const factor = [0.75, 1.33, 0.75, 1.33, 0.5, 2][Math.floor(random() * 6)];
+      const limits = random() < 0.3 ? { minSpan: 1500, maxSpan: 4 * (1 + Math.floor(random() * 6000)) } : LIMITS;
+      const got = zoomView(view, factor, limits);
+      assert.deepStrictEqual(got, before(view, factor, limits), `round ${round}: view ${start}+${span}, factor ${factor}, limits ${JSON.stringify(limits)}`);
+      assert.ok(got.start >= 0 && Number.isInteger(got.start) && Number.isInteger(got.end), 'whole bp, never before 0');
+      if (span * factor < limits.minSpan) clampedLow++;
+      if (span * factor > limits.maxSpan) clampedHigh++;
+      if (got.start === 0) atZero++;
+    }
+    assert.ok(clampedLow > 300 && clampedHigh > 300 && atZero > 300, `${clampedLow} held by the lower limit, ${clampedHigh} by the upper, ${atZero} at 0: every case must be exercised`);
+    // the two keys' own numbers, from the demo view of the card
+    assert.deepStrictEqual(zoomView({ start: 733698, end: 767123 }, 0.75, LIMITS), { start: 737876, end: 762945 }, '25,068.75 bp about 750,410.5, rounded');
+    assert.deepStrictEqual(zoomView({ start: 733698, end: 767123 }, 1.33, LIMITS), { start: 728183, end: 772638 }, '44,455.25 bp about 750,410.5, rounded');
+  });
+
+  it('carries a gene off the midpoint out of the view when only the zoom moves, and keeps it in with zoomKeepingGene', () => {
+    // BGC view of the card's kind: 33,425 bp over 980 canvas px; a gene 3,000 bp long at the right of it, 7.4 % (2,500 bp) from its end.
+    const view = { start: 733698, end: 767123 };
+    const gene = { start: 761000, end: 764000 };
+    const zoomed = zoomView(view, 0.75, LIMITS);
+    assert.ok(gene.end > zoomed.end - ROOM.reachPx * (zoomed.end - zoomed.start) / W, 'the plain zoom leaves the gene beyond the reach of the end');
+    const kept = zoomKeepingGene(view, 0.75, LIMITS, gene, W, ROOM);
+    assert.strictEqual(kept.end - kept.start, zoomed.end - zoomed.start, 'the span is the one the zoom asks for');
+    const margin = ROOM.marginPx * ((kept.end - kept.start) / W);
+    assert.ok(gene.start >= kept.start + margin && gene.end <= kept.end - margin + 1, 'the gene lies a margin inside the view');
+    assert.ok(kept.start > zoomed.start && kept.start - zoomed.start < 3000, 'panned right by the least that holds it');
+    // the same gene, zoomed out: it was in view and stays where the plain zoom leaves it
+    assert.deepStrictEqual(zoomKeepingGene(view, 1.33, LIMITS, gene, W, ROOM), zoomView(view, 1.33, LIMITS));
+  });
+
+  it('leaves the zoom as it is when the gene stays in view, and keeps the zoom\'s span when it pans (brute-force oracle)', () => {
+    const random = generator(20261106);
+    let unchanged = 0;
+    let panned = 0;
+    let centred = 0;
+    let atStart = 0;
+    for (let round = 0; round < 6000; round++) {
+      const span = 4000 + Math.floor(random() * 60000);
+      const start = random() < 0.15 ? Math.floor(random() * 3000) : Math.floor(random() * 800000);
+      const view = { start, end: start + span };
+      const factor = random() < 0.5 ? 0.75 : 1.33;
+      const limits = random() < 0.25 ? { minSpan: 1500, maxSpan: 4 * Math.floor(span * (0.4 + random() * 1.2)) } : LIMITS;
+      const length = random() < 0.1 ? Math.floor(span * (0.8 + random())) : Math.floor(random() * span * 0.3);
+      // a gene in or near the view, so that both outcomes occur
+      const geneStart = Math.max(0, start - Math.floor(span * 0.2) + Math.floor(random() * span * 1.3));
+      const gene = { start: geneStart, end: geneStart + length };
+      const room = { marginPx: 10 + Math.floor(random() * 40), reachPx: Math.floor(random() * 10) };
+      room.marginPx = Math.max(room.marginPx, room.reachPx);
+      const name = `round ${round}: view ${start}+${span}, factor ${factor}, limits ${JSON.stringify(limits)}, gene ${gene.start}..${gene.end}, room ${JSON.stringify(room)}`;
+
+      const zoomed = before(view, factor, limits);
+      const result = zoomKeepingGene(view, factor, limits, gene, W, room);
+      const zoomedSpan = zoomed.end - zoomed.start;
+      assert.strictEqual(result.end - result.start, zoomedSpan, `${name}: the span is the one the zoom asks for`);
+      assert.ok(result.start >= 0 && Number.isInteger(result.start), `${name}: whole bp, never before 0`);
+
+      const bpPerPx = zoomedSpan / W;
+      const margin = room.marginPx * bpPerPx;
+      const reach = room.reachPx * bpPerPx;
+      if (gene.start >= zoomed.start + reach && gene.end <= zoomed.end - reach) {
+        assert.deepStrictEqual(result, zoomed, `${name}: a gene that stays in view leaves the zoom as it was`);
+        unchanged++;
+        continue;
+      }
+      if (length + 2 * margin > zoomedSpan) {
+        centred++;
+        // a gene too long for the view with its margins is centred (the nearest whole bp), or held at 0
+        assert.strictEqual(result.start, Math.max(0, Math.round((gene.start + gene.end) / 2 - zoomedSpan / 2)), `${name}: centred`);
+        continue;
+      }
+      // the whole-bp view starts that hold the gene a margin inside both ends, and the one nearest to the zoomed view's start
+      const fits = [];
+      for (let s = Math.max(0, Math.floor(gene.end + margin - zoomedSpan) - 2); s <= Math.ceil(gene.start - margin) + 2; s++) {
+        if (s >= 0 && gene.start >= s + margin && gene.end <= s + zoomedSpan - margin) fits.push(s);
+      }
+      if (fits.length === 0) {
+        atStart++; // the margin cannot hold before the start of the contig
+        assert.strictEqual(result.start, 0, `${name}: held at the start of the contig`);
+        continue;
+      }
+      const want = fits.reduce((best, s) => (Math.abs(s - zoomed.start) < Math.abs(best - zoomed.start) ? s : best));
+      assert.strictEqual(result.start, want, `${name}: the least pan that puts the gene a margin inside the view`);
+      assert.ok(gene.start >= result.start + margin && gene.end <= result.end - margin, `${name}: the focused gene is a margin inside both ends`);
+      panned++;
+      // asking again about the same gene, now in view, changes nothing
+      assert.strictEqual(revealGeneInCanvas(result, gene, W, room), null, `${name}: idempotent`);
+    }
+    assert.ok(unchanged > 1000 && panned > 1500 && centred > 100 && atStart > 20, `${unchanged} unchanged, ${panned} panned, ${centred} centred, ${atStart} held at 0: every outcome must be exercised`);
+  });
+
+  it('never loses the focused gene over a run of presses of either key, and the span follows the zoom with no gene', () => {
+    // the demo's BGC_001-like view; first, middle and last gene of a 13-gene cluster, three presses of `+` then six of `-` then six of `+`
+    const clusterSpan = 33425 / 1.1;
+    const limits = { minSpan: 1500, maxSpan: clusterSpan * 4 };
+    const start0 = 733698;
+    const view0 = { start: start0, end: start0 + 33425 };
+    const genes = [{ start: 735000, end: 736900 }, { start: 748000, end: 750700 }, { start: 764800, end: 766600 }];
+    const keys = [0.75, 0.75, 0.75, 1.33, 1.33, 1.33, 1.33, 1.33, 1.33, 0.75, 0.75, 0.75, 0.75, 0.75, 0.75];
+    for (const gene of genes) {
+      let view = view0;
+      let free = view0;
+      keys.forEach((factor, i) => {
+        view = zoomKeepingGene(view, factor, limits, gene, W, ROOM);
+        free = zoomView(free, factor, limits);
+        const margin = ROOM.marginPx * ((view.end - view.start) / W);
+        const wholly = gene.start >= view.start + ROOM.reachPx * ((view.end - view.start) / W) && gene.end <= view.end - ROOM.reachPx * ((view.end - view.start) / W);
+        assert.ok(wholly || gene.end - gene.start + 2 * margin > view.end - view.start, `gene ${gene.start}: in view after press ${i + 1} (${factor})`);
+      });
+      assert.ok(view.end - view.start >= limits.minSpan - 1 && view.end - view.start <= limits.maxSpan + 1);
+      assert.strictEqual(free.end - free.start, view.end - view.start, `the span after the run is the one the zoom with no gene reaches (gene ${gene.start})`);
+    }
+  });
+
+  it('converts the room from canvas px to bp at the scale of the view it is given (revealGeneInCanvas)', () => {
+    const view = { start: 733698, end: 767123 };
+    const gene = { start: 719686, end: 720070 };
+    const direct = revealGene(view, gene, 24 * (33425 / 980), 10 * (33425 / 980));
+    assert.deepStrictEqual(revealGeneInCanvas(view, gene, 980, { marginPx: 24, reachPx: 10 }), direct);
+    assert.deepStrictEqual(direct, { start: 718867, end: 718867 + 33425 }, 'T184\'s own measured case, unchanged');
+    // the same room on a view a quarter as wide is a quarter of the bp
+    const narrow = { start: 733698, end: 733698 + 8356 };
+    assert.deepStrictEqual(revealGeneInCanvas(narrow, { start: 733698 + 100, end: 733698 + 500 }, 980, { marginPx: 24, reachPx: 10 }), revealGene(narrow, { start: 733698 + 100, end: 733698 + 500 }, 24 * (8356 / 980), 10 * (8356 / 980)));
+    assert.strictEqual(revealGeneInCanvas({ start: 10, end: 10 }, gene, 980, { marginPx: 24, reachPx: 10 }), null, 'a degenerate view is left alone');
   });
 });

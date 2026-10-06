@@ -22,7 +22,9 @@ import { ANCHOR_ONLY_TEXT, boundaryProvenance, boundarySentence, evidenceBasis }
 import { toolScoreView } from '../../utils/toolScores';
 import { placeAnchorLabels } from '../../utils/trackLabels';
 import {
+  RevealRoom,
   RulerLayout,
+  ZoomLimits,
   islandGeometry,
   layoutRuler,
   leftBufferBp,
@@ -30,9 +32,11 @@ import {
   placeCaptainLabels,
   placeIslandCaption,
   placeLocusTag,
-  revealGene,
+  revealGeneInCanvas,
   toolDataStart,
   visibleSpan,
+  zoomKeepingGene,
+  zoomView,
 } from '../../utils/trackLayout';
 import { GENE_HEAD_MAX, geneArrowShape, strandPhrase, strandWords } from '../../utils/geneStrand';
 import { SELECTED_GENE_STROKE_PX, outsetPolygonPath, ringOffsetPx, ringReachPx } from '../../utils/selectedStroke';
@@ -125,9 +129,12 @@ const LOCUS_TAG_CHAR_RATIO = 0.58;
 // counts as at it: the focus ring's 5 px stroke is half outside the arrow, and the canvas's clip path cuts what is drawn beyond
 // the edge. A gene already inside both stays where it is, so nothing moves at the default view. The ring of the SELECTED gene reaches
 // 8.25 CSS px beyond its arrow's edge and 10.3 at the tip of its head (T181), which is more than REVEAL_REACH canvas px once the figure
-// is drawn smaller than 1 (390 px: 29 canvas px), so for that gene the reach, and the margin with it, grow to what its ring needs.
+// is drawn smaller than 1 (390 px: 29 canvas px), so for that gene the reach, and the margin with it, grow to what its ring needs
+// (`revealRoomFor`). The zoom keys keep the focused gene in view with the same room (T185, `zoomKeepingGene`).
 const REVEAL_MARGIN_PX = 24;
 const REVEAL_REACH_PX = 10;
+// The zoom keys and buttons never narrow the view below this many bp (and never widen it past 4 times the cluster).
+const ZOOM_MIN_SPAN_BP = 1500;
 // A captain's label is centred under its marker and kept this far from the canvas edges, as it always was (T184 only moves it,
 // to one end of its marker, when the centred one would cover the label of a neighbour).
 const CAPTAIN_LABEL_EDGE_KEEP = 60;
@@ -662,22 +669,19 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
   const selectionRef = useRef({ locusTag: selectedGene?.locus_tag, pxPerUnit });
   selectionRef.current = { locusTag: selectedGene?.locus_tag, pxPerUnit };
   const popoverAfterPanRef = useRef<{ element: SVGGElement; gene: GeneFeature } | null>(null);
+  // The room a gene keeps inside the view's ends, in canvas px: REVEAL_MARGIN_PX and REVEAL_REACH_PX, grown for the SELECTED gene to
+  // what its ring reaches at the figure's scale (the other genes' ring is within REVEAL_REACH_PX). The one place those numbers are
+  // read: the focus handler below (T184) and the zoom keys (T185) both bring a gene into the view with it.
+  const revealRoomFor = useCallback((gene: GeneFeature): RevealRoom => {
+    const ringUnits =
+      gene.locus_tag === selectionRef.current.locusTag ? ringReachPx(SELECTED_GENE_STROKE_PX, ARROW_TIP_MITRE) / selectionRef.current.pxPerUnit : 0;
+    return { marginPx: Math.max(REVEAL_MARGIN_PX, ringUnits + 1), reachPx: Math.max(REVEAL_REACH_PX, ringUnits) };
+  }, []);
   const handleGeneFocus = useCallback(
     (gene: GeneFeature, element: SVGGElement) => {
       setHoveredGene(gene);
       const view = viewportRef.current;
-      const bpPerPx = Math.max(1, view.end - view.start) / canvasWidth;
-      // canvas px the ring of the selected gene reaches beyond its arrow at the figure's scale; the other genes' ring is within REVEAL_REACH_PX
-      const ringUnits =
-        gene.locus_tag === selectionRef.current.locusTag ? ringReachPx(SELECTED_GENE_STROKE_PX, ARROW_TIP_MITRE) / selectionRef.current.pxPerUnit : 0;
-      const next = element.matches(':focus-visible')
-        ? revealGene(
-            view,
-            gene,
-            Math.max(REVEAL_MARGIN_PX, ringUnits + 1) * bpPerPx,
-            Math.max(REVEAL_REACH_PX, ringUnits) * bpPerPx
-          )
-        : null;
+      const next = element.matches(':focus-visible') ? revealGeneInCanvas(view, gene, canvasWidth, revealRoomFor(gene)) : null;
       if (next) {
         popoverAfterPanRef.current = { element, gene };
         setViewport(next);
@@ -685,8 +689,16 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
         placePopover(element);
       }
     },
-    [canvasWidth, placePopover]
+    [canvasWidth, placePopover, revealRoomFor]
   );
+  // The gene that holds the keyboard focus, when one does (T185): a gene arrow of this track that matches :focus-visible, which a
+  // click on it does not (the same test as the focus handler's: a mouse never moves the view, and a gene it focused draws no ring).
+  const keyboardFocusedGene = useCallback((): { element: SVGGElement; gene: GeneFeature } | null => {
+    const active = document.activeElement;
+    if (!(active instanceof SVGGElement) || !active.matches(':focus-visible')) return null;
+    const gene = geneOrder.find((g) => geneRefs.current.get(g.locus_tag) === active);
+    return gene ? { element: active, gene } : null;
+  }, [geneOrder]);
 
   // Reset viewport when BGC or standard viewport changes
   useEffect(() => {
@@ -703,29 +715,39 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
     [viewport.start, viewSpan, canvasWidth]
   );
 
-  // The popover of a gene the keyboard focus just brought into the view (handleGeneFocus), placed once the view has moved.
+  // The popover of a gene the keyboard focus just brought into the view (handleGeneFocus), or whose view a zoom key changed (handleZoom),
+  // placed once the view has moved, when the popover is that gene's (it is another's while the pointer is over another arrow).
   useLayoutEffect(() => {
     const pending = popoverAfterPanRef.current;
     if (!pending) return;
     popoverAfterPanRef.current = null;
+    if (hoveredGene?.locus_tag !== pending.gene.locus_tag) return;
     const toClient = svgRef.current?.getScreenCTM();
     const centre = (bpToX(pending.gene.start) + bpToX(pending.gene.end)) / 2;
     placePopover(pending.element, toClient ? toClient.a * centre + toClient.e : undefined);
-  }, [viewport, bpToX, placePopover]);
+  }, [viewport, bpToX, placePopover, hoveredGene]);
 
   const zoomFactor = clusterSpan / viewSpan;
   const isZoomedIn = zoomFactor >= 2.0;
 
-  // Zoom function centered on midpoint
+  // Zoom function centered on the midpoint of the view (utils/trackLayout `zoomView`). While a gene holds the keyboard focus the zoomed
+  // view is panned by the least that keeps that gene in it (T185, `zoomKeepingGene`, with the room of `revealRoomFor`): the midpoint
+  // zoom carries a gene that is off the midpoint toward an end, where the clip path draws nothing, and left the focus on an arrow
+  // that is not drawn. The span, its limits and the zoom with no focused gene are the same, and the popover follows the gene to its
+  // new place (the layout effect above). The zoom buttons share this function: a click on one takes the focus from a gene in Chrome,
+  // and a browser that leaves the focus on the gene keeps it in view too.
   const handleZoom = useCallback(
     (factor: number) => {
-      const mid = (viewport.start + viewport.end) / 2;
-      const newSpan = Math.max(1500, Math.min(clusterSpan * 4, viewSpan * factor));
-      const newStart = Math.max(0, Math.round(mid - newSpan / 2));
-      const newEnd = Math.round(newStart + newSpan);
-      setViewport({ start: newStart, end: newEnd });
+      const limits: ZoomLimits = { minSpan: ZOOM_MIN_SPAN_BP, maxSpan: clusterSpan * 4 };
+      const focused = keyboardFocusedGene();
+      if (!focused) {
+        setViewport(zoomView(viewport, factor, limits));
+        return;
+      }
+      popoverAfterPanRef.current = focused;
+      setViewport(zoomKeepingGene(viewport, factor, limits, focused.gene, canvasWidth, revealRoomFor(focused.gene)));
     },
-    [viewport.start, viewport.end, clusterSpan, viewSpan]
+    [viewport, clusterSpan, canvasWidth, keyboardFocusedGene, revealRoomFor]
   );
 
   const handleResetZoom = useCallback(() => {
