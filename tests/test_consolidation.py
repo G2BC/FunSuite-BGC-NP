@@ -4007,6 +4007,19 @@ class TestSMIPSParser:
         assert [a.gene_id for a in anchors] == SMIPS_REAL_ANCHORS
         assert anchors[0].domain_arrangement == "A:PP-TE"
 
+    def test_a_strand_that_is_not_plus_or_minus_is_not_recorded_never_forward(self, tmp_path):
+        """T183: the parser read `-1 if strand == "-" else 1`. The wrapper writes `+` / `-` only (it leaves a gene
+        with no strand out of annotation.tsv), so a real run is unchanged; any other column is 0."""
+        tool_dir = tmp_path / "smips"
+        shutil.copytree(SMIPS_FIXTURES / "upstream_types", tool_dir)
+        lines = (tool_dir / "annotation.tsv").read_text(encoding="utf-8").splitlines()
+        lines[1] = lines[1][:-1] + "."  # g01: `+` -> `.`
+        lines[2] = lines[2][:-1] + "?"  # g02: `-` -> `?`
+        (tool_dir / "annotation.tsv").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        by_id = {bgc.original_id: bgc for bgc in SMIPSParser().parse(tool_dir, "synthetic")}
+        assert (by_id["g01"].metadata["strand"], by_id["g02"].metadata["strand"]) == (0, 0)
+        assert (by_id["g04"].metadata["strand"], by_id["g05"].metadata["strand"]) == (-1, 1)  # `-` and `+` as before
+
     def test_inconsistent_directories_fail_loudly(self, tmp_path):
         tool_dir = tmp_path / "smips"
         tool_dir.mkdir()

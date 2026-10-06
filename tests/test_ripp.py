@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 from Bio.Seq import Seq
-from Bio.SeqFeature import FeatureLocation, SeqFeature
+from Bio.SeqFeature import CompoundLocation, FeatureLocation, SeqFeature
 from Bio.SeqRecord import SeqRecord
 
 from funsuite_bgc_np.consolidation.models import ConsolidatedBGC
@@ -101,6 +101,60 @@ def test_extract_candidate_smorfs():
         assert len(smorfs) > 0
         seqs = [s["sequence"] for s in smorfs]
         assert any(s.startswith("MSDIN") for s in seqs)
+
+
+def _precursor_genbank(tmp_dir: Path, location_of) -> Path:
+    """A region with one annotated MSDIN precursor CDS whose location is ``location_of(start, end)``."""
+    from Bio import SeqIO
+
+    precursor_dna = "ATGTCAGACATCAACGCCACCCGCCTCGTCCCCGGAGCCACCGCCACCCGCTGGGGCATCGGCTGCAACCCCTGA"
+    flank = "AAAAAAAATTTTTTTTGGGGGGGGCCCCCCCC" * 5
+    rec = SeqRecord(Seq(flank + precursor_dna + flank), id="strands", name="strands", description="")
+    rec.annotations["molecule_type"] = "DNA"
+    start = len(flank)
+    rec.features.append(
+        SeqFeature(
+            location_of(start, start + len(precursor_dna)),
+            type="CDS",
+            qualifiers={"locus_tag": ["AMA_001"], "translation": ["MSDINATRLVPGATATRWGIGCNP"]},
+        )
+    )
+    path = tmp_dir / "strands.region001.gbk"
+    SeqIO.write([rec], str(path), "genbank")
+    return path
+
+
+def test_an_annotated_cds_candidate_keeps_its_strand_and_has_none_when_the_cds_has_no_single_strand():
+    """T183: `int(feat.location.strand or 1)` gave a `join(complement(..),..)` CDS (strand None) a forward
+    strand; the candidate is still its declared translation, with `strand` None ("not recorded")."""
+    with tempfile.TemporaryDirectory() as td:
+        def candidate(location_of):
+            gbk = _precursor_genbank(Path(td), location_of)
+            found = [c for c in FungalRippPrecursorHunter.extract_candidate_smorfs(gbk) if c["source"] == "annotated_cds"]
+            assert len(found) == 1 and found[0]["sequence"] == "MSDINATRLVPGATATRWGIGCNP"
+            return found[0]
+
+        assert candidate(lambda a, b: FeatureLocation(a, b, strand=1))["strand"] == 1
+        assert candidate(lambda a, b: FeatureLocation(a, b, strand=-1))["strand"] == -1
+        mixed = candidate(
+            lambda a, b: CompoundLocation([FeatureLocation(a, a + 30, strand=-1), FeatureLocation(a + 36, b, strand=1)])
+        )
+        assert mixed["strand"] is None
+        assert (mixed["start"], mixed["locus_tag"]) == (160, "AMA_001")  # the rest of the record is as before
+        # The hunt still carries it forward: Step 2 reads its sequence and core, never its strand.
+        gbk = _precursor_genbank(
+            Path(td), lambda a, b: CompoundLocation([FeatureLocation(a, a + 30, strand=-1), FeatureLocation(a + 36, b, strand=1)])
+        )
+        top = FungalRippPrecursorHunter.hunt(gbk)["top_candidate"]
+        assert top["sequence"] == "MSDINATRLVPGATATRWGIGCNP" and top["core_peptide"] == "RWGIGCNP" and top["strand"] is None
+
+
+def test_the_smorf_scan_reports_the_strand_it_found_each_orf_on():
+    with tempfile.TemporaryDirectory() as td:
+        gbk = create_synthetic_ripp_genbank(Path(td), include_msdin=False)
+        smorfs = FungalRippPrecursorHunter.extract_candidate_smorfs(gbk)
+        assert {c["strand"] for c in smorfs if c["source"] == "smorf_scan"} <= {1, -1}
+        assert any(c["strand"] == 1 and c["sequence"].startswith("MSDIN") for c in smorfs)
 
 
 def test_predict_core_peptide_msdin():

@@ -210,7 +210,7 @@ export interface ADomainFeature {
   gene_name?: string | null;
   start: number; // 1-based inclusive, on the scaffold (T150); a report written before T150 may hold region-relative numbers
   end: number; // as start
-  strand: number;
+  strand: number; // 1 or -1; 0 = not recorded (T176, T183): never read as forward, and the default of a record with none
   sequence?: string | null;
   predicted_substrate?: string | null;
   confidence?: number | null;

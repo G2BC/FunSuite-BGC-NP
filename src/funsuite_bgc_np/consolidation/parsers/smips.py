@@ -316,7 +316,8 @@ class SMIPSParser(BaseParser):
                     "anchor": anchor.gene_id,
                     "anchor_type": anchor.anchor_type,
                     "domain_arrangement": anchor.domain_arrangement,
-                    "strand": -1 if strand == "-" else 1,
+                    # the wrapper writes '+' or '-' only; any other column is "not recorded" (0), never forward (T183)
+                    "strand": {"+": 1, "-": -1}.get(strand, 0),
                     "domain_count": len(anchor.domains),
                     "domain_instances": instances.get(anchor.gene_id, []),
                     "boundary_method": SMIPS_BOUNDARY_METHOD,

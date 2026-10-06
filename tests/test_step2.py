@@ -62,6 +62,7 @@ from funsuite_bgc_np.step2_structure_predictor import (
     file_sha256,
     load_stachelhaus_reference,
     locate_antismash_region,
+    order_domain_dicts,
     order_domain_features,
     predict_sample_with_maspr,
     stachelhaus_reference_problem,
@@ -2982,6 +2983,51 @@ class TestRecordedFailures:
             RaichuRunner.harvest_module_domains(cut)
         assert RaichuRunner.harvest_module_domains(None) == [] and RaichuRunner.harvest_module_domains(tmp_path / "x") == []
 
+    @staticmethod
+    def _region_with_a_mixed_strand_asdomain(path: Path, as_name: str) -> str:
+        """The real region GenBank with its first ``aSDomain`` called ``as_name`` rewritten as a location whose
+        parts lie on both strands (``join(complement(..),..)``, to which Biopython gives no strand). Returns its
+        ``domain_id``."""
+        from Bio import SeqIO
+        from Bio.SeqFeature import CompoundLocation, FeatureLocation
+
+        record = next(SeqIO.parse(ANTISMASH_FIXTURE_DIR / "NC_007199.1.region001.gbk", "genbank"))
+        feature = next(f for f in record.features if f.type == "aSDomain" and f.qualifiers["aSDomain"] == [as_name])
+        start, end = int(feature.location.start), int(feature.location.end)
+        feature.location = CompoundLocation(
+            [FeatureLocation(start, start + 90, strand=-1), FeatureLocation(start + 120, end, strand=1)]
+        )
+        assert feature.location.strand is None
+        SeqIO.write(record, path, "genbank")
+        return feature.qualifiers["domain_id"][0]
+
+    def test_a_module_domain_with_no_single_strand_is_refused_as_harvest_domains_refuses_one(self, tmp_path: Path) -> None:
+        """T183: `harvest_module_domains` gave such a KR/DH/ER/TE/TD domain `int(strand or 1)`, a forward strand."""
+        region = tmp_path / "mixed.region001.gbk"
+        domain_id = self._region_with_a_mixed_strand_asdomain(region, "PKS_ER")
+        with pytest.raises(ValueError, match=f"aSDomain {domain_id} has no single strand"):
+            RaichuRunner.harvest_module_domains(region)
+        # the same record without the rewrite is read as before
+        assert [d["strand"] for d in RaichuRunner.harvest_module_domains(ANTISMASH_FIXTURE_DIR / "NC_007199.1.region001.gbk")] == [1]
+
+    def test_a_module_domain_with_no_single_strand_loses_the_module_domains_with_a_warning(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, mock_nrps_bgc: ConsolidatedBGC
+    ) -> None:
+        def load_region(path: str) -> Any:
+            raise ValueError("RAIChU cannot read this region")
+
+        self._fake_raichu(monkeypatch, load_region=load_region)
+        as_dir = tmp_path / "antismash"
+        as_dir.mkdir()
+        region = as_dir / f"{mock_nrps_bgc.scaffold}.region001.gbk"
+        domain_id = self._region_with_a_mixed_strand_asdomain(region, "PKS_ER")
+        res = RaichuRunner().predict_structure(mock_nrps_bgc, self._domains(), antismash_dir=as_dir)
+        assert [w["stage"] for w in res["warnings"]] == ["raichu-region", "region-domains"]
+        message = res["warnings"][1]["message"]
+        assert f"aSDomain {domain_id} has no single strand" in message and "lack them" in message
+        assert res["warnings"][1]["file"] == region.name
+        assert res["smiles"] == "SMILES<linear>"  # the synthetic build still ran, without that domain
+
     @pytest.mark.integration
     @needs_raichu
     def test_real_raichu_keeps_its_smiles_when_only_a_diagram_fails(
@@ -3500,3 +3546,94 @@ class TestDomainSequenceIsItsOwnTranslation:
         for name in ("data_dictionary.md", "step_02_structure_prediction.md"):
             text = (docs / name).read_text(encoding="utf-8")
             assert "sequence_note" in text, name
+
+
+# ==============================================================================
+# T183: a domain's strand is read from a record or it is "not recorded" (0); it is never forward by default
+# ==============================================================================
+
+
+class TestUnknownStrandIsNeverForward:
+    """Four places gave a strand nobody read the value 1: the harvest of a JSON domain with no ``aSDomain`` in the
+    GenBank (``info.get("strand", 1)``), the harvest of module domains (``strand or 1``), ``order_domain_dicts``
+    (``d.get("strand", 1)``) and the model default (``strand: int = 1``); the specificity TSV wrote ``+`` for 0."""
+
+    HARVESTER = TestHarvestedDomainCoordinatesAreScaffoldCoordinates
+
+    def _json_only_harvest(self, tmp_path: Path) -> dict[str, list[dict[str, Any]]]:
+        """The antiSMASH JSON calls three A domains and no GenBank holds their ``aSDomain`` features."""
+        return AntiSmashHarvester.harvest_domains(self.HARVESTER._directory(tmp_path, record=False, region=False))
+
+    def test_a_json_domain_the_genbank_does_not_hold_has_no_position_and_no_strand(self, tmp_path: Path) -> None:
+        harvest = self._json_only_harvest(tmp_path)
+        domains = [d for per_locus in harvest.values() for d in per_locus]
+        assert len(domains) == 3 and harvest.problems == []
+        # `start` and `end` were already 0 ("not recorded"); the strand was 1.
+        assert {(d["start"], d["end"], d["strand"]) for d in domains} == {(0, 0, 0)}
+
+    @staticmethod
+    def _bgc_of(strand: int) -> ConsolidatedBGC:
+        bgc = _region_bgc("BGC_007", "NC_007199.1", 2273973, 2410042, "region001")
+        bgc.genes = [
+            GeneFeature(locus_tag=locus, start=start, end=end, strand=strand, pfam=["PF00501"])
+            for locus, (start, end) in {"AFUA_6G09610": (30400, 33200), "AFUA_6G09660": (43000, 49600)}.items()
+        ]
+        return bgc
+
+    @pytest.mark.parametrize("gene_strand", [-1, 1, 0])
+    def test_such_a_domain_takes_its_genes_strand_and_a_gene_with_none_gives_none(
+        self, tmp_path: Path, gene_strand: int
+    ) -> None:
+        """A domain lies inside its gene: with no strand of its own it has the consolidated gene's, which is 0 when
+        the gene's is not recorded (T176). On the base a minus-strand gene's domains were written with strand 1."""
+        domains = StachelhausNnRunner().extract_features(
+            self._bgc_of(gene_strand), antismash_data=self._json_only_harvest(tmp_path)
+        )
+        assert len(domains) == 3 and {d.strand for d in domains} == {gene_strand}
+
+    def test_a_domain_with_a_recorded_strand_keeps_it_whatever_its_gene_says(self, tmp_path: Path) -> None:
+        harvest = AntiSmashHarvester.harvest_domains(self.HARVESTER._directory(tmp_path))
+        domains = StachelhausNnRunner().extract_features(self._bgc_of(0), antismash_data=harvest)
+        assert {d.strand for d in domains} == {-1}  # the aSDomain features of the fixture are on the minus strand
+
+    def test_an_asdomain_with_no_single_strand_is_refused_by_the_harvest_and_recorded(self, tmp_path: Path) -> None:
+        as_dir = tmp_path / "antismash"
+        as_dir.mkdir()
+        self.HARVESTER._antismash_json(as_dir / "NC_007199.1.json")
+        region = as_dir / "NC_007199.1.region001.gbk"
+        domain_id = TestRecordedFailures._region_with_a_mixed_strand_asdomain(region, "AMP-binding")
+        harvest = AntiSmashHarvester.harvest_domains(as_dir)
+        (problem,) = harvest.problems
+        assert (problem["stage"], problem["file"]) == ("antismash-gbk", region.name)
+        assert f"aSDomain {domain_id} has no single strand" in problem["message"]
+        assert {d["strand"] for per_locus in harvest.values() for d in per_locus} <= {-1, 0}  # never forward
+
+    def test_the_domains_of_a_gene_with_no_recorded_strand_stay_in_genomic_order(self) -> None:
+        """`collinear_order` read strand 0 as 1 (`int(strand or 1)`): the order is the same, now written down.
+        Nothing is said of the gene's direction, and one domain on the minus strand still reverses its gene."""
+        domains = [_a_domain("GENE_U", 1, 1000, 0, "Phe"), _a_domain("GENE_U", 2, 600, 0, "Ser")]
+        assert [d.start for d in order_domain_features(domains)] == [600, 1000]
+        mixed = [_a_domain("GENE_X", 1, 1000, 0, "Phe"), _a_domain("GENE_X", 2, 600, -1, "Ser")]
+        assert [d.start for d in order_domain_features(mixed)] == [1000, 600]
+        # a record with no `strand` key is "not recorded" as well
+        assert [d["start"] for d in order_domain_dicts([{"locus_tag": "G", "start": 900}, {"locus_tag": "G", "start": 100}])] == [100, 900]
+        assert [d["start"] for d in order_domain_dicts([{"locus_tag": "G", "start": 900, "strand": -1}, {"locus_tag": "G", "start": 100}])] == [900, 100]
+
+    def test_the_model_default_is_not_recorded_and_an_old_report_without_the_field_loads(self) -> None:
+        old = {"domain_id": "d1", "locus_tag": "L", "tool": "antiSMASH_NRPSPredictor"}
+        assert ADomainFeature.model_validate(old).strand == 0
+        assert ADomainFeature.model_validate({**old, "strand": -1}).strand == -1
+        assert ADomainFeature.model_validate({**old, "strand": 1}).model_dump()["strand"] == 1
+
+    def test_the_specificity_tsv_writes_a_dot_for_a_strand_that_is_not_recorded(self, tmp_path: Path) -> None:
+        domains = [_a_domain("G_PLUS", 1, 100, 1, "Phe"), _a_domain("G_MINUS", 1, 900, -1, "Ser"), _a_domain("G_NONE", 1, 500, 0, "Leu")]
+        prediction = TierAStructurePrediction(
+            bgc_id="BGC_001", consensus_class="NRPS", tractability_tier="Tier A", status="eligible",
+            a_domains=domains, predicted_monomer_sequence=[],
+        )
+        tsv = Step2StructurePredictor.export_specificity_tsv([prediction], tmp_path / "specificity.tsv")
+        rows = [line.split("\t") for line in tsv.read_text(encoding="utf-8").splitlines()]
+        header, body = rows[0], rows[1:]
+        assert {row[header.index("locus_tag")]: row[header.index("strand")] for row in body} == {
+            "G_PLUS": "+", "G_MINUS": "-", "G_NONE": "."
+        }
