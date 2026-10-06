@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useId, useMemo, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useId, useLayoutEffect, useMemo, useCallback } from 'react';
 import {
   ZoomIn,
   ZoomOut,
@@ -24,12 +24,13 @@ import { placeAnchorLabels } from '../../utils/trackLabels';
 import {
   RulerLayout,
   islandGeometry,
-  keepTextInCanvas,
   layoutRuler,
   leftBufferBp,
   placeBarText,
+  placeCaptainLabels,
   placeIslandCaption,
   placeLocusTag,
+  revealGene,
   toolDataStart,
   visibleSpan,
 } from '../../utils/trackLayout';
@@ -112,6 +113,15 @@ const RULER_LABEL_GAP = 8;
 // The 12.33 px monospace face of a locus tag on a gene arrow: the width the placement assumes for one character.
 const LOCUS_TAG_FONT_SIZE = 12.33;
 const LOCUS_TAG_CHAR_RATIO = 0.58;
+// A gene that takes the keyboard focus outside the view is brought into it (T184, utils/trackLayout `revealGene`): the view is
+// panned, never zoomed, until the gene lies REVEAL_MARGIN canvas px inside the nearer edge. A gene within REVEAL_REACH of an edge
+// counts as at it: the focus ring's 5 px stroke is half outside the arrow, and the canvas's clip path cuts what is drawn beyond
+// the edge. A gene already inside both stays where it is, so nothing moves at the default view.
+const REVEAL_MARGIN_PX = 24;
+const REVEAL_REACH_PX = 10;
+// A captain's label is centred under its marker and kept this far from the canvas edges, as it always was (T184 only moves it,
+// to one end of its marker, when the centred one would cover the label of a neighbour).
+const CAPTAIN_LABEL_EDGE_KEEP = 60;
 
 const GeneArrow: React.FC<GeneArrowProps> = React.memo(
   ({ gene, bpToX, trackY, isSelected, isHovered, tabIndex, onSelect, onHover, onFocusGene, onNavigate, registerRef }) => {
@@ -416,7 +426,8 @@ interface CaptainTrackProps {
 
 // Track 2: starfish candidate captains on this BGC's contig (T78). A captain is a gene, so it
 // is drawn like one; starfish gives no element extent in a single-genome run. A marker the view cuts is cut at the
-// canvas's edge by the clip path, and its label stays inside the canvas (T178, utils/trackLayout `keepTextInCanvas`).
+// canvas's edge by the clip path, and its label stays inside the canvas and clear of the labels of the markers next to it (T178,
+// T184, utils/trackLayout `placeCaptainLabels`).
 const CaptainTrack: React.FC<CaptainTrackProps> = React.memo(
   ({ runState, scaffold, contigCaptains, nearest, bpToX, viewStart, viewEnd, trackY, canvasWidth, clipId }) => {
     const inView = contigCaptains.filter((c) => c.end >= viewStart && c.start <= viewEnd);
@@ -434,35 +445,38 @@ const CaptainTrack: React.FC<CaptainTrackProps> = React.memo(
       message = `Nearest candidate captain: ${nearest.gene_id} (${nearest.captain_family ?? NO_FAMILY_HIT}), ${nearest.distance_bp.toLocaleString()} bp, ${side} · FunSuite heuristic: distance only`;
     }
 
+    // The marker of each captain in view as drawn (cut at the canvas's edge by the clip path), and the label that names it.
+    const drawn = inView.map((captain) => {
+      const x1 = Math.max(-20, bpToX(captain.start));
+      const x2 = Math.min(canvasWidth + 20, bpToX(captain.end));
+      const w = Math.max(10, x2 - x1);
+      const family = captain.captain_family ?? NO_FAMILY_HIT;
+      return { captain, x1, w, family, labelText: `${captain.gene_id} (${family})` };
+    });
+    // Each label is centred under its marker, as it always was, moved inwards at the canvas's edge, and held to one end of its marker
+    // or left out when the centred one would cover a neighbour's (T184, utils/trackLayout `placeCaptainLabels`): the labels of close
+    // markers never overlap. A marker left without one still says the same words in its tooltip and accessible name.
+    const labelBoxes = placeCaptainLabels(
+      drawn.map((d) => ({ x1: d.x1, x2: d.x1 + d.w, width: d.labelText.length * MONO_CHAR_WIDTH })),
+      { canvasWidth, margin: CANVAS_TEXT_MARGIN, edgeKeep: CAPTAIN_LABEL_EDGE_KEEP }
+    );
+
     return (
       <g>
-        {inView.map((captain) => {
-          const x1 = Math.max(-20, bpToX(captain.start));
-          const x2 = Math.min(canvasWidth + 20, bpToX(captain.end));
-          const w = Math.max(10, x2 - x1);
+        {drawn.map(({ captain, x1, w, family, labelText }, i) => {
           const head = Math.min(8, w * 0.35);
           const y = trackY - markerHeight / 2;
           const path =
             captain.strand === 1
               ? `M ${x1} ${y} L ${x1 + w - head} ${y} L ${x1 + w} ${trackY} L ${x1 + w - head} ${y + markerHeight} L ${x1} ${y + markerHeight} Z`
               : `M ${x1 + w} ${y} L ${x1 + head} ${y} L ${x1} ${trackY} L ${x1 + head} ${y + markerHeight} L ${x1 + w} ${y + markerHeight} Z`;
-          const family = captain.captain_family ?? NO_FAMILY_HIT;
-          // Under its marker, as it always was (kept 60 px from the edges), and moved inwards when the text is wider than that
-          // allows: left out only when it is wider than the canvas (the marker's tooltip carries the same words).
-          const labelText = `${captain.gene_id} (${family})`;
-          const labelBox = keepTextInCanvas(
-            Math.min(Math.max(x1 + w / 2, 60), canvasWidth - 60),
-            labelText.length * MONO_CHAR_WIDTH,
-            canvasWidth,
-            CANVAS_TEXT_MARGIN
-          );
+          const labelBox = labelBoxes[i];
+          const description = `${CAPTAIN_LABEL}: ${captain.gene_id} · ${family} · ${captain.contig}:${captain.start.toLocaleString()}–${captain.end.toLocaleString()} (${captain.strand === 1 ? '+' : '−'}) · sketch neighbourhood ${captain.neighbourhood_id}`;
           return (
-            <g key={captain.gene_id}>
+            <g key={captain.gene_id} role="img" aria-label={description}>
               <g clipPath={`url(#${clipId})`}>
                 <path d={path} className="fill-purple-600 dark:fill-purple-400" stroke="none">
-                  <title>
-                    {`${CAPTAIN_LABEL}: ${captain.gene_id} · ${family} · ${captain.contig}:${captain.start.toLocaleString()}–${captain.end.toLocaleString()} (${captain.strand === 1 ? '+' : '−'}) · sketch neighbourhood ${captain.neighbourhood_id}`}
-                  </title>
+                  <title>{description}</title>
                 </path>
               </g>
               {labelBox && (
@@ -608,12 +622,38 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
     [geneOrder]
   );
   // A focused gene shows the popover a hovered one shows, placed under the gene instead of the pointer.
-  const handleGeneFocus = useCallback((gene: GeneFeature, element: SVGGElement) => {
-    setHoveredGene(gene);
+  const placePopover = useCallback((element: SVGGElement, centreClientX?: number) => {
     const box = canvasBoxRef.current?.getBoundingClientRect();
     const rect = element.getBoundingClientRect();
-    if (box) setMousePos({ x: rect.left - box.left + rect.width / 2, y: rect.bottom - box.top });
+    if (box) setMousePos({ x: (centreClientX ?? rect.left + rect.width / 2) - box.left, y: rect.bottom - box.top });
   }, []);
+  // A gene that takes the keyboard focus outside the view (Tab into the track, Left / Right / Home / End along it) is brought
+  // into it before anything else (T184): the clip path of Tracks 1 and 2 draws nothing outside the canvas, so a focus left on
+  // such a gene would be on something that is not drawn. The view is panned by the least that puts the gene REVEAL_MARGIN_PX
+  // inside the nearer edge (utils/trackLayout `revealGene`; the zoom does not change), and the popover is placed in a layout
+  // effect after that move: under the gene's new place in the canvas (an arrow's `d` has a 150 ms CSS transition, so its
+  // rectangle still reads the old place at that moment), at the arrow's own height. A mouse focus (`:focus-visible` does not
+  // match) and a hover never move the view: that is the pointer's own drag.
+  const viewportRef = useRef(viewport);
+  viewportRef.current = viewport;
+  const popoverAfterPanRef = useRef<{ element: SVGGElement; gene: GeneFeature } | null>(null);
+  const handleGeneFocus = useCallback(
+    (gene: GeneFeature, element: SVGGElement) => {
+      setHoveredGene(gene);
+      const view = viewportRef.current;
+      const bpPerPx = Math.max(1, view.end - view.start) / canvasWidth;
+      const next = element.matches(':focus-visible')
+        ? revealGene(view, gene, REVEAL_MARGIN_PX * bpPerPx, REVEAL_REACH_PX * bpPerPx)
+        : null;
+      if (next) {
+        popoverAfterPanRef.current = { element, gene };
+        setViewport(next);
+      } else {
+        placePopover(element);
+      }
+    },
+    [canvasWidth, placePopover]
+  );
 
   // Reset viewport when BGC or standard viewport changes
   useEffect(() => {
@@ -629,6 +669,16 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
     },
     [viewport.start, viewSpan, canvasWidth]
   );
+
+  // The popover of a gene the keyboard focus just brought into the view (handleGeneFocus), placed once the view has moved.
+  useLayoutEffect(() => {
+    const pending = popoverAfterPanRef.current;
+    if (!pending) return;
+    popoverAfterPanRef.current = null;
+    const toClient = svgRef.current?.getScreenCTM();
+    const centre = (bpToX(pending.gene.start) + bpToX(pending.gene.end)) / 2;
+    placePopover(pending.element, toClient ? toClient.a * centre + toClient.e : undefined);
+  }, [viewport, bpToX, placePopover]);
 
   const zoomFactor = clusterSpan / viewSpan;
   const isZoomedIn = zoomFactor >= 2.0;

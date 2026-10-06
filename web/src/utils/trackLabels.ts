@@ -1,5 +1,7 @@
 // Where the words beside the anchor-only markers of one Track 3 row go (T158). Pure: positions in,
 // label boxes out, so the rule is tested without a browser (web/src/tests/trackLabels.test.mjs).
+// `pickLabelBoxes` (T184) is the choice rule shared with the labels under the captain markers of Track 2
+// (utils/trackLayout `placeCaptainLabels`).
 
 /** Gap between a marker and its own label, in canvas px. */
 export const ANCHOR_LABEL_GAP = 8;
@@ -66,24 +68,40 @@ export function placeAnchorLabels(marks: ReadonlyArray<RowMark>, layout: LabelLa
     );
   });
 
-  // Marks left to right; each label must start clear of the labels placed before it, so no two overlap.
+  // Marks left to right; the shared rule picks the most labels, preferring the right-hand side.
   const order = marks.map((_, i) => i).sort((a, b) => marks[a].x1 - marks[b].x1 || marks[a].x2 - marks[b].x2 || a - b);
-  type Best = { count: number; rights: number; picks: Array<LabelBox | null> };
+  return pickLabelBoxes(candidates, order, clearance, (box) => box.side === 'right');
+}
+
+/**
+ * Which of the boxes each marker could take to draw (T184: the rule `placeAnchorLabels` always had, shared with the captain
+ * labels of Track 2): at most one box per marker, as many markers labelled as the row has room for, and among the
+ * layouts with the most labels the one with the most `preferred` boxes. `order` lists the markers left to right; a
+ * box must start at least `clearance` right of the end of the box picked before it, so no two overlap, and the
+ * answer is in the order of `candidates` (`null`: the marker gets no label).
+ */
+export function pickLabelBoxes<T extends { x1: number; x2: number }>(
+  candidates: ReadonlyArray<ReadonlyArray<T>>,
+  order: ReadonlyArray<number>,
+  clearance: number,
+  preferred: (box: T) => boolean
+): Array<T | null> {
+  type Best = { count: number; preferred: number; picks: Array<T | null> };
   const memo = new Map<string, Best>();
   const solve = (k: number, edge: number): Best => {
-    if (k === order.length) return { count: 0, rights: 0, picks: [] };
+    if (k === order.length) return { count: 0, preferred: 0, picks: [] };
     const key = `${k}|${edge}`;
     const known = memo.get(key);
     if (known) return known;
     const skipped = solve(k + 1, edge);
-    let best: Best = { count: skipped.count, rights: skipped.rights, picks: [null, ...skipped.picks] };
+    let best: Best = { count: skipped.count, preferred: skipped.preferred, picks: [null, ...skipped.picks] };
     for (const box of candidates[order[k]]) {
       if (box.x1 < edge + clearance) continue;
       const rest = solve(k + 1, box.x2);
       const count = rest.count + 1;
-      const rights = rest.rights + (box.side === 'right' ? 1 : 0);
-      if (count > best.count || (count === best.count && rights > best.rights)) {
-        best = { count, rights, picks: [box, ...rest.picks] };
+      const liked = rest.preferred + (preferred(box) ? 1 : 0);
+      if (count > best.count || (count === best.count && liked > best.preferred)) {
+        best = { count, preferred: liked, picks: [box, ...rest.picks] };
       }
     }
     memo.set(key, best);
@@ -91,7 +109,7 @@ export function placeAnchorLabels(marks: ReadonlyArray<RowMark>, layout: LabelLa
   };
 
   const placed = solve(0, -Infinity).picks;
-  const result: Array<LabelBox | null> = marks.map(() => null);
+  const result: Array<T | null> = candidates.map(() => null);
   order.forEach((markIndex, k) => {
     result[markIndex] = placed[k];
   });

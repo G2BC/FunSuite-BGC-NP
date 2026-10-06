@@ -2,9 +2,11 @@
 // Pure: numbers in, boxes out, so the rules are tested without a browser (web/src/tests/trackLayout.test.mjs).
 // `placeAnchorLabels` (utils/trackLabels.ts, T158) places the words beside the anchor-only markers; this file
 // holds the other rules: the room kept for the tool names, the text on a bar, the CASSIS island (T169), the ruler's
-// tick labels, the locus tag on a gene arrow and the label under a captain marker (T178).
+// tick labels, the locus tag on a gene arrow and the label under a captain marker (T178), the labels of close captain
+// markers and the view a keyboard-focused gene is brought into (T184).
 
 import { nextTickStep, niceTickStep, tickLabels, tickPositions } from './coordinateMath.ts';
+import { LABEL_CLEARANCE, pickLabelBoxes } from './trackLabels.ts';
 
 /** A horizontal extent in canvas px (`x1 <= x2`). */
 export interface Span {
@@ -117,6 +119,70 @@ export function placeIslandCaption(island: Span, textWidth: number, canvasWidth:
   const visible = visibleSpan(island, { minX: 0, maxX: canvasWidth });
   if (!visible) return null;
   return keepTextInCanvas((visible.x1 + visible.x2) / 2, textWidth, canvasWidth, margin);
+}
+
+// ---------------------------------------------------------------------------------------------
+// The labels under the captain markers of Track 2 (T178, T184)
+// ---------------------------------------------------------------------------------------------
+
+/** A captain marker as drawn (canvas px, `x1 < x2`, possibly cut by the canvas) and the width of the label that names it. */
+export interface CaptainMark extends Span {
+  width: number;
+}
+
+/** Where a label sits against the marker it names: centred under it, or held back to one end of it. */
+export interface CaptainLabelBox extends TextBox {
+  place: 'centre' | 'start' | 'end';
+}
+
+export interface CaptainLabelLayout {
+  canvasWidth: number;
+  /** Free space kept between a label and either edge of the canvas. */
+  margin: number;
+  /** A label is centred no closer than this to either edge, whatever the marker's position (the rule the track always had). */
+  edgeKeep: number;
+  /** Free space kept between two labels. */
+  clearance?: number;
+}
+
+/**
+ * The label under each captain marker of Track 2, in the order of `marks` (`null`: the marker gets none, and its tooltip and
+ * accessible name carry the words). The labels are drawn in one row under the markers' own, so a label can only cover
+ * another label, and none does: each is at least `clearance` clear of the next and inside the canvas minus its margins.
+ *
+ * A label is centred under its marker, kept `edgeKeep` from the canvas edges and moved inwards when it would leave the canvas
+ * (the position it always had, and the one a lone marker keeps). When that would cover the label of a neighbour, it may instead
+ * start at the left end of the visible part of its marker, or end at its right end, so it still sits under what it names.
+ * Among the layouts whose labels read left to right in the order of their markers, the one with the most labels is drawn,
+ * preferring centred labels; a marker that no choice leaves room for gets none (nothing is shortened, merged or invented).
+ */
+export function placeCaptainLabels(marks: ReadonlyArray<CaptainMark>, layout: CaptainLabelLayout): Array<CaptainLabelBox | null> {
+  const { canvasWidth, margin, edgeKeep } = layout;
+  const clearance = layout.clearance ?? LABEL_CLEARANCE;
+  const inside = (x1: number, width: number): boolean => width <= canvasWidth - 2 * margin && x1 >= margin && x1 + width <= canvasWidth - margin;
+
+  const candidates = marks.map((mark): CaptainLabelBox[] => {
+    const boxes: CaptainLabelBox[] = [];
+    const centred = keepTextInCanvas(
+      Math.min(Math.max((mark.x1 + mark.x2) / 2, edgeKeep), canvasWidth - edgeKeep),
+      mark.width,
+      canvasWidth,
+      margin
+    );
+    if (centred) boxes.push({ ...centred, place: 'centre' });
+    const visible = visibleSpan(mark, { minX: 0, maxX: canvasWidth });
+    if (visible) {
+      if (inside(visible.x1, mark.width)) {
+        boxes.push({ x1: visible.x1, x2: visible.x1 + mark.width, centre: visible.x1 + mark.width / 2, place: 'start' });
+      }
+      if (inside(visible.x2 - mark.width, mark.width)) {
+        boxes.push({ x1: visible.x2 - mark.width, x2: visible.x2, centre: visible.x2 - mark.width / 2, place: 'end' });
+      }
+    }
+    return boxes;
+  });
+  const order = marks.map((_, i) => i).sort((a, b) => marks[a].x1 - marks[b].x1 || marks[a].x2 - marks[b].x2 || a - b);
+  return pickLabelBoxes(candidates, order, clearance, (box) => box.place === 'centre');
 }
 
 /** The island's dashed box and its caption, as y positions of one canvas. */
@@ -292,4 +358,52 @@ export function placeLocusTag(body: TagBody, natural: number, area: Area, forced
   const width = squeezed ? room : natural;
   const centre = cut ? (visible.x1 + visible.x2) / 2 : body.centre;
   return { centre: Math.min(Math.max(centre, area.minX + width / 2), area.maxX - width / 2), width, squeezed };
+}
+
+// ---------------------------------------------------------------------------------------------
+// A gene that takes the keyboard focus (T184)
+// ---------------------------------------------------------------------------------------------
+
+/** The stretch of the contig the track shows, in bp (`start < end`), as the track's own view state holds it. */
+export interface GenomeView {
+  start: number;
+  end: number;
+}
+
+/** Where a gene lies, in bp: the coordinates its arrow is drawn between (`start <= end`). */
+export interface GeneSpan {
+  start: number;
+  end: number;
+}
+
+/**
+ * The view a gene that has just taken the keyboard focus is brought into, or `null` when it needs none.
+ *
+ * A gene counts as in view when it lies wholly inside the view less `reach` at each end (the room its focus ring needs:
+ * the canvas cuts whatever is drawn beyond its edge). Then the view stays where it is (`null`). Otherwise the view is
+ * panned, its span kept (the zoom does not change), by the least it takes for the gene to lie `margin` inside the nearer
+ * end. A gene too wide for that (wider than the view less both margins) is centred instead, and a view already centred on
+ * it, or already at the start of the contig, is left alone (`null`): calling again with the result gives `null`.
+ *
+ * Positions are whole bp, rounded outwards so the margin is kept on the side the view moved towards (a gene that almost
+ * fills the view has the other margin short by under 1 bp); the view never starts before 0 (the track's other pans do not
+ * either) and has no upper limit (the track does not know the contig's length). `margin` and `reach` are in bp; `margin` is
+ * at least `reach`.
+ */
+export function revealGene(view: GenomeView, gene: GeneSpan, margin: number, reach: number = 0): GenomeView | null {
+  const span = view.end - view.start;
+  if (!(span > 0) || !Number.isFinite(span) || !Number.isFinite(view.start)) return null;
+  const geneStart = Math.min(gene.start, gene.end);
+  const geneEnd = Math.max(gene.start, gene.end);
+  if (!Number.isFinite(geneStart) || !Number.isFinite(geneEnd)) return null;
+  const room = Math.max(margin, reach, 0);
+  const near = Math.max(reach, 0);
+  if (geneStart >= view.start + near && geneEnd <= view.end - near) return null;
+
+  let start: number;
+  if (geneEnd - geneStart + 2 * room > span) start = Math.round((geneStart + geneEnd) / 2 - span / 2);
+  else if (geneStart < view.start + near) start = Math.floor(geneStart - room);
+  else start = Math.ceil(geneEnd + room - span);
+  start = Math.max(0, start);
+  return start === view.start ? null : { start, end: start + span };
 }
