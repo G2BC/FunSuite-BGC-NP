@@ -54,6 +54,7 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
             <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-dark-950/60 text-slate-600 dark:text-slate-400 font-semibold uppercase tracking-wider text-xs">
               <th scope="col" className="py-3.5 pl-4">Cluster ID</th>
               <th scope="col" className="py-3.5">Biosynthetic Class</th>
+              <th scope="col" className="py-3.5 px-3">Nearest candidate captain</th>
               <th scope="col" className="py-3.5">Tractability</th>
               <th scope="col" className="py-3.5">Structure</th>
               <th scope="col" className="py-3.5">BGC-MAP</th>
@@ -61,7 +62,6 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
               <th scope="col" className="py-3.5">Top Bioactivity</th>
               <th scope="col" className="py-3.5">Coordinates & Length</th>
               <th scope="col" className="py-3.5">Consensus Tier</th>
-              <th scope="col" className="py-3.5 pr-4">Nearest candidate captain</th>
               <th scope="col" className="py-3.5">Top MIBiG Hit</th>
               <th scope="col" className="py-3.5">GCF ID</th>
               <th scope="col" className="py-3.5 text-right pr-4">Actions</th>
@@ -108,6 +108,12 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                       <span className="px-2.5 py-0.5 rounded-md bg-slate-100 dark:bg-dark-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 font-medium text-xs">
                         {bgc.consensus_class}
                       </span>
+                    </td>
+
+                    {/* Nearest candidate captain: third column since T193, so the orientation chip is in the first screen of this
+                        wide table (it was the tenth, 196 px of it inside the 1208 px viewport of the scroller at 1280 px) */}
+                    <td className="py-3.5 px-3 whitespace-nowrap">
+                      <NearestCaptainCell bgc={bgc} />
                     </td>
 
                     {/* Tractability */}
@@ -202,11 +208,6 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                     {/* Consensus Tier */}
                     <td className="py-3.5 whitespace-nowrap">
                       <ConsensusBadge tier={bgc.consensus_tier} toolPredictions={bgc.tool_predictions} />
-                    </td>
-
-                    {/* Nearest candidate captain */}
-                    <td className="py-3.5 pr-4 whitespace-nowrap">
-                      <NearestCaptainCell bgc={bgc} />
                     </td>
 
                     {/* MIBiG Hit */}

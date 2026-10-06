@@ -39,6 +39,18 @@ import {
   zoomView,
 } from '../../utils/trackLayout';
 import { GENE_HEAD_MAX, geneArrowShape, strandPhrase, strandWords } from '../../utils/geneStrand';
+import {
+  CAPTAIN_SIDE_SENTENCE,
+  CAPTAIN_SIDE_SHORT,
+  ORIENTED_MARKER_STROKE_PX,
+  captainBadge,
+  captainMarkerSuffix,
+  captainNoneWithin,
+  captainOrientation,
+  captainThresholdBp,
+  formatBpCount,
+  orientationDetail,
+} from '../../utils/captainOrientation';
 import { SELECTED_GENE_STROKE_PX, outsetPolygonPath, ringOffsetPx, ringReachPx } from '../../utils/selectedStroke';
 import { useSvgPxPerUnit } from '../../utils/useSvgPxPerUnit';
 import { useBgcData } from '../../context/BgcDataContext';
@@ -440,6 +452,8 @@ interface CaptainTrackProps {
   scaffold: string;
   contigCaptains: StarfishCaptain[];
   nearest: CaptainProximity | null;
+  /** The report's `metadata.captain_max_distance_bp`, or null for a report that records none (T193). */
+  thresholdBp: number | null;
   bpToX: (bp: number) => number;
   viewStart: number;
   viewEnd: number;
@@ -454,20 +468,27 @@ interface CaptainTrackProps {
 // canvas's edge by the clip path, and its label stays inside the canvas and clear of the labels of the markers next to it (T178,
 // T184, utils/trackLayout `placeCaptainLabels`).
 const CaptainTrack: React.FC<CaptainTrackProps> = React.memo(
-  ({ runState, scaffold, contigCaptains, nearest, bpToX, viewStart, viewEnd, trackY, canvasWidth, clipId }) => {
+  ({ runState, scaffold, contigCaptains, nearest, thresholdBp, bpToX, viewStart, viewEnd, trackY, canvasWidth, clipId }) => {
     const inView = contigCaptains.filter((c) => c.end >= viewStart && c.start <= viewEnd);
     const lower = contigCaptains.filter((c) => c.end < viewStart).length;
     const higher = contigCaptains.filter((c) => c.start > viewEnd).length;
     const markerHeight = 14;
 
+    // The nearest captain's orientation against the BGC's first gene (T193): said in its marker's label and tooltip, and in the
+    // message of a view that holds no captain, where Track 2 would otherwise have nothing to say about it.
+    const orientation = nearest ? captainOrientation(nearest) : null;
+
     let message: string | null = null;
+    let messageDetail: string | null = null;
     if (runState !== 'captains') {
       message = STARFISH_RUN_STATE_TEXT[runState];
     } else if (contigCaptains.length === 0) {
       message = `No candidate captain on contig ${scaffold}.`;
-    } else if (inView.length === 0 && nearest) {
-      const side = nearest.bgc_side === 'overlaps' ? 'overlapping this BGC' : `on its ${nearest.bgc_side === '3prime' ? '3′' : '5′'} side`;
-      message = `Nearest candidate captain: ${nearest.gene_id} (${nearest.captain_family ?? NO_FAMILY_HIT}), ${nearest.distance_bp.toLocaleString()} bp, ${side} · FunSuite heuristic: distance only`;
+    } else if (inView.length === 0 && nearest && orientation) {
+      message = `Nearest candidate captain: ${nearest.gene_id} (${nearest.captain_family ?? NO_FAMILY_HIT}), ${formatBpCount(nearest.distance_bp)}, BGC ${CAPTAIN_SIDE_SHORT[nearest.bgc_side]}`;
+      messageDetail = `${orientation.chipText} · ${captainBadge(nearest)}`;
+    } else if (inView.length === 0) {
+      message = captainNoneWithin(thresholdBp, contigCaptains.length, scaffold).text;
     }
 
     // The marker of each captain in view as drawn (cut at the canvas's edge by the clip path), and the label that names it.
@@ -476,7 +497,11 @@ const CaptainTrack: React.FC<CaptainTrackProps> = React.memo(
       const x2 = Math.min(canvasWidth + 20, bpToX(captain.end));
       const w = Math.max(10, x2 - x1);
       const family = captain.captain_family ?? NO_FAMILY_HIT;
-      return { captain, x1, w, family, labelText: `${captain.gene_id} (${family})` };
+      // Only the nearest captain of this BGC has an orientation to say; its label carries the chip's words after its name.
+      const isNearest = nearest !== null && nearest.gene_id === captain.gene_id;
+      const suffix = isNearest && orientation ? captainMarkerSuffix(orientation) : null;
+      const labelText = suffix ? `${captain.gene_id} (${family}) · ${suffix}` : `${captain.gene_id} (${family})`;
+      return { captain, x1, w, family, labelText, isNearest };
     });
     // Each label is centred under its marker, as it always was, moved inwards at the canvas's edge, and held to one end of its marker
     // or left out when the centred one would cover a neighbour's (T184, utils/trackLayout `placeCaptainLabels`): the labels of close
@@ -488,7 +513,7 @@ const CaptainTrack: React.FC<CaptainTrackProps> = React.memo(
 
     return (
       <g>
-        {drawn.map(({ captain, x1, w, family, labelText }, i) => {
+        {drawn.map(({ captain, x1, w, family, labelText, isNearest }, i) => {
           const head = Math.min(8, w * 0.35);
           const y = trackY - markerHeight / 2;
           const path =
@@ -496,11 +521,29 @@ const CaptainTrack: React.FC<CaptainTrackProps> = React.memo(
               ? `M ${x1} ${y} L ${x1 + w - head} ${y} L ${x1 + w} ${trackY} L ${x1 + w - head} ${y + markerHeight} L ${x1} ${y + markerHeight} Z`
               : `M ${x1 + w} ${y} L ${x1 + head} ${y} L ${x1} ${trackY} L ${x1 + head} ${y + markerHeight} L ${x1 + w} ${y + markerHeight} Z`;
           const labelBox = labelBoxes[i];
-          const description = `${CAPTAIN_LABEL}: ${captain.gene_id} · ${family} · ${captain.contig}:${captain.start.toLocaleString()}–${captain.end.toLocaleString()} (${captain.strand === 1 ? '+' : '−'}) · sketch neighbourhood ${captain.neighbourhood_id}`;
+          const base = `${CAPTAIN_LABEL}: ${captain.gene_id} · ${family} · ${captain.contig}:${captain.start.toLocaleString()}–${captain.end.toLocaleString()} (${captain.strand === 1 ? '+' : '−'}) · sketch neighbourhood ${captain.neighbourhood_id}`;
+          const description =
+            isNearest && nearest
+              ? `${base} · Nearest candidate captain of this BGC, ${formatBpCount(nearest.distance_bp)}. ${CAPTAIN_SIDE_SENTENCE[nearest.bgc_side]}. ${orientationDetail(nearest)}. ${captainBadge(nearest)}`
+              : base;
+          // The captain oriented like the BGC's first gene is drawn apart (T193): an outline in CSS px at any figure scale, a class
+          // pair (dark slate on the light canvas, white on the dark one: never a hex attribute, T174), painted under the opaque
+          // fill so the marker keeps its height (T181). The legend and the label's words say the same: the outline is never the
+          // only cue.
+          const isOriented = isNearest && orientation?.highlighted === true;
           return (
             <g key={captain.gene_id} role="img" aria-label={description}>
               <g clipPath={`url(#${clipId})`}>
-                <path d={path} className="fill-purple-600 dark:fill-purple-400" stroke="none">
+                <path
+                  d={path}
+                  className={isOriented ? 'fill-purple-600 dark:fill-purple-400 stroke-slate-900 dark:stroke-white' : 'fill-purple-600 dark:fill-purple-400'}
+                  stroke={isOriented ? undefined : 'none'}
+                  strokeWidth={isOriented ? ORIENTED_MARKER_STROKE_PX : undefined}
+                  vectorEffect={isOriented ? 'non-scaling-stroke' : undefined}
+                  paintOrder={isOriented ? 'stroke' : undefined}
+                  strokeLinejoin={isOriented ? 'round' : undefined}
+                  data-captain-orientation={isNearest && orientation ? orientation.state : undefined}
+                >
                   <title>{description}</title>
                 </path>
               </g>
@@ -526,6 +569,16 @@ const CaptainTrack: React.FC<CaptainTrackProps> = React.memo(
             className="fill-slate-600 dark:fill-slate-400 text-xs"
           >
             {message}
+          </text>
+        )}
+        {message && messageDetail && (
+          <text
+            x={canvasWidth / 2}
+            y={trackY + 21}
+            textAnchor="middle"
+            className="fill-slate-600 dark:fill-slate-400 text-xs"
+          >
+            {messageDetail}
           </text>
         )}
 
@@ -850,6 +903,8 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
   );
 
   const captainRunState = starfishRunState(report);
+  const nearestCaptain = bgc.mobilome?.nearest_captain ?? null;
+  const nearestOrientation = nearestCaptain ? captainOrientation(nearestCaptain) : null;
   const contigCaptains = useMemo(() => captainsOnContig(report, bgc.scaffold), [report, bgc.scaffold]);
   const captainsInView = contigCaptains.some((c) => c.end >= viewport.start && c.start <= viewport.end);
 
@@ -1147,7 +1202,8 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
             runState={captainRunState}
             scaffold={bgc.scaffold}
             contigCaptains={contigCaptains}
-            nearest={bgc.mobilome?.nearest_captain ?? null}
+            nearest={nearestCaptain}
+            thresholdBp={captainThresholdBp(report.metadata)}
             bpToX={bpToX}
             viewStart={viewport.start}
             viewEnd={viewport.end}
@@ -1282,6 +1338,17 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
             <div className="flex items-center gap-1.5">
               <span className="w-3.5 h-3.5 rounded-sm bg-purple-600 dark:bg-purple-400" />
               <span className="text-slate-700 dark:text-slate-300 text-xs font-medium">Candidate captain</span>
+            </div>
+          )}
+          {captainRunState === 'captains' && nearestOrientation?.highlighted && (
+            <div className="flex items-center gap-1.5">
+              <span
+                className="w-3.5 h-3.5 rounded-sm bg-purple-600 dark:bg-purple-400 border-2 border-slate-900 dark:border-white"
+                aria-hidden="true"
+              />
+              <span className="text-slate-700 dark:text-slate-300 text-xs font-medium">
+                Outlined: the nearest captain, oriented like the BGC&apos;s first gene
+              </span>
             </div>
           )}
           {uniqueTools.length > 0 && (

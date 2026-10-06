@@ -1,18 +1,23 @@
 import React from 'react';
 import { ConsolidatedBGC } from '../../types/bgc';
 import { useBgcData } from '../../context/BgcDataContext';
-import { NO_FAMILY_HIT, STARFISH_RUN_STATE_TEXT, starfishRunState } from '../inspector/MobilomeDeepDive';
+import { NO_FAMILY_HIT, STARFISH_RUN_STATE_TEXT, captainsOnContig, starfishRunState } from '../inspector/MobilomeDeepDive';
+import {
+  CAPTAIN_SIDE_SHORT,
+  captainBadge,
+  captainNoneWithin,
+  captainOrientation,
+  captainThresholdBp,
+  formatBpCount,
+  orientationDetail,
+} from '../../utils/captainOrientation';
+import { CaptainOrientationChip } from './CaptainOrientationChip';
 
-// "Nearest candidate captain" table cell (T83). Distance and side come from consolidation
-// (funsuite-heuristic:captain-proximity, T77); a single-genome run gives no element, so the cell
-// never says a BGC is linked to one. It replaced StarshipBadge.
-
-/** Where the BGC lies relative to the captain, on the captain's strand. */
-const SIDE_SHORT = {
-  '3prime': '3′ of captain',
-  '5prime': '5′ of captain',
-  overlaps: 'overlaps captain',
-} as const;
+// "Nearest candidate captain" table cell (T83, T193). Distance, side and orientation come from consolidation
+// (funsuite-heuristic:captain-proximity, T77, T192); a single-genome run gives no element, so the cell never says a BGC is
+// linked to one. It replaced StarshipBadge. The orientation chip comes first: a captain oriented like the BGC's first gene is
+// the state a reader looks for, so it is the one drawn apart (a filled chip), and a table of BGCs shows at a glance which have
+// one. When no captain lies within the report's distance threshold the cell says so, with the number.
 
 export const NearestCaptainCell: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
   const { report } = useBgcData();
@@ -20,8 +25,16 @@ export const NearestCaptainCell: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) 
 
   if (!nearest) {
     const runState = starfishRunState(report);
-    const reason =
-      runState === 'captains' ? `No candidate captain on contig ${bgc.scaffold}.` : STARFISH_RUN_STATE_TEXT[runState];
+    if (runState === 'captains') {
+      const none = captainNoneWithin(captainThresholdBp(report.metadata), captainsOnContig(report, bgc.scaffold).length, bgc.scaffold);
+      return (
+        <span className="text-xs text-slate-600 dark:text-slate-400" title={none.text}>
+          <span aria-hidden="true">{none.short}</span>
+          <span className="sr-only">{none.text}</span>
+        </span>
+      );
+    }
+    const reason = STARFISH_RUN_STATE_TEXT[runState];
     return (
       <span className="text-slate-600 dark:text-slate-400" title={reason}>
         <span aria-hidden="true">—</span>
@@ -30,17 +43,19 @@ export const NearestCaptainCell: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) 
     );
   }
 
+  const orientation = captainOrientation(nearest);
   return (
-    <span
-      className="inline-flex items-center gap-2"
-      title={`Nearest candidate captain ${nearest.gene_id} (${nearest.captain_family ?? NO_FAMILY_HIT}); method: ${nearest.method}`}
+    <div
+      className="flex flex-col items-start gap-1 max-w-[14rem]"
+      title={`Nearest candidate captain ${nearest.gene_id} (${nearest.captain_family ?? NO_FAMILY_HIT}); ${orientationDetail(nearest)}; method: ${nearest.method}`}
     >
+      <CaptainOrientationChip orientation={orientation} />
       <span className="font-mono text-xs text-slate-900 dark:text-slate-200">
-        {nearest.distance_bp.toLocaleString()} bp · {SIDE_SHORT[nearest.bgc_side]}
+        {formatBpCount(nearest.distance_bp)} · {CAPTAIN_SIDE_SHORT[nearest.bgc_side]}
       </span>
-      <span className="px-2 py-0.5 rounded-full border text-caption font-semibold bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-600 dark:border-amber-500">
-        FunSuite heuristic: distance only
+      <span className="px-2 py-0.5 rounded-2xl border text-caption font-semibold whitespace-normal bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-600 dark:border-amber-500">
+        {captainBadge(nearest)}
       </span>
-    </span>
+    </div>
   );
 };
