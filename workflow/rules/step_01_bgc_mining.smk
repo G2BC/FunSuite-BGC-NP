@@ -225,6 +225,9 @@ rule bgc_consolidation:
         strategy=config.get("consolidation", {}).get("strategy", "consensus"),
         min_overlap_bp=config.get("consolidation", {}).get("min_overlap_bp"),
         min_overlap_fraction=config.get("consolidation", {}).get("min_overlap_fraction"),
+        captain_max_distance_bp=config.get("consolidation", {}).get(
+            "captain_max_distance_bp"
+        ),
         skip_bigscape=config.get("consolidation", {}).get("skip_bigscape", False),
         skip_mibig_blast=config.get("consolidation", {}).get("skip_mibig_blast", False),
         skip_corefinder=config.get("consolidation", {}).get("skip_corefinder", False),

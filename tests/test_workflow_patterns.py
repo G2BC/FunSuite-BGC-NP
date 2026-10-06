@@ -988,6 +988,7 @@ class TestConsolidationStrategyWiring(unittest.TestCase):
     FULL_CONFIG = {
         "min_overlap_bp": 5,
         "min_overlap_fraction": 0.25,
+        "captain_max_distance_bp": 5000,
         "bigscape_cutoff": 0.7,
         "bigscape_classify": "class",
         "mibig_evalue": 1e-10,
@@ -1006,7 +1007,7 @@ class TestConsolidationStrategyWiring(unittest.TestCase):
     }
     FULL_FLAGS = {
         "--output-dir", "--cpus", "--assembly", "--gff", "--min-overlap-bp", "--min-overlap-fraction",
-        "--bigscape-cutoff", "--bigscape-classify", "--mibig-evalue", "--mibig-dir", "--skip-bigscape",
+        "--captain-max-distance-bp", "--bigscape-cutoff", "--bigscape-classify", "--mibig-evalue", "--mibig-dir", "--skip-bigscape",
         "--skip-mibig-blast", "--skip-corefinder", "--organism", "--strain", "--taxonomy", "--tax-id",
         "--timeout-min", "--only",
     }
@@ -1042,6 +1043,7 @@ class TestConsolidationStrategyWiring(unittest.TestCase):
         for key, (section, name) in {  # a value equal to its default would prove nothing
             "min_overlap_bp": ("consolidation", "min_overlap_bp"),
             "min_overlap_fraction": ("consolidation", "min_overlap_fraction"),
+            "captain_max_distance_bp": ("consolidation", "captain_max_distance_bp"),
             "bigscape_cutoff": ("bigscape", "cutoff"),
             "bigscape_classify": ("bigscape", "classify"),
             "mibig_evalue": ("mibig_blast", "evalue"),
@@ -1074,6 +1076,7 @@ class TestConsolidationStrategyWiring(unittest.TestCase):
         self.assertEqual((args.assembly, args.gff), ("data/genomes/s1/s1.gbk", "data/genomes/s1/s1.gff3"))
         self.assertEqual(args.cpus, 6)
         self.assertEqual((args.min_overlap_bp, args.min_overlap_fraction), (5, 0.25))
+        self.assertEqual(args.captain_max_distance_bp, 5000)  # T192
         self.assertEqual((args.bigscape_cutoff, args.bigscape_classify), (0.7, "class"))
         self.assertEqual((args.mibig_evalue, args.mibig_dir), (1e-10, "/db/antismash"))
         self.assertTrue(args.skip_bigscape and args.skip_mibig_blast and args.skip_corefinder)
@@ -1104,6 +1107,9 @@ class TestConsolidationStrategyWiring(unittest.TestCase):
                 self.assertIsNone(captured["timeout_min"])
                 args = parser.parse_args(cmd[1:])
                 self.assertEqual(args.min_overlap_bp, TOOL_DEFAULTS["consolidation"]["min_overlap_bp"])
+                self.assertEqual(
+                    args.captain_max_distance_bp, TOOL_DEFAULTS["consolidation"]["captain_max_distance_bp"]
+                )
                 self.assertEqual(args.bigscape_cutoff, TOOL_DEFAULTS["bigscape"]["cutoff"])
                 self.assertEqual(args.mibig_evalue, TOOL_DEFAULTS["mibig_blast"]["evalue"])
                 self.assertEqual(args.timeout_min, TOOL_TIMEOUTS_MIN["consolidation"])
@@ -1210,6 +1216,7 @@ class TestConsolidationRuleScript(unittest.TestCase):
         "strategy": "consensus",
         "min_overlap_bp": None,
         "min_overlap_fraction": None,
+        "captain_max_distance_bp": None,
         "skip_bigscape": False,
         "skip_mibig_blast": False,
         "skip_corefinder": False,
@@ -1307,6 +1314,7 @@ class TestConsolidationRuleScript(unittest.TestCase):
             **self.UNSET,
             "min_overlap_bp": 5,
             "min_overlap_fraction": 0.25,
+            "captain_max_distance_bp": 5000,
             "skip_bigscape": True,
             "skip_mibig_blast": True,
             "skip_corefinder": True,
@@ -1327,6 +1335,7 @@ class TestConsolidationRuleScript(unittest.TestCase):
         args = parser.parse_args(cmd[1:])
         self.assertEqual((args.sample_dir, args.output_dir), ("results/s1", "results/s1/consolidated"))
         self.assertEqual((args.min_overlap_bp, args.min_overlap_fraction), (5, 0.25))
+        self.assertEqual(args.captain_max_distance_bp, 5000)
         self.assertEqual((args.bigscape_cutoff, args.bigscape_classify, args.mibig_evalue), (0.7, "class", 1e-10))
         self.assertEqual(args.mibig_dir, str(Path("/db/antismash").resolve()))
         self.assertEqual((args.cpus, args.timeout_min), (3, 45.0))
@@ -1494,6 +1503,21 @@ class TestConsolidationConfigKeys(unittest.TestCase):
             self._check(yaml.safe_load(config_path.read_text(encoding="utf-8")))
         self._check({})
         self._check({"consolidation": None})
+
+    def test_the_captain_distance_threshold_is_a_whole_number_of_bp_checked_at_parse_time(self):
+        """T192: `consolidation.captain_max_distance_bp` is 0 or more whole bp; anything else, a
+        string such as YAML's `1e3` included, stops the workflow naming the key."""
+        for good in (0, 1, 1000, 10**9):
+            namespace = self._check({"consolidation": {"captain_max_distance_bp": good}})
+            self.assertIn("captain_max_distance_bp", namespace["CONSOLIDATION_CONFIG_KEYS"])
+        self._check({"consolidation": {"captain_max_distance_bp": None}})  # unset: the command's default
+        self._check({"consolidation": {"min_overlap_bp": 1}})
+        for bad in (-1, 1.5, 1000.0, "1e3", "1000", True, [1000]):
+            with self.subTest(value=bad):
+                with self.assertRaises(_FakeWorkflowError) as ctx:
+                    self._check({"consolidation": {"captain_max_distance_bp": bad}})
+                self.assertIn("'consolidation.captain_max_distance_bp' must be a whole number of bp", str(ctx.exception))
+                self.assertIn("config/README.md", str(ctx.exception))
 
     def test_the_retired_element_cutoff_fails_loudly(self):
         retired = "starship_cutoff"  # the Starship element distance cutoff, removed in T90
@@ -3306,7 +3330,7 @@ _CUSTOM_THRESHOLDS = {
     "icsbgc": {"evalue": 1e-06},
     "mibig_blast": {"evalue": 1e-10},
     "bigscape": {"cutoff": 0.7, "classify": "class"},
-    "consolidation": {"min_overlap_bp": 5, "min_overlap_fraction": 0.25},
+    "consolidation": {"min_overlap_bp": 5, "min_overlap_fraction": 0.25, "captain_max_distance_bp": 5000},
 }
 
 # (funsuite subcommand, argparse dest) -> (TOOL_DEFAULTS section, key)
@@ -3324,6 +3348,9 @@ _CLI_THRESHOLD_FLAGS = {
     ("bigscape", "classify"): ("bigscape", "classify"),
     ("consolidate", "min_overlap_bp"): ("consolidation", "min_overlap_bp"),
     ("consolidate", "min_overlap_fraction"): ("consolidation", "min_overlap_fraction"),
+    # T192: the captain distance threshold is a consolidation setting of `consolidate` and `mine`
+    ("consolidate", "captain_max_distance_bp"): ("consolidation", "captain_max_distance_bp"),
+    ("mine", "captain_max_distance_bp"): ("consolidation", "captain_max_distance_bp"),
     **{
         (command, dest): target
         for command in ("consolidate", "mine")
@@ -3384,13 +3411,13 @@ _LIBRARY_DEFAULT_READS = {
     "bigscape.parse_bigscape_results:cutoff": "bigscape.cutoff",
     **{
         f"{func}:{key}": f"consolidation.{key}"
-        for func in (
-            "consolidation.consolidator.sweep_consensus_windows",
-            "consolidation.merger.ConsensusMerger.__init__",
-            "consolidation.etl.ConsolidationEngine.__init__",
-            "consolidation.etl.consolidate_sample",
+        for func, keys in (
+            ("consolidation.consolidator.sweep_consensus_windows", ("min_overlap_bp", "min_overlap_fraction")),
+            ("consolidation.merger.ConsensusMerger.__init__", tuple(_CUSTOM_THRESHOLDS["consolidation"])),
+            ("consolidation.etl.ConsolidationEngine.__init__", tuple(_CUSTOM_THRESHOLDS["consolidation"])),
+            ("consolidation.etl.consolidate_sample", tuple(_CUSTOM_THRESHOLDS["consolidation"])),
         )
-        for key in _CUSTOM_THRESHOLDS["consolidation"]
+        for key in keys
     },
     **{
         f"consolidation.etl.{func}:{param}": key
@@ -3596,7 +3623,10 @@ class TestThresholdsDefinedOnce(unittest.TestCase):
         ):
             for key in TOOL_DEFAULTS[section]:
                 with self.subTest(rule=rule, key=key):
-                    self.assertIn(f'config.get("{section}", {{}}).get("{key}"),', blocks[rule])
+                    # snakefmt may split a long call over lines: read it whitespace-tolerantly
+                    self.assertRegex(
+                        blocks[rule], rf'config\.get\("{section}", \{{\}}\)\.get\(\s*"{key}"\s*\),'
+                    )
         consolidation = blocks["bgc_consolidation"]
         self.assertIn('bigscape_cutoff=config.get("bigscape", {}).get("cutoff"),', consolidation)
         self.assertIn('bigscape_classify=config.get("bigscape", {}).get("classify"),', consolidation)
@@ -3615,11 +3645,19 @@ class TestThresholdsDefinedOnce(unittest.TestCase):
         parser, _commands = self._subparsers()
 
         cmd, _captured = rule._run_rule(unset)
-        for flag in ("--min-overlap-bp", "--min-overlap-fraction", "--bigscape-cutoff", "--bigscape-classify", "--mibig-evalue"):
+        for flag in (
+            "--min-overlap-bp",
+            "--min-overlap-fraction",
+            "--captain-max-distance-bp",
+            "--bigscape-cutoff",
+            "--bigscape-classify",
+            "--mibig-evalue",
+        ):
             self.assertNotIn(flag, cmd)
         args = parser.parse_args(cmd[1:])
         self.assertEqual(args.min_overlap_bp, TOOL_DEFAULTS["consolidation"]["min_overlap_bp"])
         self.assertEqual(args.min_overlap_fraction, TOOL_DEFAULTS["consolidation"]["min_overlap_fraction"])
+        self.assertEqual(args.captain_max_distance_bp, TOOL_DEFAULTS["consolidation"]["captain_max_distance_bp"])
         self.assertEqual(args.bigscape_cutoff, TOOL_DEFAULTS["bigscape"]["cutoff"])
         self.assertEqual(args.bigscape_classify, TOOL_DEFAULTS["bigscape"]["classify"])
         self.assertEqual(args.mibig_evalue, TOOL_DEFAULTS["mibig_blast"]["evalue"])
@@ -3627,6 +3665,7 @@ class TestThresholdsDefinedOnce(unittest.TestCase):
         custom = {
             "min_overlap_bp": 5,
             "min_overlap_fraction": 0.25,
+            "captain_max_distance_bp": 5000,
             "bigscape_cutoff": 0.7,
             "bigscape_classify": "class",
             "mibig_evalue": 1e-10,
@@ -3717,6 +3756,7 @@ class TestThresholdsDefinedOnce(unittest.TestCase):
                     bigscape_classify="class",
                     mibig_evalue=1e-10,
                     min_overlap_bp=5,
+                    captain_max_distance_bp=5000,
                     corefinder_script="cf.py",
                     pred_score_top_ratio=0.5,
                     gap=3000,
@@ -3730,6 +3770,7 @@ class TestThresholdsDefinedOnce(unittest.TestCase):
             "bigscape_classify": "class",
             "mibig_evalue": 1e-10,
             "min_overlap_bp": 5,
+            "captain_max_distance_bp": 5000,
             "corefinder_script": "cf.py",
             "mibig_threads": 2,
             "bigscape_cores": 2,

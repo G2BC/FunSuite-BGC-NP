@@ -77,11 +77,21 @@ export interface GeneFeature {
 }
 
 /**
- * Distance from a BGC to the nearest starfish candidate captain on its own contig (T77).
- * A FunSuite heuristic, never a Starship link: no cutoff and no "linked" verdict, because a
- * single-genome run gives no element extent. `distance_bp` is 0 on overlap, else the gap
- * between the two 1-based inclusive intervals; `bgc_side` is relative to the captain's strand
- * (`3prime` is downstream, where starfish expects cargo if an element existed).
+ * The nearest starfish candidate captain within `metadata.captain_max_distance_bp` of a BGC (default
+ * 1000 bp, inclusive; a BGC with none within it has `nearest_captain: null`), on its own contig, and
+ * the captain's orientation against the BGC's first gene (T77, T192). A FunSuite heuristic, never a
+ * Starship link: no "linked" verdict, because a single-genome run gives no element extent.
+ * `distance_bp` is 0 on overlap, else the gap between the two 1-based inclusive intervals; `bgc_side`
+ * is relative to the captain's strand (`3prime` is downstream, where starfish expects cargo if an
+ * element existed).
+ *
+ * The BGC's FIRST gene is the one the captain meets first walking from the captain into the BGC: the
+ * consolidated gene nearest the captain (ties to the lower start, then the locus tag; the captain's own
+ * gene never counts). `strand_relation` is `same` / `opposite` from the recorded strands and
+ * `undetermined` when the BGC has no gene record or the first gene's strand is not recorded. A record
+ * written before T192 has none of the four orientation fields; and since the backend writes a captain
+ * strand of 1 or -1 in every record it produces now, `captain_strand` null or absent tells such a
+ * record (the orientation is NOT RECORDED) from one whose orientation is `undetermined`.
  */
 export interface CaptainProximity {
   gene_id: string;
@@ -89,6 +99,14 @@ export interface CaptainProximity {
   contig: string;
   distance_bp: number;
   bgc_side: 'overlaps' | '3prime' | '5prime';
+  /** The captain's own strand (1 or -1); null or absent only in a record written before T192. */
+  captain_strand?: 1 | -1 | null;
+  /** Locus tag of the BGC's first gene as this captain meets it; null when the BGC has no gene record. */
+  first_gene_id?: string | null;
+  /** That gene's strand (1 or -1); null when there is no first gene or its strand is not recorded. */
+  first_gene_strand?: 1 | -1 | null;
+  /** Absent only in a record written before T192. */
+  strand_relation?: 'same' | 'opposite' | 'undetermined';
   /** Always `funsuite-heuristic:captain-proximity`. */
   method: MethodLabel;
 }
@@ -602,11 +620,14 @@ export interface ToolRun {
 }
 
 /**
- * Free-form report provenance; `bigscape` (T64), `parameters` (T126) and `tool_runs` (T141) are the
- * typed keys. `tool_runs` is keyed by the names of `tools_detected`; it is absent in a report written
- * before T141 and has no entry for a tool that only annotates (CoreFinder). `utils/toolRuns.ts` reads it.
+ * Free-form report provenance; `bigscape` (T64), `parameters` (T126), `tool_runs` (T141) and
+ * `captain_max_distance_bp` (T192) are the typed keys. `tool_runs` is keyed by the names of
+ * `tools_detected`; it is absent in a report written before T141 and has no entry for a tool that only
+ * annotates (CoreFinder). `utils/toolRuns.ts` reads it. `captain_max_distance_bp` is the whole number
+ * of bp a `mobilome.nearest_captain` was kept under, whichever path ran the consolidation (CLI,
+ * Snakemake, web); absent in a report written before T192.
  */
-export type ReportMetadata = JsonObject & { bigscape?: BigscapeMetadata | null; parameters?: JobParameters | null; tool_runs?: Record<string, ToolRun> | null };
+export type ReportMetadata = JsonObject & { bigscape?: BigscapeMetadata | null; parameters?: JobParameters | null; tool_runs?: Record<string, ToolRun> | null; captain_max_distance_bp?: number | null };
 
 export interface ConsolidatedSampleReport {
   sample_id: string;

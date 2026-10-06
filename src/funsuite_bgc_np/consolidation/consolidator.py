@@ -12,7 +12,9 @@ consolidation tool, and every consolidated record it produces carries
 Key Features:
 - Pure sweeping-window algorithm decoupled from file I/O and state mutations.
 - Rigorous boundary span calculation (min start, max end) preserving individual tool predictions.
-- Distance from each BGC to the nearest starfish candidate captain on its contig
+- Distance from each BGC to the nearest starfish candidate captain on its contig, kept only
+  within a configurable threshold (``captain_max_distance_bp``, default 1000), with the captain's
+  orientation against the BGC's first gene
   (``method = "funsuite-heuristic:captain-proximity"``, :data:`CAPTAIN_PROXIMITY_METHOD`);
   never a Starship link, since a single-genome run delimits no element.
 - Deterministic consensus tiering (High/Medium/Low) based on ensemble tool agreement.
@@ -23,9 +25,10 @@ from __future__ import annotations
 
 from collections.abc import Generator, Sequence
 from pathlib import Path
+from typing import Literal
 
 from ..defaults import TOOL_DEFAULTS
-from .models import CaptainProximity, StarfishCaptain, heuristic_method
+from .models import CaptainProximity, GeneFeature, StarfishCaptain, heuristic_method
 from .ontology import calculate_interval_overlap
 from .parsers.base import RawBGC
 
@@ -179,17 +182,80 @@ def compute_consensus_tier(unique_tool_count: int) -> str:
 # =============================================================================
 
 
+def validate_captain_max_distance_bp(value: object) -> int:
+    """``value`` as the captain distance threshold: a whole number of bp, ``0`` or more.
+
+    Raises ``ValueError`` naming the setting for anything else (a negative number, a float, a
+    string, a bool), so a wrong value stops a run before any tool result is read instead of
+    silently reporting every captain or none.
+    """
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError(f"captain_max_distance_bp must be a whole number of bp, 0 or more, got {value!r}")
+    return value
+
+
+def _gap_bp(start: int, end: int, other_start: int, other_end: int) -> int:
+    """Bases between two 1-based inclusive intervals: ``0`` when they overlap or touch."""
+    if calculate_interval_overlap(start, end, other_start, other_end) > 0:
+        return 0
+    return max(start, other_start) - min(end, other_end) - 1
+
+
+def first_bgc_gene(captain: StarfishCaptain, genes: Sequence[GeneFeature]) -> GeneFeature | None:
+    """The first gene of a BGC as ``captain`` meets it: the one reached first walking from the
+    captain into the BGC (T192).
+
+    That is the gene of ``genes`` (the consolidated genes of the BGC, all on the captain's contig)
+    nearest the captain by the gap measure of ``distance_bp`` (``0`` when they overlap or touch),
+    ties to the lower start, then to the locus tag. For a captain left of the BGC it is the BGC's
+    lowest-start gene, for a captain right of it the gene that ends last. The captain's own gene
+    (the locus tag ``captain.gene_id``, or the very same coordinates) is never the first gene: a
+    captain inside the BGC is not its own reference. ``None`` when there is no other gene.
+
+    This is the ONE place the reading of "first gene" lives. The user confirmed it on 2026-10-06
+    ("the BGC gene nearest the captain"); the other reading of the words, the gene with the lowest
+    start whatever side the captain is on, gives the same gene only for a captain left of the BGC.
+    """
+    best: tuple[tuple[int, int, str], GeneFeature] | None = None
+    for gene in genes:
+        if gene.locus_tag == captain.gene_id or (gene.start, gene.end) == (captain.start, captain.end):
+            continue
+        key = (_gap_bp(captain.start, captain.end, gene.start, gene.end), gene.start, gene.locus_tag)
+        if best is None or key < best[0]:
+            best = (key, gene)
+    return best[1] if best else None
+
+
+def captain_strand_relation(
+    captain_strand: int, gene: GeneFeature | None
+) -> Literal["same", "opposite", "undetermined"]:
+    """``"same"`` when the captain and ``gene`` are on one strand, ``"opposite"`` when not.
+
+    ``"undetermined"`` when there is no gene or its strand is not recorded (``0``, T176 / T183):
+    an unrecorded strand is never read as forward, so it is never "same" by default.
+    """
+    if gene is None or gene.strand not in (1, -1) or captain_strand not in (1, -1):
+        return "undetermined"
+    return "same" if gene.strand == captain_strand else "opposite"
+
+
 def nearest_captain_proximity(
     scaffold: str,
     start: int,
     end: int,
     captains: Sequence[StarfishCaptain],
+    max_distance_bp: int,
+    genes: Sequence[GeneFeature] = (),
 ) -> CaptainProximity | None:
-    """Distance and side from a BGC to the nearest candidate captain on its own contig.
+    """The nearest candidate captain within ``max_distance_bp`` of a BGC on its own contig, and
+    the captain's orientation against the BGC's first gene.
 
-    Only captains whose ``contig`` equals ``scaffold`` count, and there is no distance cutoff:
-    a single-genome starfish run gives no element extent to measure against (``starfish
-    insert`` accepts elements of 15 kb to 800 kb by default). The result is a distance, never a
+    Only captains whose ``contig`` equals ``scaffold`` count, and only those with ``distance_bp <=
+    max_distance_bp`` (inclusive: a captain exactly at the threshold counts, ``0`` keeps the ones
+    that overlap or touch the BGC). Starfish gives no element extent in a single genome, so no
+    upstream rule gives a distance (``starfish insert`` accepts elements of 15 kb to 800 kb by
+    default): the threshold is the user's choice (``TOOL_DEFAULTS["consolidation"]
+    ["captain_max_distance_bp"]``, 1000). The result is a distance and an orientation, never a
     Starship link, and carries ``method = CAPTAIN_PROXIMITY_METHOD``.
 
     ``distance_bp`` is ``0`` when the intervals overlap, otherwise the number of bases between
@@ -199,42 +265,60 @@ def nearest_captain_proximity(
     with zero or more 'cargo' genes downstream of its 3' end", starfish README), ``"5prime"``
     upstream. Ties go to an overlapping captain, then to the lower start, end and gene ID.
 
+    ``genes`` are the consolidated genes of the BGC. The winner's ``first_gene_id`` /
+    ``first_gene_strand`` / ``strand_relation`` come from :func:`first_bgc_gene` and
+    :func:`captain_strand_relation`; with no ``genes`` the relation is ``"undetermined"``.
+
     Time Complexity:
-        O(K) where K is the number of candidate captains in the genome.
+        O(K + G) where K is the number of candidate captains in the genome and G the genes of the BGC.
 
     Args:
         scaffold: Scaffold / contig identifier of the BGC.
         start: BGC start coordinate (1-based inclusive).
         end: BGC end coordinate (1-based inclusive).
         captains: Every candidate captain of the genome.
+        max_distance_bp: The farthest a captain may lie, in bp (whole number, 0 or more).
+        genes: The consolidated genes of the BGC.
 
     Returns:
-        The nearest captain's proximity record, or ``None`` when no captain lies on ``scaffold``.
+        The nearest captain's proximity record, or ``None`` when no captain on ``scaffold`` lies
+        within ``max_distance_bp``.
+
+    Raises:
+        ValueError: If ``max_distance_bp`` is not a whole number of bp, 0 or more.
     """
-    best: tuple[tuple[int, bool, int, int, str], CaptainProximity] | None = None
+    max_distance_bp = validate_captain_max_distance_bp(max_distance_bp)
+    best: tuple[tuple[int, bool, int, int, str], StarfishCaptain, str] | None = None
     for captain in captains:
         if captain.contig != scaffold:
             continue
-        if calculate_interval_overlap(start, end, captain.start, captain.end) > 0:
-            distance, side = 0, "overlaps"
+        distance = _gap_bp(start, end, captain.start, captain.end)
+        if distance > max_distance_bp:
+            continue
+        if distance == 0 and calculate_interval_overlap(start, end, captain.start, captain.end) > 0:
+            side = "overlaps"
         else:
-            distance = max(start, captain.start) - min(end, captain.end) - 1
             downstream = start > captain.end if captain.strand == 1 else end < captain.start
             side = "3prime" if downstream else "5prime"
         key = (distance, side != "overlaps", captain.start, captain.end, captain.gene_id)
         if best is None or key < best[0]:
-            best = (
-                key,
-                CaptainProximity(
-                    gene_id=captain.gene_id,
-                    captain_family=captain.captain_family,
-                    contig=captain.contig,
-                    distance_bp=distance,
-                    bgc_side=side,
-                    method=CAPTAIN_PROXIMITY_METHOD,
-                ),
-            )
-    return best[1] if best else None
+            best = (key, captain, side)
+    if best is None:
+        return None
+    (distance, *_), captain, side = best
+    first = first_bgc_gene(captain, genes)
+    return CaptainProximity(
+        gene_id=captain.gene_id,
+        captain_family=captain.captain_family,
+        contig=captain.contig,
+        distance_bp=distance,
+        bgc_side=side,
+        captain_strand=captain.strand,
+        first_gene_id=first.locus_tag if first else None,
+        first_gene_strand=first.strand if first and first.strand in (1, -1) else None,
+        strand_relation=captain_strand_relation(captain.strand, first),
+        method=CAPTAIN_PROXIMITY_METHOD,
+    )
 
 
 # =============================================================================

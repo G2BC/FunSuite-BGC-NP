@@ -27,6 +27,7 @@ from Bio.SeqRecord import SeqRecord
 
 from funsuite_bgc_np.bigscape import parse_bigscape_results
 from funsuite_bgc_np.cli import build_parser
+from funsuite_bgc_np.defaults import TOOL_DEFAULTS
 from funsuite_bgc_np.reporting import PipelineReporter
 from funsuite_bgc_np.consolidation import (
     METHOD_NOT_COMPUTED,
@@ -853,6 +854,8 @@ class TestStarfishCaptainReport:
         # T141: starfish ran and called no BGC (its normal result); the note says what it did read.
         assert raw["metadata"] == {
             "total_raw_predictions": 2,
+            # the threshold the nearest captains were kept under (T192), whichever path ran
+            "captain_max_distance_bp": 1000,
             "tool_runs": {
                 "f-BGM": {"predictions": 2, "notes": []},
                 "starfish": {
@@ -872,8 +875,12 @@ class TestStarfishCaptainReport:
             assert captain["scope"] == "single-genome"
 
     def test_bgcs_get_the_nearest_captain_and_no_starship_link(self, tmp_path):
+        # a threshold no contig reaches: the nearest captain at any distance, as before T192
         report = consolidate_sample(
-            sample_dir=self._sample_dir(tmp_path), run_mibig_blast=False, run_bigscape=False
+            sample_dir=self._sample_dir(tmp_path),
+            run_mibig_blast=False,
+            run_bigscape=False,
+            captain_max_distance_bp=10**9,
         )
         by_scaffold = {b.scaffold: b for b in report.bgcs}
         assert set(by_scaffold) == {self.GLIOTOXIN[0], self.NO_CAPTAIN[0]}
@@ -902,6 +909,42 @@ class TestStarfishCaptainReport:
         assert by_scaffold[self.NO_CAPTAIN[0]].mobilome.nearest_captain is None
         for bgc in report.bgcs:
             assert set(bgc.mobilome.model_dump()) == {"nearest_captain"}  # no element field (T127)
+        # the sample has no genome record, so no BGC gene to orient the captain against (T192)
+        assert (prox.captain_strand, prox.first_gene_id, prox.first_gene_strand) == (nearest.strand, None, None)
+        assert prox.strand_relation == "undetermined"
+        assert report.metadata["captain_max_distance_bp"] == 10**9
+
+    def test_the_default_threshold_keeps_no_captain_beyond_1000_bp_and_the_boundary_is_inclusive(self, tmp_path):
+        """T192, on the real starfish fixture: no captain of chromosome 6 lies within 1000 bp of the
+        gliotoxin locus, so the default drops it; a threshold of exactly its distance keeps it, one
+        base less drops it, and the report records the threshold in force."""
+        sample_dir = self._sample_dir(tmp_path)
+        default = consolidate_sample(sample_dir=sample_dir, run_mibig_blast=False, run_bigscape=False)
+        assert [b.mobilome.nearest_captain for b in default.bgcs] == [None, None]
+        assert default.metadata["captain_max_distance_bp"] == TOOL_DEFAULTS["consolidation"]["captain_max_distance_bp"] == 1000
+        # every captain is still in the report: the threshold only decides who is a BGC's nearest
+        assert default.starfish_captains
+
+        contig, start, end = self.GLIOTOXIN
+        gap = min(max(start, c.start) - min(end, c.end) - 1 for c in default.starfish_captains if c.contig == contig)
+        assert gap > 1000, "the fixture's nearest captain is farther than the default threshold"
+        at_gap = consolidate_sample(
+            sample_dir=sample_dir, run_mibig_blast=False, run_bigscape=False, captain_max_distance_bp=gap
+        )
+        kept = {b.scaffold: b.mobilome.nearest_captain for b in at_gap.bgcs}
+        assert kept[contig] is not None and kept[contig].distance_bp == gap
+        assert kept[self.NO_CAPTAIN[0]] is None
+        below = consolidate_sample(
+            sample_dir=sample_dir, run_mibig_blast=False, run_bigscape=False, captain_max_distance_bp=gap - 1
+        )
+        assert all(b.mobilome.nearest_captain is None for b in below.bgcs)
+        written = json.loads((sample_dir / "consolidated" / "fungi_bgc_consolidated.json").read_text(encoding="utf-8"))
+        assert written["metadata"]["captain_max_distance_bp"] == gap - 1
+
+    @pytest.mark.parametrize("bad", [-1, 1.5, "1000", None])
+    def test_a_wrong_threshold_stops_the_consolidation_before_it_reads_anything(self, tmp_path, bad):
+        with pytest.raises(ValueError, match="captain_max_distance_bp"):
+            consolidate_sample(sample_dir=tmp_path / "absent", captain_max_distance_bp=bad)
 
     def test_reports_written_before_the_field_existed_still_load(self):
         report = ConsolidatedSampleReport.model_validate(
@@ -1095,6 +1138,7 @@ class TestOneLocusOneScaffoldSpelling:
             assembly_path=self._assembly(tmp_path),
             run_mibig_blast=False,
             run_bigscape=False,
+            captain_max_distance_bp=10**9,  # the captains of this fixture lie far from the locus (T192)
         )
 
         [bgc] = report.bgcs  # one locus, one BGC (two before T107 for the unversioned spelling)
@@ -1165,6 +1209,7 @@ class TestOneLocusOneScaffoldSpelling:
             assembly_path=self._assembly(tmp_path),
             run_mibig_blast=False,
             run_bigscape=False,
+            captain_max_distance_bp=10**9,
         )
         [bgc] = report.bgcs
         assert bgc.mobilome.nearest_captain is not None
@@ -1418,6 +1463,70 @@ class TestCliIntegration:
         args = parser.parse_args(["mine", "data/genomes/NC_007194.1", "--no-consolidate"])
         assert args.command == "mine"
         assert args.no_consolidate is True
+
+    @pytest.mark.parametrize("command", [["consolidate", "results/S1"], ["mine", "data/genomes/S1"]])
+    def test_the_captain_distance_threshold_defaults_to_the_table_and_refuses_what_is_not_whole_bp(
+        self, command, capsys
+    ):
+        """T192: `--captain-max-distance-bp BP` on `consolidate` and `mine`; 1000 unless given."""
+        parser = build_parser()
+        default = TOOL_DEFAULTS["consolidation"]["captain_max_distance_bp"]
+        assert default == 1000
+        assert parser.parse_args(command).captain_max_distance_bp == default
+        assert parser.parse_args([*command, "--captain-max-distance-bp", "0"]).captain_max_distance_bp == 0
+        assert parser.parse_args([*command, "--captain-max-distance-bp", "250000"]).captain_max_distance_bp == 250000
+        for bad in ("-1", "1.5", "1e3", "abc", ""):
+            with pytest.raises(SystemExit):
+                parser.parse_args([*command, "--captain-max-distance-bp", bad])
+        assert "must be a whole number of bp, 0 or more" in capsys.readouterr().err
+
+    def test_consolidate_passes_the_captain_distance_threshold_to_the_consolidation(self, tmp_path):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        from funsuite_bgc_np import cli
+
+        seen = {}
+
+        def fake_consolidate(**kwargs):
+            seen.update(kwargs)
+            return SimpleNamespace(bgcs=[], tools_detected=[])
+
+        sample = tmp_path / "S1"
+        (sample / "antismash").mkdir(parents=True)
+        base = ["consolidate", str(sample), "--skip-bigscape", "--skip-mibig-blast"]
+        with patch.object(cli, "consolidate_sample", side_effect=fake_consolidate), patch.object(cli, "ensure_tool_ready"):
+            assert cli.main([*base, "--log-dir", str(tmp_path / "l1")]) == 0
+            assert seen["captain_max_distance_bp"] == 1000
+            assert cli.main([*base, "--captain-max-distance-bp", "60000", "--log-dir", str(tmp_path / "l2")]) == 0
+            assert seen["captain_max_distance_bp"] == 60000
+
+    def test_mine_passes_the_captain_distance_threshold_to_discover_bgcs(self, tmp_path, monkeypatch):
+        from unittest.mock import patch
+
+        from funsuite_bgc_np import cli
+
+        monkeypatch.chdir(tmp_path)  # the run logs go to ./logs
+        seen = {}
+        genome = tmp_path / "genome"
+        genome.mkdir()
+        with (
+            patch.object(cli, "discover_bgcs", side_effect=lambda *a, **k: seen.update(k)),
+            patch.object(cli, "ensure_tool_ready"),
+            patch.object(cli, "prepare_antismash"),
+        ):
+            assert cli.main(["mine", str(genome), "--captain-max-distance-bp", "5000", "--log-dir", "l1"]) == 0
+            assert seen["captain_max_distance_bp"] == 5000
+            assert cli.main(["mine", str(genome), "--log-dir", "l2"]) == 0
+            assert seen["captain_max_distance_bp"] == 1000
+
+    def test_the_option_reaches_consolidate_sample_through_discover_bgcs(self):
+        """`discover_bgcs` forwards the consolidation's own options, so the threshold is one of them."""
+        from funsuite_bgc_np.consolidation.etl import CONSOLIDATE_SAMPLE_OPTIONS
+        from funsuite_bgc_np.mining import step1_option_names
+
+        assert "captain_max_distance_bp" in CONSOLIDATE_SAMPLE_OPTIONS
+        assert "captain_max_distance_bp" in step1_option_names()
 
     def test_cli_view_args(self):
         parser = build_parser()

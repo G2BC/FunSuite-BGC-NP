@@ -2,7 +2,8 @@
 
 The merge is FunSuite-internal code (no upstream consolidation tool runs); every record
 it emits carries ``method = CONSENSUS_SWEEP_METHOD``, and every BGC's distance to the nearest
-starfish candidate captain carries ``method = CAPTAIN_PROXIMITY_METHOD``.
+starfish candidate captain within ``captain_max_distance_bp``, with the captain's orientation
+against the BGC's first gene, carries ``method = CAPTAIN_PROXIMITY_METHOD``.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ from .consolidator import (
     compute_consensus_tier,
     nearest_captain_proximity,
     sweep_consensus_windows,
+    validate_captain_max_distance_bp,
 )
 from .models import (
     ConsolidatedBGC,
@@ -51,9 +53,12 @@ class ConsensusMerger:
         self,
         min_overlap_bp: int = TOOL_DEFAULTS["consolidation"]["min_overlap_bp"],
         min_overlap_fraction: float = TOOL_DEFAULTS["consolidation"]["min_overlap_fraction"],
+        captain_max_distance_bp: int = TOOL_DEFAULTS["consolidation"]["captain_max_distance_bp"],
     ) -> None:
         self.min_overlap_bp = min_overlap_bp
         self.min_overlap_fraction = min_overlap_fraction
+        # Refused here, before any tool result is read: a wrong value must not reach the report.
+        self.captain_max_distance_bp = validate_captain_max_distance_bp(captain_max_distance_bp)
 
     def merge(
         self,
@@ -65,8 +70,9 @@ class ConsensusMerger:
         """Merge raw multi-tool predictions into consolidated super-BGCs.
 
         ``captains`` are the starfish candidate captains of the genome; each BGC's
-        ``mobilome.nearest_captain`` is measured against them. A single-genome starfish run
-        delimits no Starship element, so no BGC is ever Starship-linked.
+        ``mobilome.nearest_captain`` is the nearest one within ``captain_max_distance_bp``, with
+        its orientation against the BGC's first gene (``None`` when none lies that close). A
+        single-genome starfish run delimits no Starship element, so no BGC is ever Starship-linked.
 
         ``annotations`` are records that carry gene roles but no span (CoreFinder's
         summaries, T108): they are never candidates, so they add no BGC, tier or tool
@@ -181,11 +187,6 @@ class ConsensusMerger:
                 assigned_gcf = gcf
                 break
 
-        # Mobilome: the nearest candidate captain; never a Starship link in one genome
-        mobilome = MobilomeContext(
-            nearest_captain=nearest_captain_proximity(scaffold, max_start, max_end, captains),
-        )
-
         # Gene Features consolidation
         genes = self._consolidate_genes(
             scaffold=scaffold,
@@ -194,6 +195,15 @@ class ConsensusMerger:
             predictions=predictions,
             assembly_record=assembly_record,
             unplaced_bgcs=unplaced_bgcs,
+        )
+
+        # Mobilome: the nearest candidate captain within the threshold and its orientation against
+        # the BGC's first gene, read from the consolidated genes above; never a Starship link in
+        # one genome
+        mobilome = MobilomeContext(
+            nearest_captain=nearest_captain_proximity(
+                scaffold, max_start, max_end, captains, self.captain_max_distance_bp, genes
+            ),
         )
 
         consolidated_id = f"BGC_{cluster_idx:03d}_{scaffold}"

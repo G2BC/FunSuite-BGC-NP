@@ -150,13 +150,24 @@ class StarfishCaptain(BaseModel):
 
 
 class CaptainProximity(BaseModel):
-    """Distance from a BGC to the nearest candidate captain on its contig (T77).
+    """Nearest candidate captain within ``captain_max_distance_bp`` of a BGC, and its orientation (T77, T192).
 
     A FunSuite heuristic (``method: funsuite-heuristic:captain-proximity``), never a Starship
-    link: the element's extent is unknown in a single-genome run, so there is no cutoff and no
-    verdict. ``distance_bp`` is ``0`` on overlap, else the gap between the two 1-based inclusive
-    intervals (``max(starts) - min(ends) - 1``). ``bgc_side`` is taken from the captain's strand:
+    link: the element's extent is unknown in a single-genome run, so there is no verdict. A captain
+    is reported only when ``distance_bp`` is within the report's ``metadata.captain_max_distance_bp``
+    (default 1000 bp, inclusive); a BGC with none within it has ``nearest_captain: null``.
+    ``distance_bp`` is ``0`` on overlap, else the gap between the two 1-based inclusive intervals
+    (``max(starts) - min(ends) - 1``). ``bgc_side`` is taken from the captain's strand:
     ``"3prime"`` is downstream of the captain, where starfish expects cargo if an element existed.
+
+    The orientation is the captain's strand against the BGC's FIRST gene: the gene of the BGC the
+    captain meets first walking from the captain into the BGC (the consolidated gene nearest the
+    captain, ties to the lower start then the locus tag; the captain's own gene is never the first
+    gene; ``consolidator.first_bgc_gene``). ``strand_relation`` is ``"same"`` / ``"opposite"`` from
+    the recorded strands, and ``"undetermined"`` when the BGC has no gene record or the first gene's
+    strand is not recorded (0): never read as forward. A record written before T192 has none of the
+    four fields: ``captain_strand`` and ``first_gene_*`` load as ``None`` and ``strand_relation`` as
+    ``"undetermined"``, so an older report is never shown as oriented the same.
     """
 
     model_config = ConfigDict(extra="ignore")
@@ -166,6 +177,13 @@ class CaptainProximity(BaseModel):
     contig: str
     distance_bp: int = Field(ge=0)
     bgc_side: Literal["overlaps", "3prime", "5prime"]
+    #: The captain's own strand (``StarfishCaptain.strand``); ``None`` in a report written before T192.
+    captain_strand: Literal[1, -1] | None = None
+    #: Locus tag of the BGC's first gene as this captain meets it; ``None`` when the BGC has no gene record.
+    first_gene_id: str | None = None
+    #: That gene's strand; ``None`` when there is no first gene or its strand is not recorded.
+    first_gene_strand: Literal[1, -1] | None = None
+    strand_relation: Literal["same", "opposite", "undetermined"] = "undetermined"
     method: MethodLabel
 
 
