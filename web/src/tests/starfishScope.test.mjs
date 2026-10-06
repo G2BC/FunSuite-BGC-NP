@@ -16,7 +16,11 @@ const repoRoot = path.resolve(webDir, '..');
 const EMPTY_STATE =
   'Not computed. starfish delimits Starship elements by finding the same site empty in another genome; FunSuite analyses one genome.';
 const CAPTAIN_LABEL = 'Candidate captain (starfish Gene Finder)';
-const HEURISTIC_BADGE = 'FunSuite heuristic: distance only';
+// T193: the badge says which facts the heuristic uses. Both texts live in utils/captainOrientation.ts and every view prints one
+// through captainBadge(): "distance and orientation" where the report records the orientation, "distance only" where it does not.
+const HEURISTIC_BADGE = 'FunSuite heuristic: distance and orientation';
+const HEURISTIC_BADGE_DISTANCE_ONLY = 'FunSuite heuristic: distance only';
+const ORIENTATION_HELPER = 'utils/captainOrientation.ts';
 
 const DEEP_DIVE = 'components/inspector/MobilomeDeepDive.tsx';
 const TRACK_CANVAS = 'components/visualizer/GenomicTrackCanvas.tsx';
@@ -95,17 +99,30 @@ describe('starfish single-genome scope in the web (T78)', () => {
   it('puts the heuristic badge next to every nearest_captain read', () => {
     const readers = consumers.filter((f) => fs.readFileSync(f, 'utf-8').includes('nearest_captain'));
     assert.ok(readers.map(rel).includes(DEEP_DIVE), 'the BGC inspector must show nearest_captain');
+    // T193: the badge text is chosen by captainBadge() (utils/captainOrientation.ts), so a view that reads nearest_captain must call it:
+    // a view that read the record and printed no badge, or its own, would drop the "FunSuite heuristic" from what it shows.
     for (const file of readers) {
-      const lines = fs.readFileSync(file, 'utf-8').split('\n');
-      lines.forEach((line, i) => {
-        if (!line.includes('nearest_captain')) return;
-        const window = lines.slice(Math.max(0, i - 30), i + 30).join('\n');
-        const badgeNearby = window.includes(HEURISTIC_BADGE) || window.includes('<CaptainTrack');
-        assert.ok(badgeNearby, `${rel(file)}:${i + 1} reads nearest_captain without "${HEURISTIC_BADGE}" within 30 lines`);
-      });
+      assert.ok(
+        withoutComments(fs.readFileSync(file, 'utf-8')).includes('captainBadge('),
+        `${rel(file)} reads nearest_captain without printing captainBadge(): ${HEURISTIC_BADGE} / ${HEURISTIC_BADGE_DISTANCE_ONLY}`
+      );
     }
-    // The track canvas passes nearest_captain to CaptainTrack, which prints the badge text.
-    assert.ok(read(TRACK_CANVAS).includes(HEURISTIC_BADGE));
+    // The track canvas passes nearest_captain to CaptainTrack, which prints the badge text through captainBadge().
+    assert.ok(read(TRACK_CANVAS).includes('captainBadge('));
+  });
+
+  it('keeps both badge texts in the orientation helper alone: no view spells one out', () => {
+    const helper = read(ORIENTATION_HELPER);
+    assert.ok(helper.includes(`export const HEURISTIC_BADGE_WITH_ORIENTATION = '${HEURISTIC_BADGE}';`));
+    assert.ok(helper.includes(`export const HEURISTIC_BADGE_DISTANCE_ONLY = '${HEURISTIC_BADGE_DISTANCE_ONLY}';`));
+    const spelled = consumers
+      .filter((f) => rel(f) !== ORIENTATION_HELPER)
+      .filter((f) => {
+        const code = fs.readFileSync(f, 'utf-8');
+        return code.includes(HEURISTIC_BADGE) || code.includes(HEURISTIC_BADGE_DISTANCE_ONLY);
+      })
+      .map(rel);
+    assert.deepStrictEqual(spelled, [], 'a view that spells a badge out would keep saying "distance only" beside an orientation (or the reverse)');
   });
 
   it('makes starfish selectable in the launcher with a one-genome description', () => {
@@ -176,7 +193,7 @@ describe('retired Starship-linked consumers (T83)', () => {
       assert.match(code, /<NearestCaptainCell bgc=\{bgc\} \/>/, table);
       assert.doesNotMatch(code, /StarshipBadge|Starship Mobilome/, table);
     }
-    assert.ok(read('components/common/NearestCaptainCell.tsx').includes(HEURISTIC_BADGE));
+    assert.ok(read('components/common/NearestCaptainCell.tsx').includes('captainBadge('));
   });
 
   it('drops the Starship filter from the explorer', () => {

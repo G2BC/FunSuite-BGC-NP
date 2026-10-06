@@ -129,6 +129,13 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
     }
   };
 
+  // A gene picked on the track, or by the Mobilome tab's first-gene link, is the page's one gene selection (T193): it opens in the
+  // gene panel.
+  const selectGeneAndShow = (gene: GeneFeature) => {
+    setSelectedGene(gene);
+    setActiveTab('genes');
+  };
+
   const hasChemicalData =
     !!currentBgc.structure_prediction ||
     !!currentBgc.chemical_classification ||
@@ -239,10 +246,7 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
       <GenomicTrackCanvas
         bgc={currentBgc}
         selectedGene={selectedGene}
-        onSelectGene={(gene) => {
-          setSelectedGene(gene);
-          setActiveTab('genes');
-        }}
+        onSelectGene={selectGeneAndShow}
         onPrevBgc={handlePrev}
         onNextBgc={handleNext}
       />
@@ -373,7 +377,7 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
           />
         )}
 
-        {shownTab === 'mobilome' && <MobilomeDeepDive bgc={currentBgc} />}
+        {shownTab === 'mobilome' && <MobilomeDeepDive bgc={currentBgc} onSelectGene={selectGeneAndShow} />}
 
         {shownTab === 'consensus' && <ToolConsensusMatrix bgc={currentBgc} />}
 

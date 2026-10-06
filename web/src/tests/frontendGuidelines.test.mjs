@@ -3529,7 +3529,7 @@ describe('Anchor-only evidence, tool scores and the GCF network are labelled and
     );
     assert.match(track, /clipId=\{canvasClipId\}/, 'the captain markers get the same path');
     const captains = track.slice(track.indexOf('const CaptainTrack'), track.indexOf('CaptainTrack.displayName'));
-    assert.match(captains, /<g clipPath=\{`url\(#\$\{clipId\}\)`\}>\s*<path d=\{path\}/, 'a captain marker is cut at the canvas edge');
+    assert.match(captains, /<g clipPath=\{`url\(#\$\{clipId\}\)`\}>\s*<path\s+d=\{path\}/, 'a captain marker is cut at the canvas edge');
     assert.strictEqual((captains.match(/<path\s/g) ?? []).length, 1, 'no captain mark outside the clip group');
     // Texts are never cut by it: they are placed (below), so no <text> is inside a clip group of Tracks 1 and 2.
     const islandGroup = section.match(/<g clipPath=\{`url\(#\$\{canvasClipId\}\)`\}>\s*<rect\s+x=\{cx1\}[\s\S]*?<\/g>/);
@@ -3556,7 +3556,8 @@ describe('Anchor-only evidence, tool scores and the GCF network are labelled and
 
     // (4) The label under a captain marker stays inside the canvas, moved inwards, and is left out only when no room is left for it
     // (T184: placeCaptainLabels, which keeps the T178 position for a label that covers no other, and checks the whole row).
-    assert.match(captains, /labelText: `\$\{captain\.gene_id\} \(\$\{family\}\)`/);
+    // T193: the nearest captain's label carries the chip's words after its name; every other captain's is the name and family only.
+    assert.match(captains, /const labelText = suffix \? `\$\{captain\.gene_id\} \(\$\{family\}\) · \$\{suffix\}` : `\$\{captain\.gene_id\} \(\$\{family\}\)`;/);
     assert.match(captains, /\{labelBox && \(\s*<text\s+x=\{labelBox\.centre\}/);
   });
 
@@ -3672,6 +3673,10 @@ describe('The About page says the web app sets no threshold and where each job r
   it('says the web app cannot set thresholds, where a job records them and how to use other values', () => {
     assert.match(section, /The launcher cannot set a threshold\./);
     assert.match(section, /Every web job runs each tool on its documented default/);
+    // T193: the candidate-captain distance threshold is one of those settings, with its default and the flag that sets it.
+    assert.match(section, /the farthest a starfish candidate captain may lie from a BGC/);
+    assert.match(section, /metadata\.captain_max_distance_bp/);
+    assert.match(section, /funsuite consolidate --captain-max-distance-bp BP/);
     assert.match(section, /metadata\.parameters/);
     assert.match(section, /results\/&lt;sample&gt;\/consolidated\/fungi_bgc_consolidated\.json/);
     assert.match(section, /\[parameters\]/);
@@ -6556,6 +6561,289 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
         assert.match(out.css, /\.dark\\:stroke-white:is\(\.dark \*\)\s*\{\s*stroke:\s*#fff/);
         assert.match(out.css, /\.dark\\:stroke-cyan-500:is\(\.dark \*\)\s*\{\s*stroke:\s*#06b6d4/);
       });
+    });
+  });
+
+  describe("A candidate captain's orientation against the BGC's first gene is highlighted, worded from one helper and never carried by colour alone (T193)", () => {
+    // The user's criterion after the demo: a captain oriented like the BGC's first gene is more reliable, so a table of BGCs, the
+    // BGC page's Mobilome tab and Track 2 draw THAT state apart from the others (utils/captainOrientation.ts holds the words, whose
+    // oracles are in captainOrientation.test.mjs). This scan pins how the views use the helper and how the chip and the marker are
+    // drawn; each scan is run over mutated sources below.
+    const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+    const CELL = 'components/common/NearestCaptainCell.tsx';
+    const CHIP = 'components/common/CaptainOrientationChip.tsx';
+    const TAB = 'components/inspector/MobilomeDeepDive.tsx';
+    const TRACK = 'components/visualizer/GenomicTrackCanvas.tsx';
+    const PAGE = 'pages/VisualizerPage.tsx';
+    const HELPER = 'utils/captainOrientation.ts';
+    const stripComments = (code) =>
+      code.replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    const only = (findings, text) =>
+      assert.ok(findings.length === 1 && findings[0].includes(text), `expected one finding about "${text}", got ${JSON.stringify(findings)}`);
+    const swap = (code, from, to) => {
+      assert.ok(code.includes(from), `mutation anchor missing: ${from}`);
+      return code.replace(from, to);
+    };
+
+    // (1) Every view that reads nearest_captain reads its orientation through the shared helper, and none reads the raw fields.
+    const viewSources = () => {
+      const files = {};
+      for (const file of getAllFiles(webSrcDir, ['.ts', '.tsx'])) {
+        const rel = path.relative(webSrcDir, file).split(path.sep).join('/');
+        if (rel === HELPER || rel === 'types/bgc.ts' || rel.startsWith('tests/')) continue;
+        files[rel] = fs.readFileSync(file, 'utf-8');
+      }
+      return files;
+    };
+    function readFindings(files) {
+      const found = [];
+      for (const [rel, source] of Object.entries(files)) {
+        const code = stripComments(source);
+        if (code.includes('nearest_captain') && !/\bcaptainOrientation\(/.test(code)) found.push(`${rel} reads nearest_captain without reading its orientation through captainOrientation()`);
+        const raw = code.match(/\.(strand_relation|first_gene_strand|first_gene_id|captain_strand)\b/);
+        if (raw) found.push(`${rel} reads ${raw[1]} itself: the wording of the orientation is the helper's (by what the producer recorded, T125)`);
+      }
+      return found;
+    }
+    it('reads the orientation through captainOrientation() in every view that shows the nearest captain, and nowhere from the raw fields', () => {
+      const files = viewSources();
+      assert.deepStrictEqual(readFindings(files), []);
+      const readers = Object.entries(files).filter(([, source]) => stripComments(source).includes('nearest_captain')).map(([rel]) => rel).sort();
+      assert.deepStrictEqual(readers, [CELL, TAB, TRACK].sort(), 'the three places that show the nearest captain');
+    });
+    it('fails a view that reads the orientation itself or stops asking the helper (the scan itself)', () => {
+      const files = viewSources();
+      only(readFindings({ ...files, [CELL]: swap(files[CELL], 'captainOrientation(nearest)', 'nearest') }), `${CELL} reads nearest_captain without`);
+      only(readFindings({ ...files, [TAB]: swap(files[TAB], 'const orientation = nearest ? captainOrientation(nearest) : null;', 'const orientation = null;') }), `${TAB} reads nearest_captain without`);
+      only(readFindings({ ...files, [TRACK]: files[TRACK].replaceAll('captainOrientation(', 'identity(') }), `${TRACK} reads nearest_captain without`);
+      only(readFindings({ ...files, [TAB]: files[TAB] + "\nconst quick = (n) => n.strand_relation === 'same';" }), 'reads strand_relation itself');
+      only(readFindings({ ...files, [CELL]: files[CELL] + '\nconst id = (n) => n.first_gene_id;' }), 'reads first_gene_id itself');
+    });
+
+    // (2) The chip: the three states and the older report's differ by fill, border, words and arrows, never by colour alone.
+    const chipStyles = (source) => {
+      const block = source.slice(source.indexOf('const CHIP_STYLE'), source.indexOf('};', source.indexOf('const CHIP_STYLE')));
+      const styles = {};
+      for (const m of block.matchAll(/\b(same|opposite|undetermined|not_recorded):\s*'([^']*)'/g)) styles[m[1]] = m[2];
+      return styles;
+    };
+    function chipFindings(source) {
+      const found = [];
+      const styles = chipStyles(source);
+      if (Object.keys(styles).length !== 4) return ['CHIP_STYLE has an entry for each of the four states'];
+      const classes = (state) => styles[state].split(/\s+/);
+      if (!classes('same').includes('bg-cyan-600') || !classes('same').includes('dark:bg-cyan-400')) found.push('`same` is the filled chip: bg-cyan-600 (dark: bg-cyan-400)');
+      for (const state of ['opposite', 'undetermined', 'not_recorded']) {
+        if (!classes(state).includes('bg-white') || classes(state).some((c) => /^(dark:)?bg-cyan-/.test(c))) found.push(`${state} is an outlined chip on the surface (bg-white dark:bg-dark-900), never filled like \`same\``);
+      }
+      for (const state of ['undetermined', 'not_recorded']) if (!classes(state).includes('border-dashed')) found.push(`${state} has a dashed border`);
+      for (const state of ['same', 'opposite']) if (classes(state).includes('border-dashed')) found.push(`${state} has a solid border`);
+      if (!/<span className="inline-flex items-center gap-0\.5" aria-hidden="true">/.test(source)) found.push('the arrows are decorative (aria-hidden): the words carry the state');
+      if (!/<span>\{orientation\.chipText\}<\/span>/.test(source)) found.push('the chip prints its words, visible text and not sr-only');
+      for (const icon of ['ArrowRight', 'ArrowLeft', 'CircleQuestionMark']) if (!new RegExp(`<${icon} className="w-3\\.5 h-3\\.5"`).test(source)) found.push(`the glyph uses ${icon} for its strand`);
+      if (!/data-captain-orientation=\{orientation\.state\}/.test(source)) found.push('the chip carries data-captain-orientation');
+      if (/shrink-0/.test(source)) found.push('a chip is in a wrapping row: no shrink-0 (T171)');
+      if (!/max-w-full/.test(source)) found.push('the chip may not be wider than its row');
+      return found;
+    }
+    it('draws `same` as the one filled chip, the others outlined with their own border and arrows', () => {
+      const chip = read(CHIP);
+      assert.deepStrictEqual(chipFindings(chip), []);
+      const helper = read(HELPER);
+      for (const [state, words] of [['same', 'Oriented like first gene'], ['opposite', 'Oriented against first gene'], ['undetermined', 'Orientation undetermined'], ['not_recorded', 'Orientation not recorded']]) {
+        assert.ok(helper.includes(`${state}: '${words}'`), `${state}: ${words}`);
+      }
+    });
+    it('fails a chip that is filled for the wrong state, loses its dashes, its arrows or its words (the scan itself)', () => {
+      const chip = read(CHIP);
+      const sameFill = 'same: \'bg-cyan-600 dark:bg-cyan-400';
+      only(chipFindings(swap(chip, sameFill, "same: 'bg-white dark:bg-dark-900")), '`same` is the filled chip');
+      only(chipFindings(swap(chip, "opposite: 'bg-white dark:bg-dark-900", "opposite: 'bg-cyan-600 dark:bg-cyan-400")), 'opposite is an outlined chip');
+      only(chipFindings(swap(chip, 'border-dashed border-slate-500 dark:border-slate-400 font-semibold\',\n  not_recorded', 'border-slate-500 dark:border-slate-400 font-semibold\',\n  not_recorded')), 'undetermined has a dashed border');
+      only(chipFindings(swap(chip, '<span className="inline-flex items-center gap-0.5" aria-hidden="true">', '<span className="inline-flex items-center gap-0.5">')), 'decorative');
+      only(chipFindings(swap(chip, '<span>{orientation.chipText}</span>', '<span className="sr-only">{orientation.chipText}</span>')), 'prints its words');
+      only(chipFindings(swap(chip, '<ArrowLeft className="w-3.5 h-3.5"', '<ArrowRight className="w-3.5 h-3.5"')), 'ArrowLeft');
+      only(chipFindings(swap(chip, 'inline-flex max-w-full items-center', 'inline-flex max-w-full shrink-0 items-center')), 'shrink-0');
+      only(chipFindings(swap(chip, 'inline-flex max-w-full items-center', 'inline-flex items-center')), 'wider than its row');
+    });
+
+    // (3) Contrast of the chip, from the palette: the text on its fill at 4.5:1, the fill (or the border of an outlined chip) against
+    // each surface the chip sits on at 3:1, in both themes; and `same` is told from the others in a greyscale picture.
+    const colourClass = /(?:^|\s)(dark:)?(text|bg|border)-(white|[a-z]+-\d{2,3})(?=\s|$)/g;
+    function chipColours(style) {
+      const out = { light: {}, dark: {} };
+      for (const m of style.matchAll(colourClass)) {
+        const [hue, shade] = m[3] === 'white' ? ['white', null] : m[3].split(/-(?=\d)/);
+        out[m[1] ? 'dark' : 'light'][m[2]] = colorOf(hue, shade);
+      }
+      // a colour with no `dark:` pair applies in the dark theme too
+      out.dark = { ...out.light, ...out.dark };
+      return out;
+    }
+    const SURFACES = { light: [colorOf('white'), colorOf('slate', 50), colorOf('slate', 100)], dark: [colorOf('dark', 950), colorOf('dark', 900), colorOf('dark', 800)] };
+    const greyLevel = (rgb) => luminance(rgb);
+    function contrastFindings(source) {
+      const found = [];
+      const styles = chipStyles(source);
+      for (const state of Object.keys(styles)) {
+        const colours = chipColours(styles[state]);
+        for (const theme of ['light', 'dark']) {
+          const c = colours[theme];
+          if (!c.text || !c.bg || !c.border) { found.push(`${state} (${theme}) has no complete text/bg/border triple`); continue; }
+          const textOnFill = ratio(c.text, c.bg);
+          if (textOnFill < 4.5) found.push(`${state} (${theme}): text on its fill ${textOnFill.toFixed(2)}:1 < 4.5`);
+          // an outlined chip's border, a filled chip's fill: the shape's edge against every surface under it
+          const edge = state === 'same' ? c.bg : c.border;
+          for (const surface of SURFACES[theme]) {
+            const edgeOnSurface = ratio(edge, surface);
+            if (edgeOnSurface < 3) found.push(`${state} (${theme}): ${state === 'same' ? 'fill' : 'border'} against a surface ${edgeOnSurface.toFixed(2)}:1 < 3`);
+          }
+        }
+      }
+      // greyscale: `same` is a mid-to-dark fill on the light theme and a pale one on the dark theme; the outlined chips are the surface itself
+      for (const theme of ['light', 'dark']) {
+        const same = chipColours(styles.same)[theme].bg;
+        for (const other of ['opposite', 'undetermined', 'not_recorded']) {
+          const fill = chipColours(styles[other])[theme].bg;
+          const gap = ratio(same, fill);
+          if (gap < 3) found.push(`same vs ${other} (${theme}): fills differ ${gap.toFixed(2)}:1 < 3 in greyscale (luminance ${greyLevel(same).toFixed(3)} vs ${greyLevel(fill).toFixed(3)})`);
+        }
+      }
+      return found;
+    }
+    it('holds 4.5:1 for every chip text and 3:1 for its fill or border on every surface, and tells `same` from the others in greyscale', () => {
+      assert.deepStrictEqual(contrastFindings(read(CHIP)), []);
+    });
+    it('fails a chip whose colours drop under those ratios (the scan itself)', () => {
+      const chip = read(CHIP);
+      assert.ok(contrastFindings(swap(chip, "same: 'bg-cyan-600 dark:bg-cyan-400", "same: 'bg-cyan-500 dark:bg-cyan-400")).some((f) => f.startsWith('same (light): fill against a surface')));
+      assert.ok(contrastFindings(swap(chip, 'text-slate-950 border-cyan-700', 'text-slate-700 border-cyan-700')).some((f) => f.includes('text on its fill')));
+      assert.ok(contrastFindings(swap(chip, "opposite: 'bg-white dark:bg-dark-900 text-slate-700 dark:text-slate-300 border-slate-500", "opposite: 'bg-white dark:bg-dark-900 text-slate-700 dark:text-slate-300 border-slate-300")).some((f) => f.startsWith('opposite (light): border against a surface')));
+      assert.ok(contrastFindings(swap(chip, "same: 'bg-cyan-600 dark:bg-cyan-400", "same: 'bg-slate-50 dark:bg-dark-900")).some((f) => f.startsWith('same vs opposite')));
+    });
+
+    // (4) Track 2: the nearest captain oriented like the first gene is drawn apart by an outline in CSS px (a class pair, never a hex
+    // attribute), named in its label and its accessible name, and the legend says what the outline means.
+    function markerFindings(source) {
+      const found = [];
+      const captains = source.slice(source.indexOf('const CaptainTrack'), source.indexOf('CaptainTrack.displayName'));
+      if (!/const isOriented = isNearest && orientation\?\.highlighted === true;/.test(captains)) found.push('only the nearest captain, and only when its orientation is highlighted (same), is drawn apart');
+      if (!/className=\{isOriented \? 'fill-purple-600 dark:fill-purple-400 stroke-slate-900 dark:stroke-white' : 'fill-purple-600 dark:fill-purple-400'\}/.test(captains)) found.push('the outline is a class pair (stroke-slate-900 dark:stroke-white), never a hex attribute: it has no dark pair (T174)');
+      if (!/vectorEffect=\{isOriented \? 'non-scaling-stroke' : undefined\}/.test(captains)) found.push('the outline keeps its width in CSS px at any figure scale (non-scaling-stroke, T181)');
+      if (!/strokeWidth=\{isOriented \? ORIENTED_MARKER_STROKE_PX : undefined\}/.test(captains)) found.push('the outline is ORIENTED_MARKER_STROKE_PX wide');
+      if (!/paintOrder=\{isOriented \? 'stroke' : undefined\}/.test(captains)) found.push('the outline is painted under the opaque fill, so the marker keeps its height (T181)');
+      if (/stroke=("#|\{'#)/.test(captains) || /stroke=\{isOriented \? '#/.test(captains)) found.push('no hex stroke attribute on a captain marker');
+      if (!/stroke=\{isOriented \? undefined : 'none'\}/.test(captains)) found.push('a captain that is not oriented keeps stroke="none", as before');
+      if (!/const suffix = isNearest && orientation \? captainMarkerSuffix\(orientation\) : null;/.test(captains)) found.push("the nearest captain's label carries the chip's words");
+      if (!/orientationDetail\(nearest\)/.test(captains)) found.push("the marker's accessible name and tooltip say the orientation with both strands");
+      if (!/<g key=\{captain\.gene_id\} role="img" aria-label=\{description\}>/.test(captains)) found.push('the marker stays one role="img" with its name (no new tab stop, T125)');
+      if (/tabIndex|onClick|onKeyDown/.test(captains)) found.push('Track 2 stays one tab stop per figure: the marker is not a control');
+      if (!/captainNoneWithin\(thresholdBp, contigCaptains\.length, scaffold\)\.text/.test(captains)) found.push('a view with no captain and none within the threshold says so, with the threshold');
+      if (!/nearestOrientation\?\.highlighted && \(/.test(source)) found.push('the legend names the outline when it is drawn');
+      if (!/border-2 border-slate-900 dark:border-white/.test(source)) found.push('the legend swatch has the same outline as the marker');
+      if (!/Outlined: the nearest captain, oriented like the BGC&apos;s first gene/.test(source)) found.push('the legend says what the outline means');
+      return found;
+    }
+    it('draws the oriented captain apart by a class-pair outline kept in CSS px, names it, and explains it in the legend', () => {
+      assert.deepStrictEqual(markerFindings(read(TRACK)), []);
+      assert.ok(read(HELPER).includes('export const ORIENTED_MARKER_STROKE_PX = 4;'));
+      // the outline against the canvas it is drawn on: slate-900 on white, white on #06090e
+      assert.ok(ratio(colorOf('slate', 900), colorOf('white')) >= 3);
+      assert.ok(ratio(colorOf('white'), toRgb('06090e')) >= 3);
+      assert.match(read(TRACK), /className="fill-white dark:fill-\[#06090e\]"/, 'the canvas the outline is drawn on');
+    });
+    it('fails a marker whose outline is a hex attribute, scales with the figure or is the only cue (the scan itself)', () => {
+      const track = read(TRACK);
+      only(markerFindings(swap(track, "'fill-purple-600 dark:fill-purple-400 stroke-slate-900 dark:stroke-white'", "'fill-purple-600 dark:fill-purple-400'")), 'class pair');
+      only(markerFindings(swap(track, "vectorEffect={isOriented ? 'non-scaling-stroke' : undefined}", '')), 'CSS px');
+      only(markerFindings(swap(track, "paintOrder={isOriented ? 'stroke' : undefined}", '')), 'painted under');
+      only(markerFindings(swap(track, "const isOriented = isNearest && orientation?.highlighted === true;", 'const isOriented = isNearest;')), 'only the nearest captain');
+      only(markerFindings(swap(track, "const suffix = isNearest && orientation ? captainMarkerSuffix(orientation) : null;", 'const suffix = null;')), 'label carries');
+      only(markerFindings(swap(track, '{captainRunState === \'captains\' && nearestOrientation?.highlighted && (', '{false && (')), 'legend names');
+      only(markerFindings(swap(track, '<g key={captain.gene_id} role="img" aria-label={description}>', '<g key={captain.gene_id} aria-label={description}>')), 'role="img"');
+      only(markerFindings(swap(track, '<g clipPath={`url(#${clipId})`}>\n                <path\n', '<g clipPath={`url(#${clipId})`}>\n                <path\n                  tabIndex={0}\n')), 'one tab stop per figure');
+      assert.ok(markerFindings(swap(track, "stroke={isOriented ? undefined : 'none'}", "stroke={isOriented ? '#0f172a' : 'none'}")).some((f) => f.includes('no hex stroke attribute')), 'a hex stroke on the oriented marker is found');
+    });
+
+    // (5) The first gene opens in the gene panel through the page's one selection; the empty state names the threshold.
+    function wiringFindings(files) {
+      const found = [];
+      const page = stripComments(files[PAGE]);
+      if ((page.match(/const selectGeneAndShow = \(gene: GeneFeature\) => \{\s*setSelectedGene\(gene\);\s*setActiveTab\('genes'\);\s*\};/g) ?? []).length !== 1) found.push('the page has one selectGeneAndShow: it selects the gene and opens the gene table');
+      if (!/<GenomicTrackCanvas[^>]*onSelectGene=\{selectGeneAndShow\}/s.test(page)) found.push('the track selects a gene through selectGeneAndShow');
+      if (!/<MobilomeDeepDive bgc=\{currentBgc\} onSelectGene=\{selectGeneAndShow\} \/>/.test(page)) found.push('the Mobilome tab opens the first gene through the same selectGeneAndShow, never a selection of its own');
+      const tab = stripComments(files[TAB]);
+      if (!/<button\s+type="button"\s+onClick=\{\(\) => onSelectGene\(firstGene\)\}/.test(tab)) found.push('the first gene is a type="button" that calls onSelectGene(firstGene)');
+      if (!/min-h-6/.test(tab.slice(tab.indexOf('onSelectGene(firstGene)'), tab.indexOf('onSelectGene(firstGene)') + 700))) found.push('the first-gene button is at least 24 px high (WCAG 2.5.8)');
+      if (!/focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none/.test(tab.slice(tab.indexOf('onSelectGene(firstGene)'), tab.indexOf('onSelectGene(firstGene)') + 900))) found.push('the first-gene button has the focus ring pair');
+      for (const [rel, code] of [[CELL, files[CELL]], [TAB, files[TAB]], [TRACK, files[TRACK]]]) {
+        if (!stripComments(code).includes('captainThresholdBp(report.metadata)')) found.push(`${rel} reads the threshold through captainThresholdBp(report.metadata) (the flat key)`);
+        if (!/captainNoneWithin\(/.test(stripComments(code))) found.push(`${rel} words its empty state through captainNoneWithin()`);
+      }
+      return found;
+    }
+    const wiringSources = () => Object.fromEntries([CELL, TAB, TRACK, PAGE].map((rel) => [rel, read(rel)]));
+    it('opens the first gene through the page\'s selection and gives every view its empty state with the threshold', () => {
+      assert.deepStrictEqual(wiringFindings(wiringSources()), []);
+    });
+    it('fails a tab with a selection of its own, a table cell with no threshold, a first gene that is not a button (the scan itself)', () => {
+      const files = wiringSources();
+      only(wiringFindings({ ...files, [PAGE]: swap(files[PAGE], '<MobilomeDeepDive bgc={currentBgc} onSelectGene={selectGeneAndShow} />', '<MobilomeDeepDive bgc={currentBgc} onSelectGene={setSelectedGene} />') }), 'same selectGeneAndShow');
+      only(wiringFindings({ ...files, [PAGE]: swap(files[PAGE], 'onSelectGene={selectGeneAndShow}\n', 'onSelectGene={setSelectedGene}\n') }), 'the track selects');
+      only(wiringFindings({ ...files, [TAB]: swap(files[TAB], '<button\n                    type="button"\n                    onClick={() => onSelectGene(firstGene)}', '<div\n                    onClick={() => onSelectGene(firstGene)}') }), 'type="button"');
+      only(wiringFindings({ ...files, [CELL]: swap(files[CELL], 'captainThresholdBp(report.metadata)', 'null') }), `${CELL} reads the threshold`);
+      only(wiringFindings({ ...files, [TRACK]: swap(files[TRACK], 'captainThresholdBp(report.metadata)', 'null') }), `${TRACK} reads the threshold`);
+      only(wiringFindings({ ...files, [TAB]: swap(files[TAB], 'const none = captainNoneWithin(', 'const none = noneWithin(') }), `${TAB} words its empty state`);
+    });
+
+    // (6) The words: no Starship-linked wording in any view or helper, the cautious reading beside the highlight, the table cell wraps.
+    it('words the highlight as a FunSuite heuristic: the caveat is printed beside it, and no view says "Starship-linked"', () => {
+      const tab = stripComments(read(TAB));
+      assert.match(tab, /\{ORIENTATION_CAVEAT\}/, 'the Mobilome tab prints the caveat');
+      assert.match(tab, /orientation\.state !== 'not_recorded' && \(/, 'a report that does not record the orientation prints no reading of it');
+      const hits = [];
+      for (const [rel, source] of Object.entries(viewSources())) {
+        if (/Starship-linked/i.test(stripComments(source))) hits.push(rel);
+      }
+      assert.deepStrictEqual(hits, []);
+      assert.ok(!/Starship-linked/i.test(stripComments(read(HELPER))));
+    });
+    it('keeps the table cell a stacked column with the chip first, wrapped to the cell and never squeezed', () => {
+      const cell = stripComments(read(CELL));
+      assert.match(cell, /<div\s+className="flex flex-col items-start gap-1 max-w-\[14rem\]"/);
+      const order = [cell.indexOf('<CaptainOrientationChip'), cell.indexOf('formatBpCount(nearest.distance_bp)'), cell.indexOf('captainBadge(nearest)')];
+      assert.ok(order.every((at) => at > 0) && order[0] < order[1] && order[1] < order[2], 'the highlighted chip is the first line of the cell: ' + order.join(','));
+      assert.doesNotMatch(cell, /shrink-0/);
+      const none = cell.slice(cell.indexOf("if (runState === 'captains')"), cell.indexOf('const reason = STARFISH_RUN_STATE_TEXT'));
+      assert.match(none, /<span aria-hidden="true">\{none\.short\}<\/span>\s*<span className="sr-only">\{none\.text\}<\/span>/, 'the cell shows the short words and says the whole sentence to a screen reader');
+    });
+
+    // (6b) The Explorer's captain column is the third, so the chip is in the first screen of a table that scrolls sideways at any width
+    // (the page is capped at 1280 px, the table is 1.7 kpx wide): as the tenth column, 196 of its 294 px were inside the scroller at 1280 px.
+    it('puts the Explorer\'s nearest-captain column third, after the cluster and its class, in the head and in every row', () => {
+      const grid = stripComments(read('components/explorer/BgcDataGrid.tsx'));
+      const heads = [...grid.slice(grid.indexOf('<thead>'), grid.indexOf('</thead>')).matchAll(/<th scope="col"[^>]*>([^<]*)<\/th>/g)].map((m) => m[1].trim());
+      assert.deepStrictEqual(heads.slice(0, 4), ['Cluster ID', 'Biosynthetic Class', 'Nearest candidate captain', 'Tractability']);
+      const raw = read('components/explorer/BgcDataGrid.tsx');
+      const row = raw.slice(raw.indexOf('{/* Cluster ID */}'));
+      const at = (marker) => row.indexOf(marker);
+      assert.ok(at('{/* Class */}') > 0 && at('{/* Class */}') < at('<NearestCaptainCell bgc={bgc} />') && at('<NearestCaptainCell bgc={bgc} />') < at('{/* Tractability */}'));
+      assert.strictEqual((grid.match(/<NearestCaptainCell bgc=\{bgc\} \/>/g) ?? []).length, 1);
+      assert.match(grid, /<td colSpan=\{13\}/, 'the empty row spans the 13 columns');
+    });
+
+    // (7) The Explorer, the dashboard table, the About page and the help page say what the interface now shows.
+    it('says on the About page that the distance threshold is a command-line setting, and on the help page what the cell shows', () => {
+      const about = read('pages/AboutPipelinePage.tsx');
+      const start = about.indexOf('<section aria-labelledby="web-thresholds-heading"');
+      const section = about.slice(start, about.indexOf('</section>', start));
+      assert.match(section, /--captain-max-distance-bp/);
+      assert.match(section, /metadata\.captain_max_distance_bp/);
+      assert.match(section, /default 1,000 bp/);
+      const help = read('pages/HelpPage.tsx');
+      assert.match(help, /oriented like the BGC&apos;s first gene/);
+      assert.match(help, /distance threshold/);
+      assert.doesNotMatch(help, /\(distance only\)/, 'the help page no longer says the heuristic is the distance only');
     });
   });
 });

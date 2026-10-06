@@ -1,7 +1,19 @@
 import React from 'react';
 import { Dna, Info, Ruler } from 'lucide-react';
-import { ConsolidatedBGC, ConsolidatedSampleReport, StarfishCaptain } from '../../types/bgc';
+import { ConsolidatedBGC, ConsolidatedSampleReport, GeneFeature, StarfishCaptain } from '../../types/bgc';
 import { useBgcData } from '../../context/BgcDataContext';
+import { strandClause } from '../../utils/geneStrand';
+import {
+  CAPTAIN_SIDE_SENTENCE,
+  ORIENTATION_CAVEAT,
+  captainBadge,
+  captainNoneWithin,
+  captainOrientation,
+  captainThresholdBp,
+  captainThresholdSentence,
+  formatBpCount,
+} from '../../utils/captainOrientation';
+import { CaptainOrientationChip } from '../common/CaptainOrientationChip';
 
 // starfish runs on one genome here (T30, decision 7): it reports candidate captains, never
 // Starship elements. These exports keep the wording identical in every mobilome view (T78).
@@ -55,12 +67,6 @@ export const ElementNotComputed: React.FC<{ what: string; compact?: boolean }> =
   </div>
 );
 
-const SIDE_TEXT = {
-  '3prime': 'on its 3′ side',
-  '5prime': 'on its 5′ side',
-  overlaps: 'overlapping this BGC',
-} as const;
-
 const formatStrand = (strand: number) => (strand === 1 ? '+' : '−');
 
 const CaptainFamily: React.FC<{ captain: StarfishCaptain }> = ({ captain }) =>
@@ -77,38 +83,87 @@ const CaptainFamily: React.FC<{ captain: StarfishCaptain }> = ({ captain }) =>
     <span className="italic text-slate-600 dark:text-slate-400">{NO_FAMILY_HIT}</span>
   );
 
-export const MobilomeDeepDive: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
+interface MobilomeDeepDiveProps {
+  bgc: ConsolidatedBGC;
+  /** Opens a gene of the BGC in the page's gene panel (the page's own selection, the one a click on the track makes). */
+  onSelectGene?: (gene: GeneFeature) => void;
+}
+
+export const MobilomeDeepDive: React.FC<MobilomeDeepDiveProps> = ({ bgc, onSelectGene }) => {
   const { report } = useBgcData();
   const runState = starfishRunState(report);
   const contigCaptains = captainsOnContig(report, bgc.scaffold);
   const genomeCaptainCount = report.starfish_captains?.length ?? 0;
+  const thresholdBp = captainThresholdBp(report.metadata);
 
-  // Distance and side come from consolidation (funsuite-heuristic:captain-proximity, T77).
+  // Distance, side and orientation come from consolidation (funsuite-heuristic:captain-proximity, T77, T192).
   const nearest = bgc.mobilome?.nearest_captain ?? null;
-  const nearestSummary = nearest ? (
-    <div className="flex flex-wrap items-center gap-2">
-      <p className="text-sm text-slate-900 dark:text-slate-100">
-        Nearest candidate captain:{' '}
-        <span className="font-mono font-bold">{nearest.gene_id}</span> (
-        <span className={nearest.captain_family ? 'font-mono' : 'italic'}>
-          {nearest.captain_family ?? NO_FAMILY_HIT}
-        </span>
-        ), <span className="font-mono">{nearest.distance_bp.toLocaleString()} bp</span>, {SIDE_TEXT[nearest.bgc_side]}
+  const orientation = nearest ? captainOrientation(nearest) : null;
+  const firstGeneId = orientation?.firstGeneId ?? null;
+  const firstGene = firstGeneId ? bgc.genes.find((gene) => gene.locus_tag === firstGeneId) : undefined;
+  const none = captainNoneWithin(thresholdBp, contigCaptains.length, bgc.scaffold);
+
+  const nearestSummary =
+    nearest && orientation ? (
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <CaptainOrientationChip orientation={orientation} />
+          <span
+            className="px-2 py-0.5 rounded-full border text-caption font-semibold bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-600 dark:border-amber-500"
+            title={`method: ${nearest.method}`}
+          >
+            {captainBadge(nearest)}
+          </span>
+        </div>
+        <dl className="grid grid-cols-1 sm:grid-cols-[max-content_1fr] gap-x-4 gap-y-1.5 text-sm text-slate-900 dark:text-slate-100">
+          <dt className="font-semibold text-slate-700 dark:text-slate-300">Captain</dt>
+          <dd className="[overflow-wrap:anywhere]">
+            <span className="font-mono font-bold">{nearest.gene_id}</span> (
+            <span className={nearest.captain_family ? 'font-mono' : 'italic'}>{nearest.captain_family ?? NO_FAMILY_HIT}</span>)
+            {orientation.captainStrand !== null && <>, {strandClause(orientation.captainStrand)}</>}
+          </dd>
+          <dt className="font-semibold text-slate-700 dark:text-slate-300">The BGC&apos;s first gene</dt>
+          <dd className="[overflow-wrap:anywhere]">
+            {firstGeneId ? (
+              <>
+                {firstGene && onSelectGene ? (
+                  <button
+                    type="button"
+                    onClick={() => onSelectGene(firstGene)}
+                    title="Open this gene in the gene panel"
+                    className="inline-flex items-center min-h-6 px-1 -mx-1 rounded-sm font-mono font-bold underline underline-offset-2 text-cyan-800 hover:text-cyan-950 dark:text-cyan-300 dark:hover:text-cyan-200 cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+                  >
+                    {firstGeneId}
+                  </button>
+                ) : (
+                  <span className="font-mono font-bold">{firstGeneId}</span>
+                )}
+                , {strandClause(orientation.firstGeneStrand)}; the BGC gene nearest the captain
+              </>
+            ) : (
+              <span className="text-slate-700 dark:text-slate-300">
+                {orientation.state === 'not_recorded'
+                  ? 'Not recorded in this report'
+                  : 'None: the BGC has no gene record to take one from'}
+              </span>
+            )}
+          </dd>
+          <dt className="font-semibold text-slate-700 dark:text-slate-300">Orientation</dt>
+          <dd className="[overflow-wrap:anywhere]">
+            {orientation.sentence}
+            {orientation.reason ? `: ${orientation.reason}` : ''}
+          </dd>
+          <dt className="font-semibold text-slate-700 dark:text-slate-300">Side</dt>
+          <dd>{CAPTAIN_SIDE_SENTENCE[nearest.bgc_side]}</dd>
+          <dt className="font-semibold text-slate-700 dark:text-slate-300">Distance</dt>
+          <dd className="font-mono">{formatBpCount(nearest.distance_bp)}</dd>
+        </dl>
+      </div>
+    ) : (
+      <p className="text-sm text-slate-700 dark:text-slate-300">
+        {runState === 'captains' ? none.text : STARFISH_RUN_STATE_TEXT[runState]}
       </p>
-      <span
-        className="px-2 py-0.5 rounded-full border text-caption font-semibold bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-600 dark:border-amber-500"
-        title={`method: ${nearest.method}`}
-      >
-        FunSuite heuristic: distance only
-      </span>
-    </div>
-  ) : (
-    <p className="text-sm text-slate-700 dark:text-slate-300">
-      {runState === 'captains'
-        ? `No candidate captain on contig ${bgc.scaffold}.`
-        : STARFISH_RUN_STATE_TEXT[runState]}
-    </p>
-  );
+    );
 
   return (
     <div className="space-y-6">
@@ -124,11 +179,22 @@ export const MobilomeDeepDive: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) =>
           Nearest candidate captain
         </h3>
         {nearestSummary}
-        {nearest && (
+        {nearest && orientation && (
+          <>
+            <p className="text-xs text-slate-600 dark:text-slate-400 max-w-3xl">
+              FunSuite measures the gap between this BGC ({bgc.scaffold}:{bgc.max_start.toLocaleString()}–
+              {bgc.max_end.toLocaleString()}) and the captain gene, on the captain&apos;s strand. The side says where the
+              BGC lies relative to the captain; the distance is not an element extent.
+            </p>
+            {orientation.state !== 'not_recorded' && (
+              <p className="text-xs text-slate-600 dark:text-slate-400 max-w-3xl">{ORIENTATION_CAVEAT}</p>
+            )}
+          </>
+        )}
+        {runState === 'captains' && (
           <p className="text-xs text-slate-600 dark:text-slate-400 max-w-3xl">
-            FunSuite measures the gap between this BGC ({bgc.scaffold}:{bgc.max_start.toLocaleString()}–
-            {bgc.max_end.toLocaleString()}) and the captain gene, on the captain&apos;s strand. The side says where the
-            BGC lies relative to the captain; the distance is not an element extent.
+            {captainThresholdSentence(thresholdBp)} <code className="font-mono">funsuite consolidate --captain-max-distance-bp</code>{' '}
+            sets another value; the web app runs the default.
           </p>
         )}
       </section>

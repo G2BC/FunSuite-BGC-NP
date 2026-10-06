@@ -447,10 +447,14 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
         </h2>
         <div className="p-6 rounded-2xl bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3 text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
           <p>
-            The launcher cannot set a threshold. Every web job runs each tool on its documented default: the BiG-SCAPE cutoff and classify mode, the MIBiG E-value, the consensus overlap and tier limits, the f-BGM, FunBGCeX, CASSIS and icsBGC cut-offs, and the Step 3 and Step 4 service settings. The launcher has no control for them and the server reads none from a request.
+            The launcher cannot set a threshold. Every web job runs each tool on its documented default: the BiG-SCAPE cutoff and classify mode, the MIBiG E-value, the consensus overlap and tier limits, the farthest a starfish candidate captain may lie from a BGC, the f-BGM, FunBGCeX, CASSIS and icsBGC cut-offs, and the Step 3 and Step 4 service settings. The launcher has no control for them and the server reads none from a request.
           </p>
           <p>
             Each job says which values it used. The dataset a web job writes holds them in <code className="font-mono">metadata.parameters</code> of <code className="font-mono [overflow-wrap:anywhere]">results/&lt;sample&gt;/consolidated/fungi_bgc_consolidated.json</code> (also in the ZIP download), and the job log lists them after the pre-flight (the <code className="font-mono">[parameters]</code> lines). Results made by <code className="font-mono">funsuite mine</code> or Snakemake, and results written before this record existed, do not carry it: their thresholds are the command line and <code className="font-mono">config/config.yaml</code>.
+          </p>
+          <p>
+            The candidate-captain distance is one of them: a starfish captain is reported as a BGC&apos;s nearest only within{' '}
+            <code className="font-mono">metadata.captain_max_distance_bp</code> of it (default 1,000 bp, inclusive), which every dataset records whichever path wrote it. The BGC Explorer and the BGC page say that number when a BGC has no captain within it. Set another with <code className="font-mono">funsuite consolidate --captain-max-distance-bp BP</code> (or <code className="font-mono">funsuite mine</code>).
           </p>
           <p>
             To use another value, run the command line and open its results here:
