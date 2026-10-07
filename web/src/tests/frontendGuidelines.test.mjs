@@ -7447,7 +7447,7 @@ describe('The keyboard focus ring of a genomic-track gene is a layer after every
     {
       file: 'components/network/GcfNetworkGraph.tsx',
       uses: 1,
-      why: 'the ring of a GCF node, inside the node\'s <g> that is mapped over the nodes. Measured in T186 on a family of 9 (light, DPR 2): along rays from the node there is a ray where the ring reads width 0 / 1.0:1 at every one of the 9 nodes at 1280 px (4 of them toward a later neighbour) and at 1 of 9 at 390 px; in the crops what covers it is mostly the id label printed above the focused node and the family label, drawn in front of every node, and the neighbours\' active-family glows, not a neighbour\'s body. Card T199 decides what to do about it',
+      why: 'the ring of a GCF node, inside the node\'s <g> that is mapped over the nodes. Measured in T186 on a family of 9 (light, DPR 2): along rays from the node there is a ray where the ring reads width 0 / 1.0:1 at every one of the 9 nodes at 1280 px (4 of them toward a later neighbour) and at 1 of 9 at 390 px; in the crops what covers it is mostly the id label printed above the focused node and the family label, drawn in front of every node, and the neighbours\' active-family glows, not a neighbour\'s body. T187 has since placed the id label outside the focused node\'s halo and ring (utils/labelPlacement), which changes the first of those causes: measure again before card T199 decides what to do about it',
     },
   ];
 
@@ -7502,5 +7502,216 @@ describe('The keyboard focus ring of a genomic-track gene is a layer after every
     // a new ring in a mapped shape of a file that is not listed is caught
     const extra = scanCoverableRings(mutated('components/discovery/ChemicalSpaceScatter.tsx', '{focusRing && <SvgFocusRing visible', '{validPoints.map((b) => <SvgFocusRing key={b.consolidated_id} cx={1} cy={1} r={1} />)}{focusRing && <SvgFocusRing visible'));
     assert.deepStrictEqual(extra.filter((f) => f.file === 'components/discovery/ChemicalSpaceScatter.tsx').length, 1);
+  });
+});
+
+describe('The text of a figure that is scaled to its container is drawn at 12.33 CSS px, not 12.33 drawing units; the GCF network places its labels (T187)', () => {
+  // AGENTS.md: SVG text renders at 12.33px or more. A figure drawn in a `viewBox` inside a `width="100%"` (or `w-full`) SVG shrinks
+  // with the page, and a `fontSize="12.33"` written in its drawing units rendered at 10.99 px at 1280 px and 3.34 px at 390 px
+  // (the GCF network, measured in T181): the guideline test read the attribute, not what the screen shows. The size of a text in
+  // such a figure is `svgTextMetrics(pxPerUnit).fontSize` (utils/svgText: `12.33 / pxPerUnit` units, `pxPerUnit` the figure's
+  // MEASURED scale, utils/useSvgPxPerUnit), its halo is `.halo`, and a label that is that big is placed by utils/labelPlacement.
+  // This scan finds every such figure and fails a text whose size or halo is a bare number.
+  const ts = createRequire(import.meta.url)('typescript');
+  const read = (...parts) => fs.readFileSync(path.join(webSrcDir, ...parts), 'utf-8');
+  const networkFile = 'components/network/GcfNetworkGraph.tsx';
+  const network = read(...networkFile.split('/'));
+
+  /**
+   * The files of `sources` (`{ file, code }`) that draw an `<svg>` with a `viewBox` that is scaled to its container (`width="100%"`,
+   * or a `w-full` / `max-w-full` class: a figure of a fixed `width={n}` is drawn at its own size, scrolls instead of shrinking, and
+   * is not scaled down), and the problems of the `<text>` elements of those files: a `fontSize` that is not `<metrics>.fontSize`
+   * (a literal, a constant, a missing one) and, on a text with a `stroke`, a `strokeWidth` that is not `<metrics>.halo`; plus a
+   * file that has no `svgTextMetrics(` call or no `useSvgPxPerUnit(` call at all, so its figure's scale is never read.
+   * Returns `{ scaled: [{ file, texts }], problems: [{ file, line, why }] }`.
+   */
+  function scanScaledSvgText(sources) {
+    const scaled = [];
+    const problems = [];
+    for (const { file, code } of sources) {
+      const sf = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+      const svgs = [];
+      const texts = [];
+      const called = new Set();
+      const visit = (node) => {
+        if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) called.add(node.expression.text);
+        const opening = ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node) ? node : null;
+        if (opening) {
+          const tag = opening.tagName.getText(sf);
+          if (tag === 'svg') svgs.push(opening);
+          if (tag === 'text') texts.push(opening);
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(sf);
+      const attribute = (opening, name) => opening.attributes.properties.find((p) => ts.isJsxAttribute(p) && p.name.getText(sf) === name);
+      const initializerText = (opening, name) => attribute(opening, name)?.initializer?.getText(sf) ?? null;
+      const isScaled = (svg) => {
+        if (!attribute(svg, 'viewBox')) return false;
+        if (/^["']100%["']$/.test(initializerText(svg, 'width') ?? '')) return true;
+        return /(?:^|[\s"'`{])(?:w-full|max-w-full)(?=[\s"'`}])/.test(initializerText(svg, 'className') ?? '');
+      };
+      if (!svgs.some(isScaled)) continue;
+      scaled.push({ file, texts: texts.length });
+      const lineOf = (node) => sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+      // `<something>.fontSize` / `<something>.halo`: a property of the metrics the figure computed from its measured scale
+      const isMetric = (opening, name, property) => {
+        const init = attribute(opening, name)?.initializer;
+        return Boolean(init && ts.isJsxExpression(init) && init.expression && ts.isPropertyAccessExpression(init.expression) && init.expression.name.text === property);
+      };
+      for (const text of texts) {
+        if (!isMetric(text, 'fontSize', 'fontSize')) {
+          problems.push({ file, line: lineOf(text), why: `a <text> whose fontSize is ${initializerText(text, 'fontSize') ?? 'missing'}, not <metrics>.fontSize: in a scaled figure it renders at that many units times the scale, not CSS px` });
+        }
+        const stroke = initializerText(text, 'stroke');
+        if (stroke !== null && !/^["']none["']$/.test(stroke) && !isMetric(text, 'strokeWidth', 'halo')) {
+          problems.push({ file, line: lineOf(text), why: `a <text> with a stroke whose strokeWidth is ${initializerText(text, 'strokeWidth') ?? 'missing'}, not <metrics>.halo: its halo shrinks with the figure` });
+        }
+      }
+      if (texts.length > 0 && !called.has('svgTextMetrics')) problems.push({ file, line: 1, why: 'a scaled figure with text never calls svgTextMetrics(pxPerUnit)' });
+      if (texts.length > 0 && !called.has('useSvgPxPerUnit')) problems.push({ file, line: 1, why: 'a scaled figure with text never measures its scale (useSvgPxPerUnit): an assumed scale is not the one on screen' });
+    }
+    return { scaled, problems };
+  }
+
+  // The scaled figures whose texts are still drawn in drawing units, each with the card that fixes it. `texts` pins the count, so a
+  // text added to one of these files is noticed (a new figure must be written with the metrics, not listed here).
+  const SCALED_TEXT_ALLOWED = [
+    {
+      file: 'components/visualizer/GenomicTrackCanvas.tsx',
+      texts: 14,
+      card: 'T197',
+      why: 'the Track canvas: 980 units in a width="100%" SVG, scale 1 from 980 px up and 0.32 at 390 px; measured in T193 on the demo, 27 SVG texts render 12.33-13.33 px at 1280, 11.45-12.38 at 1024, 8.4-9.1 at 768, 3.95-4.27 at 390 and 3.07-3.32 at 320. Its placement helpers (utils/trackLayout, trackLabels) take the character width and box heights as canvas constants (MONO_CHAR_WIDTH 8): card T197 passes them svgTextMetrics(pxPerUnit)',
+    },
+    {
+      file: 'components/discovery/ChemicalSpaceScatter.tsx',
+      texts: 4,
+      card: 'T201',
+      why: 'the chemical-space scatter: 500 units in a `w-full max-w-lg` SVG (at most 512 px), so its axis ticks (12.33 units) and titles (14.33) render under the floor in a card narrower than 500 px; measured in T187. Its margins (padding.left 50) are in units too, so the figure needs a layout of its own: card T201',
+    },
+  ];
+
+  const allSources = () =>
+    getAllFiles(webSrcDir, ['.tsx'])
+      .map((file) => ({ file: path.relative(webSrcDir, file).split(path.sep).join('/'), code: fs.readFileSync(file, 'utf-8') }))
+      .filter((s) => !s.file.startsWith('tests/'));
+
+  it('draws every text of a scaled figure at a size in CSS px (the metrics of its measured scale), but the ones it lists with the card that fixes them', () => {
+    const sources = allSources();
+    const { scaled, problems } = scanScaledSvgText(sources);
+    const unlisted = problems.filter((p) => !SCALED_TEXT_ALLOWED.some((a) => a.file === p.file));
+    assert.deepStrictEqual(unlisted.map((p) => `${p.file}:${p.line} ${p.why}`), [], 'write the text with svgTextMetrics(pxPerUnit) (utils/svgText), as the GCF network does');
+    // the scan meets the figures that scale: if a figure is added or loses its scaling, this list says so
+    assert.deepStrictEqual(scaled.map((s) => s.file).sort(), [
+      'components/discovery/ChemicalSpaceScatter.tsx',
+      networkFile,
+      'components/visualizer/GenomicTrackCanvas.tsx',
+      'components/visualizer/MiniMap.tsx',
+    ]);
+    for (const allowed of SCALED_TEXT_ALLOWED) {
+      assert.strictEqual(scaled.find((s) => s.file === allowed.file)?.texts, allowed.texts, `${allowed.file}: the pinned count of texts that stay in drawing units (${allowed.card})`);
+      assert.ok(problems.some((p) => p.file === allowed.file), `${allowed.file} still has the fault it is listed for: delete the entry when ${allowed.card} lands`);
+      assert.ok(allowed.why.length > 100 && /^T\d+$/.test(allowed.card), 'say why the text may stay, and which card fixes it');
+    }
+    // the network itself, with its three texts, is clean
+    assert.strictEqual(scaled.find((s) => s.file === networkFile).texts, 3, 'the family label, the selected id and the pointed id');
+    assert.strictEqual(problems.filter((p) => p.file === networkFile).length, 0);
+  });
+
+  it('finds a text of a scaled figure whose size or halo is a number, and lets a fixed-size figure and a measured text be (the scan itself)', () => {
+    const one = (code) => scanScaledSvgText([{ file: 'x.tsx', code }]).problems.map((p) => p.why.split(':')[0]);
+    const imports = 'const m = svgTextMetrics(pxPerUnit); const s = useSvgPxPerUnit(ref);';
+    // the base build's text, in a width="100%" figure, and in a w-full / max-w-full one
+    assert.strictEqual(one(`${imports} const A = () => <svg width="100%" viewBox="0 0 10 10"><text fontSize="12.33">a</text></svg>;`).length, 1);
+    assert.strictEqual(one(`${imports} const A = () => <svg viewBox="0 0 10 10" className="w-full max-w-lg"><text fontSize={12.33}>a</text></svg>;`).length, 1);
+    assert.strictEqual(one(`${imports} const A = () => <svg viewBox="0 0 10 10" className="max-w-full"><text fontSize={FONT}>a</text></svg>;`).length, 1);
+    assert.strictEqual(one(`${imports} const A = () => <svg width="100%" viewBox="0 0 10 10"><text>a</text></svg>;`).length, 1, 'no fontSize at all: the browser default');
+    // a halo in units
+    assert.strictEqual(one(`${imports} const A = () => <svg width="100%" viewBox="0 0 10 10"><text fontSize={m.fontSize} stroke="white" strokeWidth={3}>a</text></svg>;`).length, 1);
+    assert.strictEqual(one(`${imports} const A = () => <svg width="100%" viewBox="0 0 10 10"><text fontSize={m.fontSize} stroke="white">a</text></svg>;`).length, 1, 'a stroke with no width');
+    // a figure that never reads its scale, or never builds the metrics
+    assert.strictEqual(one('const A = () => <svg width="100%" viewBox="0 0 10 10"><text fontSize={m.fontSize}>a</text></svg>;').length, 2);
+    // the right shapes
+    assert.deepStrictEqual(one(`${imports} const A = () => <svg width="100%" viewBox="0 0 10 10"><text fontSize={m.fontSize} stroke="white" strokeWidth={m.halo}>a</text><text fontSize={metrics.fontSize} stroke="none">b</text></svg>;`), []);
+    // a figure drawn at its own size (a numeric width, or min-w-full, which only grows), and an svg with no viewBox, are not scaled down
+    assert.deepStrictEqual(one('const A = () => <svg width={500} viewBox="0 0 500 10" className="min-w-full"><text fontSize="12.33">a</text></svg>;'), []);
+    assert.deepStrictEqual(one('const A = () => <svg width={size} height={size} className="overflow-visible"><text fontSize={12.33}>a</text></svg>;'), []);
+    assert.deepStrictEqual(one('const A = () => <svg width="100%" height={4}><text fontSize="12.33">a</text></svg>;'), [], 'no viewBox: nothing scales');
+    // a scaled figure with no text (the minimap) has nothing to judge, and no metrics to demand
+    assert.deepStrictEqual(one('const A = () => <svg width="100%" viewBox="0 0 10 10"><rect /></svg>;'), []);
+  });
+
+  it('fails the GCF network when a text goes back to units: a bare fontSize, a constant, a halo in units, no metrics or no measured scale', () => {
+    const mutated = (from, to) => {
+      assert.ok(network.includes(from), `mutation anchor missing: ${from} (GcfNetworkGraph.tsx no longer has this shape: the test above says why)`);
+      return scanScaledSvgText([{ file: networkFile, code: network.replace(from, to) }]).problems.map((p) => p.why);
+    };
+    const only = (findings, text) => assert.ok(findings.length === 1 && findings[0].includes(text), `expected one finding about "${text}", got ${JSON.stringify(findings)}`);
+    assert.deepStrictEqual(scanScaledSvgText([{ file: networkFile, code: network }]).problems, []);
+    // the three texts of the network, each put back the way the base build drew it
+    const label = '                  fontSize={textMetrics.fontSize}\n                  fontWeight="800"';
+    only(mutated(label, '                  fontSize="12.33"\n                  fontWeight="800"'), 'fontSize is "12.33"');
+    only(mutated(label, '                  fontSize={12.33}\n                  fontWeight="800"'), 'fontSize is {12.33}');
+    only(mutated(label, '                  fontSize={FONT_SIZE}\n                  fontWeight="800"'), 'fontSize is {FONT_SIZE}');
+    only(mutated('strokeWidth={textMetrics.halo}\n                  strokeLinejoin', 'strokeWidth={3}\n                  strokeLinejoin'), 'strokeWidth is {3}');
+    const idLabel = '                fontSize={textMetrics.fontSize}\n                fontWeight="800"';
+    assert.ok(network.split(idLabel).length === 3, 'the two id labels share this shape');
+    only(mutated(idLabel, '                fontSize="12.33"\n                fontWeight="800"'), 'fontSize is "12.33"');
+    // the metrics are never computed, or the scale never measured
+    assert.ok(mutated('const metrics = svgTextMetrics(pxPerUnit);', 'const metrics = { fontSize: 12.33, charWidth: 7.4, lineHeight: 14.8, halo: 3, unitsPerPx: 1 };').some((w) => w.includes('never calls svgTextMetrics')));
+    assert.ok(mutated('useSvgPxPerUnit(svgRef, [hasDrawing, isLoading, zoomLevel])', 'pxPerUnitFromSomewhere(svgRef)').some((w) => w.includes('never measures its scale')));
+  });
+
+  // ---- the labels' placement in the GCF network -----------------------------------------------------------------------------
+
+  it('places the network\'s labels with utils/labelPlacement: no hand offset, boxes from the helper, resting labels apart from the active ones', () => {
+    assert.doesNotMatch(network, /selectedNode\.y - 18|labelNode\.y - 16|\blabelX\b|\blabelY\b|\bstemX1\b|\blabelWidth\b/, 'the label offsets of the base build (in drawing units, under the node\'s halo) are gone');
+    // the resting layout: family labels, from the measured scale, the zoom, the filters and the layout, and from nothing the pointer changes
+    const memo = network.slice(network.indexOf('const labelLayout = useMemo'), network.indexOf('  // A panel opened from the list'));
+    assert.match(memo, /svgTextMetrics\(pxPerUnit\)/);
+    assert.match(memo, /\}, \[pxPerUnit, zoomLevel, filteredNodes, visibleClusters\]\);/, 'the layout depends on the scale, the zoom, the filters and the layout (clusters follow it), never on hover, focus or selection');
+    assert.doesNotMatch(memo, /hoveredNode|focusedNode|selectedNode|activeGcfId|force/, 'a resting label is never forced and never follows the pointer: the labels do not move when it does');
+    assert.match(memo, /anchor: \{ x: c\.cx, y: c\.cy, r: c\.haloR \}/, 'a family label names the family\'s circle');
+    assert.match(memo, /discs: nodeDiscs,\s*soft: halos,/, 'it keeps clear of every node and, if it can be had, of the other families\' circles');
+    assert.match(memo, /nodeDiscs: Disc\[\] = filteredNodes\.map\(\(n\) => \(\{ x: n\.x, y: n\.y, r: NODE_OBSTACLE_RADIUS \+ px \}\)\)/);
+    // the labels of what the person points at: placed after the resting ones, around the node's halo and ring, and forced
+    const active = network.slice(network.indexOf('const activeRequests'), network.indexOf('const centreOf'));
+    assert.strictEqual((active.match(/force: true,/g) ?? []).length, 3, 'the selected id, the pointed id and the active family\'s label must read');
+    assert.match(active, /boxes: \[\.\.\.familyLabelBoxes\.values\(\)\]\.filter\(\(box\): box is Rect => box !== null\)/, 'they keep clear of the resting labels');
+    assert.match(active, /NODE_RADIUS\.selected \+ 6 \+ \(ringOffsetPx\(ACTIVE_STROKE_PX\) \+ FOCUS_RING_NEUTRAL_PX \/ 2\) \* unitsPerPx/, 'the selected node\'s anchor is its halo (r + 6) and its keyboard focus ring, the offset the ring is drawn at');
+    assert.match(active, /NODE_RADIUS\.hover \+ 5 \+ \(FOCUS_RING_NEUTRAL_PX \/ 2\) \* unitsPerPx/, 'the pointed node\'s anchor is its hover radius and the ring drawn at r + 5');
+    assert.match(active, /reach: ACTIVE_LABEL_REACH/);
+    assert.match(network, /const ACTIVE_LABEL_REACH = \[0, 1, 2, 3\] as const;/);
+    // the texts are drawn at the centre of the boxes the helper gave
+    assert.strictEqual((network.match(/x=\{at\.x\}|x=\{centreOf\(\w+\)\.x\}/g) ?? []).length, 3, 'three texts, three boxes');
+    // the radii the placement keeps clear of are the radii the nodes are drawn with
+    assert.match(network, /const NODE_RADIUS = \{ base: 8, family: 10, hover: 11, selected: 12 \} as const;/);
+    assert.match(network, /const NODE_OBSTACLE_RADIUS = NODE_RADIUS\.family \+ 4;/, 'the largest a node is drawn while not selected: the family radius and the glow (r + 4)');
+    assert.match(network, /r=\{r \+ 4\}/, 'the active-family glow of a node is still r + 4');
+    assert.match(network, /\? NODE_RADIUS\.selected\s*:\s*isHovered\s*\?\s*NODE_RADIUS\.hover\s*:\s*isFamilyActive\s*\?\s*NODE_RADIUS\.family\s*:\s*NODE_RADIUS\.base/);
+  });
+
+  it('says how many family labels are left out for lack of room, in a dual-theme note, instead of crowding them in', () => {
+    assert.match(network, /const familiesInView = visibleClusters\.filter\(\(c\) => distanceToRect\(labelBounds, c\.cx, c\.cy\) < c\.haloR\);/, 'only the families in the visible window are counted: zoomed in, most are off screen');
+    assert.match(network, /const leftOutFamilies = familiesInView\.filter\(\(c\) => !familyLabelBoxes\.get\(c\.gcf_id\)\);/);
+    const note = findOpeningTags(network, 'p').find((p) => /id="gcf-left-out-labels"/.test(p.attributes));
+    assert.ok(note, 'the note exists');
+    assert.match(note.attributes, /bg-white\/95 dark:bg-dark-900\/95/);
+    assert.match(note.attributes, /text-slate-700 dark:text-slate-300/);
+    assert.match(note.attributes, /border-slate-300 dark:border-slate-700/);
+    assert.match(network, /left out for lack of room at this size\. Zoom in, point at\s+a family, or use the list below the graph to read/);
+    assert.match(network, /\{leftOutFamilies\.length > 0 && \(\s*<p\s+id="gcf-left-out-labels"/, 'shown only when a label was left out');
+    // both notices of the canvas share one stack, so they never cover each other
+    assert.match(network, /\(allEdges\.length === 0 \|\| leftOutFamilies\.length > 0\) && \(\s*<div className="absolute bottom-4 left-4 right-4 sm:right-auto z-10 max-w-md flex flex-col gap-2">/);
+    // a family has its name in the list, whatever the figure draws: the list is the way to every family and node
+    assert.match(network, /\{gcfId\} \(\{members\.length\} member/);
+  });
+
+  it('reads the figure\'s scale before the browser paints, so no frame is drawn at the wrong text size', () => {
+    const hook = read('utils', 'useSvgPxPerUnit.ts');
+    assert.match(hook, /import \{ useLayoutEffect, useState \} from 'react';/);
+    assert.match(hook, /useLayoutEffect\(\(\) => \{/);
+    assert.doesNotMatch(hook, /\buseEffect\b/);
+    assert.match(network, /const pxPerUnit = useSvgPxPerUnit\(svgRef, \[hasDrawing, isLoading, zoomLevel\]\);/);
   });
 });
