@@ -2,6 +2,8 @@
 
 **Status:** todo
 
+**Feature:** Genomic track
+
 Phase 4 · effort XS · depends on: T207 (the forced tag is left out under `TAG_MIN_ROOM`, 8 px) · spec: —
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, and the files listed under **Files**. `AGENTS.md` (frontend accessibility, dual-theme, typography and testing rules) applies to every line of this card.

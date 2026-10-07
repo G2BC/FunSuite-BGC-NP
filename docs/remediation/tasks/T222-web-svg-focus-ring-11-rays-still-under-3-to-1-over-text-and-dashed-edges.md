@@ -2,6 +2,8 @@
 
 **Status:** todo
 
+**Feature:** SVG focus ring
+
 Phase 4 · effort S · depends on: T200 (the three-stroke ring: `FOCUS_RING_STROKES` in `web/src/utils/selectedStroke.ts`) · spec: —
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, and the files listed under **Files**. `AGENTS.md` (frontend accessibility, dual-theme, typography and testing rules) applies to every line of this card.

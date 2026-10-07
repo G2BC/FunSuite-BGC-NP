@@ -191,7 +191,9 @@ class TractabilityGate:
     #: The labels of a tool's raw class that name an iterative fungal PKS (guide section 2.1: HR-PKS
     #: and NR-PKS). ``T1PKS`` (antiSMASH) and ``PKS`` (f-BGM, CoreFinder) are NOT here: they cover
     #: modular and iterative type I PKS alike, so on their own they say nothing. ``PR-PKS`` (FunBGCeX's
-    #: partially reducing PKS) is iterative too but the guide does not name it: it stays Tier A (T218).
+    #: partially reducing PKS) is iterative too but the guide does not name it, and the ``PKS-NRPS`` /
+    #: ``NRPS-PKS`` hybrids are Tier A in its section 2.2: all three are intentionally left Tier A (the
+    #: user will open a card on that subject).
     ITERATIVE_PKS_CLASSES: ClassVar[tuple[str, ...]] = ("HR-PKS", "NR-PKS")
 
     #: ``metadata.reason`` of a Bypassed record: by class, and by the raw class of a tool (T204).

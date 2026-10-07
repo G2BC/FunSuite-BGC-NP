@@ -2,6 +2,8 @@
 
 **Status:** todo
 
+**Feature:** Figure export
+
 Phase 4 · effort S · depends on: T202 (the reference instance the export reads: `web/src/components/common/ReferenceFrame.tsx`) · spec: —
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, and the files listed under **Files**. `AGENTS.md` (frontend accessibility, dual-theme, typography and testing rules) applies to every line of this card.

@@ -2,6 +2,8 @@
 
 **Status:** todo
 
+**Feature:** Genomic track
+
 Phase 4 · effort XS · depends on: T207 (a gene whose arrow has no room for its locus tag has none) · spec: —
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, and the files listed under **Files**. `AGENTS.md` (frontend accessibility, dual-theme, typography and testing rules) applies to every line of this card.

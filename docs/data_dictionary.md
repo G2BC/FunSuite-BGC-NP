@@ -490,7 +490,7 @@ Why the Tractability Gate bypassed a cluster whose consolidated class is a colli
 | `raw_class` | `string` | Yes | The tool's class string unchanged (`ToolEvidence.raw_class`), e.g. `HR-PKS, TC (Pyr4), PT (UbiA)`. |
 | `iterative_pks_classes` | `list[string]` | Yes | The labels of `raw_class` the gate read as iterative, upper case, in the order written, each once, at least one: `HR-PKS`, `NR-PKS`. A label is a whole comma- or semicolon-separated entry of `raw_class`, folded like a class (case, runs of spaces and underscores), never a substring: `HR-PKS-like`, `HRPKS` and `NR-PKS/NRPS` are not labels of it. |
 
-Reading an older report: before T204 a cluster the tools called `HR-PKS` was a Tier A record (`status` `Eligible - Processed`, a fragment SMILES) and has none of this; it loads unchanged and is bypassed only when `funsuite structure` runs again. `PR-PKS` and the `PKS-NRPS` / `NRPS-PKS` hybrids are not iterative labels of this rule (card T218).
+Reading an older report: before T204 a cluster the tools called `HR-PKS` was a Tier A record (`status` `Eligible - Processed`, a fragment SMILES) and has none of this; it loads unchanged and is bypassed only when `funsuite structure` runs again. `PR-PKS` and the `PKS-NRPS` / `NRPS-PKS` hybrids are not iterative labels of this rule: they are intentionally left Tier A, as the guide's §2.2 words it (the user will open a card on that subject).
 
 ---
 
