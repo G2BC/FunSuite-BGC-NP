@@ -7652,6 +7652,7 @@ describe('The text of a figure that is scaled to its container is drawn at 12.33
   const networkFile = 'components/network/GcfNetworkGraph.tsx';
   const network = read(...networkFile.split('/'));
   const trackFile = 'components/visualizer/GenomicTrackCanvas.tsx';
+  const scatterFile = 'components/discovery/ChemicalSpaceScatter.tsx';
 
   /**
    * The files of `sources` (`{ file, code }`) that draw an `<svg>` with a `viewBox` that is scaled to its container (`width="100%"`,
@@ -7718,14 +7719,8 @@ describe('The text of a figure that is scaled to its container is drawn at 12.33
   // The scaled figures whose texts are still drawn in drawing units, each with the card that fixes it. `texts` pins the count, so a
   // text added to one of these files is noticed (a new figure must be written with the metrics, not listed here). The Track left this
   // list in T197 (it was measured at 3.9-4.3 px at 390 px): its canvas is drawn at the width of its card, scale 1, and its texts are written with the metrics.
-  const SCALED_TEXT_ALLOWED = [
-    {
-      file: 'components/discovery/ChemicalSpaceScatter.tsx',
-      texts: 4,
-      card: 'T201',
-      why: 'the chemical-space scatter: 500 units in a `w-full max-w-lg` SVG (at most 512 px), so its axis ticks (12.33 units) and titles (14.33) render under the floor in a card narrower than 500 px; measured in T187. Its margins (padding.left 50) are in units too, so the figure needs a layout of its own: card T201',
-    },
-  ];
+  // The chemical-space scatter was the last entry (T201, measured 6.1-14.7 px): it is drawn the same way and the list is empty.
+  const SCALED_TEXT_ALLOWED = [];
 
   const allSources = () =>
     getAllFiles(webSrcDir, ['.tsx'])
@@ -7756,6 +7751,10 @@ describe('The text of a figure that is scaled to its container is drawn at 12.33
     // the message, the two counts, the three titles, the island's caption and a locus tag), each written with the metrics of its figure
     assert.strictEqual(scaled.find((s) => s.file === trackFile).texts, 13);
     assert.deepStrictEqual(problems.filter((p) => p.file === trackFile), []);
+    // and so is the chemical-space scatter (T201): four texts (the x ticks, the x title, the y ticks, the y title), in two sizes
+    assert.strictEqual(scaled.find((s) => s.file === scatterFile).texts, 4);
+    assert.deepStrictEqual(problems.filter((p) => p.file === scatterFile), []);
+    assert.deepStrictEqual(SCALED_TEXT_ALLOWED, [], 'no figure is left in drawing units');
   });
 
   it('finds a text of a scaled figure whose size or halo is a number, and lets a fixed-size figure and a measured text be (the scan itself)', () => {
@@ -7833,6 +7832,75 @@ describe('The text of a figure that is scaled to its container is drawn at 12.33
     // the metrics are never computed, or the scale never measured
     assert.ok(mutated('const textMetrics = useMemo(() => svgTextMetrics(pxPerUnit, TRACK_TEXT_PX), [pxPerUnit]);\n  const tagMetrics = useMemo(() => svgTextMetrics(pxPerUnit), [pxPerUnit]);', 'const textMetrics = { fontSize: 13.33, charWidth: 8, lineHeight: 16, halo: 3, unitsPerPx: 1 };\n  const tagMetrics = textMetrics;').some((w) => w.includes('never calls svgTextMetrics')));
     assert.ok(mutated('useSvgPxPerUnit(svgRef, [canvasWidth])', 'pxPerUnitFromSomewhere(svgRef)').some((w) => w.includes('never measures its scale')));
+  });
+
+  it('fails the chemical-space scatter when a text goes back to units, to a size class or to a size that is not the metrics\' (T201)', () => {
+    const scatter = read(...scatterFile.split('/'));
+    const mutated = (from, to) => {
+      assert.ok(scatter.includes(from), `mutation anchor missing: ${from} (ChemicalSpaceScatter.tsx no longer has this shape)`);
+      return scanScaledSvgText([{ file: scatterFile, code: scatter.replace(from, to) }]).problems.map((p) => p.why);
+    };
+    const only = (findings, text) => assert.ok(findings.length === 1 && findings[0].includes(text), `expected one finding about "${text}", got ${JSON.stringify(findings)}`);
+    assert.deepStrictEqual(scanScaledSvgText([{ file: scatterFile, code: scatter }]).problems, []);
+    // the ticks and the titles as the base drew them, constants of drawing units
+    only(mutated('fontSize={tickMetrics.fontSize}', 'fontSize="12.33"'), 'fontSize is "12.33"');
+    only(mutated('fontSize={titleMetrics.fontSize}', 'fontSize="14.33"'), 'fontSize is "14.33"');
+    only(mutated('fontSize={tickMetrics.fontSize}', 'fontSize={TICK_PX}'), 'fontSize is {TICK_PX}');
+    // a size class beats the attribute it sits beside
+    only(mutated('className="fill-slate-500 dark:fill-slate-400 font-mono select-none"', 'className="fill-slate-500 dark:fill-slate-400 font-mono select-none text-xs"'), 'class text-xs');
+    only(mutated('className="font-semibold fill-slate-600 dark:fill-slate-400 select-none"', 'className="font-semibold fill-slate-600 dark:fill-slate-400 select-none text-[11px]"'), 'class text-[11px]');
+    // a title with no size at all
+    only(mutated('              fontSize={titleMetrics.fontSize}\n              className="font-semibold fill-slate-600 dark:fill-slate-400 select-none"', '              className="font-semibold fill-slate-600 dark:fill-slate-400 select-none"'), 'fontSize is missing');
+    // the metrics are never computed, or the scale never measured
+    assert.ok(mutated('const tickMetrics = useMemo(() => svgTextMetrics(pxPerUnit), [pxPerUnit]);\n  const titleMetrics = useMemo(() => svgTextMetrics(pxPerUnit, TITLE_PX), [pxPerUnit]);', 'const tickMetrics = { fontSize: 12.33, charWidth: 7.4, lineHeight: 14.8, halo: 3, unitsPerPx: 1 };\n  const titleMetrics = { ...tickMetrics, fontSize: 14.33 };').some((w) => w.includes('never calls svgTextMetrics')));
+    assert.ok(mutated('useSvgPxPerUnit(svgRef, [hasPlot, canvas.width, canvas.height])', 'pxPerUnitFromSomewhere(svgRef)').some((w) => w.includes('never measures its scale')));
+  });
+
+  it('draws the chemical-space scatter at the width of its card, with the texts placed from their sizes, and takes the ring\'s room from the biggest point (T201)', () => {
+    const scatter = read(...scatterFile.split('/'));
+    // the canvas is the SVG box's width (measured in a layout effect, again when the SVG mounts), rounded down, at a height that is a px
+    // attribute equal to the viewBox's: scale exactly 1, and the scale is measured anyway
+    assert.match(scatter, /const svgBoxWidth = useElementWidth\(svgRef, \[hasPlot\]\);/);
+    assert.match(scatter, /const canvas = scatterCanvasFor\(svgBoxWidth\);/);
+    assert.match(scatter, /const pxPerUnit = useSvgPxPerUnit\(svgRef, \[hasPlot, canvas\.width, canvas\.height\]\);/);
+    assert.match(scatter, /height=\{canvas\.height\}\s+viewBox=\{`0 0 \$\{canvas\.width\} \$\{canvas\.height\}`\}/, 'the height attribute is the viewBox\'s: the box\'s width is what fills it');
+    assert.match(scatter, /className="w-full max-w-lg overflow-visible"/, 'the box is still the card\'s width up to 512 px');
+    // the hooks are above the early return of the empty state (rules of hooks), the geometry below it
+    const early = scatter.indexOf('if (!hasPlot) {');
+    for (const hook of ['useElementWidth(svgRef', 'useSvgPxPerUnit(svgRef', 'svgTextMetrics(pxPerUnit']) {
+      assert.ok(scatter.indexOf(hook) > 0 && scatter.indexOf(hook) < early, `${hook} is called before the early return`);
+    }
+    assert.ok(scatter.indexOf('scatterPlotArea(') > early, 'the plot area is computed once there is a plot');
+    // the base's fixed 500 x 280 canvas, its padding and its hand-placed offsets are gone: the margins and the texts come from the helper
+    assert.doesNotMatch(scatter, /const width = 500|const height = 280|\bpadding\b|height - 5\b|-height \/ 2|y=\{14\}|padding\.left - 8|\+ 16\b/, 'the base build\'s margins and offsets, in drawing units, are gone');
+    assert.match(scatter, /const plot = scatterPlotArea\(canvas, tickMetrics, titleMetrics, POINT_RING_REACH\);/);
+    assert.match(scatter, /const texts = placeScatterTexts\(\s*canvas,\s*plot,\s*tickMetrics,\s*titleMetrics,/);
+    assert.match(scatter, /\{texts\.xTicks\.map\(/);
+    assert.match(scatter, /\{texts\.xTitle && \(/);
+    assert.match(scatter, /\{texts\.yTicks\.map\(/);
+    assert.match(scatter, /\{texts\.yTitle && \(/);
+    assert.match(scatter, /transform="rotate\(-90\)"/);
+    // a title is 14.33 px: the bottom of the 14.33-15.33 px band AGENTS.md gives axis titles, as the base declared it; the ticks are the 12.33 px floor
+    assert.match(scatter, /const TITLE_PX = 14\.33;/);
+    assert.match(scatter, /svgTextMetrics\(pxPerUnit, TITLE_PX\)/);
+    assert.match(scatter, /const tickMetrics = useMemo\(\(\) => svgTextMetrics\(pxPerUnit\), \[pxPerUnit\]\);/, 'ticks: the 12.33 px default');
+    // what had no room is countable on the SVG
+    assert.match(scatter, /data-left-out-texts=\{leftOutTexts\}/);
+    assert.match(scatter, /const leftOutTexts = texts\.xTicksLeftOut \+ \(texts\.xTitle \? 0 : 1\) \+ \(texts\.yTitle \? 0 : 1\);/);
+    // the plot's top and right margins hold the focus ring of the biggest point: radius 5 + min(5, score x 6) = 10 at most, grown by FOCUS_SCALE,
+    // the 5 px the ring is drawn outside it (onFocus) and half the neutral stroke; the formulas are the point's own
+    assert.match(scatter, /const MAX_POINT_RADIUS = 5 \+ 5;/);
+    assert.match(scatter, /hasMapScore \? 5 \+ Math\.min\(5, mapScore \* 6\) : 5/, 'the biggest point is 10 px, as MAX_POINT_RADIUS says');
+    assert.match(scatter, /const POINT_RING_REACH = MAX_POINT_RADIUS \* FOCUS_SCALE \+ 5 \+ FOCUS_RING_NEUTRAL_PX \/ 2;/);
+    assert.match(scatter, /r: r \* FOCUS_SCALE \+ 5 \}/, 'the ring is drawn 5 px outside the grown point');
+    // the helper: pure, no React, no DOM
+    const helper = read('utils', 'scatterLayout.ts');
+    assert.doesNotMatch(helper, /from 'react'|document\.|window\.|getBoundingClientRect|getScreenCTM/);
+    assert.match(helper, /export const SCATTER_MAX_WIDTH = 512;/);
+    assert.match(helper, /export const SCATTER_MIN_HEIGHT = 190;/);
+    // useElementWidth takes the dependencies that mount the element (the scatter has no SVG while no point can be plotted)
+    assert.match(read('utils', 'useElementWidth.ts'), /deps: DependencyList = \[\]\): number \| null/);
+    assert.match(read('utils', 'useElementWidth.ts'), /\}, \[ref, \.\.\.deps\]\);/);
   });
 
   // ---- the labels' placement in the GCF network -----------------------------------------------------------------------------
