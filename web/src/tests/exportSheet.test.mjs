@@ -5,6 +5,8 @@
 // colours are the real `dark:fill-*` tokens of the figures that mount an ExportButton, read from their sources.
 // T177 adds where the figure sits on the sheet: `fitFigureOnSheet` is checked against a brute-force oracle, and the
 // builder's use of it (and `drawnTextExtent`'s rules, which need a browser to run) by scanning `exportUtils.ts`.
+// T202 adds the frame the three figures that follow the screen are exported at (`utils/exportFrame`): the reference scale, the
+// reference canvases and the view the track's reference instance draws, as pure functions.
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -29,6 +31,10 @@ import {
   projectedXExtent,
   wrapText,
 } from '../utils/exportSheet.ts';
+import { REFERENCE_PX_PER_UNIT, referenceView } from '../utils/exportFrame.ts';
+import { CANVAS_MAX_WIDTH, TRACK_REFERENCE_WIDTH, bpToCanvasX, canvasWidthFor } from '../utils/trackLayout.ts';
+import { SCATTER_ASPECT, SCATTER_MAX_WIDTH, SCATTER_REFERENCE_WIDTH, scatterCanvasFor } from '../utils/scatterLayout.ts';
+import { SVG_TEXT_PX, svgTextMetrics } from '../utils/svgText.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const webDir = path.resolve(here, '..', '..');
@@ -520,5 +526,62 @@ describe('the builder places the figure from what it draws, and measures only wh
     assert.strictEqual((code.match(/buildPublicationSvgDocument\(svgElement, options\)/g) ?? []).length, 2, 'SVG and PNG');
     assert.strictEqual((code.match(/export function drawnTextExtent\(live: SVGSVGElement\)/g) ?? []).length, 1, 'defined once');
     assert.strictEqual((code.match(/drawn: drawnTextExtent\(svgElement\)/g) ?? []).length, 1, 'called once, by the builder');
+  });
+});
+
+describe('the frame the figures that follow the screen are exported at (T202)', () => {
+  it('is one reference scale: a unit is a CSS px, so a text is its 12.33 units and the file shown at 100 % shows 12.33 px text', () => {
+    assert.strictEqual(REFERENCE_PX_PER_UNIT, 1);
+    const metrics = svgTextMetrics(REFERENCE_PX_PER_UNIT);
+    assert.strictEqual(metrics.fontSize, SVG_TEXT_PX);
+    assert.strictEqual(metrics.fontSize, 12.33, 'the size the exports had before the figures followed the screen');
+    assert.strictEqual(metrics.unitsPerPx, 1);
+    assert.strictEqual(metrics.halo, 3);
+    // the live scale of a phone-width window would have made it 45.51 units (the GCF network, T187: 12.33 / 0.2709)
+    assert.ok(svgTextMetrics(0.2709).fontSize > 45 && svgTextMetrics(0.2709).fontSize < 46);
+  });
+
+  it('is the canvas each figure had before it followed the screen: the track\'s 980 units, the scatter\'s 500 x 280', () => {
+    assert.strictEqual(TRACK_REFERENCE_WIDTH, 980);
+    assert.strictEqual(TRACK_REFERENCE_WIDTH, CANVAS_MAX_WIDTH, 'the width a card of 980 px or more draws, so the export from a desktop window is what the page showed');
+    assert.strictEqual(canvasWidthFor(TRACK_REFERENCE_WIDTH), 980);
+    assert.deepStrictEqual(scatterCanvasFor(SCATTER_REFERENCE_WIDTH), { width: 500, height: 280 }, 'the 500 x 280 viewBox the scatter always had');
+    assert.strictEqual(SCATTER_ASPECT, 280 / 500);
+    assert.ok(SCATTER_REFERENCE_WIDTH <= SCATTER_MAX_WIDTH);
+    // the reference canvas is whole units on the layout grid, so its drawing is at scale exactly 1 in a box of that size
+    for (const { width, height } of [scatterCanvasFor(SCATTER_REFERENCE_WIDTH)]) {
+      assert.ok(Number.isInteger(width) && Number.isInteger(height * 64));
+    }
+  });
+
+  it('draws the page\'s default view as the reference canvas\'s default view, and a view the person moved as it is', () => {
+    const live = { start: 1000, end: 91000 };
+    const reference = { start: 400, end: 90400 };
+    assert.deepStrictEqual(referenceView({ start: 1000, end: 91000 }, live, reference), reference, 'the default view follows the canvas (its left buffer depends on its width)');
+    assert.deepStrictEqual(referenceView({ start: 20000, end: 50000 }, live, reference), { start: 20000, end: 50000 }, 'a zoomed or panned view keeps its bp range');
+    assert.deepStrictEqual(referenceView({ start: 1000, end: 50000 }, live, reference), { start: 1000, end: 50000 }, 'one bound is not the default view');
+    assert.deepStrictEqual(referenceView({ start: 20000, end: 91000 }, live, reference), { start: 20000, end: 91000 });
+    // a view that is the default one at EVERY window gives the same reference view: the export does not depend on the window's standard
+    for (const standard of [{ start: 0, end: 80000 }, { start: 300, end: 85000 }, { start: 9000, end: 99000 }]) {
+      assert.deepStrictEqual(referenceView({ ...standard }, standard, reference), reference);
+    }
+    // the answers are copies: the page's state object is never handed to the reference instance
+    const view = { start: 5, end: 9 };
+    assert.notStrictEqual(referenceView(view, live, reference), view);
+    assert.notStrictEqual(referenceView(live, live, reference), reference);
+  });
+
+  it('maps bp to canvas x over the view and the canvas width, whichever canvas it is asked for', () => {
+    const view = { start: 1000, end: 3000 };
+    assert.strictEqual(bpToCanvasX(view, 980, 1000), 0);
+    assert.strictEqual(bpToCanvasX(view, 980, 3000), 980);
+    assert.strictEqual(bpToCanvasX(view, 980, 2000), 490);
+    assert.strictEqual(bpToCanvasX(view, 300, 2000), 150, 'the same view on a narrower canvas');
+    assert.strictEqual(bpToCanvasX(view, 980, 0), -490, 'left of the view: outside the canvas, never clamped');
+    assert.strictEqual(bpToCanvasX({ start: 5, end: 5 }, 100, 6), 100, 'a view is at least 1 bp long');
+    // the same view on two canvases is the same drawing, scaled: x / width does not depend on the width
+    for (const bp of [1000, 1234, 2500, 3000, 4100]) {
+      assert.ok(Math.abs(bpToCanvasX(view, 980, bp) / 980 - bpToCanvasX(view, 321, bp) / 321) < 1e-12);
+    }
   });
 });

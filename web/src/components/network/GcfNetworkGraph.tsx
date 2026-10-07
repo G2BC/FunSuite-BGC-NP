@@ -31,10 +31,13 @@ import { GRAPH_NAVIGATION_KEYS, nextNodeId } from '../../utils/graphNavigation';
 import { distanceToRect, placeLabels } from '../../utils/labelPlacement';
 import type { Disc, LabelRequest, Rect } from '../../utils/labelPlacement';
 import { ACTIVE_EDGE_PX, ACTIVE_STROKE_PX, FOCUS_RING_HALF_WIDTH_PX, ringOffsetPx, ringReachPx } from '../../utils/selectedStroke';
+import { REFERENCE_PX_PER_UNIT } from '../../utils/exportFrame';
 import { monoTextBox, svgTextMetrics } from '../../utils/svgText';
+import type { SvgTextMetrics } from '../../utils/svgText';
 import { useSvgPxPerUnit } from '../../utils/useSvgPxPerUnit';
 import { ExportButton } from '../common/ExportButton';
 import { NoBgcNotice } from '../common/NoBgcNotice';
+import { ReferenceHost, useReferenceFrame } from '../common/ReferenceFrame';
 import { SvgFocusRing } from '../common/SvgFocusRing';
 import { ElementNotComputed } from '../inspector/MobilomeDeepDive';
 import { useBgcData } from '../../context/BgcDataContext';
@@ -98,12 +101,38 @@ const LABEL_EDGE_PX = 3;
 /** How many lines further from its node than the gap the label of the node the person points at may stand (see `placeLabels`). */
 const ACTIVE_LABEL_REACH = [0, 1, 2, 3] as const;
 
+/** Where the labels of one scale go (`layoutLabelsAt`): the metrics they are drawn with, the part of the canvas they may use, what they keep clear of. */
+interface LabelLayout {
+  metrics: SvgTextMetrics;
+  bounds: Rect;
+  nodeDiscs: Disc[];
+  /** The resting label box of each family, `null` for a family with no room for one. */
+  boxes: Map<string, Rect | null>;
+}
+
+/**
+ * Everything the figure draws that depends on the scale it is drawn at (T202): the live figure's own, measured, or the reference one the
+ * export draws (`REFERENCE_PX_PER_UNIT`). The texts and where they go (`textMetrics`, the label boxes), and the scale itself, which sizes
+ * the invisible hit circle of a node and the offset of a selected node's focus ring.
+ */
+interface GcfFrame {
+  pxPerUnit: number;
+  textMetrics: SvgTextMetrics;
+  labelBounds: Rect;
+  familyLabelBoxes: Map<string, Rect | null>;
+  selectedLabelBox: Rect | null;
+  pointedLabelBox: Rect | null;
+  activeFamilyBox: Rect | null;
+}
+
 export const GcfNetworkGraph: React.FC<{
   onInspectBgc: (id: string) => void;
   navigate?: (route: string) => void;
 }> = ({ onInspectBgc, navigate }) => {
   const { report, setSelectedBgcId, isLoading, availableSamples, loadSampleById } = useBgcData();
   const svgRef = useRef<SVGSVGElement>(null);
+  // The export draws a second instance of the SVG at the reference scale (T202, utils/exportFrame), off screen, for one synchronous task.
+  const reference = useReferenceFrame();
 
   // View state & filters
   const [selectedNode, setSelectedNode] = useState<NetworkNode | null>(null);
@@ -424,8 +453,8 @@ export const GcfNetworkGraph: React.FC<{
   // none (`null`; the list below the graph, the details drawer, the node's accessible name and the label that appears when the
   // family is pointed at still name it, and a note under the graph counts the ones left out). It depends on the scale, the
   // zoom, the layout and the filters, never on hover or selection, so the labels do not move when the pointer does.
-  const labelLayout = useMemo(() => {
-    const metrics = svgTextMetrics(pxPerUnit);
+  const layoutLabelsAt = (scale: number): LabelLayout => {
+    const metrics = svgTextMetrics(scale);
     const px = metrics.unitsPerPx;
     const windowW = CANVAS_WIDTH / zoomLevel;
     const windowH = CANVAS_HEIGHT / zoomLevel;
@@ -455,7 +484,8 @@ export const GcfNetworkGraph: React.FC<{
     });
     const boxes = new Map<string, Rect | null>(ordered.map((c, i) => [c.gcf_id, placed[i]]));
     return { metrics, bounds, nodeDiscs, boxes };
-  }, [pxPerUnit, zoomLevel, filteredNodes, visibleClusters]);
+  };
+  const labelLayout = useMemo(() => layoutLabelsAt(pxPerUnit), [pxPerUnit, zoomLevel, filteredNodes, visibleClusters]);
 
   // A panel opened from the list takes the focus (the list is far from the panel); one opened from a
   // node leaves it on the node.
@@ -615,10 +645,6 @@ export const GcfNetworkGraph: React.FC<{
       : activeGcfId && activeGcfId === node.gcf_id
       ? NODE_RADIUS.family
       : NODE_RADIUS.base;
-  // The ring is drawn outside the node. A selected node's is outside its halo, whose stroke is a width in CSS px: the offset is in px
-  // as well, so it follows the figure's scale (T181; at r + 9 it was 3 units, 0.8 px at 390 px, from a halo it then covered).
-  const ringRadiusOf = (node: NetworkNode): number =>
-    selectedNode?.id === node.id ? radiusOf(node) + 6 + ringOffsetPx(ACTIVE_STROKE_PX) / pxPerUnit : radiusOf(node) + 5;
   // The node that has the ring, found at every render so the ring follows it through a layout change.
   const ringNode = ringNodeId ? filteredNodes.find((n) => n.id === ringNodeId) : undefined;
   // The node whose id label is drawn besides the selected one: the hovered node, else the focused one.
@@ -628,65 +654,78 @@ export const GcfNetworkGraph: React.FC<{
   // when the active family has no room for a resting label, that family's. They are placed after the resting labels, around
   // what they name and clear of the node's own halo and focus ring, and are `force`d: an active state must read, so if
   // nothing is free the label is drawn over whatever is there, as the Track's hovered gene is.
-  const { metrics: textMetrics, bounds: labelBounds, nodeDiscs, boxes: familyLabelBoxes } = labelLayout;
-  const unitsPerPx = textMetrics.unitsPerPx;
-  const activeFamily = activeGcfId ? visibleClusters.find((c) => c.gcf_id === activeGcfId) : undefined;
-  const activeRequests: Array<LabelRequest & { kind: 'selected' | 'pointed' | 'family' }> = [];
-  if (selectedNode) {
-    // the node's halo (r + 6) and, drawn outside it for the keyboard, its focus ring, the ring's keyline included (utils/selectedStroke)
-    const reach = NODE_RADIUS.selected + 6 + ringReachPx(ACTIVE_STROKE_PX) * unitsPerPx;
-    activeRequests.push({
-      kind: 'selected',
-      id: selectedNode.id,
-      ...monoTextBox(selectedNode.id, textMetrics),
-      anchor: { x: selectedNode.x, y: selectedNode.y, r: reach },
-      towards: -Math.PI / 2,
-      force: true,
+  // The same placement runs for the live figure (its measured scale) and, in `frameAt`, for the reference instance the export draws (T202).
+  const frameAt = (scale: number, layout: LabelLayout): GcfFrame => {
+    const { metrics: textMetrics, bounds: labelBounds, nodeDiscs, boxes: familyLabelBoxes } = layout;
+    const unitsPerPx = textMetrics.unitsPerPx;
+    const activeFamily = activeGcfId ? visibleClusters.find((c) => c.gcf_id === activeGcfId) : undefined;
+    const activeRequests: Array<LabelRequest & { kind: 'selected' | 'pointed' | 'family' }> = [];
+    if (selectedNode) {
+      // the node's halo (r + 6) and, drawn outside it for the keyboard, its focus ring, the ring's keyline included (utils/selectedStroke)
+      const reach = NODE_RADIUS.selected + 6 + ringReachPx(ACTIVE_STROKE_PX) * unitsPerPx;
+      activeRequests.push({
+        kind: 'selected',
+        id: selectedNode.id,
+        ...monoTextBox(selectedNode.id, textMetrics),
+        anchor: { x: selectedNode.x, y: selectedNode.y, r: reach },
+        towards: -Math.PI / 2,
+        force: true,
+      });
+    }
+    if (labelNode && labelNode.id !== selectedNode?.id) {
+      // the node grown to its hover size and the focus ring drawn at r + 5, as wide as its widest stroke (the keyline)
+      const reach = NODE_RADIUS.hover + 5 + FOCUS_RING_HALF_WIDTH_PX * unitsPerPx;
+      activeRequests.push({
+        kind: 'pointed',
+        id: labelNode.id,
+        ...monoTextBox(labelNode.id, textMetrics),
+        anchor: { x: labelNode.x, y: labelNode.y, r: reach },
+        towards: -Math.PI / 2,
+        force: true,
+      });
+    }
+    if (activeFamily && !familyLabelBoxes.get(activeFamily.gcf_id)) {
+      activeRequests.push({
+        kind: 'family',
+        id: activeFamily.gcf_id,
+        ...monoTextBox(activeFamily.label, textMetrics),
+        anchor: { x: activeFamily.cx, y: activeFamily.cy, r: activeFamily.haloR },
+        towards: activeFamily.labelAngle,
+        force: true,
+      });
+    }
+    const activeBoxes = placeLabels(activeRequests, {
+      bounds: labelBounds,
+      discs: nodeDiscs,
+      boxes: [...familyLabelBoxes.values()].filter((box): box is Rect => box !== null),
+      gap: LABEL_GAP_PX * unitsPerPx,
+      clearance: LABEL_CLEARANCE_PX * unitsPerPx,
+      // an id is as wide as 19 characters (141 px): it may stand up to three lines from its node to find room, the only id label there is
+      reach: ACTIVE_LABEL_REACH,
     });
-  }
-  if (labelNode && labelNode.id !== selectedNode?.id) {
-    // the node grown to its hover size and the focus ring drawn at r + 5, as wide as its widest stroke (the keyline)
-    const reach = NODE_RADIUS.hover + 5 + FOCUS_RING_HALF_WIDTH_PX * unitsPerPx;
-    activeRequests.push({
-      kind: 'pointed',
-      id: labelNode.id,
-      ...monoTextBox(labelNode.id, textMetrics),
-      anchor: { x: labelNode.x, y: labelNode.y, r: reach },
-      towards: -Math.PI / 2,
-      force: true,
-    });
-  }
-  if (activeFamily && !familyLabelBoxes.get(activeFamily.gcf_id)) {
-    activeRequests.push({
-      kind: 'family',
-      id: activeFamily.gcf_id,
-      ...monoTextBox(activeFamily.label, textMetrics),
-      anchor: { x: activeFamily.cx, y: activeFamily.cy, r: activeFamily.haloR },
-      towards: activeFamily.labelAngle,
-      force: true,
-    });
-  }
-  const activeBoxes = placeLabels(activeRequests, {
-    bounds: labelBounds,
-    discs: nodeDiscs,
-    boxes: [...familyLabelBoxes.values()].filter((box): box is Rect => box !== null),
-    gap: LABEL_GAP_PX * unitsPerPx,
-    clearance: LABEL_CLEARANCE_PX * unitsPerPx,
-    // an id is as wide as 19 characters (141 px): it may stand up to three lines from its node to find room, the only id label there is
-    reach: ACTIVE_LABEL_REACH,
-  });
-  const activeBoxOf = (kind: 'selected' | 'pointed' | 'family'): Rect | null => {
-    const at = activeRequests.findIndex((request) => request.kind === kind);
-    return at < 0 ? null : activeBoxes[at];
+    const activeBoxOf = (kind: 'selected' | 'pointed' | 'family'): Rect | null => {
+      const at = activeRequests.findIndex((request) => request.kind === kind);
+      return at < 0 ? null : activeBoxes[at];
+    };
+    return {
+      pxPerUnit: scale,
+      textMetrics,
+      labelBounds,
+      familyLabelBoxes,
+      selectedLabelBox: activeBoxOf('selected'),
+      pointedLabelBox: activeBoxOf('pointed'),
+      activeFamilyBox: activeBoxOf('family'),
+    };
   };
-  const selectedLabelBox = activeBoxOf('selected');
-  const pointedLabelBox = activeBoxOf('pointed');
-  const activeFamilyBox = activeBoxOf('family');
+  const frame = frameAt(pxPerUnit, labelLayout);
+  const { labelBounds, familyLabelBoxes } = frame;
   const centreOf = (box: Rect) => ({ x: (box.x1 + box.x2) / 2, y: (box.y1 + box.y2) / 2 });
   // The families whose circle is in the visible part of the canvas (zoomed in, most of them are off screen and need no label), and
   // those of them that have no room for theirs.
   const familiesInView = visibleClusters.filter((c) => distanceToRect(labelBounds, c.cx, c.cy) < c.haloR);
   const leftOutFamilies = familiesInView.filter((c) => !familyLabelBoxes.get(c.gcf_id));
+  // The reference instance, placed at the reference scale from the same state (T202): drawn only while the export holds it.
+  const referenceFrame = reference.active ? frameAt(REFERENCE_PX_PER_UNIT, layoutLabelsAt(REFERENCE_PX_PER_UNIT)) : null;
 
   // What the page may say about the run: the cutoff only when the run recorded one (BiG-SCAPE's
   // rule is distance < cutoff), the skip reason when it was skipped, else that there is no run.
@@ -702,6 +741,277 @@ export const GcfNetworkGraph: React.FC<{
       : bigscape?.status === 'skipped'
       ? `BiG-SCAPE was skipped for this dataset (${bigscape.reason ?? 'no reason recorded'}), so no BGC has a GCF ID and there is no distance to draw.`
       : 'This dataset carries no BiG-SCAPE run record (it was consolidated with --skip-bigscape, or before FunSuite recorded the run), so no BGC has a GCF ID and there is no distance to draw.';
+
+  // The SVG of the network at one frame (T202): the live figure's (`frame`, its measured scale) in the page, and the reference instance's
+  // (`REFERENCE_PX_PER_UNIT`) in the host the export draws while it reads it. Both are the same JSX from the same state, so the file is the figure
+  // the page shows, laid out at the scale the file is shown at. The reference instance registers no node ref (the live ones are the keyboard's) and
+  // draws no focus ring (a keyboard state of the page, not part of the figure).
+  const renderSvg = (frame: GcfFrame, mode: 'live' | 'reference') => {
+    const live = mode === 'live';
+    const { pxPerUnit, textMetrics, familyLabelBoxes, selectedLabelBox, pointedLabelBox, activeFamilyBox } = frame;
+    // The ring is drawn outside the node. A selected node's is outside its halo, whose stroke is a width in CSS px: the offset is in px
+    // as well, so it follows the figure's scale (T181; at r + 9 it was 3 units, 0.8 px at 390 px, from a halo it then covered).
+    const ringRadiusOf = (node: NetworkNode): number =>
+      selectedNode?.id === node.id ? radiusOf(node) + 6 + ringOffsetPx(ACTIVE_STROKE_PX) / pxPerUnit : radiusOf(node) + 5;
+    return (
+      <svg
+        ref={live ? svgRef : reference.svgRef}
+        width={live ? '100%' : viewBoxW}
+        height={live ? '100%' : viewBoxH}
+        viewBox={`${viewBoxX} ${viewBoxY} ${viewBoxW} ${viewBoxH}`}
+        className={`select-none font-sans overflow-visible${live ? ' w-full h-full' : ''}`}
+        role="group"
+        aria-label={`GCF network: ${filteredNodes.length} BGC node${filteredNodes.length === 1 ? '' : 's'} in ${visibleClusters.length} famil${visibleClusters.length === 1 ? 'y' : 'ies'}`}
+        aria-describedby="gcf-network-keyboard-help"
+      >
+        {/* Background */}
+        <rect x={0} y={0} width={baseWidth} height={baseHeight} fill="transparent" className="fill-slate-50 dark:fill-[#06090e]" />
+
+        {/* GCF Family Boundary Circles (Rendered in background behind nodes and edges) */}
+        <g>
+          {visibleClusters.map((cluster) => {
+            const isClusterActive = activeGcfId === cluster.gcf_id;
+
+            return (
+              <circle
+                key={`cluster_circle_${cluster.gcf_id}`}
+                cx={cluster.cx}
+                cy={cluster.cy}
+                r={cluster.haloR}
+                fill={isClusterActive ? '#06b6d4' : '#8b5cf6'}
+                fillOpacity={isClusterActive ? 0.16 : 0.04}
+                stroke={isClusterActive ? undefined : '#8b5cf6'}
+                strokeWidth={isClusterActive ? ACTIVE_STROKE_PX : 1}
+                vectorEffect={isClusterActive ? 'non-scaling-stroke' : undefined}
+                strokeDasharray={isClusterActive ? 'none' : '4 4'}
+                className={`cursor-pointer transition-all duration-150 pointer-events-auto${isClusterActive ? ' stroke-cyan-700 dark:stroke-cyan-500' : ''}`}
+                onMouseEnter={() => setHoveredGcfId(cluster.gcf_id)}
+                onMouseLeave={() => setHoveredGcfId(null)}
+                aria-hidden="true"
+              />
+            );
+          })}
+        </g>
+
+        {/* Edges: real BiG-SCAPE distances (Rendered in front of family circles). Dashed: the two
+            BGCs carry different GCF IDs. */}
+        <g>
+          {filteredEdges.map((e) => {
+            const src = filteredNodes.find((n) => n.id === e.source);
+            const tgt = filteredNodes.find((n) => n.id === e.target);
+            if (!src || !tgt) return null;
+
+            const isEdgeActive =
+              (activeGcfId !== null && (activeGcfId === e.source_gcf || activeGcfId === e.target_gcf)) ||
+              selectedNode?.id === src.id ||
+              selectedNode?.id === tgt.id;
+
+            return (
+              <line
+                key={`edge_${e.source}_${e.target}`}
+                x1={src.x}
+                y1={src.y}
+                x2={tgt.x}
+                y2={tgt.y}
+                stroke={isEdgeActive ? '#0891b2' : '#64748b'}
+                className={
+                  isEdgeActive
+                    ? 'stroke-cyan-600 dark:stroke-cyan-400'
+                    : 'stroke-slate-500 dark:stroke-slate-400'
+                }
+                strokeWidth={isEdgeActive ? ACTIVE_EDGE_PX : 1.25}
+                vectorEffect={isEdgeActive ? 'non-scaling-stroke' : undefined}
+                strokeDasharray={e.source_gcf === e.target_gcf ? undefined : '5 4'}
+              >
+                <title>
+                  {`${e.source} – ${e.target}: BiG-SCAPE distance ${formatDistance(e.distance)} (bin ${e.bin})`}
+                </title>
+              </line>
+            );
+          })}
+        </g>
+
+        {/* Nodes (Rendered in front of family circles and edges) */}
+        <g>
+          {filteredNodes.map((node) => {
+            const isSelected = selectedNode?.id === node.id;
+            const isFamilyActive = activeGcfId && activeGcfId === node.gcf_id;
+            const classColor = CLASS_COLORS[node.cluster_class] || '#64748b';
+
+            const r = radiusOf(node);
+            // The invisible hit circle: 24 CSS px across at any zoom (12.5 px radius, in drawing units),
+            // never smaller than the drawn node; the drawn circle stays 16 px.
+            const hitRadius = Math.min(48, Math.max(r + 2, 12.5 / pxPerUnit));
+
+            return (
+              <g
+                key={node.id}
+                ref={
+                  live
+                    ? (element) => {
+                        if (element) nodeRefs.current.set(node.id, element);
+                        else nodeRefs.current.delete(node.id);
+                      }
+                    : undefined
+                }
+                role="button"
+                tabIndex={node.id === tabStopId ? 0 : -1}
+                aria-label={`${node.id}, ${node.cluster_class}, ${node.gcf_id} (${node.family_size} member${node.family_size > 1 ? 's' : ''})`}
+                aria-expanded={isSelected}
+                aria-controls={isSelected ? 'gcf-node-details' : undefined}
+                onClick={(e) => openDetails(node, e.currentTarget, false)}
+                onKeyDown={(e) => handleNodeKeyDown(e, node)}
+                onFocus={(e) => {
+                  setFocusedNode(node);
+                  setRovingId(node.id);
+                  setRingNodeId(e.currentTarget.matches(':focus-visible') ? node.id : null);
+                }}
+                onBlur={() => {
+                  setFocusedNode(null);
+                  setRingNodeId((id) => (id === node.id ? null : id));
+                }}
+                onMouseEnter={() => setHoveredNode(node)}
+                onMouseLeave={() => setHoveredNode(null)}
+                className="cursor-pointer svg-own-focus-ring"
+              >
+                {/* Hit target (T125): transparent, so the node stays 16 px and its target 24 px */}
+                <circle cx={node.x} cy={node.y} r={hitRadius} fill="transparent" />
+
+                {/* Active Family Glow */}
+                {isFamilyActive && !isSelected && (
+                  <circle
+                    cx={node.x}
+                    cy={node.y}
+                    r={r + 4}
+                    fill="#06b6d4"
+                    fillOpacity={0.2}
+                    strokeWidth={ACTIVE_STROKE_PX}
+                    vectorEffect="non-scaling-stroke"
+                    className="stroke-cyan-700 dark:stroke-cyan-500"
+                  />
+                )}
+
+                {/* Selected Node Halo (T174). Its ring was a cyan-500 hex attribute: 2.32:1 on the light canvas, and an
+                    attribute has no `dark:` pair. It is the class pair now: cyan-700 on the light canvas (5.12:1), cyan-500
+                    on the dark one (8.2:1). The node is also larger (12 against 8), its id is printed above it and its
+                    details drawer is open. */}
+                {isSelected && (
+                  <circle
+                    cx={node.x}
+                    cy={node.y}
+                    r={r + 6}
+                    fill="#06b6d4"
+                    fillOpacity={0.25}
+                    strokeWidth={ACTIVE_STROKE_PX}
+                    vectorEffect="non-scaling-stroke"
+                    className="stroke-cyan-700 dark:stroke-cyan-500"
+                  />
+                )}
+
+                {/* Base Circle */}
+                <circle
+                  cx={node.x}
+                  cy={node.y}
+                  r={r}
+                  fill={classColor}
+                  stroke={isSelected ? '#ffffff' : '#0f172a'}
+                  strokeWidth={isSelected ? 3 : 1}
+                  className="transition-all duration-150"
+                />
+              </g>
+            );
+          })}
+        </g>
+
+        {/* Permanent GCF Labels across all clusters - Rendered in front of circles, edges, and nodes. Each text is 12.33 CSS px
+            high at any scale (`fontSize` and the halo are `svgTextMetrics(pxPerUnit)`, T187) and sits in the box
+            `utils/labelPlacement` gave its family; a family with no room for one has no text here (see the note under the
+            graph) unless it is the one the person points at. */}
+        <g className="select-none pointer-events-none" aria-hidden="true">
+          {visibleClusters.map((cluster) => {
+            const isClusterActive = activeGcfId === cluster.gcf_id;
+            const box = familyLabelBoxes.get(cluster.gcf_id) ?? (isClusterActive ? activeFamilyBox : null);
+            if (!box) return null;
+            const at = centreOf(box);
+
+            return (
+              <text
+                key={`cluster_label_${cluster.gcf_id}`}
+                x={at.x}
+                y={at.y}
+                textAnchor="middle"
+                dominantBaseline="central"
+                fontSize={textMetrics.fontSize}
+                fontWeight="800"
+                fontFamily="'JetBrains Mono', Menlo, monospace"
+                fill="#0e7490"
+                stroke="white"
+                strokeWidth={textMetrics.halo}
+                strokeLinejoin="round"
+                paintOrder="stroke fill"
+                className={
+                  isClusterActive
+                    ? 'fill-cyan-800 dark:fill-cyan-300 stroke-white dark:stroke-slate-950 drop-shadow-md'
+                    : 'fill-cyan-700 dark:fill-cyan-300 stroke-white dark:stroke-slate-950 drop-shadow-sm'
+                }
+              >
+                {cluster.gcf_id}
+              </text>
+            );
+          })}
+        </g>
+
+        {/* Active BGC ID Labels - Strictly rendered on hover or selection of a node, in front of the nodes and the family labels,
+            outside the node's halo and focus ring (T187); only the focus ring layer below is drawn after them (T199) */}
+        <g className="select-none pointer-events-none" aria-hidden="true">
+          {selectedNode && selectedLabelBox && (
+            <text
+              x={centreOf(selectedLabelBox).x}
+              y={centreOf(selectedLabelBox).y}
+              textAnchor="middle"
+              dominantBaseline="central"
+              fontSize={textMetrics.fontSize}
+              fontWeight="800"
+              fill="#0e7490"
+              stroke="white"
+              strokeWidth={textMetrics.halo}
+              strokeLinejoin="round"
+              paintOrder="stroke fill"
+              className="dark:fill-cyan-300 dark:stroke-slate-950 drop-shadow-md"
+              fontFamily="'JetBrains Mono', Menlo, monospace"
+            >
+              {selectedNode.id}
+            </text>
+          )}
+          {labelNode && labelNode.id !== selectedNode?.id && pointedLabelBox && (
+            <text
+              x={centreOf(pointedLabelBox).x}
+              y={centreOf(pointedLabelBox).y}
+              textAnchor="middle"
+              dominantBaseline="central"
+              fontSize={textMetrics.fontSize}
+              fontWeight="800"
+              fill="#0e7490"
+              stroke="white"
+              strokeWidth={textMetrics.halo}
+              strokeLinejoin="round"
+              paintOrder="stroke fill"
+              className="dark:fill-cyan-300 dark:stroke-slate-950 drop-shadow-md"
+              fontFamily="'JetBrains Mono', Menlo, monospace"
+            >
+              {labelNode.id}
+            </text>
+          )}
+        </g>
+
+        {/* Keyboard focus ring of a node (T199): the last layer of the figure, after the nodes, the labels and the active labels, so
+            nothing drawn later covers it (the ring was inside the node's own <g> and every later node, with the 2 px stroke of its
+            family glow, painted over the part of it that it reached). Two-tone, both themes (components/common/SvgFocusRing). A
+            selected node's is drawn outside its halo (`ringRadiusOf`, T181). The ring draws only for a keyboard focus (`ringNodeId`). */}
+        {live && ringNode && <SvgFocusRing visible cx={ringNode.x} cy={ringNode.y} r={ringRadiusOf(ringNode)} />}
+      </svg>
+    );
+  };
 
   return (
     <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-sm dark:shadow-xl backdrop-blur-md space-y-4">
@@ -803,6 +1113,7 @@ export const GcfNetworkGraph: React.FC<{
           {/* Publication Export Button */}
           <ExportButton
             targetRef={svgRef}
+            referenceFrame={reference.control}
             filename={`gcf_network_${report.sample_id}`}
             size="sm"
             title={`Gene Cluster Family (GCF) Network • ${report.sample_id}`}
@@ -898,258 +1209,7 @@ export const GcfNetworkGraph: React.FC<{
           </span>
         </div>
 
-        <svg
-          ref={svgRef}
-          width="100%"
-          height="100%"
-          viewBox={`${viewBoxX} ${viewBoxY} ${viewBoxW} ${viewBoxH}`}
-          className="select-none font-sans overflow-visible w-full h-full"
-          role="group"
-          aria-label={`GCF network: ${filteredNodes.length} BGC node${filteredNodes.length === 1 ? '' : 's'} in ${visibleClusters.length} famil${visibleClusters.length === 1 ? 'y' : 'ies'}`}
-          aria-describedby="gcf-network-keyboard-help"
-        >
-          {/* Background */}
-          <rect x={0} y={0} width={baseWidth} height={baseHeight} fill="transparent" className="fill-slate-50 dark:fill-[#06090e]" />
-
-          {/* GCF Family Boundary Circles (Rendered in background behind nodes and edges) */}
-          <g>
-            {visibleClusters.map((cluster) => {
-              const isClusterActive = activeGcfId === cluster.gcf_id;
-
-              return (
-                <circle
-                  key={`cluster_circle_${cluster.gcf_id}`}
-                  cx={cluster.cx}
-                  cy={cluster.cy}
-                  r={cluster.haloR}
-                  fill={isClusterActive ? '#06b6d4' : '#8b5cf6'}
-                  fillOpacity={isClusterActive ? 0.16 : 0.04}
-                  stroke={isClusterActive ? undefined : '#8b5cf6'}
-                  strokeWidth={isClusterActive ? ACTIVE_STROKE_PX : 1}
-                  vectorEffect={isClusterActive ? 'non-scaling-stroke' : undefined}
-                  strokeDasharray={isClusterActive ? 'none' : '4 4'}
-                  className={`cursor-pointer transition-all duration-150 pointer-events-auto${isClusterActive ? ' stroke-cyan-700 dark:stroke-cyan-500' : ''}`}
-                  onMouseEnter={() => setHoveredGcfId(cluster.gcf_id)}
-                  onMouseLeave={() => setHoveredGcfId(null)}
-                  aria-hidden="true"
-                />
-              );
-            })}
-          </g>
-
-          {/* Edges: real BiG-SCAPE distances (Rendered in front of family circles). Dashed: the two
-              BGCs carry different GCF IDs. */}
-          <g>
-            {filteredEdges.map((e) => {
-              const src = filteredNodes.find((n) => n.id === e.source);
-              const tgt = filteredNodes.find((n) => n.id === e.target);
-              if (!src || !tgt) return null;
-
-              const isEdgeActive =
-                (activeGcfId !== null && (activeGcfId === e.source_gcf || activeGcfId === e.target_gcf)) ||
-                selectedNode?.id === src.id ||
-                selectedNode?.id === tgt.id;
-
-              return (
-                <line
-                  key={`edge_${e.source}_${e.target}`}
-                  x1={src.x}
-                  y1={src.y}
-                  x2={tgt.x}
-                  y2={tgt.y}
-                  stroke={isEdgeActive ? '#0891b2' : '#64748b'}
-                  className={
-                    isEdgeActive
-                      ? 'stroke-cyan-600 dark:stroke-cyan-400'
-                      : 'stroke-slate-500 dark:stroke-slate-400'
-                  }
-                  strokeWidth={isEdgeActive ? ACTIVE_EDGE_PX : 1.25}
-                  vectorEffect={isEdgeActive ? 'non-scaling-stroke' : undefined}
-                  strokeDasharray={e.source_gcf === e.target_gcf ? undefined : '5 4'}
-                >
-                  <title>
-                    {`${e.source} – ${e.target}: BiG-SCAPE distance ${formatDistance(e.distance)} (bin ${e.bin})`}
-                  </title>
-                </line>
-              );
-            })}
-          </g>
-
-          {/* Nodes (Rendered in front of family circles and edges) */}
-          <g>
-            {filteredNodes.map((node) => {
-              const isSelected = selectedNode?.id === node.id;
-              const isFamilyActive = activeGcfId && activeGcfId === node.gcf_id;
-              const classColor = CLASS_COLORS[node.cluster_class] || '#64748b';
-
-              const r = radiusOf(node);
-              // The invisible hit circle: 24 CSS px across at any zoom (12.5 px radius, in drawing units),
-              // never smaller than the drawn node; the drawn circle stays 16 px.
-              const hitRadius = Math.min(48, Math.max(r + 2, 12.5 / pxPerUnit));
-
-              return (
-                <g
-                  key={node.id}
-                  ref={(element) => {
-                    if (element) nodeRefs.current.set(node.id, element);
-                    else nodeRefs.current.delete(node.id);
-                  }}
-                  role="button"
-                  tabIndex={node.id === tabStopId ? 0 : -1}
-                  aria-label={`${node.id}, ${node.cluster_class}, ${node.gcf_id} (${node.family_size} member${node.family_size > 1 ? 's' : ''})`}
-                  aria-expanded={isSelected}
-                  aria-controls={isSelected ? 'gcf-node-details' : undefined}
-                  onClick={(e) => openDetails(node, e.currentTarget, false)}
-                  onKeyDown={(e) => handleNodeKeyDown(e, node)}
-                  onFocus={(e) => {
-                    setFocusedNode(node);
-                    setRovingId(node.id);
-                    setRingNodeId(e.currentTarget.matches(':focus-visible') ? node.id : null);
-                  }}
-                  onBlur={() => {
-                    setFocusedNode(null);
-                    setRingNodeId((id) => (id === node.id ? null : id));
-                  }}
-                  onMouseEnter={() => setHoveredNode(node)}
-                  onMouseLeave={() => setHoveredNode(null)}
-                  className="cursor-pointer svg-own-focus-ring"
-                >
-                  {/* Hit target (T125): transparent, so the node stays 16 px and its target 24 px */}
-                  <circle cx={node.x} cy={node.y} r={hitRadius} fill="transparent" />
-
-                  {/* Active Family Glow */}
-                  {isFamilyActive && !isSelected && (
-                    <circle
-                      cx={node.x}
-                      cy={node.y}
-                      r={r + 4}
-                      fill="#06b6d4"
-                      fillOpacity={0.2}
-                      strokeWidth={ACTIVE_STROKE_PX}
-                      vectorEffect="non-scaling-stroke"
-                      className="stroke-cyan-700 dark:stroke-cyan-500"
-                    />
-                  )}
-
-                  {/* Selected Node Halo (T174). Its ring was a cyan-500 hex attribute: 2.32:1 on the light canvas, and an
-                      attribute has no `dark:` pair. It is the class pair now: cyan-700 on the light canvas (5.12:1), cyan-500
-                      on the dark one (8.2:1). The node is also larger (12 against 8), its id is printed above it and its
-                      details drawer is open. */}
-                  {isSelected && (
-                    <circle
-                      cx={node.x}
-                      cy={node.y}
-                      r={r + 6}
-                      fill="#06b6d4"
-                      fillOpacity={0.25}
-                      strokeWidth={ACTIVE_STROKE_PX}
-                      vectorEffect="non-scaling-stroke"
-                      className="stroke-cyan-700 dark:stroke-cyan-500"
-                    />
-                  )}
-
-                  {/* Base Circle */}
-                  <circle
-                    cx={node.x}
-                    cy={node.y}
-                    r={r}
-                    fill={classColor}
-                    stroke={isSelected ? '#ffffff' : '#0f172a'}
-                    strokeWidth={isSelected ? 3 : 1}
-                    className="transition-all duration-150"
-                  />
-                </g>
-              );
-            })}
-          </g>
-
-          {/* Permanent GCF Labels across all clusters - Rendered in front of circles, edges, and nodes. Each text is 12.33 CSS px
-              high at any scale (`fontSize` and the halo are `svgTextMetrics(pxPerUnit)`, T187) and sits in the box
-              `utils/labelPlacement` gave its family; a family with no room for one has no text here (see the note under the
-              graph) unless it is the one the person points at. */}
-          <g className="select-none pointer-events-none" aria-hidden="true">
-            {visibleClusters.map((cluster) => {
-              const isClusterActive = activeGcfId === cluster.gcf_id;
-              const box = familyLabelBoxes.get(cluster.gcf_id) ?? (isClusterActive ? activeFamilyBox : null);
-              if (!box) return null;
-              const at = centreOf(box);
-
-              return (
-                <text
-                  key={`cluster_label_${cluster.gcf_id}`}
-                  x={at.x}
-                  y={at.y}
-                  textAnchor="middle"
-                  dominantBaseline="central"
-                  fontSize={textMetrics.fontSize}
-                  fontWeight="800"
-                  fontFamily="'JetBrains Mono', Menlo, monospace"
-                  fill="#0e7490"
-                  stroke="white"
-                  strokeWidth={textMetrics.halo}
-                  strokeLinejoin="round"
-                  paintOrder="stroke fill"
-                  className={
-                    isClusterActive
-                      ? 'fill-cyan-800 dark:fill-cyan-300 stroke-white dark:stroke-slate-950 drop-shadow-md'
-                      : 'fill-cyan-700 dark:fill-cyan-300 stroke-white dark:stroke-slate-950 drop-shadow-sm'
-                  }
-                >
-                  {cluster.gcf_id}
-                </text>
-              );
-            })}
-          </g>
-
-          {/* Active BGC ID Labels - Strictly rendered on hover or selection of a node, in front of the nodes and the family labels,
-              outside the node's halo and focus ring (T187); only the focus ring layer below is drawn after them (T199) */}
-          <g className="select-none pointer-events-none" aria-hidden="true">
-            {selectedNode && selectedLabelBox && (
-              <text
-                x={centreOf(selectedLabelBox).x}
-                y={centreOf(selectedLabelBox).y}
-                textAnchor="middle"
-                dominantBaseline="central"
-                fontSize={textMetrics.fontSize}
-                fontWeight="800"
-                fill="#0e7490"
-                stroke="white"
-                strokeWidth={textMetrics.halo}
-                strokeLinejoin="round"
-                paintOrder="stroke fill"
-                className="dark:fill-cyan-300 dark:stroke-slate-950 drop-shadow-md"
-                fontFamily="'JetBrains Mono', Menlo, monospace"
-              >
-                {selectedNode.id}
-              </text>
-            )}
-            {labelNode && labelNode.id !== selectedNode?.id && pointedLabelBox && (
-              <text
-                x={centreOf(pointedLabelBox).x}
-                y={centreOf(pointedLabelBox).y}
-                textAnchor="middle"
-                dominantBaseline="central"
-                fontSize={textMetrics.fontSize}
-                fontWeight="800"
-                fill="#0e7490"
-                stroke="white"
-                strokeWidth={textMetrics.halo}
-                strokeLinejoin="round"
-                paintOrder="stroke fill"
-                className="dark:fill-cyan-300 dark:stroke-slate-950 drop-shadow-md"
-                fontFamily="'JetBrains Mono', Menlo, monospace"
-              >
-                {labelNode.id}
-              </text>
-            )}
-          </g>
-
-          {/* Keyboard focus ring of a node (T199): the last layer of the figure, after the nodes, the labels and the active labels, so
-              nothing drawn later covers it (the ring was inside the node's own <g> and every later node, with the 2 px stroke of its
-              family glow, painted over the part of it that it reached). Two-tone, both themes (components/common/SvgFocusRing). A
-              selected node's is drawn outside its halo (`ringRadiusOf`, T181). The ring draws only for a keyboard focus (`ringNodeId`). */}
-          {ringNode && <SvgFocusRing visible cx={ringNode.x} cy={ringNode.y} r={ringRadiusOf(ringNode)} />}
-        </svg>
+        {renderSvg(frame, 'live')}
 
         {/* Selected Node Details Drawer */}
         {selectedNode && (
@@ -1498,6 +1558,9 @@ export const GcfNetworkGraph: React.FC<{
           </div>
         </div>
       </div>
+
+      {/* The reference instance of the figure, while the export reads it (T202): off screen, never in a frame */}
+      <ReferenceHost active={reference.active}>{referenceFrame && renderSvg(referenceFrame, 'reference')}</ReferenceHost>
     </div>
   );
 };

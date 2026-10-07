@@ -27,6 +27,13 @@ export const SCATTER_ASPECT = 280 / 500;
 /** The shortest canvas, in CSS px: the base's height at 1024 px, the narrowest card whose plot (height minus the margins, about 135 px) was still readable. */
 export const SCATTER_MIN_HEIGHT = 190;
 
+/**
+ * The canvas width the EXPORT draws (T202, `utils/exportFrame`): the 500 x 280 viewBox the scatter always had (`scatterCanvasFor(500)` is
+ * exactly that: 500 x 280 is on the layout grid), whatever the window the export is taken from. The live canvas is the card's width, up
+ * to `SCATTER_MAX_WIDTH`; the file does not follow it.
+ */
+export const SCATTER_REFERENCE_WIDTH = 500;
+
 /** Browsers lay a box out on a grid of 1/64 CSS px and round its height down to it: a height attribute off the grid is shorter on screen than in the viewBox. */
 export const LAYOUT_UNIT_PX = 1 / 64;
 

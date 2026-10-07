@@ -1,9 +1,16 @@
 import React, { useState } from 'react';
 import { Download, Check, Sparkles, Loader } from 'lucide-react';
 import { exportSvg, exportPng, LegendItem, FigureExportOptions } from '../../utils/exportUtils';
+import type { ReferenceFrameControl } from './ReferenceFrame';
 
 interface ExportButtonProps {
   targetRef: React.RefObject<SVGSVGElement | null>;
+  /**
+   * A figure that follows the screen (its texts or its canvas are sized from the window: the GCF network, the genomic track, the chemical-space
+   * scatter) gives the button the control of its reference instance (`useReferenceFrame`, T202): the file is then drawn from THAT SVG, at the
+   * figure's reference frame (`utils/exportFrame`), and is the same from every window. `targetRef`, the live SVG, is not read then.
+   */
+  referenceFrame?: ReferenceFrameControl;
   filename?: string;
   className?: string;
   size?: 'sm' | 'md';
@@ -22,6 +29,7 @@ export const ExportButton: React.FC<ExportButtonProps> = ({
   subtitle,
   metadata,
   legend,
+  referenceFrame,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [exporting, setExporting] = useState<'svg' | 'png' | null>(null);
@@ -36,12 +44,29 @@ export const ExportButton: React.FC<ExportButtonProps> = ({
     filename,
   });
 
+  // Runs `use` on the SVG to export, in one synchronous task: the figure's reference instance while `use` runs when it has one (mounted by
+  // `enter()`, removed by `release()` in a `finally`, so a failed export leaves nothing behind), else the live figure. `use` must have read
+  // everything it needs of the SVG when it returns: `exportPng` builds the whole sheet before it returns its promise (the rasterisation
+  // that follows works on the sheet's text), which is why the reference instance is gone before the image has loaded.
+  const withFigure = <T,>(use: (svg: SVGSVGElement) => T): T => {
+    if (!referenceFrame) {
+      if (!targetRef.current) throw new Error('There is no figure to export.');
+      return use(targetRef.current);
+    }
+    const svg = referenceFrame.enter();
+    try {
+      return use(svg);
+    } finally {
+      referenceFrame.release();
+    }
+  };
+
   const handleExportSvg = async () => {
-    if (!targetRef.current || exporting) return;
+    if ((!referenceFrame && !targetRef.current) || exporting) return;
     setExporting('svg');
     setExportError(null);
     try {
-      exportSvg(targetRef.current, `${filename}.svg`, getExportOptions());
+      withFigure((svg) => exportSvg(svg, `${filename}.svg`, getExportOptions()));
       setLastExported('svg');
       setTimeout(() => {
         setLastExported(null);
@@ -56,11 +81,11 @@ export const ExportButton: React.FC<ExportButtonProps> = ({
   };
 
   const handleExportPng = async () => {
-    if (!targetRef.current || exporting) return;
+    if ((!referenceFrame && !targetRef.current) || exporting) return;
     setExporting('png');
     setExportError(null);
     try {
-      await exportPng(targetRef.current, `${filename}_300dpi.png`, getExportOptions(), 4);
+      await withFigure((svg) => exportPng(svg, `${filename}_300dpi.png`, getExportOptions(), 4));
       setLastExported('png');
       setTimeout(() => {
         setLastExported(null);

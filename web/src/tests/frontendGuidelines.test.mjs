@@ -2654,6 +2654,19 @@ describe('A compact header on a phone, accessible names that hold the visible wo
     }
     return code.slice(found.index + found.fullTag.length);
   };
+  // A scroller whose child is `{renderPlot(frame, 'live')}` holds what that inner render function of the same file draws (the scatter, T202:
+  // its `<svg>` is drawn by one function for the live figure and the export's reference instance): the scan reads the function's source
+  // too, as `scanStrips` follows the navbar's `renderNavButton`.
+  const withRenderedParts = (code, body) => {
+    let text = body;
+    for (const call of body.matchAll(/\{(render[A-Z]\w*)\(/g)) {
+      const start = code.indexOf(`  const ${call[1]} = (`);
+      if (start < 0) continue;
+      const end = code.indexOf('\n  };\n', start);
+      text += code.slice(start, end < 0 ? undefined : end);
+    }
+    return text;
+  };
   const scrollers = () => {
     const found = [];
     for (const file of tsxFiles) {
@@ -2666,7 +2679,7 @@ describe('A compact header on a phone, accessible names that hold the visible wo
             line: code.slice(0, el.index).split('\n').length,
             tag,
             attributes: el.attributes,
-            body: subtree(code, tag, el),
+            body: withRenderedParts(code, subtree(code, tag, el)),
           });
         }
       }
@@ -2961,7 +2974,7 @@ describe('The focus indicator has room at the bottom edge of the viewport and in
     const points = scatter.indexOf('validPoints.map((b)');
     const layer = scatter.indexOf('<SvgFocusRing visible cx={focusRing.cx} cy={focusRing.cy} r={focusRing.r} />');
     assert.ok(points >= 0 && layer > points && layer < scatter.indexOf('</svg>'), 'the ring is drawn after every point');
-    assert.match(scatter, /\{focusRing && <SvgFocusRing visible /);
+    assert.match(scatter, /\{live && focusRing && <SvgFocusRing visible /, 'the reference instance of the export (T202) draws no ring: it is a keyboard state of the page');
     // the ring component draws that layer without waiting for a `group` focus, and stays the two-tone ring everywhere else
     assert.match(ring, /visible \? 'pointer-events-none' : 'pointer-events-none opacity-0 group-focus-visible:opacity-100'/);
     assert.match(ring, /visible = false/);
@@ -3403,7 +3416,7 @@ describe('Anchor-only evidence, tool scores and the GCF network are labelled and
     assert.match(network, /const pxPerUnit = useSvgPxPerUnit\(svgRef, \[hasDrawing, isLoading, zoomLevel\]\);/, 'the pixel scale is measured (utils/useSvgPxPerUnit), not assumed');
     assert.match(read('utils', 'useSvgPxPerUnit.ts'), /getScreenCTM\(\)\?\.a/);
     assert.match(read('utils', 'useSvgPxPerUnit.ts'), /new ResizeObserver\(measure\)/);
-    assert.match(network, /\{ringNode && <SvgFocusRing visible cx=\{ringNode\.x\} cy=\{ringNode\.y\} r=\{ringRadiusOf\(ringNode\)\} \/>\}/, 'the ring of the focused node is one layer, after the nodes (T199)');
+    assert.match(network, /\{live && ringNode && <SvgFocusRing visible cx=\{ringNode\.x\} cy=\{ringNode\.y\} r=\{ringRadiusOf\(ringNode\)\} \/>\}/, 'the ring of the focused node is one layer, after the nodes (T199), and the reference instance of the export draws none (T202)');
     // A focused node shows what a hovered one shows.
     assert.match(network, /focusedNode\?\.id === node\.id/);
     assert.match(network, /focusedNode\?\.gcf_id/);
@@ -3662,9 +3675,11 @@ describe('Anchor-only evidence, tool scores and the GCF network are labelled and
     }
     // (1) The names own the left of Track 3: the data area starts right of the longest name, the marks are cut there and at
     // the canvas edge, and the default view leaves that room on the left so nothing is cut in it.
-    assert.match(track, /const toolDataMinX = toolDataStart\(uniqueTools, \{ nameX: TOOL_NAME_X, charWidth: textMetrics\.charWidth, gap: TOOL_NAME_BAR_GAP \}\);/);
-    assert.match(track, /const leftBufferBpValue = leftBufferBp\(clusterSpan, bufferBp, toolDataMinX, canvasWidth\);/);
-    assert.match(track, /const totalStart = Math\.max\(0, clusterStart - leftBufferBpValue\);/);
+    // (T202: one function gives the default view of a canvas, for the live canvas and for the export's reference one)
+    assert.match(track, /const dataMinX = toolDataStart\(uniqueTools, \{ nameX: TOOL_NAME_X, charWidth: text\.charWidth, gap: TOOL_NAME_BAR_GAP \}\);/);
+    assert.match(track, /const leftBufferBpValue = leftBufferBp\(clusterSpan, bufferBp, dataMinX, width\);/);
+    assert.match(track, /return \{ toolDataMinX: dataMinX, start: Math\.max\(0, clusterStart - leftBufferBpValue\), end: clusterEnd \+ bufferBp \};/);
+    assert.match(track, /const defaultView = defaultViewAt\(canvasWidth, textMetrics\);\s*const totalStart = defaultView\.start;\s*const totalEnd = defaultView\.end;/);
     assert.match(track, /dataMinX=\{toolDataMinX\}/);
     assert.match(track, /clipId=\{toolClipId\}/);
     assert.match(track, /const clipSuffix = useId\(\)\.replace\(/, 'the clip path id is unique to the canvas');
@@ -3744,7 +3759,8 @@ describe('Anchor-only evidence, tool scores and the GCF network are labelled and
     assert.match(css, /--fs-xs:\s+calc\(12px \+ 1pt\);/, 'a different text-xs size needs a different TRACK_TEXT_PX');
 
     // (2) One clip path for the canvas, beside the Track 3 data area's, in the one <defs> the export copies.
-    assert.match(track, /const canvasClipId = `track12-canvas-\$\{clipSuffix\}`;/);
+    assert.match(track, /const canvasClipId = `track12-canvas-\$\{idSuffix\}`;/);
+    assert.match(track, /const idSuffix = live \? clipSuffix : REFERENCE_CLIP_SUFFIX;/, 'the live ids are useId\'s, the reference instance\'s a fixed one (the file is the same each time)');
     assert.strictEqual((track.match(/^\s*<defs>/gm) ?? []).length, 1, 'one <defs> element, a direct child of the svg');
     const defs = track.slice(track.indexOf('<defs>'), track.indexOf('</defs>'));
     assert.match(defs, /<clipPath id=\{toolClipId\}>/);
@@ -7698,9 +7714,9 @@ describe('The keyboard focus ring of a genomic-track gene is a layer after every
     }
     // the layer: after the map of the arrows, in the same clip group (T178's clip still cuts it), before the locus tags
     const mapAt = source.search(/\{bgc\.genes\.map\(\(gene\) => \(\s*<GeneArrow/);
-    const layerAt = source.search(/\{ringGene && \(\s*<GeneFocusRing\b/);
+    const layerAt = source.search(/\{live && ringGene && \(\s*<GeneFocusRing\b/);
     const tagsAt = source.indexOf('Track 1 Locus Tag Labels');
-    if (mapAt < 0 || layerAt < 0 || tagsAt < 0) found.push('the ring layer ({ringGene && <GeneFocusRing .../>}) is not found beside the arrows');
+    if (mapAt < 0 || layerAt < 0 || tagsAt < 0) found.push('the ring layer ({live && ringGene && <GeneFocusRing .../>}) is not found beside the arrows');
     else {
       if (layerAt < mapAt) found.push('the ring layer is drawn before the arrows: every arrow covers it');
       const clip = source.slice(mapAt, layerAt);
@@ -7727,17 +7743,19 @@ describe('The keyboard focus ring of a genomic-track gene is a layer after every
     // the layer is gone, or the ring is not the layer's `visible` one
     only(mutated('return <SvgFocusRing visible d={ringPath} />;', 'return null;'), 'GeneFocusRing draws');
     only(mutated('return <SvgFocusRing visible d={ringPath} />;', 'return <SvgFocusRing d={ringPath} />;'), 'GeneFocusRing draws');
-    only(mutated('{ringGene && (', '{false && ('), 'ring layer ({ringGene');
+    only(mutated('{live && ringGene && (', '{false && ('), 'ring layer ({live && ringGene');
+    // the reference instance of the export (T202) draws no ring: the layer is guarded by `live`
+    only(mutated('{live && ringGene && (', '{ringGene && ('), 'ring layer ({live && ringGene');
     // the ring is back inside the gene's <g>, the way it was before
     only(mutated('      </g>\n    );\n  }\n);\nGeneArrow.displayName', '        <SvgFocusRing d={pathData} />\n      </g>\n    );\n  }\n);\nGeneArrow.displayName'), 'draws no ring of its own');
     only(mutated('className="cursor-pointer svg-own-focus-ring"', 'className="group cursor-pointer svg-own-focus-ring"'), 'no `group`');
     only(mutated('className="cursor-pointer svg-own-focus-ring"', 'className="cursor-pointer"'), 'keeps `svg-own-focus-ring`');
     // the layer comes first, or leaves the clip group, or goes without the selection
-    const layer = track.slice(track.search(/\{ringGene && \(\s*<GeneFocusRing\b/), track.indexOf('          </g>\n\n          {/* Track 1 Locus Tag Labels'));
-    assert.ok(layer.startsWith('{ringGene && (') && layer.endsWith(')}\n'), `the layer block is found (${JSON.stringify(layer.slice(0, 40))} ... ${JSON.stringify(layer.slice(-12))})`);
+    const layer = track.slice(track.search(/\{live && ringGene && \(\s*<GeneFocusRing\b/), track.indexOf('        </g>\n\n        {/* Track 1 Locus Tag Labels'));
+    assert.ok(layer.startsWith('{live && ringGene && (') && layer.endsWith(')}\n'), `the layer block is found (${JSON.stringify(layer.slice(0, 40))} ... ${JSON.stringify(layer.slice(-12))})`);
     const mapStart = track.search(/\{bgc\.genes\.map\(\(gene\) => \(\s*<GeneArrow/);
     only(ringLayerFindings(track.replace(layer, '').slice(0, mapStart) + layer + track.replace(layer, '').slice(mapStart)), 'before the arrows');
-    only(ringLayerFindings(track.replace(layer, '').replace('          </g>\n\n          {/* Track 1 Locus Tag Labels', `          </g>\n          ${layer}\n          {/* Track 1 Locus Tag Labels`)), 'clip group');
+    only(ringLayerFindings(track.replace(layer, '').replace('        </g>\n\n        {/* Track 1 Locus Tag Labels', `        </g>\n        ${layer}\n        {/* Track 1 Locus Tag Labels`)), 'clip group');
     only(mutated('isSelected={selectedGene?.locus_tag === ringGene.locus_tag}', 'isSelected={false}'), 'selection');
     // the state: set for a mouse focus too, cleared by any blur, never by the key or the BGC change
     only(mutated("setFocusRingTag(element.matches(':focus-visible') ? gene.locus_tag : null);", 'setFocusRingTag(gene.locus_tag);'), 'only a keyboard focus');
@@ -7848,11 +7866,11 @@ describe('The keyboard focus ring of a genomic-track gene is a layer after every
     // the GCF node's ring back inside the node's <g> (where it was before T199) is found; the layer ring the source has is not listed
     const gcfFile = 'components/network/GcfNetworkGraph.tsx';
     assert.deepStrictEqual(scanCoverableRings(sources).filter((f) => f.file === gcfFile), [], 'the GCF node\'s ring is a layer ring');
-    const gcfBack = scanCoverableRings(mutated(gcfFile, '                    className="transition-all duration-150"\n                  />\n                </g>\n              );', '                    className="transition-all duration-150"\n                  />\n                  <SvgFocusRing cx={node.x} cy={node.y} r={ringRadiusOf(node)} />\n                </g>\n              );')).filter((f) => f.file === gcfFile);
+    const gcfBack = scanCoverableRings(mutated(gcfFile, '                  className="transition-all duration-150"\n                />\n              </g>\n            );', '                  className="transition-all duration-150"\n                />\n                <SvgFocusRing cx={node.x} cy={node.y} r={ringRadiusOf(node)} />\n              </g>\n            );')).filter((f) => f.file === gcfFile);
     assert.strictEqual(gcfBack.length, 1);
     assert.match(gcfBack[0].why, /ring inside the callback of a \.map\(\)/);
     // a new ring in a mapped shape of a file that is not listed is caught
-    const extra = scanCoverableRings(mutated('components/discovery/ChemicalSpaceScatter.tsx', '{focusRing && <SvgFocusRing visible', '{validPoints.map((b) => <SvgFocusRing key={b.consolidated_id} cx={1} cy={1} r={1} />)}{focusRing && <SvgFocusRing visible'));
+    const extra = scanCoverableRings(mutated('components/discovery/ChemicalSpaceScatter.tsx', '{live && focusRing && <SvgFocusRing visible', '{validPoints.map((b) => <SvgFocusRing key={b.consolidated_id} cx={1} cy={1} r={1} />)}{live && focusRing && <SvgFocusRing visible'));
     assert.deepStrictEqual(extra.filter((f) => f.file === 'components/discovery/ChemicalSpaceScatter.tsx').length, 1);
   });
 });
@@ -7908,9 +7926,9 @@ describe('The keyboard focus ring of a GCF network node is the last layer of the
     const nodesAt = source.indexOf('{/* Nodes (Rendered in front of family circles and edges) */}');
     const familyLabelsAt = source.indexOf('Permanent GCF Labels across all clusters');
     const activeLabelsAt = source.indexOf('Active BGC ID Labels');
-    const layerAt = source.search(/\{ringNode && <SvgFocusRing visible cx=\{ringNode\.x\} cy=\{ringNode\.y\} r=\{ringRadiusOf\(ringNode\)\} \/>\}/);
+    const layerAt = source.search(/\{live && ringNode && <SvgFocusRing visible cx=\{ringNode\.x\} cy=\{ringNode\.y\} r=\{ringRadiusOf\(ringNode\)\} \/>\}/);
     const svgEnd = source.indexOf('</svg>', activeLabelsAt);
-    if (nodesAt < 0 || familyLabelsAt < 0 || activeLabelsAt < 0 || layerAt < 0 || svgEnd < 0) found.push('the ring layer ({ringNode && <SvgFocusRing visible .../>}) is not found beside the nodes and the labels');
+    if (nodesAt < 0 || familyLabelsAt < 0 || activeLabelsAt < 0 || layerAt < 0 || svgEnd < 0) found.push('the ring layer ({live && ringNode && <SvgFocusRing visible .../>}) is not found beside the nodes and the labels');
     else {
       if (!(nodesAt < familyLabelsAt && familyLabelsAt < activeLabelsAt)) found.push('the nodes come before the family labels and the active labels');
       if (layerAt < nodesAt) found.push('the ring layer is drawn before the nodes: every node covers it');
@@ -7936,20 +7954,22 @@ describe('The keyboard focus ring of a GCF network node is the last layer of the
     };
     const only = (findings, text) => assert.ok(findings.length === 1 && findings[0].includes(text), `expected one finding about "${text}", got ${JSON.stringify(findings)}`);
     // the ring back inside the node's <g>, with the `group` the CSS ring reads
-    only(mutated('                    className="transition-all duration-150"\n                  />\n                </g>\n              );', '                    className="transition-all duration-150"\n                  />\n                  <SvgFocusRing cx={node.x} cy={node.y} r={ringRadiusOf(node)} />\n                </g>\n              );'), 'draws no ring of its own');
+    only(mutated('                  className="transition-all duration-150"\n                />\n              </g>\n            );', '                  className="transition-all duration-150"\n                />\n                <SvgFocusRing cx={node.x} cy={node.y} r={ringRadiusOf(node)} />\n              </g>\n            );'), 'draws no ring of its own');
     only(mutated('className="cursor-pointer svg-own-focus-ring"', 'className="group cursor-pointer svg-own-focus-ring"'), 'no `group`');
     only(mutated('className="cursor-pointer svg-own-focus-ring"', 'className="cursor-pointer"'), 'keeps `svg-own-focus-ring`');
     // the layer: absent, not `visible`, before the nodes, before the labels, or inside another group
-    const layer = '{ringNode && <SvgFocusRing visible cx={ringNode.x} cy={ringNode.y} r={ringRadiusOf(ringNode)} />}';
+    const layer = '{live && ringNode && <SvgFocusRing visible cx={ringNode.x} cy={ringNode.y} r={ringRadiusOf(ringNode)} />}';
     const without = gcf.replace(layer, '');
-    only(mutated(layer, '{false && <SvgFocusRing visible cx={ringNode.x} cy={ringNode.y} r={ringRadiusOf(ringNode)} />}'), 'ring layer ({ringNode');
-    only(mutated(layer, '{ringNode && <SvgFocusRing cx={ringNode.x} cy={ringNode.y} r={ringRadiusOf(ringNode)} />}'), 'ring layer ({ringNode');
+    only(mutated(layer, '{false && <SvgFocusRing visible cx={ringNode.x} cy={ringNode.y} r={ringRadiusOf(ringNode)} />}'), 'ring layer ({live && ringNode');
+    only(mutated(layer, '{live && ringNode && <SvgFocusRing cx={ringNode.x} cy={ringNode.y} r={ringRadiusOf(ringNode)} />}'), 'ring layer ({live && ringNode');
+    // the reference instance of the export (T202) draws no ring: it is a keyboard state of the page
+    only(mutated(layer, '{ringNode && <SvgFocusRing visible cx={ringNode.x} cy={ringNode.y} r={ringRadiusOf(ringNode)} />}'), 'ring layer ({live && ringNode');
     // a layer put anywhere else breaks more than one of the layer's rules (it is no longer the last child), so these are looked for, not counted
     const has = (findings, text) => assert.ok(findings.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(findings)}`);
-    has(gcfRingFindings(without.replace('          {/* Nodes (Rendered in front of family circles and edges) */}', `          ${layer}\n          {/* Nodes (Rendered in front of family circles and edges) */}`)), 'before the nodes');
-    has(gcfRingFindings(without.replace('          {/* Permanent GCF Labels across all clusters', `          ${layer}\n          {/* Permanent GCF Labels across all clusters`)), 'before the labels');
-    has(gcfRingFindings(without.replace('          {/* Active BGC ID Labels', `          ${layer}\n          {/* Active BGC ID Labels`)), 'before the labels');
-    has(gcfRingFindings(without.replace('          </g>\n\n          {/* Keyboard focus ring of a node (T199)', `          <g>${layer}</g>\n\n          {/* Keyboard focus ring of a node (T199)`)), 'direct child');
+    has(gcfRingFindings(without.replace('        {/* Nodes (Rendered in front of family circles and edges) */}', `        ${layer}\n        {/* Nodes (Rendered in front of family circles and edges) */}`)), 'before the nodes');
+    has(gcfRingFindings(without.replace('        {/* Permanent GCF Labels across all clusters', `        ${layer}\n        {/* Permanent GCF Labels across all clusters`)), 'before the labels');
+    has(gcfRingFindings(without.replace('        {/* Active BGC ID Labels', `        ${layer}\n        {/* Active BGC ID Labels`)), 'before the labels');
+    has(gcfRingFindings(without.replace('        </g>\n\n        {/* Keyboard focus ring of a node (T199)', `        <g>${layer}</g>\n\n        {/* Keyboard focus ring of a node (T199)`)), 'direct child');
     assert.deepStrictEqual(gcfRingFindings(gcf), [], 'the unmutated source has none');
     // the state: set for a mouse focus too, cleared by any blur, not set by a key, not cleared by a removal, not read from the radius helper
     only(mutated("setRingNodeId(e.currentTarget.matches(':focus-visible') ? node.id : null);", 'setRingNodeId(node.id);'), 'only a keyboard focus');
@@ -8009,7 +8029,8 @@ describe('The text of a figure that is scaled to its container is drawn at 12.33
       const initializerText = (opening, name) => attribute(opening, name)?.initializer?.getText(sf) ?? null;
       const isScaled = (svg) => {
         if (!attribute(svg, 'viewBox')) return false;
-        if (/^["']100%["']$/.test(initializerText(svg, 'width') ?? '')) return true;
+        // `width="100%"`, or (T202) `width={live ? '100%' : canvasWidth}`: the live figure's `<svg>` is scaled to its box, the export's reference instance is not
+        if (/["']100%["']/.test(initializerText(svg, 'width') ?? '')) return true;
         return /(?:^|[\s"'`{])(?:w-full|max-w-full)(?=[\s"'`}])/.test(initializerText(svg, 'className') ?? '');
       };
       if (!svgs.some(isScaled)) continue;
@@ -8124,16 +8145,16 @@ describe('The text of a figure that is scaled to its container is drawn at 12.33
     const only = (findings, text) => assert.ok(findings.length === 1 && findings[0].includes(text), `expected one finding about "${text}", got ${JSON.stringify(findings)}`);
     assert.deepStrictEqual(scanScaledSvgText([{ file: networkFile, code: network }]).problems, []);
     // the three texts of the network, each put back the way the base build drew it
-    const label = '                  fontSize={textMetrics.fontSize}\n                  fontWeight="800"';
-    only(mutated(label, '                  fontSize="12.33"\n                  fontWeight="800"'), 'fontSize is "12.33"');
-    only(mutated(label, '                  fontSize={12.33}\n                  fontWeight="800"'), 'fontSize is {12.33}');
-    only(mutated(label, '                  fontSize={FONT_SIZE}\n                  fontWeight="800"'), 'fontSize is {FONT_SIZE}');
-    only(mutated('strokeWidth={textMetrics.halo}\n                  strokeLinejoin', 'strokeWidth={3}\n                  strokeLinejoin'), 'strokeWidth is {3}');
-    const idLabel = '                fontSize={textMetrics.fontSize}\n                fontWeight="800"';
+    const label = '                fontSize={textMetrics.fontSize}\n                fontWeight="800"';
+    only(mutated(label, '                fontSize="12.33"\n                fontWeight="800"'), 'fontSize is "12.33"');
+    only(mutated(label, '                fontSize={12.33}\n                fontWeight="800"'), 'fontSize is {12.33}');
+    only(mutated(label, '                fontSize={FONT_SIZE}\n                fontWeight="800"'), 'fontSize is {FONT_SIZE}');
+    only(mutated('strokeWidth={textMetrics.halo}\n                strokeLinejoin', 'strokeWidth={3}\n                strokeLinejoin'), 'strokeWidth is {3}');
+    const idLabel = '              fontSize={textMetrics.fontSize}\n              fontWeight="800"';
     assert.ok(network.split(idLabel).length === 3, 'the two id labels share this shape');
-    only(mutated(idLabel, '                fontSize="12.33"\n                fontWeight="800"'), 'fontSize is "12.33"');
+    only(mutated(idLabel, '              fontSize="12.33"\n              fontWeight="800"'), 'fontSize is "12.33"');
     // the metrics are never computed, or the scale never measured
-    assert.ok(mutated('const metrics = svgTextMetrics(pxPerUnit);', 'const metrics = { fontSize: 12.33, charWidth: 7.4, lineHeight: 14.8, halo: 3, unitsPerPx: 1 };').some((w) => w.includes('never calls svgTextMetrics')));
+    assert.ok(mutated('const metrics = svgTextMetrics(scale);', 'const metrics = { fontSize: 12.33, charWidth: 7.4, lineHeight: 14.8, halo: 3, unitsPerPx: 1 };').some((w) => w.includes('never calls svgTextMetrics')));
     assert.ok(mutated('useSvgPxPerUnit(svgRef, [hasDrawing, isLoading, zoomLevel])', 'pxPerUnitFromSomewhere(svgRef)').some((w) => w.includes('never measures its scale')));
   });
 
@@ -8151,10 +8172,11 @@ describe('The text of a figure that is scaled to its container is drawn at 12.33
     only(mutated('fontSize={metrics.fontSize}\n              className="fill-slate-600 dark:fill-slate-400 font-mono"', 'fontSize={metrics.fontSize}\n              className="fill-slate-600 dark:fill-slate-400 font-mono text-xs"'), 'class text-xs');
     only(mutated('className="fill-slate-700 dark:fill-slate-300 font-bold uppercase tracking-wider"', 'className="fill-slate-700 dark:fill-slate-300 font-bold text-sm uppercase tracking-wider"'), 'class text-sm');
     // a title without a size at all, or sized by a prop that is not a property of the metrics
-    only(mutated('              fontSize={textMetrics.fontSize}\n              className="fill-purple-700 dark:fill-purple-300 font-bold uppercase tracking-wider"', '              className="fill-purple-700 dark:fill-purple-300 font-bold uppercase tracking-wider"'), 'fontSize is missing');
-    only(mutated('fontSize={textMetrics.fontSize}\n              className="fill-cyan-700 dark:fill-cyan-400 font-bold uppercase tracking-wider"', 'fontSize={TRACK_TEXT_PX}\n              className="fill-cyan-700 dark:fill-cyan-400 font-bold uppercase tracking-wider"'), 'fontSize is {TRACK_TEXT_PX}');
+    only(mutated('            fontSize={textMetrics.fontSize}\n            className="fill-purple-700 dark:fill-purple-300 font-bold uppercase tracking-wider"', '            className="fill-purple-700 dark:fill-purple-300 font-bold uppercase tracking-wider"'), 'fontSize is missing');
+    only(mutated('fontSize={textMetrics.fontSize}\n            className="fill-cyan-700 dark:fill-cyan-400 font-bold uppercase tracking-wider"', 'fontSize={TRACK_TEXT_PX}\n            className="fill-cyan-700 dark:fill-cyan-400 font-bold uppercase tracking-wider"'), 'fontSize is {TRACK_TEXT_PX}');
     // the metrics are never computed, or the scale never measured
-    assert.ok(mutated('const textMetrics = useMemo(() => svgTextMetrics(pxPerUnit, TRACK_TEXT_PX), [pxPerUnit]);\n  const tagMetrics = useMemo(() => svgTextMetrics(pxPerUnit), [pxPerUnit]);', 'const textMetrics = { fontSize: 13.33, charWidth: 8, lineHeight: 16, halo: 3, unitsPerPx: 1 };\n  const tagMetrics = textMetrics;').some((w) => w.includes('never calls svgTextMetrics')));
+    // (T202: the reference instance of the export builds its metrics too, so the mutant takes every call away, the live memos and the reference ones)
+    assert.ok(scanScaledSvgText([{ file: trackFile, code: track.replaceAll('svgTextMetrics(', 'fixedMetrics(') }]).problems.some((p) => p.why.includes('never calls svgTextMetrics')));
     assert.ok(mutated('useSvgPxPerUnit(svgRef, [canvasWidth])', 'pxPerUnitFromSomewhere(svgRef)').some((w) => w.includes('never measures its scale')));
   });
 
@@ -8174,9 +8196,9 @@ describe('The text of a figure that is scaled to its container is drawn at 12.33
     only(mutated('className="fill-slate-500 dark:fill-slate-400 font-mono select-none"', 'className="fill-slate-500 dark:fill-slate-400 font-mono select-none text-xs"'), 'class text-xs');
     only(mutated('className="font-semibold fill-slate-600 dark:fill-slate-400 select-none"', 'className="font-semibold fill-slate-600 dark:fill-slate-400 select-none text-[11px]"'), 'class text-[11px]');
     // a title with no size at all
-    only(mutated('              fontSize={titleMetrics.fontSize}\n              className="font-semibold fill-slate-600 dark:fill-slate-400 select-none"', '              className="font-semibold fill-slate-600 dark:fill-slate-400 select-none"'), 'fontSize is missing');
+    only(mutated('            fontSize={titleMetrics.fontSize}\n            className="font-semibold fill-slate-600 dark:fill-slate-400 select-none"', '            className="font-semibold fill-slate-600 dark:fill-slate-400 select-none"'), 'fontSize is missing');
     // the metrics are never computed, or the scale never measured
-    assert.ok(mutated('const tickMetrics = useMemo(() => svgTextMetrics(pxPerUnit), [pxPerUnit]);\n  const titleMetrics = useMemo(() => svgTextMetrics(pxPerUnit, TITLE_PX), [pxPerUnit]);', 'const tickMetrics = { fontSize: 12.33, charWidth: 7.4, lineHeight: 14.8, halo: 3, unitsPerPx: 1 };\n  const titleMetrics = { ...tickMetrics, fontSize: 14.33 };').some((w) => w.includes('never calls svgTextMetrics')));
+    assert.ok(scanScaledSvgText([{ file: scatterFile, code: scatter.replaceAll('svgTextMetrics(', 'fixedMetrics(') }]).problems.some((p) => p.why.includes('never calls svgTextMetrics')));
     assert.ok(mutated('useSvgPxPerUnit(svgRef, [hasPlot, canvas.width, canvas.height])', 'pxPerUnitFromSomewhere(svgRef)').some((w) => w.includes('never measures its scale')));
   });
 
@@ -8188,7 +8210,7 @@ describe('The text of a figure that is scaled to its container is drawn at 12.33
     assert.match(scatter, /const canvas = scatterCanvasFor\(svgBoxWidth\);/);
     assert.match(scatter, /const pxPerUnit = useSvgPxPerUnit\(svgRef, \[hasPlot, canvas\.width, canvas\.height\]\);/);
     assert.match(scatter, /height=\{canvas\.height\}\s+viewBox=\{`0 0 \$\{canvas\.width\} \$\{canvas\.height\}`\}/, 'the height attribute is the viewBox\'s: the box\'s width is what fills it');
-    assert.match(scatter, /className="w-full max-w-lg overflow-visible"/, 'the box is still the card\'s width up to 512 px');
+    assert.match(scatter, /className=\{live \? 'w-full max-w-lg overflow-visible' : 'overflow-visible'\}/, 'the live box is still the card\'s width up to 512 px (the export\'s reference instance is drawn at its own width, T202)');
     // the hooks are above the early return of the empty state (rules of hooks), the geometry below it
     const early = scatter.indexOf('if (!hasPlot) {');
     for (const hook of ['useElementWidth(svgRef', 'useSvgPxPerUnit(svgRef', 'svgTextMetrics(pxPerUnit']) {
@@ -8197,8 +8219,10 @@ describe('The text of a figure that is scaled to its container is drawn at 12.33
     assert.ok(scatter.indexOf('scatterPlotArea(') > early, 'the plot area is computed once there is a plot');
     // the base's fixed 500 x 280 canvas, its padding and its hand-placed offsets are gone: the margins and the texts come from the helper
     assert.doesNotMatch(scatter, /const width = 500|const height = 280|\bpadding\b|height - 5\b|-height \/ 2|y=\{14\}|padding\.left - 8|\+ 16\b/, 'the base build\'s margins and offsets, in drawing units, are gone');
-    assert.match(scatter, /const plot = scatterPlotArea\(canvas, tickMetrics, titleMetrics, POINT_RING_REACH\);/);
-    assert.match(scatter, /const texts = placeScatterTexts\(\s*canvas,\s*plot,\s*tickMetrics,\s*titleMetrics,/);
+    // (T202: one function places the plot for a canvas and a pair of text sizes, the live figure's and the export's reference one)
+    assert.match(scatter, /const area = scatterPlotArea\(cvs, tick, title, POINT_RING_REACH\);/);
+    assert.match(scatter, /texts: placeScatterTexts\(\s*cvs,\s*area,\s*tick,\s*title,/);
+    assert.match(scatter, /const frame = frameAt\(canvas, tickMetrics, titleMetrics\);/);
     assert.match(scatter, /\{texts\.xTicks\.map\(/);
     assert.match(scatter, /\{texts\.xTitle && \(/);
     assert.match(scatter, /\{texts\.yTicks\.map\(/);
@@ -8232,9 +8256,10 @@ describe('The text of a figure that is scaled to its container is drawn at 12.33
   it('places the network\'s labels with utils/labelPlacement: no hand offset, boxes from the helper, resting labels apart from the active ones', () => {
     assert.doesNotMatch(network, /selectedNode\.y - 18|labelNode\.y - 16|\blabelX\b|\blabelY\b|\bstemX1\b|\blabelWidth\b/, 'the label offsets of the base build (in drawing units, under the node\'s halo) are gone');
     // the resting layout: family labels, from the measured scale, the zoom, the filters and the layout, and from nothing the pointer changes
-    const memo = network.slice(network.indexOf('const labelLayout = useMemo'), network.indexOf('  // A panel opened from the list'));
-    assert.match(memo, /svgTextMetrics\(pxPerUnit\)/);
-    assert.match(memo, /\}, \[pxPerUnit, zoomLevel, filteredNodes, visibleClusters\]\);/, 'the layout depends on the scale, the zoom, the filters and the layout (clusters follow it), never on hover, focus or selection');
+    // (T202: the placement is a function of a scale, `layoutLabelsAt`: the live figure's measured scale, memoised, and the export's reference one)
+    const memo = network.slice(network.indexOf('const layoutLabelsAt = (scale: number)'), network.indexOf('  // A panel opened from the list'));
+    assert.match(memo, /svgTextMetrics\(scale\)/);
+    assert.match(memo, /const labelLayout = useMemo\(\(\) => layoutLabelsAt\(pxPerUnit\), \[pxPerUnit, zoomLevel, filteredNodes, visibleClusters\]\);/, 'the layout depends on the scale, the zoom, the filters and the layout (clusters follow it), never on hover, focus or selection');
     assert.doesNotMatch(memo, /hoveredNode|focusedNode|selectedNode|activeGcfId|force/, 'a resting label is never forced and never follows the pointer: the labels do not move when it does');
     assert.match(memo, /anchor: \{ x: c\.cx, y: c\.cy, r: c\.haloR \}/, 'a family label names the family\'s circle');
     assert.match(memo, /discs: nodeDiscs,\s*soft: halos,/, 'it keeps clear of every node and, if it can be had, of the other families\' circles');
@@ -8303,7 +8328,7 @@ describe("The genomic track's canvas is as wide as its card, so a unit is a CSS 
     need(/const svgBoxWidth = useElementWidth\(svgRef\);\s*const canvasWidth = canvasWidthFor\(svgBoxWidth\);/, 'the canvas is as wide as the SVG\'s box (useElementWidth + canvasWidthFor), up to 980');
     if (/const canvasWidth = 980;|canvasWidth=\{980\}|canvasWidth: 980/.test(code)) found.push('no 980 typed into the canvas: it is as wide as its card');
     need(/const pxPerUnit = useSvgPxPerUnit\(svgRef, \[canvasWidth\]\);/, 'the scale is measured again when the viewBox changes (a ResizeObserver sees the box, not the viewBox)');
-    need(/<svg\s+ref=\{svgRef\}\s+width="100%"\s+height=\{totalSvgHeight\}\s+viewBox=\{`0 0 \$\{canvasWidth\} \$\{totalSvgHeight\}`\}/, 'the SVG is width 100%, as high as its viewBox, and its viewBox is canvasWidth wide (so the height decides the scale: 1)');
+    need(/<svg\s+ref=\{live \? svgRef : reference\.svgRef\}\s+width=\{live \? '100%' : canvasWidth\}\s+height=\{totalSvgHeight\}\s+viewBox=\{`0 0 \$\{canvasWidth\} \$\{totalSvgHeight\}`\}/, 'the SVG is width 100% (the export\'s reference instance canvasWidth px: scale 1), as high as its viewBox, and its viewBox is canvasWidth wide (so the height decides the scale: 1)');
     need(/<MiniMap[\s\S]*?width=\{canvasWidth\}/, 'the minimap is drawn over the same width');
     // (2) the sizes of the texts: two faces, from the measured scale, memoised so the memoised children keep their props
     need(/const textMetrics = useMemo\(\(\) => svgTextMetrics\(pxPerUnit, TRACK_TEXT_PX\), \[pxPerUnit\]\);/, 'the 13.33 px face is svgTextMetrics(pxPerUnit, TRACK_TEXT_PX), memoised');
@@ -8356,7 +8381,7 @@ describe("The genomic track's canvas is as wide as its card, so a unit is a CSS 
     assert.match(layout, /export const TRACK_LINE = 17;/);
     assert.match(layout, /Math\.max\(min, Math\.min\(max, Math\.floor\(boxWidth\)\)\)/, 'rounded DOWN: the drawing then fills the box and its height decides the scale');
     // the SVG's box does not depend on its drawing, so the width read from it cannot feed back
-    assert.match(track, /<svg\s+ref=\{svgRef\}\s+width="100%"/);
+    assert.match(track, /<svg\s+ref=\{live \? svgRef : reference\.svgRef\}\s+width=\{live \? '100%' : canvasWidth\}/);
     // the pixel scale is 1 only because of the pair above: the sizes of the texts still follow what the browser reports
     assert.match(read('utils', 'svgText.ts'), /fontSize: font \* unitsPerPx,/);
   });
@@ -9164,6 +9189,176 @@ describe('A gene whose arrow has no room for its locus tag has none, selected, h
     only(mutate('table', '<span>{selectedGene.locus_tag}</span>', '<span>{selectedGene.gene_name}</span>'), 'gene panel');
     only(mutate('table', '<div className="text-xs text-slate-600 dark:text-slate-400 font-normal">{gene.locus_tag}</div>', ''), 'gene table prints');
     // A tag written a second time, outside the placement, is refused.
-    only(mutate('track', '{gene.locus_tag}\n                </text>', '{gene.locus_tag}\n                </text>\n                <text x={0}>{gene.locus_tag}</text>'), 'one <text>');
+    only(mutate('track', '{gene.locus_tag}\n              </text>', '{gene.locus_tag}\n              </text>\n              <text x={0}>{gene.locus_tag}</text>'), 'one <text>');
+  });
+});
+
+describe('A figure that follows the screen is exported at one reference frame, not at the frame of the window (T202)', () => {
+  // The GCF network (T187: text sized from its measured scale), the genomic track (T197) and the chemical-space scatter (T201: a canvas as wide
+  // as its card) draw their live layout from the window, and their export used to clone it: the network's labels were stamped 15.81 units
+  // from a 1280 px page and 45.51 from a 390 px one, the track was a 314-unit canvas from a phone-width window, the scatter 316 x 190. Each now
+  // draws a SECOND instance of its SVG for the export, off screen and for one synchronous task (`components/common/ReferenceFrame`:
+  // `flushSync` in, `flushSync` out in a `finally`), from the same state at the reference frame of `utils/exportFrame`, and the exporter clones
+  // that. This scan pins the mechanism, what each figure gives the reference instance, and what it must not do (register a ref the live
+  // figure's keyboard owns, draw a focus ring), and it fails a figure that follows the screen and has an ExportButton with no reference frame.
+  const read = (...parts) => fs.readFileSync(path.join(webSrcDir, ...parts), 'utf-8');
+  const sources = () => ({
+    host: read('components', 'common', 'ReferenceFrame.tsx'),
+    button: read('components', 'common', 'ExportButton.tsx'),
+    gcf: read('components', 'network', 'GcfNetworkGraph.tsx'),
+    track: read('components', 'visualizer', 'GenomicTrackCanvas.tsx'),
+    scatter: read('components', 'discovery', 'ChemicalSpaceScatter.tsx'),
+    frame: read('utils', 'exportFrame.ts'),
+  });
+
+  function referenceFindings(files) {
+    const found = [];
+    const need = (code, re, why) => {
+      if (!re.test(code)) found.push(why);
+    };
+    const refuse = (code, re, why) => {
+      if (re.test(code)) found.push(why);
+    };
+    const { host, button, gcf, track, scatter, frame } = files;
+
+    // (1) the mechanism: in and out in one synchronous task, never a silent export of the live figure at the window's scale
+    need(host, /import \{ createPortal, flushSync \} from 'react-dom';/, 'the host is a portal and the instance is mounted with flushSync');
+    need(host, /enter: \(\) => \{\s*flushSync\(\(\) => setActive\(true\)\);\s*const svg = svgRef\.current;\s*if \(!svg\) \{\s*flushSync\(\(\) => setActive\(false\)\);\s*throw new Error\(/, 'enter() mounts the instance synchronously and throws, after unmounting it, when it did not mount (never a silent export of the live figure)');
+    need(host, /release: \(\) => \{\s*flushSync\(\(\) => setActive\(false\)\);\s*\}/, 'release() unmounts it synchronously');
+    need(host, /createPortal\(\s*<div data-export-reference="" aria-hidden="true" ref=\{\(host\) => host\?\.setAttribute\('inert', ''\)\} style=\{HOST_STYLE\}>[\s\S]*?document\.body\s*\)/, 'the host is a body child, aria-hidden and inert');
+    const style = host.match(/const HOST_STYLE: CSSProperties = \{([^}]*)\};/)?.[1] ?? '';
+    need(style, /position: 'fixed',/, 'the host is fixed: out of flow, so it moves nothing in the page');
+    need(style, /left: -100000,/, 'the host is far left of the viewport');
+    need(style, /pointerEvents: 'none',/, 'the host takes no pointer');
+    refuse(style, /visibility|display|opacity|clip|overflow/, 'the host is rendered (not hidden, transparent or clipped): the exporter measures what the figure draws');
+    need(host, /export function useReferenceFrame\(\): ReferenceFrame/, 'the figures use one hook');
+    // (2) the button: the instance is read in a try, released in a finally, for the SVG and the PNG alike
+    need(button, /referenceFrame\?: ReferenceFrameControl;/, 'the button takes the figure\'s reference frame');
+    need(button, /const svg = referenceFrame\.enter\(\);\s*try \{\s*return use\(svg\);\s*\} finally \{\s*referenceFrame\.release\(\);\s*\}/, 'the reference instance is entered, read in a try and released in a finally');
+    need(button, /withFigure\(\(svg\) => exportSvg\(svg, /, 'the SVG export reads the figure through withFigure');
+    need(button, /await withFigure\(\(svg\) => exportPng\(svg, /, 'the PNG export reads the figure through withFigure (the sheet is built before exportPng returns its promise)');
+    refuse(button, /exportSvg\(targetRef\.current|exportPng\(targetRef\.current/, 'no export reads the live figure directly');
+    // (3) the reference frame is a constant, never read from the window
+    need(frame, /export const REFERENCE_PX_PER_UNIT = 1;/, 'the reference scale is one CSS px per unit');
+    // (4) the three figures
+    const figures = [
+      ['the GCF network', gcf, 'renderSvg', /width=\{live \? '100%' : viewBoxW\}\s+height=\{live \? '100%' : viewBoxH\}/, /referenceFrame = reference\.active \? frameAt\(REFERENCE_PX_PER_UNIT, layoutLabelsAt\(REFERENCE_PX_PER_UNIT\)\) : null;/, 'frameAt(REFERENCE_PX_PER_UNIT, layoutLabelsAt(REFERENCE_PX_PER_UNIT))'],
+      ['the genomic track', track, 'renderCanvas', /width=\{live \? '100%' : canvasWidth\}\s+height=\{totalSvgHeight\}/, /frameAt\(TRACK_REFERENCE_WIDTH, REFERENCE_PX_PER_UNIT, referenceText, svgTextMetrics\(REFERENCE_PX_PER_UNIT\), exportedView, \(bp\) =>\s*bpToCanvasX\(exportedView, TRACK_REFERENCE_WIDTH, bp\)/, 'frameAt(TRACK_REFERENCE_WIDTH, REFERENCE_PX_PER_UNIT, ...)'],
+      ['the chemical-space scatter', scatter, 'renderPlot', /width=\{live \? undefined : canvas\.width\}\s+height=\{canvas\.height\}/, /frameAt\(\s*scatterCanvasFor\(SCATTER_REFERENCE_WIDTH\),\s*svgTextMetrics\(REFERENCE_PX_PER_UNIT\),\s*svgTextMetrics\(REFERENCE_PX_PER_UNIT, TITLE_PX\)\s*\)/, 'frameAt(scatterCanvasFor(SCATTER_REFERENCE_WIDTH), svgTextMetrics(REFERENCE_PX_PER_UNIT) ...)'],
+    ];
+    for (const [name, code, render, sized, constants, constantsText] of figures) {
+      // the reference instance is as many px wide as its viewBox is units, so it is drawn at scale exactly 1 wherever it sits
+      need(code, sized, `${name}'s reference instance is as wide in px as its viewBox is in units (scale 1), the live figure's box is the page's`);
+      need(code, /const reference = useReferenceFrame\(\);/, `${name} has a reference frame (useReferenceFrame)`);
+      need(code, /<ExportButton\s+targetRef=\{svgRef\}\s+referenceFrame=\{reference\.control\}/, `${name} gives its ExportButton the control of its reference instance`);
+      need(code, new RegExp(`<ReferenceHost active=\\{reference\\.active\\}>[^\\n]*${render}\\(\\w+(?:\\(\\))?, 'reference'\\)`), `${name} draws its reference instance with ${render}(frame, 'reference') inside <ReferenceHost active={reference.active}>`);
+      need(code, new RegExp(`\\{${render}\\(frame, 'live'\\)\\}`), `${name} draws the live figure with the same ${render}(frame, 'live')`);
+      need(code, new RegExp(`const ${render} = \\(frame: \\w+, mode: 'live' \\| 'reference'\\) => \\{\\s*const live = mode === 'live';`), `${name} has one render function for both modes`);
+      need(code, /ref=\{live \? svgRef : reference\.svgRef\}/, `${name}'s live SVG keeps svgRef (the measured one) and the reference instance has its own`);
+      need(code, constants, `${name}'s reference instance is laid out at ${constantsText}`);
+      need(code, /import \{ REFERENCE_PX_PER_UNIT(?:, referenceView)? \} from '\.\.\/\.\.\/utils\/exportFrame';/, `${name} reads the reference scale from utils/exportFrame`);
+      need(code, /import \{ ReferenceHost, useReferenceFrame \} from '\.\.\/common\/ReferenceFrame';/, `${name} imports the host and the hook`);
+    }
+    need(gcf, /ref=\{\s*live\s*\? \(element\) => \{\s*if \(element\) nodeRefs\.current\.set\(node\.id, element\);\s*else nodeRefs\.current\.delete\(node\.id\);\s*\}\s*: undefined\s*\}/, 'the GCF reference instance registers no node ref: a second registration would replace the live node\'s, and removing it would delete it');
+    need(track, /registerRef=\{live \? registerGeneRef : ignoreGeneRef\}/, 'the track\'s reference instance registers no gene ref (the live arrows\' refs are the keyboard\'s)');
+    need(track, /const ignoreGeneRef = \(\) => undefined;/, 'the no-op ref');
+    need(track, /const REFERENCE_CLIP_SUFFIX = 'export';/, 'the reference instance\'s clip path ids are fixed, so the file is the same each time (useId counts up)');
+    need(track, /const exportedView = referenceView\(viewport, \{ start: standardStart, end: standardEnd \}, \{ start: referenceStandard\.start, end: referenceStandard\.end \}\);/, 'the reference instance draws the page\'s view, the default one as the reference canvas\'s default');
+    need(track, /const referenceStandard = defaultViewAt\(TRACK_REFERENCE_WIDTH, referenceText\);/, 'the reference canvas\'s default view comes from the same function as the live one');
+    need(track, /const captainsInView = contigCaptains\.some\(\(c\) => c\.end >= exportedView\.start && c\.start <= exportedView\.end\);/, 'the export\'s legend is written for the view the export draws (the page\'s default view follows its card: a captain can be in the exported view and out of the page\'s)');
+    refuse(track, /const referenceFrame = \(\): TrackFrame =>[^;]*(?:canvasWidth|pxPerUnit|textMetrics|tagMetrics)\b/, 'the track\'s reference frame reads nothing of the live canvas width, scale or metrics');
+    refuse(gcf, /referenceFrame = reference\.active \? frameAt\((?!REFERENCE_PX_PER_UNIT)/, 'the GCF reference frame is built from the reference scale');
+    // (5) a figure that follows the screen exports at a reference frame: any file with an ExportButton that measures its box or its scale
+    return found;
+  }
+
+  function followsTheScreenFindings(entries) {
+    const found = [];
+    for (const { file, code } of entries) {
+      if (!/<ExportButton\b/.test(code)) continue;
+      const followsScreen = /\buseSvgPxPerUnit\(|\buseElementWidth\(/.test(code);
+      const hasReference = /<ExportButton[^>]*\breferenceFrame=\{/.test(code) || /<ExportButton\s[\s\S]*?referenceFrame=\{reference\.control\}/.test(code);
+      if (followsScreen && !hasReference) found.push(`${file}: it measures its box or its scale and exports its live SVG: give the ExportButton a referenceFrame (the export then does not depend on the window)`);
+    }
+    return found;
+  }
+
+  it('draws the export from a reference instance of each figure that follows the screen, entered and released in one task, at the reference frame', () => {
+    assert.deepStrictEqual(referenceFindings(sources()), []);
+  });
+
+  it('exports every other figure as it always did, and fails a new figure that measures the screen and has no reference frame', () => {
+    const entries = getAllFiles(webSrcDir, ['.tsx'])
+      .filter((file) => !file.includes(`${path.sep}tests${path.sep}`))
+      .map((file) => ({ file: path.relative(webSrcDir, file).split(path.sep).join('/'), code: fs.readFileSync(file, 'utf-8') }));
+    assert.deepStrictEqual(followsTheScreenFindings(entries), []);
+    // the scan meets the three: they measure the screen and have an ExportButton
+    const measuring = entries.filter((e) => /<ExportButton\b/.test(e.code) && /\buseSvgPxPerUnit\(|\buseElementWidth\(/.test(e.code)).map((e) => e.file).sort();
+    assert.deepStrictEqual(measuring, [
+      'components/discovery/ChemicalSpaceScatter.tsx',
+      'components/network/GcfNetworkGraph.tsx',
+      'components/visualizer/GenomicTrackCanvas.tsx',
+    ]);
+    // the six that draw in fixed units have none: their live SVG is what they export
+    const fixed = entries.filter((e) => /<ExportButton\b/.test(e.code) && !measuring.includes(e.file) && e.file !== 'components/common/ExportButton.tsx');
+    assert.ok(fixed.length >= 6, `the figures that export their live SVG (${fixed.map((e) => e.file).join(', ')})`);
+    for (const e of fixed) assert.doesNotMatch(e.code, /referenceFrame/, `${e.file} draws in fixed units: no reference instance`);
+    // a figure that measures its scale and exports it as the window shows it is found
+    assert.strictEqual(followsTheScreenFindings([{ file: 'x.tsx', code: 'const s = useSvgPxPerUnit(ref); const A = () => <ExportButton targetRef={ref} title="x" />;' }]).length, 1);
+    assert.strictEqual(followsTheScreenFindings([{ file: 'x.tsx', code: 'const w = useElementWidth(ref); const A = () => <ExportButton targetRef={ref} />;' }]).length, 1);
+    assert.deepStrictEqual(followsTheScreenFindings([{ file: 'x.tsx', code: 'const s = useSvgPxPerUnit(ref); const A = () => <ExportButton targetRef={ref} referenceFrame={reference.control} />;' }]), []);
+    assert.deepStrictEqual(followsTheScreenFindings([{ file: 'x.tsx', code: 'const A = () => <ExportButton targetRef={ref} />;' }]), [], 'a figure in fixed units');
+    assert.deepStrictEqual(followsTheScreenFindings([{ file: 'x.tsx', code: 'const s = useSvgPxPerUnit(ref); const A = () => <svg />;' }]), [], 'no export');
+  });
+
+  it('fails the mechanism when the instance is not released in a finally, is read by a silent fallback, is visible, or takes the live figure\'s ref or ring (the scan itself)', () => {
+    const files = sources();
+    assert.deepStrictEqual(referenceFindings(files), []);
+    const mutate = (which, from, to) => {
+      assert.ok(files[which].includes(from), `mutation anchor missing in ${which}: ${from}`);
+      return referenceFindings({ ...files, [which]: files[which].replace(from, to) });
+    };
+    const only = (findings, text) => assert.ok(findings.length === 1 && findings[0].includes(text), `expected one finding about "${text}", got ${JSON.stringify(findings)}`);
+    const some = (findings, text) => assert.ok(findings.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(findings)}`);
+    // the host
+    only(mutate('host', 'flushSync(() => setActive(true));\n        const svg', 'setActive(true);\n        const svg'), 'enter() mounts');
+    only(mutate('host', "throw new Error('The figure could not be drawn at its reference scale, so nothing was exported.');", 'return document.createElementNS("http://www.w3.org/2000/svg", "svg") as SVGSVGElement;'), 'throws');
+    only(mutate('host', '      release: () => {\n        flushSync(() => setActive(false));\n      },', '      release: () => {\n        setActive(false);\n      },'), 'release() unmounts');
+    only(mutate('host', "position: 'fixed',", "position: 'absolute',"), 'out of flow');
+    only(mutate('host', 'left: -100000,', 'left: 0,'), 'far left');
+    only(mutate('host', "pointerEvents: 'none',", "pointerEvents: 'none',\n  visibility: 'hidden',"), 'not hidden');
+    only(mutate('host', "pointerEvents: 'none',", "pointerEvents: 'none',\n  opacity: 0,"), 'not hidden');
+    only(mutate('host', 'aria-hidden="true" ', ''), 'aria-hidden and inert');
+    only(mutate('host', "host?.setAttribute('inert', '')", "host?.setAttribute('data-x', '')"), 'aria-hidden and inert');
+    only(mutate('host', '    document.body\n', '    document.getElementById("root")!\n'), 'body child');
+    // the button
+    only(mutate('button', 'try {\n      return use(svg);\n    } finally {\n      referenceFrame.release();\n    }', 'const out = use(svg);\n    referenceFrame.release();\n    return out;'), 'finally');
+    some(mutate('button', 'withFigure((svg) => exportSvg(svg, `${filename}.svg`, getExportOptions()));', 'exportSvg(targetRef.current!, `${filename}.svg`, getExportOptions());'), 'SVG export reads');
+    some(mutate('button', 'await withFigure((svg) => exportPng(svg, `${filename}_300dpi.png`, getExportOptions(), 4));', 'await exportPng(targetRef.current!, `${filename}_300dpi.png`, getExportOptions(), 4);'), 'PNG export reads');
+    only(mutate('button', 'referenceFrame?: ReferenceFrameControl;', 'referenceFrame?: unknown;'), 'takes the figure');
+    // the reference scale
+    only(mutate('frame', 'export const REFERENCE_PX_PER_UNIT = 1;', 'export const REFERENCE_PX_PER_UNIT = 0.78;'), 'one CSS px per unit');
+    // the GCF network
+    only(mutate('gcf', 'const reference = useReferenceFrame();', 'const reference = { active: false, svgRef, control: undefined as never };'), 'has a reference frame');
+    only(mutate('gcf', '            referenceFrame={reference.control}\n', ''), 'gives its ExportButton');
+    only(mutate('gcf', "{referenceFrame && renderSvg(referenceFrame, 'reference')}", '{referenceFrame && renderSvg(frame, \'live\')}'), 'draws its reference instance');
+    only(mutate('gcf', 'ref={live ? svgRef : reference.svgRef}', 'ref={svgRef}'), 'keeps svgRef');
+    some(mutate('gcf', 'frameAt(REFERENCE_PX_PER_UNIT, layoutLabelsAt(REFERENCE_PX_PER_UNIT))', 'frameAt(pxPerUnit, labelLayout)'), 'laid out at');
+    only(mutate('gcf', '                    : undefined\n', '                    : (element) => nodeRefs.current.set(node.id, element as SVGGElement)\n'), 'registers no node ref');
+    // the track
+    only(mutate('track', 'registerRef={live ? registerGeneRef : ignoreGeneRef}', 'registerRef={registerGeneRef}'), 'registers no gene ref');
+    only(mutate('track', "const REFERENCE_CLIP_SUFFIX = 'export';", 'const REFERENCE_CLIP_SUFFIX = clipSuffix;'), 'fixed');
+    only(mutate('track', 'const exportedView = referenceView(viewport, { start: standardStart, end: standardEnd }, { start: referenceStandard.start, end: referenceStandard.end });', 'const exportedView = viewport;'), 'default one as the reference');
+    only(mutate('track', 'const referenceStandard = defaultViewAt(TRACK_REFERENCE_WIDTH, referenceText);', 'const referenceStandard = defaultViewAt(canvasWidth, referenceText);'), 'same function as the live one');
+    some(mutate('track', 'frameAt(TRACK_REFERENCE_WIDTH, REFERENCE_PX_PER_UNIT, referenceText, svgTextMetrics(REFERENCE_PX_PER_UNIT), exportedView,', 'frameAt(canvasWidth, pxPerUnit, textMetrics, tagMetrics, exportedView,'), 'laid out at');
+    some(mutate('track', 'c.end >= exportedView.start && c.start <= exportedView.end);', 'c.end >= viewport.start && c.start <= viewport.end);'), 'legend is written for the view');
+    only(mutate('track', 'width={live ? \'100%\' : canvasWidth}', 'width="100%"'), 'as wide in px');
+    only(mutate('gcf', "width={live ? '100%' : viewBoxW}", 'width="100%"'), 'as wide in px');
+    only(mutate('scatter', 'width={live ? undefined : canvas.width}', 'width={undefined}'), 'as wide in px');
+    // the scatter
+    only(mutate('scatter', '          referenceFrame={reference.control}\n', ''), 'gives its ExportButton');
+    some(mutate('scatter', 'scatterCanvasFor(SCATTER_REFERENCE_WIDTH),', 'canvas,'), 'laid out at');
+    some(mutate('scatter', 'svgTextMetrics(REFERENCE_PX_PER_UNIT),', 'tickMetrics,'), 'laid out at');
+    only(mutate('scatter', "{referenceFrame && renderPlot(referenceFrame, 'reference')}", "{referenceFrame && renderPlot(frame, 'live')}"), 'draws its reference instance');
   });
 });

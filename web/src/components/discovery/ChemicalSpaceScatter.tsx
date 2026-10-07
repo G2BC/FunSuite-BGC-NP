@@ -1,13 +1,17 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { Compass, Info, ArrowUpRight } from 'lucide-react';
 import { ExportButton } from '../common/ExportButton';
+import { ReferenceHost, useReferenceFrame } from '../common/ReferenceFrame';
 import { BioactivityNotComputed } from '../bioactivity/BioactivityNotComputed';
 import { ConsolidatedBGC } from '../../types/bgc';
 import { countPartialStructures } from '../../utils/structureCompleteness';
 import { SvgFocusRing } from '../common/SvgFocusRing';
-import { placeScatterTexts, scatterCanvasFor, scatterPlotArea } from '../../utils/scatterLayout';
+import { REFERENCE_PX_PER_UNIT } from '../../utils/exportFrame';
+import { SCATTER_REFERENCE_WIDTH, placeScatterTexts, scatterCanvasFor, scatterPlotArea } from '../../utils/scatterLayout';
+import type { ScatterPlotArea, ScatterTexts } from '../../utils/scatterLayout';
 import { FOCUS_RING_HALF_WIDTH_PX } from '../../utils/selectedStroke';
 import { svgTextMetrics } from '../../utils/svgText';
+import type { SvgTextMetrics } from '../../utils/svgText';
 import { useElementWidth } from '../../utils/useElementWidth';
 import { useSvgPxPerUnit } from '../../utils/useSvgPxPerUnit';
 
@@ -42,11 +46,27 @@ const TITLE_PX = 14.33;
 const X_TICKS = [0, 200, 400, 600, 800];
 const Y_TICKS = [0, 0.5, 1.0];
 
+/**
+ * Everything the plot draws that depends on the canvas and the scale it is drawn at (T202): the live figure's own (the card's width, its
+ * measured scale) or the reference one the export draws (`SCATTER_REFERENCE_WIDTH`, `REFERENCE_PX_PER_UNIT`).
+ */
+interface ScatterFrame {
+  canvas: { width: number; height: number };
+  tickMetrics: SvgTextMetrics;
+  titleMetrics: SvgTextMetrics;
+  plot: ScatterPlotArea;
+  xScale: (mw: number) => number;
+  yScale: (qed: number) => number;
+  texts: ScatterTexts;
+}
+
 export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
   bgcs,
   onInspectBgc,
 }) => {
   const svgRef = useRef<SVGSVGElement>(null);
+  // The export draws a second instance of the SVG at the reference canvas (T202, utils/exportFrame), off screen, for one synchronous task.
+  const reference = useReferenceFrame();
   // The keyboard focus ring of a point (T173). It is drawn after every point, in a layer of its own: a ring inside the point
   // (or the global outline of its box) was covered by any neighbour drawn later, and BGCs of one family sit on top of each
   // other in this plot (the ring of a focused point read 1.7:1 at a corner behind its neighbour).
@@ -94,35 +114,204 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
     );
   }
 
-  // Plot geometry: the margins hold the texts at the sizes they are drawn in (utils/scatterLayout)
-  const plot = scatterPlotArea(canvas, tickMetrics, titleMetrics, POINT_RING_REACH);
-
   const minMw = 0;
   const maxMw = Math.max(800, ...validPoints.map((b) => b.bioactivity_properties!.molecular_weight!));
   const minQed = 0;
   const maxQed = 1.0;
 
-  const xScale = (mw: number) => plot.left + ((mw - minMw) / (maxMw - minMw)) * (plot.right - plot.left);
-
-  const yScale = (qed: number) => plot.bottom - ((qed - minQed) / (maxQed - minQed)) * (plot.bottom - plot.top);
-
-  // Where each text goes, from the ink up: a tick label that would touch another is left out, a title wider than the canvas too
-  const texts = placeScatterTexts(
-    canvas,
-    plot,
-    tickMetrics,
-    titleMetrics,
-    X_TICKS.map((mw) => ({ label: String(mw), at: xScale(mw) })),
-    Y_TICKS.map((qed) => ({ label: qed.toFixed(1), at: yScale(qed) })),
-  );
-  // What had no room (countable on the SVG: the labels of a regular scale, or a title wider than the card). The points keep their values in
-  // their accessible names and tooltips, so nothing a person needs is only in a text that was left out.
-  const leftOutTexts = texts.xTicksLeftOut + (texts.xTitle ? 0 : 1) + (texts.yTitle ? 0 : 1);
+  // The plot at one canvas and one pair of text sizes: the live figure's (below) and the reference instance's (`referenceFrame`). The margins
+  // hold the texts at the sizes they are drawn in (utils/scatterLayout), and each text goes where it fits, from the ink up.
+  const frameAt = (cvs: { width: number; height: number }, tick: SvgTextMetrics, title: SvgTextMetrics): ScatterFrame => {
+    const area = scatterPlotArea(cvs, tick, title, POINT_RING_REACH);
+    const toX = (mw: number) => area.left + ((mw - minMw) / (maxMw - minMw)) * (area.right - area.left);
+    const toY = (qed: number) => area.bottom - ((qed - minQed) / (maxQed - minQed)) * (area.bottom - area.top);
+    return {
+      canvas: cvs,
+      tickMetrics: tick,
+      titleMetrics: title,
+      plot: area,
+      xScale: toX,
+      yScale: toY,
+      texts: placeScatterTexts(
+        cvs,
+        area,
+        tick,
+        title,
+        X_TICKS.map((mw) => ({ label: String(mw), at: toX(mw) })),
+        Y_TICKS.map((qed) => ({ label: qed.toFixed(1), at: toY(qed) })),
+      ),
+    };
+  };
+  const frame = frameAt(canvas, tickMetrics, titleMetrics);
+  // The reference instance the export reads (T202): the 500 x 280 canvas the scatter always had, texts at 12.33 / 14.33 units, drawn only
+  // while the export holds it.
+  const referenceFrame = reference.active
+    ? frameAt(
+        scatterCanvasFor(SCATTER_REFERENCE_WIDTH),
+        svgTextMetrics(REFERENCE_PX_PER_UNIT),
+        svgTextMetrics(REFERENCE_PX_PER_UNIT, TITLE_PX)
+      )
+    : null;
 
   const exportLegend = Object.entries(PATHWAY_COLORS).map(([label, color]) => ({
     label,
     color,
   }));
+
+  // The SVG of the plot at one frame (T202): the live figure's in the page, the reference instance's in the host the export draws while it
+  // reads it. The same JSX from the same data, so the file is the plot the page shows, at the canvas the file is drawn at. The reference
+  // instance draws no focus ring (a keyboard state of the page, not part of the figure).
+  const renderPlot = (frame: ScatterFrame, mode: 'live' | 'reference') => {
+    const live = mode === 'live';
+    const { canvas, tickMetrics, titleMetrics, plot, xScale, yScale, texts } = frame;
+    // What had no room (countable on the SVG: the labels of a regular scale, or a title wider than the card). The points keep their values in
+    // their accessible names and tooltips, so nothing a person needs is only in a text that was left out.
+    const leftOutTexts = texts.xTicksLeftOut + (texts.xTitle ? 0 : 1) + (texts.yTitle ? 0 : 1);
+    return (
+      <svg
+        ref={live ? svgRef : reference.svgRef}
+        width={live ? undefined : canvas.width}
+        height={canvas.height}
+        viewBox={`0 0 ${canvas.width} ${canvas.height}`}
+        data-left-out-texts={leftOutTexts}
+        className={live ? 'w-full max-w-lg overflow-visible' : 'overflow-visible'}
+      >
+        {/* Grid lines */}
+        {[0.25, 0.5, 0.75, 1.0].map((q) => (
+          <line
+            key={q}
+            x1={plot.left}
+            y1={yScale(q)}
+            x2={plot.right}
+            y2={yScale(q)}
+            stroke="currentColor"
+            strokeDasharray="3 3"
+            strokeWidth="0.75"
+            className="text-slate-200 dark:text-slate-800"
+          />
+        ))}
+
+        {/* Axes */}
+        <line
+          x1={plot.left}
+          y1={plot.bottom}
+          x2={plot.right}
+          y2={plot.bottom}
+          stroke="currentColor"
+          strokeWidth="1.5"
+          className="text-slate-500 dark:text-slate-400"
+        />
+        <line
+          x1={plot.left}
+          y1={plot.top}
+          x2={plot.left}
+          y2={plot.bottom}
+          stroke="currentColor"
+          strokeWidth="1.5"
+          className="text-slate-500 dark:text-slate-400"
+        />
+
+        {/* X Axis Labels (MW) */}
+        {texts.xTicks.map((t) => (
+          <text
+            key={t.label}
+            x={t.x}
+            y={t.y}
+            textAnchor="middle"
+            fontSize={tickMetrics.fontSize}
+            className="fill-slate-500 dark:fill-slate-400 font-mono select-none"
+          >
+            {t.label}
+          </text>
+        ))}
+        {texts.xTitle && (
+          <text
+            x={texts.xTitle.x}
+            y={texts.xTitle.y}
+            textAnchor="middle"
+            fontSize={titleMetrics.fontSize}
+            className="font-semibold fill-slate-600 dark:fill-slate-400 select-none"
+          >
+            Molecular Weight (Da)
+          </text>
+        )}
+
+        {/* Y Axis Labels (QED) */}
+        {texts.yTicks.map((t) => (
+          <text
+            key={t.label}
+            x={t.x}
+            y={t.y}
+            textAnchor="end"
+            fontSize={tickMetrics.fontSize}
+            className="fill-slate-500 dark:fill-slate-400 font-mono select-none"
+          >
+            {t.label}
+          </text>
+        ))}
+        {texts.yTitle && (
+          <text
+            x={-texts.yTitle.y}
+            y={texts.yTitle.x}
+            transform="rotate(-90)"
+            textAnchor="middle"
+            fontSize={titleMetrics.fontSize}
+            className="font-semibold fill-slate-600 dark:fill-slate-400 select-none"
+          >
+            Drug-Likeness (QED)
+          </text>
+        )}
+
+        {/* Data Points */}
+        {validPoints.map((b) => {
+          const mw = b.bioactivity_properties!.molecular_weight!;
+          const qed = b.bioactivity_properties!.qed!;
+          const pathway =
+            b.chemical_classification?.npclassifier_pathway || b.consensus_class || 'Other';
+          const color = PATHWAY_COLORS[pathway] || PATHWAY_COLORS.Other;
+          const cx = xScale(mw);
+          const cy = yScale(qed);
+          // No BGC-MAP score: base size, drawn hollow, never sized as if it had one.
+          const mapScore = b.structure_prediction?.bgc_map_match_score;
+          const hasMapScore = mapScore !== null && mapScore !== undefined;
+          const r = hasMapScore ? 5 + Math.min(5, mapScore * 6) : 5;
+
+          return (
+            <circle
+              key={b.consolidated_id}
+              cx={cx}
+              cy={cy}
+              r={r}
+              fill={color}
+              fillOpacity={hasMapScore ? 0.75 : 0.15}
+              stroke={hasMapScore ? '#ffffff' : color}
+              strokeWidth="1.5"
+              role="button"
+              tabIndex={0}
+              aria-label={`BGC ${b.consolidated_id}: MW ${mw.toFixed(1)} Da, QED ${qed.toFixed(2)}, ${pathway}`}
+              className="svg-own-focus-ring cursor-pointer origin-center [transform-box:fill-box] hover:scale-[1.3] focus-visible:scale-[1.3] transition-transform duration-150 motion-reduce:transition-none"
+              onFocus={(e) =>
+                setFocusRing(e.currentTarget.matches(':focus-visible') ? { cx, cy, r: r * FOCUS_SCALE + 5 } : null)
+              }
+              onBlur={() => setFocusRing(null)}
+              onClick={() => onInspectBgc(b.consolidated_id)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onInspectBgc(b.consolidated_id);
+                }
+              }}
+              onMouseEnter={() => setHoveredPoint({ bgc: b, x: cx, y: cy })}
+              onMouseLeave={() => setHoveredPoint(null)}
+            />
+          );
+        })}
+
+        {/* Keyboard focus ring: three strokes, both themes (components/common/SvgFocusRing), above every point */}
+        {live && focusRing && <SvgFocusRing visible cx={focusRing.cx} cy={focusRing.cy} r={focusRing.r} />}
+      </svg>
+    );
+  };
 
   return (
     <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-sm flex flex-col justify-between h-full relative">
@@ -135,6 +324,7 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
         </div>
         <ExportButton
           targetRef={svgRef}
+          referenceFrame={reference.control}
           filename="chemical_space_scatter"
           title="FunSuite-BGC-NP: Chemical Space Map"
           legend={exportLegend}
@@ -143,147 +333,7 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
 
       {/* SVG Scatter Plot */}
       <div className="py-2 flex items-center justify-center overflow-x-auto">
-        <svg
-          ref={svgRef}
-          height={canvas.height}
-          viewBox={`0 0 ${canvas.width} ${canvas.height}`}
-          data-left-out-texts={leftOutTexts}
-          className="w-full max-w-lg overflow-visible"
-        >
-          {/* Grid lines */}
-          {[0.25, 0.5, 0.75, 1.0].map((q) => (
-            <line
-              key={q}
-              x1={plot.left}
-              y1={yScale(q)}
-              x2={plot.right}
-              y2={yScale(q)}
-              stroke="currentColor"
-              strokeDasharray="3 3"
-              strokeWidth="0.75"
-              className="text-slate-200 dark:text-slate-800"
-            />
-          ))}
-
-          {/* Axes */}
-          <line
-            x1={plot.left}
-            y1={plot.bottom}
-            x2={plot.right}
-            y2={plot.bottom}
-            stroke="currentColor"
-            strokeWidth="1.5"
-            className="text-slate-500 dark:text-slate-400"
-          />
-          <line
-            x1={plot.left}
-            y1={plot.top}
-            x2={plot.left}
-            y2={plot.bottom}
-            stroke="currentColor"
-            strokeWidth="1.5"
-            className="text-slate-500 dark:text-slate-400"
-          />
-
-          {/* X Axis Labels (MW) */}
-          {texts.xTicks.map((t) => (
-            <text
-              key={t.label}
-              x={t.x}
-              y={t.y}
-              textAnchor="middle"
-              fontSize={tickMetrics.fontSize}
-              className="fill-slate-500 dark:fill-slate-400 font-mono select-none"
-            >
-              {t.label}
-            </text>
-          ))}
-          {texts.xTitle && (
-            <text
-              x={texts.xTitle.x}
-              y={texts.xTitle.y}
-              textAnchor="middle"
-              fontSize={titleMetrics.fontSize}
-              className="font-semibold fill-slate-600 dark:fill-slate-400 select-none"
-            >
-              Molecular Weight (Da)
-            </text>
-          )}
-
-          {/* Y Axis Labels (QED) */}
-          {texts.yTicks.map((t) => (
-            <text
-              key={t.label}
-              x={t.x}
-              y={t.y}
-              textAnchor="end"
-              fontSize={tickMetrics.fontSize}
-              className="fill-slate-500 dark:fill-slate-400 font-mono select-none"
-            >
-              {t.label}
-            </text>
-          ))}
-          {texts.yTitle && (
-            <text
-              x={-texts.yTitle.y}
-              y={texts.yTitle.x}
-              transform="rotate(-90)"
-              textAnchor="middle"
-              fontSize={titleMetrics.fontSize}
-              className="font-semibold fill-slate-600 dark:fill-slate-400 select-none"
-            >
-              Drug-Likeness (QED)
-            </text>
-          )}
-
-          {/* Data Points */}
-          {validPoints.map((b) => {
-            const mw = b.bioactivity_properties!.molecular_weight!;
-            const qed = b.bioactivity_properties!.qed!;
-            const pathway =
-              b.chemical_classification?.npclassifier_pathway || b.consensus_class || 'Other';
-            const color = PATHWAY_COLORS[pathway] || PATHWAY_COLORS.Other;
-            const cx = xScale(mw);
-            const cy = yScale(qed);
-            // No BGC-MAP score: base size, drawn hollow, never sized as if it had one.
-            const mapScore = b.structure_prediction?.bgc_map_match_score;
-            const hasMapScore = mapScore !== null && mapScore !== undefined;
-            const r = hasMapScore ? 5 + Math.min(5, mapScore * 6) : 5;
-
-            return (
-              <circle
-                key={b.consolidated_id}
-                cx={cx}
-                cy={cy}
-                r={r}
-                fill={color}
-                fillOpacity={hasMapScore ? 0.75 : 0.15}
-                stroke={hasMapScore ? '#ffffff' : color}
-                strokeWidth="1.5"
-                role="button"
-                tabIndex={0}
-                aria-label={`BGC ${b.consolidated_id}: MW ${mw.toFixed(1)} Da, QED ${qed.toFixed(2)}, ${pathway}`}
-                className="svg-own-focus-ring cursor-pointer origin-center [transform-box:fill-box] hover:scale-[1.3] focus-visible:scale-[1.3] transition-transform duration-150 motion-reduce:transition-none"
-                onFocus={(e) =>
-                  setFocusRing(e.currentTarget.matches(':focus-visible') ? { cx, cy, r: r * FOCUS_SCALE + 5 } : null)
-                }
-                onBlur={() => setFocusRing(null)}
-                onClick={() => onInspectBgc(b.consolidated_id)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    onInspectBgc(b.consolidated_id);
-                  }
-                }}
-                onMouseEnter={() => setHoveredPoint({ bgc: b, x: cx, y: cy })}
-                onMouseLeave={() => setHoveredPoint(null)}
-              />
-            );
-          })}
-
-          {/* Keyboard focus ring: three strokes, both themes (components/common/SvgFocusRing), above every point */}
-          {focusRing && <SvgFocusRing visible cx={focusRing.cx} cy={focusRing.cy} r={focusRing.r} />}
-        </svg>
+        {renderPlot(frame, 'live')}
       </div>
 
       {/* Hover Card Popover */}
@@ -325,6 +375,9 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
           ))}
         </div>
       </div>
+
+      {/* The reference instance of the plot, while the export reads it (T202): off screen, never in a frame */}
+      <ReferenceHost active={reference.active}>{referenceFrame && renderPlot(referenceFrame, 'reference')}</ReferenceHost>
     </div>
   );
 };
