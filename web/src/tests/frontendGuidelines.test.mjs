@@ -3288,11 +3288,13 @@ describe('Anchor-only evidence, tool scores and the GCF network are labelled and
     assert.match(ring, /vectorEffect: 'non-scaling-stroke'/);
     assert.match(ring, /aria-hidden="true"/);
     assert.match(css, /\.svg-own-focus-ring:focus-visible\s*\{\s*outline:\s*none;\s*\}/);
-    // Every focusable SVG shape that uses the ring marks its <g> as the group the ring reads.
-    for (const [name, code] of [['GcfNetworkGraph', network], ['GenomicTrackCanvas', track]]) {
-      assert.match(code, /className="group cursor-pointer svg-own-focus-ring"/, name);
-      assert.match(code, /<SvgFocusRing /, name);
-    }
+    // A focusable SVG shape that draws its ring inside its own <g> marks it as the group the ring reads (the GCF node: something drawn
+    // after it covers part of that ring, card T199); a gene arrow, which a neighbour abuts, draws its ring in a layer after every
+    // arrow (T186): its <g> is no group and its ring is `visible`.
+    assert.match(network, /className="group cursor-pointer svg-own-focus-ring"/, 'GcfNetworkGraph');
+    assert.match(network, /<SvgFocusRing /, 'GcfNetworkGraph');
+    assert.match(track, /className="cursor-pointer svg-own-focus-ring"/, 'GenomicTrackCanvas');
+    assert.match(track, /<SvgFocusRing visible d=\{ringPath\} \/>/, 'GenomicTrackCanvas');
   });
 
   it('moves between nodes with the arrows without wrapping, and Home / End go to the ends', () => {
@@ -3334,7 +3336,8 @@ describe('Anchor-only evidence, tool scores and the GCF network are labelled and
     assert.match(arrow.attributes, /tabIndex=\{tabIndex\}/);
     assert.match(arrow.attributes, /aria-label=\{label\}/);
     assert.match(arrow.attributes, /onFocus=\{\(e\) => onFocusGene\(gene, e\.currentTarget\)\}/);
-    assert.match(arrow.attributes, /onBlur=\{\(\) => onHover\(null\)\}/);
+    assert.match(arrow.attributes, /onBlur=\{\(\) => onBlurGene\(gene\)\}/);
+    assert.match(arrow.attributes, /onKeyDown=\{\(e\) => \{\s*onKeyGene\(gene, e\.currentTarget\);/, 'a key on a mouse-focused gene turns its ring on (T186)');
     // The window handler reads Left / Right as "previous / next BGC" and Space as "reset zoom": a focused
     // gene must stop those keys from reaching it.
     assert.match(arrow.attributes, /GENE_KEYS\.includes\(e\.key\)[\s\S]*e\.stopPropagation\(\)[\s\S]*onNavigate\(gene, e\.key\)/);
@@ -6107,7 +6110,9 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
        * (T181): in the ring's parent element, a shape with such a stroke (not inside another element of the parent). The ring's
        * `d` / `r` must then be a pushed-out copy of the shape, `ringOffsetPx(<the stroke's width>) / pxPerUnit` beyond its edge,
        * not the expression the shape itself is drawn with (an identifier is followed to its `const` declaration in the file): a
-       * ring on the edge covers the outline, whose colour is the ring's neutral stroke. Findings: `{ file, line, token, why }`.
+       * ring on the edge covers the outline, whose colour is the ring's neutral stroke. A `visible` ring is a layer after the shapes
+       * (T173, T186): it has no parent beside the shape it rings, so it is checked against every such shape of the file. Findings:
+       * `{ file, line, token, why }`.
        */
       function scanSelectedFocusRings(code, file = 'x.tsx') {
         const sf = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -6134,7 +6139,8 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
         const visit = (node) => {
           if (ts.isJsxSelfClosingElement(node) && node.tagName.getText(sf) === 'SvgFocusRing') {
             const parent = parentElement(node);
-            const beside = parent ? shapes.filter((shape) => isDirectChild(shape.node, parent)) : [];
+            const isLayer = node.attributes.properties.filter(ts.isJsxAttribute).some((a) => a.name.getText(sf) === 'visible');
+            const beside = isLayer ? shapes : parent ? shapes.filter((shape) => isDirectChild(shape.node, parent)) : [];
             if (beside.length) {
               const attrs = node.attributes.properties.filter(ts.isJsxAttribute);
               const geometry = attrs.find((a) => ['d', 'r'].includes(a.name.getText(sf)));
@@ -6300,8 +6306,8 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
         assert.ok(ratio(toRgb('0f172a'), darkCanvas) < 1.2, 'the old dark-mode outline: 1.12:1 (measured 1.12 from the render)');
         // an unselected gene draws its outline over the canvas in its role colour, 1 unit: the selected one is the neutral colour, in CSS px (T181)
         assert.match(arrow, /strokeWidth=\{isSelected \? SELECTED_GENE_STROKE_PX : 1\}/);
-        // the keyboard ring of a gene (SvgFocusRing) stays: neutral under cyan, drawn after the arrow; of a selected gene it is the arrow pushed outwards (T181)
-        assert.match(code, /<SvgFocusRing d=\{ringPath\} \/>/);
+        // the keyboard ring of a gene (SvgFocusRing) stays: neutral under cyan, drawn after every arrow (T186); of a selected gene it is the arrow pushed outwards (T181)
+        assert.match(code, /<SvgFocusRing visible d=\{ringPath\} \/>/);
       });
 
       it('draws the selected node\'s halo, the family glow and the active family circle with cyan-700 (dark cyan-500) and its legend swatch the same', () => {
@@ -6407,7 +6413,12 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
         assert.match(ringFindings('const A = () => <g><circle r={r + 6} className={isSelected ? "stroke-cyan-700" : ""} /><SvgFocusRing cx={x} cy={y} r={r + 6} /></g>;')[0], /own edge/);
         // a ring beside shapes with no selected-state stroke, or one of another element, is not this scan's
         assert.deepStrictEqual(ringFindings('const A = () => <g><path d={pathData} stroke="#475569" /><SvgFocusRing d={pathData} /></g>;'), []);
-        assert.deepStrictEqual(ringFindings('const A = () => <svg><g><circle className={isSelected ? "stroke-cyan-700" : ""} /></g><SvgFocusRing visible cx={x} cy={y} r={r} /></svg>;'), [], 'a shape inside another element is not a sibling');
+        assert.deepStrictEqual(ringFindings('const A = () => <svg><g><circle className={isSelected ? "stroke-cyan-700" : ""} /></g><SvgFocusRing cx={x} cy={y} r={r} /></svg>;'), [], 'a shape inside another element is not a sibling');
+        // a `visible` ring is a layer after the shapes (T173, T186): it has no sibling, so it is checked against every selected-stroke shape of the file
+        assert.match(ringFindings('const A = () => <svg><g><circle r={r} className={isSelected ? "stroke-cyan-700" : ""} /></g><SvgFocusRing visible cx={x} cy={y} r={r} /></svg>;')[0], /own edge/, 'a layer ring on the shape\'s own radius');
+        assert.match(ringFindings('const A = () => <svg><g><circle r={r} className={isSelected ? "stroke-cyan-700" : ""} /></g><SvgFocusRing visible cx={x} cy={y} r={r + 9} /></svg>;')[0], /ringOffsetPx/, 'a layer ring offset by a typed distance');
+        assert.deepStrictEqual(ringFindings('const A = () => <svg><g><circle r={r} className={isSelected ? "stroke-cyan-700" : ""} /></g><SvgFocusRing visible cx={x} cy={y} r={r + ringOffsetPx(2) / pxPerUnit} /></svg>;'), []);
+        assert.deepStrictEqual(ringFindings('const A = () => <svg><circle r={r} className="cursor-pointer" /><SvgFocusRing visible cx={x} cy={y} r={r} /></svg>;'), [], 'no selected-state stroke in the file: nothing to cover');
         // the real sources, each with the one thing the card is about taken out
         const mutated = (rel, from, to) => {
           const code = read(rel);
@@ -6428,7 +6439,7 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
           assert.strictEqual(found.length, 1, `${label} without its vectorEffect is one finding (${found})`);
         }
         // the rings: back on the shape's edge, or offset in drawing units
-        assert.match(ringFindings(mutated(trk, '<SvgFocusRing d={ringPath} />', '<SvgFocusRing d={pathData} />'), trk)[0], /own edge/);
+        assert.match(ringFindings(mutated(trk, '<SvgFocusRing visible d={ringPath} />', '<SvgFocusRing visible d={pathData} />'), trk)[0], /own edge/);
         assert.match(ringFindings(mutated(trk, 'ringOffsetPx(SELECTED_GENE_STROKE_PX) / pxPerUnit', 'ringOffsetPx(SELECTED_GENE_STROKE_PX)'), trk)[0], /pxPerUnit/);
         assert.match(ringFindings(mutated(trk, 'ringOffsetPx(SELECTED_GENE_STROKE_PX) / pxPerUnit', '2.5 / pxPerUnit'), trk)[0], /ringOffsetPx/);
         assert.match(ringFindings(mutated(gcf, 'r={ringRadius} />', 'r={r + 9} />'), gcf)[0], /ringOffsetPx/);
@@ -6444,9 +6455,10 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
         const place = code.slice(from, code.indexOf('const viewportRef = useRef(viewport);', from));
         assert.match(place, /const rect = \(element\.querySelector\('path'\) \?\? element\)\.getBoundingClientRect\(\);/);
         assert.match(place, /y: rect\.bottom - box\.top/);
-        // the arrow is the first path of the gene's group, before the ring's two
+        // the arrow is the only path of the gene's group: the ring is a layer of its own since T186, so the group's box is the arrow's
         const arrow = code.slice(code.indexOf('const GeneArrow'), code.indexOf('GeneArrow.displayName'));
-        assert.ok(arrow.indexOf('<path') < arrow.indexOf('<SvgFocusRing'), 'the arrow is drawn, and found, before the ring');
+        assert.strictEqual((arrow.match(/<path\b/g) ?? []).length, 1, 'the arrow is the one path of the gene\'s group');
+        assert.doesNotMatch(arrow, /SvgFocusRing/, 'no ring inside the group');
       });
 
       it('draws the selected gene\'s outline as a band of 2 CSS px outside an arrow that keeps all its height, and its ring beyond a clear gap (T181)', () => {
@@ -6479,9 +6491,9 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
         assert.doesNotMatch(ring, /strokeWidth=\{\d/, 'the two widths come from the constants the offset is computed from');
         assert.match(code, /const ringPath = isSelected \? outsetPolygonPath\(points, ringOffsetPx\(SELECTED_GENE_STROKE_PX\) \/ pxPerUnit\) : pathData;/);
         assert.match(code, /const pxPerUnit = useSvgPxPerUnit\(svgRef\);/, 'the scale of the canvas is measured');
-        assert.match(code, /pxPerUnit=\{pxPerUnit\}/, 'and handed to every arrow');
-        // T125's roving tabindex and its own ring stay
-        assert.match(code, /className="group cursor-pointer svg-own-focus-ring"/);
+        assert.match(code, /pxPerUnit=\{pxPerUnit\}/, 'and handed to the ring of the focused gene (T186: the arrows no longer need it)');
+        // T125's roving tabindex stays, and the box outline stays off: the ring is the one indicator (T186: no `group`, the ring is not inside)
+        assert.match(code, /className="cursor-pointer svg-own-focus-ring"/);
       });
 
       it('draws the GCF halo, the active family\'s glow and circle and the active edge with a width in CSS px, and the selected node\'s ring outside its halo (T181)', () => {
@@ -7277,5 +7289,218 @@ describe('A tab or module of a strip that scrolls sideways is brought wholly int
     // a new strip of tabs that scrolls sideways and has neither is caught wherever it is
     const NEW = 'const B = () => <div role="tablist" className="flex gap-2 overflow-x-auto">{tabs.map((t) => <button type="button" role="tab" key={t}>{t}</button>)}</div>;';
     assert.strictEqual(scanStrips(`${page}\n${NEW}`, 'pages/VisualizerPage.tsx').findings.length, 2);
+  });
+});
+
+describe('The keyboard focus ring of a genomic-track gene is a layer after every arrow, so a neighbour cannot cover it (T186)', () => {
+  // WCAG 2.2 SC 2.4.7. An SVG paints in document order. The ring of a gene was drawn inside the gene's own <g>, so every gene
+  // that comes later in `bgc.genes` painted over it: a neighbour that abuts the focused gene took the side of the ring it
+  // touches, and the ring of the SELECTED gene (T181: 8.25 px beyond its arrow) lost more. The scatter's ring went to a layer
+  // of its own after every point in T173; the Track's does now. This scan pins how the canvas draws it, and a second one fails
+  // any ring that is drawn inside a component that is mapped over a list.
+  const ts = createRequire(import.meta.url)('typescript');
+  const read = (...parts) => fs.readFileSync(path.join(webSrcDir, ...parts), 'utf-8');
+  const trackFile = 'components/visualizer/GenomicTrackCanvas.tsx';
+  const track = read(...trackFile.split('/'));
+
+  const between = (source, from, to) => {
+    const start = source.indexOf(from);
+    return start < 0 ? '' : source.slice(start, source.indexOf(to, start + from.length));
+  };
+
+  // ---- the Track's own ring layer -------------------------------------------------------------------------------------------
+
+  function ringLayerFindings(source) {
+    const found = [];
+    const arrow = between(source, 'const GeneArrow', 'GeneArrow.displayName');
+    const group = findOpeningTags(arrow, 'g').find((g) => /role="button"/.test(g.attributes));
+    if (!arrow || !group) return ['the gene arrow component (a <g role="button">) is not found'];
+    if (/SvgFocusRing/.test(arrow)) found.push('a gene arrow draws no ring of its own: every gene drawn after it paints over it (the ring is the layer after the last arrow)');
+    if (/\bgroup\b/.test(group.attributes.replace(/svg-own-focus-ring/g, ''))) found.push('the arrow\'s <g> is no `group`: its ring is not inside it');
+    if (!/\bsvg-own-focus-ring\b/.test(group.attributes)) found.push('the arrow\'s <g> keeps `svg-own-focus-ring` (the box outline is off: the layer ring is the one indicator)');
+    if (!/onBlur=\{\(\) => onBlurGene\(gene\)\}/.test(group.attributes)) found.push('the arrow\'s blur goes to onBlurGene (the hover and the ring go with the focus)');
+    if (!/onKeyDown=\{\(e\) => \{\s*onKeyGene\(gene, e\.currentTarget\);/.test(group.attributes)) {
+      found.push('the arrow\'s first act on a key is onKeyGene: Chrome turns :focus-visible on at the first key after a mouse focus, and the ring follows');
+    }
+    const ring = between(source, 'const GeneFocusRing', '\n};');
+    if (!/const \{ path: pathData, points \} = geneArrowAt\(gene, bpToX, trackY\);/.test(ring) || !/return <SvgFocusRing visible d=\{ringPath\} \/>;/.test(ring)) {
+      found.push('GeneFocusRing draws the ring of the arrow geneArrowAt gives, as a `visible` SvgFocusRing');
+    }
+    if (!/const \{ path: pathData \} = geneArrowAt\(gene, bpToX, trackY\);/.test(arrow)) found.push('the arrow and its ring are drawn from the one shape geneArrowAt gives');
+    if (!/const \[focusRingTag, setFocusRingTag\] = useState<string \| null>\(null\);/.test(source)) found.push('the ring follows a state: the focused gene\'s locus tag');
+    const focus = between(source, 'const handleGeneFocus = useCallback(', '// The hover and the ring of a gene that lost the focus');
+    if (!/setFocusRingTag\(element\.matches\(':focus-visible'\) \? gene\.locus_tag : null\);/.test(focus)) {
+      found.push("only a keyboard focus (element.matches(':focus-visible')) sets the ring: a click focuses the gene too, and draws none");
+    }
+    if (!/const handleGeneBlur = useCallback\(\(gene: GeneFeature\) => \{\s*setHoveredGene\(null\);\s*setFocusRingTag\(\(tag\) => \(tag === gene\.locus_tag \? null : tag\)\);\s*\}, \[\]\);/.test(source)) {
+      found.push('a blur clears the hover and the ring, the ring only when it is that gene\'s (a late blur must not take the next gene\'s ring)');
+    }
+    if (!/const handleGeneKey = useCallback\(\(gene: GeneFeature, element: SVGGElement\) => \{\s*if \(element\.matches\(':focus-visible'\)\) setFocusRingTag\(gene\.locus_tag\);\s*\}, \[\]\);/.test(source)) {
+      found.push('a key on a focused gene sets its ring when the gene matches :focus-visible (the ring a mouse-focused gene gets at its first key)');
+    }
+    if (!/useEffect\(\(\) => \{\s*setFocusRingTag\(null\);\s*\}, \[bgc\.consolidated_id\]\);/.test(source)) {
+      found.push('the ring is cleared when the BGC changes: the next track has no focused gene, and a kept tag would ring a gene that has no focus');
+    }
+    if (!/const ringGene = focusRingTag \? bgc\.genes\.find\(\(gene\) => gene\.locus_tag === focusRingTag\) : undefined;/.test(source)) {
+      found.push('the ringed gene is found at every render, so the ring follows its arrow through a pan or a zoom');
+    }
+    // the layer: after the map of the arrows, in the same clip group (T178's clip still cuts it), before the locus tags
+    const mapAt = source.search(/\{bgc\.genes\.map\(\(gene\) => \(\s*<GeneArrow/);
+    const layerAt = source.search(/\{ringGene && \(\s*<GeneFocusRing\b/);
+    const tagsAt = source.indexOf('Track 1 Locus Tag Labels');
+    if (mapAt < 0 || layerAt < 0 || tagsAt < 0) found.push('the ring layer ({ringGene && <GeneFocusRing .../>}) is not found beside the arrows');
+    else {
+      if (layerAt < mapAt) found.push('the ring layer is drawn before the arrows: every arrow covers it');
+      const clip = source.slice(mapAt, layerAt);
+      if (/<\/g>/.test(clip) || layerAt > tagsAt) found.push('the ring layer is inside the arrows\' own clip group (a ring outside it would not be cut at the canvas edge, T178)');
+      const layer = source.slice(layerAt, tagsAt);
+      if (!/isSelected=\{selectedGene\?\.locus_tag === ringGene\.locus_tag\}\s*pxPerUnit=\{pxPerUnit\}/.test(layer)) found.push('the layer gives the ring the selection and the figure\'s scale (the selected gene\'s ring is pushed outwards, T181)');
+    }
+    for (const prop of ['onBlurGene={handleGeneBlur}', 'onKeyGene={handleGeneKey}']) {
+      if (!source.includes(prop)) found.push(`the arrows get ${prop}`);
+    }
+    return found;
+  }
+
+  it('draws the ring of the focused gene in a layer after the last arrow, from a state a keyboard focus sets and a blur clears', () => {
+    assert.deepStrictEqual(ringLayerFindings(track), []);
+  });
+
+  it('fails a canvas whose ring goes back inside the arrow, comes first, loses its keyboard-only rule or is not cleared (the scan itself)', () => {
+    const mutated = (from, to) => {
+      assert.ok(track.includes(from), `mutation anchor missing: ${from} (GenomicTrackCanvas.tsx no longer has this shape: the test above says why)`);
+      return ringLayerFindings(track.replace(from, to));
+    };
+    const only = (findings, text) => assert.ok(findings.length === 1 && findings[0].includes(text), `expected one finding about "${text}", got ${JSON.stringify(findings)}`);
+    // the layer is gone, or the ring is not the layer's `visible` one
+    only(mutated('return <SvgFocusRing visible d={ringPath} />;', 'return null;'), 'GeneFocusRing draws');
+    only(mutated('return <SvgFocusRing visible d={ringPath} />;', 'return <SvgFocusRing d={ringPath} />;'), 'GeneFocusRing draws');
+    only(mutated('{ringGene && (', '{false && ('), 'ring layer ({ringGene');
+    // the ring is back inside the gene's <g>, the way it was before
+    only(mutated('      </g>\n    );\n  }\n);\nGeneArrow.displayName', '        <SvgFocusRing d={pathData} />\n      </g>\n    );\n  }\n);\nGeneArrow.displayName'), 'draws no ring of its own');
+    only(mutated('className="cursor-pointer svg-own-focus-ring"', 'className="group cursor-pointer svg-own-focus-ring"'), 'no `group`');
+    only(mutated('className="cursor-pointer svg-own-focus-ring"', 'className="cursor-pointer"'), 'keeps `svg-own-focus-ring`');
+    // the layer comes first, or leaves the clip group, or goes without the selection
+    const layer = track.slice(track.search(/\{ringGene && \(\s*<GeneFocusRing\b/), track.indexOf('          </g>\n\n          {/* Track 1 Locus Tag Labels'));
+    assert.ok(layer.startsWith('{ringGene && (') && layer.endsWith(')}\n'), `the layer block is found (${JSON.stringify(layer.slice(0, 40))} ... ${JSON.stringify(layer.slice(-12))})`);
+    const mapStart = track.search(/\{bgc\.genes\.map\(\(gene\) => \(\s*<GeneArrow/);
+    only(ringLayerFindings(track.replace(layer, '').slice(0, mapStart) + layer + track.replace(layer, '').slice(mapStart)), 'before the arrows');
+    only(ringLayerFindings(track.replace(layer, '').replace('          </g>\n\n          {/* Track 1 Locus Tag Labels', `          </g>\n          ${layer}\n          {/* Track 1 Locus Tag Labels`)), 'clip group');
+    only(mutated('isSelected={selectedGene?.locus_tag === ringGene.locus_tag}', 'isSelected={false}'), 'selection');
+    // the state: set for a mouse focus too, cleared by any blur, never by the key or the BGC change
+    only(mutated("setFocusRingTag(element.matches(':focus-visible') ? gene.locus_tag : null);", 'setFocusRingTag(gene.locus_tag);'), 'only a keyboard focus');
+    only(mutated('setFocusRingTag((tag) => (tag === gene.locus_tag ? null : tag));', 'setFocusRingTag(null);'), 'a blur clears');
+    only(mutated("if (element.matches(':focus-visible')) setFocusRingTag(gene.locus_tag);", 'setFocusRingTag(gene.locus_tag);'), 'a key on a focused gene');
+    only(mutated('          onKeyGene(gene, e.currentTarget);\n', ''), 'first act on a key');
+    only(mutated('onBlur={() => onBlurGene(gene)}', 'onBlur={() => onHover(null)}'), 'blur goes to onBlurGene');
+    only(mutated('    setFocusRingTag(null);\n  }, [bgc.consolidated_id]);', '  }, [bgc.consolidated_id]);'), 'cleared when the BGC changes');
+    only(mutated('const ringGene = focusRingTag ?', 'const ringGene = focusRingTag && false ?'), 'found at every render');
+    only(mutated('onKeyGene={handleGeneKey}', ''), 'onKeyGene={handleGeneKey}');
+  });
+
+  // ---- no ring inside a component that is mapped over a list ------------------------------------------------------------------
+
+  /**
+   * The `<SvgFocusRing>` (without `visible`) of `sources` (`{ file, code }`) that a shape drawn after it can paint over: one inside
+   * a `.map(...)` callback, or inside a component that some source renders inside one. Such a ring lives in the shape's own
+   * `<g>`, and the shapes of the list that come later in the document cover it where they touch it (the Track's gene arrows, which
+   * abut: T186). A ring in a layer after the list (`visible`) is what a figure with overlapping shapes draws instead (T173, T186).
+   * Findings: `{ file, line, component, why }`.
+   */
+  function scanCoverableRings(sources) {
+    const mappedTags = new Set();
+    const rings = [];
+    for (const { file, code } of sources) {
+      const sf = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+      const isMapCallback = (fn) =>
+        ts.isCallExpression(fn.parent) && fn.parent.arguments[0] === fn && ts.isPropertyAccessExpression(fn.parent.expression) && ['map', 'flatMap'].includes(fn.parent.expression.name.text);
+      const componentOf = (node) => {
+        for (let p = node.parent; p; p = p.parent) {
+          if ((ts.isVariableDeclaration(p) || ts.isFunctionDeclaration(p)) && p.name && ts.isIdentifier(p.name) && /^[A-Z]/.test(p.name.text)) return p.name.text;
+        }
+        return null;
+      };
+      const visit = (node, mapped) => {
+        const inList = mapped || ((ts.isArrowFunction(node) || ts.isFunctionExpression(node)) && isMapCallback(node));
+        const opening = ts.isJsxSelfClosingElement(node) ? node : ts.isJsxOpeningElement(node) ? node : null;
+        if (opening && inList) mappedTags.add(opening.tagName.getText(sf));
+        if (ts.isJsxSelfClosingElement(node) && node.tagName.getText(sf) === 'SvgFocusRing') {
+          const isLayer = node.attributes.properties.some((a) => ts.isJsxAttribute(a) && a.name.getText(sf) === 'visible');
+          if (!isLayer) rings.push({ file, line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1, component: componentOf(node), inList });
+        }
+        ts.forEachChild(node, (child) => visit(child, inList));
+      };
+      visit(sf, false);
+    }
+    return rings
+      .filter((r) => r.inList || (r.component && mappedTags.has(r.component)))
+      .map((r) => ({
+        file: r.file,
+        line: r.line,
+        component: r.component,
+        why: r.inList ? 'a ring inside the callback of a .map(): the shapes drawn after it cover it' : `a ring inside ${r.component}, which is rendered inside a .map(): the shapes drawn after it cover it`,
+      }));
+  }
+
+  // The rings that stay in their shape's own <g> although the shapes are mapped, each with the reason. `uses` pins the count.
+  const COVERABLE_RINGS_ALLOWED = [
+    {
+      file: 'components/network/GcfNetworkGraph.tsx',
+      uses: 1,
+      why: 'the ring of a GCF node, inside the node\'s <g> that is mapped over the nodes. Measured in T186 on a family of 9 (light, DPR 2): along rays from the node there is a ray where the ring reads width 0 / 1.0:1 at every one of the 9 nodes at 1280 px (4 of them toward a later neighbour) and at 1 of 9 at 390 px; in the crops what covers it is mostly the id label printed above the focused node and the family label, drawn in front of every node, and the neighbours\' active-family glows, not a neighbour\'s body. Card T199 decides what to do about it',
+    },
+  ];
+
+  const allSources = () =>
+    getAllFiles(webSrcDir, ['.tsx'])
+      .map((file) => ({ file: path.relative(webSrcDir, file).split(path.sep).join('/'), code: fs.readFileSync(file, 'utf-8') }))
+      .filter((s) => !s.file.startsWith('tests/'));
+
+  it('draws no focus ring inside a component that is mapped over a list of shapes, but the ones it lists with a reason', () => {
+    const sources = allSources();
+    const found = scanCoverableRings(sources);
+    const unlisted = found.filter((f) => !COVERABLE_RINGS_ALLOWED.some((a) => a.file === f.file));
+    assert.deepStrictEqual(unlisted.map((f) => `${f.file}:${f.line} ${f.why}`), [], 'draw a ring that a neighbour can cover in a layer after the list (<SvgFocusRing visible />, T173 / T186)');
+    for (const allowed of COVERABLE_RINGS_ALLOWED) {
+      assert.strictEqual(found.filter((f) => f.file === allowed.file).length, allowed.uses, `${allowed.file}: the pinned count of rings left in a mapped shape`);
+      assert.ok(allowed.why.length > 60, 'say why the ring may stay');
+    }
+    // the scan meets the figures that have rings: the Track's layer, the scatter's layer, the GCF node's own ring
+    const rings = sources.filter((s) => /<SvgFocusRing\b/.test(s.code)).map((s) => s.file).sort();
+    assert.deepStrictEqual(rings, ['components/discovery/ChemicalSpaceScatter.tsx', 'components/network/GcfNetworkGraph.tsx', trackFile]);
+  });
+
+  it('finds a ring inside a mapped callback or a mapped component, in this file or another, and lets a layer ring and an unmapped one be (the scan itself)', () => {
+    const one = (code, file = 'x.tsx') => scanCoverableRings([{ file, code }]).map((f) => f.why.split(':')[0]);
+    // directly inside the callback of a .map
+    assert.deepStrictEqual(one('const A = () => <svg>{items.map((i) => <g key={i}><path d={i.d} /><SvgFocusRing d={i.d} /></g>)}</svg>;'), ['a ring inside the callback of a .map()']);
+    // inside a component that the same file renders in a .map (the Track's shape before T186)
+    assert.deepStrictEqual(one('const Arrow = () => <g><path d={d} /><SvgFocusRing d={d} /></g>; const A = () => <svg>{genes.map((g) => <Arrow key={g} />)}</svg>;'), ['a ring inside Arrow, which is rendered inside a .map()']);
+    assert.deepStrictEqual(one('const Arrow = React.memo(() => { return <g><SvgFocusRing d={d} /></g>; }); const A = () => <svg>{genes.map((g) => <Arrow key={g} />)}</svg>;'), ['a ring inside Arrow, which is rendered inside a .map()'], 'a memo component');
+    // a component of another file that a second file maps
+    assert.strictEqual(scanCoverableRings([{ file: 'a.tsx', code: 'export const Node = () => <g><SvgFocusRing r={5} /></g>;' }, { file: 'b.tsx', code: 'const B = () => <svg>{nodes.map((n) => <Node key={n} />)}</svg>;' }]).length, 1);
+    // a layer ring is the fix; a ring of a component no one maps, or of a single shape, is no list's
+    assert.deepStrictEqual(one('const Ring = () => <SvgFocusRing visible d={d} />; const A = () => <svg>{genes.map((g) => <Arrow key={g} />)}<Ring /></svg>;'), []);
+    assert.deepStrictEqual(one('const Arrow = () => <g><SvgFocusRing visible d={d} /></g>; const A = () => <svg>{genes.map((g) => <Arrow key={g} />)}</svg>;'), [], 'a visible ring inside a mapped component is still a layer ring');
+    assert.deepStrictEqual(one('const Single = () => <g><SvgFocusRing d={d} /></g>; const A = () => <svg><Single /></svg>;'), []);
+    assert.deepStrictEqual(one('const A = () => <svg>{items.forEach((i) => <g />)}<SvgFocusRing d={d} /></svg>;'), [], 'not a list the figure draws');
+    // the real sources, each with the one thing the card is about put back
+    const sources = allSources();
+    assert.deepStrictEqual(scanCoverableRings(sources).filter((f) => f.file === trackFile), []);
+    const mutated = (rel, from, to) => {
+      const source = sources.find((s) => s.file === rel);
+      assert.ok(source.code.includes(from), `${rel}: mutation anchor missing: ${from}`);
+      return sources.map((s) => (s === source ? { file: s.file, code: s.code.replace(from, to) } : s));
+    };
+    // the ring back inside the gene arrow's group, where it was
+    const back = scanCoverableRings(mutated(trackFile, '      </g>\n    );\n  }\n);\nGeneArrow.displayName', '        <SvgFocusRing d={pathData} />\n      </g>\n    );\n  }\n);\nGeneArrow.displayName')).filter((f) => f.file === trackFile);
+    assert.strictEqual(back.length, 1);
+    assert.match(back[0].why, /ring inside GeneArrow, which is rendered inside a \.map\(\)/);
+    // the scatter's layer ring losing `visible` would not draw at all; the GCF node's ring moved out of the list stays unlisted-free
+    const gcf = scanCoverableRings(mutated('components/network/GcfNetworkGraph.tsx', '<SvgFocusRing cx={node.x} cy={node.y} r={ringRadius} />', '<SvgFocusRing visible cx={node.x} cy={node.y} r={ringRadius} />')).filter((f) => f.file === 'components/network/GcfNetworkGraph.tsx');
+    assert.deepStrictEqual(gcf, [], 'a layer ring is not listed');
+    // a new ring in a mapped shape of a file that is not listed is caught
+    const extra = scanCoverableRings(mutated('components/discovery/ChemicalSpaceScatter.tsx', '{focusRing && <SvgFocusRing visible', '{validPoints.map((b) => <SvgFocusRing key={b.consolidated_id} cx={1} cy={1} r={1} />)}{focusRing && <SvgFocusRing visible'));
+    assert.deepStrictEqual(extra.filter((f) => f.file === 'components/discovery/ChemicalSpaceScatter.tsx').length, 1);
   });
 });
