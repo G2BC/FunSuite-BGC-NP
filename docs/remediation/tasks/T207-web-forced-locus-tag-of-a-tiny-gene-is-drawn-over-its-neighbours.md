@@ -1,15 +1,21 @@
 # T207 · Web: the locus tag of a selected, hovered or keyboard-focused gene narrower than its tag is drawn over the neighbouring arrows, and a phone's canvas has many such genes (found in T197)
 
+**Status:** todo (decided 2026-10-07: option B, leave the tag out when the arrow body is under 8 px)
+
 Phase 4 · effort S · depends on: T197 (the canvas is as wide as its card, so a gene is as wide in CSS px as in the canvas) · spec: —
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, and the files listed under **Files**. `AGENTS.md` (frontend accessibility, dual-theme, typography and testing rules) applies to every line of this card.
+
+## Decided (the user, 2026-10-07)
+
+**Option B: leave the tag out when the arrow's own body is under `TAG_MIN_ROOM` (8 px).** "A text with no room is left out" holds for a selected, hovered or focused gene too: `placeLocusTag` returns null when `bodyRoom < TAG_MIN_ROOM`, `bodyRoom` being the visible part of the body when the view cuts it. The selection is still drawn by its outline and ring and the gene is named by the popover, the accessible name and the gene table. A (leave it) and C (draw it beside the arrow) are not taken. The T178 oracle's forced cases change with it.
 
 ## Protocol
 
 1. Start a fresh session. Load **only**: `AGENTS.md`/`CLAUDE.md` (auto), this task file, and the files the card lists. Do **not** read the audit report, its journals, or other task files.
 2. Budget: one task = one branch = one commit.
 3. Rules that apply to every card: the running frontend never shows mock data; anything marked *unverified* is measured, never guessed (reproduce on the base build first).
-4. Every task ends with: its `Verify` commands run and their output reported honestly; docs touched in the card updated; the Conventional-Commits message printed (commit only when asked); the task's status set in `docs/remediation/README.md`.
+4. Every task ends with: its `Verify` commands run and their output reported honestly; docs touched in the card updated; the Conventional-Commits message printed (commit only when asked); the card's `**Status:**` line set in this file (never edit `docs/remediation/README.md`: it is an index and the decisions, see its "How the board works").
 
 ## Why this card exists (state on 2026-10-07, after T197)
 

@@ -1,15 +1,21 @@
 # T215 · Web: at 390 px the GCF details drawer hides the selected, keyboard-focused node and its ring entirely (found in T199)
 
+**Status:** todo (decided 2026-10-07: option A, a drawer opened from the keyboard takes the focus)
+
 Phase 4 · effort S · depends on: T181, T199 · spec: — · DECISION for the user first (option B reverses a T181 choice)
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, and the files listed under **Files**. `AGENTS.md` (frontend accessibility, dual-theme, typography and testing rules) applies to every line of this card.
+
+## Decided (the user, 2026-10-07)
+
+**Option A: a drawer opened from the keyboard takes the focus.** Enter or Space on a node (`handleNodeKeyDown`) passes `true` to `openDetails` (`moveFocusToPanel`), so nothing that holds the focus is under the drawer; a mouse click keeps the focus on the node (no ring, nothing to hide); Escape hands the focus back to the node with `closeDetails(true)`. B (move the drawer) and C (leave it and record a reading of SC 2.4.11) are not taken.
 
 ## Protocol
 
 1. Start a fresh session. Load **only**: `AGENTS.md`/`CLAUDE.md` (auto), this task file, and the files the card lists. Do **not** read the audit report, its journals, or other task files.
 2. Budget: one task = one branch = one commit.
 3. Rules that apply to every card: the running frontend never shows mock data; anything marked *unverified* is measured, never guessed (reproduce on the base build first).
-4. Every task ends with: its `Verify` commands run and their output reported honestly; docs touched in the card updated; the Conventional-Commits message printed (commit only when asked); the task's status set in `docs/remediation/README.md`.
+4. Every task ends with: its `Verify` commands run and their output reported honestly; docs touched in the card updated; the Conventional-Commits message printed (commit only when asked); the card's `**Status:**` line set in this file (never edit `docs/remediation/README.md`: it is an index and the decisions, see its "How the board works").
 
 ## Why this card exists (state on 2026-10-07, while T199 was verified)
 

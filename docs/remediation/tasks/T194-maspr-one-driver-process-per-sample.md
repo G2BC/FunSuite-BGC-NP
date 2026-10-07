@@ -1,5 +1,7 @@
 # T194 · MASPR: answer a whole sample in ONE driver process (the window retry as data the driver evaluates), not two (found in T190)
 
+**Status:** todo
+
 Phase 5 · effort S · depends on: T190 (`maspr_driver.py`, `MasprRunner.prepare`) · spec: —
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, and the files listed under **Files**. `AGENTS.md` and `CLAUDE.md` ("Wrapping external bioinformatics tools") apply to every line of this card.
@@ -9,7 +11,7 @@ This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, and t
 1. Start a fresh session. Load **only**: `AGENTS.md`/`CLAUDE.md` (auto), this task file, and the files the card lists. Do **not** read the audit report, its journals, or other task files.
 2. Budget: one task = one branch = one commit.
 3. Rules that apply to every card: never reimplement a wrapped tool's algorithm (the driver keeps calling upstream's route function and returns its `detail` verbatim); a missing binary/package/weight is a loud preflight failure, never a silent fallback; anything marked *unverified* is measured, never guessed (reproduce on the base first).
-4. Every task ends with: its `Verify` commands run and their output reported honestly; docs touched in the card updated; the Conventional-Commits message printed (commit only when asked); the task's status set in `docs/remediation/README.md`.
+4. Every task ends with: its `Verify` commands run and their output reported honestly; docs touched in the card updated; the Conventional-Commits message printed (commit only when asked); the card's `**Status:**` line set in this file (never edit `docs/remediation/README.md`: it is an index and the decisions, see its "How the board works").
 
 ## Why this card exists (state on 2026-10-06, T190 done)
 
@@ -43,4 +45,4 @@ Commit: `perf(maspr): answer a whole sample in one driver process, the window re
 
 ## Reporting
 
-End with: the `Verify` output (honest, including failures), the before/after table, the docs you updated, the Conventional Commits message, and the status update in `docs/remediation/README.md`. Do not edit `AGENTS.md`. Never send a licence request, issue or e-mail.
+End with: the `Verify` output (honest, including failures), the before/after table, the docs you updated, the Conventional Commits message, and the `**Status:**` update in this file (never `docs/remediation/README.md`). Do not edit `AGENTS.md`. Never send a licence request, issue or e-mail.

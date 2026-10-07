@@ -1,15 +1,21 @@
 # T206 · Web: the genomic track's single-character shortcuts stay on while nothing has the focus, so WCAG 2.2 SC 2.1.4 ("active only on focus") is not met for that case (found in T189; a proposal that needs the user's yes)
 
+**Status:** todo (decided 2026-10-07: option A, the track card takes the focus on a click and the body case is dropped)
+
 Phase 4 · effort S · depends on: T189 (`utils/trackKeys.ts`, the window key listener of `GenomicTrackCanvas`) · spec: —
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, and the files listed under **Files**. `AGENTS.md` (frontend accessibility, dual-theme, typography and testing rules) applies to every line of this card.
+
+## Decided (the user, 2026-10-07)
+
+**Option A: the card takes the focus on a click.** The card gets `tabIndex={-1}` and `focus:outline-none` (the `<main>` precedent, T155) and the body case is dropped from the rule (`isPage` leaves `KeyTarget`: the rule is "inside the card"). B (a switch) and C (leave it) are not taken. The card's stated cost stands: after a page load a person must click or Tab into the track before the keys answer.
 
 ## Protocol
 
 1. Start a fresh session. Load **only**: `AGENTS.md`/`CLAUDE.md` (auto), this task file, and the files the card lists. Do **not** read the audit report, its journals, or other task files.
 2. Budget: one task = one branch = one commit.
 3. Rules that apply to every card: the running frontend never shows mock data; anything marked *unverified* is measured, never guessed (reproduce on the base build first).
-4. Every task ends with: its `Verify` commands run and their output reported honestly; docs touched in the card updated; the Conventional-Commits message printed (commit only when asked); the task's status set in `docs/remediation/README.md`.
+4. Every task ends with: its `Verify` commands run and their output reported honestly; docs touched in the card updated; the Conventional-Commits message printed (commit only when asked); the card's `**Status:**` line set in this file (never edit `docs/remediation/README.md`: it is an index and the decisions, see its "How the board works").
 
 ## Why this card exists (state on 2026-10-07, T189 done)
 

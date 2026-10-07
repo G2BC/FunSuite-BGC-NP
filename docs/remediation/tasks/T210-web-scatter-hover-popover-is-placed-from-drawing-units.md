@@ -1,5 +1,7 @@
 # T210 · Web: the chemical-space scatter's hover popover is placed from drawing units, not from the point's place on the screen, so it appears away from the point (found in T201)
 
+**Status:** todo
+
 Phase 4 · effort S · depends on: T201 · spec: —
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, and the files listed under **Files**. `AGENTS.md` (frontend accessibility, dual-theme, typography and testing rules) applies to every line of this card.
@@ -9,7 +11,7 @@ This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, and t
 1. Start a fresh session. Load **only**: `AGENTS.md`/`CLAUDE.md` (auto), this task file, and the files the card lists. Do **not** read the audit report, its journals, or other task files.
 2. Budget: one task = one branch = one commit.
 3. Rules that apply to every card: the running frontend never shows mock data; anything marked *unverified* is measured, never guessed (reproduce on the base build first).
-4. Every task ends with: its `Verify` commands run and their output reported honestly; docs touched in the card updated; the Conventional-Commits message printed (commit only when asked); the task's status set in `docs/remediation/README.md`.
+4. Every task ends with: its `Verify` commands run and their output reported honestly; docs touched in the card updated; the Conventional-Commits message printed (commit only when asked); the card's `**Status:**` line set in this file (never edit `docs/remediation/README.md`: it is an index and the decisions, see its "How the board works").
 
 ## Why this card exists (state on 2026-10-07, after T201)
 

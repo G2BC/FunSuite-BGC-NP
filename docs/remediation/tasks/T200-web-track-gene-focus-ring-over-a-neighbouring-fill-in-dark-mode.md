@@ -1,15 +1,21 @@
 # T200 · Web: in dark mode the focus ring of a track gene reads 2.15 to 2.54:1 where it lies over a cyan, amber or green gene (found in T186)
 
+**Status:** todo (decided 2026-10-07: the card's candidate, one ring-tone decision for T200, T212 and T216)
+
 Phase 4 · effort S · depends on: T186 (the ring is now drawn over the neighbour it abuts, where it used to be covered) · spec: —
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, and the files listed under **Files**. `AGENTS.md` (frontend accessibility, dual-theme, typography and testing rules) applies to every line of this card.
+
+## Decided (the user, 2026-10-07)
+
+**The card's candidate, as ONE ring-tone decision for the three figures.** The user followed the recommendation: a third stroke in `SvgFocusRing`, a 1 px line in the canvas colour (`#06090e` in dark mode, white in light mode) on each side of the neutral stroke, so the neutral tone always has the canvas colour beside it and the ring keeps 3:1 or more against whatever lies under it (step 2 of the card). It is decided once for the three rings that share the component: the track gene's (this card), the scatter point's (T212) and the GCF node's (T216). T212 and T216 apply this decision and pick no tone of their own. The card's other requirements stand: it works in both themes, exports as its light value (`withLightTheme`), `FOCUS_RING_*` stay the single source of the widths, `ringReachPx` / `revealRoomFor` grow with the new stroke, and the measurement of step 3 covers the scatter's and the GCF node's rings too.
 
 ## Protocol
 
 1. Start a fresh session. Load **only**: `AGENTS.md`/`CLAUDE.md` (auto), this task file, and the files the card lists. Do **not** read the audit report, its journals, or other task files.
 2. Budget: one task = one branch = one commit.
 3. Rules that apply to every card: the running frontend never shows mock data; anything marked *unverified* is measured, never guessed (reproduce on the base build first).
-4. Every task ends with: its `Verify` commands run and their output reported honestly; docs touched in the card updated; the Conventional-Commits message printed (commit only when asked); the task's status set in `docs/remediation/README.md`.
+4. Every task ends with: its `Verify` commands run and their output reported honestly; docs touched in the card updated; the Conventional-Commits message printed (commit only when asked); the card's `**Status:**` line set in this file (never edit `docs/remediation/README.md`: it is an index and the decisions, see its "How the board works").
 
 ## Why this card exists (state on 2026-10-07, after T186)
 

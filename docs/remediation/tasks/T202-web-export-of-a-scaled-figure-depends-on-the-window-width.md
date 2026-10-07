@@ -1,15 +1,21 @@
 # T202 · Web: the SVG export of a figure whose texts follow its scale depends on the width of the window it is taken from (found in T187)
 
+**Status:** todo (decided 2026-10-07: option B, draw the figure at one reference scale for the export)
+
 Phase 4 · effort S · depends on: T187 (`utils/svgText`) · spec: —
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, and the files listed under **Files**. `AGENTS.md` (frontend accessibility, dual-theme, typography and testing rules) applies to every line of this card.
+
+## Decided (the user, 2026-10-07)
+
+**Option B: re-draw the figure at scale 1 for the export** (the card's recommendation): the figure takes an `exportMode` for the instant of the export (set through an optional `prepare()` callback of `ExportButton` and cleared in a `finally`, as `withLightTheme` does for the theme), draws its texts and placement with `svgTextMetrics(1)`, and the exporter clones that frame. A (leave it) and C (scale the stamped sizes, rejected in the card) are not taken. The user's decision names the figure whose texts follow its scale (the GCF network); the card also lists the Track and the scatter "with T197 and T201", whose exports now follow the window only through the plot's width (the numbers are in the card's "Why"), and its "Done when" (the export of the same report taken at 1280 and at 390 px is the same file but for the date) covers every figure it lists: say in the report what was done for each.
 
 ## Protocol
 
 1. Start a fresh session. Load **only**: `AGENTS.md`/`CLAUDE.md` (auto), this task file, and the files the card lists. Do **not** read the audit report, its journals, or other task files.
 2. Budget: one task = one branch = one commit.
 3. Rules that apply to every card: the running frontend never shows mock data; anything marked *unverified* is measured, never guessed (reproduce on the base build first).
-4. Every task ends with: its `Verify` commands run and their output reported honestly; docs touched in the card updated; the Conventional-Commits message printed (commit only when asked); the task's status set in `docs/remediation/README.md`.
+4. Every task ends with: its `Verify` commands run and their output reported honestly; docs touched in the card updated; the Conventional-Commits message printed (commit only when asked); the card's `**Status:**` line set in this file (never edit `docs/remediation/README.md`: it is an index and the decisions, see its "How the board works").
 
 ## Why this card exists (state on 2026-10-07, after T187)
 
