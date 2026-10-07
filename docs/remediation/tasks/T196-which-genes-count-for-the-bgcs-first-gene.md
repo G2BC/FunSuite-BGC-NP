@@ -1,8 +1,14 @@
-# T196 · DECISION: which genes count as "the BGC's genes" when the captain's first gene is chosen? (found in T192; needs the user's answer before any code)
+# T196 · DECIDED (A, 2026-10-07): which genes count as "the BGC's genes" when the captain's first gene is chosen? (found in T192; the user chose option A: no code change)
 
 Phase 5 · effort S · depends on: T192 (`first_bgc_gene`, `ConsensusMerger._synthesize_component`) · spec: —
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, and the files listed under **Files**. `AGENTS.md` and `CLAUDE.md` apply to every line of this card.
+
+## Decided (the user, 2026-10-07)
+
+**Option A: every CDS of the consensus span counts as a BGC gene for the first gene.** This is what T192 implemented (`first_bgc_gene` over `ConsolidatedBGC.genes`, which `ConsensusMerger._consolidate_genes` fills with every CDS that overlaps `[max_start, max_end]`), so there is **no code change and nothing left to do in this card**. The consequence the user accepted: the consensus span is the union of the tools' predictions, so the first gene read from its edge can be an unclaimed flanking gene (a CDS no tool lists as a member or core gene of the BGC). It is the user's choice, not a bug; B (only genes some tool lists) would have changed the first gene of 4 of the 10 demo BGC / captain pairs and flipped the relation on each, and C (only core genes) was never a candidate.
+
+The rule is stated in `docs/data_dictionary.md` §4.A, `docs/step_01_bgc_mining.md` (the orientation bullet of the captain section) and `CLAUDE.md` (the captain sentence of the data contract), and recorded in decision 28 of `docs/remediation/README.md`. The sections below are the analysis the decision was taken from and are kept as it was.
 
 ## Protocol
 

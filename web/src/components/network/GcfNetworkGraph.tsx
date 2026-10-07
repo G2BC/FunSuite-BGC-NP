@@ -28,7 +28,10 @@ import {
   readBigscapeMetadata,
 } from '../../utils/bigscapeNetwork';
 import { GRAPH_NAVIGATION_KEYS, nextNodeId } from '../../utils/graphNavigation';
-import { ACTIVE_EDGE_PX, ACTIVE_STROKE_PX, ringOffsetPx } from '../../utils/selectedStroke';
+import { distanceToRect, placeLabels } from '../../utils/labelPlacement';
+import type { Disc, LabelRequest, Rect } from '../../utils/labelPlacement';
+import { ACTIVE_EDGE_PX, ACTIVE_STROKE_PX, FOCUS_RING_NEUTRAL_PX, ringOffsetPx } from '../../utils/selectedStroke';
+import { monoTextBox, svgTextMetrics } from '../../utils/svgText';
 import { useSvgPxPerUnit } from '../../utils/useSvgPxPerUnit';
 import { ExportButton } from '../common/ExportButton';
 import { NoBgcNotice } from '../common/NoBgcNotice';
@@ -76,15 +79,24 @@ interface GcfClusterMeta {
   count: number;
   dominant_class: string;
   haloR: number;
-  labelWidth: number;
-  labelHeight: number;
-  labelX: number;
-  labelY: number;
-  stemX1: number;
-  stemY1: number;
-  stemX2: number;
-  stemY2: number;
+  /** The direction, in radians (y down), in which the family's label is tried first: outwards in the orbit layout, above in the grid. */
+  labelAngle: number;
 }
+
+/** The drawing's size in units: the figure is drawn in this `viewBox` and scaled to its container (T187: so is every text). */
+const CANVAS_WIDTH = 1100;
+const CANVAS_HEIGHT = 900;
+
+/** The radius, in drawing units, of a node in each of its states. The label placement keeps clear of the radius a node can reach. */
+const NODE_RADIUS = { base: 8, family: 10, hover: 11, selected: 12 } as const;
+/** The largest a node is drawn while it is not the selected one: the active family's node (10) with its glow (+ 4). */
+const NODE_OBSTACLE_RADIUS = NODE_RADIUS.family + 4;
+/** CSS px between a label and the circle or node it names; between a label and any other mark or label; and to the canvas edge. */
+const LABEL_GAP_PX = 4;
+const LABEL_CLEARANCE_PX = 3;
+const LABEL_EDGE_PX = 3;
+/** How many lines further from its node than the gap the label of the node the person points at may stand (see `placeLabels`). */
+const ACTIVE_LABEL_REACH = [0, 1, 2, 3] as const;
 
 export const GcfNetworkGraph: React.FC<{
   onInspectBgc: (id: string) => void;
@@ -151,8 +163,8 @@ export const GcfNetworkGraph: React.FC<{
     });
 
     const gcfKeys = Object.keys(gcfGroups).sort();
-    const width = 1100;
-    const height = 900;
+    const width = CANVAS_WIDTH;
+    const height = CANVAS_HEIGHT;
     const center = { x: width / 2, y: height / 2 - 20 };
 
     const toNode = (b: ConsolidatedBGC, gcfKey: string, familySize: number, nx: number, ny: number): NetworkNode => {
@@ -196,15 +208,6 @@ export const GcfNetworkGraph: React.FC<{
 
         const clusterR = Math.max(20, 12 + members.length * 4);
         const haloR = clusterR + 8;
-        const labelWidth = Math.max(76, gcfKey.length * 8 + 18);
-        const labelHeight = 22;
-        const placeAbove = cy - haloR - 20 >= 25;
-        const labelX = cx;
-        const labelY = placeAbove ? cy - haloR - 14 : cy + haloR + 14;
-        const stemX1 = cx;
-        const stemY1 = placeAbove ? cy - haloR : cy + haloR;
-        const stemX2 = cx;
-        const stemY2 = placeAbove ? labelY + labelHeight / 2 : labelY - labelHeight / 2;
 
         clustersMeta.push({
           gcf_id: gcfKey,
@@ -214,14 +217,7 @@ export const GcfNetworkGraph: React.FC<{
           count: members.length,
           dominant_class: domClass,
           haloR,
-          labelWidth,
-          labelHeight,
-          labelX,
-          labelY,
-          stemX1,
-          stemY1,
-          stemX2,
-          stemY2,
+          labelAngle: -Math.PI / 2,
         });
 
         members.forEach((b, mIdx) => {
@@ -265,22 +261,6 @@ export const GcfNetworkGraph: React.FC<{
 
         const clusterR = Math.max(20, 12 + members.length * 4.5);
         const haloR = clusterR + 8;
-        const angleFromCenter = Math.atan2(cy - center.y, cx - center.x);
-        const labelWidth = Math.max(76, gcfKey.length * 8 + 18);
-        const labelHeight = 22;
-        const labelDist = haloR + 20;
-
-        let labelX = cx + labelDist * Math.cos(angleFromCenter);
-        let labelY = cy + labelDist * Math.sin(angleFromCenter);
-
-        // Clamp safely within canvas boundaries
-        labelX = Math.max(labelWidth / 2 + 15, Math.min(width - labelWidth / 2 - 15, labelX));
-        labelY = Math.max(labelHeight / 2 + 15, Math.min(height - labelHeight / 2 - 15, labelY));
-
-        const stemX1 = cx + haloR * Math.cos(angleFromCenter);
-        const stemY1 = cy + haloR * Math.sin(angleFromCenter);
-        const stemX2 = labelX - (labelWidth / 2 - 8) * Math.cos(angleFromCenter);
-        const stemY2 = labelY - (labelHeight / 2 - 2) * Math.sin(angleFromCenter);
 
         clustersMeta.push({
           gcf_id: gcfKey,
@@ -290,14 +270,7 @@ export const GcfNetworkGraph: React.FC<{
           count: members.length,
           dominant_class: domClass,
           haloR,
-          labelWidth,
-          labelHeight,
-          labelX,
-          labelY,
-          stemX1,
-          stemY1,
-          stemX2,
-          stemY2,
+          labelAngle: Math.atan2(cy - center.y, cx - center.x),
         });
 
         members.forEach((b, mIdx) => {
@@ -440,6 +413,46 @@ export const GcfNetworkGraph: React.FC<{
   // places the focus ring of the selected node outside its halo, whose stroke is a width in CSS px (T181).
   const pxPerUnit = useSvgPxPerUnit(svgRef, [hasDrawing, isLoading, zoomLevel]);
 
+  // Where each family's label goes (T187). A text is drawn at 12.33 CSS px whatever the figure's scale (`fontSize` of
+  // `svgTextMetrics(pxPerUnit)` is 12.33 / pxPerUnit units), which is a box of a few hundred units on a phone: the label is
+  // placed by `utils/labelPlacement` (outwards from the family's circle, or around it when something is there) clear of every
+  // node and of every other label, inside the visible part of the canvas, and a family that has no room for its label gets
+  // none (`null`; the list below the graph, the details drawer, the node's accessible name and the label that appears when the
+  // family is pointed at still name it, and a note under the graph counts the ones left out). It depends on the scale, the
+  // zoom, the layout and the filters, never on hover or selection, so the labels do not move when the pointer does.
+  const labelLayout = useMemo(() => {
+    const metrics = svgTextMetrics(pxPerUnit);
+    const px = metrics.unitsPerPx;
+    const windowW = CANVAS_WIDTH / zoomLevel;
+    const windowH = CANVAS_HEIGHT / zoomLevel;
+    const edge = LABEL_EDGE_PX * px;
+    const bounds: Rect = {
+      x1: (CANVAS_WIDTH - windowW) / 2 + edge,
+      x2: (CANVAS_WIDTH + windowW) / 2 - edge,
+      y1: (CANVAS_HEIGHT - windowH) / 2 + edge,
+      y2: (CANVAS_HEIGHT + windowH) / 2 - edge,
+    };
+    const nodeDiscs: Disc[] = filteredNodes.map((n) => ({ x: n.x, y: n.y, r: NODE_OBSTACLE_RADIUS + px }));
+    const halos: Disc[] = visibleClusters.map((c) => ({ x: c.cx, y: c.cy, r: c.haloR }));
+    // The biggest families first, then by id: the order only decides who gets the room when there is not enough for all.
+    const ordered = [...visibleClusters].sort((a, b) => b.count - a.count || (a.gcf_id < b.gcf_id ? -1 : 1));
+    const requests: LabelRequest[] = ordered.map((c) => ({
+      id: c.gcf_id,
+      ...monoTextBox(c.label, metrics),
+      anchor: { x: c.cx, y: c.cy, r: c.haloR },
+      towards: c.labelAngle,
+    }));
+    const placed = placeLabels(requests, {
+      bounds,
+      discs: nodeDiscs,
+      soft: halos,
+      gap: LABEL_GAP_PX * px,
+      clearance: LABEL_CLEARANCE_PX * px,
+    });
+    const boxes = new Map<string, Rect | null>(ordered.map((c, i) => [c.gcf_id, placed[i]]));
+    return { metrics, bounds, nodeDiscs, boxes };
+  }, [pxPerUnit, zoomLevel, filteredNodes, visibleClusters]);
+
   // A panel opened from the list takes the focus (the list is far from the panel); one opened from a
   // node leaves it on the node.
   useEffect(() => {
@@ -569,8 +582,8 @@ export const GcfNetworkGraph: React.FC<{
     }
   };
 
-  const baseWidth = 1100;
-  const baseHeight = 900;
+  const baseWidth = CANVAS_WIDTH;
+  const baseHeight = CANVAS_HEIGHT;
   const viewBoxW = baseWidth / zoomLevel;
   const viewBoxH = baseHeight / zoomLevel;
   const viewBoxX = (baseWidth - viewBoxW) / 2;
@@ -580,6 +593,70 @@ export const GcfNetworkGraph: React.FC<{
   const activeGcfId = selectedNode?.gcf_id || hoveredNode?.gcf_id || focusedNode?.gcf_id || hoveredGcfId || null;
   // The node whose id label is drawn besides the selected one: the hovered node, else the focused one.
   const labelNode = hoveredNode ?? focusedNode;
+
+  // The labels of what the person is pointing at (T187): the id of the selected node, the id of the hovered or focused one and,
+  // when the active family has no room for a resting label, that family's. They are placed after the resting labels, around
+  // what they name and clear of the node's own halo and focus ring, and are `force`d: an active state must read, so if
+  // nothing is free the label is drawn over whatever is there, as the Track's hovered gene is.
+  const { metrics: textMetrics, bounds: labelBounds, nodeDiscs, boxes: familyLabelBoxes } = labelLayout;
+  const unitsPerPx = textMetrics.unitsPerPx;
+  const activeFamily = activeGcfId ? visibleClusters.find((c) => c.gcf_id === activeGcfId) : undefined;
+  const activeRequests: Array<LabelRequest & { kind: 'selected' | 'pointed' | 'family' }> = [];
+  if (selectedNode) {
+    // the node's halo (r + 6) and, drawn outside it for the keyboard, its focus ring (utils/selectedStroke)
+    const reach = NODE_RADIUS.selected + 6 + (ringOffsetPx(ACTIVE_STROKE_PX) + FOCUS_RING_NEUTRAL_PX / 2) * unitsPerPx;
+    activeRequests.push({
+      kind: 'selected',
+      id: selectedNode.id,
+      ...monoTextBox(selectedNode.id, textMetrics),
+      anchor: { x: selectedNode.x, y: selectedNode.y, r: reach },
+      towards: -Math.PI / 2,
+      force: true,
+    });
+  }
+  if (labelNode && labelNode.id !== selectedNode?.id) {
+    // the node grown to its hover size and the focus ring drawn at r + 5
+    const reach = NODE_RADIUS.hover + 5 + (FOCUS_RING_NEUTRAL_PX / 2) * unitsPerPx;
+    activeRequests.push({
+      kind: 'pointed',
+      id: labelNode.id,
+      ...monoTextBox(labelNode.id, textMetrics),
+      anchor: { x: labelNode.x, y: labelNode.y, r: reach },
+      towards: -Math.PI / 2,
+      force: true,
+    });
+  }
+  if (activeFamily && !familyLabelBoxes.get(activeFamily.gcf_id)) {
+    activeRequests.push({
+      kind: 'family',
+      id: activeFamily.gcf_id,
+      ...monoTextBox(activeFamily.label, textMetrics),
+      anchor: { x: activeFamily.cx, y: activeFamily.cy, r: activeFamily.haloR },
+      towards: activeFamily.labelAngle,
+      force: true,
+    });
+  }
+  const activeBoxes = placeLabels(activeRequests, {
+    bounds: labelBounds,
+    discs: nodeDiscs,
+    boxes: [...familyLabelBoxes.values()].filter((box): box is Rect => box !== null),
+    gap: LABEL_GAP_PX * unitsPerPx,
+    clearance: LABEL_CLEARANCE_PX * unitsPerPx,
+    // an id is as wide as 19 characters (141 px): it may stand up to three lines from its node to find room, the only id label there is
+    reach: ACTIVE_LABEL_REACH,
+  });
+  const activeBoxOf = (kind: 'selected' | 'pointed' | 'family'): Rect | null => {
+    const at = activeRequests.findIndex((request) => request.kind === kind);
+    return at < 0 ? null : activeBoxes[at];
+  };
+  const selectedLabelBox = activeBoxOf('selected');
+  const pointedLabelBox = activeBoxOf('pointed');
+  const activeFamilyBox = activeBoxOf('family');
+  const centreOf = (box: Rect) => ({ x: (box.x1 + box.x2) / 2, y: (box.y1 + box.y2) / 2 });
+  // The families whose circle is in the visible part of the canvas (zoomed in, most of them are off screen and need no label), and
+  // those of them that have no room for theirs.
+  const familiesInView = visibleClusters.filter((c) => distanceToRect(labelBounds, c.cx, c.cy) < c.haloR);
+  const leftOutFamilies = familiesInView.filter((c) => !familyLabelBoxes.get(c.gcf_id));
 
   // What the page may say about the run: the cutoff only when the run recorded one (BiG-SCAPE's
   // rule is distance < cutoff), the skip reason when it was skipped, else that there is no run.
@@ -733,12 +810,27 @@ export const GcfNetworkGraph: React.FC<{
           </div>
         ) : (
           <>
-            {/* No invented edges: say so when the families have no recorded distance at all */}
-            {allEdges.length === 0 && (
-              <div className="absolute bottom-4 left-4 right-4 sm:right-auto z-10 max-w-md rounded-xl border border-slate-300 dark:border-slate-700 bg-white/95 dark:bg-dark-900/95 px-3 py-2 text-xs text-slate-700 dark:text-slate-300 shadow-md">
-                {bigscape?.status === 'completed'
-                  ? 'No BiG-SCAPE edge links two drawn BGCs: the families are drawn without edges.'
-                  : 'No BiG-SCAPE distances in this dataset: the families are drawn without edges.'}
+            {/* No invented edges: say so when the families have no recorded distance at all. And say it when a family's label
+                has no room at this size (T187): the label is left out, never drawn over a node or another label. */}
+            {(allEdges.length === 0 || leftOutFamilies.length > 0) && (
+              <div className="absolute bottom-4 left-4 right-4 sm:right-auto z-10 max-w-md flex flex-col gap-2">
+                {allEdges.length === 0 && (
+                  <div className="rounded-xl border border-slate-300 dark:border-slate-700 bg-white/95 dark:bg-dark-900/95 px-3 py-2 text-xs text-slate-700 dark:text-slate-300 shadow-md">
+                    {bigscape?.status === 'completed'
+                      ? 'No BiG-SCAPE edge links two drawn BGCs: the families are drawn without edges.'
+                      : 'No BiG-SCAPE distances in this dataset: the families are drawn without edges.'}
+                  </div>
+                )}
+                {leftOutFamilies.length > 0 && (
+                  <p
+                    id="gcf-left-out-labels"
+                    className="rounded-xl border border-slate-300 dark:border-slate-700 bg-white/95 dark:bg-dark-900/95 px-3 py-2 text-xs text-slate-700 dark:text-slate-300 shadow-md"
+                  >
+                    {leftOutFamilies.length} of {familiesInView.length} family label
+                    {familiesInView.length === 1 ? '' : 's'} left out for lack of room at this size. Zoom in, point at
+                    a family, or use the list below the graph to read {leftOutFamilies.length === 1 ? 'its name' : 'their names'}.
+                  </p>
+                )}
               </div>
             )}
 
@@ -861,8 +953,13 @@ export const GcfNetworkGraph: React.FC<{
               const isFamilyActive = activeGcfId && activeGcfId === node.gcf_id;
               const classColor = CLASS_COLORS[node.cluster_class] || '#64748b';
 
-              const baseRadius = 8;
-              const r = isSelected ? 12 : isHovered ? 11 : isFamilyActive ? baseRadius + 2 : baseRadius;
+              const r = isSelected
+                ? NODE_RADIUS.selected
+                : isHovered
+                ? NODE_RADIUS.hover
+                : isFamilyActive
+                ? NODE_RADIUS.family
+                : NODE_RADIUS.base;
               // The invisible hit circle: 24 CSS px across at any zoom (12.5 px radius, in drawing units),
               // never smaller than the drawn node; the drawn circle stays 16 px.
               const hitRadius = Math.min(48, Math.max(r + 2, 12.5 / pxPerUnit));
@@ -945,24 +1042,30 @@ export const GcfNetworkGraph: React.FC<{
             })}
           </g>
 
-          {/* Permanent GCF Labels across all clusters - Rendered in front of circles, edges, and nodes */}
+          {/* Permanent GCF Labels across all clusters - Rendered in front of circles, edges, and nodes. Each text is 12.33 CSS px
+              high at any scale (`fontSize` and the halo are `svgTextMetrics(pxPerUnit)`, T187) and sits in the box
+              `utils/labelPlacement` gave its family; a family with no room for one has no text here (see the note under the
+              graph) unless it is the one the person points at. */}
           <g className="select-none pointer-events-none" aria-hidden="true">
             {visibleClusters.map((cluster) => {
               const isClusterActive = activeGcfId === cluster.gcf_id;
+              const box = familyLabelBoxes.get(cluster.gcf_id) ?? (isClusterActive ? activeFamilyBox : null);
+              if (!box) return null;
+              const at = centreOf(box);
 
               return (
                 <text
                   key={`cluster_label_${cluster.gcf_id}`}
-                  x={cluster.labelX}
-                  y={cluster.labelY}
+                  x={at.x}
+                  y={at.y}
                   textAnchor="middle"
                   dominantBaseline="central"
-                  fontSize="12.33"
+                  fontSize={textMetrics.fontSize}
                   fontWeight="800"
                   fontFamily="'JetBrains Mono', Menlo, monospace"
                   fill="#0e7490"
                   stroke="white"
-                  strokeWidth={3}
+                  strokeWidth={textMetrics.halo}
                   strokeLinejoin="round"
                   paintOrder="stroke fill"
                   className={
@@ -977,19 +1080,20 @@ export const GcfNetworkGraph: React.FC<{
             })}
           </g>
 
-          {/* Active BGC ID Labels - Strictly rendered on hover or selection of a node, in FRONT of everything */}
+          {/* Active BGC ID Labels - Strictly rendered on hover or selection of a node, in FRONT of everything, outside the
+              node's halo and focus ring (T187) */}
           <g className="select-none pointer-events-none" aria-hidden="true">
-            {selectedNode && (
+            {selectedNode && selectedLabelBox && (
               <text
-                x={selectedNode.x}
-                y={selectedNode.y - 18}
+                x={centreOf(selectedLabelBox).x}
+                y={centreOf(selectedLabelBox).y}
                 textAnchor="middle"
                 dominantBaseline="central"
-                fontSize="12.33"
+                fontSize={textMetrics.fontSize}
                 fontWeight="800"
                 fill="#0e7490"
                 stroke="white"
-                strokeWidth={3.5}
+                strokeWidth={textMetrics.halo}
                 strokeLinejoin="round"
                 paintOrder="stroke fill"
                 className="dark:fill-cyan-300 dark:stroke-slate-950 drop-shadow-md"
@@ -998,17 +1102,17 @@ export const GcfNetworkGraph: React.FC<{
                 {selectedNode.id}
               </text>
             )}
-            {labelNode && labelNode.id !== selectedNode?.id && (
+            {labelNode && labelNode.id !== selectedNode?.id && pointedLabelBox && (
               <text
-                x={labelNode.x}
-                y={labelNode.y - 16}
+                x={centreOf(pointedLabelBox).x}
+                y={centreOf(pointedLabelBox).y}
                 textAnchor="middle"
                 dominantBaseline="central"
-                fontSize="12.33"
+                fontSize={textMetrics.fontSize}
                 fontWeight="800"
                 fill="#0e7490"
                 stroke="white"
-                strokeWidth={3.5}
+                strokeWidth={textMetrics.halo}
                 strokeLinejoin="round"
                 paintOrder="stroke fill"
                 className="dark:fill-cyan-300 dark:stroke-slate-950 drop-shadow-md"
