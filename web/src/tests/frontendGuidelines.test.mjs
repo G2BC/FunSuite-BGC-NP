@@ -3371,14 +3371,14 @@ describe('Anchor-only evidence, tool scores and the GCF network are labelled and
     assert.match(node.attributes, /onKeyDown=\{\(e\) => handleNodeKeyDown\(e, node\)\}/);
     assert.match(node.attributes, /onFocus=/);
     assert.match(node.attributes, /onBlur=/);
-    assert.match(node.attributes, /className="group cursor-pointer svg-own-focus-ring"/);
+    assert.match(node.attributes, /className="cursor-pointer svg-own-focus-ring"/, 'no `group`: the ring is a layer after the nodes (T199), not inside the node');
     // The invisible hit circle: 24 CSS px across at any zoom (12.5 px radius divided by the measured scale).
     assert.match(network, /const hitRadius = Math\.min\(48, Math\.max\(r \+ 2, 12\.5 \/ pxPerUnit\)\)/);
     assert.match(network, /<circle cx=\{node\.x\} cy=\{node\.y\} r=\{hitRadius\} fill="transparent" \/>/);
     assert.match(network, /const pxPerUnit = useSvgPxPerUnit\(svgRef, \[hasDrawing, isLoading, zoomLevel\]\);/, 'the pixel scale is measured (utils/useSvgPxPerUnit), not assumed');
     assert.match(read('utils', 'useSvgPxPerUnit.ts'), /getScreenCTM\(\)\?\.a/);
     assert.match(read('utils', 'useSvgPxPerUnit.ts'), /new ResizeObserver\(measure\)/);
-    assert.match(network, /<SvgFocusRing cx=\{node\.x\} cy=\{node\.y\}/);
+    assert.match(network, /\{ringNode && <SvgFocusRing visible cx=\{ringNode\.x\} cy=\{ringNode\.y\} r=\{ringRadiusOf\(ringNode\)\} \/>\}/, 'the ring of the focused node is one layer, after the nodes (T199)');
     // A focused node shows what a hovered one shows.
     assert.match(network, /focusedNode\?\.id === node\.id/);
     assert.match(network, /focusedNode\?\.gcf_id/);
@@ -3434,11 +3434,11 @@ describe('Anchor-only evidence, tool scores and the GCF network are labelled and
     assert.match(ring, /vectorEffect: 'non-scaling-stroke'/);
     assert.match(ring, /aria-hidden="true"/);
     assert.match(css, /\.svg-own-focus-ring:focus-visible\s*\{\s*outline:\s*none;\s*\}/);
-    // A focusable SVG shape that draws its ring inside its own <g> marks it as the group the ring reads (the GCF node: something drawn
-    // after it covers part of that ring, card T199); a gene arrow, which a neighbour abuts, draws its ring in a layer after every
-    // arrow (T186): its <g> is no group and its ring is `visible`.
-    assert.match(network, /className="group cursor-pointer svg-own-focus-ring"/, 'GcfNetworkGraph');
-    assert.match(network, /<SvgFocusRing /, 'GcfNetworkGraph');
+    // A focusable SVG shape whose ring something drawn after it can cover draws it in a layer after every shape, `visible`, and its
+    // <g> is no `group` (the box outline is off: the layer ring is the one indicator): a gene arrow, which a neighbour abuts (T186),
+    // and a GCF node, which a later node's active-family glow and the labels cover (T199).
+    assert.match(network, /className="cursor-pointer svg-own-focus-ring"/, 'GcfNetworkGraph');
+    assert.match(network, /<SvgFocusRing visible /, 'GcfNetworkGraph');
     assert.match(track, /className="cursor-pointer svg-own-focus-ring"/, 'GenomicTrackCanvas');
     assert.match(track, /<SvgFocusRing visible d=\{ringPath\} \/>/, 'GenomicTrackCanvas');
   });
@@ -6294,7 +6294,9 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
               const attrs = node.attributes.properties.filter(ts.isJsxAttribute);
               const geometry = attrs.find((a) => ['d', 'r'].includes(a.name.getText(sf)));
               const expr = geometry && geometry.initializer && ts.isJsxExpression(geometry.initializer) ? geometry.initializer.expression : null;
-              const text = expr ? (ts.isIdentifier(expr) && declarations.has(expr.text) ? declarations.get(expr.text) : expr.getText(sf)) : '';
+              // an identifier is followed to its `const`, and so is the callee of a call (`r={ringRadiusOf(node)}`: the helper holds the offset)
+              const callee = expr && ts.isCallExpression(expr) && ts.isIdentifier(expr.expression) ? expr.expression.text : null;
+              const text = expr ? (ts.isIdentifier(expr) && declarations.has(expr.text) ? declarations.get(expr.text) : callee && declarations.has(callee) ? declarations.get(callee) : expr.getText(sf)) : '';
               const siblingGeometry = beside.flatMap((shape) =>
                 shape.node.attributes.properties.filter(ts.isJsxAttribute).filter((a) => ['d', 'r'].includes(a.name.getText(sf))).map((a) => (a.initializer && ts.isJsxExpression(a.initializer) ? a.initializer.expression.getText(sf) : '')));
               const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
@@ -6480,8 +6482,8 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
         assert.ok(ratio(colorOf('cyan', 500), darkCanvas) >= 8, 'dark halo');
         assert.ok(ratio(colorOf('cyan', 500), slate50) < 2.4, 'the old light halo, cyan-500: 2.32:1 (measured 2.32 from the render)');
         // the keyboard ring of a selected node is drawn outside the halo, so a focused selected node keeps both (T181: the offset is in CSS px)
-        assert.match(code, /<SvgFocusRing cx=\{node\.x\} cy=\{node\.y\} r=\{ringRadius\} \/>/);
-        assert.match(code, /const ringRadius = isSelected \? r \+ 6 \+ ringOffsetPx\(ACTIVE_STROKE_PX\) \/ pxPerUnit : r \+ 5;/);
+        assert.match(code, /<SvgFocusRing visible cx=\{ringNode\.x\} cy=\{ringNode\.y\} r=\{ringRadiusOf\(ringNode\)\} \/>/);
+        assert.match(code, /selectedNode\?\.id === node\.id \? radiusOf\(node\) \+ 6 \+ ringOffsetPx\(ACTIVE_STROKE_PX\) \/ pxPerUnit : radiusOf\(node\) \+ 5;/);
         assert.match(halo, /r=\{r \+ 6\}/);
       });
 
@@ -6591,8 +6593,12 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
         assert.match(ringFindings(mutated(trk, '<SvgFocusRing visible d={ringPath} />', '<SvgFocusRing visible d={pathData} />'), trk)[0], /own edge/);
         assert.match(ringFindings(mutated(trk, 'ringOffsetPx(SELECTED_GENE_STROKE_PX) / pxPerUnit', 'ringOffsetPx(SELECTED_GENE_STROKE_PX)'), trk)[0], /pxPerUnit/);
         assert.match(ringFindings(mutated(trk, 'ringOffsetPx(SELECTED_GENE_STROKE_PX) / pxPerUnit', '2.5 / pxPerUnit'), trk)[0], /ringOffsetPx/);
-        assert.match(ringFindings(mutated(gcf, 'r={ringRadius} />', 'r={r + 9} />'), gcf)[0], /ringOffsetPx/);
-        assert.match(ringFindings(mutated(gcf, 'r + 6 + ringOffsetPx(ACTIVE_STROKE_PX) / pxPerUnit', 'r + 6 + ringOffsetPx(ACTIVE_STROKE_PX)'), gcf)[0], /pxPerUnit/);
+        assert.match(ringFindings(mutated(gcf, 'r={ringRadiusOf(ringNode)} />', 'r={radiusOf(ringNode) + 9} />'), gcf)[0], /ringOffsetPx/);
+        assert.match(ringFindings(mutated(gcf, 'radiusOf(node) + 6 + ringOffsetPx(ACTIVE_STROKE_PX) / pxPerUnit', 'radiusOf(node) + 6 + ringOffsetPx(ACTIVE_STROKE_PX)'), gcf)[0], /pxPerUnit/);
+        assert.match(ringFindings(mutated(gcf, 'r={ringRadiusOf(ringNode)} />', 'r={radiusOf(ringNode) + 6} />'), gcf)[0], /ringOffsetPx/, 'the halo\'s own radius is no ring');
+        // a helper call the scan follows: a ring whose radius is a call of a helper that holds no offset
+        assert.match(ringFindings('const ringOf = (n) => n.r + 9; const A = () => <svg><g><circle r={r} className={isSelected ? "stroke-cyan-700" : ""} /></g><SvgFocusRing visible cx={x} cy={y} r={ringOf(n)} /></svg>;')[0], /ringOffsetPx/, 'a call of a helper without the offset');
+        assert.deepStrictEqual(ringFindings('const ringOf = (n) => n.r + ringOffsetPx(2) / pxPerUnit; const A = () => <svg><g><circle r={r} className={isSelected ? "stroke-cyan-700" : ""} /></g><SvgFocusRing visible cx={x} cy={y} r={ringOf(n)} /></svg>;'), [], 'a call of a helper that holds it');
         // and the unmutated sources have none
         assert.deepStrictEqual(ringFindings(read(trk), trk), []);
         assert.deepStrictEqual(ringFindings(read(gcf), gcf), []);
@@ -7591,14 +7597,11 @@ describe('The keyboard focus ring of a genomic-track gene is a layer after every
       }));
   }
 
-  // The rings that stay in their shape's own <g> although the shapes are mapped, each with the reason. `uses` pins the count.
-  const COVERABLE_RINGS_ALLOWED = [
-    {
-      file: 'components/network/GcfNetworkGraph.tsx',
-      uses: 1,
-      why: 'the ring of a GCF node, inside the node\'s <g> that is mapped over the nodes. Measured in T186 on a family of 9 (light, DPR 2): along rays from the node there is a ray where the ring reads width 0 / 1.0:1 at every one of the 9 nodes at 1280 px (4 of them toward a later neighbour) and at 1 of 9 at 390 px; in the crops what covers it is mostly the id label printed above the focused node and the family label, drawn in front of every node, and the neighbours\' active-family glows, not a neighbour\'s body. T187 has since placed the id label outside the focused node\'s halo and ring (utils/labelPlacement), which changes the first of those causes: measure again before card T199 decides what to do about it',
-    },
-  ];
+  // The rings that stay in their shape's own <g> although the shapes are mapped, each with the reason. `uses` pins the count. Empty
+  // since T199: the GCF node's ring was the last one (a later node's active-family glow, and the labels, covered part of it), and is a
+  // layer after the nodes and the labels now (the next describe block). A ring that is added here needs a measurement that nothing
+  // drawn after it reaches it.
+  const COVERABLE_RINGS_ALLOWED = [];
 
   const allSources = () =>
     getAllFiles(webSrcDir, ['.tsx'])
@@ -7645,12 +7648,122 @@ describe('The keyboard focus ring of a genomic-track gene is a layer after every
     const back = scanCoverableRings(mutated(trackFile, '      </g>\n    );\n  }\n);\nGeneArrow.displayName', '        <SvgFocusRing d={pathData} />\n      </g>\n    );\n  }\n);\nGeneArrow.displayName')).filter((f) => f.file === trackFile);
     assert.strictEqual(back.length, 1);
     assert.match(back[0].why, /ring inside GeneArrow, which is rendered inside a \.map\(\)/);
-    // the scatter's layer ring losing `visible` would not draw at all; the GCF node's ring moved out of the list stays unlisted-free
-    const gcf = scanCoverableRings(mutated('components/network/GcfNetworkGraph.tsx', '<SvgFocusRing cx={node.x} cy={node.y} r={ringRadius} />', '<SvgFocusRing visible cx={node.x} cy={node.y} r={ringRadius} />')).filter((f) => f.file === 'components/network/GcfNetworkGraph.tsx');
-    assert.deepStrictEqual(gcf, [], 'a layer ring is not listed');
+    // the GCF node's ring back inside the node's <g> (where it was before T199) is found; the layer ring the source has is not listed
+    const gcfFile = 'components/network/GcfNetworkGraph.tsx';
+    assert.deepStrictEqual(scanCoverableRings(sources).filter((f) => f.file === gcfFile), [], 'the GCF node\'s ring is a layer ring');
+    const gcfBack = scanCoverableRings(mutated(gcfFile, '                    className="transition-all duration-150"\n                  />\n                </g>\n              );', '                    className="transition-all duration-150"\n                  />\n                  <SvgFocusRing cx={node.x} cy={node.y} r={ringRadiusOf(node)} />\n                </g>\n              );')).filter((f) => f.file === gcfFile);
+    assert.strictEqual(gcfBack.length, 1);
+    assert.match(gcfBack[0].why, /ring inside the callback of a \.map\(\)/);
     // a new ring in a mapped shape of a file that is not listed is caught
     const extra = scanCoverableRings(mutated('components/discovery/ChemicalSpaceScatter.tsx', '{focusRing && <SvgFocusRing visible', '{validPoints.map((b) => <SvgFocusRing key={b.consolidated_id} cx={1} cy={1} r={1} />)}{focusRing && <SvgFocusRing visible'));
     assert.deepStrictEqual(extra.filter((f) => f.file === 'components/discovery/ChemicalSpaceScatter.tsx').length, 1);
+  });
+});
+
+describe('The keyboard focus ring of a GCF network node is the last layer of the figure, so no later node and no label covers it (T199)', () => {
+  // WCAG 2.2 SC 2.4.7 / 2.4.11. An SVG paints in document order. The node's ring was drawn inside the node's own <g>, so every node
+  // that comes later in `filteredNodes` painted over it: the 2 px opaque stroke of a later neighbour's active-family glow (r + 4)
+  // cut a notch in the ring of a node a family-mate stands next to (the ring of the SELECTED node, pushed outwards by T181, lost the
+  // most), and the family labels and the active id labels are drawn in front of every node. The Track's ring went to a layer after the
+  // arrows in T186 and the scatter's in T173; the GCF node's does now, as the last child of the <svg>. This scan pins how the figure
+  // draws it, from a state a keyboard focus sets, a blur clears and a node leaving the figure clears.
+  const gcfFile = 'components/network/GcfNetworkGraph.tsx';
+  const gcf = fs.readFileSync(path.join(webSrcDir, ...gcfFile.split('/')), 'utf-8');
+
+  const between = (source, from, to) => {
+    const start = source.indexOf(from);
+    return start < 0 ? '' : source.slice(start, source.indexOf(to, start + from.length));
+  };
+
+  function gcfRingFindings(source) {
+    const found = [];
+    const group = findOpeningTags(source, 'g').find((g) => /role="button"/.test(g.attributes));
+    const nodes = between(source, '{filteredNodes.map((node) => {', '{/* Permanent GCF Labels');
+    if (!group || !nodes) return ['the node (<g role="button"> inside filteredNodes.map) is not found'];
+    if (/SvgFocusRing/.test(nodes)) found.push('a node draws no ring of its own: every node drawn after it paints over it (the ring is the last layer of the <svg>)');
+    if (/\bgroup\b/.test(group.attributes.replace(/svg-own-focus-ring/g, ''))) found.push('the node\'s <g> is no `group`: its ring is not inside it');
+    if (!/\bsvg-own-focus-ring\b/.test(group.attributes)) found.push('the node\'s <g> keeps `svg-own-focus-ring` (the box outline is off: the layer ring is the one indicator)');
+    const focus = group.attributes.slice(group.attributes.indexOf('onFocus='), group.attributes.indexOf('onBlur='));
+    if (!/setRingNodeId\(e\.currentTarget\.matches\(':focus-visible'\) \? node\.id : null\);/.test(focus)) {
+      found.push("only a keyboard focus (e.currentTarget.matches(':focus-visible')) sets the ring: a click focuses the node too, and draws none");
+    }
+    if (!/onBlur=\{\(\) => \{\s*setFocusedNode\(null\);\s*setRingNodeId\(\(id\) => \(id === node\.id \? null : id\)\);\s*\}\}/.test(group.attributes)) {
+      found.push('a blur clears the hover styling and the ring, the ring only when it is that node\'s (a late blur must not take the next node\'s ring)');
+    }
+    const handler = between(source, 'const handleNodeKeyDown', 'const baseWidth');
+    if (!/=> \{\s*(\/\/[^\n]*\n\s*)*if \(e\.currentTarget\.matches\(':focus-visible'\)\) setRingNodeId\(node\.id\);\s*if \(e\.key === 'Enter'/.test(handler)) {
+      found.push('a key on a focused node sets its ring when the node matches :focus-visible, before anything else (the ring a mouse-focused node gets at its first key)');
+    }
+    if (!/const \[ringNodeId, setRingNodeId\] = useState<string \| null>\(null\);/.test(source)) found.push('the ring follows a state: the id of the node that has the keyboard focus');
+    const effect = between(source, '  // A focused node that leaves the figure', '  // Every hook runs above these early returns');
+    if (!/useEffect\(\(\) => \{\s*if \(ringNodeId === null\) return;\s*const element = nodeRefs\.current\.get\(ringNodeId\);\s*if \(!element \|\| document\.activeElement !== element\) setRingNodeId\(null\);\s*\}, \[ringNodeId, filteredNodes\]\);/.test(effect)) {
+      found.push('the ring is cleared when the node leaves the figure or no longer has the focus (a removed focused node fires no blur in Chrome: a filter, another dataset)');
+    }
+    if (!/const ringNode = ringNodeId \? filteredNodes\.find\(\(n\) => n\.id === ringNodeId\) : undefined;/.test(source)) {
+      found.push('the node that has the ring is found at every render, so the ring follows it through a layout change');
+    }
+    // the radius: one helper for the node and its ring, the ring outside the halo of a selected node by a distance in CSS px (T181)
+    if (!/const radiusOf = \(node: NetworkNode\): number =>/.test(source) || !/const r = radiusOf\(node\);/.test(nodes)) found.push('the node and its ring read the node\'s radius from one helper (radiusOf)');
+    if (!/const ringRadiusOf = \(node: NetworkNode\): number =>\s*selectedNode\?\.id === node\.id \? radiusOf\(node\) \+ 6 \+ ringOffsetPx\(ACTIVE_STROKE_PX\) \/ pxPerUnit : radiusOf\(node\) \+ 5;/.test(source)) {
+      found.push('the ring is at the node\'s radius + 5, a selected node\'s outside its halo by ringOffsetPx(ACTIVE_STROKE_PX) / pxPerUnit (T181)');
+    }
+    // the layer: the last child of the <svg>, after the nodes, the family labels and the active labels
+    const nodesAt = source.indexOf('{/* Nodes (Rendered in front of family circles and edges) */}');
+    const familyLabelsAt = source.indexOf('Permanent GCF Labels across all clusters');
+    const activeLabelsAt = source.indexOf('Active BGC ID Labels');
+    const layerAt = source.search(/\{ringNode && <SvgFocusRing visible cx=\{ringNode\.x\} cy=\{ringNode\.y\} r=\{ringRadiusOf\(ringNode\)\} \/>\}/);
+    const svgEnd = source.indexOf('</svg>', activeLabelsAt);
+    if (nodesAt < 0 || familyLabelsAt < 0 || activeLabelsAt < 0 || layerAt < 0 || svgEnd < 0) found.push('the ring layer ({ringNode && <SvgFocusRing visible .../>}) is not found beside the nodes and the labels');
+    else {
+      if (!(nodesAt < familyLabelsAt && familyLabelsAt < activeLabelsAt)) found.push('the nodes come before the family labels and the active labels');
+      if (layerAt < nodesAt) found.push('the ring layer is drawn before the nodes: every node covers it');
+      if (layerAt < familyLabelsAt || layerAt < activeLabelsAt) found.push('the ring layer is drawn before the labels: a label covers it (the focus indicator is never obscured)');
+      if (/<\/g>/.test(source.slice(layerAt, svgEnd)) || svgEnd - layerAt > 700) found.push('the ring layer is a direct child of the <svg>, the last one');
+    }
+    return found;
+  }
+
+  it('draws the ring of the focused node as the last layer of the figure, from a state a keyboard focus sets and a blur clears', () => {
+    assert.deepStrictEqual(gcfRingFindings(gcf), []);
+    // every hook of the component runs above its early returns (error #310, T83): the state and its effect are among them
+    const earlyReturn = gcf.indexOf('  if (isLoading) {');
+    assert.ok(gcf.indexOf('const [ringNodeId, setRingNodeId]') < earlyReturn && gcf.indexOf('// A focused node that leaves the figure') < earlyReturn, 'the ring\'s hooks are declared above the early returns');
+    // the labels are placed clear of the ring (T187), so the ring over them hides nothing of them at rest: the radius they keep clear of is the ring's
+    assert.match(gcf, /NODE_RADIUS\.hover \+ 5 \+ \(FOCUS_RING_NEUTRAL_PX \/ 2\) \* unitsPerPx/, 'the pointed node\'s label keeps clear of the ring at r + 5');
+  });
+
+  it('fails a figure whose ring goes back inside the node, comes before a node or a label, loses its keyboard-only rule or is not cleared (the scan itself)', () => {
+    const mutated = (from, to) => {
+      assert.ok(gcf.includes(from), `mutation anchor missing: ${from} (GcfNetworkGraph.tsx no longer has this shape: the test above says why)`);
+      return gcfRingFindings(gcf.replace(from, to));
+    };
+    const only = (findings, text) => assert.ok(findings.length === 1 && findings[0].includes(text), `expected one finding about "${text}", got ${JSON.stringify(findings)}`);
+    // the ring back inside the node's <g>, with the `group` the CSS ring reads
+    only(mutated('                    className="transition-all duration-150"\n                  />\n                </g>\n              );', '                    className="transition-all duration-150"\n                  />\n                  <SvgFocusRing cx={node.x} cy={node.y} r={ringRadiusOf(node)} />\n                </g>\n              );'), 'draws no ring of its own');
+    only(mutated('className="cursor-pointer svg-own-focus-ring"', 'className="group cursor-pointer svg-own-focus-ring"'), 'no `group`');
+    only(mutated('className="cursor-pointer svg-own-focus-ring"', 'className="cursor-pointer"'), 'keeps `svg-own-focus-ring`');
+    // the layer: absent, not `visible`, before the nodes, before the labels, or inside another group
+    const layer = '{ringNode && <SvgFocusRing visible cx={ringNode.x} cy={ringNode.y} r={ringRadiusOf(ringNode)} />}';
+    const without = gcf.replace(layer, '');
+    only(mutated(layer, '{false && <SvgFocusRing visible cx={ringNode.x} cy={ringNode.y} r={ringRadiusOf(ringNode)} />}'), 'ring layer ({ringNode');
+    only(mutated(layer, '{ringNode && <SvgFocusRing cx={ringNode.x} cy={ringNode.y} r={ringRadiusOf(ringNode)} />}'), 'ring layer ({ringNode');
+    // a layer put anywhere else breaks more than one of the layer's rules (it is no longer the last child), so these are looked for, not counted
+    const has = (findings, text) => assert.ok(findings.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(findings)}`);
+    has(gcfRingFindings(without.replace('          {/* Nodes (Rendered in front of family circles and edges) */}', `          ${layer}\n          {/* Nodes (Rendered in front of family circles and edges) */}`)), 'before the nodes');
+    has(gcfRingFindings(without.replace('          {/* Permanent GCF Labels across all clusters', `          ${layer}\n          {/* Permanent GCF Labels across all clusters`)), 'before the labels');
+    has(gcfRingFindings(without.replace('          {/* Active BGC ID Labels', `          ${layer}\n          {/* Active BGC ID Labels`)), 'before the labels');
+    has(gcfRingFindings(without.replace('          </g>\n\n          {/* Keyboard focus ring of a node (T199)', `          <g>${layer}</g>\n\n          {/* Keyboard focus ring of a node (T199)`)), 'direct child');
+    assert.deepStrictEqual(gcfRingFindings(gcf), [], 'the unmutated source has none');
+    // the state: set for a mouse focus too, cleared by any blur, not set by a key, not cleared by a removal, not read from the radius helper
+    only(mutated("setRingNodeId(e.currentTarget.matches(':focus-visible') ? node.id : null);", 'setRingNodeId(node.id);'), 'only a keyboard focus');
+    only(mutated('setRingNodeId((id) => (id === node.id ? null : id));', 'setRingNodeId(null);'), 'a blur clears');
+    only(mutated("if (e.currentTarget.matches(':focus-visible')) setRingNodeId(node.id);", 'setRingNodeId(node.id);'), 'a key on a focused node');
+    only(mutated("if (e.currentTarget.matches(':focus-visible')) setRingNodeId(node.id);\n", ''), 'a key on a focused node');
+    only(mutated('if (!element || document.activeElement !== element) setRingNodeId(null);', 'if (!element) setRingNodeId(null);'), 'leaves the figure');
+    only(mutated('  }, [ringNodeId, filteredNodes]);', '  }, [ringNodeId]);'), 'leaves the figure');
+    only(mutated('const ringNode = ringNodeId ?', 'const ringNode = ringNodeId && false ?'), 'found at every render');
+    only(mutated('radiusOf(node) + 6 + ringOffsetPx(ACTIVE_STROKE_PX) / pxPerUnit', 'radiusOf(node) + 9'), 'ringOffsetPx(ACTIVE_STROKE_PX) / pxPerUnit');
+    only(mutated('const r = radiusOf(node);', 'const r = NODE_RADIUS.base;'), 'one helper (radiusOf)');
   });
 });
 
@@ -7943,7 +8056,8 @@ describe('The text of a figure that is scaled to its container is drawn at 12.33
     assert.match(network, /const NODE_RADIUS = \{ base: 8, family: 10, hover: 11, selected: 12 \} as const;/);
     assert.match(network, /const NODE_OBSTACLE_RADIUS = NODE_RADIUS\.family \+ 4;/, 'the largest a node is drawn while not selected: the family radius and the glow (r + 4)');
     assert.match(network, /r=\{r \+ 4\}/, 'the active-family glow of a node is still r + 4');
-    assert.match(network, /\? NODE_RADIUS\.selected\s*:\s*isHovered\s*\?\s*NODE_RADIUS\.hover\s*:\s*isFamilyActive\s*\?\s*NODE_RADIUS\.family\s*:\s*NODE_RADIUS\.base/);
+    assert.match(network, /\? NODE_RADIUS\.selected\s*:\s*hoveredNode\?\.id === node\.id \|\| focusedNode\?\.id === node\.id\s*\?\s*NODE_RADIUS\.hover\s*:\s*activeGcfId && activeGcfId === node\.gcf_id\s*\?\s*NODE_RADIUS\.family\s*:\s*NODE_RADIUS\.base/, 'radiusOf: the one place a node\'s radius is read from its state (the node and its ring)');
+    assert.match(network, /const r = radiusOf\(node\);/, 'the node is drawn with it');
   });
 
   it('says how many family labels are left out for lack of room, in a dual-theme note, instead of crowding them in', () => {

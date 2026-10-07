@@ -118,6 +118,10 @@ export const GcfNetworkGraph: React.FC<{
   // tabindex) and the arrows move between nodes; a focused node mirrors the hover styling; the
   // detail panel remembers what opened it so Escape can hand the focus back.
   const [focusedNode, setFocusedNode] = useState<NetworkNode | null>(null);
+  // The node whose keyboard focus ring is drawn (T199): set by a keyboard focus only, cleared by the blur and when the node leaves
+  // the figure. The ring is a layer of its own after the nodes and the labels (`SvgFocusRing visible`), so no node drawn later and
+  // no label covers it.
+  const [ringNodeId, setRingNodeId] = useState<string | null>(null);
   const [rovingId, setRovingId] = useState<string | null>(null);
   const [listOpen, setListOpen] = useState<boolean>(false);
   const nodeRefs = useRef<Map<string, SVGGElement>>(new Map());
@@ -459,6 +463,14 @@ export const GcfNetworkGraph: React.FC<{
     if (panelFocusRequests > 0) drawerRef.current?.focus();
   }, [panelFocusRequests]);
 
+  // A focused node that leaves the figure (a filter, another dataset) fires no blur in Chrome: its ring is cleared when the focus is no
+  // longer on the node the ring names (T199).
+  useEffect(() => {
+    if (ringNodeId === null) return;
+    const element = nodeRefs.current.get(ringNodeId);
+    if (!element || document.activeElement !== element) setRingNodeId(null);
+  }, [ringNodeId, filteredNodes]);
+
   // Every hook runs above these early returns: a reload renders once without the dataset and
   // again with it, and React needs the same hooks both times (error #310, T83).
   if (isLoading) {
@@ -567,6 +579,9 @@ export const GcfNetworkGraph: React.FC<{
   };
 
   const handleNodeKeyDown = (e: React.KeyboardEvent<SVGGElement>, node: NetworkNode) => {
+    // A node focused with the mouse has no ring, and Chrome turns `:focus-visible` on at the first key pressed on it (at the keydown
+    // itself): the ring appears then, as the CSS ring did before it moved to its layer (T199).
+    if (e.currentTarget.matches(':focus-visible')) setRingNodeId(node.id);
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       openDetails(node, e.currentTarget, false);
@@ -591,6 +606,21 @@ export const GcfNetworkGraph: React.FC<{
 
   // Active family check
   const activeGcfId = selectedNode?.gcf_id || hoveredNode?.gcf_id || focusedNode?.gcf_id || hoveredGcfId || null;
+  // The radius a node is drawn at, in drawing units, from its state: the one place the node and its focus ring read it (T199).
+  const radiusOf = (node: NetworkNode): number =>
+    selectedNode?.id === node.id
+      ? NODE_RADIUS.selected
+      : hoveredNode?.id === node.id || focusedNode?.id === node.id
+      ? NODE_RADIUS.hover
+      : activeGcfId && activeGcfId === node.gcf_id
+      ? NODE_RADIUS.family
+      : NODE_RADIUS.base;
+  // The ring is drawn outside the node. A selected node's is outside its halo, whose stroke is a width in CSS px: the offset is in px
+  // as well, so it follows the figure's scale (T181; at r + 9 it was 3 units, 0.8 px at 390 px, from a halo it then covered).
+  const ringRadiusOf = (node: NetworkNode): number =>
+    selectedNode?.id === node.id ? radiusOf(node) + 6 + ringOffsetPx(ACTIVE_STROKE_PX) / pxPerUnit : radiusOf(node) + 5;
+  // The node that has the ring, found at every render so the ring follows it through a layout change.
+  const ringNode = ringNodeId ? filteredNodes.find((n) => n.id === ringNodeId) : undefined;
   // The node whose id label is drawn besides the selected one: the hovered node, else the focused one.
   const labelNode = hoveredNode ?? focusedNode;
 
@@ -949,21 +979,13 @@ export const GcfNetworkGraph: React.FC<{
           <g>
             {filteredNodes.map((node) => {
               const isSelected = selectedNode?.id === node.id;
-              const isHovered = hoveredNode?.id === node.id || focusedNode?.id === node.id;
               const isFamilyActive = activeGcfId && activeGcfId === node.gcf_id;
               const classColor = CLASS_COLORS[node.cluster_class] || '#64748b';
 
-              const r = isSelected
-                ? NODE_RADIUS.selected
-                : isHovered
-                ? NODE_RADIUS.hover
-                : isFamilyActive
-                ? NODE_RADIUS.family
-                : NODE_RADIUS.base;
+              const r = radiusOf(node);
               // The invisible hit circle: 24 CSS px across at any zoom (12.5 px radius, in drawing units),
               // never smaller than the drawn node; the drawn circle stays 16 px.
               const hitRadius = Math.min(48, Math.max(r + 2, 12.5 / pxPerUnit));
-              const ringRadius = isSelected ? r + 6 + ringOffsetPx(ACTIVE_STROKE_PX) / pxPerUnit : r + 5;
 
               return (
                 <g
@@ -979,14 +1001,18 @@ export const GcfNetworkGraph: React.FC<{
                   aria-controls={isSelected ? 'gcf-node-details' : undefined}
                   onClick={(e) => openDetails(node, e.currentTarget, false)}
                   onKeyDown={(e) => handleNodeKeyDown(e, node)}
-                  onFocus={() => {
+                  onFocus={(e) => {
                     setFocusedNode(node);
                     setRovingId(node.id);
+                    setRingNodeId(e.currentTarget.matches(':focus-visible') ? node.id : null);
                   }}
-                  onBlur={() => setFocusedNode(null)}
+                  onBlur={() => {
+                    setFocusedNode(null);
+                    setRingNodeId((id) => (id === node.id ? null : id));
+                  }}
                   onMouseEnter={() => setHoveredNode(node)}
                   onMouseLeave={() => setHoveredNode(null)}
-                  className="group cursor-pointer svg-own-focus-ring"
+                  className="cursor-pointer svg-own-focus-ring"
                 >
                   {/* Hit target (T125): transparent, so the node stays 16 px and its target 24 px */}
                   <circle cx={node.x} cy={node.y} r={hitRadius} fill="transparent" />
@@ -1032,11 +1058,6 @@ export const GcfNetworkGraph: React.FC<{
                     strokeWidth={isSelected ? 3 : 1}
                     className="transition-all duration-150"
                   />
-
-                  {/* Keyboard focus ring: two-tone, both themes (components/common/SvgFocusRing). A selected node's is drawn
-                      outside its halo, whose ring is a width in CSS px: the offset is in px as well, so it follows the figure's
-                      scale (T181; at r + 9 it was 3 units, 0.8 px at 390 px, from a halo it then covered). */}
-                  <SvgFocusRing cx={node.x} cy={node.y} r={ringRadius} />
                 </g>
               );
             })}
@@ -1080,8 +1101,8 @@ export const GcfNetworkGraph: React.FC<{
             })}
           </g>
 
-          {/* Active BGC ID Labels - Strictly rendered on hover or selection of a node, in FRONT of everything, outside the
-              node's halo and focus ring (T187) */}
+          {/* Active BGC ID Labels - Strictly rendered on hover or selection of a node, in front of the nodes and the family labels,
+              outside the node's halo and focus ring (T187); only the focus ring layer below is drawn after them (T199) */}
           <g className="select-none pointer-events-none" aria-hidden="true">
             {selectedNode && selectedLabelBox && (
               <text
@@ -1122,6 +1143,12 @@ export const GcfNetworkGraph: React.FC<{
               </text>
             )}
           </g>
+
+          {/* Keyboard focus ring of a node (T199): the last layer of the figure, after the nodes, the labels and the active labels, so
+              nothing drawn later covers it (the ring was inside the node's own <g> and every later node, with the 2 px stroke of its
+              family glow, painted over the part of it that it reached). Two-tone, both themes (components/common/SvgFocusRing). A
+              selected node's is drawn outside its halo (`ringRadiusOf`, T181). The ring draws only for a keyboard focus (`ringNodeId`). */}
+          {ringNode && <SvgFocusRing visible cx={ringNode.x} cy={ringNode.y} r={ringRadiusOf(ringNode)} />}
         </svg>
 
         {/* Selected Node Details Drawer */}
