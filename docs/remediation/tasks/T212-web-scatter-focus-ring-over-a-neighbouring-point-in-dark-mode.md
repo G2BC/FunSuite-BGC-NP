@@ -1,6 +1,6 @@
 # T212 · Web: in the dark theme the scatter's keyboard focus ring reads 1.9-2.7:1 where it crosses a neighbouring point (found in T201)
 
-**Status:** todo (decided 2026-10-07: by T200's ring-tone decision)
+**Status:** done (settled by T200's ring-tone change, t200-web-svg-focus-ring-third-stroke-for-every-fill; the scatter's keyboard focus ring, ring-on against ring-off, 14,112 rays of 588 point-states (the demo, a 40-point and an extremes variant at five widths, light and dark, DPR 1 and 2): 115 rays under 3:1 on the base (worst 1.50) to 0 (worst 3.56), the layer order and the T181 geometry unchanged, nothing of the scatter moves at rest; not verified in Firefox or Safari)
 
 Phase 4 · effort S · depends on: T201 · spec: —
 

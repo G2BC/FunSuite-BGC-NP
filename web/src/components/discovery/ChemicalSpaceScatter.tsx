@@ -6,7 +6,7 @@ import { ConsolidatedBGC } from '../../types/bgc';
 import { countPartialStructures } from '../../utils/structureCompleteness';
 import { SvgFocusRing } from '../common/SvgFocusRing';
 import { placeScatterTexts, scatterCanvasFor, scatterPlotArea } from '../../utils/scatterLayout';
-import { FOCUS_RING_NEUTRAL_PX } from '../../utils/selectedStroke';
+import { FOCUS_RING_HALF_WIDTH_PX } from '../../utils/selectedStroke';
 import { svgTextMetrics } from '../../utils/svgText';
 import { useElementWidth } from '../../utils/useElementWidth';
 import { useSvgPxPerUnit } from '../../utils/useSvgPxPerUnit';
@@ -32,9 +32,9 @@ const PATHWAY_COLORS: Record<string, string> = {
 const FOCUS_SCALE = 1.3;
 
 // A point's radius is `5 + min(5, BGC-MAP score x 6)` CSS px, so 10 at most. The plot's top and right margins hold the focus ring of such a
-// point: its grown radius, the 5 px gap `onFocus` draws the ring at, and half the ring's neutral stroke (utils/selectedStroke).
+// point: its grown radius, the 5 px gap `onFocus` draws the ring at, and half the ring's widest stroke, its keyline (utils/selectedStroke, T200).
 const MAX_POINT_RADIUS = 5 + 5;
-const POINT_RING_REACH = MAX_POINT_RADIUS * FOCUS_SCALE + 5 + FOCUS_RING_NEUTRAL_PX / 2;
+const POINT_RING_REACH = MAX_POINT_RADIUS * FOCUS_SCALE + 5 + FOCUS_RING_HALF_WIDTH_PX;
 
 // The sizes of the axis texts in CSS px: the 12.33 px floor of the ticks and the 14.33 px of the titles (AGENTS.md: 14.33 to 15.33).
 const TITLE_PX = 14.33;
@@ -281,7 +281,7 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
             );
           })}
 
-          {/* Keyboard focus ring: two-tone, both themes (components/common/SvgFocusRing), above every point */}
+          {/* Keyboard focus ring: three strokes, both themes (components/common/SvgFocusRing), above every point */}
           {focusRing && <SvgFocusRing visible cx={focusRing.cx} cy={focusRing.cy} r={focusRing.r} />}
         </svg>
       </div>

@@ -8,7 +8,10 @@ import {
   ACTIVE_STROKE_PX,
   FOCUS_RING_COLOUR_PX,
   FOCUS_RING_GAP_PX,
+  FOCUS_RING_HALF_WIDTH_PX,
+  FOCUS_RING_KEYLINE_PX,
   FOCUS_RING_NEUTRAL_PX,
+  FOCUS_RING_STROKES,
   SELECTED_GENE_STROKE_PX,
   outsetPolygonPath,
   ringOffsetPx,
@@ -42,26 +45,41 @@ describe('the widths of the strokes of a selected or active state, in CSS px (T1
     assert.strictEqual(FOCUS_RING_NEUTRAL_PX, 5);
     assert.strictEqual(FOCUS_RING_COLOUR_PX, 2.5);
     assert.strictEqual(FOCUS_RING_GAP_PX, 1.25);
+    assert.strictEqual(FOCUS_RING_KEYLINE_PX, 2, 'T200: a 2 px line in the canvas colour on each side of the neutral stroke (1 px left rays under 3:1 at DPR 1)');
+    assert.strictEqual(FOCUS_RING_HALF_WIDTH_PX, 4.5, 'half the neutral stroke and the keyline: how far a ring on a shape\'s own edge reaches');
+    assert.ok(FOCUS_RING_KEYLINE_PX >= 2, 'a whole device pixel at DPR 1 in the worst phase, the rule of the selected outline (T181)');
     assert.ok(FOCUS_RING_COLOUR_PX < FOCUS_RING_NEUTRAL_PX, 'the focus-coloured stroke is the narrower one, on top of the neutral one');
   });
 
-  it('puts the ring\'s neutral stroke the gap beyond the outer edge of the stroke it must leave visible', () => {
+  it('paints three strokes, widest first, the keyline under the neutral stroke under the focus stroke, each width from the constants (T200)', () => {
+    assert.deepStrictEqual(FOCUS_RING_STROKES.map((s) => s.name), ['keyline', 'neutral', 'focus']);
+    assert.deepStrictEqual(FOCUS_RING_STROKES.map((s) => s.width), [FOCUS_RING_NEUTRAL_PX + 2 * FOCUS_RING_KEYLINE_PX, FOCUS_RING_NEUTRAL_PX, FOCUS_RING_COLOUR_PX]);
+    assert.deepStrictEqual(FOCUS_RING_STROKES.map((s) => s.width), [9, 5, 2.5], 'in CSS px');
+    const widths = FOCUS_RING_STROKES.map((s) => s.width);
+    assert.deepStrictEqual([...widths].sort((a, b) => b - a), widths, 'painted widest first: a narrower stroke painted before a wider one would be covered');
+    assert.strictEqual(FOCUS_RING_STROKES[0].width / 2, FOCUS_RING_HALF_WIDTH_PX, 'the keyline is the outermost stroke');
+    // every stroke has a class pair (light, dark): none is a bare colour that one theme would inherit
+    for (const { name, className } of FOCUS_RING_STROKES) assert.match(className, /^stroke-\S+ dark:stroke-\S+$/, `${name}: a light class and its dark: pair`);
+    assert.deepStrictEqual(FOCUS_RING_STROKES.map((s) => s.className), ['stroke-white dark:stroke-dark-950', 'stroke-slate-900 dark:stroke-white', 'stroke-focus dark:stroke-focus-dark']);
+  });
+
+  it('puts the ring\'s outermost stroke, its keyline, the gap beyond the outer edge of the stroke it must leave visible', () => {
     for (const stroke of [ACTIVE_STROKE_PX, ACTIVE_EDGE_PX, SELECTED_GENE_STROKE_PX, 1, 6]) {
-      const innerEdgeOfRing = ringOffsetPx(stroke) - FOCUS_RING_NEUTRAL_PX / 2;
+      const innerEdgeOfRing = ringOffsetPx(stroke) - FOCUS_RING_HALF_WIDTH_PX;
       assert.strictEqual(innerEdgeOfRing - stroke / 2, FOCUS_RING_GAP_PX, `stroke ${stroke}`);
-      assert.strictEqual(ringReachPx(stroke), ringOffsetPx(stroke) + FOCUS_RING_NEUTRAL_PX / 2);
+      assert.strictEqual(ringReachPx(stroke), ringOffsetPx(stroke) + FOCUS_RING_HALF_WIDTH_PX, 'the reach is to the outer edge of the keyline (T200)');
     }
-    assert.strictEqual(ringOffsetPx(SELECTED_GENE_STROKE_PX), 5.75);
-    assert.strictEqual(ringReachPx(SELECTED_GENE_STROKE_PX), 8.25);
-    assert.strictEqual(ringOffsetPx(ACTIVE_STROKE_PX), 4.75);
+    assert.strictEqual(ringOffsetPx(SELECTED_GENE_STROKE_PX), 7.75, 'was 5.75 before the keyline (T200)');
+    assert.strictEqual(ringReachPx(SELECTED_GENE_STROKE_PX), 12.25, 'was 8.25 before the keyline (T200)');
+    assert.strictEqual(ringOffsetPx(ACTIVE_STROKE_PX), 6.75, 'was 4.75 before the keyline (T200)');
     // a wider stroke pushes the ring further out, by half the difference
     assert.strictEqual(ringOffsetPx(6) - ringOffsetPx(2), 2);
   });
 
   it('is a distance in CSS px: the same ring is a longer drawing distance on a smaller figure', () => {
-    // 5.75 px at the scale of 390 px (0.36) is 16 units; at 1280 px (1) it is 5.75 units
-    assert.ok(Math.abs(ringOffsetPx(SELECTED_GENE_STROKE_PX) / 0.36 - 15.97) < 0.01);
-    assert.strictEqual(ringOffsetPx(SELECTED_GENE_STROKE_PX) / 1, 5.75);
+    // 7.75 px at the scale of 390 px (0.36) is 21.5 units; at 1280 px (1) it is 7.75 units
+    assert.ok(Math.abs(ringOffsetPx(SELECTED_GENE_STROKE_PX) / 0.36 - 21.53) < 0.01);
+    assert.strictEqual(ringOffsetPx(SELECTED_GENE_STROKE_PX) / 1, 7.75);
   });
 });
 
@@ -152,9 +170,10 @@ describe('geneArrowShape hands out the corners its path is drawn from (T181)', (
 });
 
 describe('the ring of the selected gene reaches further than the view\'s reveal reach once the figure is small (T181, T184)', () => {
-  // The track's canvas is 980 units wide; at 390 px the figure is drawn at 0.36 and at 320 px about 0.25. A ring that reaches 8.25 CSS px
-  // beyond the arrow's edge, 10.3 at the tip of the longest arrowhead, is 23 / 29 and 33 / 41 canvas units, and the canvas's clip path
-  // cuts whatever is drawn beyond its edge.
+  // The track's canvas is 980 units wide; at 390 px the figure is drawn at 0.36 and at 320 px about 0.25. A ring that reaches 12.25 CSS px
+  // beyond the arrow's edge, 15 at the tip of the longest arrowhead (8.25 and 10.3 before the keyline of T200), is 34 / 42 and 49 / 60
+  // canvas units, and the canvas's clip path cuts whatever is drawn beyond its edge.
+
   const TIP = Math.hypot(GENE_HEAD_MAX, 22 / 2) / (22 / 2); // the mitre of the longest arrowhead (GenomicTrackCanvas ARROW_TIP_MITRE)
   const reachUnits = (scale) => ringReachPx(SELECTED_GENE_STROKE_PX, TIP) / scale;
   const view = { start: 1000, end: 1980 }; // one bp per canvas unit, away from the start of the contig (a view at 0 is never panned left)
@@ -162,17 +181,32 @@ describe('the ring of the selected gene reaches further than the view\'s reveal 
 
   it('has the mitre of a 95 degree corner at the tip of the longest arrowhead, and none on an edge', () => {
     assert.ok(Math.abs(TIP - 1.352) < 0.001, `mitre ${TIP}`);
-    assert.strictEqual(ringReachPx(SELECTED_GENE_STROKE_PX), 8.25, 'on an edge, or a circle: no mitre');
-    assert.ok(Math.abs(ringReachPx(SELECTED_GENE_STROKE_PX, TIP) - 10.28) < 0.01);
-    // measured in the render at 390 px (ring bbox + its 2.5 px stroke, minus the gene's gap to the canvas edge): 10.3 px at the head of a minus-strand gene
+    assert.strictEqual(ringReachPx(SELECTED_GENE_STROKE_PX), 12.25, 'on an edge, or a circle: no mitre');
+    assert.ok(Math.abs(ringReachPx(SELECTED_GENE_STROKE_PX, TIP) - 14.98) < 0.01);
+    // measured in the render at 390 px (ring bbox + its widest stroke's half, minus the gene's gap to the canvas edge): 10.3 px at the head of a minus-strand gene
+    // before the keyline (T181), 15 with it (T200)
     const arrow = pointsOf(outsetPolygonPath(geneArrowShape(100, 160, 50, 22, -1).points, ringOffsetPx(SELECTED_GENE_STROKE_PX)));
-    assert.ok(Math.abs(100 - Math.min(...arrow.map(([x]) => x)) + FOCUS_RING_NEUTRAL_PX / 2 - ringReachPx(SELECTED_GENE_STROKE_PX, TIP)) < 0.01, 'the tip of the outset arrow is where ringReachPx says');
+    assert.ok(Math.abs(100 - Math.min(...arrow.map(([x]) => x)) + FOCUS_RING_HALF_WIDTH_PX - ringReachPx(SELECTED_GENE_STROKE_PX, TIP)) < 0.01, 'the tip of the outset arrow is where ringReachPx says');
   });
 
-  it('is about 10 canvas units at the scale of 1280 px and more than the old reach of 10 below it', () => {
-    assert.ok(reachUnits(1) > 10 && reachUnits(1) < 10.3);
-    assert.ok(Math.abs(reachUnits(0.36) - 28.6) < 0.1);
-    assert.ok(Math.abs(reachUnits(0.25) - 41.1) < 0.1);
+  it('is 15 canvas units at the scale of 1280 px and more than the old reach of 10 at every scale', () => {
+    assert.ok(reachUnits(1) > 14.9 && reachUnits(1) < 15.1, `${reachUnits(1)}`);
+    assert.ok(Math.abs(reachUnits(0.36) - 41.6) < 0.1);
+    assert.ok(Math.abs(reachUnits(0.25) - 59.9) < 0.1);
+  });
+
+  it('reaches 4.5 px beyond the edge for a gene that is not selected: more than the old reach once the figure is under 0.45 (T200)', () => {
+    // the ring of an unselected gene is centred on the arrow's edge, so its keyline is 4.5 CSS px beyond it: 10 canvas units at 0.45, 12.5 at 0.36 (390 px), 18 at 0.25 (320 px)
+    assert.ok(Math.abs(FOCUS_RING_HALF_WIDTH_PX / 0.45 - 10) < 1e-9);
+    assert.ok(Math.abs(FOCUS_RING_HALF_WIDTH_PX / 0.36 - 12.5) < 1e-9);
+    assert.ok(Math.abs(FOCUS_RING_HALF_WIDTH_PX / 0.25 - 18) < 1e-9);
+    const near = { start: 1000 + 12, end: 1000 + 70 }; // 12 units inside the nearer edge: inside the old 10 units, inside the ring's 12.5 at 0.36 and 18 at 0.25
+    assert.strictEqual(revealGene(view, near, 24, 10), null, 'the old reach of 10: the gene is inside, its ring is cut by the canvas edge');
+    for (const scale of [0.36, 0.25]) {
+      const ring = FOCUS_RING_HALF_WIDTH_PX / scale;
+      const next = revealGene(view, near, Math.max(24, ring + 1), Math.max(10, ring));
+      assert.ok(next, `scale ${scale}: with the reach its ring needs the gene is panned in`);
+    }
   });
 
   it('leaves a gene 15 units from the edge where it is with the old reach, and brings it in with the reach its ring needs', () => {
@@ -184,7 +218,7 @@ describe('the ring of the selected gene reaches further than the view\'s reveal 
       assert.ok(gene.start - next.start >= Math.max(24, ring + 1) - 1, `scale ${scale}: the gene lies the margin inside the edge, which holds the ring (${ring.toFixed(1)} units)`);
       assert.strictEqual(revealGene(next, gene, Math.max(24, ring + 1), Math.max(10, ring)), null, 'and is then left alone');
     }
-    // at the scale of 1280 px the margin is the old one (the reach grows by 0.3)
+    // at the scale of 1280 px the margin is the old one (the reach, 15 units, is still under the 24 of the margin)
     assert.strictEqual(Math.max(24, reachUnits(1) + 1), 24);
   });
 });

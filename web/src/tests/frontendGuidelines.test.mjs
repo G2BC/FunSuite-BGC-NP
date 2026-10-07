@@ -64,7 +64,10 @@ import {
   ACTIVE_STROKE_PX,
   FOCUS_RING_COLOUR_PX,
   FOCUS_RING_GAP_PX,
+  FOCUS_RING_HALF_WIDTH_PX,
+  FOCUS_RING_KEYLINE_PX,
   FOCUS_RING_NEUTRAL_PX,
+  FOCUS_RING_STROKES,
   SELECTED_GENE_STROKE_PX,
   ringOffsetPx,
   ringReachPx,
@@ -3055,8 +3058,8 @@ describe('A gene that takes the keyboard focus outside the track\'s view is brou
     }
     // The room, in canvas px: the one place the numbers of T184 and the selected gene's ring (T181) are read.
     const room = source.slice(source.indexOf('const revealRoomFor = useCallback('), source.indexOf('const handleGeneFocus = useCallback('));
-    if (!/const ringUnits =\s*gene\.locus_tag === selectionRef\.current\.locusTag \? ringReachPx\(SELECTED_GENE_STROKE_PX, ARROW_TIP_MITRE\) \/ selectionRef\.current\.pxPerUnit : 0;/.test(room)) {
-      found.push('the reach of the selected gene\'s ring in canvas px is ringReachPx(SELECTED_GENE_STROKE_PX) over the figure\'s scale, for that gene only (T181)');
+    if (!/const ringPx =\s*gene\.locus_tag === selectionRef\.current\.locusTag \? ringReachPx\(SELECTED_GENE_STROKE_PX, ARROW_TIP_MITRE\) : FOCUS_RING_HALF_WIDTH_PX;\s*const ringUnits = ringPx \/ selectionRef\.current\.pxPerUnit;/.test(room)) {
+      found.push('the reach of a gene\'s ring in canvas px is its CSS px over the figure\'s scale: ringReachPx(SELECTED_GENE_STROKE_PX) for the selected gene (T181), the ring\'s half width FOCUS_RING_HALF_WIDTH_PX for any other, which sits on its arrow\'s edge (T200)');
     }
     if (!/return \{ marginPx: Math\.max\(REVEAL_MARGIN_PX, ringUnits \+ 1\), reachPx: Math\.max\(REVEAL_REACH_PX, ringUnits\) \};/.test(room)) {
       found.push('revealRoomFor returns the margin REVEAL_MARGIN_PX and the reach REVEAL_REACH_PX, each grown to what the selected gene\'s ring needs');
@@ -3101,7 +3104,9 @@ describe('A gene that takes the keyboard focus outside the track\'s view is brou
     only(mutated(`element.matches(':focus-visible') ? ${reveal} : null`, reveal), "only a keyboard focus");
     only(mutated(reveal, 'revealGeneInCanvas(view, gene, canvasWidth, { marginPx: 0, reachPx: 0 })'), 'only a keyboard focus');
     only(mutated('marginPx: Math.max(REVEAL_MARGIN_PX, ringUnits + 1)', 'marginPx: REVEAL_MARGIN_PX'), 'revealRoomFor returns');
-    only(mutated('ringReachPx(SELECTED_GENE_STROKE_PX, ARROW_TIP_MITRE) / selectionRef.current.pxPerUnit', 'ringReachPx(SELECTED_GENE_STROKE_PX, ARROW_TIP_MITRE)'), 'reach of the selected gene');
+    only(mutated('const ringUnits = ringPx / selectionRef.current.pxPerUnit;', 'const ringUnits = ringPx;'), 'reach of a gene');
+    only(mutated(': FOCUS_RING_HALF_WIDTH_PX;', ': 0;'), 'reach of a gene');
+    only(mutated('ringReachPx(SELECTED_GENE_STROKE_PX, ARROW_TIP_MITRE) : FOCUS_RING_HALF_WIDTH_PX', 'FOCUS_RING_HALF_WIDTH_PX : FOCUS_RING_HALF_WIDTH_PX'), 'reach of a gene');
     only(mutated('selectionRef.current = { locusTag: selectedGene?.locus_tag, pxPerUnit };', ''), 'selectionRef');
     only(mutated('        setViewport(next);\n', ''), 'a pan sets the view');
     only(mutated('const REVEAL_MARGIN_PX = 24;', 'const REVEAL_MARGIN_PX = 0;'), 'REVEAL_MARGIN_PX');
@@ -3446,12 +3451,37 @@ describe('Anchor-only evidence, tool scores and the GCF network are labelled and
     assert.match(svg.attributes, /aria-describedby="gcf-network-keyboard-help"/);
   });
 
-  it('draws the SVG focus ring in two tones for both themes, only while :focus-visible, with no box outline on top', () => {
+  /**
+   * What the ring component and its stroke table must look like (T200): the three strokes painted in order, keyline under neutral under focus, from
+   * `FOCUS_RING_STROKES` (utils/selectedStroke), one shape per stroke whichever geometry the caller gives (a path or a circle), every width in CSS px
+   * at any zoom, every tone a class with its `dark:` pair. `strokes` is the source of utils/selectedStroke.ts.
+   */
+  function ringStrokeFindings(component, strokes) {
+    const found = [];
+    if (!/import \{ FOCUS_RING_STROKES \} from '\.\.\/\.\.\/utils\/selectedStroke';/.test(component)) found.push('the component imports FOCUS_RING_STROKES from utils/selectedStroke');
+    if (!/FOCUS_RING_STROKES\.map\(\(\{ width, className \}\) =>/.test(component)) found.push('the component paints every entry of FOCUS_RING_STROKES, in the table\'s order (the first is the bottom stroke)');
+    if (!/<path key=\{className\} d=\{d\} \{\.\.\.common\} strokeWidth=\{width\} className=\{className\} \/>/.test(component)) found.push('a path ring draws each stroke with its table width and class');
+    if (!/<circle key=\{className\} cx=\{cx\} cy=\{cy\} r=\{r\} \{\.\.\.common\} strokeWidth=\{width\} className=\{className\} \/>/.test(component)) found.push('a circle ring draws each stroke with its table width and class');
+    if (/className="stroke-|strokeWidth=\{\d|\bstroke="/.test(component)) found.push('no tone or width is spelled in the component: FOCUS_RING_STROKES has them (a hex or a typed width has no dark: pair, no single source)');
+    if (!/vectorEffect: 'non-scaling-stroke' as const/.test(component)) found.push('the strokes keep their width in CSS px at any zoom (vector-effect: non-scaling-stroke)');
+    if (!/fill: 'none'/.test(component) || !/strokeLinejoin: 'round' as const/.test(component)) found.push('the strokes are unfilled with round joins');
+    const table = /export const FOCUS_RING_STROKES = \[([\s\S]*?)\] as const;/.exec(strokes)?.[1] ?? '';
+    const rows = [...table.matchAll(/\{ name: '(\w+)', width: ([^,]+), className: '([^']+)' \}/g)].map((m) => ({ name: m[1], width: m[2].trim(), className: m[3] }));
+    const expected = [
+      { name: 'keyline', width: 'FOCUS_RING_NEUTRAL_PX + 2 * FOCUS_RING_KEYLINE_PX', className: 'stroke-white dark:stroke-dark-950' },
+      { name: 'neutral', width: 'FOCUS_RING_NEUTRAL_PX', className: 'stroke-slate-900 dark:stroke-white' },
+      { name: 'focus', width: 'FOCUS_RING_COLOUR_PX', className: 'stroke-focus dark:stroke-focus-dark' },
+    ];
+    if (JSON.stringify(rows) !== JSON.stringify(expected)) {
+      found.push(`FOCUS_RING_STROKES is the keyline (canvas colour, ${expected[0].width}), then the neutral stroke, then the focus stroke, widths from the constants and a dark: pair each; read ${JSON.stringify(rows)}`);
+    }
+    return found;
+  }
+
+  it('draws the SVG focus ring in three strokes for both themes, only while :focus-visible, with no box outline on top (T125, T200)', () => {
     assert.match(ring, /group-focus-visible:opacity-100/);
-    // Each of the two shapes (a path and a circle) draws both tones.
-    assert.strictEqual((ring.match(/className="stroke-slate-900 dark:stroke-white"/g) ?? []).length, 2);
-    assert.strictEqual((ring.match(/className="stroke-focus dark:stroke-focus-dark"/g) ?? []).length, 2);
-    assert.match(ring, /vectorEffect: 'non-scaling-stroke'/);
+    // The keyline, the neutral stroke and the focus stroke, in this order, each a path and a circle alike, from one table.
+    assert.deepStrictEqual(ringStrokeFindings(ring, read('utils', 'selectedStroke.ts')), []);
     assert.match(ring, /aria-hidden="true"/);
     assert.match(css, /\.svg-own-focus-ring:focus-visible\s*\{\s*outline:\s*none;\s*\}/);
     // A focusable SVG shape whose ring something drawn after it can cover draws it in a layer after every shape, `visible`, and its
@@ -3461,6 +3491,34 @@ describe('Anchor-only evidence, tool scores and the GCF network are labelled and
     assert.match(network, /<SvgFocusRing visible /, 'GcfNetworkGraph');
     assert.match(track, /className="cursor-pointer svg-own-focus-ring"/, 'GenomicTrackCanvas');
     assert.match(track, /<SvgFocusRing visible d=\{ringPath\} \/>/, 'GenomicTrackCanvas');
+  });
+
+  it('fails a ring without its keyline, with the strokes out of order, a typed width, a tone with no dark: pair, or a width that scales with the figure (the scan itself, T200)', () => {
+    const strokes = read('utils', 'selectedStroke.ts');
+    const mutatedTable = (from, to) => {
+      assert.ok(strokes.includes(from), `mutation anchor missing: ${from}`);
+      return ringStrokeFindings(ring, strokes.replace(from, to));
+    };
+    const mutatedRing = (from, to) => {
+      assert.ok(ring.includes(from), `mutation anchor missing: ${from}`);
+      return ringStrokeFindings(ring.replace(from, to), strokes);
+    };
+    const only = (findings, text) => assert.ok(findings.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(findings)}`);
+    const keyline = "  { name: 'keyline', width: FOCUS_RING_NEUTRAL_PX + 2 * FOCUS_RING_KEYLINE_PX, className: 'stroke-white dark:stroke-dark-950' },\n";
+    const neutral = "  { name: 'neutral', width: FOCUS_RING_NEUTRAL_PX, className: 'stroke-slate-900 dark:stroke-white' },\n";
+    only(mutatedTable(keyline, ''), 'FOCUS_RING_STROKES is the keyline');
+    only(mutatedTable(keyline + neutral, neutral + keyline), 'FOCUS_RING_STROKES is the keyline');
+    only(mutatedTable('width: FOCUS_RING_NEUTRAL_PX + 2 * FOCUS_RING_KEYLINE_PX', 'width: 9'), 'FOCUS_RING_STROKES is the keyline');
+    only(mutatedTable("className: 'stroke-white dark:stroke-dark-950'", "className: 'stroke-white'"), 'FOCUS_RING_STROKES is the keyline');
+    only(mutatedTable("className: 'stroke-white dark:stroke-dark-950'", "className: 'stroke-white dark:stroke-dark-900'"), 'FOCUS_RING_STROKES is the keyline');
+    only(mutatedTable("className: 'stroke-slate-900 dark:stroke-white'", "className: 'stroke-slate-900 dark:stroke-slate-100'"), 'FOCUS_RING_STROKES is the keyline');
+    only(mutatedTable("className: 'stroke-focus dark:stroke-focus-dark'", "className: 'stroke-cyan-500 dark:stroke-cyan-500'"), 'FOCUS_RING_STROKES is the keyline');
+    only(mutatedTable('{ name: \'focus\', width: FOCUS_RING_COLOUR_PX,', '{ name: \'focus\', width: 2.5,'), 'FOCUS_RING_STROKES is the keyline');
+    only(mutatedRing("vectorEffect: 'non-scaling-stroke' as const", "vectorEffect: undefined as undefined"), 'CSS px at any zoom');
+    only(mutatedRing('strokeWidth={width} className={className} />\n        ) : (', 'strokeWidth={5} className={className} />\n        ) : ('), 'no tone or width is spelled');
+    only(mutatedRing('FOCUS_RING_STROKES.map(({ width, className }) =>', 'FOCUS_RING_STROKES.slice(1).map(({ width, className }) =>'), 'paints every entry');
+    only(mutatedRing("import { FOCUS_RING_STROKES } from", "import { FOCUS_RING_COLOUR_PX as FOCUS_RING_STROKES } from"), 'imports FOCUS_RING_STROKES');
+    only(mutatedRing('<circle key={className}', '<circle'), 'a circle ring draws each stroke');
   });
 
   it('moves between nodes with the arrows without wrapping, and Home / End go to the ends', () => {
@@ -4644,10 +4702,12 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
     assert.ok(outline, 'the global :focus-visible rule stays');
     assert.match(outline[1], /outline:\s*2px solid var\(--focus-ring\)/);
     assert.doesNotMatch(outline[1], /#[0-9a-fA-F]{3,6}/, 'no literal colour in the global outline');
-    // the SVG ring's focus stroke is the token too (class names `stroke-focus` / `stroke-focus-dark`)
+    // the SVG ring's focus stroke is the token too (class names `stroke-focus` / `stroke-focus-dark`), spelled once in the stroke table (T200)
     const svgRing = fs.readFileSync(path.join(webSrcDir, 'components', 'common', 'SvgFocusRing.tsx'), 'utf-8');
-    assert.strictEqual((svgRing.match(/className="stroke-focus dark:stroke-focus-dark"/g) ?? []).length, 2);
+    assert.strictEqual(FOCUS_RING_STROKES.find((stroke) => stroke.name === 'focus').className, 'stroke-focus dark:stroke-focus-dark');
+    assert.strictEqual(FOCUS_RING_STROKES.filter((stroke) => /stroke-focus\b/.test(stroke.className)).length, 1, 'one focus-coloured stroke');
     assert.doesNotMatch(svgRing, /stroke-cyan-500/);
+    assert.doesNotMatch(fs.readFileSync(path.join(webSrcDir, 'utils', 'selectedStroke.ts'), 'utf-8'), /stroke-cyan-500/);
     // and the ring is the one AGENTS.md prescribes: the same pair on both lines of the example, the 3:1 sentence, no cyan-500
     const agents = fs.readFileSync(path.join(webDir, '..', 'AGENTS.md'), 'utf-8').split('\n');
     const examples = agents.filter((l) => l.includes('focus-visible:ring-2'));
@@ -4664,16 +4724,110 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
     }
   });
 
-  it('draws the SVG focus ring so that its outer stroke and its focus stroke each hold 3:1 on the canvas in both themes', () => {
-    // GcfNetworkGraph / GenomicTrackCanvas canvases: white and slate-50 in light mode, dark-900 / dark-950 in dark mode.
-    const outer = [['slate-900', 'light', LIGHT_RING_SURFACES], ['white', 'dark', DARK_RING_SURFACES]];
-    for (const [name, theme, canvases] of outer) {
-      const [hue, shade] = name.split('-');
-      const c = colorOf(hue, shade);
-      for (const canvas of canvases) assert.ok(ratio(c, canvas) >= 3, `outer stroke ${name} on the ${theme} canvas`);
+  // ---- The SVG ring's three strokes against the canvas and against every fill it can cross (T200) --------------------------
+  // `stroke-white dark:stroke-dark-950` to the colour of each theme: a palette name from the table above, the `focus` token of
+  // tailwind.config.js, the project's `dark-*` surfaces from the same file. Nothing here is a typed colour.
+  const focusToken = /focus:\s*\{\s*DEFAULT:\s*'#([0-9a-fA-F]{6})'[^}]*?dark:\s*'#([0-9a-fA-F]{6})'/.exec(configText);
+  function strokeTones(className) {
+    const resolve = (cls) => {
+      const m = /^(?:dark:)?stroke-(white|focus-dark|focus|[a-z]+-\d{2,3})$/.exec(cls);
+      if (!m) return undefined;
+      if (m[1] === 'white') return toRgb('ffffff');
+      if (m[1] === 'focus') return toRgb(focusToken[1].toLowerCase());
+      if (m[1] === 'focus-dark') return toRgb(focusToken[2].toLowerCase());
+      const [hue, shade] = m[1].split(/-(?=\d)/);
+      return colorOf(hue, shade);
+    };
+    const [light, dark] = className.split(' ');
+    return { light: resolve(light), dark: resolve(dark) };
+  }
+
+  /** The Track's and the GCF network's canvases (the rects the figures paint), the scatter's card, the surfaces a ring is drawn over when no fill is under it. */
+  const RING_CANVASES = {
+    light: [toRgb('ffffff'), colorOf('slate', 50)],
+    dark: [colorOf('dark', 950), colorOf('dark', 900)],
+  };
+
+  /** Every opaque fill a ring can cross: the Track's role fills, the class and tool colours (GCF nodes, Track 3), the scatter's pathway colours. */
+  async function ringFills() {
+    const scales = await import('../utils/colorScales.ts');
+    const scatter = fs.readFileSync(path.join(webSrcDir, 'components', 'discovery', 'ChemicalSpaceScatter.tsx'), 'utf-8');
+    const pathways = /const PATHWAY_COLORS[^=]*= \{([\s\S]*?)\};/.exec(scatter)?.[1] ?? '';
+    const fills = [
+      ...Object.entries(scales.ROLE_COLORS).map(([k, v]) => [`role ${k}`, v.bg]),
+      ...Object.entries(scales.CLASS_COLORS).map(([k, v]) => [`class ${k}`, v]),
+      ...Object.entries(scales.TOOL_COLORS).map(([k, v]) => [`tool ${k}`, v]),
+      ...[...pathways.matchAll(/'?([\w -]+)'?: '(#[0-9a-fA-F]{6})'/g)].map((m) => [`pathway ${m[1].trim()}`, m[2]]),
+    ];
+    const seen = new Set();
+    return fills.filter(([, hex]) => !seen.has(hex) && seen.add(hex)).map(([name, hex]) => ({ name, rgb: toRgb(hex.slice(1).toLowerCase()) }));
+  }
+
+  /** The fills over which none of `names` (strokes of the ring) holds `min`:1, in `theme`. A stroke is not drawn unless it is listed. */
+  function fillsWithoutEdge(fills, theme, names, min = 3, strokes = FOCUS_RING_STROKES) {
+    const tones = strokes.filter((st) => names.includes(st.name)).map((st) => strokeTones(st.className)[theme]);
+    return fills.filter((f) => Math.max(...tones.map((t) => ratio(t, f.rgb))) < min).map((f) => f.name);
+  }
+
+  it('draws the SVG focus ring so that its neutral stroke, its keyline and its focus stroke hold what they must on the canvas in both themes', () => {
+    const tones = Object.fromEntries(FOCUS_RING_STROKES.map(({ name, className }) => [name, strokeTones(className)]));
+    for (const name of Object.keys(tones)) for (const theme of ['light', 'dark']) assert.ok(tones[name][theme], `${name}: a ${theme} colour that resolves`);
+    // the neutral stroke holds 3:1 on every canvas of its theme: slate-900 on the light ones, white on the dark ones (the T143 numbers)
+    for (const theme of ['light', 'dark']) for (const canvas of RING_CANVASES[theme]) {
+      assert.ok(ratio(tones.neutral[theme], canvas) >= 3, `the neutral stroke on a ${theme} canvas`);
+      assert.ok(ratio(tones.focus[theme], canvas) >= 3, `the focus stroke on a ${theme} canvas`);
     }
-    for (const canvas of LIGHT_RING_SURFACES) assert.ok(ratio(colorOf('cyan', 700), canvas) >= 3, 'focus stroke cyan-700 on the light canvas');
-    for (const canvas of DARK_RING_SURFACES) assert.ok(ratio(colorOf('cyan', 400), canvas) >= 3, 'focus stroke cyan-400 on the dark canvas');
+    // the keyline is the canvas colour: invisible over the plain canvas of each theme, the end of the scale opposite the neutral stroke
+    for (const theme of ['light', 'dark']) {
+      for (const canvas of RING_CANVASES[theme]) assert.ok(ratio(tones.keyline[theme], canvas) <= 1.1, `the keyline is the ${theme} canvas colour (1.1:1 at most against every canvas of its theme: invisible over it)`);
+      assert.ok(ratio(tones.keyline[theme], tones.neutral[theme]) >= 17, `the keyline and the neutral stroke are the two ends of the scale (${theme})`);
+    }
+    assert.deepStrictEqual(tones.keyline.light, toRgb('ffffff'));
+    assert.deepStrictEqual(tones.keyline.dark, colorOf('dark', 950));
+    // the dark keyline is the colour the two figures paint their canvas with in the dark theme (`dark:fill-[#06090e]`), the Track's white one the light canvas
+    for (const parts of [['visualizer', 'GenomicTrackCanvas.tsx'], ['network', 'GcfNetworkGraph.tsx']]) {
+      const source = fs.readFileSync(path.join(webSrcDir, 'components', ...parts), 'utf-8');
+      const canvas = /className="fill-(?:white|slate-50) dark:fill-\[#([0-9a-fA-F]{6})\]"/.exec(source);
+      assert.ok(canvas, `${parts[1]}: the canvas rect has a light fill and a dark: pair`);
+      assert.deepStrictEqual(toRgb(canvas[1].toLowerCase()), tones.keyline.dark, `${parts[1]}: the dark canvas is the keyline's colour`);
+    }
+  });
+
+  it('holds 3:1 over every fill the ring can cross, in both themes: the keyline and the neutral stroke are the two ends of the scale (T200, the table of the card)', async () => {
+    const fills = await ringFills();
+    assert.ok(fills.length >= 12, `the fills: ${fills.map((f) => f.name)}`);
+    const roles = fills.filter((f) => f.name.startsWith('role '));
+    assert.ok(roles.length >= 6, 'the six role fills of the Track are in the table');
+    for (const theme of ['light', 'dark']) {
+      assert.deepStrictEqual(fillsWithoutEdge(fills, theme, ['neutral', 'keyline'], 3), [], `${theme}: every fill has an edge of 3:1 or more beside the ring`);
+      assert.deepStrictEqual(fillsWithoutEdge(fills, theme, ['neutral', 'keyline'], 4.2), [], `${theme}: 4.2:1 or more (the two ends of the scale cannot be worse: a fill of luminance 0.25 reads 4.2 against one of them)`);
+    }
+    // the card's table: in the dark theme the white neutral stroke alone reads 2.15 to 2.54:1 on the tailoring, transport and regulator fills, so one tone is not enough;
+    // in the light theme slate-900 alone held 3.75 or more on every role fill
+    const roleNames = (list) => list.filter((n) => n.startsWith('role ')).sort();
+    assert.deepStrictEqual(roleNames(fillsWithoutEdge(fills, 'dark', ['neutral'])), ['role regulator', 'role tailoring', 'role transport'], 'the neutral stroke alone, dark theme');
+    assert.deepStrictEqual(roleNames(fillsWithoutEdge(fills, 'light', ['neutral'])), [], 'slate-900 alone, light theme');
+    const neutralOnDark = Object.fromEntries(roles.map((f) => [f.name, ratio(strokeTones(FOCUS_RING_STROKES.find((st) => st.name === 'neutral').className).dark, f.rgb)]));
+    assert.ok(Math.abs(neutralOnDark['role transport'] - 2.15) < 0.01 && Math.abs(neutralOnDark['role tailoring'] - 2.43) < 0.01 && Math.abs(neutralOnDark['role regulator'] - 2.54) < 0.01, JSON.stringify(neutralOnDark));
+    // and the keyline is what reads there: dark #06090e against amber 9.3:1, against cyan 8.2:1, against emerald 7.9:1
+    const keylineOnDark = (name) => ratio(strokeTones(FOCUS_RING_STROKES[0].className).dark, roles.find((f) => f.name === name).rgb);
+    assert.ok(keylineOnDark('role transport') > 9 && keylineOnDark('role tailoring') > 8 && keylineOnDark('role regulator') > 7.5);
+    // any opaque colour, not only the app's: the grey ramp and a grid over the RGB cube
+    const probes = [];
+    for (let v = 0; v < 256; v += 1) probes.push({ name: `grey ${v}`, rgb: [v, v, v] });
+    for (let r = 0; r < 256; r += 15) for (let g = 0; g < 256; g += 15) for (let b = 0; b < 256; b += 15) probes.push({ name: `rgb ${r},${g},${b}`, rgb: [r, g, b] });
+    for (const theme of ['light', 'dark']) assert.deepStrictEqual(fillsWithoutEdge(probes, theme, ['neutral', 'keyline'], 4.2).slice(0, 5), [], `${theme}: no colour at all is left without an edge of 4.2:1`);
+  });
+
+  it('fails a ring without the keyline, or with a keyline that is not the canvas colour, over the fills of the table (the scan itself, T200)', async () => {
+    const fills = await ringFills();
+    const without = FOCUS_RING_STROKES.filter((st) => st.name !== 'keyline');
+    assert.ok(fillsWithoutEdge(fills, 'dark', ['neutral', 'keyline'], 3, without).length >= 3, 'the old ring (no keyline): the three fills of the card, dark theme');
+    assert.deepStrictEqual(fillsWithoutEdge(fills, 'light', ['neutral', 'keyline'], 3, without), [], 'the old ring held in the light theme');
+    const whiteKeyline = FOCUS_RING_STROKES.map((st) => (st.name === 'keyline' ? { ...st, className: 'stroke-white dark:stroke-white' } : st));
+    assert.ok(fillsWithoutEdge(fills, 'dark', ['neutral', 'keyline'], 3, whiteKeyline).length >= 3, 'a keyline that is white in the dark theme is the neutral tone again');
+    const slateKeyline = FOCUS_RING_STROKES.map((st) => (st.name === 'keyline' ? { ...st, className: 'stroke-slate-500 dark:stroke-slate-500' } : st));
+    assert.ok(fillsWithoutEdge(fills, 'dark', ['neutral', 'keyline'], 4.2, slateKeyline).length > 0 || fillsWithoutEdge(fills, 'light', ['neutral', 'keyline'], 4.2, slateKeyline).length > 0, 'a mid-grey keyline has no fill it is better than the neutral stroke on');
   });
 
   // ---- Tailwind 3 class names and one focus indicator per element (T155) -----------------------------------------------
@@ -6675,17 +6829,18 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
         const arrowPxAt390 = 22 * 0.36;
         assert.ok(arrowPxAt390 > 7.9 && arrowPxAt390 < 8, 'the arrow is 8 px high at 390 px');
         assert.ok(2.5 / 2 * 2 / arrowPxAt390 > 0.3, 'centred on the edge, a 2.5 px outline took more than 30 % of that height (the render left about 4 px of role colour)');
-        // the ring: the neutral stroke of SvgFocusRing starts FOCUS_RING_GAP_PX beyond the outline's outer edge
+        // the ring: the outermost stroke of SvgFocusRing, its keyline, starts FOCUS_RING_GAP_PX beyond the outline's outer edge (T200: it was the neutral stroke)
         assert.strictEqual(FOCUS_RING_NEUTRAL_PX, 5);
         assert.strictEqual(FOCUS_RING_COLOUR_PX, 2.5);
+        assert.strictEqual(FOCUS_RING_KEYLINE_PX, 2);
         assert.ok(FOCUS_RING_GAP_PX >= 1, 'a visible gap, a whole pixel at device pixel ratio 1');
-        assert.strictEqual(ringOffsetPx(SELECTED_GENE_STROKE_PX), 5.75);
-        assert.strictEqual(ringOffsetPx(SELECTED_GENE_STROKE_PX) - FOCUS_RING_NEUTRAL_PX / 2 - SELECTED_GENE_STROKE_PX / 2, FOCUS_RING_GAP_PX, 'the ring\'s inner neutral edge is the outline\'s outer edge plus the gap');
-        assert.strictEqual(ringReachPx(SELECTED_GENE_STROKE_PX), 8.25);
+        assert.strictEqual(ringOffsetPx(SELECTED_GENE_STROKE_PX), 7.75);
+        assert.strictEqual(ringOffsetPx(SELECTED_GENE_STROKE_PX) - FOCUS_RING_HALF_WIDTH_PX - SELECTED_GENE_STROKE_PX / 2, FOCUS_RING_GAP_PX, 'the ring\'s inner keyline edge is the outline\'s outer edge plus the gap');
+        assert.strictEqual(ringReachPx(SELECTED_GENE_STROKE_PX), 12.25, 'to the outer edge of the ring\'s keyline (T200; 8.25 before it)');
         const ring = read('components/common/SvgFocusRing.tsx');
-        assert.match(ring, /strokeWidth=\{FOCUS_RING_NEUTRAL_PX\}/);
-        assert.match(ring, /strokeWidth=\{FOCUS_RING_COLOUR_PX\}/);
-        assert.doesNotMatch(ring, /strokeWidth=\{\d/, 'the two widths come from the constants the offset is computed from');
+        assert.match(ring, /strokeWidth=\{width\}/, 'each stroke\'s width comes from FOCUS_RING_STROKES (T200)');
+        assert.doesNotMatch(ring, /strokeWidth=\{\d/, 'no width is typed in the component: the widths are the constants the offset is computed from');
+        assert.deepStrictEqual(FOCUS_RING_STROKES.map((stroke) => stroke.width), [FOCUS_RING_NEUTRAL_PX + 2 * FOCUS_RING_KEYLINE_PX, FOCUS_RING_NEUTRAL_PX, FOCUS_RING_COLOUR_PX]);
         assert.match(code, /const ringPath = isSelected \? outsetPolygonPath\(points, ringOffsetPx\(SELECTED_GENE_STROKE_PX\) \/ pxPerUnit\) : pathData;/);
         assert.match(code, /const pxPerUnit = useSvgPxPerUnit\(svgRef, \[canvasWidth\]\);/, 'the scale of the canvas is measured, again whenever its viewBox changes (T197)');
         assert.match(code, /pxPerUnit=\{pxPerUnit\}/, 'and handed to the ring of the focused gene (T186: the arrows no longer need it)');
@@ -6706,11 +6861,11 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
         assert.match(family, /vectorEffect=\{isClusterActive \? 'non-scaling-stroke' : undefined\}/);
         const edge = tagWith(rel, 'strokeWidth={isEdgeActive ? ACTIVE_EDGE_PX : 1.25}');
         assert.match(edge, /vectorEffect=\{isEdgeActive \? 'non-scaling-stroke' : undefined\}/);
-        // a line 2 px wide always covers one whole pixel row; the ring: 2 px of halo, a gap, then the ring's 5 px stroke
+        // a line 2 px wide always covers one whole pixel row; the ring: 2 px of halo, a gap, then the ring's keyline and its 5 px stroke
         assert.strictEqual(ACTIVE_STROKE_PX, 2);
         assert.strictEqual(ACTIVE_EDGE_PX, 2.5);
-        assert.strictEqual(ringOffsetPx(ACTIVE_STROKE_PX), 4.75);
-        assert.strictEqual(ringOffsetPx(ACTIVE_STROKE_PX) - FOCUS_RING_NEUTRAL_PX / 2 - ACTIVE_STROKE_PX / 2, FOCUS_RING_GAP_PX);
+        assert.strictEqual(ringOffsetPx(ACTIVE_STROKE_PX), 6.75);
+        assert.strictEqual(ringOffsetPx(ACTIVE_STROKE_PX) - FOCUS_RING_HALF_WIDTH_PX - ACTIVE_STROKE_PX / 2, FOCUS_RING_GAP_PX);
         // the node's resting outline and the family circle's resting dash stay in drawing units: a resting thing is not a state
         assert.match(code, /stroke=\{isClusterActive \? undefined : '#8b5cf6'\}/);
         // the minimap's viewport window (a state of the figure, drawn at 0.3 at 390 px: 0.45 px wide) has a width in CSS px as well
@@ -7771,7 +7926,7 @@ describe('The keyboard focus ring of a GCF network node is the last layer of the
     const earlyReturn = gcf.indexOf('  if (isLoading) {');
     assert.ok(gcf.indexOf('const [ringNodeId, setRingNodeId]') < earlyReturn && gcf.indexOf('// A focused node that leaves the figure') < earlyReturn, 'the ring\'s hooks are declared above the early returns');
     // the labels are placed clear of the ring (T187), so the ring over them hides nothing of them at rest: the radius they keep clear of is the ring's
-    assert.match(gcf, /NODE_RADIUS\.hover \+ 5 \+ \(FOCUS_RING_NEUTRAL_PX \/ 2\) \* unitsPerPx/, 'the pointed node\'s label keeps clear of the ring at r + 5');
+    assert.match(gcf, /NODE_RADIUS\.hover \+ 5 \+ FOCUS_RING_HALF_WIDTH_PX \* unitsPerPx/, 'the pointed node\'s label keeps clear of the ring at r + 5, as wide as its halo (T200)');
   });
 
   it('fails a figure whose ring goes back inside the node, comes before a node or a label, loses its keyboard-only rule or is not cleared (the scan itself)', () => {
@@ -8057,10 +8212,10 @@ describe('The text of a figure that is scaled to its container is drawn at 12.33
     assert.match(scatter, /data-left-out-texts=\{leftOutTexts\}/);
     assert.match(scatter, /const leftOutTexts = texts\.xTicksLeftOut \+ \(texts\.xTitle \? 0 : 1\) \+ \(texts\.yTitle \? 0 : 1\);/);
     // the plot's top and right margins hold the focus ring of the biggest point: radius 5 + min(5, score x 6) = 10 at most, grown by FOCUS_SCALE,
-    // the 5 px the ring is drawn outside it (onFocus) and half the neutral stroke; the formulas are the point's own
+    // the 5 px the ring is drawn outside it (onFocus) and half the ring's widest stroke (T200: its halo); the formulas are the point's own
     assert.match(scatter, /const MAX_POINT_RADIUS = 5 \+ 5;/);
     assert.match(scatter, /hasMapScore \? 5 \+ Math\.min\(5, mapScore \* 6\) : 5/, 'the biggest point is 10 px, as MAX_POINT_RADIUS says');
-    assert.match(scatter, /const POINT_RING_REACH = MAX_POINT_RADIUS \* FOCUS_SCALE \+ 5 \+ FOCUS_RING_NEUTRAL_PX \/ 2;/);
+    assert.match(scatter, /const POINT_RING_REACH = MAX_POINT_RADIUS \* FOCUS_SCALE \+ 5 \+ FOCUS_RING_HALF_WIDTH_PX;/, 'the ring\'s reach is to the outer edge of its halo (T200)');
     assert.match(scatter, /r: r \* FOCUS_SCALE \+ 5 \}/, 'the ring is drawn 5 px outside the grown point');
     // the helper: pure, no React, no DOM
     const helper = read('utils', 'scatterLayout.ts');
@@ -8088,8 +8243,8 @@ describe('The text of a figure that is scaled to its container is drawn at 12.33
     const active = network.slice(network.indexOf('const activeRequests'), network.indexOf('const centreOf'));
     assert.strictEqual((active.match(/force: true,/g) ?? []).length, 3, 'the selected id, the pointed id and the active family\'s label must read');
     assert.match(active, /boxes: \[\.\.\.familyLabelBoxes\.values\(\)\]\.filter\(\(box\): box is Rect => box !== null\)/, 'they keep clear of the resting labels');
-    assert.match(active, /NODE_RADIUS\.selected \+ 6 \+ \(ringOffsetPx\(ACTIVE_STROKE_PX\) \+ FOCUS_RING_NEUTRAL_PX \/ 2\) \* unitsPerPx/, 'the selected node\'s anchor is its halo (r + 6) and its keyboard focus ring, the offset the ring is drawn at');
-    assert.match(active, /NODE_RADIUS\.hover \+ 5 \+ \(FOCUS_RING_NEUTRAL_PX \/ 2\) \* unitsPerPx/, 'the pointed node\'s anchor is its hover radius and the ring drawn at r + 5');
+    assert.match(active, /NODE_RADIUS\.selected \+ 6 \+ ringReachPx\(ACTIVE_STROKE_PX\) \* unitsPerPx/, 'the selected node\'s anchor is its halo (r + 6) and its keyboard focus ring, to the outer edge of the ring\'s halo (T200)');
+    assert.match(active, /NODE_RADIUS\.hover \+ 5 \+ FOCUS_RING_HALF_WIDTH_PX \* unitsPerPx/, 'the pointed node\'s anchor is its hover radius and the ring drawn at r + 5, as wide as its halo (T200)');
     assert.match(active, /reach: ACTIVE_LABEL_REACH/);
     assert.match(network, /const ACTIVE_LABEL_REACH = \[0, 1, 2, 3\] as const;/);
     // the texts are drawn at the centre of the boxes the helper gave

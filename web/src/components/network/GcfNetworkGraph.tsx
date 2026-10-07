@@ -30,7 +30,7 @@ import {
 import { GRAPH_NAVIGATION_KEYS, nextNodeId } from '../../utils/graphNavigation';
 import { distanceToRect, placeLabels } from '../../utils/labelPlacement';
 import type { Disc, LabelRequest, Rect } from '../../utils/labelPlacement';
-import { ACTIVE_EDGE_PX, ACTIVE_STROKE_PX, FOCUS_RING_NEUTRAL_PX, ringOffsetPx } from '../../utils/selectedStroke';
+import { ACTIVE_EDGE_PX, ACTIVE_STROKE_PX, FOCUS_RING_HALF_WIDTH_PX, ringOffsetPx, ringReachPx } from '../../utils/selectedStroke';
 import { monoTextBox, svgTextMetrics } from '../../utils/svgText';
 import { useSvgPxPerUnit } from '../../utils/useSvgPxPerUnit';
 import { ExportButton } from '../common/ExportButton';
@@ -633,8 +633,8 @@ export const GcfNetworkGraph: React.FC<{
   const activeFamily = activeGcfId ? visibleClusters.find((c) => c.gcf_id === activeGcfId) : undefined;
   const activeRequests: Array<LabelRequest & { kind: 'selected' | 'pointed' | 'family' }> = [];
   if (selectedNode) {
-    // the node's halo (r + 6) and, drawn outside it for the keyboard, its focus ring (utils/selectedStroke)
-    const reach = NODE_RADIUS.selected + 6 + (ringOffsetPx(ACTIVE_STROKE_PX) + FOCUS_RING_NEUTRAL_PX / 2) * unitsPerPx;
+    // the node's halo (r + 6) and, drawn outside it for the keyboard, its focus ring, the ring's keyline included (utils/selectedStroke)
+    const reach = NODE_RADIUS.selected + 6 + ringReachPx(ACTIVE_STROKE_PX) * unitsPerPx;
     activeRequests.push({
       kind: 'selected',
       id: selectedNode.id,
@@ -645,8 +645,8 @@ export const GcfNetworkGraph: React.FC<{
     });
   }
   if (labelNode && labelNode.id !== selectedNode?.id) {
-    // the node grown to its hover size and the focus ring drawn at r + 5
-    const reach = NODE_RADIUS.hover + 5 + (FOCUS_RING_NEUTRAL_PX / 2) * unitsPerPx;
+    // the node grown to its hover size and the focus ring drawn at r + 5, as wide as its widest stroke (the keyline)
+    const reach = NODE_RADIUS.hover + 5 + FOCUS_RING_HALF_WIDTH_PX * unitsPerPx;
     activeRequests.push({
       kind: 'pointed',
       id: labelNode.id,

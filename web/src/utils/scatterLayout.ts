@@ -62,8 +62,13 @@ export const EDGE_PX = 2;
 export const TEXT_GAP_PX = 5;
 /** CSS px between an axis and the ink of its tick labels. */
 export const AXIS_GAP_PX = 7;
-/** CSS px between the plot's top or right end and the canvas edge when no point reaches further (a margin the focus ring of the biggest point needs: `pointReach`). */
-export const END_MARGIN_PX = 2;
+/**
+ * CSS px between the plot's top or right end and the canvas edge when no point reaches further (a margin the focus ring of the biggest point needs: `pointReach`).
+ * The ring's keyline (T200, 2 px beyond the neutral stroke's old reach, which `pointReach` now includes) took the two pixels this left the ring,
+ * so the plot's margin, `pointReach + END_MARGIN_PX`, and with it every mark of the scatter at rest, is where it was: the keyline, which is the
+ * canvas colour, ends on the canvas's edge.
+ */
+export const END_MARGIN_PX = 0;
 /** The characters of the widest y tick label (`0.0`, `0.5`, `1.0`). */
 export const Y_TICK_CHARS = 3;
 
