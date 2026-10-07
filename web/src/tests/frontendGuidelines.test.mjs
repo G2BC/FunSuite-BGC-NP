@@ -3064,8 +3064,8 @@ describe('A gene that takes the keyboard focus outside the track\'s view is brou
     if (/setViewport|revealGene/.test(arrow)) found.push('a gene arrow does not move the view');
     // The captain labels: one placement for the row, drawn from its boxes; the marker names itself in full without its label.
     const captains = source.slice(source.indexOf('const CaptainTrack'), source.indexOf('CaptainTrack.displayName'));
-    if (!/const labelBoxes = placeCaptainLabels\(\s*drawn\.map\(\(d\) => \(\{ x1: d\.x1, x2: d\.x1 \+ d\.w, width: d\.labelText\.length \* MONO_CHAR_WIDTH \}\)\),\s*\{ canvasWidth, margin: CANVAS_TEXT_MARGIN, edgeKeep: CAPTAIN_LABEL_EDGE_KEEP \}\s*\);/.test(captains)) {
-      found.push('the captain labels come from one placeCaptainLabels call over every marker in view, 8 px a character, 4 px from the edges, 60 px edge keep');
+    if (!/const labelBoxes = placeCaptainLabels\(\s*drawn\.map\(\(d\) => \(\{ x1: d\.x1, x2: d\.x1 \+ d\.w, width: d\.labelText\.length \* metrics\.charWidth \}\)\),\s*\{ canvasWidth, margin: CANVAS_TEXT_MARGIN, edgeKeep: CAPTAIN_LABEL_EDGE_KEEP \}\s*\);/.test(captains)) {
+      found.push('the captain labels come from one placeCaptainLabels call over every marker in view, the track\'s character advance (metrics.charWidth, 8 at scale 1), 4 px from the edges, 60 px edge keep');
     }
     if (!/const labelBox = labelBoxes\[i\];/.test(captains)) found.push('each label is drawn from its own box');
     if (!/<g key=\{captain\.gene_id\} role="img" aria-label=\{description\}>/.test(captains)) found.push('a captain marker is a role="img" with the aria-label that names it, so a marker left without its label still says the words');
@@ -3537,22 +3537,24 @@ describe('Anchor-only evidence, tool scores and the GCF network are labelled and
     // data area); only an anchor-only one asks for a label.
     assert.match(body, /const x2 = x1 \+ Math\.max\(anchorOnly \? 10 : 4, bpToX\(p\.end\) - x1\);/);
     assert.match(body, /labelled: mark\.anchorOnly/);
-    assert.match(body, /minX: TOOL_NAME_X \+ toolName\.length \* MONO_CHAR_WIDTH \+ TOOL_NAME_CLEARANCE/);
+    assert.match(body, /minX: TOOL_NAME_X \+ toolName\.length \* metrics\.charWidth \+ TOOL_NAME_CLEARANCE/);
     assert.match(body, /maxX: canvasWidth/);
-    assert.match(body, /width: ANCHOR_LABEL_WIDTH/);
+    assert.match(body, /width: anchorLabelWidth/);
     assert.match(body, /<text\s+x=\{TOOL_NAME_X\}/, 'the tool name is drawn where the placement thinks it ends');
     // The label is drawn only when it has a box, from that box.
     const label = body.match(/\{labelBox && \([\s\S]*?<\/text>\s*\)\}/);
     assert.ok(label, 'the label is drawn only when the placement gave it a box');
     assert.match(label[0], /x=\{labelBox\.side === 'right' \? labelBox\.x1 : labelBox\.x2\}/);
     assert.match(label[0], /textAnchor=\{labelBox\.side === 'right' \? 'start' : 'end'\}/);
-    assert.match(label[0], /className="fill-slate-700 dark:fill-slate-300 font-mono text-xs pointer-events-none"/);
+    assert.match(label[0], /fontSize=\{metrics\.fontSize\}\s+className="fill-slate-700 dark:fill-slate-300 font-mono pointer-events-none"/);
     assert.match(label[0], /\{ANCHOR_LABEL\}/);
     assert.doesNotMatch(track, /labelRight/, 'the right-or-left guess that ignored the other marks is gone');
-    // The label's width is characters times the monospace advance of the `text-xs` face (0.6 em of 13.33 px = 8 px).
-    assert.match(track, /const MONO_CHAR_WIDTH = 8;/);
-    assert.match(track, /const ANCHOR_LABEL_WIDTH = ANCHOR_LABEL\.length \* MONO_CHAR_WIDTH;/);
-    assert.match(css, /--fs-xs:\s+calc\(12px \+ 1pt\);/, 'a different text-xs size needs a different MONO_CHAR_WIDTH');
+    // The label's width is characters times the monospace advance of the `--fs-xs` face (0.6 em of 13.33 px = 8 px at scale 1): the track's
+    // texts are sized by svgTextMetrics(pxPerUnit, TRACK_TEXT_PX), and TRACK_TEXT_PX is that token (T197; it was a constant 8, MONO_CHAR_WIDTH).
+    assert.match(track, /const TRACK_TEXT_PX = 12 \+ 4 \/ 3;/);
+    assert.match(body, /const anchorLabelWidth = ANCHOR_LABEL\.length \* metrics\.charWidth;/);
+    assert.doesNotMatch(track, /MONO_CHAR_WIDTH/, 'no character width of 8 typed in the track: the metrics of its measured scale are the one place (T197)');
+    assert.match(css, /--fs-xs:\s+calc\(12px \+ 1pt\);/, 'a different text-xs size needs a different TRACK_TEXT_PX');
     assert.match(read('..', 'tailwind.config.js'), /'xs': \['var\(--fs-xs, 13\.33px\)'/);
     // The export serializes the live SVG, so a label that is not drawn on screen is not in the figure either.
     assert.match(track, /<ExportButton\s+targetRef=\{svgRef\}/);
@@ -3563,13 +3565,12 @@ describe('Anchor-only evidence, tool scores and the GCF network are labelled and
     const body = track.slice(track.indexOf('const ToolEvidenceTrack'), track.indexOf('ToolEvidenceTrack.displayName'));
     const imported = track.match(/import \{([^}]*)\} from '\.\.\/\.\.\/utils\/trackLayout';/);
     assert.ok(imported, 'the canvas imports its placement rules from utils/trackLayout');
-    for (const name of ['islandGeometry', 'leftBufferBp', 'placeBarText', 'placeIslandCaption', 'toolDataStart', 'visibleSpan']) {
+    for (const name of ['islandGeometry', 'leftBufferBp', 'placeBarText', 'placeFirstCaption', 'toolDataStart', 'visibleSpan']) {
       assert.ok(imported[1].includes(name), `${name} is imported`);
     }
     // (1) The names own the left of Track 3: the data area starts right of the longest name, the marks are cut there and at
     // the canvas edge, and the default view leaves that room on the left so nothing is cut in it.
-    assert.match(track, /const TOOL_NAME_METRICS = \{ nameX: TOOL_NAME_X, charWidth: MONO_CHAR_WIDTH, gap: TOOL_NAME_BAR_GAP \};/);
-    assert.match(track, /const toolDataMinX = toolDataStart\(uniqueTools, TOOL_NAME_METRICS\);/);
+    assert.match(track, /const toolDataMinX = toolDataStart\(uniqueTools, \{ nameX: TOOL_NAME_X, charWidth: textMetrics\.charWidth, gap: TOOL_NAME_BAR_GAP \}\);/);
     assert.match(track, /const leftBufferBpValue = leftBufferBp\(clusterSpan, bufferBp, toolDataMinX, canvasWidth\);/);
     assert.match(track, /const totalStart = Math\.max\(0, clusterStart - leftBufferBpValue\);/);
     assert.match(track, /dataMinX=\{toolDataMinX\}/);
@@ -3589,13 +3590,13 @@ describe('Anchor-only evidence, tool scores and the GCF network are labelled and
     assert.match(body, /visible: visibleSpan\(\{ x1, x2 \}, dataArea\)/);
     assert.match(body, /\(mark\.visible \? \[\{ i, \.\.\.mark\.visible, labelled: mark\.anchorOnly \}\] : \[\]\)/, 'a mark cut away is no obstacle to a label');
     // (2) The class text is centred on the part of the bar in the data area and drawn only where it fits there.
-    assert.match(body, /placeBarText\(\{ x1: px1, x2: px1 \+ pw \}, p\.raw_class\.length \* MONO_CHAR_WIDTH, dataArea\)/);
+    assert.match(body, /placeBarText\(\{ x1: px1, x2: px1 \+ pw \}, p\.raw_class\.length \* metrics\.charWidth, dataArea\)/);
     assert.match(body, /\{classBox && \(\s*<text\s+x=\{classBox\.centre\}/);
     assert.doesNotMatch(body, /pw > 60 && p\.raw_class && \(/, 'the text is not drawn on the guess "the bar is wider than 60 px"');
     assert.doesNotMatch(body, /x=\{px1 \+ pw \/ 2\}/, 'the class text is no longer centred on the whole bar, whatever is in view');
     // (3) The island's box starts below the Track 1 title and its caption sits under the box, inside the canvas.
     assert.match(track, /const TRACK1_TITLE_OFFSET = 16;/);
-    assert.match(track, /y=\{consensusTrackY - TRACK1_TITLE_OFFSET\}/, 'the title is drawn from the one constant the island reads');
+    assert.match(track, /y=\{consensusTrackY - TRACK1_TITLE_OFFSET - \(titleLines\[0\]\.length - 1 - k\) \* TRACK_LINE\}/, 'the title\'s last line is drawn from the one constant the island reads (T197: an earlier line of a wrapped title is a line higher)');
     assert.match(track, /titleOffset: TRACK1_TITLE_OFFSET,/);
     assert.match(track, /const GENE_ARROW_HEIGHT = 22;/);
     assert.match(track, /geneHeight: GENE_ARROW_HEIGHT,/);
@@ -3611,7 +3612,11 @@ describe('Anchor-only evidence, tool scores and the GCF network are labelled and
     assert.match(track, /height=\{island\.boxHeight\}/);
     assert.match(track, /\{captionBox && \(\s*<text\s+x=\{captionBox\.centre\}\s+y=\{island\.captionY\}/);
     assert.doesNotMatch(track, /consensusTrackY - 26|consensusTrackY - 30|height=\{40\}/, 'the box that started under the title is gone');
-    assert.match(track, /placeIslandCaption\(\s*\{ x1: cx1, x2: cx2 \},\s*caption\.length \* MONO_CHAR_WIDTH,\s*canvasWidth,\s*ISLAND_CAPTION_MARGIN\s*\)/);
+    assert.match(
+      track,
+      /placeFirstCaption\(\s*\{ x1: cx1, x2: cx2 \},\s*\[`CASSIS Co-regulated Island \[\$\{islandSize\}\]`, `CASSIS island \[\$\{islandSize\}\]`\]\.map\(\(text\) => \(\{\s*text,\s*width: text\.length \* textMetrics\.charWidth,\s*\}\)\),\s*canvasWidth,\s*ISLAND_CAPTION_MARGIN\s*\)/,
+      'the island\'s caption in full, or in a shorter wording when the full one does not fit the canvas (T197)'
+    );
     // The export serializes the live SVG, so the clip path and what it cuts are in the figure too.
     assert.match(track, /<ExportButton\s+targetRef=\{svgRef\}/);
   });
@@ -3632,20 +3637,19 @@ describe('Anchor-only evidence, tool scores and the GCF network are labelled and
     assert.match(track, /const CANVAS_TEXT_MARGIN = 4;/);
     assert.match(track, /const RULER_TARGET_TICKS = 8;/);
     assert.match(track, /const RULER_LABEL_GAP = 8;/);
-    assert.match(track, /const MONO_CHAR_WIDTH = 8;/);
     assert.match(
       track,
-      /layoutRuler\(viewport\.start, viewport\.end, canvasWidth, \{\s*charWidth: MONO_CHAR_WIDTH,\s*gap: RULER_LABEL_GAP,\s*margin: CANVAS_TEXT_MARGIN,\s*targetTicks: RULER_TARGET_TICKS,\s*\}\)/
+      /layoutRuler\(viewport\.start, viewport\.end, canvasWidth, \{\s*charWidth: textMetrics\.charWidth,\s*gap: RULER_LABEL_GAP,\s*margin: CANVAS_TEXT_MARGIN,\s*targetTicks: RULER_TARGET_TICKS,\s*\}\)/
     );
-    assert.match(track, /<RulerTrack layout=\{rulerLayout\} rulerY=\{rulerY\} canvasWidth=\{canvasWidth\} \/>/);
+    assert.match(track, /<RulerTrack layout=\{rulerLayout\} rulerY=\{rulerY\} canvasWidth=\{canvasWidth\} metrics=\{textMetrics\} \/>/);
     const ruler = track.slice(track.indexOf('const RulerTrack'), track.indexOf('RulerTrack.displayName'));
     assert.match(ruler, /layout\.ticks\.map\(\(t\) => \(/, 'every tick is drawn');
     assert.match(ruler, /x1=\{t\.x\}/);
     assert.match(ruler, /\{t\.box && \(\s*<text\s+x=\{t\.box\.centre\}/, 'a label is drawn from its box, and only when it has one');
-    assert.match(ruler, /className="fill-slate-600 dark:fill-slate-400 font-mono text-xs"/);
+    assert.match(ruler, /fontSize=\{metrics\.fontSize\}\s+className="fill-slate-600 dark:fill-slate-400 font-mono"/);
     assert.doesNotMatch(ruler, /tx < 0 \|\| tx > canvasWidth|bpToX/, 'the label is no longer centred on a tick whatever the canvas edge');
-    // The width of a label is characters times the advance of the `text-xs` monospace face (the T158 anchor is 16 characters = 127.97 px).
-    assert.match(css, /--fs-xs:\s+calc\(12px \+ 1pt\);/, 'a different text-xs size needs a different MONO_CHAR_WIDTH');
+    // The width of a label is characters times the advance of the `--fs-xs` monospace face (the T158 anchor is 16 characters = 127.97 px).
+    assert.match(css, /--fs-xs:\s+calc\(12px \+ 1pt\);/, 'a different text-xs size needs a different TRACK_TEXT_PX');
 
     // (2) One clip path for the canvas, beside the Track 3 data area's, in the one <defs> the export copies.
     assert.match(track, /const canvasClipId = `track12-canvas-\$\{clipSuffix\}`;/);
@@ -3677,15 +3681,14 @@ describe('Anchor-only evidence, tool scores and the GCF network are labelled and
     assert.match(read('utils', 'exportUtils.ts'), /for \(const child of Array\.from\(defs\.children\)\)/, 'the export copies every clip path of the canvas defs');
 
     // (3) A locus tag is drawn where the arrow is in view: placeLocusTag over the arrow's body, kept off the canvas edges.
-    assert.match(track, /const LOCUS_TAG_FONT_SIZE = 12\.33;/);
     assert.match(track, /const LOCUS_TAG_CHAR_RATIO = 0\.58;/);
     assert.match(track, /const tagArea = \{ minX: CANVAS_TEXT_MARGIN, maxX: canvasWidth - CANVAS_TEXT_MARGIN \};/);
-    assert.match(track, /const naturalTextWidth = gene\.locus_tag\.length \* \(LOCUS_TAG_FONT_SIZE \* LOCUS_TAG_CHAR_RATIO\);/);
+    assert.match(track, /const naturalTextWidth = gene\.locus_tag\.length \* \(tagMetrics\.fontSize \* LOCUS_TAG_CHAR_RATIO\);/);
     assert.match(track, /placeLocusTag\(\{ centre: cx, room: w - headWidth - 4 \}, naturalTextWidth, tagArea, isSel \|\| isHov\)/);
     assert.match(track, /if \(!tag\) return null;/);
     assert.match(track, /x=\{tag\.centre\}/);
     assert.match(track, /textLength=\{tag\.squeezed \? tag\.width : undefined\}/);
-    assert.match(track, /fontSize="12\.33"/, 'the tag is drawn at the size the placement assumes');
+    assert.match(track, /fontSize=\{tagMetrics\.fontSize\}/, 'the tag is drawn at the size the placement assumes: 12.33 CSS px at the measured scale (T197)');
     assert.doesNotMatch(track, /cx < -50|cx > canvasWidth \+ 50/, 'the guess "within 50 px of the canvas" is gone');
     assert.doesNotMatch(track, /needsCompress|availableWidth/, 'the room is placeLocusTag\'s');
 
@@ -6622,7 +6625,7 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
         assert.match(ring, /strokeWidth=\{FOCUS_RING_COLOUR_PX\}/);
         assert.doesNotMatch(ring, /strokeWidth=\{\d/, 'the two widths come from the constants the offset is computed from');
         assert.match(code, /const ringPath = isSelected \? outsetPolygonPath\(points, ringOffsetPx\(SELECTED_GENE_STROKE_PX\) \/ pxPerUnit\) : pathData;/);
-        assert.match(code, /const pxPerUnit = useSvgPxPerUnit\(svgRef\);/, 'the scale of the canvas is measured');
+        assert.match(code, /const pxPerUnit = useSvgPxPerUnit\(svgRef, \[canvasWidth\]\);/, 'the scale of the canvas is measured, again whenever its viewBox changes (T197)');
         assert.match(code, /pxPerUnit=\{pxPerUnit\}/, 'and handed to the ring of the focused gene (T186: the arrows no longer need it)');
         // T125's roving tabindex stays, and the box outline stays off: the ring is the one indicator (T186: no `group`, the ring is not inside)
         assert.match(code, /className="cursor-pointer svg-own-focus-ring"/);
@@ -6882,7 +6885,7 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
       if (!/orientationDetail\(nearest\)/.test(captains)) found.push("the marker's accessible name and tooltip say the orientation with both strands");
       if (!/<g key=\{captain\.gene_id\} role="img" aria-label=\{description\}>/.test(captains)) found.push('the marker stays one role="img" with its name (no new tab stop, T125)');
       if (/tabIndex|onClick|onKeyDown/.test(captains)) found.push('Track 2 stays one tab stop per figure: the marker is not a control');
-      if (!/captainNoneWithin\(thresholdBp, contigCaptains\.length, scaffold\)\.text/.test(captains)) found.push('a view with no captain and none within the threshold says so, with the threshold');
+      if (!/captainNoneWithin\(thresholdBp, contigCaptains\.length, scaffold\)\.text/.test(source)) found.push('a view with no captain and none within the threshold says so, with the threshold');
       if (!/nearestOrientation\?\.highlighted && \(/.test(source)) found.push('the legend names the outline when it is drawn');
       if (!/border-2 border-slate-900 dark:border-white/.test(source)) found.push('the legend swatch has the same outline as the marker');
       if (!/Outlined: the nearest captain, oriented like the BGC&apos;s first gene/.test(source)) found.push('the legend says what the outline means');
@@ -7648,6 +7651,7 @@ describe('The text of a figure that is scaled to its container is drawn at 12.33
   const read = (...parts) => fs.readFileSync(path.join(webSrcDir, ...parts), 'utf-8');
   const networkFile = 'components/network/GcfNetworkGraph.tsx';
   const network = read(...networkFile.split('/'));
+  const trackFile = 'components/visualizer/GenomicTrackCanvas.tsx';
 
   /**
    * The files of `sources` (`{ file, code }`) that draw an `<svg>` with a `viewBox` that is scaled to its container (`width="100%"`,
@@ -7695,6 +7699,11 @@ describe('The text of a figure that is scaled to its container is drawn at 12.33
         if (!isMetric(text, 'fontSize', 'fontSize')) {
           problems.push({ file, line: lineOf(text), why: `a <text> whose fontSize is ${initializerText(text, 'fontSize') ?? 'missing'}, not <metrics>.fontSize: in a scaled figure it renders at that many units times the scale, not CSS px` });
         }
+        // a Tailwind size class (`text-xs`, `text-sm`, `text-[11px]`...) sets `font-size` in CSS, which beats the attribute: the metrics would be dead (T197)
+        const sizeClass = /(?:^|[\s"'`{:])(text-(?:nav|caption|[23]xs|xs|sm|base|lg|[1-9]?xl|\[\d[\d.]*(?:px|rem|em|pt)\]))(?=[\s"'`}]|$)/.exec(initializerText(text, 'className') ?? '');
+        if (sizeClass) {
+          problems.push({ file, line: lineOf(text), why: `a <text> with the class ${sizeClass[1]}: a size class beats the fontSize attribute, so the text is not drawn at <metrics>.fontSize` });
+        }
         const stroke = initializerText(text, 'stroke');
         if (stroke !== null && !/^["']none["']$/.test(stroke) && !isMetric(text, 'strokeWidth', 'halo')) {
           problems.push({ file, line: lineOf(text), why: `a <text> with a stroke whose strokeWidth is ${initializerText(text, 'strokeWidth') ?? 'missing'}, not <metrics>.halo: its halo shrinks with the figure` });
@@ -7707,14 +7716,9 @@ describe('The text of a figure that is scaled to its container is drawn at 12.33
   }
 
   // The scaled figures whose texts are still drawn in drawing units, each with the card that fixes it. `texts` pins the count, so a
-  // text added to one of these files is noticed (a new figure must be written with the metrics, not listed here).
+  // text added to one of these files is noticed (a new figure must be written with the metrics, not listed here). The Track left this
+  // list in T197 (it was measured at 3.9-4.3 px at 390 px): its canvas is drawn at the width of its card, scale 1, and its texts are written with the metrics.
   const SCALED_TEXT_ALLOWED = [
-    {
-      file: 'components/visualizer/GenomicTrackCanvas.tsx',
-      texts: 14,
-      card: 'T197',
-      why: 'the Track canvas: 980 units in a width="100%" SVG, scale 1 from 980 px up and 0.32 at 390 px; measured in T193 on the demo, 27 SVG texts render 12.33-13.33 px at 1280, 11.45-12.38 at 1024, 8.4-9.1 at 768, 3.95-4.27 at 390 and 3.07-3.32 at 320. Its placement helpers (utils/trackLayout, trackLabels) take the character width and box heights as canvas constants (MONO_CHAR_WIDTH 8): card T197 passes them svgTextMetrics(pxPerUnit)',
-    },
     {
       file: 'components/discovery/ChemicalSpaceScatter.tsx',
       texts: 4,
@@ -7748,6 +7752,10 @@ describe('The text of a figure that is scaled to its container is drawn at 12.33
     // the network itself, with its three texts, is clean
     assert.strictEqual(scaled.find((s) => s.file === networkFile).texts, 3, 'the family label, the selected id and the pointed id');
     assert.strictEqual(problems.filter((p) => p.file === networkFile).length, 0);
+    // and so is the Track (T197): 13 texts (a ruler label, a tool name, the anchor-only words, a bar's class, a captain's label, a line of
+    // the message, the two counts, the three titles, the island's caption and a locus tag), each written with the metrics of its figure
+    assert.strictEqual(scaled.find((s) => s.file === trackFile).texts, 13);
+    assert.deepStrictEqual(problems.filter((p) => p.file === trackFile), []);
   });
 
   it('finds a text of a scaled figure whose size or halo is a number, and lets a fixed-size figure and a measured text be (the scan itself)', () => {
@@ -7761,6 +7769,18 @@ describe('The text of a figure that is scaled to its container is drawn at 12.33
     // a halo in units
     assert.strictEqual(one(`${imports} const A = () => <svg width="100%" viewBox="0 0 10 10"><text fontSize={m.fontSize} stroke="white" strokeWidth={3}>a</text></svg>;`).length, 1);
     assert.strictEqual(one(`${imports} const A = () => <svg width="100%" viewBox="0 0 10 10"><text fontSize={m.fontSize} stroke="white">a</text></svg>;`).length, 1, 'a stroke with no width');
+    // a Tailwind size class beats the attribute, whatever its spelling: bare, in a template, with a variant, arbitrary (T197)
+    const sized = (cls) => one(`${imports} const A = () => <svg width="100%" viewBox="0 0 10 10"><text fontSize={m.fontSize} className=${cls}>a</text></svg>;`);
+    assert.strictEqual(sized('"font-mono text-xs fill-slate-700"').length, 1);
+    assert.strictEqual(sized('{`font-mono ${INK} text-sm`}').length, 1);
+    assert.strictEqual(sized('"sm:text-lg fill-white"').length, 1);
+    assert.strictEqual(sized('"text-[11px]"').length, 1);
+    assert.strictEqual(sized('"text-caption"').length, 1);
+    assert.strictEqual(sized('"text-2xl font-bold"').length, 1);
+    // a colour, an anchor or a decoration class is no size
+    assert.deepStrictEqual(sized('"text-slate-700 dark:text-slate-300 text-center uppercase tracking-wider font-bold"'), []);
+    assert.deepStrictEqual(sized('"text-[#ffffff] text-ellipsis text-left"'), []);
+    assert.deepStrictEqual(sized('"fill-slate-700 font-mono pointer-events-none"'), []);
     // a figure that never reads its scale, or never builds the metrics
     assert.strictEqual(one('const A = () => <svg width="100%" viewBox="0 0 10 10"><text fontSize={m.fontSize}>a</text></svg>;').length, 2);
     // the right shapes
@@ -7792,6 +7812,27 @@ describe('The text of a figure that is scaled to its container is drawn at 12.33
     // the metrics are never computed, or the scale never measured
     assert.ok(mutated('const metrics = svgTextMetrics(pxPerUnit);', 'const metrics = { fontSize: 12.33, charWidth: 7.4, lineHeight: 14.8, halo: 3, unitsPerPx: 1 };').some((w) => w.includes('never calls svgTextMetrics')));
     assert.ok(mutated('useSvgPxPerUnit(svgRef, [hasDrawing, isLoading, zoomLevel])', 'pxPerUnitFromSomewhere(svgRef)').some((w) => w.includes('never measures its scale')));
+  });
+
+  it('fails the Track when a text goes back to units, to a size class or to a size that is not the metrics\' (T197)', () => {
+    const track = read(...trackFile.split('/'));
+    const mutated = (from, to) => {
+      assert.ok(track.includes(from), `mutation anchor missing: ${from} (GenomicTrackCanvas.tsx no longer has this shape)`);
+      return scanScaledSvgText([{ file: trackFile, code: track.replace(from, to) }]).problems.map((p) => p.why);
+    };
+    const only = (findings, text) => assert.ok(findings.length === 1 && findings[0].includes(text), `expected one finding about "${text}", got ${JSON.stringify(findings)}`);
+    assert.deepStrictEqual(scanScaledSvgText([{ file: trackFile, code: track }]).problems, []);
+    // the locus tag as it was, a constant of drawing units
+    only(mutated('fontSize={tagMetrics.fontSize}', 'fontSize="12.33"'), 'fontSize is "12.33"');
+    // a size class back on a text beats the attribute it also has
+    only(mutated('fontSize={metrics.fontSize}\n              className="fill-slate-600 dark:fill-slate-400 font-mono"', 'fontSize={metrics.fontSize}\n              className="fill-slate-600 dark:fill-slate-400 font-mono text-xs"'), 'class text-xs');
+    only(mutated('className="fill-slate-700 dark:fill-slate-300 font-bold uppercase tracking-wider"', 'className="fill-slate-700 dark:fill-slate-300 font-bold text-sm uppercase tracking-wider"'), 'class text-sm');
+    // a title without a size at all, or sized by a prop that is not a property of the metrics
+    only(mutated('              fontSize={textMetrics.fontSize}\n              className="fill-purple-700 dark:fill-purple-300 font-bold uppercase tracking-wider"', '              className="fill-purple-700 dark:fill-purple-300 font-bold uppercase tracking-wider"'), 'fontSize is missing');
+    only(mutated('fontSize={textMetrics.fontSize}\n              className="fill-cyan-700 dark:fill-cyan-400 font-bold uppercase tracking-wider"', 'fontSize={TRACK_TEXT_PX}\n              className="fill-cyan-700 dark:fill-cyan-400 font-bold uppercase tracking-wider"'), 'fontSize is {TRACK_TEXT_PX}');
+    // the metrics are never computed, or the scale never measured
+    assert.ok(mutated('const textMetrics = useMemo(() => svgTextMetrics(pxPerUnit, TRACK_TEXT_PX), [pxPerUnit]);\n  const tagMetrics = useMemo(() => svgTextMetrics(pxPerUnit), [pxPerUnit]);', 'const textMetrics = { fontSize: 13.33, charWidth: 8, lineHeight: 16, halo: 3, unitsPerPx: 1 };\n  const tagMetrics = textMetrics;').some((w) => w.includes('never calls svgTextMetrics')));
+    assert.ok(mutated('useSvgPxPerUnit(svgRef, [canvasWidth])', 'pxPerUnitFromSomewhere(svgRef)').some((w) => w.includes('never measures its scale')));
   });
 
   // ---- the labels' placement in the GCF network -----------------------------------------------------------------------------
@@ -7845,6 +7886,115 @@ describe('The text of a figure that is scaled to its container is drawn at 12.33
     assert.match(hook, /useLayoutEffect\(\(\) => \{/);
     assert.doesNotMatch(hook, /\buseEffect\b/);
     assert.match(network, /const pxPerUnit = useSvgPxPerUnit\(svgRef, \[hasDrawing, isLoading, zoomLevel\]\);/);
+  });
+});
+
+describe("The genomic track's canvas is as wide as its card, so a unit is a CSS px and no text shrinks; what does not fit is wrapped or left out, never drawn over (T197)", () => {
+  // The Track was always 980 units drawn in a `width="100%"` SVG: below 980 px of card every text shrank with the figure, 12.33-13.33 px at 1280,
+  // 11.45-12.38 at 1024, 8.4-9.1 at 768, 3.95-4.27 at 390 and 3.07-3.32 at 320 (measured in T193, 27 texts). Now the viewBox is as wide as the
+  // card (utils/trackLayout `canvasWidthFor`, measured by `useElementWidth`), so the drawing is at scale 1, a unit is a CSS px, the helpers that
+  // place its texts keep working in the sizes the texts are drawn at, and the rows stack with the room the wrapped titles and message need
+  // (`trackRows`). The sizes still go through `svgTextMetrics(pxPerUnit)`, so the T187 scan (above) holds the Track to the rule too.
+  const read = (...parts) => fs.readFileSync(path.join(webSrcDir, ...parts), 'utf-8');
+  const track = read('components', 'visualizer', 'GenomicTrackCanvas.tsx');
+  const hook = read('utils', 'useElementWidth.ts');
+  const layout = read('utils', 'trackLayout.ts');
+
+  function canvasFindings(source) {
+    const found = [];
+    const code = source.replace(/^\s*\/\/.*$/gm, '');
+    const need = (re, why) => {
+      if (!re.test(code)) found.push(why);
+    };
+    // (1) the width of the canvas comes from the card's box, never a constant
+    need(/const svgBoxWidth = useElementWidth\(svgRef\);\s*const canvasWidth = canvasWidthFor\(svgBoxWidth\);/, 'the canvas is as wide as the SVG\'s box (useElementWidth + canvasWidthFor), up to 980');
+    if (/const canvasWidth = 980;|canvasWidth=\{980\}|canvasWidth: 980/.test(code)) found.push('no 980 typed into the canvas: it is as wide as its card');
+    need(/const pxPerUnit = useSvgPxPerUnit\(svgRef, \[canvasWidth\]\);/, 'the scale is measured again when the viewBox changes (a ResizeObserver sees the box, not the viewBox)');
+    need(/<svg\s+ref=\{svgRef\}\s+width="100%"\s+height=\{totalSvgHeight\}\s+viewBox=\{`0 0 \$\{canvasWidth\} \$\{totalSvgHeight\}`\}/, 'the SVG is width 100%, as high as its viewBox, and its viewBox is canvasWidth wide (so the height decides the scale: 1)');
+    need(/<MiniMap[\s\S]*?width=\{canvasWidth\}/, 'the minimap is drawn over the same width');
+    // (2) the sizes of the texts: two faces, from the measured scale, memoised so the memoised children keep their props
+    need(/const textMetrics = useMemo\(\(\) => svgTextMetrics\(pxPerUnit, TRACK_TEXT_PX\), \[pxPerUnit\]\);/, 'the 13.33 px face is svgTextMetrics(pxPerUnit, TRACK_TEXT_PX), memoised');
+    need(/const tagMetrics = useMemo\(\(\) => svgTextMetrics\(pxPerUnit\), \[pxPerUnit\]\);/, 'the 12.33 px face of a locus tag is svgTextMetrics(pxPerUnit), memoised');
+    need(/const TRACK_TEXT_PX = 12 \+ 4 \/ 3;/, 'TRACK_TEXT_PX is --fs-xs, calc(12px + 1pt)');
+    if (/fontSize="|fontSize=\{\d|MONO_CHAR_WIDTH|LOCUS_TAG_FONT_SIZE/.test(code)) found.push('no size typed in a <text>: every one is <metrics>.fontSize');
+    // (3) the rows are stacked by trackRows from what the texts need
+    need(/const \{ rulerY, consensusTrackY, captainTrackY, toolTrackStartY, totalHeight: totalSvgHeight \} = trackRows\(\s*\{\s*titleLines: \[titleLines\[0\]\.length, titleLines\[1\]\.length, titleLines\[2\]\.length\],\s*messageLines: messageLines\.length \+ detailLines\.length,\s*zoomedIn: isZoomedIn,\s*toolRows: uniqueTools\.length,\s*\},\s*toolRowHeight\s*\);/, 'the rows come from trackRows over the lines of the titles and the message');
+    if (/const (rulerY|consensusTrackY|captainTrackY|toolTrackStartY) = \d|isZoomedIn \? 195|isZoomedIn \? 272/.test(code)) found.push('no row typed in the component: trackRows owns them');
+    // (4) the titles: wrapped to the canvas by the estimate of their face, last line fixed, one <text> a line
+    need(/const titleChar = TITLE_CHAR_EM \* textMetrics\.fontSize;\s*const room = canvasWidth - TITLE_X - TITLE_MARGIN;/, 'a title is wrapped inside the canvas less its margins, by the estimate TITLE_CHAR_EM of its face');
+    for (const [k, y] of [[0, 'consensusTrackY - TRACK1_TITLE_OFFSET'], [1, 'captainTrackY - 14'], [2, 'toolTrackStartY - 14']]) {
+      if (!code.includes(`{titleLines[${k}].map((line, k) => (`)) found.push(`title ${k + 1} is drawn a line to a <text>`);
+      if (!code.includes(`y={${y} - (titleLines[${k}].length - 1 - k) * TRACK_LINE}`)) found.push(`the last line of title ${k + 1} stays ${y.replace(/Y.*/, 'Y')} where the one line was, the others a line higher each`);
+    }
+    need(/wrapLines\('Track 1: Consolidated Consensus Architecture', room, titleChar\),\s*wrapLines\(`Track 2: \$\{CAPTAIN_LABEL\}`, room, titleChar\),\s*wrapLines\(`Track 3: Individual Tool Evidence \(\$\{uniqueTools\.length\} tools\)`, room, titleChar\)/, 'the three titles are the words they always were');
+    // (5) Track 2's message: from one function, wrapped, a line to a <text>
+    need(/function captainMessage\(/, 'what Track 2 says in place of markers comes from captainMessage');
+    need(/const messageLines = captainWords\.message \? wrapLines\(captainWords\.message, messageRoom, textMetrics\.charWidth\) : \[\];/, 'the message is wrapped to the canvas');
+    need(/const detailLines = captainWords\.message && captainWords\.detail \? wrapLines\(captainWords\.detail, messageRoom, textMetrics\.charWidth\) : \[\];/, 'and so is its second sentence');
+    need(/\{\[\.\.\.messageLines, \.\.\.detailLines\]\.map\(\(line, k\) => \(\s*<text\s+key=\{`message-\$\{k\}`\}\s+x=\{canvasWidth \/ 2\}\s+y=\{trackY \+ 4 \+ k \* TRACK_LINE\}/, 'each line of the message is centred and a TRACK_LINE under the one before');
+    // (6) the counts of the captains out of view, and the island's caption in two wordings
+    need(/const counterBoxes = placeEdgeCounters\(/, 'the counts of the captains out of view are placed by placeEdgeCounters');
+    need(/const COUNTER_MARGIN = 12;\s*const COUNTER_CLEARANCE = 2;/, 'a count is drawn 12 from its edge, where it always was, and keeps 2 px from a marker or a label (not more: a count beside a marker 7-10 px away stays)');
+    need(/x=\{counterBoxes\[0\]\.x1\}\s+y=\{counterY\(counterBoxes\[0\]\.row\)\}/, 'the left count is drawn from its box');
+    need(/x=\{counterBoxes\[1\]\.x2\}\s+y=\{counterY\(counterBoxes\[1\]\.row\)\}/, 'the right count is drawn from its box');
+    need(/\{lower > 0 && counterBoxes\[0\] && \(/, 'a count with no box is not drawn');
+    need(/\{higher > 0 && counterBoxes\[1\] && \(/, 'a count with no box is not drawn');
+    need(/\[`CASSIS Co-regulated Island \[\$\{islandSize\}\]`, `CASSIS island \[\$\{islandSize\}\]`\]/, 'the island\'s caption has a full and a short wording');
+    // (7) the default view follows the canvas's width until the person moves it
+    need(/const standardRef = useRef\(\{ id: bgc\.consolidated_id, start: standardStart, end: standardEnd \}\);\s*useLayoutEffect\(\(\) => \{\s*const previous = standardRef\.current;\s*standardRef\.current = \{ id: bgc\.consolidated_id, start: standardStart, end: standardEnd \};\s*setViewport\(\(view\) =>\s*previous\.id !== bgc\.consolidated_id \|\| \(view\.start === previous\.start && view\.end === previous\.end\)\s*\? \{ start: standardStart, end: standardEnd \}\s*: view\s*\);\s*\}, \[bgc\.consolidated_id, standardStart, standardEnd\]\);/, 'the view follows the default one when the canvas changes width, until the person moves it away, in a layout effect (no frame with the wrong view)');
+    // (8) every text is placed with the advance of its own face
+    need(/placeLocusTag\(\{ centre: cx, room: w - headWidth - 4 \}, naturalTextWidth, tagArea, isSel \|\| isHov\)/, 'the locus tag is still placed from the room of its arrow');
+    return found;
+  }
+
+  it('draws the canvas as wide as its card, sizes every text with the metrics of its scale, and stacks the rows from what the texts need', () => {
+    assert.deepStrictEqual(canvasFindings(track), []);
+  });
+
+  it('reads the card\'s width before the browser paints and keeps it current, and holds the limits and the line pitch in one place', () => {
+    assert.match(hook, /import \{ useLayoutEffect, useState \} from 'react';/);
+    assert.match(hook, /useLayoutEffect\(\(\) => \{/);
+    assert.doesNotMatch(hook, /\buseEffect\b/, 'a layout effect: no frame is drawn at the width of another');
+    assert.match(hook, /element\.getBoundingClientRect\(\)\.width/, 'the layout width (fractional), not the rounded clientWidth');
+    assert.match(hook, /new ResizeObserver\(measure\)/);
+    assert.match(hook, /if \(measured > 0\) setWidth\(measured\);/, 'a hidden card (width 0) keeps the last reading');
+    assert.match(layout, /export const CANVAS_MAX_WIDTH = 980;/);
+    assert.match(layout, /export const CANVAS_MIN_WIDTH = 160;/);
+    assert.match(layout, /export const TRACK_LINE = 17;/);
+    assert.match(layout, /Math\.max\(min, Math\.min\(max, Math\.floor\(boxWidth\)\)\)/, 'rounded DOWN: the drawing then fills the box and its height decides the scale');
+    // the SVG's box does not depend on its drawing, so the width read from it cannot feed back
+    assert.match(track, /<svg\s+ref=\{svgRef\}\s+width="100%"/);
+    // the pixel scale is 1 only because of the pair above: the sizes of the texts still follow what the browser reports
+    assert.match(read('utils', 'svgText.ts'), /fontSize: font \* unitsPerPx,/);
+  });
+
+  it('fails the track when the canvas goes back to 980 units, a text to a constant or a size class, or a row to a typed number (the scan itself)', () => {
+    const mutated = (from, to) => {
+      assert.ok(track.includes(from), `mutation anchor missing: ${from} (GenomicTrackCanvas.tsx no longer has this shape: the test above says why)`);
+      return canvasFindings(track.replace(from, to));
+    };
+    const only = (findings, text) => assert.ok(findings.length === 1 && findings[0].includes(text), `expected one finding about "${text}", got ${JSON.stringify(findings)}`);
+    const some = (findings, text) => assert.ok(findings.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(findings)}`);
+    some(mutated('const canvasWidth = canvasWidthFor(svgBoxWidth);', 'const canvasWidth = 980;'), 'as wide as the SVG');
+    some(mutated('const canvasWidth = canvasWidthFor(svgBoxWidth);', 'const canvasWidth = 980;'), 'no 980 typed');
+    only(mutated('const svgBoxWidth = useElementWidth(svgRef);\n  const canvasWidth', 'const svgBoxWidth = null;\n  const canvasWidth'), 'as wide as the SVG');
+    only(mutated('useSvgPxPerUnit(svgRef, [canvasWidth])', 'useSvgPxPerUnit(svgRef)'), 'measured again');
+    only(mutated('viewBox={`0 0 ${canvasWidth} ${totalSvgHeight}`}', 'viewBox={`0 0 980 ${totalSvgHeight}`}'), 'viewBox is canvasWidth wide');
+    only(mutated('svgTextMetrics(pxPerUnit, TRACK_TEXT_PX), [pxPerUnit]', 'svgTextMetrics(1, TRACK_TEXT_PX), [pxPerUnit]'), '13.33 px face');
+    only(mutated('const TRACK_TEXT_PX = 12 + 4 / 3;', 'const TRACK_TEXT_PX = 13.33;'), 'TRACK_TEXT_PX is --fs-xs');
+    only(mutated('fontSize={tagMetrics.fontSize}', 'fontSize="12.33"'), 'no size typed');
+    only(mutated('const messageLines = captainWords.message ? wrapLines(captainWords.message, messageRoom, textMetrics.charWidth) : [];', 'const messageLines = captainWords.message ? [captainWords.message] : [];'), 'message is wrapped');
+    only(mutated('y={trackY + 4 + k * TRACK_LINE}', 'y={trackY + 4}'), 'a TRACK_LINE under');
+    only(mutated('const counterBoxes = placeEdgeCounters(', 'const counterBoxes = placeEdgeCountersOld('), 'placeEdgeCounters');
+    only(mutated('{lower > 0 && counterBoxes[0] && (', '{lower > 0 && ('), 'a count with no box');
+    only(mutated('`CASSIS island [${islandSize}]`', '`CASSIS [${islandSize}]`'), 'full and a short wording');
+    only(mutated('y={toolTrackStartY - 14 - (titleLines[2].length - 1 - k) * TRACK_LINE}', 'y={toolTrackStartY - 14}'), 'last line of title 3');
+    only(mutated('{titleLines[1].map((line, k) => (', '{[titleLines[1][0]].map((line, k) => ('), 'title 2 is drawn a line to a <text>');
+    only(mutated('messageLines: messageLines.length + detailLines.length,', 'messageLines: 0,'), 'rows come from trackRows');
+    some(mutated('const { rulerY, consensusTrackY, captainTrackY, toolTrackStartY, totalHeight: totalSvgHeight } = trackRows(', 'const rulerY = 32;\n  const { consensusTrackY, captainTrackY, toolTrackStartY, totalHeight: totalSvgHeight } = trackRows('), 'no row typed');
+    only(mutated('previous.id !== bgc.consolidated_id || (view.start === previous.start && view.end === previous.end)', 'true'), 'follows the default');
+    only(mutated('useLayoutEffect(() => {\n    const previous = standardRef.current;', 'useEffect(() => {\n    const previous = standardRef.current;'), 'follows the default');
+    only(mutated('const titleChar = TITLE_CHAR_EM * textMetrics.fontSize;', 'const titleChar = textMetrics.charWidth;'), 'wrapped inside the canvas');
   });
 });
 
