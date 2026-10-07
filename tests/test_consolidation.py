@@ -13,6 +13,7 @@ import re
 import shutil
 import sqlite3
 import sys
+import urllib.parse
 from contextlib import closing
 from datetime import datetime, timedelta
 from io import StringIO
@@ -67,11 +68,14 @@ from funsuite_bgc_np.consolidation import (
     upstream_method,
 )
 from funsuite_bgc_np.consolidation.consolidator import CAPTAIN_PROXIMITY_METHOD
+from funsuite_bgc_np.consolidation.etl import gff3_attribute_value
 from funsuite_bgc_np.consolidation.models import (
+    CAPTAIN_EXPORT_FIELDS,
     BigscapeMetadata,
     CaptainProximity,
     FunbgcsSimilarBgc,
     StarfishCaptain,
+    captain_export_facts,
     is_funbgcs_accession,
 )
 from funsuite_bgc_np.consolidation.parsers.base import BaseParser, RawStarfishCaptain
@@ -924,6 +928,14 @@ class TestStarfishCaptainReport:
         assert default.metadata["captain_max_distance_bp"] == TOOL_DEFAULTS["consolidation"]["captain_max_distance_bp"] == 1000
         # every captain is still in the report: the threshold only decides who is a BGC's nearest
         assert default.starfish_captains
+        # no BGC keeps a captain, so the exports carry none: empty cells, no attribute (T195)
+        out = sample_dir / "consolidated"
+        with open(out / "fungi_bgc_consolidated.tsv", encoding="utf-8", newline="") as fh:
+            rows = list(csv.reader(fh, delimiter="\t"))
+        assert len(rows) == 3 and {len(row) for row in rows} == {22}
+        assert [row[17:] for row in rows[1:]] == [[""] * 5] * 2
+        gff3 = (out / "fungi_bgc_consolidated.gff3").read_text(encoding="utf-8")
+        assert "captain" not in gff3
 
         contig, start, end = self.GLIOTOXIN
         gap = min(max(start, c.start) - min(end, c.end) - 1 for c in default.starfish_captains if c.contig == contig)
@@ -1175,9 +1187,10 @@ class TestOneLocusOneScaffoldSpelling:
         assert {b["scaffold"] for b in raw["bgcs"]} == {self.RECORD}
         assert ConsolidatedSampleReport.model_validate(raw).model_dump(mode="json") == raw
 
-    #: ``fungi_bgc_consolidated.tsv``: 17 columns since T127 (it had 20: three constant element columns
-    #: stood between ``core_genes`` and ``cassis_refined_bounds``)
-    TSV_COLUMNS = [
+    #: ``fungi_bgc_consolidated.tsv``: the original 17 columns, in their order (T127: it had 20 until then, three
+    #: constant element columns stood between ``core_genes`` and ``cassis_refined_bounds``), then the nearest
+    #: captain's five (T195), appended so that nobody who reads by position shifts
+    TSV_ORIGINAL_COLUMNS = [
         "consolidated_id",
         "organism",
         "strain",
@@ -1196,12 +1209,21 @@ class TestOneLocusOneScaffoldSpelling:
         "top_mibig_hit",
         "funbgcs_similar_bgc",
     ]
+    TSV_CAPTAIN_COLUMNS = [
+        "nearest_captain",
+        "captain_distance_bp",
+        "captain_side",
+        "captain_strand_relation",
+        "captain_first_gene",
+    ]
+    TSV_COLUMNS = [*TSV_ORIGINAL_COLUMNS, *TSV_CAPTAIN_COLUMNS]
 
     def test_no_export_carries_a_starship_element_field(self, tmp_path):
         """T127: the JSON, TSV, GFF3 and GenBank a run writes name none of the five retired element fields.
 
-        The BGC does have a nearest candidate captain (JSON only: the TSV, GFF3 and GenBank never carried
-        captains), so the absence is not a missing captain.
+        The BGC does have a nearest candidate captain, which since T195 the TSV, GFF3 and GenBank carry as
+        a distance, a side and an orientation (``TestCaptainFactsInTheExports``), so the absence is not a
+        missing captain.
         """
         sample_dir = self._sample_dir(tmp_path, funbgcex_scaffold=self.RECORD)
         report = consolidate_sample(
@@ -1227,7 +1249,21 @@ class TestOneLocusOneScaffoldSpelling:
             assert not [word for word in RETIRED_EXPORT_NAMES if word in text], name
         [exported] = list(SeqIO.parse(str(out / "fungi_bgc_consolidated.gbk"), "genbank"))
         [region] = [f for f in exported.features if f.type == "region"]
-        assert not [key for key in region.qualifiers if key.startswith(("starship", "captain"))]
+        assert not [key for key in region.qualifiers if key.startswith("starship")]
+        # what the exports do carry of the captain is the recorded distance, side and orientation (T195)
+        prox = bgc.mobilome.nearest_captain
+        with open(out / "fungi_bgc_consolidated.tsv", encoding="utf-8", newline="") as fh:
+            [row] = list(csv.DictReader(fh, delimiter="\t"))
+        assert (row["nearest_captain"], row["captain_distance_bp"], row["captain_side"]) == (
+            prox.gene_id,
+            str(prox.distance_bp),
+            prox.bgc_side,
+        )
+        # the fixture's sample has no gene records, so the first gene is unknown and the orientation says so
+        assert (row["captain_strand_relation"], row["captain_first_gene"]) == ("undetermined", "")
+        assert region.qualifiers["nearest_captain"] == [prox.gene_id]
+        assert region.qualifiers["captain_distance_bp"] == [str(prox.distance_bp)]
+        assert "captain_first_gene" not in region.qualifiers
 
     def test_a_funbgcex_only_locus_has_no_mibig_hit_and_keeps_its_funbgcs_entry(self, tmp_path):
         """T134: without antiSMASH nothing sets a MIBiG hit, and FunBGCeX's entry is not one."""
@@ -2054,13 +2090,251 @@ class TestGenbankExport:
         reg = next(f for f in loaded_rec.features if f.type == "region")
         assert reg.qualifiers["product"] == ["PKS"]
         assert reg.qualifiers["consensus_tier"] == ["High"]
-        # a captain is in the report only: the GenBank carries no Starship or captain qualifier (T127)
-        assert not [key for key in reg.qualifiers if key.startswith(("starship", "captain"))]
+        # No Starship qualifier (T127). The captain's recorded facts are qualifiers of the region (T195); this
+        # record has none of the T192 strand fields, so the orientation is absent, not "undetermined".
+        assert not [key for key in reg.qualifiers if key.startswith("starship")]
+        assert {k: v for k, v in reg.qualifiers.items() if k == "nearest_captain" or k.startswith("captain_")} == {
+            "nearest_captain": ["capt_01"],
+            "captain_distance_bp": ["500"],
+            "captain_side": ["3prime"],
+        }
 
         # Check CDS enrichment
         loaded_cds = next(f for f in loaded_rec.features if f.type == "CDS")
         assert loaded_cds.qualifiers.get("core_gene") == ["true"]
         assert loaded_cds.qualifiers.get("gene_kind") == ["biosynthetic"]
+
+
+class TestCaptainFactsInTheExports:
+    """T195: the TSV, the GFF3 and the GenBank carry what ``mobilome.nearest_captain`` records, and nothing else.
+
+    Four BGCs on one scaffold: a captain with its first gene (opposite), an overlapping captain whose BGC has
+    no gene record, a captain of a report written before T192 (no strand field), and no captain at all. Each
+    export shows exactly the recorded values (a distance of ``0`` is a real overlap) and shows nothing for the
+    fourth BGC and for the facts a record does not hold; the original 17 TSV columns keep their order.
+    """
+
+    SCAFFOLD = "scaffold_01"
+
+    @staticmethod
+    def _captain(**fields) -> CaptainProximity:
+        return CaptainProximity.model_validate(
+            {"contig": "scaffold_01", "method": CAPTAIN_PROXIMITY_METHOD, "captain_family": "tardis", **fields}
+        )
+
+    def _report(self, captains: list[CaptainProximity | None]) -> ConsolidatedSampleReport:
+        bgcs = []
+        for number, captain in enumerate(captains, 1):
+            start = number * 1000 + 101
+            bgcs.append(
+                ConsolidatedBGC(
+                    consolidated_id=f"BGC_{number:03d}_{self.SCAFFOLD}",
+                    scaffold=self.SCAFFOLD,
+                    consensus_class="PKS",
+                    consensus_tier="Low",
+                    max_start=start,
+                    max_end=start + 799,
+                    genes=[GeneFeature(locus_tag=f"G{number}", start=start, end=start + 99, strand=-1)],
+                    tool_predictions=[
+                        ToolEvidence(
+                            tool_name="antismash", original_id=f"r{number}", raw_class="t1pks", start=start, end=start + 799
+                        )
+                    ],
+                    mobilome=MobilomeContext(nearest_captain=captain),
+                )
+            )
+        return ConsolidatedSampleReport(
+            sample_id="S", assembly_id=self.SCAFFOLD, created_at="2026-10-07T00:00:00Z", bgcs=bgcs
+        )
+
+    def _four(self) -> ConsolidatedSampleReport:
+        return self._report(
+            [
+                self._captain(
+                    gene_id="AFUA_6G09300",
+                    distance_bp=56506,
+                    bgc_side="3prime",
+                    captain_strand=1,
+                    first_gene_id="AFUA_6G09420",
+                    first_gene_strand=-1,
+                    strand_relation="opposite",
+                ),
+                self._captain(gene_id="tyr1", distance_bp=0, bgc_side="overlaps", captain_strand=-1),
+                # a record written before T192: no captain_strand, first_gene_id, first_gene_strand, strand_relation
+                CaptainProximity.model_validate(
+                    {
+                        "gene_id": "AFUA_5G15040",
+                        "captain_family": None,
+                        "contig": self.SCAFFOLD,
+                        "distance_bp": 12,
+                        "bgc_side": "5prime",
+                        "method": CAPTAIN_PROXIMITY_METHOD,
+                    }
+                ),
+                None,
+            ]
+        )
+
+    @staticmethod
+    def _tsv(report: ConsolidatedSampleReport, tmp_path: Path) -> list[list[str]]:
+        path = tmp_path / "x.tsv"
+        ConsolidationEngine()._export_tsv(report, path)
+        with open(path, encoding="utf-8", newline="") as fh:
+            return list(csv.reader(fh, delimiter="\t"))
+
+    @staticmethod
+    def _gff3_clusters(report: ConsolidatedSampleReport, tmp_path: Path) -> list[list[str]]:
+        path = tmp_path / "x.gff3"
+        ConsolidationEngine()._export_gff3(report, path)
+        lines = path.read_text(encoding="utf-8").splitlines()
+        return [line.split("\t") for line in lines if "\tgene_cluster\t" in line]
+
+    @staticmethod
+    def _attributes(column9: str) -> dict[str, str]:
+        """Column 9 read the way the GFF3 specification says: ``key=value`` pairs split on ``;``, values unescaped."""
+        out = {}
+        for pair in column9.split(";"):
+            key, sep, value = pair.partition("=")
+            assert sep == "=" and key, f"not a key=value attribute: {pair!r}"
+            out[key] = urllib.parse.unquote(value)
+        return out
+
+    def _genbank_regions(self, report: ConsolidatedSampleReport, tmp_path: Path) -> list[SeqFeature]:
+        rec = SeqRecord(Seq("a" * 6000), id=self.SCAFFOLD, name=self.SCAFFOLD, description=".")
+        rec.annotations["molecule_type"] = "DNA"
+        path = export_consolidated_genbank({self.SCAFFOLD: rec}, report, tmp_path / "x.gbk")
+        [loaded] = list(SeqIO.parse(str(path), "genbank"))  # Biopython's own parser reads what it wrote
+        return [f for f in loaded.features if f.type == "region"]
+
+    def test_the_names_and_their_order_are_pinned(self):
+        assert CAPTAIN_EXPORT_FIELDS == tuple(TestOneLocusOneScaffoldSpelling.TSV_CAPTAIN_COLUMNS)
+        assert CAPTAIN_EXPORT_FIELDS == (
+            "nearest_captain",
+            "captain_distance_bp",
+            "captain_side",
+            "captain_strand_relation",
+            "captain_first_gene",
+        )
+
+    def test_the_facts_are_what_the_record_holds_and_only_that(self):
+        full, overlapping, old, none = self._four().bgcs
+        assert captain_export_facts(full.mobilome.nearest_captain) == {
+            "nearest_captain": "AFUA_6G09300",
+            "captain_distance_bp": "56506",
+            "captain_side": "3prime",
+            "captain_strand_relation": "opposite",
+            "captain_first_gene": "AFUA_6G09420",
+        }
+        # an overlap is a real distance of 0; the captain's BGC has no first gene, but its orientation is recorded
+        assert captain_export_facts(overlapping.mobilome.nearest_captain) == {
+            "nearest_captain": "tyr1",
+            "captain_distance_bp": "0",
+            "captain_side": "overlaps",
+            "captain_strand_relation": "undetermined",
+        }
+        # a record written before T192 holds no orientation: its default "undetermined" is not exported
+        assert captain_export_facts(old.mobilome.nearest_captain) == {
+            "nearest_captain": "AFUA_5G15040",
+            "captain_distance_bp": "12",
+            "captain_side": "5prime",
+        }
+        assert captain_export_facts(none.mobilome.nearest_captain) == {}
+        assert captain_export_facts(None) == {}
+
+    def test_tsv_appends_five_columns_after_the_original_seventeen(self, tmp_path):
+        header, *rows = self._tsv(self._four(), tmp_path)
+        assert header == TestOneLocusOneScaffoldSpelling.TSV_COLUMNS and len(header) == 22
+        assert header[:17] == TestOneLocusOneScaffoldSpelling.TSV_ORIGINAL_COLUMNS
+        assert [len(row) for row in rows] == [22] * 4
+        assert [row[17:] for row in rows] == [
+            ["AFUA_6G09300", "56506", "3prime", "opposite", "AFUA_6G09420"],
+            ["tyr1", "0", "overlaps", "undetermined", ""],
+            ["AFUA_5G15040", "12", "5prime", "", ""],
+            ["", "", "", "", ""],  # no captain within the threshold: empty cells, never 0 or None
+        ]
+        # the original columns do not depend on the captain
+        assert rows[3][:17] == [
+            "BGC_004_scaffold_01", "None", "None", "scaffold_01", "4101", "4900", "800", "PKS", "Low", "None", "1",
+            "antismash", "1", "None", "None", "None", "None",
+        ]  # fmt: skip
+
+    def test_gff3_adds_key_value_attributes_to_the_gene_cluster_line_only_when_there_is_a_captain(self, tmp_path):
+        report = self._four()
+        lines = self._gff3_clusters(report, tmp_path)
+        assert [len(columns) for columns in lines] == [9] * 4
+        attrs = [self._attributes(columns[8]) for columns in lines]
+        captain_keys = [{k: v for k, v in a.items() if k in CAPTAIN_EXPORT_FIELDS} for a in attrs]
+        assert captain_keys == [
+            {
+                "nearest_captain": "AFUA_6G09300",
+                "captain_distance_bp": "56506",
+                "captain_side": "3prime",
+                "captain_strand_relation": "opposite",
+                "captain_first_gene": "AFUA_6G09420",
+            },
+            {
+                "nearest_captain": "tyr1",
+                "captain_distance_bp": "0",
+                "captain_side": "overlaps",
+                "captain_strand_relation": "undetermined",
+            },
+            {"nearest_captain": "AFUA_5G15040", "captain_distance_bp": "12", "captain_side": "5prime"},
+            {},
+        ]
+        # the captain attributes come last and nothing else of the line moved: the same report without
+        # any captain writes the same line up to them
+        bare = self._gff3_clusters(self._report([None] * 4), tmp_path)
+        for columns, plain in zip(lines, bare, strict=True):
+            assert columns[:8] == plain[:8] and columns[8].startswith(plain[8])
+        # a captain is not an element: no new feature line, and the strand column stays "+" for the BGC itself
+        text = (tmp_path / "x.gff3").read_text(encoding="utf-8")
+        assert {line.split("\t")[2] for line in text.splitlines() if not line.startswith("#")} == {"gene_cluster", "CDS"}
+
+    def test_gff3_escapes_a_captain_id_the_way_the_specification_asks(self, tmp_path):
+        weird = "tyr;1=a&b,c%d\te"
+        report = self._report([self._captain(gene_id=weird, distance_bp=3, bgc_side="5prime", captain_strand=1)])
+        [columns] = self._gff3_clusters(report, tmp_path)
+        assert len(columns) == 9, "an escaped tab does not add a column"
+        assert "nearest_captain=tyr%3B1%3Da%26b%2Cc%25d%09e;" in columns[8]
+        assert self._attributes(columns[8])["nearest_captain"] == weird
+        assert gff3_attribute_value("AFUA_6G09300") == "AFUA_6G09300"
+        assert gff3_attribute_value("a\nb\x7f") == "a%0Ab%7F"
+
+    def test_genbank_region_carries_the_same_facts_as_qualifiers_and_re_reads_cleanly(self, tmp_path):
+        report = self._four()
+        regions = self._genbank_regions(report, tmp_path)
+        assert len(regions) == 4
+        got = [
+            {k: v for k, v in region.qualifiers.items() if k in CAPTAIN_EXPORT_FIELDS} for region in regions
+        ]
+        assert got == [
+            {
+                "nearest_captain": ["AFUA_6G09300"],
+                "captain_distance_bp": ["56506"],
+                "captain_side": ["3prime"],
+                "captain_strand_relation": ["opposite"],
+                "captain_first_gene": ["AFUA_6G09420"],
+            },
+            {
+                "nearest_captain": ["tyr1"],
+                "captain_distance_bp": ["0"],
+                "captain_side": ["overlaps"],
+                "captain_strand_relation": ["undetermined"],
+            },
+            {"nearest_captain": ["AFUA_5G15040"], "captain_distance_bp": ["12"], "captain_side": ["5prime"]},
+            {},
+        ]
+        # the region's own qualifiers are untouched, and the file holds no Starship wording
+        assert regions[3].qualifiers["region_id"] == ["BGC_004_scaffold_01"]
+        assert not [key for r in regions for key in r.qualifiers if key.startswith("starship")]
+        text = (tmp_path / "x.gbk").read_text(encoding="utf-8")
+        assert '/nearest_captain="AFUA_6G09300"' in text and '/captain_distance_bp="56506"' in text
+
+    def test_genbank_qualifier_keeps_a_quote_and_a_semicolon_intact(self, tmp_path):
+        odd = 'tyr "1"; a=b,c'
+        report = self._report([self._captain(gene_id=odd, distance_bp=1, bgc_side="3prime", captain_strand=1)])
+        [region] = self._genbank_regions(report, tmp_path)
+        assert region.qualifiers["nearest_captain"] == [odd]
 
 
 class TestGenomeSourcesResolution:

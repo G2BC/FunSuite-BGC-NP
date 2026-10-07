@@ -352,6 +352,34 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.strictEqual(recorded(reloaded), false);
   });
 
+  // T195: the TSV, the GFF3 and the GenBank carry the facts a BGC's nearest captain records, under one set of
+  // names (models.py `CAPTAIN_EXPORT_FIELDS`). No model field changed, so models.py and bgc.ts stay as they are;
+  // what this pins is that the data dictionary documents every name, and that the TSV appends them AFTER the
+  // original 17 columns (a reader that takes columns by position must not shift).
+  it('should document every export name of the nearest captain and append the TSV columns after the original 17 (T195)', () => {
+    const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+    const etl = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'etl.py'), 'utf-8');
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+    const tuple = models.match(/CAPTAIN_EXPORT_FIELDS = \(([^)]*)\)/);
+    assert.ok(tuple, 'models.py must define CAPTAIN_EXPORT_FIELDS');
+    const names = [...tuple[1].matchAll(/"(\w+)"/g)].map((m) => m[1]);
+    assert.deepStrictEqual(names, [
+      'nearest_captain',
+      'captain_distance_bp',
+      'captain_side',
+      'captain_strand_relation',
+      'captain_first_gene',
+    ]);
+    const section = dictionarySection(dictionary, 'fungi_bgc_consolidated.tsv');
+    for (const name of names) {
+      assert.ok(section.includes(`| \`${name}\` |`), `data dictionary 4.C must document ${name}`);
+    }
+    // the header is the original 17 names, then the captain names: appended, not inserted
+    assert.match(etl, /"funbgcs_similar_bgc",\n\s+\*CAPTAIN_EXPORT_FIELDS,\n\s+\]/);
+    // a distance and an orientation, never a Starship call (T127)
+    assert.doesNotMatch(section, /starship_linked|is_starship_linked/i);
+  });
+
   // T127: no type, document or source of the web carries the five retired element fields, and a report
   // that still holds them (written before T127) needs none of them to be read.
   it('should declare no element field in MobilomeContext and read none of the retired keys anywhere in the web', () => {

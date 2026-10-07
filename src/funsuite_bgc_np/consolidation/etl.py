@@ -6,6 +6,7 @@ import csv
 import inspect
 import json
 import logging
+import re
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime, timezone
 from pathlib import Path
@@ -34,11 +35,13 @@ from .genome_io import (
 )
 from .merger import ConsensusMerger
 from .models import (
+    CAPTAIN_EXPORT_FIELDS,
     BigscapeMetadata,
     ConsolidatedBGC,
     ConsolidatedSampleReport,
     StarfishCaptain,
     ToolEvidence,
+    captain_export_facts,
 )
 from .ontology import standardize_scaffold_name
 from .parsers import (
@@ -54,6 +57,21 @@ from .parsers import (
 )
 
 logger = logging.getLogger(__name__)
+
+#: What the GFF3 specification (v1.26, "Column 9: attributes") requires escaped in a value: the tab,
+#: newline and carriage return, the other control characters, ``%`` and, in column 9, ``;`` ``=`` ``&``
+#: and ``,``.
+_GFF3_ESCAPED = re.compile(r"[\x00-\x1f\x7f%;=&,]")
+
+
+def gff3_attribute_value(value: str) -> str:
+    """``value`` as one GFF3 column-9 attribute value: each reserved character as ``%XX`` (T195).
+
+    Only the captain attributes go through it. The attributes written before it (``tools=a,b``,
+    ``function=...``) keep their bytes: a comma there is a list separator, and re-escaping them is
+    not part of this change.
+    """
+    return _GFF3_ESCAPED.sub(lambda m: f"%{ord(m.group()):02X}", value)
 
 
 def _warn(reporter: PipelineReporter | None, message: str, log_file: Path | None = None) -> None:
@@ -950,7 +968,12 @@ class ConsolidationEngine:
             fh.write(report.model_dump_json(indent=2))
 
     def _export_tsv(self, report: ConsolidatedSampleReport, output_file: Path) -> None:
-        """Write tabular summary of consolidated BGCs."""
+        """Write tabular summary of consolidated BGCs.
+
+        The first 17 columns are the original ones, in their order; the nearest candidate captain's
+        facts (``CAPTAIN_EXPORT_FIELDS``, T195) follow them, so a reader that takes columns by position
+        does not shift. A BGC with no captain within the threshold has empty cells there, never ``0``.
+        """
         headers = [
             "consolidated_id",
             "organism",
@@ -969,6 +992,7 @@ class ConsolidationEngine:
             "cassis_refined_bounds",
             "top_mibig_hit",
             "funbgcs_similar_bgc",
+            *CAPTAIN_EXPORT_FIELDS,
         ]
         with open(output_file, "w", newline="", encoding="utf-8") as fh:
             writer = csv.writer(fh, delimiter="\t")
@@ -988,6 +1012,7 @@ class ConsolidationEngine:
                     if b.funbgcs_similar_bgc
                     else "None"
                 )
+                captain = captain_export_facts(b.mobilome.nearest_captain)
                 writer.writerow(
                     [
                         b.consolidated_id,
@@ -1007,6 +1032,7 @@ class ConsolidationEngine:
                         cassis_str,
                         mibig_desc,
                         funbgcs_desc,
+                        *(captain.get(name, "") for name in CAPTAIN_EXPORT_FIELDS),
                     ]
                 )
 
@@ -1037,6 +1063,11 @@ class ConsolidationEngine:
                     attrs.append(f"mibig_hit={b.mibig_top_hit.get('accession', '')}")
                 if b.funbgcs_similar_bgc:
                     attrs.append(f"funbgcs_similar_bgc={b.funbgcs_similar_bgc.accession}")
+                # the nearest candidate captain's recorded facts, only when there is one (T195)
+                attrs.extend(
+                    f"{name}={gff3_attribute_value(value)}"
+                    for name, value in captain_export_facts(b.mobilome.nearest_captain).items()
+                )
                 fh.write(
                     f"{b.scaffold}\tFungiBGC-Consolidate\tgene_cluster\t{b.max_start}\t{b.max_end}\t.\t+\t.\t{';'.join(attrs)}\n"
                 )

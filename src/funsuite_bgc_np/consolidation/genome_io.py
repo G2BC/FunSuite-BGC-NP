@@ -27,7 +27,7 @@ from Bio.Seq import Seq, UndefinedSequenceError
 from Bio.SeqFeature import CompoundLocation, FeatureLocation, SeqFeature
 from Bio.SeqRecord import SeqRecord
 
-from .models import ConsolidatedBGC, ConsolidatedSampleReport
+from .models import ConsolidatedBGC, ConsolidatedSampleReport, captain_export_facts
 from .ontology import scaffold_version_stem
 
 GENBANK_EXTS = (".gbk", ".gbff", ".genbank")
@@ -745,7 +745,8 @@ def export_consolidated_genbank(
     """Export complete genomic assembly augmented with all Step 1 consensus predictions.
 
     Adds:
-    - type="region": Consensus super-BGC with consensus class, tier, tool list, CASSIS, MIBiG.
+    - type="region": Consensus super-BGC with consensus class, tier, tool list, CASSIS, MIBiG and, when
+      one lies within the threshold, the nearest candidate captain (``captain_export_facts``, T195).
     - type="cand_cluster": Individual tool prediction intervals with detection class and score.
     - Enriches CDS features inside clusters with /core_gene="true", /gene_kind="biosynthetic", /cluster.
     """
@@ -798,6 +799,10 @@ def export_consolidated_genbank(
             ]
         if bgc.gcf_id:
             reg_qualifiers["gcf_id"] = [bgc.gcf_id]
+        # The nearest candidate captain's recorded facts, only when there is one (T195): a distance, a
+        # side and an orientation under the TSV and GFF3 names, never a Starship call.
+        for name, value in captain_export_facts(bgc.mobilome.nearest_captain).items():
+            reg_qualifiers[name] = [value]
 
         reg_feat = SeqFeature(
             FeatureLocation(bgc.max_start - 1, bgc.max_end, strand=1),
