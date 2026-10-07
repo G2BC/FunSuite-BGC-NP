@@ -5,26 +5,36 @@
 // T178 adds the ruler's tick labels, the locus tag on a gene arrow and the label under a captain marker.
 // T184 adds the labels of close captain markers and the view a keyboard-focused gene is brought into.
 // T185 adds the zoom keys while a gene holds the keyboard focus.
+// T197 adds the width the canvas is drawn at, the lines of a text that does not fit it, the rows that stack them, the island's
+// caption in two wordings and the counts of the captains out of view.
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
 
 import {
   BAR_TEXT_PADDING,
+  CANVAS_MAX_WIDTH,
+  CANVAS_MIN_WIDTH,
   TAG_MIN_ROOM,
   TAG_MIN_SHOWN_ROOM,
   TAG_MIN_SQUEEZED_ROOM,
+  TRACK_LINE,
+  canvasWidthFor,
   islandGeometry,
   keepTextInCanvas,
   layoutRuler,
   leftBufferBp,
   placeBarText,
   placeCaptainLabels,
+  placeEdgeCounters,
+  placeFirstCaption,
   placeIslandCaption,
   placeLocusTag,
   revealGene,
   revealGeneInCanvas,
   toolDataStart,
+  trackRows,
   visibleSpan,
+  wrapLines,
   zoomKeepingGene,
   zoomView,
 } from '../utils/trackLayout.ts';
@@ -1106,5 +1116,222 @@ describe('zooming with a gene focused keeps it in the view (T185)', () => {
     const narrow = { start: 733698, end: 733698 + 8356 };
     assert.deepStrictEqual(revealGeneInCanvas(narrow, { start: 733698 + 100, end: 733698 + 500 }, 980, { marginPx: 24, reachPx: 10 }), revealGene(narrow, { start: 733698 + 100, end: 733698 + 500 }, 24 * (8356 / 980), 10 * (8356 / 980)));
     assert.strictEqual(revealGeneInCanvas({ start: 10, end: 10 }, gene, 980, { marginPx: 24, reachPx: 10 }), null, 'a degenerate view is left alone');
+  });
+});
+
+
+// ---------------------------------------------------------------------------------------------------------------------
+// T197: the canvas as wide as its card, the lines of a text that does not fit, the rows, the caption, the counts
+// ---------------------------------------------------------------------------------------------------------------------
+describe('the width the canvas is drawn at (T197)', () => {
+  it('is 980 units for a box that is wider or not measured yet, as it always was', () => {
+    assert.strictEqual(CANVAS_MAX_WIDTH, 980);
+    for (const box of [1166, 1280.7, 980, 980.4, 981, 5000]) assert.strictEqual(canvasWidthFor(box), 980, String(box));
+    for (const unmeasured of [null, undefined, 0, -3, Number.NaN, Number.POSITIVE_INFINITY]) assert.strictEqual(canvasWidthFor(unmeasured), 980, String(unmeasured));
+  });
+
+  it('is the box\'s width rounded down below 980, so the drawing fills the box and its height decides the scale: exactly 1', () => {
+    assert.strictEqual(canvasWidthFor(910), 910);
+    assert.strictEqual(canvasWidthFor(313.6), 313);
+    assert.strictEqual(canvasWidthFor(244), 244);
+    assert.strictEqual(canvasWidthFor(979.99), 979);
+    const next = generator(197);
+    for (let trial = 0; trial < 500; trial += 1) {
+      const box = CANVAS_MIN_WIDTH + next() * 1600;
+      const canvas = canvasWidthFor(box);
+      assert.ok(canvas <= CANVAS_MAX_WIDTH && canvas >= CANVAS_MIN_WIDTH);
+      // the browser draws a viewBox of `canvas` units into `box` px at min(box / canvas, height / viewBox height): 1 when the height limits it
+      assert.ok(Number.isInteger(canvas), 'whole units');
+      assert.ok(canvas <= Math.max(box, CANVAS_MIN_WIDTH), 'never wider than the box (a narrower drawing is centred), so box / canvas >= 1');
+      if (box < CANVAS_MAX_WIDTH) assert.ok(box - canvas < 1, 'the unused strip is under a px');
+    }
+  });
+
+  it('never goes under CANVAS_MIN_WIDTH, whatever a hidden or collapsed card reports, and takes other limits when asked', () => {
+    assert.strictEqual(CANVAS_MIN_WIDTH, 160);
+    assert.strictEqual(canvasWidthFor(40), 160);
+    assert.strictEqual(canvasWidthFor(0.5), 160);
+    assert.strictEqual(canvasWidthFor(500, 400, 100), 400);
+    assert.strictEqual(canvasWidthFor(50, 400, 100), 100);
+  });
+});
+
+describe('a text wrapped to the canvas (T197)', () => {
+  const words = (lines) => lines.join(' ').split(/\s+/).filter(Boolean);
+
+  it('keeps a text that fits on its one line, untouched', () => {
+    assert.deepStrictEqual(wrapLines('Track 1: Consolidated Consensus Architecture', 956, 10.13), ['Track 1: Consolidated Consensus Architecture']);
+    assert.deepStrictEqual(wrapLines('anchor gene only', 128, 8), ['anchor gene only']);
+    assert.deepStrictEqual(wrapLines('anchor gene only', 127.9, 8), ['anchor gene', 'only']);
+  });
+
+  it('breaks at the words of a long title, greedily, as a phone\'s canvas needs', () => {
+    // 0.76 em of 13.33 px a character: the room of a 314-unit canvas (390 px viewport) less its two 12-unit margins is 290, a 244-unit one's 220
+    assert.deepStrictEqual(wrapLines('Track 1: Consolidated Consensus Architecture', 290, 10.13), ['Track 1: Consolidated', 'Consensus Architecture']);
+    assert.deepStrictEqual(wrapLines('Track 2: Candidate captain (starfish Gene Finder)', 290, 10.13), ['Track 2: Candidate captain', '(starfish Gene Finder)']);
+    assert.deepStrictEqual(wrapLines('Track 3: Individual Tool Evidence (5 tools)', 290, 10.13), ['Track 3: Individual Tool', 'Evidence (5 tools)']);
+    assert.deepStrictEqual(wrapLines('Track 1: Consolidated Consensus Architecture', 220, 10.13), ['Track 1: Consolidated', 'Consensus', 'Architecture']);
+    assert.deepStrictEqual(wrapLines('Track 2: Candidate captain (starfish Gene Finder)', 220, 10.13), ['Track 2: Candidate', 'captain (starfish', 'Gene Finder)']);
+    assert.deepStrictEqual(wrapLines('Track 3: Individual Tool Evidence (5 tools)', 220, 10.13), ['Track 3: Individual', 'Tool Evidence (5', 'tools)']);
+  });
+
+  it('breaks a word that is wider than a line into pieces that fill one, and always ends', () => {
+    assert.deepStrictEqual(wrapLines('abcdefghij', 24, 8), ['abc', 'def', 'ghi', 'j']);
+    assert.deepStrictEqual(wrapLines('BGC_007_NC_007199.1 near', 80, 8), ['BGC_007_NC', '_007199.1', 'near']);
+    assert.deepStrictEqual(wrapLines('a b', 0, 8), ['a', 'b'], 'a room under a character still gets one a line');
+    assert.deepStrictEqual(wrapLines('', 100, 8), ['']);
+    assert.deepStrictEqual(wrapLines('   ', 100, 8), ['']);
+    assert.deepStrictEqual(wrapLines('◀ 30 captains', 40, 8), ['◀ 30', 'capta', 'ins']);
+    // a character outside the basic plane is one character (two UTF-16 units): four of them fill a line of four, the fifth shares the next with "ab", and none is cut in half
+    assert.deepStrictEqual(wrapLines('\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600} ab', 32, 8), ['\u{1F600}\u{1F600}\u{1F600}\u{1F600}', '\u{1F600} ab']);
+  });
+
+  it('never makes a line wider than the room, keeps every character in order and wraps greedily (random texts and widths)', () => {
+    const next = generator(1970);
+    const letters = 'abcdefghijklmnopqrstuvwxyz()[]:_.0123456789';
+    for (let trial = 0; trial < 400; trial += 1) {
+      const count = 1 + Math.floor(next() * 12);
+      const text = Array.from({ length: count }, () => Array.from({ length: 1 + Math.floor(next() * 16) }, () => letters[Math.floor(next() * letters.length)]).join('')).join(' ');
+      const charWidth = 6 + next() * 6;
+      const room = charWidth * (3 + next() * 40);
+      const perLine = Math.max(1, Math.floor(room / charWidth + 1e-9));
+      const lines = wrapLines(text, room, charWidth);
+      assert.ok(lines.length >= 1);
+      assert.ok(lines.every((line) => line.length > 0 && Array.from(line).length <= perLine), `a line is empty or wider than ${perLine}: ${JSON.stringify(lines)}`);
+      assert.strictEqual(lines.join('').replace(/\s/g, ''), text.replace(/\s/g, ''), 'no character is lost or moved');
+      const overlong = text.split(' ').some((word) => word.length > perLine);
+      if (!overlong) {
+        assert.deepStrictEqual(words(lines), text.split(' '), 'the words are kept whole and in order');
+        lines.slice(0, -1).forEach((line, i) => {
+          const nextFirst = lines[i + 1].split(' ')[0];
+          assert.ok(Array.from(line).length + 1 + nextFirst.length > perLine, `greedy: "${nextFirst}" fitted on line ${i}`);
+        });
+      }
+    }
+  });
+});
+
+describe('the rows of the figure under titles that wrap (T197)', () => {
+  const ONE = { titleLines: [1, 1, 1], messageLines: 0, zoomedIn: false, toolRows: 5 };
+
+  it('are the rows the figure always had when every title is on a line and the message has at most two', () => {
+    assert.deepStrictEqual(trackRows(ONE), { rulerY: 32, consensusTrackY: 80, captainTrackY: 170, toolTrackStartY: 237, totalHeight: 402 });
+    assert.deepStrictEqual(trackRows({ ...ONE, zoomedIn: true }), { rulerY: 32, consensusTrackY: 80, captainTrackY: 195, toolTrackStartY: 272, totalHeight: 437 });
+    for (const messageLines of [0, 1, 2]) assert.deepStrictEqual(trackRows({ ...ONE, messageLines }), trackRows(ONE), `a message of ${messageLines} lines fits the band it always had`);
+    assert.strictEqual(trackRows({ ...ONE, toolRows: 0 }).totalHeight, 237 + 45);
+    assert.strictEqual(trackRows({ ...ONE, toolRows: 7 }, 24).totalHeight, 237 + 7 * 24 + 45);
+  });
+
+  it('move down by one line for each extra line of a title above them, and of the message in Track 2\'s band', () => {
+    assert.strictEqual(TRACK_LINE, 17, 'the pitch of the two lines the message always had');
+    assert.deepStrictEqual(trackRows({ ...ONE, titleLines: [2, 1, 1] }), { rulerY: 32, consensusTrackY: 97, captainTrackY: 187, toolTrackStartY: 254, totalHeight: 419 });
+    assert.deepStrictEqual(trackRows({ ...ONE, titleLines: [1, 3, 1] }), { rulerY: 32, consensusTrackY: 80, captainTrackY: 204, toolTrackStartY: 271, totalHeight: 436 });
+    assert.deepStrictEqual(trackRows({ ...ONE, titleLines: [1, 1, 2] }), { rulerY: 32, consensusTrackY: 80, captainTrackY: 170, toolTrackStartY: 254, totalHeight: 419 });
+    assert.deepStrictEqual(trackRows({ ...ONE, messageLines: 5 }), { rulerY: 32, consensusTrackY: 80, captainTrackY: 170, toolTrackStartY: 288, totalHeight: 453 }, 'three lines past the two the band holds');
+  });
+
+  it('keep every text at the distance from its track line it had, whatever the lines (random inputs)', () => {
+    const next = generator(19700);
+    for (let trial = 0; trial < 300; trial += 1) {
+      const lines = [1 + Math.floor(next() * 4), 1 + Math.floor(next() * 4), 1 + Math.floor(next() * 4)];
+      const input = { titleLines: lines, messageLines: Math.floor(next() * 7), zoomedIn: next() < 0.5, toolRows: Math.floor(next() * 10) };
+      const rows = trackRows(input);
+      const base = trackRows({ ...ONE, zoomedIn: input.zoomedIn, toolRows: input.toolRows });
+      const extraMessage = Math.max(0, input.messageLines - 2) * TRACK_LINE;
+      // the first line of a title is where it always was against the block above it, and its last line against its own track line
+      const firstOf = (trackY, count) => trackY - 14 - (count - 1) * TRACK_LINE;
+      assert.strictEqual(rows.consensusTrackY - 16 - (lines[0] - 1) * TRACK_LINE, 64, 'Track 1 title block starts at y = 64');
+      assert.strictEqual(firstOf(rows.captainTrackY, lines[1]) - rows.consensusTrackY, firstOf(base.captainTrackY, 1) - base.consensusTrackY, 'Track 2 title block against Track 1');
+      assert.strictEqual(firstOf(rows.toolTrackStartY, lines[2]) - rows.captainTrackY - extraMessage, firstOf(base.toolTrackStartY, 1) - base.captainTrackY, 'Track 3 title block against Track 2 and its message');
+      assert.strictEqual(rows.totalHeight - rows.toolTrackStartY, input.toolRows * 24 + 45, 'the rows of Track 3 and the foot keep their room');
+      assert.ok(rows.rulerY < rows.consensusTrackY && rows.consensusTrackY < rows.captainTrackY && rows.captainTrackY < rows.toolTrackStartY);
+    }
+  });
+});
+
+describe('the caption of the CASSIS island in two wordings (T197)', () => {
+  const FULL = { text: 'CASSIS Co-regulated Island [87.6 kb]', width: 36 * CHAR };
+  const SHORT = { text: 'CASSIS island [87.6 kb]', width: 23 * CHAR };
+
+  it('takes the full wording where it fits and puts it where placeIslandCaption puts it', () => {
+    const island = { x1: 200, x2: 560 };
+    const box = placeFirstCaption(island, [FULL, SHORT], W, 4);
+    assert.strictEqual(box.text, FULL.text);
+    assert.deepStrictEqual({ x1: box.x1, x2: box.x2, centre: box.centre }, placeIslandCaption(island, FULL.width, W, 4));
+  });
+
+  it('takes the short one when the full one is wider than the canvas less its margins, and none when neither fits', () => {
+    const island = { x1: 40, x2: 200 };
+    assert.strictEqual(placeFirstCaption(island, [FULL, SHORT], 244, 4)?.text, SHORT.text, 'a 244-unit canvas holds 236: the full caption is 288 wide, the short one 184');
+    assert.strictEqual(placeFirstCaption(island, [FULL, SHORT], 300, 4)?.text, FULL.text);
+    assert.strictEqual(placeFirstCaption(island, [FULL, SHORT], 160, 4), null);
+    assert.strictEqual(placeFirstCaption({ x1: -300, x2: -10 }, [FULL, SHORT], W, 4), null, 'an island wholly out of view has no caption');
+  });
+
+  it('keeps the box it is given inside the canvas, whatever the wording (random islands and widths)', () => {
+    const next = generator(1971);
+    for (let trial = 0; trial < 300; trial += 1) {
+      const canvas = 160 + Math.floor(next() * 820);
+      const x1 = -200 + next() * (canvas + 300);
+      const box = placeFirstCaption({ x1, x2: x1 + 5 + next() * 600 }, [FULL, SHORT], canvas, 4);
+      if (box === null) continue;
+      assert.ok(box.x1 >= 4 - 1e-9 && box.x2 <= canvas - 4 + 1e-9);
+      assert.ok(box.text === FULL.text || box.text === SHORT.text);
+    }
+  });
+});
+
+describe('the counts of the captains out of view, never drawn over a marker or a label (T197)', () => {
+  const LAYOUT = { canvasWidth: W, margin: 12, clearance: 8 };
+  const COUNTS = [{ side: 'left', width: 4 * CHAR }, { side: 'right', width: 4 * CHAR }];
+
+  it('are where they always were, 12 from their edge on the markers\' row, when nothing is near', () => {
+    assert.deepStrictEqual(placeEdgeCounters(COUNTS, [{ x1: 400, x2: 420 }], [{ x1: 300, x2: 520 }], LAYOUT), [
+      { x1: 12, x2: 44, row: 'marker' },
+      { x1: W - 12 - 32, x2: W - 12, row: 'marker' },
+    ]);
+  });
+
+  it('move to the labels\' row when a marker is within the clearance, and are left out when a label is there too', () => {
+    const marker = { x1: 0, x2: 30 };
+    assert.deepStrictEqual(placeEdgeCounters(COUNTS, [marker], [], LAYOUT)[0], { x1: 12, x2: 44, row: 'label' });
+    assert.strictEqual(placeEdgeCounters(COUNTS, [marker], [{ x1: 4, x2: 240 }], LAYOUT)[0], null);
+    // a marker 8 px away is still in the way; 8.01 is clear
+    assert.strictEqual(placeEdgeCounters(COUNTS, [{ x1: 52, x2: 70 }], [], LAYOUT)[0].row, 'marker');
+    assert.strictEqual(placeEdgeCounters(COUNTS, [{ x1: 51.9, x2: 70 }], [], LAYOUT)[0].row, 'label');
+    // the right count is judged against its own end
+    assert.strictEqual(placeEdgeCounters(COUNTS, [{ x1: W - 20, x2: W + 20 }], [], LAYOUT)[1].row, 'label');
+  });
+
+  it('leave out a count with no room in a canvas too narrow to hold it, and never let the two share a row on top of each other', () => {
+    assert.deepStrictEqual(placeEdgeCounters([{ side: 'left', width: 200 }], [], [], { canvasWidth: 150, margin: 12, clearance: 8 }), [null]);
+    const [left, right] = placeEdgeCounters(COUNTS, [], [], { canvasWidth: 70, margin: 12, clearance: 8 });
+    assert.strictEqual(left.row, 'marker');
+    assert.strictEqual(right.row, 'label', 'the right count would sit 8 px from the left one: it takes the other row');
+  });
+
+  it('clear every mark and label of their row by the clearance, and keep the markers\' row when it is free (random layouts)', () => {
+    const next = generator(19711);
+    for (let trial = 0; trial < 600; trial += 1) {
+      const canvas = 160 + Math.floor(next() * 820);
+      const span = () => { const x1 = -30 + next() * (canvas + 30); return { x1, x2: x1 + 4 + next() * 120 }; };
+      const markers = Array.from({ length: Math.floor(next() * 5) }, span);
+      const labels = Array.from({ length: Math.floor(next() * 4) }, span);
+      const counts = [{ side: 'left', width: (3 + Math.floor(next() * 4)) * CHAR }, { side: 'right', width: (3 + Math.floor(next() * 4)) * CHAR }];
+      const layout = { canvasWidth: canvas, margin: 12, clearance: 8 };
+      const boxes = placeEdgeCounters(counts, markers, labels, layout);
+      boxes.forEach((box, i) => {
+        if (box === null) return;
+        assert.ok(box.x1 >= 0 && box.x2 <= canvas);
+        assert.strictEqual(box.x2 - box.x1, counts[i].width);
+        const others = box.row === 'marker' ? markers : labels;
+        others.forEach((other) => assert.ok(!(other.x1 < box.x2 + 8 && other.x2 > box.x1 - 8), `a ${box.row} is within 8 px of the count ${i}`));
+        if (box.row === 'label') {
+          const free = !markers.some((m) => m.x1 < box.x2 + 8 && m.x2 > box.x1 - 8);
+          assert.ok(!free || (i === 1 && boxes[0]?.row === 'marker'), 'a count goes to the labels\' row only when the markers\' row is taken');
+        }
+      });
+      if (boxes[0] && boxes[1] && boxes[0].row === boxes[1].row) assert.ok(boxes[0].x2 + 8 <= boxes[1].x1 + 1e-9, 'two counts of one row are 8 apart');
+    }
   });
 });

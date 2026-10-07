@@ -3,7 +3,8 @@
 // `placeAnchorLabels` (utils/trackLabels.ts, T158) places the words beside the anchor-only markers; this file
 // holds the other rules: the room kept for the tool names, the text on a bar, the CASSIS island (T169), the ruler's
 // tick labels, the locus tag on a gene arrow and the label under a captain marker (T178), the labels of close captain
-// markers and the view a keyboard-focused gene is brought into (T184).
+// markers and the view a keyboard-focused gene is brought into (T184), and the width the canvas is drawn at, the lines of
+// the texts that do not fit it on one and the rows of the figure that stack them (T197).
 
 import { nextTickStep, niceTickStep, tickLabels, tickPositions } from './coordinateMath.ts';
 import { LABEL_CLEARANCE, pickLabelBoxes } from './trackLabels.ts';
@@ -121,6 +122,129 @@ export function placeIslandCaption(island: Span, textWidth: number, canvasWidth:
   return keepTextInCanvas((visible.x1 + visible.x2) / 2, textWidth, canvasWidth, margin);
 }
 
+/** A way of wording one caption, longest first, and the width it takes. */
+export interface CaptionVariant {
+  text: string;
+  width: number;
+}
+
+/**
+ * The first of `variants` (the fullest wording first) that `placeIslandCaption` can place, with its box; `null` when none fits (T197:
+ * on a narrow canvas the island's long caption does not, and its short one does).
+ */
+export function placeFirstCaption(
+  island: Span,
+  variants: ReadonlyArray<CaptionVariant>,
+  canvasWidth: number,
+  margin: number
+): (TextBox & { text: string }) | null {
+  for (const variant of variants) {
+    const box = placeIslandCaption(island, variant.width, canvasWidth, margin);
+    if (box) return { ...box, text: variant.text };
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// The canvas's width, the lines of a text that does not fit it, the rows of the figure (T197)
+// ---------------------------------------------------------------------------------------------
+
+/** The widest the canvas is drawn, in CSS px: the width it has always had. On a wider card it is centred, as it was. */
+export const CANVAS_MAX_WIDTH = 980;
+/** The narrowest canvas: a guard, so a card that reports no width (a hidden one reads 0) is never drawn into. */
+export const CANVAS_MIN_WIDTH = 160;
+
+/**
+ * The width, in canvas units, the Track is drawn at in a box `boxWidth` CSS px wide: the box's width rounded DOWN (the drawing
+ * then fills the box's width at scale 1 and the box's height is what limits it, so the scale is exactly 1), at most
+ * `CANVAS_MAX_WIDTH` and at least `CANVAS_MIN_WIDTH`; `CANVAS_MAX_WIDTH` for a box not measured yet. One unit is then one CSS
+ * px at every width, so every text of the figure is placed in the sizes it is drawn at (`utils/svgText`), and a label that
+ * does not fit a narrow card is left out by the helpers below, not shrunk.
+ */
+export function canvasWidthFor(boxWidth: number | null | undefined, max: number = CANVAS_MAX_WIDTH, min: number = CANVAS_MIN_WIDTH): number {
+  if (boxWidth === null || boxWidth === undefined || !Number.isFinite(boxWidth) || boxWidth <= 0) return max;
+  return Math.max(min, Math.min(max, Math.floor(boxWidth)));
+}
+
+/**
+ * `text` broken into lines of at most `maxWidth`, at the words, for a face whose characters are `charWidth` wide (a monospace
+ * advance, or the estimate of a proportional face: the caller says which). A word wider than a line is broken in pieces that
+ * fill one. Never returns no line, and never a line wider than the room except where one character is (a room narrower than a
+ * character still gets one character a line, never an endless loop). Lines are counted in characters of the text (code points).
+ */
+export function wrapLines(text: string, maxWidth: number, charWidth: number): string[] {
+  const perLine = Math.max(1, Math.floor(maxWidth / charWidth + 1e-9));
+  const words = text.split(/\s+/).filter((word) => word.length > 0);
+  if (words.length === 0) return [''];
+  const lines: string[] = [];
+  let current = '';
+  let currentLength = 0;
+  for (const word of words) {
+    const letters = Array.from(word);
+    if (currentLength > 0) {
+      if (currentLength + 1 + letters.length <= perLine) {
+        current += ` ${word}`;
+        currentLength += 1 + letters.length;
+        continue;
+      }
+      lines.push(current);
+      current = '';
+      currentLength = 0;
+    }
+    while (letters.length > perLine) lines.push(letters.splice(0, perLine).join(''));
+    current = letters.join('');
+    currentLength = letters.length;
+  }
+  if (currentLength > 0) lines.push(current);
+  return lines;
+}
+
+/** Pitch of two lines of one wrapped text, in canvas units (the track's 13.33 px face on a 17 px line, as its two-line message always had). */
+export const TRACK_LINE = 17;
+
+export interface TrackRowsInput {
+  /** Lines each of the three track titles takes: 1 on a canvas that holds it on one line. */
+  titleLines: readonly [number, number, number];
+  /** Lines of the message that stands in Track 2 where its markers would be (0 when there is none); the band holds two. */
+  messageLines: number;
+  /** The view is zoomed in: Track 2's labels are drawn lower (the rows keep the room they always had). */
+  zoomedIn: boolean;
+  /** Rows of Track 3, one for each tool. */
+  toolRows: number;
+}
+
+export interface TrackRows {
+  rulerY: number;
+  /** The line Track 1's gene arrows are centred on. */
+  consensusTrackY: number;
+  /** The line Track 2's markers are centred on. */
+  captainTrackY: number;
+  /** The top of Track 3's first row. */
+  toolTrackStartY: number;
+  /** The height of the whole canvas. */
+  totalHeight: number;
+}
+
+/**
+ * The y of each row of the figure. With every title on one line and no long message these are the numbers the figure always
+ * had (32, 80, 170 / 195, 237 / 272). A title that wraps keeps its LAST line where the one line was, so the rows under it
+ * move down by one `TRACK_LINE` for each extra line, and so do the rows under a message of more than the two lines Track 2's
+ * band holds. Nothing is drawn over a text that way, whatever the width.
+ */
+export function trackRows(input: TrackRowsInput, rowHeight: number = 24): TrackRows {
+  const [first, second, third] = input.titleLines.map((lines) => Math.max(0, Math.max(1, lines) - 1) * TRACK_LINE);
+  const message = Math.max(0, input.messageLines - 2) * TRACK_LINE;
+  const captainTrackY = (input.zoomedIn ? 195 : 170) + first + second;
+  const toolTrackStartY = (input.zoomedIn ? 272 : 237) + first + second + third + message;
+  return {
+    rulerY: 32,
+    consensusTrackY: 80 + first,
+    captainTrackY,
+    toolTrackStartY,
+    totalHeight: toolTrackStartY + input.toolRows * rowHeight + 45,
+  };
+}
+
 // ---------------------------------------------------------------------------------------------
 // The labels under the captain markers of Track 2 (T178, T184)
 // ---------------------------------------------------------------------------------------------
@@ -183,6 +307,56 @@ export function placeCaptainLabels(marks: ReadonlyArray<CaptainMark>, layout: Ca
   });
   const order = marks.map((_, i) => i).sort((a, b) => marks[a].x1 - marks[b].x1 || marks[a].x2 - marks[b].x2 || a - b);
   return pickLabelBoxes(candidates, order, clearance, (box) => box.place === 'centre');
+}
+
+/** Which end of the canvas a count of captains out of view belongs to, and the width of its text. */
+export interface EdgeCounter {
+  side: 'left' | 'right';
+  width: number;
+}
+
+/** Where a count goes: on the markers' row, or on the labels' row when a marker is in the way there; `x1 < x2`. */
+export interface EdgeCounterBox extends Span {
+  row: 'marker' | 'label';
+}
+
+export interface EdgeCounterLayout {
+  canvasWidth: number;
+  /** Free space between a count and the canvas edge it belongs to: where it has always been drawn. */
+  margin: number;
+  /** Free space kept between a count and a marker or a label. */
+  clearance: number;
+}
+
+/**
+ * The count of the captains out of view at each end of Track 2 (`◀ 30`, `12 ▶`), in the order of `counters`: drawn where it always
+ * was, `margin` from its edge on the markers' row, unless a marker of `markers` (the markers as drawn, cut by the canvas) is within
+ * `clearance` of it, which on a narrow canvas happens as soon as a captain is in view near that end; then on the labels' row, unless a
+ * label of `labels` is there; then `null`: the count is left out, never drawn over a marker or a label (T197). The two counts of a
+ * canvas too narrow to hold both side by side never share a row.
+ */
+export function placeEdgeCounters(
+  counters: ReadonlyArray<EdgeCounter>,
+  markers: ReadonlyArray<Span>,
+  labels: ReadonlyArray<Span>,
+  layout: EdgeCounterLayout
+): Array<EdgeCounterBox | null> {
+  const { canvasWidth, margin, clearance } = layout;
+  const clash = (box: Span, others: ReadonlyArray<Span>): boolean =>
+    others.some((other) => other.x1 < box.x2 + clearance && other.x2 > box.x1 - clearance);
+  const taken: Record<'marker' | 'label', Span[]> = { marker: [...markers], label: [...labels] };
+  return counters.map((counter) => {
+    const x1 = counter.side === 'left' ? margin : canvasWidth - margin - counter.width;
+    const box = { x1, x2: x1 + counter.width };
+    if (box.x1 < 0 || box.x2 > canvasWidth) return null;
+    for (const row of ['marker', 'label'] as const) {
+      if (!clash(box, taken[row])) {
+        taken[row].push(box);
+        return { ...box, row };
+      }
+    }
+    return null;
+  });
 }
 
 /** The island's dashed box and its caption, as y positions of one canvas. */

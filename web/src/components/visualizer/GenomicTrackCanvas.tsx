@@ -24,17 +24,22 @@ import { placeAnchorLabels } from '../../utils/trackLabels';
 import {
   RevealRoom,
   RulerLayout,
+  TRACK_LINE,
   ZoomLimits,
+  canvasWidthFor,
   islandGeometry,
   layoutRuler,
   leftBufferBp,
   placeBarText,
   placeCaptainLabels,
-  placeIslandCaption,
+  placeEdgeCounters,
+  placeFirstCaption,
   placeLocusTag,
   revealGeneInCanvas,
   toolDataStart,
+  trackRows,
   visibleSpan,
+  wrapLines,
   zoomKeepingGene,
   zoomView,
 } from '../../utils/trackLayout';
@@ -53,6 +58,8 @@ import {
 } from '../../utils/captainOrientation';
 import { SELECTED_GENE_STROKE_PX, outsetPolygonPath, ringOffsetPx, ringReachPx } from '../../utils/selectedStroke';
 import { keyTargetOf, trackKeyAction } from '../../utils/trackKeys';
+import { SvgTextMetrics, svgTextMetrics } from '../../utils/svgText';
+import { useElementWidth } from '../../utils/useElementWidth';
 import { useSvgPxPerUnit } from '../../utils/useSvgPxPerUnit';
 import { useBgcData } from '../../context/BgcDataContext';
 import { ExportButton } from '../common/ExportButton';
@@ -129,16 +136,35 @@ const ISLAND_METRICS = {
 // A caption keeps this far from the canvas edge when the island is cut by it.
 const ISLAND_CAPTION_MARGIN = 4;
 
+// The size of the track's texts and of the canvas they are drawn on (T197). The canvas is as wide as its card, up to 980 units
+// (`utils/trackLayout canvasWidthFor`, measured by `useElementWidth`), so ONE UNIT IS ONE CSS PX at every width and every length
+// below (gaps, margins, rows) is a CSS px. Until T197 it was always 980 units drawn in a `width="100%"` SVG, so below 980 px every
+// text shrank with the figure (4.3 px at 390 px): now none does. The texts are sized through `svgTextMetrics(pxPerUnit)` all the
+// same, from the scale the browser reports (1, but never assumed), so a text is TRACK_TEXT_PX or 12.33 CSS px in whatever the scale.
+// TRACK_TEXT_PX is `--fs-xs` (`calc(12px + 1pt)`, the size `text-xs` gives): its monospace advance is exactly 8 units at scale 1.
+const TRACK_TEXT_PX = 12 + 4 / 3;
+// The titles of the three tracks are bold capitals in the sans face: no exact width, so a line is wrapped by an estimate of
+// `TITLE_CHAR_EM` em a character (the widest of Inter and the system faces, letter-spacing included), a little wide, so a title wraps
+// a word early rather than runs past the canvas. A title wraps inside TITLE_X .. canvas width - TITLE_MARGIN.
+const TITLE_CHAR_EM = 0.76;
+const TITLE_X = 12;
+const TITLE_MARGIN = 12;
+// Track 2's message (the run state, or the nearest captain when none is in view) is centred and wrapped inside this margin.
+const MESSAGE_MARGIN = 12;
+// The counts of the captains out of view are drawn this far from the canvas edge they belong to, and keep this far from a marker or a label (2 px:
+// the ink of a count never touches one; a count beside a marker as close as it was drawn before T197, 7-10 px, stays where it was).
+const COUNTER_MARGIN = 12;
+const COUNTER_CLEARANCE = 2;
+
 // Text that must not leave the canvas (T178) keeps this far from its edges: the ruler's tick labels, the locus tags on the
 // gene arrows (a tag is also kept inside the part of its arrow that is in view) and the labels under the captain markers.
 const CANVAS_TEXT_MARGIN = 4;
-// The ruler's tick labels are `font-mono text-xs`, 8 px a character like the rest of the track's monospace texts; ticks are
+// The ruler's tick labels are `font-mono` at TRACK_TEXT_PX, 8 px a character like the rest of the track's monospace texts; ticks are
 // at 1, 2 or 5 times a power of ten, about RULER_TARGET_TICKS of them over the view unless the labels would come closer than
 // RULER_LABEL_GAP (utils/trackLayout `layoutRuler`).
 const RULER_TARGET_TICKS = 8;
 const RULER_LABEL_GAP = 8;
-// The 12.33 px monospace face of a locus tag on a gene arrow: the width the placement assumes for one character.
-const LOCUS_TAG_FONT_SIZE = 12.33;
+// The 12.33 px monospace face of a locus tag on a gene arrow: the width the placement assumes for one character is this share of its size.
 const LOCUS_TAG_CHAR_RATIO = 0.58;
 // A gene that takes the keyboard focus outside the view is brought into it (T184, utils/trackLayout `revealGene`): the view is
 // panned, never zoomed, until the gene lies REVEAL_MARGIN canvas px inside the nearer edge. A gene within REVEAL_REACH of an edge
@@ -262,10 +288,12 @@ interface RulerTrackProps {
   layout: RulerLayout;
   rulerY: number;
   canvasWidth: number;
+  /** The track's text (svgTextMetrics at TRACK_TEXT_PX): the size of a tick label in drawing units. */
+  metrics: SvgTextMetrics;
 }
 
 const RulerTrack: React.FC<RulerTrackProps> = React.memo(
-  ({ layout, rulerY, canvasWidth }) => (
+  ({ layout, rulerY, canvasWidth, metrics }) => (
     <g>
       <line
         x1={0}
@@ -290,7 +318,8 @@ const RulerTrack: React.FC<RulerTrackProps> = React.memo(
               x={t.box.centre}
               y={rulerY - 9}
               textAnchor="middle"
-              className="fill-slate-600 dark:fill-slate-400 font-mono text-xs"
+              fontSize={metrics.fontSize}
+              className="fill-slate-600 dark:fill-slate-400 font-mono"
             >
               {t.label}
             </text>
@@ -310,6 +339,8 @@ interface ToolEvidenceTrackProps {
   rowHeight: number;
   barHeight: number;
   canvasWidth: number;
+  /** The track's text (svgTextMetrics at TRACK_TEXT_PX): the size of a name, of a class text and of the anchor-only words, and the advance the placement assumes for them. */
+  metrics: SvgTextMetrics;
   /** Left edge of the data area, right of the longest tool name (T169): a bar is cut here, never drawn under a name. */
   dataMinX: number;
   /** Id of the clip path (declared in the canvas's own `<defs>`, where the export copies it from) that cuts the marks to the data area. */
@@ -317,16 +348,13 @@ interface ToolEvidenceTrackProps {
 }
 
 const ANCHOR_LABEL = 'anchor gene only';
-// Advance of the track's 13.33 px monospace face: 0.6 em, 8 px a character (measured in the render,
-// ANCHOR_LABEL is 127.97 px wide).
-const MONO_CHAR_WIDTH = 8;
-const ANCHOR_LABEL_WIDTH = ANCHOR_LABEL.length * MONO_CHAR_WIDTH;
+// The advance of the track's monospace face is `metrics.charWidth` (svgTextMetrics: 0.6 em, 8 units at scale 1: measured in the
+// render, ANCHOR_LABEL is 127.97 px wide).
 // A tool's name is drawn at this x; the labels of its row stay this far from the end of the name.
 const TOOL_NAME_X = 14;
 const TOOL_NAME_CLEARANCE = 12;
 // Free space between the end of the longest tool name and the first bar (T169).
 const TOOL_NAME_BAR_GAP = 8;
-const TOOL_NAME_METRICS = { nameX: TOOL_NAME_X, charWidth: MONO_CHAR_WIDTH, gap: TOOL_NAME_BAR_GAP };
 
 // What a tool's span is, drawn as what it is (T125). A span the tool, or cassis.pl, computed is a
 // filled bar. A `not_computed` span is the anchor gene alone: a hollow dashed marker with a diamond
@@ -341,8 +369,9 @@ const TOOL_NAME_METRICS = { nameX: TOOL_NAME_X, charWidth: MONO_CHAR_WIDTH, gap:
 // room for it, so nothing is cut there), and the class text of a bar is centred on the part of the bar
 // in the data area and left out when it does not fit there, so it never leaves the bar or the canvas.
 const ToolEvidenceTrack: React.FC<ToolEvidenceTrackProps> = React.memo(
-  ({ uniqueTools, toolPredictions, bpToX, trackStartY, rowHeight, barHeight, canvasWidth, dataMinX, clipId }) => {
+  ({ uniqueTools, toolPredictions, bpToX, trackStartY, rowHeight, barHeight, canvasWidth, metrics, dataMinX, clipId }) => {
     const dataArea = { minX: dataMinX, maxX: canvasWidth };
+    const anchorLabelWidth = ANCHOR_LABEL.length * metrics.charWidth;
     return (
       <g>
         {uniqueTools.map((toolName, tIdx) => {
@@ -364,8 +393,8 @@ const ToolEvidenceTrack: React.FC<ToolEvidenceTrackProps> = React.memo(
           // Where each anchor-only label goes without covering a mark that is in view (a mark cut away is no obstacle).
           const inView = rowMarks.flatMap((mark, i) => (mark.visible ? [{ i, ...mark.visible, labelled: mark.anchorOnly }] : []));
           const placed = placeAnchorLabels(inView, {
-            width: ANCHOR_LABEL_WIDTH,
-            minX: TOOL_NAME_X + toolName.length * MONO_CHAR_WIDTH + TOOL_NAME_CLEARANCE,
+            width: anchorLabelWidth,
+            minX: TOOL_NAME_X + toolName.length * metrics.charWidth + TOOL_NAME_CLEARANCE,
             maxX: canvasWidth,
           });
           const anchorLabels = new Map(inView.map((mark, k) => [mark.i, placed[k]]));
@@ -375,7 +404,8 @@ const ToolEvidenceTrack: React.FC<ToolEvidenceTrackProps> = React.memo(
               <text
                 x={TOOL_NAME_X}
                 y={ty + barHeight / 2 + 4}
-                className="fill-slate-700 dark:fill-slate-300 font-mono text-xs font-semibold"
+                fontSize={metrics.fontSize}
+                className="fill-slate-700 dark:fill-slate-300 font-mono font-semibold"
               >
                 {toolName}
               </text>
@@ -426,7 +456,8 @@ const ToolEvidenceTrack: React.FC<ToolEvidenceTrackProps> = React.memo(
                           x={labelBox.side === 'right' ? labelBox.x1 : labelBox.x2}
                           y={cy + 4}
                           textAnchor={labelBox.side === 'right' ? 'start' : 'end'}
-                          className="fill-slate-700 dark:fill-slate-300 font-mono text-xs pointer-events-none"
+                          fontSize={metrics.fontSize}
+                          className="fill-slate-700 dark:fill-slate-300 font-mono pointer-events-none"
                         >
                           {ANCHOR_LABEL}
                         </text>
@@ -438,7 +469,7 @@ const ToolEvidenceTrack: React.FC<ToolEvidenceTrackProps> = React.memo(
                 // The class text: centred on the part of the bar in the data area, and only where it fits there.
                 const classBox =
                   pw > 60 && p.raw_class
-                    ? placeBarText({ x1: px1, x2: px1 + pw }, p.raw_class.length * MONO_CHAR_WIDTH, dataArea)
+                    ? placeBarText({ x1: px1, x2: px1 + pw }, p.raw_class.length * metrics.charWidth, dataArea)
                     : null;
 
                 return (
@@ -462,7 +493,8 @@ const ToolEvidenceTrack: React.FC<ToolEvidenceTrackProps> = React.memo(
                         x={classBox.centre}
                         y={ty + barHeight / 2 + 4}
                         textAnchor="middle"
-                        className={`font-mono text-xs font-semibold pointer-events-none ${INK_FILL_CLASS[toolInkLight]} ${DARK_INK_FILL_CLASS[toolInkDark]}`}
+                        fontSize={metrics.fontSize}
+                        className={`font-mono font-semibold pointer-events-none ${INK_FILL_CLASS[toolInkLight]} ${DARK_INK_FILL_CLASS[toolInkDark]}`}
                       >
                         {p.raw_class}
                       </text>
@@ -480,19 +512,53 @@ const ToolEvidenceTrack: React.FC<ToolEvidenceTrackProps> = React.memo(
 ToolEvidenceTrack.displayName = 'ToolEvidenceTrack';
 
 interface CaptainTrackProps {
-  runState: StarfishRunState;
   scaffold: string;
   contigCaptains: StarfishCaptain[];
   nearest: CaptainProximity | null;
-  /** The report's `metadata.captain_max_distance_bp`, or null for a report that records none (T193). */
-  thresholdBp: number | null;
+  /** The lines of the message that stands where the markers would be (`captainMessage`, wrapped to the canvas), and of its second sentence; none when markers are drawn. */
+  messageLines: string[];
+  detailLines: string[];
   bpToX: (bp: number) => number;
   viewStart: number;
   viewEnd: number;
   trackY: number;
   canvasWidth: number;
+  /** The track's text (svgTextMetrics at TRACK_TEXT_PX): the size of every text of the row and the advance the label placement assumes. */
+  metrics: SvgTextMetrics;
   /** Id of the clip path (in the canvas's own `<defs>`) that cuts the markers to the canvas (T178). */
   clipId: string;
+}
+
+interface CaptainMessageInput {
+  runState: StarfishRunState;
+  scaffold: string;
+  contigCaptains: StarfishCaptain[];
+  /** How many of the contig's captains the view holds. */
+  inView: number;
+  nearest: CaptainProximity | null;
+  /** The report's `metadata.captain_max_distance_bp`, or null for a report that records none (T193). */
+  thresholdBp: number | null;
+}
+
+/**
+ * What Track 2 says in place of markers: the run state when no captain was computed, that the contig has none, the nearest captain's
+ * place and orientation when the view holds none (T193), or that none lies within the threshold. `null` when markers are drawn. The
+ * words are the same at every width; the Track wraps them to its canvas (T197), and counts the lines for the rows under them.
+ */
+function captainMessage({ runState, scaffold, contigCaptains, inView, nearest, thresholdBp }: CaptainMessageInput): { message: string | null; detail: string | null } {
+  // The nearest captain's orientation against the BGC's first gene (T193): said in its marker's label and tooltip, and in the
+  // message of a view that holds no captain, where Track 2 would otherwise have nothing to say about it.
+  const orientation = nearest ? captainOrientation(nearest) : null;
+  if (runState !== 'captains') return { message: STARFISH_RUN_STATE_TEXT[runState], detail: null };
+  if (contigCaptains.length === 0) return { message: `No candidate captain on contig ${scaffold}.`, detail: null };
+  if (inView === 0 && nearest && orientation) {
+    return {
+      message: `Nearest candidate captain: ${nearest.gene_id} (${nearest.captain_family ?? NO_FAMILY_HIT}), ${formatBpCount(nearest.distance_bp)}, BGC ${CAPTAIN_SIDE_SHORT[nearest.bgc_side]}`,
+      detail: `${orientation.chipText} · ${captainBadge(nearest)}`,
+    };
+  }
+  if (inView === 0) return { message: captainNoneWithin(thresholdBp, contigCaptains.length, scaffold).text, detail: null };
+  return { message: null, detail: null };
 }
 
 // Track 2: starfish candidate captains on this BGC's contig (T78). A captain is a gene, so it
@@ -500,28 +566,14 @@ interface CaptainTrackProps {
 // canvas's edge by the clip path, and its label stays inside the canvas and clear of the labels of the markers next to it (T178,
 // T184, utils/trackLayout `placeCaptainLabels`).
 const CaptainTrack: React.FC<CaptainTrackProps> = React.memo(
-  ({ runState, scaffold, contigCaptains, nearest, thresholdBp, bpToX, viewStart, viewEnd, trackY, canvasWidth, clipId }) => {
+  ({ scaffold, contigCaptains, nearest, messageLines, detailLines, bpToX, viewStart, viewEnd, trackY, canvasWidth, metrics, clipId }) => {
     const inView = contigCaptains.filter((c) => c.end >= viewStart && c.start <= viewEnd);
     const lower = contigCaptains.filter((c) => c.end < viewStart).length;
     const higher = contigCaptains.filter((c) => c.start > viewEnd).length;
     const markerHeight = 14;
 
-    // The nearest captain's orientation against the BGC's first gene (T193): said in its marker's label and tooltip, and in the
-    // message of a view that holds no captain, where Track 2 would otherwise have nothing to say about it.
+    // The nearest captain's orientation against the BGC's first gene (T193): said in its marker's label and tooltip.
     const orientation = nearest ? captainOrientation(nearest) : null;
-
-    let message: string | null = null;
-    let messageDetail: string | null = null;
-    if (runState !== 'captains') {
-      message = STARFISH_RUN_STATE_TEXT[runState];
-    } else if (contigCaptains.length === 0) {
-      message = `No candidate captain on contig ${scaffold}.`;
-    } else if (inView.length === 0 && nearest && orientation) {
-      message = `Nearest candidate captain: ${nearest.gene_id} (${nearest.captain_family ?? NO_FAMILY_HIT}), ${formatBpCount(nearest.distance_bp)}, BGC ${CAPTAIN_SIDE_SHORT[nearest.bgc_side]}`;
-      messageDetail = `${orientation.chipText} · ${captainBadge(nearest)}`;
-    } else if (inView.length === 0) {
-      message = captainNoneWithin(thresholdBp, contigCaptains.length, scaffold).text;
-    }
 
     // The marker of each captain in view as drawn (cut at the canvas's edge by the clip path), and the label that names it.
     const drawn = inView.map((captain) => {
@@ -539,9 +591,25 @@ const CaptainTrack: React.FC<CaptainTrackProps> = React.memo(
     // or left out when the centred one would cover a neighbour's (T184, utils/trackLayout `placeCaptainLabels`): the labels of close
     // markers never overlap. A marker left without one still says the same words in its tooltip and accessible name.
     const labelBoxes = placeCaptainLabels(
-      drawn.map((d) => ({ x1: d.x1, x2: d.x1 + d.w, width: d.labelText.length * MONO_CHAR_WIDTH })),
+      drawn.map((d) => ({ x1: d.x1, x2: d.x1 + d.w, width: d.labelText.length * metrics.charWidth })),
       { canvasWidth, margin: CANVAS_TEXT_MARGIN, edgeKeep: CAPTAIN_LABEL_EDGE_KEEP }
     );
+
+    // The counts of the captains out of view at either end (`◀ 30`, `12 ▶`) are drawn at the canvas's edge on the markers' row, unless a
+    // marker is there (a captain cut by the edge, or one near it on a narrow canvas), then on the labels' row, unless a label is: never over
+    // either (T197, utils/trackLayout `placeEdgeCounters`). The words are the same, and so is the place where nothing is in the way.
+    const lowerText = `◀ ${lower}`;
+    const higherText = `${higher} ▶`;
+    const counterBoxes = placeEdgeCounters(
+      [
+        { side: 'left', width: lower > 0 ? lowerText.length * metrics.charWidth : 0 },
+        { side: 'right', width: higher > 0 ? higherText.length * metrics.charWidth : 0 },
+      ],
+      drawn.map((d) => ({ x1: Math.max(0, d.x1), x2: Math.min(canvasWidth, d.x1 + d.w) })),
+      labelBoxes.flatMap((box) => (box ? [{ x1: box.x1, x2: box.x2 }] : [])),
+      { canvasWidth, margin: COUNTER_MARGIN, clearance: COUNTER_CLEARANCE }
+    );
+    const counterY = (row: 'marker' | 'label') => trackY + (row === 'marker' ? 4 : 21);
 
     return (
       <g>
@@ -584,7 +652,8 @@ const CaptainTrack: React.FC<CaptainTrackProps> = React.memo(
                   x={labelBox.centre}
                   y={trackY + 21}
                   textAnchor="middle"
-                  className="fill-purple-700 dark:fill-purple-300 font-mono text-xs font-semibold pointer-events-none"
+                  fontSize={metrics.fontSize}
+                  className="fill-purple-700 dark:fill-purple-300 font-mono font-semibold pointer-events-none"
                 >
                   {labelText}
                 </text>
@@ -593,39 +662,39 @@ const CaptainTrack: React.FC<CaptainTrackProps> = React.memo(
           );
         })}
 
-        {message && (
+        {/* The message, a line to a <text>, centred, `TRACK_LINE` apart from the first line at `trackY + 4` (the two lines it always had
+            were 17 apart); the rows under Track 2 move down for every line past the two its band holds (utils/trackLayout `trackRows`). */}
+        {[...messageLines, ...detailLines].map((line, k) => (
           <text
+            key={`message-${k}`}
             x={canvasWidth / 2}
-            y={trackY + 4}
+            y={trackY + 4 + k * TRACK_LINE}
             textAnchor="middle"
-            className="fill-slate-600 dark:fill-slate-400 text-xs"
+            fontSize={metrics.fontSize}
+            className="fill-slate-600 dark:fill-slate-400"
           >
-            {message}
+            {line}
           </text>
-        )}
-        {message && messageDetail && (
-          <text
-            x={canvasWidth / 2}
-            y={trackY + 21}
-            textAnchor="middle"
-            className="fill-slate-600 dark:fill-slate-400 text-xs"
-          >
-            {messageDetail}
-          </text>
-        )}
+        ))}
 
-        {lower > 0 && (
-          <text x={12} y={trackY + 4} className="fill-purple-700 dark:fill-purple-300 font-mono text-xs font-semibold">
+        {lower > 0 && counterBoxes[0] && (
+          <text
+            x={counterBoxes[0].x1}
+            y={counterY(counterBoxes[0].row)}
+            fontSize={metrics.fontSize}
+            className="fill-purple-700 dark:fill-purple-300 font-mono font-semibold"
+          >
             ◀ {lower}
             <title>{`${lower} candidate captain(s) at lower coordinates on ${scaffold}`}</title>
           </text>
         )}
-        {higher > 0 && (
+        {higher > 0 && counterBoxes[1] && (
           <text
-            x={canvasWidth - 12}
-            y={trackY + 4}
+            x={counterBoxes[1].x2}
+            y={counterY(counterBoxes[1].row)}
             textAnchor="end"
-            className="fill-purple-700 dark:fill-purple-300 font-mono text-xs font-semibold"
+            fontSize={metrics.fontSize}
+            className="fill-purple-700 dark:fill-purple-300 font-mono font-semibold"
           >
             {higher} ▶
             <title>{`${higher} candidate captain(s) at higher coordinates on ${scaffold}`}</title>
@@ -653,16 +722,24 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
   const canvasBoxRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const rafIdRef = useRef<number | null>(null);
-  // CSS px per drawing unit of the canvas (T181): 0.36 at 390 px, 1 from 980 px up (the SVG is as high as its viewBox).
-  const pxPerUnit = useSvgPxPerUnit(svgRef);
+  // The canvas is as wide as its card, up to 980 units (T197): the SVG is `width="100%"`, so its box is the card's width, and the viewBox
+  // is that width rounded down, so the drawing fills the box and its height (a px attribute, equal to the viewBox's) is what limits it:
+  // the scale is exactly 1, one unit is one CSS px at every width, and a text keeps its size. It was always 980 units, drawn at 0.32 at 390 px.
+  const svgBoxWidth = useElementWidth(svgRef);
+  const canvasWidth = canvasWidthFor(svgBoxWidth);
+  // CSS px per drawing unit of the canvas (T181), measured again whenever the viewBox changes (a ResizeObserver sees the box, not the viewBox).
+  // 1 at every width (above); it sizes the texts and the focus ring of the selected gene all the same, so neither depends on that being so.
+  const pxPerUnit = useSvgPxPerUnit(svgRef, [canvasWidth]);
+  // The sizes of the track's texts in drawing units (utils/svgText): the 13.33 px face of the ruler, names, labels and titles, and the
+  // 12.33 px face of a locus tag. Each is that many CSS px at the measured scale; `charWidth` is the advance the placement assumes.
+  const textMetrics = useMemo(() => svgTextMetrics(pxPerUnit, TRACK_TEXT_PX), [pxPerUnit]);
+  const tagMetrics = useMemo(() => svgTextMetrics(pxPerUnit), [pxPerUnit]);
 
   // Buffer around BGC coordinates
   const clusterStart = bgc.max_start;
   const clusterEnd = bgc.max_end;
   const clusterSpan = Math.max(1, clusterEnd - clusterStart);
   const bufferBp = Math.max(2000, Math.round(clusterSpan * 0.1));
-
-  const canvasWidth = 980;
 
   // The tools of Track 3, one row each (T169: their names decide how much room the left of the track keeps).
   const uniqueTools = useMemo(
@@ -674,7 +751,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
   );
   // Track 3's data area starts right of the longest tool name. The default view's left buffer is at least that
   // wide, so the bars of a cluster that begin at its start are not cut there, and every track keeps one mapping.
-  const toolDataMinX = toolDataStart(uniqueTools, TOOL_NAME_METRICS);
+  const toolDataMinX = toolDataStart(uniqueTools, { nameX: TOOL_NAME_X, charWidth: textMetrics.charWidth, gap: TOOL_NAME_BAR_GAP });
   const leftBufferBpValue = leftBufferBp(clusterSpan, bufferBp, toolDataMinX, canvasWidth);
   const clipSuffix = useId().replace(/[^A-Za-z0-9_-]/g, '');
   const toolClipId = `track3-data-area-${clipSuffix}`;
@@ -801,9 +878,19 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
     return gene ? { element: active, gene } : null;
   }, [geneOrder]);
 
-  // Reset viewport when BGC or standard viewport changes
-  useEffect(() => {
-    setViewport({ start: standardStart, end: standardEnd });
+  // The view returns to the default one when the BGC changes, and follows it when it changes under the same BGC (the canvas is as wide as
+  // its card, T197: a window resized, or a phone turned, changes the default view, whose left buffer depends on the canvas's width) as
+  // long as the person has not moved the view away from it: a zoomed or panned view keeps its bp range through a resize. A layout
+  // effect, so no frame is drawn with a view that belongs to another width.
+  const standardRef = useRef({ id: bgc.consolidated_id, start: standardStart, end: standardEnd });
+  useLayoutEffect(() => {
+    const previous = standardRef.current;
+    standardRef.current = { id: bgc.consolidated_id, start: standardStart, end: standardEnd };
+    setViewport((view) =>
+      previous.id !== bgc.consolidated_id || (view.start === previous.start && view.end === previous.end)
+        ? { start: standardStart, end: standardEnd }
+        : view
+    );
   }, [bgc.consolidated_id, standardStart, standardEnd]);
   // The gene that had the focus is not in the next BGC's track: a ring kept for it would be drawn on a gene that has no focus.
   useEffect(() => {
@@ -933,12 +1020,6 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
     }
   };
 
-  // Track Layout Positions
-  const rulerY = 32;
-  const consensusTrackY = 80;
-  const captainTrackY = isZoomedIn ? 195 : 170;
-  const toolTrackStartY = isZoomedIn ? 272 : 237;
-
   // Anchor-only evidence (T125): drawn as markers, and named in the legend only when present.
   const hasAnchorOnlyEvidence = useMemo(
     () => evidenceBasis(bgc.tool_predictions).anchorOnlyTools.length > 0,
@@ -947,7 +1028,43 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
 
   const toolBarHeight = 16;
   const toolRowHeight = 24;
-  const totalSvgHeight = toolTrackStartY + uniqueTools.length * toolRowHeight + 45;
+
+  // The words of the figure that are longer than a line of a narrow canvas are wrapped to it (T197), a line to a <text>, and the rows
+  // under them move down for each extra line (utils/trackLayout `trackRows`), so nothing is drawn over a text and none is shrunk. The three
+  // titles are bold capitals in a proportional face: their width is an estimate (TITLE_CHAR_EM), a little wide. With one line each and a
+  // message of at most two lines (every canvas above ~520 units) the rows are the ones the figure always had.
+  const captainRunState = starfishRunState(report);
+  const nearestCaptain = bgc.mobilome?.nearest_captain ?? null;
+  const contigCaptains = useMemo(() => captainsOnContig(report, bgc.scaffold), [report, bgc.scaffold]);
+  const titleLines = useMemo(() => {
+    const titleChar = TITLE_CHAR_EM * textMetrics.fontSize;
+    const room = canvasWidth - TITLE_X - TITLE_MARGIN;
+    return [
+      wrapLines('Track 1: Consolidated Consensus Architecture', room, titleChar),
+      wrapLines(`Track 2: ${CAPTAIN_LABEL}`, room, titleChar),
+      wrapLines(`Track 3: Individual Tool Evidence (${uniqueTools.length} tools)`, room, titleChar),
+    ] as const;
+  }, [canvasWidth, textMetrics.fontSize, uniqueTools.length]);
+  const captainWords = captainMessage({
+    runState: captainRunState,
+    scaffold: bgc.scaffold,
+    contigCaptains,
+    inView: contigCaptains.filter((c) => c.end >= viewport.start && c.start <= viewport.end).length,
+    nearest: nearestCaptain,
+    thresholdBp: captainThresholdBp(report.metadata),
+  });
+  const messageRoom = canvasWidth - 2 * MESSAGE_MARGIN;
+  const messageLines = captainWords.message ? wrapLines(captainWords.message, messageRoom, textMetrics.charWidth) : [];
+  const detailLines = captainWords.message && captainWords.detail ? wrapLines(captainWords.detail, messageRoom, textMetrics.charWidth) : [];
+  const { rulerY, consensusTrackY, captainTrackY, toolTrackStartY, totalHeight: totalSvgHeight } = trackRows(
+    {
+      titleLines: [titleLines[0].length, titleLines[1].length, titleLines[2].length],
+      messageLines: messageLines.length + detailLines.length,
+      zoomedIn: isZoomedIn,
+      toolRows: uniqueTools.length,
+    },
+    toolRowHeight
+  );
 
   // The gene whose ring is drawn after the arrows (T186): found at every render, so the ring follows its arrow through a pan or a zoom.
   const ringGene = focusRingTag ? bgc.genes.find((gene) => gene.locus_tag === focusRingTag) : undefined;
@@ -959,18 +1076,15 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
   const rulerLayout = useMemo(
     () =>
       layoutRuler(viewport.start, viewport.end, canvasWidth, {
-        charWidth: MONO_CHAR_WIDTH,
+        charWidth: textMetrics.charWidth,
         gap: RULER_LABEL_GAP,
         margin: CANVAS_TEXT_MARGIN,
         targetTicks: RULER_TARGET_TICKS,
       }),
-    [viewport.start, viewport.end]
+    [viewport.start, viewport.end, canvasWidth, textMetrics.charWidth]
   );
 
-  const captainRunState = starfishRunState(report);
-  const nearestCaptain = bgc.mobilome?.nearest_captain ?? null;
   const nearestOrientation = nearestCaptain ? captainOrientation(nearestCaptain) : null;
-  const contigCaptains = useMemo(() => captainsOnContig(report, bgc.scaffold), [report, bgc.scaffold]);
   const captainsInView = contigCaptains.some((c) => c.end >= viewport.start && c.start <= viewport.end);
 
   const currentBoxWidth = canvasBoxRef.current?.clientWidth || canvasWidth;
@@ -1116,16 +1230,21 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
           </defs>
 
           {/* Genomic Ruler Track */}
-          <RulerTrack layout={rulerLayout} rulerY={rulerY} canvasWidth={canvasWidth} />
+          <RulerTrack layout={rulerLayout} rulerY={rulerY} canvasWidth={canvasWidth} metrics={textMetrics} />
 
-          {/* Track 1 Label: Consolidated consensus CDS Arrows */}
-          <text
-            x={12}
-            y={consensusTrackY - TRACK1_TITLE_OFFSET}
-            className="fill-slate-700 dark:fill-slate-300 font-bold text-xs uppercase tracking-wider"
-          >
-            Track 1: Consolidated Consensus Architecture
-          </text>
+          {/* Track 1 Label: Consolidated consensus CDS Arrows. The title's last line is TRACK1_TITLE_OFFSET above the track's line; a
+              title wrapped to a narrow canvas grows upwards from it (T197). */}
+          {titleLines[0].map((line, k) => (
+            <text
+              key={`title1-${k}`}
+              x={TITLE_X}
+              y={consensusTrackY - TRACK1_TITLE_OFFSET - (titleLines[0].length - 1 - k) * TRACK_LINE}
+              fontSize={textMetrics.fontSize}
+              className="fill-slate-700 dark:fill-slate-300 font-bold uppercase tracking-wider"
+            >
+              {line}
+            </text>
+          ))}
           <line
             x1={10}
             y1={consensusTrackY}
@@ -1143,10 +1262,14 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
                 const cx1 = bpToX(bgc.cassis_boundaries[0]);
                 const cx2 = bpToX(bgc.cassis_boundaries[1]);
                 const island = islandGeometry(consensusTrackY, ISLAND_METRICS);
-                const caption = `CASSIS Co-regulated Island [${formatBp(bgc.cassis_boundaries[1] - bgc.cassis_boundaries[0])}]`;
-                const captionBox = placeIslandCaption(
+                // The caption in full, or in a shorter wording when the full one does not fit the canvas (T197: a card of a phone's width).
+                const islandSize = formatBp(bgc.cassis_boundaries[1] - bgc.cassis_boundaries[0]);
+                const captionBox = placeFirstCaption(
                   { x1: cx1, x2: cx2 },
-                  caption.length * MONO_CHAR_WIDTH,
+                  [`CASSIS Co-regulated Island [${islandSize}]`, `CASSIS island [${islandSize}]`].map((text) => ({
+                    text,
+                    width: text.length * textMetrics.charWidth,
+                  })),
                   canvasWidth,
                   ISLAND_CAPTION_MARGIN
                 );
@@ -1170,9 +1293,10 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
                         x={captionBox.centre}
                         y={island.captionY}
                         textAnchor="middle"
-                        className="fill-rose-700 dark:fill-rose-400 font-mono text-xs font-bold"
+                        fontSize={textMetrics.fontSize}
+                        className="fill-rose-700 dark:fill-rose-400 font-mono font-bold"
                       >
-                        {caption}
+                        {captionBox.text}
                       </text>
                     )}
                   </>
@@ -1233,7 +1357,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
               // The tag is laid out in the part of the arrow's body that is in the canvas (utils/trackLayout
               // `placeLocusTag`): an arrow cut by the edge keeps its tag inside what is drawn of it, and an arrow
               // wholly out of view has none. An arrow wholly in view gets the tag it always got.
-              const naturalTextWidth = gene.locus_tag.length * (LOCUS_TAG_FONT_SIZE * LOCUS_TAG_CHAR_RATIO);
+              const naturalTextWidth = gene.locus_tag.length * (tagMetrics.fontSize * LOCUS_TAG_CHAR_RATIO);
               const tag = placeLocusTag({ centre: cx, room: w - headWidth - 4 }, naturalTextWidth, tagArea, isSel || isHov);
               if (!tag) return null;
 
@@ -1244,7 +1368,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
                   y={cy}
                   textAnchor="middle"
                   dominantBaseline="central"
-                  fontSize="12.33"
+                  fontSize={tagMetrics.fontSize}
                   fontWeight={isSel || isHov ? '800' : '700'}
                   fontFamily="'JetBrains Mono', Menlo, monospace"
                   fill={role.text}
@@ -1259,13 +1383,17 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
           </g>
 
           {/* Track 2: starfish candidate captains on this contig (no element extent, T78) */}
-          <text
-            x={12}
-            y={captainTrackY - 14}
-            className="fill-purple-700 dark:fill-purple-300 font-bold text-xs uppercase tracking-wider"
-          >
-            Track 2: {CAPTAIN_LABEL}
-          </text>
+          {titleLines[1].map((line, k) => (
+            <text
+              key={`title2-${k}`}
+              x={TITLE_X}
+              y={captainTrackY - 14 - (titleLines[1].length - 1 - k) * TRACK_LINE}
+              fontSize={textMetrics.fontSize}
+              className="fill-purple-700 dark:fill-purple-300 font-bold uppercase tracking-wider"
+            >
+              {line}
+            </text>
+          ))}
           <line
             x1={10}
             y1={captainTrackY}
@@ -1276,27 +1404,32 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
             strokeDasharray="3 3"
           />
           <CaptainTrack
-            runState={captainRunState}
             scaffold={bgc.scaffold}
             contigCaptains={contigCaptains}
             nearest={nearestCaptain}
-            thresholdBp={captainThresholdBp(report.metadata)}
+            messageLines={messageLines}
+            detailLines={detailLines}
             bpToX={bpToX}
             viewStart={viewport.start}
             viewEnd={viewport.end}
             trackY={captainTrackY}
             canvasWidth={canvasWidth}
+            metrics={textMetrics}
             clipId={canvasClipId}
           />
 
           {/* Track 3: Tool Prediction Interval Range Bars */}
-          <text
-            x={12}
-            y={toolTrackStartY - 14}
-            className="fill-cyan-700 dark:fill-cyan-400 font-bold text-xs uppercase tracking-wider"
-          >
-            Track 3: Individual Tool Evidence ({uniqueTools.length} tools)
-          </text>
+          {titleLines[2].map((line, k) => (
+            <text
+              key={`title3-${k}`}
+              x={TITLE_X}
+              y={toolTrackStartY - 14 - (titleLines[2].length - 1 - k) * TRACK_LINE}
+              fontSize={textMetrics.fontSize}
+              className="fill-cyan-700 dark:fill-cyan-400 font-bold uppercase tracking-wider"
+            >
+              {line}
+            </text>
+          ))}
           <line
             x1={10}
             y1={toolTrackStartY}
@@ -1315,6 +1448,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
             rowHeight={toolRowHeight}
             barHeight={toolBarHeight}
             canvasWidth={canvasWidth}
+            metrics={textMetrics}
             dataMinX={toolDataMinX}
             clipId={toolClipId}
           />

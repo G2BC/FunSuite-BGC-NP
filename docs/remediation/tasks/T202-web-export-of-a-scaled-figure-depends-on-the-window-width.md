@@ -22,6 +22,8 @@ This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, and t
 
 From a laptop the labels come out 28 % larger than before against the same figure, which reads well. From a phone-width window the labels are 3.7 times the base's, 4.1 % of the figure's width each (a 19-character id spans 47 % of the 1100-unit canvas): legible, in proportion to what the phone showed, and out of proportion for a figure that goes into a paper. T187's card accepted this ("a size in units that follows the live scale exports as the size it had on the page"); this card exists so the user can decide whether it should stay. T197 (the Track) will have the same property once its texts follow the scale, and so will every figure that adopts `svgTextMetrics`.
 
+T197 (done) measured the Track, which does it differently: its canvas is as wide as its card, so a unit is a CSS px at every width and its texts keep their size, and the export is the live figure's own viewBox. From a 1280 px page the file is the base's (303 of 331 elements byte-identical, the other 28 `<text>` elements with the same attributes in another order; 83,079 bytes both). From a 390 px window it is the figure at that window's width: a 314-unit canvas (viewBox 314 x 453) centred on the 1296 px sheet, texts at 13.33 px, 77,995 bytes, where the base's file was the 980-unit figure from any window (83,079 bytes from 1280 and from 390 px). For the Track option B is one number: the export frame would draw `canvasWidth` 980 (`canvasWidthFor(null)`) instead of the window's, the way `withLightTheme` swaps the theme for the instant of the read.
+
 ## Task card
 
 **T202 · Export a figure whose texts follow the scale at one reference scale, not the window's** — S · spec —
