@@ -118,6 +118,9 @@ export const HelpPage: React.FC = () => {
                 <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-700 font-mono text-caption font-semibold">Regulator</span>
                 <span className="px-2 py-0.5 rounded bg-pink-100 text-pink-800 border border-pink-300 dark:bg-pink-950 dark:text-pink-300 dark:border-pink-700 font-mono text-caption font-semibold">Resistance</span>
               </div>
+              <p className="mt-2">
+                An arrow carries its locus tag only when its body (the arrow without its head) is wide enough to hold it, and a narrower gene has none, selected or not. Hover it or Tab onto it for its popover, select it (click, Enter or Space) to open it in the gene panel with its locus tag, or zoom in until the arrow is wide enough.
+              </p>
             </li>
             <li>
               <strong className="text-slate-900 dark:text-slate-200">Candidate Captains:</strong> Track 2 marks the starfish candidate captains on the BGC&apos;s contig, and the <em>starfish Mobilome</em> tab lists them with coordinates, strand, sketch neighbourhood and captain family. It also gives the distance, the side and the orientation of the nearest candidate captain against the BGC&apos;s first gene (a FunSuite heuristic, distance and orientation; the first gene opens in the gene panel), and Track 2 outlines that captain when it is oriented like the first gene. Element boundaries, DR/TIR, target sites, cargo, naves and haplotypes are not computed: starfish finds them by comparing genomes, and FunSuite analyses one.
