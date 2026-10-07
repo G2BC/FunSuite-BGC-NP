@@ -27,7 +27,7 @@ import {
   formatDistance,
   readBigscapeMetadata,
 } from '../../utils/bigscapeNetwork';
-import { GRAPH_NAVIGATION_KEYS, nextNodeId } from '../../utils/graphNavigation';
+import { discOverlapsRect, GRAPH_NAVIGATION_KEYS, nextNodeId } from '../../utils/graphNavigation';
 import { distanceToRect, placeLabels } from '../../utils/labelPlacement';
 import type { Disc, LabelRequest, Rect } from '../../utils/labelPlacement';
 import { ACTIVE_EDGE_PX, ACTIVE_STROKE_PX, FOCUS_RING_HALF_WIDTH_PX, ringOffsetPx, ringReachPx } from '../../utils/selectedStroke';
@@ -94,6 +94,16 @@ const CANVAS_HEIGHT = 900;
 const NODE_RADIUS = { base: 8, family: 10, hover: 11, selected: 12 } as const;
 /** The largest a node is drawn while it is not the selected one: the active family's node (10) with its glow (+ 4). */
 const NODE_OBSTACLE_RADIUS = NODE_RADIUS.family + 4;
+/**
+ * CSS px from the centre of a node to the outermost pixel of its keyboard focus ring (T225): the ring `ringRadiusOf` draws for a node
+ * that has the focus, which grows it to the hover size, so on its own edge at r + 5 units, and for the selected node outside its halo
+ * (r + 6 units and `ringOffsetPx(ACTIVE_STROKE_PX)` px, T181), plus the ring's widest stroke, the keyline (T200). It is what the open
+ * details drawer must not lie over.
+ */
+const nodeRingReachPx = (selected: boolean, pxPerUnit: number): number =>
+  selected
+    ? (NODE_RADIUS.selected + 6) * pxPerUnit + ringReachPx(ACTIVE_STROKE_PX)
+    : (NODE_RADIUS.hover + 5) * pxPerUnit + FOCUS_RING_HALF_WIDTH_PX;
 /** CSS px between a label and the circle or node it names; between a label and any other mark or label; and to the canvas edge. */
 const LABEL_GAP_PX = 4;
 const LABEL_CLEARANCE_PX = 3;
@@ -614,6 +624,23 @@ export const GcfNetworkGraph: React.FC<{
     if (restoreFocus) target?.focus();
   };
 
+  // A node whose ring a KEYBOARD focus draws under the open details drawer closes the drawer (T225), as Escape does: the focus stays
+  // on the node, which shows its ring. On a phone the drawer lies over most of the figure (T181, T215) and the focus can come back to
+  // a node it covers: Shift+Tab out of the drawer lands on the selected node, and an arrow after a click opened the drawer moves to a
+  // neighbour or, at the edge of the graph, stays on the node the pointer focused and turns its ring on. A ring under the drawer shows
+  // nowhere where the focus is (WCAG 2.2 SC 2.4.11 Focus Not Obscured). The geometry is read when that happens, from the page: the disc
+  // of the ring (the node's centre, the ring's reach) against the drawer's box, so a node the drawer does not cover (every node at
+  // 1280 px) keeps it open and the arrows move between nodes with it open. Only a focus and the arrows call this: a pointer press is
+  // not a keyboard focus (`:focus-visible` is false), and Tab out of a node the pointer focused must still reach the drawer's own
+  // controls.
+  const closeDrawerOverFocusedNode = (element: Element, node: NetworkNode) => {
+    const drawer = drawerRef.current;
+    if (!selectedNode || !drawer || !element.matches(':focus-visible')) return;
+    const box = element.getBoundingClientRect();
+    const ring = { x: box.left + box.width / 2, y: box.top + box.height / 2, r: nodeRingReachPx(selectedNode.id === node.id, pxPerUnit) };
+    if (discOverlapsRect(ring, drawer.getBoundingClientRect())) closeDetails(false);
+  };
+
   const handleNodeKeyDown = (e: React.KeyboardEvent<SVGGElement>, node: NetworkNode) => {
     // A node focused with the mouse has no ring, and Chrome turns `:focus-visible` on at the first key pressed on it (at the keydown
     // itself): the ring appears then, as the CSS ring did before it moved to its layer (T199).
@@ -631,6 +658,7 @@ export const GcfNetworkGraph: React.FC<{
       e.preventDefault();
       const next = nextNodeId(filteredNodes, node.id, e.key);
       if (next) nodeRefs.current.get(next)?.focus();
+      else closeDrawerOverFocusedNode(e.currentTarget, node);
     }
   };
 
@@ -872,6 +900,7 @@ export const GcfNetworkGraph: React.FC<{
                   setFocusedNode(node);
                   setRovingId(node.id);
                   setRingNodeId(e.currentTarget.matches(':focus-visible') ? node.id : null);
+                  closeDrawerOverFocusedNode(e.currentTarget, node);
                 }}
                 onBlur={() => {
                   setFocusedNode(null);
