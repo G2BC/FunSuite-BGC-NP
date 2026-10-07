@@ -10,6 +10,7 @@ import {
   AXIS_GAP_PX,
   DIGIT_EM,
   EDGE_PX,
+  END_MARGIN_PX,
   SCATTER_ASPECT,
   SCATTER_MAX_WIDTH,
   SCATTER_MIN_HEIGHT,
@@ -22,12 +23,13 @@ import {
   scatterPlotArea,
   thinTicks,
 } from '../utils/scatterLayout.ts';
+import { FOCUS_RING_HALF_WIDTH_PX } from '../utils/selectedStroke.ts';
 import { renderedTextPx, svgTextMetrics } from '../utils/svgText.ts';
 
 const close = (a, b, message, tolerance = 1e-9) => assert.ok(Math.abs(a - b) < tolerance, `${message}: ${a} vs ${b}`);
 
-// The focus ring of the biggest point: radius 10 x 1.3 + 5 + half the 5 px neutral stroke.
-const REACH = 10 * 1.3 + 5 + 2.5;
+// The focus ring of the biggest point: radius 10 x 1.3 + 5 + half its widest stroke, the halo (T200: 5 px neutral stroke + 1 px each side).
+const REACH = 10 * 1.3 + 5 + FOCUS_RING_HALF_WIDTH_PX;
 const TICK_PX = 12.33;
 const TITLE_PX = 14.33;
 const X_TICK_VALUES = [0, 200, 400, 600, 800];
@@ -154,9 +156,12 @@ describe('the plot area the texts are given room for (T201)', () => {
     close(plot.left, 50.524, 'left margin in px', 0.001);
     // bottom: the gap to the axis, a digit, a gap, the title's em, the edge
     close(canvas.height - plot.bottom, AXIS_GAP_PX + DIGIT_EM * 12.33 + TEXT_GAP_PX + 14.33 + EDGE_PX, 'bottom margin', 1e-9);
-    // top and right: the focus ring of the biggest point and a gap
-    close(plot.top, REACH + 2, 'top margin', 1e-9);
-    close(canvas.width - plot.right, REACH + 2, 'right margin', 1e-9);
+    // top and right: the focus ring of the biggest point and a gap. The ring's halo (T200) is 1 px wider than the ring the margin was made
+    // for (20.5 + 2) and END_MARGIN_PX took that pixel, so the margin is the same 22.5 px: nothing of the scatter moves at rest.
+    close(plot.top, REACH + END_MARGIN_PX, 'top margin', 1e-9);
+    close(canvas.width - plot.right, REACH + END_MARGIN_PX, 'right margin', 1e-9);
+    close(plot.top, 22.5, 'top margin in px (as before the halo)', 1e-9);
+    close(canvas.width - plot.right, 22.5, 'right margin in px (as before the halo)', 1e-9);
     assert.ok(plot.right > plot.left && plot.bottom > plot.top, 'a plot with room');
   });
 

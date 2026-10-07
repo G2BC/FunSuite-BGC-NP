@@ -57,7 +57,7 @@ import {
   formatBpCount,
   orientationDetail,
 } from '../../utils/captainOrientation';
-import { SELECTED_GENE_STROKE_PX, outsetPolygonPath, ringOffsetPx, ringReachPx } from '../../utils/selectedStroke';
+import { FOCUS_RING_HALF_WIDTH_PX, SELECTED_GENE_STROKE_PX, outsetPolygonPath, ringOffsetPx, ringReachPx } from '../../utils/selectedStroke';
 import { keyTargetOf, trackKeyAction } from '../../utils/trackKeys';
 import { SvgTextMetrics, svgTextMetrics } from '../../utils/svgText';
 import { useElementWidth } from '../../utils/useElementWidth';
@@ -169,11 +169,12 @@ const RULER_LABEL_GAP = 8;
 const LOCUS_TAG_CHAR_RATIO = 0.58;
 // A gene that takes the keyboard focus outside the view is brought into it (T184, utils/trackLayout `revealGene`): the view is
 // panned, never zoomed, until the gene lies REVEAL_MARGIN canvas px inside the nearer edge. A gene within REVEAL_REACH of an edge
-// counts as at it: the focus ring's 5 px stroke is half outside the arrow, and the canvas's clip path cuts what is drawn beyond
-// the edge. A gene already inside both stays where it is, so nothing moves at the default view. The ring of the SELECTED gene reaches
-// 8.25 CSS px beyond its arrow's edge and 10.3 at the tip of its head (T181), which is more than REVEAL_REACH canvas px once the figure
-// is drawn smaller than 1 (390 px: 29 canvas px), so for that gene the reach, and the margin with it, grow to what its ring needs
-// (`revealRoomFor`). The zoom keys keep the focused gene in view with the same room (T185, `zoomKeepingGene`).
+// counts as at it: the focus ring is centred on the arrow's edge, so its widest stroke (the keyline, 4.5 CSS px, T200) is half outside the
+// arrow, and the canvas's clip path cuts what is drawn beyond the edge. A gene already inside both stays where it is, so nothing moves
+// at the default view. The ring of the SELECTED gene reaches 12.25 CSS px beyond its arrow's edge and 15 at the tip of its head (T181,
+// T200), and any gene's 4.5 px are more than REVEAL_REACH canvas px once the figure is drawn smaller than 0.45 (390 px: 12.5 canvas
+// px, 320 px: about 18), so for those the reach, and the margin with it, grow to what the ring needs (`revealRoomFor`). The zoom keys
+// keep the focused gene in view with the same room (T185, `zoomKeepingGene`).
 const REVEAL_MARGIN_PX = 24;
 const REVEAL_REACH_PX = 10;
 // The zoom keys and buttons never narrow the view below this many bp (and never widen it past 4 times the cluster).
@@ -272,7 +273,7 @@ interface GeneFocusRingProps {
 /**
  * The keyboard focus ring of the gene that has it (T186), drawn in a layer after every arrow. Inside the gene's own `<g>` it was
  * painted over by each gene that comes later in `bgc.genes`: a neighbour that abuts the focused gene took the side of the ring it
- * touches (WCAG 2.2 SC 2.4.7), and the ring of the selected gene, which reaches 8.25 px (T181), lost more. The scatter's ring went to
+ * touches (WCAG 2.2 SC 2.4.7), and the ring of the selected gene, which reaches 12.25 px (T181, T200), lost more. The scatter's ring went to
  * a layer of its own in T173 for the same reason. The path is computed from the gene at every render, so the ring follows the arrow
  * through a pan or a zoom.
  */
@@ -836,12 +837,14 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
   const selectionRef = useRef({ locusTag: selectedGene?.locus_tag, pxPerUnit });
   selectionRef.current = { locusTag: selectedGene?.locus_tag, pxPerUnit };
   const popoverAfterPanRef = useRef<{ element: SVGGElement; gene: GeneFeature } | null>(null);
-  // The room a gene keeps inside the view's ends, in canvas px: REVEAL_MARGIN_PX and REVEAL_REACH_PX, grown for the SELECTED gene to
-  // what its ring reaches at the figure's scale (the other genes' ring is within REVEAL_REACH_PX). The one place those numbers are
-  // read: the focus handler below (T184) and the zoom keys (T185) both bring a gene into the view with it.
+  // The room a gene keeps inside the view's ends, in canvas px: REVEAL_MARGIN_PX and REVEAL_REACH_PX, grown to what the gene's ring
+  // reaches at the figure's scale: the SELECTED gene's is pushed out of its outline (`ringReachPx`, the arrow's tip mitred), any other
+  // gene's sits on its arrow's edge (`FOCUS_RING_HALF_WIDTH_PX`, T200). The one place those numbers are read: the focus handler below
+  // (T184) and the zoom keys (T185) both bring a gene into the view with it.
   const revealRoomFor = useCallback((gene: GeneFeature): RevealRoom => {
-    const ringUnits =
-      gene.locus_tag === selectionRef.current.locusTag ? ringReachPx(SELECTED_GENE_STROKE_PX, ARROW_TIP_MITRE) / selectionRef.current.pxPerUnit : 0;
+    const ringPx =
+      gene.locus_tag === selectionRef.current.locusTag ? ringReachPx(SELECTED_GENE_STROKE_PX, ARROW_TIP_MITRE) : FOCUS_RING_HALF_WIDTH_PX;
+    const ringUnits = ringPx / selectionRef.current.pxPerUnit;
     return { marginPx: Math.max(REVEAL_MARGIN_PX, ringUnits + 1), reachPx: Math.max(REVEAL_REACH_PX, ringUnits) };
   }, []);
   const handleGeneFocus = useCallback(

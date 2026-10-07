@@ -1,6 +1,6 @@
 # T216 · Web: the GCF node's keyboard focus ring reads under 3:1 on some rays where it lies over a neighbour's tone-alike shape or the family fill (found in T199)
 
-**Status:** todo (decided 2026-10-07: by T200's ring-tone decision)
+**Status:** done (settled by T200's ring-tone change, t200-web-svg-focus-ring-third-stroke-for-every-fill; the GCF node's keyboard focus ring, ring-on against ring-off, 24 rays per node, 70 configurations (a family of nine, five families, 36 BGCs, orbit and grid, 1280 and 390 px, light and dark, DPR 1 and 2, with and without a node selected; 792 node-states, 19,008 rays): 217 rays under 3:1 on the base (worst 1.55) to 4 (worst 2.11, card T222: three on one node whose ray runs along its family's cyan label or dashed edge, one unchanged from the base); not verified in Firefox or Safari)
 
 Phase 4 · effort S · depends on: T199, T200 (the user's decision on the ring's tones) · spec: —
 
