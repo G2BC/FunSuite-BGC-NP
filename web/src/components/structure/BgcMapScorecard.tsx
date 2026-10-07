@@ -1,14 +1,17 @@
 import React from 'react';
 import { Target, CheckCircle2, AlertCircle, Info } from 'lucide-react';
+import { BGC_MAP_BYPASSED } from '../../utils/step2Record';
 
 interface BgcMapScorecardProps {
   score?: number | null;
   bgcId: string;
   /** `metadata.withheld.bgc_map` of the Step 2 record: why BGC-MAP was not run (a partial structure, T113). */
   withheldReason?: string | null;
+  /** The cluster's record is a Bypassed one (`isBypassed`): there was no structure for BGC-MAP to score (T203). */
+  bypassed: boolean;
 }
 
-export const BgcMapScorecard: React.FC<BgcMapScorecardProps> = ({ score, bgcId, withheldReason }) => {
+export const BgcMapScorecard: React.FC<BgcMapScorecardProps> = ({ score, bgcId, withheldReason, bypassed }) => {
   const hasScore = score !== null && score !== undefined;
   const pct = hasScore ? Math.round(score * 100) : 0;
 
@@ -80,7 +83,7 @@ export const BgcMapScorecard: React.FC<BgcMapScorecardProps> = ({ score, bgcId, 
 
           <div className="absolute flex flex-col items-center justify-center text-center">
             <span className="text-xl font-black text-slate-800 dark:text-slate-100 font-mono">
-              {hasScore ? `${pct}%` : withheldReason ? '—' : 'N/A'}
+              {hasScore ? `${pct}%` : withheldReason || bypassed ? '—' : 'N/A'}
             </span>
             <span className="text-caption uppercase tracking-wider text-slate-500 dark:text-slate-400 font-bold">
               Score
@@ -92,12 +95,16 @@ export const BgcMapScorecard: React.FC<BgcMapScorecardProps> = ({ score, bgcId, 
         <div className="flex-1 space-y-2">
           <div className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold border ${badgeBg}`}>
             {score && score >= 0.4 ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertCircle className="w-3.5 h-3.5" />}
-            <span>{hasScore ? ratingLabel : withheldReason ? 'Not Scored' : 'Not Evaluated'}</span>
+            <span>{hasScore ? ratingLabel : withheldReason ? 'Not Scored' : bypassed ? 'Not Run' : 'Not Evaluated'}</span>
           </div>
 
           {!hasScore && withheldReason ? (
             <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed break-words" data-testid="bgc-map-withheld">
               BGC-MAP was not run on this structure: {withheldReason}.
+            </p>
+          ) : !hasScore && bypassed ? (
+            <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed break-words" data-testid="bgc-map-bypassed">
+              {BGC_MAP_BYPASSED}
             </p>
           ) : (
             <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">

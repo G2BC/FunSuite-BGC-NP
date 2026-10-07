@@ -96,6 +96,23 @@ The gate bypasses every class that is not one of the Tier A classes of §2.2, so
 
 The quoted sentences live in `web/src/utils/bypassReason.ts` (`DOCUMENTED_BYPASS_REASONS`), and `web/src/tests/frontendGuidelines.test.mjs` checks each against this section and each key against `TractabilityGate.TIER_A_CLASSES`: rewording the two sentences of §2.1 above, or adding a class to the gate's Tier A set, fails `npm --prefix web test` until the helper follows.
 
+**The rest of the tab (T203).** The page states a value only from what Step 2 recorded for that cluster (never a constant or a default), and a Bypassed record holds none of them: `predict_bgc` returns it before the domain harvest, the RiPP hunter, RAIChU and BGC-MAP, so for a bypassed cluster nothing was run and nothing was looked for, which is not the same as "none found". "Bypassed" is decided in one place, `isBypassed()` (`web/src/utils/bypassReason.ts`: `tractability_tier === "Bypassed"`, never an empty list, the status text or the class), and the words are `web/src/utils/step2Record.ts`'s:
+
+| Where on the BGC page's Step 2 tab | A Bypassed cluster | A Tier A cluster |
+| :--- | :--- | :--- |
+| Header subtitle | No structure: Step 2 bypassed this cluster, so no engine ran. | `Structure assembled by RAIChU <version>.` from `method` (`upstream:raichu@<version>`); `Structure as Step 2 recorded it; the report names no producer for it.` when `method` is absent or `not_computed`; `No structure was recorded for this cluster.` when `predicted_structure_smiles` is empty |
+| Status badge | `status` as recorded, in a rounded box that wraps under the title when the two do not fit (it was a `rounded-full` oval of five lines at 320 px) | the same |
+| Monomers | `Not predicted: bypassed` | the length of `predicted_monomer_sequence` (`1 unit`, `3 units`), `Not recorded` when the list is absent |
+| Cyclization | `Not run: bypassed` | `raichu_details.cyclisation_type` as RAIChU wrote it; for a RiPP (`source_mode: fungal_ripp_hunter` and `is_cyclic: false`, with a structure) `Linear` captioned `RiPP core peptide: no macrocyclisation is applied`; otherwise `Not recorded`, never a default |
+| BGC-MAP Match | `Not run: bypassed` | the score, `Not scored` with the withheld reason, or `N/A` |
+| Synthesis Engine | `Not run: bypassed` | `metadata.tools_executed` joined with ` + ` (caption `engine: <metadata.engine>`); else `metadata.engine`, captioned `the RiPP hunter did not run` when `metadata.ripp_hunter_method` is `not_computed`; else `Not recorded` |
+| BGC-MAP card | badge `Not Run` and: BGC-MAP was not run on this cluster: it scores a predicted structure, and Step 2 bypassed the cluster before any structure was predicted. | unchanged |
+| Assembly ribbon (no monomers) | Step 2 did not look for assembly-line monomers in this cluster: the Tractability Gate bypassed it before any prediction. | No collinear assembly monomers predicted for this cluster. |
+| Domain table (no domains) | Step 2 did not search this cluster for adenylation (A) or acyltransferase (AT) domains: the Tractability Gate bypassed it before the domain harvest. | Step 2 recorded no adenylation (A) or acyltransferase (AT) domains for this cluster. (a RiPP record's branch harvests none, so "recorded", not "detected") |
+| Tab label count | none (Step 2 counted no domains) | `a_domains.length` |
+
+The words the table quotes are checked against `utils/step2Record.ts` by `npm --prefix web test`, and so is the order of `predict_bgc` they rest on (the Bypassed record is made before the harvest, the hunter, RAIChU and BGC-MAP).
+
 ---
 
 ## 3. Strategy Pattern & Domain Architecture

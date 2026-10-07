@@ -16,6 +16,14 @@ import { PartialStructureNotice, WithheldValue } from '../common/PartialStructur
 import { Step2ProblemsNotice } from '../common/Step2Problems';
 import { bypassNote } from '../../utils/bypassReason';
 import { step2Problems } from '../../utils/step2Problems';
+import {
+  BYPASSED_NOT_RUN,
+  cyclizationCell,
+  monomersCell,
+  structureSubtitle,
+  synthesisEngineCell,
+  type CellText,
+} from '../../utils/step2Record';
 import { PARTIAL_STRUCTURE_CONSEQUENCE, partialStructure, withheldReason } from '../../utils/structureCompleteness';
 import { withoutAtomLinks } from '../../utils/structureSvg';
 
@@ -23,6 +31,30 @@ interface ChemicalStructureViewerProps {
   prediction?: TierAStructurePrediction | null;
   bgcId: string;
 }
+
+// A recorded token such as `ripp_hunter_raichu` may break after an underscore (a `<wbr>`, which adds no text) instead of
+// in the middle of a word in a narrow cell.
+const breakAfterUnderscores = (text: string) => {
+  const parts = text.split('_');
+  return parts.flatMap((part, i) => (i < parts.length - 1 ? [part, '_', <wbr key={i} />] : [part]));
+};
+
+// One cell's value (T203): what the record holds, in the value's own style, or, when it holds none, the words of
+// `utils/step2Record.ts` that name the cause ("Not recorded", "Not run: bypassed") in a quieter style that no one
+// reads as a value. `capitalize` is for RAIChU's one-word cyclisation types only.
+const CellValue: React.FC<{ cell: CellText; capitalize?: boolean }> = ({ cell, capitalize = false }) =>
+  cell.recorded ? (
+    <>
+      <div
+        className={`text-slate-800 dark:text-slate-100 font-bold text-sm mt-0.5 break-words ${capitalize ? 'capitalize' : ''}`}
+      >
+        {breakAfterUnderscores(cell.text)}
+      </div>
+      {cell.detail && <div className="text-caption text-slate-600 dark:text-slate-400 mt-0.5 break-words">{cell.detail}</div>}
+    </>
+  ) : (
+    <div className="text-xs font-semibold text-slate-700 dark:text-slate-300 mt-1 break-words">{cell.text}</div>
+  );
 
 export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = ({
   prediction,
@@ -53,7 +85,6 @@ export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = (
   const allIsomers = [smiles, ...cyclicSmiles].filter(Boolean);
   const currentSmiles = allIsomers[selectedIsomerIdx] || smiles;
   const svgContent = prediction.raichu_product_svg_content || prediction.raichu_svg || undefined;
-  const raichuDetails = prediction.raichu_details || {};
   // T188: why a Bypassed cluster has no structure, from what Step 2 recorded (class, `metadata.reason`) and
   // the Step 2 guide's reason for the classes it explains; null for every other tier.
   const bypass = bypassNote(prediction);
@@ -98,12 +129,12 @@ export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = (
             <Atom className="w-5 h-5" />
           </div>
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">
                 Predicted 2D Chemical Structure
               </h3>
               <span
-                className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                className={`max-w-full px-2.5 py-0.5 rounded-xl text-xs font-semibold ${
                   isTierA
                     ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
                     : 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
@@ -112,9 +143,7 @@ export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = (
                 {prediction.status || prediction.tractability_tier}
               </span>
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Stereochemically resolved structure synthesized by RAIChU ensemble
-            </p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{structureSubtitle(prediction)}</p>
           </div>
         </div>
 
@@ -249,16 +278,12 @@ export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = (
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 text-xs">
         <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200/60 dark:border-slate-800/60">
           <div className="text-slate-500 dark:text-slate-400 font-medium">Monomers</div>
-          <div className="text-slate-800 dark:text-slate-100 font-bold text-sm mt-0.5">
-            {prediction.predicted_monomer_sequence?.length || 0} units
-          </div>
+          <CellValue cell={monomersCell(prediction)} />
         </div>
 
         <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200/60 dark:border-slate-800/60">
           <div className="text-slate-500 dark:text-slate-400 font-medium">Cyclization</div>
-          <div className="text-slate-800 dark:text-slate-100 font-bold text-sm mt-0.5 capitalize">
-            {String(raichuDetails.cyclisation_type || (cyclicSmiles.length > 0 ? 'Enzymatic Cyclic' : 'Linear'))}
-          </div>
+          <CellValue cell={cyclizationCell(prediction)} capitalize />
         </div>
 
         <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200/60 dark:border-slate-800/60">
@@ -268,6 +293,8 @@ export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = (
               `${(prediction.bgc_map_match_score * 100).toFixed(1)}%`
             ) : mapWithheld ? (
               <WithheldValue reason={mapWithheld} label="Not scored" />
+            ) : bypass ? (
+              <span className="font-sans text-xs font-semibold text-slate-700 dark:text-slate-300">{BYPASSED_NOT_RUN}</span>
             ) : (
               'N/A'
             )}
@@ -276,9 +303,7 @@ export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = (
 
         <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200/60 dark:border-slate-800/60">
           <div className="text-slate-500 dark:text-slate-400 font-medium">Synthesis Engine</div>
-          <div className="text-slate-800 dark:text-slate-100 font-bold text-sm mt-0.5">
-            RAIChU + Stachelhaus-NN
-          </div>
+          <CellValue cell={synthesisEngineCell(prediction)} />
         </div>
       </div>
     </div>

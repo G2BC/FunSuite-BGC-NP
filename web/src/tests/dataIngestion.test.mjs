@@ -933,6 +933,28 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.ok(dictionarySection(dictionary, 'TierAStructurePrediction').includes('`step2_warnings`'));
   });
 
+  // T203: the Step 2 tab words its cells from free-form keys of `raichu_details` and `metadata` (no Pydantic field), so the keys it
+  // reads are checked against the three places: typed in bgc.ts, documented in the dictionary, written by the producer.
+  it('should type, document and find in the producer the free-form keys the Step 2 tab reads for its cells (T203)', () => {
+    const step2 = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'step2_structure_predictor.py'), 'utf-8');
+    const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+    const reader = fs.readFileSync(path.join(webDir, 'src', 'utils', 'step2Record.ts'), 'utf-8');
+    const raichuRow = dictionary.split('\n').find((line) => line.startsWith('| `raichu_details` |')) ?? '';
+    for (const key of ['source_mode', 'cyclisation_type', 'is_cyclic']) {
+      assert.ok(raichuRow.includes(`\`${key}\``), `raichu_details.${key} must be documented`);
+      assert.match(types, new RegExp(`\\n {4}${key}\\?: `), `bgc.ts raichu_details must type ${key}`);
+      assert.ok(reader.includes(`details?.${key}`), `utils/step2Record.ts must read raichu_details.${key}`);
+      assert.ok(step2.includes(`"${key}"`), `the producer must write raichu_details.${key}`);
+    }
+    const prediction = dictionarySection(dictionary, 'TierAStructurePrediction');
+    for (const key of ['tools_executed', 'engine', 'ripp_hunter_method']) {
+      assert.ok(prediction.includes(`\`${key}\``), `metadata.${key} must be documented`);
+      assert.ok(reader.includes(`metadata?.${key}`), `utils/step2Record.ts must read metadata.${key}`);
+      assert.ok(step2.includes(`"${key}":`), `the producer must write metadata.${key}`);
+    }
+  });
+
   // T150: the numbers of ADomainFeature.start/end are scaffold coordinates in all three places. The coordinate
   // system is not a field, so the check is on the words each place uses.
   it('should declare ADomainFeature start/end as scaffold coordinates in models.py, bgc.ts and the dictionary (T150)', () => {

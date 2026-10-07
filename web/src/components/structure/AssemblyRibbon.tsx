@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { ArrowRight, Dna, Layers, Zap } from 'lucide-react';
 import { ADomainFeature } from '../../types/bgc';
 import { revealFocused } from '../../utils/focusScroll';
+import { RIBBON_EMPTY, RIBBON_EMPTY_BYPASSED } from '../../utils/step2Record';
 
 // Both selection props are required (T175): the page owns the one selected domain and shares it with the domain table, so a
 // caller that forgets them fails the type check instead of drawing modules that look clickable and do nothing.
@@ -11,6 +12,8 @@ interface AssemblyRibbonProps {
   /** The selected domain's id (the page's one selection, shared with `CatalyticDomainTable`), or null. */
   selectedDomainId: string | null;
   onSelectDomain: (domain: ADomainFeature) => void;
+  /** The cluster's record is a Bypassed one (`isBypassed`): Step 2 did not look for monomers, which is not "none predicted" (T203). */
+  bypassed: boolean;
 }
 
 export const AssemblyRibbon: React.FC<AssemblyRibbonProps> = ({
@@ -18,6 +21,7 @@ export const AssemblyRibbon: React.FC<AssemblyRibbonProps> = ({
   domains,
   onSelectDomain,
   selectedDomainId,
+  bypassed,
 }) => {
   // The chain scrolls sideways on a narrow screen. When the selection changes (a table row picked it, or a module), bring the
   // selected module into the scroller's view, sideways only: the page is not scrolled, because a row of the table far below
@@ -42,7 +46,7 @@ export const AssemblyRibbon: React.FC<AssemblyRibbonProps> = ({
   if (!monomers || monomers.length === 0) {
     return (
       <div className="p-4 rounded-xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 italic text-center">
-        No collinear assembly monomers predicted for this cluster.
+        {bypassed ? RIBBON_EMPTY_BYPASSED : RIBBON_EMPTY}
       </div>
     );
   }
