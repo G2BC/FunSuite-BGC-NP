@@ -52,6 +52,7 @@ import {
   orientationDetail,
 } from '../../utils/captainOrientation';
 import { SELECTED_GENE_STROKE_PX, outsetPolygonPath, ringOffsetPx, ringReachPx } from '../../utils/selectedStroke';
+import { keyTargetOf, trackKeyAction } from '../../utils/trackKeys';
 import { useSvgPxPerUnit } from '../../utils/useSvgPxPerUnit';
 import { useBgcData } from '../../context/BgcDataContext';
 import { ExportButton } from '../common/ExportButton';
@@ -102,7 +103,8 @@ interface GeneArrowProps {
 }
 
 // Keys a focused gene keeps for itself: the page-level handler of the canvas reads Left and Right as
-// previous and next BGC, and Space as reset zoom, so a gene stops them from reaching it.
+// previous and next BGC (utils/trackKeys), so a gene stops them from reaching it. Enter and Space select the gene and
+// are stopped the same way; the handler does not read them at all (T189).
 const GENE_KEYS = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
 
 // Track 1 (T169): a gene arrow is this high, centred on the track's line; the title's baseline is TRACK1_TITLE_OFFSET above
@@ -857,22 +859,32 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
     setViewport({ start: standardStart, end: standardEnd });
   }, [standardStart, standardEnd]);
 
-  // Keyboard navigation
+  // Keyboard shortcuts of the track (T189). The window listener is kept, because a track that was clicked or dragged leaves the focus on
+  // the page's body, but WHICH key means what, and where, is decided by one pure function (utils/trackKeys `trackKeyAction`): `+ = - _ 0`
+  // and Left / Right act only while the focus is inside this card or on the page itself, never with Ctrl / Meta / Alt (the browser's own
+  // zoom), never on a control outside the card or on a field that uses the key, and Space and Enter are no track keys (a focused control
+  // owns them; Space also scrolls the page). The handler never calls preventDefault().
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-
-      if (e.key === '+' || e.key === '=') {
+      const action = trackKeyAction({
+        key: e.key,
+        ctrlKey: e.ctrlKey,
+        metaKey: e.metaKey,
+        altKey: e.altKey,
+        isComposing: e.isComposing,
+        defaultPrevented: e.defaultPrevented,
+        target: keyTargetOf(e.target, containerRef.current),
+      });
+      if (action === 'zoomIn') {
         handleZoom(0.75);
-      } else if (e.key === '-' || e.key === '_') {
+      } else if (action === 'zoomOut') {
         handleZoom(1.33);
-      } else if (e.key === ' ' || e.key === '0') {
-        e.preventDefault();
+      } else if (action === 'reset') {
         handleResetZoom();
-      } else if (e.key === 'ArrowLeft' && onPrevBgc) {
-        onPrevBgc();
-      } else if (e.key === 'ArrowRight' && onNextBgc) {
-        onNextBgc();
+      } else if (action === 'prev') {
+        onPrevBgc?.();
+      } else if (action === 'next') {
+        onNextBgc?.();
       }
     };
 
@@ -1015,7 +1027,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
               type="button"
               onClick={handleResetZoom}
               className="p-1.5 hover:bg-white dark:hover:bg-dark-700 text-slate-600 dark:text-slate-300 rounded-md transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"
-              title="Reset Zoom (Space)"
+              title="Reset Zoom (0)"
               aria-label="Reset zoom on genomic track"
             >
               <RotateCcw className="w-4 h-4" />
@@ -1447,14 +1459,15 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
             + / - Zoom
           </span>
           <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-800 text-slate-700 dark:text-slate-300">
-            Space Reset
+            0 Reset
           </span>
           <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-800 text-slate-700 dark:text-slate-300">
-            ← / → Next
+            ← / → Prev / next BGC
           </span>
           <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-800 text-slate-700 dark:text-slate-300">
             On a gene: ← / → move, Enter select
           </span>
+          <span>Active with focus here or on the page.</span>
         </div>
       </div>
     </div>
