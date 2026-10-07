@@ -3,7 +3,8 @@
 Integration tier: it needs what ``funsuite setup`` installs (the pinned clone, the model, the platform
 ``aden_predict``, the ESM-2 files in the torch cache and the ``funsuite-maspr`` environment, reached
 through ``FUNSUITE_MASPR_ENV``) and skips naming what is missing. One driver process loads the model
-(~5.5 GB resident, ~15 s with the weights in the page cache, ~50 s cold on CPU).
+(~5.5 GB resident, ~15 s with the weights in the page cache, ~50 s cold on CPU); a test that sends
+follow-up queries runs two (the batch, then the same sequences one by one to compare).
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ import pytest
 from funsuite_bgc_np.maspr import (
     MASPR_DEFAULT_K,
     MasprDriver,
+    MasprQuery,
     check_maspr_health,
     load_upstream_substrate_smiles,
     maspr_root,
@@ -58,3 +60,32 @@ def test_the_real_driver_ranks_real_a_domains_and_relays_upstreams_refusals() ->
     assert isinstance(answers[2], str) and answers[2]
     # the same sequence gives the same ranking inside one process
     assert answers[0] == answers[3]
+
+
+def test_the_real_driver_asks_a_follow_up_only_when_its_parent_does_not_match() -> None:
+    """T194: one process answers a batch whose follow-ups depend on upstream's own answers, and every
+    answer equals the one upstream gives the same sequence asked on its own."""
+    health = check_maspr_health()
+    if not health["ready"]:
+        pytest.skip("MASPR is not ready on this host: " + "; ".join(health["errors"]))
+    first, second, third = _training_a_domains(3)
+    junk = "ACDEFGHIKLMNPQRSTVWY"
+    head = first[:300]  # what antiSMASH's feature gives: upstream usually refuses it
+    driver = MasprDriver()
+
+    answers = driver.ask(
+        [
+            MasprQuery(first, 1, (third,)),           # one A-domain, one expected: `third` is not asked
+            MasprQuery(first + second, 1, (second,)),  # two where one was expected: `second` is asked
+            MasprQuery(junk, 1, (head,)),              # upstream refuses it: `head` is asked
+        ],
+        k=MASPR_DEFAULT_K,
+    )
+
+    assert driver.runs == 1  # one process, the model loaded once, whatever the answers were
+    assert third not in answers
+    assert len(answers[first]) == 1 and len(answers[first + second]) == 2
+    assert isinstance(answers[second], list) and len(answers[second]) == 1
+    assert isinstance(answers[junk], str) and head in answers
+    alone = MasprDriver()
+    assert alone.predict_many(list(answers), k=MASPR_DEFAULT_K) == list(answers.values())

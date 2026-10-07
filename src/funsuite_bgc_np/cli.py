@@ -2255,7 +2255,7 @@ def build_parser() -> argparse.ArgumentParser:
         (map_parser, "bgc_mac_map", "BGC-MAP"),
         (admet_parser, "admet_ai", "admet_predict"),
         (chamois_parser, "chamois", "chamois predict"),
-        (maspr_parser, "maspr", "the MASPR driver runs (at most two)"),
+        (maspr_parser, "maspr", "the MASPR driver run"),
         (np_parser, "npclassifier", "the NP-Classifier driver run"),
     ):
         _add_timeout_option(command_parser, key, what)

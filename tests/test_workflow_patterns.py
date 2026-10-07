@@ -4060,7 +4060,7 @@ class TestTimeLimitsDefinedOnce(unittest.TestCase):
             ("src/funsuite_bgc_np/reporting.py", "run_process"),
             ("src/funsuite_bgc_np/reporting.py", "run_command"),
             ("src/funsuite_bgc_np/bgc_mac_map.py", "run_bgc_mac_map_batch"),
-            ("src/funsuite_bgc_np/maspr.py", "predict_many"),
+            ("src/funsuite_bgc_np/maspr.py", "ask"),
             ("src/funsuite_bgc_np/npclassifier.py", "_run"),
             ("workflow/scripts/adapters/base.py", "run_logged_command"),
         }

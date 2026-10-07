@@ -122,6 +122,7 @@ from .maspr import (
     MASPR_REPO_URL,
     MASPR_TOOL,
     MasprDriver,
+    MasprQuery,
     QueryAnswer,
     clone_commit,
     load_upstream_substrate_smiles,
@@ -1572,14 +1573,17 @@ class MasprRunner(BaseTierATool):
     ``metadata.maspr_ranking`` (labels 2..k also in ``alternative_substrates``) and the
     upstream SMILES of the top label in ``metadata.maspr_smiles``.
 
-    **How upstream is run (T190).** No server: a :class:`~funsuite_bgc_np.maspr.MasprDriver`
+    **How upstream is run (T190, T194).** No server: a :class:`~funsuite_bgc_np.maspr.MasprDriver`
     starts one batch driver process with the helper environment's interpreter (``env`` /
     ``FUNSUITE_MASPR_ENV``), which loads ESM-2 650M once and answers every sequence of its batch
     by calling upstream's route function. The window retry depends on the whole-protein answer,
-    so a sample takes at most two driver processes: :meth:`prepare` sends every gene's protein
-    in the first and, in the second, only the windows of the domains the first did not match.
-    :meth:`predict` runs :meth:`prepare` for its own BGC first (a no-op for what is answered),
-    so the orchestrator that prepares the whole sample up front makes no further process; the
+    so :meth:`prepare` sends each gene's protein **with the windows of its domains as follow-up
+    queries** (:class:`~funsuite_bgc_np.maspr.MasprQuery`): the driver asks them only when its
+    answer for the protein is a refusal or ranks another number of A-domains than Step 2 isolated,
+    which is the test :meth:`_whole_protein_rankings` applies afterwards. A sample therefore takes
+    **one** driver process, one load of the model, whether or not its genes match.
+    :meth:`predict` runs :meth:`prepare` for its own BGC first (a no-op for what is answered), so
+    the orchestrator that prepares the whole sample up front makes no further process; the
     answers are kept per sequence until :meth:`close`. A ``driver`` (and ``smiles_table``) can be
     injected instead, which is how the tests mock the process.
     """
@@ -1737,11 +1741,21 @@ class MasprRunner(BaseTierATool):
         return sub_seq, "domain"
 
     def _ensure(self, sequences: Iterable[str]) -> None:
-        """Have upstream's answer for every sequence: one driver process for those not answered yet."""
+        """Have upstream's answer for every sequence: one driver process for those not answered yet.
+
+        :meth:`prepare` answers everything :meth:`predict` asks, so this is the safety net of a
+        sequence nobody prepared, or whose follow-up the driver judged unnecessary while
+        :meth:`_whole_protein_rankings` did not (the two tests disagree): it costs one more load of
+        the model, so it says so.
+        """
         missing = [seq for seq in dict.fromkeys(sequences) if seq not in self._answers]
         if missing:
-            answers = self.driver().predict_many(missing, self.k)
-            self._answers.update(zip(missing, answers, strict=True))
+            logger.warning(
+                "MASPR: %d sequence(s) were not in the prepared batch; asking them in a driver "
+                "process of their own (one more load of the model)",
+                len(missing),
+            )
+            self._answers.update(self.driver().ask([MasprQuery(seq) for seq in missing], self.k))
 
     def _query(self, sequence: str) -> QueryAnswer:
         """Ranked labels per A-domain of ``sequence``, or upstream's own message when it refused it.
@@ -1791,6 +1805,37 @@ class MasprRunner(BaseTierATool):
         """``(domain, sequence, mode)`` of each domain retried on its own slice of the protein."""
         return [(dom, *self._domain_query(dom, protein)) for dom in doms]
 
+    def _plan(
+        self,
+        items: Iterable[tuple[ConsolidatedBGC, Sequence[ADomainFeature]]],
+        antismash_data: dict[str, list[dict[str, Any]]] | None,
+    ) -> list[MasprQuery]:
+        """The driver queries :meth:`predict` over ``items`` needs and nobody has answered yet.
+
+        Per gene with a protein: the protein, expecting as many A-domains as Step 2 isolated, with
+        the slice of each of those domains as its follow-ups (:meth:`_retries`). Per gene with no
+        protein: its domains' own slices, asked outright (nothing to compare them with). A gene
+        shared by overlapping BGCs gives the same query, kept once (key: protein, expected count,
+        slices); sequences already answered are left out.
+        """
+        plan: dict[tuple[str, int | None, tuple[str, ...]], MasprQuery] = {}
+        for bgc, domains in items:
+            for _locus_tag, doms, protein in self._gene_groups(bgc, domains, antismash_data):
+                slices = tuple(
+                    dict.fromkeys(
+                        query
+                        for _dom, query, _mode in self._retries(doms, protein)
+                        if query and query not in self._answers
+                    )
+                )
+                if protein and protein not in self._answers:
+                    plan.setdefault((protein, len(doms), slices), MasprQuery(protein, len(doms), slices))
+                elif slices and self._whole_protein_rankings(doms, protein) is None:
+                    # no protein to compare with, or one answered earlier that did not match while
+                    # its slices were never asked: the slices are asked outright
+                    plan.update({(piece, None, ()): MasprQuery(piece) for piece in slices})
+        return list(plan.values())
+
     def prepare(
         self,
         items: Iterable[tuple[ConsolidatedBGC, Sequence[ADomainFeature]]],
@@ -1798,25 +1843,16 @@ class MasprRunner(BaseTierATool):
     ) -> None:
         """Fetch upstream's answers for every query :meth:`predict` will make over ``items``.
 
-        ``items`` are ``(bgc, domains)`` pairs as :meth:`predict` takes them. At most two driver
-        processes, each loading the model once: the first answers every gene's protein; the
-        second only the windows (or own slices) of the domains whose gene answer did not match
-        the A domains Step 2 isolated, which is what :meth:`predict` would ask next. What is
-        already answered is not sent again, so calling this twice, or per BGC, costs nothing.
+        ``items`` are ``(bgc, domains)`` pairs as :meth:`predict` takes them. One driver process,
+        which loads the model once (T194): it is asked every gene's protein and, as that protein's
+        follow-ups, the windows (or own slices) of its domains, which it asks only for a gene whose
+        answer did not match the A domains Step 2 isolated, the case in which :meth:`predict` would
+        ask for them next. What is already answered is not sent again, so calling this twice, or
+        per BGC, costs nothing (and no process when nothing is missing).
         """
-        groups = [
-            group
-            for bgc, domains in items
-            for group in self._gene_groups(bgc, domains, antismash_data)
-        ]
-        self._ensure(protein for _locus, _doms, protein in groups if protein)
-        self._ensure(
-            query
-            for _locus, doms, protein in groups
-            if self._whole_protein_rankings(doms, protein) is None
-            for _dom, query, _mode in self._retries(doms, protein)
-            if query
-        )
+        plan = self._plan(items, antismash_data)
+        if plan:
+            self._answers.update(self.driver().ask(plan, self.k))
 
     def predict(
         self,
@@ -1841,9 +1877,19 @@ class MasprRunner(BaseTierATool):
             return list(domains)
 
         self.prepare([(bgc, domains)], antismash_data)
+        groups = self._gene_groups(bgc, domains, antismash_data)
+        # What the answers call for and the driver did not ask (the safety net: the driver's test and
+        # `_whole_protein_rankings` agree, so this finds everything answered) goes in one process.
+        self._ensure(
+            query
+            for _locus_tag, doms, protein in groups
+            if self._whole_protein_rankings(doms, protein) is None
+            for _dom, query, _mode in self._retries(doms, protein)
+            if query
+        )
         calls: dict[str, tuple[list[str], str]] = {}
         notes: dict[str, str] = {}
-        for locus_tag, doms, protein in self._gene_groups(bgc, domains, antismash_data):
+        for locus_tag, doms, protein in groups:
             gene_result: QueryAnswer | None = self._query(protein) if protein else None
             whole = self._whole_protein_rankings(doms, protein)
             if whole is not None:
@@ -1959,10 +2005,11 @@ def predict_sample_with_maspr(
     could not call are listed under ``uncalled`` and left out of ``predictions``, so a later
     ensemble run can still fill them from antiSMASH or the Stachelhaus-NN matcher.
 
-    Upstream runs in at most two driver processes for the whole sample (T190: the proteins of
-    every gene, then only the windows the first answers made necessary). ``timeout_min``
-    (``--timeout-min``; default ``TOOL_TIMEOUTS_MIN["maspr"]``) is one budget for both;
-    ``on_line`` receives the driver's output lines (the run log).
+    Upstream runs in one driver process for the whole sample (T194: the proteins of every gene,
+    each with the windows the driver asks only when that protein's answer does not match the A
+    domains Step 2 isolated). ``timeout_min`` (``--timeout-min``; default
+    ``TOOL_TIMEOUTS_MIN["maspr"]``) bounds it; ``on_line`` receives the driver's output lines (the
+    run log).
     """
     in_p = Path(input_path).expanduser().resolve()
     if not in_p.is_file():
@@ -2015,7 +2062,7 @@ def predict_sample_with_maspr(
                     ],
                 )
             )
-        # Every query of the sample goes to the driver up front (at most two processes).
+        # Every query of the sample goes to the driver up front (one process).
         runner.prepare(batches, antismash_data=antismash_data)
         for bgc, a_domains in batches:
             for dom in runner.predict(bgc, a_domains, antismash_data=antismash_data):
@@ -3954,8 +4001,8 @@ class Step2StructurePredictor:
 
         try:
             if engine == "maspr":
-                # One go for the whole sample (at most two driver processes, each loading the
-                # model once): predict_bgc then finds every answer it needs already fetched.
+                # One go for the whole sample (one driver process, loading the model once):
+                # predict_bgc then finds every answer it needs already fetched.
                 maspr = self.maspr_runner()
                 maspr.time_limit = self.time_limit()
                 collinear = [
