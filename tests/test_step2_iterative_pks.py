@@ -108,8 +108,9 @@ LABEL_TABLE = [
     ("", []),
     (",", []),
     (None, []),
-    # PR-PKS (FunBGCeX's partially reducing PKS) is iterative too, but the guide names HR-PKS and NR-PKS only:
-    # it stays Tier A until the user decides (card T218)
+    # PR-PKS (FunBGCeX's partially reducing PKS) is iterative too, but the guide names HR-PKS and NR-PKS only,
+    # and the PKS-NRPS / NRPS-PKS rows above are Tier A in its section 2.2: they are intentionally left Tier A
+    # (the user will open a card on that subject)
     ("PR-PKS", []),
     # a label is a whole entry of the list, never a piece of free text
     ("HR-PKS-like", []),

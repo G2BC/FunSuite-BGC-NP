@@ -2,6 +2,8 @@
 
 **Status:** todo
 
+**Feature:** Structure viewer and Step 2 tab
+
 Phase 4 · effort S · depends on: — (T206 only moved the keys into the track's card; this card is about the overlay) · spec: —
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, and the files listed under **Files**. `AGENTS.md` (frontend accessibility, dual-theme, typography and testing rules) applies to every line of this card.

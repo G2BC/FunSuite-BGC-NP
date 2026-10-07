@@ -2,6 +2,8 @@
 
 **Status:** todo
 
+**Feature:** Structure viewer and Step 2 tab
+
 Phase 4 · effort S · depends on: T203 · spec: `docs/step_02_structure_prediction.md` §2.3
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, and the files listed under **Files**. `AGENTS.md` (frontend accessibility, dual-theme, typography and testing rules) applies to every line of this card.

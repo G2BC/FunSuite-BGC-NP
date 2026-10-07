@@ -1,0 +1,103 @@
+# Open cards by feature
+
+This file is the **feature view of the open cards**: the small cards that are still `todo`, grouped by the part of the product they touch, so one agent can take a whole feature in one go (the cards of a feature share files, test scans and measurement setups). It is not the status board. **Status lives in each task file**, in the `**Status:**` line right under the card's title; the board ([README.md](README.md)) is the history of the audit and the user's decisions. Every card listed here also carries a `**Feature:** <name>` line under its `**Status:**` line. This file is maintained by board-maintenance tasks only, never by a card branch (a finished card leaves the list when the next maintenance task removes its row, and a new follow-up card gets its `**Feature:**` line and a row here the same way).
+
+List the open cards, and one feature's cards:
+
+```bash
+grep -H -m1 '^\*\*Status:\*\*' docs/remediation/tasks/T*.md | grep todo
+grep -l '^\*\*Feature:\*\* Genomic track' docs/remediation/tasks/T*.md
+```
+
+State on 2026-10-07 (14 cards: 13 open, one in progress). Next free card id: T226. "Decision" says whether the card waits for the user (**NEEDS A USER DECISION**) or states its own fix; a card that needs a decision can still be prepared up to the decision. One card is still one branch and one commit: "take a feature" means one agent works its cards in the order given, on stacked branches.
+
+Taking features in parallel: the source files of Chemical-space scatter, Structure viewer and Step 2 tab, Figure export and Consolidated exports do not overlap, so different agents can take them at the same time. Every web card also extends `web/src/tests/frontendGuidelines.test.mjs`, so two web branches that run side by side meet in that one file (stack them or expect a textual conflict there). SVG focus ring shares `GenomicTrackCanvas.tsx` with Genomic track and `GcfNetworkGraph.tsx` with GCF network: take it after both.
+
+## Genomic track
+
+The `GenomicTrackCanvas` of the BGC page (Tracks 1 to 3, the locus tags, the popover, the keyboard and the phone).
+
+| Order | Card file | Title | Proposal | Decision |
+| :-- | :-- | :-- | :-- | :-- |
+| 1 | [T208](tasks/T208-web-track-3-tool-names-take-two-fifths-of-a-phone-canvas.md) (M) | Track 3's tool names keep 94 of the 244 units of a 320 px canvas | Below a canvas width chosen with the render (about 376 units), draw each tool name on its own line above its row and start the data area at the canvas's left edge. | Stated fix |
+| 2 | [T209](tasks/T209-web-track-cannot-be-panned-by-touch.md) (S) | The track pans by mouse only, so a phone cannot drag or pinch it | Replace the mouse handlers with Pointer Events and `touch-action: pan-y`, so a horizontal drag pans and two pointers zoom about their midpoint, the mouse unchanged. | Stated fix (unverified on a real touch device) |
+| 3 | [T221](tasks/T221-web-forced-locus-tag-squeezed-to-a-smear-is-left-out.md) (XS) | A selected gene's locus tag with 8 to 20 px of room is squeezed to a smear | Hold a selected gene's squeezed tag to the same 20 px of room as an unselected one (the author's option B; A leaves T207's rule, C is a half-width rule). | **NEEDS A USER DECISION** (A, B or C) |
+| 4 | [T220](tasks/T220-web-named-gene-popover-and-accessible-name-carry-the-locus-tag.md) (XS) | A named gene's popover and accessible name omit its locus tag | Add the locus tag after the name in the accessible name and as a `Locus tag:` row of the popover for a gene whose name is not its tag. | **NEEDS A USER DECISION** (the card is a proposal: "the user decides") |
+
+- **Shared files:** `web/src/components/visualizer/GenomicTrackCanvas.tsx` (T208, T209, T220), `web/src/utils/trackLayout.ts` and `web/src/tests/trackLayout.test.mjs` (T208, T209, T221), `web/src/tests/frontendGuidelines.test.mjs` (all four; T220 and T221 must update the T207 scan that pins the current name, title and floors).
+- **Order:** T208 first, because it changes how wide a gene arrow is on a phone, and the 390 and 320 px numbers of T220 and T221 (which genes have room for a tag) are measured on the final layout; T209 second (same canvas, same viewports); T221 and T220 when the user has answered.
+- **Batch:** one session for T208 + T209 (both are how the canvas serves a phone: the same files and the same CDP harness at 390 and 320 px, touch emulation for T209), then T221 + T220 together once the user has answered both (the same arrow-tag and popover area, one answer round).
+
+## Chemical-space scatter
+
+The Discovery page's `ChemicalSpaceScatter` (the molecular-weight and QED figure).
+
+| Order | Card file | Title | Proposal | Decision |
+| :-- | :-- | :-- | :-- | :-- |
+| 1 | [T210](tasks/T210-web-scatter-hover-popover-is-placed-from-drawing-units.md) (S) | The hover popover is placed from drawing units, away from its point | Compute the popover's `left` / `top` in the card's px from the SVG's offset, centre it on the point, clamp it to the card (flip it below when there is no room) and show it for the keyboard focus too, or say why not. | Stated fix |
+| 2 | [T211](tasks/T211-web-scatter-axis-ticks-stop-at-800-and-a-point-on-an-axis-covers-a-label.md) (S) | MW ticks stop at 800 Da and a point on an axis covers a tick label | Draw the x ticks every 200 Da to the axis' end (thinned when they touch) and decide how a point near an axis stays clear of the labels (pad the domain, more margin, or keep it as a note). | Stated fix for the ticks; item 2 has three options left to the implementer (a padded domain changes what the axis states: ask the user if it is chosen) |
+
+- **Shared files:** `web/src/components/discovery/ChemicalSpaceScatter.tsx`, `web/src/utils/scatterLayout.ts`, `web/src/tests/scatterLayout.test.mjs`, `web/src/tests/frontendGuidelines.test.mjs`.
+- **Order:** T210 then T211 (T211's option of padding the domain moves the points, so measure T210's popover again after it).
+- **Batch:** both in one go: the same files and one measurement setup (the demo, the 40-point variant and the three-point variant at 1280, 1024, 768, 390 and 320 px, light and dark).
+
+## Structure viewer and Step 2 tab
+
+The Step 2 tab of the BGC page: `ChemicalStructureViewer`, `AssemblyRibbon`, `CatalyticDomainTable`, `RippPrecursorViewer`.
+
+| Order | Card file | Title | Proposal | Decision |
+| :-- | :-- | :-- | :-- | :-- |
+| 1 | [T213](tasks/T213-web-tier-a-step2-tab-states-constants-where-the-record-holds-the-value.md) (S) | A Tier A cluster's Step 2 tab states constants where its record holds the value | Word the RiPP viewer's "not found", the ribbon's Release and Initiation caps and the domain table's header and line from the record (`ripp_hunter_method`, `termination_domain_present`, each row's `tool`). | Stated fix |
+| 2 | [T214](tasks/T214-web-structure-viewer-status-badge-and-subtitle-cannot-break-a-long-recorded-token.md) (S) | The status badge and subtitle cannot break a long recorded token | Give the badge and the subtitle `[overflow-wrap:anywhere]` and extend T205's wrap scan to `ChemicalStructureViewer.tsx` and the other components of the tab. | Stated fix |
+| 3 | [T219](tasks/T219-web-fullscreen-structure-viewer-is-not-modal-so-tab-reaches-the-covered-page.md) (S) | The Fullscreen structure viewer is not modal: Tab reaches the page it covers | Make the Fullscreen state a modal layer: `role="dialog"` with `aria-modal`, focus moves in and returns, Tab stays inside (or the page is `inert`), Escape closes. | Stated fix |
+
+- **Shared files:** `web/src/components/structure/ChemicalStructureViewer.tsx` (T214, T219), `AssemblyRibbon.tsx` and `CatalyticDomainTable.tsx` (T213, and T214's scan fixes what it finds there), `web/src/tests/frontendGuidelines.test.mjs` (all three). T213 also touches `RippPrecursorViewer.tsx`, `utils/step2Record.ts`, `pages/VisualizerPage.tsx` and `docs/step_02_structure_prediction.md` §2.3; T219 also `README.md` (the T180 note on the fullscreen panel) and `.claude/rules/frontend.md`.
+- **Order:** T213, T214, T219. T214's scan runs over the components T213 changes, and T219 edits the file T214 edits.
+- **Batch:** T213 + T214 in one session (the same tab, the same copy of the demo plus a verification-only variant sample at 320, 360, 390, 768 and 1280 px); T219 right after them in the same session if the time allows, otherwise on its own (a keyboard probe on BGC_003, not a layout one).
+
+## SVG focus ring
+
+The three-stroke `SvgFocusRing` that every SVG figure draws for a keyboard-focused shape.
+
+| Order | Card file | Title | Proposal | Decision |
+| :-- | :-- | :-- | :-- | :-- |
+| 1 | [T222](tasks/T222-web-svg-focus-ring-11-rays-still-under-3-to-1-over-text-and-dashed-edges.md) (S) | 11 of 43,856 rays of the focus ring still read under 3:1 | Choose between accepting them and measuring the ring by its whole perimeter, keeping the Track title and the network's id labels out from under the ring, or a fourth stroke. | **NEEDS A USER DECISION** (a, b or c) |
+
+- **Shared files:** `web/src/components/common/SvgFocusRing.tsx`, `web/src/utils/selectedStroke.ts`, `web/src/components/visualizer/GenomicTrackCanvas.tsx` (the title text) and `web/src/components/network/GcfNetworkGraph.tsx` (the dashed edges and id labels), `web/src/tests/frontendGuidelines.test.mjs`.
+- **Order:** after the user's answer and after T225 has landed (it edits `GcfNetworkGraph.tsx`); with option (b) also not beside the Genomic track cards.
+- **Batch:** none; it is one card. The measurement scripts of T200 may have been wiped, so budget the capture pair (ring on and ring off, a ray every 0.25 px, both pixel ratios) as part of the card.
+
+## Figure export
+
+`ExportButton` and `utils/exportUtils.ts` (the SVG and PNG of the Track, the scatter and the network).
+
+| Order | Card file | Title | Proposal | Decision |
+| :-- | :-- | :-- | :-- | :-- |
+| 1 | [T223](tasks/T223-web-exported-svg-carries-the-pages-interactive-scaffolding.md) (S) | The exported SVG carries the page's hit circles, tab stops and button roles | Strip `tabindex`, `role="button"`, `aria-expanded` / `aria-controls`, the interaction classes and fully transparent hit shapes from the export clone, once in the exporter; keep the `<title>` and `aria-label` texts. | Stated fix |
+| 2 | [T224](tasks/T224-web-png-export-of-one-sheet-has-two-variants-in-its-header-band.md) (S) | The PNG of one sheet has two variants in its header band | Reproduce the two variants across fresh Chrome processes, find the cause (font fallback, text rendering of an SVG image, decode timing) and fix it in the sheet's markup, or record that the page cannot control it. | Stated investigation; it may end as "cannot be controlled from the page" (the card allows it); no user decision |
+
+- **Shared files:** `web/src/utils/exportUtils.ts` (both), `web/src/utils/exportSheet.ts` (T223 if a pure rule can be written), `web/src/tests/exportSheet.test.mjs` (both), `web/src/tests/frontendGuidelines.test.mjs` (T223).
+- **Order:** T223 then T224, so T224 measures the PNG of the final SVG.
+- **Batch:** both in one session: one file, and one render setup (Export on the Track, the scatter and the network of a copy of the demo results).
+
+## Consolidated exports
+
+The files `funsuite consolidate` writes (`fungi_bgc_consolidated.json`, `.tsv`, `.gff3`, `.gbk`).
+
+| Order | Card file | Title | Proposal | Decision |
+| :-- | :-- | :-- | :-- | :-- |
+| 1 | [T217](tasks/T217-genbank-export-reads-back-a-long-unbroken-qualifier-value-with-a-blank.md) (S) | A long unbroken GenBank qualifier value reads back with a blank | Either (a) a small `GenBankWriter` subclass that writes an unbroken value on one over-long line, or (b) keep Biopython's wrap and state in the dictionary that such a value reads back with a blank; tests pin IDs of 20, 41 and 120 characters. | **NEEDS A USER DECISION** (a or b: "the user decides if (a) is wanted") |
+
+- **Shared files:** `src/funsuite_bgc_np/consolidation/genome_io.py`, `tests/test_consolidation.py`, `docs/data_dictionary.md` §4.C and §11.
+- **Noted, no card:** the GFF3 writer (`ConsolidationEngine._export_gff3` in `consolidation/etl.py`) never percent-escaped its older attributes (`tools=a,b`, `function=...`, and with them `organism=`, `strain=`, the ids and the comma-joined lists of a gene): only the five captain attributes of T195 go through `gff3_attribute_value`. A `;`, `=`, `&`, `,` or `%` inside one of those older values would be read as GFF3 syntax by a strict reader. UNMEASURED here: no demo report was checked for such a character. If the user opens a card for it, it belongs in this feature and should be taken with T217 (the GFF3 tests are in `tests/test_consolidation.py`, beside T217's).
+- **Batch:** T217 alone for now (it waits for the user); add the GFF3 card to it if one is opened.
+
+## GCF network
+
+The GCF network page (`GcfNetworkGraph`, its details drawer).
+
+| Order | Card file | Title | Proposal | Decision |
+| :-- | :-- | :-- | :-- | :-- |
+| (running) | [T225](tasks/T225-web-gcf-drawer-left-open-can-still-hide-a-keyboard-focused-node.md) (S) | In progress: the open details drawer can hide a keyboard-focused node | Being executed now by a separate code card; its file is not edited here and the row is removed by the next maintenance task once its `**Status:**` leaves `todo`. | In progress |
+
+- **Shared files:** `web/src/components/network/GcfNetworkGraph.tsx` (also T222), `web/src/utils/graphNavigation.ts`, `web/src/tests/frontendGuidelines.test.mjs`.

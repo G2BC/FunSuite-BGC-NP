@@ -2,6 +2,8 @@
 
 **Status:** todo
 
+**Feature:** Consolidated exports
+
 Phase 5 · effort S · depends on: T195 · spec: —
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, and the files listed under **Files**. `AGENTS.md` and `CLAUDE.md` ("Data contract & coordinates") apply to every line of this card.
