@@ -86,14 +86,16 @@ interface GeneArrowProps {
   trackY: number;
   isSelected: boolean;
   isHovered: boolean;
-  /** CSS px per drawing unit of the figure (`useSvgPxPerUnit`): where the ring of a selected gene goes, outside its outline. */
-  pxPerUnit: number;
   /** Roving tabindex: 0 on the one gene that is the tab stop, -1 on the others. */
   tabIndex: 0 | -1;
   onSelect: (gene: GeneFeature) => void;
   onHover: (gene: GeneFeature | null) => void;
-  /** Keyboard focus: shows the same popover a hover shows. */
+  /** Keyboard focus: shows the same popover a hover shows, and the gene's ring (a layer after every arrow, T186). */
   onFocusGene: (gene: GeneFeature, element: SVGGElement) => void;
+  /** The focus left the gene: its popover and its ring go. */
+  onBlurGene: (gene: GeneFeature) => void;
+  /** A key pressed on the gene: Chrome turns `:focus-visible` on at the first key after a mouse focus, and the ring follows (T186). */
+  onKeyGene: (gene: GeneFeature, element: SVGGElement) => void;
   /** Left / Right / Home / End move the focus along the cluster instead of switching BGC. */
   onNavigate: (gene: GeneFeature, key: string) => void;
   registerRef: (locusTag: string, element: SVGGElement | null) => void;
@@ -151,19 +153,22 @@ const ZOOM_MIN_SPAN_BP = 1500;
 // to one end of its marker, when the centred one would cover the label of a neighbour).
 const CAPTAIN_LABEL_EDGE_KEEP = 60;
 
+// The arrow a gene is drawn as on Track 1: its path and its corner points. The arrow itself and the ring of a focused gene
+// (`GeneFocusRing`) are drawn from this one shape.
+const geneArrowAt = (gene: GeneFeature, bpToX: (bp: number) => number, trackY: number) => {
+  const gx1 = bpToX(gene.start);
+  const gx2 = bpToX(gene.end);
+  const xLeft = Math.min(gx1, gx2);
+  const xRight = Math.max(gx1, gx2);
+  const arrowHeight = GENE_ARROW_HEIGHT;
+  const y = trackY - arrowHeight / 2;
+  // T165: an arrow in the gene's own direction; a gene whose report records no strand is a plain box.
+  return geneArrowShape(xLeft, xRight, y, arrowHeight, gene.strand);
+};
+
 const GeneArrow: React.FC<GeneArrowProps> = React.memo(
-  ({ gene, bpToX, trackY, isSelected, isHovered, pxPerUnit, tabIndex, onSelect, onHover, onFocusGene, onNavigate, registerRef }) => {
-    const gx1 = bpToX(gene.start);
-    const gx2 = bpToX(gene.end);
-    const xLeft = Math.min(gx1, gx2);
-    const xRight = Math.max(gx1, gx2);
-    const arrowHeight = GENE_ARROW_HEIGHT;
-    const y = trackY - arrowHeight / 2;
-    // T165: an arrow in the gene's own direction; a gene whose report records no strand is a plain box.
-    const { path: pathData, points } = geneArrowShape(xLeft, xRight, y, arrowHeight, gene.strand);
-    // The ring of a focused SELECTED gene is the arrow pushed outwards, not the arrow's own edge, where the selected outline
-    // is (T181): the offset is in CSS px (the outline's width is), so it is divided by the figure's scale.
-    const ringPath = isSelected ? outsetPolygonPath(points, ringOffsetPx(SELECTED_GENE_STROKE_PX) / pxPerUnit) : pathData;
+  ({ gene, bpToX, trackY, isSelected, isHovered, tabIndex, onSelect, onHover, onFocusGene, onBlurGene, onKeyGene, onNavigate, registerRef }) => {
+    const { path: pathData } = geneArrowAt(gene, bpToX, trackY);
 
     const roleCol = getGeneRoleColor(gene);
 
@@ -182,6 +187,7 @@ const GeneArrow: React.FC<GeneArrowProps> = React.memo(
           onSelect(gene);
         }}
         onKeyDown={(e) => {
+          onKeyGene(gene, e.currentTarget);
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
             e.stopPropagation();
@@ -195,8 +201,8 @@ const GeneArrow: React.FC<GeneArrowProps> = React.memo(
         onMouseEnter={() => onHover(gene)}
         onMouseLeave={() => onHover(null)}
         onFocus={(e) => onFocusGene(gene, e.currentTarget)}
-        onBlur={() => onHover(null)}
-        className="group cursor-pointer svg-own-focus-ring"
+        onBlur={() => onBlurGene(gene)}
+        className="cursor-pointer svg-own-focus-ring"
       >
         {/* The selected gene's outline is a neutral pair (T174): slate-900 on the white canvas (17.9:1), white on the
             dark one (19.9:1 on #06090e). It was a slate-900 hex attribute, which has no `dark:` pair and read 1.12:1
@@ -207,7 +213,8 @@ const GeneArrow: React.FC<GeneArrowProps> = React.memo(
             it was 0.9 px wide at 390 px, and at a device pixel ratio of 1 the selected gene could not be told from its
             neighbours) and it is painted UNDER the opaque fill (`paintOrder="stroke"`), so what shows is a band of half the
             stroke width outside the arrow and the arrow keeps all of its height (8 px at 390 px, where a stroke centred on
-            the edge left about 4 px of role colour). The focus ring is drawn outside that band (`ringPath`). */}
+            the edge left about 4 px of role colour). The focus ring is not in this group: a ring inside it was painted over by
+            every gene drawn after it, so it is a layer after the last arrow (`GeneFocusRing`, T186), outside that band. */}
         <path
           d={pathData}
           fill={roleCol.bg}
@@ -218,12 +225,35 @@ const GeneArrow: React.FC<GeneArrowProps> = React.memo(
           className={`transition-all duration-150 hover:brightness-110${isSelected ? ' stroke-slate-900 dark:stroke-white' : ''}`}
           filter={isSelected || isHovered ? 'drop-shadow(0 0 6px rgba(6,182,212,0.5))' : 'none'}
         />
-        <SvgFocusRing d={ringPath} />
       </g>
     );
   }
 );
 GeneArrow.displayName = 'GeneArrow';
+
+interface GeneFocusRingProps {
+  gene: GeneFeature;
+  bpToX: (bp: number) => number;
+  trackY: number;
+  isSelected: boolean;
+  /** CSS px per drawing unit of the figure (`useSvgPxPerUnit`): where the ring of a selected gene goes, outside its outline. */
+  pxPerUnit: number;
+}
+
+/**
+ * The keyboard focus ring of the gene that has it (T186), drawn in a layer after every arrow. Inside the gene's own `<g>` it was
+ * painted over by each gene that comes later in `bgc.genes`: a neighbour that abuts the focused gene took the side of the ring it
+ * touches (WCAG 2.2 SC 2.4.7), and the ring of the selected gene, which reaches 8.25 px (T181), lost more. The scatter's ring went to
+ * a layer of its own in T173 for the same reason. The path is computed from the gene at every render, so the ring follows the arrow
+ * through a pan or a zoom.
+ */
+const GeneFocusRing: React.FC<GeneFocusRingProps> = ({ gene, bpToX, trackY, isSelected, pxPerUnit }) => {
+  const { path: pathData, points } = geneArrowAt(gene, bpToX, trackY);
+  // The ring of a focused SELECTED gene is the arrow pushed outwards, not the arrow's own edge, where the selected outline
+  // is (T181): the offset is in CSS px (the outline's width is), so it is divided by the figure's scale.
+  const ringPath = isSelected ? outsetPolygonPath(points, ringOffsetPx(SELECTED_GENE_STROKE_PX) / pxPerUnit) : pathData;
+  return <SvgFocusRing visible d={ringPath} />;
+};
 
 interface RulerTrackProps {
   /** The ticks and where their labels go (utils/trackLayout `layoutRuler`): no label overlaps another or leaves the canvas. */
@@ -673,6 +703,9 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
 
   // Hover state
   const [hoveredGene, setHoveredGene] = useState<GeneFeature | null>(null);
+  // The gene whose keyboard focus ring is drawn (T186): set by a keyboard focus only, cleared by the blur. The ring is a layer of its
+  // own after every arrow (`GeneFocusRing`), so a neighbour drawn later cannot cover it.
+  const [focusRingTag, setFocusRingTag] = useState<string | null>(null);
   const [mousePos, setMousePos] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
 
   // Keyboard access to the gene arrows (T125): a roving tabindex (the selected gene, else the first,
@@ -704,8 +737,9 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
   // A focused gene shows the popover a hovered one shows, placed under the gene instead of the pointer.
   const placePopover = useCallback((element: SVGGElement, centreClientX?: number) => {
     const box = canvasBoxRef.current?.getBoundingClientRect();
-    // The popover goes under the ARROW: the `<g>` also holds the focus ring, which is hidden but has a box, and which is bigger for the
-    // selected gene (T181: the popover of a selected, focused gene sat 5.75 px lower and 0.65 px to the left of where it always was).
+    // The popover goes under the ARROW, the `<g>`'s one path. Until T186 the `<g>` also held the focus ring, hidden but with a box, bigger
+    // for the selected gene (T181: the popover of a selected, focused gene sat 5.75 px lower and 0.65 px to the left of where it always
+    // was); the ring is a layer of its own now, and the arrow is still what the popover is placed from.
     const rect = (element.querySelector('path') ?? element).getBoundingClientRect();
     if (box) setMousePos({ x: (centreClientX ?? rect.left + rect.width / 2) - box.left, y: rect.bottom - box.top });
   }, []);
@@ -733,6 +767,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
   const handleGeneFocus = useCallback(
     (gene: GeneFeature, element: SVGGElement) => {
       setHoveredGene(gene);
+      setFocusRingTag(element.matches(':focus-visible') ? gene.locus_tag : null);
       const view = viewportRef.current;
       const next = element.matches(':focus-visible') ? revealGeneInCanvas(view, gene, canvasWidth, revealRoomFor(gene)) : null;
       if (next) {
@@ -744,6 +779,17 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
     },
     [canvasWidth, placePopover, revealRoomFor]
   );
+  // The hover and the ring of a gene that lost the focus go with it. The ring is cleared only when it is that gene's: the blur of one
+  // gene and the focus of the next are two events, and a late blur must not take the ring the next gene has just been given.
+  const handleGeneBlur = useCallback((gene: GeneFeature) => {
+    setHoveredGene(null);
+    setFocusRingTag((tag) => (tag === gene.locus_tag ? null : tag));
+  }, []);
+  // A key on a focused gene: a gene focused with the mouse has no ring, and Chrome turns `:focus-visible` on at the first key pressed
+  // on it (at the keydown itself), so the ring appears then, as the CSS ring did before it moved to its layer (T186).
+  const handleGeneKey = useCallback((gene: GeneFeature, element: SVGGElement) => {
+    if (element.matches(':focus-visible')) setFocusRingTag(gene.locus_tag);
+  }, []);
   // The gene that holds the keyboard focus, when one does (T185): a gene arrow of this track that matches :focus-visible, which a
   // click on it does not (the same test as the focus handler's: a mouse never moves the view, and a gene it focused draws no ring).
   const keyboardFocusedGene = useCallback((): { element: SVGGElement; gene: GeneFeature } | null => {
@@ -757,6 +803,10 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
   useEffect(() => {
     setViewport({ start: standardStart, end: standardEnd });
   }, [bgc.consolidated_id, standardStart, standardEnd]);
+  // The gene that had the focus is not in the next BGC's track: a ring kept for it would be drawn on a gene that has no focus.
+  useEffect(() => {
+    setFocusRingTag(null);
+  }, [bgc.consolidated_id]);
 
   const viewSpan = Math.max(1, viewport.end - viewport.start);
 
@@ -886,6 +936,9 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
   const toolBarHeight = 16;
   const toolRowHeight = 24;
   const totalSvgHeight = toolTrackStartY + uniqueTools.length * toolRowHeight + 45;
+
+  // The gene whose ring is drawn after the arrows (T186): found at every render, so the ring follows its arrow through a pan or a zoom.
+  const ringGene = focusRingTag ? bgc.genes.find((gene) => gene.locus_tag === focusRingTag) : undefined;
 
   // Where a locus tag may be drawn: inside the canvas, with its margin (T178)
   const tagArea = { minX: CANVAS_TEXT_MARGIN, maxX: canvasWidth - CANVAS_TEXT_MARGIN };
@@ -1126,15 +1179,27 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
                 trackY={consensusTrackY}
                 isSelected={selectedGene?.locus_tag === gene.locus_tag}
                 isHovered={hoveredGene?.locus_tag === gene.locus_tag}
-                pxPerUnit={pxPerUnit}
                 tabIndex={gene.locus_tag === tabStopTag ? 0 : -1}
                 onSelect={onSelectGene}
                 onHover={setHoveredGene}
                 onFocusGene={handleGeneFocus}
+                onBlurGene={handleGeneBlur}
+                onKeyGene={handleGeneKey}
                 onNavigate={handleGeneNavigate}
                 registerRef={registerGeneRef}
               />
             ))}
+            {/* The keyboard focus ring of a gene, after the last arrow so no neighbour covers it, and inside the canvas's clip group
+                like the arrows (T186). */}
+            {ringGene && (
+              <GeneFocusRing
+                gene={ringGene}
+                bpToX={bpToX}
+                trackY={consensusTrackY}
+                isSelected={selectedGene?.locus_tag === ringGene.locus_tag}
+                pxPerUnit={pxPerUnit}
+              />
+            )}
           </g>
 
           {/* Track 1 Locus Tag Labels - Guaranteed Always in the Front (Occulted for Unknown genes), fitted inside respective genes */}

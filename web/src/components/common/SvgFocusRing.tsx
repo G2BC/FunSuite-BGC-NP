@@ -10,7 +10,8 @@ interface SvgFocusRingProps {
   d?: string;
   /**
    * Always drawn, for a ring that sits in a layer of its own after every shape (a scatter's focused point is covered
-   * by a point drawn later: T173). The default ring lives inside the focusable `<g>` and reads its `:focus-visible`.
+   * by a point drawn later: T173; so is a track gene's by the genes after it: T186). The default ring lives inside the
+   * focusable `<g>` and reads its `:focus-visible`, so it is for a shape no neighbour can paint over.
    */
   visible?: boolean;
 }
