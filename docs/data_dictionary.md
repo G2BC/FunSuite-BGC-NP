@@ -219,7 +219,7 @@ The BGC's mobilome context. FunSuite runs starfish on one genome per sample (T30
 
 | Field | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
-| `nearest_captain` | `CaptainProximity \| null` | No | Nearest starfish candidate captain on the BGC's own contig that lies within `metadata.captain_max_distance_bp` (§4.A). `null` when starfish did not run, found no captain on that contig, or none lies within the threshold (the report's `starfish_captains` still lists them all). |
+| `nearest_captain` | `CaptainProximity \| null` | No | Nearest starfish candidate captain on the BGC's own contig that lies within `metadata.captain_max_distance_bp` (§4.A). `null` when starfish did not run, found no captain on that contig, or none lies within the threshold (the report's `starfish_captains` still lists them all). The TSV, GFF3 and GenBank exports carry its recorded facts (§4.C). |
 
 `MobilomeContext` in `web/src/types/bgc.ts` declares exactly these fields. T78 removed the TypeScript-only `captain_family`, `tsd_sequence`, `hgt_confidence` and `cargo_genes`, which no producer emitted; the family of the nearest captain is `nearest_captain.captain_family`.
 
@@ -269,6 +269,23 @@ One candidate Starship captain, as T31's parser reads it from the single-genome 
 | `boundaries` | `null` | Yes | **Always `null`**: a single-genome run delimits no element. |
 | `boundary_method` | `string` | Yes | Always `not_computed`. |
 | `scope` | `string` | Yes | Always `single-genome`. |
+
+### C. Captain Facts in the Exports: `fungi_bgc_consolidated.tsv`, `.gff3` and `.gbk` (T195)
+
+The user decided on 2026-10-07 that the three flat exports carry what a BGC's `mobilome.nearest_captain` records, so a BGC can be sorted and filtered ("a captain within the threshold, oriented like the first gene") in a spreadsheet, in R or in a genome browser without parsing the JSON. The names are the same in all three: the TSV column, the attribute of the BGC's `gene_cluster` line in the GFF3, and the qualifier of the BGC's `region` feature in the GenBank. The values are what `CaptainProximity` holds, as text, and nothing more: no export computes, rounds or infers one. They come from the FunSuite heuristic `funsuite-heuristic:captain-proximity`: a distance and an orientation, never a Starship link and never "Starship-linked" (§4).
+
+| Name | Value | Empty (TSV) or absent (GFF3, GenBank) when |
+| :--- | :--- | :--- |
+| `nearest_captain` | `CaptainProximity.gene_id` | the BGC has no captain within `metadata.captain_max_distance_bp` (the default 1000 bp leaves none on the demo genome) |
+| `captain_distance_bp` | `distance_bp` as an integer; `0` is a real overlap, never a placeholder | no captain |
+| `captain_side` | `bgc_side`: `overlaps`, `3prime` or `5prime` | no captain |
+| `captain_strand_relation` | `strand_relation`: `same`, `opposite` or `undetermined` | no captain, or a record written before T192 (`captain_strand` is `null`: its default `undetermined` is not a recorded orientation, as in the web) |
+| `captain_first_gene` | `first_gene_id`, the locus tag of the BGC's first gene as that captain meets it | no captain, or no first gene (the BGC has no gene record, or none but the captain's own) |
+
+- **TSV.** The five columns are appended AFTER the original 17 (`consolidated_id` ... `funbgcs_similar_bgc`), as columns 18 to 22 in the order of the table, so a reader that takes columns by position does not shift (the 17 are byte-identical to the ones written before T195, which is the check made on the demo samples). A BGC without a captain has empty cells, not `0`, `None` or `NA` (the older columns write `None` for a missing text; these do not). The threshold is not a column: it is `metadata.captain_max_distance_bp` of the JSON.
+- **GFF3.** The attributes are appended to the `gene_cluster` line after `funbgcs_similar_bgc`, as `key=value` pairs, only for a BGC that has a captain. A captain is not an element (T127), so there is no new feature line. The values are percent-escaped as the GFF3 specification asks (`gff3_attribute_value` in `consolidation/etl.py`: the tab, newline, carriage return and other control characters, `%`, `;`, `=`, `&` and `,`); a captain ID such as `AFUA_6G09300` or `tyr1` is written as it is. The attributes written before T195 are not escaped, and the way they are written is unchanged.
+- **GenBank.** The qualifiers are written on the `region` feature (after `gcf_id`), as quoted text (`/captain_distance_bp="56506"`), only for a BGC that has a captain; no feature is added. `captain_strand_relation` has 23 characters, past the 20 that the INSDC Feature Table Definition allows a qualifier name (the other four have 12 to 19). Biopython writes it and reads it back unchanged, and antiSMASH's own region files carry names of 24 and 25 characters (`candidate_cluster_number`, `candidate_cluster_numbers`, as in `tests/fixtures/antismash`), so the one name was kept in all three exports rather than renamed for the GenBank alone. The file is not an INSDC submission: its `region` and `cand_cluster` features follow antiSMASH's convention and are not INSDC feature keys either. Biopython wraps a qualifier value of more than about 38 unbroken characters and a reader joins the lines with a blank: a captain ID that long would read back with a trailing blank (the same happens to `/standard_name` of a scaffold with a long name; none of the IDs seen here is that long: `AFUA_6G09300`, `tyr1`).
+- **Older reports.** The exports are written by `funsuite consolidate` (and by `mine`, the Snakemake rule and the web job), from the report it has just built; the files of a report written before T195 do not have the columns until the sample is consolidated again. A report written before T192 has no orientation, so its exports leave `captain_strand_relation` and `captain_first_gene` empty (absent) and say nothing of the strands.
 
 ---
 
@@ -698,6 +715,8 @@ Notes on two deliberate choices:
 ## 11. GenBank Exports: `fungi_bgc_consolidated.gbk` and `clusters/*.gbk`
 
 Both files are written by `consolidation/genome_io.py`. Coordinates follow the INSDC convention on disk (1-based inclusive, `complement(join(...))` for multi-exon minus-strand CDS); the JSON/TSV/GFF3 contract above is unchanged.
+
+**Captain facts on the `region` feature (T195).** The `region` feature of a BGC with a nearest candidate captain also carries `/nearest_captain`, `/captain_distance_bp`, `/captain_side`, `/captain_strand_relation` and `/captain_first_gene` (§4.C). `clusters/*.gbk` carry none.
 
 **`/translation` provenance.** A CDS carries a `/translation` only when (a) the assembly annotation declared one (kept verbatim), or (b) it was derived from the scaffold sequence exactly as `Bio.SeqFeature.translate` does: exons in transcript order, `/codon_start` applied (GFF3 phase + 1; FASTA+GFF3 synthesis writes it on every CDS) and `/transl_table` honoured. Translations are never invented. When no protein can be derived (undefined or all-`N` sequence, fewer than one codon after the phase offset, an internal stop codon, or a CDS with a part on neither strand) the CDS keeps its coordinates but gets `/pseudo` and `/note="translation unavailable: <reason>"` instead. A part on neither strand is a GFF3 `.` or `?`, or a rebuilt gene whose consolidated `strand` is `0` (T176): `SeqFeature.extract` would read it forward, so it is refused with `strand unknown`, while a CDS whose parts lie on both strands is still read part by part, each on its own strand. A GenBank feature table has no symbol for "strand unknown", so the location of such a CDS in a file written from a FASTA+GFF3 assembly reads like a forward one; the `/pseudo` and the note are what say otherwise.
 

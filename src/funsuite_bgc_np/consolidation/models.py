@@ -187,6 +187,43 @@ class CaptainProximity(BaseModel):
     method: MethodLabel
 
 
+#: The facts about a BGC's nearest candidate captain that the consolidated TSV, GFF3 and GenBank exports
+#: carry (T195), under one name in all three: the TSV columns (appended after the original 17, in this
+#: order), the attributes of the GFF3 ``gene_cluster`` line and the qualifiers of the GenBank ``region``
+#: feature. Data dictionary §4.C.
+CAPTAIN_EXPORT_FIELDS = (
+    "nearest_captain",
+    "captain_distance_bp",
+    "captain_side",
+    "captain_strand_relation",
+    "captain_first_gene",
+)
+
+
+def captain_export_facts(proximity: CaptainProximity | None) -> dict[str, str]:
+    """What a BGC's ``mobilome.nearest_captain`` says, as the export values of ``CAPTAIN_EXPORT_FIELDS``.
+
+    Exactly the recorded values, as text, and only the ones the record holds: no captain within the
+    report's ``captain_max_distance_bp`` gives ``{}``, so no export shows a ``0`` or a placeholder for a
+    captain that is not there. ``captain_strand_relation`` is left out of a record written before T192
+    (``captain_strand`` is ``None`` only there: the default ``undetermined`` of such a record is not a
+    recorded orientation, and the web words it "not recorded" too), and ``captain_first_gene`` when the
+    record names no first gene (the BGC has no gene record, or no gene but the captain's own).
+    """
+    if proximity is None:
+        return {}
+    facts = {
+        "nearest_captain": proximity.gene_id,
+        "captain_distance_bp": str(proximity.distance_bp),
+        "captain_side": proximity.bgc_side,
+    }
+    if proximity.captain_strand is not None:
+        facts["captain_strand_relation"] = proximity.strand_relation
+    if proximity.first_gene_id is not None:
+        facts["captain_first_gene"] = proximity.first_gene_id
+    return facts
+
+
 class MobilomeContext(BaseModel):
     """Mobilome context of a BGC: ``nearest_captain`` and nothing else.
 
