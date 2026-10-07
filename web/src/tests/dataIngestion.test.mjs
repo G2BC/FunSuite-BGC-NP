@@ -910,6 +910,41 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.match(dictionary, /\| `structure_completeness` \| `string` \| `complete` or `partial`/);
   });
 
+  // T204: the evidence of a cluster the gate bypassed on a tool's raw class is a list in the free-form `metadata` of the Step 2
+  // record (no Pydantic field of TierAStructurePrediction), so it is checked against the model that builds each entry
+  // (`IterativePksEvidence`, models.py), the interface bgc.ts types it with, the dictionary section that documents it, and the
+  // keys the gate writes and the web helper reads.
+  it('should type and document the iterative-PKS evidence of a Bypassed Step 2 record (T204)', () => {
+    const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+    const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+    const producer = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'step2_structure_predictor.py'), 'utf-8');
+    const helper = fs.readFileSync(path.join(webDir, 'src', 'utils', 'bypassReason.ts'), 'utf-8');
+
+    const fields = pydanticFields(models, 'IterativePksEvidence');
+    assert.deepStrictEqual(fields, ['tool_name', 'original_id', 'raw_class', 'iterative_pks_classes']);
+    assert.deepStrictEqual([...tsInterfaceFields(types, 'IterativePksEvidence')].sort(), [...fields].sort(), 'bgc.ts IterativePksEvidence must declare exactly the models.py fields');
+    const section = dictionarySection(dictionary, 'IterativePksEvidence');
+    for (const field of fields) assert.ok(section.includes(`| \`${field}\` |`), `data dictionary IterativePksEvidence must document ${field}`);
+    assert.match(types, /\n {2}iterative_pks_classes: string\[\];/);
+
+    // The keys of the Bypassed record's metadata: written by the gate, documented on the record, read by the helper.
+    const metadataOf = producer.match(/def bypass_metadata\(cls, bgc: ConsolidatedBGC\) -> dict\[str, Any\]:([\s\S]*?)\n\n\n/)?.[1] ?? '';
+    const record = dictionarySection(dictionary, 'TierAStructurePrediction');
+    for (const key of ['reason', 'gate_rule', 'iterative_pks_evidence']) {
+      assert.ok(metadataOf.includes(`"${key}"`), `the gate must write metadata.${key}`);
+      assert.ok(record.includes(`\`${key}\``), `the TierAStructurePrediction section must document metadata.${key}`);
+    }
+    assert.ok(helper.includes('prediction?.metadata?.iterative_pks_evidence'), 'utils/bypassReason.ts must read metadata.iterative_pks_evidence');
+    for (const field of fields) assert.ok(helper.includes(field), `utils/bypassReason.ts must read ${field}`);
+    // The entry is built from the model, so a field added to the model reaches the record.
+    assert.ok(metadataOf.includes('[entry.model_dump() for entry in evidence]'));
+    // FunSuite's reading of the label is declared as such.
+    assert.match(producer, /ITERATIVE_PKS_RULE = heuristic_method\("iterative-pks-raw-class"\)/);
+    assert.match(section, /funsuite-heuristic:iterative-pks-raw-class/);
+    assert.match(section, /Reading an older report/);
+  });
+
   // T115: the problems Step 2 records live in free-form metadata dictionaries (no Pydantic field), so
   // the three places are checked against the code that writes them: stages, keys and raichu_details keys.
   it('should type and document the Step 2 problems recorded in metadata (T115)', () => {

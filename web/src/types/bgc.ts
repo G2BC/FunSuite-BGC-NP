@@ -300,6 +300,19 @@ export interface Step2Warning {
   message: string;
 }
 
+// One tool's raw class that names an iterative fungal PKS (T204): why the Tractability Gate bypassed a
+// cluster whose consolidated class is `PKS` (the ontology folds HR-PKS, NR-PKS and T1PKS into it). One entry
+// per tool prediction that names one, in `TierAStructurePrediction.metadata.iterative_pks_evidence`
+// (`IterativePksEvidence` in `models.py`). `raw_class` is the tool's string unchanged (FunBGCeX:
+// "HR-PKS, TC (Pyr4), PT (UbiA)"); `iterative_pks_classes` are the labels of it the gate read as iterative
+// ("HR-PKS" / "NR-PKS"), FunSuite's reading (`metadata.gate_rule`: funsuite-heuristic:iterative-pks-raw-class).
+export interface IterativePksEvidence {
+  tool_name: string;
+  original_id: string;
+  raw_class: string;
+  iterative_pks_classes: string[];
+}
+
 export interface TierAStructurePrediction {
   bgc_id: string;
   consensus_class: string;
@@ -363,6 +376,9 @@ export interface TierAStructurePrediction {
   };
   bgc_map_match_score?: number | null;
   method?: MethodLabel | null;
+  // A Bypassed record: `reason` (why), and for one bypassed on a tool's raw class (T204) `gate_rule` and
+  // `iterative_pks_evidence` (a list of `IterativePksEvidence`; read through `utils/bypassReason.ts`, which
+  // drops an entry that is not one). A Tier A record: `tools_executed`, `engine`, ... (see the guide, 2.3).
   metadata?: JsonObject;
 }
 

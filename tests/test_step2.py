@@ -2388,6 +2388,37 @@ class TestMasprRunner:
         assert a_dom.tool != MASPR_TOOL  # an uncalled domain is left to the other producers
 
 
+    def test_standalone_driver_sends_nothing_for_a_cluster_a_tool_calls_an_iterative_pks(
+        self, tmp_path: Path, mock_nrps_bgc, mock_terpene_bgc
+    ):
+        """T204: `funsuite maspr` asks the same gate as `funsuite structure`: a cluster whose tool names HR-PKS is
+        bypassed, so none of its A domains is queried; the same cluster without that raw class is."""
+        gene1 = mock_nrps_bgc.genes[0].annotations["translation"]
+        gene2 = mock_nrps_bgc.genes[1].annotations["translation"]
+        answers = {gene1: [["Val", "Leu"]], gene2: [["Leu", "Val"]]}
+
+        def run(cluster: ConsolidatedBGC, name: str):
+            runner, client = _maspr_runner(answers, tmp_path / name)
+            sample = tmp_path / name / "sample" / "consolidated"
+            sample.mkdir(parents=True)
+            report_in = ConsolidatedSampleReport(sample_id=name, created_at="2026-10-07T00:00:00Z", bgcs=[cluster, mock_terpene_bgc])
+            in_file = sample / "fungi_bgc_consolidated.json"
+            in_file.write_text(report_in.model_dump_json(), encoding="utf-8")
+            result = predict_sample_with_maspr(in_file, sample.parent / "structures" / "maspr.json", runner=runner)
+            return result, client
+
+        hybrid = mock_nrps_bgc.model_copy(update={"consensus_class": "Hybrid PKS-NRPS"})
+        iterative = hybrid.model_copy(update={"tool_predictions": [
+            ToolEvidence(tool_name="antiSMASH_8", original_id="region001", raw_class="T1PKS, NRPS", start=1000, end=9000),
+            ToolEvidence(tool_name="FunBGCeX", original_id="BGC1", raw_class="HR-PKS, NRPS", start=1000, end=9000),
+        ]})
+        result, client = run(iterative, "iterative")
+        assert result["predictions"] == [] and result["uncalled"] == [] and client.calls == []
+        result, client = run(hybrid, "control")
+        assert [r["domain_id"] for r in result["predictions"]] == ["NRPS_GENE_1_A1", "NRPS_GENE_2_A1"]
+        assert len(client.calls) == 2
+
+
 class TestMasprCli:
     def test_structure_flags_and_maspr_commands_parse(self):
         parser = build_parser()

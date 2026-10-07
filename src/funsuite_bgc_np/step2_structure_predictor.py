@@ -22,6 +22,12 @@ tractable (Tier A). Conversely, iterative polyketides (HR-PKS/NR-PKS), terpenes,
 and tailoring-dominated pathways do not follow collinear domain-to-monomer logic and are
 gracefully bypassed by the Tractability Gate with explicit provenance tagging.
 
+Iterative PKS (T204): the consolidation folds ``HR-PKS``, ``NR-PKS`` and ``T1PKS`` into the one class
+``PKS``, so the gate reads the iterative ones from the raw class each tool wrote
+(:meth:`TractabilityGate.iterative_pks_evidence`): a cluster is bypassed when ANY tool names
+``HR-PKS`` or ``NR-PKS`` for it, and the record keeps the tool, its string and the label read
+(``metadata.iterative_pks_evidence``).
+
 Prediction Engines:
 -------------------
 1. AntiSMASH Specificity Harvester (antiSMASH NRPS/PKS predictors):
@@ -101,6 +107,7 @@ from .consolidation.models import (
     ConsolidatedBGC,
     ConsolidatedSampleReport,
     GeneFeature,
+    IterativePksEvidence,
     Step2StructureReport,
     StructureCompleteness,
     TierAStructurePrediction,
@@ -153,6 +160,13 @@ class TractabilityGate:
     Evaluates whether a biosynthetic gene cluster operates via a collinear
     assembly-line mechanism (NRPS, Type I PKS, or Hybrid PKS-NRPS) suitable for
     deterministic monomer-by-monomer structure prediction (Tier A).
+
+    Two things decide it, both here and nowhere else (the CLI, the Snakemake rule and the web job
+    all reach it through ``funsuite structure``): the consolidated class
+    (:meth:`is_tier_a_eligible`) and, for a cluster whose class would run, the raw classes the tools
+    wrote for it (:meth:`iterative_pks_evidence`, T204). The consolidation's ontology folds
+    ``HR-PKS`` and ``NR-PKS`` into ``PKS``, a collinear class, so a class alone can never bypass an
+    iterative fungal PKS; the raw class of a tool can.
     """
 
     TIER_A_CLASSES: ClassVar[set[str]] = {
@@ -173,6 +187,21 @@ class TractabilityGate:
     STATUS_RIPP = "Eligible - RiPP Precursor Assembly"
     STATUS_BYPASSED = "Bypassed - Non-tractable assembly line"
 
+    #: The labels of a tool's raw class that name an iterative fungal PKS (guide section 2.1: HR-PKS
+    #: and NR-PKS). ``T1PKS`` (antiSMASH) and ``PKS`` (f-BGM, CoreFinder) are NOT here: they cover
+    #: modular and iterative type I PKS alike, so on their own they say nothing. ``PR-PKS`` (FunBGCeX's
+    #: partially reducing PKS) is iterative too but the guide does not name it: it stays Tier A (T218).
+    ITERATIVE_PKS_CLASSES: ClassVar[tuple[str, ...]] = ("HR-PKS", "NR-PKS")
+
+    #: ``metadata.reason`` of a Bypassed record: by class, and by the raw class of a tool (T204).
+    REASON_CLASS = "Class does not follow collinear assembly-line logic"
+    REASON_ITERATIVE_PKS = (
+        "A tool's class names an iterative PKS (HR-PKS or NR-PKS), which has no collinear domain order"
+    )
+    #: ``metadata.gate_rule`` of a record bypassed on the raw class of a tool: the reading of the
+    #: label is FunSuite's, the string it reads is the tool's.
+    ITERATIVE_PKS_RULE = heuristic_method("iterative-pks-raw-class")
+
     @classmethod
     def normalize_class(cls, raw_class: str | None) -> str:
         """Normalize secondary metabolite class string for consistent evaluation."""
@@ -181,6 +210,52 @@ class TractabilityGate:
         cleaned = raw_class.strip().upper()
         cleaned = re.sub(r"[\s_]+", " ", cleaned)
         return cleaned
+
+    @classmethod
+    def raw_class_labels(cls, raw_class: str | None) -> list[str]:
+        """The labels of one tool's raw class, each normalised like a class (:meth:`normalize_class`).
+
+        Tools write a list of labels in one string: FunBGCeX ``HR-PKS, TC (Pyr4), PT (UbiA)``,
+        antiSMASH ``T1PKS, terpene``, f-BGM ``PKS, TC``. Only a comma or a semicolon separates two
+        labels; a slash does not (``TC (SHC/OSC)``, ``PKS/NRPS`` are one label each), and an empty
+        label is dropped.
+        """
+        labels = (cls.normalize_class(part) for part in re.split(r"[,;]", raw_class or "") if part.strip())
+        return list(labels)
+
+    @classmethod
+    def iterative_pks_labels(cls, raw_class: str | None) -> list[str]:
+        """The labels of ``raw_class`` that are an iterative PKS (``HR-PKS`` / ``NR-PKS``), each once.
+
+        A label is one whole entry of the list, never a piece of free text: ``HR-PKS``, ``hr-pks``
+        and ``HR_PKS`` are the same label (case, runs of whitespace and underscores fold as
+        :meth:`normalize_class` does), while ``HR-PKS-like``, ``HRPKS`` and ``NR-PKS/NRPS`` are not.
+        """
+        found: list[str] = []
+        for label in cls.raw_class_labels(raw_class):
+            canonical = label.replace(" ", "-")
+            if canonical in cls.ITERATIVE_PKS_CLASSES and canonical not in found:
+                found.append(canonical)
+        return found
+
+    @classmethod
+    def iterative_pks_evidence(cls, bgc: ConsolidatedBGC) -> list[IterativePksEvidence]:
+        """The tool predictions of ``bgc`` whose raw class names an iterative PKS (T204), in report order.
+
+        ANY one is enough: the gate refuses to draw a collinear structure for a cluster that an
+        upstream tool flags as iterative, whatever the other tools call it (antiSMASH's ``T1PKS`` does
+        not contradict ``HR-PKS``: it covers both). Empty when no tool names one.
+        """
+        return [
+            IterativePksEvidence(
+                tool_name=prediction.tool_name,
+                original_id=prediction.original_id,
+                raw_class=prediction.raw_class,
+                iterative_pks_classes=labels,
+            )
+            for prediction in bgc.tool_predictions
+            if (labels := cls.iterative_pks_labels(prediction.raw_class))
+        ]
 
     @classmethod
     def is_tier_a_eligible(cls, consensus_class: str | None) -> bool:
@@ -211,14 +286,36 @@ class TractabilityGate:
 
     @classmethod
     def route_bgc(cls, bgc: ConsolidatedBGC) -> tuple[bool, str]:
-        """Route a consolidated BGC through the Tractability Gate."""
+        """Route a consolidated BGC through the Tractability Gate.
+
+        A RiPP goes to the precursor branch first (nothing here concerns it). Any other cluster is
+        Tier A when its consolidated class is a collinear one (:meth:`is_tier_a_eligible`) AND no
+        tool's raw class names an iterative PKS (:meth:`iterative_pks_evidence`, T204).
+        """
         norm = cls.normalize_class(bgc.consensus_class)
         if norm == "RIPP" or "RIPP" in norm:
             return True, cls.STATUS_RIPP
 
-        eligible = cls.is_tier_a_eligible(bgc.consensus_class)
+        eligible = cls.is_tier_a_eligible(bgc.consensus_class) and not cls.iterative_pks_evidence(bgc)
         status = cls.STATUS_ELIGIBLE if eligible else cls.STATUS_BYPASSED
         return eligible, status
+
+    @classmethod
+    def bypass_metadata(cls, bgc: ConsolidatedBGC) -> dict[str, Any]:
+        """``metadata`` of the Bypassed record of a BGC that :meth:`route_bgc` did not make eligible.
+
+        A cluster bypassed by its class holds the one reason it always had. A cluster whose class
+        would have run and was bypassed because a tool names an iterative PKS holds that reason, the
+        rule that read the label and the evidence (what each such tool wrote).
+        """
+        evidence = cls.iterative_pks_evidence(bgc) if cls.is_tier_a_eligible(bgc.consensus_class) else []
+        if not evidence:
+            return {"reason": cls.REASON_CLASS}
+        return {
+            "reason": cls.REASON_ITERATIVE_PKS,
+            "gate_rule": cls.ITERATIVE_PKS_RULE,
+            "iterative_pks_evidence": [entry.model_dump() for entry in evidence],
+        }
 
 
 # ==============================================================================
@@ -3210,12 +3307,24 @@ class Step2StructurePredictor:
         eligible, status = TractabilityGate.route_bgc(bgc)
 
         if not eligible:
+            bypass_metadata = TractabilityGate.bypass_metadata(bgc)
             logger.debug(
                 "BGC %s (%s) bypassed by Tractability Gate: %s",
                 bgc.consolidated_id,
                 bgc.consensus_class,
                 status,
             )
+            if "iterative_pks_evidence" in bypass_metadata:
+                # A cluster whose consolidated class would have run: say why it did not (T204).
+                logger.info(
+                    "BGC %s (%s) bypassed: %s",
+                    bgc.consolidated_id,
+                    bgc.consensus_class,
+                    "; ".join(
+                        f"{e['tool_name']} {e['original_id']} wrote {e['raw_class']!r}"
+                        for e in bypass_metadata["iterative_pks_evidence"]
+                    ),
+                )
             prediction = TierAStructurePrediction(
                 bgc_id=bgc.consolidated_id,
                 consensus_class=bgc.consensus_class,
@@ -3223,9 +3332,7 @@ class Step2StructurePredictor:
                 status=status,
                 a_domains=[],
                 predicted_monomer_sequence=[],
-                metadata={
-                    "reason": "Class does not follow collinear assembly-line logic"
-                },
+                metadata=bypass_metadata,
             )
             bgc.structure_prediction = prediction
             return prediction

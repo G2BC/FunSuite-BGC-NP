@@ -298,6 +298,29 @@ class StructureCompleteness(BaseModel):
         return self
 
 
+class IterativePksEvidence(BaseModel):
+    """One tool's raw class that names an iterative fungal PKS (T204): why a ``PKS`` cluster was bypassed.
+
+    The Tractability Gate (``step2_structure_predictor.TractabilityGate``, guide section 2.1) bypasses a
+    cluster when ANY of the ``tool_predictions`` of the consolidated BGC has a label of its raw class
+    that is ``HR-PKS`` or ``NR-PKS``. The consolidation's ontology folds both into the canonical class
+    ``PKS`` (a collinear class), so the consolidated ``consensus_class`` cannot tell: the raw class of
+    the tool can. One entry per tool prediction that names one, stored as the entries of
+    ``TierAStructurePrediction.metadata["iterative_pks_evidence"]``. ``raw_class`` is the tool's string
+    unchanged (``ToolEvidence.raw_class``, e.g. FunBGCeX's ``HR-PKS, TC (Pyr4), PT (UbiA)``);
+    ``iterative_pks_classes`` are the labels of it the gate read as iterative, in the order written,
+    each once, upper case (``HR-PKS`` / ``NR-PKS``). The reading of the label is FunSuite's
+    (``funsuite-heuristic:iterative-pks-raw-class``, ``metadata["gate_rule"]``), the string is the tool's.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    tool_name: str
+    original_id: str
+    raw_class: str
+    iterative_pks_classes: list[str] = Field(min_length=1)
+
+
 class TierAStructurePrediction(BaseModel):
     """Tier A (Tractable Assembly Line) chemical structure prediction for a BGC.
 

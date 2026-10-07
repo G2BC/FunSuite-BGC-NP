@@ -315,7 +315,15 @@ def _read_svg(svg: Path, what: str, warnings: list[str]) -> str | None:
 
 
 def _embed_svgs(prediction: dict[str, Any], bgc_id: str, svg_dir: Path | None, warnings: list[str]) -> None:
-    """Embed the product and pathway SVGs of a Step 2 prediction as ``raichu_*_svg_content``."""
+    """Embed the product and pathway SVGs of a Step 2 prediction as ``raichu_*_svg_content``.
+
+    A Bypassed prediction (T204) gets none: it records no structure, and a diagram of that BGC id in
+    the folder is a leftover of an earlier run that did draw one (a cluster the Tractability Gate now
+    bypasses, e.g. on an iterative PKS, keeps its old ``<id>_raichu_*.svg`` when Step 2 reruns in the
+    same results directory), which the page would otherwise show beside "no structure".
+    """
+    if prediction.get("tractability_tier") == "Bypassed":
+        return
     svg_folder = Path(svg_dir) if svg_dir and Path(svg_dir).is_dir() else None
 
     svg_content = prediction.get("raichu_product_svg_content") or prediction.get("raichu_svg")

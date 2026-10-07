@@ -28,7 +28,7 @@ import {
   chamoisStateCounts,
 } from '../utils/chamois.ts';
 import { step2Problems, STEP2_STAGE_LABELS } from '../utils/step2Problems.ts';
-import { bypassNote, isBypassed, DOCUMENTED_BYPASS_REASONS, normalizeGateClass } from '../utils/bypassReason.ts';
+import { bypassNote, isBypassed, iterativePksEvidence, DOCUMENTED_BYPASS_REASONS, normalizeGateClass } from '../utils/bypassReason.ts';
 import {
   BGC_MAP_BYPASSED,
   BYPASSED_NOT_PREDICTED,
@@ -8257,8 +8257,14 @@ describe('A Bypassed cluster says why it has no structure, from what Step 2 reco
     for (const key of Object.keys(DOCUMENTED_BYPASS_REASONS)) {
       if (processed.includes(key)) found.push(`${key} is a Tier A class of the gate: it is not bypassed, so the page must not explain a bypass for it`);
     }
-    if (!/tractability_tier="Bypassed",\s*status=status,[\s\S]*?"reason": "Class does not follow collinear assembly-line logic"/.test(producer)) {
+    // The Bypassed record's metadata comes from the gate (T204): the reason by class, or the reason, the rule and the evidence of a tool's raw class.
+    if (!/tractability_tier="Bypassed",\s*status=status,[\s\S]*?metadata=bypass_metadata,/.test(producer)) {
       found.push('the gate no longer records a Bypassed prediction with metadata.reason as the page reads it');
+    }
+    if (!/REASON_CLASS = "Class does not follow collinear assembly-line logic"/.test(producer)) found.push('the gate no longer records the class reason the page shows as recorded');
+    const metadataOf = producer.match(/def bypass_metadata\(cls, bgc: ConsolidatedBGC\) -> dict\[str, Any\]:([\s\S]*?)\n\n\n/)?.[1] ?? '';
+    for (const key of ['"reason": cls.REASON_ITERATIVE_PKS', '"gate_rule": cls.ITERATIVE_PKS_RULE', '"iterative_pks_evidence": [entry.model_dump() for entry in evidence]']) {
+      if (!metadataOf.includes(key)) found.push(`the gate no longer records ${key} for a cluster bypassed on a tool's raw class`);
     }
     return found;
   }
@@ -8269,6 +8275,7 @@ describe('A Bypassed cluster says why it has no structure, from what Step 2 reco
       consensusClass: 'Terpene',
       recordedReason: REASON,
       documented: DOCUMENTED_BYPASS_REASONS.TERPENE,
+      iterativePks: [],
     });
     assert.match(terpene.documented.quote, /cyclases, prenyltransferases, and decorating monooxygenases/);
     // The guide's groups: terpenes, indoles and alkaloids share a sentence, the iterative PKS have their own.
@@ -8293,13 +8300,13 @@ describe('A Bypassed cluster says why it has no structure, from what Step 2 reco
     // A Bypassed record without metadata (a report written by other means) still renders: the class, no reason, no guide.
     const withoutMetadata = bypassed('Other');
     delete withoutMetadata.metadata;
-    assert.deepStrictEqual(bypassNote(withoutMetadata), { consensusClass: 'Other', recordedReason: null, documented: null });
-    assert.deepStrictEqual(bypassNote(bypassed('Other', null)), { consensusClass: 'Other', recordedReason: null, documented: null });
+    assert.deepStrictEqual(bypassNote(withoutMetadata), { consensusClass: 'Other', recordedReason: null, documented: null, iterativePks: [] });
+    assert.deepStrictEqual(bypassNote(bypassed('Other', null)), { consensusClass: 'Other', recordedReason: null, documented: null, iterativePks: [] });
     const unusual = [{}, { reason: '' }, { reason: '   ' }, { reason: 7 }, { reason: null }, { reason: ['x'] }];
     for (const metadata of unusual) assert.strictEqual(bypassNote(bypassed('Other', metadata)).recordedReason, null, JSON.stringify(metadata));
     assert.strictEqual(bypassNote(bypassed('Other', { reason: '  Recorded as written.  ' })).recordedReason, 'Recorded as written.');
-    assert.deepStrictEqual(bypassNote(bypassed('', { reason: REASON })), { consensusClass: null, recordedReason: REASON, documented: null });
-    assert.deepStrictEqual(bypassNote(bypassed('   ')), { consensusClass: null, recordedReason: REASON, documented: null });
+    assert.deepStrictEqual(bypassNote(bypassed('', { reason: REASON })), { consensusClass: null, recordedReason: REASON, documented: null, iterativePks: [] });
+    assert.deepStrictEqual(bypassNote(bypassed('   ')), { consensusClass: null, recordedReason: REASON, documented: null, iterativePks: [] });
   });
 
   it('compares a class the way the gate does (TractabilityGate.normalize_class)', () => {
@@ -8327,8 +8334,12 @@ describe('A Bypassed cluster says why it has no structure, from what Step 2 reco
       return producerSource.replace(from, to);
     };
     expectOne(groundsFindings(guideSource, producerWith('        "NRPS",\n        "T1PKS",', '        "NRPS",\n        "TERPENE",\n        "T1PKS",')), 'TERPENE is a Tier A class');
-    expectOne(groundsFindings(guideSource, producerWith('"reason": "Class does not follow collinear assembly-line logic"', '"why": "Class does not follow collinear assembly-line logic"')), 'no longer records');
+    expectOne(groundsFindings(guideSource, producerWith('REASON_CLASS = "Class does not follow collinear assembly-line logic"', 'REASON_CLASS = "Does not follow collinear assembly-line logic"')), 'class reason');
+    expectOne(groundsFindings(guideSource, producerWith('metadata=bypass_metadata,', 'metadata={"reason": "x"},')), 'no longer records a Bypassed prediction');
     expectOne(groundsFindings(guideSource, producerWith('tractability_tier="Bypassed",', 'tractability_tier="Skipped",')), 'no longer records');
+    expectOne(groundsFindings(guideSource, producerWith('"gate_rule": cls.ITERATIVE_PKS_RULE', '"rule": cls.ITERATIVE_PKS_RULE')), '"gate_rule": cls.ITERATIVE_PKS_RULE');
+    expectOne(groundsFindings(guideSource, producerWith('"iterative_pks_evidence": [entry.model_dump() for entry in evidence]', '"evidence": [entry.model_dump() for entry in evidence]')), '"iterative_pks_evidence"');
+    expectOne(groundsFindings(guideSource, producerWith('"reason": cls.REASON_ITERATIVE_PKS', '"reason": cls.REASON_CLASS')), '"reason": cls.REASON_ITERATIVE_PKS');
     expectOne(groundsFindings(guideSource, 'class TractabilityGate:\n    pass\n'), 'TIER_A_CLASSES not found');
   });
 
@@ -8338,7 +8349,7 @@ describe('A Bypassed cluster says why it has no structure, from what Step 2 reco
     assert.doesNotMatch(page, /BypassedNotice|bypassNote/);
     assert.match(page, /<ChemicalStructureViewer\s+prediction=\{currentBgc\.structure_prediction\}/);
     // The helper is pure data and logic: it imports types only, so it runs without a browser.
-    assert.match(read('utils/bypassReason.ts'), /^import type \{ TierAStructurePrediction \} from '..\/types\/bgc';\n/);
+    assert.match(read('utils/bypassReason.ts'), /^import type \{ IterativePksEvidence, TierAStructurePrediction \} from '..\/types\/bgc';\n/);
   });
 
   it('flags a note that is drawn for every tier, in two places, in one theme, as a control or with a reason it invented (the scan itself)', () => {
@@ -8367,6 +8378,133 @@ describe('A Bypassed cluster says why it has no structure, from what Step 2 reco
     // A second place that draws the note, or reads the helper, is refused whichever file it is in.
     const second = { ...base.otherSources, 'pages/VisualizerPage.tsx': `${page}\n<BypassedNotice note={bypassNote(sp)} />` };
     expectOne(pageFindings({ ...base, otherSources: second }), 'pages/VisualizerPage.tsx draws the bypass note too');
+  });
+});
+
+describe('A cluster the gate bypassed on a tool\'s raw class names the tools that said so, as recorded (T204)', () => {
+  // The consolidation folds HR-PKS, NR-PKS and T1PKS into the class `PKS`, which the gate processes, so the demo's BGC_009 was a Tier A record
+  // with a fragment SMILES. The gate now bypasses it when ANY tool's raw class names HR-PKS or NR-PKS and records who did in
+  // `metadata.iterative_pks_evidence`. The page says what was recorded: the consolidated class, the tools and their strings, and the guide's
+  // sentence on iterative PKS, labelled as the guide's. It never calls a cluster iterative on its own account and never says the class was bypassed.
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const notice = read('components/common/BypassedNotice.tsx');
+  const helper = read('utils/bypassReason.ts');
+  const EVIDENCE = { tool_name: 'FunBGCeX', original_id: 'BGC10', raw_class: 'HR-PKS, TC (Pyr4), PT (UbiA)', iterative_pks_classes: ['HR-PKS'] };
+  const ITERATIVE_REASON = "A tool's class names an iterative PKS (HR-PKS or NR-PKS), which has no collinear domain order";
+  // The record `funsuite structure` wrote for BGC_009 of the demo `NC_007199.1` (Af293 chromosome 6) with the T204 gate: real producer output,
+  // used here for verification only (the running app reads the report, it bundles nothing).
+  const REAL_BGC_009 = {
+    bgc_id: 'BGC_009_NC_007199.1',
+    consensus_class: 'PKS',
+    tractability_tier: 'Bypassed',
+    status: 'Bypassed - Non-tractable assembly line',
+    a_domains: [],
+    predicted_monomer_sequence: [],
+    predicted_structure_smiles: null,
+    predicted_structure_cyclic_smiles: [],
+    structure_completeness: null,
+    raichu_pathway_svg: null,
+    raichu_product_svg: null,
+    raichu_details: {},
+    bgc_map_match_score: null,
+    method: null,
+    metadata: { reason: ITERATIVE_REASON, gate_rule: 'funsuite-heuristic:iterative-pks-raw-class', iterative_pks_evidence: [EVIDENCE] },
+  };
+  const withEvidence = (evidence, extra = {}) => ({ ...REAL_BGC_009, ...extra, metadata: { ...REAL_BGC_009.metadata, iterative_pks_evidence: evidence } });
+
+  it('reads the evidence of the real BGC_009 record and quotes the guide\'s iterative PKS sentence for it, though its class is PKS', () => {
+    const note = bypassNote(REAL_BGC_009);
+    assert.deepStrictEqual(note, {
+      consensusClass: 'PKS',
+      recordedReason: ITERATIVE_REASON,
+      documented: DOCUMENTED_BYPASS_REASONS['HR-PKS'],
+      iterativePks: [EVIDENCE],
+    });
+    assert.match(note.documented.quote, /iterative single enzymes/);
+    assert.strictEqual(note.documented.subject, 'Iterative Fungal PKS (HR-PKS and NR-PKS)');
+    // Without the evidence the same class says nothing of iterative enzymes: PKS is a class the guide does not explain, and no reason is invented.
+    const without = bypassNote({ ...REAL_BGC_009, metadata: { reason: ITERATIVE_REASON } });
+    assert.strictEqual(without.documented, null);
+    assert.deepStrictEqual(without.iterativePks, []);
+    // A cluster bypassed by its class holds no evidence and keeps the class wording of T188.
+    const byClass = bypassNote({ ...REAL_BGC_009, consensus_class: 'Terpene', metadata: { reason: 'Class does not follow collinear assembly-line logic' } });
+    assert.deepStrictEqual(byClass.iterativePks, []);
+    assert.strictEqual(byClass.documented, DOCUMENTED_BYPASS_REASONS.TERPENE);
+  });
+
+  it('keeps every entry the gate wrote, in order, with the tool\'s string unchanged, and drops what is not an entry', () => {
+    const second = { tool_name: 'FunBGCeX', original_id: 'BGC11', raw_class: 'NR-PKS, HR-PKS, NR-PKS', iterative_pks_classes: ['NR-PKS', 'HR-PKS'] };
+    assert.deepStrictEqual(iterativePksEvidence(withEvidence([EVIDENCE, second])), [EVIDENCE, second]);
+    assert.strictEqual(iterativePksEvidence(withEvidence([EVIDENCE, second]))[1].raw_class, 'NR-PKS, HR-PKS, NR-PKS');
+    const kept = (evidence) => iterativePksEvidence(withEvidence(evidence));
+    // Each field a gate entry always has; an entry missing one, or with an empty one, is not drawn (nothing is made up to fill it).
+    for (const field of ['tool_name', 'original_id', 'raw_class']) {
+      assert.deepStrictEqual(kept([{ ...EVIDENCE, [field]: '' }, EVIDENCE]), [EVIDENCE], `empty ${field}`);
+      assert.deepStrictEqual(kept([{ ...EVIDENCE, [field]: '   ' }]), [], `blank ${field}`);
+      assert.deepStrictEqual(kept([{ ...EVIDENCE, [field]: 7 }]), [], `${field} not a string`);
+      const missing = { ...EVIDENCE };
+      delete missing[field];
+      assert.deepStrictEqual(kept([missing]), [], `no ${field}`);
+    }
+    assert.deepStrictEqual(kept([{ ...EVIDENCE, iterative_pks_classes: [] }]), [], 'no label read');
+    assert.deepStrictEqual(kept([{ ...EVIDENCE, iterative_pks_classes: 'HR-PKS' }]), [], 'labels not a list');
+    assert.deepStrictEqual(kept([{ ...EVIDENCE, iterative_pks_classes: ['HR-PKS', 3, ''] }]), [{ ...EVIDENCE, iterative_pks_classes: ['HR-PKS'] }], 'a label that is not one');
+    assert.deepStrictEqual(kept([null, 'FunBGCeX', 3, [], EVIDENCE]), [EVIDENCE], 'entries that are not objects');
+    for (const odd of [null, undefined, 'HR-PKS', 7, {}, true]) assert.deepStrictEqual(kept(odd), [], `evidence ${JSON.stringify(odd)}`);
+    for (const metadata of [null, undefined, {}, { reason: 'x' }]) {
+      assert.deepStrictEqual(iterativePksEvidence({ ...REAL_BGC_009, metadata }), [], JSON.stringify(metadata));
+    }
+    assert.deepStrictEqual(iterativePksEvidence(null), []);
+    assert.deepStrictEqual(iterativePksEvidence(undefined), []);
+    // A Tier A record is no Bypassed one: the note is null whatever its metadata holds.
+    assert.strictEqual(bypassNote({ ...REAL_BGC_009, tractability_tier: 'Tier A' }), null);
+  });
+
+  // The words of the note: the consolidated class, the tools' strings as written, the guide's sentence, and no claim of the page's own.
+  function evidenceFindings({ noticeSource, helperSource }) {
+    const found = [];
+    const order = noticeSource.indexOf('note.iterativePks.length > 0 ? (');
+    if (order < 0 || order > noticeSource.indexOf('note.consensusClass ? (')) found.push('the first sentence says the class was bypassed only after it has asked for the evidence');
+    if (!/, whose consolidated class is <span className="font-semibold">\{note\.consensusClass\}<\/span>/.test(noticeSource)) found.push('a cluster bypassed on a tool\'s class is given its consolidated class, not "its class was bypassed"');
+    if (!/\{note\.iterativePks\.length > 0 && \(\s*<p className="break-words" data-testid="bypassed-iterative-pks-evidence">/.test(noticeSource)) found.push('the evidence paragraph is drawn only when the record has evidence');
+    if (!noticeSource.includes('Tool classes that name an iterative PKS: ')) found.push('the evidence is labelled as what the tools named');
+    if (!noticeSource.includes('`${entry.tool_name} ${entry.original_id}: ${entry.raw_class}`')) found.push('each entry is the tool, its original id and its raw class exactly as recorded');
+    if (/iterative_pks_classes|toUpperCase|toLowerCase|\.split\(/.test(noticeSource)) found.push('the page words the tools\' strings as written: it neither reads the gate\'s labels nor edits them');
+    if (!helperSource.includes('iterativePks.length > 0\n        ? ITERATIVE_PKS')) found.push('the guide\'s iterative PKS sentence follows the evidence');
+    if (!/export function iterativePksEvidence\(/.test(helperSource) || !helperSource.includes('typeof entry !== \'object\' || entry === null')) found.push('the evidence is read defensively: an entry that is not one is dropped');
+    return found;
+  }
+
+  it('words the note from the recorded class, tools and strings, and from the guide, with nothing of the page\'s own', () => {
+    assert.deepStrictEqual(evidenceFindings({ noticeSource: notice, helperSource: helper }), []);
+    const expectOne = (findings, text) => assert.ok(findings.length === 1 && findings[0].includes(text), `expected one finding about "${text}", got ${JSON.stringify(findings)}`);
+    const mutatedNotice = (from, to) => {
+      assert.ok(notice.includes(from), `mutation anchor missing in the notice: ${from}`);
+      return evidenceFindings({ noticeSource: notice.replace(from, to), helperSource: helper });
+    };
+    const mutatedHelper = (from, to) => {
+      assert.ok(helper.includes(from), `mutation anchor missing in the helper: ${from}`);
+      return evidenceFindings({ noticeSource: notice, helperSource: helper.replace(from, to) });
+    };
+    expectOne(mutatedNotice('{note.iterativePks.length > 0 ? (', '{note.consensusClass ? ('), 'only after it has asked');
+    expectOne(mutatedNotice(', whose consolidated class is ', ', its class is '), 'consolidated class');
+    expectOne(mutatedNotice('{note.iterativePks.length > 0 && (\n        <p className="break-words" data-testid="bypassed-iterative-pks-evidence">', '{(\n        <p className="break-words" data-testid="bypassed-iterative-pks-evidence">'), 'only when the record has evidence');
+    expectOne(mutatedNotice('Tool classes that name an iterative PKS: ', 'Iterative PKS: '), 'labelled');
+    expectOne(mutatedNotice('${entry.tool_name} ${entry.original_id}: ${entry.raw_class}', '${entry.tool_name}: ${entry.raw_class}'), 'exactly as recorded');
+    // Editing the tool's string, or showing the gate's labels instead of it, breaks the exact template and is a second finding of its own.
+    const expectSome = (findings, text) => assert.ok(findings.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(findings)}`);
+    expectSome(mutatedNotice('${entry.raw_class}`', '${entry.raw_class.toUpperCase()}`'), 'neither reads the gate');
+    expectSome(mutatedNotice('${entry.raw_class}`', '${entry.iterative_pks_classes.join(", ")}`'), 'neither reads the gate');
+    expectOne(mutatedHelper('iterativePks.length > 0\n        ? ITERATIVE_PKS', 'false\n        ? ITERATIVE_PKS'), 'follows the evidence');
+    expectOne(mutatedHelper("typeof entry !== 'object' || entry === null", 'false'), 'read defensively');
+  });
+
+  it('is drawn once, inside the one note, with the contrast and size of the note around it', () => {
+    // The evidence paragraph is one more <p> of the note: it inherits the amber pair and the 13.33 px text of the T188 note, and adds no control.
+    assert.strictEqual((notice.match(/<p /g) ?? []).length, 4);
+    assert.strictEqual((notice.match(/<BypassedNotice\b/g) ?? []).length, 0);
+    assert.ok(!/<button|<a\b|onClick|opacity-/.test(notice));
+    assert.ok(notice.includes('text-xs leading-relaxed text-amber-900 dark:text-amber-200'));
   });
 });
 

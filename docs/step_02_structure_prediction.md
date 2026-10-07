@@ -63,6 +63,16 @@ Algorithmic structure prediction in natural products relies fundamentally on **c
   - **Iterative Fungal PKS (HR-PKS and NR-PKS)**: Unlike modular bacterial PKS, fungal polyketide synthases are overwhelmingly **iterative single enzymes** that reuse their active sites cyclically to produce diverse chain lengths and folding patterns without collinear domain order.
   - **Terpenes, Indoles, and Alkaloids**: Biosynthesis is catalyzed by cyclases, prenyltransferases, and decorating monooxygenases acting on central precursors (IPP, DMAPP, tryptophan), lacking modular domain assembly lines.
 
+**How the gate recognises an iterative PKS (T204).** The consolidation's ontology (`consolidation/ontology.py`, `CLASS_MAP`) folds `HR-PKS`, `NR-PKS`, antiSMASH's `T1PKS` and the other PKS spellings into the one canonical class `PKS`, which is a Tier A class, so the consolidated `consensus_class` can never say that a cluster is iterative. The gate therefore also reads the **raw class every tool wrote** for the cluster (`ToolEvidence.raw_class` of each `tool_predictions` entry of the consolidated BGC: FunBGCeX writes `HR-PKS, TC (Pyr4), PT (UbiA)` for the demo's BGC_009, antiSMASH `T1PKS, terpene`, f-BGM `PKS, TC`, SMIPS `trans-AT` / `PKS`). The rule, in one place (`TractabilityGate.iterative_pks_evidence` in `step2_structure_predictor.py`):
+
+> A cluster whose class would run is **bypassed when ANY of its tool predictions has a raw class that names `HR-PKS` or `NR-PKS`.** Nothing else in a tool's string triggers it, and no other tool can clear it.
+
+- A raw class is a list of labels separated by commas or semicolons (`HR-PKS, TC (Pyr4), PT (UbiA)`); a slash is not a separator (`TC (SHC/OSC)`, `PKS/NRPS` are one label each). A label is read **whole**, folded as the gate folds every class (case, runs of spaces and underscores): `HR-PKS`, `hr-pks` and `HR_PKS` are the same label, `HR-PKS-like`, `HRPKS` and `NR-PKS/NRPS` are not. It is never a substring of free text.
+- **Any, not all.** On the demo's BGC_009 the tools disagree: antiSMASH `T1PKS`, SMIPS `trans-AT` and `PKS`, f-BGM `PKS`, and FunBGCeX `HR-PKS`. A rule that needed the tools to agree would keep it, and the demo's BGC_009 (FunBGCeX's own nearest FunBGCs entry for it is pyripyropene A, similarity 99.9) is the cluster this rule exists for. The gate's job is to refuse a collinear structure for a cluster that an upstream tool flags as iterative, and a false structure is worse than a bypass: the old record of BGC_009 was the fragment `OC(=O)C[*]`, assembled from an `Ile` call on the AMP-binding domain of `pyr1` and an acyltransferase domain of the PKS gene in genomic order, which is no order of a single iterative enzyme.
+- **antiSMASH's `T1PKS` alone does not trigger it** (nor does `PKS` of f-BGM or CoreFinder's `Polyketide`, nor SMIPS `trans-AT` / `PKS`, `T3PKS`, `PKS-like`): `T1PKS` covers modular and iterative type I PKS alike and says nothing about which. It does not clear the evidence of another tool either.
+- **A disagreement is settled by the more specific statement.** §2.1 says an iterative PKS has no collinear order; §2.2's `PKS` and `Hybrid PKS-NRPS` rows describe the modular ones. A cluster with both kinds of evidence (a `Hybrid PKS-NRPS` consensus whose FunBGCeX class is `HR-PKS`) is bypassed. Two things come first: a RiPP is routed to the precursor branch before any of this (a stray `HR-PKS` in another gene's label does not change it), and a cluster the gate bypasses by its class keeps the class reason.
+- **Not covered, left as the guide words it** (card T218): `PR-PKS` (FunBGCeX's partially reducing PKS, iterative too) is not named by §2.1 and stays Tier A, and the `PKS-NRPS` / `NRPS-PKS` hybrids of FunBGCeX stay Tier A as §2.2 says, although fungal PKS-NRPS enzymes are generally described as iterative too (not verified here).
+
 ### 2.2 Routing Decision Table
 
 | Input Consensus Class | Tractability Status | Catalytic Domains / Features Targeted | Action |
@@ -73,26 +83,36 @@ Algorithmic structure prediction in natural products relies fundamentally on **c
 | `RiPP` / `Amatoxin` / `Phallotoxin` / `Dikaritin` / `Borosin` | **Tier A Eligible** | Precursor smORF & Tailoring Peptidases (POPB, DUF3328, UstH, LanA/M) | Route to `FungalRippPrecursorHunter` + `RaichuRippRunner` |
 | `Terpene` | **Bypassed** | None | Tag bypassed, monomers `[]` |
 | `Indole` | **Bypassed** | None | Tag bypassed, monomers `[]` |
-| `HR-PKS` | **Bypassed** | None (iterative mono-enzyme) | Tag bypassed, monomers `[]` |
-| `NR-PKS` | **Bypassed** | None (iterative mono-enzyme) | Tag bypassed, monomers `[]` |
+| `HR-PKS` (the raw class of **any** tool; also a consensus class so written) | **Bypassed** | None (iterative mono-enzyme) | Tag bypassed, monomers `[]`, `metadata.iterative_pks_evidence` names the tool and its string (§2.1, §2.3) |
+| `NR-PKS` (the raw class of **any** tool; also a consensus class so written) | **Bypassed** | None (iterative mono-enzyme) | Tag bypassed, monomers `[]`, `metadata.iterative_pks_evidence` names the tool and its string (§2.1, §2.3) |
 | `Saccharide` | **Bypassed** | None | Tag bypassed, monomers `[]` |
 
-### 2.3 What Step 2 records for a bypassed cluster, and what the web view says about it (T188)
+The first four rows (`NRPS`, `T1PKS` / `Type I PKS` / `PKS`, `Hybrid PKS-NRPS`, `RiPP`) are decided by the consolidated class; the iterative-PKS rows are decided by the tools' raw classes, which the consolidated class (`PKS` for `HR-PKS`, `NR-PKS` and `T1PKS` alike) cannot carry. A `PKS` or `Hybrid PKS-NRPS` cluster is Tier A only when no tool's raw class names `HR-PKS` or `NR-PKS`; a RiPP is routed before that test.
+
+### 2.3 What Step 2 records for a bypassed cluster, and what the web view says about it (T188, T204)
 
 A cluster the gate bypasses still gets a prediction record, so a BGC with no record at all is one Step 2 was never run on. The record holds, and nothing more:
 
 - `tractability_tier: "Bypassed"` and `status: "Bypassed - Non-tractable assembly line"`;
-- `consensus_class`, the class the gate compared (after `TractabilityGate.normalize_class`: upper case, runs of whitespace and underscores collapsed to one space);
-- empty `a_domains` and `predicted_monomer_sequence`, and no SMILES, SVG or BGC-MAP score;
-- `metadata.reason`, its only entry: `Class does not follow collinear assembly-line logic`.
+- `consensus_class`, the class the consolidation resolved (the record never rewrites it: the iterative `PKS` of the demo's BGC_009 stays `PKS`);
+- empty `a_domains` and `predicted_monomer_sequence`, and no SMILES, SVG, `structure_completeness` or BGC-MAP score (and so nothing under `metadata.withheld`: nothing was offered to a scorer);
+- `metadata`, which says why, in one of two forms:
 
-The gate bypasses every class that is not one of the Tier A classes of §2.2, so the reason is recorded per record but is the same for all of them; the *why* of §2.1 is a property of the class, not something Step 2 records per cluster. Which classes arrive: a consolidated report's `consensus_class` is one of the canonical classes of `consolidation/ontology.py` (`CANONICAL_CLASSES`), whose map sends `hr-pks` and `nr-pks` to `PKS` (a Tier A class) and `indole` to `Alkaloid`, so from a consolidated report the gate bypasses `Terpene`, `Alkaloid`, `Isocyanide`, `Saccharide` and `Other`; the `HR-PKS`, `NR-PKS` and `Indole` rows of §2.2 are the strings the gate itself bypasses, which only a report whose class was written by other means carries.
+| Bypassed by | `metadata` |
+| :--- | :--- |
+| the consolidated class (`Terpene`, `Alkaloid`, `Isocyanide`, `Saccharide`, `Other`, and the gate's own `HR-PKS`, `NR-PKS`, `Indole` strings) | `reason`: `Class does not follow collinear assembly-line logic`, its only entry |
+| the raw class of a tool (T204, §2.1) | `reason`: `A tool's class names an iterative PKS (HR-PKS or NR-PKS), which has no collinear domain order`; `gate_rule`: `funsuite-heuristic:iterative-pks-raw-class` (the reading of the label is FunSuite's); `iterative_pks_evidence`: one entry `{tool_name, original_id, raw_class, iterative_pks_classes}` per tool prediction that names one, the tool's string unchanged and the labels read from it (`["HR-PKS"]` for FunBGCeX's `HR-PKS, TC (Pyr4), PT (UbiA)`); entity `IterativePksEvidence`, `docs/data_dictionary.md` §7.G |
+
+Which classes arrive: a consolidated report's `consensus_class` is one of the canonical classes of `consolidation/ontology.py` (`CANONICAL_CLASSES`), whose map sends `hr-pks` and `nr-pks` to `PKS` (a Tier A class) and `indole` to `Alkaloid`. From a consolidated report the gate therefore bypasses `Terpene`, `Alkaloid`, `Isocyanide`, `Saccharide` and `Other` **by class**, and a `PKS` or `Hybrid PKS-NRPS` cluster **by the raw class of a tool**; the `HR-PKS`, `NR-PKS` and `Indole` class strings of §2.2 are bypassed by class too, which only a report whose class was written by other means carries. A cluster is bypassed for one reason: by its class when its class says so, else by the evidence. The *why* of §2.1 is a property of the class (or of the iterative enzyme the tool named), not something Step 2 measures per cluster. A report written before T204 holds the old record of such a cluster (Tier A, with a fragment SMILES) until `funsuite structure` runs again; rerunning it into the same results directory leaves the old `structures/raichu/<id>_raichu_*.svg` on disk, and the web (`merge_step_reports`) embeds no diagram for a Bypassed record, so the stale drawing is not shown beside "no structure".
+
+Steps 3 and 4 take the record as it is: a Bypassed record has no SMILES, so NP-Classifier, ClassyFire, the PIKAChU mass, ADMET-AI and Deep-PK are not offered anything for it and there is nothing to withhold (T113); Step 3's `funsuite_rule_based_class` still comes from the consolidated class (`PKS` gives `Polyketide`), and BGC-MAC reads the region, not the Step 2 record.
 
 **The BGC page** (`#/bgcs/<id>`, tab "Step 2: Structure & Assembly", `ChemicalStructureViewer`) shows a `role="note"` above the structure canvas only while `tractability_tier` is `Bypassed` (never for a Tier A cluster):
 
 1. "Step 2 did not predict a structure for this cluster." and the class and `metadata.reason` exactly as recorded (a record without a reason says "Step 2 recorded no reason for it": none is invented);
-2. for the classes §2.1 explains (`Terpene`, `Indole`, `Alkaloid`: the sentence of *Terpenes, Indoles, and Alkaloids*; `HR-PKS`, `NR-PKS`: the sentence of *Iterative Fungal PKS*), that sentence word for word, labelled "Step 2 guide, section 2.1" so it reads as the guide's reason for the class and not as a finding about this cluster's enzymes, which the page does not know;
-3. nothing more for a class §2.1 does not explain (`Other`, `Isocyanide`, `Saccharide`): the note says what was recorded and no reason is guessed.
+2. for a record bypassed on a tool's raw class (`metadata.iterative_pks_evidence` is a non-empty list, T204), the consolidated class as recorded ("Consolidated class: PKS") and, for each entry, the tool, its original id and its raw class exactly as written ("FunBGCeX BGC10: HR-PKS, TC (Pyr4), PT (UbiA)"), in place of "the Tractability Gate bypassed its class", which is not what happened to a `PKS`; the note never calls a cluster iterative on its own account, it names who did;
+3. for the classes §2.1 explains (`Terpene`, `Indole`, `Alkaloid`: the sentence of *Terpenes, Indoles, and Alkaloids*; `HR-PKS`, `NR-PKS` as a class, and every record that carries evidence of an iterative PKS: the sentence of *Iterative Fungal PKS*), that sentence word for word, labelled "Step 2 guide, section 2.1" so it reads as the guide's reason for the class and not as a finding about this cluster's enzymes, which the page does not know;
+4. nothing more for a class §2.1 does not explain (`Other`, `Isocyanide`, `Saccharide`): the note says what was recorded and no reason is guessed.
 
 The quoted sentences live in `web/src/utils/bypassReason.ts` (`DOCUMENTED_BYPASS_REASONS`), and `web/src/tests/frontendGuidelines.test.mjs` checks each against this section and each key against `TractabilityGate.TIER_A_CLASSES`: rewording the two sentences of §2.1 above, or adding a class to the gate's Tier A set, fails `npm --prefix web test` until the helper follows.
 
