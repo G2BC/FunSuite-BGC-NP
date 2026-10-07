@@ -7984,6 +7984,99 @@ describe('The keyboard focus ring of a GCF network node is the last layer of the
   });
 });
 
+describe('A GCF details drawer that a key opened takes the focus, so it never hides the node that holds it (T215)', () => {
+  // WCAG 2.2 SC 2.4.11 (Focus Not Obscured, Minimum). On a phone the details drawer is an HTML overlay of 282 x 473 px over a figure 300 x 245 px (T181):
+  // at 390 px it lay over the selected node and its keyboard focus ring, 9 of 9 nodes of the verification samples (T199 measured it), because Enter on a
+  // node left the focus on the node. A drawer opened by a KEY (Enter or Space on a node) now takes the focus: the region itself, named `Details of <id>`
+  // and drawn with its own ring (the one thing the list's buttons already focus, so a screen reader announces its name before any control), Escape
+  // closes it and hands the focus back to the node, and a click leaves the focus where the pointer put it (a pointer gives the node no ring, so
+  // nothing is hidden). The drawer is a non-modal region: it traps no Tab (the controls inside are reached by Tab, the figure by Shift+Tab) and
+  // makes nothing inert, so the figure stays reachable by the keyboard. This scan pins where the focus goes, and runs over mutated sources.
+  const gcfFile = 'components/network/GcfNetworkGraph.tsx';
+  const gcf = fs.readFileSync(path.join(webSrcDir, ...gcfFile.split('/')), 'utf-8');
+
+  const between = (source, from, to) => {
+    const start = source.indexOf(from);
+    return start < 0 ? '' : source.slice(start, source.indexOf(to, start + from.length));
+  };
+
+  function gcfDrawerFocusFindings(source) {
+    const found = [];
+    const handler = between(source, 'const handleNodeKeyDown', 'const baseWidth');
+    const keyBranch = /if \(e\.key === 'Enter' \|\| e\.key === ' '\) \{[\s\S]*?\} else if/.exec(handler)?.[0] ?? '';
+    if (!keyBranch) found.push("Enter and Space on a node open the details in one branch of handleNodeKeyDown (if (e.key === 'Enter' || e.key === ' '))");
+    else if (!/openDetails\(node, e\.currentTarget, true\);/.test(keyBranch)) found.push('a key that opens the details asks for the focus to move into them (openDetails(..., true)): the drawer lies over the node on a phone, so a focus left on the node and its ring is hidden (SC 2.4.11)');
+    const node = findOpeningTags(source, 'g').find((g) => /role="button"/.test(g.attributes));
+    if (!node || !/onClick=\{\(e\) => openDetails\(node, e\.currentTarget, false\)\}/.test(node.attributes)) {
+      found.push('a click on a node leaves the focus on it (openDetails(..., false)): the pointer gives the node no ring, so nothing is hidden, and the click path is not changed');
+    }
+    const listButton = findOpeningTags(source, 'button').find((b) => /show details/.test(b.attributes));
+    if (!listButton || !/openDetails\(node, e\.currentTarget, true\)/.test(listButton.attributes)) found.push('a list button takes the focus into the details (openDetails(..., true), T125)');
+    const open = between(source, 'const openDetails', 'const closeDetails');
+    if (!/if \(moveFocusToPanel\) setPanelFocusRequests\(\(n\) => n \+ 1\);/.test(open) || !/openerRef\.current = opener;/.test(open)) {
+      found.push('openDetails remembers what opened the panel and counts every opening that asks for the focus, even on the node whose panel is already open');
+    }
+    const effect = between(source, '  useEffect(() => {\n    if (panelFocusRequests > 0)', '  // A focused node that leaves the figure');
+    if (!/useEffect\(\(\) => \{\s*if \(panelFocusRequests > 0\) drawerRef\.current\?\.focus\(\);\s*\}, \[panelFocusRequests\]\);/.test(effect)) {
+      found.push('an effect on panelFocusRequests focuses the drawer (drawerRef.current?.focus()), so the focus moves in the render that shows it');
+    } else {
+      if ((source.match(/drawerRef\.current\?\.focus\(\)/g) ?? []).length !== 1) found.push('the drawer is focused in one place only');
+      if (source.indexOf('if (panelFocusRequests > 0) drawerRef.current?.focus();') > source.indexOf('  if (isLoading) {')) found.push('the focus effect is declared above the early returns (error #310, T83)');
+    }
+    const drawer = findOpeningTags(source, 'div').find((d) => /id="gcf-node-details"/.test(d.attributes));
+    if (!drawer) found.push('the details drawer (id="gcf-node-details") is not found');
+    else {
+      if (!/ref=\{drawerRef\}/.test(drawer.attributes) || !/tabIndex=\{-1\}/.test(drawer.attributes)) found.push('the drawer is focusable by script only (ref={drawerRef}, tabIndex={-1}): it is no tab stop of its own');
+      if (!/role="region"/.test(drawer.attributes) || !/aria-label=\{`Details of \$\{selectedNode\.id\}`\}/.test(drawer.attributes)) found.push('the drawer is a named region (`Details of <id>`): that name is what a screen reader announces when the focus enters it');
+      if (/role="(dialog|alertdialog)"|aria-modal|\binert\b/.test(drawer.attributes)) found.push('the drawer is not a dialog and not modal: it opens by a click without taking the focus, and the figure stays reachable');
+      if (/\bTab\b/.test(drawer.attributes)) found.push('the drawer traps no Tab: its controls are reached by Tab and the figure by Shift+Tab');
+      if (!/e\.key === 'Escape'[\s\S]*closeDetails\(true\)/.test(drawer.attributes)) found.push('Escape inside the drawer closes it and hands the focus back to what opened it (closeDetails(true))');
+      if (!/focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none/.test(drawer.attributes)) found.push('the drawer draws its own focus ring, in both themes: it is the indicator once the focus is in it');
+    }
+    if (/\bautoFocus\b|\binert\b/.test(source.replace(/\/\/[^\n]*/g, ''))) found.push('nothing moves the focus by autoFocus or makes the page inert');
+    const close = between(source, 'const closeDetails', 'const handleNodeKeyDown');
+    if (!/if \(restoreFocus\) target\?\.focus\(\);/.test(close)) found.push('closeDetails(true) returns the focus to the node (or the list button) that opened the panel');
+    if (!/\} else if \(e\.key === 'Escape'\) \{\s*if \(selectedNode\) \{\s*e\.preventDefault\(\);\s*closeDetails\(false\);/.test(handler)) found.push('Escape on a node closes the panel and leaves the focus on the node (closeDetails(false))');
+    return found;
+  }
+
+  it('moves the focus into a drawer a key opened, leaves it on the node for a click and takes it back with Escape', () => {
+    assert.deepStrictEqual(gcfDrawerFocusFindings(gcf), []);
+  });
+
+  it('fails a figure whose key no longer moves the focus, whose click moves it, whose drawer traps Tab or is modal, or whose Escape does not return it (the scan itself)', () => {
+    const mutated = (from, to) => {
+      assert.ok(gcf.includes(from), `mutation anchor missing: ${from} (GcfNetworkGraph.tsx no longer has this shape: the test above says why)`);
+      return gcfDrawerFocusFindings(gcf.replace(from, to));
+    };
+    const only = (findings, text) => assert.ok(findings.length === 1 && findings[0].includes(text), `expected one finding about "${text}", got ${JSON.stringify(findings)}`);
+    // the keyboard branch leaves the focus on the node (the base), or the click moves it
+    only(mutated('      openDetails(node, e.currentTarget, true);\n    } else if (e.key === \'Escape\')', '      openDetails(node, e.currentTarget, false);\n    } else if (e.key === \'Escape\')'), 'asks for the focus to move');
+    only(mutated('onClick={(e) => openDetails(node, e.currentTarget, false)}', 'onClick={(e) => openDetails(node, e.currentTarget, true)}'), 'a click on a node leaves the focus');
+    only(mutated('onClick={(e) => openDetails(node, e.currentTarget, true)}', 'onClick={(e) => openDetails(node, e.currentTarget, false)}'), 'a list button');
+    // the request, the effect and the focus target
+    only(mutated('if (moveFocusToPanel) setPanelFocusRequests((n) => n + 1);', 'if (moveFocusToPanel) setPanelFocusRequests(1);'), 'counts every opening');
+    only(mutated('    openerRef.current = opener;\n    setRovingId', '    setRovingId'), 'counts every opening');
+    only(mutated('if (panelFocusRequests > 0) drawerRef.current?.focus();', 'if (panelFocusRequests > 0) drawerRef.current?.querySelector<HTMLElement>(\'button\')?.focus();'), 'an effect on panelFocusRequests');
+    only(mutated('  }, [panelFocusRequests]);', '  }, []);'), 'an effect on panelFocusRequests');
+    // a drawer that is a dialog, modal, inert or that handles Tab
+    // a role that is not `region` breaks two rules (the name's role and the not-a-dialog rule): both are looked for, not counted
+    const has = (findings, text) => assert.ok(findings.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(findings)}`);
+    const asDialog = mutated('role="region"\n            aria-label={`Details of ${selectedNode.id}`}', 'role="dialog"\n            aria-label={`Details of ${selectedNode.id}`}');
+    has(asDialog, 'named region');
+    has(asDialog, 'not a dialog');
+    only(mutated('role="region"\n            aria-label={`Details of ${selectedNode.id}`}', 'role="region" aria-modal="true"\n            aria-label={`Details of ${selectedNode.id}`}'), 'not a dialog');
+    only(mutated("              if (e.key === 'Escape') {\n                e.preventDefault();\n                closeDetails(true);\n              }", "              if (e.key === 'Escape') {\n                e.preventDefault();\n                closeDetails(true);\n              } else if (e.key === 'Tab') {\n                e.preventDefault();\n              }"), 'traps no Tab');
+    only(mutated("              if (e.key === 'Escape') {\n                e.preventDefault();\n                closeDetails(true);\n              }", "              if (e.key === 'Escape') {\n                e.preventDefault();\n                closeDetails(false);\n              }"), 'Escape inside the drawer');
+    only(mutated('            tabIndex={-1}\n            onKeyDown={(e) => {\n              if (e.key === \'Escape\')', '            tabIndex={0}\n            onKeyDown={(e) => {\n              if (e.key === \'Escape\')'), 'focusable by script only');
+    only(mutated('space-y-3 z-20 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"', 'space-y-3 z-20"'), 'its own focus ring');
+    // the hand-back
+    only(mutated('if (restoreFocus) target?.focus();', 'if (restoreFocus) target?.blur();'), 'returns the focus');
+    only(mutated('        e.preventDefault();\n        closeDetails(false);', '        e.preventDefault();\n        closeDetails(true);'), 'Escape on a node');
+    assert.deepStrictEqual(gcfDrawerFocusFindings(gcf), [], 'the unmutated source has none');
+  });
+});
+
 describe('The text of a figure that is scaled to its container is drawn at 12.33 CSS px, not 12.33 drawing units; the GCF network places its labels (T187)', () => {
   // AGENTS.md: SVG text renders at 12.33px or more. A figure drawn in a `viewBox` inside a `width="100%"` (or `w-full`) SVG shrinks
   // with the page, and a `fontSize="12.33"` written in its drawing units rendered at 10.99 px at 1280 px and 3.34 px at 390 px
@@ -8257,7 +8350,7 @@ describe('The text of a figure that is scaled to its container is drawn at 12.33
     assert.doesNotMatch(network, /selectedNode\.y - 18|labelNode\.y - 16|\blabelX\b|\blabelY\b|\bstemX1\b|\blabelWidth\b/, 'the label offsets of the base build (in drawing units, under the node\'s halo) are gone');
     // the resting layout: family labels, from the measured scale, the zoom, the filters and the layout, and from nothing the pointer changes
     // (T202: the placement is a function of a scale, `layoutLabelsAt`: the live figure's measured scale, memoised, and the export's reference one)
-    const memo = network.slice(network.indexOf('const layoutLabelsAt = (scale: number)'), network.indexOf('  // A panel opened from the list'));
+    const memo = network.slice(network.indexOf('const layoutLabelsAt = (scale: number)'), network.indexOf('  // A panel opened by the keyboard takes the focus (T215)'));
     assert.match(memo, /svgTextMetrics\(scale\)/);
     assert.match(memo, /const labelLayout = useMemo\(\(\) => layoutLabelsAt\(pxPerUnit\), \[pxPerUnit, zoomLevel, filteredNodes, visibleClusters\]\);/, 'the layout depends on the scale, the zoom, the filters and the layout (clusters follow it), never on hover, focus or selection');
     assert.doesNotMatch(memo, /hoveredNode|focusedNode|selectedNode|activeGcfId|force/, 'a resting label is never forced and never follows the pointer: the labels do not move when it does');

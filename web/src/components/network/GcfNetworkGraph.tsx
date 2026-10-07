@@ -145,7 +145,8 @@ export const GcfNetworkGraph: React.FC<{
 
   // Keyboard and assistive-technology access to the nodes (T125). One node is the tab stop (roving
   // tabindex) and the arrows move between nodes; a focused node mirrors the hover styling; the
-  // detail panel remembers what opened it so Escape can hand the focus back.
+  // detail panel remembers what opened it so Escape can hand the focus back, and takes the focus
+  // itself when a key opened it (T215).
   const [focusedNode, setFocusedNode] = useState<NetworkNode | null>(null);
   // The node whose keyboard focus ring is drawn (T199): set by a keyboard focus only, cleared by the blur and when the node leaves
   // the figure. The ring is a layer of its own after the nodes and the labels (`SvgFocusRing visible`), so no node drawn later and
@@ -156,8 +157,8 @@ export const GcfNetworkGraph: React.FC<{
   const nodeRefs = useRef<Map<string, SVGGElement>>(new Map());
   const drawerRef = useRef<HTMLDivElement>(null);
   const openerRef = useRef<Element | null>(null);
-  // Counts the openings that asked for the focus to move into the panel (a click on a list item, even
-  // on the node whose panel is already open).
+  // Counts the openings that asked for the focus to move into the panel: a key on a node (Enter, Space) and a click on a list
+  // item, even on the node whose panel is already open.
   const [panelFocusRequests, setPanelFocusRequests] = useState<number>(0);
 
   const bgcs = report.bgcs || [];
@@ -487,8 +488,13 @@ export const GcfNetworkGraph: React.FC<{
   };
   const labelLayout = useMemo(() => layoutLabelsAt(pxPerUnit), [pxPerUnit, zoomLevel, filteredNodes, visibleClusters]);
 
-  // A panel opened from the list takes the focus (the list is far from the panel); one opened from a
-  // node leaves it on the node.
+  // A panel opened by the keyboard takes the focus (T215): on a phone it lies over the node that opened it (282 x 473 px over a figure
+  // 300 x 245 px, T181), so a focus left on the node and its ring would be hidden under author-created content (WCAG 2.2 SC 2.4.11,
+  // Focus Not Obscured). The focus goes to the region itself (tabIndex -1, named `Details of <id>`, drawn with its own ring), not to
+  // its first control, the Close button: a screen reader announces the name of what the person entered before any control, a key
+  // that opened the panel is never aimed at a button that closes it, and it is the one thing the list path already focuses. A
+  // panel opened by a click leaves the focus on the node: a pointer gives the node no ring, so there is nothing to hide. Escape
+  // closes the panel and hands the focus back to the node.
   useEffect(() => {
     if (panelFocusRequests > 0) drawerRef.current?.focus();
   }, [panelFocusRequests]);
@@ -614,7 +620,8 @@ export const GcfNetworkGraph: React.FC<{
     if (e.currentTarget.matches(':focus-visible')) setRingNodeId(node.id);
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      openDetails(node, e.currentTarget, false);
+      // opened by the keyboard: the focus goes into the panel, which may lie over this node (T215)
+      openDetails(node, e.currentTarget, true);
     } else if (e.key === 'Escape') {
       if (selectedNode) {
         e.preventDefault();
