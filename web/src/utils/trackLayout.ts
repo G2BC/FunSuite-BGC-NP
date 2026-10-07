@@ -154,6 +154,11 @@ export function placeFirstCaption(
 export const CANVAS_MAX_WIDTH = 980;
 /** The narrowest canvas: a guard, so a card that reports no width (a hidden one reads 0) is never drawn into. */
 export const CANVAS_MIN_WIDTH = 160;
+/**
+ * The canvas the EXPORT draws (T202, `utils/exportFrame`): the width the figure was always drawn at, whatever the window the export is
+ * taken from, so the file is the figure at the width a desktop card gives it and not the width of a phone's.
+ */
+export const TRACK_REFERENCE_WIDTH = CANVAS_MAX_WIDTH;
 
 /**
  * The width, in canvas units, the Track is drawn at in a box `boxWidth` CSS px wide: the box's width rounded DOWN (the drawing
@@ -571,6 +576,11 @@ export interface GenomeView {
 export interface GeneSpan {
   start: number;
   end: number;
+}
+
+/** The x, in canvas units, of the position `bp` on a canvas `canvasWidth` units wide that shows `view` (a view is at least 1 bp long). */
+export function bpToCanvasX(view: GenomeView, canvasWidth: number, bp: number): number {
+  return ((bp - view.start) / Math.max(1, view.end - view.start)) * canvasWidth;
 }
 
 /**

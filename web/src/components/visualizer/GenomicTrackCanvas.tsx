@@ -22,10 +22,14 @@ import { ANCHOR_ONLY_TEXT, boundaryProvenance, boundarySentence, evidenceBasis }
 import { toolScoreView } from '../../utils/toolScores';
 import { placeAnchorLabels } from '../../utils/trackLabels';
 import {
+  Area,
+  GenomeView,
   RevealRoom,
   RulerLayout,
   TRACK_LINE,
+  TRACK_REFERENCE_WIDTH,
   ZoomLimits,
+  bpToCanvasX,
   canvasWidthFor,
   islandGeometry,
   layoutRuler,
@@ -58,12 +62,14 @@ import {
   orientationDetail,
 } from '../../utils/captainOrientation';
 import { FOCUS_RING_HALF_WIDTH_PX, SELECTED_GENE_STROKE_PX, outsetPolygonPath, ringOffsetPx, ringReachPx } from '../../utils/selectedStroke';
+import { REFERENCE_PX_PER_UNIT, referenceView } from '../../utils/exportFrame';
 import { keyTargetOf, trackKeyAction } from '../../utils/trackKeys';
 import { SvgTextMetrics, svgTextMetrics } from '../../utils/svgText';
 import { useElementWidth } from '../../utils/useElementWidth';
 import { useSvgPxPerUnit } from '../../utils/useSvgPxPerUnit';
 import { useBgcData } from '../../context/BgcDataContext';
 import { ExportButton } from '../common/ExportButton';
+import { ReferenceHost, useReferenceFrame } from '../common/ReferenceFrame';
 import { AnchorOnlyNote } from '../common/AnchorOnlyNote';
 import { SvgFocusRing } from '../common/SvgFocusRing';
 import {
@@ -712,6 +718,39 @@ CaptainTrack.displayName = 'CaptainTrack';
 // Main Component
 // ---------------------------------------------------------------------------
 
+/**
+ * Everything the canvas draws that depends on its width, the scale it is drawn at and the view it shows (T202): the live figure's own (the
+ * card's width, its measured scale, the viewport the page holds) or the reference one the export draws (`TRACK_REFERENCE_WIDTH` units at
+ * `REFERENCE_PX_PER_UNIT`, the view of `referenceView`). The texts and where they go, the rows that stack them, the map from bp to x.
+ */
+interface TrackFrame {
+  canvasWidth: number;
+  pxPerUnit: number;
+  textMetrics: SvgTextMetrics;
+  tagMetrics: SvgTextMetrics;
+  /** The view drawn. */
+  view: GenomeView;
+  bpToX: (bp: number) => number;
+  /** Left edge of Track 3's data area, right of the longest tool name. */
+  toolDataMinX: number;
+  titleLines: readonly [string[], string[], string[]];
+  messageLines: string[];
+  detailLines: string[];
+  rulerY: number;
+  consensusTrackY: number;
+  captainTrackY: number;
+  toolTrackStartY: number;
+  totalSvgHeight: number;
+  tagArea: Area;
+  rulerLayout: RulerLayout;
+}
+
+/** The suffix of the clip path ids of the reference instance: fixed, so the file is the same each time (the live ones come from `useId`). */
+const REFERENCE_CLIP_SUFFIX = 'export';
+
+/** A reference instance registers no gene ref: the live arrows' refs are the keyboard's. */
+const ignoreGeneRef = () => undefined;
+
 export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
   bgc,
   selectedGene,
@@ -724,6 +763,8 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
   const canvasBoxRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const rafIdRef = useRef<number | null>(null);
+  // The export draws a second instance of the canvas at the reference frame (T202, utils/exportFrame), off screen, for one synchronous task.
+  const reference = useReferenceFrame();
   // The canvas is as wide as its card, up to 980 units (T197): the SVG is `width="100%"`, so its box is the card's width, and the viewBox
   // is that width rounded down, so the drawing fills the box and its height (a px attribute, equal to the viewBox's) is what limits it:
   // the scale is exactly 1, one unit is one CSS px at every width, and a text keeps its size. It was always 980 units, drawn at 0.32 at 390 px.
@@ -753,16 +794,18 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
   );
   // Track 3's data area starts right of the longest tool name. The default view's left buffer is at least that
   // wide, so the bars of a cluster that begin at its start are not cut there, and every track keeps one mapping.
-  const toolDataMinX = toolDataStart(uniqueTools, { nameX: TOOL_NAME_X, charWidth: textMetrics.charWidth, gap: TOOL_NAME_BAR_GAP });
-  const leftBufferBpValue = leftBufferBp(clusterSpan, bufferBp, toolDataMinX, canvasWidth);
+  // The default view at a canvas `width` units wide whose monospace text is `text` (the live canvas, or the reference one, T202): Track 3's
+  // data area starts right of the longest tool name, and the left buffer is at least that wide.
+  const defaultViewAt = (width: number, text: SvgTextMetrics) => {
+    const dataMinX = toolDataStart(uniqueTools, { nameX: TOOL_NAME_X, charWidth: text.charWidth, gap: TOOL_NAME_BAR_GAP });
+    const leftBufferBpValue = leftBufferBp(clusterSpan, bufferBp, dataMinX, width);
+    return { toolDataMinX: dataMinX, start: Math.max(0, clusterStart - leftBufferBpValue), end: clusterEnd + bufferBp };
+  };
   const clipSuffix = useId().replace(/[^A-Za-z0-9_-]/g, '');
-  const toolClipId = `track3-data-area-${clipSuffix}`;
-  // Tracks 1 and 2 are cut at the canvas's edge, so a view that is zoomed in or panned never draws a gene arrow, a captain
-  // marker or the island's box outside it (T178).
-  const canvasClipId = `track12-canvas-${clipSuffix}`;
 
-  const totalStart = Math.max(0, clusterStart - leftBufferBpValue);
-  const totalEnd = clusterEnd + bufferBp;
+  const defaultView = defaultViewAt(canvasWidth, textMetrics);
+  const totalStart = defaultView.start;
+  const totalEnd = defaultView.end;
 
   // Standard viewport fits the complete cluster with buffer in the canvas
   const standardStart = totalStart;
@@ -906,7 +949,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
   // Memoized coordinate mapper
   const bpToX = useCallback(
     (bp: number) => {
-      return ((bp - viewport.start) / viewSpan) * canvasWidth;
+      return bpToCanvasX(viewport, canvasWidth, bp);
     },
     [viewport.start, viewSpan, canvasWidth]
   );
@@ -922,9 +965,6 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
     const centre = (bpToX(pending.gene.start) + bpToX(pending.gene.end)) / 2;
     placePopover(pending.element, toClient ? toClient.a * centre + toClient.e : undefined);
   }, [viewport, bpToX, placePopover, hoveredGene]);
-
-  const zoomFactor = clusterSpan / viewSpan;
-  const isZoomedIn = zoomFactor >= 2.0;
 
   // Zoom function centered on the midpoint of the view (utils/trackLayout `zoomView`). While a gene holds the keyboard focus the zoomed
   // view is panned by the least that keeps that gene in it (T185, `zoomKeepingGene`, with the room of `revealRoomFor`): the midpoint
@@ -1044,62 +1084,398 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
   const captainRunState = starfishRunState(report);
   const nearestCaptain = bgc.mobilome?.nearest_captain ?? null;
   const contigCaptains = useMemo(() => captainsOnContig(report, bgc.scaffold), [report, bgc.scaffold]);
-  const titleLines = useMemo(() => {
-    const titleChar = TITLE_CHAR_EM * textMetrics.fontSize;
-    const room = canvasWidth - TITLE_X - TITLE_MARGIN;
-    return [
-      wrapLines('Track 1: Consolidated Consensus Architecture', room, titleChar),
-      wrapLines(`Track 2: ${CAPTAIN_LABEL}`, room, titleChar),
-      wrapLines(`Track 3: Individual Tool Evidence (${uniqueTools.length} tools)`, room, titleChar),
-    ] as const;
-  }, [canvasWidth, textMetrics.fontSize, uniqueTools.length]);
-  const captainWords = captainMessage({
-    runState: captainRunState,
-    scaffold: bgc.scaffold,
-    contigCaptains,
-    inView: contigCaptains.filter((c) => c.end >= viewport.start && c.start <= viewport.end).length,
-    nearest: nearestCaptain,
-    thresholdBp: captainThresholdBp(report.metadata),
-  });
-  const messageRoom = canvasWidth - 2 * MESSAGE_MARGIN;
-  const messageLines = captainWords.message ? wrapLines(captainWords.message, messageRoom, textMetrics.charWidth) : [];
-  const detailLines = captainWords.message && captainWords.detail ? wrapLines(captainWords.detail, messageRoom, textMetrics.charWidth) : [];
-  const { rulerY, consensusTrackY, captainTrackY, toolTrackStartY, totalHeight: totalSvgHeight } = trackRows(
-    {
-      titleLines: [titleLines[0].length, titleLines[1].length, titleLines[2].length],
-      messageLines: messageLines.length + detailLines.length,
-      zoomedIn: isZoomedIn,
-      toolRows: uniqueTools.length,
-    },
-    toolRowHeight
-  );
 
+  // The same layout runs for the live canvas (its width, its measured scale, the page's view) and, in `referenceFrame`, for the reference instance
+  // the export draws (T202); the parameters shadow the live values the statements below read, so they are the statements the figure always had.
+  const frameAt = (
+    canvasWidth: number,
+    pxPerUnit: number,
+    textMetrics: SvgTextMetrics,
+    tagMetrics: SvgTextMetrics,
+    viewport: GenomeView,
+    bpToX: (bp: number) => number
+  ): TrackFrame => {
+    const isZoomedIn = clusterSpan / Math.max(1, viewport.end - viewport.start) >= 2.0;
+    const titleLines = (() => {
+      const titleChar = TITLE_CHAR_EM * textMetrics.fontSize;
+      const room = canvasWidth - TITLE_X - TITLE_MARGIN;
+      return [
+        wrapLines('Track 1: Consolidated Consensus Architecture', room, titleChar),
+        wrapLines(`Track 2: ${CAPTAIN_LABEL}`, room, titleChar),
+        wrapLines(`Track 3: Individual Tool Evidence (${uniqueTools.length} tools)`, room, titleChar),
+      ] as const;
+    })();
+    const captainWords = captainMessage({
+      runState: captainRunState,
+      scaffold: bgc.scaffold,
+      contigCaptains,
+      inView: contigCaptains.filter((c) => c.end >= viewport.start && c.start <= viewport.end).length,
+      nearest: nearestCaptain,
+      thresholdBp: captainThresholdBp(report.metadata),
+    });
+    const messageRoom = canvasWidth - 2 * MESSAGE_MARGIN;
+    const messageLines = captainWords.message ? wrapLines(captainWords.message, messageRoom, textMetrics.charWidth) : [];
+    const detailLines = captainWords.message && captainWords.detail ? wrapLines(captainWords.detail, messageRoom, textMetrics.charWidth) : [];
+    const { rulerY, consensusTrackY, captainTrackY, toolTrackStartY, totalHeight: totalSvgHeight } = trackRows(
+      {
+        titleLines: [titleLines[0].length, titleLines[1].length, titleLines[2].length],
+        messageLines: messageLines.length + detailLines.length,
+        zoomedIn: isZoomedIn,
+        toolRows: uniqueTools.length,
+      },
+      toolRowHeight
+    );
+
+    // Where a locus tag may be drawn: inside the canvas, with its margin (T178)
+    const tagArea = { minX: CANVAS_TEXT_MARGIN, maxX: canvasWidth - CANVAS_TEXT_MARGIN };
+
+    // Ruler ticks: the labels never overlap, repeat or leave the canvas (T178)
+    const rulerLayout = layoutRuler(viewport.start, viewport.end, canvasWidth, {
+      charWidth: textMetrics.charWidth,
+      gap: RULER_LABEL_GAP,
+      margin: CANVAS_TEXT_MARGIN,
+      targetTicks: RULER_TARGET_TICKS,
+    });
+    return {
+      canvasWidth,
+      pxPerUnit,
+      textMetrics,
+      tagMetrics,
+      view: viewport,
+      bpToX,
+      toolDataMinX: defaultViewAt(canvasWidth, textMetrics).toolDataMinX,
+      titleLines,
+      messageLines,
+      detailLines,
+      rulerY,
+      consensusTrackY,
+      captainTrackY,
+      toolTrackStartY,
+      totalSvgHeight,
+      tagArea,
+      rulerLayout,
+    };
+  };
+  const frame = useMemo(
+    () => frameAt(canvasWidth, pxPerUnit, textMetrics, tagMetrics, viewport, bpToX),
+    [canvasWidth, pxPerUnit, textMetrics, tagMetrics, viewport, bpToX, bgc, report, uniqueTools, contigCaptains, nearestCaptain, captainRunState]
+  );
   // The gene whose ring is drawn after the arrows (T186): found at every render, so the ring follows its arrow through a pan or a zoom.
   const ringGene = focusRingTag ? bgc.genes.find((gene) => gene.locus_tag === focusRingTag) : undefined;
-
-  // Where a locus tag may be drawn: inside the canvas, with its margin (T178)
-  const tagArea = { minX: CANVAS_TEXT_MARGIN, maxX: canvasWidth - CANVAS_TEXT_MARGIN };
-
-  // Ruler ticks memoized: the labels never overlap, repeat or leave the canvas (T178)
-  const rulerLayout = useMemo(
-    () =>
-      layoutRuler(viewport.start, viewport.end, canvasWidth, {
-        charWidth: textMetrics.charWidth,
-        gap: RULER_LABEL_GAP,
-        margin: CANVAS_TEXT_MARGIN,
-        targetTicks: RULER_TARGET_TICKS,
-      }),
-    [viewport.start, viewport.end, canvasWidth, textMetrics.charWidth]
-  );
+  // The reference instance (T202), from the same state: the view the export draws is the page's view when the person moved it, and the default view
+  // of the reference canvas when it is the default one (`referenceView`). It is worked out at every render, because the legend of the export is
+  // written for it too (below): the page's own default view follows its card, so a captain in the reference view can be out of the page's.
+  const referenceText = svgTextMetrics(REFERENCE_PX_PER_UNIT, TRACK_TEXT_PX);
+  const referenceStandard = defaultViewAt(TRACK_REFERENCE_WIDTH, referenceText);
+  const exportedView = referenceView(viewport, { start: standardStart, end: standardEnd }, { start: referenceStandard.start, end: referenceStandard.end });
+  // Built only while the export holds the instance.
+  const referenceFrame = (): TrackFrame =>
+    frameAt(TRACK_REFERENCE_WIDTH, REFERENCE_PX_PER_UNIT, referenceText, svgTextMetrics(REFERENCE_PX_PER_UNIT), exportedView, (bp) =>
+      bpToCanvasX(exportedView, TRACK_REFERENCE_WIDTH, bp)
+    );
 
   const nearestOrientation = nearestCaptain ? captainOrientation(nearestCaptain) : null;
-  const captainsInView = contigCaptains.some((c) => c.end >= viewport.start && c.start <= viewport.end);
+  // The export's legend names the captain marker when the figure it draws shows one: the exported view, not the page's (T202).
+  const captainsInView = contigCaptains.some((c) => c.end >= exportedView.start && c.start <= exportedView.end);
 
   const currentBoxWidth = canvasBoxRef.current?.clientWidth || canvasWidth;
   const tooltipWidth = 330;
   const tooltipHeight = 190;
   const tooltipLeft = Math.max(12, Math.min(currentBoxWidth - tooltipWidth - 12, mousePos.x + 16));
   const tooltipTop = mousePos.y > 180 ? Math.max(10, mousePos.y - tooltipHeight - 10) : mousePos.y + 18;
+
+  // The SVG of the canvas at one frame (T202): the live figure's in the page, the reference instance's in the host the export draws while
+  // it reads it. The same JSX from the same state, so the file is the figure the page shows, laid out at the width and scale the file is
+  // drawn at. The reference instance registers no gene ref (the live arrows' refs are the keyboard's), draws no focus ring (a keyboard state of
+  // the page) and carries clip path ids of its own, fixed, so the file is the same each time.
+  const renderCanvas = (frame: TrackFrame, mode: 'live' | 'reference') => {
+    const live = mode === 'live';
+    const {
+      canvasWidth,
+      pxPerUnit,
+      textMetrics,
+      tagMetrics,
+      bpToX,
+      toolDataMinX,
+      titleLines,
+      messageLines,
+      detailLines,
+      rulerY,
+      consensusTrackY,
+      captainTrackY,
+      toolTrackStartY,
+      totalSvgHeight,
+      tagArea,
+      rulerLayout,
+    } = frame;
+    const viewport = frame.view;
+    const idSuffix = live ? clipSuffix : REFERENCE_CLIP_SUFFIX;
+    const toolClipId = `track3-data-area-${idSuffix}`;
+    // Tracks 1 and 2 are cut at the canvas's edge, so a view that is zoomed in or panned never draws a gene arrow, a captain
+    // marker or the island's box outside it (T178).
+    const canvasClipId = `track12-canvas-${idSuffix}`;
+    return (
+      <svg
+        ref={live ? svgRef : reference.svgRef}
+        width={live ? '100%' : canvasWidth}
+        height={totalSvgHeight}
+        viewBox={`0 0 ${canvasWidth} ${totalSvgHeight}`}
+        className="select-none font-sans overflow-visible"
+      >
+        {/* Canvas Background Rect */}
+        <rect
+          x={0}
+          y={0}
+          width={canvasWidth}
+          height={totalSvgHeight}
+          className="fill-white dark:fill-[#06090e]"
+        />
+
+        {/* The data area of Track 3: right of the longest tool name, left of the canvas edge (T169), and the canvas itself, for the
+            marks of Tracks 1 and 2 (T178). Both in the canvas's own defs, which the export copies once. */}
+        <defs>
+          <clipPath id={toolClipId}>
+            <rect
+              x={toolDataMinX}
+              y={toolTrackStartY}
+              width={canvasWidth - toolDataMinX}
+              height={uniqueTools.length * toolRowHeight}
+            />
+          </clipPath>
+          <clipPath id={canvasClipId}>
+            <rect x={0} y={0} width={canvasWidth} height={totalSvgHeight} />
+          </clipPath>
+        </defs>
+
+        {/* Genomic Ruler Track */}
+        <RulerTrack layout={rulerLayout} rulerY={rulerY} canvasWidth={canvasWidth} metrics={textMetrics} />
+
+        {/* Track 1 Label: Consolidated consensus CDS Arrows. The title's last line is TRACK1_TITLE_OFFSET above the track's line; a
+            title wrapped to a narrow canvas grows upwards from it (T197). */}
+        {titleLines[0].map((line, k) => (
+          <text
+            key={`title1-${k}`}
+            x={TITLE_X}
+            y={consensusTrackY - TRACK1_TITLE_OFFSET - (titleLines[0].length - 1 - k) * TRACK_LINE}
+            fontSize={textMetrics.fontSize}
+            className="fill-slate-700 dark:fill-slate-300 font-bold uppercase tracking-wider"
+          >
+            {line}
+          </text>
+        ))}
+        <line
+          x1={10}
+          y1={consensusTrackY}
+          x2={canvasWidth - 10}
+          y2={consensusTrackY}
+          className="stroke-slate-200 dark:stroke-slate-800"
+          strokeWidth={1}
+          strokeDasharray="3 3"
+        />
+
+        {/* CASSIS Refined Boundary Bracket: the box starts below the Track 1 title, the caption sits under it (T169) */}
+        {bgc.cassis_boundaries && (
+          <g>
+            {(() => {
+              const cx1 = bpToX(bgc.cassis_boundaries[0]);
+              const cx2 = bpToX(bgc.cassis_boundaries[1]);
+              const island = islandGeometry(consensusTrackY, ISLAND_METRICS);
+              // The caption in full, or in a shorter wording when the full one does not fit the canvas (T197: a card of a phone's width).
+              const islandSize = formatBp(bgc.cassis_boundaries[1] - bgc.cassis_boundaries[0]);
+              const captionBox = placeFirstCaption(
+                { x1: cx1, x2: cx2 },
+                [`CASSIS Co-regulated Island [${islandSize}]`, `CASSIS island [${islandSize}]`].map((text) => ({
+                  text,
+                  width: text.length * textMetrics.charWidth,
+                })),
+                canvasWidth,
+                ISLAND_CAPTION_MARGIN
+              );
+              return (
+                <>
+                  <g clipPath={`url(#${canvasClipId})`}>
+                    <rect
+                      x={cx1}
+                      y={island.boxY}
+                      width={Math.max(4, cx2 - cx1)}
+                      height={island.boxHeight}
+                      fill="rgba(244, 63, 94, 0.08)"
+                      stroke="#f43f5e"
+                      strokeWidth={ISLAND_BOX_STROKE}
+                      strokeDasharray="4 3"
+                      rx={6}
+                    />
+                  </g>
+                  {captionBox && (
+                    <text
+                      x={captionBox.centre}
+                      y={island.captionY}
+                      textAnchor="middle"
+                      fontSize={textMetrics.fontSize}
+                      className="fill-rose-700 dark:fill-rose-400 font-mono font-bold"
+                    >
+                      {captionBox.text}
+                    </text>
+                  )}
+                </>
+              );
+            })()}
+          </g>
+        )}
+
+        {/* Track 1: Consolidated Gene Features (CDS Arrows), cut at the canvas's edge (T178) */}
+        <g clipPath={`url(#${canvasClipId})`}>
+          {bgc.genes.map((gene) => (
+            <GeneArrow
+              key={gene.locus_tag}
+              gene={gene}
+              bpToX={bpToX}
+              trackY={consensusTrackY}
+              isSelected={selectedGene?.locus_tag === gene.locus_tag}
+              isHovered={hoveredGene?.locus_tag === gene.locus_tag}
+              tabIndex={gene.locus_tag === tabStopTag ? 0 : -1}
+              onSelect={onSelectGene}
+              onHover={setHoveredGene}
+              onFocusGene={handleGeneFocus}
+              onBlurGene={handleGeneBlur}
+              onKeyGene={handleGeneKey}
+              onNavigate={handleGeneNavigate}
+              registerRef={live ? registerGeneRef : ignoreGeneRef}
+            />
+          ))}
+          {/* The keyboard focus ring of a gene, after the last arrow so no neighbour covers it, and inside the canvas's clip group
+              like the arrows (T186). */}
+          {live && ringGene && (
+            <GeneFocusRing
+              gene={ringGene}
+              bpToX={bpToX}
+              trackY={consensusTrackY}
+              isSelected={selectedGene?.locus_tag === ringGene.locus_tag}
+              pxPerUnit={pxPerUnit}
+            />
+          )}
+        </g>
+
+        {/* Track 1 Locus Tag Labels - Guaranteed Always in the Front (Occulted for Unknown genes), fitted inside respective genes */}
+        <g className="pointer-events-none select-none">
+          {bgc.genes.map((gene) => {
+            const role = getGeneRoleColor(gene);
+            if (role.label === 'Unknown') return null;
+
+            const gx1 = bpToX(gene.start);
+            const gx2 = bpToX(gene.end);
+            const xLeft = Math.min(gx1, gx2);
+            const xRight = Math.max(gx1, gx2);
+            const arrowHeight = GENE_ARROW_HEIGHT;
+            const shape = geneArrowShape(xLeft, xRight, 0, arrowHeight, gene.strand);
+            const isSel = selectedGene?.locus_tag === gene.locus_tag;
+            const isHov = hoveredGene?.locus_tag === gene.locus_tag;
+            const cy = consensusTrackY + 4;
+
+            // The tag is laid out in the part of the arrow's body that is in the canvas (utils/trackLayout
+            // `placeLocusTag`): an arrow cut by the edge keeps its tag inside what is drawn of it, and an arrow
+            // wholly out of view has none. An arrow wholly in view gets the tag it always got. An arrow whose body in view is
+            // narrower than TAG_MIN_ROOM has none either, a selected, hovered or focused one too (T207: its squeezed tag lay
+            // over its neighbours): that gene keeps its outline and ring, its popover (hover and focus), its accessible name
+            // and, once selected, the gene panel's heading with its locus tag, and zooming in gives its body the room.
+            const naturalTextWidth = gene.locus_tag.length * (tagMetrics.fontSize * LOCUS_TAG_CHAR_RATIO);
+            const tag = placeLocusTag(tagBodyOf(shape, xLeft, xRight), naturalTextWidth, tagArea, isSel || isHov);
+            if (!tag) return null;
+
+            return (
+              <text
+                key={`lbl_${gene.locus_tag}`}
+                x={tag.centre}
+                y={cy}
+                textAnchor="middle"
+                dominantBaseline="central"
+                fontSize={tagMetrics.fontSize}
+                fontWeight={isSel || isHov ? '800' : '700'}
+                fontFamily="'JetBrains Mono', Menlo, monospace"
+                fill={role.text}
+                className={role.text === INK_LIGHT ? 'drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]' : undefined}
+                textLength={tag.squeezed ? tag.width : undefined}
+                lengthAdjust="spacingAndGlyphs"
+              >
+                {gene.locus_tag}
+              </text>
+            );
+          })}
+        </g>
+
+        {/* Track 2: starfish candidate captains on this contig (no element extent, T78) */}
+        {titleLines[1].map((line, k) => (
+          <text
+            key={`title2-${k}`}
+            x={TITLE_X}
+            y={captainTrackY - 14 - (titleLines[1].length - 1 - k) * TRACK_LINE}
+            fontSize={textMetrics.fontSize}
+            className="fill-purple-700 dark:fill-purple-300 font-bold uppercase tracking-wider"
+          >
+            {line}
+          </text>
+        ))}
+        <line
+          x1={10}
+          y1={captainTrackY}
+          x2={canvasWidth - 10}
+          y2={captainTrackY}
+          className="stroke-slate-200 dark:stroke-slate-800"
+          strokeWidth={1}
+          strokeDasharray="3 3"
+        />
+        <CaptainTrack
+          scaffold={bgc.scaffold}
+          contigCaptains={contigCaptains}
+          nearest={nearestCaptain}
+          messageLines={messageLines}
+          detailLines={detailLines}
+          bpToX={bpToX}
+          viewStart={viewport.start}
+          viewEnd={viewport.end}
+          trackY={captainTrackY}
+          canvasWidth={canvasWidth}
+          metrics={textMetrics}
+          clipId={canvasClipId}
+        />
+
+        {/* Track 3: Tool Prediction Interval Range Bars */}
+        {titleLines[2].map((line, k) => (
+          <text
+            key={`title3-${k}`}
+            x={TITLE_X}
+            y={toolTrackStartY - 14 - (titleLines[2].length - 1 - k) * TRACK_LINE}
+            fontSize={textMetrics.fontSize}
+            className="fill-cyan-700 dark:fill-cyan-400 font-bold uppercase tracking-wider"
+          >
+            {line}
+          </text>
+        ))}
+        <line
+          x1={10}
+          y1={toolTrackStartY}
+          x2={canvasWidth - 10}
+          y2={toolTrackStartY}
+          className="stroke-slate-200 dark:stroke-slate-800"
+          strokeWidth={1}
+          strokeDasharray="3 3"
+        />
+
+        <ToolEvidenceTrack
+          uniqueTools={uniqueTools}
+          toolPredictions={bgc.tool_predictions || []}
+          bpToX={bpToX}
+          trackStartY={toolTrackStartY}
+          rowHeight={toolRowHeight}
+          barHeight={toolBarHeight}
+          canvasWidth={canvasWidth}
+          metrics={textMetrics}
+          dataMinX={toolDataMinX}
+          clipId={toolClipId}
+        />
+      </svg>
+    );
+  };
 
   return (
     <div
@@ -1159,6 +1535,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
 
           <ExportButton
             targetRef={svgRef}
+            referenceFrame={reference.control}
             filename={`${bgc.consolidated_id}_multitrack`}
             size="sm"
             title={`Consolidated BGC Architecture: ${bgc.consolidated_id} (${bgc.consensus_class})`}
@@ -1206,265 +1583,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
         onMouseUp={handleMouseUp}
         onMouseLeave={handleMouseUp}
       >
-        <svg
-          ref={svgRef}
-          width="100%"
-          height={totalSvgHeight}
-          viewBox={`0 0 ${canvasWidth} ${totalSvgHeight}`}
-          className="select-none font-sans overflow-visible"
-        >
-          {/* Canvas Background Rect */}
-          <rect
-            x={0}
-            y={0}
-            width={canvasWidth}
-            height={totalSvgHeight}
-            className="fill-white dark:fill-[#06090e]"
-          />
-
-          {/* The data area of Track 3: right of the longest tool name, left of the canvas edge (T169), and the canvas itself, for the
-              marks of Tracks 1 and 2 (T178). Both in the canvas's own defs, which the export copies once. */}
-          <defs>
-            <clipPath id={toolClipId}>
-              <rect
-                x={toolDataMinX}
-                y={toolTrackStartY}
-                width={canvasWidth - toolDataMinX}
-                height={uniqueTools.length * toolRowHeight}
-              />
-            </clipPath>
-            <clipPath id={canvasClipId}>
-              <rect x={0} y={0} width={canvasWidth} height={totalSvgHeight} />
-            </clipPath>
-          </defs>
-
-          {/* Genomic Ruler Track */}
-          <RulerTrack layout={rulerLayout} rulerY={rulerY} canvasWidth={canvasWidth} metrics={textMetrics} />
-
-          {/* Track 1 Label: Consolidated consensus CDS Arrows. The title's last line is TRACK1_TITLE_OFFSET above the track's line; a
-              title wrapped to a narrow canvas grows upwards from it (T197). */}
-          {titleLines[0].map((line, k) => (
-            <text
-              key={`title1-${k}`}
-              x={TITLE_X}
-              y={consensusTrackY - TRACK1_TITLE_OFFSET - (titleLines[0].length - 1 - k) * TRACK_LINE}
-              fontSize={textMetrics.fontSize}
-              className="fill-slate-700 dark:fill-slate-300 font-bold uppercase tracking-wider"
-            >
-              {line}
-            </text>
-          ))}
-          <line
-            x1={10}
-            y1={consensusTrackY}
-            x2={canvasWidth - 10}
-            y2={consensusTrackY}
-            className="stroke-slate-200 dark:stroke-slate-800"
-            strokeWidth={1}
-            strokeDasharray="3 3"
-          />
-
-          {/* CASSIS Refined Boundary Bracket: the box starts below the Track 1 title, the caption sits under it (T169) */}
-          {bgc.cassis_boundaries && (
-            <g>
-              {(() => {
-                const cx1 = bpToX(bgc.cassis_boundaries[0]);
-                const cx2 = bpToX(bgc.cassis_boundaries[1]);
-                const island = islandGeometry(consensusTrackY, ISLAND_METRICS);
-                // The caption in full, or in a shorter wording when the full one does not fit the canvas (T197: a card of a phone's width).
-                const islandSize = formatBp(bgc.cassis_boundaries[1] - bgc.cassis_boundaries[0]);
-                const captionBox = placeFirstCaption(
-                  { x1: cx1, x2: cx2 },
-                  [`CASSIS Co-regulated Island [${islandSize}]`, `CASSIS island [${islandSize}]`].map((text) => ({
-                    text,
-                    width: text.length * textMetrics.charWidth,
-                  })),
-                  canvasWidth,
-                  ISLAND_CAPTION_MARGIN
-                );
-                return (
-                  <>
-                    <g clipPath={`url(#${canvasClipId})`}>
-                      <rect
-                        x={cx1}
-                        y={island.boxY}
-                        width={Math.max(4, cx2 - cx1)}
-                        height={island.boxHeight}
-                        fill="rgba(244, 63, 94, 0.08)"
-                        stroke="#f43f5e"
-                        strokeWidth={ISLAND_BOX_STROKE}
-                        strokeDasharray="4 3"
-                        rx={6}
-                      />
-                    </g>
-                    {captionBox && (
-                      <text
-                        x={captionBox.centre}
-                        y={island.captionY}
-                        textAnchor="middle"
-                        fontSize={textMetrics.fontSize}
-                        className="fill-rose-700 dark:fill-rose-400 font-mono font-bold"
-                      >
-                        {captionBox.text}
-                      </text>
-                    )}
-                  </>
-                );
-              })()}
-            </g>
-          )}
-
-          {/* Track 1: Consolidated Gene Features (CDS Arrows), cut at the canvas's edge (T178) */}
-          <g clipPath={`url(#${canvasClipId})`}>
-            {bgc.genes.map((gene) => (
-              <GeneArrow
-                key={gene.locus_tag}
-                gene={gene}
-                bpToX={bpToX}
-                trackY={consensusTrackY}
-                isSelected={selectedGene?.locus_tag === gene.locus_tag}
-                isHovered={hoveredGene?.locus_tag === gene.locus_tag}
-                tabIndex={gene.locus_tag === tabStopTag ? 0 : -1}
-                onSelect={onSelectGene}
-                onHover={setHoveredGene}
-                onFocusGene={handleGeneFocus}
-                onBlurGene={handleGeneBlur}
-                onKeyGene={handleGeneKey}
-                onNavigate={handleGeneNavigate}
-                registerRef={registerGeneRef}
-              />
-            ))}
-            {/* The keyboard focus ring of a gene, after the last arrow so no neighbour covers it, and inside the canvas's clip group
-                like the arrows (T186). */}
-            {ringGene && (
-              <GeneFocusRing
-                gene={ringGene}
-                bpToX={bpToX}
-                trackY={consensusTrackY}
-                isSelected={selectedGene?.locus_tag === ringGene.locus_tag}
-                pxPerUnit={pxPerUnit}
-              />
-            )}
-          </g>
-
-          {/* Track 1 Locus Tag Labels - Guaranteed Always in the Front (Occulted for Unknown genes), fitted inside respective genes */}
-          <g className="pointer-events-none select-none">
-            {bgc.genes.map((gene) => {
-              const role = getGeneRoleColor(gene);
-              if (role.label === 'Unknown') return null;
-
-              const gx1 = bpToX(gene.start);
-              const gx2 = bpToX(gene.end);
-              const xLeft = Math.min(gx1, gx2);
-              const xRight = Math.max(gx1, gx2);
-              const arrowHeight = GENE_ARROW_HEIGHT;
-              const shape = geneArrowShape(xLeft, xRight, 0, arrowHeight, gene.strand);
-              const isSel = selectedGene?.locus_tag === gene.locus_tag;
-              const isHov = hoveredGene?.locus_tag === gene.locus_tag;
-              const cy = consensusTrackY + 4;
-
-              // The tag is laid out in the part of the arrow's body that is in the canvas (utils/trackLayout
-              // `placeLocusTag`): an arrow cut by the edge keeps its tag inside what is drawn of it, and an arrow
-              // wholly out of view has none. An arrow wholly in view gets the tag it always got. An arrow whose body in view is
-              // narrower than TAG_MIN_ROOM has none either, a selected, hovered or focused one too (T207: its squeezed tag lay
-              // over its neighbours): that gene keeps its outline and ring, its popover (hover and focus), its accessible name
-              // and, once selected, the gene panel's heading with its locus tag, and zooming in gives its body the room.
-              const naturalTextWidth = gene.locus_tag.length * (tagMetrics.fontSize * LOCUS_TAG_CHAR_RATIO);
-              const tag = placeLocusTag(tagBodyOf(shape, xLeft, xRight), naturalTextWidth, tagArea, isSel || isHov);
-              if (!tag) return null;
-
-              return (
-                <text
-                  key={`lbl_${gene.locus_tag}`}
-                  x={tag.centre}
-                  y={cy}
-                  textAnchor="middle"
-                  dominantBaseline="central"
-                  fontSize={tagMetrics.fontSize}
-                  fontWeight={isSel || isHov ? '800' : '700'}
-                  fontFamily="'JetBrains Mono', Menlo, monospace"
-                  fill={role.text}
-                  className={role.text === INK_LIGHT ? 'drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]' : undefined}
-                  textLength={tag.squeezed ? tag.width : undefined}
-                  lengthAdjust="spacingAndGlyphs"
-                >
-                  {gene.locus_tag}
-                </text>
-              );
-            })}
-          </g>
-
-          {/* Track 2: starfish candidate captains on this contig (no element extent, T78) */}
-          {titleLines[1].map((line, k) => (
-            <text
-              key={`title2-${k}`}
-              x={TITLE_X}
-              y={captainTrackY - 14 - (titleLines[1].length - 1 - k) * TRACK_LINE}
-              fontSize={textMetrics.fontSize}
-              className="fill-purple-700 dark:fill-purple-300 font-bold uppercase tracking-wider"
-            >
-              {line}
-            </text>
-          ))}
-          <line
-            x1={10}
-            y1={captainTrackY}
-            x2={canvasWidth - 10}
-            y2={captainTrackY}
-            className="stroke-slate-200 dark:stroke-slate-800"
-            strokeWidth={1}
-            strokeDasharray="3 3"
-          />
-          <CaptainTrack
-            scaffold={bgc.scaffold}
-            contigCaptains={contigCaptains}
-            nearest={nearestCaptain}
-            messageLines={messageLines}
-            detailLines={detailLines}
-            bpToX={bpToX}
-            viewStart={viewport.start}
-            viewEnd={viewport.end}
-            trackY={captainTrackY}
-            canvasWidth={canvasWidth}
-            metrics={textMetrics}
-            clipId={canvasClipId}
-          />
-
-          {/* Track 3: Tool Prediction Interval Range Bars */}
-          {titleLines[2].map((line, k) => (
-            <text
-              key={`title3-${k}`}
-              x={TITLE_X}
-              y={toolTrackStartY - 14 - (titleLines[2].length - 1 - k) * TRACK_LINE}
-              fontSize={textMetrics.fontSize}
-              className="fill-cyan-700 dark:fill-cyan-400 font-bold uppercase tracking-wider"
-            >
-              {line}
-            </text>
-          ))}
-          <line
-            x1={10}
-            y1={toolTrackStartY}
-            x2={canvasWidth - 10}
-            y2={toolTrackStartY}
-            className="stroke-slate-200 dark:stroke-slate-800"
-            strokeWidth={1}
-            strokeDasharray="3 3"
-          />
-
-          <ToolEvidenceTrack
-            uniqueTools={uniqueTools}
-            toolPredictions={bgc.tool_predictions || []}
-            bpToX={bpToX}
-            trackStartY={toolTrackStartY}
-            rowHeight={toolRowHeight}
-            barHeight={toolBarHeight}
-            canvasWidth={canvasWidth}
-            metrics={textMetrics}
-            dataMinX={toolDataMinX}
-            clipId={toolClipId}
-          />
-        </svg>
+        {renderCanvas(frame, 'live')}
 
         {/* Rich Hover Popover - Positioned Smartly with Zero Clipping */}
         {hoveredGene && (
@@ -1616,6 +1735,9 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
           <span>Active only while the focus is in this track: click it or Tab in.</span>
         </div>
       </div>
+
+      {/* The reference instance of the canvas, while the export reads it (T202): off screen, never in a frame */}
+      <ReferenceHost active={reference.active}>{reference.active && renderCanvas(referenceFrame(), 'reference')}</ReferenceHost>
     </div>
   );
 };

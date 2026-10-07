@@ -24,6 +24,12 @@
  *     (gradients, clipPaths), content, and a properly-spaced legend grid.
  *
  * 6.  exportSvg / exportPng — top-level entry points called by ExportButton.
+ *
+ * What the exporter is given to read (T202): the live `<svg>` of a figure drawn in fixed units, or, for a figure whose layout follows
+ * the window (the GCF network, the genomic track, the chemical-space scatter), the `<svg>` of its REFERENCE instance, mounted off screen by
+ * `ExportButton` for the length of this synchronous call (components/common/ReferenceFrame, utils/exportFrame) and laid out at one frame,
+ * so the file is the same from every window. Nothing here knows which: both are an `<svg>` in the document with computed styles to read.
+ * `exportPng` builds its whole sheet before it returns its promise, which is why the instance can be released before the image loads.
  */
 
 import {
