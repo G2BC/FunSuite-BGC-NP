@@ -8452,3 +8452,157 @@ describe('The Step 2 tab states only values Step 2 recorded, and says why a Bypa
     }
   });
 });
+
+describe('The RiPP precursor viewer wraps every row that holds text and breaks every recorded text anywhere, so the BGC page of a RiPP cluster fits 320 px (T205)', () => {
+  // Measured on the base build (headless Chrome, `documentElement.scrollWidth` against `clientWidth`, mobile emulation on and off): the
+  // Step 2 tab of the demo's Tier A RiPP cluster (BGC_002) was 335 px wide at 320 px. The viewer's header was ONE nowrap flex row:
+  // [icon + title + family pill] [cleavage text]. The title wrapped to four lines and the pill to two (each at its longest word), the
+  // cleavage text to four (88 px), and 209 + 88 px of minimum widths do not fit the card's 240 px, so the row ended at 335. With a
+  // long recorded token (a family or cleavage name, a core peptide, an error path, a machinery keyword) the page went to 850-1,413 px:
+  // those texts had no break opportunity. The fix is what T171 did for the Progress page: rows that hold text wrap, recorded text
+  // breaks anywhere, nothing is clipped. This scan reads the viewer with the TypeScript compiler (the same one the T175 and T157
+  // scans use) and fails the combination that made the page wide.
+  const ts = createRequire(import.meta.url)('typescript');
+  const viewerPath = path.join(webSrcDir, 'components', 'structure', 'RippPrecursorViewer.tsx');
+  const viewer = fs.readFileSync(viewerPath, 'utf-8');
+  const BREAKS = ['[overflow-wrap:anywhere]', 'break-all'];
+
+  /** What in `source` can widen a narrow card: a flex row of two texts that cannot wrap, a recorded text that cannot break. */
+  function wrapFindings(source, label) {
+    const sf = ts.createSourceFile('x.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const found = [];
+    const line = (node) => sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+    const opening = (node) => (ts.isJsxElement(node) ? node.openingElement : ts.isJsxSelfClosingElement(node) ? node : null);
+    const tokensOf = (node) => {
+      const attr = opening(node)?.attributes.properties.find((a) => ts.isJsxAttribute(a) && a.name.getText(sf) === 'className');
+      if (!attr?.initializer) return [];
+      const strings = [];
+      const collect = (n) => {
+        if (ts.isStringLiteralLike(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n)) strings.push(n.text);
+        ts.forEachChild(n, collect);
+      };
+      collect(attr.initializer);
+      return strings.join(' ').split(/\s+/).filter(Boolean);
+    };
+    const hasJsx = (n) => {
+      let hit = false;
+      const look = (x) => {
+        if (ts.isJsxElement(x) || ts.isJsxSelfClosingElement(x) || ts.isJsxFragment(x)) hit = true;
+        else ts.forEachChild(x, look);
+      };
+      look(n);
+      return hit;
+    };
+    // `{value}` that draws a recorded string: no JSX inside, not a bare space, not a count (`.length`).
+    const isTextSlot = (n) => {
+      if (!ts.isJsxExpression(n) || !n.expression || hasJsx(n.expression)) return false;
+      if (ts.isStringLiteralLike(n.expression) && !n.expression.text.trim()) return false;
+      return !/\.length$/.test(n.expression.getText(sf));
+    };
+    const holdsText = (n) => {
+      if (ts.isJsxText(n)) return n.getText(sf).trim() !== '';
+      if (isTextSlot(n)) return true;
+      let hit = false;
+      ts.forEachChild(n, (c) => {
+        if (!hit && holdsText(c)) hit = true;
+      });
+      return hit;
+    };
+    const visit = (node, ancestors) => {
+      const tokens = tokensOf(node);
+      if (ts.isJsxElement(node)) {
+        if (tokens.includes('flex-wrap') && tokens.includes('shrink-0')) {
+          found.push(`${label}:${line(node)}: a flex-wrap row never carries shrink-0 (it keeps its one-line width and cannot wrap, T171)`);
+        }
+        if (tokens.includes('flex') && !tokens.includes('flex-col')) {
+          const textChildren = node.children.filter((c) => holdsText(c));
+          if (textChildren.length >= 2 && !tokens.includes('flex-wrap')) {
+            found.push(`${label}:${line(node)}: a flex row with ${textChildren.length} text-bearing children has no flex-wrap: their minimum widths add up past a 320 px card`);
+          }
+        }
+        for (const child of node.children) {
+          if (isTextSlot(child) && ![node, ...ancestors].some((el) => tokensOf(el).some((t) => BREAKS.includes(t)))) {
+            found.push(`${label}:${line(child)}: {${child.expression.getText(sf).replace(/\s+/g, ' ').slice(0, 50)}} is recorded text in an element that cannot break it anywhere: [overflow-wrap:anywhere] on it or an ancestor`);
+          }
+        }
+      }
+      ts.forEachChild(node, (c) => visit(c, ts.isJsxElement(node) ? [node, ...ancestors] : ancestors));
+    };
+    visit(sf, []);
+    return found;
+  }
+
+  const tokens = (classes) => classes.split(/\s+/).filter(Boolean);
+  const classOfFirst = (pattern, what) => {
+    const m = viewer.match(pattern);
+    assert.ok(m, `${what} must stay in RippPrecursorViewer: ${pattern}`);
+    return tokens(m[1]);
+  };
+
+  it('has no row of texts that cannot wrap, no recorded text that cannot break, and no wrapping row with shrink-0', () => {
+    assert.deepStrictEqual(wrapFindings(viewer, 'RippPrecursorViewer.tsx'), []);
+  });
+
+  it('keeps the header in reading order: the icon stays with the title, the family pill is a box, the cleavage text breaks anywhere', () => {
+    // The icon and the title are one non-wrapping unit, so a wrapped header never leaves the icon alone on a row.
+    assert.match(viewer, /<div className="flex items-center gap-2">\s*<Scissors className="[^"]*\bshrink-0\b[^"]*" \/>\s*<h4/);
+    const header = classOfFirst(/<div className="(flex flex-wrap items-center justify-between[^"]*)">\s*<div className="flex min-w-0/, 'the header row');
+    for (const token of ['flex-wrap', 'justify-between', 'gap-x-3', 'gap-y-1.5']) assert.ok(header.includes(token), `header row: ${token}`);
+    const group = classOfFirst(/<div className="(flex min-w-0[^"]*)">\s*<div className="flex items-center gap-2">/, 'the title and pill group');
+    for (const token of ['min-w-0', 'max-w-full', 'flex-wrap']) assert.ok(group.includes(token), `title and pill group: ${token}`);
+    // The pill is a rounded box that can hold two lines (rounded-full made a two-line pill an oval, T203), never wider than its row.
+    const pill = classOfFirst(/<span className="([^"]*)">\s*\{rippFamily \?/, 'the family pill');
+    for (const token of ['max-w-full', 'rounded-xl', '[overflow-wrap:anywhere]']) assert.ok(pill.includes(token), `family pill: ${token}`);
+    assert.ok(!pill.includes('rounded-full'), 'a family pill that wraps is not an oval');
+    const chip = classOfFirst(/<span className="([^"]*)">\s*Cleavage hypothesis:/, 'the cleavage text');
+    for (const token of ['min-w-0', 'max-w-full', '[overflow-wrap:anywhere]']) assert.ok(chip.includes(token), `cleavage text: ${token}`);
+  });
+
+  it('fixes the width at its source: nothing in the viewer hides or clips its overflow', () => {
+    assert.doesNotMatch(viewer, /overflow-(?:x-)?(?:hidden|clip)|\btruncate\b|text-ellipsis/);
+  });
+
+  it('flags a viewer whose header cannot wrap or whose recorded text cannot break (the scan itself)', () => {
+    const findingsWith = (from, to) => {
+      assert.ok(viewer.includes(from), `mutation anchor missing: ${from} (the source no longer has this shape: the test above says why)`);
+      return wrapFindings(viewer.replace(from, to), 'x');
+    };
+    const expectOne = (from, to, text) => {
+      const found = findingsWith(from, to);
+      assert.ok(found.length === 1 && found[0].includes(text), `expected one finding about "${text}", got ${JSON.stringify(found)}`);
+    };
+    const expectSome = (from, to, text) => {
+      const found = findingsWith(from, to);
+      assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    };
+    // The shape found on the base: one nowrap row of [icon, title, pill] and a cleavage text, none of it able to break a recorded word.
+    const before = `<div className="flex items-center justify-between mb-3">
+      <div className="flex items-center gap-2"><Scissors className="w-4 h-4" /><h4>Title</h4>
+        <span className="px-2 py-0.5 rounded-full text-xs">{rippFamily ? \`\${rippFamily} (hypothesis)\` : 'Family not determined'}</span></div>
+      <span className="text-xs font-mono">Cleavage hypothesis: {cleavageHypothesis ?? 'not determined'}</span></div>`;
+    const oldFindings = wrapFindings(`const x = (${before});`, 'before');
+    assert.strictEqual(oldFindings.filter((f) => /no flex-wrap/.test(f)).length, 2, JSON.stringify(oldFindings));
+    assert.strictEqual(oldFindings.filter((f) => /recorded text/.test(f)).length, 2, JSON.stringify(oldFindings));
+    // The header row, the title/pill group, the sequence row and its legend each lose their wrap.
+    expectOne('flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 mb-3', 'flex items-center justify-between gap-x-3 gap-y-1.5 mb-3', 'no flex-wrap');
+    expectOne('flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-1.5', 'flex min-w-0 max-w-full items-center gap-x-2 gap-y-1.5', 'no flex-wrap');
+    expectOne('flex flex-wrap items-center justify-between gap-x-3 gap-y-1">', 'flex items-center justify-between gap-x-3 gap-y-1">', 'no flex-wrap');
+    expectOne('flex flex-wrap items-center gap-x-3 gap-y-1">', 'flex items-center gap-x-3 gap-y-1">', 'no flex-wrap');
+    // A wrapping row that cannot shrink keeps its one-line width.
+    expectOne('flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 mb-3', 'flex flex-wrap shrink-0 items-center justify-between gap-x-3 gap-y-1.5 mb-3', 'shrink-0');
+    // Each recorded text loses its break opportunity, one at a time.
+    expectOne('border border-emerald-300 dark:border-emerald-700 [overflow-wrap:anywhere]', 'border border-emerald-300 dark:border-emerald-700', 'rippFamily');
+    expectOne('font-mono [overflow-wrap:anywhere]">\n          Cleavage', 'font-mono">\n          Cleavage', 'cleavageHypothesis');
+    expectOne('text-caption text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]', 'text-caption text-slate-600 dark:text-slate-400', 'hunterMethod');
+    expectOne('dark:text-emerald-400 [overflow-wrap:anywhere]', 'dark:text-emerald-400', 'corePeptide');
+    expectOne('text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]">\n              {searchError', 'text-slate-600 dark:text-slate-400">\n              {searchError', 'searchError');
+    expectOne('font-mono font-medium [overflow-wrap:anywhere]', 'font-mono font-medium', '{m}');
+    // The sequence box breaks its letters anywhere: without it the leader, the core, the follower and the whole precursor are findings.
+    for (const slot of ['leaderSeq', 'corePeptide', 'followerSeq', 'fullPrecursor']) expectSome(' break-all leading-relaxed', ' leading-relaxed', slot);
+    // A new row of two texts, or a new recorded text, is refused wherever it is added to the card.
+    expectOne('      {/* Detected Machinery Enzymes */}', '      <div className="flex items-center justify-between"><span>a</span><span>b</span></div>\n      {/* Detected Machinery Enzymes */}', 'no flex-wrap');
+    expectOne('      {/* Detected Machinery Enzymes */}', '      <p className="text-xs">{details.note}</p>\n      {/* Detected Machinery Enzymes */}', 'details.note');
+    // What is not recorded text is left alone: a count, a bare space, a literal.
+    assert.deepStrictEqual(wrapFindings('const x = (<p className="text-xs">{n.length} aa{\' \'}x</p>);', 'x'), []);
+  });
+});

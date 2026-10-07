@@ -40,22 +40,26 @@ export const RippPrecursorViewer: React.FC<RippPrecursorViewerProps> = ({ predic
 
   return (
     <div className="rounded-2xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/30 dark:bg-emerald-950/20 p-5 shadow-sm">
-      <div className="flex items-center justify-between mb-3">
-        <div className="flex items-center gap-2">
-          <Scissors className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-          <h4 className="text-sm font-bold text-slate-800 dark:text-slate-100">
-            Fungal RiPP Precursor & Cleavage Hypothesis
-          </h4>
-          <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700">
+      {/* T205: the title, the family and the cleavage hypothesis wrap onto further rows when they do not fit
+          (the family and the cleavage are recorded text: they break anywhere), so a 320 px page never widens. */}
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 mb-3">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-1.5">
+          <div className="flex items-center gap-2">
+            <Scissors className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+            <h4 className="text-sm font-bold text-slate-800 dark:text-slate-100">
+              Fungal RiPP Precursor & Cleavage Hypothesis
+            </h4>
+          </div>
+          <span className="max-w-full px-2 py-0.5 rounded-xl text-xs font-semibold bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 [overflow-wrap:anywhere]">
             {rippFamily ? `${rippFamily} (hypothesis)` : 'Family not determined'}
           </span>
         </div>
-        <span className="text-xs text-slate-600 dark:text-slate-400 font-mono">
+        <span className="min-w-0 max-w-full text-xs text-slate-600 dark:text-slate-400 font-mono [overflow-wrap:anywhere]">
           Cleavage hypothesis: {cleavageHypothesis ?? 'not determined'}
         </span>
       </div>
 
-      <p className="text-caption text-slate-600 dark:text-slate-400">
+      <p className="text-caption text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]">
         Family and leader/core boundary come from FunSuite regular-expression rules over the
         cluster annotation, not from a published RiPP predictor, and are unbenchmarked
         hypotheses{hunterMethod ? ` (${hunterMethod})` : ''}. The rendered product is the
@@ -65,9 +69,9 @@ export const RippPrecursorViewer: React.FC<RippPrecursorViewerProps> = ({ predic
       {/* Precursor Sequence Visualizer */}
       {fullPrecursor ? (
         <div className="mt-3 p-4 rounded-xl bg-white dark:bg-dark-950 border border-slate-200 dark:border-slate-800">
-          <div className="text-caption uppercase tracking-wider text-slate-500 dark:text-slate-400 font-bold mb-1.5 flex items-center justify-between">
+          <div className="text-caption uppercase tracking-wider text-slate-500 dark:text-slate-400 font-bold mb-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
             <span>Precursor smORF Sequence ({fullPrecursor.length} aa)</span>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span className="flex items-center gap-1">
                 <span className="w-2 h-2 rounded-full bg-slate-400" /> Leader
               </span>
@@ -97,11 +101,11 @@ export const RippPrecursorViewer: React.FC<RippPrecursorViewerProps> = ({ predic
             Hypothesised core:{' '}
           </span>
           {corePeptide ? (
-            <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
+            <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400 [overflow-wrap:anywhere]">
               {corePeptide}
             </span>
           ) : (
-            <span className="text-slate-600 dark:text-slate-400">
+            <span className="text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]">
               {searchError
                 ? `The precursor search did not run: ${searchError}`
                 : 'No motif supported a leader/core boundary for this cluster.'}
@@ -119,7 +123,7 @@ export const RippPrecursorViewer: React.FC<RippPrecursorViewerProps> = ({ predic
           {machinery.map((m, idx) => (
             <span
               key={idx}
-              className="px-2 py-0.5 rounded-md bg-white dark:bg-dark-900 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 font-mono font-medium"
+              className="max-w-full px-2 py-0.5 rounded-md bg-white dark:bg-dark-900 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 font-mono font-medium [overflow-wrap:anywhere]"
             >
               {m}
             </span>
