@@ -8077,6 +8077,144 @@ describe('A GCF details drawer that a key opened takes the focus, so it never hi
   });
 });
 
+describe('A GCF node that takes a keyboard focus under the open details drawer closes it, so its ring is never hidden (T225)', () => {
+  // WCAG 2.2 SC 2.4.11 (Focus Not Obscured, Minimum). T215 moved the focus into a drawer that a key opened, but left the drawer open when the focus came
+  // back to the figure: on a phone the drawer (282 x 473 px) lies over the figure (300 x 245 px), so Shift+Tab out of the drawer landed on the
+  // selected node, and an arrow after a click opened the drawer moved to a neighbour (or, at the edge of the graph, stayed on the node the pointer had
+  // focused), with the ring of a keyboard focus drawn UNDER the drawer in 9 of 9 nodes of the verification samples. The user chose option A of the card
+  // (2026-10-07): a node that takes a keyboard focus the drawer covers closes the drawer (the result of Escape on a node: the focus stays, the ring shows).
+  // The test is geometry, read when the focus arrives: the disc of the node's ring (its centre and `nodeRingReachPx`) against the drawer's measured box
+  // (`discOverlapsRect`, utils/graphNavigation), so a node the drawer does not cover (every node at 1280 px) keeps it open. Only a KEYBOARD focus counts
+  // (`:focus-visible`: a click on a node never closes anything), only a focus and the arrow keys call it (Tab out of a node the pointer focused must still
+  // reach the drawer's own controls), and the drawer closes with `closeDetails(false)`: the focus is on the node already. This scan pins all of that.
+  const gcfFile = 'components/network/GcfNetworkGraph.tsx';
+  const gcf = fs.readFileSync(path.join(webSrcDir, ...gcfFile.split('/')), 'utf-8');
+  const ts = createRequire(import.meta.url)('typescript');
+
+  const between = (source, from, to) => {
+    const start = source.indexOf(from);
+    return start < 0 ? '' : source.slice(start, source.indexOf(to, start + from.length));
+  };
+
+  // The ring's reach as the source computes it (`nodeRingReachPx`), evaluated: the snippet is transpiled with the TypeScript compiler and called with
+  // the real constants of utils/selectedStroke.
+  function reachOf(source) {
+    const radii = /const NODE_RADIUS = \{[^}]*\} as const;/.exec(source)?.[0];
+    const reach = /const nodeRingReachPx = [\s\S]*?;\n/.exec(source)?.[0];
+    if (!radii || !reach) return null;
+    const js = ts.transpileModule(`function make(ringReachPx, ACTIVE_STROKE_PX, FOCUS_RING_HALF_WIDTH_PX) {\n${radii}\n${reach}\nreturn nodeRingReachPx;\n}`, {
+      compilerOptions: { target: ts.ScriptTarget.ES2020 },
+    }).outputText;
+    return new Function(`${js}\nreturn make;`)()(ringReachPx, ACTIVE_STROKE_PX, FOCUS_RING_HALF_WIDTH_PX);
+  }
+
+  function gcfDrawerCoverFindings(source) {
+    const found = [];
+    const helper = between(source, 'const closeDrawerOverFocusedNode', 'const handleNodeKeyDown');
+    if (!helper) return ['the node-focus check (const closeDrawerOverFocusedNode) is not found'];
+    if (!/if \(!selectedNode \|\| !drawer \|\| !element\.matches\(':focus-visible'\)\) return;/.test(helper)) {
+      found.push("nothing is closed unless a drawer is open for a selected node and the node's focus is a keyboard one (element.matches(':focus-visible')): a pointer press is not a keyboard focus");
+    }
+    if (!/const drawer = drawerRef\.current;/.test(helper)) found.push('the drawer that is measured is the one the ref holds (drawerRef.current)');
+    if (!/const box = element\.getBoundingClientRect\(\);\s*const ring = \{ x: box\.left \+ box\.width \/ 2, y: box\.top \+ box\.height \/ 2, r: nodeRingReachPx\(selectedNode\.id === node\.id, pxPerUnit\) \};/.test(helper)) {
+      found.push("the ring is the disc around the node's centre, read from the page, with the reach of its ring at the figure's measured scale (nodeRingReachPx(selectedNode.id === node.id, pxPerUnit): the selected node's ring is outside its halo)");
+    }
+    if (!/if \(discOverlapsRect\(ring, drawer\.getBoundingClientRect\(\)\)\) closeDetails\(false\);/.test(helper)) {
+      found.push("the ring is tested against the drawer's measured box (discOverlapsRect(ring, drawer.getBoundingClientRect())) and the drawer closes as Escape on a node does (closeDetails(false): the focus is on the node already)");
+    }
+    if (!/import \{ discOverlapsRect, GRAPH_NAVIGATION_KEYS, nextNodeId \} from '\.\.\/\.\.\/utils\/graphNavigation';/.test(source)) found.push('discOverlapsRect comes from utils/graphNavigation (the pure rule the node test covers)');
+    // where it is called: a node taking the focus, and an arrow that leaves the focus where it is; nowhere else
+    const group = findOpeningTags(source, 'g').find((g) => /role="button"/.test(g.attributes));
+    const focus = group ? group.attributes.slice(group.attributes.indexOf('onFocus='), group.attributes.indexOf('onBlur=')) : '';
+    if (!/setRingNodeId\(e\.currentTarget\.matches\(':focus-visible'\) \? node\.id : null\);\s*closeDrawerOverFocusedNode\(e\.currentTarget, node\);/.test(focus)) {
+      found.push("a node that takes the focus checks the drawer once its ring is set (onFocus: closeDrawerOverFocusedNode(e.currentTarget, node)), for a keyboard focus by Tab, Shift+Tab or an arrow alike");
+    }
+    const handler = between(source, 'const handleNodeKeyDown', 'const baseWidth');
+    if (!/\} else if \(GRAPH_NAVIGATION_KEYS\.includes\(e\.key\)\) \{\s*e\.preventDefault\(\);\s*const next = nextNodeId\(filteredNodes, node\.id, e\.key\);\s*if \(next\) nodeRefs\.current\.get\(next\)\?\.focus\(\);\s*else closeDrawerOverFocusedNode\(e\.currentTarget, node\);/.test(handler)) {
+      found.push('an arrow, Home or End that finds no node to move to (the edge of the graph) checks the drawer too: the key has just turned the ring of the node the pointer focused on');
+    }
+    if (handler.slice(0, handler.indexOf("if (e.key === 'Enter'")).includes('closeDrawerOverFocusedNode')) found.push('a key press alone does not close the drawer: Tab out of a node the pointer focused must reach the drawer\'s Close button');
+    if ((source.match(/closeDrawerOverFocusedNode/g) ?? []).length !== 3) found.push('closeDrawerOverFocusedNode is called from the node\'s focus and from the arrow keys only (its definition and two calls)');
+    const open = between(source, 'const openDetails', 'const closeDetails');
+    if (/closeDrawerOverFocusedNode/.test(open) || /onClick=\{[^}]*closeDrawerOverFocusedNode/.test(group?.attributes ?? '')) found.push('a click on a node never closes the drawer');
+    // the ring's reach is the ring's: what nodeRingReachPx computes follows the radius the ring is drawn at
+    const radiusOf = between(source, 'const radiusOf = (node: NetworkNode): number =>', 'const ringNode');
+    if (!/selectedNode\?\.id === node\.id\s*\? NODE_RADIUS\.selected\s*: hoveredNode\?\.id === node\.id \|\| focusedNode\?\.id === node\.id\s*\? NODE_RADIUS\.hover/.test(radiusOf)) {
+      found.push('a node with the keyboard focus is drawn at the hover size (NODE_RADIUS.hover), the selected one at NODE_RADIUS.selected: the sizes nodeRingReachPx reads');
+    }
+    let reach = null;
+    try {
+      reach = reachOf(source);
+    } catch (error) {
+      found.push(`nodeRingReachPx does not evaluate: ${error.message}`);
+    }
+    if (reach) {
+      // Hand-written oracle: the ring of a focused node is drawn at 16 units (11 + 5), the selected one's at 18 units (12 + 6) plus 6.75 CSS px
+      // (ringOffsetPx(2) = 1 + 1.25 + 4.5), and both reach 4.5 CSS px (the keyline) beyond the radius they are drawn at.
+      const want = (selected, scale) => (selected ? 18 * scale + 6.75 + 4.5 : 16 * scale + 4.5);
+      for (const scale of [0.207, 0.2709, 0.595, 0.78, 1, 2.34]) {
+        for (const selected of [false, true]) {
+          if (Math.abs(reach(selected, scale) - want(selected, scale)) > 1e-9) {
+            found.push(`nodeRingReachPx(${selected}, ${scale}) is ${reach(selected, scale)}, the ring of ${selected ? 'a selected' : 'a focused'} node reaches ${want(selected, scale)} CSS px`);
+          }
+        }
+      }
+    } else if (!found.length || !found.some((f) => f.includes('nodeRingReachPx does not evaluate'))) found.push('nodeRingReachPx (the ring\'s reach in CSS px) is not found');
+    return found;
+  }
+
+  it('closes the drawer when a node takes a keyboard focus that it covers, reading the geometry from the page', () => {
+    assert.deepStrictEqual(gcfDrawerCoverFindings(gcf), []);
+    // the oracle's own constants are the ring's (a change of the ring makes this fail: the reach must follow it)
+    assert.strictEqual(FOCUS_RING_HALF_WIDTH_PX, 4.5, 'the keyline puts the ring 4.5 CSS px beyond its centre line');
+    assert.strictEqual(ringOffsetPx(ACTIVE_STROKE_PX), 6.75, "the selected node's ring is 6.75 CSS px outside its halo's edge");
+    assert.match(gcf, /const ringRadiusOf = \(node: NetworkNode\): number =>\s*selectedNode\?\.id === node\.id \? radiusOf\(node\) \+ 6 \+ ringOffsetPx\(ACTIVE_STROKE_PX\) \/ pxPerUnit : radiusOf\(node\) \+ 5;/, 'the ring is drawn at the radius the reach is computed for (T199 pins it too)');
+    // the check runs inside the component body, after the early returns, like closeDetails (it is no hook)
+    assert.ok(gcf.indexOf('const closeDrawerOverFocusedNode') > gcf.indexOf('  if (isLoading) {'), 'a plain function beside closeDetails, not a hook');
+  });
+
+  it('fails a figure whose drawer stays over the ring, closes for a click, moves the focus, closes on a bare key or measures the wrong disc (the scan itself)', () => {
+    const mutated = (from, to) => {
+      assert.ok(gcf.includes(from), `mutation anchor missing: ${from} (GcfNetworkGraph.tsx no longer has this shape: the test above says why)`);
+      return gcfDrawerCoverFindings(gcf.replace(from, to));
+    };
+    const only = (findings, text) => assert.ok(findings.length === 1 && findings[0].includes(text), `expected one finding about "${text}", got ${JSON.stringify(findings)}`);
+    const has = (findings, text) => assert.ok(findings.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(findings)}`);
+    // the guard: a pointer focus closes it, nothing open is measured, no drawer is measured
+    only(mutated("if (!selectedNode || !drawer || !element.matches(':focus-visible')) return;", 'if (!selectedNode || !drawer) return;'), 'keyboard one');
+    only(mutated("if (!selectedNode || !drawer || !element.matches(':focus-visible')) return;", "if (!drawer || !element.matches(':focus-visible')) return;"), 'keyboard one');
+    only(mutated("if (!selectedNode || !drawer || !element.matches(':focus-visible')) return;", "if (!selectedNode || !element.matches(':focus-visible')) return;"), 'keyboard one');
+    only(mutated('const drawer = drawerRef.current;\n    if (!selectedNode', 'const drawer = document.getElementById(\'gcf-node-details\');\n    if (!selectedNode'), 'the ref holds');
+    // the geometry: the wrong centre, a reach that ignores the selected node's halo, a box instead of the disc, the page instead of the drawer
+    only(mutated('x: box.left + box.width / 2, y: box.top + box.height / 2,', 'x: box.left, y: box.top,'), 'disc around the node');
+    only(mutated('nodeRingReachPx(selectedNode.id === node.id, pxPerUnit)', 'nodeRingReachPx(false, pxPerUnit)'), 'disc around the node');
+    only(mutated('nodeRingReachPx(selectedNode.id === node.id, pxPerUnit)', 'nodeRingReachPx(selectedNode.id === node.id, 1)'), 'disc around the node');
+    only(mutated('if (discOverlapsRect(ring, drawer.getBoundingClientRect())) closeDetails(false);', 'if (drawer.getBoundingClientRect().width > 0) closeDetails(false);'), "drawer's measured box");
+    only(mutated('if (discOverlapsRect(ring, drawer.getBoundingClientRect())) closeDetails(false);', 'if (discOverlapsRect(ring, drawer.getBoundingClientRect())) closeDetails(true);'), "drawer's measured box");
+    only(mutated('if (discOverlapsRect(ring, drawer.getBoundingClientRect())) closeDetails(false);', 'if (discOverlapsRect(ring, drawer.getBoundingClientRect())) setSelectedNode(null);'), "drawer's measured box");
+    only(mutated("import { discOverlapsRect, GRAPH_NAVIGATION_KEYS, nextNodeId } from '../../utils/graphNavigation';", "import { GRAPH_NAVIGATION_KEYS, nextNodeId } from '../../utils/graphNavigation';\nconst discOverlapsRect = (..._args: unknown[]) => true;"), 'comes from utils/graphNavigation');
+    // the call sites: a node that takes the focus, and the arrows; a bare key, a click or the opening are not
+    has(mutated('                  closeDrawerOverFocusedNode(e.currentTarget, node);\n', ''), 'takes the focus checks the drawer');
+    has(mutated('                  closeDrawerOverFocusedNode(e.currentTarget, node);\n', ''), 'arrow keys only');
+    has(mutated("                  setRingNodeId(e.currentTarget.matches(':focus-visible') ? node.id : null);\n                  closeDrawerOverFocusedNode(e.currentTarget, node);", "                  closeDrawerOverFocusedNode(e.currentTarget, node);\n                  setRingNodeId(e.currentTarget.matches(':focus-visible') ? node.id : null);"), 'takes the focus checks the drawer');
+    has(mutated('      else closeDrawerOverFocusedNode(e.currentTarget, node);\n', ''), 'finds no node to move to');
+    has(mutated('      else closeDrawerOverFocusedNode(e.currentTarget, node);\n', '      closeDrawerOverFocusedNode(e.currentTarget, node);\n'), 'finds no node to move to');
+    has(mutated("    if (e.currentTarget.matches(':focus-visible')) setRingNodeId(node.id);\n", "    if (e.currentTarget.matches(':focus-visible')) setRingNodeId(node.id);\n    closeDrawerOverFocusedNode(e.currentTarget, node);\n"), 'a key press alone');
+    has(mutated("    if (e.currentTarget.matches(':focus-visible')) setRingNodeId(node.id);\n", "    closeDrawerOverFocusedNode(e.currentTarget, node);\n    if (e.currentTarget.matches(':focus-visible')) setRingNodeId(node.id);\n"), 'a key press alone');
+    has(mutated("    openerRef.current = opener;\n    setRovingId(node.id);", "    openerRef.current = opener;\n    closeDrawerOverFocusedNode(opener as Element, node);\n    setRovingId(node.id);"), 'a click on a node never closes');
+    has(mutated('onClick={(e) => openDetails(node, e.currentTarget, false)}', 'onClick={(e) => { openDetails(node, e.currentTarget, false); closeDrawerOverFocusedNode(e.currentTarget, node); }}'), 'arrow keys only');
+    // the reach: a ring radius that is not the ring's, a keyline left out, a halo left out
+    has(mutated('(NODE_RADIUS.hover + 5) * pxPerUnit + FOCUS_RING_HALF_WIDTH_PX', '(NODE_RADIUS.hover + 2) * pxPerUnit + FOCUS_RING_HALF_WIDTH_PX'), 'nodeRingReachPx(false');
+    has(mutated('(NODE_RADIUS.hover + 5) * pxPerUnit + FOCUS_RING_HALF_WIDTH_PX', '(NODE_RADIUS.hover + 5) * pxPerUnit'), 'nodeRingReachPx(false');
+    has(mutated('(NODE_RADIUS.hover + 5) * pxPerUnit + FOCUS_RING_HALF_WIDTH_PX', 'NODE_RADIUS.hover + 5 + FOCUS_RING_HALF_WIDTH_PX'), 'nodeRingReachPx(false');
+    has(mutated('(NODE_RADIUS.selected + 6) * pxPerUnit + ringReachPx(ACTIVE_STROKE_PX)', '(NODE_RADIUS.selected + 6) * pxPerUnit + FOCUS_RING_HALF_WIDTH_PX'), 'nodeRingReachPx(true');
+    has(mutated('(NODE_RADIUS.selected + 6) * pxPerUnit + ringReachPx(ACTIVE_STROKE_PX)', '(NODE_RADIUS.base + 6) * pxPerUnit + ringReachPx(ACTIVE_STROKE_PX)'), 'nodeRingReachPx(true');
+    has(mutated('  selected\n    ? (NODE_RADIUS.selected + 6)', '  !selected\n    ? (NODE_RADIUS.selected + 6)'), 'nodeRingReachPx(');
+    has(mutated('? NODE_RADIUS.hover\n', '? NODE_RADIUS.base\n'), 'hover size');
+    assert.deepStrictEqual(gcfDrawerCoverFindings(gcf), [], 'the unmutated source has none');
+  });
+});
+
 describe('The text of a figure that is scaled to its container is drawn at 12.33 CSS px, not 12.33 drawing units; the GCF network places its labels (T187)', () => {
   // AGENTS.md: SVG text renders at 12.33px or more. A figure drawn in a `viewBox` inside a `width="100%"` (or `w-full`) SVG shrinks
   // with the page, and a `fontSize="12.33"` written in its drawing units rendered at 10.99 px at 1280 px and 3.34 px at 390 px
