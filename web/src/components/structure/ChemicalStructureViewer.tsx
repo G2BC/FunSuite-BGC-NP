@@ -11,8 +11,10 @@ import {
   FileCode,
 } from 'lucide-react';
 import { TierAStructurePrediction } from '../../types/bgc';
+import { BypassedNotice } from '../common/BypassedNotice';
 import { PartialStructureNotice, WithheldValue } from '../common/PartialStructure';
 import { Step2ProblemsNotice } from '../common/Step2Problems';
+import { bypassNote } from '../../utils/bypassReason';
 import { step2Problems } from '../../utils/step2Problems';
 import { PARTIAL_STRUCTURE_CONSEQUENCE, partialStructure, withheldReason } from '../../utils/structureCompleteness';
 import { withoutAtomLinks } from '../../utils/structureSvg';
@@ -39,7 +41,7 @@ export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = (
           No Chemical Structure Prediction Available
         </h4>
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-md mx-auto">
-          This BGC has not been processed through Step 2 structure prediction or is bypassed by the Tractability Gate.
+          This BGC has no Step 2 structure prediction record.
         </p>
       </div>
     );
@@ -52,6 +54,9 @@ export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = (
   const currentSmiles = allIsomers[selectedIsomerIdx] || smiles;
   const svgContent = prediction.raichu_product_svg_content || prediction.raichu_svg || undefined;
   const raichuDetails = prediction.raichu_details || {};
+  // T188: why a Bypassed cluster has no structure, from what Step 2 recorded (class, `metadata.reason`) and
+  // the Step 2 guide's reason for the classes it explains; null for every other tier.
+  const bypass = bypassNote(prediction);
   // T113: a SMILES with a wildcard atom is a fragment; it is drawn as RAIChU wrote it, never scored.
   const partial = partialStructure(prediction);
   const mapWithheld = withheldReason(prediction, 'bgc_map');
@@ -140,6 +145,12 @@ export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = (
         </div>
       </div>
 
+      {bypass && (
+        <div className="pt-4">
+          <BypassedNotice note={bypass} />
+        </div>
+      )}
+
       {partial && (
         <div className="pt-4">
           <PartialStructureNotice completeness={partial} consequence={PARTIAL_STRUCTURE_CONSEQUENCE.step2} />
@@ -177,7 +188,7 @@ export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = (
           </div>
         ) : (
           <div className="p-8 text-center text-slate-500 dark:text-slate-400 italic text-sm">
-            No chemical scaffold was generated for this bypassed cluster.
+            {`No chemical scaffold was generated for this ${bypass ? 'bypassed ' : ''}cluster.`}
           </div>
         )}
       </div>

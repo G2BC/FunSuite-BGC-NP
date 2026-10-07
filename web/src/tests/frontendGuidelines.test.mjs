@@ -28,6 +28,7 @@ import {
   chamoisStateCounts,
 } from '../utils/chamois.ts';
 import { step2Problems, STEP2_STAGE_LABELS } from '../utils/step2Problems.ts';
+import { bypassNote, DOCUMENTED_BYPASS_REASONS, normalizeGateClass } from '../utils/bypassReason.ts';
 import {
   artifactLabel,
   cardDetail,
@@ -7713,5 +7714,181 @@ describe('The text of a figure that is scaled to its container is drawn at 12.33
     assert.match(hook, /useLayoutEffect\(\(\) => \{/);
     assert.doesNotMatch(hook, /\buseEffect\b/);
     assert.match(network, /const pxPerUnit = useSvgPxPerUnit\(svgRef, \[hasDrawing, isLoading, zoomLevel\]\);/);
+  });
+});
+
+describe('A Bypassed cluster says why it has no structure, from what Step 2 recorded and what the Step 2 guide says (T188)', () => {
+  // `TractabilityGate` records a cluster whose class has no collinear assembly line as tier "Bypassed", with the class and
+  // `metadata.reason`. The BGC page's Step 2 tab said "bypassed" and never why. The note is worded from those recorded values and
+  // from the Step 2 guide's section 2.1 (quoted word for word, labelled as the guide's), never from what the page could guess (T125).
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const repoRoot = path.resolve(webDir, '..');
+  const guideSource = fs.readFileSync(path.join(repoRoot, 'docs', 'step_02_structure_prediction.md'), 'utf-8');
+  const producerSource = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'step2_structure_predictor.py'), 'utf-8');
+  const notice = read('components/common/BypassedNotice.tsx');
+  const viewer = read('components/structure/ChemicalStructureViewer.tsx');
+  const page = read('pages/VisualizerPage.tsx');
+  const REASON = 'Class does not follow collinear assembly-line logic';
+  const bypassed = (consensus_class, metadata = { reason: REASON }) => ({
+    bgc_id: 'B', consensus_class, tractability_tier: 'Bypassed', status: 'Bypassed - Non-tractable assembly line', a_domains: [], predicted_monomer_sequence: [], metadata,
+  });
+
+  // The words of the note, the viewer and where the note is drawn: one place, only for the Bypassed tier, dual-theme, a note.
+  function pageFindings({ noticeSource, viewerSource, otherSources }) {
+    const found = [];
+    if (!/role="note"/.test(noticeSource)) found.push('the note must be role="note"');
+    for (const pair of ['border-amber-700 dark:border-amber-500', 'bg-amber-50 dark:bg-amber-950/30', 'text-amber-900 dark:text-amber-200']) {
+      if (!noticeSource.includes(pair)) found.push(`the note must carry the dual-theme pair ${pair}`);
+    }
+    if (!/<Info className="[^"]*" aria-hidden="true" \/>/.test(noticeSource)) found.push('the icon must be aria-hidden');
+    if (!/\btext-xs\b/.test(noticeSource) || /\btext-(caption|nav)\b/.test(noticeSource)) found.push('the note text is text-xs (13.33 px), not smaller');
+    if (/<button|<a\b|onClick/.test(noticeSource)) found.push('the note is not a control');
+    if (!/\{note\.documented && \(/.test(noticeSource)) found.push("the guide's sentence is drawn only for a class the guide explains");
+    if (!/note\.recordedReason\s*\?\s*`Reason recorded by Step 2: \$\{note\.recordedReason\.replace\(/.test(noticeSource)) found.push('the reason is the record\'s metadata.reason, with its provenance named');
+    if (!noticeSource.includes("'Step 2 recorded no reason for it.'")) found.push('a record with no reason says so, it does not invent one');
+    if (/does not follow collinear|Non-tractable/.test(noticeSource)) found.push('the note must not hard-code what Step 2 recorded');
+    if (!/Step 2 guide, section 2\.1 \(\{note\.documented\.subject\}\)/.test(noticeSource)) found.push("the guide's sentence is labelled as the guide's, with its section");
+    if (!/const bypass = bypassNote\(prediction\);/.test(viewerSource)) found.push('the viewer reads the note from the prediction it shows');
+    if (!/\{bypass && \(\s*<div className="pt-4">\s*<BypassedNotice note=\{bypass\} \/>\s*<\/div>\s*\)\}/.test(viewerSource)) found.push('the note is drawn only while bypassNote() gives one (the Bypassed tier)');
+    if (!viewerSource.includes("`No chemical scaffold was generated for this ${bypass ? 'bypassed ' : ''}cluster.`")) found.push('the empty canvas says "bypassed" only for a Bypassed cluster, as one text node');
+    const noRecord = viewerSource.match(/No Chemical Structure Prediction Available[\s\S]*?<\/p>/)?.[0] ?? '';
+    if (!noRecord || /bypass/i.test(noRecord)) found.push('a BGC with no Step 2 record is not "bypassed": Step 2 records every bypassed cluster');
+    // One place, not two: the page and every other file leave the note and its helper alone.
+    for (const [name, source] of Object.entries(otherSources)) {
+      if (/<BypassedNotice\b|\bbypassNote\(/.test(source)) found.push(`${name} draws the bypass note too: it belongs to ChemicalStructureViewer only`);
+    }
+    return found;
+  }
+  const otherTsx = () => Object.fromEntries(
+    getAllFiles(webSrcDir, ['.tsx'])
+      .map((file) => [path.relative(webSrcDir, file), fs.readFileSync(file, 'utf-8')])
+      .filter(([name]) => name !== 'components/structure/ChemicalStructureViewer.tsx' && name !== 'components/common/BypassedNotice.tsx'),
+  );
+
+  // What the quoted sentences rest on: section 2.1 of the guide has them word for word, the gate does not process their classes.
+  function groundsFindings(guide, producer) {
+    const found = [];
+    const section = guide.slice(guide.indexOf('### 2.1'), guide.indexOf('### 2.2')).replaceAll('**', '');
+    if (!section) return ['docs/step_02_structure_prediction.md has no section 2.1 before 2.2'];
+    for (const reason of new Set(Object.values(DOCUMENTED_BYPASS_REASONS))) {
+      if (!section.includes(reason.subject)) found.push(`section 2.1 has no "${reason.subject}"`);
+      if (!section.includes(reason.quote)) found.push(`section 2.1 no longer says: ${reason.quote}`);
+    }
+    const tierA = producer.match(/TIER_A_CLASSES: ClassVar\[set\[str\]\] = \{([^}]*)\}/)?.[1];
+    if (tierA === undefined) return [...found, 'TIER_A_CLASSES not found in step2_structure_predictor.py'];
+    const processed = [...tierA.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+    for (const key of Object.keys(DOCUMENTED_BYPASS_REASONS)) {
+      if (processed.includes(key)) found.push(`${key} is a Tier A class of the gate: it is not bypassed, so the page must not explain a bypass for it`);
+    }
+    if (!/tractability_tier="Bypassed",\s*status=status,[\s\S]*?"reason": "Class does not follow collinear assembly-line logic"/.test(producer)) {
+      found.push('the gate no longer records a Bypassed prediction with metadata.reason as the page reads it');
+    }
+    return found;
+  }
+
+  it('words the note from the class and metadata.reason Step 2 recorded, and quotes the guide only for the classes it explains', () => {
+    const terpene = bypassNote(bypassed('Terpene'));
+    assert.deepStrictEqual(terpene, {
+      consensusClass: 'Terpene',
+      recordedReason: REASON,
+      documented: DOCUMENTED_BYPASS_REASONS.TERPENE,
+    });
+    assert.match(terpene.documented.quote, /cyclases, prenyltransferases, and decorating monooxygenases/);
+    // The guide's groups: terpenes, indoles and alkaloids share a sentence, the iterative PKS have their own.
+    for (const cls of ['Terpene', 'terpene', ' TERPENE ', 'Indole', 'Alkaloid']) assert.strictEqual(bypassNote(bypassed(cls)).documented, DOCUMENTED_BYPASS_REASONS.TERPENE, cls);
+    for (const cls of ['HR-PKS', 'NR-PKS', 'hr-pks']) assert.match(bypassNote(bypassed(cls)).documented.quote, /iterative single enzymes/, cls);
+    // A class the guide does not explain gets the recorded reason and nothing else: no reason is invented for it.
+    for (const cls of ['Other', 'Isocyanide', 'Saccharide', 'Hybrid PKS-NRPS', 'Terpene-NRPS']) {
+      const note = bypassNote(bypassed(cls));
+      assert.strictEqual(note.documented, null, cls);
+      assert.strictEqual(note.recordedReason, REASON, cls);
+      assert.strictEqual(note.consensusClass, cls);
+    }
+  });
+
+  it('draws nothing for a Tier A cluster, a cluster with no Step 2 record or an older record, and shows no reason a record lacks', () => {
+    assert.strictEqual(bypassNote(null), null);
+    assert.strictEqual(bypassNote(undefined), null);
+    for (const tier of ['Tier A', 'tier a', 'bypassed', '', 'Eligible - Processed']) {
+      assert.strictEqual(bypassNote({ ...bypassed('Terpene'), tractability_tier: tier }), null, tier);
+    }
+    assert.strictEqual(bypassNote({ bgc_id: 'B', consensus_class: 'NRPS', tractability_tier: 'Tier A', status: 'Eligible - Processed', a_domains: [], predicted_monomer_sequence: [] }), null);
+    // A Bypassed record without metadata (a report written by other means) still renders: the class, no reason, no guide.
+    const withoutMetadata = bypassed('Other');
+    delete withoutMetadata.metadata;
+    assert.deepStrictEqual(bypassNote(withoutMetadata), { consensusClass: 'Other', recordedReason: null, documented: null });
+    assert.deepStrictEqual(bypassNote(bypassed('Other', null)), { consensusClass: 'Other', recordedReason: null, documented: null });
+    const unusual = [{}, { reason: '' }, { reason: '   ' }, { reason: 7 }, { reason: null }, { reason: ['x'] }];
+    for (const metadata of unusual) assert.strictEqual(bypassNote(bypassed('Other', metadata)).recordedReason, null, JSON.stringify(metadata));
+    assert.strictEqual(bypassNote(bypassed('Other', { reason: '  Recorded as written.  ' })).recordedReason, 'Recorded as written.');
+    assert.deepStrictEqual(bypassNote(bypassed('', { reason: REASON })), { consensusClass: null, recordedReason: REASON, documented: null });
+    assert.deepStrictEqual(bypassNote(bypassed('   ')), { consensusClass: null, recordedReason: REASON, documented: null });
+  });
+
+  it('compares a class the way the gate does (TractabilityGate.normalize_class)', () => {
+    assert.strictEqual(normalizeGateClass('  Hybrid  PKS-NRPS '), 'HYBRID PKS-NRPS');
+    assert.strictEqual(normalizeGateClass('hr_pks'), 'HR PKS');
+    assert.strictEqual(normalizeGateClass(''), 'UNKNOWN');
+    assert.strictEqual(normalizeGateClass(null), 'UNKNOWN');
+    assert.match(producerSource, /cleaned = cleaned\.strip\(\)\.upper\(\)|cleaned = raw_class\.strip\(\)\.upper\(\)/);
+    assert.match(producerSource, /re\.sub\(r"\[\\s_\]\+", " ", cleaned\)/);
+  });
+
+  it('rests the quoted sentences on the guide and the keys on the gate, and notices when either moves', () => {
+    assert.deepStrictEqual(groundsFindings(guideSource, producerSource), []);
+    const expectOne = (findings, text) => assert.ok(findings.length === 1 && findings[0].includes(text), `expected one finding about "${text}", got ${JSON.stringify(findings)}`);
+    const guideWith = (from, to) => {
+      assert.ok(guideSource.includes(from), `mutation anchor missing in the guide: ${from}`);
+      return guideSource.replace(from, to);
+    };
+    expectOne(groundsFindings(guideWith('cyclases, prenyltransferases, and decorating', 'cyclases and decorating'), producerSource), 'no longer says');
+    expectOne(groundsFindings(guideWith('iterative single enzymes** that reuse', 'iterative enzymes** that reuse'), producerSource), 'no longer says');
+    expectOne(groundsFindings(guideWith('**Terpenes, Indoles, and Alkaloids**', '**Terpenes and Indoles**'), producerSource), 'has no "Terpenes, Indoles, and Alkaloids"');
+    expectOne(groundsFindings('# a guide with no numbered sections', producerSource), 'no section 2.1');
+    const producerWith = (from, to) => {
+      assert.ok(producerSource.includes(from), `mutation anchor missing in the producer: ${from}`);
+      return producerSource.replace(from, to);
+    };
+    expectOne(groundsFindings(guideSource, producerWith('        "NRPS",\n        "T1PKS",', '        "NRPS",\n        "TERPENE",\n        "T1PKS",')), 'TERPENE is a Tier A class');
+    expectOne(groundsFindings(guideSource, producerWith('"reason": "Class does not follow collinear assembly-line logic"', '"why": "Class does not follow collinear assembly-line logic"')), 'no longer records');
+    expectOne(groundsFindings(guideSource, producerWith('tractability_tier="Bypassed",', 'tractability_tier="Skipped",')), 'no longer records');
+    expectOne(groundsFindings(guideSource, 'class TractabilityGate:\n    pass\n'), 'TIER_A_CLASSES not found');
+  });
+
+  it('draws the note in the structure viewer only, for the Bypassed tier only, as a dual-theme role="note"', () => {
+    assert.deepStrictEqual(pageFindings({ noticeSource: notice, viewerSource: viewer, otherSources: otherTsx() }), []);
+    // The BGC page owns neither the note nor the empty text: the viewer that already owns the bypassed branch does.
+    assert.doesNotMatch(page, /BypassedNotice|bypassNote/);
+    assert.match(page, /<ChemicalStructureViewer\s+prediction=\{currentBgc\.structure_prediction\}/);
+    // The helper is pure data and logic: it imports types only, so it runs without a browser.
+    assert.match(read('utils/bypassReason.ts'), /^import type \{ TierAStructurePrediction \} from '..\/types\/bgc';\n/);
+  });
+
+  it('flags a note that is drawn for every tier, in two places, in one theme, as a control or with a reason it invented (the scan itself)', () => {
+    const base = { noticeSource: notice, viewerSource: viewer, otherSources: otherTsx() };
+    const expectOne = (findings, text) => assert.ok(findings.length === 1 && findings[0].includes(text), `expected one finding about "${text}", got ${JSON.stringify(findings)}`);
+    const mutated = (key, from, to) => {
+      assert.ok(base[key].includes(from), `mutation anchor missing in ${key}: ${from} (the source no longer has this shape: the test above says why)`);
+      return pageFindings({ ...base, [key]: base[key].replace(from, to) });
+    };
+    expectOne(mutated('noticeSource', 'role="note"', 'role="alert"'), 'role="note"');
+    expectOne(mutated('noticeSource', 'border-amber-700 dark:border-amber-500', 'border-amber-700'), 'border-amber-700 dark:border-amber-500');
+    expectOne(mutated('noticeSource', 'text-amber-900 dark:text-amber-200', 'text-amber-900'), 'text-amber-900 dark:text-amber-200');
+    expectOne(mutated('noticeSource', 'bg-amber-50 dark:bg-amber-950/30', 'bg-amber-50'), 'bg-amber-50 dark:bg-amber-950/30');
+    expectOne(mutated('noticeSource', ' aria-hidden="true" />', ' />'), 'aria-hidden');
+    expectOne(mutated('noticeSource', 'text-xs leading-relaxed', 'text-caption leading-relaxed'), 'text-xs');
+    expectOne(mutated('noticeSource', '<p className="font-semibold">Step 2 did not', '<button type="button" className="font-semibold">Step 2 did not'), 'not a control');
+    expectOne(mutated('noticeSource', '{note.documented && (', '{(true) && ('), "only for a class the guide explains");
+    expectOne(mutated('noticeSource', "'Step 2 recorded no reason for it.'", "'No reason is known.'"), 'invent');
+    expectOne(mutated('noticeSource', 'The Tractability Gate bypassed this cluster.', 'Class does not follow collinear assembly-line logic.'), 'hard-code');
+    expectOne(mutated('noticeSource', 'Reason recorded by Step 2: ', 'Reason: '), 'provenance');
+    expectOne(mutated('noticeSource', 'Step 2 guide, section 2.1 (', 'Why ('), "labelled as the guide's");
+    expectOne(mutated('viewerSource', '{bypass && (', '{(true) && ('), 'only while bypassNote()');
+    expectOne(mutated('viewerSource', 'const bypass = bypassNote(prediction);', 'const bypass = null as null;'), 'reads the note');
+    expectOne(mutated('viewerSource', "${bypass ? 'bypassed ' : ''}cluster.`", 'bypassed cluster.`'), 'only for a Bypassed cluster');
+    expectOne(mutated('viewerSource', 'This BGC has no Step 2 structure prediction record.', 'This BGC has not been processed through Step 2 structure prediction or is bypassed by the Tractability Gate.'), 'is not "bypassed"');
+    // A second place that draws the note, or reads the helper, is refused whichever file it is in.
+    const second = { ...base.otherSources, 'pages/VisualizerPage.tsx': `${page}\n<BypassedNotice note={bypassNote(sp)} />` };
+    expectOne(pageFindings({ ...base, otherSources: second }), 'pages/VisualizerPage.tsx draws the bypass note too');
   });
 });

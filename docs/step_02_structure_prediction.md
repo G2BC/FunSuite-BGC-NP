@@ -77,6 +77,25 @@ Algorithmic structure prediction in natural products relies fundamentally on **c
 | `NR-PKS` | **Bypassed** | None (iterative mono-enzyme) | Tag bypassed, monomers `[]` |
 | `Saccharide` | **Bypassed** | None | Tag bypassed, monomers `[]` |
 
+### 2.3 What Step 2 records for a bypassed cluster, and what the web view says about it (T188)
+
+A cluster the gate bypasses still gets a prediction record, so a BGC with no record at all is one Step 2 was never run on. The record holds, and nothing more:
+
+- `tractability_tier: "Bypassed"` and `status: "Bypassed - Non-tractable assembly line"`;
+- `consensus_class`, the class the gate compared (after `TractabilityGate.normalize_class`: upper case, runs of whitespace and underscores collapsed to one space);
+- empty `a_domains` and `predicted_monomer_sequence`, and no SMILES, SVG or BGC-MAP score;
+- `metadata.reason`, its only entry: `Class does not follow collinear assembly-line logic`.
+
+The gate bypasses every class that is not one of the Tier A classes of §2.2, so the reason is recorded per record but is the same for all of them; the *why* of §2.1 is a property of the class, not something Step 2 records per cluster. Which classes arrive: a consolidated report's `consensus_class` is one of the canonical classes of `consolidation/ontology.py` (`CANONICAL_CLASSES`), whose map sends `hr-pks` and `nr-pks` to `PKS` (a Tier A class) and `indole` to `Alkaloid`, so from a consolidated report the gate bypasses `Terpene`, `Alkaloid`, `Isocyanide`, `Saccharide` and `Other`; the `HR-PKS`, `NR-PKS` and `Indole` rows of §2.2 are the strings the gate itself bypasses, which only a report whose class was written by other means carries.
+
+**The BGC page** (`#/bgcs/<id>`, tab "Step 2: Structure & Assembly", `ChemicalStructureViewer`) shows a `role="note"` above the structure canvas only while `tractability_tier` is `Bypassed` (never for a Tier A cluster):
+
+1. "Step 2 did not predict a structure for this cluster." and the class and `metadata.reason` exactly as recorded (a record without a reason says "Step 2 recorded no reason for it": none is invented);
+2. for the classes §2.1 explains (`Terpene`, `Indole`, `Alkaloid`: the sentence of *Terpenes, Indoles, and Alkaloids*; `HR-PKS`, `NR-PKS`: the sentence of *Iterative Fungal PKS*), that sentence word for word, labelled "Step 2 guide, section 2.1" so it reads as the guide's reason for the class and not as a finding about this cluster's enzymes, which the page does not know;
+3. nothing more for a class §2.1 does not explain (`Other`, `Isocyanide`, `Saccharide`): the note says what was recorded and no reason is guessed.
+
+The quoted sentences live in `web/src/utils/bypassReason.ts` (`DOCUMENTED_BYPASS_REASONS`), and `web/src/tests/frontendGuidelines.test.mjs` checks each against this section and each key against `TractabilityGate.TIER_A_CLASSES`: rewording the two sentences of §2.1 above, or adding a class to the gate's Tier A set, fails `npm --prefix web test` until the helper follows.
+
 ---
 
 ## 3. Strategy Pattern & Domain Architecture
