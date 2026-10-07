@@ -3136,7 +3136,8 @@ describe('The zoom keys keep a keyboard-focused gene in the track\'s view (T185)
       found.push("keyboardFocusedGene is the track's own gene arrow that is document.activeElement and matches :focus-visible, so a mouse focus never moves the view");
     }
     // The keys and the buttons all go through handleZoom, with the factors they always had.
-    if (!/if \(e\.key === '\+' \|\| e\.key === '='\) \{\s*handleZoom\(0\.75\);\s*\} else if \(e\.key === '-' \|\| e\.key === '_'\) \{\s*handleZoom\(1\.33\);/.test(source)) found.push('+ and = zoom in by 0.75, - and _ out by 1.33, through handleZoom');
+    // (T189: which key is which action is utils/trackKeys; what each action does is still handleZoom with these factors.)
+    if (!/if \(action === 'zoomIn'\) \{\s*handleZoom\(0\.75\);\s*\} else if \(action === 'zoomOut'\) \{\s*handleZoom\(1\.33\);/.test(source)) found.push('the zoom-in action zooms by 0.75 and the zoom-out action by 1.33, through handleZoom');
     if ((code.match(/onClick=\{\(\) => handleZoom\((0\.75|1\.33)\)\}/g) ?? []).length !== 2) found.push('the two zoom buttons call handleZoom(0.75) and handleZoom(1.33)');
     return found;
   }
@@ -3169,6 +3170,136 @@ describe('The zoom keys keep a keyboard-focused gene in the track\'s view (T185)
     only(mutated('[viewport, clusterSpan, canvasWidth, keyboardFocusedGene, revealRoomFor]', '[viewport, clusterSpan]'), 'depends on');
     only(mutated('  zoomKeepingGene,\n', ''), 'zoomKeepingGene is not imported');
     only(zoomFindings(track.replace('const newStart', 'x') + '\n const mid = 1; Math.round(mid - newSpan / 2);'), 'second copy');
+  });
+});
+
+describe("The genomic track's key handler is scoped to the track and leaves Space, Enter and the browser's own shortcuts alone (T189)", () => {
+  // WCAG 2.2 SC 2.1.1 (Keyboard) and SC 2.1.4 (Character Key Shortcuts). The track keeps ONE window keydown listener (a track that was
+  // clicked or dragged leaves the focus on the body), but it decides nothing about a key itself: utils/trackKeys `trackKeyAction`
+  // does (web/src/tests/trackKeys.test.mjs holds its oracle and its mutants). Before T189 the listener read every key anywhere on the
+  // BGC page: Space reset the track instead of activating the focused button (an inspector tab did not select; Enter did), and
+  // Ctrl / Cmd + `=` (the browser's page zoom) zoomed the track. This scan pins how the canvas calls the rule.
+  const read = (...parts) => fs.readFileSync(path.join(webSrcDir, ...parts), 'utf-8');
+  const track = read('components', 'visualizer', 'GenomicTrackCanvas.tsx');
+  const TRACK_FILE = path.join('components', 'visualizer', 'GenomicTrackCanvas.tsx');
+  const KEY_LISTENER = /\b(?:window|document)\.addEventListener\(\s*['"`](?:keydown|keyup|keypress)['"`]/g;
+
+  function handlerFindings(source) {
+    const found = [];
+    const imported = source.match(/import \{([^}]*)\} from '\.\.\/\.\.\/utils\/trackKeys';/)?.[1] ?? '';
+    for (const name of ['keyTargetOf', 'trackKeyAction']) if (!imported.includes(name)) found.push(`${name} is not imported from utils/trackKeys`);
+    const code = source.replace(/^\s*\/\/.*$/gm, '');
+    if ((code.match(KEY_LISTENER) ?? []).length !== 1 || (code.match(/window\.addEventListener\('keydown', handleKeyDown\);/g) ?? []).length !== 1) {
+      found.push("the track keeps exactly one window key listener, window.addEventListener('keydown', handleKeyDown)");
+    }
+    if ((code.match(/window\.removeEventListener\('keydown', handleKeyDown\);/g) ?? []).length !== 1) found.push('the listener is removed on unmount');
+    const start = code.indexOf('const handleKeyDown = (e: KeyboardEvent) => {');
+    const end = code.indexOf("window.addEventListener('keydown', handleKeyDown);");
+    const body = start < 0 || end < start ? '' : code.slice(start, end);
+    if (!body) {
+      found.push('the window key handler is `const handleKeyDown = (e: KeyboardEvent) => {` followed by the listener');
+      return found;
+    }
+    const call = body.match(/const action = trackKeyAction\(\{([\s\S]*?)\}\);/)?.[1] ?? '';
+    if (!call) {
+      found.push('the handler asks `const action = trackKeyAction({ ... })` what the key means and nothing else decides');
+      return found;
+    }
+    for (const part of ['key: e.key,', 'ctrlKey: e.ctrlKey,', 'metaKey: e.metaKey,', 'altKey: e.altKey,', 'isComposing: e.isComposing,', 'defaultPrevented: e.defaultPrevented,']) {
+      if (!call.includes(part)) found.push(`the call passes \`${part}\` (Ctrl, Meta and Alt keys are the browser's, an input method's and an already handled key are left)`);
+    }
+    if (!call.includes('target: keyTargetOf(e.target, containerRef.current),')) found.push("the call passes `target: keyTargetOf(e.target, containerRef.current)`: the shortcuts are scoped to the track's card (SC 2.1.4)");
+    // Nothing but the call reads the key: no second `e.key`, no `e.code` / `e.keyCode` / `e.which`, no key literal.
+    if ((body.match(/\be\.(?:key|code|keyCode|which|charCode)\b/g) ?? []).length !== 1) found.push('the handler reads the event\'s key in one place only: `key: e.key` inside the trackKeyAction call');
+    if (/e\.target instanceof|\.matches\(|\.closest\(|tagName|isContentEditable/.test(body.replace(call, ''))) found.push('where a key was pressed is utils/trackKeys keyTargetOf, not a second check in the handler');
+    if (/preventDefault|stopPropagation|stopImmediatePropagation/.test(body)) found.push('the handler never prevents the default of a key (Space scrolls, a control activates) nor stops its propagation');
+    const dispatch = body.slice(body.indexOf(call) + call.length);
+    if (!/if \(action === 'zoomIn'\) \{\s*handleZoom\(0\.75\);\s*\} else if \(action === 'zoomOut'\) \{\s*handleZoom\(1\.33\);\s*\} else if \(action === 'reset'\) \{\s*handleResetZoom\(\);\s*\} else if \(action === 'prev'\) \{\s*onPrevBgc\?\.\(\);\s*\} else if \(action === 'next'\) \{\s*onNextBgc\?\.\(\);\s*\}/.test(dispatch)) {
+      found.push('each action does one thing: zoomIn handleZoom(0.75), zoomOut handleZoom(1.33), reset handleResetZoom(), prev onPrevBgc, next onNextBgc');
+    }
+    if (!/<div\s+ref=\{containerRef\}/.test(code)) found.push('the track\'s card carries `ref={containerRef}`, the scope the handler asks about');
+    // The words: Space is no longer how the track resets.
+    if (!/title="Reset Zoom \(0\)"/.test(code)) found.push('the reset button says `Reset Zoom (0)`: the key that resets is 0');
+    if (/Reset Zoom \(Space\)|Space Reset|Space reset/.test(code)) found.push('no text says Space resets the track');
+    if (!/\n\s*0 Reset\n/.test(code)) found.push('the shortcut chip says `0 Reset`');
+    if (!/<span>Active with focus here or on the page\.<\/span>/.test(code)) found.push('the shortcut line says where the shortcuts act');
+    return found;
+  }
+
+  // Every global key listener of the app: the track's is the only one, so every other component keeps its keys on its own elements.
+  function listenerFindings(sources) {
+    const found = [];
+    for (const [rel, text] of sources) {
+      const code = text.replace(/^\s*\/\/.*$/gm, '');
+      const count = (code.match(KEY_LISTENER) ?? []).length;
+      if (count > 0 && rel !== TRACK_FILE) found.push(`${rel} registers a window / document key listener: a page-wide key must go through utils/trackKeys (SC 2.1.4) or live on its own element`);
+    }
+    return found;
+  }
+  const appSources = () => getAllFiles(webSrcDir, ['.ts', '.tsx']).map((file) => [path.relative(webSrcDir, file), fs.readFileSync(file, 'utf-8')]);
+
+  it('asks utils/trackKeys what a key means, passes the modifiers and the card, and does nothing else with the key', () => {
+    assert.deepStrictEqual(handlerFindings(track), []);
+  });
+
+  it('is the only component of the app with a window or document key listener', () => {
+    const sources = appSources();
+    assert.ok(sources.length > 60, 'the scan must see the whole app');
+    assert.deepStrictEqual(listenerFindings(sources), []);
+    // The one listener belongs to the track.
+    const holders = sources.filter(([, text]) => (text.replace(/^\s*\/\/.*$/gm, '').match(KEY_LISTENER) ?? []).length > 0).map(([rel]) => rel);
+    assert.deepStrictEqual(holders, [TRACK_FILE]);
+  });
+
+  it('keeps the gene arrow\'s own keys: it stops Left / Right / Home / End and Enter / Space from reaching the window', () => {
+    // The window handler reads Left / Right as previous / next BGC; a focused gene moves along the cluster with them instead (T125),
+    // and `+ - 0` are left to reach the handler, which keeps the gene in view (T185).
+    assert.match(track, /const GENE_KEYS = \['ArrowLeft', 'ArrowRight', 'Home', 'End'\];/);
+    assert.match(track, /if \(e\.key === 'Enter' \|\| e\.key === ' '\) \{\s*e\.preventDefault\(\);\s*e\.stopPropagation\(\);\s*onSelect\(gene\);/);
+  });
+
+  it('flags a handler that reads a bare key, ignores a modifier, loses the card scope, prevents a default or says Space resets (the scan itself)', () => {
+    const mutated = (from, to) => {
+      assert.ok(track.includes(from), `mutation anchor missing: ${from} (GenomicTrackCanvas.tsx no longer has this shape: the test above says why)`);
+      return handlerFindings(track.replace(from, to));
+    };
+    const only = (findings, text) => assert.ok(findings.length === 1 && findings[0].includes(text), `expected one finding about "${text}", got ${JSON.stringify(findings)}`);
+    only(mutated('ctrlKey: e.ctrlKey,', 'ctrlKey: false,'), 'ctrlKey: e.ctrlKey');
+    only(mutated('metaKey: e.metaKey,', 'metaKey: false,'), 'metaKey: e.metaKey');
+    only(mutated('altKey: e.altKey,', ''), 'altKey: e.altKey');
+    only(mutated('isComposing: e.isComposing,', ''), 'isComposing');
+    only(mutated('defaultPrevented: e.defaultPrevented,', ''), 'defaultPrevented');
+    only(mutated('target: keyTargetOf(e.target, containerRef.current),', 'target: keyTargetOf(e.target, null),'), 'keyTargetOf(e.target, containerRef.current)');
+    only(mutated('target: keyTargetOf(e.target, containerRef.current),', "target: { isPage: true, inTrackCard: true, tag: '', role: null, editable: false },"), 'keyTargetOf(e.target, containerRef.current)');
+    only(mutated('const action = trackKeyAction({', 'const action = trackKeyActionOld({'), 'trackKeyAction({ ... })');
+    only(mutated("import { keyTargetOf, trackKeyAction } from '../../utils/trackKeys';", "import { trackKeyAction } from '../../utils/trackKeys';"), 'keyTargetOf is not imported');
+    only(mutated("      if (action === 'zoomIn') {", "      if (e.key === ' ') {\n        handleResetZoom();\n      } else if (action === 'zoomIn') {"), 'one place only');
+    only(mutated("      if (action === 'zoomIn') {", "      e.preventDefault();\n      if (action === 'zoomIn') {"), 'never prevents the default');
+    only(mutated("      if (action === 'zoomIn') {", "      e.stopPropagation();\n      if (action === 'zoomIn') {"), 'never prevents the default');
+    only(mutated("      if (action === 'zoomIn') {", "      if (e.target instanceof HTMLInputElement) return;\n      if (action === 'zoomIn') {"), 'keyTargetOf, not a second check');
+    only(mutated('onNextBgc?.();', 'onPrevBgc?.();'), 'each action does one thing');
+    only(mutated("} else if (action === 'reset') {\n        handleResetZoom();", "} else if (action === 'reset') {\n        handleZoom(0.5);"), 'each action does one thing');
+    only(mutated('title="Reset Zoom (0)"', 'title="Reset Zoom"'), 'Reset Zoom (0)');
+    // The old title names Space AND lacks the 0: both findings.
+    const spaceTitle = mutated('title="Reset Zoom (0)"', 'title="Reset Zoom (Space)"');
+    assert.ok(spaceTitle.length === 2 && spaceTitle[0].startsWith('the reset button says') && spaceTitle[1].startsWith('no text says Space resets'), JSON.stringify(spaceTitle));
+    only(mutated('            0 Reset\n', '            Reset\n'), '0 Reset');
+    const spaceChip = mutated('            0 Reset\n', '            Space Reset\n');
+    assert.ok(spaceChip.length === 2 && spaceChip[0].startsWith('no text says Space resets') && spaceChip[1].includes('0 Reset'), JSON.stringify(spaceChip));
+    only(mutated('<span>Active with focus here or on the page.</span>', ''), 'where the shortcuts act');
+    only(mutated('ref={containerRef}', 'ref={cardRef}'), 'ref={containerRef}');
+    only(mutated("window.addEventListener('keydown', handleKeyDown);", "window.addEventListener('keydown', handleKeyDown);\n    window.addEventListener('keyup', () => undefined);"), 'exactly one window key listener');
+    only(mutated("window.removeEventListener('keydown', handleKeyDown);", ''), 'removed on unmount');
+    // A second page-wide listener elsewhere in the app.
+    const sources = appSources();
+    assert.deepStrictEqual(listenerFindings(sources), []);
+    const other = sources.findIndex(([rel]) => rel === path.join('components', 'network', 'GcfNetworkGraph.tsx'));
+    assert.ok(other >= 0);
+    for (const spelling of ["window.addEventListener('keydown', onKey);", 'document.addEventListener("keyup", onKey);', 'window.addEventListener(`keypress`, onKey);']) {
+      const copy = sources.map((entry, i) => (i === other ? [entry[0], `${entry[1]}\n${spelling}\n`] : entry));
+      const findings = listenerFindings(copy);
+      assert.ok(findings.length === 1 && findings[0].includes('GcfNetworkGraph.tsx registers a window / document key listener'), `${spelling}: ${JSON.stringify(findings)}`);
+    }
   });
 });
 
@@ -3339,7 +3470,7 @@ describe('Anchor-only evidence, tool scores and the GCF network are labelled and
     assert.match(arrow.attributes, /onFocus=\{\(e\) => onFocusGene\(gene, e\.currentTarget\)\}/);
     assert.match(arrow.attributes, /onBlur=\{\(\) => onBlurGene\(gene\)\}/);
     assert.match(arrow.attributes, /onKeyDown=\{\(e\) => \{\s*onKeyGene\(gene, e\.currentTarget\);/, 'a key on a mouse-focused gene turns its ring on (T186)');
-    // The window handler reads Left / Right as "previous / next BGC" and Space as "reset zoom": a focused
+    // The window handler reads Left / Right as "previous / next BGC" (Space is no track key since T189): a focused
     // gene must stop those keys from reaching it.
     assert.match(arrow.attributes, /GENE_KEYS\.includes\(e\.key\)[\s\S]*e\.stopPropagation\(\)[\s\S]*onNavigate\(gene, e\.key\)/);
     assert.match(arrow.attributes, /e\.key === 'Enter' \|\| e\.key === ' '[\s\S]*e\.stopPropagation\(\)[\s\S]*onSelect\(gene\)/);
