@@ -36,6 +36,7 @@ import {
   placeFirstCaption,
   placeLocusTag,
   revealGeneInCanvas,
+  tagBodyOf,
   toolDataStart,
   trackRows,
   visibleSpan,
@@ -1354,16 +1355,19 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
               const xLeft = Math.min(gx1, gx2);
               const xRight = Math.max(gx1, gx2);
               const arrowHeight = GENE_ARROW_HEIGHT;
-              const { width: w, headWidth, centerX: cx } = geneArrowShape(xLeft, xRight, 0, arrowHeight, gene.strand);
+              const shape = geneArrowShape(xLeft, xRight, 0, arrowHeight, gene.strand);
               const isSel = selectedGene?.locus_tag === gene.locus_tag;
               const isHov = hoveredGene?.locus_tag === gene.locus_tag;
               const cy = consensusTrackY + 4;
 
               // The tag is laid out in the part of the arrow's body that is in the canvas (utils/trackLayout
               // `placeLocusTag`): an arrow cut by the edge keeps its tag inside what is drawn of it, and an arrow
-              // wholly out of view has none. An arrow wholly in view gets the tag it always got.
+              // wholly out of view has none. An arrow wholly in view gets the tag it always got. An arrow whose body in view is
+              // narrower than TAG_MIN_ROOM has none either, a selected, hovered or focused one too (T207: its squeezed tag lay
+              // over its neighbours): that gene keeps its outline and ring, its popover (hover and focus), its accessible name
+              // and, once selected, the gene panel's heading with its locus tag, and zooming in gives its body the room.
               const naturalTextWidth = gene.locus_tag.length * (tagMetrics.fontSize * LOCUS_TAG_CHAR_RATIO);
-              const tag = placeLocusTag({ centre: cx, room: w - headWidth - 4 }, naturalTextWidth, tagArea, isSel || isHov);
+              const tag = placeLocusTag(tagBodyOf(shape, xLeft, xRight), naturalTextWidth, tagArea, isSel || isHov);
               if (!tag) return null;
 
               return (

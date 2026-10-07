@@ -2,7 +2,8 @@
 // Pure: numbers in, boxes out, so the rules are tested without a browser (web/src/tests/trackLayout.test.mjs).
 // `placeAnchorLabels` (utils/trackLabels.ts, T158) places the words beside the anchor-only markers; this file
 // holds the other rules: the room kept for the tool names, the text on a bar, the CASSIS island (T169), the ruler's
-// tick labels, the locus tag on a gene arrow and the label under a captain marker (T178), the labels of close captain
+// tick labels, the locus tag on a gene arrow (T178; T207: none where the arrow's body has no room, selected or not) and the
+// label under a captain marker (T178), the labels of close captain
 // markers and the view a keyboard-focused gene is brought into (T184), and the width the canvas is drawn at, the lines of
 // the texts that do not fit it on one and the rows of the figure that stack them (T197).
 
@@ -485,14 +486,19 @@ export function layoutRuler(viewStart: number, viewEnd: number, canvasWidth: num
 }
 
 // ---------------------------------------------------------------------------------------------
-// The locus tag on a gene arrow of Track 1 (T178)
+// The locus tag on a gene arrow of Track 1 (T178, T207)
 // ---------------------------------------------------------------------------------------------
 
-/** Narrowest room a tag is laid out in (the width a selected or hovered tag of a tiny arrow is squeezed to). */
+/**
+ * Narrowest room a tag is drawn in, selected, hovered or keyboard-focused or not (T207): an arrow whose body, or whose part in
+ * view, is narrower than this has no tag. A tag of such a gene used to be squeezed to this width and centred on the body (T178's
+ * "wanted whatever the room"), so it lay over the arrows beside it: on the demo, with each of its 165 genes selected in turn, 15 / 24 /
+ * 58 / 63 of them at 1280 / 768 / 390 / 320 px (a gene is as many px as it is units since T197).
+ */
 export const TAG_MIN_ROOM = 8;
-/** Least room an arrow must leave for its tag to be drawn when the gene is neither selected nor hovered. */
+/** Least room an arrow must leave for its tag to be drawn when the gene is neither selected, hovered nor focused. */
 export const TAG_MIN_SHOWN_ROOM = 14;
-/** Least room an arrow must leave for a tag that has to be squeezed to be drawn (a gene neither selected nor hovered). */
+/** Least room an arrow must leave for a tag that has to be squeezed to be drawn (a gene neither selected, hovered nor focused). */
 export const TAG_MIN_SQUEEZED_ROOM = 20;
 
 /** What a gene arrow holds for its tag: the centre of its body and the width left inside it. */
@@ -500,6 +506,19 @@ export interface TagBody {
   centre: number;
   /** Arrow body width minus the head and the padding (may be negative for a tiny arrow). */
   room: number;
+}
+
+/** What is taken off an arrow's body besides its head, in canvas px, in all (the body is the arrow less the head and this). */
+export const TAG_BODY_PADDING = 4;
+
+/**
+ * The body of the arrow a gene is drawn as, for `placeLocusTag` (T207): its centre and what is left of the arrow the outline really spans
+ * (`xRight - xLeft`) once the head and `TAG_BODY_PADDING` are taken off. `GeneArrowShape.width` is NOT that width: a gene shorter than 12 px
+ * is laid out in 12 px (its head and its centre) but its outline is drawn from its own two ends, so a box with no recorded strand and no
+ * head, 3 px wide, had 8 px of room and kept an 8 px tag over its neighbours. A gene of 12 px or more has the same body either way.
+ */
+export function tagBodyOf(arrow: { centerX: number; headWidth: number }, xLeft: number, xRight: number): TagBody {
+  return { centre: arrow.centerX, room: xRight - xLeft - arrow.headWidth - TAG_BODY_PADDING };
 }
 
 export interface TagPlacement {
@@ -513,25 +532,29 @@ export interface TagPlacement {
 /**
  * Where the locus tag of a gene arrow goes, or `null` for none. The tag is laid out in the part of the arrow's body that
  * is inside `area` (the canvas less a margin), centred on it, at its own `natural` width, or squeezed to the room when
- * it is wider. An arrow wholly in view gives what it always gave: its body's centre and room. A tag that has little
- * room is left out unless the gene is `forced` (selected or hovered, whose tag is wanted whatever the room), and the
- * tag of an arrow with nothing in the area is left out even then. A forced tag wider than the part of the arrow in view
- * is moved inwards to stay inside the area, never cut by the canvas.
+ * it is wider, so it never leaves the part of its own arrow that is in view, nor the canvas: it is never drawn over a neighbour. An
+ * arrow wholly in view gives what it always gave: its body's centre and room.
+ *
+ * A text with no room is left out, a `forced` gene's too (T207; the gene is selected, hovered or keyboard-focused, and is still
+ * drawn with its outline and ring and named by its popover, its accessible name and the gene panel): `null` when the body, or
+ * the part of it in the area when the view cuts it, is narrower than `TAG_MIN_ROOM`, and so for an arrow with nothing in the area.
+ * A tag that has little room is also left out unless the gene is `forced`, which keeps a tag of at least `TAG_MIN_ROOM`
+ * squeezed into the room it has.
  */
 export function placeLocusTag(body: TagBody, natural: number, area: Area, forced: boolean): TagPlacement | null {
-  const wanted = Math.max(TAG_MIN_ROOM, body.room);
-  const region = { x1: body.centre - wanted / 2, x2: body.centre + wanted / 2 };
+  const region = { x1: body.centre - body.room / 2, x2: body.centre + body.room / 2 };
   const visible = visibleSpan(region, area);
   if (!visible) return null;
   // The arrow's own centre and room when none of the region is cut (no arithmetic on them, so the tag is exactly where it was).
   const cut = visible.x1 > region.x1 || visible.x2 < region.x2;
-  const room = cut ? Math.max(TAG_MIN_ROOM, visible.x2 - visible.x1) : wanted;
+  const room = cut ? visible.x2 - visible.x1 : body.room;
+  if (room < TAG_MIN_ROOM) return null;
   if (room < TAG_MIN_SHOWN_ROOM && !forced) return null;
   const squeezed = natural > room;
   if (squeezed && room < TAG_MIN_SQUEEZED_ROOM && !forced) return null;
   const width = squeezed ? room : natural;
   const centre = cut ? (visible.x1 + visible.x2) / 2 : body.centre;
-  return { centre: Math.min(Math.max(centre, area.minX + width / 2), area.maxX - width / 2), width, squeezed };
+  return { centre, width, squeezed };
 }
 
 // ---------------------------------------------------------------------------------------------

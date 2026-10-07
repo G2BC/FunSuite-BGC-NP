@@ -5,6 +5,7 @@
 // T178 adds the ruler's tick labels, the locus tag on a gene arrow and the label under a captain marker.
 // T184 adds the labels of close captain markers and the view a keyboard-focused gene is brought into.
 // T185 adds the zoom keys while a gene holds the keyboard focus.
+// T207: a selected, hovered or focused gene whose arrow has no room for its locus tag has none (it was squeezed over its neighbours).
 // T197 adds the width the canvas is drawn at, the lines of a text that does not fit it, the rows that stack them, the island's
 // caption in two wordings and the counts of the captains out of view.
 import { describe, it } from 'node:test';
@@ -14,6 +15,7 @@ import {
   BAR_TEXT_PADDING,
   CANVAS_MAX_WIDTH,
   CANVAS_MIN_WIDTH,
+  TAG_BODY_PADDING,
   TAG_MIN_ROOM,
   TAG_MIN_SHOWN_ROOM,
   TAG_MIN_SQUEEZED_ROOM,
@@ -31,6 +33,7 @@ import {
   placeLocusTag,
   revealGene,
   revealGeneInCanvas,
+  tagBodyOf,
   toolDataStart,
   trackRows,
   visibleSpan,
@@ -39,6 +42,7 @@ import {
   zoomView,
 } from '../utils/trackLayout.ts';
 import { LABEL_CLEARANCE } from '../utils/trackLabels.ts';
+import { geneArrowShape } from '../utils/geneStrand.ts';
 import { nextTickStep, niceTickStep, tickLabels, tickPositions } from '../utils/coordinateMath.ts';
 
 const W = 980;
@@ -573,13 +577,56 @@ describe('the locus tag on a gene arrow (T178)', () => {
     assert.strictEqual(placeLocusTag({ centre: -200, room: 100 }, natural('AFUA_6G03470'), AREA_IN, true), null);
   });
 
-  it('keeps the tag of a selected or hovered tiny arrow, squeezed to 8 px, and keeps it inside the canvas', () => {
-    const tiny = placeLocusTag({ centre: 300, room: -2 }, natural('AFUA_6G03470'), AREA_IN, true);
-    assert.deepStrictEqual(tiny, { centre: 300, width: TAG_MIN_ROOM, squeezed: true });
-    assert.strictEqual(placeLocusTag({ centre: 300, room: -2 }, natural('AFUA_6G03470'), AREA_IN, false), null);
-    // A tiny selected arrow at the very edge: the squeezed tag is moved inwards, never cut.
-    const edge = placeLocusTag({ centre: 6, room: -2 }, natural('AFUA_6G03470'), AREA_IN, true);
-    assert.ok(edge === null || edge.centre - edge.width / 2 >= 4 - 1e-9);
+  it('takes the body of the arrow the outline really spans, which is the arrow\'s laid-out body from 12 px up (T207)', () => {
+    assert.strictEqual(TAG_BODY_PADDING, 4);
+    for (const [xLeft, xRight, strand] of [[100, 112, 1], [100, 160, -1], [100, 400, 0], [-50, 20, 1], [900, 1100, -1], [300, 312.5, 0]]) {
+      const shape = geneArrowShape(xLeft, xRight, 0, 22, strand);
+      assert.deepStrictEqual(tagBodyOf(shape, xLeft, xRight), { centre: shape.centerX, room: shape.width - shape.headWidth - 4 }, `${xLeft}..${xRight} strand ${strand}`);
+    }
+    // A gene under 12 px is laid out in 12 (its head, its centre), but its outline is drawn from its own two ends: a 3 px box with no head
+    // had 8 px of room in the laid-out width, enough for a forced tag, over the 3 px it really is and the arrows beside it.
+    const box = geneArrowShape(300, 303, 0, 22, 0);
+    assert.strictEqual(box.width - box.headWidth - 4, TAG_MIN_ROOM, 'the laid-out width left exactly the least room');
+    assert.deepStrictEqual(tagBodyOf(box, 300, 303), { centre: box.centerX, room: -1 });
+    assert.strictEqual(placeLocusTag(tagBodyOf(box, 300, 303), natural('AFUA_6G03470'), AREA_IN, true), null);
+  });
+
+  it('leaves out the tag of a selected, hovered or focused arrow whose body is under 8 px, as of any other (T207)', () => {
+    // T178 kept it, squeezed to 8 px and centred on the body, over the arrows beside it.
+    const tag = natural('AFUA_6G03470');
+    for (const forced of [true, false]) {
+      assert.strictEqual(placeLocusTag({ centre: 300, room: -2 }, tag, AREA_IN, forced), null, `a body of -2 px, forced ${forced}`);
+      assert.strictEqual(placeLocusTag({ centre: 300, room: 0 }, tag, AREA_IN, forced), null);
+      assert.strictEqual(placeLocusTag({ centre: 300, room: TAG_MIN_ROOM - 0.01 }, tag, AREA_IN, forced), null, 'just under the least room');
+      assert.strictEqual(placeLocusTag({ centre: 6, room: -2 }, tag, AREA_IN, forced), null, 'at the very edge too');
+    }
+    assert.strictEqual(placeLocusTag({ centre: Number.NaN, room: 30 }, tag, AREA_IN, true), null, 'a body with no position has no tag');
+    assert.strictEqual(placeLocusTag({ centre: 300, room: Number.NaN }, tag, AREA_IN, true), null, 'nor one with no width');
+  });
+
+  it('keeps the tag of a selected, hovered or focused arrow whose body has the least room, squeezed to it, and none of an unselected one', () => {
+    const tag = natural('AFUA_6G03470');
+    assert.deepStrictEqual(placeLocusTag({ centre: 300, room: TAG_MIN_ROOM }, tag, AREA_IN, true), { centre: 300, width: TAG_MIN_ROOM, squeezed: true });
+    assert.deepStrictEqual(placeLocusTag({ centre: 300, room: 11 }, tag, AREA_IN, true), { centre: 300, width: 11, squeezed: true });
+    assert.deepStrictEqual(placeLocusTag({ centre: 300, room: TAG_MIN_ROOM }, 6, AREA_IN, true), { centre: 300, width: 6, squeezed: false }, 'a tag that fits is not squeezed');
+    assert.strictEqual(placeLocusTag({ centre: 300, room: TAG_MIN_ROOM }, tag, AREA_IN, false), null, 'an unselected one needs 14 px');
+  });
+
+  it('measures the room on the part of the body in the canvas: a selected arrow cut to under 8 px has no tag, one cut to 8 has it, inside the canvas', () => {
+    const tag = natural('AFUA_6G03470');
+    // A body from -4 to 12 (centre 4, room 16): the area starts at 4, so 8 px of it are in view.
+    assert.deepStrictEqual(placeLocusTag({ centre: 4, room: 16 }, tag, AREA_IN, true), { centre: 8, width: 8, squeezed: true });
+    assert.strictEqual(placeLocusTag({ centre: 3.95, room: 16 }, tag, AREA_IN, true), null, '7.95 px in view');
+    assert.strictEqual(placeLocusTag({ centre: -45, room: 100 }, tag, AREA_IN, true), null, 'the area catches 1 px of the body');
+    const right = placeLocusTag({ centre: W - 4, room: 16 }, tag, AREA_IN, true);
+    assert.deepStrictEqual(right, { centre: W - 8, width: 8, squeezed: true });
+    assert.strictEqual(placeLocusTag({ centre: W - 3.95, room: 16 }, tag, AREA_IN, true), null);
+  });
+
+  it('squeezes a tag only when it is wider than the room, and draws one exactly as wide as the room as it is', () => {
+    assert.deepStrictEqual(placeLocusTag({ centre: 400, room: 40 }, 40, AREA_IN, false), { centre: 400, width: 40, squeezed: false });
+    assert.deepStrictEqual(placeLocusTag({ centre: 400, room: 40 }, 40.01, AREA_IN, false), { centre: 400, width: 40, squeezed: true });
+    assert.deepStrictEqual(placeLocusTag({ centre: 400, room: 9 }, 9, AREA_IN, true), { centre: 400, width: 9, squeezed: false });
   });
 
   it('shows a tag only where the thresholds of the old rule said (14 px of room, 20 when it must be squeezed)', () => {
@@ -596,30 +643,36 @@ describe('the locus tag on a gene arrow (T178)', () => {
     let cut = 0;
     let shown = 0;
     let left = 0;
-    for (let round = 0; round < 6000; round++) {
+    let droppedForced = 0;
+    for (let round = 0; round < 8000; round++) {
+      // The arrow as the canvas draws it (utils/geneStrand geneArrowShape): a head at one end or none, laid out in at least 12 px.
       const arrowWidth = Math.round(1 + random() * (random() < 0.3 ? 60 : 800));
       const xLeft = Math.round(random() * 1800 - 500);
-      const head = Math.min(10, Math.max(12, arrowWidth) * 0.35);
-      const centre = xLeft + Math.max(12, arrowWidth) / 2 - head / 4;
-      const room = Math.max(12, arrowWidth) - head - 4;
+      const strand = [1, -1, 0][Math.floor(random() * 3)];
+      const shape = geneArrowShape(xLeft, xLeft + arrowWidth, 0, 22, strand);
+      const { centre, room } = tagBodyOf(shape, xLeft, xLeft + arrowWidth);
       const nat = (3 + Math.floor(random() * 14)) * TAG_CHAR;
-      const forced = random() < 0.15;
+      const forced = random() < 0.3;
       const result = placeLocusTag({ centre, room }, nat, AREA_IN, forced);
-      const name = `round ${round}: arrow ${xLeft}+${arrowWidth}, tag ${nat}, forced ${forced}`;
-      const bodyLeft = centre - Math.max(8, room) / 2;
-      const bodyRight = centre + Math.max(8, room) / 2;
+      const name = `round ${round}: arrow ${xLeft}+${arrowWidth} strand ${strand}, tag ${nat}, forced ${forced}`;
+      const bodyLeft = centre - room / 2;
+      const bodyRight = centre + room / 2;
 
-      if (bodyLeft >= AREA_IN.minX && bodyRight <= AREA_IN.maxX) {
-        // Wholly in view: the old code's answer, exactly.
+      if (room >= TAG_MIN_ROOM && bodyLeft >= AREA_IN.minX && bodyRight <= AREA_IN.maxX) {
+        // Wholly in view, with the least room: the old code's answer, exactly.
         inView++;
         assert.deepStrictEqual(result, oldTag(centre, room, nat, forced, W), name);
+      } else if (bodyLeft >= AREA_IN.minX && bodyRight <= AREA_IN.maxX) {
+        // Wholly in view and too narrow: the old code kept the tag of a forced gene (squeezed to 8 px); there is none now.
+        if (oldTag(centre, room, nat, forced, W) !== null) droppedForced++;
+        assert.strictEqual(result, null, `${name}: a body of ${room} px has no tag`);
       } else cut++;
 
       // The part of the arrow's body in the area, and whether the tag has room there: recomputed here, not read back from the function.
       const from = Math.max(bodyLeft, AREA_IN.minX);
       const to = Math.min(bodyRight, AREA_IN.maxX);
-      const visibleRoom = Math.max(TAG_MIN_ROOM, to - from);
-      const shouldShow = to > from && (forced || (visibleRoom >= TAG_MIN_SHOWN_ROOM && (nat <= visibleRoom || visibleRoom >= TAG_MIN_SQUEEZED_ROOM)));
+      const visibleRoom = to - from;
+      const shouldShow = visibleRoom >= TAG_MIN_ROOM && (forced || (visibleRoom >= TAG_MIN_SHOWN_ROOM && (nat <= visibleRoom || visibleRoom >= TAG_MIN_SQUEEZED_ROOM)));
       assert.strictEqual(result !== null, shouldShow, `${name}: shown or not`);
       if (result === null) {
         left++;
@@ -628,15 +681,67 @@ describe('the locus tag on a gene arrow (T178)', () => {
       shown++;
       assert.strictEqual(result.squeezed, nat > visibleRoom, `${name}: squeezed`);
       assert.ok(Math.abs(result.width - (result.squeezed ? visibleRoom : nat)) < 1e-9, `${name}: width`);
-      // Never outside the canvas, margin included.
+      // Never outside the canvas, margin included, and inside the part of the arrow's body that is in the canvas (a forced tag too).
       assert.ok(result.centre - result.width / 2 >= AREA_IN.minX - 1e-9 && result.centre + result.width / 2 <= AREA_IN.maxX + 1e-9, `${name}: the tag leaves the canvas`);
-      if (!forced) {
-        // Inside the part of the arrow's body that is in the canvas, centred on it.
-        assert.ok(result.centre - result.width / 2 >= from - 1e-9 && result.centre + result.width / 2 <= to + 1e-9, `${name}: not inside its arrow`);
-        if (bodyLeft < AREA_IN.minX || bodyRight > AREA_IN.maxX) assert.ok(Math.abs(result.centre - (from + to) / 2) < 1e-9, `${name}: centred on the part in view`);
-      }
+      assert.ok(result.centre - result.width / 2 >= from - 1e-9 && result.centre + result.width / 2 <= to + 1e-9, `${name}: not inside its arrow`);
+      if (bodyLeft < AREA_IN.minX || bodyRight > AREA_IN.maxX) assert.ok(Math.abs(result.centre - (from + to) / 2) < 1e-9, `${name}: centred on the part in view`);
     }
     assert.ok(inView > 1000 && cut > 1000 && shown > 2000 && left > 1000, `${inView} in view, ${cut} cut, ${shown} drawn, ${left} left out: every outcome must be exercised`);
+    assert.ok(droppedForced > 50, `${droppedForced} forced tags of a narrow arrow in view: the case T207 changes must be exercised`);
+  });
+
+  it('never draws a tag over a neighbouring arrow, selected, hovered or not (brute force over arrow widths, tag lengths and neighbour gaps), as the T178 rule did', () => {
+    const random = generator(20261207);
+    const gaps = [0, 0, 0.2, 1, 2.5, 5, 12];
+    const over = (ink, others) => others.some((o) => ink.x1 < o.max - 1e-9 && ink.x2 > o.min + 1e-9);
+    let drawn = 0;
+    let forcedDrawn = 0;
+    let forcedLeftOut = 0;
+    let oldOver = 0;
+    let oldOverUnforced = 0;
+    for (let round = 0; round < 30000; round++) {
+      // Three consecutive genes that do not overlap (the gap is 0 or more); the middle one is the one whose tag is placed. The row starts
+      // anywhere, so each end of it is sometimes cut by the canvas.
+      const widths = [0, 1, 2].map(() => (random() < 0.5 ? 0.5 + random() * 24 : 0.5 + random() * 300));
+      const strands = [0, 1, 2].map(() => [1, -1, 0][Math.floor(random() * 3)]);
+      let x = Math.round(random() * 1400 - 250);
+      const starts = [];
+      const arrows = widths.map((w, k) => {
+        starts.push(x);
+        const shape = geneArrowShape(x, x + w, 0, 22, strands[k]);
+        x += w + gaps[Math.floor(random() * gaps.length)];
+        return shape;
+      });
+      // What a gene occupies on the track: its own two ends (the outline of a gene under 4.2 px has a head that reaches past them: the
+      // arrow's own defect, not the tag's).
+      const span = (k) => ({ min: starts[k], max: starts[k] + widths[k] });
+      const neighbours = [span(0), span(2)];
+      const own = span(1);
+      const { centre, room } = tagBodyOf(arrows[1], starts[1], starts[1] + widths[1]);
+      const nat = (3 + Math.floor(random() * 14)) * TAG_CHAR;
+      const forced = random() < 0.5;
+      const name = `round ${round}: widths ${widths.map((w) => w.toFixed(1))}, strands ${strands}, tag ${nat}, forced ${forced}`;
+
+      const tag = placeLocusTag({ centre, room }, nat, AREA_IN, forced);
+      if (tag) {
+        drawn++;
+        if (forced) forcedDrawn++;
+        const ink = { x1: tag.centre - tag.width / 2, x2: tag.centre + tag.width / 2 };
+        assert.ok(ink.x1 >= own.min - 1e-9 && ink.x2 <= own.max + 1e-9, `${name}: the tag leaves its own arrow (${ink.x1}..${ink.x2} of ${own.min}..${own.max})`);
+        assert.ok(!over(ink, neighbours), `${name}: the tag is over a neighbouring arrow`);
+      } else if (forced && room < TAG_MIN_ROOM) forcedLeftOut++;
+
+      // The rule of T178 for the same arrow: a forced tag of a narrow arrow, squeezed to 8 px, centred on the body.
+      const old = oldTag(centre, room, nat, forced, W);
+      if (old && over({ x1: old.centre - old.width / 2, x2: old.centre + old.width / 2 }, neighbours)) {
+        oldOver++;
+        if (!forced) oldOverUnforced++;
+      }
+    }
+    assert.ok(drawn > 5000 && forcedDrawn > 2000, `${drawn} drawn, ${forcedDrawn} of them selected or hovered: both must be exercised`);
+    assert.ok(forcedLeftOut > 1000, `${forcedLeftOut} selected or hovered narrow arrows left without a tag`);
+    assert.ok(oldOver > 500, `the oracle must catch the old rule: ${oldOver} of its tags were over a neighbour`);
+    assert.strictEqual(oldOverUnforced, 0, 'the old rule was only wrong for a forced gene: an unselected tag never left its arrow');
   });
 });
 

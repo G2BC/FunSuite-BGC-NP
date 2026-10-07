@@ -3660,7 +3660,7 @@ describe('Anchor-only evidence, tool scores and the GCF network are labelled and
     // feeds them the view and draws what they return. The cut at the canvas edge is a clip path in the canvas's own <defs>.
     const imported = track.match(/import \{([^}]*)\} from '\.\.\/\.\.\/utils\/trackLayout';/);
     assert.ok(imported, 'the canvas imports its placement rules from utils/trackLayout');
-    for (const name of ['RulerLayout', 'layoutRuler', 'placeLocusTag']) {
+    for (const name of ['RulerLayout', 'layoutRuler', 'placeLocusTag', 'tagBodyOf']) {
       assert.ok(imported[1].includes(name), `${name} is imported`);
     }
     assert.match(track, /import \{ formatBp \} from '\.\.\/\.\.\/utils\/coordinateMath';/);
@@ -3718,7 +3718,7 @@ describe('Anchor-only evidence, tool scores and the GCF network are labelled and
     assert.match(track, /const LOCUS_TAG_CHAR_RATIO = 0\.58;/);
     assert.match(track, /const tagArea = \{ minX: CANVAS_TEXT_MARGIN, maxX: canvasWidth - CANVAS_TEXT_MARGIN \};/);
     assert.match(track, /const naturalTextWidth = gene\.locus_tag\.length \* \(tagMetrics\.fontSize \* LOCUS_TAG_CHAR_RATIO\);/);
-    assert.match(track, /placeLocusTag\(\{ centre: cx, room: w - headWidth - 4 \}, naturalTextWidth, tagArea, isSel \|\| isHov\)/);
+    assert.match(track, /placeLocusTag\(tagBodyOf\(shape, xLeft, xRight\), naturalTextWidth, tagArea, isSel \|\| isHov\)/, 'the tag is placed on the body of the arrow the outline spans, selected, hovered or focused or not (T207)');
     assert.match(track, /if \(!tag\) return null;/);
     assert.match(track, /x=\{tag\.centre\}/);
     assert.match(track, /textLength=\{tag\.squeezed \? tag\.width : undefined\}/);
@@ -8181,7 +8181,7 @@ describe("The genomic track's canvas is as wide as its card, so a unit is a CSS 
     // (7) the default view follows the canvas's width until the person moves it
     need(/const standardRef = useRef\(\{ id: bgc\.consolidated_id, start: standardStart, end: standardEnd \}\);\s*useLayoutEffect\(\(\) => \{\s*const previous = standardRef\.current;\s*standardRef\.current = \{ id: bgc\.consolidated_id, start: standardStart, end: standardEnd \};\s*setViewport\(\(view\) =>\s*previous\.id !== bgc\.consolidated_id \|\| \(view\.start === previous\.start && view\.end === previous\.end\)\s*\? \{ start: standardStart, end: standardEnd \}\s*: view\s*\);\s*\}, \[bgc\.consolidated_id, standardStart, standardEnd\]\);/, 'the view follows the default one when the canvas changes width, until the person moves it away, in a layout effect (no frame with the wrong view)');
     // (8) every text is placed with the advance of its own face
-    need(/placeLocusTag\(\{ centre: cx, room: w - headWidth - 4 \}, naturalTextWidth, tagArea, isSel \|\| isHov\)/, 'the locus tag is still placed from the room of its arrow');
+    need(/placeLocusTag\(tagBodyOf\(shape, xLeft, xRight\), naturalTextWidth, tagArea, isSel \|\| isHov\)/, 'the locus tag is still placed from the room of its arrow');
     return found;
   }
 
@@ -8898,5 +8898,117 @@ describe('The RiPP precursor viewer wraps every row that holds text and breaks e
     expectOne('      {/* Detected Machinery Enzymes */}', '      <p className="text-xs">{details.note}</p>\n      {/* Detected Machinery Enzymes */}', 'details.note');
     // What is not recorded text is left alone: a count, a bare space, a literal.
     assert.deepStrictEqual(wrapFindings('const x = (<p className="text-xs">{n.length} aa{\' \'}x</p>);', 'x'), []);
+  });
+});
+
+describe('A gene whose arrow has no room for its locus tag has none, selected, hovered or focused too, and is still named elsewhere (T207)', () => {
+  // T178 kept the tag of a selected or hovered gene "whatever the room": squeezed to 8 px and centred on its body, over the arrows beside it
+  // (1 gene at 768 px, 5 at 390 and 7 at 320 of the demo's BGCs once T197 drew the canvas as wide as its card). The user decided on
+  // 2026-10-07 to leave it out under `TAG_MIN_ROOM` (8 px). The rule is utils/trackLayout `placeLocusTag` (web/src/tests/trackLayout.test.mjs
+  // holds its oracle); this scan pins that it stays the one place that decides, that a gene is told to it by the body of its drawn arrow, and
+  // that what names the gene when its arrow has no tag is still there: the arrow's accessible name, the popover of a hover or a focus, the
+  // gene panel's heading (the selection opens it, T193) and the gene table's row.
+  const layoutSource = fs.readFileSync(path.join(webSrcDir, 'utils', 'trackLayout.ts'), 'utf-8');
+  const trackSource = fs.readFileSync(path.join(webSrcDir, 'components', 'visualizer', 'GenomicTrackCanvas.tsx'), 'utf-8');
+  const tableSource = fs.readFileSync(path.join(webSrcDir, 'components', 'inspector', 'GeneFeatureTable.tsx'), 'utf-8');
+  const stripComments = (source) => source.replace(/^\s*\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+
+  function tagFindings({ layout, track, table }) {
+    const found = [];
+    const code = stripComments(layout);
+    const fnAt = code.indexOf('export function placeLocusTag(');
+    const fn = code.slice(fnAt, code.indexOf('// ----', fnAt));
+    if (fnAt < 0 || fn.length < 300) found.push('placeLocusTag is found (and is not empty)');
+    if (!/export const TAG_MIN_ROOM = 8;/.test(code)) found.push('TAG_MIN_ROOM is 8: the least room a tag is drawn in, selected or not');
+    if (!/export const TAG_BODY_PADDING = 4;/.test(code)) found.push('TAG_BODY_PADDING is 4: the body of an arrow is the arrow less its head and 4 px');
+    if (!/return \{ centre: arrow\.centerX, room: xRight - xLeft - arrow\.headWidth - TAG_BODY_PADDING \};/.test(code)) {
+      found.push('tagBodyOf reads the room from the width the outline spans (xRight - xLeft), not from the laid-out width, which is at least 12 px');
+    }
+    if (!/const room = cut \? visible\.x2 - visible\.x1 : body\.room;\s*if \(room < TAG_MIN_ROOM\) return null;\s*if \(room < TAG_MIN_SHOWN_ROOM && !forced\) return null;/.test(fn)) {
+      found.push('placeLocusTag returns null under TAG_MIN_ROOM, before the thresholds that `forced` relaxes, on the room of the part of the body in the canvas (the body itself when it is not cut), forced or not');
+    }
+    if (/Math\.max\(TAG_MIN_ROOM/.test(code)) found.push('no room is raised to TAG_MIN_ROOM: that is how T178 kept a tag no arrow had room for');
+    // `forced` decides only whether a tag with little room is kept; the two thresholds are the only places it is read.
+    const reads = (fn.match(/\bforced\b/g) ?? []).length;
+    if (reads !== 3 || !/room < TAG_MIN_SHOWN_ROOM && !forced\) return null;/.test(fn) || !/squeezed && room < TAG_MIN_SQUEEZED_ROOM && !forced\) return null;/.test(fn)) {
+      found.push('placeLocusTag reads `forced` in its signature and the two thresholds only (a forced gene never skips the least room)');
+    }
+
+    // The component: one <text> draws a tag, from the placement; the rule is not repeated in it.
+    const trackCode = stripComments(track);
+    const tagsAt = track.indexOf('Track 1 Locus Tag Labels');
+    const tags = stripComments(track.slice(tagsAt, track.indexOf('Track 2: starfish candidate captains', tagsAt)));
+    if (tagsAt < 0 || tags.length < 500) found.push('the Track 1 locus tag group is found (and is not empty)');
+    if (!/const shape = geneArrowShape\(xLeft, xRight, 0, arrowHeight, gene\.strand\);/.test(tags)) found.push('the tag reads the shape of the arrow the outline is drawn as');
+    if (!/const tag = placeLocusTag\(tagBodyOf\(shape, xLeft, xRight\), naturalTextWidth, tagArea, isSel \|\| isHov\);\s*if \(!tag\) return null;/.test(tags)) {
+      found.push('the tag is drawn only when placeLocusTag gives one, from the body of its arrow, with the selected / hovered flag as the only thing that is passed on');
+    }
+    if ((tags.match(/>\s*\{gene\.locus_tag\}\s*<\/text>/g) ?? []).length !== 1 || (tags.match(/<text\b/g) ?? []).length !== 1) found.push('the locus tag is written in one <text>, the placed one');
+    if (/TAG_MIN_|\bTAG_BODY_PADDING\b/.test(trackCode)) found.push('the canvas does not repeat the rule: no TAG_MIN_* or TAG_BODY_PADDING in it');
+    if (/\bisSel\b|\bisHov\b/.test(tags.replace(/const isSel = [^;]*;|const isHov = [^;]*;|isSel \|\| isHov\)|fontWeight=\{isSel \|\| isHov \? '800' : '700'\}/g, ''))) {
+      found.push('a selected or hovered gene is given no tag of its own: isSel / isHov only weight the text and are passed to placeLocusTag');
+    }
+
+    // What names a gene whose arrow has no tag.
+    const arrowAt = track.indexOf('const GeneArrow');
+    const arrow = track.slice(arrowAt, track.indexOf('GeneArrow.displayName', arrowAt));
+    if (!/const name = gene\.gene_name \|\| gene\.locus_tag;/.test(arrow)) found.push('the arrow\'s accessible name starts with the gene name, or the locus tag when it has none');
+    if (!/const label = `\$\{name\}, \$\{roleCol\.label\}, \$\{gene\.product \|\| 'uncharacterized protein'\}, \$\{gene\.start\.toLocaleString\(\)\} to \$\{gene\.end\.toLocaleString\(\)\} bp, \$\{strandWords\(gene\.strand\)\}`;/.test(arrow)) {
+      found.push('the arrow\'s accessible name is the name, role, product, coordinates and strand');
+    }
+    if (!/role="button"\s+tabIndex=\{tabIndex\}\s+aria-label=\{label\}\s+aria-current=\{isSelected \? 'true' : undefined\}/.test(arrow)) found.push('the arrow is a role="button" with that aria-label and aria-current while it is the selected one');
+    if (!/\{hoveredGene && \(\s*<div\s+className="absolute z-50 pointer-events-none/.test(track)) found.push('a hovered or focused gene shows its popover');
+    if (!/\{hoveredGene\.gene_name \|\| hoveredGene\.locus_tag\}/.test(track)) found.push('the popover is titled with the gene name, or the locus tag when it has none');
+    if (!/\(gene: GeneFeature, element: SVGGElement\) => \{\s*setHoveredGene\(gene\);/.test(track)) found.push('a focused gene shows the popover a hovered one shows (handleGeneFocus sets hoveredGene)');
+    if (!/<h4[^>]*>\s*<span>\{selectedGene\.locus_tag\}<\/span>/.test(table)) found.push('the gene panel\'s heading starts with the selected gene\'s locus tag');
+    if (!/\{gene\.gene_name && \(\s*<div className="text-xs text-slate-600 dark:text-slate-400 font-normal">\{gene\.locus_tag\}<\/div>\s*\)\}/.test(table)) found.push('the gene table prints the locus tag of a named gene under its name');
+    return found;
+  }
+
+  const real = { layout: layoutSource, track: trackSource, table: tableSource };
+
+  it('draws a locus tag only where placeLocusTag puts one, and never raises a body\'s room to the least for a selected, hovered or focused gene', () => {
+    assert.deepStrictEqual(tagFindings(real), []);
+  });
+
+  it('keeps naming a gene whose arrow has no tag: its accessible name, its popover, the gene panel heading and the gene table', () => {
+    // The selection opens the gene panel (the page's selectGeneAndShow is pinned by the T193 scan above), a hover and a keyboard focus open
+    // the popover, and zooming in widens the arrow until it has the room.
+    assert.match(fs.readFileSync(path.join(webSrcDir, 'pages', 'VisualizerPage.tsx'), 'utf-8'), /const selectGeneAndShow = \(gene: GeneFeature\) => \{\s*setSelectedGene\(gene\);\s*setActiveTab\('genes'\);\s*\};/);
+    assert.match(trackSource, /aria-label="Zoom in genomic track"/);
+    // The Help page says so, in the words of the rule (the least room, the three ways to the locus tag).
+    const help = fs.readFileSync(path.join(webSrcDir, 'pages', 'HelpPage.tsx'), 'utf-8');
+    assert.match(help, /An arrow carries its locus tag only when its body \(the arrow without its head\) is wide enough to hold it, and a narrower gene has none, selected or not\. Hover it or Tab onto it for its popover, select it \(click, Enter or Space\) to open it in the gene panel with its locus tag, or zoom in until the arrow is wide enough\./);
+  });
+
+  it('flags a rule that keeps a tag no arrow has room for, repeats it in the canvas, or loses a way to name the gene (the scan itself)', () => {
+    const mutate = (which, from, to) => {
+      assert.ok(real[which].includes(from), `mutation anchor missing: ${from}`);
+      return tagFindings({ ...real, [which]: real[which].replace(from, to) });
+    };
+    const only = (findings, text) => assert.ok(findings.length === 1 && findings[0].includes(text), `expected one finding about "${text}", got ${JSON.stringify(findings)}`);
+    const some = (findings, text) => assert.ok(findings.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(findings)}`);
+    some(mutate('layout', 'if (room < TAG_MIN_ROOM) return null;', 'if (room < TAG_MIN_ROOM && !forced) return null;'), 'forced or not');
+    only(mutate('layout', 'if (room < TAG_MIN_ROOM) return null;\n', ''), 'forced or not');
+    some(mutate('layout', 'const room = cut ? visible.x2 - visible.x1 : body.room;', 'const room = cut ? Math.max(TAG_MIN_ROOM, visible.x2 - visible.x1) : body.room;'), 'forced or not');
+    only(mutate('layout', 'const region = { x1: body.centre - body.room / 2, x2: body.centre + body.room / 2 };', 'const region = { x1: body.centre - Math.max(TAG_MIN_ROOM, body.room) / 2, x2: body.centre + Math.max(TAG_MIN_ROOM, body.room) / 2 };'), 'no room is raised');
+    some(mutate('layout', 'if (room < TAG_MIN_SHOWN_ROOM && !forced) return null;', 'if (room < TAG_MIN_SHOWN_ROOM) return null;'), '`forced`');
+    some(mutate('layout', 'if (room < TAG_MIN_SHOWN_ROOM && !forced) return null;', 'if (room < TAG_MIN_SHOWN_ROOM && !forced && natural > 0) return null;'), '`forced`');
+    only(mutate('layout', 'export const TAG_MIN_ROOM = 8;', 'export const TAG_MIN_ROOM = 0;'), 'TAG_MIN_ROOM is 8');
+    only(mutate('layout', 'export const TAG_BODY_PADDING = 4;', 'export const TAG_BODY_PADDING = 0;'), 'TAG_BODY_PADDING is 4');
+    only(mutate('layout', 'room: xRight - xLeft - arrow.headWidth - TAG_BODY_PADDING', 'room: Math.max(12, xRight - xLeft) - arrow.headWidth - TAG_BODY_PADDING'), 'tagBodyOf reads');
+    only(mutate('track', 'placeLocusTag(tagBodyOf(shape, xLeft, xRight), naturalTextWidth, tagArea, isSel || isHov);', 'placeLocusTag(tagBodyOf(shape, xLeft, xRight), naturalTextWidth, tagArea, true);'), 'drawn only when placeLocusTag');
+    some(mutate('track', 'if (!tag) return null;', 'if (!tag && !isSel) return null;'), 'drawn only when placeLocusTag');
+    only(mutate('track', 'const shape = geneArrowShape(xLeft, xRight, 0, arrowHeight, gene.strand);', 'const shape = geneArrowShape(xLeft, Math.max(xRight, xLeft + 12), 0, arrowHeight, gene.strand);'), 'shape of the arrow');
+    only(mutate('track', "fontWeight={isSel || isHov ? '800' : '700'}", "fontWeight={isSel || isHov ? '800' : '700'} data-forced={isSel}"), 'no tag of its own');
+    only(mutate('track', '  placeLocusTag,\n', '  placeLocusTag,\n  TAG_MIN_ROOM,\n'), 'does not repeat the rule');
+    only(mutate('track', 'const name = gene.gene_name || gene.locus_tag;', 'const name = gene.gene_name;'), 'accessible name starts');
+    only(mutate('track', 'aria-label={label}\n', ''), 'role="button"');
+    only(mutate('track', '{hoveredGene.gene_name || hoveredGene.locus_tag}', '{hoveredGene.gene_name}'), 'popover is titled');
+    only(mutate('track', '      setHoveredGene(gene);\n      setFocusRingTag', '      setFocusRingTag'), 'focused gene shows the popover');
+    only(mutate('table', '<span>{selectedGene.locus_tag}</span>', '<span>{selectedGene.gene_name}</span>'), 'gene panel');
+    only(mutate('table', '<div className="text-xs text-slate-600 dark:text-slate-400 font-normal">{gene.locus_tag}</div>', ''), 'gene table prints');
+    // A tag written a second time, outside the placement, is refused.
+    only(mutate('track', '{gene.locus_tag}\n                </text>', '{gene.locus_tag}\n                </text>\n                <text x={0}>{gene.locus_tag}</text>'), 'one <text>');
   });
 });
