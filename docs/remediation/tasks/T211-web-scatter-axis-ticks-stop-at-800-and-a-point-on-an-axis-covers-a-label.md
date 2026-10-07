@@ -1,0 +1,40 @@
+# T211 · Web: the scatter's molecular-weight ticks stop at 800 Da whatever the axis' end, and a point centred on an axis covers a tick label (found in T201)
+
+Phase 4 · effort S · depends on: T201 · spec: —
+
+This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, and the files listed under **Files**. `AGENTS.md` (frontend accessibility, dual-theme, typography and testing rules) applies to every line of this card.
+
+## Protocol
+
+1. Start a fresh session. Load **only**: `AGENTS.md`/`CLAUDE.md` (auto), this task file, and the files the card lists. Do **not** read the audit report, its journals, or other task files.
+2. Budget: one task = one branch = one commit.
+3. Rules that apply to every card: the running frontend never shows mock data; anything marked *unverified* is measured, never guessed (reproduce on the base build first).
+4. Every task ends with: its `Verify` commands run and their output reported honestly; docs touched in the card updated; the Conventional-Commits message printed (commit only when asked); the task's status set in `docs/remediation/README.md`.
+
+## Why this card exists (state on 2026-10-07, after T201)
+
+Two properties of `ChemicalSpaceScatter`'s axes that T201 measured and left alone (both are the base build's):
+
+1. The x ticks are the constant `X_TICKS = [0, 200, 400, 600, 800]` while the axis runs to `max(800, the largest MW)`: for a 1,450 Da cluster the right 45 % of the axis has no tick or label (T201's 40-point variant). With the labels at 12.33 px a regular 200 Da scale would need `thinTicks` (`utils/scatterLayout.ts`, T201: every second label when two would touch; at 320 px a 1,450 Da axis keeps 0, 400, 800) to stay readable.
+2. A point is drawn at its data position with a radius of 5 to 10 px (13 px grown), so a point whose centre is within about 13 px of an axis covers the tick label next to it: QED below about 0.04 (the x labels sit 7 px under the axis) or MW below about 30 Da on an 800 Da axis (the y labels end 7 px before it). No real product comes near it (the demo's smallest is 58 Da, QED 0.41-0.52; a 40-point variant with QED 0.05-0.95 and MW 150-1,450 has 0 text-over-point overlaps at all five widths), but a synthetic variant with points at (MW 5, QED 0.0), (20, 0.02), (700, 0.0) has 2 / 4 / 1 / 4 / 3 text-over-point overlaps at 1280 / 1024 / 768 / 390 / 320 px (the base: 1 at every width, the tick `0` under the point at MW 20).
+
+## Task card
+
+**T211 · Ticks to the end of the axis, and room between an axis and the data** — S · spec —
+
+Files: `web/src/components/discovery/ChemicalSpaceScatter.tsx`, `web/src/utils/scatterLayout.ts`, `web/src/tests/scatterLayout.test.mjs`, `web/src/tests/frontendGuidelines.test.mjs`.
+
+Do:
+1. Make the x ticks every 200 Da up to the axis' end (or a round step that keeps about five), left to `thinTicks` when they would touch; keep `data-left-out-texts` counting what was left out.
+2. Decide how a point near an axis stays clear of the labels: pad the plotted domain by the point's reach (an axis that starts a little under 0, which is a statement about the scale: say it in the figure), or draw the labels clear of the reach (more margin), or leave it and keep this card as a note. Measure the three-point variant again and the 40-point one.
+
+Verify:
+
+```bash
+npm --prefix web ci && npm --prefix web test && npm --prefix web run build
+funsuite view "$RESULTS" --upload-dir "$(mktemp -d)" --host 127.0.0.1 --port 8211 --no-browser   # open #/discovery on a sample with a MW above 800
+```
+
+Done when: every part of the axis has a tick or the figure says it does not, no text lies under a point of any realistic MW and QED, the tests and build pass, and the render check was done (say if it was not).
+
+Commit: `fix(web): the scatter's molecular-weight ticks reach the end of the axis`

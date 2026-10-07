@@ -1,10 +1,15 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Compass, Info, ArrowUpRight } from 'lucide-react';
 import { ExportButton } from '../common/ExportButton';
 import { BioactivityNotComputed } from '../bioactivity/BioactivityNotComputed';
 import { ConsolidatedBGC } from '../../types/bgc';
 import { countPartialStructures } from '../../utils/structureCompleteness';
 import { SvgFocusRing } from '../common/SvgFocusRing';
+import { placeScatterTexts, scatterCanvasFor, scatterPlotArea } from '../../utils/scatterLayout';
+import { FOCUS_RING_NEUTRAL_PX } from '../../utils/selectedStroke';
+import { svgTextMetrics } from '../../utils/svgText';
+import { useElementWidth } from '../../utils/useElementWidth';
+import { useSvgPxPerUnit } from '../../utils/useSvgPxPerUnit';
 
 interface ChemicalSpaceScatterProps {
   bgcs: ConsolidatedBGC[];
@@ -25,6 +30,17 @@ const PATHWAY_COLORS: Record<string, string> = {
 
 // The point grows by this factor while it is hovered or has the keyboard focus (`hover:scale-[1.3] focus-visible:scale-[1.3]`).
 const FOCUS_SCALE = 1.3;
+
+// A point's radius is `5 + min(5, BGC-MAP score x 6)` CSS px, so 10 at most. The plot's top and right margins hold the focus ring of such a
+// point: its grown radius, the 5 px gap `onFocus` draws the ring at, and half the ring's neutral stroke (utils/selectedStroke).
+const MAX_POINT_RADIUS = 5 + 5;
+const POINT_RING_REACH = MAX_POINT_RADIUS * FOCUS_SCALE + 5 + FOCUS_RING_NEUTRAL_PX / 2;
+
+// The sizes of the axis texts in CSS px: the 12.33 px floor of the ticks and the 14.33 px of the titles (AGENTS.md: 14.33 to 15.33).
+const TITLE_PX = 14.33;
+// The ticks of the two axes. The x ticks stop at 800 Da whatever the axis' end; a label that would touch another is left out.
+const X_TICKS = [0, 200, 400, 600, 800];
+const Y_TICKS = [0, 0.5, 1.0];
 
 export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
   bgcs,
@@ -54,7 +70,19 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
 
   const partialCount = countPartialStructures(bgcs);
 
-  if (validPoints.length === 0) {
+  // The canvas is as wide as its card, up to 512 units (T201, utils/scatterLayout): the SVG is `w-full max-w-lg`, so its box is the card's
+  // width, and the viewBox is that width rounded down with a `height` attribute equal to the viewBox's, so the drawing fills the box and
+  // its scale is exactly 1: one unit is one CSS px at every width and a text keeps its size. It was always 500 x 280 units, drawn at
+  // 0.49 to 0.9 of that in a card narrower than 500 px, so every text was 6 to 14.7 px high. The scale is measured all the same (the
+  // viewBox changes, and the SVG is not mounted while no point can be plotted), and the texts are sized from it (utils/svgText).
+  const hasPlot = validPoints.length > 0;
+  const svgBoxWidth = useElementWidth(svgRef, [hasPlot]);
+  const canvas = scatterCanvasFor(svgBoxWidth);
+  const pxPerUnit = useSvgPxPerUnit(svgRef, [hasPlot, canvas.width, canvas.height]);
+  const tickMetrics = useMemo(() => svgTextMetrics(pxPerUnit), [pxPerUnit]);
+  const titleMetrics = useMemo(() => svgTextMetrics(pxPerUnit, TITLE_PX), [pxPerUnit]);
+
+  if (!hasPlot) {
     return (
       <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-sm space-y-3">
         <h4 className="flex items-center gap-2 text-sm font-bold text-slate-800 dark:text-slate-100">
@@ -66,21 +94,30 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
     );
   }
 
-  // Plot geometry
-  const width = 500;
-  const height = 280;
-  const padding = { top: 20, right: 30, bottom: 40, left: 50 };
+  // Plot geometry: the margins hold the texts at the sizes they are drawn in (utils/scatterLayout)
+  const plot = scatterPlotArea(canvas, tickMetrics, titleMetrics, POINT_RING_REACH);
 
   const minMw = 0;
   const maxMw = Math.max(800, ...validPoints.map((b) => b.bioactivity_properties!.molecular_weight!));
   const minQed = 0;
   const maxQed = 1.0;
 
-  const xScale = (mw: number) =>
-    padding.left + ((mw - minMw) / (maxMw - minMw)) * (width - padding.left - padding.right);
+  const xScale = (mw: number) => plot.left + ((mw - minMw) / (maxMw - minMw)) * (plot.right - plot.left);
 
-  const yScale = (qed: number) =>
-    height - padding.bottom - ((qed - minQed) / (maxQed - minQed)) * (height - padding.top - padding.bottom);
+  const yScale = (qed: number) => plot.bottom - ((qed - minQed) / (maxQed - minQed)) * (plot.bottom - plot.top);
+
+  // Where each text goes, from the ink up: a tick label that would touch another is left out, a title wider than the canvas too
+  const texts = placeScatterTexts(
+    canvas,
+    plot,
+    tickMetrics,
+    titleMetrics,
+    X_TICKS.map((mw) => ({ label: String(mw), at: xScale(mw) })),
+    Y_TICKS.map((qed) => ({ label: qed.toFixed(1), at: yScale(qed) })),
+  );
+  // What had no room (countable on the SVG: the labels of a regular scale, or a title wider than the card). The points keep their values in
+  // their accessible names and tooltips, so nothing a person needs is only in a text that was left out.
+  const leftOutTexts = texts.xTicksLeftOut + (texts.xTitle ? 0 : 1) + (texts.yTitle ? 0 : 1);
 
   const exportLegend = Object.entries(PATHWAY_COLORS).map(([label, color]) => ({
     label,
@@ -108,16 +145,18 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
       <div className="py-2 flex items-center justify-center overflow-x-auto">
         <svg
           ref={svgRef}
-          viewBox={`0 0 ${width} ${height}`}
+          height={canvas.height}
+          viewBox={`0 0 ${canvas.width} ${canvas.height}`}
+          data-left-out-texts={leftOutTexts}
           className="w-full max-w-lg overflow-visible"
         >
           {/* Grid lines */}
           {[0.25, 0.5, 0.75, 1.0].map((q) => (
             <line
               key={q}
-              x1={padding.left}
+              x1={plot.left}
               y1={yScale(q)}
-              x2={width - padding.right}
+              x2={plot.right}
               y2={yScale(q)}
               stroke="currentColor"
               strokeDasharray="3 3"
@@ -128,70 +167,74 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
 
           {/* Axes */}
           <line
-            x1={padding.left}
-            y1={height - padding.bottom}
-            x2={width - padding.right}
-            y2={height - padding.bottom}
+            x1={plot.left}
+            y1={plot.bottom}
+            x2={plot.right}
+            y2={plot.bottom}
             stroke="currentColor"
             strokeWidth="1.5"
             className="text-slate-500 dark:text-slate-400"
           />
           <line
-            x1={padding.left}
-            y1={padding.top}
-            x2={padding.left}
-            y2={height - padding.bottom}
+            x1={plot.left}
+            y1={plot.top}
+            x2={plot.left}
+            y2={plot.bottom}
             stroke="currentColor"
             strokeWidth="1.5"
             className="text-slate-500 dark:text-slate-400"
           />
 
           {/* X Axis Labels (MW) */}
-          {[0, 200, 400, 600, 800].map((mw) => (
+          {texts.xTicks.map((t) => (
             <text
-              key={mw}
-              x={xScale(mw)}
-              y={height - padding.bottom + 16}
+              key={t.label}
+              x={t.x}
+              y={t.y}
               textAnchor="middle"
-              fontSize="12.33"
+              fontSize={tickMetrics.fontSize}
               className="fill-slate-500 dark:fill-slate-400 font-mono select-none"
             >
-              {mw}
+              {t.label}
             </text>
           ))}
-          <text
-            x={width / 2}
-            y={height - 5}
-            textAnchor="middle"
-            fontSize="14.33"
-            className="font-semibold fill-slate-600 dark:fill-slate-400 select-none"
-          >
-            Molecular Weight (Da)
-          </text>
+          {texts.xTitle && (
+            <text
+              x={texts.xTitle.x}
+              y={texts.xTitle.y}
+              textAnchor="middle"
+              fontSize={titleMetrics.fontSize}
+              className="font-semibold fill-slate-600 dark:fill-slate-400 select-none"
+            >
+              Molecular Weight (Da)
+            </text>
+          )}
 
           {/* Y Axis Labels (QED) */}
-          {[0, 0.5, 1.0].map((qed) => (
+          {texts.yTicks.map((t) => (
             <text
-              key={qed}
-              x={padding.left - 8}
-              y={yScale(qed) + 3}
+              key={t.label}
+              x={t.x}
+              y={t.y}
               textAnchor="end"
-              fontSize="12.33"
+              fontSize={tickMetrics.fontSize}
               className="fill-slate-500 dark:fill-slate-400 font-mono select-none"
             >
-              {qed.toFixed(1)}
+              {t.label}
             </text>
           ))}
-          <text
-            x={-height / 2}
-            y={14}
-            transform="rotate(-90)"
-            textAnchor="middle"
-            fontSize="14.33"
-            className="font-semibold fill-slate-600 dark:fill-slate-400 select-none"
-          >
-            Drug-Likeness (QED)
-          </text>
+          {texts.yTitle && (
+            <text
+              x={-texts.yTitle.y}
+              y={texts.yTitle.x}
+              transform="rotate(-90)"
+              textAnchor="middle"
+              fontSize={titleMetrics.fontSize}
+              className="font-semibold fill-slate-600 dark:fill-slate-400 select-none"
+            >
+              Drug-Likeness (QED)
+            </text>
+          )}
 
           {/* Data Points */}
           {validPoints.map((b) => {

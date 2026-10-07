@@ -24,11 +24,13 @@ From a laptop the labels come out 28 % larger than before against the same figur
 
 T197 (done) measured the Track, which does it differently: its canvas is as wide as its card, so a unit is a CSS px at every width and its texts keep their size, and the export is the live figure's own viewBox. From a 1280 px page the file is the base's (303 of 331 elements byte-identical, the other 28 `<text>` elements with the same attributes in another order; 83,079 bytes both). From a 390 px window it is the figure at that window's width: a 314-unit canvas (viewBox 314 x 453) centred on the 1296 px sheet, texts at 13.33 px, 77,995 bytes, where the base's file was the 980-unit figure from any window (83,079 bytes from 1280 and from 390 px). For the Track option B is one number: the export frame would draw `canvasWidth` 980 (`canvasWidthFor(null)`) instead of the window's, the way `withLightTheme` swaps the theme for the instant of the read.
 
+T201 (done) measured the chemical-space scatter, drawn like the Track (the canvas is as wide as its card, up to 512 units, a unit is a CSS px): the base's export was the same file from any window (a 500 x 280 viewBox on a 1296 x 622 sheet, 11,930 bytes, texts 12.33 and 14.33 units). Now the file has the same 55 elements (23 `<text>`, 11 `<rect>`, 8 `<line>`, 5 `<circle>`), the same stamped `font-size` on every text (12.33 and 14.33 exactly: the scale is exactly 1), the same anchors and the same sheet width and figure offset (48, 112), but the figure is the card's size: from a 1280 px page a 448 x 250.95 viewBox on a 1296 x 593 sheet (12,445 bytes), from a 390 px window 316 x 190 on a 1296 x 532 sheet (12,287 bytes, the same from a dark page). The texts keep their size in the file; what follows the window is the plot's width and height.
+
 ## Task card
 
 **T202 · Export a figure whose texts follow the scale at one reference scale, not the window's** — S · spec —
 
-Files: `web/src/utils/exportUtils.ts`, `web/src/components/common/ExportButton.tsx`, `web/src/components/network/GcfNetworkGraph.tsx` (and, with T197, `GenomicTrackCanvas.tsx`), `web/src/tests/exportSheet.test.mjs`, `web/src/tests/frontendGuidelines.test.mjs`.
+Files: `web/src/utils/exportUtils.ts`, `web/src/components/common/ExportButton.tsx`, `web/src/components/network/GcfNetworkGraph.tsx` (and, with T197 and T201, `GenomicTrackCanvas.tsx` and `ChemicalSpaceScatter.tsx`), `web/src/tests/exportSheet.test.mjs`, `web/src/tests/frontendGuidelines.test.mjs`.
 
 Options (a recommendation, open to the user):
 - **A. Leave it** (today): the export is the figure as the window showed it. Nothing to do; the card is closed as decided.
