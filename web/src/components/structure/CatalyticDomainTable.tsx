@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Sparkles, Dna, Info, ChevronDown, ChevronRight, Activity } from 'lucide-react';
 import { ADomainFeature } from '../../types/bgc';
+import { DOMAINS_EMPTY, DOMAINS_EMPTY_BYPASSED } from '../../utils/step2Record';
 
 // Both selection props are required (T175): the page owns the one selected domain and shares it with the assembly ribbon, so a
 // caller that forgets them fails the type check instead of drawing rows that look clickable and do nothing.
@@ -9,12 +10,15 @@ interface CatalyticDomainTableProps {
   /** The selected domain's id (the page's one selection, shared with `AssemblyRibbon`), or null. */
   selectedDomainId: string | null;
   onSelectDomain: (domain: ADomainFeature) => void;
+  /** The cluster's record is a Bypassed one (`isBypassed`): Step 2 did not harvest domains, which is not "none detected" (T203). */
+  bypassed: boolean;
 }
 
 export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
   domains,
   selectedDomainId,
   onSelectDomain,
+  bypassed,
 }) => {
   const [expandedDomainId, setExpandedDomainId] = useState<string | null>(null);
 
@@ -32,7 +36,7 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
   if (!domains || domains.length === 0) {
     return (
       <div className="p-6 rounded-xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 italic text-center">
-        No catalytic adenylation (A) or acyltransferase (AT) domains detected in this cluster.
+        {bypassed ? DOMAINS_EMPTY_BYPASSED : DOMAINS_EMPTY}
       </div>
     );
   }

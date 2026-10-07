@@ -28,7 +28,21 @@ import {
   chamoisStateCounts,
 } from '../utils/chamois.ts';
 import { step2Problems, STEP2_STAGE_LABELS } from '../utils/step2Problems.ts';
-import { bypassNote, DOCUMENTED_BYPASS_REASONS, normalizeGateClass } from '../utils/bypassReason.ts';
+import { bypassNote, isBypassed, DOCUMENTED_BYPASS_REASONS, normalizeGateClass } from '../utils/bypassReason.ts';
+import {
+  BGC_MAP_BYPASSED,
+  BYPASSED_NOT_PREDICTED,
+  BYPASSED_NOT_RUN,
+  DOMAINS_EMPTY,
+  DOMAINS_EMPTY_BYPASSED,
+  NOT_RECORDED,
+  RIBBON_EMPTY,
+  RIBBON_EMPTY_BYPASSED,
+  cyclizationCell,
+  monomersCell,
+  structureSubtitle,
+  synthesisEngineCell,
+} from '../utils/step2Record.ts';
 import {
   artifactLabel,
   cardDetail,
@@ -8239,5 +8253,202 @@ describe('A Bypassed cluster says why it has no structure, from what Step 2 reco
     // A second place that draws the note, or reads the helper, is refused whichever file it is in.
     const second = { ...base.otherSources, 'pages/VisualizerPage.tsx': `${page}\n<BypassedNotice note={bypassNote(sp)} />` };
     expectOne(pageFindings({ ...base, otherSources: second }), 'pages/VisualizerPage.tsx draws the bypass note too');
+  });
+});
+
+describe('The Step 2 tab states only values Step 2 recorded, and says why a Bypassed cluster has none (T203)', () => {
+  // T188 made the tab say why a Bypassed cluster has no structure. The rest of the tab still stated values nothing had produced: the
+  // subtitle "Stereochemically resolved structure synthesized by RAIChU ensemble", "Cyclization: Linear" (a fallback), "Synthesis Engine:
+  // RAIChU + Stachelhaus-NN" (a constant), and an empty domain list and monomer list worded as a search that found nothing, for a cluster
+  // `TractabilityGate` routed past every engine. The words are `utils/step2Record.ts`'s (checked by `step2Record.test.mjs`); this block
+  // pins that the components use them, that "bypassed" is defined once, and what the words rest on in the producer and the Step 2 guide.
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const repoRoot = path.resolve(webDir, '..');
+  const guideSource = fs.readFileSync(path.join(repoRoot, 'docs', 'step_02_structure_prediction.md'), 'utf-8');
+  const producerSource = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'step2_structure_predictor.py'), 'utf-8');
+  const rippSource = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'ripp.py'), 'utf-8');
+  const modelsSource = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+  const sources = () => ({
+    viewer: read('components/structure/ChemicalStructureViewer.tsx'),
+    ribbon: read('components/structure/AssemblyRibbon.tsx'),
+    table: read('components/structure/CatalyticDomainTable.tsx'),
+    scorecard: read('components/structure/BgcMapScorecard.tsx'),
+    page: read('pages/VisualizerPage.tsx'),
+    record: read('utils/step2Record.ts'),
+    others: Object.fromEntries(
+      getAllFiles(webSrcDir, ['.ts', '.tsx'])
+        .map((file) => [path.relative(webSrcDir, file), fs.readFileSync(file, 'utf-8')])
+        .filter(([name]) => name !== 'utils/bypassReason.ts'),
+    ),
+  });
+
+  function tabFindings({ viewer, ribbon, table, scorecard, page, record, others }) {
+    const found = [];
+    // The constants and fallbacks of the old tab are gone, from every component of it.
+    const dead = ['Stereochemically resolved', 'synthesized by RAIChU ensemble', 'RAIChU + Stachelhaus-NN', "'Enzymatic Cyclic'", "'Linear'", '|| 0}'];
+    for (const [name, source] of Object.entries({ viewer, ribbon, table, scorecard, page })) {
+      for (const text of dead) if (source.includes(text)) found.push(`${name} still states ${text} as a constant or a fallback`);
+    }
+    if (/No collinear assembly monomers/.test(ribbon)) found.push('the ribbon words its empty text in the component: it comes from utils/step2Record.ts');
+    if (/detected in this cluster/.test(table)) found.push('the domain table words its empty text in the component: it comes from utils/step2Record.ts');
+    // The viewer words each statement from the record, through the helpers.
+    if (!viewer.includes('{structureSubtitle(prediction)}')) found.push('the viewer subtitle comes from structureSubtitle(prediction)');
+    if (!viewer.includes('<CellValue cell={monomersCell(prediction)} />')) found.push('the Monomers cell comes from monomersCell(prediction)');
+    if (!viewer.includes('<CellValue cell={cyclizationCell(prediction)} capitalize />')) found.push('the Cyclization cell comes from cyclizationCell(prediction)');
+    if (!viewer.includes('<CellValue cell={synthesisEngineCell(prediction)} />')) found.push('the Synthesis Engine cell comes from synthesisEngineCell(prediction)');
+    if (!/cell\.recorded \?/.test(viewer) || !/text-xs font-semibold text-slate-700 dark:text-slate-300 mt-1/.test(viewer)) found.push('a cell with no value is drawn in its own quiet dual-theme style, apart from a value');
+    if (!viewer.includes('{breakAfterUnderscores(cell.text)}') || !viewer.includes('<wbr key={i} />')) found.push('a recorded token such as ripp_hunter_raichu breaks after an underscore (a wbr), not in the middle of a word');
+    if (!/\) : mapWithheld \? \([\s\S]*?\) : bypass \? \(\s*<span[^>]*>\{BYPASSED_NOT_RUN\}<\/span>\s*\) : \(\s*'N\/A'/.test(viewer)) found.push('the BGC-MAP Match cell says "not run: bypassed" for a Bypassed cluster, after the withheld reason, before N/A');
+    // The header: the title and the badge wrap, and the badge is a rounded box, never an oval.
+    if (!/<div className="flex flex-wrap items-center gap-x-2 gap-y-1">\s*<h3/.test(viewer)) found.push('the title and the status badge wrap onto two rows when they do not fit (flex-wrap)');
+    const badge = viewer.match(/<span\s+className=\{`([^`]*)\$\{\s*isTierA/)?.[1] ?? '';
+    if (!/\bmax-w-full\b/.test(badge) || !/\brounded-xl\b/.test(badge) || /\brounded-full\b/.test(badge)) found.push('the status badge is a rounded-xl box with max-w-full, not a rounded-full oval');
+    // The components that would word an empty list as a finding are told the record is Bypassed, by a required prop.
+    for (const [name, source, empty] of [['ribbon', ribbon, 'RIBBON'], ['table', table, 'DOMAINS']]) {
+      if (!/\n\s+bypassed: boolean;\n/.test(source)) found.push(`${name}: the bypassed prop is required (a missing one is a tsc error)`);
+      if (!source.includes(`{bypassed ? ${empty}_EMPTY_BYPASSED : ${empty}_EMPTY}`)) found.push(`${name}: the empty text is the Bypassed one only for a Bypassed record`);
+    }
+    if (!/\n\s+bypassed: boolean;\n/.test(scorecard)) found.push('scorecard: the bypassed prop is required (a missing one is a tsc error)');
+    if (!/!hasScore && withheldReason \? \([\s\S]*?\) : !hasScore && bypassed \? \(\s*<p[^>]*data-testid="bgc-map-bypassed">\s*\{BGC_MAP_BYPASSED\}/.test(scorecard)) found.push('scorecard: a Bypassed cluster says BGC-MAP was not run, after the withheld reason');
+    if (!scorecard.includes("{hasScore ? ratingLabel : withheldReason ? 'Not Scored' : bypassed ? 'Not Run' : 'Not Evaluated'}")) found.push("scorecard: the badge says 'Not Run' for a Bypassed cluster");
+    // The page defines nothing: one `isBypassed()`, handed down three times, and the count of a search that did not happen is not drawn.
+    if (!page.includes('const bypassed = isBypassed(currentBgc.structure_prediction);')) found.push('the page reads bypassed from isBypassed(), the one definition');
+    if ((page.match(/bypassed=\{bypassed\}/g) ?? []).length !== 3) found.push('the page hands bypassed to the BGC-MAP card, the ribbon and the domain table, and to nothing else');
+    if (!page.includes('count: bypassed ? undefined : currentBgc.structure_prediction?.a_domains?.length,')) found.push('the Step 2 tab shows no domain count for a Bypassed cluster (Step 2 did not count any)');
+    if (/\bbypassNote\(/.test(page)) found.push('the page leaves the note and its helper to the viewer');
+    // The one definition: the tier is compared in utils/bypassReason.ts only, and the words module reads it through isBypassed().
+    for (const [name, source] of Object.entries(others)) {
+      if (/tractability_tier\s*[!=]==?\s*['"]Bypassed['"]/.test(source)) found.push(`${name} compares the tier to 'Bypassed' itself: use isBypassed()`);
+    }
+    if (/tractability_tier/.test(record)) found.push('utils/step2Record.ts reads the tier itself: use isBypassed()');
+    return found;
+  }
+
+  // What the words rest on: the producer returns a Bypassed record before it looks for domains or calls an engine, and records what the
+  // page reads for a Tier A one; the guide's section 2.3 holds the words.
+  function groundsFindings({ producer, ripp, models, guide, record }) {
+    const found = [];
+    const body = producer.slice(producer.indexOf('    def predict_bgc('));
+    if (!body.startsWith('    def predict_bgc(')) return ['predict_bgc not found in step2_structure_predictor.py'];
+    const at = (needle) => body.indexOf(needle);
+    const bypass = at('tractability_tier="Bypassed"');
+    for (const [what, needle] of [
+      ['the domain harvest', 'all_catalytic_domains = self._specificity_domains('],
+      ['the RiPP hunter', 'FungalRippPrecursorHunter.hunt('],
+      ['RAIChU', 'self._raichu.predict_structure('],
+      ['BGC-MAP', 'self._queue_bgc_map('],
+    ]) {
+      if (at(needle) < 0) found.push(`predict_bgc no longer has ${needle}`);
+      else if (bypass < 0 || bypass > at(needle)) found.push(`predict_bgc records a Bypassed prediction after ${what}: the page says nothing ran for it`);
+    }
+    for (const needle of [
+      '"tools_executed": [t.name for t in self._tools]',
+      '"engine": engine,',
+      '"engine": "ripp_hunter_raichu" if ripp_ran else engine,',
+      '"ripp_hunter_method": RIPP_HUNTER_METHOD if ripp_ran else METHOD_NOT_COMPUTED,',
+      '"source_mode": "fungal_ripp_hunter",',
+      '"is_cyclic": synth_res.get("is_cyclic", False),',
+    ]) if (!body.includes(needle)) found.push(`predict_bgc no longer records ${needle}`);
+    if (!producer.includes('details["cyclisation_type"] = getattr(cluster, "cyclisation_type", None)')) found.push('the producer no longer records raichu_details.cyclisation_type from RAIChU');
+    if (!/``is_cyclic`` is\s+always ``False``/.test(ripp)) found.push('ripp.py no longer says is_cyclic is always False');
+    if (!/METHOD_NOT_COMPUTED = "not_computed"/.test(models)) found.push("METHOD_NOT_COMPUTED is no longer 'not_computed'");
+    const start = guide.indexOf('### 2.3');
+    const section = start < 0 ? '' : guide.slice(start, guide.indexOf('\n---', start));
+    if (!section) return [...found, 'docs/step_02_structure_prediction.md has no section 2.3'];
+    for (const [name, text] of Object.entries({
+      BYPASSED_NOT_PREDICTED: record.BYPASSED_NOT_PREDICTED, BYPASSED_NOT_RUN: record.BYPASSED_NOT_RUN, NOT_RECORDED: record.NOT_RECORDED,
+      RIBBON_EMPTY_BYPASSED: record.RIBBON_EMPTY_BYPASSED, DOMAINS_EMPTY_BYPASSED: record.DOMAINS_EMPTY_BYPASSED, BGC_MAP_BYPASSED: record.BGC_MAP_BYPASSED,
+    })) if (!section.includes(text)) found.push(`section 2.3 of the guide no longer quotes ${name}: "${text}"`);
+    return found;
+  }
+
+  const recordModule = { BYPASSED_NOT_PREDICTED, BYPASSED_NOT_RUN, NOT_RECORDED, RIBBON_EMPTY_BYPASSED, DOMAINS_EMPTY_BYPASSED, BGC_MAP_BYPASSED };
+
+  it('words every value of the Step 2 tab from the record, through utils/step2Record.ts, and defines "bypassed" once', () => {
+    assert.deepStrictEqual(tabFindings(sources()), []);
+    assert.match(read('components/structure/AssemblyRibbon.tsx'), /import \{ RIBBON_EMPTY, RIBBON_EMPTY_BYPASSED \} from '..\/..\/utils\/step2Record';/);
+    assert.match(read('components/structure/CatalyticDomainTable.tsx'), /import \{ DOMAINS_EMPTY, DOMAINS_EMPTY_BYPASSED \} from '..\/..\/utils\/step2Record';/);
+    assert.match(read('pages/VisualizerPage.tsx'), /import \{ isBypassed \} from '..\/utils\/bypassReason';/);
+  });
+
+  it('rests the words on what the producer returns for a Bypassed cluster, records for a Tier A one, and the guide quotes', () => {
+    assert.deepStrictEqual(groundsFindings({ producer: producerSource, ripp: rippSource, models: modelsSource, guide: guideSource, record: recordModule }), []);
+  });
+
+  it('flags a tab that states an engine, a cyclisation or a search that did not happen, or defines "bypassed" twice (the scan itself)', () => {
+    const base = sources();
+    const expectSome = (findings, text) => assert.ok(findings.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(findings)}`);
+    const expectOne = (findings, text) => assert.ok(findings.length === 1 && findings[0].includes(text), `expected one finding about "${text}", got ${JSON.stringify(findings)}`);
+    const mutated = (key, from, to) => {
+      assert.ok(base[key].includes(from), `mutation anchor missing in ${key}: ${from} (the source no longer has this shape: the test above says why)`);
+      return tabFindings({ ...base, [key]: base[key].replace(from, to) });
+    };
+    // The old constants and fallbacks come back, anywhere on the tab.
+    expectSome(mutated('viewer', '{structureSubtitle(prediction)}', 'Stereochemically resolved structure synthesized by RAIChU ensemble'), 'Stereochemically resolved');
+    expectSome(mutated('viewer', '<CellValue cell={synthesisEngineCell(prediction)} />', '<div>RAIChU + Stachelhaus-NN</div>'), 'RAIChU + Stachelhaus-NN');
+    expectSome(mutated('viewer', '<CellValue cell={cyclizationCell(prediction)} capitalize />', "<div>{String(raichuDetails.cyclisation_type || 'Linear')}</div>"), "'Linear'");
+    expectSome(mutated('viewer', '<CellValue cell={cyclizationCell(prediction)} capitalize />', "<div>{cyclicSmiles.length ? 'Enzymatic Cyclic' : ''}</div>"), "'Enzymatic Cyclic'");
+    expectSome(mutated('viewer', '<CellValue cell={monomersCell(prediction)} />', '<div>{prediction.predicted_monomer_sequence?.length || 0} units</div>'), '|| 0}');
+    expectSome(mutated('ribbon', '{bypassed ? RIBBON_EMPTY_BYPASSED : RIBBON_EMPTY}', 'No collinear assembly monomers predicted for this cluster.'), 'the ribbon words its empty text');
+    expectSome(mutated('table', '{bypassed ? DOMAINS_EMPTY_BYPASSED : DOMAINS_EMPTY}', 'No catalytic adenylation (A) or acyltransferase (AT) domains detected in this cluster.'), 'the domain table words its empty text');
+    // A cell stops reading the record, or a Bypassed cluster is worded as a Tier A one.
+    expectOne(mutated('viewer', '{structureSubtitle(prediction)}', '{prediction.status}'), 'structureSubtitle');
+    expectOne(mutated('viewer', '<CellValue cell={monomersCell(prediction)} />', '<div>1 unit</div>'), 'monomersCell');
+    expectOne(mutated('viewer', '<CellValue cell={synthesisEngineCell(prediction)} />', '<div>{String(prediction.metadata?.engine)}</div>'), 'synthesisEngineCell');
+    expectOne(mutated('viewer', ') : bypass ? (', ') : false ? ('), 'BGC-MAP Match cell');
+    expectOne(mutated('viewer', 'text-xs font-semibold text-slate-700 dark:text-slate-300 mt-1', 'text-sm font-bold text-slate-800 dark:text-slate-100 mt-0.5'), 'quiet dual-theme style');
+    expectOne(mutated('viewer', '{breakAfterUnderscores(cell.text)}', '{cell.text}'), 'breaks after an underscore');
+    expectOne(mutated('viewer', 'rounded-xl text-xs font-semibold ${', 'rounded-full text-xs font-semibold ${'), 'rounded-xl box');
+    expectOne(mutated('viewer', 'max-w-full px-2.5', 'px-2.5'), 'rounded-xl box');
+    expectOne(mutated('viewer', '<div className="flex flex-wrap items-center gap-x-2 gap-y-1">', '<div className="flex items-center gap-2">'), 'wrap onto two rows');
+    expectOne(mutated('ribbon', '{bypassed ? RIBBON_EMPTY_BYPASSED : RIBBON_EMPTY}', '{RIBBON_EMPTY}'), 'ribbon: the empty text is the Bypassed one');
+    expectOne(mutated('ribbon', '{bypassed ? RIBBON_EMPTY_BYPASSED : RIBBON_EMPTY}', '{RIBBON_EMPTY_BYPASSED}'), 'ribbon: the empty text is the Bypassed one');
+    expectOne(mutated('table', '{bypassed ? DOMAINS_EMPTY_BYPASSED : DOMAINS_EMPTY}', '{DOMAINS_EMPTY}'), 'table: the empty text is the Bypassed one');
+    expectOne(mutated('ribbon', '  bypassed: boolean;\n', '  bypassed?: boolean;\n'), 'ribbon: the bypassed prop is required');
+    expectOne(mutated('table', '  bypassed: boolean;\n', '  bypassed?: boolean;\n'), 'table: the bypassed prop is required');
+    expectOne(mutated('scorecard', '  bypassed: boolean;\n', '  bypassed?: boolean;\n'), 'scorecard: the bypassed prop is required');
+    expectOne(mutated('scorecard', ') : !hasScore && bypassed ? (', ') : false ? ('), 'a Bypassed cluster says BGC-MAP was not run');
+    expectOne(mutated('scorecard', "bypassed ? 'Not Run' : 'Not Evaluated'", "'Not Evaluated'"), "'Not Run'");
+    // The page: one definition handed down, no count of a search that did not happen.
+    const ownDefinition = base.page.replace('const bypassed = isBypassed(currentBgc.structure_prediction);', "const bypassed = currentBgc.structure_prediction?.tractability_tier === 'Bypassed';");
+    assert.notStrictEqual(ownDefinition, base.page);
+    const twice = tabFindings({ ...base, page: ownDefinition, others: { ...base.others, 'pages/VisualizerPage.tsx': ownDefinition } });
+    expectSome(twice, 'the page reads bypassed from isBypassed()');
+    expectSome(twice, "pages/VisualizerPage.tsx compares the tier to 'Bypassed' itself");
+    expectOne(mutated('page', 'count: bypassed ? undefined : currentBgc', 'count: currentBgc'), 'no domain count');
+    expectOne(mutated('page', '                  bypassed={bypassed}\n                />', '                />'), 'hands bypassed to the BGC-MAP card');
+    expectOne(mutated('page', '                bypassed={bypassed}\n              />\n            )}\n\n            {currentBgc.structure_prediction?.a_domains', '              />\n            )}\n\n            {currentBgc.structure_prediction?.a_domains'), 'hands bypassed to the BGC-MAP card');
+    expectOne(mutated('page', '<ChemicalStructureViewer\n', "{bypassNote(currentBgc.structure_prediction) && null}<ChemicalStructureViewer\n"), 'leaves the note and its helper to the viewer');
+    // A second definition of "bypassed" anywhere, and the words module reading the tier itself.
+    const second = { ...base.others, 'components/discovery/Other.tsx': "const b = p.tractability_tier === 'Bypassed';" };
+    expectSome(tabFindings({ ...base, others: second }), "components/discovery/Other.tsx compares the tier to 'Bypassed' itself");
+  });
+
+  it('notices when the producer or the guide moves from what the words say', () => {
+    const base = { producer: producerSource, ripp: rippSource, models: modelsSource, guide: guideSource, record: recordModule };
+    const expectOne = (findings, text) => assert.ok(findings.length === 1 && findings[0].includes(text), `expected one finding about "${text}", got ${JSON.stringify(findings)}`);
+    const producerWith = (from, to) => {
+      assert.ok(producerSource.includes(from), `mutation anchor missing in the producer: ${from}`);
+      return groundsFindings({ ...base, producer: producerSource.replace(from, to) });
+    };
+    const guideWith = (from, to) => {
+      assert.ok(guideSource.includes(from), `mutation anchor missing in the guide: ${from}`);
+      return groundsFindings({ ...base, guide: guideSource.replaceAll(from, to) });
+    };
+    // The gate stops returning first: the harvest, then the engines, run before the Bypassed record is made.
+    const gate = producerSource.slice(producerSource.indexOf('        # 1. Evaluate through the Tractability Gate'), producerSource.indexOf('        # 2. RiPP Precursor Assembly branch'));
+    assert.ok(gate.includes('tractability_tier="Bypassed"'), 'the gate block of predict_bgc was not found');
+    const harvestFirst = producerSource.replace(gate, `        all_catalytic_domains = self._specificity_domains(bgc)\n${gate}`);
+    expectOne(groundsFindings({ ...base, producer: harvestFirst }), 'after the domain harvest');
+    expectOne(producerWith('"tools_executed": [t.name for t in self._tools]', '"tools": [t.name for t in self._tools]'), 'tools_executed');
+    expectOne(producerWith('"ripp_hunter_method": RIPP_HUNTER_METHOD if ripp_ran else METHOD_NOT_COMPUTED,', '"ripp_hunter_method": RIPP_HUNTER_METHOD,'), 'ripp_hunter_method');
+    expectOne(producerWith('"is_cyclic": synth_res.get("is_cyclic", False),', '"cyclic": synth_res.get("is_cyclic", False),'), 'is_cyclic');
+    expectOne(producerWith('details["cyclisation_type"] = getattr(cluster, "cyclisation_type", None)', 'details["cyclisation"] = getattr(cluster, "cyclisation_type", None)'), 'cyclisation_type');
+    expectOne(groundsFindings({ ...base, ripp: rippSource.replace(/``is_cyclic`` is\s+always ``False``/g, 'is_cyclic varies') }), 'is_cyclic is always False');
+    expectOne(groundsFindings({ ...base, models: modelsSource.replace('METHOD_NOT_COMPUTED = "not_computed"', 'METHOD_NOT_COMPUTED = "none"') }), 'METHOD_NOT_COMPUTED');
+    expectOne(groundsFindings({ ...base, guide: '# a guide with no numbered sections' }), 'no section 2.3');
+    for (const [name, text] of Object.entries(base.record)) {
+      expectOne(guideWith(text, `${text.slice(0, -1)}!`), `no longer quotes ${name}`);
+    }
   });
 });

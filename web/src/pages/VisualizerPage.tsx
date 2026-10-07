@@ -35,6 +35,7 @@ import { PhysicochemicalMetrics } from '../components/bioactivity/Physicochemica
 import { LipinskiAuditCard } from '../components/bioactivity/LipinskiAuditCard';
 import { MechanismTargetChips } from '../components/bioactivity/MechanismTargetChips';
 import { DeepPkProfileCard } from '../components/bioactivity/DeepPkProfileCard';
+import { isBypassed } from '../utils/bypassReason';
 import { withheldReason } from '../utils/structureCompleteness';
 import { revealFocused } from '../utils/focusScroll';
 
@@ -141,6 +142,9 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
     !!currentBgc.chemical_classification ||
     !!currentBgc.bioactivity_properties;
   const isTierA = currentBgc.structure_prediction?.tractability_tier === 'Tier A';
+  // T203: a Bypassed record's empty domain list and monomers are "Step 2 did not look", not "none found": the one definition
+  // of bypassed (`isBypassed`) goes down to the three components that would otherwise word an empty list as a finding.
+  const bypassed = isBypassed(currentBgc.structure_prediction);
   const qed = currentBgc.bioactivity_properties?.qed;
   const shownTab: TabId = activeTab ?? (hasChemicalData ? 'structure' : 'genes');
 
@@ -149,7 +153,7 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
       id: 'structure',
       label: 'Step 2: Structure & Assembly',
       icon: Atom,
-      count: currentBgc.structure_prediction?.a_domains?.length,
+      count: bypassed ? undefined : currentBgc.structure_prediction?.a_domains?.length,
       highlight: isTierA,
     },
     {
@@ -303,6 +307,7 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
                   score={currentBgc.structure_prediction?.bgc_map_match_score}
                   bgcId={currentBgc.consolidated_id}
                   withheldReason={withheldReason(currentBgc.structure_prediction, 'bgc_map')}
+                  bypassed={bypassed}
                 />
                 {currentBgc.structure_prediction && (
                   <RippPrecursorViewer prediction={currentBgc.structure_prediction} />
@@ -316,6 +321,7 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
                 domains={currentBgc.structure_prediction.a_domains || []}
                 selectedDomainId={selectedDomainId}
                 onSelectDomain={selectDomain}
+                bypassed={bypassed}
               />
             )}
 
@@ -324,6 +330,7 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
                 domains={currentBgc.structure_prediction.a_domains}
                 selectedDomainId={selectedDomainId}
                 onSelectDomain={selectDomain}
+                bypassed={bypassed}
               />
             )}
           </div>

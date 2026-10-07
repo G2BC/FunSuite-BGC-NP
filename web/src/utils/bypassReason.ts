@@ -70,11 +70,21 @@ const nonEmptyString = (value: unknown): string | null =>
   typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
 
 /**
+ * Is this prediction a Bypassed one? The one definition of "bypassed" on the page (T203): the tier
+ * `TractabilityGate` records, never the status text, the class or an empty `a_domains`. A BGC with no
+ * record at all is not bypassed (Step 2 records every bypassed cluster), and a Tier A record whose
+ * lists are empty is not either.
+ */
+export function isBypassed(prediction?: TierAStructurePrediction | null): boolean {
+  return !!prediction && prediction.tractability_tier === 'Bypassed';
+}
+
+/**
  * What to say about a Bypassed prediction; null for every other tier (Tier A, no record), so the
- * note is drawn only while `tractability_tier === 'Bypassed'`.
+ * note is drawn only while `isBypassed()`.
  */
 export function bypassNote(prediction?: TierAStructurePrediction | null): BypassNote | null {
-  if (!prediction || prediction.tractability_tier !== 'Bypassed') return null;
+  if (!prediction || !isBypassed(prediction)) return null;
   const consensusClass = nonEmptyString(prediction.consensus_class);
   return {
     consensusClass,

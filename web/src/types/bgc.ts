@@ -335,6 +335,8 @@ export interface TierAStructurePrediction {
     /** The reasons of the cyclic products that could not be written as SMILES (T115). */
     cyclic_products_failed?: string[];
     cyclisation_type?: string;
+    /** RiPP branch only (`source_mode` "fungal_ripp_hunter"): always false, no macrocyclisation is declared to RAIChU. */
+    is_cyclic?: boolean;
     modules_count?: number;
     cyclic_products_count?: number;
     /** Installed RAIChU version that produced the structure. */
