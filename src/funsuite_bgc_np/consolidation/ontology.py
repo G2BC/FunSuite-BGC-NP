@@ -27,7 +27,9 @@ CANONICAL_CLASSES = (
 # runs of whitespace/underscores collapsed to one space). Every value is one of
 # CANONICAL_CLASSES. The vocabulary is documented in docs/data_dictionary.md §10.C.
 CLASS_MAP = {
-    # PKS variants
+    # PKS variants. hr-pks, nr-pks and t1pks all fold into PKS, so this class cannot say that a cluster is
+    # iterative: the Step 2 Tractability Gate reads that from the raw class each tool wrote
+    # (ToolEvidence.raw_class, TractabilityGate.iterative_pks_evidence, T204), never from this map.
     "pks": "PKS",
     "t1pks": "PKS",
     "t2pks": "PKS",

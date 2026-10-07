@@ -4,10 +4,12 @@ import type { BypassNote } from '../../utils/bypassReason';
 
 /**
  * Says why a Bypassed cluster has no predicted structure (T188). A note, not an alert: nothing failed,
- * Step 2's Tractability Gate routed the cluster's class past structure prediction on purpose. The class
- * and the reason are what Step 2 recorded; the second paragraph is the Step 2 guide's own sentence for
- * the class, labelled as such, and exists only for the classes the guide explains
- * (`utils/bypassReason.ts`). Drawn by `ChemicalStructureViewer` only, and only for the Bypassed tier.
+ * Step 2's Tractability Gate routed the cluster past structure prediction on purpose. The class and the
+ * reason are what Step 2 recorded; for a cluster bypassed on a tool's raw class (T204: its consolidated
+ * class is `PKS`, which the gate processes) the tools and strings the gate recorded are listed as
+ * written, instead of saying the class was bypassed. The last paragraph is the Step 2 guide's own
+ * sentence for the class or the iterative PKS, labelled as such, and exists only for what the guide
+ * explains (`utils/bypassReason.ts`). Drawn by `ChemicalStructureViewer` only, and only for the Bypassed tier.
  */
 export const BypassedNotice: React.FC<{ note: BypassNote }> = ({ note }) => (
   <div
@@ -19,7 +21,17 @@ export const BypassedNotice: React.FC<{ note: BypassNote }> = ({ note }) => (
     <div className="min-w-0 space-y-1 text-xs leading-relaxed text-amber-900 dark:text-amber-200">
       <p className="font-semibold">Step 2 did not predict a structure for this cluster.</p>
       <p className="break-words">
-        {note.consensusClass ? (
+        {note.iterativePks.length > 0 ? (
+          <>
+            The Tractability Gate bypassed this cluster
+            {note.consensusClass && (
+              <>
+                , whose consolidated class is <span className="font-semibold">{note.consensusClass}</span>
+              </>
+            )}
+            .
+          </>
+        ) : note.consensusClass ? (
           <>
             The Tractability Gate bypassed its class, <span className="font-semibold">{note.consensusClass}</span>.
           </>
@@ -30,6 +42,12 @@ export const BypassedNotice: React.FC<{ note: BypassNote }> = ({ note }) => (
           ? `Reason recorded by Step 2: ${note.recordedReason.replace(/[.\s]+$/, '')}.`
           : 'Step 2 recorded no reason for it.'}
       </p>
+      {note.iterativePks.length > 0 && (
+        <p className="break-words" data-testid="bypassed-iterative-pks-evidence">
+          <span className="font-semibold">Tool classes that name an iterative PKS: </span>
+          {note.iterativePks.map((entry) => `${entry.tool_name} ${entry.original_id}: ${entry.raw_class}`).join('; ')}.
+        </p>
+      )}
       {note.documented && (
         <p className="break-words">
           <span className="font-semibold">

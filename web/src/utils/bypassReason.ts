@@ -1,4 +1,4 @@
-import type { TierAStructurePrediction } from '../types/bgc';
+import type { IterativePksEvidence, TierAStructurePrediction } from '../types/bgc';
 
 /**
  * Why Step 2 left a cluster without a structure (T188). A BGC whose class has no collinear assembly
@@ -11,7 +11,11 @@ import type { TierAStructurePrediction } from '../types/bgc';
  * - the reason the Step 2 guide (`docs/step_02_structure_prediction.md`, section 2.1) gives for the
  *   classes it explains, quoted word for word and labelled as the guide's, never as a finding about
  *   this cluster's enzymes: the page does not know which enzymes the cluster carries;
- * - nothing more for a class the guide does not explain (`Other`, `Isocyanide`, `Saccharide`).
+ * - nothing more for a class the guide does not explain (`Other`, `Isocyanide`, `Saccharide`);
+ * - for a cluster the gate bypassed on a tool's raw class (T204: `metadata.iterative_pks_evidence`, which
+ *   the consolidated class `PKS` cannot carry), the tools and strings that said so, as recorded, and the
+ *   guide's sentence on iterative PKS: the record is what says the cluster was bypassed as one, never
+ *   the page's own reading of a class string.
  *
  * `web/src/tests/frontendGuidelines.test.mjs` checks every quoted sentence against the guide.
  */
@@ -39,9 +43,10 @@ const ITERATIVE_PKS: DocumentedBypassReason = {
 /**
  * The classes section 2.1 explains, under the key the gate itself compares:
  * `TractabilityGate.normalize_class` (upper case, runs of whitespace and underscores to one space).
- * HR-PKS and NR-PKS are keys the gate bypasses and the guide lists, but the consolidation's ontology
- * maps both to `PKS` (which the gate processes), so only a report written by other means carries them;
- * `Alkaloid` and `Terpene` are the canonical classes that arrive.
+ * HR-PKS and NR-PKS are keys the gate bypasses by class and the guide lists, but the consolidation's
+ * ontology maps both to `PKS` (which the gate processes), so only a report written by other means carries
+ * them as a class; a consolidated report's iterative PKS arrives as `metadata.iterative_pks_evidence`
+ * (T204), which selects the same sentence. `Alkaloid` and `Terpene` are the canonical classes that arrive.
  */
 export const DOCUMENTED_BYPASS_REASONS: Readonly<Record<string, DocumentedBypassReason>> = {
   TERPENE: CYCLASES,
@@ -62,12 +67,42 @@ export interface BypassNote {
   consensusClass: string | null;
   /** `metadata.reason`; null when the record has none (a report written by other means). */
   recordedReason: string | null;
-  /** The guide's reason for this class; null for a class the guide does not explain. */
+  /** The guide's reason for this class, or for the iterative PKS a tool named; null when the guide explains neither. */
   documented: DocumentedBypassReason | null;
+  /**
+   * The tool predictions whose raw class named an iterative PKS, as the gate recorded them
+   * (`metadata.iterative_pks_evidence`, T204); empty for a cluster bypassed by its class and for a
+   * record written before T204.
+   */
+  iterativePks: IterativePksEvidence[];
 }
 
 const nonEmptyString = (value: unknown): string | null =>
   typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
+
+/**
+ * The entries of `metadata.iterative_pks_evidence` that are what the gate writes (a tool, its original id,
+ * its raw class and the labels read from it), in the order recorded. An entry that is not one, or a value
+ * that is not a list, is dropped: nothing is made up to fill the note.
+ */
+export function iterativePksEvidence(prediction?: TierAStructurePrediction | null): IterativePksEvidence[] {
+  const recorded: unknown = prediction?.metadata?.iterative_pks_evidence;
+  if (!Array.isArray(recorded)) return [];
+  const entries: IterativePksEvidence[] = [];
+  for (const entry of recorded as unknown[]) {
+    if (typeof entry !== 'object' || entry === null) continue;
+    const { tool_name, original_id, raw_class, iterative_pks_classes } = entry as Record<string, unknown>;
+    const tool = nonEmptyString(tool_name);
+    const id = nonEmptyString(original_id);
+    const raw = nonEmptyString(raw_class);
+    const labels = Array.isArray(iterative_pks_classes)
+      ? (iterative_pks_classes as unknown[]).map(nonEmptyString).filter((label): label is string => label !== null)
+      : [];
+    if (tool === null || id === null || raw === null || labels.length === 0) continue;
+    entries.push({ tool_name: tool, original_id: id, raw_class: raw, iterative_pks_classes: labels });
+  }
+  return entries;
+}
 
 /**
  * Is this prediction a Bypassed one? The one definition of "bypassed" on the page (T203): the tier
@@ -86,9 +121,16 @@ export function isBypassed(prediction?: TierAStructurePrediction | null): boolea
 export function bypassNote(prediction?: TierAStructurePrediction | null): BypassNote | null {
   if (!prediction || !isBypassed(prediction)) return null;
   const consensusClass = nonEmptyString(prediction.consensus_class);
+  const iterativePks = iterativePksEvidence(prediction);
   return {
     consensusClass,
     recordedReason: nonEmptyString(prediction.metadata?.reason),
-    documented: consensusClass ? (DOCUMENTED_BYPASS_REASONS[normalizeGateClass(consensusClass)] ?? null) : null,
+    documented:
+      iterativePks.length > 0
+        ? ITERATIVE_PKS
+        : consensusClass
+          ? (DOCUMENTED_BYPASS_REASONS[normalizeGateClass(consensusClass)] ?? null)
+          : null,
+    iterativePks,
   };
 }
