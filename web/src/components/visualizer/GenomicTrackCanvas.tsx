@@ -946,11 +946,15 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
     setViewport({ start: standardStart, end: standardEnd });
   }, [standardStart, standardEnd]);
 
-  // Keyboard shortcuts of the track (T189). The window listener is kept, because a track that was clicked or dragged leaves the focus on
-  // the page's body, but WHICH key means what, and where, is decided by one pure function (utils/trackKeys `trackKeyAction`): `+ = - _ 0`
-  // and Left / Right act only while the focus is inside this card or on the page itself, never with Ctrl / Meta / Alt (the browser's own
-  // zoom), never on a control outside the card or on a field that uses the key, and Space and Enter are no track keys (a focused control
-  // owns them; Space also scrolls the page). The handler never calls preventDefault().
+  // Keyboard shortcuts of the track (T189, T206). WHICH key means what, and where, is decided by one pure function (utils/trackKeys
+  // `trackKeyAction`): `+ = - _ 0` and Left / Right act only while the focus is inside this card (WCAG 2.2 SC 2.1.4: a character key
+  // is active only while its component has the focus), never with nothing focused, never with Ctrl / Meta / Alt (the browser's own
+  // zoom), never on a control outside the card or on a field that uses the key, and Space and Enter are no track keys (a focused
+  // control owns them; Space also scrolls the page). The card takes the focus when it is clicked (`tabIndex={-1}` below), so a click or
+  // a drag on the canvas, which is no focusable element, leaves the focus in the card and the keys answer from then on (without it
+  // the nearest focusable ancestor is <main tabIndex={-1}>, the skip link's target, outside the card: the keys then did nothing after a
+  // click). The listener is the one `window` listener of T189, which asks where the target is (`keyTargetOf`); no other component may
+  // add one. The handler never calls preventDefault().
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       const action = trackKeyAction({
@@ -1096,7 +1100,8 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
   return (
     <div
       ref={containerRef}
-      className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-dark-900 shadow-sm dark:shadow-xl backdrop-blur-sm p-5 transition-all duration-500 select-none"
+      tabIndex={-1}
+      className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-dark-900 shadow-sm dark:shadow-xl backdrop-blur-sm p-5 transition-all duration-500 select-none focus:outline-none"
     >
       {/* Top Header / View Controls */}
       <div className="flex flex-wrap items-center justify-between gap-4 mb-4 pb-3 border-b border-slate-100 dark:border-slate-800/80">
@@ -1601,7 +1606,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
           <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-800 text-slate-700 dark:text-slate-300">
             On a gene: ← / → move, Enter select
           </span>
-          <span>Active with focus here or on the page.</span>
+          <span>Active only while the focus is in this track: click it or Tab in.</span>
         </div>
       </div>
     </div>

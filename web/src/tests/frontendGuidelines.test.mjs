@@ -3187,12 +3187,15 @@ describe('The zoom keys keep a keyboard-focused gene in the track\'s view (T185)
   });
 });
 
-describe("The genomic track's key handler is scoped to the track and leaves Space, Enter and the browser's own shortcuts alone (T189)", () => {
-  // WCAG 2.2 SC 2.1.1 (Keyboard) and SC 2.1.4 (Character Key Shortcuts). The track keeps ONE window keydown listener (a track that was
-  // clicked or dragged leaves the focus on the body), but it decides nothing about a key itself: utils/trackKeys `trackKeyAction`
-  // does (web/src/tests/trackKeys.test.mjs holds its oracle and its mutants). Before T189 the listener read every key anywhere on the
-  // BGC page: Space reset the track instead of activating the focused button (an inspector tab did not select; Enter did), and
-  // Ctrl / Cmd + `=` (the browser's page zoom) zoomed the track. This scan pins how the canvas calls the rule.
+describe("The genomic track's key handler is scoped to the track's card and leaves Space, Enter and the browser's own shortcuts alone (T189, T206)", () => {
+  // WCAG 2.2 SC 2.1.1 (Keyboard) and SC 2.1.4 (Character Key Shortcuts). The track keeps ONE window keydown listener, but it decides
+  // nothing about a key itself: utils/trackKeys `trackKeyAction` does (web/src/tests/trackKeys.test.mjs holds its oracle and its
+  // mutants). Before T189 the listener read every key anywhere on the BGC page: Space reset the track instead of activating the
+  // focused button (an inspector tab did not select; Enter did), and Ctrl / Cmd + `=` (the browser's page zoom) zoomed the track.
+  // Until T206 it also acted with nothing focused, which SC 2.1.4 does not allow (a character key is active only while its component
+  // has the focus), and a click on the canvas did not leave the focus on the body as T189 assumed: the nearest focusable ancestor
+  // of the canvas was <main tabIndex={-1}> (the skip link's target, T179), outside the card, where the keys did nothing. The card
+  // now takes the focus itself (`tabIndex={-1}`, no indicator: it is no control). This scan pins how the canvas calls the rule.
   const read = (...parts) => fs.readFileSync(path.join(webSrcDir, ...parts), 'utf-8');
   const track = read('components', 'visualizer', 'GenomicTrackCanvas.tsx');
   const TRACK_FILE = path.join('components', 'visualizer', 'GenomicTrackCanvas.tsx');
@@ -3231,12 +3234,20 @@ describe("The genomic track's key handler is scoped to the track and leaves Spac
     if (!/if \(action === 'zoomIn'\) \{\s*handleZoom\(0\.75\);\s*\} else if \(action === 'zoomOut'\) \{\s*handleZoom\(1\.33\);\s*\} else if \(action === 'reset'\) \{\s*handleResetZoom\(\);\s*\} else if \(action === 'prev'\) \{\s*onPrevBgc\?\.\(\);\s*\} else if \(action === 'next'\) \{\s*onNextBgc\?\.\(\);\s*\}/.test(dispatch)) {
       found.push('each action does one thing: zoomIn handleZoom(0.75), zoomOut handleZoom(1.33), reset handleResetZoom(), prev onPrevBgc, next onNextBgc');
     }
-    if (!/<div\s+ref=\{containerRef\}/.test(code)) found.push('the track\'s card carries `ref={containerRef}`, the scope the handler asks about');
+    const cardTag = code.match(/<div\s+ref=\{containerRef\}[^>]*>/)?.[0] ?? '';
+    if (!cardTag) found.push('the track\'s card carries `ref={containerRef}`, the scope the handler asks about');
+    else {
+      // T206: a click on the canvas (no focusable element) focuses the nearest focusable ancestor; that must be the card.
+      if (!/\btabIndex=\{-1\}/.test(cardTag)) found.push('the card takes the focus when it is clicked and is no tab stop: `tabIndex={-1}` (else a click on the canvas focuses <main>, outside the card, and the keys do nothing)');
+      if (!/className="[^"]*(?:^|\s)focus:outline-none(?:\s|")/.test(cardTag)) found.push('the card draws no focus indicator of its own: `focus:outline-none` (it is no control, nothing to operate: the <main> precedent, T155)');
+      if (/\bfocus(?:-visible)?:ring-/.test(cardTag)) found.push('the card draws no ring: it takes the focus from a click and operates nothing');
+    }
     // The words: Space is no longer how the track resets.
     if (!/title="Reset Zoom \(0\)"/.test(code)) found.push('the reset button says `Reset Zoom (0)`: the key that resets is 0');
     if (/Reset Zoom \(Space\)|Space Reset|Space reset/.test(code)) found.push('no text says Space resets the track');
     if (!/\n\s*0 Reset\n/.test(code)) found.push('the shortcut chip says `0 Reset`');
-    if (!/<span>Active with focus here or on the page\.<\/span>/.test(code)) found.push('the shortcut line says where the shortcuts act');
+    if (!/<span>Active only while the focus is in this track: click it or Tab in\.<\/span>/.test(code)) found.push('the shortcut line says where the shortcuts act: only while the focus is in the track (T206)');
+    if (/Active with focus here|or on the page|on the page itself|nothing (?:is )?focused/i.test(code.replace(/\{\/\*[\s\S]*?\*\/\}/g, ''))) found.push('no text says the shortcuts act with nothing focused or on the page: they do not (SC 2.1.4)');
     return found;
   }
 
@@ -3284,7 +3295,7 @@ describe("The genomic track's key handler is scoped to the track and leaves Spac
     only(mutated('isComposing: e.isComposing,', ''), 'isComposing');
     only(mutated('defaultPrevented: e.defaultPrevented,', ''), 'defaultPrevented');
     only(mutated('target: keyTargetOf(e.target, containerRef.current),', 'target: keyTargetOf(e.target, null),'), 'keyTargetOf(e.target, containerRef.current)');
-    only(mutated('target: keyTargetOf(e.target, containerRef.current),', "target: { isPage: true, inTrackCard: true, tag: '', role: null, editable: false },"), 'keyTargetOf(e.target, containerRef.current)');
+    only(mutated('target: keyTargetOf(e.target, containerRef.current),', "target: { inTrackCard: true, tag: '', role: null, editable: false },"), 'keyTargetOf(e.target, containerRef.current)');
     only(mutated('const action = trackKeyAction({', 'const action = trackKeyActionOld({'), 'trackKeyAction({ ... })');
     only(mutated("import { keyTargetOf, trackKeyAction } from '../../utils/trackKeys';", "import { trackKeyAction } from '../../utils/trackKeys';"), 'keyTargetOf is not imported');
     only(mutated("      if (action === 'zoomIn') {", "      if (e.key === ' ') {\n        handleResetZoom();\n      } else if (action === 'zoomIn') {"), 'one place only');
@@ -3300,7 +3311,16 @@ describe("The genomic track's key handler is scoped to the track and leaves Spac
     only(mutated('            0 Reset\n', '            Reset\n'), '0 Reset');
     const spaceChip = mutated('            0 Reset\n', '            Space Reset\n');
     assert.ok(spaceChip.length === 2 && spaceChip[0].startsWith('no text says Space resets') && spaceChip[1].includes('0 Reset'), JSON.stringify(spaceChip));
-    only(mutated('<span>Active with focus here or on the page.</span>', ''), 'where the shortcuts act');
+    only(mutated('<span>Active only while the focus is in this track: click it or Tab in.</span>', ''), 'where the shortcuts act');
+    // The T189 sentence is both missing the new one and a statement that is no longer true.
+    const oldLine = mutated('<span>Active only while the focus is in this track: click it or Tab in.</span>', '<span>Active with focus here or on the page.</span>');
+    assert.ok(oldLine.length === 2 && oldLine[0].includes('where the shortcuts act') && oldLine[1].includes('with nothing focused or on the page'), JSON.stringify(oldLine));
+    // T206: the card takes the focus by itself and shows nothing for it.
+    only(mutated('      tabIndex={-1}\n      className="rounded-2xl', '      className="rounded-2xl'), 'tabIndex={-1}');
+    only(mutated('      tabIndex={-1}\n      className="rounded-2xl', '      tabIndex={0}\n      className="rounded-2xl'), 'tabIndex={-1}');
+    only(mutated(' select-none focus:outline-none"', ' select-none"'), 'focus:outline-none');
+    only(mutated(' select-none focus:outline-none"', ' select-none focus-visible:outline-none"'), 'focus:outline-none');
+    only(mutated(' select-none focus:outline-none"', ' select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700"'), 'draws no ring');
     only(mutated('ref={containerRef}', 'ref={cardRef}'), 'ref={containerRef}');
     only(mutated("window.addEventListener('keydown', handleKeyDown);", "window.addEventListener('keydown', handleKeyDown);\n    window.addEventListener('keyup', () => undefined);"), 'exactly one window key listener');
     only(mutated("window.removeEventListener('keydown', handleKeyDown);", ''), 'removed on unmount');
@@ -4944,9 +4964,11 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
       }
       return units.map((u) => ({ ...u, line: clean.slice(0, u.start).split('\n').length }));
     }
-    // The only element allowed to drop the outline with no ring: a landmark that takes the focus from the skip link
-    // (`tabIndex={-1}`, never a tab stop, nothing to operate).
-    const isProgrammaticFocusTarget = (u) => u.tag === 'main' && /tabIndex=\{-1\}/.test(u.text);
+    // The only two elements allowed to drop the outline with no ring: a landmark that takes the focus from the skip link, and the
+    // genomic track's card, which takes it from a click on the canvas (T206) so that the track's keys answer after one. Both are
+    // `tabIndex={-1}` (never a tab stop) and operate nothing: a control inside the card keeps its own ring.
+    const isProgrammaticFocusTarget = (u) =>
+      /tabIndex=\{-1\}/.test(u.text) && (u.tag === 'main' || (u.tag === 'div' && /\bref=\{containerRef\}/.test(u.text)));
 
     function focusIndicatorFindings(code) {
       const found = [];
@@ -4970,6 +4992,11 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
       assert.deepStrictEqual(f('focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 focus-visible:outline-none'), ['drops the outline and draws no ring'], 'an offset is not a ring');
       assert.strictEqual(f('focus:outline-none', 'main').length, 1);
       assert.deepStrictEqual(focusIndicatorFindings('<main id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">x</main>'), [], 'the skip link target is no control');
+      // the track's card (T206) is the second one, and only as `tabIndex={-1}` with the track's own `ref`
+      assert.deepStrictEqual(focusIndicatorFindings('<div ref={containerRef} tabIndex={-1} className="p-5 focus:outline-none">x</div>'), [], 'the card of the track takes a click\'s focus and operates nothing');
+      assert.strictEqual(focusIndicatorFindings('<div tabIndex={-1} className="p-5 focus:outline-none">x</div>').length, 1, 'any other div that drops the outline needs a ring');
+      assert.strictEqual(focusIndicatorFindings('<div ref={containerRef} tabIndex={0} className="p-5 focus:outline-none">x</div>').length, 1, 'a tab stop is a control');
+      assert.strictEqual(focusIndicatorFindings('<div ref={containerRef} className="p-5 focus:outline-none">x</div>').length, 1);
       // a ring list written outside any tag (a constant) is judged too
       assert.strictEqual(focusIndicatorFindings(`const BTN = 'focus-visible:ring-2 ${FOCUS_RING_PAIR}';`).length, 1);
     });
@@ -4982,6 +5009,21 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
         for (const v of focusIndicatorFindings(fs.readFileSync(file, 'utf-8'))) violations.push(`${rel}:${v.line} ${v.why}`);
       }
       assert.deepStrictEqual(violations, []);
+    });
+
+    it('has exactly two elements that drop the outline with no ring: <main> and the track\'s card, both tabIndex -1', () => {
+      const found = [];
+      for (const file of getAllFiles(webSrcDir, ['.tsx'])) {
+        const rel = path.relative(webSrcDir, file).split(path.sep).join('/');
+        if (rel.startsWith('tests')) continue;
+        for (const u of ringUnits(fs.readFileSync(file, 'utf-8'))) {
+          if (OUTLINE_OFF.test(u.text) && !RING_COLOUR.test(u.text)) {
+            assert.ok(isProgrammaticFocusTarget(u), `${rel}:${u.line}`);
+            found.push(`${rel}:${u.tag}`);
+          }
+        }
+      }
+      assert.deepStrictEqual(found.sort(), ['App.tsx:main', 'components/visualizer/GenomicTrackCanvas.tsx:div']);
     });
 
     it('keeps a ring beside the border change of every input and select that switches its outline off', () => {
