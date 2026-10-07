@@ -1,6 +1,6 @@
 # T194 · MASPR: answer a whole sample in ONE driver process (the window retry as data the driver evaluates), not two (found in T190)
 
-**Status:** todo
+**Status:** done (t194-maspr-one-driver-process-per-sample, one commit off t215-web-gcf-drawer-takes-focus-from-the-keyboard `7359577`, unpushed; queued by the user on 2026-10-07 ("include T194 in the to do queue"). Verified: real A/B against the T190 driver (a `git archive` of `7359577`, `__file__` asserted) on the demo NC_007199.1 and GCF_000585535.1 with their antiSMASH files, `funsuite maspr` and `funsuite structure --engine maspr`, two rounds each: every output JSON identical field by field (214, 222, 512, 1,707 fields), driver processes 2 -> 1, wall time 14.3/12.1 s -> 11.5/9.1 s (peak RSS 5.5-5.9 GB either way), no port open in 554 watcher samples; `tests/test_maspr_real.py` 2 passed on the real model; unit tier 2941 passed (base 2926), `ruff check src workflow tests` 0, `snakefmt --check` clean, `snakemake -n` ok, `npm --prefix web test` 701 pass + 17 skip (as at the base). Not verified: a cold page cache (`purge` needs root; T190 measured ~40 s for the first model load), linux-x86-64, CUDA, a web job (the web runner never runs this engine)).
 
 Phase 5 · effort S · depends on: T190 (`maspr_driver.py`, `MasprRunner.prepare`) · spec: —
 
@@ -46,3 +46,27 @@ Commit: `perf(maspr): answer a whole sample in one driver process, the window re
 ## Reporting
 
 End with: the `Verify` output (honest, including failures), the before/after table, the docs you updated, the Conventional Commits message, and the `**Status:**` update in this file (never `docs/remediation/README.md`). Do not edit `AGENTS.md`. Never send a licence request, issue or e-mail.
+
+## Outcome
+
+**What changed.** A sample takes one driver process (none when nothing is missing). `MasprRunner.prepare` builds a plan of `MasprQuery(sequence, expect, then)`: per gene with a protein, the protein, the number of A domains Step 2 isolated in it, and the window (or own slice) of each of those domains as follow-up queries; per gene with no protein, the domains' own slices outright. The request (format version 2, `PROTOCOL_VERSION` in `maspr_driver.py`; version 1 is the same rows without follow-ups) gives each such query `expect` and `then`; `maspr_driver.run_batch` asks a follow-up only when the answer to its parent is a refusal or ranks a number of A-domains other than `expect` (`matches`: the one comparison, the same one `MasprRunner._whole_protein_rankings` applies to the answer), writes the follow-up rows right after the parent's and says in the parent's row whether it asked them (`then_asked`). The driver still imports nothing of the package (a test pins that) and still returns upstream's `detail` verbatim; any other exception still ends the batch. `MasprDriver.ask` (new) returns `{sequence: answer}` for what was asked and `read_answers` rejects any row the request did not allow (an answer of another version, a missing `then_asked`, an out-of-order or extra row); `predict_many` stays as the flat batch. The one memory the driver adds is an answer per `(sequence, k)`: a sequence asked twice in one request (overlapping BGCs with different plans, a window that covers its whole protein) goes to upstream once, which is what "each distinct sequence once" meant in T190.
+
+**The two tests cannot disagree silently.** `predict` still decides every call from the answers; a window it wants and the driver skipped is asked in a process of its own, now all of a BGC's missing windows together (before T194 one process each), with a warning in the run log (`MASPR: N sequence(s) were not in the prepared batch ...`). The unit tests run the REAL driver loop against the runner's rule (`FakeMasprClient` calls `run_batch` over a stand-in route) for a refusal, no ranking, one, exactly the expected number and one too many, and a test with a driver that never asks follow-ups proves the fallback. On the two real samples the warning never fired (none of the 8 T194 run logs) and the sequences asked equal the T190 driver's, round by round (6 proteins + 1 window and 14 + 13).
+
+**Alternatives still rejected** (as the card says): asking every window up front costs one ESM-2 forward per matched domain (NC_007199.1: 8 of 9 windows would have been asked for nothing; GCF_000585535.1: 3 of 16), and a worker that lives between two requests is a server without a port.
+
+**Docs.** `docs/step_02_structure_prediction.md` §4.3 items 3, 7 (note) and 8 (the A/B table) and the `funsuite maspr` paragraph, `README.md` (tool table), `CLAUDE.md` (the `FUNSUITE_MASPR_ENV` bullet), `config/README.md` (`step2.engine: maspr`), the `--timeout-min` help of `funsuite maspr`. `docs/third_party_licenses.md` and `NOTICE` stay accurate (the run mode they describe, a batch driver that imports `maspr_server.py` and calls its route function, is unchanged); the `funsuite-maspr` spec is untouched, so no rebuild.
+
+**Run it** (real data, from a scratch directory so `logs/` does not land in the checkout):
+
+```bash
+cd "$(mktemp -d)" && RESULTS=$(mktemp -d)
+mkdir -p "$RESULTS/NC_007199.1/consolidated" "$RESULTS/NC_007199.1/antismash"
+D=~/funsuite-demo/results/NC_007199.1
+cp "$D/consolidated/fungi_bgc_consolidated.json" "$RESULTS/NC_007199.1/consolidated/"
+cp "$D"/antismash/*.gbk "$D"/antismash/*.json "$RESULTS/NC_007199.1/antismash/"
+funsuite maspr "$RESULTS/NC_007199.1/consolidated/fungi_bgc_consolidated.json" --output "$RESULTS/maspr.json"
+funsuite structure --engine maspr "$RESULTS/NC_007199.1/consolidated/fungi_bgc_consolidated.json" --output "$RESULTS/structures-maspr/step2_predictions.json"
+```
+
+The run log (`structures/logs/run-*/`) shows one `[maspr driver]` process: `MASPR n/N expected E: asking F follow-up(s)` or `... not needed` per gene, then `MASPR: C upstream call(s), S follow-up(s) not needed`.

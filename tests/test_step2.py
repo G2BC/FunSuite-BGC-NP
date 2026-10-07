@@ -33,7 +33,15 @@ from funsuite_bgc_np.consolidation.models import (
     TierAStructurePrediction,
     ToolEvidence,
 )
-from funsuite_bgc_np.maspr import MASPR_TOOL, MasprDriver
+from funsuite_bgc_np import maspr_driver
+from funsuite_bgc_np.maspr import (
+    MASPR_TOOL,
+    PROTOCOL_VERSION,
+    MasprDriver,
+    MasprQuery,
+    query_payload,
+    read_answers,
+)
 from funsuite_bgc_np.step2_structure_predictor import (
     RAICHU_NRPS_UNKNOWN,
     RAICHU_PINNED_VERSION,
@@ -1975,30 +1983,79 @@ MASPR_SMILES = {"Val": "CC(C)C(C(=O)O)N", "Leu": "CC(C)CC(C(=O)O)N", "Orn": "C(C
 
 
 class FakeMasprClient:
-    """Answers like ``MasprDriver``: one process per ``predict_many`` call, one answer per sequence.
+    """Answers like ``MasprDriver.ask``: one process per call, one answer per sequence asked (T194).
 
-    An answer is one ranked list per A-domain, or upstream's own refusal message (what its route
-    raised as ``HTTPException.detail``), exactly the two shapes the driver returns.
+    The process is the REAL driver loop (:func:`funsuite_bgc_np.maspr_driver.run_batch`) over a
+    stand-in for upstream's route function, and the request and the answer go through the real
+    launcher's :func:`query_payload` / :func:`read_answers` (and a JSON round trip), so the rule that
+    decides whether a follow-up is asked is the driver's, not a copy of it. An answer is one ranked
+    list per A-domain, or upstream's own refusal message (what its route raised as
+    ``HTTPException.detail``), exactly the two shapes the driver returns. ``skip_follow_ups`` makes
+    the process a driver that never asks a follow-up (the two tests of the runner and the driver
+    disagreeing).
     """
 
-    def __init__(self, answers: dict[str, list[list[str]] | str]) -> None:
+    def __init__(self, answers: dict[str, list[list[str]] | str], skip_follow_ups: bool = False) -> None:
         self.answers = answers
+        self.skip_follow_ups = skip_follow_ups
+        #: one list per driver process: the sequences upstream's route was called with, in order
         self.batches: list[list[str]] = []
+        #: the ``queries`` of each request, as the launcher wrote them
+        self.requests: list[list[dict[str, Any]]] = []
         self.k = 0
 
     @property
+    def runs(self) -> int:
+        """How many driver processes were started (each loads the model once)."""
+        return len(self.batches)
+
+    @property
     def calls(self) -> list[tuple[str, int]]:
-        """Every sequence sent, in order, with the ``k`` it was sent with."""
+        """Every sequence upstream was called with, in order, with the ``k`` it was sent with."""
         return [(sequence, self.k) for batch in self.batches for sequence in batch]
 
-    def predict_many(self, sequences, k: int = 5) -> list[list[list[str]] | str]:
-        self.batches.append(list(sequences))
+    def _upstream(self, calls: list[str]) -> SimpleNamespace:
+        answers = self.answers
+
+        class HTTPException(Exception):
+            def __init__(self, detail: str) -> None:
+                super().__init__(detail)
+                self.detail = detail
+
+        def route(request: Any) -> Any:
+            calls.append(request.sequence)
+            answer = answers.get(request.sequence, "No A-domains found in the input sequence.")
+            if isinstance(answer, str):
+                raise HTTPException(answer)
+            return SimpleNamespace(predictions=[row[: request.k] for row in answer])
+
+        return SimpleNamespace(
+            predict=route,
+            PredictionRequest=lambda sequence, k: SimpleNamespace(sequence=sequence, k=k),
+            HTTPException=HTTPException,
+            maspr_model=SimpleNamespace(device=SimpleNamespace(type="cpu")),
+        )
+
+    def ask(self, queries, k: int = 5) -> dict[str, list[list[str]] | str]:
+        queries = list(queries)
         self.k = k
-        out: list[list[list[str]] | str] = []
-        for sequence in sequences:
-            answer = self.answers.get(sequence, "No A-domains found in the input sequence.")
-            out.append(answer if isinstance(answer, str) else [row[:k] for row in answer])
-        return out
+        payload = query_payload(queries, k)
+        if self.skip_follow_ups:
+            payload = [{key: value for key, value in row.items() if key not in ("expect", "then")} for row in payload]
+        self.requests.append(payload)
+        calls: list[str] = []
+        request = json.loads(json.dumps({"version": PROTOCOL_VERSION, "queries": payload}))
+        answer = maspr_driver.run_batch(request, upstream=self._upstream(calls))
+        self.batches.append(calls)
+        return read_answers(
+            [MasprQuery(q.sequence) for q in queries] if self.skip_follow_ups else queries,
+            json.loads(json.dumps(answer)),
+        )
+
+    def predict_many(self, sequences, k: int = 5) -> list[list[list[str]] | str]:
+        sequences = list(sequences)
+        answers = self.ask([MasprQuery(sequence) for sequence in sequences], k)
+        return [answers[sequence] for sequence in sequences]
 
 
 def _maspr_runner(answers: dict, tmp_path: Path, k: int = 3) -> tuple[MasprRunner, FakeMasprClient]:
@@ -2065,9 +2122,162 @@ class TestMasprRunner:
         assert {d.metadata["maspr_query"] for d in out} == {"window"}
         assert {d.metadata["maspr_flank"] for d in out} == {250}
         assert client.calls == [(translation, 2), (win1, 2), (win2, 2)]
-        # two driver processes for the whole BGC: the protein, then only the windows it made necessary
-        assert client.batches == [[translation], [win1, win2]]
+        # ONE driver process for the whole BGC (T194): the protein and, because its answer did not
+        # match, the windows that the driver asked as its follow-up queries
+        assert client.batches == [[translation, win1, win2]]
+        assert client.requests == [[{
+            "key": "0", "sequence": translation, "k": 2, "expect": 2,
+            "then": [{"key": "0.0", "sequence": win1, "k": 2}, {"key": "0.1", "sequence": win2, "k": 2}],
+        }]]
         assert len(win1) == 650 and win1.startswith(sub1)  # feature + 250 residues of context
+
+    @staticmethod
+    def _two_gene_bgc(mock_mobilome: MobilomeContext) -> tuple[ConsolidatedBGC, dict[str, Any]]:
+        """G1 holds one A domain, G2 holds two; the proteins carry each domain at a known place."""
+        sub1, sub2, sub3 = "A" * 400, "C" * 400, "D" * 400
+        prot1 = "M" + sub1 + "K" * 300
+        prot2 = "M" + sub2 + "K" * 300 + sub3 + "W" * 300
+        bgc = ConsolidatedBGC(
+            consolidated_id="BGC_TWO", scaffold="s", consensus_class="NRPS", consensus_tier="High",
+            max_start=1, max_end=6000, tool_predictions=[], mobilome=mock_mobilome,
+            genes=[
+                GeneFeature(locus_tag="G1", start=1, end=3000, strand=1, is_core=True,
+                            annotations={"translation": prot1}),
+                GeneFeature(locus_tag="G2", start=3001, end=6000, strand=1, is_core=True,
+                            annotations={"translation": prot2}),
+            ],
+        )
+        domains = [
+            _maspr_a_domain("G1_A1", "G1", sub1),
+            _maspr_a_domain("G2_A1", "G2", sub2),
+            _maspr_a_domain("G2_A2", "G2", sub3),
+        ]
+        win = {
+            "G1": prot1[1 : 1 + 400 + 250],
+            "G2a": prot2[1 : 1 + 400 + 250],
+            "G2b": prot2[701 : 701 + 400 + 250],
+        }
+        return bgc, {"prot1": prot1, "prot2": prot2, "domains": domains, "win": win}
+
+    def test_a_sample_takes_one_driver_process_and_asks_only_the_windows_a_mismatch_needs(
+        self, mock_mobilome, tmp_path: Path
+    ):
+        """T194: G1's protein answers with the one A domain Step 2 isolated, so its window is never asked;
+        G2's answers with one where two were isolated, so both its windows are, in the same process."""
+        bgc, d = self._two_gene_bgc(mock_mobilome)
+        win = d["win"]
+        runner, client = _maspr_runner(
+            {
+                d["prot1"]: [["Val"]], win["G1"]: [["Orn"]],              # the window would answer otherwise
+                d["prot2"]: [["Leu"]], win["G2a"]: [["Phe"]], win["G2b"]: [["Orn"]],
+            },
+            tmp_path, k=1,
+        )
+        runner.prepare([(bgc, d["domains"])])
+        assert client.runs == 1
+        assert client.batches == [[d["prot1"], d["prot2"], win["G2a"], win["G2b"]]]  # win["G1"] never asked
+        assert [(row["sequence"] == d["prot1"], len(row.get("then", []))) for row in client.requests[0][:1]] == [(True, 1)]
+        out = runner.predict(bgc, d["domains"])
+        assert [(x.predicted_substrate, x.metadata["maspr_query"]) for x in out] == [
+            ("Val", "gene"), ("Phe", "window"), ("Orn", "window")
+        ]
+        assert client.runs == 1  # predict found everything it asked for already answered
+        runner.prepare([(bgc, d["domains"])])
+        assert client.runs == 1  # nothing missing: no process
+
+    @pytest.mark.parametrize(
+        ("answer", "windows_asked"),
+        [
+            ("No A-domains found in the input sequence.", True),   # a refusal never matches
+            ([], True),                                           # no A-domain ranked
+            ([["Val"]], True),                                    # one where two were isolated
+            ([["Val"], ["Leu"]], False),                          # exactly the two Step 2 isolated
+            ([["Val"], ["Leu"], ["Orn"]], True),                  # three where two were isolated
+        ],
+    )
+    def test_the_driver_and_the_runner_agree_on_when_a_window_is_needed(
+        self, mock_mobilome, tmp_path: Path, answer, windows_asked: bool
+    ):
+        """The driver decides before the answer reaches the runner, and the runner decides again from
+        the answer (`_whole_protein_rankings`): they must say the same, or a follow-up costs a second process."""
+        bgc, d = self._two_gene_bgc(mock_mobilome)
+        win = d["win"]
+        gene2 = [x for x in d["domains"] if x.locus_tag == "G2"]
+        runner, client = _maspr_runner(
+            {d["prot2"]: answer, win["G2a"]: [["Phe"]], win["G2b"]: [["Orn"]]}, tmp_path, k=1
+        )
+        out = runner.predict(bgc, gene2)
+        asked = {seq for seq, _k in client.calls}
+        assert (win["G2a"] in asked, win["G2b"] in asked) == (windows_asked, windows_asked)
+        assert client.runs == 1  # the safety net (`_ensure`) never had to start a process of its own
+        if windows_asked:
+            assert [x.predicted_substrate for x in out] == ["Phe", "Orn"]
+        else:
+            assert [x.predicted_substrate for x in out] == ["Val", "Leu"]
+
+    def test_a_follow_up_the_driver_skipped_but_the_runner_needs_is_asked_alone_and_says_so(
+        self, mock_mobilome, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ):
+        """If the two tests ever disagree the answer is still right: the window goes in a process of its own."""
+        bgc, d = self._two_gene_bgc(mock_mobilome)
+        win = d["win"]
+        gene2 = [x for x in d["domains"] if x.locus_tag == "G2"]
+        client = FakeMasprClient(
+            {d["prot2"]: [["Val"]], win["G2a"]: [["Phe"]], win["G2b"]: [["Orn"]]}, skip_follow_ups=True
+        )
+        runner = MasprRunner(k=1, root=tmp_path, driver=client, smiles_table=MASPR_SMILES)
+        with caplog.at_level(logging.WARNING, logger="funsuite.step2"):
+            out = runner.predict(bgc, gene2)
+        assert [x.predicted_substrate for x in out] == ["Phe", "Orn"]
+        assert client.batches == [[d["prot2"]], [win["G2a"], win["G2b"]]]  # the second process is the cost
+        assert any("not in the prepared batch" in r.getMessage() for r in caplog.records)
+
+    def test_the_plan_is_one_query_per_distinct_gene_with_its_windows_as_follow_ups(
+        self, mock_mobilome, tmp_path: Path
+    ):
+        bgc, d = self._two_gene_bgc(mock_mobilome)
+        win = d["win"]
+        runner, client = _maspr_runner({d["prot1"]: [["Val"]]}, tmp_path, k=1)
+        overlapping = bgc.model_copy(update={"consolidated_id": "BGC_TWO_COPY"})  # overlapping BGCs share their genes
+        plan = runner._plan([(bgc, d["domains"]), (overlapping, d["domains"])], None)
+        assert plan == [
+            MasprQuery(d["prot1"], 1, (win["G1"],)),
+            MasprQuery(d["prot2"], 2, (win["G2a"], win["G2b"])),
+        ]
+        # what is answered is left out: G1 matched (its window is never needed), G2's window is asked outright
+        runner.prepare([(bgc, [x for x in d["domains"] if x.locus_tag == "G1"])])
+        assert runner._plan([(bgc, d["domains"])], None) == [MasprQuery(d["prot2"], 2, (win["G2a"], win["G2b"]))]
+        # no protein at all: the domain's own slice is asked outright, there is nothing to compare it with
+        bare = bgc.model_copy(update={"genes": [GeneFeature(locus_tag="G1", start=1, end=3000, strand=1, is_core=True)]})
+        fresh, _ = _maspr_runner({}, tmp_path, k=1)
+        assert fresh._plan([(bare, d["domains"][:1])], None) == [MasprQuery("A" * 400)]
+
+    def test_a_window_that_is_the_whole_protein_is_answered_once_in_the_one_process(self, mock_mobilome, tmp_path: Path):
+        """A domain at the start of a short protein has a window that covers all of it: upstream is called
+        once with that sequence (as the parent), and the follow-up is answered from the same answer."""
+        sub = "A" * 100
+        protein = sub + "K" * 100  # window = feature + 250 residues, clipped at the end = the protein
+        bgc = ConsolidatedBGC(
+            consolidated_id="BGC_W", scaffold="s", consensus_class="NRPS", consensus_tier="High",
+            max_start=1, max_end=2000, tool_predictions=[], mobilome=mock_mobilome,
+            genes=[GeneFeature(locus_tag="G1", start=1, end=2000, strand=1, is_core=True,
+                               annotations={"translation": protein})],
+        )
+        runner, client = _maspr_runner({protein: [["Val"], ["Leu"]]}, tmp_path, k=1)
+        (out,) = runner.predict(bgc, [_maspr_a_domain("G1_A1", "G1", sub)])
+        assert client.batches == [[protein]]  # one process, one call of upstream's route
+        assert client.requests[0][0]["then"] == [{"key": "0.0", "sequence": protein, "k": 1}]
+        # the retry sees the same two A-domains as the whole protein did: nothing is attributed (as before T194)
+        assert out.predicted_substrate is None
+        assert "found 2 A-domain(s) in the window sequence" in out.metadata["maspr_note"]
+
+    def test_a_query_with_follow_ups_must_say_how_many_a_domains_it_expects(self):
+        with pytest.raises(ValueError, match="how many A-domains it expects"):
+            MasprQuery("AAA", then=("AA",))
+        assert query_payload([MasprQuery("AAA"), MasprQuery("BB", 2, ("B",))], 4) == [
+            {"key": "0", "sequence": "AAA", "k": 4},
+            {"key": "1", "sequence": "BB", "k": 4, "expect": 2, "then": [{"key": "1.0", "sequence": "B", "k": 4}]},
+        ]
 
     def test_window_flank_is_configurable_and_clipped_at_the_protein_end(self, mock_mobilome, tmp_path: Path):
         sub = "A" * 100
@@ -2283,7 +2493,7 @@ class TestMasprRunner:
         # it answers through the (here patched) process: nothing else is started
         answers = {mock_nrps_bgc.genes[0].annotations["translation"]: [["Val"]],
                    mock_nrps_bgc.genes[1].annotations["translation"]: [["Leu"]]}
-        with patch.object(MasprDriver, "predict_many", side_effect=lambda seqs, k: [answers[s] for s in seqs]) as run:
+        with patch.object(MasprDriver, "ask", side_effect=lambda queries, k: {q.sequence: answers[q.sequence] for q in queries}) as run:
             out = runner.predict(mock_nrps_bgc, StachelhausNnRunner().extract_features(mock_nrps_bgc))
         assert [d.predicted_substrate for d in out] == ["Val", "Leu"]
         run.assert_called_once()  # one driver process for the whole BGC

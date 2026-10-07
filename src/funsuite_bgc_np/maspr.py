@@ -29,7 +29,9 @@ object nobody serves) and its route is a plain function, so :class:`MasprDriver`
 ``numpy==1.24.3`` / ``pandas==1.4.2`` / ``scikit-learn==1.0.2`` cannot share an environment with
 the funsuite package, so the driver is a file run by path that imports nothing of the package):
 JSON in, JSON out, the model loaded once per process, every query answered by calling upstream's
-route function in that process. There is no HTTP port, no ``uvicorn``, no thread.
+route function in that process. There is no HTTP port, no ``uvicorn``, no thread. A sample takes
+**one** such process (T194): a query carries the follow-up queries that the driver asks only when
+its own answer does not match what Step 2 expects (:class:`MasprQuery`).
 
 What FunSuite adds is plumbing only: launching that process, choosing which slice of a protein
 to send, and aligning the answers to Step 2's domain records
@@ -65,6 +67,7 @@ import sys
 import tempfile
 from collections import deque
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -77,6 +80,7 @@ from .bgc_mac_map import (
 from .bgc_mac_map import torch_hub_checkpoints_dir as _bgc_torch_hub_checkpoints_dir
 from .defaults import resolve_cpus, thread_environment
 from .maspr_driver import (
+    PROTOCOL_VERSION,
     UPSTREAM_MODEL_OBJECT,
     UPSTREAM_MODULE,
     UPSTREAM_REQUEST_MODEL,
@@ -636,10 +640,112 @@ def load_upstream_substrate_smiles(root: Path | None = None) -> dict[str, str]:
 QueryAnswer = list[list[str]] | str
 
 
+@dataclass(frozen=True)
+class MasprQuery:
+    """One protein for the driver, and the follow-up slices of it to ask only if upstream's answer does not match.
+
+    ``expect`` is the number of A-domains Step 2 isolated in the protein. The driver asks the
+    ``then`` sequences only when upstream's answer for ``sequence`` is a refusal or ranks a number
+    of A-domains other than ``expect`` (:func:`funsuite_bgc_np.maspr_driver.matches`); otherwise they
+    are not asked, and a sample whose genes mostly match costs no query it did not need. A query with
+    no ``then`` is a plain one (``expect`` unused).
+    """
+
+    sequence: str
+    expect: int | None = None
+    then: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if self.then and self.expect is None:
+            raise ValueError("a MASPR query with follow-up sequences must say how many A-domains it expects")
+
+
+def query_payload(queries: Sequence[MasprQuery], k: int) -> list[dict[str, Any]]:
+    """The ``queries`` of a driver request (``maspr_driver`` docstring, format version 2).
+
+    Keys are the query's index (``"3"``) and, for its follow-ups, the index and their own position
+    (``"3.1"``); a query with no follow-up has neither ``expect`` nor ``then``.
+    """
+    payload: list[dict[str, Any]] = []
+    for index, query in enumerate(queries):
+        row: dict[str, Any] = {"key": str(index), "sequence": query.sequence, "k": int(k)}
+        if query.then:
+            row["expect"] = int(query.expect)  # type: ignore[arg-type]  (checked in __post_init__)
+            row["then"] = [
+                {"key": f"{index}.{number}", "sequence": sequence, "k": int(k)}
+                for number, sequence in enumerate(query.then)
+            ]
+        payload.append(row)
+    return payload
+
+
+def read_answers(queries: Sequence[MasprQuery], answer: Any) -> dict[str, QueryAnswer]:
+    """``{sequence: answer}`` of every sequence the driver asked, from its answer file.
+
+    The rows must be exactly what :func:`query_payload` made possible: every query's own row in
+    order; right after it, when its row says ``then_asked``, one row per follow-up in order, and
+    none otherwise. Anything else is a :class:`MasprDriverError` (the driver broke its own contract:
+    never read as "this sequence has no A-domain"). A follow-up the driver did not ask is absent.
+    """
+    if not isinstance(answer, dict) or answer.get("version") != PROTOCOL_VERSION:
+        got = answer.get("version") if isinstance(answer, dict) else None
+        raise MasprDriverError(
+            f"the MASPR driver answered format version {got!r}, this launcher speaks {PROTOCOL_VERSION}: "
+            f"{str(answer)[:200]}"
+        )
+    rows = answer.get("answers")
+    if not isinstance(rows, list):
+        raise MasprDriverError(f"the MASPR driver answered no list of answers: {str(answer)[:200]}")
+    results: dict[str, QueryAnswer] = {}
+    position = 0
+
+    def take(key: str, sequence: str) -> dict[str, Any]:
+        nonlocal position
+        row = rows[position] if position < len(rows) else None
+        position += 1
+        predictions = row.get("predictions") if isinstance(row, dict) else None
+        if (
+            isinstance(row, dict)
+            and row.get("key") == key
+            and isinstance(predictions, list)
+            and all(isinstance(r, list) and all(isinstance(label, str) for label in r) for r in predictions)
+        ):
+            results[sequence] = [list(r) for r in predictions]
+        elif isinstance(row, dict) and row.get("key") == key and isinstance(row.get("error"), str):
+            results[sequence] = row["error"]
+        else:
+            # Not "this sequence has no A-domain": the driver broke its own contract.
+            raise MasprDriverError(
+                f"the MASPR driver answered an unexpected payload for query {key!r} "
+                f"(expected {{\"predictions\": [[label, ...], ...]}} or {{\"error\": text}}, "
+                f"in the order of the request): {str(row)[:200]}"
+            )
+        return row
+
+    for index, query in enumerate(queries):
+        row = take(str(index), query.sequence)
+        asked = row.get("then_asked")
+        if query.then:
+            if not isinstance(asked, bool):
+                raise MasprDriverError(
+                    f"the MASPR driver did not say whether it asked the follow-ups of query {index}: {str(row)[:200]}"
+                )
+        elif asked is not None:
+            raise MasprDriverError(f"the MASPR driver reported follow-ups for query {index}, which has none")
+        if asked:
+            for number, sequence in enumerate(query.then):
+                take(f"{index}.{number}", sequence)
+    if position != len(rows):
+        raise MasprDriverError(
+            f"the MASPR driver answered {len(rows)} row(s) where the request allowed {position}"
+        )
+    return results
+
+
 class MasprDriver:
     """Run :mod:`funsuite_bgc_np.maspr_driver` in the helper environment: JSON in, JSON out.
 
-    :meth:`predict_many` starts one process with the helper environment's interpreter
+    :meth:`ask` starts one process with the helper environment's interpreter
     (:func:`maspr_env_python`: ``--maspr-env`` / ``FUNSUITE_MASPR_ENV``) in the clone (upstream
     opens ``maspr_model.pt`` and ``./aden_predict`` by relative path), which loads ESM-2 650M and
     the model once and answers every sequence by calling upstream's own route function
@@ -680,16 +786,28 @@ class MasprDriver:
         return thread_environment(self.threads, base=env)
 
     def predict_many(self, sequences: Sequence[str], k: int = MASPR_DEFAULT_K) -> list[QueryAnswer]:
-        """One :data:`QueryAnswer` per sequence, in order, from a single driver process.
+        """One :data:`QueryAnswer` per sequence, in order, from a single driver process (no follow-ups).
 
-        Raises :class:`MasprDriverError` when the process cannot start, exits non-zero (the model
-        or the weights cannot be loaded, an exception upstream did not turn into an error answer)
-        or writes no readable answer: nothing is predicted then, and a run never records that as
-        "this domain has no A-domain".
+        A sequence given twice is answered by upstream once. Raises :class:`MasprDriverError`
+        as :meth:`ask` does.
         """
         sequences = list(sequences)
-        if not sequences:
-            return []
+        answers = self.ask([MasprQuery(sequence) for sequence in sequences], k)
+        return [answers[sequence] for sequence in sequences]
+
+    def ask(self, queries: Sequence[MasprQuery], k: int = MASPR_DEFAULT_K) -> dict[str, QueryAnswer]:
+        """``{sequence: answer}`` for every sequence the driver asked, from a single driver process.
+
+        Each query is asked; the follow-up sequences of a query are asked only when the answer to
+        the query does not match its ``expect`` (:class:`MasprQuery`), so a follow-up whose parent
+        matched is absent from the result. Raises :class:`MasprDriverError` when the process cannot
+        start, exits non-zero (the model or the weights cannot be loaded, an exception upstream did
+        not turn into an error answer) or writes no readable answer: nothing is predicted then, and a
+        run never records that as "this domain has no A-domain".
+        """
+        queries = list(queries)
+        if not queries:
+            return {}
         if self.python is None or not Path(self.python).is_file():
             raise MasprDriverError(
                 f"MASPR helper environment not configured: {MASPR_HELPER_ENV_HINT}."
@@ -701,12 +819,10 @@ class MasprDriver:
         limit = self.time_limit or TimeLimit.start("maspr", tool="the MASPR driver")
         threads = resolve_cpus(self.threads)
         body = {
+            "version": PROTOCOL_VERSION,
             "root": str(self.root),
             "threads": threads,
-            "queries": [
-                {"key": str(index), "sequence": sequence, "k": int(k)}
-                for index, sequence in enumerate(sequences)
-            ],
+            "queries": query_payload(queries, k),
         }
         with tempfile.TemporaryDirectory(prefix="funsuite_maspr_") as tmp:
             request = Path(tmp) / "request.json"
@@ -716,9 +832,11 @@ class MasprDriver:
             # sys.path in an environment that has none of its dependencies, and no PYTHON* variable
             # of the caller may change what upstream imports.
             cmd = [str(self.python), "-I", str(MASPR_DRIVER_SCRIPT), str(request), str(response)]
+            follow_ups = sum(len(query.then) for query in queries)
             self.log.info(
-                "MASPR driver: %d sequence(s), k=%d, with %s on %d thread(s) (model loads once in the process)",
-                len(sequences), k, self.python, threads,
+                "MASPR driver: %d sequence(s) and %d conditional follow-up(s), k=%d, with %s on %d thread(s) "
+                "(model loads once in the process)",
+                len(queries), follow_ups, k, self.python, threads,
             )
             tail: deque[str] = deque(maxlen=15)
             self.runs += 1
@@ -755,33 +873,4 @@ class MasprDriver:
                 answer = json.loads(response.read_text(encoding="utf-8"))
             except (OSError, ValueError) as exc:
                 raise MasprDriverError(f"the MASPR driver wrote no readable answer: {exc}") from exc
-        return self._answers(sequences, answer)
-
-    @staticmethod
-    def _answers(sequences: Sequence[str], answer: Any) -> list[QueryAnswer]:
-        """The driver's answers in query order; anything else than the documented shape is a driver error."""
-        rows = answer.get("answers") if isinstance(answer, dict) else None
-        if not isinstance(rows, list) or len(rows) != len(sequences):
-            raise MasprDriverError(
-                f"the MASPR driver answered {len(rows) if isinstance(rows, list) else 'no list of'} "
-                f"answer(s) for {len(sequences)} sequence(s): {str(answer)[:200]}"
-            )
-        results: list[QueryAnswer] = []
-        for index, row in enumerate(rows):
-            predictions = row.get("predictions") if isinstance(row, dict) else None
-            if (
-                isinstance(row, dict)
-                and row.get("key") == str(index)
-                and isinstance(predictions, list)
-                and all(isinstance(r, list) and all(isinstance(label, str) for label in r) for r in predictions)
-            ):
-                results.append([list(r) for r in predictions])
-            elif isinstance(row, dict) and row.get("key") == str(index) and isinstance(row.get("error"), str):
-                results.append(row["error"])
-            else:
-                # Not "this sequence has no A-domain": the driver broke its own contract.
-                raise MasprDriverError(
-                    f"the MASPR driver answered an unexpected payload for sequence {index} "
-                    f"(expected {{\"predictions\": [[label, ...], ...]}} or {{\"error\": text}}): {str(row)[:200]}"
-                )
-        return results
+        return read_answers(queries, answer)

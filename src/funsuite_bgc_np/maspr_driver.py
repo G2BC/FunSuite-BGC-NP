@@ -1,6 +1,6 @@
 """Answer a batch of MASPR queries inside ``funsuite-maspr`` by calling upstream's own predictor (T190).
 
-What :meth:`funsuite_bgc_np.maspr.MasprDriver.predict_many` executes with the interpreter of the
+What :meth:`funsuite_bgc_np.maspr.MasprDriver.ask` executes with the interpreter of the
 ``funsuite-maspr`` environment (``FUNSUITE_MASPR_ENV``), as a path and not as a module because
 that environment carries no funsuite package (upstream pins ``numpy==1.24.3`` /
 ``pandas==1.4.2`` / ``scikit-learn==1.0.2``, which the package's own requirements exclude)::
@@ -11,15 +11,30 @@ This file therefore imports nothing of the package: the standard library, then `
 upstream's own module, both from that environment. ``-I`` (isolated mode) keeps the package
 directory off ``sys.path`` and ignores ``PYTHON*`` variables, as the launcher already drops them.
 
-The request names the clone and the queries::
+The request names the clone and the queries (format :data:`PROTOCOL_VERSION`)::
 
-    {"root": "<third_party/maspr>", "threads": <CPUs of the job> | null,
+    {"version": 2, "root": "<third_party/maspr>", "threads": <CPUs of the job> | null,
      "queries": [{"key": "<opaque>", "sequence": "<protein>", "k": <labels per A-domain>}, ...]}
 
 and the answer holds, in the same order, ``{"key": ..., "predictions": [[label, ...], ...]}`` (one
 ranked list per A-domain upstream extracted from the sequence) or ``{"key": ..., "error":
 "<detail>"}`` when upstream refused that sequence (for example ``No A-domains found in the input
-sequence.``), plus the device and the interpreter.
+sequence.``), plus the format version, the device and the interpreter.
+
+**Follow-up queries (T194, version 2).** A query may carry ``"expect": <int>`` and ``"then":
+[{"key": ..., "sequence": ..., "k": ...}, ...]``. The process asks the ``then`` queries, in
+order, **only when the answer to the query itself is a refusal or ranks a number of A-domains other
+than** ``expect``; the answer rows of the follow-ups come right after the query's own, and the query's
+row says whether they were asked (``"then_asked": true|false``). That is the whole of the decision
+logic in this file, one comparison (:func:`matches`): the caller says how many A-domains it expects
+in a protein and which slices of it to try when upstream disagrees, so a sample whose proteins do
+not all match is still answered by **one** process (one load of ESM-2 650M), where version 1 needed
+a second process for the slices. Which slices exist is chosen by the caller
+(``MasprRunner``); a follow-up carries no ``expect`` / ``then`` of its own. A sequence asked twice
+in one batch (``k`` included) is answered by upstream once and the answer repeated (the same
+sequence ranks the same inside one process: ``tests/test_maspr_real.py``), which is what asking each
+distinct sequence once means for a sample whose genes overlap. A request without ``expect`` /
+``then`` is a version-1 request and gets the version-1 answers.
 
 **What is called.** ``maspr_server.py`` at the pinned commit is a FastAPI module whose import
 loads ESM-2 650M and ``maspr_model.pt`` once (``maspr_model = MASPR()``, line 152) and defines one
@@ -49,6 +64,12 @@ from pathlib import Path
 from typing import Any
 
 USAGE = "usage: python -I maspr_driver.py <request.json> <response.json>"
+
+#: Version of the request/answer format, written into the request by the launcher and echoed in the
+#: answer, which the launcher checks. 1 (T190): a flat list of queries, one answer row each, in
+#: order, no ``version`` key. 2 (T194): a query may carry ``expect`` and ``then`` (module docstring).
+#: A request of a version above this one is refused (a driver older than its caller).
+PROTOCOL_VERSION = 2
 
 #: What the driver needs from upstream's module, read by the pre-flight without importing it
 #: (``maspr.upstream_entry_problem``): the route function, its request model and the model object.
@@ -88,23 +109,76 @@ def answer_query(upstream: Any, sequence: str, k: int) -> dict[str, Any]:
     return {"predictions": [[str(label) for label in ranking] for ranking in response.predictions]}
 
 
+def matches(answer: dict[str, Any], expect: int) -> bool:
+    """True when upstream ranked exactly ``expect`` A-domains: the follow-up queries are then not asked.
+
+    A refusal (``{"error": ...}``) never matches, and neither does any other number of rankings
+    (``MasprRunner._whole_protein_rankings`` states the same rule from the other side).
+    """
+    return "predictions" in answer and len(answer["predictions"]) == int(expect)
+
+
+def describe(answer: dict[str, Any]) -> str:
+    if "predictions" in answer:
+        return f"{len(answer['predictions'])} A-domain(s) ranked"
+    return f"no call ({answer['error']!r})"
+
+
 def run_batch(request: dict[str, Any], upstream: Any = None) -> dict[str, Any]:
     """Answer ``request`` (module docstring) with one loaded upstream module."""
+    version = int(request.get("version", 1))
+    if version > PROTOCOL_VERSION:
+        raise ValueError(
+            f"the request is format version {version}, this driver speaks up to {PROTOCOL_VERSION}"
+        )
     queries = list(request.get("queries") or [])
     if upstream is None:
         upstream = load_upstream(request["root"], request.get("threads"))
     answers: list[dict[str, Any]] = []
+    #: upstream's answer per (sequence, k): a sequence asked twice is answered once
+    asked: dict[tuple[str, int], dict[str, Any]] = {}
+    calls = 0
+
+    def ask(query: dict[str, Any], label: str) -> dict[str, Any]:
+        nonlocal calls
+        sequence, k = str(query["sequence"]), int(query["k"])
+        known = (sequence, k) in asked
+        if not known:
+            calls += 1
+            asked[(sequence, k)] = answer_query(upstream, sequence, k)
+        answer = asked[(sequence, k)]
+        again = ", answered above" if known else ""
+        print(f"MASPR {label} ({len(sequence)} aa): {describe(answer)}{again}", flush=True)
+        return answer
+
+    skipped = 0
     for index, query in enumerate(queries, start=1):
-        answer = answer_query(upstream, str(query["sequence"]), int(query["k"]))
-        answers.append({"key": query["key"], **answer})
-        length = len(str(query["sequence"]))
-        if "predictions" in answer:
-            outcome = f"{len(answer['predictions'])} A-domain(s) ranked"
+        answer = ask(query, f"{index}/{len(queries)}")
+        row: dict[str, Any] = {"key": query["key"], **answer}
+        follow_ups = list(query.get("then") or [])
+        needed = False
+        if follow_ups:
+            if "expect" not in query:
+                raise ValueError(f"query {query['key']!r} has follow-up queries and no 'expect'")
+            needed = not matches(answer, query["expect"])
+            row["then_asked"] = needed
+            verdict = (
+                f"asking {len(follow_ups)} follow-up(s)"
+                if needed
+                else f"{len(follow_ups)} follow-up(s) not needed"
+            )
+            print(f"MASPR {index}/{len(queries)} expected {query['expect']}: {verdict}", flush=True)
+        answers.append(row)
+        if needed:
+            for number, follow_up in enumerate(follow_ups, start=1):
+                label = f"{index}/{len(queries)} follow-up {number}/{len(follow_ups)}"
+                answers.append({"key": follow_up["key"], **ask(follow_up, label)})
         else:
-            outcome = f"no call ({answer['error']!r})"
-        print(f"MASPR {index}/{len(queries)} ({length} aa): {outcome}", flush=True)
+            skipped += len(follow_ups)
+    print(f"MASPR: {calls} upstream call(s), {skipped} follow-up(s) not needed", flush=True)
     device = getattr(getattr(upstream, UPSTREAM_MODEL_OBJECT, None), "device", None)
     return {
+        "version": PROTOCOL_VERSION,
         "answers": answers,
         "device": getattr(device, "type", None),
         "python": sys.executable,

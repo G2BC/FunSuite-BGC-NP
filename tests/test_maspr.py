@@ -26,8 +26,10 @@ import pytest
 from funsuite_bgc_np import maspr, maspr_driver
 from funsuite_bgc_np.maspr import (
     MASPR_PACKAGES,
+    PROTOCOL_VERSION,
     MasprDriver,
     MasprDriverError,
+    MasprQuery,
     bootstrap_maspr,
     check_maspr_health,
     load_upstream_substrate_smiles,
@@ -35,6 +37,8 @@ from funsuite_bgc_np.maspr import (
     maspr_env_python,
     missing_maspr_assets,
     probe_packages,
+    query_payload,
+    read_answers,
     torch_hub_checkpoints_dir,
     upstream_entry_problem,
 )
@@ -395,8 +399,9 @@ def test_the_driver_answers_a_batch_in_one_process_by_calling_upstreams_route(
         [["Val", "Leu", "Orn"]],
     ]
     assert driver.runs == 1  # one process: the model loads once for the whole batch
-    assert [line.split(":")[0] for line in lines] == ["MASPR 1/3 (2 aa)", "MASPR 2/3 (4 aa)", "MASPR 3/3 (1 aa)"]
+    assert [line.split(":")[0] for line in lines[:3]] == ["MASPR 1/3 (2 aa)", "MASPR 2/3 (4 aa)", "MASPR 3/3 (1 aa)"]
     assert "No A-domains found" in lines[1]
+    assert lines[3] == "MASPR: 3 upstream call(s), 0 follow-up(s) not needed"
     # what the process looked like: upstream imported from the clone (its relative paths resolve
     # there), in isolated mode, with the torch cache the pre-flight verified and the job's threads
     probe = json.loads(probes.probe.read_text(encoding="utf-8"))
@@ -490,19 +495,52 @@ def test_the_driver_refuses_to_start_without_env_or_assets(
 
 
 def test_an_answer_that_breaks_the_contract_is_a_driver_error_not_a_refusal() -> None:
-    answers = MasprDriver._answers
-    good = {"answers": [{"key": "0", "predictions": [["Val"]]}, {"key": "1", "error": "No A-domains found."}]}
-    assert answers(["x", "y"], good) == [[["Val"]], "No A-domains found."]
+    queries = [MasprQuery("x"), MasprQuery("y")]
+    version = {"version": PROTOCOL_VERSION}
+    good = {**version, "answers": [{"key": "0", "predictions": [["Val"]]}, {"key": "1", "error": "No A-domains found."}]}
+    assert read_answers(queries, good) == {"x": [["Val"]], "y": "No A-domains found."}
     for bad in (
         None,
-        {"answers": "nope"},
-        {"answers": [{"key": "0", "predictions": [["Val"]]}]},  # one answer short
-        {"answers": [{"key": "1", "predictions": [["Val"]]}, {"key": "0", "error": "x"}]},  # out of order
-        {"answers": [{"key": "0", "predictions": [[1]]}, {"key": "1", "error": "x"}]},  # not labels
-        {"answers": [{"key": "0"}, {"key": "1", "error": "x"}]},
+        {"answers": good["answers"]},  # no format version
+        {"version": 1, "answers": good["answers"]},  # another one
+        {**version, "answers": "nope"},
+        {**version, "answers": [{"key": "0", "predictions": [["Val"]]}]},  # one answer short
+        {**version, "answers": [*good["answers"], {"key": "2", "error": "x"}]},  # one answer too many
+        {**version, "answers": [{"key": "1", "predictions": [["Val"]]}, {"key": "0", "error": "x"}]},  # out of order
+        {**version, "answers": [{"key": "0", "predictions": [[1]]}, {"key": "1", "error": "x"}]},  # not labels
+        {**version, "answers": [{"key": "0"}, {"key": "1", "error": "x"}]},
+        {**version, "answers": [{"key": "0", "predictions": [["Val"]], "then_asked": True}, {"key": "1", "error": "x"}]},
     ):
         with pytest.raises(MasprDriverError):
-            answers(["x", "y"], bad)
+            read_answers(queries, bad)
+
+
+def test_the_follow_up_answers_are_read_in_the_order_the_request_allows() -> None:
+    queries = [MasprQuery("p", 2, ("w1", "w2")), MasprQuery("q", 1, ("v",))]
+    asked = {
+        "version": PROTOCOL_VERSION,
+        "answers": [
+            {"key": "0", "predictions": [["Val"]], "then_asked": True},  # 1 where 2 were expected: both windows asked
+            {"key": "0.0", "predictions": [["Leu"]]},
+            {"key": "0.1", "error": "no alignment to a domain found"},
+            {"key": "1", "predictions": [["Orn"]], "then_asked": False},  # matched: its window is not in the answer
+        ],
+    }
+    assert read_answers(queries, asked) == {
+        "p": [["Val"]], "w1": [["Leu"]], "w2": "no alignment to a domain found", "q": [["Orn"]],
+    }
+    for bad in (
+        # said asked, gave none
+        [{"key": "0", "predictions": [["Val"]], "then_asked": True}, {"key": "1", "predictions": [["Orn"]], "then_asked": False}],
+        # said not asked, gave them
+        [asked["answers"][3] | {"key": "0"}, asked["answers"][1], asked["answers"][2], asked["answers"][3] | {"key": "1"}],
+        # did not say
+        [{"key": "0", "predictions": [["Val"]]}, {"key": "1", "predictions": [["Orn"]], "then_asked": False}],
+        # a follow-up out of order
+        [asked["answers"][0], asked["answers"][2], asked["answers"][1], asked["answers"][3]],
+    ):
+        with pytest.raises(MasprDriverError):
+            read_answers(queries, {"version": PROTOCOL_VERSION, "answers": bad})
 
 
 def test_the_driver_script_calls_upstream_and_returns_its_detail_verbatim(tmp_path: Path) -> None:
@@ -532,7 +570,7 @@ def test_the_driver_script_calls_upstream_and_returns_its_detail_verbatim(tmp_pa
         {"key": "a", "predictions": [["Val", "Leu"]]},
         {"key": "b", "error": "No A-domains found in the input sequence."},
     ]
-    assert answer["device"] == "cpu"
+    assert answer["device"] == "cpu" and answer["version"] == PROTOCOL_VERSION
 
     req, resp = tmp_path / "req.json", tmp_path / "resp.json"
     req.write_text(json.dumps(request), encoding="utf-8")
@@ -546,6 +584,99 @@ def test_the_driver_script_calls_upstream_and_returns_its_detail_verbatim(tmp_pa
     assert not resp.exists()
     assert maspr_driver.main([str(req)], upstream=upstream) == 2
     assert maspr_driver.main([str(tmp_path / "missing.json"), str(resp)], upstream=upstream) == 2
+
+
+def _stand_in_upstream(calls: list[str]) -> SimpleNamespace:
+    """Upstream's route as a stand-in: one ranking per ``A`` of the sequence, a refusal for ``NONE``."""
+
+    class HTTPException(Exception):
+        def __init__(self, detail: str) -> None:
+            super().__init__(detail)
+            self.detail = detail
+
+    def route(request):
+        calls.append(request.sequence)
+        if request.sequence == "NONE":
+            raise HTTPException("No A-domains found in the input sequence.")
+        return SimpleNamespace(predictions=[["Val", "Leu"][: request.k]] * request.sequence.count("A"))
+
+    return SimpleNamespace(
+        predict=route,
+        PredictionRequest=lambda sequence, k: SimpleNamespace(sequence=sequence, k=k),
+        HTTPException=HTTPException,
+        maspr_model=SimpleNamespace(device=SimpleNamespace(type="cpu")),
+    )
+
+
+def test_the_driver_asks_a_follow_up_only_when_the_answer_does_not_match(capsys: pytest.CaptureFixture[str]) -> None:
+    """T194: the whole decision is one comparison, ``expect`` against the number of rankings (a refusal never matches)."""
+    calls: list[str] = []
+    queries = [
+        MasprQuery("AA", 2, ("A",)),         # two rankings, two expected: the follow-up is not asked
+        MasprQuery("A", 2, ("AA", "AAA")),   # one ranking, two expected: both are asked, in order
+        MasprQuery("NONE", 1, ("A",)),       # a refusal: asked
+        MasprQuery("AAAA", 4, ("NONE",)),    # four of four: not asked
+    ]
+    request = {"version": PROTOCOL_VERSION, "queries": query_payload(queries, 2)}
+    answer = maspr_driver.run_batch(request, upstream=_stand_in_upstream(calls))
+    # upstream is called once per distinct sequence: "AA" (follow-up of the second) and "A" (follow-up of the
+    # third) are answered again from what the process already knows
+    assert calls == ["AA", "A", "AAA", "NONE", "AAAA"]
+    assert [(row["key"], row.get("then_asked")) for row in answer["answers"]] == [
+        ("0", False), ("1", True), ("1.0", None), ("1.1", None), ("2", True), ("2.0", None), ("3", False),
+    ]
+    assert read_answers(queries, json.loads(json.dumps(answer))) == {
+        "AA": [["Val", "Leu"]] * 2, "A": [["Val", "Leu"]], "AAA": [["Val", "Leu"]] * 3,
+        "NONE": "No A-domains found in the input sequence.", "AAAA": [["Val", "Leu"]] * 4,
+    }
+    out = capsys.readouterr().out
+    assert "MASPR 1/4 expected 2: 1 follow-up(s) not needed" in out
+    assert "MASPR 2/4 follow-up 1/2 (2 aa): 2 A-domain(s) ranked, answered above" in out
+    assert "MASPR 2/4 follow-up 2/2 (3 aa): 3 A-domain(s) ranked" in out
+    assert "MASPR 3/4 expected 1: asking 1 follow-up(s)" in out
+    assert "MASPR 3/4 follow-up 1/1 (1 aa): 1 A-domain(s) ranked, answered above" in out
+    assert out.strip().splitlines()[-1] == "MASPR: 5 upstream call(s), 2 follow-up(s) not needed"
+
+
+def test_the_driver_asks_each_distinct_sequence_once_and_a_request_of_version_1_still_works() -> None:
+    calls: list[str] = []
+    v1 = {"queries": [{"key": "a", "sequence": "A", "k": 2}, {"key": "b", "sequence": "A", "k": 2},
+                      {"key": "c", "sequence": "A", "k": 1}]}  # no "version", no expect, no then
+    answer = maspr_driver.run_batch(v1, upstream=_stand_in_upstream(calls))
+    assert calls == ["A", "A"]  # the same sequence at the same k once; another k is another question
+    assert answer["answers"] == [
+        {"key": "a", "predictions": [["Val", "Leu"]]},
+        {"key": "b", "predictions": [["Val", "Leu"]]},
+        {"key": "c", "predictions": [["Val"]]},
+    ]
+
+
+def test_the_driver_refuses_a_request_it_cannot_read() -> None:
+    upstream = _stand_in_upstream([])
+    with pytest.raises(ValueError, match="format version 3"):
+        maspr_driver.run_batch({"version": 3, "queries": []}, upstream=upstream)
+    request = {"queries": [{"key": "a", "sequence": "A", "k": 1, "then": [{"key": "a.0", "sequence": "A", "k": 1}]}]}
+    with pytest.raises(ValueError, match="no 'expect'"):
+        maspr_driver.run_batch(request, upstream=upstream)
+
+
+def test_follow_ups_run_in_the_one_driver_process_that_answers_the_sample(
+    fake_clone: SimpleNamespace, probes: SimpleNamespace
+) -> None:
+    """Through the real file, by path, in a subprocess of the test interpreter: one process, the
+    follow-up asked for the mismatch and not for the match."""
+    lines: list[str] = []
+    driver = _driver(fake_clone, threads=2, on_line=lines.append)
+    queries = [MasprQuery("AA", 2, ("A",)), MasprQuery("A", 2, ("AAA",)), MasprQuery("NONE")]
+    answers = driver.ask(queries, k=2)
+    assert driver.runs == 1
+    assert answers == {  # the fake route answers 5 labels sliced at k, one ranking per "A"
+        "AA": [["Val", "Leu"]] * 2, "A": [["Val", "Leu"]], "AAA": [["Val", "Leu"]] * 3,
+        "NONE": "No A-domains found in the input sequence.",
+    }
+    assert any(line.startswith("MASPR 1/3 expected 2: 1 follow-up(s) not needed") for line in lines)
+    assert lines[-1] == "MASPR: 4 upstream call(s), 1 follow-up(s) not needed"
+    assert driver.ask([], k=2) == {} and driver.runs == 1
 
 
 def test_the_retired_startup_timeout_names_what_replaced_it() -> None:
