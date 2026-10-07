@@ -107,7 +107,7 @@ export const HelpPage: React.FC = () => {
           </p>
           <ul className="list-disc pl-5 space-y-1.5 text-slate-600 dark:text-slate-400">
             <li>
-              <strong className="text-slate-900 dark:text-slate-200">Navigation:</strong> Use the zoom buttons (<code className="text-slate-800 dark:text-slate-200 font-mono">+ / -</code>) or the Mini-Map viewport brush to pan smoothly across the cluster.
+              <strong className="text-slate-900 dark:text-slate-200">Navigation:</strong> Use the zoom buttons (<code className="text-slate-800 dark:text-slate-200 font-mono">+ / -</code>) or the Mini-Map viewport brush to pan smoothly across the cluster. From the keyboard, click the track or Tab into it first: while the focus is in the track, <code className="text-slate-800 dark:text-slate-200 font-mono">+</code> / <code className="text-slate-800 dark:text-slate-200 font-mono">-</code> zoom, <code className="text-slate-800 dark:text-slate-200 font-mono">0</code> resets the view and the left / right arrows open the previous / next BGC (on a gene they move along the cluster instead); with the focus anywhere else they do nothing.
             </li>
             <li>
               <strong className="text-slate-900 dark:text-slate-200">Gene Coding Arrows:</strong> Directional arrows represent CDS features colored strictly by functional assignment:
