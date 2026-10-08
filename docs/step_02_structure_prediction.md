@@ -1,6 +1,6 @@
 # Step 2: Chemical Structure Prediction
 
-> **A redesign of the Tractability Gate is decided and not implemented** (2026-10-08): each core enzyme gets a structure route (`A_ASSEMBLE`, `A_PARTIAL`, `B_HOMOLOGY`, `B_CLASS`, `REVIEW`, `SKIP`) from files Step 1 already wrote, and the engines, Steps 3 and 4 and the pages follow it. Everything below describes what the code does today. The design, the cards (T226 to T236) and its impact on the 116 BGCs of the author's host are in [`step_02_structure_routing.md`](step_02_structure_routing.md) and [`step_02_structure_routing_impact.md`](step_02_structure_routing_impact.md).
+> **A redesign of the Tractability Gate is decided, approved and not implemented** (2026-10-08): each core enzyme gets a structure route (`A_ASSEMBLE`, `A_PARTIAL`, `B_HOMOLOGY`, `B_CLASS`, `REVIEW`, `SKIP`) from files Step 1 already wrote, and the engines, Steps 3 and 4 and the pages follow it. Everything below describes what the code does today. The design, the cards (T226 done; T227 to T236 ready) and its impact on the 116 BGCs of the author's host are in [`step_02_structure_routing.md`](step_02_structure_routing.md) and [`step_02_structure_routing_impact.md`](step_02_structure_routing_impact.md); the label mapping and the iterative-NRPS lists the user approved on 2026-10-08 are in [`step_02_structure_routing_mapping.md`](step_02_structure_routing_mapping.md).
 
 ## 1. Overview & Architecture
 

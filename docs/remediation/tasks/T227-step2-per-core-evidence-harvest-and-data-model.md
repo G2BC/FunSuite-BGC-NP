@@ -1,16 +1,20 @@
 # T227 · Step 2 harvests per-core routing evidence from the files Step 1 already wrote, and records it per core
 
-**Status:** todo (blocked until T226 is approved)
+**Status:** todo (ready: T226 is done, approved by the user on 2026-10-08; depends on T226 (done); position 1 of 9 in the merge order)
 
 **Feature:** Structure routing
 
 Structure routing phase 1a · effort M · depends on: T226 · spec: `docs/step_02_structure_routing.md` §4.1, §4.2, §5.1, §7.2
+
+**Order.** The cards of this feature merge in the order T227, T228, T229, T233, T234, T230, T235, T231, T236 (T226 is done; T232 waits for the user's go). This card is position 1 of 9 and depends on T226 (done): start its worktree from `origin/main` with the approval branch `docs-structure-routing-approved` merged (or from `origin/main` once that card is merged).
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, `docs/step_02_structure_routing.md` and the files listed under **Files**.
 
 ## Decided (the user, 2026-10-08)
 
 D1 (phased, backend first; nothing half-wired), **D2** (Step 2 reads files already on disk: the antiSMASH region GenBank `aSModule` / `aSDomain` including the KS subtype and `contig_edge`, the antiSMASH JSON `active_site_finder`, FunBGCeX per-protein `core` and `domain_organization`, f-BGM per-gene labels; **no new Step 1 field**), **D7** (the module count comes from antiSMASH `aSModule` when the region exists, else the FunBGCeX domain order; this card records both counts and whether they agree), **D16** (PKS integrity from `active_site_finder` is recorded; NRPS integrity is `not_assessed`), **D17** (record which predictors called each A domain, confidence as given, `null` allowed).
+
+**Approved on 2026-10-08 (D18, the 29 answers; the list is in card T226) and implemented here:** item 2 (an NRPS call against an NRPS-like call on one gene is settled by the domain order, so the FunBGCeX per-protein `domain_organization` is harvested for every protein, with its order), item 3 (the module counts are kept per protein so that T228 can sum the NRPS proteins of a locus as one group), item 4 (`region_file: null` and `contig_edge: null` when the BGC has no antiSMASH region, which T228 turns into `no_antismash_region`) and item 11 (icsbgc is not read: it is not a routing source).
 
 ## Protocol
 
@@ -47,15 +51,48 @@ Verify:
 python -m pytest -m "not integration" -q tests/test_routing_evidence.py tests/test_step2.py
 python -m pytest -m "not integration" -q && ruff check src workflow tests
 npm --prefix web ci && npm --prefix web test && npm --prefix web run build
-# base against branch, on read-only copies of the real samples (a scratch cwd; the Step 2 interpreter is funsuite-raichu):
-funsuite structure "$COPY/NC_007199.1" --skip-bgc-map --log-dir "$(mktemp -d)"     # COPY = a copy of ~/funsuite-demo/results-full
-jq '[.predictions[] | {bgc_id, cores: [.cores[]? | {locus_tag, module_counts}]}]' "$COPY/NC_007199.1/structures/step2_predictions.json"
-jq -S 'del(.predictions[].cores) | del(.predictions[].a_domains[].predictor_calls)' "$COPY/NC_007199.1/structures/step2_predictions.json"   # equal to the base build's file
+# real data (the harness of the next section defines S, fs and norm): base against branch on the demo
+fs "$S/src-base" structure "$S/base/NC_007199.1" --skip-bgc-map --log-dir "$(mktemp -d)"
+fs "$WT" structure "$S/branch/NC_007199.1" --skip-bgc-map --log-dir "$(mktemp -d)"
+jq '[.predictions[] | {bgc_id, cores: [.cores[]? | {locus_tag, module_counts}]}]' "$S/branch/NC_007199.1/structures/step2_predictions.json"
+diff <(norm "$S/base/NC_007199.1/structures/step2_predictions.json" . "$S/base") \
+     <(norm "$S/branch/NC_007199.1/structures/step2_predictions.json" 'del(.predictions[].cores) | del(.predictions[].a_domains[].predictor_calls)' "$S/branch") && echo identical
 ```
 
 Done when: every prediction record carries `cores` with the module counts of both sources, the three real cases read 3/3, 4/4 and 1/2, the record is otherwise identical to the base build's (the second `jq` equal), an unreadable file is a warning and not a crash, and the frontend tests and build pass.
 
 Commit: `feat(step2): harvest per-core routing evidence from the files Step 1 already wrote`
+
+## Real-data A/B this card must run (approved on 2026-10-08)
+
+The four samples are the 116 BGCs of the author's host: the demo `NC_007199.1` (9) and `NC_007198.1` (1) under `~/funsuite-demo/results-full/`, `Rickiella_edulis` (39) and `GCF_000585535.1` (67) under `results/` of the main checkout. They are read only through copies; the expected figures are those of `docs/step_02_structure_routing_impact.md`.
+
+### The harness
+
+```bash
+# Real-data harness. A scratch directory, read-only copies: never the main checkout, never ~/funsuite-demo itself.
+# Step 2 runs in the funsuite-raichu env (T87). WT = this card's worktree. The base is the tip of the card this one depends on:
+# `git archive HEAD` run in $WT BEFORE the card's commit (HEAD is then the base; use HEAD~1 after the commit).
+WT=/path/to/your/worktree; PY="$HOME/miniforge3/envs/funsuite-raichu/bin/python"
+S=$(mktemp -d) && cd "$S" && mkdir branch base
+for d in branch base; do
+  for s in NC_007199.1 NC_007198.1; do rsync -a "$HOME/funsuite-demo/results-full/$s" "$d/"; done
+  for s in Rickiella_edulis GCF_000585535.1; do rsync -a --exclude cassis --exclude icsbgc "/Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/results/$s" "$d/"; done
+done                                          # cassis/ (14 GB) and icsbgc/ (1.3 GB) are left out; copy them if a run asks for them
+git -C "$WT" archive HEAD --prefix=src-base/ | tar -x -C "$S"
+fs() { PYTHONPATH="$1/src" "$HOME/miniforge3/envs/funsuite-raichu/bin/funsuite" "${@:2}"; }     # fs "$WT" structure ...   |   fs "$S/src-base" structure ...
+norm() { jq -S "del(.created_at) | $2" "$1" | sed "s#$3#<ROOT>#g"; }                          # norm FILE JQ_FILTER ROOT: drops the run time, rewrites the copy's root
+PYTHONPATH="$WT/src" "$PY" -c 'import funsuite_bgc_np; print(funsuite_bgc_np.__file__)'       # must print a path under $WT, else the main checkout's code would run
+```
+
+### What the four samples must show (the approved appendix, `docs/step_02_structure_routing_impact.md`)
+
+Run `fs "$WT" structure "$S/branch/<sample>" --skip-bgc-map --log-dir "$(mktemp -d)"` on each of the four samples, then read `cores` of every prediction:
+
+- **Module counts (antiSMASH `aSModule` / FunBGCeX adjacent `A`,`T`):** demo BGC_007 3 / 3 (`AFUA_6G09610` `C-A-T-E`, `AFUA_6G09660` `A-T-C-A-T-C-T`), BGC_008 4 / 4, `Rickiella_edulis` BGC_027 4 / 4, `GCF_000585535.1` BGC_019 3 / 3, **BGC_052 1 / 2** (the one real disagreement; it ends in `module_count_sources_disagree` in T228).
+- **`contig_edge`:** 61 BGCs have an antiSMASH region, 57 `False` and 4 `True` (`Rickiella_edulis` BGC_003, 018, 026, 032); 55 have none and carry `region_file: null`.
+- **Cores:** 81 of the 116 BGCs have at least one core protein named by a routing tool; the other 35 (24 with no entry, 11 with only an f-BGM `Other`) have none. The two-class protein `A1O5_05364` (`ICS,NRPS-like`) is two nominations of one core; `RICKED_008325` carries the antiSMASH rules `NRP-metallophore` and `NRPS`, `RICKED_008327` only `NRP-metallophore`.
+- **Nothing else changes:** the `diff` of the Verify block is empty on the four samples (`created_at` and the copy's root are normalised away).
 
 ## Outcome
 

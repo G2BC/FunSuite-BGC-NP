@@ -1,16 +1,20 @@
 # T235 · CLI, Snakemake and the web runner carry the structure route: summary, `structure_routes.tsv`, job parameters
 
-**Status:** todo (blocked until T226 is approved)
+**Status:** todo (ready: T226 is done, approved by the user on 2026-10-08; depends on T230; position 7 of 9 in the merge order)
 
 **Feature:** Structure routing
 
 Structure routing phase 2b · effort M · depends on: T230 · spec: `docs/step_02_structure_routing.md` §7.1, §7.6
+
+**Order.** The cards of this feature merge in the order T227, T228, T229, T233, T234, T230, T235, T231, T236 (T226 is done; T232 waits for the user's go). This card is position 7 of 9 and depends on T230: start its worktree from the branch of T230 (or from `origin/main` once that card is merged).
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, `docs/step_02_structure_routing.md` and the files listed under **Files**.
 
 ## Decided (the user, 2026-10-08)
 
 **D1**: phase 2 carries the route into Steps 3 and 4, the exports, and the CLI, Snakemake and the web runner (this card is the second half of it, split from T230 for its file count). The web job takes no threshold (decision 21, T126): the routing's two parameters are constants of `TOOL_DEFAULTS` that the job records as `metadata.parameters`, never retyped.
+
+**Approved on 2026-10-08 (D18, the 29 answers; the list is in card T226) and implemented here:** item 8 (`min_at_modules` = 2 and `assembly_cap` = 8 are `TOOL_DEFAULTS` constants with no CLI option and are recorded in the job's `metadata.parameters`, built from the table and never retyped; the web job takes no threshold) and item 10 (the phase split is confirmed: the route is carried by the CLI, Snakemake and the web runner after the backend cards).
 
 ## Protocol
 
@@ -44,13 +48,47 @@ python -m pytest -m "not integration" -q tests/test_pipeline_runner.py tests/tes
 python -m pytest -m "not integration" -q && ruff check src workflow tests
 uvx snakefmt==2.0.3 --check workflow Snakefile
 snakemake -n --configfile .tests/integration/config/config.yaml        # targets before --configfile
-funsuite structure "$COPY/NC_007199.1" --skip-bgc-map --log-dir "$(mktemp -d)" && column -t -s$'\t' "$COPY/NC_007199.1/structures/structure_routes.tsv" | cut -c1-200
-funsuite view "$RESULTS" --upload-dir "$(mktemp -d)" --host 127.0.0.1 --port 8235 --no-browser    # a web job on the demo FASTA stops after Step 2 here; GET /api/health
+# real data (the harness below): the CLI path, then the web path
+fs "$WT" structure "$S/branch/NC_007199.1" --skip-bgc-map --log-dir "$(mktemp -d)" && column -t -s$'\t' "$S/branch/NC_007199.1/structures/structure_routes.tsv" | cut -c1-200
+fr "$WT" view "$S/branch" --upload-dir "$(mktemp -d)" --host 127.0.0.1 --port 8235 --no-browser &    # a web job on the demo FASTA stops after Step 2 here; GET /api/health; stop it with kill
 ```
 
 Done when: the three execution paths report the same routes for the demo, the TSV is written by each, `snakemake -n` and `snakefmt` pass, the web job's parameters record the routing constants, and the gates pass. A full Snakemake or web run is reported if it was done and named as unverified if it was not.
 
 Commit: `feat(step2): carry the structure route into the CLI summary, structure_routes.tsv, Snakemake and the web runner`
+
+## Real-data A/B this card must run (approved on 2026-10-08)
+
+The four samples are the 116 BGCs of the author's host: the demo `NC_007199.1` (9) and `NC_007198.1` (1) under `~/funsuite-demo/results-full/`, `Rickiella_edulis` (39) and `GCF_000585535.1` (67) under `results/` of the main checkout. They are read only through copies; the expected figures are those of `docs/step_02_structure_routing_impact.md`.
+
+### The harness
+
+```bash
+# Real-data harness. A scratch directory, read-only copies: never the main checkout, never ~/funsuite-demo itself.
+# Step 2 runs in the funsuite-raichu env (T87). WT = this card's worktree. The base is the tip of the card this one depends on:
+# `git archive HEAD` run in $WT BEFORE the card's commit (HEAD is then the base; use HEAD~1 after the commit).
+WT=/path/to/your/worktree; PY="$HOME/miniforge3/envs/funsuite-raichu/bin/python"
+S=$(mktemp -d) && cd "$S" && mkdir branch base
+for d in branch base; do
+  for s in NC_007199.1 NC_007198.1; do rsync -a "$HOME/funsuite-demo/results-full/$s" "$d/"; done
+  for s in Rickiella_edulis GCF_000585535.1; do rsync -a --exclude cassis --exclude icsbgc "/Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/results/$s" "$d/"; done
+done                                          # cassis/ (14 GB) and icsbgc/ (1.3 GB) are left out; copy them if a run asks for them
+git -C "$WT" archive HEAD --prefix=src-base/ | tar -x -C "$S"
+fs() { PYTHONPATH="$1/src" "$HOME/miniforge3/envs/funsuite-raichu/bin/funsuite" "${@:2}"; }     # fs "$WT" structure ...   |   fs "$S/src-base" structure ...
+norm() { jq -S "del(.created_at) | $2" "$1" | sed "s#$3#<ROOT>#g"; }                          # norm FILE JQ_FILTER ROOT: drops the run time, rewrites the copy's root
+PYTHONPATH="$WT/src" "$PY" -c 'import funsuite_bgc_np; print(funsuite_bgc_np.__file__)'       # must print a path under $WT, else the main checkout's code would run
+```
+
+```bash
+# Same harness as above, plus the root env for Steps 3 and 4 (it holds the funsuite package, ClassyFire's RDKit and the web server):
+fr() { PYTHONPATH="$1/src" "$HOME/miniforge3/envs/funsuite-bgc-np/bin/funsuite" "${@:2}"; }    # fr "$WT" classify ...
+export FUNSUITE_ADMET_AI_ENV="$HOME/miniforge3/envs/funsuite-admet-ai"                            # Step 4's ADMET-AI (T86); Step 3 needs the tool envs it runs: pass --skip-* for the rest
+```
+
+### What the data must show (the approved appendix, section 2)
+
+- The three execution paths (CLI, Snakemake, web job) report the same routes for the demo NC_007199.1: 1 `A_ASSEMBLE` (BGC_008), 3 `A_PARTIAL` (BGC_002, 003, 006), 4 `B_CLASS` (BGC_001, 004, 007, 009) and 1 `REVIEW` (BGC_005). `structure_routes.tsv` has one `locus` row per BGC (9 for the demo) and one `core` row per core, with the same routes as the JSON.
+- The web job's `metadata.parameters` carries `step2.routing = {min_at_modules: 2, assembly_cap: 8}` equal to `TOOL_DEFAULTS` (a test keeps them equal). A full Snakemake or web run is reported if it was done and named as unverified if it was not.
 
 ## Outcome
 

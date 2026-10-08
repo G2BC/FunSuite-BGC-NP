@@ -1,16 +1,20 @@
 # T234 · Step 2: where predictors disagree on an assembled core, try the alternative assemblies up to the cap of 8
 
-**Status:** todo (blocked until T226 is approved)
+**Status:** todo (ready: T226 is done, approved by the user on 2026-10-08; depends on T233; position 5 of 9 in the merge order)
 
 **Feature:** Structure routing
 
 Structure routing phase 1e · effort M · depends on: T233 · spec: `docs/step_02_structure_routing.md` §5.1 (G5), §7.2
 
+**Order.** The cards of this feature merge in the order T227, T228, T229, T233, T234, T230, T235, T231, T236 (T226 is done; T232 waits for the user's go). This card is position 5 of 9 and depends on T233: start its worktree from the branch of T233 (or from `origin/main` once that card is merged).
+
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, `docs/step_02_structure_routing.md` and the files listed under **Files**.
 
 ## Decided (the user, 2026-10-08)
 
-**D17**: any predictor's call counts for G5; confidence is stored as the tool gave it (`null` allowed); **where predictors disagree keep the top-k alternatives and the assembly cap of 8**; record which predictors called each domain. The cap and the module minimum are constants of `TOOL_DEFAULTS` and are recorded in the report (open question Q9).
+**D17**: any predictor's call counts for G5; confidence is stored as the tool gave it (`null` allowed); **where predictors disagree keep the top-k alternatives and the assembly cap of 8**; record which predictors called each domain. The cap and the module minimum are constants of `TOOL_DEFAULTS` and are recorded in the report (decided, item 8: no CLI option).
+
+**Approved on 2026-10-08 (D18, the 29 answers; the list is in card T226) and implemented here:** item 8 (`assembly_cap` = 8 is a `TOOL_DEFAULTS["structure_routing"]` constant with no CLI option, recorded in `metadata.parameters`; this card reads the constant T228 created) and item 5 (alternatives are assembled only for a core of an `A_ASSEMBLE` **locus**).
 
 ## Protocol
 
@@ -21,7 +25,7 @@ This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, `docs
 
 ## Why this card exists (state on 2026-10-08, after T225)
 
-Step 2 assembles one structure: the top call of each A domain. The ensemble engine disagrees with itself only on a domain two predictors both call (Stachelhaus-NN fills only what antiSMASH left unassigned), so in a default run there is rarely a second opinion; with MASPR (`--engine maspr` or `--maspr-output`) or an external predictions file there is, and each domain already keeps its five `alternative_substrates`. D17 asks that a core whose predictors disagree is not silently assembled from the first answer: try the alternatives, up to 8 assemblies, and say when more exist. On the 116 BGCs only 1 or 3 cores reach `A_ASSEMBLE` (demo BGC_008, and Rickiella BGC_027 and GCF BGC_019 once the `NRP-metallophore` label is classified), so the card is small in effect and needs MASPR to be exercised for real.
+Step 2 assembles one structure: the top call of each A domain. The ensemble engine disagrees with itself only on a domain two predictors both call (Stachelhaus-NN fills only what antiSMASH left unassigned), so in a default run there is rarely a second opinion; with MASPR (`--engine maspr` or `--maspr-output`) or an external predictions file there is, and each domain already keeps its five `alternative_substrates`. D17 asks that a core whose predictors disagree is not silently assembled from the first answer: try the alternatives, up to 8 assemblies, and say when more exist. On the 116 BGCs only one locus reaches `A_ASSEMBLE` under the approved mapping (demo BGC_008; Rickiella BGC_027 and GCF BGC_019 are `B_HOMOLOGY` by the `NRP-metallophore` label, and demo BGC_007 is a `B_CLASS` locus where no engine runs), so the card is small in effect and needs MASPR to be exercised for real.
 
 ## Task card
 
@@ -43,15 +47,43 @@ Verify:
 python -m pytest -m "not integration" -q tests/test_step2_assembly_alternatives.py tests/test_step2.py
 python -m pytest -m "not integration" -q && ruff check src workflow tests
 npm --prefix web ci && npm --prefix web test
-# live, in funsuite-raichu, on a copy of the demo (BGC_008 has 4 A domains):
-funsuite maspr "$COPY/NC_007199.1" --log-dir "$(mktemp -d)"                       # writes structures/maspr_predictions.json (funsuite-maspr)
-funsuite structure "$COPY/NC_007199.1" --maspr-output "$COPY/NC_007199.1/structures/maspr_predictions.json" --log-dir "$(mktemp -d)"
-jq '.predictions[] | select(.bgc_id|startswith("BGC_008")) | {primary: .predicted_structure_smiles, alternatives: (.structure_alternatives|length), cap: .metadata}' "$COPY/NC_007199.1/structures/step2_predictions.json"
+# live, on the demo copy of the harness below (BGC_008 has 4 A domains; MASPR runs in funsuite-maspr, Step 2 in funsuite-raichu):
+export FUNSUITE_MASPR_ENV="$HOME/miniforge3/envs/funsuite-maspr"
+fs "$WT" maspr "$S/branch/NC_007199.1" --log-dir "$(mktemp -d)"          # writes structures/maspr_predictions.json
+fs "$WT" structure "$S/branch/NC_007199.1" --maspr-output "$S/branch/NC_007199.1/structures/maspr_predictions.json" --skip-bgc-map --log-dir "$(mktemp -d)"
+jq '.predictions[] | select(.bgc_id|startswith("BGC_008")) | {primary: .predicted_structure_smiles, alternatives: (.structure_alternatives|length), flag: .metadata}' "$S/branch/NC_007199.1/structures/step2_predictions.json"
 ```
 
 Done when: a core with disagreeing predictors records its alternatives up to 8 and the flag above it, a core without disagreement is byte-identical to T233's output, the live MASPR run on the demo is reported (or its absence is), and the gates pass.
 
 Commit: `feat(step2): assemble the alternatives of a core whose predictors disagree, up to the cap of 8`
+
+## Real-data A/B this card must run (approved on 2026-10-08)
+
+The four samples are the 116 BGCs of the author's host: the demo `NC_007199.1` (9) and `NC_007198.1` (1) under `~/funsuite-demo/results-full/`, `Rickiella_edulis` (39) and `GCF_000585535.1` (67) under `results/` of the main checkout. They are read only through copies; the expected figures are those of `docs/step_02_structure_routing_impact.md`.
+
+### The harness
+
+```bash
+# Real-data harness. A scratch directory, read-only copies: never the main checkout, never ~/funsuite-demo itself.
+# Step 2 runs in the funsuite-raichu env (T87). WT = this card's worktree. The base is the tip of the card this one depends on:
+# `git archive HEAD` run in $WT BEFORE the card's commit (HEAD is then the base; use HEAD~1 after the commit).
+WT=/path/to/your/worktree; PY="$HOME/miniforge3/envs/funsuite-raichu/bin/python"
+S=$(mktemp -d) && cd "$S" && mkdir branch base
+for d in branch base; do
+  for s in NC_007199.1 NC_007198.1; do rsync -a "$HOME/funsuite-demo/results-full/$s" "$d/"; done
+  for s in Rickiella_edulis GCF_000585535.1; do rsync -a --exclude cassis --exclude icsbgc "/Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/results/$s" "$d/"; done
+done                                          # cassis/ (14 GB) and icsbgc/ (1.3 GB) are left out; copy them if a run asks for them
+git -C "$WT" archive HEAD --prefix=src-base/ | tar -x -C "$S"
+fs() { PYTHONPATH="$1/src" "$HOME/miniforge3/envs/funsuite-raichu/bin/funsuite" "${@:2}"; }     # fs "$WT" structure ...   |   fs "$S/src-base" structure ...
+norm() { jq -S "del(.created_at) | $2" "$1" | sed "s#$3#<ROOT>#g"; }                          # norm FILE JQ_FILTER ROOT: drops the run time, rewrites the copy's root
+PYTHONPATH="$WT/src" "$PY" -c 'import funsuite_bgc_np; print(funsuite_bgc_np.__file__)'       # must print a path under $WT, else the main checkout's code would run
+```
+
+### What the real data can and cannot show
+
+- **Only demo BGC_008 is `A_ASSEMBLE`** in the 116 BGCs (the approved appendix, section 6); demo BGC_007's two NRPS cores are `A_ASSEMBLE` inside a `B_CLASS` locus, where no engine runs, and Rickiella BGC_027 and GCF BGC_019 are `B_HOMOLOGY`. The real-data run therefore has one case, with 4 A domains; alternatives exist only when a second predictor (MASPR, `--maspr-output`) disagrees with antiSMASH on a domain, so the live run needs the MASPR driver (ESM-2 weights are cached on the author's host; run it on the demo only, one process).
+- A core without disagreement must be byte-identical to T233's output: diff the demo's `step2_predictions.json` of the base and the branch with `norm` (as in the card above, filter `del(.predictions[] | .structure_alternatives)`), and say in the report what the MASPR run changed and what it did not. The combinatorial cases (2, 8 and 9 combinations, a fragment alternative, an alternative RAIChU cannot assemble) are covered by the unit tests, and the report says so.
 
 ## Outcome
 

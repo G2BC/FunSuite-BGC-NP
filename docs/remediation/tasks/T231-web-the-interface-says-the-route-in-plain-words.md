@@ -1,16 +1,20 @@
 # T231 · Web: the interface says the structure route in plain words, and the five hard-coded `=== 'Tier A'` comparisons read the route
 
-**Status:** todo (blocked until T226 is approved)
+**Status:** todo (ready: T226 is done, approved by the user on 2026-10-08; depends on T235; position 8 of 9 in the merge order)
 
 **Feature:** Structure routing
 
 Structure routing phase 3a · effort M · depends on: T235 · spec: `docs/step_02_structure_routing.md` §1.4, §3.1, §3.3, §7.3
 
+**Order.** The cards of this feature merge in the order T227, T228, T229, T233, T234, T230, T235, T231, T236 (T226 is done; T232 waits for the user's go). This card is position 8 of 9 and depends on T235: start its worktree from the branch of T235 (or from `origin/main` once that card is merged).
+
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, `docs/step_02_structure_routing.md` and the files listed under **Files**.
 
 ## Decided (the user, 2026-10-08)
 
-**D3**: the interface says plain words (Assembled, Partial, Homology analog, Class only, Needs review, Skipped), **not** "Tier"; `tractability_tier` is a derived alias kept one release (Tier A = assembled or partial; Bypassed = the rest); **fix the stale Help entry "Tractability Tier B & C"** (`HelpPage.tsx:212`). D1: phase 3 is the web UI, a separate card merged separately.
+**D3**: the interface says plain words (Assembled, Partial, Homology analog, Class only, Needs review, Skipped), **not** "Tier"; `tractability_tier` is a derived alias kept until the next minor version (item 9) (Tier A = assembled or partial; Bypassed = the rest); **fix the stale Help entry "Tractability Tier B & C"** (`HelpPage.tsx:212`). D1: phase 3 is the web UI, a separate card merged separately.
+
+**Approved on 2026-10-08 (D18, the 29 answers; the list is in card T226) and implemented here:** item 9 (the alias `tractability_tier` is kept until the next minor version, so the pages read it only for a report without `structure_route`, and the fallback is removed by a later card with the version bump) and item 10 (the phases stay separate cards: this is phase 3a, after the backend and the CLI, Snakemake and web-runner cards).
 
 ## Protocol
 
@@ -41,7 +45,9 @@ Verify:
 
 ```bash
 npm --prefix web ci && npm --prefix web test && npm --prefix web run build
-funsuite view "$RESULTS" --upload-dir "$(mktemp -d)" --host 127.0.0.1 --port 8231 --no-browser   # RESULTS = a copy of the demo results with T233's Step 2 report, plus a copy with the old report
+# data (harnesses below): Step 2 of the merged backend on the copies; $S/base keeps the older reports (the "older report" of the checks)
+for s in NC_007199.1 NC_007198.1 Rickiella_edulis GCF_000585535.1; do fs "$WT" structure "$S/branch/$s" --skip-bgc-map --log-dir "$(mktemp -d)"; done
+fr "$WT" view "$S/branch" --upload-dir "$(mktemp -d)" --host 127.0.0.1 --port 8231 --no-browser &     # stop it with kill; the older reports: the same with "$S/base" on port 8232
 # open #/discovery (the funnel), #/bgcs (the grid), #/bgcs/BGC_008_NC_007199.1 (Assembled), BGC_003 (Partial), BGC_007 (Class only), BGC_005 (Needs review), #/help
 # render at 1280, 390 and 320 px, light and dark, headless Chrome (CDP); text contrast and no sideways scroll measured, not assumed
 ```
@@ -49,6 +55,39 @@ funsuite view "$RESULTS" --upload-dir "$(mktemp -d)" --host 127.0.0.1 --port 823
 Done when: no page compares the alias, the funnel and the grid say the six words, Help has no Tier B or C, an older report still renders with its old words, the frontend tests and build pass and the render check was done (or the report says it was not).
 
 Commit: `feat(web): say the structure route in plain words and read it instead of the Tier A alias`
+
+## Real-data A/B this card must run (approved on 2026-10-08)
+
+The four samples are the 116 BGCs of the author's host: the demo `NC_007199.1` (9) and `NC_007198.1` (1) under `~/funsuite-demo/results-full/`, `Rickiella_edulis` (39) and `GCF_000585535.1` (67) under `results/` of the main checkout. They are read only through copies; the expected figures are those of `docs/step_02_structure_routing_impact.md`.
+
+### The harness
+
+```bash
+# Real-data harness. A scratch directory, read-only copies: never the main checkout, never ~/funsuite-demo itself.
+# Step 2 runs in the funsuite-raichu env (T87). WT = this card's worktree. The base is the tip of the card this one depends on:
+# `git archive HEAD` run in $WT BEFORE the card's commit (HEAD is then the base; use HEAD~1 after the commit).
+WT=/path/to/your/worktree; PY="$HOME/miniforge3/envs/funsuite-raichu/bin/python"
+S=$(mktemp -d) && cd "$S" && mkdir branch base
+for d in branch base; do
+  for s in NC_007199.1 NC_007198.1; do rsync -a "$HOME/funsuite-demo/results-full/$s" "$d/"; done
+  for s in Rickiella_edulis GCF_000585535.1; do rsync -a --exclude cassis --exclude icsbgc "/Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/results/$s" "$d/"; done
+done                                          # cassis/ (14 GB) and icsbgc/ (1.3 GB) are left out; copy them if a run asks for them
+git -C "$WT" archive HEAD --prefix=src-base/ | tar -x -C "$S"
+fs() { PYTHONPATH="$1/src" "$HOME/miniforge3/envs/funsuite-raichu/bin/funsuite" "${@:2}"; }     # fs "$WT" structure ...   |   fs "$S/src-base" structure ...
+norm() { jq -S "del(.created_at) | $2" "$1" | sed "s#$3#<ROOT>#g"; }                          # norm FILE JQ_FILTER ROOT: drops the run time, rewrites the copy's root
+PYTHONPATH="$WT/src" "$PY" -c 'import funsuite_bgc_np; print(funsuite_bgc_np.__file__)'       # must print a path under $WT, else the main checkout's code would run
+```
+
+```bash
+# Same harness as above, plus the root env for Steps 3 and 4 (it holds the funsuite package, ClassyFire's RDKit and the web server):
+fr() { PYTHONPATH="$1/src" "$HOME/miniforge3/envs/funsuite-bgc-np/bin/funsuite" "${@:2}"; }    # fr "$WT" classify ...
+export FUNSUITE_ADMET_AI_ENV="$HOME/miniforge3/envs/funsuite-admet-ai"                            # Step 4's ADMET-AI (T86); Step 3 needs the tool envs it runs: pass --skip-* for the rest
+```
+
+### What the data must show (the approved appendix, section 2)
+
+- The funnel and the grid of the four-sample dataset count the six words: Assembled 1, Partial 20, Homology analog 18, Class only 27, Needs review 10, Skipped 40 (per sample: demo NC_007199.1 1 / 3 / 0 / 4 / 1 / 0). The five comparisons of `tractability_tier` are gone; the same figures come from a report with `route_counts` and from the records when it has none.
+- Demo pages: BGC_008 Assembled, BGC_003 Partial, BGC_007 Class only, BGC_005 Needs review, BGC_001 Class only; demo NC_007198.1 BGC_001 Skipped. An older report (the base build's file) still renders with its old two words and the one-line note that it predates the routing. State plainly what was rendered and what was not.
 
 ## Outcome
 

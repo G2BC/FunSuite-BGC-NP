@@ -1,16 +1,20 @@
 # T232 · LATER: a PARAS/PARASECT wrapper, a local A-domain substrate predictor with its own env
 
-**Status:** todo (later: only after the user's go; blocked until T226 is approved)
+**Status:** todo (later: only after the user's go)
 
 **Feature:** Structure routing
 
 Structure routing, later · effort L · depends on: T233 (and the user's go) · spec: `docs/step_02_structure_routing.md` §4.2, §9.2 (E28)
+
+**Order.** The other cards of this feature merge in the order T227, T228, T229, T233, T234, T230, T235, T231, T236; this one is later and starts only on the user's go, after T233 is merged. T226 is done.
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, `docs/step_02_structure_routing.md` and the files listed under **Files**.
 
 ## Decided (the user, 2026-10-08)
 
 **D13**: PARAS/PARASECT as a **later, separate card only**: a local A-domain predictor (AGPL-3.0 code, CC BY 4.0 models from Zenodo 18682178), in its own env, with a licence record, the scikit-learn 1.8 against Python 3.9 question tested, and `--model_dir` **pre-filled at setup** so nothing downloads at run time. **Not** DeepSeMS (design E25), **not** PRISM 4 (a web application only, E30).
+
+**Approved on 2026-10-08 (D18):** nothing in the 29 answers changes this card; it stays later and opens only on the user's go. Item 10 (the T228 split) and D17 mean a fourth predictor adds calls to `predictor_calls` without a routing change.
 
 ## Protocol
 

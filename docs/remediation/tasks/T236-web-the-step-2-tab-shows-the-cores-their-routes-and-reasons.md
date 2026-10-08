@@ -1,16 +1,20 @@
 # T236 · Web: the Step 2 tab shows the cores, their routes and reasons, the analog hit and antiSMASH's core structure
 
-**Status:** todo (blocked until T226 is approved)
+**Status:** todo (ready: T226 is done, approved by the user on 2026-10-08; depends on T231 and T229; position 9 of 9 in the merge order)
 
 **Feature:** Structure routing
 
 Structure routing phase 3b · effort M · depends on: T231 and T229 · spec: `docs/step_02_structure_routing.md` §3.3, §7.2
+
+**Order.** The cards of this feature merge in the order T227, T228, T229, T233, T234, T230, T235, T231, T236 (T226 is done; T232 waits for the user's go). This card is position 9 of 9 and depends on T231 and T229: start its worktree from the branch of T231 (T229 is earlier in the stack), or from `origin/main` once T231 is merged.
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, `docs/step_02_structure_routing.md` and the files listed under **Files**.
 
 ## Decided (the user, 2026-10-08)
 
 **D1** (phase 3 is the web UI), **D4** (the analog is a name, accession and similarity, never a structure), **D15** (`hint_smiles` is recorded with `collinearity_assumed = true`, never shown as predicted, wildcard fragments flagged), **D16** (`integrity_not_assessed` is a visible route reason), **D3** (plain words, no "Tier").
+
+**Approved on 2026-10-08 (D18, the 29 answers; the list is in card T226) and implemented here:** item 5 (a mixed locus shows its locus route and the route of each core, and says that no structure is predicted for an `A_ASSEMBLE` core of a mixed locus), items 2, 6, 13 and 14 (the reason codes shown verbatim include `tool_disagreement`, `iterative_nrps_signature` with the matched label, accession or FunBGCs id, and the recorded gate codes such as `module_count_sources_disagree` when G3 decided), and item 28 (a fungal RiPP without a precursor ORF reads `REVIEW`).
 
 ## Protocol
 
@@ -41,14 +45,49 @@ Verify:
 
 ```bash
 npm --prefix web ci && npm --prefix web test && npm --prefix web run build
-funsuite view "$RESULTS" --upload-dir "$(mktemp -d)" --host 127.0.0.1 --port 8236 --no-browser   # RESULTS = a copy of the demo with T233 and T229's Step 2 report, plus the Rickiella and GCF copies
-# open #/bgcs/BGC_007_NC_007199.1 (a mixed locus), BGC_009 (needs review, hint), BGC_008 (assembled), and a Rickiella HR-PKS BGC (homology analog)
+# data (harnesses below): Step 2 of the merged backend (T233 and T229) on the copies; $S/base keeps the older reports
+for s in NC_007199.1 NC_007198.1 Rickiella_edulis GCF_000585535.1; do fs "$WT" structure "$S/branch/$s" --skip-bgc-map --log-dir "$(mktemp -d)"; done
+fr "$WT" view "$S/branch" --upload-dir "$(mktemp -d)" --host 127.0.0.1 --port 8236 --no-browser &     # stop it with kill
+# open #/bgcs/BGC_007_NC_007199.1 (a mixed locus: Class only, two A_ASSEMBLE cores), BGC_009 (Class only, mixed: HR-PKS, terpene synthase and an excluded prenyltransferase; a wildcard hint_smiles), BGC_005 (Needs review: a lone prenyltransferase), BGC_008 (Assembled), a Rickiella HR-PKS BGC (Homology analog), Rickiella BGC_027 (Homology analog by the NRP-metallophore label, FunBGCs analog FBGC00372) and GCF BGC_052 (Homology analog by FBGC00374, sources disagree recorded)
 # render at 1280, 390 and 320 px, light and dark, headless Chrome (CDP); measure contrast and sideways scroll; Tab through the tab and count the focus stops
 ```
 
 Done when: each route renders its own words and reasons, the analog hit and the hint are shown as what they are, an older report renders as before, the frontend tests and build pass and the render check was done (or the report says it was not).
 
 Commit: `feat(web): the Step 2 tab shows each core's route and reasons, the analog hit and antiSMASH's core structure`
+
+## Real-data A/B this card must run (approved on 2026-10-08)
+
+The four samples are the 116 BGCs of the author's host: the demo `NC_007199.1` (9) and `NC_007198.1` (1) under `~/funsuite-demo/results-full/`, `Rickiella_edulis` (39) and `GCF_000585535.1` (67) under `results/` of the main checkout. They are read only through copies; the expected figures are those of `docs/step_02_structure_routing_impact.md`.
+
+### The harness
+
+```bash
+# Real-data harness. A scratch directory, read-only copies: never the main checkout, never ~/funsuite-demo itself.
+# Step 2 runs in the funsuite-raichu env (T87). WT = this card's worktree. The base is the tip of the card this one depends on:
+# `git archive HEAD` run in $WT BEFORE the card's commit (HEAD is then the base; use HEAD~1 after the commit).
+WT=/path/to/your/worktree; PY="$HOME/miniforge3/envs/funsuite-raichu/bin/python"
+S=$(mktemp -d) && cd "$S" && mkdir branch base
+for d in branch base; do
+  for s in NC_007199.1 NC_007198.1; do rsync -a "$HOME/funsuite-demo/results-full/$s" "$d/"; done
+  for s in Rickiella_edulis GCF_000585535.1; do rsync -a --exclude cassis --exclude icsbgc "/Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/results/$s" "$d/"; done
+done                                          # cassis/ (14 GB) and icsbgc/ (1.3 GB) are left out; copy them if a run asks for them
+git -C "$WT" archive HEAD --prefix=src-base/ | tar -x -C "$S"
+fs() { PYTHONPATH="$1/src" "$HOME/miniforge3/envs/funsuite-raichu/bin/funsuite" "${@:2}"; }     # fs "$WT" structure ...   |   fs "$S/src-base" structure ...
+norm() { jq -S "del(.created_at) | $2" "$1" | sed "s#$3#<ROOT>#g"; }                          # norm FILE JQ_FILTER ROOT: drops the run time, rewrites the copy's root
+PYTHONPATH="$WT/src" "$PY" -c 'import funsuite_bgc_np; print(funsuite_bgc_np.__file__)'       # must print a path under $WT, else the main checkout's code would run
+```
+
+```bash
+# Same harness as above, plus the root env for Steps 3 and 4 (it holds the funsuite package, ClassyFire's RDKit and the web server):
+fr() { PYTHONPATH="$1/src" "$HOME/miniforge3/envs/funsuite-bgc-np/bin/funsuite" "${@:2}"; }    # fr "$WT" classify ...
+export FUNSUITE_ADMET_AI_ENV="$HOME/miniforge3/envs/funsuite-admet-ai"                            # Step 4's ADMET-AI (T86); Step 3 needs the tool envs it runs: pass --skip-* for the rest
+```
+
+### What the data must show (the approved appendix, sections 6 and 7)
+
+- Per core: demo BGC_007 three cores (two NRPS `A_ASSEMBLE` with 3 / 3 A-T modules, a terpene synthase `B_CLASS`) under a `Class only` locus; BGC_008 two NRPS cores `A_ASSEMBLE`, 4 / 4, `integrity_not_assessed` and `iterative_risk` unknown shown; GCF BGC_052 1 / 2 modules with `module_count_sources_disagree`; GCF BGC_054 `A_PARTIAL` with `tool_disagreement`.
+- 37 BGCs have a `hint_smiles` (12 whole, 25 wildcard) that is never drawn on the structure canvas; 23 BGCs have an analog hit, shown as a name, accession and similarity with no structure. An older report renders its old tab unchanged.
 
 ## Outcome
 
