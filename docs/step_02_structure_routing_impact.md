@@ -360,3 +360,17 @@ Run on 2026-10-08 with `funsuite structure --skip-bgc-map` in `funsuite-raichu` 
 | **All (116)** | **35** | **21** | **22** | **1** | **33** |
 
 The 14 BGCs that left Tier A are those of section 3, none entered, and the routes are unchanged (1 / 20 / 18 / 27 / 10 / 40). Every key of every record that the route does not change (`cores`, `structure_route`, `route_reasons`, `mixed_locus`, `analog_hit`, `hint_smiles`, `consensus_class`) is byte-identical to the T229 build (`jq -S`), and so are the record, the TSV rows and the two SVGs of demo BGC_008. The A domains recorded fall from the domains of the whole BGC to those of the cores the route allows: 11 BGCs change their `a_domains` (demo BGC_007 3 to 0, `Rickiella_edulis` BGC_007, 027, 030 to 0, `GCF_000585535.1` BGC_017, 019, 028, 052 to 0, and 025, 039, 050 from 2 to 1: the A domain of a gene no routing tool named a core is no longer recorded).
+
+## 12. What T234 did to the 116 BGCs (alternatives where the predictors disagree)
+
+Run on 2026-10-08 with `funsuite structure --skip-bgc-map` in `funsuite-raichu` against the T233 build (commit `e29f61b`), on the same read-only copies (card T234, Outcome).
+
+Only demo BGC_008 is `A_ASSEMBLE` (section 6), so it is the only record that can hold a search; the other 115 have `alternatives_search` `null`, and `structure_alternatives` `[]` (the three other samples have no `A_ASSEMBLE` locus at all). In a default run (antiSMASH's consensus and Stachelhaus-NN) the predictors disagree on **one** of BGC_008's four A domains, `AFUA_6G12080_AMP-binding.1` (antiSMASH `4clBza`, which RAIChU has no substrate for and draws as a wildcard atom, against Stachelhaus-NN `Ala`, similarity 0.6): two combinations, two RAIChU assemblies, the cap of 8 is far. The headline stays the flagged fragment; the alternative (`Ala`) is a **whole** cyclic tetrapeptide, recorded and never scored. With MASPR's calls fed to Step 2 (`funsuite maspr`, then `--maspr-output`) the same domain has five options (MASPR `Trp`, antiSMASH `4clBza` with MASPR's `Hyv-d` folded into it, Stachelhaus-NN `Ala`, and MASPR's recorded `Phe` and `Pro`): five combinations, five assemblies; the headline (`Trp`) is whole, and the four alternatives are the fragment, `Ala`, `Phe` and `Pro`. Nothing reaches the cap on this host.
+
+| Sample | `A_ASSEMBLE` loci | With a search that has disagreeing domains | Combinations | RAIChU assemblies (headline included) | Cap exceeded |
+| :-- | --: | --: | --: | --: | --: |
+| demo `NC_007199.1` (9), default | 1 | 1 (BGC_008, 1 domain) | 2 | 2 | 0 |
+| demo `NC_007199.1`, with MASPR's calls | 1 | 1 (BGC_008, 1 domain) | 5 | 5 | 0 |
+| demo `NC_007198.1` (1), `Rickiella_edulis` (39), `GCF_000585535.1` (67) | 0 | 0 | | 0 | 0 |
+
+Every key of every record of the four samples, `fungi_bgc_consolidated_with_structures.json`, the TSV and the SVGs are identical to the T233 build once the new fields are removed (`jq -S`; the product SVG differs only by matplotlib's date and clip ids), in the default run and in the run that feeds MASPR's calls.

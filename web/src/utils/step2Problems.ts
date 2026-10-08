@@ -26,6 +26,7 @@ export const STEP2_STAGE_LABELS: Record<string, string> = {
   'raichu-structure': 'RAIChU structure',
   'raichu-cyclic': 'RAIChU cyclic products',
   'raichu-svg': 'RAIChU diagram',
+  'raichu-alternative': 'RAIChU alternative assembly',
   'ripp-hunter': 'RiPP precursor search',
   'ripp-structure': 'RiPP structure',
   'ripp-svg': 'RiPP diagram',

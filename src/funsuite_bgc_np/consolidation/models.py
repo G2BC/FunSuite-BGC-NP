@@ -565,7 +565,8 @@ class RoutingProvenance(BaseModel):
     (``routing_mapping.ITERATIVE_LIST_SHA256``); ``mapping_source`` names the approved file those tables were
     taken from. ``min_at_modules`` and ``assembly_cap`` are the two constants of
     ``TOOL_DEFAULTS["structure_routing"]`` (no command-line option): gate G1's least number of A-T modules, and the
-    most alternative assemblies T234 tries. ``method`` is ``funsuite-heuristic:structure-routing``.
+    most RAIChU assemblies one BGC may cost where its A-domain predictors disagree, the headline's included (T234,
+    :class:`AlternativesSearch`). ``method`` is ``funsuite-heuristic:structure-routing``.
     """
 
     model_config = ConfigDict(extra="ignore")
@@ -659,6 +660,127 @@ class HintSmiles(BaseModel):
     method: MethodLabel
 
 
+#: ``AlternativesSearch.method``: FunSuite's choice of which substrate combinations to assemble. The SMILES of each
+#: alternative is RAIChU's (``StructureAlternative.method`` is ``upstream:raichu@<version>``).
+ASSEMBLY_ALTERNATIVES_METHOD = heuristic_method("assembly-alternatives")
+
+
+class SubstrateOption(BaseModel):
+    """One substrate an A domain whose predictors disagree may take in an alternative assembly (T234, decision D17).
+
+    ``AlternativesSearch.domains[].options`` lists them in a fixed order: the substrate the **headline structure** uses
+    comes first (option ``0``), then the other predictors' calls in the order of preference the engine applied
+    (``ADomainFeature.predictor_calls``, rank 1 first), then the substrates of the headline tool's recorded top-k
+    (``ADomainFeature.alternative_substrates``). Two substrates that RAIChU is told the same thing for are **one option**
+    (``substrate`` is the first spelling met, the others are in ``also_spelled``): both unmapped spellings
+    (``4clBza`` and ``2clBza``, for which RAIChU has no substrate) are drawn as the same wildcard atom, and two spellings
+    of one amino acid (``Ala`` and ``alanine``) are one amino acid, so assembling them twice would repeat one structure.
+    ``raichu_substrate`` is what RAIChU is told: its own substrate name, or its sentinel (``**Unknown**``) when it has none.
+    ``predictors`` are the ``predictor_calls`` whose substrate belongs to the option; ``[]`` means the option comes from the
+    headline tool's recorded top-k alone, no predictor made it its top call.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    substrate: str
+    raichu_substrate: str
+    also_spelled: list[str] = Field(default_factory=list)
+    predictors: list[PredictorCall] = Field(default_factory=list)
+
+
+class DisagreeingDomain(BaseModel):
+    """An A domain on which two or more predictors gave different substrates, and the options it offers (T234).
+
+    ``options`` has at least two entries (a domain RAIChU would be told the same thing for is not listed); option ``0`` is
+    what the headline structure uses.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    domain_id: str
+    locus_tag: str
+    options: list[SubstrateOption] = Field(min_length=2)
+
+
+class AlternativeChoice(BaseModel):
+    """The substrate one alternative assembly gives one disagreeing domain (T234): ``option`` indexes
+    ``AlternativesSearch.domains[<this domain>].options`` (``0`` = the headline's), the other fields repeat it so that an
+    alternative reads on its own."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    domain_id: str
+    locus_tag: str
+    option: int = Field(ge=0)
+    substrate: str
+    raichu_substrate: str
+    predictors: list[PredictorCall] = Field(default_factory=list)
+
+
+class StructureAlternative(BaseModel):
+    """One alternative assembly of an ``A_ASSEMBLE`` locus whose predictors disagree (``structure_alternatives``, T234).
+
+    The headline structure (``predicted_structure_smiles``) is rank 1 and is not repeated here; the alternatives are ranked
+    from 2 in a deterministic order: the fewest domains changed from the headline first, then by the option index of each
+    disagreeing domain in genomic and protein order. ``choices`` has one entry per disagreeing domain (the headline's
+    option for a domain this alternative leaves alone). ``smiles`` is RAIChU's output for those substrates (cyclic product
+    first, else linear, as the headline); ``None`` with ``error`` when RAIChU could not assemble that combination
+    (recorded as a ``raichu-alternative`` entry of ``step2_warnings``, T115). ``structure_completeness`` is the T113 flag of
+    this SMILES, counted on the structure PIKAChU parses; a fragment is kept and flagged. An alternative is **not the
+    predicted structure**: ``withheld`` states, per consumer, that no scorer or service is run on it (BGC-MAP,
+    NP-Classifier, ClassyFire, the PIKAChU mass, ADMET-AI, Deep-PK), and it draws no SVG.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    rank: int = Field(ge=2)
+    choices: list[AlternativeChoice]
+    smiles: str | None = None
+    cyclic_smiles: list[str] = Field(default_factory=list)
+    structure_completeness: StructureCompleteness | None = None
+    method: MethodLabel | None = None  # upstream:raichu@<version> when RAIChU produced the SMILES
+    error: str | None = None
+    withheld: dict[str, str] = Field(default_factory=dict)
+
+
+class AlternativesSearch(BaseModel):
+    """What Step 2 did about the A domains whose predictors disagree (``alternatives_search``, T234, decision D17).
+
+    ``None`` on a record that has no assembly to vary: every route but ``A_ASSEMBLE``, an assembly skipped (``--skip-raichu``,
+    ``--engine maspr|antismash``) or RAIChU not having assembled the headline, and in a report written before T234. A record
+    where the predictors agree on every A domain has ``domains: []`` and ``combinations: 1``.
+
+    ``combinations`` is the number of distinct substrate combinations the disagreeing domains allow (the product of their
+    option counts, the headline's own included). ``cap`` is ``TOOL_DEFAULTS["structure_routing"]["assembly_cap"]`` (8, no
+    command-line option). Up to the cap every combination is assembled, the headline's being rank 1, so a BGC costs at most
+    ``cap`` RAIChU assemblies; above it **no alternative is assembled**, the headline stands alone and
+    ``combinatorial_cap_exceeded`` is true. ``attempted`` is the number of RAIChU runs made for the alternatives,
+    ``not_tried`` the combinations that were not assembled (``combinations - 1 - attempted``), ``duplicates_dropped`` the
+    attempted ones whose SMILES equals the headline's or an earlier alternative's and so are not listed again.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    cap: int = Field(ge=1)
+    domains: list[DisagreeingDomain] = Field(default_factory=list)
+    combinations: int = Field(ge=1)
+    combinatorial_cap_exceeded: bool
+    attempted: int = Field(ge=0)
+    not_tried: int = Field(ge=0)
+    duplicates_dropped: int = Field(ge=0)
+    method: MethodLabel  # funsuite-heuristic:assembly-alternatives
+
+    @model_validator(mode="after")
+    def _counts_add_up(self) -> AlternativesSearch:
+        if (self.combinations > self.cap) != self.combinatorial_cap_exceeded:
+            raise ValueError("combinatorial_cap_exceeded must say whether combinations exceeds cap")
+        if self.attempted + self.not_tried != self.combinations - 1:
+            raise ValueError("attempted + not_tried must equal combinations - 1 (the headline is the other one)")
+        if self.combinatorial_cap_exceeded and self.attempted:
+            raise ValueError("above the cap no alternative is assembled")
+        return self
+
+
 class TierAStructurePrediction(BaseModel):
     """Tier A (Tractable Assembly Line) chemical structure prediction for a BGC.
 
@@ -690,6 +812,14 @@ class TierAStructurePrediction(BaseModel):
     Similar BGC, no structure) and antiSMASH's own core structure (:class:`HintSmiles`: collinearity assumed, never
     scored). Both are recorded for every route that has one, and neither ever fills ``predicted_structure_smiles`` or
     reaches a scorer. ``[]`` when the BGC has none and in a report written before T229.
+
+    ``structure_alternatives`` and ``alternatives_search`` (T234, decision D17) are what an ``A_ASSEMBLE`` locus records where
+    its predictors **disagree** about a substrate: the other assemblies RAIChU makes from the options each disagreeing A domain
+    offers, up to ``assembly_cap`` assemblies in all (``[]`` when the predictors agree, above the cap, on every other route and
+    in a report written before T234), and the search itself (the disagreeing domains and their options, the number of
+    combinations, whether the cap was exceeded, how many were assembled; ``None`` when there is no assembly to vary). The
+    headline ``predicted_structure_smiles`` is unchanged and is rank 1; an alternative is never scored, classified or
+    sent to a service (:class:`StructureAlternative`).
     """
 
     model_config = ConfigDict(extra="ignore")
@@ -719,6 +849,8 @@ class TierAStructurePrediction(BaseModel):
     analog_hit: list[AnalogHit] = Field(default_factory=list)  # the closest characterised cluster, names only (T229)
     hint_smiles: list[HintSmiles] = Field(default_factory=list)  # antiSMASH's core structure, never used (T229)
     structure_source: Literal["assembled", "none"] | None = None  # where predicted_structure_smiles came from (T233); None = a report written before it
+    structure_alternatives: list[StructureAlternative] = Field(default_factory=list)  # other assemblies where predictors disagree (T234); never scored
+    alternatives_search: AlternativesSearch | None = None  # the disagreeing domains, the combinations and the cap (T234); None = no assembly to vary
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 

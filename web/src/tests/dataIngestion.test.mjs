@@ -1216,6 +1216,107 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.deepStrictEqual(readers, [], 'no web file reads the analog hit or the hint before the card that shows them');
   });
 
+  // T234: the alternative assemblies of an A_ASSEMBLE locus whose predictors disagree (decision D17) are hand-synced across models.py, bgc.ts
+  // and the data dictionary (5 new entities, 2 new fields of the record, 2 report counters). Every Pydantic field is typed and documented, an
+  // older report loads (the record defaults to [] and null), the invariants (rank from 2, at least two options, the counts that add up) are in
+  // the model, the producer reads the cap from TOOL_DEFAULTS (never spells it), no scorer or component reads an alternative, and the word
+  // `raichu-alternative` is a documented stage of step2_warnings.
+  it('should type and document the alternative assemblies of a Step 2 record (T234)', () => {
+    const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+    const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+    const producer = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'step2_structure_predictor.py'), 'utf-8');
+    const search = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'assembly_alternatives.py'), 'utf-8');
+
+    // Each entity: the same fields in models.py and bgc.ts, and each documented. A table row per field where the entity has a section of its own;
+    // the two entities documented in a sentence (a domain and a choice) are named field by field in the section that holds them.
+    const sections = {
+      AlternativesSearch: dictionarySection(dictionary, 'AlternativesSearch'),
+      SubstrateOption: dictionarySection(dictionary, 'SubstrateOption'),
+      DisagreeingDomain: dictionarySection(dictionary, 'DisagreeingDomain'),
+      StructureAlternative: dictionarySection(dictionary, 'StructureAlternative'),
+      AlternativeChoice: dictionarySection(dictionary, 'StructureAlternative'),
+    };
+    for (const entity of Object.keys(sections)) {
+      const fields = pydanticFields(models, entity);
+      assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
+      assert.deepStrictEqual([...tsInterfaceFields(types, entity)].sort(), [...fields].sort(), `bgc.ts ${entity} must declare exactly the models.py fields`);
+      for (const field of fields) {
+        const documented = ['AlternativesSearch', 'SubstrateOption', 'StructureAlternative'].includes(entity)
+          ? sections[entity].includes(`| \`${field}\` |`)
+          : sections[entity].includes(`\`${field}\``);
+        assert.ok(documented, `data dictionary ${entity} must document ${field}`);
+      }
+    }
+    assert.match(sections.AlternativesSearch, /Reading an older report/);
+
+    // The two fields added to the record: typed, optional, documented in its table, defaulting to "none" (an older report loads).
+    for (const field of ['structure_alternatives', 'alternatives_search']) {
+      assert.ok(pydanticFields(models, 'TierAStructurePrediction').includes(field), `models.py TierAStructurePrediction must define ${field}`);
+      assert.ok(tsInterfaceFields(types, 'TierAStructurePrediction').includes(field), `bgc.ts must type ${field}`);
+      assert.ok(dictionarySection(dictionary, 'TierAStructurePrediction').includes(`| \`${field}\` |`), `the dictionary must document ${field}`);
+    }
+    assert.match(models, /structure_alternatives: list\[StructureAlternative\] = Field\(default_factory=list\)/);
+    assert.match(models, /alternatives_search: AlternativesSearch \| None = None/);
+    assert.match(types, /\n {2}structure_alternatives\?: StructureAlternative\[\];/);
+    assert.match(types, /\n {2}alternatives_search\?: AlternativesSearch \| null;/);
+
+    // The invariants the design fixes, in the model and the dictionary: the headline is rank 1 (an alternative ranks from 2), a disagreeing
+    // domain offers at least two options, and the counts add up (the headline is the combination that is neither attempted nor not tried).
+    assert.match(models, /rank: int = Field\(ge=2\)/);
+    assert.match(models, /options: list\[SubstrateOption\] = Field\(min_length=2\)/);
+    assert.match(models, /attempted \+ not_tried must equal combinations - 1/);
+    assert.match(models, /above the cap no alternative is assembled/);
+    assert.ok(sections.StructureAlternative.includes('From 2, contiguous'));
+    assert.ok(sections.AlternativesSearch.includes('`combinations` - 1 - `attempted`'));
+
+    // The provenance: the choice of combinations is FunSuite's heuristic, each SMILES is RAIChU's.
+    assert.ok(models.includes('ASSEMBLY_ALTERNATIVES_METHOD = heuristic_method("assembly-alternatives")'));
+    assert.ok(dictionary.includes('`funsuite-heuristic:assembly-alternatives`') && types.includes('`funsuite-heuristic:assembly-alternatives`'));
+    assert.match(sections.StructureAlternative, /`upstream:raichu@<version>`/);
+
+    // The cap is TOOL_DEFAULTS' (8, no option): the producer reads it through RoutingParameters, and neither module spells it.
+    assert.ok(producer.includes('RoutingParameters.from_defaults().assembly_cap'), 'the search must read the cap from TOOL_DEFAULTS');
+    assert.ok(!/assembly_cap\s*=\s*8\b|\bcap\s*=\s*8\b/.test(producer + search), 'no module may spell the cap');
+    assert.ok(sections.AlternativesSearch.includes('`TOOL_DEFAULTS["structure_routing"]["assembly_cap"]`') && sections.AlternativesSearch.includes('no option'));
+
+    // The producer sets both on the assembled record only (a bypassed or partial record has no assembly to vary), and calls the same RAIChU.
+    assert.strictEqual(producer.match(/\n {12}structure_alternatives=alternatives,\n {12}alternatives_search=search,/g)?.length, 1, 'Step 2 must set both on the assembled record only');
+    assert.ok(producer.includes('forced_domains=[dom.domain_id for'), 'each alternative is one more call of RaichuRunner.predict_structure');
+    assert.ok(!/RaichuRunner\(\)\.predict_structure|class \w*Raichu\w*Alternative/.test(search), 'the choice of combinations is pure: it never calls RAIChU');
+
+    // The consumers an alternative is never offered to are the vocabulary of metadata.withheld, each named in the dictionary and in the code.
+    for (const consumer of ['bgc_map', 'npclassifier', 'classyfire', 'molecular_weight', 'admet_ai', 'deeppk']) {
+      assert.ok(sections.StructureAlternative.includes(`\`${consumer}\``), `the dictionary must name the withheld consumer ${consumer}`);
+    }
+    for (const name of ['BGC_MAP', 'NPCLASSIFIER', 'CLASSYFIRE', 'MOLECULAR_WEIGHT', 'ADMET_AI', 'DEEPPK']) {
+      assert.ok(search.includes(`CONSUMER_${name},`), `ALTERNATIVE_WITHHELD_CONSUMERS must name CONSUMER_${name}`);
+    }
+
+    // The report counts what the search cost, in the free-form metadata the producer writes and the dictionary names; the stage of a failed
+    // alternative is a documented step2_warnings stage.
+    for (const key of ['raichu_alternatives_attempted', 'raichu_alternatives_cap_exceeded']) {
+      assert.ok(producer.includes(`"${key}"`), `Step 2 must write metadata.${key}`);
+      assert.ok(dictionarySection(dictionary, 'Step2StructureReport').includes(`\`${key}\``), `the dictionary must document metadata.${key}`);
+    }
+    assert.ok(producer.includes('step2_warning(\n                        "raichu-alternative"') || /step2_warning\(\s*"raichu-alternative"/.test(producer));
+    assert.ok(dictionarySection(dictionary, 'Step2Warning').includes('`raichu-alternative`'));
+
+    // No component reads an alternative yet: the web may type them, not show them, until the card that does (an alternative is not the
+    // predicted structure, and no running view may present one as it).
+    const readers = [];
+    const walk = (dir) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) walk(full);
+        else if (/\.tsx?$/.test(entry.name) && entry.name !== 'bgc.ts' && /\b(?:structure_alternatives|alternatives_search)\b/.test(fs.readFileSync(full, 'utf-8')))
+          readers.push(path.relative(webDir, full));
+      }
+    };
+    walk(path.join(webDir, 'src'));
+    assert.deepStrictEqual(readers, [], 'no web file reads the alternatives before the card that shows them');
+  });
+
   // T115: the problems Step 2 records live in free-form metadata dictionaries (no Pydantic field), so
   // the three places are checked against the code that writes them: stages, keys and raichu_details keys.
   it('should type and document the Step 2 problems recorded in metadata (T115)', () => {
@@ -1241,6 +1342,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       'antismash-dir',
       'antismash-gbk',
       'antismash-json',
+      'raichu-alternative',
       'raichu-cyclic',
       'raichu-region',
       'raichu-structure',
