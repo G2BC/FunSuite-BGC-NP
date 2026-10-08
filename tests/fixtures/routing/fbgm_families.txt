@@ -1,0 +1,9 @@
+# f-BGM core-enzyme families: the keys of the default of --pred_score_threshold_core_enzyme in f-bgm.py (third_party/fbgm at 1d5430b), plus the 'Other' label for a putative BGC none of them passes (2026-10-08)
+PKS
+NRPS
+TC
+PT
+PKS-NRPS
+TS-chimeric
+PPPS
+Other

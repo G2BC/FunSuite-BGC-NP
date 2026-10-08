@@ -1,0 +1,5107 @@
+[
+ {
+  "case": "demo_BGC_002_ripp_only",
+  "sample": "NC_007199.1",
+  "bgc": "002",
+  "consensus_class": "RiPP",
+  "tractability_tier": "Tier A",
+  "cores": [
+   {
+    "locus_tag": "AFUA_6G00690",
+    "start": 175566,
+    "end": 176207,
+    "strand": 1,
+    "source_labels": [
+     {
+      "tool": "FunBGCeX",
+      "label": "RiPP PP",
+      "original_id": "BGC2"
+     }
+    ],
+    "domain_architecture": [],
+    "modules": [],
+    "module_counts": {
+     "antismash": null,
+     "funbgcex": null,
+     "agree": null
+    },
+    "ks_subtype": null,
+    "has_sat": null,
+    "has_pt": null,
+    "release_domain": null,
+    "integrity": {
+     "flag": "not_assessed",
+     "checks": []
+    },
+    "contig_edge": null,
+    "region_file": null,
+    "method": "funsuite-heuristic:core-evidence"
+   }
+  ],
+  "mibig_top_hit": null,
+  "funbgcs_similar_bgc": null,
+  "class_votes": [],
+  "a_domains": [],
+  "approved": {
+   "structure_route": "A_PARTIAL",
+   "mixed_locus": false,
+   "cores": "RiPP:PART"
+  }
+ },
+ {
+  "case": "demo_BGC_003_nrps_like",
+  "sample": "NC_007199.1",
+  "bgc": "003",
+  "consensus_class": "NRPS",
+  "tractability_tier": "Tier A",
+  "cores": [
+   {
+    "locus_tag": "AFUA_6G03480",
+    "start": 748395,
+    "end": 753511,
+    "strand": 1,
+    "source_labels": [
+     {
+      "tool": "antiSMASH",
+      "label": "NRPS-like",
+      "original_id": "region002"
+     },
+     {
+      "tool": "FunBGCeX",
+      "label": "NRPS-like",
+      "original_id": "BGC3"
+     }
+    ],
+    "domain_architecture": [
+     {
+      "source": "antiSMASH",
+      "name": "AMP-binding",
+      "start": 749157,
+      "end": 750347,
+      "strand": 1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_AFUA_6G03480_AMP-binding.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PP-binding",
+      "start": 750840,
+      "end": 750977,
+      "strand": 1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_AFUA_6G03480_PP-binding.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "TD",
+      "start": 751098,
+      "end": 751826,
+      "strand": 1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_AFUA_6G03480_TD.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "Aminotran_5",
+      "start": 752271,
+      "end": 753463,
+      "strand": 1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_AFUA_6G03480_Aminotran_5.1"
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "A",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "T",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "R",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "P",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     }
+    ],
+    "modules": [
+     {
+      "type": "nrps",
+      "complete": true,
+      "starter": true,
+      "final": true,
+      "iterative": false,
+      "domains": [
+       "AMP-binding",
+       "PP-binding",
+       "TD"
+      ],
+      "locus_tags": [
+       "AFUA_6G03480"
+      ],
+      "start": 749157,
+      "end": 751826,
+      "strand": 1
+     }
+    ],
+    "module_counts": {
+     "antismash": 1,
+     "funbgcex": 1,
+     "agree": true
+    },
+    "ks_subtype": null,
+    "has_sat": false,
+    "has_pt": false,
+    "release_domain": "TD",
+    "integrity": {
+     "flag": "not_assessed",
+     "checks": []
+    },
+    "contig_edge": false,
+    "region_file": "NC_007199.1.region002.gbk",
+    "method": "funsuite-heuristic:core-evidence"
+   }
+  ],
+  "mibig_top_hit": {
+   "accession": "FBGC00189",
+   "description": "fumisoquin C",
+   "similarity": 99.8,
+   "method": "upstream:funbgcex@1.0.1"
+  },
+  "funbgcs_similar_bgc": null,
+  "class_votes": [],
+  "a_domains": [
+   {
+    "domain_id": "nrpspksdomains_AFUA_6G03480_AMP-binding.1",
+    "locus_tag": "AFUA_6G03480",
+    "domain_type": "A",
+    "predicted_substrate": "Pro",
+    "tool": "antiSMASH_NRPSPredictor",
+    "predictor_calls": [
+     {
+      "tool": "antiSMASH_NRPSPredictor",
+      "method": null,
+      "substrate": "Pro",
+      "confidence": 0.6,
+      "rank": 1
+     },
+     {
+      "tool": "Stachelhaus-NN",
+      "method": "funsuite-heuristic:stachelhaus-nn",
+      "substrate": "Phe",
+      "confidence": 0.6,
+      "rank": 2
+     }
+    ]
+   }
+  ],
+  "approved": {
+   "structure_route": "A_PARTIAL",
+   "mixed_locus": false,
+   "cores": "NRPS-like:PART"
+  }
+ },
+ {
+  "case": "demo_BGC_005_lone_pt_ubia",
+  "sample": "NC_007199.1",
+  "bgc": "005",
+  "consensus_class": "Terpene",
+  "tractability_tier": "Bypassed",
+  "cores": [
+   {
+    "locus_tag": "AFUA_6G07240",
+    "start": 1624746,
+    "end": 1625779,
+    "strand": 1,
+    "source_labels": [
+     {
+      "tool": "FunBGCeX",
+      "label": "PT (UbiA)",
+      "original_id": "BGC5"
+     }
+    ],
+    "domain_architecture": [],
+    "modules": [],
+    "module_counts": {
+     "antismash": null,
+     "funbgcex": null,
+     "agree": null
+    },
+    "ks_subtype": null,
+    "has_sat": null,
+    "has_pt": null,
+    "release_domain": null,
+    "integrity": {
+     "flag": "not_assessed",
+     "checks": []
+    },
+    "contig_edge": null,
+    "region_file": null,
+    "method": "funsuite-heuristic:core-evidence"
+   }
+  ],
+  "mibig_top_hit": {
+   "accession": "FBGC00814",
+   "description": "asperpentyn",
+   "similarity": 5.1,
+   "method": "upstream:funbgcex@1.0.1"
+  },
+  "funbgcs_similar_bgc": null,
+  "class_votes": [],
+  "a_domains": [],
+  "approved": {
+   "structure_route": "REVIEW",
+   "mixed_locus": false,
+   "cores": "PT:REV"
+  }
+ },
+ {
+  "case": "demo_BGC_007_nrps_and_terpene",
+  "sample": "NC_007199.1",
+  "bgc": "007",
+  "consensus_class": "NRPS",
+  "tractability_tier": "Tier A",
+  "cores": [
+   {
+    "locus_tag": "AFUA_6G09610",
+    "start": 2339538,
+    "end": 2343356,
+    "strand": -1,
+    "source_labels": [
+     {
+      "tool": "antiSMASH",
+      "label": "NRPS",
+      "original_id": "region004"
+     },
+     {
+      "tool": "FunBGCeX",
+      "label": "NRPS",
+      "original_id": "BGC7"
+     }
+    ],
+    "domain_architecture": [
+     {
+      "source": "antiSMASH",
+      "name": "AMP-binding",
+      "start": 2341487,
+      "end": 2342654,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_AFUA_6G09610_AMP-binding.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PCP",
+      "start": 2340711,
+      "end": 2341072,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_AFUA_6G09610_PCP.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "Epimerization",
+      "start": 2339958,
+      "end": 2340689,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_AFUA_6G09610_Epimerization.1"
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "C",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "A",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "T",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "E",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     }
+    ],
+    "modules": [
+     {
+      "type": "nrps",
+      "complete": true,
+      "starter": true,
+      "final": false,
+      "iterative": false,
+      "domains": [
+       "AMP-binding",
+       "PCP",
+       "Epimerization"
+      ],
+      "locus_tags": [
+       "AFUA_6G09610"
+      ],
+      "start": 2339958,
+      "end": 2342654,
+      "strand": -1
+     }
+    ],
+    "module_counts": {
+     "antismash": 1,
+     "funbgcex": 1,
+     "agree": true
+    },
+    "ks_subtype": null,
+    "has_sat": false,
+    "has_pt": false,
+    "release_domain": null,
+    "integrity": {
+     "flag": "not_assessed",
+     "checks": []
+    },
+    "contig_edge": false,
+    "region_file": "NC_007199.1.region004.gbk",
+    "method": "funsuite-heuristic:core-evidence"
+   },
+   {
+    "locus_tag": "AFUA_6G09660",
+    "start": 2352620,
+    "end": 2359124,
+    "strand": -1,
+    "source_labels": [
+     {
+      "tool": "antiSMASH",
+      "label": "NRPS",
+      "original_id": "region004"
+     },
+     {
+      "tool": "FunBGCeX",
+      "label": "NRPS",
+      "original_id": "BGC8"
+     },
+     {
+      "tool": "f-BGM",
+      "label": "NRPS",
+      "original_id": "BGC_1"
+     }
+    ],
+    "domain_architecture": [
+     {
+      "source": "antiSMASH",
+      "name": "AMP-binding",
+      "start": 2357854,
+      "end": 2359088,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_AFUA_6G09660_AMP-binding.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PP-binding",
+      "start": 2357320,
+      "end": 2357505,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_AFUA_6G09660_PP-binding.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "Condensation",
+      "start": 2356339,
+      "end": 2357196,
+      "strand": -1,
+      "subtype": "Condensation_DCL",
+      "domain_id": "nrpspksdomains_AFUA_6G09660_Condensation_DCL.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "AMP-binding",
+      "start": 2354723,
+      "end": 2355903,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_AFUA_6G09660_AMP-binding.2"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PP-binding",
+      "start": 2354174,
+      "end": 2354380,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_AFUA_6G09660_PP-binding.2"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "Condensation",
+      "start": 2353313,
+      "end": 2354110,
+      "strand": -1,
+      "subtype": "Condensation_LCL",
+      "domain_id": "nrpspksdomains_AFUA_6G09660_Condensation_LCL.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "ACP",
+      "start": 2352629,
+      "end": 2352826,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_AFUA_6G09660_ACP.1"
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "A",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "T",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "C",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "A",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "T",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "C",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "T",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     }
+    ],
+    "modules": [
+     {
+      "type": "nrps",
+      "complete": false,
+      "starter": false,
+      "final": false,
+      "iterative": false,
+      "domains": [
+       "Condensation",
+       "ACP"
+      ],
+      "locus_tags": [
+       "AFUA_6G09660"
+      ],
+      "start": 2352629,
+      "end": 2354110,
+      "strand": -1
+     },
+     {
+      "type": "nrps",
+      "complete": true,
+      "starter": false,
+      "final": false,
+      "iterative": false,
+      "domains": [
+       "Condensation",
+       "AMP-binding",
+       "PP-binding"
+      ],
+      "locus_tags": [
+       "AFUA_6G09660"
+      ],
+      "start": 2354174,
+      "end": 2357196,
+      "strand": -1
+     },
+     {
+      "type": "nrps",
+      "complete": true,
+      "starter": true,
+      "final": false,
+      "iterative": false,
+      "domains": [
+       "AMP-binding",
+       "PP-binding"
+      ],
+      "locus_tags": [
+       "AFUA_6G09660"
+      ],
+      "start": 2357320,
+      "end": 2359088,
+      "strand": -1
+     }
+    ],
+    "module_counts": {
+     "antismash": 2,
+     "funbgcex": 2,
+     "agree": true
+    },
+    "ks_subtype": null,
+    "has_sat": false,
+    "has_pt": false,
+    "release_domain": null,
+    "integrity": {
+     "flag": "not_assessed",
+     "checks": [
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G09660_ACP.1",
+       "domain": "ACP",
+       "findings": [
+        "non-beta-branching ACP",
+        "found active site serine: True"
+       ]
+      }
+     ]
+    },
+    "contig_edge": false,
+    "region_file": "NC_007199.1.region004.gbk",
+    "method": "funsuite-heuristic:core-evidence"
+   },
+   {
+    "locus_tag": "AFUA_6G09770",
+    "start": 2392565,
+    "end": 2395042,
+    "strand": 1,
+    "source_labels": [
+     {
+      "tool": "antiSMASH",
+      "label": "terpene",
+      "original_id": "region004"
+     },
+     {
+      "tool": "FunBGCeX",
+      "label": "chimeric TS",
+      "original_id": "BGC8"
+     }
+    ],
+    "domain_architecture": [],
+    "modules": [],
+    "module_counts": {
+     "antismash": 0,
+     "funbgcex": null,
+     "agree": null
+    },
+    "ks_subtype": null,
+    "has_sat": null,
+    "has_pt": null,
+    "release_domain": null,
+    "integrity": {
+     "flag": "not_assessed",
+     "checks": []
+    },
+    "contig_edge": false,
+    "region_file": "NC_007199.1.region004.gbk",
+    "method": "funsuite-heuristic:core-evidence"
+   }
+  ],
+  "mibig_top_hit": {
+   "accession": "BGC0002162.3",
+   "cluster_label": "c1",
+   "description": "sesterfisherol/sesterfisheric acid/compound 6/compound 7a/compound 5/compound 8",
+   "compound": "sesterfisherol/sesterfisheric acid/compound 6/compound 7a/compound 5/compound 8",
+   "cluster_type": "terpene",
+   "similarity": 100,
+   "hits": 2,
+   "core_gene_hits": 1,
+   "core_bonus": 3,
+   "synteny_score": 2,
+   "blast_score": 2059.0,
+   "score": 8,
+   "synteny_genes": [
+    {
+     "source_locus": "AFUA_6G09760",
+     "target_locus": "NFIA_055490",
+     "identity": 76
+    },
+    {
+     "source_locus": "AFUA_6G09770",
+     "target_locus": "NFIA_055500",
+     "identity": 87
+    }
+   ],
+   "data_version": "4.0",
+   "method": "upstream:antiSMASH@8.0.4"
+  },
+  "funbgcs_similar_bgc": null,
+  "class_votes": [],
+  "a_domains": [
+   {
+    "domain_id": "nrpspksdomains_AFUA_6G09610_AMP-binding.1",
+    "locus_tag": "AFUA_6G09610",
+    "domain_type": "A",
+    "predicted_substrate": "Trp",
+    "tool": "antiSMASH_NRPSPredictor",
+    "predictor_calls": [
+     {
+      "tool": "antiSMASH_NRPSPredictor",
+      "method": null,
+      "substrate": "Trp",
+      "confidence": 1.0,
+      "rank": 1
+     },
+     {
+      "tool": "Stachelhaus-NN",
+      "method": "funsuite-heuristic:stachelhaus-nn",
+      "substrate": "Trp",
+      "confidence": 1.0,
+      "rank": 2
+     }
+    ]
+   },
+   {
+    "domain_id": "nrpspksdomains_AFUA_6G09660_AMP-binding.1",
+    "locus_tag": "AFUA_6G09660",
+    "domain_type": "A",
+    "predicted_substrate": "Phe",
+    "tool": "antiSMASH_NRPSPredictor",
+    "predictor_calls": [
+     {
+      "tool": "antiSMASH_NRPSPredictor",
+      "method": null,
+      "substrate": "Phe",
+      "confidence": 1.0,
+      "rank": 1
+     },
+     {
+      "tool": "Stachelhaus-NN",
+      "method": "funsuite-heuristic:stachelhaus-nn",
+      "substrate": "Phe",
+      "confidence": 1.0,
+      "rank": 2
+     }
+    ]
+   },
+   {
+    "domain_id": "nrpspksdomains_AFUA_6G09660_AMP-binding.2",
+    "locus_tag": "AFUA_6G09660",
+    "domain_type": "A",
+    "predicted_substrate": "Ser",
+    "tool": "antiSMASH_NRPSPredictor",
+    "predictor_calls": [
+     {
+      "tool": "antiSMASH_NRPSPredictor",
+      "method": null,
+      "substrate": "Ser",
+      "confidence": 1.0,
+      "rank": 1
+     },
+     {
+      "tool": "Stachelhaus-NN",
+      "method": "funsuite-heuristic:stachelhaus-nn",
+      "substrate": "Ser",
+      "confidence": 1.0,
+      "rank": 2
+     }
+    ]
+   }
+  ],
+  "approved": {
+   "structure_route": "B_CLASS",
+   "mixed_locus": true,
+   "cores": "NRPS:ASM x2; terpene:CLS"
+  }
+ },
+ {
+  "case": "demo_BGC_008_collinear_nrps",
+  "sample": "NC_007199.1",
+  "bgc": "008",
+  "consensus_class": "NRPS",
+  "tractability_tier": "Tier A",
+  "cores": [
+   {
+    "locus_tag": "AFUA_6G12050",
+    "start": 3013593,
+    "end": 3017507,
+    "strand": 1,
+    "source_labels": [
+     {
+      "tool": "antiSMASH",
+      "label": "NRPS",
+      "original_id": "region005"
+     },
+     {
+      "tool": "FunBGCeX",
+      "label": "NRPS",
+      "original_id": "BGC9"
+     }
+    ],
+    "domain_architecture": [
+     {
+      "source": "antiSMASH",
+      "name": "AMP-binding",
+      "start": 3014355,
+      "end": 3015539,
+      "strand": 1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_AFUA_6G12050_AMP-binding.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PCP",
+      "start": 3015966,
+      "end": 3016172,
+      "strand": 1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_AFUA_6G12050_PCP.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "Condensation",
+      "start": 3016275,
+      "end": 3017099,
+      "strand": 1,
+      "subtype": "Condensation_DCL",
+      "domain_id": "nrpspksdomains_AFUA_6G12050_Condensation_DCL.1"
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "A",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "T",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "CT",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     }
+    ],
+    "modules": [
+     {
+      "type": "nrps",
+      "complete": true,
+      "starter": true,
+      "final": false,
+      "iterative": false,
+      "domains": [
+       "AMP-binding",
+       "PCP"
+      ],
+      "locus_tags": [
+       "AFUA_6G12050"
+      ],
+      "start": 3014355,
+      "end": 3016172,
+      "strand": 1
+     }
+    ],
+    "module_counts": {
+     "antismash": 1,
+     "funbgcex": 1,
+     "agree": true
+    },
+    "ks_subtype": null,
+    "has_sat": false,
+    "has_pt": false,
+    "release_domain": "CT",
+    "integrity": {
+     "flag": "not_assessed",
+     "checks": []
+    },
+    "contig_edge": false,
+    "region_file": "NC_007199.1.region005.gbk",
+    "method": "funsuite-heuristic:core-evidence"
+   },
+   {
+    "locus_tag": "AFUA_6G12080",
+    "start": 3023316,
+    "end": 3035305,
+    "strand": -1,
+    "source_labels": [
+     {
+      "tool": "antiSMASH",
+      "label": "NRPS",
+      "original_id": "region005"
+     },
+     {
+      "tool": "FunBGCeX",
+      "label": "NRPS",
+      "original_id": "BGC9"
+     }
+    ],
+    "domain_architecture": [
+     {
+      "source": "antiSMASH",
+      "name": "AMP-binding",
+      "start": 3033235,
+      "end": 3034416,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PCP",
+      "start": 3032617,
+      "end": 3032814,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_AFUA_6G12080_PCP.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "Condensation",
+      "start": 3031678,
+      "end": 3032493,
+      "strand": -1,
+      "subtype": "Condensation_DCL",
+      "domain_id": "nrpspksdomains_AFUA_6G12080_Condensation_DCL.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "AMP-binding",
+      "start": 3029989,
+      "end": 3031173,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.2"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PCP",
+      "start": 3029401,
+      "end": 3029583,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_AFUA_6G12080_PCP.2"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "Epimerization",
+      "start": 3028462,
+      "end": 3029328,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_AFUA_6G12080_Epimerization.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "Condensation",
+      "start": 3027067,
+      "end": 3027927,
+      "strand": -1,
+      "subtype": "Condensation_DCL",
+      "domain_id": "nrpspksdomains_AFUA_6G12080_Condensation_DCL.2"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "AMP-binding",
+      "start": 3025335,
+      "end": 3026525,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.3"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PCP",
+      "start": 3024705,
+      "end": 3024902,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_AFUA_6G12080_PCP.3"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "Condensation",
+      "start": 3023766,
+      "end": 3024512,
+      "strand": -1,
+      "subtype": "Condensation_DCL",
+      "domain_id": "nrpspksdomains_AFUA_6G12080_Condensation_DCL.3"
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "A",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "T",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "C",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "A",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "T",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "E",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "C",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "A",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "T",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "CT",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     }
+    ],
+    "modules": [
+     {
+      "type": "nrps",
+      "complete": true,
+      "starter": false,
+      "final": false,
+      "iterative": false,
+      "domains": [
+       "Condensation",
+       "AMP-binding",
+       "PCP"
+      ],
+      "locus_tags": [
+       "AFUA_6G12080"
+      ],
+      "start": 3024705,
+      "end": 3027927,
+      "strand": -1
+     },
+     {
+      "type": "nrps",
+      "complete": true,
+      "starter": false,
+      "final": false,
+      "iterative": false,
+      "domains": [
+       "Condensation",
+       "AMP-binding",
+       "PCP",
+       "Epimerization"
+      ],
+      "locus_tags": [
+       "AFUA_6G12080"
+      ],
+      "start": 3028462,
+      "end": 3032493,
+      "strand": -1
+     },
+     {
+      "type": "nrps",
+      "complete": true,
+      "starter": true,
+      "final": false,
+      "iterative": false,
+      "domains": [
+       "AMP-binding",
+       "PCP"
+      ],
+      "locus_tags": [
+       "AFUA_6G12080"
+      ],
+      "start": 3032617,
+      "end": 3034416,
+      "strand": -1
+     }
+    ],
+    "module_counts": {
+     "antismash": 3,
+     "funbgcex": 3,
+     "agree": true
+    },
+    "ks_subtype": null,
+    "has_sat": false,
+    "has_pt": false,
+    "release_domain": "CT",
+    "integrity": {
+     "flag": "not_assessed",
+     "checks": []
+    },
+    "contig_edge": false,
+    "region_file": "NC_007199.1.region005.gbk",
+    "method": "funsuite-heuristic:core-evidence"
+   }
+  ],
+  "mibig_top_hit": {
+   "accession": "BGC0000355.5",
+   "cluster_label": "c1",
+   "description": "fumiquinazoline A/fumiquinazoline C/fumiquinazoline D",
+   "compound": "fumiquinazoline A/fumiquinazoline C/fumiquinazoline D",
+   "cluster_type": "NRPS:Type I",
+   "similarity": 100,
+   "hits": 5,
+   "core_gene_hits": 2,
+   "core_bonus": 3,
+   "synteny_score": 7,
+   "blast_score": 13042.0,
+   "score": 17,
+   "synteny_genes": [
+    {
+     "source_locus": "AFUA_6G12040",
+     "target_locus": "AFUA_6G12040",
+     "identity": 99
+    },
+    {
+     "source_locus": "AFUA_6G12050",
+     "target_locus": "AFUA_6G12050",
+     "identity": 100
+    },
+    {
+     "source_locus": "AFUA_6G12060",
+     "target_locus": "AFUA_6G12060",
+     "identity": 96
+    },
+    {
+     "source_locus": "AFUA_6G12070",
+     "target_locus": "AFUA_6G12070",
+     "identity": 99
+    },
+    {
+     "source_locus": "AFUA_6G12080",
+     "target_locus": "AFUA_6G12080",
+     "identity": 100
+    }
+   ],
+   "data_version": "4.0",
+   "method": "upstream:antiSMASH@8.0.4"
+  },
+  "funbgcs_similar_bgc": null,
+  "class_votes": [],
+  "a_domains": [
+   {
+    "domain_id": "nrpspksdomains_AFUA_6G12050_AMP-binding.1",
+    "locus_tag": "AFUA_6G12050",
+    "domain_type": "A",
+    "predicted_substrate": "Ala",
+    "tool": "antiSMASH_NRPSPredictor",
+    "predictor_calls": [
+     {
+      "tool": "antiSMASH_NRPSPredictor",
+      "method": null,
+      "substrate": "Ala",
+      "confidence": 1.0,
+      "rank": 1
+     },
+     {
+      "tool": "Stachelhaus-NN",
+      "method": "funsuite-heuristic:stachelhaus-nn",
+      "substrate": "Ala",
+      "confidence": 1.0,
+      "rank": 2
+     }
+    ]
+   },
+   {
+    "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.1",
+    "locus_tag": "AFUA_6G12080",
+    "domain_type": "A",
+    "predicted_substrate": "4clBza",
+    "tool": "antiSMASH_NRPSPredictor",
+    "predictor_calls": [
+     {
+      "tool": "antiSMASH_NRPSPredictor",
+      "method": null,
+      "substrate": "4clBza",
+      "confidence": 1.0,
+      "rank": 1
+     },
+     {
+      "tool": "Stachelhaus-NN",
+      "method": "funsuite-heuristic:stachelhaus-nn",
+      "substrate": "Ala",
+      "confidence": 0.6,
+      "rank": 2
+     }
+    ]
+   },
+   {
+    "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.2",
+    "locus_tag": "AFUA_6G12080",
+    "domain_type": "A",
+    "predicted_substrate": "Trp",
+    "tool": "antiSMASH_NRPSPredictor",
+    "predictor_calls": [
+     {
+      "tool": "antiSMASH_NRPSPredictor",
+      "method": null,
+      "substrate": "Trp",
+      "confidence": 1.0,
+      "rank": 1
+     },
+     {
+      "tool": "Stachelhaus-NN",
+      "method": "funsuite-heuristic:stachelhaus-nn",
+      "substrate": "Trp",
+      "confidence": 1.0,
+      "rank": 2
+     }
+    ]
+   },
+   {
+    "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.3",
+    "locus_tag": "AFUA_6G12080",
+    "domain_type": "A",
+    "predicted_substrate": "Ala",
+    "tool": "antiSMASH_NRPSPredictor",
+    "predictor_calls": [
+     {
+      "tool": "antiSMASH_NRPSPredictor",
+      "method": null,
+      "substrate": "Ala",
+      "confidence": 1.0,
+      "rank": 1
+     },
+     {
+      "tool": "Stachelhaus-NN",
+      "method": "funsuite-heuristic:stachelhaus-nn",
+      "substrate": "Ala",
+      "confidence": 1.0,
+      "rank": 2
+     }
+    ]
+   }
+  ],
+  "approved": {
+   "structure_route": "A_ASSEMBLE",
+   "mixed_locus": false,
+   "cores": "NRPS:ASM x2"
+  }
+ },
+ {
+  "case": "demo_BGC_009_hrpks_terpene_pt",
+  "sample": "NC_007199.1",
+  "bgc": "009",
+  "consensus_class": "PKS",
+  "tractability_tier": "Bypassed",
+  "cores": [
+   {
+    "locus_tag": "AFUA_6G13930",
+    "start": 3551104,
+    "end": 3558495,
+    "strand": -1,
+    "source_labels": [
+     {
+      "tool": "antiSMASH",
+      "label": "T1PKS",
+      "original_id": "region006"
+     },
+     {
+      "tool": "FunBGCeX",
+      "label": "HR-PKS",
+      "original_id": "BGC10"
+     },
+     {
+      "tool": "f-BGM",
+      "label": "PKS",
+      "original_id": "BGC_3"
+     }
+    ],
+    "domain_architecture": [
+     {
+      "source": "antiSMASH",
+      "name": "PKS_KS",
+      "start": 3557173,
+      "end": 3558477,
+      "strand": -1,
+      "subtype": "Iterative-KS",
+      "domain_id": "nrpspksdomains_AFUA_6G13930_PKS_KS.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PKS_AT",
+      "start": 3555922,
+      "end": 3556854,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_AFUA_6G13930_PKS_AT.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PKS_DH",
+      "start": 3555175,
+      "end": 3555687,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_AFUA_6G13930_PKS_DH.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PKS_KR",
+      "start": 3551701,
+      "end": 3552276,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_AFUA_6G13930_PKS_KR.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PKS_PP",
+      "start": 3551152,
+      "end": 3551403,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_AFUA_6G13930_PKS_PP.1"
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "KS",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "AT",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "DH",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "MT",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "KR",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "ACP",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     }
+    ],
+    "modules": [
+     {
+      "type": "pks",
+      "complete": true,
+      "starter": false,
+      "final": false,
+      "iterative": true,
+      "domains": [
+       "PKS_KS",
+       "PKS_AT",
+       "PKS_DH",
+       "PKS_KR",
+       "PKS_PP"
+      ],
+      "locus_tags": [
+       "AFUA_6G13930"
+      ],
+      "start": 3551152,
+      "end": 3558477,
+      "strand": -1
+     }
+    ],
+    "module_counts": {
+     "antismash": 0,
+     "funbgcex": 0,
+     "agree": true
+    },
+    "ks_subtype": "Iterative-KS",
+    "has_sat": false,
+    "has_pt": false,
+    "release_domain": null,
+    "integrity": {
+     "flag": "failed",
+     "checks": [
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G13930_PKS_KS.1",
+       "domain": "PKS_KS",
+       "findings": [
+        "found active site cysteine: True, scaffold matched GSSS: True",
+        "found active site histidines: True"
+       ]
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G13930_PKS_AT.1",
+       "domain": "PKS_AT",
+       "findings": [
+        "found active site serine: True, scaffold matched GHGE: True",
+        "Neither malonyl-CoA or methylmalonyl-CoA specific"
+       ]
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G13930_PKS_DH.1",
+       "domain": "PKS_DH",
+       "findings": [
+        "catalytic triad H,G,P found: False"
+       ]
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G13930_PKS_KR.1",
+       "domain": "PKS_KR",
+       "findings": [
+        "catalytic triad S,Y,N inconclusive",
+        "KR domain putatively catalyzing D-configuration product formation"
+       ]
+      }
+     ]
+    },
+    "contig_edge": false,
+    "region_file": "NC_007199.1.region006.gbk",
+    "method": "funsuite-heuristic:core-evidence"
+   },
+   {
+    "locus_tag": "AFUA_6G13950",
+    "start": 3563964,
+    "end": 3564751,
+    "strand": 1,
+    "source_labels": [
+     {
+      "tool": "antiSMASH",
+      "label": "terpene",
+      "original_id": "region006"
+     },
+     {
+      "tool": "FunBGCeX",
+      "label": "TC (Pyr4)",
+      "original_id": "BGC10"
+     },
+     {
+      "tool": "f-BGM",
+      "label": "TC",
+      "original_id": "BGC_3"
+     }
+    ],
+    "domain_architecture": [],
+    "modules": [],
+    "module_counts": {
+     "antismash": 0,
+     "funbgcex": null,
+     "agree": null
+    },
+    "ks_subtype": null,
+    "has_sat": null,
+    "has_pt": null,
+    "release_domain": null,
+    "integrity": {
+     "flag": "not_assessed",
+     "checks": []
+    },
+    "contig_edge": false,
+    "region_file": "NC_007199.1.region006.gbk",
+    "method": "funsuite-heuristic:core-evidence"
+   },
+   {
+    "locus_tag": "AFUA_6G13980",
+    "start": 3567107,
+    "end": 3568190,
+    "strand": 1,
+    "source_labels": [
+     {
+      "tool": "FunBGCeX",
+      "label": "PT (UbiA)",
+      "original_id": "BGC10"
+     }
+    ],
+    "domain_architecture": [],
+    "modules": [],
+    "module_counts": {
+     "antismash": 0,
+     "funbgcex": null,
+     "agree": null
+    },
+    "ks_subtype": null,
+    "has_sat": null,
+    "has_pt": null,
+    "release_domain": null,
+    "integrity": {
+     "flag": "not_assessed",
+     "checks": []
+    },
+    "contig_edge": false,
+    "region_file": "NC_007199.1.region006.gbk",
+    "method": "funsuite-heuristic:core-evidence"
+   }
+  ],
+  "mibig_top_hit": {
+   "accession": "BGC0000129.3",
+   "cluster_label": "c1",
+   "description": "pyripyropene A",
+   "compound": "pyripyropene A",
+   "cluster_type": "PKS",
+   "similarity": 100,
+   "hits": 9,
+   "core_gene_hits": 2,
+   "core_bonus": 3,
+   "synteny_score": 12,
+   "blast_score": 12047.0,
+   "score": 26,
+   "synteny_genes": [
+    {
+     "source_locus": "AFUA_6G13920",
+     "target_locus": "AFUA_6G13920",
+     "identity": 100
+    },
+    {
+     "source_locus": "AFUA_6G13930",
+     "target_locus": "AFUA_6G13930",
+     "identity": 100
+    },
+    {
+     "source_locus": "AFUA_6G13940",
+     "target_locus": "AFUA_6G13940",
+     "identity": 99
+    },
+    {
+     "source_locus": "AFUA_6G13945",
+     "target_locus": "AFUA_6G13945",
+     "identity": 100
+    },
+    {
+     "source_locus": "AFUA_6G13950",
+     "target_locus": "AFUA_6G13950",
+     "identity": 100
+    },
+    {
+     "source_locus": "AFUA_6G13970",
+     "target_locus": "AFUA_6G13970",
+     "identity": 100
+    },
+    {
+     "source_locus": "AFUA_6G13980",
+     "target_locus": "AFUA_6G13980",
+     "identity": 100
+    },
+    {
+     "source_locus": "AFUA_6G13990",
+     "target_locus": "AFUA_6G13990",
+     "identity": 100
+    },
+    {
+     "source_locus": "AFUA_6G14000",
+     "target_locus": "AFUA_6G14000",
+     "identity": 100
+    }
+   ],
+   "data_version": "4.0",
+   "method": "upstream:antiSMASH@8.0.4"
+  },
+  "funbgcs_similar_bgc": null,
+  "class_votes": [],
+  "a_domains": [],
+  "approved": {
+   "structure_route": "B_CLASS",
+   "mixed_locus": true,
+   "cores": "HR-PKS:HOM; terpene:CLS; PT:excl"
+  }
+ },
+ {
+  "case": "demo2_BGC_001_icsbgc_only",
+  "sample": "NC_007198.1",
+  "bgc": "001",
+  "consensus_class": "Isocyanide",
+  "tractability_tier": "Bypassed",
+  "cores": [],
+  "mibig_top_hit": null,
+  "funbgcs_similar_bgc": null,
+  "class_votes": [],
+  "a_domains": [],
+  "approved": {
+   "structure_route": "SKIP",
+   "mixed_locus": false,
+   "cores": "none"
+  }
+ },
+ {
+  "case": "rick_BGC_003_hrpks_pkslike",
+  "sample": "Rickiella_edulis",
+  "bgc": "003",
+  "consensus_class": "PKS",
+  "tractability_tier": "Bypassed",
+  "cores": [
+   {
+    "locus_tag": "RICKED_000309",
+    "start": 16437,
+    "end": 19192,
+    "strand": 1,
+    "source_labels": [
+     {
+      "tool": "antiSMASH",
+      "label": "T1PKS",
+      "original_id": "region001"
+     },
+     {
+      "tool": "FunBGCeX",
+      "label": "PKS-like",
+      "original_id": "BGC3"
+     }
+    ],
+    "domain_architecture": [
+     {
+      "source": "antiSMASH",
+      "name": "PKS_KS",
+      "start": 16446,
+      "end": 17872,
+      "strand": 1,
+      "subtype": "Iterative-KS",
+      "domain_id": "nrpspksdomains_RICKED_000309_PKS_KS.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PKS_AT",
+      "start": 18191,
+      "end": 19092,
+      "strand": 1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_RICKED_000309_PKS_AT.1"
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "KS",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "AT",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     }
+    ],
+    "modules": [
+     {
+      "type": "pks",
+      "complete": true,
+      "starter": false,
+      "final": false,
+      "iterative": true,
+      "domains": [
+       "PKS_KS",
+       "PKS_AT",
+       "PKS_PP"
+      ],
+      "locus_tags": [
+       "RICKED_000309",
+       "RICKED_000310"
+      ],
+      "start": 16446,
+      "end": 24150,
+      "strand": 1
+     }
+    ],
+    "module_counts": {
+     "antismash": 0,
+     "funbgcex": 0,
+     "agree": true
+    },
+    "ks_subtype": "Iterative-KS",
+    "has_sat": false,
+    "has_pt": false,
+    "release_domain": null,
+    "integrity": {
+     "flag": "failed",
+     "checks": [
+      {
+       "domain_id": "nrpspksdomains_RICKED_000309_PKS_KS.1",
+       "domain": "PKS_KS",
+       "findings": [
+        "found active site cysteine: True, scaffold matched GSSS: False",
+        "found active site histidines: True"
+       ]
+      }
+     ]
+    },
+    "contig_edge": true,
+    "region_file": "RICKED_scaf_2.region001.gbk",
+    "method": "funsuite-heuristic:core-evidence"
+   },
+   {
+    "locus_tag": "RICKED_000312",
+    "start": 29911,
+    "end": 38229,
+    "strand": -1,
+    "source_labels": [
+     {
+      "tool": "antiSMASH",
+      "label": "T1PKS",
+      "original_id": "region001"
+     },
+     {
+      "tool": "FunBGCeX",
+      "label": "HR-PKS",
+      "original_id": "BGC3"
+     }
+    ],
+    "domain_architecture": [
+     {
+      "source": "antiSMASH",
+      "name": "PKS_KS",
+      "start": 36571,
+      "end": 38205,
+      "strand": -1,
+      "subtype": "Iterative-KS",
+      "domain_id": "nrpspksdomains_RICKED_000312_PKS_KS.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PKS_AT",
+      "start": 35181,
+      "end": 36165,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_RICKED_000312_PKS_AT.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PKS_DH",
+      "start": 34326,
+      "end": 34964,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_RICKED_000312_PKS_DH.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PKS_ER",
+      "start": 31223,
+      "end": 32312,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_RICKED_000312_PKS_ER.1"
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "KS",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "AT",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "DH",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "ER",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "KR",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "ACP",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     }
+    ],
+    "modules": [
+     {
+      "type": "pks",
+      "complete": false,
+      "starter": false,
+      "final": false,
+      "iterative": true,
+      "domains": [
+       "PKS_KS",
+       "PKS_AT",
+       "PKS_DH",
+       "PKS_ER"
+      ],
+      "locus_tags": [
+       "RICKED_000312"
+      ],
+      "start": 31223,
+      "end": 38205,
+      "strand": -1
+     }
+    ],
+    "module_counts": {
+     "antismash": 0,
+     "funbgcex": 0,
+     "agree": true
+    },
+    "ks_subtype": "Iterative-KS",
+    "has_sat": false,
+    "has_pt": false,
+    "release_domain": null,
+    "integrity": {
+     "flag": "passed",
+     "checks": [
+      {
+       "domain_id": "nrpspksdomains_RICKED_000312_PKS_KS.1",
+       "domain": "PKS_KS",
+       "findings": [
+        "found active site cysteine: True, scaffold matched GSSS: True",
+        "found active site histidines: True"
+       ]
+      },
+      {
+       "domain_id": "nrpspksdomains_RICKED_000312_PKS_AT.1",
+       "domain": "PKS_AT",
+       "findings": [
+        "found active site serine: True, scaffold matched GHGE: True",
+        "Neither malonyl-CoA or methylmalonyl-CoA specific"
+       ]
+      },
+      {
+       "domain_id": "nrpspksdomains_RICKED_000312_PKS_DH.1",
+       "domain": "PKS_DH",
+       "findings": [
+        "catalytic triad H,G,P inconclusive"
+       ]
+      },
+      {
+       "domain_id": "nrpspksdomains_RICKED_000312_PKS_ER.1",
+       "domain": "PKS_ER",
+       "findings": [
+        "ER domain putatively catalyzing 2R-configuration product formation"
+       ]
+      }
+     ]
+    },
+    "contig_edge": true,
+    "region_file": "RICKED_scaf_2.region001.gbk",
+    "method": "funsuite-heuristic:core-evidence"
+   }
+  ],
+  "mibig_top_hit": {
+   "accession": "FBGC00191",
+   "description": "flavoglaucin",
+   "similarity": 5.0,
+   "method": "upstream:funbgcex@1.0.1"
+  },
+  "funbgcs_similar_bgc": null,
+  "class_votes": [],
+  "a_domains": [],
+  "approved": {
+   "structure_route": "B_HOMOLOGY",
+   "mixed_locus": false,
+   "cores": "T1PKS:HOM; HR-PKS:HOM"
+  }
+ },
+ {
+  "case": "rick_BGC_006_nrpks_terpene",
+  "sample": "Rickiella_edulis",
+  "bgc": "006",
+  "consensus_class": "PKS",
+  "tractability_tier": "Bypassed",
+  "cores": [
+   {
+    "locus_tag": "RICKED_000714",
+    "start": 435725,
+    "end": 438771,
+    "strand": 1,
+    "source_labels": [
+     {
+      "tool": "antiSMASH",
+      "label": "terpene",
+      "original_id": "region001"
+     },
+     {
+      "tool": "FunBGCeX",
+      "label": "TC (PbcA)",
+      "original_id": "BGC4"
+     }
+    ],
+    "domain_architecture": [],
+    "modules": [],
+    "module_counts": {
+     "antismash": 0,
+     "funbgcex": null,
+     "agree": null
+    },
+    "ks_subtype": null,
+    "has_sat": null,
+    "has_pt": null,
+    "release_domain": null,
+    "integrity": {
+     "flag": "not_assessed",
+     "checks": []
+    },
+    "contig_edge": false,
+    "region_file": "RICKED_scaf_3.region001.gbk",
+    "method": "funsuite-heuristic:core-evidence"
+   },
+   {
+    "locus_tag": "RICKED_000722",
+    "start": 460792,
+    "end": 467315,
+    "strand": -1,
+    "source_labels": [
+     {
+      "tool": "antiSMASH",
+      "label": "T1PKS",
+      "original_id": "region001"
+     },
+     {
+      "tool": "FunBGCeX",
+      "label": "NR-PKS",
+      "original_id": "BGC4"
+     }
+    ],
+    "domain_architecture": [
+     {
+      "source": "antiSMASH",
+      "name": "SAT",
+      "start": 466474,
+      "end": 467279,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_RICKED_000722_SAT.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PKS_KS",
+      "start": 464707,
+      "end": 466098,
+      "strand": -1,
+      "subtype": "Iterative-KS",
+      "domain_id": "nrpspksdomains_RICKED_000722_PKS_KS.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PKS_AT",
+      "start": 463537,
+      "end": 464415,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_RICKED_000722_PKS_AT.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PT",
+      "start": 462340,
+      "end": 463281,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_RICKED_000722_PT.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PP-binding",
+      "start": 461998,
+      "end": 462195,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_RICKED_000722_PP-binding.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PP-binding",
+      "start": 461662,
+      "end": 461856,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_RICKED_000722_PP-binding.2"
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "SAT",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "KS",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "AT",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "PT",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "ACP",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "ACP",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "TE",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     }
+    ],
+    "modules": [
+     {
+      "type": "pks",
+      "complete": true,
+      "starter": false,
+      "final": false,
+      "iterative": true,
+      "domains": [
+       "PKS_KS",
+       "PKS_AT",
+       "PT",
+       "PP-binding"
+      ],
+      "locus_tags": [
+       "RICKED_000722"
+      ],
+      "start": 461998,
+      "end": 466098,
+      "strand": -1
+     }
+    ],
+    "module_counts": {
+     "antismash": 0,
+     "funbgcex": 0,
+     "agree": true
+    },
+    "ks_subtype": "Iterative-KS",
+    "has_sat": true,
+    "has_pt": true,
+    "release_domain": "TE",
+    "integrity": {
+     "flag": "passed",
+     "checks": [
+      {
+       "domain_id": "nrpspksdomains_RICKED_000722_PKS_KS.1",
+       "domain": "PKS_KS",
+       "findings": [
+        "found active site cysteine: True, scaffold matched GSSS: True",
+        "found active site histidines: True"
+       ]
+      },
+      {
+       "domain_id": "nrpspksdomains_RICKED_000722_PKS_AT.1",
+       "domain": "PKS_AT",
+       "findings": [
+        "found active site serine: True, scaffold matched GHGE: True",
+        "(Methyl)Malonyl-CoA specificity inconclusive"
+       ]
+      }
+     ]
+    },
+    "contig_edge": false,
+    "region_file": "RICKED_scaf_3.region001.gbk",
+    "method": "funsuite-heuristic:core-evidence"
+   }
+  ],
+  "mibig_top_hit": null,
+  "funbgcs_similar_bgc": null,
+  "class_votes": [],
+  "a_domains": [],
+  "approved": {
+   "structure_route": "B_CLASS",
+   "mixed_locus": true,
+   "cores": "terpene:CLS; NR-PKS:HOM"
+  }
+ },
+ {
+  "case": "rick_BGC_007_fused_pks_nrps",
+  "sample": "Rickiella_edulis",
+  "bgc": "007",
+  "consensus_class": "Hybrid PKS-NRPS",
+  "tractability_tier": "Tier A",
+  "cores": [
+   {
+    "locus_tag": "RICKED_000925",
+    "start": 320622,
+    "end": 332204,
+    "strand": -1,
+    "source_labels": [
+     {
+      "tool": "antiSMASH",
+      "label": "NRPS",
+      "original_id": "region001"
+     },
+     {
+      "tool": "antiSMASH",
+      "label": "T1PKS",
+      "original_id": "region001"
+     },
+     {
+      "tool": "FunBGCeX",
+      "label": "PKS-NRPS",
+      "original_id": "BGC5"
+     }
+    ],
+    "domain_architecture": [
+     {
+      "source": "antiSMASH",
+      "name": "PKS_KS",
+      "start": 330744,
+      "end": 332162,
+      "strand": -1,
+      "subtype": "Iterative-KS",
+      "domain_id": "nrpspksdomains_RICKED_000925_PKS_KS.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PKS_AT",
+      "start": 329401,
+      "end": 330425,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_RICKED_000925_PKS_AT.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PKS_DH",
+      "start": 328738,
+      "end": 329163,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_RICKED_000925_PKS_DH.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PKS_KR",
+      "start": 325981,
+      "end": 326514,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_RICKED_000925_PKS_KR.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PKS_PP",
+      "start": 325313,
+      "end": 325606,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_RICKED_000925_PKS_PP.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "Condensation",
+      "start": 324362,
+      "end": 325258,
+      "strand": -1,
+      "subtype": "Condensation_LCL",
+      "domain_id": "nrpspksdomains_RICKED_000925_Condensation_LCL.1 "
+     },
+     {
+      "source": "antiSMASH",
+      "name": "AMP-binding",
+      "start": 322488,
+      "end": 323851,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_RICKED_000925_AMP-binding.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PCP",
+      "start": 321906,
+      "end": 322103,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_RICKED_000925_PCP.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "TD",
+      "start": 320994,
+      "end": 321752,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_RICKED_000925_TD.1"
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "KS",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "AT",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "DH",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "KR",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "ACP",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "C",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "A",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "T",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "R/DKC",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     }
+    ],
+    "modules": [
+     {
+      "type": "nrps",
+      "complete": true,
+      "starter": false,
+      "final": true,
+      "iterative": false,
+      "domains": [
+       "Condensation_LCL",
+       "AMP-binding",
+       "PCP",
+       "TD"
+      ],
+      "locus_tags": [
+       "RICKED_000925"
+      ],
+      "start": 320994,
+      "end": 325258,
+      "strand": -1
+     },
+     {
+      "type": "pks",
+      "complete": true,
+      "starter": false,
+      "final": false,
+      "iterative": true,
+      "domains": [
+       "PKS_KS",
+       "PKS_AT",
+       "PKS_DH",
+       "PKS_KR",
+       "PKS_PP"
+      ],
+      "locus_tags": [
+       "RICKED_000925"
+      ],
+      "start": 325313,
+      "end": 332162,
+      "strand": -1
+     }
+    ],
+    "module_counts": {
+     "antismash": 1,
+     "funbgcex": 1,
+     "agree": true
+    },
+    "ks_subtype": "Iterative-KS",
+    "has_sat": false,
+    "has_pt": false,
+    "release_domain": "TD",
+    "integrity": {
+     "flag": "failed",
+     "checks": [
+      {
+       "domain_id": "nrpspksdomains_RICKED_000925_PKS_KS.1",
+       "domain": "PKS_KS",
+       "findings": [
+        "found active site cysteine: True, scaffold matched GSSS: False",
+        "found active site histidines: True"
+       ]
+      },
+      {
+       "domain_id": "nrpspksdomains_RICKED_000925_PKS_AT.1",
+       "domain": "PKS_AT",
+       "findings": [
+        "found active site serine: True, scaffold matched GHGE: True",
+        "Neither malonyl-CoA or methylmalonyl-CoA specific"
+       ]
+      },
+      {
+       "domain_id": "nrpspksdomains_RICKED_000925_PKS_KR.1",
+       "domain": "PKS_KR",
+       "findings": [
+        "catalytic triad S,Y,N found: True",
+        "KR domain putatively catalyzing D-configuration product formation"
+       ]
+      }
+     ]
+    },
+    "contig_edge": false,
+    "region_file": "RICKED_scaf_4.region001.gbk",
+    "method": "funsuite-heuristic:core-evidence"
+   }
+  ],
+  "mibig_top_hit": null,
+  "funbgcs_similar_bgc": null,
+  "class_votes": [],
+  "a_domains": [
+   {
+    "domain_id": "nrpspksdomains_RICKED_000925_PKS_AT.1",
+    "locus_tag": "RICKED_000925",
+    "domain_type": "AT",
+    "predicted_substrate": "pk",
+    "tool": "antiSMASH_PKSPredictor",
+    "predictor_calls": [
+     {
+      "tool": "antiSMASH_PKSPredictor",
+      "method": null,
+      "substrate": "pk",
+      "confidence": 1.08,
+      "rank": 1
+     }
+    ]
+   },
+   {
+    "domain_id": "nrpspksdomains_RICKED_000925_AMP-binding.1",
+    "locus_tag": "RICKED_000925",
+    "domain_type": "A",
+    "predicted_substrate": "Pro",
+    "tool": "antiSMASH_NRPSPredictor",
+    "predictor_calls": [
+     {
+      "tool": "antiSMASH_NRPSPredictor",
+      "method": null,
+      "substrate": "Pro",
+      "confidence": 1.0,
+      "rank": 1
+     },
+     {
+      "tool": "Stachelhaus-NN",
+      "method": "funsuite-heuristic:stachelhaus-nn",
+      "substrate": "Ala",
+      "confidence": 0.7,
+      "rank": 2
+     }
+    ]
+   }
+  ],
+  "approved": {
+   "structure_route": "B_HOMOLOGY",
+   "mixed_locus": false,
+   "cores": "PKS-NRPS:HOM"
+  }
+ },
+ {
+  "case": "rick_BGC_008_ppps_only",
+  "sample": "Rickiella_edulis",
+  "bgc": "008",
+  "consensus_class": "Terpene",
+  "tractability_tier": "Bypassed",
+  "cores": [
+   {
+    "locus_tag": "RICKED_001141",
+    "start": 231390,
+    "end": 232532,
+    "strand": 1,
+    "source_labels": [
+     {
+      "tool": "antiSMASH",
+      "label": "terpene-precursor",
+      "original_id": "region001"
+     }
+    ],
+    "domain_architecture": [],
+    "modules": [],
+    "module_counts": {
+     "antismash": 0,
+     "funbgcex": null,
+     "agree": null
+    },
+    "ks_subtype": null,
+    "has_sat": null,
+    "has_pt": null,
+    "release_domain": null,
+    "integrity": {
+     "flag": "not_assessed",
+     "checks": []
+    },
+    "contig_edge": false,
+    "region_file": "RICKED_scaf_5.region001.gbk",
+    "method": "funsuite-heuristic:core-evidence"
+   }
+  ],
+  "mibig_top_hit": null,
+  "funbgcs_similar_bgc": null,
+  "class_votes": [],
+  "a_domains": [],
+  "approved": {
+   "structure_route": "SKIP",
+   "mixed_locus": false,
+   "cores": "terp-precursor:SKIP"
+  }
+ },
+ {
+  "case": "rick_BGC_014_hrpks_ripp",
+  "sample": "Rickiella_edulis",
+  "bgc": "014",
+  "consensus_class": "PKS",
+  "tractability_tier": "Bypassed",
+  "cores": [
+   {
+    "locus_tag": "RICKED_003351",
+    "start": 393102,
+    "end": 393818,
+    "strand": -1,
+    "source_labels": [
+     {
+      "tool": "FunBGCeX",
+      "label": "RiPP PP",
+      "original_id": "BGC12"
+     }
+    ],
+    "domain_architecture": [],
+    "modules": [],
+    "module_counts": {
+     "antismash": 0,
+     "funbgcex": null,
+     "agree": null
+    },
+    "ks_subtype": null,
+    "has_sat": null,
+    "has_pt": null,
+    "release_domain": null,
+    "integrity": {
+     "flag": "not_assessed",
+     "checks": []
+    },
+    "contig_edge": false,
+    "region_file": "RICKED_scaf_18.region001.gbk",
+    "method": "funsuite-heuristic:core-evidence"
+   },
+   {
+    "locus_tag": "RICKED_003353",
+    "start": 396322,
+    "end": 405033,
+    "strand": -1,
+    "source_labels": [
+     {
+      "tool": "antiSMASH",
+      "label": "T1PKS",
+      "original_id": "region001"
+     },
+     {
+      "tool": "FunBGCeX",
+      "label": "HR-PKS",
+      "original_id": "BGC12"
+     }
+    ],
+    "domain_architecture": [
+     {
+      "source": "antiSMASH",
+      "name": "PKS_KS",
+      "start": 403263,
+      "end": 404916,
+      "strand": -1,
+      "subtype": "Iterative-KS",
+      "domain_id": "nrpspksdomains_RICKED_003353_PKS_KS.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PKS_AT",
+      "start": 401844,
+      "end": 402959,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_RICKED_003353_PKS_AT.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PKS_DH",
+      "start": 400971,
+      "end": 401567,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_RICKED_003353_PKS_DH.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "MT",
+      "start": 399617,
+      "end": 400037,
+      "strand": -1,
+      "subtype": "cMT",
+      "domain_id": "nrpspksdomains_RICKED_003353_cMT.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PKS_ER",
+      "start": 397580,
+      "end": 398662,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_RICKED_003353_PKS_ER.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PKS_KR",
+      "start": 396913,
+      "end": 397501,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_RICKED_003353_PKS_KR.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PKS_PP",
+      "start": 396415,
+      "end": 396567,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_RICKED_003353_PKS_PP.1"
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "KS",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "AT",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "DH",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "MT",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "ER",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "KR",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "ACP",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     }
+    ],
+    "modules": [
+     {
+      "type": "pks",
+      "complete": true,
+      "starter": false,
+      "final": false,
+      "iterative": true,
+      "domains": [
+       "PKS_KS",
+       "PKS_AT",
+       "PKS_DH",
+       "MT",
+       "PKS_ER",
+       "PKS_KR",
+       "PKS_PP"
+      ],
+      "locus_tags": [
+       "RICKED_003353"
+      ],
+      "start": 396415,
+      "end": 404916,
+      "strand": -1
+     }
+    ],
+    "module_counts": {
+     "antismash": 0,
+     "funbgcex": 0,
+     "agree": true
+    },
+    "ks_subtype": "Iterative-KS",
+    "has_sat": false,
+    "has_pt": false,
+    "release_domain": null,
+    "integrity": {
+     "flag": "passed",
+     "checks": [
+      {
+       "domain_id": "nrpspksdomains_RICKED_003353_PKS_KS.1",
+       "domain": "PKS_KS",
+       "findings": [
+        "found active site cysteine: True, scaffold matched GSSS: True",
+        "found active site histidines: True"
+       ]
+      },
+      {
+       "domain_id": "nrpspksdomains_RICKED_003353_PKS_AT.1",
+       "domain": "PKS_AT",
+       "findings": [
+        "found active site serine: True, scaffold matched GHGE: True",
+        "Neither malonyl-CoA or methylmalonyl-CoA specific"
+       ]
+      },
+      {
+       "domain_id": "nrpspksdomains_RICKED_003353_PKS_DH.1",
+       "domain": "PKS_DH",
+       "findings": [
+        "catalytic triad H,G,P inconclusive"
+       ]
+      },
+      {
+       "domain_id": "nrpspksdomains_RICKED_003353_PKS_ER.1",
+       "domain": "PKS_ER",
+       "findings": [
+        "ER configuration inconclusive"
+       ]
+      },
+      {
+       "domain_id": "nrpspksdomains_RICKED_003353_PKS_KR.1",
+       "domain": "PKS_KR",
+       "findings": [
+        "catalytic triad S,Y,N found: True",
+        "KR domain putatively catalyzing D-configuration product formation"
+       ]
+      }
+     ]
+    },
+    "contig_edge": false,
+    "region_file": "RICKED_scaf_18.region001.gbk",
+    "method": "funsuite-heuristic:core-evidence"
+   }
+  ],
+  "mibig_top_hit": null,
+  "funbgcs_similar_bgc": null,
+  "class_votes": [],
+  "a_domains": [],
+  "approved": {
+   "structure_route": "B_HOMOLOGY",
+   "mixed_locus": true,
+   "cores": "RiPP:PART; HR-PKS:HOM"
+  }
+ },
+ {
+  "case": "rick_BGC_027_metallophore",
+  "sample": "Rickiella_edulis",
+  "bgc": "027",
+  "consensus_class": "NRPS",
+  "tractability_tier": "Tier A",
+  "cores": [
+   {
+    "locus_tag": "RICKED_008325",
+    "start": 131788,
+    "end": 149324,
+    "strand": -1,
+    "source_labels": [
+     {
+      "tool": "antiSMASH",
+      "label": "NRP-metallophore",
+      "original_id": "region002"
+     },
+     {
+      "tool": "antiSMASH",
+      "label": "NRPS",
+      "original_id": "region002"
+     },
+     {
+      "tool": "FunBGCeX",
+      "label": "NRPS",
+      "original_id": "BGC27"
+     }
+    ],
+    "domain_architecture": [
+     {
+      "source": "antiSMASH",
+      "name": "AMP-binding",
+      "start": 147498,
+      "end": 148646,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_RICKED_008325_AMP-binding.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PP-binding",
+      "start": 146982,
+      "end": 147137,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_RICKED_008325_PP-binding.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "Condensation",
+      "start": 145992,
+      "end": 146861,
+      "strand": -1,
+      "subtype": "Condensation_DCL",
+      "domain_id": "nrpspksdomains_RICKED_008325_Condensation_DCL.1 "
+     },
+     {
+      "source": "antiSMASH",
+      "name": "AMP-binding",
+      "start": 144307,
+      "end": 145488,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_RICKED_008325_AMP-binding.2"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PP-binding",
+      "start": 143716,
+      "end": 143910,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_RICKED_008325_PP-binding.2"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "Condensation",
+      "start": 142708,
+      "end": 143583,
+      "strand": -1,
+      "subtype": "Condensation_DCL",
+      "domain_id": "nrpspksdomains_RICKED_008325_Condensation_DCL.2 "
+     },
+     {
+      "source": "antiSMASH",
+      "name": "AMP-binding",
+      "start": 140913,
+      "end": 142126,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_RICKED_008325_AMP-binding.3"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PP-binding",
+      "start": 140302,
+      "end": 140498,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_RICKED_008325_PP-binding.3"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "Condensation",
+      "start": 139297,
+      "end": 140163,
+      "strand": -1,
+      "subtype": "Condensation_DCL",
+      "domain_id": "nrpspksdomains_RICKED_008325_Condensation_DCL.3 "
+     },
+     {
+      "source": "antiSMASH",
+      "name": "AMP-binding",
+      "start": 137605,
+      "end": 138816,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_RICKED_008325_AMP-binding.4"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PP-binding",
+      "start": 136959,
+      "end": 137199,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_RICKED_008325_PP-binding.4"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "Condensation",
+      "start": 135984,
+      "end": 136820,
+      "strand": -1,
+      "subtype": "Condensation_DCL",
+      "domain_id": "nrpspksdomains_RICKED_008325_Condensation_DCL.4 "
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PP-binding",
+      "start": 135273,
+      "end": 135461,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_RICKED_008325_PP-binding.5"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "Condensation",
+      "start": 134319,
+      "end": 135170,
+      "strand": -1,
+      "subtype": "Condensation_DCL",
+      "domain_id": "nrpspksdomains_RICKED_008325_Condensation_DCL.5 "
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PP-binding",
+      "start": 133305,
+      "end": 133493,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_RICKED_008325_PP-binding.6"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "Condensation",
+      "start": 132336,
+      "end": 133103,
+      "strand": -1,
+      "subtype": "Condensation_LCL",
+      "domain_id": "nrpspksdomains_RICKED_008325_Condensation_LCL.1 "
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "A",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "T",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "C",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "A",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "T",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "C",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "A",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "T",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "C",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "A",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "T",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "C",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "T",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "C",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "T",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "CT",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     }
+    ],
+    "modules": [
+     {
+      "type": "nrps",
+      "complete": false,
+      "starter": false,
+      "final": false,
+      "iterative": false,
+      "domains": [
+       "Condensation_DCL",
+       "PP-binding"
+      ],
+      "locus_tags": [
+       "RICKED_008325"
+      ],
+      "start": 133305,
+      "end": 135170,
+      "strand": -1
+     },
+     {
+      "type": "nrps",
+      "complete": false,
+      "starter": false,
+      "final": false,
+      "iterative": false,
+      "domains": [
+       "Condensation_DCL",
+       "PP-binding"
+      ],
+      "locus_tags": [
+       "RICKED_008325"
+      ],
+      "start": 135273,
+      "end": 136820,
+      "strand": -1
+     },
+     {
+      "type": "nrps",
+      "complete": true,
+      "starter": false,
+      "final": false,
+      "iterative": false,
+      "domains": [
+       "Condensation_DCL",
+       "AMP-binding",
+       "PP-binding"
+      ],
+      "locus_tags": [
+       "RICKED_008325"
+      ],
+      "start": 136959,
+      "end": 140163,
+      "strand": -1
+     },
+     {
+      "type": "nrps",
+      "complete": true,
+      "starter": false,
+      "final": false,
+      "iterative": false,
+      "domains": [
+       "Condensation_DCL",
+       "AMP-binding",
+       "PP-binding"
+      ],
+      "locus_tags": [
+       "RICKED_008325"
+      ],
+      "start": 140302,
+      "end": 143583,
+      "strand": -1
+     },
+     {
+      "type": "nrps",
+      "complete": true,
+      "starter": false,
+      "final": false,
+      "iterative": false,
+      "domains": [
+       "Condensation_DCL",
+       "AMP-binding",
+       "PP-binding"
+      ],
+      "locus_tags": [
+       "RICKED_008325"
+      ],
+      "start": 143716,
+      "end": 146861,
+      "strand": -1
+     },
+     {
+      "type": "nrps",
+      "complete": true,
+      "starter": true,
+      "final": false,
+      "iterative": false,
+      "domains": [
+       "AMP-binding",
+       "PP-binding"
+      ],
+      "locus_tags": [
+       "RICKED_008325"
+      ],
+      "start": 146982,
+      "end": 148646,
+      "strand": -1
+     }
+    ],
+    "module_counts": {
+     "antismash": 4,
+     "funbgcex": 4,
+     "agree": true
+    },
+    "ks_subtype": null,
+    "has_sat": false,
+    "has_pt": false,
+    "release_domain": "CT",
+    "integrity": {
+     "flag": "not_assessed",
+     "checks": []
+    },
+    "contig_edge": false,
+    "region_file": "RICKED_scaf_74.region002.gbk",
+    "method": "funsuite-heuristic:core-evidence"
+   },
+   {
+    "locus_tag": "RICKED_008327",
+    "start": 156436,
+    "end": 157988,
+    "strand": 1,
+    "source_labels": [
+     {
+      "tool": "antiSMASH",
+      "label": "NRP-metallophore",
+      "original_id": "region002"
+     }
+    ],
+    "domain_architecture": [],
+    "modules": [],
+    "module_counts": {
+     "antismash": 0,
+     "funbgcex": null,
+     "agree": null
+    },
+    "ks_subtype": null,
+    "has_sat": null,
+    "has_pt": null,
+    "release_domain": null,
+    "integrity": {
+     "flag": "not_assessed",
+     "checks": []
+    },
+    "contig_edge": false,
+    "region_file": "RICKED_scaf_74.region002.gbk",
+    "method": "funsuite-heuristic:core-evidence"
+   }
+  ],
+  "mibig_top_hit": {
+   "accession": "FBGC00372",
+   "description": "triacetylfusarinine C/hydroxyferricrocin",
+   "similarity": 50.9,
+   "method": "upstream:funbgcex@1.0.1"
+  },
+  "funbgcs_similar_bgc": null,
+  "class_votes": [],
+  "a_domains": [
+   {
+    "domain_id": "nrpspksdomains_RICKED_008325_AMP-binding.1",
+    "locus_tag": "RICKED_008325",
+    "domain_type": "A",
+    "predicted_substrate": "Orn",
+    "tool": "antiSMASH_NRPSPredictor",
+    "predictor_calls": [
+     {
+      "tool": "antiSMASH_NRPSPredictor",
+      "method": null,
+      "substrate": "Orn",
+      "confidence": 0.6,
+      "rank": 1
+     },
+     {
+      "tool": "Stachelhaus-NN",
+      "method": "funsuite-heuristic:stachelhaus-nn",
+      "substrate": "Aad",
+      "confidence": 1.0,
+      "rank": 2
+     }
+    ]
+   },
+   {
+    "domain_id": "nrpspksdomains_RICKED_008325_AMP-binding.2",
+    "locus_tag": "RICKED_008325",
+    "domain_type": "A",
+    "predicted_substrate": "Ala",
+    "tool": "antiSMASH_NRPSPredictor",
+    "predictor_calls": [
+     {
+      "tool": "antiSMASH_NRPSPredictor",
+      "method": null,
+      "substrate": "Ala",
+      "confidence": 0.7,
+      "rank": 1
+     },
+     {
+      "tool": "Stachelhaus-NN",
+      "method": "funsuite-heuristic:stachelhaus-nn",
+      "substrate": "Cys",
+      "confidence": 0.8,
+      "rank": 2
+     }
+    ]
+   },
+   {
+    "domain_id": "nrpspksdomains_RICKED_008325_AMP-binding.3",
+    "locus_tag": "RICKED_008325",
+    "domain_type": "A",
+    "predicted_substrate": "Pro",
+    "tool": "Stachelhaus-NN",
+    "predictor_calls": [
+     {
+      "tool": "Stachelhaus-NN",
+      "method": "funsuite-heuristic:stachelhaus-nn",
+      "substrate": "Pro",
+      "confidence": 0.5,
+      "rank": 1
+     }
+    ]
+   },
+   {
+    "domain_id": "nrpspksdomains_RICKED_008325_AMP-binding.4",
+    "locus_tag": "RICKED_008325",
+    "domain_type": "A",
+    "predicted_substrate": "Ala",
+    "tool": "antiSMASH_NRPSPredictor",
+    "predictor_calls": [
+     {
+      "tool": "antiSMASH_NRPSPredictor",
+      "method": null,
+      "substrate": "Ala",
+      "confidence": 0.7,
+      "rank": 1
+     },
+     {
+      "tool": "Stachelhaus-NN",
+      "method": "funsuite-heuristic:stachelhaus-nn",
+      "substrate": "Val",
+      "confidence": 0.9,
+      "rank": 2
+     }
+    ]
+   }
+  ],
+  "approved": {
+   "structure_route": "B_HOMOLOGY",
+   "mixed_locus": false,
+   "cores": "NRPS:HOM"
+  }
+ },
+ {
+  "case": "gcf_BGC_003_corefinder_only",
+  "sample": "GCF_000585535.1",
+  "bgc": "003",
+  "consensus_class": "PKS",
+  "tractability_tier": "Tier A",
+  "cores": [],
+  "mibig_top_hit": null,
+  "funbgcs_similar_bgc": null,
+  "class_votes": [
+   "Polyketide"
+  ],
+  "a_domains": [],
+  "approved": {
+   "structure_route": "SKIP",
+   "mixed_locus": false,
+   "cores": "none"
+  }
+ },
+ {
+  "case": "gcf_BGC_014_dmats_pt_excluded",
+  "sample": "GCF_000585535.1",
+  "bgc": "014",
+  "consensus_class": "PKS",
+  "tractability_tier": "Bypassed",
+  "cores": [
+   {
+    "locus_tag": "A1O5_01363",
+    "start": 116005,
+    "end": 122951,
+    "strand": -1,
+    "source_labels": [
+     {
+      "tool": "antiSMASH",
+      "label": "T1PKS",
+      "original_id": "region001"
+     },
+     {
+      "tool": "FunBGCeX",
+      "label": "NR-PKS",
+      "original_id": "BGC5"
+     },
+     {
+      "tool": "f-BGM",
+      "label": "PKS",
+      "original_id": "BGC_4"
+     }
+    ],
+    "domain_architecture": [
+     {
+      "source": "antiSMASH",
+      "name": "SAT",
+      "start": 122060,
+      "end": 122897,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_A1O5_01363_SAT.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PKS_KS",
+      "start": 120276,
+      "end": 121651,
+      "strand": -1,
+      "subtype": "Iterative-KS",
+      "domain_id": "nrpspksdomains_A1O5_01363_PKS_KS.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PKS_AT",
+      "start": 119019,
+      "end": 119948,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_A1O5_01363_PKS_AT.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PT",
+      "start": 117742,
+      "end": 118763,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_A1O5_01363_PT.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PP-binding",
+      "start": 117391,
+      "end": 117576,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_A1O5_01363_PP-binding.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PP-binding",
+      "start": 117004,
+      "end": 117192,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_A1O5_01363_PP-binding.2"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "Thioesterase",
+      "start": 116065,
+      "end": 116772,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_A1O5_01363_Thioesterase.1"
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "SAT",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "KS",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "AT",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "PT",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "ACP",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "ACP",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "TE",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     }
+    ],
+    "modules": [
+     {
+      "type": "unknown",
+      "complete": false,
+      "starter": false,
+      "final": true,
+      "iterative": false,
+      "domains": [
+       "PP-binding",
+       "Thioesterase"
+      ],
+      "locus_tags": [
+       "A1O5_01363"
+      ],
+      "start": 116065,
+      "end": 117192,
+      "strand": -1
+     },
+     {
+      "type": "pks",
+      "complete": true,
+      "starter": false,
+      "final": false,
+      "iterative": true,
+      "domains": [
+       "PKS_KS",
+       "PKS_AT",
+       "PT",
+       "PP-binding"
+      ],
+      "locus_tags": [
+       "A1O5_01363"
+      ],
+      "start": 117391,
+      "end": 121651,
+      "strand": -1
+     }
+    ],
+    "module_counts": {
+     "antismash": 0,
+     "funbgcex": 0,
+     "agree": true
+    },
+    "ks_subtype": "Iterative-KS",
+    "has_sat": true,
+    "has_pt": true,
+    "release_domain": "Thioesterase",
+    "integrity": {
+     "flag": "passed",
+     "checks": [
+      {
+       "domain_id": "nrpspksdomains_A1O5_01363_PKS_KS.1",
+       "domain": "PKS_KS",
+       "findings": [
+        "found active site cysteine: True, scaffold matched GSSS: True",
+        "found active site histidines: True"
+       ]
+      },
+      {
+       "domain_id": "nrpspksdomains_A1O5_01363_PKS_AT.1",
+       "domain": "PKS_AT",
+       "findings": [
+        "found active site serine: True, scaffold matched GHGE: True",
+        "(Methyl)Malonyl-CoA specificity inconclusive"
+       ]
+      },
+      {
+       "domain_id": "nrpspksdomains_A1O5_01363_Thioesterase.1",
+       "domain": "Thioesterase",
+       "findings": [
+        "active site serine present: True"
+       ]
+      }
+     ]
+    },
+    "contig_edge": false,
+    "region_file": "NW_006912923.1.region001.gbk",
+    "method": "funsuite-heuristic:core-evidence"
+   },
+   {
+    "locus_tag": "A1O5_01366",
+    "start": 126870,
+    "end": 128267,
+    "strand": 1,
+    "source_labels": [
+     {
+      "tool": "antiSMASH",
+      "label": "indole",
+      "original_id": "region001"
+     },
+     {
+      "tool": "FunBGCeX",
+      "label": "PT (DMATS)",
+      "original_id": "BGC5"
+     },
+     {
+      "tool": "f-BGM",
+      "label": "PT",
+      "original_id": "BGC_4"
+     }
+    ],
+    "domain_architecture": [],
+    "modules": [],
+    "module_counts": {
+     "antismash": 0,
+     "funbgcex": null,
+     "agree": null
+    },
+    "ks_subtype": null,
+    "has_sat": null,
+    "has_pt": null,
+    "release_domain": null,
+    "integrity": {
+     "flag": "not_assessed",
+     "checks": []
+    },
+    "contig_edge": false,
+    "region_file": "NW_006912923.1.region001.gbk",
+    "method": "funsuite-heuristic:core-evidence"
+   },
+   {
+    "locus_tag": "A1O5_01371",
+    "start": 140034,
+    "end": 142336,
+    "strand": 1,
+    "source_labels": [
+     {
+      "tool": "antiSMASH",
+      "label": "terpene",
+      "original_id": "region001"
+     },
+     {
+      "tool": "FunBGCeX",
+      "label": "TC (SHC/OSC)",
+      "original_id": "BGC5"
+     }
+    ],
+    "domain_architecture": [],
+    "modules": [],
+    "module_counts": {
+     "antismash": 0,
+     "funbgcex": null,
+     "agree": null
+    },
+    "ks_subtype": null,
+    "has_sat": null,
+    "has_pt": null,
+    "release_domain": null,
+    "integrity": {
+     "flag": "not_assessed",
+     "checks": []
+    },
+    "contig_edge": false,
+    "region_file": "NW_006912923.1.region001.gbk",
+    "method": "funsuite-heuristic:core-evidence"
+   }
+  ],
+  "mibig_top_hit": {
+   "accession": "BGC0002215.3",
+   "cluster_label": "c1",
+   "description": "HEx-pks23 polyketide",
+   "compound": "HEx-pks23 polyketide",
+   "cluster_type": "PKS",
+   "similarity": 33,
+   "hits": 3,
+   "core_gene_hits": 1,
+   "core_bonus": 3,
+   "synteny_score": 2,
+   "blast_score": 2588.0,
+   "score": 9,
+   "synteny_genes": [
+    {
+     "source_locus": "A1O5_01361",
+     "target_locus": "EPUS_05792",
+     "identity": 63
+    },
+    {
+     "source_locus": "A1O5_01363",
+     "target_locus": "EPUS_05790",
+     "identity": 49
+    },
+    {
+     "source_locus": "A1O5_01364",
+     "target_locus": "EPUS_05791",
+     "identity": 48
+    }
+   ],
+   "data_version": "4.0",
+   "method": "upstream:antiSMASH@8.0.4"
+  },
+  "funbgcs_similar_bgc": {
+   "accession": "FPROT00007",
+   "description": "herqueinone",
+   "similarity": 45.3,
+   "method": "upstream:funbgcex@1.0.1"
+  },
+  "class_votes": [
+   "Polyketide"
+  ],
+  "a_domains": [],
+  "approved": {
+   "structure_route": "B_CLASS",
+   "mixed_locus": true,
+   "cores": "NR-PKS:HOM; DMATS:excl; PT:excl; terpene:CLS"
+  }
+ },
+ {
+  "case": "gcf_BGC_015_betalactone",
+  "sample": "GCF_000585535.1",
+  "bgc": "015",
+  "consensus_class": "Other",
+  "tractability_tier": "Bypassed",
+  "cores": [
+   {
+    "locus_tag": "A1O5_01776",
+    "start": 1217842,
+    "end": 1218288,
+    "strand": 1,
+    "source_labels": [
+     {
+      "tool": "antiSMASH",
+      "label": "betalactone",
+      "original_id": "region002"
+     }
+    ],
+    "domain_architecture": [],
+    "modules": [],
+    "module_counts": {
+     "antismash": 0,
+     "funbgcex": null,
+     "agree": null
+    },
+    "ks_subtype": null,
+    "has_sat": null,
+    "has_pt": null,
+    "release_domain": null,
+    "integrity": {
+     "flag": "not_assessed",
+     "checks": []
+    },
+    "contig_edge": false,
+    "region_file": "NW_006912923.1.region002.gbk",
+    "method": "funsuite-heuristic:core-evidence"
+   },
+   {
+    "locus_tag": "A1O5_01777",
+    "start": 1218461,
+    "end": 1219291,
+    "strand": 1,
+    "source_labels": [
+     {
+      "tool": "antiSMASH",
+      "label": "betalactone",
+      "original_id": "region002"
+     }
+    ],
+    "domain_architecture": [],
+    "modules": [],
+    "module_counts": {
+     "antismash": 0,
+     "funbgcex": null,
+     "agree": null
+    },
+    "ks_subtype": null,
+    "has_sat": null,
+    "has_pt": null,
+    "release_domain": null,
+    "integrity": {
+     "flag": "not_assessed",
+     "checks": []
+    },
+    "contig_edge": false,
+    "region_file": "NW_006912923.1.region002.gbk",
+    "method": "funsuite-heuristic:core-evidence"
+   },
+   {
+    "locus_tag": "A1O5_01780",
+    "start": 1224676,
+    "end": 1226343,
+    "strand": 1,
+    "source_labels": [
+     {
+      "tool": "antiSMASH",
+      "label": "betalactone",
+      "original_id": "region002"
+     }
+    ],
+    "domain_architecture": [
+     {
+      "source": "antiSMASH",
+      "name": "AMP-binding",
+      "start": 1224751,
+      "end": 1226007,
+      "strand": 1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_A1O5_01780_AMP-binding.1"
+     }
+    ],
+    "modules": [],
+    "module_counts": {
+     "antismash": 0,
+     "funbgcex": null,
+     "agree": null
+    },
+    "ks_subtype": null,
+    "has_sat": false,
+    "has_pt": false,
+    "release_domain": null,
+    "integrity": {
+     "flag": "not_assessed",
+     "checks": []
+    },
+    "contig_edge": false,
+    "region_file": "NW_006912923.1.region002.gbk",
+    "method": "funsuite-heuristic:core-evidence"
+   }
+  ],
+  "mibig_top_hit": null,
+  "funbgcs_similar_bgc": null,
+  "class_votes": [
+   "Other"
+  ],
+  "a_domains": [],
+  "approved": {
+   "structure_route": "REVIEW",
+   "mixed_locus": false,
+   "cores": "bact-type(betalactone):REV x3"
+  }
+ },
+ {
+  "case": "gcf_BGC_019_metallophore",
+  "sample": "GCF_000585535.1",
+  "bgc": "019",
+  "consensus_class": "NRPS",
+  "tractability_tier": "Tier A",
+  "cores": [
+   {
+    "locus_tag": "A1O5_02287",
+    "start": 264001,
+    "end": 278556,
+    "strand": -1,
+    "source_labels": [
+     {
+      "tool": "antiSMASH",
+      "label": "NRP-metallophore",
+      "original_id": "region001"
+     },
+     {
+      "tool": "antiSMASH",
+      "label": "NRPS",
+      "original_id": "region001"
+     },
+     {
+      "tool": "FunBGCeX",
+      "label": "NRPS",
+      "original_id": "BGC6"
+     },
+     {
+      "tool": "f-BGM",
+      "label": "NRPS",
+      "original_id": "BGC_6"
+     }
+    ],
+    "domain_architecture": [
+     {
+      "source": "antiSMASH",
+      "name": "AMP-binding",
+      "start": 277261,
+      "end": 278421,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_A1O5_02287_AMP-binding.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "ACP",
+      "start": 276799,
+      "end": 276930,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_A1O5_02287_ACP.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "Condensation",
+      "start": 275821,
+      "end": 276324,
+      "strand": -1,
+      "subtype": "Condensation_DCL",
+      "domain_id": "nrpspksdomains_A1O5_02287_Condensation_DCL.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "AMP-binding",
+      "start": 274105,
+      "end": 275337,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_A1O5_02287_AMP-binding.2"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PP-binding",
+      "start": 273535,
+      "end": 273723,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_A1O5_02287_PP-binding.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "Condensation",
+      "start": 272590,
+      "end": 273411,
+      "strand": -1,
+      "subtype": "Condensation_DCL",
+      "domain_id": "nrpspksdomains_A1O5_02287_Condensation_DCL.2"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PP-binding",
+      "start": 271894,
+      "end": 272037,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_A1O5_02287_PP-binding.2"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "Condensation",
+      "start": 270934,
+      "end": 271773,
+      "strand": -1,
+      "subtype": "Condensation_DCL",
+      "domain_id": "nrpspksdomains_A1O5_02287_Condensation_DCL.3"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "AMP-binding",
+      "start": 269275,
+      "end": 270474,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_A1O5_02287_AMP-binding.3"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PP-binding",
+      "start": 268669,
+      "end": 268863,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_A1O5_02287_PP-binding.3"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "Condensation",
+      "start": 267688,
+      "end": 268542,
+      "strand": -1,
+      "subtype": "Condensation_DCL",
+      "domain_id": "nrpspksdomains_A1O5_02287_Condensation_DCL.4"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PP-binding",
+      "start": 266989,
+      "end": 267180,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_A1O5_02287_PP-binding.4"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "Condensation",
+      "start": 266035,
+      "end": 266859,
+      "strand": -1,
+      "subtype": "Condensation_DCL",
+      "domain_id": "nrpspksdomains_A1O5_02287_Condensation_DCL.5"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PP-binding",
+      "start": 265303,
+      "end": 265485,
+      "strand": -1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_A1O5_02287_PP-binding.5"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "Condensation",
+      "start": 264373,
+      "end": 264978,
+      "strand": -1,
+      "subtype": "Cglyc",
+      "domain_id": "nrpspksdomains_A1O5_02287_Cglyc.1"
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "A",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "T",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "C",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "A",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "T",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "C",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "T",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "C",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "A",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "T",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "C",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "T",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "C",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "T",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "CT",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     }
+    ],
+    "modules": [
+     {
+      "type": "nrps",
+      "complete": false,
+      "starter": false,
+      "final": false,
+      "iterative": false,
+      "domains": [
+       "Condensation",
+       "PP-binding"
+      ],
+      "locus_tags": [
+       "A1O5_02287"
+      ],
+      "start": 265303,
+      "end": 266859,
+      "strand": -1
+     },
+     {
+      "type": "nrps",
+      "complete": false,
+      "starter": false,
+      "final": false,
+      "iterative": false,
+      "domains": [
+       "Condensation",
+       "PP-binding"
+      ],
+      "locus_tags": [
+       "A1O5_02287"
+      ],
+      "start": 266989,
+      "end": 268542,
+      "strand": -1
+     },
+     {
+      "type": "nrps",
+      "complete": true,
+      "starter": false,
+      "final": false,
+      "iterative": false,
+      "domains": [
+       "Condensation",
+       "AMP-binding",
+       "PP-binding"
+      ],
+      "locus_tags": [
+       "A1O5_02287"
+      ],
+      "start": 268669,
+      "end": 271773,
+      "strand": -1
+     },
+     {
+      "type": "nrps",
+      "complete": false,
+      "starter": false,
+      "final": false,
+      "iterative": false,
+      "domains": [
+       "Condensation",
+       "PP-binding"
+      ],
+      "locus_tags": [
+       "A1O5_02287"
+      ],
+      "start": 271894,
+      "end": 273411,
+      "strand": -1
+     },
+     {
+      "type": "nrps",
+      "complete": true,
+      "starter": false,
+      "final": false,
+      "iterative": false,
+      "domains": [
+       "Condensation",
+       "AMP-binding",
+       "PP-binding"
+      ],
+      "locus_tags": [
+       "A1O5_02287"
+      ],
+      "start": 273535,
+      "end": 276324,
+      "strand": -1
+     },
+     {
+      "type": "nrps",
+      "complete": true,
+      "starter": true,
+      "final": false,
+      "iterative": false,
+      "domains": [
+       "AMP-binding",
+       "ACP"
+      ],
+      "locus_tags": [
+       "A1O5_02287"
+      ],
+      "start": 276799,
+      "end": 278421,
+      "strand": -1
+     }
+    ],
+    "module_counts": {
+     "antismash": 3,
+     "funbgcex": 3,
+     "agree": true
+    },
+    "ks_subtype": null,
+    "has_sat": false,
+    "has_pt": false,
+    "release_domain": "CT",
+    "integrity": {
+     "flag": "not_assessed",
+     "checks": []
+    },
+    "contig_edge": false,
+    "region_file": "NW_006912924.1.region001.gbk",
+    "method": "funsuite-heuristic:core-evidence"
+   },
+   {
+    "locus_tag": "A1O5_02288",
+    "start": 279704,
+    "end": 281209,
+    "strand": 1,
+    "source_labels": [
+     {
+      "tool": "antiSMASH",
+      "label": "NRP-metallophore",
+      "original_id": "region001"
+     }
+    ],
+    "domain_architecture": [],
+    "modules": [],
+    "module_counts": {
+     "antismash": 0,
+     "funbgcex": null,
+     "agree": null
+    },
+    "ks_subtype": null,
+    "has_sat": null,
+    "has_pt": null,
+    "release_domain": null,
+    "integrity": {
+     "flag": "not_assessed",
+     "checks": []
+    },
+    "contig_edge": false,
+    "region_file": "NW_006912924.1.region001.gbk",
+    "method": "funsuite-heuristic:core-evidence"
+   }
+  ],
+  "mibig_top_hit": null,
+  "funbgcs_similar_bgc": {
+   "accession": "FBGC00372",
+   "description": "triacetylfusarinine C/hydroxyferricrocin",
+   "similarity": 53.1,
+   "method": "upstream:funbgcex@1.0.1"
+  },
+  "class_votes": [
+   "NRP"
+  ],
+  "a_domains": [
+   {
+    "domain_id": "nrpspksdomains_A1O5_02287_AMP-binding.1",
+    "locus_tag": "A1O5_02287",
+    "domain_type": "A",
+    "predicted_substrate": "Orn",
+    "tool": "antiSMASH_NRPSPredictor",
+    "predictor_calls": [
+     {
+      "tool": "antiSMASH_NRPSPredictor",
+      "method": null,
+      "substrate": "Orn",
+      "confidence": 0.6,
+      "rank": 1
+     },
+     {
+      "tool": "Stachelhaus-NN",
+      "method": "funsuite-heuristic:stachelhaus-nn",
+      "substrate": "Aad",
+      "confidence": 1.0,
+      "rank": 2
+     }
+    ]
+   },
+   {
+    "domain_id": "nrpspksdomains_A1O5_02287_AMP-binding.2",
+    "locus_tag": "A1O5_02287",
+    "domain_type": "A",
+    "predicted_substrate": "Ala",
+    "tool": "antiSMASH_NRPSPredictor",
+    "predictor_calls": [
+     {
+      "tool": "antiSMASH_NRPSPredictor",
+      "method": null,
+      "substrate": "Ala",
+      "confidence": 0.7,
+      "rank": 1
+     },
+     {
+      "tool": "Stachelhaus-NN",
+      "method": "funsuite-heuristic:stachelhaus-nn",
+      "substrate": "Cys",
+      "confidence": 1.0,
+      "rank": 2
+     }
+    ]
+   },
+   {
+    "domain_id": "nrpspksdomains_A1O5_02287_AMP-binding.3",
+    "locus_tag": "A1O5_02287",
+    "domain_type": "A",
+    "predicted_substrate": "Glu",
+    "tool": "antiSMASH_NRPSPredictor",
+    "predictor_calls": [
+     {
+      "tool": "antiSMASH_NRPSPredictor",
+      "method": null,
+      "substrate": "Glu",
+      "confidence": 0.7,
+      "rank": 1
+     },
+     {
+      "tool": "Stachelhaus-NN",
+      "method": "funsuite-heuristic:stachelhaus-nn",
+      "substrate": "Val",
+      "confidence": 0.9,
+      "rank": 2
+     }
+    ]
+   }
+  ],
+  "approved": {
+   "structure_route": "B_HOMOLOGY",
+   "mixed_locus": false,
+   "cores": "NRPS:HOM"
+  }
+ },
+ {
+  "case": "gcf_BGC_028_ics_and_nrps_like",
+  "sample": "GCF_000585535.1",
+  "bgc": "028",
+  "consensus_class": "NRPS",
+  "tractability_tier": "Tier A",
+  "cores": [
+   {
+    "locus_tag": "A1O5_05364",
+    "start": 947859,
+    "end": 953220,
+    "strand": 1,
+    "source_labels": [
+     {
+      "tool": "antiSMASH",
+      "label": "isocyanide-nrp",
+      "original_id": "region001"
+     },
+     {
+      "tool": "FunBGCeX",
+      "label": "ICS",
+      "original_id": "BGC9"
+     },
+     {
+      "tool": "FunBGCeX",
+      "label": "NRPS-like",
+      "original_id": "BGC9"
+     }
+    ],
+    "domain_architecture": [
+     {
+      "source": "antiSMASH",
+      "name": "AMP-binding",
+      "start": 949432,
+      "end": 950745,
+      "strand": 1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_A1O5_05364_AMP-binding.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PP-binding",
+      "start": 951442,
+      "end": 951594,
+      "strand": 1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_A1O5_05364_PP-binding.1"
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "A",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "T",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "Transferase",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     }
+    ],
+    "modules": [
+     {
+      "type": "nrps",
+      "complete": true,
+      "starter": true,
+      "final": false,
+      "iterative": false,
+      "domains": [
+       "AMP-binding",
+       "PP-binding"
+      ],
+      "locus_tags": [
+       "A1O5_05364"
+      ],
+      "start": 949432,
+      "end": 951594,
+      "strand": 1
+     }
+    ],
+    "module_counts": {
+     "antismash": 1,
+     "funbgcex": 1,
+     "agree": true
+    },
+    "ks_subtype": null,
+    "has_sat": false,
+    "has_pt": false,
+    "release_domain": null,
+    "integrity": {
+     "flag": "not_assessed",
+     "checks": []
+    },
+    "contig_edge": false,
+    "region_file": "NW_006912928.1.region001.gbk",
+    "method": "funsuite-heuristic:core-evidence"
+   }
+  ],
+  "mibig_top_hit": {
+   "accession": "BGC0001122.4",
+   "cluster_label": "c1",
+   "description": "dihydroisoflavipucine/isoflavipucine",
+   "compound": "dihydroisoflavipucine/isoflavipucine",
+   "cluster_type": "NRPS:Type I+PKS:Iterative type I",
+   "similarity": 12,
+   "hits": 2,
+   "core_gene_hits": 0,
+   "core_bonus": 0,
+   "synteny_score": 1,
+   "blast_score": 1438.0,
+   "score": 3,
+   "synteny_genes": [
+    {
+     "source_locus": "A1O5_05354",
+     "target_locus": "ATEG_00321",
+     "identity": 65
+    },
+    {
+     "source_locus": "A1O5_05357",
+     "target_locus": "ATEG_00320",
+     "identity": 78
+    }
+   ],
+   "data_version": "4.0",
+   "method": "upstream:antiSMASH@8.0.4"
+  },
+  "funbgcs_similar_bgc": {
+   "accession": "FBGC00541",
+   "description": "(S)-2-isocyanoisovaleric acid",
+   "similarity": 68.5,
+   "method": "upstream:funbgcex@1.0.1"
+  },
+  "class_votes": [
+   "Terpene"
+  ],
+  "a_domains": [
+   {
+    "domain_id": "nrpspksdomains_A1O5_05364_AMP-binding.1",
+    "locus_tag": "A1O5_05364",
+    "domain_type": "A",
+    "predicted_substrate": "Tyr",
+    "tool": "Stachelhaus-NN",
+    "predictor_calls": [
+     {
+      "tool": "Stachelhaus-NN",
+      "method": "funsuite-heuristic:stachelhaus-nn",
+      "substrate": "Tyr",
+      "confidence": 0.5,
+      "rank": 1
+     }
+    ]
+   }
+  ],
+  "approved": {
+   "structure_route": "B_CLASS",
+   "mixed_locus": true,
+   "cores": "ICS:CLS; NRPS-like:PART"
+  }
+ },
+ {
+  "case": "gcf_BGC_049_terpene_precursor_ppps",
+  "sample": "GCF_000585535.1",
+  "bgc": "049",
+  "consensus_class": "Terpene",
+  "tractability_tier": "Bypassed",
+  "cores": [
+   {
+    "locus_tag": "A1O5_11096",
+    "start": 337593,
+    "end": 338789,
+    "strand": -1,
+    "source_labels": [
+     {
+      "tool": "antiSMASH",
+      "label": "terpene-precursor",
+      "original_id": "region001"
+     },
+     {
+      "tool": "FunBGCeX",
+      "label": "PPPS",
+      "original_id": "BGC21"
+     }
+    ],
+    "domain_architecture": [],
+    "modules": [],
+    "module_counts": {
+     "antismash": 0,
+     "funbgcex": null,
+     "agree": null
+    },
+    "ks_subtype": null,
+    "has_sat": null,
+    "has_pt": null,
+    "release_domain": null,
+    "integrity": {
+     "flag": "not_assessed",
+     "checks": []
+    },
+    "contig_edge": false,
+    "region_file": "NW_006912944.1.region001.gbk",
+    "method": "funsuite-heuristic:core-evidence"
+   }
+  ],
+  "mibig_top_hit": null,
+  "funbgcs_similar_bgc": {
+   "accession": "FBGC00800",
+   "description": "(-)-vinigrol or its analogue",
+   "similarity": 22.0,
+   "method": "upstream:funbgcex@1.0.1"
+  },
+  "class_votes": [
+   "Terpene"
+  ],
+  "a_domains": [],
+  "approved": {
+   "structure_route": "SKIP",
+   "mixed_locus": false,
+   "cores": "terp-precursor:SKIP"
+  }
+ },
+ {
+  "case": "gcf_BGC_052_sidd_orthologue",
+  "sample": "GCF_000585535.1",
+  "bgc": "052",
+  "consensus_class": "NRPS",
+  "tractability_tier": "Tier A",
+  "cores": [
+   {
+    "locus_tag": "A1O5_12947",
+    "start": 177341,
+    "end": 183705,
+    "strand": 1,
+    "source_labels": [
+     {
+      "tool": "antiSMASH",
+      "label": "NRPS",
+      "original_id": "region001"
+     },
+     {
+      "tool": "FunBGCeX",
+      "label": "NRPS",
+      "original_id": "BGC23"
+     },
+     {
+      "tool": "f-BGM",
+      "label": "NRPS",
+      "original_id": "BGC_21"
+     }
+    ],
+    "domain_architecture": [
+     {
+      "source": "antiSMASH",
+      "name": "AMP-binding",
+      "start": 178108,
+      "end": 179319,
+      "strand": 1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_A1O5_12947_AMP-binding.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PP-binding",
+      "start": 179734,
+      "end": 179922,
+      "strand": 1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_A1O5_12947_PP-binding.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "Condensation",
+      "start": 180043,
+      "end": 180855,
+      "strand": 1,
+      "subtype": "Condensation_DCL",
+      "domain_id": "nrpspksdomains_A1O5_12947_Condensation_DCL.1"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "PP-binding",
+      "start": 182137,
+      "end": 182325,
+      "strand": 1,
+      "subtype": null,
+      "domain_id": "nrpspksdomains_A1O5_12947_PP-binding.2"
+     },
+     {
+      "source": "antiSMASH",
+      "name": "Condensation",
+      "start": 182542,
+      "end": 183276,
+      "strand": 1,
+      "subtype": "Condensation_DCL",
+      "domain_id": "nrpspksdomains_A1O5_12947_Condensation_DCL.2"
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "A",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "T",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "C",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "A",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "T",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "CT",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     }
+    ],
+    "modules": [
+     {
+      "type": "nrps",
+      "complete": true,
+      "starter": true,
+      "final": false,
+      "iterative": false,
+      "domains": [
+       "AMP-binding",
+       "PP-binding"
+      ],
+      "locus_tags": [
+       "A1O5_12947"
+      ],
+      "start": 178108,
+      "end": 179922,
+      "strand": 1
+     },
+     {
+      "type": "nrps",
+      "complete": false,
+      "starter": false,
+      "final": false,
+      "iterative": false,
+      "domains": [
+       "Condensation",
+       "PP-binding"
+      ],
+      "locus_tags": [
+       "A1O5_12947"
+      ],
+      "start": 180043,
+      "end": 182325,
+      "strand": 1
+     }
+    ],
+    "module_counts": {
+     "antismash": 1,
+     "funbgcex": 2,
+     "agree": false
+    },
+    "ks_subtype": null,
+    "has_sat": false,
+    "has_pt": false,
+    "release_domain": "CT",
+    "integrity": {
+     "flag": "not_assessed",
+     "checks": []
+    },
+    "contig_edge": false,
+    "region_file": "NW_006912960.1.region001.gbk",
+    "method": "funsuite-heuristic:core-evidence"
+   }
+  ],
+  "mibig_top_hit": {
+   "accession": "BGC0002710.2",
+   "cluster_label": "c1",
+   "description": "metachelin C/metachelin A/metachelin A-CE/metachelin B/dimerumic acid 11-mannoside/dimerumic acid",
+   "compound": "metachelin C/metachelin A/metachelin A-CE/metachelin B/dimerumic acid 11-mannoside/dimerumic acid",
+   "cluster_type": "NRPS:Type I",
+   "similarity": 25,
+   "score": 2,
+   "hits": 2,
+   "core_gene_hits": 0,
+   "core_bonus": 0,
+   "synteny_score": 0,
+   "blast_score": 2022.0,
+   "synteny_genes": [
+    {
+     "source_locus": "A1O5_12943",
+     "target_locus": "MAA_05335",
+     "identity": 61
+    },
+    {
+     "source_locus": "A1O5_12946",
+     "target_locus": "MAA_05338",
+     "identity": 52
+    }
+   ],
+   "data_version": "4.0",
+   "method": "upstream:antismash-kcb-algorithm@8.0.4"
+  },
+  "funbgcs_similar_bgc": {
+   "accession": "FBGC00374",
+   "description": "triacetylfusarinine C/hydroxyferricrocin",
+   "similarity": 52.5,
+   "method": "upstream:funbgcex@1.0.1"
+  },
+  "class_votes": [
+   "NRP"
+  ],
+  "a_domains": [
+   {
+    "domain_id": "nrpspksdomains_A1O5_12943_AMP-binding.1",
+    "locus_tag": "A1O5_12943",
+    "domain_type": "A",
+    "predicted_substrate": "Z-ahmohOrn",
+    "tool": "antiSMASH_NRPSPredictor",
+    "predictor_calls": [
+     {
+      "tool": "antiSMASH_NRPSPredictor",
+      "method": null,
+      "substrate": "Z-ahmohOrn",
+      "confidence": 1.0,
+      "rank": 1
+     },
+     {
+      "tool": "Stachelhaus-NN",
+      "method": "funsuite-heuristic:stachelhaus-nn",
+      "substrate": "Tyr",
+      "confidence": 0.5,
+      "rank": 2
+     }
+    ]
+   },
+   {
+    "domain_id": "nrpspksdomains_A1O5_12947_AMP-binding.1",
+    "locus_tag": "A1O5_12947",
+    "domain_type": "A",
+    "predicted_substrate": "Z-ahmohOrn",
+    "tool": "antiSMASH_NRPSPredictor",
+    "predictor_calls": [
+     {
+      "tool": "antiSMASH_NRPSPredictor",
+      "method": null,
+      "substrate": "Z-ahmohOrn",
+      "confidence": 1.0,
+      "rank": 1
+     },
+     {
+      "tool": "Stachelhaus-NN",
+      "method": "funsuite-heuristic:stachelhaus-nn",
+      "substrate": "Phe",
+      "confidence": 1.0,
+      "rank": 2
+     }
+    ]
+   }
+  ],
+  "approved": {
+   "structure_route": "B_HOMOLOGY",
+   "mixed_locus": false,
+   "cores": "NRPS:HOM"
+  }
+ },
+ {
+  "case": "gcf_BGC_054_nrps_vs_nrps_like",
+  "sample": "GCF_000585535.1",
+  "bgc": "054",
+  "consensus_class": "NRPS",
+  "tractability_tier": "Tier A",
+  "cores": [
+   {
+    "locus_tag": "A1O5_11141",
+    "start": 63279,
+    "end": 67523,
+    "strand": 1,
+    "source_labels": [
+     {
+      "tool": "FunBGCeX",
+      "label": "NRPS-like",
+      "original_id": "BGC22"
+     },
+     {
+      "tool": "f-BGM",
+      "label": "NRPS",
+      "original_id": "BGC_17"
+     }
+    ],
+    "domain_architecture": [
+     {
+      "source": "FunBGCeX",
+      "name": "A",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "T",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     },
+     {
+      "source": "FunBGCeX",
+      "name": "R",
+      "start": null,
+      "end": null,
+      "strand": null,
+      "subtype": null,
+      "domain_id": null
+     }
+    ],
+    "modules": [],
+    "module_counts": {
+     "antismash": null,
+     "funbgcex": 1,
+     "agree": null
+    },
+    "ks_subtype": null,
+    "has_sat": false,
+    "has_pt": false,
+    "release_domain": "R",
+    "integrity": {
+     "flag": "not_assessed",
+     "checks": []
+    },
+    "contig_edge": null,
+    "region_file": null,
+    "method": "funsuite-heuristic:core-evidence"
+   }
+  ],
+  "mibig_top_hit": null,
+  "funbgcs_similar_bgc": null,
+  "class_votes": [
+   "NRP"
+  ],
+  "a_domains": [
+   {
+    "domain_id": "A1O5_11141_A1",
+    "locus_tag": "A1O5_11141",
+    "domain_type": "A",
+    "predicted_substrate": null,
+    "tool": "Stachelhaus-NN",
+    "predictor_calls": []
+   }
+  ],
+  "approved": {
+   "structure_route": "A_PARTIAL",
+   "mixed_locus": false,
+   "cores": "NRPS-like:PART"
+  }
+ }
+]

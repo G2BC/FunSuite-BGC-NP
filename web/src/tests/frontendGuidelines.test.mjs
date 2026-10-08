@@ -9033,8 +9033,9 @@ describe('The Step 2 tab states only values Step 2 recorded, and says why a Bypa
   // page reads for a Tier A one; the guide's section 2.3 holds the words.
   function groundsFindings({ producer, ripp, models, guide, record }) {
     const found = [];
-    const body = producer.slice(producer.indexOf('    def predict_bgc('));
-    if (!body.startsWith('    def predict_bgc(')) return ['predict_bgc not found in step2_structure_predictor.py'];
+    // `predict_bgc` records the structure route (T228) and leaves the gate's decision and the engines to `_predict_bgc_gated`.
+    const body = producer.slice(producer.indexOf('    def _predict_bgc_gated('));
+    if (!body.startsWith('    def _predict_bgc_gated(')) return ['predict_bgc (_predict_bgc_gated) not found in step2_structure_predictor.py'];
     const at = (needle) => body.indexOf(needle);
     const bypass = at('tractability_tier="Bypassed"');
     for (const [what, needle] of [

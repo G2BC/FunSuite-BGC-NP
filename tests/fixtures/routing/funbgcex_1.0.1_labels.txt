@@ -1,0 +1,33 @@
+# FunBGCeX 1.0.1 core-enzyme labels, in upstream rank order: the keys of the 'preference' dict of funbgcex/BGfinder.py (2026-10-08)
+PKS-NRPS
+NRPS-PKS
+NR-PKS
+PR-PKS
+HR-PKS
+T3PKS
+NRPS
+chimeric TS
+TC (Class1)
+TC (SHC/OSC)
+TC (Tri5)
+TC (Pyr4)
+TC (UbiA)
+TC (PbcA)
+TC (AstC)
+TC (ABA3)
+TC (AsR6)
+TC (SalTPS)
+TC (VniA)
+TC (TriDTC)
+PT (UbiA)
+PT (PaxC)
+PT (DMATS)
+PT (CosA)
+PPPS
+RiPP PP
+RCDPS
+ICS
+PEPM
+NRPS-like
+PKS-like
+ePLS

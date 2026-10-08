@@ -135,6 +135,39 @@ The quoted sentences live in `web/src/utils/bypassReason.ts` (`DOCUMENTED_BYPASS
 
 The words the table quotes are checked against `utils/step2Record.ts` by `npm --prefix web test`, and so is the order of `predict_bgc` they rest on (the Bypassed record is made before the harvest, the hunter, RAIChU and BGC-MAP).
 
+### 2.4 The structure route, recorded beside the gate (T228, phase 1b of the structure routing)
+
+The gate above decides per BGC, from a class. The structure routing ([`step_02_structure_routing.md`](step_02_structure_routing.md): decisions D1 to D18, the 29 answers of the approval) decides per **core enzyme**, from the evidence of §4.9, and rolls the cores up to the BGC. T228 computes that route and **records it beside the gate** (shadow): the gate still decides which engines run, `tractability_tier`, `status`, the SMILES, the A domains and every other field are what they were, and Steps 3 and 4, the exports and the web ignore the new fields. T233 makes the route drive the engines and `tractability_tier` its derived alias; until then a reviewer can read the route of every BGC in `structures/step2_predictions.json` before anything acts on it.
+
+**The six routes** (`structure_route`): `A_ASSEMBLE` (a multi-module collinear NRPS that passed gates G1 to G6: a backbone *may* be assembled), `A_PARTIAL` (building blocks only: an NRPS-like enzyme, a fungal RiPP precursor, never a SMILES), `B_HOMOLOGY` (iterative and hybrid PKS, fused PKS-NRPS, an NRPS with an iterative signature: the closest reference, no structure), `B_CLASS` (terpene synthase, isocyanide synthase, cyclodipeptide synthase, phosphonate PEP mutase, a locus whose only core is a DMATS...: the class only), `REVIEW` (evidence missing, a tool disagrees, a label unclassified, a gate failed, a bacterial-type profile in a fungal genome) and `SKIP` (no scaffold-forming core). `A_ASSEMBLE` does not say a structure exists: in T228 the old gate and RAIChU are unchanged.
+
+**The class of each protein** comes from the user-approved mapping of tool labels to 26 canonical classes ([`step_02_structure_routing_mapping.md`](step_02_structure_routing_mapping.md): the 103 antiSMASH 8.0.4 rules, the 32 FunBGCeX 1.0.1 labels, the 7 f-BGM families and `Other`), which is code data (`src/funsuite_bgc_np/routing_mapping.py`) kept equal to that file row for row by `tests/test_routing_mapping.py`. That test also checks a committed snapshot of antiSMASH's rule files, FunBGCeX's vocabulary and f-BGM's families, so that a rule with no class fails the unit tier (decision D8, item 7); an integration twin compares the snapshot with the installed tools. A label the table has no row for (a newer antiSMASH) is never silently a class and never stops the run: its core is `REVIEW` with the reason `unclassified_label:<tool>:<label>` and a `routing-mapping` entry of `step2_warnings`. The union rule applies (a protein any of the three tools names is routed); a specific PKS class replaces `PKS_T1_UNRESOLVED`; KS and A domains on one protein are one fused PKS-NRPS; the same protein called NRPS and NRPS-like is settled by its domain order (a condensation domain: NRPS) with a `tool_disagreement` reason, and is `REVIEW` only where there is none; a protein only antiSMASH's `NRP-metallophore` rule named, without an A or C domain, is a siderophore-pathway *component* and takes no route.
+
+**The gates**, on the `NRPS_MODULAR` proteins of the locus, which are one assembly line (answer 3), all evaluated:
+
+| Gate | Rule | Source |
+| :--- | :--- | :--- |
+| G1 modules | at least `min_at_modules` (2) A-T modules, the initiation module counted, summed over the line; antiSMASH `aSModule` and FunBGCeX domain order must agree where both exist | `cores[].module_counts` |
+| G2 integrity | pass, `integrity_not_assessed` as a visible reason (antiSMASH's active-site finder has no NRPS check) | `cores[].integrity` |
+| G3 iterative | fails when antiSMASH's `NRP-metallophore` label is on the locus, or the MIBiG top hit is an **active** accession of table G3a (version stripped) and holds a core's own locus tag, or FunBGCeX's similar BGC is an **active** FunBGCs id of table G3b; no cluster-similarity threshold | `mibig_top_hit`, `funbgcs_similar_bgc`, `cores[].source_labels` |
+| G4 complete | no contig edge; no antiSMASH region at all is `REVIEW` too | `cores[].contig_edge` |
+| G5 substrates | every A domain has a call from any predictor (`predictor_calls`), confidence as given. Read only when G1, G3, G4 and G6 leave the line a candidate; a record the old gate bypassed holds no A domain, so the calls are then computed (antiSMASH's consensus, Stachelhaus-NN) and not recorded | `a_domains[].predictor_calls` |
+| G6 class vote | a CoreFinder product class with no counterpart among the routed classes is a conflict: `REVIEW` for an assembly candidate, a flag elsewhere | `tool_predictions` of CoreFinder |
+
+A line that fails G3 is `B_HOMOLOGY` whatever else failed (every other failing code is recorded); any other failure is `REVIEW`; none is `A_ASSEMBLE` with `integrity_not_assessed`, `iterative_risk_unknown` and `tailoring_not_modelled` recorded. `iterative_risk` `unknown` means no curated iterative NRPS matched, **not** that the NRPS is known to be collinear.
+
+**The roll-up.** The locus takes the first of `REVIEW`, `B_CLASS`, `B_HOMOLOGY`, `A_PARTIAL`, `A_ASSEMBLE` that a scaffold-forming core has (so a terpene synthase beside a PKS reads "class only"; an `A_PARTIAL` core never raises the locus). DMATS, a tailoring prenyltransferase, a prenyl diphosphate synthase and the five primary-metabolism rules are *non-scaffold*: left out while a scaffold-forming core exists (`excluded_from_roll_up`); alone, a DMATS locus is `B_CLASS`, a prenyltransferase `REVIEW`, a prenyl diphosphate synthase `SKIP` (several lone kinds combine as `REVIEW` > `B_CLASS` > `SKIP`); no core at all is `SKIP`. `mixed_locus` is true when the scaffold-forming cores' routes differ. `route_counts` and `routing` (the digests of the mapping and of the iterative lists, `min_at_modules` and `assembly_cap`, both constants of `TOOL_DEFAULTS["structure_routing"]` with no command-line option) are on the report.
+
+**Real data** (the 116 BGCs of the author's host, run with `funsuite structure --skip-bgc-map` in `funsuite-raichu`): `A_ASSEMBLE` 1 (demo BGC_008, fumiquinazoline), `A_PARTIAL` 20, `B_HOMOLOGY` 18, `B_CLASS` 27, `REVIEW` 10, `SKIP` 40, six mixed loci. Every one of the 116 routes equals section 10 of [`step_02_structure_routing_impact.md`](step_02_structure_routing_impact.md), and `step2_predictions.json` is identical to the build before T228 (`jq -S`, `created_at` and the run's directory normalised) once the new keys are removed.
+
+```bash
+# the route of every BGC of a sample, and why (Step 2 reads files already on disk; nothing downloads)
+funsuite structure results/NC_007199.1 --skip-bgc-map
+jq '.route_counts, .routing' results/NC_007199.1/structures/step2_predictions.json
+jq -r '.predictions[] | [.bgc_id, .structure_route, .mixed_locus, .tractability_tier] | @tsv' results/NC_007199.1/structures/step2_predictions.json
+jq '.predictions[] | select(.structure_route == "A_ASSEMBLE") | {bgc_id, route_reasons: [.route_reasons[] | .code], cores: [.cores[] | {locus_tag, canonical_class, structure_route, iterative_risk}]}' results/NC_007199.1/structures/step2_predictions.json
+```
+
 ---
 
 ## 3. Strategy Pattern & Domain Architecture

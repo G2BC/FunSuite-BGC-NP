@@ -41,3 +41,14 @@ The excerpted BGCs, with what each exercises:
 | `GCF_000585535.1` BGC_052 | `NW_006912960.1.region001.gbk` | `A1O5_12947` `A-T-C-A-T-CT`: 1 module by antiSMASH, 2 by FunBGCeX, the one disagreement of the 116 BGCs |
 | `Rickiella_edulis` BGC_008 | `RICKED_scaf_5.region001.gbk` | a `PPPS` protein FunBGCeX keeps in its analysis file and no FunBGCeX cluster holds: antiSMASH's `terpene-precursor` only |
 | `Rickiella_edulis` BGC_027 | `RICKED_scaf_74.region002.gbk` | an NRPS with antiSMASH rules `NRP-metallophore` and `NRPS`, and the siderophore enzyme with `NRP-metallophore` only |
+
+## Added by T228 (the structure route)
+
+| file | what | provenance |
+| --- | --- | --- |
+| `routing_cases.json` | 21 real BGCs of the four samples of the author's host (demo `NC_007199.1` and `NC_007198.1`, `Rickiella_edulis`, `GCF_000585535.1`): per BGC the T227 `cores` as `funsuite structure` wrote them, the consolidated `mibig_top_hit` and `funbgcs_similar_bgc`, the CoreFinder classes (`class_votes`), the A domains reduced to `domain_id`, `locus_tag`, `domain_type`, `predicted_substrate`, `tool` and `predictor_calls`, the `consensus_class` and the old gate's `tractability_tier`, and `approved`: the locus route and `mixed_locus` that section 10 of `docs/step_02_structure_routing_impact.md` gives the BGC | cut on 2026-10-08 by a one-off script (not committed) from the base build's `step2_predictions.json` (cores without route fields) and the consolidated reports, all read-only copies |
+| `antismash_8.0.4_rules.txt` | the 103 rule names of antiSMASH 8.0.4 with their level (`strict` 90, `relaxed` 7, `loose` 6) | read from `detection/hmm_detection/cluster_rules/{strict,relaxed,loose}.txt` of the `funsuite-antismash` environment (never by importing antiSMASH) |
+| `funbgcex_1.0.1_labels.txt` | the 32 FunBGCeX labels in upstream rank order | the keys of the `preference` dict of `funbgcex/BGfinder.py` |
+| `fbgm_families.txt` | the 7 f-BGM core-enzyme families and `Other` | the default of `--pred_score_threshold_core_enzyme` in `f-bgm.py` (clone at 1d5430b) |
+
+The three snapshots are what `tests/test_routing_mapping.py` classifies (decision D8); its integration tests compare them with the installed tools.

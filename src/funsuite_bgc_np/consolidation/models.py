@@ -456,13 +456,57 @@ class CoreIntegrity(BaseModel):
     checks: list[CoreIntegrityCheck] = Field(default_factory=list)
 
 
+#: The six structure routes (T228, ``docs/step_02_structure_routing.md`` section 3): what Step 2 does with a core
+#: enzyme and, rolled up, with a BGC. The interface says them in plain words (Assembled, Partial, Homology analog,
+#: Class only, Needs review, Skipped); the code values are fixed by decision D3.
+StructureRoute = Literal["A_ASSEMBLE", "A_PARTIAL", "B_HOMOLOGY", "B_CLASS", "REVIEW", "SKIP"]
+
+
+class RouteReason(BaseModel):
+    """One reason behind a route (``route_reasons`` of a core or of a record, T228).
+
+    ``code`` is the reason code (``module_count_below_min``, ``iterative_nrps_signature``, ``integrity_not_assessed``,
+    ``unclassified_label`` ...; the list is in ``docs/data_dictionary.md``), ``gate`` the gate it comes from
+    (``G1`` to ``G6``) or ``None``, ``core`` the locus tag it is about (``None``: the locus, or the NRPS assembly
+    line as a whole) and ``message`` the sentence a reader sees. A reason that explains a failure and one that
+    only records a fact (``integrity_not_assessed``, ``iterative_risk_unknown``, ``class_vote_conflict`` on a
+    route that is not ``A_ASSEMBLE``) look the same: the route says which was decisive. Reasons are FunSuite's
+    (``route_method``).
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    code: str
+    gate: str | None = None
+    core: str | None = None
+    message: str = ""
+
+
+class RouteContribution(BaseModel):
+    """One route a core adds to the locus (``CoreEvidence.contributions``, T228).
+
+    A protein usually adds one (its class and the route of that class). It adds two when it carries two classes
+    (``A1O5_05364`` of ``GCF_000585535.1``: an isocyanide synthase and an NRPS-like enzyme) or when it is one fused
+    PKS-NRPS protein, whose PKS part is ``B_HOMOLOGY`` and whose NRPS module is an ``A_PARTIAL`` contribution
+    (``part`` ``nrps_module``; it never raises the locus and never makes it mixed). ``scaffold_forming`` is the
+    class's flag in the approved mapping: a contribution that is not scaffold-forming (a DMATS, a prenyltransferase,
+    a prenyl diphosphate synthase) is left out of the roll-up whenever a scaffold-forming one exists.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    canonical_class: str
+    structure_route: StructureRoute
+    part: Literal["protein", "nrps_module"] = "protein"
+    scaffold_forming: bool = True
+
+
 class CoreEvidence(BaseModel):
-    """The routing evidence of one core protein of a BGC (``TierAStructurePrediction.cores``, T227).
+    """The routing evidence of one core protein of a BGC (``TierAStructurePrediction.cores``, T227), and its route (T228).
 
     A core is a protein that at least one routing tool nominated (antiSMASH, FunBGCeX, f-BGM: the union rule; a
     tool's silence is not a conflict). Everything here is read from the files Step 1 already wrote, by Step 2,
-    when it starts (``routing_evidence.py``): no tool is run and nothing is downloaded. It records evidence and
-    decides no route, and no existing field of the Step 2 record depends on it. ``start`` / ``end`` / ``strand``
+    when it starts (``routing_evidence.py``): no tool is run and nothing is downloaded. ``start`` / ``end`` / ``strand``
     are the consolidated gene's (1-based inclusive; ``0`` for a strand nobody recorded, never forward). A source
     that is not there leaves its fields empty: ``region_file`` and ``contig_edge`` are ``None`` for a BGC with no
     antiSMASH region (the routing cannot assess a contig edge there), ``module_counts`` holds ``None`` for a
@@ -472,6 +516,15 @@ class CoreEvidence(BaseModel):
     ``contig_edge``, ``integrity.checks``) is the tool's. What FunSuite reads from it (``module_counts``,
     ``has_sat``, ``has_pt``, ``release_domain``, ``integrity.flag``) is a heuristic of this repository, and
     ``method`` says so: ``funsuite-heuristic:core-evidence``.
+
+    The route fields (T228) are what ``structure_routing.py`` made of the evidence, recorded beside the old
+    Tractability Gate (shadow: no engine reads them yet) and ``None`` / empty in a report written before them.
+    ``canonical_class`` is the class that decided the core's route (``None`` for a siderophore-enzyme *component*
+    that antiSMASH's ``NRP-metallophore`` rule named and that is no core: no route), ``structure_route`` the core's
+    route (the worst of its scaffold-forming ``contributions``), ``iterative_risk`` the outcome of gate G3 for an NRPS
+    core (``signature``: a curated iterative NRPS or the ``NRP-metallophore`` label; ``unknown``: no match;
+    ``None``: not an NRPS core). ``tailoring_modelled`` is always ``False``: no tailoring reaction is declared.
+    ``route_method`` is ``funsuite-heuristic:structure-routing``.
     """
 
     model_config = ConfigDict(extra="ignore")
@@ -492,6 +545,34 @@ class CoreEvidence(BaseModel):
     contig_edge: bool | None = None
     region_file: str | None = None
     method: MethodLabel | None = None
+    canonical_class: str | None = None  # the class that decided the route (T228)
+    structure_route: StructureRoute | None = None
+    route_reasons: list[RouteReason] = Field(default_factory=list)
+    contributions: list[RouteContribution] = Field(default_factory=list)
+    iterative_risk: Literal["unknown", "signature"] | None = None
+    tailoring_modelled: bool = False
+    route_method: MethodLabel | None = None
+
+
+class RoutingProvenance(BaseModel):
+    """Which table and which parameters routed a Step 2 report (``Step2StructureReport.routing``, T228).
+
+    ``mapping_sha256`` and ``iterative_list_sha256`` are digests of the code data that classified the labels
+    (``routing_mapping.MAPPING_SHA256``) and of the iterative-NRPS lists of gate G3
+    (``routing_mapping.ITERATIVE_LIST_SHA256``); ``mapping_source`` names the approved file those tables were
+    taken from. ``min_at_modules`` and ``assembly_cap`` are the two constants of
+    ``TOOL_DEFAULTS["structure_routing"]`` (no command-line option): gate G1's least number of A-T modules, and the
+    most alternative assemblies T234 tries. ``method`` is ``funsuite-heuristic:structure-routing``.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    mapping_sha256: str
+    iterative_list_sha256: str
+    mapping_source: str
+    min_at_modules: int = Field(ge=1)
+    assembly_cap: int = Field(ge=1)
+    method: MethodLabel
 
 
 class TierAStructurePrediction(BaseModel):
@@ -504,7 +585,15 @@ class TierAStructurePrediction(BaseModel):
 
     ``cores`` (T227) is the routing evidence of the BGC's core proteins, one :class:`CoreEvidence` each: ``None``
     in a report written before it (the evidence was not harvested), a list (empty when no routing tool named a
-    core) in one written after. It is evidence only: no route, class or gate reads it yet.
+    core) in one written after.
+
+    ``structure_route``, ``route_reasons``, ``mixed_locus``, ``tailoring_modelled`` and ``route_method`` (T228) are
+    the structure routing of the BGC (``structure_routing.py``): each core's route rolled up to the locus
+    (``REVIEW`` > ``B_CLASS`` > ``B_HOMOLOGY`` > ``A_PARTIAL`` > ``A_ASSEMBLE``, tailoring cores left out),
+    why, and whether the scaffold-forming cores' routes differ. They are **recorded beside the Tractability Gate,
+    not acted on**: ``tractability_tier``, ``status``, the engines, the SMILES and every other field are what the
+    old gate leaves (the route drives the engines, and ``tractability_tier`` becomes its alias, in T233). ``None``
+    / empty in a report written before T228; a consumer never infers a route from a missing one.
     """
 
     model_config = ConfigDict(extra="ignore")
@@ -526,6 +615,11 @@ class TierAStructurePrediction(BaseModel):
     bgc_map_match_score: float | None = None  # Cross-attention matching probability P(SMILES | BGC)
     method: MethodLabel | None = None
     cores: list[CoreEvidence] | None = None  # routing evidence per core protein (T227); None = a report written before it
+    structure_route: StructureRoute | None = None  # the locus route (T228); None = a report written before it
+    route_reasons: list[RouteReason] = Field(default_factory=list)
+    mixed_locus: bool | None = None  # the scaffold-forming cores' routes differ (T228)
+    tailoring_modelled: bool = False  # always False: no tailoring reaction is declared (T228)
+    route_method: MethodLabel | None = None  # funsuite-heuristic:structure-routing
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -718,6 +812,8 @@ class Step2StructureReport(BaseModel):
     tier_a_bypassed_count: int = 0
     predictions: list[TierAStructurePrediction] = Field(default_factory=list)
     specificity_tsv_path: str | None = None
+    route_counts: dict[str, int] | None = None  # BGCs per structure route (T228); None = a report written before it
+    routing: RoutingProvenance | None = None  # the table and parameters that routed the report (T228)
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 

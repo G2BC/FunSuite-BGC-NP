@@ -304,7 +304,7 @@ export interface StructureCompleteness {
 // Step 2 prediction lists the ones that concern that BGC (the report's own `metadata.step2_warnings`
 // lists every one once). `stage` names what failed: antismash-gbk, antismash-json, antismash-dir,
 // region-domains, raichu-region, raichu-structure, raichu-cyclic, raichu-svg, ripp-hunter,
-// ripp-structure, ripp-svg or routing-evidence (T227). `bgc_id` is null in the report's list for a problem of a sample-wide
+// ripp-structure, ripp-svg, routing-evidence (T227), routing or routing-mapping (T228). `bgc_id` is null in the report's list for a problem of a sample-wide
 // file; `file` is the file it is about, when there is one. Absent on BGCs without a problem and on
 // reports older than T115 (their `raichu_details.error` / `region_parse_error` are still shown).
 export interface Step2Warning {
@@ -394,6 +394,44 @@ export interface CoreIntegrity {
   checks: CoreIntegrityCheck[];
 }
 
+// The six structure routes (T228, `docs/step_02_structure_routing.md` section 3): what Step 2 does with a core enzyme and,
+// rolled up, with a BGC. The interface will say them in plain words (Assembled, Partial, Homology analog, Class only,
+// Needs review, Skipped); the code values are fixed. They are recorded beside the old Tractability Gate and read by no component yet.
+export type StructureRoute = 'A_ASSEMBLE' | 'A_PARTIAL' | 'B_HOMOLOGY' | 'B_CLASS' | 'REVIEW' | 'SKIP';
+
+// One reason behind a route (T228): `code` is the reason code (it may carry a detail after a colon, e.g.
+// `iterative_nrps_signature:funbgcs:FBGC00374`), `gate` the gate it comes from (G1 to G6) or null, `core` the locus tag
+// it is about (null: the locus, or the NRPS assembly line as a whole), `message` the sentence a reader sees.
+export interface RouteReason {
+  code: string;
+  gate?: string | null;
+  core?: string | null;
+  message: string;
+}
+
+// One route a core adds to the locus (T228): usually one (its class and that class's route); two for a protein with two
+// classes or for a fused PKS-NRPS (its PKS part B_HOMOLOGY, its NRPS module an `nrps_module` A_PARTIAL contribution).
+// `scaffold_forming` false (DMATS, a tailoring prenyltransferase, a prenyl diphosphate synthase, a primary-metabolism rule):
+// left out of the roll-up while a scaffold-forming core exists.
+export interface RouteContribution {
+  canonical_class: string;
+  structure_route: StructureRoute;
+  part: 'protein' | 'nrps_module';
+  scaffold_forming: boolean;
+}
+
+// Which table and parameters routed a Step 2 report (`Step2StructureReport.routing`, T228): the sha256 of the mapping and of
+// the iterative-NRPS lists, the approved file they come from, and the two constants of `TOOL_DEFAULTS["structure_routing"]`.
+export interface RoutingProvenance {
+  mapping_sha256: string;
+  iterative_list_sha256: string;
+  mapping_source: string;
+  min_at_modules: number;
+  assembly_cap: number;
+  /** `funsuite-heuristic:structure-routing`. */
+  method: MethodLabel;
+}
+
 export interface CoreEvidence {
   locus_tag: string;
   /** The consolidated gene's, 1-based inclusive. */
@@ -415,6 +453,18 @@ export interface CoreEvidence {
   region_file?: string | null;
   /** `funsuite-heuristic:core-evidence`. */
   method?: MethodLabel | null;
+  /** The class that decided the core's route (T228); null for a siderophore-enzyme component (no route) and in a report written before it. */
+  canonical_class?: string | null;
+  /** The core's route: the worst of its scaffold-forming `contributions` (T228); null = no route (a component, or an older report). */
+  structure_route?: StructureRoute | null;
+  route_reasons?: RouteReason[];
+  contributions?: RouteContribution[];
+  /** Gate G3 for an NRPS core: `signature` (a curated iterative NRPS or the NRP-metallophore label) or `unknown` (no match); null = not an NRPS core. */
+  iterative_risk?: 'unknown' | 'signature' | null;
+  /** Always false: no tailoring reaction is declared. */
+  tailoring_modelled?: boolean;
+  /** `funsuite-heuristic:structure-routing`. */
+  route_method?: MethodLabel | null;
 }
 
 export interface TierAStructurePrediction {
@@ -425,6 +475,15 @@ export interface TierAStructurePrediction {
   a_domains: ADomainFeature[];
   /** Routing evidence per core protein (T227); null/absent = a report written before it, [] = no routing tool named a core. */
   cores?: CoreEvidence[] | null;
+  /** The structure route of the BGC (T228): its cores' routes rolled up (REVIEW > B_CLASS > B_HOMOLOGY > A_PARTIAL > A_ASSEMBLE, tailoring cores left out). Recorded beside the Tractability Gate and acted on by nothing yet; null/absent = a report written before it, never inferred. */
+  structure_route?: StructureRoute | null;
+  route_reasons?: RouteReason[];
+  /** True when the scaffold-forming cores' routes differ (T228). */
+  mixed_locus?: boolean | null;
+  /** Always false: no tailoring reaction is declared (T228). */
+  tailoring_modelled?: boolean;
+  /** `funsuite-heuristic:structure-routing`. */
+  route_method?: MethodLabel | null;
   predicted_monomer_sequence: string[];
   predicted_structure_smiles?: string | null;
   predicted_structure_cyclic_smiles?: string[];

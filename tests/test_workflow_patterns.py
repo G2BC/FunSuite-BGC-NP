@@ -3527,11 +3527,11 @@ class TestThresholdsDefinedOnce(unittest.TestCase):
         return captured["cmd"]
 
     def test_custom_values_cover_every_table_key(self):
-        from funsuite_bgc_np.defaults import TOOL_DEFAULTS
+        from funsuite_bgc_np.defaults import FIXED_SECTIONS, TOOL_DEFAULTS
 
         self.assertEqual(
             {section: set(keys) for section, keys in _CUSTOM_THRESHOLDS.items()},
-            {section: set(keys) for section, keys in TOOL_DEFAULTS.items()},
+            {section: set(keys) for section, keys in TOOL_DEFAULTS.items() if section not in FIXED_SECTIONS},
         )
         for section, values in _CUSTOM_THRESHOLDS.items():
             for key, value in values.items():
@@ -3542,11 +3542,16 @@ class TestThresholdsDefinedOnce(unittest.TestCase):
         """config/config.yaml holds each TOOL_DEFAULTS key with the same value and type, and the
         thresholds whose single constant lives in its tool module (CASSIS, starfish, MASPR)."""
         from funsuite_bgc_np import cassis, maspr, starfish
-        from funsuite_bgc_np.defaults import TOOL_DEFAULTS
+        from funsuite_bgc_np.defaults import FIXED_SECTIONS, TOOL_DEFAULTS
 
         config = yaml.safe_load((REPO_ROOT / "config" / "config.yaml").read_text(encoding="utf-8"))
         expected = {
-            **{(section, key): value for section, keys in TOOL_DEFAULTS.items() for key, value in keys.items()},
+            **{
+                (section, key): value
+                for section, keys in TOOL_DEFAULTS.items()
+                if section not in FIXED_SECTIONS  # constants of the code: nothing in config.yaml sets them
+                for key, value in keys.items()
+            },
             ("cassis", "gap_length"): cassis.CASSIS_DEFAULT_GAP_LENGTH,
             ("cassis", "frequency"): cassis.CASSIS_DEFAULT_FREQUENCY,
             ("cassis", "meme_evalue"): cassis.CASSIS_DEFAULT_MEME_EVALUE,
@@ -3564,14 +3569,12 @@ class TestThresholdsDefinedOnce(unittest.TestCase):
 
     def test_cli_defaults_are_read_from_the_table(self):
         """Every threshold flag takes its default from TOOL_DEFAULTS at parser build time."""
-        from funsuite_bgc_np.defaults import TOOL_DEFAULTS
+        from funsuite_bgc_np.defaults import FIXED_SECTIONS, TOOL_DEFAULTS
 
-        sentinels = {
-            (section, key): object() for section, keys in TOOL_DEFAULTS.items() for key in keys
-        }
-        patched = {
-            section: {key: sentinels[section, key] for key in keys} for section, keys in TOOL_DEFAULTS.items()
-        }
+        # a fixed section is a constant of the code: no flag takes its default from the table
+        flagged = {section: keys for section, keys in TOOL_DEFAULTS.items() if section not in FIXED_SECTIONS}
+        sentinels = {(section, key): object() for section, keys in flagged.items() for key in keys}
+        patched = {section: {key: sentinels[section, key] for key in keys} for section, keys in flagged.items()}
         with mock.patch.dict(TOOL_DEFAULTS, patched):
             _parser, commands = self._subparsers()
         for (command, dest), target in _CLI_THRESHOLD_FLAGS.items():
