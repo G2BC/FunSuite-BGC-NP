@@ -55,9 +55,18 @@ this module is given them.
 Alternative assemblies (T234, decision D17): where the A-domain predictors of an ``A_ASSEMBLE`` locus disagree about a
 substrate, the headline structure is kept as it is and :meth:`Step2StructurePredictor._alternative_assemblies` assembles the
 other combinations with the same :class:`RaichuRunner`, at most ``assembly_cap`` (``TOOL_DEFAULTS["structure_routing"]``, the
-headline included) assemblies per BGC and none above it (:mod:`funsuite_bgc_np.assembly_alternatives` chooses them). They are
+headline included) assemblies per BGC and none above it (:mod:`funsuite_bgc_np.assembly_alternatives` chooses them: the
+predictors' own calls first, then each recorded top-k substrate one by one only while the combinations still fit, T238). They are
 ``structure_alternatives`` and ``alternatives_search`` of the record: recorded for the reader, flagged (T113) and offered to
 no scorer or service.
+
+First drawable call (T238, decision D19): where the top call of an A domain is a substrate RAIChU cannot draw (it would be
+RAIChU's ``**Unknown**`` sentinel and a wildcard atom, as antiSMASH's ``4clBza``), the **headline** assembly uses the first call
+of ``predictor_calls`` (in order) that RAIChU can draw (:func:`~funsuite_bgc_np.assembly_alternatives.first_drawable_call`,
+:meth:`RaichuRunner.resolve_substrate`), per domain; the module's ``substrate_source`` is ``step2-first-drawable-call`` and says
+which call it set aside, and the top-call combination stays a ranked alternative. It is FunSuite's choice
+(``funsuite-heuristic:first-drawable-call``) over a tool's top call, so the record states it in the module, in
+``metadata.first_drawable_calls`` and in the log, and ``predicted_monomer_sequence`` follows what RAIChU drew.
 
 Prediction Engines:
 -------------------
@@ -134,12 +143,15 @@ from Bio import SeqIO
 from .assembly_alternatives import (
     ALTERNATIVE_WITHHELD_CONSUMERS,
     ALTERNATIVE_WITHHELD_REASON,
-    domain_options,
+    DomainCalls,
+    choose_options,
+    first_drawable_call,
     plan_search,
     search_record,
 )
 from .bgc_mac_map import ESM_BATCHING_LENGTH_SORTED, METHOD_BGC_MAP
 from .consolidation.models import (
+    FIRST_DRAWABLE_CALL_METHOD,
     METHOD_NOT_COMPUTED,
     ADomainFeature,
     AlternativeChoice,
@@ -2241,6 +2253,9 @@ RAICHU_PINNED_VERSION = "1.0.2"
 SUBSTRATE_SOURCE_REGION_GBK = "antismash-region-gbk"  # RAIChU's own parse of the region file
 SUBSTRATE_SOURCE_DOMAIN_CALL = "step2-domain-call"  # a Step 2 domain call; see substrate_tool
 SUBSTRATE_SOURCE_UNMAPPED = "unmapped-domain-call"  # a call RAIChU has no substrate for
+#: The top call is one RAIChU has no substrate for and the headline used the first call that RAIChU can draw (T238, D19);
+#: ``selection_method`` / ``top_call`` / ``selection_reason`` of the module record say which call was set aside and why.
+SUBSTRATE_SOURCE_FIRST_DRAWABLE = "step2-first-drawable-call"
 SUBSTRATE_SOURCE_NONE = METHOD_NOT_COMPUTED  # sentinel kept: nothing predicted a substrate
 
 _REGION_ID_RE = re.compile(r"region0*(\d+)$", re.IGNORECASE)
@@ -2704,7 +2719,11 @@ class RaichuRunner:
 
     @classmethod
     def resolve_substrate(
-        cls, domain: ADomainFeature | None, is_pks: bool, is_starter: bool = False
+        cls,
+        domain: ADomainFeature | None,
+        is_pks: bool,
+        is_starter: bool = False,
+        first_drawable: bool = True,
     ) -> tuple[str, dict[str, Any]]:
         """Return ``(raichu_substrate, provenance)`` for one assembly-line module.
 
@@ -2712,9 +2731,18 @@ class RaichuRunner:
 
         - ``step2-domain-call``: a Step 2 producer called a substrate RAIChU knows;
           ``substrate_tool`` / ``substrate_method`` name that producer.
+        - ``step2-first-drawable-call`` (T238, decision D19): the domain's top call is a substrate
+          RAIChU has no name for and another call of ``predictor_calls`` is one it has, so the headline
+          takes the **first** such call (:func:`~funsuite_bgc_np.assembly_alternatives.first_drawable_call`,
+          ``map_substrate`` being the one test of "RAIChU can draw it"). ``predicted_substrate`` and
+          ``substrate_tool`` / ``substrate_method`` are that call's; ``top_call`` names the call set aside
+          (substrate, producer, method, confidence), ``selection_method`` is
+          ``funsuite-heuristic:first-drawable-call`` and ``selection_reason`` says why. It applies to an
+          NRPS module (an A domain) only, per domain, and never to a domain whose substrate the caller
+          forces (``first_drawable=False``: an alternative assembly asks for the exact call it names).
         - ``unmapped-domain-call``: a producer called something RAIChU has no substrate
-          for (antiSMASH's generic ``pk``, ``hydrophobic-aliphatic``, ...). The call and
-          its producer are kept; the module is drawn with the sentinel.
+          for (antiSMASH's generic ``pk``, ``hydrophobic-aliphatic``, ...) and no other call can be drawn.
+          The call and its producer are kept; the module is drawn with the sentinel.
         - ``not_computed``: no producer called anything; the sentinel is kept.
         """
         sentinel = RAICHU_PKS_WILDCARD if is_pks else RAICHU_NRPS_UNKNOWN
@@ -2726,6 +2754,34 @@ class RaichuRunner:
             "unassigned",
             "none",
         }
+
+        if mapped is None and called and domain is not None and first_drawable and not is_pks:
+            chosen = first_drawable_call(domain.predictor_calls, cls.map_substrate)
+            if chosen is not None:
+                drawn = cls.map_substrate(chosen.substrate)
+                assert drawn is not None  # first_drawable_call only returns a call map_substrate names
+                top = {
+                    "substrate": predicted,
+                    "tool": domain.tool,
+                    "method": domain.method,
+                    "confidence": domain.confidence,
+                }
+                return drawn, {
+                    "predicted_substrate": chosen.substrate,
+                    "raichu_substrate": drawn,
+                    "domain_id": domain.domain_id,
+                    "substrate_source": SUBSTRATE_SOURCE_FIRST_DRAWABLE,
+                    "substrate_tool": chosen.tool,
+                    "substrate_method": chosen.method,
+                    "selection_method": FIRST_DRAWABLE_CALL_METHOD,
+                    "selection_rank": chosen.rank,
+                    "top_call": top,
+                    "selection_reason": (
+                        f"the top call {predicted} ({domain.tool}) is a substrate RAIChU has no name for and would be "
+                        f"drawn as a wildcard atom; the headline assembly uses the first call RAIChU can draw, "
+                        f"{chosen.substrate} ({chosen.tool}, rank {chosen.rank}); the top call stays an alternative"
+                    ),
+                }
 
         provenance: dict[str, Any] = {
             "predicted_substrate": predicted,
@@ -2825,6 +2881,7 @@ class RaichuRunner:
         bgc: ConsolidatedBGC,
         domains: list[ADomainFeature],
         module_domains: Sequence[dict[str, Any]] | None = None,
+        forced: Collection[str] = (),
     ) -> _ClusterBuild | None:
         """Build a ``ClusterRepresentation`` from collinearly ordered catalytic domains.
 
@@ -2832,6 +2889,8 @@ class RaichuRunner:
         antiSMASH (``module_domains``) fall into the module they follow, in protein
         order. No termination domain is invented: a TE/TD appears only when antiSMASH
         annotated one. Modules whose substrate no predictor called keep RAIChU's sentinel.
+        ``forced`` (T238) names the domains (``domain_id``) whose call is exactly the one asked for: the first-drawable rule
+        (:meth:`resolve_substrate`) does not apply to them, as in :meth:`build_cluster_from_region`.
         """
         if not domains:
             return None
@@ -2870,7 +2929,9 @@ class RaichuRunner:
                 gene = dom.gene_name or dom.locus_tag or f"gene_{len(modules) + 1}"
                 is_first = not modules
                 if dtype == "A":
-                    substrate, provenance = self.resolve_substrate(dom, is_pks=False)
+                    substrate, provenance = self.resolve_substrate(
+                        dom, is_pks=False, first_drawable=dom.domain_id not in forced
+                    )
                     reps = [] if is_first else [api.DomainRepresentation(gene, "C")]
                     reps += [
                         api.DomainRepresentation(gene, "A"),
@@ -3023,9 +3084,12 @@ class RaichuRunner:
                 continue
 
             substrate, provenance = self.resolve_substrate(
-                dom, is_pks=is_pks, is_starter=index == 0
+                dom, is_pks=is_pks, is_starter=index == 0, first_drawable=not forced_call
             )
-            if forced_call or provenance["substrate_source"] == SUBSTRATE_SOURCE_DOMAIN_CALL:
+            if forced_call or provenance["substrate_source"] in (
+                SUBSTRATE_SOURCE_DOMAIN_CALL,
+                SUBSTRATE_SOURCE_FIRST_DRAWABLE,
+            ):
                 module.substrate = substrate
             else:
                 # Nothing to fill it with: keep RAIChU's own sentinel (``**Unknown**``
@@ -3130,7 +3194,9 @@ class RaichuRunner:
                         file=as_region.name if as_region else None,
                     )
                 )
-            build = self.build_synthetic_cluster(bgc, domains, module_domains=module_domains)
+            build = self.build_synthetic_cluster(
+                bgc, domains, module_domains=module_domains, forced=frozenset(forced_domains)
+            )
 
         if build is None or not build.representation.modules:
             result["details"] = {
@@ -3152,7 +3218,11 @@ class RaichuRunner:
                 1
                 for m in build.module_sources
                 if m.get("substrate_source")
-                in (SUBSTRATE_SOURCE_REGION_GBK, SUBSTRATE_SOURCE_DOMAIN_CALL)
+                in (
+                    SUBSTRATE_SOURCE_REGION_GBK,
+                    SUBSTRATE_SOURCE_DOMAIN_CALL,
+                    SUBSTRATE_SOURCE_FIRST_DRAWABLE,
+                )
             ),
             "termination_domain_present": any(
                 d.type in self.TERMINATION_DOMAINS
@@ -3926,15 +3996,7 @@ class Step2StructurePredictor:
         # Genes in genomic order, domains within a gene in protein order
         all_catalytic_domains = order_domain_features(all_catalytic_domains)
 
-        # 3. Assemble collinear predicted monomer sequence across NRPS, PKS, and Hybrids
-        monomers = [
-            dom.predicted_substrate
-            for dom in all_catalytic_domains
-            if dom.predicted_substrate
-            and dom.predicted_substrate not in {"Unknown", "Unassigned", "X"}
-        ]
-
-        # 4. Synthesize chemical structure and SVG diagrams with RAIChU
+        # 3. Synthesize chemical structure and SVG diagrams with RAIChU
         predicted_smiles: str | None = None
         cyclic_smiles_list: list[str] = []
         pathway_svg_path: str | None = None
@@ -3971,6 +4033,23 @@ class Step2StructurePredictor:
             )
             warnings.extend(alternative_warnings)
 
+        # 4. The collinear predicted monomer sequence across NRPS, PKS, and Hybrids: the building blocks of the structure above
+        # (a domain whose module took the first drawable call is listed by that call, T238), or the top calls without one.
+        first_drawable = self._first_drawable_calls(all_catalytic_domains, raichu_details)
+        monomers = self._monomer_sequence(all_catalytic_domains, first_drawable)
+        for note in first_drawable:
+            logger.info(
+                "BGC %s: A domain %s: the top call %s (%s) is a substrate RAIChU cannot draw; the headline assembly uses the "
+                "first call it can, %s (%s, rank %d)",
+                bgc.consolidated_id,
+                note["domain_id"],
+                note["top_call"]["substrate"],
+                note["top_call"]["tool"],
+                note["used_call"]["substrate"],
+                note["used_call"]["tool"],
+                note["used_call"]["rank"],
+            )
+
         prediction = TierAStructurePrediction(
             bgc_id=bgc.consolidated_id,
             consensus_class=bgc.consensus_class,
@@ -4002,6 +4081,9 @@ class Step2StructurePredictor:
                 "raichu_smiles": predicted_smiles,
                 "bgc_map_match_score": None,
                 "bgc_map_method": METHOD_NOT_COMPUTED,
+                # The A domains whose headline substrate is the first call RAIChU can draw and not the top call (T238,
+                # decision D19), each with the call it set aside and why; absent when the headline took every top call.
+                **({"first_drawable_calls": first_drawable} if first_drawable else {}),
             },
             **self._route_fields(result, evidence),
         )
@@ -4012,6 +4094,52 @@ class Step2StructurePredictor:
             inherited=[*inherited, *self._not_already_said(evidence.inherited, said)],
         )
         return prediction
+
+    @staticmethod
+    def _first_drawable_calls(domains: Sequence[ADomainFeature], raichu_details: dict[str, Any]) -> list[dict[str, Any]]:
+        """The A domains whose module RAIChU drew with the first drawable call and not the top call (T238, decision D19).
+
+        Read from RAIChU's own record of the headline assembly (``raichu_details.modules``, written by
+        :meth:`RaichuRunner.resolve_substrate`), in the order of ``domains``; one entry per domain: ``domain_id``,
+        ``locus_tag``, ``top_call`` (the call set aside), ``used_call`` (the call drawn, with its ``rank``), ``method``
+        (``funsuite-heuristic:first-drawable-call``) and ``reason``. ``[]`` when there is none.
+        """
+        modules = {
+            module["domain_id"]: module
+            for module in raichu_details.get("modules", [])
+            if isinstance(module, dict)
+            and module.get("substrate_source") == SUBSTRATE_SOURCE_FIRST_DRAWABLE
+            and module.get("domain_id")
+        }
+        return [
+            {
+                "domain_id": dom.domain_id,
+                "locus_tag": dom.locus_tag,
+                "top_call": modules[dom.domain_id]["top_call"],
+                "used_call": {
+                    "substrate": modules[dom.domain_id]["predicted_substrate"],
+                    "tool": modules[dom.domain_id]["substrate_tool"],
+                    "method": modules[dom.domain_id]["substrate_method"],
+                    "rank": modules[dom.domain_id]["selection_rank"],
+                },
+                "method": FIRST_DRAWABLE_CALL_METHOD,
+                "reason": modules[dom.domain_id]["selection_reason"],
+            }
+            for dom in domains
+            if dom.domain_id in modules
+        ]
+
+    @staticmethod
+    def _monomer_sequence(domains: Sequence[ADomainFeature], first_drawable: Sequence[dict[str, Any]]) -> list[str]:
+        """``predicted_monomer_sequence``: the substrate of each catalytic domain, in assembly order, that someone called.
+
+        A domain whose module took the first drawable call (``first_drawable``, :meth:`_first_drawable_calls`) is listed by
+        that call, what RAIChU drew, so that the monomers and the SMILES say the same thing; every other domain is listed by
+        its own (top) call, as before. The domain record (``a_domains``) keeps the predictors' calls untouched.
+        """
+        used = {note["domain_id"]: note["used_call"]["substrate"] for note in first_drawable}
+        monomers = [used.get(dom.domain_id, dom.predicted_substrate) for dom in domains]
+        return [m for m in monomers if m and m not in {"Unknown", "Unassigned", "X"}]
 
     def _alternative_assemblies(
         self,
@@ -4041,7 +4169,7 @@ class Step2StructurePredictor:
         }
         cap = RoutingParameters.from_defaults().assembly_cap
 
-        disagreeing: list[tuple[ADomainFeature, DisagreeingDomain]] = []
+        inputs: list[DomainCalls] = []
         for dom in order_domain_features(list(domains)):
             if dom.domain_type != "A":  # A_ASSEMBLE is an NRPS line; an AT domain has one antiSMASH call
                 continue
@@ -4049,23 +4177,29 @@ class Step2StructurePredictor:
             if by_domain and module is None:
                 continue  # not a module of the headline assembly: varying its substrate would change nothing
             used = (str(module.get("predicted_substrate") or ""), str(module["raichu_substrate"])) if module else None
-            options = domain_options(
-                dom.predictor_calls, dom.alternative_substrates, used, RaichuRunner.map_substrate, RAICHU_NRPS_UNKNOWN
-            )
-            if options:
-                disagreeing.append((dom, DisagreeingDomain(domain_id=dom.domain_id, locus_tag=dom.locus_tag, options=options)))
+            inputs.append(DomainCalls(dom.domain_id, dom.locus_tag, dom.predictor_calls, dom.alternative_substrates, used))
+        by_id = {dom.domain_id: dom for dom in domains}
+        disagreeing: list[tuple[ADomainFeature, DisagreeingDomain]] = [
+            (by_id[entry.domain_id], entry)
+            for entry in choose_options(inputs, cap, RaichuRunner.map_substrate, RAICHU_NRPS_UNKNOWN)
+        ]
 
         plan = plan_search([entry for _dom, entry in disagreeing], cap)
         if not disagreeing:
             return [], search_record(plan, 0, 0), []
         logger.info(
-            "BGC %s: the predictors disagree on %d A domain(s) (%s): %d substrate combination(s), assembly cap %d%s",
+            "BGC %s: the predictors disagree on %d A domain(s) (%s): %d substrate combination(s), assembly cap %d%s%s",
             bgc.consolidated_id,
             len(disagreeing),
             ", ".join(entry.domain_id for _dom, entry in disagreeing),
             plan.combinations,
             cap,
             f": above it, only the top assembly is kept ({plan.combinations - 1} not tried)" if plan.exceeded else "",
+            "".join(
+                f"; recorded top-k not added (it would exceed the cap) for {entry.domain_id}: {', '.join(entry.top_k_skipped)}"
+                for _dom, entry in disagreeing
+                if entry.top_k_skipped
+            ),
         )
 
         alternatives: list[StructureAlternative] = []
@@ -4760,6 +4894,8 @@ class Step2StructurePredictor:
                 "raichu_alternatives_cap_exceeded": sum(
                     1 for p in predictions if p.alternatives_search and p.alternatives_search.combinatorial_cap_exceeded
                 ),
+                # A domains whose headline substrate is the first call RAIChU can draw and not the top call (T238, D19).
+                "raichu_first_drawable_calls": sum(len(p.metadata.get("first_drawable_calls", [])) for p in predictions),
                 "raichu_svg_dir": str(svg_target) if svg_target else None,
                 # `--engine maspr` and `--engine antismash` synthesise no SMILES, so BGC-MAP has
                 # nothing to score and is not pre-flighted either: the report says so rather than

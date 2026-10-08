@@ -664,6 +664,10 @@ class HintSmiles(BaseModel):
 #: alternative is RAIChU's (``StructureAlternative.method`` is ``upstream:raichu@<version>``).
 ASSEMBLY_ALTERNATIVES_METHOD = heuristic_method("assembly-alternatives")
 
+#: ``raichu_details.modules[].selection_method`` of a module whose headline substrate is the **first call RAIChU can draw**
+#: (T238, decision D19) and not the top call of its predictors: FunSuite's choice of the call; the SMILES stays RAIChU's.
+FIRST_DRAWABLE_CALL_METHOD = heuristic_method("first-drawable-call")
+
 
 class SubstrateOption(BaseModel):
     """One substrate an A domain whose predictors disagree may take in an alternative assembly (T234, decision D17).
@@ -671,7 +675,9 @@ class SubstrateOption(BaseModel):
     ``AlternativesSearch.domains[].options`` lists them in a fixed order: the substrate the **headline structure** uses
     comes first (option ``0``), then the other predictors' calls in the order of preference the engine applied
     (``ADomainFeature.predictor_calls``, rank 1 first), then the substrates of the headline tool's recorded top-k
-    (``ADomainFeature.alternative_substrates``). Two substrates that RAIChU is told the same thing for are **one option**
+    (``ADomainFeature.alternative_substrates``) that still fit the assembly cap (T238, decision D19: the predictors' own calls
+    come first and a recorded top-k substrate is added only while the combinations stay within the cap; the ones that would
+    not are in ``DisagreeingDomain.top_k_skipped``). Two substrates that RAIChU is told the same thing for are **one option**
     (``substrate`` is the first spelling met, the others are in ``also_spelled``): both unmapped spellings
     (``4clBza`` and ``2clBza``, for which RAIChU has no substrate) are drawn as the same wildcard atom, and two spellings
     of one amino acid (``Ala`` and ``alanine``) are one amino acid, so assembling them twice would repeat one structure.
@@ -692,7 +698,12 @@ class DisagreeingDomain(BaseModel):
     """An A domain on which two or more predictors gave different substrates, and the options it offers (T234).
 
     ``options`` has at least two entries (a domain RAIChU would be told the same thing for is not listed); option ``0`` is
-    what the headline structure uses.
+    what the headline structure uses, which is the first call RAIChU can draw where the top call is one it cannot (T238,
+    decision D19: ``raichu_details.modules[].substrate_source`` says so). ``top_k_skipped`` (T238) lists, in the order they
+    were recorded, the substrates of the headline tool's recorded top-k that were **not** added as options because the
+    combinations would then have exceeded ``AlternativesSearch.cap``: the predictors' own calls are always options, and a
+    recorded top-k substrate is added one by one only while the product of the option counts still fits. ``[]`` when every
+    recorded substrate was either an option already (folded in) or added, and in a report written before T238.
     """
 
     model_config = ConfigDict(extra="ignore")
@@ -700,6 +711,7 @@ class DisagreeingDomain(BaseModel):
     domain_id: str
     locus_tag: str
     options: list[SubstrateOption] = Field(min_length=2)
+    top_k_skipped: list[str] = Field(default_factory=list)
 
 
 class AlternativeChoice(BaseModel):
@@ -754,7 +766,10 @@ class AlternativesSearch(BaseModel):
     option counts, the headline's own included). ``cap`` is ``TOOL_DEFAULTS["structure_routing"]["assembly_cap"]`` (8, no
     command-line option). Up to the cap every combination is assembled, the headline's being rank 1, so a BGC costs at most
     ``cap`` RAIChU assemblies; above it **no alternative is assembled**, the headline stands alone and
-    ``combinatorial_cap_exceeded`` is true. ``attempted`` is the number of RAIChU runs made for the alternatives,
+    ``combinatorial_cap_exceeded`` is true. Since T238 (decision D19) the options are the predictors' own calls first and a
+    recorded top-k substrate is added only while the product still fits the cap (``DisagreeingDomain.top_k_skipped`` names the
+    ones that did not), so ``combinatorial_cap_exceeded`` is true only when the predictors' own calls alone make more
+    combinations than the cap. ``attempted`` is the number of RAIChU runs made for the alternatives,
     ``not_tried`` the combinations that were not assembled (``combinations - 1 - attempted``), ``duplicates_dropped`` the
     attempted ones whose SMILES equals the headline's or an earlier alternative's and so are not listed again.
     """

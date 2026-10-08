@@ -1317,6 +1317,77 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.deepStrictEqual(readers, [], 'no web file reads the alternatives before the card that shows them');
   });
 
+  // T238 (decision D19): two refinements of T234, hand-synced like it. (1) The recorded top-k is added only while the combinations fit the cap:
+  // the one new Pydantic field is `DisagreeingDomain.top_k_skipped` (T234's loop above already compares it across the three places; here its
+  // default, its type and its meaning are pinned). (2) The headline takes, for an A domain whose top call RAIChU cannot draw, the first call it
+  // can: that is written in free-form dictionaries (a module of `raichu_details.modules`, the record's `metadata.first_drawable_calls`, the
+  // report's `metadata.raichu_first_drawable_calls`), so the keys are checked against the code that writes them.
+  it('should type and document the first drawable call and the top-k that fits the cap (T238)', () => {
+    const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+    const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+    const producer = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'step2_structure_predictor.py'), 'utf-8');
+    const search = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'assembly_alternatives.py'), 'utf-8');
+
+    // The top-k skipped: a list of strings defaulting to [] (an older report loads), optional in TypeScript, described in the dictionary.
+    assert.match(models, /top_k_skipped: list\[str\] = Field\(default_factory=list\)/);
+    assert.match(types, /\n {2}top_k_skipped\?: string\[\];/);
+    const domainSection = dictionarySection(dictionary, 'DisagreeingDomain');
+    assert.ok(domainSection.includes('`top_k_skipped`') && domainSection.includes('exceeded `cap`') && domainSection.includes('before T238'));
+    assert.ok(dictionarySection(dictionary, 'AlternativesSearch').includes('the predictors\' own calls first'));
+
+    // The rule lives in the pure module and in RaichuRunner.resolve_substrate only: the pure function chooses, the runner applies it.
+    assert.match(search, /def first_drawable_call\(/);
+    assert.match(search, /def choose_options\(/);
+    assert.ok(producer.includes('first_drawable_call(domain.predictor_calls, cls.map_substrate)'), 'resolve_substrate must use the one mapping');
+    assert.ok(!/\bSUBSTRATE_MAP\b/.test(search), 'the pure module must not hold a list of drawable substrates of its own');
+
+    // The method label and the new substrate source: one spelling in the model, the producer, the types and the dictionary.
+    assert.ok(models.includes('FIRST_DRAWABLE_CALL_METHOD = heuristic_method("first-drawable-call")'));
+    assert.ok(producer.includes('SUBSTRATE_SOURCE_FIRST_DRAWABLE = "step2-first-drawable-call"'));
+    for (const text of [types, dictionary]) {
+      assert.ok(text.includes('step2-first-drawable-call') && text.includes('funsuite-heuristic:first-drawable-call'));
+    }
+
+    // Per-module keys the producer writes beside the T115/T44 ones: typed in RaichuModuleProvenance and named in the raichu_details row.
+    const moduleFields = tsInterfaceFields(types, 'RaichuModuleProvenance');
+    const recordRow = dictionarySection(dictionary, 'TierAStructurePrediction');
+    for (const key of ['selection_method', 'selection_rank', 'top_call', 'selection_reason']) {
+      assert.ok(moduleFields.includes(key), `bgc.ts RaichuModuleProvenance must type ${key}`);
+      assert.ok(producer.includes(`"${key}":`), `resolve_substrate must write ${key}`);
+      assert.ok(recordRow.includes(`\`${key}\``), `the dictionary must document the module key ${key}`);
+    }
+
+    // The record-level note: the keys the producer writes are the FirstDrawableCall interface's and the dictionary's.
+    const noteFields = tsInterfaceFields(types, 'FirstDrawableCall');
+    assert.deepStrictEqual([...noteFields].sort(), ['domain_id', 'locus_tag', 'method', 'reason', 'top_call', 'used_call']);
+    const noteSource = producer.slice(producer.indexOf('def _first_drawable_calls('), producer.indexOf('def _monomer_sequence('));
+    for (const key of noteFields) assert.ok(noteSource.includes(`"${key}":`), `Step 2 must write first_drawable_calls[].${key}`);
+    assert.ok(recordRow.includes('`first_drawable_calls`') && recordRow.includes('`used_call`'));
+    assert.match(producer, /"first_drawable_calls": first_drawable/);
+
+    // The report counts the overrides in the free-form metadata the producer writes and the dictionary names.
+    assert.ok(producer.includes('"raichu_first_drawable_calls"'));
+    assert.ok(dictionarySection(dictionary, 'Step2StructureReport').includes('`raichu_first_drawable_calls`'));
+
+    // The monomers follow what RAIChU drew; the domain record keeps the predictors' calls (no code rewrites a domain's headline fields).
+    assert.ok(dictionarySection(dictionary, 'TierAStructurePrediction').includes('listed by that call, what RAIChU drew'));
+    assert.ok(!/predicted_substrate["']?\s*:\s*chosen\.substrate[\s\S]{0,200}model_copy/.test(producer), 'no domain record may be rewritten with the chosen call');
+
+    // No component reads the note yet (it is a record of a choice, not a view): the web may type it until the card that shows it.
+    const readers = [];
+    const walk = (dir) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) walk(full);
+        else if (/\.tsx?$/.test(entry.name) && entry.name !== 'bgc.ts' && /\b(?:first_drawable_calls|FirstDrawableCall|top_k_skipped)\b/.test(fs.readFileSync(full, 'utf-8')))
+          readers.push(path.relative(webDir, full));
+      }
+    };
+    walk(path.join(webDir, 'src'));
+    assert.deepStrictEqual(readers, [], 'no web file reads the first drawable call before the card that shows it');
+  });
+
   // T115: the problems Step 2 records live in free-form metadata dictionaries (no Pydantic field), so
   // the three places are checked against the code that writes them: stages, keys and raichu_details keys.
   it('should type and document the Step 2 problems recorded in metadata (T115)', () => {

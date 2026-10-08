@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { ArrowRight, Dna, Layers, Zap } from 'lucide-react';
 import { ADomainFeature } from '../../types/bgc';
 import { revealFocused } from '../../utils/focusScroll';
+import { ribbonConfidence } from '../../utils/ribbonConfidence';
 import { RIBBON_EMPTY, RIBBON_EMPTY_BYPASSED } from '../../utils/step2Record';
 
 // Both selection props are required (T175): the page owns the one selected domain and shares it with the domain table, so a
@@ -122,6 +123,8 @@ export const AssemblyRibbon: React.FC<AssemblyRibbonProps> = ({
             // decoration. The selection is the page's: a click here or on the table row of the same domain sets it (card T175).
             const isSelected = domain.domain_id === selectedDomainId;
             const select = () => onSelectDomain(domain);
+            // The percentage is the domain's call's: shown only beside that call (the monomer may be another predictor's, T238).
+            const confidence = ribbonConfidence(monomer, domain);
 
             return (
               <React.Fragment key={idx}>
@@ -169,9 +172,9 @@ export const AssemblyRibbon: React.FC<AssemblyRibbonProps> = ({
                   <div className="text-caption text-slate-600 dark:text-slate-400 mt-1 flex items-center gap-1 font-mono">
                     <Dna className="w-2.5 h-2.5" />
                     <span>{domain.locus_tag}</span>
-                    {domain.confidence !== undefined && domain.confidence !== null && (
+                    {confidence !== null && (
                       <span className="text-emerald-700 dark:text-emerald-400 font-semibold ml-1">
-                        ({(domain.confidence > 1 ? 1 : domain.confidence * 100).toFixed(0)}%)
+                        ({(confidence > 1 ? 1 : confidence * 100).toFixed(0)}%)
                       </span>
                     )}
                   </div>
