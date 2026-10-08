@@ -44,6 +44,79 @@
        ]
       ]
      ]
+    },
+    "antismash.modules.nrps_pks": {
+     "schema_version": 3,
+     "record_id": "NC_007199.1",
+     "region_predictions": {
+      "2": [
+       {
+        "sc_number": 2,
+        "polymer": "(X)",
+        "docking_used": false,
+        "smiles": "NC([*])C(=O)O",
+        "ordering": [
+         "AFUA_6G03480"
+        ]
+       }
+      ],
+      "3": [
+       {
+        "sc_number": 3,
+        "polymer": "(X)",
+        "docking_used": false,
+        "smiles": "NC([*])C(=O)O",
+        "ordering": [
+         "AFUA_6G08560"
+        ]
+       }
+      ],
+      "4": [
+       {
+        "sc_number": 4,
+        "polymer": "(Phe - Ser) + (D-Trp)",
+        "docking_used": false,
+        "smiles": "NC(Cc1ccccc1)C(=O)NC(CO)C(=O)NC(CC1=CNc2c1cccc2)C(=O)O",
+        "ordering": [
+         "AFUA_6G09660",
+         "AFUA_6G09610"
+        ]
+       },
+       {
+        "sc_number": 5,
+        "polymer": "(Phe - Ser) + (D-Trp)",
+        "docking_used": false,
+        "smiles": "NC(Cc1ccccc1)C(=O)NC(CO)C(=O)NC(CC1=CNc2c1cccc2)C(=O)O",
+        "ordering": [
+         "AFUA_6G09660",
+         "AFUA_6G09610"
+        ]
+       }
+      ],
+      "5": [
+       {
+        "sc_number": 7,
+        "polymer": "(Ala) + (X - D-Trp - Ala)",
+        "docking_used": false,
+        "smiles": "NC(C)C(=O)NC([*])C(=O)NC(CC1=CNc2c1cccc2)C(=O)NC(C)C(=O)O",
+        "ordering": [
+         "AFUA_6G12050",
+         "AFUA_6G12080"
+        ]
+       }
+      ],
+      "6": [
+       {
+        "sc_number": 8,
+        "polymer": "(pk)",
+        "docking_used": false,
+        "smiles": "C([*])C(-O)",
+        "ordering": [
+         "AFUA_6G13930"
+        ]
+       }
+      ]
+     }
     }
    }
   }

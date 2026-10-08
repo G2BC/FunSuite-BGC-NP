@@ -10,7 +10,9 @@ tool, opens no network connection, downloads nothing and decides no route, class
   nominated the protein (``gene_functions``: ``biosynthetic (rule-based-clusters) NRPS: Condensation``), the
   ``aSModule`` records, the NRPS/PKS ``aSDomain`` features with their subtypes and the ``region`` qualifier
   ``contig_edge``;
-* the antiSMASH **JSON** ``active_site_finder`` pairings (PKS, thioesterase and p450 checks only);
+* the antiSMASH **JSON**: the ``active_site_finder`` pairings (PKS, thioesterase and p450 checks only) and the
+  ``nrps_pks`` module's ``region_predictions``, antiSMASH's own core structure of the BGC's region, recorded as
+  ``hint_smiles`` (T229, :func:`region_hints`; never from the GenBank ``cand_cluster`` qualifier, which Biopython cuts);
 * FunBGCeX's per-protein ``<genome>_analysis.csv`` (``results/<genome>_results/CSVs/``): ``core`` and
   ``domain_organization`` (its ``..._analysis_modified.csv`` twin is not read);
 * f-BGM's ``putative_core_enzyme`` map, which the consolidated report keeps on the BGC's ``ToolEvidence``.
@@ -48,8 +50,10 @@ from .consolidation.models import (
     CoreModule,
     CoreModuleCounts,
     CoreSourceLabel,
+    HintSmiles,
     ToolEvidence,
     heuristic_method,
+    upstream_method,
 )
 from .consolidation.ontology import standardize_scaffold_name
 from .step2_structure_predictor import (
@@ -59,6 +63,16 @@ from .step2_structure_predictor import (
     antismash_region_origin,
     collinear_order,
     error_text,
+)
+from .structure_completeness import (
+    CONSUMER_ADMET_AI,
+    CONSUMER_BGC_MAP,
+    CONSUMER_CLASSYFIRE,
+    CONSUMER_DEEPPK,
+    CONSUMER_MOLECULAR_WEIGHT,
+    CONSUMER_NPCLASSIFIER,
+    TOOLKIT_PIKACHU,
+    assess_structure,
 )
 
 #: The names the three routing tools carry in :attr:`CoreSourceLabel.tool` and :attr:`CoreDomain.source`.
@@ -82,6 +96,24 @@ CARRIER_PROTEINS = frozenset({"ACP", "ACP_beta", "PCP", "PKS_PP", "PP-binding"})
 RELEASE_DOMAINS = {TOOL_ANTISMASH: frozenset({"Thioesterase", "TD"}), TOOL_FUNBGCEX: frozenset({"TE", "R", "R/DKC", "CT"})}
 
 ACTIVE_SITE_FINDER_MODULE = "antismash.modules.active_site_finder"
+NRPS_PKS_MODULE = "antismash.modules.nrps_pks"
+#: The consumers a ``hint_smiles`` is never offered to (the keys of ``HintSmiles.withheld``, the vocabulary of
+#: ``metadata.withheld``) and the reason each one states (decision D15).
+HINT_WITHHELD_CONSUMERS = (
+    CONSUMER_BGC_MAP,
+    CONSUMER_NPCLASSIFIER,
+    CONSUMER_CLASSYFIRE,
+    CONSUMER_MOLECULAR_WEIGHT,
+    CONSUMER_ADMET_AI,
+    CONSUMER_DEEPPK,
+)
+HINT_WITHHELD_REASON = (
+    "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted "
+    "(decision D15): it is recorded and shown as a hint, and no scorer or service is run on it"
+)
+#: ``<record id>.region<NNN>.gbk``: antiSMASH's name for a region GenBank; the JSON keys ``region_predictions`` by the number.
+_REGION_FILE_NAME = re.compile(r"^(?P<record>.+)\.region(?P<number>\d+)\.gbk$")
+
 #: ``results/<genome>_results/CSVs/<genome>_analysis.csv`` below a FunBGCeX output directory; the pattern does not
 #: match the ``<genome>_analysis_modified.csv`` twin.
 FUNBGCEX_ANALYSIS_PATTERN = "results/*/CSVs/*_analysis.csv"
@@ -417,22 +449,82 @@ def _read_funbgcex_file(path: Path, table: FunbgcexTable) -> list[str]:
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# antiSMASH JSON: active_site_finder
+# antiSMASH JSON: active_site_finder and the nrps_pks region predictions
 # ---------------------------------------------------------------------------------------------------------------
 
 
+@dataclass(frozen=True)
+class RegionPrediction:
+    """One ``region_predictions`` entry of the antiSMASH JSON, as written (``CandidateClusterPrediction.to_json``).
+
+    ``candidate_cluster`` is the JSON's ``sc_number``; ``ordering`` the genes in the order antiSMASH assumed;
+    ``antismash_version`` the ``version`` of the JSON file the entry was read from (``None`` if it writes none).
+    """
+
+    candidate_cluster: int
+    polymer: str
+    docking_used: bool
+    smiles: str
+    ordering: tuple[str, ...]
+    antismash_version: str | None
+
+
 @dataclass
-class ActiveSiteTable:
-    """``{domain_id: [antiSMASH's sentences]}`` of the ``active_site_finder`` module of the antiSMASH JSON files."""
+class AntismashJsonTable:
+    """What the routing reads from the antiSMASH JSON files of a sample, in one pass over each file.
+
+    ``checks`` is ``{domain_id: [antiSMASH's sentences]}`` of the ``active_site_finder`` module; ``predictions`` is
+    ``{(record id, region number): [RegionPrediction]}`` of the ``nrps_pks`` module's ``region_predictions`` (the JSON keys
+    them by the region number, and a region GenBank is named ``<record id>.region<NNN>.gbk``).
+    """
 
     checks: dict[str, list[str]] = field(default_factory=dict)
+    predictions: dict[tuple[str, int], list[RegionPrediction]] = field(default_factory=dict)
     files: list[str] = field(default_factory=list)
     problems: list[EvidenceProblem] = field(default_factory=list)
 
 
-def read_active_site_table(antismash_dir: Path | None) -> ActiveSiteTable:
-    """Read the ``active_site_finder`` pairings of the antiSMASH JSON files; no directory or no JSON is an empty table."""
-    table = ActiveSiteTable()
+def _parse_region_predictions(record_id: Any, block: Any, version: str | None) -> dict[tuple[str, int], list[RegionPrediction]]:
+    """The ``region_predictions`` of one record; raises ``ValueError`` for a layout other than antiSMASH 8's."""
+    if not isinstance(block, dict):
+        raise ValueError("unexpected region_predictions: not a mapping of region number to predictions")
+    if not isinstance(record_id, str) or not record_id:
+        raise ValueError("a record with region_predictions has no 'id'")
+    found: dict[tuple[str, int], list[RegionPrediction]] = {}
+    for key, entries in block.items():
+        if not str(key).isdigit() or not isinstance(entries, list):
+            raise ValueError(f"unexpected region_predictions entry {str(key)[:40]!r}")
+        for entry in entries:
+            if (
+                not isinstance(entry, dict)
+                or not isinstance(entry.get("smiles"), str)
+                or not isinstance(entry.get("polymer"), str)
+                or not isinstance(entry.get("sc_number"), int)
+                or isinstance(entry.get("sc_number"), bool)
+                or not isinstance(entry.get("docking_used"), bool)
+                or not isinstance(entry.get("ordering") or [], list)
+            ):
+                raise ValueError(f"unexpected region_predictions entry in region {key}: {str(entry)[:80]!r}")
+            found.setdefault((record_id, int(key)), []).append(
+                RegionPrediction(
+                    candidate_cluster=entry["sc_number"],
+                    polymer=entry["polymer"],
+                    docking_used=entry["docking_used"],
+                    smiles=entry["smiles"],
+                    ordering=tuple(str(gene) for gene in entry.get("ordering") or []),
+                    antismash_version=version,
+                )
+            )
+    return found
+
+
+def read_antismash_json_table(antismash_dir: Path | None) -> AntismashJsonTable:
+    """Read the ``active_site_finder`` pairings and the ``nrps_pks`` region predictions of the antiSMASH JSON files.
+
+    No directory or no JSON is an empty table. A file that is there and does not have antiSMASH's layout is a problem
+    (none of its evidence is used) and the other evidence stays.
+    """
+    table = AntismashJsonTable()
     if antismash_dir is None or not antismash_dir.is_dir():
         return table
     for path in antismash_json_files(antismash_dir):
@@ -442,12 +534,17 @@ def read_active_site_table(antismash_dir: Path | None) -> ActiveSiteTable:
                 data = json.load(handle)
             if not isinstance(data, dict) or not isinstance(data.get("records"), list):
                 raise ValueError("not an antiSMASH result: no top-level 'records' list")
+            version = data["version"] if isinstance(data.get("version"), str) and data["version"] else None
             found: dict[str, list[str]] = {}
+            predictions: dict[tuple[str, int], list[RegionPrediction]] = {}
             for record in data["records"]:
-                module = (record.get("modules") or {}).get(ACTIVE_SITE_FINDER_MODULE)
-                if not module:
-                    continue
-                for pairing in module.get("pairings") or []:
+                if not isinstance(record, dict):
+                    raise ValueError("not an antiSMASH result: a record is not an object")
+                modules = record.get("modules") or {}
+                if not isinstance(modules, dict):
+                    raise ValueError("not an antiSMASH result: a record's modules are not an object")
+                module = modules.get(ACTIVE_SITE_FINDER_MODULE)
+                for pairing in (module.get("pairings") if isinstance(module, dict) else None) or []:
                     if (
                         not isinstance(pairing, (list, tuple))
                         or len(pairing) != 2
@@ -456,12 +553,17 @@ def read_active_site_table(antismash_dir: Path | None) -> ActiveSiteTable:
                     ):
                         raise ValueError(f"unexpected active_site_finder pairing {str(pairing)[:80]!r}")
                     found[pairing[0]] = [str(line) for line in pairing[1]]
+                nrps_pks = modules.get(NRPS_PKS_MODULE)
+                block = nrps_pks.get("region_predictions") if isinstance(nrps_pks, dict) else None
+                if block:
+                    predictions.update(_parse_region_predictions(record.get("id"), block, version))
             table.checks.update(found)
+            table.predictions.update(predictions)
         except (OSError, ValueError) as exc:
             table.problems.append(
                 EvidenceProblem(
-                    f"antiSMASH JSON {path.name} could not be read for its active-site checks ({error_text(exc)}); "
-                    "the integrity checks it holds are missing",
+                    f"antiSMASH JSON {path.name} could not be read for its active-site checks and region predictions "
+                    f"({error_text(exc)}); the integrity checks and the core structure (hint_smiles) it holds are missing",
                     file=path.name,
                 )
             )
@@ -497,8 +599,9 @@ def integrity_flag(checks: list[CoreIntegrityCheck]) -> str:
 class RoutingEvidenceSources:
     """The directories of one sample's Step 1 files, with what is read from them kept for the whole sample.
 
-    The region GenBank files, the FunBGCeX analysis table and the antiSMASH ``active_site_finder`` pairings are
-    each read once, when the first BGC that needs them asks (the antiSMASH JSON of a whole genome is large).
+    The region GenBank files, the FunBGCeX analysis table and the antiSMASH JSON (its ``active_site_finder`` pairings
+    and ``nrps_pks`` region predictions) are each read once, when the first BGC that needs them asks (the antiSMASH
+    JSON of a whole genome is large).
     ``antismash_dir`` and ``funbgcex_dir`` may be ``None`` or not exist: that evidence is then absent.
     """
 
@@ -507,7 +610,7 @@ class RoutingEvidenceSources:
         self.funbgcex_dir = Path(funbgcex_dir).expanduser().resolve() if funbgcex_dir else None
         self._regions: dict[Path, tuple[RegionEvidence | None, EvidenceProblem | None]] = {}
         self._funbgcex: FunbgcexTable | None = None
-        self._active_site: ActiveSiteTable | None = None
+        self._antismash_json: AntismashJsonTable | None = None
 
     def region(self, path: Path) -> tuple[RegionEvidence | None, EvidenceProblem | None]:
         """The evidence of one region GenBank, or why it could not be read (cached per file)."""
@@ -532,23 +635,24 @@ class RoutingEvidenceSources:
             self._funbgcex = read_funbgcex_table(self.funbgcex_dir)
         return self._funbgcex
 
-    def active_site(self) -> ActiveSiteTable:
-        """The ``active_site_finder`` checks of the sample's antiSMASH JSON (read on first use)."""
-        if self._active_site is None:
-            self._active_site = read_active_site_table(self.antismash_dir)
-        return self._active_site
+    def antismash_json(self) -> AntismashJsonTable:
+        """The ``active_site_finder`` checks and the ``nrps_pks`` region predictions of the sample's antiSMASH JSON (read on first use)."""
+        if self._antismash_json is None:
+            self._antismash_json = read_antismash_json_table(self.antismash_dir)
+        return self._antismash_json
 
 
 @dataclass
 class CoreHarvest:
     """The result of :func:`harvest_core_evidence` for one BGC.
 
-    ``problems`` concern this BGC alone (its region GenBank); ``shared`` are problems of a file the whole sample
-    depends on (the FunBGCeX table, the antiSMASH JSON), which the caller lists once for the sample and copies to
-    each BGC that used the file.
+    ``hints`` are the ``hint_smiles`` of the BGC's antiSMASH region (T229, :func:`region_hints`). ``problems`` concern
+    this BGC alone (its region GenBank); ``shared`` are problems of a file the whole sample depends on (the FunBGCeX
+    table, the antiSMASH JSON), which the caller lists once for the sample and copies to each BGC that used the file.
     """
 
     cores: list[CoreEvidence] = field(default_factory=list)
+    hints: list[HintSmiles] = field(default_factory=list)
     problems: list[EvidenceProblem] = field(default_factory=list)
     shared: list[EvidenceProblem] = field(default_factory=list)
 
@@ -590,6 +694,55 @@ def _add(nominations: dict[str, list[CoreSourceLabel]], locus_tag: str, label: C
         labels.append(label)
 
 
+def region_hints(region_file: str, sources: RoutingEvidenceSources, harvest: CoreHarvest) -> list[HintSmiles]:
+    """The ``hint_smiles`` of one antiSMASH region: its ``nrps_pks`` ``region_predictions`` (T229, decision D15).
+
+    ``region_file`` is the region GenBank the BGC reads (``<record id>.region<NNN>.gbk``); the predictions of that record
+    and region number are read from the antiSMASH JSON, one hint per candidate cluster antiSMASH predicted for it. A
+    region the JSON has no prediction for, a missing JSON and a prediction antiSMASH left empty (``""``) give nothing:
+    absent is not a problem. An unreadable JSON is one (listed in ``harvest.shared``, once). The wildcard atoms are
+    counted on the structure PIKAChU parses (never by looking for ``*``, T113); a structure it cannot parse, or a
+    missing PIKAChU (also a problem of the sample), leaves ``structure_completeness`` ``None``. Nothing here scores,
+    classifies or sends the structure anywhere: ``withheld`` says so per consumer.
+    """
+    match = _REGION_FILE_NAME.match(region_file)
+    if match is None:
+        return []
+    table = sources.antismash_json()
+    for problem in table.problems:
+        if problem not in harvest.shared:
+            harvest.shared.append(problem)
+    number = int(match.group("number"))
+    hints: list[HintSmiles] = []
+    for prediction in table.predictions.get((match.group("record"), number), []):
+        if not prediction.smiles.strip():
+            continue
+        completeness = None
+        try:
+            completeness = assess_structure(prediction.smiles, toolkit=TOOLKIT_PIKACHU)
+        except RuntimeError as exc:  # PIKAChU is not importable: the hint is kept, its completeness unknown
+            problem = EvidenceProblem(
+                f"the hint_smiles of {region_file} could not be checked for wildcard atoms ({error_text(exc)}); "
+                "their structure_completeness is null"
+            )
+            if problem not in harvest.shared:
+                harvest.shared.append(problem)
+        hints.append(
+            HintSmiles(
+                smiles=prediction.smiles,
+                polymer=prediction.polymer,
+                region=f"region{number:03d}",
+                candidate_cluster=prediction.candidate_cluster,
+                ordering=list(prediction.ordering),
+                docking_used=prediction.docking_used,
+                structure_completeness=completeness,
+                withheld=dict.fromkeys(HINT_WITHHELD_CONSUMERS, HINT_WITHHELD_REASON),
+                method=upstream_method("antiSMASH", prediction.antismash_version or "unknown"),
+            )
+        )
+    return hints
+
+
 def harvest_core_evidence(bgc: ConsolidatedBGC, sources: RoutingEvidenceSources) -> CoreHarvest:
     """The routing evidence of every core protein of ``bgc``, read from the sample's Step 1 files (T227).
 
@@ -623,6 +776,7 @@ def harvest_core_evidence(bgc: ConsolidatedBGC, sources: RoutingEvidenceSources)
                     file=region.name,
                 )
             )
+        harvest.hints = region_hints(region_path.name, sources, harvest)
     elif evidence_by_tool[TOOL_ANTISMASH] and sources.antismash_dir is not None and sources.antismash_dir.is_dir():
         # The BGC's own evidence says antiSMASH ran for it, and its directory has no region file for it.
         harvest.problems.append(EvidenceProblem(f"no antiSMASH region file was found for {bgc.consolidated_id}: {why}"))
@@ -754,7 +908,7 @@ def _build_core(
 
     checks: list[CoreIntegrityCheck] = []
     if region_domains:
-        table = sources.active_site()
+        table = sources.antismash_json()
         for problem in table.problems:
             if problem not in harvest.shared:
                 harvest.shared.append(problem)

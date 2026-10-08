@@ -1,0 +1,50 @@
+{
+ "version": "8.0.4",
+ "input_file": "GCF_000585535.1.gbff",
+ "records": [
+  {
+   "id": "NW_006912928.1",
+   "modules": {
+    "antismash.modules.nrps_pks": {
+     "schema_version": 3,
+     "record_id": "NW_006912928.1",
+     "region_predictions": {
+      "1": [
+       {
+        "sc_number": 1,
+        "polymer": "(X)",
+        "docking_used": false,
+        "smiles": "NC([*])C(=O)O",
+        "ordering": [
+         "A1O5_05364"
+        ]
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "NW_006912960.1",
+   "modules": {
+    "antismash.modules.nrps_pks": {
+     "schema_version": 3,
+     "record_id": "NW_006912960.1",
+     "region_predictions": {
+      "1": [
+       {
+        "sc_number": 1,
+        "polymer": "(X)",
+        "docking_used": false,
+        "smiles": "NC([*])C(=O)O",
+        "ordering": [
+         "A1O5_12947"
+        ]
+       }
+      ]
+     }
+    }
+   }
+  }
+ ]
+}

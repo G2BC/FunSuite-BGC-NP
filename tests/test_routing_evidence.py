@@ -398,8 +398,9 @@ class TestTheRecordCarriesTheEvidence:
         bgc = bgc_of(DEMO, "BGC_008")
         with_evidence = self._predict(bgc)
         without = Step2StructurePredictor().predict_bgc(bgc.model_copy(), skip_raichu=True, skip_bgc_map=True)
-        # the structure route (T228) is read from the cores, so it follows them; nothing the old gate wrote does
-        routed = {"cores", "structure_route", "route_reasons", "mixed_locus"}
+        # the structure route (T228) is read from the cores, and the hint (T229) from the same antiSMASH files, so they follow
+        # them; nothing the old gate wrote does
+        routed = {"cores", "structure_route", "route_reasons", "mixed_locus", "hint_smiles"}
         assert without.model_dump(exclude=routed) == with_evidence.model_dump(exclude=routed)
 
     def test_a_lone_call_without_sources_reads_the_antismash_directory(self) -> None:
@@ -458,6 +459,7 @@ class TestOlderReportsLoad:
         assert set(again) - set(stored) <= {
             "cores", "structure_completeness", "predicted_structure_cyclic_smiles", "raichu_details", "metadata", "method",
             "structure_route", "route_reasons", "mixed_locus", "tailoring_modelled", "route_method",  # T228, all at their defaults
+            "analog_hit", "hint_smiles",  # T229, both empty
         }
         assert again["cores"] is None
 

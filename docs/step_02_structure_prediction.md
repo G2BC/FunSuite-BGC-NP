@@ -456,6 +456,41 @@ funsuite structure results/NC_007199.1 --skip-bgc-map
 jq '.predictions[] | {bgc_id, cores: [.cores[] | {locus_tag, labels: [.source_labels[] | .tool + ":" + .label], module_counts}]}' results/NC_007199.1/structures/step2_predictions.json
 ```
 
+### 4.10 What a BGC offers in place of a structure: the analog hit and the hint SMILES (T229, phase 1c)
+
+A locus on a `B_*`, `A_PARTIAL`, `REVIEW` or `SKIP` route gets no structure from Step 2, and even an `A_ASSEMBLE` one gets only a backbone. T229 records, as **two separate objects** on every record that has one (whatever the route), the two things the files already on disk say about the compound: the closest characterised cluster **by name**, and antiSMASH's own guess at the core structure. Neither is a prediction: they never fill `predicted_structure_smiles`, nothing scores or classifies them, and no component shows either yet (the Step 2 tab does, in T236).
+
+**`analog_hit`** (decision D4; [`AnalogHit`](data_dictionary.md#s-sub-entity-analoghit-tierastructurepredictionanalog_hit)). The reference accession, compound name and similarity of the BGC's MIBiG KnownClusterBlast top hit (`mibig_top_hit`: `accession`, `description`, `cluster_type`, `similarity`) and/or FunBGCeX's Similar BGC (`funbgcs_similar_bgc`: a FunBGCs id, the metabolite name, FunBGCeX's similarity score), and **no structure** (`structure` is always `null`): `funsuite setup` downloads no MIBiG structures and FunBGCs holds none. The two sources are told apart by the accession (`is_funbgcs_accession`), never by the field they were stored in, because a report written before T134 keeps a FunBGCs entry in `mibig_top_hit` (7 of the 116 BGCs); `similarity_basis` says which of the two numbers `similarity` is, because the KnownClusterBlast cluster similarity and FunBGCeX's score are never compared. It is cluster-level (`scope` `cluster`): neither source is per core enzyme. A `B_CLASS` locus keeps its closest reference too, so a PKS plus a terpene synthase that reads "class only" still points at its PKS neighbour.
+
+**`hint_smiles`** (decision D15; [`HintSmiles`](data_dictionary.md#t-sub-entity-hintsmiles-tierastructurepredictionhint_smiles)). antiSMASH's `nrps_pks` module chains the consensus substrate of every module of a region, in the gene order it found, into a SMILES (`modules["antismash.modules.nrps_pks"].region_predictions[<region number>]` of its JSON: `sc_number`, `polymer`, `docking_used`, `smiles`, `ordering`). Step 2 reads it from that JSON (never from the GenBank `cand_cluster` qualifier, which Biopython cuts when it is long), for the region the BGC reads (the region RAIChU reads, chosen by `antismash_region_lookup` like every other piece of the routing evidence: the file name `<record id>.region<NNN>.gbk` selects the record and the number), in the same pass over the JSON as the `active_site_finder` checks. It is recorded as a **hint**:
+
+* `collinearity_assumed` is always `true`: every module is used once, in order, which is false for an iterative PKS and a guess for a hybrid. `polymer` and `ordering` show what was assumed.
+* A module with no substrate call is a wildcard atom, so a hint is often a fragment (`C([*])C(-O)` for an HR-PKS, `NC([*])C(=O)O` for an NRPS-like enzyme). `structure_completeness` counts the wildcard atoms on the structure **PIKAChU parses** (T113; `funsuite-raichu` has no RDKit; never a search for `*`), exactly as it does for RAIChU's SMILES.
+* It is **never scored and never offered to a consumer**: `withheld` names BGC-MAP, NP-Classifier, ClassyFire, the PIKAChU mass, ADMET-AI and Deep-PK with the reason. (The record's own `metadata.withheld` speaks of its predicted SMILES, so the hint carries its own.) Steps 3 and 4 read `predicted_structure_smiles` and nothing else, and a test scans `src/` for the name.
+* An empty prediction (antiSMASH writes `""` for a candidate cluster it built nothing for) is not a hint. A region without a prediction, a missing JSON and a BGC without an antiSMASH region give none and are not problems; an unreadable JSON is one `routing-evidence` entry of `step2_warnings` (§4.8) that says the active-site checks **and** the hints are missing.
+* `method` is `upstream:antiSMASH@<version>` (the `version` the JSON writes): the SMILES is antiSMASH's value.
+
+**Real data** (the 116 BGCs of the author's host, `funsuite structure --skip-bgc-map` in `funsuite-raichu`):
+
+| | demo `NC_007199.1` | demo `NC_007198.1` | `Rickiella_edulis` | `GCF_000585535.1` | all |
+| :-- | --: | --: | --: | --: | --: |
+| BGCs | 9 | 1 | 39 | 67 | 116 |
+| with an `analog_hit` | 5 | 0 | 6 | 12 | **23** (MIBiG 10, FunBGCs 18, FunBGCs only 13, both 5) |
+| ... on a `B_*` route | 2 | 0 | 5 | 10 | **17** of 45 (a MIBiG accession 8, a FunBGCs entry only 9) |
+| with a `hint_smiles` | 5 | 0 | 16 | 12 | **33** (8 with a whole SMILES, 25 only a wildcard fragment; 36 entries) |
+| ... by route | | | | | `B_HOMOLOGY` 16, `A_PARTIAL` 11, `B_CLASS` 5, `A_ASSEMBLE` 1 |
+
+The approved appendix (`step_02_structure_routing_impact.md` §7) counted 37 hints (12 whole, 25 wildcard-only; 18 `B_HOMOLOGY`, 13 `A_PARTIAL`): the four extra BGCs are four regions for which antiSMASH wrote an **empty** SMILES (`Rickiella_edulis` BGC_009 and BGC_022, `GCF_000585535.1` BGC_025 and BGC_045: two `A_PARTIAL`, two `B_HOMOLOGY`), which the scratch count took for "whole" because they have no wildcard atom. An empty string is no structure, so they carry no hint. Everything else equals the appendix: 23 analog hits, 17 of 45 on a `B_*` route, 25 wildcard-only hints, the per-sample figures of the demo.
+
+`step2_predictions.json` and `fungi_bgc_consolidated_with_structures.json` are identical to the build before T229 (`jq -S`, `created_at` and the run's directory normalised) once `predictions[].analog_hit` and `predictions[].hint_smiles` are removed; `stachelhaus_nn_predictions.tsv` is byte-identical; the 66 RAIChU SVGs differ only by matplotlib's timestamp and random clip ids. The 115 stored Step 2 predictions written before T227 to T229 load with both lists empty.
+
+```bash
+# the closest characterised cluster (names only) and antiSMASH's core structure (a hint) of every BGC of a sample
+funsuite structure results/NC_007199.1 --skip-bgc-map
+jq -r '.predictions[] | [.bgc_id, .structure_route, ([.analog_hit[] | .accession + " " + .name] | join("; ")), ([.hint_smiles[] | .region + " " + .smiles] | join("; "))] | @tsv' results/NC_007199.1/structures/step2_predictions.json
+jq '.predictions[] | select(.hint_smiles | length > 0) | {bgc_id, predicted_structure_smiles, hint: [.hint_smiles[] | {region, smiles, polymer, wildcard_atoms: .structure_completeness.wildcard_atoms, collinearity_assumed}]}' results/NC_007199.1/structures/step2_predictions.json
+```
+
 ---
 
 ## 5. Command-Line Execution Reference

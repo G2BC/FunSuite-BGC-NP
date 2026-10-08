@@ -1,0 +1,39 @@
+{
+ "version": "8.0.4",
+ "input_file": "Rickiella_edulis.gbk",
+ "records": [
+  {
+   "id": "RICKED_scaf_74",
+   "modules": {
+    "antismash.modules.nrps_pks": {
+     "schema_version": 3,
+     "record_id": "RICKED_scaf_74",
+     "region_predictions": {
+      "1": [
+       {
+        "sc_number": 1,
+        "polymer": "(Me-redmal)",
+        "docking_used": false,
+        "smiles": "C(C)CC(=O)O",
+        "ordering": [
+         "RICKED_008296"
+        ]
+       }
+      ],
+      "2": [
+       {
+        "sc_number": 2,
+        "polymer": "(X - X - X - X)",
+        "docking_used": false,
+        "smiles": "NC([*])C(=O)NC([*])C(=O)NC([*])C(=O)NC([*])C(=O)O",
+        "ordering": [
+         "RICKED_008325"
+        ]
+       }
+      ]
+     }
+    }
+   }
+  }
+ ]
+}

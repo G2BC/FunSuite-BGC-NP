@@ -35,6 +35,14 @@ per-protein class and domain order, f-BGM's families) and records it in ``TierAS
 predictor that called each A or AT domain in ``ADomainFeature.predictor_calls``. It is evidence only: nothing in
 this module reads it yet.
 
+What a BGC offers in place of a structure (T229): the same harvest reads antiSMASH's own core structure of the BGC's
+region from its JSON (``modules["antismash.modules.nrps_pks"].region_predictions``) into ``TierAStructurePrediction.
+hint_smiles`` (collinearity assumed, wildcard atoms counted on the structure PIKAChU parses), and
+:func:`~funsuite_bgc_np.structure_routing.analog_hits` records the MIBiG KnownClusterBlast top hit and FunBGCeX's
+Similar BGC, by name only, in ``analog_hit``. Both are recorded on every record that has one, whatever the gate
+decides; neither is a prediction: they never fill ``predicted_structure_smiles`` and no engine, scorer or service in
+this module is given them.
+
 Prediction Engines:
 -------------------
 1. AntiSMASH Specificity Harvester (antiSMASH NRPS/PKS predictors):
@@ -115,6 +123,7 @@ from .consolidation.models import (
     ConsolidatedSampleReport,
     CoreEvidence,
     GeneFeature,
+    HintSmiles,
     IterativePksEvidence,
     PredictorCall,
     RoutingProvenance,
@@ -150,7 +159,7 @@ from .structure_completeness import (
     assess_structure,
     is_partial,
 )
-from .structure_routing import ROUTE_METHOD, RoutingInputs, RoutingParameters, corefinder_votes, route_locus
+from .structure_routing import ROUTE_METHOD, RoutingInputs, RoutingParameters, analog_hits, corefinder_votes, route_locus
 from .tool_assets import asset_dir_variable, asset_root_hint, tool_asset_root
 
 if TYPE_CHECKING:  # routing_evidence imports this module, so the runtime import is local to the methods that use it
@@ -3486,10 +3495,14 @@ class Step2StructurePredictor:
         """
         # 0. The routing evidence of the BGC's core proteins (T227), read from the Step 1 files whatever the
         #    gate decides. It is recorded in ``cores`` and read by nothing below: no route, engine or field of
-        #    the record depends on it yet.
-        cores, evidence_own, evidence_inherited = self._routing_evidence(
+        #    the record depends on it yet. With it, the two records a BGC offers in place of a structure (T229):
+        #    antiSMASH's own core structure of its region (``hint_smiles``) and the closest characterised
+        #    cluster by name (``analog_hit``). Neither is read below either: they never fill
+        #    ``predicted_structure_smiles`` and no scorer is offered them.
+        cores, hints, evidence_own, evidence_inherited = self._routing_evidence(
             bgc, antismash_dir, routing_sources, antismash_data
         )
+        analog = analog_hits(bgc.mibig_top_hit, bgc.funbgcs_similar_bgc)
 
         # 1. Evaluate through the Tractability Gate
         eligible, status = TractabilityGate.route_bgc(bgc)
@@ -3521,6 +3534,8 @@ class Step2StructurePredictor:
                 a_domains=[],
                 predicted_monomer_sequence=[],
                 cores=cores,
+                hint_smiles=hints,
+                analog_hit=analog,
                 metadata=bypass_metadata,
             )
             self._attach_warnings(prediction, evidence_own, evidence_inherited)
@@ -3663,6 +3678,8 @@ class Step2StructurePredictor:
                     else None
                 ),
                 cores=cores,
+                hint_smiles=hints,
+                analog_hit=analog,
                 metadata={
                     # Only the branch that actually ran may be named: with an engine that does
                     # not carry RAIChU (`--engine maspr`, `--engine antismash`) neither the
@@ -3764,6 +3781,8 @@ class Step2StructurePredictor:
             raichu_details=raichu_details,
             method=structure_method,
             cores=cores,
+            hint_smiles=hints,
+            analog_hit=analog,
             metadata={
                 "tools_executed": [t.name for t in self._tools]
                 + ([MASPR_TOOL] if engine == "maspr" else [])
@@ -3880,8 +3899,8 @@ class Step2StructurePredictor:
         antismash_dir: Path | str | None,
         routing_sources: RoutingEvidenceSources | None,
         antismash_data: dict[str, list[dict[str, Any]]] | None = None,
-    ) -> tuple[list[CoreEvidence], list[dict[str, Any]], list[dict[str, Any]]]:
-        """``(cores, own, inherited)``: the BGC's routing evidence and the ``routing-evidence`` problems it met.
+    ) -> tuple[list[CoreEvidence], list[HintSmiles], list[dict[str, Any]], list[dict[str, Any]]]:
+        """``(cores, hints, own, inherited)``: the BGC's routing evidence, its ``hint_smiles`` and the ``routing-evidence`` problems it met.
 
         ``own`` concern this BGC alone (its region GenBank); ``inherited`` are copies, carrying this BGC's id, of the
         problems of a file the whole sample depends on (the FunBGCeX analysis table, the antiSMASH JSON), each of
@@ -3911,7 +3930,7 @@ class Step2StructurePredictor:
             inherited.append(
                 step2_warning("routing-evidence", problem.message, bgc_id=bgc.consolidated_id, file=problem.file, log=False)
             )
-        return harvest.cores, own, inherited
+        return harvest.cores, harvest.hints, own, inherited
 
     @staticmethod
     def _not_already_said(entries: Sequence[dict[str, Any]], said: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:

@@ -575,6 +575,87 @@ class RoutingProvenance(BaseModel):
     method: MethodLabel
 
 
+#: Where an analog hit comes from (:attr:`AnalogHit.source`): antiSMASH's KnownClusterBlast (or FunSuite's search with
+#: the same algorithm) against MIBiG, and FunBGCeX's "Similar BGC" against the FunBGCs database. The two numbers
+#: ``similarity`` are not comparable (:attr:`AnalogHit.similarity_basis`).
+ANALOG_SOURCE_MIBIG = "mibig_knownclusterblast"
+ANALOG_SOURCE_FUNBGCS = "funbgcex_similar_bgc"
+SIMILARITY_BASIS_KCB = "knownclusterblast_cluster_similarity"
+SIMILARITY_BASIS_FUNBGCEX = "funbgcex_similarity_score"
+
+#: ``HintSmiles.source``: the antiSMASH JSON key the structure is read from.
+HINT_SOURCE = "antismash.modules.nrps_pks.region_predictions"
+
+
+class AnalogHit(BaseModel):
+    """The closest characterised cluster of a BGC, by name only (``TierAStructurePrediction.analog_hit``, T229, decision D4).
+
+    A separate object, never a structure: ``funsuite setup`` downloads no MIBiG structures and FunBGCs holds none, so
+    an analog hit is a reference cluster's accession, compound **name** and similarity, nothing more. ``structure`` is
+    always ``None`` (a later card may add one). Two sources, told apart by the accession and never by the field they
+    were stored in (a report written before T134 holds a FunBGCs entry in ``ConsolidatedBGC.mibig_top_hit``,
+    :func:`is_funbgcs_accession`):
+
+    * ``mibig_knownclusterblast``: the MIBiG top hit (antiSMASH's KnownClusterBlast, or FunSuite's search with the same
+      algorithm). ``accession`` keeps its version (``BGC0002162.3``), ``name`` is the compound name, ``cluster_type``
+      the MIBiG class the KnownClusterBlast database writes, ``similarity`` its cluster similarity.
+    * ``funbgcex_similar_bgc``: FunBGCeX's "Similar BGC", an id of the FunBGCs database (``FBGC#####`` /
+      ``FPROT#####``, not a MIBiG accession), the metabolite name and FunBGCeX's own similarity score.
+
+    ``similarity`` is the tool's number unchanged; ``similarity_basis`` says which number it is (the two are never
+    compared) and is ``None`` when there is no number. ``scope`` is ``cluster``: neither source is per core enzyme.
+    ``method`` is the source record's provenance label. An analog hit is a pointer to the literature, not evidence that
+    this BGC makes that compound: the route it belongs to says what the record does with it.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    source: Literal["mibig_knownclusterblast", "funbgcex_similar_bgc"]
+    accession: str
+    name: str = ""
+    cluster_type: str | None = None
+    similarity: int | float | None = None
+    similarity_basis: Literal["knownclusterblast_cluster_similarity", "funbgcex_similarity_score"] | None = None
+    scope: Literal["cluster"] = "cluster"
+    structure: None = None
+    method: MethodLabel | None = None
+
+
+class HintSmiles(BaseModel):
+    """antiSMASH's own core structure for a BGC's region, recorded and never used (``TierAStructurePrediction.hint_smiles``, T229, decision D15).
+
+    antiSMASH's ``nrps_pks`` module writes, for each region of an NRPS/PKS candidate cluster, a SMILES it builds by
+    chaining the consensus substrates of the modules in the order it found (``polymer`` is that chain,
+    ``(Phe - Ser) + (D-Trp)``; ``ordering`` the genes in that order; ``docking_used`` whether docking domains settled the
+    order; ``sc_number`` of the JSON is ``candidate_cluster``). Every module is used exactly once, in order: the
+    structure **assumes collinearity** (``collinearity_assumed`` is always ``True``), so for an iterative or
+    hybrid cluster it is a fragment of a guess. A module whose substrate nobody called is a wildcard atom
+    (``[*]``); ``structure_completeness`` is FunSuite's count of them on the **parsed** structure (T113, PIKAChU in
+    ``funsuite-raichu``, never a search for ``*``), ``None`` when the structure cannot be parsed or the toolkit is missing.
+
+    A hint is **not a prediction**: it never fills ``predicted_structure_smiles`` and no scorer or service is run on it
+    (BGC-MAP, NP-Classifier, ClassyFire, the PIKAChU mass, ADMET-AI, Deep-PK): ``withheld`` states that per consumer
+    (``{consumer: reason}``, the shape of ``metadata.withheld``; it lives here because the record's own
+    ``metadata.withheld`` speaks of its predicted SMILES). The SMILES is antiSMASH's value read from its JSON, never from
+    the GenBank qualifier (Biopython cuts a long one); ``method`` is ``upstream:antiSMASH@<version>``. A region whose
+    prediction is empty (antiSMASH writes ``""``) has no hint.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    smiles: str
+    polymer: str = ""
+    region: str  # region004: the region GenBank's number, the key of region_predictions
+    candidate_cluster: int  # the JSON's sc_number
+    ordering: list[str] = Field(default_factory=list)
+    docking_used: bool = False
+    source: Literal["antismash.modules.nrps_pks.region_predictions"] = HINT_SOURCE
+    collinearity_assumed: Literal[True] = True
+    structure_completeness: StructureCompleteness | None = None
+    withheld: dict[str, str] = Field(default_factory=dict)
+    method: MethodLabel
+
+
 class TierAStructurePrediction(BaseModel):
     """Tier A (Tractable Assembly Line) chemical structure prediction for a BGC.
 
@@ -594,6 +675,12 @@ class TierAStructurePrediction(BaseModel):
     not acted on**: ``tractability_tier``, ``status``, the engines, the SMILES and every other field are what the
     old gate leaves (the route drives the engines, and ``tractability_tier`` becomes its alias, in T233). ``None``
     / empty in a report written before T228; a consumer never infers a route from a missing one.
+
+    ``analog_hit`` and ``hint_smiles`` (T229) are two separate records of what a BGC offers in place of a structure:
+    the closest characterised cluster **by name** (:class:`AnalogHit`: MIBiG's KnownClusterBlast top hit and FunBGCeX's
+    Similar BGC, no structure) and antiSMASH's own core structure (:class:`HintSmiles`: collinearity assumed, never
+    scored). Both are recorded for every route that has one, and neither ever fills ``predicted_structure_smiles`` or
+    reaches a scorer. ``[]`` when the BGC has none and in a report written before T229.
     """
 
     model_config = ConfigDict(extra="ignore")
@@ -620,6 +707,8 @@ class TierAStructurePrediction(BaseModel):
     mixed_locus: bool | None = None  # the scaffold-forming cores' routes differ (T228)
     tailoring_modelled: bool = False  # always False: no tailoring reaction is declared (T228)
     route_method: MethodLabel | None = None  # funsuite-heuristic:structure-routing
+    analog_hit: list[AnalogHit] = Field(default_factory=list)  # the closest characterised cluster, names only (T229)
+    hint_smiles: list[HintSmiles] = Field(default_factory=list)  # antiSMASH's core structure, never used (T229)
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
