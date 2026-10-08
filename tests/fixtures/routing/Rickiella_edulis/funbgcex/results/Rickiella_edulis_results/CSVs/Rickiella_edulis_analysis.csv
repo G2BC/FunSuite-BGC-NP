@@ -1,0 +1,6 @@
+,locus_tag,scaffold,start,end,length,BP,core,domain_organization,Pfam,known_homologue,known_homologue_identity
+1125,RICKED_001138,RICKED_scaf_5,223868,226176,752,0,none,none,none,none,none
+1126,RICKED_001139,RICKED_scaf_5,227119,227650,152,0,none,none,none,none,none
+1127,RICKED_001140,RICKED_scaf_5,229736,230651,198,0,none,none,none,none,none
+1128,RICKED_001141,RICKED_scaf_5,231389,232532,328,1,PPPS,none,GGPS,XylC,64.3
+8233,RICKED_008325,RICKED_scaf_74,131787,149324,5672,1,NRPS,A-T-C-A-T-C-A-T-C-A-T-C-T-C-T-CT,"AA-adenyl-dom, ACP_PCP, NRPS_C, NRPS_CT",SidN,25.8

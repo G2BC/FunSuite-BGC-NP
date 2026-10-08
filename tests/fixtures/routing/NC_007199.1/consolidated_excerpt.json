@@ -1,0 +1,505 @@
+{
+ "sample_id": "NC_007199.1",
+ "bgcs": [
+  {
+   "consolidated_id": "BGC_001_NC_007199.1",
+   "scaffold": "NC_007199.1",
+   "consensus_class": "Terpene",
+   "consensus_tier": "Medium",
+   "max_start": 102859,
+   "max_end": 133698,
+   "organism": "Aspergillus fumigatus Af293",
+   "strain": "Af293",
+   "cassis_boundaries": null,
+   "genes": [
+    {
+     "locus_tag": "AFUA_6G00460",
+     "start": 117859,
+     "end": 118698,
+     "strand": -1,
+     "function": "biosynthetic",
+     "is_core": true
+    }
+   ],
+   "tool_predictions": [
+    {
+     "tool_name": "antiSMASH_8",
+     "original_id": "region001",
+     "raw_class": "terpene",
+     "start": 102859,
+     "end": 133698,
+     "score": null,
+     "method": null,
+     "metadata": {
+      "all_genes": [
+       "AFUA_6G00412",
+       "AFUA_6G00430",
+       "AFUA_6G00440",
+       "AFUA_6G00450",
+       "AFUA_6G00460",
+       "AFUA_6G00470",
+       "AFUA_6G00480",
+       "AFUA_6G00490",
+       "AFUA_6G00500",
+       "AFUA_6G00510",
+       "AFUA_6G00520"
+      ],
+      "core_genes": [
+       "AFUA_6G00460"
+      ],
+      "products": [
+       "terpene"
+      ]
+     }
+    },
+    {
+     "tool_name": "FunBGCeX",
+     "original_id": "BGC1",
+     "raw_class": "TC (Pyr4)",
+     "start": 115693,
+     "end": 118698,
+     "score": null,
+     "method": "upstream:funbgcex@1.0.1",
+     "metadata": {
+      "all_genes": [
+       "AFUA_6G00450",
+       "AFUA_6G00460"
+      ],
+      "core_genes": [
+       "TC (Pyr4)"
+      ]
+     }
+    }
+   ],
+   "gcf_id": null,
+   "method": "funsuite-heuristic:consensus-sweep",
+   "mobilome": {
+    "nearest_captain": null
+   }
+  },
+  {
+   "consolidated_id": "BGC_007_NC_007199.1",
+   "scaffold": "NC_007199.1",
+   "consensus_class": "NRPS",
+   "consensus_tier": "High",
+   "max_start": 2273973,
+   "max_end": 2410042,
+   "organism": "Aspergillus fumigatus Af293",
+   "strain": "Af293",
+   "cassis_boundaries": [
+    2273973,
+    2361541
+   ],
+   "genes": [
+    {
+     "locus_tag": "AFUA_6G09610",
+     "start": 2339538,
+     "end": 2343356,
+     "strand": -1,
+     "function": "biosynthetic",
+     "is_core": true
+    },
+    {
+     "locus_tag": "AFUA_6G09660",
+     "start": 2352620,
+     "end": 2359124,
+     "strand": -1,
+     "function": "biosynthetic",
+     "is_core": true
+    },
+    {
+     "locus_tag": "AFUA_6G09770",
+     "start": 2392565,
+     "end": 2395042,
+     "strand": 1,
+     "function": "biosynthetic",
+     "is_core": true
+    }
+   ],
+   "tool_predictions": [
+    {
+     "tool_name": "antiSMASH_8",
+     "original_id": "region004",
+     "raw_class": "NRPS, terpene",
+     "start": 2309538,
+     "end": 2410042,
+     "score": null,
+     "method": null,
+     "metadata": {
+      "all_genes": [
+       "AFUA_6G09500",
+       "AFUA_6G09505",
+       "AFUA_6G09520",
+       "AFUA_6G09530",
+       "AFUA_6G09540",
+       "AFUA_6G09550",
+       "AFUA_6G09560",
+       "AFUA_6G09570",
+       "AFUA_6G09580",
+       "AFUA_6G09590",
+       "AFUA_6G09600",
+       "AFUA_6G09610",
+       "AFUA_6G09620",
+       "AFUA_6G09630",
+       "AFUA_6G09640",
+       "AFUA_6G09650",
+       "AFUA_6G09660",
+       "AFUA_6G09670",
+       "AFUA_6G09680",
+       "AFUA_6G09690",
+       "AFUA_6G09700",
+       "AFUA_6G09710",
+       "AFUA_6G09720",
+       "AFUA_6G09730",
+       "AFUA_6G09740",
+       "AFUA_6G09745",
+       "AFUA_6G09760",
+       "AFUA_6G09770",
+       "AFUA_6G09780",
+       "AFUA_6G09785",
+       "AFUA_6G09790",
+       "AFUA_6G09800"
+      ],
+      "core_genes": [
+       "AFUA_6G09610",
+       "AFUA_6G09660",
+       "AFUA_6G09770"
+      ],
+      "products": [
+       "NRPS",
+       "terpene"
+      ]
+     }
+    },
+    {
+     "tool_name": "FunBGCeX",
+     "original_id": "BGC7",
+     "raw_class": "NRPS",
+     "start": 2334637,
+     "end": 2344096,
+     "score": null,
+     "method": "upstream:funbgcex@1.0.1",
+     "metadata": {
+      "all_genes": [
+       "AFUA_6G09580",
+       "AFUA_6G09620"
+      ],
+      "core_genes": [
+       "NRPS"
+      ]
+     }
+    },
+    {
+     "tool_name": "FunBGCeX",
+     "original_id": "BGC8",
+     "raw_class": "NRPS, chimeric TS",
+     "start": 2346986,
+     "end": 2395042,
+     "score": null,
+     "method": "upstream:funbgcex@1.0.1",
+     "metadata": {
+      "all_genes": [
+       "AFUA_6G09630",
+       "AFUA_6G09770"
+      ],
+      "core_genes": [
+       "NRPS, chimeric TS"
+      ]
+     }
+    },
+    {
+     "tool_name": "f-BGM",
+     "original_id": "BGC_1",
+     "raw_class": "NRPS",
+     "start": 2349175,
+     "end": 2363014,
+     "score": 0.9981,
+     "method": "upstream:f-bgm@1d5430b",
+     "metadata": {
+      "all_genes": [
+       "AFUA_6G09640",
+       "AFUA_6G09650",
+       "AFUA_6G09660",
+       "AFUA_6G09670",
+       "AFUA_6G09680"
+      ],
+      "core_genes": [
+       "AFUA_6G09660"
+      ],
+      "putative_core_enzyme": {
+       "AFUA_6G09660": [
+        "NRPS"
+       ]
+      }
+     }
+    },
+    {
+     "tool_name": "f-BGM",
+     "original_id": "BGC_2",
+     "raw_class": "Other",
+     "start": 2367948,
+     "end": 2373250,
+     "score": 0.9988,
+     "method": "upstream:f-bgm@1d5430b",
+     "metadata": {
+      "all_genes": [
+       "AFUA_6G09720",
+       "AFUA_6G09730",
+       "AFUA_6G09740",
+       "AFUA_6G09745"
+      ],
+      "putative_core_enzyme": {}
+     }
+    }
+   ],
+   "gcf_id": "FAM_00005",
+   "method": "funsuite-heuristic:consensus-sweep",
+   "mobilome": {
+    "nearest_captain": null
+   }
+  },
+  {
+   "consolidated_id": "BGC_008_NC_007199.1",
+   "scaffold": "NC_007199.1",
+   "consensus_class": "NRPS",
+   "consensus_tier": "High",
+   "max_start": 2983593,
+   "max_end": 3065305,
+   "organism": "Aspergillus fumigatus Af293",
+   "strain": "Af293",
+   "cassis_boundaries": [
+    3001362,
+    3056265
+   ],
+   "genes": [
+    {
+     "locus_tag": "AFUA_6G12050",
+     "start": 3013593,
+     "end": 3017507,
+     "strand": 1,
+     "function": "biosynthetic",
+     "is_core": true
+    },
+    {
+     "locus_tag": "AFUA_6G12080",
+     "start": 3023316,
+     "end": 3035305,
+     "strand": -1,
+     "function": "biosynthetic",
+     "is_core": true
+    }
+   ],
+   "tool_predictions": [
+    {
+     "tool_name": "antiSMASH_8",
+     "original_id": "region005",
+     "raw_class": "NRPS",
+     "start": 2983593,
+     "end": 3065305,
+     "score": null,
+     "method": null,
+     "metadata": {
+      "all_genes": [
+       "AFUA_6G11930",
+       "AFUA_6G11950",
+       "AFUA_6G11960",
+       "AFUA_6G11970",
+       "AFUA_6G11980",
+       "AFUA_6G11990",
+       "AFUA_6G12000",
+       "AFUA_6G12010",
+       "AFUA_6G12020",
+       "AFUA_6G12030",
+       "AFUA_6G12040",
+       "AFUA_6G12050",
+       "AFUA_6G12060",
+       "AFUA_6G12070",
+       "AFUA_6G12080",
+       "AFUA_6G12090",
+       "AFUA_6G12100",
+       "AFUA_6G12110",
+       "AFUA_6G12120",
+       "AFUA_6G12130",
+       "AFUA_6G12140",
+       "AFUA_6G12145",
+       "AFUA_6G12150",
+       "AFUA_6G12160",
+       "AFUA_6G12170",
+       "AFUA_6G12180"
+      ],
+      "core_genes": [
+       "AFUA_6G12050",
+       "AFUA_6G12080"
+      ],
+      "products": [
+       "NRPS"
+      ]
+     }
+    },
+    {
+     "tool_name": "FunBGCeX",
+     "original_id": "BGC9",
+     "raw_class": "NRPS, NRPS",
+     "start": 3010494,
+     "end": 3035305,
+     "score": null,
+     "method": "upstream:funbgcex@1.0.1",
+     "metadata": {
+      "all_genes": [
+       "AFUA_6G12040",
+       "AFUA_6G12080"
+      ],
+      "core_genes": [
+       "NRPS, NRPS"
+      ]
+     }
+    }
+   ],
+   "gcf_id": "FAM_00007",
+   "method": "funsuite-heuristic:consensus-sweep",
+   "mobilome": {
+    "nearest_captain": null
+   }
+  },
+  {
+   "consolidated_id": "BGC_009_NC_007199.1",
+   "scaffold": "NC_007199.1",
+   "consensus_class": "PKS",
+   "consensus_tier": "High",
+   "max_start": 3521104,
+   "max_end": 3588495,
+   "organism": "Aspergillus fumigatus Af293",
+   "strain": "Af293",
+   "cassis_boundaries": null,
+   "genes": [
+    {
+     "locus_tag": "AFUA_6G13930",
+     "start": 3551104,
+     "end": 3558495,
+     "strand": -1,
+     "function": "biosynthetic",
+     "is_core": true
+    },
+    {
+     "locus_tag": "AFUA_6G13950",
+     "start": 3563964,
+     "end": 3564751,
+     "strand": 1,
+     "function": "biosynthetic",
+     "is_core": true
+    },
+    {
+     "locus_tag": "AFUA_6G13980",
+     "start": 3567107,
+     "end": 3568190,
+     "strand": 1,
+     "function": "biosynthetic",
+     "is_core": true
+    }
+   ],
+   "tool_predictions": [
+    {
+     "tool_name": "antiSMASH_8",
+     "original_id": "region006",
+     "raw_class": "T1PKS, terpene",
+     "start": 3521104,
+     "end": 3588495,
+     "score": null,
+     "method": null,
+     "metadata": {
+      "all_genes": [
+       "AFUA_6G13780",
+       "AFUA_6G13790",
+       "AFUA_6G13800",
+       "AFUA_6G13810",
+       "AFUA_6G13820",
+       "AFUA_6G13830",
+       "AFUA_6G13840",
+       "AFUA_6G13850",
+       "AFUA_6G13860",
+       "AFUA_6G13880",
+       "AFUA_6G13890",
+       "AFUA_6G13900",
+       "AFUA_6G13920",
+       "AFUA_6G13930",
+       "AFUA_6G13940",
+       "AFUA_6G13945",
+       "AFUA_6G13950",
+       "AFUA_6G13970",
+       "AFUA_6G13980",
+       "AFUA_6G13990",
+       "AFUA_6G14000",
+       "AFUA_6G14010",
+       "AFUA_6G14020",
+       "AFUA_6G14030",
+       "AFUA_6G14040",
+       "AFUA_6G14050",
+       "AFUA_6G14060"
+      ],
+      "core_genes": [
+       "AFUA_6G13930",
+       "AFUA_6G13950"
+      ],
+      "products": [
+       "T1PKS",
+       "terpene"
+      ]
+     }
+    },
+    {
+     "tool_name": "FunBGCeX",
+     "original_id": "BGC10",
+     "raw_class": "HR-PKS, TC (Pyr4), PT (UbiA)",
+     "start": 3545880,
+     "end": 3584112,
+     "score": null,
+     "method": "upstream:funbgcex@1.0.1",
+     "metadata": {
+      "all_genes": [
+       "AFUA_6G13900",
+       "AFUA_6G14050"
+      ],
+      "core_genes": [
+       "HR-PKS, TC (Pyr4), PT (UbiA)"
+      ]
+     }
+    },
+    {
+     "tool_name": "f-BGM",
+     "original_id": "BGC_3",
+     "raw_class": "PKS, TC",
+     "start": 3551060,
+     "end": 3566752,
+     "score": 0.9985,
+     "method": "upstream:f-bgm@1d5430b",
+     "metadata": {
+      "all_genes": [
+       "AFUA_6G13930",
+       "AFUA_6G13940",
+       "AFUA_6G13945",
+       "AFUA_6G13950",
+       "AFUA_6G13970"
+      ],
+      "core_genes": [
+       "AFUA_6G13930",
+       "AFUA_6G13950"
+      ],
+      "putative_core_enzyme": {
+       "AFUA_6G13930": [
+        "PKS"
+       ],
+       "AFUA_6G13950": [
+        "TC"
+       ]
+      }
+     }
+    }
+   ],
+   "gcf_id": "FAM_00003",
+   "method": "funsuite-heuristic:consensus-sweep",
+   "mobilome": {
+    "nearest_captain": null
+   }
+  }
+ ]
+}

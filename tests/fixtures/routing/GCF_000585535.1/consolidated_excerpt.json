@@ -1,0 +1,250 @@
+{
+ "sample_id": "GCF_000585535.1",
+ "bgcs": [
+  {
+   "consolidated_id": "BGC_028_NW_006912928.1",
+   "scaffold": "NW_006912928.1",
+   "consensus_class": "NRPS",
+   "consensus_tier": "High",
+   "max_start": 910359,
+   "max_end": 990720,
+   "organism": "Cladophialophora psammophila CBS 110553",
+   "strain": "CBS 110553",
+   "cassis_boundaries": [
+    934864,
+    970545
+   ],
+   "genes": [
+    {
+     "locus_tag": "A1O5_05364",
+     "start": 947859,
+     "end": 953220,
+     "strand": 1,
+     "function": "biosynthetic",
+     "is_core": true
+    }
+   ],
+   "tool_predictions": [
+    {
+     "tool_name": "antiSMASH_8",
+     "original_id": "region001",
+     "raw_class": "isocyanide-nrp",
+     "start": 910359,
+     "end": 990720,
+     "score": null,
+     "method": null,
+     "metadata": {
+      "all_genes": [
+       "A1O5_05350",
+       "A1O5_05351",
+       "A1O5_05352",
+       "A1O5_05353",
+       "A1O5_05354",
+       "A1O5_05355",
+       "A1O5_05356",
+       "A1O5_05357",
+       "A1O5_05358",
+       "A1O5_05359",
+       "A1O5_05360",
+       "A1O5_05361",
+       "A1O5_05362",
+       "A1O5_05363",
+       "A1O5_05364",
+       "A1O5_05365",
+       "A1O5_05366",
+       "A1O5_05367",
+       "A1O5_05368",
+       "A1O5_05369",
+       "A1O5_05370",
+       "A1O5_05371",
+       "A1O5_05372",
+       "A1O5_05373",
+       "A1O5_05374",
+       "A1O5_05375",
+       "A1O5_05376",
+       "A1O5_05377"
+      ],
+      "core_genes": [
+       "A1O5_05364"
+      ],
+      "products": [
+       "isocyanide-nrp"
+      ]
+     }
+    },
+    {
+     "tool_name": "FunBGCeX",
+     "original_id": "BGC9",
+     "raw_class": "ICS, NRPS-like",
+     "start": 932106,
+     "end": 970545,
+     "score": null,
+     "method": "upstream:funbgcex@1.0.1",
+     "metadata": {
+      "all_genes": [
+       "A1O5_05358",
+       "A1O5_05370"
+      ],
+      "core_genes": [
+       "ICS, NRPS-like"
+      ]
+     }
+    },
+    {
+     "tool_name": "f-BGM",
+     "original_id": "BGC_9",
+     "raw_class": "Other",
+     "start": 936955,
+     "end": 962098,
+     "score": 0.9748,
+     "method": "upstream:f-bgm@1d5430b",
+     "metadata": {
+      "all_genes": [
+       "A1O5_05360",
+       "A1O5_05361",
+       "A1O5_05362",
+       "A1O5_05363",
+       "A1O5_05364",
+       "A1O5_05365",
+       "A1O5_05366",
+       "A1O5_05367"
+      ],
+      "putative_core_enzyme": {}
+     }
+    }
+   ],
+   "gcf_id": "FAM_00002",
+   "funbgcs_similar_bgc": {
+    "accession": "FBGC00541",
+    "description": "(S)-2-isocyanoisovaleric acid",
+    "similarity": 68.5,
+    "method": "upstream:funbgcex@1.0.1"
+   },
+   "method": "funsuite-heuristic:consensus-sweep",
+   "mobilome": {
+    "nearest_captain": null
+   }
+  },
+  {
+   "consolidated_id": "BGC_052_NW_006912960.1",
+   "scaffold": "NW_006912960.1",
+   "consensus_class": "NRPS",
+   "consensus_tier": "High",
+   "max_start": 147341,
+   "max_end": 213705,
+   "organism": "Cladophialophora psammophila CBS 110553",
+   "strain": "CBS 110553",
+   "cassis_boundaries": [
+    163525,
+    183705
+   ],
+   "genes": [
+    {
+     "locus_tag": "A1O5_12947",
+     "start": 177341,
+     "end": 183705,
+     "strand": 1,
+     "function": "biosynthetic",
+     "is_core": true
+    }
+   ],
+   "tool_predictions": [
+    {
+     "tool_name": "antiSMASH_8",
+     "original_id": "region001",
+     "raw_class": "NRPS",
+     "start": 147341,
+     "end": 213705,
+     "score": null,
+     "method": null,
+     "metadata": {
+      "all_genes": [
+       "A1O5_12937",
+       "A1O5_12938",
+       "A1O5_12939",
+       "A1O5_12940",
+       "A1O5_12941",
+       "A1O5_12942",
+       "A1O5_12943",
+       "A1O5_12944",
+       "A1O5_12945",
+       "A1O5_12946",
+       "A1O5_12947",
+       "A1O5_12948",
+       "A1O5_12949",
+       "A1O5_12950",
+       "A1O5_12951",
+       "A1O5_12952",
+       "A1O5_12953",
+       "A1O5_12954",
+       "A1O5_12955",
+       "A1O5_12956",
+       "A1O5_12957",
+       "A1O5_12958",
+       "A1O5_12959",
+       "A1O5_12960"
+      ],
+      "core_genes": [
+       "A1O5_12947"
+      ],
+      "products": [
+       "NRPS"
+      ]
+     }
+    },
+    {
+     "tool_name": "FunBGCeX",
+     "original_id": "BGC23",
+     "raw_class": "NRPS",
+     "start": 159277,
+     "end": 183705,
+     "score": null,
+     "method": "upstream:funbgcex@1.0.1",
+     "metadata": {
+      "all_genes": [
+       "A1O5_12941",
+       "A1O5_12947"
+      ],
+      "core_genes": [
+       "NRPS"
+      ]
+     }
+    },
+    {
+     "tool_name": "f-BGM",
+     "original_id": "BGC_21",
+     "raw_class": "NRPS",
+     "start": 171418,
+     "end": 183705,
+     "score": 0.8188,
+     "method": "upstream:f-bgm@1d5430b",
+     "metadata": {
+      "all_genes": [
+       "A1O5_12946",
+       "A1O5_12947"
+      ],
+      "core_genes": [
+       "A1O5_12947"
+      ],
+      "putative_core_enzyme": {
+       "A1O5_12947": [
+        "NRPS"
+       ]
+      }
+     }
+    }
+   ],
+   "gcf_id": "FAM_00013",
+   "funbgcs_similar_bgc": {
+    "accession": "FBGC00374",
+    "description": "triacetylfusarinine C/hydroxyferricrocin",
+    "similarity": 52.5,
+    "method": "upstream:funbgcex@1.0.1"
+   },
+   "method": "funsuite-heuristic:consensus-sweep",
+   "mobilome": {
+    "nearest_captain": null
+   }
+  }
+ ]
+}

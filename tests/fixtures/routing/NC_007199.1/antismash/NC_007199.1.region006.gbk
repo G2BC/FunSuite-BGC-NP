@@ -1,0 +1,277 @@
+LOCUS       NC_007199              67392 bp    DNA     linear   CON 11-DEC-2025
+DEFINITION  Aspergillus fumigatus Af293 chromosome 6, whole genome shotgun
+            sequence.
+ACCESSION   NC_007199
+VERSION     NC_007199.1
+KEYWORDS    WGS; RefSeq.
+SOURCE      Aspergillus fumigatus Af293
+  ORGANISM  Aspergillus fumigatus Af293
+            Eukaryota; Fungi; Dikarya; Ascomycota; Pezizomycotina;
+            Eurotiomycetes; Eurotiomycetidae; Eurotiales; Aspergillaceae;
+            Aspergillus; Aspergillus subgen. Fumigati.
+REFERENCE   1  (bases 1 to 3778736)
+  AUTHORS   Nierman,W.C., Pain,A., Anderson,M.J., Wortman,J.R., Kim,H.S.,
+            Arroyo,J., Berriman,M., Abe,K., Archer,D.B., Bermejo,C., Bennett,J.,
+            Bowyer,P., Chen,D., Collins,M., Coulsen,R., Davies,R., Dyer,P.S.,
+            Farman,M., Fedorova,N., Fedorova,N., Feldblyum,T.V., Fischer,R.,
+            Fosker,N., Fraser,A., Garcia,J.L., Garcia,M.J., Goble,A.,
+            Goldman,G.H., Gomi,K., Griffith-Jones,S., Gwilliam,R., Haas,B.,
+            Haas,H., Harris,D., Horiuchi,H., Huang,J., Humphray,S., Jimenez,J.,
+            Keller,N., Khouri,H., Kitamoto,K., Kobayashi,T., Konzack,S.,
+            Kulkarni,R., Kumagai,T., Lafon,A., Latge,J.P., Li,W., Lord,A.,
+            Lu,C., Majoros,W.H., May,G.S., Miller,B.L., Mohamoud,Y., Molina,M.,
+            Monod,M., Mouyna,I., Mulligan,S., Murphy,L., O'Neil,S., Paulsen,I.,
+            Penalva,M.A., Pertea,M., Price,C., Pritchard,B.L., Quail,M.A.,
+            Rabbinowitsch,E., Rawlins,N., Rajandream,M.A., Reichard,U.,
+            Renauld,H., Robson,G.D., Rodriguez de Cordoba,S.,
+            Rodriguez-Pena,J.M., Ronning,C.M., Rutter,S., Salzberg,S.L.,
+            Sanchez,M., Sanchez-Ferrero,J.C., Saunders,D., Seeger,K.,
+            Squares,R., Squares,S., Takeuchi,M., Tekaia,F., Turner,G., Vazquez
+            de Aldana,C.R., Weidman,J., White,O., Woodward,J., Yu,J.H.,
+            Fraser,C., Galagan,J.E., Asai,K., Machida,M., Hall,N., Barrell,B.
+            and Denning,D.W.
+  TITLE     Genomic sequence of the pathogenic and allergenic filamentous fungus
+            Aspergillus fumigatus
+  JOURNAL   Nature 438 (7071), 1151-1156 (2005)
+   PUBMED   16372009
+  REMARK    Erratum:[Nature. 2006 Jan 26;439(7075):502. Lafton, Anne [corrected
+            to Lafon, Anne]]
+REFERENCE   2  (bases 1 to 3778736)
+  CONSRTM   NCBI Genome Project
+  TITLE     Direct Submission
+  JOURNAL   Submitted (11-DEC-2025) National Center for Biotechnology
+            Information, NIH, Bethesda, MD 20894, USA
+REFERENCE   3  (bases 1 to 3778736)
+  AUTHORS   Nierman,W., Wortman,J., Pain,A., Anderson,M.J., Arroya,J., Hall,N.,
+            Barrell,B., Fraser,C. and Denning,D.W.
+  TITLE     Direct Submission
+  JOURNAL   Submitted (20-MAY-2005) The Institute for Genomic Research, 9712
+            Medical Center Dr, Rockville, MD 20850, USA
+COMMENT     ##Genome-Annotation-Data-START##
+            Annotation Provider :: INSDC submitter
+            Annotation Status   :: Full annotation
+            Annotation Pipeline :: Eukaryotic Annotation Propagation Pipeline
+            ##Genome-Annotation-Data-END##
+            ##antiSMASH-Data-START##
+            Version             :: 8.0.4
+            Run date            :: 2026-09-30 11:38:41
+            NOTE :: This is a single region extracted from a larger record!
+            Orig. start         :: 3521103
+            Orig. end           :: 3588495
+            ##antiSMASH-Data-END##
+            PROVISIONAL REFSEQ: This record has not yet been subject to final
+            NCBI review. The reference sequence is identical to CM000174.
+FEATURES             Location/Qualifiers
+     region          1..67392
+                     /candidate_cluster_numbers="1"
+                     /candidate_cluster_numbers="2"
+                     /contig_edge="False"
+                     /product="T1PKS"
+                     /product="terpene"
+                     /region_number="6"
+                     /rules="cds(PKS_AT and (PKS_KS or ene_KS or mod_KS or
+                     hyb_KS or itr_KS or tra_KS))"
+                     /rules="(PT_phytoene_like or phytoene_synt or Lycopene_cycl
+                     or Lycopene_cycl_fung or T1TS or T1TS_KS or T2TS or TS_UbiA
+                     or TS_Pyr4)"
+                     /tool="antismash"
+     aSDomain        complement(join(12399..12434,12487..12861,12926..12984,
+                     13034..13049))
+                     /aSDomain="PKS_KR"
+                     /aSTool="nrps_pks_domains"
+                     /database="nrpspksdomains.hmm"
+                     /detection="hmmscan"
+                     /domain_id="nrpspksdomains_AFUA_6G13830_PKS_KR.1"
+                     /evalue="5.80E-14"
+                     /label="AFUA_6G13830_PKS_KR.1"
+                     /locus_tag="AFUA_6G13830"
+                     /protein_end="182"
+                     /protein_start="20"
+                     /score="44.3"
+                     /specificity="KR activity: inactive"
+                     /specificity="KR stereochemistry: C2"
+                     /tool="antismash"
+     aSDomain        complement(join(28362..29492,29549..29665))
+                     /aSDomain="AMP-binding"
+                     /aSTool="nrps_pks_domains"
+                     /database="nrpspksdomains.hmm"
+                     /detection="hmmscan"
+                     /domain_id="nrpspksdomains_AFUA_6G13920_AMP-binding.1"
+                     /evalue="1.70E-74"
+                     /label="AFUA_6G13920_AMP-binding.1"
+                     /locus_tag="AFUA_6G13920"
+                     /protein_end="448"
+                     /protein_start="32"
+                     /score="242.8"
+                     /specificity="substrate consensus: X"
+                     /tool="antismash"
+     CDS             complement(join(30001..30952,31007..37392))
+                     /NRPS_PKS="Domain: PKS_KS(Iterative-KS) (6-441). E-value:
+                     3.2e-169. Score: 555.3. Matches aSDomain:
+                     nrpspksdomains_AFUA_6G13930_PKS_KS.1"
+                     /NRPS_PKS="Domain: PKS_AT (547-858). E-value: 4.5e-84.
+                     Score: 274.3. Matches aSDomain:
+                     nrpspksdomains_AFUA_6G13930_PKS_AT.1"
+                     /NRPS_PKS="Domain: PKS_DH (936-1107). E-value: 7.4e-21.
+                     Score: 67.2. Matches aSDomain:
+                     nrpspksdomains_AFUA_6G13930_PKS_DH.1"
+                     /NRPS_PKS="Domain: PKS_KR (2073-2247). E-value: 5.1e-25.
+                     Score: 80.4. Matches aSDomain:
+                     nrpspksdomains_AFUA_6G13930_PKS_KR.1"
+                     /NRPS_PKS="Domain: PKS_PP (2346-2430). E-value: 9.3e-17.
+                     Score: 53.2. Matches aSDomain:
+                     nrpspksdomains_AFUA_6G13930_PKS_PP.1"
+                     /codon_start=1
+                     /db_xref="GeneID:3508583"
+                     /db_xref="FungiDB:AFUA_6G13930"
+                     /gene="pyr2"
+                     /gene_functions="biosynthetic (rule-based-clusters) T1PKS:
+                     PKS_AT"
+                     /gene_functions="biosynthetic (rule-based-clusters) T1PKS:
+                     itr_KS"
+                     /gene_functions="biosynthetic-additional
+                     (rule-based-clusters) ketoacyl-synt"
+                     /gene_functions="biosynthetic-additional
+                     (rule-based-clusters) PP-binding"
+                     /gene_functions="biosynthetic-additional (smcogs)
+                     SMCOG1022: Beta-ketoacyl synthase"
+                     /gene_kind="biosynthetic"
+                     /locus_tag="AFUA_6G13930"
+                     /old_locus_tag="Afu6g13930"
+                     /product="non-reducing polyketide synthase pyr2"
+                     /protein_id="XP_751268.2"
+                     /sec_met_domain="ketoacyl-synt (E-value: 1.1e-76, bitscore:
+                     253.9, seeds: 77, tool: rule-based-clusters)"
+                     /sec_met_domain="itr_KS (E-value: 2.7e-172, bitscore:
+                     569.6, seeds: 96, tool: rule-based-clusters)"
+                     /sec_met_domain="PKS_AT (E-value: 9.3e-83, bitscore: 274.3,
+                     seeds: 1682, tool: rule-based-clusters)"
+                     /sec_met_domain="PP-binding (E-value: 5.9e-07, bitscore:
+                     26.2, seeds: 164, tool: rule-based-clusters)"
+                     /transl_table=1
+     aSDomain        complement(30049..30300)
+                     /aSDomain="PKS_PP"
+                     /aSTool="nrps_pks_domains"
+                     /database="nrpspksdomains.hmm"
+                     /detection="hmmscan"
+                     /domain_id="nrpspksdomains_AFUA_6G13930_PKS_PP.1"
+                     /evalue="9.30E-17"
+                     /label="AFUA_6G13930_PKS_PP.1"
+                     /locus_tag="AFUA_6G13930"
+                     /protein_end="2430"
+                     /protein_start="2346"
+                     /score="53.2"
+                     /tool="antismash"
+     aSModule        complement(30049..37374)
+                     /complete
+                     /domains="nrpspksdomains_AFUA_6G13930_PKS_KS.1"
+                     /domains="nrpspksdomains_AFUA_6G13930_PKS_AT.1"
+                     /domains="nrpspksdomains_AFUA_6G13930_PKS_DH.1"
+                     /domains="nrpspksdomains_AFUA_6G13930_PKS_KR.1"
+                     /domains="nrpspksdomains_AFUA_6G13930_PKS_PP.1"
+                     /iterative
+                     /locus_tags="AFUA_6G13930"
+                     /monomer_pairings="pk -> pk"
+                     /tool="antismash"
+                     /type="pks"
+     aSDomain        complement(join(30598..30952,31007..31173))
+                     /ASF="KR domain putatively catalyzing D-configuration
+                     product formation"
+                     /ASF="catalytic triad S,Y,N inconclusive"
+                     /aSDomain="PKS_KR"
+                     /aSTool="nrps_pks_domains"
+                     /database="nrpspksdomains.hmm"
+                     /detection="hmmscan"
+                     /domain_id="nrpspksdomains_AFUA_6G13930_PKS_KR.1"
+                     /evalue="5.10E-25"
+                     /label="AFUA_6G13930_PKS_KR.1"
+                     /locus_tag="AFUA_6G13930"
+                     /protein_end="2247"
+                     /protein_start="2073"
+                     /score="80.4"
+                     /specificity="KR activity: inactive"
+                     /specificity="KR stereochemistry: C1"
+                     /tool="antismash"
+     aSDomain        complement(34072..34584)
+                     /ASF="catalytic triad H,G,P found: False"
+                     /aSDomain="PKS_DH"
+                     /aSTool="nrps_pks_domains"
+                     /database="nrpspksdomains.hmm"
+                     /detection="hmmscan"
+                     /domain_id="nrpspksdomains_AFUA_6G13930_PKS_DH.1"
+                     /evalue="7.40E-21"
+                     /label="AFUA_6G13930_PKS_DH.1"
+                     /locus_tag="AFUA_6G13930"
+                     /protein_end="1107"
+                     /protein_start="936"
+                     /score="67.2"
+                     /tool="antismash"
+     aSDomain        complement(34819..35751)
+                     /ASF="Neither malonyl-CoA or methylmalonyl-CoA specific"
+                     /ASF="found active site serine: True, scaffold matched
+                     GHGE: True"
+                     /aSDomain="PKS_AT"
+                     /aSTool="nrps_pks_domains"
+                     /database="nrpspksdomains.hmm"
+                     /detection="hmmscan"
+                     /domain_id="nrpspksdomains_AFUA_6G13930_PKS_AT.1"
+                     /evalue="4.50E-84"
+                     /label="AFUA_6G13930_PKS_AT.1"
+                     /locus_tag="AFUA_6G13930"
+                     /protein_end="858"
+                     /protein_start="547"
+                     /score="274.3"
+                     /specificity="substrate consensus: pk"
+                     /specificity="PKS signature: Malonyl-CoA"
+                     /specificity="Minowa: mxmal"
+                     /tool="antismash"
+     aSDomain        complement(36070..37374)
+                     /ASF="found active site cysteine: True, scaffold matched
+                     GSSS: True"
+                     /ASF="found active site histidines: True"
+                     /aSDomain="PKS_KS"
+                     /aSTool="nrps_pks_domains"
+                     /database="nrpspksdomains.hmm"
+                     /detection="hmmscan"
+                     /domain_id="nrpspksdomains_AFUA_6G13930_PKS_KS.1"
+                     /domain_subtypes="Iterative-KS"
+                     /evalue="3.20E-169"
+                     /label="AFUA_6G13930_PKS_KS.1"
+                     /locus_tag="AFUA_6G13930"
+                     /protein_end="441"
+                     /protein_start="6"
+                     /score="555.3"
+                     /tool="antismash"
+     CDS             join(42861..43381,43444..43648)
+                     /codon_start=1
+                     /db_xref="GeneID:3508586"
+                     /db_xref="FungiDB:AFUA_6G13950"
+                     /gene="pyr4"
+                     /gene_functions="biosynthetic (rule-based-clusters)
+                     terpene: TS_Pyr4"
+                     /gene_kind="biosynthetic"
+                     /locus_tag="AFUA_6G13950"
+                     /old_locus_tag="Afu6g13950"
+                     /product="meroterpenoid cyclase pyr4"
+                     /protein_id="XP_751270.1"
+                     /sec_met_domain="TS_Pyr4 (E-value: 4.3e-105, bitscore:
+                     346.5, seeds: 48, tool: rule-based-clusters)"
+                     /transl_table=1
+     CDS             join(46004..46100,46175..46466,46514..47087)
+                     /EC_number="2.5.1.-"
+                     /codon_start=1
+                     /db_xref="GeneID:3508588"
+                     /db_xref="FungiDB:AFUA_6G13980"
+                     /gene="pyr6"
+                     /gene_functions="biosynthetic-additional
+                     (rule-based-clusters) ubiA"
+                     /gene_kind="biosynthetic-additional"
+                     /locus_tag="AFUA_6G13980"
+                     /old_locus_tag="Afu6g13980"
+                     /product="polyprenyltransferase pyr6"
+                     /protein_id="XP_751272.2"
+                     /sec_met_domain="ubiA (E-value: 3.1e-16, bitscore: 55.7,
+                     seeds: 9, tool: rule-based-clusters)"
+                     /transl_table=1
+ORIGIN
+//

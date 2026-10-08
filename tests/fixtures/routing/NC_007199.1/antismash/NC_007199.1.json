@@ -1,0 +1,51 @@
+{
+ "version": "8.0.4",
+ "input_file": "NC_007199.1.gbk",
+ "records": [
+  {
+   "id": "NC_007199.1",
+   "modules": {
+    "antismash.modules.active_site_finder": {
+     "schema version": 1,
+     "record id": "NC_007199.1",
+     "pairings": [
+      [
+       "nrpspksdomains_AFUA_6G13930_PKS_KS.1",
+       [
+        "found active site cysteine: True, scaffold matched GSSS: True",
+        "found active site histidines: True"
+       ]
+      ],
+      [
+       "nrpspksdomains_AFUA_6G13930_PKS_AT.1",
+       [
+        "found active site serine: True, scaffold matched GHGE: True",
+        "Neither malonyl-CoA or methylmalonyl-CoA specific"
+       ]
+      ],
+      [
+       "nrpspksdomains_AFUA_6G09660_ACP.1",
+       [
+        "non-beta-branching ACP",
+        "found active site serine: True"
+       ]
+      ],
+      [
+       "nrpspksdomains_AFUA_6G13930_PKS_DH.1",
+       [
+        "catalytic triad H,G,P found: False"
+       ]
+      ],
+      [
+       "nrpspksdomains_AFUA_6G13930_PKS_KR.1",
+       [
+        "catalytic triad S,Y,N inconclusive",
+        "KR domain putatively catalyzing D-configuration product formation"
+       ]
+      ]
+     ]
+    }
+   }
+  }
+ ]
+}

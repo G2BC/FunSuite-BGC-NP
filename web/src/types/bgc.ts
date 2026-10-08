@@ -221,6 +221,18 @@ export interface AlternativeSubstrate {
   probability?: number;
 }
 
+// One predictor's call on a catalytic domain (T227, decision D17): `ADomainFeature.predictor_calls` lists every
+// predictor that called the domain, the headline's included (`tool` / `method` on the domain stay its single producer).
+// `confidence` is as the predictor gave it (null for MASPR's ranking; antiSMASH's constant 1.0 and the Stachelhaus-NN
+// similarity are not probabilities); `rank` 1 is the call that became the headline `predicted_substrate`.
+export interface PredictorCall {
+  tool: string;
+  method?: MethodLabel | null;
+  substrate: string;
+  confidence?: number | null;
+  rank: number;
+}
+
 export interface ADomainFeature {
   domain_id: string;
   locus_tag: string;
@@ -236,6 +248,8 @@ export interface ADomainFeature {
   alternative_substrates?: AlternativeSubstrate[];
   tool: string;
   method?: MethodLabel | null;
+  /** Every predictor that called the domain (T227); empty in a report written before it. */
+  predictor_calls?: PredictorCall[];
   metadata?: JsonObject;
 }
 
@@ -290,7 +304,7 @@ export interface StructureCompleteness {
 // Step 2 prediction lists the ones that concern that BGC (the report's own `metadata.step2_warnings`
 // lists every one once). `stage` names what failed: antismash-gbk, antismash-json, antismash-dir,
 // region-domains, raichu-region, raichu-structure, raichu-cyclic, raichu-svg, ripp-hunter,
-// ripp-structure or ripp-svg. `bgc_id` is null in the report's list for a problem of a sample-wide
+// ripp-structure, ripp-svg or routing-evidence (T227). `bgc_id` is null in the report's list for a problem of a sample-wide
 // file; `file` is the file it is about, when there is one. Absent on BGCs without a problem and on
 // reports older than T115 (their `raichu_details.error` / `region_parse_error` are still shown).
 export interface Step2Warning {
@@ -313,12 +327,104 @@ export interface IterativePksEvidence {
   iterative_pks_classes: string[];
 }
 
+// The routing evidence of one core protein of a BGC (T227): `TierAStructurePrediction.cores`. A core is a protein that
+// at least one routing tool nominated (antiSMASH, FunBGCeX, f-BGM; the union rule). Everything is read from the files
+// Step 1 wrote, by Step 2 when it starts; it is evidence only and no route, class or gate reads it yet. `source_labels`,
+// `domain_architecture`, `modules`, `ks_subtype`, `contig_edge` and `integrity.checks` are the tools' words; the module
+// counts, `has_sat`, `has_pt`, `release_domain` and `integrity.flag` are FunSuite's reading of them (`method`).
+// A source that is not there leaves its fields empty: `region_file` / `contig_edge` are null for a BGC with no antiSMASH
+// region, a module count is null for a source that did not see the protein. No component reads any of this yet.
+export interface CoreSourceLabel {
+  /** `antiSMASH`, `FunBGCeX` or `f-BGM`. */
+  tool: string;
+  /** The tool's own word: antiSMASH's rule that nominated the protein, one FunBGCeX class, one f-BGM family. */
+  label: string;
+  /** The tool's id of the prediction the label came from (`region004`, `BGC7`, `BGC_1`). */
+  original_id?: string | null;
+}
+
+export interface CoreDomain {
+  /** `antiSMASH` (an NRPS/PKS `aSDomain`, scaffold coordinates) or `FunBGCeX` (one token of the domain order). */
+  source: string;
+  name: string;
+  /** 1-based inclusive on the scaffold; null for a FunBGCeX token (the order only). */
+  start?: number | null;
+  end?: number | null;
+  /** 1 or -1; 0 = not recorded; null for a FunBGCeX token. */
+  strand?: number | null;
+  /** antiSMASH's `domain_subtypes`, e.g. `Iterative-KS`. */
+  subtype?: string | null;
+  domain_id?: string | null;
+}
+
+export interface CoreModule {
+  /** antiSMASH's: `nrps`, `pks` or `unknown`. */
+  type: string;
+  /** true = `complete`, false = `incomplete`, null = neither flag. */
+  complete?: boolean | null;
+  starter: boolean;
+  final: boolean;
+  iterative: boolean;
+  /** The domain names in protein order. */
+  domains: string[];
+  locus_tags: string[];
+  start: number;
+  end: number;
+  strand: number;
+}
+
+export interface CoreModuleCounts {
+  /** A-T modules by antiSMASH's `aSModule`; null when antiSMASH did not see the protein. */
+  antismash?: number | null;
+  /** A-T modules by FunBGCeX's adjacent `A`, `T` tokens; null without a domain order. */
+  funbgcex?: number | null;
+  /** null unless both counts exist. */
+  agree?: boolean | null;
+}
+
+export interface CoreIntegrityCheck {
+  domain_id: string;
+  domain?: string | null;
+  /** antiSMASH's own sentences, unchanged. */
+  findings: string[];
+}
+
+export interface CoreIntegrity {
+  flag: 'passed' | 'failed' | 'not_assessed';
+  checks: CoreIntegrityCheck[];
+}
+
+export interface CoreEvidence {
+  locus_tag: string;
+  /** The consolidated gene's, 1-based inclusive. */
+  start: number;
+  end: number;
+  /** 1 or -1; 0 = not recorded, never forward. */
+  strand: number;
+  source_labels: CoreSourceLabel[];
+  domain_architecture: CoreDomain[];
+  modules: CoreModule[];
+  module_counts: CoreModuleCounts;
+  ks_subtype?: string | null;
+  has_sat?: boolean | null;
+  has_pt?: boolean | null;
+  release_domain?: string | null;
+  integrity: CoreIntegrity;
+  contig_edge?: boolean | null;
+  /** The region GenBank's file name; null when the BGC has no antiSMASH region. */
+  region_file?: string | null;
+  /** `funsuite-heuristic:core-evidence`. */
+  method?: MethodLabel | null;
+}
+
 export interface TierAStructurePrediction {
   bgc_id: string;
   consensus_class: string;
   tractability_tier: 'Tier A' | 'Bypassed' | string;
   status: string;
   a_domains: ADomainFeature[];
+  /** Routing evidence per core protein (T227); null/absent = a report written before it, [] = no routing tool named a core. */
+  cores?: CoreEvidence[] | null;
   predicted_monomer_sequence: string[];
   predicted_structure_smiles?: string | null;
   predicted_structure_cyclic_smiles?: string[];

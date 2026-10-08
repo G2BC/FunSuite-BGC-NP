@@ -29,6 +29,7 @@ from funsuite_bgc_np.consolidation.models import (
     ConsolidatedSampleReport,
     GeneFeature,
     MobilomeContext,
+    PredictorCall,
     Step2StructureReport,
     TierAStructurePrediction,
     ToolEvidence,
@@ -2090,6 +2091,10 @@ class TestMasprRunner:
         assert client.calls == [(gene1, 3), (gene2, 3)]  # one query per gene, k forwarded
         assert client.batches == [[gene1, gene2]]  # both in the one driver process (one model load)
         assert out[0].method == runner.method_label == f"upstream:maspr@{runner.version}"
+        # T227: MASPR's call is the one predictor that called the domain, and it is the headline
+        assert out[0].predictor_calls == [
+            PredictorCall(tool=MASPR_TOOL, method=runner.method_label, substrate="Val", confidence=None, rank=1)
+        ]
         assert out[0].alternative_substrates == [
             {"substrate": "Leu", "confidence": None, "rank": 2},
             {"substrate": "Orn", "confidence": None, "rank": 3},

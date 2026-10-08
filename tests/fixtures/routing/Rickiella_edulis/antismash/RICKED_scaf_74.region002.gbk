@@ -1,0 +1,515 @@
+LOCUS       RICKED_scaf_74         86201 bp    DNA     linear   PLN 28-APR-2025
+DEFINITION  Rickiella edulis strain NMJ514.
+ACCESSION   RICKED_scaf_74
+VERSION     RICKED_scaf_74
+KEYWORDS    .
+SOURCE      Rickiella edulis
+  ORGANISM  Rickiella edulis
+            Eukaryota; Fungi; Dikarya; Ascomycota; Pezizomycotina;
+            Pezizomycetes; Pezizales; Sarcoscyphaceae; Rickiella.
+REFERENCE   1  (bases 1 to 248340)
+  AUTHORS   Palmer,J.M.
+  TITLE     Direct Submission
+  JOURNAL   Submitted (28-APR-2025) CFMR, USDA Forest Service, 1 Gifford Pinchot
+            Drive, Madison, WI 53726, USA
+COMMENT     ##antiSMASH-Data-START##
+            Version     :: 8.0.4
+            Run date    :: 2026-09-30 15:30:54
+            NOTE :: This is a single region extracted from a larger record!
+            Orig. start :: 101787
+            Orig. end   :: 187988
+            ##antiSMASH-Data-END##
+            'Annotated using Funannotate 1.8.17'.
+FEATURES             Location/Qualifiers
+     region          1..86201
+                     /candidate_cluster_numbers="1"
+                     /contig_edge="False"
+                     /product="NRP-metallophore"
+                     /product="NRPS"
+                     /region_number="2"
+                     /rules="(VibH_like or Cy_tandem or (cds(Condensation and
+                     AMP-binding) and ((IBH_Asp and not SBH_Asp) or IBH_His or
+                     TBH_Asp or CyanoBH_Asp1 or CyanoBH_Asp2 or IPL or SalSyn or
+                     (EntA and EntC) or (GrbD and GrbE) or (FbnL and FbnM) or
+                     PvdO or PvdP or (Orn_monoox and not (KtzT or MetRS-like))
+                     or Lys_monoox or VbsL)))"
+                     /rules="cds(Condensation and (AMP-binding or A-OX) and not
+                     alpha_am_amid)"
+                     /tool="antismash"
+     aSDomain        complement(join(19508..19851,19902..20328))
+                     /aSDomain="Aminotran_3"
+                     /aSTool="nrps_pks_domains"
+                     /database="nrpspksdomains.hmm"
+                     /detection="hmmscan"
+                     /domain_id="nrpspksdomains_RICKED_008321_Aminotran_3.1"
+                     /evalue="5.00E-80"
+                     /label="RICKED_008321_Aminotran_3.1"
+                     /locus_tag="RICKED_008321"
+                     /protein_end="258"
+                     /protein_start="1"
+                     /score="261.0"
+                     /tool="antismash"
+     CDS             complement(join(30001..30141,30198..32267,32319..33938,
+                     33987..35200,35247..38529,38580..39832,39883..40523,
+                     40587..40657,40705..43950,43998..47138,47199..47537))
+                     /NRPS_PKS="Domain: AMP-binding (206-589). E-value: 3.8e-76.
+                     Score: 248.2. Matches aSDomain:
+                     nrpspksdomains_RICKED_008325_AMP-binding.1"
+                     /NRPS_PKS="Domain: PP-binding (709-761). E-value: 8.7e-08.
+                     Score: 24.4. Matches aSDomain:
+                     nrpspksdomains_RICKED_008325_PP-binding.1"
+                     /NRPS_PKS="Domain: Condensation_DCL (801-1091). E-value:
+                     1.1e-36. Score: 118.4. Matches aSDomain:
+                     nrpspksdomains_RICKED_008325_Condensation_DCL.1"
+                     /NRPS_PKS="Domain: AMP-binding (1243-1637). E-value:
+                     4.8e-79. Score: 257.8. Matches aSDomain:
+                     nrpspksdomains_RICKED_008325_AMP-binding.2"
+                     /NRPS_PKS="Domain: PP-binding (1769-1834). E-value:
+                     6.3e-11. Score: 34.4. Matches aSDomain:
+                     nrpspksdomains_RICKED_008325_PP-binding.2"
+                     /NRPS_PKS="Domain: Condensation_DCL (1878-2170). E-value:
+                     3.2e-49. Score: 159.6. Matches aSDomain:
+                     nrpspksdomains_RICKED_008325_Condensation_DCL.2"
+                     /NRPS_PKS="Domain: AMP-binding (2327-2715). E-value:
+                     6.4e-84. Score: 273.8. Matches aSDomain:
+                     nrpspksdomains_RICKED_008325_AMP-binding.3"
+                     /NRPS_PKS="Domain: PP-binding (2853-2902). E-value:
+                     1.3e-10. Score: 33.4. Matches aSDomain:
+                     nrpspksdomains_RICKED_008325_PP-binding.3"
+                     /NRPS_PKS="Domain: Condensation_DCL (2948-3237). E-value:
+                     5e-32. Score: 103.1. Matches aSDomain:
+                     nrpspksdomains_RICKED_008325_Condensation_DCL.3"
+                     /NRPS_PKS="Domain: AMP-binding (3397-3801). E-value:
+                     1.1e-92. Score: 302.6. Matches aSDomain:
+                     nrpspksdomains_RICKED_008325_AMP-binding.4"
+                     /NRPS_PKS="Domain: PP-binding (3936-4001). E-value:
+                     6.9e-09. Score: 27.9. Matches aSDomain:
+                     nrpspksdomains_RICKED_008325_PP-binding.4"
+                     /NRPS_PKS="Domain: Condensation_DCL (4047-4326). E-value:
+                     2.2e-41. Score: 133.8. Matches aSDomain:
+                     nrpspksdomains_RICKED_008325_Condensation_DCL.4"
+                     /NRPS_PKS="Domain: PP-binding (4484-4547). E-value:
+                     7.8e-14. Score: 43.7. Matches aSDomain:
+                     nrpspksdomains_RICKED_008325_PP-binding.5"
+                     /NRPS_PKS="Domain: Condensation_DCL (4581-4865). E-value:
+                     1.6e-36. Score: 117.9. Matches aSDomain:
+                     nrpspksdomains_RICKED_008325_Condensation_DCL.5"
+                     /NRPS_PKS="Domain: PP-binding (5123-5186). E-value:
+                     1.6e-11. Score: 36.4. Matches aSDomain:
+                     nrpspksdomains_RICKED_008325_PP-binding.6"
+                     /NRPS_PKS="Domain: Condensation_LCL (5253-5509). E-value:
+                     1e-26. Score: 85.6. Matches aSDomain:
+                     nrpspksdomains_RICKED_008325_Condensation_LCL.1"
+                     /codon_start=1
+                     /db_xref="InterPro:IPR000873"
+                     /db_xref="InterPro:IPR001242"
+                     /db_xref="InterPro:IPR006162"
+                     /db_xref="InterPro:IPR009081"
+                     /db_xref="InterPro:IPR010071"
+                     /db_xref="InterPro:IPR020806"
+                     /db_xref="InterPro:IPR020845"
+                     /db_xref="InterPro:IPR023213"
+                     /db_xref="InterPro:IPR036736"
+                     /db_xref="InterPro:IPR042099"
+                     /db_xref="InterPro:IPR045851"
+                     /db_xref="PFAM:PF00501"
+                     /db_xref="PFAM:PF00550"
+                     /db_xref="PFAM:PF00668"
+                     /gene_functions="biosynthetic (rule-based-clusters)
+                     NRP-metallophore: Condensation"
+                     /gene_functions="biosynthetic (rule-based-clusters)
+                     NRP-metallophore: AMP-binding"
+                     /gene_functions="biosynthetic (rule-based-clusters) NRPS:
+                     Condensation"
+                     /gene_functions="biosynthetic (rule-based-clusters) NRPS:
+                     AMP-binding"
+                     /gene_functions="biosynthetic-additional
+                     (rule-based-clusters) PP-binding"
+                     /gene_functions="biosynthetic-additional (smcogs)
+                     SMCOG1047: phosphopantetheine-binding domain-containing
+                     protein"
+                     /gene_kind="biosynthetic"
+                     /locus_tag="RICKED_008325"
+                     /note="antiSMASH:Cluster_3; EggNog:ENOG503NXWX; SMCOG1047:
+                     phosphopantetheine-binding domain-containing protein;
+                     COG:Q; GO_component: GO:0005622 - intracellular anatomical
+                     structure [Evidence IEA]; GO_component: GO:0005737 -
+                     cytoplasm [Evidence IEA]; GO_component: GO:0110165 -
+                     cellular anatomical entity [Evidence IEA]; GO_function:
+                     GO:0005488 - binding [Evidence IEA]; GO_function:
+                     GO:0036094 - small molecule binding [Evidence IEA];
+                     GO_function: GO:0033218 - amide binding [Evidence IEA];
+                     GO_function: GO:0003824 - catalytic activity [Evidence
+                     IEA]; GO_function: GO:0031177 - phosphopantetheine binding
+                     [Evidence IEA]; GO_process: GO:0034641 - cellular nitrogen
+                     compound metabolic process [Evidence IEA]; GO_process:
+                     GO:0009058 - biosynthetic process [Evidence IEA];
+                     GO_process: GO:1901576 - organic substance biosynthetic
+                     process [Evidence IEA]; GO_process: GO:1901564 -
+                     organonitrogen compound metabolic process [Evidence IEA];
+                     GO_process: GO:0006520 - amino acid metabolic process
+                     [Evidence IEA]; GO_process: GO:0043043 - peptide
+                     biosynthetic process [Evidence IEA]; GO_process: GO:0006807
+                     - nitrogen compound metabolic process [Evidence IEA];
+                     GO_process: GO:0044238 - primary metabolic process
+                     [Evidence IEA]; GO_process: GO:0043604 - amide biosynthetic
+                     process [Evidence IEA]; GO_process: GO:0008152 - metabolic
+                     process [Evidence IEA]; GO_process: GO:0043603 - amide
+                     metabolic process [Evidence IEA]; GO_process: GO:0044237 -
+                     cellular metabolic process [Evidence IEA]; GO_process:
+                     GO:0044281 - small molecule metabolic process [Evidence
+                     IEA]; GO_process: GO:0044550 - secondary metabolite
+                     biosynthetic process [Evidence IEA]; GO_process: GO:0043436
+                     - oxoacid metabolic process [Evidence IEA]; GO_process:
+                     GO:0044271 - cellular nitrogen compound biosynthetic
+                     process [Evidence IEA]; GO_process: GO:0009987 - cellular
+                     process [Evidence IEA]; GO_process: GO:0071704 - organic
+                     substance metabolic process [Evidence IEA]; GO_process:
+                     GO:0044249 - cellular biosynthetic process [Evidence IEA];
+                     GO_process: GO:0019752 - carboxylic acid metabolic process
+                     [Evidence IEA]; GO_process: GO:0019748 - secondary
+                     metabolic process [Evidence IEA]; GO_process: GO:0006518 -
+                     peptide metabolic process [Evidence IEA]; GO_process:
+                     GO:0006082 - organic acid metabolic process [Evidence IEA];
+                     GO_process: GO:1901566 - organonitrogen compound
+                     biosynthetic process [Evidence IEA]"
+                     /product="hypothetical protein"
+                     /protein_id="ncbi_RICKED_008325-T1"
+                     /sec_met_domain="AMP-binding (E-value: 1e-95, bitscore:
+                     312.6, seeds: 400, tool: rule-based-clusters)"
+                     /sec_met_domain="PP-binding (E-value: 8.4e-13, bitscore:
+                     40.7, seeds: 164, tool: rule-based-clusters)"
+                     /sec_met_domain="Condensation (E-value: 5.2e-40, bitscore:
+                     129.3, seeds: 42, tool: rule-based-clusters)"
+                     /transl_table=1
+     aSDomain        complement(30549..31316)
+                     /aSDomain="Condensation"
+                     /aSTool="nrps_pks_domains"
+                     /database="nrpspksdomains.hmm"
+                     /detection="hmmscan"
+                     /domain_id="nrpspksdomains_RICKED_008325_Condensation_LCL.1
+                     "
+                     /domain_subtypes="Condensation_LCL"
+                     /evalue="1.00E-26"
+                     /label="RICKED_008325_Condensation_LCL.1"
+                     /locus_tag="RICKED_008325"
+                     /protein_end="5509"
+                     /protein_start="5253"
+                     /score="85.6"
+                     /specificity="C activity: active"
+                     /specificity="Active site motif: HHALYDG"
+                     /tool="antismash"
+     aSDomain        complement(31518..31706)
+                     /aSDomain="PP-binding"
+                     /aSTool="nrps_pks_domains"
+                     /database="nrpspksdomains.hmm"
+                     /detection="hmmscan"
+                     /domain_id="nrpspksdomains_RICKED_008325_PP-binding.6"
+                     /evalue="1.60E-11"
+                     /label="RICKED_008325_PP-binding.6"
+                     /locus_tag="RICKED_008325"
+                     /protein_end="5186"
+                     /protein_start="5123"
+                     /score="36.4"
+                     /tool="antismash"
+     aSModule        complement(31518..33383)
+                     /domains="nrpspksdomains_RICKED_008325_Condensation_DCL.5"
+                     /domains="nrpspksdomains_RICKED_008325_PP-binding.6"
+                     /incomplete
+                     /locus_tags="RICKED_008325"
+                     /tool="antismash"
+                     /type="nrps"
+     aSDomain        complement(32532..33383)
+                     /aSDomain="Condensation"
+                     /aSTool="nrps_pks_domains"
+                     /database="nrpspksdomains.hmm"
+                     /detection="hmmscan"
+                     /domain_id="nrpspksdomains_RICKED_008325_Condensation_DCL.5
+                     "
+                     /domain_subtypes="Condensation_DCL"
+                     /evalue="1.60E-36"
+                     /label="RICKED_008325_Condensation_DCL.5"
+                     /locus_tag="RICKED_008325"
+                     /protein_end="4865"
+                     /protein_start="4581"
+                     /score="117.9"
+                     /specificity="C activity: active"
+                     /specificity="Active site motif: SHALYDG"
+                     /tool="antismash"
+     aSDomain        complement(33486..33674)
+                     /aSDomain="PP-binding"
+                     /aSTool="nrps_pks_domains"
+                     /database="nrpspksdomains.hmm"
+                     /detection="hmmscan"
+                     /domain_id="nrpspksdomains_RICKED_008325_PP-binding.5"
+                     /evalue="7.80E-14"
+                     /label="RICKED_008325_PP-binding.5"
+                     /locus_tag="RICKED_008325"
+                     /protein_end="4547"
+                     /protein_start="4484"
+                     /score="43.7"
+                     /tool="antismash"
+     aSModule        complement(33486..35033)
+                     /domains="nrpspksdomains_RICKED_008325_Condensation_DCL.4"
+                     /domains="nrpspksdomains_RICKED_008325_PP-binding.5"
+                     /incomplete
+                     /locus_tags="RICKED_008325"
+                     /tool="antismash"
+                     /type="nrps"
+     aSDomain        complement(34197..35033)
+                     /aSDomain="Condensation"
+                     /aSTool="nrps_pks_domains"
+                     /database="nrpspksdomains.hmm"
+                     /detection="hmmscan"
+                     /domain_id="nrpspksdomains_RICKED_008325_Condensation_DCL.4
+                     "
+                     /domain_subtypes="Condensation_DCL"
+                     /evalue="2.20E-41"
+                     /label="RICKED_008325_Condensation_DCL.4"
+                     /locus_tag="RICKED_008325"
+                     /protein_end="4326"
+                     /protein_start="4047"
+                     /score="133.8"
+                     /specificity="C activity: active"
+                     /specificity="Active site motif: FHALYDG"
+                     /tool="antismash"
+     aSDomain        complement(join(35172..35200,35247..35412))
+                     /aSDomain="PP-binding"
+                     /aSTool="nrps_pks_domains"
+                     /database="nrpspksdomains.hmm"
+                     /detection="hmmscan"
+                     /domain_id="nrpspksdomains_RICKED_008325_PP-binding.4"
+                     /evalue="6.90E-09"
+                     /label="RICKED_008325_PP-binding.4"
+                     /locus_tag="RICKED_008325"
+                     /protein_end="4001"
+                     /protein_start="3936"
+                     /score="27.9"
+                     /tool="antismash"
+     aSModule        complement(35172..38376)
+                     /complete
+                     /domains="nrpspksdomains_RICKED_008325_Condensation_DCL.3"
+                     /domains="nrpspksdomains_RICKED_008325_AMP-binding.4"
+                     /domains="nrpspksdomains_RICKED_008325_PP-binding.4"
+                     /locus_tags="RICKED_008325"
+                     /monomer_pairings="X -> X"
+                     /tool="antismash"
+                     /type="nrps"
+     aSDomain        complement(35818..37029)
+                     /aSDomain="AMP-binding"
+                     /aSTool="nrps_pks_domains"
+                     /database="nrpspksdomains.hmm"
+                     /detection="hmmscan"
+                     /domain_id="nrpspksdomains_RICKED_008325_AMP-binding.4"
+                     /evalue="1.10E-92"
+                     /label="RICKED_008325_AMP-binding.4"
+                     /locus_tag="RICKED_008325"
+                     /protein_end="3801"
+                     /protein_start="3397"
+                     /score="302.6"
+                     /specificity="substrate consensus: X"
+                     /tool="antismash"
+     aSDomain        complement(37510..38376)
+                     /aSDomain="Condensation"
+                     /aSTool="nrps_pks_domains"
+                     /database="nrpspksdomains.hmm"
+                     /detection="hmmscan"
+                     /domain_id="nrpspksdomains_RICKED_008325_Condensation_DCL.3
+                     "
+                     /domain_subtypes="Condensation_DCL"
+                     /evalue="5.00E-32"
+                     /label="RICKED_008325_Condensation_DCL.3"
+                     /locus_tag="RICKED_008325"
+                     /protein_end="3237"
+                     /protein_start="2948"
+                     /score="103.1"
+                     /specificity="C activity: active"
+                     /specificity="Active site motif: HHALYDA"
+                     /tool="antismash"
+     aSDomain        complement(join(38515..38529,38580..38711))
+                     /aSDomain="PP-binding"
+                     /aSTool="nrps_pks_domains"
+                     /database="nrpspksdomains.hmm"
+                     /detection="hmmscan"
+                     /domain_id="nrpspksdomains_RICKED_008325_PP-binding.3"
+                     /evalue="1.30E-10"
+                     /label="RICKED_008325_PP-binding.3"
+                     /locus_tag="RICKED_008325"
+                     /protein_end="2902"
+                     /protein_start="2853"
+                     /score="33.4"
+                     /tool="antismash"
+     aSModule        complement(38515..41796)
+                     /complete
+                     /domains="nrpspksdomains_RICKED_008325_Condensation_DCL.2"
+                     /domains="nrpspksdomains_RICKED_008325_AMP-binding.3"
+                     /domains="nrpspksdomains_RICKED_008325_PP-binding.3"
+                     /locus_tags="RICKED_008325"
+                     /monomer_pairings="X -> X"
+                     /tool="antismash"
+                     /type="nrps"
+     aSDomain        complement(join(39126..39832,39883..40339))
+                     /aSDomain="AMP-binding"
+                     /aSTool="nrps_pks_domains"
+                     /database="nrpspksdomains.hmm"
+                     /detection="hmmscan"
+                     /domain_id="nrpspksdomains_RICKED_008325_AMP-binding.3"
+                     /evalue="6.40E-84"
+                     /label="RICKED_008325_AMP-binding.3"
+                     /locus_tag="RICKED_008325"
+                     /protein_end="2715"
+                     /protein_start="2327"
+                     /score="273.8"
+                     /specificity="substrate consensus: X"
+                     /tool="antismash"
+     aSDomain        complement(40921..41796)
+                     /aSDomain="Condensation"
+                     /aSTool="nrps_pks_domains"
+                     /database="nrpspksdomains.hmm"
+                     /detection="hmmscan"
+                     /domain_id="nrpspksdomains_RICKED_008325_Condensation_DCL.2
+                     "
+                     /domain_subtypes="Condensation_DCL"
+                     /evalue="3.20E-49"
+                     /label="RICKED_008325_Condensation_DCL.2"
+                     /locus_tag="RICKED_008325"
+                     /protein_end="2170"
+                     /protein_start="1878"
+                     /score="159.6"
+                     /specificity="C activity: active"
+                     /specificity="Active site motif: HHSLYDG"
+                     /tool="antismash"
+     aSDomain        complement(41929..42123)
+                     /aSDomain="PP-binding"
+                     /aSTool="nrps_pks_domains"
+                     /database="nrpspksdomains.hmm"
+                     /detection="hmmscan"
+                     /domain_id="nrpspksdomains_RICKED_008325_PP-binding.2"
+                     /evalue="6.30E-11"
+                     /label="RICKED_008325_PP-binding.2"
+                     /locus_tag="RICKED_008325"
+                     /protein_end="1834"
+                     /protein_start="1769"
+                     /score="34.4"
+                     /tool="antismash"
+     aSModule        complement(41929..45074)
+                     /complete
+                     /domains="nrpspksdomains_RICKED_008325_Condensation_DCL.1"
+                     /domains="nrpspksdomains_RICKED_008325_AMP-binding.2"
+                     /domains="nrpspksdomains_RICKED_008325_PP-binding.2"
+                     /locus_tags="RICKED_008325"
+                     /monomer_pairings="X -> X"
+                     /tool="antismash"
+                     /type="nrps"
+     aSDomain        complement(42520..43701)
+                     /aSDomain="AMP-binding"
+                     /aSTool="nrps_pks_domains"
+                     /database="nrpspksdomains.hmm"
+                     /detection="hmmscan"
+                     /domain_id="nrpspksdomains_RICKED_008325_AMP-binding.2"
+                     /evalue="4.80E-79"
+                     /label="RICKED_008325_AMP-binding.2"
+                     /locus_tag="RICKED_008325"
+                     /protein_end="1637"
+                     /protein_start="1243"
+                     /score="257.8"
+                     /specificity="substrate consensus: X"
+                     /tool="antismash"
+     aSDomain        complement(44205..45074)
+                     /aSDomain="Condensation"
+                     /aSTool="nrps_pks_domains"
+                     /database="nrpspksdomains.hmm"
+                     /detection="hmmscan"
+                     /domain_id="nrpspksdomains_RICKED_008325_Condensation_DCL.1
+                     "
+                     /domain_subtypes="Condensation_DCL"
+                     /evalue="1.10E-36"
+                     /label="RICKED_008325_Condensation_DCL.1"
+                     /locus_tag="RICKED_008325"
+                     /protein_end="1091"
+                     /protein_start="801"
+                     /score="118.4"
+                     /specificity="C activity: active"
+                     /specificity="Active site motif: HHALYDG"
+                     /tool="antismash"
+     aSDomain        complement(45195..45350)
+                     /aSDomain="PP-binding"
+                     /aSTool="nrps_pks_domains"
+                     /database="nrpspksdomains.hmm"
+                     /detection="hmmscan"
+                     /domain_id="nrpspksdomains_RICKED_008325_PP-binding.1"
+                     /evalue="8.70E-08"
+                     /label="RICKED_008325_PP-binding.1"
+                     /locus_tag="RICKED_008325"
+                     /protein_end="761"
+                     /protein_start="709"
+                     /score="24.4"
+                     /tool="antismash"
+     aSModule        complement(45195..46859)
+                     /complete
+                     /domains="nrpspksdomains_RICKED_008325_AMP-binding.1"
+                     /domains="nrpspksdomains_RICKED_008325_PP-binding.1"
+                     /locus_tags="RICKED_008325"
+                     /monomer_pairings="X -> X"
+                     /starter_module
+                     /tool="antismash"
+                     /type="nrps"
+     aSDomain        complement(45711..46859)
+                     /aSDomain="AMP-binding"
+                     /aSTool="nrps_pks_domains"
+                     /database="nrpspksdomains.hmm"
+                     /detection="hmmscan"
+                     /domain_id="nrpspksdomains_RICKED_008325_AMP-binding.1"
+                     /evalue="3.80E-76"
+                     /label="RICKED_008325_AMP-binding.1"
+                     /locus_tag="RICKED_008325"
+                     /protein_end="589"
+                     /protein_start="206"
+                     /score="248.2"
+                     /specificity="substrate consensus: X"
+                     /tool="antismash"
+     CDS             join(54649..55520,55575..56064,56121..56201)
+                     /EC_number="1.14.13.19"
+                     /codon_start=1
+                     /db_xref="InterPro:IPR025700"
+                     /db_xref="InterPro:IPR036188"
+                     /db_xref="PFAM:PF13434"
+                     /gene_functions="biosynthetic (rule-based-clusters)
+                     NRP-metallophore: Orn_monoox"
+                     /gene_functions="biosynthetic-additional (smcogs)
+                     SMCOG1080: lysine/ornithine N-monooxygenase"
+                     /gene_kind="biosynthetic"
+                     /locus_tag="RICKED_008327"
+                     /note="antiSMASH:Cluster_3; COG:Q; EggNog:ENOG503NVW0;
+                     SMCOG1080: lysine/ornithine N-monooxygenase; GO_process:
+                     GO:0055065 - obsolete metal ion homeostasis [Evidence IEA];
+                     GO_process: GO:0050801 - monoatomic ion homeostasis
+                     [Evidence IEA]; GO_process: GO:0048878 - chemical
+                     homeostasis [Evidence IEA]; GO_process: GO:0030003 -
+                     intracellular monoatomic cation homeostasis [Evidence IEA];
+                     GO_process: GO:0065008 - regulation of biological quality
+                     [Evidence IEA]; GO_process: GO:0055076 - obsolete
+                     transition metal ion homeostasis [Evidence IEA];
+                     GO_process: GO:0055082 - intracellular chemical homeostasis
+                     [Evidence IEA]; GO_process: GO:0098771 - inorganic ion
+                     homeostasis [Evidence IEA]; GO_process: GO:0055080 -
+                     monoatomic cation homeostasis [Evidence IEA]; GO_process:
+                     GO:0009987 - cellular process [Evidence IEA]; GO_process:
+                     GO:0046916 - obsolete intracellular transition metal ion
+                     homeostasis [Evidence IEA]; GO_process: GO:0055072 -
+                     obsolete iron ion homeostasis [Evidence IEA]; GO_process:
+                     GO:0006875 - obsolete intracellular metal ion homeostasis
+                     [Evidence IEA]; GO_process: GO:0042592 - homeostatic
+                     process [Evidence IEA]; GO_process: GO:0019725 - cellular
+                     homeostasis [Evidence IEA]; GO_process: GO:0065007 -
+                     biological regulation [Evidence IEA]; GO_process:
+                     GO:0006879 - intracellular iron ion homeostasis [Evidence
+                     IEA]; GO_process: GO:0006873 - intracellular monoatomic ion
+                     homeostasis [Evidence IEA]"
+                     /product="hypothetical protein"
+                     /protein_id="ncbi_RICKED_008327-T1"
+                     /sec_met_domain="Orn_monoox (E-value: 2.4e-146, bitscore:
+                     479.6, seeds: 18, tool: rule-based-clusters)"
+                     /transl_table=1
+ORIGIN
+//

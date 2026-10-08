@@ -1,0 +1,153 @@
+LOCUS       NW_006912928           80362 bp    DNA     linear   CON 05-JAN-2024
+DEFINITION  Cladophialophora psammophila CBS 110553 chromosome Unknown
+            aczJe-supercont1.7, whole genome shotgun sequence.
+ACCESSION   NW_006912928
+VERSION     NW_006912928.1
+KEYWORDS    WGS; RefSeq.
+SOURCE      Cladophialophora psammophila CBS 110553
+  ORGANISM  Cladophialophora psammophila CBS 110553
+            Eukaryota; Fungi; Dikarya; Ascomycota; Pezizomycotina;
+            Eurotiomycetes; Chaetothyriomycetidae; Chaetothyriales;
+            Herpotrichiellaceae; Cladophialophora.
+REFERENCE   1  (bases 1 to 1679112)
+  AUTHORS   Cuomo,C., de Hoog,S., Gorbushina,A., Walker,B., Young,S.K., Zeng,Q.,
+            Gargeya,S., Fitzgerald,M., Haas,B., Abouelleil,A., Allen,A.W.,
+            Alvarado,L., Arachchi,H.M., Berlin,A.M., Chapman,S.B.,
+            Gainer-Dewar,J., Goldberg,J., Griggs,A., Gujja,S., Hansen,M.,
+            Howarth,C., Imamovic,A., Ireland,A., Larimer,J., McCowan,C.,
+            Murphy,C., Pearson,M., Poon,T.W., Priest,M., Roberts,A., Saif,S.,
+            Shea,T., Sisk,P., Sykes,S., Wortman,J., Nusbaum,C. and Birren,B.
+  CONSRTM   The Broad Institute Genomics Platform
+  TITLE     The Genome Sequence of Cladophialophora psammophila CBS 110553
+  JOURNAL   Unpublished
+REFERENCE   2  (bases 1 to 1679112)
+  CONSRTM   NCBI Genome Project
+  TITLE     Direct Submission
+  JOURNAL   Submitted (29-DEC-2023) National Center for Biotechnology
+            Information, NIH, Bethesda, MD 20894, USA
+REFERENCE   3  (bases 1 to 1679112)
+  AUTHORS   Cuomo,C., de Hoog,S., Gorbushina,A., Walker,B., Young,S.K., Zeng,Q.,
+            Gargeya,S., Fitzgerald,M., Haas,B., Abouelleil,A., Allen,A.W.,
+            Alvarado,L., Arachchi,H.M., Berlin,A.M., Chapman,S.B.,
+            Gainer-Dewar,J., Goldberg,J., Griggs,A., Gujja,S., Hansen,M.,
+            Howarth,C., Imamovic,A., Ireland,A., Larimer,J., McCowan,C.,
+            Murphy,C., Pearson,M., Poon,T.W., Priest,M., Roberts,A., Saif,S.,
+            Shea,T., Sisk,P., Sykes,S., Wortman,J., Nusbaum,C. and Birren,B.
+  CONSRTM   The Broad Institute Genomics Platform
+  TITLE     Direct Submission
+  JOURNAL   Submitted (27-MAR-2013) Broad Institute of MIT and Harvard, 7
+            Cambridge Center, Cambridge, MA 02142, USA
+COMMENT     ##Genome-Assembly-Data-START##
+            Assembly Method       :: allpaths v. R42667
+            Assembly Name         :: Clad_psam_CBS_110553_V1
+            Genome Coverage       :: 133.0x
+            Sequencing Technology :: Illumina
+            ##Genome-Assembly-Data-END##
+            ##Genome-Annotation-Data-START##
+            Annotation Provider   :: INSDC submitter
+            Annotation Status     :: Full annotation
+            Annotation Pipeline   :: Eukaryotic Annotation Propagation Pipeline
+            ##Genome-Annotation-Data-END##
+            ##antiSMASH-Data-START##
+            Version               :: 8.0.4
+            Run date              :: 2026-10-01 22:45:45
+            NOTE :: This is a single region extracted from a larger record!
+            Orig. start           :: 910358
+            Orig. end             :: 990720
+            ##antiSMASH-Data-END##
+            PROVISIONAL REFSEQ: This record has not yet been subject to final
+            NCBI review. The reference sequence is identical to AMGX01000007.
+FEATURES             Location/Qualifiers
+     region          1..80362
+                     /candidate_cluster_numbers="1"
+                     /contig_edge="False"
+                     /product="isocyanide-nrp"
+                     /region_number="1"
+                     /rules="(DIT1_PvcA and minimum(2, [AMP-binding, PP-binding,
+                     Transferase]))"
+                     /tool="antismash"
+     aSDomain        complement(883..1701)
+                     /aSDomain="Abhydrolase_1"
+                     /aSTool="nrps_pks_domains"
+                     /database="nrpspksdomains.hmm"
+                     /detection="hmmscan"
+                     /domain_id="nrpspksdomains_A1O5_05350_Abhydrolase_1.1"
+                     /evalue="4.70E-23"
+                     /label="A1O5_05350_Abhydrolase_1.1"
+                     /locus_tag="A1O5_05350"
+                     /protein_end="303"
+                     /protein_start="30"
+                     /score="74.0"
+                     /tool="antismash"
+     CDS             join(37501..38077,38146..38531,38603..39248,39317..39369,
+                     39447..39869,39927..40149,40215..40633,40718..42862)
+                     /NRPS_PKS="Domain: AMP-binding (478-827). E-value: 7.7e-29.
+                     Score: 92.4. Matches aSDomain:
+                     nrpspksdomains_A1O5_05364_AMP-binding.1"
+                     /NRPS_PKS="Domain: PP-binding (1031-1082). E-value:
+                     6.8e-08. Score: 24.7. Matches aSDomain:
+                     nrpspksdomains_A1O5_05364_PP-binding.1"
+                     /codon_start=1
+                     /db_xref="GeneID:19190082"
+                     /gene_functions="biosynthetic (rule-based-clusters)
+                     isocyanide-nrp: PP-binding"
+                     /gene_functions="biosynthetic (rule-based-clusters)
+                     isocyanide-nrp: Transferase"
+                     /gene_functions="biosynthetic (rule-based-clusters)
+                     isocyanide-nrp: DIT1_PvcA"
+                     /gene_functions="biosynthetic (rule-based-clusters)
+                     isocyanide-nrp: AMP-binding"
+                     /gene_functions="biosynthetic-additional (smcogs)
+                     SMCOG1002: AMP-dependent synthetase and ligase"
+                     /gene_kind="biosynthetic"
+                     /locus_tag="A1O5_05364"
+                     /product="uncharacterized protein"
+                     /protein_id="XP_007744155.1"
+                     /sec_met_domain="DIT1_PvcA (E-value: 1.1e-95, bitscore:
+                     315.5, seeds: 112, tool: rule-based-clusters)"
+                     /sec_met_domain="AMP-binding (E-value: 8.7e-20, bitscore:
+                     65.8, seeds: 400, tool: rule-based-clusters)"
+                     /sec_met_domain="PP-binding (E-value: 1.3e-07, bitscore:
+                     27.3, seeds: 164, tool: rule-based-clusters)"
+                     /sec_met_domain="Transferase (E-value: 5.2e-06, bitscore:
+                     20.6, seeds: 7, tool: rule-based-clusters)"
+                     /transl_table=1
+     aSDomain        join(39074..39248,39317..39369,39447..39869,39927..40149,
+                     40215..40387)
+                     /aSDomain="AMP-binding"
+                     /aSTool="nrps_pks_domains"
+                     /database="nrpspksdomains.hmm"
+                     /detection="hmmscan"
+                     /domain_id="nrpspksdomains_A1O5_05364_AMP-binding.1"
+                     /evalue="7.70E-29"
+                     /label="A1O5_05364_AMP-binding.1"
+                     /locus_tag="A1O5_05364"
+                     /protein_end="827"
+                     /protein_start="478"
+                     /score="92.4"
+                     /specificity="substrate consensus: X"
+                     /tool="antismash"
+     aSModule        39074..41236
+                     /complete
+                     /domains="nrpspksdomains_A1O5_05364_AMP-binding.1"
+                     /domains="nrpspksdomains_A1O5_05364_PP-binding.1"
+                     /locus_tags="A1O5_05364"
+                     /monomer_pairings="X -> X"
+                     /starter_module
+                     /tool="antismash"
+                     /type="nrps"
+     aSDomain        41084..41236
+                     /aSDomain="PP-binding"
+                     /aSTool="nrps_pks_domains"
+                     /database="nrpspksdomains.hmm"
+                     /detection="hmmscan"
+                     /domain_id="nrpspksdomains_A1O5_05364_PP-binding.1"
+                     /evalue="6.80E-08"
+                     /label="A1O5_05364_PP-binding.1"
+                     /locus_tag="A1O5_05364"
+                     /protein_end="1082"
+                     /protein_start="1031"
+                     /score="24.7"
+                     /tool="antismash"
+ORIGIN
+//
