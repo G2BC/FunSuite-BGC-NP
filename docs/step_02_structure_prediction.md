@@ -1,5 +1,7 @@
 # Step 2: Chemical Structure Prediction
 
+> **A redesign of the Tractability Gate is decided and not implemented** (2026-10-08): each core enzyme gets a structure route (`A_ASSEMBLE`, `A_PARTIAL`, `B_HOMOLOGY`, `B_CLASS`, `REVIEW`, `SKIP`) from files Step 1 already wrote, and the engines, Steps 3 and 4 and the pages follow it. Everything below describes what the code does today. The design, the cards (T226 to T236) and its impact on the 116 BGCs of the author's host are in [`step_02_structure_routing.md`](step_02_structure_routing.md) and [`step_02_structure_routing_impact.md`](step_02_structure_routing_impact.md).
+
 ## 1. Overview & Architecture
 
 Step 2 of **FunSuite-BGC-NP** consumes the consolidated BGC dataset produced by Step 1 (`fungi_bgc_consolidated.json`) and initiates algorithmic chemical structure prediction for natural products.
