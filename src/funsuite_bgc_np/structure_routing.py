@@ -10,9 +10,13 @@ into a **route** for every core protein and one for the BGC:
 
 The functions are **pure**: they read their arguments, open no file, run no tool, reach no network and download
 nothing, and the same inputs give the same :class:`RoutingResult` (the result does not depend on the order of the
-cores). The orchestrator (:mod:`funsuite_bgc_np.step2_structure_predictor`) calls :func:`route_locus` and records the
-result beside the old Tractability Gate; **in T228 nothing reads the route** (shadow): the engines, ``tractability_tier``
-and the SMILES are what the old gate leaves. Everything the route says is FunSuite's reading of the tools' records
+cores). The orchestrator (:mod:`funsuite_bgc_np.step2_structure_predictor`) calls :func:`route_locus` and, since T233,
+**the route drives the engines**: :func:`plan_engines` turns a result into what runs (RAIChU only for an ``A_ASSEMBLE``
+locus, the A-domain predictors' calls recorded for an ``A_ASSEMBLE`` locus and for the NRPS-like cores of an ``A_PARTIAL``
+one, the RiPP precursor hunter for an ``A_PARTIAL`` RiPP, nothing for the other routes), :func:`tractability_tier_for`
+derives the alias ``tractability_tier`` from the locus route (kept until the next minor version), and
+:func:`bypass_reason` / :func:`iterative_pks_evidence` word the ``metadata`` of a record that holds no structure from the
+route's own evidence. Everything the route says is FunSuite's reading of the tools' records
 (``funsuite-heuristic:structure-routing``), never an upstream tool's.
 
 What it does, in order:
@@ -57,6 +61,7 @@ from .consolidation.models import (
     AnalogHit,
     CoreEvidence,
     FunbgcsSimilarBgc,
+    IterativePksEvidence,
     RouteContribution,
     RouteReason,
     ToolEvidence,
@@ -69,6 +74,11 @@ from .defaults import TOOL_DEFAULTS
 ROUTE_METHOD = heuristic_method("structure-routing")
 
 A_ASSEMBLE, A_PARTIAL, B_HOMOLOGY, B_CLASS, REVIEW, SKIP = mapping.ROUTES
+
+#: The two values of the derived alias ``tractability_tier`` (decision D3, kept until the next minor version, 0.2.0).
+TIER_A, TIER_BYPASSED = "Tier A", "Bypassed"
+#: ``structure_source`` of a record: where ``predicted_structure_smiles`` came from (decision D4: no homology transfer).
+STRUCTURE_ASSEMBLED, STRUCTURE_NONE = "assembled", "none"
 
 #: Which route outranks which where several meet (decision D5: ``REVIEW`` > ``B_CLASS`` > ``B_HOMOLOGY`` > ``A_PARTIAL`` >
 #: ``A_ASSEMBLE``; ``SKIP`` is below all of them, so that non-scaffold cores combine as ``REVIEW`` > ``B_CLASS`` > ``SKIP``).
@@ -181,6 +191,9 @@ class RoutingResult:
     mixed_locus: bool
     cores: list[CoreEvidence]
     unclassified: list[UnclassifiedLabel] = field(default_factory=list)
+    #: The proteins MASPR may be asked about (design 5.2): the NRPS assembly line when it passed G1, G3, G4 and G6, and
+    #: the NRPS-like cores of an ``A_PARTIAL`` locus. Never a core of another route.
+    maspr_loci: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -207,6 +220,7 @@ class GroupOutcome:
     route: str
     iterative_risk: str
     reasons: list[RouteReason]
+    reached_g5: bool = False  # G1, G3, G4 and G6 passed, so the A-domain calls were read (and MASPR may be asked, design 5.2)
 
 
 # =====================================================================================================================
@@ -624,7 +638,8 @@ def evaluate_nrps_group(
 
     # G5 needs the calls, which are only worth fetching when the other gates leave a route to decide (item 5.2 of the
     # design): it is evaluated when nothing else already settled the route.
-    if not nominators and not failures:
+    reached_g5 = not nominators and not failures
+    if reached_g5:
         a_domains = [d for d in inputs.a_domains() if d.domain_type == "A" and d.locus_tag in tags]
         uncalled = [d.domain_id for d in a_domains if not domain_is_called(d)]
         if not a_domains:
@@ -645,16 +660,17 @@ def evaluate_nrps_group(
     if nominators:
         return GroupOutcome(B_HOMOLOGY, risk, [*signature, *failures])
     if failures:
-        return GroupOutcome(REVIEW, risk, failures)
+        return GroupOutcome(REVIEW, risk, failures, reached_g5=reached_g5)
     problems = [
         _reason(f"{EVIDENCE_MISSING}:{name}", f"{name} was there and could not be read", gate=None) for name in inputs.evidence_problem_files
     ]
     if problems:
-        return GroupOutcome(REVIEW, risk, problems)
+        return GroupOutcome(REVIEW, risk, problems, reached_g5=True)
     return GroupOutcome(
         A_ASSEMBLE,
         risk,
         [*infos, _reason(TAILORING_NOT_MODELLED, "no tailoring reaction is declared: the backbone only", gate=None)],
+        reached_g5=True,
     )
 
 
@@ -693,6 +709,16 @@ def _canonical_order(cores: Sequence[CoreEvidence]) -> list[CoreEvidence]:
     return sorted(cores, key=lambda core: (core.start == 0, core.start, core.end, core.locus_tag))
 
 
+def _in_nrps_line(item: CoreClassification) -> bool:
+    return NRPS_MODULAR in item.classes and not item.unresolved
+
+
+def nrps_line_loci(cores: Sequence[CoreEvidence]) -> list[str]:
+    """The locus tags of the proteins that make up the NRPS assembly line of a locus (all ``NRPS_MODULAR`` proteins, decision
+    item 3), sorted: the proteins gate G5 reads the A domains of, and MASPR may be asked about once G1, G3, G4 and G6 pass."""
+    return sorted(item.core.locus_tag for item in (classify_core(core) for core in cores) if _in_nrps_line(item))
+
+
 def route_locus(inputs: RoutingInputs) -> RoutingResult:
     """Route every core of a BGC and roll the routes up to the locus (decisions D5, D6 and the 29 answers).
 
@@ -703,7 +729,7 @@ def route_locus(inputs: RoutingInputs) -> RoutingResult:
     unclassified = [label for item in classified for label in item.unclassified]
 
     locus_classes = [name for item in classified for name in item.classes]
-    group = [item for item in classified if NRPS_MODULAR in item.classes and not item.unresolved]
+    group = [item for item in classified if _in_nrps_line(item)]
     outcome = evaluate_nrps_group(group, inputs, locus_classes) if group else None
     precursor = any(
         (label.tool, label.label) == PRECURSOR_LABEL for core in inputs.cores for label in core.source_labels
@@ -861,10 +887,193 @@ def route_locus(inputs: RoutingInputs) -> RoutingResult:
             for vote in conflicting_votes(votes, [c.canonical_class for c in contributions])
         )
 
+    # MASPR may be asked about the NRPS line once G1, G3, G4 and G6 passed (design 5.2: gate G5 reads its calls, so the
+    # route needs them whatever the locus ends as), and about the NRPS-like cores of an A_PARTIAL locus (the only place
+    # their calls are recorded, decision D12).
+    maspr_loci = [item.core.locus_tag for item in group] if outcome is not None and outcome.reached_g5 else []
+    if locus_route == A_PARTIAL:
+        maspr_loci.extend(
+            item.core.locus_tag
+            for item in classified
+            if NRPS_LIKE in item.classes and not item.unresolved and not item.component and item.core.locus_tag not in maspr_loci
+        )
+
     return RoutingResult(
         structure_route=locus_route,
         route_reasons=_unique([*locus_reasons, *core_reasons]),
         mixed_locus=mixed,
         cores=routed,
         unclassified=unclassified,
+        maspr_loci=sorted(maspr_loci),
     )
+
+
+# =====================================================================================================================
+# 4. What the route does: the engines, the alias, the words of a record that holds no structure (T233)
+# =====================================================================================================================
+
+
+@dataclass(frozen=True)
+class EnginePlan:
+    """What runs for one BGC, read from the **locus** route (design section 3.2, decision item 5).
+
+    ``assemble``: RAIChU assembles a backbone (and BGC-MAP scores a whole SMILES) only when the locus route is
+    ``A_ASSEMBLE``: in a mixed locus such as demo BGC_007 (two ``A_ASSEMBLE`` NRPS cores beside a terpene synthase, a
+    ``B_CLASS`` locus) nothing runs on the ``A_ASSEMBLE`` cores. ``record_domains``: an ``A_ASSEMBLE`` locus records every A and
+    AT domain the extractor isolates, as the record always did. ``substrate_loci``: an ``A_PARTIAL`` locus records the A-domain
+    calls of its NRPS-like cores only (the substrate, no SMILES, flagged low confidence). ``ripp``: an ``A_PARTIAL`` locus with a
+    fungal RiPP core runs the precursor hunter, which reports core-peptide candidates and assembles nothing. ``B_HOMOLOGY``,
+    ``B_CLASS``, ``REVIEW`` and ``SKIP`` run nothing beyond the evidence harvest.
+    """
+
+    route: str
+    assemble: bool = False
+    record_domains: bool = False
+    substrate_loci: tuple[str, ...] = ()
+    ripp: bool = False
+
+    @property
+    def runs_an_engine(self) -> bool:
+        return self.assemble or self.record_domains or bool(self.substrate_loci) or self.ripp
+
+    def describe(self) -> str:
+        """One line for the log: which engines the route lets run (the A/B check reads it)."""
+        if not self.runs_an_engine:
+            return "no engine runs (the evidence harvest only)"
+        parts = []
+        if self.record_domains:
+            parts.append("A-domain predictors on every A and AT domain")
+        if self.substrate_loci:
+            parts.append(f"A-domain predictors on the NRPS-like core(s) {', '.join(self.substrate_loci)}")
+        if self.assemble:
+            parts.append("RAIChU (and BGC-MAP on a whole SMILES)")
+        if self.ripp:
+            parts.append("the RiPP precursor hunter")
+        return "; ".join(parts)
+
+
+def plan_engines(result: RoutingResult | None) -> EnginePlan:
+    """The engines the locus route lets run. ``None`` (the route could not be computed) lets none run."""
+    if result is None:
+        return EnginePlan(route=REVIEW)
+    route = result.structure_route
+    if route == A_ASSEMBLE:
+        return EnginePlan(route, assemble=True, record_domains=True)
+    if route != A_PARTIAL:
+        return EnginePlan(route)
+
+    def adds(core: CoreEvidence, name: str) -> bool:
+        return any(
+            c.canonical_class == name and c.structure_route == A_PARTIAL and c.part == "protein" and c.scaffold_forming
+            for c in core.contributions
+        )
+
+    return EnginePlan(
+        route,
+        substrate_loci=tuple(core.locus_tag for core in result.cores if adds(core, NRPS_LIKE)),
+        ripp=any(adds(core, RIPP_FUNGAL) for core in result.cores),
+    )
+
+
+def tractability_tier_for(route: str | None) -> str:
+    """The derived alias ``tractability_tier`` (decision D3, item 9): ``"Tier A"`` for ``A_ASSEMBLE`` and ``A_PARTIAL``, else
+    ``"Bypassed"``. The one place it is derived; kept until the next minor version (0.2.0). A route that could not be
+    computed (``None``) is ``"Bypassed"``: nothing ran for it."""
+    return TIER_A if route in (A_ASSEMBLE, A_PARTIAL) else TIER_BYPASSED
+
+
+def structure_source_for(smiles: str | None) -> str:
+    """``structure_source`` of a record (decision D4: ``assembled`` or ``none``, never a homology transfer): ``assembled``
+    when RAIChU assembled the SMILES the record holds, which only an ``A_ASSEMBLE`` locus allows."""
+    return STRUCTURE_ASSEMBLED if smiles else STRUCTURE_NONE
+
+
+#: Reason codes that record a fact or a flag, not why the locus has the route it has.
+_INFORMATIONAL_CODES = frozenset(
+    {
+        INTEGRITY_NOT_ASSESSED,
+        ITERATIVE_RISK_UNKNOWN,
+        TAILORING_NOT_MODELLED,
+        EXCLUDED_FROM_ROLL_UP,
+        CLASS_VOTE_NOTED,
+        TOOL_DISAGREEMENT,
+        METALLOPHORE_COMPONENT,
+    }
+)
+
+
+def _reason_key(reason: RouteReason) -> tuple[str, str | None, str | None, str]:
+    return (reason.code, reason.gate, reason.core, reason.message)
+
+
+def bypass_reason(result: RoutingResult) -> str:
+    """The sentence of ``metadata.reason`` of a record that holds no structure, from the route's own reasons.
+
+    The messages of the reasons that explain the locus route, joined by ``; ``: the locus-level reasons (no core enzyme, a
+    component without a core ...) and the reasons of the scaffold-forming cores whose route is the locus route (their
+    ``class_route`` line, the gates they failed). Reasons that only record a fact or a flag (``integrity_not_assessed``,
+    ``excluded_from_roll_up`` ...) are left out. Nothing is invented: every word is a route reason's message. A route with
+    no such reason says only which route it is.
+    """
+    on_cores = {_reason_key(r) for core in result.cores for r in core.route_reasons}
+    wanted: list[RouteReason] = [
+        r for r in result.route_reasons if _reason_key(r) not in on_cores and r.code not in _INFORMATIONAL_CODES
+    ]
+    for core in result.cores:
+        excluded = any(r.code == EXCLUDED_FROM_ROLL_UP for r in core.route_reasons)
+        if core.structure_route == result.structure_route and not excluded:
+            # a core's `class_route` line names the route of one contribution ("... -> PKS_NRPS_FUSED (NRPS module): A_PARTIAL"):
+            # only the lines that end in the locus route explain it
+            wanted.extend(
+                r
+                for r in core.route_reasons
+                if r.code not in _INFORMATIONAL_CODES
+                and (r.code != CLASS_ROUTE or r.message.endswith(f": {result.structure_route}"))
+            )
+    messages = list(dict.fromkeys(r.message.strip().rstrip(".") for r in wanted if r.message.strip()))
+    return "; ".join(messages) if messages else f"Structure route {result.structure_route}"
+
+
+def iterative_pks_evidence(
+    cores: Sequence[CoreEvidence], tool_predictions: Sequence[ToolEvidence]
+) -> list[IterativePksEvidence]:
+    """The tool predictions that named an iterative PKS to a routed core (T204's evidence, derived from the route evidence).
+
+    A core whose class is ``PKS_HR``, ``PKS_NR`` or ``PKS_PR`` was nominated by a label of a routing tool (FunBGCeX's own
+    ``HR-PKS`` / ``NR-PKS`` / ``PR-PKS``): the tool prediction that label came from (``original_id``) is the evidence, with
+    the tool's string unchanged and the labels of it that the approved mapping classes as iterative PKS (case and spacing
+    folded by the mapping), in report order. antiSMASH's ``T1PKS`` is ``PKS_T1_UNRESOLVED`` and never evidence (it covers
+    modular and iterative type I PKS alike). Empty when no routed core is an iterative PKS. Replaces T204's rule, which read
+    the raw class of every tool prediction as a gate.
+    """
+
+    def is_iterative(tool: str, label: str) -> bool:
+        row = mapping.classify_label(tool, label)
+        return row is not None and any(name in _PKS_SPECIFIC for name in row.classes)
+
+    named = {
+        (label.tool.lower(), label.original_id)
+        for core in cores
+        if any(c.canonical_class in _PKS_SPECIFIC for c in core.contributions)
+        for label in core.source_labels
+        if label.original_id is not None and is_iterative(label.tool, label.label)
+    }
+    evidence: list[IterativePksEvidence] = []
+    for prediction in tool_predictions:
+        if (prediction.tool_name.lower(), prediction.original_id) not in named:
+            continue
+        labels: list[str] = []
+        for part in re.split(r"[,;]", prediction.raw_class or ""):
+            row = mapping.classify_label(mapping.TOOL_FUNBGCEX, part.strip()) if part.strip() else None
+            if row is not None and any(name in _PKS_SPECIFIC for name in row.classes) and row.label.upper() not in labels:
+                labels.append(row.label.upper())
+        if labels:
+            evidence.append(
+                IterativePksEvidence(
+                    tool_name=prediction.tool_name,
+                    original_id=prediction.original_id,
+                    raw_class=prediction.raw_class or "",
+                    iterative_pks_classes=labels,
+                )
+            )
+    return evidence

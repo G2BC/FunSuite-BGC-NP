@@ -1,145 +1,118 @@
 # Step 2: Chemical Structure Prediction
 
-> **A redesign of the Tractability Gate is decided, approved and not implemented** (2026-10-08): each core enzyme gets a structure route (`A_ASSEMBLE`, `A_PARTIAL`, `B_HOMOLOGY`, `B_CLASS`, `REVIEW`, `SKIP`) from files Step 1 already wrote, and the engines, Steps 3 and 4 and the pages follow it. Everything below describes what the code does today. The design, the cards (T226 done; T227 to T236 ready) and its impact on the 116 BGCs of the author's host are in [`step_02_structure_routing.md`](step_02_structure_routing.md) and [`step_02_structure_routing_impact.md`](step_02_structure_routing_impact.md); the label mapping and the iterative-NRPS lists the user approved on 2026-10-08 are in [`step_02_structure_routing_mapping.md`](step_02_structure_routing_mapping.md).
+> **The structure route replaced the Tractability Gate (T233).** Each core enzyme gets a route (`A_ASSEMBLE`, `A_PARTIAL`, `B_HOMOLOGY`, `B_CLASS`, `REVIEW`, `SKIP`) from files Step 1 already wrote, the **locus route decides which engines run**, and `tractability_tier` (`"Tier A"` / `"Bypassed"`) is only a derived alias of it, kept until the next minor version (0.2.0). Steps 3 and 4, the exports and the pages still follow the SMILES and the alias; carrying the route into them is the next phase (cards T230, T235, T231, T236). The design, its decisions and its impact on the 116 BGCs of the author's host are in [`step_02_structure_routing.md`](step_02_structure_routing.md) and [`step_02_structure_routing_impact.md`](step_02_structure_routing_impact.md); the label mapping and the iterative-NRPS lists the user approved on 2026-10-08 are in [`step_02_structure_routing_mapping.md`](step_02_structure_routing_mapping.md). T204's rule that bypassed an iterative PKS by the raw class of a tool is retired as a gate (§2.1).
 
 ## 1. Overview & Architecture
 
 Step 2 of **FunSuite-BGC-NP** consumes the consolidated BGC dataset produced by Step 1 (`fungi_bgc_consolidated.json`) and initiates algorithmic chemical structure prediction for natural products.
 
 ```
-       Step 1 Consolidated Dataset (fungi_bgc_consolidated.json)
-                                  │
-                                  ▼
-                 ┌────────────────────────────────┐
-                 │       TRACTABILITY GATE        │
-                 │   (Biological Routing Engine)   │
-                 └────────────────┬───────────────┘
-                                  │
-         ┌────────────────────────┴────────────────────────┐
-         │                                                 │
-         ▼                                                 ▼
-[Tier A: Collinear & Precursor Assembly Lines]  [Bypassed: Non-Collinear Pathways]
-• NRPS (Non-Ribosomal Peptide Synthetase)       • Terpene (Cyclases / Terpene synthases)
-• T1PKS / PKS (Modular Type I PKS)              • Indole (Prenyltransferases)
-• Hybrid PKS-NRPS (Interleaved Assembly)        • HR-PKS (Iterative Highly Reducing PKS)
-• RiPP (Ribosomal Precursor smORF + Tailoring)  • NR-PKS (Iterative Non-Reducing PKS)
-         │                                      • Saccharide, PKS-Other
-         ▼                                                 │
-┌──────────────────────────────────────────┐                   │
-│ Modular Assembly & Synthesis Engine      │                   │
-│ • MASPR (upstream A-domain predictor)    │                   │
-│ • Stachelhaus-NN (A-Domain code matcher) │                   │
-│ • AntiSmashHarvester (A & AT Specificity)│                   │
-│ • Fungal RiPP Hunter (smORF + Cleavage)  │                   │
-│ • RAIChU (Enzymatic Assembly & Synthesis)│                   │
-│ • BGC-MAP (Cross-Modal Structure Match)  │                   │
-└────────────────────┬─────────────────────┘                   │
-                     │                                         │
-                     ▼                                         ▼
-       predicted_monomer_sequence               status: "Bypassed - Non-tractable
-  ["Malonyl-CoA", "Phe", "Methylmalonyl-CoA"]           assembly line"
-                     │                                         │
-                     ▼                                         │
-       predicted_structure_smiles                              │
-       (SMILES, Cyclic SMILES, SVG Diagrams)                   │
-                     │                                         │
-                     └────────────────┬────────────────────────┘
-                                      │
-                                      ▼
-                         [Step2StructureReport]
-                         step2_predictions.json
-                         stachelhaus_nn_predictions.tsv
-                         structures/raichu/*.svg
+Step 1 files: consolidated JSON, antiSMASH region GenBank + JSON, FunBGCeX per-protein table, f-BGM labels
+        │
+        ▼
+Routing evidence (§4.9): per core protein, read from those files. No tool runs, nothing downloads.
+        │
+        ▼
+Structure route (§2): class of each protein -> gates G1 to G6 -> roll-up -> the locus route
+        │             tractability_tier = "Tier A" for A_ASSEMBLE / A_PARTIAL, else "Bypassed" (derived alias)
+        │
+        ├── A_ASSEMBLE ─ A-domain predictors (antiSMASH, Stachelhaus-NN, MASPR) -> RAIChU -> BGC-MAP on a whole SMILES
+        │                -> predicted_monomer_sequence, predicted_structure_smiles, Cyclic SMILES, SVG diagrams
+        ├── A_PARTIAL ── NRPS-like: A-domain calls of those cores (substrate only, low confidence)
+        │                RiPP: the precursor hunter's core-peptide candidates          -> no SMILES
+        ├── B_HOMOLOGY / B_CLASS ─ no engine; the analog hit, the hint and the reasons are recorded
+        ├── REVIEW ───── no engine; the reasons and the evidence are recorded
+        └── SKIP ─────── no engine (the BGC-level tools of Steps 3 and 4 still run)
+        │
+        ▼
+[Step2StructureReport]  step2_predictions.json · stachelhaus_nn_predictions.tsv · structures/raichu/*.svg
 ```
 
 ---
 
-## 2. The Tractability Gate (Biological Routing Logic)
+## 2. The Structure Route (Biological Routing Logic)
+
+The Tractability Gate this section used to describe (a consolidated class, and since T204 the raw class of every tool, decided per BGC between "Tier A" and "Bypassed") **is retired**. What decides is the structure route: a route for each core enzyme, rolled up to the locus (§2.4), from the evidence of §4.9. `TractabilityGate` survives in `step2_structure_predictor.py` only as the vocabulary of the three `status` strings and of two `metadata.reason` sentences; `tractability_tier` is a **derived alias** of the locus route.
 
 ### 2.1 Biological Collinearity & Precursor Assembly vs. Iterative Recycling
 Algorithmic structure prediction in natural products relies fundamentally on **collinear assembly-line logic** and **direct precursor peptide decoding**:
 - **Tractable Assembly Lines & Precursors (Tier A)**:
-  - In modular NRPS, modular Type I PKS, and Hybrid PKS-NRPS enzymes, the spatial sequence of catalytic domains along the protein sequence directly dictates the sequence of monomers incorporated into the chemical scaffold.
-  - In fungal **RiPPs (Ribosomally synthesized and Post-translationally Modified Peptides)**, structure prediction is tractable because the chemical core is directly templated by an underlying precursor gene / smORF, with post-translational tailoring and cyclization mediated by hallmark enzymes (prolyl oligopeptidase POPB, DUF3328, UstH, lanthipeptide synthetases).
+  - In a modular NRPS, the spatial sequence of catalytic domains along the protein sequence directly dictates the sequence of monomers incorporated into the chemical scaffold; that is the one case where a structure is assembled (route `A_ASSEMBLE`). An NRPS-like enzyme has a single module and its A domain's substrate is a building block only (`A_PARTIAL`).
+  - In fungal **RiPPs (Ribosomally synthesized and Post-translationally Modified Peptides)**, the chemical core is templated by an underlying precursor gene / smORF, with post-translational tailoring and cyclization mediated by hallmark enzymes (prolyl oligopeptidase POPB, DUF3328, UstH, lanthipeptide synthetases). Step 2 reports the precursor's core-peptide *candidates* (`A_PARTIAL`, a FunSuite hypothesis) and assembles no structure from them (decision D11).
 - **Non-Tractable / Iterative Pathways (Bypassed)**: 
   - **Iterative Fungal PKS (HR-PKS and NR-PKS)**: Unlike modular bacterial PKS, fungal polyketide synthases are overwhelmingly **iterative single enzymes** that reuse their active sites cyclically to produce diverse chain lengths and folding patterns without collinear domain order.
   - **Terpenes, Indoles, and Alkaloids**: Biosynthesis is catalyzed by cyclases, prenyltransferases, and decorating monooxygenases acting on central precursors (IPP, DMAPP, tryptophan), lacking modular domain assembly lines.
 
-**How the gate recognises an iterative PKS (T204).** The consolidation's ontology (`consolidation/ontology.py`, `CLASS_MAP`) folds `HR-PKS`, `NR-PKS`, antiSMASH's `T1PKS` and the other PKS spellings into the one canonical class `PKS`, which is a Tier A class, so the consolidated `consensus_class` can never say that a cluster is iterative. The gate therefore also reads the **raw class every tool wrote** for the cluster (`ToolEvidence.raw_class` of each `tool_predictions` entry of the consolidated BGC: FunBGCeX writes `HR-PKS, TC (Pyr4), PT (UbiA)` for the demo's BGC_009, antiSMASH `T1PKS, terpene`, f-BGM `PKS, TC`, SMIPS `trans-AT` / `PKS`). The rule, in one place (`TractabilityGate.iterative_pks_evidence` in `step2_structure_predictor.py`):
+**How the route recognises an iterative PKS (T204, retired as a gate in T233).** The consolidation's ontology (`consolidation/ontology.py`, `CLASS_MAP`) folds `HR-PKS`, `NR-PKS`, antiSMASH's `T1PKS` and the other PKS spellings into the one canonical class `PKS`, so the consolidated `consensus_class` can never say that a cluster is iterative. T204 therefore read the raw class of every tool prediction and bypassed a cluster when ANY tool named `HR-PKS` or `NR-PKS`. That rule is **no longer a gate**: it was a label-reading rule that left `PR-PKS` and the `PKS-NRPS` / `NRPS-PKS` hybrids Tier A "until the user opens a card" (decision D5 closed that), and it decided per BGC. The route reads the labels per protein from the approved mapping (`routing_mapping.py`, §2.4), and an HR-PKS, NR-PKS, PR-PKS, unresolved type I PKS, type III PKS or a fused PKS-NRPS core is `B_HOMOLOGY` (the closest characterised cluster is recorded, no structure). The cases of T204 survive as route tests (`tests/test_step2_iterative_pks.py`): every label spelling and every real cluster maps to the decision it had, and the four differences are decisions: `PR-PKS` is iterative evidence and `B_HOMOLOGY`; `PKS-NRPS` / `NRPS-PKS` are `B_HOMOLOGY` (not Tier A) without being "iterative" evidence; a spelling that is no label of the approved table (`HR_PKS`, `HR-PKS-like`) is never read as a class (its core is `REVIEW` with an `unclassified_label` reason and a warning); and the roll-up decides a mixed locus (a terpene synthase beside an HR-PKS makes the locus `B_CLASS`, as the demo's BGC_009).
 
-> A cluster whose class would run is **bypassed when ANY of its tool predictions has a raw class that names `HR-PKS` or `NR-PKS`.** Nothing else in a tool's string triggers it, and no other tool can clear it.
+The record of such a locus keeps what T204 wrote, derived from the route evidence (`structure_routing.iterative_pks_evidence`), so that the web's bypass note (§2.3) keeps saying who named the enzyme until phase 3 replaces it: `metadata.reason` (`A tool's class names an iterative PKS (HR-PKS, NR-PKS or PR-PKS), which has no collinear domain order`), `metadata.gate_rule` (now `funsuite-heuristic:structure-routing`: FunSuite's reading of the label) and `metadata.iterative_pks_evidence`: one entry `{tool_name, original_id, raw_class, iterative_pks_classes}` per tool prediction that named an iterative PKS to a routed core, the tool's string unchanged and the labels read from it (`["HR-PKS"]` for FunBGCeX's `HR-PKS, TC (Pyr4), PT (UbiA)`); entity `IterativePksEvidence`, `docs/data_dictionary.md` §7.G. antiSMASH's `T1PKS` alone is never evidence (it covers modular and iterative type I PKS alike, and is `PKS_T1_UNRESOLVED`: `B_HOMOLOGY` by class).
 
-- A raw class is a list of labels separated by commas or semicolons (`HR-PKS, TC (Pyr4), PT (UbiA)`); a slash is not a separator (`TC (SHC/OSC)`, `PKS/NRPS` are one label each). A label is read **whole**, folded as the gate folds every class (case, runs of spaces and underscores): `HR-PKS`, `hr-pks` and `HR_PKS` are the same label, `HR-PKS-like`, `HRPKS` and `NR-PKS/NRPS` are not. It is never a substring of free text.
-- **Any, not all.** On the demo's BGC_009 the tools disagree: antiSMASH `T1PKS`, SMIPS `trans-AT` and `PKS`, f-BGM `PKS`, and FunBGCeX `HR-PKS`. A rule that needed the tools to agree would keep it, and the demo's BGC_009 (FunBGCeX's own nearest FunBGCs entry for it is pyripyropene A, similarity 99.9) is the cluster this rule exists for. The gate's job is to refuse a collinear structure for a cluster that an upstream tool flags as iterative, and a false structure is worse than a bypass: the old record of BGC_009 was the fragment `OC(=O)C[*]`, assembled from an `Ile` call on the AMP-binding domain of `pyr1` and an acyltransferase domain of the PKS gene in genomic order, which is no order of a single iterative enzyme.
-- **antiSMASH's `T1PKS` alone does not trigger it** (nor does `PKS` of f-BGM or CoreFinder's `Polyketide`, nor SMIPS `trans-AT` / `PKS`, `T3PKS`, `PKS-like`): `T1PKS` covers modular and iterative type I PKS alike and says nothing about which. It does not clear the evidence of another tool either.
-- **A disagreement is settled by the more specific statement.** §2.1 says an iterative PKS has no collinear order; §2.2's `PKS` and `Hybrid PKS-NRPS` rows describe the modular ones. A cluster with both kinds of evidence (a `Hybrid PKS-NRPS` consensus whose FunBGCeX class is `HR-PKS`) is bypassed. Two things come first: a RiPP is routed to the precursor branch before any of this (a stray `HR-PKS` in another gene's label does not change it), and a cluster the gate bypasses by its class keeps the class reason.
-- **Not covered, intentionally left Tier A as the guide words it** (the user will open a card on that subject): `PR-PKS` (FunBGCeX's partially reducing PKS, iterative too) is not named by §2.1 and stays Tier A, and the `PKS-NRPS` / `NRPS-PKS` hybrids of FunBGCeX stay Tier A as §2.2 says, although fungal PKS-NRPS enzymes are generally described as iterative too (not verified here).
+### 2.2 What each route does
 
-### 2.2 Routing Decision Table
+| Route | `tractability_tier` (alias) | `status` | A-domain predictors | RAIChU | BGC-MAP | The record holds |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `A_ASSEMBLE` | `Tier A` | `Eligible - Processed` | every A and AT domain the extractor isolates (antiSMASH consensus, Stachelhaus-NN, MASPR with `--engine maspr` for the NRPS line) | **yes**, and only when the *locus* route is `A_ASSEMBLE` | a whole SMILES only | `a_domains`, `predicted_monomer_sequence`, `predicted_structure_smiles` (whole, or a flagged fragment), `structure_source` `assembled` |
+| `A_PARTIAL` | `Tier A` | `Eligible - Processed` (NRPS-like); `Eligible - RiPP Precursor Assembly` (RiPP) | the A domains of the NRPS-like cores only, each `metadata.low_confidence` | no | no | NRPS-like: `a_domains` (substrate only), no monomers, **no SMILES**. RiPP: the hunter's candidates in `raichu_details`, **no SMILES** |
+| `B_HOMOLOGY` | `Bypassed` | `Bypassed - Non-tractable assembly line` | none | no | no | the route and why, `cores`, `analog_hit`, `hint_smiles`, `metadata.reason` (T204's three keys for an iterative PKS) |
+| `B_CLASS` | `Bypassed` | same | none | no | no | the same |
+| `REVIEW` | `Bypassed` | same | none | no | no | the same; every reason code verbatim |
+| `SKIP` | `Bypassed` | same | none | no | no | the same (`no_core_enzyme`) |
 
-| Input Consensus Class | Tractability Status | Catalytic Domains / Features Targeted | Action |
-| :--- | :--- | :--- | :--- |
-| `NRPS` | **Tier A Eligible** | Adenylation (A) domains (`AMP-binding`) | Route to `StachelhausNnRunner` / `AntiSmashHarvester` |
-| `T1PKS` / `Type I PKS` / `PKS` | **Tier A Eligible** | Acyltransferase (AT) domains (`PKS_AT`) | Route to `AntiSmashHarvester` (Minowa/ATSignature) |
-| `Hybrid PKS-NRPS` / `NRPS-PKS` | **Tier A Eligible** | Interleaved A and AT domains | Collinear assembly across A & AT domains |
-| `RiPP` / `Amatoxin` / `Phallotoxin` / `Dikaritin` / `Borosin` | **Tier A Eligible** | Precursor smORF & Tailoring Peptidases (POPB, DUF3328, UstH, LanA/M) | Route to `FungalRippPrecursorHunter` + `RaichuRippRunner` |
-| `Terpene` | **Bypassed** | None | Tag bypassed, monomers `[]` |
-| `Indole` | **Bypassed** | None | Tag bypassed, monomers `[]` |
-| `HR-PKS` (the raw class of **any** tool; also a consensus class so written) | **Bypassed** | None (iterative mono-enzyme) | Tag bypassed, monomers `[]`, `metadata.iterative_pks_evidence` names the tool and its string (§2.1, §2.3) |
-| `NR-PKS` (the raw class of **any** tool; also a consensus class so written) | **Bypassed** | None (iterative mono-enzyme) | Tag bypassed, monomers `[]`, `metadata.iterative_pks_evidence` names the tool and its string (§2.1, §2.3) |
-| `Saccharide` | **Bypassed** | None | Tag bypassed, monomers `[]` |
+`status` keeps the three spellings it always had, so an older report and a new one read alike; the route is in `structure_route`. A mixed locus (a core of one route, a core of a worse one) follows the worst route (§2.4): demo BGC_007, two `A_ASSEMBLE` NRPS cores and a terpene synthase, is `B_CLASS`, so **no engine runs on its NRPS cores** (decision item 5); gate G5 still read their A-domain calls, computed in process and not recorded. A core left out of the roll-up (a tailoring prenyltransferase, DMATS or prenyl diphosphate synthase beside a scaffold-forming core: reason `excluded_from_roll_up`) keeps the route its class gets alone and adds no engine. When the route could not be computed (a bug; the record says so in a `routing` warning) nothing runs and the record is Bypassed.
 
-The first four rows (`NRPS`, `T1PKS` / `Type I PKS` / `PKS`, `Hybrid PKS-NRPS`, `RiPP`) are decided by the consolidated class; the iterative-PKS rows are decided by the tools' raw classes, which the consolidated class (`PKS` for `HR-PKS`, `NR-PKS` and `T1PKS` alike) cannot carry. A `PKS` or `Hybrid PKS-NRPS` cluster is Tier A only when no tool's raw class names `HR-PKS` or `NR-PKS`; a RiPP is routed before that test.
+Which A domains MASPR is asked about follows the route (design 5.2): the NRPS assembly line once G1, G3, G4 and G6 pass (its calls are what gate G5 reads, so the route counts them: decision D17) and the NRPS-like cores of an `A_PARTIAL` locus. A PKS, a terpene synthase, a RiPP, a line a gate sent to review and a locus with no core send MASPR nothing, in `funsuite maspr` and in `funsuite structure --engine maspr` alike.
 
-### 2.3 What Step 2 records for a bypassed cluster, and what the web view says about it (T188, T204)
+### 2.3 What Step 2 records for a bypassed cluster, and what the web view says about it (T188, T204, T233)
 
-A cluster the gate bypasses still gets a prediction record, so a BGC with no record at all is one Step 2 was never run on. The record holds, and nothing more:
+A cluster whose route runs no engine still gets a prediction record, so a BGC with no record at all is one Step 2 was never run on. The record holds, and nothing more:
 
-- `tractability_tier: "Bypassed"` and `status: "Bypassed - Non-tractable assembly line"`;
+- `tractability_tier: "Bypassed"` and `status: "Bypassed - Non-tractable assembly line"` (an `A_PARTIAL` record is `Tier A` by the alias, with its own contents, §2.2);
 - `consensus_class`, the class the consolidation resolved (the record never rewrites it: the iterative `PKS` of the demo's BGC_009 stays `PKS`);
-- empty `a_domains` and `predicted_monomer_sequence`, and no SMILES, SVG, `structure_completeness` or BGC-MAP score (and so nothing under `metadata.withheld`: nothing was offered to a scorer);
+- the route (`structure_route`, `route_reasons`, `mixed_locus`), the evidence the route read (`cores`), the closest characterised cluster (`analog_hit`) and antiSMASH's own core structure (`hint_smiles`, never a prediction), whatever the route;
+- empty `a_domains` and `predicted_monomer_sequence`, `structure_source: "none"`, and no SMILES, SVG, `structure_completeness` or BGC-MAP score (and so nothing under `metadata.withheld`: nothing was offered to a scorer);
 - `metadata`, which says why, in one of two forms:
 
 | Bypassed by | `metadata` |
 | :--- | :--- |
-| the consolidated class (`Terpene`, `Alkaloid`, `Isocyanide`, `Saccharide`, `Other`, and the gate's own `HR-PKS`, `NR-PKS`, `Indole` strings) | `reason`: `Class does not follow collinear assembly-line logic`, its only entry |
-| the raw class of a tool (T204, §2.1) | `reason`: `A tool's class names an iterative PKS (HR-PKS or NR-PKS), which has no collinear domain order`; `gate_rule`: `funsuite-heuristic:iterative-pks-raw-class` (the reading of the label is FunSuite's); `iterative_pks_evidence`: one entry `{tool_name, original_id, raw_class, iterative_pks_classes}` per tool prediction that names one, the tool's string unchanged and the labels read from it (`["HR-PKS"]` for FunBGCeX's `HR-PKS, TC (Pyr4), PT (UbiA)`); entity `IterativePksEvidence`, `docs/data_dictionary.md` §7.G |
+| a locus that holds no iterative PKS core | `reason`: the route's own words (`structure_routing.bypass_reason`): the messages of the reasons that decided the locus route, joined by `; ` (for example `antiSMASH terpene, FunBGCeX TC (Pyr4) -> TERPENE_SYNTHASE: B_CLASS`, `FunBGCeX PT (UbiA) -> PT_TAILORING: REVIEW`, `no core enzyme was named by antiSMASH, FunBGCeX or f-BGM (CoreFinder and icsbgc route nothing)`), its only entry. Nothing is invented: every word is a route reason's message |
+| a locus that holds an iterative PKS core (HR-, NR- or PR-PKS; T204) | `reason`: `A tool's class names an iterative PKS (HR-PKS, NR-PKS or PR-PKS), which has no collinear domain order`; `gate_rule`: `funsuite-heuristic:structure-routing` (the reading of the label is FunSuite's); `iterative_pks_evidence`: one entry `{tool_name, original_id, raw_class, iterative_pks_classes}` per tool prediction that named one to a routed core (§2.1); entity `IterativePksEvidence`, `docs/data_dictionary.md` §7.G |
 
-Which classes arrive: a consolidated report's `consensus_class` is one of the canonical classes of `consolidation/ontology.py` (`CANONICAL_CLASSES`), whose map sends `hr-pks` and `nr-pks` to `PKS` (a Tier A class) and `indole` to `Alkaloid`. From a consolidated report the gate therefore bypasses `Terpene`, `Alkaloid`, `Isocyanide`, `Saccharide` and `Other` **by class**, and a `PKS` or `Hybrid PKS-NRPS` cluster **by the raw class of a tool**; the `HR-PKS`, `NR-PKS` and `Indole` class strings of §2.2 are bypassed by class too, which only a report whose class was written by other means carries. A cluster is bypassed for one reason: by its class when its class says so, else by the evidence. The *why* of §2.1 is a property of the class (or of the iterative enzyme the tool named), not something Step 2 measures per cluster. A report written before T204 holds the old record of such a cluster (Tier A, with a fragment SMILES) until `funsuite structure` runs again; rerunning it into the same results directory leaves the old `structures/raichu/<id>_raichu_*.svg` on disk, and the web (`merge_step_reports`) embeds no diagram for a Bypassed record, so the stale drawing is not shown beside "no structure".
+A route that could not be computed has the reason `The structure route could not be computed, so no engine ran for this cluster`. A report written before T204 or T233 holds the old record (Tier A, with a fragment SMILES or a one-residue SMILES) until `funsuite structure` runs again; rerunning it into the same results directory leaves the old `structures/raichu/<id>_raichu_*.svg` on disk, and the web (`merge_step_reports`) embeds no diagram for a Bypassed record or for a record whose route is not `A_ASSEMBLE`, so the stale drawing is not shown beside "no structure".
 
-Steps 3 and 4 take the record as it is: a Bypassed record has no SMILES, so NP-Classifier, ClassyFire, the PIKAChU mass, ADMET-AI and Deep-PK are not offered anything for it and there is nothing to withhold (T113); Step 3's `funsuite_rule_based_class` still comes from the consolidated class (`PKS` gives `Polyketide`), and BGC-MAC reads the region, not the Step 2 record.
+Steps 3 and 4 take the record as it is: a record without a SMILES has nothing to classify or profile, so NP-Classifier, ClassyFire, the PIKAChU mass, ADMET-AI and Deep-PK are not offered anything for it and there is nothing to withhold (T113); Step 3's `funsuite_rule_based_class` still comes from the consolidated class (`PKS` gives `Polyketide`), and BGC-MAC reads the region, not the Step 2 record.
 
 **The BGC page** (`#/bgcs/<id>`, tab "Step 2: Structure & Assembly", `ChemicalStructureViewer`) shows a `role="note"` above the structure canvas only while `tractability_tier` is `Bypassed` (never for a Tier A cluster):
 
-1. "Step 2 did not predict a structure for this cluster." and the class and `metadata.reason` exactly as recorded (a record without a reason says "Step 2 recorded no reason for it": none is invented);
-2. for a record bypassed on a tool's raw class (`metadata.iterative_pks_evidence` is a non-empty list, T204), the consolidated class as recorded ("Consolidated class: PKS") and, for each entry, the tool, its original id and its raw class exactly as written ("FunBGCeX BGC10: HR-PKS, TC (Pyr4), PT (UbiA)"), in place of "the Tractability Gate bypassed its class", which is not what happened to a `PKS`; the note never calls a cluster iterative on its own account, it names who did;
+1. "Step 2 did not predict a structure for this cluster." and, for a record that carries its route, "Step 2 bypassed this cluster" (a record of an older report says the Tractability Gate did), with the class and `metadata.reason` exactly as recorded (a record without a reason says "Step 2 recorded no reason for it": none is invented);
+2. for a record whose `metadata.iterative_pks_evidence` is a non-empty list (T204), the consolidated class as recorded ("Consolidated class: PKS") and, for each entry, the tool, its original id and its raw class exactly as written ("FunBGCeX BGC10: HR-PKS, TC (Pyr4), PT (UbiA)"); the note never calls a cluster iterative on its own account, it names who did;
 3. for the classes §2.1 explains (`Terpene`, `Indole`, `Alkaloid`: the sentence of *Terpenes, Indoles, and Alkaloids*; `HR-PKS`, `NR-PKS` as a class, and every record that carries evidence of an iterative PKS: the sentence of *Iterative Fungal PKS*), that sentence word for word, labelled "Step 2 guide, section 2.1" so it reads as the guide's reason for the class and not as a finding about this cluster's enzymes, which the page does not know;
 4. nothing more for a class §2.1 does not explain (`Other`, `Isocyanide`, `Saccharide`): the note says what was recorded and no reason is guessed.
 
-The quoted sentences live in `web/src/utils/bypassReason.ts` (`DOCUMENTED_BYPASS_REASONS`), and `web/src/tests/frontendGuidelines.test.mjs` checks each against this section and each key against `TractabilityGate.TIER_A_CLASSES`: rewording the two sentences of §2.1 above, or adding a class to the gate's Tier A set, fails `npm --prefix web test` until the helper follows.
+The quoted sentences live in `web/src/utils/bypassReason.ts` (`DOCUMENTED_BYPASS_REASONS`), and `web/src/tests/frontendGuidelines.test.mjs` checks each against section 2.1 above: rewording the two sentences of §2.1, or dropping the producer's three keys, fails `npm --prefix web test` until the helper follows.
 
-**The rest of the tab (T203).** The page states a value only from what Step 2 recorded for that cluster (never a constant or a default), and a Bypassed record holds none of them: `predict_bgc` returns it before the domain harvest, the RiPP hunter, RAIChU and BGC-MAP, so for a bypassed cluster nothing was run and nothing was looked for, which is not the same as "none found". "Bypassed" is decided in one place, `isBypassed()` (`web/src/utils/bypassReason.ts`: `tractability_tier === "Bypassed"`, never an empty list, the status text or the class), and the words are `web/src/utils/step2Record.ts`'s:
+**The rest of the tab (T203, T233).** The page states a value only from what Step 2 recorded for that cluster (never a constant or a default), and a Bypassed record holds none of them: the record is made before the A-domain predictors, the RiPP hunter, RAIChU and BGC-MAP could run, so no value of theirs was computed, which is not the same as "none found". A routed record also holds the evidence harvest (`cores`), an analog hit and a hint, and a mixed locus reads its A-domain calls in process (gate G5) without keeping them, so the words claim no more than "nothing was assembled or kept": never "no engine ran", "nothing was searched" or "bypassed before the predictors ran". "Bypassed" is decided in one place, `isBypassed()` (`web/src/utils/bypassReason.ts`: `tractability_tier === "Bypassed"`, never an empty list, the status text or the class), and the words are `web/src/utils/step2Record.ts`'s:
 
 | Where on the BGC page's Step 2 tab | A Bypassed cluster | A Tier A cluster |
 | :--- | :--- | :--- |
-| Header subtitle | No structure: Step 2 bypassed this cluster, so no engine ran. | `Structure assembled by RAIChU <version>.` from `method` (`upstream:raichu@<version>`); `Structure as Step 2 recorded it; the report names no producer for it.` when `method` is absent or `not_computed`; `No structure was recorded for this cluster.` when `predicted_structure_smiles` is empty |
+| Header subtitle | No structure: Step 2 bypassed this cluster. | `Structure assembled by RAIChU <version>.` from `method` (`upstream:raichu@<version>`); `Structure as Step 2 recorded it; the report names no producer for it.` when `method` is absent or `not_computed`; `No structure was recorded for this cluster.` when `predicted_structure_smiles` is empty (every `A_PARTIAL` record) |
 | Status badge | `status` as recorded, in a rounded box that wraps under the title when the two do not fit (it was a `rounded-full` oval of five lines at 320 px) | the same |
-| Monomers | `Not predicted: bypassed` | the length of `predicted_monomer_sequence` (`1 unit`, `3 units`), `Not recorded` when the list is absent |
-| Cyclization | `Not run: bypassed` | `raichu_details.cyclisation_type` as RAIChU wrote it; for a RiPP (`source_mode: fungal_ripp_hunter` and `is_cyclic: false`, with a structure) `Linear` captioned `RiPP core peptide: no macrocyclisation is applied`; otherwise `Not recorded`, never a default |
+| Monomers | `Not predicted: bypassed` | the length of `predicted_monomer_sequence` (`1 unit`, `3 units`; `0 units` for an `A_PARTIAL` record, which assembles none), `Not recorded` when the list is absent |
+| Cyclization | `Not run: bypassed` | `raichu_details.cyclisation_type` as RAIChU wrote it; for a RiPP record of an older report (`source_mode: fungal_ripp_hunter` and `is_cyclic: false`, with a structure) `Linear` captioned `RiPP core peptide: no macrocyclisation is applied`; otherwise `Not recorded`, never a default |
 | BGC-MAP Match | `Not run: bypassed` | the score, `Not scored` with the withheld reason, or `N/A` |
-| Synthesis Engine | `Not run: bypassed` | `metadata.tools_executed` joined with ` + ` (caption `engine: <metadata.engine>`); else `metadata.engine`, captioned `the RiPP hunter did not run` when `metadata.ripp_hunter_method` is `not_computed`; else `Not recorded` |
-| BGC-MAP card | badge `Not Run` and: BGC-MAP was not run on this cluster: it scores a predicted structure, and Step 2 bypassed the cluster before any structure was predicted. | unchanged |
-| Assembly ribbon (no monomers) | Step 2 did not look for assembly-line monomers in this cluster: the Tractability Gate bypassed it before any prediction. | No collinear assembly monomers predicted for this cluster. |
-| Domain table (no domains) | Step 2 did not search this cluster for adenylation (A) or acyltransferase (AT) domains: the Tractability Gate bypassed it before the domain harvest. | Step 2 recorded no adenylation (A) or acyltransferase (AT) domains for this cluster. (a RiPP record's branch harvests none, so "recorded", not "detected") |
+| Synthesis Engine | `Not run: bypassed` | `metadata.tools_executed` joined with ` + ` (caption `engine: <metadata.engine>`); else `metadata.engine` (`ripp_hunter` for a RiPP record whose hunter ran), captioned `the RiPP hunter did not run` when `metadata.ripp_hunter_method` is `not_computed`; else `Not recorded` |
+| BGC-MAP card | badge `Not Run` and: BGC-MAP was not run on this cluster: it scores a predicted structure, and Step 2 predicted none for this bypassed cluster. | unchanged |
+| Assembly ribbon (no monomers) | Step 2 assembled no monomers for this cluster: it was bypassed. | No collinear assembly monomers predicted for this cluster. |
+| Domain table (no domains) | Step 2 recorded no adenylation (A) or acyltransferase (AT) domain calls for this cluster: it was bypassed, so none are kept. | Step 2 recorded no adenylation (A) or acyltransferase (AT) domains for this cluster. (a RiPP record's branch harvests none, so "recorded", not "detected") |
+| RiPP precursor card | | the core-peptide candidate as a hypothesis; for a record with a structure (an older report) "The rendered product is the linear core peptide: no macrocyclisation is inferred.", else "No structure is assembled from the core peptide candidate: it is reported as a hypothesis only." |
 | Tab label count | none (Step 2 counted no domains) | `a_domains.length` |
 
-The words the table quotes are checked against `utils/step2Record.ts` by `npm --prefix web test`, and so is the order of `predict_bgc` they rest on (the Bypassed record is made before the harvest, the hunter, RAIChU and BGC-MAP).
+The words the table quotes are checked against `utils/step2Record.ts` by `npm --prefix web test`, and so is the order of `_predict_routed` they rest on (the Bypassed record is built by a branch that calls no predictor, hunter, RAIChU or BGC-MAP).
 
-### 2.4 The structure route, recorded beside the gate (T228, phase 1b of the structure routing)
+### 2.4 The structure route (T228 computes it, T233 acts on it)
 
-The gate above decides per BGC, from a class. The structure routing ([`step_02_structure_routing.md`](step_02_structure_routing.md): decisions D1 to D18, the 29 answers of the approval) decides per **core enzyme**, from the evidence of §4.9, and rolls the cores up to the BGC. T228 computes that route and **records it beside the gate** (shadow): the gate still decides which engines run, `tractability_tier`, `status`, the SMILES, the A domains and every other field are what they were, and Steps 3 and 4, the exports and the web ignore the new fields. T233 makes the route drive the engines and `tractability_tier` its derived alias; until then a reviewer can read the route of every BGC in `structures/step2_predictions.json` before anything acts on it.
+The structure routing ([`step_02_structure_routing.md`](step_02_structure_routing.md): decisions D1 to D18, the 29 answers of the approval) decides per **core enzyme**, from the evidence of §4.9, and rolls the cores up to the BGC. T228 computed the route and recorded it beside the old gate; **since T233 it decides**: the engines follow the locus route (§2.2), `tractability_tier` is its derived alias and `structure_source` says whether RAIChU assembled the SMILES. Steps 3 and 4, the exports and the web still read the SMILES and the alias, so a record without a SMILES is simply not offered to them.
 
-**The six routes** (`structure_route`): `A_ASSEMBLE` (a multi-module collinear NRPS that passed gates G1 to G6: a backbone *may* be assembled), `A_PARTIAL` (building blocks only: an NRPS-like enzyme, a fungal RiPP precursor, never a SMILES), `B_HOMOLOGY` (iterative and hybrid PKS, fused PKS-NRPS, an NRPS with an iterative signature: the closest reference, no structure), `B_CLASS` (terpene synthase, isocyanide synthase, cyclodipeptide synthase, phosphonate PEP mutase, a locus whose only core is a DMATS...: the class only), `REVIEW` (evidence missing, a tool disagrees, a label unclassified, a gate failed, a bacterial-type profile in a fungal genome) and `SKIP` (no scaffold-forming core). `A_ASSEMBLE` does not say a structure exists: in T228 the old gate and RAIChU are unchanged.
+**The six routes** (`structure_route`): `A_ASSEMBLE` (a multi-module collinear NRPS that passed gates G1 to G6: a backbone *may* be assembled), `A_PARTIAL` (building blocks only: an NRPS-like enzyme, a fungal RiPP precursor, never a SMILES), `B_HOMOLOGY` (iterative and hybrid PKS, fused PKS-NRPS, an NRPS with an iterative signature: the closest reference, no structure), `B_CLASS` (terpene synthase, isocyanide synthase, cyclodipeptide synthase, phosphonate PEP mutase, a locus whose only core is a DMATS...: the class only), `REVIEW` (evidence missing, a tool disagrees, a label unclassified, a gate failed, a bacterial-type profile in a fungal genome) and `SKIP` (no scaffold-forming core). `A_ASSEMBLE` does not promise a structure: RAIChU may fail, or be skipped (`--skip-raichu`, `--engine maspr`), and then `structure_source` is `none`.
 
 **The class of each protein** comes from the user-approved mapping of tool labels to 26 canonical classes ([`step_02_structure_routing_mapping.md`](step_02_structure_routing_mapping.md): the 103 antiSMASH 8.0.4 rules, the 32 FunBGCeX 1.0.1 labels, the 7 f-BGM families and `Other`), which is code data (`src/funsuite_bgc_np/routing_mapping.py`) kept equal to that file row for row by `tests/test_routing_mapping.py`. That test also checks a committed snapshot of antiSMASH's rule files, FunBGCeX's vocabulary and f-BGM's families, so that a rule with no class fails the unit tier (decision D8, item 7); an integration twin compares the snapshot with the installed tools. A label the table has no row for (a newer antiSMASH) is never silently a class and never stops the run: its core is `REVIEW` with the reason `unclassified_label:<tool>:<label>` and a `routing-mapping` entry of `step2_warnings`. The union rule applies (a protein any of the three tools names is routed); a specific PKS class replaces `PKS_T1_UNRESOLVED`; KS and A domains on one protein are one fused PKS-NRPS; the same protein called NRPS and NRPS-like is settled by its domain order (a condensation domain: NRPS) with a `tool_disagreement` reason, and is `REVIEW` only where there is none; a protein only antiSMASH's `NRP-metallophore` rule named, without an A or C domain, is a siderophore-pathway *component* and takes no route.
 
@@ -151,14 +124,14 @@ The gate above decides per BGC, from a class. The structure routing ([`step_02_s
 | G2 integrity | pass, `integrity_not_assessed` as a visible reason (antiSMASH's active-site finder has no NRPS check) | `cores[].integrity` |
 | G3 iterative | fails when antiSMASH's `NRP-metallophore` label is on the locus, or the MIBiG top hit is an **active** accession of table G3a (version stripped) and holds a core's own locus tag, or FunBGCeX's similar BGC is an **active** FunBGCs id of table G3b; no cluster-similarity threshold | `mibig_top_hit`, `funbgcs_similar_bgc`, `cores[].source_labels` |
 | G4 complete | no contig edge; no antiSMASH region at all is `REVIEW` too | `cores[].contig_edge` |
-| G5 substrates | every A domain has a call from any predictor (`predictor_calls`), confidence as given. Read only when G1, G3, G4 and G6 leave the line a candidate; a record the old gate bypassed holds no A domain, so the calls are then computed (antiSMASH's consensus, Stachelhaus-NN) and not recorded | `a_domains[].predictor_calls` |
+| G5 substrates | every A domain has a call from any predictor (`predictor_calls`), confidence as given. Read only when G1, G3, G4 and G6 leave the line a candidate; the calls are computed in process (antiSMASH's consensus, Stachelhaus-NN, an external `--maspr-output` file; MASPR's own under `--engine maspr`) and are *recorded* only when the locus route is `A_ASSEMBLE` (§2.2) | `a_domains[].predictor_calls` |
 | G6 class vote | a CoreFinder product class with no counterpart among the routed classes is a conflict: `REVIEW` for an assembly candidate, a flag elsewhere | `tool_predictions` of CoreFinder |
 
 A line that fails G3 is `B_HOMOLOGY` whatever else failed (every other failing code is recorded); any other failure is `REVIEW`; none is `A_ASSEMBLE` with `integrity_not_assessed`, `iterative_risk_unknown` and `tailoring_not_modelled` recorded. `iterative_risk` `unknown` means no curated iterative NRPS matched, **not** that the NRPS is known to be collinear.
 
 **The roll-up.** The locus takes the first of `REVIEW`, `B_CLASS`, `B_HOMOLOGY`, `A_PARTIAL`, `A_ASSEMBLE` that a scaffold-forming core has (so a terpene synthase beside a PKS reads "class only"; an `A_PARTIAL` core never raises the locus). DMATS, a tailoring prenyltransferase, a prenyl diphosphate synthase and the five primary-metabolism rules are *non-scaffold*: left out while a scaffold-forming core exists (`excluded_from_roll_up`); alone, a DMATS locus is `B_CLASS`, a prenyltransferase `REVIEW`, a prenyl diphosphate synthase `SKIP` (several lone kinds combine as `REVIEW` > `B_CLASS` > `SKIP`); no core at all is `SKIP`. `mixed_locus` is true when the scaffold-forming cores' routes differ. `route_counts` and `routing` (the digests of the mapping and of the iterative lists, `min_at_modules` and `assembly_cap`, both constants of `TOOL_DEFAULTS["structure_routing"]` with no command-line option) are on the report.
 
-**Real data** (the 116 BGCs of the author's host, run with `funsuite structure --skip-bgc-map` in `funsuite-raichu`): `A_ASSEMBLE` 1 (demo BGC_008, fumiquinazoline), `A_PARTIAL` 20, `B_HOMOLOGY` 18, `B_CLASS` 27, `REVIEW` 10, `SKIP` 40, six mixed loci. Every one of the 116 routes equals section 10 of [`step_02_structure_routing_impact.md`](step_02_structure_routing_impact.md), and `step2_predictions.json` is identical to the build before T228 (`jq -S`, `created_at` and the run's directory normalised) once the new keys are removed.
+**Real data** (the 116 BGCs of the author's host, run with `funsuite structure --skip-bgc-map` in `funsuite-raichu`): `A_ASSEMBLE` 1 (demo BGC_008, fumiquinazoline), `A_PARTIAL` 20, `B_HOMOLOGY` 18, `B_CLASS` 27, `REVIEW` 10, `SKIP` 40, six mixed loci. Every one of the 116 routes equals section 10 of [`step_02_structure_routing_impact.md`](step_02_structure_routing_impact.md). Since T233 the derived alias is `Tier A` for 21 of them (35 before: 14 left, none entered), and 1 of the 33 SMILES stored by the reports on disk survives (demo BGC_008, a flagged fragment: its chain ends in a CT module that RAIChU draws as a wildcard atom), so **no whole structure is predicted on any route**; the 14 NRPS-like one-residue SMILES, the two siderophore structures of `Rickiella_edulis` BGC_027 and `GCF_000585535.1` BGC_019 (G3 catches them by the `NRP-metallophore` label) and every PKS fragment are gone. `step2_predictions.json` differs from the T229 build in `tractability_tier`, `status`, `a_domains`, `predicted_monomer_sequence`, the SMILES and RAIChU fields and `metadata` only (plus the new `structure_source`); `cores`, the route, the reasons, `analog_hit` and `hint_smiles` are byte-identical (`jq -S`, `created_at` and the run's directory normalised).
 
 ```bash
 # the route of every BGC of a sample, and why (Step 2 reads files already on disk; nothing downloads)
@@ -309,7 +282,7 @@ Every other failure of a RAIChU or PIKAChU call is recorded, not swallowed (T115
 
 ### 4.5 Tabular TSV Deliverable (`stachelhaus_nn_predictions.tsv`)
 On every execution of `funsuite structure`, the pipeline automatically exports `stachelhaus_nn_predictions.tsv` directly into `<sample_dir>/structures/` (previously `maspr_predictions.tsv`):
-- Contains one row per detected A or AT domain across all Tier A eligible clusters.
+- Contains one row per A or AT domain recorded in `a_domains`: those of every `A_ASSEMBLE` cluster and the A domains of the NRPS-like cores of an `A_PARTIAL` one (T233; a cluster on another route records none).
 - Columns: `bgc_id`, `locus_tag`, `domain_id`, `gene_name`, `start`, `end`, `strand` (`+`, `-`, or `.` when it is not recorded: T183, it was `+`), `predicted_substrate`, `confidence`, `stachelhaus_code`, `alternative_substrates`, `tool`, `method`, `stachelhaus_ties` (T110; last, so files written before still read by position).
 - `tool` names the producer of the row's values (`antiSMASH_NRPSPredictor`, `antiSMASH_PKSPredictor`, `Stachelhaus-NN`, `MASPR`, or the `tool` column of an external predictions file, `external_predictions` when it has none); `method` is `funsuite-heuristic:stachelhaus-nn` for matcher rows, `upstream:maspr@<commit>` for MASPR rows (whose `confidence` is `N/A`: MASPR returns a ranking, not probabilities) and `not_computed` (with `predicted_substrate` / `confidence` = `N/A`) when no producer supplied a value. There is no co-credit label (the former `antiSMASH+<engine>` value is gone): each value is attributed to exactly one producer.
 - `stachelhaus_ties` is the substrates tied with the call joined by `;` in table order (`Phe;Tyr`), and `N/A` when the row was not a Stachelhaus-NN call or its best substrate is unique (the JSON's `metadata.stachelhaus_ties` tells those two apart: absent versus `[]`; §4.2 item 4).
@@ -317,7 +290,7 @@ On every execution of `funsuite structure`, the pipeline automatically exports `
 ### 4.6 BGC-MAP Cross-Modal Structure Matching (`BgcMacMapRunner`, batch driver)
 Integrated into Step 2 via `BgcMacMapRunner`, **BGC-MAP** (Biosynthetic Gene Cluster-to-Metabolite Matching; Lu et al., *J. Chem. Inf. Model.* 2026, 66(1): 138–151, [DOI: 10.1021/acs.jcim.5c02082](https://doi.org/10.1021/acs.jcim.5c02082); weights Zenodo [10.5281/zenodo.20688675](https://doi.org/10.5281/zenodo.20688675)) scores whether a candidate SMILES was produced by the BGC, $P(\text{SMILES} \mid \text{BGC}) \in [0.0, 1.0]$ (`bgc_map_match_score`, provenance `upstream:bgc-map@zenodo-20688675` in `metadata.bgc_map_method`). The RAIChU SMILES of a Tier A cluster is scored against the region GenBank chosen in §4.4.
 
-**Where it runs (T85).** BGC-MAP's stack (torch, fair-esm, rdkit and the rest of the `ml` / `bgcmac` extras) lives only in conda env `funsuite-bgc-mac-map` (`workflow/envs/bgc_mac_map.yaml`), not in `funsuite-raichu` or the root environment. Step 2 queues every (Tier A prediction, RAIChU SMILES, region GenBank) of the sample and, after the last BGC, scores them all in one `python -m funsuite_bgc_np.bgc_mac_map_driver` process run with that environment's interpreter (`FUNSUITE_BGC_MAC_MAP_ENV`, which `funsuite setup` stores; unset, the running interpreter), so the MAP ensemble is loaded once per sample and the proteins of all the queued regions are embedded together, by a few calls of upstream's own `generate_embedding` (which loads ESM-2 650M on each call). The driver reads a JSON request and writes a JSON answer (per region the runner's result, or the upstream exception); its output lines go to the Step 2 log. The scores are written into the predictions (`bgc_map_match_score`, `metadata.bgc_map_match_score`, `metadata.bgc_map_method`) before the report and `fungi_bgc_consolidated_with_structures.json` are saved.
+**Where it runs (T85).** BGC-MAP's stack (torch, fair-esm, rdkit and the rest of the `ml` / `bgcmac` extras) lives only in conda env `funsuite-bgc-mac-map` (`workflow/envs/bgc_mac_map.yaml`), not in `funsuite-raichu` or the root environment. Step 2 queues every (`A_ASSEMBLE` prediction, RAIChU SMILES, region GenBank) of the sample (only a SMILES RAIChU assembled for an `A_ASSEMBLE` locus can be scored, T233) and, after the last BGC, scores them all in one `python -m funsuite_bgc_np.bgc_mac_map_driver` process run with that environment's interpreter (`FUNSUITE_BGC_MAC_MAP_ENV`, which `funsuite setup` stores; unset, the running interpreter), so the MAP ensemble is loaded once per sample and the proteins of all the queued regions are embedded together, by a few calls of upstream's own `generate_embedding` (which loads ESM-2 650M on each call). The driver reads a JSON request and writes a JSON answer (per region the runner's result, or the upstream exception); its output lines go to the Step 2 log. The scores are written into the predictions (`bgc_map_match_score`, `metadata.bgc_map_match_score`, `metadata.bgc_map_method`) before the report and `fungi_bgc_consolidated_with_structures.json` are saved.
 
 **It is the upstream code that runs (T43)**, imported from the clone `third_party/bgc_annotation` (or the directory `FUNSUITE_BGC_MAC_MAP_DIR` names, T89) inside that process:
 1. **Featurisation**: `data_preparation.BGC.Bgc(gbk, database="new", product=[smiles...]).get_enzyme_list()`, one row per candidate SMILES as in upstream's multi-product mode. A CDS with `aSDomain` features contributes its domains, a CDS without them its whole translation.
@@ -385,7 +358,7 @@ FunSuite-BGC-NP offers a first-pass hypothesis over that biology:
      `seq[-10:]` fallback invented a boundary and was deleted in T22.
    `heuristic_rank_score` on each candidate is an arbitrary ordering weight used to sort
    candidates inside one record. It is not a probability, an e-value or a calibrated confidence.
-4. **RAIChU linear peptide assembly (`RaichuRippRunner`)**:
+4. **RAIChU linear peptide assembly (`RaichuRippRunner`), the standalone `funsuite ripp` only (T233).** Step 2 no longer assembles anything from a RiPP precursor (decision D11): its `A_PARTIAL` record holds the hunter's core-peptide candidates in `raichu_details` (`source_mode`, `core_peptide`, `full_precursor`, `ripp_family_hypothesis`, `cleavage_hypothesis`, `ripp_hunter_method`, `machinery`; the key keeps its name because the page reads it there, and none of RAIChU's own fields is claimed), `predicted_structure_smiles` is `null`, `metadata.engine` is `ripp_hunter` and the status string stays `Eligible - RiPP Precursor Assembly`. A RiPP is `A_PARTIAL` only with a precursor ORF (FunBGCeX's `RiPP PP`, decision item 28); without one it is `REVIEW` and the hunter does not run. The command `funsuite ripp` keeps the step below:
    - Builds the core peptide with `raichu.ripp.RiPPCluster` + `make_peptide()` and emits its
      SMILES, then renders `*_ripp_product.svg`.
    - **The product is linear.** RAIChU closes rings only from explicit
@@ -396,11 +369,10 @@ FunSuite-BGC-NP offers a first-pass hypothesis over that biology:
    - A missing RAIChU/PIKAChU install raises `RaichuUnavailableError` telling the user to use the
      `funsuite-raichu` environment or run `funsuite setup`; it never degrades silently.
    - A RAIChU failure is returned in the result's `error` (assembly) or `svg_error` (diagram), with the
-     exception type and message; Step 2 copies them to `raichu_details` and records a `ripp-structure` /
-     `ripp-svg` warning, and `funsuite ripp` prints them (`status` is then `Precursor found, RAIChU assembly
-     failed`, not `Success`).
-5. **Cross-modal validation**: the assembled SMILES is scored against the BGC with BGC-MAP
-   (§4.6) when its assets are present.
+     exception type and message; `funsuite ripp` prints them (`status` is then `Precursor found, RAIChU assembly
+     failed`, not `Success`). Step 2 no longer calls it (T233), so a Step 2 record has no `ripp-structure` /
+     `ripp-svg` warning.
+5. **Cross-modal validation**: none in Step 2 (T233): a RiPP record has no SMILES, so BGC-MAP has nothing to score.
 
 
 ### 4.8 Problems Step 2 records (T115)
@@ -415,7 +387,8 @@ No Step 2 failure is visible only at DEBUG level. A failure is loud (it raises),
 | RAIChU assembly raises (`predict_structure`) | `raichu_details.error`, a `raichu-structure` warning, the BGC has no SMILES and is counted in `metadata.raichu_structures_failed`. |
 | A cyclic product cannot be written as SMILES | `raichu_details.cyclic_products_failed` and a `raichu-cyclic` warning; the other products are kept. |
 | A pathway or product diagram is not drawn or not written | `raichu_details.svg_error` and a `raichu-svg` warning; the SMILES is kept. |
-| The RiPP region GenBank cannot be read, or RAIChU fails on the core peptide | `raichu_details.error` and a `ripp-hunter` / `ripp-structure` / `ripp-svg` warning (§4.7). |
+| The RiPP region GenBank cannot be read | `raichu_details.error` and a `ripp-hunter` warning (§4.7). (`ripp-structure` / `ripp-svg` belonged to the RAIChU peptide Step 2 no longer assembles, T233.) |
+| The structure route of a BGC could not be computed (a bug; the cause is in the message) | `routing` warning; the record has no route fields, is Bypassed and no engine ran for it (T233). |
 | A file the per-core routing evidence is read from is there and cannot be read: a region GenBank, FunBGCeX's `<genome>_analysis.csv` (whole, or rows that were read and not kept), the antiSMASH JSON's `active_site_finder` module (T227, §4.9); also a BGC whose antiSMASH evidence promises a region GenBank that the directory lacks, or that merges several antiSMASH regions | `routing-evidence` warning; that evidence is absent from `cores`. A file already reported as `antismash-gbk` / `antismash-json` is not reported again; a file that is simply not there (a tool that did not run, a run with no antiSMASH JSON) is no problem and no entry. |
 | RAIChU/PIKAChU not installed | `RaichuUnavailableError` stops the run (never recorded and continued past). |
 
@@ -423,7 +396,7 @@ Each entry is a [`Step2Warning`](data_dictionary.md#f-sub-entity-step2warning-st
 
 ### 4.9 Routing evidence: what each core protein carries (`routing_evidence.py`, T227)
 
-Structure routing ([`step_02_structure_routing.md`](step_02_structure_routing.md), decisions D1 to D18, phase 1a) gives each core enzyme a route from evidence that Step 1 has already written to disk and the repository parsers did not keep. T227 reads that evidence and records it; it **decides nothing**. `predict_bgc` harvests it first, for every BGC, whatever the Tractability Gate then decides (a Tier A, a RiPP and a Bypassed record all carry it), and the old gate, the engines, `tractability_tier` and every existing output are unchanged (§4.9 "What did not change" below).
+Structure routing ([`step_02_structure_routing.md`](step_02_structure_routing.md), decisions D1 to D18, phase 1a) gives each core enzyme a route from evidence that Step 1 has already written to disk and the repository parsers did not keep. T227 reads that evidence and records it; T228 turns it into a route and T233 lets the route decide the engines (§2). `predict_bgc` harvests it first, for every BGC, and every record carries it whatever its route (an assembled, a partial and a bypassed record alike). When T227 recorded it, it changed no other field of any record (§4.9 "What did not change" below describes that run).
 
 **Where it is recorded.** `TierAStructurePrediction.cores` (one [`CoreEvidence`](data_dictionary.md#h-sub-entity-coreevidence-tierastructurepredictioncores) per core protein) and `ADomainFeature.predictor_calls`. A report written before T227 has neither and loads unchanged; `cores` `null` means "not harvested", `[]` "harvested, no routing tool named a core".
 
@@ -502,7 +475,7 @@ jq '.predictions[] | select(.hint_smiles | length > 0) | {bgc_id, predicted_stru
 FunSuite-BGC-NP standardizes all pipeline operations through the unified `funsuite` CLI entry point.
 
 ### 5.1 Standard Execution (Recommended: Ensemble Mode)
-To evaluate the Tractability Gate, harvest antiSMASH catalytic predictions (A and AT domains), match unassigned A-domain Stachelhaus codes with the Stachelhaus-NN heuristic, and synthesize chemical structures and SVG diagrams via RAIChU:
+To route the cores, harvest antiSMASH catalytic predictions (A and AT domains), match unassigned A-domain Stachelhaus codes with the Stachelhaus-NN heuristic, and synthesize chemical structures and SVG diagrams via RAIChU for the loci whose route is `A_ASSEMBLE`:
 ```bash
 # Pass the sample directory directly (automatically resolves consolidated JSON, antiSMASH, and outputs)
 funsuite structure results/GCA_014839625.1
@@ -582,8 +555,8 @@ funsuite structure results/GCA_014839625.1 --skip-bgc-map
 ```
 
 ### 5.5 Fungal RiPP CLI & Standalone Options
-- `--skip-ripp`: Skip RiPP precursor discovery and structure synthesis in Step 2.
-- Standalone CLI command `funsuite ripp`: Mine smORFs, tailoring machinery, and predict cyclic RiPP structures directly from any regional GenBank file.
+- `--skip-ripp`: Skip the RiPP precursor hunter in Step 2. Since T233 the hunter reports core-peptide candidates only (route `A_PARTIAL`, no SMILES, no RAIChU), so `--skip-raichu` and `--engine maspr|antismash` leave it running; only `--skip-ripp` (or a BGC with no region GenBank) stops it, and the record then says `ripp_hunter_method: not_computed`.
+- Standalone CLI command `funsuite ripp`: Mine smORFs, tailoring machinery, and draw RAIChU's linear core peptide directly from any regional GenBank file (the standalone command keeps the RAIChU step that Step 2 dropped in T233).
 
 ```bash
 # Standalone RiPP mining and 2D chemical structure synthesis
@@ -594,7 +567,7 @@ funsuite ripp results/GCA_014839625.1/antismash/WIWV01000006.1.region001.gbk \
     --svg-dir results/GCA_014839625.1/structures/raichu \
     -o results/GCA_014839625.1/structures/ripp_prediction.json
 
-# Run Step 2 pipeline skipping RiPP precursor assembly
+# Run Step 2 pipeline skipping the RiPP precursor hunter
 funsuite structure results/GCA_014839625.1 --skip-ripp
 ```
 
@@ -624,7 +597,7 @@ report = predictor.process_sample(
 )
 
 print(f"Total BGCs: {report.total_bgcs}")
-print(f"Tier A Eligible: {report.tier_a_eligible_count}")
+print(f"Tier A (assembled or partial): {report.tier_a_eligible_count}")
 print(f"Bypassed: {report.tier_a_bypassed_count}")
 
 # Inspect predicted SMILES structures
@@ -636,7 +609,7 @@ for pred in report.predictions:
 ```
 
 ### 5.8 MASPR Calls Combined with the Ensemble (`funsuite maspr`)
-`funsuite maspr` isolates the A domains of every Tier A BGC exactly as `funsuite structure` does (same extractor, same antiSMASH harvest, same `domain_id`s), queries upstream's predictor once per gene (batch driver, one process, `--timeout-min` / `timeouts.maspr`) and writes `structures/maspr_predictions.json` (`predictions` rows with `substrate`, `confidence: null`, `alternative_substrates`, `smiles`, `maspr_ranking`, `tool: MASPR`, `method: upstream:maspr@<commit>`; `uncalled` domains with their reason; `warnings`). Feeding that file to the ensemble keeps MASPR's provenance on the domains it called and leaves the rest to antiSMASH, the matcher and RAIChU:
+`funsuite maspr` isolates the A domains the structure route allows (§2.2: the NRPS assembly line that passed gates G1, G3, G4 and G6, and the NRPS-like cores of an `A_PARTIAL` locus; the router and its evidence are those of `funsuite structure`) exactly as `funsuite structure` does (same extractor, same antiSMASH harvest, same `domain_id`s), queries upstream's predictor once per gene (batch driver, one process, `--timeout-min` / `timeouts.maspr`) and writes `structures/maspr_predictions.json` (`predictions` rows with `substrate`, `confidence: null`, `alternative_substrates`, `smiles`, `maspr_ranking`, `tool: MASPR`, `method: upstream:maspr@<commit>`; `uncalled` domains with their reason; `warnings`). Feeding that file to the ensemble keeps MASPR's provenance on the domains it called and leaves the rest to antiSMASH, the matcher and RAIChU:
 ```bash
 # FUNSUITE_MASPR_ENV is stored in the funsuite environments by `funsuite setup` (funsuite-maspr)
 funsuite maspr results/GCA_014839625.1 --k 5          # -> results/GCA_014839625.1/structures/maspr_predictions.json

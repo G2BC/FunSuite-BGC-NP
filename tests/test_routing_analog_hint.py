@@ -19,6 +19,7 @@ from typing import Any
 
 import pytest
 from pydantic import ValidationError
+from routing_testkit import core, with_calls, with_evidence
 
 from funsuite_bgc_np import routing_evidence
 from funsuite_bgc_np.consolidation.models import (
@@ -350,17 +351,19 @@ class TestTheRecordCarriesBothOnEveryRoute:
         assert [(a.accession, a.name) for a in record.analog_hit] == [("BGC0000129.3", "pyripyropene A")]
         assert record.predicted_structure_smiles is None and record.predicted_monomer_sequence == []
 
-    def test_a_tier_a_record_carries_them_beside_its_own_structure_fields(self) -> None:
+    def test_a_tier_a_record_carries_them_beside_its_own_structure_fields(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        with_calls(monkeypatch, "AFUA_6G12050", "AFUA_6G12080")  # the substrate calls of antiSMASH's JSON, not in the fixture
         record = self._predict(with_references(bgc_of(DEMO, "BGC_008"), DEMO, "008"))
-        assert record.tractability_tier == "Tier A"
+        assert record.tractability_tier == "Tier A" and record.structure_route == "A_ASSEMBLE"
         assert [h.region for h in record.hint_smiles] == ["region005"]
         assert [a.accession for a in record.analog_hit] == ["BGC0000355.5"]
         # skip_raichu: no engine produced a structure, and the hint did not stand in for one
         assert record.predicted_structure_smiles is None and record.structure_completeness is None
 
-    def test_a_ripp_record_carries_the_analog_hit_it_has(self) -> None:
+    def test_a_ripp_record_carries_the_analog_hit_it_has(self, monkeypatch: pytest.MonkeyPatch) -> None:
         bgc = bgc_of(DEMO, "BGC_001").model_copy(update={"consensus_class": "RiPP"})
         bgc = with_references(bgc, DEMO, "003")  # the FunBGCs entry the older report of BGC_003 holds
+        with_evidence(monkeypatch, [core("RIPP_PP_1", "FB:RiPP PP")])  # a RiPP is A_PARTIAL only with a precursor ORF (item 28)
         record = self._predict(bgc)
         assert record.status == TractabilityGate.STATUS_RIPP
         assert [a.accession for a in record.analog_hit] == ["FBGC00189"] and record.hint_smiles == []
@@ -461,7 +464,7 @@ class TestNeitherReachesAConsumer:
     def test_step_2_hands_the_hint_and_the_analog_hit_to_the_record_constructors_only(self) -> None:
         source = (SRC / "step2_structure_predictor.py").read_text(encoding="utf-8")
         # the Bypassed, RiPP and Tier A records each take them; no engine call, scorer queue or SMILES variable does
-        assert source.count("hint_smiles=hints,") == 3 and source.count("analog_hit=analog,") == 3
+        assert source.count("hint_smiles=evidence.hints,") == 3 and source.count("analog_hit=analog_hits(bgc.mibig_top_hit, bgc.funbgcs_similar_bgc),") == 3
         assert not re.search(r"predicted_smiles\s*=\s*[^\n]*(?:hints|analog)", source)
         assert not re.search(r"_queue_bgc_map\([^)]*(?:hints|analog)", source)
 

@@ -55,7 +55,7 @@ STEP2_REPORT = {
             "bgc_map_match_score": 0.42,
             "metadata": {"engine": "ensemble"},
         },
-        {"bgc_id": "BGC_2", "consensus_class": "RiPP", "status": "Eligible - RiPP", "metadata": {"engine": "ripp_hunter_raichu"}},
+        {"bgc_id": "BGC_2", "consensus_class": "RiPP", "status": "Eligible - RiPP", "metadata": {"engine": "ripp_hunter"}},
         {"bgc_id": "BGC_3", "consensus_class": "terpene", "tractability_tier": "Bypassed", "status": "Bypassed"},
     ],
     "metadata": {"bgc_map_scored": 1, "bgc_map_skipped": False, "bgc_map_warnings": []},
@@ -1015,7 +1015,7 @@ def test_step2_cards_count_the_recorded_failures():
             }
         )
 
-    ripp = {"bgc_id": "R", "consensus_class": "RiPP", "status": "ok", "metadata": {"engine": "ripp_hunter_raichu"}}
+    ripp = {"bgc_id": "R", "consensus_class": "RiPP", "status": "ok", "metadata": {"engine": "ripp_hunter"}}
     drawn = {"bgc_id": "A", "consensus_class": "NRPS", "status": "ok", "predicted_structure_smiles": "NCC(=O)O"}
     pipeline_runner._report_step2_status(
         jm,

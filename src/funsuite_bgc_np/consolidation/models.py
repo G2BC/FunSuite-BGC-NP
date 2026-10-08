@@ -322,18 +322,21 @@ class StructureCompleteness(BaseModel):
 
 
 class IterativePksEvidence(BaseModel):
-    """One tool's raw class that names an iterative fungal PKS (T204): why a ``PKS`` cluster was bypassed.
+    """One tool's raw class that names an iterative fungal PKS (T204): why a ``PKS`` cluster has no structure.
 
-    The Tractability Gate (``step2_structure_predictor.TractabilityGate``, guide section 2.1) bypasses a
-    cluster when ANY of the ``tool_predictions`` of the consolidated BGC has a label of its raw class
-    that is ``HR-PKS`` or ``NR-PKS``. The consolidation's ontology folds both into the canonical class
-    ``PKS`` (a collinear class), so the consolidated ``consensus_class`` cannot tell: the raw class of
-    the tool can. One entry per tool prediction that names one, stored as the entries of
-    ``TierAStructurePrediction.metadata["iterative_pks_evidence"]``. ``raw_class`` is the tool's string
-    unchanged (``ToolEvidence.raw_class``, e.g. FunBGCeX's ``HR-PKS, TC (Pyr4), PT (UbiA)``);
-    ``iterative_pks_classes`` are the labels of it the gate read as iterative, in the order written,
-    each once, upper case (``HR-PKS`` / ``NR-PKS``). The reading of the label is FunSuite's
-    (``funsuite-heuristic:iterative-pks-raw-class``, ``metadata["gate_rule"]``), the string is the tool's.
+    T204's Tractability Gate bypassed a cluster when ANY of the ``tool_predictions`` of the consolidated BGC had a
+    label of its raw class that is ``HR-PKS`` or ``NR-PKS``; the consolidation's ontology folds both into the
+    canonical class ``PKS``, so the consolidated ``consensus_class`` cannot tell: the raw class of the tool can. Since
+    T233 that rule is retired as a gate (the structure route sends an iterative PKS to ``B_HOMOLOGY`` through the
+    approved label mapping) and the entries are **derived from the route evidence**
+    (``structure_routing.iterative_pks_evidence``): one per tool prediction that a routed core of class ``PKS_HR``,
+    ``PKS_NR`` or ``PKS_PR`` was nominated by, stored as the entries of
+    ``TierAStructurePrediction.metadata["iterative_pks_evidence"]`` so that the web's bypass note (T188, T204) keeps
+    saying who named the enzyme until phase 3 replaces it. ``raw_class`` is the tool's string unchanged
+    (``ToolEvidence.raw_class``, e.g. FunBGCeX's ``HR-PKS, TC (Pyr4), PT (UbiA)``); ``iterative_pks_classes`` are the
+    labels of it read as iterative, in the order written, each once, upper case (``HR-PKS`` / ``NR-PKS`` /
+    ``PR-PKS``). The reading of the label is FunSuite's (``funsuite-heuristic:structure-routing``,
+    ``metadata["gate_rule"]``), the string is the tool's. A report written before T233 holds the T204 form.
     """
 
     model_config = ConfigDict(extra="ignore")
@@ -671,10 +674,16 @@ class TierAStructurePrediction(BaseModel):
     ``structure_route``, ``route_reasons``, ``mixed_locus``, ``tailoring_modelled`` and ``route_method`` (T228) are
     the structure routing of the BGC (``structure_routing.py``): each core's route rolled up to the locus
     (``REVIEW`` > ``B_CLASS`` > ``B_HOMOLOGY`` > ``A_PARTIAL`` > ``A_ASSEMBLE``, tailoring cores left out),
-    why, and whether the scaffold-forming cores' routes differ. They are **recorded beside the Tractability Gate,
-    not acted on**: ``tractability_tier``, ``status``, the engines, the SMILES and every other field are what the
-    old gate leaves (the route drives the engines, and ``tractability_tier`` becomes its alias, in T233). ``None``
-    / empty in a report written before T228; a consumer never infers a route from a missing one.
+    why, and whether the scaffold-forming cores' routes differ. Since T233 the route **drives the engines**
+    (``structure_routing.plan_engines``): RAIChU runs only when the locus route is ``A_ASSEMBLE``, the A-domain
+    predictors' calls are recorded for an ``A_ASSEMBLE`` locus and for the NRPS-like cores of an ``A_PARTIAL`` one, the
+    RiPP precursor hunter runs for an ``A_PARTIAL`` RiPP, and nothing runs for ``B_HOMOLOGY``, ``B_CLASS``, ``REVIEW``
+    and ``SKIP``. ``tractability_tier`` is a **derived alias** of the route (``"Tier A"`` for ``A_ASSEMBLE`` and
+    ``A_PARTIAL``, ``"Bypassed"`` for the rest), kept until the next minor version (0.2.0): it is never set on its own,
+    and an older report keeps the tier it was stored with. ``structure_source`` says where the SMILES came from:
+    ``assembled`` (RAIChU assembled it, which only an ``A_ASSEMBLE`` locus allows) or ``none``; ``None`` in a report
+    written before T233. ``None`` / empty route fields in a report written before T228: a consumer never infers a route
+    from a missing one.
 
     ``analog_hit`` and ``hint_smiles`` (T229) are two separate records of what a BGC offers in place of a structure:
     the closest characterised cluster **by name** (:class:`AnalogHit`: MIBiG's KnownClusterBlast top hit and FunBGCeX's
@@ -687,7 +696,7 @@ class TierAStructurePrediction(BaseModel):
 
     bgc_id: str
     consensus_class: str
-    tractability_tier: str = "Tier A"  # "Tier A" or "Bypassed"
+    tractability_tier: str = "Tier A"  # "Tier A" or "Bypassed": since T233 a derived alias of structure_route (kept until 0.2.0)
     status: (
         str  # "Eligible - Processed", "Bypassed - Non-tractable assembly line", etc.
     )
@@ -709,6 +718,7 @@ class TierAStructurePrediction(BaseModel):
     route_method: MethodLabel | None = None  # funsuite-heuristic:structure-routing
     analog_hit: list[AnalogHit] = Field(default_factory=list)  # the closest characterised cluster, names only (T229)
     hint_smiles: list[HintSmiles] = Field(default_factory=list)  # antiSMASH's core structure, never used (T229)
+    structure_source: Literal["assembled", "none"] | None = None  # where predicted_structure_smiles came from (T233); None = a report written before it
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -897,8 +907,8 @@ class Step2StructureReport(BaseModel):
     sample_id: str
     created_at: str
     total_bgcs: int = 0
-    tier_a_eligible_count: int = 0
-    tier_a_bypassed_count: int = 0
+    tier_a_eligible_count: int = 0  # BGCs whose derived alias is "Tier A" (A_ASSEMBLE or A_PARTIAL, T233)
+    tier_a_bypassed_count: int = 0  # the others
     predictions: list[TierAStructurePrediction] = Field(default_factory=list)
     specificity_tsv_path: str | None = None
     route_counts: dict[str, int] | None = None  # BGCs per structure route (T228); None = a report written before it

@@ -21,6 +21,16 @@ from unittest.mock import patch
 
 import pytest
 
+from routing_testkit import (
+    A_ASSEMBLE,
+    B_CLASS,
+    B_HOMOLOGY,
+    core,
+    nrps_line,
+    nrps_like,
+    simulate_routes,
+    with_evidence,
+)
 from funsuite_bgc_np.cli import build_parser, main
 from funsuite_bgc_np.consolidation.models import (
     METHOD_NOT_COMPUTED,
@@ -91,6 +101,22 @@ ANTISMASH_FIXTURE_DIR = Path(__file__).parent / "fixtures" / "antismash"
 # ==============================================================================
 # FIXTURES: MOCK BGC CONSTRUCTORS
 # ==============================================================================
+
+
+@pytest.fixture
+def real_routing() -> None:
+    """Opt out of ``routes_by_class`` below: the test runs the real router on the evidence it hands over."""
+
+
+@pytest.fixture(autouse=True)
+def routes_by_class(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """T233: the structure route decides which engines run, and the synthetic BGCs of this file have no antiSMASH or FunBGCeX
+    file to read evidence from. Their route is simulated from their class (``routing_testkit.route_by_class``: an NRPS is
+    ``A_ASSEMBLE``, a terpene ``B_CLASS``, a hybrid PKS-NRPS ``B_HOMOLOGY``, a RiPP ``A_PARTIAL``); what the router makes of
+    real evidence is tested in ``test_structure_routing.py`` and ``test_step2_iterative_pks.py``. A test that wants the real
+    router asks for the ``real_routing`` fixture."""
+    if "real_routing" not in request.fixturenames:
+        simulate_routes(monkeypatch)
 
 
 @pytest.fixture
@@ -275,93 +301,65 @@ def mock_hybrid_bgc(mock_mobilome: MobilomeContext) -> ConsolidatedBGC:
 # ==============================================================================
 
 
-class TestTractabilityGate:
-    """Tests evaluating the biological routing logic of the Tractability Gate."""
+class TestTheRouteDrivesTheEngines:
+    """T233: the structure route replaces the Tractability Gate: it decides which engines run, and ``tractability_tier`` and
+    ``status`` are derived from the locus route."""
 
     @pytest.mark.integration
     @needs_raichu
-    def test_nrps_routes_to_tier_a(self, mock_nrps_bgc: ConsolidatedBGC) -> None:
-        """Test 1: Feed mock NRPS cluster; assert it routes to Tier A."""
-        eligible, status = TractabilityGate.route_bgc(mock_nrps_bgc)
-        assert eligible is True
-        assert status == "Eligible - Processed"
-
+    def test_nrps_assembles(self, mock_nrps_bgc: ConsolidatedBGC, tmp_path: Path) -> None:
+        """A collinear NRPS (route A_ASSEMBLE) goes through the A-domain predictors and RAIChU."""
+        calls = tmp_path / "calls.tsv"
+        calls.write_text("domain_id\tsubstrate\tconfidence\nNRPS_GENE_1_A1\tLeu\t0.99\nNRPS_GENE_2_A1\tIle\t0.96\n", encoding="utf-8")
         predictor = Step2StructurePredictor()
-        pred = predictor.predict_bgc(mock_nrps_bgc)
+        pred = predictor.predict_bgc(mock_nrps_bgc, maspr_file=calls)
 
         assert pred.bgc_id == "BGC_001_scaffold_1"
+        assert pred.structure_route == A_ASSEMBLE
         assert pred.tractability_tier == "Tier A"
-        assert pred.status == "Eligible - Processed"
+        assert pred.status == TractabilityGate.STATUS_ELIGIBLE == "Eligible - Processed"
         assert len(pred.a_domains) == 2
         assert mock_nrps_bgc.structure_prediction is not None
         assert mock_nrps_bgc.structure_prediction.tractability_tier == "Tier A"
 
-    def test_terpene_bypasses_tier_a(self, mock_terpene_bgc: ConsolidatedBGC) -> None:
-        """Test 2: Feed mock Terpene cluster; assert it bypasses Tier A."""
-        eligible, status = TractabilityGate.route_bgc(mock_terpene_bgc)
-        assert eligible is False
-        assert status == "Bypassed - Non-tractable assembly line"
-
+    def test_terpene_bypasses_the_engines(self, mock_terpene_bgc: ConsolidatedBGC) -> None:
+        """A terpene synthase (route B_CLASS) runs no engine."""
         predictor = Step2StructurePredictor()
         pred = predictor.predict_bgc(mock_terpene_bgc)
 
         assert pred.bgc_id == "BGC_002_scaffold_1"
+        assert pred.structure_route == B_CLASS
         assert pred.tractability_tier == "Bypassed"
-        assert pred.status == "Bypassed - Non-tractable assembly line"
+        assert pred.status == TractabilityGate.STATUS_BYPASSED == "Bypassed - Non-tractable assembly line"
         assert len(pred.a_domains) == 0
         assert len(pred.predicted_monomer_sequence) == 0
+        assert pred.structure_source == "none"
         assert mock_terpene_bgc.structure_prediction is not None
-        assert (
-            mock_terpene_bgc.structure_prediction.status
-            == "Bypassed - Non-tractable assembly line"
-        )
+        assert mock_terpene_bgc.structure_prediction.status == "Bypassed - Non-tractable assembly line"
 
-    @pytest.mark.integration
-    @needs_raichu
-    def test_hybrid_pks_nrps_routes_to_tier_a(
-        self, mock_hybrid_bgc: ConsolidatedBGC
-    ) -> None:
-        """Verify that Hybrid PKS-NRPS clusters are recognized as eligible Tier A assembly lines."""
-        eligible, status = TractabilityGate.route_bgc(mock_hybrid_bgc)
-        assert eligible is True
-        assert status == "Eligible - Processed"
-
-        predictor = Step2StructurePredictor()
-        pred = predictor.predict_bgc(mock_hybrid_bgc)
-        assert pred.tractability_tier == "Tier A"
-        assert len(pred.a_domains) == 2
-        assert pred.a_domains[0].domain_type == "AT"
-        assert pred.a_domains[0].locus_tag == "HYB_GENE_1"
-        assert pred.a_domains[1].domain_type == "A"
-        assert pred.a_domains[1].locus_tag == "HYB_GENE_1"
+    def test_hybrid_pks_nrps_has_no_assembled_structure(self, mock_hybrid_bgc: ConsolidatedBGC) -> None:
+        """A fused PKS-NRPS (route B_HOMOLOGY, decision D5) is bypassed: T204 had left it Tier A until the user decided."""
+        pred = Step2StructurePredictor().predict_bgc(mock_hybrid_bgc)
+        assert (pred.structure_route, pred.tractability_tier) == (B_HOMOLOGY, "Bypassed")
+        assert pred.a_domains == [] and pred.predicted_monomer_sequence == [] and pred.predicted_structure_smiles is None
 
     @pytest.mark.parametrize(
-        "bgc_class,expected_eligible",
+        "route,tier",
         [
-            ("NRPS", True),
-            ("T1PKS", True),
-            ("Type I PKS", True),
-            ("TYPE 1 PKS", True),
-            ("Hybrid PKS-NRPS", True),
-            ("PKS-NRPS", True),
-            ("NRPS-PKS", True),
-            ("PKS/NRPS", True),
-            ("Terpene", False),
-            ("Indole", False),
-            ("HR-PKS", False),
-            ("NR-PKS", False),
-            ("RiPP", True),
-            ("Saccharide", False),
-            ("Other", False),
-            (None, False),
-            ("", False),
+            ("A_ASSEMBLE", "Tier A"),
+            ("A_PARTIAL", "Tier A"),
+            ("B_HOMOLOGY", "Bypassed"),
+            ("B_CLASS", "Bypassed"),
+            ("REVIEW", "Bypassed"),
+            ("SKIP", "Bypassed"),
+            (None, "Bypassed"),
         ],
     )
-    def test_class_eligibility_matrix(
-        self, bgc_class: str | None, expected_eligible: bool
-    ) -> None:
-        """Verify strict classification across all secondary metabolite product classes."""
-        assert TractabilityGate.is_tier_a_eligible(bgc_class) == expected_eligible
+    def test_the_alias_is_derived_from_the_locus_route(self, route: str | None, tier: str) -> None:
+        """``tractability_tier`` is Tier A for an assembled or partial locus and Bypassed for the rest, derived in one place."""
+        from funsuite_bgc_np.structure_routing import tractability_tier_for
+
+        assert tractability_tier_for(route) == tier
 
 
 class TestSpecificityRunner:
@@ -543,15 +541,15 @@ class TestFullSampleProcessing:
         # 2. Verify summary counts and routing
         assert report.sample_id == "GCA_TEST_001.1"
         assert report.total_bgcs == 3
-        assert report.tier_a_eligible_count == 2  # NRPS and Hybrid
-        assert report.tier_a_bypassed_count == 1  # Terpene
+        assert report.tier_a_eligible_count == 1  # the NRPS (A_ASSEMBLE)
+        assert report.tier_a_bypassed_count == 2  # the terpene (B_CLASS) and, since T233, the hybrid (B_HOMOLOGY)
         assert len(report.predictions) == 3
 
         # NRPS assertions
         nrps_pred = next(
             p for p in report.predictions if p.bgc_id == "BGC_001_scaffold_1"
         )
-        assert nrps_pred.tractability_tier == "Tier A"
+        assert nrps_pred.tractability_tier == "Tier A" and nrps_pred.structure_route == A_ASSEMBLE
         assert nrps_pred.predicted_monomer_sequence == ["Leu", "Ile"]
 
         # Terpene assertions
@@ -562,27 +560,19 @@ class TestFullSampleProcessing:
         assert terp_pred.status == "Bypassed - Non-tractable assembly line"
         assert terp_pred.predicted_monomer_sequence == []
 
-        # Hybrid assertions
+        # Hybrid assertions: a fused PKS-NRPS has no assembled structure (B_HOMOLOGY): no domain, no monomer, no SMILES
         hyb_pred = next(
             p for p in report.predictions if p.bgc_id == "BGC_003_scaffold_1"
         )
-        assert hyb_pred.tractability_tier == "Tier A"
-        # The AT domain has no antiSMASH call and no external row: nothing is invented
-        # (previously a hard-coded Malonyl-CoA at 0.90), so only Gly enters the chain.
-        assert hyb_pred.predicted_monomer_sequence == ["Gly"]
-        at_dom = next(d for d in hyb_pred.a_domains if d.domain_type == "AT")
-        assert at_dom.predicted_substrate is None
-        assert at_dom.confidence is None
-        assert at_dom.method == METHOD_NOT_COMPUTED
-        a_dom = next(d for d in hyb_pred.a_domains if d.domain_type == "A")
-        assert a_dom.tool == "external_predictions"
+        assert (hyb_pred.tractability_tier, hyb_pred.structure_route) == ("Bypassed", B_HOMOLOGY)
+        assert hyb_pred.a_domains == [] and hyb_pred.predicted_monomer_sequence == []
 
         # 3. Verify output JSON and TSV files were serialized
         assert out_file.is_file()
         with open(out_file, "r", encoding="utf-8") as f:
             saved_data = json.load(f)
-        assert saved_data["tier_a_eligible_count"] == 2
-        assert saved_data["tier_a_bypassed_count"] == 1
+        assert saved_data["tier_a_eligible_count"] == 1
+        assert saved_data["tier_a_bypassed_count"] == 2
         assert "specificity_tsv" in saved_data["metadata"]
         assert saved_data["specificity_tsv_path"].endswith("stachelhaus_nn_predictions.tsv")
 
@@ -591,14 +581,10 @@ class TestFullSampleProcessing:
         tsv_lines = tsv_file.read_text(encoding="utf-8").strip().splitlines()
         assert tsv_lines[0].startswith("bgc_id\tlocus_tag\tdomain_id")
         assert tsv_lines[0].endswith("\ttool\tmethod\tstachelhaus_ties")
-        # Header + 2 domains from NRPS + 2 domains from Hybrid (1 AT + 1 A) = 5 lines
-        assert len(tsv_lines) == 5
+        # Header + the 2 domains of the NRPS; the bypassed hybrid contributes none
+        assert len(tsv_lines) == 3
         assert "Leu" in tsv_lines[1]
         assert "Ile" in tsv_lines[2]
-        at_row = tsv_lines[3].split("\t")
-        assert at_row[7] == "N/A" and at_row[8] == "N/A" and at_row[12] == METHOD_NOT_COMPUTED
-        assert "Malonyl-CoA" not in tsv_lines[3]
-        assert "Gly" in tsv_lines[4]
         assert "MASPR" not in tsv_file.read_text(encoding="utf-8")
 
     def test_bgc_map_scores_the_whole_sample_in_one_driver_run(
@@ -606,14 +592,15 @@ class TestFullSampleProcessing:
         tmp_path: Path,
         mock_nrps_bgc: ConsolidatedBGC,
         mock_terpene_bgc: ConsolidatedBGC,
-        mock_hybrid_bgc: ConsolidatedBGC,
     ) -> None:
         """T85: BGC-MAP runs once per sample in funsuite-bgc-mac-map, not once per BGC, and each
         score reaches the Step 2 report and the augmented consolidated database."""
+        # T233: a hybrid PKS-NRPS is bypassed now, so the second assembled BGC is a second NRPS
+        second_nrps = mock_nrps_bgc.model_copy(update={"consolidated_id": "BGC_003_scaffold_1"})
         sample_report = ConsolidatedSampleReport(
             sample_id="GCA_T85.1",
             created_at="2026-09-28T00:00:00Z",
-            bgcs=[mock_nrps_bgc, mock_terpene_bgc, mock_hybrid_bgc],
+            bgcs=[mock_nrps_bgc, mock_terpene_bgc, second_nrps],
         )
         in_file = tmp_path / "fungi_bgc_consolidated.json"
         in_file.write_text(sample_report.model_dump_json(), encoding="utf-8")
@@ -2540,6 +2527,79 @@ class TestMasprRunner:
         assert pred.predicted_structure_smiles is None  # nothing invented, nothing crashed
         assert pred.method is None
 
+    def _maspr_sample(self, tmp_path: Path, bgcs: list[ConsolidatedBGC]) -> Path:
+        report_in = ConsolidatedSampleReport(sample_id="S_ROUTE", created_at="2026-10-08T00:00:00Z", bgcs=bgcs)
+        in_file = tmp_path / "fungi_bgc_consolidated.json"
+        in_file.write_text(report_in.model_dump_json(), encoding="utf-8")
+        return in_file
+
+    def test_engine_maspr_asks_only_the_cores_the_route_allows(
+        self, tmp_path: Path, monkeypatch, real_routing, mock_nrps_bgc, mock_hybrid_bgc
+    ):
+        """T233: MASPR is asked about the NRPS line that passed G1, G3, G4 and G6 (its calls are what gate G5 reads, so the route
+        counts them: decision D17) and about nothing else. A fused PKS-NRPS routes B_HOMOLOGY, so none of its A domains is
+        queried, and neither is a gene no routing tool named a core."""
+        gene1 = mock_nrps_bgc.genes[0].annotations["translation"]
+        gene2 = mock_nrps_bgc.genes[1].annotations["translation"]
+        runner, client = _maspr_runner({gene1: [["Val", "Leu"]], gene2: [["Phe", "Leu"]]}, tmp_path)
+        # the evidence a real run would read: the NRPS line of the first BGC, a fused PKS-NRPS protein in the second
+        with_evidence(
+            monkeypatch,
+            {
+                "BGC_001_scaffold_1": nrps_line("NRPS_GENE_1", "NRPS_GENE_2"),
+                "BGC_003_scaffold_1": [core("HYB_GENE_1", "AS:NRPS", "AS:T1PKS")],
+            },
+        )
+        report = Step2StructurePredictor(maspr=runner).process_sample(
+            input_path=self._maspr_sample(tmp_path, [mock_nrps_bgc, mock_hybrid_bgc]),
+            output_path=tmp_path / "structures" / "step2_predictions.json",
+            engine="maspr", skip_raichu=True, skip_bgc_map=True,
+        )
+        nrps = next(p for p in report.predictions if p.bgc_id == "BGC_001_scaffold_1")
+        hybrid = next(p for p in report.predictions if p.bgc_id == "BGC_003_scaffold_1")
+        assert nrps.structure_route == "A_ASSEMBLE" and nrps.predicted_monomer_sequence == ["Val", "Phe"]
+        assert {d.tool for d in nrps.a_domains} == {MASPR_TOOL}
+        assert hybrid.structure_route == "B_HOMOLOGY" and hybrid.a_domains == []
+        assert [c[0] for c in client.calls] == [gene1, gene2] and client.batches == [[gene1, gene2]]  # one process, two genes
+
+    def test_engine_maspr_asks_the_nrps_like_core_of_a_partial_locus_and_flags_the_call(
+        self, tmp_path: Path, monkeypatch, real_routing, mock_nrps_bgc
+    ):
+        gene1 = mock_nrps_bgc.genes[0].annotations["translation"]
+        gene2 = mock_nrps_bgc.genes[1].annotations["translation"]
+        runner, client = _maspr_runner({gene1: [["Val", "Leu"]], gene2: [["Phe", "Leu"]]}, tmp_path)
+        with_evidence(monkeypatch, [nrps_like("NRPS_GENE_1")])
+        report = Step2StructurePredictor(maspr=runner).process_sample(
+            input_path=self._maspr_sample(tmp_path, [mock_nrps_bgc]),
+            output_path=tmp_path / "structures" / "step2_predictions.json",
+            engine="maspr", skip_raichu=True, skip_bgc_map=True,
+        )
+        (record,) = report.predictions
+        assert record.structure_route == "A_PARTIAL" and record.predicted_structure_smiles is None and record.predicted_monomer_sequence == []
+        assert [d.locus_tag for d in record.a_domains] == ["NRPS_GENE_1"] and record.a_domains[0].predicted_substrate == "Val"
+        assert record.a_domains[0].metadata["low_confidence"] is True
+        assert [c[0] for c in client.calls] == [gene1]  # the second gene is no core: MASPR never saw it
+
+    def test_the_standalone_command_and_engine_maspr_ask_the_same_proteins(
+        self, tmp_path: Path, monkeypatch, real_routing, mock_nrps_bgc
+    ):
+        gene1 = mock_nrps_bgc.genes[0].annotations["translation"]
+        gene2 = mock_nrps_bgc.genes[1].annotations["translation"]
+        with_evidence(monkeypatch, [])  # unused by the standalone command, which harvests through with_harvest
+        from routing_testkit import with_harvest
+
+        with_harvest(monkeypatch, nrps_line("NRPS_GENE_1", "NRPS_GENE_2"))
+        runner, client = _maspr_runner({gene1: [["Val", "Leu"]], gene2: [["Phe", "Leu"]]}, tmp_path / "standalone")
+        in_file = self._maspr_sample(tmp_path, [mock_nrps_bgc])
+        standalone = predict_sample_with_maspr(in_file, runner=runner)
+        assert [r["domain_id"] for r in standalone["predictions"]] == ["NRPS_GENE_1_A1", "NRPS_GENE_2_A1"]
+        runner2, client2 = _maspr_runner({gene1: [["Val", "Leu"]], gene2: [["Phe", "Leu"]]}, tmp_path / "structure")
+        with_evidence(monkeypatch, nrps_line("NRPS_GENE_1", "NRPS_GENE_2"))
+        Step2StructurePredictor(maspr=runner2).process_sample(
+            input_path=in_file, output_path=tmp_path / "s" / "step2_predictions.json", engine="maspr", skip_raichu=True, skip_bgc_map=True
+        )
+        assert [c[0] for c in client.calls] == [c[0] for c in client2.calls]
+
     def test_ensemble_never_starts_maspr(self, tmp_path: Path, mock_nrps_bgc):
         report_in = ConsolidatedSampleReport(sample_id="S", created_at="2026-09-23T00:00:00Z", bgcs=[mock_nrps_bgc])
         in_file = tmp_path / "fungi_bgc_consolidated.json"
@@ -2559,9 +2619,12 @@ class TestMasprRunner:
         gene1 = mock_nrps_bgc.genes[0].annotations["translation"]
         gene2 = mock_nrps_bgc.genes[1].annotations["translation"]
         runner, client = _maspr_runner({gene1: [["Val", "Leu"]], gene2: [["Leu", "Val"]]}, tmp_path)
+        # T233: a fused PKS-NRPS is bypassed (B_HOMOLOGY) and sends MASPR nothing; this stand-in is an NRPS whose only
+        # gene has no translation, so MASPR cannot call its A domain
+        untranslated = mock_hybrid_bgc.model_copy(update={"consensus_class": "NRPS"})
         report_in = ConsolidatedSampleReport(
             sample_id="S_DRV", created_at="2026-09-23T00:00:00Z",
-            bgcs=[mock_nrps_bgc, mock_hybrid_bgc, mock_terpene_bgc],
+            bgcs=[mock_nrps_bgc, untranslated, mock_terpene_bgc],
         )
         sample = tmp_path / "sample" / "consolidated"
         sample.mkdir(parents=True)
@@ -2597,41 +2660,43 @@ class TestMasprRunner:
         assert pred.a_domains[0].metadata["smiles"] == MASPR_SMILES["Val"]  # the file's column name
         assert pred.a_domains[0].metadata["maspr_query"] == "gene"
         hyb = Step2StructurePredictor().predict_bgc(
-            mock_hybrid_bgc, maspr_file=out_json, engine="ensemble", skip_raichu=True, skip_bgc_map=True
+            untranslated, maspr_file=out_json, engine="ensemble", skip_raichu=True, skip_bgc_map=True
         )
         a_dom = next(d for d in hyb.a_domains if d.domain_type == "A")
         assert a_dom.tool != MASPR_TOOL  # an uncalled domain is left to the other producers
 
 
-    def test_standalone_driver_sends_nothing_for_a_cluster_a_tool_calls_an_iterative_pks(
-        self, tmp_path: Path, mock_nrps_bgc, mock_terpene_bgc
+    def test_standalone_driver_asks_only_the_proteins_the_route_allows(
+        self, tmp_path: Path, monkeypatch, real_routing, mock_nrps_bgc, mock_terpene_bgc
     ):
-        """T204: `funsuite maspr` asks the same gate as `funsuite structure`: a cluster whose tool names HR-PKS is
-        bypassed, so none of its A domains is queried; the same cluster without that raw class is."""
+        """T233 (T204's rule retired): `funsuite maspr` asks the router `funsuite structure` asks. A cluster whose evidence is a
+        fused PKS-NRPS routes B_HOMOLOGY, so none of its A domains is queried; the same genes as a collinear NRPS line are."""
+        from routing_testkit import with_harvest
+
         gene1 = mock_nrps_bgc.genes[0].annotations["translation"]
         gene2 = mock_nrps_bgc.genes[1].annotations["translation"]
         answers = {gene1: [["Val", "Leu"]], gene2: [["Leu", "Val"]]}
 
-        def run(cluster: ConsolidatedBGC, name: str):
+        def run(cores: list, name: str):
+            with_harvest(monkeypatch, cores)
             runner, client = _maspr_runner(answers, tmp_path / name)
             sample = tmp_path / name / "sample" / "consolidated"
             sample.mkdir(parents=True)
-            report_in = ConsolidatedSampleReport(sample_id=name, created_at="2026-10-07T00:00:00Z", bgcs=[cluster, mock_terpene_bgc])
+            report_in = ConsolidatedSampleReport(sample_id=name, created_at="2026-10-07T00:00:00Z", bgcs=[mock_nrps_bgc])
             in_file = sample / "fungi_bgc_consolidated.json"
             in_file.write_text(report_in.model_dump_json(), encoding="utf-8")
             result = predict_sample_with_maspr(in_file, sample.parent / "structures" / "maspr.json", runner=runner)
             return result, client
 
-        hybrid = mock_nrps_bgc.model_copy(update={"consensus_class": "Hybrid PKS-NRPS"})
-        iterative = hybrid.model_copy(update={"tool_predictions": [
-            ToolEvidence(tool_name="antiSMASH_8", original_id="region001", raw_class="T1PKS, NRPS", start=1000, end=9000),
-            ToolEvidence(tool_name="FunBGCeX", original_id="BGC1", raw_class="HR-PKS, NRPS", start=1000, end=9000),
-        ]})
-        result, client = run(iterative, "iterative")
+        fused = [core("NRPS_GENE_1", "AS:NRPS", "AS:T1PKS"), core("NRPS_GENE_2", "AS:NRPS", "AS:T1PKS")]
+        result, client = run(fused, "iterative")
         assert result["predictions"] == [] and result["uncalled"] == [] and client.calls == []
-        result, client = run(hybrid, "control")
+        result, client = run(nrps_line("NRPS_GENE_1", "NRPS_GENE_2"), "control")
         assert [r["domain_id"] for r in result["predictions"]] == ["NRPS_GENE_1_A1", "NRPS_GENE_2_A1"]
         assert len(client.calls) == 2
+        # an NRPS-like core of a partial locus is asked too; a gene that no routing tool named a core never is
+        result, client = run([nrps_like("NRPS_GENE_1")], "partial")
+        assert [r["domain_id"] for r in result["predictions"]] == ["NRPS_GENE_1_A1"]
 
 
 class TestMasprCli:
@@ -2751,7 +2816,7 @@ class TestMasprCli:
             "funsuite_bgc_np.cli.Step2StructurePredictor",
             lambda **kw: SimpleNamespace(
                 process_sample=lambda **k: SimpleNamespace(
-                    total_bgcs=0, tier_a_eligible_count=0, tier_a_bypassed_count=0, predictions=[], metadata={}
+                    total_bgcs=0, tier_a_eligible_count=0, tier_a_bypassed_count=0, predictions=[], route_counts=None, metadata={}
                 )
             ),
         )
@@ -2824,11 +2889,13 @@ class TestPartialStructures:
         return report, driver_jobs
 
     def test_the_wildcard_smiles_is_flagged_kept_and_not_scored(
-        self, tmp_path: Path, mock_nrps_bgc: ConsolidatedBGC, mock_hybrid_bgc: ConsolidatedBGC
+        self, tmp_path: Path, mock_nrps_bgc: ConsolidatedBGC
     ) -> None:
+        # T233: a hybrid PKS-NRPS is bypassed now, so the second assembled BGC is a second NRPS
+        second_nrps = mock_nrps_bgc.model_copy(update={"consolidated_id": "BGC_003_scaffold_1"})
         report, driver_jobs = self._run(
             tmp_path,
-            [mock_nrps_bgc, mock_hybrid_bgc],
+            [mock_nrps_bgc, second_nrps],
             {"BGC_001_scaffold_1": WHOLE_SMILES, "BGC_003_scaffold_1": WILDCARD_SMILES},
         )
         whole = next(p for p in report.predictions if p.bgc_id == "BGC_001_scaffold_1")

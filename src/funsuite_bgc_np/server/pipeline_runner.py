@@ -73,7 +73,7 @@ from ..setup_tools import (
     step2_python,
 )
 from ..starfish import STARFISH_DEFAULT_SKETCH_MERGE_BP
-from ..step2_structure_predictor import STACHELHAUS_NN_TOOL
+from ..step2_structure_predictor import RIPP_ENGINE, STACHELHAUS_NN_TOOL
 from ..step3_chemical_classifier import Step3ChemicalClassifier
 from ..step4_bioactivity_properties import Step4BioactivityPropertiesPredictor
 from ..tool_envs import env_bin_dir, tool_subprocess_env
@@ -317,12 +317,15 @@ def _read_svg(svg: Path, what: str, warnings: list[str]) -> str | None:
 def _embed_svgs(prediction: dict[str, Any], bgc_id: str, svg_dir: Path | None, warnings: list[str]) -> None:
     """Embed the product and pathway SVGs of a Step 2 prediction as ``raichu_*_svg_content``.
 
-    A Bypassed prediction (T204) gets none: it records no structure, and a diagram of that BGC id in
-    the folder is a leftover of an earlier run that did draw one (a cluster the Tractability Gate now
-    bypasses, e.g. on an iterative PKS, keeps its old ``<id>_raichu_*.svg`` when Step 2 reruns in the
-    same results directory), which the page would otherwise show beside "no structure".
+    A prediction that records no structure gets none (T204, T233): a Bypassed one, and one whose structure route is
+    not ``A_ASSEMBLE`` (an ``A_PARTIAL`` record is Tier A by the alias and holds building blocks, never a SMILES).
+    A diagram of that BGC id in the folder is a leftover of an earlier run that did draw one (a cluster the route
+    now keeps from RAIChU, e.g. an iterative PKS or an NRPS-like enzyme, keeps its old ``<id>_raichu_*.svg`` when
+    Step 2 reruns in the same results directory), which the page would otherwise show beside "no structure". A
+    report written before T233 has no route and is judged by its tier alone.
     """
-    if prediction.get("tractability_tier") == "Bypassed":
+    route = prediction.get("structure_route")
+    if prediction.get("tractability_tier") == "Bypassed" or (route is not None and route != "A_ASSEMBLE"):
         return
     svg_folder = Path(svg_dir) if svg_dir and Path(svg_dir).is_dir() else None
 
@@ -958,12 +961,18 @@ def _report_step2_status(
     """The five Step 2 tool cards, from the report ``funsuite structure`` wrote (T87): every
     figure is counted in ``report``, none is assumed."""
     preds = report.predictions
+    # T233: Tier A is the alias of an assembled or partial route; the routes themselves follow when the report has them
+    routes = (
+        "; by structure route: " + ", ".join(f"{route} {count}" for route, count in report.route_counts.items() if count)
+        if report.route_counts
+        else ""
+    )
     job_manager.update_tool_status(
         job_id,
         "tractability",
         "completed",
         f"{report.tier_a_eligible_count} of {report.total_bgcs} BGC(s) routed to Tier A, "
-        f"{report.tier_a_bypassed_count} bypassed",
+        f"{report.tier_a_bypassed_count} bypassed{routes}",
         str(report_json),
     )
 
@@ -1001,7 +1010,7 @@ def _report_step2_status(
         listed = ", ".join(f"{stage} {n}" for stage, n in sorted(counts.items()))
         return f"; {sum(counts.values())} warning(s) in metadata.step2_warnings ({listed})"
 
-    hunted = sum(1 for p in preds if p.metadata.get("engine") == "ripp_hunter_raichu")
+    hunted = sum(1 for p in preds if p.metadata.get("engine") == RIPP_ENGINE)
     proposed = sum(1 for p in preds if p.raichu_details.get("source_mode") == "fungal_ripp_hunter")
     if hunted:
         job_manager.update_tool_status(
@@ -1021,12 +1030,15 @@ def _report_step2_status(
     meta = report.metadata
     partial = int(meta.get("raichu_structures_partial") or 0)
     failed = int(meta.get("raichu_structures_failed") or 0)
+    # RAIChU runs for the BGCs the route sends to assembly only (T233); a report with no routes counts its Tier A BGCs.
+    assembled = report.route_counts.get("A_ASSEMBLE", 0) if report.route_counts else report.tier_a_eligible_count
     job_manager.update_tool_status(
         job_id,
         "raichu",
         # RAIChU failed on every BGC it was given: nothing was drawn, and the reasons are recorded
         "failed" if failed and not drawn else "completed",
-        f"{drawn} SMILES and {svgs} product SVG(s) for {report.tier_a_eligible_count} Tier A BGC(s)"
+        f"{drawn} SMILES and {svgs} product SVG(s) for {assembled} "
+        + ("BGC(s) routed to assembly" if report.route_counts else "Tier A BGC(s)")
         + (f"; RAIChU failed on {failed} BGC(s)" if failed else "")
         + (
             f"; {partial} partial (a wildcard atom for an unassigned module: flagged, not scored)"

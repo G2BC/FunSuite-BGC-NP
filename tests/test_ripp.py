@@ -13,6 +13,8 @@ from Bio.Seq import Seq
 from Bio.SeqFeature import CompoundLocation, FeatureLocation, SeqFeature
 from Bio.SeqRecord import SeqRecord
 
+from routing_testkit import core, with_evidence
+
 from funsuite_bgc_np.consolidation.models import ConsolidatedBGC
 from funsuite_bgc_np.ripp import (
     RIPP_HUNTER_METHOD,
@@ -282,8 +284,9 @@ def test_predict_ripp_from_genbank_facade():
 
 @pytest.mark.integration
 @needs_raichu
-def test_step2_routes_ripp_cluster():
-    """Verify Step 2 routes RiPP clusters to Tier A and generates structure prediction."""
+def test_step2_routes_ripp_cluster(monkeypatch):
+    """T233 (decision D11): a fungal RiPP with a precursor ORF is A_PARTIAL: the hunter reports core-peptide candidates, RAIChU
+    does not run and the record has no SMILES."""
     with tempfile.TemporaryDirectory() as td:
         tmp_p = Path(td)
         create_synthetic_ripp_genbank(tmp_p, include_msdin=True)
@@ -305,13 +308,15 @@ def test_step2_routes_ripp_cluster():
             tool_predictions=[],
             mobilome=MobilomeContext(),
         )
+        # FunBGCeX's `RiPP PP` is the precursor ORF (mapping FB-26): the evidence the route needs for A_PARTIAL
+        with_evidence(monkeypatch, [core("RIPP_PP_1", "FB:RiPP PP")])
+        # RAIChU assembles nothing in this branch: a call to it is a failure of the test
+        monkeypatch.setattr(
+            RaichuRippRunner,
+            "synthesize_structure",
+            staticmethod(lambda **kwargs: (_ for _ in ()).throw(AssertionError("RAIChU must not run for a RiPP"))),
+        )
 
-        # 1. Test TractabilityGate eligibility
-        eligible, status = TractabilityGate.route_bgc(bgc)
-        assert eligible is True
-        assert status == TractabilityGate.STATUS_RIPP
-
-        # 2. Test Step2StructurePredictor execution
         predictor = Step2StructurePredictor(tools=[])
         # Point to synthetic GBK via antismash_dir
         pred = predictor.predict_bgc(
@@ -320,18 +325,36 @@ def test_step2_routes_ripp_cluster():
             skip_bgc_map=True,
         )
 
-        assert pred.tractability_tier == "Tier A"
+        assert pred.structure_route == "A_PARTIAL"
+        assert pred.tractability_tier == "Tier A"  # the derived alias
         assert pred.status == TractabilityGate.STATUS_RIPP
-        assert pred.predicted_structure_smiles is not None
+        assert pred.predicted_structure_smiles is None and pred.method is None and pred.structure_source == "none"
+        assert pred.predicted_monomer_sequence == [] and pred.raichu_product_svg is None
         assert pred.raichu_details.get("core_peptide") == "RWGIGCNP"
         assert pred.raichu_details.get("source_mode") == "fungal_ripp_hunter"
         # T22: Step 2 propagates the hedged field names and the method label.
         assert pred.raichu_details.get("ripp_family_hypothesis") == "Amatoxin/Phallotoxin (MSDIN)"
         assert pred.raichu_details.get("cleavage_hypothesis") == "prolyl_cleavage"
         assert pred.raichu_details.get("ripp_hunter_method") == RIPP_HUNTER_METHOD
-        assert pred.raichu_details.get("is_cyclic") is False
         assert "ripp_family" not in pred.raichu_details
         assert "cleavage_type" not in pred.raichu_details
+        # T233: RAIChU assembled nothing, so none of its fields is claimed
+        for raichu_field in ("is_cyclic", "raichu_version", "substrate_source", "tailoring_reactions_declared"):
+            assert raichu_field not in pred.raichu_details
+        assert pred.metadata["engine"] == "ripp_hunter" and pred.metadata["ripp_hunter_method"] == RIPP_HUNTER_METHOD
+        assert "tools_executed" not in pred.metadata and pred.metadata["raichu_smiles"] is None
+
+
+def test_a_fungal_ripp_enzyme_without_a_precursor_orf_is_review_and_runs_no_hunter(monkeypatch, tmp_path):
+    """Decision item 28: no precursor ORF, no A_PARTIAL: the route is REVIEW and nothing runs (the hunter included)."""
+    create_synthetic_ripp_genbank(tmp_path)
+    with_evidence(monkeypatch, [core("RIPP_ENZYME_1", "AS:fungal-RiPP-like")])
+    monkeypatch.setattr(
+        FungalRippPrecursorHunter, "hunt", staticmethod(lambda *a, **k: (_ for _ in ()).throw(AssertionError("no hunter")))
+    )
+    pred = Step2StructurePredictor(tools=[]).predict_bgc(_ripp_bgc(), antismash_dir=tmp_path, skip_bgc_map=True)
+    assert (pred.structure_route, pred.tractability_tier, pred.status) == ("REVIEW", "Bypassed", TractabilityGate.STATUS_BYPASSED)
+    assert pred.raichu_details == {} and pred.predicted_structure_smiles is None
 
 
 # ==============================================================================
@@ -525,10 +548,17 @@ def _ripp_bgc() -> ConsolidatedBGC:
     )
 
 
-class TestStep2RecordsRippFailures:
-    """T115: a RiPP BGC whose precursor search or structure failed still has a prediction, and it says why."""
+@pytest.fixture
+def ripp_evidence(monkeypatch):
+    """The evidence a fungal RiPP with a precursor ORF has (FunBGCeX `RiPP PP`): route A_PARTIAL."""
+    with_evidence(monkeypatch, [core("RIPP_PP_1", "FB:RiPP PP")])
 
-    def test_an_unreadable_region_genbank_is_recorded_on_the_bgc_and_in_the_predictor(self, tmp_path):
+
+class TestStep2RecordsRippFailures:
+    """T115 (T233): a RiPP BGC whose precursor search failed still has a prediction, and it says why. RAIChU is not part of
+    this branch any more, so it has no assembly or drawing to fail."""
+
+    def test_an_unreadable_region_genbank_is_recorded_on_the_bgc_and_in_the_predictor(self, tmp_path, ripp_evidence):
         (tmp_path / "test_ripp_scaffold.region001.gbk").write_text("", encoding="utf-8")
         predictor = Step2StructurePredictor(tools=[])
         pred = predictor.predict_bgc(_ripp_bgc(), antismash_dir=tmp_path, skip_bgc_map=True)
@@ -542,56 +572,37 @@ class TestStep2RecordsRippFailures:
         assert warning["file"] == "test_ripp_scaffold.region001.gbk" and "could not be read" in warning["message"]
         assert predictor.step2_warnings == [warning]
         # the hunter did run (and failed): the record says so instead of crediting an engine that did not
-        assert pred.metadata["engine"] == "ripp_hunter_raichu"
+        assert pred.metadata["engine"] == "ripp_hunter"
 
-    def test_a_failing_ripp_structure_sets_the_error_field_and_keeps_the_hypothesis(self, tmp_path, monkeypatch):
+    def test_raichu_is_never_called_by_the_ripp_branch(self, tmp_path, monkeypatch, ripp_evidence):
         create_synthetic_ripp_genbank(tmp_path)
-        monkeypatch.setattr(
-            RaichuRippRunner,
-            "synthesize_structure",
-            staticmethod(lambda **kwargs: {"smiles": None, "svg_path": None, "error": "RuntimeError: boom", "svg_error": None}),
-        )
-        predictor = Step2StructurePredictor(tools=[])
-        pred = predictor.predict_bgc(_ripp_bgc(), antismash_dir=tmp_path, skip_bgc_map=True)
 
-        assert pred.predicted_structure_smiles is None and pred.method is None
-        assert pred.raichu_details["error"] == "RuntimeError: boom"
-        assert pred.raichu_details["core_peptide"] == "RWGIGCNP"  # the FunSuite hypothesis is still reported
-        (warning,) = pred.metadata["step2_warnings"]
-        assert warning["stage"] == "ripp-structure" and "RuntimeError: boom" in warning["message"]
-        assert predictor.step2_warnings == [warning]
+        def boom(**kwargs):
+            raise AssertionError("RAIChU must not run in the RiPP branch")
 
-    def test_a_failing_ripp_svg_keeps_the_smiles(self, tmp_path, monkeypatch):
-        create_synthetic_ripp_genbank(tmp_path)
-        monkeypatch.setattr(
-            RaichuRippRunner,
-            "synthesize_structure",
-            staticmethod(
-                lambda **kwargs: {"smiles": "NCC(=O)O", "svg_path": None, "error": None, "svg_error": "ValueError: no coordinates"}
-            ),
-        )
+        monkeypatch.setattr(RaichuRippRunner, "synthesize_structure", staticmethod(boom))
+        monkeypatch.setattr("funsuite_bgc_np.step2_structure_predictor._require_raichu", lambda: boom())
         pred = Step2StructurePredictor(tools=[]).predict_bgc(_ripp_bgc(), antismash_dir=tmp_path, skip_bgc_map=True)
-        assert pred.predicted_structure_smiles == "NCC(=O)O" and pred.raichu_product_svg is None
-        assert pred.raichu_details["svg_error"] == "ValueError: no coordinates" and "error" not in pred.raichu_details
-        assert [w["stage"] for w in pred.metadata["step2_warnings"]] == ["ripp-svg"]
+        assert pred.raichu_details["core_peptide"] == "RWGIGCNP"  # the FunSuite hypothesis is reported
+        assert pred.predicted_structure_smiles is None and pred.raichu_product_svg is None and pred.method is None
+        assert "step2_warnings" not in pred.metadata
 
-    def test_a_missing_raichu_still_stops_the_run(self, tmp_path, monkeypatch):
+    @pytest.mark.parametrize("flag", [{"skip_raichu": True}, {"engine": "maspr"}, {"engine": "antismash"}])
+    def test_skip_raichu_and_the_engine_do_not_change_what_the_hunter_reports(self, tmp_path, ripp_evidence, flag):
+        """The hunter reads a GenBank and calls no RAIChU, so `--skip-raichu` and an engine without RAIChU leave it running."""
         create_synthetic_ripp_genbank(tmp_path)
+        pred = Step2StructurePredictor(tools=[]).predict_bgc(_ripp_bgc(), antismash_dir=tmp_path, skip_bgc_map=True, **flag)
+        assert pred.raichu_details["core_peptide"] == "RWGIGCNP" and pred.metadata["engine"] == "ripp_hunter"
 
-        def unavailable(**kwargs):
-            raise RaichuUnavailableError("RAIChU/PIKAChU are not importable (funsuite setup)")
-
-        monkeypatch.setattr(RaichuRippRunner, "synthesize_structure", staticmethod(unavailable))
-        with pytest.raises(RaichuUnavailableError):
-            Step2StructurePredictor(tools=[]).predict_bgc(_ripp_bgc(), antismash_dir=tmp_path, skip_bgc_map=True)
-
-    def test_a_readable_region_records_nothing(self, tmp_path, monkeypatch):
+    def test_skip_ripp_leaves_the_hunter_out_and_the_record_says_so(self, tmp_path, ripp_evidence):
         create_synthetic_ripp_genbank(tmp_path)
-        monkeypatch.setattr(
-            RaichuRippRunner,
-            "synthesize_structure",
-            staticmethod(lambda **kwargs: {"smiles": "NCC(=O)O", "svg_path": None, "error": None, "svg_error": None}),
-        )
+        pred = Step2StructurePredictor(tools=[]).predict_bgc(_ripp_bgc(), antismash_dir=tmp_path, skip_bgc_map=True, skip_ripp=True)
+        assert pred.raichu_details == {} and pred.metadata["ripp_hunter_method"] == "not_computed"
+        assert pred.metadata["engine"] == "ensemble"  # no engine is credited that did not run
+        assert pred.status == TractabilityGate.STATUS_RIPP
+
+    def test_a_readable_region_records_nothing(self, tmp_path, ripp_evidence):
+        create_synthetic_ripp_genbank(tmp_path)
         predictor = Step2StructurePredictor(tools=[])
         pred = predictor.predict_bgc(_ripp_bgc(), antismash_dir=tmp_path, skip_bgc_map=True)
         assert "step2_warnings" not in pred.metadata and predictor.step2_warnings == []

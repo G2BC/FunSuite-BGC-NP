@@ -1580,7 +1580,7 @@ def build_parser() -> argparse.ArgumentParser:
     # MASPR Standalone Command (T37)
     maspr_parser = subparsers.add_parser(
         "maspr",
-        help="MASPR (upstream): predict NRPS A-domain substrates for every Tier A BGC of a Step 1 sample with upstream's predictor (maspr_server.py's route function, called by a local batch driver in the funsuite-maspr env: no server, no port); writes a predictions JSON that `funsuite structure --maspr-output` consumes.",
+        help="MASPR (upstream): predict NRPS A-domain substrates for the A domains the structure route allows (the NRPS assembly line that passed gates G1, G3, G4 and G6, and the NRPS-like cores) of a Step 1 sample with upstream's predictor (maspr_server.py's route function, called by a local batch driver in the funsuite-maspr env: no server, no port); writes a predictions JSON that `funsuite structure --maspr-output` consumes.",
     )
     maspr_parser.add_argument(
         "sample_dir_or_json",
@@ -2982,9 +2982,9 @@ def main(argv: list[str] | None = None) -> int:
         skip_bgc_map = getattr(args, "skip_bgc_map", False)
         _apply_maspr_env(getattr(args, "maspr_env", None))
         step2_label = (
-            "Structure Prediction (Tier A: MASPR)"
+            "Structure Prediction (routed: MASPR)"
             if engine == "maspr"
-            else "Structure Prediction (Tier A: Stachelhaus-NN & RAIChU)"
+            else "Structure Prediction (routed: Stachelhaus-NN & RAIChU)"
         )
         # Pre-flight: every engine this run will call is verified before any work starts
         # (no downloads during initialization).
@@ -2995,7 +2995,7 @@ def main(argv: list[str] | None = None) -> int:
         reporter.complete_initialization()
         log = reporter.start_tool(2, 1, 1, step2_label)
         reporter.progress(
-            f"Evaluating Tractability Gate & predicting structures for {consolidated_json.name}...",
+            f"Routing the cores and predicting the structures the routes allow for {consolidated_json.name}...",
             log_file=log,
         )
 
@@ -3028,9 +3028,18 @@ def main(argv: list[str] | None = None) -> int:
 
         reporter.progress(
             f"Step 2 Complete: {report.total_bgcs} BGC(s) evaluated. "
-            f"{report.tier_a_eligible_count} routed to Tier A, {report.tier_a_bypassed_count} bypassed.",
+            f"{report.tier_a_eligible_count} routed to Tier A (assembled or partial), "
+            f"{report.tier_a_bypassed_count} bypassed.",
             log_file=log,
         )
+        if report.route_counts:
+            reporter.progress(
+                "Structure routes: "
+                + ", ".join(f"{route} {count}" for route, count in report.route_counts.items())
+                + ". The route decides the engines: RAIChU runs for A_ASSEMBLE only; A_PARTIAL records building "
+                "blocks without a SMILES; the other routes run no engine.",
+                log_file=log,
+            )
         raichu_count = sum(1 for p in report.predictions if p.predicted_structure_smiles)
         if raichu_count:
             reporter.progress(
@@ -3997,7 +4006,7 @@ def main(argv: list[str] | None = None) -> int:
         log = reporter.start_tool(2, 1, 1, "MASPR A-domain specificity (upstream predictor, local driver)")
         reporter.progress(
             f"Running upstream's MASPR predictor in the funsuite-maspr env (batch driver, no server) on every "
-            f"Tier A A-domain of {consolidated_json.name} (k={args.k})...",
+            f"A-domain the structure route allows in {consolidated_json.name} (k={args.k})...",
             log_file=log,
         )
         result = predict_sample_with_maspr(

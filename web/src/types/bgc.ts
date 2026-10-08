@@ -314,12 +314,13 @@ export interface Step2Warning {
   message: string;
 }
 
-// One tool's raw class that names an iterative fungal PKS (T204): why the Tractability Gate bypassed a
-// cluster whose consolidated class is `PKS` (the ontology folds HR-PKS, NR-PKS and T1PKS into it). One entry
-// per tool prediction that names one, in `TierAStructurePrediction.metadata.iterative_pks_evidence`
+// One tool's raw class that names an iterative fungal PKS (T204): why a cluster whose consolidated class is `PKS` (the
+// ontology folds HR-PKS, NR-PKS and T1PKS into it) has no structure. Since T233 it is derived from the route evidence
+// (the structure route sends an iterative PKS to B_HOMOLOGY; the T204 gate is retired). One entry per tool prediction
+// that named an iterative PKS to a routed core, in `TierAStructurePrediction.metadata.iterative_pks_evidence`
 // (`IterativePksEvidence` in `models.py`). `raw_class` is the tool's string unchanged (FunBGCeX:
-// "HR-PKS, TC (Pyr4), PT (UbiA)"); `iterative_pks_classes` are the labels of it the gate read as iterative
-// ("HR-PKS" / "NR-PKS"), FunSuite's reading (`metadata.gate_rule`: funsuite-heuristic:iterative-pks-raw-class).
+// "HR-PKS, TC (Pyr4), PT (UbiA)"); `iterative_pks_classes` are the labels of it read as iterative ("HR-PKS" / "NR-PKS" /
+// "PR-PKS"), FunSuite's reading (`metadata.gate_rule`: funsuite-heuristic:structure-routing).
 export interface IterativePksEvidence {
   tool_name: string;
   original_id: string;
@@ -396,7 +397,8 @@ export interface CoreIntegrity {
 
 // The six structure routes (T228, `docs/step_02_structure_routing.md` section 3): what Step 2 does with a core enzyme and,
 // rolled up, with a BGC. The interface will say them in plain words (Assembled, Partial, Homology analog, Class only,
-// Needs review, Skipped); the code values are fixed. They are recorded beside the old Tractability Gate and read by no component yet.
+// Needs review, Skipped); the code values are fixed. Since T233 the route drives the engines and `tractability_tier` is its derived
+// alias; no component reads the route yet (phase 3), only the alias.
 export type StructureRoute = 'A_ASSEMBLE' | 'A_PARTIAL' | 'B_HOMOLOGY' | 'B_CLASS' | 'REVIEW' | 'SKIP';
 
 // One reason behind a route (T228): `code` is the reason code (it may carry a detail after a colon, e.g.
@@ -514,12 +516,13 @@ export interface HintSmiles {
 export interface TierAStructurePrediction {
   bgc_id: string;
   consensus_class: string;
+  /** Since T233 a derived alias of `structure_route` ("Tier A" for A_ASSEMBLE and A_PARTIAL, else "Bypassed"), kept until 0.2.0. A "Tier A" record may hold no SMILES (A_PARTIAL). An older report keeps the tier it was stored with. */
   tractability_tier: 'Tier A' | 'Bypassed' | string;
   status: string;
   a_domains: ADomainFeature[];
   /** Routing evidence per core protein (T227); null/absent = a report written before it, [] = no routing tool named a core. */
   cores?: CoreEvidence[] | null;
-  /** The structure route of the BGC (T228): its cores' routes rolled up (REVIEW > B_CLASS > B_HOMOLOGY > A_PARTIAL > A_ASSEMBLE, tailoring cores left out). Recorded beside the Tractability Gate and acted on by nothing yet; null/absent = a report written before it, never inferred. */
+  /** The structure route of the BGC (T228): its cores' routes rolled up (REVIEW > B_CLASS > B_HOMOLOGY > A_PARTIAL > A_ASSEMBLE, tailoring cores left out). Since T233 it decides which engines run (RAIChU only for A_ASSEMBLE); null/absent = a report written before it, never inferred. */
   structure_route?: StructureRoute | null;
   route_reasons?: RouteReason[];
   /** True when the scaffold-forming cores' routes differ (T228). */
@@ -532,6 +535,8 @@ export interface TierAStructurePrediction {
   analog_hit?: AnalogHit[];
   /** antiSMASH's own core structure of the BGC's region, one per candidate cluster (T229); [] = none, and in a report written before it. A hint, never a prediction. */
   hint_smiles?: HintSmiles[];
+  /** Where `predicted_structure_smiles` came from (T233): "assembled" (RAIChU assembled it, only an A_ASSEMBLE locus allows it) or "none"; null/absent = a report written before it. */
+  structure_source?: 'assembled' | 'none' | null;
   predicted_monomer_sequence: string[];
   predicted_structure_smiles?: string | null;
   predicted_structure_cyclic_smiles?: string[];
@@ -561,7 +566,7 @@ export interface TierAStructurePrediction {
     /** The reasons of the cyclic products that could not be written as SMILES (T115). */
     cyclic_products_failed?: string[];
     cyclisation_type?: string;
-    /** RiPP branch only (`source_mode` "fungal_ripp_hunter"): always false, no macrocyclisation is declared to RAIChU. */
+    /** RiPP branch of a report written before T233 only (`source_mode` "fungal_ripp_hunter"): always false, no macrocyclisation is declared to RAIChU. Since T233 the hunter reports candidates and RAIChU does not run. */
     is_cyclic?: boolean;
     modules_count?: number;
     cyclic_products_count?: number;
@@ -589,9 +594,9 @@ export interface TierAStructurePrediction {
   };
   bgc_map_match_score?: number | null;
   method?: MethodLabel | null;
-  // A Bypassed record: `reason` (why), and for one bypassed on a tool's raw class (T204) `gate_rule` and
-  // `iterative_pks_evidence` (a list of `IterativePksEvidence`; read through `utils/bypassReason.ts`, which
-  // drops an entry that is not one). A Tier A record: `tools_executed`, `engine`, ... (see the guide, 2.3).
+  // A Bypassed record: `reason` (why: the route's own words, or T204's sentence), and for one whose locus holds an iterative
+  // PKS core `gate_rule` and `iterative_pks_evidence` (a list of `IterativePksEvidence`; read through `utils/bypassReason.ts`,
+  // which drops an entry that is not one). A Tier A record: `tools_executed`, `engine`, ... (see the guide, 2.3).
   metadata?: JsonObject;
 }
 
