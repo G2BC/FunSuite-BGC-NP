@@ -1957,7 +1957,9 @@ describe('a SMILES with a wildcard atom is a partial structure: flagged, kept, n
     assert.match(deeppk, /state\.kind === 'withheld'/);
     assert.match(deeppk, /Not sent to Deep-PK: /);
     assert.match(deeppk, /Nothing about this structure left the machine/);
-    assert.match(deeppk, /partial structure\(s\) \(a wildcard atom\) not sent/);
+    // T230: a route that predicts no structure withholds Deep-PK too, so the summary cannot call every withheld record partial.
+    assert.match(deeppk, /not sent \(a partial structure with a wildcard atom, or a route that predicts no structure\)/);
+    assert.doesNotMatch(deeppk, /partial structure\(s\) \(a wildcard atom\) not sent/);
     const discovery = read('pages/DiscoveryPage.tsx');
     for (const consumer of ['molecular_weight', 'admet_ai']) {
       assert.match(discovery, new RegExp(`withheldReason\\(bp, '${consumer}'\\)`), `the Step 4 table must read ${consumer}`);

@@ -85,6 +85,18 @@ a usage error, exit status 2; T136):
   it and it is counted in neither ``*_unique_smiles`` nor ``*_warnings``; the report counts them in
   ``structures_partial`` / ``npclassifier_withheld`` / ``classyfire_withheld``. BGC-MAC and CHAMOIS
   read the region GenBank file, not the SMILES, and are unaffected.
+* ``structure_route`` / ``structure_source`` / ``structure_route_reason`` and the route-withheld reason (T230,
+  decisions D1 and D14; :mod:`~funsuite_bgc_np.tool_scope`): the Step 2 record's locus route, where its SMILES came
+  from and the first of its ``route_reasons``, copied (not judged) into the record and the TSV; ``None`` / ``N/A`` for a
+  Step 2 report written before the route existed, never an inferred route. Since T233 only an ``A_ASSEMBLE`` locus holds
+  a SMILES, so on every other route NPClassifier and ClassyFire are not asked, their slots stay ``None`` and
+  ``metadata.withheld.npclassifier`` / ``.classyfire`` hold ``route <name>: no structure is predicted for this route``
+  (for a service the run did not skip; not repeated in ``metadata.<service>_error``, as for a partial structure; counted
+  in the report's ``route_withheld``, apart from ``npclassifier_withheld`` / ``classyfire_withheld``, which count
+  partial structures only). The BGC-level producers (BGC-MAC, CHAMOIS, the MIBiG class, the rule-based class) run for
+  every route, ``SKIP`` included: the route never decides whether a BGC is classified. It adds nothing to what is
+  scored either: a record that holds a SMILES is classified by the SMILES rule alone
+  (:func:`~funsuite_bgc_np.tool_scope.reaches_compound_tools`).
 
 * ``metadata.classyfire_error`` / ``metadata.npclassifier_error`` and ``metadata.classyfire_http_status`` (T141):
   why one record has no answer from a service that the run neither skipped nor withheld the
@@ -128,6 +140,7 @@ from .consolidation.models import (
     ChamoisPrediction,
     ChemicalClassification,
     ConsolidatedBGC,
+    RouteReason,
     Step3ClassificationReport,
     StructureCompleteness,
     heuristic_method,
@@ -156,6 +169,13 @@ from .structure_completeness import (
     completeness_from_record,
     flag_as_written,
     is_partial,
+)
+from .tool_scope import (
+    STEP3_COMPOUND_TOOLS,
+    carried_route,
+    count_route_withheld,
+    reaches_compound_tools,
+    route_withheld_reason,
 )
 
 logger = logging.getLogger("funsuite.step3")
@@ -357,6 +377,9 @@ class Step3ChemicalClassifier:
         classyfire_error: str | None = None,
         classyfire_http_status: int | None = None,
         npclassifier_error: str | None = None,
+        structure_route: str | None = None,
+        structure_source: str | None = None,
+        structure_route_reason: RouteReason | None = None,
     ) -> ChemicalClassification:
         """Build the Step 3 record for one BGC.
 
@@ -384,6 +407,9 @@ class Step3ChemicalClassifier:
         record has no answer from that service, with the ``*_http_status`` of the failure when it
         had one; they are written into ``metadata`` only when the service gave no answer, so a
         record never holds both.
+        ``structure_route``, ``structure_source`` and ``structure_route_reason`` (T230) are the Step 2
+        record's, written into the record as they are (``tool_scope.carried_route``): they change
+        no value; ``withheld`` is where a route that holds no structure says so.
         """
         monomers = monomers or []
         if is_partial(structure_completeness) and (npclassifier is not None or classyfire is not None):
@@ -468,6 +494,9 @@ class Step3ChemicalClassifier:
             bgc_id=bgc_id,
             predicted_structure_smiles=smiles,
             structure_completeness=structure_completeness,
+            structure_route=structure_route,
+            structure_source=structure_source,
+            structure_route_reason=structure_route_reason,
             # ChemOnt labels exactly as ClassyFire returned them (ids in metadata.classyfire).
             classyfire_kingdom=classyfire.label("kingdom") if classyfire else None,
             classyfire_superclass=classyfire.label("superclass") if classyfire else None,
@@ -886,6 +915,7 @@ class Step3ChemicalClassifier:
                         "cyclic_smiles": pred.get("predicted_structure_cyclic_smiles", []),
                         "raichu_details": pred.get("raichu_details", {}),
                         "structure_completeness": pred.get("structure_completeness"),
+                        "route": carried_route(pred),
                     }
                 )
         else:
@@ -902,6 +932,7 @@ class Step3ChemicalClassifier:
                         "cyclic_smiles": struct_pred.get("predicted_structure_cyclic_smiles", []),
                         "raichu_details": struct_pred.get("raichu_details", {}),
                         "structure_completeness": struct_pred.get("structure_completeness"),
+                        "route": carried_route(struct_pred),
                         # Its coordinates and tool evidence locate its region GenBank.
                         "consolidated": bgc,
                     }
@@ -1047,17 +1078,21 @@ class Step3ChemicalClassifier:
         partial_smiles = {
             rec["smiles"].strip() for rec in records if rec.get("smiles") and is_partial(rec["structure_completeness"])
         }
+        route_counts: dict[str, int] = {}
+        for rec in records:
+            key = rec["route"].count_key()
+            route_counts[key] = route_counts.get(key, 0) + 1
         if partial_smiles and check_structures:
             log.info(
                 "%d BGC(s) have a partial structure (a wildcard atom: an unassigned module): their "
                 "SMILES is kept, but it is given to neither NPClassifier nor ClassyFire",
                 sum(1 for r in records if is_partial(r["structure_completeness"])),
             )
-        unique_smiles = [
-            s
-            for s in dict.fromkeys(r.get("smiles") for r in records)
-            if s and s.strip() not in partial_smiles
-        ]
+        unique_smiles = list(
+            dict.fromkeys(
+                r["smiles"] for r in records if reaches_compound_tools(r.get("smiles"), r["structure_completeness"])
+            )
+        )
         if skip_npclassifier:
             log.info("NPClassifier skipped (--skip-npclassifier); npclassifier_* fields stay null")
         elif not unique_smiles:
@@ -1123,23 +1158,31 @@ class Step3ChemicalClassifier:
             smiles = rec.get("smiles")
             completeness = rec["structure_completeness"]
             partial = is_partial(completeness)
+            route = rec["route"]
+            skipped = {CONSUMER_NPCLASSIFIER: skip_npclassifier, CONSUMER_CLASSYFIRE: skip_classyfire}
             withheld: dict[str, str] = {}
             if partial and completeness is not None and completeness.reason:
-                if not skip_npclassifier:
-                    withheld[CONSUMER_NPCLASSIFIER] = completeness.reason
-                if not skip_classyfire:
-                    withheld[CONSUMER_CLASSYFIRE] = completeness.reason
-            np_result = np_results.get(smiles.strip()) if smiles and not partial else None
-            cf_result = cf_results.get(smiles.strip()) if smiles and not partial else None
-            # Why a record has no answer from a service (T141); a withheld structure keeps its
-            # reason in `withheld` alone.
+                for service in STEP3_COMPOUND_TOOLS:
+                    if not skipped[service]:
+                        withheld[service] = completeness.reason
+            # The route that holds no structure (T230): the same pattern, for a record with no SMILES.
+            route_reason = route_withheld_reason(route.route, smiles)
+            if route_reason:
+                for service in STEP3_COMPOUND_TOOLS:
+                    if not skipped[service]:
+                        withheld[service] = route_reason
+            compound_input = reaches_compound_tools(smiles, completeness)
+            np_result = np_results.get(smiles.strip()) if compound_input else None
+            cf_result = cf_results.get(smiles.strip()) if compound_input else None
+            # Why a record has no answer from a service (T141); a withheld structure, partial or of a route
+            # that holds none, keeps its reason in `withheld` alone.
             np_error, _ = service_miss(
-                smiles, service=CONSUMER_NPCLASSIFIER, skipped=skip_npclassifier, withheld=partial,
-                answered=np_result is not None, warnings_of=np_warning_of,
+                smiles, service=CONSUMER_NPCLASSIFIER, skipped=skip_npclassifier,
+                withheld=partial or bool(route_reason), answered=np_result is not None, warnings_of=np_warning_of,
             )
             cf_error, cf_status = service_miss(
-                smiles, service=CONSUMER_CLASSYFIRE, skipped=skip_classyfire, withheld=partial,
-                answered=cf_result is not None, warnings_of=cf_warning_of,
+                smiles, service=CONSUMER_CLASSYFIRE, skipped=skip_classyfire,
+                withheld=partial or bool(route_reason), answered=cf_result is not None, warnings_of=cf_warning_of,
             )
             classification = self.classify_bgc(
                 bgc_id=rec["bgc_id"],
@@ -1163,6 +1206,9 @@ class Step3ChemicalClassifier:
                 classyfire_error=cf_error,
                 classyfire_http_status=cf_status,
                 npclassifier_error=np_error,
+                structure_route=route.route,
+                structure_source=route.source,
+                structure_route_reason=route.reason,
             )
             if not (skip_bgc_mac and not chamois):
                 # The file BGC-MAC and CHAMOIS read for this BGC (null: none was located; the
@@ -1208,10 +1254,22 @@ class Step3ChemicalClassifier:
                 # each record's metadata.withheld says which services were not asked.
                 "structures_partial": sum(1 for c in classifications if is_partial(c.structure_completeness)),
                 "npclassifier_withheld": sum(
-                    1 for c in classifications if CONSUMER_NPCLASSIFIER in c.metadata.get(WITHHELD_KEY, {})
+                    1
+                    for c in classifications
+                    if is_partial(c.structure_completeness) and CONSUMER_NPCLASSIFIER in c.metadata.get(WITHHELD_KEY, {})
                 ),
                 "classyfire_withheld": sum(
-                    1 for c in classifications if CONSUMER_CLASSYFIRE in c.metadata.get(WITHHELD_KEY, {})
+                    1
+                    for c in classifications
+                    if is_partial(c.structure_completeness) and CONSUMER_CLASSYFIRE in c.metadata.get(WITHHELD_KEY, {})
+                ),
+                # The Step 2 route of each BGC as the input carried it (T230): a count per route, and
+                # `not_recorded` for a Step 2 report written before the route existed. A route that holds
+                # no structure withholds the compound-level services (`metadata.withheld`): the number
+                # of records per service, apart from the partial structures counted above.
+                "route_counts": route_counts,
+                "route_withheld": count_route_withheld(
+                    (c.metadata.get(WITHHELD_KEY) for c in classifications), STEP3_COMPOUND_TOOLS
                 ),
                 # BGCs whose MIBiG top hit carries a cluster_type (T106); each other record's
                 # metadata.mibig_chemical_class_reason says why it has none.
@@ -1276,7 +1334,10 @@ class Step3ChemicalClassifier:
         ``structure_completeness`` is ``complete`` or ``partial`` (a wildcard atom: the
         ``classyfire_*`` and ``npclassifier_*`` columns are then ``N/A`` because nothing was asked,
         the reason is in the JSON record's ``metadata.withheld``) or ``N/A`` (no SMILES, or not
-        assessed).
+        assessed). The last two columns, ``structure_route`` and ``structure_source`` (T230), are the
+        Step 2 record's, copied: the route (``A_ASSEMBLE`` ... ``SKIP``) and where the SMILES came from
+        (``assembled`` or ``none``), each ``N/A`` for a Step 2 report written before the route existed.
+        Appended after the columns of earlier versions, which keep their place and name.
         """
         tsv_path.parent.mkdir(parents=True, exist_ok=True)
         headers = [
@@ -1298,6 +1359,8 @@ class Step3ChemicalClassifier:
             "chamois_classes",
             "method",
             "structure_completeness",
+            "structure_route",
+            "structure_source",
         ]
         with open(tsv_path, "w", encoding="utf-8", newline="") as f:
             writer = csv.writer(f, delimiter="\t")
@@ -1326,5 +1389,7 @@ class Step3ChemicalClassifier:
                     ),
                     c.method or "N/A",
                     c.structure_completeness.status if c.structure_completeness is not None else "N/A",
+                    c.structure_route or "N/A",
+                    c.structure_source or "N/A",
                 ])
         return tsv_path

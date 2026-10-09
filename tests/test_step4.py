@@ -60,7 +60,7 @@ from funsuite_bgc_np.step_reports import ReportInputError
 GLY_ALA_SMILES = "NCC(=O)NC(C)C(=O)O"  # C5H10N2O3, average mass 146.14
 PHE_SMILES = "NC(Cc1ccccc1)C(=O)O"  # C9H11NO2, average mass 165.19
 ADMET_METHOD = "upstream:admet-ai@2.0.1"
-TSV_HEADERS = [
+OLD_TSV_HEADERS = [
     "bgc_id",
     "predicted_structure_smiles",
     "molecular_weight",
@@ -79,6 +79,8 @@ TSV_HEADERS = [
     "predicted_targets",
     "structure_completeness",
 ]
+#: The two columns T230 appends: the Step 2 route and where the SMILES came from.
+TSV_HEADERS = [*OLD_TSV_HEADERS, "structure_route", "structure_source"]
 
 # admet_predict output for Gly-Ala, live run of admet_ai 2.0.1 on 2026-09-23 (physchem block
 # verbatim; two of the 41 TDC endpoints and their DrugBank percentiles as representatives).
@@ -619,8 +621,8 @@ class TestStep4ProcessSample:
         assert reloaded.predictions[0].metadata["provenance"]["rotatable_bonds"] == METHOD_NOT_COMPUTED
         assert reloaded.predictions[1].metadata["provenance"]["qed"] == METHOD_NOT_COMPUTED
 
-        # TSV: the 16 value columns as before (ADMET-AI columns filled, the rest N/A) plus the
-        # structure_completeness column of T113.
+        # TSV: the 16 value columns as before (ADMET-AI columns filled, the rest N/A), the
+        # structure_completeness column of T113 and the route and source columns of T230.
         tsv_path = sample_dir / "bioactivity" / "bioactivity_predictions.tsv"
         assert tsv_path.is_file()
         rows = [line.split("\t") for line in tsv_path.read_text(encoding="utf-8").splitlines()]
@@ -631,10 +633,11 @@ class TestStep4ProcessSample:
         assert row["logp"] == "-1.47" and row["tpsa"] == "92.4" and row["hbd"] == "3" and row["hba"] == "3"
         assert row["qed"] == "0.45" and row["lipinski_violations"] == "0"
         assert row["rotatable_bonds"] == "N/A"
-        for column in TSV_HEADERS[10:-1]:
+        for column in OLD_TSV_HEADERS[10:-1]:
             assert row[column] == "N/A", column
         assert row["structure_completeness"] == "complete"
-        assert rows[2][2:] == ["N/A"] * 15  # no SMILES → nothing, not assessed
+        assert row["structure_route"] == "N/A" and row["structure_source"] == "N/A"  # a report with no route
+        assert rows[2][2:] == ["N/A"] * 17  # no SMILES → nothing, not assessed, no route
 
     def test_skip_admet_ai_never_invokes_the_binary(self, tmp_path: Path) -> None:
         sample_dir = tmp_path / "sample_skip"
@@ -1263,3 +1266,211 @@ class TestStep4InputReports:
             Step4BioactivityPropertiesPredictor(skip_admet_ai=True).process_sample(sample)
         assert isinstance(raised.value, ValueError)
         assert list(sample.iterdir()) == []
+
+
+# ------------------------------------------------- the Step 2 structure route in Step 4 (T230)
+
+ROUTES_OF_STEP2 = ("A_ASSEMBLE", "A_PARTIAL", "B_HOMOLOGY", "B_CLASS", "REVIEW", "SKIP")
+ROUTE_NOTHING = "route {}: no structure is predicted for this route"
+
+
+def _route_reasons(route: str) -> list[dict]:
+    return [
+        {"code": "tailoring_not_modelled", "gate": None, "core": None, "message": f"tailoring is not modelled ({route})"},
+        {"code": "class_route", "gate": None, "core": "g1", "message": f"antiSMASH X -> CLASS: {route}"},
+    ]
+
+
+def _routed(bgc_id: str, route: str | None, smiles: str | None = None, consensus: str = "NRPS", **extra) -> dict:
+    """A record of a Step 2 report written since T233; ``route=None``: one written before the route existed."""
+    record: dict = {"bgc_id": bgc_id, "consensus_class": consensus, "predicted_structure_smiles": smiles}
+    if route is not None:
+        record.update(
+            structure_route=route,
+            structure_source="assembled" if smiles else "none",
+            route_reasons=_route_reasons(route),
+            mixed_locus=False,
+        )
+    record.update(extra)
+    return record
+
+
+def _six_routes() -> list[dict]:
+    return [
+        _routed("BGC_A_ASSEMBLE", "A_ASSEMBLE", GLY_ALA_SMILES),
+        *(_routed(f"BGC_{route}", route, consensus="T1PKS") for route in ROUTES_OF_STEP2[1:]),
+    ]
+
+
+def _tsv_table(sample_dir: Path) -> tuple[list[str], dict[str, dict[str, str]]]:
+    rows = [line.split("\t") for line in (sample_dir / "bioactivity" / "bioactivity_predictions.tsv").read_text(encoding="utf-8").splitlines()]
+    return rows[0], {row[0]: dict(zip(rows[0], row, strict=True)) for row in rows[1:]}
+
+
+class TestStructureRouteInStep4:
+    """T230, decisions D1 and D14: the record carries the Step 2 route and says why a compound-level value is absent."""
+
+    def test_each_record_carries_the_route_and_a_route_without_a_structure_says_why(self, tmp_path: Path, fake_admet_predict) -> None:
+        sample_dir = tmp_path / "sample_routed"
+        _write_step2(sample_dir, _six_routes())
+        deeppk = _RecordingDeepPK(tmp_path)
+        report = Step4BioactivityPropertiesPredictor(deeppk=True, deeppk_client=deeppk).process_sample(sample_dir)
+
+        # the one whole structure is the only thing ADMET-AI and Deep-PK are asked
+        assert len(fake_admet_predict) == 1 and deeppk.asked == [[GLY_ALA_SMILES]]
+        by_id = {p.bgc_id: p for p in report.predictions}
+        assembled = by_id["BGC_A_ASSEMBLE"]
+        assert assembled.molecular_weight == 146.15 and assembled.qed == 0.4531041896404298
+        assert "withheld" not in assembled.metadata
+        for route in ROUTES_OF_STEP2[1:]:
+            record = by_id[f"BGC_{route}"]
+            assert record.predicted_structure_smiles is None
+            assert record.molecular_weight is None and record.qed is None and record.deeppk is None
+            _assert_only_molecular_weight_may_be_filled(record)
+            reason = ROUTE_NOTHING.format(route)
+            assert record.metadata["withheld"] == {"molecular_weight": reason, "admet_ai": reason, "deeppk": reason}
+            assert "molecular_weight_error" not in record.metadata and "admet_ai_error" not in record.metadata
+        for route in ROUTES_OF_STEP2:
+            record = by_id[f"BGC_{route}"]
+            assert record.structure_route == route
+            assert record.structure_source == ("assembled" if route == "A_ASSEMBLE" else "none")
+            assert record.structure_route_reason is not None
+            assert record.structure_route_reason.model_dump() == _route_reasons(route)[0]
+        meta = report.metadata
+        assert meta["route_counts"] == dict.fromkeys(ROUTES_OF_STEP2, 1)
+        assert meta["route_withheld"] == {"molecular_weight": 5, "admet_ai": 5, "deeppk": 5}
+        # the older counters keep their meaning (a wildcard atom): the CLI and the web runner print them as such
+        assert meta["structures_partial"] == 0
+        assert meta["molecular_weights_withheld"] == meta["admet_ai_withheld"] == meta["deeppk_withheld"] == 0
+        assert meta["raichu_structures_profiled"] == 1 and meta["molecular_weights_computed"] == 1
+
+    def test_only_the_values_the_run_would_have_computed_are_named(self, tmp_path: Path) -> None:
+        sample_dir = tmp_path / "sample_routed"
+        _write_step2(sample_dir, [_routed("BGC_SKIP", "SKIP")])
+        with _admet_runs() as sp:
+            report = Step4BioactivityPropertiesPredictor(skip_admet_ai=True).process_sample(sample_dir)
+        sp.run.assert_not_called()
+        (record,) = report.predictions
+        assert record.metadata["withheld"] == {"molecular_weight": ROUTE_NOTHING.format("SKIP")}  # ADMET-AI skipped, Deep-PK not requested
+        assert report.metadata["route_withheld"] == {"molecular_weight": 1, "admet_ai": 0, "deeppk": 0}
+
+    def test_the_tsv_appends_the_route_and_the_source_after_the_columns_of_earlier_versions(self, tmp_path: Path, fake_admet_predict) -> None:
+        sample_dir = tmp_path / "sample_routed"
+        _write_step2(sample_dir, _six_routes())
+        Step4BioactivityPropertiesPredictor().process_sample(sample_dir)
+        header, table = _tsv_table(sample_dir)
+        assert header == [*OLD_TSV_HEADERS, "structure_route", "structure_source"] == TSV_HEADERS
+        assert {bgc: (r["structure_route"], r["structure_source"]) for bgc, r in table.items()} == {
+            "BGC_A_ASSEMBLE": ("A_ASSEMBLE", "assembled"),
+            **{f"BGC_{route}": (route, "none") for route in ROUTES_OF_STEP2[1:]},
+        }
+        assert table["BGC_B_CLASS"]["molecular_weight"] == table["BGC_B_CLASS"]["qed"] == "N/A"
+        assert table["BGC_A_ASSEMBLE"]["molecular_weight"] == "146.15"
+
+    def test_an_older_step_2_report_gives_null_and_nothing_withheld(self, tmp_path: Path, fake_admet_predict) -> None:
+        sample_dir = tmp_path / "sample_old"
+        _write_step2(sample_dir, [_routed("BGC_WHOLE", None, GLY_ALA_SMILES), _routed("BGC_NONE", None, None, consensus="T1PKS")])
+        report = Step4BioactivityPropertiesPredictor().process_sample(sample_dir)
+        for record in report.predictions:
+            assert record.structure_route is None and record.structure_source is None and record.structure_route_reason is None
+            assert "withheld" not in record.metadata  # no route, no invented reason
+        assert report.predictions[0].molecular_weight == 146.15
+        assert report.metadata["route_counts"] == {"not_recorded": 2}
+        assert report.metadata["route_withheld"] == {"molecular_weight": 0, "admet_ai": 0, "deeppk": 0}
+        _, table = _tsv_table(sample_dir)
+        assert {(r["structure_route"], r["structure_source"]) for r in table.values()} == {("N/A", "N/A")}
+        saved = json.loads((sample_dir / "bioactivity" / "step4_bioactivity.json").read_text(encoding="utf-8"))
+        assert saved["predictions"][1]["structure_route"] is None
+
+    def test_the_route_adds_and_removes_nothing_that_is_scored(self, tmp_path: Path, fake_admet_predict) -> None:
+        records = [
+            _routed("BGC_ODD", "B_CLASS", GLY_ALA_SMILES),  # inconsistent report: a SMILES on a route without one
+            _routed("BGC_FAILED", "A_ASSEMBLE", None),
+            _routed("BGC_FRAGMENT", "A_ASSEMBLE", FRAGMENT_SMILES, structure_completeness=_flag()),
+        ]
+        sample_dir = tmp_path / "sample_odd"
+        _write_step2(sample_dir, records)
+        report = Step4BioactivityPropertiesPredictor().process_sample(sample_dir)
+        odd, failed, fragment = report.predictions
+        assert odd.molecular_weight == 146.15 and odd.qed == 0.4531041896404298 and "withheld" not in odd.metadata
+        assert "withheld" not in failed.metadata  # route A_ASSEMBLE does not explain a missing SMILES
+        # a partial structure keeps its own reason (T113), and is counted by the older counters only
+        assert fragment.metadata["withheld"]["molecular_weight"].startswith("incomplete structure")
+        assert report.metadata["molecular_weights_withheld"] == 1 and report.metadata["structures_partial"] == 1
+        assert report.metadata["route_withheld"] == {"molecular_weight": 0, "admet_ai": 0, "deeppk": 0}
+        assert len(fake_admet_predict) == 1
+        assert (sample_dir / "bioactivity" / "admet_ai" / "admet_ai_input.csv").read_text(encoding="utf-8").splitlines() == [
+            "smiles",
+            GLY_ALA_SMILES,
+        ]
+
+    def test_hint_smiles_and_alternatives_are_never_offered_to_a_tool(self, tmp_path: Path, fake_admet_predict) -> None:
+        records = [
+            _routed(
+                "BGC_ALT", "A_ASSEMBLE", GLY_ALA_SMILES,
+                structure_alternatives=[{"rank": 2, "smiles": PHE_SMILES}],
+                hint_smiles=[{"smiles": PHE_SMILES, "region": "region001"}],
+            ),
+            _routed("BGC_HINT", "B_HOMOLOGY", None, hint_smiles=[{"smiles": PHE_SMILES, "region": "region002"}]),
+        ]  # fmt: skip
+        sample_dir = tmp_path / "sample_alt"
+        _write_step2(sample_dir, records)
+        deeppk = _RecordingDeepPK(tmp_path)
+        Step4BioactivityPropertiesPredictor(deeppk=True, deeppk_client=deeppk).process_sample(sample_dir)
+        assert deeppk.asked == [[GLY_ALA_SMILES]]
+        assert (sample_dir / "bioactivity" / "admet_ai" / "admet_ai_input.csv").read_text(encoding="utf-8").splitlines() == [
+            "smiles",
+            GLY_ALA_SMILES,
+        ]
+
+    def test_a_step_3_report_hands_its_record_s_route_on_unchanged(self, tmp_path: Path) -> None:
+        reason = _route_reasons("B_CLASS")[1]
+        sample_dir = tmp_path / "sample_step3"
+        _write_step3(
+            sample_dir,
+            [
+                {
+                    "bgc_id": "BGC_C", "predicted_structure_smiles": None, "metadata": {"consensus_class": "Terpene"},
+                    "structure_route": "B_CLASS", "structure_source": "none", "structure_route_reason": reason,
+                },
+                {"bgc_id": "BGC_OLD", "predicted_structure_smiles": None, "metadata": {"consensus_class": "T1PKS"}},
+            ],
+        )  # fmt: skip
+        with _admet_runs():
+            report = Step4BioactivityPropertiesPredictor(skip_admet_ai=True).process_sample(sample_dir)
+        carried, old = report.predictions
+        assert (carried.structure_route, carried.structure_source) == ("B_CLASS", "none")
+        assert carried.structure_route_reason is not None and carried.structure_route_reason.model_dump() == {**reason}
+        assert carried.metadata["withheld"] == {"molecular_weight": ROUTE_NOTHING.format("B_CLASS")}
+        assert old.structure_route is None and "withheld" not in old.metadata
+        assert report.metadata["route_counts"] == {"B_CLASS": 1, "not_recorded": 1}
+
+    def test_a_step_1_report_with_structures_carries_the_route_of_its_structure_prediction(self, tmp_path: Path) -> None:
+        sample_dir = tmp_path / "sample_step1"
+        (sample_dir / "consolidated").mkdir(parents=True)
+        bgc = {
+            "consolidated_id": "BGC_001", "consensus_class": "Terpene",
+            "structure_prediction": {
+                "predicted_structure_smiles": None, "structure_route": "SKIP", "structure_source": "none",
+                "route_reasons": [{"code": "no_core_enzyme", "message": "no routing tool named a core enzyme"}],
+            },
+        }  # fmt: skip
+        (sample_dir / "consolidated" / "fungi_bgc_consolidated.json").write_text(json.dumps({"sample_id": "s", "bgcs": [bgc]}), encoding="utf-8")
+        with _admet_runs():
+            report = Step4BioactivityPropertiesPredictor(skip_admet_ai=True).process_sample(sample_dir)
+        (record,) = report.predictions
+        assert (record.structure_route, record.structure_source) == ("SKIP", "none")
+        assert record.structure_route_reason is not None and record.structure_route_reason.code == "no_core_enzyme"
+
+    def test_predict_for_bgc_writes_the_three_fields_and_the_route_reason(self) -> None:
+        from funsuite_bgc_np.consolidation.models import RouteReason
+
+        reason = RouteReason(code="no_core_enzyme", message="no routing tool named a core enzyme")
+        record = Step4BioactivityPropertiesPredictor(skip_admet_ai=True).predict_for_bgc(
+            "BGC_S", "Other", structure_route="SKIP", structure_source="none", structure_route_reason=reason
+        )
+        assert (record.structure_route, record.structure_source, record.structure_route_reason) == ("SKIP", "none", reason)
+        assert record.metadata["withheld"] == {"molecular_weight": ROUTE_NOTHING.format("SKIP")}
+        # with no route given, nothing is invented (the record of every earlier version)
+        bare = Step4BioactivityPropertiesPredictor(skip_admet_ai=True).predict_for_bgc("BGC_S", "Other")
+        assert "withheld" not in bare.metadata and bare.structure_route is None

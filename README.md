@@ -835,7 +835,7 @@ FunSuite-BGC-NP/
 │       │   └── chamois/                      # CHAMOIS run: staged input, chamois_predictions.hdf5 (all 539 class probabilities) and its JSON export
 │       ├── bioactivity/                      # Step 4: Bioactivity & Properties
 │       │   ├── step4_bioactivity.json        # PIKAChU molecular weight, ADMET-AI profile, Deep-PK block, per-field provenance
-│       │   └── bioactivity_predictions.tsv   # 17 columns; MW and the ADMET-AI fields when computed, rest N/A; last = structure_completeness
+│       │   └── bioactivity_predictions.tsv   # 19 columns; MW and the ADMET-AI fields when computed, rest N/A; last three = structure_completeness, structure_route, structure_source
 │       └── logs/                             # The job's logs from its first line (T129): run-<timestamp>-<pid>/ (initialization.log, step_*/tool_*.log) and pipeline_execution.log
 ```
 
@@ -1313,7 +1313,8 @@ Step 3 attaches six kinds of class labels per BGC; the two chemical taxonomies o
   - `BGC-MAC` (Lu et al., *J. Chem. Inf. Model.* 2026, 66(1): 138–151, DOI: [10.1021/acs.jcim.5c02082](https://doi.org/10.1021/acs.jcim.5c02082); weights Zenodo [10.5281/zenodo.20688675](https://doi.org/10.5281/zenodo.20688675); `method: upstream:bgc-mac@zenodo-20688675`): 9-model multi-attention ensemble over ESM-2 650M representations giving probabilities for `NRP`, `Other`, `Polyketide`, `RiPP`, `Saccharide`, `Terpene`. FunSuite runs the upstream code itself (featurisation, datasets, collate, strict ensemble loading, predictor; T43), in conda env `funsuite-bgc-mac-map` through one batch-driver process per sample (`FUNSUITE_BGC_MAC_MAP_ENV`, T85), and reproduces upstream's `experiment/predict_new.py` output on the same GenBank file (`tests/fixtures/bgc_mac/`, `funsuite bgc-mac --upstream-cli`). A cluster upstream cannot score (no CDS translation, no region file, parser error) has `bgc_mac_prediction: null`, provenance `not_computed` and a warning in `metadata.bgc_mac_warnings`; no `Other`/0.0 default is ever written.
 - **Outputs**:
   - `step3_classification.json`: Enriched classification schema linked to BGC clusters, containing `bgc_mac_prediction` and `bgc_mac_probabilities`.
-  - `chemical_classification.tsv`: 18-column tabular summary of the ClassyFire and NPClassifier labels, MIBiG-hit and rule-based classes, BGC-MAC predictions, the CHAMOIS classes (`chamois_classes`) and the `structure_completeness` of the SMILES (T113).
+  - `chemical_classification.tsv`: 20-column tabular summary of the ClassyFire and NPClassifier labels, MIBiG-hit and rule-based classes, BGC-MAC predictions, the CHAMOIS classes (`chamois_classes`), the `structure_completeness` of the SMILES (T113) and, as the last two columns, the Step 2 `structure_route` and `structure_source` (T230).
+  - **The Step 2 route in Steps 3 and 4 (T230).** Both steps copy the Step 2 record's `structure_route`, `structure_source` and first `route_reasons` entry into their records (`null`, `N/A` in the TSV, for a Step 2 report written before the route existed) and judge nothing. NPClassifier and ClassyFire (Step 3) and the PIKAChU mass, ADMET-AI and Deep-PK (Step 4) run only on a non-empty, non-partial SMILES, which only an `A_ASSEMBLE` locus holds, so on every other route their values are `null` and `metadata.withheld` says `route <name>: no structure is predicted for this route`; BGC-MAC, CHAMOIS, the MIBiG-hit class and the rule-based class run for every route, `SKIP` included (`docs/step_03_chemical_classification.md` §2.4d).
 
 ## Step 4 Tools: Bioactivity and Properties
 
@@ -1328,7 +1329,7 @@ Deep-PK (Myung, de Sá & Ascher, *Nucleic Acids Res.* 2024, 52(W1): W469-W475, D
 - **Not computed**: rotatable bonds (ADMET-AI has no such column), the five bioactivity propensity scores and predicted targets are `null` and declared `not_computed` in `metadata.provenance`. The former ad-hoc formulas (presented as Wildman-Crippen logP, Ertl TPSA and QED), the monomer/class fallbacks and the per-class constant scores were removed in T11 because no upstream tool produced them.
 - **Outputs**:
   - `step4_bioactivity.json`: one record per BGC with per-field provenance, the raw ADMET-AI row and the Deep-PK block.
-  - `bioactivity_predictions.tsv`: 17 columns; `molecular_weight`, `logp`, `tpsa`, `hbd`, `hba`, `qed` and `lipinski_violations` can hold a value, the rest are `N/A` (and all of them for a partial structure, flagged in the last column, `structure_completeness`).
+  - `bioactivity_predictions.tsv`: 19 columns; `molecular_weight`, `logp`, `tpsa`, `hbd`, `hba`, `qed` and `lipinski_violations` can hold a value, the rest are `N/A` (and all of them for a partial structure, flagged in `structure_completeness`, and for a Step 2 route that holds no structure); the last two columns are the Step 2 `structure_route` and `structure_source` (T230, `docs/step_04_bioactivity_and_properties.md` §2.2).
   - `admet_ai/admet_ai_input.csv`, `admet_ai/admet_ai_predictions.csv`: the upstream input and output.
 
 ## Snakemake Workflow (Best-Practice Architecture)

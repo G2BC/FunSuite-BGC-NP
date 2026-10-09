@@ -59,6 +59,21 @@ a record without it (a report older than T113) or with ``complete`` is checked a
 with RDKit here (:func:`~funsuite_bgc_np.structure_completeness.completeness_from_record`), so a
 wildcard SMILES is never scored retroactively.
 
+The Step 2 route (T230, decisions D1 and D14)
+---------------------------------------------
+Each record carries the Step 2 record's ``structure_route``, ``structure_source`` and ``structure_route_reason`` (the first
+of its ``route_reasons``), copied as the record Step 4 reads has them (a Step 3 record carries them from Step 2, a Step 2
+record and a Step 1 report's ``structure_prediction`` are the source) and written into the TSV as its last two columns
+(``structure_route``, ``structure_source``; ``N/A`` for a report written before the route existed, never an inferred route).
+The route is carried, not judged (:mod:`~funsuite_bgc_np.tool_scope`). Since T233 only an ``A_ASSEMBLE`` locus holds a
+SMILES, so on every other route the molecular weight, the ADMET-AI fields and ``deeppk`` stay ``null`` and
+``metadata.withheld.molecular_weight`` / ``.admet_ai`` / ``.deeppk`` hold ``route <name>: no structure is predicted for
+this route`` (``admet_ai`` only when the run did not skip it, ``deeppk`` only when it was requested, as for a partial
+structure). The report counts them apart from the partial structures, in ``route_withheld``, and the routes in
+``route_counts``. A record that holds a SMILES is scored by the SMILES rule alone
+(:func:`~funsuite_bgc_np.tool_scope.reaches_compound_tools`): the route adds and removes nothing. Step 4 has no BGC-level tool
+today (its bioactivity scores and targets are ``null``), so there is no value the route lets through for a ``SKIP`` locus.
+
 What this step does NOT compute (``null``, provenance ``not_computed``)
 --------------------------------------------------------------------
 * ``rotatable_bonds``: ADMET-AI has no such column and no other descriptor tool is wired.
@@ -104,6 +119,7 @@ from .admet_ai import AdmetAiPrediction, AdmetAiRun, run_admet_predict
 from .consolidation.models import (
     METHOD_NOT_COMPUTED,
     BioactivityProperties,
+    RouteReason,
     Step4BioactivityReport,
     StructureCompleteness,
     upstream_method,
@@ -127,6 +143,13 @@ from .structure_completeness import (
     WITHHELD_KEY,
     completeness_from_record,
     is_partial,
+)
+from .tool_scope import (
+    STEP4_COMPOUND_TOOLS,
+    carried_route,
+    count_route_withheld,
+    reaches_compound_tools,
+    route_withheld_reason,
 )
 
 logger = logging.getLogger("funsuite.step4")
@@ -286,7 +309,10 @@ def read_step4_input(input_path: Path) -> Step4Input:
 
 
 def _records_from_report(raw_data: Any, source_json: Path) -> list[dict[str, Any]]:
-    """One ``{bgc_id, consensus_class, monomers, smiles}`` per BGC of a Step 1/2/3 report.
+    """One ``{bgc_id, consensus_class, monomers, smiles, structure_completeness, route}`` per BGC of a Step 1/2/3 report.
+
+    ``route`` is the :class:`~funsuite_bgc_np.tool_scope.RouteCarry` of the record read (T230): empty for a report
+    written before the route existed.
 
     A document of another shape raises :class:`~funsuite_bgc_np.step_reports.ReportInputError`.
     """
@@ -317,6 +343,7 @@ def _records_from_report(raw_data: Any, source_json: Path) -> list[dict[str, Any
                     "monomers": meta.get("monomers", []),
                     "smiles": item.get("predicted_structure_smiles"),
                     "structure_completeness": item.get("structure_completeness"),
+                    "route": carried_route(item),
                 }
             )
     # Case 1: Step 2 Structure Report
@@ -329,6 +356,7 @@ def _records_from_report(raw_data: Any, source_json: Path) -> list[dict[str, Any
                     "monomers": pred.get("predicted_monomer_sequence", []),
                     "smiles": pred.get("predicted_structure_smiles"),
                     "structure_completeness": pred.get("structure_completeness"),
+                    "route": carried_route(pred),
                 }
             )
     # Case 2: Step 1 Consolidated Sample Report (optionally augmented with structures)
@@ -342,6 +370,7 @@ def _records_from_report(raw_data: Any, source_json: Path) -> list[dict[str, Any
                     "monomers": struct_pred.get("predicted_monomer_sequence", []),
                     "smiles": struct_pred.get("predicted_structure_smiles") or bgc.get("predicted_structure_smiles"),
                     "structure_completeness": struct_pred.get("structure_completeness"),
+                    "route": carried_route(struct_pred),
                 }
             )
     return records
@@ -392,6 +421,9 @@ class Step4BioactivityPropertiesPredictor:
         deeppk: DeepPKResult | None = None,
         deeppk_error: str | None = None,
         structure_completeness: StructureCompleteness | dict[str, Any] | None = None,
+        structure_route: str | None = None,
+        structure_source: str | None = None,
+        structure_route_reason: RouteReason | None = None,
     ) -> BioactivityProperties:
         """Build the Step 4 record for one BGC.
 
@@ -409,6 +441,12 @@ class Step4BioactivityPropertiesPredictor:
         structure gets no molecular weight, and an ADMET-AI row or a Deep-PK answer passed for it is
         a caller error (``ValueError``): the record states under ``metadata.withheld`` that nothing
         was computed or sent.
+
+        ``structure_route``, ``structure_source`` and ``structure_route_reason`` (T230) are the Step 2
+        record's, written into the record as they are (``tool_scope.carried_route``). A record whose
+        route is known and is not ``A_ASSEMBLE`` and that holds no SMILES records
+        ``route <name>: no structure is predicted for this route`` under ``metadata.withheld`` for the
+        consumers that would otherwise have run, as a partial structure does; no value changes.
         """
         monomers = list(monomers or [])
         completeness = completeness_from_record(structure_completeness, smiles)
@@ -426,10 +464,18 @@ class Step4BioactivityPropertiesPredictor:
             if self.deeppk_requested:
                 withheld[CONSUMER_DEEPPK] = completeness.reason
             admet_error = deeppk_error = None
+        route_reason = route_withheld_reason(structure_route, smiles)
+        if route_reason:
+            # No SMILES on a route that holds none: the same pattern, the route as the reason.
+            withheld[CONSUMER_MOLECULAR_WEIGHT] = route_reason
+            if not self.skip_admet_ai:
+                withheld[CONSUMER_ADMET_AI] = route_reason
+            if self.deeppk_requested:
+                withheld[CONSUMER_DEEPPK] = route_reason
 
         mw: float | None = None
         mw_error: str | None = None
-        if smiles and not partial:
+        if smiles is not None and reaches_compound_tools(smiles, completeness):
             mw, mw_error = molecular_weight_from_smiles(smiles)
             if mw_error:
                 self.logger.warning("%s: molecular weight not computed: %s", bgc_id, mw_error)
@@ -484,6 +530,9 @@ class Step4BioactivityPropertiesPredictor:
             bgc_id=bgc_id,
             predicted_structure_smiles=smiles,
             structure_completeness=completeness,
+            structure_route=structure_route,
+            structure_source=structure_source,
+            structure_route_reason=structure_route_reason,
             molecular_weight=mw,
             deeppk=deeppk.profile() if deeppk is not None else None,
             method=method,
@@ -564,7 +613,9 @@ class Step4BioactivityPropertiesPredictor:
             )
 
         # ADMET-AI: one admet_predict run over the unique SMILES of the sample (T40).
-        smiles_list = [s for s in unique_smiles(r["smiles"] for r in records) if s not in partial_smiles]
+        smiles_list = unique_smiles(
+            r["smiles"] for r in records if reaches_compound_tools(r["smiles"], r["structure_completeness"])
+        )
         admet_run: AdmetAiRun | None = None
         admet_meta: dict[str, Any] = {
             "enabled": not self.skip_admet_ai,
@@ -646,10 +697,10 @@ class Step4BioactivityPropertiesPredictor:
         predictions: list[BioactivityProperties] = []
         for record in records:
             smiles = record["smiles"]
-            partial = is_partial(record["structure_completeness"])
-            admet = admet_run.results.get(smiles) if (admet_run is not None and smiles and not partial) else None
-            admet_error = admet_run.failures.get(smiles) if (admet_run is not None and smiles and not partial) else None
-            key = smiles.strip() if smiles and not partial else None
+            compound_input = reaches_compound_tools(smiles, record["structure_completeness"])
+            admet = admet_run.results.get(smiles) if (admet_run is not None and compound_input) else None
+            admet_error = admet_run.failures.get(smiles) if (admet_run is not None and compound_input) else None
+            key = smiles.strip() if compound_input else None
             predictions.append(
                 self.predict_for_bgc(
                     bgc_id=record["bgc_id"],
@@ -661,9 +712,16 @@ class Step4BioactivityPropertiesPredictor:
                     deeppk=deeppk_results.get(key) if key else None,
                     deeppk_error=deeppk_failures.get(key) if key else None,
                     structure_completeness=record["structure_completeness"],
+                    structure_route=record["route"].route,
+                    structure_source=record["route"].source,
+                    structure_route_reason=record["route"].reason,
                 )
             )
 
+        route_counts: dict[str, int] = {}
+        for record in records:
+            key = record["route"].count_key()
+            route_counts[key] = route_counts.get(key, 0) + 1
         with_smiles = sum(
             1 for p in predictions if p.predicted_structure_smiles and not is_partial(p.structure_completeness)
         )
@@ -687,13 +745,27 @@ class Step4BioactivityPropertiesPredictor:
                 # them; each record's metadata.withheld says which values were not computed.
                 "structures_partial": sum(1 for p in predictions if is_partial(p.structure_completeness)),
                 "molecular_weights_withheld": sum(
-                    1 for p in predictions if CONSUMER_MOLECULAR_WEIGHT in p.metadata.get(WITHHELD_KEY, {})
+                    1
+                    for p in predictions
+                    if is_partial(p.structure_completeness) and CONSUMER_MOLECULAR_WEIGHT in p.metadata.get(WITHHELD_KEY, {})
                 ),
                 "admet_ai_withheld": sum(
-                    1 for p in predictions if CONSUMER_ADMET_AI in p.metadata.get(WITHHELD_KEY, {})
+                    1
+                    for p in predictions
+                    if is_partial(p.structure_completeness) and CONSUMER_ADMET_AI in p.metadata.get(WITHHELD_KEY, {})
                 ),
                 "deeppk_withheld": sum(
-                    1 for p in predictions if CONSUMER_DEEPPK in p.metadata.get(WITHHELD_KEY, {})
+                    1
+                    for p in predictions
+                    if is_partial(p.structure_completeness) and CONSUMER_DEEPPK in p.metadata.get(WITHHELD_KEY, {})
+                ),
+                # The Step 2 route of each BGC as the input carried it (T230): a count per route, and
+                # `not_recorded` for a report written before the route existed. A route that holds no
+                # structure withholds the compound-level consumers (`metadata.withheld`): the number of
+                # records per consumer, apart from the partial structures counted above.
+                "route_counts": route_counts,
+                "route_withheld": count_route_withheld(
+                    (p.metadata.get(WITHHELD_KEY) for p in predictions), STEP4_COMPOUND_TOOLS
                 ),
                 "molecular_weights_computed": with_mw,
                 "admet_ai_profiles": with_admet,
@@ -715,11 +787,15 @@ class Step4BioactivityPropertiesPredictor:
 
     @staticmethod
     def export_tsv(predictions: list[BioactivityProperties], tsv_path: Path) -> Path:
-        """Export the Step 4 records as the 17-column TSV; every value Step 4 does not compute is ``N/A``.
+        """Export the Step 4 records as the 19-column TSV; every value Step 4 does not compute is ``N/A``.
 
-        The last column, ``structure_completeness`` (T113), is ``complete`` or ``partial`` (a
-        wildcard atom: every value column is then ``N/A`` because nothing was computed, the reason
-        is in the JSON record's ``metadata.withheld``) or ``N/A`` (no SMILES, or not assessed).
+        ``structure_completeness`` (T113) is ``complete`` or ``partial`` (a wildcard atom: every
+        value column is then ``N/A`` because nothing was computed, the reason is in the JSON
+        record's ``metadata.withheld``) or ``N/A`` (no SMILES, or not assessed). The last two
+        columns, ``structure_route`` and ``structure_source`` (T230), are the Step 2 record's,
+        copied: the route (``A_ASSEMBLE`` ... ``SKIP``) and where the SMILES came from
+        (``assembled`` or ``none``), each ``N/A`` for a report written before the route existed.
+        Appended after the columns of earlier versions, which keep their place and name.
         """
         tsv_path.parent.mkdir(parents=True, exist_ok=True)
         headers = [
@@ -740,6 +816,8 @@ class Step4BioactivityPropertiesPredictor:
             "immunosuppressive_score",
             "predicted_targets",
             "structure_completeness",
+            "structure_route",
+            "structure_source",
         ]
         with open(tsv_path, "w", encoding="utf-8", newline="") as f:
             writer = csv.writer(f, delimiter="\t")
@@ -763,5 +841,7 @@ class Step4BioactivityPropertiesPredictor:
                     f"{p.immunosuppressive_score:.2f}" if p.immunosuppressive_score is not None else "N/A",
                     "; ".join(p.predicted_targets) if p.predicted_targets else "N/A",
                     p.structure_completeness.status if p.structure_completeness is not None else "N/A",
+                    p.structure_route or "N/A",
+                    p.structure_source or "N/A",
                 ])
         return tsv_path

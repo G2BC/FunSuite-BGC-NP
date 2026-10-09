@@ -127,6 +127,34 @@ function dictionarySection(source, entity) {
   return next >= 0 ? source.slice(start, start + 1 + next) : source.slice(start);
 }
 
+// T230: what a Step 3 or Step 4 record may say about the Step 2 route it carries. The three fields are copied from the Step 2 record
+// (null/absent for a report written before the route existed), and a reason that begins `route ` in `metadata.withheld` names that
+// route and exists only for a record that holds no SMILES on a route other than A_ASSEMBLE.
+const STRUCTURE_ROUTES = ['A_ASSEMBLE', 'A_PARTIAL', 'B_HOMOLOGY', 'B_CLASS', 'REVIEW', 'SKIP'];
+function assertCarriedRoute(record, where) {
+  const route = record.structure_route;
+  if (route !== undefined && route !== null) {
+    assert.ok(STRUCTURE_ROUTES.includes(route), `${where}.structure_route is one of the six routes, got ${route}`);
+  }
+  const source = record.structure_source;
+  if (source !== undefined && source !== null) {
+    assert.ok(['assembled', 'none'].includes(source), `${where}.structure_source is assembled or none, got ${source}`);
+  }
+  const reason = record.structure_route_reason;
+  if (reason !== undefined && reason !== null) {
+    assert.strictEqual(typeof reason.code, 'string', `${where}.structure_route_reason.code must be a string`);
+    assert.ok(reason.code !== '', `${where}.structure_route_reason.code must not be blank`);
+    assert.strictEqual(typeof reason.message, 'string', `${where}.structure_route_reason.message must be a string`);
+  }
+  const withheld = record.metadata && typeof record.metadata.withheld === 'object' && record.metadata.withheld ? record.metadata.withheld : {};
+  for (const [consumer, text] of Object.entries(withheld)) {
+    if (typeof text !== 'string' || !text.startsWith('route ')) continue;
+    assert.ok(route && route !== 'A_ASSEMBLE', `${where}: a route reason for ${consumer} needs a known route other than A_ASSEMBLE`);
+    assert.ok(!record.predicted_structure_smiles, `${where}: a route that holds no structure has no SMILES`);
+    assert.strictEqual(text, `route ${route}: no structure is predicted for this route`, `${where}.metadata.withheld.${consumer}`);
+  }
+}
+
 // No consolidated dataset is bundled with the frontend (web/public/data/ is git-ignored, T07).
 // The schema-conformance checks below run against real pipeline output only: the file named by
 // FUNSUITE_CONSOLIDATED_JSON, or else the first results/<sample>/consolidated/fungi_bgc_consolidated.json
@@ -513,6 +541,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     for (const b of bgcsWithClass) {
       const cc = b.chemical_classification;
       assert.ok(typeof cc.bgc_id === 'string');
+      assertCarriedRoute(cc, `${cc.bgc_id}.chemical_classification`);
       if (cc.bgc_mac_probabilities) {
         assert.strictEqual(typeof cc.bgc_mac_probabilities, 'object');
         assert.ok(Object.keys(cc.bgc_mac_probabilities).length > 0);
@@ -613,6 +642,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
 
     for (const b of bgcsWithBio) {
       const bp = b.bioactivity_properties;
+      assertCarriedRoute(bp, `${bp.bgc_id}.bioactivity_properties`);
       // lipinski_violations is nullable since T11 (null = not computed).
       if (bp.lipinski_violations !== null && bp.lipinski_violations !== undefined) {
         assert.strictEqual(typeof bp.lipinski_violations, 'number');
@@ -1102,6 +1132,57 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     const helper = fs.readFileSync(path.join(webDir, 'src', 'utils', 'bypassReason.ts'), 'utf-8');
     assert.ok(/routed: !!prediction\.structure_route,/.test(helper), 'the helper reads the route only to say whether the record carries one');
     assert.ok(!/structure_route\s*(?:===|!==)\s*['"]/.test(helper), 'the helper never compares the route to a value: the pages still read the alias');
+  });
+
+  // T230: Steps 3 and 4 copy the Step 2 route; the three fields are hand-synced across models.py, bgc.ts and the data dictionary for both
+  // records (the whole-entity comparisons above already require the same field set), the producers write the two TSV columns after the
+  // columns of earlier versions, and the web reads none of them yet (phase 3).
+  it('should type and document the route a Step 3 and a Step 4 record carry (T230)', () => {
+    const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+    const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+    const step3 = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'step3_chemical_classifier.py'), 'utf-8');
+    const step4 = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'step4_bioactivity_properties.py'), 'utf-8');
+    const fields = ['structure_route', 'structure_source', 'structure_route_reason'];
+    for (const entity of ['ChemicalClassification', 'BioactivityProperties']) {
+      const python = pydanticFields(models, entity);
+      const typescript = tsInterfaceFields(types, entity);
+      const section = dictionarySection(dictionary, entity);
+      for (const field of fields) {
+        assert.ok(python.includes(field), `models.py ${entity} must define ${field}`);
+        assert.ok(typescript.includes(field), `bgc.ts ${entity} must declare ${field}`);
+        assert.ok(section.includes(`| \`${field}\` |`), `the dictionary must document ${entity}.${field}`);
+      }
+      // the route, its source and its reason are the Step 2 record's types, null in an older report
+      const body = models.slice(models.indexOf(`\nclass ${entity}(`));
+      assert.match(body, /structure_route: StructureRoute \| None = None/);
+      assert.match(body, /structure_source: Literal\["assembled", "none"\] \| None = None/);
+      assert.match(body, /structure_route_reason: RouteReason \| None = None/);
+      assert.match(types.slice(types.indexOf(`export interface ${entity} {`), types.indexOf('\n}', types.indexOf(`export interface ${entity} {`))), /structure_route\?: StructureRoute \| null;[\s\S]*structure_source\?: 'assembled' \| 'none' \| null;[\s\S]*structure_route_reason\?: RouteReason \| null;/);
+    }
+    // the compound-level reason is documented with its exact text, and the report counters apart from the partial-structure ones
+    for (const entity of ['ChemicalClassification', 'BioactivityProperties']) {
+      assert.match(dictionarySection(dictionary, entity), /route <name>: no structure is predicted for this route/);
+    }
+    for (const [entity, counters] of [['Step3ClassificationReport', ['route_counts', 'route_withheld']], ['Step4BioactivityReport', ['route_counts', 'route_withheld']]]) {
+      for (const counter of counters) assert.ok(dictionarySection(dictionary, entity).includes(`\`${counter}\``), `${entity} must document ${counter}`);
+    }
+    // the TSV columns come after the ones of earlier versions, and the dictionary lists them
+    assert.match(step3, /"structure_completeness",\s*"structure_route",\s*"structure_source",\s*\]/);
+    assert.match(step4, /"structure_completeness",\s*"structure_route",\s*"structure_source",\s*\]/);
+    assert.match(dictionarySection(dictionary, 'Step3ClassificationReport') + dictionary.slice(dictionary.indexOf('### E. Tabular Deliverable: `chemical_classification.tsv`')), /\| `structure_route` \| `string` \|[^\n]*\n\| `structure_source` \| `string` \|/);
+    assert.match(dictionary.slice(dictionary.indexOf('### E. Tabular Deliverable: `bioactivity_predictions.tsv`')), /\| `structure_route` \| `string` \|[^\n]*\n\| `structure_source` \| `string` \|/);
+    // no component or helper reads the route yet: only bgc.ts and the one helper that says whether a record carries one
+    const scan = (dir) => {
+      const hits = [];
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) { if (entry.name !== 'tests') hits.push(...scan(full)); }
+        else if (/\.tsx?$/.test(entry.name) && entry.name !== 'bgc.ts' && /\bstructure_route_reason\b/.test(fs.readFileSync(full, 'utf-8'))) hits.push(full);
+      }
+      return hits;
+    };
+    assert.deepStrictEqual(scan(path.join(webDir, 'src')), [], 'no component reads structure_route_reason before phase 3');
   });
 
   // T233: `structure_source` and the derived alias are hand-synced across models.py, bgc.ts and the data dictionary; the producer sets the source
