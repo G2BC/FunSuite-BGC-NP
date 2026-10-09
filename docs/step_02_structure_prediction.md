@@ -28,7 +28,7 @@ Structure route (§2): class of each protein -> gates G1 to G6 -> roll-up -> the
         └── SKIP ─────── no engine (the BGC-level tools of Steps 3 and 4 still run)
         │
         ▼
-[Step2StructureReport]  step2_predictions.json · stachelhaus_nn_predictions.tsv · structures/raichu/*.svg
+[Step2StructureReport]  step2_predictions.json · stachelhaus_nn_predictions.tsv · structure_routes.tsv · structures/raichu/*.svg
 ```
 
 ---
@@ -292,6 +292,8 @@ On every execution of `funsuite structure`, the pipeline automatically exports `
 - `tool` names the producer of the row's values (`antiSMASH_NRPSPredictor`, `antiSMASH_PKSPredictor`, `Stachelhaus-NN`, `MASPR`, or the `tool` column of an external predictions file, `external_predictions` when it has none); `method` is `funsuite-heuristic:stachelhaus-nn` for matcher rows, `upstream:maspr@<commit>` for MASPR rows (whose `confidence` is `N/A`: MASPR returns a ranking, not probabilities) and `not_computed` (with `predicted_substrate` / `confidence` = `N/A`) when no producer supplied a value. There is no co-credit label (the former `antiSMASH+<engine>` value is gone): each value is attributed to exactly one producer.
 - `stachelhaus_ties` is the substrates tied with the call joined by `;` in table order (`Phe;Tyr`), and `N/A` when the row was not a Stachelhaus-NN call or its best substrate is unique (the JSON's `metadata.stachelhaus_ties` tells those two apart: absent versus `[]`; §4.2 item 4).
 
+The structure routes have a table of their own, `structure_routes.tsv`, written beside the report in the same run (§4.12); `--output-tsv` moves only this one.
+
 ### 4.6 BGC-MAP Cross-Modal Structure Matching (`BgcMacMapRunner`, batch driver)
 Integrated into Step 2 via `BgcMacMapRunner`, **BGC-MAP** (Biosynthetic Gene Cluster-to-Metabolite Matching; Lu et al., *J. Chem. Inf. Model.* 2026, 66(1): 138–151, [DOI: 10.1021/acs.jcim.5c02082](https://doi.org/10.1021/acs.jcim.5c02082); weights Zenodo [10.5281/zenodo.20688675](https://doi.org/10.5281/zenodo.20688675)) scores whether a candidate SMILES was produced by the BGC, $P(\text{SMILES} \mid \text{BGC}) \in [0.0, 1.0]$ (`bgc_map_match_score`, provenance `upstream:bgc-map@zenodo-20688675` in `metadata.bgc_map_method`). The RAIChU SMILES of a Tier A cluster is scored against the region GenBank chosen in §4.4.
 
@@ -517,6 +519,24 @@ funsuite maspr results/NC_007199.1 --k 10
 funsuite structure results/NC_007199.1 --maspr-output results/NC_007199.1/structures/maspr_predictions.json --skip-bgc-map
 ```
 
+### 4.12 The routes table, the summary and the job parameters (T235, phase 2b)
+
+**`structures/structure_routes.tsv`.** Every run of `funsuite structure` writes, beside `step2_predictions.json` (and whatever `--output-tsv` says about `stachelhaus_nn_predictions.tsv`), a table of the structure routes: one `locus` row per BGC and one `core` row per core protein of it. `Step2StructurePredictor.process_sample` writes it from the same predictions as the JSON, so the CLI, the Snakemake rule `step2_structure_prediction` (which declares it as an output) and a web job produce it the same way; nothing in it varies from run to run (no time, no path), so the same report gives the same bytes. The columns are `bgc_id`, `scope`, `locus_tag`, `canonical_class`, `structure_route`, `route_reasons` (the reason codes joined by `;`, as recorded), `mixed_locus`, `module_counts` (`antismash:<n>;funbgcex:<n>`) and `contig_edge`; `N/A` is a value nobody recorded (data dictionary §7.E2). It adds nothing the JSON does not say; it is the same routes in a form a spreadsheet or `column -t` reads. The first reason code of a row is not always the deciding one (a flag such as `integrity_not_assessed` can come first): the table copies the record and decides nothing.
+
+**What the command prints.** The summary says the routes in the interface's plain words (decision D3: Assembled, Partial, Homology analog, Class only, Needs review, Skipped) and never "Tier A" or a route code, then how many BGCs carry a structure and why the others carry none, by route:
+
+```
+Step 2 Complete: 9 BGC(s) evaluated.
+Structure routes: 1 Assembled, 3 Partial, 0 Homology analog, 4 Class only, 1 Needs review, 0 Skipped. The route decides the engines: ...
+Structures: 1 of 9 BGC(s) carry a structure; 8 carry none: 3 Partial (building blocks only, no SMILES), 4 Class only (class recorded, no structure), 1 Needs review (reasons in structure_routes.tsv).
+```
+
+A BGC "carries a structure" when its record holds a `predicted_structure_smiles` (a partial one included, flagged in `structure_completeness`); the reason a record carries none is its route (the table of section 3.1 of the design: building blocks only, an iterative or hybrid core, class only, no scaffold-forming core; `Needs review` points to the reasons, which are several kinds), and an `Assembled` record with none says that RAIChU was skipped or failed. A BGC no route could be computed for is counted apart (`N with no route (see metadata.step2_warnings)`). The words live in one place, `structure_routing.ROUTE_WORDS` / `NO_STRUCTURE_WHY`, and the web job's first Step 2 card reads them too (`3 BGC(s) routed: 1 Assembled, 1 Partial, 1 Class only; 1 of 3 carry a structure`; the card keeps its id `tractability` and is named "Structure routing (FunSuite rule)").
+
+**The two constants.** `min_at_modules` (2) and `assembly_cap` (8) are constants of `TOOL_DEFAULTS["structure_routing"]` and no command-line option, `config.yaml` key or adapter option sets them. The report records the values it routed with (`routing`, §7.R of the dictionary), and a web job, which takes no threshold (decision 21), records them in the consolidated report as `metadata.parameters.step2.routing` before Step 2 starts (`job_parameters` copies the table; dictionary §1.C).
+
+**Snakemake.** The rule declares the third output. A results tree from before T235 is still up to date for Snakemake (it judges a job by the outputs asked for, and `rule all` asks for the report), so nothing re-runs by itself; `snakemake results/<sample>/structures/structure_routes.tsv` re-runs Step 2 of that sample once to write it (measured, `config/README.md`, "Step 2 outputs and the structure routing").
+
 ---
 
 ## 5. Command-Line Execution Reference
@@ -649,9 +669,12 @@ report = predictor.process_sample(
     skip_raichu=False,
 )
 
+from funsuite_bgc_np.structure_routing import no_structure_words, route_count_words
+
 print(f"Total BGCs: {report.total_bgcs}")
-print(f"Tier A (assembled or partial): {report.tier_a_eligible_count}")
-print(f"Bypassed: {report.tier_a_bypassed_count}")
+print(f"Structure routes: {route_count_words(report.route_counts, report.total_bgcs)}")  # the six counts in plain words
+print(f"Structures: {no_structure_words(report.predictions)}")  # how many carry a structure, why the others do not
+# structures/structure_routes.tsv was written beside the report (T235, section 4.12)
 
 # Inspect predicted SMILES structures
 for pred in report.predictions:

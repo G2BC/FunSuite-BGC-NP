@@ -943,11 +943,20 @@ export interface BigscapeMetadata {
 }
 
 /**
+ * `JobParameters.step2.routing` (T235): the structure routing's two constants as a web job ran them, a copy of
+ * `TOOL_DEFAULTS["structure_routing"]` (no option anywhere sets them): `min_at_modules` (gate G1) and `assembly_cap`
+ * (the most RAIChU assemblies per BGC where the A-domain predictors disagree, the headline included). The same two
+ * numbers as the Step 2 report's `routing` (`RoutingProvenance`).
+ */
+export type JobRoutingParameters = Pick<RoutingProvenance, 'min_at_modules' | 'assembly_cap'>;
+
+/**
  * `ConsolidatedSampleReport.metadata.parameters`: the thresholds a web job ran with (T126, decision 21;
  * data dictionary §1.C). Written by the web runner only: absent in reports from `funsuite mine`, from
  * Snakemake and from before T126. No view reads it yet; the type names its fields so one that does can.
  * `step1` .. `step4` hold one object per tool or stage (`fbgm`, `bigscape`, `npclassifier`, ...), copied
- * from the defaults the steps read (`TOOL_DEFAULTS` and the constants and settings classes beside it).
+ * from the defaults the steps read (`TOOL_DEFAULTS` and the constants and settings classes beside it);
+ * `step2.routing` (T235) is the structure routing's two constants.
  */
 export interface JobParameters {
   /** `funsuite-web`. */
@@ -956,7 +965,7 @@ export interface JobParameters {
   basis: string;
   cpus: number;
   step1: JsonObject;
-  step2: JsonObject;
+  step2: JsonObject & { routing?: JobRoutingParameters };
   step3: JsonObject;
   step4: JsonObject;
   /** `method` labels the dataset already records, by tool name; a tool without one is absent. */

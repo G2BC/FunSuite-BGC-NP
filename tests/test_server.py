@@ -542,6 +542,22 @@ class TestServerEndpoints:
             with zipfile.ZipFile(io.BytesIO(resp.read())) as zf:
                 assert zf.namelist() == ["S3/a.txt"]
 
+    def test_download_zip_carries_the_step2_outputs_including_the_routes_table(self, server):
+        """T235: the results ZIP archives every file of the sample, so `structures/structure_routes.tsv` (a file the Step 2
+        run wrote beside its report, with no list anywhere naming it) is in it, byte for byte."""
+        from funsuite_bgc_np.structure_routing import ROUTES_TSV_NAME
+
+        base_url, _, _, results_dir = server
+        structures = results_dir / "S4" / "structures"
+        structures.mkdir(parents=True)
+        for name in ("step2_predictions.json", "stachelhaus_nn_predictions.tsv", ROUTES_TSV_NAME):
+            (structures / name).write_bytes(f"{name}\n".encode())
+        with urllib.request.urlopen(f"{base_url}/api/results/download?sample=S4") as resp:
+            with zipfile.ZipFile(io.BytesIO(resp.read())) as zf:
+                assert f"S4/structures/{ROUTES_TSV_NAME}" in zf.namelist()
+                assert zf.read(f"S4/structures/{ROUTES_TSV_NAME}") == b"structure_routes.tsv\n"
+                assert {f"S4/structures/{n}" for n in ("step2_predictions.json", "stachelhaus_nn_predictions.tsv")} <= set(zf.namelist())
+
     def test_upload_rejects_json(self, server):
         base_url, _, _, _ = server
         boundary = "----WebKitFormBoundaryTest123"

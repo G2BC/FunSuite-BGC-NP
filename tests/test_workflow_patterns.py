@@ -748,6 +748,54 @@ class TestSnakemakeRuleWiring(unittest.TestCase):
         _smk, block = self.rules["step4_bioactivity_and_properties"]
         self.assertEqual(Path(CONDA_RE.search(block).group(1)).name, "admet_ai.yaml")
 
+    def test_the_step2_rule_declares_the_routes_table_beside_the_report(self):
+        """T235: `funsuite structure` writes `structure_routes.tsv` beside `step2_predictions.json` (no option names it), so the
+        rule declares it there, under the name the package uses, and the rule script refuses a rule that says otherwise."""
+        import run_structure_prediction
+
+        from funsuite_bgc_np.structure_routing import ROUTES_TSV_NAME
+
+        _smk, block = self.rules["step2_structure_prediction"]
+        declared = dict(re.findall(r'^\s+(\w+)="(results/\{sample\}/structures/[^"]+)"', block, re.MULTILINE))
+        self.assertEqual(
+            declared,
+            {
+                "predictions_json": "results/{sample}/structures/step2_predictions.json",
+                "predictions_tsv": "results/{sample}/structures/stachelhaus_nn_predictions.tsv",
+                "routes_tsv": f"results/{{sample}}/structures/{ROUTES_TSV_NAME}",
+            },
+        )
+        self.assertEqual(run_structure_prediction.ROUTES_TSV_NAME, ROUTES_TSV_NAME)  # the adapters do not import the package
+
+        def smk(routes_tsv: str) -> types.SimpleNamespace:
+            return types.SimpleNamespace(
+                input={"consolidated_json": "c.json"},
+                output={
+                    "predictions_json": "results/s/structures/step2_predictions.json",
+                    "predictions_tsv": "results/s/structures/t.tsv",
+                    "routes_tsv": routes_tsv,
+                },
+                log=[], params={}, threads=1, config={},
+            )
+
+        with mock.patch.object(run_structure_prediction.StrategyFactory, "get_structure_strategy") as get_strategy:
+            run_structure_prediction.main_snakemake(smk(f"results/s/structures/{ROUTES_TSV_NAME}"))
+            self.assertTrue(get_strategy.return_value.predict.called)
+            get_strategy.reset_mock()
+            with self.assertRaises(ValueError) as refused:
+                run_structure_prediction.main_snakemake(smk("results/s/elsewhere/structure_routes.tsv"))
+            self.assertIn("declare it there", str(refused.exception))
+            self.assertFalse(get_strategy.return_value.predict.called)  # refused before the run, not after it
+
+    def test_the_step2_strategies_pass_no_routing_option_and_do_not_speak_of_tiers(self):
+        """T235 (answer 8): the routing's two constants have no option, so the strategies forward nothing for them; the
+        docstrings say the route, not the Tier A of the retired gate."""
+        source = (REPO_ROOT / "workflow" / "scripts" / "strategies" / "structure_strategies.py").read_text(encoding="utf-8")
+        self.assertNotIn("Tier A", source)
+        for name in ("min_at_modules", "assembly_cap", "min-at-modules", "assembly-cap"):
+            self.assertNotIn(name, source)
+        self.assertNotIn("Tier A", (REPO_ROOT / "workflow" / "scripts" / "run_structure_prediction.py").read_text(encoding="utf-8"))
+
     def test_rules_named_in_task_are_present(self):
         for name in (
             "mibig_blast",
@@ -4036,7 +4084,8 @@ class TestTimeLimitsDefinedOnce(unittest.TestCase):
         # Steps 2-4: the strategy gets timeout_min in its config (None when unset).
         for module, key, inputs, outputs, factory in (
             (run_structure_prediction, "step2", {"consolidated_json": "c.json"},
-             {"predictions_json": "p.json", "predictions_tsv": "p.tsv"}, "get_structure_strategy"),
+             {"predictions_json": "p.json", "predictions_tsv": "p.tsv", "routes_tsv": "structure_routes.tsv"},
+             "get_structure_strategy"),
             (run_chemical_classification, "step3", {"structures": "p.json"},
              {"classification_json": "c.json", "classification_tsv": "c.tsv"}, "get_classification_strategy"),
             (run_bioactivity_prediction, "step4", {"structures": "p.json", "classification": "c.json"},

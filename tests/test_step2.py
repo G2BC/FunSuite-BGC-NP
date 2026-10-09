@@ -587,6 +587,51 @@ class TestFullSampleProcessing:
         assert "Ile" in tsv_lines[2]
         assert "MASPR" not in tsv_file.read_text(encoding="utf-8")
 
+    def test_process_sample_writes_the_structure_routes_beside_the_report_and_only_there(
+        self,
+        tmp_path: Path,
+        mock_nrps_bgc: ConsolidatedBGC,
+        mock_terpene_bgc: ConsolidatedBGC,
+        mock_hybrid_bgc: ConsolidatedBGC,
+    ) -> None:
+        """T235: `structure_routes.tsv` is written with the other Step 2 outputs, beside `step2_predictions.json` (whatever
+        `--output-tsv` says about the other table), has one `locus` row per BGC and the route of the JSON, names itself in the
+        report's metadata, and is the same bytes when the run is repeated."""
+        sample_report = ConsolidatedSampleReport(
+            sample_id="GCA_T235.1", created_at="2026-10-09T00:00:00Z", bgcs=[mock_nrps_bgc, mock_terpene_bgc, mock_hybrid_bgc]
+        )
+        in_file = tmp_path / "fungi_bgc_consolidated.json"
+        in_file.write_text(sample_report.model_dump_json(), encoding="utf-8")
+        out_file = tmp_path / "structures" / "step2_predictions.json"
+        elsewhere = tmp_path / "elsewhere" / "table.tsv"
+
+        def run() -> Step2StructureReport:
+            with patch.object(StachelhausNnRunner, "predict", lambda self, bgc, domains, **kw: domains):
+                return Step2StructurePredictor().process_sample(
+                    input_path=in_file, output_path=out_file, output_tsv_path=elsewhere, skip_raichu=True, skip_bgc_map=True
+                )
+
+        report = run()
+        routes_tsv = out_file.parent / "structure_routes.tsv"
+        assert routes_tsv.is_file() and not (elsewhere.parent / "structure_routes.tsv").exists()
+        assert elsewhere.is_file()  # the other table went where it was told
+        assert report.metadata["routes_tsv"] == str(routes_tsv)
+        table = [line.split("\t") for line in routes_tsv.read_text(encoding="utf-8").splitlines()]
+        assert table[0][:5] == ["bgc_id", "scope", "locus_tag", "canonical_class", "structure_route"]
+        loci = {row[0]: row for row in table[1:] if row[1] == "locus"}
+        assert set(loci) == {p.bgc_id for p in report.predictions}
+        saved = json.loads(out_file.read_text(encoding="utf-8"))
+        assert {p["bgc_id"]: p["structure_route"] for p in saved["predictions"]} == {b: row[4] for b, row in loci.items()}
+        assert {row[4] for row in loci.values()} == {A_ASSEMBLE, B_CLASS, B_HOMOLOGY}
+        first = routes_tsv.read_bytes()
+        run()
+        assert routes_tsv.read_bytes() == first  # a rerun of the same report is the same file
+
+        # no report path, no table: the library call that writes nothing still writes nothing
+        with patch.object(StachelhausNnRunner, "predict", lambda self, bgc, domains, **kw: domains):
+            bare = Step2StructurePredictor().process_sample(input_path=in_file, skip_raichu=True, skip_bgc_map=True)
+        assert bare.metadata["routes_tsv"] is None
+
     def test_bgc_map_scores_the_whole_sample_in_one_driver_run(
         self,
         tmp_path: Path,

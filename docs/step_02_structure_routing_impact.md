@@ -422,3 +422,23 @@ The 40 `SKIP` loci still reach the BGC-level labels: 15 of them have a `funsuite
 **Base against branch.** The Step 4 JSON of the four samples is identical to the base once the new keys are deleted (`jq -S`, `created_at` and the run's directory normalised: 0 lines differ), and so are the first 17 columns of its TSV. The Step 3 JSON is identical except for **one old key**: on the 115 route-withheld records `metadata.npclassifier_error` (`no predicted SMILES`) is gone and the reason is `metadata.withheld.npclassifier` instead (a withheld value keeps its reason in `withheld` alone, the contract of T141 that `dataIngestion.test.mjs` checks on real output); the first 18 columns of its TSV are identical. A Step 2 report written before the route existed (the stored reports of the demo, `Rickiella_edulis` and `GCF_000585535.1`, 115 records) goes through Steps 3 and 4 with the three fields `null`, both TSV columns `N/A`, `route_counts` `{"not_recorded": N}`, no route reason and every other key and column identical to the base; its partial structures keep their T113 reasons.
 
 The first entry of `route_reasons`, which `structure_route_reason` copies, is a fact about the locus and not the reason for the route on 9 of the 116 BGCs (`integrity_not_assessed` 2, `class_vote_conflict` 6, `tool_disagreement` 1); card T240 asks which reason the record should carry.
+
+## 15. What T235 did to the 116 BGCs (the CLI summary, `structure_routes.tsv`, the web job)
+
+Run on 2026-10-09 on the same read-only copies (`consolidated/`, `antismash/` and `funbgcex/` of each sample): Step 2 (`funsuite structure --skip-bgc-map` in `funsuite-raichu`) with the base build (`602700c`, the T230 tip, `git archive`) and with the branch, and then the web job's own command (`pipeline_runner.step2_command` with `_step2_env`, the interpreter of a `FUNSUITE_RAICHU_ENV` whose `bin/python` runs the branch's code in `funsuite-raichu`) on the same inputs. BGC-MAP was skipped on the CLI runs and never launched by the web command (no sample but the demo has an `A_ASSEMBLE` BGC to score, and the demo's web command was given `--skip-bgc-map`).
+
+**The summary.** The four runs print the same routes as section 10, now in the interface's words:
+
+| Sample | Assembled | Partial | Homology analog | Class only | Needs review | Skipped | Carry a structure |
+| :-- | --: | --: | --: | --: | --: | --: | --: |
+| demo `NC_007199.1` | 1 | 3 | 0 | 4 | 1 | 0 | 1 of 9 |
+| demo `NC_007198.1` | 0 | 0 | 0 | 0 | 0 | 1 | 0 of 1 |
+| `Rickiella_edulis` | 0 | 6 | 13 | 14 | 3 | 3 | 0 of 39 |
+| `GCF_000585535.1` | 0 | 11 | 5 | 9 | 6 | 36 | 0 of 67 |
+| **All** | **1** | **20** | **18** | **27** | **10** | **40** | **1 of 116** |
+
+(The base prints "N routed to Tier A (assembled or partial), M bypassed" and the codes; the branch prints neither.)
+
+**The table.** `structures/structure_routes.tsv` has 215 rows: 116 `locus` rows, whose routes are the 1 / 20 / 18 / 27 / 10 / 40 of the JSON (6 with `mixed_locus` `true`, the 6 mixed loci of section 10), and 99 `core` rows (demo `NC_007199.1` 14, `Rickiella_edulis` 44, `GCF_000585535.1` 41, demo `NC_007198.1` none: its one BGC is `SKIP` with no core): `A_ASSEMBLE` 4, `A_PARTIAL` 21, `B_HOMOLOGY` 23, `B_CLASS` 27, `REVIEW` 17, `SKIP` 5, and 2 siderophore-enzyme components that no route belongs to (`N/A`). Of the 99 cores, 20 have no `contig_edge` (no antiSMASH region), 74 `false` and 5 `true`; 18 have no module count from either source. The file of the web command is byte-identical to the CLI's on all four samples (md5 `a61909cb...` for the demo).
+
+**Base against branch.** `step2_predictions.json` and `fungi_bgc_consolidated_with_structures.json` of the four samples are identical (`jq -S`, `created_at` and the run's directory normalised) except for one new line, `metadata.routes_tsv`; `stachelhaus_nn_predictions.tsv` is byte-identical; the one SVG pair of the demo (BGC_008) differs only by matplotlib's timestamp and random clip ids (168 lines, all of them `dc:date` and `clip-path` ids). Steps 3 and 4 were not rerun: their code is untouched. The web command's `step2_predictions.json` equals the CLI's except for what `--skip-bgc-map` and the sample's missing `antismash/` directory change (`bgc_map_skipped`, `bgc_map_method`, `antismash_dir`, the `antismash-dir` warning).

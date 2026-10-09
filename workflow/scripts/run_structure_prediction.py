@@ -22,10 +22,23 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(me
 logger = logging.getLogger("run_structure_prediction")
 
 
+#: The routes table `funsuite structure` writes beside the report it is given (T235; `structure_routing.ROUTES_TSV_NAME`, which
+#: the adapters do not import: a test keeps the two names equal). The rule declares it as an output.
+ROUTES_TSV_NAME = "structure_routes.tsv"
+
+
 def main_snakemake(smk: object) -> None:
     consolidated_json = Path(smk.input["consolidated_json"])
     output_json = Path(smk.output["predictions_json"])
     output_tsv = Path(smk.output["predictions_tsv"])
+    routes_tsv = Path(smk.output["routes_tsv"])
+    if routes_tsv != output_json.parent / ROUTES_TSV_NAME:
+        # `funsuite structure` has no option for it: it writes the table beside the report, so a rule that declares it
+        # elsewhere would end with a missing output only after the whole run.
+        raise ValueError(
+            f"The rule declares the routes table at {routes_tsv}, but `funsuite structure` writes {ROUTES_TSV_NAME} "
+            f"beside the report ({output_json.parent / ROUTES_TSV_NAME}); declare it there."
+        )
     log_file = Path(smk.log[0]) if hasattr(smk, "log") and smk.log else None
     params = getattr(smk, "params", {})
 

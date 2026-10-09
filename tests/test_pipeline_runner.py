@@ -29,20 +29,23 @@ OLD_MTIME = 1_600_000_000  # an earlier run, well before any job starts
 REAL_PREFLIGHT = pipeline_runner._preflight
 REAL_STREAM_COMMAND = pipeline_runner.JobPipelineReporter.stream_command
 
-#: A Step 2 report as `funsuite structure` writes it: three BGCs, two routed to Tier A (one
-#: NRPS whose three A domains are two Stachelhaus-NN tries and one antiSMASH call, one RiPP the
-#: hunter searched without a core peptide), one bypassed; RAIChU drew one structure, BGC-MAP
-#: scored it.
+#: A Step 2 report as `funsuite structure` writes it: three BGCs, one Assembled (an NRPS whose
+#: three A domains are two Stachelhaus-NN tries and one antiSMASH call), one Partial (a RiPP the
+#: hunter searched without a core peptide) and one Class only (a terpene); RAIChU drew one
+#: structure, BGC-MAP scored it.
+STEP2_ROUTE_COUNTS = {"A_ASSEMBLE": 1, "A_PARTIAL": 1, "B_HOMOLOGY": 0, "B_CLASS": 1, "REVIEW": 0, "SKIP": 0}
 STEP2_REPORT = {
     "sample_id": SAMPLE,
     "created_at": "2026-09-28T00:00:00+00:00",
     "total_bgcs": 3,
     "tier_a_eligible_count": 2,
     "tier_a_bypassed_count": 1,
+    "route_counts": STEP2_ROUTE_COUNTS,
     "predictions": [
         {
             "bgc_id": "BGC_1",
             "consensus_class": "NRPS",
+            "structure_route": "A_ASSEMBLE",
             "status": "Eligible - Processed",
             "a_domains": [
                 {"domain_id": "A1", "locus_tag": "g1", "tool": "Stachelhaus-NN", "predicted_substrate": "Val"},
@@ -55,8 +58,20 @@ STEP2_REPORT = {
             "bgc_map_match_score": 0.42,
             "metadata": {"engine": "ensemble"},
         },
-        {"bgc_id": "BGC_2", "consensus_class": "RiPP", "status": "Eligible - RiPP", "metadata": {"engine": "ripp_hunter"}},
-        {"bgc_id": "BGC_3", "consensus_class": "terpene", "tractability_tier": "Bypassed", "status": "Bypassed"},
+        {
+            "bgc_id": "BGC_2",
+            "consensus_class": "RiPP",
+            "structure_route": "A_PARTIAL",
+            "status": "Eligible - RiPP",
+            "metadata": {"engine": "ripp_hunter"},
+        },
+        {
+            "bgc_id": "BGC_3",
+            "consensus_class": "terpene",
+            "structure_route": "B_CLASS",
+            "tractability_tier": "Bypassed",
+            "status": "Bypassed",
+        },
     ],
     "metadata": {"bgc_map_scored": 1, "bgc_map_skipped": False, "bgc_map_warnings": []},
 }
@@ -88,7 +103,12 @@ def _fake_raichu_env(root: Path, *, exit_code: int = 0, hang_pid_file: Path | No
     elif exit_code:
         run = 'echo "Traceback (most recent call last):"\necho "RuntimeError: boom"\nexit ' + str(exit_code)
     else:
-        run = 'mkdir -p "$(dirname "$out")"\ncat > "$out" <<\'JSON\'\n' + json.dumps(STEP2_REPORT) + "\nJSON"
+        run = (
+            'mkdir -p "$(dirname "$out")"\ncat > "$out" <<\'JSON\'\n'
+            + json.dumps(STEP2_REPORT)
+            + "\nJSON\n"
+            + 'printf "bgc_id\\tscope\\n" > "$(dirname "$out")/structure_routes.tsv"'  # beside the report, as the CLI writes it
+        )
     script = prefix / "bin" / "python"
     script.write_text(
         "#!/bin/sh\n"
@@ -101,7 +121,7 @@ def _fake_raichu_env(root: Path, *, exit_code: int = 0, hang_pid_file: Path | No
         f'env > "{prefix}/env.txt"\n'
         'out=""\n'
         'while [ $# -gt 0 ]; do\n  [ "$1" = "--output" ] && out="$2"\n  shift\ndone\n'
-        'echo "stand-in structure: evaluating the Tractability Gate"\n'
+        'echo "stand-in structure: routing the core enzymes"\n'
         f"{run}\n"
         'echo "stand-in structure: report written"\n',
         encoding="utf-8",
@@ -375,7 +395,14 @@ def test_a_genome_with_no_bgc_runs_the_real_steps_3_and_4_and_completes_the_job(
     Step 3 report, write their empty reports and the job still completes, as before."""
     run, results = worker
     sample_dir = results / SAMPLE
-    empty_step2 = {**STEP2_REPORT, "total_bgcs": 0, "tier_a_eligible_count": 0, "tier_a_bypassed_count": 0, "predictions": []}
+    empty_step2 = {
+        **STEP2_REPORT,
+        "total_bgcs": 0,
+        "tier_a_eligible_count": 0,
+        "tier_a_bypassed_count": 0,
+        "route_counts": dict.fromkeys(STEP2_ROUTE_COUNTS, 0),
+        "predictions": [],
+    }
 
     def consolidate(sample_dir, **kwargs):
         (Path(sample_dir) / CONSOLIDATED).write_text(json.dumps({"sample_id": SAMPLE, "bgcs": [], "metadata": {}}))
@@ -850,12 +877,18 @@ def test_step2_runs_funsuite_structure_with_the_raichu_env_interpreter(step2_job
         "Pre-flight verification (Step 2/4): stachelhaus_nn, raichu, bgc_mac_map" in line and str(python) in line
         for line in job.logs
     )
-    assert any(line.endswith("[Step 2] stand-in structure: evaluating the Tractability Gate") for line in job.logs)
+    assert any(line.endswith("[Step 2] stand-in structure: routing the core enzymes") for line in job.logs)
     assert any(line.endswith("[Step 2] stand-in structure: report written") for line in job.logs)
     # Every card is counted from the report the subprocess wrote.
     report_json = sample_dir / "structures" / "step2_predictions.json"
     assert _cards(job) == {
-        "tractability": ("completed", "2 of 3 BGC(s) routed to Tier A, 1 bypassed", str(report_json)),
+        # The routing card says the routes in plain words (decision D3) and names the routes table, which the command passes no path
+        # for: `funsuite structure` writes it beside the report.
+        "tractability": (
+            "completed",
+            "3 BGC(s) routed: 1 Assembled, 1 Partial, 1 Class only; 1 of 3 carry a structure",
+            str(sample_dir / "structures" / "structure_routes.tsv"),
+        ),
         "stachelhaus_nn": (
             "completed",
             (
@@ -868,7 +901,7 @@ def test_step2_runs_funsuite_structure_with_the_raichu_env_interpreter(step2_job
         "ripp": ("completed", "0 of 1 RiPP BGC(s) searched gave a core peptide hypothesis", str(report_json)),
         "raichu": (
             "completed",
-            "1 SMILES and 1 product SVG(s) for 2 Tier A BGC(s)",
+            "1 SMILES and 1 product SVG(s) for 1 Assembled BGC(s)",
             str(sample_dir / "structures" / "raichu"),
         ),
         "bgcmap": ("completed", "1 of 1 structure(s) scored", str(report_json)),
@@ -956,7 +989,47 @@ def test_step2_cards_say_what_did_not_run():
     cards = _cards(jm.get_job("j"))
     assert cards["stachelhaus_nn"][:2] == ("bypassed", "No A domain kept in the report")
     assert cards["ripp"][0] == "bypassed" and cards["bgcmap"][:2] == ("bypassed", "No RAIChU SMILES to score")
-    assert cards["raichu"][:2] == ("completed", "0 SMILES and 0 product SVG(s) for 0 Tier A BGC(s)")
+    assert cards["raichu"][:2] == ("completed", "0 SMILES and 0 product SVG(s) for 0 BGC(s) (no route recorded)")
+
+
+def test_the_routing_card_says_the_routes_in_plain_words_and_names_the_routes_table(tmp_path):
+    """T235 (decision D3): the first Step 2 card says Assembled / Partial / ... and how many records carry a structure, never
+    "Tier A" or a route code; its artifact is `structure_routes.tsv` once the run wrote it, else the report."""
+    jm = JobManager()
+    jm.create_job(job_id="j", sample_name=SAMPLE, input_path="in", output_dir="out")
+    routes = ["A_ASSEMBLE", "A_PARTIAL", "A_PARTIAL", "B_HOMOLOGY", "B_CLASS", "REVIEW", "SKIP", "SKIP"]
+    counts = {route: routes.count(route) for route in ("A_ASSEMBLE", "A_PARTIAL", "B_HOMOLOGY", "B_CLASS", "REVIEW", "SKIP")}
+    predictions = [
+        {"bgc_id": f"B{i}", "consensus_class": "x", "status": "x", "structure_route": route,
+         **({"predicted_structure_smiles": "NCC(=O)O"} if route == "A_ASSEMBLE" else {})}
+        for i, route in enumerate(routes)
+    ]
+    report = pipeline_runner.Step2StructureReport.model_validate(
+        {
+            "sample_id": SAMPLE, "created_at": "2026-10-09T00:00:00+00:00", "total_bgcs": len(routes),
+            "tier_a_eligible_count": 3, "tier_a_bypassed_count": 5, "route_counts": counts, "predictions": predictions,
+            "metadata": {"bgc_map_skipped": True, "bgc_map_warnings": []},
+        }
+    )
+    report_json, routes_tsv = tmp_path / "step2_predictions.json", tmp_path / "structure_routes.tsv"
+    pipeline_runner._report_step2_status(jm, "j", report, report_json, Path("t.tsv"), Path("svg"), routes_tsv)
+    status, snippet, artifact = _cards(jm.get_job("j"))["tractability"]
+    assert status == "completed"
+    assert snippet == (
+        "8 BGC(s) routed: 1 Assembled, 2 Partial, 1 Homology analog, 1 Class only, 1 Needs review, 2 Skipped; "
+        "1 of 8 carry a structure"
+    )
+    assert "Tier" not in snippet and "bypassed" not in snippet and "A_" not in snippet
+    assert artifact == str(report_json)  # the table was not written (a stand-in run): the card names the report
+    routes_tsv.write_text("bgc_id\n", encoding="utf-8")
+    pipeline_runner._report_step2_status(jm, "j", report, report_json, Path("t.tsv"), Path("svg"), routes_tsv)
+    assert _cards(jm.get_job("j"))["tractability"][2] == str(routes_tsv)
+    # the card keeps its id (the runner and the progress page key on it) and says what it is
+    from funsuite_bgc_np.server.job_manager import ALL_PIPELINE_TOOLS
+
+    card = next(t for t in ALL_PIPELINE_TOOLS if t["id"] == "tractability")
+    assert card["name"] == "Structure routing (FunSuite rule)"
+    assert pipeline_runner.STEP2_ROUTES_TSV == Path("structures") / "structure_routes.tsv"
 
 
 def test_step2_cards_name_the_partial_structures_and_do_not_count_them_as_scored_or_failed():
@@ -1044,7 +1117,7 @@ def test_step2_cards_count_the_recorded_failures():
     )
     assert _cards(jm.get_job("j"))["raichu"][:2] == (
         "failed",
-        "0 SMILES and 0 product SVG(s) for 1 Tier A BGC(s); RAIChU failed on 1 BGC(s)",
+        "0 SMILES and 0 product SVG(s) for 1 BGC(s) (no route recorded); RAIChU failed on 1 BGC(s)",
     )
 
 
@@ -1814,6 +1887,33 @@ def test_step2_options_are_the_ones_the_command_passes(tmp_path):
     command = pipeline_runner.step2_command(Path("python"), tmp_path / "c.json", tmp_path, tmp_path, 3)
     assert command[command.index("--engine") + 1] == step2["engine"] == "ensemble"
     assert [flag for flag in command if flag.startswith("--skip-")] == [f"--skip-{name}" for name in step2["skipped"]] == []
+
+
+def test_the_routing_constants_are_recorded_from_the_table_and_have_no_option(monkeypatch):
+    """T235 (answer 8, decision 21): `min_at_modules` and `assembly_cap` are constants of TOOL_DEFAULTS that a web job runs and
+    records as `step2.routing`, copied from the table (never retyped) and equal to what the Step 2 report says it routed with."""
+    from funsuite_bgc_np.defaults import FIXED_SECTIONS, TOOL_DEFAULTS
+    from funsuite_bgc_np.structure_routing import RoutingParameters
+
+    recorded = _parameters()["step2"]["routing"]
+    assert recorded == TOOL_DEFAULTS["structure_routing"] and set(recorded) == {"min_at_modules", "assembly_cap"}
+    assert recorded is not TOOL_DEFAULTS["structure_routing"]  # a copy: editing the record never edits the table
+    recorded["assembly_cap"] += 1
+    assert _parameters()["step2"]["routing"] == TOOL_DEFAULTS["structure_routing"]
+    # never retyped: change the table and the record follows it (a key added there appears here, as for every tool's section)
+    monkeypatch.setitem(TOOL_DEFAULTS["structure_routing"], "assembly_cap", 5)
+    monkeypatch.setitem(TOOL_DEFAULTS["structure_routing"], "a_future_constant", 1)
+    assert _parameters()["step2"]["routing"] == {"min_at_modules": 2, "assembly_cap": 5, "a_future_constant": 1}
+    monkeypatch.undo()
+    # the same two numbers the Step 2 report records as `routing` (RoutingProvenance) and the router reads
+    parameters = RoutingParameters.from_defaults()
+    assert (parameters.min_at_modules, parameters.assembly_cap) == tuple(TOOL_DEFAULTS["structure_routing"].values())
+    # a constant of the code: no `funsuite` flag of any command sets it, and the web command passes none
+    assert "structure_routing" in FIXED_SECTIONS
+    for name, command in _cli_commands().items():
+        assert not {"min_at_modules", "assembly_cap"} & {action.dest for action in command._actions}, name
+    argv = pipeline_runner.step2_command(Path("python"), Path("c.json"), Path("out"), Path("logs"), 1)
+    assert not any("modules" in arg or "cap" in arg for arg in argv)
 
 
 def test_the_cpus_and_the_esm_limit_are_what_the_steps_use(monkeypatch):
