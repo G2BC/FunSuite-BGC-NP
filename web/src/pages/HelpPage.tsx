@@ -143,7 +143,7 @@ export const HelpPage: React.FC = () => {
           </p>
           <ul className="list-disc pl-5 space-y-1.5 text-slate-600 dark:text-slate-400">
             <li>
-              <strong className="text-slate-900 dark:text-slate-200">Tier A Structure Prediction:</strong> Collinear NRPS, Type I PKS, and RiPP precursor smORFs route through antiSMASH specificities, the Stachelhaus-NN code matcher (a FunSuite heuristic), the upstream MASPR server (maspr engine) and RAIChU to produce 2D SMILES and publication SVG diagrams.
+              <strong className="text-slate-900 dark:text-slate-200">Tier A Structure Prediction:</strong> A collinear NRPS (route A_ASSEMBLE) goes through antiSMASH specificities, the Stachelhaus-NN code matcher (a FunSuite heuristic), the upstream MASPR server (maspr engine) and RAIChU to produce a 2D SMILES and a publication SVG diagram. NRPS-like enzymes and fungal RiPP precursors are Tier A by the alias but partial: building blocks and core-peptide candidates only, no SMILES. Polyketide synthases, terpene synthases and the other routes get no structure.
             </li>
             <li>
               <strong className="text-slate-900 dark:text-slate-200">BGC-MAP Matching:</strong> Evaluates the cross-modal attention probability <code className="text-emerald-700 dark:text-emerald-400 font-mono font-semibold">P(SMILES | BGC)</code> between candidate structures and BGC protein sequences. A structure with a wildcard atom (an unassigned module) is shown as a partial fragment and is not scored, classified or sent to any service.
@@ -206,7 +206,7 @@ export const HelpPage: React.FC = () => {
       term: 'Tractability Tier A',
       badge: 'Collinear / Precursor',
       badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-800',
-      description: 'Biosynthetic pathways where the sequence of catalytic domains (NRPS, modular Type I PKS) or precursor smORF codons (RiPPs) directly dictates the chemical scaffold, making deterministic SMILES synthesis tractable.',
+      description: 'Derived from the structure route: a collinear NRPS, whose domain order dictates the chemical scaffold so that a SMILES can be assembled (assembled), and the partial routes, NRPS-like enzymes and fungal RiPP precursors, which report building blocks only and no SMILES.',
     },
     {
       term: 'Tractability Tier B & C',

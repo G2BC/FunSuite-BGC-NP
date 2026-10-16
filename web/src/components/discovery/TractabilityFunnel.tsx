@@ -50,7 +50,7 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
       id: 'tier_a',
       name: 'Tier A Tractable',
       count: tierACount,
-      desc: 'Collinear NRPS/PKS & RiPPs',
+      desc: 'Collinear NRPS, NRPS-like & RiPP precursors',
       color: 'from-cyan-500 to-teal-500',
       textColor: 'text-teal-700 dark:text-teal-400',
       bgLight: 'bg-teal-50 dark:bg-teal-950/40',

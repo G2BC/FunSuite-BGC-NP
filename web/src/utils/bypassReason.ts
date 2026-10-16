@@ -1,21 +1,24 @@
 import type { IterativePksEvidence, TierAStructurePrediction } from '../types/bgc';
 
 /**
- * Why Step 2 left a cluster without a structure (T188). A BGC whose class has no collinear assembly
- * line is recorded by `TractabilityGate` (`step2_structure_predictor.py`) as `tractability_tier:
- * "Bypassed"`, with the `status` `Bypassed - Non-tractable assembly line`, empty `a_domains` and
- * monomers, the `consensus_class` it was routed by and `metadata.reason`. That is all the producer
- * records, so the note is worded from it (T125: never from what the page could guess):
+ * Why Step 2 left a cluster without a structure (T188). A BGC whose route runs no structure engine is recorded
+ * by `step2_structure_predictor.py` as `tractability_tier: "Bypassed"` (since T233 the derived alias of its
+ * `structure_route`; before it, the Tractability Gate's decision), with the `status` `Bypassed - Non-tractable
+ * assembly line`, empty `a_domains` and monomers, the `consensus_class` it was routed by and `metadata.reason`
+ * (the route's own words, or T204's sentence for an iterative PKS). That is all the producer records about
+ * the decision, so the note is worded from it (T125: never from what the page could guess):
  *
  * - the class and `metadata.reason`, as recorded, always;
  * - the reason the Step 2 guide (`docs/step_02_structure_prediction.md`, section 2.1) gives for the
  *   classes it explains, quoted word for word and labelled as the guide's, never as a finding about
  *   this cluster's enzymes: the page does not know which enzymes the cluster carries;
  * - nothing more for a class the guide does not explain (`Other`, `Isocyanide`, `Saccharide`);
- * - for a cluster the gate bypassed on a tool's raw class (T204: `metadata.iterative_pks_evidence`, which
+ * - for a cluster whose locus holds an iterative PKS core (T204: `metadata.iterative_pks_evidence`, which
  *   the consolidated class `PKS` cannot carry), the tools and strings that said so, as recorded, and the
  *   guide's sentence on iterative PKS: the record is what says the cluster was bypassed as one, never
  *   the page's own reading of a class string.
+ * - whether the record is route-driven (`structure_route` is recorded, T233): the first sentence then says that
+ *   Step 2 bypassed the cluster, where a record of an older report says the Tractability Gate did.
  *
  * `web/src/tests/frontendGuidelines.test.mjs` checks every quoted sentence against the guide.
  */
@@ -41,12 +44,11 @@ const ITERATIVE_PKS: DocumentedBypassReason = {
 };
 
 /**
- * The classes section 2.1 explains, under the key the gate itself compares:
- * `TractabilityGate.normalize_class` (upper case, runs of whitespace and underscores to one space).
- * HR-PKS and NR-PKS are keys the gate bypasses by class and the guide lists, but the consolidation's
- * ontology maps both to `PKS` (which the gate processes), so only a report written by other means carries
- * them as a class; a consolidated report's iterative PKS arrives as `metadata.iterative_pks_evidence`
- * (T204), which selects the same sentence. `Alkaloid` and `Terpene` are the canonical classes that arrive.
+ * The classes section 2.1 explains, under the key `TractabilityGate.normalize_class` compares (upper case, runs of
+ * whitespace and underscores to one space). HR-PKS and NR-PKS are keys the guide lists, but the consolidation's
+ * ontology maps both to `PKS`, so only a report written by other means carries them as a class; a consolidated
+ * report's iterative PKS arrives as `metadata.iterative_pks_evidence` (T204), which selects the same sentence.
+ * `Alkaloid` and `Terpene` are the canonical classes that arrive.
  */
 export const DOCUMENTED_BYPASS_REASONS: Readonly<Record<string, DocumentedBypassReason>> = {
   TERPENE: CYCLASES,
@@ -56,7 +58,7 @@ export const DOCUMENTED_BYPASS_REASONS: Readonly<Record<string, DocumentedBypass
   'NR-PKS': ITERATIVE_PKS,
 };
 
-/** The gate's own normalisation of a class (`TractabilityGate.normalize_class`). */
+/** The normalisation of a class that Step 2 uses (`TractabilityGate.normalize_class`). */
 export function normalizeGateClass(raw: string | null | undefined): string {
   if (!raw) return 'UNKNOWN';
   return raw.trim().toUpperCase().replace(/[\s_]+/g, ' ');
@@ -70,18 +72,20 @@ export interface BypassNote {
   /** The guide's reason for this class, or for the iterative PKS a tool named; null when the guide explains neither. */
   documented: DocumentedBypassReason | null;
   /**
-   * The tool predictions whose raw class named an iterative PKS, as the gate recorded them
-   * (`metadata.iterative_pks_evidence`, T204); empty for a cluster bypassed by its class and for a
-   * record written before T204.
+   * The tool predictions whose raw class named an iterative PKS to a routed core, as Step 2 recorded them
+   * (`metadata.iterative_pks_evidence`, T204, derived from the route evidence since T233); empty for any
+   * other cluster and for a record written before T204.
    */
   iterativePks: IterativePksEvidence[];
+  /** True when the record carries its structure route (T233): Step 2 bypassed the cluster by routing, not the old gate. */
+  routed: boolean;
 }
 
 const nonEmptyString = (value: unknown): string | null =>
   typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
 
 /**
- * The entries of `metadata.iterative_pks_evidence` that are what the gate writes (a tool, its original id,
+ * The entries of `metadata.iterative_pks_evidence` that are what Step 2 writes (a tool, its original id,
  * its raw class and the labels read from it), in the order recorded. An entry that is not one, or a value
  * that is not a list, is dropped: nothing is made up to fill the note.
  */
@@ -105,10 +109,11 @@ export function iterativePksEvidence(prediction?: TierAStructurePrediction | nul
 }
 
 /**
- * Is this prediction a Bypassed one? The one definition of "bypassed" on the page (T203): the tier
- * `TractabilityGate` records, never the status text, the class or an empty `a_domains`. A BGC with no
- * record at all is not bypassed (Step 2 records every bypassed cluster), and a Tier A record whose
- * lists are empty is not either.
+ * Is this prediction a Bypassed one? The one definition of "bypassed" on the page (T203): the tier Step 2
+ * records (since T233 the derived alias of the structure route), never the status text, the class or an
+ * empty `a_domains`. A BGC with no record at all is not bypassed (Step 2 records every bypassed cluster),
+ * and a Tier A record whose lists are empty is not either (an A_PARTIAL record is Tier A by the alias and
+ * holds building blocks, never a SMILES).
  */
 export function isBypassed(prediction?: TierAStructurePrediction | null): boolean {
   return !!prediction && prediction.tractability_tier === 'Bypassed';
@@ -132,5 +137,6 @@ export function bypassNote(prediction?: TierAStructurePrediction | null): Bypass
           ? (DOCUMENTED_BYPASS_REASONS[normalizeGateClass(consensusClass)] ?? null)
           : null,
     iterativePks,
+    routed: !!prediction.structure_route,
   };
 }

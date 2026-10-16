@@ -82,10 +82,11 @@ class RaichuStructureStrategy(StructurePredictionStrategy):
 class MasprStructureStrategy(StructurePredictionStrategy):
     """A-domain substrates from upstream MASPR, no RAIChU synthesis (T37, T190).
 
-    Runs ``funsuite structure --engine maspr``: every A domain of every Tier A BGC is answered by
-    upstream's predictor (``maspr_server.py``'s route function), called in-process by a batch
-    driver in the ``funsuite-maspr`` helper environment named by ``config["maspr_env"]`` /
-    ``$FUNSUITE_MASPR_ENV`` (no server, no port); AT domains keep their antiSMASH values.
+    Runs ``funsuite structure --engine maspr``: every A domain the structure route allows (the NRPS assembly
+    line that passed gates G1 to G6, the NRPS-like cores; T233) is answered by upstream's predictor
+    (``maspr_server.py``'s route function), called in-process by a batch driver in the ``funsuite-maspr``
+    helper environment named by ``config["maspr_env"]`` / ``$FUNSUITE_MASPR_ENV`` (no server, no port);
+    AT domains keep their antiSMASH values.
     ``config["maspr_k"]`` and ``config["maspr_flank"]`` are forwarded; the driver runs under
     ``timeouts.step2``. ``config["maspr_startup_timeout"]`` (the wait for the server that no
     longer exists) was removed in T190 and is refused.

@@ -31,6 +31,13 @@ export const RippPrecursorViewer: React.FC<RippPrecursorViewerProps> = ({ predic
   const hunterMethod = details.ripp_hunter_method
     ? String(details.ripp_hunter_method)
     : null;
+  // T233: a record whose hunter did not run (no region GenBank, `--skip-ripp`) says so; it is not "no motif supported a boundary".
+  const hunterDidNotRun = prediction.metadata?.ripp_hunter_method === 'not_computed';
+
+  // The record says whether a structure came out of the candidate; the card never claims a product that was not rendered.
+  const productNote = prediction.predicted_structure_smiles
+    ? 'The rendered product is the linear core peptide: no macrocyclisation is inferred.'
+    : 'No structure is assembled from the core peptide candidate: it is reported as a hypothesis only.';
 
   // Highlight core peptide within the full precursor sequence
   const coreIdx = fullPrecursor && corePeptide ? fullPrecursor.indexOf(corePeptide) : -1;
@@ -62,9 +69,10 @@ export const RippPrecursorViewer: React.FC<RippPrecursorViewerProps> = ({ predic
       <p className="text-caption text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]">
         Family and leader/core boundary come from FunSuite regular-expression rules over the
         cluster annotation, not from a published RiPP predictor, and are unbenchmarked
-        hypotheses{hunterMethod ? ` (${hunterMethod})` : ''}. The rendered product is the
-        linear core peptide: no macrocyclisation is inferred.
+        hypotheses{hunterMethod ? ` (${hunterMethod})` : ''}.
       </p>
+      {/* T233: Step 2 no longer assembles the candidate (decision D11); a report written before it holds the linear peptide RAIChU drew. */}
+      <p className="text-caption text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]">{productNote}</p>
 
       {/* Precursor Sequence Visualizer */}
       {fullPrecursor ? (
@@ -108,7 +116,9 @@ export const RippPrecursorViewer: React.FC<RippPrecursorViewerProps> = ({ predic
             <span className="text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]">
               {searchError
                 ? `The precursor search did not run: ${searchError}`
-                : 'No motif supported a leader/core boundary for this cluster.'}
+                : hunterDidNotRun
+                  ? 'The RiPP precursor hunter did not run for this cluster.'
+                  : 'No motif supported a leader/core boundary for this cluster.'}
             </span>
           )}
         </div>

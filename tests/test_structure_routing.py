@@ -1,4 +1,4 @@
-"""T228: Step 2 structure routing, in shadow: classes, gates G1 to G6, the roll-up, and the record beside the old gate.
+"""T228/T233: Step 2 structure routing: classes, gates G1 to G6, the roll-up, and the record the route decides (T233).
 
 ``structure_routing.py`` is pure, so most of this is table tests and properties on ``route_locus``. The real cases are
 trimmed excerpts of the host's own reports (``tests/fixtures/routing/routing_cases.json``, README there): the cores are
@@ -36,7 +36,9 @@ from funsuite_bgc_np.consolidation.models import (
     ToolEvidence,
 )
 from funsuite_bgc_np.defaults import TOOL_DEFAULTS
-from funsuite_bgc_np.step2_structure_predictor import Step2StructurePredictor
+from funsuite_bgc_np.step2_structure_predictor import STACHELHAUS_NN_TOOL, Step2StructurePredictor
+
+from routing_testkit import with_evidence
 
 pytestmark = pytest.mark.heuristic  # the route is FunSuite's reading of the tools' records: funsuite-heuristic:structure-routing
 
@@ -843,16 +845,18 @@ class TestProperties:
                                     assert got == REVIEW
         assert total == 5 * 5 * 3 * 4 * 3 * 3 * 2
 
-    def test_routing_never_changes_bgc_type_boundaries_or_consensus_class(self) -> None:
+    def test_routing_never_changes_bgc_type_boundaries_or_consensus_class(self, monkeypatch: pytest.MonkeyPatch) -> None:
         for case in CASES:
             cores = [CoreEvidence.model_validate(c) for c in case["cores"]]
+            domains = [ADomainFeature.model_validate(d) for d in case["a_domains"]]
             bgc = ConsolidatedBGC(
                 consolidated_id=case["bgc"], scaffold="s", consensus_class=case["consensus_class"], consensus_tier="High",
                 max_start=11, max_end=99, mobilome=MobilomeContext(), cassis_boundaries=(12, 98),
             )
             before = bgc.model_dump(exclude={"structure_prediction"})
-            prediction = TierAStructurePrediction(bgc_id=case["bgc"], consensus_class=bgc.consensus_class, status="x", cores=cores)
-            Step2StructurePredictor()._record_route(bgc, prediction, None, "ensemble", None)
+            with_evidence(monkeypatch, cores)
+            with mock.patch.object(Step2StructurePredictor, "_specificity_domains", lambda self, *a, calls=domains, **k: calls):
+                prediction = Step2StructurePredictor().predict_bgc(bgc, skip_raichu=True, skip_bgc_map=True)
             assert bgc.model_dump(exclude={"structure_prediction"}) == before, case["case"]
             assert prediction.consensus_class == case["consensus_class"] and prediction.structure_route is not None
 
@@ -907,9 +911,7 @@ def _predict(sample: str, prefix: str, **kwargs: Any) -> TierAStructurePredictio
         fixture_bgc(sample, prefix),
         antismash_dir=FIXTURES / sample / "antismash",
         routing_sources=RoutingEvidenceSources(FIXTURES / sample / "antismash", FIXTURES / sample / "funbgcex"),
-        skip_raichu=True,
-        skip_bgc_map=True,
-        **kwargs,
+        **({"skip_raichu": True, "skip_bgc_map": True} | kwargs),
     )
 
 
@@ -923,89 +925,105 @@ def without_route(record: TierAStructurePrediction) -> dict[str, Any]:
     return data
 
 
-class TestTheRecordBesideTheOldGate:
+class TestTheRecordFollowsTheRoute:
+    """T233: the route decides the engines; ``tractability_tier`` is its derived alias; the cores and the route are what T228 recorded."""
+
     @pytest.mark.parametrize(
         ("sample", "prefix", "route", "mixed", "tier"),
         [
             ("NC_007199.1", "BGC_001", B_CLASS, False, "Bypassed"),
-            ("NC_007199.1", "BGC_007", B_CLASS, True, "Tier A"),
+            ("NC_007199.1", "BGC_007", B_CLASS, True, "Bypassed"),  # two assembled NRPS cores in a class-only locus: no engine
             ("NC_007199.1", "BGC_008", A_ASSEMBLE, False, "Tier A"),
             ("NC_007199.1", "BGC_009", B_CLASS, True, "Bypassed"),
-            ("GCF_000585535.1", "BGC_028", B_CLASS, True, "Tier A"),
-            ("GCF_000585535.1", "BGC_052", B_HOMOLOGY, False, "Tier A"),
+            ("GCF_000585535.1", "BGC_028", B_CLASS, True, "Bypassed"),
+            ("GCF_000585535.1", "BGC_052", B_HOMOLOGY, False, "Bypassed"),  # was Tier A under the gate
             ("Rickiella_edulis", "BGC_008", SKIP, False, "Bypassed"),
-            ("Rickiella_edulis", "BGC_027", B_HOMOLOGY, False, "Tier A"),
+            ("Rickiella_edulis", "BGC_027", B_HOMOLOGY, False, "Bypassed"),  # was Tier A under the gate
         ],
     )
-    def test_the_route_is_recorded_from_the_real_evidence_and_the_old_gate_decides_as_before(
+    def test_the_route_is_recorded_from_the_real_evidence_and_the_alias_follows_it(
         self, sample: str, prefix: str, route: str, mixed: bool, tier: str
     ) -> None:
         record = predict(sample, prefix)
         assert (record.structure_route, record.mixed_locus, record.tractability_tier) == (route, mixed, tier)
+        assert record.tractability_tier == routing.tractability_tier_for(record.structure_route)
         assert record.route_method == routing.ROUTE_METHOD and record.tailoring_modelled is False
         assert record.route_reasons and all(core.route_method == routing.ROUTE_METHOD for core in record.cores or [])
+        assert record.status == (
+            "Eligible - Processed" if tier == "Tier A" else "Bypassed - Non-tractable assembly line"
+        )  # the spelling of the old statuses is kept
 
-    def test_the_route_changes_nothing_the_old_gate_wrote(self) -> None:
-        """`predict_bgc` is `_predict_bgc_gated` plus the route fields: remove them and the two records are equal."""
-        for sample, prefix in (("NC_007199.1", "BGC_008"), ("NC_007199.1", "BGC_009"), ("Rickiella_edulis", "BGC_027")):
-            predictor = Step2StructurePredictor()
-            from funsuite_bgc_np.routing_evidence import RoutingEvidenceSources
+    @pytest.mark.parametrize(("sample", "prefix"), [("NC_007199.1", "BGC_007"), ("NC_007199.1", "BGC_009"), ("Rickiella_edulis", "BGC_027")])
+    def test_a_record_that_no_engine_ran_for_holds_nothing_an_engine_writes(self, sample: str, prefix: str) -> None:
+        """B_CLASS (mixed with two assembled NRPS cores), B_CLASS and B_HOMOLOGY: no domain, monomer, SMILES, SVG or score,
+        and the evidence the route read is kept."""
+        record = predict(sample, prefix)
+        assert record.tractability_tier == "Bypassed" and record.structure_route != A_ASSEMBLE
+        assert record.a_domains == [] and record.predicted_monomer_sequence == [] and record.predicted_structure_smiles is None
+        assert record.raichu_details == {} and record.raichu_product_svg is None and record.raichu_pathway_svg is None
+        assert record.method is None and record.structure_completeness is None and record.bgc_map_match_score is None
+        assert record.structure_source == "none" and record.cores
+        assert "reason" in record.metadata and "tools_executed" not in record.metadata
 
-            kwargs: dict[str, Any] = dict(
-                antismash_dir=FIXTURES / sample / "antismash",
-                routing_sources=RoutingEvidenceSources(FIXTURES / sample / "antismash", FIXTURES / sample / "funbgcex"),
-                skip_raichu=True,
-                skip_bgc_map=True,
-            )
-            with with_calls(*A_DOMAIN_GENES.get(prefix, ())):
-                old = predictor._predict_bgc_gated(fixture_bgc(sample, prefix), **kwargs)
-                new = Step2StructurePredictor().predict_bgc(fixture_bgc(sample, prefix), **kwargs)
-            assert old.structure_route is None and old.route_reasons == [] and old.mixed_locus is None
-            assert new.structure_route is not None
-            assert without_route(new) == without_route(old), (sample, prefix)
-
-    def test_the_g5_calls_of_a_bypassed_record_are_computed_without_being_recorded(self) -> None:
-        """A record the old gate bypassed holds no A domain, so gate G5 fetches the calls: it records none."""
-        bgc = fixture_bgc("NC_007199.1", "BGC_008").model_copy(update={"consensus_class": "Terpene"})
-        record = predict("NC_007199.1", "BGC_008")  # the Tier A record
+    def test_a_mixed_locus_runs_no_engine_on_its_assembled_cores(self) -> None:
+        """Decision item 5: demo BGC_007 has two A_ASSEMBLE NRPS cores and a terpene synthase (locus B_CLASS): the A-domain
+        calls gate G5 needed are computed in process and are not recorded, and RAIChU is never asked."""
         asked: list[str] = []
-        with mock.patch.object(
-            Step2StructurePredictor,
-            "_specificity_domains",
-            lambda self, bgc_, mf, engine, data, **kw: asked.append(engine) or a_domains_for(*A_DOMAIN_GENES["BGC_008"]),
-        ):
-            bypassed = Step2StructurePredictor().predict_bgc(
-                bgc,
-                antismash_dir=FIXTURES / "NC_007199.1" / "antismash",
-                skip_raichu=True,
-                skip_bgc_map=True,
-            )
-        assert bypassed.tractability_tier == "Bypassed" and bypassed.a_domains == []  # nothing recorded for the old gate's bypass
-        assert bypassed.structure_route == record.structure_route == A_ASSEMBLE and asked == ["ensemble"]
 
-    def test_an_unclassified_label_is_review_with_a_warning_on_the_record_and_the_report(self) -> None:
-        bgc = fixture_bgc("NC_007199.1", "BGC_009")
+        def calls(self: Any, bgc_: Any, mf: Any, engine: str, data: Any, **kw: Any) -> list[ADomainFeature]:
+            asked.append(engine)
+            return a_domains_for(*A_DOMAIN_GENES["BGC_007"])
+
+        with mock.patch.object(Step2StructurePredictor, "_specificity_domains", calls), mock.patch(
+            "funsuite_bgc_np.step2_structure_predictor.RaichuRunner.predict_structure",
+            side_effect=AssertionError("RAIChU must not run for a mixed locus"),
+        ):
+            record = _predict("NC_007199.1", "BGC_007", skip_raichu=False)
+        assert record.structure_route == B_CLASS and record.mixed_locus
+        assert [c.structure_route for c in record.cores or [] if c.canonical_class == "NRPS_MODULAR"] == [A_ASSEMBLE, A_ASSEMBLE]
+        assert asked == ["ensemble"]  # G5 read them ...
+        assert record.a_domains == [] and record.predicted_structure_smiles is None  # ... and nothing was recorded or drawn
+
+    def test_an_assembled_locus_keeps_every_field_the_gate_wrote(self) -> None:
+        """Demo BGC_008, the one A_ASSEMBLE: the A-domain calls, the monomers and the engines are those of the old Tier A record."""
+        record = predict("NC_007199.1", "BGC_008")
+        assert record.structure_route == A_ASSEMBLE and record.tractability_tier == "Tier A"
+        assert [d.locus_tag for d in record.a_domains] == ["AFUA_6G12050"] * 2 + ["AFUA_6G12080"] * 2
+        assert record.predicted_monomer_sequence == ["Leu"] * 4
+        assert record.metadata["tools_executed"] == [STACHELHAUS_NN_TOOL]  # skip_raichu: RAIChU is not listed
+        assert record.structure_source == "none"  # nothing was assembled with --skip-raichu
+
+    def test_the_route_is_independent_of_the_requested_engine_for_the_cheap_predictors(self) -> None:
+        records = {
+            engine: predict("NC_007199.1", "BGC_008", engine=engine) for engine in ("ensemble", "antismash", "raichu")
+        }
+        assert {r.structure_route for r in records.values()} == {A_ASSEMBLE}
+        assert all(r.cores == records["ensemble"].cores and r.route_reasons == records["ensemble"].route_reasons for r in records.values())
+
+    def test_an_unclassified_label_is_review_with_a_warning_on_the_record_and_the_report(self, monkeypatch: pytest.MonkeyPatch) -> None:
         cores = [CoreEvidence.model_validate(json.loads(c.model_dump_json())) for c in predict("NC_007199.1", "BGC_009").cores or []]
         cores[0].source_labels.append(CoreSourceLabel(tool=AS, label="a-rule-of-antismash-9", original_id="r"))
-        prediction = TierAStructurePrediction(bgc_id="b", consensus_class="PKS", status="x", cores=cores)
+        with_evidence(monkeypatch, cores)
         predictor = Step2StructurePredictor()
-        predictor._record_route(bgc, prediction, None, "ensemble", None)
-        assert prediction.structure_route == REVIEW
-        (warning,) = prediction.metadata["step2_warnings"]
+        record = predictor.predict_bgc(fixture_bgc("NC_007199.1", "BGC_009"), skip_raichu=True, skip_bgc_map=True)
+        assert record.structure_route == REVIEW and record.tractability_tier == "Bypassed"
+        (warning,) = record.metadata["step2_warnings"]
         assert warning["stage"] == "routing-mapping" and "a-rule-of-antismash-9" in warning["message"]
         assert predictor.step2_warnings == [warning]
 
-    def test_a_failure_of_the_route_is_recorded_and_never_stops_the_old_gate(self) -> None:
+    def test_a_failure_of_the_route_is_recorded_and_no_engine_runs_for_it(self, monkeypatch: pytest.MonkeyPatch) -> None:
         import funsuite_bgc_np.step2_structure_predictor as step2
 
         predictor = Step2StructurePredictor()
         bgc = fixture_bgc("NC_007199.1", "BGC_008")
-        prediction = TierAStructurePrediction(bgc_id="b", consensus_class="NRPS", status="x", cores=[nrps("N1")])
+        with_evidence(monkeypatch, [nrps("N1")])
         with mock.patch.object(step2, "route_locus", side_effect=ValueError("the table is gone")):
-            predictor._record_route(bgc, prediction, None, "ensemble", None)
-        (warning,) = prediction.metadata["step2_warnings"]
-        assert warning["stage"] == "routing" and "the table is gone" in warning["message"]
-        assert prediction.structure_route is None  # empty, not a wrong value
+            record = predictor.predict_bgc(bgc, skip_bgc_map=True)
+        (warning,) = record.metadata["step2_warnings"]
+        assert warning["stage"] == "routing" and "the table is gone" in warning["message"] and "no engine ran" in warning["message"]
+        assert record.structure_route is None  # empty, not a wrong value
+        assert record.tractability_tier == "Bypassed" and record.a_domains == [] and record.predicted_structure_smiles is None
+        assert record.metadata["reason"] == step2.TractabilityGate.REASON_ROUTE_FAILED
         assert predictor.step2_warnings == [warning]
 
     def test_the_report_counts_the_routes_and_names_the_table_and_the_parameters(self, tmp_path: Path) -> None:

@@ -347,3 +347,16 @@ Legend. **Today**: `A` = Tier A (collinear, run), `A (RiPP)` = the RiPP branch, 
 | 066 | Byp | aS - · FB - · fB - · SMIPS trans-AT, CF Other | none | **SKIP** | - | none |
 | 067 | Byp | aS - · FB - · fB - · SMIPS trans-AT, CF Other | none | **SKIP** | - | none |
 
+## 11. What T233 did to the 116 BGCs (the route drives the engines)
+
+Run on 2026-10-08 with `funsuite structure --skip-bgc-map` in `funsuite-raichu` against the T229 build, on the same read-only copies (card T233, Outcome).
+
+| Sample | Tier A before | Tier A after (the alias) | SMILES from a re-run of the T229 build | SMILES after | Stored SMILES (reports on disk) |
+| :-- | --: | --: | --: | --: | --: |
+| demo `NC_007199.1` (9) | 5 | 4 | 4 | 1 (BGC_008, a flagged fragment) | 5 |
+| demo `NC_007198.1` (1) | 0 | 0 | 0 | 0 | 0 |
+| `Rickiella_edulis` (39) | 9 | 6 | 7 | 0 | 15 |
+| `GCF_000585535.1` (67) | 21 | 11 | 11 | 0 | 13 |
+| **All (116)** | **35** | **21** | **22** | **1** | **33** |
+
+The 14 BGCs that left Tier A are those of section 3, none entered, and the routes are unchanged (1 / 20 / 18 / 27 / 10 / 40). Every key of every record that the route does not change (`cores`, `structure_route`, `route_reasons`, `mixed_locus`, `analog_hit`, `hint_smiles`, `consensus_class`) is byte-identical to the T229 build (`jq -S`), and so are the record, the TSV rows and the two SVGs of demo BGC_008. The A domains recorded fall from the domains of the whole BGC to those of the cores the route allows: 11 BGCs change their `a_domains` (demo BGC_007 3 to 0, `Rickiella_edulis` BGC_007, 027, 030 to 0, `GCF_000585535.1` BGC_017, 019, 028, 052 to 0, and 025, 039, 050 from 2 to 1: the A domain of a gene no routing tool named a core is no longer recorded).

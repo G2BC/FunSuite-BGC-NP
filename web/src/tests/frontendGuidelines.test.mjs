@@ -8648,8 +8648,8 @@ describe("The genomic track's canvas is as wide as its card, so a unit is a CSS 
 });
 
 describe('A Bypassed cluster says why it has no structure, from what Step 2 recorded and what the Step 2 guide says (T188)', () => {
-  // `TractabilityGate` records a cluster whose class has no collinear assembly line as tier "Bypassed", with the class and
-  // `metadata.reason`. The BGC page's Step 2 tab said "bypassed" and never why. The note is worded from those recorded values and
+  // Step 2 records a cluster whose route runs no structure engine as tier "Bypassed" (T233: the derived alias of its structure route;
+  // before it, the Tractability Gate's decision), with the class and `metadata.reason`. The BGC page's Step 2 tab said "bypassed" and never why. The note is worded from those recorded values and
   // from the Step 2 guide's section 2.1 (quoted word for word, labelled as the guide's), never from what the page could guess (T125).
   const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
   const repoRoot = path.resolve(webDir, '..');
@@ -8695,8 +8695,9 @@ describe('A Bypassed cluster says why it has no structure, from what Step 2 reco
       .filter(([name]) => name !== 'components/structure/ChemicalStructureViewer.tsx' && name !== 'components/common/BypassedNotice.tsx'),
   );
 
-  // What the quoted sentences rest on: section 2.1 of the guide has them word for word, the gate does not process their classes.
-  function groundsFindings(guide, producer) {
+  // What the quoted sentences rest on: section 2.1 of the guide has them word for word, and the classes they explain are routed to no engine.
+  const mappingSource = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'routing_mapping.py'), 'utf-8');
+  function groundsFindings(guide, producer, mapping = mappingSource) {
     const found = [];
     const section = guide.slice(guide.indexOf('### 2.1'), guide.indexOf('### 2.2')).replaceAll('**', '');
     if (!section) return ['docs/step_02_structure_prediction.md has no section 2.1 before 2.2'];
@@ -8704,20 +8705,24 @@ describe('A Bypassed cluster says why it has no structure, from what Step 2 reco
       if (!section.includes(reason.subject)) found.push(`section 2.1 has no "${reason.subject}"`);
       if (!section.includes(reason.quote)) found.push(`section 2.1 no longer says: ${reason.quote}`);
     }
-    const tierA = producer.match(/TIER_A_CLASSES: ClassVar\[set\[str\]\] = \{([^}]*)\}/)?.[1];
-    if (tierA === undefined) return [...found, 'TIER_A_CLASSES not found in step2_structure_predictor.py'];
-    const processed = [...tierA.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
-    for (const key of Object.keys(DOCUMENTED_BYPASS_REASONS)) {
-      if (processed.includes(key)) found.push(`${key} is a Tier A class of the gate: it is not bypassed, so the page must not explain a bypass for it`);
+    // The classes the guide explains (a terpene synthase, a tailoring/indole core, an HR-PKS, an NR-PKS) are routed to a route that runs no
+    // engine in the approved mapping: the page may explain a bypass for them (the gate's old Tier A class set is gone, T233).
+    for (const name of ['TERPENE_SYNTHASE', 'INDOLE_DMATS', 'PKS_HR', 'PKS_NR']) {
+      const row = mapping.match(new RegExp(`CanonicalClass\\('CC-\\d+', '${name}', (?:True|False), '([A-Z_]+)'`));
+      if (!row) found.push(`${name} not found in routing_mapping.py`);
+      else if (row[1].startsWith('A_')) found.push(`${name} is routed to an engine (${row[1]}): it is not bypassed, so the page must not explain a bypass for it`);
     }
-    // The Bypassed record's metadata comes from the gate (T204): the reason by class, or the reason, the rule and the evidence of a tool's raw class.
-    if (!/tractability_tier="Bypassed",\s*status=status,[\s\S]*?metadata=bypass_metadata,/.test(producer)) {
-      found.push('the gate no longer records a Bypassed prediction with metadata.reason as the page reads it');
+    // The Bypassed record's metadata comes from the route (T233; T204's keys derived from the route evidence): the reason in the route's
+    // words, or the reason, the rule and the evidence of an iterative PKS core.
+    const record = producer.match(/    def _bypassed_record\([\s\S]*?\n(?=    def )/)?.[0] ?? '';
+    if (!record) return [...found, '_bypassed_record not found in step2_structure_predictor.py'];
+    if (!/tractability_tier=tractability_tier_for\([^)]*\),\s*status=TractabilityGate\.STATUS_BYPASSED,\s*a_domains=\[\],[\s\S]*?metadata=metadata,/.test(record)) {
+      found.push('Step 2 no longer records a Bypassed prediction with metadata.reason as the page reads it');
     }
-    if (!/REASON_CLASS = "Class does not follow collinear assembly-line logic"/.test(producer)) found.push('the gate no longer records the class reason the page shows as recorded');
-    const metadataOf = producer.match(/def bypass_metadata\(cls, bgc: ConsolidatedBGC\) -> dict\[str, Any\]:([\s\S]*?)\n\n\n/)?.[1] ?? '';
-    for (const key of ['"reason": cls.REASON_ITERATIVE_PKS', '"gate_rule": cls.ITERATIVE_PKS_RULE', '"iterative_pks_evidence": [entry.model_dump() for entry in evidence]']) {
-      if (!metadataOf.includes(key)) found.push(`the gate no longer records ${key} for a cluster bypassed on a tool's raw class`);
+    if (!/REASON_ITERATIVE_PKS = \(\s*"A tool's class names an iterative PKS \(HR-PKS, NR-PKS or PR-PKS\), which has no collinear domain order"\s*\)/.test(producer)) found.push('the producer no longer records the iterative PKS reason the page shows as recorded');
+    if (!record.includes('metadata = {"reason": bypass_reason(result)}')) found.push('a locus with no iterative PKS core no longer records the route\'s own words as metadata.reason (bypass_reason)');
+    for (const key of ['"reason": TractabilityGate.REASON_ITERATIVE_PKS', '"gate_rule": ROUTE_METHOD', '"iterative_pks_evidence": [entry.model_dump() for entry in iterative]']) {
+      if (!record.includes(key)) found.push(`Step 2 no longer records ${key} for a locus with an iterative PKS core`);
     }
     return found;
   }
@@ -8729,6 +8734,7 @@ describe('A Bypassed cluster says why it has no structure, from what Step 2 reco
       recordedReason: REASON,
       documented: DOCUMENTED_BYPASS_REASONS.TERPENE,
       iterativePks: [],
+      routed: false,
     });
     assert.match(terpene.documented.quote, /cyclases, prenyltransferases, and decorating monooxygenases/);
     // The guide's groups: terpenes, indoles and alkaloids share a sentence, the iterative PKS have their own.
@@ -8753,13 +8759,13 @@ describe('A Bypassed cluster says why it has no structure, from what Step 2 reco
     // A Bypassed record without metadata (a report written by other means) still renders: the class, no reason, no guide.
     const withoutMetadata = bypassed('Other');
     delete withoutMetadata.metadata;
-    assert.deepStrictEqual(bypassNote(withoutMetadata), { consensusClass: 'Other', recordedReason: null, documented: null, iterativePks: [] });
-    assert.deepStrictEqual(bypassNote(bypassed('Other', null)), { consensusClass: 'Other', recordedReason: null, documented: null, iterativePks: [] });
+    assert.deepStrictEqual(bypassNote(withoutMetadata), { consensusClass: 'Other', recordedReason: null, documented: null, iterativePks: [], routed: false });
+    assert.deepStrictEqual(bypassNote(bypassed('Other', null)), { consensusClass: 'Other', recordedReason: null, documented: null, iterativePks: [], routed: false });
     const unusual = [{}, { reason: '' }, { reason: '   ' }, { reason: 7 }, { reason: null }, { reason: ['x'] }];
     for (const metadata of unusual) assert.strictEqual(bypassNote(bypassed('Other', metadata)).recordedReason, null, JSON.stringify(metadata));
     assert.strictEqual(bypassNote(bypassed('Other', { reason: '  Recorded as written.  ' })).recordedReason, 'Recorded as written.');
-    assert.deepStrictEqual(bypassNote(bypassed('', { reason: REASON })), { consensusClass: null, recordedReason: REASON, documented: null, iterativePks: [] });
-    assert.deepStrictEqual(bypassNote(bypassed('   ')), { consensusClass: null, recordedReason: REASON, documented: null, iterativePks: [] });
+    assert.deepStrictEqual(bypassNote(bypassed('', { reason: REASON })), { consensusClass: null, recordedReason: REASON, documented: null, iterativePks: [], routed: false });
+    assert.deepStrictEqual(bypassNote(bypassed('   ')), { consensusClass: null, recordedReason: REASON, documented: null, iterativePks: [], routed: false });
   });
 
   it('compares a class the way the gate does (TractabilityGate.normalize_class)', () => {
@@ -8771,7 +8777,7 @@ describe('A Bypassed cluster says why it has no structure, from what Step 2 reco
     assert.match(producerSource, /re\.sub\(r"\[\\s_\]\+", " ", cleaned\)/);
   });
 
-  it('rests the quoted sentences on the guide and the keys on the gate, and notices when either moves', () => {
+  it('rests the quoted sentences on the guide and the keys on the routed classes, and notices when either moves', () => {
     assert.deepStrictEqual(groundsFindings(guideSource, producerSource), []);
     const expectOne = (findings, text) => assert.ok(findings.length === 1 && findings[0].includes(text), `expected one finding about "${text}", got ${JSON.stringify(findings)}`);
     const guideWith = (from, to) => {
@@ -8786,14 +8792,23 @@ describe('A Bypassed cluster says why it has no structure, from what Step 2 reco
       assert.ok(producerSource.includes(from), `mutation anchor missing in the producer: ${from}`);
       return producerSource.replace(from, to);
     };
-    expectOne(groundsFindings(guideSource, producerWith('        "NRPS",\n        "T1PKS",', '        "NRPS",\n        "TERPENE",\n        "T1PKS",')), 'TERPENE is a Tier A class');
-    expectOne(groundsFindings(guideSource, producerWith('REASON_CLASS = "Class does not follow collinear assembly-line logic"', 'REASON_CLASS = "Does not follow collinear assembly-line logic"')), 'class reason');
-    expectOne(groundsFindings(guideSource, producerWith('metadata=bypass_metadata,', 'metadata={"reason": "x"},')), 'no longer records a Bypassed prediction');
-    expectOne(groundsFindings(guideSource, producerWith('tractability_tier="Bypassed",', 'tractability_tier="Skipped",')), 'no longer records');
-    expectOne(groundsFindings(guideSource, producerWith('"gate_rule": cls.ITERATIVE_PKS_RULE', '"rule": cls.ITERATIVE_PKS_RULE')), '"gate_rule": cls.ITERATIVE_PKS_RULE');
-    expectOne(groundsFindings(guideSource, producerWith('"iterative_pks_evidence": [entry.model_dump() for entry in evidence]', '"evidence": [entry.model_dump() for entry in evidence]')), '"iterative_pks_evidence"');
-    expectOne(groundsFindings(guideSource, producerWith('"reason": cls.REASON_ITERATIVE_PKS', '"reason": cls.REASON_CLASS')), '"reason": cls.REASON_ITERATIVE_PKS');
-    expectOne(groundsFindings(guideSource, 'class TractabilityGate:\n    pass\n'), 'TIER_A_CLASSES not found');
+    // A class the guide explains stops being bypassed: the page would explain a bypass that does not happen.
+    const mappingWith = (from, to) => {
+      assert.ok(mappingSource.includes(from), `mutation anchor missing in routing_mapping.py: ${from}`);
+      return mappingSource.replace(from, to);
+    };
+    expectOne(groundsFindings(guideSource, producerSource, mappingWith("'TERPENE_SYNTHASE', True, 'B_CLASS'", "'TERPENE_SYNTHASE', True, 'A_ASSEMBLE'")), 'TERPENE_SYNTHASE is routed to an engine');
+    expectOne(groundsFindings(guideSource, producerSource, mappingWith("'PKS_HR', True, 'B_HOMOLOGY'", "'PKS_HR', True, 'A_PARTIAL'")), 'PKS_HR is routed to an engine');
+    expectOne(groundsFindings(guideSource, producerSource, mappingSource.replace("'INDOLE_DMATS'", "'INDOLE_X'")), 'INDOLE_DMATS not found');
+    // The producer stops recording what the page reads.
+    expectOne(groundsFindings(guideSource, producerWith('REASON_ITERATIVE_PKS = (\n        "A tool\'s class names an iterative PKS (HR-PKS, NR-PKS or PR-PKS), which has no collinear domain order"', 'REASON_ITERATIVE_PKS = (\n        "x"')), 'iterative PKS reason');
+    expectOne(groundsFindings(guideSource, producerWith('metadata = {"reason": bypass_reason(result)}', 'metadata = {}')), 'bypass_reason');
+    expectOne(groundsFindings(guideSource, producerWith('status=TractabilityGate.STATUS_BYPASSED,\n            a_domains=[],', 'status="x",\n            a_domains=[],')), 'no longer records a Bypassed prediction');
+    expectOne(groundsFindings(guideSource, producerWith('tractability_tier=tractability_tier_for(result.structure_route if result else None),\n            status=TractabilityGate.STATUS_BYPASSED,', 'tractability_tier="Skipped",\n            status=TractabilityGate.STATUS_BYPASSED,')), 'no longer records a Bypassed prediction');
+    expectOne(groundsFindings(guideSource, producerWith('"gate_rule": ROUTE_METHOD', '"rule": ROUTE_METHOD')), '"gate_rule": ROUTE_METHOD');
+    expectOne(groundsFindings(guideSource, producerWith('"iterative_pks_evidence": [entry.model_dump() for entry in iterative]', '"evidence": [entry.model_dump() for entry in iterative]')), '"iterative_pks_evidence"');
+    expectOne(groundsFindings(guideSource, producerWith('"reason": TractabilityGate.REASON_ITERATIVE_PKS', '"reason": "x"')), '"reason": TractabilityGate.REASON_ITERATIVE_PKS');
+    expectOne(groundsFindings(guideSource, 'class TractabilityGate:\n    pass\n'), '_bypassed_record not found');
   });
 
   it('draws the note in the structure viewer only, for the Bypassed tier only, as a dual-theme role="note"', () => {
@@ -8834,18 +8849,20 @@ describe('A Bypassed cluster says why it has no structure, from what Step 2 reco
   });
 });
 
-describe('A cluster the gate bypassed on a tool\'s raw class names the tools that said so, as recorded (T204)', () => {
-  // The consolidation folds HR-PKS, NR-PKS and T1PKS into the class `PKS`, which the gate processes, so the demo's BGC_009 was a Tier A record
-  // with a fragment SMILES. The gate now bypasses it when ANY tool's raw class names HR-PKS or NR-PKS and records who did in
-  // `metadata.iterative_pks_evidence`. The page says what was recorded: the consolidated class, the tools and their strings, and the guide's
-  // sentence on iterative PKS, labelled as the guide's. It never calls a cluster iterative on its own account and never says the class was bypassed.
+describe('A cluster whose locus holds an iterative PKS core names the tools that said so, as recorded (T204, derived from the route evidence by T233)', () => {
+  // The consolidation folds HR-PKS, NR-PKS and T1PKS into the class `PKS`, so the demo's BGC_009 was a Tier A record with a fragment SMILES.
+  // T204 bypassed it when ANY tool's raw class named HR-PKS or NR-PKS and recorded who did in `metadata.iterative_pks_evidence`; T233 retired
+  // that rule as a gate (the structure route sends such a core to B_HOMOLOGY) and derives the same three keys from the route evidence. The
+  // page says what was recorded: the consolidated class, the tools and their strings, and the guide's sentence on iterative PKS, labelled as
+  // the guide's. It never calls a cluster iterative on its own account and never says the class was bypassed.
   const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
   const notice = read('components/common/BypassedNotice.tsx');
   const helper = read('utils/bypassReason.ts');
   const EVIDENCE = { tool_name: 'FunBGCeX', original_id: 'BGC10', raw_class: 'HR-PKS, TC (Pyr4), PT (UbiA)', iterative_pks_classes: ['HR-PKS'] };
-  const ITERATIVE_REASON = "A tool's class names an iterative PKS (HR-PKS or NR-PKS), which has no collinear domain order";
-  // The record `funsuite structure` wrote for BGC_009 of the demo `NC_007199.1` (Af293 chromosome 6) with the T204 gate: real producer output,
-  // used here for verification only (the running app reads the report, it bundles nothing).
+  const ITERATIVE_REASON = "A tool's class names an iterative PKS (HR-PKS, NR-PKS or PR-PKS), which has no collinear domain order";
+  // The record `funsuite structure` wrote for BGC_009 of the demo `NC_007199.1` (Af293 chromosome 6) with the structure route (T233): real
+  // producer output, used here for verification only (the running app reads the report, it bundles nothing). Its locus is B_CLASS (a terpene
+  // synthase core outranks the HR-PKS core) and the reason and evidence are those of the iterative PKS.
   const REAL_BGC_009 = {
     bgc_id: 'BGC_009_NC_007199.1',
     consensus_class: 'PKS',
@@ -8861,7 +8878,20 @@ describe('A cluster the gate bypassed on a tool\'s raw class names the tools tha
     raichu_details: {},
     bgc_map_match_score: null,
     method: null,
-    metadata: { reason: ITERATIVE_REASON, gate_rule: 'funsuite-heuristic:iterative-pks-raw-class', iterative_pks_evidence: [EVIDENCE] },
+    structure_route: 'B_CLASS',
+    structure_source: 'none',
+    metadata: { reason: ITERATIVE_REASON, gate_rule: 'funsuite-heuristic:structure-routing', iterative_pks_evidence: [EVIDENCE] },
+  };
+  // The same record as the T204 gate wrote it (a report on disk from before T233): no route, the old rule name.
+  const T204_BGC_009 = {
+    ...REAL_BGC_009,
+    structure_route: undefined,
+    structure_source: undefined,
+    metadata: {
+      reason: "A tool's class names an iterative PKS (HR-PKS or NR-PKS), which has no collinear domain order",
+      gate_rule: 'funsuite-heuristic:iterative-pks-raw-class',
+      iterative_pks_evidence: [EVIDENCE],
+    },
   };
   const withEvidence = (evidence, extra = {}) => ({ ...REAL_BGC_009, ...extra, metadata: { ...REAL_BGC_009.metadata, iterative_pks_evidence: evidence } });
 
@@ -8872,7 +8902,13 @@ describe('A cluster the gate bypassed on a tool\'s raw class names the tools tha
       recordedReason: ITERATIVE_REASON,
       documented: DOCUMENTED_BYPASS_REASONS['HR-PKS'],
       iterativePks: [EVIDENCE],
+      routed: true,
     });
+    // a report written by the T204 gate still reads: the same evidence and sentence, and the note says the gate did it, as it was written
+    const legacy = bypassNote(T204_BGC_009);
+    assert.deepStrictEqual(legacy.iterativePks, [EVIDENCE]);
+    assert.strictEqual(legacy.routed, false);
+    assert.strictEqual(legacy.documented, DOCUMENTED_BYPASS_REASONS['HR-PKS']);
     assert.match(note.documented.quote, /iterative single enzymes/);
     assert.strictEqual(note.documented.subject, 'Iterative Fungal PKS (HR-PKS and NR-PKS)');
     // Without the evidence the same class says nothing of iterative enzymes: PKS is a class the guide does not explain, and no reason is invented.
@@ -8916,8 +8952,9 @@ describe('A cluster the gate bypassed on a tool\'s raw class names the tools tha
   // The words of the note: the consolidated class, the tools' strings as written, the guide's sentence, and no claim of the page's own.
   function evidenceFindings({ noticeSource, helperSource }) {
     const found = [];
-    const order = noticeSource.indexOf('note.iterativePks.length > 0 ? (');
-    if (order < 0 || order > noticeSource.indexOf('note.consensusClass ? (')) found.push('the first sentence says the class was bypassed only after it has asked for the evidence');
+    const order = noticeSource.indexOf('note.routed || note.iterativePks.length > 0 ? (');
+    if (order < 0 || order > noticeSource.indexOf('note.consensusClass ? (')) found.push('the first sentence says the class was bypassed only after it has asked for the route and the evidence');
+    if (!noticeSource.includes("{note.routed ? 'Step 2' : 'The Tractability Gate'} bypassed this cluster")) found.push('a record that carries its route says Step 2 bypassed it; only a record of an older report names the Tractability Gate');
     if (!/, whose consolidated class is <span className="font-semibold">\{note\.consensusClass\}<\/span>/.test(noticeSource)) found.push('a cluster bypassed on a tool\'s class is given its consolidated class, not "its class was bypassed"');
     if (!/\{note\.iterativePks\.length > 0 && \(\s*<p className="break-words" data-testid="bypassed-iterative-pks-evidence">/.test(noticeSource)) found.push('the evidence paragraph is drawn only when the record has evidence');
     if (!noticeSource.includes('Tool classes that name an iterative PKS: ')) found.push('the evidence is labelled as what the tools named');
@@ -8939,7 +8976,8 @@ describe('A cluster the gate bypassed on a tool\'s raw class names the tools tha
       assert.ok(helper.includes(from), `mutation anchor missing in the helper: ${from}`);
       return evidenceFindings({ noticeSource: notice, helperSource: helper.replace(from, to) });
     };
-    expectOne(mutatedNotice('{note.iterativePks.length > 0 ? (', '{note.consensusClass ? ('), 'only after it has asked');
+    expectOne(mutatedNotice('{note.routed || note.iterativePks.length > 0 ? (', '{note.consensusClass ? ('), 'only after it has asked');
+    expectOne(mutatedNotice("{note.routed ? 'Step 2' : 'The Tractability Gate'} bypassed", "{'The Tractability Gate'} bypassed"), 'Step 2 bypassed it');
     expectOne(mutatedNotice(', whose consolidated class is ', ', its class is '), 'consolidated class');
     expectOne(mutatedNotice('{note.iterativePks.length > 0 && (\n        <p className="break-words" data-testid="bypassed-iterative-pks-evidence">', '{(\n        <p className="break-words" data-testid="bypassed-iterative-pks-evidence">'), 'only when the record has evidence');
     expectOne(mutatedNotice('Tool classes that name an iterative PKS: ', 'Iterative PKS: '), 'labelled');
@@ -9029,32 +9067,44 @@ describe('The Step 2 tab states only values Step 2 recorded, and says why a Bypa
     return found;
   }
 
-  // What the words rest on: the producer returns a Bypassed record before it looks for domains or calls an engine, and records what the
-  // page reads for a Tier A one; the guide's section 2.3 holds the words.
+  // What the words rest on: the Bypassed record is built by a branch that calls no predictor, hunter, RAIChU or BGC-MAP (T233: `_predict_routed`
+  // routes first and dispatches to one of three record builders), and the producer records what the page reads for a Tier A one; the guide's
+  // section 2.3 holds the words.
   function groundsFindings({ producer, ripp, models, guide, record }) {
     const found = [];
-    // `predict_bgc` records the structure route (T228) and leaves the gate's decision and the engines to `_predict_bgc_gated`.
-    const body = producer.slice(producer.indexOf('    def _predict_bgc_gated('));
-    if (!body.startsWith('    def _predict_bgc_gated(')) return ['predict_bgc (_predict_bgc_gated) not found in step2_structure_predictor.py'];
-    const at = (needle) => body.indexOf(needle);
-    const bypass = at('tractability_tier="Bypassed"');
+    const methodBody = (name) => producer.match(new RegExp(`    def ${name}\\([\\s\\S]*?\\n(?=    def )`))?.[0] ?? '';
+    const bypassed = methodBody('_bypassed_record');
+    const partial = methodBody('_partial_record');
+    const assembled = methodBody('_assembled_record');
+    const routed = methodBody('_predict_routed');
+    if (!bypassed || !partial || !assembled || !routed) return ['_predict_routed or one of its three record builders (_bypassed_record, _partial_record, _assembled_record) not found in step2_structure_predictor.py'];
     for (const [what, needle] of [
-      ['the domain harvest', 'all_catalytic_domains = self._specificity_domains('],
+      ['the domain harvest', '_specificity_domains('],
       ['the RiPP hunter', 'FungalRippPrecursorHunter.hunt('],
       ['RAIChU', 'self._raichu.predict_structure('],
-      ['BGC-MAP', 'self._queue_bgc_map('],
+      ['BGC-MAP', '_queue_bgc_map('],
     ]) {
-      if (at(needle) < 0) found.push(`predict_bgc no longer has ${needle}`);
-      else if (bypass < 0 || bypass > at(needle)) found.push(`predict_bgc records a Bypassed prediction after ${what}: the page says nothing ran for it`);
+      if (bypassed.includes(needle)) found.push(`the Bypassed record calls ${what}: the page says nothing ran for it`);
     }
-    for (const needle of [
-      '"tools_executed": [t.name for t in self._tools]',
-      '"engine": engine,',
-      '"engine": "ripp_hunter_raichu" if ripp_ran else engine,',
-      '"ripp_hunter_method": RIPP_HUNTER_METHOD if ripp_ran else METHOD_NOT_COMPUTED,',
-      '"source_mode": "fungal_ripp_hunter",',
-      '"is_cyclic": synth_res.get("is_cyclic", False),',
-    ]) if (!body.includes(needle)) found.push(`predict_bgc no longer records ${needle}`);
+    for (const [what, needle, where] of [
+      ['the domain harvest', 'self._specificity_domains(', assembled],
+      ['RAIChU', 'self._raichu.predict_structure(', assembled],
+      ['the RiPP hunter', 'FungalRippPrecursorHunter.hunt(', partial],
+    ]) if (!where.includes(needle)) found.push(`the builder of the route that allows ${what} no longer calls ${needle}`);
+    // The dispatch: an assembled locus, then a partial one, and every other route gets the Bypassed record; BGC-MAP only scores an assembled SMILES.
+    if (!/if plan\.assemble:[\s\S]*?elif plan\.route == A_PARTIAL:[\s\S]*?else:\s*prediction = self\._bypassed_record\(/.test(routed)) found.push('_predict_routed no longer gives every route that runs no engine the Bypassed record');
+    if (!routed.includes('if plan.assemble and not skip_bgc_map and prediction.predicted_structure_smiles:') || !routed.includes('self._queue_bgc_map(')) found.push('BGC-MAP is no longer asked for an assembled SMILES only');
+    for (const [needle, where] of [
+      ['"tools_executed": [t.name for t in self._tools]', assembled],
+      ['"engine": engine,', assembled],
+      ['metadata["engine"] = RIPP_ENGINE if ripp_ran else engine', partial],
+      ['metadata["ripp_hunter_method"] = RIPP_HUNTER_METHOD if ripp_ran else METHOD_NOT_COMPUTED', partial],
+      ['"source_mode": "fungal_ripp_hunter",', partial],
+    ]) if (!where.includes(needle)) found.push(`Step 2 no longer records ${needle}`);
+    // The RiPP record reports candidates: it claims no field of RAIChU, which does not run for it.
+    for (const claimed of ['"is_cyclic"', '"raichu_version"', '"substrate_source"', 'RaichuRippRunner', 'self._raichu.']) {
+      if (partial.includes(claimed)) found.push(`the RiPP record claims ${claimed}, which belongs to RAIChU: RAIChU does not run for it`);
+    }
     if (!producer.includes('details["cyclisation_type"] = getattr(cluster, "cyclisation_type", None)')) found.push('the producer no longer records raichu_details.cyclisation_type from RAIChU');
     if (!/``is_cyclic`` is\s+always ``False``/.test(ripp)) found.push('ripp.py no longer says is_cyclic is always False');
     if (!/METHOD_NOT_COMPUTED = "not_computed"/.test(models)) found.push("METHOD_NOT_COMPUTED is no longer 'not_computed'");
@@ -9141,14 +9191,24 @@ describe('The Step 2 tab states only values Step 2 recorded, and says why a Bypa
       assert.ok(guideSource.includes(from), `mutation anchor missing in the guide: ${from}`);
       return groundsFindings({ ...base, guide: guideSource.replaceAll(from, to) });
     };
-    // The gate stops returning first: the harvest, then the engines, run before the Bypassed record is made.
-    const gate = producerSource.slice(producerSource.indexOf('        # 1. Evaluate through the Tractability Gate'), producerSource.indexOf('        # 2. RiPP Precursor Assembly branch'));
-    assert.ok(gate.includes('tractability_tier="Bypassed"'), 'the gate block of predict_bgc was not found');
-    const harvestFirst = producerSource.replace(gate, `        all_catalytic_domains = self._specificity_domains(bgc)\n${gate}`);
-    expectOne(groundsFindings({ ...base, producer: harvestFirst }), 'after the domain harvest');
+    // The Bypassed record stops being the record of a locus that ran nothing: it starts harvesting, hunting or drawing.
+    const bypassedHead = '    def _bypassed_record(';
+    assert.ok(producerSource.includes(bypassedHead), 'the _bypassed_record builder was not found');
+    const bodyStart = producerSource.indexOf('        if result is None:\n            metadata: dict[str, Any] = {"reason": TractabilityGate.REASON_ROUTE_FAILED}');
+    assert.ok(bodyStart > producerSource.indexOf(bypassedHead), 'the start of the Bypassed record was not found');
+    const bypassedWith = (line) => groundsFindings({ ...base, producer: producerSource.slice(0, bodyStart) + line + '\n' + producerSource.slice(bodyStart) });
+    expectOne(bypassedWith('        all_catalytic_domains = self._specificity_domains(bgc)'), 'the Bypassed record calls the domain harvest');
+    expectOne(bypassedWith('        hunt = FungalRippPrecursorHunter.hunt(None)'), 'the Bypassed record calls the RiPP hunter');
+    expectOne(bypassedWith('        raichu = self._raichu.predict_structure(bgc=bgc)'), 'the Bypassed record calls RAIChU');
+    expectOne(bypassedWith('        self._queue_bgc_map(None, bgc, None, None, False)'), 'the Bypassed record calls BGC-MAP');
+    expectOne(producerWith('        else:\n            prediction = self._bypassed_record(bgc, evidence, result, routing_error)', '        else:\n            prediction = self._partial_record(bgc, evidence, result, plan, maspr_file, engine, antismash_data, antismash_dir, **kwargs)'), 'no longer gives every route');
+    expectOne(producerWith('if plan.assemble and not skip_bgc_map and prediction.predicted_structure_smiles:', 'if not skip_bgc_map and prediction.predicted_structure_smiles:'), 'BGC-MAP is no longer asked for an assembled SMILES only');
     expectOne(producerWith('"tools_executed": [t.name for t in self._tools]', '"tools": [t.name for t in self._tools]'), 'tools_executed');
-    expectOne(producerWith('"ripp_hunter_method": RIPP_HUNTER_METHOD if ripp_ran else METHOD_NOT_COMPUTED,', '"ripp_hunter_method": RIPP_HUNTER_METHOD,'), 'ripp_hunter_method');
-    expectOne(producerWith('"is_cyclic": synth_res.get("is_cyclic", False),', '"cyclic": synth_res.get("is_cyclic", False),'), 'is_cyclic');
+    expectOne(producerWith('metadata["ripp_hunter_method"] = RIPP_HUNTER_METHOD if ripp_ran else METHOD_NOT_COMPUTED', 'metadata["ripp_hunter_method"] = RIPP_HUNTER_METHOD'), 'ripp_hunter_method');
+    expectOne(producerWith('metadata["engine"] = RIPP_ENGINE if ripp_ran else engine', 'metadata["engine"] = "ripp_hunter_raichu" if ripp_ran else engine'), 'RIPP_ENGINE');
+    // The RiPP record claims a field of RAIChU, which does not run for it.
+    expectOne(producerWith('"source_mode": "fungal_ripp_hunter",', '"source_mode": "fungal_ripp_hunter",\n                        "is_cyclic": False,'), '"is_cyclic"');
+    expectOne(producerWith('"source_mode": "fungal_ripp_hunter",', '"source_mode": "fungal_ripp_hunter",\n                        "raichu_version": "1.0.2",'), '"raichu_version"');
     expectOne(producerWith('details["cyclisation_type"] = getattr(cluster, "cyclisation_type", None)', 'details["cyclisation"] = getattr(cluster, "cyclisation_type", None)'), 'cyclisation_type');
     expectOne(groundsFindings({ ...base, ripp: rippSource.replace(/``is_cyclic`` is\s+always ``False``/g, 'is_cyclic varies') }), 'is_cyclic is always False');
     expectOne(groundsFindings({ ...base, models: modelsSource.replace('METHOD_NOT_COMPUTED = "not_computed"', 'METHOD_NOT_COMPUTED = "none"') }), 'METHOD_NOT_COMPUTED');
@@ -9592,5 +9652,60 @@ describe('A figure that follows the screen is exported at one reference frame, n
     some(mutate('scatter', 'scatterCanvasFor(SCATTER_REFERENCE_WIDTH),', 'canvas,'), 'laid out at');
     some(mutate('scatter', 'svgTextMetrics(REFERENCE_PX_PER_UNIT),', 'tickMetrics,'), 'laid out at');
     only(mutate('scatter', "{referenceFrame && renderPlot(referenceFrame, 'reference')}", "{referenceFrame && renderPlot(frame, 'live')}"), 'draws its reference instance');
+  });
+});
+
+describe('The Step 2 tab and the pages say nothing false about a record the structure route made (T233)', () => {
+  // T233: the structure route decides the engines, and `tractability_tier` is only its alias: "Tier A" now includes records that hold building
+  // blocks and no SMILES (A_PARTIAL), and no PKS is Tier A. Every sentence the pages used to say about Tier A or about the bypass is worded from
+  // what Step 2 recorded, and the pages that described the old gate are corrected (the plain words of the route are phase 3).
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const ripp = read('components/structure/RippPrecursorViewer.tsx');
+  const funnel = read('components/discovery/TractabilityFunnel.tsx');
+  const help = read('pages/HelpPage.tsx');
+  const about = read('pages/AboutPipelinePage.tsx');
+  const types = read('types/bgc.ts');
+
+  function findings({ rippSource, funnelSource, helpSource, aboutSource }) {
+    const found = [];
+    // The RiPP card claims a rendered product only for a record that holds a structure (a report written before T233).
+    if (!/const productNote = prediction\.predicted_structure_smiles\s*\?\s*'The rendered product is the linear core peptide: no macrocyclisation is inferred\.'\s*:\s*'No structure is assembled from the core peptide candidate: it is reported as a hypothesis only\.';/.test(rippSource)) {
+      found.push('the RiPP card states a rendered product only while the record has a SMILES, and says nothing was assembled otherwise');
+    }
+    if (/The rendered product is the linear core peptide/.test(rippSource.replace(/const productNote[\s\S]*?hypothesis only\.';/, ''))) found.push('the RiPP card states a rendered product outside the productNote');
+    // A hunter that did not run is said so, not worded as a search that found no motif.
+    if (!rippSource.includes("const hunterDidNotRun = prediction.metadata?.ripp_hunter_method === 'not_computed';") || !rippSource.includes("'The RiPP precursor hunter did not run for this cluster.'")) {
+      found.push('the RiPP card says when the hunter did not run, instead of "no motif supported a boundary"');
+    }
+    // No page says that a polyketide synthase, or every RiPP, goes to structure generation.
+    for (const [name, source] of Object.entries({ funnel: funnelSource, help: helpSource, about: aboutSource })) {
+      if (/Collinear NRPS\/PKS|modular Type I PKS|NRPS, Type I PKS|NRPS, Type I PKS, Hybrids/.test(source)) found.push(`${name} still says a PKS is a collinear assembly line that Step 2 predicts a structure for`);
+      if (/Tractability Gate/.test(source)) found.push(`${name} still describes the retired Tractability Gate`);
+    }
+    // The alias is documented as an alias in the types, and the source is typed.
+    if (!/derived alias of `structure_route`/.test(types)) found.push('bgc.ts no longer says tractability_tier is a derived alias');
+    if (!/structure_source\?: 'assembled' \| 'none' \| null;/.test(types)) found.push('bgc.ts no longer types structure_source');
+    return found;
+  }
+
+  it('states a rendered product only for a record that holds a structure, and describes no retired gate', () => {
+    assert.deepStrictEqual(findings({ rippSource: ripp, funnelSource: funnel, helpSource: help, aboutSource: about }), []);
+  });
+
+  it('flags a card, a page or a type that says what the route no longer does (the scan itself)', () => {
+    const base = { rippSource: ripp, funnelSource: funnel, helpSource: help, aboutSource: about };
+    const expectOne = (key, from, to, text) => {
+      assert.ok(base[key].includes(from), `mutation anchor missing in ${key}: ${from}`);
+      const found = findings({ ...base, [key]: base[key].replace(from, to) });
+      assert.ok(found.length === 1 && found[0].includes(text), `expected one finding about "${text}", got ${JSON.stringify(found)}`);
+    };
+    expectOne('rippSource', "const productNote = prediction.predicted_structure_smiles\n    ?", "const productNote = true\n    ?", 'only while the record has a SMILES');
+    expectOne('rippSource', "const hunterDidNotRun = prediction.metadata?.ripp_hunter_method === 'not_computed';", "const hunterDidNotRun = false;", 'when the hunter did not run');
+    expectOne('funnelSource', "desc: 'Collinear NRPS, NRPS-like & RiPP precursors',", "desc: 'Collinear NRPS/PKS & RiPPs',", 'funnel still says');
+    expectOne('helpSource', 'A collinear NRPS (route A_ASSEMBLE) goes through', 'Collinear NRPS, Type I PKS, and RiPP precursor smORFs route through', 'help still says');
+    expectOne('aboutSource', 'The <strong className="text-emerald-700 dark:text-emerald-300">structure route</strong> of each core enzyme', 'The <strong>Tractability Gate</strong> of each core enzyme', 'about still describes the retired Tractability Gate');
+    const noAlias = findings({ ...base, rippSource: ripp, helpSource: help, aboutSource: about });
+    assert.deepStrictEqual(noAlias, []);
+    assert.ok(findings({ ...base, funnelSource: funnel + '\n// Tractability Gate' }).some((f) => f.includes('retired Tractability Gate')));
   });
 });

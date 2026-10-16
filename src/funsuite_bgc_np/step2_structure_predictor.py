@@ -1,45 +1,51 @@
-"""Step 2: Structure Prediction — Tier A Tractability Gate, AntiSMASH Harvester, MASPR & Stachelhaus-NN.
+"""Step 2: Structure Prediction: the structure route, AntiSMASH Harvester, MASPR, Stachelhaus-NN and RAIChU.
 
-This module initiates Step 2 of the FunSuite-BGC-NP pipeline, translating consolidated
-biosynthetic gene cluster (BGC) predictions into candidate chemical structures.
+This module is Step 2 of the FunSuite-BGC-NP pipeline, translating consolidated biosynthetic gene cluster (BGC)
+predictions into what can honestly be said about their chemistry.
 
-Biological Logic (The Tractability Gate & Collinear Assembly Lines):
---------------------------------------------------------------------
-Non-Ribosomal Peptide Synthetases (NRPS), Type I Polyketide Synthases (T1PKS),
-and Hybrid PKS-NRPS multi-enzymes operate with strict collinear assembly-line logic:
-the genomic sequence of enzymatic modules directly dictates the sequence of monomers
-incorporated into the natural product.
-- In NRPS systems, Adenylation (A) domains serve as the gatekeepers, selecting and activating
-  specific amino acid building blocks (e.g. Leu, Cys, Phe, Val, Pro, Ala).
-- In PKS systems, Acyltransferase (AT) domains select and load starter/extender acyl units
-  (e.g. Malonyl-CoA, Methylmalonyl-CoA, Methoxymalonyl-CoA).
-- In Hybrid PKS-NRPS systems, both AT and A domains function in an interleaved, order-preserving
-  assembly line producing hybrid peptide-polyketide scaffolds.
+Biological Logic (Collinear Assembly Lines):
+--------------------------------------------
+Non-Ribosomal Peptide Synthetases (NRPS) operate with strict collinear assembly-line logic: the genomic sequence of
+enzymatic modules directly dictates the sequence of monomers incorporated into the natural product. Adenylation (A)
+domains are the gatekeepers, selecting and activating specific amino acid building blocks (e.g. Leu, Cys, Phe, Val,
+Pro, Ala). Where that logic holds, a structure can be assembled. Fungal polyketide synthases are overwhelmingly
+iterative (HR-, NR-, PR-PKS and their PKS-NRPS hybrids reuse their active sites), terpene synthases, isocyanide
+synthases and the other class-only pathways have no module order at all, and an NRPS-like enzyme has a single module:
+nothing can be assembled from them.
 
-Because this collinear assembly-line logic provides a deterministic mapping between
-catalytic domain order and chemical monomer sequence, these pathways are computationally
-tractable (Tier A). Conversely, iterative polyketides (HR-PKS/NR-PKS), terpenes, indole alkaloids,
-and tailoring-dominated pathways do not follow collinear domain-to-monomer logic and are
-gracefully bypassed by the Tractability Gate with explicit provenance tagging.
+The structure route (T228, T233):
+---------------------------------
+Each core enzyme of a BGC gets a **route** from the evidence the Step 1 tools left on disk
+(:mod:`funsuite_bgc_np.structure_routing`: ``A_ASSEMBLE``, ``A_PARTIAL``, ``B_HOMOLOGY``, ``B_CLASS``, ``REVIEW``,
+``SKIP``; the classes, gates G1 to G6 and the roll-up of ``docs/step_02_structure_routing.md``), and the locus route
+**decides what runs** (:func:`~funsuite_bgc_np.structure_routing.plan_engines`, :meth:`Step2StructurePredictor.predict_bgc`):
 
-Iterative PKS (T204): the consolidation folds ``HR-PKS``, ``NR-PKS`` and ``T1PKS`` into the one class
-``PKS``, so the gate reads the iterative ones from the raw class each tool wrote
-(:meth:`TractabilityGate.iterative_pks_evidence`): a cluster is bypassed when ANY tool names
-``HR-PKS`` or ``NR-PKS`` for it, and the record keeps the tool, its string and the label read
-(``metadata.iterative_pks_evidence``).
+* ``A_ASSEMBLE``: the A-domain predictors, RAIChU and, on a whole SMILES, BGC-MAP (only when the *locus* route is
+  ``A_ASSEMBLE``: a mixed locus runs no engine);
+* ``A_PARTIAL``: the A-domain calls of the NRPS-like cores (substrate only, ``low_confidence``) or, for a fungal RiPP, the
+  precursor hunter's core-peptide candidates; **no SMILES** (decisions D11, D12);
+* ``B_HOMOLOGY``, ``B_CLASS``, ``REVIEW``, ``SKIP``: nothing beyond the evidence harvest. The record keeps the route, why,
+  the analog hit and the hint.
 
-Routing evidence (T227): before the gate decides, :meth:`Step2StructurePredictor.predict_bgc` harvests, for every
-BGC, the evidence the structure routing will read (:mod:`funsuite_bgc_np.routing_evidence`: per core protein the
+``tractability_tier`` (``"Tier A"`` for ``A_ASSEMBLE`` and ``A_PARTIAL``, else ``"Bypassed"``) is a **derived alias** of the
+route (:func:`~funsuite_bgc_np.structure_routing.tractability_tier_for`), kept until the next minor version (0.2.0). T204's
+rule that bypassed an iterative PKS by the raw class of a tool is retired as a gate: an HR-, NR- or PR-PKS and the PKS part
+of a fused PKS-NRPS are ``B_HOMOLOGY`` through the approved label mapping, and the record keeps ``metadata.reason``,
+``metadata.gate_rule`` and ``metadata.iterative_pks_evidence`` (derived from the route evidence,
+:func:`~funsuite_bgc_np.structure_routing.iterative_pks_evidence`) so that the web's bypass note keeps working until the
+interface says the route (phase 3).
+
+Routing evidence (T227): before anything runs, :meth:`Step2StructurePredictor.predict_bgc` harvests, for every
+BGC, the evidence the structure routing reads (:mod:`funsuite_bgc_np.routing_evidence`: per core protein the
 antiSMASH rules, ``aSModule`` records, KS subtype, ``active_site_finder`` checks and ``contig_edge``, FunBGCeX's
 per-protein class and domain order, f-BGM's families) and records it in ``TierAStructurePrediction.cores``, and every
-predictor that called each A or AT domain in ``ADomainFeature.predictor_calls``. It is evidence only: nothing in
-this module reads it yet.
+predictor that called each A or AT domain in ``ADomainFeature.predictor_calls``.
 
 What a BGC offers in place of a structure (T229): the same harvest reads antiSMASH's own core structure of the BGC's
 region from its JSON (``modules["antismash.modules.nrps_pks"].region_predictions``) into ``TierAStructurePrediction.
 hint_smiles`` (collinearity assumed, wildcard atoms counted on the structure PIKAChU parses), and
 :func:`~funsuite_bgc_np.structure_routing.analog_hits` records the MIBiG KnownClusterBlast top hit and FunBGCeX's
-Similar BGC, by name only, in ``analog_hit``. Both are recorded on every record that has one, whatever the gate
+Similar BGC, by name only, in ``analog_hit``. Both are recorded on every record that has one, whatever the route
 decides; neither is a prediction: they never fill ``predicted_structure_smiles`` and no engine, scorer or service in
 this module is given them.
 
@@ -72,9 +78,9 @@ Prediction Engines:
    ``funsuite-heuristic:ripp-hunter (unbenchmarked)``):
    Keyword/Pfam scan of the regional GenBank plus regex leader-core boundary guesses
    (``funsuite_bgc_np.ripp``). Its family and cleavage calls are hypotheses, surfaced as
-   ``ripp_family_hypothesis`` / ``cleavage_hypothesis``; RAIChU then assembles only the
-   **linear** core peptide, because nothing determines the macrocyclisation atoms
-   (see ``docs/step_02_structure_prediction.md`` §4.7, remediation task T22).
+   ``ripp_family_hypothesis`` / ``cleavage_hypothesis``. Since T233 it reports **core-peptide candidates only**
+   (decision D11): nothing is assembled from them and the record has no SMILES (the standalone ``funsuite ripp``
+   command still draws RAIChU's linear peptide; see ``docs/step_02_structure_prediction.md`` §4.7, task T22).
 
 Partial structures (T113, decision 19): a module no predictor called keeps RAIChU's
 ``**Unknown**`` / ``WILDCARD`` sentinel, and RAIChU draws a wildcard atom (``[*]``) for it, so the
@@ -105,13 +111,13 @@ import os
 import re
 from abc import ABC, abstractmethod
 from collections import Counter
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from importlib import metadata as importlib_metadata
 from pathlib import Path
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple
 
 from Bio import SeqIO
 
@@ -124,7 +130,6 @@ from .consolidation.models import (
     CoreEvidence,
     GeneFeature,
     HintSmiles,
-    IterativePksEvidence,
     PredictorCall,
     RoutingProvenance,
     Step2StructureReport,
@@ -159,7 +164,23 @@ from .structure_completeness import (
     assess_structure,
     is_partial,
 )
-from .structure_routing import ROUTE_METHOD, RoutingInputs, RoutingParameters, analog_hits, corefinder_votes, route_locus
+from .structure_routing import (
+    A_PARTIAL,
+    ROUTE_METHOD,
+    EnginePlan,
+    RoutingInputs,
+    RoutingParameters,
+    RoutingResult,
+    analog_hits,
+    bypass_reason,
+    corefinder_votes,
+    iterative_pks_evidence,
+    nrps_line_loci,
+    plan_engines,
+    route_locus,
+    structure_source_for,
+    tractability_tier_for,
+)
 from .tool_assets import asset_dir_variable, asset_root_hint, tool_asset_root
 
 if TYPE_CHECKING:  # routing_evidence imports this module, so the runtime import is local to the methods that use it
@@ -175,174 +196,92 @@ STRAND_NOT_RECORDED = 0
 
 
 # ==============================================================================
-# 1. THE TRACTABILITY GATE (Routing Engine)
+# 1. THE TRACTABILITY ALIAS (the gate it names retired in T233)
 # ==============================================================================
 
 
 class TractabilityGate:
-    """Biological routing engine for assembly-line chemical structure prediction.
+    """The vocabulary of the derived alias ``tractability_tier`` and of ``status``. **The gate is retired** (T233).
 
-    Evaluates whether a biosynthetic gene cluster operates via a collinear
-    assembly-line mechanism (NRPS, Type I PKS, or Hybrid PKS-NRPS) suitable for
-    deterministic monomer-by-monomer structure prediction (Tier A).
-
-    Two things decide it, both here and nowhere else (the CLI, the Snakemake rule and the web job
-    all reach it through ``funsuite structure``): the consolidated class
-    (:meth:`is_tier_a_eligible`) and, for a cluster whose class would run, the raw classes the tools
-    wrote for it (:meth:`iterative_pks_evidence`, T204). The consolidation's ontology folds
-    ``HR-PKS`` and ``NR-PKS`` into ``PKS``, a collinear class, so a class alone can never bypass an
-    iterative fungal PKS; the raw class of a tool can.
+    Before T233 a gate read the consolidated class (and T204 the raw class of every tool) and decided, per BGC, between
+    "Tier A" (run the engines) and "Bypassed" (run nothing). The structure route replaces it: each core enzyme gets a route
+    from the evidence on disk (:mod:`funsuite_bgc_np.structure_routing`), the locus route decides what runs, and
+    ``tractability_tier`` is **derived** from it (:func:`~funsuite_bgc_np.structure_routing.tractability_tier_for`: "Tier A"
+    for ``A_ASSEMBLE`` and ``A_PARTIAL``, "Bypassed" for the rest) and kept until the next minor version (0.2.0), when the
+    class and the alias go. What stays here is what a record is *written with*: the three ``status`` strings (their spelling
+    is unchanged, so an older report and a new one read alike) and the two sentences of ``metadata.reason`` that the route's
+    own words do not cover. ``status`` is display text only: Python compares it with nothing but these constants.
     """
-
-    TIER_A_CLASSES: ClassVar[set[str]] = {
-        "NRPS",
-        "T1PKS",
-        "TYPE I PKS",
-        "TYPE 1 PKS",
-        "HYBRID PKS-NRPS",
-        "PKS-NRPS",
-        "NRPS-PKS",
-        "PKS/NRPS",
-        "NRPS/PKS",
-        "PKS",
-        "RIPP",
-    }
 
     STATUS_ELIGIBLE = "Eligible - Processed"
     STATUS_RIPP = "Eligible - RiPP Precursor Assembly"
     STATUS_BYPASSED = "Bypassed - Non-tractable assembly line"
 
-    #: The labels of a tool's raw class that name an iterative fungal PKS (guide section 2.1: HR-PKS
-    #: and NR-PKS). ``T1PKS`` (antiSMASH) and ``PKS`` (f-BGM, CoreFinder) are NOT here: they cover
-    #: modular and iterative type I PKS alike, so on their own they say nothing. ``PR-PKS`` (FunBGCeX's
-    #: partially reducing PKS) is iterative too but the guide does not name it, and the ``PKS-NRPS`` /
-    #: ``NRPS-PKS`` hybrids are Tier A in its section 2.2: all three are intentionally left Tier A (the
-    #: user will open a card on that subject).
-    ITERATIVE_PKS_CLASSES: ClassVar[tuple[str, ...]] = ("HR-PKS", "NR-PKS")
-
-    #: ``metadata.reason`` of a Bypassed record: by class, and by the raw class of a tool (T204).
-    REASON_CLASS = "Class does not follow collinear assembly-line logic"
+    #: ``metadata.reason`` of a record whose locus holds an iterative PKS core (HR-, NR- or PR-PKS; T204's sentence, now
+    #: read from the route evidence): the tools named it, and the guide's section 2.1 says why it has no assembly line.
     REASON_ITERATIVE_PKS = (
-        "A tool's class names an iterative PKS (HR-PKS or NR-PKS), which has no collinear domain order"
+        "A tool's class names an iterative PKS (HR-PKS, NR-PKS or PR-PKS), which has no collinear domain order"
     )
-    #: ``metadata.gate_rule`` of a record bypassed on the raw class of a tool: the reading of the
-    #: label is FunSuite's, the string it reads is the tool's.
-    ITERATIVE_PKS_RULE = heuristic_method("iterative-pks-raw-class")
+    #: ``metadata.reason`` of a record whose structure route could not be computed: nothing ran for it.
+    REASON_ROUTE_FAILED = "The structure route could not be computed, so no engine ran for this cluster"
 
     @classmethod
     def normalize_class(cls, raw_class: str | None) -> str:
-        """Normalize secondary metabolite class string for consistent evaluation."""
+        """Normalize a secondary metabolite class string for comparison (the web mirrors it for ``consensus_class``)."""
         if not raw_class:
             return "UNKNOWN"
         cleaned = raw_class.strip().upper()
         cleaned = re.sub(r"[\s_]+", " ", cleaned)
         return cleaned
 
-    @classmethod
-    def raw_class_labels(cls, raw_class: str | None) -> list[str]:
-        """The labels of one tool's raw class, each normalised like a class (:meth:`normalize_class`).
 
-        Tools write a list of labels in one string: FunBGCeX ``HR-PKS, TC (Pyr4), PT (UbiA)``,
-        antiSMASH ``T1PKS, terpene``, f-BGM ``PKS, TC``. Only a comma or a semicolon separates two
-        labels; a slash does not (``TC (SHC/OSC)``, ``PKS/NRPS`` are one label each), and an empty
-        label is dropped.
-        """
-        labels = (cls.normalize_class(part) for part in re.split(r"[,;]", raw_class or "") if part.strip())
-        return list(labels)
+#: ``metadata.engine`` of an ``A_PARTIAL`` RiPP record whose precursor hunter ran (it reads a GenBank and calls no RAIChU).
+RIPP_ENGINE = "ripp_hunter"
 
-    @classmethod
-    def iterative_pks_labels(cls, raw_class: str | None) -> list[str]:
-        """The labels of ``raw_class`` that are an iterative PKS (``HR-PKS`` / ``NR-PKS``), each once.
+#: ``metadata.low_confidence_reason`` of an A-domain call on an NRPS-like core (route ``A_PARTIAL``, decision D12).
+LOW_CONFIDENCE_NRPS_LIKE = (
+    "NRPS-like core (route A_PARTIAL): the substrate is a building block of an enzyme with no collinear assembly line, "
+    "so nothing is assembled from it"
+)
 
-        A label is one whole entry of the list, never a piece of free text: ``HR-PKS``, ``hr-pks``
-        and ``HR_PKS`` are the same label (case, runs of whitespace and underscores fold as
-        :meth:`normalize_class` does), while ``HR-PKS-like``, ``HRPKS`` and ``NR-PKS/NRPS`` are not.
-        """
-        found: list[str] = []
-        for label in cls.raw_class_labels(raw_class):
-            canonical = label.replace(" ", "-")
-            if canonical in cls.ITERATIVE_PKS_CLASSES and canonical not in found:
-                found.append(canonical)
-        return found
 
-    @classmethod
-    def iterative_pks_evidence(cls, bgc: ConsolidatedBGC) -> list[IterativePksEvidence]:
-        """The tool predictions of ``bgc`` whose raw class names an iterative PKS (T204), in report order.
+class _Evidence(NamedTuple):
+    """The routing evidence of one BGC (:meth:`Step2StructurePredictor._routing_evidence`): the cores, antiSMASH's hint, the
+    ``routing-evidence`` problems of the BGC's own region file and the copies of the sample-wide ones it inherits."""
 
-        ANY one is enough: the gate refuses to draw a collinear structure for a cluster that an
-        upstream tool flags as iterative, whatever the other tools call it (antiSMASH's ``T1PKS`` does
-        not contradict ``HR-PKS``: it covers both). Empty when no tool names one.
-        """
-        return [
-            IterativePksEvidence(
-                tool_name=prediction.tool_name,
-                original_id=prediction.original_id,
-                raw_class=prediction.raw_class,
-                iterative_pks_classes=labels,
-            )
-            for prediction in bgc.tool_predictions
-            if (labels := cls.iterative_pks_labels(prediction.raw_class))
-        ]
+    cores: list[CoreEvidence]
+    hints: list[HintSmiles]
+    own: list[dict[str, Any]]
+    inherited: list[dict[str, Any]]
 
-    @classmethod
-    def is_tier_a_eligible(cls, consensus_class: str | None) -> bool:
-        """Determine whether a consensus BGC product class is eligible for Tier A."""
-        if not consensus_class:
-            return False
-
-        norm = cls.normalize_class(consensus_class)
-
-        # 1. Direct match against canonical Tier A classes
-        if norm in cls.TIER_A_CLASSES or "RIPP" in norm:
-            return True
-
-        # 2. Check for explicit NRPS, PKS, or Hybrid tokens while excluding non-collinear classes
-        is_hybrid = ("PKS" in norm and "NRPS" in norm) or "HYBRID" in norm
-        is_nrps = "NRPS" in norm and not any(
-            neg in norm for neg in ("NRPS-LIKE", "TERPENE")
-        )
-        is_t1pks = bool(re.search(r"\b(T1PKS|TYPE\s*I\s*PKS|MODULAR\s*PKS)\b", norm))
-        is_pks = "PKS" in norm and not any(
-            neg in norm for neg in ("HR-PKS", "NR-PKS", "PKS-OTHER", "TERPENE", "INDOLE")
+    @property
+    def problem_files(self) -> list[str]:
+        """The evidence files that were there and could not be read (gate input ``evidence_problem_files``)."""
+        return sorted(
+            {w["file"] for w in [*self.own, *self.inherited] if w.get("stage") == "routing-evidence" and w.get("file")}
         )
 
-        if is_hybrid or is_nrps or is_t1pks or is_pks:
-            return norm not in {"HR-PKS", "NR-PKS", "PKS-OTHER", "TERPENE", "INDOLE"}
 
-        return False
+def routing_inputs(
+    bgc: ConsolidatedBGC,
+    cores: Sequence[CoreEvidence],
+    problem_files: Sequence[str],
+    a_domains: Callable[[], Sequence[ADomainFeature]],
+) -> RoutingInputs:
+    """What the router reads for ``bgc``: its cores, MIBiG and FunBGCs hits, CoreFinder's votes and the A-domain calls.
 
-    @classmethod
-    def route_bgc(cls, bgc: ConsolidatedBGC) -> tuple[bool, str]:
-        """Route a consolidated BGC through the Tractability Gate.
-
-        A RiPP goes to the precursor branch first (nothing here concerns it). Any other cluster is
-        Tier A when its consolidated class is a collinear one (:meth:`is_tier_a_eligible`) AND no
-        tool's raw class names an iterative PKS (:meth:`iterative_pks_evidence`, T204).
-        """
-        norm = cls.normalize_class(bgc.consensus_class)
-        if norm == "RIPP" or "RIPP" in norm:
-            return True, cls.STATUS_RIPP
-
-        eligible = cls.is_tier_a_eligible(bgc.consensus_class) and not cls.iterative_pks_evidence(bgc)
-        status = cls.STATUS_ELIGIBLE if eligible else cls.STATUS_BYPASSED
-        return eligible, status
-
-    @classmethod
-    def bypass_metadata(cls, bgc: ConsolidatedBGC) -> dict[str, Any]:
-        """``metadata`` of the Bypassed record of a BGC that :meth:`route_bgc` did not make eligible.
-
-        A cluster bypassed by its class holds the one reason it always had. A cluster whose class
-        would have run and was bypassed because a tool names an iterative PKS holds that reason, the
-        rule that read the label and the evidence (what each such tool wrote).
-        """
-        evidence = cls.iterative_pks_evidence(bgc) if cls.is_tier_a_eligible(bgc.consensus_class) else []
-        if not evidence:
-            return {"reason": cls.REASON_CLASS}
-        return {
-            "reason": cls.REASON_ITERATIVE_PKS,
-            "gate_rule": cls.ITERATIVE_PKS_RULE,
-            "iterative_pks_evidence": [entry.model_dump() for entry in evidence],
-        }
+    The one place the inputs are made, shared by ``predict_bgc`` and the MASPR pre-pass and ``funsuite maspr`` (which ask the
+    same router which proteins MASPR may be asked about), so no path has a router of its own.
+    """
+    return RoutingInputs(
+        cores=cores,
+        mibig_top_hit=bgc.mibig_top_hit,
+        funbgcs_similar_bgc=bgc.funbgcs_similar_bgc,
+        class_votes=corefinder_votes(bgc.tool_predictions),
+        evidence_problem_files=list(problem_files),
+        a_domains=a_domains,
+        parameters=RoutingParameters.from_defaults(),
+    )
 
 
 # ==============================================================================
@@ -2085,6 +2024,20 @@ def _default_funbgcex_dir(consolidated_json: Path) -> Path | None:
     return _default_sample_subdir(consolidated_json, "funbgcex")
 
 
+def _maspr_loci_for(bgc: ConsolidatedBGC, sources: RoutingEvidenceSources) -> set[str]:
+    """The proteins of ``bgc`` MASPR may be asked about, from the routing evidence ``sources`` hold (``funsuite maspr``).
+
+    No A-domain call exists yet (the calls are what gate G5 reads, and MASPR is what is being asked for), so the router
+    sees none and reports the proteins that passed G1, G3, G4 and G6 (the NRPS assembly line) and the NRPS-like cores of an
+    ``A_PARTIAL`` locus: :attr:`RoutingResult.maspr_loci`. The same router ``funsuite structure`` uses, on the same files.
+    """
+    from .routing_evidence import harvest_core_evidence
+
+    harvest = harvest_core_evidence(bgc, sources)
+    problem_files = sorted({p.file for p in [*harvest.problems, *harvest.shared] if p.file})
+    return set(route_locus(routing_inputs(bgc, harvest.cores, problem_files, lambda: [])).maspr_loci)
+
+
 def predict_sample_with_maspr(
     input_path: Path | str,
     output_path: Path | str | None = None,
@@ -2097,7 +2050,12 @@ def predict_sample_with_maspr(
     timeout_min: float | None = None,
     on_line: Callable[[str], None] | None = None,
 ) -> dict[str, Any]:
-    """Standalone ``funsuite maspr``: MASPR calls for every A domain of every Tier A BGC.
+    """Standalone ``funsuite maspr``: MASPR calls for the A domains the structure route allows (T233).
+
+    Each BGC is routed first, by the router ``funsuite structure`` uses (the same routing evidence read from the same
+    files); MASPR is asked only about the proteins the route allows (design 5.2): the NRPS assembly line that passed
+    G1, G3, G4 and G6, and the NRPS-like cores. A BGC with no such protein (a PKS, a terpene synthase, a RiPP, a locus a
+    gate sent to review, a locus with no core) sends MASPR nothing.
 
     The A domains are isolated exactly as ``funsuite structure`` isolates them (same extractor,
     same antiSMASH harvest), so the ``domain_id`` values match and the written JSON is the
@@ -2120,6 +2078,9 @@ def predict_sample_with_maspr(
     with open(in_p, "r", encoding="utf-8") as f:
         report = ConsolidatedSampleReport.model_validate(json.load(f))
 
+    from .routing_evidence import RoutingEvidenceSources
+
+    sources = RoutingEvidenceSources(antismash_dir=as_dir, funbgcex_dir=_default_funbgcex_dir(in_p))
     extractor = StachelhausNnRunner()
     runner = runner or MasprRunner(k=k, flank=flank, env=env, threads=threads, on_line=on_line)
     if timeout_min is not None or runner.time_limit is None:
@@ -2132,14 +2093,15 @@ def predict_sample_with_maspr(
     batches: list[tuple[ConsolidatedBGC, list[ADomainFeature]]] = []
     try:
         for bgc in report.bgcs:
-            eligible, status = TractabilityGate.route_bgc(bgc)
-            if not eligible or status == TractabilityGate.STATUS_RIPP:
+            # The route first: no call exists yet, so the router is asked which proteins MASPR may be asked about.
+            loci = _maspr_loci_for(bgc, sources)
+            if not loci:
                 continue
             domains = extractor.extract_features(bgc, antismash_data=antismash_data)
             a_domains = [
                 d
                 for d in domains
-                if d.domain_type == "A" and d.domain_id not in seen_domains
+                if d.domain_type == "A" and d.locus_tag in loci and d.domain_id not in seen_domains
             ]
             if not a_domains:
                 continue
@@ -3433,47 +3395,18 @@ class Step2StructurePredictor:
         skip_bgc_map: bool = False,
         defer_bgc_map: bool = False,
         routing_sources: RoutingEvidenceSources | None = None,
+        routing_evidence: _Evidence | None = None,
         **kwargs: Any,
     ) -> TierAStructurePrediction:
-        """Process a single consolidated BGC through Step 2 structure prediction.
+        """Process a single consolidated BGC through Step 2: harvest the evidence, route it, run what the route allows.
 
-        The old Tractability Gate decides which engines run and what the record holds (:meth:`_predict_bgc_gated`);
-        the structure routing (T228, :mod:`funsuite_bgc_np.structure_routing`) is computed from the evidence that
-        record carries and recorded **beside** it (:meth:`_record_route`): ``structure_route``, ``route_reasons``,
-        ``mixed_locus`` and the route of each core. Nothing the old gate wrote is changed by it (shadow phase: the
-        route drives the engines in T233). The arguments and the return value are those of :meth:`_predict_bgc_gated`.
-        """
-        prediction = self._predict_bgc_gated(
-            bgc,
-            maspr_file=maspr_file,
-            engine=engine,
-            antismash_data=antismash_data,
-            antismash_dir=antismash_dir,
-            output_svg_dir=output_svg_dir,
-            skip_raichu=skip_raichu,
-            skip_bgc_map=skip_bgc_map,
-            defer_bgc_map=defer_bgc_map,
-            routing_sources=routing_sources,
-            **kwargs,
-        )
-        self._record_route(bgc, prediction, maspr_file, engine, antismash_data, **kwargs)
-        return prediction
-
-    def _predict_bgc_gated(
-        self,
-        bgc: ConsolidatedBGC,
-        maspr_file: Path | str | None = None,
-        engine: str = "ensemble",
-        antismash_data: dict[str, list[dict[str, Any]]] | None = None,
-        antismash_dir: Path | str | None = None,
-        output_svg_dir: Path | str | None = None,
-        skip_raichu: bool = False,
-        skip_bgc_map: bool = False,
-        defer_bgc_map: bool = False,
-        routing_sources: RoutingEvidenceSources | None = None,
-        **kwargs: Any,
-    ) -> TierAStructurePrediction:
-        """Process a single consolidated BGC through the Tractability Gate and the engines it lets run.
+        The structure route (T228, :mod:`funsuite_bgc_np.structure_routing`) is computed first, from the evidence of the
+        BGC's core proteins, and **it decides what runs** (T233, :func:`~funsuite_bgc_np.structure_routing.plan_engines`):
+        RAIChU only when the locus route is ``A_ASSEMBLE``; the A-domain predictors' calls are recorded for an ``A_ASSEMBLE``
+        locus and for the NRPS-like cores of an ``A_PARTIAL`` one (substrate only, no SMILES); the RiPP precursor hunter runs
+        for an ``A_PARTIAL`` RiPP (core-peptide candidates only, no SMILES); ``B_HOMOLOGY``, ``B_CLASS``, ``REVIEW`` and
+        ``SKIP`` run nothing beyond the evidence harvest. ``tractability_tier`` is derived from the route
+        (:func:`~funsuite_bgc_np.structure_routing.tractability_tier_for`).
 
         Args:
             bgc: The ConsolidatedBGC instance to evaluate.
@@ -3488,93 +3421,312 @@ class Step2StructurePredictor:
                 :meth:`score_pending_bgc_map` once for every queued BGC (``process_sample``).
             routing_sources: The sample's Step 1 files the routing evidence is read from (T227);
                 ``process_sample`` passes one for the whole sample, a lone call reads ``antismash_dir`` only.
+            routing_evidence: The evidence ``process_sample`` already harvested for this BGC (it routes the whole
+                sample up front when MASPR is asked); omitted, it is harvested here.
             **kwargs: Extra arguments forwarded to tool prediction methods.
 
         Returns:
-            TierAStructurePrediction containing status, domains, and collinear monomer sequence.
+            TierAStructurePrediction: the route, why, and what the route let run (domains, monomers, SMILES).
         """
-        # 0. The routing evidence of the BGC's core proteins (T227), read from the Step 1 files whatever the
-        #    gate decides. It is recorded in ``cores`` and read by nothing below: no route, engine or field of
-        #    the record depends on it yet. With it, the two records a BGC offers in place of a structure (T229):
-        #    antiSMASH's own core structure of its region (``hint_smiles``) and the closest characterised
-        #    cluster by name (``analog_hit``). Neither is read below either: they never fill
-        #    ``predicted_structure_smiles`` and no scorer is offered them.
-        cores, hints, evidence_own, evidence_inherited = self._routing_evidence(
-            bgc, antismash_dir, routing_sources, antismash_data
+        evidence = routing_evidence or self._routing_evidence(bgc, antismash_dir, routing_sources, antismash_data)
+        return self._predict_routed(
+            bgc,
+            evidence,
+            maspr_file=maspr_file,
+            engine=engine,
+            antismash_data=antismash_data,
+            antismash_dir=antismash_dir,
+            output_svg_dir=output_svg_dir,
+            skip_raichu=skip_raichu,
+            skip_bgc_map=skip_bgc_map,
+            defer_bgc_map=defer_bgc_map,
+            **kwargs,
         )
-        analog = analog_hits(bgc.mibig_top_hit, bgc.funbgcs_similar_bgc)
 
-        # 1. Evaluate through the Tractability Gate
-        eligible, status = TractabilityGate.route_bgc(bgc)
+    def _route(
+        self,
+        bgc: ConsolidatedBGC,
+        evidence: _Evidence,
+        maspr_file: Path | str | None,
+        engine: str,
+        antismash_data: dict[str, list[dict[str, Any]]] | None,
+        a_domains: Callable[[], Sequence[ADomainFeature]] | None = None,
+        **kwargs: Any,
+    ) -> RoutingResult:
+        """The structure route of ``bgc`` from its evidence (T228). Pure but for the in-process A-domain predictors.
 
-        if not eligible:
-            bypass_metadata = TractabilityGate.bypass_metadata(bgc)
-            logger.debug(
-                "BGC %s (%s) bypassed by Tractability Gate: %s",
-                bgc.consolidated_id,
-                bgc.consensus_class,
-                status,
+        Gate G5 reads the calls on the A domains of the NRPS assembly line, and only when G1, G3, G4 and G6 left it a
+        candidate (design 5.2): ``a_domains`` is called then, and only then. The calls are the ones this run's engine makes
+        (antiSMASH's consensus, the Stachelhaus-NN match, an external ``--maspr-output`` file; under ``engine="maspr"`` MASPR's,
+        asked about the line alone), so a route never depends on a predictor the run did not ask. Decision D17: any
+        predictor's call counts. ``a_domains`` replaces them (the MASPR pre-pass asks which proteins MASPR may be asked
+        about, before any call exists).
+        """
+        line = set(nrps_line_loci(evidence.cores))
+
+        def calls() -> list[ADomainFeature]:
+            domains = self._specificity_domains(bgc, maspr_file, engine, antismash_data, **kwargs)
+            if engine == "maspr":
+                domains = self._ask_maspr(bgc, domains, line, antismash_data, **kwargs)
+            return domains
+
+        return route_locus(routing_inputs(bgc, evidence.cores, evidence.problem_files, a_domains or calls))
+
+    def _maspr_domains(
+        self,
+        bgc: ConsolidatedBGC,
+        evidence: _Evidence,
+        maspr_file: Path | str | None,
+        engine: str,
+        antismash_data: dict[str, list[dict[str, Any]]] | None,
+        **kwargs: Any,
+    ) -> list[ADomainFeature]:
+        """The A domains MASPR may be asked about for ``bgc`` before any call exists (the pre-pass of ``--engine maspr``).
+
+        The route is asked which proteins MASPR may be asked about (:attr:`RoutingResult.maspr_loci`: the NRPS line once
+        G1, G3, G4 and G6 pass, and the NRPS-like cores), with no A-domain calls, which gate G5 alone reads; the A domains
+        of those proteins are returned.
+        """
+        loci = set(self._route(bgc, evidence, maspr_file, engine, antismash_data, a_domains=lambda: [], **kwargs).maspr_loci)
+        if not loci:
+            return []
+        return [
+            dom
+            for dom in self._specificity_domains(bgc, maspr_file, engine, antismash_data, **kwargs)
+            if dom.domain_type == "A" and dom.locus_tag in loci
+        ]
+
+    def _ask_maspr(
+        self,
+        bgc: ConsolidatedBGC,
+        domains: list[ADomainFeature],
+        loci: Collection[str],
+        antismash_data: dict[str, list[dict[str, Any]]] | None,
+        **kwargs: Any,
+    ) -> list[ADomainFeature]:
+        """``domains`` with MASPR's calls on the A domains of the proteins in ``loci`` only (T233: MASPR is asked about the
+        cores the route allows, never about another protein of the BGC, which keeps the specificity runner's answer)."""
+        chosen = [i for i, dom in enumerate(domains) if dom.locus_tag in loci]
+        if not chosen:
+            return domains
+        called = self.maspr_runner().predict(
+            bgc=bgc, domains=[domains[i] for i in chosen], antismash_data=antismash_data, **kwargs
+        )
+        merged = list(domains)
+        for index, dom in zip(chosen, called, strict=True):
+            merged[index] = dom
+        return merged
+
+    def _predict_routed(
+        self,
+        bgc: ConsolidatedBGC,
+        evidence: _Evidence,
+        maspr_file: Path | str | None,
+        engine: str,
+        antismash_data: dict[str, list[dict[str, Any]]] | None,
+        antismash_dir: Path | str | None,
+        output_svg_dir: Path | str | None,
+        skip_raichu: bool,
+        skip_bgc_map: bool,
+        defer_bgc_map: bool,
+        **kwargs: Any,
+    ) -> TierAStructurePrediction:
+        """Route ``bgc`` from ``evidence`` and build the record the route allows (see :meth:`predict_bgc`)."""
+        result: RoutingResult | None = None
+        routing_error: str | None = None
+        try:
+            result = self._route(bgc, evidence, maspr_file, engine, antismash_data, **kwargs)
+        except Exception as exc:  # the route could not be computed: nothing runs for it, and the record says so
+            routing_error = error_text(exc)
+        plan = plan_engines(result)
+        logger.info(
+            "BGC %s (%s): structure route %s, %s",
+            bgc.consolidated_id,
+            bgc.consensus_class,
+            result.structure_route if result else "not computed",
+            plan.describe(),
+        )
+
+        if plan.assemble:
+            prediction = self._assembled_record(
+                bgc, evidence, result, maspr_file, engine, antismash_data, antismash_dir, output_svg_dir, skip_raichu, **kwargs
             )
-            if "iterative_pks_evidence" in bypass_metadata:
-                # A cluster whose consolidated class would have run: say why it did not (T204).
+        elif plan.route == A_PARTIAL:
+            prediction = self._partial_record(bgc, evidence, result, plan, maspr_file, engine, antismash_data, antismash_dir, **kwargs)
+        else:
+            prediction = self._bypassed_record(bgc, evidence, result, routing_error)
+        bgc.structure_prediction = prediction
+        self._warn_unrouted(bgc, prediction, result, routing_error)
+
+        # Cross-modal structure matching with BGC-MAP (upstream code; misses are recorded). Only a SMILES RAIChU assembled is
+        # scored, so only an A_ASSEMBLE locus can reach it; a partial structure (a wildcard atom) is not scored and
+        # `_queue_bgc_map` records why (T113).
+        if plan.assemble and not skip_bgc_map and prediction.predicted_structure_smiles:
+            gbk_file = self._find_bgc_genbank(bgc, antismash_dir=antismash_dir)
+            self._queue_bgc_map(prediction, bgc, prediction.predicted_structure_smiles, gbk_file, skip_bgc_map)
+            if not defer_bgc_map:
+                self.score_pending_bgc_map()
+        return prediction
+
+    @staticmethod
+    def _route_fields(result: RoutingResult | None, evidence: _Evidence) -> dict[str, Any]:
+        """The route fields of a record: the routed cores, the locus route and why. A route that could not be computed
+        leaves the evidence as harvested and every route field empty."""
+        if result is None:
+            return {"cores": evidence.cores}
+        return {
+            "cores": result.cores,
+            "structure_route": result.structure_route,
+            "route_reasons": result.route_reasons,
+            "mixed_locus": result.mixed_locus,
+            "tailoring_modelled": False,
+            "route_method": ROUTE_METHOD,
+        }
+
+    def _warn_unrouted(
+        self,
+        bgc: ConsolidatedBGC,
+        prediction: TierAStructurePrediction,
+        result: RoutingResult | None,
+        routing_error: str | None,
+    ) -> None:
+        """Record what the route could not do: a label the approved mapping has no row for makes its core ``REVIEW`` and adds a
+        ``routing-mapping`` entry; a route that could not be computed adds a ``routing`` entry and no engine ran for it."""
+        if result is None:
+            self._append_warnings(
+                prediction,
+                [
+                    step2_warning(
+                        "routing",
+                        f"the structure route of {bgc.consolidated_id} was not computed ({routing_error}); "
+                        "no engine ran for it",
+                        bgc_id=bgc.consolidated_id,
+                    )
+                ],
+            )
+            return
+        if result.unclassified:
+            self._append_warnings(
+                prediction,
+                [
+                    step2_warning(
+                        "routing-mapping",
+                        f"{label.tool} wrote {label.label!r} for {label.locus_tag}, which the approved mapping "
+                        f"({MAPPING_SOURCE}) has no row for: the core is routed REVIEW",
+                        bgc_id=bgc.consolidated_id,
+                    )
+                    for label in result.unclassified
+                ],
+            )
+
+    # -- The records the route allows (T233) -------------------------------------------------
+
+    def _bypassed_record(
+        self,
+        bgc: ConsolidatedBGC,
+        evidence: _Evidence,
+        result: RoutingResult | None,
+        routing_error: str | None,
+    ) -> TierAStructurePrediction:
+        """The record of a BGC whose locus route holds no structure engine (``B_HOMOLOGY``, ``B_CLASS``, ``REVIEW``, ``SKIP``).
+
+        It holds the route and why, the cores' evidence, the analog hit and the hint (all recorded whatever the route),
+        no domain, monomer, SMILES or SVG, and ``metadata.reason``: the route's own words (:func:`bypass_reason`). A
+        locus with an iterative PKS core also keeps T204's ``gate_rule`` and ``iterative_pks_evidence``, derived from the
+        route evidence, which the web's bypass note reads until phase 3.
+        """
+        if result is None:
+            metadata: dict[str, Any] = {"reason": TractabilityGate.REASON_ROUTE_FAILED}
+        else:
+            iterative = iterative_pks_evidence(result.cores, bgc.tool_predictions)
+            if iterative:
+                metadata = {
+                    "reason": TractabilityGate.REASON_ITERATIVE_PKS,
+                    "gate_rule": ROUTE_METHOD,
+                    "iterative_pks_evidence": [entry.model_dump() for entry in iterative],
+                }
                 logger.info(
-                    "BGC %s (%s) bypassed: %s",
+                    "BGC %s (%s) holds no structure: %s",
                     bgc.consolidated_id,
                     bgc.consensus_class,
-                    "; ".join(
-                        f"{e['tool_name']} {e['original_id']} wrote {e['raw_class']!r}"
-                        for e in bypass_metadata["iterative_pks_evidence"]
-                    ),
+                    "; ".join(f"{e.tool_name} {e.original_id} wrote {e.raw_class!r}" for e in iterative),
                 )
-            prediction = TierAStructurePrediction(
-                bgc_id=bgc.consolidated_id,
-                consensus_class=bgc.consensus_class,
-                tractability_tier="Bypassed",
-                status=status,
-                a_domains=[],
-                predicted_monomer_sequence=[],
-                cores=cores,
-                hint_smiles=hints,
-                analog_hit=analog,
-                metadata=bypass_metadata,
-            )
-            self._attach_warnings(prediction, evidence_own, evidence_inherited)
-            bgc.structure_prediction = prediction
-            return prediction
+            else:
+                metadata = {"reason": bypass_reason(result)}
+        prediction = TierAStructurePrediction(
+            bgc_id=bgc.consolidated_id,
+            consensus_class=bgc.consensus_class,
+            tractability_tier=tractability_tier_for(result.structure_route if result else None),
+            status=TractabilityGate.STATUS_BYPASSED,
+            a_domains=[],
+            predicted_monomer_sequence=[],
+            structure_source=structure_source_for(None),
+            hint_smiles=evidence.hints,
+            analog_hit=analog_hits(bgc.mibig_top_hit, bgc.funbgcs_similar_bgc),
+            metadata=metadata,
+            **self._route_fields(result, evidence),
+        )
+        self._attach_warnings(prediction, evidence.own, evidence.inherited)
+        return prediction
 
-        # 2. RiPP Precursor Assembly branch
-        if status == TractabilityGate.STATUS_RIPP:
+    def _partial_record(
+        self,
+        bgc: ConsolidatedBGC,
+        evidence: _Evidence,
+        result: RoutingResult | None,
+        plan: EnginePlan,
+        maspr_file: Path | str | None,
+        engine: str,
+        antismash_data: dict[str, list[dict[str, Any]]] | None,
+        antismash_dir: Path | str | None,
+        **kwargs: Any,
+    ) -> TierAStructurePrediction:
+        """The record of an ``A_PARTIAL`` locus: building blocks only, **no SMILES** (decisions D11 and D12).
+
+        * NRPS-like cores: the A-domain calls of those cores (antiSMASH's consensus, the Stachelhaus-NN match, MASPR when
+          asked), each flagged ``low_confidence`` in its ``metadata``; the monomer sequence stays empty because an
+          NRPS-like enzyme has no assembly line to order the calls in, and RAIChU does not run.
+        * A fungal RiPP core: the precursor hunter's core-peptide candidates (``raichu_details`` keeps the hunter's
+          fields under the key the page reads; RAIChU assembled nothing), a hypothesis of ``funsuite-heuristic:ripp-hunter``.
+        """
+        assert result is not None
+        domains: list[ADomainFeature] = []
+        if plan.substrate_loci:
+            loci = set(plan.substrate_loci)
+            isolated = [
+                dom
+                for dom in self._specificity_domains(bgc, maspr_file, engine, antismash_data, **kwargs)
+                if dom.domain_type == "A" and dom.locus_tag in loci
+            ]
+            if engine == "maspr":
+                isolated = self._ask_maspr(bgc, isolated, loci, antismash_data, **kwargs)
+            domains = [
+                dom.model_copy(
+                    update={
+                        "metadata": {
+                            **dom.metadata,
+                            "low_confidence": True,
+                            "low_confidence_reason": LOW_CONFIDENCE_NRPS_LIKE,
+                        }
+                    }
+                )
+                for dom in order_domain_features(isolated)
+            ]
+
+        warnings: list[dict[str, Any]] = []
+        raichu_details: dict[str, Any] = {}
+        ripp_ran = False
+        if plan.ripp:
             logger.info(
-                "Routing RiPP BGC %s (%s) to RiPP precursor structure prediction...",
+                "Routing RiPP BGC %s (%s) to the precursor hunter (core-peptide candidates, no structure)...",
                 bgc.consolidated_id,
                 bgc.consensus_class,
             )
-            from .ripp import (
-                RIPP_HUNTER_METHOD,
-                FungalRippPrecursorHunter,
-                RaichuRippRunner,
-            )
-
-            predicted_smiles = None
-            cyclic_smiles_list = []
-            product_svg_path = None
-            raichu_details = {}
-            monomers = []
-            ripp_ran = False
-            warnings: list[dict[str, Any]] = []
+            from .ripp import RIPP_HUNTER_METHOD, FungalRippPrecursorHunter
 
             gbk_file = self._find_bgc_genbank(bgc, antismash_dir=antismash_dir)
-            # RAIChU assembles the core peptide, so this branch runs only for the engines whose
-            # pre-flight verified RAIChU (`required_tools_for_step(2, engine=...)`). Without the
-            # engine test, `--engine maspr` (T37) and `--engine antismash` reached RAIChU although
-            # neither gates it, turning a missing install into a mid-run failure.
-            if (
-                gbk_file
-                and gbk_file.is_file()
-                and not kwargs.get("skip_ripp", False)
-                and not skip_raichu
-                and engine in ("ensemble", "raichu")
-            ):
+            # The hunter reads the region GenBank and assembles nothing: no RAIChU, so no engine test and no `skip_raichu`.
+            if gbk_file and gbk_file.is_file() and not kwargs.get("skip_ripp", False):
                 ripp_ran = True
                 try:
                     hunt_res: dict[str, Any] | None = FungalRippPrecursorHunter.hunt(gbk_file)
@@ -3596,132 +3748,93 @@ class Step2StructurePredictor:
                 top_cand = (hunt_res or {}).get("top_candidate")
                 if hunt_res is not None and top_cand and top_cand.get("core_peptide"):
                     core_pep = top_cand["core_peptide"]
-                    full_pep = top_cand.get("sequence", core_pep)
-                    gene_name = top_cand.get("locus_tag", bgc.consolidated_id)
-
-                    prod_svg = None
-                    if output_svg_dir:
-                        svg_dir = Path(output_svg_dir).expanduser().resolve()
-                        svg_dir.mkdir(parents=True, exist_ok=True)
-                        prod_svg = str(svg_dir / f"{bgc.consolidated_id}_ripp_product.svg")
-
-                    # RaichuUnavailableError (RAIChU not installed) propagates; any other RAIChU
-                    # failure comes back in synth_res["error"] / ["svg_error"] and is recorded below.
-                    synth_res = RaichuRippRunner.synthesize_structure(
-                        core_peptide=core_pep,
-                        full_peptide=full_pep,
-                        gene_name=gene_name,
-                        output_svg_path=prod_svg,
-                    )
-                    predicted_smiles = synth_res.get("smiles")
-                    cyclic_smiles_list = synth_res.get("cyclic_smiles", [])
-                    product_svg_path = synth_res.get("svg_path")
-                    monomers = list(core_pep)
                     raichu_details = {
                         "source_mode": "fungal_ripp_hunter",
                         "core_peptide": core_pep,
-                        "full_precursor": full_pep,
+                        "full_precursor": top_cand.get("sequence", core_pep),
                         "ripp_family_hypothesis": top_cand.get("ripp_family_hypothesis"),
                         "cleavage_hypothesis": top_cand.get("cleavage_hypothesis"),
                         "ripp_hunter_method": RIPP_HUNTER_METHOD,
                         "machinery": hunt_res.get("machinery", []),
-                        "is_cyclic": synth_res.get("is_cyclic", False),
-                        # The residues RAIChU assembled are the hunter's hypothesis,
-                        # not a call by any published predictor.
-                        "substrate_source": RIPP_HUNTER_METHOD,
-                        "raichu_version": self._raichu.version,
-                        "tailoring_reactions_declared": 0,
-                        "macrocyclisations_declared": 0,
                     }
-                    # ripp.py has already logged both at WARNING (log=False: one line per failure)
-                    if synth_res.get("error"):
-                        raichu_details["error"] = synth_res["error"]
-                        warnings.append(
-                            step2_warning(
-                                "ripp-structure",
-                                f"RAIChU could not assemble the RiPP core peptide {core_pep} of {gene_name} "
-                                f"({synth_res['error']}); the BGC has no SMILES",
-                                bgc_id=bgc.consolidated_id,
-                                log=False,
-                            )
-                        )
-                    if synth_res.get("svg_error"):
-                        raichu_details["svg_error"] = synth_res["svg_error"]
-                        warnings.append(
-                            step2_warning(
-                                "ripp-svg",
-                                f"RiPP product SVG of {gene_name} not drawn ({synth_res['svg_error']}); the SMILES is kept",
-                                bgc_id=bgc.consolidated_id,
-                                log=False,
-                            )
-                        )
 
-            prediction = TierAStructurePrediction(
-                bgc_id=bgc.consolidated_id,
-                consensus_class=bgc.consensus_class,
-                tractability_tier="Tier A",
-                status=status,
-                a_domains=[],
-                predicted_monomer_sequence=monomers,
-                predicted_structure_smiles=predicted_smiles,
-                predicted_structure_cyclic_smiles=cyclic_smiles_list,
-                structure_completeness=self.assess_structure_completeness(
-                    predicted_smiles, raichu_details
-                ),
-                raichu_product_svg=product_svg_path,
-                raichu_details=raichu_details,
-                # RAIChU assembled the peptide; raichu_details names where the peptide
-                # itself came from (the unbenchmarked FunSuite hunter).
-                method=(
-                    upstream_method("raichu", self._raichu.version)
-                    if predicted_smiles
-                    else None
-                ),
-                cores=cores,
-                hint_smiles=hints,
-                analog_hit=analog,
-                metadata={
-                    # Only the branch that actually ran may be named: with an engine that does
-                    # not carry RAIChU (`--engine maspr`, `--engine antismash`) neither the
-                    # hunter nor RAIChU was invoked, so neither is credited.
-                    "engine": "ripp_hunter_raichu" if ripp_ran else engine,
-                    "ripp_hunter_method": RIPP_HUNTER_METHOD if ripp_ran else METHOD_NOT_COMPUTED,
-                    "total_monomers_predicted": len(monomers),
-                    "raichu_smiles": predicted_smiles,
-                    "bgc_map_match_score": None,
-                    "bgc_map_method": METHOD_NOT_COMPUTED,
-                },
-            )
-            self._attach_warnings(
-                prediction,
-                [*self._not_already_said(evidence_own, warnings), *warnings],
-                self._not_already_said(evidence_inherited, warnings),
-            )
-            bgc.structure_prediction = prediction
-            # Cross-modal structure matching with BGC-MAP (upstream code; misses are recorded)
-            self._queue_bgc_map(prediction, bgc, predicted_smiles, gbk_file, skip_bgc_map)
-            if not defer_bgc_map:
-                self.score_pending_bgc_map()
-            return prediction
+        metadata: dict[str, Any] = {}
+        if plan.substrate_loci:
+            metadata["tools_executed"] = [t.name for t in self._tools] + ([MASPR_TOOL] if engine == "maspr" else [])
+            metadata["engine"] = engine
+            metadata["total_domains_detected"] = len(domains)
+        else:
+            # Only the branch that ran may be named: the hunter reads a GenBank and calls no RAIChU, and with `skip_ripp`
+            # (or no region file) it did not run at all.
+            metadata["engine"] = RIPP_ENGINE if ripp_ran else engine
+        if plan.ripp:
+            from .ripp import RIPP_HUNTER_METHOD
 
-        # 3. Collinear Assembly Line Tier A: Extract catalytic building block domains (A and AT)
+            metadata["ripp_hunter_method"] = RIPP_HUNTER_METHOD if ripp_ran else METHOD_NOT_COMPUTED
+        metadata.update(
+            {
+                "total_monomers_predicted": 0,
+                "raichu_smiles": None,
+                "bgc_map_match_score": None,
+                "bgc_map_method": METHOD_NOT_COMPUTED,
+            }
+        )
+        prediction = TierAStructurePrediction(
+            bgc_id=bgc.consolidated_id,
+            consensus_class=bgc.consensus_class,
+            tractability_tier=tractability_tier_for(result.structure_route),
+            status=TractabilityGate.STATUS_RIPP if plan.ripp else TractabilityGate.STATUS_ELIGIBLE,
+            a_domains=domains,
+            predicted_monomer_sequence=[],
+            raichu_details=raichu_details,
+            structure_source=structure_source_for(None),
+            hint_smiles=evidence.hints,
+            analog_hit=analog_hits(bgc.mibig_top_hit, bgc.funbgcs_similar_bgc),
+            metadata=metadata,
+            **self._route_fields(result, evidence),
+        )
+        # What could not be read for this BGC (T115): the antiSMASH files its domains come from (listed once in the report,
+        # inherited here) and what the hunter failed on (the BGC's own).
+        inherited = self._antismash_problems_for(bgc, antismash_data, antismash_dir) if domains else []
+        said = [*inherited, *warnings]
+        self._attach_warnings(
+            prediction,
+            [*self._not_already_said(evidence.own, said), *warnings],
+            inherited=[*inherited, *self._not_already_said(evidence.inherited, said)],
+        )
+        return prediction
+
+    def _assembled_record(
+        self,
+        bgc: ConsolidatedBGC,
+        evidence: _Evidence,
+        result: RoutingResult | None,
+        maspr_file: Path | str | None,
+        engine: str,
+        antismash_data: dict[str, list[dict[str, Any]]] | None,
+        antismash_dir: Path | str | None,
+        output_svg_dir: Path | str | None,
+        skip_raichu: bool,
+        **kwargs: Any,
+    ) -> TierAStructurePrediction:
+        """The record of an ``A_ASSEMBLE`` locus: a collinear NRPS that passed G1 to G6 (the only route RAIChU runs for).
+
+        Extract the catalytic A and AT domains, call them, assemble the monomer sequence and, with RAIChU, the structure.
+        Under ``engine="maspr"`` MASPR is asked about the A domains of the NRPS assembly line only.
+        """
+        assert result is not None
         logger.info(
-            "Routing BGC %s (%s) to Tier A structure prediction...",
+            "Routing BGC %s (%s) to collinear structure assembly...",
             bgc.consolidated_id,
             bgc.consensus_class,
         )
 
-        all_catalytic_domains = self._specificity_domains(
-            bgc, maspr_file, engine, antismash_data, **kwargs
-        )
+        all_catalytic_domains = self._specificity_domains(bgc, maspr_file, engine, antismash_data, **kwargs)
 
-        # MASPR engine: upstream MASPR relabels every A domain it can call (T37, T190)
+        # MASPR engine: upstream MASPR relabels every A domain of the assembly line it can call (T37, T190)
         if engine == "maspr":
-            all_catalytic_domains = self.maspr_runner().predict(
-                bgc=bgc,
-                domains=all_catalytic_domains,
-                antismash_data=antismash_data,
-                **kwargs,
+            all_catalytic_domains = self._ask_maspr(
+                bgc, all_catalytic_domains, set(result.maspr_loci), antismash_data, **kwargs
             )
 
         # Genes in genomic order, domains within a gene in protein order
@@ -3767,8 +3880,8 @@ class Step2StructurePredictor:
         prediction = TierAStructurePrediction(
             bgc_id=bgc.consolidated_id,
             consensus_class=bgc.consensus_class,
-            tractability_tier="Tier A",
-            status=status,
+            tractability_tier=tractability_tier_for(result.structure_route),
+            status=TractabilityGate.STATUS_ELIGIBLE,
             a_domains=all_catalytic_domains,
             predicted_monomer_sequence=monomers,
             predicted_structure_smiles=predicted_smiles,
@@ -3780,9 +3893,9 @@ class Step2StructurePredictor:
             raichu_product_svg=product_svg_path,
             raichu_details=raichu_details,
             method=structure_method,
-            cores=cores,
-            hint_smiles=hints,
-            analog_hit=analog,
+            structure_source=structure_source_for(predicted_smiles),
+            hint_smiles=evidence.hints,
+            analog_hit=analog_hits(bgc.mibig_top_hit, bgc.funbgcs_similar_bgc),
             metadata={
                 "tools_executed": [t.name for t in self._tools]
                 + ([MASPR_TOOL] if engine == "maspr" else [])
@@ -3794,97 +3907,15 @@ class Step2StructurePredictor:
                 "bgc_map_match_score": None,
                 "bgc_map_method": METHOD_NOT_COMPUTED,
             },
+            **self._route_fields(result, evidence),
         )
         said = [*inherited, *warnings]
         self._attach_warnings(
             prediction,
-            [*self._not_already_said(evidence_own, said), *warnings],
-            inherited=[*inherited, *self._not_already_said(evidence_inherited, said)],
+            [*self._not_already_said(evidence.own, said), *warnings],
+            inherited=[*inherited, *self._not_already_said(evidence.inherited, said)],
         )
-        bgc.structure_prediction = prediction
-
-        # 5. Cross-modal structure matching with BGC-MAP (upstream code; misses are recorded). A
-        # partial structure (a wildcard atom) is not scored: `_queue_bgc_map` records why (T113).
-        if not skip_bgc_map and predicted_smiles:
-            gbk_file = self._find_bgc_genbank(bgc, antismash_dir=antismash_dir)
-            self._queue_bgc_map(prediction, bgc, predicted_smiles, gbk_file, skip_bgc_map)
-            if not defer_bgc_map:
-                self.score_pending_bgc_map()
         return prediction
-
-    # -- Structure routing (T228, shadow) ----------------------------------------------------
-
-    def _record_route(
-        self,
-        bgc: ConsolidatedBGC,
-        prediction: TierAStructurePrediction,
-        maspr_file: Path | str | None,
-        engine: str,
-        antismash_data: dict[str, list[dict[str, Any]]] | None,
-        **kwargs: Any,
-    ) -> None:
-        """Compute the structure route of ``bgc`` from ``prediction.cores`` and record it on ``prediction``.
-
-        Recorded beside the old gate and read by nothing in this module: ``structure_route``, ``route_reasons``,
-        ``mixed_locus``, ``tailoring_modelled``, ``route_method`` and the route fields of each core. A label the
-        approved mapping has no row for makes its core ``REVIEW`` and adds a ``routing-mapping`` entry to
-        ``step2_warnings``. The route is FunSuite's reading of files already on disk: no tool runs for it, except that
-        gate G5 needs the calls on the A domains, which a record the old gate bypassed does not hold: they are
-        computed here (antiSMASH's consensus and the Stachelhaus-NN match, in process) without being recorded, and only
-        when every other gate leaves the NRPS line a candidate.
-
-        A failure here is recorded (``routing`` entry of ``step2_warnings``) and leaves the fields empty: the shadow
-        route never stops the run that the old gate completes.
-        """
-        def a_domains() -> list[ADomainFeature]:
-            if prediction.a_domains:
-                return prediction.a_domains
-            return self._specificity_domains(bgc, maspr_file, "ensemble" if engine == "maspr" else engine, antismash_data, **kwargs)
-
-        warnings_said = prediction.metadata.get("step2_warnings") or []
-        try:
-            result = route_locus(
-                RoutingInputs(
-                    cores=prediction.cores or [],
-                    mibig_top_hit=bgc.mibig_top_hit,
-                    funbgcs_similar_bgc=bgc.funbgcs_similar_bgc,
-                    class_votes=corefinder_votes(bgc.tool_predictions),
-                    evidence_problem_files=sorted({w["file"] for w in warnings_said if w.get("stage") == "routing-evidence" and w.get("file")}),
-                    a_domains=a_domains,
-                    parameters=RoutingParameters.from_defaults(),
-                )
-            )
-        except Exception as exc:
-            self._append_warnings(
-                prediction,
-                [
-                    step2_warning(
-                        "routing",
-                        f"the structure route of {bgc.consolidated_id} was not computed ({error_text(exc)})",
-                        bgc_id=bgc.consolidated_id,
-                    )
-                ],
-            )
-            return
-        prediction.cores = result.cores
-        prediction.structure_route = result.structure_route
-        prediction.route_reasons = result.route_reasons
-        prediction.mixed_locus = result.mixed_locus
-        prediction.tailoring_modelled = False
-        prediction.route_method = ROUTE_METHOD
-        if result.unclassified:
-            self._append_warnings(
-                prediction,
-                [
-                    step2_warning(
-                        "routing-mapping",
-                        f"{label.tool} wrote {label.label!r} for {label.locus_tag}, which the approved mapping "
-                        f"({MAPPING_SOURCE}) has no row for: the core is routed REVIEW",
-                        bgc_id=bgc.consolidated_id,
-                    )
-                    for label in result.unclassified
-                ],
-            )
 
     def _append_warnings(self, prediction: TierAStructurePrediction, entries: Sequence[dict[str, Any]]) -> None:
         """Add ``entries`` to the warnings the record already holds (``_attach_warnings`` replaces them) and to the report's."""
@@ -3899,7 +3930,7 @@ class Step2StructurePredictor:
         antismash_dir: Path | str | None,
         routing_sources: RoutingEvidenceSources | None,
         antismash_data: dict[str, list[dict[str, Any]]] | None = None,
-    ) -> tuple[list[CoreEvidence], list[HintSmiles], list[dict[str, Any]], list[dict[str, Any]]]:
+    ) -> _Evidence:
         """``(cores, hints, own, inherited)``: the BGC's routing evidence, its ``hint_smiles`` and the ``routing-evidence`` problems it met.
 
         ``own`` concern this BGC alone (its region GenBank); ``inherited`` are copies, carrying this BGC's id, of the
@@ -3930,7 +3961,7 @@ class Step2StructurePredictor:
             inherited.append(
                 step2_warning("routing-evidence", problem.message, bgc_id=bgc.consolidated_id, file=problem.file, log=False)
             )
-        return harvest.cores, harvest.hints, own, inherited
+        return _Evidence(harvest.cores, harvest.hints, own, inherited)
 
     @staticmethod
     def _not_already_said(entries: Sequence[dict[str, Any]], said: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -4309,27 +4340,28 @@ class Step2StructurePredictor:
         eligible_count = 0
         bypassed_count = 0
 
+        # The evidence of every BGC is harvested up front: the route needs it before anything runs, and MASPR (opt-in, a model
+        # load) is asked about the proteins the routes allow in one go.
+        evidences = {
+            bgc.consolidated_id: self._routing_evidence(bgc, antismash_dir, routing_sources, antismash_data)
+            for bgc in report.bgcs
+        }
         try:
             if engine == "maspr":
-                # One go for the whole sample (one driver process, loading the model once):
-                # predict_bgc then finds every answer it needs already fetched.
+                # One go for the whole sample (one driver process, loading the model once): predict_bgc then finds
+                # every answer it needs already fetched. Only the A domains of the proteins the route allows are asked
+                # (design 5.2): the NRPS line that passed G1, G3, G4 and G6, and the NRPS-like cores.
                 maspr = self.maspr_runner()
                 maspr.time_limit = self.time_limit()
-                collinear = [
-                    bgc
-                    for bgc in report.bgcs
-                    if TractabilityGate.route_bgc(bgc)[0]
-                    and TractabilityGate.route_bgc(bgc)[1] != TractabilityGate.STATUS_RIPP
-                ]
                 maspr.prepare(
                     [
-                        (
-                            bgc,
-                            self._specificity_domains(
-                                bgc, maspr_file, engine, antismash_data, **kwargs
-                            ),
+                        (bgc, domains)
+                        for bgc in report.bgcs
+                        if (
+                            domains := self._maspr_domains(
+                                bgc, evidences[bgc.consolidated_id], maspr_file, engine, antismash_data, **kwargs
+                            )
                         )
-                        for bgc in collinear
                     ],
                     antismash_data=antismash_data,
                 )
@@ -4345,6 +4377,7 @@ class Step2StructurePredictor:
                     skip_bgc_map=skip_bgc_map,
                     defer_bgc_map=True,
                     routing_sources=routing_sources,
+                    routing_evidence=evidences[bgc.consolidated_id],
                     skip_ripp=skip_ripp,
                     **kwargs,
                 )

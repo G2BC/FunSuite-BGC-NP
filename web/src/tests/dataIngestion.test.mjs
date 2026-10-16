@@ -910,10 +910,10 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.match(dictionary, /\| `structure_completeness` \| `string` \| `complete` or `partial`/);
   });
 
-  // T204: the evidence of a cluster the gate bypassed on a tool's raw class is a list in the free-form `metadata` of the Step 2
+  // T204 (T233): the evidence of a locus that holds an iterative PKS core is a list in the free-form `metadata` of the Step 2
   // record (no Pydantic field of TierAStructurePrediction), so it is checked against the model that builds each entry
   // (`IterativePksEvidence`, models.py), the interface bgc.ts types it with, the dictionary section that documents it, and the
-  // keys the gate writes and the web helper reads.
+  // keys Step 2 writes (derived from the route evidence since T233) and the web helper reads.
   it('should type and document the iterative-PKS evidence of a Bypassed Step 2 record (T204)', () => {
     const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
     const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
@@ -929,19 +929,22 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.match(types, /\n {2}iterative_pks_classes: string\[\];/);
 
     // The keys of the Bypassed record's metadata: written by the gate, documented on the record, read by the helper.
-    const metadataOf = producer.match(/def bypass_metadata\(cls, bgc: ConsolidatedBGC\) -> dict\[str, Any\]:([\s\S]*?)\n\n\n/)?.[1] ?? '';
+    const metadataOf = producer.match(/    def _bypassed_record\([\s\S]*?\n(?=    def )/)?.[0] ?? '';
     const record = dictionarySection(dictionary, 'TierAStructurePrediction');
     for (const key of ['reason', 'gate_rule', 'iterative_pks_evidence']) {
-      assert.ok(metadataOf.includes(`"${key}"`), `the gate must write metadata.${key}`);
+      assert.ok(metadataOf.includes(`"${key}"`), `Step 2 must write metadata.${key}`);
       assert.ok(record.includes(`\`${key}\``), `the TierAStructurePrediction section must document metadata.${key}`);
     }
     assert.ok(helper.includes('prediction?.metadata?.iterative_pks_evidence'), 'utils/bypassReason.ts must read metadata.iterative_pks_evidence');
     for (const field of fields) assert.ok(helper.includes(field), `utils/bypassReason.ts must read ${field}`);
     // The entry is built from the model, so a field added to the model reaches the record.
-    assert.ok(metadataOf.includes('[entry.model_dump() for entry in evidence]'));
-    // FunSuite's reading of the label is declared as such.
-    assert.match(producer, /ITERATIVE_PKS_RULE = heuristic_method\("iterative-pks-raw-class"\)/);
-    assert.match(section, /funsuite-heuristic:iterative-pks-raw-class/);
+    assert.ok(metadataOf.includes('[entry.model_dump() for entry in iterative]'));
+    // FunSuite's reading of the label is declared as such: the route's method (the T204 rule name is kept for the older reports).
+    assert.ok(metadataOf.includes('"gate_rule": ROUTE_METHOD'));
+    assert.match(fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'structure_routing.py'), 'utf-8'), /ROUTE_METHOD = heuristic_method\("structure-routing"\)/);
+    assert.match(section, /funsuite-heuristic:structure-routing/);
+    assert.match(section, /funsuite-heuristic:iterative-pks-raw-class/);  // the older reports' form is documented
+    assert.ok(!/ITERATIVE_PKS_RULE|iterative-pks-raw-class/.test(producer), 'the retired T204 rule leaves no name in the producer');
     assert.match(section, /Reading an older report/);
   });
 
@@ -995,7 +998,8 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.match(evidence, /CORE_EVIDENCE_METHOD = heuristic_method\("core-evidence"\)/);
     assert.match(dictionarySection(dictionary, 'CoreEvidence'), /funsuite-heuristic:core-evidence/);
     // The record is written by the producer on every path (Tier A, RiPP and Bypassed), and the problem stage is documented and labelled.
-    assert.strictEqual(producer.match(/\n {12,20}cores=cores,/g)?.length, 3, 'predict_bgc must set cores on the bypassed, RiPP and Tier A records');
+    assert.strictEqual(producer.match(/\*\*self\._route_fields\(result, evidence\),/g)?.length, 3, 'Step 2 must set cores (and the route) on the bypassed, partial and assembled records');
+    assert.ok(producer.includes('return {"cores": evidence.cores}') && producer.includes('"cores": result.cores,'), 'a record whose route failed still carries the harvested cores');
     assert.ok(producer.includes('step2_warning("routing-evidence"'));
     assert.ok(dictionarySection(dictionary, 'Step2Warning').includes('`routing-evidence`'));
     // The evidence is read by no component yet: the web may type it, not show it, until its card.
@@ -1079,21 +1083,54 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     for (const code of codes) assert.ok(reasonSection.includes(`\`${code}`), `the dictionary must document the reason code ${code}`);
     // The parameters are constants of the table, recorded in the report; the producer writes the route on the record and the report.
     assert.match(fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'defaults.py'), 'utf-8'), /"structure_routing": \{"min_at_modules": 2, "assembly_cap": 8\}/);
-    assert.ok(producer.includes('prediction.structure_route = result.structure_route'));
+    assert.ok(producer.includes('"structure_route": result.structure_route,'));
     assert.ok(producer.includes('route_counts={route:') && producer.includes('routing=RoutingProvenance('));
     assert.ok(producer.includes('step2_warning(\n                        "routing-mapping"') || producer.includes('"routing-mapping"'));
-    // The route is recorded beside the old gate and read by no component yet: the web may type it, not show it, until its card.
+    // The route is read by no component yet: the web may type it, not show it, until its card. One helper reads it to word the bypass
+    // note (T233): `utils/bypassReason.ts` tells a record Step 2 bypassed by routing from a record of an older report, nothing more.
     const readers = [];
     const walk = (dir) => {
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
         const full = path.join(dir, entry.name);
         if (entry.isDirectory()) walk(full);
         else if (/\.tsx?$/.test(entry.name) && entry.name !== 'bgc.ts' && /\b(?:structure_route|route_reasons|mixed_locus|canonical_class|route_counts|iterative_risk)\b/.test(fs.readFileSync(full, 'utf-8')))
-          readers.push(path.relative(webDir, full));
+          readers.push(path.relative(webDir, full).split(path.sep).join('/'));
       }
     };
     walk(path.join(webDir, 'src'));
-    assert.deepStrictEqual(readers, [], 'no web file reads the structure route before the card that shows it');
+    assert.deepStrictEqual(readers, ['src/utils/bypassReason.ts'], 'no web file reads the structure route before the card that shows it, but the bypass note\'s helper');
+    const helper = fs.readFileSync(path.join(webDir, 'src', 'utils', 'bypassReason.ts'), 'utf-8');
+    assert.ok(/routed: !!prediction\.structure_route,/.test(helper), 'the helper reads the route only to say whether the record carries one');
+    assert.ok(!/structure_route\s*(?:===|!==)\s*['"]/.test(helper), 'the helper never compares the route to a value: the pages still read the alias');
+  });
+
+  // T233: `structure_source` and the derived alias are hand-synced across models.py, bgc.ts and the data dictionary; the producer sets the source
+  // on every record with the same function, the alias only through `tractability_tier_for`, and an older report keeps what it was stored with.
+  it('should type and document structure_source and the derived tractability_tier of a Step 2 record (T233)', () => {
+    const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+    const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+    const producer = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'step2_structure_predictor.py'), 'utf-8');
+    assert.ok(pydanticFields(models, 'TierAStructurePrediction').includes('structure_source'));
+    assert.ok(tsInterfaceFields(types, 'TierAStructurePrediction').includes('structure_source'));
+    const record = dictionarySection(dictionary, 'TierAStructurePrediction');
+    assert.ok(record.includes('| `structure_source` |'), 'the dictionary must document structure_source');
+    // the two values of decision D4 (no homology transfer), null in an older report, in the three places
+    assert.match(models, /structure_source: Literal\["assembled", "none"\] \| None = None/);
+    assert.match(types, /structure_source\?: 'assembled' \| 'none' \| null;/);
+    assert.match(record, /`"assembled"`[\s\S]*`"none"`[\s\S]*`null` in a report written before T233/);
+    // every record gets its source from the one function, and the alias only from `tractability_tier_for`
+    assert.strictEqual(producer.match(/structure_source=structure_source_for\(/g)?.length, 3, 'Step 2 must set structure_source on the bypassed, partial and assembled records');
+    const aliasAssignments = [...producer.matchAll(/tractability_tier=([^\n,]+)/g)].map((m) => m[1]);
+    assert.ok(aliasAssignments.length > 0 && aliasAssignments.every((a) => a.startsWith('tractability_tier_for(')), `tractability_tier is derived in one place: ${aliasAssignments}`);
+    // the alias is documented as derived, with its lifetime, and an older report keeps its tier
+    assert.match(dictionarySection(dictionary, 'TierAStructurePrediction'), /derived alias of `structure_route`[\s\S]*0\.2\.0/);
+    assert.match(types, /derived alias of `structure_route`[^\n]*until 0\.2\.0/);
+    // the three status strings keep their spelling for the alias (decision of T233): Python compares them only through TractabilityGate
+    for (const status of ['Eligible - Processed', 'Eligible - RiPP Precursor Assembly', 'Bypassed - Non-tractable assembly line']) {
+      assert.ok(producer.includes(`"${status}"`), `the status ${status} keeps its spelling`);
+      assert.ok(record.includes(status), `the dictionary documents the status ${status}`);
+    }
   });
 
   // T229: what a BGC offers in place of a structure, as two separate objects on the Step 2 record, is hand-synced across models.py,
@@ -1163,9 +1200,8 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       assert.ok(evidence.includes(`CONSUMER_${name},`), `HINT_WITHHELD_CONSUMERS must name CONSUMER_${name}`);
     }
     // The producer writes both on every record (Bypassed, RiPP and Tier A), from the harvest and from the BGC's own two hit fields.
-    assert.strictEqual(producer.match(/\n {12,20}hint_smiles=hints,/g)?.length, 3, 'predict_bgc must set hint_smiles on the bypassed, RiPP and Tier A records');
-    assert.strictEqual(producer.match(/\n {12,20}analog_hit=analog,/g)?.length, 3, 'predict_bgc must set analog_hit on the bypassed, RiPP and Tier A records');
-    assert.ok(producer.includes('analog = analog_hits(bgc.mibig_top_hit, bgc.funbgcs_similar_bgc)'));
+    assert.strictEqual(producer.match(/\n {12,20}hint_smiles=evidence\.hints,/g)?.length, 3, 'Step 2 must set hint_smiles on the bypassed, partial and assembled records');
+    assert.strictEqual(producer.match(/\n {12,20}analog_hit=analog_hits\(bgc\.mibig_top_hit, bgc\.funbgcs_similar_bgc\),/g)?.length, 3, 'Step 2 must set analog_hit on the bypassed, partial and assembled records');
     // Neither is read by a component yet: the web may type them, not show them, until the card that does (a hint is never shown as predicted).
     const readers = [];
     const walk = (dir) => {
@@ -1211,12 +1247,17 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       'raichu-svg',
       'region-domains',
       'ripp-hunter',
-      'ripp-structure',
-      'ripp-svg',
       'routing',
       'routing-evidence',
       'routing-mapping',
     ]);
+    // `ripp-structure` and `ripp-svg` belonged to the RAIChU peptide Step 2 stopped assembling (T233): no new record carries them, the
+    // dictionary and the web still know them for the reports written before.
+    for (const retired of ['ripp-structure', 'ripp-svg']) {
+      assert.ok(section.includes(`\`${retired}\``), `the dictionary still documents the stage ${retired} of older reports`);
+      assert.match(labels, new RegExp(`'${retired}': '`));
+      assert.ok(!step2.includes(`"${retired}"`), `Step 2 no longer records ${retired}`);
+    }
     for (const stage of stages) {
       assert.ok(section.includes(`\`${stage}\``), `the dictionary must document the stage ${stage}`);
       assert.match(labels, new RegExp(`'${stage}': '`), `the web view must label the stage ${stage}`);
@@ -1242,12 +1283,16 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
     const reader = fs.readFileSync(path.join(webDir, 'src', 'utils', 'step2Record.ts'), 'utf-8');
     const raichuRow = dictionary.split('\n').find((line) => line.startsWith('| `raichu_details` |')) ?? '';
+    // `is_cyclic` is written by the standalone RiPP command and by Step 2 reports written before T233 (the page reads it for those); Step 2
+    // no longer writes it, because RAIChU does not run for a RiPP.
+    const ripp = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'ripp.py'), 'utf-8');
     for (const key of ['source_mode', 'cyclisation_type', 'is_cyclic']) {
       assert.ok(raichuRow.includes(`\`${key}\``), `raichu_details.${key} must be documented`);
       assert.match(types, new RegExp(`\\n {4}${key}\\?: `), `bgc.ts raichu_details must type ${key}`);
       assert.ok(reader.includes(`details?.${key}`), `utils/step2Record.ts must read raichu_details.${key}`);
-      assert.ok(step2.includes(`"${key}"`), `the producer must write raichu_details.${key}`);
+      assert.ok((key === 'is_cyclic' ? ripp : step2).includes(`"${key}"`), `the producer must write raichu_details.${key}`);
     }
+    assert.ok(!step2.includes('"is_cyclic"'), 'Step 2 no longer claims is_cyclic: it is a field of RAIChU, which does not run for a RiPP');
     const prediction = dictionarySection(dictionary, 'TierAStructurePrediction');
     for (const key of ['tools_executed', 'engine', 'ripp_hunter_method']) {
       assert.ok(prediction.includes(`\`${key}\``), `metadata.${key} must be documented`);

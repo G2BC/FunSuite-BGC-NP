@@ -366,11 +366,11 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
             </div>
             <div>
               <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">Chemical Structure Prediction</h3>
-              <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">Tractability Gate, Stachelhaus-NN, RAIChU &amp; BGC-MAP</p>
+              <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">Structure routing, Stachelhaus-NN, RAIChU &amp; BGC-MAP</p>
             </div>
             <div className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed space-y-2">
               <p>
-                The <strong className="text-emerald-700 dark:text-emerald-300">Tractability Gate</strong> filters collinear assembly-line enzymes (NRPS, Type I PKS, Hybrids) and RiPP precursor smORFs into deterministic structure generation.
+                The <strong className="text-emerald-700 dark:text-emerald-300">structure route</strong> of each core enzyme decides what runs: only a collinear NRPS goes on to structure generation; NRPS-like enzymes and fungal RiPP precursors report building blocks without a structure; polyketide synthases, terpene synthases and the other routes get none.
               </p>
               <p>
                 Specificities harvested from <strong className="text-emerald-700 dark:text-emerald-300">antiSMASH</strong>, completed for unassigned A domains by the <strong className="text-emerald-700 dark:text-emerald-300">Stachelhaus-NN</strong> code matcher (a FunSuite heuristic) or, with the maspr engine, called by the upstream <strong className="text-emerald-700 dark:text-emerald-300">MASPR</strong> server, feed into <strong className="text-emerald-700 dark:text-emerald-300">RAIChU</strong> to synthesize 2D SMILES and vector SVGs, scored by <strong className="text-emerald-700 dark:text-emerald-300">BGC-MAP</strong> cross-modal matching.
@@ -585,7 +585,7 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
         <div className="bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-2 shadow-sm">
           <h3 className="text-sm font-bold text-emerald-700 dark:text-emerald-400">1. Structural Tractability</h3>
           <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-            Non-iterative collinear assembly lines (NRPS, modular Type I PKS) and RiPP precursor smORFs follow deterministic logic modeled from antiSMASH specificities, the Stachelhaus-NN code matcher and RAIChU. Iterative HR-PKS and NR-PKS pathways recycle active sites and are classified at the scaffold/vector level.
+            A collinear NRPS follows deterministic logic modeled from antiSMASH specificities, the Stachelhaus-NN code matcher and RAIChU. Iterative and hybrid polyketide synthases recycle active sites and get no assembled structure (the closest characterised cluster is recorded when one is found).
           </p>
         </div>
 

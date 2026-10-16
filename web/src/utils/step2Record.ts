@@ -8,9 +8,12 @@ import { isBypassed } from './bypassReason.ts';
  *
  * - the value as the record holds it (`raichu_details.cyclisation_type`, `metadata.tools_executed`,
  *   `metadata.engine`, `method`, the monomer list);
- * - for a Bypassed record, the cause: `TractabilityGate` returns before the domain harvest, RAIChU and
- *   BGC-MAP (`step2_structure_predictor.py`, `predict_bgc`; guide section 2.3), so nothing was run and
- *   nothing was looked for, which is not the same as "none found";
+ * - for a Bypassed record, the cause: Step 2 bypassed the cluster, so it assembled no structure and keeps no
+ *   A-domain call, RAIChU result or BGC-MAP score (`step2_structure_predictor.py`, `predict_bgc`; guide section 2.3),
+ *   which is not the same as "none found". Since T233 the structure route decides this, and a routed record also
+ *   holds the evidence harvest (`cores`), an analog hit and a hint, and a mixed locus read its A-domain calls in
+ *   process (gate G5) without keeping them, so the words below claim no more than "nothing was assembled or kept":
+ *   never "no engine ran", "nothing was searched" or "bypassed before the predictors ran";
  * - "Not recorded" when an older or hand-written report lacks the field: no default is invented.
  *
  * Every function is pure and imports types only (and the one definition of "bypassed"), so
@@ -49,7 +52,7 @@ function producerOf(method: unknown): string | null {
 
 /** The line under the card's title: what the record says about the structure, not a claim about how it was made. */
 export function structureSubtitle(prediction: TierAStructurePrediction): string {
-  if (isBypassed(prediction)) return 'No structure: Step 2 bypassed this cluster, so no engine ran.';
+  if (isBypassed(prediction)) return 'No structure: Step 2 bypassed this cluster.';
   if (!nonEmptyString(prediction.predicted_structure_smiles)) return 'No structure was recorded for this cluster.';
   const producer = producerOf(prediction.method);
   return producer
@@ -107,16 +110,15 @@ export function synthesisEngineCell(prediction: TierAStructurePrediction): CellT
   return absent(NOT_RECORDED);
 }
 
-/** The ribbon's empty text. A Bypassed cluster was not searched; a Tier A one was searched and nothing was predicted. */
+/** The ribbon's empty text. A Bypassed cluster was not looked at for monomers; a Tier A one was and none was assembled (an A_PARTIAL record, Tier A by the alias, assembles none). */
 export const RIBBON_EMPTY = 'No collinear assembly monomers predicted for this cluster.';
-export const RIBBON_EMPTY_BYPASSED =
-  'Step 2 did not look for assembly-line monomers in this cluster: the Tractability Gate bypassed it before any prediction.';
+export const RIBBON_EMPTY_BYPASSED = 'Step 2 assembled no monomers for this cluster: it was bypassed.';
 
 /** The domain table's empty text: "recorded", because a Tier A record may be a RiPP one whose branch harvests no A or AT domain. */
 export const DOMAINS_EMPTY = 'Step 2 recorded no adenylation (A) or acyltransferase (AT) domains for this cluster.';
 export const DOMAINS_EMPTY_BYPASSED =
-  'Step 2 did not search this cluster for adenylation (A) or acyltransferase (AT) domains: the Tractability Gate bypassed it before the domain harvest.';
+  'Step 2 recorded no adenylation (A) or acyltransferase (AT) domain calls for this cluster: it was bypassed, so none are kept.';
 
 /** What the BGC-MAP card says when there is no score because the cluster was bypassed (it scores a predicted structure). */
 export const BGC_MAP_BYPASSED =
-  'BGC-MAP was not run on this cluster: it scores a predicted structure, and Step 2 bypassed the cluster before any structure was predicted.';
+  'BGC-MAP was not run on this cluster: it scores a predicted structure, and Step 2 predicted none for this bypassed cluster.';
