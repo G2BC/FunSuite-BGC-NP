@@ -17,8 +17,10 @@ one and (T237) for the NRPS module of a fused PKS-NRPS core of a ``B_HOMOLOGY`` 
 ``A_PARTIAL`` RiPP, nothing for the other routes), :func:`tractability_tier_for`
 derives the alias ``tractability_tier`` from the locus route (kept until the next minor version), and
 :func:`bypass_reason` / :func:`iterative_pks_evidence` word the ``metadata`` of a record that holds no structure from the
-route's own evidence. Everything the route says is FunSuite's reading of the tools' records
-(``funsuite-heuristic:structure-routing``), never an upstream tool's.
+route's own evidence. :func:`explains_route` / :func:`explaining_reasons` are the one statement of which reasons explain a
+route; :func:`bypass_reason` joins them and :func:`deciding_reason` (T240) picks the first, which Steps 3 and 4 carry.
+Everything the route says is FunSuite's reading of the tools' records (``funsuite-heuristic:structure-routing``), never an
+upstream tool's.
 
 What it does, in order:
 
@@ -51,7 +53,7 @@ import re
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, NamedTuple
 
 from . import routing_mapping as mapping
 from .consolidation.models import (
@@ -1159,7 +1161,7 @@ def routes_table(predictions: Sequence[TierAStructurePrediction]) -> list[list[s
 
 
 #: Reason codes that record a fact or a flag, not why the locus has the route it has.
-_INFORMATIONAL_CODES = frozenset(
+INFORMATIONAL_CODES = frozenset(
     {
         INTEGRITY_NOT_ASSESSED,
         ITERATIVE_RISK_UNKNOWN,
@@ -1176,30 +1178,79 @@ def _reason_key(reason: RouteReason) -> tuple[str, str | None, str | None, str]:
     return (reason.code, reason.gate, reason.core, reason.message)
 
 
+def explains_route(reason: RouteReason, route: str) -> bool:
+    """True when ``reason`` can be why a locus has ``route`` (T240: the one statement, read by :func:`bypass_reason` and by
+    :func:`deciding_reason`).
+
+    A reason whose code only records a fact or a flag (:data:`INFORMATIONAL_CODES`) does not, and a ``class_route`` line
+    names the route of one contribution of one core ("... -> PKS_NRPS_FUSED (NRPS module): A_PARTIAL"), so it explains the
+    route only when it ends in that route. Every other code is a reason: a gate that failed, an evidence problem, a profile
+    that cannot be routed, no core enzyme.
+    """
+    return reason.code not in INFORMATIONAL_CODES and (reason.code != CLASS_ROUTE or reason.message.endswith(f": {route}"))
+
+
+class CoreRoute(NamedTuple):
+    """What the explanation of a locus route reads of one core protein: its route and its reasons."""
+
+    route: str | None
+    reasons: Sequence[RouteReason]
+
+
+def _core_reason_keys(cores: Sequence[CoreRoute]) -> set[tuple[str, str | None, str | None, str]]:
+    return {_reason_key(r) for core in cores for r in core.reasons}
+
+
+def explaining_reasons(route: str, route_reasons: Sequence[RouteReason], cores: Sequence[CoreRoute]) -> list[RouteReason]:
+    """The reasons that explain the route ``route`` of a locus, in the order the record lists them (T240: lifted out of
+    :func:`bypass_reason`, whose sentence it feeds, unchanged).
+
+    First the locus-level reasons (those no core lists: no core enzyme, a component without a core ...), then, core by core,
+    the reasons of the cores whose own route is the locus route and that were not excluded from the roll-up. A reason is kept
+    only if :func:`explains_route` says so. ``route_reasons`` is the record's own list (locus-level reasons first, then the
+    cores' in order) and ``cores`` are the routed cores: both are stored in ``step2_predictions.json``.
+    """
+    on_cores = _core_reason_keys(cores)
+    wanted: list[RouteReason] = [r for r in route_reasons if _reason_key(r) not in on_cores and explains_route(r, route)]
+    for core in cores:
+        excluded = any(r.code == EXCLUDED_FROM_ROLL_UP for r in core.reasons)
+        if core.route == route and not excluded:
+            wanted.extend(r for r in core.reasons if explains_route(r, route))
+    return wanted
+
+
+def deciding_reason(route: str, route_reasons: Sequence[RouteReason], cores: Sequence[CoreRoute] = ()) -> RouteReason | None:
+    """The reason that decided ``route``, which Steps 3 and 4 carry as ``structure_route_reason`` (T240, option 2).
+
+    The first of :func:`explaining_reasons`, except that a ``class_vote_conflict`` that no core lists is skipped: at the
+    locus level it is the gate-6 *flag* of a route that is not decided by the vote ("a flag; the route is unchanged", design
+    section 5.1), whereas the gate that makes an assembly line ``REVIEW`` is listed by the line's cores. With no ``cores``
+    (a record that lists none) every conflict is read as that flag, so no reason is ever invented. When nothing explains the
+    route the first listed reason is returned (a route the record gives no better reason for), and ``None`` only when the
+    record lists no reason at all.
+    """
+    if not route_reasons:
+        return None
+    on_cores = _core_reason_keys(cores)
+    for reason in explaining_reasons(route, route_reasons, cores):
+        if reason.code == CLASS_VOTE_CONFLICT and _reason_key(reason) not in on_cores:
+            continue
+        return reason
+    return route_reasons[0]
+
+
 def bypass_reason(result: RoutingResult) -> str:
     """The sentence of ``metadata.reason`` of a record that holds no structure, from the route's own reasons.
 
-    The messages of the reasons that explain the locus route, joined by ``; ``: the locus-level reasons (no core enzyme, a
-    component without a core ...) and the reasons of the scaffold-forming cores whose route is the locus route (their
-    ``class_route`` line, the gates they failed). Reasons that only record a fact or a flag (``integrity_not_assessed``,
-    ``excluded_from_roll_up`` ...) are left out. Nothing is invented: every word is a route reason's message. A route with
-    no such reason says only which route it is.
+    The messages of the reasons that explain the locus route (:func:`explaining_reasons`), joined by ``; ``: the locus-level
+    reasons (no core enzyme, a component without a core ...) and the reasons of the scaffold-forming cores whose route is the
+    locus route (their ``class_route`` line, the gates they failed). Reasons that only record a fact or a flag
+    (``integrity_not_assessed``, ``excluded_from_roll_up`` ...) are left out. Nothing is invented: every word is a route
+    reason's message. A route with no such reason says only which route it is.
     """
-    on_cores = {_reason_key(r) for core in result.cores for r in core.route_reasons}
-    wanted: list[RouteReason] = [
-        r for r in result.route_reasons if _reason_key(r) not in on_cores and r.code not in _INFORMATIONAL_CODES
-    ]
-    for core in result.cores:
-        excluded = any(r.code == EXCLUDED_FROM_ROLL_UP for r in core.route_reasons)
-        if core.structure_route == result.structure_route and not excluded:
-            # a core's `class_route` line names the route of one contribution ("... -> PKS_NRPS_FUSED (NRPS module): A_PARTIAL"):
-            # only the lines that end in the locus route explain it
-            wanted.extend(
-                r
-                for r in core.route_reasons
-                if r.code not in _INFORMATIONAL_CODES
-                and (r.code != CLASS_ROUTE or r.message.endswith(f": {result.structure_route}"))
-            )
+    wanted = explaining_reasons(
+        result.structure_route, result.route_reasons, [CoreRoute(core.structure_route, core.route_reasons) for core in result.cores]
+    )
     messages = list(dict.fromkeys(r.message.strip().rstrip(".") for r in wanted if r.message.strip()))
     return "; ".join(messages) if messages else f"Structure route {result.structure_route}"
 

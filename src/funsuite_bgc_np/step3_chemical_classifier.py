@@ -87,7 +87,8 @@ a usage error, exit status 2; T136):
   read the region GenBank file, not the SMILES, and are unaffected.
 * ``structure_route`` / ``structure_source`` / ``structure_route_reason`` and the route-withheld reason (T230,
   decisions D1 and D14; :mod:`~funsuite_bgc_np.tool_scope`): the Step 2 record's locus route, where its SMILES came
-  from and the first of its ``route_reasons``, copied (not judged) into the record and the TSV; ``None`` / ``N/A`` for a
+  from and the reason that decided the route (T240: the first of its ``route_reasons`` that explains the route), copied
+  (not judged) into the record and the TSV (the reason only in the record); ``None`` / ``N/A`` for a
   Step 2 report written before the route existed, never an inferred route. Since T233 only an ``A_ASSEMBLE`` locus holds
   a SMILES, so on every other route NPClassifier and ClassyFire are not asked, their slots stay ``None`` and
   ``metadata.withheld.npclassifier`` / ``.classyfire`` hold ``route <name>: no structure is predicted for this route``

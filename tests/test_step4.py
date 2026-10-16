@@ -1295,6 +1295,21 @@ def _routed(bgc_id: str, route: str | None, smiles: str | None = None, consensus
     return record
 
 
+def _mixed_locus_record() -> dict:
+    """A Step 2 record as the author's demo BGC_007 has it: two NRPS cores (A_ASSEMBLE) listed before a terpene synthase, so the
+    locus is B_CLASS and the first entries of ``route_reasons`` are the NRPS facts and the NRPS class line (T240)."""
+    nrps = [
+        {"code": "integrity_not_assessed", "gate": "G2", "core": None, "message": "catalytic integrity of the NRPS domains is not assessed"},
+        {"code": "class_route", "gate": None, "core": "N1", "message": "antiSMASH NRPS -> NRPS_MODULAR: A_ASSEMBLE"},
+    ]
+    terpene = [{"code": "class_route", "gate": None, "core": "T1", "message": "antiSMASH terpene -> TERPENE_SYNTHASE: B_CLASS"}]
+    cores = [
+        {"locus_tag": "N1", "structure_route": "A_ASSEMBLE", "route_reasons": nrps},
+        {"locus_tag": "T1", "structure_route": "B_CLASS", "route_reasons": terpene},
+    ]
+    return _routed("BGC_MIXED", "B_CLASS", consensus="Terpene", route_reasons=[*nrps, *terpene], cores=cores, mixed_locus=True)
+
+
 def _six_routes() -> list[dict]:
     return [
         _routed("BGC_A_ASSEMBLE", "A_ASSEMBLE", GLY_ALA_SMILES),
@@ -1335,7 +1350,7 @@ class TestStructureRouteInStep4:
             assert record.structure_route == route
             assert record.structure_source == ("assembled" if route == "A_ASSEMBLE" else "none")
             assert record.structure_route_reason is not None
-            assert record.structure_route_reason.model_dump() == _route_reasons(route)[0]
+            assert record.structure_route_reason.model_dump() == _route_reasons(route)[1]  # the class line, not the fact before it (T240)
         meta = report.metadata
         assert meta["route_counts"] == dict.fromkeys(ROUTES_OF_STEP2, 1)
         assert meta["route_withheld"] == {"molecular_weight": 5, "admet_ai": 5, "deeppk": 5}
@@ -1343,6 +1358,16 @@ class TestStructureRouteInStep4:
         assert meta["structures_partial"] == 0
         assert meta["molecular_weights_withheld"] == meta["admet_ai_withheld"] == meta["deeppk_withheld"] == 0
         assert meta["raichu_structures_profiled"] == 1 and meta["molecular_weights_computed"] == 1
+
+    def test_a_mixed_locus_carries_the_class_line_of_its_route_not_the_first_core_s(self, tmp_path: Path) -> None:
+        sample_dir = tmp_path / "sample_mixed"
+        _write_step2(sample_dir, [_mixed_locus_record()])
+        with _admet_runs():
+            report = Step4BioactivityPropertiesPredictor(skip_admet_ai=True).process_sample(sample_dir)
+        (record,) = report.predictions
+        assert record.structure_route == "B_CLASS"
+        assert record.structure_route_reason is not None
+        assert (record.structure_route_reason.code, record.structure_route_reason.core) == ("class_route", "T1")
 
     def test_only_the_values_the_run_would_have_computed_are_named(self, tmp_path: Path) -> None:
         sample_dir = tmp_path / "sample_routed"
