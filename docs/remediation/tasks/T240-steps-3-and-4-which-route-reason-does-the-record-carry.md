@@ -68,7 +68,7 @@ Done on 2026-10-16, one commit on `t240-steps-3-and-4-carry-the-deciding-route-r
 
 **What a Step 4 run on an old Step 3 report does.** A Step 3 report written by the T230 build holds the first entry in `structure_route_reason`, and Step 4 copies the field of a Step 3 record as it finds it (as before); rerun `funsuite classify` to get the new one. A Step 2 report written before T228 holds no reason: `null`, as before (115 records of the stored reports checked).
 
-**Not done, and one finding.** `bypass_reason` still lists the gate-6 flag in its sentence for GCF BGC_017, BGC_028 and BGC_045 (its output was kept byte-identical on purpose): card T242, todo. Not verified: the pages (no UI change), BGC-MAC, ClassyFire and Deep-PK, a Snakemake or web job end to end.
+**Not done, and one finding.** `bypass_reason` still lists the gate-6 flag in its sentence for GCF BGC_017, BGC_028 and BGC_045 (its output was kept byte-identical on purpose): card T242, since done on `t242-bypass-reason-skips-the-locus-level-gate-6-flag` (option 2, answered 2026-10-16: the sentence leaves the flag out; Steps 3 and 4 unchanged). Not verified: the pages (no UI change), BGC-MAC, ClassyFire and Deep-PK, a Snakemake or web job end to end.
 
 **To see it.** On a Step 2 report written by this build (the stored reports of the host predate the route; `funsuite structure` on a scratch copy writes one):
 

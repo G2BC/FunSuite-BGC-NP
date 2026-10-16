@@ -955,11 +955,10 @@ class TestTheReasonThatDecidedTheRoute:
         explaining = routing.explaining_reasons(result.structure_route, result.route_reasons, core_routes(result))
         messages = list(dict.fromkeys(r.message.strip().rstrip(".") for r in explaining if r.message.strip()))
         assert routing.bypass_reason(result) == ("; ".join(messages) if messages else f"Structure route {result.structure_route}")
-        # the deciding reason is the first of them, but for the gate-6 flag that the sentence has listed since T233
+        # the deciding reason is the first of them (T242: the gate-6 flag is in neither, so no exception is left to make)
         decided = decided_by(result)
         assert decided is not None
-        firsts = [r for r in explaining if not (r.code == "class_vote_conflict" and r.core is None)]
-        assert decided == (firsts[0] if firsts else result.route_reasons[0])
+        assert decided == (explaining[0] if explaining else result.route_reasons[0])
 
     @pytest.mark.parametrize("code", sorted(routing.INFORMATIONAL_CODES))
     def test_a_code_that_only_records_a_fact_or_a_flag_explains_no_route(self, code: str) -> None:
@@ -1004,6 +1003,52 @@ class TestTheReasonThatDecidedTheRoute:
         assert result.route_reasons[0].code.startswith("iterative_nrps_signature")  # what the flat reading would carry
         decided = decided_by(result)
         assert decided is not None and (decided.code, decided.core) == ("class_route", "T")
+
+    def test_no_sentence_of_a_real_case_carries_the_locus_level_gate_6_flag(self) -> None:
+        """T242 (option 2, answered 2026-10-16): the flag is in the record's `route_reasons`, never in the explaining ones."""
+        flag = "a flag; the route is unchanged"
+        flagged = [name for name in sorted(DECIDING) if any(flag in r.message for r in route_case(name).route_reasons)]
+        assert flagged  # the fixtures hold the flag on GCF BGC_028 (ICS beside CoreFinder's Terpene), so this test reads something
+        for name in flagged:
+            result = route_case(name)
+            assert not any(r.code == "class_vote_conflict" for r in routing.explaining_reasons(result.structure_route, result.route_reasons, core_routes(result)))
+            assert flag not in routing.bypass_reason(result) and "CoreFinder named" not in routing.bypass_reason(result), name
+
+    @pytest.mark.parametrize(
+        ("cores", "expected"),
+        [
+            # the class decided: B_HOMOLOGY, B_CLASS and A_PARTIAL loci say their class line only
+            ([("K", "FB:HR-PKS")], "FunBGCeX HR-PKS -> PKS_HR: B_HOMOLOGY"),
+            ([("T", "AS:terpene")], "antiSMASH terpene -> TERPENE_SYNTHASE: B_CLASS"),
+            # the bacterial-type profile decided: REVIEW, with the flag beside it
+            ([("B", "AS:betalactone")], "antiSMASH betalactone -> OTHER_BACTERIAL_TYPE: REVIEW"),
+        ],
+    )
+    def test_the_sentence_of_a_locus_beside_the_flag_is_the_class_line_alone(self, cores: list[tuple[str, str]], expected: str) -> None:
+        result = run([make_core(tag, label) for tag, label in cores], class_votes=["Terpene"] if cores[0][0] != "T" else ["Polyketide"])
+        assert result.route_reasons[0].code == "class_vote_conflict" and "a flag" in result.route_reasons[0].message
+        assert routing.bypass_reason(result) == expected
+
+    def test_a_vote_that_failed_the_assembly_line_stays_in_the_sentence(self) -> None:
+        failed = run([nrps("N")], class_votes=["Terpene"])
+        assert failed.structure_route == REVIEW
+        sentence = routing.bypass_reason(failed)
+        assert sentence.startswith("CoreFinder named Terpene, which no routed class of this locus matches") and "a flag" not in sentence
+        # ... because a core lists it: the same entry is on the line's cores and at the head of the record's list
+        assert any(r.code == "class_vote_conflict" for core in failed.cores for r in core.route_reasons)
+
+    def test_the_flag_is_read_by_where_it_stands_and_not_by_its_words(self) -> None:
+        flag = routing.RouteReason(code="class_vote_conflict", gate="G6", message="CoreFinder named Terpene (a flag; the route is unchanged)")
+        listed = routing.RouteReason(code="class_vote_conflict", gate="G6", core="N", message="CoreFinder named Terpene (a flag; the route is unchanged)")
+        plain = routing.RouteReason(code="class_vote_conflict", gate="G6", message="CoreFinder named Terpene")  # no "flag" in its words
+        fact = routing.RouteReason(code="no_core_enzyme", message="nothing")
+        assert routing.explaining_reasons(REVIEW, [plain], []) == []
+        # at the locus level (no core lists it) it explains nothing; with no cores recorded every conflict is read so
+        assert routing.explaining_reasons(REVIEW, [flag, fact], []) == [fact]
+        assert routing.explaining_reasons(REVIEW, [flag], [routing.CoreRoute(B_CLASS, [])]) == []
+        # a core that lists it, whatever its words, is the gate that made the line REVIEW
+        assert routing.explaining_reasons(REVIEW, [flag, listed], [routing.CoreRoute(REVIEW, [listed])]) == [listed]
+        assert routing.explaining_reasons(B_CLASS, [flag, listed], [routing.CoreRoute(REVIEW, [listed])]) == []  # that core is REVIEW, the locus is not
 
     def test_no_reason_at_all_gives_none_and_one_that_explains_nothing_gives_the_first(self) -> None:
         assert routing.deciding_reason(SKIP, [], []) is None
