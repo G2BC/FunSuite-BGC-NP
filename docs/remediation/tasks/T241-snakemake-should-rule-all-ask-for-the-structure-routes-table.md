@@ -1,6 +1,6 @@
 # T241 · Snakemake: should `rule all` ask for `structure_routes.tsv`, so that results from before T235 get it?
 
-**Status:** todo (decision for the user, found in T235; no code until it is answered)
+**Status:** done (decided 2026-10-16: option 1, rule all unchanged; ask for the table by name: snakemake results/<sample>/structures/structure_routes.tsv, or run Step 2)
 
 **Feature:** Structure routing
 
@@ -21,3 +21,15 @@ Recommendation: option 1. The table is a view of the JSON; asking for it by name
 ## Task card (only after the answer)
 
 None until the user chooses. Option 2 is one `TARGETS` line plus its test and a sentence in `config/README.md`; option 3 is a card of its own.
+
+## Outcome
+
+The user answered the card on 2026-10-16: **option 1, leave `rule all` as it is.** No code, no test and no workflow file changed: `workflow/Snakefile` still asks for `results/{sample}/structures/step2_predictions.json` only, so a finished sample is never recomputed because a view of its report was added. The table is a view of the JSON; to get it for a sample that is already done, ask for it by name (put the target before `--configfile`):
+
+```bash
+snakemake results/<sample>/structures/structure_routes.tsv --configfile config/config.yaml
+```
+
+That re-runs the whole Step 2 of that sample once (the routing, RAIChU, BGC-MAP) and, if Steps 3 and 4 are requested too, their jobs after it; `funsuite structure results/<sample>` by hand writes the file as well (and rewrites the report, so Snakemake would then re-run Steps 3 and 4 of that sample). Options 2 (a `TARGETS` line) and 3 (a `funsuite structure-routes` export command) were not taken; option 3 stays a card of its own if users with large finished trees ask for the table without a rerun.
+
+`config/README.md`, "Step 2 outputs and the structure routing (T235)", already said all of this when T235 wrote it (the measured behaviour, the command to get the table for a finished sample, the hand-run alternative and `snakemake -n`); it was correct, and one sentence now records that it is the decided behaviour.

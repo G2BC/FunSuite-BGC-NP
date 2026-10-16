@@ -357,7 +357,7 @@ Every new field is optional with a default of `null` or `[]`. A report written b
 
 ## 8. Phases and cards
 
-D1 fixes three phases, each its own cards, each merged on its own. Because a card lists at most about ten files, three of the user's cards are split (T228, T230 and T231 each into two); the splits are marked. The T228 split was confirmed on 2026-10-08 (item 10): T228 is the shadow phase (the route computed and recorded beside the old gate), T233 the engine flip. Ids T226 to T242 are used (T240, answered on 2026-10-16: Steps 3 and 4 carry the reason that decided the route; T241 asks whether Snakemake's `rule all` asks for the routes table; T242: the gate-6 flag in `bypass_reason`'s sentence); the next free id is T243.
+D1 fixes three phases, each its own cards, each merged on its own. Because a card lists at most about ten files, three of the user's cards are split (T228, T230 and T231 each into two); the splits are marked. The T228 split was confirmed on 2026-10-08 (item 10): T228 is the shadow phase (the route computed and recorded beside the old gate), T233 the engine flip. Ids T226 to T242 are used (T240, answered on 2026-10-16: Steps 3 and 4 carry the reason that decided the route; T241, answered on 2026-10-16: Snakemake's `rule all` is left as it is and the routes table is asked for by name; T242: the gate-6 flag in `bypass_reason`'s sentence); the next free id is T243.
 
 | Card | Phase | What it does | Decisions | Depends on | Effort |
 | :-- | :-- | :-- | :-- | :-- | :-- |
