@@ -10,13 +10,14 @@ The tools of Steps 3 and 4 are of two kinds (``docs/step_02_structure_routing.md
   are ``null``). They run for **every** route, ``SKIP`` included (decision D14): the route decides whether Step 2
   assembles a structure, never whether a BGC is classified.
 
-The route is **carried, not judged**: Step 3 and Step 4 copy ``structure_route``, ``structure_source`` and the first of
-``route_reasons`` from the Step 2 record they read (:func:`carried_route`) and never infer a route from a missing one
-(a report written before T228 gives ``None``). It also adds nothing to what is scored: a record that holds a SMILES is
-scored by the rule above whatever its route says, and one that holds none has no compound-level value. Since T233 only
-an ``A_ASSEMBLE`` locus holds a SMILES, so on every other route the compound-level values are empty and the record says
-why in ``metadata.withheld[<consumer>]`` (:func:`route_withheld_reason`), the T113 pattern: the route that has no
-structure, not a failure of the tool.
+The route is **carried, not judged**: Step 3 and Step 4 copy ``structure_route``, ``structure_source`` and the reason that
+decided the route from the Step 2 record they read (:func:`carried_route`; T240: the first of ``route_reasons`` that explains
+the route, :func:`~funsuite_bgc_np.structure_routing.deciding_reason`, the same notion as the sentence of a bypassed record)
+and never infer a route from a missing one (a report written before T228 gives ``None``). It also adds nothing to what is
+scored: a record that holds a SMILES is scored by the rule above whatever its route says, and one that holds none has
+no compound-level value. Since T233 only an ``A_ASSEMBLE`` locus holds a SMILES, so on every other route the compound-level
+values are empty and the record says why in ``metadata.withheld[<consumer>]`` (:func:`route_withheld_reason`), the T113
+pattern: the route that has no structure, not a failure of the tool.
 """
 
 from __future__ import annotations
@@ -36,6 +37,7 @@ from .structure_completeness import (
     CONSUMER_NPCLASSIFIER,
     is_partial,
 )
+from .structure_routing import CoreRoute, deciding_reason
 
 #: The six routes, as ``StructureRoute`` spells them (the one list: ``routing_mapping.ROUTES`` equals it, a test checks).
 ROUTES: tuple[str, ...] = get_args(StructureRoute)
@@ -113,7 +115,8 @@ class RouteCarry:
 
     route: StructureRoute | None = None
     source: Literal["assembled", "none"] | None = None
-    #: The first entry of the Step 2 record's ``route_reasons``, unchanged (its code, gate, core and message).
+    #: The reason that decided the route (T240), one entry of the Step 2 record's ``route_reasons`` unchanged (its code, gate,
+    #: core and message): the first that explains the route, else the first listed.
     reason: RouteReason | None = None
 
     def count_key(self) -> str:
@@ -121,32 +124,63 @@ class RouteCarry:
         return self.route or NOT_RECORDED
 
 
+def _as_reason(raw: Any) -> RouteReason | None:
+    """A :class:`RouteReason` from what a report holds, or ``None`` when it is not one (never raised)."""
+    if isinstance(raw, RouteReason):
+        return raw
+    if isinstance(raw, Mapping):
+        try:
+            return RouteReason.model_validate(raw)
+        except ValidationError:
+            return None
+    return None
+
+
+def _as_reasons(raw: Any) -> list[RouteReason]:
+    """The entries of a stored ``route_reasons`` list that are reasons, in order (``[]`` for anything but a list)."""
+    return [reason for reason in map(_as_reason, raw) if reason is not None] if isinstance(raw, list) else []
+
+
+def deciding_reason_of(record: Mapping[str, Any], route: str | None) -> RouteReason | None:
+    """The reason that decided ``route`` in a stored Step 2 record (T240, option 2 of the card), or ``None``.
+
+    Runs on the record as ``step2_predictions.json`` holds it: its ``route_reasons`` and, when it lists them, its ``cores``
+    (their route and reasons tell a gate-6 conflict that made an assembly line ``REVIEW`` from the flag recorded beside a
+    route the class decided). It is :func:`~funsuite_bgc_np.structure_routing.deciding_reason`, the notion
+    ``bypass_reason`` words a bypassed record from. ``None`` for a record that lists no reason (a report written before
+    T228) and, because a route is never inferred, the first listed reason when the record gives no route.
+    """
+    reasons = _as_reasons(record.get("route_reasons"))
+    if route is None:
+        return reasons[0] if reasons else None
+    stored_cores = record.get("cores")
+    cores = [
+        CoreRoute(core.get("structure_route"), _as_reasons(core.get("route_reasons")))
+        for core in (stored_cores if isinstance(stored_cores, list) else [])
+        if isinstance(core, Mapping)
+    ]
+    return deciding_reason(route, reasons, cores)
+
+
 def carried_route(record: Mapping[str, Any] | None) -> RouteCarry:
     """The route a Step 2 record (or a Step 3 record, or a ``structure_prediction`` of a Step 1 report) carries.
 
     ``structure_route`` and ``structure_source`` are taken as written when they are one of the documented values and
     are ``None`` otherwise (a missing key, an older report, a value of another spelling): a route is never inferred.
-    The reason is the record's ``structure_route_reason`` (a Step 3 record) or else the first entry of its
-    ``route_reasons`` (a Step 2 record), validated as a :class:`RouteReason`; ``None`` when there is none.
+    The reason is the record's ``structure_route_reason`` (a Step 3 record: already the one that decided, copied as it is)
+    or else, for a Step 2 record, the one that decided its route (:func:`deciding_reason_of`: the first entry of
+    ``route_reasons`` that explains the route, not the first entry as T230 carried), validated as a :class:`RouteReason`;
+    ``None`` when there is none.
     """
     if not isinstance(record, Mapping):
         return RouteCarry()
     route = record.get("structure_route")
     source = record.get("structure_source")
+    route = route if route in ROUTES else None
     reason_raw = record.get("structure_route_reason")
-    if reason_raw is None:
-        reasons = record.get("route_reasons")
-        reason_raw = reasons[0] if isinstance(reasons, list) and reasons else None
-    reason: RouteReason | None = None
-    if isinstance(reason_raw, RouteReason):
-        reason = reason_raw
-    elif isinstance(reason_raw, Mapping):
-        try:
-            reason = RouteReason.model_validate(reason_raw)
-        except ValidationError:
-            reason = None
+    reason = _as_reason(reason_raw) if reason_raw is not None else deciding_reason_of(record, route)
     return RouteCarry(
-        route=route if route in ROUTES else None,
+        route=route,
         source=source if source in SOURCES else None,
         reason=reason,
     )

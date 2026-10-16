@@ -869,6 +869,149 @@ class TestProperties:
 
 
 # ---------------------------------------------------------------------------------------------------------------------
+# the reason that decided the route (T240)
+# ---------------------------------------------------------------------------------------------------------------------
+
+#: ``case -> (code, core)`` of the reason that decides its route, on the 21 real cases of the fixture (the real reasons: the
+#: other 95 BGCs of the host are covered by the stored-record oracle of ``tests/test_tool_scope.py``). ``CHANGED`` lists the
+#: ones whose first reason is not that one.
+DECIDING = {
+    "demo2_BGC_001_icsbgc_only": ("no_core_enzyme", None),
+    "demo_BGC_002_ripp_only": ("class_route", "AFUA_6G00690"),
+    "demo_BGC_003_nrps_like": ("class_route", "AFUA_6G03480"),
+    "demo_BGC_005_lone_pt_ubia": ("lone_tailoring_prenyltransferase", "AFUA_6G07240"),
+    "demo_BGC_007_nrps_and_terpene": ("class_route", "AFUA_6G09770"),
+    "demo_BGC_008_collinear_nrps": ("class_route", "AFUA_6G12050"),
+    "demo_BGC_009_hrpks_terpene_pt": ("class_route", "AFUA_6G13950"),
+    "gcf_BGC_003_corefinder_only": ("no_core_enzyme", None),
+    "gcf_BGC_014_dmats_pt_excluded": ("class_route", "A1O5_01371"),
+    "gcf_BGC_015_betalactone": ("bacterial_type_profile", "A1O5_01776"),
+    "gcf_BGC_019_metallophore": ("iterative_nrps_signature:label:NRP-metallophore", None),
+    "gcf_BGC_028_ics_and_nrps_like": ("class_route", "A1O5_05364"),
+    "gcf_BGC_049_terpene_precursor_ppps": ("no_scaffold_forming_core", None),
+    "gcf_BGC_052_sidd_orthologue": ("iterative_nrps_signature:funbgcs:FBGC00374", None),
+    "gcf_BGC_054_nrps_vs_nrps_like": ("class_route", "A1O5_11141"),
+    "rick_BGC_003_hrpks_pkslike": ("class_route", "RICKED_000309"),
+    "rick_BGC_006_nrpks_terpene": ("class_route", "RICKED_000714"),
+    "rick_BGC_007_fused_pks_nrps": ("class_route", "RICKED_000925"),
+    "rick_BGC_008_ppps_only": ("no_scaffold_forming_core", None),
+    "rick_BGC_014_hrpks_ripp": ("class_route", "RICKED_003353"),
+    "rick_BGC_027_metallophore": ("iterative_nrps_signature:label:NRP-metallophore", None),
+}
+CHANGED = {
+    "demo_BGC_007_nrps_and_terpene",
+    "demo_BGC_008_collinear_nrps",
+    "demo_BGC_009_hrpks_terpene_pt",
+    "gcf_BGC_014_dmats_pt_excluded",
+    "gcf_BGC_028_ics_and_nrps_like",
+    "gcf_BGC_054_nrps_vs_nrps_like",
+    "rick_BGC_014_hrpks_ripp",
+}
+
+
+def core_routes(result: routing.RoutingResult) -> list[routing.CoreRoute]:
+    return [routing.CoreRoute(core.structure_route, core.route_reasons) for core in result.cores]
+
+
+def decided_by(result: routing.RoutingResult) -> routing.RouteReason | None:
+    return routing.deciding_reason(result.structure_route, result.route_reasons, core_routes(result))
+
+
+class TestTheReasonThatDecidedTheRoute:
+    """T240: ``explains_route`` is the one statement of which reason can be why a locus has its route; ``bypass_reason`` words
+    a bypassed record from it, and Steps 3 and 4 carry the first of them (``deciding_reason``)."""
+
+    def test_the_table_covers_the_fixture(self) -> None:
+        assert set(DECIDING) == set(CASE)
+
+    @pytest.mark.parametrize("name", sorted(DECIDING))
+    def test_a_real_case_is_decided_by_the_reason_the_table_names(self, name: str) -> None:
+        result = route_case(name)
+        reason = decided_by(result)
+        assert reason is not None
+        assert (reason.code, reason.core) == DECIDING[name], name
+        assert reason in result.route_reasons  # one of the record's entries, never a built one
+        assert (reason != result.route_reasons[0]) == (name in CHANGED), name
+
+    @pytest.mark.parametrize("name", sorted(DECIDING))
+    def test_the_stored_record_gives_the_same_reason_as_the_result(self, name: str) -> None:
+        from funsuite_bgc_np import tool_scope
+
+        result = route_case(name)
+        stored = json.loads(
+            json.dumps(
+                {
+                    "structure_route": result.structure_route,
+                    "route_reasons": [r.model_dump() for r in result.route_reasons],
+                    "cores": [c.model_dump() for c in result.cores],
+                }
+            )
+        )
+        assert tool_scope.carried_route(stored).reason == decided_by(result)
+
+    @pytest.mark.parametrize("name", sorted(DECIDING))
+    def test_bypass_reason_is_the_messages_of_the_same_explaining_reasons(self, name: str) -> None:
+        result = route_case(name)
+        explaining = routing.explaining_reasons(result.structure_route, result.route_reasons, core_routes(result))
+        messages = list(dict.fromkeys(r.message.strip().rstrip(".") for r in explaining if r.message.strip()))
+        assert routing.bypass_reason(result) == ("; ".join(messages) if messages else f"Structure route {result.structure_route}")
+        # the deciding reason is the first of them, but for the gate-6 flag that the sentence has listed since T233
+        decided = decided_by(result)
+        assert decided is not None
+        firsts = [r for r in explaining if not (r.code == "class_vote_conflict" and r.core is None)]
+        assert decided == (firsts[0] if firsts else result.route_reasons[0])
+
+    @pytest.mark.parametrize("code", sorted(routing.INFORMATIONAL_CODES))
+    def test_a_code_that_only_records_a_fact_or_a_flag_explains_no_route(self, code: str) -> None:
+        for route in mapping.ROUTES:
+            assert not routing.explains_route(routing.RouteReason(code=code, message=f"x: {route}"), route)
+
+    def test_a_class_line_explains_the_route_only_when_it_ends_in_it(self) -> None:
+        line = routing.RouteReason(code="class_route", core="G", message="antiSMASH T1PKS -> PKS_HR: B_HOMOLOGY")
+        assert routing.explains_route(line, B_HOMOLOGY)
+        assert not any(routing.explains_route(line, route) for route in mapping.ROUTES if route != B_HOMOLOGY)
+        assert routing.explains_route(routing.RouteReason(code="module_count_below_min", gate="G1", message="1 A-T module"), REVIEW)
+
+    def test_a_vote_that_makes_an_assembly_line_review_decides_and_one_beside_another_route_does_not(self) -> None:
+        failed = run([nrps("N")], class_votes=["Terpene"])
+        assert failed.structure_route == REVIEW
+        decided = decided_by(failed)
+        assert decided is not None and decided.code == "class_vote_conflict" and "a flag" not in decided.message
+        flagged = run([make_core("K", "FB:HR-PKS")], class_votes=["Terpene"])
+        assert flagged.structure_route == B_HOMOLOGY and "class_vote_conflict" in codes(flagged)
+        assert flagged.route_reasons[0].code == "class_vote_conflict" and "a flag" in flagged.route_reasons[0].message
+        beside = decided_by(flagged)
+        assert beside is not None and (beside.code, beside.core) == ("class_route", "K")
+
+    def test_a_flag_beside_a_review_that_another_reason_decided_does_not_decide(self) -> None:
+        result = run([make_core("B", "AS:betalactone")], class_votes=["Terpene"])
+        assert result.structure_route == REVIEW
+        assert result.route_reasons[0].code == "class_vote_conflict"
+        decided = decided_by(result)
+        assert decided is not None and decided.code == "bacterial_type_profile"
+
+    def test_a_signature_of_a_lower_route_core_does_not_decide_a_higher_route_locus(self) -> None:
+        # an iterative NRPS (the metallophore label: B_HOMOLOGY) listed before a terpene synthase (B_CLASS): the locus is B_CLASS,
+        # the signature explains the NRPS core only, and the stored cores' routes are what tell it (the flat list alone could not)
+        result = run(
+            [
+                make_core("N1", "AS:NRPS", "AS:NRP-metallophore", order="A-T-C-A-T-CT", antismash=2, funbgcex=2, start=100),
+                make_core("T", "AS:terpene", start=50_000),
+            ]
+        )
+        assert result.structure_route == B_CLASS
+        assert by_tag(result)["N1"].structure_route == B_HOMOLOGY
+        assert result.route_reasons[0].code.startswith("iterative_nrps_signature")  # what the flat reading would carry
+        decided = decided_by(result)
+        assert decided is not None and (decided.code, decided.core) == ("class_route", "T")
+
+    def test_no_reason_at_all_gives_none_and_one_that_explains_nothing_gives_the_first(self) -> None:
+        assert routing.deciding_reason(SKIP, [], []) is None
+        only_facts = [routing.RouteReason(code="integrity_not_assessed", message="a"), routing.RouteReason(code="iterative_risk_unknown", message="b")]
+        assert routing.deciding_reason(A_ASSEMBLE, only_facts) is only_facts[0]
+
+
+# ---------------------------------------------------------------------------------------------------------------------
 # the record beside the old gate
 # ---------------------------------------------------------------------------------------------------------------------
 

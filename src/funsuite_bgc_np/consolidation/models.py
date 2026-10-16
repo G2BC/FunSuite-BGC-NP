@@ -1126,8 +1126,8 @@ class ChemicalClassification(BaseModel):
     ``chamois`` read the region GenBank file, not the SMILES, and are unaffected.
 
     ``structure_route``, ``structure_source`` and ``structure_route_reason`` (T230) are the Step 2 record's, **copied,
-    not judged** (``tool_scope.carried_route``): its locus route, where its SMILES came from and the first of its
-    ``route_reasons``. All three are ``None`` for a Step 2 report written before the route existed (T228, T233): a
+    not judged** (``tool_scope.carried_route``): its locus route, where its SMILES came from and the reason that decided
+    the route (T240: the first of its ``route_reasons`` that explains the route). All three are ``None`` for a Step 2 report written before the route existed (T228, T233): a
     route is never inferred from a missing one. A record whose route is known and is not ``A_ASSEMBLE`` holds no SMILES,
     so NP-Classifier and ClassyFire were not asked: the ``classyfire_*`` and ``npclassifier_*`` slots are ``None`` and
     ``metadata["withheld"]["classyfire"|"npclassifier"]`` holds ``route <name>: no structure is predicted for this
@@ -1142,7 +1142,7 @@ class ChemicalClassification(BaseModel):
     structure_completeness: StructureCompleteness | None = None
     structure_route: StructureRoute | None = None  # Step 2's locus route (T230); None = a Step 2 report written before it
     structure_source: Literal["assembled", "none"] | None = None  # Step 2's structure_source (T230); None = idem
-    structure_route_reason: RouteReason | None = None  # the first of Step 2's route_reasons, unchanged (T230); None = none recorded
+    structure_route_reason: RouteReason | None = None  # the Step 2 route_reasons entry that decided the route, unchanged (T230, T240); None = none recorded
     classyfire_kingdom: str | None = None
     classyfire_superclass: str | None = None
     classyfire_class: str | None = None
@@ -1232,7 +1232,8 @@ class BioactivityProperties(BaseModel):
     compound, and nothing is sent to Deep-PK for it.
     ``structure_route``, ``structure_source`` and ``structure_route_reason`` (T230) are the Step 2 record's, **copied, not
     judged** (``tool_scope.carried_route``), through the Step 3 record when that is the report Step 4 reads: its locus
-    route, where its SMILES came from and the first of its ``route_reasons``; ``None`` for a report written before the
+    route, where its SMILES came from and the reason that decided the route (T240: the first of its ``route_reasons`` that
+    explains the route); ``None`` for a report written before the
     route existed. A record whose route is known and is not ``A_ASSEMBLE`` holds no SMILES, so the molecular weight, the
     ADMET-AI fields and ``deeppk`` stay ``None`` and ``metadata["withheld"]["molecular_weight"|"admet_ai"|"deeppk"]``
     holds ``route <name>: no structure is predicted for this route``. Step 4 has no BGC-level tool today.
@@ -1251,7 +1252,7 @@ class BioactivityProperties(BaseModel):
     structure_completeness: StructureCompleteness | None = None
     structure_route: StructureRoute | None = None  # Step 2's locus route (T230); None = a report written before it
     structure_source: Literal["assembled", "none"] | None = None  # Step 2's structure_source (T230); None = idem
-    structure_route_reason: RouteReason | None = None  # the first of Step 2's route_reasons, unchanged (T230); None = none recorded
+    structure_route_reason: RouteReason | None = None  # the Step 2 route_reasons entry that decided the route, unchanged (T230, T240); None = none recorded
     # Physicochemical & drug-likeness properties
     molecular_weight: float | None = None
     logp: float | None = None

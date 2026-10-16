@@ -2575,7 +2575,7 @@ OLD_TSV_COLUMNS = [
 
 
 def _route_reasons(route: str) -> list[dict]:
-    """Two reasons, the first a fact about the locus and the second the class line: Step 3 copies the first."""
+    """Two reasons, the first a fact about the locus and the second the class line that ends in the route: Step 3 carries the second (T240)."""
     return [
         {"code": "tailoring_not_modelled", "gate": None, "core": None, "message": f"tailoring is not modelled ({route})"},
         {"code": "class_route", "gate": None, "core": "g1", "message": f"antiSMASH X -> CLASS: {route}"},
@@ -2595,6 +2595,21 @@ def _routed(bgc_id: str, route: str | None, smiles: str | None = None, consensus
         )
     record.update(extra)
     return record
+
+
+def _mixed_locus_record() -> dict:
+    """A Step 2 record as the author's demo BGC_007 has it: two NRPS cores (A_ASSEMBLE) listed before a terpene synthase, so the
+    locus is B_CLASS and the first entries of ``route_reasons`` are the NRPS facts and the NRPS class line (T240)."""
+    nrps = [
+        {"code": "integrity_not_assessed", "gate": "G2", "core": None, "message": "catalytic integrity of the NRPS domains is not assessed"},
+        {"code": "class_route", "gate": None, "core": "N1", "message": "antiSMASH NRPS -> NRPS_MODULAR: A_ASSEMBLE"},
+    ]
+    terpene = [{"code": "class_route", "gate": None, "core": "T1", "message": "antiSMASH terpene -> TERPENE_SYNTHASE: B_CLASS"}]
+    cores = [
+        {"locus_tag": "N1", "structure_route": "A_ASSEMBLE", "route_reasons": nrps},
+        {"locus_tag": "T1", "structure_route": "B_CLASS", "route_reasons": terpene},
+    ]
+    return _routed("BGC_MIXED", "B_CLASS", consensus="Terpene", route_reasons=[*nrps, *terpene], cores=cores, mixed_locus=True)
 
 
 def _write_routed_sample(sample_dir: Path, records: list[dict]) -> Path:
@@ -2630,7 +2645,7 @@ def _classify_routed(tmp_path: Path, records: list[dict], **kwargs):
 class TestStructureRouteInStep3:
     """T230, decisions D1 and D14: the record carries the Step 2 route and says why a compound-level value is absent."""
 
-    def test_each_record_carries_the_route_its_source_and_the_first_reason_of_its_step_2_record(self, tmp_path: Path) -> None:
+    def test_each_record_carries_the_route_its_source_and_the_reason_that_decided_it_in_its_step_2_record(self, tmp_path: Path) -> None:
         _, report, _, _ = _classify_routed(tmp_path, _six_routes())
         by_id = {c.bgc_id: c for c in report.classifications}
         for route in ROUTES_OF_STEP2:
@@ -2638,8 +2653,16 @@ class TestStructureRouteInStep3:
             assert record.structure_route == route
             assert record.structure_source == ("assembled" if route == "A_ASSEMBLE" else "none")
             assert record.structure_route_reason is not None
-            assert record.structure_route_reason.model_dump() == _route_reasons(route)[0]  # the first, unchanged
+            assert record.structure_route_reason.model_dump() == _route_reasons(route)[1]  # the class line, unchanged: the first is a fact (T240)
         assert report.metadata["route_counts"] == dict.fromkeys(ROUTES_OF_STEP2, 1)
+
+    def test_a_mixed_locus_carries_the_class_line_of_its_route_not_the_first_core_s(self, tmp_path: Path) -> None:
+        _, report, _, _ = _classify_routed(tmp_path, [_mixed_locus_record()])
+        (record,) = report.classifications
+        assert record.structure_route == "B_CLASS"
+        assert record.structure_route_reason is not None
+        # not integrity_not_assessed, not the NRPS core's line (it ends in A_ASSEMBLE): the terpene synthase's, which ends in B_CLASS
+        assert (record.structure_route_reason.code, record.structure_route_reason.core) == ("class_route", "T1")
 
     def test_a_route_with_no_structure_says_so_for_both_services_and_only_there(self, tmp_path: Path) -> None:
         _, report, np_driver, cf_transport = _classify_routed(tmp_path, _six_routes())
@@ -2753,7 +2776,7 @@ class TestStructureRouteInStep3:
         )
         (record,) = report.classifications
         assert (record.structure_route, record.structure_source) == ("B_CLASS", "none")
-        assert record.structure_route_reason is not None and record.structure_route_reason.code == "tailoring_not_modelled"
+        assert record.structure_route_reason is not None and record.structure_route_reason.code == "class_route"  # not the fact before it (T240)
         assert "withheld" not in record.metadata  # both services skipped: nothing was going to be asked
 
     def test_classify_bgc_writes_the_three_fields_as_given(self) -> None:

@@ -61,8 +61,8 @@ wildcard SMILES is never scored retroactively.
 
 The Step 2 route (T230, decisions D1 and D14)
 ---------------------------------------------
-Each record carries the Step 2 record's ``structure_route``, ``structure_source`` and ``structure_route_reason`` (the first
-of its ``route_reasons``), copied as the record Step 4 reads has them (a Step 3 record carries them from Step 2, a Step 2
+Each record carries the Step 2 record's ``structure_route``, ``structure_source`` and ``structure_route_reason`` (the reason
+that decided the route, T240: the first of its ``route_reasons`` that explains the route), copied as the record Step 4 reads has them (a Step 3 record carries them from Step 2, a Step 2
 record and a Step 1 report's ``structure_prediction`` are the source) and written into the TSV as its last two columns
 (``structure_route``, ``structure_source``; ``N/A`` for a report written before the route existed, never an inferred route).
 The route is carried, not judged (:mod:`~funsuite_bgc_np.tool_scope`). Since T233 only an ``A_ASSEMBLE`` locus holds a
