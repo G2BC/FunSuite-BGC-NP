@@ -1,6 +1,6 @@
 # T234 · Step 2: where predictors disagree on an assembled core, try the alternative assemblies up to the cap of 8
 
-**Status:** todo (ready: T226 is done, approved by the user on 2026-10-08; depends on T233; position 5 of 9 in the merge order)
+**Status:** done (t234-step2-assembly-alternatives-up-to-the-cap, one commit on t233-step2-the-route-drives-the-engines e29f61b, nothing pushed; verified: unit tier 3355 passed (T233 base 3288 + 67 new), ruff 0, the Step 2/RiPP/routing/pipeline-runner tests with RAIChU importable 888 passed and the 2 real-RAIChU integration tests of the new file pass, web 753 passed + 17 skipped (770 with the demo Step 1 report) and `npm run build`, mutation checks of the new tests (10 of 10 mutants killed), and a real-data A/B with the real RAIChU on the 116 BGCs of the four host samples: `step2_predictions.json` and `fungi_bgc_consolidated_with_structures.json` identical to the T233 build once the new fields are removed, TSV byte-identical, SVGs identical (also with a live `funsuite maspr` predictions file fed in); BGC_008 has 2 combinations by default and 5 with MASPR's calls, never the cap; the exceed path was exercised live with the cap patched in process; unverified: Steps 3 and 4 on the new reports (a unit test shows they read no alternative), a web job and Snakemake end to end (no workflow file changed), BGC-MAP on a real whole SMILES, a rendered page (no component reads the fields))
 
 **Feature:** Structure routing
 
@@ -87,7 +87,38 @@ PYTHONPATH="$WT/src" "$PY" -c 'import funsuite_bgc_np; print(funsuite_bgc_np.__f
 
 ## Outcome
 
-(empty until the card is done)
+Done on 2026-10-08. Branch `t234-step2-assembly-alternatives-up-to-the-cap`, one commit on `t233-step2-the-route-drives-the-engines` (e29f61b), nothing pushed. Guide: `docs/step_02_structure_prediction.md` §4.11 (the rule, the real data, the commands) and §2.4, §4.4, §4.8; dictionary: `docs/data_dictionary.md` §7.U to §7.W, §7.B, §7.D, §7.F, §7.R; design: `docs/step_02_structure_routing.md` (status, G5 row, §7.2, T234 row) and a new §12 in `docs/step_02_structure_routing_impact.md`.
+
+**What was built.**
+
+- `src/funsuite_bgc_np/assembly_alternatives.py` (new, pure): `domain_options` (the options of one disagreeing A domain), `plan_search` (the product, the cap, the ranked picks), `search_record`. No RAIChU, no file, no integer literal that could be a cap.
+- `step2_structure_predictor.py`: `RaichuRunner.predict_structure(..., forced_domains=())` and `build_cluster_from_region(..., forced=())` (a forced Step 2 call wins over the substrate antiSMASH's region file had already resolved; the module takes the call's RAIChU substrate or the sentinel; the headline passes none, so its code path is unchanged); `Step2StructurePredictor._alternative_assemblies` (called from `_assembled_record` only, after the headline), `_with_choices`, `_unrealised_choices`; two report counters in `metadata`.
+- `consolidation/models.py`, `web/src/types/bgc.ts` (types only; plus the label `raichu-alternative` in `utils/step2Problems.ts`, which the existing T115 test requires for every stage Step 2 records), `docs/data_dictionary.md`, `web/src/tests/dataIngestion.test.mjs` (new T234 test; the T115 stage list gained `raichu-alternative`).
+- `tests/test_step2_assembly_alternatives.py` (new, 69 tests): options, plan (0, 1, 2, 8, 9 combinations, ordering, determinism, idempotence), the record through a stand-in RAIChU (agree, one predictor, no call, 1 and 3 disagreeing domains, nine combinations, a fragment, a failed alternative, a duplicate, an unapplied choice, the cap read from `TOOL_DEFAULTS`, headline byte-identity), nothing scores an alternative (BGC-MAP queue, Steps 3 and 4, a scan of `src/`), the cap spelled once, the contract, and two real-RAIChU integration tests on the trimmed region of demo BGC_008. `tests/test_routing_evidence.py` allows the two new keys.
+
+**Decisions where the card left room (all written in guide §4.11).**
+
+1. Shape: `structure_alternatives` is the flat list of the card; the flag, the counts and the options live in a second typed object, `alternatives_search`, so that `[]` (the predictors agree, or above the cap) and `null` (nothing examined) stay different. The card's verify line printed `.metadata` for the flag; there is no such key.
+2. The cap counts the headline: up to 8 combinations are all assembled (1 headline + 7 alternatives), above 8 none is. A BGC costs at most 8 RAIChU assemblies.
+3. Options: the headline's substrate first (read from RAIChU's own `raichu_details.modules`, not assumed to be rank 1: RAIChU keeps antiSMASH's region value for a module it resolved), then each predictor's call in `predictor_calls` order, then the headline tool's recorded top-k. Substrates RAIChU is told the same thing are one option (`4clBza` and `2clBza` are both the sentinel).
+4. Ranking: fewest domains changed from the headline first, then the option index of each domain in genomic and protein order. Duplicate SMILES are dropped and counted (`duplicates_dropped`), ranks stay contiguous.
+5. A SMILES is never kept under a combination it is not: a changed domain that RAIChU's record does not show drawn with the asked substrate makes the alternative an error entry.
+
+**Real data** (116 BGCs, `funsuite structure --skip-bgc-map` in `funsuite-raichu`, `PYTHONPATH` the tree under test with `__file__` asserted, base = `git archive` of e29f61b, read-only scratch copies; 0 to 4 s per sample). Only demo BGC_008 is `A_ASSEMBLE`:
+
+| Run | Disagreeing domain `AFUA_6G12080_AMP-binding.1`: options | Combinations | RAIChU assemblies | Headline | Alternatives |
+| :-- | :-- | --: | --: | :-- | :-- |
+| default | `4clBza` (+ `2clBza`) antiSMASH, sentinel; `Ala` Stachelhaus-NN 0.6 | 2 | 2 | fragment (`[*]`) | rank 2 `Ala`: whole cyclic tetrapeptide |
+| MASPR calls fed in (`funsuite maspr`, `--maspr-output`) | `Trp` MASPR (headline), `4clBza` (+ `Hyv-d`) antiSMASH, `Ala` Stachelhaus-NN, `Phe`, `Pro` (MASPR top-k) | 5 | 5 | whole (`Trp`) | 2 `4clBza` fragment, 3 `Ala`, 4 `Phe`, 5 `Pro`, all whole |
+
+Cap exceeded: never on the host; the live check patched the cap in process (8, 5, 4) on the MASPR case: 5 combinations stay under 5 and are all assembled, under 4 none is (`combinatorial_cap_exceeded` true, `not_tried` 4, counters 0 and 1). Identity: both runs equal the T233 build in every key once `predictions[].structure_alternatives` and `.alternatives_search` (and the two metadata counters) are removed, in `step2_predictions.json` and `fungi_bgc_consolidated_with_structures.json` of all four samples; the TSV is byte-identical; BGC_008's pathway SVG is byte-identical, the product SVG differs by matplotlib's date and clip ids only. Two more runs with the same MASPR file give the same alternatives (`jq -S`).
+
+**Found, not decided.**
+
+- In the default run the headline of BGC_008 is a fragment because the top call (`4clBza`) is one RAIChU cannot draw, while the second reading (`Ala`) gives a whole structure that is, by design, never scored. Whether the headline should prefer a call RAIChU can draw over an unmappable top call is a decision for the user (D17 keeps the top-1).
+- `structure_completeness.unassigned_modules` of BGC_008's headline lists module 4, the C-terminal module without an A domain, although RAIChU draws no wildcard atom for it (the whole alternative has none): the T113 list over-reports there. Not touched.
+- With `--maspr-output`, `predicted_monomer_sequence` follows the first call while RAIChU keeps antiSMASH's value for a module its region file resolved, so the monomers and the SMILES can differ for a domain (identical on BGC_008). The search takes its option 0 from RAIChU's record for this reason.
+- The T228 sentence "recorded now; nothing reads it yet" for `assembly_cap` is replaced in the dictionary (§7.R).
 
 ## Reporting
 

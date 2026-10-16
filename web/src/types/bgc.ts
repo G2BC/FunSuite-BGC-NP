@@ -513,6 +513,72 @@ export interface HintSmiles {
   method: MethodLabel;
 }
 
+// One substrate an A domain whose predictors disagree may take in an alternative assembly (`AlternativesSearch.domains[].options`,
+// T234, decision D17). The options of a domain are in a fixed order: the substrate the headline structure used first (option 0),
+// then the other predictors' calls in the engine's order of preference, then the headline tool's recorded top-k. Substrates RAIChU is
+// told the same thing for are ONE option (`substrate` is the first spelling met, the rest are `also_spelled`): `raichu_substrate`
+// is RAIChU's own name for it, or its sentinel `**Unknown**` when it has none. `predictors` are the `predictor_calls` behind the
+// option; [] = it comes from the headline tool's recorded top-k alone.
+export interface SubstrateOption {
+  substrate: string;
+  raichu_substrate: string;
+  also_spelled: string[];
+  predictors: PredictorCall[];
+}
+
+// An A domain on which two or more predictors gave different substrates, and what it offers (at least two options).
+export interface DisagreeingDomain {
+  domain_id: string;
+  locus_tag: string;
+  options: SubstrateOption[];
+}
+
+// The substrate one alternative assembly gives one disagreeing domain: `option` indexes that domain's `options` (0 = the headline's).
+export interface AlternativeChoice {
+  domain_id: string;
+  locus_tag: string;
+  option: number;
+  substrate: string;
+  raichu_substrate: string;
+  predictors: PredictorCall[];
+}
+
+// One alternative assembly of an A_ASSEMBLE locus whose predictors disagree (`TierAStructurePrediction.structure_alternatives`, T234,
+// decision D17). The headline `predicted_structure_smiles` is rank 1 and is not repeated; alternatives rank from 2, fewest changed
+// domains first. `choices` has one entry per disagreeing domain. `smiles` is RAIChU's output for those substrates (null with `error` when
+// RAIChU could not assemble the combination). `structure_completeness` is the T113 flag: a fragment is kept and flagged. An alternative is
+// NOT the predicted structure: `withheld` ({consumer: reason}) says no scorer or service is run on it, and it draws no SVG. Recorded and
+// read by no component yet.
+export interface StructureAlternative {
+  rank: number;
+  choices: AlternativeChoice[];
+  smiles?: string | null;
+  cyclic_smiles: string[];
+  structure_completeness?: StructureCompleteness | null;
+  /** `upstream:raichu@<version>` when RAIChU produced the SMILES. */
+  method?: MethodLabel | null;
+  error?: string | null;
+  withheld: Record<string, string>;
+}
+
+// What Step 2 did about the A domains whose predictors disagree (`TierAStructurePrediction.alternatives_search`, T234, decision D17).
+// null = no assembly to vary (every route but A_ASSEMBLE, an assembly skipped, RAIChU assembled nothing, a report written before it);
+// `domains: []` and `combinations: 1` = the predictors agree on every A domain. `combinations` counts every combination of the options, the
+// headline's included; up to `cap` (TOOL_DEFAULTS assembly_cap, 8) every one is assembled, so a BGC costs at most `cap` RAIChU assemblies;
+// above it none is and `combinatorial_cap_exceeded` is true. `attempted` + `not_tried` = `combinations` - 1; `duplicates_dropped` counts
+// the attempted combinations whose SMILES repeats the headline's or an earlier alternative's.
+export interface AlternativesSearch {
+  cap: number;
+  domains: DisagreeingDomain[];
+  combinations: number;
+  combinatorial_cap_exceeded: boolean;
+  attempted: number;
+  not_tried: number;
+  duplicates_dropped: number;
+  /** `funsuite-heuristic:assembly-alternatives`. */
+  method: MethodLabel;
+}
+
 export interface TierAStructurePrediction {
   bgc_id: string;
   consensus_class: string;
@@ -537,6 +603,10 @@ export interface TierAStructurePrediction {
   hint_smiles?: HintSmiles[];
   /** Where `predicted_structure_smiles` came from (T233): "assembled" (RAIChU assembled it, only an A_ASSEMBLE locus allows it) or "none"; null/absent = a report written before it. */
   structure_source?: 'assembled' | 'none' | null;
+  /** Other assemblies where the A-domain predictors disagree (T234); [] = the predictors agree, the cap was exceeded, another route, and a report written before it. Never the predicted structure, never scored. */
+  structure_alternatives?: StructureAlternative[];
+  /** The disagreeing domains, the number of combinations and whether the cap was exceeded (T234); null = no assembly to vary. */
+  alternatives_search?: AlternativesSearch | null;
   predicted_monomer_sequence: string[];
   predicted_structure_smiles?: string | null;
   predicted_structure_cyclic_smiles?: string[];

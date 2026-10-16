@@ -49,6 +49,13 @@ Similar BGC, by name only, in ``analog_hit``. Both are recorded on every record 
 decides; neither is a prediction: they never fill ``predicted_structure_smiles`` and no engine, scorer or service in
 this module is given them.
 
+Alternative assemblies (T234, decision D17): where the A-domain predictors of an ``A_ASSEMBLE`` locus disagree about a
+substrate, the headline structure is kept as it is and :meth:`Step2StructurePredictor._alternative_assemblies` assembles the
+other combinations with the same :class:`RaichuRunner`, at most ``assembly_cap`` (``TOOL_DEFAULTS["structure_routing"]``, the
+headline included) assemblies per BGC and none above it (:mod:`funsuite_bgc_np.assembly_alternatives` chooses them). They are
+``structure_alternatives`` and ``alternatives_search`` of the record: recorded for the reader, flagged (T113) and offered to
+no scorer or service.
+
 Prediction Engines:
 -------------------
 1. AntiSMASH Specificity Harvester (antiSMASH NRPS/PKS predictors):
@@ -121,18 +128,29 @@ from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple
 
 from Bio import SeqIO
 
+from .assembly_alternatives import (
+    ALTERNATIVE_WITHHELD_CONSUMERS,
+    ALTERNATIVE_WITHHELD_REASON,
+    domain_options,
+    plan_search,
+    search_record,
+)
 from .bgc_mac_map import ESM_BATCHING_LENGTH_SORTED, METHOD_BGC_MAP
 from .consolidation.models import (
     METHOD_NOT_COMPUTED,
     ADomainFeature,
+    AlternativeChoice,
+    AlternativesSearch,
     ConsolidatedBGC,
     ConsolidatedSampleReport,
     CoreEvidence,
+    DisagreeingDomain,
     GeneFeature,
     HintSmiles,
     PredictorCall,
     RoutingProvenance,
     Step2StructureReport,
+    StructureAlternative,
     StructureCompleteness,
     TierAStructurePrediction,
     heuristic_method,
@@ -2912,6 +2930,7 @@ class RaichuRunner:
         bgc: ConsolidatedBGC,
         domains: list[ADomainFeature],
         region_gbk: Path,
+        forced: Collection[str] = (),
     ) -> _ClusterBuild | None:
         """Let RAIChU parse the antiSMASH region file, filling only the gaps it left.
 
@@ -2926,6 +2945,13 @@ class RaichuRunner:
         with its locus tag) and by position within that gene in protein order, which is
         how RAIChU orders modules on either strand. A gene RAIChU has that Step 2 did not
         harvest gets no call and keeps its sentinel.
+
+        ``forced`` (T234) names the domains (``domain_id``) whose Step 2 call must win over
+        the region file's substrate: the alternative assemblies of an A domain on which the
+        predictors disagree assemble the substrate each predictor called, not antiSMASH's
+        again. The module then takes the call's RAIChU substrate, or the sentinel when RAIChU
+        has none for it (never the region file's value under a call it did not make). The
+        headline assembly passes none.
         """
         api = _require_raichu()
         c_repr = api.load_antismash_gbk(str(region_gbk))
@@ -2968,7 +2994,8 @@ class RaichuRunner:
                 d.type for d in module.domains if d.type in self.TERMINATION_DOMAINS
             ] or None
 
-            if module.substrate not in RAICHU_SENTINELS:
+            forced_call = dom is not None and dom.domain_id in forced
+            if module.substrate not in RAICHU_SENTINELS and not forced_call:
                 module_sources.append(
                     {
                         "module_index": index,
@@ -2989,7 +3016,7 @@ class RaichuRunner:
             substrate, provenance = self.resolve_substrate(
                 dom, is_pks=is_pks, is_starter=index == 0
             )
-            if provenance["substrate_source"] == SUBSTRATE_SOURCE_DOMAIN_CALL:
+            if forced_call or provenance["substrate_source"] == SUBSTRATE_SOURCE_DOMAIN_CALL:
                 module.substrate = substrate
             else:
                 # Nothing to fill it with: keep RAIChU's own sentinel (``**Unknown**``
@@ -3019,8 +3046,13 @@ class RaichuRunner:
         domains: list[ADomainFeature],
         antismash_dir: Path | str | None = None,
         output_svg_dir: Path | str | None = None,
+        forced_domains: Collection[str] = (),
     ) -> dict[str, Any]:
         """Assemble the collinear product with RAIChU and render its SVG diagrams.
+
+        ``forced_domains`` (T234) are the ``domain_id`` of the domains whose call in ``domains`` must be assembled even where the
+        antiSMASH region file already resolved that module (:meth:`build_cluster_from_region`); only the alternative
+        assemblies of a core whose predictors disagree pass any.
 
         Every failure of the RAIChU/PIKAChU calls is recorded, never swallowed (T115): the result's
         ``warnings`` holds one :func:`step2_warning` entry per problem (already logged at WARNING),
@@ -3057,7 +3089,7 @@ class RaichuRunner:
 
         if as_region and as_region.is_file():
             try:
-                build = self.build_cluster_from_region(bgc, domains, as_region)
+                build = self.build_cluster_from_region(bgc, domains, as_region, forced=frozenset(forced_domains))
             except RaichuUnavailableError:
                 raise
             # RAIChU's load_antismash_gbk raises a bare Exception ("Cluster is empty", e.g. Type III PKS),
@@ -3857,6 +3889,8 @@ class Step2StructurePredictor:
 
         structure_method: str | None = None
         raichu_used = not skip_raichu and engine in ("ensemble", "raichu")
+        alternatives: list[StructureAlternative] = []
+        search: AlternativesSearch | None = None
         # What could not be read for this BGC (T115): the antiSMASH files its domains come from
         # (listed once in the report, inherited here) and what RAIChU failed on (the BGC's own).
         inherited = self._antismash_problems_for(bgc, antismash_data, antismash_dir)
@@ -3876,6 +3910,12 @@ class Step2StructurePredictor:
             raichu_details = raichu_res.get("details", {})
             if predicted_smiles:
                 structure_method = upstream_method("raichu", self._raichu.version)
+            # Where the predictors disagree about an A domain: the other assemblies, up to the cap (T234, decision D17).
+            # The headline above is unchanged; the alternatives are recorded beside it and offered to no scorer.
+            alternatives, search, alternative_warnings = self._alternative_assemblies(
+                bgc, all_catalytic_domains, raichu_res, antismash_dir
+            )
+            warnings.extend(alternative_warnings)
 
         prediction = TierAStructurePrediction(
             bgc_id=bgc.consolidated_id,
@@ -3896,6 +3936,8 @@ class Step2StructurePredictor:
             structure_source=structure_source_for(predicted_smiles),
             hint_smiles=evidence.hints,
             analog_hit=analog_hits(bgc.mibig_top_hit, bgc.funbgcs_similar_bgc),
+            structure_alternatives=alternatives,
+            alternatives_search=search,
             metadata={
                 "tools_executed": [t.name for t in self._tools]
                 + ([MASPR_TOOL] if engine == "maspr" else [])
@@ -3916,6 +3958,183 @@ class Step2StructurePredictor:
             inherited=[*inherited, *self._not_already_said(evidence.inherited, said)],
         )
         return prediction
+
+    def _alternative_assemblies(
+        self,
+        bgc: ConsolidatedBGC,
+        domains: Sequence[ADomainFeature],
+        headline: dict[str, Any],
+        antismash_dir: Path | str | None,
+    ) -> tuple[list[StructureAlternative], AlternativesSearch | None, list[dict[str, Any]]]:
+        """Assemble the alternatives of an ``A_ASSEMBLE`` locus where its predictors disagree about an A domain (T234, D17).
+
+        ``headline`` is :meth:`RaichuRunner.predict_structure`'s result for the structure the record keeps; it is never changed.
+        For every A domain whose ``predictor_calls`` hold two different substrates (:func:`~funsuite_bgc_np.assembly_alternatives.domain_options`)
+        the options are the substrates RAIChU is told (the headline's own first). The combinations are their product; up to
+        ``assembly_cap`` (``TOOL_DEFAULTS["structure_routing"]``, 8) every one is assembled with the **same**
+        :meth:`RaichuRunner.predict_structure`, one call per alternative, no SVG drawn, so a BGC costs at most ``assembly_cap``
+        RAIChU assemblies; above it none is, the record says so (``combinatorial_cap_exceeded``) and the headline stands alone.
+        Returns the alternatives (ranked from 2), the search record and the ``step2_warnings`` entries of the alternatives RAIChU
+        could not assemble. ``None`` for the search when there is no headline assembly to vary (RAIChU assembled nothing).
+        """
+        details = headline.get("details") or {}
+        if details.get("source_mode") == "none":
+            return [], None, []
+        by_domain = {
+            module["domain_id"]: module
+            for module in details.get("modules", [])
+            if isinstance(module, dict) and module.get("domain_id")
+        }
+        cap = RoutingParameters.from_defaults().assembly_cap
+
+        disagreeing: list[tuple[ADomainFeature, DisagreeingDomain]] = []
+        for dom in order_domain_features(list(domains)):
+            if dom.domain_type != "A":  # A_ASSEMBLE is an NRPS line; an AT domain has one antiSMASH call
+                continue
+            module = by_domain.get(dom.domain_id)
+            if by_domain and module is None:
+                continue  # not a module of the headline assembly: varying its substrate would change nothing
+            used = (str(module.get("predicted_substrate") or ""), str(module["raichu_substrate"])) if module else None
+            options = domain_options(
+                dom.predictor_calls, dom.alternative_substrates, used, RaichuRunner.map_substrate, RAICHU_NRPS_UNKNOWN
+            )
+            if options:
+                disagreeing.append((dom, DisagreeingDomain(domain_id=dom.domain_id, locus_tag=dom.locus_tag, options=options)))
+
+        plan = plan_search([entry for _dom, entry in disagreeing], cap)
+        if not disagreeing:
+            return [], search_record(plan, 0, 0), []
+        logger.info(
+            "BGC %s: the predictors disagree on %d A domain(s) (%s): %d substrate combination(s), assembly cap %d%s",
+            bgc.consolidated_id,
+            len(disagreeing),
+            ", ".join(entry.domain_id for _dom, entry in disagreeing),
+            plan.combinations,
+            cap,
+            f": above it, only the top assembly is kept ({plan.combinations - 1} not tried)" if plan.exceeded else "",
+        )
+
+        alternatives: list[StructureAlternative] = []
+        warnings: list[dict[str, Any]] = []
+        seen = {headline.get("smiles")} - {None}
+        duplicates = 0
+        for picks in plan.selected:
+            result = self._raichu.predict_structure(
+                bgc=bgc,
+                domains=self._with_choices(domains, disagreeing, picks),
+                antismash_dir=antismash_dir,
+                output_svg_dir=None,
+                forced_domains=[dom.domain_id for (dom, _entry), pick in zip(disagreeing, picks, strict=True) if pick],
+            )
+            alt_details = result.get("details") or {}
+            choices = [
+                AlternativeChoice(
+                    domain_id=entry.domain_id,
+                    locus_tag=entry.locus_tag,
+                    option=pick,
+                    substrate=entry.options[pick].substrate,
+                    raichu_substrate=entry.options[pick].raichu_substrate,
+                    predictors=entry.options[pick].predictors,
+                )
+                for (_dom, entry), pick in zip(disagreeing, picks, strict=True)
+            ]
+            smiles = result.get("smiles")
+            if smiles:
+                error = self._unrealised_choices(result, choices)
+            else:
+                error = alt_details.get("error") or "RAIChU produced no SMILES for this combination"
+            if error:
+                smiles = None  # never a structure under a combination it is not
+            elif smiles in seen:
+                duplicates += 1  # RAIChU drew the same molecule as the headline or an earlier alternative
+                continue
+            if smiles:
+                seen.add(smiles)
+            rank = len(alternatives) + 2
+            alternatives.append(
+                StructureAlternative(
+                    rank=rank,
+                    choices=choices,
+                    smiles=smiles,
+                    cyclic_smiles=list(result.get("cyclic_smiles") or []) if smiles else [],
+                    structure_completeness=self.assess_structure_completeness(smiles, alt_details),
+                    method=upstream_method("raichu", self._raichu.version) if smiles else None,
+                    error=error,
+                    withheld=dict.fromkeys(ALTERNATIVE_WITHHELD_CONSUMERS, ALTERNATIVE_WITHHELD_REASON),
+                )
+            )
+            if error:
+                warnings.append(
+                    step2_warning(
+                        "raichu-alternative",
+                        f"alternative assembly {rank} of {bgc.consolidated_id} ("
+                        + ", ".join(f"{c.domain_id} = {c.substrate}" for c in choices)
+                        + f") has no structure: {error}",
+                        bgc_id=bgc.consolidated_id,
+                    )
+                )
+        return alternatives, search_record(plan, len(plan.selected), duplicates), warnings
+
+    @staticmethod
+    def _with_choices(
+        domains: Sequence[ADomainFeature],
+        disagreeing: Sequence[tuple[ADomainFeature, DisagreeingDomain]],
+        picks: Sequence[int],
+    ) -> list[ADomainFeature]:
+        """``domains`` with each disagreeing domain carrying the call of its chosen option (``0``: the domain as it is).
+
+        The copy names the first predictor behind the option (else the domain's own tool) as the producer of the call, so that
+        ``raichu_details.modules`` of the assembly says who called what, as it does for the headline.
+        """
+        chosen = {
+            dom.domain_id: (dom, entry.options[pick]) for (dom, entry), pick in zip(disagreeing, picks, strict=True) if pick
+        }
+        out: list[ADomainFeature] = []
+        for dom in domains:
+            if dom.domain_id not in chosen:
+                out.append(dom)
+                continue
+            _original, option = chosen[dom.domain_id]
+            first = option.predictors[0] if option.predictors else None
+            out.append(
+                dom.model_copy(
+                    update={
+                        "predicted_substrate": option.substrate,
+                        "confidence": first.confidence if first else None,
+                        "tool": first.tool if first else dom.tool,
+                        "method": first.method if first else dom.method,
+                    }
+                )
+            )
+        return out
+
+    @staticmethod
+    def _unrealised_choices(result: dict[str, Any], choices: Sequence[AlternativeChoice]) -> str | None:
+        """Why ``result`` is not the combination ``choices`` asked for, or ``None`` when it is (or RAIChU recorded no modules).
+
+        RAIChU's record of the assembly (``details.modules``) names, per module, the ``domain_id`` and the substrate it drew. A
+        changed domain that no module carries, or that RAIChU drew with another substrate, means the SMILES is not the
+        combination it is filed under; it is then recorded as an error and not kept (never a structure under a false label).
+        """
+        modules = {
+            module.get("domain_id"): module
+            for module in (result.get("details") or {}).get("modules", [])
+            if isinstance(module, dict)
+        }
+        if not modules:
+            return None
+        for choice in choices:
+            if not choice.option:
+                continue
+            module = modules.get(choice.domain_id)
+            if module is None:
+                return f"RAIChU's assembly has no module for {choice.domain_id}, so the choice {choice.substrate} was not applied"
+            if module.get("raichu_substrate") != choice.raichu_substrate:
+                return (
+                    f"RAIChU drew {choice.domain_id} with {module.get('raichu_substrate')!r}, "
+                    f"not {choice.raichu_substrate!r}"
+                )
+        return None
 
     def _append_warnings(self, prediction: TierAStructurePrediction, entries: Sequence[dict[str, Any]]) -> None:
         """Add ``entries`` to the warnings the record already holds (``_attach_warnings`` replaces them) and to the report's."""
@@ -4477,6 +4696,15 @@ class Step2StructurePredictor:
                 # scored; each record's metadata.withheld says what was not run on it (T113).
                 "raichu_structures_partial": sum(
                     1 for p in predictions if is_partial(p.structure_completeness)
+                ),
+                # Where an A_ASSEMBLE locus's predictors disagree about a substrate (T234, decision D17): the extra RAIChU
+                # assemblies made for the alternatives (at most `assembly_cap` - 1 per BGC), and the BGCs whose combinations
+                # exceeded the cap, which keep the headline assembly alone.
+                "raichu_alternatives_attempted": sum(
+                    p.alternatives_search.attempted for p in predictions if p.alternatives_search
+                ),
+                "raichu_alternatives_cap_exceeded": sum(
+                    1 for p in predictions if p.alternatives_search and p.alternatives_search.combinatorial_cap_exceeded
                 ),
                 "raichu_svg_dir": str(svg_target) if svg_target else None,
                 # `--engine maspr` and `--engine antismash` synthesise no SMILES, so BGC-MAP has

@@ -60,8 +60,9 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     "consolidation": {"min_overlap_bp": 1, "min_overlap_fraction": 0.0, "captain_max_distance_bp": 1000},
     # Step 2 structure routing (T228, decisions D7 and D17, answer 8 of 2026-10-08): two constants of the code, not
     # options (see FIXED_SECTIONS). `min_at_modules`: the fewest A-T modules, the initiation module counted, an NRPS
-    # assembly line must have for gate G1. `assembly_cap`: the most alternative assemblies T234 tries where the
-    # predictors disagree about a substrate; above it the top assembly stands and the record says so.
+    # assembly line must have for gate G1. `assembly_cap`: the most RAIChU assemblies one BGC may cost where its
+    # predictors disagree about a substrate, the top (headline) assembly included (T234): up to it every combination of
+    # the options is assembled; above it none is, the top assembly stands and the record says so.
     "structure_routing": {"min_at_modules": 2, "assembly_cap": 8},
 }
 

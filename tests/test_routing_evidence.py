@@ -480,6 +480,7 @@ class TestOlderReportsLoad:
             "structure_route", "route_reasons", "mixed_locus", "tailoring_modelled", "route_method",  # T228, all at their defaults
             "analog_hit", "hint_smiles",  # T229, both empty
             "structure_source",  # T233, null: nothing is recomputed on load
+            "structure_alternatives", "alternatives_search",  # T234, empty and null: nothing is searched on load
         }
         assert again["cores"] is None
 
