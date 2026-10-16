@@ -58,7 +58,18 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # is inclusive). 1000 is the user's choice of 2026-10-06, not an upstream value: starfish
     # delimits no element in one genome, so no upstream rule gives a distance.
     "consolidation": {"min_overlap_bp": 1, "min_overlap_fraction": 0.0, "captain_max_distance_bp": 1000},
+    # Step 2 structure routing (T228, decisions D7 and D17, answer 8 of 2026-10-08): two constants of the code, not
+    # options (see FIXED_SECTIONS). `min_at_modules`: the fewest A-T modules, the initiation module counted, an NRPS
+    # assembly line must have for gate G1. `assembly_cap`: the most alternative assemblies T234 tries where the
+    # predictors disagree about a substrate; above it the top assembly stands and the record says so.
+    "structure_routing": {"min_at_modules": 2, "assembly_cap": 8},
 }
+
+#: The sections of ``TOOL_DEFAULTS`` that are constants of the code: no ``config/config.yaml`` key, no ``funsuite``
+#: flag and no adapter option reads them (nothing to set, by decision), so the tests that tie every section to a
+#: config key and a flag leave them out. They are still recorded: in the Step 2 report (``routing``) and, for a web
+#: job, in ``metadata["parameters"]`` (T235).
+FIXED_SECTIONS: frozenset[str] = frozenset({"structure_routing"})
 
 # Wall-clock limit of one run of a tool or step on one sample, in minutes (T88). It flows the
 # same way: `timeouts:` in config/config.yaml states these values, the rule scripts pass a set

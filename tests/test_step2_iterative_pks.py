@@ -348,8 +348,11 @@ def test_every_step2_route_asks_the_same_gate() -> None:
 
     from funsuite_bgc_np import step2_structure_predictor as module
 
-    for function in (module.predict_sample_with_maspr, Step2StructurePredictor.predict_bgc, Step2StructurePredictor.process_sample):
+    # `predict_bgc` records the structure route beside the gate's decision (T228) and leaves the decision to
+    # `_predict_bgc_gated`, which holds the unchanged body that asks the gate.
+    for function in (module.predict_sample_with_maspr, Step2StructurePredictor._predict_bgc_gated, Step2StructurePredictor.process_sample):
         assert "TractabilityGate.route_bgc(" in inspect.getsource(function), function.__qualname__
+    assert "self._predict_bgc_gated(" in inspect.getsource(Step2StructurePredictor.predict_bgc)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -410,7 +413,9 @@ def test_the_gate_decision_is_made_in_one_module() -> None:
                 if owner in text:
                     stray.append(f"{path.relative_to(REPO_ROOT)} uses {owner}")
             for match in spelling.finditer(text):
-                if path.name != "ontology.py":  # the class vocabulary that folds the labels into PKS
+                # ontology.py: the class vocabulary that folds the labels into PKS; routing_mapping.py: the approved table of the
+                # labels each tool writes (T228), which names FunBGCeX's own HR-PKS / NR-PKS rows. The gate's rule retires in T233.
+                if path.name not in ("ontology.py", "routing_mapping.py"):
                     stray.append(f"{path.relative_to(REPO_ROOT)} spells {match.group(0)}")
     assert stray == []
 

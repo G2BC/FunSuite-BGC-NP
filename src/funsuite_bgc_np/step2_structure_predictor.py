@@ -117,6 +117,7 @@ from .consolidation.models import (
     GeneFeature,
     IterativePksEvidence,
     PredictorCall,
+    RoutingProvenance,
     Step2StructureReport,
     StructureCompleteness,
     TierAStructurePrediction,
@@ -141,6 +142,7 @@ from .maspr import (
 )
 from .reporting import TimeLimit, configure_step_logger
 from .ripp import RaichuUnavailableError, RippInputError
+from .routing_mapping import ITERATIVE_LIST_SHA256, MAPPING_SHA256, MAPPING_SOURCE, ROUTES
 from .structure_completeness import (
     CONSUMER_BGC_MAP,
     TOOLKIT_PIKACHU,
@@ -148,6 +150,7 @@ from .structure_completeness import (
     assess_structure,
     is_partial,
 )
+from .structure_routing import ROUTE_METHOD, RoutingInputs, RoutingParameters, corefinder_votes, route_locus
 from .tool_assets import asset_dir_variable, asset_root_hint, tool_asset_root
 
 if TYPE_CHECKING:  # routing_evidence imports this module, so the runtime import is local to the methods that use it
@@ -3425,6 +3428,44 @@ class Step2StructurePredictor:
     ) -> TierAStructurePrediction:
         """Process a single consolidated BGC through Step 2 structure prediction.
 
+        The old Tractability Gate decides which engines run and what the record holds (:meth:`_predict_bgc_gated`);
+        the structure routing (T228, :mod:`funsuite_bgc_np.structure_routing`) is computed from the evidence that
+        record carries and recorded **beside** it (:meth:`_record_route`): ``structure_route``, ``route_reasons``,
+        ``mixed_locus`` and the route of each core. Nothing the old gate wrote is changed by it (shadow phase: the
+        route drives the engines in T233). The arguments and the return value are those of :meth:`_predict_bgc_gated`.
+        """
+        prediction = self._predict_bgc_gated(
+            bgc,
+            maspr_file=maspr_file,
+            engine=engine,
+            antismash_data=antismash_data,
+            antismash_dir=antismash_dir,
+            output_svg_dir=output_svg_dir,
+            skip_raichu=skip_raichu,
+            skip_bgc_map=skip_bgc_map,
+            defer_bgc_map=defer_bgc_map,
+            routing_sources=routing_sources,
+            **kwargs,
+        )
+        self._record_route(bgc, prediction, maspr_file, engine, antismash_data, **kwargs)
+        return prediction
+
+    def _predict_bgc_gated(
+        self,
+        bgc: ConsolidatedBGC,
+        maspr_file: Path | str | None = None,
+        engine: str = "ensemble",
+        antismash_data: dict[str, list[dict[str, Any]]] | None = None,
+        antismash_dir: Path | str | None = None,
+        output_svg_dir: Path | str | None = None,
+        skip_raichu: bool = False,
+        skip_bgc_map: bool = False,
+        defer_bgc_map: bool = False,
+        routing_sources: RoutingEvidenceSources | None = None,
+        **kwargs: Any,
+    ) -> TierAStructurePrediction:
+        """Process a single consolidated BGC through the Tractability Gate and the engines it lets run.
+
         Args:
             bgc: The ConsolidatedBGC instance to evaluate.
             maspr_file: Optional external specificity predictions file (TSV/CSV/JSON).
@@ -3751,6 +3792,85 @@ class Step2StructurePredictor:
             if not defer_bgc_map:
                 self.score_pending_bgc_map()
         return prediction
+
+    # -- Structure routing (T228, shadow) ----------------------------------------------------
+
+    def _record_route(
+        self,
+        bgc: ConsolidatedBGC,
+        prediction: TierAStructurePrediction,
+        maspr_file: Path | str | None,
+        engine: str,
+        antismash_data: dict[str, list[dict[str, Any]]] | None,
+        **kwargs: Any,
+    ) -> None:
+        """Compute the structure route of ``bgc`` from ``prediction.cores`` and record it on ``prediction``.
+
+        Recorded beside the old gate and read by nothing in this module: ``structure_route``, ``route_reasons``,
+        ``mixed_locus``, ``tailoring_modelled``, ``route_method`` and the route fields of each core. A label the
+        approved mapping has no row for makes its core ``REVIEW`` and adds a ``routing-mapping`` entry to
+        ``step2_warnings``. The route is FunSuite's reading of files already on disk: no tool runs for it, except that
+        gate G5 needs the calls on the A domains, which a record the old gate bypassed does not hold: they are
+        computed here (antiSMASH's consensus and the Stachelhaus-NN match, in process) without being recorded, and only
+        when every other gate leaves the NRPS line a candidate.
+
+        A failure here is recorded (``routing`` entry of ``step2_warnings``) and leaves the fields empty: the shadow
+        route never stops the run that the old gate completes.
+        """
+        def a_domains() -> list[ADomainFeature]:
+            if prediction.a_domains:
+                return prediction.a_domains
+            return self._specificity_domains(bgc, maspr_file, "ensemble" if engine == "maspr" else engine, antismash_data, **kwargs)
+
+        warnings_said = prediction.metadata.get("step2_warnings") or []
+        try:
+            result = route_locus(
+                RoutingInputs(
+                    cores=prediction.cores or [],
+                    mibig_top_hit=bgc.mibig_top_hit,
+                    funbgcs_similar_bgc=bgc.funbgcs_similar_bgc,
+                    class_votes=corefinder_votes(bgc.tool_predictions),
+                    evidence_problem_files=sorted({w["file"] for w in warnings_said if w.get("stage") == "routing-evidence" and w.get("file")}),
+                    a_domains=a_domains,
+                    parameters=RoutingParameters.from_defaults(),
+                )
+            )
+        except Exception as exc:
+            self._append_warnings(
+                prediction,
+                [
+                    step2_warning(
+                        "routing",
+                        f"the structure route of {bgc.consolidated_id} was not computed ({error_text(exc)})",
+                        bgc_id=bgc.consolidated_id,
+                    )
+                ],
+            )
+            return
+        prediction.cores = result.cores
+        prediction.structure_route = result.structure_route
+        prediction.route_reasons = result.route_reasons
+        prediction.mixed_locus = result.mixed_locus
+        prediction.tailoring_modelled = False
+        prediction.route_method = ROUTE_METHOD
+        if result.unclassified:
+            self._append_warnings(
+                prediction,
+                [
+                    step2_warning(
+                        "routing-mapping",
+                        f"{label.tool} wrote {label.label!r} for {label.locus_tag}, which the approved mapping "
+                        f"({MAPPING_SOURCE}) has no row for: the core is routed REVIEW",
+                        bgc_id=bgc.consolidated_id,
+                    )
+                    for label in result.unclassified
+                ],
+            )
+
+    def _append_warnings(self, prediction: TierAStructurePrediction, entries: Sequence[dict[str, Any]]) -> None:
+        """Add ``entries`` to the warnings the record already holds (``_attach_warnings`` replaces them) and to the report's."""
+        prediction.metadata["step2_warnings"] = [*prediction.metadata.get("step2_warnings", []), *entries]
+        self.step2_warnings.extend(entries)
 
     # -- Routing evidence (T227) -------------------------------------------------------------
 
@@ -4243,6 +4363,7 @@ class Step2StructurePredictor:
             not skip_bgc_map and not skip_raichu and engine in ("ensemble", "raichu")
         )
 
+        routing_parameters = RoutingParameters.from_defaults()
         step2_report = Step2StructureReport(
             sample_id=report.sample_id,
             created_at=datetime.now(timezone.utc).isoformat(),
@@ -4251,6 +4372,17 @@ class Step2StructurePredictor:
             tier_a_bypassed_count=bypassed_count,
             predictions=predictions,
             specificity_tsv_path=str(tsv_target) if tsv_target else None,
+            # The structure routing, recorded beside the old gate (T228): BGCs per route, and which table and
+            # parameters routed them. A BGC whose route could not be computed (a `routing` warning) is in no count.
+            route_counts={route: sum(1 for p in predictions if p.structure_route == route) for route in ROUTES},
+            routing=RoutingProvenance(
+                mapping_sha256=MAPPING_SHA256,
+                iterative_list_sha256=ITERATIVE_LIST_SHA256,
+                mapping_source=MAPPING_SOURCE,
+                min_at_modules=routing_parameters.min_at_modules,
+                assembly_cap=routing_parameters.assembly_cap,
+                method=ROUTE_METHOD,
+            ),
             metadata={
                 "source_file": str(in_p),
                 "engine": engine,

@@ -1012,6 +1012,90 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.deepStrictEqual(readers, [], 'no web file reads the routing evidence before the card that shows it');
   });
 
+  // T228: the structure route recorded beside the Tractability Gate is hand-synced across models.py, bgc.ts and the data dictionary
+  // (3 new entities, route fields on CoreEvidence, TierAStructurePrediction and Step2StructureReport). Every Pydantic field is typed and
+  // documented, the reason codes the router can write are all documented, the route vocabulary is the same in the three places, an
+  // older report still loads (every new field defaults to null / empty), and no running component reads the route yet.
+  it('should type and document the structure route recorded beside the Tractability Gate (T228)', () => {
+    const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+    const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+    const producer = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'step2_structure_predictor.py'), 'utf-8');
+    const router = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'structure_routing.py'), 'utf-8');
+    const mapping = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'routing_mapping.py'), 'utf-8');
+
+    for (const entity of ['RouteReason', 'RouteContribution', 'RoutingProvenance']) {
+      const fields = pydanticFields(models, entity);
+      assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
+      assert.deepStrictEqual(
+        [...tsInterfaceFields(types, entity)].sort(),
+        [...fields].sort(),
+        `bgc.ts ${entity} must declare exactly the models.py fields`
+      );
+      const section = dictionarySection(dictionary, entity);
+      for (const field of fields) {
+        assert.ok(section.includes(`| \`${field}\` |`), `data dictionary ${entity} must document ${field}`);
+      }
+    }
+    // The route fields added to the existing entities: typed (bgc.ts), documented (their own table) and defaulting to "not routed".
+    const added = {
+      CoreEvidence: ['canonical_class', 'structure_route', 'route_reasons', 'contributions', 'iterative_risk', 'tailoring_modelled', 'route_method'],
+      TierAStructurePrediction: ['structure_route', 'route_reasons', 'mixed_locus', 'tailoring_modelled', 'route_method'],
+    };
+    for (const [entity, fields] of Object.entries(added)) {
+      for (const field of fields) {
+        assert.ok(pydanticFields(models, entity).includes(field), `models.py ${entity} must define ${field}`);
+        assert.ok(tsInterfaceFields(types, entity).includes(field), `bgc.ts ${entity} must type ${field}`);
+        assert.ok(dictionarySection(dictionary, entity).includes(`| \`${field}\` |`), `the dictionary must document ${entity}.${field}`);
+      }
+    }
+    for (const field of ['route_counts', 'routing']) {
+      assert.ok(pydanticFields(models, 'Step2StructureReport').includes(field), `models.py Step2StructureReport must define ${field}`);
+      assert.ok(dictionarySection(dictionary, 'Step2StructureReport').includes(`| \`${field}\` |`), `the dictionary must document the report's ${field}`);
+    }
+    // An older report loads: nothing is inferred from a missing route (null / empty defaults, never a made-up route).
+    for (const line of [
+      /structure_route: StructureRoute \| None = None/,
+      /mixed_locus: bool \| None = None/,
+      /route_counts: dict\[str, int\] \| None = None/,
+      /routing: RoutingProvenance \| None = None/,
+      /iterative_risk: Literal\["unknown", "signature"\] \| None = None/,
+      /tailoring_modelled: bool = False/,
+    ]) {
+      assert.match(models, line);
+    }
+    assert.match(dictionarySection(dictionary, 'CoreEvidence'), /Reading a T227 report/);
+    // The six routes are the same set in the model, the TypeScript union and the mapping module, in the dictionary's words.
+    const routes = ['A_ASSEMBLE', 'A_PARTIAL', 'B_HOMOLOGY', 'B_CLASS', 'REVIEW', 'SKIP'];
+    assert.match(models, /StructureRoute = Literal\["A_ASSEMBLE", "A_PARTIAL", "B_HOMOLOGY", "B_CLASS", "REVIEW", "SKIP"\]/);
+    assert.match(types, /export type StructureRoute = 'A_ASSEMBLE' \| 'A_PARTIAL' \| 'B_HOMOLOGY' \| 'B_CLASS' \| 'REVIEW' \| 'SKIP';/);
+    assert.match(mapping, /ROUTES = \("A_ASSEMBLE", "A_PARTIAL", "B_HOMOLOGY", "B_CLASS", "REVIEW", "SKIP"\)/);
+    for (const route of routes) assert.ok(dictionarySection(dictionary, 'TierAStructurePrediction').includes(route) || dictionary.includes(route), route);
+    // Every reason code the router names is documented in the dictionary's RouteReason table.
+    const reasonSection = dictionarySection(dictionary, 'RouteReason');
+    const codeBlock = router.slice(router.indexOf('# --- reason codes'), router.indexOf('#: The classes whose lone core is'));
+    const codes = [...codeBlock.matchAll(/^[A-Z][A-Z_]+ = "([a-z_]+)"/gm)].map((m) => m[1]);
+    assert.ok(codes.length >= 25, `expected the router's reason codes, found ${codes.length}`);
+    for (const code of codes) assert.ok(reasonSection.includes(`\`${code}`), `the dictionary must document the reason code ${code}`);
+    // The parameters are constants of the table, recorded in the report; the producer writes the route on the record and the report.
+    assert.match(fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'defaults.py'), 'utf-8'), /"structure_routing": \{"min_at_modules": 2, "assembly_cap": 8\}/);
+    assert.ok(producer.includes('prediction.structure_route = result.structure_route'));
+    assert.ok(producer.includes('route_counts={route:') && producer.includes('routing=RoutingProvenance('));
+    assert.ok(producer.includes('step2_warning(\n                        "routing-mapping"') || producer.includes('"routing-mapping"'));
+    // The route is recorded beside the old gate and read by no component yet: the web may type it, not show it, until its card.
+    const readers = [];
+    const walk = (dir) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) walk(full);
+        else if (/\.tsx?$/.test(entry.name) && entry.name !== 'bgc.ts' && /\b(?:structure_route|route_reasons|mixed_locus|canonical_class|route_counts|iterative_risk)\b/.test(fs.readFileSync(full, 'utf-8')))
+          readers.push(path.relative(webDir, full));
+      }
+    };
+    walk(path.join(webDir, 'src'));
+    assert.deepStrictEqual(readers, [], 'no web file reads the structure route before the card that shows it');
+  });
+
   // T115: the problems Step 2 records live in free-form metadata dictionaries (no Pydantic field), so
   // the three places are checked against the code that writes them: stages, keys and raichu_details keys.
   it('should type and document the Step 2 problems recorded in metadata (T115)', () => {
@@ -1045,7 +1129,9 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       'ripp-hunter',
       'ripp-structure',
       'ripp-svg',
+      'routing',
       'routing-evidence',
+      'routing-mapping',
     ]);
     for (const stage of stages) {
       assert.ok(section.includes(`\`${stage}\``), `the dictionary must document the stage ${stage}`);

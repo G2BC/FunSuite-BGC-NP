@@ -1,0 +1,802 @@
+"""Step 2 structure routing: core classes, gates G1 to G6 and the roll-up to the locus (T228).
+
+``docs/step_02_structure_routing.md`` (the approved design, decisions D1 to D18) and
+``docs/step_02_structure_routing_mapping.md`` (the approved label mapping, in code as :mod:`routing_mapping`) say what
+this module computes. It turns the per-core evidence of T227 (:class:`~funsuite_bgc_np.consolidation.models.CoreEvidence`)
+into a **route** for every core protein and one for the BGC:
+
+* ``A_ASSEMBLE`` (assemble a backbone), ``A_PARTIAL`` (building blocks only), ``B_HOMOLOGY`` (closest reference),
+  ``B_CLASS`` (class only), ``REVIEW`` (evidence missing, a tool disagrees or a gate failed), ``SKIP`` (no core).
+
+The functions are **pure**: they read their arguments, open no file, run no tool, reach no network and download
+nothing, and the same inputs give the same :class:`RoutingResult` (the result does not depend on the order of the
+cores). The orchestrator (:mod:`funsuite_bgc_np.step2_structure_predictor`) calls :func:`route_locus` and records the
+result beside the old Tractability Gate; **in T228 nothing reads the route** (shadow): the engines, ``tractability_tier``
+and the SMILES are what the old gate leaves. Everything the route says is FunSuite's reading of the tools' records
+(``funsuite-heuristic:structure-routing``), never an upstream tool's.
+
+What it does, in order:
+
+1. **Class of each protein** (:func:`classify_core`). Every label of every routing tool (antiSMASH rule, FunBGCeX
+   class, f-BGM family) is looked up in the approved mapping; a label with no row is ``REVIEW`` with
+   ``unclassified_label`` (never a guessed class, never a failed run). The union rule: a protein named by any tool is
+   routed, and another tool's silence is no conflict. A specific PKS class replaces ``PKS_T1_UNRESOLVED``; a protein with
+   a PKS and an NRPS class is one fused PKS-NRPS (``PKS_NRPS_FUSED``: ``B_HOMOLOGY``, its NRPS module an ``A_PARTIAL``
+   contribution); an NRPS call against an NRPS-like call on one protein is settled by the domain order (``tool_disagreement``)
+   and is ``REVIEW`` only where there is none (``tools_disagree``); a protein that only antiSMASH's ``NRP-metallophore``
+   rule named, with no A or C domain, is a siderophore-enzyme *component*, not a core.
+2. **Gates G1 to G6 on the NRPS assembly line** (:func:`evaluate_nrps_group`): all ``NRPS_MODULAR`` proteins of a locus are
+   one group. G1 least ``min_at_modules`` A-T modules (initiation module counted; antiSMASH ``aSModule`` and FunBGCeX
+   domain order, ``REVIEW`` where they disagree); G2 catalytic integrity (``not_assessed`` for an NRPS, recorded, never
+   gating); G3 iterative signature (the ``NRP-metallophore`` label, an active MIBiG accession of table G3a whose hit holds the
+   core's own locus tag, a FunBGCs id of table G3b); G4 no contig edge and an antiSMASH region; G5 every A domain has a
+   call from any predictor; G6 a CoreFinder product class that no routed class of the locus matches is a conflict. A group
+   that fails G3 is ``B_HOMOLOGY`` whatever else failed (the other codes are recorded); any other failure is ``REVIEW``; all
+   pass: ``A_ASSEMBLE``.
+3. **Roll-up** (:func:`route_locus`): the locus takes the first of ``REVIEW``, ``B_CLASS``, ``B_HOMOLOGY``, ``A_PARTIAL``,
+   ``A_ASSEMBLE`` that a scaffold-forming contribution has; non-scaffold classes (DMATS, tailoring prenyltransferase,
+   prenyl diphosphate synthase, primary-metabolism rules) are left out whenever a scaffold-forming core exists and, alone,
+   give the locus their own route (``REVIEW`` > ``B_CLASS`` > ``SKIP`` where several kinds meet); no core at all is ``SKIP``.
+   ``mixed_locus`` is true when the scaffold-forming cores' routes differ.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Any
+
+from . import routing_mapping as mapping
+from .consolidation.models import (
+    ADomainFeature,
+    CoreEvidence,
+    FunbgcsSimilarBgc,
+    RouteContribution,
+    RouteReason,
+    ToolEvidence,
+    heuristic_method,
+    is_funbgcs_accession,
+)
+from .defaults import TOOL_DEFAULTS
+
+#: ``route_method`` of every route field: FunSuite's reading of the tools' records, not an upstream tool's.
+ROUTE_METHOD = heuristic_method("structure-routing")
+
+A_ASSEMBLE, A_PARTIAL, B_HOMOLOGY, B_CLASS, REVIEW, SKIP = mapping.ROUTES
+
+#: Which route outranks which where several meet (decision D5: ``REVIEW`` > ``B_CLASS`` > ``B_HOMOLOGY`` > ``A_PARTIAL`` >
+#: ``A_ASSEMBLE``; ``SKIP`` is below all of them, so that non-scaffold cores combine as ``REVIEW`` > ``B_CLASS`` > ``SKIP``).
+ROLL_UP_ORDER = (REVIEW, B_CLASS, B_HOMOLOGY, A_PARTIAL, A_ASSEMBLE, SKIP)
+_RANK = {route: len(ROLL_UP_ORDER) - position for position, route in enumerate(ROLL_UP_ORDER)}
+
+# --- reason codes (documented in docs/data_dictionary.md; a code may carry a detail after a colon) -------------------
+NO_CORE_ENZYME = "no_core_enzyme"
+CLASS_ROUTE = "class_route"
+CLASS_VOTE_NOTED = "class_vote_noted"
+CLASS_VOTE_CONFLICT = "class_vote_conflict"  # G6
+MODULE_COUNT_BELOW_MIN = "module_count_below_min"  # G1
+MODULE_COUNT_SOURCES_DISAGREE = "module_count_sources_disagree"  # G1
+NO_MODULE_EVIDENCE = "no_module_evidence"  # G1
+INTEGRITY_NOT_ASSESSED = "integrity_not_assessed"  # G2
+ITERATIVE_NRPS_SIGNATURE = "iterative_nrps_signature"  # G3, + ":label:<label>" / ":accession:<bare id>" / ":funbgcs:<id>"
+ITERATIVE_RISK_UNKNOWN = "iterative_risk_unknown"  # G3, no match
+CONTIG_EDGE = "contig_edge"  # G4
+NO_ANTISMASH_REGION = "no_antismash_region"  # G4
+A_DOMAIN_UNCALLED = "a_domain_uncalled"  # G5
+TAILORING_NOT_MODELLED = "tailoring_not_modelled"
+TOOLS_DISAGREE = "tools_disagree"  # + ":<labels>"
+TOOL_DISAGREEMENT = "tool_disagreement"
+UNCLASSIFIED_LABEL = "unclassified_label"  # + ":<tool>:<label>"
+EVIDENCE_MISSING = "evidence_missing"  # + ":<file>"
+NO_PRECURSOR_ORF = "no_precursor_orf"
+EXCLUDED_FROM_ROLL_UP = "excluded_from_roll_up"
+METALLOPHORE_COMPONENT = "metallophore_component"
+COMPONENT_WITHOUT_CORE = "component_without_core"
+NO_SCAFFOLD_FORMING_CORE = "no_scaffold_forming_core"
+BACTERIAL_TYPE_PROFILE = "bacterial_type_profile"
+LONE_TAILORING_PRENYLTRANSFERASE = "lone_tailoring_prenyltransferase"
+
+#: The classes whose lone core is ``REVIEW`` for a reason a reader should see (everything else says ``class_route``).
+_REVIEW_CODES = {
+    "NRPS_BACTERIAL_TYPE": BACTERIAL_TYPE_PROFILE,
+    "PKS_BACTERIAL_TYPE": BACTERIAL_TYPE_PROFILE,
+    "RIPP_BACTERIAL_TYPE": BACTERIAL_TYPE_PROFILE,
+    "OTHER_BACTERIAL_TYPE": BACTERIAL_TYPE_PROFILE,
+    "PT_TAILORING": LONE_TAILORING_PRENYLTRANSFERASE,
+}
+
+# Class names the logic below refers to (all are rows of the approved mapping; a test checks it).
+NRPS_MODULAR, NRPS_LIKE, NRPS_ITERATIVE = "NRPS_MODULAR", "NRPS_LIKE", "NRPS_ITERATIVE"
+PKS_NRPS_FUSED, RIPP_FUNGAL, OTHER = "PKS_NRPS_FUSED", "RIPP_FUNGAL", "OTHER"
+_PKS_SPECIFIC = ("PKS_HR", "PKS_NR", "PKS_PR")
+_PKS_CLASSES = (*_PKS_SPECIFIC, "PKS_T1_UNRESOLVED", PKS_NRPS_FUSED)
+
+#: FunBGCeX's own label for the precursor ORF of a fungal RiPP (mapping FB-26): the label *is* the precursor.
+PRECURSOR_LABEL = (mapping.TOOL_FUNBGCEX, "RiPP PP")
+
+#: Domain names that make a condensation (C) or an adenylation (A) domain, as each tool writes them.
+_FUNBGCEX_C, _FUNBGCEX_A = frozenset({"C", "CT"}), frozenset({"A"})
+_ANTISMASH_C_PREFIXES = ("Condensation", "Cglyc", "CXglyc", "Heterocyclization")
+_ANTISMASH_A = frozenset({"AMP-binding", "A-OX"})
+
+#: A substrate that is no call (a placeholder some producers write).
+_NOT_A_CALL = frozenset({"", "X", "Unknown", "Unassigned"})
+
+
+@dataclass(frozen=True)
+class RoutingParameters:
+    """The two constants of ``TOOL_DEFAULTS["structure_routing"]`` (no command-line option, decision item 8)."""
+
+    min_at_modules: int
+    assembly_cap: int
+
+    @classmethod
+    def from_defaults(cls) -> RoutingParameters:
+        """The values in force: read from the table when asked, never at import."""
+        section = TOOL_DEFAULTS["structure_routing"]
+        return cls(min_at_modules=int(section["min_at_modules"]), assembly_cap=int(section["assembly_cap"]))
+
+
+@dataclass
+class RoutingInputs:
+    """What the routing reads for one BGC.
+
+    ``cores`` is the T227 evidence (``TierAStructurePrediction.cores``). ``a_domains`` is called only when gate G5 has to
+    be evaluated (the group passed G1, G3, G4 and G6): the A domains with their calls, from the record when it has them,
+    else computed by the orchestrator without recording them. ``mibig_top_hit`` and ``funbgcs_similar_bgc`` are the BGC's
+    (a report older than T134 may hold a FunBGCs id in ``mibig_top_hit``), ``class_votes`` the CoreFinder product classes
+    (votes, decision D10), ``evidence_problem_files`` the evidence files that were there and could not be read.
+    """
+
+    cores: Sequence[CoreEvidence]
+    mibig_top_hit: Mapping[str, Any] | None = None
+    funbgcs_similar_bgc: FunbgcsSimilarBgc | None = None
+    class_votes: Sequence[str] = ()
+    evidence_problem_files: Sequence[str] = ()
+    a_domains: Callable[[], Sequence[ADomainFeature]] = lambda: ()
+    parameters: RoutingParameters = field(default_factory=RoutingParameters.from_defaults)
+
+
+@dataclass(frozen=True)
+class UnclassifiedLabel:
+    """A label of a routing tool that the approved mapping has no row for (a newer tool version, a typo)."""
+
+    locus_tag: str
+    tool: str
+    label: str
+
+
+@dataclass
+class RoutingResult:
+    """The route of one BGC: the locus route and its reasons, ``mixed_locus`` and the routed copy of every core."""
+
+    structure_route: str
+    route_reasons: list[RouteReason]
+    mixed_locus: bool
+    cores: list[CoreEvidence]
+    unclassified: list[UnclassifiedLabel] = field(default_factory=list)
+
+
+@dataclass
+class CoreClassification:
+    """What :func:`classify_core` made of one protein, before any gate.
+
+    ``classes`` are the canonical class names the protein resolved to (empty for a *component*), ``component`` is true
+    for a siderophore enzyme that only the ``NRP-metallophore`` rule named, ``unresolved`` for an NRPS-against-NRPS-like
+    disagreement with no domain order to settle it, ``reasons`` the facts the classification itself recorded.
+    """
+
+    core: CoreEvidence
+    classes: list[str] = field(default_factory=list)
+    component: bool = False
+    unresolved: bool = False
+    reasons: list[RouteReason] = field(default_factory=list)
+    unclassified: list[UnclassifiedLabel] = field(default_factory=list)
+
+
+@dataclass
+class GroupOutcome:
+    """The NRPS assembly line of a locus after gates G1 to G6 (:func:`evaluate_nrps_group`)."""
+
+    route: str
+    iterative_risk: str
+    reasons: list[RouteReason]
+
+
+# =====================================================================================================================
+# 1. The class of each protein
+# =====================================================================================================================
+
+
+def _reason(code: str, message: str, *, gate: str | None = None, core: str | None = None) -> RouteReason:
+    return RouteReason(code=code, gate=gate, core=core, message=message)
+
+
+def _labels_text(core: CoreEvidence) -> str:
+    return ", ".join(f"{label.tool} {label.label}" for label in core.source_labels) or "no label"
+
+
+def architecture_flags(core: CoreEvidence) -> tuple[bool, bool, bool]:
+    """``(has_domain_order, has_condensation, has_adenylation)`` of the protein's domain architecture.
+
+    The architecture is antiSMASH's ``aSDomain`` list and FunBGCeX's domain order (:class:`CoreDomain`, T227); either
+    source is a domain order. Condensation: FunBGCeX ``C`` / ``CT``, antiSMASH ``Condensation*`` / ``Cglyc`` /
+    ``CXglyc`` / ``Heterocyclization``. Adenylation: FunBGCeX ``A``, antiSMASH ``AMP-binding`` / ``A-OX``.
+    """
+    has_c = has_a = False
+    for domain in core.domain_architecture:
+        if domain.source == mapping.TOOL_FUNBGCEX:
+            has_c = has_c or domain.name in _FUNBGCEX_C
+            has_a = has_a or domain.name in _FUNBGCEX_A
+        else:
+            has_c = has_c or domain.name.startswith(_ANTISMASH_C_PREFIXES)
+            has_a = has_a or domain.name in _ANTISMASH_A
+    return bool(core.domain_architecture), has_c, has_a
+
+
+def classify_core(core: CoreEvidence) -> CoreClassification:
+    """Resolve the labels of one protein to its canonical classes (union rule, then the mapping's refinements).
+
+    Pure: the result depends on the protein's ``source_labels`` and domain architecture only.
+    """
+    result = CoreClassification(core)
+    classes: list[str] = []
+    nrps_by_other_label = False
+    metallophore = False
+    for label in core.source_labels:
+        row = mapping.classify_label(label.tool, label.label)
+        if row is None:
+            result.unclassified.append(UnclassifiedLabel(core.locus_tag, label.tool, label.label))
+            result.reasons.append(
+                _reason(
+                    f"{UNCLASSIFIED_LABEL}:{label.tool}:{label.label}",
+                    f"{label.tool} wrote {label.label!r}, which the approved mapping has no row for; the core needs review "
+                    "(a newer tool version adds labels: the mapping is extended by a card, never guessed)",
+                    core=core.locus_tag,
+                )
+            )
+            continue
+        if (row.tool, row.label) in mapping.G3_LABEL_NOMINATORS:
+            metallophore = True
+        else:
+            nrps_by_other_label = nrps_by_other_label or any(name in (NRPS_MODULAR, NRPS_LIKE) for name in row.classes)
+        for name in row.classes:
+            if name not in classes:
+                classes.append(name)
+
+    # A siderophore enzyme only the NRP-metallophore rule named (no A or C domain) is a pathway component, not a core.
+    _, has_c, has_a = architecture_flags(core)
+    if metallophore and not nrps_by_other_label and not (has_c or has_a) and NRPS_MODULAR in classes:
+        classes.remove(NRPS_MODULAR)
+        if not classes and not result.unclassified:
+            result.component = True
+            result.reasons.append(
+                _reason(
+                    METALLOPHORE_COMPONENT,
+                    "antiSMASH's NRP-metallophore rule named this protein, which has no adenylation or condensation domain: "
+                    "a siderophore-pathway component, not a core enzyme; it takes no route",
+                    core=core.locus_tag,
+                )
+            )
+
+    # DP-01: a specific PKS class replaces the unresolved one (the route is the same).
+    if any(name in classes for name in _PKS_SPECIFIC) and "PKS_T1_UNRESOLVED" in classes:
+        classes.remove("PKS_T1_UNRESOLVED")
+
+    # DP-04: KS and A domains on one protein: one fused PKS-NRPS.
+    if any(name in classes for name in _PKS_CLASSES) and any(name in classes for name in (NRPS_MODULAR, NRPS_LIKE)):
+        position = min(classes.index(name) for name in classes if name in _PKS_CLASSES or name in (NRPS_MODULAR, NRPS_LIKE))
+        classes = [name for name in classes if name not in _PKS_CLASSES and name not in (NRPS_MODULAR, NRPS_LIKE)]
+        classes.insert(min(position, len(classes)), PKS_NRPS_FUSED)
+
+    # DP-05: the same protein called an NRPS and an NRPS-like enzyme: the domain order decides.
+    if NRPS_MODULAR in classes and NRPS_LIKE in classes:
+        has_order, has_c, _ = architecture_flags(core)
+        labels = _labels_text(core)
+        if has_order:
+            chosen = NRPS_MODULAR if has_c else NRPS_LIKE
+            classes.remove(NRPS_LIKE if chosen == NRPS_MODULAR else NRPS_MODULAR)
+            result.reasons.append(
+                _reason(
+                    TOOL_DISAGREEMENT,
+                    f"the tools disagree on this protein ({labels}); its domain order "
+                    f"{'has' if has_c else 'has no'} condensation domain, so it is {chosen}",
+                    core=core.locus_tag,
+                )
+            )
+        else:
+            result.unresolved = True
+            result.reasons.append(
+                _reason(
+                    f"{TOOLS_DISAGREE}:{labels}",
+                    f"the tools call this protein both an NRPS and an NRPS-like enzyme ({labels}) and no domain order "
+                    "settles it",
+                    core=core.locus_tag,
+                )
+            )
+
+    if not core.source_labels:
+        # The harvest nominates a core by a label, so this cannot come from it; a core nobody named is not hidden.
+        result.unclassified.append(UnclassifiedLabel(core.locus_tag, "", ""))
+        result.reasons.append(
+            _reason(f"{UNCLASSIFIED_LABEL}:none", "no routing tool's label names this protein as a core", core=core.locus_tag)
+        )
+    if result.unclassified:
+        classes.append(OTHER)
+    result.classes = classes
+    return result
+
+
+# =====================================================================================================================
+# 2. Gates G1 to G6 on the NRPS assembly line
+# =====================================================================================================================
+
+#: CoreFinder product class -> the canonical classes that count as its counterpart (mapping SG-01); ``Other`` never conflicts.
+_VOTE_COUNTERPARTS: dict[str, Callable[[str], bool]] = {
+    "nrp": lambda name: name.startswith("NRPS_") or name == "CDPS",
+    "polyketide": lambda name: name.startswith("PKS_"),
+    "terpene": lambda name: name.startswith("TERPENE_"),
+    "ripp": lambda name: name.startswith("RIPP_"),
+    "alkaloid": lambda name: name in ("INDOLE_DMATS", "ICS") or name.startswith("NRPS_"),
+    "saccharide": lambda name: name == "OTHER_BACTERIAL_TYPE",
+}
+
+
+def corefinder_votes(tool_predictions: Sequence[ToolEvidence]) -> list[str]:
+    """The CoreFinder product classes of a BGC, each once, as written (``Alkaloid``, ``NRP``, ``Other``, ``Polyketide`` ...)."""
+    votes: list[str] = []
+    for evidence in tool_predictions:
+        if re.sub(r"[^a-z0-9]", "", evidence.tool_name.lower()) != "corefinder":
+            continue
+        for part in re.split(r"[,;]", evidence.raw_class or ""):
+            vote = part.strip()
+            if vote and vote not in votes:
+                votes.append(vote)
+    return votes
+
+
+def conflicting_votes(votes: Sequence[str], locus_classes: Sequence[str]) -> list[str]:
+    """The votes with no counterpart among ``locus_classes`` (gate G6, decision D10). ``Other`` and a class the table
+    does not know never conflict."""
+    out: list[str] = []
+    for vote in votes:
+        counterpart = _VOTE_COUNTERPARTS.get(vote.strip().lower())
+        if counterpart is not None and not any(counterpart(name) for name in locus_classes) and vote not in out:
+            out.append(vote)
+    return out
+
+
+@dataclass(frozen=True)
+class IterativeNominator:
+    """One reason gate G3 fails: ``kind`` is ``label``, ``accession`` or ``funbgcs``, ``detail`` the label, the bare MIBiG
+    accession or the FunBGCs id, ``message`` the sentence a reader sees."""
+
+    kind: str
+    detail: str
+    message: str
+
+    @property
+    def code(self) -> str:
+        return f"{ITERATIVE_NRPS_SIGNATURE}:{self.kind}:{self.detail}"
+
+
+def g3_nominators(
+    cores: Sequence[CoreEvidence],
+    group_tags: Sequence[str],
+    mibig_top_hit: Mapping[str, Any] | None,
+    funbgcs_similar_bgc: FunbgcsSimilarBgc | None,
+) -> list[IterativeNominator]:
+    """The iterative-NRPS nominators that fire for an NRPS group (decisions items 12 to 17).
+
+    * ``label``: a core of the BGC carries antiSMASH's ``NRP-metallophore`` rule;
+    * ``accession``: the MIBiG top hit's accession (version suffix stripped; only an accession that starts ``BGC``) is an
+      **active** entry of table G3a **and** a core of the group has its own locus tag among the hit's ``synteny_genes``
+      (no cluster-similarity threshold; the search's own floor stays);
+    * ``funbgcs``: FunBGCeX's "Similar BGC" (or, in a report older than T134, a FunBGCs id kept in ``mibig_top_hit``) is an
+      **active** entry of table G3b (a cluster-level hit: it names no gene).
+
+    An inactive, excluded or unlisted entry never matches.
+    """
+    found: list[IterativeNominator] = []
+
+    def add(nominator: IterativeNominator) -> None:
+        if not any((n.kind, n.detail) == (nominator.kind, nominator.detail) for n in found):
+            found.append(nominator)
+
+    for core in cores:
+        for label in core.source_labels:
+            row = mapping.classify_label(label.tool, label.label)
+            if row is not None and (row.tool, row.label) in mapping.G3_LABEL_NOMINATORS:
+                add(
+                    IterativeNominator(
+                        "label",
+                        row.label,
+                        f"{row.tool}'s {row.label} rule fired on this locus (an NRPS with a siderophore enzyme, the "
+                        "iterative-risk family): the modules are reused, so no collinear assembly",
+                    )
+                )
+    hit_accession = str((mibig_top_hit or {}).get("accession") or "")
+    if hit_accession.startswith("BGC"):
+        bare = hit_accession.split(".", 1)[0]
+        if bare in mapping.active_mibig_accessions():
+            genes = {
+                str(gene.get("source_locus"))
+                for gene in (mibig_top_hit or {}).get("synteny_genes") or []
+                if isinstance(gene, Mapping) and gene.get("source_locus")
+            }
+            matched = [tag for tag in group_tags if tag in genes]
+            if matched:
+                add(
+                    IterativeNominator(
+                        "accession",
+                        bare,
+                        f"the MIBiG hit {hit_accession} is a curated iterative fungal NRPS and holds {', '.join(matched)}: "
+                        "the modules are reused, so no collinear assembly",
+                    )
+                )
+    funbgcs_ids = [funbgcs_similar_bgc.accession] if funbgcs_similar_bgc is not None else []
+    if is_funbgcs_accession(hit_accession):
+        funbgcs_ids.append(hit_accession)
+    for funbgcs_id in funbgcs_ids:
+        if funbgcs_id in mapping.active_funbgcs_ids():
+            add(
+                IterativeNominator(
+                    "funbgcs",
+                    funbgcs_id,
+                    f"FunBGCeX's similar BGC {funbgcs_id} (FunBGCs) is a curated iterative NRPS: the modules are reused, "
+                    "so no collinear assembly",
+                )
+            )
+    return found
+
+
+def domain_is_called(domain: ADomainFeature) -> bool:
+    """Does any predictor call this A domain (decision D17)? ``predictor_calls`` lists them; a record written before them
+    is read by its headline substrate."""
+    if domain.predictor_calls:
+        return True
+    return bool(domain.predicted_substrate) and domain.predicted_substrate not in _NOT_A_CALL
+
+
+def evaluate_nrps_group(
+    members: Sequence[CoreClassification],
+    inputs: RoutingInputs,
+    locus_classes: Sequence[str],
+) -> GroupOutcome:
+    """Gates G1 to G6 on the ``NRPS_MODULAR`` proteins of a locus, which are one assembly line.
+
+    Every gate is evaluated and every failing reason recorded; then the outcome follows decision D6 and item 6: a
+    group that fails G3 is ``B_HOMOLOGY`` (an iterative NRPS has no collinear module order to count), any other failure
+    ``REVIEW``, no failure ``A_ASSEMBLE``. ``locus_classes`` are the classes of all the locus's cores (for G6).
+    """
+    cores = [member.core for member in members]
+    tags = sorted(core.locus_tag for core in cores)
+    params = inputs.parameters
+    failures: list[RouteReason] = []
+    infos: list[RouteReason] = []
+    line = ", ".join(tags)
+
+    # G1: A-T modules, antiSMASH aSModule and FunBGCeX domain order, summed over the line (a None count: not seen).
+    as_counts = [core.module_counts.antismash for core in cores]
+    fb_counts = [core.module_counts.funbgcex for core in cores]
+    as_total = sum(count or 0 for count in as_counts) if any(count is not None for count in as_counts) else None
+    fb_total = sum(count or 0 for count in fb_counts) if any(count is not None for count in fb_counts) else None
+    if as_total is None and fb_total is None:
+        failures.append(
+            _reason(
+                NO_MODULE_EVIDENCE,
+                f"neither antiSMASH (aSModule) nor FunBGCeX (domain order) counted the A-T modules of {line}",
+                gate="G1",
+            )
+        )
+    elif as_total is not None and fb_total is not None and as_total != fb_total:
+        failures.append(
+            _reason(
+                MODULE_COUNT_SOURCES_DISAGREE,
+                f"A-T modules of {line}: antiSMASH {as_total}, FunBGCeX {fb_total}",
+                gate="G1",
+            )
+        )
+    else:
+        total = as_total if as_total is not None else fb_total
+        assert total is not None
+        if total < params.min_at_modules:
+            failures.append(
+                _reason(
+                    MODULE_COUNT_BELOW_MIN,
+                    f"{total} A-T module(s) in {line}; at least {params.min_at_modules} are needed for an assembly line",
+                    gate="G1",
+                )
+            )
+
+    # G2: the catalytic integrity of an NRPS is not assessed (antiSMASH's active-site finder has no NRPS check): a pass.
+    infos.append(
+        _reason(
+            INTEGRITY_NOT_ASSESSED,
+            "catalytic integrity of the NRPS domains is not assessed (antiSMASH's active-site finder covers PKS, "
+            "thioesterase and p450 only)",
+            gate="G2",
+        )
+    )
+
+    # G3: the iterative signature.
+    nominators = g3_nominators(inputs.cores, tags, inputs.mibig_top_hit, inputs.funbgcs_similar_bgc)
+    signature = [_reason(nominator.code, nominator.message, gate="G3") for nominator in nominators]
+    if not nominators:
+        infos.append(
+            _reason(ITERATIVE_RISK_UNKNOWN, "no curated iterative NRPS matches this assembly line", gate="G3")
+        )
+
+    # G4: a contig edge, or no antiSMASH region whose edge is known (nothing says the region is whole): a BGC with no region
+    # file, and one whose region file could not be read, both leave `contig_edge` unset.
+    if any(core.contig_edge for core in cores):
+        failures.append(
+            _reason(CONTIG_EDGE, f"the antiSMASH region of {line} touches a contig edge: the cluster may be incomplete", gate="G4")
+        )
+    elif any(core.contig_edge is None for core in cores):
+        failures.append(
+            _reason(
+                NO_ANTISMASH_REGION,
+                f"no readable antiSMASH region holds {line}: the contig edge cannot be assessed",
+                gate="G4",
+            )
+        )
+
+    # G6: a CoreFinder class that no routed class of the locus matches.
+    conflicts = conflicting_votes(inputs.class_votes, locus_classes)
+    if conflicts:
+        failures.append(
+            _reason(
+                CLASS_VOTE_CONFLICT,
+                f"CoreFinder named {', '.join(conflicts)}, which no routed class of this locus matches",
+                gate="G6",
+            )
+        )
+
+    # G5 needs the calls, which are only worth fetching when the other gates leave a route to decide (item 5.2 of the
+    # design): it is evaluated when nothing else already settled the route.
+    if not nominators and not failures:
+        a_domains = [d for d in inputs.a_domains() if d.domain_type == "A" and d.locus_tag in tags]
+        uncalled = [d.domain_id for d in a_domains if not domain_is_called(d)]
+        if not a_domains:
+            failures.append(
+                _reason(A_DOMAIN_UNCALLED, f"no A domain record exists for {line}: no predictor called a substrate", gate="G5")
+            )
+        elif uncalled:
+            failures.append(
+                _reason(
+                    A_DOMAIN_UNCALLED,
+                    f"{len(uncalled)} of {len(a_domains)} A domain(s) of {line} have no call from any predictor "
+                    f"({', '.join(uncalled)})",
+                    gate="G5",
+                )
+            )
+
+    risk = "signature" if nominators else "unknown"
+    if nominators:
+        return GroupOutcome(B_HOMOLOGY, risk, [*signature, *failures])
+    if failures:
+        return GroupOutcome(REVIEW, risk, failures)
+    problems = [
+        _reason(f"{EVIDENCE_MISSING}:{name}", f"{name} was there and could not be read", gate=None) for name in inputs.evidence_problem_files
+    ]
+    if problems:
+        return GroupOutcome(REVIEW, risk, problems)
+    return GroupOutcome(
+        A_ASSEMBLE,
+        risk,
+        [*infos, _reason(TAILORING_NOT_MODELLED, "no tailoring reaction is declared: the backbone only", gate=None)],
+    )
+
+
+# =====================================================================================================================
+# 3. Contributions per core and the roll-up
+# =====================================================================================================================
+
+
+def _worst(routes: Sequence[str]) -> str:
+    return max(routes, key=lambda route: _RANK[route])
+
+
+def _unique(reasons: Sequence[RouteReason]) -> list[RouteReason]:
+    seen: set[tuple[str, str | None, str | None, str]] = set()
+    out: list[RouteReason] = []
+    for reason in reasons:
+        key = (reason.code, reason.gate, reason.core, reason.message)
+        if key not in seen:
+            seen.add(key)
+            out.append(reason)
+    return out
+
+
+@dataclass
+class _Built:
+    """One core on its way to a :class:`RoutingResult`: its contributions and the reasons collected so far."""
+
+    item: CoreClassification
+    contributions: list[RouteContribution] = field(default_factory=list)
+    reasons: list[RouteReason] = field(default_factory=list)
+    iterative_risk: str | None = None
+
+
+def _canonical_order(cores: Sequence[CoreEvidence]) -> list[CoreEvidence]:
+    """The order T227 gives the evidence (genomic order, a core with no recorded place last, then the locus tag)."""
+    return sorted(cores, key=lambda core: (core.start == 0, core.start, core.end, core.locus_tag))
+
+
+def route_locus(inputs: RoutingInputs) -> RoutingResult:
+    """Route every core of a BGC and roll the routes up to the locus (decisions D5, D6 and the 29 answers).
+
+    Pure and deterministic: the result does not depend on the order of ``inputs.cores`` and routing the cores of a
+    result again gives the same result (the route fields of an input core are ignored, never read).
+    """
+    classified = [classify_core(core) for core in _canonical_order(inputs.cores)]
+    unclassified = [label for item in classified for label in item.unclassified]
+
+    locus_classes = [name for item in classified for name in item.classes]
+    group = [item for item in classified if NRPS_MODULAR in item.classes and not item.unresolved]
+    outcome = evaluate_nrps_group(group, inputs, locus_classes) if group else None
+    precursor = any(
+        (label.tool, label.label) == PRECURSOR_LABEL for core in inputs.cores for label in core.source_labels
+    )
+
+    # --- pass 1: the contributions of every core --------------------------------------------------------------------
+    built: list[_Built] = []
+    for item in classified:
+        entry = _Built(item, reasons=list(item.reasons))
+        built.append(entry)
+        core = item.core
+        for name in item.classes:
+            cls = mapping.class_of(name)
+            scaffold = cls.scaffold or name == OTHER  # an unclassified label needs review: it must reach the roll-up
+            if item.unresolved and name in (NRPS_MODULAR, NRPS_LIKE):
+                entry.contributions.append(RouteContribution(canonical_class=name, structure_route=REVIEW, scaffold_forming=True))
+            elif name == NRPS_MODULAR:
+                assert outcome is not None
+                entry.contributions.append(RouteContribution(canonical_class=name, structure_route=outcome.route, scaffold_forming=True))
+                entry.reasons.extend(outcome.reasons)
+                entry.iterative_risk = outcome.iterative_risk
+            elif name == RIPP_FUNGAL:
+                route = A_PARTIAL if precursor else REVIEW
+                entry.contributions.append(RouteContribution(canonical_class=name, structure_route=route, scaffold_forming=True))
+                if not precursor:
+                    entry.reasons.append(
+                        _reason(
+                            NO_PRECURSOR_ORF,
+                            "a fungal RiPP enzyme was named and no precursor ORF (FunBGCeX 'RiPP PP') was found, so there "
+                            "are no core-peptide candidates to report",
+                            core=core.locus_tag,
+                        )
+                    )
+            elif name == PKS_NRPS_FUSED:
+                entry.contributions.append(RouteContribution(canonical_class=name, structure_route=B_HOMOLOGY, scaffold_forming=True))
+                entry.contributions.append(
+                    RouteContribution(canonical_class=name, structure_route=A_PARTIAL, part="nrps_module", scaffold_forming=True)
+                )
+            else:
+                entry.contributions.append(RouteContribution(canonical_class=name, structure_route=cls.route, scaffold_forming=scaffold))
+            if name == NRPS_ITERATIVE:
+                entry.iterative_risk = "signature"
+
+    has_scaffold = any(c.scaffold_forming for entry in built for c in entry.contributions)
+
+    # --- pass 2: the reasons, the route of each core ----------------------------------------------------------------
+    routed: list[CoreEvidence] = []
+    core_reasons: list[RouteReason] = []
+    for entry in built:
+        core = entry.item.core
+        reasons = entry.reasons
+        if entry.item.component or not entry.contributions:
+            routed.append(
+                core.model_copy(
+                    update={
+                        "canonical_class": None,
+                        "structure_route": None,
+                        "route_reasons": _unique(reasons),
+                        "contributions": [],
+                        "iterative_risk": None,
+                        "tailoring_modelled": False,
+                        "route_method": ROUTE_METHOD,
+                    }
+                )
+            )
+            core_reasons.extend(reasons)
+            continue
+        for c in entry.contributions:
+            if c.canonical_class == OTHER or (entry.item.unresolved and c.canonical_class in (NRPS_MODULAR, NRPS_LIKE)):
+                continue  # unclassified_label / tools_disagree already say why
+            if not c.scaffold_forming and has_scaffold:
+                reasons.append(
+                    _reason(
+                        EXCLUDED_FROM_ROLL_UP,
+                        f"{c.canonical_class} is a tailoring or accessory class: left out of the roll-up while a "
+                        "scaffold-forming core exists",
+                        core=core.locus_tag,
+                    )
+                )
+                continue
+            code = _REVIEW_CODES.get(c.canonical_class) if c.structure_route == REVIEW else None
+            reasons.append(
+                _reason(
+                    code or CLASS_ROUTE,
+                    f"{_labels_text(core)} -> {c.canonical_class}{' (NRPS module)' if c.part == 'nrps_module' else ''}: "
+                    f"{c.structure_route}",
+                    core=core.locus_tag,
+                )
+            )
+        pool = [c for c in entry.contributions if c.scaffold_forming] or entry.contributions
+        core_route = _worst([c.structure_route for c in pool])
+        deciding = next(c for c in pool if c.structure_route == core_route)
+        routed.append(
+            core.model_copy(
+                update={
+                    "canonical_class": deciding.canonical_class,
+                    "structure_route": core_route,
+                    "route_reasons": _unique(reasons),
+                    "contributions": entry.contributions,
+                    "iterative_risk": entry.iterative_risk,
+                    "tailoring_modelled": False,
+                    "route_method": ROUTE_METHOD,
+                }
+            )
+        )
+        core_reasons.extend(reasons)
+
+    # --- the locus ----------------------------------------------------------------------------------------------------
+    locus_reasons: list[RouteReason] = []
+    contributions = [c for entry in built if not entry.item.component for c in entry.contributions]
+    scaffold_all = [c.structure_route for c in contributions if c.scaffold_forming]
+    mixed = len({c.structure_route for c in contributions if c.scaffold_forming and c.part == "protein"}) > 1
+    votes = [vote for vote in inputs.class_votes if vote.strip().lower() != "other"]
+    if scaffold_all:
+        locus_route = _worst(scaffold_all)
+    elif contributions:
+        locus_route = _worst([c.structure_route for c in contributions])
+        if locus_route == SKIP:
+            locus_reasons.append(
+                _reason(
+                    NO_SCAFFOLD_FORMING_CORE,
+                    "the only cores are prenyl diphosphate synthases or primary-metabolism rules: no scaffold-forming core",
+                )
+            )
+    elif any(entry.item.component for entry in built):
+        locus_route = REVIEW
+        locus_reasons.append(
+            _reason(
+                COMPONENT_WITHOUT_CORE,
+                "antiSMASH's NRP-metallophore rule fired and no protein of the locus is an NRPS core to route",
+            )
+        )
+    else:
+        locus_route = SKIP
+        locus_reasons.append(
+            _reason(NO_CORE_ENZYME, "no core enzyme was named by antiSMASH, FunBGCeX or f-BGM (CoreFinder and icsbgc route nothing)")
+        )
+        locus_reasons.extend(
+            _reason(
+                CLASS_VOTE_NOTED,
+                f"CoreFinder named {vote} for this region; a product-class vote routes nothing (decision D10)",
+                gate="G6",
+            )
+            for vote in votes
+        )
+
+    if contributions and outcome is None:
+        # No NRPS group carries gate G6: a vote that no routed class matches is a flag, never a change of route.
+        locus_reasons.extend(
+            _reason(
+                CLASS_VOTE_CONFLICT,
+                f"CoreFinder named {vote}, which no routed class of this locus matches (a flag; the route is unchanged)",
+                gate="G6",
+            )
+            for vote in conflicting_votes(votes, [c.canonical_class for c in contributions])
+        )
+
+    return RoutingResult(
+        structure_route=locus_route,
+        route_reasons=_unique([*locus_reasons, *core_reasons]),
+        mixed_locus=mixed,
+        cores=routed,
+        unclassified=unclassified,
+    )
