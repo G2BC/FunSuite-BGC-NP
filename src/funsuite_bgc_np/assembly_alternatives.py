@@ -1,4 +1,4 @@
-"""Step 2: the alternative assemblies of an ``A_ASSEMBLE`` locus whose predictors disagree (T234, decision D17).
+"""Step 2: the alternative assemblies of an ``A_ASSEMBLE`` locus whose predictors disagree (T234, T238; decisions D17, D19).
 
 ``docs/step_02_structure_routing.md`` gate G5 says what to do when two predictors give different substrates for one A domain:
 "keep the top-k and enumerate assemblies up to the ``assembly_cap``; above it, the top-1 assembly and the flag
@@ -14,15 +14,25 @@ The rules, in order:
    one amino acid, ``Ala`` and ``alanine``, do not: both are told to RAIChU as ``alanine``). One predictor alone is no
    disagreement however many alternatives it recorded, and a domain no predictor called is gate G5's ``REVIEW``, not a domain
    of this search.
-2. **Which options.** The substrates a disagreeing domain may take, in a fixed order: each predictor's call in the order of
-   preference the engine applied (``predictor_calls``, rank 1 first), then the headline tool's recorded top-k
-   (``alternative_substrates``, as recorded). Substrates RAIChU is told the same thing for are one option
+2. **Which options.** The substrates a disagreeing domain may take, in a fixed order. First the **predictors' own calls**:
+   the substrate the **headline structure used** is option ``0``, then each predictor's call in the order of preference the
+   engine applied (``predictor_calls``, rank 1 first). Substrates RAIChU is told the same thing for are one option
    (:func:`raichu_key`: its own substrate name, or its sentinel when it has none), so an unmappable substrate costs one
-   assembly however many spellings there are. The substrate the **headline structure used** is option ``0``.
-3. **How many.** The combinations are the product of the option counts, the headline's own included. Up to the cap
+   assembly however many spellings there are. The headline's substrate is the top call, except that where the top call is
+   one RAIChU cannot draw the headline took the first call it can (:func:`first_drawable_call`, decision D19); the top call
+   then stays an option, a ranked alternative like any other.
+3. **The recorded top-k (T238, decision D19).** After the calls, the headline tool's recorded top-k
+   (``alternative_substrates``) is added **one substrate at a time**, and only while the number of combinations (the product
+   of the option counts of the disagreeing domains) still fits within the cap: the candidates are taken in the order they were
+   recorded, one rank at a time across the disagreeing domains in genomic and protein order (every domain's first recorded
+   substrate, then every domain's second...), and a candidate whose addition would push the product past the cap is
+   **skipped** (listed in ``DisagreeingDomain.top_k_skipped``); the next candidate is tried only if it fits. A recorded
+   substrate RAIChU is told the same thing for as an option already is folded into that option and costs nothing.
+4. **How many.** The combinations are the product of the option counts, the headline's own included. Up to the cap
    (``TOOL_DEFAULTS["structure_routing"]["assembly_cap"]``) every one is assembled, so a BGC costs at most ``cap`` RAIChU
-   assemblies; above it none is, and the headline stands alone with ``combinatorial_cap_exceeded``.
-4. **In which order.** By the number of domains changed from the headline (fewest first), then by the option index of each
+   assemblies; above it none is, and the headline stands alone with ``combinatorial_cap_exceeded``. Since the top-k is added
+   only while it fits, that happens only when the predictors' own calls alone make more combinations than the cap.
+5. **In which order.** By the number of domains changed from the headline (fewest first), then by the option index of each
    disagreeing domain in genomic and protein order. Nothing depends on a set's iteration order: the same records always give
    the same ranks.
 """
@@ -91,60 +101,131 @@ def _identity(substrate: str, to_raichu: RaichuName) -> str:
     return to_raichu(substrate) or f"?{substrate.casefold()}"
 
 
-def domain_options(
-    predictor_calls: Sequence[PredictorCall],
-    recorded_alternatives: Sequence[object],
-    headline: tuple[str, str] | None,
-    to_raichu: RaichuName,
-    sentinel: str,
-) -> list[SubstrateOption]:
-    """The options of one A domain, headline's first; ``[]`` when its predictors do not disagree or offer one option only.
+def first_drawable_call(predictor_calls: Sequence[PredictorCall], to_raichu: RaichuName) -> PredictorCall | None:
+    """The first call, in ``predictor_calls`` order (rank, then tool name), whose substrate RAIChU can draw (decision D19).
 
-    ``predictor_calls`` are the domain's calls (any order: they are sorted by ``rank``, then by tool name), ``recorded_alternatives``
-    its ``alternative_substrates`` (``{"substrate": ..., "confidence": ...}`` entries as recorded). ``headline`` is the
-    ``(substrate, raichu_substrate)`` the headline structure used for this domain (RAIChU's own record of the module), or
-    ``None`` when that is not known: the rank 1 call is then the headline's.
+    "RAIChU can draw it" is ``to_raichu(substrate) is not None`` (``RaichuRunner.map_substrate``, the one place Step 2 maps a
+    predicted substrate to RAIChU's name for it): never a list of this module's own. ``None`` when no call can be drawn.
     """
+    for call in sorted(predictor_calls, key=lambda c: (c.rank, c.tool)):
+        text = called(call.substrate)
+        if text is not None and to_raichu(text) is not None:
+            return call
+    return None
+
+
+@dataclass(frozen=True)
+class DomainCalls:
+    """What the planner reads of one A domain of the headline assembly (:func:`choose_options`).
+
+    ``predictor_calls`` are the domain's calls (any order: they are sorted by ``rank``, then by tool name),
+    ``recorded_alternatives`` its ``alternative_substrates`` (``{"substrate": ..., "confidence": ...}`` entries as recorded, in
+    the order they were recorded). ``headline`` is the ``(substrate, raichu_substrate)`` the headline structure used for this
+    domain (RAIChU's own record of the module), or ``None`` when that is not known: the rank 1 call is then the headline's.
+    """
+
+    domain_id: str
+    locus_tag: str
+    predictor_calls: Sequence[PredictorCall]
+    recorded_alternatives: Sequence[object]
+    headline: tuple[str, str] | None = None
+
+
+@dataclass
+class _Group:
+    """The spellings and the predictors behind one RAIChU key (one option)."""
+
+    key: str
+    names: list[str]
+    predictors: list[PredictorCall]
+
+    def spell(self, text: str) -> None:
+        if all(text.casefold() != seen.casefold() for seen in self.names):
+            self.names.append(text)
+
+
+def _call_groups(
+    predictor_calls: Sequence[PredictorCall], headline: tuple[str, str] | None, to_raichu: RaichuName, sentinel: str
+) -> list[_Group]:
+    """The options of one domain made of the predictors' own calls, headline's first; ``[]`` when they do not disagree."""
     calls = sorted((c for c in predictor_calls if called(c.substrate)), key=lambda c: (c.rank, c.tool))
     if len({_identity(c.substrate.strip(), to_raichu) for c in calls}) < 2:
         return []
-
-    spelled: list[tuple[str, PredictorCall | None]] = [(c.substrate.strip(), c) for c in calls]
-    for entry in recorded_alternatives:
-        text = called(entry.get("substrate")) if isinstance(entry, dict) else None
-        if text:
-            spelled.append((text, None))
-
-    keys: list[str] = []
-    names: dict[str, list[str]] = {}
-    predictors: dict[str, list[PredictorCall]] = {}
-    for text, call in spelled:
+    groups: dict[str, _Group] = {}
+    for call in calls:
+        text = call.substrate.strip()
         key = raichu_key(text, to_raichu, sentinel)
-        if key not in names:
-            keys.append(key)
-            names[key] = []
-            predictors[key] = []
-        if all(text.casefold() != seen.casefold() for seen in names[key]):
-            names[key].append(text)
-        if call is not None:
-            predictors[key].append(call)
-
+        group = groups.setdefault(key, _Group(key, [], []))
+        group.spell(text)
+        group.predictors.append(call)
     if headline is not None:
         head_text, head_key = headline
-        if head_key not in names:
-            keys.insert(0, head_key)
-            names[head_key] = [head_text or head_key]
-            predictors[head_key] = []
-        else:
-            keys.remove(head_key)
-            keys.insert(0, head_key)
-    if len(keys) < 2:
-        return []
+        head = groups.pop(head_key, None) or _Group(head_key, [head_text or head_key], [])
+        groups = {head_key: head, **groups}
+    return list(groups.values()) if len(groups) >= 2 else []
+
+
+def _top_k_candidates(
+    recorded: Sequence[object], groups: Sequence[_Group], to_raichu: RaichuName, sentinel: str
+) -> list[_Group]:
+    """The recorded top-k substrates that are not an option yet, one candidate per RAIChU key, in the order recorded.
+
+    A recorded substrate RAIChU is told the same thing for as an existing option is folded into it (``also_spelled``); it is
+    no new combination and no candidate.
+    """
+    existing = {group.key: group for group in groups}
+    pending: dict[str, _Group] = {}
+    for entry in recorded:
+        text = called(entry.get("substrate")) if isinstance(entry, dict) else None
+        if text is None:
+            continue
+        key = raichu_key(text, to_raichu, sentinel)
+        target = existing.get(key) or pending.setdefault(key, _Group(key, [], []))
+        target.spell(text)
+    return list(pending.values())
+
+
+def choose_options(
+    domains: Sequence[DomainCalls], cap: int, to_raichu: RaichuName, sentinel: str
+) -> list[DisagreeingDomain]:
+    """The disagreeing domains among ``domains`` (in the order given: genomic and protein) with their final options.
+
+    Each disagreeing domain gets the options of its predictors' own calls (:func:`_call_groups`). The recorded top-k is then
+    added one candidate at a time while the product of the option counts stays within ``cap``, one recorded rank at a time
+    across the domains (rank 1 of every domain in the order given, then rank 2...); a candidate that would push the product
+    past ``cap`` is skipped and named in ``top_k_skipped``, and the next one is tried. When the predictors' own calls alone
+    already exceed ``cap`` every candidate is skipped.
+    """
+    entries: list[tuple[DomainCalls, list[_Group], list[_Group], list[_Group], list[str]]] = []
+    for domain in domains:
+        groups = _call_groups(domain.predictor_calls, domain.headline, to_raichu, sentinel)
+        if groups:
+            candidates = _top_k_candidates(domain.recorded_alternatives, groups, to_raichu, sentinel)
+            entries.append((domain, groups, candidates, [], []))
+    counts = [len(groups) for _d, groups, _c, _a, _s in entries]
+    for rank in range(max((len(candidates) for _d, _g, candidates, _a, _s in entries), default=0)):
+        for index, (_domain, _groups, candidates, accepted, skipped) in enumerate(entries):
+            if rank >= len(candidates):
+                continue
+            trial = [count + 1 if i == index else count for i, count in enumerate(counts)]
+            if math.prod(trial) <= cap:
+                accepted.append(candidates[rank])
+                counts[index] += 1
+            else:
+                skipped.extend(candidates[rank].names)
     return [
-        SubstrateOption(
-            substrate=names[key][0], raichu_substrate=key, also_spelled=names[key][1:], predictors=predictors[key]
+        DisagreeingDomain(
+            domain_id=domain.domain_id,
+            locus_tag=domain.locus_tag,
+            options=[
+                SubstrateOption(
+                    substrate=group.names[0], raichu_substrate=group.key, also_spelled=group.names[1:], predictors=group.predictors
+                )
+                for group in [*groups, *accepted]
+            ],
+            top_k_skipped=skipped,
         )
-        for key in keys
+        for domain, groups, _candidates, accepted, skipped in entries
     ]
 
 

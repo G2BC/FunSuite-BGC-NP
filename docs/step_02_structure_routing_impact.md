@@ -105,7 +105,7 @@ Today the gate has two states, so every BGC "changes" in vocabulary; the rows be
 
 There are **33** stored SMILES: **16 whole** and **17 with a wildcard atom**, counted on the parsed structure with RDKit (a SMILES is not searched for `*`). Of them, 22 belong to BGCs that are Tier A today (16 whole, 6 fragments) and 11 to BGCs the T204 rule already bypasses (all 11 fragments, `OC(=O)C[*]`), which a rerun of today's code would already drop.
 
-Under the design (a SMILES only where the **locus** route is `A_ASSEMBLE`, item 5): **1 stays** (demo 007199 008, a fragment: its chain ends in a CT module, which RAIChU draws as a wildcard atom, so it is kept and flagged as a fragment, T113) and **32 go** (16 whole, 16 fragments). **No whole structure survives on any route.**
+Under the design (a SMILES only where the **locus** route is `A_ASSEMBLE`, item 5): **1 stays as a record that holds a SMILES** (demo 007199 008; the stored one is a fragment, flagged as T113 requires) and **32 go** (16 whole, 16 fragments). **No stored whole SMILES survives on any route.** *Correction (T234, T238):* the first version of this appendix said the fragment's wildcard atom was its trailing CT module; it is the module of antiSMASH's `4clBza` call (`AFUA_6G12080_AMP-binding.1`), a substrate RAIChU cannot draw, and RAIChU draws a module with no A domain (the C-terminal one) without a wildcard atom. Since T238 (decision D19) the headline uses the first call RAIChU can draw for that module, Stachelhaus-NN's `Ala`, so the SMILES BGC_008 now holds is a *new*, whole cyclic tetrapeptide (section 13).
 
 Removed SMILES by new route:
 
@@ -129,7 +129,7 @@ Five NRPS loci have two or more A-T modules by at least one source, and a sixth 
 | BGC | NRPS proteins (FunBGCeX order) | A-T modules AS / FB | G1 | G3 (lists, label) | G4 | G5 | G6 (CoreFinder) | Core route | Locus route |
 | :-- | :-- | :-- | :-- | :-- | :-- | :-- | :-- | :-- | :-- |
 | demo 007199 007 (BGC_007) | `AFUA_6G09610` C-A-T-E; `AFUA_6G09660` A-T-C-A-T-C-T | 3 / 3 | pass | no match: top hit BGC0002162 (sesterfisherol, terpene; not on the list, NRPS genes not among its synteny genes); FBGC00341 not in G3b; no label | `False` | 3 of 3 called (antiSMASH) | no vote | `A_ASSEMBLE` | `B_CLASS` (a terpene synthase core, D5): mixed, no engine runs (item 5) |
-| demo 007199 008 (BGC_008) | `AFUA_6G12050` A-T-CT; `AFUA_6G12080` A-T-C-A-T-E-C-A-T-CT | 4 / 4 | pass | no match: top hit BGC0000355 (fumiquinazoline, collinear; not on the list); FBGC00343 not in G3b; no label | `False` | 4 of 4 | no vote | `A_ASSEMBLE` | `A_ASSEMBLE` (stored SMILES is a flagged fragment: the CT module is drawn as `[*]`) |
+| demo 007199 008 (BGC_008) | `AFUA_6G12050` A-T-CT; `AFUA_6G12080` A-T-C-A-T-E-C-A-T-CT | 4 / 4 | pass | no match: top hit BGC0000355 (fumiquinazoline, collinear; not on the list); FBGC00343 not in G3b; no label | `False` | 4 of 4 | no vote | `A_ASSEMBLE` | `A_ASSEMBLE` (the stored SMILES is a flagged fragment because of antiSMASH's `4clBza` call on `AFUA_6G12080_AMP-binding.1`; since T238 the headline is whole, section 13) |
 | Rick 027 (BGC_027) | `RICKED_008325` A-T-C-A-T-C-A-T-C-A-T-C-T-C-T-CT | 4 / 4 | pass | **fails by label**: antiSMASH `NRP-metallophore` on the region (`RICKED_008327` is the siderophore enzyme of the same rule, a component and not a core); `mibig_top_hit` of this older report holds FBGC00372 (SidA only, not in G3b) | `False` | 4 of 4 (3 antiSMASH, 1 Stachelhaus-NN) | no CoreFinder | `B_HOMOLOGY` | `B_HOMOLOGY` |
 | GCF 019 (BGC_019) | `A1O5_02287` A-T-C-A-T-C-T-C-A-T-C-T-C-T-CT | 3 / 3 | pass | **fails by label**: `NRP-metallophore` (component `A1O5_02288`); no MIBiG hit; FunBGCs FBGC00372 (SidA only, not in G3b) | `False` | 3 of 3 | `NRP`, consistent | `B_HOMOLOGY` | `B_HOMOLOGY` |
 | GCF 052 (BGC_052) | `A1O5_12947` A-T-C-A-T-CT | **1 / 2** | fail: sources disagree (recorded) | **fails by the FunBGCs list**: Similar BGC FBGC00374 (SidD, 52.5 %) is in G3b. The MIBiG top hit BGC0002710 (metachelin, 25 %) is an active accession of G3a but the NRPS gene is not among the hit's synteny genes (`A1O5_12943`, `A1O5_12946`), so the MIBiG list alone does not match | `False` | 1 of 1 | `NRP`, consistent | `B_HOMOLOGY` (G3 decides, item 6; `module_count_sources_disagree` recorded) | `B_HOMOLOGY` |
@@ -137,7 +137,7 @@ Five NRPS loci have two or more A-T modules by at least one source, and a sixth 
 
 What the table shows:
 
-1. **Demo BGC_008 is the only genuine `A_ASSEMBLE`.** Fumiquinazoline is collinear (3 modules over 2 genes in MIBiG), no list entry matches and its CT module makes the stored structure a flagged fragment.
+1. **Demo BGC_008 is the only genuine `A_ASSEMBLE`.** Fumiquinazoline is collinear (3 modules over 2 genes in MIBiG), no list entry matches and antiSMASH's `4clBza` call on its second A domain (a substrate RAIChU cannot draw) makes the stored structure a flagged fragment; since T238 the headline takes the first call RAIChU can draw for that domain and is whole (section 13).
 2. **GCF BGC_052 is caught by the FunBGCs list, not by the MIBiG list.** Its MIBiG top hit BGC0002710 is an active entry (IT-06) at 25 % cluster similarity, but the NRPS gene is not one of the hit's synteny genes (`core_gene_hits` 0), and a cluster-similarity threshold would have missed it (the real similarities are 12, 25, 33, 40 or 100). Its NRPS is 63.0 % identical over 99.8 % of its length to SidD (fusarinine C synthetase, shown iterative), whose FunBGCs id FBGC00374 is in G3b and is the FunBGCeX Similar BGC of this locus.
 3. **Rick BGC_027 and GCF BGC_019 are caught by the antiSMASH label** `NRP-metallophore` (an NRPS plus a siderophore enzyme such as Orn_monoox nearby): nothing else flags them, because their FunBGCs hit FBGC00372 is the SidA gene only.
 4. **D7 resolves a disagreement the card's wording would create.** Counted as "complete C-A-T", demo BGC_007 has 1 (antiSMASH) against 2 (FunBGCeX); counted as A-T modules with the initiation module included both give 3.
@@ -353,7 +353,7 @@ Run on 2026-10-08 with `funsuite structure --skip-bgc-map` in `funsuite-raichu` 
 
 | Sample | Tier A before | Tier A after (the alias) | SMILES from a re-run of the T229 build | SMILES after | Stored SMILES (reports on disk) |
 | :-- | --: | --: | --: | --: | --: |
-| demo `NC_007199.1` (9) | 5 | 4 | 4 | 1 (BGC_008, a flagged fragment) | 5 |
+| demo `NC_007199.1` (9) | 5 | 4 | 4 | 1 (BGC_008, a flagged fragment; whole since T238, section 13) | 5 |
 | demo `NC_007198.1` (1) | 0 | 0 | 0 | 0 | 0 |
 | `Rickiella_edulis` (39) | 9 | 6 | 7 | 0 | 15 |
 | `GCF_000585535.1` (67) | 21 | 11 | 11 | 0 | 13 |
@@ -365,7 +365,7 @@ The 14 BGCs that left Tier A are those of section 3, none entered, and the route
 
 Run on 2026-10-08 with `funsuite structure --skip-bgc-map` in `funsuite-raichu` against the T233 build (commit `e29f61b`), on the same read-only copies (card T234, Outcome).
 
-Only demo BGC_008 is `A_ASSEMBLE` (section 6), so it is the only record that can hold a search; the other 115 have `alternatives_search` `null`, and `structure_alternatives` `[]` (the three other samples have no `A_ASSEMBLE` locus at all). In a default run (antiSMASH's consensus and Stachelhaus-NN) the predictors disagree on **one** of BGC_008's four A domains, `AFUA_6G12080_AMP-binding.1` (antiSMASH `4clBza`, which RAIChU has no substrate for and draws as a wildcard atom, against Stachelhaus-NN `Ala`, similarity 0.6): two combinations, two RAIChU assemblies, the cap of 8 is far. The headline stays the flagged fragment; the alternative (`Ala`) is a **whole** cyclic tetrapeptide, recorded and never scored. With MASPR's calls fed to Step 2 (`funsuite maspr`, then `--maspr-output`) the same domain has five options (MASPR `Trp`, antiSMASH `4clBza` with MASPR's `Hyv-d` folded into it, Stachelhaus-NN `Ala`, and MASPR's recorded `Phe` and `Pro`): five combinations, five assemblies; the headline (`Trp`) is whole, and the four alternatives are the fragment, `Ala`, `Phe` and `Pro`. Nothing reaches the cap on this host.
+Only demo BGC_008 is `A_ASSEMBLE` (section 6), so it is the only record that can hold a search; the other 115 have `alternatives_search` `null`, and `structure_alternatives` `[]` (the three other samples have no `A_ASSEMBLE` locus at all). In a default run (antiSMASH's consensus and Stachelhaus-NN) the predictors disagree on **one** of BGC_008's four A domains, `AFUA_6G12080_AMP-binding.1` (antiSMASH `4clBza`, which RAIChU has no substrate for and draws as a wildcard atom, against Stachelhaus-NN `Ala`, similarity 0.6): two combinations, two RAIChU assemblies, the cap of 8 is far. The headline stays the flagged fragment; the alternative (`Ala`) is a **whole** cyclic tetrapeptide, recorded and never scored. *(T238 reverses which of the two is the headline: section 13.)* With MASPR's calls fed to Step 2 (`funsuite maspr`, then `--maspr-output`) the same domain has five options (MASPR `Trp`, antiSMASH `4clBza` with MASPR's `Hyv-d` folded into it, Stachelhaus-NN `Ala`, and MASPR's recorded `Phe` and `Pro`): five combinations, five assemblies; the headline (`Trp`) is whole, and the four alternatives are the fragment, `Ala`, `Phe` and `Pro`. Nothing reaches the cap on this host.
 
 | Sample | `A_ASSEMBLE` loci | With a search that has disagreeing domains | Combinations | RAIChU assemblies (headline included) | Cap exceeded |
 | :-- | --: | --: | --: | --: | --: |
@@ -374,3 +374,27 @@ Only demo BGC_008 is `A_ASSEMBLE` (section 6), so it is the only record that can
 | demo `NC_007198.1` (1), `Rickiella_edulis` (39), `GCF_000585535.1` (67) | 0 | 0 | | 0 | 0 |
 
 Every key of every record of the four samples, `fungi_bgc_consolidated_with_structures.json`, the TSV and the SVGs are identical to the T233 build once the new fields are removed (`jq -S`; the product SVG differs only by matplotlib's date and clip ids), in the default run and in the run that feeds MASPR's calls.
+
+## 13. What T238 did to the 116 BGCs (the top-k within the cap, the first drawable call as the headline)
+
+Run on 2026-10-08 with `funsuite structure --skip-bgc-map` in `funsuite-raichu` against the T237 build (commit `7569879`), on the same read-only copies (card T238, Outcome). It applies the user's three answers on T234 (decision D19, design section 2.2).
+
+**Only demo BGC_008 changes.** Every other key of every other record of the four samples, `fungi_bgc_consolidated_with_structures.json`, the TSV and the SVGs of every other BGC are identical to the T237 build (`jq -S`, the run's directory and `created_at` normalised); the report gains one counter (`metadata.raichu_first_drawable_calls`, 1 for `NC_007199.1` and 0 for the other three), and `raichu_structures_partial` of `NC_007199.1` falls from 1 to 0.
+
+BGC_008, default run (antiSMASH and Stachelhaus-NN), before and after:
+
+| | T237 | T238 |
+| :-- | :-- | :-- |
+| Second A domain (`AFUA_6G12080_AMP-binding.1`), calls | antiSMASH `4clBza` (rank 1), Stachelhaus-NN `Ala` 0.6 (rank 2) | the same (`a_domains` is untouched) |
+| Substrate RAIChU draws for it | `**Unknown**` (`unmapped-domain-call`) | `alanine` (`step2-first-drawable-call`, Stachelhaus-NN, rank 2; `top_call` `4clBza` antiSMASH) |
+| `predicted_structure_smiles` | `C[C@H](NC(=O)[C@H](NC2=O)Cc(c[nH]3)c1c3cccc1)C(N[C@H](C(NC2[*])=O)C)=O`, a fragment (1 wildcard atom, `partial`) | `C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O`, **a whole cyclic tetrapeptide** (`complete`) |
+| `predicted_monomer_sequence` | `Ala`, `4clBza`, `Trp`, `Ala` | `Ala`, `Ala`, `Trp`, `Ala` (what RAIChU drew) |
+| Alternatives (2 combinations, 2 assemblies) | rank 2 `Ala`: the whole structure above | rank 2 `4clBza`: the fragment above (`partial`, never scored) |
+| Options of the domain | `4clBza` (+ `2clBza`), `Ala` | `Ala`, `4clBza` (+ `2clBza`) |
+| `metadata.first_drawable_calls` | absent | one entry: the domain, `top_call` `4clBza`, `used_call` `Ala` (Stachelhaus-NN, rank 2), `funsuite-heuristic:first-drawable-call`, the reason |
+
+With a live `funsuite maspr` file fed to `--maspr-output` (MASPR `Trp` is rank 1 and drawable) nothing changes for the headline: it stays MASPR's whole `Trp` structure, with the same 5 combinations and the same 4 alternatives as in T234, and `top_k_skipped` is `[]` (3 option substrates from the calls, plus the recorded `Phe` and `Pro`; `Ala` and `Hyv-d` are already options and are folded in). With `funsuite maspr --k 10` the recorded top-k holds nine runner-ups (`Phe`, `Ala`, `Pro`, `Hyv-d`, `His`, `Glu`, `Ile`, `MeDap`, `Val`): T234's literal rule made 9 combinations (the 3 options of the calls plus 6 distinct runner-ups) and assembled none (`combinatorial_cap_exceeded`); the new rule keeps the three calls and adds `Phe`, `Pro`, `His`, `Glu` and `Ile` (8 combinations, 7 alternatives assembled), skips `Val` (a ninth option would make 9) and folds `Ala`, `Hyv-d` and `MeDap` into existing options.
+
+BGC_008's whole headline can now be scored: `funsuite structure` without `--skip-bgc-map` queued it (the fragment alternative never) and BGC-MAP gave **0.3018** (`bgc_map_scored` 1; the T237 build withheld the fragment, `bgc_map_withheld` 1).
+
+BGC_008 is the only `A_ASSEMBLE` BGC of the 116, so these are the only records the new rules can touch on this host; the other 115 have no search or, for the three other samples, no `A_ASSEMBLE` locus. The statement of section 5 that no whole structure survives is about the *stored* SMILES; the one record that keeps a SMILES now holds a whole one.

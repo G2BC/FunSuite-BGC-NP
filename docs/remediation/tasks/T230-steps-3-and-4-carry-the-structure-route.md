@@ -25,7 +25,7 @@ This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, `docs
 
 ## Why this card exists (state on 2026-10-08, after T225)
 
-Steps 3 and 4 do not read the tier: they read the SMILES (`None` for a bypassed record) and `structure_completeness` (`step3_chemical_classifier.py`, `step4_bioactivity_properties.py`; design section 3.2). After T233 most records have no SMILES (on the 116 BGCs 115 of 116 under the approved mapping: only demo BGC_008 keeps one, a flagged fragment), and a record that merely lacks one says nothing about why: `metadata.withheld` exists only for a partial structure (T113), and a bypassed record has "nothing to withhold". A person reading the Step 3 or Step 4 table cannot tell "Class only" from "the SMILES was withheld". Step 4 has no BGC-level tool today (its bioactivity scores and targets are `null`), BGC-MAC and CHAMOIS read the region GenBank, not the Step 2 record, and Step 3's `funsuite_rule_based_class` comes from the consolidated class; none of that changes.
+Steps 3 and 4 do not read the tier: they read the SMILES (`None` for a bypassed record) and `structure_completeness` (`step3_chemical_classifier.py`, `step4_bioactivity_properties.py`; design section 3.2). After T233 most records have no SMILES (on the 116 BGCs 115 of 116 under the approved mapping: only demo BGC_008 keeps one; at T233 it was a flagged fragment, and since T238 (decision D19: the headline uses the first call RAIChU can draw) it is a whole cyclic tetrapeptide that Step 3 and Step 4 receive as any whole structure), and a record that merely lacks one says nothing about why: `metadata.withheld` exists only for a partial structure (T113), and a bypassed record has "nothing to withhold". A person reading the Step 3 or Step 4 table cannot tell "Class only" from "the SMILES was withheld". Step 4 has no BGC-level tool today (its bioactivity scores and targets are `null`), BGC-MAC and CHAMOIS read the region GenBank, not the Step 2 record, and Step 3's `funsuite_rule_based_class` comes from the consolidated class; none of that changes.
 
 ## Task card
 
@@ -88,7 +88,7 @@ export FUNSUITE_ADMET_AI_ENV="$HOME/miniforge3/envs/funsuite-admet-ai"          
 
 ### What the data must show (the approved appendix, sections 4 and 5)
 
-- 115 of the 116 BGCs have no SMILES: each record's `metadata.withheld[<consumer>]` names its route (`route <name>: no structure is predicted for this route`). Demo BGC_008 keeps its flagged fragment and its own partial-structure reason, so it gets the T113 text and not the route text.
+- 115 of the 116 BGCs have no SMILES: each record's `metadata.withheld[<consumer>]` names its route (`route <name>: no structure is predicted for this route`). Demo BGC_008 keeps a SMILES, a whole one since T238 (decision D19), so none of its compound-level values is withheld on account of the route or of a partial structure (its record carries `structure_alternatives`, among them the `4clBza` fragment, and Steps 3 and 4 read none of them); re-measure the expected counts of this card with that whole structure in the A/B.
 - The 40 `SKIP` loci (36 in GCF_000585535.1, 3 in Rickiella_edulis, 1 in demo NC_007198.1) still reach the BGC-level tools: BGC-MAC and CHAMOIS get their inputs and `funsuite_rule_based_class` is unchanged (a test feeds a `SKIP` record through Step 3; on the demo, check `classification/` for BGC_001's neighbours that are `B_CLASS`).
 - An older Step 2 report (the base build's file) gives `structure_route: null`, never an inferred route.
 

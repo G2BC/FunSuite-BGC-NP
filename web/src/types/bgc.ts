@@ -267,13 +267,24 @@ export interface RaichuModuleProvenance {
   /**
    * "antismash-region-gbk" (RAIChU's own parse of the region file),
    * "step2-domain-call" (a Step 2 producer called a substrate RAIChU knows),
-   * "unmapped-domain-call" (a producer called something RAIChU has no substrate for;
-   * the call and its producer are kept, the module is drawn with the sentinel) or
+   * "step2-first-drawable-call" (T238, decision D19: the domain's top call is one RAIChU has no
+   * substrate for and the module took the first call that it has one for; `top_call` names the call
+   * set aside, `selection_method` the rule, `selection_reason` why),
+   * "unmapped-domain-call" (a producer called something RAIChU has no substrate for and no other call
+   * can be drawn; the call and its producer are kept, the module is drawn with the sentinel) or
    * "not_computed" (nothing called it).
    */
   substrate_source?: string;
   substrate_tool?: string | null;
   substrate_method?: MethodLabel | null;
+  /** `funsuite-heuristic:first-drawable-call` on a module whose `substrate_source` is "step2-first-drawable-call" (FunSuite's choice of the call; the SMILES stays RAIChU's). */
+  selection_method?: MethodLabel;
+  /** The rank, in `predictor_calls`, of the call that module took (a "step2-first-drawable-call" module only). */
+  selection_rank?: number;
+  /** The call that module did NOT take: the domain's top call, which RAIChU cannot draw ("step2-first-drawable-call" only). */
+  top_call?: { substrate: string; tool: string; method?: MethodLabel | null; confidence?: number | null };
+  /** In words: which top call was set aside, why, and which call was used instead ("step2-first-drawable-call" only). */
+  selection_reason?: string;
   /** Reduction domains antiSMASH annotated in this module, or null when it has none. */
   reduction_domains?: string[] | null;
   /** Release domains (TE/TD) antiSMASH annotated in this module, or null; none is injected. */
@@ -514,8 +525,9 @@ export interface HintSmiles {
 }
 
 // One substrate an A domain whose predictors disagree may take in an alternative assembly (`AlternativesSearch.domains[].options`,
-// T234, decision D17). The options of a domain are in a fixed order: the substrate the headline structure used first (option 0),
-// then the other predictors' calls in the engine's order of preference, then the headline tool's recorded top-k. Substrates RAIChU is
+// T234, decision D17). The options of a domain are in a fixed order: the substrate the headline structure used first (option 0; the
+// first call RAIChU can draw where the top call is one it cannot, T238), then the other predictors' calls in the engine's order of
+// preference, then the headline tool's recorded top-k that still fits the cap (T238, decision D19). Substrates RAIChU is
 // told the same thing for are ONE option (`substrate` is the first spelling met, the rest are `also_spelled`): `raichu_substrate`
 // is RAIChU's own name for it, or its sentinel `**Unknown**` when it has none. `predictors` are the `predictor_calls` behind the
 // option; [] = it comes from the headline tool's recorded top-k alone.
@@ -531,6 +543,12 @@ export interface DisagreeingDomain {
   domain_id: string;
   locus_tag: string;
   options: SubstrateOption[];
+  /**
+   * The substrates of the headline tool's recorded top-k that were NOT added as options because the combinations would then have
+   * exceeded the cap (T238, decision D19: the predictors' own calls first, then each recorded substrate one by one only while the
+   * product fits), in the order recorded. [] = none was refused; absent in a report written before T238.
+   */
+  top_k_skipped?: string[];
 }
 
 // The substrate one alternative assembly gives one disagreeing domain: `option` indexes that domain's `options` (0 = the headline's).
@@ -561,11 +579,26 @@ export interface StructureAlternative {
   withheld: Record<string, string>;
 }
 
+// One A domain whose module the headline assembly drew with the first call RAIChU can draw, because the domain's top call is a substrate
+// it cannot (`TierAStructurePrediction.metadata.first_drawable_calls[]`, T238, decision D19). FunSuite's choice
+// (`method` funsuite-heuristic:first-drawable-call) over the tool's top call, recorded so that nothing is hidden: the top call set aside
+// stays a ranked alternative, `predicted_monomer_sequence` follows what RAIChU drew, and the domain's own record (`a_domains`) keeps
+// what the predictors called. Absent from a record whose headline took every top call; read by no component yet.
+export interface FirstDrawableCall {
+  domain_id: string;
+  locus_tag: string;
+  top_call: { substrate: string; tool: string; method?: MethodLabel | null; confidence?: number | null };
+  used_call: { substrate: string; tool: string; method?: MethodLabel | null; rank: number };
+  method: MethodLabel;
+  reason: string;
+}
+
 // What Step 2 did about the A domains whose predictors disagree (`TierAStructurePrediction.alternatives_search`, T234, decision D17).
 // null = no assembly to vary (every route but A_ASSEMBLE, an assembly skipped, RAIChU assembled nothing, a report written before it);
 // `domains: []` and `combinations: 1` = the predictors agree on every A domain. `combinations` counts every combination of the options, the
 // headline's included; up to `cap` (TOOL_DEFAULTS assembly_cap, 8) every one is assembled, so a BGC costs at most `cap` RAIChU assemblies;
-// above it none is and `combinatorial_cap_exceeded` is true. `attempted` + `not_tried` = `combinations` - 1; `duplicates_dropped` counts
+// above it none is and `combinatorial_cap_exceeded` is true (since T238 only when the predictors' own calls alone exceed it: a recorded
+// top-k substrate is added only while the product fits). `attempted` + `not_tried` = `combinations` - 1; `duplicates_dropped` counts
 // the attempted combinations whose SMILES repeats the headline's or an earlier alternative's.
 export interface AlternativesSearch {
   cap: number;
@@ -666,7 +699,9 @@ export interface TierAStructurePrediction {
   method?: MethodLabel | null;
   // A Bypassed record: `reason` (why: the route's own words, or T204's sentence), and for one whose locus holds an iterative
   // PKS core `gate_rule` and `iterative_pks_evidence` (a list of `IterativePksEvidence`; read through `utils/bypassReason.ts`,
-  // which drops an entry that is not one). A Tier A record: `tools_executed`, `engine`, ... (see the guide, 2.3).
+  // which drops an entry that is not one). A Tier A record: `tools_executed`, `engine`, ... (see the guide, 2.3), and, when the
+  // headline used the first call RAIChU can draw for an A domain whose top call it cannot (T238, decision D19),
+  // `first_drawable_calls` (a list of `FirstDrawableCall`; read by no component yet).
   metadata?: JsonObject;
 }
 

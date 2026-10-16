@@ -1,16 +1,20 @@
-"""T234: where the predictors of an ``A_ASSEMBLE`` locus disagree about a substrate, the alternatives are assembled up to the cap.
+"""T234, T238: where the predictors of an ``A_ASSEMBLE`` locus disagree about a substrate, the alternatives are assembled up to the cap.
 
 Decision D17 (``docs/step_02_structure_routing.md``, gate G5): "where predictors disagree keep the top-k alternatives and the
 assembly cap of 8"; above the cap the top assembly stands and the record says so (``combinatorial_cap_exceeded``). The
-headline ``predicted_structure_smiles`` is unchanged; the alternatives are RAIChU's output for the other substrate
-combinations, ranked from 2, flagged (T113) and offered to no scorer.
+alternatives are RAIChU's output for the other substrate combinations, ranked from 2, flagged (T113) and offered to no scorer.
+Decision D19 (T238) refines two things: the predictors' own calls come first and a recorded top-k substrate is added only
+while the combinations still fit the cap; and the headline uses, for an A domain whose top call RAIChU cannot draw, the first
+call it can (the top-call combination is then a ranked alternative).
 
 The choice of combinations is pure (:mod:`funsuite_bgc_np.assembly_alternatives`) and tested on synthetic records: 0, 1, 2, 8
 and 9 combinations, predictors that agree, one predictor alone, a domain with no call, the exceed flag, determinism,
-idempotence, ordering. The orchestration is tested with a stand-in for RAIChU that builds a peptide SMILES from the substrates
-it is given (so a test fails when an alternative is assembled from a substrate it was not asked for); one integration test runs
-the real RAIChU on the trimmed region of the demo BGC_008 (``-m integration``, ``funsuite-raichu``). Nothing here needs
-``funsuite setup`` or the network.
+idempotence, ordering, the top-k that fit and the ones that do not (in what order they are tried), the first drawable call
+(drawable top call, undrawable top + drawable second, none drawable, one predictor, per domain, MASPR first). The
+orchestration is tested with a stand-in for RAIChU that builds a peptide SMILES from the substrates it is given and takes its
+choice of substrate from the real :meth:`RaichuRunner.resolve_substrate` (so a test fails when an alternative is assembled
+from a substrate it was not asked for); one integration class runs the real RAIChU on the trimmed region of the demo BGC_008
+(``-m integration``, ``funsuite-raichu``). Nothing here needs ``funsuite setup`` or the network.
 """
 
 from __future__ import annotations
@@ -19,6 +23,7 @@ import ast
 import importlib.util
 import itertools
 import json
+import math
 import re
 from pathlib import Path
 from typing import Any
@@ -45,6 +50,7 @@ from funsuite_bgc_np.defaults import TOOL_DEFAULTS
 from funsuite_bgc_np.routing_evidence import RoutingEvidenceSources
 from funsuite_bgc_np.step2_structure_predictor import (
     RAICHU_NRPS_UNKNOWN,
+    RAICHU_PKS_WILDCARD,
     RaichuRunner,
     Step2StructurePredictor,
 )
@@ -66,6 +72,8 @@ RESIDUES = {
     "serine": "N[C@@H](CO)C(=O)",
     "glycine": "NCC(=O)",
     "tryptophan": "N[C@@H](CC1=CNc2c1cccc2)C(=O)",
+    "phenylalanine": "N[C@@H](Cc1ccccc1)C(=O)",
+    "proline": "N1CCC[C@H]1C(=O)",
     RAICHU_NRPS_UNKNOWN: "NC([*])C(=O)",  # RAIChU's wildcard atom
 }
 
@@ -96,8 +104,17 @@ def to_raichu(substrate: str) -> str | None:
     return RaichuRunner.map_substrate(substrate)
 
 
-def options_of(domain: ADomainFeature, headline: tuple[str, str] | None = None) -> list[SubstrateOption]:
-    return alt.domain_options(domain.predictor_calls, domain.alternative_substrates, headline, to_raichu, RAICHU_NRPS_UNKNOWN)
+ROOMY = 10**6  # a cap no test of the options' order and merging comes near: the cap pressure on the top-k has its own tests
+
+
+def calls_of(domain: ADomainFeature, headline: tuple[str, str] | None = None) -> alt.DomainCalls:
+    return alt.DomainCalls(domain.domain_id, domain.locus_tag, domain.predictor_calls, domain.alternative_substrates, headline)
+
+
+def options_of(domain: ADomainFeature, headline: tuple[str, str] | None = None, cap: int = ROOMY) -> list[SubstrateOption]:
+    """The options one domain offers (``[]`` when its predictors do not disagree); the cap defaults to one that never bites."""
+    chosen = alt.choose_options([calls_of(domain, headline)], cap, to_raichu, RAICHU_NRPS_UNKNOWN)
+    return chosen[0].options if chosen else []
 
 
 def disagreeing(*sizes: int) -> list[DisagreeingDomain]:
@@ -150,7 +167,10 @@ class FakeRaichu:
         modules, residues, names = [], [], []
         first_call = not self.calls
         for dom in domains:
-            called = to_raichu(dom.predicted_substrate or "") or RAICHU_NRPS_UNKNOWN
+            # the real rule (RaichuRunner.resolve_substrate): the top call, or for an unforced A domain whose top call RAIChU cannot
+            # draw the first call it can (T238); a region-resolved module keeps the region's substrate, as RAIChU does
+            called, provenance = RaichuRunner.resolve_substrate(dom, is_pks=dom.domain_type != "A", first_drawable=dom.domain_id not in forced)
+            resolved = dom.domain_id in self.region and dom.domain_id not in forced
             key = called if dom.domain_id in forced else self.region.get(dom.domain_id, called)
             if first_call:
                 self.headline[dom.domain_id] = key
@@ -160,7 +180,8 @@ class FakeRaichu:
                 names.append(key)
                 residues.append(RESIDUES[self.same.get(key, key)])
             if dom.domain_id not in self.drop_modules:
-                modules.append({"module_index": len(modules), "domain_id": dom.domain_id, "raichu_substrate": key, "predicted_substrate": dom.predicted_substrate})
+                module = {"module_index": len(modules), "domain_id": dom.domain_id, "raichu_substrate": key, "predicted_substrate": dom.predicted_substrate}
+                modules.append(module if resolved else {**module, **provenance, "raichu_substrate": key, "module_index": len(modules)})
         if self.tail:
             modules.append({"module_index": len(modules), "domain_id": None, "raichu_substrate": RAICHU_NRPS_UNKNOWN})
             residues.append(RESIDUES[RAICHU_NRPS_UNKNOWN])
@@ -269,6 +290,218 @@ class TestWhichDomainsDisagree:
     def test_options_are_a_record_of_the_input_never_a_set_iteration(self) -> None:
         domain = a_domain("N1", 1, [(AS, "Leu"), (NN, "Ile")], ("Val", "Gly"))
         assert options_of(domain) == options_of(domain.model_copy(deep=True))
+
+
+# ---------------------------------------------------------------------------------------------
+# the recorded top-k against the cap (T238, decision D19)
+# ---------------------------------------------------------------------------------------------
+
+
+def chosen(cap: int, *domains: ADomainFeature, headlines: dict[str, tuple[str, str]] | None = None) -> list[DisagreeingDomain]:
+    inputs = [calls_of(d, (headlines or {}).get(d.domain_id)) for d in domains]
+    return alt.choose_options(inputs, cap, to_raichu, RAICHU_NRPS_UNKNOWN)
+
+
+def product(found: list[DisagreeingDomain]) -> int:
+    out = 1
+    for entry in found:
+        out *= len(entry.options)
+    return out
+
+
+class TestTheRecordedTopKAgainstTheCap:
+    """The predictors' own calls first; each recorded top-k substrate one by one, only while the product still fits."""
+
+    def test_the_top_k_that_fits_is_added_in_the_order_recorded(self) -> None:
+        (only,) = chosen(8, a_domain("N1", 1, [(AS, "Leu"), (NN, "Ile")], ("Leu", "Val", "Gly", "Ser")))
+        assert [o.substrate for o in only.options] == ["Leu", "Ile", "Val", "Gly", "Ser"] and only.top_k_skipped == []
+
+    def test_a_domain_alone_stops_at_the_cap_and_names_what_it_skipped_in_the_order_recorded(self) -> None:
+        recorded = tuple(("Val", "Gly", "Ser", "Thr", "Cys", "Met", "His", "Lys", "Arg"))  # nine more than the two calls
+        (only,) = chosen(8, a_domain("N1", 1, [(AS, "Leu"), (NN, "Ile")], recorded))
+        assert [o.substrate for o in only.options] == ["Leu", "Ile", "Val", "Gly", "Ser", "Thr", "Cys", "Met"]  # exactly 8
+        assert only.top_k_skipped == ["His", "Lys", "Arg"]
+
+    def test_zero_one_and_two_disagreeing_domains(self) -> None:
+        agree = a_domain("N1", 1, [(AS, "Leu"), (NN, "Leu")], ("Val",))
+        one = a_domain("N2", 1, [(AS, "Ala"), (NN, "Gly")], ("Ser",))
+        two = a_domain("N3", 1, [(AS, "Cys"), (NN, "Met")])
+        assert chosen(8, agree) == []
+        assert [d.domain_id for d in chosen(8, agree, one)] == ["N2_A1"]  # the domain that agrees offers no top-k either
+        assert [d.domain_id for d in chosen(8, agree, one, two)] == ["N2_A1", "N3_A1"]
+
+    def test_the_candidates_are_taken_one_recorded_rank_at_a_time_across_the_domains(self) -> None:
+        """Rank-major, not domain-major: with cap 9, N1's first and N2's first are added (3 x 3 = 9) before N1's second (4 x 3)
+        is tried; a domain-major order would give N1 both and leave N2 with none (4 x 2 = 8, then 4 x 3 = 12)."""
+        first = a_domain("N1", 1, [(AS, "Leu"), (NN, "Ile")], ("Val", "Gly"))
+        second = a_domain("N2", 1, [(AS, "Ala"), (NN, "Ser")], ("Cys", "Met"))
+        one, two = chosen(9, first, second)
+        assert [o.substrate for o in one.options] == ["Leu", "Ile", "Val"] and one.top_k_skipped == ["Gly"]
+        assert [o.substrate for o in two.options] == ["Ala", "Ser", "Cys"] and two.top_k_skipped == ["Met"]
+        assert product([one, two]) == 9
+
+    def test_a_candidate_that_does_not_fit_is_skipped_and_the_next_is_tried_if_it_fits(self) -> None:
+        """N1 has 2 options and N2 has 4: adding to N1 makes 3 x 4 = 12 > 11 (skipped); adding to N2 makes 2 x 5 = 10 (fits)."""
+        small = a_domain("N1", 1, [(AS, "Leu"), (NN, "Ile")], ("Val",))
+        large = a_domain("N2", 1, [(AS, "Ala"), (NN, "Gly"), (MASPR, "Ser"), ("PARAS", "Thr")], ("Cys",))
+        one, two = chosen(11, small, large)
+        assert one.top_k_skipped == ["Val"] and [o.substrate for o in one.options] == ["Leu", "Ile"]
+        assert two.top_k_skipped == [] and [o.substrate for o in two.options] == ["Ala", "Gly", "Ser", "Thr", "Cys"]
+        assert product([one, two]) == 10
+
+    def test_once_a_domain_has_a_skipped_candidate_none_of_its_later_ones_is_added(self) -> None:
+        """The product only grows, so what did not fit cannot fit later: the skipped list is a suffix of the recorded list."""
+        small = a_domain("N1", 1, [(AS, "Leu"), (NN, "Ile")], ("Val", "Gly", "Ser"))
+        large = a_domain("N2", 1, [(AS, "Ala"), (NN, "Gly"), (MASPR, "Ser")], ("Cys", "Met"))
+        one, two = chosen(9, small, large)
+        for entry, recorded in ((one, ["Val", "Gly", "Ser"]), (two, ["Cys", "Met"])):
+            kept = [o.substrate for o in entry.options if o.substrate in recorded]
+            assert recorded == kept + entry.top_k_skipped  # a prefix was added, the rest skipped, in the order recorded
+
+    def test_the_predictors_own_calls_alone_above_the_cap_skip_every_candidate(self) -> None:
+        a = a_domain("N1", 1, [(AS, "Leu"), (NN, "Ile"), (MASPR, "Val")], ("Gly",))
+        b = a_domain("N2", 1, [(AS, "Ala"), (NN, "Gly"), (MASPR, "Ser")], ("Thr",))
+        one, two = chosen(8, a, b)
+        assert (len(one.options), len(two.options), one.top_k_skipped, two.top_k_skipped) == (3, 3, ["Gly"], ["Thr"])
+        plan = alt.plan_search([one, two], 8)
+        assert plan.combinations == 9 and plan.exceeded and plan.selected == ()
+
+    def test_a_recorded_substrate_that_is_an_option_already_is_folded_in_and_costs_nothing_even_at_the_cap(self) -> None:
+        domain = a_domain("N1", 1, [(AS, "Leu"), (NN, "Ile")], ("isoleucine", "Leucine", "Val"))
+        (only,) = chosen(2, domain)  # the calls alone already make 2 = the cap
+        assert [o.substrate for o in only.options] == ["Leu", "Ile"] and only.options[1].also_spelled == ["isoleucine"]
+        assert only.top_k_skipped == ["Val"]  # the only real candidate; 'Leucine' differs from 'Leu' by case: not listed twice
+
+    def test_substrates_raichu_cannot_name_are_one_candidate_and_one_slot(self) -> None:
+        domain = a_domain("N1", 1, [(AS, "Leu"), (NN, "Ile")], ("hydrophobic-aliphatic", "Val", "4clBza"))
+        (only,) = chosen(4, domain)
+        assert [o.raichu_substrate for o in only.options] == ["leucine", "isoleucine", RAICHU_NRPS_UNKNOWN, "valine"]
+        assert only.options[2].substrate == "hydrophobic-aliphatic" and only.options[2].also_spelled == ["4clBza"]
+        (tight,) = chosen(3, domain)  # one slot left: the unnameable pair takes it (recorded first), Val is skipped
+        assert [o.substrate for o in tight.options] == ["Leu", "Ile", "hydrophobic-aliphatic"] and tight.top_k_skipped == ["Val"]
+        (none,) = chosen(2, domain)
+        assert none.top_k_skipped == ["hydrophobic-aliphatic", "4clBza", "Val"]  # both spellings of a skipped candidate are named
+
+    def test_the_result_is_deterministic_whatever_the_order_of_the_calls(self) -> None:
+        first = a_domain("N1", 1, [(MASPR, "Val"), (AS, "Leu"), (NN, "Ile")], ("Gly", "Ser", "Thr"))
+        second = a_domain("N2", 1, [(AS, "Ala"), (NN, "Cys")], ("Met", "His"))
+        reference = chosen(8, first, second)
+        assert chosen(8, first, second) == reference
+        for order in itertools.permutations(first.predictor_calls):
+            assert chosen(8, first.model_copy(update={"predictor_calls": list(order)}), second) == reference
+        assert first == a_domain("N1", 1, [(MASPR, "Val"), (AS, "Leu"), (NN, "Ile")], ("Gly", "Ser", "Thr"))  # the input is not touched
+
+    def test_the_options_never_exceed_the_cap_unless_the_calls_alone_do(self) -> None:
+        """For every cap from 1 to 39: the product fits the cap, or the calls alone exceeded it and then nothing was added."""
+        specs = [("Leu", "Ile", ("Val", "Gly", "Ser")), ("Ala", "Cys", ("Met", "His")), ("Tyr", "Phe", ("Trp",)), ("Arg", "Lys", ())]
+        domains = [a_domain(f"N{i}", 1, [(AS, a), (NN, b)], rest) for i, (a, b, rest) in enumerate(specs, start=1)]
+        calls_alone = math.prod(len(options_of(d.model_copy(update={"alternative_substrates": []}))) for d in domains)
+        assert calls_alone == 16
+        for cap in range(1, 40):
+            found = chosen(cap, *domains)
+            if calls_alone > cap:
+                assert all(len(entry.options) == 2 for entry in found)  # nothing fits when the calls alone do not
+            else:
+                assert product(found) <= cap
+
+
+# ---------------------------------------------------------------------------------------------
+# the first drawable call (T238, decision D19)
+# ---------------------------------------------------------------------------------------------
+
+
+def call(tool: str, substrate: str, rank: int) -> PredictorCall:
+    return PredictorCall(tool=tool, substrate=substrate, rank=rank)
+
+
+class TestTheFirstDrawableCall:
+    def test_the_top_call_when_it_is_drawable(self) -> None:
+        chosen_call = alt.first_drawable_call([call(AS, "Leu", 1), call(NN, "Ile", 2)], to_raichu)
+        assert chosen_call is not None and (chosen_call.tool, chosen_call.substrate) == (AS, "Leu")
+
+    def test_the_second_call_when_the_top_one_cannot_be_drawn(self) -> None:
+        chosen_call = alt.first_drawable_call([call(AS, "4clBza", 1), call(NN, "Ala", 2)], to_raichu)
+        assert chosen_call is not None and (chosen_call.tool, chosen_call.substrate, chosen_call.rank) == (NN, "Ala", 2)
+
+    def test_the_first_of_several_drawable_calls_and_never_a_later_one(self) -> None:
+        calls = [call(MASPR, "Hyv-d", 1), call(AS, "hydrophobic-aliphatic", 2), call(NN, "Val", 3), call("other", "Ala", 4)]
+        chosen_call = alt.first_drawable_call(calls, to_raichu)
+        assert chosen_call is not None and (chosen_call.tool, chosen_call.substrate) == (NN, "Val")
+
+    def test_none_when_no_call_can_be_drawn(self) -> None:
+        assert alt.first_drawable_call([call(AS, "4clBza", 1), call(NN, "2clBza", 2)], to_raichu) is None
+        assert alt.first_drawable_call([], to_raichu) is None
+        assert alt.first_drawable_call([call(AS, "X", 1), call(NN, "Unknown", 2)], to_raichu) is None  # a placeholder is no call
+
+    def test_the_order_is_the_rank_not_the_order_of_the_list(self) -> None:
+        calls = [call(NN, "Ala", 2), call(AS, "4clBza", 1), call(MASPR, "Val", 3)]
+        chosen_call = alt.first_drawable_call(calls, to_raichu)
+        assert chosen_call is not None and chosen_call.substrate == "Ala"
+        assert alt.first_drawable_call(list(reversed(calls)), to_raichu) == chosen_call
+
+    def test_only_what_the_one_mapping_names_is_drawable(self) -> None:
+        """Not a list of this module's own: whatever ``RaichuRunner.map_substrate`` names is, and nothing else."""
+        names = {"Leu": "leucine", "Ala": "alanine", "Orn": "ornithine"}
+        assert alt.first_drawable_call([call(AS, "4clBza", 1), call(NN, "Orn", 2)], names.get) is not None
+        assert alt.first_drawable_call([call(AS, "4clBza", 1), call(NN, "Orn", 2)], {}.get) is None
+        assert RaichuRunner.map_substrate("Orn") == "ornithine" and RaichuRunner.map_substrate("dab") is None  # the Step 2 mapping
+
+
+class TestResolveSubstrateAppliesTheRule:
+    """``RaichuRunner.resolve_substrate``: the one place a module's substrate is chosen (no RAIChU import needed)."""
+
+    def test_a_drawable_top_call_is_used_as_before(self) -> None:
+        domain = a_domain("N1", 1, [(AS, "Leu"), (NN, "Ile")])
+        substrate, provenance = RaichuRunner.resolve_substrate(domain, is_pks=False)
+        assert substrate == "leucine" and provenance["substrate_source"] == "step2-domain-call"
+        assert provenance["substrate_tool"] == AS and "selection_method" not in provenance and "top_call" not in provenance
+
+    def test_an_undrawable_top_call_with_a_drawable_second_uses_the_second_and_says_why(self) -> None:
+        domain = a_domain("N1", 1, [(AS, "4clBza"), (NN, "Ala")]).model_copy(update={"confidence": 1.0})
+        substrate, provenance = RaichuRunner.resolve_substrate(domain, is_pks=False)
+        assert substrate == "alanine"
+        assert provenance["substrate_source"] == "step2-first-drawable-call" == provenance["substrate_source"]
+        assert (provenance["predicted_substrate"], provenance["raichu_substrate"]) == ("Ala", "alanine")
+        assert (provenance["substrate_tool"], provenance["selection_rank"]) == (NN, 2)
+        assert provenance["selection_method"] == "funsuite-heuristic:first-drawable-call"
+        assert provenance["top_call"] == {"substrate": "4clBza", "tool": AS, "method": None, "confidence": 1.0}
+        assert "4clBza" in provenance["selection_reason"] and AS in provenance["selection_reason"] and "Ala" in provenance["selection_reason"]
+        assert provenance["domain_id"] == domain.domain_id
+
+    def test_no_drawable_call_keeps_the_top_call_and_the_sentinel(self) -> None:
+        domain = a_domain("N1", 1, [(AS, "4clBza"), (NN, "2clBza")])
+        substrate, provenance = RaichuRunner.resolve_substrate(domain, is_pks=False)
+        assert substrate == RAICHU_NRPS_UNKNOWN and provenance["substrate_source"] == "unmapped-domain-call"
+        assert provenance["predicted_substrate"] == "4clBza" and "top_call" not in provenance
+
+    def test_one_predictor_alone_changes_nothing(self) -> None:
+        domain = a_domain("N1", 1, [(AS, "4clBza")], ("4clBza", "2clBza", "Ala"))  # a recorded top-k is no second call
+        substrate, provenance = RaichuRunner.resolve_substrate(domain, is_pks=False)
+        assert substrate == RAICHU_NRPS_UNKNOWN and provenance["substrate_source"] == "unmapped-domain-call"
+
+    def test_a_forced_call_is_exactly_the_call_asked_for(self) -> None:
+        domain = a_domain("N1", 1, [(AS, "4clBza"), (NN, "Ala")])
+        substrate, provenance = RaichuRunner.resolve_substrate(domain, is_pks=False, first_drawable=False)
+        assert substrate == RAICHU_NRPS_UNKNOWN and provenance["substrate_source"] == "unmapped-domain-call"
+
+    def test_a_pks_module_is_never_switched(self) -> None:
+        """Even with a second call the NRPS mapping could name (``Ala``: the rule must not be what keeps an AT domain alone)."""
+        domain = a_domain("N1", 1, [(AS, "pk"), (NN, "Ala")]).model_copy(update={"domain_type": "AT"})
+        substrate, provenance = RaichuRunner.resolve_substrate(domain, is_pks=True, is_starter=False)
+        assert substrate == RAICHU_PKS_WILDCARD and provenance["substrate_source"] == "unmapped-domain-call"
+
+    def test_a_domain_nobody_called_is_not_computed(self) -> None:
+        substrate, provenance = RaichuRunner.resolve_substrate(None, is_pks=False)
+        assert substrate == RAICHU_NRPS_UNKNOWN and provenance["substrate_source"] == "not_computed"
+
+    def test_the_rule_is_per_domain_and_reads_that_domains_calls_only(self) -> None:
+        one = a_domain("N1", 1, [(AS, "4clBza"), (NN, "Ala")])
+        other = a_domain("N2", 1, [(AS, "Trp"), (NN, "Ala")])
+        third = a_domain("N3", 1, [(AS, "hydrophobic-aliphatic"), (NN, "Val")])
+        assert [RaichuRunner.resolve_substrate(d, is_pks=False)[0] for d in (one, other, third)] == ["alanine", "tryptophan", "valine"]
+        assert [RaichuRunner.resolve_substrate(d, is_pks=False)[1]["substrate_source"] for d in (one, other, third)] == [
+            "step2-first-drawable-call", "step2-domain-call", "step2-first-drawable-call"
+        ]
 
 
 # ---------------------------------------------------------------------------------------------
@@ -410,16 +643,41 @@ class TestTheRecord:
         assert (search.combinations, search.cap, search.attempted, search.not_tried) == (9, 8, 0, 8)
         assert [len(d.options) for d in search.domains] == [3, 3]  # the options are still recorded: the reader sees what was not tried
 
-    def test_the_recorded_top_k_counts_toward_the_cap(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Two predictors and the top-k of two domains: (2 + 3 recorded) x 2 is 10 combinations, above the cap."""
+    def test_the_recorded_top_k_is_added_only_while_it_fits_the_cap(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """T238 (decision D19). Two predictors on each of two domains and four recorded top-k substrates on the first:
+        T234 counted (2 + 4) x 2 = 12 combinations and assembled none; now the calls come first (2 x 2 = 4) and each recorded
+        substrate is added one by one while the product fits: Val (3 x 2 = 6), Gly (4 x 2 = 8), then Ser (10) and Ala (10) do not."""
         domains = [
             a_domain("N1", 1, [(AS, "Leu"), (NN, "Ile")], ("Leu", "Val", "Gly", "Ser", "Ala")),
             a_domain("N2", 1, [(AS, "Ala"), (NN, "Gly")]),
         ]
         fake, _, record = run(monkeypatch, domains)
-        assert len(fake.calls) == 1
+        assert len(fake.calls) == 8  # the cap, the headline included: all of the 8 combinations are assembled
         search = record.alternatives_search
-        assert search is not None and search.combinatorial_cap_exceeded and search.combinations == 12
+        assert search is not None and not search.combinatorial_cap_exceeded
+        assert (search.combinations, search.attempted, search.not_tried) == (8, 7, 0)
+        first, second = search.domains
+        assert [o.substrate for o in first.options] == ["Leu", "Ile", "Val", "Gly"] and first.top_k_skipped == ["Ser", "Ala"]
+        assert [o.substrate for o in second.options] == ["Ala", "Gly"] and second.top_k_skipped == []
+        assert [o.predictors == [] for o in first.options] == [False, False, True, True]  # Val and Gly come from the top-k alone
+        assert len(record.structure_alternatives) == 7
+        # nothing was assembled with a substrate the rule skipped
+        assert all(s not in {"serine"} for call in fake.calls for s in call["substrates"])
+
+    def test_the_predictors_own_calls_alone_above_the_cap_stay_as_t234_had_them(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Three calls on each of two domains make 9 combinations before any top-k: no enumeration, the headline alone, every
+        recorded substrate skipped (nothing fits when the calls alone do not)."""
+        domains = [
+            a_domain("N1", 1, [(AS, "Leu"), (NN, "Ile"), (MASPR, "Val")], ("Gly",)),
+            a_domain("N2", 1, [(AS, "Ala"), (NN, "Gly"), (MASPR, "Ser")], ("Thr", "Tyr")),
+        ]
+        fake, _, record = run(monkeypatch, domains)
+        assert len(fake.calls) == 1 and record.structure_alternatives == []
+        search = record.alternatives_search
+        assert search is not None and search.combinatorial_cap_exceeded
+        assert (search.combinations, search.attempted, search.not_tried) == (9, 0, 8)
+        assert [len(d.options) for d in search.domains] == [3, 3]
+        assert [d.top_k_skipped for d in search.domains] == [["Gly"], ["Thr", "Tyr"]]
 
     def test_the_cap_is_read_from_tool_defaults(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setitem(TOOL_DEFAULTS["structure_routing"], "assembly_cap", 2)
@@ -562,6 +820,184 @@ class TestTheRecord:
         written = json.loads((tmp_path / "out" / "step2_predictions.json").read_text(encoding="utf-8"))
         assert len(written["predictions"][0]["structure_alternatives"]) == 3
         assert Step2StructureReport.model_validate(written) == report
+
+
+class TestTheHeadlineUsesTheFirstDrawableCall:
+    """T238, decision D19: where the top call of an A domain is one RAIChU cannot draw, the headline uses the first call it can."""
+
+    @staticmethod
+    def unmappable_top() -> list[ADomainFeature]:
+        """N1: antiSMASH ``4clBza`` (RAIChU has no substrate for it) against Stachelhaus-NN ``Ala``; N2: both say ``Ile``."""
+        return [a_domain("N1", 1, [(AS, "4clBza"), (NN, "Ala")], ("4clBza", "2clBza")), a_domain("N2", 1, [(AS, "Ile"), (NN, "Ile")])]
+
+    def test_a_drawable_top_call_leaves_everything_as_it_was(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        domains = [a_domain("N1", 1, [(AS, "Leu"), (NN, "Ile")]), a_domain("N2", 1, [(AS, "Ala"), (NN, "Ala")])]
+        _, _, record = run(monkeypatch, domains)
+        assert record.predicted_structure_smiles == peptide("leucine", "alanine") and record.predicted_monomer_sequence == ["Leu", "Ala"]
+        assert "first_drawable_calls" not in record.metadata
+        assert all(m["substrate_source"] != "step2-first-drawable-call" for m in record.raichu_details["modules"])
+
+    def test_an_undrawable_top_call_with_a_drawable_second_makes_a_whole_headline_and_a_ranked_fragment(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        fake, _, record = run(monkeypatch, self.unmappable_top())
+        assert record.predicted_structure_smiles == peptide("alanine", "isoleucine")  # the Ala reading, not the wildcard one
+        assert record.structure_completeness is not None and record.structure_completeness.status == "complete"
+        assert record.structure_completeness.unassigned_modules == []
+        assert record.predicted_monomer_sequence == ["Ala", "Ile"]  # what RAIChU drew, not 4clBza
+        (fragment,) = record.structure_alternatives
+        assert fragment.rank == 2 and fragment.smiles == peptide(RAICHU_NRPS_UNKNOWN, "isoleucine")  # the top-call combination
+        assert fragment.structure_completeness is not None and fragment.structure_completeness.status == "partial"
+        assert [(c.substrate, c.raichu_substrate, [p.tool for p in c.predictors]) for c in fragment.choices] == [
+            ("4clBza", RAICHU_NRPS_UNKNOWN, [AS])
+        ]
+        search = record.alternatives_search
+        assert search is not None and [(o.substrate, o.raichu_substrate) for o in search.domains[0].options] == [
+            ("Ala", "alanine"),
+            ("4clBza", RAICHU_NRPS_UNKNOWN),
+        ]
+        assert search.domains[0].options[1].also_spelled == ["2clBza"] and (search.combinations, search.attempted) == (2, 1)
+        assert [c["substrates"] for c in fake.calls] == [["alanine", "isoleucine"], [RAICHU_NRPS_UNKNOWN, "isoleucine"]]
+        assert [c["forced"] for c in fake.calls] == [[], ["N1_A1"]]  # the top call is asked for explicitly, the first drawable is not
+
+    def test_the_choice_is_recorded_in_the_module_and_in_the_record(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        _, _, record = run(monkeypatch, self.unmappable_top())
+        module = record.raichu_details["modules"][0]
+        assert module["substrate_source"] == "step2-first-drawable-call"
+        assert module["selection_method"] == "funsuite-heuristic:first-drawable-call"
+        assert (module["predicted_substrate"], module["raichu_substrate"], module["substrate_tool"]) == ("Ala", "alanine", NN)
+        assert module["top_call"]["substrate"] == "4clBza" and module["top_call"]["tool"] == AS and module["selection_rank"] == 2
+        assert "4clBza" in module["selection_reason"] and "stays an alternative" in module["selection_reason"]
+        assert record.raichu_details["modules"][1]["substrate_source"] == "step2-domain-call"  # the other module took its top call
+        (note,) = record.metadata["first_drawable_calls"]
+        assert (note["domain_id"], note["locus_tag"], note["method"]) == ("N1_A1", "N1", "funsuite-heuristic:first-drawable-call")
+        assert note["top_call"] == module["top_call"]
+        assert (note["used_call"]["substrate"], note["used_call"]["tool"], note["used_call"]["rank"]) == ("Ala", NN, 2)
+        assert note["reason"] == module["selection_reason"]
+
+    def test_the_domain_record_keeps_what_the_predictors_called(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        domains = self.unmappable_top()
+        _, _, record = run(monkeypatch, domains)
+        assert [d.model_dump() for d in record.a_domains] == [d.model_dump() for d in domains]
+        first = record.a_domains[0]
+        assert (first.predicted_substrate, first.tool, first.method) == ("4clBza", AS, None)
+        assert [(c.tool, c.substrate, c.rank) for c in first.predictor_calls] == [(AS, "4clBza", 1), (NN, "Ala", 2)]
+
+    def test_no_drawable_call_keeps_the_top_call_and_the_wildcard(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        domains = [a_domain("N1", 1, [(AS, "4clBza"), (NN, "2clBza")]), a_domain("N2", 1, [(AS, "Ile"), (NN, "Ile")])]
+        _, _, record = run(monkeypatch, domains)
+        assert record.predicted_structure_smiles == peptide(RAICHU_NRPS_UNKNOWN, "isoleucine")
+        assert record.structure_completeness is not None and record.structure_completeness.status == "partial"
+        assert record.predicted_monomer_sequence == ["4clBza", "Ile"] and "first_drawable_calls" not in record.metadata
+        assert record.raichu_details["modules"][0]["substrate_source"] == "unmapped-domain-call"
+        assert record.structure_alternatives == []  # 4clBza and 2clBza are one thing to RAIChU: nothing to vary
+
+    def test_one_predictor_alone_is_not_replaced_by_its_own_recorded_top_k(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        domains = [a_domain("N1", 1, [(AS, "4clBza")], ("4clBza", "Ala")), a_domain("N2", 1, [(AS, "Ile")])]
+        _, _, record = run(monkeypatch, domains)
+        assert record.predicted_structure_smiles == peptide(RAICHU_NRPS_UNKNOWN, "isoleucine")
+        assert "first_drawable_calls" not in record.metadata and record.structure_alternatives == []
+
+    def test_each_domain_is_decided_alone(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        domains = [
+            a_domain("N1", 1, [(AS, "4clBza"), (NN, "Ala")]),  # switched
+            a_domain("N1", 2, [(AS, "Trp"), (NN, "Ala")]),  # a drawable top call: kept although the second call differs
+            a_domain("N2", 1, [(AS, "hydrophobic-aliphatic"), (NN, "Val")]),  # switched
+        ]
+        fake, _, record = run(monkeypatch, domains)
+        assert record.predicted_structure_smiles == peptide("alanine", "tryptophan", "valine")
+        assert [n["domain_id"] for n in record.metadata["first_drawable_calls"]] == ["N1_A1", "N2_A1"]  # not N1_A2
+        assert [m["substrate_source"] for m in record.raichu_details["modules"]] == [
+            "step2-first-drawable-call", "step2-domain-call", "step2-first-drawable-call"
+        ]
+        assert record.predicted_monomer_sequence == ["Ala", "Trp", "Val"]
+        # all three still disagree, so all three are searched: 2 x 2 x 2 = 8 combinations, the cap
+        assert record.alternatives_search is not None and record.alternatives_search.combinations == 8 and len(fake.calls) == 8
+
+    def test_an_alternative_that_changes_another_domain_keeps_the_first_drawable_call_of_this_one(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        domains = [a_domain("N1", 1, [(AS, "4clBza"), (NN, "Ala")]), a_domain("N2", 1, [(AS, "Leu"), (NN, "Ile")])]
+        fake, _, record = run(monkeypatch, domains)
+        assert [c["substrates"] for c in fake.calls] == [
+            ["alanine", "leucine"],  # the headline
+            ["alanine", "isoleucine"],  # rank 2: only N2 changed, N1 is still the first drawable call
+            [RAICHU_NRPS_UNKNOWN, "leucine"],  # rank 3: only N1 changed, to the top call
+            [RAICHU_NRPS_UNKNOWN, "isoleucine"],
+        ]
+        assert [c["forced"] for c in fake.calls] == [[], ["N2_A1"], ["N1_A1"], ["N1_A1", "N2_A1"]]
+        assert [[c.option for c in a.choices] for a in record.structure_alternatives] == [[0, 1], [1, 0], [1, 1]]
+
+    def test_the_first_call_is_the_external_maspr_call_and_a_drawable_one_is_kept(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        domains = [a_domain("N1", 1, [(MASPR, "Trp"), (AS, "4clBza"), (NN, "Ala")], ("Phe", "Pro")), a_domain("N2", 1, [(AS, "Ile"), (NN, "Ile")])]
+        _, _, record = run(monkeypatch, domains)
+        assert record.predicted_structure_smiles == peptide("tryptophan", "isoleucine") and "first_drawable_calls" not in record.metadata
+
+    def test_an_undrawable_maspr_call_gives_way_to_the_next_call_in_order_not_to_its_own_runner_up(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """MASPR's recorded top-k (Phe, Pro) are not calls: the first drawable *call* is antiSMASH's Val (rank 2), not Ala (rank 3)."""
+        domains = [a_domain("N1", 1, [(MASPR, "Hyv-d"), (AS, "Val"), (NN, "Ala")], ("Phe", "Pro")), a_domain("N2", 1, [(AS, "Ile"), (NN, "Ile")])]
+        _, _, record = run(monkeypatch, domains)
+        assert record.predicted_structure_smiles == peptide("valine", "isoleucine")
+        (note,) = record.metadata["first_drawable_calls"]
+        assert (note["top_call"]["substrate"], note["top_call"]["tool"]) == ("Hyv-d", MASPR)
+        assert (note["used_call"]["substrate"], note["used_call"]["tool"], note["used_call"]["rank"]) == ("Val", AS, 2)
+        options = record.alternatives_search.domains[0].options  # type: ignore[union-attr]
+        assert [o.substrate for o in options] == ["Val", "Hyv-d", "Ala", "Phe", "Pro"]  # the runner-ups are alternatives, after the calls
+
+    def test_a_module_raichu_resolved_from_the_region_file_is_drawable_by_its_own_mapping_and_is_left_alone(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """antiSMASH's ``dab`` has no name in Step 2's mapping but RAIChU's own region parser draws it: no override."""
+        domains = [a_domain("N1", 1, [(AS, "dab"), (NN, "Ala")]), a_domain("N2", 1, [(AS, "Ile"), (NN, "Ile")])]
+        _, _, record = run(monkeypatch, domains, region={"N1_A1": "serine"})  # stands for the substrate RAIChU parsed for `dab`
+        assert record.predicted_structure_smiles == peptide("serine", "isoleucine")
+        assert "first_drawable_calls" not in record.metadata
+        assert record.raichu_details["modules"][0].get("substrate_source") != "step2-first-drawable-call"
+
+    def test_without_raichu_nothing_is_drawn_so_the_monomers_are_the_top_calls(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        domains = self.unmappable_top()
+        with_evidence(monkeypatch, nrps_line("N1", "N2"))
+        monkeypatch.setattr(Step2StructurePredictor, "_specificity_domains", lambda self, *a, **k: list(domains))
+        fake = FakeRaichu(monkeypatch)
+        record = Step2StructurePredictor().predict_bgc(bgc_with_genes("N1", "N2"), skip_bgc_map=True, skip_raichu=True)
+        assert fake.calls == [] and record.predicted_structure_smiles is None
+        assert record.predicted_monomer_sequence == ["4clBza", "Ile"] and "first_drawable_calls" not in record.metadata
+
+    def test_the_record_is_deterministic_and_the_report_counts_the_override(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+        domains = self.unmappable_top()
+        _, _, first = run(monkeypatch, domains)
+        _, _, second = run(monkeypatch, domains)
+        assert first.model_dump_json() == second.model_dump_json()
+        with_evidence(monkeypatch, nrps_line("N1", "N2"))
+        monkeypatch.setattr(Step2StructurePredictor, "_specificity_domains", lambda self, *a, **k: list(domains))
+        FakeRaichu(monkeypatch)
+        source = tmp_path / "fungi_bgc_consolidated.json"
+        from funsuite_bgc_np.consolidation.models import ConsolidatedSampleReport
+
+        source.write_text(
+            ConsolidatedSampleReport(sample_id="s", created_at="now", bgcs=[bgc_with_genes("N1", "N2")]).model_dump_json(), encoding="utf-8"
+        )
+        report = Step2StructurePredictor().process_sample(source, output_path=tmp_path / "out" / "step2_predictions.json", skip_bgc_map=True)
+        assert report.metadata["raichu_first_drawable_calls"] == 1 and report.metadata["raichu_alternatives_attempted"] == 1
+        written = json.loads((tmp_path / "out" / "step2_predictions.json").read_text(encoding="utf-8"))
+        assert Step2StructureReport.model_validate(written) == report
+
+    def test_the_headline_is_queued_for_bgc_map_whole_and_the_fragment_is_not(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+        """The reason the user wants the rule: the whole reading is the one BGC-MAP can score; the fragment alternative never is."""
+        domains = self.unmappable_top()
+        region = tmp_path / "region001.gbk"
+        region.write_text("LOCUS x\n", encoding="utf-8")
+        monkeypatch.setattr(Step2StructurePredictor, "_find_bgc_genbank", staticmethod(lambda *a, **k: region))
+        with_evidence(monkeypatch, nrps_line("N1", "N2"))
+        monkeypatch.setattr(Step2StructurePredictor, "_specificity_domains", lambda self, *a, **k: list(domains))
+        FakeRaichu(monkeypatch)
+        predictor = Step2StructurePredictor()
+        record = predictor.predict_bgc(bgc_with_genes("N1", "N2"), defer_bgc_map=True)
+        assert [smiles for _r, _id, smiles, _gbk in predictor._pending_map] == [peptide("alanine", "isoleucine")]
+        assert record.structure_completeness is not None and record.structure_completeness.status == "complete"
+        assert "bgc_map" not in record.metadata.get("withheld", {})
 
 
 class TestNoOtherRouteAndNoSkippedEngineSearches:
@@ -756,31 +1192,56 @@ class TestRealRaichu:
 
     ANTISMASH = FIXTURES / "NC_007199.1" / "antismash"
 
-    def test_a_forced_call_wins_over_the_region_file_and_the_headline_is_unchanged(self) -> None:
+    def test_a_forced_call_wins_over_the_region_file_and_the_headline_uses_the_first_drawable_call(self) -> None:
         runner, bgc, domains = RaichuRunner(), demo_bgc_008(), demo_bgc_008_domains()
         headline = runner.predict_structure(bgc, domains, antismash_dir=self.ANTISMASH)
         again = runner.predict_structure(bgc, domains, antismash_dir=self.ANTISMASH, forced_domains=())
         assert headline["smiles"] == again["smiles"] and headline["details"]["modules"] == again["details"]["modules"]
-        assert "[*]" in headline["smiles"]  # antiSMASH's 4clBza is drawn as RAIChU's wildcard atom
+        # T238: antiSMASH's 4clBza is a substrate RAIChU cannot draw, so the headline uses Stachelhaus-NN's Ala for that module
+        assert headline["smiles"] and "[*]" not in headline["smiles"]
+        first = next(m for m in headline["details"]["modules"] if m["domain_id"] == domains[1].domain_id)
+        assert (first["substrate_source"], first["raichu_substrate"], first["substrate_tool"]) == ("step2-first-drawable-call", "alanine", NN)
+        assert first["top_call"]["substrate"] == "4clBza" and first["selection_method"] == "funsuite-heuristic:first-drawable-call"
+        assert headline["details"]["substrates_called"] == 4  # a drawn first-drawable call is a called substrate
         # forcing a domain that is already resolved and unchanged, or one that was never in the region, leaves the structure alone
         same = runner.predict_structure(bgc, domains, antismash_dir=self.ANTISMASH, forced_domains=[domains[0].domain_id])
         assert same["smiles"] == headline["smiles"]
 
+        # forcing the top call itself asks for exactly that call: the sentinel and a wildcard atom, the old headline
         target = domains[1]
-        chosen = [d.model_copy(update={"predicted_substrate": "Ala", "tool": NN}) if d is target else d for d in domains]
-        alternative = runner.predict_structure(bgc, chosen, antismash_dir=self.ANTISMASH, forced_domains=[target.domain_id])
-        module = next(m for m in alternative["details"]["modules"] if m["domain_id"] == target.domain_id)
-        assert module["raichu_substrate"] == "alanine" and module["substrate_tool"] == NN
-        assert alternative["smiles"] and "[*]" not in alternative["smiles"] and alternative["smiles"] != headline["smiles"]
+        asked = runner.predict_structure(bgc, domains, antismash_dir=self.ANTISMASH, forced_domains=[target.domain_id])
+        module = next(m for m in asked["details"]["modules"] if m["domain_id"] == target.domain_id)
+        assert module["raichu_substrate"] == RAICHU_NRPS_UNKNOWN and module["substrate_source"] == "unmapped-domain-call"
+        assert asked["smiles"] and "[*]" in asked["smiles"] and asked["smiles"] != headline["smiles"]
 
-        # a forced call RAIChU has no substrate for overrides the region's value with the sentinel
+        # a forced call RAIChU can draw overrides the region's value
         resolved = domains[2]
+        other = [d.model_copy(update={"predicted_substrate": "Phe", "tool": MASPR}) if d is resolved else d for d in domains]
+        drawn = runner.predict_structure(bgc, other, antismash_dir=self.ANTISMASH, forced_domains=[resolved.domain_id])
+        module = next(m for m in drawn["details"]["modules"] if m["domain_id"] == resolved.domain_id)
+        assert module["raichu_substrate"] == "phenylalanine" and module["substrate_tool"] == MASPR
+
+        # and a forced call RAIChU has no substrate for overrides it with the sentinel
         unmappable = [d.model_copy(update={"predicted_substrate": "4clBza"}) if d is resolved else d for d in domains]
         drawn = runner.predict_structure(bgc, unmappable, antismash_dir=self.ANTISMASH, forced_domains=[resolved.domain_id])
         module = next(m for m in drawn["details"]["modules"] if m["domain_id"] == resolved.domain_id)
         assert module["raichu_substrate"] == RAICHU_NRPS_UNKNOWN and "[*]" in drawn["smiles"]
 
-    def test_the_orchestrator_records_the_whole_alternative_beside_the_fragment(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_the_synthetic_path_applies_the_rule_too_and_a_forced_domain_is_exempt(self) -> None:
+        """No region file (or one RAIChU cannot parse): the modules come from the harvested domains alone."""
+        runner, bgc, domains = RaichuRunner(), demo_bgc_008(), demo_bgc_008_domains()
+        build = runner.build_synthetic_cluster(bgc, domains)
+        assert build is not None
+        sources = {m["domain_id"]: m for m in build.module_sources}
+        assert sources[domains[1].domain_id]["substrate_source"] == "step2-first-drawable-call"
+        assert sources[domains[1].domain_id]["raichu_substrate"] == "alanine"
+        assert sources[domains[0].domain_id]["substrate_source"] == "step2-domain-call"
+        forced = runner.build_synthetic_cluster(bgc, domains, forced=[domains[1].domain_id])
+        assert forced is not None
+        asked = {m["domain_id"]: m for m in forced.module_sources}[domains[1].domain_id]
+        assert asked["substrate_source"] == "unmapped-domain-call" and asked["raichu_substrate"] == RAICHU_NRPS_UNKNOWN
+
+    def test_the_orchestrator_records_the_whole_headline_beside_the_fragment_alternative(self, monkeypatch: pytest.MonkeyPatch) -> None:
         domains = demo_bgc_008_domains()
         monkeypatch.setattr(Step2StructurePredictor, "_specificity_domains", lambda self, *a, **k: list(domains))
         sources = RoutingEvidenceSources(antismash_dir=self.ANTISMASH, funbgcex_dir=FIXTURES / "NC_007199.1" / "funbgcex")
@@ -788,14 +1249,18 @@ class TestRealRaichu:
             demo_bgc_008(), antismash_dir=self.ANTISMASH, routing_sources=sources, skip_bgc_map=True
         )
         assert record.structure_route == "A_ASSEMBLE"
-        assert record.structure_completeness is not None and record.structure_completeness.status == "partial"
-        (whole,) = record.structure_alternatives
-        assert whole.rank == 2 and whole.error is None and whole.smiles and "[*]" not in whole.smiles
-        assert whole.structure_completeness is not None and whole.structure_completeness.status == "complete"
-        assert [(c.domain_id.rsplit("_", 1)[-1], c.substrate, c.raichu_substrate, [p.tool for p in c.predictors]) for c in whole.choices] == [
-            ("AMP-binding.1", "Ala", "alanine", [NN])
+        assert record.structure_completeness is not None and record.structure_completeness.status == "complete"
+        assert record.predicted_structure_smiles and "[*]" not in record.predicted_structure_smiles
+        assert record.predicted_monomer_sequence == ["Ala", "Ala", "Trp", "Ala"]  # what RAIChU drew: not "4clBza"
+        assert record.a_domains[1].predicted_substrate == "4clBza"  # the predictors' call is untouched
+        (note,) = record.metadata["first_drawable_calls"]
+        assert note["domain_id"] == domains[1].domain_id and note["used_call"]["substrate"] == "Ala"
+        (fragment,) = record.structure_alternatives
+        assert fragment.rank == 2 and fragment.error is None and fragment.smiles and "[*]" in fragment.smiles
+        assert fragment.structure_completeness is not None and fragment.structure_completeness.status == "partial"
+        assert [(c.domain_id.rsplit("_", 1)[-1], c.substrate, c.raichu_substrate, [p.tool for p in c.predictors]) for c in fragment.choices] == [
+            ("AMP-binding.1", "4clBza", RAICHU_NRPS_UNKNOWN, [AS])
         ]
         search = record.alternatives_search
         assert search is not None and (search.combinations, search.attempted, search.not_tried) == (2, 1, 0)
-        assert [(o.substrate, o.raichu_substrate) for o in search.domains[0].options] == [("4clBza", RAICHU_NRPS_UNKNOWN), ("Ala", "alanine")]
-        assert record.predicted_structure_smiles is not None and "[*]" in record.predicted_structure_smiles  # the headline stands
+        assert [(o.substrate, o.raichu_substrate) for o in search.domains[0].options] == [("Ala", "alanine"), ("4clBza", RAICHU_NRPS_UNKNOWN)]
