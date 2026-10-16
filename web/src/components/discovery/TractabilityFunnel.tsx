@@ -4,6 +4,28 @@ import { BioactivityNotComputed, BIOACTIVITY_NOT_COMPUTED_REASON } from '../bioa
 import { ConsolidatedBGC } from '../../types/bgc';
 import { bioactivityScores, isHighBioactivity } from '../../utils/bioactivityScores';
 import { countPartialStructures } from '../../utils/structureCompleteness';
+import {
+  ROUTE_MEANINGS,
+  asRoute,
+  routeFilterId,
+  routeGroups,
+  type RouteGroupId,
+} from '../../utils/structureRoute';
+import { RouteNotRecordedNote } from '../common/StructureRoute';
+
+// The colour of a route's count (a hint; the word is always written). Each pair holds 4.5:1 on the chip (slate-50 / dark-950).
+const GROUP_COUNT_TEXT: Readonly<Record<RouteGroupId, string>> = {
+  A_ASSEMBLE: 'text-emerald-700 dark:text-emerald-400',
+  A_PARTIAL: 'text-teal-700 dark:text-teal-400',
+  B_HOMOLOGY: 'text-indigo-700 dark:text-indigo-400',
+  B_CLASS: 'text-purple-700 dark:text-purple-400',
+  REVIEW: 'text-amber-700 dark:text-amber-400',
+  SKIP: 'text-slate-700 dark:text-slate-300',
+  LEGACY_TIER_A: 'text-slate-700 dark:text-slate-300',
+  LEGACY_BYPASSED: 'text-slate-700 dark:text-slate-300',
+  NOT_RECORDED: 'text-slate-700 dark:text-slate-300',
+  NO_STEP2_RECORD: 'text-slate-700 dark:text-slate-300',
+};
 
 interface TractabilityFunnelProps {
   bgcs: ConsolidatedBGC[];
@@ -17,9 +39,9 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
   onSelectStage,
 }) => {
   const total = bgcs.length;
-  const tierACount = bgcs.filter(
-    (b) => b.structure_prediction?.tractability_tier === 'Tier A'
-  ).length;
+  // T231: the clusters by the route Step 2 gave them (counted from their records), or by the old word of a report written before
+  // the routing; the funnel below narrows to the clusters that hold a structure.
+  const routes = routeGroups(bgcs);
   const smilesCount = bgcs.filter(
     (b) => b.structure_prediction?.predicted_structure_smiles
   ).length;
@@ -38,6 +60,7 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
   const stages = [
     {
       id: 'all',
+      step: 1,
       name: 'Consolidated BGCs',
       count: total,
       desc: 'Step 1 mining consensus',
@@ -47,17 +70,8 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
       border: 'border-blue-200 dark:border-blue-800',
     },
     {
-      id: 'tier_a',
-      name: 'Tier A Tractable',
-      count: tierACount,
-      desc: 'Collinear NRPS, NRPS-like & RiPP precursors',
-      color: 'from-cyan-500 to-teal-500',
-      textColor: 'text-teal-700 dark:text-teal-400',
-      bgLight: 'bg-teal-50 dark:bg-teal-950/40',
-      border: 'border-teal-200 dark:border-teal-800',
-    },
-    {
       id: 'smiles',
+      step: 2,
       name: 'Synthesized Structures',
       count: smilesCount,
       desc: 'RAIChU 2D chemical scaffolds',
@@ -69,6 +83,7 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
     },
     {
       id: 'druglike',
+      step: 4,
       name: 'Drug-Like Scaffolds',
       count: drugLikeCount,
       desc: 'QED ≥ 0.50 & Lipinski compliant',
@@ -80,6 +95,7 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
     },
     {
       id: 'bioactive',
+      step: 4,
       name: 'High Bioactivity Hits',
       count: bioactiveCount,
       desc: 'Propensity score ≥ 0.60',
@@ -97,7 +113,7 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
         <div className="flex items-center gap-2">
           <Zap className="w-4 h-4 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
           <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-            Translational Tractability &amp; Discovery Funnel
+            Structure Routes &amp; Discovery Funnel
           </h4>
         </div>
         {activeStage && (
@@ -111,7 +127,7 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
         )}
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-5 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
         {stages.map((st, idx) => {
           // T162: the selected stage's cue is its ring (cyan-700 / dark cyan-500). That is also the focus ring's colour, so the
           // selected branch moves the focus ring out behind a 2 px gap: a focused selected stage still differs from a resting one.
@@ -126,7 +142,7 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
               >
                 <div>
                   <div className="text-caption text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wider mb-1">
-                    Step {idx + 1}
+                    Step {st.step}
                   </div>
                   <div className="text-sm font-bold text-slate-900 dark:text-slate-100">{st.name}</div>
                   <div className="text-caption text-slate-600 dark:text-slate-400 mt-0.5 line-clamp-1">
@@ -161,7 +177,7 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
             >
               <div>
                 <div className="flex items-center justify-between text-caption text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wider mb-1">
-                  <span>Step {idx + 1}</span>
+                  <span>Step {st.step}</span>
                   <span className="font-mono">{pctOfTotal}%</span>
                 </div>
                 <div className="text-sm font-bold text-slate-900 dark:text-slate-100">
@@ -189,6 +205,59 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
           );
         })}
       </div>
+
+      {/* T231: the structure route of every cluster, in the interface's plain words. The funnel above narrows; the routes
+          PARTITION the clusters, so they are a row of their own (their counts add up to the total). Each is a filter of the
+          gallery below, like the stages. A report written before the routing shows its old two words and says so once. */}
+      <section aria-labelledby="route-strip-heading" className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-800" data-testid="route-strip">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <h5 id="route-strip-heading" className="text-xs font-bold text-slate-900 dark:text-slate-100">
+            Step 2 &middot; Structure route of each cluster
+          </h5>
+          <span className="text-caption font-semibold text-slate-600 dark:text-slate-400">
+            {total} {total === 1 ? 'cluster' : 'clusters'}
+          </span>
+        </div>
+
+        {routes.groups.length === 1 && routes.groups[0].id === 'NO_STEP2_RECORD' ? (
+          <p className="mt-2 text-xs text-slate-700 dark:text-slate-300 leading-relaxed" data-testid="route-strip-empty">
+            No cluster of this dataset has a Step 2 record, so none has a structure route. Run Step 2 to route them.
+          </p>
+        ) : (
+          <div className="mt-2 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+            {routes.groups.map((group) => {
+              const stageId = routeFilterId(group.id);
+              const isSelected = activeStage === stageId;
+              const route = asRoute(group.id);
+              const pct = total > 0 ? ((group.count / total) * 100).toFixed(0) : '0';
+              return (
+                <button
+                  type="button"
+                  key={group.id}
+                  aria-pressed={isSelected}
+                  aria-label={`Filter by ${group.word}: ${group.count} ${group.count === 1 ? 'cluster' : 'clusters'} (${pct}%)`}
+                  title={route ? ROUTE_MEANINGS[route] : undefined}
+                  onClick={() => onSelectStage(isSelected ? null : stageId)}
+                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-1 min-w-0 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none ${
+                    isSelected
+                      ? 'bg-cyan-50 dark:bg-cyan-950/40 border-cyan-700 dark:border-cyan-500 ring-2 ring-cyan-700 dark:ring-cyan-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 shadow-md'
+                      : 'bg-slate-50/70 dark:bg-dark-950/60 border-slate-200/70 dark:border-slate-800/70 hover:border-slate-300 dark:hover:border-slate-700'
+                  }`}
+                >
+                  <span className="text-xs font-bold text-slate-900 dark:text-slate-100 break-words">{group.word}</span>
+                  <span className="flex items-baseline justify-between gap-2">
+                    <span className={`text-xl font-black font-mono ${GROUP_COUNT_TEXT[group.id]}`}>{group.count}</span>
+                    <span className="text-caption font-semibold font-mono text-slate-600 dark:text-slate-400">{pct}%</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+        <div className="mt-2">
+          <RouteNotRecordedNote unrouted={routes.unrouted} />
+        </div>
+      </section>
     </div>
   );
 };

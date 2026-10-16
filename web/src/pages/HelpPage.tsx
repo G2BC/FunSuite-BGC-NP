@@ -12,6 +12,8 @@ import {
   ChevronDown,
   ChevronUp,
 } from 'lucide-react';
+import { ROUTE_TONES } from '../components/common/StructureRoute';
+import { ROUTE_MEANINGS, ROUTE_WORDS, STRUCTURE_ROUTES } from '../utils/structureRoute';
 
 export const HelpPage: React.FC = () => {
   const [openSection, setOpenSection] = useState<string>('sec1');
@@ -143,7 +145,7 @@ export const HelpPage: React.FC = () => {
           </p>
           <ul className="list-disc pl-5 space-y-1.5 text-slate-600 dark:text-slate-400">
             <li>
-              <strong className="text-slate-900 dark:text-slate-200">Tier A Structure Prediction:</strong> A collinear NRPS (route A_ASSEMBLE) goes through antiSMASH specificities, the Stachelhaus-NN code matcher (a FunSuite heuristic), the upstream MASPR server (maspr engine) and RAIChU to produce a 2D SMILES and a publication SVG diagram. NRPS-like enzymes and fungal RiPP precursors are Tier A by the alias but partial: building blocks and core-peptide candidates only, no SMILES. Polyketide synthases, terpene synthases and the other routes get no structure.
+              <strong className="text-slate-900 dark:text-slate-200">Structure Routes:</strong> Step 2 reads the core enzymes of each cluster and gives the cluster one of six routes: Assembled, Partial, Homology analog, Class only, Needs review or Skipped (the glossary below says what each means). Only a collinear NRPS is Assembled: it goes through antiSMASH specificities, the Stachelhaus-NN code matcher (a FunSuite heuristic), the upstream MASPR server (maspr engine) and RAIChU to produce a 2D SMILES and a publication SVG diagram. NRPS-like enzymes and fungal RiPP precursors are Partial: building blocks and core-peptide candidates only, no SMILES. Polyketide synthases, terpene synthases and the other routes get no structure. The Explorer&apos;s Structure route column, the Discovery funnel&apos;s route row and the Step 2 tab of each cluster show the route; a report written before the routing shows the two-way word it stored and says its route is not recorded.
             </li>
             <li>
               <strong className="text-slate-900 dark:text-slate-200">BGC-MAP Matching:</strong> Evaluates the cross-modal attention probability <code className="text-emerald-700 dark:text-emerald-400 font-mono font-semibold">P(SMILES | BGC)</code> between candidate structures and BGC protein sequences. A structure with a wildcard atom (an unassigned module) is shown as a partial fragment and is not scored, classified or sent to any service.
@@ -203,22 +205,18 @@ export const HelpPage: React.FC = () => {
       description: 'A tyrosine-recombinase (YR) gene that starfish annotate finds and confirms with its YR profiles, the kind of gene that leads a Starship. Its captain family is the best YRsuperfams.p1-512.hmm profile hit. It stays a candidate because one genome gives no element around it.',
     },
     {
-      term: 'Tractability Tier A',
-      badge: 'Collinear / Precursor',
-      badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-800',
-      description: 'Derived from the structure route: a collinear NRPS, whose domain order dictates the chemical scaffold so that a SMILES can be assembled (assembled), and the partial routes, NRPS-like enzymes and fungal RiPP precursors, which report building blocks only and no SMILES.',
-    },
-    {
-      term: 'Tractability Tier B & C',
-      badge: 'Iterative / Non-Modular',
-      badgeClass: 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-950 dark:text-slate-300 dark:border-slate-700',
-      description: 'Iterative fungal HR-PKS/NR-PKS, terpenes, and alkaloids where enzymes reuse active sites non-collinearly. Classified at the scaffold hypothesis or domain vector level via BGC-MAC.',
-    },
-    {
       term: 'BGC-MAP Score',
       badge: 'P(SMILES | BGC) ∈ [0, 1]',
       badgeClass: 'bg-cyan-100 text-cyan-800 border-cyan-300 dark:bg-cyan-950 dark:text-cyan-300 dark:border-cyan-800',
       description: 'Cross-modal bidirectional attention score computed by a 9-model ensemble evaluating the likelihood that a candidate chemical structure was produced by a given BGC.',
+    },
+    {
+      term: 'Structure Routes',
+      badge: 'Six routes',
+      badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-800',
+      description:
+        'What Step 2 does with a cluster, from the core enzymes it finds in it. Only Assembled holds a structure (a SMILES); the other five say why there is none. The Step 1 consensus tier (High, Medium, Low) is a different thing and keeps its name.',
+      routes: true,
     },
   ];
 
@@ -298,7 +296,10 @@ export const HelpPage: React.FC = () => {
           {GLOSSARY_ITEMS.map((item, idx) => (
             <div
               key={idx}
-              className="p-5 rounded-2xl bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 space-y-2.5 shadow-sm flex flex-col justify-between"
+              className={`p-5 rounded-2xl bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 space-y-2.5 shadow-sm flex flex-col justify-between ${
+                item.routes ? 'md:col-span-2 lg:col-span-3' : ''
+              }`}
+              data-testid={item.routes ? 'help-structure-routes' : undefined}
             >
               <div>
                 <div className="flex items-center justify-between gap-2 mb-2">
@@ -308,6 +309,20 @@ export const HelpPage: React.FC = () => {
                   </span>
                 </div>
                 <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">{item.description}</p>
+                {item.routes && (
+                  <dl className="mt-3 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {STRUCTURE_ROUTES.map((route) => (
+                      <div key={route} className="space-y-1">
+                        <dt>
+                          <span className={`inline-block text-caption font-semibold px-2 py-0.5 rounded-full border ${ROUTE_TONES[route]}`}>
+                            {ROUTE_WORDS[route]}
+                          </span>
+                        </dt>
+                        <dd className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">{ROUTE_MEANINGS[route]}.</dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
               </div>
             </div>
           ))}

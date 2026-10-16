@@ -1,4 +1,5 @@
 import type { IterativePksEvidence, TierAStructurePrediction } from '../types/bgc';
+import { isBypassedRecord, recordedRoute } from './structureRoute.ts';
 
 /**
  * Why Step 2 left a cluster without a structure (T188). A BGC whose route runs no structure engine is recorded
@@ -77,7 +78,7 @@ export interface BypassNote {
    * other cluster and for a record written before T204.
    */
   iterativePks: IterativePksEvidence[];
-  /** True when the record carries its structure route (T233): Step 2 bypassed the cluster by routing, not the old gate. */
+  /** True when the record carries its structure route (T233): Step 2 bypassed the cluster by routing, not the old gate. Read through `recordedRoute()`. */
   routed: boolean;
 }
 
@@ -109,18 +110,18 @@ export function iterativePksEvidence(prediction?: TierAStructurePrediction | nul
 }
 
 /**
- * Is this prediction a Bypassed one? The one definition of "bypassed" on the page (T203): the tier Step 2
- * records (since T233 the derived alias of the structure route), never the status text, the class or an
- * empty `a_domains`. A BGC with no record at all is not bypassed (Step 2 records every bypassed cluster),
- * and a Tier A record whose lists are empty is not either (an A_PARTIAL record is Tier A by the alias and
- * holds building blocks, never a SMILES).
+ * Is this prediction a Bypassed one? The one definition of "bypassed" on the page (T203): Step 2 ran no structure engine for it,
+ * decided by the structure route (T231: Skipped, Needs review, Class only and Homology analog) and, for a report written before
+ * the routing, by the alias it was stored with (`isBypassedRecord`, `utils/structureRoute.ts`, the only file that reads either),
+ * never by the status text, the class or an empty `a_domains`. A BGC with no record at all is not bypassed (Step 2 records every
+ * bypassed cluster), and a Partial record whose lists are empty is not either (it holds building blocks and never a SMILES).
  */
 export function isBypassed(prediction?: TierAStructurePrediction | null): boolean {
-  return !!prediction && prediction.tractability_tier === 'Bypassed';
+  return isBypassedRecord(prediction);
 }
 
 /**
- * What to say about a Bypassed prediction; null for every other tier (Tier A, no record), so the
+ * What to say about a Bypassed prediction; null for every other record (Assembled, Partial, no record), so the
  * note is drawn only while `isBypassed()`.
  */
 export function bypassNote(prediction?: TierAStructurePrediction | null): BypassNote | null {
@@ -137,6 +138,6 @@ export function bypassNote(prediction?: TierAStructurePrediction | null): Bypass
           ? (DOCUMENTED_BYPASS_REASONS[normalizeGateClass(consensusClass)] ?? null)
           : null,
     iterativePks,
-    routed: !!prediction.structure_route,
+    routed: recordedRoute(prediction) !== null,
   };
 }

@@ -10,9 +10,11 @@ import { withoutAtomLinks } from '../../utils/structureSvg';
 interface MoleculeGalleryProps {
   bgcs: ConsolidatedBGC[];
   onInspectBgc: (id: string) => void;
+  /** T231: when a structure-route filter is on, why the chosen clusters hold no structure (from `routeFilterEmptyNote`). */
+  emptyReason?: string | null;
 }
 
-export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspectBgc }) => {
+export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspectBgc, emptyReason = null }) => {
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   // Filter to clusters that have a predicted structure
@@ -34,8 +36,8 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
         <h4 className="text-base font-bold text-slate-800 dark:text-slate-200">
           No 2D Synthesized Structures Found
         </h4>
-        <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 max-w-md mx-auto">
-          No clusters currently match the active filter or have pre-computed RAIChU chemical structures.
+        <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 max-w-md mx-auto" data-testid="gallery-empty-reason">
+          {emptyReason ?? 'No clusters currently match the active filter or have pre-computed RAIChU chemical structures.'}
         </p>
       </div>
     );

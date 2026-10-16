@@ -7205,11 +7205,11 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
     it('puts the Explorer\'s nearest-captain column third, after the cluster and its class, in the head and in every row', () => {
       const grid = stripComments(read('components/explorer/BgcDataGrid.tsx'));
       const heads = [...grid.slice(grid.indexOf('<thead>'), grid.indexOf('</thead>')).matchAll(/<th scope="col"[^>]*>([^<]*)<\/th>/g)].map((m) => m[1].trim());
-      assert.deepStrictEqual(heads.slice(0, 4), ['Cluster ID', 'Biosynthetic Class', 'Nearest candidate captain', 'Tractability']);
+      assert.deepStrictEqual(heads.slice(0, 4), ['Cluster ID', 'Biosynthetic Class', 'Nearest candidate captain', 'Structure route']);
       const raw = read('components/explorer/BgcDataGrid.tsx');
       const row = raw.slice(raw.indexOf('{/* Cluster ID */}'));
       const at = (marker) => row.indexOf(marker);
-      assert.ok(at('{/* Class */}') > 0 && at('{/* Class */}') < at('<NearestCaptainCell bgc={bgc} />') && at('<NearestCaptainCell bgc={bgc} />') < at('{/* Tractability */}'));
+      assert.ok(at('{/* Class */}') > 0 && at('{/* Class */}') < at('<NearestCaptainCell bgc={bgc} />') && at('<NearestCaptainCell bgc={bgc} />') < at('{/* Structure route'));
       assert.strictEqual((grid.match(/<NearestCaptainCell bgc=\{bgc\} \/>/g) ?? []).length, 1);
       assert.match(grid, /<td colSpan=\{13\}/, 'the empty row spans the 13 columns');
     });
@@ -8948,7 +8948,12 @@ describe('A cluster whose locus holds an iterative PKS core names the tools that
     assert.deepStrictEqual(iterativePksEvidence(null), []);
     assert.deepStrictEqual(iterativePksEvidence(undefined), []);
     // A Tier A record is no Bypassed one: the note is null whatever its metadata holds.
-    assert.strictEqual(bypassNote({ ...REAL_BGC_009, tractability_tier: 'Tier A' }), null);
+    assert.strictEqual(bypassNote({ ...REAL_BGC_009, tractability_tier: 'Tier A', structure_route: 'A_ASSEMBLE' }), null);
+    // The route decides when the record carries one (T231): a stale alias cannot make a Class only record an assembled one.
+    assert.notStrictEqual(bypassNote({ ...REAL_BGC_009, tractability_tier: 'Tier A' }), null, 'a record whose route runs no engine is bypassed whatever its alias says');
+    // A record of a report written before the routing is read through its alias.
+    const { structure_route: _route, ...WITHOUT_ROUTE } = REAL_BGC_009;
+    assert.strictEqual(bypassNote({ ...WITHOUT_ROUTE, tractability_tier: 'Tier A' }), null);
   });
 
   // The words of the note: the consolidated class, the tools' strings as written, the guide's sentence, and no claim of the page's own.
@@ -9015,6 +9020,7 @@ describe('The Step 2 tab states only values Step 2 recorded, and says why a Bypa
   const modelsSource = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
   const sources = () => ({
     viewer: read('components/structure/ChemicalStructureViewer.tsx'),
+    badge: read('components/common/StructureRoute.tsx'),
     ribbon: read('components/structure/AssemblyRibbon.tsx'),
     table: read('components/structure/CatalyticDomainTable.tsx'),
     scorecard: read('components/structure/BgcMapScorecard.tsx'),
@@ -9023,11 +9029,11 @@ describe('The Step 2 tab states only values Step 2 recorded, and says why a Bypa
     others: Object.fromEntries(
       getAllFiles(webSrcDir, ['.ts', '.tsx'])
         .map((file) => [path.relative(webSrcDir, file), fs.readFileSync(file, 'utf-8')])
-        .filter(([name]) => name !== 'utils/bypassReason.ts'),
+        .filter(([name]) => name !== 'utils/structureRoute.ts'),
     ),
   });
 
-  function tabFindings({ viewer, ribbon, table, scorecard, page, record, others }) {
+  function tabFindings({ viewer, badge: routeBadgeSource, ribbon, table, scorecard, page, record, others }) {
     const found = [];
     // The constants and fallbacks of the old tab are gone, from every component of it.
     const dead = ['Stereochemically resolved', 'synthesized by RAIChU ensemble', 'RAIChU + Stachelhaus-NN', "'Enzymatic Cyclic'", "'Linear'", '|| 0}'];
@@ -9046,7 +9052,9 @@ describe('The Step 2 tab states only values Step 2 recorded, and says why a Bypa
     if (!/\) : mapWithheld \? \([\s\S]*?\) : bypass \? \(\s*<span[^>]*>\{BYPASSED_NOT_RUN\}<\/span>\s*\) : \(\s*'N\/A'/.test(viewer)) found.push('the BGC-MAP Match cell says "not run: bypassed" for a Bypassed cluster, after the withheld reason, before N/A');
     // The header: the title and the badge wrap, and the badge is a rounded box, never an oval.
     if (!/<div className="flex flex-wrap items-center gap-x-2 gap-y-1">\s*<h3/.test(viewer)) found.push('the title and the status badge wrap onto two rows when they do not fit (flex-wrap)');
-    const badge = viewer.match(/<span\s+className=\{`([^`]*)\$\{\s*isTierA/)?.[1] ?? '';
+    // (T231: the badge is `StructureRouteBadge`'s `badge` variant, the route's word; a report written before the routing keeps its status text.)
+    const badge = routeBadgeSource.match(/'(max-w-full px-2\.5[^']*)'/)?.[1] ?? '';
+    if (!/<StructureRouteBadge[^>]*variant="badge"/.test(viewer.replace(/\n\s*/g, ' '))) found.push('the viewer draws the route with the badge variant of StructureRouteBadge');
     if (!/\bmax-w-full\b/.test(badge) || !/\brounded-xl\b/.test(badge) || /\brounded-full\b/.test(badge)) found.push('the status badge is a rounded-xl box with max-w-full, not a rounded-full oval');
     // The components that would word an empty list as a finding are told the record is Bypassed, by a required prop.
     for (const [name, source, empty] of [['ribbon', ribbon, 'RIBBON'], ['table', table, 'DOMAINS']]) {
@@ -9061,7 +9069,7 @@ describe('The Step 2 tab states only values Step 2 recorded, and says why a Bypa
     if ((page.match(/bypassed=\{bypassed\}/g) ?? []).length !== 3) found.push('the page hands bypassed to the BGC-MAP card, the ribbon and the domain table, and to nothing else');
     if (!page.includes('count: bypassed ? undefined : currentBgc.structure_prediction?.a_domains?.length,')) found.push('the Step 2 tab shows no domain count for a Bypassed cluster (Step 2 did not count any)');
     if (/\bbypassNote\(/.test(page)) found.push('the page leaves the note and its helper to the viewer');
-    // The one definition: the tier is compared in utils/bypassReason.ts only, and the words module reads it through isBypassed().
+    // The one definition: the tier is read in utils/structureRoute.ts only (T231), and the words module reads it through isBypassed().
     for (const [name, source] of Object.entries(others)) {
       if (/tractability_tier\s*[!=]==?\s*['"]Bypassed['"]/.test(source)) found.push(`${name} compares the tier to 'Bypassed' itself: use isBypassed()`);
     }
@@ -9161,8 +9169,9 @@ describe('The Step 2 tab states only values Step 2 recorded, and says why a Bypa
     expectOne(mutated('viewer', ') : bypass ? (', ') : false ? ('), 'BGC-MAP Match cell');
     expectOne(mutated('viewer', 'text-xs font-semibold text-slate-700 dark:text-slate-300 mt-1', 'text-sm font-bold text-slate-800 dark:text-slate-100 mt-0.5'), 'quiet dual-theme style');
     expectOne(mutated('viewer', '{breakAfterUnderscores(cell.text)}', '{cell.text}'), 'breaks after an underscore');
-    expectOne(mutated('viewer', 'rounded-xl text-xs font-semibold ${', 'rounded-full text-xs font-semibold ${'), 'rounded-xl box');
-    expectOne(mutated('viewer', 'max-w-full px-2.5', 'px-2.5'), 'rounded-xl box');
+    expectOne(mutated('badge', "'max-w-full px-2.5 py-0.5 rounded-xl", "'max-w-full px-2.5 py-0.5 rounded-full"), 'rounded-xl box');
+    expectOne(mutated('badge', "'max-w-full px-2.5", "'px-2.5"), 'rounded-xl box');
+    expectOne(mutated('viewer', 'variant="badge"', 'variant="chip"'), 'badge variant');
     expectOne(mutated('viewer', '<div className="flex flex-wrap items-center gap-x-2 gap-y-1">', '<div className="flex items-center gap-2">'), 'wrap onto two rows');
     expectOne(mutated('ribbon', '{bypassed ? RIBBON_EMPTY_BYPASSED : RIBBON_EMPTY}', '{RIBBON_EMPTY}'), 'ribbon: the empty text is the Bypassed one');
     expectOne(mutated('ribbon', '{bypassed ? RIBBON_EMPTY_BYPASSED : RIBBON_EMPTY}', '{RIBBON_EMPTY_BYPASSED}'), 'ribbon: the empty text is the Bypassed one');
@@ -9711,11 +9720,219 @@ describe('The Step 2 tab and the pages say nothing false about a record the stru
     };
     expectOne('rippSource', "const productNote = prediction.predicted_structure_smiles\n    ?", "const productNote = true\n    ?", 'only while the record has a SMILES');
     expectOne('rippSource', "const hunterDidNotRun = prediction.metadata?.ripp_hunter_method === 'not_computed';", "const hunterDidNotRun = false;", 'when the hunter did not run');
-    expectOne('funnelSource', "desc: 'Collinear NRPS, NRPS-like & RiPP precursors',", "desc: 'Collinear NRPS/PKS & RiPPs',", 'funnel still says');
-    expectOne('helpSource', 'A collinear NRPS (route A_ASSEMBLE) goes through', 'Collinear NRPS, Type I PKS, and RiPP precursor smORFs route through', 'help still says');
+    expectOne('funnelSource', "desc: 'RAIChU 2D chemical scaffolds',", "desc: 'Collinear NRPS/PKS & RiPPs',", 'funnel still says');
+    expectOne('helpSource', 'Only a collinear NRPS is Assembled:', 'Collinear NRPS, Type I PKS, and RiPP precursor smORFs route through', 'help still says');
     expectOne('aboutSource', 'The <strong className="text-emerald-700 dark:text-emerald-300">structure route</strong> of each core enzyme', 'The <strong>Tractability Gate</strong> of each core enzyme', 'about still describes the retired Tractability Gate');
     const noAlias = findings({ ...base, rippSource: ripp, helpSource: help, aboutSource: about });
     assert.deepStrictEqual(noAlias, []);
     assert.ok(findings({ ...base, funnelSource: funnel + '\n// Tractability Gate' }).some((f) => f.includes('retired Tractability Gate')));
+  });
+});
+
+describe('The structure route is read in one place and said in plain words (T231)', () => {
+  // T231 (decision D3): the interface says Assembled, Partial, Homology analog, Class only, Needs review and Skipped, never "Tier", and no page
+  // decides "has a structure" by comparing the derived alias `tractability_tier` any more (since T233 "Tier A" includes Partial, which has none).
+  // `utils/structureRoute.ts` (checked by `structureRoute.test.mjs`, which reads the producer and the design) is the only file that reads the
+  // route fields; an older report (no `structure_route`) keeps its two old words and says its route is not recorded. This block pins the
+  // scan that keeps it so, the funnel's route row, the grid's column, the Step 2 tab, the Help entry, and runs each over mutated sources.
+  const ts = createRequire(import.meta.url)('typescript');
+  const repoRoot = path.resolve(webDir, '..');
+  const HELPER = 'utils/structureRoute.ts';
+  const FIELDS = ['tractability_tier', 'structure_route', 'route_reasons', 'mixed_locus'];
+  const CODES = /\b(?:A_ASSEMBLE|A_PARTIAL|B_HOMOLOGY|B_CLASS)\b/;
+  const files = () =>
+    Object.fromEntries(
+      getAllFiles(webSrcDir, ['.ts', '.tsx'])
+        .filter((file) => !file.includes(`${path.sep}tests${path.sep}`))
+        .map((file) => [path.relative(webSrcDir, file).split(path.sep).join('/'), fs.readFileSync(file, 'utf-8')]),
+    );
+  const walk = (node, fn) => {
+    fn(node);
+    ts.forEachChild(node, (child) => walk(child, fn));
+  };
+  const COMPARISONS = new Set([ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken]);
+  const OLD_WORDS = new Set(['Tier A', 'Bypassed']);
+
+  // (1) The one-place rule: no other file reads a route field in code, compares to an old word, or prints "Tier A/B/C" or a route code.
+  function readFindings(sources) {
+    const found = [];
+    for (const [name, code] of Object.entries(sources)) {
+      if (name === HELPER || name === 'types/bgc.ts') continue;
+      const sf = ts.createSourceFile(name, code, ts.ScriptTarget.Latest, true, name.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+      const at = (node) => `${name}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1}`;
+      walk(sf, (node) => {
+        if (ts.isPropertyAccessExpression(node) && FIELDS.includes(node.name.text)) found.push(`${at(node)} reads .${node.name.text}: ask utils/structureRoute.ts`);
+        if (ts.isBindingElement(node) && FIELDS.includes((node.propertyName ?? node.name).getText(sf))) found.push(`${at(node)} destructures ${(node.propertyName ?? node.name).getText(sf)}: ask utils/structureRoute.ts`);
+        if (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression) && FIELDS.includes(node.argumentExpression.text)) found.push(`${at(node)} reads ['${node.argumentExpression.text}']: ask utils/structureRoute.ts`);
+        if (ts.isBinaryExpression(node) && COMPARISONS.has(node.operatorToken.kind)) {
+          for (const side of [node.left, node.right]) {
+            if (ts.isStringLiteralLike(side) && OLD_WORDS.has(side.text)) found.push(`${at(node)} compares with '${side.text}': use hasStructure() / isBypassed() / routeLabel()`);
+          }
+        }
+        const text = ts.isStringLiteralLike(node) ? node.text : ts.isJsxText(node) ? node.text : ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node) ? node.text : null;
+        if (text === null) return;
+        if (/\bTier [A-C]\b/.test(text)) found.push(`${at(node)} says "${text.match(/\bTier [A-C]\b/)[0]}": the interface says the route's word`);
+        if (CODES.test(text)) found.push(`${at(node)} prints a route code (${text.match(CODES)[0]}): the interface says the route's word`);
+        if (text === 'tier_a') found.push(`${at(node)} names the old funnel stage tier_a`);
+        if (/\bTractability Tier\b/.test(text)) found.push(`${at(node)} says "Tractability Tier"`);
+      });
+    }
+    return found;
+  }
+
+  it('reads the route nowhere but utils/structureRoute.ts, compares no old word and prints no "Tier A/B/C" or route code', () => {
+    assert.deepStrictEqual(readFindings(files()), []);
+  });
+
+  it('runs its scan over mutated sources (the scan itself)', () => {
+    const base = files();
+    const withFile = (name, code) => readFindings({ ...base, [name]: code });
+    const one = (found, text) => assert.ok(found.length === 1 && found[0].includes(text), `expected one finding about "${text}", got ${JSON.stringify(found)}`);
+    const aliasRead = withFile('components/Other.tsx', "export const f = (p) => p.tractability_tier === 'Tier A';");
+    assert.ok(aliasRead.length === 3 && aliasRead.some((f) => f.includes('reads .tractability_tier')) && aliasRead.some((f) => f.includes("compares with 'Tier A'")) && aliasRead.some((f) => f.includes('says "Tier A"')), JSON.stringify(aliasRead));
+    const alias = withFile('components/Other.tsx', "export const f = (p) => 'Bypassed' !== p.x;");
+    assert.ok(alias.some((f) => f.includes("compares with 'Bypassed'")), JSON.stringify(alias));
+    one(withFile('components/Other.tsx', "export const f = (p) => p.structure_route;"), 'reads .structure_route');
+    one(withFile('components/Other.tsx', "export const f = (p) => p['route_reasons'];"), "reads ['route_reasons']");
+    one(withFile('components/Other.tsx', "export const f = ({ mixed_locus }) => mixed_locus;"), 'destructures mixed_locus');
+    assert.ok(withFile('components/Other.tsx', "export const f = (p) => p.x == 'Tier A';").some((f) => f.includes("compares with 'Tier A'")));
+    one(withFile('components/Other.tsx', "export const T = () => <span>Tier A</span>;"), 'says "Tier A"');
+    one(withFile('components/Other.tsx', "export const T = () => <span>{'Tier B'}</span>;"), 'says "Tier B"');
+    one(withFile('components/Other.tsx', "export const T = (p) => `Tier C of ${p}`;"), 'says "Tier C"');
+    one(withFile('components/Other.tsx', "export const T = () => <span>A_PARTIAL</span>;"), 'route code (A_PARTIAL)');
+    one(withFile('components/Other.tsx', "export const id = 'tier_a';"), 'tier_a');
+    one(withFile('components/Other.tsx', "export const t = 'Tractability Tier of a cluster';"), 'Tractability Tier');
+    // the funnel's old comparison put back
+    const funnel = base['components/discovery/TractabilityFunnel.tsx'];
+    assert.ok(withFile('components/discovery/TractabilityFunnel.tsx', funnel.replace('const routes = routeGroups(bgcs);', "const routes = routeGroups(bgcs); const tierACount = bgcs.filter((b) => b.structure_prediction?.tractability_tier === 'Tier A').length;")).some((f) => f.includes('reads .tractability_tier')));
+    // what is allowed stays allowed: the consensus tier, a lower-case job status, the old words in the helper and the types
+    assert.deepStrictEqual(withFile('components/Other.tsx', "export const t = () => <span>Consensus Tier</span>; export const s = (j) => j.status === 'bypassed';"), []);
+    const helper = fs.readFileSync(path.join(webSrcDir, HELPER), 'utf-8');
+    assert.ok(/'Tier A'/.test(helper) && /\.tractability_tier/.test(helper), 'the helper is where the old words are read');
+    assert.deepStrictEqual(readFindings({ [HELPER]: "p.tractability_tier === 'Tier A'", 'types/bgc.ts': "type T = 'Tier A' | 'Bypassed';" }), []);
+  });
+
+  // (2) The pages that show the route.
+  const source = () => ({
+    funnel: read('components/discovery/TractabilityFunnel.tsx'),
+    grid: read('components/explorer/BgcDataGrid.tsx'),
+    viewer: read('components/structure/ChemicalStructureViewer.tsx'),
+    badge: read('components/common/StructureRoute.tsx'),
+    discovery: read('pages/DiscoveryPage.tsx'),
+    visualizer: read('pages/VisualizerPage.tsx'),
+    help: read('pages/HelpPage.tsx'),
+    gallery: read('components/discovery/MoleculeGallery.tsx'),
+    bypass: read('utils/bypassReason.ts'),
+  });
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+
+  function pageFindings({ funnel, grid, viewer, badge, discovery, visualizer, help, gallery, bypass }) {
+    const found = [];
+    // the funnel: four stages that narrow, then the route row that partitions; the old stage is gone
+    if (/\bid: 'tier_a'/.test(funnel)) found.push('the funnel still has the tier_a stage');
+    if (!funnel.includes('const routes = routeGroups(bgcs);')) found.push('the funnel counts the routes from the records with routeGroups()');
+    if (!/<section aria-labelledby="route-strip-heading"[^>]*data-testid="route-strip">/.test(funnel) || !/<h5 id="route-strip-heading"/.test(funnel)) found.push('the route row is a labelled section');
+    if (!funnel.includes('Structure route of each cluster')) found.push('the route row says what it is');
+    if (!/<button\s+type="button"\s+key=\{group\.id\}\s+aria-pressed=\{isSelected\}/.test(funnel)) found.push('each route is a real button with aria-pressed');
+    if (!funnel.includes('const stageId = routeFilterId(group.id);') || !funnel.includes('onSelectStage(isSelected ? null : stageId)')) found.push('a route chip toggles the filter named by routeFilterId()');
+    if (!/aria-label=\{`Filter by \$\{group\.word\}: \$\{group\.count\}/.test(funnel)) found.push('the chip\'s name starts with the visible word (SC 2.5.3)');
+    if (!funnel.includes('<RouteNotRecordedNote unrouted={routes.unrouted} />')) found.push('an older report says its route is not recorded');
+    if (!/data-testid="route-strip-empty"/.test(funnel) || !funnel.includes("routes.groups[0].id === 'NO_STEP2_RECORD'")) found.push('a dataset with no Step 2 record says so instead of counting zeros');
+    if (!/isSelected\s*\?\s*'bg-cyan-50 dark:bg-cyan-950\/40 border-cyan-700 dark:border-cyan-500 ring-2 ring-cyan-700 dark:ring-cyan-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900/.test(funnel)) found.push('the selected chip draws the T162 selected state');
+    if (/Translational Tractability/.test(funnel)) found.push('the funnel heading still says Tractability');
+    // the filter and the gallery
+    if (!discovery.includes('if (routeFilterGroup(activeStage) !== null) {\n      return matchesRouteFilter(b, activeStage);')) found.push('the Discovery page filters by the route chip through matchesRouteFilter()');
+    if (!discovery.includes('emptyReason={routeFilterEmptyNote(activeStage, filteredBgcs.length)}')) found.push('the gallery says why the chosen route holds no structure');
+    if (!/\{emptyReason \?\? 'No clusters currently match/.test(gallery)) found.push('the gallery shows the route reason, else its own sentence');
+    // the grid
+    if (!/<th scope="col" className="py-3\.5">Structure route<\/th>/.test(grid)) found.push('the grid column is "Structure route"');
+    if (!/<StructureRouteBadge prediction=\{bgc\.structure_prediction\} variant="chip" \/>/.test(grid)) found.push('the grid cell is the route badge');
+    if (!grid.includes('No Step 2 record')) found.push('a cluster with no Step 2 record is not "bypassed" in the grid');
+    if (!grid.includes('const unrouted = routeGroups(effectiveBgcs).unrouted;') || !grid.includes('<RouteNotRecordedNote unrouted={unrouted} />')) found.push('the grid says once that older clusters carry no route');
+    // the Step 2 tab
+    if (!viewer.includes('<StructureRouteBadge prediction={prediction} variant="badge" />')) found.push('the viewer draws the route badge');
+    if (!/\{structureSubtitle\(prediction\)\}<\/p>\s*<StructureRouteNote prediction=\{prediction\} \/>/.test(viewer)) found.push('the route note follows the subtitle');
+    if (!visualizer.includes('const structureHeld = hasStructure(currentBgc.structure_prediction);') || !visualizer.includes('highlight: structureHeld,')) found.push('the Step 2 tab is marked when Step 2 holds a structure, not when the alias says Tier A');
+    // the badge: a word, a tone with a dark pair, an older report apart (the tab keeps the status it stored)
+    if (!badge.includes("((variant === 'badge' ? status : null) ?? routeLabel(prediction))")) found.push('an older report keeps the status it stored in the Step 2 tab badge, and the old word in the chip');
+    for (const route of ['A_ASSEMBLE', 'A_PARTIAL', 'B_HOMOLOGY', 'B_CLASS', 'REVIEW', 'SKIP', 'legacy']) {
+      const tone = badge.match(new RegExp(`\\b${route}:\\s*\\n?\\s*'([^']*)'`))?.[1] ?? '';
+      if (!/\bbg-[a-z]+-\d+\b/.test(tone) || !/\bdark:bg-/.test(tone) || !/\bborder-/.test(tone) || !/\bdark:border-/.test(tone) || !/\btext-[a-z]+-\d+\b/.test(tone) || !/\bdark:text-/.test(tone)) found.push(`the tone of ${route} has no complete light and dark pair: ${tone}`);
+    }
+    if (!/legacy:\s*'[^']*border-dashed/.test(badge)) found.push('an older report\'s word is drawn dashed and neutral, never as one of the six');
+    if (!badge.includes('data-testid="structure-route-not-recorded"') || !badge.includes('explanation.notRecordedNote')) found.push('an older report gets the one-line note that it predates the routing');
+    if (!badge.includes('data-testid="structure-route-mixed"')) found.push('a mixed locus is said');
+    if (/<button|onClick|<a\b/.test(badge.replace(/<Info[^>]*>/g, ''))) found.push('the route badge and its note are no controls');
+    // "bypassed" is decided once, by the route
+    if (!/export function isBypassed\(prediction\?: TierAStructurePrediction \| null\): boolean \{\s*return isBypassedRecord\(prediction\);/.test(bypass) || /tractability_tier/.test(bypass.replace(/\/\*[\s\S]*?\*\//g, ''))) found.push('isBypassed() asks the route helper and reads no alias');
+    if (!bypass.includes('routed: recordedRoute(prediction) !== null,')) found.push('the bypass note asks the route helper whether the record carries a route');
+    // Help
+    const glossaryTerms = [...help.matchAll(/term: '([^']*)'/g)].map((m) => m[1]);
+    if (glossaryTerms.some((term) => /Tractability|Tier [A-C]/.test(term))) found.push(`the Help glossary still has a tier entry: ${glossaryTerms.join(' | ')}`);
+    if (!glossaryTerms.includes('Structure Routes') || !/routes: true,/.test(help)) found.push('the Help glossary has the Structure Routes entry');
+    if (!/\{STRUCTURE_ROUTES\.map\(\(route\) => \(/.test(help) || !help.includes('{ROUTE_WORDS[route]}') || !help.includes('{ROUTE_MEANINGS[route]}.')) found.push('the Help entry lists the six routes from the helper, word and meaning');
+    if (!/<dl className="[^"]*">[\s\S]*?<dt>[\s\S]*?<\/dt>[\s\S]*?<dd /.test(help)) found.push('the Help routes are a definition list');
+    const bullet = help.match(/Structure Routes:<\/strong>([\s\S]*?)<\/li>/)?.[1] ?? '';
+    for (const word of ['Assembled', 'Partial', 'Homology analog', 'Class only', 'Needs review', 'Skipped']) if (!bullet.includes(word)) found.push(`the Help bullet does not name ${word}`);
+    return found;
+  }
+
+  it('shows the route in the funnel, the grid, the Step 2 tab and Help in the six words, with an older report apart', () => {
+    assert.deepStrictEqual(pageFindings(source()), []);
+  });
+
+  it('runs its page scan over mutated sources (the scan itself)', () => {
+    const base = source();
+    const mutated = (key, from, to) => {
+      assert.ok(base[key].includes(from), `mutation anchor missing in ${key}: ${from} (the source no longer has this shape)`);
+      return pageFindings({ ...base, [key]: base[key].replace(from, to) });
+    };
+    const some = (found, text) => assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    some(mutated('funnel', "    {\n      id: 'smiles',", "    {\n      id: 'tier_a',\n      name: 'x',\n    },\n    {\n      id: 'smiles',"), 'tier_a stage');
+    some(mutated('funnel', 'const routes = routeGroups(bgcs);', 'const routes = { groups: [], unrouted: 0 };'), 'routeGroups()');
+    some(mutated('funnel', 'aria-pressed={isSelected}', ''), 'real button with aria-pressed');
+    some(mutated('funnel', 'type="button"\n                  key={group.id}', 'key={group.id}'), 'real button with aria-pressed');
+    some(mutated('funnel', 'onSelectStage(isSelected ? null : stageId)', 'onSelectStage(null)'), 'toggles the filter');
+    some(mutated('funnel', 'aria-label={`Filter by ${group.word}:', 'aria-label={`Filter:'), 'visible word');
+    some(mutated('funnel', '<RouteNotRecordedNote unrouted={routes.unrouted} />', ''), 'route is not recorded');
+    some(mutated('funnel', "routes.groups[0].id === 'NO_STEP2_RECORD'", 'false'), 'no Step 2 record');
+    some(mutated('funnel', 'border-cyan-700 dark:border-cyan-500 ring-2 ring-cyan-700 dark:ring-cyan-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 shadow-md\'\n                      : \'bg-slate', 'border-cyan-500 ring-2 ring-cyan-500 shadow-md\'\n                      : \'bg-slate'), 'selected state');
+    some(mutated('funnel', 'Structure Routes &amp; Discovery Funnel', 'Translational Tractability &amp; Discovery Funnel'), 'Tractability');
+    some(mutated('discovery', 'return matchesRouteFilter(b, activeStage);', "return b.structure_prediction?.tractability_tier === 'Tier A';"), 'matchesRouteFilter()');
+    some(mutated('discovery', 'emptyReason={routeFilterEmptyNote(activeStage, filteredBgcs.length)}', ''), 'why the chosen route holds no structure');
+    some(mutated('gallery', '{emptyReason ?? ', '{'), 'route reason');
+    some(mutated('grid', '>Structure route</th>', '>Tractability</th>'), 'Structure route');
+    some(mutated('grid', 'variant="chip" />', 'variant="badge" />'), 'route badge');
+    some(mutated('grid', 'No Step 2 record', 'Bypassed'), 'no Step 2 record');
+    some(mutated('grid', '<RouteNotRecordedNote unrouted={unrouted} />', ''), 'older clusters');
+    some(mutated('viewer', 'variant="badge"', 'variant="chip"'), 'route badge');
+    some(mutated('badge', "((variant === 'badge' ? status : null) ?? routeLabel(prediction))", 'routeLabel(prediction)'), 'status it stored');
+    some(mutated('viewer', '<StructureRouteNote prediction={prediction} />', ''), 'route note');
+    some(mutated('visualizer', 'highlight: structureHeld,', "highlight: true,"), 'holds a structure');
+    some(mutated('visualizer', 'hasStructure(currentBgc.structure_prediction)', "currentBgc.structure_prediction?.tractability_tier === 'Tier A'"), 'holds a structure');
+    some(mutated('badge', "legacy: 'bg-slate-50 dark:bg-dark-900 border-dashed", "legacy: 'bg-slate-50 dark:bg-dark-900 border-solid"), 'dashed');
+    some(mutated('badge', "A_PARTIAL: 'bg-teal-50 dark:bg-teal-950/60 border-teal-200 dark:border-teal-800 text-teal-800 dark:text-teal-300'", "A_PARTIAL: 'bg-teal-50 border-teal-200 text-teal-800'"), 'tone of A_PARTIAL');
+    some(mutated('badge', 'data-testid="structure-route-not-recorded"', 'data-testid="x"'), 'predates the routing');
+    some(mutated('badge', 'data-testid="structure-route-mixed"', 'data-testid="x"'), 'mixed locus');
+    some(mutated('badge', '<Info className="w-4 h-4 mt-0.5 shrink-0 text-slate-600 dark:text-slate-400" aria-hidden="true" />', '<button type="button" onClick={() => 1}>x</button>'), 'no controls');
+    some(mutated('bypass', 'return isBypassedRecord(prediction);', "return !!prediction && prediction.tractability_tier === 'Bypassed';"), 'isBypassed()');
+    some(mutated('bypass', 'routed: recordedRoute(prediction) !== null,', 'routed: false,'), 'carries a route');
+    some(mutated('help', "term: 'Structure Routes',", "term: 'Tractability Tier B & C',"), 'tier entry');
+    some(mutated('help', '{STRUCTURE_ROUTES.map((route) => (', '{[].map((route) => ('), 'six routes from the helper');
+    some(mutated('help', '{ROUTE_MEANINGS[route]}.', 'No SMILES.'), 'six routes from the helper');
+    some(mutated('help', '<dl className=', '<ul className='), 'definition list');
+    some(mutated('help', 'Homology analog, Class only,', 'Class only,'), 'does not name Homology analog');
+  });
+
+  it('keeps the two states of an old report apart in the badge and the notes (no route recorded, nothing guessed)', () => {
+    const badge = read('components/common/StructureRoute.tsx');
+    // the badge's label is the route's word, else the stored status, else the helper's label: never a word of its own
+    assert.ok(badge.includes("const label = route !== null ? ROUTE_WORDS[route] : ((variant === 'badge' ? status : null) ?? routeLabel(prediction));"));
+    assert.ok(badge.includes("title={reason ?? (route === null ? ROUTE_NOT_RECORDED_NOTE : undefined)}"));
+    // the reason is the producer's, verbatim and labelled
+    assert.ok(badge.includes('<span className="font-semibold">Reason recorded by Step 2: </span>'));
+    assert.ok(/\{explanation\.reason\}/.test(badge) && !/explanation\.reason\.(?:replace|toLowerCase|slice)/.test(badge));
+    // the colour is only a hint: a word is always written
+    assert.ok(badge.includes('{label}'));
   });
 });

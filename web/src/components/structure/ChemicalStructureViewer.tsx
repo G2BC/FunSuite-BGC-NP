@@ -13,6 +13,7 @@ import {
 import { TierAStructurePrediction } from '../../types/bgc';
 import { BypassedNotice } from '../common/BypassedNotice';
 import { PartialStructureNotice, WithheldValue } from '../common/PartialStructure';
+import { StructureRouteBadge, StructureRouteNote } from '../common/StructureRoute';
 import { Step2ProblemsNotice } from '../common/Step2Problems';
 import { bypassNote } from '../../utils/bypassReason';
 import { step2Problems } from '../../utils/step2Problems';
@@ -79,7 +80,6 @@ export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = (
     );
   }
 
-  const isTierA = prediction.tractability_tier === 'Tier A';
   const smiles = prediction.predicted_structure_smiles || '';
   const cyclicSmiles = prediction.predicted_structure_cyclic_smiles || [];
   const allIsomers = [smiles, ...cyclicSmiles].filter(Boolean);
@@ -133,17 +133,11 @@ export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = (
               <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">
                 Predicted 2D Chemical Structure
               </h3>
-              <span
-                className={`max-w-full px-2.5 py-0.5 rounded-xl text-xs font-semibold ${
-                  isTierA
-                    ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
-                    : 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
-                }`}
-              >
-                {prediction.status || prediction.tractability_tier}
-              </span>
+              {/* T231: the structure route in the interface's plain words; a report written before the routing keeps the status it stored */}
+              <StructureRouteBadge prediction={prediction} variant="badge" />
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{structureSubtitle(prediction)}</p>
+            <StructureRouteNote prediction={prediction} />
           </div>
         </div>
 

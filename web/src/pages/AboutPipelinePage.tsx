@@ -583,9 +583,9 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
       {/* SCIENTIFIC FOUNDATIONS SECTION */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-4 border-t border-slate-200 dark:border-slate-800">
         <div className="bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-2 shadow-sm">
-          <h3 className="text-sm font-bold text-emerald-700 dark:text-emerald-400">1. Structural Tractability</h3>
+          <h3 className="text-sm font-bold text-emerald-700 dark:text-emerald-400">1. Structure Routing</h3>
           <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-            A collinear NRPS follows deterministic logic modeled from antiSMASH specificities, the Stachelhaus-NN code matcher and RAIChU. Iterative and hybrid polyketide synthases recycle active sites and get no assembled structure (the closest characterised cluster is recorded when one is found).
+            A collinear NRPS follows deterministic logic modeled from antiSMASH specificities, the Stachelhaus-NN code matcher and RAIChU, and its route is Assembled. NRPS-like enzymes and fungal RiPP precursors are Partial (building blocks only). Iterative and hybrid polyketide synthases recycle active sites and get no assembled structure: their route is Homology analog, and the closest characterised cluster is recorded when one is found.
           </p>
         </div>
 

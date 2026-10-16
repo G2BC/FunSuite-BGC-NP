@@ -203,7 +203,7 @@ describe('The Step 2 tab words each value from the prediction record, never from
     const source = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'utils', 'step2Record.ts'), 'utf-8');
     const imports = source.split('\n').filter((line) => /^import\b/.test(line));
     assert.deepStrictEqual(imports, ["import type { TierAStructurePrediction } from '../types/bgc';", "import { isBypassed } from './bypassReason.ts';"]);
-    assert.doesNotMatch(source, /tractability_tier/, 'the tier is read in one place, utils/bypassReason.ts');
+    assert.doesNotMatch(source, /tractability_tier/, 'the tier is read in one place, utils/structureRoute.ts');
   });
 });
 
@@ -212,8 +212,9 @@ describe('The oracle can fail: mutated copies of utils/step2Record.ts disagree w
   const source = fs.readFileSync(path.join(utils, 'step2Record.ts'), 'utf-8');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'funsuite-step2record-'));
   after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  // The module imports ./bypassReason.ts and the type-only types: put the real helper beside each mutant.
+  // The module imports ./bypassReason.ts (which imports ./structureRoute.ts) and the type-only types: put the real helpers beside each mutant.
   fs.copyFileSync(path.join(utils, 'bypassReason.ts'), path.join(dir, 'bypassReason.ts'));
+  fs.copyFileSync(path.join(utils, 'structureRoute.ts'), path.join(dir, 'structureRoute.ts'));
   let n = 0;
   const load = async (from, to) => {
     assert.ok(source.includes(from), `mutation anchor missing: ${from} (utils/step2Record.ts no longer has this shape)`);

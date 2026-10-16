@@ -1,0 +1,559 @@
+{
+ "NC_007199.1/BGC_008": {
+  "record": {
+   "bgc_id": "BGC_008_NC_007199.1",
+   "consensus_class": "NRPS",
+   "tractability_tier": "Tier A",
+   "structure_route": "A_ASSEMBLE",
+   "mixed_locus": false,
+   "route_reasons": [
+    {
+     "code": "integrity_not_assessed",
+     "gate": "G2",
+     "core": null,
+     "message": "catalytic integrity of the NRPS domains is not assessed (antiSMASH's active-site finder covers PKS, thioesterase and p450 only)"
+    },
+    {
+     "code": "iterative_risk_unknown",
+     "gate": "G3",
+     "core": null,
+     "message": "no curated iterative NRPS matches this assembly line"
+    },
+    {
+     "code": "tailoring_not_modelled",
+     "gate": null,
+     "core": null,
+     "message": "no tailoring reaction is declared: the backbone only"
+    },
+    {
+     "code": "class_route",
+     "gate": null,
+     "core": "AFUA_6G12050",
+     "message": "antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+    },
+    {
+     "code": "class_route",
+     "gate": null,
+     "core": "AFUA_6G12080",
+     "message": "antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+    }
+   ],
+   "cores": [
+    {
+     "locus_tag": "AFUA_6G12050",
+     "canonical_class": "NRPS_MODULAR",
+     "structure_route": "A_ASSEMBLE",
+     "route_reasons": [
+      {
+       "code": "integrity_not_assessed",
+       "gate": "G2",
+       "core": null,
+       "message": "catalytic integrity of the NRPS domains is not assessed (antiSMASH's active-site finder covers PKS, thioesterase and p450 only)"
+      },
+      {
+       "code": "iterative_risk_unknown",
+       "gate": "G3",
+       "core": null,
+       "message": "no curated iterative NRPS matches this assembly line"
+      },
+      {
+       "code": "tailoring_not_modelled",
+       "gate": null,
+       "core": null,
+       "message": "no tailoring reaction is declared: the backbone only"
+      },
+      {
+       "code": "class_route",
+       "gate": null,
+       "core": "AFUA_6G12050",
+       "message": "antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+      }
+     ]
+    },
+    {
+     "locus_tag": "AFUA_6G12080",
+     "canonical_class": "NRPS_MODULAR",
+     "structure_route": "A_ASSEMBLE",
+     "route_reasons": [
+      {
+       "code": "integrity_not_assessed",
+       "gate": "G2",
+       "core": null,
+       "message": "catalytic integrity of the NRPS domains is not assessed (antiSMASH's active-site finder covers PKS, thioesterase and p450 only)"
+      },
+      {
+       "code": "iterative_risk_unknown",
+       "gate": "G3",
+       "core": null,
+       "message": "no curated iterative NRPS matches this assembly line"
+      },
+      {
+       "code": "tailoring_not_modelled",
+       "gate": null,
+       "core": null,
+       "message": "no tailoring reaction is declared: the backbone only"
+      },
+      {
+       "code": "class_route",
+       "gate": null,
+       "core": "AFUA_6G12080",
+       "message": "antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+      }
+     ]
+    }
+   ],
+   "predicted_structure_smiles": "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)["
+  },
+  "deciding": {
+   "code": "class_route",
+   "gate": null,
+   "core": "AFUA_6G12050",
+   "message": "antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+  }
+ },
+ "NC_007199.1/BGC_007": {
+  "record": {
+   "bgc_id": "BGC_007_NC_007199.1",
+   "consensus_class": "NRPS",
+   "tractability_tier": "Bypassed",
+   "structure_route": "B_CLASS",
+   "mixed_locus": true,
+   "route_reasons": [
+    {
+     "code": "integrity_not_assessed",
+     "gate": "G2",
+     "core": null,
+     "message": "catalytic integrity of the NRPS domains is not assessed (antiSMASH's active-site finder covers PKS, thioesterase and p450 only)"
+    },
+    {
+     "code": "iterative_risk_unknown",
+     "gate": "G3",
+     "core": null,
+     "message": "no curated iterative NRPS matches this assembly line"
+    },
+    {
+     "code": "tailoring_not_modelled",
+     "gate": null,
+     "core": null,
+     "message": "no tailoring reaction is declared: the backbone only"
+    },
+    {
+     "code": "class_route",
+     "gate": null,
+     "core": "AFUA_6G09610",
+     "message": "antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+    },
+    {
+     "code": "class_route",
+     "gate": null,
+     "core": "AFUA_6G09660",
+     "message": "antiSMASH NRPS, FunBGCeX NRPS, f-BGM NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+    },
+    {
+     "code": "class_route",
+     "gate": null,
+     "core": "AFUA_6G09770",
+     "message": "antiSMASH terpene, FunBGCeX chimeric TS -> TERPENE_SYNTHASE: B_CLASS"
+    }
+   ],
+   "cores": [
+    {
+     "locus_tag": "AFUA_6G09610",
+     "canonical_class": "NRPS_MODULAR",
+     "structure_route": "A_ASSEMBLE",
+     "route_reasons": [
+      {
+       "code": "integrity_not_assessed",
+       "gate": "G2",
+       "core": null,
+       "message": "catalytic integrity of the NRPS domains is not assessed (antiSMASH's active-site finder covers PKS, thioesterase and p450 only)"
+      },
+      {
+       "code": "iterative_risk_unknown",
+       "gate": "G3",
+       "core": null,
+       "message": "no curated iterative NRPS matches this assembly line"
+      },
+      {
+       "code": "tailoring_not_modelled",
+       "gate": null,
+       "core": null,
+       "message": "no tailoring reaction is declared: the backbone only"
+      },
+      {
+       "code": "class_route",
+       "gate": null,
+       "core": "AFUA_6G09610",
+       "message": "antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+      }
+     ]
+    },
+    {
+     "locus_tag": "AFUA_6G09660",
+     "canonical_class": "NRPS_MODULAR",
+     "structure_route": "A_ASSEMBLE",
+     "route_reasons": [
+      {
+       "code": "integrity_not_assessed",
+       "gate": "G2",
+       "core": null,
+       "message": "catalytic integrity of the NRPS domains is not assessed (antiSMASH's active-site finder covers PKS, thioesterase and p450 only)"
+      },
+      {
+       "code": "iterative_risk_unknown",
+       "gate": "G3",
+       "core": null,
+       "message": "no curated iterative NRPS matches this assembly line"
+      },
+      {
+       "code": "tailoring_not_modelled",
+       "gate": null,
+       "core": null,
+       "message": "no tailoring reaction is declared: the backbone only"
+      },
+      {
+       "code": "class_route",
+       "gate": null,
+       "core": "AFUA_6G09660",
+       "message": "antiSMASH NRPS, FunBGCeX NRPS, f-BGM NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+      }
+     ]
+    },
+    {
+     "locus_tag": "AFUA_6G09770",
+     "canonical_class": "TERPENE_SYNTHASE",
+     "structure_route": "B_CLASS",
+     "route_reasons": [
+      {
+       "code": "class_route",
+       "gate": null,
+       "core": "AFUA_6G09770",
+       "message": "antiSMASH terpene, FunBGCeX chimeric TS -> TERPENE_SYNTHASE: B_CLASS"
+      }
+     ]
+    }
+   ],
+   "predicted_structure_smiles": null
+  },
+  "deciding": {
+   "code": "class_route",
+   "gate": null,
+   "core": "AFUA_6G09770",
+   "message": "antiSMASH terpene, FunBGCeX chimeric TS -> TERPENE_SYNTHASE: B_CLASS"
+  }
+ },
+ "NC_007199.1/BGC_005": {
+  "record": {
+   "bgc_id": "BGC_005_NC_007199.1",
+   "consensus_class": "Terpene",
+   "tractability_tier": "Bypassed",
+   "structure_route": "REVIEW",
+   "mixed_locus": false,
+   "route_reasons": [
+    {
+     "code": "lone_tailoring_prenyltransferase",
+     "gate": null,
+     "core": "AFUA_6G07240",
+     "message": "FunBGCeX PT (UbiA) -> PT_TAILORING: REVIEW"
+    }
+   ],
+   "cores": [
+    {
+     "locus_tag": "AFUA_6G07240",
+     "canonical_class": "PT_TAILORING",
+     "structure_route": "REVIEW",
+     "route_reasons": [
+      {
+       "code": "lone_tailoring_prenyltransferase",
+       "gate": null,
+       "core": "AFUA_6G07240",
+       "message": "FunBGCeX PT (UbiA) -> PT_TAILORING: REVIEW"
+      }
+     ]
+    }
+   ],
+   "predicted_structure_smiles": null
+  },
+  "deciding": {
+   "code": "lone_tailoring_prenyltransferase",
+   "gate": null,
+   "core": "AFUA_6G07240",
+   "message": "FunBGCeX PT (UbiA) -> PT_TAILORING: REVIEW"
+  }
+ },
+ "GCF_000585535.1/BGC_017": {
+  "record": {
+   "bgc_id": "BGC_017_NW_006912923.1",
+   "consensus_class": "PKS",
+   "tractability_tier": "Bypassed",
+   "structure_route": "REVIEW",
+   "mixed_locus": false,
+   "route_reasons": [
+    {
+     "code": "class_vote_conflict",
+     "gate": "G6",
+     "core": null,
+     "message": "CoreFinder named Polyketide, which no routed class of this locus matches (a flag; the route is unchanged)"
+    },
+    {
+     "code": "bacterial_type_profile",
+     "gate": null,
+     "core": "A1O5_02061",
+     "message": "antiSMASH betalactone -> OTHER_BACTERIAL_TYPE: REVIEW"
+    },
+    {
+     "code": "bacterial_type_profile",
+     "gate": null,
+     "core": "A1O5_02067",
+     "message": "antiSMASH betalactone -> OTHER_BACTERIAL_TYPE: REVIEW"
+    }
+   ],
+   "cores": [
+    {
+     "locus_tag": "A1O5_02061",
+     "canonical_class": "OTHER_BACTERIAL_TYPE",
+     "structure_route": "REVIEW",
+     "route_reasons": [
+      {
+       "code": "bacterial_type_profile",
+       "gate": null,
+       "core": "A1O5_02061",
+       "message": "antiSMASH betalactone -> OTHER_BACTERIAL_TYPE: REVIEW"
+      }
+     ]
+    },
+    {
+     "locus_tag": "A1O5_02067",
+     "canonical_class": "OTHER_BACTERIAL_TYPE",
+     "structure_route": "REVIEW",
+     "route_reasons": [
+      {
+       "code": "bacterial_type_profile",
+       "gate": null,
+       "core": "A1O5_02067",
+       "message": "antiSMASH betalactone -> OTHER_BACTERIAL_TYPE: REVIEW"
+      }
+     ]
+    }
+   ],
+   "predicted_structure_smiles": null
+  },
+  "deciding": {
+   "code": "bacterial_type_profile",
+   "gate": null,
+   "core": "A1O5_02061",
+   "message": "antiSMASH betalactone -> OTHER_BACTERIAL_TYPE: REVIEW"
+  }
+ },
+ "GCF_000585535.1/BGC_025": {
+  "record": {
+   "bgc_id": "BGC_025_NW_006912927.1",
+   "consensus_class": "NRPS",
+   "tractability_tier": "Tier A",
+   "structure_route": "A_PARTIAL",
+   "mixed_locus": false,
+   "route_reasons": [
+    {
+     "code": "class_vote_conflict",
+     "gate": "G6",
+     "core": null,
+     "message": "CoreFinder named Terpene, which no routed class of this locus matches (a flag; the route is unchanged)"
+    },
+    {
+     "code": "class_route",
+     "gate": null,
+     "core": "A1O5_04348",
+     "message": "antiSMASH NRPS-like -> NRPS_LIKE: A_PARTIAL"
+    }
+   ],
+   "cores": [
+    {
+     "locus_tag": "A1O5_04348",
+     "canonical_class": "NRPS_LIKE",
+     "structure_route": "A_PARTIAL",
+     "route_reasons": [
+      {
+       "code": "class_route",
+       "gate": null,
+       "core": "A1O5_04348",
+       "message": "antiSMASH NRPS-like -> NRPS_LIKE: A_PARTIAL"
+      }
+     ]
+    }
+   ],
+   "predicted_structure_smiles": null
+  },
+  "deciding": {
+   "code": "class_route",
+   "gate": null,
+   "core": "A1O5_04348",
+   "message": "antiSMASH NRPS-like -> NRPS_LIKE: A_PARTIAL"
+  }
+ },
+ "GCF_000585535.1/BGC_019": {
+  "record": {
+   "bgc_id": "BGC_019_NW_006912924.1",
+   "consensus_class": "NRPS",
+   "tractability_tier": "Bypassed",
+   "structure_route": "B_HOMOLOGY",
+   "mixed_locus": false,
+   "route_reasons": [
+    {
+     "code": "iterative_nrps_signature:label:NRP-metallophore",
+     "gate": "G3",
+     "core": null,
+     "message": "antiSMASH's NRP-metallophore rule fired on this locus (an NRPS with a siderophore enzyme, the iterative-risk family): the modules are reused, so no collinear assembly"
+    },
+    {
+     "code": "class_route",
+     "gate": null,
+     "core": "A1O5_02287",
+     "message": "antiSMASH NRP-metallophore, antiSMASH NRPS, FunBGCeX NRPS, f-BGM NRPS -> NRPS_MODULAR: B_HOMOLOGY"
+    },
+    {
+     "code": "metallophore_component",
+     "gate": null,
+     "core": "A1O5_02288",
+     "message": "antiSMASH's NRP-metallophore rule named this protein, which has no adenylation or condensation domain: a siderophore-pathway component, not a core enzyme; it takes no route"
+    }
+   ],
+   "cores": [
+    {
+     "locus_tag": "A1O5_02287",
+     "canonical_class": "NRPS_MODULAR",
+     "structure_route": "B_HOMOLOGY",
+     "route_reasons": [
+      {
+       "code": "iterative_nrps_signature:label:NRP-metallophore",
+       "gate": "G3",
+       "core": null,
+       "message": "antiSMASH's NRP-metallophore rule fired on this locus (an NRPS with a siderophore enzyme, the iterative-risk family): the modules are reused, so no collinear assembly"
+      },
+      {
+       "code": "class_route",
+       "gate": null,
+       "core": "A1O5_02287",
+       "message": "antiSMASH NRP-metallophore, antiSMASH NRPS, FunBGCeX NRPS, f-BGM NRPS -> NRPS_MODULAR: B_HOMOLOGY"
+      }
+     ]
+    },
+    {
+     "locus_tag": "A1O5_02288",
+     "canonical_class": null,
+     "structure_route": null,
+     "route_reasons": [
+      {
+       "code": "metallophore_component",
+       "gate": null,
+       "core": "A1O5_02288",
+       "message": "antiSMASH's NRP-metallophore rule named this protein, which has no adenylation or condensation domain: a siderophore-pathway component, not a core enzyme; it takes no route"
+      }
+     ]
+    }
+   ],
+   "predicted_structure_smiles": null
+  },
+  "deciding": {
+   "code": "iterative_nrps_signature:label:NRP-metallophore",
+   "gate": "G3",
+   "core": null,
+   "message": "antiSMASH's NRP-metallophore rule fired on this locus (an NRPS with a siderophore enzyme, the iterative-risk family): the modules are reused, so no collinear assembly"
+  }
+ },
+ "GCF_000585535.1/BGC_054": {
+  "record": {
+   "bgc_id": "BGC_054_NW_006912945.1",
+   "consensus_class": "NRPS",
+   "tractability_tier": "Tier A",
+   "structure_route": "A_PARTIAL",
+   "mixed_locus": false,
+   "route_reasons": [
+    {
+     "code": "tool_disagreement",
+     "gate": null,
+     "core": "A1O5_11141",
+     "message": "the tools disagree on this protein (FunBGCeX NRPS-like, f-BGM NRPS); its domain order has no condensation domain, so it is NRPS_LIKE"
+    },
+    {
+     "code": "class_route",
+     "gate": null,
+     "core": "A1O5_11141",
+     "message": "FunBGCeX NRPS-like, f-BGM NRPS -> NRPS_LIKE: A_PARTIAL"
+    }
+   ],
+   "cores": [
+    {
+     "locus_tag": "A1O5_11141",
+     "canonical_class": "NRPS_LIKE",
+     "structure_route": "A_PARTIAL",
+     "route_reasons": [
+      {
+       "code": "tool_disagreement",
+       "gate": null,
+       "core": "A1O5_11141",
+       "message": "the tools disagree on this protein (FunBGCeX NRPS-like, f-BGM NRPS); its domain order has no condensation domain, so it is NRPS_LIKE"
+      },
+      {
+       "code": "class_route",
+       "gate": null,
+       "core": "A1O5_11141",
+       "message": "FunBGCeX NRPS-like, f-BGM NRPS -> NRPS_LIKE: A_PARTIAL"
+      }
+     ]
+    }
+   ],
+   "predicted_structure_smiles": null
+  },
+  "deciding": {
+   "code": "class_route",
+   "gate": null,
+   "core": "A1O5_11141",
+   "message": "FunBGCeX NRPS-like, f-BGM NRPS -> NRPS_LIKE: A_PARTIAL"
+  }
+ },
+ "GCF_000585535.1/BGC_007": {
+  "record": {
+   "bgc_id": "BGC_007_NW_006912922.1",
+   "consensus_class": "Terpene",
+   "tractability_tier": "Bypassed",
+   "structure_route": "SKIP",
+   "mixed_locus": false,
+   "route_reasons": [
+    {
+     "code": "no_scaffold_forming_core",
+     "gate": null,
+     "core": null,
+     "message": "the only cores are prenyl diphosphate synthases or primary-metabolism rules: no scaffold-forming core"
+    },
+    {
+     "code": "class_route",
+     "gate": null,
+     "core": "A1O5_00682",
+     "message": "antiSMASH terpene-precursor -> TERPENE_PRECURSOR: SKIP"
+    }
+   ],
+   "cores": [
+    {
+     "locus_tag": "A1O5_00682",
+     "canonical_class": "TERPENE_PRECURSOR",
+     "structure_route": "SKIP",
+     "route_reasons": [
+      {
+       "code": "class_route",
+       "gate": null,
+       "core": "A1O5_00682",
+       "message": "antiSMASH terpene-precursor -> TERPENE_PRECURSOR: SKIP"
+      }
+     ]
+    }
+   ],
+   "predicted_structure_smiles": null
+  },
+  "deciding": {
+   "code": "no_scaffold_forming_core",
+   "gate": null,
+   "core": null,
+   "message": "the only cores are prenyl diphosphate synthases or primary-metabolism rules: no scaffold-forming core"
+  }
+ }
+}

@@ -19,6 +19,8 @@ import { funbgcsEntryOf } from '../../utils/funbgcs';
 import { FunbgcsEntryChip } from '../common/FunbgcsEntry';
 import { useBgcData } from '../../context/BgcDataContext';
 import { WithheldValue } from '../common/PartialStructure';
+import { RouteNotRecordedNote, StructureRouteBadge } from '../common/StructureRoute';
+import { routeGroups } from '../../utils/structureRoute';
 import { isPartialStructure, withheldReason } from '../../utils/structureCompleteness';
 
 interface BgcDataGridProps {
@@ -46,8 +48,16 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
     downloadAnchor.remove();
   };
 
+  // T231: clusters of a report written before the routing carry only the old two-way word; say so once, above the table.
+  const unrouted = routeGroups(effectiveBgcs).unrouted;
+
   return (
     <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-dark-900/80 shadow-sm dark:shadow-lg backdrop-blur-sm overflow-hidden flex flex-col">
+      {unrouted > 0 && (
+        <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800">
+          <RouteNotRecordedNote unrouted={unrouted} />
+        </div>
+      )}
       <div className="overflow-x-auto flex-1">
         <table className="w-full text-left text-xs sm:text-sm">
           <thead>
@@ -55,7 +65,7 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
               <th scope="col" className="py-3.5 pl-4">Cluster ID</th>
               <th scope="col" className="py-3.5">Biosynthetic Class</th>
               <th scope="col" className="py-3.5 px-3">Nearest candidate captain</th>
-              <th scope="col" className="py-3.5">Tractability</th>
+              <th scope="col" className="py-3.5">Structure route</th>
               <th scope="col" className="py-3.5">Structure</th>
               <th scope="col" className="py-3.5">BGC-MAP</th>
               <th scope="col" className="py-3.5">QED</th>
@@ -116,16 +126,12 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                       <NearestCaptainCell bgc={bgc} />
                     </td>
 
-                    {/* Tractability */}
+                    {/* Structure route (T231): the six words, or the old word of a report written before the routing */}
                     <td className="py-3.5 whitespace-nowrap">
-                      {bgc.structure_prediction?.tractability_tier === 'Tier A' ? (
-                        <span className="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 font-bold text-caption">
-                          Tier A
-                        </span>
+                      {bgc.structure_prediction ? (
+                        <StructureRouteBadge prediction={bgc.structure_prediction} variant="chip" />
                       ) : (
-                        <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-dark-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 text-caption">
-                          Bypassed
-                        </span>
+                        <span className="text-slate-600 dark:text-slate-400 italic text-caption">No Step 2 record</span>
                       )}
                     </td>
 

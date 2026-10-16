@@ -20,6 +20,7 @@ import { ChamoisSampleSummary } from '../components/classification/ChamoisClasse
 import { isHighBioactivity, topBioactivityScore } from '../utils/bioactivityScores';
 import { PartialStructureSummary, WithheldValue } from '../components/common/PartialStructure';
 import { PARTIAL_STRUCTURE_CONSEQUENCE, countPartialStructures, withheldReason } from '../utils/structureCompleteness';
+import { matchesRouteFilter, routeFilterEmptyNote, routeFilterGroup } from '../utils/structureRoute';
 
 interface DiscoveryPageProps {
   navigate: (route: string) => void;
@@ -125,8 +126,9 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
   // Filter based on active funnel stage
   const filteredBgcs = bgcs.filter((b) => {
     if (!activeStage || activeStage === 'all') return true;
-    if (activeStage === 'tier_a') {
-      return b.structure_prediction?.tractability_tier === 'Tier A';
+    // T231: a structure-route chip of the funnel (the six words, or an older report's old word)
+    if (routeFilterGroup(activeStage) !== null) {
+      return matchesRouteFilter(b, activeStage);
     }
     if (activeStage === 'smiles') {
       return !!b.structure_prediction?.predicted_structure_smiles;
@@ -170,7 +172,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
       {/* Organism / taxonomy panel — shared across all steps */}
       <OrganismPanel />
 
-      {/* STEP 2 VIEW: Tractability & Chemical Structure Synthesis */}
+      {/* STEP 2 VIEW: Structure routes & Chemical Structure Synthesis */}
       {(activeStep === 'all' || activeStep === 2) && (
         <TractabilityFunnel
           bgcs={bgcs}
@@ -211,7 +213,11 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
 
       {/* STEP 2 2D MOLECULE GALLERY */}
       {(activeStep === 'all' || activeStep === 2) && (
-        <MoleculeGallery bgcs={filteredBgcs} onInspectBgc={handleInspectBgc} />
+        <MoleculeGallery
+          bgcs={filteredBgcs}
+          onInspectBgc={handleInspectBgc}
+          emptyReason={routeFilterEmptyNote(activeStage, filteredBgcs.length)}
+        />
       )}
 
       {/* STEP 3 COMPREHENSIVE CHEMICAL CLASSIFICATION TABLE */}

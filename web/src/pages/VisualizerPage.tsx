@@ -36,6 +36,7 @@ import { LipinskiAuditCard } from '../components/bioactivity/LipinskiAuditCard';
 import { MechanismTargetChips } from '../components/bioactivity/MechanismTargetChips';
 import { DeepPkProfileCard } from '../components/bioactivity/DeepPkProfileCard';
 import { isBypassed } from '../utils/bypassReason';
+import { hasStructure } from '../utils/structureRoute';
 import { withheldReason } from '../utils/structureCompleteness';
 import { revealFocused } from '../utils/focusScroll';
 
@@ -141,7 +142,9 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
     !!currentBgc.structure_prediction ||
     !!currentBgc.chemical_classification ||
     !!currentBgc.bioactivity_properties;
-  const isTierA = currentBgc.structure_prediction?.tractability_tier === 'Tier A';
+  // T231: the Step 2 tab is marked when Step 2 holds a structure for the cluster (an Assembled record with a SMILES); a Partial
+  // record is not "Tier A" any more, it holds building blocks only.
+  const structureHeld = hasStructure(currentBgc.structure_prediction);
   // T203: a Bypassed record's empty domain list and monomers are "Step 2 did not look", not "none found": the one definition
   // of bypassed (`isBypassed`) goes down to the three components that would otherwise word an empty list as a finding.
   const bypassed = isBypassed(currentBgc.structure_prediction);
@@ -154,7 +157,7 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
       label: 'Step 2: Structure & Assembly',
       icon: Atom,
       count: bypassed ? undefined : currentBgc.structure_prediction?.a_domains?.length,
-      highlight: isTierA,
+      highlight: structureHeld,
     },
     {
       id: 'classification',

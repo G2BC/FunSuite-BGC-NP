@@ -1032,18 +1032,19 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.ok(producer.includes('return {"cores": evidence.cores}') && producer.includes('"cores": result.cores,'), 'a record whose route failed still carries the harvested cores');
     assert.ok(producer.includes('step2_warning("routing-evidence"'));
     assert.ok(dictionarySection(dictionary, 'Step2Warning').includes('`routing-evidence`'));
-    // The evidence is read by no component yet: the web may type it, not show it, until its card.
+    // The evidence is read by no component: the web types it, and one helper (utils/structureRoute.ts, T231) reads each core's route and
+    // reasons to pick the reason that decided the BGC's route, the way Python's `deciding_reason` does.
     const readers = [];
     const walk = (dir) => {
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
         const full = path.join(dir, entry.name);
         if (entry.isDirectory()) walk(full);
         else if (/\.tsx?$/.test(entry.name) && entry.name !== 'bgc.ts' && /\b(?:\.cores\b|predictor_calls|source_labels|module_counts)\b/.test(fs.readFileSync(full, 'utf-8')))
-          readers.push(path.relative(webDir, full));
+          readers.push(path.relative(webDir, full).split(path.sep).join('/'));
       }
     };
     walk(path.join(webDir, 'src'));
-    assert.deepStrictEqual(readers, [], 'no web file reads the routing evidence before the card that shows it');
+    assert.deepStrictEqual(readers, ['src/utils/structureRoute.ts'], 'only the route helper reads the routing evidence (T231)');
   });
 
   // T228: the structure route recorded beside the Tractability Gate is hand-synced across models.py, bgc.ts and the data dictionary
@@ -1116,8 +1117,9 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.ok(producer.includes('"structure_route": result.structure_route,'));
     assert.ok(producer.includes('route_counts={route:') && producer.includes('routing=RoutingProvenance('));
     assert.ok(producer.includes('step2_warning(\n                        "routing-mapping"') || producer.includes('"routing-mapping"'));
-    // The route is read by no component yet: the web may type it, not show it, until its card. One helper reads it to word the bypass
-    // note (T233): `utils/bypassReason.ts` tells a record Step 2 bypassed by routing from a record of an older report, nothing more.
+    // The route is read through ONE helper (T231): `utils/structureRoute.ts` is the only file whose code reads `structure_route`,
+    // `route_reasons` or `mixed_locus` (`frontendGuidelines.test.mjs` scans the syntax tree of every page and component for it);
+    // `utils/bypassReason.ts` only names the field in a comment and asks the helper whether the record carries a route (T233).
     const readers = [];
     const walk = (dir) => {
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -1128,10 +1130,10 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       }
     };
     walk(path.join(webDir, 'src'));
-    assert.deepStrictEqual(readers, ['src/utils/bypassReason.ts'], 'no web file reads the structure route before the card that shows it, but the bypass note\'s helper');
+    assert.deepStrictEqual(readers, ['src/utils/bypassReason.ts', 'src/utils/structureRoute.ts'], 'the route helper reads the structure route (bypassReason.ts names it in a comment)');
     const helper = fs.readFileSync(path.join(webDir, 'src', 'utils', 'bypassReason.ts'), 'utf-8');
-    assert.ok(/routed: !!prediction\.structure_route,/.test(helper), 'the helper reads the route only to say whether the record carries one');
-    assert.ok(!/structure_route\s*(?:===|!==)\s*['"]/.test(helper), 'the helper never compares the route to a value: the pages still read the alias');
+    assert.ok(/routed: recordedRoute\(prediction\) !== null,/.test(helper), 'the note asks the route helper whether the record carries a route');
+    assert.ok(!/\.structure_route\b/.test(helper), 'bypassReason.ts never reads the field itself: structureRoute.ts does');
   });
 
   // T230: Steps 3 and 4 copy the Step 2 route; the three fields are hand-synced across models.py, bgc.ts and the data dictionary for both
@@ -1172,7 +1174,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.match(step4, /"structure_completeness",\s*"structure_route",\s*"structure_source",\s*\]/);
     assert.match(dictionarySection(dictionary, 'Step3ClassificationReport') + dictionary.slice(dictionary.indexOf('### E. Tabular Deliverable: `chemical_classification.tsv`')), /\| `structure_route` \| `string` \|[^\n]*\n\| `structure_source` \| `string` \|/);
     assert.match(dictionary.slice(dictionary.indexOf('### E. Tabular Deliverable: `bioactivity_predictions.tsv`')), /\| `structure_route` \| `string` \|[^\n]*\n\| `structure_source` \| `string` \|/);
-    // no component or helper reads the route yet: only bgc.ts and the one helper that says whether a record carries one
+    // no component or helper reads the Step 3 / Step 4 record's route fields yet (T236 shows them; T231 reads the Step 2 record's only)
     const scan = (dir) => {
       const hits = [];
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -1182,7 +1184,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       }
       return hits;
     };
-    assert.deepStrictEqual(scan(path.join(webDir, 'src')), [], 'no component reads structure_route_reason before phase 3');
+    assert.deepStrictEqual(scan(path.join(webDir, 'src')), [], 'no component reads structure_route_reason before T236');
   });
 
   // T233: `structure_source` and the derived alias are hand-synced across models.py, bgc.ts and the data dictionary; the producer sets the source
@@ -1885,7 +1887,8 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.ok(producer.includes('self.export_routes_tsv(predictions, routes_target)'), 'process_sample writes the routes table');
     assert.ok(producer.includes('"routes_tsv": str(routes_target) if routes_target else None,'));
     assert.ok(dictionarySection(dictionary, 'Step2StructureReport').includes('`routes_tsv`'), '§7.D must document metadata.routes_tsv');
-    // The web reads neither: a job's card names the table, the pages show routes from the report.
+    // The web reads neither: a job's card names the table, the pages show routes from the report. The route helper only mirrors the
+    // producer's `NO_STRUCTURE_WHY` text, whose Needs review entry names the table (T231: the page does not print that one).
     const readers = [];
     const walk = (dir) => {
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -1896,7 +1899,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       }
     };
     walk(path.join(webDir, 'src'));
-    assert.deepStrictEqual(readers, [], 'no web file reads the routes table or the routing constants before the card that shows them');
+    assert.deepStrictEqual(readers, ['src/utils/structureRoute.ts'], 'no web file reads the routes table or the routing constants; the route helper mirrors the producer\'s wording only');
   });
 
   it('should record the routing constants of a web job as the table has them (T235)', { skip: skipReason }, () => {

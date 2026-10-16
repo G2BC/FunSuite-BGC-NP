@@ -407,9 +407,10 @@ export interface CoreIntegrity {
 }
 
 // The six structure routes (T228, `docs/step_02_structure_routing.md` section 3): what Step 2 does with a core enzyme and,
-// rolled up, with a BGC. The interface will say them in plain words (Assembled, Partial, Homology analog, Class only,
-// Needs review, Skipped); the code values are fixed. Since T233 the route drives the engines and `tractability_tier` is its derived
-// alias; no component reads the route yet (phase 3), only the alias.
+// rolled up, with a BGC. The interface says them in plain words (Assembled, Partial, Homology analog, Class only,
+// Needs review, Skipped; T231); the code values are fixed and never printed. Since T233 the route drives the engines and
+// `tractability_tier` is its derived alias. Every page reads the route through `utils/structureRoute.ts` and nowhere else, and
+// the alias only for a report written before the routing (no `structure_route`).
 export type StructureRoute = 'A_ASSEMBLE' | 'A_PARTIAL' | 'B_HOMOLOGY' | 'B_CLASS' | 'REVIEW' | 'SKIP';
 
 // One reason behind a route (T228): `code` is the reason code (it may carry a detail after a colon, e.g.
@@ -615,7 +616,7 @@ export interface AlternativesSearch {
 export interface TierAStructurePrediction {
   bgc_id: string;
   consensus_class: string;
-  /** Since T233 a derived alias of `structure_route` ("Tier A" for A_ASSEMBLE and A_PARTIAL, else "Bypassed"), kept until 0.2.0. A "Tier A" record may hold no SMILES (A_PARTIAL). An older report keeps the tier it was stored with. */
+  /** Since T233 a derived alias of `structure_route` ("Tier A" for A_ASSEMBLE and A_PARTIAL, else "Bypassed"), kept until 0.2.0. A "Tier A" record may hold no SMILES (A_PARTIAL). An older report keeps the tier it was stored with. The pages do not compare it (T231): `utils/structureRoute.ts` reads it for a report that has no `structure_route`. */
   tractability_tier: 'Tier A' | 'Bypassed' | string;
   status: string;
   a_domains: ADomainFeature[];
