@@ -550,6 +550,7 @@ TIMEOUT_CONFIG_KEYS = (
     "chamois",
     "maspr",
     "npclassifier",
+    "paras",
 )
 
 

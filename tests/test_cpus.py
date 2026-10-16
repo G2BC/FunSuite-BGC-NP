@@ -163,6 +163,7 @@ CPU_COMMANDS = {
     "chamois": "cpus",
     "maspr": "cpus",
     "npclassifier": "cpus",
+    "paras": "cpus",
 }
 
 
@@ -400,6 +401,7 @@ class TestAdaptersAndStrategies:
         "bgc_mac_map": ({"mode": "mac"}, "--cpus"),
         "chamois": ({}, "--cpus"),
         "maspr": ({}, "--cpus"),
+        "paras": ({}, "--cpus"),
     }
     #: No CPU-bound program: FunBGCeX (-w 1, one genome per process, T74) and the REST clients.
     NO_CPUS = ("funbgcex", "npclassifier", "classyfire", "deeppk")

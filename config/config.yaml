@@ -116,6 +116,7 @@ timeouts:
   chamois: 1440 # standalone `funsuite chamois` (run_mining_tool.py chamois)
   maspr: 1440 # standalone `funsuite maspr` (MASPR driver); `funsuite structure --engine maspr` runs under step2
   npclassifier: 1440 # standalone `funsuite npclassifier` (NP-Classifier driver); inside Step 3 it runs under step3
+  paras: 1440 # standalone `funsuite paras` (PARAS / PARASECT driver); no Step 2 run calls it yet (T243)
 
 # ------------------------------------------------------------------------------
 # Threads (T100, board decision 17): every available core by default

@@ -77,6 +77,7 @@ from .funbgcex import (
 from .icsbgc import bootstrap_icsbgc, check_icsbgc_assets, icsbgc_assets_dir
 from .maspr import bootstrap_maspr, check_maspr_health
 from .npclassifier import bootstrap_npclassifier, check_npclassifier_health
+from .paras import bootstrap_paras, check_paras_health
 from .mining import (
     REQUIRED_ANTISMASH_DATABASES,
     antismash_binaries_problem,
@@ -244,6 +245,11 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # clone and the three Zenodo models setup installs in third_party/npclassifier; the Step 3
     # rule (bgc_mac_map.yaml) only launches its driver.
     SetupStep("npclassifier", helpers=("npclassifier",), rule_envs=("bgc_mac_map.yaml",)),
+    # PARAS / PARASECT (T232): upstream's A-domain predictors run in the helper environment
+    # funsuite-paras (FUNSUITE_PARAS_ENV) from any funsuite environment, on the four Zenodo models
+    # (and their metadata file) setup installs in third_party/paras. Nothing in Step 2 calls them
+    # yet (the standalone `funsuite paras`), so no rule environment.
+    SetupStep("paras", helpers=("paras",)),
     SetupStep("classyfire", rule_envs=("bgc_mac_map.yaml",)),
     # CHAMOIS (T51) runs from FUNSUITE_CHAMOIS_ENV, from any funsuite environment (the Step 3
     # rule runs in bgc_mac_map.yaml); its model and HMMs ship inside the conda package. It is
@@ -286,6 +292,7 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "mibig_blast",
         "stachelhaus_nn",
         "maspr",
+        "paras",
         "raichu",
         "structure",
         "classify",
@@ -1010,6 +1017,12 @@ def check_tool_health(
         # torch hub cache, and the helper environment's packages (probed in its interpreter).
         return check_maspr_health()
 
+    elif name == "paras":
+        # Upstream PARAS / PARASECT (T232): the four Zenodo models and their metadata file (size and
+        # sha256), the helper environment's programs (hmmpfam2, hmmscan, muscle), packages and pinned
+        # versions (paras, scikit-learn), probed in its interpreter; nothing runs.
+        return check_paras_health()
+
     elif name == "stachelhaus_nn":
         # The FunSuite Stachelhaus-NN matcher: its only asset is the A-domain reference table
         # `funsuite setup` downloads from MASPR (T72; no packages, no weights). It must carry
@@ -1336,6 +1349,9 @@ def bootstrap_tool(
         return True
     elif name == "npclassifier":
         bootstrap_npclassifier(reporter=reporter)
+        return True
+    elif name == "paras":
+        bootstrap_paras(reporter=reporter)
         return True
     elif name == "stachelhaus_nn":
         bootstrap_stachelhaus_nn(reporter=reporter)

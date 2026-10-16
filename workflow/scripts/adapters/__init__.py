@@ -18,6 +18,7 @@ from .icsbgc import IcsBgcAdapter
 from .maspr import MasprAdapter
 from .mibig_blast import MibigBlastAdapter
 from .npclassifier import NPClassifierAdapter
+from .paras import ParasAdapter
 from .smips import SmipsAdapter
 from .starfish import StarfishAdapter
 
@@ -39,6 +40,7 @@ __all__ = [
     "MasprAdapter",
     "MibigBlastAdapter",
     "NPClassifierAdapter",
+    "ParasAdapter",
     "StarfishAdapter",
 ]
 

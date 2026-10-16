@@ -357,7 +357,7 @@ Every new field is optional with a default of `null` or `[]`. A report written b
 
 ## 8. Phases and cards
 
-D1 fixes three phases, each its own cards, each merged on its own. Because a card lists at most about ten files, three of the user's cards are split (T228, T230 and T231 each into two); the splits are marked. The T228 split was confirmed on 2026-10-08 (item 10): T228 is the shadow phase (the route computed and recorded beside the old gate), T233 the engine flip. Ids T226 to T242 are used (T240, answered on 2026-10-16: Steps 3 and 4 carry the reason that decided the route; T241, answered on 2026-10-16: Snakemake's `rule all` is left as it is and the routes table is asked for by name; T242: the gate-6 flag in `bypass_reason`'s sentence); the next free id is T243.
+D1 fixes three phases, each its own cards, each merged on its own. Because a card lists at most about ten files, three of the user's cards are split (T228, T230 and T231 each into two); the splits are marked. The T228 split was confirmed on 2026-10-08 (item 10): T228 is the shadow phase (the route computed and recorded beside the old gate), T233 the engine flip. Ids T226 to T243 are used (T240, answered on 2026-10-16: Steps 3 and 4 carry the reason that decided the route; T241, answered on 2026-10-16: Snakemake's `rule all` is left as it is and the routes table is asked for by name; T242: the gate-6 flag in `bypass_reason`'s sentence; T243: part (b) of T232); the next free id is T244.
 
 | Card | Phase | What it does | Decisions | Depends on | Effort |
 | :-- | :-- | :-- | :-- | :-- | :-- |
@@ -374,7 +374,8 @@ D1 fixes three phases, each its own cards, each merged on its own. Because a car
 | [T231](remediation/tasks/T231-web-the-interface-says-the-route-in-plain-words.md) | 3a | The interface's vocabulary: plain words, the five `=== 'Tier A'` comparisons, the funnel, the Help entry | D3 | T235 | M |
 | [T236](remediation/tasks/T236-web-the-step-2-tab-shows-the-cores-their-routes-and-reasons.md) | 3b (split from T231) | The Step 2 tab: per-core table, route reasons, analog hit, `hint_smiles` | D1, D4, D15 | T231, T229 | M |
 | [T239](remediation/tasks/T239-web-the-bgc-page-says-when-a-module-took-the-first-drawable-call.md) | 3c (found in T238) | The BGC page says, beside the ribbon module and the domain table row, when a module of the structure took the first drawable call and not the tool's top call | D19 | T238 | S |
-| [T232](remediation/tasks/T232-paras-parasect-local-a-domain-predictor-wrapper.md) | later | The PARAS/PARASECT wrapper, only after the user's go | D13 | T233 | L |
+| [T232](remediation/tasks/T232-paras-parasect-local-a-domain-predictor-wrapper.md) | later | The PARAS/PARASECT wrapper. **Part (a) done 2026-10-16** (env, models fetched at setup, driver, standalone `funsuite paras`, licence record; guide 4.3b); part (b) is T243 | D13 | T233 | L |
+| [T243](remediation/tasks/T243-step2-paras-parasect-as-a-fourth-a-domain-predictor.md) | later | Part (b) of T232: PARAS/PARASECT as a fourth predictor of `predictor_calls`, opt-in, in the CLI, Snakemake and the web runner; needs three decisions of the user | D13, D17, D19 | T232 (a), T238 | L |
 
 Merge order: T226 (done), T227, T228, T229, T233, T234, T237, T238, T230, T235, T231, T236; T232 whenever the user decides. Each card is stacked on the branch of the card it depends on and starts only after that card is merged or its branch is the base.
 

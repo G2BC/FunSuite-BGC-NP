@@ -1,0 +1,58 @@
+# Helper environment of the PARAS / PARASECT wrapper (T232): the runtime of the upstream A-domain
+# substrate predictors (paras 2.0.2 on PyPI, https://github.com/BTheDragonMaster/parasect,
+# Terlouw et al., JACS Au 2026, DOI 10.1021/jacsau.5c01636; code AGPL-3.0, models CC BY 4.0 from
+# Zenodo record 18682178). The funsuite batch driver (src/funsuite_bgc_np/paras_driver.py) runs in
+# this environment with its interpreter, by path, and calls upstream's own run_paras / run_parasect
+# (the functions behind its `paras` and `parasect` commands) on a model it loads from the pinned
+# files `funsuite setup` installs in third_party/paras (FUNSUITE_PARAS_DIR). Nothing is downloaded
+# at run time and nothing is re-trained (see the scikit-learn note below).
+# Not a rule environment and a spec WITHOUT the funsuite package: the pins below are the stack the
+# models were pickled with, which the package's own requirements do not have to follow.
+# `funsuite paras` runs in a funsuite environment (root, or any other) and starts the driver with this
+# environment's interpreter. `funsuite setup --tools paras` creates it, stores FUNSUITE_PARAS_ENV (its
+# prefix) in the funsuite environments (conda env config vars) and installs the models. By hand:
+#   conda env create -f workflow/envs/paras.yaml
+#   sh workflow/envs/paras.post-deploy.sh      # inside the activated environment
+#   export FUNSUITE_PARAS_ENV="$(conda env list | awk '$1=="funsuite-paras"{print $NF}')"
+#
+# Why these pins (measured 2026-10-16, docs/step_02_structure_prediction.md section 4.3b):
+# - scikit-learn 1.8.0 exactly. The four published models are pickled random forests written with
+#   1.8.0 (model_metadata.txt of the Zenodo record), and upstream's `paras` command compares its
+#   version with the one recorded there and, when they differ, RE-TRAINS the model from the training
+#   data it ships instead of loading the published one. paras 2.0.2 declares scikit-learn with no bound
+#   (2.0.3 on GitHub: >=1.6,<=1.8.0), so the documented install on Python 3.9 gets 1.6.1 at most (1.8.0
+#   needs Python >= 3.11) and would train its own model at the first run; here the version equals the
+#   recorded one and the driver refuses any other (it never trains). The 1.8.0 pickles load in Python
+#   3.12; paras' own README names 3.9, which cannot hold 1.8.0 (1.6.1 does load them, with a warning).
+# - python 3.12.15: a minor that scikit-learn 1.8.0 and every other pin below are built for on osx-arm64,
+#   linux-64 and osx-64 (the whole spec solved on the three on 2026-10-16; built and run on osx-arm64).
+# - hmmer 3.4 (hmmscan), hmmer2 2.3.2 (hmmpfam2) and muscle 3.8.1551 (profile alignment of the
+#   structure-guided mode): the three programs upstream starts by name. bioconda builds all of them
+#   for osx-arm64, osx-64 and linux-64 (muscle 3.8.1551 as build _8/_9 on arm64), so no Rosetta.
+# - the rest are the requirements paras declares (scipy, biopython, joblib, sqlalchemy, pandas, seaborn,
+#   imbalanced-learn, iterative-stratification, ncbi-acc-download) plus matplotlib (pikachu-chem's);
+#   `pip check` in paras.post-deploy.sh fails when one is left unsatisfied. paras 2.0.2, pikachu-chem
+#   1.1.6 and the empty PyPI name imblearn come from that script, hash-checked.
+# Platforms: solved for osx-arm64 (built and run), linux-64 and osx-64 (solved only).
+name: funsuite-paras
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - python=3.12.15
+  - scikit-learn=1.8.0
+  - numpy=2.5.4
+  - scipy=1.18.1
+  - joblib=1.6.0
+  - biopython=1.88
+  - sqlalchemy=2.1.4
+  - pandas=3.0.6
+  - seaborn=0.13.2
+  - matplotlib-base=3.11.2
+  - imbalanced-learn=0.14.2
+  - iterative-stratification=0.1.9
+  - ncbi-acc-download=0.2.8
+  - hmmer=3.4
+  - hmmer2=2.3.2
+  - muscle=3.8.1551
+  - pip

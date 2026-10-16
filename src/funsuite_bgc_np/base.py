@@ -104,6 +104,7 @@ STEP_TOOL_ORDER: dict[int, list[str]] = {
     2: [
         "stachelhaus_nn",
         "maspr",
+        "paras",
     ],
     3: [
         "bgc_mac_map",

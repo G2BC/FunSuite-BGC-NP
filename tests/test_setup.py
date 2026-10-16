@@ -192,6 +192,7 @@ def test_tool_envs_match_their_specs() -> None:
         "meme",
         "maspr",
         "npclassifier",
+        "paras",
         "starfish_toolkit",
         "chamois",
         "antismash",
@@ -213,6 +214,15 @@ def test_tool_envs_match_their_specs() -> None:
     assert TOOL_ENVS["npclassifier"].variable_value(Path("/p")) == "/p"
     assert TOOL_ENVS["npclassifier"].file == "workflow/envs/npclassifier.yaml"
     assert TOOL_ENVS["npclassifier"].carries_funsuite is False and TOOL_ENVS["npclassifier"].rosetta is False
+    # T232: PARAS / PARASECT's helper env carries no funsuite package, builds natively on osx-arm64 (hmmer,
+    # hmmer2 and muscle 3.8.1551 all have arm64 builds: no Rosetta) and has the post-deploy script that
+    # installs the hash-checked paras 2.0.2.
+    assert TOOL_ENVS["paras"].variable == "FUNSUITE_PARAS_ENV"
+    assert TOOL_ENVS["paras"].variable_value(Path("/p")) == "/p"
+    assert TOOL_ENVS["paras"].name == "funsuite-paras"
+    assert TOOL_ENVS["paras"].file == "workflow/envs/paras.yaml"
+    assert TOOL_ENVS["paras"].carries_funsuite is False and TOOL_ENVS["paras"].rosetta is False
+    assert TOOL_ENVS["paras"].post_deploy == REPO_ROOT / "workflow/envs/paras.post-deploy.sh"
     assert TOOL_ENVS["antismash"].variable == "FUNSUITE_ANTISMASH_ENV"
     assert TOOL_ENVS["antismash"].variable_value(Path("/p")) == "/p"
     assert TOOL_ENVS["antismash"].file == "workflow/envs/antismash.yaml"
@@ -302,6 +312,7 @@ def test_install_runs_envs_then_assets_then_rule_envs_then_verification(phases) 
         "FUNSUITE_MEME_DIR": "/envs/funsuite-meme/bin",
         "FUNSUITE_MASPR_ENV": "/envs/funsuite-maspr",
         "FUNSUITE_NPCLASSIFIER_ENV": "/envs/funsuite-npclassifier",
+        "FUNSUITE_PARAS_ENV": "/envs/funsuite-paras",
         "FUNSUITE_STARFISH_ENV": "/envs/funsuite-starfish-toolkit",
         "FUNSUITE_CHAMOIS_ENV": "/envs/funsuite-chamois",
         "FUNSUITE_ANTISMASH_ENV": "/envs/funsuite-antismash",
@@ -335,6 +346,19 @@ def test_npclassifier_creates_its_helper_env_and_stores_its_variable(phases) -> 
     assert [t for k, t in calls if k == "install"] == ["npclassifier"]
     assert [t for k, t in calls if k == "rule_env"] == ["bgc_mac_map.yaml"]
     assert mocks.store.call_args.args[0] == {"FUNSUITE_NPCLASSIFIER_ENV": "/envs/funsuite-npclassifier"}
+
+
+def test_paras_creates_its_helper_env_and_stores_its_variable(phases) -> None:
+    """T232: `funsuite setup --tools paras` builds funsuite-paras (no Rosetta, no funsuite package), installs
+    the four models, builds no rule environment (no Snakemake rule runs it yet) and stores the variable."""
+    calls, mocks = phases
+    assert setup_all_tools(tools=["paras"]).ok
+    assert [t for k, t in calls if k == "env"] == ["paras"]
+    assert [t for k, t in calls if k == "install"] == ["paras"]
+    assert [t for k, t in calls if k == "rule_env"] == []
+    assert mocks.store.call_args.args[0] == {"FUNSUITE_PARAS_ENV": "/envs/funsuite-paras"}
+    step = SETUP_STEP_BY_TOOL["paras"]
+    assert step.requires == () and step.after == () and step.env is None and step.helpers == ("paras",)
 
 
 def test_bigscape_creates_its_own_env_and_the_antismash_env_it_requires(phases) -> None:

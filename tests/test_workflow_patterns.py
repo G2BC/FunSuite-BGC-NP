@@ -473,6 +473,7 @@ EXPECTED_ENV_EXTRAS: dict[str, set[str]] = {
     "meme.yaml": set(),
     "maspr.yaml": set(),  # helper env of the upstream MASPR predictor, run by the batch driver (T37, T190)
     "npclassifier.yaml": set(),  # helper env of upstream NP-Classifier, run by the batch driver (T191)
+    "paras.yaml": set(),  # helper env of upstream PARAS / PARASECT, run by the batch driver (T232)
     "mibig_blast.yaml": set(),
     # T85: BGC-MAP runs in bgc_mac_map.yaml through its driver, so no torch here.
     "raichu.yaml": {"structure"},
@@ -537,6 +538,7 @@ HELPER_ENVS = {
     "meme.yaml",
     "maspr.yaml",
     "npclassifier.yaml",
+    "paras.yaml",
     "starfish_toolkit.yaml",
     "starfish_toolkit_macos.yaml",
     "chamois.yaml",
@@ -3853,6 +3855,7 @@ _TIMEOUT_COMMANDS = {
     "chamois": "chamois",
     "maspr": "maspr",
     "npclassifier": "npclassifier",
+    "paras": "paras",
 }
 
 # Adapter -> (config its run needs, funsuite subcommand it runs); its name is its timeouts key.
@@ -3872,6 +3875,7 @@ _TIMEOUT_ADAPTERS = {
     "chamois": ({}, "chamois"),
     "maspr": ({}, "maspr"),
     "npclassifier": ({}, "npclassifier"),
+    "paras": ({}, "paras"),
 }
 
 
@@ -4105,7 +4109,7 @@ class TestTimeLimitsDefinedOnce(unittest.TestCase):
 
     def test_every_subprocess_call_is_bounded(self):
         """A `subprocess.run/check_*/call` passes `timeout=`; a `subprocess.Popen` is one of the
-        guarded runners (its wait is bounded, the MASPR and NP-Classifier drivers included: T190, T191)."""
+        guarded runners (its wait is bounded, the MASPR, NP-Classifier and PARAS drivers included: T190, T191, T232)."""
         import ast
 
         guarded_popen = {
@@ -4114,6 +4118,7 @@ class TestTimeLimitsDefinedOnce(unittest.TestCase):
             ("src/funsuite_bgc_np/bgc_mac_map.py", "run_bgc_mac_map_batch"),
             ("src/funsuite_bgc_np/maspr.py", "ask"),
             ("src/funsuite_bgc_np/npclassifier.py", "_run"),
+            ("src/funsuite_bgc_np/paras.py", "predict"),
             ("workflow/scripts/adapters/base.py", "run_logged_command"),
         }
         unbounded, popen_sites, popen_with_open_stdin = [], set(), []

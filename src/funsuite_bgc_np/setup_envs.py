@@ -12,7 +12,7 @@ here from the pinned specs in ``workflow/envs/``:
   (KnownClusterBlast), BiG-SCAPE, f-BGM, the perl of ``cassis.pl`` and that of ``smips.pl``
   with Nextflow, FunBGCeX, CoreFinder, ADMET-AI and BGC-MAC/BGC-MAP, plus the helper
   environments without the funsuite package (MEME 4.12.0, the MASPR driver's runtime, the NP-Classifier
-  driver's runtime, the starfish toolkit, CHAMOIS). Each is created with
+  driver's runtime, the PARAS / PARASECT driver's runtime, the starfish toolkit, CHAMOIS). Each is created with
   ``conda env create`` (mamba when available), its ``<name>.post-deploy.sh`` runs inside it as
   Snakemake runs it, and the variables are stored with ``conda env config vars`` so every
   later activation sets them;
@@ -65,6 +65,7 @@ from .maspr import MASPR_ENV_VAR
 from .mibig_blast import MIBIG_BLAST_ENV_FILE, MIBIG_BLAST_ENV_NAME, MIBIG_BLAST_ENV_VAR
 from .mining import ANTISMASH_ENV_FILE, ANTISMASH_ENV_NAME, ANTISMASH_ENV_VAR
 from .npclassifier import NPCLASSIFIER_ENV_FILE, NPCLASSIFIER_ENV_NAME, NPCLASSIFIER_ENV_VAR
+from .paras import PARAS_ENV_FILE, PARAS_ENV_NAME, PARAS_ENV_VAR
 from .reporting import PipelineReporter, TimeLimit, ToolTimeoutError, run_installation, run_process
 from .starfish import (
     STARFISH_ENV_VAR,
@@ -161,6 +162,17 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
         NPCLASSIFIER_ENV_NAME,
         carries_funsuite=False,
         variable=NPCLASSIFIER_ENV_VAR,
+    ),
+    # The runtime of upstream PARAS / PARASECT (T232): scikit-learn 1.8.0 (the version the published
+    # models were pickled with) on Python 3.12, hmmer, hmmer2 and muscle, which the batch driver of
+    # `funsuite paras` imports upstream's parasect.api in. All three programs build natively on
+    # osx-arm64, so no Rosetta.
+    CondaEnvSpec(
+        "paras",
+        PARAS_ENV_FILE,
+        PARAS_ENV_NAME,
+        carries_funsuite=False,
+        variable=PARAS_ENV_VAR,
     ),
     # egluckthaler::starfish 1.1.0 with metaeuk, hmmsearch and bedtools (T79). The package
     # is built for linux-64 only; on macOS the recipe is replayed from the same commit, with

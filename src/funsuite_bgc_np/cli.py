@@ -90,6 +90,17 @@ from .npclassifier import (
     run_npclassifier,
     smiles_from_input,
 )
+from .paras import (
+    PARAS_DEFAULT_MODEL,
+    PARAS_DEFAULT_TOP_N,
+    PARAS_MODEL_KEYS,
+    ParasDriver,
+    ParasError,
+    bootstrap_paras,
+    collect_proteins,
+    paras_root,
+    run_paras,
+)
 from .reporting import LOG_DIR_VARIABLE, PipelineReporter, TimeLimit, resolve_log_root
 from .server import DEFAULT_SOURCE_URL, run_server, validate_source_url
 from .setup_tools import (
@@ -321,11 +332,26 @@ def _logs_beside_tool_sample(tool: str, input_name: str = "genome_folder") -> Lo
     return LogHome("<output-dir>/<sample>/logs, beside the sample's results", beside)
 
 
+def _beside_paras_input(args: argparse.Namespace) -> Path | None:
+    """``paras``: the sample of a sample directory, its ``antismash`` directory or one of its reports;
+    for a FASTA or GenBank file, as the tools that print their result (the ``-o`` file's directory)."""
+    given = Path(args.input_path).expanduser().resolve()
+    if given.is_dir() or given.suffix.lower() == ".json":
+        sample = _report_sample_dir(args.input_path)
+        return _existing(sample.parent if sample.name == "antismash" else sample)
+    return _beside_output_file(args)
+
+
 LOGS_IN_CWD = LogHome("logs/ in the current directory", _no_directory)
 LOGS_BESIDE_MINING = LogHome("<output-dir>/<sample>/logs, beside the sample's results", _beside_mining_sample)
 LOGS_BESIDE_REPORT = LogHome("<sample>/logs, beside the report's sample directory", _beside_report)
 LOGS_BESIDE_OUTPUT_DIR = LogHome("<output-dir>/logs", _beside_output_dir)
 LOGS_PER_WEB_JOB = LogHome("<results>/<sample>/logs for each web job it runs", _no_directory)
+LOGS_BESIDE_PARAS_INPUT = LogHome(
+    "<sample>/logs for a sample directory, its antismash directory or one of its reports, else logs/ "
+    "beside the -o file (with neither, logs/ in the current directory)",
+    _beside_paras_input,
+)
 LOGS_BESIDE_OUTPUT_FILE = LogHome(
     "logs/ beside the -o file (else the --workdir; with neither, logs/ in the current directory)",
     _beside_output_file,
@@ -1636,6 +1662,61 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_log_dir_option(bootstrap_maspr_parser, LOGS_IN_CWD)
 
+    # PARAS / PARASECT Standalone Command (T232)
+    paras_parser = subparsers.add_parser(
+        "paras",
+        help="PARAS / PARASECT (upstream, Terlouw et al. 2026): predict the substrate of the NRPS adenylation "
+        "domains found in the proteins of a sample's antiSMASH region files, a GenBank file or a protein FASTA, "
+        "with upstream's predictor run in the funsuite-paras environment (one driver process, the model loaded "
+        "from third_party/paras, no network); writes a JSON of the A domains with the ranked substrates and "
+        "upstream's own numbers.",
+    )
+    paras_parser.add_argument(
+        "input_path",
+        help="A sample results directory (its antismash/*.region*.gbk files) or one of its reports, an antiSMASH "
+        "region or other GenBank file (the CDS translations), or a protein FASTA (whole proteins; upstream finds "
+        "the A domains itself).",
+    )
+    paras_parser.add_argument(
+        "-o",
+        "--output",
+        default=None,
+        help="Output JSON path (default: <sample_dir>/structures/paras_predictions.json for a sample, else stdout).",
+    )
+    paras_parser.add_argument(
+        "--model",
+        choices=PARAS_MODEL_KEYS,
+        default=PARAS_DEFAULT_MODEL,
+        help="paras: PARAS trained on the 37 common substrates (upstream's default); paras-all-substrates: PARAS "
+        "trained on all 249 (about 7 GB of memory); parasect: PARASECT, 38 substrates, a per-substrate "
+        "interaction probability; parasect-bacterial: PARASECT trained on bacterial domains only "
+        "(default: %(default)s).",
+    )
+    paras_parser.add_argument(
+        "--top-n",
+        dest="top_n",
+        type=int,
+        default=PARAS_DEFAULT_TOP_N,
+        metavar="N",
+        help="Ranked substrates reported per A domain, the first being the call (default: %(default)s; upstream's own "
+        "default is 3).",
+    )
+    paras_parser.add_argument(
+        "--profile-alignment",
+        dest="profile_alignment",
+        action="store_true",
+        help="Extract the active-site signature with the structure-guided profile alignment (muscle) instead of the "
+        "HMM (upstream's -p; about 2 s per A domain instead of milliseconds).",
+    )
+    _add_log_dir_option(paras_parser, LOGS_BESIDE_PARAS_INPUT)
+
+    bootstrap_paras_parser = subparsers.add_parser(
+        "bootstrap-paras",
+        help="Download the PARAS / PARASECT models of Zenodo record 18682178 into third_party/paras and verify their "
+        "sha256 (installation only; the environment comes from `funsuite setup --tools paras`).",
+    )
+    _add_log_dir_option(bootstrap_paras_parser, LOGS_IN_CWD)
+
     bootstrap_npclassifier_parser = subparsers.add_parser(
         "bootstrap-npclassifier",
         help="Clone NP-Classifier at its pinned commit into third_party/npclassifier and download its three Keras models from Zenodo (installation only).",
@@ -2258,6 +2339,7 @@ def build_parser() -> argparse.ArgumentParser:
         (chamois_parser, "chamois", "chamois predict"),
         (maspr_parser, "maspr", "the MASPR driver run"),
         (np_parser, "npclassifier", "the NP-Classifier driver run"),
+        (paras_parser, "paras", "the PARAS driver run"),
     ):
         _add_timeout_option(command_parser, key, what)
 
@@ -2277,6 +2359,7 @@ def build_parser() -> argparse.ArgumentParser:
         (admet_parser, "for ADMET-AI's torch/OpenMP pools (--num-workers is data-loader processes, not this)"),
         (maspr_parser, "for the MASPR driver's torch pools"),
         (np_parser, "for the NP-Classifier driver's TensorFlow pools"),
+        (paras_parser, "for the PARAS driver's BLAS pools (the forests run on one thread and a fixed seed)"),
     ):
         _add_cpus_option(command_parser, what)
 
@@ -3617,6 +3700,80 @@ def main(argv: list[str] | None = None) -> int:
         reporter.close()
         if smiles_list and n_ok == 0:
             return 1
+
+    elif args.command == "paras":
+        if args.top_n < 1:
+            parser.error("--top-n must be a positive number of substrates")
+        input_p = Path(args.input_path).expanduser().resolve()
+        try:
+            proteins = collect_proteins(input_p)
+        except ParasError as exc:
+            parser.error(str(exc))
+        if args.output:
+            out_p: Path | None = Path(args.output).expanduser().resolve()
+        elif proteins.kind == "sample":
+            out_p = _report_sample_dir(args.input_path)
+            out_p = (out_p.parent if out_p.name == "antismash" else out_p) / "structures" / "paras_predictions.json"
+        else:
+            out_p = None
+        reporter = _reporter(args)
+        ensure_tool_ready("paras", reporter=reporter, auto_download=False)
+        reporter.complete_initialization()
+        log = reporter.start_tool(2, 1, 1, "PARAS / PARASECT A-domain specificity (upstream predictor, local driver)")
+        reporter.progress(
+            f"Running upstream's {args.model} model in the funsuite-paras env (one driver process, the model from "
+            f"{paras_root()}, no network) on {len(proteins.proteins)} protein(s) from {input_p.name}...",
+            log_file=log,
+        )
+        driver = ParasDriver(
+            threads=args.cpus,
+            time_limit=TimeLimit.start("paras", args.timeout_min, tool="the PARAS driver (funsuite paras)"),
+            on_line=lambda line: reporter.progress(f"[paras driver] {line}", log_file=log, stdout=False),
+        )
+        payload = run_paras(
+            proteins,
+            driver,
+            model=args.model,
+            top_n=args.top_n,
+            profile_alignment=args.profile_alignment,
+            source=input_p,
+        )
+        if out_p is not None:
+            out_p.parent.mkdir(parents=True, exist_ok=True)
+            with open(out_p, "w", encoding="utf-8") as jf:
+                json.dump(payload, jf, indent=2)
+            for dom in payload["domains"]:
+                print(
+                    f"{dom['protein']} domain {dom['domain_nr']} ({dom['domain_start']}-{dom['domain_end']}): "
+                    f"{dom['predicted_substrate']} {dom['confidence']:.3f} | "
+                    + ", ".join(f"{a['substrate']} {a['confidence']:.3f}" for a in dom["alternative_substrates"][1:])
+                )
+            reporter.progress(f"Saved PARAS results to: {out_p}", log_file=log)
+        else:
+            print(json.dumps(payload, indent=2))
+        reporter.complete_tool(
+            2,
+            1,
+            1,
+            "PARAS / PARASECT A-domain specificity (upstream predictor, local driver)",
+            details=f"{len(payload['domains'])} A domain(s) in {payload['proteins_with_domains']} protein(s), "
+            f"{payload['driver_runs']} driver run(s)",
+        )
+        reporter.close()
+        if payload["note"]:
+            # Upstream's own words, as a fact about this input (a sample with no NRPS has no A domain):
+            # the file holds the empty list and the note, and the exit status is 0.
+            print(f"PARAS: {payload['note']} in {input_p.name}", file=sys.stderr)
+
+    elif args.command == "bootstrap-paras":
+        reporter = _reporter(args, stage="Installation")
+        reporter.complete_initialization()
+        log = reporter.start_tool(0, 1, 1, "Bootstrap PARAS / PARASECT Assets")
+        reporter.progress("Downloading the four PARAS / PARASECT models of Zenodo record 18682178...", log_file=log)
+        bootstrap_paras(reporter=reporter)
+        reporter.progress("PARAS / PARASECT models verified and ready.", log_file=log)
+        reporter.complete_tool(0, 1, 1, "Bootstrap PARAS / PARASECT Assets")
+        reporter.close()
 
     elif args.command == "bootstrap-npclassifier":
         reporter = _reporter(args)

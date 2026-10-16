@@ -28,6 +28,7 @@ try:
         MasprAdapter,
         MibigBlastAdapter,
         NPClassifierAdapter,
+        ParasAdapter,
         SmipsAdapter,
         StarfishAdapter,
         ToolAdapter,
@@ -61,6 +62,7 @@ except (ImportError, ValueError):
         MasprAdapter,
         MibigBlastAdapter,
         NPClassifierAdapter,
+        ParasAdapter,
         SmipsAdapter,
         StarfishAdapter,
         ToolAdapter,
@@ -129,6 +131,11 @@ class ToolAdapterFactory:
         # the funsuite-npclassifier env (no service). Step 3 itself (`funsuite classify`) runs the
         # same driver; this adapter is the standalone tool for any SMILES list.
         "npclassifier": NPClassifierAdapter,
+        # PARAS / PARASECT (T232): `funsuite paras`, upstream's A-domain predictors (parasect.api's run_paras /
+        # run_parasect) called by a batch driver in the funsuite-paras helper env on the models
+        # `funsuite setup --tools paras` installs (no network, no re-training). Standalone for now: Step 2
+        # does not call it yet (T243).
+        "paras": ParasAdapter,
         # No "raichu" adapter: Step 2 is a pipeline stage, not an external CLI tool, so
         # it is a Strategy (``_structure_strategies`` below) that shells out to
         # ``funsuite structure``. A second, never-instantiated adapter duplicating it
