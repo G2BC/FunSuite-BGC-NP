@@ -17,6 +17,11 @@ import type { ConsolidatedBGC, RouteReason, StructureRoute, TierAStructurePredic
  *   (T240: the first reason that EXPLAINS the route, not the first listed, which is often a flag such as "catalytic integrity is
  *   not assessed"), and passed on unchanged: no reason is ever worded here.
  *
+ * - WHAT ELSE the Step 2 tab shows beside the route (T236): the cores with their own route and reasons (`coreEvidence()`, `locusReasons()`),
+ *   the closest characterised cluster by name (`analogHits()`, D4) and antiSMASH's own core structure as a labelled hint (`hintSmiles()`,
+ *   D15), each as a view the components render; the fields they come from are read here only (the T231 scan lists them) and every
+ *   reason, label, name and SMILES is passed on unchanged.
+ *
  * An older report has no `structure_route` (written before T228). It is read through the alias for the two old words and nothing
  * more is inferred (design 7.5): `routeLabel()` gives "Tier A" or "Bypassed", the group is `LEGACY_*`, and
  * `ROUTE_NOT_RECORDED_NOTE` says the report predates the routing. A route is never guessed from a class, a status or a SMILES.
@@ -233,6 +238,422 @@ export function routeExplanation(prediction?: TierAStructurePrediction | null): 
     notRecordedNote: null,
     noStructureWhy: hasStructure(prediction) ? null : noStructureReason(route),
   };
+}
+
+// --- the cores, the reasons, the analog hit and antiSMASH's core structure (T236) ----------------------------------------------
+
+/*
+ * What the Step 2 tab says beside the route, still read from the record alone (T125): one row per core protein with its own
+ * route and reasons (`cores`, T227 and T228), the closest characterised cluster by name (`analog_hit`, T229, decision D4) and
+ * antiSMASH's own core structure (`hint_smiles`, T229, decision D15: a hint, collinearity assumed, never a prediction). Every
+ * function answers `null` for a record with no route (an older report: the tab shows nothing of this and renders as T231 left
+ * it), and `not_recorded` / `none` apart where the field is absent or empty, because the two mean different things. Reason
+ * codes, messages, labels, names, accessions and SMILES are the producer's strings, passed on unchanged; the page words only the
+ * fixed sentences and the few mappings below, each checked against the producer's vocabulary by `structureRoute.test.mjs`.
+ */
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const finiteNumber = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
+
+const nonNegativeInteger = (value: unknown): number | null =>
+  typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : null;
+
+const stringList = (value: unknown): string[] =>
+  Array.isArray(value) ? value.map(nonEmptyString).filter((entry): entry is string => entry !== null) : [];
+
+/** Part of a protein that carries a route of its own: a fused PKS-NRPS has a `protein` route and an `nrps_module` one. */
+export const CONTRIBUTION_PARTS: Readonly<Record<string, string>> = { protein: 'Protein', nrps_module: 'NRPS module' };
+
+/** The words of `CoreIntegrity.flag` (decision D16: NRPS cores are `not_assessed`, a PKS core's flag comes from antiSMASH's active-site checks). */
+export const INTEGRITY_WORDS: Readonly<Record<string, string>> = { passed: 'Passed', failed: 'Failed', not_assessed: 'Not assessed' };
+
+export type ModuleAgreement = 'agree' | 'disagree' | 'one_source' | 'none';
+
+/** Whether the two tools' A-T module counts of a core agree (`CoreModuleCounts.agree` is null unless both counts exist). */
+export const AGREEMENT_WORDS: Readonly<Record<ModuleAgreement, string>> = {
+  agree: 'the two counts agree',
+  disagree: 'the two counts disagree',
+  one_source: 'one tool counted',
+  none: 'no count recorded',
+};
+
+export const NO_ROUTE_WORD = 'No route';
+
+export interface CoreCall {
+  tool: string;
+  substrate: string;
+  /** As the predictor gave it (antiSMASH's constant 1.0 and the Stachelhaus-NN similarity are not probabilities); null for MASPR. */
+  confidence: number | null;
+  rank: number | null;
+}
+
+/** One A (or AT) domain of the core and every predictor's call on it (`ADomainFeature.predictor_calls`, T227, decision D17). */
+export interface CoreDomainCalls {
+  domainId: string | null;
+  domainType: string | null;
+  /** The domain's headline call, as the record holds it; null when no predictor called it. */
+  headline: string | null;
+  headlineTool: string | null;
+  calls: CoreCall[];
+}
+
+export interface CoreIntegrityView {
+  /** The record's flag as it is; null when the record holds none or an unknown value. */
+  flag: string | null;
+  /** `Passed` / `Failed` / `Not assessed`, else `Not recorded`. */
+  word: string;
+  checks: { domainId: string | null; domain: string | null; findings: string[] }[];
+}
+
+export interface CoreView {
+  /** Null for an entry that names no protein (never expected: shown as "No locus tag recorded"). */
+  locusTag: string | null;
+  /** The mapping's class that decided the core's route (`NRPS_MODULAR`, `PKS_HR` ...), as recorded; null for a core with no route. */
+  canonicalClass: string | null;
+  /** The core's own route; null = it takes none (a siderophore-pathway component, or a report written before T228). */
+  route: StructureRoute | null;
+  word: string;
+  /** Other routes the protein adds to the locus (a fused PKS-NRPS adds its NRPS module as Partial), worded `NRPS module: Partial (PKS_NRPS_FUSED)`; [] when it adds one only. */
+  alsoRoutes: string[];
+  antismashModules: number | null;
+  funbgcexModules: number | null;
+  agreement: ModuleAgreement;
+  /** antiSMASH's KS subtype, as it writes it (`Iterative-KS`); null for a core that is not a PKS and for a missing one. */
+  ksSubtype: string | null;
+  integrity: CoreIntegrityView;
+  /** The reason that explains the core's route (the first that does, else the first listed); null when the core lists none. */
+  deciding: RouteReason | null;
+  reasons: RouteReason[];
+  /** The tool labels that nominated the protein, as the tools wrote them. */
+  sources: { tool: string; label: string; originalId: string | null }[];
+  /** True when the producer left the core out of the cluster's roll-up (a tailoring or accessory class beside a scaffold-forming core). */
+  leftOut: boolean;
+  /** Gate G3 for an NRPS core: `signature` or `unknown`; null for any other core. */
+  iterativeRisk: string | null;
+  /** The predictors' calls on the core's own A / AT domains (`a_domains` of the record); [] when none was recorded for it. */
+  domains: CoreDomainCalls[];
+}
+
+export type CoreEvidenceView =
+  /** `cores` is absent: a report written before Step 2 recorded the evidence. Not the same as "no core". */
+  | { state: 'not_recorded' }
+  /** `cores` is `[]`: no routing tool named a core enzyme. */
+  | { state: 'none' }
+  | { state: 'rows'; rows: CoreView[] };
+
+export const CORES_NOT_RECORDED =
+  'Per-core evidence is not recorded: this report was written before Step 2 recorded it. Rerun Step 2 to record it.';
+export const CORES_NONE = 'No routing tool (antiSMASH, FunBGCeX, f-BGM) named a core enzyme in this cluster.';
+
+function coreDeciding(route: StructureRoute | null, reasons: RouteReason[]): RouteReason | null {
+  if (reasons.length === 0) return null;
+  if (route === null) return reasons[0];
+  return reasons.find((reason) => explainsRoute(reason, route)) ?? reasons[0];
+}
+
+function moduleAgreement(antismash: number | null, funbgcex: number | null, agree: unknown): ModuleAgreement {
+  if (agree === true) return 'agree';
+  if (agree === false) return 'disagree';
+  return (antismash === null) !== (funbgcex === null) ? 'one_source' : 'none';
+}
+
+function coreContributions(raw: unknown): { part: string; route: StructureRoute | null; canonicalClass: string | null }[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(isObject).map((c) => ({
+    part: nonEmptyString(c.part) ?? 'protein',
+    route: asRoute(c.structure_route),
+    canonicalClass: nonEmptyString(c.canonical_class),
+  }));
+}
+
+function coreDomainCalls(prediction: TierAStructurePrediction, locusTag: string | null): CoreDomainCalls[] {
+  if (locusTag === null || !Array.isArray(prediction.a_domains)) return [];
+  return (prediction.a_domains as unknown[])
+    .filter(isObject)
+    .filter((domain) => domain.locus_tag === locusTag)
+    .map((domain) => ({
+      domainId: nonEmptyString(domain.domain_id),
+      domainType: nonEmptyString(domain.domain_type),
+      headline: nonEmptyString(domain.predicted_substrate),
+      headlineTool: nonEmptyString(domain.tool),
+      calls: (Array.isArray(domain.predictor_calls) ? (domain.predictor_calls as unknown[]) : [])
+        .filter(isObject)
+        .map((call) => ({
+          tool: nonEmptyString(call.tool) ?? '',
+          substrate: nonEmptyString(call.substrate) ?? '',
+          confidence: finiteNumber(call.confidence),
+          rank: nonNegativeInteger(call.rank),
+        }))
+        .filter((call) => call.tool !== '' && call.substrate !== ''),
+    }));
+}
+
+function coreView(prediction: TierAStructurePrediction, raw: Record<string, unknown>): CoreView {
+  const locusTag = nonEmptyString(raw.locus_tag);
+  const route = asRoute(raw.structure_route);
+  const reasons = asReasons(raw.route_reasons);
+  const counts = isObject(raw.module_counts) ? raw.module_counts : {};
+  const antismashModules = nonNegativeInteger(counts.antismash);
+  const funbgcexModules = nonNegativeInteger(counts.funbgcex);
+  const integrity = isObject(raw.integrity) ? raw.integrity : {};
+  const flag = nonEmptyString(integrity.flag);
+  const contributions = coreContributions(raw.contributions);
+  return {
+    locusTag,
+    canonicalClass: nonEmptyString(raw.canonical_class),
+    route,
+    word: route === null ? NO_ROUTE_WORD : ROUTE_WORDS[route],
+    alsoRoutes:
+      contributions.length > 1
+        ? contributions.map(
+            (c) =>
+              `${CONTRIBUTION_PARTS[c.part] ?? c.part}: ${c.route === null ? NO_ROUTE_WORD : ROUTE_WORDS[c.route]}${c.canonicalClass ? ` (${c.canonicalClass})` : ''}`,
+          )
+        : [],
+    antismashModules,
+    funbgcexModules,
+    agreement: moduleAgreement(antismashModules, funbgcexModules, counts.agree),
+    ksSubtype: nonEmptyString(raw.ks_subtype),
+    integrity: {
+      flag,
+      word: flag !== null && Object.prototype.hasOwnProperty.call(INTEGRITY_WORDS, flag) ? INTEGRITY_WORDS[flag] : 'Not recorded',
+      checks: (Array.isArray(integrity.checks) ? (integrity.checks as unknown[]) : []).filter(isObject).map((check) => ({
+        domainId: nonEmptyString(check.domain_id),
+        domain: nonEmptyString(check.domain),
+        findings: stringList(check.findings),
+      })),
+    },
+    deciding: coreDeciding(route, reasons),
+    reasons,
+    sources: (Array.isArray(raw.source_labels) ? (raw.source_labels as unknown[]) : []).filter(isObject).map((label) => ({
+      tool: nonEmptyString(label.tool) ?? '',
+      label: nonEmptyString(label.label) ?? '',
+      originalId: nonEmptyString(label.original_id),
+    })),
+    leftOut: reasons.some((reason) => reason.code === 'excluded_from_roll_up'),
+    iterativeRisk: nonEmptyString(raw.iterative_risk),
+    domains: coreDomainCalls(prediction, locusTag),
+  };
+}
+
+/**
+ * The cores of the cluster as the Step 2 tab's table shows them, in the order the record lists them. Null for no record and for a
+ * record with no route (an older report).
+ */
+export function coreEvidence(prediction?: TierAStructurePrediction | null): CoreEvidenceView | null {
+  if (!prediction || recordedRoute(prediction) === null) return null;
+  const raw: unknown = prediction.cores;
+  if (!Array.isArray(raw)) return { state: 'not_recorded' };
+  const rows = raw.filter(isObject).map((entry) => coreView(prediction, entry));
+  return rows.length === 0 ? { state: 'none' } : { state: 'rows', rows };
+}
+
+/** The cluster's reasons: the one that decided the route first, and every recorded reason in the recorded order. */
+export interface LocusReasons {
+  deciding: RouteReason | null;
+  all: RouteReason[];
+}
+
+export function locusReasons(prediction?: TierAStructurePrediction | null): LocusReasons | null {
+  if (!prediction || recordedRoute(prediction) === null) return null;
+  return { deciding: decidingReason(prediction), all: asReasons(prediction.route_reasons) };
+}
+
+/** Said when the record lists no reason for its route: nothing is invented to fill the place. */
+export const NO_REASON_RECORDED = 'Step 2 recorded no reason for this route.';
+
+/** True when `reason` is the entry `deciding` names (the three fields and the message equal): marks it in the full list. */
+export const isSameReason = (a: RouteReason | null, b: RouteReason | null): boolean =>
+  a !== null && b !== null && reasonKey(a) === reasonKey(b);
+
+/**
+ * The Assembled cores of a cluster that is not Assembled and holds no structure (design 3.2, reading note 3): RAIChU runs only
+ * when the locus route is Assembled (decided, item 5), so the structure of such a core is not predicted. Locus tags, in the
+ * record's order; [] when there is no such core, or when the record holds a SMILES (then the claim would not stand).
+ */
+export function assembledCoresWithoutStructure(prediction?: TierAStructurePrediction | null): string[] {
+  const route = recordedRoute(prediction);
+  // a SMILES the record holds (a report between the routing's shadow phase and T233 kept the old gate's) makes the claim untrue
+  if (!prediction || route === null || route === 'A_ASSEMBLE' || nonEmptyString(prediction.predicted_structure_smiles) !== null) return [];
+  if (!Array.isArray(prediction.cores)) return [];
+  return (prediction.cores as unknown[])
+    .filter(isObject)
+    .filter((core) => asRoute(core.structure_route) === 'A_ASSEMBLE')
+    .map((core) => nonEmptyString(core.locus_tag) ?? 'a core with no locus tag');
+}
+
+export function assembledNoStructureNote(locusTags: readonly string[]): string {
+  return `No structure is predicted for the ${ROUTE_WORDS.A_ASSEMBLE} ${locusTags.length === 1 ? 'core' : 'cores'} ${locusTags.join(', ')}: structure assembly runs only when the whole cluster is ${ROUTE_WORDS.A_ASSEMBLE}.`;
+}
+
+// --- the analog hit: the closest characterised cluster, by name only (D4) ------------------------------------------------------
+
+/** The two sources of an analog hit (`AnalogHit.source`) and the number each one's `similarity` is (`similarity_basis`). */
+export const ANALOG_SOURCE_WORDS: Readonly<Record<string, string>> = {
+  mibig_knownclusterblast: 'MIBiG KnownClusterBlast',
+  funbgcex_similar_bgc: 'FunBGCeX Similar BGC (FunBGCs database)',
+};
+export const ANALOG_BASIS_WORDS: Readonly<Record<string, string>> = {
+  knownclusterblast_cluster_similarity: 'KnownClusterBlast cluster similarity',
+  funbgcex_similarity_score: 'FunBGCeX similarity score',
+};
+
+export interface AnalogHitView {
+  /** The source's name; an unknown source value is passed on as recorded. */
+  source: string;
+  accession: string | null;
+  /** The compound name as the source writes it; null when it wrote none. */
+  name: string | null;
+  /** The MIBiG class (`terpene`, `NRPS:Type I`); null for a FunBGCs entry. */
+  clusterType: string | null;
+  /** The tool's number, unchanged (a KnownClusterBlast one with its `%`); null when the source has none. */
+  similarity: string | null;
+  /** Which number that is; the two sources' numbers are never compared. */
+  basis: string | null;
+}
+
+export type AnalogHitsView =
+  | { state: 'not_recorded' }
+  | { state: 'none' }
+  | { state: 'hits'; hits: AnalogHitView[] };
+
+export const ANALOG_NOT_RECORDED =
+  'The closest characterised cluster is not recorded: this report was written before Step 2 recorded it. Rerun Step 2 to record it.';
+export const ANALOG_NONE = 'No characterised cluster is recorded as similar to this one (MIBiG KnownClusterBlast, FunBGCeX Similar BGC).';
+/** D4: a name, an accession and a similarity; setup downloads no MIBiG structure and FunBGCs holds none. */
+export const ANALOG_NO_STRUCTURE = 'No structure is recorded for it: an analog hit is a name, an accession and a similarity.';
+
+export function analogHits(prediction?: TierAStructurePrediction | null): AnalogHitsView | null {
+  if (!prediction || recordedRoute(prediction) === null) return null;
+  const raw: unknown = prediction.analog_hit;
+  if (!Array.isArray(raw)) return { state: 'not_recorded' };
+  const hits = raw.filter(isObject).map((hit): AnalogHitView => {
+    const source = nonEmptyString(hit.source);
+    const basis = nonEmptyString(hit.similarity_basis);
+    const similarity = finiteNumber(hit.similarity);
+    return {
+      source: source === null ? 'Source not recorded' : (ANALOG_SOURCE_WORDS[source] ?? source),
+      accession: nonEmptyString(hit.accession),
+      name: nonEmptyString(hit.name),
+      clusterType: nonEmptyString(hit.cluster_type),
+      similarity: similarity === null ? null : `${similarity}${basis === 'knownclusterblast_cluster_similarity' ? '%' : ''}`,
+      basis: similarity === null ? null : basis === null ? 'basis not recorded' : (ANALOG_BASIS_WORDS[basis] ?? basis),
+    };
+  });
+  return hits.length === 0 ? { state: 'none' } : { state: 'hits', hits };
+}
+
+// --- antiSMASH's core structure: a hint, never a prediction (D15) ----------------------------------------------------------------
+
+/** The block's title: the card's own words. */
+export const HINT_TITLE = "antiSMASH's core structure, assuming collinear assembly: not a prediction";
+/** What the block says about the hint itself. */
+export const HINT_MEANING =
+  'antiSMASH chains the consensus substrate of every module of the region in the gene order it found, each module once, so it assumes the assembly line is collinear. FunSuite did not predict it.';
+/** The browser draws no molecule and the report holds no drawing of a hint: it is shown as text. */
+export const HINT_NOT_DRAWN = 'Shown as text: the report holds no drawing of it, and the structure canvas draws FunSuite\'s own prediction only.';
+export const HINT_NOT_RECORDED =
+  "antiSMASH's core structure is not recorded: this report was written before Step 2 recorded it. Rerun Step 2 to record it.";
+export const HINT_NONE = "No antiSMASH core structure is recorded for this cluster's region.";
+
+/** The consumers a hint is withheld from (`HintSmiles.withheld` keys) in the names the interface uses elsewhere. */
+export const WITHHELD_CONSUMER_WORDS: Readonly<Record<string, string>> = {
+  bgc_map: 'BGC-MAP',
+  npclassifier: 'NP-Classifier',
+  classyfire: 'ClassyFire',
+  molecular_weight: 'PIKAChU mass',
+  admet_ai: 'ADMET-AI',
+  deeppk: 'Deep-PK',
+};
+
+export interface HintGroupView {
+  smiles: string;
+  /** antiSMASH's own polymer string, `(Phe - Ser) + (D-Trp)`. */
+  polymer: string | null;
+  region: string | null;
+  /** The candidate clusters of the region that have this very structure (entries that repeat one structure are one group). */
+  candidateClusters: number[];
+  /** The genes in the order antiSMASH assumed. */
+  ordering: string[];
+  dockingUsed: boolean | null;
+  /** FunSuite's wildcard check (T113): a `fragment` is not a whole compound; `unchecked` = the record holds no flag. */
+  completeness: 'whole' | 'fragment' | 'unchecked';
+  wildcardAtoms: number | null;
+  completenessReason: string | null;
+  /** The interface's names of the consumers the hint is withheld from, and the reasons recorded for it (once each). */
+  withheldFrom: string[];
+  withheldReasons: string[];
+  method: string | null;
+}
+
+export type HintView =
+  | { state: 'not_recorded' }
+  | { state: 'none' }
+  | { state: 'hints'; groups: HintGroupView[] };
+
+function hintGroup(hint: Record<string, unknown>): HintGroupView | null {
+  const smiles = nonEmptyString(hint.smiles);
+  if (smiles === null) return null; // antiSMASH's empty prediction is no hint (the producer never records one)
+  const completeness = isObject(hint.structure_completeness) ? hint.structure_completeness : {};
+  const status = nonEmptyString(completeness.status);
+  const withheld = isObject(hint.withheld) ? hint.withheld : {};
+  const consumers = Object.keys(withheld);
+  const candidate = nonNegativeInteger(hint.candidate_cluster);
+  return {
+    smiles,
+    polymer: nonEmptyString(hint.polymer),
+    region: nonEmptyString(hint.region),
+    candidateClusters: candidate === null ? [] : [candidate],
+    ordering: stringList(hint.ordering),
+    dockingUsed: typeof hint.docking_used === 'boolean' ? hint.docking_used : null,
+    completeness: status === 'partial' ? 'fragment' : status === 'complete' ? 'whole' : 'unchecked',
+    wildcardAtoms: nonNegativeInteger(completeness.wildcard_atoms),
+    completenessReason: status === 'partial' ? nonEmptyString(completeness.reason) : null,
+    withheldFrom: consumers.map((consumer) => WITHHELD_CONSUMER_WORDS[consumer] ?? consumer),
+    withheldReasons: [...new Set(consumers.map((consumer) => nonEmptyString(withheld[consumer])).filter((r): r is string => r !== null))],
+    method: nonEmptyString(hint.method),
+  };
+}
+
+/** Everything that tells one hint from another except its candidate cluster: the entries that agree on it are one group. */
+const hintKey = (group: HintGroupView): string =>
+  JSON.stringify([
+    group.smiles,
+    group.polymer,
+    group.region,
+    group.ordering,
+    group.dockingUsed,
+    group.completeness,
+    group.wildcardAtoms,
+    group.completenessReason,
+    group.withheldFrom,
+    group.withheldReasons,
+    group.method,
+  ]);
+
+/**
+ * antiSMASH's core structures of the cluster's region (`hint_smiles`), one group per distinct structure: the demo's BGC_007 has the
+ * same structure for candidate clusters 4 and 5, which the group lists together. Nothing is drawn or computed from the SMILES.
+ */
+export function hintSmiles(prediction?: TierAStructurePrediction | null): HintView | null {
+  if (!prediction || recordedRoute(prediction) === null) return null;
+  const raw: unknown = prediction.hint_smiles;
+  if (!Array.isArray(raw)) return { state: 'not_recorded' };
+  const groups: HintGroupView[] = [];
+  const byKey = new Map<string, HintGroupView>();
+  for (const entry of raw.filter(isObject)) {
+    const group = hintGroup(entry);
+    if (group === null) continue;
+    const known = byKey.get(hintKey(group));
+    if (known) known.candidateClusters.push(...group.candidateClusters);
+    else {
+      byKey.set(hintKey(group), group);
+      groups.push(group);
+    }
+  }
+  return groups.length === 0 ? { state: 'none' } : { state: 'hints', groups };
 }
 
 // --- groups: the funnel's route strip and its filter ----------------------------------------------------------------------

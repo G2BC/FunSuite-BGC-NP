@@ -24,6 +24,11 @@ const read = (...parts) => fs.readFileSync(path.join(repoRoot, ...parts), 'utf-8
 const pythonRouting = read('src', 'funsuite_bgc_np', 'structure_routing.py');
 const designDoc = read('docs', 'step_02_structure_routing.md');
 const FIXTURE = JSON.parse(fs.readFileSync(path.join(here, 'structureRoute.records.json'), 'utf-8'));
+// T236: eleven real Step 2 records (the demo NC_007199.1, Rickiella_edulis and GCF_000585535.1 of the author's host), trimmed to the
+// fields the Step 2 tab reads: the cores with their routes and reasons, the A domains with their predictors' calls, the analog
+// hit and antiSMASH's hint. `NC_007199.1/BGC_007` is a mixed locus, `Rickiella_edulis/BGC_007` a fused PKS-NRPS, `/BGC_027` holds a
+// siderophore component with no route, `GCF_000585535.1/BGC_052` two tools that count different modules.
+const EVIDENCE = JSON.parse(fs.readFileSync(path.join(here, 'structureRoute.evidence.json'), 'utf-8'));
 
 const ROUTES = ['A_ASSEMBLE', 'A_PARTIAL', 'B_HOMOLOGY', 'B_CLASS', 'REVIEW', 'SKIP'];
 
@@ -240,6 +245,130 @@ function battery(mod) {
   // the notes of an older report
   eq('note one', mod.routesNotRecordedNote(1).startsWith('1 cluster has no structure route recorded: '), true);
   eq('note many', mod.routesNotRecordedNote(2).startsWith('2 clusters have no structure route recorded: '), true);
+
+  // --- T236: the cores, the reasons, the analog hit and antiSMASH's hint ---------------------------------------------------
+  const ev = (key) => EVIDENCE[key];
+  const withRoute = (extra) => REC({ structure_route: 'B_CLASS', ...extra });
+  const summary = (view) => (view === null ? null : view.state === 'rows' ? view.rows : view.state);
+
+  // nothing for a record with no route (an older report renders as T231 left it), no record, or no cores
+  eq('evidence: no record', [mod.coreEvidence(null), mod.coreEvidence(undefined), mod.locusReasons(null), mod.analogHits(null), mod.hintSmiles(null)], [null, null, null, null, null]);
+  const old = REC({ tractability_tier: 'Tier A', cores: [{ locus_tag: 'g' }], analog_hit: [{ accession: 'X' }], hint_smiles: [{ smiles: 'C' }] });
+  eq('evidence: older report', [mod.coreEvidence(old), mod.locusReasons(old), mod.analogHits(old), mod.hintSmiles(old), mod.assembledCoresWithoutStructure(old)], [null, null, null, null, []]);
+  eq('cores absent is not "no core"', summary(mod.coreEvidence(withRoute({}))), 'not_recorded');
+  eq('cores null is not "no core"', summary(mod.coreEvidence(withRoute({ cores: null }))), 'not_recorded');
+  eq('cores [] is no core', summary(mod.coreEvidence(withRoute({ cores: [] }))), 'none');
+  eq('cores junk entries are not cores', summary(mod.coreEvidence(withRoute({ cores: [null, 3, 'x', ['y']] }))), 'none');
+
+  // the demo's mixed locus: three cores, two Assembled and a terpene synthase, the route of each in its own word
+  const demo7 = mod.coreEvidence(ev('NC_007199.1/BGC_007')).rows;
+  eq('BGC_007 locus tags', demo7.map((c) => c.locusTag), ['AFUA_6G09610', 'AFUA_6G09660', 'AFUA_6G09770']);
+  eq('BGC_007 routes', demo7.map((c) => c.word), ['Assembled', 'Assembled', 'Class only']);
+  eq('BGC_007 classes as recorded', demo7.map((c) => c.canonicalClass), ['NRPS_MODULAR', 'NRPS_MODULAR', 'TERPENE_SYNTHASE']);
+  eq('BGC_007 A-T modules', demo7.map((c) => [c.antismashModules, c.funbgcexModules, c.agreement]), [[1, 1, 'agree'], [2, 2, 'agree'], [0, null, 'one_source']]);
+  eq('BGC_007 integrity', demo7.map((c) => [c.integrity.flag, c.integrity.word, c.integrity.checks.length]), [['not_assessed', 'Not assessed', 0], ['not_assessed', 'Not assessed', 1], ['not_assessed', 'Not assessed', 0]]);
+  eq('BGC_007 integrity findings are antiSMASH\'s own', demo7[1].integrity.checks[0], { domainId: 'nrpspksdomains_AFUA_6G09660_ACP.1', domain: 'ACP', findings: ['non-beta-branching ACP', 'found active site serine: True'] });
+  eq('BGC_007 deciding reasons', demo7.map((c) => c.deciding.message), ['antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE', 'antiSMASH NRPS, FunBGCeX NRPS, f-BGM NRPS -> NRPS_MODULAR: A_ASSEMBLE', 'antiSMASH terpene, FunBGCeX chimeric TS -> TERPENE_SYNTHASE: B_CLASS']);
+  eq('BGC_007 the flags stay in the core\'s list', demo7[0].reasons.map((r) => r.code), ['integrity_not_assessed', 'iterative_risk_unknown', 'tailoring_not_modelled', 'class_route']);
+  eq('BGC_007 iterative risk', demo7.map((c) => c.iterativeRisk), ['unknown', 'unknown', null]);
+  eq('BGC_007 sources', demo7[1].sources, [{ tool: 'antiSMASH', label: 'NRPS', originalId: 'region004' }, { tool: 'FunBGCeX', label: 'NRPS', originalId: 'BGC8' }, { tool: 'f-BGM', label: 'NRPS', originalId: 'BGC_1' }]);
+  eq('BGC_007 one route each, no left-out core', [demo7.map((c) => c.alsoRoutes), demo7.map((c) => c.leftOut)], [[[], [], []], [false, false, false]]);
+  // the locus: the deciding reason first, every reason in the recorded order, and the Assembled cores that get no structure
+  const locus7 = mod.locusReasons(ev('NC_007199.1/BGC_007'));
+  eq('BGC_007 locus deciding', locus7.deciding.message, 'antiSMASH terpene, FunBGCeX chimeric TS -> TERPENE_SYNTHASE: B_CLASS');
+  eq('BGC_007 locus reasons in the recorded order', locus7.all.map((r) => r.code), ['integrity_not_assessed', 'iterative_risk_unknown', 'tailoring_not_modelled', 'class_route', 'class_route', 'class_route']);
+  eq('BGC_007 isSameReason marks the deciding one', locus7.all.map((r) => mod.isSameReason(r, locus7.deciding)), [false, false, false, false, false, true]);
+  eq('BGC_007 two Assembled cores get no structure', mod.assembledCoresWithoutStructure(ev('NC_007199.1/BGC_007')), ['AFUA_6G09610', 'AFUA_6G09660']);
+  eq('BGC_008 is Assembled: nothing to explain', mod.assembledCoresWithoutStructure(ev('NC_007199.1/BGC_008')), []);
+  eq('BGC_009 has no Assembled core', mod.assembledCoresWithoutStructure(ev('NC_007199.1/BGC_009')), []);
+  eq('an Assembled core of a cluster that holds a structure says nothing', mod.assembledCoresWithoutStructure({ ...ev('NC_007199.1/BGC_007'), predicted_structure_smiles: 'CC(=O)N' }), []);
+  eq('an Assembled cluster whose assembly gave no SMILES says nothing about its cores', mod.assembledCoresWithoutStructure({ ...ev('NC_007199.1/BGC_008'), predicted_structure_smiles: null }), []);
+  eq('the Assembled-core sentence', mod.assembledNoStructureNote(['a', 'b']), 'No structure is predicted for the Assembled cores a, b: structure assembly runs only when the whole cluster is Assembled.');
+  eq('the Assembled-core sentence, one core', mod.assembledNoStructureNote(['a']), 'No structure is predicted for the Assembled core a: structure assembly runs only when the whole cluster is Assembled.');
+  // an Assembled locus with its A domains: every predictor's call, in the recorded order
+  const demo8 = mod.coreEvidence(ev('NC_007199.1/BGC_008')).rows;
+  eq('BGC_008 cores', demo8.map((c) => [c.locusTag, c.word, c.agreement]), [['AFUA_6G12050', 'Assembled', 'agree'], ['AFUA_6G12080', 'Assembled', 'agree']]);
+  eq('BGC_008 calls belong to the core that owns the domain', demo8.map((c) => c.domains.map((d) => d.domainId)), [['nrpspksdomains_AFUA_6G12050_AMP-binding.1'], ['nrpspksdomains_AFUA_6G12080_AMP-binding.1', 'nrpspksdomains_AFUA_6G12080_AMP-binding.2', 'nrpspksdomains_AFUA_6G12080_AMP-binding.3']]);
+  eq('BGC_008 predictor calls as recorded', demo8[1].domains[0], { domainId: 'nrpspksdomains_AFUA_6G12080_AMP-binding.1', domainType: 'A', headline: '4clBza', headlineTool: 'antiSMASH_NRPSPredictor', calls: [{ tool: 'antiSMASH_NRPSPredictor', substrate: '4clBza', confidence: 1, rank: 1 }, { tool: 'Stachelhaus-NN', substrate: 'Ala', confidence: 0.6, rank: 2 }] });
+  // a Partial core keeps the substrate call; a PKS core keeps its KS subtype and its failed integrity; a tailoring core is left out
+  eq('GCF BGC_010 Partial core and its call', mod.coreEvidence(ev('GCF_000585535.1/BGC_010')).rows.map((c) => [c.word, c.domains[0].calls]), [['Partial', [{ tool: 'Stachelhaus-NN', substrate: 'Ile', confidence: 0.4, rank: 1 }]]]);
+  const demo9 = mod.coreEvidence(ev('NC_007199.1/BGC_009')).rows;
+  eq('BGC_009 KS subtype and integrity of the HR-PKS', [demo9[0].ksSubtype, demo9[0].integrity.flag, demo9[0].integrity.word, demo9[0].integrity.checks.length > 0], ['Iterative-KS', 'failed', 'Failed', true]);
+  eq('BGC_009 only a PKS has a KS subtype', demo9.map((c) => c.ksSubtype), ['Iterative-KS', null, null]);
+  eq('BGC_009 the tailoring core is left out and says only that', [demo9[2].word, demo9[2].leftOut, demo9[2].deciding.code], ['Needs review', true, 'excluded_from_roll_up']);
+  const gcf14 = mod.coreEvidence(ev('GCF_000585535.1/BGC_014')).rows;
+  eq('GCF BGC_014 a protein with two classes lists both', gcf14[1].alsoRoutes, ['Protein: Class only (INDOLE_DMATS)', 'Protein: Needs review (PT_TAILORING)']);
+  // a fused PKS-NRPS: the protein route and the route of its NRPS module
+  const fused = mod.coreEvidence(ev('Rickiella_edulis/BGC_007')).rows[0];
+  eq('fused core', [fused.word, fused.canonicalClass, fused.alsoRoutes, fused.deciding.message], ['Homology analog', 'PKS_NRPS_FUSED', ['Protein: Homology analog (PKS_NRPS_FUSED)', 'NRPS module: Partial (PKS_NRPS_FUSED)'], 'antiSMASH NRPS, antiSMASH T1PKS, FunBGCeX PKS-NRPS -> PKS_NRPS_FUSED: B_HOMOLOGY']);
+  eq('fused core\'s NRPS module A domain', fused.domains.map((d) => d.calls.map((c) => [c.tool, c.substrate, c.rank])), [[['antiSMASH_NRPSPredictor', 'Pro', 1], ['Stachelhaus-NN', 'Ala', 2]]]);
+  // a siderophore component takes no route; its neighbour is an iterative NRPS by label
+  const rick27 = mod.coreEvidence(ev('Rickiella_edulis/BGC_027')).rows;
+  eq('a component takes no route', [rick27[1].route, rick27[1].word, rick27[1].canonicalClass, rick27[1].deciding.code], [null, 'No route', null, 'metallophore_component']);
+  eq('iterative signature of the NRPS core', [rick27[0].word, rick27[0].iterativeRisk, rick27[0].deciding.code], ['Homology analog', 'signature', 'iterative_nrps_signature:label:NRP-metallophore']);
+  // two tools that count different modules, and one that counted none
+  eq('GCF BGC_052 the counts disagree', mod.coreEvidence(ev('GCF_000585535.1/BGC_052')).rows.map((c) => [c.antismashModules, c.funbgcexModules, c.agreement]), [[1, 2, 'disagree']]);
+  const gcf54 = mod.coreEvidence(ev('GCF_000585535.1/BGC_054')).rows[0];
+  eq('GCF BGC_054 one tool counted; a tool disagreement is a flag, the class route decides', [gcf54.agreement, gcf54.antismashModules, gcf54.funbgcexModules, gcf54.deciding.code, gcf54.reasons.map((r) => r.code)], ['one_source', null, 1, 'class_route', ['tool_disagreement', 'class_route']]);
+  eq('GCF BGC_054 a domain no predictor called', mod.coreEvidence(ev('GCF_000585535.1/BGC_054')).rows[0].domains.map((d) => [d.headline, d.calls]), [[null, []]]);
+
+  // hand-written core records: every field is read defensively and nothing is invented for a missing one
+  const lone = mod.coreEvidence(withRoute({ cores: [{ structure_route: 'B_CLASS' }] })).rows[0];
+  eq('a bare core', [lone.locusTag, lone.canonicalClass, lone.word, lone.agreement, lone.ksSubtype, lone.integrity, lone.deciding, lone.reasons, lone.sources, lone.alsoRoutes, lone.leftOut, lone.iterativeRisk, lone.domains], [null, null, 'Class only', 'none', null, { flag: null, word: 'Not recorded', checks: [] }, null, [], [], [], false, null, []]);
+  eq('an unknown route value is no route', mod.coreEvidence(withRoute({ cores: [{ locus_tag: 'g', structure_route: 'A_FOO' }] })).rows[0].word, 'No route');
+  eq('an unknown integrity flag is not worded', mod.coreEvidence(withRoute({ cores: [{ locus_tag: 'g', integrity: { flag: 'weird', checks: [] } }] })).rows[0].integrity.word, 'Not recorded');
+  eq('an object\'s own property names are not flags', ['toString', 'constructor', '__proto__'].map((flag) => mod.coreEvidence(withRoute({ cores: [{ locus_tag: 'g', integrity: { flag } }] })).rows[0].integrity.word), ['Not recorded', 'Not recorded', 'Not recorded']);
+  eq('integrity words', ['passed', 'failed', 'not_assessed'].map((flag) => mod.coreEvidence(withRoute({ cores: [{ locus_tag: 'g', integrity: { flag } }] })).rows[0].integrity.word), ['Passed', 'Failed', 'Not assessed']);
+  const counts = (antismash, funbgcex, agree) => mod.coreEvidence(withRoute({ cores: [{ locus_tag: 'g', module_counts: { antismash, funbgcex, agree } }] })).rows[0];
+  eq('agreement words come from the producer\'s flag', [counts(2, 2, true).agreement, counts(1, 2, false).agreement, counts(2, null, null).agreement, counts(null, 3, null).agreement, counts(null, null, null).agreement, counts(0, 0, null).agreement], ['agree', 'disagree', 'one_source', 'one_source', 'none', 'none']);
+  eq('a count is a whole number', [counts(-1, 1.5, null), counts('2', NaN, null)].map((c) => [c.antismashModules, c.funbgcexModules]), [[null, null], [null, null]]);
+  eq('a contribution list of one is not repeated', mod.coreEvidence(withRoute({ cores: [{ locus_tag: 'g', contributions: [{ canonical_class: 'X', structure_route: 'B_CLASS', part: 'protein' }] }] })).rows[0].alsoRoutes, []);
+  eq('a reason of another core is not this core\'s', mod.coreEvidence(withRoute({ cores: [{ locus_tag: 'g', structure_route: 'B_CLASS', route_reasons: [reason('integrity_not_assessed', 'f'), reason('class_route', 'x -> X: B_CLASS')] }] })).rows[0].deciding.message, 'x -> X: B_CLASS');
+  eq('a core whose reasons are all flags is decided by the first listed', mod.coreEvidence(withRoute({ cores: [{ locus_tag: 'g', structure_route: 'B_CLASS', route_reasons: [reason('integrity_not_assessed', 'f')] }] })).rows[0].deciding.code, 'integrity_not_assessed');
+  eq('the domains of another core are not this core\'s', mod.coreEvidence(withRoute({ cores: [{ locus_tag: 'g' }], a_domains: [{ domain_id: 'd', locus_tag: 'other', predictor_calls: [{ tool: 't', substrate: 's', rank: 1 }] }] })).rows[0].domains, []);
+  eq('a call with no tool or substrate is not a call; no confidence is invented', mod.coreEvidence(withRoute({ cores: [{ locus_tag: 'g' }], a_domains: [{ domain_id: 'd', locus_tag: 'g', domain_type: 'A', predictor_calls: [{ tool: 't', substrate: '', rank: 1 }, { tool: '', substrate: 's', rank: 1 }, { tool: 'MASPR', substrate: 'Ala', confidence: null, rank: 2 }] }] })).rows[0].domains[0].calls, [{ tool: 'MASPR', substrate: 'Ala', confidence: null, rank: 2 }]);
+  eq('no reason recorded for the locus', mod.locusReasons(withRoute({ route_reasons: [] })), { deciding: null, all: [] });
+
+  // the analog hit: names only, the source's own number, absent and empty told apart
+  eq('analog absent', summary(mod.analogHits(withRoute({}))), 'not_recorded');
+  eq('analog null', summary(mod.analogHits(withRoute({ analog_hit: null }))), 'not_recorded');
+  eq('analog empty', summary(mod.analogHits(withRoute({ analog_hit: [] }))), 'none');
+  eq('analog junk', summary(mod.analogHits(withRoute({ analog_hit: [null, 'x'] }))), 'none');
+  const analog = (key) => mod.analogHits(ev(key)).hits;
+  eq('analog MIBiG', analog('NC_007199.1/BGC_007'), [{ source: 'MIBiG KnownClusterBlast', accession: 'BGC0002162.3', name: 'sesterfisherol/sesterfisheric acid/compound 6/compound 7a/compound 5/compound 8', clusterType: 'terpene', similarity: '100%', basis: 'KnownClusterBlast cluster similarity' }]);
+  eq('analog FunBGCs', analog('NC_007199.1/BGC_005'), [{ source: 'FunBGCeX Similar BGC (FunBGCs database)', accession: 'FBGC00814', name: analog('NC_007199.1/BGC_005')[0].name, clusterType: null, similarity: '5.1', basis: 'FunBGCeX similarity score' }]);
+  eq('analog both sources, the MIBiG one first, each with its own number', analog('GCF_000585535.1/BGC_052').map((h) => [h.source, h.accession, h.similarity, h.basis]), [['MIBiG KnownClusterBlast', 'BGC0002710.2', '25%', 'KnownClusterBlast cluster similarity'], ['FunBGCeX Similar BGC (FunBGCs database)', 'FBGC00374', '52.5', 'FunBGCeX similarity score']]);
+  eq('analog: no structure field is read', Object.keys(analog('NC_007199.1/BGC_007')[0]).sort(), ['accession', 'basis', 'clusterType', 'name', 'similarity', 'source']);
+  const oddHit = mod.analogHits(withRoute({ analog_hit: [{ source: 'another_tool', accession: 'X1', name: '', similarity: 7, similarity_basis: 'its_own_number' }, { source: 'mibig_knownclusterblast', accession: 'Y2', name: 'n', similarity: 7 }, { accession: 'Z3', similarity: null, similarity_basis: 'knownclusterblast_cluster_similarity' }] })).hits;
+  eq('an unknown source and basis are passed on; a number with no basis says so; no number invents none', oddHit.map((h) => [h.source, h.name, h.similarity, h.basis]), [['another_tool', null, '7', 'its_own_number'], ['MIBiG KnownClusterBlast', 'n', '7', 'basis not recorded'], ['Source not recorded', null, null, null]]);
+
+  // antiSMASH's hint: text, grouped by structure, flagged as a fragment where it is one, never a prediction
+  eq('hint absent', summary(mod.hintSmiles(withRoute({}))), 'not_recorded');
+  eq('hint empty', summary(mod.hintSmiles(withRoute({ hint_smiles: [] }))), 'none');
+  eq('hint with no SMILES is no hint', summary(mod.hintSmiles(withRoute({ hint_smiles: [{ smiles: '' }, { smiles: '  ' }, {}, null] }))), 'none');
+  const hints = (key) => mod.hintSmiles(ev(key)).groups;
+  const h7 = hints('NC_007199.1/BGC_007');
+  eq('hint BGC_007: two candidate clusters with one structure are one group', [h7.length, h7[0].candidateClusters, h7[0].completeness, h7[0].wildcardAtoms], [1, [4, 5], 'whole', 0]);
+  eq('hint BGC_007 as recorded', [h7[0].smiles, h7[0].polymer, h7[0].region, h7[0].ordering, h7[0].dockingUsed, h7[0].method], ['NC(Cc1ccccc1)C(=O)NC(CO)C(=O)NC(CC1=CNc2c1cccc2)C(=O)O', '(Phe - Ser) + (D-Trp)', 'region004', ['AFUA_6G09660', 'AFUA_6G09610'], false, 'upstream:antiSMASH@8.0.4']);
+  eq('hint BGC_007 withheld from the six consumers once, with one reason', [h7[0].withheldFrom, h7[0].withheldReasons.length], [['BGC-MAP', 'NP-Classifier', 'ClassyFire', 'PIKAChU mass', 'ADMET-AI', 'Deep-PK'], 1]);
+  eq('hint BGC_007 the reason is the producer\'s', h7[0].withheldReasons[0].startsWith("hint_smiles is antiSMASH's own structure for an assumed collinear module order"), true);
+  const h8 = hints('NC_007199.1/BGC_008')[0];
+  eq('hint BGC_008 is a fragment, flagged by the producer\'s check', [h8.smiles, h8.completeness, h8.wildcardAtoms, h8.completenessReason.startsWith('incomplete structure: the SMILES has 1 wildcard atom')], ['NC(C)C(=O)NC([*])C(=O)NC(CC1=CNc2c1cccc2)C(=O)NC(C)C(=O)O', 'fragment', 1, true]);
+  eq('hint is never the predicted structure', mod.hasStructure(ev('NC_007199.1/BGC_008')), true);
+  eq('hint distinct structures are distinct groups', hints('GCF_000585535.1/BGC_014').map((g) => g.candidateClusters), [[1, 2]]);
+  const oddHints = mod.hintSmiles(withRoute({ hint_smiles: [
+    { smiles: 'C', candidate_cluster: 1, structure_completeness: { status: 'partial', wildcard_atoms: 2, reason: 'r' } },
+    { smiles: 'C', candidate_cluster: 2, structure_completeness: { status: 'partial', wildcard_atoms: 2, reason: 'r' } },
+    { smiles: 'C', candidate_cluster: 3 },
+    { smiles: 'CC', candidate_cluster: 1, withheld: { bgc_map: 'a', somebody_new: 'a' } },
+    { smiles: 'CC', candidate_cluster: 'x', docking_used: 'yes', ordering: ['g', '', 3], structure_completeness: { status: 'complete', wildcard_atoms: 0, reason: 'ignored' } },
+  ] })).groups;
+  eq('hint grouping keeps what tells entries apart', oddHints.map((g) => [g.smiles, g.candidateClusters, g.completeness]), [['C', [1, 2], 'fragment'], ['C', [3], 'unchecked'], ['CC', [1], 'unchecked'], ['CC', [], 'whole']]);
+  eq('hint: structures that differ only in the SMILES are two groups', mod.hintSmiles(withRoute({ hint_smiles: [{ smiles: 'C', candidate_cluster: 1 }, { smiles: 'CC', candidate_cluster: 2 }] })).groups.map((g) => [g.smiles, g.candidateClusters]), [['C', [1]], ['CC', [2]]]);
+  eq('hint: a record with no check is not guessed from the SMILES', mod.hintSmiles(withRoute({ hint_smiles: [{ smiles: 'C([*])C', candidate_cluster: 1 }] })).groups[0].completeness, 'unchecked');
+  eq('hint: a fragment\'s reason only for a fragment', [oddHints[0].completenessReason, oddHints[3].completenessReason], ['r', null]);
+  eq('hint: unknown consumer keys are passed on; one reason is said once', [oddHints[2].withheldFrom, oddHints[2].withheldReasons], [['BGC-MAP', 'somebody_new'], ['a']]);
+  eq('hint: odd values are not read', [oddHints[3].dockingUsed, oddHints[3].ordering], [null, ['g']]);
   return fail;
 }
 
@@ -269,6 +398,68 @@ describe('The route helper answers every question the pages ask, from the record
     assert.strictEqual(word('GCF_000585535.1/BGC_025'), 'Partial');
     assert.strictEqual(word('GCF_000585535.1/BGC_019'), 'Homology analog');
     assert.strictEqual(word('GCF_000585535.1/BGC_007'), 'Skipped');
+  });
+});
+
+describe('The words of the Step 2 tab\'s evidence blocks are the producer\'s and the design\'s (T236)', () => {
+  const models = read('src', 'funsuite_bgc_np', 'consolidation', 'models.py');
+  const completenessPy = read('src', 'funsuite_bgc_np', 'structure_completeness.py');
+  const evidencePy = read('src', 'funsuite_bgc_np', 'routing_evidence.py');
+  const guide = read('docs', 'step_02_structure_prediction.md');
+  const literalOf = (source, re, what) => {
+    const m = source.match(re);
+    assert.ok(m, `the producer no longer has ${what}`);
+    return [...m[1].matchAll(/"([^"]*)"/g)].map((x) => x[1]);
+  };
+  const constant = (source, name) => {
+    const m = source.match(new RegExp(`^${name} = "([^"]*)"`, 'm'));
+    assert.ok(m, `the producer has no ${name}`);
+    return m[1];
+  };
+
+  it('names the analog sources and the number each one is as models.py spells them, and no other', () => {
+    assert.deepStrictEqual(Object.keys(route.ANALOG_SOURCE_WORDS), [constant(models, 'ANALOG_SOURCE_MIBIG'), constant(models, 'ANALOG_SOURCE_FUNBGCS')]);
+    assert.deepStrictEqual(Object.keys(route.ANALOG_BASIS_WORDS), [constant(models, 'SIMILARITY_BASIS_KCB'), constant(models, 'SIMILARITY_BASIS_FUNBGCEX')]);
+    // the % belongs to the KnownClusterBlast number only (dictionary 7.S: an integer percent); the page reads it by that basis
+    const source = fs.readFileSync(path.join(here, '..', 'utils', 'structureRoute.ts'), 'utf-8');
+    assert.ok(source.includes(`basis === '${constant(models, 'SIMILARITY_BASIS_KCB')}' ? '%' : ''`));
+  });
+
+  it('words the consumers a hint is withheld from in the producer\'s order', () => {
+    const names = [...evidencePy.match(/HINT_WITHHELD_CONSUMERS = \(([^)]*)\)/)[1].matchAll(/CONSUMER_[A-Z_]+/g)].map((m) => m[0]);
+    assert.strictEqual(names.length, 6);
+    assert.deepStrictEqual(Object.keys(route.WITHHELD_CONSUMER_WORDS), names.map((name) => constant(completenessPy, name)));
+    assert.deepStrictEqual(Object.values(route.WITHHELD_CONSUMER_WORDS), ['BGC-MAP', 'NP-Classifier', 'ClassyFire', 'PIKAChU mass', 'ADMET-AI', 'Deep-PK']);
+    // the producer's real hint, on disk in the fixture, withholds exactly these
+    const real = EVIDENCE['NC_007199.1/BGC_007'].hint_smiles[0];
+    assert.deepStrictEqual(Object.keys(real.withheld), Object.keys(route.WITHHELD_CONSUMER_WORDS));
+  });
+
+  it('words the integrity flags and the parts of a protein the model allows', () => {
+    assert.deepStrictEqual(Object.keys(route.INTEGRITY_WORDS), literalOf(models, /flag: Literal\[([^\]]*)\]/, 'CoreIntegrity.flag'));
+    assert.deepStrictEqual(Object.keys(route.CONTRIBUTION_PARTS), literalOf(models, /part: Literal\[([^\]]*)\] = "protein"/, 'RouteContribution.part'));
+    for (const text of [...Object.values(route.INTEGRITY_WORDS), ...Object.values(route.CONTRIBUTION_PARTS), route.NO_ROUTE_WORD]) assert.doesNotMatch(text, /Tier|_/, text);
+  });
+
+  it('keeps the reason code of a core left out of the roll-up as the producer spells it', () => {
+    const source = fs.readFileSync(path.join(here, '..', 'utils', 'structureRoute.ts'), 'utf-8');
+    assert.strictEqual(constant(pythonRouting, 'EXCLUDED_FROM_ROLL_UP'), 'excluded_from_roll_up');
+    assert.ok(source.includes("reason.code === 'excluded_from_roll_up'"));
+  });
+
+  it('rests the Assembled-core sentence on the design\'s rule (3.2, reading note 3)', () => {
+    const plain = designDoc.replaceAll('**', '').replaceAll('`', '');
+    assert.ok(plain.includes('RAIChU runs only when the locus route is A_ASSEMBLE'), 'the design says when RAIChU runs');
+    assert.ok(plain.includes('the cluster\'s predicted_structure_smiles is never the structure of one core of a mixed locus'));
+  });
+
+  it('prints the fixed sentences the guide quotes, word for word, and says "no structure" for the analog hit (D4)', () => {
+    for (const text of [route.HINT_TITLE, route.HINT_MEANING, route.HINT_NOT_DRAWN, route.HINT_NONE, route.HINT_NOT_RECORDED, route.ANALOG_NO_STRUCTURE, route.ANALOG_NONE, route.ANALOG_NOT_RECORDED, route.CORES_NONE, route.CORES_NOT_RECORDED, route.NO_REASON_RECORDED, route.assembledNoStructureNote(['<locus tag>'])]) {
+      assert.ok(guide.includes(text), `the Step 2 guide does not quote: ${text}`);
+    }
+    assert.match(route.HINT_TITLE, /^antiSMASH's core structure, assuming collinear assembly: not a prediction$/);
+    assert.match(route.ANALOG_NO_STRUCTURE, /^No structure is recorded for it/);
+    for (const text of [route.HINT_TITLE, route.HINT_MEANING, route.ANALOG_NONE, route.CORES_NONE]) assert.doesNotMatch(text, /Tier\b|A_ASSEMBLE|B_CLASS/, text);
   });
 });
 
@@ -319,11 +510,58 @@ describe('The battery can fail: mutated copies of utils/structureRoute.ts disagr
     ['a singular cluster is plural', "count === 1 ? '1 cluster is' : `${count} clusters are`", "`${count} clusters are`"],
     ['Needs review points to a table', "return route === 'REVIEW' ? null : NO_STRUCTURE_WHY[route];", "return NO_STRUCTURE_WHY[route];"],
     ['the note says the wrong route', "`${subject} ${ROUTE_WORDS[route]} and", "`${subject} ${ROUTE_WORDS.SKIP} and"],
+    // --- T236 ---
+    ['a record with no route gets evidence', "export function coreEvidence(prediction?: TierAStructurePrediction | null): CoreEvidenceView | null {\n  if (!prediction || recordedRoute(prediction) === null) return null;", "export function coreEvidence(prediction?: TierAStructurePrediction | null): CoreEvidenceView | null {\n  if (!prediction) return null;"],
+    ['absent cores read as no core', "if (!Array.isArray(raw)) return { state: 'not_recorded' };\n  const rows = raw.filter(isObject)", "if (!Array.isArray(raw)) return { state: 'none' };\n  const rows = raw.filter(isObject)"],
+    ['no core is an empty table', "return rows.length === 0 ? { state: 'none' } : { state: 'rows', rows };", "return { state: 'rows', rows };"],
+    ['absent analog hit reads as none', "const raw: unknown = prediction.analog_hit;\n  if (!Array.isArray(raw)) return { state: 'not_recorded' };", "const raw: unknown = prediction.analog_hit;\n  if (!Array.isArray(raw)) return { state: 'none' };"],
+    ['absent hint reads as none', "const raw: unknown = prediction.hint_smiles;\n  if (!Array.isArray(raw)) return { state: 'not_recorded' };", "const raw: unknown = prediction.hint_smiles;\n  if (!Array.isArray(raw)) return { state: 'none' };"],
+    ['a core takes the route of the cluster', "const route = asRoute(raw.structure_route);\n  const reasons = asReasons(raw.route_reasons);", "const route = recordedRoute(prediction);\n  const reasons = asReasons(raw.route_reasons);"],
+    ['the producer\'s agreement flag is ignored', "if (agree === true) return 'agree';", "if (antismash === funbgcex) return 'agree';"],
+    ['one tool counting is no count', "return (antismash === null) !== (funbgcex === null) ? 'one_source' : 'none';", "return 'none';"],
+    ['an unknown integrity flag is worded', "word: flag !== null && Object.prototype.hasOwnProperty.call(INTEGRITY_WORDS, flag) ? INTEGRITY_WORDS[flag] : 'Not recorded',", "word: flag !== null ? (INTEGRITY_WORDS[flag] ?? 'Passed') : 'Not recorded',"],
+    ['a core is decided by its first listed reason', "return reasons.find((reason) => explainsRoute(reason, route)) ?? reasons[0];", "return reasons[0];"],
+    ['a core with no route has no deciding reason', "if (route === null) return reasons[0];", "if (route === null) return null;"],
+    ['a protein with one route lists it as a contribution', "contributions.length > 1", "contributions.length > 0"],
+    ['a contribution\'s part is printed as the code', "`${CONTRIBUTION_PARTS[c.part] ?? c.part}:", "`${c.part}:"],
+    ['a left-out core is not told', "leftOut: reasons.some((reason) => reason.code === 'excluded_from_roll_up'),", "leftOut: false,"],
+    ['a core with no route is worded Skipped', "word: route === null ? NO_ROUTE_WORD : ROUTE_WORDS[route],", "word: route === null ? ROUTE_WORDS.SKIP : ROUTE_WORDS[route],"],
+    ['the calls of every domain are the core\'s', ".filter((domain) => domain.locus_tag === locusTag)", ".filter(() => true)"],
+    ['a missing confidence is zero', "confidence: finiteNumber(call.confidence),", "confidence: finiteNumber(call.confidence) ?? 0,"],
+    ['an incomplete call is kept', ".filter((call) => call.tool !== '' && call.substrate !== ''),", ".filter(() => true),"],
+    ['an Assembled cluster is told its core has no structure', "route === null || route === 'A_ASSEMBLE' || nonEmptyString", "route === null || nonEmptyString"],
+    ['a stored SMILES does not stop the Assembled-core sentence', "route === 'A_ASSEMBLE' || nonEmptyString(prediction.predicted_structure_smiles) !== null) return [];", "route === 'A_ASSEMBLE') return [];"],
+    ['every core is an Assembled core', ".filter((core) => asRoute(core.structure_route) === 'A_ASSEMBLE')", ".filter(() => true)"],
+    ['the Assembled-core sentence is always plural', "locusTags.length === 1 ? 'core' : 'cores'", "'cores'"],
+    ['a FunBGCs score is a percent', "basis === 'knownclusterblast_cluster_similarity' ? '%' : ''", "'%'"],
+    ['a missing similarity is zero', "const similarity = finiteNumber(hit.similarity);", "const similarity = finiteNumber(hit.similarity) ?? 0;"],
+    ['an unknown source is called MIBiG', "(ANALOG_SOURCE_WORDS[source] ?? source)", "(ANALOG_SOURCE_WORDS[source] ?? 'MIBiG KnownClusterBlast')"],
+    ['a number with no basis is silent', "basis === null ? 'basis not recorded' :", "basis === null ? null :"],
+    ['a hint with no SMILES is a hint', "if (smiles === null) return null;", "if (smiles === null && false) return null;"],
+    ['hints that repeat one structure are listed twice', "if (known) known.candidateClusters.push(...group.candidateClusters);", "if (false) known.candidateClusters.push(...group.candidateClusters);"],
+    ['hints are grouped whatever their structure', "    group.smiles,\n    group.polymer,", "    group.polymer,"],
+    ['a hint is a fragment when its SMILES has a star', "completeness: status === 'partial' ? 'fragment' :", "completeness: status === 'partial' || smiles.includes('*') ? 'fragment' :"],
+    ['a fragment is whole', "completeness: status === 'partial' ? 'fragment' : status === 'complete' ? 'whole' : 'unchecked',", "completeness: status === 'partial' ? 'whole' : status === 'complete' ? 'fragment' : 'unchecked',"],
+    ['a whole hint carries a fragment reason', "completenessReason: status === 'partial' ? nonEmptyString(completeness.reason) : null,", "completenessReason: nonEmptyString(completeness.reason),"],
+    ['the same withheld reason is said once per consumer', "withheldReasons: [...new Set(consumers.map((consumer) => nonEmptyString(withheld[consumer])).filter((r): r is string => r !== null))],", "withheldReasons: consumers.map((consumer) => nonEmptyString(withheld[consumer])).filter((r): r is string => r !== null),"],
+    ['the withheld consumers are the keys', "consumers.map((consumer) => WITHHELD_CONSUMER_WORDS[consumer] ?? consumer)", "consumers"],
+    ['the cluster\'s deciding reason is the first listed', "return { deciding: decidingReason(prediction), all: asReasons(prediction.route_reasons) };", "return { deciding: asReasons(prediction.route_reasons)[0] ?? null, all: asReasons(prediction.route_reasons) };"],
+    ['the cluster\'s reasons are reordered', "all: asReasons(prediction.route_reasons) };", "all: asReasons(prediction.route_reasons).reverse() };"],
+    ['every reason is the deciding one', "a !== null && b !== null && reasonKey(a) === reasonKey(b)", "a !== null && b !== null"],
+    ['a KS subtype is guessed', "ksSubtype: nonEmptyString(raw.ks_subtype),", "ksSubtype: nonEmptyString(raw.ks_subtype) ?? 'Iterative-KS',"],
+    ['zero modules is no count', "Number.isInteger(value) && value >= 0 ? value : null", "Number.isInteger(value) && value > 0 ? value : null"],
+    ['a mapped key is read from the prototype', "Object.prototype.hasOwnProperty.call(INTEGRITY_WORDS, flag)", "(flag in INTEGRITY_WORDS)"],
   ];
   for (const [name, from, to] of MUTANTS) {
     it(`fails when ${name}`, async () => {
       const mutant = await load(from, to);
-      assert.ok(battery(mutant).length > 0, `the battery did not notice: ${name}`);
+      let noticed;
+      try {
+        noticed = battery(mutant).length > 0;
+      } catch {
+        noticed = true; // a mutant that breaks the battery's own reads (a null where a reason was expected) is noticed too
+      }
+      assert.ok(noticed, `the battery did not notice: ${name}`);
     });
   }
 });

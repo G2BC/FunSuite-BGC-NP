@@ -9738,7 +9738,13 @@ describe('The structure route is read in one place and said in plain words (T231
   const ts = createRequire(import.meta.url)('typescript');
   const repoRoot = path.resolve(webDir, '..');
   const HELPER = 'utils/structureRoute.ts';
-  const FIELDS = ['tractability_tier', 'structure_route', 'route_reasons', 'mixed_locus'];
+  // T236 adds the evidence the Step 2 tab shows beside the route: the cores and what each one carries, the analog hit, antiSMASH's hint and
+  // the predictors' calls. Components receive views (`coreEvidence()`, `analogHits()`, `hintSmiles()`), never these fields.
+  const FIELDS = [
+    'tractability_tier', 'structure_route', 'route_reasons', 'mixed_locus',
+    'cores', 'canonical_class', 'module_counts', 'ks_subtype', 'iterative_risk', 'contributions', 'source_labels',
+    'analog_hit', 'hint_smiles', 'predictor_calls',
+  ];
   const CODES = /\b(?:A_ASSEMBLE|A_PARTIAL|B_HOMOLOGY|B_CLASS)\b/;
   const files = () =>
     Object.fromEntries(
@@ -9934,5 +9940,135 @@ describe('The structure route is read in one place and said in plain words (T231
     assert.ok(/\{explanation\.reason\}/.test(badge) && !/explanation\.reason\.(?:replace|toLowerCase|slice)/.test(badge));
     // the colour is only a hint: a word is always written
     assert.ok(badge.includes('{label}'));
+  });
+});
+
+describe('The Step 2 tab shows the cores, their routes and reasons, the analog hit and antiSMASH\'s hint as what they are (T236)', () => {
+  // T236 (`docs/step_02_structure_routing.md` 3.3 and 7.2): beside the route, the tab lists the cores with the route and the reasons of each, the closest
+  // characterised cluster by name only (D4) and antiSMASH's own core structure as a hint (D15). The record is read by `utils/structureRoute.ts` alone (the
+  // T231 scan above, now with these fields), so what this block pins is what the components DO with a view: the reasons are printed as recorded, the
+  // deciding one first, the full list one button away; the analog hit holds no structure; the hint is text, labelled, and never reaches the structure
+  // canvas; an older report (no route) gets nothing of it; and every control and scroller carries the guideline classes.
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const source = () => ({
+    page: read('pages/VisualizerPage.tsx'),
+    panel: read('components/structure/Step2RoutingPanel.tsx'),
+    table: read('components/structure/CoreRouteTable.tsx'),
+    analog: read('components/structure/AnalogHitBlock.tsx'),
+    hint: read('components/structure/HintSmilesBlock.tsx'),
+    viewer: read('components/structure/ChemicalStructureViewer.tsx'),
+  });
+  const strip = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+  const RING_PAIR = 'focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400';
+
+  function findings({ page, panel, table, analog, hint, viewer }) {
+    const found = [];
+    // the page: one panel, keyed by the cluster so an open row does not follow the reader to the next one, between the viewer and the ribbon
+    if (!page.includes("import { Step2RoutingPanel } from '../components/structure/Step2RoutingPanel';")) found.push('the page imports Step2RoutingPanel');
+    const tag = '<Step2RoutingPanel key={currentBgc.consolidated_id} prediction={currentBgc.structure_prediction} />';
+    if (!page.includes(tag)) found.push('the page renders the panel keyed by the cluster, from the Step 2 record');
+    const at = (needle) => page.indexOf(needle);
+    if (!(at('<ChemicalStructureViewer') < at(tag) && at(tag) < at('<AssemblyRibbon'))) found.push('the panel sits between the structure viewer and the assembly ribbon');
+    // the panel: nothing for a record with no route (an older report renders as T231 left it); the three blocks otherwise
+    if (!/if \(!prediction \|\| recordedRoute\(prediction\) === null\) return null;/.test(panel)) found.push('the panel renders nothing for a record that carries no route');
+    for (const block of ['CoreRouteTable', 'AnalogHitBlock', 'HintSmilesBlock']) if (!panel.includes(`<${block} prediction={prediction} />`)) found.push(`the panel renders ${block}`);
+    // the table: a real table, a labelled scroll region, one disclosure button that is a real button with its state
+    if (!/<caption className="sr-only">/.test(table) || !/<table className="[^"]*min-w-\[46rem\][^"]*"/.test(table)) found.push('the cores are a real table with a caption that a screen reader reads');
+    if (!/role="region"\s+aria-label="[^"]*scrolls sideways[^"]*"\s+tabIndex=\{0\}\s+className="[^"]*overflow-x-auto[^"]*focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"/.test(table)) found.push('the table scrolls in a labelled region that takes the focus and draws the ring');
+    if ((table.match(/<button\b/g) ?? []).length !== 1 || !/<button\s+type="button"\s+aria-expanded=\{open\}\s+aria-controls=\{controls\}/.test(table)) found.push('the one disclosure button is type="button" with aria-expanded and aria-controls');
+    if (!table.includes(RING_PAIR) || !/focus:outline-none focus-visible:ring-2/.test(table)) found.push('the disclosure button draws the focus ring pair');
+    if (!/ariaLabel=\{`Details of \$\{name\}: toggle /.test(table) || !/>\s*Details\s*<\/ToggleButton>/.test(table)) found.push('the row button\'s name starts with its visible word (SC 2.5.3)');
+    const heads = [...table.matchAll(/<th scope="(col|row)"/g)].length;
+    if ((table.match(/<th\b/g) ?? []).length !== heads || heads < 7) found.push('every <th> of the table declares its scope');
+    // the reasons are printed as recorded: the code and the message unchanged, the deciding one first, the full list behind a button, none invented
+    const reasonLine = table.match(/export const ReasonLine[\s\S]*?\n\);\n/)?.[0] ?? '';
+    if (!reasonLine.includes('{reason.code}</code>') || !reasonLine.includes('{reason.message}</span>') || /reason\.(?:code|message)\.[a-zA-Z]/.test(reasonLine)) found.push('a reason prints its code and its message unchanged');
+    if (!/Decided by:[\s\S]*?reasons\.deciding \? \(\s*<ReasonLine reason=\{reasons\.deciding\} \/>\s*\) : \(\s*<span[^>]*data-testid="no-reason-recorded">\s*\{NO_REASON_RECORDED\}\s*<\/span>\s*\)/.test(table)) found.push('the deciding reason is printed first, and a record with none says so');
+    if (!/reasons\.all\.length > 1 && \(/.test(table) || !table.includes('All {reasons.all.length} recorded reasons') || !table.includes('<ReasonList reasons={reasons.all} deciding={reasons.deciding}')) found.push('every recorded reason is one button away, with the deciding one marked');
+    if (!table.includes("evidence.state === 'none' ? CORES_NONE : CORES_NOT_RECORDED")) found.push('no core and cores not recorded are told apart');
+    if (!table.includes('assembledCoresWithoutStructure(prediction)') || !table.includes('{assembledNoStructureNote(assembledOnly)}')) found.push('an Assembled core of a cluster that is not Assembled says it gets no structure');
+    if (!table.includes('data-testid="core-left-out"') || !table.includes('core.leftOut')) found.push('a core left out of the cluster\'s route says so');
+    if (!/AGREEMENT_WORDS\[core\.agreement\]/.test(table) || !table.includes('antiSMASH {count(core.antismashModules)}') || !table.includes('FunBGCeX {count(core.funbgcexModules)}')) found.push('the A-T module count of each tool and whether they agree');
+    if (!table.includes('{core.ksSubtype ?? (') || !/\{core\.integrity\.word\}<\/td>/.test(table)) found.push('the KS subtype and the integrity are columns');
+    if (!table.includes('data-testid="core-domain-calls"') || !table.includes('as the predictor gave it')) found.push('the predictors\' calls are listed with their confidence as given');
+    // the analog hit: a name, an accession and a similarity; no structure, no SMILES, no link
+    if (!analog.includes('analogHits(prediction)') || !analog.includes('{ANALOG_NO_STRUCTURE}')) found.push('the analog hit says that no structure is recorded for it');
+    if (/smiles/i.test(strip(analog).replace(/ANALOG_NO_STRUCTURE/g, ''))) found.push('the analog hit block mentions a SMILES: it is a name');
+    if (/<a\b|href=|dangerouslySetInnerHTML|<svg|<img/.test(strip(analog))) found.push('the analog hit block draws nothing but text');
+    if (!analog.includes('view.state === \'none\' ? ANALOG_NONE : ANALOG_NOT_RECORDED')) found.push('no analog hit and analog hit not recorded are told apart');
+    if (!/\{hit\.similarity\}<\/span>\s*\{hit\.basis &&/.test(analog)) found.push('a similarity is printed with the number it is');
+    // the hint: text, titled, labelled, flagged, never drawn and never the canvas
+    const code = strip(hint);
+    if (!hint.includes('hintSmiles(prediction)') || !/\{HINT_TITLE\}/.test(hint) || !hint.includes('<p data-testid="hint-smiles-not-drawn">{HINT_NOT_DRAWN}</p>')) found.push('the hint carries the title "not a prediction" and says it is not drawn');
+    if (!hint.includes('Hint, not a prediction')) found.push('each hint is labelled as one');
+    if (/dangerouslySetInnerHTML|<svg|<img|<canvas|raichu|ChemicalStructureViewer|structureSvg|predicted_structure|ExportButton/i.test(code)) found.push('the hint block draws or reuses the structure canvas');
+    if (!/<code\s+data-testid="hint-smiles-text"[^>]*select-all[^>]*>\s*\{group\.smiles\}\s*<\/code>/.test(hint)) found.push('the hint\'s SMILES is text, as the report holds it');
+    if (!hint.includes('data-testid="hint-fragment"') || !hint.includes("group.completeness === 'fragment'") || !hint.includes('wildcard atom')) found.push('a wildcard fragment is flagged as one (T113)');
+    if (!hint.includes('Wildcard check not recorded') || !hint.includes("group.completeness === 'whole'")) found.push('a hint with no wildcard check is not called whole');
+    if (!hint.includes('No scorer or service was run on it: ') || !hint.includes('group.withheldFrom.length > 0')) found.push('the hint says what was not run on it, only when the record says so');
+    if (!hint.includes('view.state === \'none\' ? HINT_NONE : HINT_NOT_RECORDED')) found.push('no hint and hint not recorded are told apart');
+    // the structure canvas knows nothing of either object
+    if (/hint|analog|Step2RoutingPanel|CoreRouteTable/i.test(strip(viewer))) found.push('the structure viewer must not read or draw the hint or the analog hit');
+    // none of the new files says "Tier" (the T231 scan fails it as well) or prints an engine's name as a finding of the page's own
+    for (const [name, text] of Object.entries({ panel, table, analog, hint })) if (/\bTier\b/.test(strip(text))) found.push(`${name} says "Tier"`);
+    return found;
+  }
+
+  it('shows the evidence blocks as the record holds them, with an older report left as it was', () => {
+    assert.deepStrictEqual(findings(source()), []);
+  });
+
+  it('runs its scan over mutated sources (the scan itself)', () => {
+    const base = source();
+    const mutated = (key, from, to) => {
+      assert.ok(base[key].includes(from), `mutation anchor missing in ${key}: ${from} (the source no longer has this shape)`);
+      return findings({ ...base, [key]: base[key].replace(from, to) });
+    };
+    const some = (found, text) => assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    const TAG = '<Step2RoutingPanel key={currentBgc.consolidated_id} prediction={currentBgc.structure_prediction} />';
+    some(mutated('page', TAG, ''), 'renders the panel');
+    some(mutated('page', 'key={currentBgc.consolidated_id} prediction={currentBgc.structure_prediction} />\n\n            {currentBgc.structure_prediction?.predicted_monomer_sequence', 'prediction={currentBgc.structure_prediction} />\n\n            {currentBgc.structure_prediction?.predicted_monomer_sequence'), 'keyed by the cluster');
+    some(mutated('page', "import { Step2RoutingPanel } from '../components/structure/Step2RoutingPanel';", ''), 'imports Step2RoutingPanel');
+    some(mutated('panel', 'if (!prediction || recordedRoute(prediction) === null) return null;', 'if (!prediction) return null;'), 'no route');
+    some(mutated('panel', '<AnalogHitBlock prediction={prediction} />', ''), 'renders AnalogHitBlock');
+    some(mutated('panel', '<HintSmilesBlock prediction={prediction} />', ''), 'renders HintSmilesBlock');
+    some(mutated('table', '<caption className="sr-only">', '<caption className="hidden">'), 'real table');
+    some(mutated('table', 'tabIndex={0}\n          className="overflow-x-auto', 'className="overflow-x-auto'), 'labelled region');
+    some(mutated('table', 'role="region"\n          aria-label', 'aria-label'), 'labelled region');
+    some(mutated('table', ' focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"\n        >\n          <table', '"\n        >\n          <table'), 'labelled region');
+    some(mutated('table', '<button\n    type="button"\n    aria-expanded={open}', '<button\n    aria-expanded={open}'), 'type="button"');
+    some(mutated('table', '    aria-controls={controls}\n', ''), 'aria-controls');
+    some(mutated('table', 'focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"\n  >\n    <span>{children}', 'focus:outline-none"\n  >\n    <span>{children}'), 'focus ring pair');
+    some(mutated('table', 'ariaLabel={`Details of ${name}: toggle', 'ariaLabel={`Open ${name}: toggle'), 'visible word');
+    some(mutated('table', '<th scope="col" className="py-2 pr-3">Core</th>', '<th className="py-2 pr-3">Core</th>'), 'scope');
+    some(mutated('table', '{reason.message}</span>', '{reason.message.toLowerCase()}</span>'), 'unchanged');
+    some(mutated('table', '{reason.code}</code>', '{reason.code.replace(/_/g, \' \')}</code>'), 'unchanged');
+    some(mutated('table', 'Decided by:', 'Reason:'), 'deciding reason is printed first');
+    some(mutated('table', 'NO_REASON_RECORDED}\n          </span>\n        )}\n      </div>\n      {reasons.all.length', "'No reason'}\n          </span>\n        )}\n      </div>\n      {reasons.all.length"), 'deciding reason is printed first');
+    some(mutated('table', 'reasons.all.length > 1 && (', 'reasons.all.length > 99 && ('), 'one button away');
+    some(mutated('table', "evidence.state === 'none' ? CORES_NONE : CORES_NOT_RECORDED", 'CORES_NONE'), 'told apart');
+    some(mutated('table', '{assembledNoStructureNote(assembledOnly)}', ''), 'gets no structure');
+    some(mutated('table', 'data-testid="core-left-out"', 'data-testid="x"'), 'left out');
+    some(mutated('table', '{AGREEMENT_WORDS[core.agreement]}', ''), 'A-T module count');
+    some(mutated('table', '{core.integrity.word}</td>', '</td>'), 'integrity');
+    some(mutated('table', 'as the predictor gave it', 'as a probability'), 'predictors');
+    some(mutated('analog', '{ANALOG_NO_STRUCTURE}', ''), 'no structure is recorded');
+    some(mutated('analog', 'Accession</dt>', 'SMILES</dt>'), 'mentions a SMILES');
+    some(mutated('analog', '<dt className="text-slate-600 dark:text-slate-400">Compound</dt>', '<dt className="text-slate-600 dark:text-slate-400"><a href="https://example.org">Compound</a></dt>'), 'nothing but text');
+    some(mutated('analog', "view.state === 'none' ? ANALOG_NONE : ANALOG_NOT_RECORDED", 'ANALOG_NONE'), 'told apart');
+    some(mutated('analog', '{hit.basis && <span', '{false && <span'), 'the number it is');
+    some(mutated('hint', '{HINT_TITLE}', 'Predicted structure'), 'not a prediction');
+    some(mutated('hint', '<p data-testid="hint-smiles-not-drawn">{HINT_NOT_DRAWN}</p>', ''), 'not drawn');
+    some(mutated('hint', 'Hint, not a prediction', 'Prediction'), 'labelled as one');
+    some(mutated('hint', '<code\n                  data-testid="hint-smiles-text"', '<div dangerouslySetInnerHTML={{ __html: group.smiles }} /><code\n                  data-testid="hint-smiles-text"'), 'structure canvas');
+    some(mutated('hint', "import type { TierAStructurePrediction } from '../../types/bgc';", "import type { TierAStructurePrediction } from '../../types/bgc';\nimport { ChemicalStructureViewer } from './ChemicalStructureViewer';"), 'structure canvas');
+    some(mutated('hint', 'break-all select-all', 'break-all'), 'text, as the report holds it');
+    some(mutated('hint', 'data-testid="hint-fragment"', 'data-testid="x"'), 'flagged as one');
+    some(mutated('hint', 'Wildcard check not recorded', 'Whole compound'), 'not called whole');
+    some(mutated('hint', 'group.withheldFrom.length > 0', 'true'), 'only when the record says so');
+    some(mutated('hint', "view.state === 'none' ? HINT_NONE : HINT_NOT_RECORDED", 'HINT_NONE'), 'told apart');
+    some(mutated('viewer', '<StructureRouteNote prediction={prediction} />', '<StructureRouteNote prediction={prediction} /><HintSmilesBlock prediction={prediction} />'), 'must not read or draw the hint');
+    some(mutated('viewer', 'const currentSmiles = allIsomers[selectedIsomerIdx] || smiles;', 'const currentSmiles = allIsomers[selectedIsomerIdx] || smiles || hintSmiles(prediction)?.groups?.[0]?.smiles;'), 'must not read or draw the hint');
+    some(mutated('table', 'Core enzymes and the route of each', 'Tier A cores and the route of each'), 'Tier');
   });
 });

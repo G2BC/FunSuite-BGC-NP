@@ -1,0 +1,2127 @@
+{
+ "NC_007199.1/BGC_005": {
+  "bgc_id": "BGC_005_NC_007199.1",
+  "consensus_class": "Terpene",
+  "tractability_tier": "Bypassed",
+  "status": "Bypassed - Non-tractable assembly line",
+  "structure_route": "REVIEW",
+  "mixed_locus": false,
+  "predicted_structure_smiles": null,
+  "route_reasons": [
+   {
+    "code": "lone_tailoring_prenyltransferase",
+    "gate": null,
+    "core": "AFUA_6G07240",
+    "message": "FunBGCeX PT (UbiA) -> PT_TAILORING: REVIEW"
+   }
+  ],
+  "cores": [
+   {
+    "locus_tag": "AFUA_6G07240",
+    "canonical_class": "PT_TAILORING",
+    "structure_route": "REVIEW",
+    "route_reasons": [
+     {
+      "code": "lone_tailoring_prenyltransferase",
+      "gate": null,
+      "core": "AFUA_6G07240",
+      "message": "FunBGCeX PT (UbiA) -> PT_TAILORING: REVIEW"
+     }
+    ],
+    "contributions": [
+     {
+      "canonical_class": "PT_TAILORING",
+      "structure_route": "REVIEW",
+      "part": "protein",
+      "scaffold_forming": false
+     }
+    ],
+    "module_counts": {
+     "antismash": null,
+     "funbgcex": null,
+     "agree": null
+    },
+    "ks_subtype": null,
+    "integrity": {
+     "flag": "not_assessed",
+     "checks": []
+    },
+    "source_labels": [
+     {
+      "tool": "FunBGCeX",
+      "label": "PT (UbiA)",
+      "original_id": "BGC5"
+     }
+    ],
+    "iterative_risk": null
+   }
+  ],
+  "a_domains": [],
+  "analog_hit": [
+   {
+    "source": "funbgcex_similar_bgc",
+    "accession": "FBGC00814",
+    "name": "asperpentyn",
+    "cluster_type": null,
+    "similarity": 5.1,
+    "similarity_basis": "funbgcex_similarity_score",
+    "scope": "cluster",
+    "structure": null,
+    "method": "upstream:funbgcex@1.0.1"
+   }
+  ],
+  "hint_smiles": [],
+  "predicted_monomer_sequence": []
+ },
+ "NC_007199.1/BGC_007": {
+  "bgc_id": "BGC_007_NC_007199.1",
+  "consensus_class": "NRPS",
+  "tractability_tier": "Bypassed",
+  "status": "Bypassed - Non-tractable assembly line",
+  "structure_route": "B_CLASS",
+  "mixed_locus": true,
+  "predicted_structure_smiles": null,
+  "route_reasons": [
+   {
+    "code": "integrity_not_assessed",
+    "gate": "G2",
+    "core": null,
+    "message": "catalytic integrity of the NRPS domains is not assessed (antiSMASH's active-site finder covers PKS, thioesterase and p450 only)"
+   },
+   {
+    "code": "iterative_risk_unknown",
+    "gate": "G3",
+    "core": null,
+    "message": "no curated iterative NRPS matches this assembly line"
+   },
+   {
+    "code": "tailoring_not_modelled",
+    "gate": null,
+    "core": null,
+    "message": "no tailoring reaction is declared: the backbone only"
+   },
+   {
+    "code": "class_route",
+    "gate": null,
+    "core": "AFUA_6G09610",
+    "message": "antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+   },
+   {
+    "code": "class_route",
+    "gate": null,
+    "core": "AFUA_6G09660",
+    "message": "antiSMASH NRPS, FunBGCeX NRPS, f-BGM NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+   },
+   {
+    "code": "class_route",
+    "gate": null,
+    "core": "AFUA_6G09770",
+    "message": "antiSMASH terpene, FunBGCeX chimeric TS -> TERPENE_SYNTHASE: B_CLASS"
+   }
+  ],
+  "cores": [
+   {
+    "locus_tag": "AFUA_6G09610",
+    "canonical_class": "NRPS_MODULAR",
+    "structure_route": "A_ASSEMBLE",
+    "route_reasons": [
+     {
+      "code": "integrity_not_assessed",
+      "gate": "G2",
+      "core": null,
+      "message": "catalytic integrity of the NRPS domains is not assessed (antiSMASH's active-site finder covers PKS, thioesterase and p450 only)"
+     },
+     {
+      "code": "iterative_risk_unknown",
+      "gate": "G3",
+      "core": null,
+      "message": "no curated iterative NRPS matches this assembly line"
+     },
+     {
+      "code": "tailoring_not_modelled",
+      "gate": null,
+      "core": null,
+      "message": "no tailoring reaction is declared: the backbone only"
+     },
+     {
+      "code": "class_route",
+      "gate": null,
+      "core": "AFUA_6G09610",
+      "message": "antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+     }
+    ],
+    "contributions": [
+     {
+      "canonical_class": "NRPS_MODULAR",
+      "structure_route": "A_ASSEMBLE",
+      "part": "protein",
+      "scaffold_forming": true
+     }
+    ],
+    "module_counts": {
+     "antismash": 1,
+     "funbgcex": 1,
+     "agree": true
+    },
+    "ks_subtype": null,
+    "integrity": {
+     "flag": "not_assessed",
+     "checks": []
+    },
+    "source_labels": [
+     {
+      "tool": "antiSMASH",
+      "label": "NRPS",
+      "original_id": "region004"
+     },
+     {
+      "tool": "FunBGCeX",
+      "label": "NRPS",
+      "original_id": "BGC7"
+     }
+    ],
+    "iterative_risk": "unknown"
+   },
+   {
+    "locus_tag": "AFUA_6G09660",
+    "canonical_class": "NRPS_MODULAR",
+    "structure_route": "A_ASSEMBLE",
+    "route_reasons": [
+     {
+      "code": "integrity_not_assessed",
+      "gate": "G2",
+      "core": null,
+      "message": "catalytic integrity of the NRPS domains is not assessed (antiSMASH's active-site finder covers PKS, thioesterase and p450 only)"
+     },
+     {
+      "code": "iterative_risk_unknown",
+      "gate": "G3",
+      "core": null,
+      "message": "no curated iterative NRPS matches this assembly line"
+     },
+     {
+      "code": "tailoring_not_modelled",
+      "gate": null,
+      "core": null,
+      "message": "no tailoring reaction is declared: the backbone only"
+     },
+     {
+      "code": "class_route",
+      "gate": null,
+      "core": "AFUA_6G09660",
+      "message": "antiSMASH NRPS, FunBGCeX NRPS, f-BGM NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+     }
+    ],
+    "contributions": [
+     {
+      "canonical_class": "NRPS_MODULAR",
+      "structure_route": "A_ASSEMBLE",
+      "part": "protein",
+      "scaffold_forming": true
+     }
+    ],
+    "module_counts": {
+     "antismash": 2,
+     "funbgcex": 2,
+     "agree": true
+    },
+    "ks_subtype": null,
+    "integrity": {
+     "flag": "not_assessed",
+     "checks": [
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G09660_ACP.1",
+       "domain": "ACP",
+       "findings": [
+        "non-beta-branching ACP",
+        "found active site serine: True"
+       ]
+      }
+     ]
+    },
+    "source_labels": [
+     {
+      "tool": "antiSMASH",
+      "label": "NRPS",
+      "original_id": "region004"
+     },
+     {
+      "tool": "FunBGCeX",
+      "label": "NRPS",
+      "original_id": "BGC8"
+     },
+     {
+      "tool": "f-BGM",
+      "label": "NRPS",
+      "original_id": "BGC_1"
+     }
+    ],
+    "iterative_risk": "unknown"
+   },
+   {
+    "locus_tag": "AFUA_6G09770",
+    "canonical_class": "TERPENE_SYNTHASE",
+    "structure_route": "B_CLASS",
+    "route_reasons": [
+     {
+      "code": "class_route",
+      "gate": null,
+      "core": "AFUA_6G09770",
+      "message": "antiSMASH terpene, FunBGCeX chimeric TS -> TERPENE_SYNTHASE: B_CLASS"
+     }
+    ],
+    "contributions": [
+     {
+      "canonical_class": "TERPENE_SYNTHASE",
+      "structure_route": "B_CLASS",
+      "part": "protein",
+      "scaffold_forming": true
+     }
+    ],
+    "module_counts": {
+     "antismash": 0,
+     "funbgcex": null,
+     "agree": null
+    },
+    "ks_subtype": null,
+    "integrity": {
+     "flag": "not_assessed",
+     "checks": []
+    },
+    "source_labels": [
+     {
+      "tool": "antiSMASH",
+      "label": "terpene",
+      "original_id": "region004"
+     },
+     {
+      "tool": "FunBGCeX",
+      "label": "chimeric TS",
+      "original_id": "BGC8"
+     }
+    ],
+    "iterative_risk": null
+   }
+  ],
+  "a_domains": [],
+  "analog_hit": [
+   {
+    "source": "mibig_knownclusterblast",
+    "accession": "BGC0002162.3",
+    "name": "sesterfisherol/sesterfisheric acid/compound 6/compound 7a/compound 5/compound 8",
+    "cluster_type": "terpene",
+    "similarity": 100,
+    "similarity_basis": "knownclusterblast_cluster_similarity",
+    "scope": "cluster",
+    "structure": null,
+    "method": "upstream:antiSMASH@8.0.4"
+   }
+  ],
+  "hint_smiles": [
+   {
+    "smiles": "NC(Cc1ccccc1)C(=O)NC(CO)C(=O)NC(CC1=CNc2c1cccc2)C(=O)O",
+    "polymer": "(Phe - Ser) + (D-Trp)",
+    "region": "region004",
+    "candidate_cluster": 4,
+    "ordering": [
+     "AFUA_6G09660",
+     "AFUA_6G09610"
+    ],
+    "docking_used": false,
+    "source": "antismash.modules.nrps_pks.region_predictions",
+    "collinearity_assumed": true,
+    "structure_completeness": {
+     "status": "complete",
+     "wildcard_atoms": 0,
+     "reason": null,
+     "unassigned_modules": [],
+     "toolkit": "pikachu-chem@1.1.6",
+     "method": "funsuite-heuristic:wildcard-atom"
+    },
+    "withheld": {
+     "bgc_map": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "npclassifier": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "classyfire": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "molecular_weight": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "admet_ai": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "deeppk": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it"
+    },
+    "method": "upstream:antiSMASH@8.0.4"
+   },
+   {
+    "smiles": "NC(Cc1ccccc1)C(=O)NC(CO)C(=O)NC(CC1=CNc2c1cccc2)C(=O)O",
+    "polymer": "(Phe - Ser) + (D-Trp)",
+    "region": "region004",
+    "candidate_cluster": 5,
+    "ordering": [
+     "AFUA_6G09660",
+     "AFUA_6G09610"
+    ],
+    "docking_used": false,
+    "source": "antismash.modules.nrps_pks.region_predictions",
+    "collinearity_assumed": true,
+    "structure_completeness": {
+     "status": "complete",
+     "wildcard_atoms": 0,
+     "reason": null,
+     "unassigned_modules": [],
+     "toolkit": "pikachu-chem@1.1.6",
+     "method": "funsuite-heuristic:wildcard-atom"
+    },
+    "withheld": {
+     "bgc_map": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "npclassifier": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "classyfire": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "molecular_weight": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "admet_ai": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "deeppk": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it"
+    },
+    "method": "upstream:antiSMASH@8.0.4"
+   }
+  ],
+  "predicted_monomer_sequence": []
+ },
+ "NC_007199.1/BGC_008": {
+  "bgc_id": "BGC_008_NC_007199.1",
+  "consensus_class": "NRPS",
+  "tractability_tier": "Tier A",
+  "status": "Eligible - Processed",
+  "structure_route": "A_ASSEMBLE",
+  "mixed_locus": false,
+  "predicted_structure_smiles": "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O",
+  "route_reasons": [
+   {
+    "code": "integrity_not_assessed",
+    "gate": "G2",
+    "core": null,
+    "message": "catalytic integrity of the NRPS domains is not assessed (antiSMASH's active-site finder covers PKS, thioesterase and p450 only)"
+   },
+   {
+    "code": "iterative_risk_unknown",
+    "gate": "G3",
+    "core": null,
+    "message": "no curated iterative NRPS matches this assembly line"
+   },
+   {
+    "code": "tailoring_not_modelled",
+    "gate": null,
+    "core": null,
+    "message": "no tailoring reaction is declared: the backbone only"
+   },
+   {
+    "code": "class_route",
+    "gate": null,
+    "core": "AFUA_6G12050",
+    "message": "antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+   },
+   {
+    "code": "class_route",
+    "gate": null,
+    "core": "AFUA_6G12080",
+    "message": "antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+   }
+  ],
+  "cores": [
+   {
+    "locus_tag": "AFUA_6G12050",
+    "canonical_class": "NRPS_MODULAR",
+    "structure_route": "A_ASSEMBLE",
+    "route_reasons": [
+     {
+      "code": "integrity_not_assessed",
+      "gate": "G2",
+      "core": null,
+      "message": "catalytic integrity of the NRPS domains is not assessed (antiSMASH's active-site finder covers PKS, thioesterase and p450 only)"
+     },
+     {
+      "code": "iterative_risk_unknown",
+      "gate": "G3",
+      "core": null,
+      "message": "no curated iterative NRPS matches this assembly line"
+     },
+     {
+      "code": "tailoring_not_modelled",
+      "gate": null,
+      "core": null,
+      "message": "no tailoring reaction is declared: the backbone only"
+     },
+     {
+      "code": "class_route",
+      "gate": null,
+      "core": "AFUA_6G12050",
+      "message": "antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+     }
+    ],
+    "contributions": [
+     {
+      "canonical_class": "NRPS_MODULAR",
+      "structure_route": "A_ASSEMBLE",
+      "part": "protein",
+      "scaffold_forming": true
+     }
+    ],
+    "module_counts": {
+     "antismash": 1,
+     "funbgcex": 1,
+     "agree": true
+    },
+    "ks_subtype": null,
+    "integrity": {
+     "flag": "not_assessed",
+     "checks": []
+    },
+    "source_labels": [
+     {
+      "tool": "antiSMASH",
+      "label": "NRPS",
+      "original_id": "region005"
+     },
+     {
+      "tool": "FunBGCeX",
+      "label": "NRPS",
+      "original_id": "BGC9"
+     }
+    ],
+    "iterative_risk": "unknown"
+   },
+   {
+    "locus_tag": "AFUA_6G12080",
+    "canonical_class": "NRPS_MODULAR",
+    "structure_route": "A_ASSEMBLE",
+    "route_reasons": [
+     {
+      "code": "integrity_not_assessed",
+      "gate": "G2",
+      "core": null,
+      "message": "catalytic integrity of the NRPS domains is not assessed (antiSMASH's active-site finder covers PKS, thioesterase and p450 only)"
+     },
+     {
+      "code": "iterative_risk_unknown",
+      "gate": "G3",
+      "core": null,
+      "message": "no curated iterative NRPS matches this assembly line"
+     },
+     {
+      "code": "tailoring_not_modelled",
+      "gate": null,
+      "core": null,
+      "message": "no tailoring reaction is declared: the backbone only"
+     },
+     {
+      "code": "class_route",
+      "gate": null,
+      "core": "AFUA_6G12080",
+      "message": "antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+     }
+    ],
+    "contributions": [
+     {
+      "canonical_class": "NRPS_MODULAR",
+      "structure_route": "A_ASSEMBLE",
+      "part": "protein",
+      "scaffold_forming": true
+     }
+    ],
+    "module_counts": {
+     "antismash": 3,
+     "funbgcex": 3,
+     "agree": true
+    },
+    "ks_subtype": null,
+    "integrity": {
+     "flag": "not_assessed",
+     "checks": []
+    },
+    "source_labels": [
+     {
+      "tool": "antiSMASH",
+      "label": "NRPS",
+      "original_id": "region005"
+     },
+     {
+      "tool": "FunBGCeX",
+      "label": "NRPS",
+      "original_id": "BGC9"
+     }
+    ],
+    "iterative_risk": "unknown"
+   }
+  ],
+  "a_domains": [
+   {
+    "domain_id": "nrpspksdomains_AFUA_6G12050_AMP-binding.1",
+    "domain_type": "A",
+    "locus_tag": "AFUA_6G12050",
+    "predicted_substrate": "Ala",
+    "tool": "antiSMASH_NRPSPredictor",
+    "predictor_calls": [
+     {
+      "tool": "antiSMASH_NRPSPredictor",
+      "method": null,
+      "substrate": "Ala",
+      "confidence": 1.0,
+      "rank": 1
+     },
+     {
+      "tool": "Stachelhaus-NN",
+      "method": "funsuite-heuristic:stachelhaus-nn",
+      "substrate": "Ala",
+      "confidence": 1.0,
+      "rank": 2
+     }
+    ]
+   },
+   {
+    "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.1",
+    "domain_type": "A",
+    "locus_tag": "AFUA_6G12080",
+    "predicted_substrate": "4clBza",
+    "tool": "antiSMASH_NRPSPredictor",
+    "predictor_calls": [
+     {
+      "tool": "antiSMASH_NRPSPredictor",
+      "method": null,
+      "substrate": "4clBza",
+      "confidence": 1.0,
+      "rank": 1
+     },
+     {
+      "tool": "Stachelhaus-NN",
+      "method": "funsuite-heuristic:stachelhaus-nn",
+      "substrate": "Ala",
+      "confidence": 0.6,
+      "rank": 2
+     }
+    ]
+   },
+   {
+    "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.2",
+    "domain_type": "A",
+    "locus_tag": "AFUA_6G12080",
+    "predicted_substrate": "Trp",
+    "tool": "antiSMASH_NRPSPredictor",
+    "predictor_calls": [
+     {
+      "tool": "antiSMASH_NRPSPredictor",
+      "method": null,
+      "substrate": "Trp",
+      "confidence": 1.0,
+      "rank": 1
+     },
+     {
+      "tool": "Stachelhaus-NN",
+      "method": "funsuite-heuristic:stachelhaus-nn",
+      "substrate": "Trp",
+      "confidence": 1.0,
+      "rank": 2
+     }
+    ]
+   },
+   {
+    "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.3",
+    "domain_type": "A",
+    "locus_tag": "AFUA_6G12080",
+    "predicted_substrate": "Ala",
+    "tool": "antiSMASH_NRPSPredictor",
+    "predictor_calls": [
+     {
+      "tool": "antiSMASH_NRPSPredictor",
+      "method": null,
+      "substrate": "Ala",
+      "confidence": 1.0,
+      "rank": 1
+     },
+     {
+      "tool": "Stachelhaus-NN",
+      "method": "funsuite-heuristic:stachelhaus-nn",
+      "substrate": "Ala",
+      "confidence": 1.0,
+      "rank": 2
+     }
+    ]
+   }
+  ],
+  "analog_hit": [
+   {
+    "source": "mibig_knownclusterblast",
+    "accession": "BGC0000355.5",
+    "name": "fumiquinazoline A/fumiquinazoline C/fumiquinazoline D",
+    "cluster_type": "NRPS:Type I",
+    "similarity": 100,
+    "similarity_basis": "knownclusterblast_cluster_similarity",
+    "scope": "cluster",
+    "structure": null,
+    "method": "upstream:antiSMASH@8.0.4"
+   }
+  ],
+  "hint_smiles": [
+   {
+    "smiles": "NC(C)C(=O)NC([*])C(=O)NC(CC1=CNc2c1cccc2)C(=O)NC(C)C(=O)O",
+    "polymer": "(Ala) + (X - D-Trp - Ala)",
+    "region": "region005",
+    "candidate_cluster": 7,
+    "ordering": [
+     "AFUA_6G12050",
+     "AFUA_6G12080"
+    ],
+    "docking_used": false,
+    "source": "antismash.modules.nrps_pks.region_predictions",
+    "collinearity_assumed": true,
+    "structure_completeness": {
+     "status": "partial",
+     "wildcard_atoms": 1,
+     "reason": "incomplete structure: the SMILES has 1 wildcard atom(s) (`*`), so it is a fragment and not a whole compound",
+     "unassigned_modules": [],
+     "toolkit": "pikachu-chem@1.1.6",
+     "method": "funsuite-heuristic:wildcard-atom"
+    },
+    "withheld": {
+     "bgc_map": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "npclassifier": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "classyfire": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "molecular_weight": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "admet_ai": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "deeppk": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it"
+    },
+    "method": "upstream:antiSMASH@8.0.4"
+   }
+  ],
+  "predicted_monomer_sequence": [
+   "Ala",
+   "Ala",
+   "Trp",
+   "Ala"
+  ]
+ },
+ "NC_007199.1/BGC_009": {
+  "bgc_id": "BGC_009_NC_007199.1",
+  "consensus_class": "PKS",
+  "tractability_tier": "Bypassed",
+  "status": "Bypassed - Non-tractable assembly line",
+  "structure_route": "B_CLASS",
+  "mixed_locus": true,
+  "predicted_structure_smiles": null,
+  "route_reasons": [
+   {
+    "code": "class_route",
+    "gate": null,
+    "core": "AFUA_6G13930",
+    "message": "antiSMASH T1PKS, FunBGCeX HR-PKS, f-BGM PKS -> PKS_HR: B_HOMOLOGY"
+   },
+   {
+    "code": "class_route",
+    "gate": null,
+    "core": "AFUA_6G13950",
+    "message": "antiSMASH terpene, FunBGCeX TC (Pyr4), f-BGM TC -> TERPENE_SYNTHASE: B_CLASS"
+   },
+   {
+    "code": "excluded_from_roll_up",
+    "gate": null,
+    "core": "AFUA_6G13980",
+    "message": "PT_TAILORING is a tailoring or accessory class: left out of the roll-up while a scaffold-forming core exists"
+   }
+  ],
+  "cores": [
+   {
+    "locus_tag": "AFUA_6G13930",
+    "canonical_class": "PKS_HR",
+    "structure_route": "B_HOMOLOGY",
+    "route_reasons": [
+     {
+      "code": "class_route",
+      "gate": null,
+      "core": "AFUA_6G13930",
+      "message": "antiSMASH T1PKS, FunBGCeX HR-PKS, f-BGM PKS -> PKS_HR: B_HOMOLOGY"
+     }
+    ],
+    "contributions": [
+     {
+      "canonical_class": "PKS_HR",
+      "structure_route": "B_HOMOLOGY",
+      "part": "protein",
+      "scaffold_forming": true
+     }
+    ],
+    "module_counts": {
+     "antismash": 0,
+     "funbgcex": 0,
+     "agree": true
+    },
+    "ks_subtype": "Iterative-KS",
+    "integrity": {
+     "flag": "failed",
+     "checks": [
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G13930_PKS_KS.1",
+       "domain": "PKS_KS",
+       "findings": [
+        "found active site cysteine: True, scaffold matched GSSS: True",
+        "found active site histidines: True"
+       ]
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G13930_PKS_AT.1",
+       "domain": "PKS_AT",
+       "findings": [
+        "found active site serine: True, scaffold matched GHGE: True",
+        "Neither malonyl-CoA or methylmalonyl-CoA specific"
+       ]
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G13930_PKS_DH.1",
+       "domain": "PKS_DH",
+       "findings": [
+        "catalytic triad H,G,P found: False"
+       ]
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G13930_PKS_KR.1",
+       "domain": "PKS_KR",
+       "findings": [
+        "catalytic triad S,Y,N inconclusive",
+        "KR domain putatively catalyzing D-configuration product formation"
+       ]
+      }
+     ]
+    },
+    "source_labels": [
+     {
+      "tool": "antiSMASH",
+      "label": "T1PKS",
+      "original_id": "region006"
+     },
+     {
+      "tool": "FunBGCeX",
+      "label": "HR-PKS",
+      "original_id": "BGC10"
+     },
+     {
+      "tool": "f-BGM",
+      "label": "PKS",
+      "original_id": "BGC_3"
+     }
+    ],
+    "iterative_risk": null
+   },
+   {
+    "locus_tag": "AFUA_6G13950",
+    "canonical_class": "TERPENE_SYNTHASE",
+    "structure_route": "B_CLASS",
+    "route_reasons": [
+     {
+      "code": "class_route",
+      "gate": null,
+      "core": "AFUA_6G13950",
+      "message": "antiSMASH terpene, FunBGCeX TC (Pyr4), f-BGM TC -> TERPENE_SYNTHASE: B_CLASS"
+     }
+    ],
+    "contributions": [
+     {
+      "canonical_class": "TERPENE_SYNTHASE",
+      "structure_route": "B_CLASS",
+      "part": "protein",
+      "scaffold_forming": true
+     }
+    ],
+    "module_counts": {
+     "antismash": 0,
+     "funbgcex": null,
+     "agree": null
+    },
+    "ks_subtype": null,
+    "integrity": {
+     "flag": "not_assessed",
+     "checks": []
+    },
+    "source_labels": [
+     {
+      "tool": "antiSMASH",
+      "label": "terpene",
+      "original_id": "region006"
+     },
+     {
+      "tool": "FunBGCeX",
+      "label": "TC (Pyr4)",
+      "original_id": "BGC10"
+     },
+     {
+      "tool": "f-BGM",
+      "label": "TC",
+      "original_id": "BGC_3"
+     }
+    ],
+    "iterative_risk": null
+   },
+   {
+    "locus_tag": "AFUA_6G13980",
+    "canonical_class": "PT_TAILORING",
+    "structure_route": "REVIEW",
+    "route_reasons": [
+     {
+      "code": "excluded_from_roll_up",
+      "gate": null,
+      "core": "AFUA_6G13980",
+      "message": "PT_TAILORING is a tailoring or accessory class: left out of the roll-up while a scaffold-forming core exists"
+     }
+    ],
+    "contributions": [
+     {
+      "canonical_class": "PT_TAILORING",
+      "structure_route": "REVIEW",
+      "part": "protein",
+      "scaffold_forming": false
+     }
+    ],
+    "module_counts": {
+     "antismash": 0,
+     "funbgcex": null,
+     "agree": null
+    },
+    "ks_subtype": null,
+    "integrity": {
+     "flag": "not_assessed",
+     "checks": []
+    },
+    "source_labels": [
+     {
+      "tool": "FunBGCeX",
+      "label": "PT (UbiA)",
+      "original_id": "BGC10"
+     }
+    ],
+    "iterative_risk": null
+   }
+  ],
+  "a_domains": [],
+  "analog_hit": [
+   {
+    "source": "mibig_knownclusterblast",
+    "accession": "BGC0000129.3",
+    "name": "pyripyropene A",
+    "cluster_type": "PKS",
+    "similarity": 100,
+    "similarity_basis": "knownclusterblast_cluster_similarity",
+    "scope": "cluster",
+    "structure": null,
+    "method": "upstream:antiSMASH@8.0.4"
+   }
+  ],
+  "hint_smiles": [
+   {
+    "smiles": "C([*])C(-O)",
+    "polymer": "(pk)",
+    "region": "region006",
+    "candidate_cluster": 8,
+    "ordering": [
+     "AFUA_6G13930"
+    ],
+    "docking_used": false,
+    "source": "antismash.modules.nrps_pks.region_predictions",
+    "collinearity_assumed": true,
+    "structure_completeness": {
+     "status": "partial",
+     "wildcard_atoms": 1,
+     "reason": "incomplete structure: the SMILES has 1 wildcard atom(s) (`*`), so it is a fragment and not a whole compound",
+     "unassigned_modules": [],
+     "toolkit": "pikachu-chem@1.1.6",
+     "method": "funsuite-heuristic:wildcard-atom"
+    },
+    "withheld": {
+     "bgc_map": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "npclassifier": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "classyfire": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "molecular_weight": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "admet_ai": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "deeppk": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it"
+    },
+    "method": "upstream:antiSMASH@8.0.4"
+   }
+  ],
+  "predicted_monomer_sequence": []
+ },
+ "Rickiella_edulis/BGC_003": {
+  "bgc_id": "BGC_003_RICKED_scaf_2",
+  "consensus_class": "PKS",
+  "tractability_tier": "Bypassed",
+  "status": "Bypassed - Non-tractable assembly line",
+  "structure_route": "B_HOMOLOGY",
+  "mixed_locus": false,
+  "predicted_structure_smiles": null,
+  "route_reasons": [
+   {
+    "code": "class_route",
+    "gate": null,
+    "core": "RICKED_000309",
+    "message": "antiSMASH T1PKS, FunBGCeX PKS-like -> PKS_T1_UNRESOLVED: B_HOMOLOGY"
+   },
+   {
+    "code": "class_route",
+    "gate": null,
+    "core": "RICKED_000312",
+    "message": "antiSMASH T1PKS, FunBGCeX HR-PKS -> PKS_HR: B_HOMOLOGY"
+   }
+  ],
+  "cores": [
+   {
+    "locus_tag": "RICKED_000309",
+    "canonical_class": "PKS_T1_UNRESOLVED",
+    "structure_route": "B_HOMOLOGY",
+    "route_reasons": [
+     {
+      "code": "class_route",
+      "gate": null,
+      "core": "RICKED_000309",
+      "message": "antiSMASH T1PKS, FunBGCeX PKS-like -> PKS_T1_UNRESOLVED: B_HOMOLOGY"
+     }
+    ],
+    "contributions": [
+     {
+      "canonical_class": "PKS_T1_UNRESOLVED",
+      "structure_route": "B_HOMOLOGY",
+      "part": "protein",
+      "scaffold_forming": true
+     }
+    ],
+    "module_counts": {
+     "antismash": 0,
+     "funbgcex": 0,
+     "agree": true
+    },
+    "ks_subtype": "Iterative-KS",
+    "integrity": {
+     "flag": "failed",
+     "checks": [
+      {
+       "domain_id": "nrpspksdomains_RICKED_000309_PKS_KS.1",
+       "domain": "PKS_KS",
+       "findings": [
+        "found active site cysteine: True, scaffold matched GSSS: False",
+        "found active site histidines: True"
+       ]
+      }
+     ]
+    },
+    "source_labels": [
+     {
+      "tool": "antiSMASH",
+      "label": "T1PKS",
+      "original_id": "region001"
+     },
+     {
+      "tool": "FunBGCeX",
+      "label": "PKS-like",
+      "original_id": "BGC3"
+     }
+    ],
+    "iterative_risk": null
+   },
+   {
+    "locus_tag": "RICKED_000312",
+    "canonical_class": "PKS_HR",
+    "structure_route": "B_HOMOLOGY",
+    "route_reasons": [
+     {
+      "code": "class_route",
+      "gate": null,
+      "core": "RICKED_000312",
+      "message": "antiSMASH T1PKS, FunBGCeX HR-PKS -> PKS_HR: B_HOMOLOGY"
+     }
+    ],
+    "contributions": [
+     {
+      "canonical_class": "PKS_HR",
+      "structure_route": "B_HOMOLOGY",
+      "part": "protein",
+      "scaffold_forming": true
+     }
+    ],
+    "module_counts": {
+     "antismash": 0,
+     "funbgcex": 0,
+     "agree": true
+    },
+    "ks_subtype": "Iterative-KS",
+    "integrity": {
+     "flag": "passed",
+     "checks": [
+      {
+       "domain_id": "nrpspksdomains_RICKED_000312_PKS_KS.1",
+       "domain": "PKS_KS",
+       "findings": [
+        "found active site cysteine: True, scaffold matched GSSS: True",
+        "found active site histidines: True"
+       ]
+      },
+      {
+       "domain_id": "nrpspksdomains_RICKED_000312_PKS_AT.1",
+       "domain": "PKS_AT",
+       "findings": [
+        "found active site serine: True, scaffold matched GHGE: True",
+        "Neither malonyl-CoA or methylmalonyl-CoA specific"
+       ]
+      },
+      {
+       "domain_id": "nrpspksdomains_RICKED_000312_PKS_DH.1",
+       "domain": "PKS_DH",
+       "findings": [
+        "catalytic triad H,G,P inconclusive"
+       ]
+      },
+      {
+       "domain_id": "nrpspksdomains_RICKED_000312_PKS_ER.1",
+       "domain": "PKS_ER",
+       "findings": [
+        "ER domain putatively catalyzing 2R-configuration product formation"
+       ]
+      }
+     ]
+    },
+    "source_labels": [
+     {
+      "tool": "antiSMASH",
+      "label": "T1PKS",
+      "original_id": "region001"
+     },
+     {
+      "tool": "FunBGCeX",
+      "label": "HR-PKS",
+      "original_id": "BGC3"
+     }
+    ],
+    "iterative_risk": null
+   }
+  ],
+  "a_domains": [],
+  "analog_hit": [
+   {
+    "source": "funbgcex_similar_bgc",
+    "accession": "FBGC00191",
+    "name": "flavoglaucin",
+    "cluster_type": null,
+    "similarity": 5.0,
+    "similarity_basis": "funbgcex_similarity_score",
+    "scope": "cluster",
+    "structure": null,
+    "method": "upstream:funbgcex@1.0.1"
+   }
+  ],
+  "hint_smiles": [
+   {
+    "smiles": "C(OC)C(=O)C(=O)O",
+    "polymer": "(mxmal)",
+    "region": "region001",
+    "candidate_cluster": 1,
+    "ordering": [
+     "RICKED_000309",
+     "RICKED_000310"
+    ],
+    "docking_used": true,
+    "source": "antismash.modules.nrps_pks.region_predictions",
+    "collinearity_assumed": true,
+    "structure_completeness": {
+     "status": "complete",
+     "wildcard_atoms": 0,
+     "reason": null,
+     "unassigned_modules": [],
+     "toolkit": "pikachu-chem@1.1.6",
+     "method": "funsuite-heuristic:wildcard-atom"
+    },
+    "withheld": {
+     "bgc_map": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "npclassifier": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "classyfire": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "molecular_weight": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "admet_ai": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "deeppk": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it"
+    },
+    "method": "upstream:antiSMASH@8.0.4"
+   }
+  ],
+  "predicted_monomer_sequence": []
+ },
+ "Rickiella_edulis/BGC_007": {
+  "bgc_id": "BGC_007_RICKED_scaf_4",
+  "consensus_class": "Hybrid PKS-NRPS",
+  "tractability_tier": "Bypassed",
+  "status": "Bypassed - Non-tractable assembly line",
+  "structure_route": "B_HOMOLOGY",
+  "mixed_locus": false,
+  "predicted_structure_smiles": null,
+  "route_reasons": [
+   {
+    "code": "class_route",
+    "gate": null,
+    "core": "RICKED_000925",
+    "message": "antiSMASH NRPS, antiSMASH T1PKS, FunBGCeX PKS-NRPS -> PKS_NRPS_FUSED: B_HOMOLOGY"
+   },
+   {
+    "code": "class_route",
+    "gate": null,
+    "core": "RICKED_000925",
+    "message": "antiSMASH NRPS, antiSMASH T1PKS, FunBGCeX PKS-NRPS -> PKS_NRPS_FUSED (NRPS module): A_PARTIAL"
+   }
+  ],
+  "cores": [
+   {
+    "locus_tag": "RICKED_000925",
+    "canonical_class": "PKS_NRPS_FUSED",
+    "structure_route": "B_HOMOLOGY",
+    "route_reasons": [
+     {
+      "code": "class_route",
+      "gate": null,
+      "core": "RICKED_000925",
+      "message": "antiSMASH NRPS, antiSMASH T1PKS, FunBGCeX PKS-NRPS -> PKS_NRPS_FUSED: B_HOMOLOGY"
+     },
+     {
+      "code": "class_route",
+      "gate": null,
+      "core": "RICKED_000925",
+      "message": "antiSMASH NRPS, antiSMASH T1PKS, FunBGCeX PKS-NRPS -> PKS_NRPS_FUSED (NRPS module): A_PARTIAL"
+     }
+    ],
+    "contributions": [
+     {
+      "canonical_class": "PKS_NRPS_FUSED",
+      "structure_route": "B_HOMOLOGY",
+      "part": "protein",
+      "scaffold_forming": true
+     },
+     {
+      "canonical_class": "PKS_NRPS_FUSED",
+      "structure_route": "A_PARTIAL",
+      "part": "nrps_module",
+      "scaffold_forming": true
+     }
+    ],
+    "module_counts": {
+     "antismash": 1,
+     "funbgcex": 1,
+     "agree": true
+    },
+    "ks_subtype": "Iterative-KS",
+    "integrity": {
+     "flag": "failed",
+     "checks": [
+      {
+       "domain_id": "nrpspksdomains_RICKED_000925_PKS_KS.1",
+       "domain": "PKS_KS",
+       "findings": [
+        "found active site cysteine: True, scaffold matched GSSS: False",
+        "found active site histidines: True"
+       ]
+      },
+      {
+       "domain_id": "nrpspksdomains_RICKED_000925_PKS_AT.1",
+       "domain": "PKS_AT",
+       "findings": [
+        "found active site serine: True, scaffold matched GHGE: True",
+        "Neither malonyl-CoA or methylmalonyl-CoA specific"
+       ]
+      },
+      {
+       "domain_id": "nrpspksdomains_RICKED_000925_PKS_KR.1",
+       "domain": "PKS_KR",
+       "findings": [
+        "catalytic triad S,Y,N found: True",
+        "KR domain putatively catalyzing D-configuration product formation"
+       ]
+      }
+     ]
+    },
+    "source_labels": [
+     {
+      "tool": "antiSMASH",
+      "label": "NRPS",
+      "original_id": "region001"
+     },
+     {
+      "tool": "antiSMASH",
+      "label": "T1PKS",
+      "original_id": "region001"
+     },
+     {
+      "tool": "FunBGCeX",
+      "label": "PKS-NRPS",
+      "original_id": "BGC5"
+     }
+    ],
+    "iterative_risk": null
+   }
+  ],
+  "a_domains": [
+   {
+    "domain_id": "nrpspksdomains_RICKED_000925_AMP-binding.1",
+    "domain_type": "A",
+    "locus_tag": "RICKED_000925",
+    "predicted_substrate": "Pro",
+    "tool": "antiSMASH_NRPSPredictor",
+    "predictor_calls": [
+     {
+      "tool": "antiSMASH_NRPSPredictor",
+      "method": null,
+      "substrate": "Pro",
+      "confidence": 1.0,
+      "rank": 1
+     },
+     {
+      "tool": "Stachelhaus-NN",
+      "method": "funsuite-heuristic:stachelhaus-nn",
+      "substrate": "Ala",
+      "confidence": 0.7,
+      "rank": 2
+     }
+    ]
+   }
+  ],
+  "analog_hit": [],
+  "hint_smiles": [
+   {
+    "smiles": "C([*])C(-O)N1C(CCC1)C(=O)O",
+    "polymer": "(pk - Pro)",
+    "region": "region001",
+    "candidate_cluster": 1,
+    "ordering": [
+     "RICKED_000925"
+    ],
+    "docking_used": false,
+    "source": "antismash.modules.nrps_pks.region_predictions",
+    "collinearity_assumed": true,
+    "structure_completeness": {
+     "status": "partial",
+     "wildcard_atoms": 1,
+     "reason": "incomplete structure: the SMILES has 1 wildcard atom(s) (`*`), so it is a fragment and not a whole compound",
+     "unassigned_modules": [],
+     "toolkit": "pikachu-chem@1.1.6",
+     "method": "funsuite-heuristic:wildcard-atom"
+    },
+    "withheld": {
+     "bgc_map": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "npclassifier": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "classyfire": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "molecular_weight": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "admet_ai": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "deeppk": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it"
+    },
+    "method": "upstream:antiSMASH@8.0.4"
+   }
+  ],
+  "predicted_monomer_sequence": []
+ },
+ "Rickiella_edulis/BGC_027": {
+  "bgc_id": "BGC_027_RICKED_scaf_74",
+  "consensus_class": "NRPS",
+  "tractability_tier": "Bypassed",
+  "status": "Bypassed - Non-tractable assembly line",
+  "structure_route": "B_HOMOLOGY",
+  "mixed_locus": false,
+  "predicted_structure_smiles": null,
+  "route_reasons": [
+   {
+    "code": "iterative_nrps_signature:label:NRP-metallophore",
+    "gate": "G3",
+    "core": null,
+    "message": "antiSMASH's NRP-metallophore rule fired on this locus (an NRPS with a siderophore enzyme, the iterative-risk family): the modules are reused, so no collinear assembly"
+   },
+   {
+    "code": "class_route",
+    "gate": null,
+    "core": "RICKED_008325",
+    "message": "antiSMASH NRP-metallophore, antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: B_HOMOLOGY"
+   },
+   {
+    "code": "metallophore_component",
+    "gate": null,
+    "core": "RICKED_008327",
+    "message": "antiSMASH's NRP-metallophore rule named this protein, which has no adenylation or condensation domain: a siderophore-pathway component, not a core enzyme; it takes no route"
+   }
+  ],
+  "cores": [
+   {
+    "locus_tag": "RICKED_008325",
+    "canonical_class": "NRPS_MODULAR",
+    "structure_route": "B_HOMOLOGY",
+    "route_reasons": [
+     {
+      "code": "iterative_nrps_signature:label:NRP-metallophore",
+      "gate": "G3",
+      "core": null,
+      "message": "antiSMASH's NRP-metallophore rule fired on this locus (an NRPS with a siderophore enzyme, the iterative-risk family): the modules are reused, so no collinear assembly"
+     },
+     {
+      "code": "class_route",
+      "gate": null,
+      "core": "RICKED_008325",
+      "message": "antiSMASH NRP-metallophore, antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: B_HOMOLOGY"
+     }
+    ],
+    "contributions": [
+     {
+      "canonical_class": "NRPS_MODULAR",
+      "structure_route": "B_HOMOLOGY",
+      "part": "protein",
+      "scaffold_forming": true
+     }
+    ],
+    "module_counts": {
+     "antismash": 4,
+     "funbgcex": 4,
+     "agree": true
+    },
+    "ks_subtype": null,
+    "integrity": {
+     "flag": "not_assessed",
+     "checks": []
+    },
+    "source_labels": [
+     {
+      "tool": "antiSMASH",
+      "label": "NRP-metallophore",
+      "original_id": "region002"
+     },
+     {
+      "tool": "antiSMASH",
+      "label": "NRPS",
+      "original_id": "region002"
+     },
+     {
+      "tool": "FunBGCeX",
+      "label": "NRPS",
+      "original_id": "BGC27"
+     }
+    ],
+    "iterative_risk": "signature"
+   },
+   {
+    "locus_tag": "RICKED_008327",
+    "canonical_class": null,
+    "structure_route": null,
+    "route_reasons": [
+     {
+      "code": "metallophore_component",
+      "gate": null,
+      "core": "RICKED_008327",
+      "message": "antiSMASH's NRP-metallophore rule named this protein, which has no adenylation or condensation domain: a siderophore-pathway component, not a core enzyme; it takes no route"
+     }
+    ],
+    "contributions": [],
+    "module_counts": {
+     "antismash": 0,
+     "funbgcex": null,
+     "agree": null
+    },
+    "ks_subtype": null,
+    "integrity": {
+     "flag": "not_assessed",
+     "checks": []
+    },
+    "source_labels": [
+     {
+      "tool": "antiSMASH",
+      "label": "NRP-metallophore",
+      "original_id": "region002"
+     }
+    ],
+    "iterative_risk": null
+   }
+  ],
+  "a_domains": [],
+  "analog_hit": [
+   {
+    "source": "funbgcex_similar_bgc",
+    "accession": "FBGC00372",
+    "name": "triacetylfusarinine C/hydroxyferricrocin",
+    "cluster_type": null,
+    "similarity": 50.9,
+    "similarity_basis": "funbgcex_similarity_score",
+    "scope": "cluster",
+    "structure": null,
+    "method": "upstream:funbgcex@1.0.1"
+   }
+  ],
+  "hint_smiles": [
+   {
+    "smiles": "NC([*])C(=O)NC([*])C(=O)NC([*])C(=O)NC([*])C(=O)O",
+    "polymer": "(X - X - X - X)",
+    "region": "region002",
+    "candidate_cluster": 2,
+    "ordering": [
+     "RICKED_008325"
+    ],
+    "docking_used": false,
+    "source": "antismash.modules.nrps_pks.region_predictions",
+    "collinearity_assumed": true,
+    "structure_completeness": {
+     "status": "partial",
+     "wildcard_atoms": 4,
+     "reason": "incomplete structure: the SMILES has 4 wildcard atom(s) (`*`), so it is a fragment and not a whole compound",
+     "unassigned_modules": [],
+     "toolkit": "pikachu-chem@1.1.6",
+     "method": "funsuite-heuristic:wildcard-atom"
+    },
+    "withheld": {
+     "bgc_map": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "npclassifier": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "classyfire": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "molecular_weight": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "admet_ai": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "deeppk": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it"
+    },
+    "method": "upstream:antiSMASH@8.0.4"
+   }
+  ],
+  "predicted_monomer_sequence": []
+ },
+ "GCF_000585535.1/BGC_010": {
+  "bgc_id": "BGC_010_NW_006912922.1",
+  "consensus_class": "NRPS",
+  "tractability_tier": "Tier A",
+  "status": "Eligible - Processed",
+  "structure_route": "A_PARTIAL",
+  "mixed_locus": false,
+  "predicted_structure_smiles": null,
+  "route_reasons": [
+   {
+    "code": "class_route",
+    "gate": null,
+    "core": "A1O5_01018",
+    "message": "antiSMASH NRPS-like, FunBGCeX NRPS-like -> NRPS_LIKE: A_PARTIAL"
+   }
+  ],
+  "cores": [
+   {
+    "locus_tag": "A1O5_01018",
+    "canonical_class": "NRPS_LIKE",
+    "structure_route": "A_PARTIAL",
+    "route_reasons": [
+     {
+      "code": "class_route",
+      "gate": null,
+      "core": "A1O5_01018",
+      "message": "antiSMASH NRPS-like, FunBGCeX NRPS-like -> NRPS_LIKE: A_PARTIAL"
+     }
+    ],
+    "contributions": [
+     {
+      "canonical_class": "NRPS_LIKE",
+      "structure_route": "A_PARTIAL",
+      "part": "protein",
+      "scaffold_forming": true
+     }
+    ],
+    "module_counts": {
+     "antismash": 1,
+     "funbgcex": 1,
+     "agree": true
+    },
+    "ks_subtype": null,
+    "integrity": {
+     "flag": "not_assessed",
+     "checks": []
+    },
+    "source_labels": [
+     {
+      "tool": "antiSMASH",
+      "label": "NRPS-like",
+      "original_id": "region003"
+     },
+     {
+      "tool": "FunBGCeX",
+      "label": "NRPS-like",
+      "original_id": "BGC3"
+     }
+    ],
+    "iterative_risk": null
+   }
+  ],
+  "a_domains": [
+   {
+    "domain_id": "nrpspksdomains_A1O5_01018_AMP-binding.1",
+    "domain_type": "A",
+    "locus_tag": "A1O5_01018",
+    "predicted_substrate": "Ile",
+    "tool": "Stachelhaus-NN",
+    "predictor_calls": [
+     {
+      "tool": "Stachelhaus-NN",
+      "method": "funsuite-heuristic:stachelhaus-nn",
+      "substrate": "Ile",
+      "confidence": 0.4,
+      "rank": 1
+     }
+    ]
+   }
+  ],
+  "analog_hit": [],
+  "hint_smiles": [
+   {
+    "smiles": "NC([*])C(=O)O",
+    "polymer": "(X)",
+    "region": "region003",
+    "candidate_cluster": 3,
+    "ordering": [
+     "A1O5_01018"
+    ],
+    "docking_used": false,
+    "source": "antismash.modules.nrps_pks.region_predictions",
+    "collinearity_assumed": true,
+    "structure_completeness": {
+     "status": "partial",
+     "wildcard_atoms": 1,
+     "reason": "incomplete structure: the SMILES has 1 wildcard atom(s) (`*`), so it is a fragment and not a whole compound",
+     "unassigned_modules": [],
+     "toolkit": "pikachu-chem@1.1.6",
+     "method": "funsuite-heuristic:wildcard-atom"
+    },
+    "withheld": {
+     "bgc_map": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "npclassifier": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "classyfire": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "molecular_weight": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "admet_ai": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "deeppk": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it"
+    },
+    "method": "upstream:antiSMASH@8.0.4"
+   }
+  ],
+  "predicted_monomer_sequence": []
+ },
+ "GCF_000585535.1/BGC_014": {
+  "bgc_id": "BGC_014_NW_006912923.1",
+  "consensus_class": "PKS",
+  "tractability_tier": "Bypassed",
+  "status": "Bypassed - Non-tractable assembly line",
+  "structure_route": "B_CLASS",
+  "mixed_locus": true,
+  "predicted_structure_smiles": null,
+  "route_reasons": [
+   {
+    "code": "class_route",
+    "gate": null,
+    "core": "A1O5_01363",
+    "message": "antiSMASH T1PKS, FunBGCeX NR-PKS, f-BGM PKS -> PKS_NR: B_HOMOLOGY"
+   },
+   {
+    "code": "excluded_from_roll_up",
+    "gate": null,
+    "core": "A1O5_01366",
+    "message": "INDOLE_DMATS is a tailoring or accessory class: left out of the roll-up while a scaffold-forming core exists"
+   },
+   {
+    "code": "excluded_from_roll_up",
+    "gate": null,
+    "core": "A1O5_01366",
+    "message": "PT_TAILORING is a tailoring or accessory class: left out of the roll-up while a scaffold-forming core exists"
+   },
+   {
+    "code": "class_route",
+    "gate": null,
+    "core": "A1O5_01371",
+    "message": "antiSMASH terpene, FunBGCeX TC (SHC/OSC) -> TERPENE_SYNTHASE: B_CLASS"
+   }
+  ],
+  "cores": [
+   {
+    "locus_tag": "A1O5_01363",
+    "canonical_class": "PKS_NR",
+    "structure_route": "B_HOMOLOGY",
+    "route_reasons": [
+     {
+      "code": "class_route",
+      "gate": null,
+      "core": "A1O5_01363",
+      "message": "antiSMASH T1PKS, FunBGCeX NR-PKS, f-BGM PKS -> PKS_NR: B_HOMOLOGY"
+     }
+    ],
+    "contributions": [
+     {
+      "canonical_class": "PKS_NR",
+      "structure_route": "B_HOMOLOGY",
+      "part": "protein",
+      "scaffold_forming": true
+     }
+    ],
+    "module_counts": {
+     "antismash": 0,
+     "funbgcex": 0,
+     "agree": true
+    },
+    "ks_subtype": "Iterative-KS",
+    "integrity": {
+     "flag": "passed",
+     "checks": [
+      {
+       "domain_id": "nrpspksdomains_A1O5_01363_PKS_KS.1",
+       "domain": "PKS_KS",
+       "findings": [
+        "found active site cysteine: True, scaffold matched GSSS: True",
+        "found active site histidines: True"
+       ]
+      },
+      {
+       "domain_id": "nrpspksdomains_A1O5_01363_PKS_AT.1",
+       "domain": "PKS_AT",
+       "findings": [
+        "found active site serine: True, scaffold matched GHGE: True",
+        "(Methyl)Malonyl-CoA specificity inconclusive"
+       ]
+      },
+      {
+       "domain_id": "nrpspksdomains_A1O5_01363_Thioesterase.1",
+       "domain": "Thioesterase",
+       "findings": [
+        "active site serine present: True"
+       ]
+      }
+     ]
+    },
+    "source_labels": [
+     {
+      "tool": "antiSMASH",
+      "label": "T1PKS",
+      "original_id": "region001"
+     },
+     {
+      "tool": "FunBGCeX",
+      "label": "NR-PKS",
+      "original_id": "BGC5"
+     },
+     {
+      "tool": "f-BGM",
+      "label": "PKS",
+      "original_id": "BGC_4"
+     }
+    ],
+    "iterative_risk": null
+   },
+   {
+    "locus_tag": "A1O5_01366",
+    "canonical_class": "PT_TAILORING",
+    "structure_route": "REVIEW",
+    "route_reasons": [
+     {
+      "code": "excluded_from_roll_up",
+      "gate": null,
+      "core": "A1O5_01366",
+      "message": "INDOLE_DMATS is a tailoring or accessory class: left out of the roll-up while a scaffold-forming core exists"
+     },
+     {
+      "code": "excluded_from_roll_up",
+      "gate": null,
+      "core": "A1O5_01366",
+      "message": "PT_TAILORING is a tailoring or accessory class: left out of the roll-up while a scaffold-forming core exists"
+     }
+    ],
+    "contributions": [
+     {
+      "canonical_class": "INDOLE_DMATS",
+      "structure_route": "B_CLASS",
+      "part": "protein",
+      "scaffold_forming": false
+     },
+     {
+      "canonical_class": "PT_TAILORING",
+      "structure_route": "REVIEW",
+      "part": "protein",
+      "scaffold_forming": false
+     }
+    ],
+    "module_counts": {
+     "antismash": 0,
+     "funbgcex": null,
+     "agree": null
+    },
+    "ks_subtype": null,
+    "integrity": {
+     "flag": "not_assessed",
+     "checks": []
+    },
+    "source_labels": [
+     {
+      "tool": "antiSMASH",
+      "label": "indole",
+      "original_id": "region001"
+     },
+     {
+      "tool": "FunBGCeX",
+      "label": "PT (DMATS)",
+      "original_id": "BGC5"
+     },
+     {
+      "tool": "f-BGM",
+      "label": "PT",
+      "original_id": "BGC_4"
+     }
+    ],
+    "iterative_risk": null
+   },
+   {
+    "locus_tag": "A1O5_01371",
+    "canonical_class": "TERPENE_SYNTHASE",
+    "structure_route": "B_CLASS",
+    "route_reasons": [
+     {
+      "code": "class_route",
+      "gate": null,
+      "core": "A1O5_01371",
+      "message": "antiSMASH terpene, FunBGCeX TC (SHC/OSC) -> TERPENE_SYNTHASE: B_CLASS"
+     }
+    ],
+    "contributions": [
+     {
+      "canonical_class": "TERPENE_SYNTHASE",
+      "structure_route": "B_CLASS",
+      "part": "protein",
+      "scaffold_forming": true
+     }
+    ],
+    "module_counts": {
+     "antismash": 0,
+     "funbgcex": null,
+     "agree": null
+    },
+    "ks_subtype": null,
+    "integrity": {
+     "flag": "not_assessed",
+     "checks": []
+    },
+    "source_labels": [
+     {
+      "tool": "antiSMASH",
+      "label": "terpene",
+      "original_id": "region001"
+     },
+     {
+      "tool": "FunBGCeX",
+      "label": "TC (SHC/OSC)",
+      "original_id": "BGC5"
+     }
+    ],
+    "iterative_risk": null
+   }
+  ],
+  "a_domains": [],
+  "analog_hit": [
+   {
+    "source": "mibig_knownclusterblast",
+    "accession": "BGC0002215.3",
+    "name": "HEx-pks23 polyketide",
+    "cluster_type": "PKS",
+    "similarity": 33,
+    "similarity_basis": "knownclusterblast_cluster_similarity",
+    "scope": "cluster",
+    "structure": null,
+    "method": "upstream:antiSMASH@8.0.4"
+   },
+   {
+    "source": "funbgcex_similar_bgc",
+    "accession": "FPROT00007",
+    "name": "herqueinone",
+    "cluster_type": null,
+    "similarity": 45.3,
+    "similarity_basis": "funbgcex_similarity_score",
+    "scope": "cluster",
+    "structure": null,
+    "method": "upstream:funbgcex@1.0.1"
+   }
+  ],
+  "hint_smiles": [
+   {
+    "smiles": "CC(=O)C(=O)O",
+    "polymer": "(mal)",
+    "region": "region001",
+    "candidate_cluster": 1,
+    "ordering": [
+     "A1O5_01363"
+    ],
+    "docking_used": false,
+    "source": "antismash.modules.nrps_pks.region_predictions",
+    "collinearity_assumed": true,
+    "structure_completeness": {
+     "status": "complete",
+     "wildcard_atoms": 0,
+     "reason": null,
+     "unassigned_modules": [],
+     "toolkit": "pikachu-chem@1.1.6",
+     "method": "funsuite-heuristic:wildcard-atom"
+    },
+    "withheld": {
+     "bgc_map": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "npclassifier": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "classyfire": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "molecular_weight": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "admet_ai": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "deeppk": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it"
+    },
+    "method": "upstream:antiSMASH@8.0.4"
+   },
+   {
+    "smiles": "CC(=O)C(=O)O",
+    "polymer": "(mal)",
+    "region": "region001",
+    "candidate_cluster": 2,
+    "ordering": [
+     "A1O5_01363"
+    ],
+    "docking_used": false,
+    "source": "antismash.modules.nrps_pks.region_predictions",
+    "collinearity_assumed": true,
+    "structure_completeness": {
+     "status": "complete",
+     "wildcard_atoms": 0,
+     "reason": null,
+     "unassigned_modules": [],
+     "toolkit": "pikachu-chem@1.1.6",
+     "method": "funsuite-heuristic:wildcard-atom"
+    },
+    "withheld": {
+     "bgc_map": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "npclassifier": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "classyfire": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "molecular_weight": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "admet_ai": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "deeppk": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it"
+    },
+    "method": "upstream:antiSMASH@8.0.4"
+   }
+  ],
+  "predicted_monomer_sequence": []
+ },
+ "GCF_000585535.1/BGC_052": {
+  "bgc_id": "BGC_052_NW_006912960.1",
+  "consensus_class": "NRPS",
+  "tractability_tier": "Bypassed",
+  "status": "Bypassed - Non-tractable assembly line",
+  "structure_route": "B_HOMOLOGY",
+  "mixed_locus": false,
+  "predicted_structure_smiles": null,
+  "route_reasons": [
+   {
+    "code": "iterative_nrps_signature:funbgcs:FBGC00374",
+    "gate": "G3",
+    "core": null,
+    "message": "FunBGCeX's similar BGC FBGC00374 (FunBGCs) is a curated iterative NRPS: the modules are reused, so no collinear assembly"
+   },
+   {
+    "code": "module_count_sources_disagree",
+    "gate": "G1",
+    "core": null,
+    "message": "A-T modules of A1O5_12947: antiSMASH 1, FunBGCeX 2"
+   },
+   {
+    "code": "class_route",
+    "gate": null,
+    "core": "A1O5_12947",
+    "message": "antiSMASH NRPS, FunBGCeX NRPS, f-BGM NRPS -> NRPS_MODULAR: B_HOMOLOGY"
+   }
+  ],
+  "cores": [
+   {
+    "locus_tag": "A1O5_12947",
+    "canonical_class": "NRPS_MODULAR",
+    "structure_route": "B_HOMOLOGY",
+    "route_reasons": [
+     {
+      "code": "iterative_nrps_signature:funbgcs:FBGC00374",
+      "gate": "G3",
+      "core": null,
+      "message": "FunBGCeX's similar BGC FBGC00374 (FunBGCs) is a curated iterative NRPS: the modules are reused, so no collinear assembly"
+     },
+     {
+      "code": "module_count_sources_disagree",
+      "gate": "G1",
+      "core": null,
+      "message": "A-T modules of A1O5_12947: antiSMASH 1, FunBGCeX 2"
+     },
+     {
+      "code": "class_route",
+      "gate": null,
+      "core": "A1O5_12947",
+      "message": "antiSMASH NRPS, FunBGCeX NRPS, f-BGM NRPS -> NRPS_MODULAR: B_HOMOLOGY"
+     }
+    ],
+    "contributions": [
+     {
+      "canonical_class": "NRPS_MODULAR",
+      "structure_route": "B_HOMOLOGY",
+      "part": "protein",
+      "scaffold_forming": true
+     }
+    ],
+    "module_counts": {
+     "antismash": 1,
+     "funbgcex": 2,
+     "agree": false
+    },
+    "ks_subtype": null,
+    "integrity": {
+     "flag": "not_assessed",
+     "checks": []
+    },
+    "source_labels": [
+     {
+      "tool": "antiSMASH",
+      "label": "NRPS",
+      "original_id": "region001"
+     },
+     {
+      "tool": "FunBGCeX",
+      "label": "NRPS",
+      "original_id": "BGC23"
+     },
+     {
+      "tool": "f-BGM",
+      "label": "NRPS",
+      "original_id": "BGC_21"
+     }
+    ],
+    "iterative_risk": "signature"
+   }
+  ],
+  "a_domains": [],
+  "analog_hit": [
+   {
+    "source": "mibig_knownclusterblast",
+    "accession": "BGC0002710.2",
+    "name": "metachelin C/metachelin A/metachelin A-CE/metachelin B/dimerumic acid 11-mannoside/dimerumic acid",
+    "cluster_type": "NRPS:Type I",
+    "similarity": 25,
+    "similarity_basis": "knownclusterblast_cluster_similarity",
+    "scope": "cluster",
+    "structure": null,
+    "method": "upstream:antismash-kcb-algorithm@8.0.4"
+   },
+   {
+    "source": "funbgcex_similar_bgc",
+    "accession": "FBGC00374",
+    "name": "triacetylfusarinine C/hydroxyferricrocin",
+    "cluster_type": null,
+    "similarity": 52.5,
+    "similarity_basis": "funbgcex_similarity_score",
+    "scope": "cluster",
+    "structure": null,
+    "method": "upstream:funbgcex@1.0.1"
+   }
+  ],
+  "hint_smiles": [
+   {
+    "smiles": "NC([*])C(=O)O",
+    "polymer": "(X)",
+    "region": "region001",
+    "candidate_cluster": 1,
+    "ordering": [
+     "A1O5_12947"
+    ],
+    "docking_used": false,
+    "source": "antismash.modules.nrps_pks.region_predictions",
+    "collinearity_assumed": true,
+    "structure_completeness": {
+     "status": "partial",
+     "wildcard_atoms": 1,
+     "reason": "incomplete structure: the SMILES has 1 wildcard atom(s) (`*`), so it is a fragment and not a whole compound",
+     "unassigned_modules": [],
+     "toolkit": "pikachu-chem@1.1.6",
+     "method": "funsuite-heuristic:wildcard-atom"
+    },
+    "withheld": {
+     "bgc_map": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "npclassifier": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "classyfire": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "molecular_weight": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "admet_ai": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+     "deeppk": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it"
+    },
+    "method": "upstream:antiSMASH@8.0.4"
+   }
+  ],
+  "predicted_monomer_sequence": []
+ },
+ "GCF_000585535.1/BGC_054": {
+  "bgc_id": "BGC_054_NW_006912945.1",
+  "consensus_class": "NRPS",
+  "tractability_tier": "Tier A",
+  "status": "Eligible - Processed",
+  "structure_route": "A_PARTIAL",
+  "mixed_locus": false,
+  "predicted_structure_smiles": null,
+  "route_reasons": [
+   {
+    "code": "tool_disagreement",
+    "gate": null,
+    "core": "A1O5_11141",
+    "message": "the tools disagree on this protein (FunBGCeX NRPS-like, f-BGM NRPS); its domain order has no condensation domain, so it is NRPS_LIKE"
+   },
+   {
+    "code": "class_route",
+    "gate": null,
+    "core": "A1O5_11141",
+    "message": "FunBGCeX NRPS-like, f-BGM NRPS -> NRPS_LIKE: A_PARTIAL"
+   }
+  ],
+  "cores": [
+   {
+    "locus_tag": "A1O5_11141",
+    "canonical_class": "NRPS_LIKE",
+    "structure_route": "A_PARTIAL",
+    "route_reasons": [
+     {
+      "code": "tool_disagreement",
+      "gate": null,
+      "core": "A1O5_11141",
+      "message": "the tools disagree on this protein (FunBGCeX NRPS-like, f-BGM NRPS); its domain order has no condensation domain, so it is NRPS_LIKE"
+     },
+     {
+      "code": "class_route",
+      "gate": null,
+      "core": "A1O5_11141",
+      "message": "FunBGCeX NRPS-like, f-BGM NRPS -> NRPS_LIKE: A_PARTIAL"
+     }
+    ],
+    "contributions": [
+     {
+      "canonical_class": "NRPS_LIKE",
+      "structure_route": "A_PARTIAL",
+      "part": "protein",
+      "scaffold_forming": true
+     }
+    ],
+    "module_counts": {
+     "antismash": null,
+     "funbgcex": 1,
+     "agree": null
+    },
+    "ks_subtype": null,
+    "integrity": {
+     "flag": "not_assessed",
+     "checks": []
+    },
+    "source_labels": [
+     {
+      "tool": "FunBGCeX",
+      "label": "NRPS-like",
+      "original_id": "BGC22"
+     },
+     {
+      "tool": "f-BGM",
+      "label": "NRPS",
+      "original_id": "BGC_17"
+     }
+    ],
+    "iterative_risk": null
+   }
+  ],
+  "a_domains": [
+   {
+    "domain_id": "A1O5_11141_A1",
+    "domain_type": "A",
+    "locus_tag": "A1O5_11141",
+    "predicted_substrate": null,
+    "tool": "Stachelhaus-NN",
+    "predictor_calls": []
+   }
+  ],
+  "analog_hit": [],
+  "hint_smiles": [],
+  "predicted_monomer_sequence": []
+ }
+}

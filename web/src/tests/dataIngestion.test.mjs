@@ -1174,7 +1174,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.match(step4, /"structure_completeness",\s*"structure_route",\s*"structure_source",\s*\]/);
     assert.match(dictionarySection(dictionary, 'Step3ClassificationReport') + dictionary.slice(dictionary.indexOf('### E. Tabular Deliverable: `chemical_classification.tsv`')), /\| `structure_route` \| `string` \|[^\n]*\n\| `structure_source` \| `string` \|/);
     assert.match(dictionary.slice(dictionary.indexOf('### E. Tabular Deliverable: `bioactivity_predictions.tsv`')), /\| `structure_route` \| `string` \|[^\n]*\n\| `structure_source` \| `string` \|/);
-    // no component or helper reads the Step 3 / Step 4 record's route fields yet (T236 shows them; T231 reads the Step 2 record's only)
+    // no component or helper reads the Step 3 / Step 4 record's route fields yet (T231 and T236 read the Step 2 record's only; the Step 3 and 4 pages say nothing of the route)
     const scan = (dir) => {
       const hits = [];
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -1184,7 +1184,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       }
       return hits;
     };
-    assert.deepStrictEqual(scan(path.join(webDir, 'src')), [], 'no component reads structure_route_reason before T236');
+    assert.deepStrictEqual(scan(path.join(webDir, 'src')), [], 'no component reads structure_route_reason (the Step 3 and 4 pages do not show the route yet)');
   });
 
   // T233: `structure_source` and the derived alias are hand-synced across models.py, bgc.ts and the data dictionary; the producer sets the source
@@ -1285,18 +1285,19 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     // The producer writes both on every record (Bypassed, RiPP and Tier A), from the harvest and from the BGC's own two hit fields.
     assert.strictEqual(producer.match(/\n {12,20}hint_smiles=evidence\.hints,/g)?.length, 3, 'Step 2 must set hint_smiles on the bypassed, partial and assembled records');
     assert.strictEqual(producer.match(/\n {12,20}analog_hit=analog_hits\(bgc\.mibig_top_hit, bgc\.funbgcs_similar_bgc\),/g)?.length, 3, 'Step 2 must set analog_hit on the bypassed, partial and assembled records');
-    // Neither is read by a component yet: the web may type them, not show them, until the card that does (a hint is never shown as predicted).
+    // Neither is read by a component: since T236 the Step 2 tab shows them, and one helper (utils/structureRoute.ts) reads the two fields and
+    // hands the blocks a view (a hint is shown as text, labelled as antiSMASH's hint and never as predicted).
     const readers = [];
     const walk = (dir) => {
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
         const full = path.join(dir, entry.name);
         if (entry.isDirectory()) walk(full);
         else if (/\.tsx?$/.test(entry.name) && entry.name !== 'bgc.ts' && /\b(?:analog_hit|hint_smiles|collinearity_assumed)\b/.test(fs.readFileSync(full, 'utf-8')))
-          readers.push(path.relative(webDir, full));
+          readers.push(path.relative(webDir, full).split(path.sep).join('/'));
       }
     };
     walk(path.join(webDir, 'src'));
-    assert.deepStrictEqual(readers, [], 'no web file reads the analog hit or the hint before the card that shows them');
+    assert.deepStrictEqual(readers, ['src/utils/structureRoute.ts'], 'only the route helper reads the analog hit and the hint (T236)');
   });
 
   // T234: the alternative assemblies of an A_ASSEMBLE locus whose predictors disagree (decision D17) are hand-synced across models.py, bgc.ts
