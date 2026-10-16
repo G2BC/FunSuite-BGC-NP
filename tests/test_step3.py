@@ -2559,3 +2559,254 @@ class TestStep3LogsEachLineOnce:
         # `second` holds its own run only.
         assert first.read_text(encoding="utf-8").count(start) == 2
         assert second.read_text(encoding="utf-8").count(start) == 1
+
+
+# ------------------------------------------------- the Step 2 structure route in Step 3 (T230)
+
+ROUTES_OF_STEP2 = ("A_ASSEMBLE", "A_PARTIAL", "B_HOMOLOGY", "B_CLASS", "REVIEW", "SKIP")
+#: What Step 3 writes for a route that holds no structure (the T113 pattern, the route as the reason).
+ROUTE_NOTHING = "route {}: no structure is predicted for this route"
+OLD_TSV_COLUMNS = [
+    "bgc_id", "predicted_structure_smiles", "classyfire_kingdom", "classyfire_superclass", "classyfire_class",
+    "classyfire_subclass", "npclassifier_pathway", "npclassifier_superclass", "npclassifier_class",
+    "mibig_chemical_class", "funsuite_rule_based_class", "scaffold_family", "confidence", "bgc_mac_prediction",
+    "bgc_mac_probabilities", "chamois_classes", "method", "structure_completeness",
+]  # fmt: skip
+
+
+def _route_reasons(route: str) -> list[dict]:
+    """Two reasons, the first a fact about the locus and the second the class line: Step 3 copies the first."""
+    return [
+        {"code": "tailoring_not_modelled", "gate": None, "core": None, "message": f"tailoring is not modelled ({route})"},
+        {"code": "class_route", "gate": None, "core": "g1", "message": f"antiSMASH X -> CLASS: {route}"},
+    ]
+
+
+def _routed(bgc_id: str, route: str | None, smiles: str | None = None, consensus: str = "NRPS", **extra) -> dict:
+    """A record of a Step 2 report written since T233 (route, source, reasons); ``route=None``: one written before."""
+    record: dict = {"bgc_id": bgc_id, "consensus_class": consensus, "predicted_structure_smiles": smiles}
+    if route is not None:
+        record.update(
+            structure_route=route,
+            structure_source="assembled" if smiles else "none",
+            route_reasons=_route_reasons(route),
+            mixed_locus=False,
+            tractability_tier="Tier A" if route in ("A_ASSEMBLE", "A_PARTIAL") else "Bypassed",
+        )
+    record.update(extra)
+    return record
+
+
+def _write_routed_sample(sample_dir: Path, records: list[dict]) -> Path:
+    structures_dir = sample_dir / "structures"
+    structures_dir.mkdir(parents=True, exist_ok=True)
+    path = structures_dir / "step2_predictions.json"
+    path.write_text(json.dumps({"sample_id": sample_dir.name, "predictions": records}))
+    return path
+
+
+def _six_routes() -> list[dict]:
+    return [
+        _routed("BGC_A_ASSEMBLE", "A_ASSEMBLE", ASPIRIN),
+        *(_routed(f"BGC_{route}", route, consensus="T1PKS") for route in ROUTES_OF_STEP2[1:]),
+    ]
+
+
+def _classify_routed(tmp_path: Path, records: list[dict], **kwargs):
+    sample_dir = tmp_path / "sample_routed"
+    _write_routed_sample(sample_dir, records)
+    np_driver = ScriptedDriver({ASPIRIN: ASPIRIN_ANSWER})  # any other SMILES: KeyError
+    cf_transport = FakeCfTransport({("GET", MIRROR_ASPIRIN): [(200, ASPIRIN_ENTITY)]})  # any other: AssertionError
+    report = Step3ChemicalClassifier().process_sample(
+        sample_dir,
+        skip_bgc_mac=True,
+        npclassifier_driver=np_driver,
+        classyfire_client=make_cf_client(tmp_path, cf_transport),
+        **kwargs,
+    )
+    return sample_dir, report, np_driver, cf_transport
+
+
+class TestStructureRouteInStep3:
+    """T230, decisions D1 and D14: the record carries the Step 2 route and says why a compound-level value is absent."""
+
+    def test_each_record_carries_the_route_its_source_and_the_first_reason_of_its_step_2_record(self, tmp_path: Path) -> None:
+        _, report, _, _ = _classify_routed(tmp_path, _six_routes())
+        by_id = {c.bgc_id: c for c in report.classifications}
+        for route in ROUTES_OF_STEP2:
+            record = by_id[f"BGC_{route}"]
+            assert record.structure_route == route
+            assert record.structure_source == ("assembled" if route == "A_ASSEMBLE" else "none")
+            assert record.structure_route_reason is not None
+            assert record.structure_route_reason.model_dump() == _route_reasons(route)[0]  # the first, unchanged
+        assert report.metadata["route_counts"] == dict.fromkeys(ROUTES_OF_STEP2, 1)
+
+    def test_a_route_with_no_structure_says_so_for_both_services_and_only_there(self, tmp_path: Path) -> None:
+        _, report, np_driver, cf_transport = _classify_routed(tmp_path, _six_routes())
+        # the one whole structure is the only thing either service is asked
+        assert np_driver.calls == [[ASPIRIN]] and cf_transport.urls() == [MIRROR_ASPIRIN]
+        by_id = {c.bgc_id: c for c in report.classifications}
+        assembled = by_id["BGC_A_ASSEMBLE"]
+        _assert_aspirin_taxonomy(assembled)
+        _assert_aspirin_chemont(assembled)
+        assert "withheld" not in assembled.metadata
+        for route in ROUTES_OF_STEP2[1:]:
+            record = by_id[f"BGC_{route}"]
+            _assert_no_npclassifier(record)
+            _assert_no_classyfire(record)
+            assert record.predicted_structure_smiles is None
+            reason = ROUTE_NOTHING.format(route)
+            assert record.metadata["withheld"] == {"npclassifier": reason, "classyfire": reason}
+            # the T141 contract: a withheld value keeps its reason in `withheld` alone
+            assert not {"npclassifier_error", "classyfire_error"} & set(record.metadata)
+        meta = report.metadata
+        assert meta["route_withheld"] == {"npclassifier": 5, "classyfire": 5}
+        # the older counters keep their meaning (a wildcard atom): the CLI and the web runner print them as such
+        assert meta["npclassifier_withheld"] == 0 and meta["classyfire_withheld"] == 0 and meta["structures_partial"] == 0
+        assert meta["npclassifier_unique_smiles"] == 1 and meta["npclassifier_warnings"] == [] and meta["classyfire_warnings"] == []
+
+    def test_only_the_services_the_run_asked_for_are_named(self, tmp_path: Path) -> None:
+        _, report, _, _ = _classify_routed(tmp_path, _six_routes(), skip_classyfire=True)
+        record = next(c for c in report.classifications if c.bgc_id == "BGC_SKIP")
+        assert record.metadata["withheld"] == {"npclassifier": ROUTE_NOTHING.format("SKIP")}
+        assert record.metadata["classyfire_error"].startswith("skipped (--skip-classyfire")  # as before: skipped comes first
+        assert report.metadata["route_withheld"] == {"npclassifier": 5, "classyfire": 0}
+
+    def test_the_tsv_appends_the_route_and_the_source_after_the_columns_of_earlier_versions(self, tmp_path: Path) -> None:
+        sample_dir, _, _, _ = _classify_routed(tmp_path, _six_routes())
+        with open(sample_dir / "classification" / "chemical_classification.tsv", encoding="utf-8", newline="") as f:
+            reader = csv.DictReader(f, delimiter="\t")
+            rows = {r["bgc_id"]: r for r in reader}
+            assert reader.fieldnames == [*OLD_TSV_COLUMNS, "structure_route", "structure_source"]
+        assert {bgc: (r["structure_route"], r["structure_source"]) for bgc, r in rows.items()} == {
+            "BGC_A_ASSEMBLE": ("A_ASSEMBLE", "assembled"),
+            **{f"BGC_{route}": (route, "none") for route in ROUTES_OF_STEP2[1:]},
+        }
+        assert rows["BGC_B_CLASS"]["npclassifier_class"] == "N/A" and rows["BGC_B_CLASS"]["predicted_structure_smiles"] == "N/A"
+
+    def test_an_older_step_2_report_gives_null_and_nothing_withheld_and_loads_as_before(self, tmp_path: Path) -> None:
+        records = [_routed("BGC_WHOLE", None, ASPIRIN), _routed("BGC_NONE", None, None, consensus="T1PKS")]
+        sample_dir, report, np_driver, _ = _classify_routed(tmp_path, records)
+        whole, none = report.classifications
+        for record in (whole, none):
+            assert record.structure_route is None and record.structure_source is None and record.structure_route_reason is None
+        assert "withheld" not in whole.metadata and "withheld" not in none.metadata  # no route, no invented reason
+        _assert_aspirin_taxonomy(whole)
+        # the reason an older report always had for a record with no SMILES is unchanged
+        assert none.metadata["npclassifier_error"] == "no predicted SMILES"
+        assert none.metadata["classyfire_error"] == "no predicted SMILES"
+        assert report.metadata["route_counts"] == {"not_recorded": 2}
+        assert report.metadata["route_withheld"] == {"npclassifier": 0, "classyfire": 0}
+        with open(sample_dir / "classification" / "chemical_classification.tsv", encoding="utf-8", newline="") as f:
+            rows = list(csv.DictReader(f, delimiter="\t"))
+        assert {(r["structure_route"], r["structure_source"]) for r in rows} == {("N/A", "N/A")}
+        # the JSON round-trips through the contract with the three fields null
+        saved = json.loads((sample_dir / "classification" / "step3_classification.json").read_text())
+        assert ChemicalClassification.model_validate(saved["classifications"][1]).structure_route is None
+        assert np_driver.calls == [[ASPIRIN]]
+
+    def test_the_route_adds_and_removes_nothing_that_is_scored(self, tmp_path: Path) -> None:
+        """A SMILES is scored by the SMILES rule alone: a record on a route that should hold none still has it scored,
+        and an A_ASSEMBLE locus whose assembly failed gives the per-service reason, not the route's."""
+        records = [
+            _routed("BGC_ODD", "B_CLASS", ASPIRIN),  # inconsistent report: a SMILES on a route without one
+            _routed("BGC_FAILED", "A_ASSEMBLE", None),
+            _routed("BGC_FRAGMENT", "A_ASSEMBLE", FRAGMENT_SMILES, structure_completeness=_step2_flag()),
+        ]
+        _, report, np_driver, _ = _classify_routed(tmp_path, records)
+        odd, failed, fragment = report.classifications
+        _assert_aspirin_taxonomy(odd)
+        assert "withheld" not in odd.metadata and odd.structure_route == "B_CLASS"
+        assert "withheld" not in failed.metadata  # route A_ASSEMBLE does not explain a missing SMILES
+        assert failed.metadata["npclassifier_error"] == "no predicted SMILES"
+        # a partial structure keeps its own reason (T113), and is counted by the older counters only
+        assert fragment.metadata["withheld"]["npclassifier"].startswith("incomplete structure")
+        assert report.metadata["npclassifier_withheld"] == 1 and report.metadata["route_withheld"] == {"npclassifier": 0, "classyfire": 0}
+        assert np_driver.calls == [[ASPIRIN]]
+
+    def test_hint_smiles_and_alternatives_are_never_offered_to_a_service(self, tmp_path: Path) -> None:
+        records = [
+            _routed(
+                "BGC_ALT", "A_ASSEMBLE", ASPIRIN,
+                structure_alternatives=[{"rank": 2, "smiles": CYCLIC_DIPEPTIDE}],
+                hint_smiles=[{"smiles": ETHANOL, "region": "region001"}],
+            ),
+            _routed("BGC_HINT", "B_HOMOLOGY", None, hint_smiles=[{"smiles": ETHANOL, "region": "region002"}]),
+        ]  # fmt: skip
+        _, report, np_driver, cf_transport = _classify_routed(tmp_path, records)
+        assert np_driver.calls == [[ASPIRIN]] and cf_transport.urls() == [MIRROR_ASPIRIN]
+        assert report.classifications[1].predicted_structure_smiles is None
+
+    def test_a_step_1_report_with_structures_carries_the_route_of_its_structure_prediction(self, tmp_path: Path) -> None:
+        sample_dir = tmp_path / "sample_step1"
+        (sample_dir / "consolidated").mkdir(parents=True)
+        bgc = {
+            "consolidated_id": "BGC_001", "consensus_class": "Terpene",
+            "structure_prediction": {
+                "predicted_structure_smiles": None, "structure_route": "B_CLASS", "structure_source": "none",
+                "route_reasons": _route_reasons("B_CLASS"),
+            },
+        }  # fmt: skip
+        (sample_dir / "consolidated" / "fungi_bgc_consolidated.json").write_text(json.dumps({"sample_id": "s", "bgcs": [bgc]}))
+        report = Step3ChemicalClassifier().process_sample(
+            sample_dir, skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True
+        )
+        (record,) = report.classifications
+        assert (record.structure_route, record.structure_source) == ("B_CLASS", "none")
+        assert record.structure_route_reason is not None and record.structure_route_reason.code == "tailoring_not_modelled"
+        assert "withheld" not in record.metadata  # both services skipped: nothing was going to be asked
+
+    def test_classify_bgc_writes_the_three_fields_as_given(self) -> None:
+        from funsuite_bgc_np.consolidation.models import RouteReason
+
+        reason = RouteReason(code="no_core_enzyme", message="no routing tool named a core enzyme")
+        record = Step3ChemicalClassifier().classify_bgc(
+            bgc_id="BGC_S", consensus_class="Other", structure_route="SKIP", structure_source="none",
+            structure_route_reason=reason, withheld={"npclassifier": ROUTE_NOTHING.format("SKIP")},
+        )  # fmt: skip
+        assert (record.structure_route, record.structure_source, record.structure_route_reason) == ("SKIP", "none", reason)
+        assert record.metadata["withheld"] == {"npclassifier": ROUTE_NOTHING.format("SKIP")}
+
+
+class TestBgcLevelToolsRunOnEveryRoute:
+    """Decision D14: ``SKIP`` means no structure routing only; BGC-MAC and the class labels still reach a SKIP locus."""
+
+    def _run(self, tmp_path: Path, route: str | None):
+        bgcs = [
+            _bgc_record("BGC_015_NC_007199.1", "NC_007199.1", 12000, 80000, "region001"),
+            _bgc_record("BGC_016_NC_007199.1", "NC_007199.1", 500001, 600000, "region002"),
+        ]
+        sample_dir = _region_sample(tmp_path / (route or "norouteinfo"), bgcs)
+        records = [_routed(b["consolidated_id"], route, consensus="NRPS") for b in bgcs]
+        for record in records:  # `_region_sample` keeps the consolidated class: the Step 2 record names the same one
+            record["consensus_class"] = "NRPS"
+        _write_routed_sample(sample_dir, records)
+        ready = {"ready": True, "errors": [], "packages": {}, "assets": {}}
+        mac = {"top_class": "NRP", "confidence": 0.8, "probabilities": {"NRP": 0.8}, "method": "upstream:bgc-mac@zenodo-20688675", "warnings": []}
+        answer = {"mac": {"0": {"result": mac}, "1": {"result": mac}}, "map": {}}
+        with (
+            patch("funsuite_bgc_np.bgc_mac_map.check_bgc_annotation_assets", return_value=ready),
+            patch("funsuite_bgc_np.bgc_mac_map.run_bgc_mac_map_batch", return_value=answer) as batch,
+        ):
+            report = Step3ChemicalClassifier().process_sample(sample_dir, skip_npclassifier=True, skip_classyfire=True)
+        return report, batch
+
+    def test_a_skip_locus_reaches_bgc_mac_with_the_inputs_of_any_other_and_keeps_its_class_labels(self, tmp_path: Path) -> None:
+        skipped, skipped_batch = self._run(tmp_path, "SKIP")
+        unrouted, unrouted_batch = self._run(tmp_path, None)  # a report written before the route existed
+        # the same region files go to BGC-MAC whatever the route
+        assert {k: v.name for k, v in skipped_batch.call_args.kwargs["mac_jobs"].items()} == {
+            k: v.name for k, v in unrouted_batch.call_args.kwargs["mac_jobs"].items()
+        } == {"0": "NC_007199.1.region001.gbk", "1": "NC_007199.1.region002.gbk"}
+        for with_route, without in zip(skipped.classifications, unrouted.classifications, strict=True):
+            assert with_route.structure_route == "SKIP" and without.structure_route is None
+            assert with_route.bgc_mac_prediction == without.bgc_mac_prediction == "NRP"
+            assert with_route.bgc_mac_probabilities == without.bgc_mac_probabilities == {"NRP": 0.8}
+            assert with_route.funsuite_rule_based_class == without.funsuite_rule_based_class == "NRP"
+            assert with_route.method == without.method
+            assert with_route.mibig_chemical_class == without.mibig_chemical_class
+            assert with_route.metadata["region_genbank_file"] == without.metadata["region_genbank_file"]
+        assert skipped.metadata["bgc_mac_classified"] == unrouted.metadata["bgc_mac_classified"] == 2
+        assert skipped.metadata["bgc_mac_warnings"] == unrouted.metadata["bgc_mac_warnings"] == []
+        # only the compound-level services are marked as not asked, and both were skipped here
+        assert all("withheld" not in c.metadata for c in skipped.classifications)

@@ -222,7 +222,7 @@ export const DeepPkSampleSummary: React.FC<{ records: Array<BioactivityPropertie
 
   const clauses: string[] = [];
   if (counts.available) clauses.push(`${counts.available} with Deep-PK predictions`);
-  if (counts.withheld) clauses.push(`${counts.withheld} partial structure(s) (a wildcard atom) not sent`);
+  if (counts.withheld) clauses.push(`${counts.withheld} not sent (a partial structure with a wildcard atom, or a route that predicts no structure)`);
   if (counts.failed) clauses.push(`${counts.failed} the service could not process`);
   if (counts.no_answer) clauses.push(`${counts.no_answer} requested with no answer recorded`);
   if (counts.no_smiles) clauses.push(`${counts.no_smiles} without a predicted structure`);

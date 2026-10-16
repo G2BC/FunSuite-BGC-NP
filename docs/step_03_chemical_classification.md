@@ -131,6 +131,17 @@ The report-level `metadata.classyfire_warnings` / `npclassifier_warnings` hold t
 - A SMILES with no warning and no answer gets no key (the clients report every failure, so this does not happen; nothing is invented). A record the service answered has neither key. **A report written before T141 has neither key and still loads and renders unchanged**: the Step 3 tab then keeps its generic sentence. Re-run `funsuite classify` on the sample to add them (a ClassyFire lookup that failed is not cached, so it is asked again unless `--classyfire-lookup-only` or `--skip-classyfire` is given).
 - The Step 3 tab of a BGC shows the recorded text (and the status) in place of the generic sentence, in the same card as the `incomplete structure` reason of a withheld structure.
 
+### 2.4d The Step 2 route: carried, not judged; which tools run on which route (T230, decisions D1 and D14)
+Step 2 gives every BGC a route (`A_ASSEMBLE`, `A_PARTIAL`, `B_HOMOLOGY`, `B_CLASS`, `REVIEW`, `SKIP`; [Step 2 guide](step_02_structure_prediction.md), [design](step_02_structure_routing.md)). Step 3 **copies** three fields from the Step 2 record it reads into its own record, and judges nothing:
+- `structure_route` (the locus route), `structure_source` (`assembled` when RAIChU assembled the SMILES, else `none`) and `structure_route_reason` (the first entry of Step 2's `route_reasons`, unchanged: `code`, `gate`, `core`, `message`). They are `null` for a Step 2 report written before the route existed (T228, T233): a route is never inferred, never taken from `tractability_tier`, and `metadata.route_counts` then reads `{"not_recorded": N}`. The first reason is the first one Step 2 wrote, which is not always the one that decided the route (a locus-level fact such as `integrity_not_assessed` or `class_vote_conflict` comes before the class line on 9 of the 116 BGCs of the author's host): the Step 2 record's `route_reasons` is the full list.
+- The TSV appends `structure_route` and `structure_source` as its last two columns (§3.2); `N/A` for an older report.
+
+**Two kinds of tool, one rule each.** *Compound-level* tools classify a structure: NP-Classifier and ClassyFire. They run **only on a non-empty, non-partial SMILES** (`tool_scope.reaches_compound_tools`, one function the whole step uses; T113, decision 19). *BGC-level* tools need no structure: BGC-MAC, CHAMOIS, the MIBiG-hit class and the FunSuite rule-based class. They run for **every route, `SKIP` included** (decision D14): a locus Step 2 skipped is still scored by BGC-MAC on its region GenBank file, still gets its MIBiG class and rule class, and gets CHAMOIS when asked. The route is not an input of either rule, so it adds and removes nothing that is scored: a record that holds a SMILES is classified by the SMILES rule alone, whatever its route says.
+
+**Why the compound-level values of a route are empty.** Since T233 only an `A_ASSEMBLE` locus holds a SMILES (on the 116 BGCs of the author's host, 1 of 116: demo BGC_008). For every other known route `npclassifier_*` and `classyfire_*` are `null` (`not_computed`), no run or request is made, and `metadata.withheld` holds `{"npclassifier": reason, "classyfire": reason}` with the reason `route <name>: no structure is predicted for this route` (each only for a tool the run did not skip, as for a partial structure, §2.4b). A reader of the table can tell "this BGC has no structure by design" from "the SMILES was withheld" (`incomplete structure: ...`) and from "the service failed" (`metadata.<service>_error`). As for a partial structure the reason is **not repeated** in `metadata.<service>_error`; a report written before this change holds `no predicted SMILES` there for these records, a new one holds the route reason in `metadata.withheld` only. An `A_ASSEMBLE` locus that has no SMILES (RAIChU gave none) gets no route reason (the route does not explain that) and keeps `no predicted SMILES`.
+
+**Counters.** `metadata.route_counts` (`{route: BGCs}`), `metadata.route_withheld` (`{"npclassifier": n, "classyfire": n}`: the BGCs whose service was not asked because their route holds no structure). `structures_partial`, `npclassifier_withheld` and `classyfire_withheld` keep their meaning (a wildcard atom): the CLI and the web runner print them as "partial structure(s) withheld", so route-withheld records are counted apart.
+
 ### 2.5 Slots that are not computed
 `scaffold_family` and `confidence` are `null` in every record and are listed as `not_computed` in `metadata.provenance` (no tool produces them; neither service reports a confidence). Consumers must read them as "not run", not as a value.
 
@@ -219,6 +230,14 @@ Top-level container conforming to `Step3ClassificationReport`:
     {
       "bgc_id": "BGC_013_WIWV01000006.1",
       "predicted_structure_smiles": "CC([C@H](NC(=O)CNC(=O)[C@@H](N2)Cc1ccccc1)C2=O)C",
+      "structure_route": "A_ASSEMBLE",
+      "structure_source": "assembled",
+      "structure_route_reason": {
+        "code": "integrity_not_assessed",
+        "gate": "G2",
+        "core": null,
+        "message": "catalytic integrity of the NRPS domains is not assessed (antiSMASH's active-site finder covers PKS, thioesterase and p450 only)"
+      },
       "classyfire_kingdom": null,
       "classyfire_superclass": null,
       "classyfire_class": null,
@@ -313,7 +332,7 @@ Top-level container conforming to `Step3ClassificationReport`:
 The `npclassifier_*` values in the example are illustrative (the cyclic dipeptide's real answer is upstream's for that SMILES: it is a function of the pinned code and models, identical to what the service answered on 2026-10-06). The ClassyFire outcome shown is the real one for that record's SMILES on 2026-09-23: neither host holds the cyclic dipeptide (origin `404`) and the origin refused the submission, so the four `classyfire_*` fields are `null`, `metadata.provenance.classyfire` is `not_computed`, and the reason sits in `metadata.classyfire_warnings`. A record ClassyFire does classify carries the label names in the four fields, `metadata.provenance.classyfire = "upstream:classyfire@2.1"` and, under `metadata.classyfire`, every level as `{name, chemont_id}` (see the aspirin example in §2.4). `classyfire_unique_smiles`, `classyfire_classified`, `classyfire_requests_sent`, `classyfire_queries_submitted` and `classyfire_cache_hits` mirror the NPClassifier counters. `npclassifier_unique_smiles` counts distinct SMILES sent (or that would have been sent), `npclassifier_classified` counts records that received an answer (two BGCs sharing a SMILES both count), and `npclassifier_requests_sent` + `npclassifier_cache_hits` show how many answers came from the network versus the on-disk cache.
 
 ### 3.2 Tabular Summary: `chemical_classification.tsv`
-Standardized 18-column tab-delimited file (the last column, `structure_completeness`, was added by T113). Columns 3-6 hold the ChemOnt label names ClassyFire returned (their `chemont_id` is in the JSON record's `metadata.classyfire`) or `N/A`; columns 7-9 hold the `"; "`-joined NPClassifier answer or `N/A`; columns 12 and 13 are `N/A` in every row.
+Standardized 20-column tab-delimited file (`structure_completeness`, column 18, was added by T113; the last two columns, `structure_route` and `structure_source`, by T230: every earlier column keeps its place and name). Columns 3-6 hold the ChemOnt label names ClassyFire returned (their `chemont_id` is in the JSON record's `metadata.classyfire`) or `N/A`; columns 7-9 hold the `"; "`-joined NPClassifier answer or `N/A`; columns 12 and 13 are `N/A` in every row.
 1. `bgc_id`
 2. `predicted_structure_smiles`
 3. `classyfire_kingdom` (ChemOnt Kingdom name, or `N/A`)
@@ -332,6 +351,8 @@ Standardized 18-column tab-delimited file (the last column, `structure_completen
 16. `chamois_classes` (the CHAMOIS classes, `"; "`-joined as `<chemont_id> <name> (<probability>)`; empty when it predicted none, `N/A` when it gave no value)
 17. `method`
 18. `structure_completeness` (`complete` or `partial` (T113: a SMILES with a wildcard atom; columns 3-9 are then `N/A` because neither service was asked, and the reason is in the JSON record's `metadata.withheld`), or `N/A` when there is no SMILES or it was not assessed)
+19. `structure_route` (T230: the Step 2 record's locus route, `A_ASSEMBLE` ... `SKIP`, or `N/A` for a Step 2 report written before the route existed; where it is not `A_ASSEMBLE`, columns 2-9 are `N/A` because the route holds no structure, and the JSON record's `metadata.withheld` says so; columns 10-11 and 14-16 do not depend on it)
+20. `structure_source` (T230: `assembled` or `none`, or `N/A` for a report written before T233)
 
 ---
 

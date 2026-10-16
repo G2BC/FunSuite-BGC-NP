@@ -37,7 +37,7 @@ Step 4 is the last pipeline step. It reads the Step 3 classification report (`cl
                     ┌──────────────────┴──────────────────┐
                     ▼                                     ▼
          [step4_bioactivity.json]             [bioactivity_predictions.tsv]
-         • one record per BGC                 • 17 columns, N/A where not computed
+         • one record per BGC                 • 19 columns, N/A where not computed
          • per-field provenance               [admet_ai/admet_ai_input.csv]
          • raw ADMET-AI row per SMILES        [admet_ai/admet_ai_predictions.csv]
          • Deep-PK block per SMILES
@@ -78,6 +78,14 @@ A SMILES with a wildcard (dummy) atom, which RAIChU draws for an unassigned modu
 - **Older reports.** The flag is read from the input record (a Step 3 record copies Step 2's). A record without it (a report written before T113), or with `complete`, is checked here against its SMILES with RDKit (an atom of atomic number 0), so a wildcard SMILES from an older file is not scored retroactively and the record Step 4 writes carries the flag (`toolkit: rdkit@<version>`). Reading an older file never rewrites it; values an older Step 4 report already holds for a wildcard SMILES stay as written until the step is re-run. The `bioactivity` pre-flight therefore verifies `rdkit` besides `pikachu-chem`.
 - The web shows "Withheld" (with the reason as the tooltip and for screen readers) in the Step 4 table, the explorer and the gallery, a "Not computed" card with a partial-structure notice in the inspector, and a summary line above the table; the chemical-space scatter says how many partial structures it does not plot. Nothing counts a withheld value as zero.
 
+### 2.2 The Step 2 route: carried, not judged; no value for a route that holds no structure (T230, decisions D1 and D14)
+Step 2 gives every BGC a route (`A_ASSEMBLE`, `A_PARTIAL`, `B_HOMOLOGY`, `B_CLASS`, `REVIEW`, `SKIP`; [Step 2 guide](step_02_structure_prediction.md), [design](step_02_structure_routing.md)). Step 4 **copies** three fields from the record it reads into its own, and judges nothing:
+- `structure_route`, `structure_source` (`assembled` or `none`) and `structure_route_reason` (the first entry of Step 2's `route_reasons`, unchanged), read from the Step 3 record when that is the report Step 4 reads (Step 3 copied them from Step 2), from the Step 2 record when Snakemake hands Step 4 the Step 2 report, or from a Step 1 report's `structure_prediction`. They are `null` for a report written before the route existed (T228, T233): never inferred, never taken from `tractability_tier`; `metadata.route_counts` then reads `{"not_recorded": N}`. The TSV appends `structure_route` and `structure_source` as its last two columns (§3.2); `N/A` for such a report. The first reason is the first one Step 2 wrote, not always the one that decided the route (see the [Step 3 guide §2.4d](step_03_chemical_classification.md)); Step 2's `route_reasons` is the full list.
+- **Every Step 4 tool is compound-level.** The PIKAChU mass, ADMET-AI and Deep-PK run **only on a non-empty, non-partial SMILES** (`tool_scope.reaches_compound_tools`, one function the whole step uses; §2.1), and **Step 4 has no BGC-level tool today**: its five bioactivity scores and `predicted_targets` are `null` for every route (`not_computed`), so there is nothing a `SKIP` locus could be given that another route is not (the BGC-level tools of the pipeline, BGC-MAC, CHAMOIS and the class labels, are Step 3's, [Step 3 guide §2.4d](step_03_chemical_classification.md)). The route is not an input of the rule: it adds and removes nothing that is scored, and a record that holds a SMILES is profiled whatever its route says.
+- **Why the values of a route are empty.** Since T233 only an `A_ASSEMBLE` locus holds a SMILES (1 of the 116 BGCs of the author's host: demo BGC_008, a whole cyclic tetrapeptide since T238, so it has a molecular weight of 399.45 and, with ADMET-AI, a QED of 0.475). For every other known route `molecular_weight`, `logp`, `tpsa`, `hbd`, `hba`, `qed`, `lipinski_violations` and `deeppk` stay `null`, nothing is run or sent, and `metadata.withheld` holds `{"molecular_weight": reason, "admet_ai": reason, "deeppk": reason}` with the reason `route <name>: no structure is predicted for this route` (`admet_ai` only when the run did not skip it, `deeppk` only when it was requested; the pattern of §2.1). A reader can tell "no structure by design" from "the structure is partial" (`incomplete structure: ...`) and from "the tool failed" (`admet_ai_error`, `deeppk_error`). An `A_ASSEMBLE` locus that has no SMILES (RAIChU gave none) gets no route reason: the route does not explain that.
+- **Counters.** `metadata.route_counts` (`{route: BGCs}`) and `metadata.route_withheld` (`{"molecular_weight": n, "admet_ai": n, "deeppk": n}`). `structures_partial`, `molecular_weights_withheld`, `admet_ai_withheld` and `deeppk_withheld` keep their meaning (a wildcard atom): the CLI and the web runner print them as "partial structure(s) withheld", so route-withheld records are counted apart.
+- The web shows "Withheld" (reason as tooltip) wherever it already does for a partial structure; that includes these records, and its Deep-PK summary says "not sent (a partial structure with a wildcard atom, or a route that predicts no structure)". The pages do not read the route itself yet (cards T231, T236).
+
 ---
 
 ## 3. Deliverables & Output Schema
@@ -95,6 +103,14 @@ Top-level container conforming to `Step4BioactivityReport` (values below are fro
     {
       "bgc_id": "BGC_013_WIWV01000006.1",
       "predicted_structure_smiles": "NCC(=O)NC(C)C(=O)O",
+      "structure_route": "A_ASSEMBLE",
+      "structure_source": "assembled",
+      "structure_route_reason": {
+        "code": "integrity_not_assessed",
+        "gate": "G2",
+        "core": null,
+        "message": "catalytic integrity of the NRPS domains is not assessed (antiSMASH's active-site finder covers PKS, thioesterase and p450 only)"
+      },
       "molecular_weight": 146.15,
       "logp": -1.4656,
       "tpsa": 92.42,
@@ -167,7 +183,7 @@ Top-level container conforming to `Step4BioactivityReport` (values below are fro
 The Deep-PK part of the same report (`--deeppk` was given) is shown in [§3.4](#34-deep-pk-block); without `--deeppk` it is `null` and marked "not requested". With `--skip-admet-ai`, `metadata.admet_ai` is `{"enabled": false, "smiles_submitted": 0, "smiles_predicted": 0, "failures": {}, "reason": "skipped (...)"}`, every record's `admet_ai` is `null`, the six fields are `null` / `not_computed` and `not_computed` lists all seven physicochemical fields. A SMILES ADMET-AI could not parse appears in `metadata.admet_ai.failures` and in that record's `metadata.admet_ai_error`.
 
 ### 3.2 Tabular Summary: `bioactivity_predictions.tsv`
-Standardized 17-column tab-delimited file. `molecular_weight`, `logp`, `tpsa`, `hbd`, `hba`, `qed` and `lipinski_violations` hold a value when the corresponding tool produced one; `rotatable_bonds` and columns 11-16 are always `N/A`. The last column, `structure_completeness` (T113), is `complete` or `partial` (a SMILES with a wildcard atom: every value column is then `N/A` because nothing was computed or sent, see §2.1) or `N/A` (no SMILES, or not assessed). The TSV does not carry provenance or the withheld reasons; consult the JSON record.
+Standardized 19-column tab-delimited file (`structure_completeness`, column 17, was added by T113; the last two columns, `structure_route` and `structure_source`, by T230: every earlier column keeps its place and name). `molecular_weight`, `logp`, `tpsa`, `hbd`, `hba`, `qed` and `lipinski_violations` hold a value when the corresponding tool produced one; `rotatable_bonds` and columns 11-16 are always `N/A`. The last column, `structure_completeness` (T113), is `complete` or `partial` (a SMILES with a wildcard atom: every value column is then `N/A` because nothing was computed or sent, see §2.1) or `N/A` (no SMILES, or not assessed). The TSV does not carry provenance or the withheld reasons; consult the JSON record.
 1. `bgc_id`
 2. `predicted_structure_smiles`
 3. `molecular_weight`
@@ -185,6 +201,8 @@ Standardized 17-column tab-delimited file. `molecular_weight`, `logp`, `tpsa`, `
 15. `immunosuppressive_score`
 16. `predicted_targets`
 17. `structure_completeness`
+18. `structure_route` (T230: the Step 2 record's locus route, `A_ASSEMBLE` ... `SKIP`, or `N/A` for a report written before the route existed; where it is not `A_ASSEMBLE`, columns 2-16 are `N/A` because the route holds no structure and the JSON record's `metadata.withheld` says so)
+19. `structure_source` (T230: `assembled` or `none`, or `N/A` for a report written before T233)
 
 ### 3.3 Raw ADMET-AI files: `admet_ai/`
 `admet_ai_input.csv` (one `smiles` column, the unique whole SMILES submitted; a partial structure is never written to it, §2.1) and `admet_ai_predictions.csv` (the upstream output, unchanged: SMILES, 11 physicochemical columns, 41 ADMET endpoints, 52 DrugBank percentile columns) are kept next to the reports for reproducibility.

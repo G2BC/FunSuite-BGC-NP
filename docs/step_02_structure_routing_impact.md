@@ -398,3 +398,27 @@ With a live `funsuite maspr` file fed to `--maspr-output` (MASPR `Trp` is rank 1
 BGC_008's whole headline can now be scored: `funsuite structure` without `--skip-bgc-map` queued it (the fragment alternative never) and BGC-MAP gave **0.3018** (`bgc_map_scored` 1; the T237 build withheld the fragment, `bgc_map_withheld` 1).
 
 BGC_008 is the only `A_ASSEMBLE` BGC of the 116, so these are the only records the new rules can touch on this host; the other 115 have no search or, for the three other samples, no `A_ASSEMBLE` locus. The statement of section 5 that no whole structure survives is about the *stored* SMILES; the one record that keeps a SMILES now holds a whole one.
+
+## 14. What T230 did to the 116 BGCs (Steps 3 and 4 carry the route)
+
+Run on 2026-10-09 on the same read-only copies: Step 2 (`funsuite structure --skip-bgc-map` in `funsuite-raichu`, the T238 build, commit `9b0624e`) once, then Step 3 (`funsuite classify --skip-bgc-mac --skip-classyfire`; NP-Classifier ran locally) and Step 4 (`funsuite bioactivity --skip-admet-ai`) in the root env, with the base build (`9b0624e`, `git archive`) and the branch on the **same** Step 2 report (card T230, Outcome). BGC-MAC was never run (it peaks near 38 GB on a 32 GB host) and ClassyFire and Deep-PK need the network, so neither ran.
+
+Every record carries `structure_route`, `structure_source` and `structure_route_reason`, and both TSVs end in `structure_route` and `structure_source`: 116 of 116, equal to the routes of section 2 (1 / 20 / 18 / 27 / 10 / 40). Step 3 and Step 4 agree on the three fields of every BGC.
+
+| Route | BGCs | SMILES | NP-Classifier answers | Step 3 `withheld.npclassifier` by route | PIKAChU mass | Step 4 `withheld.molecular_weight` by route | `funsuite_rule_based_class` set | `mibig_chemical_class` set |
+| :-- | --: | --: | --: | --: | --: | --: | --: | --: |
+| `A_ASSEMBLE` | 1 | 1 | 1 | 0 | 1 | 0 | 1 | 1 |
+| `A_PARTIAL` | 20 | 0 | 0 | 20 | 0 | 20 | 15 | 1 |
+| `B_HOMOLOGY` | 18 | 0 | 0 | 18 | 0 | 18 | 18 | 2 |
+| `B_CLASS` | 27 | 0 | 0 | 27 | 0 | 27 | 20 | 6 |
+| `REVIEW` | 10 | 0 | 0 | 10 | 0 | 10 | 7 | 0 |
+| `SKIP` | 40 | 0 | 0 | 40 | 0 | 40 | 15 | 0 |
+| **All** | **116** | **1** | **1** | **115** | **1** | **115** | **76** | **10** |
+
+115 of the 116 BGCs have a compound-level value that is empty because their route holds no structure, and each says so (`route <name>: no structure is predicted for this route`); the one exception is demo BGC_008, the only `A_ASSEMBLE` BGC, whose whole cyclic tetrapeptide (T238) reaches both steps: NP-Classifier answers `Amino acids and Peptides` / `Oligopeptides` / `Cyclic peptides`, PIKAChU gives a mass of 399.45 and, with ADMET-AI (run on that sample only), a QED of 0.4752, a logP of -0.277 and 0 Lipinski violations. With ADMET-AI on, the 8 other demo BGCs carry `withheld.admet_ai` by route too. The reports count them: `route_counts` and `route_withheld` (`npclassifier` 8 / 1 / 39 / 67 and `molecular_weight` 8 / 1 / 39 / 67 for the demo `NC_007199.1`, `NC_007198.1`, `Rickiella_edulis` and `GCF_000585535.1`; `classyfire` 0, skipped); the older counters (`structures_partial`, `npclassifier_withheld`, `molecular_weights_withheld`) are 0 on the four samples, since none holds a partial structure now.
+
+The 40 `SKIP` loci still reach the BGC-level labels: 15 of them have a `funsuite_rule_based_class` (from the consolidated class), and the BGC-level tools that read the region GenBank file (BGC-MAC, CHAMOIS) are fed a `SKIP` record by the unit tests, not by this host run.
+
+**Base against branch.** The Step 4 JSON of the four samples is identical to the base once the new keys are deleted (`jq -S`, `created_at` and the run's directory normalised: 0 lines differ), and so are the first 17 columns of its TSV. The Step 3 JSON is identical except for **one old key**: on the 115 route-withheld records `metadata.npclassifier_error` (`no predicted SMILES`) is gone and the reason is `metadata.withheld.npclassifier` instead (a withheld value keeps its reason in `withheld` alone, the contract of T141 that `dataIngestion.test.mjs` checks on real output); the first 18 columns of its TSV are identical. A Step 2 report written before the route existed (the stored reports of the demo, `Rickiella_edulis` and `GCF_000585535.1`, 115 records) goes through Steps 3 and 4 with the three fields `null`, both TSV columns `N/A`, `route_counts` `{"not_recorded": N}`, no route reason and every other key and column identical to the base; its partial structures keep their T113 reasons.
+
+The first entry of `route_reasons`, which `structure_route_reason` copies, is a fact about the locus and not the reason for the route on 9 of the 116 BGCs (`integrity_not_assessed` 2, `class_vote_conflict` 6, `tool_disagreement` 1); card T240 asks which reason the record should carry.

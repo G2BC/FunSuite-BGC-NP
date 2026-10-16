@@ -9,9 +9,10 @@ import { withheldReason } from './structureCompleteness.ts';
  * `predicted_structure_smiles`); nothing is inferred and no value is invented.
  *
  * - `available`: the service answered; `profile` holds its own endpoints.
- * - `withheld`: the run asked for Deep-PK but the structure is partial (T113: it has a wildcard
- *   atom, so it is a fragment and not a compound): it was not sent, and `metadata.withheld.deeppk`
- *   names why. Not a failure of the service.
+ * - `withheld`: the run asked for Deep-PK but there was no structure to send for a reason the
+ *   record gives: the structure is partial (T113: it has a wildcard atom, so it is a fragment and
+ *   not a compound) or, since T230, the Step 2 route of the BGC predicts no structure at all. It
+ *   was not sent, and `metadata.withheld.deeppk` names why. Not a failure of the service.
  * - `failed`: the run asked for Deep-PK but the service refused or could not process this
  *   structure (`metadata.deeppk_error` names why).
  * - `not_requested`: the run did not ask for Deep-PK (`metadata.deeppk_requested` is `false`):

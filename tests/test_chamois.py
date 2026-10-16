@@ -456,6 +456,39 @@ class TestStep3:
         assert rows[0]["chamois_classes"].count("; ") == 11
         assert rows[2]["chamois_classes"] == "N/A"
 
+    def test_a_skip_locus_gets_its_chamois_prediction_like_any_other_route(self, fake_env, tmp_path: Path) -> None:
+        """T230, decision D14: ``SKIP`` is no structure routing only. CHAMOIS reads the region GenBank, so a record
+        whose Step 2 route is ``SKIP`` (and one with no route at all) is staged, predicted and recorded exactly alike."""
+        fake_env["export_with"](["bgc00001", "bgc00002"])
+        plain_dir = _sample(tmp_path / "plain")
+        plain = _classify(plain_dir, chamois=True)
+        routed_dir = _sample(tmp_path / "routed")
+        step2 = routed_dir / "structures" / "step2_predictions.json"
+        data = json.loads(step2.read_text(encoding="utf-8"))
+        for prediction in data["predictions"]:
+            prediction.update(
+                structure_route="SKIP",
+                structure_source="none",
+                route_reasons=[{"code": "no_core_enzyme", "gate": None, "core": None, "message": "no routing tool named a core"}],
+            )
+        step2.write_text(json.dumps(data), encoding="utf-8")
+        routed = _classify(routed_dir, chamois=True)
+        assert [c.structure_route for c in routed.classifications] == ["SKIP"] * 3
+        assert [c.structure_route for c in plain.classifications] == [None] * 3
+        for with_route, without in zip(routed.classifications, plain.classifications, strict=True):
+            assert with_route.chamois == without.chamois
+            assert with_route.metadata["chamois_requested"] is True and without.metadata["chamois_requested"] is True
+            # (the one miss names its sample's own directory: compare the text with it taken out)
+            assert str(with_route.metadata.get("chamois_error")).replace(str(routed_dir), "<S>") == str(
+                without.metadata.get("chamois_error")
+            ).replace(str(plain_dir), "<S>")
+            assert with_route.funsuite_rule_based_class == without.funsuite_rule_based_class == "NRP"
+        assert routed.metadata["chamois_classified"] == plain.metadata["chamois_classified"] == 2
+        assert [(w["bgc_id"], w["message"].replace(str(routed_dir), "<S>")) for w in routed.metadata["chamois_warnings"]] == [
+            (w["bgc_id"], w["message"].replace(str(plain_dir), "<S>")) for w in plain.metadata["chamois_warnings"]
+        ]
+        assert routed.metadata["chamois"]["records_predicted"] == plain.metadata["chamois"]["records_predicted"] == 2
+
     def test_not_requested_runs_nothing_and_says_so(self, fake_env, tmp_path: Path) -> None:
         """CHAMOIS is opt-in (T101): the default run makes no CHAMOIS call and the report states
         "not requested", which is not missing data (no warning, no error, every record says so)."""

@@ -735,6 +735,14 @@ export interface ChemicalClassification {
   // `metadata.withheld.classyfire` / `.npclassifier` hold the reason. BGC-MAC and CHAMOIS read the
   // region GenBank file, not the SMILES, and are unaffected.
   structure_completeness?: StructureCompleteness | null;
+  // The Step 2 record's route, copied and not judged (T230): its locus route, where its SMILES came from and the first of its
+  // `route_reasons`. All three are null/absent for a Step 2 report written before the route existed (never inferred). A route
+  // that is not A_ASSEMBLE holds no SMILES, so NP-Classifier and ClassyFire were not asked: `metadata.withheld.classyfire` /
+  // `.npclassifier` hold `route <name>: no structure is predicted for this route`. BGC-MAC, CHAMOIS, the MIBiG class and the
+  // rule-based class run for every route, SKIP included. No component reads these yet (phase 3).
+  structure_route?: StructureRoute | null;
+  structure_source?: 'assembled' | 'none' | null;
+  structure_route_reason?: RouteReason | null;
   // When a service has no answer for this record although the run asked for it and the structure was
   // not withheld, `metadata.classyfire_error` / `metadata.npclassifier_error` (T141) say why: the
   // report's own warning for this SMILES (e.g. `HTTP 500 from ClassyFire ...`, or upstream NP-Classifier's own
@@ -812,6 +820,13 @@ export interface BioactivityProperties {
   // hold the reason: a mass, a QED or a toxicity endpoint of a fragment is not a property of any
   // compound, and nothing was sent to Deep-PK for it.
   structure_completeness?: StructureCompleteness | null;
+  // The Step 2 record's route, copied and not judged (T230), through the Step 3 record when that is the report Step 4 reads;
+  // null/absent for a report written before the route existed. A route that is not A_ASSEMBLE holds no SMILES, so the
+  // molecular weight, the ADMET-AI fields and `deeppk` are null and `metadata.withheld.molecular_weight` / `.admet_ai` /
+  // `.deeppk` hold `route <name>: no structure is predicted for this route`. Step 4 has no BGC-level tool. No component reads these yet.
+  structure_route?: StructureRoute | null;
+  structure_source?: 'assembled' | 'none' | null;
+  structure_route_reason?: RouteReason | null;
   molecular_weight?: number | null;
   logp?: number | null;
   tpsa?: number | null;

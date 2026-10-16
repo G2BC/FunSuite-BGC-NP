@@ -1,6 +1,6 @@
 # T230 · Steps 3 and 4 carry the structure route and say why a compound-level value is absent
 
-**Status:** todo (ready: T226 is done, approved by the user on 2026-10-08; depends on T233; position 6 of 9 in the merge order)
+**Status:** done (t230-steps-3-and-4-carry-the-structure-route, stacked on t238 `9b0624e`; unit tier 3469 passed (base 3413), Step 2 to 4 tests with raichu site-packages 1165, ruff 0, web 760 + 17 skipped and the build, mutants 13/13; real A/B on the 116 BGCs, an older Step 2 report through Steps 3 and 4 and the ingestion test on two real merged datasets; not verified: BGC-MAC, ClassyFire and Deep-PK on real data (not run by rule), a Snakemake or web job end to end)
 
 **Feature:** Structure routing
 
@@ -94,7 +94,28 @@ export FUNSUITE_ADMET_AI_ENV="$HOME/miniforge3/envs/funsuite-admet-ai"          
 
 ## Outcome
 
-(empty until the card is done)
+Done on 2026-10-09, one commit on `t230-steps-3-and-4-carry-the-structure-route` (base `t238-step2-top-k-within-the-cap-and-first-drawable-headline`, `9b0624e`). Backend, contract and docs only: no web component was added; one wording of an existing web summary was made true (below).
+
+**What changed.**
+- `src/funsuite_bgc_np/tool_scope.py` (new, pure): the scoping rule in one function (`reaches_compound_tools`: a non-empty, non-partial SMILES; the route is not an input), the route reason text (`route_withheld_reason`), `carried_route` (the route, the source and the first of `route_reasons` of a Step 2 record, a Step 3 record or a Step 1 `structure_prediction`; anything not documented is `None`, never an inferred route) and `count_route_withheld`.
+- `models.py`: `ChemicalClassification` and `BioactivityProperties` gain `structure_route`, `structure_source` and `structure_route_reason` (the first `RouteReason`, unchanged: `code`, `gate`, `core`, `message`), default `None`.
+- `step3_chemical_classifier.py`, `step4_bioactivity_properties.py`: the three fields are copied; a record whose route is known and is not `A_ASSEMBLE` and that holds no SMILES records `route <name>: no structure is predicted for this route` in `metadata.withheld` for the consumers that would have run (NP-Classifier and ClassyFire not skipped; the PIKAChU mass always, ADMET-AI not skipped, Deep-PK requested); both TSVs get `structure_route` and `structure_source` appended (`N/A` for an older report); the reports gain `route_counts` and `route_withheld`; the compound-level gating uses the one predicate. BGC-level producers are untouched: they never looked at the route and still do not.
+- `web/src/types/bgc.ts` (types only), `docs/data_dictionary.md` (§8, §9), `web/src/tests/dataIngestion.test.mjs` (a T230 test and a conformance check on real output), the Step 2, 3 and 4 guides, the design (§1.3, §7.6, §8), the impact appendix (section 14), `README.md`, `CLAUDE.md`.
+- Web wording: `DeepPkSampleSummary` said every withheld Deep-PK record was "a partial structure (a wildcard atom)", which is false for a route-withheld record; it now says "not sent (a partial structure with a wildcard atom, or a route that predicts no structure)" (`DeepPkProfileCard.tsx`, `deeppk.ts` comment, `frontendGuidelines.test.mjs`).
+
+**Where the card or the brief and the approved design disagree, and what was done.**
+1. Design §7.6 gave `structures/structure_routes.tsv` to T230; the card (and the design's own section 8) give it to T235. Not done here; the sentence of §7.6 is corrected.
+2. The card says a `structure_route` column in each TSV; the brief of this run also asked for `structure_source`. Both are appended (the card's `Do 4` is a subset).
+3. Empty cells: both TSVs spell "no value" `N/A` in every column (and their dictionary entries say so), so the new columns say `N/A` for an older Step 2 report, not an empty string.
+4. The card's `route_reasons` field is one reason (the first). It is carried as the whole first `RouteReason`, not a joined string. It is not always the reason that decided the route (9 of the 116 BGCs): follow-up decision card T240.
+5. **An old key moves.** The card's `metadata.withheld` for a route is the T113 pattern, and the T141 contract (the dictionary and `dataIngestion.test.mjs`, which checks real output) says a withheld value keeps its reason in `metadata.withheld` alone and not in `metadata.<service>_error`. So on the 115 route-withheld records `metadata.npclassifier_error` (`no predicted SMILES`) is replaced by `metadata.withheld.npclassifier`; this is the only old key that differs in the real-data A/B (Step 4: none). Keeping both would fail that check.
+6. The old counters `npclassifier_withheld`, `classyfire_withheld`, `molecular_weights_withheld`, `admet_ai_withheld` and `deeppk_withheld` mean "partial structure" and the CLI and the web runner print them so; they still count partial structures only (the code now says so), and the route-withheld records are counted apart in `route_withheld`.
+
+**Real data (the 116 BGCs; read-only copies; Step 2 of the T238 build once, then Steps 3 and 4 with the base build and the branch on the same Step 2 report).** Section 14 of `docs/step_02_structure_routing_impact.md` has the table. 116 of 116 records carry the route (1 / 20 / 18 / 27 / 10 / 40); 115 have their compound-level values withheld by route and demo BGC_008 reaches both steps (NP-Classifier `Cyclic peptides`, mass 399.45, and with ADMET-AI QED 0.4752, logP -0.277). Step 4 JSON identical to the base with the new keys deleted (0 lines differ), first 17 TSV columns identical; Step 3 identical but for the 115 moved `npclassifier_error` lines, first 18 TSV columns identical. The stored Step 2 reports written before the route existed (demo, `Rickiella_edulis`, `GCF_000585535.1`: 115 records) go through both steps with the new fields `null` / `N/A`, `route_counts` `{"not_recorded": N}`, no route reason, every other key identical to the base, and their partial structures keep their T113 reasons; the stored older Step 3 and Step 4 reports load with the new models. Step 4 reads the route from a Step 3 report, a Step 2 report and a Step 1 report with structures alike. The web build serves the branch output: the Step 3 tab says "NPClassifier was not asked: route B_CLASS: no structure is predicted for this route", and the Step 4 table shows the existing amber "Withheld" (reason as tooltip) in the MW column of the 8 BGCs without a structure.
+
+**Not verified.** BGC-MAC and CHAMOIS on real data (BGC-MAC is never run in Step 3 here; a unit test feeds a `SKIP` record through Step 3 with BGC-MAC patched and through the CHAMOIS fake env and compares them with a record of an older report), ClassyFire and Deep-PK live (network), a Snakemake or web job end to end (no workflow or runner file changed; the runner calls the same `process_sample`), the pages in a mobile or dark render beyond the 1280 px light and dark screenshots.
+
+**New card.** T240 (decision: which reason the record carries). Next free id T241.
 
 ## Reporting
 
