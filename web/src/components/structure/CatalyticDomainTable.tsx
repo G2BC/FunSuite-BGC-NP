@@ -1,6 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Sparkles, Dna, Info, ChevronDown, ChevronRight, Activity } from 'lucide-react';
 import { ADomainFeature } from '../../types/bgc';
+import {
+  FIRST_DRAWABLE_NO_REASON,
+  FIRST_DRAWABLE_REASON_LABEL,
+  FirstDrawableNotes,
+  noteFor,
+} from '../../utils/firstDrawableCall';
 import { DOMAINS_EMPTY, DOMAINS_EMPTY_BYPASSED } from '../../utils/step2Record';
 
 // Both selection props are required (T175): the page owns the one selected domain and shares it with the assembly ribbon, so a
@@ -12,6 +18,11 @@ interface CatalyticDomainTableProps {
   onSelectDomain: (domain: ADomainFeature) => void;
   /** The cluster's record is a Bypassed one (`isBypassed`): Step 2 did not harvest domains, which is not "none detected" (T203). */
   bypassed: boolean;
+  /**
+   * The A domains whose module of the structure took the first call RAIChU can draw and not the tool's top call, which is the call
+   * this table lists (`firstDrawableCalls`, T239; an empty map for a record that has none). Required, like `bypassed`.
+   */
+  firstDrawable: FirstDrawableNotes;
 }
 
 export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
@@ -19,6 +30,7 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
   selectedDomainId,
   onSelectDomain,
   bypassed,
+  firstDrawable,
 }) => {
   const [expandedDomainId, setExpandedDomainId] = useState<string | null>(null);
 
@@ -46,6 +58,11 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
     setExpandedDomainId(expandedDomainId === id ? null : id);
   };
 
+  // T239: a row with a note under it explains why the structure does not use the call listed on it. The note is as wide as the
+  // scroller's visible part (`100cqw` of the scroller, which becomes a size container only then), not as wide as the table, so at
+  // 390 and 320 px, where the table scrolls sideways, its words wrap inside the window instead of running past its edge.
+  const noted = domains.some((dom) => noteFor(firstDrawable, dom.domain_id) !== null);
+
   return (
     <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 shadow-sm overflow-hidden">
       <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
@@ -63,7 +80,7 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
         </span>
       </div>
 
-      <div className="overflow-x-auto">
+      <div className={noted ? 'overflow-x-auto [container-type:inline-size]' : 'overflow-x-auto'}>
         <table className="w-full text-left text-xs">
           <thead>
             <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-dark-950/60 text-slate-600 dark:text-slate-400 font-semibold uppercase tracking-wider text-caption">
@@ -84,6 +101,7 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
                 ? dom.confidence > 1 ? 1 : dom.confidence
                 : null;
               const alts = dom.alternative_substrates || [];
+              const note = noteFor(firstDrawable, dom.domain_id);
 
               return (
                 <React.Fragment key={dom.domain_id}>
@@ -94,7 +112,7 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
                     }}
                     role="row"
                     tabIndex={0}
-                    aria-label={`Domain ${dom.domain_id}, predicted substrate ${dom.predicted_substrate || 'N/A'}`}
+                    aria-label={`Domain ${dom.domain_id}, predicted substrate ${dom.predicted_substrate || 'N/A'}${note ? `. ${note.summary}` : ''}`}
                     aria-current={isSelected ? 'true' : undefined}
                     onClick={() => onSelectDomain(dom)}
                     onKeyDown={(e) => {
@@ -196,6 +214,37 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
                       )}
                     </td>
                   </tr>
+
+                  {/* T239: the structure does not use this row's top call. Always shown (it explains the row, it is not a detail
+                      to open), in the record's words: the rule, the two calls and Step 2's own reason. */}
+                  {note && (
+                    <tr data-testid="first-drawable-note">
+                      <td colSpan={7} className="p-0">
+                        <div className="w-[100cqw] px-4 py-2">
+                          <div
+                            role="note"
+                            className="flex items-start gap-2 rounded-xl border border-amber-700 dark:border-amber-500 bg-amber-50 dark:bg-amber-950/30 px-3 py-2"
+                          >
+                            <Info className="w-4 h-4 mt-0.5 shrink-0 text-amber-800 dark:text-amber-300" aria-hidden="true" />
+                            <div className="min-w-0 space-y-1 text-xs leading-relaxed text-amber-900 dark:text-amber-200 [overflow-wrap:anywhere]">
+                              {note.rule && <p className="font-semibold">{note.rule}</p>}
+                              <p>{note.summary}.</p>
+                              <p>
+                                {note.reason === null ? (
+                                  FIRST_DRAWABLE_NO_REASON
+                                ) : (
+                                  <>
+                                    <span className="font-semibold">{FIRST_DRAWABLE_REASON_LABEL}</span>
+                                    {note.reason}
+                                  </>
+                                )}
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
 
                   {/* Expanded Alternatives Row */}
                   {isExpanded && alts.length > 0 && (
