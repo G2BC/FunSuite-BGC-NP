@@ -945,6 +945,73 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.match(section, /Reading an older report/);
   });
 
+  // T227: the per-core routing evidence of a Step 2 record is hand-synced across models.py, bgc.ts and the data dictionary (8 new
+  // entities and two new fields). Every Pydantic field is typed in bgc.ts and documented, the producer writes `cores` on every
+  // record, and nothing in the running web reads them yet (a card of the structure routing does, later).
+  it('should type and document the per-core routing evidence and the predictor calls of a Step 2 record (T227)', () => {
+    const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+    const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+    const producer = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'step2_structure_predictor.py'), 'utf-8');
+    const evidence = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'routing_evidence.py'), 'utf-8');
+
+    for (const entity of [
+      'PredictorCall',
+      'CoreSourceLabel',
+      'CoreDomain',
+      'CoreModule',
+      'CoreModuleCounts',
+      'CoreIntegrityCheck',
+      'CoreIntegrity',
+      'CoreEvidence',
+    ]) {
+      const fields = pydanticFields(models, entity);
+      assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
+      assert.deepStrictEqual(
+        [...tsInterfaceFields(types, entity)].sort(),
+        [...fields].sort(),
+        `bgc.ts ${entity} must declare exactly the models.py fields`
+      );
+      const section = dictionarySection(dictionary, entity);
+      for (const field of fields) {
+        assert.ok(section.includes(`| \`${field}\` |`), `data dictionary ${entity} must document ${field}`);
+      }
+    }
+    // The two new fields of the existing entities: typed, optional, documented in their own table.
+    assert.ok(pydanticFields(models, 'ADomainFeature').includes('predictor_calls'));
+    assert.ok(tsInterfaceFields(types, 'ADomainFeature').includes('predictor_calls'));
+    assert.ok(dictionarySection(dictionary, 'ADomainFeature').includes('| `predictor_calls` |'));
+    assert.ok(pydanticFields(models, 'TierAStructurePrediction').includes('cores'));
+    assert.ok(tsInterfaceFields(types, 'TierAStructurePrediction').includes('cores'));
+    assert.ok(dictionarySection(dictionary, 'TierAStructurePrediction').includes('| `cores` |'));
+    assert.match(types, /\n {2}cores\?: CoreEvidence\[\] \| null;/);
+    assert.match(types, /\n {2}predictor_calls\?: PredictorCall\[\];/);
+    assert.match(types, /flag: 'passed' \| 'failed' \| 'not_assessed';/);
+    // An older report: `cores` defaults to null ("not harvested", never read as "no core") and the dictionary says how it loads.
+    assert.match(models, /cores: list\[CoreEvidence\] \| None = None/);
+    assert.match(dictionarySection(dictionary, 'CoreEvidence'), /Reading an older report/);
+    assert.match(dictionarySection(dictionary, 'PredictorCall'), /Reading an older report/);
+    // The values FunSuite reads from the tools' records are FunSuite's, and say so.
+    assert.match(evidence, /CORE_EVIDENCE_METHOD = heuristic_method\("core-evidence"\)/);
+    assert.match(dictionarySection(dictionary, 'CoreEvidence'), /funsuite-heuristic:core-evidence/);
+    // The record is written by the producer on every path (Tier A, RiPP and Bypassed), and the problem stage is documented and labelled.
+    assert.strictEqual(producer.match(/\n {12,20}cores=cores,/g)?.length, 3, 'predict_bgc must set cores on the bypassed, RiPP and Tier A records');
+    assert.ok(producer.includes('step2_warning("routing-evidence"'));
+    assert.ok(dictionarySection(dictionary, 'Step2Warning').includes('`routing-evidence`'));
+    // The evidence is read by no component yet: the web may type it, not show it, until its card.
+    const readers = [];
+    const walk = (dir) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) walk(full);
+        else if (/\.tsx?$/.test(entry.name) && entry.name !== 'bgc.ts' && /\b(?:\.cores\b|predictor_calls|source_labels|module_counts)\b/.test(fs.readFileSync(full, 'utf-8')))
+          readers.push(path.relative(webDir, full));
+      }
+    };
+    walk(path.join(webDir, 'src'));
+    assert.deepStrictEqual(readers, [], 'no web file reads the routing evidence before the card that shows it');
+  });
+
   // T115: the problems Step 2 records live in free-form metadata dictionaries (no Pydantic field), so
   // the three places are checked against the code that writes them: stages, keys and raichu_details keys.
   it('should type and document the Step 2 problems recorded in metadata (T115)', () => {
@@ -978,6 +1045,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       'ripp-hunter',
       'ripp-structure',
       'ripp-svg',
+      'routing-evidence',
     ]);
     for (const stage of stages) {
       assert.ok(section.includes(`\`${stage}\``), `the dictionary must document the stage ${stage}`);

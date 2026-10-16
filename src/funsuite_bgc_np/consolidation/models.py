@@ -239,6 +239,28 @@ class MobilomeContext(BaseModel):
     nearest_captain: CaptainProximity | None = None
 
 
+class PredictorCall(BaseModel):
+    """One predictor's call on a catalytic domain (T227, decision D17): who called it, with what, how sure.
+
+    ``ADomainFeature.tool`` / ``method`` stay the single producer of the headline call
+    (``predicted_substrate``); ``ADomainFeature.predictor_calls`` lists every predictor that called the domain,
+    the headline's included, so that the routing can tell a domain no predictor called from one that two
+    predictors called differently. ``confidence`` is as the predictor gave it (``None`` when it gives none: MASPR
+    returns a ranking, no probability); the antiSMASH harvest records a constant ``1.0`` for any non-``X``
+    consensus, and the Stachelhaus-NN similarity is not a calibrated probability, so a consumer never reads
+    either as one. ``rank`` is the position of the call in the order of preference the engine applies: ``1`` is
+    the call that became the headline.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    tool: str  # antiSMASH_NRPSPredictor, antiSMASH_PKSPredictor, Stachelhaus-NN, MASPR, or an external file's tool
+    method: MethodLabel | None = None
+    substrate: str
+    confidence: float | None = None
+    rank: int = Field(ge=1)
+
+
 class ADomainFeature(BaseModel):
     """Extracted catalytic domain feature (Adenylation or Acyltransferase) for substrate specificity prediction."""
 
@@ -258,6 +280,7 @@ class ADomainFeature(BaseModel):
     alternative_substrates: list[dict[str, Any]] = Field(default_factory=list)
     tool: str  # producer of the values (e.g. antiSMASH_NRPSPredictor, antiSMASH_PKSPredictor, Stachelhaus-NN)
     method: MethodLabel | None = None
+    predictor_calls: list[PredictorCall] = Field(default_factory=list)  # every predictor that called it (T227); [] in an older report
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -321,6 +344,156 @@ class IterativePksEvidence(BaseModel):
     iterative_pks_classes: list[str] = Field(min_length=1)
 
 
+class CoreSourceLabel(BaseModel):
+    """One routing tool's nomination of a core protein (``CoreEvidence.source_labels``, T227).
+
+    ``tool`` is ``antiSMASH``, ``FunBGCeX`` or ``f-BGM`` (the three routing tools; CoreFinder's and BGC-MAC's
+    product classes, icsbgc's and SMIPS's anchors and CASSIS's boundaries nominate no core). ``label`` is the
+    tool's own word, unchanged: for antiSMASH the **rule** that nominated the protein (``gene_functions`` of the
+    region GenBank: ``biosynthetic (rule-based-clusters) NRPS: Condensation`` gives ``NRPS``), for FunBGCeX one
+    class of the protein's ``core`` (``ICS,NRPS-like`` is two labels), for f-BGM one family of
+    ``putative_core_enzyme``. ``original_id`` is the tool's id of the prediction the label came from
+    (``ToolEvidence.original_id``: ``region004``, ``BGC7``, ``BGC_1``).
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    tool: str
+    label: str
+    original_id: str | None = None
+
+
+class CoreDomain(BaseModel):
+    """One domain of a core protein, in the order the protein reads (``CoreEvidence.domain_architecture``, T227).
+
+    ``source`` is ``antiSMASH`` (an NRPS/PKS ``aSDomain`` of the region GenBank: ``name`` is its ``aSDomain``
+    qualifier, ``start`` / ``end`` 1-based inclusive **on the scaffold** (the region file's numbers shifted by its
+    ``Orig. start``, T150), ``strand`` ``1`` / ``-1`` or ``0`` when the feature has no single strand, ``subtype``
+    its ``domain_subtypes`` qualifier such as ``Iterative-KS``, ``domain_id`` its ``domain_id``) or ``FunBGCeX``
+    (one token of the protein's ``domain_organization``: the order only, so ``start``, ``end``, ``strand``,
+    ``subtype`` and ``domain_id`` are ``None``).
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    source: str
+    name: str
+    start: int | None = None
+    end: int | None = None
+    strand: int | None = None
+    subtype: str | None = None
+    domain_id: str | None = None
+
+
+class CoreModule(BaseModel):
+    """An antiSMASH ``aSModule`` of a core protein (``CoreEvidence.modules``, T227), as the region GenBank wrote it.
+
+    ``type`` is antiSMASH's (``nrps``, ``pks`` or ``unknown``); ``complete`` is ``True`` for its ``complete`` flag,
+    ``False`` for ``incomplete`` and ``None`` when it wrote neither; ``starter``, ``final`` and ``iterative`` are
+    the presence of ``starter_module``, ``final_module`` and ``iterative``. ``domains`` are the names of the
+    module's domains in protein order. A module belongs to the protein that carries its first domain
+    (``locus_tags`` lists every protein it names, so a module split between two genes is listed once and its
+    other protein stays traceable). ``start`` / ``end`` / ``strand`` as for :class:`CoreDomain`.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    type: str
+    complete: bool | None = None
+    starter: bool = False
+    final: bool = False
+    iterative: bool = False
+    domains: list[str] = Field(default_factory=list)
+    locus_tags: list[str] = Field(default_factory=list)
+    start: int = 0
+    end: int = 0
+    strand: int = 0
+
+
+class CoreModuleCounts(BaseModel):
+    """The A-T modules of a core protein, counted by two sources (``CoreEvidence.module_counts``, T227).
+
+    An antiSMASH A-T module is an ``aSModule`` of type ``nrps`` whose domains hold an adenylation domain
+    (``AMP-binding`` or ``A-OX``) and a carrier protein (``PCP``, ``PP-binding``, ``ACP``, ``ACP_beta`` or
+    ``PKS_PP``: antiSMASH's own ``ADENYLATIONS`` and ``CARRIER_PROTEINS``); the initiation module counts. The FunBGCeX count is
+    the number of adjacent ``A``, ``T`` tokens in the protein's ``domain_organization``. A count is ``None`` when
+    its source did not see the protein (no region, a protein outside the region, no FunBGCeX domain order), ``0``
+    when it did and found none. ``agree`` is ``None`` unless both counts exist. The counts are FunSuite's reading of
+    the two files (``CoreEvidence.method``); the routing sums the NRPS proteins of a locus.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    antismash: int | None = Field(default=None, ge=0)
+    funbgcex: int | None = Field(default=None, ge=0)
+    agree: bool | None = None
+
+
+class CoreIntegrityCheck(BaseModel):
+    """What antiSMASH's ``active_site_finder`` wrote for one domain of a core (``CoreIntegrity.checks``, T227)."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    domain_id: str
+    domain: str | None = None  # the aSDomain name (PKS_KS, PKS_AT, ACP, Thioesterase, ...)
+    findings: list[str] = Field(default_factory=list)  # antiSMASH's own sentences, unchanged
+
+
+class CoreIntegrity(BaseModel):
+    """Are the catalytic domains of a core intact? (``CoreEvidence.integrity``, T227, decision D16).
+
+    ``checks`` are antiSMASH's ``active_site_finder`` sentences for the protein's domains (that module covers PKS
+    domains, thioesterases and p450s only: **no check exists for the NRPS A, T and C domains**). ``flag`` is
+    FunSuite's reading of the ``PKS_*`` domains' checks (``CoreEvidence.method``): ``failed`` when any
+    ``<what>: False`` sentence is there, ``passed`` when there is a ``<what>: True`` one and no ``False``, else
+    ``not_assessed``, which is what an NRPS or any protein without a PKS check gets. The flag never gates a route
+    by itself.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    flag: Literal["passed", "failed", "not_assessed"] = "not_assessed"
+    checks: list[CoreIntegrityCheck] = Field(default_factory=list)
+
+
+class CoreEvidence(BaseModel):
+    """The routing evidence of one core protein of a BGC (``TierAStructurePrediction.cores``, T227).
+
+    A core is a protein that at least one routing tool nominated (antiSMASH, FunBGCeX, f-BGM: the union rule; a
+    tool's silence is not a conflict). Everything here is read from the files Step 1 already wrote, by Step 2,
+    when it starts (``routing_evidence.py``): no tool is run and nothing is downloaded. It records evidence and
+    decides no route, and no existing field of the Step 2 record depends on it. ``start`` / ``end`` / ``strand``
+    are the consolidated gene's (1-based inclusive; ``0`` for a strand nobody recorded, never forward). A source
+    that is not there leaves its fields empty: ``region_file`` and ``contig_edge`` are ``None`` for a BGC with no
+    antiSMASH region (the routing cannot assess a contig edge there), ``module_counts`` holds ``None`` for a
+    source that did not see the protein.
+
+    What is parsed unchanged (``source_labels``, ``domain_architecture``, ``modules``, ``ks_subtype``,
+    ``contig_edge``, ``integrity.checks``) is the tool's. What FunSuite reads from it (``module_counts``,
+    ``has_sat``, ``has_pt``, ``release_domain``, ``integrity.flag``) is a heuristic of this repository, and
+    ``method`` says so: ``funsuite-heuristic:core-evidence``.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    locus_tag: str
+    start: int = 0
+    end: int = 0
+    strand: int = 0
+    source_labels: list[CoreSourceLabel] = Field(default_factory=list)
+    domain_architecture: list[CoreDomain] = Field(default_factory=list)
+    modules: list[CoreModule] = Field(default_factory=list)
+    module_counts: CoreModuleCounts = Field(default_factory=CoreModuleCounts)
+    ks_subtype: str | None = None
+    has_sat: bool | None = None
+    has_pt: bool | None = None
+    release_domain: str | None = None
+    integrity: CoreIntegrity = Field(default_factory=CoreIntegrity)
+    contig_edge: bool | None = None
+    region_file: str | None = None
+    method: MethodLabel | None = None
+
+
 class TierAStructurePrediction(BaseModel):
     """Tier A (Tractable Assembly Line) chemical structure prediction for a BGC.
 
@@ -328,6 +501,10 @@ class TierAStructurePrediction(BaseModel):
     molecule; ``None`` for a BGC without a SMILES and for reports written before T113. For a
     ``partial`` structure ``bgc_map_match_score`` stays ``None`` and
     ``metadata["withheld"]["bgc_map"]`` holds the reason (BGC-MAP was not run on it).
+
+    ``cores`` (T227) is the routing evidence of the BGC's core proteins, one :class:`CoreEvidence` each: ``None``
+    in a report written before it (the evidence was not harvested), a list (empty when no routing tool named a
+    core) in one written after. It is evidence only: no route, class or gate reads it yet.
     """
 
     model_config = ConfigDict(extra="ignore")
@@ -348,6 +525,7 @@ class TierAStructurePrediction(BaseModel):
     raichu_details: dict[str, Any] = Field(default_factory=dict)
     bgc_map_match_score: float | None = None  # Cross-attention matching probability P(SMILES | BGC)
     method: MethodLabel | None = None
+    cores: list[CoreEvidence] | None = None  # routing evidence per core protein (T227); None = a report written before it
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 

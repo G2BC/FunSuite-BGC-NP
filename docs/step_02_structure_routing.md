@@ -1,6 +1,6 @@
 # Step 2 structure routing: design
 
-**Status:** decided and **approved** on 2026-10-08, not implemented. No code has changed. On 2026-10-08 the user approved the label mapping, the iterative-NRPS lists and the open questions of section 11 ("Approve all 29 recommendations": decision block D18, section 2.2, recorded in card T226, now `done`). Cards T227 to T236 carry the work and are ready, in the merge order of section 8 (T227, T228, T229, T233, T234, T230, T235, T231, T236); T232 waits for the user's go.
+**Status:** decided and **approved** on 2026-10-08. Phase 1a (card T227, the per-core evidence and its data model) is implemented; routing, the engines and the interface are not (T228 onwards). On 2026-10-08 the user approved the label mapping, the iterative-NRPS lists and the open questions of section 11 ("Approve all 29 recommendations": decision block D18, section 2.2, recorded in card T226, now `done`). Cards T227 to T236 carry the work and are ready, in the merge order of section 8 (T227, T228, T229, T233, T234, T230, T235, T231, T236); T232 waits for the user's go.
 
 **Written against** `origin/main` 08f2f0b (2026-10-08, after PR #191). Every `file:line` below is at that commit.
 
@@ -39,7 +39,7 @@ The routing gives each core enzyme a **route** from the evidence on disk, rolls 
 | Label mapping: 97 active antiSMASH rules, 32 FunBGCeX labels, 7 f-BGM families | **Approved** on 2026-10-08 in the companion file (D8, T226, items 18 to 29 of D18) |
 | Iterative-NRPS lists (G3: MIBiG accessions, FunBGCs ids, the `NRP-metallophore` label) | **Approved** on 2026-10-08 in the companion file (D9, T226, items 12 to 17) |
 | Open questions of this design | Section 11 (Q1 to Q10): **decided** on 2026-10-08 (D18, items 1 to 10) |
-| Code | None. The first code card, T227, is ready (T226 is `done`) |
+| Code | Phase 1a (T227) is implemented on the branch `t227-step2-per-core-evidence-harvest`: the per-core evidence (`routing_evidence.py`, `TierAStructurePrediction.cores`, `ADomainFeature.predictor_calls`; guide §4.9, dictionary §7.H to §7.O). Nothing routes yet: T228 is next |
 
 ### 1.4 Vocabulary: "tier" already has three meanings and a stale glossary entry
 

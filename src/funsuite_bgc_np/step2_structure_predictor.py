@@ -28,6 +28,13 @@ Iterative PKS (T204): the consolidation folds ``HR-PKS``, ``NR-PKS`` and ``T1PKS
 ``HR-PKS`` or ``NR-PKS`` for it, and the record keeps the tool, its string and the label read
 (``metadata.iterative_pks_evidence``).
 
+Routing evidence (T227): before the gate decides, :meth:`Step2StructurePredictor.predict_bgc` harvests, for every
+BGC, the evidence the structure routing will read (:mod:`funsuite_bgc_np.routing_evidence`: per core protein the
+antiSMASH rules, ``aSModule`` records, KS subtype, ``active_site_finder`` checks and ``contig_edge``, FunBGCeX's
+per-protein class and domain order, f-BGM's families) and records it in ``TierAStructurePrediction.cores``, and every
+predictor that called each A or AT domain in ``ADomainFeature.predictor_calls``. It is evidence only: nothing in
+this module reads it yet.
+
 Prediction Engines:
 -------------------
 1. AntiSMASH Specificity Harvester (antiSMASH NRPS/PKS predictors):
@@ -96,7 +103,7 @@ from datetime import datetime, timezone
 from importlib import metadata as importlib_metadata
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from Bio import SeqIO
 
@@ -106,8 +113,10 @@ from .consolidation.models import (
     ADomainFeature,
     ConsolidatedBGC,
     ConsolidatedSampleReport,
+    CoreEvidence,
     GeneFeature,
     IterativePksEvidence,
+    PredictorCall,
     Step2StructureReport,
     StructureCompleteness,
     TierAStructurePrediction,
@@ -140,6 +149,9 @@ from .structure_completeness import (
     is_partial,
 )
 from .tool_assets import asset_dir_variable, asset_root_hint, tool_asset_root
+
+if TYPE_CHECKING:  # routing_evidence imports this module, so the runtime import is local to the methods that use it
+    from .routing_evidence import RoutingEvidenceSources
 
 #: Step 2's records go to stderr, once each (T119): ``propagate`` is off, because PIKAChU's own
 #: module-level ``logging.info()`` installs a root handler that would print every later record again.
@@ -375,6 +387,16 @@ def asdomain_strand(feature: Any, domain_id: str) -> int:
     return int(strand)
 
 
+def antismash_json_files(antismash_dir: Path) -> list[Path]:
+    """The antiSMASH result JSON files of a directory: ``*genomic.json``, else any ``*.json``, by name.
+
+    The one place that decides which JSON is read (the NRPS/PKS domain predictions of
+    :meth:`AntiSmashHarvester.harvest_domains` and the ``active_site_finder`` checks of
+    :mod:`funsuite_bgc_np.routing_evidence`, T227).
+    """
+    return sorted(list(antismash_dir.glob("*genomic.json")) or list(antismash_dir.glob("*.json")))
+
+
 class AntiSmashHarvest(dict[str, list[dict[str, Any]]]):
     """The ``{locus_tag: [domain dict]}`` of :meth:`AntiSmashHarvester.harvest_domains`, plus its problems.
 
@@ -522,7 +544,7 @@ class AntiSmashHarvester:
                 )
 
         # 2. Parse antiSMASH JSON for nrps_pks module predictions
-        json_files = sorted(list(p.glob("*genomic.json")) or list(p.glob("*.json")))
+        json_files = antismash_json_files(p)
         domains_by_locus = harvest
 
         for jf in json_files:
@@ -1424,6 +1446,8 @@ class StachelhausNnRunner(BaseTierATool):
             method: str | None = None
             # Set only when the Stachelhaus-NN matcher made this call: the substrates tied with it.
             ties: list[str] | None = None
+            # The matcher's answer when it made the headline call (T227: reused for `predictor_calls`).
+            nn_match: StachelhausMatch | None = None
 
             if pred_data:
                 substrate = pred_data.get("substrate")
@@ -1470,11 +1494,15 @@ class StachelhausNnRunner(BaseTierATool):
                     )
                     tool_label = STACHELHAUS_NN_TOOL
                     method = STACHELHAUS_NN_METHOD if substrate else METHOD_NOT_COMPUTED
+                    nn_match = match
                     if substrate:
                         ties = match.ties
 
             # `stachelhaus_ties` exists exactly on the calls the matcher made in this run: `[]`
             # is a unique best substrate, two or more names the substrates tied with the call.
+            predictor_calls = self._predictor_calls(
+                dom, engine, stach_in, pred_data, substrate, conf, tool_label, method, nn_match
+            )
             metadata: dict[str, Any] = {
                 key: value for key, value in dom.metadata.items() if key != "stachelhaus_ties"
             }
@@ -1489,6 +1517,7 @@ class StachelhausNnRunner(BaseTierATool):
                         "alternative_substrates": alts,
                         "tool": tool_label,
                         "method": method,
+                        "predictor_calls": predictor_calls,
                         "metadata": {
                             **metadata,
                             "stachelhaus_code": stach,
@@ -1522,6 +1551,48 @@ class StachelhausNnRunner(BaseTierATool):
             )
 
         return updated_domains
+
+    def _predictor_calls(
+        self,
+        dom: ADomainFeature,
+        engine: str,
+        stach_in: str,
+        pred_data: dict[str, Any] | None,
+        substrate: str | None,
+        conf: float | None,
+        tool_label: str,
+        method: str | None,
+        nn_match: StachelhausMatch | None,
+    ) -> list[PredictorCall]:
+        """Every predictor that called ``dom``, in the order the engine prefers them (T227, decision D17).
+
+        The headline (``predicted_substrate``, ``tool``, ``method``) is unchanged and is the first call. The list adds
+        the calls the engine did not need but its predictors made: an external predictions file's call, antiSMASH's
+        non-``X`` consensus (an A domain under ``engine="maspr"`` is MASPR's alone) and, for an A domain under
+        ``ensemble`` / ``raichu``, the Stachelhaus-NN match (``nn_match`` when it made the headline, else a lookup in
+        the table the pre-flight verified; a checkout without the table records no Stachelhaus-NN call). Each
+        call keeps the confidence its predictor gave: antiSMASH's constant ``1.0`` for a non-``X`` consensus and
+        the Stachelhaus similarity are not probabilities, and a MASPR ranking has none.
+        """
+        calls: list[tuple[str, str | None, str, float | None]] = []
+        if pred_data and substrate:
+            calls.append((tool_label, method, substrate, conf))
+        harvested = self._harvested_substrate(dom)
+        if harvested and dom.tool.startswith("antiSMASH") and not (dom.domain_type == "A" and engine == "maspr"):
+            calls.append((dom.tool, None, harvested, dom.confidence))
+        if dom.domain_type == "A" and engine in ("ensemble", "raichu"):
+            match = nn_match
+            if match is None:
+                try:
+                    match = self.matcher.match_a_domain(stach_in)
+                except ValueError:  # no usable reference table: the pre-flight refuses the run before this point
+                    match = None
+            if match is not None and match.substrate:
+                calls.append((STACHELHAUS_NN_TOOL, STACHELHAUS_NN_METHOD, match.substrate, match.similarity))
+        return [
+            PredictorCall(tool=tool, method=call_method, substrate=call_substrate, confidence=call_conf, rank=rank)
+            for rank, (tool, call_method, call_substrate, call_conf) in enumerate(calls, start=1)
+        ]
 
     @staticmethod
     def _harvested_substrate(dom: ADomainFeature) -> str | None:
@@ -1962,6 +2033,11 @@ class MasprRunner(BaseTierATool):
                         ],
                         "tool": MASPR_TOOL,
                         "method": self.method_label,
+                        "predictor_calls": [
+                            PredictorCall(
+                                tool=MASPR_TOOL, method=self.method_label, substrate=top, confidence=None, rank=1
+                            )
+                        ],
                         "metadata": {
                             **dom.metadata,
                             "maspr_ranking": list(ranking),
@@ -1976,15 +2052,25 @@ class MasprRunner(BaseTierATool):
         return updated
 
 
-def _default_antismash_dir(consolidated_json: Path) -> Path | None:
-    """``<sample>/antismash`` next to a Step 1 report, when it exists."""
+def _default_sample_subdir(consolidated_json: Path, name: str) -> Path | None:
+    """``<sample>/<name>`` next to a Step 1 report, when it exists."""
     sample_dir = (
         consolidated_json.parent.parent
         if consolidated_json.parent.name == "consolidated"
         else consolidated_json.parent
     )
-    candidate = sample_dir / "antismash"
+    candidate = sample_dir / name
     return candidate if candidate.is_dir() else None
+
+
+def _default_antismash_dir(consolidated_json: Path) -> Path | None:
+    """``<sample>/antismash`` next to a Step 1 report, when it exists."""
+    return _default_sample_subdir(consolidated_json, "antismash")
+
+
+def _default_funbgcex_dir(consolidated_json: Path) -> Path | None:
+    """``<sample>/funbgcex`` next to a Step 1 report, when it exists (T227: the per-protein routing evidence)."""
+    return _default_sample_subdir(consolidated_json, "funbgcex")
 
 
 def predict_sample_with_maspr(
@@ -3204,6 +3290,8 @@ class Step2StructurePredictor:
         # Every antiSMASH, RAIChU and RiPP problem of the sample (T115), written to the report's
         # `metadata.step2_warnings`; each BGC's own are also in its `metadata.step2_warnings`.
         self.step2_warnings: list[dict[str, Any]] = []
+        # The routing-evidence problems of a file the whole sample depends on, already listed once (T227).
+        self._routing_shared: set[tuple[str | None, str]] = set()
         self.timeout_min = timeout_min
         self.cpus = cpus
         self._time_limit: TimeLimit | None = None
@@ -3332,6 +3420,7 @@ class Step2StructurePredictor:
         skip_raichu: bool = False,
         skip_bgc_map: bool = False,
         defer_bgc_map: bool = False,
+        routing_sources: RoutingEvidenceSources | None = None,
         **kwargs: Any,
     ) -> TierAStructurePrediction:
         """Process a single consolidated BGC through Step 2 structure prediction.
@@ -3347,11 +3436,20 @@ class Step2StructurePredictor:
             skip_bgc_map: Whether to skip BGC-MAP cross-modal structure matching.
             defer_bgc_map: Queue the BGC-MAP score instead of computing it now; the caller runs
                 :meth:`score_pending_bgc_map` once for every queued BGC (``process_sample``).
+            routing_sources: The sample's Step 1 files the routing evidence is read from (T227);
+                ``process_sample`` passes one for the whole sample, a lone call reads ``antismash_dir`` only.
             **kwargs: Extra arguments forwarded to tool prediction methods.
 
         Returns:
             TierAStructurePrediction containing status, domains, and collinear monomer sequence.
         """
+        # 0. The routing evidence of the BGC's core proteins (T227), read from the Step 1 files whatever the
+        #    gate decides. It is recorded in ``cores`` and read by nothing below: no route, engine or field of
+        #    the record depends on it yet.
+        cores, evidence_own, evidence_inherited = self._routing_evidence(
+            bgc, antismash_dir, routing_sources, antismash_data
+        )
+
         # 1. Evaluate through the Tractability Gate
         eligible, status = TractabilityGate.route_bgc(bgc)
 
@@ -3381,8 +3479,10 @@ class Step2StructurePredictor:
                 status=status,
                 a_domains=[],
                 predicted_monomer_sequence=[],
+                cores=cores,
                 metadata=bypass_metadata,
             )
+            self._attach_warnings(prediction, evidence_own, evidence_inherited)
             bgc.structure_prediction = prediction
             return prediction
 
@@ -3521,6 +3621,7 @@ class Step2StructurePredictor:
                     if predicted_smiles
                     else None
                 ),
+                cores=cores,
                 metadata={
                     # Only the branch that actually ran may be named: with an engine that does
                     # not carry RAIChU (`--engine maspr`, `--engine antismash`) neither the
@@ -3533,7 +3634,11 @@ class Step2StructurePredictor:
                     "bgc_map_method": METHOD_NOT_COMPUTED,
                 },
             )
-            self._attach_warnings(prediction, warnings)
+            self._attach_warnings(
+                prediction,
+                [*self._not_already_said(evidence_own, warnings), *warnings],
+                self._not_already_said(evidence_inherited, warnings),
+            )
             bgc.structure_prediction = prediction
             # Cross-modal structure matching with BGC-MAP (upstream code; misses are recorded)
             self._queue_bgc_map(prediction, bgc, predicted_smiles, gbk_file, skip_bgc_map)
@@ -3617,6 +3722,7 @@ class Step2StructurePredictor:
             raichu_product_svg=product_svg_path,
             raichu_details=raichu_details,
             method=structure_method,
+            cores=cores,
             metadata={
                 "tools_executed": [t.name for t in self._tools]
                 + ([MASPR_TOOL] if engine == "maspr" else [])
@@ -3629,7 +3735,12 @@ class Step2StructurePredictor:
                 "bgc_map_method": METHOD_NOT_COMPUTED,
             },
         )
-        self._attach_warnings(prediction, warnings, inherited=inherited)
+        said = [*inherited, *warnings]
+        self._attach_warnings(
+            prediction,
+            [*self._not_already_said(evidence_own, said), *warnings],
+            inherited=[*inherited, *self._not_already_said(evidence_inherited, said)],
+        )
         bgc.structure_prediction = prediction
 
         # 5. Cross-modal structure matching with BGC-MAP (upstream code; misses are recorded). A
@@ -3640,6 +3751,53 @@ class Step2StructurePredictor:
             if not defer_bgc_map:
                 self.score_pending_bgc_map()
         return prediction
+
+    # -- Routing evidence (T227) -------------------------------------------------------------
+
+    def _routing_evidence(
+        self,
+        bgc: ConsolidatedBGC,
+        antismash_dir: Path | str | None,
+        routing_sources: RoutingEvidenceSources | None,
+        antismash_data: dict[str, list[dict[str, Any]]] | None = None,
+    ) -> tuple[list[CoreEvidence], list[dict[str, Any]], list[dict[str, Any]]]:
+        """``(cores, own, inherited)``: the BGC's routing evidence and the ``routing-evidence`` problems it met.
+
+        ``own`` concern this BGC alone (its region GenBank); ``inherited`` are copies, carrying this BGC's id, of the
+        problems of a file the whole sample depends on (the FunBGCeX analysis table, the antiSMASH JSON), each of
+        which is listed once in the report's ``step2_warnings``. A file that is not there is no problem (the
+        evidence is empty); one that is there and cannot be read is (see :mod:`funsuite_bgc_np.routing_evidence`).
+        A problem is listed once: a file the antiSMASH harvest has already reported (``antismash_data.problems``)
+        is not reported again here.
+        """
+        from .routing_evidence import RoutingEvidenceSources, harvest_core_evidence
+
+        sources = routing_sources or RoutingEvidenceSources(antismash_dir=antismash_dir)
+        harvest = harvest_core_evidence(bgc, sources)
+        reported = {p.get("file") for p in getattr(antismash_data, "problems", []) if p.get("file")}
+        own = [
+            step2_warning("routing-evidence", problem.message, bgc_id=bgc.consolidated_id, file=problem.file)
+            for problem in harvest.problems
+            if problem.file not in reported
+        ]
+        inherited: list[dict[str, Any]] = []
+        for problem in harvest.shared:
+            if problem.file in reported:
+                continue
+            key = (problem.file, problem.message)
+            if key not in self._routing_shared:
+                self._routing_shared.add(key)
+                self.step2_warnings.append(step2_warning("routing-evidence", problem.message, file=problem.file))
+            inherited.append(
+                step2_warning("routing-evidence", problem.message, bgc_id=bgc.consolidated_id, file=problem.file, log=False)
+            )
+        return harvest.cores, own, inherited
+
+    @staticmethod
+    def _not_already_said(entries: Sequence[dict[str, Any]], said: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+        """``entries`` about a file that no entry of ``said`` is about: a problem is recorded once per record (T115)."""
+        files = {w.get("file") for w in said if w.get("file")}
+        return [w for w in entries if not (w.get("file") and w["file"] in files)]
 
     # -- Recorded failures (T115) ------------------------------------------------------------
 
@@ -3940,6 +4098,7 @@ class Step2StructurePredictor:
         skip_raichu: bool = False,
         skip_bgc_map: bool = False,
         skip_ripp: bool = False,
+        funbgcex_dir: Path | str | None = None,
         **kwargs: Any,
     ) -> Step2StructureReport:
         """Ingest Step 1 consolidated database and generate Step 2 structure predictions.
@@ -3955,6 +4114,8 @@ class Step2StructurePredictor:
             skip_raichu: Whether to skip chemical structure synthesis and SVG rendering.
             skip_bgc_map: Whether to skip BGC-MAP cross-modal structure matching.
             skip_ripp: Whether to skip RiPP precursor hunting and structure prediction.
+            funbgcex_dir: Path to the FunBGCeX output directory the per-protein routing evidence is read from
+                (T227). Auto-detected as ``<sample>/funbgcex`` if omitted; none is needed to run.
             **kwargs: Extra parameters.
 
         Returns:
@@ -3972,6 +4133,14 @@ class Step2StructurePredictor:
 
         antismash_data = AntiSmashHarvester.harvest_domains(antismash_dir)
         self.step2_warnings = list(getattr(antismash_data, "problems", []))
+
+        # The files the routing evidence of every BGC is read from (T227), each read once for the sample.
+        from .routing_evidence import RoutingEvidenceSources
+
+        routing_sources = RoutingEvidenceSources(
+            antismash_dir=antismash_dir, funbgcex_dir=funbgcex_dir or _default_funbgcex_dir(in_p)
+        )
+        self._routing_shared = set()
 
         # Resolve output SVG directory for RAIChU diagrams
         svg_target: Path | None = None
@@ -4036,6 +4205,7 @@ class Step2StructurePredictor:
                     skip_raichu=skip_raichu,
                     skip_bgc_map=skip_bgc_map,
                     defer_bgc_map=True,
+                    routing_sources=routing_sources,
                     skip_ripp=skip_ripp,
                     **kwargs,
                 )

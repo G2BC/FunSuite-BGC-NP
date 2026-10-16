@@ -29,6 +29,7 @@ export const STEP2_STAGE_LABELS: Record<string, string> = {
   'ripp-hunter': 'RiPP precursor search',
   'ripp-structure': 'RiPP structure',
   'ripp-svg': 'RiPP diagram',
+  'routing-evidence': 'Routing evidence',
 };
 
 const nonEmptyString = (value: unknown): string | null =>

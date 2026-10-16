@@ -367,6 +367,8 @@ Step 2 evaluates biosynthetic gene clusters through the biological **Tractabilit
 
 **Partial structures (T113, decision 19).** A module no predictor called keeps RAIChU's `**Unknown**` / `WILDCARD` sentinel, and RAIChU draws a wildcard (dummy) atom, `[*]`, for it, so the SMILES of that BGC (e.g. `OC(=O)C[*]`) is a *fragment*, not a compound. Step 2 keeps the fragment visible and flags it (`structure_completeness`, [§7.C](#c-sub-entity-structurecompleteness-tierastructurepredictionstructure_completeness)); BGC-MAP, NPClassifier, ClassyFire, the PIKAChU mass, ADMET-AI and Deep-PK are not run on it, and every record says so under `metadata.withheld[<consumer>]` instead of holding a number. Nothing is scored retroactively: a record without the flag (a report written before T113) is checked against its SMILES by each consumer that would score or send it, and values already written in an older file are left as they are.
 
+**Routing evidence (T227, phase 1a of the structure routing, `docs/step_02_structure_routing.md`).** Every Step 2 record also carries `cores`, the evidence of the BGC's core proteins ([§7.H](#h-sub-entity-coreevidence-tierastructurepredictioncores)), and every `a_domains` entry its `predictor_calls` ([§7.O](#o-sub-entity-predictorcall-adomainfeaturepredictor_calls)). Step 2 reads them from the files Step 1 already wrote (the antiSMASH region GenBank and JSON, FunBGCeX's per-protein `<genome>_analysis.csv`, f-BGM's `putative_core_enzyme`) and runs no tool to get them. They are **evidence only**: no class, gate, route or engine reads them yet, `tractability_tier` and every other field are what they were, and Steps 3 and 4, the exports and the web ignore them. A report written before T227 has neither: it loads unchanged (`cores` is `null`, `predictor_calls` is `[]`).
+
 ### A. Sub-Entity: `ADomainFeature`
 
 Represents an isolated catalytic domain (Adenylation / A domain in NRPS, or Acyltransferase / AT domain in PKS) within a tractable collinear assembly line.
@@ -387,6 +389,7 @@ Represents an isolated catalytic domain (Adenylation / A domain in NRPS, or Acyl
 | `alternative_substrates` | `list[dict]` | No | Ranked list of alternative substrates with individual scores/probabilities; MASPR entries carry `confidence: null` and their `rank` (2..k) in the upstream ranking. |
 | `tool` | `string` | Yes | Single producer of the substrate values: `antiSMASH_NRPSPredictor`, `antiSMASH_PKSPredictor`, `Stachelhaus-NN` (FunSuite heuristic), `MASPR` (upstream predictor run by a local batch driver, T37, T190), the `tool` column of an external predictions file (`external_predictions` when absent), or the extractor's name when no producer made a call. Never a co-credit. |
 | `method` | `string \| null` | No | Provenance label, see [§0](#0-provenance-the-method-field). `funsuite-heuristic:stachelhaus-nn` when `tool` is `Stachelhaus-NN`; `upstream:maspr@<commit of the third_party/maspr clone>` when `tool` is `MASPR`; the file's `method` column for external rows that carry one; `not_computed` when `predicted_substrate` / `confidence` are `null` because no producer made a call; `null` for antiSMASH-harvested values (version not recorded yet). |
+| `predictor_calls` | `list[PredictorCall]` | No | Every predictor that called this domain (T227, decision D17), the headline's included, in the order the engine prefers them ([§7.O](#o-sub-entity-predictorcall-adomainfeaturepredictor_calls)). `tool`, `method`, `predicted_substrate` and `confidence` above stay the single producer of the headline call and never a co-credit. `[]` for a domain no predictor called and in a report written before T227. |
 | `metadata` | `dict[string, any]` | No | Domain metadata including source annotations and consensus calling records. MASPR calls add `maspr_ranking` (the `k` labels in upstream order), `maspr_smiles` (the top label's SMILES from the upstream `substrate_smiles.py`, `null` when the label is not in that table), `maspr_query` (`gene` when the whole gene protein was sent, `window` when the domain was retried on its own slice of that protein, `domain` when only the antiSMASH feature was available), `maspr_k` and `maspr_flank` (the residues added to the feature, `null` outside `window` mode); a domain MASPR could not call adds `maspr_note` with upstream's own reason, verbatim (reports written before T190 prefix an upstream refusal with the old server's `MASPR server HTTP 500: `; they load unchanged). `sequence_note` (`string`, T167) exists exactly on the records whose `sequence` is `null` because the producer wrote no translation for the domain (it is absent when the record carries its producer's own sequence, and on records written before T167); it names the producer (`antiSMASH`, `FunBGCeX`, `f-BGM`, or the Pfam accession of the gene) and is not a failure of the run (the substrate call reads the Stachelhaus code, never the sequence; MASPR records its own `maspr_note` when a retry needed the sequence). A-domain records harvested from antiSMASH also carry `protein`, the parent CDS translation read from the region GenBank, which is the sequence MASPR is given. `stachelhaus_ties` (`list[string]`, T110) exists exactly on the A-domain calls the Stachelhaus-NN matcher made in that run: `[]` when its best substrate is unique, otherwise every substrate that shares the best similarity, each once, in the order of the reference table; the call (`predicted_substrate`) is the first of them (the tie rule is `metadata.stachelhaus_nn.tie_rule` of the report). It is absent on antiSMASH, MASPR and external-file values and on a domain left `not_computed`, and on records written before T110. |
 
 ### B. Sub-Entity: `TierAStructurePrediction`
@@ -400,6 +403,7 @@ Represents the overall chemical structure prediction outcome for a single BGC.
 | `tractability_tier` | `string` | Yes | `"Tier A"` (tractable assembly line) or `"Bypassed"`. |
 | `status` | `string` | Yes | `"Eligible - Processed"` (collinear NRPS/PKS), `"Eligible - RiPP Precursor Assembly"` (ribosomal precursor smORF + tailoring), or `"Bypassed - Non-tractable assembly line"` (by the class, or, T204, because a tool's raw class names an iterative PKS: `metadata.iterative_pks_evidence`). |
 | `a_domains` | `list[ADomainFeature]` | Yes | Ordered array of catalytic (A and AT) domains isolated from cluster genes. |
+| `cores` | `list[CoreEvidence] \| null` | No | The routing evidence of the BGC's core proteins (T227; [§7.H](#h-sub-entity-coreevidence-tierastructurepredictioncores)): one entry per protein that antiSMASH, FunBGCeX or f-BGM nominated, on **every** record whatever the gate decided (Tier A, RiPP or Bypassed). `[]` when no routing tool named a core, `null` in a report written before T227 (the evidence was not harvested: a consumer never reads it as "no core"). Read by nothing yet. |
 | `predicted_monomer_sequence` | `list[string]` | Yes | Collinear synthesized monomer sequence (e.g., `["Malonyl-CoA", "Phe"]`) or RiPP core residues. |
 | `predicted_structure_smiles` | `string \| null` | No | Primary stereochemically resolved chemical structure (SMILES) synthesized by RAIChU. |
 | `predicted_structure_cyclic_smiles` | `list[string]` | No | Candidate cyclic structures (SMILES) resulting from enzymatic cyclization reactions. |
@@ -472,7 +476,7 @@ One problem Step 2 recorded instead of logging it at DEBUG (T115). The same entr
 
 | Field | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
-| `stage` | `string` | Yes | What failed: `antismash-gbk` (an antiSMASH GenBank that could not be read: missing, empty, cut inside its feature table, not UTF-8, or holding an `aSDomain` with no single strand (T183); its domain coordinates and protein sequences are missing; or a region GenBank without a readable `Orig. start` / `Orig. end`, read as written, so its domain coordinates are relative to the file and not to the scaffold), `antismash-json` (the antiSMASH JSON: truncated, not UTF-8, or no `records` list; its NRPS/PKS domain predictions are missing), `antismash-dir` (a named antiSMASH directory that does not exist), `region-domains` (KR/DH/ER and TE/TD domains could not be read from the region GenBank, a domain with no single strand included (T183), so the synthetic modules lack them), `raichu-region` (RAIChU could not parse the region GenBank; the structure is assembled from the harvested domains instead, `raichu_details.region_parse_error`), `raichu-structure` (the RAIChU assembly raised; no SMILES, `raichu_details.error`), `raichu-cyclic` (cyclic products that could not be written as SMILES), `raichu-svg` (a diagram that was not drawn; the SMILES is kept, `raichu_details.svg_error`), `ripp-hunter` (the RiPP region GenBank could not be read, so no precursor was searched, or the smORF scan skipped a record or ORFs), `ripp-structure` (the RiPP core peptide could not be assembled) and `ripp-svg`. |
+| `stage` | `string` | Yes | What failed: `antismash-gbk` (an antiSMASH GenBank that could not be read: missing, empty, cut inside its feature table, not UTF-8, or holding an `aSDomain` with no single strand (T183); its domain coordinates and protein sequences are missing; or a region GenBank without a readable `Orig. start` / `Orig. end`, read as written, so its domain coordinates are relative to the file and not to the scaffold), `antismash-json` (the antiSMASH JSON: truncated, not UTF-8, or no `records` list; its NRPS/PKS domain predictions are missing), `antismash-dir` (a named antiSMASH directory that does not exist), `region-domains` (KR/DH/ER and TE/TD domains could not be read from the region GenBank, a domain with no single strand included (T183), so the synthetic modules lack them), `raichu-region` (RAIChU could not parse the region GenBank; the structure is assembled from the harvested domains instead, `raichu_details.region_parse_error`), `raichu-structure` (the RAIChU assembly raised; no SMILES, `raichu_details.error`), `raichu-cyclic` (cyclic products that could not be written as SMILES), `raichu-svg` (a diagram that was not drawn; the SMILES is kept, `raichu_details.svg_error`), `ripp-hunter` (the RiPP region GenBank could not be read, so no precursor was searched, or the smORF scan skipped a record or ORFs), `ripp-structure` (the RiPP core peptide could not be assembled), `ripp-svg` and `routing-evidence` (T227: a file the per-core routing evidence is read from is there and could not be read: a region GenBank, FunBGCeX's `<genome>_analysis.csv` (whole file, or rows that were read and not kept) or the antiSMASH JSON's `active_site_finder` module; that evidence is absent from `cores`. A file that is **not there** is not a problem and has no entry: the tool did not run for the sample, or an antiSMASH run wrote no JSON, and the evidence says so by being empty. A BGC whose antiSMASH evidence promises a region GenBank that the directory lacks, and a BGC that merges several antiSMASH regions (only the one RAIChU reads is read), do have one. A file the antiSMASH harvest already listed under `antismash-gbk` / `antismash-json` is not listed again). |
 | `bgc_id` | `string \| null` | No | The BGC it concerns; `null` in the report's list for a problem of a file shared by the sample. A file-level problem is listed once there and copied, with the BGC's id, to each BGC that depends on it: the antiSMASH JSON (and a whole-record GenBank) concerns every NRPS/PKS BGC, a region GenBank only the BGC it was chosen for. |
 | `file` | `string \| null` | No | The file name it is about, when there is one. |
 | `message` | `string` | Yes | The reason in words, naming the file and the `"<exception type>: <message>"` it raised. |
@@ -491,6 +495,122 @@ Why the Tractability Gate bypassed a cluster whose consolidated class is a colli
 | `iterative_pks_classes` | `list[string]` | Yes | The labels of `raw_class` the gate read as iterative, upper case, in the order written, each once, at least one: `HR-PKS`, `NR-PKS`. A label is a whole comma- or semicolon-separated entry of `raw_class`, folded like a class (case, runs of spaces and underscores), never a substring: `HR-PKS-like`, `HRPKS` and `NR-PKS/NRPS` are not labels of it. |
 
 Reading an older report: before T204 a cluster the tools called `HR-PKS` was a Tier A record (`status` `Eligible - Processed`, a fragment SMILES) and has none of this; it loads unchanged and is bypassed only when `funsuite structure` runs again. `PR-PKS` and the `PKS-NRPS` / `NRPS-PKS` hybrids are not iterative labels of this rule: they are intentionally left Tier A, as the guide's §2.2 words it (the user will open a card on that subject).
+
+
+### H. Sub-Entity: `CoreEvidence` (`TierAStructurePrediction.cores`)
+
+The routing evidence of one core protein of a BGC (T227). A **core** is a protein that at least one routing tool nominated: antiSMASH (a rule of its `rule-based-clusters` detection nominated the protein in the region GenBank), FunBGCeX (a class in the protein's `core` of `<genome>_analysis.csv`, inside one of the BGC's FunBGCeX clusters) or f-BGM (a family in `putative_core_enzyme`). The union rule: another tool's silence is not a conflict. CoreFinder's and BGC-MAC's product classes, icsbgc's and SMIPS's anchors and CASSIS's boundaries nominate no core and are not read. A FunBGCeX class on a protein that lies outside every cluster FunBGCeX delimited for the BGC (it drops a cluster that is one `PPPS` or `RiPP PP` gene, but the protein stays in the analysis file) is not a nomination of that BGC. `cores` is sorted by the genes' positions.
+
+What is parsed unchanged is the tool's: `source_labels`, `domain_architecture`, `modules`, `ks_subtype`, `contig_edge` and `integrity.checks`. What FunSuite reads from it is a heuristic of this repository: `module_counts`, `has_sat`, `has_pt`, `release_domain` and `integrity.flag`, which `method` (`funsuite-heuristic:core-evidence`) says. The entry decides no route.
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `locus_tag` | `string` | Yes | The protein's locus tag, the key the three tools are joined on. |
+| `start` | `integer` | Yes | 1-based inclusive start of the consolidated gene on the scaffold. A protein that is not a gene of the BGC record takes the span of its antiSMASH CDS, else of its FunBGCeX row (whose 0-based start is converted); `0` when no source has one. |
+| `end` | `integer` | Yes | 1-based inclusive end, as `start`. |
+| `strand` | `integer` | Yes | `1` or `-1`; `0` is **not recorded** (T176, T183): the consolidated gene's strand, the antiSMASH CDS's when the gene is missing, `0` for a FunBGCeX-only protein (the analysis file records none). Never read as forward. |
+| `source_labels` | `list[CoreSourceLabel]` | Yes | The nominations, one entry per (tool, label), in the order antiSMASH, FunBGCeX, f-BGM ([§7.I](#i-sub-entity-coresourcelabel-coreevidencesource_labels)). A protein with two classes is one core with several labels (`ICS,NRPS-like`). |
+| `domain_architecture` | `list[CoreDomain]` | Yes | The protein's domains in the order it reads, antiSMASH's first, then FunBGCeX's order ([§7.J](#j-sub-entity-coredomain-coreevidencedomain_architecture)). Empty when neither tool wrote an architecture (a terpene synthase has FunBGCeX `domain_organization` `none`). |
+| `modules` | `list[CoreModule]` | Yes | The antiSMASH `aSModule` records that belong to the protein ([§7.K](#k-sub-entity-coremodule-coreevidencemodules)); empty without a region GenBank or when antiSMASH found none. |
+| `module_counts` | `CoreModuleCounts` | Yes | The A-T modules of the protein by antiSMASH and by FunBGCeX ([§7.L](#l-sub-entity-coremodulecounts-coreevidencemodule_counts)); the routing sums the NRPS proteins of a locus. |
+| `ks_subtype` | `string \| null` | No | The subtype antiSMASH wrote for the protein's `PKS_KS` domain(s) (`Iterative-KS`, `Modular-KS`, `Trans-AT-KS`, `Enediyne-KS`, `Hybrid-KS`), the distinct ones joined by `, ` in protein order; `null` without a KS or a subtype. Real values on the four samples: `Iterative-KS` 17 domains, `Hybrid-KS` 1. |
+| `has_sat` | `boolean \| null` | No | Whether a `SAT` (starter-unit ACP transacylase) domain is in the architecture of either tool; `null` when the protein has no architecture. |
+| `has_pt` | `boolean \| null` | No | Whether a `PT` (product template) domain is, as `has_sat`. |
+| `release_domain` | `string \| null` | No | The last release domain of the architecture as the tool names it: antiSMASH's `Thioesterase` or `TD`, else FunBGCeX's `TE`, `R`, `R/DKC` or `CT`; `null` when there is none. |
+| `integrity` | `CoreIntegrity` | Yes | Are the catalytic domains intact? ([§7.M](#m-sub-entity-coreintegrity-coreevidenceintegrity), decision D16.) |
+| `contig_edge` | `boolean \| null` | No | The `contig_edge` qualifier of the `region` feature of the antiSMASH region GenBank. `null` when the BGC has no antiSMASH region (the routing cannot assess a contig edge there) or the region file could not be read. Real values: 57 BGCs `false`, 4 `true` (`Rickiella_edulis` BGC_003, BGC_018, BGC_026, BGC_032), 55 without a region. |
+| `region_file` | `string \| null` | No | The name of the antiSMASH region GenBank the entry was read from: the one RAIChU reads for the BGC (`raichu_details.region_file`, chosen by the BGC's antiSMASH evidence or by coordinate overlap, never by first match). `null` for a BGC with no antiSMASH region. A file name, never a path (a results tree is relocatable, §0b). |
+| `method` | `string \| null` | No | `funsuite-heuristic:core-evidence`: the provenance of the counts, flags and release domain above, which FunSuite reads from the tools' records ([§0](#0-provenance-the-method-field)). |
+
+Reading an older report: before T227 a Step 2 record has no `cores`; it loads with `cores` `null` and `funsuite structure` writes the evidence the next time it runs on the sample. `null` is "not harvested", `[]` is "harvested, no routing tool named a core".
+
+### I. Sub-Entity: `CoreSourceLabel` (`CoreEvidence.source_labels`)
+
+One routing tool's nomination of a core protein.
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `tool` | `string` | Yes | `antiSMASH`, `FunBGCeX` or `f-BGM`: the three routing tools, spelled as here whatever the `ToolEvidence.tool_name` of the report (`antiSMASH_8`). |
+| `label` | `string` | Yes | The tool's own word, unchanged. antiSMASH: the **rule** that nominated the protein, from the CDS's `gene_functions` line `biosynthetic (rule-based-clusters) <rule>: <component>` (`NRPS`, `T1PKS`, `terpene`, `NRP-metallophore`, `isocyanide-nrp`...; the `biosynthetic-additional` lines are components of a pathway, not nominations). FunBGCeX: one class of the protein's `core` (split on the commas outside parentheses). f-BGM: one family of `putative_core_enzyme`; `Other` names no core and is not recorded. |
+| `original_id` | `string \| null` | No | The tool's id of the prediction the label came from (`ToolEvidence.original_id`): `region004` (from the region file's `region_number`), FunBGCeX's `BGC7`, f-BGM's `BGC_1`. |
+
+### J. Sub-Entity: `CoreDomain` (`CoreEvidence.domain_architecture`)
+
+One domain of a core protein, in protein order (N to C terminus: on the minus strand the highest coordinate comes first, as for `a_domains`).
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `source` | `string` | Yes | `antiSMASH` (an `aSDomain` of the NRPS/PKS domain module, `aSTool` `nrps_pks_domains`; the TIGRFam hits are not part of the architecture) or `FunBGCeX` (one token of the protein's `domain_organization`, e.g. `A`, `T`, `C`, `CT`, `KS`, `R/DKC`). |
+| `name` | `string` | Yes | antiSMASH: the `aSDomain` qualifier (`AMP-binding`, `PP-binding`, `PCP`, `Condensation`, `PKS_KS`...). FunBGCeX: the token. |
+| `start` | `integer \| null` | No | 1-based inclusive on the scaffold: the region file's own number shifted by its `Orig. start` (T150). `null` for a FunBGCeX token (the file records the order only). |
+| `end` | `integer \| null` | No | As `start`. |
+| `strand` | `integer \| null` | No | The `aSDomain` feature's strand, `0` when it has no single strand; `null` for a FunBGCeX token. |
+| `subtype` | `string \| null` | No | antiSMASH's `domain_subtypes` qualifier (`Iterative-KS`, `Condensation_DCL`, `cMT`...). |
+| `domain_id` | `string \| null` | No | antiSMASH's `domain_id` (`nrpspksdomains_AFUA_6G09610_AMP-binding.1`), the key `modules` and `integrity.checks` use. |
+
+### K. Sub-Entity: `CoreModule` (`CoreEvidence.modules`)
+
+An antiSMASH `aSModule` record, as the region GenBank wrote it. A module belongs to the protein that carries its first domain: a module split between two genes is listed on that one, and `locus_tags` names both.
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `type` | `string` | Yes | antiSMASH's: `nrps`, `pks` or `unknown`. |
+| `complete` | `boolean \| null` | No | `true` for the `complete` flag, `false` for `incomplete`, `null` when antiSMASH wrote neither. |
+| `starter` | `boolean` | Yes | The `starter_module` flag. |
+| `final` | `boolean` | Yes | The `final_module` flag. |
+| `iterative` | `boolean` | Yes | The `iterative` flag (antiSMASH's own signal of an iterative PKS module). |
+| `domains` | `list[string]` | Yes | The names of the module's domains in protein order. |
+| `locus_tags` | `list[string]` | Yes | Every protein the module names. |
+| `start` | `integer` | Yes | 1-based inclusive on the scaffold. |
+| `end` | `integer` | Yes | As `start`. |
+| `strand` | `integer` | Yes | `1`, `-1` or `0` (not recorded). |
+
+### L. Sub-Entity: `CoreModuleCounts` (`CoreEvidence.module_counts`)
+
+The A-T modules of one protein, counted by two sources. The initiation module counts (decision D7: a dipeptide synthetase `A-T-C-A-T` has two). An **antiSMASH** A-T module is an `aSModule` of type `nrps` whose domains hold an adenylation domain (`AMP-binding` or `A-OX`) and a carrier protein (`PCP`, `PP-binding`, `ACP`, `ACP_beta` or `PKS_PP`): these two sets are antiSMASH's own (`ADENYLATIONS` and `CARRIER_PROTEINS` of `detection/nrps_pks_domains/module_identification.py`, 8.0.4). The **FunBGCeX** count is the number of adjacent `A`, `T` tokens in the protein's `domain_organization`.
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `antismash` | `integer \| null` | No | The count by antiSMASH; `0` when antiSMASH saw the protein and found no A-T module; `null` when it did not (no region GenBank, or the protein is not a CDS of it). |
+| `funbgcex` | `integer \| null` | No | The count by FunBGCeX; `null` when the protein has no FunBGCeX domain order (FunBGCeX writes one only for a protein with a KS or an A domain). |
+| `agree` | `boolean \| null` | No | `antismash == funbgcex`; `null` unless both exist. |
+
+Real values (the approved appendix): demo `NC_007199.1` BGC_007 3 / 3 (`AFUA_6G09610` `C-A-T-E` 1 / 1 and `AFUA_6G09660` `A-T-C-A-T-C-T` 2 / 2), BGC_008 4 / 4, `Rickiella_edulis` BGC_027 4 / 4, `GCF_000585535.1` BGC_019 3 / 3 and BGC_052 **1 / 2** (the one disagreement: antiSMASH's second module is a condensation domain and a carrier, no A).
+
+### M. Sub-Entity: `CoreIntegrity` (`CoreEvidence.integrity`)
+
+Are the catalytic domains of the protein intact? antiSMASH's `active_site_finder` (run because Step 1 passes `--asf`) covers **PKS domains, thioesterases and p450s only**: there is no check for an NRPS A, T or C domain, so an NRPS is `not_assessed` (decision D16). The flag never gates a route by itself; a PKS never assembles.
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `flag` | `string` | Yes | FunSuite's reading of the checks of the protein's `PKS_*` domains: `failed` when any sentence ends a part in `: False` (antiSMASH writes `catalytic triad H,G,P found: False`), `passed` when there is a `: True` part and no `False`, else `not_assessed` (an NRPS, a protein with no `PKS_*` check, or only inconclusive ones). Default `not_assessed`. |
+| `checks` | `list[CoreIntegrityCheck]` | Yes | The pairings of antiSMASH's `modules["antismash.modules.active_site_finder"].pairings` for the protein's domains, in protein order, each with the `aSDomain` name and antiSMASH's sentences unchanged (`CoreIntegrityCheck`: `domain_id`, `domain`, `findings`). Includes the checks that do not drive `flag` (an `ACP` or `Thioesterase` of an NRPS). Empty when the antiSMASH run wrote no JSON or the module found nothing. |
+
+Real value: demo BGC_009 `AFUA_6G13930` (HR-PKS): KS cysteine and histidines found, AT serine found, DH triad `found: False`, so `failed`. Each check is a `CoreIntegrityCheck` ([§7.N](#n-sub-entity-coreintegritycheck-coreintegritychecks)).
+
+### N. Sub-Entity: `CoreIntegrityCheck` (`CoreIntegrity.checks`)
+
+What antiSMASH's `active_site_finder` wrote for one domain of a core.
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `domain_id` | `string` | Yes | The pairing's domain id, a `domain_id` of `CoreEvidence.domain_architecture`. |
+| `domain` | `string \| null` | No | The `aSDomain` name of that domain (`PKS_KS`, `PKS_AT`, `PKS_DH`, `PKS_KR`, `ACP`, `Thioesterase`...). |
+| `findings` | `list[string]` | Yes | antiSMASH's sentences, unchanged (`found active site cysteine: True, scaffold matched GSSS: True`, `(Methyl)Malonyl-CoA specificity inconclusive`). |
+
+### O. Sub-Entity: `PredictorCall` (`ADomainFeature.predictor_calls`)
+
+One predictor's call on a catalytic domain (T227, decision D17: "any predictor call counts; confidence as given, `null` allowed; record which predictors called each domain"). `ADomainFeature.tool` / `method` stay the single producer of the headline `predicted_substrate`; `predictor_calls` lists every predictor that called the domain, the headline's included, so that the routing can tell a domain nobody called from one two predictors called differently. The Stachelhaus-NN lookup is made for every A domain of the `ensemble` and `raichu` engines, also where antiSMASH had called it (it is a cheap in-process lookup that changes no headline); `--engine antismash` consults antiSMASH only, and `--engine maspr` leaves A domains to MASPR.
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `tool` | `string` | Yes | The predictor: `antiSMASH_NRPSPredictor`, `antiSMASH_PKSPredictor`, `Stachelhaus-NN`, `MASPR`, or the `tool` column of an external predictions file (`external_predictions` when absent). |
+| `method` | `string \| null` | No | Provenance label, see [§0](#0-provenance-the-method-field): `funsuite-heuristic:stachelhaus-nn` for Stachelhaus-NN, `upstream:maspr@<commit>` for MASPR, the file's `method` column for an external call, `null` for antiSMASH (version not recorded yet). |
+| `substrate` | `string` | Yes | The predictor's call. A domain it did not call has no entry. |
+| `confidence` | `float \| null` | No | As the predictor gave it: antiSMASH's constant `1.0` for any non-`X` consensus (`step2_structure_predictor.py`, the harvest), Stachelhaus-NN's similarity (not a calibrated probability), `null` for MASPR (a ranking, no probability). No consumer reads any of them as a probability. |
+| `rank` | `integer` | Yes | The position of the call in the order of preference the engine applies, from `1`: an external predictions file's call first, then antiSMASH's, then Stachelhaus-NN's. `rank` 1 is the call that became the domain's headline (`predicted_substrate`, `tool`). |
+
+Reading an older report: before T227 `predictor_calls` is not written; a domain loads with `[]`, and its headline fields are what they were.
 
 ---
 

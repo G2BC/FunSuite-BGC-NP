@@ -1,0 +1,102 @@
+LOCUS       NC_007199              30840 bp    DNA     linear   CON 11-DEC-2025
+DEFINITION  Aspergillus fumigatus Af293 chromosome 6, whole genome shotgun
+            sequence.
+ACCESSION   NC_007199
+VERSION     NC_007199.1
+KEYWORDS    WGS; RefSeq.
+SOURCE      Aspergillus fumigatus Af293
+  ORGANISM  Aspergillus fumigatus Af293
+            Eukaryota; Fungi; Dikarya; Ascomycota; Pezizomycotina;
+            Eurotiomycetes; Eurotiomycetidae; Eurotiales; Aspergillaceae;
+            Aspergillus; Aspergillus subgen. Fumigati.
+REFERENCE   1  (bases 1 to 3778736)
+  AUTHORS   Nierman,W.C., Pain,A., Anderson,M.J., Wortman,J.R., Kim,H.S.,
+            Arroyo,J., Berriman,M., Abe,K., Archer,D.B., Bermejo,C., Bennett,J.,
+            Bowyer,P., Chen,D., Collins,M., Coulsen,R., Davies,R., Dyer,P.S.,
+            Farman,M., Fedorova,N., Fedorova,N., Feldblyum,T.V., Fischer,R.,
+            Fosker,N., Fraser,A., Garcia,J.L., Garcia,M.J., Goble,A.,
+            Goldman,G.H., Gomi,K., Griffith-Jones,S., Gwilliam,R., Haas,B.,
+            Haas,H., Harris,D., Horiuchi,H., Huang,J., Humphray,S., Jimenez,J.,
+            Keller,N., Khouri,H., Kitamoto,K., Kobayashi,T., Konzack,S.,
+            Kulkarni,R., Kumagai,T., Lafon,A., Latge,J.P., Li,W., Lord,A.,
+            Lu,C., Majoros,W.H., May,G.S., Miller,B.L., Mohamoud,Y., Molina,M.,
+            Monod,M., Mouyna,I., Mulligan,S., Murphy,L., O'Neil,S., Paulsen,I.,
+            Penalva,M.A., Pertea,M., Price,C., Pritchard,B.L., Quail,M.A.,
+            Rabbinowitsch,E., Rawlins,N., Rajandream,M.A., Reichard,U.,
+            Renauld,H., Robson,G.D., Rodriguez de Cordoba,S.,
+            Rodriguez-Pena,J.M., Ronning,C.M., Rutter,S., Salzberg,S.L.,
+            Sanchez,M., Sanchez-Ferrero,J.C., Saunders,D., Seeger,K.,
+            Squares,R., Squares,S., Takeuchi,M., Tekaia,F., Turner,G., Vazquez
+            de Aldana,C.R., Weidman,J., White,O., Woodward,J., Yu,J.H.,
+            Fraser,C., Galagan,J.E., Asai,K., Machida,M., Hall,N., Barrell,B.
+            and Denning,D.W.
+  TITLE     Genomic sequence of the pathogenic and allergenic filamentous fungus
+            Aspergillus fumigatus
+  JOURNAL   Nature 438 (7071), 1151-1156 (2005)
+   PUBMED   16372009
+  REMARK    Erratum:[Nature. 2006 Jan 26;439(7075):502. Lafton, Anne [corrected
+            to Lafon, Anne]]
+REFERENCE   2  (bases 1 to 3778736)
+  CONSRTM   NCBI Genome Project
+  TITLE     Direct Submission
+  JOURNAL   Submitted (11-DEC-2025) National Center for Biotechnology
+            Information, NIH, Bethesda, MD 20894, USA
+REFERENCE   3  (bases 1 to 3778736)
+  AUTHORS   Nierman,W., Wortman,J., Pain,A., Anderson,M.J., Arroya,J., Hall,N.,
+            Barrell,B., Fraser,C. and Denning,D.W.
+  TITLE     Direct Submission
+  JOURNAL   Submitted (20-MAY-2005) The Institute for Genomic Research, 9712
+            Medical Center Dr, Rockville, MD 20850, USA
+COMMENT     ##Genome-Annotation-Data-START##
+            Annotation Provider :: INSDC submitter
+            Annotation Status   :: Full annotation
+            Annotation Pipeline :: Eukaryotic Annotation Propagation Pipeline
+            ##Genome-Annotation-Data-END##
+            ##antiSMASH-Data-START##
+            Version             :: 8.0.4
+            Run date            :: 2026-09-30 11:38:41
+            NOTE :: This is a single region extracted from a larger record!
+            Orig. start         :: 102858
+            Orig. end           :: 133698
+            ##antiSMASH-Data-END##
+            PROVISIONAL REFSEQ: This record has not yet been subject to final
+            NCBI review. The reference sequence is identical to CM000174.
+FEATURES             Location/Qualifiers
+     region          1..30840
+                     /candidate_cluster_numbers="1"
+                     /contig_edge="False"
+                     /product="terpene"
+                     /region_number="1"
+                     /rules="(PT_phytoene_like or phytoene_synt or Lycopene_cycl
+                     or Lycopene_cycl_fung or T1TS or T1TS_KS or T2TS or TS_UbiA
+                     or TS_Pyr4)"
+                     /tool="antismash"
+     CDS             complement(join(15001..15193,15237..15581,15629..15840))
+                     /codon_start=1
+                     /db_xref="GeneID:3503635"
+                     /db_xref="FungiDB:AFUA_6G00460"
+                     /gene_functions="biosynthetic (rule-based-clusters)
+                     terpene: TS_Pyr4"
+                     /gene_kind="biosynthetic"
+                     /locus_tag="AFUA_6G00460"
+                     /old_locus_tag="Afu6g00460"
+                     /product="uncharacterized protein"
+                     /protein_id="XP_731509.1"
+                     /sec_met_domain="TS_Pyr4 (E-value: 1e-27, bitscore: 93.2,
+                     seeds: 48, tool: rule-based-clusters)"
+                     /transl_table=1
+     aSDomain        22241..22804
+                     /aSDomain="PKS_ER"
+                     /aSTool="nrps_pks_domains"
+                     /database="nrpspksdomains.hmm"
+                     /detection="hmmscan"
+                     /domain_id="nrpspksdomains_AFUA_6G00510_PKS_ER.1"
+                     /evalue="2.30E-14"
+                     /label="AFUA_6G00510_PKS_ER.1"
+                     /locus_tag="AFUA_6G00510"
+                     /protein_end="206"
+                     /protein_start="18"
+                     /score="45.2"
+                     /tool="antismash"
+ORIGIN
+//

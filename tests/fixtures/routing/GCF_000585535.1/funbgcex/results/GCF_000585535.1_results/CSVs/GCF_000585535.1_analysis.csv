@@ -1,0 +1,6 @@
+,locus_tag,scaffold,start,end,length,BP,core,domain_organization,Pfam,known_homologue,known_homologue_identity
+5340,A1O5_05361,NW_006912928,939464,940505,346,1,none,none,Methyltransf_33,FsqC,30.4
+5341,A1O5_05362,NW_006912928,940800,941871,356,1,none,none,Abhydrolase_3,none,none
+5342,A1O5_05363,NW_006912928,942430,946818,912,1,none,none,"ABC2_membrane, LolU",EriD,44.1
+5343,A1O5_05364,NW_006912928,947858,953220,1623,1,"ICS,NRPS-like",A-T-Transferase,"DIT1_PvcA, AA-adenyl-dom, ACP_PCP, Transferase",CrmA,68.5
+12894,A1O5_12947,NW_006912960,177340,183705,2104,1,NRPS,A-T-C-A-T-CT,"AA-adenyl-dom, ACP_PCP, NRPS_C, NRPS_CT",SidD,63.0

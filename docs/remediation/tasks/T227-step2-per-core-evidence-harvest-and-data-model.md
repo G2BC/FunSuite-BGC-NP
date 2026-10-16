@@ -1,6 +1,6 @@
 # T227 · Step 2 harvests per-core routing evidence from the files Step 1 already wrote, and records it per core
 
-**Status:** todo (ready: T226 is done, approved by the user on 2026-10-08; depends on T226 (done); position 1 of 9 in the merge order)
+**Status:** done (branch `t227-step2-per-core-evidence-harvest`, one commit on `docs-structure-routing-approved` 0802cad, not pushed; verified: the unit tier 2984 passed (base 2941 + 43 new), ruff 0, web 747 + 17 skipped (764 with a demo report) and the build, and a real base-against-branch run of `funsuite structure --skip-bgc-map` in `funsuite-raichu` on the 116 BGCs of the four host samples: `step2_predictions.json` identical to the base's apart from `predictions[].cores` and `a_domains[].predictor_calls`, the TSV byte-identical, 81 BGCs with a core, 61 with an antiSMASH region (57 `contig_edge` false, 4 true), 55 without, module counts 3/3, 4/4 and 1/2; not verified: a web job and a Snakemake run end to end (the web runner and the rule call the same `funsuite structure`, which auto-detects `<sample>/funbgcex`), Firefox/Safari n/a, no frontend component reads the evidence)
 
 **Feature:** Structure routing
 
@@ -96,7 +96,41 @@ Run `fs "$WT" structure "$S/branch/<sample>" --skip-bgc-map --log-dir "$(mktemp 
 
 ## Outcome
 
-(empty until the card is done)
+Done on 2026-10-08. Branch `t227-step2-per-core-evidence-harvest`, one commit on `docs-structure-routing-approved` (0802cad), nothing pushed. Guide section: `docs/step_02_structure_prediction.md` §4.9; dictionary: `docs/data_dictionary.md` §7.H to §7.O.
+
+**What was built.** `src/funsuite_bgc_np/routing_evidence.py` (pure readers; `RoutingEvidenceSources` keeps the sample's files, `harvest_core_evidence(bgc, sources)` returns the `CoreEvidence` list and the problems), `CoreEvidence` and its seven sub-models plus `PredictorCall` in `consolidation/models.py`, `TierAStructurePrediction.cores` (`None` in an older report, so "not harvested" is not read as "no core") and `ADomainFeature.predictor_calls`, the wiring in `Step2StructurePredictor` (`predict_bgc` records `cores` on the Tier A, RiPP and Bypassed records; `process_sample` builds the sample's sources and auto-detects `<sample>/funbgcex`; the Stachelhaus-NN and MASPR runners fill `predictor_calls`), the TypeScript types, the dictionary, an extended `dataIngestion.test.mjs`, 43 new unit tests on trimmed real fixtures (`tests/fixtures/routing/`) and one `predictor_calls` assertion in `test_step2.py`. No route, class, gate, engine, Step 3/4 value, export or component changed.
+
+**Real-data A/B** (`funsuite structure <copy> --skip-bgc-map` with the `funsuite-raichu` interpreter, `PYTHONPATH` the tree under test and its `__file__` asserted, base = `git archive` of the base commit, scratch read-only copies of the demo `NC_007199.1` (9 BGCs) and `NC_007198.1` (1) and of `Rickiella_edulis` (39) and `GCF_000585535.1` (67) from the main checkout):
+
+| | demo 199 | demo 198 | Rickiella | GCF | total |
+| :-- | --: | --: | --: | --: | --: |
+| BGCs | 9 | 1 | 39 | 67 | 116 |
+| BGCs with at least one core | 9 | 0 | 39 | 33 | **81** (the other 35: 24 with no routing-tool entry, 11 with only an f-BGM `Other`) |
+| cores | 14 | 0 | 44 | 41 | 99 |
+| BGCs with an antiSMASH region | 6 | 0 | 31 | 24 | **61** (57 `contig_edge` false, 4 true: Rickiella BGC_003, 018, 026, 032; 55 without, `region_file` null) |
+| `aSModule` records on cores | 11 | 0 | 26 | 20 | 57 |
+| A-T modules, antiSMASH / FunBGCeX | 9 / 9 | 0 / 0 | 8 / 10 | 11 / 12 | 28 / 31 |
+| KS subtype | 1 Iterative | 0 | 14 Iterative, 1 Hybrid | 2 Iterative | 17 cores Iterative-KS, 1 Hybrid-KS |
+| cores with a release domain | 4 | 0 | 7 | 11 | 22 |
+| `active_site_finder` flag passed / failed | 0 / 1 | 0 / 0 | 11 / 4 | 3 / 0 | 14 / 5 |
+
+The approved cases read: demo BGC_007 3 / 3 (`AFUA_6G09610` `C-A-T-E`, `AFUA_6G09660` `A-T-C-A-T-C-T`), BGC_008 4 / 4, Rickiella BGC_027 4 / 4, GCF BGC_019 3 / 3 and **BGC_052 1 / 2** (`agree` false); `A1O5_05364` is one core with `FunBGCeX:ICS` and `FunBGCeX:NRPS-like`; `RICKED_008325` carries the rules `NRP-metallophore` and `NRPS`, `RICKED_008327` only `NRP-metallophore`; the `PPPS` proteins of Rickiella BGC_008, 023 and 031 (in `<genome>_analysis.csv`, in no FunBGCeX cluster) are nominated by antiSMASH's `terpene-precursor` only. Byte identity: `jq -S` of the base's and the branch's `step2_predictions.json` (`created_at` and the copy's root normalised, the branch's `predictions[].cores` and `a_domains[].predictor_calls` deleted) is empty on all four samples; `stachelhaus_nn_predictions.tsv` is byte-identical; `fungi_bgc_consolidated_with_structures.json` is identical apart from the same keys; the 22 SVGs that differ byte-wise differ only by matplotlib's `dc:date` and random clip-path ids. Cost: +1.3 s and +26 MB on `GCF_000585535.1` (4.7 s, 519 MB at the base; 6.0 s, 545 MB). The three real older reports (2026-09-30) load, `cores` is `None` and `predictor_calls` `[]`, and a re-save keeps every old key and value and adds only `cores`, `predictor_calls` and `structure_completeness` (T113's default).
+
+**Decisions of this card, for the reviewer.**
+
+1. *Missing is not unreadable.* The card says a missing file is a `step2_warnings` entry; the orchestrator's brief says a missing file is recorded as such in the evidence and only a present-but-unreadable one is loud. The second is implemented: a missing tool directory, FunBGCeX table or antiSMASH JSON leaves the evidence empty with no entry (the 55 BGCs with no region and the Rickiella sample, which has no JSON, would otherwise add warnings to a record that must stay byte-identical). The exceptions that do warn: a BGC whose own antiSMASH evidence promises a region file the existing directory lacks, and a BGC that merges several antiSMASH regions (only the one RAIChU reads is read). None occurs in the 116 BGCs.
+2. *The A-T carrier set is antiSMASH's own,* not the card's `PCP` / `PP-binding` / `ACP`: `ADENYLATIONS` (`AMP-binding`, `A-OX`) and `CARRIER_PROTEINS` (`ACP`, `ACP_beta`, `PCP`, `PKS_PP`, `PP-binding`) of `detection/nrps_pks_domains/module_identification.py` 8.0.4. It changes none of the six NRPS loci of the appendix; it changes `AFUA_6G08560` (demo BGC_006, an NRPS-like `A-T-R` whose carrier antiSMASH names `PKS_PP`) from 0 to 1, which then agrees with FunBGCeX.
+3. *`cores` defaults to `None`, not `[]`,* so that an older report is not read as "no core". The brief's "re-saves unchanged" holds for every key and value; the re-save adds the new keys at their defaults.
+4. *`PredictorCall.rank`* is the position in the engine's order of preference (1 is the headline), because the card does not define it; MASPR's own per-ranking `rank` stays in `alternative_substrates`. The Stachelhaus-NN match is also looked up for an A domain antiSMASH had called (ensemble and raichu engines only; cheap, in process, no headline changes), which is what makes a predictor disagreement visible (demo `AFUA_6G12080_AMP-binding.1`: `4clBza` by antiSMASH, `Ala` by Stachelhaus-NN). A checkout without the reference table records no Stachelhaus-NN call; the pre-flight refuses the run before that.
+5. *A `CoreEvidence.method` field* (`funsuite-heuristic:core-evidence`) was added although the card lists none: the module counts, `has_sat`, `has_pt`, `release_domain` and `integrity.flag` are FunSuite's reading of the tools' records, and the standing rule asks such a value to say so.
+6. *FunBGCeX membership.* A FunBGCeX class counts for a BGC only when the protein lies in one of the FunBGCeX clusters of that BGC (the `ToolEvidence` span or its end locus tags); a FunBGCeX row of the BGC's protein still gives its domain order. Only `<genome>_analysis.csv` is read, not the `/core` qualifier of the cluster GenBank (the card names the CSV).
+7. *A module belongs to the protein that carries its first domain;* two PKS modules of `Rickiella_edulis` span two genes and are listed on the first, with both loci in `locus_tags`.
+8. *Integrity.* `flag` reads only the `PKS_*` domains' checks; an `ACP` check on an NRPS is recorded in `checks` and does not make it `passed` (D16).
+9. *Duplicates.* A file the antiSMASH harvest already reported under `antismash-gbk` / `antismash-json` is not reported again as `routing-evidence`, and a region problem the RiPP hunter reported is not repeated: one entry per file per record (T115).
+10. `contig_edge` is read from the `region` feature (also on `cand_cluster` and `protocluster`); the card's "Iterative-KS 16" is 17 domains in the four samples' region files (14 + 2 + 1).
+11. `process_sample` has a `funbgcex_dir` argument (auto-detected `<sample>/funbgcex`); no CLI option, workflow file or web field was added or needed.
+
+**Not verified.** A web job and a Snakemake run end to end; both call `funsuite structure`, and the workflow was not touched (so `snakefmt` and `snakemake -n` were not run). Nothing renders the evidence: no component reads it (a test pins this).
 
 ## Reporting
 

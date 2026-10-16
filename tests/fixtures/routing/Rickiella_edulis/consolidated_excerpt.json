@@ -1,0 +1,157 @@
+{
+ "sample_id": "Rickiella_edulis",
+ "bgcs": [
+  {
+   "consolidated_id": "BGC_008_RICKED_scaf_5",
+   "scaffold": "RICKED_scaf_5",
+   "consensus_class": "Terpene",
+   "consensus_tier": "Low",
+   "max_start": 216390,
+   "max_end": 247532,
+   "organism": "Rickiella edulis",
+   "strain": "NMJ514",
+   "cassis_boundaries": null,
+   "genes": [
+    {
+     "locus_tag": "RICKED_001141",
+     "start": 231390,
+     "end": 232532,
+     "strand": 1,
+     "function": "biosynthetic",
+     "is_core": true
+    }
+   ],
+   "tool_predictions": [
+    {
+     "tool_name": "antiSMASH_8",
+     "original_id": "region001",
+     "raw_class": "terpene-precursor",
+     "start": 216390,
+     "end": 247532,
+     "score": null,
+     "method": null,
+     "metadata": {
+      "all_genes": [
+       "RICKED_001136",
+       "RICKED_001137",
+       "RICKED_001138",
+       "RICKED_001139",
+       "RICKED_001140",
+       "RICKED_001141",
+       "RICKED_001142",
+       "RICKED_001143",
+       "RICKED_001144",
+       "RICKED_001145",
+       "RICKED_001146",
+       "RICKED_001147"
+      ],
+      "core_genes": [
+       "RICKED_001141"
+      ],
+      "products": [
+       "terpene-precursor"
+      ]
+     }
+    }
+   ],
+   "gcf_id": null,
+   "method": "funsuite-heuristic:consensus-sweep",
+   "mobilome": {
+    "nearest_captain": null
+   }
+  },
+  {
+   "consolidated_id": "BGC_027_RICKED_scaf_74",
+   "scaffold": "RICKED_scaf_74",
+   "consensus_class": "NRPS",
+   "consensus_tier": "Medium",
+   "max_start": 101788,
+   "max_end": 187988,
+   "organism": "Rickiella edulis",
+   "strain": "NMJ514",
+   "cassis_boundaries": null,
+   "genes": [
+    {
+     "locus_tag": "RICKED_008325",
+     "start": 131788,
+     "end": 149324,
+     "strand": -1,
+     "function": "biosynthetic",
+     "is_core": true
+    },
+    {
+     "locus_tag": "RICKED_008327",
+     "start": 156436,
+     "end": 157988,
+     "strand": 1,
+     "function": "biosynthetic",
+     "is_core": true
+    }
+   ],
+   "tool_predictions": [
+    {
+     "tool_name": "antiSMASH_8",
+     "original_id": "region002",
+     "raw_class": "NRP-metallophore, NRPS",
+     "start": 101788,
+     "end": 187988,
+     "score": null,
+     "method": null,
+     "metadata": {
+      "all_genes": [
+       "RICKED_008316",
+       "RICKED_008317",
+       "RICKED_008318",
+       "RICKED_008319",
+       "RICKED_008320",
+       "RICKED_008321",
+       "RICKED_008322",
+       "RICKED_008323",
+       "RICKED_008324",
+       "RICKED_008325",
+       "RICKED_008326",
+       "RICKED_008327",
+       "RICKED_008328",
+       "RICKED_008329",
+       "RICKED_008330",
+       "RICKED_008331",
+       "RICKED_008332",
+       "RICKED_008333"
+      ],
+      "core_genes": [
+       "RICKED_008325",
+       "RICKED_008327"
+      ],
+      "products": [
+       "NRP-metallophore",
+       "NRPS"
+      ]
+     }
+    },
+    {
+     "tool_name": "FunBGCeX",
+     "original_id": "BGC27",
+     "raw_class": "NRPS",
+     "start": 131788,
+     "end": 157988,
+     "score": null,
+     "method": "upstream:funbgcex@1.0.1",
+     "metadata": {
+      "all_genes": [
+       "RICKED_008325",
+       "RICKED_008327"
+      ],
+      "core_genes": [
+       "NRPS"
+      ]
+     }
+    }
+   ],
+   "gcf_id": null,
+   "method": "funsuite-heuristic:consensus-sweep",
+   "mobilome": {
+    "nearest_captain": null
+   }
+  }
+ ]
+}
