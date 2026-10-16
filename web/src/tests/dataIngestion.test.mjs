@@ -1849,6 +1849,67 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.doesNotMatch(types, /\n {2}parameters: JobParameters/);
   });
 
+  // T235: the structure routing's two constants are recorded by a web job as `step2.routing`, copied from TOOL_DEFAULTS and never
+  // retyped by the runner; the dictionary documents them (§1.C) and the routes table (§7.E2); the web reads neither yet.
+  it('should type and document the routing constants a web job records and the structure routes table (T235)', () => {
+    const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+    const runner = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'server', 'pipeline_runner.py'), 'utf-8');
+    const defaults = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'defaults.py'), 'utf-8');
+    const router = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'structure_routing.py'), 'utf-8');
+    const producer = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'step2_structure_predictor.py'), 'utf-8');
+
+    // The two keys are the table's, the TypeScript type's (a Pick of the report's own `routing` record) and §1.C's.
+    const table = defaults.match(/"structure_routing": \{"min_at_modules": (\d+), "assembly_cap": (\d+)\}/);
+    assert.ok(table, 'defaults.py must hold TOOL_DEFAULTS["structure_routing"] = {min_at_modules, assembly_cap}');
+    const keys = ['min_at_modules', 'assembly_cap'];
+    assert.match(types, /export type JobRoutingParameters = Pick<RoutingProvenance, 'min_at_modules' \| 'assembly_cap'>;/);
+    assert.match(types, /step2: JsonObject & \{ routing\?: JobRoutingParameters \};/);
+    const jobSection = dictionarySection(dictionary, 'JobParameters');
+    for (const key of ['routing', ...keys]) assert.ok(jobSection.includes(`\`${key}\``), `§1.C must document step2.${key}`);
+    assert.match(jobSection, /`routing` \(T235\)/);
+    for (const field of keys) assert.ok(pydanticFields(fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8'), 'RoutingProvenance').includes(field));
+    // The runner copies the table (every key it has) and types no number of its own.
+    assert.ok(runner.includes('"routing": defaults("structure_routing"),'), 'job_parameters copies TOOL_DEFAULTS["structure_routing"]');
+    assert.doesNotMatch(runner, new RegExp(`min_at_modules|assembly_cap|\\b${table[1]}\\b, ?${table[2]}\\b`), 'the runner never retypes the two constants');
+
+    // The routes table: every column the writer has is documented, the file is written by the one place that writes the Step 2
+    // outputs, and its name is one constant.
+    const columns = router.match(/ROUTES_TSV_COLUMNS = \(([^)]*)\)/);
+    assert.ok(columns, 'structure_routing.py must define ROUTES_TSV_COLUMNS');
+    const names = [...columns[1].matchAll(/"(\w+)"/g)].map((m) => m[1]);
+    assert.deepStrictEqual(names, ['bgc_id', 'scope', 'locus_tag', 'canonical_class', 'structure_route', 'route_reasons', 'mixed_locus', 'module_counts', 'contig_edge']);
+    const tsvSection = dictionarySection(dictionary, 'structure_routes.tsv');
+    for (const name of names) assert.ok(tsvSection.includes(`| \`${name}\` |`), `§7.E2 must document the column ${name}`);
+    assert.match(router, /ROUTES_TSV_NAME = "structure_routes\.tsv"/);
+    assert.ok(producer.includes('self.export_routes_tsv(predictions, routes_target)'), 'process_sample writes the routes table');
+    assert.ok(producer.includes('"routes_tsv": str(routes_target) if routes_target else None,'));
+    assert.ok(dictionarySection(dictionary, 'Step2StructureReport').includes('`routes_tsv`'), '§7.D must document metadata.routes_tsv');
+    // The web reads neither: a job's card names the table, the pages show routes from the report.
+    const readers = [];
+    const walk = (dir) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) walk(full);
+        else if (/\.tsx?$/.test(entry.name) && entry.name !== 'bgc.ts' && /structure_routes|routes_tsv|assembly_cap|min_at_modules/.test(fs.readFileSync(full, 'utf-8')))
+          readers.push(path.relative(webDir, full).split(path.sep).join('/'));
+      }
+    };
+    walk(path.join(webDir, 'src'));
+    assert.deepStrictEqual(readers, [], 'no web file reads the routes table or the routing constants before the card that shows them');
+  });
+
+  it('should record the routing constants of a web job as the table has them (T235)', { skip: skipReason }, () => {
+    const data = JSON.parse(fs.readFileSync(samplePath, 'utf-8'));
+    const parameters = data.metadata && data.metadata.parameters;
+    if (parameters === undefined || parameters === null) return; // a CLI or Snakemake report, or one from before T235
+    const defaults = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'defaults.py'), 'utf-8');
+    const table = defaults.match(/"structure_routing": \{"min_at_modules": (\d+), "assembly_cap": (\d+)\}/);
+    const routing = parameters.step2.routing;
+    if (routing === undefined) return; // a job written before T235
+    assert.deepStrictEqual(routing, { min_at_modules: Number(table[1]), assembly_cap: Number(table[2]) });
+  });
+
   it('should read the report as before whether or not it carries the thresholds record (T126)', { skip: skipReason }, () => {
     const data = JSON.parse(fs.readFileSync(samplePath, 'utf-8'));
     const parameters = data.metadata && data.metadata.parameters;

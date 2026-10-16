@@ -113,6 +113,7 @@ from .step2_structure_predictor import (
 from .step3_chemical_classifier import Step3ChemicalClassifier
 from .step4_bioactivity_properties import Step4BioactivityPropertiesPredictor, read_step4_input
 from .step_reports import ReportInputError
+from .structure_routing import ROUTES_TSV_NAME, no_structure_words, route_count_words
 
 SAMPLE_METADATA_FLAGS = ("organism", "strain", "taxonomy", "tax_id")
 
@@ -1465,7 +1466,7 @@ def build_parser() -> argparse.ArgumentParser:
     structure_parser = subparsers.add_parser(
         "structure",
         aliases=["predict-structure", "step2"],
-        help="Step 2: Chemical Structure Prediction — Predict chemical structures for consolidated BGCs via Tractability Gate and catalytic engines.",
+        help="Step 2: Chemical Structure Prediction — route each core enzyme of the consolidated BGCs (structure routing: Assembled, Partial, Homology analog, Class only, Needs review, Skipped) and run the engines the route allows. Writes step2_predictions.json, stachelhaus_nn_predictions.tsv and structure_routes.tsv.",
     )
     structure_parser.add_argument(
         "sample_dir_or_json",
@@ -1485,7 +1486,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--output",
         dest="output_path",
         default=None,
-        help="Output path for step2_predictions.json (defaults to <sample_dir>/structures/step2_predictions.json).",
+        help="Output path for step2_predictions.json (defaults to <sample_dir>/structures/step2_predictions.json). structure_routes.tsv (one row per BGC and one per core enzyme, with the structure route) is written beside it.",
     )
     structure_parser.add_argument(
         "--output-tsv",
@@ -1573,7 +1574,7 @@ def build_parser() -> argparse.ArgumentParser:
     structure_parser.add_argument(
         "--tools",
         default="maspr,raichu",
-        help="Comma-separated Tier A engine ids, kept for the config contract; the runners that execute are chosen by --engine.",
+        help="Comma-separated engine ids, kept for the config contract; the runners that execute are chosen by --engine.",
     )
     _add_log_dir_option(structure_parser, LOGS_BESIDE_REPORT)
 
@@ -3026,20 +3027,15 @@ def main(argv: list[str] | None = None) -> int:
             skip_ripp=getattr(args, "skip_ripp", False),
         )
 
+        # The routes in plain words (decision D3; the codes are in step2_predictions.json and structure_routes.tsv), then how
+        # many records carry a structure and why the others carry none.
+        reporter.progress(f"Step 2 Complete: {report.total_bgcs} BGC(s) evaluated.", log_file=log)
         reporter.progress(
-            f"Step 2 Complete: {report.total_bgcs} BGC(s) evaluated. "
-            f"{report.tier_a_eligible_count} routed to Tier A (assembled or partial), "
-            f"{report.tier_a_bypassed_count} bypassed.",
+            f"Structure routes: {route_count_words(report.route_counts, report.total_bgcs)}. The route decides the engines: "
+            "RAIChU runs for Assembled only; Partial records building blocks without a SMILES; the other routes run no engine.",
             log_file=log,
         )
-        if report.route_counts:
-            reporter.progress(
-                "Structure routes: "
-                + ", ".join(f"{route} {count}" for route, count in report.route_counts.items())
-                + ". The route decides the engines: RAIChU runs for A_ASSEMBLE only; A_PARTIAL records building "
-                "blocks without a SMILES; the other routes run no engine.",
-                log_file=log,
-            )
+        reporter.progress(f"Structures: {no_structure_words(report.predictions)}.", log_file=log)
         raichu_count = sum(1 for p in report.predictions if p.predicted_structure_smiles)
         if raichu_count:
             reporter.progress(
@@ -3063,12 +3059,16 @@ def main(argv: list[str] | None = None) -> int:
             f"Delivered catalytic domain predictions TSV: {tsv_p.name}",
             log_file=log,
         )
+        reporter.progress(
+            f"Delivered structure routes TSV: {ROUTES_TSV_NAME} (one row per BGC and one per core enzyme, beside {out_p.name}).",
+            log_file=log,
+        )
         reporter.complete_tool(
             2,
             1,
             1,
             step2_label,
-            details=f"{out_p.name}, {tsv_p.name}",
+            details=f"{out_p.name}, {tsv_p.name}, {ROUTES_TSV_NAME}",
         )
         reporter.complete_step(2)
         reporter.close()

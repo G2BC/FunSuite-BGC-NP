@@ -48,6 +48,7 @@ What it does, in order:
 from __future__ import annotations
 
 import re
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -65,6 +66,7 @@ from .consolidation.models import (
     IterativePksEvidence,
     RouteContribution,
     RouteReason,
+    TierAStructurePrediction,
     ToolEvidence,
     heuristic_method,
     is_funbgcs_accession,
@@ -1014,6 +1016,146 @@ def structure_source_for(smiles: str | None) -> str:
     """``structure_source`` of a record (decision D4: ``assembled`` or ``none``, never a homology transfer): ``assembled``
     when RAIChU assembled the SMILES the record holds, which only an ``A_ASSEMBLE`` locus allows."""
     return STRUCTURE_ASSEMBLED if smiles else STRUCTURE_NONE
+
+
+# --- what a person reads, and the routes table (T235) -------------------------------------------------------------------
+
+#: The interface's plain words for the six routes (decision D3, design 3.1). The code values are for files and reports; the
+#: text a person reads (the CLI summary, the web job's card) says these and never "Tier".
+ROUTE_WORDS: dict[str, str] = {
+    A_ASSEMBLE: "Assembled",
+    A_PARTIAL: "Partial",
+    B_HOMOLOGY: "Homology analog",
+    B_CLASS: "Class only",
+    REVIEW: "Needs review",
+    SKIP: "Skipped",
+}
+
+#: Why a record of each route holds no structure (design 3.1 and 3.2), in the same plain words. ``A_ASSEMBLE`` is the one route
+#: that is meant to hold one: a record of it with none is a run that skipped RAIChU or where RAIChU failed.
+NO_STRUCTURE_WHY: dict[str, str] = {
+    A_ASSEMBLE: "assembly gave none: RAIChU was skipped or failed",
+    A_PARTIAL: "building blocks only, no SMILES",
+    B_HOMOLOGY: "iterative or hybrid core, no assembly",
+    B_CLASS: "class recorded, no structure",
+    REVIEW: "reasons in structure_routes.tsv",
+    SKIP: "no scaffold-forming core enzyme",
+}
+
+#: The routes table ``structures/structure_routes.tsv`` (one ``locus`` row per BGC and one ``core`` row per core protein), and
+#: the spelling of "no value" every TSV of the suite shares.
+ROUTES_TSV_NAME = "structure_routes.tsv"
+ROUTES_TSV_COLUMNS = (
+    "bgc_id",
+    "scope",
+    "locus_tag",
+    "canonical_class",
+    "structure_route",
+    "route_reasons",
+    "mixed_locus",
+    "module_counts",
+    "contig_edge",
+)
+NOT_AVAILABLE = "N/A"
+
+
+def route_count_words(route_counts: Mapping[str, int] | None, total_bgcs: int, *, zeros: bool = True) -> str:
+    """The routes of a Step 2 report in plain words, the six in a fixed order: ``1 Assembled, 20 Partial, 18 Homology analog,
+    27 Class only, 10 Needs review, 40 Skipped`` (``zeros=False`` leaves out a route nobody has, for a short line). A BGC no route
+    could be computed for (a ``routing`` warning in ``metadata.step2_warnings``) is in no count and is told apart; a report with no
+    ``route_counts`` (written before T228) says so."""
+    if route_counts is None:
+        return "no route recorded (a report written before the structure routing)"
+    text = ", ".join(
+        f"{route_counts.get(route, 0)} {ROUTE_WORDS[route]}" for route in mapping.ROUTES if zeros or route_counts.get(route, 0)
+    )
+    unrouted = total_bgcs - sum(route_counts.get(route, 0) for route in mapping.ROUTES)
+    if unrouted > 0:
+        text += f", {unrouted} with no route (see metadata.step2_warnings)"
+    return text
+
+
+def no_structure_words(predictions: Sequence[TierAStructurePrediction]) -> str:
+    """How many records carry a structure and, for those that carry none, why, by route in plain words: ``1 of 9 BGC(s) carry a
+    structure; 8 carry none: 3 Partial (building blocks only, no SMILES), 4 Class only (class recorded, no structure) ...``.
+    A record carries a structure when it holds a ``predicted_structure_smiles`` (a partial one included: it is flagged in
+    ``structure_completeness``); the reason is the record's route, which is what the design says each route predicts."""
+    without = [p for p in predictions if not p.predicted_structure_smiles]
+    text = f"{len(predictions) - len(without)} of {len(predictions)} BGC(s) carry a structure"
+    if not without:
+        return text
+    by_route = Counter(p.structure_route for p in without)
+    parts = [
+        f"{by_route[route]} {ROUTE_WORDS[route]} ({NO_STRUCTURE_WHY[route]})" for route in mapping.ROUTES if by_route[route]
+    ]
+    if by_route[None]:
+        parts.append(f"{by_route[None]} with no route recorded")
+    return f"{text}; {len(without)} carry none: " + ", ".join(parts)
+
+
+def _bool_text(value: bool | None) -> str:
+    return NOT_AVAILABLE if value is None else ("true" if value else "false")
+
+
+def _module_counts_text(core: CoreEvidence) -> str:
+    """``antismash:2;funbgcex:2``: the A-T modules of a core as each source counted them, ``N/A`` for a source that did not see
+    the protein (``CoreModuleCounts``); ``N/A`` alone when neither did."""
+    counts = core.module_counts
+    if counts.antismash is None and counts.funbgcex is None:
+        return NOT_AVAILABLE
+    return ";".join(
+        f"{source}:{NOT_AVAILABLE if value is None else value}"
+        for source, value in (("antismash", counts.antismash), ("funbgcex", counts.funbgcex))
+    )
+
+
+def _reason_codes_text(reasons: Sequence[RouteReason]) -> str:
+    return ";".join(reason.code for reason in reasons) or NOT_AVAILABLE
+
+
+def routes_table(predictions: Sequence[TierAStructurePrediction]) -> list[list[str]]:
+    """The rows of ``structure_routes.tsv`` (columns ``ROUTES_TSV_COLUMNS``), in the order of the predictions: for each BGC its
+    ``locus`` row, then one ``core`` row per core protein in the order the record lists them.
+
+    A ``locus`` row holds the BGC's ``structure_route``, its ``route_reasons`` codes (one per reason, in the recorded order,
+    repeats included: the row equals the JSON) and ``mixed_locus``; ``locus_tag``, ``canonical_class``, ``module_counts`` and
+    ``contig_edge`` belong to a protein and are ``N/A``. A ``core`` row holds the protein's ``canonical_class``, route and reason
+    codes, its ``module_counts`` (``antismash:<n>;funbgcex:<n>``) and ``contig_edge`` of its antiSMASH region; ``mixed_locus``
+    belongs to the locus and is ``N/A``. ``N/A`` is also a value no tool recorded (a BGC with no antiSMASH region has no
+    ``contig_edge``) and a record written before T228 (no route at all): nothing is inferred. A record whose ``cores`` is ``None``
+    (written before T227) has its ``locus`` row only. No time, no path and no random value enters a row, so a rerun on the same
+    report gives the same bytes.
+    """
+    rows: list[list[str]] = []
+    for prediction in predictions:
+        rows.append(
+            [
+                prediction.bgc_id,
+                "locus",
+                NOT_AVAILABLE,
+                NOT_AVAILABLE,
+                prediction.structure_route or NOT_AVAILABLE,
+                _reason_codes_text(prediction.route_reasons),
+                _bool_text(prediction.mixed_locus),
+                NOT_AVAILABLE,
+                NOT_AVAILABLE,
+            ]
+        )
+        for core in prediction.cores or []:
+            rows.append(
+                [
+                    prediction.bgc_id,
+                    "core",
+                    core.locus_tag,
+                    core.canonical_class or NOT_AVAILABLE,
+                    core.structure_route or NOT_AVAILABLE,
+                    _reason_codes_text(core.route_reasons),
+                    NOT_AVAILABLE,
+                    _module_counts_text(core),
+                    _bool_text(core.contig_edge),
+                ]
+            )
+    return rows
 
 
 #: Reason codes that record a fact or a flag, not why the locus has the route it has.

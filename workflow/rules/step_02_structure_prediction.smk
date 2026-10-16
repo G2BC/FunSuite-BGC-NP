@@ -9,6 +9,9 @@ rule step2_structure_prediction:
     output:
         predictions_json="results/{sample}/structures/step2_predictions.json",
         predictions_tsv="results/{sample}/structures/stachelhaus_nn_predictions.tsv",
+        # One locus row per BGC and one core row per core enzyme, with the structure route (T235). `funsuite structure` writes it
+        # beside `predictions_json` (no option names it), so the script checks that the two paths agree.
+        routes_tsv="results/{sample}/structures/structure_routes.tsv",
     log:
         "logs/{sample}/structure_prediction.log",
     conda:

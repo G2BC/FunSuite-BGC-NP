@@ -76,6 +76,7 @@ from ..starfish import STARFISH_DEFAULT_SKETCH_MERGE_BP
 from ..step2_structure_predictor import RIPP_ENGINE, STACHELHAUS_NN_TOOL
 from ..step3_chemical_classifier import Step3ChemicalClassifier
 from ..step4_bioactivity_properties import Step4BioactivityPropertiesPredictor
+from ..structure_routing import ROUTES_TSV_NAME, route_count_words
 from ..tool_envs import env_bin_dir, tool_subprocess_env
 from .job_manager import JobManager, global_job_manager
 
@@ -87,6 +88,8 @@ logger = logging.getLogger(__name__)
 # paths opens in the web with its Step 2-4 data.
 STEP2_PREDICTIONS_JSON = Path("structures") / "step2_predictions.json"
 STEP2_STACHELHAUS_TSV = Path("structures") / "stachelhaus_nn_predictions.tsv"
+#: ``funsuite structure`` writes it beside the report it is given (T235), so the web job passes no path for it.
+STEP2_ROUTES_TSV = Path("structures") / ROUTES_TSV_NAME
 STEP2_SVG_DIR = Path("structures") / "raichu"
 #: The web tool cards of Step 2 (job_manager), all filled from the Step 2 report (T87).
 STEP2_TOOL_CARDS = ("tractability", "stachelhaus_nn", "ripp", "raichu", "bgcmap")
@@ -317,8 +320,9 @@ def _read_svg(svg: Path, what: str, warnings: list[str]) -> str | None:
 def _embed_svgs(prediction: dict[str, Any], bgc_id: str, svg_dir: Path | None, warnings: list[str]) -> None:
     """Embed the product and pathway SVGs of a Step 2 prediction as ``raichu_*_svg_content``.
 
-    A prediction that records no structure gets none (T204, T233): a Bypassed one, and one whose structure route is
-    not ``A_ASSEMBLE`` (an ``A_PARTIAL`` record is Tier A by the alias and holds building blocks, never a SMILES).
+    A prediction that records no structure gets none (T204, T233): one whose structure route is not ``A_ASSEMBLE`` (a
+    ``Partial`` record holds building blocks, never a SMILES), and, for a report written before the route existed, a
+    ``Bypassed`` one (the alias ``tractability_tier``).
     A diagram of that BGC id in the folder is a leftover of an earlier run that did draw one (a cluster the route
     now keeps from RAIChU, e.g. an iterative PKS or an NRPS-like enzyme, keeps its old ``<id>_raichu_*.svg`` when
     Step 2 reruns in the same results directory), which the page would otherwise show beside "no structure". A
@@ -891,6 +895,9 @@ def job_parameters(
             "engine": STEP2_ENGINE,
             "skipped": list(STEP2_SKIPPED),
             "bgc_map": {"esm_working_set_mb": esm_mb},
+            # The structure routing's two constants (T228, T235; no option anywhere, so the job runs these): copied from the
+            # table, with every key it has, never retyped. The mapping's own digests are the Step 2 report's `routing`.
+            "routing": defaults("structure_routing"),
         },
         "step3": {
             "bgc_mac": {"esm_working_set_mb": esm_mb},
@@ -957,23 +964,24 @@ def _report_step2_status(
     report_json: Path,
     specificity_tsv: Path,
     svg_dir: Path,
+    routes_tsv: Path | None = None,
 ) -> None:
     """The five Step 2 tool cards, from the report ``funsuite structure`` wrote (T87): every
-    figure is counted in ``report``, none is assumed."""
+    figure is counted in ``report``, none is assumed.
+
+    The first card (id ``tractability``, named for the structure routing since T235) says the routes in plain words, the
+    ones the interface uses (decision D3: ``Assembled``, ``Partial``, ``Homology analog``, ``Class only``, ``Needs review``,
+    ``Skipped``), and how many records carry a structure; its artifact is ``routes_tsv`` when the run wrote it, else the report.
+    """
     preds = report.predictions
-    # T233: Tier A is the alias of an assembled or partial route; the routes themselves follow when the report has them
-    routes = (
-        "; by structure route: " + ", ".join(f"{route} {count}" for route, count in report.route_counts.items() if count)
-        if report.route_counts
-        else ""
-    )
+    with_structure = sum(1 for p in preds if p.predicted_structure_smiles)
     job_manager.update_tool_status(
         job_id,
         "tractability",
         "completed",
-        f"{report.tier_a_eligible_count} of {report.total_bgcs} BGC(s) routed to Tier A, "
-        f"{report.tier_a_bypassed_count} bypassed{routes}",
-        str(report_json),
+        f"{report.total_bgcs} BGC(s) routed: {route_count_words(report.route_counts, report.total_bgcs, zeros=False)}; "
+        f"{with_structure} of {len(preds)} carry a structure",
+        str(routes_tsv) if routes_tsv is not None and routes_tsv.is_file() else str(report_json),
     )
 
     a_domains = [d for p in preds for d in p.a_domains if d.domain_type == "A"]
@@ -1030,7 +1038,8 @@ def _report_step2_status(
     meta = report.metadata
     partial = int(meta.get("raichu_structures_partial") or 0)
     failed = int(meta.get("raichu_structures_failed") or 0)
-    # RAIChU runs for the BGCs the route sends to assembly only (T233); a report with no routes counts its Tier A BGCs.
+    # RAIChU runs for the BGCs the route sends to assembly only (T233); a report with no routes (written before them) counts the
+    # BGCs its alias `tractability_tier` kept.
     assembled = report.route_counts.get("A_ASSEMBLE", 0) if report.route_counts else report.tier_a_eligible_count
     job_manager.update_tool_status(
         job_id,
@@ -1038,7 +1047,7 @@ def _report_step2_status(
         # RAIChU failed on every BGC it was given: nothing was drawn, and the reasons are recorded
         "failed" if failed and not drawn else "completed",
         f"{drawn} SMILES and {svgs} product SVG(s) for {assembled} "
-        + ("BGC(s) routed to assembly" if report.route_counts else "Tier A BGC(s)")
+        + ("Assembled BGC(s)" if report.route_counts else "BGC(s) (no route recorded)")
         + (f"; RAIChU failed on {failed} BGC(s)" if failed else "")
         + (
             f"; {partial} partial (a wildcard atom for an unassigned module: flagged, not scored)"
@@ -1667,6 +1676,7 @@ def run_pipeline_worker(
 
         step2_out = sample_out_dir / STEP2_PREDICTIONS_JSON
         step2_tsv = sample_out_dir / STEP2_STACHELHAUS_TSV
+        step2_routes = sample_out_dir / STEP2_ROUTES_TSV
         step2_svg = sample_out_dir / STEP2_SVG_DIR
         step2_svg.mkdir(parents=True, exist_ok=True)
         stale_step2 = _file_signature(step2_out)
@@ -1707,9 +1717,9 @@ def run_pipeline_worker(
         report2 = Step2StructureReport.model_validate_json(step2_out.read_text(encoding="utf-8"))
 
         job_manager.append_log(
-            job_id, f"Completed Tool: {step2_label} (Step 2/4) -> {step2_out.name}, {step2_tsv.name}"
+            job_id, f"Completed Tool: {step2_label} (Step 2/4) -> {step2_out.name}, {step2_tsv.name}, {step2_routes.name}"
         )
-        _report_step2_status(job_manager, job_id, report2, step2_out, step2_tsv, step2_svg)
+        _report_step2_status(job_manager, job_id, report2, step2_out, step2_tsv, step2_svg, step2_routes)
 
         reporter.complete_step(2)
 

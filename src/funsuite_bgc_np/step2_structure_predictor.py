@@ -38,6 +38,12 @@ of a fused PKS-NRPS are ``B_HOMOLOGY`` through the approved label mapping, and t
 :func:`~funsuite_bgc_np.structure_routing.iterative_pks_evidence`) so that the web's bypass note keeps working until the
 interface says the route (phase 3).
 
+The routes table (T235): next to ``step2_predictions.json`` every run writes ``structure_routes.tsv`` (one ``locus`` row per BGC
+and one ``core`` row per core protein: the route, its reason codes, the module counts and ``contig_edge``,
+:func:`~funsuite_bgc_np.structure_routing.routes_table`), from the same predictions as the JSON, with no time or path in it, so
+the same report gives the same bytes. :meth:`Step2StructurePredictor.process_sample` is the one place that writes the Step 2
+outputs; the CLI, the Snakemake rule and the web runner all reach it through ``funsuite structure``.
+
 Routing evidence (T227): before anything runs, :meth:`Step2StructurePredictor.predict_bgc` harvests, for every
 BGC, the evidence the structure routing reads (:mod:`funsuite_bgc_np.routing_evidence`: per core protein the
 antiSMASH rules, ``aSModule`` records, KS subtype, ``active_site_finder`` checks and ``contig_edge``, FunBGCeX's
@@ -200,6 +206,8 @@ from .structure_completeness import (
 from .structure_routing import (
     A_PARTIAL,
     ROUTE_METHOD,
+    ROUTES_TSV_COLUMNS,
+    ROUTES_TSV_NAME,
     EnginePlan,
     RoutingInputs,
     RoutingParameters,
@@ -211,6 +219,7 @@ from .structure_routing import (
     nrps_line_loci,
     plan_engines,
     route_locus,
+    routes_table,
     structure_source_for,
     tractability_tier_for,
 )
@@ -4663,6 +4672,26 @@ class Step2StructurePredictor:
         logger.info("Delivered catalytic domain predictions TSV to %s", tsv_p)
         return tsv_p
 
+    @staticmethod
+    def export_routes_tsv(
+        predictions: Sequence[TierAStructurePrediction],
+        output_tsv_path: Path | str,
+    ) -> Path:
+        """Write ``structure_routes.tsv``: one ``locus`` row per BGC and one ``core`` row per core protein (T235).
+
+        The rows are :func:`~funsuite_bgc_np.structure_routing.routes_table`'s; the file has the header
+        ``ROUTES_TSV_COLUMNS``, tab-separated like ``stachelhaus_nn_predictions.tsv`` (same writer, ``N/A`` for no value) and
+        carries nothing that varies from run to run.
+        """
+        tsv_p = Path(output_tsv_path).expanduser().resolve()
+        tsv_p.parent.mkdir(parents=True, exist_ok=True)
+        with open(tsv_p, "w", encoding="utf-8", newline="") as f:
+            writer = csv.writer(f, delimiter="\t")
+            writer.writerow(ROUTES_TSV_COLUMNS)
+            writer.writerows(routes_table(predictions))
+        logger.info("Delivered structure routes TSV to %s", tsv_p)
+        return tsv_p
+
     def process_sample(
         self,
         input_path: Path | str,
@@ -4813,6 +4842,13 @@ class Step2StructurePredictor:
         if tsv_target:
             self.export_specificity_tsv(predictions, tsv_target)
 
+        # structure_routes.tsv (T235): beside step2_predictions.json, whatever --output-tsv says about the other table. It is
+        # written here, with the other Step 2 outputs, so the CLI, Snakemake and the web job all produce it the same way.
+        routes_target: Path | None = None
+        if output_path:
+            routes_target = Path(output_path).expanduser().resolve().parent / ROUTES_TSV_NAME
+            self.export_routes_tsv(predictions, routes_target)
+
         raichu_smiles_count = sum(
             1 for p in predictions if p.predicted_structure_smiles
         )
@@ -4869,6 +4905,7 @@ class Step2StructurePredictor:
                     else None
                 ),
                 "specificity_tsv": str(tsv_target) if tsv_target else None,
+                "routes_tsv": str(routes_target) if routes_target else None,
                 "raichu_structures_predicted": raichu_smiles_count,
                 # BGCs RAIChU has no structure for because its assembly raised (T115); a BGC with
                 # nothing to assemble has `raichu_details.error` too but is no failure and is not counted.

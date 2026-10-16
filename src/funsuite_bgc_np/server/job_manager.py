@@ -36,7 +36,9 @@ ALL_PIPELINE_TOOLS = [
     {"id": "corefinder", "name": "CoreFinder (ESM-2/RoBERTa)", "step": 1, "stageName": "Step 1: BGC Mining"},
     # Step 2. The matcher's card carries its tool id `stachelhaus_nn` (T68); `maspr` names only the
     # upstream MASPR wrapper, which has no card: web jobs run the ensemble engine without it.
-    {"id": "tractability", "name": "Tractability Gate (FunSuite rule)", "step": 2, "stageName": "Step 2: Structure Prediction"},
+    # The card of the structure routing (T228, T233, T235). Its id stays `tractability`, the key the runner and its tests use;
+    # the retired Tractability Gate gave it that name, and the card says the routes in plain words (decision D3).
+    {"id": "tractability", "name": "Structure routing (FunSuite rule)", "step": 2, "stageName": "Step 2: Structure Prediction"},
     {"id": "stachelhaus_nn", "name": "Stachelhaus-NN (A-domain code matcher, FunSuite heuristic)", "step": 2, "stageName": "Step 2: Structure Prediction"},
     {"id": "ripp", "name": "Fungal RiPP Hunter (FunSuite heuristic)", "step": 2, "stageName": "Step 2: Structure Prediction"},
     {"id": "raichu", "name": "RAIChU Enzymatic Synthesis", "step": 2, "stageName": "Step 2: Structure Prediction"},
