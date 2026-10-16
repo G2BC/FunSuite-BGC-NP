@@ -1096,6 +1096,90 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.deepStrictEqual(readers, [], 'no web file reads the structure route before the card that shows it');
   });
 
+  // T229: what a BGC offers in place of a structure, as two separate objects on the Step 2 record, is hand-synced across models.py,
+  // bgc.ts and the data dictionary (2 new entities and 2 new fields). Every Pydantic field is typed and documented, an older report
+  // loads (both default to []), the invariants the design fixes (an analog hit has no structure, a hint assumes collinearity) are in
+  // the model and the TypeScript type, the producer writes both on every record, and no running component reads either yet.
+  it('should type and document the analog hit and the hint SMILES of a Step 2 record (T229)', () => {
+    const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+    const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+    const producer = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'step2_structure_predictor.py'), 'utf-8');
+    const evidence = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'routing_evidence.py'), 'utf-8');
+    const router = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'structure_routing.py'), 'utf-8');
+
+    for (const entity of ['AnalogHit', 'HintSmiles']) {
+      const fields = pydanticFields(models, entity);
+      assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
+      assert.deepStrictEqual(
+        [...tsInterfaceFields(types, entity)].sort(),
+        [...fields].sort(),
+        `bgc.ts ${entity} must declare exactly the models.py fields`
+      );
+      const section = dictionarySection(dictionary, entity);
+      for (const field of fields) {
+        assert.ok(section.includes(`| \`${field}\` |`), `data dictionary ${entity} must document ${field}`);
+      }
+      assert.match(section, /Reading an older report/);
+    }
+    // The two fields added to the existing entity: typed, optional, documented in its table, defaulting to "none" (an older report loads).
+    for (const field of ['analog_hit', 'hint_smiles']) {
+      assert.ok(pydanticFields(models, 'TierAStructurePrediction').includes(field), `models.py TierAStructurePrediction must define ${field}`);
+      assert.ok(tsInterfaceFields(types, 'TierAStructurePrediction').includes(field), `bgc.ts must type ${field}`);
+      assert.ok(dictionarySection(dictionary, 'TierAStructurePrediction').includes(`| \`${field}\` |`), `the dictionary must document ${field}`);
+    }
+    assert.match(models, /analog_hit: list\[AnalogHit\] = Field\(default_factory=list\)/);
+    assert.match(models, /hint_smiles: list\[HintSmiles\] = Field\(default_factory=list\)/);
+    assert.match(types, /\n {2}analog_hit\?: AnalogHit\[\];/);
+    assert.match(types, /\n {2}hint_smiles\?: HintSmiles\[\];/);
+    // The design's invariants, in the model and in the type: an analog hit never holds a structure, a hint always assumes collinearity.
+    assert.match(models, /structure: None = None/);
+    assert.match(types, /\n {2}structure: null;/);
+    assert.match(models, /collinearity_assumed: Literal\[True\] = True/);
+    assert.match(types, /\n {2}collinearity_assumed: true;/);
+    assert.match(models, /scope: Literal\["cluster"\] = "cluster"/);
+    assert.match(types, /\n {2}scope: 'cluster';/);
+    // The vocabularies are the same set in the three places (the sources, the similarity bases, the hint source).
+    const sources = { ANALOG_SOURCE_MIBIG: 'mibig_knownclusterblast', ANALOG_SOURCE_FUNBGCS: 'funbgcex_similar_bgc' };
+    const bases = { SIMILARITY_BASIS_KCB: 'knownclusterblast_cluster_similarity', SIMILARITY_BASIS_FUNBGCEX: 'funbgcex_similarity_score' };
+    for (const [name, value] of Object.entries({ ...sources, ...bases, HINT_SOURCE: 'antismash.modules.nrps_pks.region_predictions' })) {
+      assert.ok(models.includes(`${name} = "${value}"`), `models.py must define ${name} = "${value}"`);
+      assert.ok(types.includes(`'${value}'`), `bgc.ts must type '${value}'`);
+      assert.ok(dictionary.includes(`\`${value}\``), `the dictionary must name \`${value}\``);
+    }
+    assert.match(models, /source: Literal\["mibig_knownclusterblast", "funbgcex_similar_bgc"\]/);
+    assert.match(types, /source: 'mibig_knownclusterblast' \| 'funbgcex_similar_bgc';/);
+    assert.match(models, /similarity_basis: Literal\["knownclusterblast_cluster_similarity", "funbgcex_similarity_score"\] \| None = None/);
+    // The sources are told apart by the accession, never by the field it was stored in (a report written before T134 keeps a FunBGCs
+    // entry in mibig_top_hit), and a hint is read from the JSON with PIKAChU's parse, never from the GenBank or by looking for '*'.
+    assert.ok(router.includes('is_funbgcs_accession(hit_accession)'), 'the analog hit must classify by is_funbgcs_accession');
+    assert.ok(evidence.includes('toolkit=TOOLKIT_PIKACHU') && evidence.includes('upstream_method("antiSMASH"'));
+    assert.ok(evidence.includes('NRPS_PKS_MODULE = "antismash.modules.nrps_pks"') && evidence.includes('"region_predictions"'));
+    assert.ok(!/['"]\*['"]\s+in\b|\.count\(\s*['"]\*['"]/.test(evidence), 'routing_evidence.py must not search a SMILES for "*"');
+    // The consumers a hint is never offered to are the vocabulary of metadata.withheld, each named in the dictionary.
+    const consumers = ['bgc_map', 'npclassifier', 'classyfire', 'molecular_weight', 'admet_ai', 'deeppk'];
+    for (const consumer of consumers) assert.ok(dictionarySection(dictionary, 'HintSmiles').includes(`\`${consumer}\``), `the dictionary must name the withheld consumer ${consumer}`);
+    for (const name of ['BGC_MAP', 'NPCLASSIFIER', 'CLASSYFIRE', 'MOLECULAR_WEIGHT', 'ADMET_AI', 'DEEPPK']) {
+      assert.ok(evidence.includes(`CONSUMER_${name},`), `HINT_WITHHELD_CONSUMERS must name CONSUMER_${name}`);
+    }
+    // The producer writes both on every record (Bypassed, RiPP and Tier A), from the harvest and from the BGC's own two hit fields.
+    assert.strictEqual(producer.match(/\n {12,20}hint_smiles=hints,/g)?.length, 3, 'predict_bgc must set hint_smiles on the bypassed, RiPP and Tier A records');
+    assert.strictEqual(producer.match(/\n {12,20}analog_hit=analog,/g)?.length, 3, 'predict_bgc must set analog_hit on the bypassed, RiPP and Tier A records');
+    assert.ok(producer.includes('analog = analog_hits(bgc.mibig_top_hit, bgc.funbgcs_similar_bgc)'));
+    // Neither is read by a component yet: the web may type them, not show them, until the card that does (a hint is never shown as predicted).
+    const readers = [];
+    const walk = (dir) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) walk(full);
+        else if (/\.tsx?$/.test(entry.name) && entry.name !== 'bgc.ts' && /\b(?:analog_hit|hint_smiles|collinearity_assumed)\b/.test(fs.readFileSync(full, 'utf-8')))
+          readers.push(path.relative(webDir, full));
+      }
+    };
+    walk(path.join(webDir, 'src'));
+    assert.deepStrictEqual(readers, [], 'no web file reads the analog hit or the hint before the card that shows them');
+  });
+
   // T115: the problems Step 2 records live in free-form metadata dictionaries (no Pydantic field), so
   // the three places are checked against the code that writes them: stages, keys and raichu_details keys.
   it('should type and document the Step 2 problems recorded in metadata (T115)', () => {

@@ -467,6 +467,50 @@ export interface CoreEvidence {
   route_method?: MethodLabel | null;
 }
 
+// The closest characterised cluster of a BGC, by name only (`TierAStructurePrediction.analog_hit`, T229, decision D4): a
+// reference accession, its compound name and the tool's similarity, never a structure (`structure` is always null: setup
+// downloads no MIBiG structures and FunBGCs holds none). `source` is told by the accession, not by the field the entry
+// was stored in (a report written before T134 keeps a FunBGCs entry in `mibig_top_hit`). `similarity_basis` says which
+// number `similarity` is: the two sources' numbers are not comparable; null when there is no number. `scope` is `cluster`
+// (neither source is per core enzyme). Recorded for every route that has a hit and read by no component yet.
+export interface AnalogHit {
+  source: 'mibig_knownclusterblast' | 'funbgcex_similar_bgc';
+  /** As stored: a MIBiG accession keeps its version (`BGC0002162.3`); a FunBGCs id is `FBGC#####` / `FPROT#####`. */
+  accession: string;
+  /** The compound / metabolite name. */
+  name: string;
+  /** The MIBiG class KnownClusterBlast writes; null for a FunBGCs entry. */
+  cluster_type?: string | null;
+  similarity?: number | null;
+  similarity_basis?: 'knownclusterblast_cluster_similarity' | 'funbgcex_similarity_score' | null;
+  scope: 'cluster';
+  /** Always null: an analog hit is a name, not a structure. */
+  structure: null;
+  /** The source record's provenance label. */
+  method?: MethodLabel | null;
+}
+
+// antiSMASH's own core structure of the BGC's region, recorded and never used (`TierAStructurePrediction.hint_smiles`, T229,
+// decision D15): the SMILES chains the consensus substrates of the region's modules in the order antiSMASH found, every
+// module once, so it ASSUMES COLLINEARITY (`collinearity_assumed` is always true) and is a hint, not a prediction. It never
+// fills `predicted_structure_smiles`, no scorer or service is run on it (`withheld`: {consumer: reason}) and no component
+// shows it as predicted. `structure_completeness` counts its wildcard atoms on the parsed structure (T113); null when it
+// cannot be parsed. `region` is `region004`, `candidate_cluster` the JSON's `sc_number`, `ordering` the genes in the order
+// antiSMASH assumed, `docking_used` whether docking domains settled it. `method` is `upstream:antiSMASH@<version>`.
+export interface HintSmiles {
+  smiles: string;
+  polymer: string;
+  region: string;
+  candidate_cluster: number;
+  ordering: string[];
+  docking_used: boolean;
+  source: 'antismash.modules.nrps_pks.region_predictions';
+  collinearity_assumed: true;
+  structure_completeness?: StructureCompleteness | null;
+  withheld: Record<string, string>;
+  method: MethodLabel;
+}
+
 export interface TierAStructurePrediction {
   bgc_id: string;
   consensus_class: string;
@@ -484,6 +528,10 @@ export interface TierAStructurePrediction {
   tailoring_modelled?: boolean;
   /** `funsuite-heuristic:structure-routing`. */
   route_method?: MethodLabel | null;
+  /** The closest characterised cluster by name, one per source (T229); [] = none, and in a report written before it. Never a structure. */
+  analog_hit?: AnalogHit[];
+  /** antiSMASH's own core structure of the BGC's region, one per candidate cluster (T229); [] = none, and in a report written before it. A hint, never a prediction. */
+  hint_smiles?: HintSmiles[];
   predicted_monomer_sequence: string[];
   predicted_structure_smiles?: string | null;
   predicted_structure_cyclic_smiles?: string[];

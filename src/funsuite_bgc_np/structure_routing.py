@@ -49,7 +49,12 @@ from typing import Any
 
 from . import routing_mapping as mapping
 from .consolidation.models import (
+    ANALOG_SOURCE_FUNBGCS,
+    ANALOG_SOURCE_MIBIG,
+    SIMILARITY_BASIS_FUNBGCEX,
+    SIMILARITY_BASIS_KCB,
     ADomainFeature,
+    AnalogHit,
     CoreEvidence,
     FunbgcsSimilarBgc,
     RouteContribution,
@@ -449,6 +454,69 @@ def g3_nominators(
                 )
             )
     return found
+
+
+def analog_hits(
+    mibig_top_hit: Mapping[str, Any] | None,
+    funbgcs_similar_bgc: FunbgcsSimilarBgc | None,
+) -> list[AnalogHit]:
+    """The closest characterised clusters of a BGC, by name only (T229, decision D4): the MIBiG hit, then the FunBGCs entry.
+
+    The sources are told apart by the **accession**, never by the field it was stored in: ``mibig_top_hit`` is a MIBiG
+    KnownClusterBlast hit, ``funbgcs_similar_bgc`` FunBGCeX's "Similar BGC" (an id of the FunBGCs database, ``FBGC#####`` /
+    ``FPROT#####``), and a report written before T134 holds a FunBGCs entry in ``mibig_top_hit`` (``is_funbgcs_accession``),
+    which is returned as the FunBGCs entry it is. A report holds at most one of each (an old one only the FunBGCs entry in
+    ``mibig_top_hit``); a FunBGCs id is listed once (the dedicated field wins over an old ``mibig_top_hit`` that repeats
+    it). No structure is ever recorded: setup downloads no MIBiG structure and FunBGCs holds none. Every value is the
+    stored one; nothing is derived or looked up.
+    """
+    hit = mibig_top_hit or {}
+    hit_accession = str(hit.get("accession") or "").strip()
+    hits: list[AnalogHit] = []
+
+    def number(value: Any) -> int | float | None:
+        return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+    def text(value: Any) -> str | None:
+        return value if isinstance(value, str) and value else None
+
+    if hit_accession and not is_funbgcs_accession(hit_accession):
+        similarity = number(hit.get("similarity"))
+        hits.append(
+            AnalogHit(
+                source=ANALOG_SOURCE_MIBIG,
+                accession=hit_accession,
+                name=text(hit.get("description")) or text(hit.get("compound")) or "",
+                cluster_type=text(hit.get("cluster_type")),
+                similarity=similarity,
+                similarity_basis=SIMILARITY_BASIS_KCB if similarity is not None else None,
+                method=text(hit.get("method")),
+            )
+        )
+    funbgcs: list[tuple[str, str, int | float | None, str | None]] = []
+    if funbgcs_similar_bgc is not None and funbgcs_similar_bgc.accession:
+        funbgcs.append(
+            (
+                funbgcs_similar_bgc.accession,
+                funbgcs_similar_bgc.description,
+                funbgcs_similar_bgc.similarity,
+                funbgcs_similar_bgc.method,
+            )
+        )
+    if is_funbgcs_accession(hit_accession) and hit_accession not in {entry[0] for entry in funbgcs}:
+        funbgcs.append((hit_accession, text(hit.get("description")) or "", number(hit.get("similarity")), text(hit.get("method"))))
+    for accession, name, similarity, method in funbgcs:
+        hits.append(
+            AnalogHit(
+                source=ANALOG_SOURCE_FUNBGCS,
+                accession=accession,
+                name=name,
+                similarity=similarity,
+                similarity_basis=SIMILARITY_BASIS_FUNBGCEX if similarity is not None else None,
+                method=method,
+            )
+        )
+    return hits
 
 
 def domain_is_called(domain: ADomainFeature) -> bool:

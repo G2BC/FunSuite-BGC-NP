@@ -1,6 +1,6 @@
 # T229 · Step 2 records the closest characterised cluster (name only) and antiSMASH's core structure as two separate objects
 
-**Status:** todo (ready: T226 is done, approved by the user on 2026-10-08; depends on T228; position 3 of 9 in the merge order)
+**Status:** done (t229-step2-analog-hit-and-hint-smiles, one commit on t228-step2-routing-classes-gates-rollup-shadow 4b6c19b, nothing pushed; verified: unit tier 3268 passed (base 3221), the Step 2/RiPP/completeness/pipeline-runner tests with RAIChU importable 662 passed, ruff 0, web 749 passed + 17 skipped (766 with a demo report) and `npm run build`, and a real-data A/B on the 116 BGCs of the four samples (analog hit 23 and 17 of 45 on a `B_*` route as the approved appendix says; hints 33, not 37, the four extra being empty antiSMASH predictions; `jq -S` byte identity with the new keys deleted, TSV byte-identical, 66 SVGs identical after normalising matplotlib ids, 115 older stored predictions load); not verified: a web job and a Snakemake run end to end, BGC-MAP scoring with a hint present, Step 3 on real data)
 
 **Feature:** Structure routing
 
@@ -91,7 +91,53 @@ PYTHONPATH="$WT/src" "$PY" -c 'import funsuite_bgc_np; print(funsuite_bgc_np.__f
 
 ## Outcome
 
-(empty until the card is done)
+Done on 2026-10-08. Branch `t229-step2-analog-hit-and-hint-smiles`, one commit on `t228-step2-routing-classes-gates-rollup-shadow` (4b6c19b), nothing pushed. Guide section: `docs/step_02_structure_prediction.md` §4.10; dictionary: `docs/data_dictionary.md` §7.S and §7.T (and the two new rows of §7.B). About 20 files against the card's 9 (accepted: the contract triple, three trimmed real fixtures, the READMEs and the docs the card names).
+
+**What was built.**
+
+- `consolidation/models.py`: `AnalogHit` and `HintSmiles`, and `TierAStructurePrediction.analog_hit` / `.hint_smiles` (both `[]` by default, so every older report loads). `AnalogHit` carries `{source, accession, name, cluster_type, similarity, similarity_basis, scope, structure, method}` (`structure` can only be `None`); `HintSmiles` carries `{smiles, polymer, region, candidate_cluster, ordering, docking_used, source, collinearity_assumed, structure_completeness, withheld, method}` (`collinearity_assumed` can only be `True`).
+- `structure_routing.analog_hits(mibig_top_hit, funbgcs_similar_bgc)`: pure; the MIBiG top hit and/or the FunBGCs entry, told apart by `is_funbgcs_accession` on the accession (a report written before T134 keeps a FunBGCs entry in `mibig_top_hit`), no structure, nothing derived.
+- `routing_evidence.py`: the antiSMASH JSON is now read once for both the `active_site_finder` pairings and the `nrps_pks` `region_predictions` (`AntismashJsonTable`, `read_antismash_json_table`, `RoutingEvidenceSources.antismash_json()`; renamed from `ActiveSiteTable` / `active_site()`, used nowhere else), keyed `(record id, region number)`; `region_hints()` picks the BGC's region from the file name of the region GenBank `antismash_region_lookup` chose (`<record id>.region<NNN>.gbk`), counts the wildcard atoms with PIKAChU through `structure_completeness.assess_structure`, and `harvest_core_evidence` returns the hints in `CoreHarvest.hints`.
+- `step2_structure_predictor.py`: `_routing_evidence` also returns the hints, and the Bypassed, RiPP and Tier A record constructors take `hint_smiles=hints` and `analog_hit=analog` (the old body and the engines are untouched otherwise).
+- Contract: `web/src/types/bgc.ts` (types only, no component), the dictionary, and `web/src/tests/dataIngestion.test.mjs` (a T229 test: the two entities field by field, the invariants in model and type, the three vocabularies, the producer sites, the consumers named in `withheld`, no web file reads either).
+- Tests: `tests/test_routing_analog_hint.py` (47 unit tests on the real fixtures: the demo's region 6 `C([*])C(-O)` wildcard, region 4 `(Phe - Ser) + (D-Trp)` whole with two candidate clusters, region 5, `RICKED_scaf_74` regions 1 and 2, `GCF` single unknown residue; the analog hit of a MIBiG hit, a FunBGCs entry, both, an older report, neither; unreadable and malformed JSON; PIKAChU missing; every route; older reports; and that neither reaches a consumer: Steps 3 and 4 inputs, BGC-MAP's queue, a scan of `src/` for the name), two existing T227 tests adapted (the older-report re-save lists the two new keys; "the cores change no other field" lists `hint_smiles`, which is read from the same antiSMASH files), three trimmed real antiSMASH JSON excerpts under `tests/fixtures/routing/` (no `git add -f` needed: `.json`).
+- Docs: guide §4.10, dictionary, the design doc (status, Code row, §7.2, §8), a note in the impact appendix, `README.md`, `CLAUDE.md`, the fixtures READMEs.
+
+**Real-data A/B** (`funsuite structure <copy> --skip-bgc-map` with the `funsuite-raichu` interpreter, `PYTHONPATH` the tree under test with `__file__` asserted, base = `git archive` of 4b6c19b, read-only scratch copies of the demo `NC_007199.1` (9) and `NC_007198.1` (1) and of the main checkout's `Rickiella_edulis` (39) and `GCF_000585535.1` (67); each sample takes 0.4 to 3 s):
+
+| | demo 199 | demo 198 | Rickiella | GCF | all | the appendix |
+| :-- | --: | --: | --: | --: | --: | --: |
+| BGCs with an `analog_hit` | 5 | 0 | 6 | 12 | **23** | 23 (5 / 6 / 12) |
+| ... by source | MIBiG 3, FunBGCs 2 | | MIBiG 1, FunBGCs 5 | MIBiG 6, FunBGCs 11 | MIBiG 10, FunBGCs 18, FunBGCs only 13, both 5 | |
+| ... on a `B_*` route | 2 | 0 | 5 | 10 | **17** of 45 (MIBiG 8, FunBGCs only 9) | 17 (8 + 9) |
+| ... older reports (a FunBGCs entry in `mibig_top_hit`) | 2 | | 5 | | 7 | Rickiella 003, 015, 017, 027 on a `B_*` route |
+| BGCs with a `hint_smiles` | 5 | 0 | 16 | 12 | **33** (36 entries) | **37** (5 / 0 / 18 / 14) |
+| ... whole / wildcard-only | 1 / 4 | | 5 / 11 | 2 / 10 | 8 / 25 | 12 / 25 |
+| ... by route | | | | | `B_HOMOLOGY` 16, `A_PARTIAL` 11, `B_CLASS` 5, `A_ASSEMBLE` 1 | 18 / 13 / 5 / 1 |
+
+Every difference is the same four BGCs: antiSMASH wrote an **empty** SMILES (`""`) for the region of `Rickiella_edulis` BGC_009 (`A_PARTIAL`) and BGC_022 (`B_HOMOLOGY`) and `GCF_000585535.1` BGC_025 (`A_PARTIAL`) and BGC_045 (`B_HOMOLOGY`), which the scratch count behind the appendix took for a "whole" SMILES (no wildcard atom in an empty string). 37 - 4 = 33, 12 - 4 = 8 whole, 18 - 2 = 16 and 13 - 2 = 11 by route, Rickiella 18 - 2 = 16, GCF 14 - 2 = 12. An empty string is no structure, so those four carry no hint (decision 1 below).
+
+**Byte identity, base against branch**, on the four samples: `jq -S` of `structures/step2_predictions.json` and of `structures/fungi_bgc_consolidated_with_structures.json` (`created_at` and the copy's root normalised; the branch's `predictions[].analog_hit` and `.hint_smiles` deleted) is **empty** on all four; `stachelhaus_nn_predictions.tsv` is byte-identical; the 66 RAIChU SVGs are identical after normalising matplotlib's `<dc:date>` and random clip ids (22 differ byte-wise, as in T227 and T228). Without the deletions the diff is 278 / 4 / 739 / 856 lines (demo 199 / demo 198 / Rickiella / GCF), so the comparison is not vacuous. `funsuite bioactivity -i <the branch's Step 2 report> --skip-admet-ai` on `Rickiella_edulis` (16 BGCs with a hint) gives a Step 4 report and TSV equal to the base's (apart from `created_at` and the TSV's own path) and containing none of the hint SMILES nor the key. The 115 stored Step 2 predictions written between 2026-09-30 and 2026-10-02 load with both lists empty and re-save every old key and value.
+
+**Decisions of this card, for the reviewer.**
+
+1. *An empty antiSMASH prediction is no hint.* Explained above; the card and the appendix say "37". Recording `smiles: ""` would put a hint with nothing in it in front of the Step 2 tab; the fact is still in the antiSMASH JSON. If the user wants the four recorded, `smiles` would have to allow `""` and the web would have to handle it.
+2. *`withheld` lives on the hint, not in the record's `metadata.withheld`.* The card says "`metadata.withheld` says so for the consumer". The record's `metadata.withheld.bgc_map` already holds the wildcard reason of its **predicted SMILES** (T113): a hint written there would collide with it for a record that has both (demo BGC_008 has a partial SMILES and a hint), and `bgc_map_withheld` of the report counts the key, so the counter would change. `HintSmiles.withheld` has the same `{consumer: reason}` shape and the six consumer names, so a reader of `metadata.withheld` reads it the same way.
+3. *`method` is `upstream:antiSMASH@<version>`* (the repository's spelling, dictionary §0 and the MIBiG hit), not the card's lower-case `antismash`. The version is the JSON's `version` (`unknown` if it writes none).
+4. *Added fields the card does not list:* `HintSmiles.candidate_cluster` (the JSON's `sc_number`), `ordering` and `docking_used` (antiSMASH's own, they say what was assumed), `withheld` (decision 2), `AnalogHit.cluster_type` (the MIBiG class, null for FunBGCs) and `method` (the source record's label). `similarity_basis` is `null` when there is no number (a legacy MIBiG record written before T41 holds `funsuite_synteny_score` instead).
+5. *One hint per upstream entry, no deduplication:* demo region 4 holds two candidate clusters (4 and 5) with the same structure, so BGC_007 has two hints; Rickiella BGC_006 and GCF BGC_014 likewise.
+6. *A BGC that merges several antiSMASH regions* reads the hint of the one region RAIChU reads, with the T227 `routing-evidence` warning that says so; none of the 116.
+7. *A PIKAChU that cannot be imported* keeps the hint with `structure_completeness: null` and records one `routing-evidence` entry; it does not stop Step 2 (the old SMILES path never needed PIKAChU for `--skip-raichu` or `--engine maspr`).
+8. *The unreadable-JSON message* now says "active-site checks and region predictions"; one entry covers both, and a BGC with a region but no NRPS/PKS domains now also gets it (it did not before, because only a core with domains read the table).
+
+**Found in the approved documents** (not changed beyond the notes in the appendix and the design; for the user).
+
+- The appendix's hint count (37, 12 whole) includes the four empty predictions (above): the true figures are 33 and 8. The per-route and per-sample figures shift by exactly those four BGCs.
+- The orchestrator's brief said "9 of the 37 B-route BGCs with an analog hit, 4 with a MIBiG accession": the appendix and this card say 17 of the 45 BGCs on a `B_*` route, 8 with a MIBiG accession and 9 with a FunBGCs entry only. The code reproduces the appendix (the brief's "9" is the FunBGCs-only count).
+- The design's `metadata.withheld` for the hint and the card's lower-case `upstream:antismash@` (decisions 2 and 3).
+- Design §3.2 lists the analog hit under `B_HOMOLOGY`, `B_CLASS` and `A_ASSEMBLE` only, and the card says "every route that has a hit": the code follows the card (23 BGCs on six routes: `B_CLASS` 10, `B_HOMOLOGY` 7, `A_PARTIAL` 2, `REVIEW` 2, `A_ASSEMBLE` 1, `SKIP` 1).
+
+**Not verified.** A web job and a Snakemake run end to end (both call `funsuite structure`; no workflow, server or component changed, so `snakefmt` and `snakemake -n` were not run); BGC-MAP with a hint present (the real runs used `--skip-bgc-map` as the card's harness does; the hint cannot be queued, a test shows `_pending_map` stays empty); Step 3 on real data (its input reader is tested; Step 4 was run).
 
 ## Reporting
 
