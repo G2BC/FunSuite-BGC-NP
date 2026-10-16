@@ -860,7 +860,7 @@ def test_step2_runs_funsuite_structure_with_the_raichu_env_interpreter(step2_job
             "completed",
             (
                 "1 of the 2 A domain(s) antiSMASH left unassigned called from the reference table "
-                "(3 A domain(s) in Tier A BGCs)"
+                "(3 A domain(s) kept in the report)"
             ),
             # The reference-table TSV was not written by this stand-in: the card names the report.
             str(report_json),
@@ -954,7 +954,7 @@ def test_step2_cards_say_what_did_not_run():
     )
     pipeline_runner._report_step2_status(jm, "j", report, Path("r.json"), Path("t.tsv"), Path("svg"))
     cards = _cards(jm.get_job("j"))
-    assert cards["stachelhaus_nn"][:2] == ("bypassed", "No A domain in a Tier A BGC")
+    assert cards["stachelhaus_nn"][:2] == ("bypassed", "No A domain kept in the report")
     assert cards["ripp"][0] == "bypassed" and cards["bgcmap"][:2] == ("bypassed", "No RAIChU SMILES to score")
     assert cards["raichu"][:2] == ("completed", "0 SMILES and 0 product SVG(s) for 0 Tier A BGC(s)")
 

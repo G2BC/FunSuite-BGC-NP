@@ -9,11 +9,12 @@ import { isBypassed } from './bypassReason.ts';
  * - the value as the record holds it (`raichu_details.cyclisation_type`, `metadata.tools_executed`,
  *   `metadata.engine`, `method`, the monomer list);
  * - for a Bypassed record, the cause: Step 2 bypassed the cluster, so it assembled no structure and keeps no
- *   A-domain call, RAIChU result or BGC-MAP score (`step2_structure_predictor.py`, `predict_bgc`; guide section 2.3),
- *   which is not the same as "none found". Since T233 the structure route decides this, and a routed record also
- *   holds the evidence harvest (`cores`), an analog hit and a hint, and a mixed locus read its A-domain calls in
- *   process (gate G5) without keeping them, so the words below claim no more than "nothing was assembled or kept":
- *   never "no engine ran", "nothing was searched" or "bypassed before the predictors ran";
+ *   RAIChU result or BGC-MAP score, and no A-domain call except those of the NRPS module of a fused PKS-NRPS core
+ *   (T237: the table then lists them, with no structure) (`step2_structure_predictor.py`, `predict_bgc`; guide
+ *   section 2.3), which is not the same as "none found". Since T233 the structure route decides this, and a routed
+ *   record also holds the evidence harvest (`cores`), an analog hit and a hint, and a mixed locus read its A-domain
+ *   calls in process (gate G5) without keeping them, so the words below claim no more than "nothing was assembled
+ *   or kept": never "no engine ran", "nothing was searched" or "bypassed before the predictors ran";
  * - "Not recorded" when an older or hand-written report lacks the field: no default is invented.
  *
  * Every function is pure and imports types only (and the one definition of "bypassed"), so
@@ -117,7 +118,7 @@ export const RIBBON_EMPTY_BYPASSED = 'Step 2 assembled no monomers for this clus
 /** The domain table's empty text: "recorded", because a Tier A record may be a RiPP one whose branch harvests no A or AT domain. */
 export const DOMAINS_EMPTY = 'Step 2 recorded no adenylation (A) or acyltransferase (AT) domains for this cluster.';
 export const DOMAINS_EMPTY_BYPASSED =
-  'Step 2 recorded no adenylation (A) or acyltransferase (AT) domain calls for this cluster: it was bypassed, so none are kept.';
+  'Step 2 recorded no adenylation (A) or acyltransferase (AT) domain calls for this cluster: it was bypassed, and a bypassed cluster keeps A-domain calls only for the NRPS module of a fused PKS-NRPS.';
 
 /** What the BGC-MAP card says when there is no score because the cluster was bypassed (it scores a predicted structure). */
 export const BGC_MAP_BYPASSED =

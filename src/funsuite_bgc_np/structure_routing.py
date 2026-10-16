@@ -12,8 +12,9 @@ The functions are **pure**: they read their arguments, open no file, run no tool
 nothing, and the same inputs give the same :class:`RoutingResult` (the result does not depend on the order of the
 cores). The orchestrator (:mod:`funsuite_bgc_np.step2_structure_predictor`) calls :func:`route_locus` and, since T233,
 **the route drives the engines**: :func:`plan_engines` turns a result into what runs (RAIChU only for an ``A_ASSEMBLE``
-locus, the A-domain predictors' calls recorded for an ``A_ASSEMBLE`` locus and for the NRPS-like cores of an ``A_PARTIAL``
-one, the RiPP precursor hunter for an ``A_PARTIAL`` RiPP, nothing for the other routes), :func:`tractability_tier_for`
+locus, the A-domain predictors' calls recorded for an ``A_ASSEMBLE`` locus, for the NRPS-like cores of an ``A_PARTIAL``
+one and (T237) for the NRPS module of a fused PKS-NRPS core of a ``B_HOMOLOGY`` one, the RiPP precursor hunter for an
+``A_PARTIAL`` RiPP, nothing for the other routes), :func:`tractability_tier_for`
 derives the alias ``tractability_tier`` from the locus route (kept until the next minor version), and
 :func:`bypass_reason` / :func:`iterative_pks_evidence` word the ``metadata`` of a record that holds no structure from the
 route's own evidence. Everything the route says is FunSuite's reading of the tools' records
@@ -191,8 +192,9 @@ class RoutingResult:
     mixed_locus: bool
     cores: list[CoreEvidence]
     unclassified: list[UnclassifiedLabel] = field(default_factory=list)
-    #: The proteins MASPR may be asked about (design 5.2): the NRPS assembly line when it passed G1, G3, G4 and G6, and
-    #: the NRPS-like cores of an ``A_PARTIAL`` locus. Never a core of another route.
+    #: The proteins MASPR may be asked about (design 5.2): the NRPS assembly line when it passed G1, G3, G4 and G6, the
+    #: NRPS-like cores of an ``A_PARTIAL`` locus and the fused PKS-NRPS cores of a ``B_HOMOLOGY`` locus (their NRPS module,
+    #: T237). Never a core of another route.
     maspr_loci: list[str] = field(default_factory=list)
 
 
@@ -897,6 +899,8 @@ def route_locus(inputs: RoutingInputs) -> RoutingResult:
             for item in classified
             if NRPS_LIKE in item.classes and not item.unresolved and not item.component and item.core.locus_tag not in maspr_loci
         )
+    # ... and about the NRPS module of a fused PKS-NRPS core of a B_HOMOLOGY locus (T237: the other place a call is recorded).
+    maspr_loci.extend(tag for tag in nrps_module_loci(routed, locus_route) if tag not in maspr_loci)
 
     return RoutingResult(
         structure_route=locus_route,
@@ -921,20 +925,24 @@ class EnginePlan:
     ``A_ASSEMBLE``: in a mixed locus such as demo BGC_007 (two ``A_ASSEMBLE`` NRPS cores beside a terpene synthase, a
     ``B_CLASS`` locus) nothing runs on the ``A_ASSEMBLE`` cores. ``record_domains``: an ``A_ASSEMBLE`` locus records every A and
     AT domain the extractor isolates, as the record always did. ``substrate_loci``: an ``A_PARTIAL`` locus records the A-domain
-    calls of its NRPS-like cores only (the substrate, no SMILES, flagged low confidence). ``ripp``: an ``A_PARTIAL`` locus with a
-    fungal RiPP core runs the precursor hunter, which reports core-peptide candidates and assembles nothing. ``B_HOMOLOGY``,
-    ``B_CLASS``, ``REVIEW`` and ``SKIP`` run nothing beyond the evidence harvest.
+    calls of its NRPS-like cores only (the substrate, no SMILES, flagged low confidence). ``module_loci`` (T237): a
+    ``B_HOMOLOGY`` locus records the A-domain calls of the NRPS module of its fused PKS-NRPS cores (the core's ``A_PARTIAL``
+    contribution: the substrate of the module's A domain, no SMILES, flagged low confidence; the PKS part of the protein gets
+    no call and no AT domain is recorded). ``ripp``: an ``A_PARTIAL`` locus with a
+    fungal RiPP core runs the precursor hunter, which reports core-peptide candidates and assembles nothing. ``B_CLASS``,
+    ``REVIEW`` and ``SKIP`` and a ``B_HOMOLOGY`` locus without a fused core run nothing beyond the evidence harvest.
     """
 
     route: str
     assemble: bool = False
     record_domains: bool = False
     substrate_loci: tuple[str, ...] = ()
+    module_loci: tuple[str, ...] = ()
     ripp: bool = False
 
     @property
     def runs_an_engine(self) -> bool:
-        return self.assemble or self.record_domains or bool(self.substrate_loci) or self.ripp
+        return self.assemble or self.record_domains or bool(self.substrate_loci) or bool(self.module_loci) or self.ripp
 
     def describe(self) -> str:
         """One line for the log: which engines the route lets run (the A/B check reads it)."""
@@ -945,11 +953,29 @@ class EnginePlan:
             parts.append("A-domain predictors on every A and AT domain")
         if self.substrate_loci:
             parts.append(f"A-domain predictors on the NRPS-like core(s) {', '.join(self.substrate_loci)}")
+        if self.module_loci:
+            parts.append(f"A-domain predictors on the NRPS module of the fused PKS-NRPS core(s) {', '.join(self.module_loci)}")
         if self.assemble:
             parts.append("RAIChU (and BGC-MAP on a whole SMILES)")
         if self.ripp:
             parts.append("the RiPP precursor hunter")
         return "; ".join(parts)
+
+
+def nrps_module_loci(cores: Sequence[CoreEvidence], locus_route: str) -> tuple[str, ...]:
+    """The proteins whose NRPS module the A-domain predictors are asked about (T237, design 3.2 and the user's decision on
+    PKS-NRPS hybrids): the cores of a ``B_HOMOLOGY`` locus that carry an ``A_PARTIAL`` contribution of part ``nrps_module``
+    (a fused PKS-NRPS protein: ``B_HOMOLOGY`` for its polyketide part, ``A_PARTIAL`` for the NRPS module, whose amino-acid
+    building block is predictable). The design's table gives the other locus routes (``B_CLASS``, ``REVIEW``) no A-domain
+    call, so a fused core in such a locus is not asked. In the order of ``cores``. The one place the rule is written:
+    :func:`plan_engines` and ``RoutingResult.maspr_loci`` both read it."""
+    if locus_route != B_HOMOLOGY:
+        return ()
+    return tuple(
+        core.locus_tag
+        for core in cores
+        if any(c.part == "nrps_module" and c.structure_route == A_PARTIAL and c.scaffold_forming for c in core.contributions)
+    )
 
 
 def plan_engines(result: RoutingResult | None) -> EnginePlan:
@@ -959,6 +985,8 @@ def plan_engines(result: RoutingResult | None) -> EnginePlan:
     route = result.structure_route
     if route == A_ASSEMBLE:
         return EnginePlan(route, assemble=True, record_domains=True)
+    if route == B_HOMOLOGY:
+        return EnginePlan(route, module_loci=nrps_module_loci(result.cores, route))
     if route != A_PARTIAL:
         return EnginePlan(route)
 

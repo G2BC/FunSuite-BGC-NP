@@ -24,8 +24,11 @@ Each core enzyme of a BGC gets a **route** from the evidence the Step 1 tools le
   ``A_ASSEMBLE``: a mixed locus runs no engine);
 * ``A_PARTIAL``: the A-domain calls of the NRPS-like cores (substrate only, ``low_confidence``) or, for a fungal RiPP, the
   precursor hunter's core-peptide candidates; **no SMILES** (decisions D11, D12);
-* ``B_HOMOLOGY``, ``B_CLASS``, ``REVIEW``, ``SKIP``: nothing beyond the evidence harvest. The record keeps the route, why,
-  the analog hit and the hint.
+* ``B_HOMOLOGY``: nothing but the evidence harvest, except that a fused PKS-NRPS core also carries an ``A_PARTIAL``
+  contribution for its NRPS module (the user's decision on PKS-NRPS hybrids), so the A-domain calls of that module are
+  recorded (substrate only, ``low_confidence``, no SMILES, no RAIChU; the PKS part of the protein gets none, T237);
+* ``B_CLASS``, ``REVIEW``, ``SKIP``: nothing beyond the evidence harvest. The record keeps the route, why, the analog hit
+  and the hint.
 
 ``tractability_tier`` (``"Tier A"`` for ``A_ASSEMBLE`` and ``A_PARTIAL``, else ``"Bypassed"``) is a **derived alias** of the
 route (:func:`~funsuite_bgc_np.structure_routing.tractability_tier_for`), kept until the next minor version (0.2.0). T204's
@@ -260,6 +263,12 @@ RIPP_ENGINE = "ripp_hunter"
 LOW_CONFIDENCE_NRPS_LIKE = (
     "NRPS-like core (route A_PARTIAL): the substrate is a building block of an enzyme with no collinear assembly line, "
     "so nothing is assembled from it"
+)
+#: ``metadata.low_confidence_reason`` of an A-domain call on the NRPS module of a fused PKS-NRPS core (its ``A_PARTIAL``
+#: contribution inside a ``B_HOMOLOGY`` locus, T237).
+LOW_CONFIDENCE_NRPS_MODULE = (
+    "NRPS module of a fused PKS-NRPS core (contribution A_PARTIAL of a B_HOMOLOGY locus): the substrate is the building "
+    "block of one module of an enzyme whose polyketide part is not assembled, so nothing is assembled from it"
 )
 
 
@@ -3435,9 +3444,10 @@ class Step2StructurePredictor:
         The structure route (T228, :mod:`funsuite_bgc_np.structure_routing`) is computed first, from the evidence of the
         BGC's core proteins, and **it decides what runs** (T233, :func:`~funsuite_bgc_np.structure_routing.plan_engines`):
         RAIChU only when the locus route is ``A_ASSEMBLE``; the A-domain predictors' calls are recorded for an ``A_ASSEMBLE``
-        locus and for the NRPS-like cores of an ``A_PARTIAL`` one (substrate only, no SMILES); the RiPP precursor hunter runs
-        for an ``A_PARTIAL`` RiPP (core-peptide candidates only, no SMILES); ``B_HOMOLOGY``, ``B_CLASS``, ``REVIEW`` and
-        ``SKIP`` run nothing beyond the evidence harvest. ``tractability_tier`` is derived from the route
+        locus, for the NRPS-like cores of an ``A_PARTIAL`` one and for the NRPS module of a fused PKS-NRPS core of a
+        ``B_HOMOLOGY`` one (substrate only, no SMILES); the RiPP precursor hunter runs for an ``A_PARTIAL`` RiPP
+        (core-peptide candidates only, no SMILES); the rest of ``B_HOMOLOGY``, ``B_CLASS``, ``REVIEW`` and ``SKIP`` run
+        nothing beyond the evidence harvest. ``tractability_tier`` is derived from the route
         (:func:`~funsuite_bgc_np.structure_routing.tractability_tier_for`).
 
         Args:
@@ -3586,7 +3596,18 @@ class Step2StructurePredictor:
         elif plan.route == A_PARTIAL:
             prediction = self._partial_record(bgc, evidence, result, plan, maspr_file, engine, antismash_data, antismash_dir, **kwargs)
         else:
-            prediction = self._bypassed_record(bgc, evidence, result, routing_error)
+            # B_HOMOLOGY, B_CLASS, REVIEW, SKIP hold no structure; a fused PKS-NRPS core of a B_HOMOLOGY locus still has its
+            # NRPS module's A-domain calls recorded (T237, the same predictors as an NRPS-like core's).
+            module_calls = (
+                self._substrate_calls(
+                    bgc, plan.module_loci, LOW_CONFIDENCE_NRPS_MODULE, maspr_file, engine, antismash_data, **kwargs
+                )
+                if plan.module_loci
+                else []
+            )
+            prediction = self._bypassed_record(
+                bgc, evidence, result, routing_error, module_calls, engine, antismash_data, antismash_dir
+            )
         bgc.structure_prediction = prediction
         self._warn_unrouted(bgc, prediction, result, routing_error)
 
@@ -3653,19 +3674,58 @@ class Step2StructurePredictor:
 
     # -- The records the route allows (T233) -------------------------------------------------
 
+    def _substrate_calls(
+        self,
+        bgc: ConsolidatedBGC,
+        loci: Collection[str],
+        reason: str,
+        maspr_file: Path | str | None,
+        engine: str,
+        antismash_data: dict[str, list[dict[str, Any]]] | None,
+        **kwargs: Any,
+    ) -> list[ADomainFeature]:
+        """The A-domain calls on the proteins ``loci`` of an ``A_PARTIAL`` contribution: the substrate only, no structure.
+
+        The same predictors as an assembled locus's (antiSMASH's consensus, the Stachelhaus-NN match, an external
+        ``--maspr-output`` file; MASPR when ``engine`` is ``maspr``, asked about these proteins alone), on the A domains of
+        ``loci`` only, so no AT domain of a PKS is ever recorded and the A domain of another protein of the BGC is dropped.
+        Each call is flagged ``low_confidence`` with ``reason`` (the NRPS-like core's, or the NRPS module of a fused
+        PKS-NRPS's), in protein order. Used by :meth:`_partial_record` and, since T237, by the bypassed record of a
+        ``B_HOMOLOGY`` locus with a fused PKS-NRPS core.
+        """
+        wanted = set(loci)
+        isolated = [
+            dom
+            for dom in self._specificity_domains(bgc, maspr_file, engine, antismash_data, **kwargs)
+            if dom.domain_type == "A" and dom.locus_tag in wanted
+        ]
+        if engine == "maspr":
+            isolated = self._ask_maspr(bgc, isolated, wanted, antismash_data, **kwargs)
+        return [
+            dom.model_copy(update={"metadata": {**dom.metadata, "low_confidence": True, "low_confidence_reason": reason}})
+            for dom in order_domain_features(isolated)
+        ]
+
     def _bypassed_record(
         self,
         bgc: ConsolidatedBGC,
         evidence: _Evidence,
         result: RoutingResult | None,
         routing_error: str | None,
+        domains: Sequence[ADomainFeature] = (),
+        engine: str = "ensemble",
+        antismash_data: dict[str, list[dict[str, Any]]] | None = None,
+        antismash_dir: Path | str | None = None,
     ) -> TierAStructurePrediction:
         """The record of a BGC whose locus route holds no structure engine (``B_HOMOLOGY``, ``B_CLASS``, ``REVIEW``, ``SKIP``).
 
         It holds the route and why, the cores' evidence, the analog hit and the hint (all recorded whatever the route),
-        no domain, monomer, SMILES or SVG, and ``metadata.reason``: the route's own words (:func:`bypass_reason`). A
+        no monomer, SMILES or SVG, and ``metadata.reason``: the route's own words (:func:`bypass_reason`). A
         locus with an iterative PKS core also keeps T204's ``gate_rule`` and ``iterative_pks_evidence``, derived from the
-        route evidence, which the web's bypass note reads until phase 3.
+        route evidence, which the web's bypass note reads until phase 3. ``domains`` are the A-domain calls of the NRPS
+        module of a fused PKS-NRPS core (T237; empty for every other record): they are the record's ``a_domains`` and the
+        record then says, in ``metadata``, which tools made them. Nothing else changes: it is still a bypassed record, with
+        no structure and ``structure_source`` ``none``.
         """
         if result is None:
             metadata: dict[str, Any] = {"reason": TractabilityGate.REASON_ROUTE_FAILED}
@@ -3685,12 +3745,16 @@ class Step2StructurePredictor:
                 )
             else:
                 metadata = {"reason": bypass_reason(result)}
+        if domains:
+            metadata["tools_executed"] = [t.name for t in self._tools] + ([MASPR_TOOL] if engine == "maspr" else [])
+            metadata["engine"] = engine
+            metadata["total_domains_detected"] = len(domains)
         prediction = TierAStructurePrediction(
             bgc_id=bgc.consolidated_id,
             consensus_class=bgc.consensus_class,
             tractability_tier=tractability_tier_for(result.structure_route if result else None),
             status=TractabilityGate.STATUS_BYPASSED,
-            a_domains=[],
+            a_domains=list(domains),
             predicted_monomer_sequence=[],
             structure_source=structure_source_for(None),
             hint_smiles=evidence.hints,
@@ -3698,7 +3762,14 @@ class Step2StructurePredictor:
             metadata=metadata,
             **self._route_fields(result, evidence),
         )
-        self._attach_warnings(prediction, evidence.own, evidence.inherited)
+        # What could not be read for this BGC (T115): the antiSMASH files the recorded domains come from, listed once in the
+        # report and inherited here (a record with no domain depends on none of them).
+        inherited = self._antismash_problems_for(bgc, antismash_data, antismash_dir) if domains else []
+        self._attach_warnings(
+            prediction,
+            self._not_already_said(evidence.own, inherited),
+            inherited=[*inherited, *self._not_already_said(evidence.inherited, inherited)],
+        )
         return prediction
 
     def _partial_record(
@@ -3724,26 +3795,9 @@ class Step2StructurePredictor:
         assert result is not None
         domains: list[ADomainFeature] = []
         if plan.substrate_loci:
-            loci = set(plan.substrate_loci)
-            isolated = [
-                dom
-                for dom in self._specificity_domains(bgc, maspr_file, engine, antismash_data, **kwargs)
-                if dom.domain_type == "A" and dom.locus_tag in loci
-            ]
-            if engine == "maspr":
-                isolated = self._ask_maspr(bgc, isolated, loci, antismash_data, **kwargs)
-            domains = [
-                dom.model_copy(
-                    update={
-                        "metadata": {
-                            **dom.metadata,
-                            "low_confidence": True,
-                            "low_confidence_reason": LOW_CONFIDENCE_NRPS_LIKE,
-                        }
-                    }
-                )
-                for dom in order_domain_features(isolated)
-            ]
+            domains = self._substrate_calls(
+                bgc, plan.substrate_loci, LOW_CONFIDENCE_NRPS_LIKE, maspr_file, engine, antismash_data, **kwargs
+            )
 
         warnings: list[dict[str, Any]] = []
         raichu_details: dict[str, Any] = {}

@@ -8716,7 +8716,7 @@ describe('A Bypassed cluster says why it has no structure, from what Step 2 reco
     // words, or the reason, the rule and the evidence of an iterative PKS core.
     const record = producer.match(/    def _bypassed_record\([\s\S]*?\n(?=    def )/)?.[0] ?? '';
     if (!record) return [...found, '_bypassed_record not found in step2_structure_predictor.py'];
-    if (!/tractability_tier=tractability_tier_for\([^)]*\),\s*status=TractabilityGate\.STATUS_BYPASSED,\s*a_domains=\[\],[\s\S]*?metadata=metadata,/.test(record)) {
+    if (!/tractability_tier=tractability_tier_for\([^)]*\),\s*status=TractabilityGate\.STATUS_BYPASSED,\s*a_domains=list\(domains\),[\s\S]*?metadata=metadata,/.test(record)) {
       found.push('Step 2 no longer records a Bypassed prediction with metadata.reason as the page reads it');
     }
     if (!/REASON_ITERATIVE_PKS = \(\s*"A tool's class names an iterative PKS \(HR-PKS, NR-PKS or PR-PKS\), which has no collinear domain order"\s*\)/.test(producer)) found.push('the producer no longer records the iterative PKS reason the page shows as recorded');
@@ -8803,7 +8803,7 @@ describe('A Bypassed cluster says why it has no structure, from what Step 2 reco
     // The producer stops recording what the page reads.
     expectOne(groundsFindings(guideSource, producerWith('REASON_ITERATIVE_PKS = (\n        "A tool\'s class names an iterative PKS (HR-PKS, NR-PKS or PR-PKS), which has no collinear domain order"', 'REASON_ITERATIVE_PKS = (\n        "x"')), 'iterative PKS reason');
     expectOne(groundsFindings(guideSource, producerWith('metadata = {"reason": bypass_reason(result)}', 'metadata = {}')), 'bypass_reason');
-    expectOne(groundsFindings(guideSource, producerWith('status=TractabilityGate.STATUS_BYPASSED,\n            a_domains=[],', 'status="x",\n            a_domains=[],')), 'no longer records a Bypassed prediction');
+    expectOne(groundsFindings(guideSource, producerWith('status=TractabilityGate.STATUS_BYPASSED,\n            a_domains=list(domains),', 'status="x",\n            a_domains=list(domains),')), 'no longer records a Bypassed prediction');
     expectOne(groundsFindings(guideSource, producerWith('tractability_tier=tractability_tier_for(result.structure_route if result else None),\n            status=TractabilityGate.STATUS_BYPASSED,', 'tractability_tier="Skipped",\n            status=TractabilityGate.STATUS_BYPASSED,')), 'no longer records a Bypassed prediction');
     expectOne(groundsFindings(guideSource, producerWith('"gate_rule": ROUTE_METHOD', '"rule": ROUTE_METHOD')), '"gate_rule": ROUTE_METHOD');
     expectOne(groundsFindings(guideSource, producerWith('"iterative_pks_evidence": [entry.model_dump() for entry in iterative]', '"evidence": [entry.model_dump() for entry in iterative]')), '"iterative_pks_evidence"');
@@ -9067,8 +9067,9 @@ describe('The Step 2 tab states only values Step 2 recorded, and says why a Bypa
     return found;
   }
 
-  // What the words rest on: the Bypassed record is built by a branch that calls no predictor, hunter, RAIChU or BGC-MAP (T233: `_predict_routed`
-  // routes first and dispatches to one of three record builders), and the producer records what the page reads for a Tier A one; the guide's
+  // What the words rest on: the Bypassed record is built by a branch that calls no hunter, RAIChU or BGC-MAP and no domain harvest of its own (T233:
+  // `_predict_routed` routes first and dispatches to one of three record builders; T237: the one predictor call that branch makes is the A-domain
+  // call of the NRPS module of a fused PKS-NRPS, `_substrate_calls`), and the producer records what the page reads for a Tier A one; the guide's
   // section 2.3 holds the words.
   function groundsFindings({ producer, ripp, models, guide, record }) {
     const found = [];
@@ -9092,7 +9093,11 @@ describe('The Step 2 tab states only values Step 2 recorded, and says why a Bypa
       ['the RiPP hunter', 'FungalRippPrecursorHunter.hunt(', partial],
     ]) if (!where.includes(needle)) found.push(`the builder of the route that allows ${what} no longer calls ${needle}`);
     // The dispatch: an assembled locus, then a partial one, and every other route gets the Bypassed record; BGC-MAP only scores an assembled SMILES.
-    if (!/if plan\.assemble:[\s\S]*?elif plan\.route == A_PARTIAL:[\s\S]*?else:\s*prediction = self\._bypassed_record\(/.test(routed)) found.push('_predict_routed no longer gives every route that runs no engine the Bypassed record');
+    if (!/if plan\.assemble:[\s\S]*?elif plan\.route == A_PARTIAL:[\s\S]*?else:[\s\S]*?prediction = self\._bypassed_record\(/.test(routed)) found.push('_predict_routed no longer gives every route that runs no engine the Bypassed record');
+    // T237: the one predictor call the Bypassed record may carry is the A-domain call of the NRPS module of a fused PKS-NRPS core (the plan's
+    // `module_loci`, the design's A_PARTIAL contribution inside a B_HOMOLOGY locus); it is never a harvest of the whole BGC, and the record built
+    // from it assembles nothing (no monomer, no SMILES, no RAIChU: the checks above).
+    if (!/module_calls = \(\s*self\._substrate_calls\(\s*bgc, plan\.module_loci, LOW_CONFIDENCE_NRPS_MODULE, maspr_file, engine, antismash_data, \*\*kwargs\s*\)\s*if plan\.module_loci\s*else \[\]\s*\)/.test(routed)) found.push('the Bypassed record is given A-domain calls for something other than the NRPS module of a fused PKS-NRPS (plan.module_loci)');
     if (!routed.includes('if plan.assemble and not skip_bgc_map and prediction.predicted_structure_smiles:') || !routed.includes('self._queue_bgc_map(')) found.push('BGC-MAP is no longer asked for an assembled SMILES only');
     for (const [needle, where] of [
       ['"tools_executed": [t.name for t in self._tools]', assembled],
@@ -9201,7 +9206,10 @@ describe('The Step 2 tab states only values Step 2 recorded, and says why a Bypa
     expectOne(bypassedWith('        hunt = FungalRippPrecursorHunter.hunt(None)'), 'the Bypassed record calls the RiPP hunter');
     expectOne(bypassedWith('        raichu = self._raichu.predict_structure(bgc=bgc)'), 'the Bypassed record calls RAIChU');
     expectOne(bypassedWith('        self._queue_bgc_map(None, bgc, None, None, False)'), 'the Bypassed record calls BGC-MAP');
-    expectOne(producerWith('        else:\n            prediction = self._bypassed_record(bgc, evidence, result, routing_error)', '        else:\n            prediction = self._partial_record(bgc, evidence, result, plan, maspr_file, engine, antismash_data, antismash_dir, **kwargs)'), 'no longer gives every route');
+    expectOne(producerWith('            prediction = self._bypassed_record(\n                bgc, evidence, result, routing_error, module_calls, engine, antismash_data, antismash_dir\n            )', '            prediction = self._partial_record(bgc, evidence, result, plan, maspr_file, engine, antismash_data, antismash_dir, **kwargs)'), 'no longer gives every route');
+    // T237: the Bypassed record's predictor call is the NRPS module's alone
+    expectOne(producerWith('                if plan.module_loci\n                else []', '                if plan.route\n                else []'), 'NRPS module of a fused PKS-NRPS');
+    expectOne(producerWith('bgc, plan.module_loci, LOW_CONFIDENCE_NRPS_MODULE, maspr_file', 'bgc, plan.substrate_loci, LOW_CONFIDENCE_NRPS_MODULE, maspr_file'), 'NRPS module of a fused PKS-NRPS');
     expectOne(producerWith('if plan.assemble and not skip_bgc_map and prediction.predicted_structure_smiles:', 'if not skip_bgc_map and prediction.predicted_structure_smiles:'), 'BGC-MAP is no longer asked for an assembled SMILES only');
     expectOne(producerWith('"tools_executed": [t.name for t in self._tools]', '"tools": [t.name for t in self._tools]'), 'tools_executed');
     expectOne(producerWith('metadata["ripp_hunter_method"] = RIPP_HUNTER_METHOD if ripp_ran else METHOD_NOT_COMPUTED', 'metadata["ripp_hunter_method"] = RIPP_HUNTER_METHOD'), 'ripp_hunter_method');

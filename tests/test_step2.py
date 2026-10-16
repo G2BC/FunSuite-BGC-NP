@@ -2537,11 +2537,15 @@ class TestMasprRunner:
         self, tmp_path: Path, monkeypatch, real_routing, mock_nrps_bgc, mock_hybrid_bgc
     ):
         """T233: MASPR is asked about the NRPS line that passed G1, G3, G4 and G6 (its calls are what gate G5 reads, so the route
-        counts them: decision D17) and about nothing else. A fused PKS-NRPS routes B_HOMOLOGY, so none of its A domains is
-        queried, and neither is a gene no routing tool named a core."""
+        counts them: decision D17) and about nothing else. T237: a fused PKS-NRPS routes B_HOMOLOGY, but the NRPS module of its
+        protein is an A_PARTIAL contribution, so MASPR is asked about that module's A domain (and the record keeps its call,
+        flagged low confidence, with no structure); a gene no routing tool named a core is never asked."""
         gene1 = mock_nrps_bgc.genes[0].annotations["translation"]
         gene2 = mock_nrps_bgc.genes[1].annotations["translation"]
-        runner, client = _maspr_runner({gene1: [["Val", "Leu"]], gene2: [["Phe", "Leu"]]}, tmp_path)
+        fused = "MKLLV...FUSED_PKS_NRPS_SEQ..."
+        mock_hybrid_bgc = mock_hybrid_bgc.model_copy(deep=True)
+        mock_hybrid_bgc.genes[0].annotations["translation"] = fused
+        runner, client = _maspr_runner({gene1: [["Val", "Leu"]], gene2: [["Phe", "Leu"]], fused: [["Pro", "Ala"]]}, tmp_path)
         # the evidence a real run would read: the NRPS line of the first BGC, a fused PKS-NRPS protein in the second
         with_evidence(
             monkeypatch,
@@ -2559,8 +2563,13 @@ class TestMasprRunner:
         hybrid = next(p for p in report.predictions if p.bgc_id == "BGC_003_scaffold_1")
         assert nrps.structure_route == "A_ASSEMBLE" and nrps.predicted_monomer_sequence == ["Val", "Phe"]
         assert {d.tool for d in nrps.a_domains} == {MASPR_TOOL}
-        assert hybrid.structure_route == "B_HOMOLOGY" and hybrid.a_domains == []
-        assert [c[0] for c in client.calls] == [gene1, gene2] and client.batches == [[gene1, gene2]]  # one process, two genes
+        assert hybrid.structure_route == "B_HOMOLOGY" and hybrid.predicted_structure_smiles is None
+        assert [d.domain_id for d in hybrid.a_domains] == ["HYB_GENE_1_A1"]  # the A domain of the NRPS module; the PKS_AT is not kept
+        (module,) = hybrid.a_domains
+        assert (module.predicted_substrate, module.tool) == ("Pro", MASPR_TOOL) and module.metadata["low_confidence"] is True
+        assert hybrid.metadata["tools_executed"] == ["Stachelhaus-NN", MASPR_TOOL] and hybrid.metadata["engine"] == "maspr"
+        # one process, three genes: the NRPS line and the NRPS module of the fused protein
+        assert [c[0] for c in client.calls] == [gene1, gene2, fused] and client.batches == [[gene1, gene2, fused]]
 
     def test_engine_maspr_asks_the_nrps_like_core_of_a_partial_locus_and_flags_the_call(
         self, tmp_path: Path, monkeypatch, real_routing, mock_nrps_bgc
@@ -2669,8 +2678,9 @@ class TestMasprRunner:
     def test_standalone_driver_asks_only_the_proteins_the_route_allows(
         self, tmp_path: Path, monkeypatch, real_routing, mock_nrps_bgc, mock_terpene_bgc
     ):
-        """T233 (T204's rule retired): `funsuite maspr` asks the router `funsuite structure` asks. A cluster whose evidence is a
-        fused PKS-NRPS routes B_HOMOLOGY, so none of its A domains is queried; the same genes as a collinear NRPS line are."""
+        """T233 (T204's rule retired): `funsuite maspr` asks the router `funsuite structure` asks. A cluster whose evidence is an
+        iterative PKS routes B_HOMOLOGY and has no A domain to ask; a fused PKS-NRPS routes B_HOMOLOGY too, but the NRPS module
+        of its protein is an A_PARTIAL contribution, so its A domain is asked (T237), unless the locus is class-only (B_CLASS)."""
         from routing_testkit import with_harvest
 
         gene1 = mock_nrps_bgc.genes[0].annotations["translation"]
@@ -2688,9 +2698,15 @@ class TestMasprRunner:
             result = predict_sample_with_maspr(in_file, sample.parent / "structures" / "maspr.json", runner=runner)
             return result, client
 
-        fused = [core("NRPS_GENE_1", "AS:NRPS", "AS:T1PKS"), core("NRPS_GENE_2", "AS:NRPS", "AS:T1PKS")]
-        result, client = run(fused, "iterative")
+        iterative = [core("NRPS_GENE_1", "FB:HR-PKS"), core("NRPS_GENE_2", "FB:NR-PKS")]
+        result, client = run(iterative, "iterative")
         assert result["predictions"] == [] and result["uncalled"] == [] and client.calls == []
+        fused = [core("NRPS_GENE_1", "AS:NRPS", "AS:T1PKS"), core("NRPS_GENE_2", "AS:NRPS", "AS:T1PKS")]
+        result, client = run(fused, "fused")
+        assert [r["domain_id"] for r in result["predictions"]] == ["NRPS_GENE_1_A1", "NRPS_GENE_2_A1"] and len(client.calls) == 2
+        # ... but not in a class-only locus (the design gives B_CLASS no A-domain call), nor beside a core of another kind
+        result, client = run([*fused, core("TS_1", "FB:TC (Pyr4)", start=30000)], "class-only")
+        assert result["predictions"] == [] and client.calls == []
         result, client = run(nrps_line("NRPS_GENE_1", "NRPS_GENE_2"), "control")
         assert [r["domain_id"] for r in result["predictions"]] == ["NRPS_GENE_1_A1", "NRPS_GENE_2_A1"]
         assert len(client.calls) == 2

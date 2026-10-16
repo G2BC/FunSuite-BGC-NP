@@ -985,7 +985,7 @@ def _report_step2_status(
             "stachelhaus_nn",
             "completed",
             f"{called} of the {len(matched)} A domain(s) antiSMASH left unassigned called from the "
-            f"reference table ({len(a_domains)} A domain(s) in Tier A BGCs)",
+            f"reference table ({len(a_domains)} A domain(s) kept in the report)",
             str(specificity_tsv) if specificity_tsv.is_file() else str(report_json),
         )
     else:
@@ -993,10 +993,10 @@ def _report_step2_status(
             job_id,
             "stachelhaus_nn",
             "bypassed",
-            f"No A domain left for the matcher ({len(a_domains)} A domain(s) in Tier A BGCs, "
+            f"No A domain left for the matcher ({len(a_domains)} A domain(s) kept in the report, "
             "all called by antiSMASH)"
             if a_domains
-            else "No A domain in a Tier A BGC",
+            else "No A domain kept in the report",
         )
 
     # The recorded failures (T115): how many of each stage, from the report's own count.

@@ -5,7 +5,9 @@ Per route (design ``docs/step_02_structure_routing.md`` section 3.2):
 * ``A_ASSEMBLE`` (the locus route): the A-domain predictors on every A and AT domain, RAIChU, BGC-MAP on a whole SMILES;
 * ``A_PARTIAL``: the A-domain calls of the NRPS-like cores (``low_confidence``), no SMILES, no RAIChU; a RiPP's
   core-peptide candidates (``test_ripp.py``);
-* ``B_HOMOLOGY``, ``B_CLASS``, ``REVIEW``, ``SKIP``: nothing beyond the evidence harvest.
+* ``B_HOMOLOGY``, ``B_CLASS``, ``REVIEW``, ``SKIP``: nothing beyond the evidence harvest, except (T237) that a fused
+  PKS-NRPS core of a ``B_HOMOLOGY`` locus has the A-domain calls of its NRPS module recorded (``low_confidence``, no SMILES,
+  no RAIChU; the PKS part and its AT domains get none).
 
 The route itself (classes, gates, roll-up) is tested in ``test_structure_routing.py`` on real evidence; here it is handed to
 the predictor (``routing_testkit``) and the engines are replaced by recorders, so a test fails when an engine runs that the
@@ -18,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from routing_testkit import core, called_domains, nrps_like, nrps_line, with_calls, with_evidence
+from routing_testkit import core, called_domains, evidence, nrps_like, nrps_line, with_calls, with_evidence
 
 from funsuite_bgc_np import structure_routing as routing
 from funsuite_bgc_np.consolidation.models import (
@@ -26,9 +28,11 @@ from funsuite_bgc_np.consolidation.models import (
     ConsolidatedBGC,
     GeneFeature,
     MobilomeContext,
+    TierAStructurePrediction,
 )
 from funsuite_bgc_np.step2_structure_predictor import (
     LOW_CONFIDENCE_NRPS_LIKE,
+    LOW_CONFIDENCE_NRPS_MODULE,
     RaichuRunner,
     Step2StructurePredictor,
     TractabilityGate,
@@ -145,6 +149,71 @@ class TestThePlan:
         # an NRPS-like core in a class-only locus is not asked: its calls are never recorded there
         assert self.result([nrps_like("L1"), core("T1", "FB:TC (Pyr4)", start=30000)]).maspr_loci == []
 
+    @pytest.mark.parametrize(
+        "labels",
+        [("AS:NRPS", "AS:T1PKS"), ("AS:NRPS", "AS:T1PKS", "FB:PKS-NRPS"), ("FB:PKS-NRPS",), ("FB:NRPS-PKS",), ("FG:PKS-NRPS",), ("FB:HR-PKS", "AS:NRPS-like")],
+    )
+    def test_a_fused_pks_nrps_asks_the_predictors_for_its_nrps_module_and_nothing_else(self, labels: tuple[str, ...]) -> None:
+        """T237: B_HOMOLOGY for the polyketide part, an A_PARTIAL contribution for the NRPS module (the user's decision on
+        PKS-NRPS hybrids): the locus route and the mixed flag stay as T228 gave them, and the plan asks for the module's
+        A-domain calls: no RAIChU, no AT domain, no other protein."""
+        result = self.result([core("F1", *labels)])
+        assert result.structure_route == B_HOMOLOGY and not result.mixed_locus
+        plan = routing.plan_engines(result)
+        assert (plan.route, plan.assemble, plan.record_domains, plan.substrate_loci, plan.module_loci, plan.ripp) == (
+            B_HOMOLOGY, False, False, (), ("F1",), False,
+        )
+        assert plan.runs_an_engine and "NRPS module of the fused PKS-NRPS core(s) F1" in plan.describe() and "RAIChU" not in plan.describe()
+        assert result.maspr_loci == ["F1"]  # MASPR, when asked for, is asked about the module's A domain too
+        assert routing.nrps_module_loci(result.cores, B_HOMOLOGY) == ("F1",)
+
+    def test_only_the_fused_protein_of_a_homology_locus_is_asked(self) -> None:
+        """Another core of the locus gets no call: not an iterative PKS, not an NRPS-like core, and not a second protein that
+        is no fused one; two fused proteins are both asked, in genomic order."""
+        fused = core("F1", "AS:NRPS", "AS:T1PKS", start=20000)
+        for beside in (core("P1", "FB:HR-PKS", start=1000), nrps_like("L1")):
+            result = self.result([beside, fused])
+            plan = routing.plan_engines(result)
+            assert result.structure_route == B_HOMOLOGY, beside.locus_tag
+            assert plan.module_loci == ("F1",) and plan.substrate_loci == (), beside.locus_tag
+            assert result.maspr_loci == ["F1"], beside.locus_tag
+        result = self.result([core("F2", "FB:PKS-NRPS", start=40000), fused])
+        assert routing.plan_engines(result).module_loci == ("F1", "F2") and result.maspr_loci == ["F1", "F2"]
+
+    def test_the_nrps_line_of_a_homology_locus_is_asked_beside_the_fused_module(self) -> None:
+        """A collinear NRPS line next to a fused PKS-NRPS: the locus is B_HOMOLOGY (the worst route wins), the line is still a
+        candidate whose calls gate G5 reads (so MASPR may be asked about it), and the plan adds the fused module only."""
+        result = self.result([*nrps_line("N1", "N2"), core("F1", "AS:NRPS", "AS:T1PKS", start=30000)])
+        assert result.structure_route == B_HOMOLOGY and result.mixed_locus
+        plan = routing.plan_engines(result)
+        assert plan.module_loci == ("F1",) and not plan.assemble and plan.substrate_loci == ()
+        assert result.maspr_loci == ["F1", "N1", "N2"]
+
+    @pytest.mark.parametrize(
+        ("beside", "route"),
+        [(core("T1", "FB:TC (Pyr4)", start=30000), B_CLASS), (core("U1", "FB:No Such Label", start=30000), REVIEW)],
+    )
+    def test_a_fused_core_in_a_class_only_or_review_locus_is_not_asked(self, beside: Any, route: str) -> None:
+        """The design (3.2) gives only B_HOMOLOGY the module's calls: a B_CLASS or REVIEW locus runs no engine, as for an
+        NRPS-like core there. The core still carries its A_PARTIAL contribution (the evidence is recorded)."""
+        result = self.result([core("F1", "AS:NRPS", "AS:T1PKS"), beside])
+        assert result.structure_route == route
+        assert not routing.plan_engines(result).runs_an_engine and result.maspr_loci == []
+        fused = next(c for c in result.cores if c.locus_tag == "F1")
+        assert [(c.part, c.structure_route) for c in fused.contributions] == [("protein", B_HOMOLOGY), ("nrps_module", A_PARTIAL)]
+        assert routing.nrps_module_loci(result.cores, route) == ()
+
+    def test_the_module_rule_is_written_in_one_place(self) -> None:
+        """Only `structure_routing` (the contribution and `nrps_module_loci`) and the model name the part: the predictor reads
+        `plan_engines` and never a second decision."""
+        root = Path(routing.__file__).resolve().parents[1]
+        stray = [
+            str(path.relative_to(root))
+            for path in sorted(root.rglob("*.py"))
+            if path.name not in ("structure_routing.py", "models.py") and "nrps_module" in path.read_text(encoding="utf-8")
+        ]
+        assert stray == [], stray
+
     def test_the_reason_of_a_bypassed_record_is_the_route_reasons_that_explain_the_locus_route(self) -> None:
         """`metadata.reason` is the route's own words: for a fused PKS-NRPS only the line that ends in the locus route
         (B_HOMOLOGY), not the A_PARTIAL line of its NRPS module; a SKIP locus says why it has no core."""
@@ -206,6 +275,89 @@ class TestTheRecordPerRoute:
         assert all(d.metadata["low_confidence"] is True and d.metadata["low_confidence_reason"] == LOW_CONFIDENCE_NRPS_LIKE for d in record.a_domains)
         assert record.metadata["tools_executed"] == ["Stachelhaus-NN"] and record.metadata["total_domains_detected"] == 2
         assert record.metadata["total_monomers_predicted"] == 0 and record.metadata["raichu_smiles"] is None
+
+    @staticmethod
+    def fused_calls() -> list[ADomainFeature]:
+        """What the predictors return for a BGC with a fused PKS-NRPS protein ``F1`` (an AT domain, then the A domain of its
+        NRPS module) and a second gene ``OTHER_GENE`` that no routing tool named a core."""
+        at = ADomainFeature(domain_id="F1_AT1", locus_tag="F1", domain_type="AT", tool="antiSMASH_NRPSPredictor", predicted_substrate="mal")
+        return [at, *called_domains("F1", "OTHER_GENE", per_gene=1)]
+
+    def test_a_fused_pks_nrps_records_the_calls_of_its_nrps_module_and_no_structure(
+        self, monkeypatch: pytest.MonkeyPatch, recorder: Recorder, tmp_path: Path
+    ) -> None:
+        """T237: the A domain of the NRPS module is called by the predictors an assembled locus uses and recorded with its
+        calls, flagged low confidence; the AT domain of the PKS part and the other gene's A domain are not; no SMILES, no
+        RAIChU; the route, the tier, the status and `structure_source` are the bypassed record's, unchanged."""
+        with_evidence(monkeypatch, [core("F1", "AS:NRPS", "AS:T1PKS", "FB:PKS-NRPS")])
+        monkeypatch.setattr(Step2StructurePredictor, "_specificity_domains", lambda self, *a, **k: TestTheRecordPerRoute.fused_calls())
+        _, record = predict(bgc_with_genes("F1", "OTHER_GENE", consensus_class="Hybrid PKS-NRPS"))
+        assert record.structure_route == B_HOMOLOGY and not record.mixed_locus
+        assert (record.tractability_tier, record.status) == ("Bypassed", TractabilityGate.STATUS_BYPASSED)
+        assert recorder.raichu_calls == []  # RAIChU never ran
+        assert record.predicted_structure_smiles is None and record.structure_source == "none" and record.method is None
+        assert record.predicted_monomer_sequence == [] and record.raichu_details == {} and record.structure_completeness is None
+        assert record.raichu_pathway_svg is None and record.raichu_product_svg is None and record.structure_alternatives == []
+        (module,) = record.a_domains  # not the AT domain, not OTHER_GENE's A domain
+        assert (module.domain_id, module.locus_tag, module.domain_type, module.predicted_substrate) == ("F1_A0", "F1", "A", "Leu")
+        assert module.metadata["low_confidence"] is True and module.metadata["low_confidence_reason"] == LOW_CONFIDENCE_NRPS_MODULE
+        assert [(c.tool, c.substrate) for c in module.predictor_calls] == [("antiSMASH_NRPSPredictor", "Leu")]
+        # what ran is said, beside the reason the route gave; the route itself is untouched
+        assert record.metadata["reason"].endswith("PKS_NRPS_FUSED: B_HOMOLOGY")
+        assert (record.metadata["tools_executed"], record.metadata["engine"], record.metadata["total_domains_detected"]) == (["Stachelhaus-NN"], "ensemble", 1)
+        assert [(c.part, c.structure_route) for c in record.cores[0].contributions] == [("protein", B_HOMOLOGY), ("nrps_module", A_PARTIAL)]
+        # the report keeps loading, and the table of calls lists the module's A domain (not the AT domain)
+        assert TierAStructurePrediction.model_validate_json(record.model_dump_json()) == record
+        tsv = Step2StructurePredictor.export_specificity_tsv([record], tmp_path / "calls.tsv").read_text(encoding="utf-8").splitlines()
+        assert len(tsv) == 2 and tsv[1].startswith("BGC_001_scaffold_1\tF1\tF1_A0\t")
+
+    def test_a_fused_core_beside_a_terpene_synthase_runs_no_predictor(self, monkeypatch: pytest.MonkeyPatch, recorder: Recorder) -> None:
+        """The locus is B_CLASS: the design gives it no A-domain call, so nothing is asked and the record is the bypassed one."""
+        with_evidence(monkeypatch, [core("F1", "AS:NRPS", "AS:T1PKS"), core("T1", "FB:TC (Pyr4)", start=30000)])
+        monkeypatch.setattr(
+            Step2StructurePredictor, "_specificity_domains", lambda self, *a, **k: (_ for _ in ()).throw(AssertionError("no predictor"))
+        )
+        _, record = predict(bgc_with_genes("F1", "T1", consensus_class="Hybrid PKS-NRPS"))
+        assert record.structure_route == B_CLASS and record.a_domains == [] and "tools_executed" not in record.metadata
+
+    def test_the_pks_part_of_a_homology_locus_without_a_fused_core_gets_no_call(self, monkeypatch: pytest.MonkeyPatch, recorder: Recorder) -> None:
+        with_evidence(monkeypatch, [core("P1", "FB:HR-PKS"), core("P2", "AS:T1PKS", start=20000)])
+        monkeypatch.setattr(
+            Step2StructurePredictor, "_specificity_domains", lambda self, *a, **k: (_ for _ in ()).throw(AssertionError("no predictor"))
+        )
+        _, record = predict(bgc_with_genes("P1", "P2", consensus_class="PKS"))
+        assert record.structure_route == B_HOMOLOGY and record.a_domains == [] and "total_domains_detected" not in record.metadata
+
+    @pytest.mark.parametrize("engine", ["ensemble", "antismash", "raichu"])
+    def test_every_engine_gives_the_fused_module_its_calls_and_never_an_assembly(
+        self, monkeypatch: pytest.MonkeyPatch, recorder: Recorder, engine: str
+    ) -> None:
+        with_evidence(monkeypatch, [core("F1", "AS:NRPS", "AS:T1PKS")])
+        monkeypatch.setattr(Step2StructurePredictor, "_specificity_domains", lambda self, *a, **k: TestTheRecordPerRoute.fused_calls())
+        _, record = predict(bgc_with_genes("F1", "OTHER_GENE", consensus_class="Hybrid PKS-NRPS"), engine=engine)
+        assert [d.domain_id for d in record.a_domains] == ["F1_A0"] and record.metadata["engine"] == engine
+        assert recorder.raichu_calls == [] and record.predicted_structure_smiles is None
+
+    def test_engine_maspr_asks_about_the_fused_module_only(self, monkeypatch: pytest.MonkeyPatch, recorder: Recorder) -> None:
+        """MASPR (opt-in) is asked, as for an NRPS-like core, about the A domain of the module and about no other protein."""
+        asked: list[tuple[list[str], list[str]]] = []
+
+        def ask(self: Any, bgc: ConsolidatedBGC, domains: list[ADomainFeature], loci: Any, *args: Any, **kwargs: Any) -> list[ADomainFeature]:
+            asked.append((sorted(loci), [d.domain_id for d in domains]))
+            return domains
+
+        monkeypatch.setattr(Step2StructurePredictor, "_ask_maspr", ask)
+        monkeypatch.setattr(Step2StructurePredictor, "_specificity_domains", lambda self, *a, **k: TestTheRecordPerRoute.fused_calls())
+        with_evidence(monkeypatch, [core("F1", "AS:NRPS", "AS:T1PKS"), core("P1", "FB:HR-PKS", start=20000)])
+        _, record = predict(bgc_with_genes("F1", "P1", "OTHER_GENE", consensus_class="Hybrid PKS-NRPS"), engine="maspr")
+        assert asked == [(["F1"], ["F1_A0"])]
+        assert record.metadata["tools_executed"] == ["Stachelhaus-NN", "MASPR"] and record.structure_route == B_HOMOLOGY
+        # the pre-pass of `process_sample` and the standalone command ask the router the same question
+        predictor = Step2StructurePredictor()
+        domains = predictor._maspr_domains(
+            bgc_with_genes("F1", "P1"), evidence([core("F1", "AS:NRPS", "AS:T1PKS"), core("P1", "FB:HR-PKS", start=20000)]), None, "maspr", None
+        )
+        assert [d.domain_id for d in domains] == ["F1_A0"]
 
     @pytest.mark.parametrize(
         ("labels", "route"),
