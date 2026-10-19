@@ -1,6 +1,6 @@
 # T249 · Five steps: inventory, names and migration plan (decision card)
 
-**Status:** todo (decided 2026-10-19: names by function as listed in Decided; numeric aliases and keys removed; Step 2 command `funsuite bgc-annotate`; Step 3 parallel with Step 2; `consolidate`, `mine-consolidate` and the per-tool commands keep their names)
+**Status:** done, approved by the user on 2026-10-19 (decision 39: §7 Q2–Q4 as recommended, Q5 changed: card T292 renames BGC-MAC/BGC-MAP's `bgc_annotation` names) (t249-five-steps-inventory-names-and-migration-plan, this commit; `docs/pipeline_five_steps.md` written on the current tree `c492334`: inventory 5,881 tokens in 189 files by class and area, rename table for every class (b) and (c) name with its owner card, CLI table, DAG, legacy policy, merge train; open questions 2-5 carry recommendations and do not block the approval; docs-only, so the Verify gates were run unchanged and pass; T292 runs next, then T250)
 
 **Feature:** Five steps
 
@@ -65,7 +65,44 @@ Commit: `docs(pipeline): inventory the step numbers and plan the five-step renum
 
 ## Outcome
 
-(empty until the card is run)
+Run on 2026-10-19 on branch `t249-five-steps-inventory-names-and-migration-plan` (off
+`docs-board-five-steps-and-bgc-annotate-cards` `c492334`). The deliverable is `docs/pipeline_five_steps.md`.
+
+- **Answers still current.** Decision 30 and this card's Decided section (including open question 1) were checked
+  against `docs/remediation/README.md`. Nothing has changed.
+- **Inventory on the current tree.**
+  - The card's expression, run with PCRE: 5,134 tokens, 3,870 lines, 189 files.
+  - The same on `f1f9320`: 4,770 tokens in 184 files.
+  - The card's 110 files and 1,739 tokens cannot be reproduced. `git grep -E` on macOS does not treat `\b` as a word
+    boundary and gives 98 files and 1,380 tokens on `f1f9320`.
+  - The expression misses CamelCase names (535 tokens), upper-case `STEPn_*` constants (213 tokens, 22 files) and
+    steps held as integers (99 lines). With the first two added: 5,881 tokens in 189 files.
+  - By class: (a) 196, (b) 2,072, (c) 564, (d) 3,049. The spec gives the counts per area.
+- **Rename table.**
+  - §3.1: a mechanical fragment rule for the identifiers not listed by name.
+  - §3.2–§3.9: named tables with the owner card of each row (T250 config, T251 code, rules and CLI, T252 persisted
+    names, T253 web and the job record, T254 docs).
+  - Persisted names found beyond the card's list: `metadata.step2_warnings_by_stage`, `paras_domain.step2_start` /
+    `step2_end` (T243), the `substrate_source` values `step2-domain-call` / `step2-first-drawable-call`,
+    `metadata.parameters.step1`–`step4`, and the run-log directories `step_0N_*` (`reporting.STEP_DIR_NAMES`).
+- **Found and written as open questions with recommendations** (none blocks the approval):
+  - (2) The entries of the step tool lists (`structure`, `classify`, `bioactivity`; legacy `maspr`, `predict`).
+  - (3) An old `tools.stepN` or top-level `stepN:` would be silently ignored, so the defaults would run in its place.
+    Recommended: the generic unknown-key check `timeouts:` already has, extended to `tools:` and the top-level keys.
+  - (4) Decision 17 gives each rule every core, so Snakemake overlaps Steps 2 and 3 only with a `threads:` override.
+    The web runner's overlap needs a memory measurement in T266.
+  - (5) `bgc_annotation` already names BGC-MAC/BGC-MAP's upstream clone and `bootstrap-bgc-annotation`.
+  - Also a constraint for T262/T280: BGC Annotate must not rewrite `consolidated/fungi_bgc_consolidated.json`, which
+    Step 3 reads in parallel.
+- **Verify** (docs-only change; all gates pass):
+  - `python -m pytest -m "not integration" -q` (root env, `PYTHONPATH` on the worktree): 3,840 passed, 64 deselected,
+    462 subtests passed.
+  - `ruff check src workflow tests`: 0 findings.
+  - `uvx snakefmt==2.0.3 --check workflow Snakefile`: 7 files unchanged.
+  - `snakemake -n --configfile .tests/integration/config/config.yaml`: 12 jobs, exit 0.
+  - `npm --prefix web test`: 982 tests, 964 passed, 0 failed, 18 skipped.
+  - `npm --prefix web run build`: built.
+
 
 ## Reporting
 

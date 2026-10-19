@@ -1,0 +1,393 @@
+# Five steps: inventory, names and migration plan
+
+Spec of the five-step renumbering (card T249, decision 30 of `docs/remediation/README.md`). Written 2026-10-19 on
+`docs-board-five-steps-and-bgc-annotate-cards` (`c492334`, which is `main` `11416da` plus the board import). **Status:
+approved by the user on 2026-10-19** (decision 39: the decided names, §7 Q2–Q4 as recommended, Q5 changed).
+T292 (rename BGC-MAC/BGC-MAP's `bgc_annotation` names) runs first, then T250–T254 execute this file.
+
+## 1. What is decided
+
+| Step | Number (badges, stage order, docs titles only) | Id, kebab-case (CLI, web) | Id, snake_case (config, modules, rules, directories, files) | Display title |
+|---|---|---|---|---|
+| Mining | Step 1 | `bgc-mining` | `bgc_mining` | BGC Mining |
+| Annotation (new) | Step 2 | `bgc-annotate` | `bgc_annotate` | BGC Annotate |
+| Structure (was Step 2) | Step 3 | `chemical-structure` | `chemical_structure` | Chemical Structure |
+| Classification (was Step 3) | Step 4 | `chemical-classification` | `chemical_classification` | Chemical Classification |
+| Bioactivity (was Step 4) | Step 5 | `bioactivity-properties` | `bioactivity_properties` | Bioactivity & Properties |
+
+- A step number appears only in a UI badge ("Step 3"), in the order of the stages and in a docs title. Everything else
+  is named by the step's function.
+- The numeric names are **removed outright**: `tools.stepN`, `timeouts.stepN`, top-level `stepN:`, the flat
+  `step2_engine` / `step3_method` / `step4_model`, the CLI aliases `step1`–`step4`, the deprecated `annotate`, and
+  the old step command names. There is no alias and no message that names an old key.
+- `consolidate`, `mine-consolidate` and the per-tool commands (`funsuite antismash`, `smips`, `maspr`, `paras`,
+  `bgc-mac`, …) keep their names (the user, 2026-10-19).
+- Steps 2 and 3 both start after Step 1 and run in parallel. Steps 4 and 5 keep their inputs.
+- Results trees, reports and web jobs written before the renumbering need not load. A reader that meets one stops with a
+  message saying it predates the five-step layout and must be re-run (§4).
+
+## 2. Inventory (current tree, `c492334`)
+
+Command (the card's regular expression, run with PCRE: see the note below):
+
+```bash
+git grep -n -P '[Ss]tep[ _-]?0?[1-5]\b|step_0[1-5]|step[1-5]_' -- . ':!docs/remediation'
+```
+
+| Count | Card (`f1f9320`) | `f1f9320`, PCRE | Now (`c492334`), PCRE |
+|---|---|---|---|
+| Files | 110 | 184 | 189 |
+| Matching lines | — | 3,588 | 3,870 |
+| Tokens | 1,739 | 4,770 | 5,134 |
+
+**Why the card's numbers differ.** The card's figures cannot be reproduced with its own expression. The expression needs
+`\b` to mean a word boundary. With `git grep -E` on macOS it does not, and the same command finds 98 files and 1,380
+tokens on `f1f9320` (101 files and 1,488 tokens now). With `-P` (PCRE, a real word boundary) it finds the numbers
+above. Main grew by 5 files and 364 tokens between `f1f9320` and now (T243–T248, the PARAS and hint-drawing work).
+
+**What the card's expression misses.** It needs a lower-case `step` followed by `_`, a word boundary or `step_0`, so
+it skips three kinds of names that T251–T253 must rename too:
+
+- CamelCase names (`Step2StructurePredictor`, `Step2StructureReport`, `step2Record`, `Step2RoutingPanel`, …): 535
+  tokens;
+- upper-case constants (`STEP1_TOOLS`, `STEP2_PREDICTIONS_JSON`, `STEP2_PARAS_CARD`, …): 213 tokens in 22 files;
+- step numbers held as plain integers (`"step": 2`, `STAGE_TIMED_STEPS = frozenset({2, 3, 4})`,
+  `required_tools_for_step(2, …)`, `STEP_TOOL_ORDER[1]`, `stepFocus={2}`, `current_step`, `step_durations`): 99 lines
+  in `src/`, `web/src/` and `workflow/`.
+
+With the first two kinds added, the inventory holds **5,881 tokens in 189 files**.
+
+**Classes.**
+
+- (a) An orchestration number: a UI badge, a docs heading, a stage title or a `--help` title ("Step 2: …").
+- (b) A code or config name: an identifier, a config key, a module, rule, file or test name, a docs path.
+- (c) A persisted name: a results file or directory, a JSON field or value written to a report, a run-log directory.
+- (d) Prose: a comment, docstring, docs sentence, UI sentence or test name read as a sentence.
+
+The split between (a) and (d) is by line shape (a markdown heading, or a line with `stageName`, `badge`, `title`,
+`label` or `help=`). It is approximate. Classes (b) and (c) are listed name by name in §3, so their counts are not
+needed to run the migration.
+
+| Area | Files | (a) | (b) | (c) | (d) | Tokens |
+|---|---|---|---|---|---|---|
+| `src/funsuite_bgc_np/` (package, without `server/`) | 41 | 23 | 230 | 73 | 486 | 812 |
+| `src/funsuite_bgc_np/server/` | 4 | 28 | 193 | 6 | 147 | 374 |
+| `workflow/Snakefile`, `workflow/rules/` | 6 | 0 | 121 | 9 | 70 | 200 |
+| `workflow/scripts/` | 24 | 1 | 34 | 0 | 101 | 136 |
+| `config/`, `.tests/` | 3 | 11 | 33 | 2 | 105 | 151 |
+| `tests/` (pytest) | 41 | 0 | 973 | 263 | 766 | 2,002 |
+| `web/src/` (sources) | 46 | 34 | 81 | 10 | 268 | 393 |
+| `web/src/tests/` | 7 | 10 | 143 | 19 | 246 | 418 |
+| `docs/` (outside `remediation/`) | 10 | 45 | 187 | 134 | 582 | 948 |
+| `README.md`, `CLAUDE.md`, `AGENTS.md`, `.claude/` | 7 | 44 | 77 | 48 | 278 | 447 |
+| **All** | **189** | **196** | **2,072** | **564** | **3,049** | **5,881** |
+
+The counts come from a one-off classifier that applies these rules to every token; it is not committed. Rerun the grep
+above for raw counts.
+
+**Prose is not free.** Today "Step 2" means the structure step. After the renumbering "Step 2" is BGC Annotate. Every
+class (d) sentence that names a step by number has to be rewritten, by T253 in the web and by T254 in the docs. Each
+rewrite maps an **old number to the step's name** (or its new number) in **one pass**: never a chain of substitutions
+(2 → 3, then 3 → 4, …), which would shift a sentence twice.
+
+## 3. Rename table
+
+The **owner** column says which card makes each change: T250 config, T251 code, rules and CLI, T252 persisted names,
+T253 web (sources, tests and the job record the web reads), T254 docs.
+
+### 3.1 Rule for identifiers not listed by name
+
+For code identifiers of class (b) that §3.2–§3.9 do not list (local variables, helpers, test functions, test
+classes), apply this substitution to the step part of the name (T251 in Python and Snakemake, T253 in TypeScript):
+
+| Old fragment | snake_case | UPPER_CASE | CamelCase | lowerCamel | kebab |
+|---|---|---|---|---|---|
+| `step1`, `step_1`, `Step1`, `STEP1` | `bgc_mining` | `BGC_MINING` | `BgcMining` | `bgcMining` | `bgc-mining` |
+| `step2`, `step_2`, `Step2`, `STEP2` | `chemical_structure` | `CHEMICAL_STRUCTURE` | `ChemicalStructure` | `chemicalStructure` | `chemical-structure` |
+| `step3`, `step_3`, `Step3`, `STEP3` | `chemical_classification` | `CHEMICAL_CLASSIFICATION` | `ChemicalClassification` | `chemicalClassification` | `chemical-classification` |
+| `step4`, `step_4`, `Step4`, `STEP4` | `bioactivity_properties` | `BIOACTIVITY_PROPERTIES` | `BioactivityProperties` | `bioactivityProperties` | `bioactivity-properties` |
+
+Drop a word the substitution repeats (`Step3ChemicalClassifier` → `ChemicalClassifier`, not
+`ChemicalClassificationChemicalClassifier`). Examples: `test_step2_runs_with_the_jobs_cpus` →
+`test_chemical_structure_runs_with_the_jobs_cpus`; `TestOnstartStep3Flags` → `TestOnstartChemicalClassificationFlags`;
+`step1_gate` → `bgc_mining_gate`; `STEP1_EXTENSION_GROUPS` → `BGC_MINING_EXTENSION_GROUPS`. A name with no step number
+keeps its name unless a table below lists it.
+
+### 3.2 Config keys (T250)
+
+Both `config/config.yaml` and `.tests/integration/config/config.yaml`, and every reader of them (`workflow/Snakefile`,
+`workflow/rules/*.smk`, `workflow/scripts/**`, `setup_tools.py`, `config/README.md`).
+
+| Old | New | Notes |
+|---|---|---|
+| `tools.step1` | `tools.bgc_mining` | Entries unchanged (`antismash`, …, `consolidate`). |
+| — | `tools.bgc_annotate` | New. T265 sets its default entries. |
+| `tools.step2: ["structure"]` | `tools.chemical_structure: ["chemical_structure"]` | Entry value: open question 2. The legacy entry `maspr` is removed. |
+| `tools.step3: ["classify"]` | `tools.chemical_classification: ["chemical_classification"]` | Entry value: open question 2. |
+| `tools.step4: ["bioactivity"]` | `tools.bioactivity_properties: ["bioactivity_properties"]` | Entry value: open question 2. The legacy entry `predict` is removed. |
+| `timeouts.step2` | `timeouts.chemical_structure` | Same value (1440). |
+| `timeouts.step3` | `timeouts.chemical_classification` | Same value. |
+| `timeouts.step4` | `timeouts.bioactivity_properties` | Same value. |
+| — | `timeouts.bgc_annotate` | New (T265). |
+| top-level `step2:` | top-level `chemical_structure:` | Every sub-key unchanged (`engine`, `maspr_env`, `maspr_k`, `maspr_flank`, `paras.enabled`, `paras.model`, `mem_mb`, `time_min`, `threads`, …). |
+| top-level `step3:` | top-level `chemical_classification:` | Sub-keys unchanged (`method`, `chamois.enabled`, `mem_mb`, `time_min`, `threads`). |
+| top-level `step4:` | top-level `bioactivity_properties:` | Sub-keys unchanged (`model`, `admet_ai.enabled`, `mem_mb`, `time_min`, `threads`). |
+| — | top-level `bgc_annotate:` | New (T265). |
+| flat `step2_engine` | removed | Read today as an override of `step2.engine` (`workflow/Snakefile` L188, `step_02_structure_prediction.smk` L25). |
+| flat `step3_method` | removed | Same, `step_03_chemical_classification.smk` L25. |
+| flat `step4_model` | removed | Same, `step_04_bioactivity_and_properties.smk` L23. |
+| error texts `"step2.engine"`, `"step3.method"`, `"step4.model"`, `"tools.step1."`, `step2.paras…` (`workflow/scripts/factory.py` L229–254, `common.smk`, strategies) | `chemical_structure.engine`, `chemical_classification.method`, `bioactivity_properties.model`, `tools.bgc_mining.`, `chemical_structure.paras…` | |
+| `rule_cpus("step2" \| "step3" \| "step4")`, `rule_timeout_min(smk, "stepN")`, `run_step_command(…, timeout_key="stepN")` | the new section names | T250 with T251. |
+| `defaults.TOOL_TIMEOUTS_MIN["step2" \| "step3" \| "step4"]` (`defaults.py` L98–100) | `["chemical_structure" \| "chemical_classification" \| "bioactivity_properties"]` (+ `bgc_annotate`) | |
+| `_check_step2_retired_keys` (`common.smk` L449–462; refuses the `step2:` keys retired by T190) | `_check_chemical_structure_retired_keys`, reading `chemical_structure:` | The T190 refusals stay; only the section is renamed. |
+
+### 3.3 CLI commands (T251)
+
+| Current name and aliases (`src/funsuite_bgc_np/cli.py`) | New name | What happens to the old names |
+|---|---|---|
+| `mine`, alias `step1` (L695) | `bgc-mining` | Removed. |
+| — | `bgc-annotate` | New (T265). |
+| `structure`, aliases `predict-structure`, `step2` (L1494) | `chemical-structure` | Removed. |
+| `classify`, aliases `classify-chemical`, `step3` (L1748) | `chemical-classification` | Removed. |
+| `bioactivity`, aliases `predict`, `predict-bioactivity`, `step4` (L1821) | `bioactivity-properties` | Removed. |
+| `annotate` (deprecated alias of Step 1 consolidation, default output `results/annotations`; L1889, dispatch L3537) | — | Removed. Its name is no longer free for reuse: `bgc-annotate` is the annotation step. |
+| `mine-consolidate`, alias `consolidate` (L1352) | unchanged | Kept (the user, 2026-10-19). |
+| `view` (`serve`, `server`), `setup`, every `bootstrap-*`, every per-tool command (`antismash`, `fbgm`, `funbgcex`, `icsbgc`, `cassis`, `smips`, `starfish`, `corefinder`, `bigscape`, `mibig-blast`, `maspr`, `paras`, `npclassifier`, `classyfire`, `chamois`, `bgc-mac`, `bgc-map`, `admet-ai`, `deeppk`, `ripp`, …) | unchanged | Kept. |
+
+`bootstrap-bgc-annotation` (aliases `bootstrap-bgc-mac`, `bootstrap-bgc-map`), `bgc_mac_map.bgc_annotation_root()`,
+`FUNSUITE_BGC_MAC_MAP_DIR`'s default `third_party/bgc_annotation` and `~/.funsuite/bgc_annotation` (107 occurrences in
+22 files) are BGC-MAC/BGC-MAP's: they are named after its upstream repository, `EvoCatalysis/BGC_annotation`. They keep
+their names as per-tool names (open question 5).
+
+argparse rejects an unknown subcommand by itself (`invalid choice`), so a removed name stops with argparse's own
+message and nothing runs. The `--help` titles of the step commands drop the number: `help="BGC Mining: …"`,
+`"Chemical Structure: …"`, and so on (class (a) text outside a UI badge).
+
+Every caller of the old names changes with the CLI: `workflow/scripts/strategies/*.py` (they build `funsuite structure`,
+`classify`, `bioactivity` command lines), `server/pipeline_runner.py` (`step2_command` builds
+`funsuite structure`), `tests/`, `README.md`, `config/README.md`, `docs/`, `CLAUDE.md`.
+
+### 3.4 Python modules, classes, functions and constants (T251)
+
+| Old | New |
+|---|---|
+| — | `src/funsuite_bgc_np/pipeline_steps.py` (new): the one Python catalogue of the five steps (snake id, kebab id, number, display title, the steps it waits for). `reporting`, `base`, `setup_tools`, `cli` help titles and `server/job_manager` read it, so no other module spells a step's number or title (recommended; T253 serves it to the web) |
+| `src/funsuite_bgc_np/step2_structure_predictor.py` | `src/funsuite_bgc_np/chemical_structure.py` |
+| `src/funsuite_bgc_np/step3_chemical_classifier.py` | `src/funsuite_bgc_np/chemical_classification.py` |
+| `src/funsuite_bgc_np/step4_bioactivity_properties.py` | `src/funsuite_bgc_np/bioactivity_properties.py` |
+| `Step2StructurePredictor` | `ChemicalStructurePredictor` |
+| `Step3ChemicalClassifier` | `ChemicalClassifier` |
+| `Step4BioactivityPropertiesPredictor` | `BioactivityPropertiesPredictor` |
+| `Step3Input`, `Step4Input`, `read_step4_input` | `ChemicalClassificationInput`, `BioactivityPropertiesInput`, `read_bioactivity_properties_input` |
+| `step2_warning()` (`step2_structure_predictor.py` L368) | `chemical_structure_warning()` |
+| `consolidation/models.py`: `Step2StructureReport`, `Step3ClassificationReport`, `Step4BioactivityReport` | `ChemicalStructureReport`, `ChemicalClassificationReport`, `BioactivityPropertiesReport` (T251 renames the classes; their fields are §3.6) |
+| — | `BgcAnnotateReport` (new, T263) |
+| `step_reports.py`: `STEP1_REPORT`, `STEP1_WITH_STRUCTURES_REPORT`, `STEP2_REPORT`, `STEP3_REPORT` | `BGC_MINING_REPORT`, `BGC_MINING_WITH_STRUCTURES_REPORT`, `CHEMICAL_STRUCTURE_REPORT`, `CHEMICAL_CLASSIFICATION_REPORT` (values: §3.6) |
+| `server/pipeline_runner.py`: `STEP2_PREDICTIONS_JSON`, `STEP2_STACHELHAUS_TSV`, `STEP2_ROUTES_TSV`, `STEP2_SVG_DIR`, `STEP2_TOOL_CARDS`, `STEP2_PARAS_CARD`, `STEP2_PARAS_MODEL`, `STEP2_ENGINE`, `STEP2_SKIPPED`, `STEP3_CLASSIFICATION_JSON`, `STEP3_CLASSIFICATION_TSV`, `STEP4_BIOACTIVITY_JSON`, `STEP4_BIOACTIVITY_TSV` | the §3.1 rule (`CHEMICAL_STRUCTURE_JSON`, …, `BIOACTIVITY_PROPERTIES_TSV`); values: §3.6 |
+| `step2_command`, `_step2_env`, `_report_step2_status`, `run_step2`, `_write_step2`, … | the §3.1 rule |
+| `setup_tools.py`: `required_tools_for_step(step: int, …)` (L323) | `required_tools_for_step(step: str, …)` taking a snake_case step id (`"chemical_structure"`, …) |
+| `setup_tools.py`: `step2_python()`, `step2_paras_from_config`, `step3_options_from_config`, `step4_options_from_config` | `chemical_structure_python()`, `chemical_structure_paras_from_config`, `chemical_classification_options_from_config`, `bioactivity_properties_options_from_config` |
+| `base.py`: `STEP_TOOL_ORDER: dict[int, …]` (L93), the `step: int` of a registered tool, `resolve_tools_for_step(step)` | keyed by the snake_case step id (`STEP_TOOL_ORDER["bgc_mining"]`, …) |
+| `mining.py`: `register_step1_tools`, `step1_option_names`, `check_step1_options` | `register_bgc_mining_tools`, `bgc_mining_option_names`, `check_bgc_mining_options` |
+| `server/app.py`: `step1_rejection_message`, `is_allowed_step1_file`, `_check_step1_upload`, `STEP1_EXTENSION_GROUPS`, `STEP1_ALLOWED_EXTENSIONS` | the §3.1 rule (`bgc_mining_rejection_message`, `is_allowed_bgc_mining_file`, …); the web copy (`HomePage.tsx`) changes with it in T253, and `frontendGuidelines.test.mjs` keeps comparing the two |
+| `reporting.py`: `STEP_DIR_NAMES` keyed `1`–`4`, `PipelineReporter.start_step(step: int, …)` / `complete_step(step: int)` | keyed by the snake_case step id (values: §3.6) |
+| `reporting.py`: `STEPS` titles (`"BGC Mining (Identification and Annotation)"`, `"Chemical Structure Prediction"`, …) and the terminal lines `Step {step}/4 — …` (L426, L447, L499) | the catalogue's display titles; the terminal keeps the number as stage order: `Step 3/5 — Chemical Structure`. Step 1's title drops "and Annotation", which is Step 2's name now (also the `mine` help, L698, and `PIPELINE_STEPS`' "BGC Mining & Mobilome") |
+| Loggers `funsuite.step2`, `funsuite.step3`, `funsuite.step4`, `funsuite.step4.deeppk`; labels `"Step 2"` … of `configure_step_logger` | `funsuite.chemical_structure`, `funsuite.chemical_classification`, `funsuite.bioactivity_properties`, `funsuite.bioactivity_properties.deeppk`; labels are the display titles |
+| `TimeLimit.start("step2", tool="Step 2 (funsuite structure with …)")` (`pipeline_runner.py` L1882) | `TimeLimit.start("chemical_structure", tool="Chemical Structure (funsuite chemical-structure with …)")` |
+| `ProteinInput(kind="step2")` (BGC-MAC/MAP driver request, `step2_structure_predictor.py` L2219; not persisted) | `kind="chemical_structure"` |
+
+### 3.5 Snakemake: rule files, rules and workflow scripts (T251)
+
+| Old | New |
+|---|---|
+| `workflow/rules/step_01_bgc_mining.smk` | `workflow/rules/bgc_mining.smk`. Its rules keep their names (`antismash_mining`, …, `bgc_consolidation`): none holds a number. Step 1 has no single rule, so there is no rule named `bgc_mining`. |
+| — | `workflow/rules/bgc_annotate.smk`, rule `bgc_annotate` (new, T265) |
+| `workflow/rules/step_02_structure_prediction.smk`, rule `step2_structure_prediction` | `workflow/rules/chemical_structure.smk`, rule `chemical_structure` |
+| `workflow/rules/step_03_chemical_classification.smk`, rule `step3_chemical_classification` | `workflow/rules/chemical_classification.smk`, rule `chemical_classification` |
+| `workflow/rules/step_04_bioactivity_and_properties.smk`, rule `step4_bioactivity_and_properties` | `workflow/rules/bioactivity_properties.smk`, rule `bioactivity_properties` |
+| `workflow/Snakefile` `include:` lines (L17–20) | the new file names |
+| `STEP1_TOOLS` … `STEP4_TOOLS`, `step1_gate` … `step4_gate`, `step2_engine` (Snakefile L25–28, L110–292) | the §3.1 rule (`BGC_MINING_TOOLS`, `chemical_structure_gate`, …) |
+| `onstart` gate keys `{"step1": …, "step3": …, "step4": …}` passed to `preflight_check_tools` (Snakefile L268–271) | `{"bgc_mining": …, "chemical_classification": …, "bioactivity_properties": …}` (+ `bgc_annotate`, T265) |
+| `params: step2_config=…` (`step_02_structure_prediction.smk` L32; read by `run_structure_prediction.py` L46–56) | `params: chemical_structure_config=…` |
+| `workflow/scripts/run_structure_prediction.py`, `run_chemical_classification.py`, `run_bioactivity_prediction.py`, `strategies/*_strategies.py`, `adapters/*` | File names unchanged (no number). Their contents follow §3.1–§3.3. |
+| Rule logs `logs/{sample}/structure_prediction.log`, `chemical_classification.log`, `bioactivity_prediction.log` | Unchanged (no number). |
+| Tests `tests/test_step2.py`, `test_step2_assembly_alternatives.py`, `test_step2_iterative_pks.py`, `test_step2_paras.py`, `test_step2_route_engines.py`, `test_step3.py`, `test_step4.py` | `tests/test_chemical_structure.py`, `test_chemical_structure_assembly_alternatives.py`, `test_chemical_structure_iterative_pks.py`, `test_chemical_structure_paras.py`, `test_chemical_structure_route_engines.py`, `test_chemical_classification.py`, `test_bioactivity_properties.py` |
+
+### 3.6 Persisted names: results tree, report fields, log directories (T252)
+
+| Old | New |
+|---|---|
+| `results/{sample}/consolidated/` (`fungi_bgc_consolidated.json`, `.tsv`, `.gff3`, `.gbk`) | Unchanged: the consolidation output of BGC Mining. |
+| — | `results/{sample}/bgc_annotate/` (new; T262 and T263 name its files) |
+| `results/{sample}/structures/` | `results/{sample}/chemical_structure/` |
+| `structures/step2_predictions.json` | `chemical_structure/chemical_structure.json` |
+| `structures/stachelhaus_nn_predictions.tsv`, `structures/structure_routes.tsv`, `structures/raichu/`, `structures/hints/`, `structures/fungi_bgc_consolidated_with_structures.json` | the same names under `chemical_structure/` |
+| `results/{sample}/classification/` | `results/{sample}/chemical_classification/` |
+| `classification/step3_classification.json` | `chemical_classification/chemical_classification.json` |
+| `classification/chemical_classification.tsv` and every other file of that directory | the same names under `chemical_classification/` |
+| `results/{sample}/bioactivity/` | `results/{sample}/bioactivity_properties/` |
+| `bioactivity/step4_bioactivity.json` | `bioactivity_properties/bioactivity_properties.json` |
+| `bioactivity/bioactivity_predictions.tsv` | `bioactivity_properties/bioactivity_predictions.tsv` |
+| Run-log directories `logs/run-*/step_01_bgc_mining/`, `step_02_structure_prediction/`, `step_03_chemical_classification/`, `step_04_bioactivity_and_properties/` (`reporting.STEP_DIR_NAMES`, and the `step_{step:02d}_…` f-string of `reporting.py` L438) | `logs/run-*/bgc_mining/`, `bgc_annotate/`, `chemical_structure/`, `chemical_classification/`, `bioactivity_properties/` |
+| Paths recorded inside reports: `raichu_product_svg`, `raichu_pathway_svg`, `HintSmiles.svg` (`structures/hints/<bgc>_hint_<n>.svg`), the server's fallback `structures/raichu/<bgc>_raichu_*.svg` (`_svg_inside_tree`) | the same paths under `chemical_structure/` |
+| `metadata.step2_warnings` (prediction record and report) | `metadata.chemical_structure_warnings` |
+| `metadata.step2_warnings_by_stage` (report) | `metadata.chemical_structure_warnings_by_stage` |
+| `ADomainFeature.metadata.paras_domain.step2_start` / `step2_end` (T243, `step2_structure_predictor.py` L2363) | `chemical_structure_start` / `chemical_structure_end` |
+| `substrate_source` values `step2-domain-call`, `step2-first-drawable-call` (`SUBSTRATE_SOURCE_*`, L2641–2645) | `chemical-structure-domain-call`, `chemical-structure-first-drawable-call` |
+| `metadata.parameters` (`JobParameters`) keys `step1`, `step2` (with `step2.routing`, `step2.paras`), `step3`, `step4` (`pipeline_runner.job_parameters` L1016–1039, `describe_job_parameters` L1062) | `bgc_mining`, `chemical_structure` (`chemical_structure.routing`, `chemical_structure.paras`), `chemical_classification`, `bioactivity_properties`, plus `bgc_annotate` (T266) |
+| Test fixture `tests/fixtures/routing/NC_007199.1/step2_prediction_before_T227.json` | `chemical_structure_before_T227.json` (moved with its readers; T252 drops it instead if the tests that read it only checked that an old report loads, which decision 30 no longer asks) |
+
+Every one of these changes in the data-contract places together: `consolidation/models.py` → `web/src/types/bgc.ts`
+→ `docs/data_dictionary.md` → `web/src/tests/dataIngestion.test.mjs` (T252 for the Python side and the dictionary
+fields; T253 for `bgc.ts` and the web tests when they move in the same train).
+
+### 3.7 Web job record and stage catalogue (T253)
+
+The job record lives in memory only (`server/job_manager.py` has no file store), and the web is its only reader
+(`web/src/services/api.ts`, `utils/progressCards.ts`, `pages/ProgressPage.tsx`). It changes with the web, in T253.
+It must also hold two stages running at once (§5).
+
+| Old (`server/job_manager.py`, `web/src/services/api.ts`) | New |
+|---|---|
+| `PIPELINE_STEPS` (L77; four entries `{"step": n, "title", "badge", "alsoRuns"}`) | `PIPELINE_STAGES`, five entries `{"id": "<kebab id>", "order": n, "badge": "Step n", "title": "<display title>", "after": [<kebab ids>], "alsoRuns": [...]}`; the one catalogue the web reads (T253's title) |
+| `ToolState.step: int`, `stageName: "Step 2: Structure Prediction"` (L13–70) | `ToolState.stage: str` (kebab id); the stage's title and badge come from the catalogue, so a card stores no `stageName` |
+| `STAGE_TIMED_STEPS = frozenset({2, 3, 4})` (L96) | `STAGE_TIMED_STAGES = frozenset({"bgc-annotate", "chemical-structure", "chemical-classification", "bioactivity-properties"})` |
+| `Job.current_step: int`, `set_current_step(job_id, step, progress)` | `Job.running_stages: list[str]` (kebab ids; two at once while Steps 2 and 3 run), `set_stage_running(job_id, stage)` / `set_stage_done(job_id, stage)` |
+| `Job.step_started: dict[int, float]`, `Job.step_durations: dict[int, str]` | `Job.stage_started: dict[str, float]`, `Job.stage_durations: dict[str, str]` |
+| `GET /api/pipeline/tools` → `{"tools", "steps"}`; `GET /api/pipeline/status` → `current_step`, `step_durations` | `{"tools", "stages"}`; `running_stages`, `stage_durations` |
+| `utils/progressCards.ts`: `currentStep`, `tool.step > ctx.currentStep` → "Waiting for an earlier stage" | a card waits while a stage of its `after` list has not finished |
+
+### 3.8 Web sources (T253)
+
+| Old | New |
+|---|---|
+| Routes `#/step1` (alias of `#/dashboard`), `#/step2` + `#/structures`, `#/step3` + `#/classification`, `#/step4` + `#/bioactivity` (`App.tsx` L90–107) | `#/bgc-mining` (`#/dashboard` stays), `#/bgc-annotate` (new, T281), `#/chemical-structure`, `#/chemical-classification`, `#/bioactivity-properties`; the old routes are removed and fall to `renderRoute()`'s Home fallback (T179's rule, unchanged) |
+| Navbar items `id: 'step1'` … `'step4'`, labels "Step 1: BGC Mining", "Step 2: Chemical Structures", "Step 3: Chemotaxonomy", "Step 4: Bioactivity" (`Navbar.tsx` L56–89) | ids are the kebab step ids; labels are badge + display title from the catalogue ("Step 3" + "Chemical Structure", …) |
+| `DiscoveryPage` `stepFocus?: 2 \| 3 \| 4 \| 'all'`, `activeStep` | `stageFocus?: 'chemical-structure' \| 'chemical-classification' \| 'bioactivity-properties' \| 'all'` |
+| `web/src/utils/step2Record.ts`, `web/src/utils/step2Problems.ts` | `web/src/utils/chemicalStructureRecord.ts`, `web/src/utils/chemicalStructureProblems.ts` |
+| `web/src/components/common/Step2Problems.tsx` (`Step2ProblemsNotice`), `web/src/components/structure/Step2RoutingPanel.tsx` | `ChemicalStructureProblems.tsx` (`ChemicalStructureProblemsNotice`), `ChemicalStructureRoutingPanel.tsx` |
+| `web/src/tests/step2Record.test.mjs` | `web/src/tests/chemicalStructureRecord.test.mjs` |
+| `types/bgc.ts`: `Step2Warning`, `step2_warnings`, `JobParameters.step1`–`step4`, `Step2StructureReport` mentions | `ChemicalStructureWarning`, `chemical_structure_warnings`, the §3.6 keys |
+| `Step2Problem`, `STEP2_STAGE_LABELS`, `Step1ToolDef`, `step1RejectionMessage`, `isAllowedStep1…` | the §3.1 rule |
+| `data-testid="step2-routing-panel"`, `"step2-problems-notice"` | `chemical-structure-routing-panel`, `chemical-structure-problems-notice` |
+| Test readers of `docs/step_02_structure_prediction.md` (`frontendGuidelines.test.mjs` L8907, L9312; `tests/test_paras.py` L245; `tests/test_step2_iterative_pks.py` L192) | the new docs path (§3.9); they move in T254 if T254 merges after T253, else with T253 |
+
+### 3.9 Docs (T254)
+
+| Old path | New path |
+|---|---|
+| `docs/step_01_bgc_mining.md` | `docs/bgc_mining.md` |
+| — | `docs/bgc_annotate.md` (T262) |
+| `docs/step_02_structure_prediction.md` | `docs/chemical_structure.md` |
+| `docs/step_02_structure_routing.md` | `docs/chemical_structure_routing.md` |
+| `docs/step_02_structure_routing_impact.md` | `docs/chemical_structure_routing_impact.md` |
+| `docs/step_02_structure_routing_mapping.md` | `docs/chemical_structure_routing_mapping.md` |
+| `docs/step_03_chemical_classification.md` | `docs/chemical_classification.md` |
+| `docs/step_04_bioactivity_and_properties.md` | `docs/bioactivity_properties.md` |
+
+- Each old path keeps a one-line stub naming the new path (decision 30), so the ~240 historical task cards still resolve.
+- Docs titles carry the number: `# Step 3 — Chemical Structure`.
+- Anchors that hold a class name change with it, for example `#d-top-level-entity-step2structurereport` in
+  `docs/data_dictionary.md`.
+- `README.md`, `CLAUDE.md`, `AGENTS.md`, `config/README.md`, `docs/data_management_plan.md` and
+  `.claude/skills/snakemake-workflow-best-practices/SKILL.md` are rewritten for five steps.
+- `docs/remediation/` is not edited (historical).
+
+## 4. Legacy policy
+
+- **Config.** The numeric keys are removed with no alias and no message that names them. `timeouts:` already refuses
+  an unknown key, so an old `timeouts.stepN` stops the run. An old `tools.stepN` or top-level `stepN:` would be
+  silently ignored, and the defaults would run in their place (open question 3).
+- **CLI.** A removed command is an argparse `invalid choice`: nothing runs.
+- **Results trees.** A tree written before the renumbering is not read. Every reader of a step report (`funsuite
+  chemical-classification` reading the structure report, `bioactivity-properties`, `step_reports.py`, the server's
+  `load_merged_dataset` / `merge_step_reports`, `funsuite view`) checks for the old layout. When the new file is
+  missing and an old one is there (`structures/step2_predictions.json`, `classification/step3_classification.json`,
+  `bioactivity/step4_bioactivity.json`), it stops with one message: "This results tree predates the five-step layout
+  (`<old file>` found, `<new file>` missing); re-run the pipeline on this sample." Nothing is converted or renamed on
+  disk (T252).
+- **Reports.** A report that has `step2_warnings`, `step2_start` or `step2-…` values is an old report. It is not read
+  field by field: the layout check above catches it first.
+- **Web jobs.** Jobs live in memory, so a server restart clears them. A page that holds an old job id (sessionStorage)
+  gets the server's "unknown job" answer, as today. An old tree opened in `funsuite view` gets the layout message.
+- **Tests.** Tests that only checked that a pre-T228 or pre-T227 report still loads stop being required (decision 30).
+  T252 deletes or rewrites them. It never keeps a reader alive just for them.
+
+## 5. DAG and execution order
+
+| Step | Reads | Writes | Starts after |
+|---|---|---|---|
+| 1 `bgc_mining` | genome | `consolidated/fungi_bgc_consolidated.json` and the tool directories | — |
+| 2 `bgc_annotate` | the consolidated report and Step 1's tool outputs (T267–T269) | `bgc_annotate/…` | Step 1 |
+| 3 `chemical_structure` | `consolidated/fungi_bgc_consolidated.json` (as today) | `chemical_structure/chemical_structure.json`, `.tsv`, `raichu/`, `hints/` | Step 1 |
+| 4 `chemical_classification` | `chemical_structure/chemical_structure.json` + `consolidated/…` (as today) | `chemical_classification/…` | Step 3 |
+| 5 `bioactivity_properties` | `chemical_structure/chemical_structure.json` + `chemical_classification/chemical_classification.json` (as today) | `bioactivity_properties/…` | Step 4 |
+
+- **Snakemake.** No rule edge is added between `bgc_annotate` and `chemical_structure`: they are independent in the
+  DAG. `rule all` adds the `bgc_annotate` target (T265).
+- **Web runner** (`server/pipeline_runner.py`). After Step 1 it starts `bgc-annotate` and `chemical-structure`
+  together. `chemical-structure` is already a subprocess (`funsuite chemical-structure` in `funsuite-raichu`, T87).
+  Steps 4 and 5 wait for Step 3 only. The job finishes when Steps 2 and 5 have both finished. The merge of the
+  reports (`merge_step_reports`) runs once, after both. A failure in either branch fails the job and stops the other
+  branch's processes (T266).
+- **One constraint for T262 and T280.** BGC Annotate must not rewrite `consolidated/fungi_bgc_consolidated.json`, which
+  Step 3 reads while Step 2 runs. Its summary block (decision 31) is written in its own report and reaches the
+  consolidated dataset through the merge that already exists (`merge_step_reports` / `load_merged_dataset`). Otherwise
+  Snakemake sees one file written by two rules, and a web job races on it.
+- **Cores** (open question 4). Each rule takes every core Snakemake was given (decision 17, `rule_cpus` in
+  `common.smk`). So under `--cores N` Snakemake runs `bgc_annotate` and `chemical_structure` of one sample one after the
+  other. They overlap only with a `threads:` override or on a cluster.
+
+## 6. Merge train
+
+T250 → T251 → T252 → T253 → T254 is one stacked chain. It is merged to `main` **together with T265 and T266** (the BGC
+Annotate skeleton and its web stage), so `main` never shows five steps without a Step 2.
+
+- Each card branches off the previous card's branch.
+- T265 and T266 branch off T254's branch, or rebase onto it.
+- The PRs are merged in that order on one day.
+- T243, T244 and T245 (Step 2 structure files) are already on `main` (PRs #207–#211, 2026-10-19), so T251 renames
+  files that no open card touches. A card opened later on the old names rebases after the train.
+- Between merges the chain is green on its own branches: each card's Verify block passes on its branch.
+  `main` only sees the whole train.
+
+## 7. Open questions (answered by the user on 2026-10-19, decision 39)
+
+1. **`consolidate`, `mine-consolidate` and the per-tool commands.** Answered by the user on 2026-10-19: they keep their
+   names (§3.3).
+2. **The entries of the step tool lists.** `tools.step2: ["structure"]`, `step3: ["classify"]` and
+   `step4: ["bioactivity"]` hold the old step command names, plus the legacy entries `maspr` (Step 2) and `predict`
+   (Step 4) that the Snakefile accepts (L63, L78). *Recommendation:* each list's entry is the step's snake_case id
+   (`tools.chemical_structure: ["chemical_structure"]`, …), and `maspr` and `predict` are removed with the other old
+   names. This keeps the decided rule: the removed command names are not kept anywhere.
+   **Decided 2026-10-19:** as recommended.
+3. **A removed config key must not be silently ignored.**
+   - `timeouts:` already refuses an unknown key at parse time (`common.smk` L590–600, `TIMEOUT_CONFIG_KEYS`). Once T250
+     renames the keys, an old `timeouts.step2` stops the run with that generic message.
+   - `tools:` and the top-level sections accept any key. After T250 an old `tools.step2:` or `step2:` would simply be
+     ignored, and the new keys' defaults would run instead (BGC Annotate's default tools included). That is the card's
+     own warning ("must never run the annotation step silently").
+   - *Recommendation:* T250 gives `tools:` and the top-level keys the same check as `timeouts:`. An unknown key stops
+     the run with one generic message: "Unknown key(s) in …: `<key>`. Known keys: …". This is neither an alias nor a
+     message dedicated to the old key, so it fits decision 30, and it also catches typos.
+   **Decided 2026-10-19:** as recommended.
+4. **Parallel Steps 2 and 3 and the cores.**
+   - Snakemake: decision 17 gives each rule every core, so "parallel" means independent in the DAG.
+     *Recommendation:* keep decision 17, and document in `config/README.md` that a `threads:` override lets the two
+     overlap.
+   - Web runner: running both at once with the job's cores each oversubscribes the CPU, and puts the memory of both on
+     the host at once (BGC-MAP and BGC-MAC are already the heaviest stages here).
+     *Recommendation:* start both at once, as decided, each with the job's cores, and have T266 measure the overlap's
+     peak memory on a real sample before the train merges. Bring the number to the user if it exceeds the host.
+   **Decided 2026-10-19:** as recommended (decision 17 holds; documented).
+5. **`bgc_annotation` is already taken by BGC-MAC/BGC-MAP.** The command `bootstrap-bgc-annotation`, the helper
+   `bgc_annotation_root()` and the asset directory `third_party/bgc_annotation` belong to the upstream clone of
+   `EvoCatalysis/BGC_annotation`, not to the new step. *Recommendation:* keep them (they are per-tool names, kept by the
+   user's answer). T262, T263 and T265 never use `bgc_annotation` (with an "-ion") for the step: its names are
+   `bgc_annotate` / `bgc-annotate` only. T254's docs say in one line which is which.
+   **Decided 2026-10-19, changed by the user:** "BGC MAC BGC MAP EvoCatalysis/BGC_annotation must be renamed, should
+   not be called annotation." Card T292 renames FunSuite's names (`bgc_annotation_root` → `bgc_mac_map_root`,
+   `check_bgc_annotation_assets` → `check_bgc_mac_map_assets`, `bootstrap-bgc-annotation` → `bootstrap-bgc-mac-map`,
+   `third_party/bgc_annotation` and `~/.funsuite/bgc_annotation` → `.../bgc_mac_map`) before T250; only the upstream
+   repository's own name, `EvoCatalysis/BGC_annotation`, stays. After T292 no FunSuite name but the new step says
+   annotat(e|ion).
