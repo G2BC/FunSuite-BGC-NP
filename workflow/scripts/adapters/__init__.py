@@ -11,6 +11,7 @@ from .cassis import CassisAdapter
 from .chamois import ChamoisAdapter
 from .classyfire import ClassyFireAdapter
 from .corefinder import CoreFinderAdapter
+from .deeploc2 import DeepLoc2Adapter
 from .deeppk import DeepPKAdapter
 from .fbgm import FbgmAdapter
 from .funbgcex import FunBgcExAdapter
@@ -33,6 +34,7 @@ __all__ = [
     "SmipsAdapter",
     "ClassyFireAdapter",
     "CoreFinderAdapter",
+    "DeepLoc2Adapter",
     "DeepPKAdapter",
     "FbgmAdapter",
     "FunBgcExAdapter",

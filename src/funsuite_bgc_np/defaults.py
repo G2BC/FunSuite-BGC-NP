@@ -99,10 +99,10 @@ TOOL_TIMEOUTS_MIN: dict[str, int] = {
     "step3": 1440,
     "step4": 1440,
     # The standalone `funsuite bgc-mac` / `bgc-map`, `funsuite admet-ai`, `funsuite chamois`,
-    # `funsuite maspr`, `funsuite npclassifier` and `funsuite paras` commands (CHAMOIS takes about a
-    # second for 31 regions: its limit is a hang guard; so is MASPR's, ~20 s on 36 queries once ESM-2
-    # is in the page cache, T190, NP-Classifier's, ~4 s for 75 SMILES, T191, and PARAS's, ~15 s for the
-    # 136 proteins of six antiSMASH regions, 10 A domains, T232).
+    # `funsuite maspr`, `funsuite npclassifier`, `funsuite paras` and `funsuite deeploc2` commands (CHAMOIS
+    # takes about a second for 31 regions: its limit is a hang guard; so is MASPR's, ~20 s on 36 queries
+    # once ESM-2 is in the page cache, T190, NP-Classifier's, ~4 s for 75 SMILES, T191, PARAS's, ~15 s for
+    # the 136 proteins of six antiSMASH regions, 10 A domains, T232, and DeepLoc 2.1's, T293).
     # `funsuite structure --engine maspr` runs its MASPR driver under `step2`, `funsuite classify`
     # its NP-Classifier driver under `step3`.
     "bgc_mac_map": 1440,
@@ -111,6 +111,7 @@ TOOL_TIMEOUTS_MIN: dict[str, int] = {
     "maspr": 1440,
     "npclassifier": 1440,
     "paras": 1440,
+    "deeploc2": 1440,
 }
 
 # Short probes (a `--version`, a module lookup in another interpreter, `conda env list`), health

@@ -21,6 +21,7 @@ try:
         ChamoisAdapter,
         ClassyFireAdapter,
         CoreFinderAdapter,
+        DeepLoc2Adapter,
         DeepPKAdapter,
         FbgmAdapter,
         FunBgcExAdapter,
@@ -55,6 +56,7 @@ except (ImportError, ValueError):
         ChamoisAdapter,
         ClassyFireAdapter,
         CoreFinderAdapter,
+        DeepLoc2Adapter,
         DeepPKAdapter,
         FbgmAdapter,
         FunBgcExAdapter,
@@ -136,6 +138,10 @@ class ToolAdapterFactory:
         # `funsuite setup --tools paras` installs (no network, no re-training). Standalone for now: Step 2
         # does not call it yet (T243).
         "paras": ParasAdapter,
+        # DeepLoc 2.1 (T293, decision 40): `funsuite deeploc2`, the user's own licensed copy run by a batch
+        # driver in the funsuite-deeploc2 helper env (Fast model, ESM-1b; no network). Licensed and optional:
+        # standalone for now, no rule runs it (T275 wires it into BGC Annotate).
+        "deeploc2": DeepLoc2Adapter,
         # No "raichu" adapter: Step 2 is a pipeline stage, not an external CLI tool, so
         # it is a Strategy (``_structure_strategies`` below) that shells out to
         # ``funsuite structure``. A second, never-instantiated adapter duplicating it

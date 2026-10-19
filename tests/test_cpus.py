@@ -164,6 +164,7 @@ CPU_COMMANDS = {
     "maspr": "cpus",
     "npclassifier": "cpus",
     "paras": "cpus",
+    "deeploc2": "threads",
 }
 
 
@@ -402,6 +403,7 @@ class TestAdaptersAndStrategies:
         "chamois": ({}, "--cpus"),
         "maspr": ({}, "--cpus"),
         "paras": ({}, "--cpus"),
+        "deeploc2": ({}, "--cpus"),
     }
     #: No CPU-bound program: FunBGCeX (-w 1, one genome per process, T74) and the REST clients.
     NO_CPUS = ("funbgcex", "npclassifier", "classyfire", "deeppk")

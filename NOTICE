@@ -115,6 +115,13 @@ licences. FunSuite's licence does not change any of these terms.
   Fixtures of the CHAMOIS output use ChemOnt, ClassyFire's taxonomy.
 - The repository's test fixtures under tests/fixtures/smips/ hold a few InterProScan match rows
   that name PROSITE, SMART and SUPERFAMILY signatures (match records, not the databases).
+- SignalP 6.0 and DeepLoc 2.1 (DTU Health Tech): academic software licences that forbid giving the
+  programs to third parties and modifying them. FunSuite contains nothing of them and downloads
+  nothing of them: `funsuite setup --licensed-package <tool>=<dir>` installs the copy each user
+  downloaded from DTU under their own licence into third_party/ (git-ignored), and without it the
+  tools are "not installed (licensed, optional)". DeepTMHMM2, run by InterProScan 6.0.3.0 from its
+  own image, is "free for academic use" per its README (no LICENSE file). See
+  docs/third_party_licenses.md, section 3.8.
 
 The programs `funsuite setup` installs in their own environments keep their own licences; several
 are copyleft (antiSMASH, BiG-SCAPE, starfish and PARAS/PARASECT AGPL; DIAMOND, CASSIS, SMIPS,

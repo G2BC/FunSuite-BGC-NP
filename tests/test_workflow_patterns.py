@@ -474,6 +474,7 @@ EXPECTED_ENV_EXTRAS: dict[str, set[str]] = {
     "maspr.yaml": set(),  # helper env of the upstream MASPR predictor, run by the batch driver (T37, T190)
     "npclassifier.yaml": set(),  # helper env of upstream NP-Classifier, run by the batch driver (T191)
     "paras.yaml": set(),  # helper env of upstream PARAS / PARASECT, run by the batch driver (T232)
+    "deeploc2.yaml": set(),  # helper env of the user's licensed DeepLoc 2.1 copy, run by the batch driver (T293)
     "mibig_blast.yaml": set(),
     # T85: BGC-MAP runs in bgc_mac_map.yaml through its driver, so no torch here.
     "raichu.yaml": {"structure"},
@@ -539,6 +540,7 @@ HELPER_ENVS = {
     "maspr.yaml",
     "npclassifier.yaml",
     "paras.yaml",
+    "deeploc2.yaml",
     "starfish_toolkit.yaml",
     "starfish_toolkit_macos.yaml",
     "chamois.yaml",
@@ -3856,6 +3858,7 @@ _TIMEOUT_COMMANDS = {
     "maspr": "maspr",
     "npclassifier": "npclassifier",
     "paras": "paras",
+    "deeploc2": "deeploc2",
 }
 
 # Adapter -> (config its run needs, funsuite subcommand it runs); its name is its timeouts key.
@@ -3876,6 +3879,7 @@ _TIMEOUT_ADAPTERS = {
     "maspr": ({}, "maspr"),
     "npclassifier": ({}, "npclassifier"),
     "paras": ({}, "paras"),
+    "deeploc2": ({}, "deeploc2"),
 }
 
 
@@ -4119,6 +4123,7 @@ class TestTimeLimitsDefinedOnce(unittest.TestCase):
             ("src/funsuite_bgc_np/maspr.py", "ask"),
             ("src/funsuite_bgc_np/npclassifier.py", "_run"),
             ("src/funsuite_bgc_np/paras.py", "predict"),
+            ("src/funsuite_bgc_np/deeploc2.py", "predict"),
             ("workflow/scripts/adapters/base.py", "run_logged_command"),
         }
         unbounded, popen_sites, popen_with_open_stdin = [], set(), []

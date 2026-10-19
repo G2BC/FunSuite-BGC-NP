@@ -12,7 +12,8 @@ here from the pinned specs in ``workflow/envs/``:
   (KnownClusterBlast), BiG-SCAPE, f-BGM, the perl of ``cassis.pl`` and that of ``smips.pl``
   with Nextflow, FunBGCeX, CoreFinder, ADMET-AI and BGC-MAC/BGC-MAP, plus the helper
   environments without the funsuite package (MEME 4.12.0, the MASPR driver's runtime, the NP-Classifier
-  driver's runtime, the PARAS / PARASECT driver's runtime, the starfish toolkit, CHAMOIS). Each is created with
+  driver's runtime, the PARAS / PARASECT driver's runtime, the runtime of the user's own DeepLoc 2.1
+  copy, the starfish toolkit, CHAMOIS). Each is created with
   ``conda env create`` (mamba when available), its ``<name>.post-deploy.sh`` runs inside it as
   Snakemake runs it, and the variables are stored with ``conda env config vars`` so every
   later activation sets them;
@@ -59,6 +60,7 @@ from .cassis import (
 from .chamois import CHAMOIS_ENV_FILE, CHAMOIS_ENV_NAME, CHAMOIS_ENV_VAR
 from .corefinder import COREFINDER_ENV_FILE, COREFINDER_ENV_NAME, COREFINDER_ENV_VAR
 from .defaults import HEALTH_CHECK_TIMEOUT_S, PROBE_TIMEOUT_S
+from .deeploc2 import DEEPLOC2_ENV_FILE, DEEPLOC2_ENV_NAME, DEEPLOC2_ENV_VAR
 from .fbgm import FBGM_ENV_FILE, FBGM_ENV_NAME, FBGM_ENV_VAR
 from .funbgcex import FUNBGCEX_ENV_FILE, FUNBGCEX_ENV_NAME, FUNBGCEX_ENV_VAR
 from .maspr import MASPR_ENV_VAR
@@ -110,6 +112,9 @@ class CondaEnvSpec:
     rosetta: bool = False
     #: The spec used instead of ``file`` on macOS, for a tool whose package has no macOS build.
     macos_file: str | None = None
+    #: The runtime of a licensed tool installed from the user's own copy (decision 40): created only when
+    #: that copy is installed, so its variable is not missing where the tool is not installed.
+    licensed: bool = False
 
     @property
     def path(self) -> Path:
@@ -173,6 +178,17 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
         PARAS_ENV_NAME,
         carries_funsuite=False,
         variable=PARAS_ENV_VAR,
+    ),
+    # The runtime of the user's own DeepLoc 2.1 copy (T293, decision 40): torch 2.5.1, fair-esm 2.0.0 and
+    # pytorch-lightning 2.4.0, which the DeepLoc 2.1 batch driver imports upstream's DeepLoc2.deeploc2 in.
+    # Every package has an osx-arm64 build, so no Rosetta. Licensed: created only when the copy is installed.
+    CondaEnvSpec(
+        "deeploc2",
+        DEEPLOC2_ENV_FILE,
+        DEEPLOC2_ENV_NAME,
+        carries_funsuite=False,
+        variable=DEEPLOC2_ENV_VAR,
+        licensed=True,
     ),
     # egluckthaler::starfish 1.1.0 with metaeuk, hmmsearch and bedtools (T79). The package
     # is built for linux-64 only; on macOS the recipe is replayed from the same commit, with
@@ -247,14 +263,20 @@ def missing_env_variables(environ: Mapping[str, str] | None = None) -> dict[str,
     ``conda-meta/state``) but the shell was activated before that: conda sets stored variables on
     activation only, so the environment must be deactivated and activated again.
     ``not_stored``: nothing stored them here, so setup has not run in this environment. Every
-    tool that needs one fails its pre-flight (nothing is looked up elsewhere).
+    tool that needs one fails its pre-flight (nothing is looked up elsewhere). The variable of a licensed
+    tool's environment (``CondaEnvSpec.licensed``, decision 40) is listed only when it was stored: setup
+    creates that environment only for a user who installed their own copy of the tool.
     """
     env = os.environ if environ is None else environ
     stored = conda_stored_variables()
+    licensed = {spec.variable for spec in TOOL_ENV_SPECS if spec.licensed}
     missing: dict[str, list[str]] = {"stored_not_set": [], "not_stored": []}
     for name in managed_variables():
         if not env.get(name):
-            missing["stored_not_set" if name in stored else "not_stored"].append(name)
+            if name in stored:
+                missing["stored_not_set"].append(name)
+            elif name not in licensed:
+                missing["not_stored"].append(name)
     return missing
 
 

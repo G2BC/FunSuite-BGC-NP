@@ -24,6 +24,7 @@ from funsuite_bgc_np.setup_tools import (
     FAILED,
     KNOWN_TOOLS,
     NOT_READY,
+    OPTIONAL,
     READY,
     SETUP_STEP_BY_TOOL,
     SETUP_STEPS,
@@ -193,6 +194,7 @@ def test_tool_envs_match_their_specs() -> None:
         "maspr",
         "npclassifier",
         "paras",
+        "deeploc2",
         "starfish_toolkit",
         "chamois",
         "antismash",
@@ -223,6 +225,11 @@ def test_tool_envs_match_their_specs() -> None:
     assert TOOL_ENVS["paras"].file == "workflow/envs/paras.yaml"
     assert TOOL_ENVS["paras"].carries_funsuite is False and TOOL_ENVS["paras"].rosetta is False
     assert TOOL_ENVS["paras"].post_deploy == REPO_ROOT / "workflow/envs/paras.post-deploy.sh"
+    # T293: the runtime of the user's own DeepLoc 2.1 copy, a licensed helper env without the funsuite package.
+    assert TOOL_ENVS["deeploc2"].variable == "FUNSUITE_DEEPLOC2_ENV"
+    assert TOOL_ENVS["deeploc2"].name == "funsuite-deeploc2" and TOOL_ENVS["deeploc2"].licensed
+    assert TOOL_ENVS["deeploc2"].carries_funsuite is False and TOOL_ENVS["deeploc2"].rosetta is False
+    assert TOOL_ENVS["deeploc2"].post_deploy is None
     assert TOOL_ENVS["antismash"].variable == "FUNSUITE_ANTISMASH_ENV"
     assert TOOL_ENVS["antismash"].variable_value(Path("/p")) == "/p"
     assert TOOL_ENVS["antismash"].file == "workflow/envs/antismash.yaml"
@@ -301,10 +308,13 @@ def test_install_runs_envs_then_assets_then_rule_envs_then_verification(phases) 
     assert report.ok
     kinds = [kind for kind, _ in calls]
     assert kinds == sorted(kinds, key=["env", "install", "rule_env", "verify"].index)
-    plan = [step.tool for step in setup_plan()]
+    # The licensed tools (T293) have no copy on a fresh checkout: "not installed (licensed, optional)",
+    # skipped in every phase, their environment included.
+    plan = [step.tool for step in setup_plan() if not step.licensed]
+    assert {t for t, o in report.outcomes.items() if o.state == OPTIONAL} == {"signalp6", "deeploc2"}
     assert [t for k, t in calls if k == "install"] == plan
     assert [t for k, t in calls if k == "verify"] == plan
-    assert [t for k, t in calls if k == "env"] == list(TOOL_ENVS)  # helpers first
+    assert [t for k, t in calls if k == "env"] == [k for k, spec in TOOL_ENVS.items() if not spec.licensed]
     rule_envs = [t for k, t in calls if k == "rule_env"]
     assert len(rule_envs) == len(set(rule_envs)) == len({e for s in SETUP_STEPS for e in s.rule_envs})
     stored = mocks.store.call_args.args[0]
@@ -554,7 +564,7 @@ def test_a_rule_env_that_cannot_be_built_fails_setup(phases, capsys) -> None:
     )
     report = setup_all_tools()
     assert not report.ok and report.rule_env_problems == {"smips.yaml": "solve failed"}
-    assert all(o.ready for o in report.outcomes.values())
+    assert all(o.ready or o.state == OPTIONAL for o in report.outcomes.values())
     assert "Snakemake env workflow/envs/smips.yaml not built: solve failed" in capsys.readouterr().out
 
 

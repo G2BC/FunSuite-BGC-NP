@@ -82,6 +82,17 @@ from .maspr import (
     RETIRED_STARTUP_TIMEOUT_MESSAGE,
     bootstrap_maspr,
 )
+from .deeploc2 import (
+    ACCURATE_REFUSAL,
+    DEEPLOC2_MODEL,
+    DEEPLOC2_MODELS,
+    DeepLoc2Driver,
+    DeepLoc2Error,
+    deeploc2_root,
+    read_proteins,
+    run_deeploc2,
+)
+from .licensed_tools import LICENSED_TOOLS
 from .mining import discover_bgcs, prepare_antismash
 from .npclassifier import (
     RETIRED_REST_MESSAGE,
@@ -1731,6 +1742,39 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_log_dir_option(paras_parser, LOGS_BESIDE_PARAS_INPUT)
 
+    # DeepLoc 2.1 Standalone Command (T293): the user's own licensed copy, Fast model only
+    deeploc2_parser = subparsers.add_parser(
+        "deeploc2",
+        help="DeepLoc 2.1 (DTU Health Tech, Odum et al. 2024; licensed, installed from your own copy by `funsuite "
+        "setup --tools deeploc2 --licensed-package deeploc2=<dir>`): predict the subcellular localization(s), "
+        "sorting signals and membrane type(s) of the proteins of a FASTA with upstream's Fast model (ESM-1b), run "
+        "in the funsuite-deeploc2 environment (one driver process, no network). Writes upstream's own table "
+        "(deeploc2_results.csv) and deeploc2_predictions.json into --output.",
+    )
+    deeploc2_parser.add_argument(
+        "--fasta",
+        "-f",
+        required=True,
+        help="Protein FASTA (the first word of each header is the identifier; no commas: upstream writes an "
+        "unquoted comma-separated table).",
+    )
+    deeploc2_parser.add_argument(
+        "--output",
+        "-o",
+        dest="output_dir",
+        required=True,
+        help="Output directory (created): deeploc2_results.csv, deeploc2_predictions.json.",
+    )
+    deeploc2_parser.add_argument(
+        "--model",
+        "-m",
+        choices=DEEPLOC2_MODELS,
+        default=DEEPLOC2_MODEL,
+        help="Upstream's model (default: %(default)s, ESM-1b). Accurate (ProtT5, about 32 GB of memory) is refused: "
+        "its weights would download at run time.",
+    )
+    _add_log_dir_option(deeploc2_parser, LOGS_BESIDE_OUTPUT_DIR)
+
     bootstrap_paras_parser = subparsers.add_parser(
         "bootstrap-paras",
         help="Download the PARAS / PARASECT models of Zenodo record 18682178 into third_party/paras and verify their "
@@ -2321,6 +2365,21 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     setup_parser.add_argument(
+        "--licensed-package",
+        dest="licensed_packages",
+        action="append",
+        default=[],
+        metavar="TOOL=DIR",
+        help=(
+            "Install a licensed tool from your own copy (repeatable): "
+            + ", ".join(LICENSED_TOOLS)
+            + ". DIR is the directory you extracted from DTU's archive (SignalP 6: the one holding "
+            "signalp-6-package/; DeepLoc 2.1: deeploc2_package). It is copied into third_party/<tool> with a "
+            "manifest; never shipped or downloaded by FunSuite. Default: FUNSUITE_<TOOL>_PACKAGE if set. Without "
+            "a copy a licensed tool is 'not installed (licensed, optional)' and setup still succeeds."
+        ),
+    )
+    setup_parser.add_argument(
         "--skip-snakemake-envs",
         action="store_true",
         help=(
@@ -2361,6 +2420,7 @@ def build_parser() -> argparse.ArgumentParser:
         (maspr_parser, "maspr", "the MASPR driver run"),
         (np_parser, "npclassifier", "the NP-Classifier driver run"),
         (paras_parser, "paras", "the PARAS driver run"),
+        (deeploc2_parser, "deeploc2", "the DeepLoc 2.1 driver run"),
     ):
         _add_timeout_option(command_parser, key, what)
 
@@ -2383,6 +2443,7 @@ def build_parser() -> argparse.ArgumentParser:
         (paras_parser, "for the PARAS driver's BLAS pools (the forests run on one thread and a fixed seed)"),
     ):
         _add_cpus_option(command_parser, what)
+    _add_cpus_option(deeploc2_parser, "for the DeepLoc 2.1 driver's torch pools", "--threads", "--cpus", dest="threads")
 
     return parser
 
@@ -2882,12 +2943,19 @@ def main(argv: list[str] | None = None) -> int:
             args, stage="Pre-flight" if args.check_only else "Installation"
         )
         tools = [t.strip() for t in args.tools.split(",") if t.strip()] if args.tools else None
+        packages: dict[str, str] = {}
+        for item in args.licensed_packages:
+            tool_name, sep, directory = item.partition("=")
+            if not sep or not tool_name.strip() or not directory.strip():
+                parser.error(f"--licensed-package takes TOOL=DIR, got {item!r}")
+            packages[tool_name.strip().lower()] = directory.strip()
         try:
             report = setup_all_tools(
                 reporter=reporter,
                 check_only=args.check_only,
                 tools=tools,
                 snakemake_envs=not args.skip_snakemake_envs,
+                licensed_packages=packages or None,
             )
         except ValueError as exc:
             parser.error(str(exc))
@@ -3828,6 +3896,42 @@ def main(argv: list[str] | None = None) -> int:
             # Upstream's own words, as a fact about this input (a sample with no NRPS has no A domain):
             # the file holds the empty list and the note, and the exit status is 0.
             print(f"PARAS: {payload['note']} in {input_p.name}", file=sys.stderr)
+
+    elif args.command == "deeploc2":
+        if args.model != DEEPLOC2_MODEL:
+            parser.error(ACCURATE_REFUSAL)
+        try:
+            proteins = read_proteins(args.fasta)
+        except DeepLoc2Error as exc:
+            parser.error(str(exc))
+        out_dir = Path(args.output_dir).expanduser().resolve()
+        reporter = _reporter(args)
+        ensure_tool_ready("deeploc2", reporter=reporter, auto_download=False)
+        reporter.complete_initialization()
+        name = "DeepLoc 2.1 subcellular localization (your licensed copy, local driver)"
+        # The annotation step of today's four (BGC Annotate's localization evidence once T275 wires it).
+        log = reporter.start_tool(1, 1, 1, name)
+        reporter.progress(
+            f"Running DeepLoc 2.1 ({DEEPLOC2_MODEL} model, ESM-1b) from {deeploc2_root()} in the funsuite-deeploc2 env "
+            f"(one driver process, no network) on {len(proteins.proteins)} protein(s) from {proteins.path}...",
+            log_file=log,
+        )
+        driver = DeepLoc2Driver(
+            threads=args.threads,
+            time_limit=TimeLimit.start("deeploc2", args.timeout_min, tool="the DeepLoc 2.1 driver (funsuite deeploc2)"),
+            on_line=lambda line: reporter.progress(f"[deeploc2 driver] {line}", log_file=log, stdout=False),
+        )
+        payload = run_deeploc2(proteins, driver, out_dir)
+        for record in payload["proteins"]:
+            print(
+                f"{record['protein']}: {', '.join(record['localizations'])} | signals: "
+                f"{', '.join(record['signals']) or '-'} | membrane: {', '.join(record['membrane_types'])}"
+            )
+        for skipped in proteins.skipped:
+            print(f"DeepLoc 2.1: skipped {skipped}", file=sys.stderr)
+        reporter.progress(f"Saved DeepLoc 2.1 results to: {out_dir}", log_file=log)
+        reporter.complete_tool(1, 1, 1, name, details=f"{len(payload['proteins'])} protein(s), 1 driver run")
+        reporter.close()
 
     elif args.command == "bootstrap-paras":
         reporter = _reporter(args, stage="Installation")

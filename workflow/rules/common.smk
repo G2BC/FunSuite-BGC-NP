@@ -585,6 +585,7 @@ TIMEOUT_CONFIG_KEYS = (
     "maspr",
     "npclassifier",
     "paras",
+    "deeploc2",
 )
 
 

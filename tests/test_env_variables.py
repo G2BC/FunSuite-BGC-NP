@@ -95,7 +95,10 @@ def test_missing_variables_are_split_by_cause(tmp_path, monkeypatch) -> None:
     # A shell that has one of the two stored ones, and none of the rest.
     missing = setup_envs.missing_env_variables({"FUNSUITE_ANTISMASH_ENV": "/a"})
     assert missing["stored_not_set"] == ["FUNSUITE_CASSIS_ENV"]
-    assert set(missing["not_stored"]) == everything - set(stored)
+    # The variable of a licensed tool's environment (T293: FUNSUITE_DEEPLOC2_ENV) is missing only once stored.
+    licensed = {spec.variable for spec in setup_envs.TOOL_ENV_SPECS if spec.licensed}
+    assert licensed == {"FUNSUITE_DEEPLOC2_ENV"}
+    assert set(missing["not_stored"]) == everything - set(stored) - licensed
     # Every variable set: nothing missing and no warning.
     complete = {name: "/x" for name in everything}
     assert setup_envs.missing_env_variables(complete) == {"stored_not_set": [], "not_stored": []}

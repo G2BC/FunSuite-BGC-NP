@@ -75,6 +75,7 @@ ROWS: dict[str, Row] = {
     "deeppk": (["--smiles", "C", "-o", "{tmp}/out/pk.json"], _under("out")),
     "admet-ai": (["--smiles", "C", "-o", "{tmp}/out/admet.json"], _under("out")),
     "chamois": (["{tmp}/r.gbk", "-o", "{tmp}/out/chamois.json"], _under("out")),
+    "deeploc2": (["--fasta", "{tmp}/in.faa", "--output", "{tmp}/out"], _under("out")),
     # nothing to be beside: the current directory (setup, bootstrap-*) or each web job's own sample (view)
     "bootstrap-fbgm": ([], lambda tmp: None),
     "bootstrap-icsbgc": ([], lambda tmp: None),

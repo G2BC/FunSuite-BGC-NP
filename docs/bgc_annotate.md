@@ -188,7 +188,8 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `peptidase_family` | T273 | sequence_similarity | MEROPS |
 | `transporter_tc` | T274, T285 | sequence_similarity (T274), ml_prediction (T285) | TCDB family/subfamily |
 | `transporter_substrate` | T274, T285 | sequence_similarity (T274), ml_prediction (T285) | substrate transfer |
-| `signal_peptide`, `tm_topology` | T275 | ml_prediction | the InterProScan run's SignalP 6, DeepTMHMM, Phobius (decision 32; run only when the user's licensed archive is installed, decision 39) |
+| `signal_peptide`, `tm_topology` | T275 | ml_prediction | the InterProScan run's SignalP 6 (fast, eukaryotic; the user's licensed copy, installed by `funsuite setup --licensed-package`, decisions 39 and 40, T293), DeepTMHMM2 (InterProScan 6.0.3.0's own image, decision 40) and Phobius (run only when the user's licensed archive is installed, decision 39) |
+| `subcellular_location` | T275 | ml_prediction | DeepLoc 2.1, Fast model (ESM-1b), run standalone from the user's licensed copy when it is installed (`funsuite deeploc2`, decision 40, T293): its localizations, sorting signals and membrane types with their probabilities, `method` `upstream:deeploc@2.1` |
 | `peroxisomal_signal` | T275 | rule_based_inference | PTS1 / PTS2 rules (§9) |
 | `tf_dbd_family`, `tf_subtype`, `tf_candidate` | T276 | rule_based_inference | TF rules on the PI's domain list |
 | `tf_known_ortholog` | T276 | sequence_similarity | DIAMOND to known regulators |
@@ -203,8 +204,9 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 
 Dropped from the pack: `starship_machinery` / `starship_context` element calls (decision 36), `bgc_mac_class_scores` (BGC-MAC
 stays in Chemical Classification), `cluster_homology` (cblaster dropped: one genome per sample), `cupp_group` (no offline
-licensed CUPP; T272 may add it as a contract change), `subcellular_location` / `transit_peptide` (the DTU standalone tools have
-no card yet), `a_domain_specificity` (Step 3's).
+licensed CUPP; T272 may add it as a contract change), `transit_peptide` (no standalone transit-peptide tool has a card;
+DeepLoc 2.1 reports the sorting signals behind its call, and T275 decides how its `subcellular_location` rows record them),
+`a_domain_specificity` (Step 3's). `subcellular_location` came back with decision 40 (DeepLoc 2.1 from the user's own copy).
 
 ### 4.2 Evidence classes
 
@@ -280,8 +282,10 @@ assigns a gene's level (P16); an annotator writes `level_hint`.
 
 Rules:
 
-1. Localization rows (T275) say where a protein goes, not what it does: SignalP 6, DeepTMHMM and Phobius rows are hinted E3
-   and the PTS rules E4 (the pack's A08 hints), and none of them sets a role or raises a gene's level on its own.
+1. Localization rows (T275) say where a protein goes, not what it does: SignalP 6, DeepTMHMM2 and Phobius rows are hinted E3
+   and the PTS rules E4 (the pack's A08 hints), and none of them sets a role or raises a gene's level on its own. DeepLoc 2.1's
+   `subcellular_location` rows (decision 40) are localization rows under the same rule: a hint, never a role; T275 sets
+   their hint level.
 2. A gene's level is the strongest level its evidence reaches after every cap of §6 (P2, P3, P11, P15).
 3. An EC number alone never raises a level: EC numbers are supporting evidence only.
 4. The identity and coverage numbers above are starting values in `TOOL_DEFAULTS["bgc_annotate"]` (one place, read through
@@ -400,11 +404,19 @@ rule, runner and pre-flight; T266 the web runner and stage. Each annotator is wi
 | `dbcan` | T272 | CAZymes with run_dbcan |
 | `merops` | T273 | peptidases with MEROPS |
 | `tcdb` | T274 | transporters with TCDB |
-| `localization` | T275 | signal peptide and topology from the InterProScan run, plus PTS1/PTS2 rules |
+| `localization` | T275 | signal peptide and topology from the InterProScan run (SignalP 6 fast, DeepTMHMM2, Phobius), plus PTS1/PTS2 rules, plus DeepLoc 2.1 (Fast) when the user's licensed copy is installed |
 | `transcription_factors` | T276 | TF calls from the PI's domain list |
 | `catalytic_integrity` | T277 | catalytic-site and integrity checks on HMM alignments |
 | `p450` | T278 | P450 clades, housekeeping and fusion flags |
 | `annotation_reconcile` | T279 | §6: one role, level and summary per gene and per BGC |
+
+**Licensed tools** (decisions 39 and 40): SignalP 6 (fast) and DeepLoc 2.1 are installed only from the user's own copies
+(`funsuite setup --tools signalp6,deeploc2 --licensed-package signalp6=<dir> --licensed-package deeploc2=<dir>`, T293) and
+run only when installed; without them the pre-flight reports "not installed (licensed, optional)" and `localization` records
+no row from them. SignalP 6 runs inside the InterProScan run (its `signalp_euk` member, T255); DeepLoc 2.1 runs standalone in
+its own environment `funsuite-deeploc2` (T275 ingests it; `funsuite deeploc2` runs it alone). DeepTMHMM2 replaces DeepTMHMM
+1.0: InterProScan 6.0.3.0 runs it from its own image `interpro/deeptmhmm2:0.1.0-ffccb76` (weights inside), so it needs no
+licensed archive and is in the default set (decision 40).
 
 The contract (T263), the gold set (T264), exports and the reader (T280), the web tab (T281) and the benchmark (T282) are part
 of the step, not annotators.
@@ -437,7 +449,8 @@ also adds the tool to `docs/third_party_licenses.md` and `NOTICE`. Tools already
 | Tool / data | Card | Applicability on fungi | Licence |
 |---|---|---|---|
 | antiSMASH 8.0.4 (`--taxon fungi`) | T267 | rule detections, Pfam/TIGRFAM, GO, CASSIS motifs: primary/secondary; NRPS/PKS specificity, KR stereochemistry, T2PKS, RRE, Resfams, smCOG: capped (E4); TFBS (bacterial PWMs) and TTA codons: capped (E5, never a role); which modules emit anything for a fungal genome is *unverified*, measured by T267 | AGPL-3.0 (verified) |
-| InterProScan 6 and its members | T268, T275 | taxon-agnostic models: primary; SignalP 6 in its eukaryotic mode, DeepTMHMM, Phobius: secondary (localization: E3 hints, never a role, §5). The installed release is 6.0.2.2; 6.0.3.0 was released upstream on 2026-10-15 and T255 pins it (decision 39) | InterProScan Apache-2.0 (verified); member licences per decision 32, the licensed SignalP 6, DeepTMHMM and Phobius are installed from the user's own copies, run only when installed (decision 39) and flagged for the AGPL review |
+| InterProScan 6 and its members | T268, T275 | taxon-agnostic models: primary; SignalP 6 in its eukaryotic mode, DeepTMHMM2, Phobius: secondary (localization: E3 hints, never a role, §5). The installed release is 6.0.2.2; 6.0.3.0 was released upstream on 2026-10-15 and T255 pins it (decision 39) | InterProScan Apache-2.0 (verified); member licences per decision 32. SignalP 6.0: DTU Health Tech academic licence (verified: the licence file of the user's package, read 2026-10-19), installed only from the user's own copy (decision 40, T293) and never redistributed; DeepTMHMM2: "The downloadable version is free for academic use. Please inquire for commercial licensing." (README of `fteufel/DeepTMHMM2`; no LICENSE file, GitHub API `license: null`; its pyproject classifier says MIT; verified 2026-10-19), run from InterProScan's own image; Phobius run only when installed (decision 39). All three are flagged for the AGPL review (decision 13) |
+| DeepLoc 2.1 (Fast model, ESM-1b) | T275 (install T293) | secondary: a eukaryotic localization predictor, localization evidence only (a hint, never a role, §5); its Fast model reads at most 1022 residues (the first and last 511 of a longer protein) | DTU Health Tech academic licence (verified: the licence file of the user's package, read 2026-10-19): use and copies for internal research at one site, no redistribution, no modification; installed only from the user's own copy (decision 40) and never redistributed; flagged for the AGPL review (decision 13). The ESM-1b weights it reads come from fair-esm (`facebookresearch/esm`, MIT), downloaded at setup |
 | SMIPS anchors | T268 | primary (made for fungal NRPS/PKS anchors) | as `docs/third_party_licenses.md` records |
 | CoreFinder, BiG-SCAPE, FunBGCeX, starfish (`find` + `classify`) | T269 | CoreFinder: ML, capped at E4 (P3); BiG-SCAPE families, FunBGCeX similar BGC: BGC context; starfish: the captain gene only (decision 36) | as `docs/third_party_licenses.md` records |
 | DIAMOND | T270 | primary (search engine; the latest release is v2.2.8, 2026-09-20; the repository already runs DIAMOND in `mibig_blast.yaml`) | GPL-3.0 (verified) |

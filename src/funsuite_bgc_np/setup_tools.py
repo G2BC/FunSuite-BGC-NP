@@ -74,10 +74,21 @@ from .funbgcex import (
     funbgcex_package_status,
     funbgcex_python,
 )
+from .deeploc2 import bootstrap_deeploc2, check_deeploc2_health, esm1b_problems
 from .icsbgc import bootstrap_icsbgc, check_icsbgc_assets, icsbgc_assets_dir
+from .licensed_tools import (
+    LICENSED_TOOLS,
+    NOT_INSTALLED,
+    installed_problems,
+    install_or_verify,
+    is_optional_absence,
+    not_installed_note,
+    source_from,
+)
 from .maspr import bootstrap_maspr, check_maspr_health
 from .npclassifier import bootstrap_npclassifier, check_npclassifier_health
 from .paras import PARAS_DEFAULT_MODEL, bootstrap_paras, check_paras_health
+from .signalp6 import check_signalp6_health
 from .mining import (
     REQUIRED_ANTISMASH_DATABASES,
     antismash_binaries_problem,
@@ -181,6 +192,9 @@ class SetupStep:
     environments its runtime reaches through a variable from the environment it runs in: the
     tool's own dedicated environment (antiSMASH, DIAMOND, BiG-SCAPE, f-BGM) or a helper such as
     MEME. ``rule_envs``: the ``workflow/envs/`` specs of the Snakemake rules that run it.
+    ``licensed``: a tool installed only from the user's own licensed copy (decision 40,
+    :mod:`~funsuite_bgc_np.licensed_tools`); without one it is "not installed (licensed, optional)",
+    which no default run needs, and its environment and assets are not set up.
     """
 
     tool: str
@@ -189,6 +203,7 @@ class SetupStep:
     env: str | None = None
     helpers: tuple[str, ...] = ()
     rule_envs: tuple[str, ...] = ()
+    licensed: bool = False
 
 
 #: Every tool ``funsuite setup`` installs. Where ``requires`` / ``after`` leave the order free,
@@ -263,6 +278,13 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # It is opt-in at run time (T95) but still set up and verified offline here: `funsuite setup`
     # never contacts the service, and opt-in governs running, never installing.
     SetupStep("deeppk", rule_envs=("admet_ai.yaml",)),
+    # Licensed tools from the user's own copies (T293, decision 40): installed only when a copy is given
+    # (`--licensed-package <tool>=<dir>` or FUNSUITE_<TOOL>_PACKAGE) or already installed, else reported
+    # "not installed (licensed, optional)". SignalP 6 (fast) has no env: InterProScan 6.0.3.0 runs it in its
+    # own container (T255 wires it). DeepLoc 2.1 runs in funsuite-deeploc2 (FUNSUITE_DEEPLOC2_ENV) with
+    # ESM-1b in torch's hub cache; no Snakemake rule runs either yet (T275 wires DeepLoc 2.1).
+    SetupStep("signalp6", licensed=True),
+    SetupStep("deeploc2", helpers=("deeploc2",), licensed=True),
 )
 SETUP_STEP_BY_TOOL: dict[str, SetupStep] = {step.tool: step for step in SETUP_STEPS}
 
@@ -310,6 +332,8 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "chamois",
         "admet_ai",
         "deeppk",
+        "signalp6",
+        "deeploc2",
     }
 )
 
@@ -1044,6 +1068,16 @@ def check_tool_health(
         # versions (paras, scikit-learn), probed in its interpreter; nothing runs.
         return check_paras_health()
 
+    elif name == "signalp6":
+        # SignalP 6.0 fast from the user's licensed copy (T293): the installed copy's manifest, layout and
+        # file sizes. Not installed: "not installed (licensed, optional)" (`optional` in the record).
+        return check_signalp6_health()
+
+    elif name == "deeploc2":
+        # DeepLoc 2.1 from the user's licensed copy (T293): the copy, funsuite-deeploc2's packages and
+        # pinned versions (probed in its interpreter) and the ESM-1b files in torch's hub cache (sizes).
+        return check_deeploc2_health()
+
     elif name == "stachelhaus_nn":
         # The FunSuite Stachelhaus-NN matcher: its only asset is the A-domain reference table
         # `funsuite setup` downloads from MASPR (T72; no packages, no weights). It must carry
@@ -1308,12 +1342,19 @@ def ensure_tools_ready_with(python: Path, tools: Sequence[str], hint: str | None
 
 
 def bootstrap_tool(
-    tool_name: str, reporter: PipelineReporter | None = None, force: bool = False
+    tool_name: str,
+    reporter: PipelineReporter | None = None,
+    force: bool = False,
+    package: str | Path | None = None,
 ) -> bool:
     """Bootstrap assets and databases for a tool during installation.
 
     ``force`` is read by :data:`FORCEABLE_TOOLS` only: ``antismash`` skips its downloader when
     antiSMASH's own check calls the databases complete, unless it is forced (T137).
+
+    ``package`` is read by the licensed tools only (:data:`~funsuite_bgc_np.licensed_tools.LICENSED_TOOLS`,
+    T293): the directory of the user's own copy (``--licensed-package``; else ``FUNSUITE_<TOOL>_PACKAGE``),
+    copied into the tool's asset root. Without one the copy already installed is verified.
     """
     name = tool_name.lower().strip()
     if reporter:
@@ -1373,6 +1414,12 @@ def bootstrap_tool(
         return True
     elif name == "paras":
         bootstrap_paras(reporter=reporter)
+        return True
+    elif name == "signalp6":
+        install_or_verify(name, source_from(name, package), say=lambda message: _say(message, reporter))
+        return True
+    elif name == "deeploc2":
+        bootstrap_deeploc2(source_from(name, package), reporter=reporter)
         return True
     elif name == "stachelhaus_nn":
         bootstrap_stachelhaus_nn(reporter=reporter)
@@ -1575,6 +1622,8 @@ READY = "ready"
 NOT_READY = "not ready"
 FAILED = "installation failed"
 BLOCKED = "blocked"
+#: A licensed tool the user has not installed (decision 39): reported, never a failure.
+OPTIONAL = NOT_INSTALLED
 
 
 def _expand_setup_name(name: str) -> list[str]:
@@ -1688,7 +1737,10 @@ class SetupReport:
 
     @property
     def ok(self) -> bool:
-        return all(o.ready for o in self.outcomes.values()) and not self.rule_env_problems
+        """Every tool ready, a licensed tool the user has not installed aside (decision 39)."""
+        return (
+            all(o.ready or o.state == OPTIONAL for o in self.outcomes.values()) and not self.rule_env_problems
+        )
 
 
 def verify_tool(step: SetupStep, env_problems: Mapping[str, str] | None = None) -> dict[str, Any]:
@@ -1710,13 +1762,32 @@ def verify_tool(step: SetupStep, env_problems: Mapping[str, str] | None = None) 
         return status
     if step.env is not None and not running_in(TOOL_ENVS[step.env]):
         return check_tool_health_in_env(step.tool, TOOL_ENVS[step.env])
-    return check_tool_health(step.tool)
+    health = check_tool_health(step.tool)
+    if step.licensed and health.get("ready"):
+        # Setup and --check-only compare every sha256 the run-time pre-flight only sizes (T293).
+        deep = deep_licensed_problems(step.tool)
+        if deep:
+            health = {**health, "ready": False, "errors": [*health.get("errors", []), *deep]}
+    return health
+
+
+def deep_licensed_problems(tool: str) -> list[str]:
+    """The sha256 checks of a licensed tool's installed files (every file of the manifest; DeepLoc 2.1's
+    ESM-1b weights too): what ``funsuite setup`` and ``--check-only`` add to the sizes a run checks."""
+    problems = installed_problems(tool, deep=True)
+    if tool == "deeploc2":
+        problems += esm1b_problems(deep=True)
+    return problems
 
 
 def _print_health(step: SetupStep, health: Mapping[str, Any]) -> None:
     where = f" (checked in conda env '{health['environment']}')" if health.get("environment") else ""
     if health.get("ready"):
-        print(f"  ✓ {step.tool}: ready{where}")
+        version = f" {health['version']}" if step.licensed and health.get("version") else ""
+        print(f"  ✓ {step.tool}{version}: ready{where}")
+        return
+    if health.get("optional"):
+        print(f"  - {step.tool}: {not_installed_note(step.tool)}")
         return
     print(f"  ✗ {step.tool}: NOT ready{where}")
     for err in health.get("errors", []):
@@ -1829,10 +1900,12 @@ def _install_assets(
     report: SetupReport,
     reporter: PipelineReporter | None,
     forced: frozenset[str] = frozenset(),
+    packages: Mapping[str, Path] | None = None,
 ) -> None:
     """Phase 2: every tool's assets in plan order. A failure is recorded and blocks the tools
     that require the failed one; the others go on. A tool of ``forced`` (the ``FORCEABLE_TOOLS``
-    that ``--tools`` names) is installed even when its assets are complete."""
+    that ``--tools`` names) is installed even when its assets are complete; a licensed tool of
+    ``packages`` is installed from the user's copy that names (T293)."""
     for step in plan:
         outcome = report.outcomes[step.tool]
         print(f"\n[Install: {step.tool}]")
@@ -1847,6 +1920,8 @@ def _install_assets(
         try:
             if step.tool in forced:
                 bootstrap_tool(step.tool, reporter=reporter, force=True)
+            elif packages and step.tool in packages:
+                bootstrap_tool(step.tool, reporter=reporter, package=packages[step.tool])
             else:
                 bootstrap_tool(step.tool, reporter=reporter)
         except Exception as exc:  # noqa: BLE001  (reported per tool; setup fails at the end)
@@ -1892,9 +1967,12 @@ def _verify_plan(plan: Sequence[SetupStep], report: SetupReport) -> None:
         if outcome.state in (FAILED, BLOCKED):
             print(f"  ✗ {step.tool}: {outcome.errors[0]}")
             continue
+        if outcome.state == OPTIONAL:
+            print(f"  - {step.tool}: {outcome.errors[0]}")
+            continue
         health = verify_tool(step, report.env_problems)
         outcome.environment = health.get("environment")
-        outcome.state = READY if health.get("ready") else NOT_READY
+        outcome.state = READY if health.get("ready") else OPTIONAL if health.get("optional") else NOT_READY
         outcome.errors = list(health.get("errors", []))
         _print_health(step, health)
 
@@ -1939,18 +2017,25 @@ def _print_reactivation(unset: Sequence[str]) -> None:
 def _print_summary(report: SetupReport, check_only: bool) -> None:
     print("\n" + "=" * 70)
     ready = [tool for tool, outcome in report.outcomes.items() if outcome.ready]
-    print(f"Ready ({len(ready)}/{len(report.outcomes)}): {', '.join(ready) or 'none'}")
+    optional = [tool for tool, outcome in report.outcomes.items() if outcome.state == OPTIONAL]
+    print(f"Ready ({len(ready)}/{len(report.outcomes) - len(optional)}): {', '.join(ready) or 'none'}")
+    if optional:
+        print(
+            f"{NOT_INSTALLED.capitalize()}: {', '.join(optional)}. Nothing needs them unless you ask for "
+            "them; to install your own copy: 'funsuite setup --tools <tool> --licensed-package <tool>=<dir>'."
+        )
     for tool, outcome in report.outcomes.items():
-        if not outcome.ready:
+        if not outcome.ready and outcome.state != OPTIONAL:
             reason = outcome.errors[0] if outcome.errors else "no detail"
             print(f"  ✗ {tool} ({outcome.state}): {_first_line(reason)}")
     for env_file, problem in report.rule_env_problems.items():
         print(f"  ✗ Snakemake env workflow/envs/{env_file} not built: {_first_line(problem)}")
     if report.ok:
+        aside = " (the licensed tools above are not installed: optional)" if optional else ""
         print(
-            "Pre-flight audit passed: every tool is ready."
+            f"Pre-flight audit passed: every tool is ready{aside}."
             if check_only
-            else "All tools are installed and verified; the pipeline runs offline from here."
+            else f"All tools are installed and verified{aside}; the pipeline runs offline from here."
         )
     elif check_only:
         print("Pre-flight audit failed: run 'funsuite setup' to install what is missing.")
@@ -1962,11 +2047,39 @@ def _print_summary(report: SetupReport, check_only: bool) -> None:
     print("=" * 70)
 
 
+def licensed_sources(
+    plan: Sequence[SetupStep], packages: Mapping[str, str | Path] | None = None
+) -> dict[str, Path]:
+    """The user's copy of each planned licensed tool: ``packages`` (``--licensed-package``), else
+    ``FUNSUITE_<TOOL>_PACKAGE``. Raises ``ValueError`` for a name that is not a licensed tool or that
+    the plan does not select (``--tools`` left it out)."""
+    given = {name.lower().strip(): value for name, value in (packages or {}).items()}
+    unknown = sorted(set(given) - set(LICENSED_TOOLS))
+    if unknown:
+        raise ValueError(
+            f"--licensed-package names {', '.join(unknown)}, which is not a licensed tool "
+            f"(licensed tools: {', '.join(LICENSED_TOOLS)})"
+        )
+    planned = {step.tool for step in plan if step.licensed}
+    left_out = sorted(set(given) - planned)
+    if left_out:
+        raise ValueError(
+            f"--licensed-package names {', '.join(left_out)}, which --tools does not select: add it to --tools"
+        )
+    sources: dict[str, Path] = {}
+    for tool in sorted(planned):
+        source = source_from(tool, given.get(tool))
+        if source is not None:
+            sources[tool] = source
+    return sources
+
+
 def setup_all_tools(
     reporter: PipelineReporter | None = None,
     check_only: bool = False,
     tools: Sequence[str] | None = None,
     snakemake_envs: bool = True,
+    licensed_packages: Mapping[str, str | Path] | None = None,
 ) -> SetupReport:
     """Install (or, with ``check_only``, only verify) the selected tools and their requirements.
 
@@ -1991,9 +2104,24 @@ def setup_all_tools(
     A failure does not stop the other tools: it is reported, the tools that require the failed
     one are blocked, and the returned report is not ``ok``. Python packages come only from the
     environment specs. After a complete run the pipeline runs offline.
+
+    Licensed tools (T293, decision 40: SignalP 6 fast, DeepLoc 2.1) are installed from the user's own
+    copy, ``licensed_packages`` (``--licensed-package <tool>=<dir>``) or ``FUNSUITE_<TOOL>_PACKAGE``,
+    and verified when installed. One with neither a copy nor an installation (in its default location)
+    is reported "not installed (licensed, optional)" and skipped in every phase, its environment
+    included; the report stays ``ok`` (decision 39). ``licensed_packages`` with ``check_only`` is a
+    ``ValueError``: an audit installs nothing.
     """
     plan = setup_plan(tools)
+    if check_only and licensed_packages:
+        raise ValueError("--licensed-package installs a copy: it cannot be combined with --check-only")
+    sources = {} if check_only else licensed_sources(plan, licensed_packages)
     report = SetupReport(outcomes={step.tool: ToolOutcome(step.tool) for step in plan})
+    for step in plan:
+        if step.licensed and step.tool not in sources and is_optional_absence(step.tool):
+            report.outcomes[step.tool].state = OPTIONAL
+            report.outcomes[step.tool].errors = [not_installed_note(step.tool)]
+    active = [step for step in plan if report.outcomes[step.tool].state != OPTIONAL]
     # Phase 1 exports the variables it stores into this process, so remember what the shell had.
     environment_at_start = dict(os.environ)
     print("=" * 70)
@@ -2003,14 +2131,17 @@ def setup_all_tools(
     )
     print("=" * 70)
     print("Installation order: " + " -> ".join(step.tool for step in plan))
+    skipped = [step.tool for step in plan if step not in active]
+    if skipped:
+        print(f"{NOT_INSTALLED.capitalize()}, skipped: {', '.join(skipped)}")
     if not check_only:
         _phase("1/4", "tool environments (workflow/envs/, created with conda)")
-        report.env_problems = _setup_tool_envs(plan, reporter)
+        report.env_problems = _setup_tool_envs(active, reporter)
         _phase("2/4", "tool assets: databases, models, upstream code (dependency order)")
-        _install_assets(plan, report, reporter, forced=_forced_tools(tools))
+        _install_assets(active, report, reporter, forced=_forced_tools(tools), packages=sources)
         if snakemake_envs:
             _phase("3/4", "Snakemake rule environments (<repo>/.snakemake/conda)")
-            report.rule_env_problems = _prebuild_rule_envs(plan, reporter)
+            report.rule_env_problems = _prebuild_rule_envs(active, reporter)
         else:
             _phase(
                 "3/4",

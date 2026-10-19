@@ -1,6 +1,6 @@
 # T293 · Licensed tools from the user's own copies: SignalP 6 (fast) and DeepLoc 2.1 installed by setup; a standalone `funsuite deeploc2`
 
-**Status:** todo (instructed by the user on 2026-10-19, decision 40: install SignalP 6 fast and DeepLoc 2.1 from the user's licensed packages, on this host too)
+**Status:** done (t293-licensed-tools-signalp6-and-deeploc2-from-the-users-copies, <this commit>; installed for real on the author's host from the user's two packages into the main checkout's third_party/signalp6 and third_party/deeploc2, named env funsuite-deeploc2 built, FUNSUITE_DEEPLOC2_ENV stored in the root env only, ESM-1b fetched by setup; `funsuite setup --check-only --tools signalp6,deeploc2` ready for both; `funsuite deeploc2` on the package's test.fasta byte-identical to both reference tables with the network denied; 20 Af293 proteins in 55 s, 7.2 GB peak; SignalP 6 fast run once in InterProScan's container interpro/signalp:6.0i with --network none; unit tier, ruff, snakefmt and the dry run green. Not verified: SignalP inside a real InterProScan run (T255), Linux hosts, the licence questions flagged for decision 13)
 
 **Feature:** BGC Annotate (Step 2) and Step 1's InterProScan run
 
@@ -58,4 +58,107 @@ Commit: `feat(setup): install SignalP 6 fast and DeepLoc 2.1 from the user's lic
 
 ## Outcome
 
-(empty until the card is run)
+**Done on 2026-10-19** (branch `t293-licensed-tools-signalp6-and-deeploc2-from-the-users-copies`, off
+`docs-board-decision-40-licensed-tools` 277cf88).
+
+What the code does:
+
+- `src/funsuite_bgc_np/licensed_tools.py` (new): the two packages' layouts (required files, version file and family:
+  SignalP `6.0*`, DeepLoc `2.1`), the source (`--licensed-package <tool>=<dir>`, else `FUNSUITE_<TOOL>_PACKAGE`; the inner
+  `signalp-6-package` / `DeepLoc2` directory is read from its parent; an archive file is refused), the copy (staging directory
+  beside the root, every file hashed in and out, `.DS_Store` / `__pycache__` / `._*` left out, the old copy replaced only when
+  the new one is complete, a non-empty root without a manifest never deleted), `funsuite_licensed_manifest.json` (source,
+  date, version, licence file and its sha256, size and sha256 of every file), the no-op re-install of an identical package,
+  and the health record: absent in the default location = `optional`, "not installed (licensed, optional)" with the
+  install command; a `FUNSUITE_<TOOL>_DIR` without a copy = a failure naming the variable; a run sizes every file,
+  `funsuite setup` (phase 4) and `--check-only` compare every sha256 (`setup_tools.deep_licensed_problems`).
+  Option name: `--licensed-package TOOL=DIR` (repeatable) because one option serves every licensed copy, the two of this
+  card and Phobius / others later (decision 39), and it names the tool the way `--tools` does.
+- `signalp6.py` (new): `signalp6_dir()` and `interproscan_app_config()` (`{"signalp_euk": {"dir": ..., "mode": "fast"}}`)
+  for T255's `licensed.conf`; no env (InterProScan's container runs it).
+- `deeploc2.py` + `deeploc2_driver.py` (new): the `funsuite-deeploc2` helper env (`workflow/envs/deeploc2.yaml`, licensed:
+  created only when a copy is given or installed), the ESM-1b pins and setup-time fetch into torch's hub cache, the
+  pre-flight (copy, env packages, torch 2.5.1 / fair-esm 2.0.0 / pytorch-lightning 2.4.0, ESM-1b sizes), the input reader
+  (refuses a comma in an identifier, which upstream's unquoted CSV cannot carry, and one identifier for two sequences), the
+  driver (one process; checks the ESM-1b files are in the hub cache FunSuite verified before upstream's fair-esm loader could
+  download, sets `HF_HUB_OFFLINE` / `TRANSFORMERS_OFFLINE`, refuses Accurate, calls upstream's `DeepLoc2.deeploc2.main` with
+  `-f/-o/-m Fast/no -p/-d cpu`, `-I -B` so nothing is written into the copy), and the results (`deeploc2_results.csv` =
+  upstream's table unchanged; `deeploc2_predictions.json`, `method: upstream:deeploc@2.1`, the manifest's sha256, versions).
+- `setup_tools.py`: `SetupStep.licensed`, steps `signalp6` and `deeploc2` (no rule env), state `OPTIONAL` (= "not installed
+  (licensed, optional)") that keeps `SetupReport.ok`, licensed tools without a copy skipped in every phase (env included),
+  `licensed_sources` (a name that is not licensed or not in `--tools` is refused; `--check-only` with a package is refused).
+  `setup_envs.py`: `CondaEnvSpec.licensed`; `missing_env_variables` names `FUNSUITE_DEEPLOC2_ENV` only once it was stored,
+  so a user without the licence never gets a warning about it.
+- CLI: `funsuite setup --licensed-package`, `funsuite deeploc2 --fasta F --output DIR [--threads N] [--model Fast]
+  [--timeout-min M] [--log-dir D]` (logs in `<output>/logs`); `TOOL_TIMEOUTS_MIN["deeploc2"]` + `timeouts.deeploc2` in
+  `config/config.yaml` and `common.smk`'s key list; a standalone `DeepLoc2Adapter` in `ToolAdapterFactory` (no rule runs it:
+  T275). `base.py`'s `STEP_TOOL_ORDER` is untouched: its step 2 is still Chemical Structure (the renumbering is T250), and
+  DeepLoc 2.1 belongs to BGC Annotate (T275 places it).
+- Tests: `tests/test_signalp6_assets.py` (28) and `tests/test_deeploc2.py` (37), synthetic stand-ins only (no file of either
+  package, a fake `torch`, `file://` ESM-1b stand-ins, an autouse socket refusal); `tests/conftest.py` hides the copies
+  installed in the checkout's `third_party/` from the unit tier (checked by running the setup and new tests with the main
+  checkout's `third_party/` patched in: 149 passed); updates to `test_setup.py`, `test_workflow_patterns.py`,
+  `test_cpus.py`, `test_log_directory.py`, `test_env_variables.py`. One test asserts no tracked file of the repository is a
+  file of either package and that `third_party/signalp6|deeploc2` are git-ignored.
+- More than ten files (24): a new tool's install wiring (setup, envs, CLI, defaults, config, Snakemake key list, adapter,
+  factory) plus the docs the card names.
+
+**The real install on this host** (the user's request; the worktree's code, the main checkout's `third_party/` through
+`FUNSUITE_SIGNALP6_DIR` / `FUNSUITE_DEEPLOC2_DIR`, `setup_all_tools(tools=["signalp6","deeploc2"], licensed_packages=...)`
+with `_store_helper_variables` limited to the root env, so no other named env was changed):
+
+- `funsuite-deeploc2` built by `ensure_tool_env` from `workflow/envs/deeploc2.yaml` in 58 s (1.2 GB; spec fingerprint
+  `5b42f373...` recorded); every package native on osx-arm64; the spec also solves for linux-64 and osx-64 (dry runs).
+  conda-forge's fair-esm 2.0.0 requires torch-scatter, which forces pytorch >= 2.7 on osx-arm64, so fair-esm comes from PyPI.
+- SignalP 6 fast: 18 files, 1,630,854,639 bytes, `__version__ = "6.0h"` (setup.py `6.0+h`), copied into
+  `third_party/signalp6`; DeepLoc 2.1: 95 files, 110,026,585 bytes (with the package's `build/`, egg-info and the user's
+  `outputs/`), into `third_party/deeploc2`. The user's `~/Downloads` packages were only read (a `__pycache__` of 2023 in
+  `DeepLoc2/` is the package's own and was not copied).
+- ESM-1b downloaded by setup into `~/.cache/torch/hub/checkpoints/` (7,828,576,466 + 3,174 bytes). The pinned sha256 were
+  computed on a first download whose md5 matched the server's ETags: the S3 multipart ETag `80558ee2...-934` (8 MiB parts)
+  for the model, the plain md5 `e7fe626d...` for the regression head. Whole setup: 717 s, almost all of it the 7.8 GB
+  download.
+- `FUNSUITE_DEEPLOC2_ENV=/Users/alexandre/miniforge3/envs/funsuite-deeploc2` stored in `funsuite-bgc-np` (checked with
+  `conda env config vars list`; not in funsuite-raichu, -paras, -bgc-mac-map). The user's shell needs
+  `conda deactivate && conda activate funsuite-bgc-np`.
+- `funsuite setup --check-only --tools signalp6,deeploc2` (worktree code, the two `_DIR` variables, the env variable): both
+  ready, exit 0, 3.9 s (the sha256 of 9.5 GB in about 3 s); without the copies (the worktree's empty `third_party/`): both
+  "not installed (licensed, optional)", "Ready (0/0)", exit 0.
+- `funsuite deeploc2 --fasta ~/Downloads/deeploc2_package/test.fasta` under `sandbox-exec -p '(version 1)(allow
+  default)(deny network*)'` (control: curl "Could not resolve host"): exit 0, 19.9 s, peak 5.3 GB (process tree); the
+  three rows are **byte-identical** to both `outputs/results_20241005-*.csv` of the package (calls 3/3, 42/42
+  probabilities equal, maximum difference 0). The run wrote nothing into `third_party/deeploc2` (no file newer than its
+  manifest).
+- 20 real proteins of A. fumigatus Af293 chromosome 6 (`data/genomes/NC_007199.1`, every 62nd CDS plus AFUA_6G00780, 1,273
+  aa; three of them, 1,241 to 1,545 aa, exceed the Fast model's 1,022 residues): exit 0, 55.0 s, peak 7.2 GB RSS, network denied.
+  Observation for T275: DeepLoc 2.1 calls "Plastid" with a chloroplast transit peptide for AFUA_6G12670 (an M20
+  metallo-hydrolase), a label that cannot apply to a fungus; T275 should treat Plastid and the thylakoid signal as not
+  applicable on fungal genomes rather than record them as evidence as they stand.
+- SignalP 6 fast, run once "in InterProScan's own way": `interpro/signalp:6.0i` (pulled for this card: it was not in the
+  local Docker store; linux/amd64, 1.9 GB, run under emulation) with the installed copy mounted read-only, `--network none`,
+  `cp -Lr .../signalp-6-package/signalp` then `python -m signalp.predict --format none --organism eukarya --mode fast
+  --torch_num_threads 1 --write_procs 1 --model_dir .../models` (the command of `modules/signalp/main.nf` at 6.0.3.0): 40.6 s,
+  container memory about 2.8 GiB; 1 of the 20 proteins with a Sec/SPI signal peptide (AFUA_6G03560, cleavage 15-16, 0.9374),
+  which DeepLoc 2.1 also calls extracellular with a signal peptide; a second run gave identical predictions. Note for T255:
+  InterProScan labels SignalP matches with the library release `6.0i` (`PARSE_SIGNALP`) while this copy states `6.0h`; the
+  manifest records the copy's own version.
+
+Docs: `README.md` (a "Licensed tools from your own copies" section, the setup order, the per-tool, env, asset-root and
+readiness tables, the tool table, the commands), `CLAUDE.md` (the helper env, the two asset roots, the env and package
+variables, ESM-1b in torch's cache, the unit-tier isolation), `docs/third_party_licenses.md` (section 3.8: SignalP 6,
+DeepLoc 2.1, DeepTMHMM2 and ESM-1b, all flagged for decision 13's review; section 4), `NOTICE`, `config/README.md`
+(`timeouts.deeploc2`), `docs/bgc_annotate.md` §4.1 (`subcellular_location`, owner T275; `transit_peptide` stays dropped),
+§5 rule 1, §8 (licensed tools note; DeepTMHMM2 replaces DeepTMHMM 1.0) and §9 (licences, a DeepLoc 2.1 row).
+
+Verified licence facts (2026-10-19): both DTU licence files are the same academic text, the program name aside (internal
+research at one site, no giving the program to third parties or integrating it into software given to third parties, no
+modification); `fteufel/DeepTMHMM2` has no LICENSE file (GitHub API `license: null`), README "free for academic use",
+pyproject classifier MIT; `facebookresearch/esm` MIT. Decision 13 review (flagged, not settled): an AGPL program that
+runs a licensee's local copy of a program whose licence forbids integrating it into software given to third parties.
+
+Not verified: SignalP 6 inside a real InterProScan 6.0.3.0 run (T255 wires `licensed.conf`); the Snakemake and web paths
+of DeepLoc 2.1 (T275); any Linux host (the env spec is solved for linux-64 only); DeepLoc 2.1 on thousands of proteins (upstream embeds one
+protein per batch and its Fast model reads at most 1,022 residues, so the peak should stay near the 7.2 GB measured, but
+only 20 proteins were run).
+
+No follow-up card was needed (reserved ids T294-T296 unused).

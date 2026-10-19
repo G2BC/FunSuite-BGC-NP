@@ -240,6 +240,20 @@ def _no_host_tool_envs(
     )
     monkeypatch.setenv(ANTISMASH_DB_DIR_VAR, str(tmp_path_factory.getbasetemp() / "no-antismash-databases"))
     monkeypatch.setenv(asset_dir_variable("starfish"), str(synthetic_starfish_dir))
+    # The licensed packages (T293) are copies the user installed into this checkout's third_party/: a unit
+    # test sees them as on a fresh checkout, not installed. A test that names a directory (FUNSUITE_<TOOL>_DIR)
+    # or moves the asset bases (tool_assets.third_party_dir) gets its own location, unchanged.
+    from funsuite_bgc_np import licensed_tools
+    from funsuite_bgc_np.tool_assets import third_party_dir
+
+    checkout_third_party = third_party_dir()
+    installed_root = licensed_tools.package_root
+    fresh = tmp_path_factory.getbasetemp() / "no-licensed-packages"
+    monkeypatch.setattr(
+        licensed_tools,
+        "package_root",
+        lambda tool: fresh / tool if installed_root(tool).parent == checkout_third_party else installed_root(tool),
+    )
 
 
 @pytest.hookimpl(wrapper=True)

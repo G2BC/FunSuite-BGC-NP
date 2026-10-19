@@ -227,6 +227,25 @@ tailwindcss, postcss, autoprefixer (MIT), typescript (Apache-2.0), esbuild / rol
 CC-BY-4.0 1 (`caniuse-lite`, browser-support data used by the build only). `web/dist` is
 git-ignored and not in the sdist or wheel.
 
+### 3.8 Licensed tools installed from the user's own copies (T293, board decision 40)
+
+The user asked on 2026-10-19: "Please install deeploc2 and signalp6 locally. I'm just running locally. If someone wants to
+use my pipeline including these tools, needs to download and install locally with their own license." FunSuite therefore
+contains **nothing** of these programs: no code, weight, test fixture, image or download URL of theirs is in the repository,
+the sdist or the wheel. Each user downloads them from DTU under their own licence, and `funsuite setup --tools
+signalp6,deeploc2 --licensed-package signalp6=<dir> --licensed-package deeploc2=<dir>` copies that user's directory into
+`third_party/` (git-ignored) with a manifest (`src/funsuite_bgc_np/licensed_tools.py`). Without them the pre-flight reports
+"not installed (licensed, optional)" and every default run works (decision 39). All three below are flagged for decision
+13's AGPL review before a public release: an AGPL program that runs a licensee's copy of a program whose licence forbids
+"integrat[ing it] into other software" given to third parties is a question for that review, not settled here.
+
+| Tool | Licence (source, read 2026-10-19) | How FunSuite uses it |
+| --- | --- | --- |
+| SignalP 6.0, fast (distilled) model (DTU Health Tech; Teufel et al., *Nat. Biotechnol.* 2022, doi:10.1038/s41587-021-01156-3); the package states `__version__ = "6.0h"` | **DTU Health Tech academic software licence** (`signalp-6.0_license.txt` next to the user's package): free for academic, educational or research institutions, for internal research at one site; no giving the program to third parties or licensing software that includes it, alone or integrated, to third parties; no modification without DTU's written consent; no commercial use; copies only for internal use and back-up, with the notices kept. Commercial users need a licence from health-software@dtu.dk | copied by `funsuite setup` from the user's own extracted package into `third_party/signalp6` (`FUNSUITE_SIGNALP6_DIR`), unmodified; run by InterProScan 6.0.3.0 as its `signalp_euk` member in InterProScan's own container `interpro/signalp:6.0i` (T255 writes the `licensed.conf` that points at it). FunSuite never imports it |
+| DeepLoc 2.1 (DTU Health Tech; Odum et al., *Nucleic Acids Res.* 2024, doi:10.1093/nar/gkae237), Fast model | **DTU Health Tech academic software licence** (`deeploc-2.1_license.txt` next to the user's package; the same text as SignalP's, the program name aside) | copied by `funsuite setup` from the user's own package into `third_party/deeploc2` (`FUNSUITE_DEEPLOC2_DIR`), unmodified and never pip-installed; a batch driver (`deeploc2_driver.py`, a file of FunSuite run by path) in the helper env `funsuite-deeploc2` puts that copy on `sys.path` and calls upstream's `DeepLoc2.deeploc2.main` in a separate process (`funsuite deeploc2`; Step 2 from T275). Its Accurate model (ProtT5) is refused: it would download at run time |
+| DeepTMHMM2 (`fteufel/DeepTMHMM2`; InterProScan 6.0.3.0 builds `interpro/deeptmhmm2:0.1.0-ffccb76` from the fork `matthiasblum/DeepTMHMM2`, checkpoints inside) | **no LICENSE file** (GitHub API `license: null`); README: "The downloadable version is free for academic use. Please inquire for commercial licensing."; `pyproject.toml` classifier "License :: OSI Approved :: MIT License"; InterProScan logs "DeepTMHMM2 is free for academic use. Commercial users should contact https://dtu.biolib.com/DeepTMHMM2 for licensing." The README and the classifier disagree; the README's academic-use statement is the one observed | run by InterProScan 6.0.3.0 from its own image, pulled at setup (T255); FunSuite installs nothing of it and never imports it. DeepTMHMM 1.0 (by email to licensing@biolib.com) is not used (decision 40) |
+| ESM-1b `esm1b_t33_650M_UR50S` (`.pt` 7,828,576,466 bytes and its contact-regression head, from `dl.fbaipublicfiles.com/fair-esm/`, the files fair-esm 2.0.0 fetches; DeepLoc 2.1's Fast model) | fair-esm / `facebookresearch/esm`: **MIT** (GitHub API `license: mit`; the README states it for the source code and names no separate licence for the pre-trained weights) | downloaded by `funsuite setup --tools deeploc2` into torch's hub cache (size and sha256 pinned in `deeploc2.py`; the files' md5 matched the server's ETags on 2026-10-19), where fair-esm reads them; never shipped |
+
 ## 4. Obligations that apply whatever licence is chosen (now carried by `NOTICE`)
 
 - **Attribution, CC BY 4.0:** MIBiG ("MIBiG 4.0: advancing biosynthetic gene cluster curation
@@ -238,6 +257,9 @@ git-ignored and not in the sdist or wheel.
   redistributes them): MEME Suite 4.12.0 (used by CASSIS and ICS-BGC), PROSITE and SMART data
   (installed with InterProScan for SMIPS), SUPERFAMILY's licence agreement, and ClassyFire's
   commercial re-distribution clause for its classifications.
+- **Licensed by DTU Health Tech, installed only from each user's own copy** (section 3.8): SignalP 6.0 and DeepLoc 2.1
+  (academic licences that forbid redistribution and modification); DeepTMHMM2 is free for academic use per its README.
+  FunSuite never ships, downloads or commits them; a user without a licence leaves them uninstalled.
 - **No licence declared** (all rights reserved by default): MASPR (runtime and the Stachelhaus-NN
   table), EvoCatalysis/BGC_annotation, the BGC-Finder code, Fungal_ICSBGCs' `pfam_biosynthetic.txt`.
   FunSuite ships none of them; `funsuite setup` downloads them for the user from the authors'

@@ -117,6 +117,7 @@ timeouts:
   maspr: 1440 # standalone `funsuite maspr` (MASPR driver); `funsuite structure --engine maspr` runs under step2
   npclassifier: 1440 # standalone `funsuite npclassifier` (NP-Classifier driver); inside Step 3 it runs under step3
   paras: 1440 # standalone `funsuite paras` (PARAS / PARASECT driver); no Step 2 run calls it yet (T243)
+  deeploc2: 1440 # standalone `funsuite deeploc2` (DeepLoc 2.1 driver, licensed, T293); no step calls it yet (T275)
 
 # ------------------------------------------------------------------------------
 # Threads (T100, board decision 17): every available core by default
