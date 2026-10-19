@@ -116,9 +116,12 @@ class TestTheResultsTreeIsNamedByFunction:
         spelled = {
             match
             for text in texts.values()
-            for match in re.findall(r'results/\{sample\}/((?:chemical_structure|chemical_classification|bioactivity_properties)/[^"\s]+)"', text)
+            for match in re.findall(
+                r'results/\{sample\}/((?:bgc_annotate|chemical_structure|chemical_classification|bioactivity_properties)/[^"\s]+)"', text
+            )
         }
         allowed = {
+            step_reports.BGC_ANNOTATE_REPORT.as_posix(),
             CHEMICAL_STRUCTURE_REPORT.as_posix(),
             pipeline_runner.CHEMICAL_STRUCTURE_STACHELHAUS_TSV.as_posix(),
             pipeline_runner.CHEMICAL_STRUCTURE_ROUTES_TSV.as_posix(),
@@ -129,7 +132,7 @@ class TestTheResultsTreeIsNamedByFunction:
         }
         assert spelled == allowed
         # `rule all` asks for each step's report under its new name only.
-        for report in (CHEMICAL_STRUCTURE_REPORT, CHEMICAL_CLASSIFICATION_REPORT, BIOACTIVITY_PROPERTIES_REPORT):
+        for report in (step_reports.BGC_ANNOTATE_REPORT, CHEMICAL_STRUCTURE_REPORT, CHEMICAL_CLASSIFICATION_REPORT, BIOACTIVITY_PROPERTIES_REPORT):
             assert f"results/{{sample}}/{report.as_posix()}" in texts["Snakefile"]
 
     def test_the_steps_write_their_reports_under_the_new_names(self, tmp_path, capsys):

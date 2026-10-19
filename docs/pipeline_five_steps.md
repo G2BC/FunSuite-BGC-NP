@@ -121,7 +121,7 @@ Both `config/config.yaml` and `.tests/integration/config/config.yaml`, and every
 | Old | New | Notes |
 |---|---|---|
 | `tools.step1` | `tools.bgc_mining` | Entries unchanged (`antismash`, …, `consolidate`). |
-| — | `tools.bgc_annotate` | New. T265 sets its default entries. |
+| — | `tools.bgc_annotate` | New: BGC Annotate's annotators (T265; `[]` until one is built, T267–T279). The step runs on every sample whatever it holds. |
 | `tools.step2: ["structure"]` | `tools.chemical_structure: ["chemical_structure"]` | Entry value: open question 2. The legacy entry `maspr` is removed. |
 | `tools.step3: ["classify"]` | `tools.chemical_classification: ["chemical_classification"]` | Entry value: open question 2. |
 | `tools.step4: ["bioactivity"]` | `tools.bioactivity_properties: ["bioactivity_properties"]` | Entry value: open question 2. The legacy entry `predict` is removed. |
@@ -132,7 +132,7 @@ Both `config/config.yaml` and `.tests/integration/config/config.yaml`, and every
 | top-level `step2:` | top-level `chemical_structure:` | Every sub-key unchanged (`engine`, `maspr_env`, `maspr_k`, `maspr_flank`, `paras.enabled`, `paras.model`, `mem_mb`, `time_min`, `threads`, …). |
 | top-level `step3:` | top-level `chemical_classification:` | Sub-keys unchanged (`method`, `chamois.enabled`, `mem_mb`, `time_min`, `threads`). |
 | top-level `step4:` | top-level `bioactivity_properties:` | Sub-keys unchanged (`model`, `admet_ai.enabled`, `mem_mb`, `time_min`, `threads`). |
-| — | top-level `bgc_annotate:` | New (T265). |
+| — | top-level `bgc_annotate:` | New (T265): `strategy` (`ensemble`), `mem_mb`, `time_min`, `threads`. |
 | flat `step2_engine` | removed | Read today as an override of `step2.engine` (`workflow/Snakefile` L188, `step_02_structure_prediction.smk` L25). |
 | flat `step3_method` | removed | Same, `step_03_chemical_classification.smk` L25. |
 | flat `step4_model` | removed | Same, `step_04_bioactivity_and_properties.smk` L23. |
@@ -272,7 +272,7 @@ re-run the pipeline on this sample.`, from `web/src/utils/steps.ts`). The table 
 a time in `stage_durations` and is not in `running_stages`; `fail_job` and `cancel_job` close the time of the stages that were running and
 leave them in `running_stages` (where the job stopped), and once a job is no longer running `set_stage_running` / `set_stage_done` change
 nothing (its worker may still finish a step). `GET /api/pipeline/logs` sends `running_stages` where it sent `current_step`. BGC Annotate has
-no card and no runner (T265, T266 add them): a stage with no card and nothing in `alsoRuns` is shown as not run by a web job, never as waiting
+no card and no web runner (T266 adds them; T265 built its CLI and Snakemake paths): a stage with no card and nothing in `alsoRuns` is shown as not run by a web job, never as waiting
 or finished. The runner's stage banners and the job texts that named a step by its old number (the card snippets "see the Step 1 log", the
 completion lines "All 4 pipeline steps ...", the merge labels "Step 3 classifications") now say the step heading or title; the other prose of
 the server is T300's.
@@ -398,7 +398,7 @@ lines written in the new numbering by T249–T253 were checked one by one. Left 
 | 5 `bioactivity_properties` | `chemical_structure/chemical_structure.json` + `chemical_classification/chemical_classification.json` (as today) | `bioactivity_properties/…` | Step 4 |
 
 - **Snakemake.** No rule edge is added between `bgc_annotate` and `chemical_structure`: they are independent in the
-  DAG. `rule all` adds the `bgc_annotate` target (T265).
+  DAG. `rule all` adds the `bgc_annotate` target for every sample (T265), whatever `tools.bgc_annotate` lists.
 - **Web runner** (`server/pipeline_runner.py`). After Step 1 it starts `bgc-annotate` and `chemical-structure`
   together. `chemical-structure` is already a subprocess (`funsuite chemical-structure` in `funsuite-raichu`, T87).
   Steps 4 and 5 wait for Step 3 only. The job finishes when Steps 2 and 5 have both finished. The merge of the

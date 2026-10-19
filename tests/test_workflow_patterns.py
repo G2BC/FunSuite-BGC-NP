@@ -2524,6 +2524,24 @@ def _no_bgc_mining(**tools: list[str]) -> dict:
     }
 
 
+class TestOnstartBgcAnnotateGate(unittest.TestCase):
+    """T265: the gate verifies the tools of the annotators `tools.bgc_annotate` lists, read by the function the
+    command asks (`required_tools_for_step("bgc_annotate", annotators=...)`), in the environment Snakemake runs in."""
+
+    def test_an_empty_list_verifies_nothing(self):
+        self.assertEqual(_gate({"tools": _no_bgc_mining()})["tools"]["bgc_annotate"], [])
+        # with no `tools.bgc_annotate` at all, the default list (none built yet) is asked
+        self.assertEqual(_gate({"tools": {"bgc_mining": []}})["tools"]["bgc_annotate"], [])
+
+    def test_the_listed_annotators_tools_are_handed_to_the_gate(self):
+        with mock.patch(
+            "funsuite_bgc_np.bgc_annotate.annotator.annotator_tools", return_value=["diamond"]
+        ) as tools_of:
+            seen = _gate({"tools": _no_bgc_mining(bgc_annotate=["reference_homology"])})
+        tools_of.assert_called_once_with(["reference_homology"])
+        self.assertEqual(seen["tools"]["bgc_annotate"], ["diamond"])
+
+
 class TestOnstartConsolidationSearches(unittest.TestCase):
     """T118 (19): consolidation makes the MIBiG DIAMOND search and BiG-SCAPE itself, so the gate
     verifies both whenever `consolidate` is listed, unless the rule is told to skip them."""
@@ -3868,6 +3886,7 @@ _TIMEOUT_COMMANDS = {
     "consolidate": "consolidation",
     "bigscape": "bigscape",
     "mibig-blast": "mibig_blast",
+    "bgc-annotate": "bgc_annotate",
     "chemical-structure": "chemical_structure",
     "chemical-classification": "chemical_classification",
     "bioactivity-properties": "bioactivity_properties",

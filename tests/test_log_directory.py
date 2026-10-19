@@ -61,6 +61,7 @@ ROWS: dict[str, Row] = {
     "mine-consolidate": (["{tmp}/results/S1"], _under("results", "S1")),
     "bigscape": (["{tmp}/results/S1"], _under("results", "S1")),
     "mibig-blast": (["{tmp}/results/S1"], _under("results", "S1")),
+    "bgc-annotate": (["{tmp}/results/S1"], _under("results", "S1")),
     "chemical-structure": (["{tmp}/results/S1"], _under("results", "S1")),
     "maspr": (["{tmp}/results/S1"], _under("results", "S1")),
     "paras": (["{tmp}/results/S1"], _under("results", "S1")),

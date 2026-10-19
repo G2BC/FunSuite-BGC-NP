@@ -59,11 +59,11 @@ def test_a_step_is_named_by_its_snake_case_id_only(bad: object) -> None:
 
 
 def test_the_step_commands_are_the_kebab_ids_and_the_old_names_are_gone(capsys: pytest.CaptureFixture[str]) -> None:
-    """§3.3: the step commands are named by function (`bgc-annotate` is T265's); the old names and aliases are removed
+    """§3.3: the step commands are named by function (`bgc-annotate` since T265); the old names and aliases are removed
     outright (decision 30): argparse's own `invalid choice`, nothing runs. The tool-level commands keep their names."""
     choices = next(a for a in build_parser()._actions if getattr(a, "choices", None)).choices
     for step in STEPS:
-        assert (step.kebab in choices) is (step.id != BGC_ANNOTATE), step.kebab
+        assert step.kebab in choices, step.kebab
     for kept in ("consolidate", "mine-consolidate", "antismash", "maspr", "paras", "bgc-mac", "admet-ai"):
         assert kept in choices
     removed = ("mine", "step1", "structure", "predict-structure", "step2", "classify", "classify-chemical", "step3",
@@ -97,6 +97,7 @@ def test_the_reporter_numbers_a_step_from_the_catalogue(tmp_path: Path, capsys: 
 
 def test_the_preflight_lists_are_asked_by_step_id() -> None:
     assert required_tools_for_step(CHEMICAL_STRUCTURE) == ["stachelhaus_nn", "raichu", "bgc_mac_map"]
+    assert required_tools_for_step(BGC_ANNOTATE) == []  # no annotator is built yet (T265)
     for bad in (2, 3, 4, BGC_MINING):
         with pytest.raises(ValueError):
             required_tools_for_step(bad)  # type: ignore[arg-type]

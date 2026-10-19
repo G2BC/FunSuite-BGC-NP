@@ -1,0 +1,679 @@
+"""T265: BGC Annotate's skeleton: the runner, the command, the strategy, the rule and the pre-flight.
+
+``docs/bgc_annotate.md`` §1-§3 and §8. The runner reads the scope from the BGC Mining report (the genes of every
+consolidated BGC), their translations from the GenBank beside it, and runs each annotator once per distinct sequence
+key and cache key, in chunks, cached. No annotator is built yet: a run writes a valid report that says no annotator
+ran. The annotators below are stand-ins that exist in these tests only (one runs a real subprocess as its "tool").
+"""
+
+from __future__ import annotations
+
+import ast
+import json
+import re
+import sys
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+import pytest
+from Bio.Seq import Seq
+from Bio.SeqFeature import FeatureLocation, SeqFeature
+from Bio.SeqRecord import SeqRecord
+from Bio import SeqIO
+
+from funsuite_bgc_np import step_reports
+from funsuite_bgc_np.annotation_contract import GENE_EVIDENCE_COLUMNS, sequence_key
+from funsuite_bgc_np.bgc_annotate import (
+    ANNOTATORS,
+    Annotator,
+    AnnotatorContext,
+    AnnotatorDescription,
+    BgcInput,
+    annotator_tools,
+    default_annotator_names,
+    load_scope,
+    proteins_fasta,
+    resolve_annotators,
+    run_bgc_annotate,
+)
+from funsuite_bgc_np.cli import build_parser, main
+from funsuite_bgc_np.consolidation.models import BgcAnnotateReport, upstream_method
+from funsuite_bgc_np.defaults import TOOL_TIMEOUTS_MIN
+from funsuite_bgc_np.pipeline_steps import BGC_ANNOTATE
+from funsuite_bgc_np.reporting import run_process
+from funsuite_bgc_np.server import pipeline_runner
+from funsuite_bgc_np.setup_tools import required_tools_for_step
+from funsuite_bgc_np.step_reports import ReportInputError
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+SCRIPTS_DIR = REPO_ROOT / "workflow" / "scripts"
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
+
+from factory import StrategyFactory  # noqa: E402
+from strategies.annotation_strategies import EnsembleAnnotationStrategy  # noqa: E402
+
+SAMPLE = "NC_TEST.1"
+BGC_1 = "BGC_001_NC_TEST.1"
+BGC_2 = "BGC_002_NC_TEST.1"
+
+# --------------------------------------------------------------------------- a synthetic results tree
+
+#: (locus tag, protein id, CDS nucleotides on the + strand, the /translation qualifier or None, pseudo)
+GENES = (
+    ("TST_0001", "XP_1.1", "ATGAAACTGCCC" + "TAA", "MKLP", False),
+    ("TST_0002", "XP_2.1", "ATGGCTTGG" + "TGA", None, False),  # no /translation: derived from the sequence (MAW)
+    ("TST_0003", "XP_3.1", "ATGAAACTGCCC" + "TAA", "mklp*", False),  # the protein of TST_0001: one sequence key
+    ("TST_0004", None, "ATGTAAGGG" + "TGA", None, True),  # flagged /pseudo with no translation
+    ("TST_0005", "XP_5.1", "ATGTGGTGGCAT" + "TAG", "MWWH", False),
+)
+SPACER = "N" * 20
+
+
+def _write_tree(root: Path, genes=GENES, bgcs: dict[str, list[str]] | None = None) -> Path:
+    """``root/<SAMPLE>/consolidated/`` with the BGC Mining report and the GenBank beside it."""
+    sample = root / SAMPLE
+    (sample / "consolidated").mkdir(parents=True, exist_ok=True)
+    sequence, features, where = "", [], {}
+    for tag, protein_id, nucleotides, translation, pseudo in genes:
+        sequence += SPACER
+        start = len(sequence)
+        sequence += nucleotides
+        qualifiers: dict[str, list[Any]] = {"locus_tag": [tag]}
+        if protein_id:
+            qualifiers["protein_id"] = [protein_id]
+        if translation:
+            qualifiers["translation"] = [translation]
+        if pseudo:
+            qualifiers["pseudo"] = [None]
+            qualifiers["note"] = ["translation unavailable: internal stop codon"]
+        features.append(SeqFeature(FeatureLocation(start, len(sequence), strand=1), type="CDS", qualifiers=qualifiers))
+        where[tag] = (start + 1, len(sequence))
+    sequence += SPACER
+    record = SeqRecord(Seq(sequence), id=SAMPLE, name="NC_TEST", description="test", features=features)
+    record.annotations["molecule_type"] = "DNA"
+    SeqIO.write([record], str(sample / step_reports.BGC_MINING_GENBANK), "genbank")
+    bgcs = bgcs or {BGC_1: ["TST_0001", "TST_0002", "TST_0003"], BGC_2: ["TST_0003", "TST_0004", "TST_0005"]}
+    report = {
+        "sample_id": SAMPLE,
+        "created_at": "2026-10-19T00:00:00Z",
+        "bgcs": [
+            {
+                "consolidated_id": bgc_id,
+                "scaffold": SAMPLE,
+                "consensus_class": "NRPS",
+                "consensus_tier": "Low",
+                "max_start": min(where[tag][0] for tag in tags),
+                "max_end": max(where[tag][1] for tag in tags),
+                "genes": [
+                    {"locus_tag": tag, "start": where[tag][0], "end": where[tag][1], "strand": 1} for tag in tags
+                ],
+                "mobilome": {},
+            }
+            for bgc_id, tags in bgcs.items()
+        ],
+    }
+    (sample / step_reports.BGC_MINING_REPORT).write_text(json.dumps(report), encoding="utf-8")
+    return sample
+
+
+@pytest.fixture
+def sample(tmp_path: Path) -> Path:
+    return _write_tree(tmp_path)
+
+
+@pytest.fixture
+def registry():
+    """The annotator registry, restored after the test: stand-ins are registered in tests only."""
+    saved = dict(ANNOTATORS)
+    yield ANNOTATORS
+    ANNOTATORS.clear()
+    ANNOTATORS.update(saved)
+
+
+def _report(sample: Path) -> BgcAnnotateReport:
+    return BgcAnnotateReport.model_validate_json((sample / step_reports.BGC_ANNOTATE_REPORT).read_text(encoding="utf-8"))
+
+
+def _run(sample: Path, annotators: list[Annotator], cpus: int = 2) -> BgcAnnotateReport:
+    scope = load_scope(sample / step_reports.BGC_MINING_REPORT)
+    return run_bgc_annotate(scope, sample / step_reports.BGC_ANNOTATE_REPORT, annotators, cpus=cpus)
+
+
+# --------------------------------------------------------------------------- the scope (§1)
+
+
+class TestTheScope:
+    def test_the_genes_of_every_bgc_their_translations_and_one_key_per_protein(self, sample: Path):
+        scope = load_scope(sample / step_reports.BGC_MINING_REPORT)
+        assert scope.sample_id == SAMPLE and scope.sample_dir == sample.resolve()
+        assert [b.bgc_id for b in scope.bgcs] == [BGC_1, BGC_2]
+        assert scope.bgcs[1].locus_tags == ("TST_0003", "TST_0004", "TST_0005")
+        assert list(scope.genes) == ["TST_0001", "TST_0002", "TST_0003", "TST_0004", "TST_0005"]
+        # a gene two BGCs share names both (§1.5)
+        assert scope.genes["TST_0003"].bgc_ids == (BGC_1, BGC_2)
+        # the input's /translation, normalized (§1.5), and one derived by genome_io where the input has none
+        assert scope.genes["TST_0001"].seq_key == sequence_key("MKLP") == scope.genes["TST_0003"].seq_key
+        assert scope.genes["TST_0002"].seq_key == sequence_key("MAW")
+        assert scope.genes["TST_0001"].protein_id == "XP_1.1" and scope.genes["TST_0004"].protein_id is None
+        # one protein for the two tags that carry it: an annotator runs once on it
+        assert len(scope.proteins) == 3
+        shared = scope.proteins[sequence_key("MKLP")]
+        assert shared.translation == "MKLP" and shared.locus_tags == ("TST_0001", "TST_0003")
+        # no usable translation: no key, the reason recorded, no annotator runs on it
+        pseudo = scope.genes["TST_0004"]
+        assert pseudo.seq_key is None and "internal stop codon" in pseudo.no_key_reason
+        described = scope.description()
+        assert described["genbank"] == step_reports.BGC_MINING_GENBANK.as_posix()
+        assert described["genes_without_usable_translation"] == [{"locus_tag": "TST_0004", "reason": pseudo.no_key_reason}]
+
+    def test_a_gene_the_genbank_does_not_hold_has_no_key_and_says_why(self, tmp_path: Path):
+        sample = _write_tree(tmp_path)
+        report = json.loads((sample / step_reports.BGC_MINING_REPORT).read_text(encoding="utf-8"))
+        report["bgcs"][0]["genes"].append({"locus_tag": "TST_9999", "start": 1, "end": 30, "strand": 1})
+        (sample / step_reports.BGC_MINING_REPORT).write_text(json.dumps(report), encoding="utf-8")
+        gene = load_scope(sample / step_reports.BGC_MINING_REPORT).genes["TST_9999"]
+        assert gene.seq_key is None and "no CDS with locus tag TST_9999" in gene.no_key_reason
+
+    def test_a_missing_report_or_genbank_is_an_input_error(self, tmp_path: Path):
+        with pytest.raises(ReportInputError, match="No BGC Mining report"):
+            load_scope(tmp_path / "nowhere" / step_reports.BGC_MINING_REPORT)
+        sample = _write_tree(tmp_path)
+        (sample / step_reports.BGC_MINING_GENBANK).unlink()
+        with pytest.raises(ReportInputError, match="fungi_bgc_consolidated.gbk is missing"):
+            load_scope(sample / step_reports.BGC_MINING_REPORT)
+        (sample / step_reports.BGC_MINING_GENBANK).write_text("not a genbank\n", encoding="utf-8")
+        with pytest.raises(ReportInputError, match="holds no GenBank record"):
+            load_scope(sample / step_reports.BGC_MINING_REPORT)
+        (sample / step_reports.BGC_MINING_REPORT).write_text('{"bgcs": 3}', encoding="utf-8")
+        with pytest.raises(ReportInputError, match="is not a BGC Mining report"):
+            load_scope(sample / step_reports.BGC_MINING_REPORT)
+
+    def test_a_sample_with_no_bgc_needs_no_genbank(self, tmp_path: Path):
+        sample = tmp_path / SAMPLE
+        (sample / "consolidated").mkdir(parents=True)
+        (sample / step_reports.BGC_MINING_REPORT).write_text(
+            json.dumps({"sample_id": SAMPLE, "created_at": "2026-10-19T00:00:00Z", "bgcs": []}), encoding="utf-8"
+        )
+        scope = load_scope(sample / step_reports.BGC_MINING_REPORT)
+        assert scope.genbank is None and not scope.genes and not scope.proteins
+
+
+# --------------------------------------------------------------------------- no annotator (§8, card step 4)
+
+
+class TestNoAnnotator:
+    def test_nothing_is_built_and_the_defaults_are_empty(self):
+        assert ANNOTATORS == {} and default_annotator_names() == []
+        assert resolve_annotators(None) == [] and resolve_annotators([]) == []
+        assert annotator_tools(None) == [] and required_tools_for_step(BGC_ANNOTATE) == []
+        assert required_tools_for_step(BGC_ANNOTATE, annotators=[]) == []
+
+    @pytest.mark.parametrize(
+        ("name", "says"),
+        [
+            ("eggnog_mapper", "not built yet (card T271)"),
+            ("annotation_reconcile", "is reconciliation"),
+            ("blastp", "unknown annotator 'blastp'"),
+        ],
+    )
+    def test_a_name_that_is_not_a_built_annotator_is_refused_saying_why(self, name: str, says: str):
+        with pytest.raises(ValueError, match=re.escape(says)):
+            resolve_annotators([name])
+        with pytest.raises(ValueError, match=re.escape(says)):
+            required_tools_for_step(BGC_ANNOTATE, annotators=[name])
+
+    def test_the_report_says_no_annotator_ran_and_holds_no_placeholder(self, sample: Path):
+        report = _run(sample, [])
+        assert report.status == "no_annotator_run" and report.tool_runs == []
+        assert report.genes == [] and report.bgcs == [] and report.reconciliation_version is None
+        assert report.bgc_annotate_warnings == []
+        assert report.metadata["annotators"] == [] and report.metadata["scope"]["distinct_sequence_keys"] == 3
+        assert report.metadata["consolidated_report"] == step_reports.BGC_MINING_REPORT.as_posix()
+        assert _report(sample) == report  # the file on disk is the report, valid against the T263 model
+        assert not (sample / step_reports.BGC_ANNOTATE_EVIDENCE_DIR).exists()
+
+    def test_the_report_merges_into_the_dataset_and_rewrites_nothing(self, sample: Path):
+        _run(sample, [])
+        consolidated = sample / step_reports.BGC_MINING_REPORT
+        before = consolidated.read_bytes()
+        enrichment = pipeline_runner.load_merged_dataset(consolidated)
+        assert enrichment.failures == [] and enrichment.warnings == []
+        assert all("annotation" not in bgc for bgc in enrichment.data["bgcs"])  # no summary: nothing to attach
+        assert consolidated.read_bytes() == before
+
+
+# --------------------------------------------------------------------------- a stand-in tool (card steps 1-2)
+
+#: The stand-in "tool": a Python program that reads a FASTA and writes one hit per protein that holds a W, counting
+#: its own runs in a file, as a real search tool would be counted by its invocations.
+STANDIN_TOOL = r"""
+import sys
+fasta, out, counter = sys.argv[1:4]
+open(counter, "a").write("run\n")
+name = None
+with open(out, "w") as hits:
+    for line in open(fasta):
+        line = line.strip()
+        if line.startswith(">"):
+            name = line[1:]
+        elif "W" in line:
+            hits.write(f"{name}\tREF_{line.count('W')}\t{line.index('W') + 1}\t{len(line)}\n")
+"""
+
+
+class StandInSearch(Annotator):
+    """A stand-in sequence annotator: ``reference_homology`` (one of the vocabulary's ids, used in tests only), whose
+    "tool" is :data:`STANDIN_TOOL` run with ``reporting.run_process``."""
+
+    name = "reference_homology"
+    tool = "standin"
+    required_tools = ("standin_tool",)
+    chunk_size = 1
+    counter: Path
+    version = "1.0"
+    fail_on: str | None = None
+
+    def describe(self, context: AnnotatorContext) -> AnnotatorDescription:
+        return AnnotatorDescription(tool_version=self.version, version_source="live", parameters={"min_w": 1})
+
+    def annotate(self, proteins, workdir: Path, context: AnnotatorContext):
+        if self.fail_on and any(p.seq_key == self.fail_on for p in proteins):
+            (workdir / "partial.txt").write_text("half written", encoding="utf-8")
+            raise RuntimeError("the stand-in tool crashed")
+        fasta = workdir / "query.faa"
+        fasta.write_text(proteins_fasta(proteins), encoding="utf-8")
+        hits = workdir / "hits.tsv"
+        run_process([sys.executable, "-c", STANDIN_TOOL, fasta, hits, self.counter], limit=context.limit, check=True)
+        rows: dict[str, list[dict[str, Any]]] = {}
+        for line in hits.read_text(encoding="utf-8").splitlines():
+            key, ref, start, end = line.split("\t")
+            rows.setdefault(key, []).append(
+                {
+                    "tool": self.tool,
+                    "tool_version": self.version,
+                    "method": upstream_method(self.tool, self.version),
+                    "feature_type": "ref_hit",
+                    "feature_id": ref,
+                    "q_start": int(start),
+                    "q_end": int(end),
+                    "evidence_class": "sequence_similarity",
+                    "level_hint": "E4",
+                }
+            )
+        return rows
+
+
+class StandInContext(Annotator):
+    """A stand-in BGC-row annotator (``context_ingest``'s id, in tests only) that runs no tool."""
+
+    name = "context_ingest"
+    tool = "standin"
+    bgc_rows = True
+    calls: list[str]
+
+    def describe(self, context):
+        return AnnotatorDescription(tool_version="1.0", version_source="pinned")
+
+    def annotate(self, proteins, workdir, context):
+        self.calls.append("genes")
+        return {}
+
+    def annotate_bgcs(self, bgcs: list[BgcInput], workdir, context):
+        self.calls.append("bgcs")
+        return {
+            bgc.bgc_id: [
+                {
+                    "tool": self.tool,
+                    "tool_version": "1.0",
+                    "method": upstream_method(self.tool, "1.0"),
+                    "feature_type": "gcf_membership",
+                    "feature_id": f"FAM_{bgc.bgc_id[-1]}",
+                    "evidence_class": "imported_tool_output",
+                    "level_hint": "E4",
+                }
+            ]
+            for bgc in bgcs
+        }
+
+
+def _search(registry: dict, tmp_path: Path, **attributes: Any) -> StandInSearch:
+    cls = type("Search", (StandInSearch,), {"counter": tmp_path / "runs.txt", **attributes})
+    registry[cls.name] = cls
+    return cls()
+
+
+def _runs(tmp_path: Path) -> int:
+    counter = tmp_path / "runs.txt"
+    return len(counter.read_text(encoding="utf-8").splitlines()) if counter.exists() else 0
+
+
+class TestTheRunner:
+    def test_a_tool_runs_once_per_key_and_its_rows_reach_every_locus_tag(self, sample: Path, tmp_path: Path, registry):
+        search = _search(registry, tmp_path)
+        report = _run(sample, [search])
+        assert _runs(tmp_path) == 3  # three distinct keys in chunks of one: TST_0001 and TST_0003 share one run
+        assert report.status == "annotated"
+        (run,) = report.tool_runs
+        assert (run.annotator, run.status, run.tool_version, run.version_source) == ("reference_homology", "done", "1.0", "live")
+        assert (run.keys_searched, run.keys_with_rows) == (3, 2)  # MAW and MWWH hit; MKLP was searched, no hit
+        table = (sample / step_reports.bgc_annotate_evidence_table("reference_homology")).read_text(encoding="utf-8")
+        lines = table.splitlines()
+        assert lines[0].split("\t") == list(GENE_EVIDENCE_COLUMNS)
+        tags = [line.split("\t")[0] for line in lines[1:]]
+        assert tags == ["TST_0002", "TST_0005"]  # locus_tag first, sorted; no row for a protein with no hit (§3.3)
+        assert report.metadata["cache"]["reference_homology"]["chunks_run"] == 3
+        # the no-hit protein is recorded as searched in the cache, with no row
+        chunks = sorted((sample / "bgc_annotate" / "cache" / "reference_homology" / "chunks").glob("*.json"))
+        stored = [json.loads(path.read_text(encoding="utf-8")) for path in chunks]
+        assert {key: rows for chunk in stored for key, rows in chunk["rows"].items()}[sequence_key("MKLP")] == []
+        manifest = json.loads((sample / "bgc_annotate/cache/reference_homology/manifest.json").read_text(encoding="utf-8"))
+        assert manifest["tool_version"] == "1.0" and manifest["parameters"] == {"min_w": 1} and len(manifest["chunks"]) == 3
+        # the tool's own files are kept per chunk (§2.1)
+        assert len(list((sample / step_reports.BGC_ANNOTATE_RAW_DIR / "reference_homology").glob("*/hits.tsv"))) == 3
+
+    def test_a_protein_two_tags_carry_is_reported_at_both(self, tmp_path: Path, registry):
+        shared = {"TST_0001": ("XP_1.1", "MWWP"), "TST_0003": ("XP_3.1", "mwwp*")}  # one protein, as two tags carry it
+        genes = [
+            (tag, shared[tag][0], "ATGTGGTGGCCC" + "TAA", shared[tag][1], False) if tag in shared else (tag, *rest)
+            for tag, *rest in GENES
+        ]
+        sample = _write_tree(tmp_path / "shared", genes=genes)
+        search = _search(registry, tmp_path)
+        report = _run(sample, [search])
+        rows = (sample / step_reports.bgc_annotate_evidence_table("reference_homology")).read_text(encoding="utf-8").splitlines()[1:]
+        by_tag = {line.split("\t")[0]: line.split("\t") for line in rows}
+        assert {"TST_0001", "TST_0003"} <= set(by_tag)
+        column = {name: index for index, name in enumerate(GENE_EVIDENCE_COLUMNS)}
+        first, third = by_tag["TST_0001"], by_tag["TST_0003"]
+        assert first[column["evidence_id"]] == third[column["evidence_id"]]  # one fact, computed once
+        assert first[column["bgc_ids"]] == BGC_1 and third[column["bgc_ids"]] == f"{BGC_1};{BGC_2}"
+        assert first[column["protein_id"]] == "XP_1.1" and third[column["protein_id"]] == "XP_3.1"
+        assert report.tool_runs[0].keys_searched == 3
+
+    def test_a_rerun_with_nothing_changed_runs_no_tool_and_writes_the_same_bytes(self, sample: Path, tmp_path: Path, registry):
+        search = _search(registry, tmp_path)
+        _run(sample, [search])
+        table = sample / step_reports.bgc_annotate_evidence_table("reference_homology")
+        before = table.read_bytes()
+        report = _run(sample, [search])
+        assert _runs(tmp_path) == 3  # no new run
+        assert table.read_bytes() == before
+        assert report.metadata["cache"]["reference_homology"]["chunks_run"] == 0
+        assert report.metadata["cache"]["reference_homology"]["proteins_from_cache"] == 3
+
+    def test_a_new_version_or_parameter_runs_every_protein_again(self, sample: Path, tmp_path: Path, registry):
+        _run(sample, [_search(registry, tmp_path)])
+        _run(sample, [_search(registry, tmp_path, version="1.1")])
+        assert _runs(tmp_path) == 6
+        chunks = list((sample / "bgc_annotate/cache/reference_homology/chunks").glob("*.json"))
+        assert len(chunks) == 3  # the chunks of the old cache key are gone, and their raw files with them
+        assert len(list((sample / step_reports.BGC_ANNOTATE_RAW_DIR / "reference_homology").iterdir())) == 3
+
+    def test_a_new_protein_in_the_scope_is_the_only_one_searched(self, tmp_path: Path, registry):
+        search = _search(registry, tmp_path)
+        sample = _write_tree(tmp_path, bgcs={BGC_1: ["TST_0001", "TST_0002"]})
+        _run(sample, [search])
+        assert _runs(tmp_path) == 2
+        _write_tree(tmp_path, bgcs={BGC_1: ["TST_0001", "TST_0002"], BGC_2: ["TST_0005"]})
+        _run(sample, [search])
+        assert _runs(tmp_path) == 3
+
+    def test_a_failed_chunk_leaves_nothing_and_the_rerun_retries_only_it(self, sample: Path, tmp_path: Path, registry):
+        failing = _search(registry, tmp_path, fail_on=sequence_key("MWWH"))
+        report = _run(sample, [failing], cpus=1)
+        (run,) = report.tool_runs
+        assert run.status == "failed" and "the stand-in tool crashed" in run.reason
+        assert run.keys_searched is None
+        assert report.status == "no_annotator_run"  # no annotator that writes evidence is done
+        assert [w.annotator for w in report.bgc_annotate_warnings] == ["reference_homology"]
+        assert not (sample / step_reports.bgc_annotate_evidence_table("reference_homology")).exists()
+        raw = sample / step_reports.BGC_ANNOTATE_RAW_DIR / "reference_homology"
+        assert not list(raw.glob("*/partial.txt")) and not list(raw.glob(".tmp-*"))  # no partial output
+        assert _runs(tmp_path) == 2  # the two other chunks ran and are cached
+        fixed = _search(registry, tmp_path)
+        report = _run(sample, [fixed])
+        assert report.tool_runs[0].status == "done" and _runs(tmp_path) == 3  # only the failed chunk ran again
+        cache = report.metadata["cache"]["reference_homology"]
+        assert (cache["chunks_run"], cache["chunks_reused"], cache["proteins_searched_now"]) == (1, 2, 1)
+
+    def test_a_table_of_an_annotator_that_did_not_run_is_removed(self, sample: Path, tmp_path: Path, registry):
+        search = _search(registry, tmp_path)
+        _run(sample, [search])
+        report = _run(sample, [])
+        assert not (sample / step_reports.bgc_annotate_evidence_table("reference_homology")).exists()
+        # a built annotator left out is "not requested", never silently absent (§3.4)
+        (run,) = report.tool_runs
+        assert run.status == "not_requested" and "tools.bgc_annotate" in run.reason
+        assert report.status == "no_annotator_run"
+        # its cache stays for a later run that lists it again
+        _run(sample, [search])
+        assert _runs(tmp_path) == 3
+
+    def test_chunks_of_a_one_cpu_tool_run_side_by_side(self, sample: Path, tmp_path: Path, registry):
+        state = {"now": 0, "most": 0}
+        lock = threading.Lock()
+
+        class OneCpu(StandInSearch):
+            counter = tmp_path / "runs.txt"
+            cpus_per_chunk = 1
+
+            def annotate(self, proteins, workdir, context):
+                assert context.cpus == 1
+                with lock:
+                    state["now"] += 1
+                    state["most"] = max(state["most"], state["now"])
+                time.sleep(0.3)
+                with lock:
+                    state["now"] -= 1
+                return {}
+
+        registry[OneCpu.name] = OneCpu
+        _run(sample, [OneCpu()], cpus=3)
+        assert state["most"] >= 2
+
+    def test_a_chunk_of_a_tool_with_its_own_threads_gets_every_cpu(self, sample: Path, tmp_path: Path, registry):
+        seen: list[int] = []
+
+        class AllCpus(StandInSearch):
+            counter = tmp_path / "runs.txt"
+
+            def annotate(self, proteins, workdir, context):
+                seen.append(context.cpus)
+                return {}
+
+        registry[AllCpus.name] = AllCpus
+        _run(sample, [AllCpus()], cpus=4)
+        assert seen == [4, 4, 4]
+
+    def test_bgc_rows_are_written_and_cached(self, sample: Path, registry):
+        cls = type("Context", (StandInContext,), {"calls": []})
+        registry[cls.name] = cls
+        report = _run(sample, [cls()])
+        table = (sample / step_reports.bgc_annotate_evidence_table("context_ingest", bgc=True)).read_text(encoding="utf-8")
+        assert [line.split("\t")[0] for line in table.splitlines()[1:]] == [BGC_1, BGC_2]  # bgc_id first (§3.2)
+        assert report.status == "annotated" and cls.calls.count("bgcs") == 1
+        _run(sample, [cls()])
+        assert cls.calls.count("bgcs") == 1  # the BGC rows come from the cache
+
+    @pytest.mark.parametrize(
+        ("row", "says"),
+        [
+            ({"locus_tag": "TST_0001"}, "which the runner sets"),
+            ({"feature_type": "orthology_og", "evidence_class": "orthology_transfer"}, "belongs to eggnog_mapper"),
+            ({"feature_label": "a\tlabel"}, "a tab or a line break"),
+        ],
+    )
+    def test_a_row_that_breaks_the_contract_fails_its_chunk(self, sample: Path, tmp_path: Path, registry, row, says):
+        class Broken(StandInSearch):
+            counter = tmp_path / "runs.txt"
+
+            def annotate(self, proteins, workdir, context):
+                good = {
+                    "tool": "standin",
+                    "tool_version": "1.0",
+                    "method": upstream_method("standin", "1.0"),
+                    "feature_type": "ref_hit",
+                    "feature_id": "REF",
+                    "evidence_class": "sequence_similarity",
+                    "level_hint": "E4",
+                }
+                return {proteins[0].seq_key: [{**good, **row}]}
+
+        registry[Broken.name] = Broken
+        report = _run(sample, [Broken()])
+        assert report.tool_runs[0].status == "failed" and says in report.tool_runs[0].reason
+        assert not list((sample / "bgc_annotate/cache/reference_homology/chunks").glob("*.json"))
+
+    def test_the_pre_flight_lists_the_tools_of_the_annotators_named(self, tmp_path: Path, registry):
+        _search(registry, tmp_path)
+        assert required_tools_for_step(BGC_ANNOTATE, annotators=["reference_homology"]) == ["standin_tool"]
+        assert required_tools_for_step(BGC_ANNOTATE, annotators=[]) == []
+        # the vocabulary marks reference_homology as a default annotator (decision 38): once built, it runs by default
+        assert default_annotator_names() == ["reference_homology"]
+        assert required_tools_for_step(BGC_ANNOTATE) == ["standin_tool"]
+
+
+# --------------------------------------------------------------------------- the command
+
+
+class TestTheCommand:
+    def test_the_step_command_exists_with_its_options(self):
+        parser = build_parser()
+        args = parser.parse_args(["bgc-annotate", "results/S"])
+        assert args.timeout_min == TOOL_TIMEOUTS_MIN[BGC_ANNOTATE] and args.cpus >= 1 and args.annotators is None
+
+    def test_it_writes_the_report_beside_the_consolidated_one(self, sample: Path, tmp_path: Path, capsys):
+        assert main(["bgc-annotate", str(sample), "--log-dir", str(tmp_path / "logs")]) == 0
+        out = capsys.readouterr().out
+        assert "Step 2/5 — BGC Annotate" in out and "No annotator runs: none is built yet" in out
+        assert _report(sample).status == "no_annotator_run"
+        assert {p.parent.name for p in (tmp_path / "logs").rglob("tool_*.log")} == {BGC_ANNOTATE}
+
+    def test_a_named_annotator_that_is_not_built_is_a_usage_error(self, sample: Path, tmp_path: Path, capsys):
+        with pytest.raises(SystemExit) as stop:
+            main(["bgc-annotate", str(sample), "--annotators", "eggnog_mapper", "--log-dir", str(tmp_path / "logs")])
+        assert stop.value.code == 2 and "not built yet (card T271)" in capsys.readouterr().err
+        assert not (tmp_path / "logs").exists() and not (sample / step_reports.BGC_ANNOTATE_REPORT).exists()
+
+    def test_a_missing_genbank_is_a_usage_error_before_any_work(self, sample: Path, tmp_path: Path, capsys):
+        (sample / step_reports.BGC_MINING_GENBANK).unlink()
+        with pytest.raises(SystemExit) as stop:
+            main(["bgc-annotate", str(sample), "--log-dir", str(tmp_path / "logs")])
+        assert stop.value.code == 2 and "fungi_bgc_consolidated.gbk is missing" in capsys.readouterr().err
+        assert not (tmp_path / "logs").exists()
+
+    def test_a_failed_annotator_exits_1_after_writing_the_report(self, sample: Path, tmp_path: Path, registry, monkeypatch):
+        _search(registry, tmp_path, fail_on=sequence_key("MAW"))
+        monkeypatch.setattr("funsuite_bgc_np.cli.ensure_tool_ready", lambda *a, **k: None)
+        code = main(["bgc-annotate", str(sample), "--annotators", "reference_homology", "--log-dir", str(tmp_path / "logs")])
+        assert code == 1 and _report(sample).tool_runs[0].status == "failed"
+
+    def test_the_pre_flight_runs_before_any_work(self, sample: Path, tmp_path: Path, registry, monkeypatch):
+        _search(registry, tmp_path)
+        asked: list[str] = []
+        monkeypatch.setattr("funsuite_bgc_np.cli.ensure_tool_ready", lambda tool, **k: asked.append(tool))
+        assert main(["bgc-annotate", str(sample), "--annotators", "reference_homology", "--log-dir", str(tmp_path / "l")]) == 0
+        assert asked == ["standin_tool"]
+
+
+# --------------------------------------------------------------------------- Snakemake: strategy, rule, gate
+
+
+COMMON_SMK = REPO_ROOT / "workflow" / "rules" / "common.smk"
+SNAKEFILE = REPO_ROOT / "workflow" / "Snakefile"
+RULE = REPO_ROOT / "workflow" / "rules" / "bgc_annotate.smk"
+
+
+class _WorkflowError(Exception):
+    pass
+
+
+def _parse_common(config: dict) -> dict:
+    text = COMMON_SMK.read_text(encoding="utf-8")
+    namespace = {"config": config, "WorkflowError": _WorkflowError}
+    exec(compile(text[text.index("BGC_MINING_MINING_TOOLS = [") :], str(COMMON_SMK), "exec"), namespace)
+    return namespace
+
+
+def _tuple_of(source: str, name: str) -> tuple:
+    for node in ast.parse(source).body:
+        if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", None) == name:
+            return tuple(ast.literal_eval(node.value))
+    raise AssertionError(name)
+
+
+class TestTheWorkflow:
+    def test_the_strategy_is_registered_and_common_smk_lists_the_same_names(self):
+        assert StrategyFactory.list_annotate_strategies() == ["ensemble"]
+        assert isinstance(StrategyFactory.get_annotate_strategy("ensemble"), EnsembleAnnotationStrategy)
+        common = _parse_common({})
+        assert list(common["BGC_ANNOTATE_STRATEGIES"]) == StrategyFactory.list_annotate_strategies()
+        assert common["BGC_ANNOTATE_ANNOTATORS"] == tuple(ANNOTATORS)
+        with pytest.raises(ValueError, match="bgc_annotate.strategy"):
+            StrategyFactory.get_annotate_strategy("consensus")
+
+    def test_the_snakefile_default_list_is_the_package_default(self):
+        text = SNAKEFILE.read_text(encoding="utf-8")
+        namespace: dict[str, Any] = {"config": {}}
+        exec(compile(text[text.index("ENABLED_TOOLS = ") : text.index("# Build pipeline target list")], "Snakefile", "exec"), namespace)
+        assert namespace["BGC_ANNOTATE_TOOLS"] == default_annotator_names()
+
+    def test_the_strategy_passes_exactly_the_listed_annotators(self, tmp_path: Path, monkeypatch):
+        seen: dict[str, Any] = {}
+
+        def record(cmd, **kwargs):
+            seen["cmd"], seen["kwargs"] = cmd, kwargs
+
+        monkeypatch.setattr("strategies.annotation_strategies.run_step_command", record)
+        out = tmp_path / "s" / "bgc_annotate" / "bgc_annotate.json"
+        EnsembleAnnotationStrategy().annotate(tmp_path / "c.json", out, [], config={"timeout_min": 5}, threads=3)
+        assert seen["cmd"] == ["funsuite", "bgc-annotate", str(tmp_path / "c.json"), "--output", str(out), "--annotators="]
+        assert seen["kwargs"]["timeout_key"] == "bgc_annotate" and seen["kwargs"]["threads"] == 3
+        # the command reads "--annotators=" as an empty list, never as its default list
+        args = build_parser().parse_args(["bgc-annotate", "x", "--annotators="])
+        assert args.annotators == ""
+
+    def test_the_rule_reads_the_consolidated_report_and_declares_the_report(self):
+        text = RULE.read_text(encoding="utf-8")
+        assert 'consolidated_json="results/{sample}/consolidated/fungi_bgc_consolidated.json"' in text
+        assert f'report_json="results/{{sample}}/{step_reports.BGC_ANNOTATE_REPORT.as_posix()}"' in text
+        assert 'rule_cpus("bgc_annotate")' in text and "../scripts/run_bgc_annotate.py" in text
+        assert "chemical_structure" not in text.split("rule bgc_annotate:")[1]  # no edge to Chemical Structure
+        snakefile = SNAKEFILE.read_text(encoding="utf-8")
+        assert 'include: "rules/bgc_annotate.smk"' in snakefile
+        assert 'expand("results/{sample}/bgc_annotate/bgc_annotate.json", sample=GENOMES)' in snakefile
+        assert '"bgc_annotate": bgc_annotate_gate,' in snakefile
+
+    def test_the_rule_script_is_dual_mode_and_passes_the_time_limit(self):
+        text = (SCRIPTS_DIR / "run_bgc_annotate.py").read_text(encoding="utf-8")
+        assert 'if "snakemake" in globals():' in text and "def main_cli()" in text
+        assert 'rule_timeout_min(smk, "bgc_annotate")' in text
+        assert "from __future__" not in text
+
+    @pytest.mark.parametrize(
+        ("config", "says"),
+        [
+            ({"tools": {"bgc_annotate": ["eggnog_mapper"]}}, "Unknown BGC Annotate annotator(s) in tools.bgc_annotate: eggnog_mapper"),
+            ({"tools": {"bgc_annotate": "antismash_harvest"}}, "must be a list of annotators"),
+            ({"bgc_annotate": {"strategy": "consensus"}}, "config key 'bgc_annotate.strategy'"),
+            ({"bgc_annotate": {"engine": "ensemble"}}, "Unknown key(s) in the 'bgc_annotate' config section: engine"),
+            ({"timeouts": {"bgc_annotat": 10}}, "Unknown key(s) in the 'timeouts' config section: bgc_annotat"),
+        ],
+    )
+    def test_a_wrong_bgc_annotate_setting_stops_the_parse(self, config: dict, says: str):
+        with pytest.raises(_WorkflowError) as error:
+            _parse_common(config)
+        assert says in str(error.value)
+
+    def test_the_shipped_settings_parse(self):
+        import yaml
+
+        for path in (REPO_ROOT / "config" / "config.yaml", REPO_ROOT / ".tests" / "integration" / "config" / "config.yaml"):
+            config = yaml.safe_load(path.read_text(encoding="utf-8"))
+            _parse_common(config)
+            assert config["tools"]["bgc_annotate"] == [] and config["bgc_annotate"]["strategy"] == "ensemble"
+        assert yaml.safe_load((REPO_ROOT / "config" / "config.yaml").read_text())["timeouts"]["bgc_annotate"] == TOOL_TIMEOUTS_MIN[BGC_ANNOTATE]
+        assert "bgc_annotate" in _tuple_of(COMMON_SMK.read_text(encoding="utf-8"), "TIMEOUT_CONFIG_KEYS")

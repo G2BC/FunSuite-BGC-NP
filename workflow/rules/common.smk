@@ -359,8 +359,7 @@ def _active_bgc_mining_tools():
 # the known keys (the `timeouts:` section has its own check, `_check_timeouts` below). There is
 # no alias: a key is renamed in the config, never translated here.
 #: Top-level keys of the config: the sections the workflow (Snakefile, rules, rule scripts and the
-#: onstart gate) reads. `bgc_annotate` is reserved for the BGC Annotate step (T265): nothing reads
-#: it yet. tests/test_config_step_keys.py keeps this equal to what the workflow reads.
+#: onstart gate) reads. tests/test_config_step_keys.py keeps this equal to what the workflow reads.
 CONFIG_TOP_LEVEL_KEYS = (
     "samples",
     "dirs",
@@ -388,7 +387,7 @@ CONFIG_TOP_LEVEL_KEYS = (
     "deeppk",
 )
 #: Keys of the `tools:` section: one tool list per step, named by the step's function.
-#: `bgc_annotate` stays an empty list until the BGC Annotate step exists (T265).
+#: `bgc_annotate` lists BGC Annotate's annotators (T265; empty until one is built, T267-T279).
 TOOLS_CONFIG_KEYS = (
     "bgc_mining",
     "bgc_annotate",
@@ -651,6 +650,69 @@ def _check_consolidation_strategy():
 
 _check_consolidation_strategy()
 
+#: Values of `bgc_annotate.strategy` (T265): the BGC Annotate strategies registered in
+#: workflow/scripts/factory.py (`StrategyFactory.list_annotate_strategies()`), which
+#: tests/test_workflow_patterns.py keeps equal to this tuple.
+BGC_ANNOTATE_STRATEGIES = ("ensemble",)
+#: The annotators `tools.bgc_annotate` may list: the ones that are built
+#: (`funsuite_bgc_np.bgc_annotate.ANNOTATORS`, which tests/test_workflow_patterns.py keeps equal to
+#: this tuple). None yet: cards T267-T279 build them.
+BGC_ANNOTATE_ANNOTATORS = ()
+#: Keys of the `bgc_annotate:` section: exactly what the bgc_annotate rule reads.
+BGC_ANNOTATE_CONFIG_KEYS = ("strategy", "threads", "mem_mb", "time_min")
+
+
+def _check_bgc_annotate():
+    """BGC Annotate (T265): `tools.bgc_annotate` is a list of built annotators, `bgc_annotate.strategy` a
+    registered strategy and the `bgc_annotate:` section holds only the keys the rule reads. Anything else
+    stops the workflow when it is parsed, naming the key, instead of a job that runs other annotators than
+    the ones asked for or fails after BGC Mining."""
+    annotators = (config.get("tools") or {}).get("bgc_annotate", [])
+    if not isinstance(annotators, list):
+        raise WorkflowError(
+            f"'tools.bgc_annotate' must be a list of annotators (empty: none runs); got {annotators!r} "
+            "(config/README.md)."
+        )
+    unknown = [str(name) for name in annotators if name not in BGC_ANNOTATE_ANNOTATORS]
+    if unknown:
+        known = (
+            ", ".join(BGC_ANNOTATE_ANNOTATORS)
+            or "none is built yet (cards T267-T279 build them)"
+        )
+        raise WorkflowError(
+            f"Unknown BGC Annotate annotator(s) in tools.bgc_annotate: {', '.join(unknown)}. "
+            f"Built annotators: {known} (config/README.md)."
+        )
+    if len(set(annotators)) != len(annotators):
+        raise WorkflowError(
+            f"'tools.bgc_annotate' names an annotator twice: {', '.join(map(str, annotators))}."
+        )
+    section = config.get("bgc_annotate") or {}
+    if not isinstance(section, dict):
+        raise WorkflowError(
+            f"'bgc_annotate' must be a mapping of {', '.join(BGC_ANNOTATE_CONFIG_KEYS)}; got {section!r} "
+            "(config/README.md)."
+        )
+    unknown = sorted(str(key) for key in set(section) - set(BGC_ANNOTATE_CONFIG_KEYS))
+    if unknown:
+        raise WorkflowError(
+            f"Unknown key(s) in the 'bgc_annotate' config section: {', '.join(unknown)}. "
+            f"The bgc_annotate rule reads only {', '.join(BGC_ANNOTATE_CONFIG_KEYS)} (config/README.md); "
+            "remove the other keys."
+        )
+    strategy = section.get("strategy", "ensemble")
+    if (
+        not isinstance(strategy, str)
+        or strategy.lower().strip() not in BGC_ANNOTATE_STRATEGIES
+    ):
+        raise WorkflowError(
+            f"Unknown BGC Annotate strategy {strategy!r} (config key 'bgc_annotate.strategy'). "
+            f"Valid choices: [{', '.join(BGC_ANNOTATE_STRATEGIES)}] (config/README.md)."
+        )
+
+
+_check_bgc_annotate()
+
 #: Keys of the `timeouts:` section (T88): the tools and steps whose rule script applies one.
 #: tests/test_workflow_patterns.py keeps them equal to funsuite_bgc_np.defaults.TOOL_TIMEOUTS_MIN.
 TIMEOUT_CONFIG_KEYS = (
@@ -665,6 +727,7 @@ TIMEOUT_CONFIG_KEYS = (
     "mibig_blast",
     "bigscape",
     "consolidation",
+    "bgc_annotate",
     "chemical_structure",
     "chemical_classification",
     "bioactivity_properties",

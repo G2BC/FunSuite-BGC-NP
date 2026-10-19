@@ -1,6 +1,6 @@
 # T265 · BGC Annotate: the Step 2 skeleton — strategy, command, rule, runner, pre-flight
 
-**Status:** todo
+**Status:** done (t265-bgc-annotate-the-step-2-skeleton, this commit; unit tier 4137 passed / 0 failed, ruff 0, snakefmt clean, `snakemake -n` with the integration config plans `bgc_annotate` after `bgc_consolidation` with no edge to `chemical_structure`, web 990 pass / 0 fail and build OK; a real `funsuite bgc-annotate` and a real Snakemake `bgc_annotate` job on a scratch copy of the demo's NC_007199.1 tree wrote a valid `no_annotator_run` report that merges into the dataset; the cache was exercised live with a stand-in tool on the 165 real proteins. Unverified: no real annotator exists, `--use-conda` activation of the named root env from a worktree, the web runner (T266))
 
 **Feature:** BGC Annotate (Step 2)
 
@@ -58,7 +58,59 @@ Commit: `feat(annotation): add the Step 2 functional annotation strategy, comman
 
 ## Outcome
 
-(empty until the card is run)
+Done on `t265-bgc-annotate-the-step-2-skeleton` (off `t263-bgc-annotate-the-data-contract` 8023dd9). All four steps of the card, on
+the CLI and Snakemake paths; the web runner and the Progress stage stay T266's.
+
+**What was built.**
+- `src/funsuite_bgc_np/bgc_annotate/` (new package). `annotator.py`: the `Annotator` interface every annotator card implements
+  (`name` = its vocabulary id, `tool`, `required_tools` for the pre-flight, `chunk_size`, `cpus_per_chunk`, `bgc_rows`; `describe()` →
+  `AnnotatorDescription` = tool version + source, databases, parameters, command, inputs; `annotate(proteins, workdir, context)` →
+  rows by sequence key, `annotate_bgcs(...)` → rows by BGC), the registry `ANNOTATORS` (empty), `register_annotator`,
+  `default_annotator_names()` (the vocabulary's `default: true` annotators that are built: `[]`), `resolve_annotators()` (an unbuilt
+  spec annotator is refused naming its card, reconciliation and unknown names too), `annotator_tools()`, `proteins_fasta()`.
+  `runner.py`: `load_scope()` (the genes of every `ConsolidatedBGC.genes`, no flank, each with its sorted `bgc_ids`; translations from
+  `consolidated/fungi_bgc_consolidated.gbk`, matched by locus tag + scaffold + coordinates, the input's `/translation` else
+  `genome_io.derive_cds_translation`, `/pseudo` with its recorded reason; `sequence_key()` per gene, a gene with none keeps its reason;
+  one `ProteinInput` per distinct key with every locus tag carrying it) and `run_bgc_annotate()`: per annotator a cache key = sha256 of
+  annotator + tool + tool version + databases + parameters; the proteins no valid chunk holds are split into chunks and run one after
+  the other with every CPU, or `cpus // cpus_per_chunk` side by side; each chunk's rows are validated as `AnnotationEvidence` (identity
+  fields are the runner's, a foreign field, two rows with one evidence id or a tab/newline cell fail the chunk), the tool's files
+  renamed into `raw/<annotator>/<chunk>/` and the chunk written whole to `cache/<annotator>/chunks/<chunk>.json` (no-hit proteins stored
+  as `[]`), plus `manifest.json`; a failed chunk is removed with its files, the run is `failed`, no table is written, and the next run
+  searches only the missing proteins; stale chunks/raw dirs of another key are removed. Evidence tables `evidence/<annotator>.tsv`
+  (and `.bgc.tsv`) sorted per spec §2.6 with the evidence id as tie-break, atomic; tables of annotators that did not run are removed; a
+  built annotator not in the run is a `not_requested` tool run. The report is a `BgcAnnotateReport` (`annotated` / `no_annotator_run`,
+  no summaries, `reconciliation_version` null) with `metadata` `consolidated_report`, `annotators`, `cpus`, `scope`, `cache`, `summaries`.
+- `funsuite bgc-annotate <sample dir | consolidated json> [-o] [--annotators a,b] [--cpus] [--timeout-min] [--log-dir]`: an unbuilt
+  annotator, a missing/unreadable report or GenBank are usage errors (exit 2) before the reporter; pre-flight through
+  `required_tools_for_step("bgc_annotate", annotators=...)` (new branch, `[]` today); a failed annotator exits 1 after the report is written.
+- `defaults.TOOL_TIMEOUTS_MIN["bgc_annotate"] = 1440`; `step_reports.BGC_MINING_GENBANK`, `BGC_ANNOTATE_CACHE_DIR`.
+- Snakemake: `BgcAnnotateStrategy` (`strategies/base.py`), `EnsembleAnnotationStrategy` (`strategies/annotation_strategies.py`; always
+  passes `--annotators=<list>`), `StrategyFactory.get_annotate_strategy` / `list_annotate_strategies`, `workflow/scripts/run_bgc_annotate.py`
+  (dual mode), `workflow/rules/bgc_annotate.smk` (input the consolidated JSON, output `bgc_annotate/bgc_annotate.json` only so the cache
+  outlives a rerun, `conda: "funsuite-bgc-np"`, `threads: rule_cpus("bgc_annotate")`), `workflow/Snakefile` (include, `BGC_ANNOTATE_TOOLS`,
+  the target for every sample, the `onstart` gate key `bgc_annotate`), `common.smk` (`BGC_ANNOTATE_STRATEGIES`, `BGC_ANNOTATE_ANNOTATORS`
+  = `()`, `BGC_ANNOTATE_CONFIG_KEYS`, `_check_bgc_annotate`, `timeouts.bgc_annotate`), both shipped configs (`bgc_annotate:` section,
+  `timeouts.bgc_annotate`).
+- Decided here (no decision asked): BGC Annotate runs on every sample, whatever `tools.bgc_annotate` holds (the card: an empty list
+  writes the `no_annotator_run` report; spec §8 has no step switch). The runner's cache lives in `bgc_annotate/cache/` (added to spec
+  §2.1 and dictionary §8).
+
+**Verified.** `python -m pytest -m "not integration" -q`: 4137 passed, 0 failed (base on a `git archive` copy: 4089 passed + 3 failed
+that need a git repository, `test_docs_layout` ×2 and `test_signalp6_assets`, which pass on the worktree); `tests/test_annotation_runner.py`
+41 passed. `ruff check src workflow tests`: 0. `uvx snakefmt==2.0.3 --check workflow Snakefile`: clean. `snakemake -n --configfile
+.tests/integration/config/config.yaml`: 13 jobs, `bgc_annotate` 1; `--rulegraph` edges `bgc_consolidation -> bgc_annotate`,
+`bgc_consolidation -> chemical_structure`, none between the two. `npm --prefix web test`: 990 pass, 0 fail, 18 skipped; build OK.
+Live, on a scratch copy of `~/funsuite-demo/results-full/NC_007199.1/consolidated`: `funsuite bgc-annotate` (worktree code) → 9 BGCs, 165
+genes, 165 distinct keys, 0 without a usable translation, status `no_annotator_run`; `load_merged_dataset` merges it with no failure or
+warning and leaves the consolidated JSON byte-identical; a real Snakemake job (`--allowed-rules bgc_annotate`, no `--use-conda`, onstart
+gate included) ran `funsuite bgc-annotate ... --annotators= --cpus 2 --timeout-min 30.0` in 1.9 s; a stand-in tool (scratch script only)
+on the 165 real proteins: 5 subprocess runs (chunks of 40), 27 keys with rows, a second run 0 tool runs, 5 chunks reused.
+
+**Not verified.** No real annotator exists (T267-T279). `--use-conda` activation of the named root env from a worktree (known not to
+work from a worktree, memory). `funsuite setup --check-only` was not run: no `SetupStep` changed. The web runner and stage (T266); the
+web texts "Not run yet: this version has no runner for it" (`AboutPipelinePage.tsx`, `HomePage.tsx`) stay true for web jobs and are
+T266's to reword.
 
 ## Reporting
 

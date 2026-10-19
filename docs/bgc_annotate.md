@@ -54,6 +54,10 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
    - the step report `bgc_annotate.json` (decision 30's `<step>/<step>.json` pattern; T249's table names it if it differs):
      the per-gene and per-BGC summaries (§2.2), the tool runs (§3.4), the policy and vocabulary versions (§6.1) and the
      step's warnings (the list's name follows T249's table).
+   - `cache/<annotator>/`: the runner's cache (T265), not a consumer's input: `manifest.json` (the tool's version, the
+     databases with their release and sha256, the parameters, and the cache key made of them) and `chunks/`, the rows of
+     every protein each chunk searched (`[]` for a protein with no hit). A chunk is written whole or not at all, so a
+     re-run with nothing changed runs no tool, and a re-run after a failure searches only the proteins no chunk holds.
    - `logs/` as for every command (`reporting.resolve_log_root`).
    Exports (TSV/GFF3/GBK columns) are T280's; the web tab is T281's. Every consumer-facing table (the exports) leads with the
    sample id, `locus_tag` and `protein_id` (and `bgc_id` where relevant); the evidence tables are written per sample, so they

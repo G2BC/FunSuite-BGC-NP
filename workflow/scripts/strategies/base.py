@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 import subprocess
 from abc import ABC, abstractmethod
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -55,7 +55,7 @@ def run_step_command(
 
 
 class MiningStrategy(ABC):
-    """Strategy interface for Step 1 BGC Consolidation, selected by ``consolidation.strategy``."""
+    """Strategy interface for the consolidation of BGC Mining, selected by ``consolidation.strategy``."""
 
     name: str
 
@@ -86,8 +86,31 @@ class MiningStrategy(ABC):
         pass
 
 
+class BgcAnnotateStrategy(ABC):
+    """Strategy interface for BGC Annotate, selected by ``bgc_annotate.strategy`` (T265)."""
+
+    name: str
+
+    @abstractmethod
+    def annotate(
+        self,
+        consolidated_json: Path,
+        output_json: Path,
+        annotators: Sequence[str],
+        config: dict[str, Any] | None = None,
+        log_file: Path | None = None,
+        threads: int | None = None,
+    ) -> Path:
+        """Annotate the genes of the consolidated BGCs with ``annotators`` (the ``tools.bgc_annotate`` list; empty:
+        no annotator runs and the report says so) and return the report ``output_json`` (``bgc_annotate.json``).
+
+        ``config`` carries ``timeout_min`` (``timeouts.bgc_annotate``); ``threads`` is the rule's CPU allocation,
+        forwarded as ``--cpus`` (``None``: every available CPU)."""
+        pass
+
+
 class StructurePredictionStrategy(ABC):
-    """Strategy interface for Step 2 Chemical Structure Prediction."""
+    """Strategy interface for Chemical Structure."""
 
     name: str
 
@@ -109,7 +132,7 @@ class StructurePredictionStrategy(ABC):
 
 
 class ChemicalClassificationStrategy(ABC):
-    """Strategy interface for Step 3 Chemotaxonomy Classification."""
+    """Strategy interface for Chemical Classification."""
 
     name: str
 
@@ -131,7 +154,7 @@ class ChemicalClassificationStrategy(ABC):
 
 
 class BioactivityPredictionStrategy(ABC):
-    """Strategy interface for Step 4 Bioactivity & ADMET Prediction."""
+    """Strategy interface for Bioactivity & Properties."""
 
     name: str
 

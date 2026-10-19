@@ -101,6 +101,13 @@ consolidation:
   skip_mibig_blast: false
   skip_corefinder: false
 
+# BGC Annotate (T265) runs with no annotator until one is built (`tools.bgc_annotate: []`): its job writes a
+# report that says no annotator ran.
+bgc_annotate:
+  strategy: "ensemble"
+  mem_mb: 2000
+  time_min: 10
+
 chemical_structure:
   engine: "ensemble"
   mem_mb: 2000

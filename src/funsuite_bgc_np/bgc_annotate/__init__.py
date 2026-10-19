@@ -1,0 +1,41 @@
+"""BGC Annotate (Step 2 of five): the annotators' interface and registry, and the runner (T265).
+
+``docs/bgc_annotate.md`` is the specification. ``funsuite bgc-annotate`` (CLI) and the Snakemake rule ``bgc_annotate``
+run :func:`run_bgc_annotate` on the scope :func:`load_scope` reads from the BGC Mining report; T266 adds the web runner.
+"""
+
+from __future__ import annotations
+
+from .annotator import (
+    ANNOTATORS,
+    Annotator,
+    AnnotatorContext,
+    AnnotatorDescription,
+    BgcInput,
+    ProteinInput,
+    annotator_tools,
+    default_annotator_names,
+    proteins_fasta,
+    register_annotator,
+    resolve_annotators,
+)
+from .runner import AnnotationScope, GeneInScope, cache_key_of, load_scope, run_bgc_annotate
+
+__all__ = [
+    "ANNOTATORS",
+    "AnnotationScope",
+    "Annotator",
+    "AnnotatorContext",
+    "AnnotatorDescription",
+    "BgcInput",
+    "GeneInScope",
+    "ProteinInput",
+    "annotator_tools",
+    "cache_key_of",
+    "default_annotator_names",
+    "load_scope",
+    "proteins_fasta",
+    "register_annotator",
+    "resolve_annotators",
+    "run_bgc_annotate",
+]

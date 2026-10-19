@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from .annotation_strategies import EnsembleAnnotationStrategy
 from .base import (
+    BgcAnnotateStrategy,
     BioactivityPredictionStrategy,
     ChemicalClassificationStrategy,
     MiningStrategy,
@@ -19,10 +21,12 @@ from .structure_strategies import (
 
 __all__ = [
     "MiningStrategy",
+    "BgcAnnotateStrategy",
     "StructurePredictionStrategy",
     "ChemicalClassificationStrategy",
     "BioactivityPredictionStrategy",
     "ConsensusMiningStrategy",
+    "EnsembleAnnotationStrategy",
     "EnsembleStructureStrategy",
     "RaichuStructureStrategy",
     "MasprStructureStrategy",

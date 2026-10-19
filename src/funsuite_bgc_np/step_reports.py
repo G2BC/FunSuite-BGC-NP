@@ -45,6 +45,10 @@ BIOACTIVITY_PROPERTIES_DIR = Path("bioactivity_properties")
 #: The BGC Mining report of a sample, relative to its directory (``funsuite bgc-mining`` / ``consolidate``).
 BGC_MINING_REPORT = BGC_MINING_DIR / "fungi_bgc_consolidated.json"
 
+#: The GenBank BGC Mining writes beside its report: the input's own records, with the consolidated BGCs as features.
+#: BGC Annotate reads the translations of the BGC genes from it (``bgc_annotate.runner.load_scope``, T265).
+BGC_MINING_GENBANK = BGC_MINING_DIR / "fungi_bgc_consolidated.gbk"
+
 #: The BGC Mining report with the Chemical Structure records merged in, written beside the Chemical Structure report.
 BGC_MINING_WITH_STRUCTURES_REPORT = CHEMICAL_STRUCTURE_DIR / "fungi_bgc_consolidated_with_structures.json"
 
@@ -57,6 +61,9 @@ BGC_ANNOTATE_REPORT = BGC_ANNOTATE_DIR / "bgc_annotate.json"
 BGC_ANNOTATE_EVIDENCE_DIR = BGC_ANNOTATE_DIR / "evidence"
 #: The upstream tools' own output files, kept unchanged for provenance, one directory per annotator (spec §2.1).
 BGC_ANNOTATE_RAW_DIR = BGC_ANNOTATE_DIR / "raw"
+#: The runner's cache (T265), one directory per annotator: ``manifest.json`` (the tool's version, the databases and
+#: the parameters the cache was made with) and ``chunks/`` (the rows of every protein each chunk searched).
+BGC_ANNOTATE_CACHE_DIR = BGC_ANNOTATE_DIR / "cache"
 
 
 def bgc_annotate_evidence_table(annotator: str, *, bgc: bool = False) -> Path:

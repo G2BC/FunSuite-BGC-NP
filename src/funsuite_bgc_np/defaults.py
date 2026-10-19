@@ -79,7 +79,7 @@ FIXED_SECTIONS: frozenset[str] = frozenset({"structure_routing"})
 # (`consolidation` covers the BiG-SCAPE, DIAMOND and CoreFinder runs made inside
 # `funsuite consolidate`; `chemical_structure`/`chemical_classification`/`bioactivity_properties` the
 # BGC-MAP, BGC-MAC + CHAMOIS and ADMET-AI runs made by `funsuite chemical-structure`/`chemical-classification`/`bioactivity-properties`;
-# the keys are the steps' names, T250). Past it the program's whole process group
+# `bgc_annotate` every annotator run by `funsuite bgc-annotate`, T265; the keys are the steps' names, T250). Past it the program's whole process group
 # is killed and the run fails naming the tool, the limit and this key. The values are hang
 # guards, far above the slowest runs measured (antiSMASH, cassis.pl ~40 min per anchor
 # upstream, BGC-MAC ~1 h and Step 2 ~1 h on a 30-BGC genome).
@@ -96,6 +96,7 @@ TOOL_TIMEOUTS_MIN: dict[str, int] = {
     "mibig_blast": 1440,
     "bigscape": 1440,
     "consolidation": 2880,
+    "bgc_annotate": 1440,
     "chemical_structure": 1440,
     "chemical_classification": 1440,
     "bioactivity_properties": 1440,

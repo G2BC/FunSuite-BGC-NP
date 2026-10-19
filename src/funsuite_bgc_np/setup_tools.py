@@ -100,7 +100,7 @@ from .mining import (
     setup_antismash,
 )
 from .defaults import PROBE_TIMEOUT_S
-from .pipeline_steps import BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE
+from .pipeline_steps import BGC_ANNOTATE, BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE
 from .reporting import PipelineReporter, TimeLimit, ToolTimeoutError, run_process
 from .setup_envs import (
     RAICHU_ENV_FILE,
@@ -358,16 +358,26 @@ def required_tools_for_step(
     skip_admet_ai: bool = False,
     deeppk: bool = False,
     paras: bool = False,
+    annotators: Sequence[str] | None = None,
 ) -> list[str]:
     """Names of the tools a pipeline step will call with the given options.
 
-    ``step`` is a step id of :mod:`~funsuite_bgc_np.pipeline_steps`: ``chemical_structure``,
+    ``step`` is a step id of :mod:`~funsuite_bgc_np.pipeline_steps`: ``bgc_annotate``, ``chemical_structure``,
     ``chemical_classification`` or ``bioactivity_properties``. Shared by the CLI (``funsuite
-    chemical-structure|chemical-classification|bioactivity-properties``), the web runner and the
+    bgc-annotate|chemical-structure|chemical-classification|bioactivity-properties``), the web runner and the
     composite ``chemical_structure`` / ``chemical_classification`` health checks used by the
     Snakemake pre-flight, so every execution path gates on the same real tools. Each name must pass
     ``ensure_tool_ready``.
+
+    ``bgc_annotate`` (T265) lists the tools of the annotators the run will use (``annotators``: the
+    ``tools.bgc_annotate`` list, ``--annotators``; ``None``: the default annotators), each once: ``[]``
+    while no annotator is built, so a run with none verifies nothing. A name that is not a built
+    annotator is a ``ValueError`` saying why.
     """
+    if step == BGC_ANNOTATE:
+        from .bgc_annotate.annotator import annotator_tools
+
+        return annotator_tools(annotators)
     if step == CHEMICAL_STRUCTURE:
         # PARAS / PARASECT (T243) only when the run asks for it (`--paras`, `chemical_structure.paras.enabled: true`, the
         # launcher's box; opt-in): a fourth A-domain predictor, under any engine.
@@ -408,7 +418,7 @@ def required_tools_for_step(
         return tools
     raise ValueError(
         "required_tools_for_step: step must be one of "
-        f"{CHEMICAL_STRUCTURE!r}, {CHEMICAL_CLASSIFICATION!r} or {BIOACTIVITY_PROPERTIES!r}, got {step!r}"
+        f"{BGC_ANNOTATE!r}, {CHEMICAL_STRUCTURE!r}, {CHEMICAL_CLASSIFICATION!r} or {BIOACTIVITY_PROPERTIES!r}, got {step!r}"
     )
 
 

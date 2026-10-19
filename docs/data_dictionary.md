@@ -53,7 +53,7 @@ Every directory and report of `results/<sample>/` is named by the step that writ
 | Directory | Report | Written by |
 | :--- | :--- | :--- |
 | `consolidated/` | `fungi_bgc_consolidated.json` (+ `.tsv`, `.gff3`, `.gbk`) | BGC Mining (`funsuite bgc-mining` / `consolidate`) |
-| `bgc_annotate/` | `bgc_annotate.json` (+ `evidence/<annotator>.tsv`, `evidence/<annotator>.bgc.tsv`, `raw/<annotator>/`; §8, T263) | BGC Annotate (`funsuite bgc-annotate`, T265: not built yet) |
+| `bgc_annotate/` | `bgc_annotate.json` (+ `evidence/<annotator>.tsv`, `evidence/<annotator>.bgc.tsv`, `raw/<annotator>/`, `cache/<annotator>/`; §8, T263) | BGC Annotate (`funsuite bgc-annotate`, Snakemake rule `bgc_annotate`, T265; no annotator built yet) |
 | `chemical_structure/` | `chemical_structure.json` (+ `stachelhaus_nn_predictions.tsv`, `structure_routes.tsv`, `raichu/`, `hints/`, `fungi_bgc_consolidated_with_structures.json`) | Chemical Structure (`funsuite chemical-structure`) |
 | `chemical_classification/` | `chemical_classification.json` (+ `chemical_classification.tsv`, `chamois/`) | Chemical Classification (`funsuite chemical-classification`) |
 | `bioactivity_properties/` | `bioactivity_properties.json` (+ `bioactivity_predictions.tsv`, `admet_ai/`) | Bioactivity & Properties (`funsuite bioactivity-properties`) |
@@ -872,14 +872,15 @@ Reading an older report: see [§7.U](#u-sub-entity-alternativessearch-tierastruc
 
 ## 8. BGC Annotate Entities
 
-BGC Annotate (Step 2; [specification](bgc_annotate.md), decisions 31 and 38) annotates the genes of every consolidated BGC, and no others: every annotator emits **evidence rows**, and one rule-based reconciliation (T279) turns them into one **summary per gene** and one **per BGC**. T263 put the contract in code; the step itself is built by T265 and the annotator cards T267-T279, so no command writes these records yet. Everything the step writes is under `results/<sample>/bgc_annotate/` (`src/funsuite_bgc_np/step_reports.py`):
+BGC Annotate (Step 2; [specification](bgc_annotate.md), decisions 31 and 38) annotates the genes of every consolidated BGC, and no others: every annotator emits **evidence rows**, and one rule-based reconciliation (T279) turns them into one **summary per gene** and one **per BGC**. T263 put the contract in code and T265 the runner (`funsuite bgc-annotate`, the rule `bgc_annotate`); the annotator cards T267-T279 build the annotators, so until then a run writes only a `BgcAnnotateReport` with status `no_annotator_run` (no tool run, no evidence row, no summary). Everything the step writes is under `results/<sample>/bgc_annotate/` (`src/funsuite_bgc_np/step_reports.py`):
 
 | Path | Holds |
 | :--- | :--- |
 | `bgc_annotate.json` | the report, `BgcAnnotateReport` (§8.I): the gene and BGC summaries, the tool runs, the vocabulary and reconciliation versions, the step's warnings |
 | `evidence/<annotator>.tsv` | one gene-evidence table per annotator: `AnnotationEvidence` gene rows (§8.A), `locus_tag` first |
 | `evidence/<annotator>.bgc.tsv` | one BGC-evidence table per annotator that has BGC rows, `bgc_id` first |
-| `raw/<annotator>/` | the upstream tool's own output files, unchanged, for an annotator that runs a tool |
+| `raw/<annotator>/` | the upstream tool's own output files, unchanged, for an annotator that runs a tool: one directory per chunk of proteins (`raw/<annotator>/<chunk>/`) and `bgc/` for its BGC rows (T265) |
+| `cache/<annotator>/` | the runner's cache (T265), not a consumer's input: `manifest.json` (the annotator, its tool, `tool_version`, the databases, the parameters and their sha256, `cache_key`, and the chunks) and `chunks/<chunk>.json` (the rows of every protein the chunk searched, `[]` for a protein with no hit), `bgc.json` for BGC rows. A chunk file is written whole; a re-run uses the chunks of the same cache key and searches only the proteins none of them holds |
 
 **How the summaries reach "the consolidated report" (decision 31).** BGC Annotate runs in parallel with Chemical Structure, which reads `consolidated/fungi_bgc_consolidated.json`, so it never writes that file (`docs/pipeline_five_steps.md` §5): two writers of one file are one file written by two Snakemake rules, and a race in a web job. The summaries are written in BGC Annotate's own report, and the server's merge (`merge_step_reports`, the merge that already brings the Chemical Structure, Chemical Classification and Bioactivity & Properties records) puts them into the dataset the web reads (`GET /api/results`): each `GeneAnnotation` becomes the `annotation` of its gene in every BGC it names (`GeneFeature.annotation`, §3), each `BgcAnnotationSummary` the `annotation` of its BGC (`ConsolidatedBGC.annotation`, §2), every field present (`model_dump`). The report is validated whole against `BgcAnnotateReport` first: one that breaks the contract is a merge failure (nothing of it is merged, `GET /api/results` answers 500 with the reason, a web job fails); a summary that names a gene or a BGC the dataset does not hold (the report was written for another BGC Mining run of the sample) is not placed, and one warning says how many and to re-run BGC Annotate. On disk the consolidated report holds `annotation: null` for every gene and BGC; a web job's one write of the merged dataset at its end (`enrich_consolidated_json`) carries the summaries, as it carries the other steps' records. Nothing reads the evidence tables or raw outputs but BGC Annotate itself and its exports (T280): a BGC's own BGC-level rows reach the dataset in its summary (`context_rows`).
 
@@ -1031,7 +1032,7 @@ The report of BGC Annotate, `bgc_annotate/bgc_annotate.json` (spec §2.1). Not t
 | `genes` | `list[GeneAnnotation]` | Yes | One summary per locus tag (§8.B). |
 | `bgcs` | `list[BgcAnnotationSummary]` | Yes | One summary per BGC (§8.E); every gene it lists has a summary naming it, and every BGC a gene names has a summary listing it. |
 | `bgc_annotate_warnings` | `list[AnnotationWarning]` | Yes | The step's warnings (§8.H), `[]` for a clean run. |
-| `metadata` | `dict[string, any]` | Yes | Free-form run provenance. |
+| `metadata` | `dict[string, any]` | Yes | Run provenance. The runner (T265) writes `consolidated_report` (the BGC Mining report it read, relative to the results tree), `annotators` (the ones this run used, in vocabulary order), `cpus`, `scope` (`bgcs`, `genes`, `distinct_sequence_keys`, `genbank`, `genes_without_usable_translation`: each `{locus_tag, reason}`, no annotator runs on them), `cache` (per annotator: `cache_key`, `chunks_run`, `chunks_reused`, `proteins_searched_now`, `proteins_from_cache`) and `summaries` (why there is none while reconciliation, T279, is not built). |
 
 ### J. Vocabulary: `annotation_vocab.yaml`
 

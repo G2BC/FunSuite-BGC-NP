@@ -15,15 +15,21 @@ if not config:
 # Include modular rules
 include: "rules/common.smk"
 include: "rules/bgc_mining.smk"
+include: "rules/bgc_annotate.smk"
 include: "rules/chemical_structure.smk"
 include: "rules/chemical_classification.smk"
 include: "rules/bioactivity_properties.smk"
 
 
 # Enabled tools configuration per step, keyed by the step's name (T250; common.smk refuses any
-# other key of `tools:`). A step after BGC Mining runs when its list holds the step's own name.
+# other key of `tools:`). A step after BGC Mining runs when its list holds the step's own name,
+# except BGC Annotate, which runs on every sample: its list names its annotators (T265), and an
+# empty list runs none and writes a report that says no annotator ran. The default list is the
+# annotators the specification runs by default that are built: none yet (cards T267-T279 add them,
+# here and in `bgc_annotate.default_annotator_names()`; a test keeps the two equal).
 ENABLED_TOOLS = config.get("tools", {})
 BGC_MINING_TOOLS = ENABLED_TOOLS.get("bgc_mining", ["antismash", "consolidate"])
+BGC_ANNOTATE_TOOLS = ENABLED_TOOLS.get("bgc_annotate", [])
 CHEMICAL_STRUCTURE_TOOLS = ENABLED_TOOLS.get(
     "chemical_structure", ["chemical_structure"]
 )
@@ -37,7 +43,7 @@ BIOACTIVITY_PROPERTIES_TOOLS = ENABLED_TOOLS.get(
 # Build pipeline target list across detected samples
 TARGETS = []
 if GENOMES:
-    # Step 1: BGC Identification & Annotation
+    # BGC Mining
     if "antismash" in BGC_MINING_TOOLS:
         TARGETS.extend(expand("results/{sample}/antismash", sample=GENOMES))
     if "corefinder" in BGC_MINING_TOOLS:
@@ -66,7 +72,12 @@ if GENOMES:
             )
         )
 
-    # Step 2: Chemical Structure Prediction
+    # BGC Annotate: every sample (T265); it starts after BGC Mining, beside Chemical Structure
+    TARGETS.extend(
+        expand("results/{sample}/bgc_annotate/bgc_annotate.json", sample=GENOMES)
+    )
+
+    # Chemical Structure
     if "chemical_structure" in CHEMICAL_STRUCTURE_TOOLS:
         TARGETS.extend(
             expand(
@@ -75,7 +86,7 @@ if GENOMES:
             )
         )
 
-    # Step 3: Chemical Classification
+    # Chemical Classification
     if "chemical_classification" in CHEMICAL_CLASSIFICATION_TOOLS:
         TARGETS.extend(
             expand(
@@ -84,7 +95,7 @@ if GENOMES:
             )
         )
 
-    # Step 4: Bioactivity and ADMET Properties
+    # Bioactivity & Properties
     if "bioactivity_properties" in BIOACTIVITY_PROPERTIES_TOOLS:
         TARGETS.extend(
             expand(
@@ -190,6 +201,16 @@ onstart:
             interproscan_tsv=smips_config.get("interproscan_tsv") or None,
             applications=smips_config.get("applications") or None,
         )
+    # The BGC Annotate gate (T265): the tools of the annotators `tools.bgc_annotate` lists, which the
+    # bgc_annotate rule passes as `funsuite bgc-annotate --annotators`, read by the same function the
+    # command asks (`required_tools_for_step("bgc_annotate", annotators=...)`). The annotators run in
+    # this environment and reach their tools through their FUNSUITE_<TOOL>_ENV variables, so they are
+    # verified here with BGC Mining's. An empty list runs no annotator and verifies nothing.
+    from funsuite_bgc_np.setup_tools import required_tools_for_step
+
+    bgc_annotate_gate = required_tools_for_step(
+        "bgc_annotate", annotators=list(BGC_ANNOTATE_TOOLS)
+    )
     # The Chemical Structure gate follows `chemical_structure.engine` (T37): "maspr" needs the MASPR
     # helper env and assets only (no RAIChU runs, so BGC-MAP has nothing to score).
     # `chemical_structure.maspr_env` names the helper env for the gate and, through the strategy's
@@ -294,12 +315,14 @@ onstart:
     )
     # The REST services (ClassyFire, Deep-PK) are verified with the `classyfire:` and `deeppk:`
     # sections the rules forward as flags (T119), so a configured endpoint or cache_dir is the one
-    # checked, not the package default. Only the ones listed in the Step 3/4 gates above are
-    # checked: a disabled service is not. NP-Classifier runs locally (T191), reads no setting and
-    # is verified in the Step 3 gate like BGC-MAC: clone, models and funsuite-npclassifier.
+    # checked, not the package default. Only the ones listed in the Chemical Classification and
+    # Bioactivity & Properties gates above are checked: a disabled service is not. NP-Classifier
+    # runs locally (T191), reads no setting and is verified in the Chemical Classification gate
+    # like BGC-MAC: clone, models and funsuite-npclassifier.
     preflight_check_tools(
         tools={
             "bgc_mining": bgc_mining_gate,
+            "bgc_annotate": bgc_annotate_gate,
             "chemical_classification": chemical_classification_gate,
             "bioactivity_properties": bioactivity_properties_gate,
         },
@@ -310,11 +333,11 @@ onstart:
     )
     for tool, image in container_images.items():
         logger.info(f"container: {tool}_mining runs in {image}")
-    # Step 2 is verified where it runs (T93), as the web runner does (T87): its rule runs in
+    # Chemical Structure is verified where it runs (T93), as the web runner does (T87): its rule runs in
     # raichu.yaml's environment, the only one holding RAIChU, not in the one Snakemake runs in.
     # FUNSUITE_RAICHU_ENV names funsuite-raichu, which `funsuite setup` builds from the same
-    # raichu.yaml as Snakemake's copy of the rule env; its interpreter checks every Step 2 tool
-    # in one probe. Unset, the check runs here, as before (never skipped), and fails on raichu.
+    # raichu.yaml as Snakemake's copy of the rule env; its interpreter checks every Chemical Structure
+    # tool in one probe. Unset, the check runs here, as before (never skipped), and fails on raichu.
     if chemical_structure_gate:
         from funsuite_bgc_np.setup_tools import (
             ensure_tools_ready_with,

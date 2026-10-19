@@ -35,10 +35,12 @@ try:
         ToolAdapter,
     )
     from .strategies import (
+        BgcAnnotateStrategy,
         BgcMacClassificationStrategy,
         BioactivityPredictionStrategy,
         ChemicalClassificationStrategy,
         ConsensusMiningStrategy,
+        EnsembleAnnotationStrategy,
         EnsembleBioactivityStrategy,
         EnsembleStructureStrategy,
         MasprStructureStrategy,
@@ -70,10 +72,12 @@ except (ImportError, ValueError):
         ToolAdapter,
     )
     from strategies import (
+        BgcAnnotateStrategy,
         BgcMacClassificationStrategy,
         BioactivityPredictionStrategy,
         ChemicalClassificationStrategy,
         ConsensusMiningStrategy,
+        EnsembleAnnotationStrategy,
         EnsembleBioactivityStrategy,
         EnsembleStructureStrategy,
         MasprStructureStrategy,
@@ -197,6 +201,13 @@ class StrategyFactory:
         "consensus": ConsensusMiningStrategy,
     }
 
+    # BGC Annotate (T265): the `bgc_annotate` rule runs run_bgc_annotate.py, which asks get_annotate_strategy for the
+    # strategy named by `bgc_annotate.strategy`; common.smk repeats these names (BGC_ANNOTATE_STRATEGIES) to refuse an
+    # unknown one when the workflow is parsed, and a test keeps the two equal.
+    _annotate_strategies: dict[str, Type[BgcAnnotateStrategy]] = {
+        "ensemble": EnsembleAnnotationStrategy,
+    }
+
     _structure_strategies: dict[str, Type[StructurePredictionStrategy]] = {
         "ensemble": EnsembleStructureStrategy,
         "raichu": RaichuStructureStrategy,
@@ -231,6 +242,11 @@ class StrategyFactory:
         return sorted(cls._mining_strategies)
 
     @classmethod
+    def list_annotate_strategies(cls) -> list[str]:
+        """Return sorted valid values for ``bgc_annotate.strategy``."""
+        return sorted(cls._annotate_strategies)
+
+    @classmethod
     def list_classification_strategies(cls) -> list[str]:
         """Return sorted valid values for ``chemical_classification.method``."""
         return sorted(cls._classification_strategies)
@@ -243,6 +259,10 @@ class StrategyFactory:
     @classmethod
     def get_mining_strategy(cls, name: str = "consensus") -> MiningStrategy:
         return cls._lookup(cls._mining_strategies, name, "mining", "consolidation.strategy")()
+
+    @classmethod
+    def get_annotate_strategy(cls, name: str = "ensemble") -> BgcAnnotateStrategy:
+        return cls._lookup(cls._annotate_strategies, name, "BGC Annotate", "bgc_annotate.strategy")()
 
     @classmethod
     def get_structure_strategy(cls, engine: str = "ensemble") -> StructurePredictionStrategy:

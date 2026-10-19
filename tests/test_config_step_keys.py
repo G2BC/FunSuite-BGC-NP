@@ -115,7 +115,7 @@ class TestShippedConfigs(unittest.TestCase):
             with self.subTest(config=str(path.relative_to(REPO_ROOT))):
                 config = _shipped(path)
                 self.assertEqual(tuple(config["tools"]), STEP_IDS)
-                self.assertEqual(config["tools"]["bgc_annotate"], [])  # until the BGC Annotate step exists (T265)
+                self.assertEqual(config["tools"]["bgc_annotate"], [])  # until an annotator is built (T267-T279)
                 for step in TARGET_STEPS:
                     self.assertEqual(config["tools"][step], [step])  # the entry is the step's own id (Q2)
                     self.assertIn(step, config)  # its settings section
@@ -230,12 +230,13 @@ class TestTheStepListsSelectTheSteps(unittest.TestCase):
 
     def test_an_earlier_entry_selects_no_step(self):
         """`structure`, `maspr`, `classify`, `bioactivity` and `predict` were the entries of the numbered lists (Q2):
-        under the new keys they select nothing (the gate only verifies a listed tool name)."""
+        under the new keys they select nothing (the gate only verifies a listed tool name). BGC Annotate runs on every
+        sample (T265), whatever its list holds: its target is the one left."""
         for step, entries in OLD_ENTRIES.items():
             for entry in entries:
                 with self.subTest(step=step, entry=entry):
                     targets = _targets({"tools": {"bgc_mining": [], **{other: [] for other in TARGET_STEPS}, step: [entry]}})
-                    self.assertEqual(targets, [])
+                    self.assertEqual(targets, ["results/s/bgc_annotate/bgc_annotate.json"])
 
     def test_a_numbered_list_would_run_the_defaults_so_the_parse_stops_first(self):
         """The Snakefile reads only the new keys: a numbered list is not read and the defaults would run in its place

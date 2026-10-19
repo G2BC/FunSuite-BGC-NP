@@ -26,6 +26,8 @@ from .bgc_mac_map import (
     bootstrap_bgc_mac_map,
     run_bgc_mac_map_batch,
 )
+from .bgc_annotate import load_scope, resolve_annotators, run_bgc_annotate
+from .bgc_annotate.annotator import ANNOTATORS, default_annotator_names
 from .bigscape import run_bigscape, stage_sample_inputs
 from .cassis import (
     CASSIS_DEFAULT_FIMO_PVALUE,
@@ -112,6 +114,7 @@ from .paras import (
     run_paras,
 )
 from .pipeline_steps import (
+    BGC_ANNOTATE,
     BGC_MINING,
     BIOACTIVITY_PROPERTIES,
     CHEMICAL_CLASSIFICATION,
@@ -143,6 +146,8 @@ from .chemical_structure import (
 from .chemical_classification import ChemicalClassifier
 from .bioactivity_properties import BioactivityPropertiesPredictor, read_bioactivity_properties_input
 from .step_reports import (
+    BGC_ANNOTATE_DIR,
+    BGC_ANNOTATE_REPORT,
     BGC_MINING_DIR,
     BGC_MINING_REPORT,
     CHEMICAL_STRUCTURE_DIR,
@@ -1513,6 +1518,43 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_log_dir_option(view_parser, LOGS_PER_WEB_JOB)
 
+    # BGC Annotate (T265, decision 30): the runner every annotator plugs into (docs/bgc_annotate.md)
+    annotate_parser = subparsers.add_parser(
+        "bgc-annotate",
+        help=f"{step_title(BGC_ANNOTATE)}: annotate every gene of the consolidated BGCs with the evidence of each annotator, "
+        "run once per distinct protein (sequence key) and cached. Writes bgc_annotate.json and, per annotator, "
+        "evidence/<annotator>.tsv. No annotator is built yet: the report then says no annotator ran.",
+    )
+    annotate_parser.add_argument(
+        "sample_dir_or_json",
+        nargs="?",
+        default=None,
+        help="Path to sample results directory (e.g. results/NC_007199.1) or its consolidated JSON file.",
+    )
+    annotate_parser.add_argument(
+        "-i",
+        "--input",
+        dest="input_path",
+        default=None,
+        help="Explicit path to fungi_bgc_consolidated.json or sample directory.",
+    )
+    annotate_parser.add_argument(
+        "-o",
+        "--output",
+        dest="output_path",
+        default=None,
+        help="Output path for bgc_annotate.json (defaults to <sample_dir>/bgc_annotate/bgc_annotate.json). The evidence "
+        "tables (evidence/), the tools' own files (raw/) and the runner's cache (cache/) are written beside it.",
+    )
+    annotate_parser.add_argument(
+        "--annotators",
+        default=None,
+        metavar="NAME[,NAME...]",
+        help="Comma-separated annotators to run (tools.bgc_annotate in config/config.yaml); an empty value runs none. "
+        "Default: the built annotators the specification runs by default (none yet: cards T267-T279 build them).",
+    )
+    _add_log_dir_option(annotate_parser, LOGS_BESIDE_REPORT)
+
     # Chemical Structure
     structure_parser = subparsers.add_parser(
         "chemical-structure",
@@ -2405,6 +2447,7 @@ def build_parser() -> argparse.ArgumentParser:
         (consolidate_parser, "consolidation", "the DIAMOND, BiG-SCAPE and CoreFinder runs of the consolidation"),
         (bigscape_parser, "bigscape", "BiG-SCAPE"),
         (mibig_parser, "mibig_blast", "the DIAMOND search"),
+        (annotate_parser, "bgc_annotate", "every annotator run of BGC Annotate"),
         (structure_parser, "chemical_structure", "the BGC-MAP runs of Step 2 and, with --engine maspr, its MASPR driver runs"),
         (classify_parser, "chemical_classification", "the BGC-MAC, CHAMOIS and NP-Classifier runs of Step 3 (each)"),
         (bioactivity_parser, "bioactivity_properties", "the ADMET-AI run of Step 4"),
@@ -2423,6 +2466,10 @@ def build_parser() -> argparse.ArgumentParser:
     # own (T100): the count reaches its OpenMP/BLAS pools (and torch's own) instead of a library
     # default below the allocation.
     for command_parser, what in (
+        (
+            annotate_parser,
+            "for the annotators: each chunk of proteins gets every CPU, or one each when its tool runs on one CPU and the chunks run side by side",
+        ),
         (corefinder_parser, "for CoreFinder's torch/OpenMP thread pools"),
         (
             structure_parser,
@@ -2549,18 +2596,19 @@ def _only_argument(
 
 
 def _resolve_consolidated_input(
-    parser: argparse.ArgumentParser, raw_input: str
+    parser: argparse.ArgumentParser, raw_input: str, step_dir: Path = CHEMICAL_STRUCTURE_DIR
 ) -> tuple[Path, Path]:
-    """``(fungi_bgc_consolidated.json, <sample>/chemical_structure)`` for a sample directory or a JSON path."""
+    """``(fungi_bgc_consolidated.json, <sample>/<step_dir>)`` for a sample directory or a JSON path (``step_dir``:
+    the directory of the step that reads it, ``chemical_structure`` or ``bgc_annotate``)."""
     in_p = Path(raw_input).expanduser().resolve()
     if in_p.is_dir():
         for candidate in (in_p / BGC_MINING_REPORT, in_p / BGC_MINING_REPORT.name):
             if candidate.is_file():
-                return candidate, in_p / CHEMICAL_STRUCTURE_DIR
+                return candidate, in_p / step_dir
         parser.error(f"Could not locate fungi_bgc_consolidated.json in {in_p}")
     if in_p.is_file():
         sample_dir = in_p.parent.parent if in_p.parent.name == BGC_MINING_DIR.name else in_p.parent
-        return in_p, sample_dir / CHEMICAL_STRUCTURE_DIR
+        return in_p, sample_dir / step_dir
     parser.error(f"Input path does not exist: {in_p}")
     raise AssertionError("unreachable")  # parser.error exits
 
@@ -3114,6 +3162,82 @@ def main(argv: list[str] | None = None) -> int:
             no_browser=args.no_browser,
             source_url=getattr(args, "source_url", DEFAULT_SOURCE_URL),
         )
+
+    elif args.command == "bgc-annotate":
+        raw_input = args.input_path or args.sample_dir_or_json
+        if not raw_input:
+            parser.error(
+                "Please provide a sample directory (e.g. results/NC_007199.1) "
+                "or explicit path to fungi_bgc_consolidated.json"
+            )
+        consolidated_json, annotate_dir = _resolve_consolidated_input(parser, raw_input, BGC_ANNOTATE_DIR)
+        out_p = Path(args.output_path).expanduser().resolve() if args.output_path else annotate_dir / BGC_ANNOTATE_REPORT.name
+        names = None if args.annotators is None else [name for name in args.annotators.split(",") if name.strip()]
+        try:
+            annotators = resolve_annotators(names)
+        except ValueError as exc:
+            parser.error(f"--annotators: {exc}")
+        # A missing or unreadable BGC Mining report or GenBank is a usage error (exit 2), raised before the reporter,
+        # the pre-flight or any work, as for the other steps (T136).
+        try:
+            scope = load_scope(consolidated_json)
+        except ReportInputError as exc:
+            parser.error(str(exc))
+        reporter = _reporter(args)
+        # Pre-flight: the tools of every annotator this run will use are verified before any work starts (no
+        # downloads during initialization). None while no annotator is built.
+        for tool in required_tools_for_step(BGC_ANNOTATE, annotators=[annotator.name for annotator in annotators]):
+            ensure_tool_ready(tool, reporter=reporter, auto_download=False)
+        reporter.complete_initialization()
+        label = (
+            f"Annotation runner ({', '.join(annotator.name for annotator in annotators)})"
+            if annotators
+            else "Annotation runner (no annotator)"
+        )
+        log = reporter.start_tool(BGC_ANNOTATE, 1, 1, label)
+        reporter.progress(
+            f"Scope: {len(scope.bgcs)} consolidated BGC(s), {len(scope.genes)} gene(s), {len(scope.proteins)} distinct "
+            f"protein(s) (sequence keys); {sum(1 for gene in scope.genes.values() if gene.seq_key is None)} gene(s) "
+            "without a usable translation are annotated by no annotator.",
+            log_file=log,
+        )
+        if not annotators:
+            why = (
+                f"none was listed (built: {', '.join(sorted(ANNOTATORS))}; default: {', '.join(default_annotator_names()) or 'none'})"
+                if ANNOTATORS
+                else "none is built yet (cards T267-T279 build them)"
+            )
+            reporter.progress(f"No annotator runs: {why}. The report records that no annotator ran.", log_file=log)
+        report = run_bgc_annotate(
+            scope,
+            out_p,
+            annotators,
+            cpus=args.cpus,
+            timeout_min=args.timeout_min,
+            log=lambda line: reporter.progress(line, log_file=log),
+        )
+        for run in report.tool_runs:
+            if run.status == "done":
+                reporter.progress(
+                    f"{run.annotator} ({run.tool} {run.tool_version}): {run.keys_with_rows} of {run.keys_searched} "
+                    "protein(s) with at least one row.",
+                    log_file=log,
+                )
+            elif run.status == "failed":
+                reporter.warn(f"{run.annotator} failed: {run.reason}", log_file=log)
+        reporter.progress(f"BGC Annotate report: {out_p} (status {report.status}).", log_file=log)
+        failed = [run.annotator for run in report.tool_runs if run.status == "failed"]
+        if failed:
+            reporter.warn(
+                f"{len(failed)} annotator(s) failed ({', '.join(failed)}): their chunks that succeeded are cached, so a "
+                "re-run searches only the others.",
+                log_file=log,
+            )
+            reporter.close(ok=False)
+            return 1
+        reporter.complete_tool(BGC_ANNOTATE, 1, 1, label, details=out_p.name)
+        reporter.complete_step(BGC_ANNOTATE)
+        reporter.close()
 
     elif args.command == "chemical-structure":
         if getattr(args, "maspr_startup_timeout_removed", None) is not None:

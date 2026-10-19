@@ -1,0 +1,742 @@
+"""BGC Annotate (Step 2): the runner every annotator plugs into (T265; ``docs/bgc_annotate.md`` §1-§3, §8).
+
+The runner reads the scope from the consolidated report BGC Mining wrote (§1: the genes of every consolidated BGC and
+no others), the translations of those genes from the GenBank BGC Mining wrote beside it (through
+``consolidation.genome_io``: the CDS ``/translation`` of the input, else the one ``derive_cds_translation`` derives),
+and gives each translation its sequence key (§1.5). Every annotator then runs once per distinct key and cache key:
+
+- the **cache key** is the sha256 of the annotator, its tool, the tool's version, the databases with their release and
+  the parameters (:class:`~funsuite_bgc_np.bgc_annotate.annotator.AnnotatorDescription`); a change in any of them runs
+  the annotator again on every protein;
+- the proteins are split into **chunks** (``Annotator.chunk_size``), run one after the other with every CPU, or side
+  by side when the tool uses one CPU (``Annotator.cpus_per_chunk``);
+- each chunk that succeeds is written, whole and atomically, to ``bgc_annotate/cache/<annotator>/chunks/`` with the
+  rows of every protein it searched, ``[]`` for a protein with no hit (a "no hit" is recorded, never inferred), and the
+  tool's own files go to ``bgc_annotate/raw/<annotator>/<chunk>/``; ``cache/<annotator>/manifest.json`` names the
+  versions, databases and parameters of the cache and its chunks;
+- a chunk that fails leaves nothing behind, the annotator's run is ``failed`` and its evidence table is not written;
+  the next run reuses the chunks that succeeded and runs the others again. A run with nothing changed runs no tool.
+
+The evidence tables (§3.1, §3.2) are written from the cache, one row per feature and per locus tag that carries the
+protein's key, sorted as §2.6 says, and the report ``bgc_annotate.json`` (``BgcAnnotateReport``) records the tool
+runs. Reconciliation (§6, T279) is not built: the report carries no gene or BGC summary. With no annotator the report
+says so (status ``no_annotator_run``) and nothing else: no placeholder evidence. Nothing downloads, and the
+consolidated report is never written (Chemical Structure reads it while this step runs).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import shutil
+import threading
+import time
+from collections.abc import Callable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from Bio import SeqIO
+
+from ..annotation_contract import BGC_EVIDENCE_COLUMNS, GENE_EVIDENCE_COLUMNS, NoUsableTranslation, normalize_translation
+from ..annotation_contract import sequence_key as protein_sequence_key
+from ..annotation_contract import vocabulary
+from ..consolidation.genome_io import (
+    _translation_unavailable_reason,
+    derive_cds_translation,
+    feature_has_translation,
+    feature_is_pseudo,
+)
+from ..consolidation.models import (
+    AnnotationEvidence,
+    AnnotationToolRun,
+    AnnotationWarning,
+    BgcAnnotateReport,
+    ConsolidatedSampleReport,
+)
+from ..consolidation.ontology import scaffold_version_stem
+from ..pipeline_steps import BGC_ANNOTATE
+from ..reporting import TimeLimit
+from ..step_reports import (
+    BGC_ANNOTATE_CACHE_DIR,
+    BGC_ANNOTATE_EVIDENCE_DIR,
+    BGC_ANNOTATE_RAW_DIR,
+    BGC_MINING_GENBANK,
+    ReportInputError,
+    read_report,
+    sample_dir_of_report,
+)
+from .annotator import (
+    ANNOTATORS,
+    IDENTITY_FIELDS,
+    ROW_FIELDS,
+    Annotator,
+    AnnotatorContext,
+    AnnotatorDescription,
+    BgcInput,
+    ProteinInput,
+)
+
+#: Under the report's directory (``bgc_annotate/``): the runner's cache (one directory per annotator), the tools' own
+#: files and the evidence tables (spec §2.1), named in ``step_reports``.
+CACHE_DIR_NAME = BGC_ANNOTATE_CACHE_DIR.name
+RAW_DIR_NAME = BGC_ANNOTATE_RAW_DIR.name
+EVIDENCE_DIR_NAME = BGC_ANNOTATE_EVIDENCE_DIR.name
+#: The one chunk of an annotator's BGC rows (spec §3.2), beside its protein chunks.
+BGC_CHUNK = "bgc"
+#: Why a built annotator that is not in a run's list records no row (spec §3.4).
+NOT_REQUESTED_REASON = "not in this run's annotator list (tools.bgc_annotate in the config, --annotators on the CLI)"
+#: The report's word for the summaries while reconciliation is not built.
+RECONCILIATION_NOT_BUILT = "not built (T279): the report carries no gene or BGC summary"
+
+
+@dataclass(frozen=True)
+class GeneInScope:
+    """A gene of the scope: its identity from the input (locus tag, protein id), the BGCs that list it (sorted), its
+    sequence key, or why it has none (spec §1.5: no annotator runs on it)."""
+
+    locus_tag: str
+    protein_id: str | None
+    bgc_ids: tuple[str, ...]
+    seq_key: str | None
+    no_key_reason: str | None
+
+
+@dataclass(frozen=True)
+class AnnotationScope:
+    """What a BGC Annotate run annotates (spec §1): the genes of every consolidated BGC, by locus tag, the BGCs, and
+    the distinct proteins by sequence key (each with every locus tag that carries it)."""
+
+    sample_id: str
+    sample_dir: Path
+    consolidated_report: Path
+    genbank: Path | None
+    genes: Mapping[str, GeneInScope]
+    bgcs: tuple[BgcInput, ...]
+    proteins: Mapping[str, ProteinInput]
+
+    def description(self) -> dict[str, Any]:
+        """The scope as the report's ``metadata.scope`` records it."""
+        return {
+            "bgcs": len(self.bgcs),
+            "genes": len(self.genes),
+            "distinct_sequence_keys": len(self.proteins),
+            "genbank": _tree_path(self.genbank, self.sample_dir) if self.genbank else None,
+            "genes_without_usable_translation": [
+                {"locus_tag": gene.locus_tag, "reason": gene.no_key_reason}
+                for gene in self.genes.values()
+                if gene.seq_key is None
+            ],
+        }
+
+
+def _tree_path(path: Path, sample_dir: Path) -> str:
+    """``path`` relative to the sample's results tree when it is inside it (a relocatable tree, T138), else as is."""
+    try:
+        return path.resolve().relative_to(sample_dir.resolve()).as_posix()
+    except ValueError:
+        return str(path)
+
+
+def _first_qualifier(feature: Any, key: str) -> str | None:
+    values = feature.qualifiers.get(key) or []
+    return str(values[0]).strip() if values and values[0] is not None else None
+
+
+def _same_scaffold(record_id: str, scaffold: str) -> bool:
+    return record_id == scaffold or scaffold_version_stem(record_id) == scaffold_version_stem(scaffold)
+
+
+def _read_translations(
+    genbank: Path, wanted: Mapping[str, tuple[str, int, int]]
+) -> dict[str, tuple[str | None, str | None, str | None]]:
+    """``locus tag -> (protein_id, translation, why none)`` for the CDS of ``genbank`` that are the genes ``wanted``
+    (locus tag -> scaffold, start, end; 1-based inclusive, as the consolidation recorded them)."""
+    found: dict[str, tuple[str | None, str | None, str | None]] = {}
+    records = 0
+    try:
+        for record in SeqIO.parse(str(genbank), "genbank"):
+            records += 1
+            for feature in record.features:
+                if feature.type != "CDS" or feature.location is None:
+                    continue
+                tag = _first_qualifier(feature, "locus_tag")
+                if tag is None or tag not in wanted or tag in found:
+                    continue
+                scaffold, start, end = wanted[tag]
+                if (int(feature.location.start) + 1, int(feature.location.end)) != (start, end):
+                    continue
+                if not _same_scaffold(record.id, scaffold):
+                    continue
+                protein_id = _first_qualifier(feature, "protein_id")
+                if feature_has_translation(feature):
+                    found[tag] = (protein_id, _first_qualifier(feature, "translation"), None)
+                elif feature_is_pseudo(feature):
+                    found[tag] = (protein_id, None, _translation_unavailable_reason(feature))
+                else:
+                    translation, reason = derive_cds_translation(feature, record.seq)
+                    found[tag] = (protein_id, translation, reason)
+    except (OSError, ValueError) as exc:
+        raise ReportInputError(f"Cannot read {genbank} as GenBank: {exc}") from exc
+    if not records:
+        raise ReportInputError(f"{genbank} holds no GenBank record: re-run funsuite bgc-mining on this sample.")
+    return found
+
+
+def load_scope(consolidated_json: Path) -> AnnotationScope:
+    """The scope of a BGC Annotate run on the sample whose BGC Mining report is ``consolidated_json`` (spec §1).
+
+    The genes are those of every ``ConsolidatedBGC.genes`` (no flank), each with the BGCs that list it; their
+    translations are read from the GenBank the consolidation wrote beside the report (``fungi_bgc_consolidated.gbk``,
+    the input's own records), matched by locus tag, scaffold and coordinates. A report that is missing, unreadable or
+    not a BGC Mining report, and genes without that GenBank, are a :class:`ReportInputError` naming the file.
+    """
+    path = Path(consolidated_json).expanduser().resolve()
+    if not path.is_file():
+        raise ReportInputError(f"No BGC Mining report at {path}: run funsuite bgc-mining (or consolidate) on this sample.")
+    try:
+        report = ConsolidatedSampleReport.model_validate(read_report(path))
+    except ValueError as exc:  # pydantic's ValidationError is a ValueError
+        if isinstance(exc, ReportInputError):
+            raise
+        raise ReportInputError(f"{path} is not a BGC Mining report (fungi_bgc_consolidated.json): {exc}") from exc
+    sample_dir = sample_dir_of_report(path)
+
+    where: dict[str, tuple[str, int, int]] = {}
+    bgc_ids: dict[str, set[str]] = {}
+    bgcs: list[BgcInput] = []
+    for bgc in report.bgcs:
+        tags: list[str] = []
+        for gene in bgc.genes:
+            where.setdefault(gene.locus_tag, (bgc.scaffold, gene.start, gene.end))
+            bgc_ids.setdefault(gene.locus_tag, set()).add(bgc.consolidated_id)
+            if gene.locus_tag not in tags:
+                tags.append(gene.locus_tag)
+        bgcs.append(BgcInput(bgc.consolidated_id, bgc.scaffold, bgc.max_start, bgc.max_end, tuple(tags)))
+
+    # The consolidation writes fungi_bgc_consolidated.gbk beside fungi_bgc_consolidated.json (BGC_MINING_GENBANK).
+    genbank = path.with_suffix(BGC_MINING_GENBANK.suffix)
+    translations: dict[str, tuple[str | None, str | None, str | None]] = {}
+    if where:
+        if not genbank.is_file():
+            raise ReportInputError(
+                f"{genbank} is missing: BGC Annotate reads the translations of the BGC genes from the GenBank that "
+                "BGC Mining writes beside its report. Re-run funsuite bgc-mining (or consolidate) on this sample."
+            )
+        translations = _read_translations(genbank, where)
+
+    genes: dict[str, GeneInScope] = {}
+    tags_by_key: dict[str, list[str]] = {}
+    translation_by_key: dict[str, str] = {}
+    for tag in sorted(where):
+        scaffold, start, end = where[tag]
+        protein_id, translation, why = translations.get(
+            tag, (None, None, f"no CDS with locus tag {tag} at {scaffold}:{start}-{end} in {genbank.name}")
+        )
+        try:
+            key: str | None = protein_sequence_key(translation)
+            reason = None
+        except NoUsableTranslation as exc:
+            key, reason = None, why or str(exc)
+        genes[tag] = GeneInScope(tag, protein_id, tuple(sorted(bgc_ids[tag])), key, reason)
+        if key is not None:
+            tags_by_key.setdefault(key, []).append(tag)
+            translation_by_key[key] = normalize_translation(translation or "")
+    proteins = {
+        key: ProteinInput(key, translation_by_key[key], tuple(sorted(tags_by_key[key]))) for key in sorted(tags_by_key)
+    }
+    return AnnotationScope(
+        sample_id=report.sample_id,
+        sample_dir=sample_dir,
+        consolidated_report=path,
+        genbank=genbank if where else None,
+        genes=genes,
+        bgcs=tuple(bgcs),
+        proteins=proteins,
+    )
+
+
+# --------------------------------------------------------------------------- the cache
+
+
+def cache_key_of(annotator: Annotator, description: AnnotatorDescription) -> str:
+    """The sha256 of what an annotator's rows depend on besides the protein: the annotator, its tool, the tool's
+    version, the databases (name, release, pinned sha256) and the parameters."""
+    payload = {
+        "annotator": annotator.name,
+        "tool": annotator.tool,
+        "tool_version": description.tool_version,
+        "databases": [database.model_dump(mode="json") for database in description.databases],
+        "parameters": dict(description.parameters),
+    }
+    text = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _chunk_id(cache_key: str, keys: Sequence[str]) -> str:
+    return hashlib.sha256("\n".join((cache_key, *keys)).encode("utf-8")).hexdigest()[:20]
+
+
+def _bgc_fingerprint(bgcs: Sequence[BgcInput]) -> str:
+    text = json.dumps([[b.bgc_id, b.scaffold, b.start, b.end, list(b.locus_tags)] for b in bgcs], separators=(",", ":"))
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _write_text_atomic(path: Path, text: str) -> None:
+    """Write ``path`` whole or not at all: a temporary file beside it, then a rename."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    try:
+        temporary.write_text(text, encoding="utf-8")
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def _write_json_atomic(path: Path, data: Any) -> None:
+    _write_text_atomic(path, json.dumps(data, sort_keys=True, indent=1, ensure_ascii=False) + "\n")
+
+
+@dataclass(frozen=True)
+class _Chunk:
+    """A chunk in the cache: the subjects it searched (sequence keys, or the BGC ids of the BGC chunk) and their rows."""
+
+    subjects: tuple[str, ...]
+    rows: Mapping[str, list[dict[str, Any]]]
+    fingerprint: str | None = None
+
+
+def _read_chunk(path: Path, cache_key: str) -> _Chunk | None:
+    """The chunk stored in ``path`` when it belongs to ``cache_key``, else ``None``."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict) or data.get("cache_key") != cache_key or not isinstance(data.get("rows"), dict):
+        return None
+    return _Chunk(tuple(data.get("subjects") or ()), data["rows"], data.get("fingerprint"))
+
+
+def _remove(path: Path) -> None:
+    if path.is_dir():
+        shutil.rmtree(path, ignore_errors=True)
+    else:
+        path.unlink(missing_ok=True)
+
+
+# --------------------------------------------------------------------------- one annotator
+
+
+@dataclass
+class _Outcome:
+    run: AnnotationToolRun
+    gene_rows: list[AnnotationEvidence]
+    bgc_rows: list[AnnotationEvidence] | None
+    cache: dict[str, Any]
+
+
+class _AnnotatorRun:
+    """One annotator's run on a scope: the cache, the chunks, the rows."""
+
+    def __init__(
+        self,
+        annotator: Annotator,
+        scope: AnnotationScope,
+        output_dir: Path,
+        context: AnnotatorContext,
+    ) -> None:
+        self.annotator = annotator
+        self.name = annotator.name
+        self.scope = scope
+        self.context = context
+        self.cache_dir = output_dir / CACHE_DIR_NAME / self.name
+        self.chunks_dir = self.cache_dir / "chunks"
+        self.raw_dir = output_dir / RAW_DIR_NAME / self.name
+
+    # The identity of a row, which the runner sets (the annotator fills ROW_FIELDS only).
+    def _gene_identity(self, seq_key: str) -> dict[str, Any]:
+        gene = self.scope.genes[self.scope.proteins[seq_key].locus_tags[0]]
+        return {
+            "locus_tag": gene.locus_tag,
+            "protein_id": gene.protein_id,
+            "bgc_ids": list(gene.bgc_ids),
+            "seq_key": seq_key,
+            "annotator": self.name,
+        }
+
+    def _bgc_identity(self, bgc_id: str) -> dict[str, Any]:
+        return {"bgc_id": bgc_id, "bgc_ids": [bgc_id], "annotator": self.name}
+
+    def _checked(
+        self, result: Any, subjects: Sequence[str], identity: Callable[[str], dict[str, Any]]
+    ) -> dict[str, list[dict[str, Any]]]:
+        """The rows an annotator returned for ``subjects``, each validated as an evidence row of the contract (one
+        locus tag stands in for every tag of the key) and kept as its :data:`ROW_FIELDS`. Rows for a subject it was
+        not given, a field it does not own, two rows with one evidence id or a cell that would break the TSV fail
+        the chunk."""
+        if not isinstance(result, Mapping):
+            raise TypeError(f"{self.name} returned {type(result).__name__}, not rows by subject")
+        unknown = sorted(set(result) - set(subjects))
+        if unknown:
+            raise ValueError(f"{self.name} returned rows for {unknown[0]!r}, which it was not given")
+        checked: dict[str, list[dict[str, Any]]] = {}
+        for subject in subjects:
+            rows = result.get(subject) or []
+            kept: list[dict[str, Any]] = []
+            seen: set[str] = set()
+            for row in rows:
+                if not isinstance(row, Mapping):
+                    raise TypeError(f"{self.name}: a row of {subject} is {type(row).__name__}, not a mapping")
+                foreign = sorted(set(row) - ROW_FIELDS)
+                if foreign:
+                    owned = "the runner sets" if set(foreign) & IDENTITY_FIELDS else "no row has"
+                    raise ValueError(f"{self.name}: a row sets {', '.join(foreign)}, which {owned}")
+                evidence = AnnotationEvidence.create(**dict(row), **identity(subject))
+                if any(any(c in cell for c in "\t\n\r") for cell in evidence.tsv_values()):
+                    raise ValueError(f"{self.name}: a cell of a row of {subject} holds a tab or a line break")
+                if evidence.evidence_id in seen:
+                    raise ValueError(f"{self.name}: two rows of {subject} are one feature (evidence id {evidence.evidence_id})")
+                seen.add(evidence.evidence_id)
+                kept.append(evidence.model_dump(mode="json", include=set(ROW_FIELDS)))
+            checked[subject] = kept
+        return checked
+
+    def _commit(
+        self, chunk_id: str, workdir: Path, path: Path, payload: dict[str, Any]
+    ) -> None:
+        """Keep a chunk that succeeded: the tool's files under ``raw/<annotator>/<chunk>/`` (none kept when it wrote
+        none), then the chunk file, which is what makes the chunk count as done."""
+        final = self.raw_dir / chunk_id
+        _remove(final)
+        if any(workdir.iterdir()):
+            workdir.rename(final)
+        else:
+            workdir.rmdir()
+        _write_json_atomic(path, payload)
+
+    def _run_chunk(
+        self,
+        keys: tuple[str, ...],
+        cache_key: str,
+        context: AnnotatorContext,
+    ) -> tuple[str, _Chunk]:
+        chunk_id = _chunk_id(cache_key, keys)
+        workdir = self.raw_dir / f".tmp-{chunk_id}-{os.getpid()}-{threading.get_ident()}"
+        _remove(workdir)
+        workdir.mkdir(parents=True)
+        try:
+            if context.limit.remaining_s() <= 0:
+                raise TimeoutError(f"the time limit of {context.limit.tool} was reached before this chunk started")
+            proteins = [self.scope.proteins[key] for key in keys]
+            rows = self._checked(self.annotator.annotate(proteins, workdir, context), keys, self._gene_identity)
+            chunk = _Chunk(keys, rows)
+            payload = {"cache_key": cache_key, "chunk_id": chunk_id, "subjects": list(keys), "rows": rows}
+            self._commit(chunk_id, workdir, self.chunks_dir / f"{chunk_id}.json", payload)
+            return chunk_id, chunk
+        except BaseException:
+            _remove(workdir)
+            raise
+
+    def _run_bgc_chunk(self, cache_key: str, fingerprint: str) -> _Chunk:
+        subjects = tuple(bgc.bgc_id for bgc in self.scope.bgcs)
+        workdir = self.raw_dir / f".tmp-{BGC_CHUNK}-{os.getpid()}"
+        _remove(workdir)
+        workdir.mkdir(parents=True)
+        try:
+            result = self.annotator.annotate_bgcs(self.scope.bgcs, workdir, self.context)
+            rows = self._checked(result, subjects, self._bgc_identity)
+            payload = {"cache_key": cache_key, "fingerprint": fingerprint, "subjects": list(subjects), "rows": rows}
+            self._commit(BGC_CHUNK, workdir, self.cache_dir / f"{BGC_CHUNK}.json", payload)
+            return _Chunk(subjects, rows, fingerprint)
+        except BaseException:
+            _remove(workdir)
+            raise
+
+    def _cached_chunks(self, cache_key: str) -> dict[str, _Chunk]:
+        """The protein chunks of this cache key that still cover a protein of the scope; every other file of the
+        cache (another key, a chunk the scope no longer needs, a temporary file) is removed, with its raw files."""
+        valid: dict[str, _Chunk] = {}
+        if self.chunks_dir.is_dir():
+            for path in sorted(self.chunks_dir.iterdir()):
+                chunk = _read_chunk(path, cache_key) if path.suffix == ".json" and not path.name.startswith(".") else None
+                if chunk is None or path.stem != _chunk_id(cache_key, chunk.subjects):
+                    _remove(path)
+                elif not set(chunk.subjects) & set(self.scope.proteins):
+                    _remove(path)
+                else:
+                    valid[path.stem] = chunk
+        return valid
+
+    def _prune_raw(self, keep: set[str]) -> None:
+        if self.raw_dir.is_dir():
+            for entry in self.raw_dir.iterdir():
+                if entry.name not in keep:
+                    _remove(entry)
+
+    def run(self, cpus: int) -> _Outcome:
+        started = time.monotonic()
+        try:
+            description = self.annotator.describe(self.context)
+        except Exception as exc:  # an annotator's failure is recorded in its tool run, never a traceback of the step
+            return self._failed(None, f"its versions and parameters could not be read: {type(exc).__name__}: {exc}", started, {})
+        cache_key = cache_key_of(self.annotator, description)
+        chunks = self._cached_chunks(cache_key)
+        covered = {key for chunk in chunks.values() for key in chunk.subjects}
+        missing = [key for key in self.scope.proteins if key not in covered]
+        size = max(1, int(self.annotator.chunk_size))
+        to_run = [tuple(missing[i : i + size]) for i in range(0, len(missing), size)]
+        per_chunk = max(1, min(cpus, self.annotator.cpus_per_chunk or cpus))
+        workers = max(1, min(len(to_run), cpus // per_chunk))
+        chunk_context = replace(self.context, cpus=per_chunk)
+        reused = len(chunks)
+        errors: list[str] = []
+        protein_chunks_run = 0
+
+        bgc_chunk: _Chunk | None = None
+        fingerprint = _bgc_fingerprint(self.scope.bgcs)
+        if self.annotator.bgc_rows:
+            bgc_chunk = _read_chunk(self.cache_dir / f"{BGC_CHUNK}.json", cache_key)
+            if bgc_chunk is None or bgc_chunk.fingerprint != fingerprint:
+                _remove(self.cache_dir / f"{BGC_CHUNK}.json")
+                bgc_chunk = None
+        else:
+            _remove(self.cache_dir / f"{BGC_CHUNK}.json")
+        self._prune_raw(set(chunks) | ({BGC_CHUNK} if bgc_chunk is not None else set()))
+
+        if to_run:
+            self.context.log(
+                f"{self.name}: {len(missing)} of {len(self.scope.proteins)} protein(s) to search in {len(to_run)} chunk(s) "
+                f"({workers} at a time, {per_chunk} CPU(s) each); {reused} chunk(s) reused from the cache"
+            )
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = {pool.submit(self._run_chunk, keys, cache_key, chunk_context): keys for keys in to_run}
+            for future in as_completed(futures):
+                keys = futures[future]
+                try:
+                    chunk_id, chunk = future.result()
+                except Exception as exc:  # recorded: the chunk left nothing behind and the next run retries it
+                    errors.append(f"a chunk of {len(keys)} protein(s) failed: {type(exc).__name__}: {exc}")
+                else:
+                    chunks[chunk_id] = chunk
+                    protein_chunks_run += 1
+        bgc_run = False
+        if self.annotator.bgc_rows and bgc_chunk is None and not errors:
+            try:
+                bgc_chunk = self._run_bgc_chunk(cache_key, fingerprint)
+                bgc_run = True
+            except Exception as exc:  # recorded as for a protein chunk
+                errors.append(f"the BGC rows failed: {type(exc).__name__}: {exc}")
+
+        cache = {
+            "cache_key": cache_key,
+            "chunks_run": protein_chunks_run + (1 if bgc_run else 0),
+            "chunks_reused": reused + (1 if bgc_chunk is not None and not bgc_run else 0),
+            "proteins_searched_now": len(missing),
+            "proteins_from_cache": len(self.scope.proteins) - len(missing),
+        }
+        self._write_manifest(description, cache_key, chunks, bgc_chunk)
+        if errors:
+            reason = (
+                f"{len(errors)} chunk(s) failed and no evidence table was written; the chunks that succeeded are kept "
+                f"in the cache and the next run searches only the others. First failure: {errors[0]}"
+            )
+            return self._failed(description, reason, started, cache)
+        try:
+            gene_rows = self._expand(chunks)
+            bgc_rows = self._expand_bgcs(bgc_chunk) if self.annotator.bgc_rows else None
+        except ValueError as exc:  # a cache file that no longer validates: removed, searched again next run
+            shutil.rmtree(self.cache_dir, ignore_errors=True)
+            return self._failed(description, f"its cache held a row that breaks the contract and was removed: {exc}", started, cache)
+        with_rows = {row.seq_key for row in gene_rows}
+        run = AnnotationToolRun(
+            annotator=self.name,
+            tool=self.annotator.tool,
+            tool_version=description.tool_version,
+            version_source=description.version_source,
+            databases=list(description.databases),
+            command=list(description.command),
+            inputs=list(description.inputs),
+            keys_searched=len(self.scope.proteins),
+            keys_with_rows=len(with_rows),
+            wall_time_s=round(time.monotonic() - started, 3),
+            status="done",
+        )
+        return _Outcome(run, gene_rows, bgc_rows, cache)
+
+    def _expand(self, chunks: Mapping[str, _Chunk]) -> list[AnnotationEvidence]:
+        """One row per feature and per locus tag that carries the protein's key (spec §1.5, §3.1)."""
+        rows_by_key: dict[str, list[dict[str, Any]]] = {}
+        for chunk in chunks.values():
+            for key in chunk.subjects:
+                rows_by_key[key] = list(chunk.rows.get(key) or [])
+        rows: list[AnnotationEvidence] = []
+        for key, protein in self.scope.proteins.items():
+            for tag in protein.locus_tags:
+                gene = self.scope.genes[tag]
+                identity = {
+                    "locus_tag": tag,
+                    "protein_id": gene.protein_id,
+                    "bgc_ids": list(gene.bgc_ids),
+                    "seq_key": key,
+                    "annotator": self.name,
+                }
+                rows.extend(AnnotationEvidence.create(**row, **identity) for row in rows_by_key.get(key, []))
+        return rows
+
+    def _expand_bgcs(self, chunk: _Chunk | None) -> list[AnnotationEvidence]:
+        if chunk is None:
+            return []
+        return [
+            AnnotationEvidence.create(**row, **self._bgc_identity(bgc.bgc_id))
+            for bgc in self.scope.bgcs
+            for row in chunk.rows.get(bgc.bgc_id) or []
+        ]
+
+    def _write_manifest(
+        self, description: AnnotatorDescription, cache_key: str, chunks: Mapping[str, _Chunk], bgc_chunk: _Chunk | None
+    ) -> None:
+        """``cache/<annotator>/manifest.json``: the versions, databases and parameters of the cache and its chunks."""
+        _write_json_atomic(
+            self.cache_dir / "manifest.json",
+            {
+                "annotator": self.name,
+                "tool": self.annotator.tool,
+                "cache_key": cache_key,
+                "tool_version": description.tool_version,
+                "version_source": description.version_source,
+                "databases": [database.model_dump(mode="json") for database in description.databases],
+                "parameters": json.loads(json.dumps(dict(description.parameters), default=str)),
+                "chunks": {
+                    chunk_id: {
+                        "proteins": len(chunk.subjects),
+                        "proteins_with_rows": sum(1 for key in chunk.subjects if chunk.rows.get(key)),
+                    }
+                    for chunk_id, chunk in sorted(chunks.items())
+                },
+                "bgc_chunk": None
+                if bgc_chunk is None
+                else {"bgcs": len(bgc_chunk.subjects), "bgcs_with_rows": sum(1 for b in bgc_chunk.subjects if bgc_chunk.rows.get(b))},
+            },
+        )
+
+    def _failed(
+        self, description: AnnotatorDescription | None, reason: str, started: float, cache: dict[str, Any]
+    ) -> _Outcome:
+        self.context.log(f"{self.name} failed: {reason}")
+        run = AnnotationToolRun(
+            annotator=self.name,
+            tool=self.annotator.tool,
+            tool_version=description.tool_version if description else None,
+            version_source=description.version_source if description else None,
+            databases=list(description.databases) if description else [],
+            command=list(description.command) if description else [],
+            inputs=list(description.inputs) if description else [],
+            wall_time_s=round(time.monotonic() - started, 3),
+            status="failed",
+            reason=reason,
+        )
+        return _Outcome(run, [], None, cache)
+
+
+# --------------------------------------------------------------------------- the step
+
+
+def _write_table(path: Path, rows: Sequence[AnnotationEvidence], columns: Sequence[str]) -> None:
+    """An evidence table (spec §3.1, §3.2): the header, then the rows in the order of §2.6 (the evidence id breaks a
+    tie), so a re-run on the same inputs writes the same bytes."""
+    ordered = sorted(rows, key=lambda row: (row.sort_key(), row.evidence_id))
+    lines = ["\t".join(columns), *("\t".join(row.tsv_values()) for row in ordered)]
+    _write_text_atomic(path, "\n".join(lines) + "\n")
+
+
+def run_bgc_annotate(
+    scope: AnnotationScope,
+    output_json: Path,
+    annotators: Sequence[Annotator],
+    *,
+    cpus: int,
+    timeout_min: float | None = None,
+    log: Callable[[str], None] | None = None,
+) -> BgcAnnotateReport:
+    """Run ``annotators`` on ``scope`` and write the step's outputs beside ``output_json`` (``bgc_annotate.json``).
+
+    Each annotator runs as the module says (cache, chunks, ``cpus`` CPUs in all); one that fails is a ``failed``
+    tool run and writes no table, the others go on. A built annotator not in ``annotators`` is a ``not_requested``
+    tool run. The evidence directory holds the tables of this run only. The report validates against
+    ``BgcAnnotateReport``: ``annotated`` when an annotator is done, else ``no_annotator_run``; it carries no gene or
+    BGC summary until reconciliation exists (T279). ``timeout_min`` bounds the whole step
+    (``timeouts.bgc_annotate``).
+    """
+    output_json = Path(output_json).expanduser().resolve()
+    output_dir = output_json.parent
+    output_dir.mkdir(parents=True, exist_ok=True)
+    lock = threading.Lock()
+
+    def say(line: str) -> None:
+        if log is not None:
+            with lock:
+                log(line)
+
+    limit = TimeLimit.start(BGC_ANNOTATE, timeout_min, tool=f"BGC Annotate of {scope.sample_id}")
+    context = AnnotatorContext(
+        sample_id=scope.sample_id,
+        sample_dir=scope.sample_dir,
+        consolidated_report=scope.consolidated_report,
+        cpus=cpus,
+        limit=limit,
+        log=say,
+    )
+    order = {name: index for index, name in enumerate(vocabulary().annotators)}
+    runs: list[AnnotationToolRun] = []
+    warnings: list[AnnotationWarning] = []
+    caches: dict[str, Any] = {}
+    tables: set[Path] = set()
+    evidence_dir = output_dir / EVIDENCE_DIR_NAME
+    for annotator in sorted(annotators, key=lambda a: order[a.name]):
+        outcome = _AnnotatorRun(annotator, scope, output_dir, context).run(cpus)
+        runs.append(outcome.run)
+        caches[annotator.name] = outcome.cache
+        if outcome.run.status != "done":
+            warnings.append(AnnotationWarning(annotator=annotator.name, message=outcome.run.reason or "failed"))
+            continue
+        table = evidence_dir / f"{annotator.name}.tsv"
+        _write_table(table, outcome.gene_rows, GENE_EVIDENCE_COLUMNS)
+        tables.add(table)
+        if outcome.bgc_rows is not None:
+            table = evidence_dir / f"{annotator.name}.bgc.tsv"
+            _write_table(table, outcome.bgc_rows, BGC_EVIDENCE_COLUMNS)
+            tables.add(table)
+    ran = {annotator.name for annotator in annotators}
+    for name in sorted(set(ANNOTATORS) - ran, key=order.__getitem__):
+        runs.append(AnnotationToolRun(annotator=name, tool=ANNOTATORS[name].tool, status="not_requested", reason=NOT_REQUESTED_REASON))
+    runs.sort(key=lambda run: order[run.annotator])
+    if evidence_dir.is_dir():
+        for stale in evidence_dir.iterdir():
+            if stale not in tables:
+                _remove(stale)
+
+    done = any(run.status == "done" for run in runs)
+    report = BgcAnnotateReport(
+        sample_id=scope.sample_id,
+        created_at=datetime.now(UTC).isoformat(),
+        status="annotated" if done else "no_annotator_run",
+        vocabulary_version=vocabulary().version,
+        reconciliation_version=None,
+        tool_runs=runs,
+        genes=[],
+        bgcs=[],
+        bgc_annotate_warnings=warnings,
+        metadata={
+            "consolidated_report": _tree_path(scope.consolidated_report, scope.sample_dir),
+            "annotators": [annotator.name for annotator in sorted(annotators, key=lambda a: order[a.name])],
+            "cpus": cpus,
+            "scope": scope.description(),
+            "cache": caches,
+            "summaries": RECONCILIATION_NOT_BUILT,
+        },
+    )
+    _write_text_atomic(output_json, report.model_dump_json(indent=2) + "\n")
+    return report

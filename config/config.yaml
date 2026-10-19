@@ -56,8 +56,9 @@ containers:
 # Active tools of each step, keyed by the step's name (T250). `bgc_mining` lists the BGC Mining
 # tools. `chemical_structure`, `chemical_classification` and `bioactivity_properties` each run
 # their step when they list the step's own name (an empty list skips the step); another tool name
-# listed there is only verified by the pre-flight. `bgc_annotate` stays empty until the BGC
-# Annotate step exists (T265).
+# listed there is only verified by the pre-flight. BGC Annotate runs on every sample (T265):
+# `bgc_annotate` lists its annotators, and an empty list runs none and writes a report that says
+# no annotator ran. It stays empty until an annotator is built (cards T267-T279).
 tools:
   bgc_mining:
     - "antismash"
@@ -118,6 +119,7 @@ timeouts:
   mibig_blast: 1440
   bigscape: 1440
   consolidation: 2880
+  bgc_annotate: 1440 # every annotator run of `funsuite bgc-annotate` together (T265)
   chemical_structure: 1440
   chemical_classification: 1440
   bioactivity_properties: 1440
@@ -335,6 +337,21 @@ consolidation:
   skip_bigscape: false
   skip_mibig_blast: false
   skip_corefinder: false
+
+# ------------------------------------------------------------------------------
+# Step 2 — BGC Annotate (T265; docs/bgc_annotate.md)
+# ------------------------------------------------------------------------------
+# `strategy` selects the BGC Annotate strategy the bgc_annotate rule runs through StrategyFactory
+# (workflow/scripts/strategies/annotation_strategies.py): "ensemble" (it runs `funsuite bgc-annotate`
+# with the annotators of `tools.bgc_annotate`) is the only one registered; any other name stops the
+# workflow when it is parsed. The rule starts after BGC Mining, beside chemical_structure (no edge joins
+# the two); both take every core (`--cores N` runs them one after the other). Each annotator runs once
+# per distinct protein and its results are cached under results/<sample>/bgc_annotate/cache/, so a
+# rerun with nothing changed runs no tool.
+bgc_annotate:
+  strategy: "ensemble"
+  mem_mb: 8000
+  time_min: 60
 
 # ------------------------------------------------------------------------------
 # Step 3 — Chemical Structure
