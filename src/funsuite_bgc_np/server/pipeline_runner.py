@@ -381,6 +381,41 @@ def _embed_svgs(prediction: dict[str, Any], bgc_id: str, svg_dir: Path | None, w
         prediction["raichu_pathway_svg_content"] = pathway_content
 
 
+def _embed_hint_svgs(prediction: dict[str, Any], report: Path, warnings: list[str]) -> None:
+    """Embed PIKAChU's drawing of each antiSMASH core structure hint as ``hint_smiles[].svg_content`` (T245).
+
+    ``hint_smiles[].svg`` is the drawing Step 2 wrote beside its report, relative to the sample's results tree (the
+    parent of the report's directory, T138); the page shows it in the hint block only, never on the structure canvas,
+    and whatever the route (a hint is recorded on every record that has one). Only a relative ``.svg`` path that stays
+    inside that tree is read: the report names a file of its own tree, never one elsewhere on the disk. A drawing that
+    is not there is skipped (the hint keeps its text); one that is there and cannot be read is a warning. A hint whose
+    ``svg_content`` is already embedded (a dataset a web job wrote) keeps it. Nothing is drawn or computed here.
+    """
+    hints = prediction.get("hint_smiles")
+    if not isinstance(hints, list):
+        return
+    tree = report.parent.parent
+    for hint in hints:
+        if not isinstance(hint, dict) or hint.get("svg_content"):
+            continue
+        relative = hint.get("svg")
+        if not isinstance(relative, str) or not relative or Path(relative).is_absolute() or Path(relative).suffix != ".svg":
+            continue
+        drawing = tree / relative
+        try:
+            inside = drawing.resolve().is_relative_to(tree.resolve())
+        except OSError:
+            inside = False
+        if not inside or not drawing.is_file():
+            continue
+        try:
+            hint["svg_content"] = drawing.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as err:  # UnicodeDecodeError: the file is not UTF-8 text
+            warnings.append(
+                f"antiSMASH core structure drawing {drawing} exists but cannot be read ({err}); its hint is kept as text"
+            )
+
+
 def _write_json_atomic(path: Path, data: Any) -> None:
     """Replace ``path`` with ``data`` as indented JSON in one step: a concurrent reader sees the old
     file or the new one, never a cut one. A path that is a link is written through (the target is
@@ -429,7 +464,8 @@ def merge_step_reports(
     step4_json_path: Path | None = None,
     svg_dir: Path | None = None,
 ) -> Enrichment:
-    """Merge the Step 2, Step 3 and Step 4 reports of a sample, and the RAIChU SVGs, into ``data``.
+    """Merge the Step 2, Step 3 and Step 4 reports of a sample, the RAIChU SVGs and PIKAChU's drawings of
+    antiSMASH's core structure hints (T245, ``hint_smiles[].svg_content``), into ``data``.
 
     ``data`` is the dataset of :func:`read_consolidated_dataset`; it is merged in place and
     returned as ``Enrichment.data``. **No file is written** (T151): the dataset on disk stays what
@@ -442,8 +478,8 @@ def merge_step_reports(
 
     Nothing is skipped silently (T116). A report that does not exist is skipped (that step has
     not run). A report that exists and cannot be merged is an entry of ``Enrichment.failures``
-    and nothing of that step is merged. A RAIChU diagram that exists and cannot be read is an
-    entry of ``Enrichment.warnings``.
+    and nothing of that step is merged. A RAIChU diagram or a hint drawing that exists and cannot
+    be read is an entry of ``Enrichment.warnings``.
     """
     sample_dir = Path(sample_dir)
     bgc_map: dict[str, dict[str, Any]] = {}
@@ -498,6 +534,7 @@ def merge_step_reports(
                 continue
             if bgc_field == "structure_prediction":
                 _embed_svgs(record, bid, svg_dir, warnings)
+                _embed_hint_svgs(record, Path(report), warnings)
             bgc_map[bid][bgc_field] = record
 
     return Enrichment(data=data, failures=failures, warnings=warnings)

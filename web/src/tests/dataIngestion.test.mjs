@@ -1267,14 +1267,17 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     const evidence = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'routing_evidence.py'), 'utf-8');
     const router = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'structure_routing.py'), 'utf-8');
 
+    // T245: `svg_content` of a hint is the one field the web server adds (the text of the drawing), never written by Step 2
+    const serverOnly = { AnalogHit: [], HintSmiles: ['svg_content'] };
     for (const entity of ['AnalogHit', 'HintSmiles']) {
       const fields = pydanticFields(models, entity);
       assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
       assert.deepStrictEqual(
-        [...tsInterfaceFields(types, entity)].sort(),
+        [...tsInterfaceFields(types, entity)].filter((field) => !serverOnly[entity].includes(field)).sort(),
         [...fields].sort(),
         `bgc.ts ${entity} must declare exactly the models.py fields`
       );
+      for (const field of serverOnly[entity]) assert.ok(!fields.includes(field) && tsInterfaceFields(types, entity).includes(field), `${field} is the server's, typed in bgc.ts only`);
       const section = dictionarySection(dictionary, entity);
       for (const field of fields) {
         assert.ok(section.includes(`| \`${field}\` |`), `data dictionary ${entity} must document ${field}`);
@@ -1337,6 +1340,35 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     };
     walk(path.join(webDir, 'src'));
     assert.deepStrictEqual(readers, ['src/utils/structureRoute.ts'], 'only the route helper reads the analog hit and the hint (T236)');
+  });
+
+  // T245: antiSMASH's core structure of each hint is drawn by PIKAChU in Step 2 (decided 2026-10-19), recorded on the hint as a path relative to
+  // the results tree with who drew it, embedded by the server as `svg_content`, shown by the hint block only. The three places agree, an older
+  // report loads with no drawing, the producer wraps PIKAChU's call and draws nothing itself, and the server reads only a file inside the tree.
+  it('should type, document and produce the drawing of an antiSMASH core structure hint (T245)', () => {
+    const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+    const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+    const producer = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'step2_structure_predictor.py'), 'utf-8');
+    const drawing = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'structure_drawing.py'), 'utf-8');
+    const server = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'server', 'pipeline_runner.py'), 'utf-8');
+    // the contract: optional, null by default, so a report written before T245 loads unchanged
+    assert.match(models, /\n {4}svg: str \| None = None {2}#/);
+    assert.match(models, /\n {4}svg_method: MethodLabel \| None = None {2}#/);
+    assert.match(types, /\n {2}svg\?: string \| null;\n {2}svg_method\?: MethodLabel \| null;\n[^\n]*\n {2}svg_content\?: string \| null;\n\}/);
+    const section = dictionarySection(dictionary, 'HintSmiles');
+    for (const field of ['svg', 'svg_method']) assert.ok(section.includes(`| \`${field}\` |`), `the dictionary documents ${field}`);
+    assert.ok(section.includes('`svg_content` is not in the report') && section.includes('merge_step_reports'), 'the dictionary says where svg_content comes from');
+    assert.ok(section.includes('Before T245 a hint has no `svg`'), 'the dictionary says how an older report reads');
+    assert.ok(dictionary.includes('`hint_svgs_drawn` and `hint_svgs_failed`'), 'the report metadata counts are documented');
+    // the producer: PIKAChU's documented call, nothing drawn by FunSuite, the file beside the report, recorded relative to the tree
+    assert.ok(drawing.includes('from pikachu.general import read_smiles, svg_from_smiles') && (drawing.match(/svg_from_smiles\(text, str\(target\)\)/g) ?? []).length === 1, 'the wrapper calls svg_from_smiles once');
+    assert.doesNotMatch(drawing.replace(/"{3}[\s\S]*?"{3}/g, ''), /Drawer\(|write_svg\(|matplotlib|f"<|'<(?:svg|line|text)\b/, 'the wrapper draws nothing of its own');
+    assert.ok(producer.includes('HINT_SVG_DIR_NAME = "hints"') && producer.includes('target.relative_to(tree_root).as_posix()') && producer.includes('tree_root = report_path.parent.parent'), 'the drawing is recorded relative to the results tree');
+    assert.ok(producer.includes('svgs[smiles] = draw_smiles_svg(smiles, target)'), 'each distinct SMILES is drawn once and kept for the run');
+    // the server: a relative .svg inside the tree only, added as svg_content and nothing else
+    assert.ok(server.includes('def _embed_hint_svgs(') && server.includes('_embed_hint_svgs(record, Path(report), warnings)'));
+    assert.ok(server.includes('Path(relative).is_absolute()') && server.includes('.suffix != ".svg"') && server.includes('drawing.resolve().is_relative_to(tree.resolve())'), "the server reads only a drawing inside the sample's tree");
   });
 
   // T234: the alternative assemblies of an A_ASSEMBLE locus whose predictors disagree (decision D17) are hand-synced across models.py, bgc.ts

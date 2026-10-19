@@ -1,15 +1,68 @@
 import React from 'react';
 import { FlaskConical } from 'lucide-react';
 import type { TierAStructurePrediction } from '../../types/bgc';
-import { HINT_MEANING, HINT_NONE, HINT_NOT_DRAWN, HINT_NOT_RECORDED, HINT_TITLE, hintSmiles } from '../../utils/structureRoute';
+import {
+  HINT_DRAWING_NONE,
+  HINT_DRAWING_REGION,
+  HINT_DRAWN,
+  HINT_MEANING,
+  HINT_NONE,
+  HINT_NOT_DRAWN,
+  HINT_NOT_RECORDED,
+  HINT_TITLE,
+  HINT_WILDCARD_KEY,
+  hintDrawingName,
+  hintDrawingNotFound,
+  hintSmiles,
+  type HintDrawingView,
+  type HintGroupView,
+} from '../../utils/structureRoute';
+import { drawingBox, withoutAtomLinks } from '../../utils/structureSvg';
+
+/**
+ * PIKAChU's drawing of one hint (T245), as Step 2 made it and the server embedded it: the block's title right above it, the drawing
+ * at its own size with its smallest text at the 12.33 px floor (`drawingBox`) in a labelled scroll region (T154: a figure wider than a
+ * phone's card scrolls, it is never shrunk), an image named as antiSMASH's hint, not a prediction, its atom links turned into plain
+ * groups (no Tab stop, T173), inverted in the dark theme as the structure canvas inverts RAIChU's drawing. The browser draws nothing.
+ */
+const HintDrawing: React.FC<{ group: HintGroupView; drawing: Extract<HintDrawingView, { state: 'drawn' }> }> = ({ group, drawing }) => {
+  const { markup } = drawing;
+  const box = drawingBox(markup);
+  return (
+    <figure className="m-0 space-y-1.5" data-testid="hint-drawing">
+      <figcaption className="text-xs font-semibold text-slate-800 dark:text-slate-100 break-words">{HINT_TITLE}</figcaption>
+      <div
+        role="region"
+        aria-label={HINT_DRAWING_REGION}
+        tabIndex={0}
+        className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-dark-900 p-2 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+      >
+        <div
+          role="img"
+          aria-label={hintDrawingName(group)}
+          data-testid="hint-drawing-image"
+          style={box ? { width: box.width, height: box.height } : undefined}
+          className="[&>svg]:block [&>svg]:w-full [&>svg]:h-full dark:[&_svg]:filter dark:[&_svg]:invert dark:[&_svg]:hue-rotate-180"
+          dangerouslySetInnerHTML={{ __html: withoutAtomLinks(markup) }}
+        />
+      </div>
+      {group.completeness === 'fragment' && (
+        <p className="text-xs text-amber-900 dark:text-amber-200 break-words" data-testid="hint-drawing-wildcard">
+          {HINT_WILDCARD_KEY}
+        </p>
+      )}
+    </figure>
+  );
+};
 
 /**
  * antiSMASH's own core structure of the BGC's region (T236, decision D15): a hint, labelled as one. It chains the substrate of every
  * module once, in the gene order antiSMASH found, so it assumes a collinear assembly line; FunSuite did not predict it, no scorer
  * or service was run on it, and it is NEVER drawn on the structure canvas or in place of the prediction (the canvas is `RAIChU`'s,
  * for an Assembled cluster only). The SMILES is shown as text, as the report holds it, and a wildcard atom (`[*]`, a module no
- * predictor called) is flagged as the fragment it is (T113). The browser draws no molecule, and the report holds no drawing of a
- * hint, so there is nothing to draw it with. Nothing is shown for a record without a route (an older report).
+ * predictor called) is flagged as the fragment it is (T113). Since T245 Step 2 draws each hint with PIKAChU and the report records
+ * the drawing, which this block alone shows (`HintDrawing`), under the same title; a report written before it holds none, and the
+ * block then reads exactly as it did (text only). Nothing is shown for a record without a route (an older report).
  */
 export const HintSmilesBlock: React.FC<{ prediction?: TierAStructurePrediction | null }> = ({ prediction }) => {
   const view = hintSmiles(prediction);
@@ -35,7 +88,11 @@ export const HintSmilesBlock: React.FC<{ prediction?: TierAStructurePrediction |
         <>
           <div className="space-y-1 text-xs text-slate-700 dark:text-slate-300">
             <p>{HINT_MEANING}</p>
-            <p data-testid="hint-smiles-not-drawn">{HINT_NOT_DRAWN}</p>
+            {view.drawingsRecorded ? (
+              <p data-testid="hint-smiles-drawn">{HINT_DRAWN}</p>
+            ) : (
+              <p data-testid="hint-smiles-not-drawn">{HINT_NOT_DRAWN}</p>
+            )}
           </div>
           <ul className="list-none space-y-3">
             {view.groups.map((group, index) => (
@@ -67,6 +124,18 @@ export const HintSmilesBlock: React.FC<{ prediction?: TierAStructurePrediction |
                     </span>
                   )}
                 </div>
+
+                {group.drawing.state === 'drawn' && <HintDrawing group={group} drawing={group.drawing} />}
+                {group.drawing.state === 'none' && (
+                  <p className="text-xs italic text-slate-700 dark:text-slate-300 break-words" data-testid="hint-drawing-none">
+                    {HINT_DRAWING_NONE}
+                  </p>
+                )}
+                {group.drawing.state === 'not_found' && (
+                  <p className="text-xs italic text-slate-700 dark:text-slate-300 break-words [overflow-wrap:anywhere]" data-testid="hint-drawing-not-found">
+                    {hintDrawingNotFound(group.drawing.file)}
+                  </p>
+                )}
 
                 <code
                   data-testid="hint-smiles-text"
@@ -129,6 +198,11 @@ export const HintSmilesBlock: React.FC<{ prediction?: TierAStructurePrediction |
                 {group.method && (
                   <p className="text-caption text-slate-600 dark:text-slate-400 break-words">
                     Source: <span className="font-mono">{group.method}</span>
+                  </p>
+                )}
+                {group.drawing.state === 'drawn' && group.drawing.drawnBy && (
+                  <p className="text-caption text-slate-600 dark:text-slate-400 break-words" data-testid="hint-drawing-method">
+                    Drawing: <span className="font-mono">{group.drawing.drawnBy}</span>
                   </p>
                 )}
               </li>

@@ -616,8 +616,23 @@ export const HINT_TITLE = "antiSMASH's core structure, assuming collinear assemb
 /** What the block says about the hint itself. */
 export const HINT_MEANING =
   'antiSMASH chains the consensus substrate of every module of the region in the gene order it found, each module once, so it assumes the assembly line is collinear. FunSuite did not predict it.';
-/** The browser draws no molecule and the report holds no drawing of a hint: it is shown as text. */
+/** The browser draws no molecule and the report holds no drawing of a hint: it is shown as text (a report written before T245). */
 export const HINT_NOT_DRAWN = 'Shown as text: the report holds no drawing of it, and the structure canvas draws FunSuite\'s own prediction only.';
+/**
+ * Since T245 Step 2 draws each hint with PIKAChU (`pikachu.general.svg_from_smiles`, upstream's call) and the report records the
+ * drawing, which the server embeds: the block shows it under the block's own title, beside the SMILES as text, never on the canvas.
+ */
+export const HINT_DRAWN =
+  "Drawn by PIKAChU in Step 2 from antiSMASH's SMILES, which is shown as text under each drawing; the structure canvas draws FunSuite's own prediction only.";
+/** Under the drawing of a fragment: PIKAChU writes a wildcard atom as a `*` label. */
+export const HINT_WILDCARD_KEY = 'Each * in the drawing is a wildcard atom: a module whose substrate no tool called.';
+/** A hint Step 2 recorded no drawing for (`svg: null`): PIKAChU could not draw it, and the record's Step 2 warnings say why. */
+export const HINT_DRAWING_NONE = 'Not drawn: Step 2 recorded no drawing of this SMILES (the Step 2 warnings name a SMILES PIKAChU could not draw), so it is shown as text.';
+/** A drawing the record names and the server did not find beside the report. */
+export const hintDrawingNotFound = (file: string): string =>
+  `The drawing Step 2 recorded (${file}) is not beside the report, so the SMILES is shown as text.`;
+/** The name of the scroll region that holds a drawing (T154: a figure kept at its own size scrolls sideways on a narrow screen). */
+export const HINT_DRAWING_REGION = "Drawing of antiSMASH's core structure, not a prediction (scrolls sideways on a narrow screen)";
 export const HINT_NOT_RECORDED =
   "antiSMASH's core structure is not recorded: this report was written before Step 2 recorded it. Rerun Step 2 to record it.";
 export const HINT_NONE = "No antiSMASH core structure is recorded for this cluster's region.";
@@ -631,6 +646,17 @@ export const WITHHELD_CONSUMER_WORDS: Readonly<Record<string, string>> = {
   admet_ai: 'ADMET-AI',
   deeppk: 'Deep-PK',
 };
+
+/**
+ * PIKAChU's drawing of a hint (T245), as the report and the server give it: `not_recorded` = a report written before T245 (no `svg`
+ * field: the block reads exactly as it did), `none` = Step 2 recorded no drawing (`svg: null`), `not_found` = it names a file the
+ * server did not embed, `drawn` = the drawing's markup (the file PIKAChU wrote, unchanged) and who drew it (`svg_method`).
+ */
+export type HintDrawingView =
+  | { state: 'not_recorded' }
+  | { state: 'none' }
+  | { state: 'not_found'; file: string }
+  | { state: 'drawn'; file: string; markup: string; drawnBy: string | null };
 
 export interface HintGroupView {
   smiles: string;
@@ -650,12 +676,39 @@ export interface HintGroupView {
   withheldFrom: string[];
   withheldReasons: string[];
   method: string | null;
+  /** PIKAChU's drawing of the SMILES, made by Step 2 (T245); never drawn here and never the structure canvas. */
+  drawing: HintDrawingView;
 }
 
 export type HintView =
   | { state: 'not_recorded' }
   | { state: 'none' }
-  | { state: 'hints'; groups: HintGroupView[] };
+  /** `drawingsRecorded`: the report records drawings (written since T245): the block says they are drawn, else it says "Shown as text". */
+  | { state: 'hints'; groups: HintGroupView[]; drawingsRecorded: boolean };
+
+function hintDrawing(hint: Record<string, unknown>): HintDrawingView {
+  if (!Object.prototype.hasOwnProperty.call(hint, 'svg')) return { state: 'not_recorded' };
+  const file = nonEmptyString(hint.svg);
+  if (file === null) return { state: 'none' };
+  const markup = nonEmptyString(hint.svg_content);
+  if (markup === null || !/^\s*<svg[\s>]/.test(markup)) return { state: 'not_found', file };
+  return { state: 'drawn', file, markup, drawnBy: nonEmptyString(hint.svg_method) };
+}
+
+/**
+ * The accessible name of a hint's drawing: what it is (antiSMASH's core structure, collinear assembly assumed), that it is not a
+ * prediction, the SMILES it was drawn from and, for a fragment, how its wildcard atoms are drawn. The drawing's own atom labels are
+ * not read out (the element is an image).
+ */
+export function hintDrawingName(group: HintGroupView): string {
+  const fragment =
+    group.completeness === 'fragment'
+      ? group.wildcardAtoms !== null
+        ? `; a fragment: ${group.wildcardAtoms} wildcard ${group.wildcardAtoms === 1 ? 'atom' : 'atoms'}, drawn as *`
+        : '; a fragment: its wildcard atoms are drawn as *'
+      : '';
+  return `${HINT_TITLE}. Drawn by PIKAChU from the SMILES ${group.smiles}${fragment}.`;
+}
 
 function hintGroup(hint: Record<string, unknown>): HintGroupView | null {
   const smiles = nonEmptyString(hint.smiles);
@@ -678,6 +731,7 @@ function hintGroup(hint: Record<string, unknown>): HintGroupView | null {
     withheldFrom: consumers.map((consumer) => WITHHELD_CONSUMER_WORDS[consumer] ?? consumer),
     withheldReasons: [...new Set(consumers.map((consumer) => nonEmptyString(withheld[consumer])).filter((r): r is string => r !== null))],
     method: nonEmptyString(hint.method),
+    drawing: hintDrawing(hint),
   };
 }
 
@@ -695,11 +749,13 @@ const hintKey = (group: HintGroupView): string =>
     group.withheldFrom,
     group.withheldReasons,
     group.method,
+    group.drawing,
   ]);
 
 /**
  * antiSMASH's core structures of the cluster's region (`hint_smiles`), one group per distinct structure: the demo's BGC_007 has the
- * same structure for candidate clusters 4 and 5, which the group lists together. Nothing is drawn or computed from the SMILES.
+ * same structure for candidate clusters 4 and 5, which the group lists together. Nothing is drawn or computed from the SMILES here:
+ * the drawing, where the report records one, is PIKAChU's, made by Step 2 (T245) and embedded by the server.
  */
 export function hintSmiles(prediction?: TierAStructurePrediction | null): HintView | null {
   if (!prediction || recordedRoute(prediction) === null) return null;
@@ -717,7 +773,8 @@ export function hintSmiles(prediction?: TierAStructurePrediction | null): HintVi
       groups.push(group);
     }
   }
-  return groups.length === 0 ? { state: 'none' } : { state: 'hints', groups };
+  if (groups.length === 0) return { state: 'none' };
+  return { state: 'hints', groups, drawingsRecorded: groups.some((group) => group.drawing.state !== 'not_recorded') };
 }
 
 // --- groups: the funnel's route strip and its filter ----------------------------------------------------------------------
