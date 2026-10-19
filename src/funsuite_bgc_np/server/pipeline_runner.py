@@ -1,4 +1,11 @@
-"""Background execution runner for the complete FunSuite-BGC-NP 4-step pipeline."""
+"""Background execution runner of a web job: the five steps of FunSuite-BGC-NP.
+
+BGC Mining runs first, in this process. BGC Annotate and Chemical Structure then start together (decision 30,
+``docs/pipeline_five_steps.md`` §5), each as a subprocess of its own (``funsuite bgc-annotate`` with this server's
+interpreter, T266; ``funsuite chemical-structure`` with the ``funsuite-raichu`` one, T87), and Chemical Classification and
+Bioactivity & Properties follow Chemical Structure in this process. The job ends once both branches have ended; a failure
+in either stops the other's processes, and the reports are merged into the dataset once, after both.
+"""
 
 from __future__ import annotations
 
@@ -9,6 +16,7 @@ import json
 import logging
 import os
 import subprocess
+import sys
 import threading
 import time
 from collections.abc import Mapping, Sequence
@@ -28,6 +36,7 @@ with contextlib.suppress(ImportError, ValueError):
     matplotlib.use("Agg", force=True)
 
 from ..base import extract_sample_name
+from ..bgc_annotate.annotator import ANNOTATORS, default_annotator_names
 from ..bgc_mac_map import esm_working_set_limit
 from ..bigscape import BIGSCAPE_HASH_SEED, BIGSCAPE_NUMPY_SEED
 from ..cassis import (
@@ -82,7 +91,7 @@ from ..pipeline_steps import (
     step_position,
     step_title,
 )
-from ..reporting import PipelineReporter, TimeLimit, ToolTimeoutError, resolve_log_root
+from ..reporting import CommandStopped, PipelineReporter, ProcessStop, TimeLimit, ToolTimeoutError, resolve_log_root
 from ..setup_envs import RAICHU_ENV_VAR
 from ..setup_tools import (
     check_tool_health,
@@ -156,6 +165,8 @@ BIOACTIVITY_PROPERTIES_TSV = BIOACTIVITY_PROPERTIES_DIR / "bioactivity_predictio
 #: of the thresholds a job ran with (:func:`job_parameters`) reads the same two names.
 CHEMICAL_STRUCTURE_ENGINE = "ensemble"
 CHEMICAL_STRUCTURE_SKIPPED: tuple[str, ...] = ()
+#: The web card of BGC Annotate (T266, ``job_manager.ALL_PIPELINE_TOOLS``): the runner, filled from its report.
+BGC_ANNOTATE_CARD = "bgc_annotate"
 
 
 def plain_name(raw: Any) -> str | None:
@@ -182,7 +193,14 @@ def _invalid_sample_name_message(sample_name: Any) -> str:
 
 
 #: The job's progress (percent) once each step it runs has finished.
-STEP_DONE_PROGRESS = {BGC_MINING: 35, CHEMICAL_STRUCTURE: 65, CHEMICAL_CLASSIFICATION: 85, BIOACTIVITY_PROPERTIES: 98}
+#: progress only rises, so BGC Annotate, which runs beside Chemical Structure, moves it only when it ends first.
+STEP_DONE_PROGRESS = {
+    BGC_MINING: 35,
+    BGC_ANNOTATE: 50,
+    CHEMICAL_STRUCTURE: 65,
+    CHEMICAL_CLASSIFICATION: 85,
+    BIOACTIVITY_PROPERTIES: 98,
+}
 
 
 class JobPipelineReporter(PipelineReporter):
@@ -200,6 +218,9 @@ class JobPipelineReporter(PipelineReporter):
         # A tool's label is what precedes its "(sample)" or "(command)" suffix: a sample called
         # "antismash_test" must not credit every Step 1 tool to the antiSMASH card (T122).
         n = name.split(" (", 1)[0].lower()
+        # BGC Annotate's runner (T266), first: its label is the step's title.
+        if n == step_title(BGC_ANNOTATE).lower():
+            return BGC_ANNOTATE_CARD
         if "antismash" in n:
             return "antismash"
         if "fbgm" in n or "f-bgm" in n:
@@ -294,13 +315,16 @@ class JobPipelineReporter(PipelineReporter):
         limit: TimeLimit,
         env: Mapping[str, str] | None = None,
         prefix: str = "",
+        stop: ProcessStop | None = None,
     ) -> None:
         """Run ``command`` as :meth:`PipelineReporter.run_command` does (merged output kept in
         ``log_file``, bounded by ``limit``) and append each output line to the job log as it
         arrives, ``prefix`` first.
 
         A non-zero exit raises ``CalledProcessError`` whose ``output`` holds the last lines; a
-        run past ``limit`` raises ``ToolTimeoutError`` once its process group is killed.
+        run past ``limit`` raises ``ToolTimeoutError`` once its process group is killed. ``stop`` is the
+        job's switch for the two branches that run at the same time (T266): thrown by the other branch, it
+        terminates the command's process group and the call raises ``CommandStopped``.
         """
         self.run_command(
             command,
@@ -308,6 +332,7 @@ class JobPipelineReporter(PipelineReporter):
             limit=limit,
             env=env,
             on_line=lambda line: self.job_manager.append_log(self.job_id, f"{prefix}{line}"),
+            stop=stop,
         )
 
 
@@ -712,6 +737,7 @@ def load_merged_dataset(
     chemical_classification_json_path: Path | None = None,
     bioactivity_properties_json_path: Path | None = None,
     svg_dir: Path | None = None,
+    bgc_annotate_json_path: Path | None = None,
 ) -> Enrichment:
     """The dataset ``GET /api/results`` serves: ``consolidated_json_path`` read and merged with the
     Step 2-4 reports of its sample in memory (:func:`merge_step_reports`). **Writes nothing** (T151).
@@ -730,6 +756,7 @@ def load_merged_dataset(
         chemical_classification_json_path=chemical_classification_json_path,
         bioactivity_properties_json_path=bioactivity_properties_json_path,
         svg_dir=svg_dir,
+        bgc_annotate_json_path=bgc_annotate_json_path,
     )
 
 
@@ -739,11 +766,12 @@ def enrich_consolidated_json(
     chemical_classification_json_path: Path | None = None,
     bioactivity_properties_json_path: Path | None = None,
     svg_dir: Path | None = None,
+    bgc_annotate_json_path: Path | None = None,
 ) -> Enrichment:
     """The web job's one write of the merged dataset: :func:`load_merged_dataset`, then the result
-    written back to ``consolidated_json_path``. Only a web job calls it, once, after Step 4: the
-    dataset is that job's own, and a finished run keeps its Steps 2-4 in the one file. ``GET
-    /api/results`` never does (it merges in memory, T151).
+    written back to ``consolidated_json_path``. Only a web job calls it, once, after both of its branches ended (BGC
+    Annotate, and Chemical Structure to Bioactivity & Properties): the dataset is that job's own, and a finished run keeps
+    the reports of its steps in the one file. ``GET /api/results`` never does (it merges in memory, T151).
 
     While any failure stands the dataset file is left as it was, so a half-merged dataset is never
     written. The write replaces the file atomically, so a concurrent reader sees the old dataset
@@ -757,6 +785,7 @@ def enrich_consolidated_json(
         chemical_classification_json_path=chemical_classification_json_path,
         bioactivity_properties_json_path=bioactivity_properties_json_path,
         svg_dir=svg_dir,
+        bgc_annotate_json_path=bgc_annotate_json_path,
     )
     if enrichment.failures or not consolidated_p.is_file():
         return enrichment
@@ -1024,6 +1053,46 @@ def _chemical_structure_env(cpus: int | None = None) -> dict[str, str]:
     return thread_environment(cpus, base=env)
 
 
+def bgc_annotate_python() -> Path:
+    """Interpreter that runs BGC Annotate (``funsuite bgc-annotate``) for the web runner (T266): this server's own. The
+    step runs in the root environment, as the CLI and the Snakemake rule ``bgc_annotate`` (``conda: "funsuite-bgc-np"``)
+    run it; each annotator reaches its tool through its own ``FUNSUITE_<TOOL>_ENV``."""
+    return Path(sys.executable)
+
+
+def bgc_annotate_command(python: Path, consolidated_json: Path, sample_out_dir: Path, log_dir: Path, cpus: int | None = None) -> list[str]:
+    """The ``funsuite bgc-annotate`` call of a web job (T266), run with ``python`` (:func:`bgc_annotate_python`).
+
+    The run the CLI makes with no ``--annotators``: the built annotators the specification runs by default (decision 21:
+    the web job chooses none; :func:`job_parameters` records them), on the BGC Mining report this job wrote, writing the
+    output-contract path the Snakemake rule declares (``bgc_annotate/bgc_annotate.json``). Its own run logs go under
+    ``log_dir``. ``--cpus`` is the job's whole allocation (``None``: every available CPU, T100), as Chemical Structure's
+    beside it (decision 39, ``docs/pipeline_five_steps.md`` §7 Q4). No ``--timeout-min``: the command bounds its
+    annotators by ``TOOL_TIMEOUTS_MIN["bgc_annotate"]``, the limit this runner also puts on it.
+    """
+    return [
+        str(python),
+        "-m",
+        "funsuite_bgc_np.cli",
+        "bgc-annotate",
+        str(consolidated_json),
+        "--output",
+        str(sample_out_dir / BGC_ANNOTATE_JSON),
+        "--cpus",
+        str(resolve_cpus(cpus)),
+        "--log-dir",
+        str(log_dir),
+    ]
+
+
+def _bgc_annotate_env(cpus: int | None = None) -> dict[str, str]:
+    """Environment of the BGC Annotate subprocess: this one (the root environment, ``PYTHONPATH`` included), unbuffered
+    so each line reaches the job log when it is printed, with the OpenMP/BLAS pools following the job's ``cpus``."""
+    env = dict(os.environ)
+    env["PYTHONUNBUFFERED"] = "1"
+    return thread_environment(cpus, base=env)
+
+
 # ---------------------------------------------------------------------------------------------
 # The thresholds a job ran with (T126, decision 21)
 # ---------------------------------------------------------------------------------------------
@@ -1119,6 +1188,15 @@ def job_parameters(
         "basis": JOB_PARAMETERS_BASIS,
         "cpus": resolve_cpus(cpus),
         BGC_MINING: bgc_mining,
+        BGC_ANNOTATE: {
+            # The annotators `funsuite bgc-annotate` runs with no --annotators (the web job names none): the built ones the
+            # specification runs by default, [] while none is built (T267-T279). An annotator card adds its own thresholds.
+            "annotators": default_annotator_names(),
+            # It runs at the same time as Chemical Structure, and each of the two gets the job's whole allocation, not a
+            # share of it (decision 39, docs/pipeline_five_steps.md §7 Q4).
+            "runs_beside": CHEMICAL_STRUCTURE,
+            "cpus": resolve_cpus(cpus),
+        },
         CHEMICAL_STRUCTURE: {
             "engine": CHEMICAL_STRUCTURE_ENGINE,
             "skipped": list(CHEMICAL_STRUCTURE_SKIPPED),
@@ -1359,6 +1437,126 @@ def _report_chemical_structure_status(
             + held,
             str(report_json),
         )
+
+
+def bgc_annotate_card(report: BgcAnnotateReport) -> str:
+    """The line of BGC Annotate's card (T266), from its report and nothing else: which annotators ran and on how many
+    proteins they found a row, or that none ran (and why, when none is built), and the scope the report records."""
+    done = [run for run in report.tool_runs if run.status == "done"]
+    if done:
+        ran = "; ".join(
+            f"{run.annotator}: {run.keys_with_rows or 0} of {run.keys_searched or 0} protein(s) with a row" for run in done
+        )
+        line = f"{len(done)} annotator(s) ran ({ran})"
+    elif not ANNOTATORS:
+        line = f"No annotator ran: none is built yet (cards T267-T279 build them); the report says so (status {report.status})"
+    else:
+        line = f"No annotator ran (status {report.status})"
+    scope = report.metadata.get("scope")
+    if isinstance(scope, dict):
+        line += (
+            f". Scope: {scope.get('bgcs', 0)} BGC(s), {scope.get('genes', 0)} gene(s), "
+            f"{scope.get('distinct_sequence_keys', 0)} distinct protein(s)"
+        )
+    if not report.genes and not report.bgcs:
+        line += "; no gene or BGC summary yet (reconciliation, T279)"
+    return line
+
+
+class _AnnotateBranch:
+    """BGC Annotate in a web job (T266, decision 30): ``funsuite bgc-annotate`` as a subprocess of this server's interpreter,
+    in a thread of its own, at the same time as Chemical Structure and the steps after it.
+
+    :meth:`run` never raises. When it ends, ``error`` is why the step failed (``None`` when it did not), ``stopped`` says
+    the other branch's failure stopped it, and ``report`` is the report it wrote. A failure here throws the job's
+    :class:`~funsuite_bgc_np.reporting.ProcessStop`, which terminates the Chemical Structure subprocess at once; the steps
+    that run in this server's process (Chemical Classification, Bioactivity & Properties) cannot be stopped midway and end
+    first. The worker fails the job once both branches have ended (``docs/pipeline_five_steps.md`` §5).
+    """
+
+    def __init__(
+        self,
+        job_manager: JobManager,
+        job_id: str,
+        reporter: JobPipelineReporter,
+        *,
+        consolidated_json: Path,
+        sample_out_dir: Path,
+        cpus: int | None,
+        stop: ProcessStop,
+    ) -> None:
+        self.job_manager = job_manager
+        self.job_id = job_id
+        self.reporter = reporter
+        self.consolidated_json = consolidated_json
+        self.sample_out_dir = sample_out_dir
+        self.cpus = cpus
+        self.stop = stop
+        self.output = sample_out_dir / BGC_ANNOTATE_JSON
+        self.error: str | None = None
+        self.stopped = False
+        self.report: BgcAnnotateReport | None = None
+
+    def run(self) -> None:
+        title = step_title(BGC_ANNOTATE)
+        try:
+            self._run()
+        except CommandStopped as exc:
+            # The other branch failed: this one leaves its card running, and the job's failure turns it `failed`.
+            self.stopped = True
+            self.job_manager.append_log(self.job_id, f"{title} was stopped: {exc.reason}.")
+        except Exception as exc:  # anything the step raised fails the job, once the other branch has ended
+            self.error = f"{title} failed: {exc}"
+            logger.warning("Pipeline job %s: %s", self.job_id, self.error)
+            self.job_manager.update_tool_status(
+                self.job_id, BGC_ANNOTATE_CARD, "failed", f"funsuite bgc-annotate failed; see the {title} log"
+            )
+            self.job_manager.append_log(self.job_id, f"ERROR: {self.error}")
+            if self.stop.stop(f"{title} failed"):
+                self.job_manager.append_log(
+                    self.job_id,
+                    f"The job fails: {step_title(CHEMICAL_STRUCTURE)}'s process is stopped now; a step that runs in this "
+                    "server's process ends first.",
+                )
+
+    def _run(self) -> None:
+        title = step_title(BGC_ANNOTATE)
+        python = bgc_annotate_python()
+        stale = _file_signature(self.output)
+        label = f"{title} (funsuite bgc-annotate)"
+        log = self.reporter.start_tool(BGC_ANNOTATE, 1, 1, label)
+        self.job_manager.append_log(self.job_id, f"{title} runs with {python} (log: {log})")
+        try:
+            self.reporter.stream_command(
+                bgc_annotate_command(python, self.consolidated_json, self.sample_out_dir, log.parent, self.cpus),
+                log_file=log,
+                limit=TimeLimit.start(BGC_ANNOTATE, tool=f"{label} with {python}"),
+                env=_bgc_annotate_env(self.cpus),
+                prefix=f"[{title}] ",
+                stop=self.stop,
+            )
+        except ToolTimeoutError as exc:
+            raise RuntimeError(f"{exc} (log: {log})") from exc
+        except subprocess.CalledProcessError as exc:
+            raise RuntimeError(
+                f"{label} with {python} exited with {exc.returncode} (log: {log}):\n{(exc.output or '').strip()}"
+            ) from exc
+        if _file_signature(self.output) in (None, stale):
+            raise RuntimeError(f"{label} with {python} did not write {self.output} for this job.")
+        try:
+            report = BgcAnnotateReport.model_validate_json(self.output.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:  # ValueError: pydantic's ValidationError and UnicodeDecodeError
+            raise RuntimeError(f"{label} wrote a report that cannot be read as a BGC Annotate report: {self.output}: {exc}") from exc
+        self.report = report
+        self.job_manager.append_log(
+            self.job_id, f"Completed Tool: {label} ({step_position(BGC_ANNOTATE)}) -> {self.output.name} (status {report.status})"
+        )
+        self.job_manager.update_tool_status(self.job_id, BGC_ANNOTATE_CARD, "completed", bgc_annotate_card(report), str(self.output))
+        self.reporter.complete_step(BGC_ANNOTATE)
+
+
+class _OtherBranchFailed(RuntimeError):
+    """Raised in the Chemical Structure branch at the end of a step when BGC Annotate failed meanwhile (T266)."""
 
 
 def _preflight(
@@ -1607,6 +1805,237 @@ def _file_signature(path: Path) -> tuple[int, int, int] | None:
     return (st.st_ino, st.st_size, st.st_mtime_ns)
 
 
+def _branch_ends_after(job_manager: JobManager, job_id: str, stop: ProcessStop, step: str) -> bool:
+    """At the end of ``step`` of the Chemical Structure branch (T266): raise :class:`_OtherBranchFailed` when BGC Annotate
+    failed meanwhile (its failure is the job's), ``True`` when the job was cancelled (said in the log: the step that ran
+    finished first, as a cancel always let it), else ``False``."""
+    reason = stop.reason
+    if reason is not None:
+        raise _OtherBranchFailed(f"{step_heading(step)} ended after {reason}")
+    job = job_manager.get_job(job_id)
+    if job and job.cancel_requested:
+        job_manager.append_log(job_id, f"Pipeline aborted after {step_heading(step)}.")
+        return True
+    return False
+
+
+def _run_chemical_steps(
+    job_manager: JobManager,
+    job_id: str,
+    reporter: JobPipelineReporter,
+    *,
+    consolidated_json: Path,
+    sample_out_dir: Path,
+    cpus: int | None,
+    paras: bool,
+    chamois: bool,
+    deeppk: bool,
+    stop: ProcessStop,
+) -> bool:
+    """Chemical Structure, then Chemical Classification, then Bioactivity & Properties: the branch of a web job that runs
+    beside BGC Annotate once BGC Mining has ended (decision 30, T266).
+
+    ``True`` when the three steps ran; ``False`` when the job was cancelled at the end of one of them. Raises what a step
+    raised, ``CommandStopped`` when BGC Annotate's failure stopped the Chemical Structure subprocess, and
+    :class:`_OtherBranchFailed` at the end of a step when BGC Annotate failed while it ran.
+    """
+    # -------------------------------------------------------------
+    # CHEMICAL STRUCTURE PREDICTION & RIPP (its stage was started with BGC Annotate's, by the worker)
+    # -------------------------------------------------------------
+    # Chemical Structure imports RAIChU, which exists only in funsuite-raichu: it runs as `funsuite
+    # chemical-structure` with that environment's interpreter (FUNSUITE_RAICHU_ENV), and its
+    # tools are verified with the same interpreter, not in the root environment (T87).
+    python2 = chemical_structure_python()
+    _preflight(
+        job_manager,
+        job_id,
+        reporter,
+        CHEMICAL_STRUCTURE,
+        required_tools_for_step(CHEMICAL_STRUCTURE, paras=paras),
+        python=python2,
+        hint=raichu_env_hint(),
+    )
+
+    chemical_structure_out = sample_out_dir / CHEMICAL_STRUCTURE_JSON
+    chemical_structure_tsv = sample_out_dir / CHEMICAL_STRUCTURE_STACHELHAUS_TSV
+    chemical_structure_routes = sample_out_dir / CHEMICAL_STRUCTURE_ROUTES_TSV
+    chemical_structure_svg = sample_out_dir / CHEMICAL_STRUCTURE_SVG_DIR
+    chemical_structure_svg.mkdir(parents=True, exist_ok=True)
+    stale_chemical_structure = _file_signature(chemical_structure_out)
+
+    chemical_structure_cards = (*CHEMICAL_STRUCTURE_TOOL_CARDS, CHEMICAL_STRUCTURE_PARAS_CARD) if paras else CHEMICAL_STRUCTURE_TOOL_CARDS
+    for t_id in chemical_structure_cards:
+        job_manager.update_tool_status(job_id, t_id, "running")
+
+    chemical_structure_label = f"{step_title(CHEMICAL_STRUCTURE)} (funsuite chemical-structure)"
+    chemical_structure_log = reporter.start_tool(CHEMICAL_STRUCTURE, 1, 1, chemical_structure_label)
+    job_manager.append_log(job_id, f"{step_title(CHEMICAL_STRUCTURE)} runs with {python2} (log: {chemical_structure_log})")
+    chemical_structure_error: str | None = None
+    try:
+        reporter.stream_command(
+            chemical_structure_command(python2, consolidated_json, sample_out_dir, chemical_structure_log.parent, cpus, paras=paras),
+            log_file=chemical_structure_log,
+            # The web runner passes no --timeout-min: `funsuite chemical-structure` bounds its BGC-MAP
+            # run by the same table value this limit is (TOOL_TIMEOUTS_MIN["chemical_structure"], T88).
+            limit=TimeLimit.start("chemical_structure", tool=f"{step_title(CHEMICAL_STRUCTURE)} (funsuite chemical-structure with {python2})"),
+            env=_chemical_structure_env(cpus),
+            prefix=f"[{step_title(CHEMICAL_STRUCTURE)}] ",
+            # BGC Annotate runs beside it: its failure terminates this process group (CommandStopped, T266).
+            stop=stop,
+        )
+    except ToolTimeoutError as exc:
+        chemical_structure_error = f"{exc} (log: {chemical_structure_log})"
+    except subprocess.CalledProcessError as exc:
+        chemical_structure_error = (
+            f"{step_title(CHEMICAL_STRUCTURE)} (funsuite chemical-structure with {python2}) exited with {exc.returncode} "
+            f"(log: {chemical_structure_log}):\n{(exc.output or '').strip()}"
+        )
+    else:
+        if _file_signature(chemical_structure_out) in (None, stale_chemical_structure):
+            chemical_structure_error = (
+                f"{step_title(CHEMICAL_STRUCTURE)} (funsuite chemical-structure with {python2}) did not write {chemical_structure_out} for this job."
+            )
+    if chemical_structure_error:
+        for t_id in chemical_structure_cards:
+            job_manager.update_tool_status(job_id, t_id, "failed", f"funsuite chemical-structure failed; see the {step_title(CHEMICAL_STRUCTURE)} log")
+        raise RuntimeError(chemical_structure_error)
+    report2 = ChemicalStructureReport.model_validate_json(chemical_structure_out.read_text(encoding="utf-8"))
+
+    job_manager.append_log(
+        job_id,
+        f"Completed Tool: {chemical_structure_label} ({step_position(CHEMICAL_STRUCTURE)}) -> {chemical_structure_out.name}, "
+        f"{chemical_structure_tsv.name}, {chemical_structure_routes.name}",
+    )
+    _report_chemical_structure_status(job_manager, job_id, report2, chemical_structure_out, chemical_structure_tsv, chemical_structure_svg, chemical_structure_routes)
+
+    reporter.complete_step(CHEMICAL_STRUCTURE)
+
+    if _branch_ends_after(job_manager, job_id, stop, CHEMICAL_STRUCTURE):
+        return False
+
+    # -------------------------------------------------------------
+    # CHEMICAL CLASSIFICATION
+    # -------------------------------------------------------------
+    job_manager.set_stage_running(job_id, stage_of(CHEMICAL_CLASSIFICATION), 70)
+    job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
+    job_manager.append_log(job_id, f"▶ {step_heading(CHEMICAL_CLASSIFICATION).upper()} & TAXONOMY")
+    job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
+
+    # CHAMOIS is opt-in (decision 15, T101): the job runs it only when the launcher's box was
+    # ticked, and then pre-flights it with the other Chemical Classification tools.
+    _preflight(job_manager, job_id, reporter, CHEMICAL_CLASSIFICATION, required_tools_for_step(CHEMICAL_CLASSIFICATION, chamois=chamois))
+
+    chemical_classification_out = sample_out_dir / CHEMICAL_CLASSIFICATION_JSON
+    chemical_classification_tsv = sample_out_dir / CHEMICAL_CLASSIFICATION_TSV
+
+    job_manager.update_tool_status(job_id, "bgcmac", "running")
+    job_manager.update_tool_status(job_id, "npclassifier", "running")
+    job_manager.update_tool_status(job_id, "classyfire", "running")
+    if chamois:
+        job_manager.update_tool_status(
+            job_id,
+            "chamois",
+            "running",
+            "Requested: the upstream chamois predict runs locally on each region GenBank file "
+            "(a shared region once); usually a few seconds",
+        )
+    else:
+        job_manager.update_tool_status(job_id, "chamois", "bypassed", CHAMOIS_NOT_REQUESTED)
+
+    # NP-Classifier runs locally (upstream's code and models in funsuite-npclassifier, T191) and
+    # ClassyFire on the Fiehn mirror plus the Wishart origin with the package defaults
+    # (ClassyFireConfig); the web runner exposes no ClassyFire endpoint/cache options yet.
+    # Chemical Classification reads the Chemical Structure report,
+    # as `funsuite chemical-classification` and the Snakemake rule do: the consolidated JSON holds no
+    # predicted SMILES until the final enrichment below.
+    classifier3 = ChemicalClassifier(cpus=cpus)
+    report3 = classifier3.process_sample(
+        input_path=chemical_structure_out,
+        output_path=chemical_classification_out,
+        output_tsv=chemical_classification_tsv,
+        chamois=chamois,
+    )
+
+    mac_count = sum(1 for c in report3.classifications if c.bgc_mac_prediction)
+    job_manager.update_tool_status(
+        job_id, "bgcmac", "completed", f"{mac_count} BGC-MAC attention scored", str(chemical_classification_out)
+    )
+    _report_npclassifier_status(job_manager, job_id, report3.metadata, chemical_classification_out)
+    _report_classyfire_status(job_manager, job_id, report3.metadata, chemical_classification_out)
+    _report_chamois_status(job_manager, job_id, report3.metadata, chemical_classification_out)
+
+    reporter.complete_step(CHEMICAL_CLASSIFICATION)
+
+    if _branch_ends_after(job_manager, job_id, stop, CHEMICAL_CLASSIFICATION):
+        return False
+
+    # -------------------------------------------------------------
+    # BIOACTIVITY & PROPERTIES PREDICTION
+    # -------------------------------------------------------------
+    job_manager.set_stage_running(job_id, stage_of(BIOACTIVITY_PROPERTIES), 88)
+    job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
+    job_manager.append_log(
+        job_id,
+        f"▶ {step_heading(BIOACTIVITY_PROPERTIES).upper()} (ADMET-AI + PIKAChU" + (" + Deep-PK)" if deeppk else ")"),
+    )
+    job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
+
+    # Deep-PK is opt-in (decision 15, T95): the job calls the web service only when the
+    # launcher's box was ticked, and then pre-flights it with the other Bioactivity & Properties tools.
+    _preflight(job_manager, job_id, reporter, BIOACTIVITY_PROPERTIES, required_tools_for_step(BIOACTIVITY_PROPERTIES, deeppk=deeppk))
+
+    bioactivity_properties_out = sample_out_dir / BIOACTIVITY_PROPERTIES_JSON
+    bioactivity_properties_tsv = sample_out_dir / BIOACTIVITY_PROPERTIES_TSV
+
+    job_manager.update_tool_status(job_id, "pikachu", "running")
+    job_manager.update_tool_status(job_id, "admet_ai", "running")
+    if deeppk:
+        job_manager.update_tool_status(
+            job_id,
+            "deeppk",
+            "running",
+            "Requested: after ADMET-AI it sends the unique predicted SMILES to the Deep-PK server "
+            "(University of Queensland); one job, usually 1-2 minutes",
+        )
+    else:
+        job_manager.update_tool_status(job_id, "deeppk", "bypassed", DEEPPK_NOT_REQUESTED)
+
+    # Bioactivity & Properties reads the Chemical Classification report (what `funsuite bioactivity-properties <sample>`
+    # picks), which carries the Chemical Structure SMILES; never the consolidated JSON, which has none yet.
+    predictor4 = BioactivityPropertiesPredictor(deeppk=deeppk, cpus=cpus)
+    try:
+        report4 = predictor4.process_sample(
+            input_path=chemical_classification_out,
+            output_path=bioactivity_properties_out,
+            output_tsv=bioactivity_properties_tsv,
+        )
+    except DeepPKError as exc:
+        # An unreachable service, a job past its deadline or an answer that does not follow
+        # the verified shape: shown on the card, and the job fails with the same message.
+        job_manager.update_tool_status(job_id, "deeppk", "failed", str(exc))
+        raise
+
+    mw_count = sum(1 for p in report4.predictions if p.molecular_weight is not None)
+    mw_withheld = int(report4.metadata.get("molecular_weights_withheld") or 0)
+    job_manager.update_tool_status(
+        job_id,
+        "pikachu",
+        "completed",
+        f"{mw_count} molecular weight(s) from predicted SMILES"
+        + (
+            f"; {mw_withheld} partial structure(s) withheld (wildcard atom: a fragment has no molecular weight)"
+            if mw_withheld
+            else ""
+        ),
+        str(bioactivity_properties_out),
+    )
+    _report_admet_ai_status(job_manager, job_id, report4.metadata, bioactivity_properties_out)
+    _report_deeppk_status(job_manager, job_id, report4.metadata, bioactivity_properties_out)
+
+    reporter.complete_step(BIOACTIVITY_PROPERTIES)
+    return True
+
+
 def run_pipeline_worker(
     job_id: str,
     sample_name: str,
@@ -1627,14 +2056,18 @@ def run_pipeline_worker(
     paras: bool = False,
     job_manager: JobManager = global_job_manager,
 ) -> None:
-    """Sequential runner executing Steps 1, 2, 3, and 4 in a background thread.
+    """The runner of a web job, in a background thread: BGC Mining, then BGC Annotate (``funsuite bgc-annotate``, in a
+    thread of its own) beside Chemical Structure, Chemical Classification and Bioactivity & Properties (decision 30, T266),
+    then the one merge of their reports into the dataset once both branches have ended. A failure in either branch fails the
+    job and stops the other's subprocess (``ProcessStop``); a cancel lets the steps running finish and starts no other.
 
     ``smips_interproscan_tsv`` (a TSV the server stored from an upload) replaces InterProScan for
     SMIPS; ``cassis_anchors`` / ``cassis_anchors_from_smips`` are CASSIS's anchor genes, and
     ``icsbgc_skip_cassis`` runs icsBGC's anchor scan alone, as the ``funsuite bgc-mining`` options of the
     same names. ``cpus`` is the job's CPU allocation for every step (``None``: every CPU this
-    server may use, T100): Step 1's tools and consolidation searches, Step 2's ``--cpus``, and the
-    torch/BLAS pools of Steps 3 and 4. ``deeppk`` (the launcher's Deep-PK box, off by default;
+    server may use, T100): BGC Mining's tools and consolidation searches, the ``--cpus`` of BGC Annotate and of Chemical
+    Structure (each gets the whole allocation while the two run at the same time: decision 39), and the torch/BLAS pools of
+    Chemical Classification and Bioactivity & Properties. ``deeppk`` (the launcher's Deep-PK box, off by default;
     decision 15, T95) sends the unique predicted SMILES to the Deep-PK server in Step 4, is
     verified before Step 1 starts, and fails the job when the service cannot be reached; without
     it nothing is sent and the Deep-PK card is ``bypassed``. ``chamois`` (the launcher's CHAMOIS
@@ -1733,6 +2166,9 @@ def run_pipeline_worker(
             ),
         ]
         _preflight(job_manager, job_id, reporter, BGC_MINING, bgc_mining_required)
+        # BGC Annotate's annotators (the defaults: decision 21) are verified now too, before BGC Mining runs for hours; the
+        # command checks them again when it starts. None while no annotator is built (T267-T279).
+        _preflight(job_manager, job_id, reporter, BGC_ANNOTATE, required_tools_for_step(BGC_ANNOTATE))
         if deeppk:
             # Bioactivity & Properties verifies Deep-PK again, but only after hours of the steps before it: check it now, offline.
             job_manager.append_log(
@@ -1943,207 +2379,58 @@ def run_pipeline_worker(
         reporter.complete_step(BGC_MINING)
 
         # -------------------------------------------------------------
-        # CHEMICAL STRUCTURE PREDICTION & RIPP (BGC Annotate, which also starts after BGC Mining, has no web runner yet:
-        # T265, T266)
+        # BGC ANNOTATE BESIDE CHEMICAL STRUCTURE (decision 30, T266): both start now, after BGC Mining, each with the
+        # job's whole CPU allocation (decision 39). BGC Annotate runs in a thread of its own; Chemical Structure and the
+        # steps after it run here. One switch for the two: a failure in either terminates the other's subprocess.
         # -------------------------------------------------------------
+        job_manager.set_stage_running(job_id, stage_of(BGC_ANNOTATE), 40)
         job_manager.set_stage_running(job_id, stage_of(CHEMICAL_STRUCTURE), 40)
         job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
-        job_manager.append_log(job_id, f"▶ {step_heading(CHEMICAL_STRUCTURE).upper()} PREDICTION & RIPP")
-        job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
-
-        # Step 2 imports RAIChU, which exists only in funsuite-raichu: it runs as `funsuite
-        # structure` with that environment's interpreter (FUNSUITE_RAICHU_ENV), and its three
-        # tools are verified with the same interpreter, not in the root environment (T87).
-        python2 = chemical_structure_python()
-        _preflight(
-            job_manager,
-            job_id,
-            reporter,
-            CHEMICAL_STRUCTURE,
-            required_tools_for_step(CHEMICAL_STRUCTURE, paras=paras),
-            python=python2,
-            hint=raichu_env_hint(),
-        )
-
-        chemical_structure_out = sample_out_dir / CHEMICAL_STRUCTURE_JSON
-        chemical_structure_tsv = sample_out_dir / CHEMICAL_STRUCTURE_STACHELHAUS_TSV
-        chemical_structure_routes = sample_out_dir / CHEMICAL_STRUCTURE_ROUTES_TSV
-        chemical_structure_svg = sample_out_dir / CHEMICAL_STRUCTURE_SVG_DIR
-        chemical_structure_svg.mkdir(parents=True, exist_ok=True)
-        stale_chemical_structure = _file_signature(chemical_structure_out)
-
-        chemical_structure_cards = (*CHEMICAL_STRUCTURE_TOOL_CARDS, CHEMICAL_STRUCTURE_PARAS_CARD) if paras else CHEMICAL_STRUCTURE_TOOL_CARDS
-        for t_id in chemical_structure_cards:
-            job_manager.update_tool_status(job_id, t_id, "running")
-
-        chemical_structure_label = f"{step_title(CHEMICAL_STRUCTURE)} (funsuite chemical-structure)"
-        chemical_structure_log = reporter.start_tool(CHEMICAL_STRUCTURE, 1, 1, chemical_structure_label)
-        job_manager.append_log(job_id, f"{step_title(CHEMICAL_STRUCTURE)} runs with {python2} (log: {chemical_structure_log})")
-        chemical_structure_error: str | None = None
-        try:
-            reporter.stream_command(
-                chemical_structure_command(python2, consolidated_json, sample_out_dir, chemical_structure_log.parent, cpus, paras=paras),
-                log_file=chemical_structure_log,
-                # The web runner passes no --timeout-min: `funsuite chemical-structure` bounds its BGC-MAP
-                # run by the same table value this limit is (TOOL_TIMEOUTS_MIN["chemical_structure"], T88).
-                limit=TimeLimit.start("chemical_structure", tool=f"{step_title(CHEMICAL_STRUCTURE)} (funsuite chemical-structure with {python2})"),
-                env=_chemical_structure_env(cpus),
-                prefix=f"[{step_title(CHEMICAL_STRUCTURE)}] ",
-            )
-        except ToolTimeoutError as exc:
-            chemical_structure_error = f"{exc} (log: {chemical_structure_log})"
-        except subprocess.CalledProcessError as exc:
-            chemical_structure_error = (
-                f"{step_title(CHEMICAL_STRUCTURE)} (funsuite chemical-structure with {python2}) exited with {exc.returncode} "
-                f"(log: {chemical_structure_log}):\n{(exc.output or '').strip()}"
-            )
-        else:
-            if _file_signature(chemical_structure_out) in (None, stale_chemical_structure):
-                chemical_structure_error = (
-                    f"{step_title(CHEMICAL_STRUCTURE)} (funsuite chemical-structure with {python2}) did not write {chemical_structure_out} for this job."
-                )
-        if chemical_structure_error:
-            for t_id in chemical_structure_cards:
-                job_manager.update_tool_status(job_id, t_id, "failed", f"funsuite chemical-structure failed; see the {step_title(CHEMICAL_STRUCTURE)} log")
-            raise RuntimeError(chemical_structure_error)
-        report2 = ChemicalStructureReport.model_validate_json(chemical_structure_out.read_text(encoding="utf-8"))
-
         job_manager.append_log(
-            job_id,
-            f"Completed Tool: {chemical_structure_label} ({step_position(CHEMICAL_STRUCTURE)}) -> {chemical_structure_out.name}, "
-            f"{chemical_structure_tsv.name}, {chemical_structure_routes.name}",
-        )
-        _report_chemical_structure_status(job_manager, job_id, report2, chemical_structure_out, chemical_structure_tsv, chemical_structure_svg, chemical_structure_routes)
-
-        reporter.complete_step(CHEMICAL_STRUCTURE)
-
-        job = job_manager.get_job(job_id)
-        if job and job.cancel_requested:
-            job_manager.append_log(job_id, f"Pipeline aborted after {step_heading(CHEMICAL_STRUCTURE)}.")
-            return
-
-        # -------------------------------------------------------------
-        # CHEMICAL CLASSIFICATION
-        # -------------------------------------------------------------
-        job_manager.set_stage_running(job_id, stage_of(CHEMICAL_CLASSIFICATION), 70)
-        job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
-        job_manager.append_log(job_id, f"▶ {step_heading(CHEMICAL_CLASSIFICATION).upper()} & TAXONOMY")
-        job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
-
-        # CHAMOIS is opt-in (decision 15, T101): the job runs it only when the launcher's box was
-        # ticked, and then pre-flights it with the other Step 3 tools.
-        _preflight(job_manager, job_id, reporter, CHEMICAL_CLASSIFICATION, required_tools_for_step(CHEMICAL_CLASSIFICATION, chamois=chamois))
-
-        chemical_classification_out = sample_out_dir / CHEMICAL_CLASSIFICATION_JSON
-        chemical_classification_tsv = sample_out_dir / CHEMICAL_CLASSIFICATION_TSV
-
-        job_manager.update_tool_status(job_id, "bgcmac", "running")
-        job_manager.update_tool_status(job_id, "npclassifier", "running")
-        job_manager.update_tool_status(job_id, "classyfire", "running")
-        if chamois:
-            job_manager.update_tool_status(
-                job_id,
-                "chamois",
-                "running",
-                "Requested: the upstream chamois predict runs locally on each region GenBank file "
-                "(a shared region once); usually a few seconds",
-            )
-        else:
-            job_manager.update_tool_status(job_id, "chamois", "bypassed", CHAMOIS_NOT_REQUESTED)
-
-        # NP-Classifier runs locally (upstream's code and models in funsuite-npclassifier, T191) and
-        # ClassyFire on the Fiehn mirror plus the Wishart origin with the package defaults
-        # (ClassyFireConfig); the web runner exposes no ClassyFire endpoint/cache options yet.
-        # Step 3 reads the Step 2 report,
-        # as `funsuite chemical-classification` and the Snakemake rule do: the consolidated JSON holds no
-        # predicted SMILES until the final enrichment below.
-        classifier3 = ChemicalClassifier(cpus=cpus)
-        report3 = classifier3.process_sample(
-            input_path=chemical_structure_out,
-            output_path=chemical_classification_out,
-            output_tsv=chemical_classification_tsv,
-            chamois=chamois,
-        )
-
-        mac_count = sum(1 for c in report3.classifications if c.bgc_mac_prediction)
-        job_manager.update_tool_status(
-            job_id, "bgcmac", "completed", f"{mac_count} BGC-MAC attention scored", str(chemical_classification_out)
-        )
-        _report_npclassifier_status(job_manager, job_id, report3.metadata, chemical_classification_out)
-        _report_classyfire_status(job_manager, job_id, report3.metadata, chemical_classification_out)
-        _report_chamois_status(job_manager, job_id, report3.metadata, chemical_classification_out)
-
-        reporter.complete_step(CHEMICAL_CLASSIFICATION)
-
-        job = job_manager.get_job(job_id)
-        if job and job.cancel_requested:
-            job_manager.append_log(job_id, f"Pipeline aborted after {step_heading(CHEMICAL_CLASSIFICATION)}.")
-            return
-
-        # -------------------------------------------------------------
-        # BIOACTIVITY & PROPERTIES PREDICTION
-        # -------------------------------------------------------------
-        job_manager.set_stage_running(job_id, stage_of(BIOACTIVITY_PROPERTIES), 88)
-        job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
-        job_manager.append_log(
-            job_id,
-            f"▶ {step_heading(BIOACTIVITY_PROPERTIES).upper()} (ADMET-AI + PIKAChU" + (" + Deep-PK)" if deeppk else ")"),
+            job_id, f"▶ {step_heading(BGC_ANNOTATE).upper()} AND {step_heading(CHEMICAL_STRUCTURE).upper()}, SIDE BY SIDE"
         )
         job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
-
-        # Deep-PK is opt-in (decision 15, T95): the job calls the web service only when the
-        # launcher's box was ticked, and then pre-flights it with the other Step 4 tools.
-        _preflight(job_manager, job_id, reporter, BIOACTIVITY_PROPERTIES, required_tools_for_step(BIOACTIVITY_PROPERTIES, deeppk=deeppk))
-
-        bioactivity_properties_out = sample_out_dir / BIOACTIVITY_PROPERTIES_JSON
-        bioactivity_properties_tsv = sample_out_dir / BIOACTIVITY_PROPERTIES_TSV
-
-        job_manager.update_tool_status(job_id, "pikachu", "running")
-        job_manager.update_tool_status(job_id, "admet_ai", "running")
-        if deeppk:
-            job_manager.update_tool_status(
-                job_id,
-                "deeppk",
-                "running",
-                "Requested: after ADMET-AI it sends the unique predicted SMILES to the Deep-PK server "
-                "(University of Queensland); one job, usually 1-2 minutes",
-            )
-        else:
-            job_manager.update_tool_status(job_id, "deeppk", "bypassed", DEEPPK_NOT_REQUESTED)
-
-        # Step 4 reads the Step 3 report (what `funsuite bioactivity-properties <sample>` picks), which
-        # carries the Step 2 SMILES; never the consolidated JSON, which has none yet.
-        predictor4 = BioactivityPropertiesPredictor(deeppk=deeppk, cpus=cpus)
+        stop = ProcessStop()
+        annotate = _AnnotateBranch(
+            job_manager, job_id, reporter, consolidated_json=consolidated_json, sample_out_dir=sample_out_dir, cpus=cpus, stop=stop
+        )
+        annotate_thread = threading.Thread(target=annotate.run, name=f"{job_id}-{stage_of(BGC_ANNOTATE)}", daemon=True)
+        annotate_thread.start()
         try:
-            report4 = predictor4.process_sample(
-                input_path=chemical_classification_out,
-                output_path=bioactivity_properties_out,
-                output_tsv=bioactivity_properties_tsv,
+            chemical_steps_ran = _run_chemical_steps(
+                job_manager,
+                job_id,
+                reporter,
+                consolidated_json=consolidated_json,
+                sample_out_dir=sample_out_dir,
+                cpus=cpus,
+                paras=paras,
+                chamois=chamois,
+                deeppk=deeppk,
+                stop=stop,
             )
-        except DeepPKError as exc:
-            # An unreachable service, a job past its deadline or an answer that does not follow
-            # the verified shape: shown on the card, and the job fails with the same message.
-            job_manager.update_tool_status(job_id, "deeppk", "failed", str(exc))
+        except Exception as err:
+            # This branch failed (or was stopped by BGC Annotate's failure): BGC Annotate's process is stopped too, and the
+            # job fails once it has ended, with the reason of the branch that failed first (docs/pipeline_five_steps.md §5).
+            if annotate_thread.is_alive() and stop.reason is None:
+                job_manager.append_log(job_id, f"Stopping {step_title(BGC_ANNOTATE)}: the job fails once it has stopped.")
+            stop.stop(f"{step_title(CHEMICAL_STRUCTURE)} or a step after it failed")
+            annotate_thread.join()
+            if isinstance(err, (CommandStopped, _OtherBranchFailed)) and annotate.error is not None:
+                raise RuntimeError(annotate.error) from err
             raise
-
-        mw_count = sum(1 for p in report4.predictions if p.molecular_weight is not None)
-        mw_withheld = int(report4.metadata.get("molecular_weights_withheld") or 0)
-        job_manager.update_tool_status(
-            job_id,
-            "pikachu",
-            "completed",
-            f"{mw_count} molecular weight(s) from predicted SMILES"
-            + (
-                f"; {mw_withheld} partial structure(s) withheld (wildcard atom: a fragment has no molecular weight)"
-                if mw_withheld
-                else ""
-            ),
-            str(bioactivity_properties_out),
-        )
-        _report_admet_ai_status(job_manager, job_id, report4.metadata, bioactivity_properties_out)
-        _report_deeppk_status(job_manager, job_id, report4.metadata, bioactivity_properties_out)
-
-        reporter.complete_step(BIOACTIVITY_PROPERTIES)
+        # The job ends when both branches have ended.
+        if annotate_thread.is_alive():
+            job_manager.append_log(job_id, f"Waiting for {step_title(BGC_ANNOTATE)} to end; the reports are merged after it.")
+        annotate_thread.join()
+        if annotate.error is not None:
+            raise RuntimeError(annotate.error)
+        if not chemical_steps_ran:
+            return
+        job = job_manager.get_job(job_id)
+        if job and job.cancel_requested:
+            job_manager.append_log(job_id, "Pipeline aborted after its last steps ended: the reports are not merged.")
+            return
 
         # -------------------------------------------------------------
         # UNIFIED DATASET ENRICHMENT & SVG EMBEDDING
@@ -2155,21 +2442,28 @@ def run_pipeline_worker(
         # An unreadable dataset raises EnrichmentError (the job fails below with the reason).
         enrichment = enrich_consolidated_json(
             consolidated_json_path=consolidated_json,
-            chemical_structure_json_path=chemical_structure_out,
-            chemical_classification_json_path=chemical_classification_out,
-            bioactivity_properties_json_path=bioactivity_properties_out,
-            svg_dir=chemical_structure_svg,
+            chemical_structure_json_path=sample_out_dir / CHEMICAL_STRUCTURE_JSON,
+            chemical_classification_json_path=sample_out_dir / CHEMICAL_CLASSIFICATION_JSON,
+            bioactivity_properties_json_path=sample_out_dir / BIOACTIVITY_PROPERTIES_JSON,
+            svg_dir=sample_out_dir / CHEMICAL_STRUCTURE_SVG_DIR,
+            bgc_annotate_json_path=annotate.output,
         )
         # A diagram that exists and cannot be read leaves its structure in the dataset: a job warning.
         for message in enrichment.warnings:
             job_manager.add_warning(job_id, message)
-        # A Step 2-4 report that exists and did not reach the dataset: the web app would show that
+        # A step report that exists and did not reach the dataset: the web app would show that
         # step empty, so the job is not completed (the dataset file was left as Step 1 wrote it).
         unmerged = [*enrichment.failures, *([enrichment.save_error] if enrichment.save_error else [])]
         if unmerged:
             raise EnrichmentError(
                 "The steps of this job ran, but their results did not all reach the dataset "
                 f"{consolidated_json}: " + "; ".join(unmerged)
+            )
+        if annotate.report is not None:
+            job_manager.append_log(
+                job_id,
+                f"Merged the {step_title(BGC_ANNOTATE)} report ({annotate.output.name}, status {annotate.report.status}, "
+                f"{len(annotate.report.genes)} gene and {len(annotate.report.bgcs)} BGC summaries) into the dataset.",
             )
 
         reporter.close()

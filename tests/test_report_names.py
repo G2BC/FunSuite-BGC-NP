@@ -163,7 +163,7 @@ class TestTheReportFieldsAreNamedByFunction:
             mining_tools=["antismash"], cpus=1, skip_corefinder=True, skip_bigscape=True, skip_mibig_blast=True,
             starfish_sketch_merge_bp=1, smips_on_tsv=False, icsbgc_skip_cassis=False, deeppk=False, chamois=False,
         )
-        assert set(record) == {"source", "basis", "cpus", BGC_MINING, CHEMICAL_STRUCTURE, CHEMICAL_CLASSIFICATION, BIOACTIVITY_PROPERTIES}
+        assert set(record) == {"source", "basis", "cpus", *STEP_IDS}  # BGC Annotate's too since its web runner (T266)
         assert "routing" in record[CHEMICAL_STRUCTURE] and "paras" in record[CHEMICAL_STRUCTURE]
         lines = pipeline_runner.describe_job_parameters(record)
         assert any(line.startswith("bgc_mining antismash: ") for line in lines)

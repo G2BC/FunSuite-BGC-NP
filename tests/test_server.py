@@ -90,8 +90,11 @@ class TestJobManager:
         assert job.status == "pending"
         # The job record names its stages by step id and says its layout (T253, decision 39); no stage runs yet.
         assert job.pipeline_layout == 5 and job.running_stages == []
-        assert len(job.tools) == 24
+        assert len(job.tools) == 25
         assert "toucan" not in job.tools  # the Pfam-window classifier was removed
+        # BGC Annotate's runner has a card of its own (T266): the stage a web job runs beside Chemical Structure.
+        assert job.tools["bgc_annotate"].stage == "bgc-annotate" and job.tools["bgc_annotate"].status == "pending"
+        assert job.tools["bgc_annotate"].name.startswith("Annotation runner")
         # The MIBiG DIAMOND search has a BGC Mining card of its own (T168), before BiG-SCAPE's.
         assert job.tools["mibig_blast"].stage == "bgc-mining" and job.tools["mibig_blast"].status == "pending"
         assert job.tools["mibig_blast"].name == "MIBiG DIAMOND search (KnownClusterBlast scoring)"
@@ -575,6 +578,20 @@ class TestServerEndpoints:
                 assert zf.read(f"S4/chemical_structure/{ROUTES_TSV_NAME}") == b"structure_routes.tsv\n"
                 assert {f"S4/chemical_structure/{n}" for n in ("chemical_structure.json", "stachelhaus_nn_predictions.tsv")} <= set(zf.namelist())
 
+    def test_download_zip_carries_the_bgc_annotate_outputs(self, server):
+        """T266: a web job writes BGC Annotate's report, evidence tables, tools' own files and cache under
+        `bgc_annotate/`; the results ZIP archives every file of the sample, so all of them are in it, byte for byte."""
+        base_url, _, _, results_dir = server
+        annotate = results_dir / "S5" / "bgc_annotate"
+        files = ("bgc_annotate.json", "evidence/dbcan.tsv", "raw/dbcan/chunk/out.txt", "cache/dbcan/manifest.json")
+        for name in files:
+            (annotate / name).parent.mkdir(parents=True, exist_ok=True)
+            (annotate / name).write_bytes(f"{name}\n".encode())
+        with urllib.request.urlopen(f"{base_url}/api/results/download?sample=S5") as resp:
+            with zipfile.ZipFile(io.BytesIO(resp.read())) as zf:
+                for name in files:
+                    assert zf.read(f"S5/bgc_annotate/{name}") == f"{name}\n".encode()
+
     def test_upload_rejects_json(self, server):
         base_url, _, _, _ = server
         boundary = "----WebKitFormBoundaryTest123"
@@ -689,8 +706,9 @@ class TestServerEndpoints:
         # BGC Annotate and Chemical Structure wait for BGC Mining only: they run side by side (§5).
         after = {s["id"]: s["after"] for s in data["stages"]}
         assert after["bgc-annotate"] == after["chemical-structure"] == ["bgc-mining"]
-        # Every card belongs to a stage; BGC Annotate has none yet (no web runner until T266), so a job does not run it.
-        assert {t["stage"] for t in data["tools"]} == {s["id"] for s in data["stages"]} - {"bgc-annotate"}
+        # Every card belongs to a stage, and every stage has a card: a web job runs the five steps (BGC Annotate since T266).
+        assert {t["stage"] for t in data["tools"]} == {s["id"] for s in data["stages"]}
+        assert [t["id"] for t in data["tools"] if t["stage"] == "bgc-annotate"] == ["bgc_annotate"]
         also = {s["id"]: s["alsoRuns"] for s in data["stages"]}
         assert also["chemical-classification"] == ["MIBiG-hit class", "FunSuite rule class"]
         # BGC Mining runs nothing without a card: the MIBiG DIAMOND search it used to list has one (T168),
@@ -1386,8 +1404,11 @@ class TestWorkerAnchorTools:
         from funsuite_bgc_np.server import pipeline_runner
 
         record: dict = {"preflight": [], "prepare_smips": [], "prepare_icsbgc": [], "discover": []}
+        # BGC Mining's gate only (BGC Annotate's, which follows it, has no tool while no annotator is built: T266).
         monkeypatch.setattr(
-            pipeline_runner, "_preflight", lambda jm, jid, rep, step, tools: record["preflight"].append(list(tools))
+            pipeline_runner,
+            "_preflight",
+            lambda jm, jid, rep, step, tools: record["preflight"].append(list(tools)) if step == "bgc_mining" else None,
         )
         monkeypatch.setattr(pipeline_runner, "prepare_smips", lambda **kw: record["prepare_smips"].append(kw))
         monkeypatch.setattr(pipeline_runner, "prepare_icsbgc", lambda **kw: record["prepare_icsbgc"].append(kw))
@@ -2375,6 +2396,27 @@ class TestUnreadableSamples:
         (sample_dir / "chemical_classification/chemical_classification.json").unlink()  # the step has not run: served
         status, data, _ = _send(f"{base_url}/api/results?sample=half")
         assert status == 200 and data["bgcs"][0]["structure_prediction"]["bgc_id"] == "BGC_1"
+
+    def test_the_bgc_annotate_report_a_web_job_writes_is_merged_when_the_sample_opens(self, server):
+        """T266: `GET /api/results` reads the BGC Annotate report beside the other step reports. A report of no annotator
+        (what every job writes until an annotator is built) is served and places nothing; one that breaks the contract is
+        a 500 naming it, never a dataset that silently lacks the step."""
+        base_url, _, _, results_dir = server
+        sample_dir, consolidated = _sample_tree(results_dir, "annotated")
+        report = sample_dir / "bgc_annotate" / "bgc_annotate.json"
+        report.parent.mkdir(parents=True)
+        report.write_text(
+            json.dumps({"sample_id": "annotated", "created_at": "2026-10-19T00:00:00+00:00", "status": "no_annotator_run", "vocabulary_version": "1.0.0"}),
+            encoding="utf-8",
+        )
+        before = consolidated.read_bytes()
+        status, data, _ = _send(f"{base_url}/api/results?sample=annotated")
+        assert status == 200 and data["bgcs"][0]["structure_prediction"]["bgc_id"] == "BGC_1"
+        assert "annotation" not in data["bgcs"][0]
+        report.write_text('{"sample_id": "annotated", "status": "annotated"}', encoding="utf-8")
+        status, data, _ = _send(f"{base_url}/api/results?sample=annotated")
+        assert status == 500 and "BGC Annotate report" in data["error"] and "bgc_annotate.json" in data["error"]
+        assert consolidated.read_bytes() == before
 
     def test_a_diagram_that_cannot_be_read_is_logged_at_warning_and_the_sample_is_served(self, server, caplog):
         base_url, _, _, results_dir = server

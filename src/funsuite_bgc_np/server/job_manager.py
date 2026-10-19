@@ -32,6 +32,7 @@ def stage_of(step_id: str) -> str:
 
 
 _MINING = stage_of(BGC_MINING)
+_ANNOTATE = stage_of(BGC_ANNOTATE)
 _STRUCTURE = stage_of(CHEMICAL_STRUCTURE)
 _CLASSIFICATION = stage_of(CHEMICAL_CLASSIFICATION)
 _BIOACTIVITY = stage_of(BIOACTIVITY_PROPERTIES)
@@ -62,6 +63,10 @@ ALL_PIPELINE_TOOLS = [
     {"id": "mibig_blast", "name": "MIBiG DIAMOND search (KnownClusterBlast scoring)", "stage": _MINING},
     {"id": "bigscape", "name": "BiG-SCAPE 2.0 (GCF Networks)", "stage": _MINING},
     {"id": "corefinder", "name": "CoreFinder (ESM-2/RoBERTa)", "stage": _MINING},
+    # BGC Annotate (T266): `funsuite bgc-annotate`, run beside Chemical Structure. One card for the runner (the scope, one run
+    # of each annotator per distinct protein, the cache and the evidence tables), filled from its report; no annotator is
+    # built yet (cards T267-T279), so the card says that no annotator ran.
+    {"id": "bgc_annotate", "name": "Annotation runner (FunSuite: scope, per-protein cache, evidence tables)", "stage": _ANNOTATE},
     # Chemical Structure. The matcher's card carries its tool id `stachelhaus_nn` (T68); `maspr` names only the
     # upstream MASPR wrapper, which has no card: web jobs run the ensemble engine without it.
     # The card of the structure routing (T228, T233, T235). Its id stays `tractability`, the key the runner and its tests use;
@@ -107,8 +112,9 @@ _ALSO_RUNS: dict[str, tuple[str, ...]] = {CHEMICAL_CLASSIFICATION: ("MIBiG-hit c
 #: one catalogue the progress page reads (T122: the page keeps no list of its own). ``id`` is the step's kebab-case id,
 #: ``order`` its number, ``badge`` and ``title`` come from ``pipeline_steps`` (the one place they live), ``after`` names
 #: the stages it waits for (§5: BGC Annotate and Chemical Structure both wait for BGC Mining only, so they run at the same
-#: time), and ``alsoRuns`` what it runs without a card. A stage with no card and nothing in ``alsoRuns`` (BGC Annotate,
-#: until its runner exists: T265, T266) is one the web job does not run, and the page says so.
+#: time), and ``alsoRuns`` what it runs without a card. A stage with no card and nothing in ``alsoRuns`` would be one the
+#: web job does not run, and the page would say so; every stage has a card since BGC Annotate's runner joined the job
+#: (T266).
 PIPELINE_STAGES: list[dict[str, Any]] = [
     {
         "id": step.kebab,
@@ -128,7 +134,7 @@ STAGE_IDS: tuple[str, ...] = tuple(stage["id"] for stage in PIPELINE_STAGES)
 INTERRUPTED_SNIPPET = "Stopped: the job failed while this tool was running; the reason is in the log below"
 
 #: Stages that run as ONE process or call (Chemical Structure: ``funsuite chemical-structure``; Chemical Classification and
-#: Bioactivity & Properties: one ``process_sample`` call each; BGC Annotate: its own runner, T266). Their cards start and
+#: Bioactivity & Properties: one ``process_sample`` call each; BGC Annotate: ``funsuite bgc-annotate``, T266). Their cards start and
 #: end together, so a card's own duration would be the stage's, repeated on every card: they get none, and
 #: ``Job.stage_durations`` carries the stage's. BGC Mining runs its mining tools one after another and each one is timed.
 STAGE_TIMED_STAGES = frozenset(

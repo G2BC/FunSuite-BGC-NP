@@ -2506,13 +2506,26 @@ describe('The progress page shows the server\'s cards, artifacts and times; the 
     // A skipped search is bypassed from the start: the stage no longer claims to run it.
     const skipped = mining.map((t) => (t.id === 'mibig_blast' ? { ...t, status: 'bypassed' } : t));
     assert.strictEqual(stageSummary(miningStage, skipped), 'antiSMASH 8.0, BiG-SCAPE 2.0');
-    // T253: a stage with no card and nothing it runs without one (BGC Annotate, until its runner exists) is one a web job does
-    // not run, and says so; it is never "waiting" or "finished".
+    // T253: a stage with no card and nothing it runs without one (BGC Annotate was one until its runner joined the job, T266)
+    // is one a web job does not run, and says so; it is never "waiting" or "finished".
     const annotate = { id: 'bgc-annotate', order: 2, title: 'BGC Annotate', badge: 'Step 2', after: ['bgc-mining'], alsoRuns: [] };
     assert.strictEqual(stageRuns(annotate, [...tools, ...mining]), false);
     assert.strictEqual(stageSummary(annotate, [...tools, ...mining]), STAGE_NOT_RUN_SUMMARY);
     assert.match(STAGE_NOT_RUN, /^Not run: /);
     assert.strictEqual(stageState(annotate, { status: 'completed', running_stages: [], stage_durations: { 'bgc-mining': '1s' } }, mining), 'not-run');
+    // T266: BGC Annotate's runner has a card in every job, so the stage runs, runs beside Chemical Structure and lists its
+    // runner; the server's list gives every stage a card, so no stage of a web job is "not run" any more.
+    const runner = { id: 'bgc_annotate', name: 'Annotation runner (FunSuite: scope, per-protein cache, evidence tables)', stage: 'bgc-annotate', status: 'running' };
+    assert.strictEqual(stageRuns(annotate, [...tools, ...mining, runner]), true);
+    assert.strictEqual(stageSummary(annotate, [runner]), 'Annotation runner');
+    const both = { status: 'running', running_stages: ['bgc-annotate', 'chemical-structure'], stage_durations: { 'bgc-mining': '1s' } };
+    assert.strictEqual(stageState(annotate, both, [runner]), 'running');
+    const jobManager = fs.readFileSync(path.resolve(webDir, '..', 'src', 'funsuite_bgc_np', 'server', 'job_manager.py'), 'utf-8');
+    const cardStages = new Set([...jobManager.matchAll(/"stage": (_[A-Z]+)\}/g)].map((m) => m[1]));
+    const stageConstants = [...jobManager.matchAll(/^(_[A-Z]+) = stage_of\(/gm)].map((m) => m[1]);
+    assert.deepStrictEqual(stageConstants, ['_MINING', '_ANNOTATE', '_STRUCTURE', '_CLASSIFICATION', '_BIOACTIVITY']);
+    for (const stage of stageConstants) assert.ok(cardStages.has(stage), `job_manager.py lists a card for ${stage}: a web job runs every stage`);
+    assert.match(jobManager, /\{"id": "bgc_annotate", "name": "Annotation runner \(FunSuite: scope, per-protein cache, evidence tables\)", "stage": _ANNOTATE\}/);
     assert.doesNotMatch(progress, /mibig_blast|MIBiG DIAMOND/, 'the page keeps no card or tool name of its own (T122, T168)');
     assert.strictEqual(shortToolName('f-BGM (Deep Learning)'), 'f-BGM');
     assert.strictEqual(shortToolName('antiSMASH 8.0'), 'antiSMASH 8.0');
@@ -10911,9 +10924,15 @@ describe('A step number is spelled in utils/steps.ts only; the stages and labels
     const home = read(path.join('pages', 'HomePage.tsx'));
     assert.match(home, /\{STEPS\.map\(\(st\) => \{\n\s+const \{ icon: Icon, color, desc \} = STEP_OVERVIEW\[st\.id\];/);
     assert.match(home, /\{stepBadge\(st\.id\)\}/);
-    // the launcher says BGC Annotate does not run yet: no step is presented as running that has no runner
-    assert.match(home, /\[BGC_ANNOTATE\]: \{[\s\S]{0,300}Not run yet: this version has no runner for it, so a job skips it\./);
+    // T266: the launcher says a job runs BGC Annotate beside Chemical Structure and that no annotator is built yet: the step is
+    // never presented as skipped, nor as producing annotations it does not produce
+    assert.match(home, /\[BGC_ANNOTATE\]: \{[\s\S]{0,300}beside \$\{stepTitle\(CHEMICAL_STRUCTURE\)\}\. No annotator is built yet: a job's report says that none ran\./);
+    assert.doesNotMatch(home, /no runner for it|a job skips it/);
     const about = read(path.join('pages', 'AboutPipelinePage.tsx'));
+    // T266: the About page's BGC Annotate card says every job runs its runner and no annotator is built, and names its report
+    assert.match(about, /No annotator yet:<\/strong> every job runs its runner \(<code className="font-mono">funsuite bgc-annotate<\/code>, beside \{stepTitle\(CHEMICAL_STRUCTURE\)\}\), but no annotator is built in this version, so its report says that none ran/);
+    assert.match(about, /Outputs: bgc_annotate\.json \(no annotator yet\)/);
+    assert.doesNotMatch(about, /no runner for it|Outputs: none yet/);
     for (const id of ['BGC_MINING', 'BGC_ANNOTATE', 'CHEMICAL_STRUCTURE', 'CHEMICAL_CLASSIFICATION', 'BIOACTIVITY_PROPERTIES']) {
       assert.ok(about.includes(`{stepBadge(${id})}`) && about.includes(`{stepTitle(${id})}`), `the About page's ${id} card reads the catalogue`);
     }
@@ -10921,7 +10940,7 @@ describe('A step number is spelled in utils/steps.ts only; the stages and labels
     assert.match(read(path.join('components', 'layout', 'Footer.tsx')), /\{STEPS\.length\} steps &bull; \{STEPS\.map\(\(step\) => step\.title\)\.join\(' · '\)\}/);
   });
 
-  it('shows the stages the server sends, two side by side, BGC Annotate as not run, and one message for a job of the old layout', () => {
+  it('shows the stages the server sends, two side by side, a stage a web job does not run as not run, and one message for a job of the old layout', () => {
     const progress = read(path.join('pages', 'ProgressPage.tsx'));
     const api = read(path.join('services', 'api.ts'));
     // the stages are the server's, read through the catalogue's reader; a server of the old layout gets the one message
@@ -10946,8 +10965,10 @@ describe('A step number is spelled in utils/steps.ts only; the stages and labels
     assert.match(progress, /\) : shownStage && !stageRuns\(shownStage, cards\) \? \(\s*<p className="text-xs text-slate-700 dark:text-slate-300">\{STAGE_NOT_RUN\}<\/p>/);
     // the state of a stage is said in words too, the icon being decorative
     assert.match(progress, /\{hasJob && <span className="sr-only">\{`, \$\{STAGE_STATE_WORDS\[state\]\}`\}<\/span>\}/);
-    // the completion text names the steps a web job does not run, never implies them
+    // the completion text names the steps a web job does not run, never implies them; since T266 it says BGC Annotate's report
+    // was written, the step's title from the catalogue
     assert.match(progress, /Not run in a web job: \{stagesNotRun\.map\(\(stage\) => stage\.title\)\.join\(', '\)\}\./);
+    assert.match(progress, /BGC coordinates consolidated, the \{stepTitle\(BGC_ANNOTATE\)\} report written, 2D RAIChU chemical structures synthesized/);
     assert.match(progress, /\{stagesRun\} of \{stages\.length\} pipeline steps run in a web job/);
   });
 });

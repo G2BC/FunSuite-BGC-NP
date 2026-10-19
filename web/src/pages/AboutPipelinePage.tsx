@@ -381,7 +381,7 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
             </div>
           </div>
 
-          {/* BGC ANNOTATE CARD: the step is specified, and no job runs it yet */}
+          {/* BGC ANNOTATE CARD: every job runs its runner (T266); no annotator is built yet */}
           <div className="p-6 rounded-2xl bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-600 space-y-4 shadow-md dark:shadow-xl relative overflow-hidden">
             <div className="flex items-center justify-between">
               <span className="text-xs font-mono font-bold uppercase px-2.5 py-1 rounded bg-slate-100 dark:bg-dark-950 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700">
@@ -398,11 +398,11 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
                 Annotates every gene of each consolidated BGC (no flank genes): a role such as scaffold biosynthesis, tailoring, transport or regulation, an evidence level from E1 to E5 and the integrity of its catalytic sites, from the evidence of the mining tools and of annotation tools of its own. It starts after {stepTitle(BGC_MINING)} and runs beside {stepTitle(CHEMICAL_STRUCTURE)}.
               </p>
               <p>
-                <strong className="text-slate-900 dark:text-slate-100">Not run yet:</strong> this version has no runner for it, so no job runs it and no tool of it is listed below. Its specification is <code className="font-mono [overflow-wrap:anywhere]">docs/bgc_annotate.md</code>.
+                <strong className="text-slate-900 dark:text-slate-100">No annotator yet:</strong> every job runs its runner (<code className="font-mono">funsuite bgc-annotate</code>, beside {stepTitle(CHEMICAL_STRUCTURE)}), but no annotator is built in this version, so its report says that none ran, no gene carries an annotation and no tool of it is listed below. Its specification is <code className="font-mono [overflow-wrap:anywhere]">docs/bgc_annotate.md</code>.
               </p>
             </div>
             <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-caption font-mono text-slate-700 dark:text-slate-300 font-semibold">
-              Outputs: none yet
+              Outputs: bgc_annotate.json (no annotator yet)
             </div>
           </div>
 

@@ -74,8 +74,9 @@ export function stageCards<T extends Pick<ToolTelemetry, 'stage'>>(stage: Pick<S
 }
 
 /**
- * Does a web job run this stage? Not when the server lists no card for it and nothing it runs without one: BGC
- * Annotate, until its runner exists. Such a stage is shown, with `STAGE_NOT_RUN`, never as waiting or finished.
+ * Does a web job run this stage? Not when the server lists no card for it and nothing it runs without one (BGC Annotate
+ * was such a stage until its runner joined the job, T266). Such a stage is shown, with `STAGE_NOT_RUN`, never as waiting
+ * or finished.
  */
 export function stageRuns(stage: StageInfo, tools: readonly Pick<ToolTelemetry, 'stage'>[]): boolean {
   return stageCards(stage, tools).length > 0 || stage.alsoRuns.length > 0;

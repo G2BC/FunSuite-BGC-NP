@@ -90,7 +90,7 @@ const STEP_OVERVIEW: Record<StepId, { icon: typeof Dna; color: string; desc: str
   [BGC_ANNOTATE]: {
     icon: ScrollText,
     color: 'border-slate-500/40 text-slate-600 dark:text-slate-400',
-    desc: 'Annotates every gene of each consolidated BGC (role, evidence level, integrity). Not run yet: this version has no runner for it, so a job skips it.',
+    desc: `Annotates every gene of each consolidated BGC (role, evidence level, integrity), beside ${stepTitle(CHEMICAL_STRUCTURE)}. No annotator is built yet: a job's report says that none ran.`,
   },
   [CHEMICAL_STRUCTURE]: {
     icon: Binary,

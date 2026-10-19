@@ -271,9 +271,9 @@ it in `Job.to_dict()` (decision 39: a record without it is refused by the web wi
 re-run the pipeline on this sample.`, from `web/src/utils/steps.ts`). The table names no `finished` list: a stage has finished when it has
 a time in `stage_durations` and is not in `running_stages`; `fail_job` and `cancel_job` close the time of the stages that were running and
 leave them in `running_stages` (where the job stopped), and once a job is no longer running `set_stage_running` / `set_stage_done` change
-nothing (its worker may still finish a step). `GET /api/pipeline/logs` sends `running_stages` where it sent `current_step`. BGC Annotate has
-no card and no web runner (T266 adds them; T265 built its CLI and Snakemake paths): a stage with no card and nothing in `alsoRuns` is shown as not run by a web job, never as waiting
-or finished. The runner's stage banners and the job texts that named a step by its old number (the card snippets "see the Step 1 log", the
+nothing (its worker may still finish a step). `GET /api/pipeline/logs` sends `running_stages` where it sent `current_step`. A stage with no card and
+nothing in `alsoRuns` is shown as not run by a web job, never as waiting or finished; BGC Annotate was such a stage until T266 gave it a
+card (`bgc_annotate`, "Annotation runner") and a web runner (§5). The runner's stage banners and the job texts that named a step by its old number (the card snippets "see the Step 1 log", the
 completion lines "All 4 pipeline steps ...", the merge labels "Step 3 classifications") now say the step heading or title; the other prose of
 the server is T300's.
 
@@ -404,6 +404,14 @@ lines written in the new numbering by T249–T253 were checked one by one. Left 
   Steps 4 and 5 wait for Step 3 only. The job finishes when Steps 2 and 5 have both finished. The merge of the
   reports (`merge_step_reports`) runs once, after both. A failure in either branch fails the job and stops the other
   branch's processes (T266).
+  **Done by T266.** BGC Annotate runs as `funsuite bgc-annotate` (no `--annotators`: the defaults) with the server's own
+  interpreter, in a thread of its own (`_AnnotateBranch`), while the worker runs Steps 3 to 5 (`_run_chemical_steps`);
+  both stages are in `running_stages` at once. The two share one `reporting.ProcessStop`: a failure in either terminates
+  the other's subprocess group at once (`CommandStopped`); Steps 4 and 5 run in the server's process and cannot be
+  stopped midway, so a BGC Annotate failure during one of them fails the job when it ends, and Step 5 does not start. The
+  job fails with the reason of the branch that failed first, once both have ended. A cancel keeps its rule: the steps that
+  are running finish, no other starts, and nothing is merged. The annotators' tools are verified before Step 1 too. Each
+  branch gets the job's whole `--cpus` (open question 4).
 - **One constraint for T262 and T280.** BGC Annotate must not rewrite `consolidated/fungi_bgc_consolidated.json`, which
   Step 3 reads while Step 2 runs. Its summary block (decision 31) is written in its own report and reaches the
   consolidated dataset through the merge that already exists (`merge_step_reports` / `load_merged_dataset`). Otherwise
@@ -453,6 +461,12 @@ Annotate skeleton and its web stage), so `main` never shows five steps without a
      the host at once (BGC-MAP and BGC-MAC are already the heaviest stages here).
      *Recommendation:* start both at once, as decided, each with the job's cores, and have T266 measure the overlap's
      peak memory on a real sample before the train merges. Bring the number to the user if it exceeds the host.
+     *Measured by T266 (2026-10-19, web jobs on this 10-core, 32 GB Mac, `--cpus 8`):* with no annotator built, BGC
+     Annotate's process tree peaks at 90-107 MiB and lives under a second, so the two subprocess trees were alive together
+     for one 0.1 s sample per job (whole job tree 223-385 MiB then). Chemical Structure alone peaked at 11.0 GiB on the full
+     NC_007199.1 chromosome (6 BGCs, BGC-MAP's ESM-2 on the one Assembled BGC), the whole job tree at 11.2 GiB: even fully
+     overlapped the two stay near 11.4 GiB, under the host. The number to measure again is each annotator's own peak
+     (T270-T275), added to Chemical Structure's.
    **Decided 2026-10-19:** as recommended (decision 17 holds; documented).
 5. **`bgc_annotation` is already taken by BGC-MAC/BGC-MAP.** The command `bootstrap-bgc-annotation`, the helper
    `bgc_annotation_root()` and the asset directory `third_party/bgc_annotation` belong to the upstream clone of

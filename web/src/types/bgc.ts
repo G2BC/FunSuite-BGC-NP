@@ -1129,7 +1129,8 @@ export type JobRoutingParameters = Pick<RoutingProvenance, 'min_at_modules' | 'a
  * `bgc_mining`, `chemical_structure`, `chemical_classification` and `bioactivity_properties` (keyed by the step id since
  * T252) hold one object per tool or stage (`fbgm`, `bigscape`, `npclassifier`, ...), copied from the defaults the steps
  * read (`TOOL_DEFAULTS` and the constants and settings classes beside it); `chemical_structure.routing` (T235) is the
- * structure routing's two constants.
+ * structure routing's two constants. `bgc_annotate` (T266) names the annotators the job ran (the defaults, `[]` while none
+ * is built), the step it ran beside (`chemical_structure`) and the CPUs it was given (the job's whole allocation).
  */
 export interface JobParameters {
   /** `funsuite-web`. */
@@ -1138,6 +1139,7 @@ export interface JobParameters {
   basis: string;
   cpus: number;
   bgc_mining: JsonObject;
+  bgc_annotate: JsonObject;
   chemical_structure: JsonObject & { routing?: JobRoutingParameters };
   chemical_classification: JsonObject;
   bioactivity_properties: JsonObject;

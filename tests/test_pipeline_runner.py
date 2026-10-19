@@ -21,7 +21,7 @@ import pytest
 
 from funsuite_bgc_np.icsbgc import ICSBGC_RUN_MANIFEST, ICSBGCTool, icsbgc_run_options
 from funsuite_bgc_np.mining import AntiSMASHTool
-from funsuite_bgc_np.pipeline_steps import STEP_IDS, step_position
+from funsuite_bgc_np.pipeline_steps import STEP_IDS, step_heading, step_position
 from funsuite_bgc_np.server import JobManager, pipeline_runner
 
 SAMPLE = "NC_007194.1"
@@ -93,11 +93,12 @@ def _chemical_structure_preflight_only(jm, jid, rep, step, tools, python=None, h
         REAL_PREFLIGHT(jm, jid, rep, step, tools, python=python, hint=hint)
 
 
-def _fake_raichu_env(root: Path, *, exit_code: int = 0, hang_pid_file: Path | None = None) -> Path:
+def _fake_raichu_env(root: Path, *, exit_code: int = 0, hang_pid_file: Path | None = None, wait_for: Path | None = None) -> Path:
     """A stand-in for conda env funsuite-raichu: its ``bin/python`` answers the health probe
     (every tool ready) and, run as ``-m funsuite_bgc_np.cli chemical-structure``, records its argv and
     environment, prints two lines and writes :data:`CHEMICAL_STRUCTURE_REPORT` to ``--output`` (or fails).
-    With ``hang_pid_file`` it starts a worker, writes the worker's pid there and never ends."""
+    With ``hang_pid_file`` it starts a worker, writes the worker's pid there and never ends. With ``wait_for`` it waits (at
+    most 10 s) for that file to hold something before it does any of this."""
     prefix = root / "funsuite-raichu"
     (prefix / "bin").mkdir(parents=True)
     if hang_pid_file is not None:
@@ -124,12 +125,44 @@ def _fake_raichu_env(root: Path, *, exit_code: int = 0, hang_pid_file: Path | No
         'out=""\n'
         'while [ $# -gt 0 ]; do\n  [ "$1" = "--output" ] && out="$2"\n  shift\ndone\n'
         'echo "stand-in structure: routing the core enzymes"\n'
-        f"{run}\n"
+        + (f'n=0; while [ ! -s "{wait_for}" ] && [ $n -lt 200 ]; do sleep 0.05; n=$((n+1)); done\n' if wait_for else "")
+        + f"{run}\n"
         'echo "stand-in structure: report written"\n',
         encoding="utf-8",
     )
     script.chmod(0o755)
     return prefix
+
+
+#: A BGC Annotate report as `funsuite bgc-annotate` writes it while no annotator is built (T265): status
+#: `no_annotator_run`, no tool run, no summary.
+NO_ANNOTATOR_REPORT = {
+    "sample_id": SAMPLE,
+    "created_at": "2026-10-19T00:00:00+00:00",
+    "status": "no_annotator_run",
+    "vocabulary_version": "1.0.0",
+    "metadata": {"scope": {"bgcs": 1, "genes": 0, "distinct_sequence_keys": 0}},
+}
+
+
+def _bgc_annotate_writes_its_report(self, command, **kwargs):
+    """Stand-in for the `funsuite bgc-annotate` subprocess of a web job (T266): writes :data:`NO_ANNOTATOR_REPORT`."""
+    out = Path(command[command.index("--output") + 1])
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(NO_ANNOTATOR_REPORT), encoding="utf-8")
+
+
+def _streams(chemical_structure, bgc_annotate=_bgc_annotate_writes_its_report):
+    """A `JobPipelineReporter.stream_command` for the two subprocesses a web job starts after BGC Mining (T266): the
+    `funsuite bgc-annotate` call goes to ``bgc_annotate``, any other (`funsuite chemical-structure`) to
+    ``chemical_structure``. They run at the same time, in two threads."""
+
+    def stream(self, command, **kwargs):
+        if "bgc-annotate" in [str(part) for part in command]:
+            return bgc_annotate(self, command, **kwargs)
+        return chemical_structure(self, command, **kwargs)
+
+    return stream
 
 
 @pytest.fixture
@@ -147,7 +180,7 @@ def worker(tmp_path, monkeypatch):
         raise ChemicalStructureReached("Step 2 started")
 
     monkeypatch.setattr(AntiSMASHTool, "run", fake_antismash_run)
-    monkeypatch.setattr(pipeline_runner.JobPipelineReporter, "stream_command", chemical_structure_stub)
+    monkeypatch.setattr(pipeline_runner.JobPipelineReporter, "stream_command", _streams(chemical_structure_stub))
 
     upload = tmp_path / "uploads" / f"{SAMPLE}_sequence"
     upload.mkdir(parents=True)
@@ -281,7 +314,16 @@ def test_dataset_written_by_this_job_is_accepted(worker, monkeypatch):
 
 
 def _run_steps_3_and_4(
-    worker, monkeypatch, bioactivity_properties_report, chemical_classification_report=None, *, chemical_structure_report=None, corrupt=None, **options
+    worker,
+    monkeypatch,
+    bioactivity_properties_report,
+    chemical_classification_report=None,
+    *,
+    chemical_structure_report=None,
+    corrupt=None,
+    bgc_annotate=_bgc_annotate_writes_its_report,
+    hooks=None,
+    **options,
 ):
     """Run a job through Steps 3 and 4 with stub classifier and predictor (Step 1-2 stubbed).
 
@@ -289,8 +331,12 @@ def _run_steps_3_and_4(
     the keyword arguments it was constructed with and the ones ``process_sample`` got.
     ``chemical_classification_report`` is what the stub classifier returns (default: a report of no BGC);
     ``chemical_structure_report`` is what the Step 2 stub writes (default: :data:`CHEMICAL_STRUCTURE_REPORT`); ``corrupt``
-    maps a step (3 or 4) to the text its stub writes to its output file in place of the records.
+    maps a step (3 or 4) to the text its stub writes to its output file in place of the records; ``bgc_annotate`` stands
+    in for the `funsuite bgc-annotate` subprocess that runs beside Chemical Structure (T266); ``hooks`` maps
+    ``"chemical_structure"`` (called as the stub is: the reporter, the command, the keyword arguments) and a step (3 or 4)
+    to what its stub calls first.
     """
+    hooks = hooks or {}
     run, results = worker
     sample_dir = results / SAMPLE
 
@@ -300,12 +346,14 @@ def _run_steps_3_and_4(
         )
 
     def chemical_structure(self, command, **kwargs):
+        if "chemical_structure" in hooks:
+            hooks["chemical_structure"](self, command, **kwargs)
         out = Path(command[command.index("--output") + 1])
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(json.dumps(chemical_structure_report or CHEMICAL_STRUCTURE_REPORT))
 
     monkeypatch.setattr("funsuite_bgc_np.consolidation.consolidate_sample", consolidate)
-    monkeypatch.setattr(pipeline_runner.JobPipelineReporter, "stream_command", chemical_structure)
+    monkeypatch.setattr(pipeline_runner.JobPipelineReporter, "stream_command", _streams(chemical_structure, bgc_annotate))
     written: dict[int, tuple[Path, Path, Path]] = {}
     constructed: dict[int, dict] = {}
     called: dict[int, dict] = {}
@@ -316,6 +364,8 @@ def _run_steps_3_and_4(
                 constructed[step] = kwargs
 
             def process_sample(self, input_path, output_path, **kwargs):
+                if step in hooks:
+                    hooks[step]()
                 called[step] = kwargs
                 written[step] = (Path(input_path), Path(output_path), Path(kwargs["output_tsv"]))
                 Path(output_path).parent.mkdir(parents=True, exist_ok=True)
@@ -415,7 +465,7 @@ def test_a_genome_with_no_bgc_runs_the_real_steps_3_and_4_and_completes_the_job(
         out.write_text(json.dumps(empty_chemical_structure))
 
     monkeypatch.setattr("funsuite_bgc_np.consolidation.consolidate_sample", consolidate)
-    monkeypatch.setattr(pipeline_runner.JobPipelineReporter, "stream_command", chemical_structure)
+    monkeypatch.setattr(pipeline_runner.JobPipelineReporter, "stream_command", _streams(chemical_structure))
     # No BGC-MAC run exists to start with no region; the host's readiness is not the test's subject.
     monkeypatch.setattr(
         "funsuite_bgc_np.bgc_mac_map.check_bgc_mac_map_assets", lambda: {"ready": True, "errors": []}
@@ -669,8 +719,9 @@ def test_deeppk_ticked_runs_bioactivity_properties_with_it_and_reports_what_happ
 
     assert job.status == "completed", job.error_message
     assert constructed[4] == {"deeppk": True, "cpus": 1}
-    # Verified offline before Step 1 starts (not after hours of mining) and again with Step 4's tools.
-    assert checked[0][0] == "bgc_mining" and checked[1] == ("bioactivity_properties", ["deeppk"])
+    # Verified offline before BGC Mining starts (not after hours of mining), after BGC Annotate's annotators (none built,
+    # T266), and again with the tools of Bioactivity & Properties.
+    assert checked[0][0] == "bgc_mining" and checked[1] == ("bgc_annotate", []) and checked[2] == ("bioactivity_properties", ["deeppk"])
     assert ("bioactivity_properties", ["bioactivity_properties", "admet_ai", "deeppk"]) in checked
     assert any("Deep-PK was requested" in line and "University of Queensland" in line for line in job.logs)
     status, snippet, artifact = _deeppk_card(job)
@@ -782,8 +833,10 @@ def test_paras_ticked_is_verified_before_bgc_mining_passed_to_chemical_structure
     )
 
     assert job.status == "completed", job.error_message
-    # verified before Step 1 runs, with the interpreter Step 2 runs in, and again with the Step 2 tools
-    assert checked[0][0] == "bgc_mining" and checked[1][:2] == ("chemical_structure", ["paras"]) and checked[1][2] == pipeline_runner.chemical_structure_python()
+    # verified before BGC Mining runs (after BGC Annotate's annotators, none built: T266), with the interpreter Chemical
+    # Structure runs in, and again with the Chemical Structure tools
+    assert checked[0][0] == "bgc_mining" and checked[1] == ("bgc_annotate", [], None)
+    assert checked[2][:2] == ("chemical_structure", ["paras"]) and checked[2][2] == pipeline_runner.chemical_structure_python()
     assert any(step == "chemical_structure" and "paras" in tools and len(tools) > 1 for step, tools, _python in checked)
     assert any("PARAS was requested" in line and "nothing sent anywhere" in line for line in job.logs)
     # the standard model only: the web never asks another
@@ -879,8 +932,9 @@ def test_chamois_ticked_runs_chemical_classification_with_it_and_reports_what_ha
 
     assert job.status == "completed", job.error_message
     assert called[3]["chamois"] is True and constructed[3] == {"cpus": 1}
-    # Verified before Step 1 starts (not after hours of mining) and again with Step 3's tools.
-    assert checked[0][0] == "bgc_mining" and checked[1] == ("chemical_classification", ["chamois"])
+    # Verified before BGC Mining starts (not after hours of mining), after BGC Annotate's annotators (none built, T266), and
+    # again with the tools of Chemical Classification.
+    assert checked[0][0] == "bgc_mining" and checked[1] == ("bgc_annotate", []) and checked[2] == ("chemical_classification", ["chamois"])
     assert ("chemical_classification", ["bgc_mac_map", "npclassifier", "classyfire", "chamois"]) in checked
     assert any("CHAMOIS was requested" in line and "nothing is sent anywhere" in line for line in job.logs)
     status, snippet, artifact = _chamois_card(job)
@@ -943,7 +997,7 @@ def chemical_structure_job(worker, monkeypatch):
 
     monkeypatch.setattr("funsuite_bgc_np.consolidation.consolidate_sample", consolidate)
     monkeypatch.setattr(pipeline_runner, "_preflight", _chemical_structure_preflight_only)
-    monkeypatch.setattr(pipeline_runner.JobPipelineReporter, "stream_command", REAL_STREAM_COMMAND)
+    monkeypatch.setattr(pipeline_runner.JobPipelineReporter, "stream_command", _streams(REAL_STREAM_COMMAND))
     monkeypatch.setattr(pipeline_runner, "ChemicalClassifier", ChemicalClassificationStub)
     monkeypatch.setenv("PYTHONPATH", "/root-env/only")
     return run, results
@@ -1070,7 +1124,7 @@ def test_chemical_structure_preflight_fails_without_the_raichu_interpreter(chemi
     empty.mkdir()
     monkeypatch.setenv("FUNSUITE_RAICHU_ENV", str(empty))
     streamed = []
-    monkeypatch.setattr(pipeline_runner.JobPipelineReporter, "stream_command", lambda *a, **k: streamed.append(a))
+    monkeypatch.setattr(pipeline_runner.JobPipelineReporter, "stream_command", _streams(lambda *a, **k: streamed.append(a)))
 
     job = run()
 
@@ -2576,3 +2630,363 @@ def test_each_part_of_the_tree_rule_is_needed(name, monkeypatch, tmp_path):
     mutant = _mutant_runner(monkeypatch, mutations)
     with pytest.raises((AssertionError, OSError, RuntimeError, ValueError)):
         guard(mutant, tmp_path / "mutant")
+
+
+# ---------------------------------------------------------------------------------------------
+# T266 (decision 30): a web job runs BGC Annotate (`funsuite bgc-annotate`, this server's interpreter) at the same time as
+# Chemical Structure, both after BGC Mining, each with the job's whole CPU allocation (decision 39). The job ends when both
+# branches have ended; the reports are merged once, after both; a failure in either stops the other's subprocess and fails
+# the job; a cancel lets the running steps finish and starts no other.
+# ---------------------------------------------------------------------------------------------
+
+
+def _wait_for_log(reporter, text: str, within_s: float = 10.0) -> None:
+    """Block until a line of the job log contains ``text`` (a stand-in waiting for the other branch)."""
+    import time
+
+    deadline = time.monotonic() + within_s
+    while time.monotonic() < deadline:
+        if any(text in line for line in reporter.job_manager.get_job(reporter.job_id).logs):
+            return
+        time.sleep(0.02)
+    raise AssertionError(f"no job log line contains {text!r}")
+
+
+def _fake_bgc_annotate_python(root: Path, body: str) -> Path:
+    """A stand-in for this server's interpreter as `bgc_annotate_python()` gives it: a shell script that runs ``body``."""
+    script = root / "annotate-python"
+    script.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+    script.chmod(0o755)
+    return script
+
+
+def _gone(pid: int, within_s: float = 5.0) -> bool:
+    import time
+
+    deadline = time.monotonic() + within_s
+    while time.monotonic() < deadline:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def _pid(pid_file: Path, within_s: float = 10.0) -> int:
+    import time
+
+    deadline = time.monotonic() + within_s
+    while not (pid_file.is_file() and pid_file.read_text().strip()):
+        assert time.monotonic() < deadline, f"{pid_file} was never written"
+        time.sleep(0.05)
+    return int(pid_file.read_text())
+
+
+def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_the_dataset(worker, monkeypatch):
+    import sys
+    import threading
+
+    both_running = threading.Barrier(2, timeout=10)  # broken unless the two subprocesses run at the same time
+    seen: dict[str, Any] = {}
+
+    def meet(name):
+        def at_the_barrier(reporter, command=None, **kwargs):
+            both_running.wait()
+            job = reporter.job_manager.get_job(reporter.job_id)
+            seen[name] = {"running": list(job.running_stages), "command": command, **kwargs}
+
+        return at_the_barrier
+
+    def bgc_annotate(self, command, **kwargs):
+        meet("bgc_annotate")(self, command, **kwargs)
+        _bgc_annotate_writes_its_report(self, command, **kwargs)
+
+    job, sample_dir, *_ = _run_steps_3_and_4(
+        worker,
+        monkeypatch,
+        SimpleNamespace(predictions=[], metadata={}),
+        bgc_annotate=bgc_annotate,
+        hooks={"chemical_structure": meet("chemical_structure")},
+    )
+
+    assert job.status == "completed", job.error_message
+    # Both stages were running at once, in the order of the steps, while each subprocess ran.
+    assert seen["bgc_annotate"]["running"] == seen["chemical_structure"]["running"] == ["bgc-annotate", "chemical-structure"]
+    # One switch for the two: a failure in either stops the other (ProcessStop).
+    assert seen["bgc_annotate"]["stop"] is seen["chemical_structure"]["stop"] is not None
+    # `funsuite bgc-annotate` with this server's interpreter, the BGC Mining report this job wrote, the output-contract path,
+    # the job's whole allocation and its own log directory; no --annotators (the defaults: decision 21).
+    argv = seen["bgc_annotate"]["command"]
+    log_dir = Path(argv[argv.index("--log-dir") + 1])
+    assert argv == [
+        sys.executable, "-m", "funsuite_bgc_np.cli", "bgc-annotate", str(sample_dir / CONSOLIDATED),
+        "--output", str(sample_dir / "bgc_annotate" / "bgc_annotate.json"),
+        "--cpus", "1",
+        "--log-dir", str(log_dir),
+    ]
+    assert log_dir.name == "bgc_annotate"
+    env = seen["bgc_annotate"]["env"]
+    assert env["PYTHONUNBUFFERED"] == "1" and env["OMP_NUM_THREADS"] == "1"
+    assert env.get("PYTHONPATH") == os.environ.get("PYTHONPATH")  # the root environment, as the CLI and the rule run it
+    from funsuite_bgc_np.defaults import TOOL_TIMEOUTS_MIN
+
+    assert seen["bgc_annotate"]["limit"].minutes == TOOL_TIMEOUTS_MIN["bgc_annotate"]  # timeouts.bgc_annotate, as the CLI's
+    assert seen["bgc_annotate"]["prefix"] == "[BGC Annotate] "
+    # Its card is filled from the report, its stage has a time of its own, and the job ran the five stages.
+    card = job.tools["bgc_annotate"]
+    assert card.status == "completed" and card.duration == ""
+    assert card.log_snippet == (
+        "No annotator ran: none is built yet (cards T267-T279 build them); the report says so (status no_annotator_run). "
+        "Scope: 1 BGC(s), 0 gene(s), 0 distinct protein(s); no gene or BGC summary yet (reconciliation, T279)"
+    )
+    assert card.output_artifact == str(sample_dir / "bgc_annotate" / "bgc_annotate.json")
+    assert set(job.stage_durations) == {"bgc-mining", "bgc-annotate", "chemical-structure", "chemical-classification", "bioactivity-properties"}
+    assert job.running_stages == [] and job.progress_percent == 100
+    assert "▶ STEP 2/5 — BGC ANNOTATE AND STEP 3/5 — CHEMICAL STRUCTURE, SIDE BY SIDE" in "\n".join(job.logs)
+    assert any(
+        line.endswith("Merged the BGC Annotate report (bgc_annotate.json, status no_annotator_run, 0 gene and 0 BGC summaries) into the dataset.")
+        for line in job.logs
+    )
+    # The thresholds record names what BGC Annotate ran with (decision 21).
+    record = json.loads((sample_dir / CONSOLIDATED).read_text())["metadata"]["parameters"]
+    assert record["bgc_annotate"] == {"annotators": [], "runs_beside": "chemical_structure", "cpus": 1}
+
+
+def test_the_job_waits_for_bgc_annotate_when_it_ends_after_the_last_step(worker, monkeypatch):
+    def slow_bgc_annotate(self, command, **kwargs):
+        _wait_for_log(self, f"Successfully finished {step_position('bioactivity_properties')}")
+        _bgc_annotate_writes_its_report(self, command, **kwargs)
+
+    job, sample_dir, *_ = _run_steps_3_and_4(worker, monkeypatch, SimpleNamespace(predictions=[], metadata={}), bgc_annotate=slow_bgc_annotate)
+
+    assert job.status == "completed", job.error_message
+    log = "\n".join(job.logs)
+    assert log.index("Waiting for BGC Annotate to end; the reports are merged after it.") < log.index("Merged the BGC Annotate report")
+    assert log.index(f"Successfully finished {step_position('bgc_annotate')}") < log.index("Merging the step reports into the consolidated dataset")
+    assert "bgc-annotate" in job.stage_durations and job.tools["bgc_annotate"].status == "completed"
+
+
+def test_a_bgc_annotate_failure_stops_chemical_structure_and_fails_the_job(chemical_structure_job, tmp_path, monkeypatch):
+    """The other branch's subprocess is stopped at once (its whole process group), never left to run for hours beside a
+    failed job; the job fails with BGC Annotate's reason and shows both stages where it stopped."""
+    run, results = chemical_structure_job
+    structure_pid = tmp_path / "structure-worker.pid"
+    monkeypatch.setenv("FUNSUITE_RAICHU_ENV", str(_fake_raichu_env(tmp_path, hang_pid_file=structure_pid)))
+    # BGC Annotate fails once the Chemical Structure worker is running (the real stream_command, both branches).
+    monkeypatch.setattr(pipeline_runner.JobPipelineReporter, "stream_command", REAL_STREAM_COMMAND)
+    fake = _fake_bgc_annotate_python(
+        tmp_path,
+        f'n=0; while [ ! -s "{structure_pid}" ] && [ $n -lt 200 ]; do sleep 0.05; n=$((n+1)); done\n'
+        'echo "Traceback (most recent call last):"\necho "RuntimeError: annotator crashed"\nexit 3',
+    )
+    monkeypatch.setattr(pipeline_runner, "bgc_annotate_python", lambda: fake)
+
+    job = run()
+
+    assert job.status == "failed"
+    assert job.error_message.startswith(f"BGC Annotate failed: BGC Annotate (funsuite bgc-annotate) with {fake} exited with 3")
+    assert "RuntimeError: annotator crashed" in job.error_message
+    assert _gone(_pid(structure_pid)), "the Chemical Structure worker outlived BGC Annotate's failure"
+    assert job.running_stages == ["bgc-annotate", "chemical-structure"]  # where the job stopped
+    assert job.tools["bgc_annotate"].status == "failed"
+    assert job.tools["bgc_annotate"].log_snippet == "funsuite bgc-annotate failed; see the BGC Annotate log"
+    assert {status for status, _, _ in _cards(job).values()} == {"failed"}
+    from funsuite_bgc_np.server.job_manager import INTERRUPTED_SNIPPET
+
+    assert {snippet for _, snippet, _ in _cards(job).values()} == {INTERRUPTED_SNIPPET}
+    structure_log = next((results / SAMPLE / "logs").rglob("chemical_structure/tool_01_*.log"))
+    assert "Stopped: BGC Annotate failed" in structure_log.read_text()
+    assert "ChemicalClassificationReached" not in job.error_message
+
+
+def test_a_chemical_structure_failure_stops_bgc_annotate_and_fails_the_job(chemical_structure_job, tmp_path, monkeypatch):
+    run, results = chemical_structure_job
+    annotate_pid = tmp_path / "annotate-worker.pid"
+    monkeypatch.setenv("FUNSUITE_RAICHU_ENV", str(_fake_raichu_env(tmp_path, exit_code=2, wait_for=annotate_pid)))
+    monkeypatch.setattr(pipeline_runner.JobPipelineReporter, "stream_command", REAL_STREAM_COMMAND)
+    fake = _fake_bgc_annotate_python(tmp_path, f'sleep 300 &\necho $! > "{annotate_pid}"\nwait')
+    monkeypatch.setattr(pipeline_runner, "bgc_annotate_python", lambda: fake)
+
+    job = run()
+
+    assert job.status == "failed"
+    assert "exited with 2" in job.error_message and "RuntimeError: boom" in job.error_message
+    assert "BGC Annotate failed" not in job.error_message
+    assert _gone(_pid(annotate_pid)), "the BGC Annotate worker outlived Chemical Structure's failure"
+    log = "\n".join(job.logs)
+    assert "Stopping BGC Annotate: the job fails once it has stopped." in log
+    assert "BGC Annotate was stopped: Chemical Structure or a step after it failed." in log
+    # Its card was running when the job failed: the job's failure says so.
+    assert job.tools["bgc_annotate"].status == "failed"
+    assert job.tools["bgc_annotate"].log_snippet.startswith("Stopped: the job failed while this tool was running")
+    annotate_log = next((results / SAMPLE / "logs").rglob("bgc_annotate/tool_01_*.log"))
+    assert "Stopped: Chemical Structure or a step after it failed" in annotate_log.read_text()
+    assert job.running_stages == ["bgc-annotate", "chemical-structure"]
+
+
+def test_a_bgc_annotate_failure_during_a_step_of_this_process_fails_the_job_when_that_step_ends(worker, monkeypatch):
+    """Chemical Classification runs in this server's process and cannot be stopped midway: it ends, the job fails with BGC
+    Annotate's reason, and Bioactivity & Properties never starts."""
+    import subprocess
+
+    def failing_bgc_annotate(self, command, **kwargs):
+        _wait_for_log(self, step_heading("chemical_classification").upper())  # Chemical Classification has started
+        raise subprocess.CalledProcessError(4, command, output="RuntimeError: eggNOG-mapper crashed")
+
+    reporters: list[Any] = []
+
+    def remember(reporter, *_args, **_kwargs):
+        reporters.append(reporter)
+
+    job, sample_dir, written, _constructed, _called = _run_steps_3_and_4(
+        worker,
+        monkeypatch,
+        SimpleNamespace(predictions=[], metadata={}),
+        bgc_annotate=failing_bgc_annotate,
+        hooks={"chemical_structure": remember, 3: lambda: _wait_for_log(reporters[0], "ERROR: BGC Annotate failed")},
+    )
+
+    assert job.status == "failed"
+    assert job.error_message.startswith("BGC Annotate failed: BGC Annotate (funsuite bgc-annotate) with ")
+    assert "exited with 4" in job.error_message and "eggNOG-mapper crashed" in job.error_message
+    assert 3 in written and 4 not in written  # Bioactivity & Properties never started
+    assert job.running_stages == ["bgc-annotate"]
+    assert {"chemical-structure", "chemical-classification"} <= set(job.stage_durations)
+    # The dataset is what BGC Mining wrote: nothing was merged.
+    assert "structure_prediction" not in json.loads((sample_dir / CONSOLIDATED).read_text())["bgcs"][0]
+
+
+def test_a_cancel_while_both_run_lets_both_finish_and_starts_nothing_after_them(worker, monkeypatch):
+    import threading
+
+    both_running = threading.Barrier(2, timeout=10)
+
+    def cancelling_bgc_annotate(self, command, **kwargs):
+        both_running.wait()
+        assert self.job_manager.cancel_job(self.job_id)
+        _bgc_annotate_writes_its_report(self, command, **kwargs)
+
+    job, sample_dir, written, _constructed, _called = _run_steps_3_and_4(
+        worker,
+        monkeypatch,
+        SimpleNamespace(predictions=[], metadata={}),
+        bgc_annotate=cancelling_bgc_annotate,
+        hooks={"chemical_structure": lambda *_args, **_kwargs: both_running.wait()},
+    )
+
+    assert job.status == "cancelled"
+    # The two steps that ran finished (a cancel never stops a running step), and no step started after them.
+    assert (sample_dir / "bgc_annotate" / "bgc_annotate.json").is_file()
+    assert (sample_dir / "chemical_structure" / "chemical_structure.json").is_file()
+    assert written == {}
+    assert job.running_stages == ["bgc-annotate", "chemical-structure"]  # where the job stopped
+    assert "Pipeline aborted after Step 3/5 — Chemical Structure." in "\n".join(job.logs)
+    assert "structure_prediction" not in json.loads((sample_dir / CONSOLIDATED).read_text())["bgcs"][0]
+    assert job.results_path is None
+
+
+class _NeedsChamois:
+    """A stand-in annotator that exists in these tests only: a default annotator whose tool is not installed here."""
+
+    name = "dbcan"
+    tool = "run_dbcan"
+    required_tools = ("chamois",)
+
+
+def test_a_job_whose_annotators_are_not_installed_fails_at_the_preflight_before_bgc_mining(worker, monkeypatch):
+    from funsuite_bgc_np.bgc_annotate import ANNOTATORS, Annotator
+
+    class NeedsChamois(_NeedsChamois, Annotator):
+        def describe(self, context):
+            raise AssertionError("never described: the pre-flight stops the job first")
+
+        def annotate(self, proteins, workdir, context):
+            raise AssertionError("never run")
+
+    monkeypatch.setitem(ANNOTATORS, "dbcan", NeedsChamois)
+    monkeypatch.setattr(
+        pipeline_runner,
+        "_preflight",
+        lambda jm, jid, rep, step, tools, **kw: REAL_PREFLIGHT(jm, jid, rep, step, tools, **kw) if step == "bgc_annotate" else None,
+    )
+    mined: list[Any] = []
+    monkeypatch.setattr(AntiSMASHTool, "run", lambda self, *a, **k: mined.append(a))
+    run, _results = worker
+
+    job = run()
+
+    assert job.status == "failed" and mined == []
+    assert "chamois" in job.error_message and "funsuite setup" in job.error_message
+    assert any("Pre-flight verification (Step 2/5): chamois" in line for line in job.logs)
+    # The record and the command follow the annotators the specification runs by default.
+    assert _parameters()["bgc_annotate"]["annotators"] == ["dbcan"]
+
+
+def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus(tmp_path):
+    record = _parameters(cpus=3)["bgc_annotate"]
+    assert record == {"annotators": [], "runs_beside": "chemical_structure", "cpus": 3}
+    from funsuite_bgc_np.bgc_annotate import default_annotator_names
+
+    assert record["annotators"] == default_annotator_names()
+    command = pipeline_runner.bgc_annotate_command(Path("python"), tmp_path / "c.json", tmp_path, tmp_path / "logs", 3)
+    assert "--annotators" not in command and "--timeout-min" not in command
+    assert command[command.index("--cpus") + 1] == "3"
+    # The same allocation as Chemical Structure's command beside it (decision 39: each gets the job's whole allocation).
+    structure = pipeline_runner.chemical_structure_command(Path("python"), tmp_path / "c.json", tmp_path, tmp_path / "logs", 3)
+    assert structure[structure.index("--cpus") + 1] == "3"
+    assert pipeline_runner.bgc_annotate_python() == Path(__import__("sys").executable)
+
+
+def test_the_bgc_annotate_card_words_what_the_report_records():
+    from funsuite_bgc_np.consolidation.models import BgcAnnotateReport
+
+    def report(**fields):
+        return BgcAnnotateReport.model_validate({**NO_ANNOTATOR_REPORT, **fields})
+
+    ran = report(
+        status="annotated",
+        tool_runs=[
+            {
+                "annotator": "dbcan",
+                "tool": "run_dbcan",
+                "tool_version": "5.1.2",
+                "version_source": "live",
+                "status": "done",
+                "keys_searched": 10,
+                "keys_with_rows": 3,
+            },
+            {"annotator": "merops", "tool": "diamond", "status": "not_requested", "reason": "not in this run's list"},
+        ],
+        metadata={"scope": {"bgcs": 2, "genes": 12, "distinct_sequence_keys": 10}},
+    )
+    assert pipeline_runner.bgc_annotate_card(ran) == (
+        "1 annotator(s) ran (dbcan: 3 of 10 protein(s) with a row). Scope: 2 BGC(s), 12 gene(s), 10 distinct protein(s); "
+        "no gene or BGC summary yet (reconciliation, T279)"
+    )
+    assert pipeline_runner.bgc_annotate_card(report(metadata={})).startswith("No annotator ran: none is built yet")
+    reporter = pipeline_runner.JobPipelineReporter.__new__(pipeline_runner.JobPipelineReporter)
+    assert reporter._map_tool_id("BGC Annotate (funsuite bgc-annotate)") == "bgc_annotate"
+    assert reporter._map_tool_id("BGC Annotate") == "bgc_annotate"
+    assert reporter._map_tool_id("Chemical Structure (funsuite chemical-structure)") == "raichu"
+
+
+def test_a_cancel_during_the_last_step_leaves_the_job_cancelled_and_merges_nothing(worker, monkeypatch):
+    """Before T266 a cancel that arrived while Bioactivity & Properties ran was overwritten: the job merged its reports and
+    ended `completed`. The job now ends when both branches have, and a cancel then stops it before the merge."""
+    reporters: list[Any] = []
+
+    job, sample_dir, written, _constructed, _called = _run_steps_3_and_4(
+        worker,
+        monkeypatch,
+        SimpleNamespace(predictions=[], metadata={}),
+        hooks={
+            "chemical_structure": lambda reporter, *_args, **_kwargs: reporters.append(reporter),
+            4: lambda: reporters[0].job_manager.cancel_job(reporters[0].job_id),
+        },
+    )
+
+    assert job.status == "cancelled" and 4 in written
+    assert job.results_path is None
+    assert "Pipeline aborted after its last steps ended: the reports are not merged." in "\n".join(job.logs)
+    assert "structure_prediction" not in json.loads((sample_dir / CONSOLIDATED).read_text())["bgcs"][0]

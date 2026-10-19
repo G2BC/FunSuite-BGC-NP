@@ -400,7 +400,9 @@ predictions of one property (a gene role, a product class) are separate votes, n
 **Command and keys.** `funsuite bgc-annotate` (decision 30) runs the step; the Snakemake rule, config keys
 (`tools.bgc_annotate`, `timeouts.bgc_annotate`, `bgc_annotate.<tool>.enabled`) and web stage follow decision 30's names and
 T249's table. The step starts after Step 1 and runs in parallel with Step 3 (decision 30). T265 builds the strategy, command,
-rule, runner and pre-flight; T266 the web runner and stage. Each annotator is wired on the three paths (CLI, Snakemake adapter +
+rule, runner and pre-flight; T266 the web runner and stage (a web job runs `funsuite bgc-annotate` with its default annotators
+at the same time as Chemical Structure, each with the job's CPUs, and shows one card, "Annotation runner", filled from the
+report). Each annotator is wired on the three paths (CLI, Snakemake adapter +
 `ToolAdapterFactory`, web runner), in `setup_tools.py` (a `SetupStep`, a `TOOL_ENVS` entry if it runs in its own env,
 `KNOWN_TOOLS`) and in the package `ToolRegistry`; its assets go through `tool_assets.tool_asset_root`; threads default to
 `defaults.available_cpus()`; every subprocess goes through `reporting.run_process` / `run_command` with a `TimeLimit`.

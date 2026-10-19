@@ -49,7 +49,7 @@ import {
   STAGE_NOT_RUN,
   type StageState,
 } from '../utils/progressCards';
-import { PREDATES_FIVE_STEPS, predatesFiveSteps, stageColumns, type StageInfo } from '../utils/steps';
+import { BGC_ANNOTATE, PREDATES_FIVE_STEPS, predatesFiveSteps, stageColumns, stepTitle, type StageInfo } from '../utils/steps';
 
 // No list of tools lives in this page (T122). Before a job exists the cards come from the server's
 // own list (`GET /api/pipeline/tools`), the one a job is built from; once a job exists they are the
@@ -330,7 +330,8 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
   const cardContext = contextOfCards(activeJob, jobStatus, stages);
   const stageTime = (stage: string): string | undefined => activeJob?.stage_durations?.[stage as StageInfo['id']];
   const resultsDir = activeJob ? sampleResultsDir(activeJob.output_dir, activeJob.sample_name) : null;
-  // The steps a web job does not run (no card, nothing else: BGC Annotate until its runner exists) are named, never implied.
+  // A step a web job does not run (no card and nothing else, from the server's catalogue) is named, never implied; every
+  // step has a card since BGC Annotate's runner joined the job (T266).
   const stagesNotRun = stages.filter((stage) => !stageRuns(stage, cards));
   const stagesRun = stages.length - stagesNotRun.length;
 
@@ -409,7 +410,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
             {/* Content Box */}
             <div className="p-4 rounded-2xl bg-slate-50 dark:bg-dark-950/80 border border-slate-200 dark:border-slate-800 space-y-2.5 text-xs text-slate-700 dark:text-slate-300">
               <p className="leading-relaxed">
-                <strong>Every step this job runs</strong> has completed: BGC coordinates consolidated, 2D RAIChU chemical structures synthesized, BGC-MAC biosynthetic classes predicted, and PIKAChU molecular weights computed for the predicted SMILES.
+                <strong>Every step this job runs</strong> has completed: BGC coordinates consolidated, the {stepTitle(BGC_ANNOTATE)} report written, 2D RAIChU chemical structures synthesized, BGC-MAC biosynthetic classes predicted, and PIKAChU molecular weights computed for the predicted SMILES.
               </p>
               {stagesNotRun.length > 0 && (
                 <p className="leading-relaxed">Not run in a web job: {stagesNotRun.map((stage) => stage.title).join(', ')}.</p>

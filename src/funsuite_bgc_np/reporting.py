@@ -25,7 +25,7 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -175,6 +175,64 @@ def _sigterm_raises() -> Iterator[None]:
         yield
     finally:
         signal.signal(signal.SIGTERM, signal.SIG_DFL)
+
+
+class CommandStopped(RuntimeError):
+    """A command that a :class:`ProcessStop` stopped before it ended: its process group was terminated, and
+    ``reason`` says why (another part of the same run failed)."""
+
+    def __init__(self, reason: str, command: Sequence[str]) -> None:
+        self.reason = reason
+        self.command = [str(part) for part in command]
+        super().__init__(f"stopped because {reason}; its process group was terminated. Command: {' '.join(self.command)}")
+
+
+class ProcessStop:
+    """One switch for the commands of a run whose parts end together (T266).
+
+    A web job runs BGC Annotate and Chemical Structure at the same time after BGC Mining (decision 30); a failure in
+    either stops the other's processes (``docs/pipeline_five_steps.md`` §5). Each command started by
+    :meth:`PipelineReporter.run_command` with ``stop=`` runs under :meth:`guard`; :meth:`stop` terminates the process
+    group of every one still running (:func:`terminate_process_group`) and of any started after it, and the command
+    then raises :class:`CommandStopped`. Only the first call stops: it records the reason and returns ``True``.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._live: set[subprocess.Popen[Any]] = set()
+        self._reason: str | None = None
+
+    @property
+    def reason(self) -> str | None:
+        """Why the run was stopped, or ``None`` while it was not."""
+        with self._lock:
+            return self._reason
+
+    def stop(self, reason: str) -> bool:
+        """Stop every command running under this switch, and every one started later, because ``reason``."""
+        with self._lock:
+            if self._reason is not None:
+                return False
+            self._reason = reason
+            live = list(self._live)
+        for proc in live:
+            terminate_process_group(proc)
+        return True
+
+    @contextmanager
+    def guard(self, proc: subprocess.Popen[Any]) -> Iterator[None]:
+        """Keep ``proc`` (started with ``start_new_session=True``) under this switch while the block runs; a switch that
+        was already thrown terminates it at once."""
+        with self._lock:
+            self._live.add(proc)
+            stopped = self._reason is not None
+        if stopped:
+            terminate_process_group(proc)
+        try:
+            yield
+        finally:
+            with self._lock:
+                self._live.discard(proc)
 
 
 @contextmanager
@@ -505,6 +563,7 @@ class PipelineReporter:
         env: Mapping[str, str] | None = None,
         on_line: Callable[[str], None] | None = None,
         stdin: int | IO[Any] | None = subprocess.DEVNULL,
+        stop: ProcessStop | None = None,
     ) -> None:
         """Run a tool, recording merged stdout/stderr to its dedicated log.
 
@@ -512,7 +571,9 @@ class PipelineReporter:
         non-zero exit raises ``CalledProcessError`` whose ``output`` holds the last lines; a run
         past ``limit`` raises :class:`ToolTimeoutError` once its process group is killed.
         ``stdin`` is ``/dev/null`` unless given (T117, as for :func:`run_process`): the output
-        is captured, so a question the tool asked on the terminal would never be seen.
+        is captured, so a question the tool asked on the terminal would never be seen. With
+        ``stop`` (T266) the command runs under that :class:`ProcessStop`: thrown, it terminates the
+        command's process group, and a command it ended raises :class:`CommandStopped`.
         """
         command = [str(part) for part in command]
         self.record(log_file, "$ " + " ".join(command))
@@ -531,7 +592,7 @@ class PipelineReporter:
             ) as process:
                 assert process.stdout is not None
                 try:
-                    with guard_process(process, limit, command):
+                    with guard_process(process, limit, command), (stop.guard(process) if stop is not None else nullcontext()):
                         for line in process.stdout:
                             handle.write(line)
                             tail.append(line)
@@ -543,6 +604,10 @@ class PipelineReporter:
                     self.record(log_file, f"Stopped: time limit of {format_limit(limit.minutes)} reached")
                     raise
         self.record(log_file, f"Exit code: {exit_code}")
+        reason = stop.reason if stop is not None else None
+        if exit_code and reason is not None:
+            self.record(log_file, f"Stopped: {reason}")
+            raise CommandStopped(reason, command)
         if exit_code:
             raise subprocess.CalledProcessError(exit_code, command, output="".join(tail))
 

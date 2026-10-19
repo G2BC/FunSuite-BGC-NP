@@ -13,7 +13,9 @@ import pytest
 
 from funsuite_bgc_np.defaults import INSTALL_TIMEOUT_S, PROBE_TIMEOUT_S, TOOL_TIMEOUTS_MIN
 from funsuite_bgc_np.reporting import (
+    CommandStopped,
     PipelineReporter,
+    ProcessStop,
     TimeLimit,
     ToolTimeoutError,
     configure_step_logger,
@@ -279,6 +281,57 @@ def test_run_command_past_its_limit_kills_the_whole_process_group(tmp_path: Path
     assert _gone(_worker_pid(pid_file))
     text = log.read_text()
     assert "started" in text and "Stopped: time limit of 1.2 s reached" in text
+
+
+def test_a_thrown_process_stop_kills_the_whole_process_group_and_says_why(tmp_path: Path) -> None:
+    """T266: a web job runs BGC Annotate and Chemical Structure at the same time, and a failure in either stops the other's
+    process. `stop()` from another thread terminates the command's group (the tool and the worker it started); the
+    command raises CommandStopped with the reason, and its log says it was stopped and why."""
+    import threading
+
+    reporter = PipelineReporter(tmp_path / "logs")
+    log = reporter.start_tool("chemical_structure", 1, 1, "toy")
+    pid_file = tmp_path / "worker.pid"
+    stop = ProcessStop()
+    thrower = threading.Thread(target=lambda: (_worker_pid(pid_file), stop.stop("BGC Annotate failed")))
+    thrower.start()
+    started = time.monotonic()
+    with pytest.raises(CommandStopped) as excinfo:
+        reporter.run_command(_worker_tool(pid_file), log_file=log, limit=TimeLimit.start("chemical_structure"), stop=stop)
+    thrower.join()
+    assert time.monotonic() - started < 15
+    assert excinfo.value.reason == "BGC Annotate failed" and stop.reason == "BGC Annotate failed"
+    assert str(excinfo.value).startswith("stopped because BGC Annotate failed; its process group was terminated")
+    assert _gone(_worker_pid(pid_file))
+    text = log.read_text()
+    assert "started" in text and "Stopped: BGC Annotate failed" in text
+    # Only the first call stops and keeps its reason.
+    assert stop.stop("another reason") is False and stop.reason == "BGC Annotate failed"
+
+
+def test_a_command_started_under_a_thrown_stop_is_stopped_at_once(tmp_path: Path) -> None:
+    reporter = PipelineReporter(tmp_path / "logs")
+    log = reporter.start_tool("bgc_annotate", 1, 1, "toy")
+    stop = ProcessStop()
+    assert stop.reason is None and stop.stop("the other branch failed") is True
+    started = time.monotonic()
+    with pytest.raises(CommandStopped, match="the other branch failed"):
+        reporter.run_command(["/bin/sleep", "30"], log_file=log, limit=TimeLimit.start("bgc_annotate"), stop=stop)
+    assert time.monotonic() - started < 15
+
+
+def test_a_command_under_a_stop_that_is_never_thrown_runs_as_before(tmp_path: Path) -> None:
+    """The switch changes nothing while it is not thrown: the output, the exit code and a failure are the command's."""
+    reporter = PipelineReporter(tmp_path / "logs")
+    log = reporter.start_tool("bgc_annotate", 1, 1, "toy")
+    stop = ProcessStop()
+    reporter.run_command([sys.executable, "-c", "print('ok')"], log_file=log, limit=TimeLimit.start("bgc_annotate"), stop=stop)
+    assert "ok" in log.read_text() and "Exit code: 0" in log.read_text()
+    with pytest.raises(subprocess.CalledProcessError):
+        reporter.run_command(
+            [sys.executable, "-c", "raise SystemExit(3)"], log_file=log, limit=TimeLimit.start("bgc_annotate"), stop=stop
+        )
+    assert stop.reason is None
 
 
 def test_run_process_past_its_limit_kills_the_whole_process_group(tmp_path: Path) -> None:

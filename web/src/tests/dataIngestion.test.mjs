@@ -2018,9 +2018,11 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     const runner = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'server', 'pipeline_runner.py'), 'utf-8');
 
     const fields = [...tsInterfaceFields(types, 'JobParameters')].sort();
-    assert.deepStrictEqual(fields, ['basis', 'bgc_mining', 'bioactivity_properties', 'chemical_classification', 'chemical_structure', 'cpus', 'source', 'tool_methods']);
-    // T252: the steps are keyed by their id, the runner's own constants, never by a number.
-    assert.match(runner, /BGC_MINING: bgc_mining,\n\s+CHEMICAL_STRUCTURE: \{/);
+    assert.deepStrictEqual(fields, ['basis', 'bgc_annotate', 'bgc_mining', 'bioactivity_properties', 'chemical_classification', 'chemical_structure', 'cpus', 'source', 'tool_methods']);
+    // T252: the steps are keyed by their id, the runner's own constants, never by a number; BGC Annotate's entry (T266) follows
+    // BGC Mining's, in the order of the steps.
+    assert.match(runner, /BGC_MINING: bgc_mining,\n\s+BGC_ANNOTATE: \{/);
+    assert.match(runner, /\n\s+CHEMICAL_STRUCTURE: \{/);
     assert.match(runner, /\n\s+CHEMICAL_CLASSIFICATION: \{/);
     assert.match(runner, /\n\s+BIOACTIVITY_PROPERTIES: \{/);
     assert.doesNotMatch(runner, /"step[1-5]": /, 'job_parameters keys no step by its number');

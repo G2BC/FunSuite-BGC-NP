@@ -41,7 +41,7 @@ from .. import __version__
 from ..base import extract_sample_name
 from ..cassis import resolve_anchors
 from ..defaults import available_cpus
-from ..pipeline_steps import BGC_MINING, step_title
+from ..pipeline_steps import BGC_ANNOTATE, BGC_MINING, CHEMICAL_STRUCTURE, STEPS, step_title
 from ..setup_envs import env_variables_warning
 from ..step_reports import pre_five_step_problem
 from .job_manager import JobManager, global_job_manager, pipeline_catalogue
@@ -953,7 +953,7 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
         }
 
     def _handle_pipeline_start(self) -> None:
-        """Start execution of full 4-step pipeline in a background thread."""
+        """Start a web job of the five steps in a background thread (BGC Annotate beside Chemical Structure, T266)."""
         data = self._read_json_object()
         if data is None:
             return
@@ -1145,7 +1145,7 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
                 "sample_name": sample_name,
                 "cpus": cpus,
                 "status": "running",
-                "message": "FunSuite-BGC-NP pipeline started across Steps 1, 2, 3, and 4.",
+                "message": f"FunSuite-BGC-NP pipeline started: its {len(STEPS)} steps, {step_title(BGC_ANNOTATE)} beside {step_title(CHEMICAL_STRUCTURE)}.",
             }
         )
 
