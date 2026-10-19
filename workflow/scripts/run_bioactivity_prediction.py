@@ -2,7 +2,7 @@
 
 The rule's ``threads`` become ``funsuite bioactivity --cpus``: ADMET-AI's ``admet_predict`` runs
 with its torch/OpenMP/BLAS pools at that count (the Deep-PK web service and PIKAChU use none;
-T100). The time limit is ``timeouts.step4`` of the workflow config, passed as ``--timeout-min``
+T100). The time limit is ``timeouts.bioactivity_properties`` of the workflow config, passed as ``--timeout-min``
 (T88).
 """
 
@@ -51,7 +51,7 @@ def main_snakemake(smk: object) -> None:
         config={
             "admet_ai": dict(admet_ai_cfg),
             "deeppk": dict(deeppk_cfg),
-            "timeout_min": rule_timeout_min(smk, "step4"),
+            "timeout_min": rule_timeout_min(smk, "bioactivity_properties"),
         },
         log_file=log_file,
         threads=rule_threads(smk),
@@ -67,7 +67,7 @@ def main_cli() -> None:
     parser.add_argument("--model", default="ensemble", choices=StrategyFactory.list_bioactivity_strategies(), help="Prediction model")
     parser.add_argument("--log", type=Path, default=None, help="Log file")
     parser.add_argument("--threads", type=int, default=None, help="CPUs (funsuite bioactivity --cpus; default: every available CPU)")
-    parser.add_argument("--timeout-min", type=float, default=None, help="Stop Step 4 past this many minutes (timeouts.step4; default: funsuite bioactivity's own)")
+    parser.add_argument("--timeout-min", type=float, default=None, help="Stop Step 4 past this many minutes (timeouts.bioactivity_properties; default: funsuite bioactivity's own)")
     parser.add_argument(
         "--skip-admet-ai",
         action="store_true",

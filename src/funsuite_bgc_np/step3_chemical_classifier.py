@@ -25,7 +25,7 @@ a usage error, exit status 2; T136):
   HDF5 output) is in the report's ``metadata.chamois``.
 
   **CHAMOIS is opt-in (decision 15, T101):** it runs only with ``chamois=True``
-  (``funsuite classify --chamois``, ``step3.chamois.enabled: true``, the web launcher's box).
+  (``funsuite classify --chamois``, ``chemical_classification.chamois.enabled: true``, the web launcher's box).
   ``None`` when it was not requested (``metadata.chamois_skipped`` is ``true``, the report's
   ``metadata.chamois_reason`` says "not requested" and each record's
   ``metadata.chamois_requested`` is ``false``: nothing was missing, nothing was asked) or
@@ -198,7 +198,7 @@ RegionLookup = tuple[Path | None, str | None]
 
 #: ``metadata.chamois_reason`` of a report whose run did not ask for CHAMOIS (T101).
 CHAMOIS_NOT_REQUESTED_REASON = (
-    "not requested (opt-in: --chamois / step3.chamois.enabled: true / the web launcher's CHAMOIS "
+    "not requested (opt-in: --chamois / chemical_classification.chamois.enabled: true / the web launcher's CHAMOIS "
     "box): no CHAMOIS run happened"
 )
 
@@ -346,7 +346,7 @@ class Step3ChemicalClassifier:
         cpus: int | None = None,
     ) -> None:
         """``timeout_min`` (``funsuite classify --timeout-min``; default
-        ``TOOL_TIMEOUTS_MIN["step3"]``) bounds the BGC-MAC driver run, the CHAMOIS run and the
+        ``TOOL_TIMEOUTS_MIN["chemical_classification"]``) bounds the BGC-MAC driver run, the CHAMOIS run and the
         NP-Classifier driver run of each :meth:`process_sample`, each with its own budget (T88, T191). ``cpus``
         (``funsuite classify --cpus``; ``None``: every available CPU, T100) is the job's allocation: the
         BGC-MAC driver's torch/BLAS pools, the NP-Classifier driver's TensorFlow pools and CHAMOIS'
@@ -735,7 +735,7 @@ class Step3ChemicalClassifier:
             answer = run_bgc_mac_map_batch(
                 mac_jobs=jobs,
                 log=log,
-                time_limit=TimeLimit.start("step3", self.timeout_min, tool="BGC-MAC (Step 3, funsuite classify)"),
+                time_limit=TimeLimit.start("chemical_classification", self.timeout_min, tool="BGC-MAC (Step 3, funsuite classify)"),
                 threads=self.cpus,
             )
         except BgcMacMapDriverError as exc:
@@ -870,7 +870,7 @@ class Step3ChemicalClassifier:
                 workdir,
                 log_file=log_file,
                 jobs=self.cpus,
-                time_limit=TimeLimit.start("step3", self.timeout_min, tool="CHAMOIS (Step 3, funsuite classify)"),
+                time_limit=TimeLimit.start("chemical_classification", self.timeout_min, tool="CHAMOIS (Step 3, funsuite classify)"),
             )
         except ChamoisError as exc:
             warnings.append(self._chamois_warning(None, f"CHAMOIS run failed: {exc}", log))
@@ -1104,7 +1104,7 @@ class Step3ChemicalClassifier:
         else:
             np_driver = npclassifier_driver or NPClassifierDriver(
                 threads=self.cpus,
-                time_limit=TimeLimit.start("step3", self.timeout_min, tool="NP-Classifier (Step 3, funsuite classify)"),
+                time_limit=TimeLimit.start("chemical_classification", self.timeout_min, tool="NP-Classifier (Step 3, funsuite classify)"),
                 log=log,
             )
             log.info(

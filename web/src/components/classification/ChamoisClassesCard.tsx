@@ -35,7 +35,7 @@ const EmptyState: React.FC<{ state: Exclude<ChamoisState, { kind: 'available' }>
   return (
     <div role="note" className={NOTE}>
       <Info className="w-4 h-4 mt-0.5 shrink-0 text-slate-600 dark:text-slate-400" aria-hidden="true" />
-      <div className="min-w-0 space-y-1 text-xs leading-relaxed text-slate-700 dark:text-slate-300">
+      <div className="min-w-0 space-y-1 text-xs leading-relaxed text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
         {state.kind === 'not_requested' && (
           <>
             <p>
@@ -212,7 +212,7 @@ export const ChamoisSampleSummary: React.FC<{ records: Array<ChemicalClassificat
   return (
     <div role="note" className={NOTE}>
       <Info className="w-4 h-4 mt-0.5 shrink-0 text-slate-600 dark:text-slate-400" aria-hidden="true" />
-      <p className="min-w-0 text-xs leading-relaxed text-slate-700 dark:text-slate-300">
+      <p className="min-w-0 text-xs leading-relaxed text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
         <span className="font-semibold text-slate-900 dark:text-slate-100">CHAMOIS (local, optional): </span>
         {notRequested
           ? `not requested for this sample, so no ChemOnt classes were predicted from the BGC genes. To add them, ${CHAMOIS_HOW_TO_ENABLE}.`

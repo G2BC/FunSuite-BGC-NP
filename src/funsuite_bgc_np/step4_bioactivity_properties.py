@@ -23,7 +23,7 @@ What this step computes
 
   A missing ``admet_predict`` is a pre-flight failure (``required_tools_for_step(4)``) and,
   inside the step, :class:`~funsuite_bgc_np.admet_ai.AdmetAiUnavailableError`; nothing is
-  installed at run time. ``--skip-admet-ai`` (``step4.admet_ai.enabled: false``) is the only
+  installed at run time. ``--skip-admet-ai`` (``bioactivity_properties.admet_ai.enabled: false``) is the only
   way to run without it, and then those six fields stay ``null`` / ``not_computed``. A SMILES
   ADMET-AI cannot parse also stays ``null`` with the reason in ``metadata.admet_ai_error``.
 * ``deeppk``: the Deep-PK web service's own answer (Myung et al. 2024, NAR,
@@ -399,7 +399,7 @@ class Step4BioactivityPropertiesPredictor:
         cpus: int | None = None,
     ) -> None:
         """``timeout_min`` (``funsuite bioactivity --timeout-min``; default
-        ``TOOL_TIMEOUTS_MIN["step4"]``) bounds the ADMET-AI run of each sample (T88); Deep-PK is
+        ``TOOL_TIMEOUTS_MIN["bioactivity_properties"]``) bounds the ADMET-AI run of each sample (T88); Deep-PK is
         bounded by its own request and job timeouts. ``cpus`` (``funsuite bioactivity --cpus``;
         ``None``: every available CPU, T100) is the job's allocation: ADMET-AI's torch/BLAS pools
         run with that many threads."""
@@ -624,7 +624,7 @@ class Step4BioactivityPropertiesPredictor:
             "failures": {},
         }
         if self.skip_admet_ai:
-            admet_meta["reason"] = "skipped (--skip-admet-ai / step4.admet_ai.enabled: false)"
+            admet_meta["reason"] = "skipped (--skip-admet-ai / bioactivity_properties.admet_ai.enabled: false)"
             log.info("ADMET-AI skipped: logP/TPSA/HBD/HBA/QED/Lipinski stay null (not_computed)")
         elif not smiles_list:
             admet_meta["reason"] = "no predicted SMILES to submit" + (
@@ -640,7 +640,7 @@ class Step4BioactivityPropertiesPredictor:
                 log_file=log_file,
                 threads=self.cpus,
                 time_limit=TimeLimit.start(
-                    "step4", self.timeout_min, tool="ADMET-AI (Step 4, funsuite bioactivity)"
+                    "bioactivity_properties", self.timeout_min, tool="ADMET-AI (Step 4, funsuite bioactivity)"
                 ),
             )
             admet_meta.update(admet_run.summary())

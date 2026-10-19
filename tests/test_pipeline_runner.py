@@ -807,7 +807,7 @@ def test_paras_ticked_is_verified_before_step_1_passed_to_step_2_and_reported(wo
 
 
 def test_the_web_job_never_asks_the_all_substrates_model():
-    """The all-substrates model (about 7.3 GB of memory) is a `--paras-model` / `step2.paras.model` choice only (T243)."""
+    """The all-substrates model (about 7.3 GB of memory) is a `--paras-model` / `chemical_structure.paras.model` choice only (T243)."""
     command = pipeline_runner.step2_command(Path("/py"), Path("c.json"), Path("out"), Path("logs"), 2, paras=True)
     assert command[command.index("--paras-model") + 1] == pipeline_runner.STEP2_PARAS_MODEL == "paras"
     assert "--paras" not in pipeline_runner.step2_command(Path("/py"), Path("c.json"), Path("out"), Path("logs"), 2)
@@ -1033,7 +1033,7 @@ def test_a_failing_step2_fails_the_job_with_its_output(step2_job, tmp_path, monk
 
 
 def test_a_step2_past_its_time_limit_fails_the_job_and_stops_its_processes(step2_job, tmp_path, monkeypatch):
-    """T88: `funsuite structure` is bounded by TOOL_TIMEOUTS_MIN["step2"]; past it its whole
+    """T88: `funsuite structure` is bounded by TOOL_TIMEOUTS_MIN["chemical_structure"]; past it its whole
     process group is killed and the job fails naming the limit, never with a partial report."""
     import time
 
@@ -1042,13 +1042,13 @@ def test_a_step2_past_its_time_limit_fails_the_job_and_stops_its_processes(step2
     run, _results = step2_job
     pid_file = tmp_path / "step2-worker.pid"
     monkeypatch.setenv("FUNSUITE_RAICHU_ENV", str(_fake_raichu_env(tmp_path, hang_pid_file=pid_file)))
-    monkeypatch.setitem(defaults.TOOL_TIMEOUTS_MIN, "step2", 0.02)
+    monkeypatch.setitem(defaults.TOOL_TIMEOUTS_MIN, "chemical_structure", 0.02)
 
     job = run()
 
     assert job.status == "failed"
     assert "did not finish within its time limit of 1.2 s" in job.error_message
-    assert "timeouts.step2" in job.error_message
+    assert "timeouts.chemical_structure" in job.error_message
     assert {status for status, _, _ in _cards(job).values()} == {"failed"}
     worker = int(pid_file.read_text())
     deadline = time.monotonic() + 5

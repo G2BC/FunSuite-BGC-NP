@@ -681,7 +681,7 @@ def test_follow_ups_run_in_the_one_driver_process_that_answers_the_sample(
 
 def test_the_retired_startup_timeout_names_what_replaced_it() -> None:
     message = maspr.RETIRED_STARTUP_TIMEOUT_MESSAGE
-    assert "--timeout-min" in message and "timeouts.maspr" in message and "timeouts.step2" in message
+    assert "--timeout-min" in message and "timeouts.maspr" in message and "timeouts.chemical_structure" in message
     assert "no longer runs a server" in message
 
 

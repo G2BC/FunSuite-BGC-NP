@@ -2855,7 +2855,7 @@ class TestMasprCli:
         assert stop.value.code == 2
         err = capsys.readouterr().err
         assert "--maspr-startup-timeout" in err and "no longer runs a server" in err
-        assert "--timeout-min" in err and "timeouts.maspr" in err and "timeouts.step2" in err
+        assert "--timeout-min" in err and "timeouts.maspr" in err and "timeouts.chemical_structure" in err
         gate.assert_not_called()  # nothing ran
 
     def test_structure_engine_maspr_passes_the_runner_no_server_setting(self, tmp_path: Path, monkeypatch):

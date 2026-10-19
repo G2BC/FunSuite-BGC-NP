@@ -16,13 +16,13 @@ rule step3_chemical_classification:
         "logs/{sample}/chemical_classification.log",
     conda:
         "../envs/bgc_mac_map.yaml"
-    threads: rule_cpus("step3")
+    threads: rule_cpus("chemical_classification")
     resources:
-        mem_mb=config.get("step3", {}).get("mem_mb", 20000),
-        time_min=config.get("step3", {}).get("time_min", 60),
+        mem_mb=config.get("chemical_classification", {}).get("mem_mb", 20000),
+        time_min=config.get("chemical_classification", {}).get("time_min", 60),
     params:
-        method=lambda wildcards: config.get(
-            "step3_method", config.get("step3", {}).get("method", "bgc_mac")
+        method=lambda wildcards: config.get("chemical_classification", {}).get(
+            "method", "bgc_mac"
         ),
         # NP-Classifier (T191): runs locally (the funsuite-npclassifier env through
         # FUNSUITE_NPCLASSIFIER_ENV); its only setting is `enabled`, and `enabled: false` passes
@@ -31,8 +31,11 @@ rule step3_chemical_classification:
         # ClassyFire REST settings (T39): forwarded as `funsuite classify --classyfire-*`;
         # `enabled: false` passes --skip-classyfire.
         classyfire=lambda wildcards: config.get("classyfire", {}),
-        # CHAMOIS settings (T51): opt-in (T101). `step3.chamois.enabled: true` passes
-        # `funsuite classify --chamois`; otherwise no flag is passed and CHAMOIS does not run.
-        chamois=lambda wildcards: config.get("step3", {}).get("chamois", {}),
+        # CHAMOIS settings (T51): opt-in (T101). `chemical_classification.chamois.enabled: true`
+        # passes `funsuite classify --chamois`; otherwise no flag is passed and CHAMOIS does not
+        # run.
+        chamois=lambda wildcards: config.get("chemical_classification", {}).get(
+            "chamois", {}
+        ),
     script:
         "../scripts/run_chemical_classification.py"

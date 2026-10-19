@@ -263,7 +263,7 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # PARAS / PARASECT (T232): upstream's A-domain predictors run in the helper environment
     # funsuite-paras (FUNSUITE_PARAS_ENV) from any funsuite environment, on the four Zenodo models
     # (and their metadata file) setup installs in third_party/paras. Step 2 calls them when asked
-    # (`--paras`, `step2.paras.enabled`; opt-in, T243): its rule runs in raichu.yaml and only
+    # (`--paras`, `chemical_structure.paras.enabled`; opt-in, T243): its rule runs in raichu.yaml and only
     # launches the driver. Opt-in governs running, never installing: setup installs and verifies it.
     SetupStep("paras", helpers=("paras",), rule_envs=("raichu.yaml",)),
     SetupStep("classyfire", rule_envs=("bgc_mac_map.yaml",)),
@@ -364,7 +364,7 @@ def required_tools_for_step(
     every execution path gates on the same real tools. Each name must pass ``ensure_tool_ready``.
     """
     if step == 2:
-        # PARAS / PARASECT (T243) only when the run asks for it (`--paras`, `step2.paras.enabled: true`, the
+        # PARAS / PARASECT (T243) only when the run asks for it (`--paras`, `chemical_structure.paras.enabled: true`, the
         # launcher's box; opt-in): a fourth A-domain predictor, under any engine.
         extra = ["paras"] if paras else []
         if engine == "maspr":
@@ -386,7 +386,7 @@ def required_tools_for_step(
             tools.append("npclassifier")
         if not skip_classyfire:
             tools.append("classyfire")
-        # CHAMOIS (T51) only when the run asks for it (`--chamois`, `step3.chamois.enabled: true`,
+        # CHAMOIS (T51) only when the run asks for it (`--chamois`, `chemical_classification.chamois.enabled: true`,
         # the launcher's box; opt-in, T101): a run that does not use it has nothing to verify.
         if chamois:
             tools.append("chamois")
@@ -462,12 +462,12 @@ def step3_options_from_config(config: Mapping[str, Any]) -> dict[str, bool]:
     The same settings the Step 3 strategy turns into ``funsuite classify`` flags
     (``workflow/scripts/strategies/classification_strategies.py``): ``npclassifier.enabled: false``
     becomes ``--skip-npclassifier`` and ``classyfire.enabled: false`` ``--skip-classyfire`` (only a
-    literal ``false`` counts), and ``step3.chamois.enabled`` becomes ``--chamois`` (opt-in, T101:
+    literal ``false`` counts), and ``chemical_classification.chamois.enabled`` becomes ``--chamois`` (opt-in, T101:
     ``true``, ``"true"``, ``"yes"``, ``"on"`` or ``"1"``, as ``chamois_enabled`` of the adapter reads
     it). The ``onstart`` gate therefore verifies the services the rule will use and no other one.
     ``tests/test_workflow_patterns.py`` fails when the two read different flags.
     """
-    chamois_setting = ((config.get("step3") or {}).get("chamois") or {}).get("enabled", False)
+    chamois_setting = ((config.get("chemical_classification") or {}).get("chamois") or {}).get("enabled", False)
     return {
         "skip_npclassifier": (config.get("npclassifier") or {}).get("enabled", True) is False,
         "skip_classyfire": (config.get("classyfire") or {}).get("enabled", True) is False,
@@ -478,15 +478,15 @@ def step3_options_from_config(config: Mapping[str, Any]) -> dict[str, bool]:
 def step2_paras_from_config(config: Mapping[str, Any]) -> tuple[bool, str]:
     """``(asked, model)``: whether a Snakemake config asks Step 2 for PARAS and which model (T243).
 
-    The ``step2.paras`` section the Step 2 strategy turns into ``funsuite structure --paras --paras-model <model>``:
+    The ``chemical_structure.paras`` section the Step 2 strategy turns into ``funsuite structure --paras --paras-model <model>``:
     ``enabled`` of ``true``, ``"true"``, ``"yes"``, ``"on"`` or ``"1"`` asks for it (opt-in, like ``deeppk.enabled``:
     ``snakemake --config`` gives the rule a string), anything else does not; ``model`` defaults to the standard PARAS model.
     The ``onstart`` gate verifies PARAS exactly when the rule will ask for it; ``tests/test_workflow_patterns.py`` keeps the
     strategy and this equal.
     """
-    section = (config.get("step2") or {}).get("paras") or {}
+    section = (config.get("chemical_structure") or {}).get("paras") or {}
     if not isinstance(section, Mapping):
-        raise ValueError(f"step2.paras must be a mapping (enabled, model), got {type(section).__name__}")
+        raise ValueError(f"chemical_structure.paras must be a mapping (enabled, model), got {type(section).__name__}")
     return _setting_is_true(section.get("enabled")), str(section.get("model") or PARAS_DEFAULT_MODEL)
 
 
@@ -495,7 +495,7 @@ def step4_options_from_config(config: Mapping[str, Any]) -> dict[str, bool]:
 
     The same two switches the Step 4 rule's adapters turn into ``funsuite bioactivity`` flags
     (``workflow/scripts/adapters/admet_ai.py`` and ``deeppk.py``, run by the strategy in
-    ``bioactivity_strategies.py``), with their spellings: ``step4.admet_ai.enabled`` of ``false``,
+    ``bioactivity_strategies.py``), with their spellings: ``bioactivity_properties.admet_ai.enabled`` of ``false``,
     ``"false"``, ``"no"``, ``"off"`` or ``"0"`` becomes ``--skip-admet-ai`` (``_is_false``), and
     ``deeppk.enabled`` of ``true``, ``"true"``, ``"yes"``, ``"on"`` or ``"1"`` becomes ``--deeppk``
     (opt-in, T95: ``deeppk_enabled``). That matters because ``snakemake --config 'deeppk={enabled:
@@ -503,7 +503,7 @@ def step4_options_from_config(config: Mapping[str, Any]) -> dict[str, bool]:
     must verify Deep-PK then, as it does for a boolean ``true``. ``tests/test_workflow_patterns.py``
     fails when this and the adapters read a value differently.
     """
-    admet_ai_setting = ((config.get("step4") or {}).get("admet_ai") or {}).get("enabled")
+    admet_ai_setting = ((config.get("bioactivity_properties") or {}).get("admet_ai") or {}).get("enabled")
     return {
         "skip_admet_ai": _setting_is_false(admet_ai_setting),
         "deeppk": _setting_is_true((config.get("deeppk") or {}).get("enabled")),

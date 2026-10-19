@@ -232,12 +232,12 @@ class StrategyFactory:
 
     @classmethod
     def list_classification_strategies(cls) -> list[str]:
-        """Return sorted valid values for ``step3.method``."""
+        """Return sorted valid values for ``chemical_classification.method``."""
         return sorted(cls._classification_strategies)
 
     @classmethod
     def list_bioactivity_strategies(cls) -> list[str]:
-        """Return sorted valid values for ``step4.model``."""
+        """Return sorted valid values for ``bioactivity_properties.model``."""
         return sorted(cls._bioactivity_strategies)
 
     @classmethod
@@ -246,16 +246,16 @@ class StrategyFactory:
 
     @classmethod
     def get_structure_strategy(cls, engine: str = "ensemble") -> StructurePredictionStrategy:
-        return cls._lookup(cls._structure_strategies, engine, "structure engine", "step2.engine")()
+        return cls._lookup(cls._structure_strategies, engine, "structure engine", "chemical_structure.engine")()
 
     @classmethod
     def get_classification_strategy(cls, method: str = "bgc_mac") -> ChemicalClassificationStrategy:
         return cls._lookup(
-            cls._classification_strategies, method, "chemical classification", "step3.method"
+            cls._classification_strategies, method, "chemical classification", "chemical_classification.method"
         )()
 
     @classmethod
     def get_bioactivity_strategy(cls, model: str = "ensemble") -> BioactivityPredictionStrategy:
         return cls._lookup(
-            cls._bioactivity_strategies, model, "bioactivity prediction", "step4.model"
+            cls._bioactivity_strategies, model, "bioactivity prediction", "bioactivity_properties.model"
         )()

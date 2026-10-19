@@ -20,7 +20,7 @@ containers:
   starfish: "containers/starfish.sif"
 
 tools:
-  step1:
+  bgc_mining:
     - "antismash"
     - "fbgm"
     - "funbgcex"
@@ -33,12 +33,13 @@ tools:
     - "mibig_blast"
     - "bigscape"
     - "consolidate"
-  step2:
-    - "structure"
-  step3:
-    - "classify"
-  step4:
-    - "bioactivity"
+  bgc_annotate: []
+  chemical_structure:
+    - "chemical_structure"
+  chemical_classification:
+    - "chemical_classification"
+  bioactivity_properties:
+    - "bioactivity_properties"
 
 antismash:
   annotation_profile: "minimal"
@@ -100,12 +101,12 @@ consolidation:
   skip_mibig_blast: false
   skip_corefinder: false
 
-step2:
+chemical_structure:
   engine: "ensemble"
   mem_mb: 2000
   time_min: 10
 
-step3:
+chemical_classification:
   method: "bgc_mac"
   mem_mb: 2000
   time_min: 10
@@ -114,7 +115,7 @@ step3:
   chamois:
     enabled: false
 
-step4:
+bioactivity_properties:
   model: "ensemble"
   mem_mb: 2000
   time_min: 10

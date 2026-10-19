@@ -2104,7 +2104,7 @@ def locus_proteins(
 class ParasRunner:
     """PARAS / PARASECT calls on the A domains Step 2 isolated: a fourth predictor of ``predictor_calls`` (T243, D13, D17, D19).
 
-    **Opt-in** (``funsuite structure --paras``, ``step2.paras.enabled``, the launcher's box): a run that does not ask for it
+    **Opt-in** (``funsuite structure --paras``, ``chemical_structure.paras.enabled``, the launcher's box): a run that does not ask for it
     makes no :class:`ParasRunner` and its report is what it was. The model is ``paras`` (the standard PARAS model, 37
     substrates) unless ``--paras-model`` names another of :data:`~funsuite_bgc_np.paras.PARAS_MODEL_KEYS`.
 
@@ -2153,7 +2153,7 @@ class ParasRunner:
         self.root = Path(root).expanduser().resolve() if root else paras_root()
         self.threads = threads
         #: Bounds every driver process this runner starts (``None``: each gets a fresh ``TOOL_TIMEOUTS_MIN["paras"]``
-        #: budget); Step 2 gives it its own budget, ``timeouts.step2``.
+        #: budget); Step 2 gives it its own budget, ``timeouts.chemical_structure``.
         self.time_limit = time_limit
         #: Receives every output line of the driver (the caller's run log); they also go to the logger.
         self.on_line = on_line
@@ -3735,7 +3735,7 @@ class Step2StructurePredictor:
         """Initialize Step 2 Structure Predictor.
 
         ``timeout_min`` (``funsuite structure --timeout-min``; default
-        ``TOOL_TIMEOUTS_MIN["step2"]``) bounds the BGC-MAP driver runs and, under
+        ``TOOL_TIMEOUTS_MIN["chemical_structure"]``) bounds the BGC-MAP driver runs and, under
         ``engine="maspr"``, the MASPR driver runs (T190) of each :meth:`process_sample` together
         (T88). ``cpus`` (``funsuite structure --cpus``; ``None``: every available CPU, T100) is the
         job's allocation: the torch/BLAS pools of the BGC-MAP driver and of the MASPR driver this
@@ -3777,7 +3777,7 @@ class Step2StructurePredictor:
         """The Step 2 budget: started by :meth:`process_sample`, else on first use."""
         if self._time_limit is None:
             self._time_limit = TimeLimit.start(
-                "step2", self.timeout_min, tool="the BGC-MAP, MASPR and PARAS driver runs (Step 2, funsuite structure)"
+                "chemical_structure", self.timeout_min, tool="the BGC-MAP, MASPR and PARAS driver runs (Step 2, funsuite structure)"
             )
         return self._time_limit
 

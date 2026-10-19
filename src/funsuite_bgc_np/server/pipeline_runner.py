@@ -119,7 +119,7 @@ MIBIG_SEARCH_SKIPPED = "MIBiG search skipped"
 CHAMOIS_NOT_REQUESTED = "Not requested: CHAMOIS did not run (opt-in, nothing to send anywhere)"
 PARAS_NOT_REQUESTED = "Not requested: PARAS did not run (opt-in, local; predictor_calls hold the other predictors only)"
 #: The PARAS model a web job asks when the launcher's box is ticked: the standard model only. The all-substrates model
-#: (about 7.3 GB of memory) and PARASECT are `funsuite structure --paras-model` / `step2.paras.model` choices (T243).
+#: (about 7.3 GB of memory) and PARASECT are `funsuite structure --paras-model` / `chemical_structure.paras.model` choices (T243).
 STEP2_PARAS_MODEL = PARAS_DEFAULT_MODEL
 DEEPPK_NOT_REQUESTED = "Not requested: no SMILES was sent to the Deep-PK server"
 STEP3_CLASSIFICATION_JSON = Path("classification") / "step3_classification.json"
@@ -1878,8 +1878,8 @@ def run_pipeline_worker(
                 step2_command(python2, consolidated_json, sample_out_dir, step2_log.parent, cpus, paras=paras),
                 log_file=step2_log,
                 # The web runner passes no --timeout-min: `funsuite structure` bounds its BGC-MAP
-                # run by the same table value this limit is (TOOL_TIMEOUTS_MIN["step2"], T88).
-                limit=TimeLimit.start("step2", tool=f"Step 2 (funsuite structure with {python2})"),
+                # run by the same table value this limit is (TOOL_TIMEOUTS_MIN["chemical_structure"], T88).
+                limit=TimeLimit.start("chemical_structure", tool=f"Step 2 (funsuite structure with {python2})"),
                 env=_step2_env(cpus),
                 prefix="[Step 2] ",
             )

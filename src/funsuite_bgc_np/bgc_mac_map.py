@@ -962,7 +962,7 @@ def run_bgc_mac_map_batch(
 ESM_MEM_MB_VAR = "FUNSUITE_BGC_MAC_MAP_ESM_MB"
 #: Default of that limit. On top of the ~5.3 GB the loaded model occupies (and the memory the
 #: allocator keeps between regions) the driver process peaked at 15.3 GB for BGC-MAC and 16.3 GB
-#: for BGC-MAP on the regions of GCA_014839625.1, which ``step3.mem_mb`` and ``step2.mem_mb``
+#: for BGC-MAP on the regions of GCA_014839625.1, which ``chemical_classification.mem_mb`` and ``chemical_structure.mem_mb``
 #: declare (``config/README.md``).
 ESM_DEFAULT_WORKING_SET_MB: int = 8000
 #: Fitted to psutil RSS peaks of ``BgcMacMapRunner.embed_sequences`` on random proteins

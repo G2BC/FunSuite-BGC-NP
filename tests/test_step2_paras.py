@@ -2,7 +2,7 @@
 
 What is pinned here (the user's three answers of 2026-10-19, recorded in the card):
 
-* **Opt-in.** Nothing asks PARAS unless the run does (``funsuite structure --paras``, ``step2.paras.enabled``, the launcher's
+* **Opt-in.** Nothing asks PARAS unless the run does (``funsuite structure --paras``, ``chemical_structure.paras.enabled``, the launcher's
   box): ``required_tools_for_step(2)`` lists it only then, and a predictor without a :class:`ParasRunner` writes the report it
   wrote before T243 (no ``paras`` key, no new field on any call).
 * **The join.** One driver process per sample, whole proteins, joined to Step 2's A domains by ``(locus_tag, domain_nr)`` with
@@ -527,10 +527,10 @@ class TestOptIn:
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "workflow" / "scripts"))
         from strategies.structure_strategies import PARAS_DEFAULT_MODEL, paras_cli_options
 
-        config = {"step2": {"paras": section}} if section is not None else {}
+        config = {"chemical_structure": {"paras": section}} if section is not None else {}
         asked, model = setup_tools.step2_paras_from_config(config)
         assert (asked, model) == expected
-        assert paras_cli_options(config.get("step2")) == (["--paras", "--paras-model", model] if asked else [])
+        assert paras_cli_options(config.get("chemical_structure")) == (["--paras", "--paras-model", model] if asked else [])
         from funsuite_bgc_np.paras import PARAS_DEFAULT_MODEL as package_default
 
         assert PARAS_DEFAULT_MODEL == package_default

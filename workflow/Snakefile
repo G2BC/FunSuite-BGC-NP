@@ -20,12 +20,13 @@ include: "rules/step_03_chemical_classification.smk"
 include: "rules/step_04_bioactivity_and_properties.smk"
 
 
-# Enabled tools configuration per step
+# Enabled tools configuration per step, keyed by the step's name (T250; common.smk refuses any
+# other key of `tools:`). A step after BGC Mining runs when its list holds the step's own name.
 ENABLED_TOOLS = config.get("tools", {})
-STEP1_TOOLS = ENABLED_TOOLS.get("step1", ["antismash", "consolidate"])
-STEP2_TOOLS = ENABLED_TOOLS.get("step2", ["structure"])
-STEP3_TOOLS = ENABLED_TOOLS.get("step3", ["classify"])
-STEP4_TOOLS = ENABLED_TOOLS.get("step4", ["bioactivity"])
+STEP1_TOOLS = ENABLED_TOOLS.get("bgc_mining", ["antismash", "consolidate"])
+STEP2_TOOLS = ENABLED_TOOLS.get("chemical_structure", ["chemical_structure"])
+STEP3_TOOLS = ENABLED_TOOLS.get("chemical_classification", ["chemical_classification"])
+STEP4_TOOLS = ENABLED_TOOLS.get("bioactivity_properties", ["bioactivity_properties"])
 
 # Build pipeline target list across detected samples
 TARGETS = []
@@ -60,13 +61,13 @@ if GENOMES:
         )
 
     # Step 2: Chemical Structure Prediction
-    if "structure" in STEP2_TOOLS or "maspr" in STEP2_TOOLS:
+    if "chemical_structure" in STEP2_TOOLS:
         TARGETS.extend(
             expand("results/{sample}/structures/step2_predictions.json", sample=GENOMES)
         )
 
     # Step 3: Chemical Classification
-    if "classify" in STEP3_TOOLS:
+    if "chemical_classification" in STEP3_TOOLS:
         TARGETS.extend(
             expand(
                 "results/{sample}/classification/step3_classification.json",
@@ -75,7 +76,7 @@ if GENOMES:
         )
 
     # Step 4: Bioactivity and ADMET Properties
-    if "bioactivity" in STEP4_TOOLS or "predict" in STEP4_TOOLS:
+    if "bioactivity_properties" in STEP4_TOOLS:
         TARGETS.extend(
             expand(
                 "results/{sample}/bioactivity/step4_bioactivity.json", sample=GENOMES
@@ -154,7 +155,7 @@ onstart:
     # passes them (T118): verified whenever `consolidate` is listed, even if `mibig_blast` /
     # `bigscape` are not (their own rules would be the only other reason to gate them), and a
     # skipped search is not verified. The rule never passes --run-corefinder, so CoreFinder is
-    # gated only through its own `tools.step1` entry.
+    # gated only through its own `tools.bgc_mining` entry.
     if {"consolidate", "consolidation"} & set(step1_gate):
         from funsuite_bgc_np.setup_tools import required_tools_for_consolidation
 
@@ -179,28 +180,28 @@ onstart:
             interproscan_tsv=smips_config.get("interproscan_tsv") or None,
             applications=smips_config.get("applications") or None,
         )
-    # Step 2's gate follows `step2.engine` (T37): "maspr" needs the MASPR helper env and
-    # assets only (no RAIChU runs, so BGC-MAP has nothing to score); the composite "structure"
-    # entry describes the default ensemble engine. `step2.maspr_env` names the helper env
-    # for the gate and, through the strategy's --maspr-env flag, for the rule itself.
+    # The Chemical Structure gate follows `chemical_structure.engine` (T37): "maspr" needs the MASPR
+    # helper env and assets only (no RAIChU runs, so BGC-MAP has nothing to score).
+    # `chemical_structure.maspr_env` names the helper env for the gate and, through the strategy's
+    # --maspr-env flag, for the rule itself.
     step2_gate = list(STEP2_TOOLS)
-    step2_engine = config.get(
-        "step2_engine", config.get("step2", {}).get("engine", "ensemble")
-    )
-    if config.get("step2", {}).get("maspr_env"):
-        os.environ["FUNSUITE_MASPR_ENV"] = str(config["step2"]["maspr_env"])
-    # `tools.step2` selects the TARGET (the `"structure" in STEP2_TOOLS or "maspr" in STEP2_TOOLS`
-    # test that builds TARGETS accepts "structure" or the legacy "maspr");
-    # which tools that target needs is decided by `step2.engine`, never by the entry's spelling.
-    # PARAS (T243) is opt-in: verified only when `step2.paras.enabled` is true, read by
-    # `step2_paras_from_config` with the strategy's own spellings (a test keeps the two equal).
-    if {"structure", "maspr"} & set(step2_gate):
+    step2_engine = config.get("chemical_structure", {}).get("engine", "ensemble")
+    if config.get("chemical_structure", {}).get("maspr_env"):
+        os.environ["FUNSUITE_MASPR_ENV"] = str(
+            config["chemical_structure"]["maspr_env"]
+        )
+    # The entry "chemical_structure" of `tools.chemical_structure` selects the TARGET; which tools
+    # that target needs is decided by `chemical_structure.engine`, never by the entry, so the entry
+    # is replaced by them. PARAS (T243) is opt-in: verified only when
+    # `chemical_structure.paras.enabled` is true, read by `step2_paras_from_config` with the
+    # strategy's own spellings (a test keeps the two equal).
+    if "chemical_structure" in step2_gate:
         from funsuite_bgc_np.setup_tools import (
             required_tools_for_step,
             step2_paras_from_config,
         )
 
-        step2_gate = [t for t in step2_gate if t not in ("structure", "maspr")]
+        step2_gate = [t for t in step2_gate if t != "chemical_structure"]
         step2_gate.extend(
             t
             for t in required_tools_for_step(
@@ -208,45 +209,49 @@ onstart:
             )
             if t not in step2_gate
         )
-    # Step 3's gate follows the settings the rule turns into `funsuite classify` flags (T118): the
-    # composite "classify" entry expands to the tools that run, so `npclassifier.enabled: false` /
-    # `classyfire.enabled: false` (--skip-npclassifier / --skip-classyfire) leave that service out
-    # and CHAMOIS (T51) is opt-in (T101): checked only when step3.chamois.enabled is true (--chamois).
+    # The Chemical Classification gate follows the settings the rule turns into `funsuite classify`
+    # flags (T118): the "chemical_classification" entry expands to the tools that run, so
+    # `npclassifier.enabled: false` / `classyfire.enabled: false` (--skip-npclassifier /
+    # --skip-classyfire) leave that service out and CHAMOIS (T51) is opt-in (T101): checked only
+    # when chemical_classification.chamois.enabled is true (--chamois).
     # One function (`step3_options_from_config`) reads the three flags, and
     # tests/test_workflow_patterns.py keeps it equal to what the strategy passes.
     step3_gate = list(STEP3_TOOLS)
-    if "classify" in step3_gate:
+    if "chemical_classification" in step3_gate:
         from funsuite_bgc_np.setup_tools import (
             required_tools_for_step,
             step3_options_from_config,
         )
 
-        step3_gate.remove("classify")
+        step3_gate = [t for t in step3_gate if t != "chemical_classification"]
         step3_gate.extend(
             t
             for t in required_tools_for_step(3, **step3_options_from_config(config))
             if t not in step3_gate
         )
-    # Step 4's gate follows the two switches the rule's adapters turn into `funsuite bioactivity` flags
-    # (T152): ADMET-AI (T40) is verified unless `step4.admet_ai.enabled` is false (--skip-admet-ai),
+    # The Bioactivity & Properties gate follows the two switches the rule's adapters turn into
+    # `funsuite bioactivity` flags (T152): ADMET-AI (T40) is verified unless
+    # `bioactivity_properties.admet_ai.enabled` is false (--skip-admet-ai),
     # and the Deep-PK REST adapter (T91), whose SMILES go to an external server, only when
     # `deeppk.enabled` is true (--deeppk, opt-in, T95): settings, cache directory and rdkit, no network.
     # One function (`step4_options_from_config`) reads both with the adapters' own spellings, the
     # string "true" / "false" that `--config` produces included, and tests/test_workflow_patterns.py
-    # keeps it equal to them. "predict" is the alias of "bioactivity", checked as the same tool.
+    # keeps it equal to them. The "bioactivity_properties" entry is replaced, where it stands, by the
+    # tools it needs (the composite "bioactivity", PIKAChU, first).
     step4_gate = list(STEP4_TOOLS)
-    if {"bioactivity", "predict"} & set(step4_gate):
+    if "bioactivity_properties" in step4_gate:
         from funsuite_bgc_np.setup_tools import (
             required_tools_for_step,
             step4_options_from_config,
         )
 
-        step4_listed = {"bioactivity" if t == "predict" else t for t in step4_gate}
-        step4_gate.extend(
+        at = step4_gate.index("bioactivity_properties")
+        step4_gate = [t for t in step4_gate if t != "bioactivity_properties"]
+        step4_gate[at:at] = [
             t
             for t in required_tools_for_step(4, **step4_options_from_config(config))
-            if t not in step4_listed
-        )
+            if t not in step4_gate
+        ]
     # `use_container: true` (T81): an active tool whose rule runs in an image (starfish only
     # since T103) is verified in two parts, what the host holds (assets, clones, this
     # environment's packages) here and what the image holds (its binaries) by running the

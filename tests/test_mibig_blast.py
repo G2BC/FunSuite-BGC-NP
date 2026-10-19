@@ -1815,7 +1815,7 @@ class _ScopedSample:
     @pytest.fixture
     def sample(self, tmp_path: Path, monkeypatch) -> Path:
         """antiSMASH's region file, the genome, and an icsBGC summary an earlier run left (the
-        rule's ``tools.step1`` lists antismash only): both loci hold two proteins."""
+        rule's ``tools.bgc_mining`` lists antismash only): both loci hold two proteins."""
         monkeypatch.delenv("FUNSUITE_MIBIG_DIR", raising=False)
         monkeypatch.delenv("MIBIG_DB_DIR", raising=False)
         monkeypatch.setattr("funsuite_bgc_np.cli.ensure_tool_ready", lambda *a, **k: None)
@@ -2023,7 +2023,7 @@ class TestConsolidationReusesTheRuleSummaryOfTheSameSearch(_ScopedSample):
     query proteins, the database and the E-value, never the directories they were read from:
     ``search.only`` is provenance."""
 
-    #: What ``run_consolidation.py`` passes for ``tools.step1: [antismash, corefinder, mibig_blast, bigscape, ...]``.
+    #: What ``run_consolidation.py`` passes for ``tools.bgc_mining: [antismash, corefinder, mibig_blast, bigscape, ...]``.
     DECLARED = ["antismash", "corefinder", "mibig_blast", "bigscape"]
 
     def _consolidate(self, sample: Path, db: Path, diamond: _ScopedDiamond, only=None):

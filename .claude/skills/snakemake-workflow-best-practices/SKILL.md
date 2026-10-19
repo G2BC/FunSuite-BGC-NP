@@ -100,9 +100,9 @@ class ToolAdapter(ABC):
 ### B. Strategy Pattern (`workflow/scripts/strategies/`)
 Pipelines for Steps 1 through 4 must allow swappable algorithms selected directly via `config/config.yaml`:
 - **Step 1 (Consolidation)**: `ConsensusMiningStrategy` (`consolidation.strategy`; the `bgc_consolidation` rule runs the configured one through `StrategyFactory`, and an unknown name stops the workflow when it is parsed).
-- **Step 2 (Structures)**: `EnsembleStructureStrategy`, `RaichuStructureStrategy`, `MasprStructureStrategy` (`step2.engine`).
-- **Step 3 (Classification)**: `BgcMacClassificationStrategy` (`step3.method`).
-- **Step 4 (Bioactivity)**: `EnsembleBioactivityStrategy` (`step4.model`).
+- **Step 2 (Structures)**: `EnsembleStructureStrategy`, `RaichuStructureStrategy`, `MasprStructureStrategy` (`chemical_structure.engine`).
+- **Step 3 (Classification)**: `BgcMacClassificationStrategy` (`chemical_classification.method`).
+- **Step 4 (Bioactivity)**: `EnsembleBioactivityStrategy` (`bioactivity_properties.model`).
 
 Every registered strategy name maps to distinct code. Never register an alias that silently substitutes another strategy; an unknown name must raise `ValueError` naming the valid choices.
 

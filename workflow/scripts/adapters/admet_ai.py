@@ -21,7 +21,7 @@ from typing import Any
 
 from .base import ToolAdapter
 
-#: Flag ``funsuite bioactivity`` takes when ``step4.admet_ai.enabled`` is ``false``.
+#: Flag ``funsuite bioactivity`` takes when ``bioactivity_properties.admet_ai.enabled`` is ``false``.
 ADMET_AI_SKIP_FLAG = "--skip-admet-ai"
 
 
@@ -32,7 +32,7 @@ def _is_false(value: Any) -> bool:
 
 
 def admet_ai_cli_options(config: dict[str, Any] | None) -> list[str]:
-    """CLI flags of ``funsuite bioactivity`` for the ``step4.admet_ai:`` config section.
+    """CLI flags of ``funsuite bioactivity`` for the ``bioactivity_properties.admet_ai:`` config section.
 
     ``enabled: false`` becomes ``--skip-admet-ai`` (ADMET-AI is not called; the logP / TPSA /
     HBD / HBA / QED / Lipinski fields stay ``null``, ``not_computed``). Unknown keys are ignored.

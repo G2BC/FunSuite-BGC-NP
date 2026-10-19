@@ -14,17 +14,19 @@ rule step4_bioactivity_and_properties:
         "logs/{sample}/bioactivity_prediction.log",
     conda:
         "../envs/admet_ai.yaml"
-    threads: rule_cpus("step4")
+    threads: rule_cpus("bioactivity_properties")
     resources:
-        mem_mb=config.get("step4", {}).get("mem_mb", 8000),
-        time_min=config.get("step4", {}).get("time_min", 60),
+        mem_mb=config.get("bioactivity_properties", {}).get("mem_mb", 8000),
+        time_min=config.get("bioactivity_properties", {}).get("time_min", 60),
     params:
-        model=lambda wildcards: config.get(
-            "step4_model", config.get("step4", {}).get("model", "ensemble")
+        model=lambda wildcards: config.get("bioactivity_properties", {}).get(
+            "model", "ensemble"
         ),
         # ADMET-AI settings (T40): forwarded to `funsuite bioactivity`; `enabled: false`
         # passes --skip-admet-ai (only the PIKAChU molecular weight is computed).
-        admet_ai=lambda wildcards: config.get("step4", {}).get("admet_ai", {}),
+        admet_ai=lambda wildcards: config.get("bioactivity_properties", {}).get(
+            "admet_ai", {}
+        ),
         # Deep-PK REST settings (T91): opt-in (T95). `enabled: true` passes `funsuite
         # bioactivity --deeppk` and the `--deeppk-*` options; otherwise no flag is passed and no
         # SMILES is sent to the service.

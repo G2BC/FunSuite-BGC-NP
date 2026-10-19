@@ -1,6 +1,10 @@
 # ==============================================================================
 # FunSuite-BGC-NP Pipeline Configuration
 # ==============================================================================
+# Steps are named by their function (T250): the top-level sections, the keys of `tools:` and the
+# keys of `timeouts:` below are the only ones the workflow knows. Any other key (a typo, or a
+# name the workflow no longer reads) stops it when it is parsed, a dry run included, with the
+# list of the known keys (config/README.md).
 
 # Path to the sample sheet (tab-separated: sample_id, path, format and optional organism, strain,
 # taxonomy, tax_id). It is your own list, git-ignored: copy config/samples.example.tsv to
@@ -29,7 +33,7 @@ dirs:
 # The default `false` leaves every rule on its conda env alone.
 #
 # The entry below is a local `.sif` path because the image is built during installation and
-# never during a run (AGENTS.md mandatory rule): while `starfish` is in `tools.step1`, a
+# never during a run (AGENTS.md mandatory rule): while `starfish` is in `tools.bgc_mining`, a
 # `docker://` URI (Snakemake would pull it) or a `.sif` that does not exist stops the
 # workflow when it is parsed, and the onstart gate verifies the toolkit's programs inside the
 # image (T81). An empty entry means "this rule needs no container" and keeps it on its conda
@@ -49,9 +53,13 @@ containers:
   # Built from workflow/containers/starfish.def; no image is published upstream.
   starfish: "containers/starfish.sif"
 
-# Active tools configuration across the 4 stages
+# Active tools of each step, keyed by the step's name (T250). `bgc_mining` lists the BGC Mining
+# tools. `chemical_structure`, `chemical_classification` and `bioactivity_properties` each run
+# their step when they list the step's own name (an empty list skips the step); another tool name
+# listed there is only verified by the pre-flight. `bgc_annotate` stays empty until the BGC
+# Annotate step exists (T265).
 tools:
-  step1:
+  bgc_mining:
     - "antismash"
     - "fbgm"
     - "funbgcex"
@@ -73,12 +81,13 @@ tools:
     - "mibig_blast"
     - "bigscape"
     - "consolidate"
-  step2:
-    - "structure"
-  step3:
-    - "classify"
-  step4:
-    - "bioactivity"
+  bgc_annotate: []
+  chemical_structure:
+    - "chemical_structure"
+  chemical_classification:
+    - "chemical_classification"
+  bioactivity_properties:
+    - "bioactivity_properties"
 
 # ------------------------------------------------------------------------------
 # Time limits (T88), in minutes
@@ -88,9 +97,10 @@ tools:
 # command runs, and stops the job itself past it. Past the limit the program and every process
 # it started (its process group) are killed and the job fails with an error naming the tool,
 # the limit and this key: a stopped run never yields a partial result. `consolidation` covers
-# the DIAMOND, BiG-SCAPE and CoreFinder runs made inside bgc_consolidation; `step2`/`step3`/
-# `step4` the BGC-MAP, BGC-MAC + CHAMOIS + NP-Classifier and ADMET-AI runs of Steps 2-4 (the MASPR
-# driver of `step2.engine: maspr` runs under `step2`; ClassyFire and Deep-PK have their own
+# the DIAMOND, BiG-SCAPE and CoreFinder runs made inside bgc_consolidation; `chemical_structure`/
+# `chemical_classification`/`bioactivity_properties` the BGC-MAP, BGC-MAC + CHAMOIS + NP-Classifier
+# and ADMET-AI runs of those steps (the MASPR driver of `chemical_structure.engine: maspr` and the PARAS
+# driver run under `chemical_structure`; ClassyFire and Deep-PK have their own
 # request timeouts). The values state the
 # defaults of src/funsuite_bgc_np/defaults.py (TOOL_TIMEOUTS_MIN), far above the slowest runs
 # measured; a key left out adds no job limit and the command applies that default. Raise a
@@ -108,14 +118,14 @@ timeouts:
   mibig_blast: 1440
   bigscape: 1440
   consolidation: 2880
-  step2: 1440
-  step3: 1440
-  step4: 1440
+  chemical_structure: 1440
+  chemical_classification: 1440
+  bioactivity_properties: 1440
   bgc_mac_map: 1440 # standalone `funsuite bgc-mac` / `bgc-map` (run_mining_tool.py bgc_mac_map)
   admet_ai: 1440 # standalone `funsuite admet-ai` (run_mining_tool.py admet_ai)
   chamois: 1440 # standalone `funsuite chamois` (run_mining_tool.py chamois)
-  maspr: 1440 # standalone `funsuite maspr` (MASPR driver); `funsuite structure --engine maspr` runs under step2
-  npclassifier: 1440 # standalone `funsuite npclassifier` (NP-Classifier driver); inside Step 3 it runs under step3
+  maspr: 1440 # standalone `funsuite maspr` (MASPR driver); `funsuite structure --engine maspr` runs under chemical_structure
+  npclassifier: 1440 # standalone `funsuite npclassifier` (NP-Classifier driver); inside `funsuite classify` it runs under chemical_classification
   paras: 1440 # standalone `funsuite paras` (PARAS / PARASECT driver); no Step 2 run calls it yet (T243)
   deeploc2: 1440 # standalone `funsuite deeploc2` (DeepLoc 2.1 driver, licensed, T293); no step calls it yet (T275)
 
@@ -125,7 +135,8 @@ timeouts:
 # No section below sets `threads`: a rule's `threads` is `workflow.cores`, the cores Snakemake was
 # given (`snakemake --cores N`, `--cores all`, `-j N`), which the rule hands to the tool's own
 # parallelism option (config/README.md, "Threads reach the tool"). Cap the run with `--cores N`.
-# A `threads: N` key in a tool's section (`antismash:`, `fbgm:`, ..., `step2:`, `step3:`, `step4:`)
+# A `threads: N` key in a tool's section (`antismash:`, `fbgm:`, ..., `chemical_structure:`,
+# `chemical_classification:`, `bioactivity_properties:`)
 # is an optional override of that one rule, for running several rules side by side or on a
 # cluster, where `workflow.cores` is not what a node gives one job. `mem_mb` (below) is what
 # `--resources mem_mb=<RAM in MB>` counts, so that rules running side by side never exceed the
@@ -206,7 +217,7 @@ icsbgc:
 # cassis.pl has no genome-wide mode: list the anchor gene IDs (locus tags of the genome
 # annotation) in `anchors` and/or `anchors_file` (one ID per line), or set
 # `anchors_from_smips: true` to take, per sample, the anchors SMIPS (T35) lists in
-# results/<sample>/smips/<sample>_smips_anchors.txt (needs "smips" in tools.step1; the
+# results/<sample>/smips/<sample>_smips_anchors.txt (needs "smips" in tools.bgc_mining; the
 # smips_mining rule then runs first). An active cassis without any of them stops the workflow
 # when it is parsed. icsbgc runs cassis.pl on its own PF05141 anchors
 # itself (T36) and does not use this block. The cut-offs are the upstream defaults
@@ -328,7 +339,7 @@ consolidation:
 # ------------------------------------------------------------------------------
 # Step 2: Chemical Structure Prediction
 # ------------------------------------------------------------------------------
-step2:
+chemical_structure:
   engine: "ensemble" # Options: ensemble, raichu, maspr (upstream MASPR for every A domain, run by a local batch driver, no RAIChU; T37, T190)
   # `maspr` engine only: prefix or bin/ of the funsuite-maspr helper env (workflow/envs/maspr.yaml;
   # same as FUNSUITE_MASPR_ENV, used when empty), ranked labels per A-domain (upstream default 5)
@@ -357,7 +368,7 @@ step2:
 # ------------------------------------------------------------------------------
 # Step 3: Chemical Classification
 # ------------------------------------------------------------------------------
-step3:
+chemical_classification:
   method: "bgc_mac" # Options: bgc_mac (any other name aborts the run)
   # BGC-MAC embeds every protein of a region with ESM-2 650M on the CPU. The peak is set by the
   # longest protein of an ESM-2 batch, not by the thread count (T100) or the sample size: upstream
@@ -391,7 +402,7 @@ step3:
 # leaves the fields null with the reason in the report's metadata.npclassifier_warnings. The
 # `endpoint`, `timeout_s`, `max_retries`, `requests_per_second` and `cache_dir` keys of the
 # GNPS2 REST call were removed in T191 and stop the workflow when it is parsed. The run is
-# bounded by `timeouts.step3` (`timeouts.npclassifier` for the standalone `funsuite npclassifier`).
+# bounded by `timeouts.chemical_classification` (`timeouts.npclassifier` for the standalone `funsuite npclassifier`).
 npclassifier:
   enabled: true
 
@@ -426,7 +437,7 @@ classyfire:
 # ------------------------------------------------------------------------------
 # Step 4: Bioactivity & ADMET Properties
 # ------------------------------------------------------------------------------
-step4:
+bioactivity_properties:
   model: "ensemble" # Options: ensemble (any other name aborts the run)
   mem_mb: 8000
   time_min: 60

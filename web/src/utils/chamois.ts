@@ -67,7 +67,7 @@ export const CHAMOIS_LOCAL_STATEMENT =
 
 /** How a run switches CHAMOIS on, per execution path. */
 export const CHAMOIS_HOW_TO_ENABLE =
-  'tick the CHAMOIS box when starting a job, run funsuite classify --chamois, or set step3.chamois.enabled: true in config/config.yaml';
+  'tick the CHAMOIS box when starting a job, run funsuite classify --chamois, or set chemical_classification.chamois.enabled: true in config/config.yaml';
 
 /** The reference every CHAMOIS surface cites. */
 export const CHAMOIS_CITATION = 'Larralde & Zeller (2025) bioRxiv, doi:10.1101/2025.03.13.642868';

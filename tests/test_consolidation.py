@@ -5016,7 +5016,7 @@ class TestConsolidationReadsOnlyTheDirectoriesItIsGiven:
     @pytest.fixture
     def env(self, tmp_path: Path, monkeypatch) -> SimpleNamespace:
         """antiSMASH's region file and an icsBGC summary left by an earlier run (the rule's
-        ``tools.step1`` lists antismash only): the isocyanide locus overlaps the region."""
+        ``tools.bgc_mining`` lists antismash only): the isocyanide locus overlaps the region."""
         env = _consolidation_env(tmp_path, monkeypatch, self.SAMPLE)
         leftover = env.sample / "icsbgc"
         leftover.mkdir()

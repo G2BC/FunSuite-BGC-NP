@@ -1369,7 +1369,16 @@ describe('CHAMOIS is opt-in everywhere: launcher box, stage card and Step 3 view
     assert.doesNotMatch(card, /\?\?\s*-?\d|\|\|\s*-?\d/);
     assert.match(util, /Larralde & Zeller \(2025\) bioRxiv, doi:10\.1101\/2025\.03\.13\.642868/);
     assert.match(util, /nothing is sent to any external service/);
-    assert.match(util, /set step3\.chamois\.enabled: true in config\/config\.yaml/);
+    assert.match(util, /set chemical_classification\.chamois\.enabled: true in config\/config\.yaml/);
+    // T250: that sentence names a config key of 40 characters with no space; the two notes that print it let it
+    // break anywhere, or it pushes a 320 px page sideways (measured: 338 and 334 px wide without it).
+    for (const note of [
+      /<div className="min-w-0 space-y-1 text-xs leading-relaxed text-slate-700 dark:text-slate-300 \[overflow-wrap:anywhere\]">/,
+      /<p className="min-w-0 text-xs leading-relaxed text-slate-700 dark:text-slate-300 \[overflow-wrap:anywhere\]">\s*<span className="font-semibold text-slate-900 dark:text-slate-100">CHAMOIS \(local, optional\): <\/span>/,
+    ]) {
+      assert.match(card, note);
+    }
+    assert.equal((card.match(/\{CHAMOIS_HOW_TO_ENABLE\}|\$\{CHAMOIS_HOW_TO_ENABLE\}/g) || []).length, 2, 'the two notes above are the only places that print it');
     assert.match(util, /funsuite classify --chamois/);
   });
 

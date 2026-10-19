@@ -331,7 +331,7 @@ class TestRuleThreads:
     def test_a_rule_takes_every_core_snakemake_was_given(self):
         rule_cpus, _ = _load_rule_cpus({}, cores=12)
         assert rule_cpus("antismash") == 12
-        assert rule_cpus("step3") == 12
+        assert rule_cpus("chemical_classification") == 12
         assert rule_cpus("consolidation") == 12
 
     def test_a_tool_that_cannot_use_more_reserves_one_core(self):
@@ -366,9 +366,9 @@ class TestRuleThreads:
             "mibig_blast": "mibig_blast",
             "bigscape_clustering": "bigscape",
             "bgc_consolidation": "consolidation",
-            "step2_structure_prediction": "step2",
-            "step3_chemical_classification": "step3",
-            "step4_bioactivity_and_properties": "step4",
+            "step2_structure_prediction": "chemical_structure",
+            "step3_chemical_classification": "chemical_classification",
+            "step4_bioactivity_and_properties": "bioactivity_properties",
         }
         found: dict[str, tuple[str, bool]] = {}
         for smk in sorted(RULES_DIR.glob("step_0*.smk")):

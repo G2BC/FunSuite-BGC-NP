@@ -360,7 +360,7 @@ def test_npclassifier_creates_its_helper_env_and_stores_its_variable(phases) -> 
 
 def test_paras_creates_its_helper_env_and_stores_its_variable(phases) -> None:
     """T232: `funsuite setup --tools paras` builds funsuite-paras (no Rosetta, no funsuite package), installs
-    the four models and stores the variable; since T243 the Step 2 rule runs it when `step2.paras.enabled` is true, so
+    the four models and stores the variable; since T243 the Step 2 rule runs it when `chemical_structure.paras.enabled` is true, so
     the rule's environment (raichu.yaml) is built too, as MASPR's is."""
     calls, mocks = phases
     assert setup_all_tools(tools=["paras"]).ok

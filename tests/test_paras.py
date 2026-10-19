@@ -1096,7 +1096,7 @@ def test_setup_knows_paras_and_installs_it_through_the_wrapper() -> None:
     from funsuite_bgc_np import setup_tools
 
     step = setup_tools.SETUP_STEP_BY_TOOL["paras"]
-    # T243: the Step 2 rule (raichu.yaml) runs it when `step2.paras.enabled` is true
+    # T243: the Step 2 rule (raichu.yaml) runs it when `chemical_structure.paras.enabled` is true
     assert (step.requires, step.after, step.env, step.helpers, step.rule_envs) == ((), (), None, ("paras",), ("raichu.yaml",))
     assert "paras" in setup_tools.KNOWN_TOOLS
     assert [s.tool for s in setup_tools.setup_plan(["paras"])] == ["paras"]

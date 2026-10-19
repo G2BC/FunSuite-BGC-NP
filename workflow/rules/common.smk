@@ -159,7 +159,7 @@ def get_genome_input(wildcards):
 # cores Snakemake was given (`--cores N`, `--cores all` or `-j N`; a dry run without `--cores`
 # counts 1), which Snakemake caps a rule's threads at anyway, so the tool and the rule run on
 # every core the run may use. The `threads:` key of a rule's config section (`antismash:`,
-# `fbgm:`, ..., `step2:`) is an optional override, absent by default: set it to run several
+# `fbgm:`, ..., `chemical_structure:`) is an optional override, absent by default: set it to run several
 # rules side by side, or on a cluster, where `workflow.cores` is the local `--cores` and not
 # what a node gives one job. The rule script hands `threads` to the adapter or strategy, which
 # passes it to the command's `--cpus`, and the command to the tool's own parallelism option or
@@ -254,7 +254,7 @@ def _check_removed_container_keys():
 
 _check_removed_container_keys()
 
-#: Rules that accept a `container:` directive, keyed by their `tools.step1` name.
+#: Rules that accept a `container:` directive, keyed by their `tools.bgc_mining` name.
 CONTAINERIZED_TOOLS = ("starfish",)
 
 
@@ -276,7 +276,7 @@ def get_container(tool):
             f"active tool '{tool}'. Add containers.{tool} (the definitions in "
             f"workflow/containers/ and config/README.md list the images), set it to an "
             f"empty string to run '{tool}' outside a container, or drop it from "
-            f"tools.step1."
+            f"tools.bgc_mining."
         )
     image = str(CONTAINER_IMAGES.get(tool) or "").strip() or None
     if image and tool in _active_step1_tools():
@@ -347,7 +347,89 @@ STEP1_ANNOTATION_TOOLS = ["corefinder", "mibig_blast", "bigscape"]
 
 
 def _active_step1_tools():
-    return config.get("tools", {}).get("step1", ["antismash", "consolidate"])
+    return config.get("tools", {}).get("bgc_mining", ["antismash", "consolidate"])
+
+
+# ------------------------------------------------------------------------------
+# Known config keys (T250): steps are named by their function
+# ------------------------------------------------------------------------------
+# The workflow reads only the keys below. A key it does not know (a typo, or a key it no longer
+# reads) would be ignored silently and the defaults would run in its place, so it stops the
+# workflow when it is parsed, a dry run included, with one generic message per section that lists
+# the known keys (the `timeouts:` section has its own check, `_check_timeouts` below). There is
+# no alias: a key is renamed in the config, never translated here.
+#: Top-level keys of the config: the sections the workflow (Snakefile, rules, rule scripts and the
+#: onstart gate) reads. `bgc_annotate` is reserved for the BGC Annotate step (T265): nothing reads
+#: it yet. tests/test_config_step_keys.py keeps this equal to what the workflow reads.
+CONFIG_TOP_LEVEL_KEYS = (
+    "samples",
+    "dirs",
+    "use_container",
+    "containers",
+    "tools",
+    "timeouts",
+    "antismash",
+    "fbgm",
+    "funbgcex",
+    "icsbgc",
+    "cassis",
+    "smips",
+    "starfish",
+    "corefinder",
+    "mibig_blast",
+    "bigscape",
+    "consolidation",
+    "bgc_annotate",
+    "chemical_structure",
+    "chemical_classification",
+    "bioactivity_properties",
+    "npclassifier",
+    "classyfire",
+    "deeppk",
+)
+#: Keys of the `tools:` section: one tool list per step, named by the step's function.
+#: `bgc_annotate` stays an empty list until the BGC Annotate step exists (T265).
+TOOLS_CONFIG_KEYS = (
+    "bgc_mining",
+    "bgc_annotate",
+    "chemical_structure",
+    "chemical_classification",
+    "bioactivity_properties",
+)
+
+
+def _unknown_keys(section, known, where):
+    """The line naming the keys of `section` that are not in `known`, or None when there is none."""
+    unknown = sorted(str(key) for key in set(section or {}) - set(known))
+    if not unknown:
+        return None
+    return (
+        f"Unknown key(s) {where}: {', '.join(unknown)}. Known keys: {', '.join(known)}."
+    )
+
+
+def _check_config_keys():
+    """An unknown top-level key or `tools:` key stops the workflow when it is parsed (T250)."""
+    problems = [
+        line
+        for line in (
+            _unknown_keys(
+                config, CONFIG_TOP_LEVEL_KEYS, "at the top level of the config"
+            ),
+            _unknown_keys(
+                config.get("tools"), TOOLS_CONFIG_KEYS, "in the 'tools' config section"
+            ),
+        )
+        if line
+    ]
+    if problems:
+        raise WorkflowError(
+            "\n".join(problems)
+            + "\nRemove or rename them: the workflow would not read them (config/README.md)."
+        )
+
+
+_check_config_keys()
 
 
 def _check_cassis_anchor_source():
@@ -362,12 +444,12 @@ def _check_cassis_anchor_source():
         if "smips" not in _active_step1_tools():
             raise WorkflowError(
                 "cassis.anchors_from_smips reads results/<sample>/smips/<sample>_smips_anchors.txt: "
-                "add 'smips' to tools.step1 (the onstart gate verifies only the listed tools)."
+                "add 'smips' to tools.bgc_mining (the onstart gate verifies only the listed tools)."
             )
     elif not (cfg.get("anchors") or cfg.get("anchors_file")):
         raise WorkflowError(
-            "'cassis' is in tools.step1 but has no anchor genes: set cassis.anchors, "
-            "cassis.anchors_file or cassis.anchors_from_smips (with 'smips' in tools.step1)."
+            "'cassis' is in tools.bgc_mining but has no anchor genes: set cassis.anchors, "
+            "cassis.anchors_file or cassis.anchors_from_smips (with 'smips' in tools.bgc_mining)."
         )
 
 
@@ -375,7 +457,7 @@ _check_cassis_anchor_source()
 
 
 def _check_corefinder_reads_antismash():
-    """`corefinder` in tools.step1 needs `antismash` there too (T118). The corefinder_annotation rule
+    """`corefinder` in tools.bgc_mining needs `antismash` there too (T118). The corefinder_annotation rule
     declares the active mining tools' directories as its input, but its job is handed
     `results/<sample>` and `corefinder.find_corefinder_inputs` reads the region GenBank files of
     antiSMASH by convention (`results/<sample>/antismash/*.region*.gbk`); without that directory
@@ -388,7 +470,7 @@ def _check_corefinder_reads_antismash():
     if "corefinder" in tools and "antismash" not in tools:
         raise WorkflowError(
             "corefinder reads antiSMASH's region GenBank files (results/<sample>/antismash): add "
-            "antismash to tools.step1 or drop corefinder (config/README.md)."
+            "antismash to tools.bgc_mining or drop corefinder (config/README.md)."
         )
 
 
@@ -446,60 +528,65 @@ def _check_captain_max_distance():
 
 _check_captain_max_distance()
 
-#: `step2:` keys that were removed, with what replaced them. A workflow that still sets one stops
-#: when it is parsed, naming the replacement: refused, never ignored and never read as an alias
-#: (the retired-setting pattern of T130 / T131).
+#: `chemical_structure:` keys that were removed, with what replaced them. A workflow that still
+#: sets one stops when it is parsed, naming the replacement: refused, never ignored and never read
+#: as an alias (the retired-setting pattern of T130 / T131).
 RETIRED_STEP2_KEYS = {
     "maspr_startup_timeout": (
         "MASPR no longer runs a server (T190), so there is no start-up to wait for: upstream's "
         "predictor is called by a batch driver process in the funsuite-maspr environment. The "
-        "driver run is bounded by `timeouts.step2` (`funsuite structure --timeout-min`), and "
+        "driver run is bounded by `timeouts.chemical_structure` (`funsuite structure --timeout-min`), and "
         "`timeouts.maspr` for the standalone `funsuite maspr`"
     ),
 }
 
 
-def _check_step2_retired_keys():
-    """A removed `step2:` key (see RETIRED_STEP2_KEYS) stops the workflow when it is parsed."""
-    retired = sorted(set(config.get("step2") or {}) & set(RETIRED_STEP2_KEYS))
+def _check_chemical_structure_retired_keys():
+    """A removed `chemical_structure:` key (see RETIRED_STEP2_KEYS) stops the workflow when it is parsed."""
+    retired = sorted(
+        set(config.get("chemical_structure") or {}) & set(RETIRED_STEP2_KEYS)
+    )
     if retired:
         raise WorkflowError(
-            "Removed key(s) in the 'step2' config section: "
-            + "; ".join(f"step2.{key}: {RETIRED_STEP2_KEYS[key]}" for key in retired)
+            "Removed key(s) in the 'chemical_structure' config section: "
+            + "; ".join(
+                f"chemical_structure.{key}: {RETIRED_STEP2_KEYS[key]}"
+                for key in retired
+            )
             + ". Remove the key (config/README.md)."
         )
 
 
-_check_step2_retired_keys()
+_check_chemical_structure_retired_keys()
 
-#: Models `step2.paras.model` may name (T243): the `funsuite structure --paras-model` choices,
+#: Models `chemical_structure.paras.model` may name (T243): the `funsuite structure --paras-model` choices,
 #: `funsuite_bgc_np.paras.PARAS_MODEL_KEYS`, which tests/test_workflow_patterns.py keeps equal to this tuple.
 PARAS_MODEL_KEYS = ("paras", "paras-all-substrates", "parasect", "parasect-bacterial")
-#: Keys of the `step2.paras:` section: the opt-in switch and the model.
+#: Keys of the `chemical_structure.paras:` section: the opt-in switch and the model.
 STEP2_PARAS_KEYS = ("enabled", "model")
 
 
 def _check_step2_paras():
-    """`step2.paras` (T243, opt-in): a mapping of `enabled` and `model`, the model one of PARAS_MODEL_KEYS.
+    """`chemical_structure.paras` (T243, opt-in): a mapping of `enabled` and `model`, the model one of PARAS_MODEL_KEYS.
     A misspelt key or an unknown model stops the workflow when it is parsed, instead of a job that runs
     without PARAS or fails after Steps 1."""
-    section = (config.get("step2") or {}).get("paras")
+    section = (config.get("chemical_structure") or {}).get("paras")
     if section is None:
         return
     if not isinstance(section, dict):
         raise WorkflowError(
-            f"'step2.paras' must be a mapping of {', '.join(STEP2_PARAS_KEYS)}; got {section!r} (config/README.md)."
+            f"'chemical_structure.paras' must be a mapping of {', '.join(STEP2_PARAS_KEYS)}; got {section!r} (config/README.md)."
         )
     unknown = sorted(set(section) - set(STEP2_PARAS_KEYS))
     if unknown:
         raise WorkflowError(
-            f"Unknown key(s) in 'step2.paras': {', '.join(unknown)}. Known: {', '.join(STEP2_PARAS_KEYS)} "
+            f"Unknown key(s) in 'chemical_structure.paras': {', '.join(unknown)}. Known: {', '.join(STEP2_PARAS_KEYS)} "
             "(config/README.md)."
         )
     model = section.get("model")
     if model not in (None, "") and model not in PARAS_MODEL_KEYS:
         raise WorkflowError(
-            f"Unknown PARAS model {model!r} (config key 'step2.paras.model'). Valid choices: "
+            f"Unknown PARAS model {model!r} (config key 'chemical_structure.paras.model'). Valid choices: "
             f"[{', '.join(PARAS_MODEL_KEYS)}] (config/README.md)."
         )
 
@@ -531,7 +618,7 @@ def _check_npclassifier_retired_keys():
             + ". NP-Classifier no longer runs through the GNPS2 REST service (T191), so there is no "
             "endpoint, request timeout, retry count, request rate or answer cache to set: upstream's "
             "classifier runs locally in the funsuite-npclassifier environment that "
-            "'funsuite setup --tools npclassifier' installs, bounded by `timeouts.step3` "
+            "'funsuite setup --tools npclassifier' installs, bounded by `timeouts.chemical_classification` "
             "(`timeouts.npclassifier` for the standalone `funsuite npclassifier`). Only "
             "`npclassifier.enabled` is read. Remove the key(s) (config/README.md)."
         )
@@ -576,9 +663,9 @@ TIMEOUT_CONFIG_KEYS = (
     "mibig_blast",
     "bigscape",
     "consolidation",
-    "step2",
-    "step3",
-    "step4",
+    "chemical_structure",
+    "chemical_classification",
+    "bioactivity_properties",
     "bgc_mac_map",
     "admet_ai",
     "chamois",

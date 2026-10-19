@@ -19,13 +19,13 @@ from typing import Any
 
 from .base import ToolAdapter
 
-#: Flag ``funsuite classify`` takes when ``step3.chamois.enabled`` is true (opt-in, T101): without
+#: Flag ``funsuite classify`` takes when ``chemical_classification.chamois.enabled`` is true (opt-in, T101): without
 #: it Step 3 runs no CHAMOIS.
 CHAMOIS_ENABLE_FLAG = "--chamois"
 
 
 def chamois_enabled(config: dict[str, Any] | None) -> bool:
-    """Whether ``step3.chamois.enabled`` asks for CHAMOIS: only a true value does (opt-in, T101).
+    """Whether ``chemical_classification.chamois.enabled`` asks for CHAMOIS: only a true value does (opt-in, T101).
 
     A missing key, ``false``, ``null`` and every other spelling mean off.
     """
@@ -36,7 +36,7 @@ def chamois_enabled(config: dict[str, Any] | None) -> bool:
 
 
 def chamois_cli_options(config: dict[str, Any] | None) -> list[str]:
-    """CLI flags of ``funsuite classify`` for the ``step3.chamois:`` config section.
+    """CLI flags of ``funsuite classify`` for the ``chemical_classification.chamois:`` config section.
 
     Opt-in (T101): ``enabled: true`` becomes ``--chamois``; anything else returns no flag, so no
     CHAMOIS run happens and every ``chamois`` block stays ``null`` ("not requested"). Unknown

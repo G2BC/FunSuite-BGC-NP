@@ -2410,9 +2410,9 @@ def build_parser() -> argparse.ArgumentParser:
         (consolidate_parser, "consolidation", "the DIAMOND, BiG-SCAPE and CoreFinder runs of the consolidation"),
         (bigscape_parser, "bigscape", "BiG-SCAPE"),
         (mibig_parser, "mibig_blast", "the DIAMOND search"),
-        (structure_parser, "step2", "the BGC-MAP runs of Step 2 and, with --engine maspr, its MASPR driver runs"),
-        (classify_parser, "step3", "the BGC-MAC, CHAMOIS and NP-Classifier runs of Step 3 (each)"),
-        (bioactivity_parser, "step4", "the ADMET-AI run of Step 4"),
+        (structure_parser, "chemical_structure", "the BGC-MAP runs of Step 2 and, with --engine maspr, its MASPR driver runs"),
+        (classify_parser, "chemical_classification", "the BGC-MAC, CHAMOIS and NP-Classifier runs of Step 3 (each)"),
+        (bioactivity_parser, "bioactivity_properties", "the ADMET-AI run of Step 4"),
         (mac_parser, "bgc_mac_map", "BGC-MAC"),
         (map_parser, "bgc_mac_map", "BGC-MAP"),
         (admet_parser, "admet_ai", "admet_predict"),
@@ -2481,7 +2481,7 @@ def _apply_meme_bin_dir(value: str | None) -> None:
 def _apply_maspr_env(value: str | None) -> None:
     """Make ``--maspr-env`` visible to the shared health gate and the MASPR runner.
 
-    Both resolve the helper environment through ``FUNSUITE_MASPR_ENV`` (``step2.maspr_env``),
+    Both resolve the helper environment through ``FUNSUITE_MASPR_ENV`` (``chemical_structure.maspr_env``),
     so the flag is exported into the environment of this process only; nothing is installed
     or downloaded.
     """

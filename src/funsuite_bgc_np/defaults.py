@@ -77,8 +77,9 @@ FIXED_SECTIONS: frozenset[str] = frozenset({"structure_routing"})
 # key as `--timeout-min` and stop the job past it, and each `funsuite` command takes its
 # `--timeout-min` default from here. The limit covers every external program the command runs
 # (`consolidation` covers the BiG-SCAPE, DIAMOND and CoreFinder runs made inside
-# `funsuite consolidate`; `step2`/`step3`/`step4` the BGC-MAP, BGC-MAC + CHAMOIS and ADMET-AI runs
-# made by `funsuite structure`/`classify`/`bioactivity`). Past it the program's whole process group
+# `funsuite consolidate`; `chemical_structure`/`chemical_classification`/`bioactivity_properties` the
+# BGC-MAP, BGC-MAC + CHAMOIS and ADMET-AI runs made by `funsuite structure`/`classify`/`bioactivity`;
+# the keys are the steps' names, T250). Past it the program's whole process group
 # is killed and the run fails naming the tool, the limit and this key. The values are hang
 # guards, far above the slowest runs measured (antiSMASH, cassis.pl ~40 min per anchor
 # upstream, BGC-MAC ~1 h and Step 2 ~1 h on a 30-BGC genome).
@@ -95,16 +96,16 @@ TOOL_TIMEOUTS_MIN: dict[str, int] = {
     "mibig_blast": 1440,
     "bigscape": 1440,
     "consolidation": 2880,
-    "step2": 1440,
-    "step3": 1440,
-    "step4": 1440,
+    "chemical_structure": 1440,
+    "chemical_classification": 1440,
+    "bioactivity_properties": 1440,
     # The standalone `funsuite bgc-mac` / `bgc-map`, `funsuite admet-ai`, `funsuite chamois`,
     # `funsuite maspr`, `funsuite npclassifier`, `funsuite paras` and `funsuite deeploc2` commands (CHAMOIS
     # takes about a second for 31 regions: its limit is a hang guard; so is MASPR's, ~20 s on 36 queries
     # once ESM-2 is in the page cache, T190, NP-Classifier's, ~4 s for 75 SMILES, T191, PARAS's, ~15 s for
     # the 136 proteins of six antiSMASH regions, 10 A domains, T232, and DeepLoc 2.1's, T293).
-    # `funsuite structure --engine maspr` runs its MASPR driver under `step2`, `funsuite classify`
-    # its NP-Classifier driver under `step3`.
+    # `funsuite structure --engine maspr` runs its MASPR driver (and `--paras` its PARAS driver) under
+    # `chemical_structure`, `funsuite classify` its NP-Classifier driver under `chemical_classification`.
     "bgc_mac_map": 1440,
     "admet_ai": 1440,
     "chamois": 1440,

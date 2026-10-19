@@ -6,7 +6,7 @@ writes only the MIBiG summary into the rule's output directory (T73).
 The rule searches the directories it declares (``--only``, T148): ``main_snakemake`` passes the
 names of its ``input:`` directories below ``results/<sample>/`` (the active mining tools,
 ``get_primary_mining_dirs``) to ``funsuite mibig-blast --only``, so the predictions of a tool that
-is no longer in ``tools.step1`` but whose directory an earlier run left under the sample are not
+is no longer in ``tools.bgc_mining`` but whose directory an earlier run left under the sample are not
 searched as current results, and the summary holds the search ``bgc_consolidation`` makes for the
 same directories (which then reuses it, ``--only`` on both). The standalone ``--only`` is the same
 option; without it every tool directory of the sample is read, as ``funsuite mibig-blast <dir>``
