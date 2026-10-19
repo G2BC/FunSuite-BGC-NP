@@ -5,7 +5,7 @@ import { ConsolidatedBGC } from '../../types/bgc';
 import { topBioactivityScore } from '../../utils/bioactivityScores';
 import { WithheldValue } from '../common/PartialStructure';
 import { isPartialStructure, withheldReason } from '../../utils/structureCompleteness';
-import { withoutAtomLinks } from '../../utils/structureSvg';
+import { naturalSize, structureImageSrc } from '../../utils/structureSvg';
 
 interface MoleculeGalleryProps {
   bgcs: ConsolidatedBGC[];
@@ -125,10 +125,16 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
                 {/* 2D Chemical Drawing Area */}
                 <div className="relative w-full rounded-xl bg-slate-50/80 dark:bg-dark-950/60 border border-slate-100 dark:border-slate-800/80 p-3 flex items-center justify-center overflow-hidden mb-3">
                   {svgContent ? (
-                    <div
-                      className="w-full h-full flex items-center justify-center dark:[&_svg]:filter dark:[&_svg]:invert dark:[&_svg]:hue-rotate-180"
-                      dangerouslySetInnerHTML={{ __html: withoutAtomLinks(svgContent) }}
-                    />
+                    /* T246: an image, never injected markup; it says nothing the card's own name does not (the card is the button) */
+                    <div className="w-full h-full flex items-center justify-center">
+                      <img
+                        src={structureImageSrc(svgContent)}
+                        alt=""
+                        draggable={false}
+                        style={naturalSize(svgContent) ?? undefined}
+                        className="block max-w-full object-contain dark:filter dark:invert dark:hue-rotate-180"
+                      />
+                    </div>
                   ) : (
                     <div className="text-center p-2">
                       <Atom className="w-10 h-10 text-cyan-700/80 dark:text-cyan-500/60 mx-auto mb-2" aria-hidden="true" />

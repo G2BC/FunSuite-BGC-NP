@@ -27,7 +27,7 @@ import {
   type CellText,
 } from '../../utils/step2Record';
 import { PARTIAL_STRUCTURE_CONSEQUENCE, partialStructure, withheldReason } from '../../utils/structureCompleteness';
-import { withoutAtomLinks } from '../../utils/structureSvg';
+import { naturalSize, structureImageSrc } from '../../utils/structureSvg';
 
 interface ChemicalStructureViewerProps {
   prediction?: TierAStructurePrediction | null;
@@ -193,10 +193,16 @@ export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = (
       <div className="py-6 flex flex-col items-center justify-center">
         {svgContent ? (
           <div className="relative w-full max-w-md flex items-center justify-center p-4 rounded-xl bg-slate-50/70 dark:bg-dark-950/60 border border-slate-100 dark:border-slate-800/80">
-            <div
-              className="w-full h-full flex items-center justify-center dark:[&_svg]:filter dark:[&_svg]:invert dark:[&_svg]:hue-rotate-180"
-              dangerouslySetInnerHTML={{ __html: withoutAtomLinks(svgContent) }}
-            />
+            {/* T246: the drawing is an image, never markup injected into the page, so nothing in the file can run script; named by the card's heading */}
+            <div className="w-full h-full flex items-center justify-center">
+              <img
+                src={structureImageSrc(svgContent)}
+                alt={`Predicted 2D chemical structure of ${bgcId}`}
+                draggable={false}
+                style={naturalSize(svgContent) ?? undefined}
+                className="block max-w-full object-contain dark:filter dark:invert dark:hue-rotate-180"
+              />
+            </div>
           </div>
         ) : smiles ? (
           /* Visual SMILES Structure Card when pre-rendered SVG is not available */

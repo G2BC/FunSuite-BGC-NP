@@ -2,6 +2,8 @@
 // text at the 12.33 px floor of AGENTS.md (`drawingBox` of `utils/structureSvg.ts`). These are its oracles, checked on the drawings
 // Step 2 wrote for the demo (PIKAChU 1.1.6 `svg_from_smiles`: atom labels 8 units, subscripts 6, a `viewBox` wider than `width`),
 // and mutants of the module.
+// T246: every structure drawing is shown as an <img> whose `src` is `structureImageSrc(markup)` (an SVG image runs no script), RAIChU's
+// in the box the injected <svg> had (`naturalSize`). Their oracles and mutants are here too; the wiring is pinned by frontendGuidelines.
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -9,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { drawingBox, withoutAtomLinks } from '../utils/structureSvg.ts';
+import { drawingBox, naturalSize, STRUCTURE_IMAGE_PREFIX, structureImageSrc } from '../utils/structureSvg.ts';
 import { SVG_TEXT_PX } from '../utils/svgText.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -55,19 +57,91 @@ function battery(box) {
   return fail;
 }
 
+// The root of RAIChU's matplotlib drawing of the demo's BGC_008 and the characters of its body that an unencoded URL would mangle.
+const RAICHU_ROOT = '<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="255.580759pt" height="275.33162pt" viewBox="0 0 255.580759 275.33162" xmlns="http://www.w3.org/2000/svg" version="1.1">';
+const RAICHU_LIKE = [
+  '<?xml version="1.0" encoding="utf-8" standalone="no"?>\n<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"\n  "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">\n',
+  RAICHU_ROOT,
+  '<defs><style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style></defs>',
+  '<path d="M 0 275.33162 L 255.580759 0 z" style="fill: #ffffff"/><g clip-path="url(#p17a9aebb41)">',
+  '<a xlink:href="N_7" target="_blank"><use xlink:href="#DejaVuSans-31" transform="scale(0.1)"/></a></g></svg>',
+].join('');
+
+/** The checks of `structureImageSrc`: an SVG image whose markup decodes back to the drawing, with nothing left that a URL reads. */
+function imageBattery(src) {
+  const fail = [];
+  const check = (name, ok, detail = '') => { if (!ok) fail.push(`${name}${detail ? `: ${detail}` : ''}`); };
+  const hostile = '<svg xmlns="http://www.w3.org/2000/svg"><image href="x" onerror="window.__probe = 1"/><script>alert(1)</script></svg>';
+  const odd = '<svg viewBox="0 0 1 1">\n\t<text>100% Ala·Trp é ✓ &amp; \'quoted\' "double" ? ; / : @ = + $ , [ ] { } | \\ ^ `</text></svg>';
+  for (const [name, svg] of [['BGC_009', BGC_009], ['RAIChU-like', RAICHU_LIKE], ['hostile', hostile], ['odd characters', odd], ['empty', '']]) {
+    let url;
+    try {
+      url = src(svg);
+    } catch (e) {
+      check(`${name} throws`, false, String(e));
+      continue;
+    }
+    check(`${name}: an SVG image with the charset`, typeof url === 'string' && url.startsWith(STRUCTURE_IMAGE_PREFIX) && STRUCTURE_IMAGE_PREFIX === 'data:image/svg+xml;charset=utf-8,', String(url).slice(0, 40));
+    const body = String(url).slice(STRUCTURE_IMAGE_PREFIX.length);
+    let decoded = null;
+    try {
+      decoded = decodeURIComponent(body);
+    } catch {}
+    check(`${name}: decodes back to the drawing, byte for byte`, decoded === svg);
+    check(`${name}: only unreserved characters and escapes after the comma`, /^(?:[A-Za-z0-9\-_.!~*'()]|%[0-9A-F]{2})*$/.test(body));
+    let parsed = null;
+    try {
+      parsed = new URL(url);
+    } catch {}
+    check(`${name}: a URL with no fragment to cut the file at`, parsed !== null && parsed.hash === '' && parsed.protocol === 'data:');
+  }
+  check('the empty drawing is the prefix alone', src('') === STRUCTURE_IMAGE_PREFIX);
+  return fail;
+}
+
+/** The checks of `naturalSize`: the root's absolute width and height in CSS px, or null. */
+function naturalBattery(size) {
+  const fail = [];
+  const check = (name, ok, detail = '') => { if (!ok) fail.push(`${name}${detail ? `: ${detail}` : ''}`); };
+  const near = (got, w, h) => got !== null && Math.abs(got.width - w) < 1e-6 && Math.abs(got.height - h) < 1e-6;
+  const root = (w, h) => `<svg${w === null ? '' : ` width="${w}"`}${h === null ? '' : ` height="${h}"`} viewBox="0 0 10 10"><svg width="999" height="999"/></svg>`;
+  // RAIChU's root: 255.580759 pt x 275.33162 pt, which the page laid out at 340.8 x 367.1 CSS px (measured, base and branch)
+  check('RAIChU pt', near(size(RAICHU_LIKE), 255.580759 * 4 / 3, 275.33162 * 4 / 3), JSON.stringify(size(RAICHU_LIKE)));
+  check('PIKAChU unitless', near(size(BGC_009), 68, 98), JSON.stringify(size(BGC_009)));
+  for (const [w, px] of [['10px', 10], ['1in', 96], ['2.54cm', 96], ['25.4mm', 96], ['6pc', 96], ['101.6q', 96], ['101.6Q', 96], ['72PT', 96], ['1e2', 100], ['.5', 0.5]]) {
+    check(`unit ${w}`, near(size(root(w, w)), px, px), JSON.stringify(size(root(w, w))));
+  }
+  for (const [w, h] of [['100%', '10'], ['10', '2em'], ['auto', '10'], [null, '10'], ['10', null], ['0', '10'], ['10', '-5'], ['', '10'], ['10 px', '10'], ['1vw', '10']]) {
+    check(`no size for ${w} x ${h}`, size(root(w, h)) === null, JSON.stringify(size(root(w, h))));
+  }
+  for (const odd of ['', '<g width="10" height="10"/>', '<svg/>']) check(`no size for ${JSON.stringify(odd)}`, size(odd) === null);
+  check('the root only, not a nested <svg>', near(size('<svg width="4" height="3"><svg width="99" height="99"/></svg>'), 4, 3));
+  return fail;
+}
+
 describe('a drawing of antiSMASH\'s core structure is shown at its own size, its smallest text at 12.33 px (T245)', () => {
   it('sizes the real drawings and the odd ones', () => {
     assert.deepStrictEqual(battery(drawingBox), []);
   });
 
-  it('turns no link of a PIKAChU drawing into anything: there is none, and the drawing is unchanged', () => {
-    assert.doesNotMatch(BGC_009, /<a\b/);
-    assert.strictEqual(withoutAtomLinks(BGC_009), BGC_009);
-    assert.strictEqual((BGC_009.match(/>\*<\/tspan>/g) ?? []).length, 1, 'the wildcard atom is drawn as a * label');
+});
+
+describe('a structure drawing is an image, in the box the injected <svg> had (T246)', () => {
+  it('makes an SVG image whose markup decodes back to the drawing, with no fragment that cuts it', () => {
+    assert.deepStrictEqual(imageBattery(structureImageSrc), []);
+  });
+
+  it('reads the drawing\'s own size from its root, in CSS px, or nothing', () => {
+    assert.deepStrictEqual(naturalBattery(naturalSize), []);
+  });
+
+  it('keeps the wildcard atom of a PIKAChU drawing, which is a * label', () => {
+    assert.strictEqual((BGC_009.match(/>\*<\/tspan>/g) ?? []).length, 1);
+    assert.strictEqual(decodeURIComponent(structureImageSrc(BGC_009).slice(STRUCTURE_IMAGE_PREFIX.length)), BGC_009);
   });
 });
 
-describe('the battery can fail: mutated copies of utils/structureSvg.ts disagree with it (T245)', () => {
+describe('the batteries can fail: mutated copies of utils/structureSvg.ts disagree with them (T245, T246)', () => {
   const source = fs.readFileSync(path.join(here, '..', 'utils', 'structureSvg.ts'), 'utf-8');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'funsuite-structuresvg-'));
   after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -81,6 +155,19 @@ describe('the battery can fail: mutated copies of utils/structureSvg.ts disagree
     ['the box is not scaled', 'Math.ceil(value * scale * 100) / 100', 'Math.ceil(value * 100) / 100'],
     ['no size is a 0 box', 'if (!(width > 0 && height > 0)) return null;', ''],
     ['a font size in a style counts as none', "/\\sfont-size=\"([0-9]*\\.?[0-9]+)\"/g", "/\\sfont-weight=\"([0-9]*\\.?[0-9]+)\"/g"],
+    // T246: the image
+    ['the markup is encoded with encodeURI (a # is left)', 'STRUCTURE_IMAGE_PREFIX + encodeURIComponent(svg)', 'STRUCTURE_IMAGE_PREFIX + encodeURI(svg)'],
+    ['the markup is not encoded', 'STRUCTURE_IMAGE_PREFIX + encodeURIComponent(svg)', 'STRUCTURE_IMAGE_PREFIX + svg'],
+    ['the markup is escaped with escape()', 'STRUCTURE_IMAGE_PREFIX + encodeURIComponent(svg)', 'STRUCTURE_IMAGE_PREFIX + escape(svg)'],
+    ['the image is an HTML document', "'data:image/svg+xml;charset=utf-8,'", "'data:text/html;charset=utf-8,'"],
+    ['the charset is left out', "'data:image/svg+xml;charset=utf-8,'", "'data:image/svg+xml,'"],
+    // T246: the natural size
+    ['a point is a px', 'pt: 96 / 72,', 'pt: 1,'],
+    ['an unknown unit is a px', 'const px = Number(match[1]) * (perUnit ?? NaN);', 'const px = Number(match[1]) * (perUnit ?? 1);'],
+    ['a zero size is a size', 'return px > 0 && Number.isFinite(px) ? px : null;', 'return Number.isFinite(px) ? px : null;'],
+    ['a missing height is no reason for null', 'return width !== null && height !== null ? { width, height } : null;', 'return width !== null ? { width, height: height ?? 0 } : null;'],
+    ['the width is read for the height', "const height = absoluteLength(rootAttribute(root[0], 'height'));", "const height = absoluteLength(rootAttribute(root[0], 'width'));"],
+    ['a nested <svg> is read', "const root = svg.match(/<svg\\b[^>]*>/);\n  if (!root) return null;\n  const width = absoluteLength", "const root = [...svg.matchAll(/<svg\\b[^>]*>/g)].pop();\n  if (!root) return null;\n  const width = absoluteLength"],
   ];
   for (const [name, from, to] of MUTANTS) {
     it(`fails when ${name}`, async () => {
@@ -90,7 +177,7 @@ describe('the battery can fail: mutated copies of utils/structureSvg.ts disagree
       const mutant = await import(pathToFileURL(file).href);
       let noticed;
       try {
-        noticed = battery(mutant.drawingBox).length > 0;
+        noticed = battery(mutant.drawingBox).length + imageBattery(mutant.structureImageSrc).length + naturalBattery(mutant.naturalSize).length > 0;
       } catch {
         noticed = true;
       }
