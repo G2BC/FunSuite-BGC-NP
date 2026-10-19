@@ -609,6 +609,10 @@ def test_check_tool_health_icsbgc(tmp_path: Path) -> None:
             "funsuite_bgc_np.setup_tools.find_meme_binaries",
             return_value={"meme": "/bin/meme", "fimo": "/bin/fimo"},
         ),
+        patch(
+            "funsuite_bgc_np.setup_tools.meme_suite_versions",
+            return_value={"meme": "4.11.2", "fimo": "4.11.2"},
+        ),
     ):
         health = check_tool_health("icsbgc")
         assert health["ready"] is True
@@ -670,6 +674,10 @@ def test_check_tool_health_cassis(tmp_path: Path) -> None:
         ),
         patch("funsuite_bgc_np.setup_tools.check_cassis_perl_modules", return_value=[]),
         patch("funsuite_bgc_np.setup_tools.shutil.which", return_value="/bin/tool"),
+        patch(
+            "funsuite_bgc_np.setup_tools.meme_suite_versions",
+            return_value={"meme": "4.11.2", "fimo": "4.11.2"},
+        ),
     ):
         health = check_tool_health("cassis")
         assert health["ready"] is True

@@ -27,6 +27,9 @@ from .cassis import (
     CASSIS_ENV_FILE,
     CASSIS_ENV_NAME,
     CASSIS_ENV_VAR,
+    MEME_DIR_VAR,
+    MEME_ENV_FILE,
+    MEME_ENV_NAME,
     MEME_SUPPORTED_VERSION,
     SMIPS_ENV_FILE,
     SMIPS_ENV_NAME,
@@ -38,6 +41,8 @@ from .cassis import (
     check_cassis_perl_modules,
     check_interproscan,
     find_meme_binaries,
+    meme_suite_version_problems,
+    meme_suite_versions,
     perl_env_hint,
     perl_executable,
     retired_cassis_dir_problem,
@@ -157,8 +162,14 @@ OPTIONAL_BINARIES: dict[str, tuple[str, ...]] = {
 }
 
 _BINARY_INSTALL_HINTS: dict[str, str] = {
-    "meme": "the MEME Suite 4.12.0 (workflow/envs/meme.yaml, conda env 'funsuite-meme'; set FUNSUITE_MEME_DIR to its bin/)",
-    "fimo": "the MEME Suite 4.12.0 (workflow/envs/meme.yaml, conda env 'funsuite-meme'; set FUNSUITE_MEME_DIR to its bin/)",
+    "meme": (
+        f"the MEME Suite {MEME_SUPPORTED_VERSION} ({MEME_ENV_FILE}, conda env '{MEME_ENV_NAME}'; "
+        f"set {MEME_DIR_VAR} to its bin/)"
+    ),
+    "fimo": (
+        f"the MEME Suite {MEME_SUPPORTED_VERSION} ({MEME_ENV_FILE}, conda env '{MEME_ENV_NAME}'; "
+        f"set {MEME_DIR_VAR} to its bin/)"
+    ),
     "perl": (
         "perl >= 5.30 with the cassis.pl modules (workflow/envs/cassis.yaml + cassis.post-deploy.sh, "
         "conda env 'funsuite-cassis', reached through FUNSUITE_CASSIS_ENV)"
@@ -664,19 +675,27 @@ def _check_cassis_stack(status: dict[str, Any]) -> None:
                 + perl_env_hint(CASSIS_ENV_VAR, CASSIS_ENV_NAME)
             )
 
-    # MEME/FIMO motif discovery is the CASSIS algorithm: required, not optional.
-    for binary, found in find_meme_binaries().items():
+    # MEME/FIMO motif discovery is the CASSIS algorithm: required, not optional. One MEME
+    # Suite, 4.11.2, serves every CASSIS run (T257): its versions are verified and recorded.
+    binaries = find_meme_binaries()
+    for binary, found in binaries.items():
         status["binaries"][binary] = found is not None
         if found is None:
             status["ready"] = False
             status["errors"].append(
                 f"Required binary '{binary}' (MEME Suite {MEME_SUPPORTED_VERSION}) not found "
-                "on PATH or in FUNSUITE_MEME_DIR: 'funsuite setup' creates workflow/envs/meme.yaml "
-                "(conda env 'funsuite-meme', linux-64 only) and stores FUNSUITE_MEME_DIR; on "
-                "other hosts point FUNSUITE_MEME_DIR at the bin/ of a MEME 4.12.0 build. "
-                "cassis.pl needs MEME < 5 (FIMO must write fimo.txt)."
-                + unset_variable_note("FUNSUITE_MEME_DIR")
+                f"on PATH or in {MEME_DIR_VAR}: 'funsuite setup' creates {MEME_ENV_FILE} "
+                f"(conda env '{MEME_ENV_NAME}'; osx-64 under Rosetta 2 on Apple silicon) and stores "
+                f"{MEME_DIR_VAR}; or point {MEME_DIR_VAR} at the bin/ of a MEME Suite "
+                f"{MEME_SUPPORTED_VERSION}."
+                + unset_variable_note(MEME_DIR_VAR)
             )
+    versions = meme_suite_versions(binaries)
+    status["versions"] = {binary: version for binary, version in versions.items() if version}
+    version_problems = meme_suite_version_problems(binaries, versions)
+    if version_problems:
+        status["ready"] = False
+        status["errors"].extend(version_problems)
 
 
 def _rest_health(
@@ -1805,7 +1824,10 @@ def _print_health(step: SetupStep, health: Mapping[str, Any]) -> None:
     where = f" (checked in conda env '{health['environment']}')" if health.get("environment") else ""
     if health.get("ready"):
         version = f" {health['version']}" if step.licensed and health.get("version") else ""
-        print(f"  ✓ {step.tool}{version}: ready{where}")
+        # The versions a check verified of the programs a tool calls (MEME / FIMO of cassis.pl, T257).
+        programs = health.get("versions") or {}
+        verified = f" ({', '.join(f'{name} {value}' for name, value in programs.items())})" if programs else ""
+        print(f"  ✓ {step.tool}{version}: ready{verified}{where}")
         return
     if health.get("optional"):
         print(f"  - {step.tool}: {not_installed_note(step.tool)}")
@@ -1889,7 +1911,7 @@ def _setup_tool_envs(plan: Sequence[SetupStep], reporter: PipelineReporter | Non
         print(f"\n[Environment: {spec.name}] {spec.file}")
         preset = os.environ.get(spec.variable) if spec.variable else None
         if spec.variable and preset and not _names_managed_env(spec, preset):
-            # Set by the user to an installation of their own, e.g. a MEME 4.12.0 built from
+            # Set by the user to an installation of their own, e.g. a MEME 4.11.2 built from
             # source. One stored by an earlier `funsuite setup` names the managed env, which is
             # checked (and rebuilt if needed) below like any other.
             variables[spec.variable] = preset

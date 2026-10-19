@@ -392,6 +392,21 @@ def test_check_only_installs_nothing_and_verifies_every_tool(phases, capsys) -> 
     assert "Pre-flight audit passed" in capsys.readouterr().out
 
 
+def test_a_ready_tool_prints_the_program_versions_its_check_verified(capsys) -> None:
+    """T257: `funsuite setup --check-only --tools cassis` says which MEME Suite it verified."""
+    from funsuite_bgc_np.setup_tools import _print_health
+
+    meme = {"meme": "4.11.2", "fimo": "4.11.2"}
+    _print_health(SETUP_STEP_BY_TOOL["cassis"], {"ready": True, "versions": meme})
+    _print_health(SETUP_STEP_BY_TOOL["icsbgc"], {"ready": True, "environment": "funsuite-icsbgc", "versions": meme})
+    _print_health(SETUP_STEP_BY_TOOL["smips"], {"ready": True})
+    assert capsys.readouterr().out.splitlines() == [
+        "  ✓ cassis: ready (meme 4.11.2, fimo 4.11.2)",
+        "  ✓ icsbgc: ready (meme 4.11.2, fimo 4.11.2) (checked in conda env 'funsuite-icsbgc')",
+        "  ✓ smips: ready",
+    ]
+
+
 def _stored_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stored: dict[str, str]) -> None:
     """This interpreter is the conda env 'funsuite-bgc-np', whose state file holds ``stored``."""
     monkeypatch.setattr(tool_envs, "conda_state_file", REAL_STATE_FILE)
@@ -468,7 +483,7 @@ def test_an_env_that_cannot_be_created_makes_its_tools_not_ready(phases, capsys)
     def env(spec: CondaEnvSpec, reporter=None) -> Path:
         calls.append(("env", spec.key))
         if spec.key == "meme":
-            raise RuntimeError("meme =4.12.0 does not exist")
+            raise RuntimeError("meme =4.11.2 does not exist")
         return Path(f"/envs/{spec.name}")
 
     mocks.ensure_tool_env.side_effect = env
@@ -488,11 +503,11 @@ def test_an_env_that_cannot_be_created_makes_its_tools_not_ready(phases, capsys)
 
 def test_a_helper_variable_already_set_is_used_instead_of_creating_its_env(phases, monkeypatch) -> None:
     calls, mocks = phases
-    monkeypatch.setenv("FUNSUITE_MEME_DIR", "/opt/meme-4.12.0/bin")
+    monkeypatch.setenv("FUNSUITE_MEME_DIR", "/opt/meme-4.11.2/bin")
     assert setup_all_tools(tools=["cassis"]).ok
     assert [t for k, t in calls if k == "env"] == ["cassis"]
     assert mocks.store.call_args.args[0] == {
-        "FUNSUITE_MEME_DIR": "/opt/meme-4.12.0/bin",
+        "FUNSUITE_MEME_DIR": "/opt/meme-4.11.2/bin",
         "FUNSUITE_CASSIS_ENV": "/envs/funsuite-cassis",
     }
 
@@ -1230,7 +1245,7 @@ def test_an_env_created_from_another_version_of_its_spec_is_rebuilt(tmp_path: Pa
     assert setup_envs.fingerprint_file(prefix).read_text().split()[0] == setup_envs.spec_fingerprint(spec)
     # Same spec: reused.
     assert _ensure_existing(spec, prefix, None) == (False, [])
-    # The spec changed since (here: meme.yaml gained its icu=58 pin).
+    # The spec changed since (here: meme.yaml moved from MEME 4.12.0 to 4.11.2, T257).
     setup_envs.fingerprint_file(prefix).write_text("0" * 64 + "  workflow/envs/meme.yaml\n")
     removed, commands = _ensure_existing(spec, prefix, None)
     assert removed and commands[0][:3] == ["mamba", "env", "create"]

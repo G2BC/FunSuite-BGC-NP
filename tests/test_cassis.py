@@ -94,6 +94,8 @@ from funsuite_bgc_np.cassis import (
     load_smips_manifest,
     managed_interproscan_dir,
     meme_bin_dir,
+    meme_suite_version_problems,
+    meme_suite_versions,
     nextflow_image_file,
     nextflow_problem,
     nextflow_version,
@@ -147,6 +149,8 @@ SMIPS_FIXTURES = REPO_ROOT / "tests" / "fixtures" / "smips"
 SMIPS_IPS6_FIXTURES = SMIPS_FIXTURES / "interproscan6"
 FAKE_INTERPROSCAN = "/opt/interproscan-6.0.2.2"
 FAKE_MEME = {"meme": "/opt/funsuite-meme/bin/meme", "fimo": "/opt/funsuite-meme/bin/fimo"}
+#: What the MEME Suite of workflow/envs/meme.yaml prints for `meme -version` / `fimo --version` (T257).
+FAKE_MEME_VERSIONS = {"meme": "4.11.2", "fimo": "4.11.2"}
 
 
 # ------------------------------------------------------------------------------
@@ -181,9 +185,12 @@ def _ready_environment(tmp_path: Path) -> ExitStack:
     stack.enter_context(patch("funsuite_bgc_np.cassis.check_cassis_perl_modules", return_value=[]))
     stack.enter_context(patch("funsuite_bgc_np.cassis.find_meme_binaries", return_value=dict(FAKE_MEME)))
     stack.enter_context(
+        patch("funsuite_bgc_np.cassis.meme_suite_versions", return_value=dict(FAKE_MEME_VERSIONS))
+    )
+    stack.enter_context(
         patch(
             "funsuite_bgc_np.cassis._tool_versions",
-            return_value={"cassis_commit": "aacb854", "perl": "v5.32.1", "meme": "4.12.0"},
+            return_value={"cassis_commit": "aacb854", "perl": "v5.32.1", **FAKE_MEME_VERSIONS},
         )
     )
     return stack
@@ -395,6 +402,78 @@ def test_find_meme_binaries_searches_the_configured_dir_first(
     assert Path(found["fimo"]) == meme_dir / "fimo"
     monkeypatch.setenv("FUNSUITE_MEME_DIR", str(meme_dir))
     assert Path(find_meme_binaries()["fimo"]) == meme_dir / "fimo"
+
+
+def _version_script(directory: Path, name: str, body: str) -> str:
+    """An executable ``name`` in ``directory`` running the shell ``body`` (``$1`` is its flag)."""
+    directory.mkdir(parents=True, exist_ok=True)
+    script = directory / name
+    script.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+    script.chmod(0o755)
+    return str(script)
+
+
+def test_meme_suite_versions_runs_each_programs_own_version_flag(tmp_path: Path) -> None:
+    """T257: `meme -version` (antiSMASH's run_meme_version) and `fimo --version`, first line as printed;
+    a program that is missing, fails or prints nothing has no version (it is never guessed)."""
+    bin_dir = tmp_path / "bin"
+    # Each fake prints what it was asked, so the flag each program receives is checked too.
+    binaries = {
+        "meme": _version_script(bin_dir, "meme", '[ "$1" = "-version" ] && echo 4.11.2 && exit 0; exit 2'),
+        "fimo": _version_script(bin_dir, "fimo", '[ "$1" = "--version" ] && printf "4.11.2\\nmore\\n"; exit 0'),
+    }
+    assert meme_suite_versions(binaries) == {"meme": "4.11.2", "fimo": "4.11.2"}
+
+    failing = {
+        "meme": _version_script(tmp_path / "failing", "meme", "echo 4.11.2; exit 1"),
+        "fimo": _version_script(tmp_path / "failing", "fimo", "exit 0"),
+    }
+    assert meme_suite_versions(failing) == {"meme": None, "fimo": None}
+    assert meme_suite_versions({"meme": None, "fimo": str(tmp_path / "nowhere" / "fimo")}) == {
+        "meme": None,
+        "fimo": None,
+    }
+
+
+@pytest.mark.parametrize(
+    ("versions", "expected"),
+    [
+        ({"meme": "4.11.2", "fimo": "4.11.2"}, []),
+        # FIMO: 4.11.2 or later (antiSMASH 8.0.4) and before 5 (cassis.pl reads fimo.txt).
+        ({"meme": "4.11.2", "fimo": "4.12.0"}, []),
+        ({"meme": "4.12.0", "fimo": "4.11.2"}, ["is MEME 4.12.0"]),
+        ({"meme": "5.5.2", "fimo": "4.11.2"}, ["is MEME 5.5.2"]),
+        ({"meme": "4.11.2 ", "fimo": "4.11.2"}, ["is MEME 4.11.2 "]),  # exactly, as antiSMASH compares
+        ({"meme": "4.11.2", "fimo": "4.11.1"}, ["is FIMO 4.11.1"]),
+        ({"meme": "4.11.2", "fimo": "5.0.0"}, ["is FIMO 5.0.0"]),
+        ({"meme": "4.11.2", "fimo": "4.11.2_2"}, ["is FIMO 4.11.2_2"]),
+        ({"meme": None, "fimo": "4.11.2"}, ["meme -version' printed no version"]),
+        ({"meme": "4.12.0", "fimo": None}, ["is MEME 4.12.0", "fimo --version' printed no version"]),
+    ],
+)
+def test_meme_suite_version_problems_accept_only_the_one_meme_suite(versions, expected) -> None:
+    """T257, decision 35: MEME exactly 4.11.2 and FIMO in [4.11.2, 5), each problem with the remedy."""
+    problems = meme_suite_version_problems(FAKE_MEME, versions)
+    assert len(problems) == len(expected)
+    for problem, words in zip(problems, expected, strict=True):
+        assert words in problem
+        assert "MEME Suite 4.11.2" in problem and "funsuite setup --tools cassis" in problem
+        assert "FUNSUITE_MEME_DIR" in problem and "workflow/envs/meme.yaml" in problem
+    # A program that was not found is the caller's "not found" message, not a version problem.
+    assert meme_suite_version_problems({"meme": None, "fimo": None}, {"meme": None, "fimo": None}) == []
+
+
+def test_verify_cassis_dependencies_refuses_another_meme_suite(tmp_path: Path) -> None:
+    """T257: the MEME Suite 4.12.0 the env pinned before fails the pre-flight of cassis.pl (and ICSBGC)."""
+    with (
+        _ready_environment(tmp_path),
+        patch("funsuite_bgc_np.cassis.meme_suite_versions", return_value={"meme": "4.12.0", "fimo": "4.12.0"}),
+    ):
+        missing = verify_cassis_dependencies()
+        with pytest.raises(RuntimeError, match="CASSIS failed pre-flight verification"):
+            prepare_cassis()
+    (problem,) = missing
+    assert problem.startswith(f"'{FAKE_MEME['meme']}' is MEME 4.12.0, but CASSIS runs with MEME 4.11.2 exactly")
 
 
 def test_check_cassis_perl_modules_reports_what_this_perl_lacks() -> None:
@@ -1931,6 +2010,7 @@ def test_check_tool_health_cassis(tmp_path: Path) -> None:
             return_value=script.with_name("cassis_meme.pl"),
         ),
         patch("funsuite_bgc_np.setup_tools.check_cassis_perl_modules", return_value=[]),
+        patch("funsuite_bgc_np.setup_tools.meme_suite_versions", return_value=dict(FAKE_MEME_VERSIONS)),
     )
     with ExitStack() as stack:
         for p in ready_patches:
@@ -1940,6 +2020,25 @@ def test_check_tool_health_cassis(tmp_path: Path) -> None:
     assert health["packages"] == {"biopython": True}
     assert health["binaries"] == {"perl": True, "meme": True, "fimo": True}
     assert health["assets"]["perl_modules"] is True
+    assert health["versions"] == {"meme": "4.11.2", "fimo": "4.11.2"}  # T257: verified and recorded
+
+    # T257: the MEME Suite 4.12.0 the env pinned before is refused, with what replaces it.
+    with ExitStack() as stack:
+        for p in ready_patches:
+            stack.enter_context(p)
+        stack.enter_context(
+            patch(
+                "funsuite_bgc_np.setup_tools.meme_suite_versions",
+                return_value={"meme": "4.12.0", "fimo": "4.12.0"},
+            )
+        )
+        health = check_tool_health("cassis")
+    assert health["ready"] is False
+    assert health["binaries"] == {"perl": True, "meme": True, "fimo": True}
+    assert health["versions"] == {"meme": "4.12.0", "fimo": "4.12.0"}
+    (problem,) = health["errors"]
+    assert "is MEME 4.12.0" in problem and "MEME 4.11.2 exactly" in problem
+    assert "funsuite setup --tools cassis" in problem and "FUNSUITE_MEME_DIR" in problem
 
     with ExitStack() as stack:
         for p in ready_patches:
@@ -2416,7 +2515,7 @@ def test_run_cassis_invokes_cassis_pl_per_anchor_and_records_runs(tmp_path: Path
     manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
     assert manifest["tool"] == "cassis" and manifest["method"] == "cassis"
     assert "10.1093/bioinformatics/btv713" in manifest["citation"]
-    assert manifest["tool_version"]["meme"] == "4.12.0"
+    assert manifest["tool_version"]["meme"] == "4.11.2"
     assert manifest["parameters"] == {
         "gap_length": 3,
         "frequency": 20,

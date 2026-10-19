@@ -1,32 +1,28 @@
-# Helper environment for the CASSIS wrapper (T32): the MEME Suite that cassis.pl calls.
-# Not a rule environment and the one workflow/envs spec without the funsuite package.
-# Why a separate env: cassis.pl (clone aacb854, 2019) reads FIMO's `fimo.txt` with the
-# `# motif_id` header (cassis.pl lines 1460-1543); MEME >= 5.0 writes `fimo.tsv` instead and
-# the driver cannot read it. bioconda builds MEME < 5 only against Python 3.6 / Perl 5.26
-# (4.12.0 build 2) or Python 2.7 / Perl 5.22 (linux-64, osx-64), neither of which can share an
-# environment with the funsuite package (Python >= 3.10) and its Perl 5.32 modules.
-# 4.12.0 is the version the upstream CASSIS web server ran (third_party/cassis/changelog.md,
-# 2019-03-08). Create it during installation and point FUNSUITE_MEME_DIR (or the
+# Helper environment of the one MEME Suite every CASSIS run uses (T32, T257, decision 35).
+# Not a rule environment and a workflow/envs spec without the funsuite package.
+# Why 4.11.2: antiSMASH 8.0.4's CASSIS accepts no other MEME (antismash/detection/cassis/
+# __init__.py, check_prereqs: `meme -version` must print exactly 4.11.2, FIMO 4.11.2 or later),
+# and the upstream cassis.pl (clone aacb854, 2019) reads FIMO's `fimo.txt`, which only FIMO < 5
+# writes, in its 4.11 `#pattern name` and 4.12 `# motif_id` header formats (cassis.pl lines
+# 1527-1544). One bin/ therefore serves cassis.pl (standalone CASSIS, ICSBGC) and antiSMASH's
+# CASSIS (--executable-paths). Create it during installation and point FUNSUITE_MEME_DIR (or the
 # `cassis.meme_bin_dir` config key / `--meme-bin-dir`) at its bin/ directory:
 #   `funsuite setup` does both: it creates this env and stores FUNSUITE_MEME_DIR in the funsuite
 #   environments (conda env config vars); by hand:
 #   conda env create -f workflow/envs/meme.yaml
 #   export FUNSUITE_MEME_DIR="$(conda env list | awk '$1=="funsuite-meme"{print $NF}')/bin"
-# bioconda builds MEME 4.12.0 for linux-64 and osx-64, not osx-arm64: on Apple silicon
+# bioconda builds MEME 4.11.2 for linux-64 and osx-64, not osx-arm64: on Apple silicon
 # `funsuite setup` creates this env for osx-64 and it runs under Rosetta 2 (by hand:
 # CONDA_SUBDIR=osx-64 conda env create -f workflow/envs/meme.yaml).
-# icu is pinned because the package does not pin it: `meme` and `fimo` of build 2 link ICU 58
-# directly (libicu*.so.58 on linux-64, libicu*.58.dylib on osx-64, through the libxml2 of
-# 2019), so an unpinned solve pairs them with a newer ICU and they fail to start ("Library
-# not loaded: @rpath/libicui18n.58.dylib", 2026-09-25). With icu=58 both platforms solve to
-# libxml2 2.9.9 built against ICU 58.2, python 3.6.15 and perl 5.26.2. Created for osx-64 on
-# macOS/arm64 on 2026-09-25: `meme -version` / `fimo --version` print 4.12.0, and the real
-# cassis.pl ran its MEME/FIMO prediction with them (test_run_icsbgc_real_cassis_on_a_chromosome).
+# The pin selects build 9 for Python 3.11 / Perl 5.32 (osx-64 py311pl5321he8cd670_9, linux-64
+# py311pl5321h26e5ae5_9), which links the libxml2 2.13 / libxslt of conda-forge: the icu=58 pin
+# that MEME 4.12.0 build 2 needed (it linked ICU 58 directly) is gone. Solved for both platforms
+# and created for osx-64 on macOS/arm64 on 2026-10-20 (libxml2 2.13.9, perl 5.32.1, python 3.11.17):
+# `meme -version`, `fimo --version` and `fimo -version` print 4.11.2, and the real cassis.pl ran
+# its MEME/FIMO prediction with them (T257).
 name: funsuite-meme
 channels:
   - conda-forge
   - bioconda
-  - defaults
 dependencies:
-  - meme=4.12.0
-  - icu=58
+  - meme=4.11.2=py311pl5321*_9

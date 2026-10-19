@@ -166,7 +166,7 @@ conda for the user and are not linked into FunSuite's code.
 | `cassis.pl` (lu-p-us/cassis `aacb854`) | GPL-3.0-or-later (script header; `COPYING`) | perl subprocess |
 | `smips.pl` (lu-p-us/smips `cfbd7fc`) | GPL-3.0-or-later (script header; `COPYING`) | perl subprocess |
 | perl, BioPerl and CPAN modules (List::AllUtils 0.19, Roman 1.24, Sys::CpuAffinity 1.12, Text::Autoformat 1.75) | perl GPL-1.0-or-later OR Artistic-1.0-Perl; BioPerl `perl_5`; List::AllUtils Artistic-2.0; the others `perl_5` (MetaCPAN) | interpreters of the two scripts |
-| MEME Suite 4.12.0 | **UC custom licence: educational, research and non-profit use only**; commercial use needs a licence from UC San Diego (`info/LICENSE.txt` of bioconda `meme-4.12.0`, conda `license: Custom`) | `meme` / `fimo` binaries called by `cassis.pl` |
+| MEME Suite 4.11.2 (T257; 4.12.0 until then) | **UC custom licence: educational, research and non-profit use only**; commercial use needs a licence from UC San Diego (`info/licenses/COPYING` of bioconda `meme-4.11.2` build 9, "Copyright (c) 1994-2015 The Regents of the University of California", the same terms as 4.12.0's `info/LICENSE.txt`; conda `license: Custom`) | `meme` / `fimo` binaries called by `cassis.pl`, and by antiSMASH's CASSIS from T258 (one `bin/`, `FUNSUITE_MEME_DIR`) |
 | Nextflow 26.04.3, OpenJDK 17 | Apache-2.0; GPL-2.0-or-later WITH Classpath-exception-2.0 (conda) | InterProScan's runtime |
 | InterProScan 6.0.2.2 (`d431542`) | Apache-2.0 (`LICENSE` in the clone; docs `index.md`) | Nextflow pipeline; its member-tool images `interpro/pftools`, `interpro/hmmer`, `interpro/smart`, `interpro/groovy` run in containers |
 | starfish 1.1.0 toolkit (`egluckthaler::starfish`) | starfish AGPL-3.0-or-later; metaeuk GPL-3.0 (`LICENCE.md`); mmseqs2 GPLv3; mcl GPL3; circos GPLv2; eggnog-mapper AGPL-3.0-only (conda); prodigal GPL v3; bedtools MIT; HMMER 3.3.2 BSD; mummer4 Artistic-2.0; samtools MIT; minimap2 MIT; mafft BSD-3-Clause; blast public domain; sourmash BSD-3-Clause (conda metadata of `funsuite-starfish-toolkit`) | `starfish`, `metaeuk`, `hmmsearch`, `bedtools` binaries |
@@ -254,7 +254,7 @@ signalp6,deeploc2 --licensed-package signalp6=<dir> --licensed-package deeploc2=
   descriptions in the antiSMASH fixtures; BGC-MAC / BGC-MAP weights (Zenodo 10.5281/zenodo.20688675)
   wherever their predictions are published.
 - **Non-commercial restrictions the user inherits** (FunSuite downloads or calls these, never
-  redistributes them): MEME Suite 4.12.0 (used by CASSIS and ICS-BGC), PROSITE and SMART data
+  redistributes them): MEME Suite 4.11.2 (used by CASSIS, ICS-BGC and antiSMASH's CASSIS), PROSITE and SMART data
   (installed with InterProScan for SMIPS), SUPERFAMILY's licence agreement, and ClassyFire's
   commercial re-distribution clause for its classifications.
 - **Licensed by DTU Health Tech, installed only from each user's own copy** (section 3.8): SignalP 6.0 and DeepLoc 2.1
@@ -306,8 +306,8 @@ Re-read from upstream before `NOTICE` and the headers quoted them:
   Bioinformatics and distributed under ... CC BY-NC-ND 4.0"), SMART (smart.embl.de "Usage terms
   and licensing": data "free to academics, but not commercial users"), SUPERFAMILY (`LICENSE` of
   the InterProScan `data/superfamily/1.75` archive: academic and corporate users get a free licence
-  after registration), MEME 4.12.0 (`info/LICENSE.txt` of the bioconda package: educational,
-  research and non-profit use) and ClassyFire (home page: commercial use and re-distribution need
+  after registration), MEME 4.11.2 (`info/licenses/COPYING` of the bioconda package, as 4.12.0's
+  `info/LICENSE.txt` before it: educational, research and non-profit use) and ClassyFire (home page: commercial use and re-distribution need
   the authors' permission) read as quoted in section 3.
 
 Compatibility with AGPL-3.0-or-later of what FunSuite imports in-process (installed metadata of the

@@ -11,7 +11,7 @@ here from the pinned specs in ``workflow/envs/``:
   ``FUNSUITE_<TOOL>_ENV`` variable from any funsuite environment: antiSMASH, DIAMOND
   (KnownClusterBlast), BiG-SCAPE, f-BGM, the perl of ``cassis.pl`` and that of ``smips.pl``
   with Nextflow, FunBGCeX, CoreFinder, ADMET-AI and BGC-MAC/BGC-MAP, plus the helper
-  environments without the funsuite package (MEME 4.12.0, the MASPR driver's runtime, the NP-Classifier
+  environments without the funsuite package (MEME 4.11.2, the MASPR driver's runtime, the NP-Classifier
   driver's runtime, the PARAS / PARASECT driver's runtime, the runtime of the user's own DeepLoc 2.1
   copy, the starfish toolkit, CHAMOIS). Each is created with
   ``conda env create`` (mamba when available), its ``<name>.post-deploy.sh`` runs inside it as
@@ -20,7 +20,7 @@ here from the pinned specs in ``workflow/envs/``:
 - Snakemake's own copy of every rule environment (``<repo>/.snakemake/conda/<hash>``), built with
   ``snakemake --use-conda --conda-create-envs-only`` so that a workflow run creates nothing.
 
-Platforms. Some pinned packages have no working osx-arm64 build: MEME 4.12.0, perl < 5.24
+Platforms. Some pinned packages have no working osx-arm64 build: MEME 4.11.2, perl < 5.24
 (``smips.pl``) and antiSMASH's ``nrpys`` (its noarch build wraps a Linux wheel). On Apple silicon
 those environments (``CondaEnvSpec.rosetta``) are built for osx-64 and run under Rosetta 2, the
 route bioconda documents for Apple silicon, and so is Snakemake's copy of the rule environments
@@ -141,7 +141,8 @@ def for_host(spec: CondaEnvSpec, system: str = sys.platform) -> CondaEnvSpec:
 #: (the helpers, then the dedicated environments of the wrapped tools), then the environments
 #: whose tools run inside them. All the variables are stored at the end of phase 1.
 TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
-    # MEME Suite 4.12.0 for cassis.pl (T32): bioconda builds it for linux-64 and osx-64.
+    # MEME Suite 4.11.2, the one MEME of every CASSIS run (T32, T257): cassis.pl, and antiSMASH's
+    # CASSIS through --executable-paths. bioconda builds it for linux-64 and osx-64, not osx-arm64.
     CondaEnvSpec(
         "meme",
         "workflow/envs/meme.yaml",

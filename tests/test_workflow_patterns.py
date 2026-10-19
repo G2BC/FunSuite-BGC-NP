@@ -467,7 +467,7 @@ EXPECTED_ENV_EXTRAS: dict[str, set[str]] = {
     "fbgm.yaml": {"ml", "web"},
     "funbgcex.yaml": set(),
     "icsbgc.yaml": set(),
-    # T32: MEME 4.12.0 helper env for cassis.pl; see HELPER_ENVS (no pip section, no funsuite).
+    # T32, T257: MEME 4.11.2 helper env for cassis.pl and antiSMASH's CASSIS; see HELPER_ENVS.
     "meme.yaml": set(),
     "maspr.yaml": set(),  # helper env of the upstream MASPR predictor, run by the batch driver (T37, T190)
     "npclassifier.yaml": set(),  # helper env of upstream NP-Classifier, run by the batch driver (T191)
@@ -525,9 +525,8 @@ ROOT_ENV_EXCLUDED = {
     "chamois-tool",
 }
 #: Helper envs in workflow/envs/ that hold only a non-Python tool a wrapper reaches through
-#: FUNSUITE_<TOOL>_DIR: no pip section and no funsuite package. T32: the MEME Suite 4.12.0
-#: that cassis.pl calls (bioconda builds MEME < 5 on Python 3.6 / Perl 5.26, which cannot
-#: share an environment with the funsuite package).
+#: FUNSUITE_<TOOL>_DIR: no pip section and no funsuite package. T32, T257: the MEME Suite 4.11.2
+#: that cassis.pl and antiSMASH's CASSIS call (FUNSUITE_MEME_DIR names its bin/).
 # Helper envs (no funsuite package): the MEME Suite for cassis.pl (T32) and the upstream
 # maspr_server.py runtime the driver imports, whose numpy/pandas/scikit-learn pins exclude the package (T37, T190).
 # CHAMOIS (T51) is GPL-3.0-or-later and FunSuite never imports it: its env carries no funsuite.
@@ -3280,7 +3279,7 @@ class TestMibigBlastWiring(unittest.TestCase):
 
 
 class TestCassisWrapperWiring(unittest.TestCase):
-    """T32: cassis.pl runs from workflow/envs/cassis.yaml with MEME 4.12.0 in a helper env."""
+    """T32: cassis.pl runs from workflow/envs/cassis.yaml with MEME 4.11.2 (T257) in a helper env."""
 
     def _run_adapter(self, config, threads=4):
         adapter = ToolAdapterFactory.get_adapter("cassis")
@@ -3342,11 +3341,16 @@ class TestCassisWrapperWiring(unittest.TestCase):
         self.assertIn("_check_cassis_anchor_source()", common)
 
     @unittest.skipIf(yaml is None, "PyYAML not installed")
-    def test_meme_helper_env_pins_meme_4_12_without_the_package(self):
-        """cassis.pl reads FIMO's fimo.txt, which only MEME < 5 writes; no pip/funsuite there."""
+    def test_meme_helper_env_pins_the_one_meme_4_11_2_without_the_package(self):
+        """T257: one MEME Suite, 4.11.2 (antiSMASH 8.0.4's CASSIS takes no other; cassis.pl reads the
+        fimo.txt FIMO < 5 writes), build 9 for Python 3.11 / Perl 5.32, no ICU pin; no pip/funsuite."""
+        from funsuite_bgc_np.cassis import MEME_SUPPORTED_VERSION
+
         env = yaml.safe_load((ENVS_DIR / "meme.yaml").read_text(encoding="utf-8"))
         self.assertEqual(env["name"], "funsuite-meme")
-        self.assertIn("meme=4.12.0", [str(d) for d in env["dependencies"]])
+        self.assertEqual(MEME_SUPPORTED_VERSION, "4.11.2")
+        self.assertEqual([str(d) for d in env["dependencies"]], [f"meme={MEME_SUPPORTED_VERSION}=py311pl5321*_9"])
+        self.assertEqual(env["channels"], ["conda-forge", "bioconda"])
         self.assertFalse(any(isinstance(d, dict) for d in env["dependencies"]), "meme.yaml must not have a pip section")
 
     @unittest.skipIf(yaml is None, "PyYAML not installed")

@@ -27,14 +27,21 @@ its results are the files it writes under ``<cluster>/`` (``CLUSTER/<anchor>_all
 Nothing in this module scores a motif, counts a binding site or delimits a cluster; the
 cluster ``cassis.pl`` reports is read by ``consolidation/parsers/cassis.py`` (T33).
 
-**Verified on macOS/arm64.** bioconda builds MEME < 5 (the only versions whose FIMO writes
-the ``fimo.txt`` file ``cassis.pl`` reads, lines 1460-1518) for linux-64 and osx-64, so on
-Apple silicon ``funsuite setup`` creates ``workflow/envs/meme.yaml`` for osx-64 (Rosetta 2).
-The annotation and genome files written by this module are accepted by the real
-``cassis.pl`` (steps 0-3, ``tests/test_cassis.py``), and the full prediction ran with that
-env's MEME/FIMO on 2026-09-25 (``tests/test_icsbgc.py::
-test_run_icsbgc_real_cassis_on_a_chromosome``: the xanthocillin locus of Af293 chromosome 5,
-as with a MEME 4.12.0 built from source). Not yet run on a native Linux host.
+**One MEME Suite: 4.11.2 (T257, decision 35).** Every CASSIS run uses the MEME Suite of
+``workflow/envs/meme.yaml`` (conda env ``funsuite-meme``, reached through ``FUNSUITE_MEME_DIR``),
+pinned to 4.11.2 because antiSMASH 8.0.4's CASSIS accepts no other MEME (``check_prereqs`` of
+``antismash/detection/cassis/__init__.py``: ``meme -version`` must print exactly 4.11.2, FIMO
+4.11.2 or later) and the same ``bin/`` serves it; ``cassis.pl`` reads the ``fimo.txt`` that only
+FIMO < 5 writes, in its 4.11 (``#pattern name``) and 4.12 (``# motif_id``) header formats
+(lines 1527-1544). The pre-flight runs both version commands (:func:`meme_suite_version_problems`).
+
+**Verified on macOS/arm64.** bioconda builds MEME 4.11.2 for linux-64 and osx-64, not
+osx-arm64, so on Apple silicon ``funsuite setup`` creates ``workflow/envs/meme.yaml`` for osx-64
+(Rosetta 2). The annotation and genome files written by this module are accepted by the real
+``cassis.pl`` (steps 0-3, ``tests/test_cassis.py``), and the full prediction ran with MEME 4.11.2
+on 2026-10-20 (T257: the gliotoxin and five other anchors of Af293 chromosome 6, with the same
+predictions and borders as MEME 4.12.0, ``docs/bgc_mining.md``). Not yet run on a native Linux
+host.
 
 **SMIPS (T35): wrapped.** :func:`run_smips` writes the proteome of the genome to
 ``proteins.fasta`` (one protein per gene ID: the CDS ``/translation``, or the translation
@@ -223,9 +230,25 @@ CASSIS_PERL_MODULES: tuple[str, ...] = (
 #: MEME Suite binaries ``cassis.pl`` resolves with ``File::Which`` (lines 310, 377).
 MEME_BINARIES: tuple[str, ...] = ("meme", "fimo")
 
-#: MEME Suite version the CASSIS web server ran (``third_party/cassis/changelog.md``,
-#: 2019-03-08) and the one ``workflow/envs/meme.yaml`` pins.
-MEME_SUPPORTED_VERSION = "4.12.0"
+#: The helper environment of the MEME Suite (T32, T257): its spec, the conda env ``funsuite setup``
+#: creates from it, and the variable naming that env's ``bin/`` (``setup_envs.TOOL_ENVS["meme"]``).
+MEME_ENV_FILE = "workflow/envs/meme.yaml"
+MEME_ENV_NAME = "funsuite-meme"
+MEME_DIR_VAR = "FUNSUITE_MEME_DIR"
+
+#: The one MEME Suite every CASSIS run uses (T257, decision 35), and the one
+#: ``workflow/envs/meme.yaml`` pins: antiSMASH 8.0.4's CASSIS requires ``meme -version`` to print
+#: exactly this (``expected_memesuite_version = (4, 11, 2)``; "later versions of MEME are broken,
+#: e.g. 5.5.2 ignores the `-nmotifs` arg"), and the same ``bin/`` serves ``cassis.pl``.
+MEME_SUPPORTED_VERSION = "4.11.2"
+
+#: FIMO versions CASSIS accepts, ``[first, end)``: antiSMASH 8.0.4 takes FIMO 4.11.2 or later, and
+#: ``cassis.pl`` reads the ``fimo.txt`` that FIMO writes before 5.0 (lines 1459, 1518).
+FIMO_VERSION_RANGE: tuple[tuple[int, ...], tuple[int, ...]] = ((4, 11, 2), (5,))
+
+#: The command-line flag that makes each MEME Suite program print its version and exit
+#: (``meme -version`` as antiSMASH's ``run_meme_version`` runs it, ``fimo --version``).
+MEME_VERSION_FLAGS: dict[str, str] = {"meme": "-version", "fimo": "--version"}
 
 #: File names of the two upstream inputs inside the tool's output directory.
 ANNOTATION_FILE_NAME = "annotation.tsv"
@@ -407,6 +430,7 @@ __all__ = [
     "CASSIS_METHOD",
     "CASSIS_PERL_MODULES",
     "CASSIS_REPO_URL",
+    "FIMO_VERSION_RANGE",
     "GENOME_FILE_NAME",
     "INTERPROSCAN_APPLICATIONS",
     "INTERPROSCAN_APPLICATION_DATA",
@@ -423,6 +447,7 @@ __all__ = [
     "INTERPRO_DATA_VERSION",
     "MEME_BINARIES",
     "MEME_SUPPORTED_VERSION",
+    "MEME_VERSION_FLAGS",
     "NEXTFLOW_MIN_VERSION",
     "RUNS_MANIFEST_SUFFIX",
     "SMIPS_ANCHORS_FILE_SUFFIX",
@@ -483,6 +508,8 @@ __all__ = [
     "load_smips_manifest",
     "managed_interproscan_dir",
     "meme_bin_dir",
+    "meme_suite_version_problems",
+    "meme_suite_versions",
     "nextflow_image_file",
     "nextflow_problem",
     "nextflow_version",
@@ -1150,8 +1177,9 @@ def meme_bin_dir(explicit: str | Path | None = None) -> Path | None:
 
     An explicit value (``--meme-bin-dir`` / ``cassis.meme_bin_dir``) beats the
     ``FUNSUITE_MEME_DIR`` environment variable. Both name the ``bin/`` directory of the
-    ``funsuite-meme`` environment (``workflow/envs/meme.yaml``), which cannot be merged into
-    the rule environment: bioconda builds MEME 4.12.0 against Python 3.6 / Perl 5.26.
+    ``funsuite-meme`` environment (``workflow/envs/meme.yaml``, MEME 4.11.2), the one MEME Suite
+    of every CASSIS run (T257): ``cassis.pl`` here, and antiSMASH's CASSIS, which is given the
+    same ``bin/`` (``--executable-paths``).
     """
     raw = explicit or os.environ.get("FUNSUITE_MEME_DIR")
     if not raw:
@@ -1197,6 +1225,83 @@ def find_meme_binaries(explicit_dir: str | Path | None = None) -> dict[str, str 
     if extra is not None:
         search = os.pathsep.join([str(extra), os.environ.get("PATH", "")])
     return {binary: shutil.which(binary, path=search) for binary in MEME_BINARIES}
+
+
+def meme_suite_versions(binaries: Mapping[str, str | None]) -> dict[str, str | None]:
+    """The version each found MEME Suite program prints (:data:`MEME_VERSION_FLAGS`).
+
+    ``binaries`` is :func:`find_meme_binaries`'s answer. A program that was not found, does not
+    start, exits with an error or prints nothing gets ``None``; otherwise its first output line,
+    as printed (``4.11.2``). Each probe is bounded (``TimeLimit.probe``).
+    """
+    versions: dict[str, str | None] = {}
+    for name, path in binaries.items():
+        flag = MEME_VERSION_FLAGS.get(name)
+        if not path or flag is None:
+            versions[name] = None
+            continue
+        try:
+            proc = run_process(
+                [path, flag], limit=TimeLimit.probe(f"'{path} {flag}'"), capture_output=True, text=True
+            )
+        except (OSError, ToolTimeoutError):
+            versions[name] = None
+            continue
+        lines = (proc.stdout or proc.stderr or "").strip().splitlines()
+        versions[name] = lines[0].strip() if proc.returncode == 0 and lines else None
+    return versions
+
+
+def _version_tuple(text: str) -> tuple[int, ...] | None:
+    """``"4.11.2"`` -> ``(4, 11, 2)``; ``None`` for anything that is not dotted integers."""
+    if not re.fullmatch(r"\d+(\.\d+)*", text):
+        return None
+    return tuple(int(part) for part in text.split("."))
+
+
+def meme_suite_version_problems(
+    binaries: Mapping[str, str | None], versions: Mapping[str, str | None]
+) -> list[str]:
+    """Why the found MEME Suite is not the one CASSIS runs with (T257), or ``[]``.
+
+    ``meme`` must print exactly :data:`MEME_SUPPORTED_VERSION` (antiSMASH 8.0.4's rule) and
+    ``fimo`` a version in :data:`FIMO_VERSION_RANGE` (antiSMASH's floor, ``cassis.pl``'s
+    ``fimo.txt``). A program that was not found is reported by the caller, not here.
+    """
+    remedy = (
+        f" Every CASSIS run uses MEME Suite {MEME_SUPPORTED_VERSION} ({MEME_ENV_FILE}, conda env "
+        f"'{MEME_ENV_NAME}'): 'funsuite setup --tools cassis' rebuilds that env from the spec and "
+        f"stores {MEME_DIR_VAR}, its bin/ (an env created by hand, without the spec fingerprint "
+        f"setup records, is reused as it is: remove it first with 'conda env remove -n "
+        f"{MEME_ENV_NAME}'); a {MEME_DIR_VAR} you set yourself must name the bin/ of a MEME Suite "
+        f"{MEME_SUPPORTED_VERSION}."
+    )
+    first, end = FIMO_VERSION_RANGE
+    problems: list[str] = []
+    for name in MEME_BINARIES:
+        path = binaries.get(name)
+        if not path:
+            continue
+        flag = MEME_VERSION_FLAGS[name]
+        version = versions.get(name)
+        if not version:
+            problems.append(f"'{path} {flag}' printed no version: that MEME Suite does not run here.{remedy}")
+        elif name == "meme" and version != MEME_SUPPORTED_VERSION:
+            problems.append(
+                f"'{path}' is MEME {version}, but CASSIS runs with MEME {MEME_SUPPORTED_VERSION} exactly "
+                "(antiSMASH 8.0.4's CASSIS accepts no other: later MEME versions ignore -nmotifs)."
+                + remedy
+            )
+        elif name == "fimo" and not (
+            (parsed := _version_tuple(version)) is not None and first <= parsed < end
+        ):
+            problems.append(
+                f"'{path}' is FIMO {version}, but CASSIS needs FIMO {'.'.join(map(str, first))} or later "
+                f"(antiSMASH 8.0.4) and before {'.'.join(map(str, end))} (cassis.pl reads the fimo.txt "
+                "that only FIMO < 5 writes)."
+                + remedy
+            )
+    return problems
 
 
 # ==============================================================================
@@ -1251,15 +1356,17 @@ def verify_cassis_dependencies(meme_dir: str | Path | None = None) -> list[str]:
 
     extra = meme_bin_dir(meme_dir)
     where = f"PATH or {extra}" if extra is not None else "PATH"
-    for binary, found in find_meme_binaries(meme_dir).items():
+    binaries = find_meme_binaries(meme_dir)
+    for binary, found in binaries.items():
         if found is None:
             missing.append(
                 f"Required binary '{binary}' (MEME Suite {MEME_SUPPORTED_VERSION}) not found on "
-                f"{where}: create workflow/envs/meme.yaml (conda env 'funsuite-meme') during "
-                "installation and point FUNSUITE_MEME_DIR or --meme-bin-dir at its bin/ "
-                "directory. cassis.pl needs MEME < 5 (FIMO must write fimo.txt)."
-                + unset_variable_note("FUNSUITE_MEME_DIR")
+                f"{where}: create {MEME_ENV_FILE} (conda env '{MEME_ENV_NAME}') during "
+                f"installation and point {MEME_DIR_VAR} or --meme-bin-dir at its bin/ "
+                "directory."
+                + unset_variable_note(MEME_DIR_VAR)
             )
+    missing.extend(meme_suite_version_problems(binaries, meme_suite_versions(binaries)))
 
     return missing
 
@@ -2559,13 +2666,15 @@ def _command_output(command: Sequence[str]) -> str | None:
 def _tool_versions(
     perl: str, cassis_script: Path, meme_binaries: dict[str, str | None]
 ) -> dict[str, str | None]:
-    """Record what ran: clone commit, perl and MEME versions (informational only)."""
-    meme = meme_binaries.get("meme")
+    """Record what ran: clone commit, perl and MEME / FIMO versions (informational only; the
+    pre-flight has already refused a MEME Suite that is not :data:`MEME_SUPPORTED_VERSION`)."""
+    meme_versions = meme_suite_versions(meme_binaries)
     return {
         "cassis_script": str(cassis_script),
         **_commit_record(cassis_script.parent, "cassis_commit"),
         "perl": _command_output([perl, "-e", "print $^V"]),
-        "meme": _command_output([meme, "-version"]) if meme else None,
+        "meme": meme_versions.get("meme"),
+        "fimo": meme_versions.get("fimo"),
         "meme_supported": MEME_SUPPORTED_VERSION,
     }
 

@@ -98,7 +98,8 @@ def _ready_cassis_environment(tmp_path: Path) -> ExitStack:
         ("perl_executable", "/opt/funsuite-cassis/bin/perl"),
         ("check_cassis_perl_modules", []),
         ("find_meme_binaries", dict(FAKE_MEME)),
-        ("_tool_versions", {"cassis_commit": "aacb854", "perl": "v5.32.1", "meme": "4.12.0"}),
+        ("meme_suite_versions", {"meme": "4.11.2", "fimo": "4.11.2"}),
+        ("_tool_versions", {"cassis_commit": "aacb854", "perl": "v5.32.1", "meme": "4.11.2", "fimo": "4.11.2"}),
     ):
         stack.enter_context(patch(f"funsuite_bgc_np.cassis.{name}", return_value=value))
     stack.enter_context(patch("funsuite_bgc_np.icsbgc.check_icsbgc_assets", return_value=True))
@@ -319,7 +320,7 @@ def test_install_pfam_biosynthetic_checks_the_pinned_sha256(
 
 
 def test_verify_icsbgc_dependencies_reports_missing_including_the_cassis_stack() -> None:
-    meme_problem = "Required binary 'meme' (MEME Suite 4.12.0) not found on PATH"
+    meme_problem = "Required binary 'meme' (MEME Suite 4.11.2) not found on PATH"
     with (
         patch("importlib.util.find_spec", return_value=None),
         patch("funsuite_bgc_np.icsbgc.check_icsbgc_assets", return_value=False),

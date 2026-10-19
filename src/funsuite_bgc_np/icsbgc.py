@@ -61,7 +61,7 @@ silent: :attr:`GenomeData.notes` counts them, the run logs the note and
 
 Verified against upstream on 2026-09-23: the cut-offs above (``ReproducipleScripts.md`` lines
 732 and 804) and the first-row rule (``CassisToClusters.py`` in the same file). The driver runs
-``cassis.pl`` from the ``funsuite-cassis`` Perl environment with MEME 4.12.0 (``funsuite-meme``);
+``cassis.pl`` from the ``funsuite-cassis`` Perl environment with MEME 4.11.2 (``funsuite-meme``, T257);
 there is no container route for it (retired in T103, board decision 18).
 
 Mandatory Rule:
