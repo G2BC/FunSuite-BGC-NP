@@ -58,8 +58,87 @@ never reimplement a wrapped tool's core algorithm; a missing binary/package/weig
 27. **Focus ring (T143): option B, a darker ring in light mode through one token.** **Decided by the user on 2026-10-01** ("Follow recommendation on T143"): option B of the card, its recommendation. The `AGENTS.md` example becomes `focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-hidden` and its first mention (accessible focus states) gains "the ring must reach 3:1 against the surface in both themes"; those two lines (55 and 73) are the only edit to `AGENTS.md`. cyan-700 is 5.36:1 on white and cyan-400 10.62:1 on dark-900 (the old cyan-500 was 2.43:1 and 7.90:1). The two colours are one `focus` token of `web/tailwind.config.js`; the global `:focus-visible` outline reads it per theme (`--focus-ring`); a ring that touches a filled control carries `ring-offset-2`; a new scan in `frontendGuidelines.test.mjs` fails a ring or focus border under 3:1, without its `dark:` pair, or merged into its own fill. Options A (keep cyan-500 and accept 2.43:1) and C (a two-tone `focus-ring` class) are not taken. Visible change: a darker teal ring in light mode; the brand cyan stays in dark mode.
 28. **After the demo (T190-T193): MASPR and NPClassifier run locally, encapsulated like every other tool; candidate captains get a distance threshold and a strand relation.** **Instructed by the user on 2026-10-06:** (a) "maspr should be local and not via server" (T190: the `uvicorn` server becomes a batch driver in `funsuite-maspr` that calls upstream's own inference code); (b) "npclassifier should be local and not via server" (T191: upstream NP-Classifier's code and models, pinned and installed by `funsuite setup` into `funsuite-npclassifier`, replace the GNPS2 REST client); "both maspr and npclassifier must be encapsulated in the same way as the other third party tools" (the checklist is in T191); (c) "captain distance from BGC must have a configurable threshold with 1000bp default. Must show on the interface if the captain is oriented in the same strand direction of the BGC" (T192 backend, T193 interface). Choices the cards make as recommendations, open to the user: the threshold is a filter (a captain beyond it is not reported; `nearest_captain: null`), it is set by CLI option and Snakemake config and the web job runs the default and records it (decision 21 stands: no launcher field); the reference for the captain's orientation is the BGC's FIRST gene (corrected by the user on 2026-10-06: "It's not really about BGC strand. The captain must be oriented in the direction of the first BGC gene to give more reliability to be a real Starship. This information should be highlighted in the interface"), read as the BGC gene nearest the captain, `undetermined` when its strand is not recorded, and the interface highlights the `same` state; the REST options of NPClassifier are refused, not kept as an alternative. **Confirmed by the user on 2026-10-06:** "first BGC gene" means the BGC gene nearest the captain, the first one met walking from the captain into the BGC (T192); the alternative reading, the first gene by genome coordinates, was rejected.
 29. **Board status lives in the task files; T198 removed; the open questions follow the recommendations.** **Instructed by the user on 2026-10-07:** the README conflicted on every PR, so card branches no longer edit it ("review remediation README.md to avoid new merge conflicts"); the card T198 (mark the first gene on Track 1) is removed (its id is not reused); T196 is decided A (every CDS of the consensus span, the T192 behaviour; no code change); and "follow recommendations" for the open questions: T204 change the gate so HR-PKS/NR-PKS are bypassed as the guide says (by the raw tool classes; changes results), T206 the track card takes focus on click and the body case is dropped, T207 leave the locus tag out when the arrow body is under 8 px, T200 (with T212 and T216) one ring-tone decision (the card's candidate), T202 draw a scale-following figure at one reference scale for the export, T215 a drawer opened from the keyboard takes the focus, T195 add the captain facts to the TSV/GFF3/GBK exports. Each of those cards records its decision in a `## Decided` section of its task file.
+30. **Five steps (T249–T254): renumber now, name by function.** **Decided by the user on 2026-10-19** (D1 option b; T249 answers the same day). The pipeline becomes 1 BGC Mining, 2 BGC Annotate (new), 3 Chemical Structure (was 2), 4 Chemical Classification (was 3), 5 Bioactivity & Properties (was 4).
+   - **Where numbers live.** Step numbers appear only in UI badges, stage order and docs titles.
+   - **Names, in code and interface:** `bgc-mining`, `bgc-annotate`, `chemical-structure`, `chemical-classification`, `bioactivity-properties`.
+     - kebab-case for CLI commands and web ids, for example `funsuite bgc-annotate`;
+     - snake_case for config keys, modules, rule files, rules, result directories and files, for example `tools.chemical_structure`, `chemical_structure.py`, `results/{sample}/chemical_structure/chemical_structure.json`.
+     - T249 holds the full table.
+   - **Removed outright** (no alias and no dedicated refusal message), because they would change meaning: the numeric keys and aliases (`tools.stepN`, `timeouts.stepN`, top-level `stepN:`, CLI `step1`–`step4`), the deprecated `annotate`, and the old step command names.
+   - **Tool-level commands keep their names** (the user, 2026-10-19, T249's open question 1 answered before the card ran): `consolidate`, `mine-consolidate` and the per-tool commands (`funsuite antismash`, `smips`, `maspr`, …) name a tool or an action, not a step number.
+   - **Step order.** Steps 2 (bgc-annotate) and 3 (chemical-structure) both start after Step 1 and run in parallel in Snakemake and in web jobs. Steps 4 and 5 keep their inputs.
+   - **Old results** and web jobs written before the renumbering need not load (the user: "Old results couldn't be loaded. It's not a problem.").
+   - **Docs.** Old docs paths keep a one-line stub, so historical cards still resolve.
+   - **Merge.** T250–T254 merge as one train with T265/T266, so `main` never shows five steps without Step 2.
+
+31. **Annotation results (T262–T282): evidence files plus a summary in the consolidated report.** **Decided by the user on 2026-10-19** (D2, the recommendation).
+   - Per-tool evidence tables go under `results/{sample}/bgc_annotate/`, keyed by `locus_tag` first.
+   - A summary block per gene and per BGC (role, class, evidence level, integrity, flags, evidence ids, template summary) goes in the consolidated report.
+   - The contract changes in its four places together (`models.py` → `bgc.ts` → `docs/data_dictionary.md` → `dataIngestion.test.mjs`); reports written before the change need not load (decision 30).
+
+32. **InterProScan 6: one genome-wide run per genome, extended application set, in Step 1 (T255, T256, T268).** **Decided by the user on 2026-10-19** (D3, then the follow-up question: "one genome-wide IPS6 run in Step 1").
+   - The run starts at the beginning of Step 1, over every CDS translation, with the extended application set (T255 lists and measures it), GO terms and pathways.
+   - SMIPS reads that run. Step 2 ingests it for every annotated protein and never runs InterProScan.
+   - SMIPS and InterProScan are in the default tool list.
+   - A container engine (Docker, Podman, Apptainer or SingularityCE) becomes a requirement of the default pipeline, verified at pre-flight.
+   - **Amended 2026-10-19 (T255: "include all").** The default set is every member the pinned release offers, FunFam and PANTHER included, plus the licensed SignalP 6 (eukaryotic), DeepTMHMM and Phobius.
+     - Licensed packages are installed at setup from the copies the user downloads under their own licence; they are never committed. A default run therefore needs those licences.
+     - These packages are flagged for the AGPL-3.0 public-release review (decision 13).
+   - Today's install has five members (PROSITE-patterns, SUPERFAMILY 1.75, Pfam 38.2, SMART 9.0, NCBIfam 20.0; InterPro 110.0).
+
+33. **eggNOG-mapper: the latest version and database (T271).** **Decided by the user on 2026-10-19** (D4: "use the latest version of eggNOG-mapper and eggNOG, e.g. v3 beta").
+   - On 2026-10-19 that is eggNOG-mapper v3 (pre-release; the public portal shows `v3.0.0-beta6`) with eggNOG 7. The newest tag is resolved when T271 runs, then pinned with checksums.
+   - Risks accepted with this decision: upstream says v3 is not officially released and recommends 2.1.15 (eggNOG 5) for production; v3 works only with eggNOG 7; users reported HTTP 404 from the v7 downloader.
+   - If the pinned beta fails on the host samples, T271 stops and asks.
+
+34. **Input files give identity only (T261).** **Decided by the user on 2026-10-19** (D5: "Do not use annotations from the input files anymore. Compute all annotations from scratch in this pipeline.").
+   - Input annotation and proteome files supply identifiers, coordinates, strand, gene models, translations and the `gene`/`product` labels only.
+   - The InterPro, Pfam, KEGG, eggNOG, COG, GO, EC, BUSCO, secreted, membrane, MEROPS, CAZy and db_xref notes that `genome_io.extract_comprehensive_gene_annotations` reads today are no longer read. Four of the nine genomes in `data/genomes/` carry them genome-wide; one carries a few.
+   - The fields are removed from the data contract; old reports that contain them need not load (decision 30).
+
+35. **antiSMASH: all 13 analysis toggles; CASSIS, SMIPS and MEME once (T257–T260).** **Decided by the user on 2026-10-19** (D6). The best route was delegated to the orchestrator; the route chosen is below.
+   - **antiSMASH options.** antiSMASH 8.0.4 runs every analysis toggle (`--cb-general --cb-subclusters --cb-knownclusters --cc-mibig --asf --clusterhmmer --fullhmmer --tigrfam --pfam2go --rre --smcog-trees --tfbs --cassis`) with `--hmmdetection-strictness relaxed` written explicitly. Today's `comprehensive` profile has 9 of them.
+   - **CASSIS once per anchor gene.** antiSMASH `--cassis` delimits every antiSMASH core gene (its own anchors). The upstream `cassis.pl` runs only for anchors antiSMASH did not seed:
+     - ICSBGC's PF05141 genes that are not antiSMASH core genes. antiSMASH's `isocyanide` and `isocyanide-nrp` rules anchor ICS–TauD fusions and ICS–NRPS genes, so those are not run twice.
+     - SMIPS anchors that are not antiSMASH core genes, through standalone CASSIS, which **stays opt-in** (amended 2026-10-19: upstream quotes about 40 min per anchor on 2 CPUs). With it off, SMIPS-only anchors stay single-gene loci, as today.
+     - A skipped anchor is recorded with its reason.
+   - **SMIPS once.** SMIPS runs once, on the single InterProScan run (decision 32).
+   - **MEME once: 4.11.2.** The `funsuite-meme` env is re-pinned from 4.12.0 to 4.11.2 and serves antiSMASH (through `--executable-paths`), `cassis.pl` and the later promoter-motif card.
+   - **Why this route.** It is the only one that keeps all 13 toggles and runs each anchor through CASSIS once:
+     - antiSMASH requires MEME exactly 4.11.2: its source has `expected_memesuite_version = (4, 11, 2)`.
+     - `cassis.pl` reads both the 4.11 and 4.12 FIMO header formats (lines 1528–1537).
+     - bioconda builds MEME 4.11.2 for Python 3.11 / Perl 5.32 on linux-64 and osx-64.
+   - **Rejected: `cassis.pl` for every anchor, without `--cassis`.** This breaks the 13 toggles.
+   - **Rejected: antiSMASH `--cassis` only.** ICS-only and SMIPS-only anchors would lose their published `cassis.pl` delimitation.
+   - **Old antiSMASH profiles.** `comprehensive`, `standard` and `minimal` stay selectable; the 13-toggle profile is the default (answer of 2026-10-19).
+   - **ICSBGC.** Anchors antiSMASH already delimited take antiSMASH's CASSIS borders, recorded as a deviation (answer of 2026-10-19).
+   - **Consequences, measured in T258 with the user's acceptance.**
+     - CASSIS subregions can widen antiSMASH regions, so Steps 3–5 baselines change.
+     - ICSBGC deviates from Fungal_ICSBGCs for anchors antiSMASH already delimited; this is recorded in `method`.
+     - The later promoter-motif card has no STREME (MEME ≥ 5.3) unless this decision is amended.
+
+36. **Starship scope in annotation: decision 7 holds (T269, T279).** **Decided by the user on 2026-10-19** (D7).
+   - One genome per sample; starfish only `find` + `classify`.
+   - Element boundaries, cargo, naves and haplotypes are out of scope and never approximated. Delimiting via Starbase/FungAGE is not planned.
+   - The report models only `nearest_captain` (distance + strand, `boundary_method: not_computed`).
+   - In Step 2 the only Starship evidence is the candidate captain gene and its family (role `starship_machinery` for the captain only) plus the BGC's captain proximity.
+   - Dropped from the card pack: Starship element context, auxiliary-gene families inferred from element calls, Starbase tables, and cross-copy co-occurrence.
+
+37. **Card pack v1.4.1 superseded by board cards T249–T291.** **Decided by the user on 2026-10-19** (D8). The cards were written as T246–T288 and shifted by +3 on import, because T246–T248 were already taken (the user's choice, 2026-10-19).
+   - The pack's science (evidence levels, the characterized-reference path, integrity checks, TF roles, declared overlaps, leakage-free benchmark) lives on in `docs/bgc_annotate.md` (T262) and in the cards.
+   - Its infrastructure is not built: separate catalog, runner/ledger/DuckDB store, `annotate …` CLI, database/version manager, its own card system and status files, and a "latest, auto-resolved" version policy. The repository's adapters, strategies, factories, `funsuite setup`, `tool_asset_root` and the T-card board are used instead.
+   - Versions follow the repository practice: the newest release when a card runs, pinned with checksums; an upgrade is a card.
+
+38. **BGC Annotate spec answers (T262).** **Decided by the user on 2026-10-19.**
+   - Evidence levels are named `E1`–`E5`, not T1–T5, which would collide with card ids and Step 3's Tier A/B.
+   - The role list is approved: scaffold_biosynthesis, tailoring, precursor_biosynthesis, activation_processing, transport, regulation, resistance_immunity, other_enzymatic, starship_machinery (captain only), te_derived, housekeeping_likely, unknown_conserved, unknown.
+   - Scope: the genes of consolidated BGCs, with no flank genes.
+   - Default tools: the antiSMASH, InterProScan and context ingests, characterized references (DIAMOND), eggNOG-mapper, dbCAN, MEROPS, TCDB, localization, TFs, catalytic integrity, P450 and reconciliation. T283–T291 are opt-in.
+   - `gene` and `product` from input files stay as identity labels (decision 34).
 
 ## Recommended order
+
+**Five steps and BGC Annotate (T249–T291, decisions 30–38, imported 2026-10-19):** the order, the merge trains and the facts the cards rely on are in [`five_steps_and_bgc_annotate.md`](five_steps_and_bgc_annotate.md); the status of each card is in its task file.
 
 **Run scope chosen by the user on 2026-09-30: run T120 → T106 → T107 → T108 first, then stop for the user's review.** The rest of the order below is unchanged and waits for that review. T121 (decision 20) is small and was run on 2026-09-30 outside that scope, stacked on T108 (branch `t121-smips-fixture-tests-integration`): the three unit tests that failed on the untracked InterProScan 6 fixtures are integration tests now, so the unit tier has no known failure.
 
