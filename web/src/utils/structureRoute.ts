@@ -13,6 +13,9 @@ import type { ConsolidatedBGC, RouteReason, StructureRoute, TierAStructurePredic
  *   `tractability_tier` is only the derived alias of the route ("Tier A" for Assembled and Partial, "Bypassed" for the rest,
  *   kept until the next minor version), and Partial holds no structure, so no page compares the alias any more: this file is
  *   the only one that reads it (`frontendGuidelines.test.mjs` fails a `=== 'Tier A'` or `=== 'Bypassed'` anywhere else).
+ * - HOW TO SAY that no engine ran (T244): `noEngineRoute()` gives the route's word to the Step 2 tab's sentences that said
+ *   "bypassed" (`noEngineWords()` in `step2Record.ts` builds them), and `isRippRecord()` tells the RiPP card from the record, never
+ *   from the display text `status` (read here for an older report only).
  * - WHY: `decidingReason()`, the reason that decided the route, picked the way `deciding_reason` picks it in Python
  *   (T240: the first reason that EXPLAINS the route, not the first listed, which is often a flag such as "catalytic integrity is
  *   not assessed"), and passed on unchanged: no reason is ever worded here.
@@ -139,6 +142,49 @@ export function isBypassedRecord(prediction?: TierAStructurePrediction | null): 
   if (!prediction) return false;
   const route = recordedRoute(prediction);
   return route !== null ? route !== 'A_ASSEMBLE' && route !== 'A_PARTIAL' : prediction.tractability_tier === LEGACY_BYPASSED;
+}
+
+/**
+ * The route of a record Step 2 ran no structure engine for, as the Step 2 tab words it (T244): the sentences that said "bypassed"
+ * say the route's word instead (Homology analog, Class only, Needs review, Skipped), and that it runs no structure engine, which is
+ * the producer's own account of these four routes (`_bypassed_record` builds "the record of a BGC whose locus route holds no
+ * structure engine"). `keepsModuleCalls` is true for Homology analog only, the one of the four whose record may keep A-domain calls:
+ * those of the NRPS module of a fused PKS-NRPS core (T237; `nrps_module_loci` answers none for any other locus route).
+ *
+ * Null for a record that ran an engine (Assembled, Partial), for no record, and for a record of an older report (no route, or a route
+ * value that is not one of the six), whose tab keeps the words it was always worded with ("bypassed"): nothing is inferred.
+ */
+export interface NoEngineRoute {
+  word: string;
+  keepsModuleCalls: boolean;
+}
+
+export function noEngineRoute(prediction?: TierAStructurePrediction | null): NoEngineRoute | null {
+  const route = recordedRoute(prediction);
+  if (route === null || !isBypassedRecord(prediction)) return null;
+  return { word: ROUTE_WORDS[route], keepsModuleCalls: route === 'B_HOMOLOGY' };
+}
+
+/**
+ * Is this the record of a fungal RiPP, whose Step 2 card shows the precursor hunter's candidates (T244)? Decided from what the record
+ * holds, never from its display text:
+ *
+ * - a record that carries its route: the route is Partial and `metadata.ripp_hunter_method` is recorded. `_partial_record` writes that
+ *   key when, and only when, the route planned the precursor hunter (`plan.ripp`): the hunter's method when it ran, `not_computed` when
+ *   it did not (no region GenBank, `--skip-ripp`), so the card can say which. No other route runs the hunter, so a cluster whose class
+ *   names a RiPP on another route gets no card that would speak of a search;
+ * - a record of an older report (no route): the rule the card always had, kept so that such a report renders as it did (a family
+ *   hypothesis, the stored `status` naming RiPP, or the consolidated class naming RiPP). `status` is read here and nowhere else.
+ */
+export function isRippRecord(prediction?: TierAStructurePrediction | null): boolean {
+  if (!prediction) return false;
+  const route = recordedRoute(prediction);
+  if (route !== null) return route === 'A_PARTIAL' && nonEmptyString(prediction.metadata?.ripp_hunter_method) !== null;
+  return Boolean(
+    prediction.raichu_details?.ripp_family_hypothesis ||
+      prediction.status?.includes('RiPP') ||
+      prediction.consensus_class?.toLowerCase().includes('ripp'),
+  );
 }
 
 // --- the reason that decided the route (mirror of `deciding_reason` in structure_routing.py, T240 / T242) ---------------------

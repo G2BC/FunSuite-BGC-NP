@@ -18,9 +18,10 @@ import { Step2ProblemsNotice } from '../common/Step2Problems';
 import { bypassNote } from '../../utils/bypassReason';
 import { step2Problems } from '../../utils/step2Problems';
 import {
-  BYPASSED_NOT_RUN,
+  CANVAS_EMPTY,
   cyclizationCell,
   monomersCell,
+  noEngineWords,
   structureSubtitle,
   synthesisEngineCell,
   type CellText,
@@ -41,7 +42,7 @@ const breakAfterUnderscores = (text: string) => {
 };
 
 // One cell's value (T203): what the record holds, in the value's own style, or, when it holds none, the words of
-// `utils/step2Record.ts` that name the cause ("Not recorded", "Not run: bypassed") in a quieter style that no one
+// `utils/step2Record.ts` that name the cause ("Not recorded", "Not run: Class only") in a quieter style that no one
 // reads as a value. `capitalize` is for RAIChU's one-word cyclisation types only.
 const CellValue: React.FC<{ cell: CellText; capitalize?: boolean }> = ({ cell, capitalize = false }) =>
   cell.recorded ? (
@@ -85,9 +86,11 @@ export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = (
   const allIsomers = [smiles, ...cyclicSmiles].filter(Boolean);
   const currentSmiles = allIsomers[selectedIsomerIdx] || smiles;
   const svgContent = prediction.raichu_product_svg_content || prediction.raichu_svg || undefined;
-  // T188: why a Bypassed cluster has no structure, from what Step 2 recorded (class, `metadata.reason`) and
-  // the Step 2 guide's reason for the classes it explains; null for every other tier.
+  // T188: why a cluster Step 2 ran no structure engine for has no structure, from what Step 2 recorded (route, class,
+  // `metadata.reason`) and the Step 2 guide's reason for the classes it explains; null for every other record.
   const bypass = bypassNote(prediction);
+  // T203, T244: what the canvas and the cells say for such a record, in its route's word ("bypassed" for an older report).
+  const noEngine = noEngineWords(prediction);
   // T113: a SMILES with a wildcard atom is a fragment; it is drawn as RAIChU wrote it, never scored.
   const partial = partialStructure(prediction);
   const mapWithheld = withheldReason(prediction, 'bgc_map');
@@ -211,7 +214,7 @@ export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = (
           </div>
         ) : (
           <div className="p-8 text-center text-slate-500 dark:text-slate-400 italic text-sm">
-            {`No chemical scaffold was generated for this ${bypass ? 'bypassed ' : ''}cluster.`}
+            {noEngine?.canvas ?? CANVAS_EMPTY}
           </div>
         )}
       </div>
@@ -287,8 +290,8 @@ export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = (
               `${(prediction.bgc_map_match_score * 100).toFixed(1)}%`
             ) : mapWithheld ? (
               <WithheldValue reason={mapWithheld} label="Not scored" />
-            ) : bypass ? (
-              <span className="font-sans text-xs font-semibold text-slate-700 dark:text-slate-300">{BYPASSED_NOT_RUN}</span>
+            ) : noEngine ? (
+              <span className="font-sans text-xs font-semibold text-slate-700 dark:text-slate-300">{noEngine.notRun}</span>
             ) : (
               'N/A'
             )}

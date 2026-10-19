@@ -166,6 +166,41 @@ function battery(mod) {
   for (const odd of ['bypassed', '', 'Eligible - Processed']) eq(`isBypassedRecord odd ${odd}`, mod.isBypassedRecord(REC({ tractability_tier: odd })), false);
   eq('isBypassedRecord none', mod.isBypassedRecord(undefined), false);
 
+  // T244: the route of a record no structure engine ran for, in its word; none for an engine route, an older report or no record
+  for (const r of ROUTES) {
+    eq(`noEngineRoute ${r}`, mod.noEngineRoute(REC({ structure_route: r, tractability_tier: 'Tier A' })), ['A_ASSEMBLE', 'A_PARTIAL'].includes(r) ? null : { word: mod.ROUTE_WORDS[r], keepsModuleCalls: r === 'B_HOMOLOGY' });
+  }
+  eq('noEngineRoute words', ['B_HOMOLOGY', 'B_CLASS', 'REVIEW', 'SKIP'].map((r) => mod.noEngineRoute(REC({ structure_route: r }))), [
+    { word: 'Homology analog', keepsModuleCalls: true },
+    { word: 'Class only', keepsModuleCalls: false },
+    { word: 'Needs review', keepsModuleCalls: false },
+    { word: 'Skipped', keepsModuleCalls: false },
+  ]);
+  eq('noEngineRoute old Bypassed', mod.noEngineRoute(REC({ tractability_tier: 'Bypassed' })), null);
+  eq('noEngineRoute unknown route', mod.noEngineRoute(REC({ structure_route: 'A_FOO', tractability_tier: 'Bypassed' })), null);
+  eq('noEngineRoute stale alias', mod.noEngineRoute(REC({ structure_route: 'A_PARTIAL', tractability_tier: 'Bypassed' })), null);
+  eq('noEngineRoute none', [mod.noEngineRoute(null), mod.noEngineRoute(undefined)], [null, null]);
+
+  // T244: a RiPP record is told by what the producer writes for it (`_partial_record`: `metadata.ripp_hunter_method` exactly when the route
+  // planned the hunter), never by the status text a person reads; an older report keeps the card's own rule
+  const rippRouted = (extra) => REC({ structure_route: 'A_PARTIAL', tractability_tier: 'Tier A', status: 'Eligible - RiPP Precursor Assembly', consensus_class: 'RiPP', ...extra });
+  eq('isRippRecord hunter did not run (the four samples)', mod.isRippRecord(rippRouted({ metadata: { engine: 'ensemble', ripp_hunter_method: 'not_computed' } })), true);
+  eq('isRippRecord hunter ran', mod.isRippRecord(rippRouted({ metadata: { engine: 'ripp_hunter', ripp_hunter_method: 'funsuite-heuristic:ripp-hunter (unbenchmarked)' } })), true);
+  eq('isRippRecord no status, another class', mod.isRippRecord(rippRouted({ status: undefined, consensus_class: 'Other', metadata: { ripp_hunter_method: 'not_computed' } })), true);
+  eq('isRippRecord NRPS-like Partial', mod.isRippRecord(REC({ structure_route: 'A_PARTIAL', status: 'Eligible - Processed', metadata: { engine: 'ensemble', tools_executed: ['Stachelhaus-NN'] } })), false);
+  eq('isRippRecord status and class alone', mod.isRippRecord(rippRouted({ metadata: {} })), false);
+  eq('isRippRecord family alone', mod.isRippRecord(rippRouted({ raichu_details: { ripp_family_hypothesis: 'MSDIN' } })), false);
+  eq('isRippRecord blank method', mod.isRippRecord(rippRouted({ metadata: { ripp_hunter_method: '  ' } })), false);
+  for (const r of ROUTES.filter((x) => x !== 'A_PARTIAL')) {
+    eq(`isRippRecord RiPP class on ${r}`, mod.isRippRecord(rippRouted({ structure_route: r, raichu_details: { ripp_family_hypothesis: 'MSDIN' }, metadata: { ripp_hunter_method: 'not_computed' } })), false);
+  }
+  eq('isRippRecord old status', mod.isRippRecord(REC({ tractability_tier: 'Tier A', status: 'Eligible - RiPP Precursor Assembly' })), true);
+  eq('isRippRecord old class', mod.isRippRecord(REC({ tractability_tier: 'Tier A', status: 'Eligible - Processed', consensus_class: 'fungal RiPP' })), true);
+  eq('isRippRecord old family', mod.isRippRecord(REC({ tractability_tier: 'Tier A', raichu_details: { ripp_family_hypothesis: 'MSDIN' } })), true);
+  eq('isRippRecord old NRPS', mod.isRippRecord(REC({ tractability_tier: 'Tier A', status: 'Eligible - Processed' })), false);
+  eq('isRippRecord old unknown route value', mod.isRippRecord(REC({ structure_route: 'A_FOO', status: 'Eligible - RiPP Precursor Assembly' })), true);
+  eq('isRippRecord none', [mod.isRippRecord(null), mod.isRippRecord(undefined)], [false, false]);
+
   // the reason that decided the route, against Python's `deciding_reason` on the real records
   for (const [key, { record, deciding }] of Object.entries(FIXTURE)) eq(`decidingReason ${key}`, mod.decidingReason(record), deciding);
   eq('decidingReason without a route', mod.decidingReason(REC({ route_reasons: [reason('class_route', 'x: A_PARTIAL')] })), null);
@@ -372,6 +407,33 @@ function battery(mod) {
   return fail;
 }
 
+describe('The words of a record no structure engine ran for, and the RiPP record, rest on what the producer writes (T244)', () => {
+  const producer = read('src', 'funsuite_bgc_np', 'step2_structure_predictor.py');
+  const method = (name) => producer.match(new RegExp(`    def ${name}\\([\\s\\S]*?\\n(?=    def )`))?.[0] ?? '';
+
+  it('gives the record of the four routes that run no structure engine to _bypassed_record, and the fused module\'s calls to Homology analog alone', () => {
+    assert.match(method('_bypassed_record'), /whose locus route holds no structure engine \(``B_HOMOLOGY``, ``B_CLASS``, ``REVIEW``, ``SKIP``\)/);
+    assert.match(method('_predict_routed'), /if plan\.assemble:[\s\S]*?elif plan\.route == A_PARTIAL:[\s\S]*?else:[\s\S]*?prediction = self\._bypassed_record\(/);
+    const moduleLoci = pythonRouting.match(/def nrps_module_loci\([\s\S]*?\n(?=def )/)?.[0] ?? '';
+    assert.match(moduleLoci, /if locus_route != B_HOMOLOGY:\s*return \(\)/);
+    // the two routes that run an engine are the two the helper leaves out
+    assert.deepStrictEqual(ROUTES.filter((r) => route.noEngineRoute({ ...REC({}), structure_route: r }) === null), ['A_ASSEMBLE', 'A_PARTIAL']);
+  });
+
+  it('tells a RiPP record by metadata.ripp_hunter_method, which the producer writes exactly when an A_PARTIAL route planned the hunter', () => {
+    // the plan: the hunter is planned on the A_PARTIAL path only
+    const plan = pythonRouting.match(/def plan_engines\([\s\S]*?\n(?=def )/)?.[0] ?? '';
+    assert.ok(plan.indexOf('if route != A_PARTIAL:\n        return EnginePlan(route)') > 0 && plan.indexOf('if route != A_PARTIAL:') < plan.indexOf('ripp=any('), 'plan_engines plans the RiPP hunter on the A_PARTIAL path only');
+    // the key: written by _partial_record under `if plan.ripp:` (the method, or not_computed when the hunter did not run), by no other builder
+    const partial = method('_partial_record');
+    assert.match(partial, /if plan\.ripp:\n\s+from \.ripp import RIPP_HUNTER_METHOD\n\n\s+metadata\["ripp_hunter_method"\] = RIPP_HUNTER_METHOD if ripp_ran else METHOD_NOT_COMPUTED/);
+    for (const name of ['_bypassed_record', '_assembled_record']) assert.doesNotMatch(method(name), /metadata\["ripp_hunter_method"\]|"ripp_hunter_method":/, name);
+    assert.strictEqual((producer.match(/metadata\["ripp_hunter_method"\] =/g) ?? []).length, 1, 'one place writes the key on a record\'s metadata');
+    // the status is display text only, which is why the helper reads it for an older report alone
+    assert.match(producer, /``status`` is display text only/);
+  });
+});
+
 describe('The route helper answers every question the pages ask, from the record alone (T231)', () => {
   it('passes its battery on the real module', () => {
     assert.deepStrictEqual(battery(route), []);
@@ -551,6 +613,19 @@ describe('The battery can fail: mutated copies of utils/structureRoute.ts disagr
     ['a KS subtype is guessed', "ksSubtype: nonEmptyString(raw.ks_subtype),", "ksSubtype: nonEmptyString(raw.ks_subtype) ?? 'Iterative-KS',"],
     ['zero modules is no count', "Number.isInteger(value) && value >= 0 ? value : null", "Number.isInteger(value) && value > 0 ? value : null"],
     ['a mapped key is read from the prototype', "Object.prototype.hasOwnProperty.call(INTEGRITY_WORDS, flag)", "(flag in INTEGRITY_WORDS)"],
+    // --- T244 ---
+    ['a route that runs an engine is worded as one that runs none', "if (route === null || !isBypassedRecord(prediction)) return null;\n  return { word:", "if (route === null) return null;\n  return { word:"],
+    ['an older report is given a route word', "if (route === null || !isBypassedRecord(prediction)) return null;\n  return { word:", "if (!isBypassedRecord(prediction)) return null;\n  return { word:"],
+    ['the route code is printed', "return { word: ROUTE_WORDS[route], keepsModuleCalls:", "return { word: route, keepsModuleCalls:"],
+    ['every route keeps the fused module\'s calls', "keepsModuleCalls: route === 'B_HOMOLOGY' }", "keepsModuleCalls: true }"],
+    ['no route keeps the fused module\'s calls', "keepsModuleCalls: route === 'B_HOMOLOGY' }", "keepsModuleCalls: false }"],
+    ['a routed RiPP is told by its status text', "if (route !== null) return route === 'A_PARTIAL' && nonEmptyString(prediction.metadata?.ripp_hunter_method) !== null;", "if (route !== null && false) return false;"],
+    ['any route runs the hunter', "return route === 'A_PARTIAL' && nonEmptyString(prediction.metadata?.ripp_hunter_method) !== null;", "return nonEmptyString(prediction.metadata?.ripp_hunter_method) !== null;"],
+    ['a blank hunter method counts', "nonEmptyString(prediction.metadata?.ripp_hunter_method) !== null;", "prediction.metadata?.ripp_hunter_method !== undefined;"],
+    ['the hunter method is not read', "nonEmptyString(prediction.metadata?.ripp_hunter_method) !== null;", "false;"],
+    ['an older report\'s family is not read', "    prediction.raichu_details?.ripp_family_hypothesis ||\n", ''],
+    ['an older report\'s status is not read', "      prediction.status?.includes('RiPP') ||\n", ''],
+    ['an older report\'s class is not read', "      prediction.consensus_class?.toLowerCase().includes('ripp'),", "      false,"],
   ];
   for (const [name, from, to] of MUTANTS) {
     it(`fails when ${name}`, async () => {

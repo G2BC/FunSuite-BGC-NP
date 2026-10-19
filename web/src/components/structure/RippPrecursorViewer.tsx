@@ -1,19 +1,17 @@
 import React from 'react';
 import { Scissors, ShieldCheck, Cpu, Dna } from 'lucide-react';
 import { TierAStructurePrediction } from '../../types/bgc';
+import { isRippRecord } from '../../utils/structureRoute';
 
 interface RippPrecursorViewerProps {
   prediction: TierAStructurePrediction;
 }
 
 export const RippPrecursorViewer: React.FC<RippPrecursorViewerProps> = ({ prediction }) => {
+  // T244: whether the record is a RiPP one is the record's (the route planned the precursor hunter; an older report's own rule),
+  // read by the route helper: never the status text a person reads.
+  if (!isRippRecord(prediction)) return null;
   const details = prediction.raichu_details || {};
-  const isRipp =
-    details.ripp_family_hypothesis ||
-    prediction.status?.includes('RiPP') ||
-    prediction.consensus_class?.toLowerCase().includes('ripp');
-
-  if (!isRipp) return null;
 
   const fullPrecursor = String(details.full_precursor || '');
   const corePeptide = String(details.core_peptide || '');

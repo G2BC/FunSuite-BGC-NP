@@ -3,14 +3,15 @@ import { Info } from 'lucide-react';
 import type { BypassNote } from '../../utils/bypassReason';
 
 /**
- * Says why a Bypassed cluster has no predicted structure (T188). A note, not an alert: nothing failed,
- * Step 2 routed the cluster past structure prediction on purpose. The class and the reason are what Step 2
- * recorded; a record that carries its structure route (T233) says that Step 2 bypassed the cluster, and a
- * record of an older report says the Tractability Gate did, as it was written. For a cluster whose locus holds
- * an iterative PKS core (T204: its consolidated class is `PKS`) the tools and strings Step 2 recorded are listed
- * as written, instead of saying the class was bypassed. The last paragraph is the Step 2 guide's own
- * sentence for the class or the iterative PKS, labelled as such, and exists only for what the guide
- * explains (`utils/bypassReason.ts`). Drawn by `ChemicalStructureViewer` only, and only for the Bypassed tier.
+ * Says why a cluster Step 2 ran no structure engine for has no predicted structure (T188). A note, not an alert:
+ * nothing failed, the route assembles nothing on purpose. The class and the reason are what Step 2 recorded; a
+ * record that carries its structure route opens with the route's word (T244: "Class only: Step 2 did not predict a
+ * structure for this cluster.", `note.heading`, worded by `utils/bypassReason.ts`), and a record of an older report
+ * says the Tractability Gate bypassed it, as it was written. For a cluster whose locus holds an iterative PKS core
+ * (T204: its consolidated class is `PKS`) the tools and strings Step 2 recorded are listed as written, instead of
+ * saying the class was bypassed. The last paragraph is the Step 2 guide's own sentence for the class or the iterative
+ * PKS, labelled as such, and exists only for what the guide explains. Drawn by `ChemicalStructureViewer` only, and only
+ * while `isBypassed()` (the code keeps the name "bypassed" for "no structure engine ran"; the words say the route).
  */
 export const BypassedNotice: React.FC<{ note: BypassNote }> = ({ note }) => (
   <div
@@ -20,11 +21,17 @@ export const BypassedNotice: React.FC<{ note: BypassNote }> = ({ note }) => (
   >
     <Info className="w-4 h-4 mt-0.5 shrink-0 text-amber-800 dark:text-amber-300" aria-hidden="true" />
     <div className="min-w-0 space-y-1 text-xs leading-relaxed text-amber-900 dark:text-amber-200">
-      <p className="font-semibold">Step 2 did not predict a structure for this cluster.</p>
+      <p className="font-semibold">{note.heading}</p>
       <p className="break-words">
-        {note.routed || note.iterativePks.length > 0 ? (
+        {note.route !== null ? (
+          note.consensusClass && (
+            <>
+              Its consolidated class is <span className="font-semibold">{note.consensusClass}</span>.
+            </>
+          )
+        ) : note.iterativePks.length > 0 ? (
           <>
-            {note.routed ? 'Step 2' : 'The Tractability Gate'} bypassed this cluster
+            The Tractability Gate bypassed this cluster
             {note.consensusClass && (
               <>
                 , whose consolidated class is <span className="font-semibold">{note.consensusClass}</span>

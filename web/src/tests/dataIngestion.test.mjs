@@ -1158,7 +1158,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.ok(producer.includes('step2_warning(\n                        "routing-mapping"') || producer.includes('"routing-mapping"'));
     // The route is read through ONE helper (T231): `utils/structureRoute.ts` is the only file whose code reads `structure_route`,
     // `route_reasons` or `mixed_locus` (`frontendGuidelines.test.mjs` scans the syntax tree of every page and component for it);
-    // `utils/bypassReason.ts` only names the field in a comment and asks the helper whether the record carries a route (T233).
+    // `utils/bypassReason.ts` only names the field in a comment and asks the helper for the route's word (T233, T244).
     const readers = [];
     const walk = (dir) => {
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -1171,7 +1171,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     walk(path.join(webDir, 'src'));
     assert.deepStrictEqual(readers, ['src/utils/bypassReason.ts', 'src/utils/structureRoute.ts'], 'the route helper reads the structure route (bypassReason.ts names it in a comment)');
     const helper = fs.readFileSync(path.join(webDir, 'src', 'utils', 'bypassReason.ts'), 'utf-8');
-    assert.ok(/routed: recordedRoute\(prediction\) !== null,/.test(helper), 'the note asks the route helper whether the record carries a route');
+    assert.ok(helper.includes('const route = noEngineRoute(prediction)?.word ?? null;'), 'the note asks the route helper for the route\'s word');
     assert.ok(!/\.structure_route\b/.test(helper), 'bypassReason.ts never reads the field itself: structureRoute.ts does');
   });
 

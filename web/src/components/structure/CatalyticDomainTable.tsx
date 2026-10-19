@@ -7,7 +7,7 @@ import {
   FirstDrawableNotes,
   noteFor,
 } from '../../utils/firstDrawableCall';
-import { DOMAINS_EMPTY, DOMAINS_EMPTY_BYPASSED } from '../../utils/step2Record';
+import { DOMAINS_EMPTY, type NoEngineWords } from '../../utils/step2Record';
 
 // Both selection props are required (T175): the page owns the one selected domain and shares it with the assembly ribbon, so a
 // caller that forgets them fails the type check instead of drawing rows that look clickable and do nothing.
@@ -16,11 +16,14 @@ interface CatalyticDomainTableProps {
   /** The selected domain's id (the page's one selection, shared with `AssemblyRibbon`), or null. */
   selectedDomainId: string | null;
   onSelectDomain: (domain: ADomainFeature) => void;
-  /** The cluster's record is a Bypassed one (`isBypassed`): Step 2 did not harvest domains, which is not "none detected" (T203). */
-  bypassed: boolean;
+  /**
+   * The words for a record Step 2 ran no structure engine for (`noEngineWords`, T203, T244: in its route's word), or null: Step 2 did
+   * not harvest domains, which is not "none detected". Required: a caller that forgets it fails the type check.
+   */
+  noEngine: NoEngineWords | null;
   /**
    * The A domains whose module of the structure took the first call RAIChU can draw and not the tool's top call, which is the call
-   * this table lists (`firstDrawableCalls`, T239; an empty map for a record that has none). Required, like `bypassed`.
+   * this table lists (`firstDrawableCalls`, T239; an empty map for a record that has none). Required, like `noEngine`.
    */
   firstDrawable: FirstDrawableNotes;
 }
@@ -29,7 +32,7 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
   domains,
   selectedDomainId,
   onSelectDomain,
-  bypassed,
+  noEngine,
   firstDrawable,
 }) => {
   const [expandedDomainId, setExpandedDomainId] = useState<string | null>(null);
@@ -48,7 +51,7 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
   if (!domains || domains.length === 0) {
     return (
       <div className="p-6 rounded-xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 italic text-center">
-        {bypassed ? DOMAINS_EMPTY_BYPASSED : DOMAINS_EMPTY}
+        {noEngine ? noEngine.domains : DOMAINS_EMPTY}
       </div>
     );
   }

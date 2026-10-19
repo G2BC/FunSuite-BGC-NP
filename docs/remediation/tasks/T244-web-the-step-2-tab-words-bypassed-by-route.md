@@ -1,6 +1,8 @@
 # T244 · Web: the Step 2 tab still says "bypassed" for four routes
 
-**Status:** todo (decision for the user)
+**Status:** done (t244-web-the-step-2-tab-words-no-structure-by-route, one commit on `origin/main` 247d910; web 924 pass + 18 skipped of 942 (base 895 + 18 of 913), build, Python unit tier 3681 passed (no Python touched), ruff 0; rendered base against branch on route-bearing Step 2 data of three real samples, the stored older report and a verification-only variant, 1280 / 390 / 320 px, light and dark; not verified: Firefox, Safari, a screen reader)
+
+**Decided:** 2026-10-19, the user ("follow recommendations"): reword by route. A record that carries its route says the route's word and that the route runs no structure engine wherever the tab said "bypassed"; a record of an older report keeps the "bypassed" words exactly; `isBypassed()` stays the one definition of "no structure engine ran"; the RiPP card decides from the record.
 
 **Feature:** Structure routing
 
@@ -9,3 +11,43 @@ Found by T231 (2026-10-16). After T231 the badge and the funnel say the route in
 Question for the user: reword those sentences by route (for example "Class only: Step 2 recorded the class and ran no structure engine"), or keep "bypassed" as the one word for "no engine ran" (D3 only fixes the words of the routes). Either way `isBypassed()` stays the one definition and the pins of `frontendGuidelines.test.mjs` T188 / T203 and `step2Record.test.mjs` change with the words. Also to settle: `RippPrecursorViewer.tsx` decides to show itself from the `status` text (`prediction.status?.includes('RiPP')`), the one place left that reads display text instead of the route.
 
 Files: `web/src/utils/step2Record.ts`, `web/src/components/common/BypassedNotice.tsx`, `web/src/components/structure/{AssemblyRibbon,CatalyticDomainTable,BgcMapScorecard,RippPrecursorViewer}.tsx`, the two tests above.
+
+## Outcome
+
+Done on 2026-10-19, one commit on `t244-web-the-step-2-tab-words-no-structure-by-route` (base `origin/main` 247d910: T231, T236 and T239 merged). No Python string changed: the words come from the producer's `ROUTE_WORDS` (mirrored since T231) and from its own account of the four routes, the docstring of `_bypassed_record` ("the record of a BGC whose locus route holds no structure engine (`B_HOMOLOGY`, `B_CLASS`, `REVIEW`, `SKIP`)"), which the tests now read.
+
+**The sentences** (shown for Class only; Homology analog, Needs review and Skipped say their own word in the same place):
+
+| Where on the Step 2 tab | Before, every routed record | After, a routed record | A record of an older report |
+| :-- | :-- | :-- | :-- |
+| Subtitle | No structure: Step 2 bypassed this cluster. | No structure: the Class only route runs no structure engine. | unchanged |
+| Note, first line | Step 2 did not predict a structure for this cluster. | Class only: Step 2 did not predict a structure for this cluster. | unchanged |
+| Note, second line | Step 2 bypassed this cluster, whose consolidated class is Terpene. Reason recorded by Step 2: ... | Its consolidated class is Terpene. Reason recorded by Step 2: ... | The Tractability Gate bypassed its class, Terpene. (unchanged) |
+| Monomers | Not predicted: bypassed | Not predicted: Class only | unchanged |
+| Cyclization, BGC-MAP Match, Synthesis Engine | Not run: bypassed | Not run: Class only | unchanged |
+| Canvas | No chemical scaffold was generated for this bypassed cluster. | No chemical scaffold was generated on the Class only route. | unchanged |
+| BGC-MAP card | ... and Step 2 predicted none for this bypassed cluster. | ... and the Class only route predicts none. | unchanged |
+| Ribbon | Step 2 assembled no monomers for this cluster: it was bypassed. | ...: the Class only route runs no structure engine. | unchanged |
+| Domain table | ...: it was bypassed, and a bypassed cluster keeps A-domain calls only for the NRPS module of a fused PKS-NRPS. | ...: the Class only route runs no structure engine and keeps no A-domain call. (Homology analog: ... and keeps A-domain calls only for the NRPS module of a fused PKS-NRPS.) | unchanged |
+
+The producer's short reason (`NO_STRUCTURE_WHY`, "Class only: class recorded, no structure.") stays where T231 put it, under the subtitle. The note's class, reason, iterative-PKS evidence and §2.1 quotations are unchanged.
+
+**What changed.**
+- `web/src/utils/structureRoute.ts` (still the one reader of the route): `noEngineRoute()` (the route's word, and `keepsModuleCalls` for Homology analog only, T237's `nrps_module_loci`; null for an engine route, no record and an older report) and `isRippRecord()` (a routed record is a RiPP one when it is Partial and `metadata.ripp_hunter_method` is recorded, which `_partial_record` writes exactly when the route planned the hunter, whether it ran or not; an older report keeps the card's own rule, the only place `status` is read).
+- `web/src/utils/step2Record.ts`: `noEngineWords()` builds every sentence above from `isBypassed()` and `noEngineRoute()`; `BYPASSED_WORDS` keeps the older report's; `CANVAS_EMPTY`.
+- `web/src/utils/bypassReason.ts`: `BypassNote.routed` became `route` (the word) and `heading`; `NO_STRUCTURE_PREDICTED`.
+- Components: `BypassedNotice` draws `note.heading` and, for a routed record, "Its consolidated class is ..." (the older branches unchanged); `ChemicalStructureViewer` draws the canvas and the BGC-MAP Match cell from the words; `AssemblyRibbon`, `CatalyticDomainTable` and `BgcMapScorecard` take a required `noEngine: NoEngineWords | null` prop instead of `bypassed: boolean`; `VisualizerPage` computes it once; `RippPrecursorViewer` asks `isRippRecord()`.
+- **Names kept, by decision:** `isBypassed()`, `BypassedNotice`, `data-testid="bypassed-notice"` / `"bgc-map-bypassed"` keep "bypassed" as the code's name for "no structure engine ran"; only the words a person reads changed, so the "one place" scans keep their anchors.
+- Tests: `step2Record.test.mjs` (the oracle table gains every route, a stale alias, an unknown route value and a fused module record; a hand-written table of every sentence of every route and of the older report; 13 new mutants, 35 in all); `structureRoute.test.mjs` (battery checks of both helpers, a test that reads `_bypassed_record`, `_predict_routed`, `nrps_module_loci`, `plan_engines` and `_partial_record`, 12 new mutants); `frontendGuidelines.test.mjs` (T188: the heading from the helper, no route word or sentence in the notice, no "bypassed" in its routed branch, a T244 test of the note; T204: the routed branch first; T203: the `noEngine` prop, no component spelling a sentence, the guide quoting the Class only words, the Homology analog domain sentence and the older words, the producer's docstring and `nrps_module_loci`; T231: the scan fails a `.status` searched with `includes` / `startsWith` / `endsWith` / `match` / `indexOf` / `search` / `test` outside the helper; T239: the order check); `dataIngestion.test.mjs` (the note's route pin).
+- Docs: Step 2 guide §2.3 (item 1 and the tab's table, now with an older-report column and the RiPP card's rule), the design's "As built (T244)", README, CLAUDE.md "Frontend stack".
+
+**Real data and rendering.** Step 2 of this branch's code (`funsuite structure --skip-bgc-map` in `funsuite-raichu`, `PYTHONPATH` the worktree) on read-only copies of the demo `NC_007199.1`, `Rickiella_edulis` and `GCF_000585535.1`: routes 1/3/0/4/1/0, 0/6/13/14/3/3 and 0/11/5/9/6/36, T231's figures. The five RiPP records of the three samples are Partial with `ripp_hunter_method: not_computed` (no region GenBank, so the hunter did not run); the three rendered (demo BGC_002, Rickiella BGC_035, GCF BGC_006) show the card on both builds, and no other rendered page shows it on either. Served by `funsuite view` from snapshots of the branch build and of `origin/main`, one headless Chrome 155 per build, the text and box of every element compared state by state:
+- route data, 27 BGC pages (the demo's nine, nine of each other sample, every route present) x 3 widths x 2 themes = 162 states per build: 48 identical (the Assembled and Partial pages), and in the other 114 the only text differences are the sentences of the table above; the other moves follow from them (the class `<span>` inside the reworded sentence moves sideways; at 320 px the card header's icon, centred against a subtitle that wraps to one more line, moves 10 px down; everything below shifts); header and footer identical where the page is;
+- the stored older report (the demo's), 9 pages x 6 = 54 states: identical to the base, text and every box;
+- a verification-only variant of the demo (scratch only): a 301-character unbroken token in a Class only record's reason and a 127-character class, a route value that is not one of the six (renders as an older report: stored status, "bypassed" words), a Partial RiPP record with no `status` and the class `Other` (the card is shown on the branch, hidden on the base), a Class only record with the class `RiPP` and a family hypothesis (the base showed a RiPP card there, the branch shows none), a Partial record whose alias reads Bypassed (Partial on both), a Class only record with no class and no reason ("Class only: Step 2 did not predict a structure for this cluster." / "Step 2 recorded no reason for it."): 54 states per build, the differences are exactly those.
+- 0 horizontal overflow (mobile emulation in every state, and 144 more desktop-emulation states at 390 and 320 px on the branch), 0 console errors, no text under 12.33 px; contrast of the changed texts from the rendered colours: 4.55:1 (the ribbon and table empty texts on slate-50, classes unchanged) to 14.77:1 (the note in dark mode).
+- Tab sweeps with real keys (demo BGC_001, Rickiella BGC_007, GCF BGC_005 and BGC_006 at 1280 light, 390 dark, 320 light): the same stops in the same order on both builds (31 to 36), no page control under the sticky header, the gene arrow's ring a separate layer as T186 made it.
+- Hand mutations of the real sources: 14 of 14 fail `npm --prefix web test`.
+
+**Not verified.** Firefox and Safari; a screen reader (names read from the markup); the hunter actually running on a RiPP record (no sample here has a region GenBank for one; covered by hand-written records).
+

@@ -4,7 +4,7 @@ import { ADomainFeature } from '../../types/bgc';
 import { revealFocused } from '../../utils/focusScroll';
 import { FirstDrawableNotes, noteFor, noteName } from '../../utils/firstDrawableCall';
 import { ribbonConfidence } from '../../utils/ribbonConfidence';
-import { RIBBON_EMPTY, RIBBON_EMPTY_BYPASSED } from '../../utils/step2Record';
+import { RIBBON_EMPTY, type NoEngineWords } from '../../utils/step2Record';
 
 // Both selection props are required (T175): the page owns the one selected domain and shares it with the domain table, so a
 // caller that forgets them fails the type check instead of drawing modules that look clickable and do nothing.
@@ -14,11 +14,14 @@ interface AssemblyRibbonProps {
   /** The selected domain's id (the page's one selection, shared with `CatalyticDomainTable`), or null. */
   selectedDomainId: string | null;
   onSelectDomain: (domain: ADomainFeature) => void;
-  /** The cluster's record is a Bypassed one (`isBypassed`): Step 2 did not look for monomers, which is not "none predicted" (T203). */
-  bypassed: boolean;
+  /**
+   * The words for a record Step 2 ran no structure engine for (`noEngineWords`, T203, T244: in its route's word), or null: Step 2 did
+   * not look for monomers, which is not "none predicted". Required: a caller that forgets it fails the type check.
+   */
+  noEngine: NoEngineWords | null;
   /**
    * The A domains whose module took the first call RAIChU can draw and not the tool's top call (`firstDrawableCalls`, T239; an empty
-   * map for a record that has none). Required, like `bypassed`: a caller that forgets it fails the type check instead of leaving
+   * map for a record that has none). Required, like `noEngine`: a caller that forgets it fails the type check instead of leaving
    * the module's monomer and the domain table's top call unexplained.
    */
   firstDrawable: FirstDrawableNotes;
@@ -29,7 +32,7 @@ export const AssemblyRibbon: React.FC<AssemblyRibbonProps> = ({
   domains,
   onSelectDomain,
   selectedDomainId,
-  bypassed,
+  noEngine,
   firstDrawable,
 }) => {
   // The chain scrolls sideways on a narrow screen. When the selection changes (a table row picked it, or a module), bring the
@@ -55,7 +58,7 @@ export const AssemblyRibbon: React.FC<AssemblyRibbonProps> = ({
   if (!monomers || monomers.length === 0) {
     return (
       <div className="p-4 rounded-xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 italic text-center">
-        {bypassed ? RIBBON_EMPTY_BYPASSED : RIBBON_EMPTY}
+        {noEngine ? noEngine.ribbon : RIBBON_EMPTY}
       </div>
     );
   }

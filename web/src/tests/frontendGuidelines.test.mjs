@@ -28,11 +28,12 @@ import {
   chamoisStateCounts,
 } from '../utils/chamois.ts';
 import { step2Problems, STEP2_STAGE_LABELS } from '../utils/step2Problems.ts';
-import { bypassNote, isBypassed, iterativePksEvidence, DOCUMENTED_BYPASS_REASONS, normalizeGateClass } from '../utils/bypassReason.ts';
+import { bypassNote, isBypassed, iterativePksEvidence, DOCUMENTED_BYPASS_REASONS, NO_STRUCTURE_PREDICTED, normalizeGateClass } from '../utils/bypassReason.ts';
 import {
   BGC_MAP_BYPASSED,
   BYPASSED_NOT_PREDICTED,
   BYPASSED_NOT_RUN,
+  BYPASSED_WORDS,
   DOMAINS_EMPTY,
   DOMAINS_EMPTY_BYPASSED,
   NOT_RECORDED,
@@ -40,6 +41,7 @@ import {
   RIBBON_EMPTY_BYPASSED,
   cyclizationCell,
   monomersCell,
+  noEngineWords,
   structureSubtitle,
   synthesisEngineCell,
 } from '../utils/step2Record.ts';
@@ -8827,7 +8829,14 @@ describe('A Bypassed cluster says why it has no structure, from what Step 2 reco
     if (!/Step 2 guide, section 2\.1 \(\{note\.documented\.subject\}\)/.test(noticeSource)) found.push("the guide's sentence is labelled as the guide's, with its section");
     if (!/const bypass = bypassNote\(prediction\);/.test(viewerSource)) found.push('the viewer reads the note from the prediction it shows');
     if (!/\{bypass && \(\s*<div className="pt-4">\s*<BypassedNotice note=\{bypass\} \/>\s*<\/div>\s*\)\}/.test(viewerSource)) found.push('the note is drawn only while bypassNote() gives one (the Bypassed tier)');
-    if (!viewerSource.includes("`No chemical scaffold was generated for this ${bypass ? 'bypassed ' : ''}cluster.`")) found.push('the empty canvas says "bypassed" only for a Bypassed cluster, as one text node');
+    if (!viewerSource.includes('{noEngine?.canvas ?? CANVAS_EMPTY}') || !viewerSource.includes('const noEngine = noEngineWords(prediction);')) found.push('the empty canvas says why only for a record no structure engine ran for (in its route\'s word, T244), as one text node');
+    // T244: the note's first line is the helper's (the route's word, or the sentence alone for an older report); the component spells no
+    // route sentence and no route word, and says "bypassed" only in the older report's branches.
+    if (!/<p className="font-semibold">\{note\.heading\}<\/p>/.test(noticeSource)) found.push('the note opens with note.heading, worded by utils/bypassReason.ts');
+    if (/Step 2 did not predict|runs no structure engine|Homology analog|Class only|Needs review|Skipped/.test(noticeSource.replace(/\/\*[\s\S]*?\*\//g, ''))) found.push('the note spells a route sentence or a route word of its own: it comes from the helper');
+    const routedBranch = noticeSource.match(/\{note\.route !== null \? \(([\s\S]*?)\) : note\.iterativePks\.length > 0 \? \(/)?.[1] ?? '';
+    if (!routedBranch) found.push('the note asks for the route first: a record that carries one is worded apart from an older report');
+    else if (/bypass|Tractability Gate/i.test(routedBranch)) found.push('a record that carries its route says "bypassed" or names the Tractability Gate: only an older report does');
     const noRecord = viewerSource.match(/No Chemical Structure Prediction Available[\s\S]*?<\/p>/)?.[0] ?? '';
     if (!noRecord || /bypass/i.test(noRecord)) found.push('a BGC with no Step 2 record is not "bypassed": Step 2 records every bypassed cluster');
     // One place, not two: the page and every other file leave the note and its helper alone.
@@ -8881,7 +8890,8 @@ describe('A Bypassed cluster says why it has no structure, from what Step 2 reco
       recordedReason: REASON,
       documented: DOCUMENTED_BYPASS_REASONS.TERPENE,
       iterativePks: [],
-      routed: false,
+      route: null,
+      heading: 'Step 2 did not predict a structure for this cluster.',
     });
     assert.match(terpene.documented.quote, /cyclases, prenyltransferases, and decorating monooxygenases/);
     // The guide's groups: terpenes, indoles and alkaloids share a sentence, the iterative PKS have their own.
@@ -8906,13 +8916,40 @@ describe('A Bypassed cluster says why it has no structure, from what Step 2 reco
     // A Bypassed record without metadata (a report written by other means) still renders: the class, no reason, no guide.
     const withoutMetadata = bypassed('Other');
     delete withoutMetadata.metadata;
-    assert.deepStrictEqual(bypassNote(withoutMetadata), { consensusClass: 'Other', recordedReason: null, documented: null, iterativePks: [], routed: false });
-    assert.deepStrictEqual(bypassNote(bypassed('Other', null)), { consensusClass: 'Other', recordedReason: null, documented: null, iterativePks: [], routed: false });
+    assert.deepStrictEqual(bypassNote(withoutMetadata), { consensusClass: 'Other', recordedReason: null, documented: null, iterativePks: [], route: null, heading: NO_STRUCTURE_PREDICTED });
+    assert.deepStrictEqual(bypassNote(bypassed('Other', null)), { consensusClass: 'Other', recordedReason: null, documented: null, iterativePks: [], route: null, heading: NO_STRUCTURE_PREDICTED });
     const unusual = [{}, { reason: '' }, { reason: '   ' }, { reason: 7 }, { reason: null }, { reason: ['x'] }];
     for (const metadata of unusual) assert.strictEqual(bypassNote(bypassed('Other', metadata)).recordedReason, null, JSON.stringify(metadata));
     assert.strictEqual(bypassNote(bypassed('Other', { reason: '  Recorded as written.  ' })).recordedReason, 'Recorded as written.');
-    assert.deepStrictEqual(bypassNote(bypassed('', { reason: REASON })), { consensusClass: null, recordedReason: REASON, documented: null, iterativePks: [], routed: false });
-    assert.deepStrictEqual(bypassNote(bypassed('   ')), { consensusClass: null, recordedReason: REASON, documented: null, iterativePks: [], routed: false });
+    assert.deepStrictEqual(bypassNote(bypassed('', { reason: REASON })), { consensusClass: null, recordedReason: REASON, documented: null, iterativePks: [], route: null, heading: NO_STRUCTURE_PREDICTED });
+    assert.deepStrictEqual(bypassNote(bypassed('   ')), { consensusClass: null, recordedReason: REASON, documented: null, iterativePks: [], route: null, heading: NO_STRUCTURE_PREDICTED });
+  });
+
+  it('opens the note of a record that carries its route with the route\'s word, and keeps an older report\'s words (T244)', () => {
+    // T244 (the user's decision of 2026-10-19: reword by route): the note of a routed record starts with the route's word, read
+    // through `noEngineRoute()`; the class, the reason and the guide's sentence it shows are unchanged by it (they are recorded facts).
+    const routed = (structure_route, extra = {}) => ({ ...bypassed('Terpene'), structure_route, ...extra });
+    const words = { B_HOMOLOGY: 'Homology analog', B_CLASS: 'Class only', REVIEW: 'Needs review', SKIP: 'Skipped' };
+    for (const [code, word] of Object.entries(words)) {
+      const note = bypassNote(routed(code));
+      assert.strictEqual(note.route, word, code);
+      assert.strictEqual(note.heading, `${word}: Step 2 did not predict a structure for this cluster.`, code);
+      assert.doesNotMatch(note.heading, /bypass|Tractability Gate/i, code);
+      assert.strictEqual(note.consensusClass, 'Terpene', code);
+      assert.strictEqual(note.recordedReason, REASON, code);
+      assert.strictEqual(note.documented, DOCUMENTED_BYPASS_REASONS.TERPENE, code);
+      // a stale alias does not change it: the route decides (T231)
+      assert.deepStrictEqual(bypassNote(routed(code, { tractability_tier: 'Tier A' })), note, code);
+    }
+    // a route that runs an engine has no note
+    for (const code of ['A_ASSEMBLE', 'A_PARTIAL']) assert.strictEqual(bypassNote(routed(code)), null, code);
+    // a record of an older report (no route, or a value that is not one of the six) keeps the sentence alone, and no route is guessed
+    for (const extra of [{}, { structure_route: 'A_FOO' }, { structure_route: null }, { structure_route: '' }, { structure_route: 'class only' }]) {
+      const note = bypassNote({ ...bypassed('Terpene'), ...extra });
+      assert.strictEqual(note.route, null, JSON.stringify(extra));
+      assert.strictEqual(note.heading, NO_STRUCTURE_PREDICTED, JSON.stringify(extra));
+    }
+    assert.strictEqual(NO_STRUCTURE_PREDICTED, 'Step 2 did not predict a structure for this cluster.');
   });
 
   it('compares a class the way the gate does (TractabilityGate.normalize_class)', () => {
@@ -8980,7 +9017,7 @@ describe('A Bypassed cluster says why it has no structure, from what Step 2 reco
     expectOne(mutated('noticeSource', 'bg-amber-50 dark:bg-amber-950/30', 'bg-amber-50'), 'bg-amber-50 dark:bg-amber-950/30');
     expectOne(mutated('noticeSource', ' aria-hidden="true" />', ' />'), 'aria-hidden');
     expectOne(mutated('noticeSource', 'text-xs leading-relaxed', 'text-caption leading-relaxed'), 'text-xs');
-    expectOne(mutated('noticeSource', '<p className="font-semibold">Step 2 did not', '<button type="button" className="font-semibold">Step 2 did not'), 'not a control');
+    expectOne(mutated('noticeSource', '        {note.recordedReason\n', '        <button type="button" />{note.recordedReason\n'), 'not a control');
     expectOne(mutated('noticeSource', '{note.documented && (', '{(true) && ('), "only for a class the guide explains");
     expectOne(mutated('noticeSource', "'Step 2 recorded no reason for it.'", "'No reason is known.'"), 'invent');
     expectOne(mutated('noticeSource', 'The Tractability Gate bypassed this cluster.', 'Class does not follow collinear assembly-line logic.'), 'hard-code');
@@ -8988,7 +9025,13 @@ describe('A Bypassed cluster says why it has no structure, from what Step 2 reco
     expectOne(mutated('noticeSource', 'Step 2 guide, section 2.1 (', 'Why ('), "labelled as the guide's");
     expectOne(mutated('viewerSource', '{bypass && (', '{(true) && ('), 'only while bypassNote()');
     expectOne(mutated('viewerSource', 'const bypass = bypassNote(prediction);', 'const bypass = null as null;'), 'reads the note');
-    expectOne(mutated('viewerSource', "${bypass ? 'bypassed ' : ''}cluster.`", 'bypassed cluster.`'), 'only for a Bypassed cluster');
+    expectOne(mutated('viewerSource', '{noEngine?.canvas ?? CANVAS_EMPTY}', "{'No chemical scaffold was generated for this bypassed cluster.'}"), 'only for a record no structure engine ran for');
+    // T244: the note words the route itself, says "bypassed" for a routed record, or skips the route's branch.
+    const expectSome = (findings, text) => assert.ok(findings.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(findings)}`);
+    expectSome(mutated('noticeSource', '<p className="font-semibold">{note.heading}</p>', '<p className="font-semibold">Step 2 did not predict a structure for this cluster.</p>'), 'spells a route sentence');
+    expectSome(mutated('noticeSource', '<p className="font-semibold">{note.heading}</p>', '<p className="font-semibold">{note.route}: no structure engine</p>'), 'opens with note.heading');
+    expectOne(mutated('noticeSource', '              Its consolidated class is', '              Step 2 bypassed this cluster; its consolidated class is'), 'says "bypassed"');
+    expectOne(mutated('noticeSource', '{note.route !== null ? (', '{false ? ('), 'asks for the route first');
     expectOne(mutated('viewerSource', 'This BGC has no Step 2 structure prediction record.', 'This BGC has not been processed through Step 2 structure prediction or is bypassed by the Tractability Gate.'), 'is not "bypassed"');
     // A second place that draws the note, or reads the helper, is refused whichever file it is in.
     const second = { ...base.otherSources, 'pages/VisualizerPage.tsx': `${page}\n<BypassedNotice note={bypassNote(sp)} />` };
@@ -9049,12 +9092,14 @@ describe('A cluster whose locus holds an iterative PKS core names the tools that
       recordedReason: ITERATIVE_REASON,
       documented: DOCUMENTED_BYPASS_REASONS['HR-PKS'],
       iterativePks: [EVIDENCE],
-      routed: true,
+      route: 'Class only',
+      heading: 'Class only: Step 2 did not predict a structure for this cluster.',
     });
     // a report written by the T204 gate still reads: the same evidence and sentence, and the note says the gate did it, as it was written
     const legacy = bypassNote(T204_BGC_009);
     assert.deepStrictEqual(legacy.iterativePks, [EVIDENCE]);
-    assert.strictEqual(legacy.routed, false);
+    assert.strictEqual(legacy.route, null);
+    assert.strictEqual(legacy.heading, NO_STRUCTURE_PREDICTED);
     assert.strictEqual(legacy.documented, DOCUMENTED_BYPASS_REASONS['HR-PKS']);
     assert.match(note.documented.quote, /iterative single enzymes/);
     assert.strictEqual(note.documented.subject, 'Iterative Fungal PKS (HR-PKS and NR-PKS)');
@@ -9104,10 +9149,13 @@ describe('A cluster whose locus holds an iterative PKS core names the tools that
   // The words of the note: the consolidated class, the tools' strings as written, the guide's sentence, and no claim of the page's own.
   function evidenceFindings({ noticeSource, helperSource }) {
     const found = [];
-    const order = noticeSource.indexOf('note.routed || note.iterativePks.length > 0 ? (');
-    if (order < 0 || order > noticeSource.indexOf('note.consensusClass ? (')) found.push('the first sentence says the class was bypassed only after it has asked for the route and the evidence');
-    if (!noticeSource.includes("{note.routed ? 'Step 2' : 'The Tractability Gate'} bypassed this cluster")) found.push('a record that carries its route says Step 2 bypassed it; only a record of an older report names the Tractability Gate');
-    if (!/, whose consolidated class is <span className="font-semibold">\{note\.consensusClass\}<\/span>/.test(noticeSource)) found.push('a cluster bypassed on a tool\'s class is given its consolidated class, not "its class was bypassed"');
+    // T244: a record that carries its route is asked about first (its note opens with the route's word and names its class); an
+    // older report's record with evidence then says the Tractability Gate bypassed it, as written; only then the class wording.
+    const routedAt = noticeSource.indexOf('{note.route !== null ? (');
+    const evidenceAt = noticeSource.indexOf(') : note.iterativePks.length > 0 ? (');
+    if (routedAt < 0 || evidenceAt < 0 || !(routedAt < evidenceAt && evidenceAt < noticeSource.indexOf(') : note.consensusClass ? ('))) found.push('the first sentence says the class was bypassed only after it has asked for the route and the evidence');
+    if (!/Its consolidated class is <span className="font-semibold">\{note\.consensusClass\}<\/span>\./.test(noticeSource)) found.push('a record that carries its route is given its consolidated class (its heading says the route); only a record of an older report names the Tractability Gate');
+    if (!/The Tractability Gate bypassed this cluster\s*\{note\.consensusClass && \(\s*<>\s*, whose consolidated class is <span className="font-semibold">\{note\.consensusClass\}<\/span>/.test(noticeSource)) found.push('a cluster bypassed on a tool\'s class is given its consolidated class, not "its class was bypassed"');
     if (!/\{note\.iterativePks\.length > 0 && \(\s*<p className="break-words" data-testid="bypassed-iterative-pks-evidence">/.test(noticeSource)) found.push('the evidence paragraph is drawn only when the record has evidence');
     if (!noticeSource.includes('Tool classes that name an iterative PKS: ')) found.push('the evidence is labelled as what the tools named');
     if (!noticeSource.includes('`${entry.tool_name} ${entry.original_id}: ${entry.raw_class}`')) found.push('each entry is the tool, its original id and its raw class exactly as recorded');
@@ -9128,9 +9176,9 @@ describe('A cluster whose locus holds an iterative PKS core names the tools that
       assert.ok(helper.includes(from), `mutation anchor missing in the helper: ${from}`);
       return evidenceFindings({ noticeSource: notice, helperSource: helper.replace(from, to) });
     };
-    expectOne(mutatedNotice('{note.routed || note.iterativePks.length > 0 ? (', '{note.consensusClass ? ('), 'only after it has asked');
-    expectOne(mutatedNotice("{note.routed ? 'Step 2' : 'The Tractability Gate'} bypassed", "{'The Tractability Gate'} bypassed"), 'Step 2 bypassed it');
-    expectOne(mutatedNotice(', whose consolidated class is ', ', its class is '), 'consolidated class');
+    expectOne(mutatedNotice(') : note.iterativePks.length > 0 ? (', ') : note.consensusClass ? (\n          <>x</>\n        ) : note.iterativePks.length > 0 ? ('), 'only after it has asked');
+    expectOne(mutatedNotice('Its consolidated class is <span', 'Step 2 bypassed it; class <span'), 'carries its route is given its consolidated class');
+    expectOne(mutatedNotice(', whose consolidated class is ', ', its class is '), 'not "its class was bypassed"');
     expectOne(mutatedNotice('{note.iterativePks.length > 0 && (\n        <p className="break-words" data-testid="bypassed-iterative-pks-evidence">', '{(\n        <p className="break-words" data-testid="bypassed-iterative-pks-evidence">'), 'only when the record has evidence');
     expectOne(mutatedNotice('Tool classes that name an iterative PKS: ', 'Iterative PKS: '), 'labelled');
     expectOne(mutatedNotice('${entry.tool_name} ${entry.original_id}: ${entry.raw_class}', '${entry.tool_name}: ${entry.raw_class}'), 'exactly as recorded');
@@ -9163,6 +9211,7 @@ describe('The Step 2 tab states only values Step 2 recorded, and says why a Bypa
   const producerSource = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'step2_structure_predictor.py'), 'utf-8');
   const rippSource = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'ripp.py'), 'utf-8');
   const modelsSource = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+  const routingSource = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'structure_routing.py'), 'utf-8');
   const sources = () => ({
     viewer: read('components/structure/ChemicalStructureViewer.tsx'),
     badge: read('components/common/StructureRoute.tsx'),
@@ -9194,25 +9243,33 @@ describe('The Step 2 tab states only values Step 2 recorded, and says why a Bypa
     if (!viewer.includes('<CellValue cell={synthesisEngineCell(prediction)} />')) found.push('the Synthesis Engine cell comes from synthesisEngineCell(prediction)');
     if (!/cell\.recorded \?/.test(viewer) || !/text-xs font-semibold text-slate-700 dark:text-slate-300 mt-1/.test(viewer)) found.push('a cell with no value is drawn in its own quiet dual-theme style, apart from a value');
     if (!viewer.includes('{breakAfterUnderscores(cell.text)}') || !viewer.includes('<wbr key={i} />')) found.push('a recorded token such as ripp_hunter_raichu breaks after an underscore (a wbr), not in the middle of a word');
-    if (!/\) : mapWithheld \? \([\s\S]*?\) : bypass \? \(\s*<span[^>]*>\{BYPASSED_NOT_RUN\}<\/span>\s*\) : \(\s*'N\/A'/.test(viewer)) found.push('the BGC-MAP Match cell says "not run: bypassed" for a Bypassed cluster, after the withheld reason, before N/A');
+    if (!/\) : mapWithheld \? \([\s\S]*?\) : noEngine \? \(\s*<span[^>]*>\{noEngine\.notRun\}<\/span>\s*\) : \(\s*'N\/A'/.test(viewer)) found.push('the BGC-MAP Match cell says "Not run: <route>" for a record no structure engine ran for, after the withheld reason, before N/A');
     // The header: the title and the badge wrap, and the badge is a rounded box, never an oval.
     if (!/<div className="flex flex-wrap items-center gap-x-2 gap-y-1">\s*<h3/.test(viewer)) found.push('the title and the status badge wrap onto two rows when they do not fit (flex-wrap)');
     // (T231: the badge is `StructureRouteBadge`'s `badge` variant, the route's word; a report written before the routing keeps its status text.)
     const badge = routeBadgeSource.match(/'(max-w-full px-2\.5[^']*)'/)?.[1] ?? '';
     if (!/<StructureRouteBadge[^>]*variant="badge"/.test(viewer.replace(/\n\s*/g, ' '))) found.push('the viewer draws the route with the badge variant of StructureRouteBadge');
     if (!/\bmax-w-full\b/.test(badge) || !/\brounded-xl\b/.test(badge) || /\brounded-full\b/.test(badge)) found.push('the status badge is a rounded-xl box with max-w-full, not a rounded-full oval');
-    // The components that would word an empty list as a finding are told the record is Bypassed, by a required prop.
-    for (const [name, source, empty] of [['ribbon', ribbon, 'RIBBON'], ['table', table, 'DOMAINS']]) {
-      if (!/\n\s+bypassed: boolean;\n/.test(source)) found.push(`${name}: the bypassed prop is required (a missing one is a tsc error)`);
-      if (!source.includes(`{bypassed ? ${empty}_EMPTY_BYPASSED : ${empty}_EMPTY}`)) found.push(`${name}: the empty text is the Bypassed one only for a Bypassed record`);
+    // The components that would word an empty list as a finding are given the words of a record no structure engine ran for (T244: in
+    // its route's word), by a required prop, and draw them as they come.
+    for (const [name, source, empty, key] of [['ribbon', ribbon, 'RIBBON', 'ribbon'], ['table', table, 'DOMAINS', 'domains']]) {
+      if (!/\n\s+noEngine: NoEngineWords \| null;\n/.test(source)) found.push(`${name}: the noEngine prop is required (a missing one is a tsc error)`);
+      if (!source.includes(`{noEngine ? noEngine.${key} : ${empty}_EMPTY}`)) found.push(`${name}: the empty text is the no-engine one only for a record no structure engine ran for`);
     }
-    if (!/\n\s+bypassed: boolean;\n/.test(scorecard)) found.push('scorecard: the bypassed prop is required (a missing one is a tsc error)');
-    if (!/!hasScore && withheldReason \? \([\s\S]*?\) : !hasScore && bypassed \? \(\s*<p[^>]*data-testid="bgc-map-bypassed">\s*\{BGC_MAP_BYPASSED\}/.test(scorecard)) found.push('scorecard: a Bypassed cluster says BGC-MAP was not run, after the withheld reason');
-    if (!scorecard.includes("{hasScore ? ratingLabel : withheldReason ? 'Not Scored' : bypassed ? 'Not Run' : 'Not Evaluated'}")) found.push("scorecard: the badge says 'Not Run' for a Bypassed cluster");
-    // The page defines nothing: one `isBypassed()`, handed down three times, and the count of a search that did not happen is not drawn.
-    if (!page.includes('const bypassed = isBypassed(currentBgc.structure_prediction);')) found.push('the page reads bypassed from isBypassed(), the one definition');
-    if ((page.match(/bypassed=\{bypassed\}/g) ?? []).length !== 3) found.push('the page hands bypassed to the BGC-MAP card, the ribbon and the domain table, and to nothing else');
-    if (!page.includes('count: bypassed ? undefined : currentBgc.structure_prediction?.a_domains?.length,')) found.push('the Step 2 tab shows no domain count for a Bypassed cluster (Step 2 did not count any)');
+    if (!/\n\s+noEngine: NoEngineWords \| null;\n/.test(scorecard)) found.push('scorecard: the noEngine prop is required (a missing one is a tsc error)');
+    if (!/!hasScore && withheldReason \? \([\s\S]*?\) : !hasScore && noEngine \? \(\s*<p[^>]*data-testid="bgc-map-bypassed">\s*\{noEngine\.bgcMap\}/.test(scorecard)) found.push('scorecard: a record no structure engine ran for says BGC-MAP was not run, after the withheld reason');
+    if (!scorecard.includes("{hasScore ? ratingLabel : withheldReason ? 'Not Scored' : noEngine ? 'Not Run' : 'Not Evaluated'}")) found.push("scorecard: the badge says 'Not Run' for a record no structure engine ran for");
+    // T244: no component spells a sentence of the route or of "bypassed": every one comes from utils/step2Record.ts or utils/bypassReason.ts.
+    for (const [name, source] of Object.entries({ viewer, ribbon, table, scorecard, page })) {
+      const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+      const own = code.match(/route runs no structure engine|route predicts none|Not run: |Not predicted: |bypassed cluster|it was bypassed|Step 2 bypassed/);
+      if (own) found.push(`${name} spells "${own[0]}" itself: the words come from noEngineWords()`);
+    }
+    // The page defines nothing: one `noEngineWords()` (built on `isBypassed()`), handed down three times, and the count of a search that
+    // did not happen is not drawn.
+    if (!page.includes('const noEngine = noEngineWords(currentBgc.structure_prediction);')) found.push('the page reads the words from noEngineWords(), built on isBypassed(), the one definition');
+    if ((page.match(/noEngine=\{noEngine\}/g) ?? []).length !== 3) found.push('the page hands noEngine to the BGC-MAP card, the ribbon and the domain table, and to nothing else');
+    if (!page.includes('count: noEngine ? undefined : currentBgc.structure_prediction?.a_domains?.length,')) found.push('the Step 2 tab shows no domain count for a record no structure engine ran for (Step 2 did not count any)');
     if (/\bbypassNote\(/.test(page)) found.push('the page leaves the note and its helper to the viewer');
     // The one definition: the tier is read in utils/structureRoute.ts only (T231), and the words module reads it through isBypassed().
     for (const [name, source] of Object.entries(others)) {
@@ -9226,10 +9283,15 @@ describe('The Step 2 tab states only values Step 2 recorded, and says why a Bypa
   // `_predict_routed` routes first and dispatches to one of three record builders; T237: the one predictor call that branch makes is the A-domain
   // call of the NRPS module of a fused PKS-NRPS, `_substrate_calls`), and the producer records what the page reads for a Tier A one; the guide's
   // section 2.3 holds the words.
-  function groundsFindings({ producer, ripp, models, guide, record }) {
+  function groundsFindings({ producer, ripp, models, guide, record, routing }) {
     const found = [];
     const methodBody = (name) => producer.match(new RegExp(`    def ${name}\\([\\s\\S]*?\\n(?=    def )`))?.[0] ?? '';
     const bypassed = methodBody('_bypassed_record');
+    // T244: the tab says "the <route> route runs no structure engine" for the four routes the producer gives this record, in its own
+    // words, and "keeps A-domain calls only for the NRPS module of a fused PKS-NRPS" for Homology analog alone (T237).
+    if (!/whose locus route holds no structure engine \(``B_HOMOLOGY``, ``B_CLASS``, ``REVIEW``, ``SKIP``\)/.test(bypassed)) found.push('_bypassed_record no longer says it is the record of a locus route that holds no structure engine (B_HOMOLOGY, B_CLASS, REVIEW, SKIP)');
+    const moduleLoci = routing.match(/def nrps_module_loci\([\s\S]*?\n(?=def )/)?.[0] ?? '';
+    if (!/if locus_route != B_HOMOLOGY:\s*return \(\)/.test(moduleLoci)) found.push('nrps_module_loci no longer limits the fused PKS-NRPS module\'s A-domain calls to a B_HOMOLOGY locus');
     const partial = methodBody('_partial_record');
     const assembled = methodBody('_assembled_record');
     const routed = methodBody('_predict_routed');
@@ -9271,24 +9333,44 @@ describe('The Step 2 tab states only values Step 2 recorded, and says why a Bypa
     const start = guide.indexOf('### 2.3');
     const section = start < 0 ? '' : guide.slice(start, guide.indexOf('\n---', start));
     if (!section) return [...found, 'docs/step_02_structure_prediction.md has no section 2.3'];
-    for (const [name, text] of Object.entries({
-      BYPASSED_NOT_PREDICTED: record.BYPASSED_NOT_PREDICTED, BYPASSED_NOT_RUN: record.BYPASSED_NOT_RUN, NOT_RECORDED: record.NOT_RECORDED,
-      RIBBON_EMPTY_BYPASSED: record.RIBBON_EMPTY_BYPASSED, DOMAINS_EMPTY_BYPASSED: record.DOMAINS_EMPTY_BYPASSED, BGC_MAP_BYPASSED: record.BGC_MAP_BYPASSED,
-    })) if (!section.includes(text)) found.push(`section 2.3 of the guide no longer quotes ${name}: "${text}"`);
+    for (const [name, text] of Object.entries(record)) if (!section.includes(text)) found.push(`section 2.3 of the guide no longer quotes ${name}: "${text}"`);
     return found;
   }
 
-  const recordModule = { BYPASSED_NOT_PREDICTED, BYPASSED_NOT_RUN, NOT_RECORDED, RIBBON_EMPTY_BYPASSED, DOMAINS_EMPTY_BYPASSED, BGC_MAP_BYPASSED };
+  // T244: a record that carries its route is worded from the route's word; the guide quotes those words for Class only (and the domain
+  // table's for Homology analog, the one route whose record may keep A-domain calls), and the older report's "bypassed" words as they read.
+  const routedRecord = (structure_route) => ({
+    bgc_id: 'B', consensus_class: 'Terpene', tractability_tier: 'Bypassed', status: 'Bypassed - Non-tractable assembly line', structure_route, a_domains: [], predicted_monomer_sequence: [],
+  });
+  const classOnly = noEngineWords(routedRecord('B_CLASS'));
+  const recordModule = {
+    BYPASSED_NOT_PREDICTED, BYPASSED_NOT_RUN, NOT_RECORDED, RIBBON_EMPTY_BYPASSED, DOMAINS_EMPTY_BYPASSED, BGC_MAP_BYPASSED,
+    BYPASSED_SUBTITLE: BYPASSED_WORDS.subtitle,
+    BYPASSED_CANVAS: BYPASSED_WORDS.canvas,
+    CLASS_ONLY_SUBTITLE: classOnly.subtitle,
+    CLASS_ONLY_NOT_PREDICTED: classOnly.notPredicted,
+    CLASS_ONLY_NOT_RUN: classOnly.notRun,
+    CLASS_ONLY_CANVAS: classOnly.canvas,
+    CLASS_ONLY_RIBBON: classOnly.ribbon,
+    CLASS_ONLY_DOMAINS: classOnly.domains,
+    CLASS_ONLY_BGC_MAP: classOnly.bgcMap,
+    HOMOLOGY_ANALOG_DOMAINS: noEngineWords(routedRecord('B_HOMOLOGY')).domains,
+    CLASS_ONLY_NOTE_HEADING: bypassNote(routedRecord('B_CLASS')).heading,
+  };
 
   it('words every value of the Step 2 tab from the record, through utils/step2Record.ts, and defines "bypassed" once', () => {
     assert.deepStrictEqual(tabFindings(sources()), []);
-    assert.match(read('components/structure/AssemblyRibbon.tsx'), /import \{ RIBBON_EMPTY, RIBBON_EMPTY_BYPASSED \} from '..\/..\/utils\/step2Record';/);
-    assert.match(read('components/structure/CatalyticDomainTable.tsx'), /import \{ DOMAINS_EMPTY, DOMAINS_EMPTY_BYPASSED \} from '..\/..\/utils\/step2Record';/);
-    assert.match(read('pages/VisualizerPage.tsx'), /import \{ isBypassed \} from '..\/utils\/bypassReason';/);
+    assert.match(read('components/structure/AssemblyRibbon.tsx'), /import \{ RIBBON_EMPTY, type NoEngineWords \} from '..\/..\/utils\/step2Record';/);
+    assert.match(read('components/structure/CatalyticDomainTable.tsx'), /import \{ DOMAINS_EMPTY, type NoEngineWords \} from '..\/..\/utils\/step2Record';/);
+    assert.match(read('components/structure/BgcMapScorecard.tsx'), /import type \{ NoEngineWords \} from '..\/..\/utils\/step2Record';/);
+    assert.match(read('pages/VisualizerPage.tsx'), /import \{ noEngineWords \} from '..\/utils\/step2Record';/);
+    // the words are built on the one definition of "no structure engine ran" (T203) and the route's word (T231, T244)
+    const words = read('utils/step2Record.ts');
+    assert.ok(/export function noEngineWords\(prediction\?: TierAStructurePrediction \| null\): NoEngineWords \| null \{\s*if \(!prediction \|\| !isBypassed\(prediction\)\) return null;\s*const route = noEngineRoute\(prediction\);\s*if \(route === null\) return BYPASSED_WORDS;/.test(words), 'noEngineWords asks isBypassed() first, then the route helper, and keeps the old words for an older report');
   });
 
   it('rests the words on what the producer returns for a Bypassed cluster, records for a Tier A one, and the guide quotes', () => {
-    assert.deepStrictEqual(groundsFindings({ producer: producerSource, ripp: rippSource, models: modelsSource, guide: guideSource, record: recordModule }), []);
+    assert.deepStrictEqual(groundsFindings({ producer: producerSource, ripp: rippSource, models: modelsSource, guide: guideSource, record: recordModule, routing: routingSource }), []);
   });
 
   it('flags a tab that states an engine, a cyclisation or a search that did not happen, or defines "bypassed" twice (the scan itself)', () => {
@@ -9305,36 +9387,42 @@ describe('The Step 2 tab states only values Step 2 recorded, and says why a Bypa
     expectSome(mutated('viewer', '<CellValue cell={cyclizationCell(prediction)} capitalize />', "<div>{String(raichuDetails.cyclisation_type || 'Linear')}</div>"), "'Linear'");
     expectSome(mutated('viewer', '<CellValue cell={cyclizationCell(prediction)} capitalize />', "<div>{cyclicSmiles.length ? 'Enzymatic Cyclic' : ''}</div>"), "'Enzymatic Cyclic'");
     expectSome(mutated('viewer', '<CellValue cell={monomersCell(prediction)} />', '<div>{prediction.predicted_monomer_sequence?.length || 0} units</div>'), '|| 0}');
-    expectSome(mutated('ribbon', '{bypassed ? RIBBON_EMPTY_BYPASSED : RIBBON_EMPTY}', 'No collinear assembly monomers predicted for this cluster.'), 'the ribbon words its empty text');
-    expectSome(mutated('table', '{bypassed ? DOMAINS_EMPTY_BYPASSED : DOMAINS_EMPTY}', 'No catalytic adenylation (A) or acyltransferase (AT) domains detected in this cluster.'), 'the domain table words its empty text');
+    expectSome(mutated('ribbon', '{noEngine ? noEngine.ribbon : RIBBON_EMPTY}', 'No collinear assembly monomers predicted for this cluster.'), 'the ribbon words its empty text');
+    expectSome(mutated('table', '{noEngine ? noEngine.domains : DOMAINS_EMPTY}', 'No catalytic adenylation (A) or acyltransferase (AT) domains detected in this cluster.'), 'the domain table words its empty text');
     // A cell stops reading the record, or a Bypassed cluster is worded as a Tier A one.
     expectOne(mutated('viewer', '{structureSubtitle(prediction)}', '{prediction.status}'), 'structureSubtitle');
     expectOne(mutated('viewer', '<CellValue cell={monomersCell(prediction)} />', '<div>1 unit</div>'), 'monomersCell');
     expectOne(mutated('viewer', '<CellValue cell={synthesisEngineCell(prediction)} />', '<div>{String(prediction.metadata?.engine)}</div>'), 'synthesisEngineCell');
-    expectOne(mutated('viewer', ') : bypass ? (', ') : false ? ('), 'BGC-MAP Match cell');
+    expectOne(mutated('viewer', ') : noEngine ? (', ') : false ? ('), 'BGC-MAP Match cell');
     expectOne(mutated('viewer', 'text-xs font-semibold text-slate-700 dark:text-slate-300 mt-1', 'text-sm font-bold text-slate-800 dark:text-slate-100 mt-0.5'), 'quiet dual-theme style');
     expectOne(mutated('viewer', '{breakAfterUnderscores(cell.text)}', '{cell.text}'), 'breaks after an underscore');
     expectOne(mutated('badge', "'max-w-full px-2.5 py-0.5 rounded-xl", "'max-w-full px-2.5 py-0.5 rounded-full"), 'rounded-xl box');
     expectOne(mutated('badge', "'max-w-full px-2.5", "'px-2.5"), 'rounded-xl box');
     expectOne(mutated('viewer', 'variant="badge"', 'variant="chip"'), 'badge variant');
     expectOne(mutated('viewer', '<div className="flex flex-wrap items-center gap-x-2 gap-y-1">', '<div className="flex items-center gap-2">'), 'wrap onto two rows');
-    expectOne(mutated('ribbon', '{bypassed ? RIBBON_EMPTY_BYPASSED : RIBBON_EMPTY}', '{RIBBON_EMPTY}'), 'ribbon: the empty text is the Bypassed one');
-    expectOne(mutated('ribbon', '{bypassed ? RIBBON_EMPTY_BYPASSED : RIBBON_EMPTY}', '{RIBBON_EMPTY_BYPASSED}'), 'ribbon: the empty text is the Bypassed one');
-    expectOne(mutated('table', '{bypassed ? DOMAINS_EMPTY_BYPASSED : DOMAINS_EMPTY}', '{DOMAINS_EMPTY}'), 'table: the empty text is the Bypassed one');
-    expectOne(mutated('ribbon', '  bypassed: boolean;\n', '  bypassed?: boolean;\n'), 'ribbon: the bypassed prop is required');
-    expectOne(mutated('table', '  bypassed: boolean;\n', '  bypassed?: boolean;\n'), 'table: the bypassed prop is required');
-    expectOne(mutated('scorecard', '  bypassed: boolean;\n', '  bypassed?: boolean;\n'), 'scorecard: the bypassed prop is required');
-    expectOne(mutated('scorecard', ') : !hasScore && bypassed ? (', ') : false ? ('), 'a Bypassed cluster says BGC-MAP was not run');
-    expectOne(mutated('scorecard', "bypassed ? 'Not Run' : 'Not Evaluated'", "'Not Evaluated'"), "'Not Run'");
+    expectOne(mutated('ribbon', '{noEngine ? noEngine.ribbon : RIBBON_EMPTY}', '{RIBBON_EMPTY}'), 'ribbon: the empty text is the no-engine one');
+    expectOne(mutated('ribbon', '{noEngine ? noEngine.ribbon : RIBBON_EMPTY}', '{noEngine?.domains ?? RIBBON_EMPTY}'), 'ribbon: the empty text is the no-engine one');
+    expectOne(mutated('table', '{noEngine ? noEngine.domains : DOMAINS_EMPTY}', '{DOMAINS_EMPTY}'), 'table: the empty text is the no-engine one');
+    expectOne(mutated('ribbon', '  noEngine: NoEngineWords | null;\n', '  noEngine?: NoEngineWords | null;\n'), 'ribbon: the noEngine prop is required');
+    expectOne(mutated('table', '  noEngine: NoEngineWords | null;\n', '  noEngine?: NoEngineWords | null;\n'), 'table: the noEngine prop is required');
+    expectOne(mutated('scorecard', '  noEngine: NoEngineWords | null;\n', '  noEngine?: NoEngineWords | null;\n'), 'scorecard: the noEngine prop is required');
+    expectOne(mutated('scorecard', ') : !hasScore && noEngine ? (', ') : false ? ('), 'says BGC-MAP was not run');
+    expectOne(mutated('scorecard', "noEngine ? 'Not Run' : 'Not Evaluated'", "'Not Evaluated'"), "'Not Run'");
+    // T244: a component that spells the words itself (a route sentence, a "Not run:" cell, the old "bypassed" ones)
+    expectSome(mutated('ribbon', '{noEngine ? noEngine.ribbon : RIBBON_EMPTY}', '{noEngine ? `Step 2 assembled no monomers for this cluster: the ${noEngine.route} route runs no structure engine.` : RIBBON_EMPTY}'), 'ribbon spells "route runs no structure engine"');
+    expectSome(mutated('viewer', '{noEngine.notRun}', '{`Not run: ${noEngine.route}`}'), 'viewer spells "Not run: "');
+    expectSome(mutated('scorecard', '{noEngine.bgcMap}', "{'BGC-MAP was not run on this cluster: it scores a predicted structure, and Step 2 predicted none for this bypassed cluster.'}"), 'scorecard spells "bypassed cluster"');
+    expectSome(mutated('viewer', '{noEngine?.canvas ?? CANVAS_EMPTY}', "{noEngine ? 'No chemical scaffold was generated: Step 2 bypassed it.' : CANVAS_EMPTY}"), 'viewer spells "Step 2 bypassed"');
+    expectOne(mutated('table', 'noEngine ? noEngine.domains : DOMAINS_EMPTY}', "noEngine ? noEngine.domains : DOMAINS_EMPTY}{noEngine && ' (it was bypassed)'}"), 'table spells "it was bypassed"');
     // The page: one definition handed down, no count of a search that did not happen.
-    const ownDefinition = base.page.replace('const bypassed = isBypassed(currentBgc.structure_prediction);', "const bypassed = currentBgc.structure_prediction?.tractability_tier === 'Bypassed';");
+    const ownDefinition = base.page.replace('const noEngine = noEngineWords(currentBgc.structure_prediction);', "const noEngine = currentBgc.structure_prediction?.tractability_tier === 'Bypassed' ? null : null;");
     assert.notStrictEqual(ownDefinition, base.page);
     const twice = tabFindings({ ...base, page: ownDefinition, others: { ...base.others, 'pages/VisualizerPage.tsx': ownDefinition } });
-    expectSome(twice, 'the page reads bypassed from isBypassed()');
+    expectSome(twice, 'the page reads the words from noEngineWords()');
     expectSome(twice, "pages/VisualizerPage.tsx compares the tier to 'Bypassed' itself");
-    expectOne(mutated('page', 'count: bypassed ? undefined : currentBgc', 'count: currentBgc'), 'no domain count');
-    expectOne(mutated('page', '                  bypassed={bypassed}\n                />', '                />'), 'hands bypassed to the BGC-MAP card');
-    expectOne(mutated('page', '                bypassed={bypassed}\n                firstDrawable={firstDrawable}\n              />\n            )}\n\n            {currentBgc.structure_prediction?.a_domains', '                firstDrawable={firstDrawable}\n              />\n            )}\n\n            {currentBgc.structure_prediction?.a_domains'), 'hands bypassed to the BGC-MAP card');
+    expectOne(mutated('page', 'count: noEngine ? undefined : currentBgc', 'count: currentBgc'), 'no domain count');
+    expectOne(mutated('page', '                  noEngine={noEngine}\n                />', '                />'), 'hands noEngine to the BGC-MAP card');
+    expectOne(mutated('page', '                noEngine={noEngine}\n                firstDrawable={firstDrawable}\n              />\n            )}\n\n            {currentBgc.structure_prediction?.a_domains', '                firstDrawable={firstDrawable}\n              />\n            )}\n\n            {currentBgc.structure_prediction?.a_domains'), 'hands noEngine to the BGC-MAP card');
     expectOne(mutated('page', '<ChemicalStructureViewer\n', "{bypassNote(currentBgc.structure_prediction) && null}<ChemicalStructureViewer\n"), 'leaves the note and its helper to the viewer');
     // A second definition of "bypassed" anywhere, and the words module reading the tier itself.
     const second = { ...base.others, 'components/discovery/Other.tsx': "const b = p.tractability_tier === 'Bypassed';" };
@@ -9342,7 +9430,7 @@ describe('The Step 2 tab states only values Step 2 recorded, and says why a Bypa
   });
 
   it('notices when the producer or the guide moves from what the words say', () => {
-    const base = { producer: producerSource, ripp: rippSource, models: modelsSource, guide: guideSource, record: recordModule };
+    const base = { producer: producerSource, ripp: rippSource, models: modelsSource, guide: guideSource, record: recordModule, routing: routingSource };
     const expectOne = (findings, text) => assert.ok(findings.length === 1 && findings[0].includes(text), `expected one finding about "${text}", got ${JSON.stringify(findings)}`);
     const producerWith = (from, to) => {
       assert.ok(producerSource.includes(from), `mutation anchor missing in the producer: ${from}`);
@@ -9377,6 +9465,8 @@ describe('The Step 2 tab states only values Step 2 recorded, and says why a Bypa
     expectOne(groundsFindings({ ...base, ripp: rippSource.replace(/``is_cyclic`` is\s+always ``False``/g, 'is_cyclic varies') }), 'is_cyclic is always False');
     expectOne(groundsFindings({ ...base, models: modelsSource.replace('METHOD_NOT_COMPUTED = "not_computed"', 'METHOD_NOT_COMPUTED = "none"') }), 'METHOD_NOT_COMPUTED');
     expectOne(groundsFindings({ ...base, guide: '# a guide with no numbered sections' }), 'no section 2.3');
+    expectOne(producerWith('whose locus route holds no structure engine (``B_HOMOLOGY``, ``B_CLASS``, ``REVIEW``, ``SKIP``)', 'whose locus route holds no structure engine (``B_HOMOLOGY``, ``B_CLASS``)'), 'holds no structure engine');
+    expectOne(groundsFindings({ ...base, routing: routingSource.replace('    if locus_route != B_HOMOLOGY:\n        return ()', '    if locus_route not in (B_HOMOLOGY, B_CLASS):\n        return ()') }), 'nrps_module_loci');
     for (const [name, text] of Object.entries(base.record)) {
       expectOne(guideWith(text, `${text.slice(0, -1)}!`), `no longer quotes ${name}`);
     }
@@ -9907,6 +9997,7 @@ describe('The structure route is read in one place and said in plain words (T231
   };
   const COMPARISONS = new Set([ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken]);
   const OLD_WORDS = new Set(['Tier A', 'Bypassed']);
+  const STRING_SEARCHES = new Set(['includes', 'startsWith', 'endsWith', 'match', 'indexOf', 'search', 'test']);
 
   // (1) The one-place rule: no other file reads a route field in code, compares to an old word, or prints "Tier A/B/C" or a route code.
   function readFindings(sources) {
@@ -9923,6 +10014,12 @@ describe('The structure route is read in one place and said in plain words (T231
           for (const side of [node.left, node.right]) {
             if (ts.isStringLiteralLike(side) && OLD_WORDS.has(side.text)) found.push(`${at(node)} compares with '${side.text}': use hasStructure() / isBypassed() / routeLabel()`);
           }
+        }
+        // T244: a Step 2 record's `status` is display text: searching it decides nothing (`isRippRecord()` reads the record).
+        if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && STRING_SEARCHES.has(node.expression.name.text)) {
+          const target = node.expression.expression;
+          if (ts.isPropertyAccessExpression(target) && target.name.text === 'status') found.push(`${at(node)} searches .status with .${node.expression.name.text}(): the status is display text, ask utils/structureRoute.ts`);
+          if (node.arguments.some((arg) => ts.isPropertyAccessExpression(arg) && arg.name.text === 'status')) found.push(`${at(node)} searches .status with .${node.expression.name.text}(): the status is display text, ask utils/structureRoute.ts`);
         }
         const text = ts.isStringLiteralLike(node) ? node.text : ts.isJsxText(node) ? node.text : ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node) ? node.text : null;
         if (text === null) return;
@@ -9968,11 +10065,19 @@ describe('The structure route is read in one place and said in plain words (T231
     // the funnel's old comparison put back
     const funnel = base['components/discovery/TractabilityFunnel.tsx'];
     assert.ok(withFile('components/discovery/TractabilityFunnel.tsx', funnel.replace('const routes = routeGroups(bgcs);', "const routes = routeGroups(bgcs); const tierACount = bgcs.filter((b) => b.structure_prediction?.tractability_tier === 'Tier A').length;")).some((f) => f.includes('reads .tractability_tier')));
+    // T244: the RiPP card decided from the status text, in any spelling of the search
+    const ripp = base['components/structure/RippPrecursorViewer.tsx'];
+    one(withFile('components/structure/RippPrecursorViewer.tsx', ripp.replace('if (!isRippRecord(prediction)) return null;', "if (!prediction.status?.includes('RiPP')) return null;")), 'searches .status with .includes()');
+    one(withFile('components/Other.tsx', "export const f = (p) => p.status.startsWith('Eligible - RiPP');"), 'searches .status with .startsWith()');
+    one(withFile('components/Other.tsx', "export const f = (p) => /RiPP/.test(p.status);"), 'searches .status with .test()');
+    one(withFile('components/Other.tsx', "export const f = (p) => p.structure_prediction.status.match(/RiPP/);"), 'searches .status with .match()');
     // what is allowed stays allowed: the consensus tier, a lower-case job status, the old words in the helper and the types
     assert.deepStrictEqual(withFile('components/Other.tsx', "export const t = () => <span>Consensus Tier</span>; export const s = (j) => j.status === 'bypassed';"), []);
     const helper = fs.readFileSync(path.join(webSrcDir, HELPER), 'utf-8');
     assert.ok(/'Tier A'/.test(helper) && /\.tractability_tier/.test(helper), 'the helper is where the old words are read');
-    assert.deepStrictEqual(readFindings({ [HELPER]: "p.tractability_tier === 'Tier A'", 'types/bgc.ts': "type T = 'Tier A' | 'Bypassed';" }), []);
+    assert.deepStrictEqual(readFindings({ [HELPER]: "p.tractability_tier === 'Tier A' && p.status?.includes('RiPP')", 'types/bgc.ts': "type T = 'Tier A' | 'Bypassed';" }), []);
+    // a job status compared to a value, or a status read for display, is no search
+    assert.deepStrictEqual(withFile('components/Other.tsx', "export const s = (j) => j.status === 'running' ? <span>{j.status}</span> : null;"), []);
   });
 
   // (2) The pages that show the route.
@@ -10028,7 +10133,7 @@ describe('The structure route is read in one place and said in plain words (T231
     if (/<button|onClick|<a\b/.test(badge.replace(/<Info[^>]*>/g, ''))) found.push('the route badge and its note are no controls');
     // "bypassed" is decided once, by the route
     if (!/export function isBypassed\(prediction\?: TierAStructurePrediction \| null\): boolean \{\s*return isBypassedRecord\(prediction\);/.test(bypass) || /tractability_tier/.test(bypass.replace(/\/\*[\s\S]*?\*\//g, ''))) found.push('isBypassed() asks the route helper and reads no alias');
-    if (!bypass.includes('routed: recordedRoute(prediction) !== null,')) found.push('the bypass note asks the route helper whether the record carries a route');
+    if (!bypass.includes('const route = noEngineRoute(prediction)?.word ?? null;')) found.push('the bypass note asks the route helper for the route\'s word (null for a record that carries none)');
     // Help
     const glossaryTerms = [...help.matchAll(/term: '([^']*)'/g)].map((m) => m[1]);
     if (glossaryTerms.some((term) => /Tractability|Tier [A-C]/.test(term))) found.push(`the Help glossary still has a tier entry: ${glossaryTerms.join(' | ')}`);
@@ -10079,7 +10184,7 @@ describe('The structure route is read in one place and said in plain words (T231
     some(mutated('badge', 'data-testid="structure-route-mixed"', 'data-testid="x"'), 'mixed locus');
     some(mutated('badge', '<Info className="w-4 h-4 mt-0.5 shrink-0 text-slate-600 dark:text-slate-400" aria-hidden="true" />', '<button type="button" onClick={() => 1}>x</button>'), 'no controls');
     some(mutated('bypass', 'return isBypassedRecord(prediction);', "return !!prediction && prediction.tractability_tier === 'Bypassed';"), 'isBypassed()');
-    some(mutated('bypass', 'routed: recordedRoute(prediction) !== null,', 'routed: false,'), 'carries a route');
+    some(mutated('bypass', 'const route = noEngineRoute(prediction)?.word ?? null;', 'const route = null;'), 'route\'s word');
     some(mutated('help', "term: 'Structure Routes',", "term: 'Tractability Tier B & C',"), 'tier entry');
     some(mutated('help', '{STRUCTURE_ROUTES.map((route) => (', '{[].map((route) => ('), 'six routes from the helper');
     some(mutated('help', '{ROUTE_MEANINGS[route]}.', 'No SMILES.'), 'six routes from the helper');
@@ -10263,10 +10368,10 @@ describe('The BGC page says when a module of the structure took the first drawab
 
   function findings({ page, ribbon, table }) {
     const found = [];
-    // the page reads the notes once, after `bypassed`, and hands the same map to the two views
+    // the page reads the notes once, after `noEngine`, and hands the same map to the two views
     if (!page.includes("import { firstDrawableCalls } from '../utils/firstDrawableCall';")) found.push('the page imports firstDrawableCalls');
     if (page.split('const firstDrawable = firstDrawableCalls(currentBgc.structure_prediction);').length !== 2) found.push('the page reads the notes once, from the Step 2 record of the cluster on screen');
-    if (!(page.indexOf('const bypassed = isBypassed(') < page.indexOf('const firstDrawable = '))) found.push('the notes are read after bypassed, with the other Step 2 views of the page');
+    if (page.indexOf('const noEngine = noEngineWords(') < 0 || !(page.indexOf('const noEngine = noEngineWords(') < page.indexOf('const firstDrawable = '))) found.push('the notes are read after noEngine, with the other Step 2 views of the page');
     for (const name of ['AssemblyRibbon', 'CatalyticDomainTable']) {
       const instances = attributesOf(page, name);
       if (instances.length !== 1 || instances[0].firstDrawable !== '{firstDrawable}') found.push(`<${name}> must get firstDrawable={firstDrawable} (the same notes as the other view)`);
@@ -10323,9 +10428,9 @@ describe('The BGC page says when a module of the structure took the first drawab
     some(mutated('page', "import { firstDrawableCalls } from '../utils/firstDrawableCall';", ''), 'imports firstDrawableCalls');
     some(mutated('page', 'const firstDrawable = firstDrawableCalls(currentBgc.structure_prediction);', 'const firstDrawable = new Map();'), 'reads the notes once');
     some(mutated('page', '  const firstDrawable = firstDrawableCalls(currentBgc.structure_prediction);\n', ''), 'reads the notes once');
-    some(mutated('page', '                bypassed={bypassed}\n                firstDrawable={firstDrawable}\n              />\n            )}\n\n            {currentBgc.structure_prediction?.a_domains', '                bypassed={bypassed}\n              />\n            )}\n\n            {currentBgc.structure_prediction?.a_domains'), '<AssemblyRibbon> must get firstDrawable');
-    some(mutated('page', '                bypassed={bypassed}\n                firstDrawable={firstDrawable}\n              />\n            )}\n          </div>\n        )}\n\n        {shownTab === \'classification\'', '                bypassed={bypassed}\n              />\n            )}\n          </div>\n        )}\n\n        {shownTab === \'classification\''), '<CatalyticDomainTable> must get firstDrawable');
-    some(mutated('page', '                bypassed={bypassed}\n                firstDrawable={firstDrawable}\n              />\n            )}\n          </div>\n        )}\n\n        {shownTab === \'classification\'', '                bypassed={bypassed}\n                firstDrawable={new Map()}\n              />\n            )}\n          </div>\n        )}\n\n        {shownTab === \'classification\''), '<CatalyticDomainTable> must get firstDrawable');
+    some(mutated('page', '                noEngine={noEngine}\n                firstDrawable={firstDrawable}\n              />\n            )}\n\n            {currentBgc.structure_prediction?.a_domains', '                noEngine={noEngine}\n              />\n            )}\n\n            {currentBgc.structure_prediction?.a_domains'), '<AssemblyRibbon> must get firstDrawable');
+    some(mutated('page', '                noEngine={noEngine}\n                firstDrawable={firstDrawable}\n              />\n            )}\n          </div>\n        )}\n\n        {shownTab === \'classification\'', '                noEngine={noEngine}\n              />\n            )}\n          </div>\n        )}\n\n        {shownTab === \'classification\''), '<CatalyticDomainTable> must get firstDrawable');
+    some(mutated('page', '                noEngine={noEngine}\n                firstDrawable={firstDrawable}\n              />\n            )}\n          </div>\n        )}\n\n        {shownTab === \'classification\'', '                noEngine={noEngine}\n                firstDrawable={new Map()}\n              />\n            )}\n          </div>\n        )}\n\n        {shownTab === \'classification\''), '<CatalyticDomainTable> must get firstDrawable');
     // the ribbon
     some(mutated('ribbon', '  firstDrawable: FirstDrawableNotes;\n', '  firstDrawable?: FirstDrawableNotes;\n'), 'AssemblyRibbon: firstDrawable must be a required prop');
     some(mutated('ribbon', 'noteFor(firstDrawable, domain.domain_id, monomer)', 'noteFor(firstDrawable, domain.domain_id)'), 'the monomer it prints');

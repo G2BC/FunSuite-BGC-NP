@@ -1,5 +1,5 @@
 import type { IterativePksEvidence, TierAStructurePrediction } from '../types/bgc';
-import { isBypassedRecord, recordedRoute } from './structureRoute.ts';
+import { isBypassedRecord, noEngineRoute } from './structureRoute.ts';
 
 /**
  * Why Step 2 left a cluster without a structure (T188). A BGC whose route runs no structure engine is recorded
@@ -18,8 +18,9 @@ import { isBypassedRecord, recordedRoute } from './structureRoute.ts';
  *   the consolidated class `PKS` cannot carry), the tools and strings that said so, as recorded, and the
  *   guide's sentence on iterative PKS: the record is what says the cluster was bypassed as one, never
  *   the page's own reading of a class string.
- * - whether the record is route-driven (`structure_route` is recorded, T233): the first sentence then says that
- *   Step 2 bypassed the cluster, where a record of an older report says the Tractability Gate did.
+ * - whether the record is route-driven (`structure_route` is recorded, T233): the note then opens with the route's word (T244:
+ *   "Class only: Step 2 did not predict a structure for this cluster.", read through `noEngineRoute()`), where a record of an
+ *   older report keeps the words it was always given ("The Tractability Gate bypassed ...": nothing is inferred for it).
  *
  * `web/src/tests/frontendGuidelines.test.mjs` checks every quoted sentence against the guide.
  */
@@ -78,9 +79,17 @@ export interface BypassNote {
    * other cluster and for a record written before T204.
    */
   iterativePks: IterativePksEvidence[];
-  /** True when the record carries its structure route (T233): Step 2 bypassed the cluster by routing, not the old gate. Read through `recordedRoute()`. */
-  routed: boolean;
+  /**
+   * The route's word when the record carries its structure route (T233, T244: Homology analog, Class only, Needs review, Skipped),
+   * read through `noEngineRoute()`; null for a record of an older report, whose note says the Tractability Gate bypassed it.
+   */
+  route: string | null;
+  /** The note's first line: the route's word, then the sentence the note always opened with (T244); that sentence alone for an older report. */
+  heading: string;
 }
+
+/** The sentence the note opens with: the same for every record Step 2 ran no structure engine for. */
+export const NO_STRUCTURE_PREDICTED = 'Step 2 did not predict a structure for this cluster.';
 
 const nonEmptyString = (value: unknown): string | null =>
   typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
@@ -128,6 +137,7 @@ export function bypassNote(prediction?: TierAStructurePrediction | null): Bypass
   if (!prediction || !isBypassed(prediction)) return null;
   const consensusClass = nonEmptyString(prediction.consensus_class);
   const iterativePks = iterativePksEvidence(prediction);
+  const route = noEngineRoute(prediction)?.word ?? null;
   return {
     consensusClass,
     recordedReason: nonEmptyString(prediction.metadata?.reason),
@@ -138,6 +148,7 @@ export function bypassNote(prediction?: TierAStructurePrediction | null): Bypass
           ? (DOCUMENTED_BYPASS_REASONS[normalizeGateClass(consensusClass)] ?? null)
           : null,
     iterativePks,
-    routed: recordedRoute(prediction) !== null,
+    route,
+    heading: route !== null ? `${route}: ${NO_STRUCTURE_PREDICTED}` : NO_STRUCTURE_PREDICTED,
   };
 }

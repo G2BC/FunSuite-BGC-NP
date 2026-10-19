@@ -36,7 +36,7 @@ import { PhysicochemicalMetrics } from '../components/bioactivity/Physicochemica
 import { LipinskiAuditCard } from '../components/bioactivity/LipinskiAuditCard';
 import { MechanismTargetChips } from '../components/bioactivity/MechanismTargetChips';
 import { DeepPkProfileCard } from '../components/bioactivity/DeepPkProfileCard';
-import { isBypassed } from '../utils/bypassReason';
+import { noEngineWords } from '../utils/step2Record';
 import { firstDrawableCalls } from '../utils/firstDrawableCall';
 import { hasStructure } from '../utils/structureRoute';
 import { withheldReason } from '../utils/structureCompleteness';
@@ -147,9 +147,10 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
   // T231: the Step 2 tab is marked when Step 2 holds a structure for the cluster (an Assembled record with a SMILES); a Partial
   // record is not "Tier A" any more, it holds building blocks only.
   const structureHeld = hasStructure(currentBgc.structure_prediction);
-  // T203: a Bypassed record's empty domain list and monomers are "Step 2 did not look", not "none found": the one definition
-  // of bypassed (`isBypassed`) goes down to the three components that would otherwise word an empty list as a finding.
-  const bypassed = isBypassed(currentBgc.structure_prediction);
+  // T203: the empty domain list and monomers of a record Step 2 ran no structure engine for are "Step 2 did not look", not "none
+  // found": its words (`noEngineWords`, built on `isBypassed()`, the one definition; T244: in the route's word, "bypassed" for an
+  // older report) go down to the three components that would otherwise word an empty list as a finding.
+  const noEngine = noEngineWords(currentBgc.structure_prediction);
   // T239: the A domains whose module took the first call RAIChU can draw and not the tool's top call, read once and handed to the
   // two views that print each side of it (the ribbon the call drawn, the table the top call).
   const firstDrawable = firstDrawableCalls(currentBgc.structure_prediction);
@@ -161,7 +162,7 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
       id: 'structure',
       label: 'Step 2: Structure & Assembly',
       icon: Atom,
-      count: bypassed ? undefined : currentBgc.structure_prediction?.a_domains?.length,
+      count: noEngine ? undefined : currentBgc.structure_prediction?.a_domains?.length,
       highlight: structureHeld,
     },
     {
@@ -315,7 +316,7 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
                   score={currentBgc.structure_prediction?.bgc_map_match_score}
                   bgcId={currentBgc.consolidated_id}
                   withheldReason={withheldReason(currentBgc.structure_prediction, 'bgc_map')}
-                  bypassed={bypassed}
+                  noEngine={noEngine}
                 />
                 {currentBgc.structure_prediction && (
                   <RippPrecursorViewer prediction={currentBgc.structure_prediction} />
@@ -332,7 +333,7 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
                 domains={currentBgc.structure_prediction.a_domains || []}
                 selectedDomainId={selectedDomainId}
                 onSelectDomain={selectDomain}
-                bypassed={bypassed}
+                noEngine={noEngine}
                 firstDrawable={firstDrawable}
               />
             )}
@@ -342,7 +343,7 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
                 domains={currentBgc.structure_prediction.a_domains}
                 selectedDomainId={selectedDomainId}
                 onSelectDomain={selectDomain}
-                bypassed={bypassed}
+                noEngine={noEngine}
                 firstDrawable={firstDrawable}
               />
             )}
