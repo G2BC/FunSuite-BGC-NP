@@ -26,6 +26,7 @@ import { ChemicalStructureViewer } from '../components/structure/ChemicalStructu
 import { AssemblyRibbon } from '../components/structure/AssemblyRibbon';
 import { CatalyticDomainTable } from '../components/structure/CatalyticDomainTable';
 import { RippPrecursorViewer } from '../components/structure/RippPrecursorViewer';
+import { Step2RoutingPanel } from '../components/structure/Step2RoutingPanel';
 import { BgcMapScorecard } from '../components/structure/BgcMapScorecard';
 import { ChemotaxonomyTree } from '../components/classification/ChemotaxonomyTree';
 import { ChamoisClassesCard } from '../components/classification/ChamoisClassesCard';
@@ -317,6 +318,9 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
                 )}
               </div>
             </div>
+
+            {/* T236: the cores and their routes and reasons, the analog hit and antiSMASH's core structure (a route-bearing record only) */}
+            <Step2RoutingPanel key={currentBgc.consolidated_id} prediction={currentBgc.structure_prediction} />
 
             {currentBgc.structure_prediction?.predicted_monomer_sequence && (
               <AssemblyRibbon

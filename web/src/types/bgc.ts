@@ -345,7 +345,8 @@ export interface IterativePksEvidence {
 // `domain_architecture`, `modules`, `ks_subtype`, `contig_edge` and `integrity.checks` are the tools' words; the module
 // counts, `has_sat`, `has_pt`, `release_domain` and `integrity.flag` are FunSuite's reading of them (`method`).
 // A source that is not there leaves its fields empty: `region_file` / `contig_edge` are null for a BGC with no antiSMASH
-// region, a module count is null for a source that did not see the protein. No component reads any of this yet.
+// region, a module count is null for a source that did not see the protein. Since T236 the Step 2 tab lists the cores with their route
+// and reasons; a component receives a view from `utils/structureRoute.ts` (`coreEvidence()`), never these fields.
 export interface CoreSourceLabel {
   /** `antiSMASH`, `FunBGCeX` or `f-BGM`. */
   tool: string;
@@ -486,7 +487,8 @@ export interface CoreEvidence {
 // downloads no MIBiG structures and FunBGCs holds none). `source` is told by the accession, not by the field the entry
 // was stored in (a report written before T134 keeps a FunBGCs entry in `mibig_top_hit`). `similarity_basis` says which
 // number `similarity` is: the two sources' numbers are not comparable; null when there is no number. `scope` is `cluster`
-// (neither source is per core enzyme). Recorded for every route that has a hit and read by no component yet.
+// (neither source is per core enzyme). Recorded for every route that has a hit; the Step 2 tab shows it by name, with no structure
+// (T236, `analogHits()` in `utils/structureRoute.ts`).
 export interface AnalogHit {
   source: 'mibig_knownclusterblast' | 'funbgcex_similar_bgc';
   /** As stored: a MIBiG accession keeps its version (`BGC0002162.3`); a FunBGCs id is `FBGC#####` / `FPROT#####`. */
@@ -508,7 +510,8 @@ export interface AnalogHit {
 // decision D15): the SMILES chains the consensus substrates of the region's modules in the order antiSMASH found, every
 // module once, so it ASSUMES COLLINEARITY (`collinearity_assumed` is always true) and is a hint, not a prediction. It never
 // fills `predicted_structure_smiles`, no scorer or service is run on it (`withheld`: {consumer: reason}) and no component
-// shows it as predicted. `structure_completeness` counts its wildcard atoms on the parsed structure (T113); null when it
+// shows it as predicted: since T236 the Step 2 tab shows it as text, titled and labelled as antiSMASH's hint (`hintSmiles()` in
+// `utils/structureRoute.ts`), never on the structure canvas. `structure_completeness` counts its wildcard atoms on the parsed structure (T113); null when it
 // cannot be parsed. `region` is `region004`, `candidate_cluster` the JSON's `sc_number`, `ordering` the genes in the order
 // antiSMASH assumed, `docking_used` whether docking domains settled it. `method` is `upstream:antiSMASH@<version>`.
 export interface HintSmiles {

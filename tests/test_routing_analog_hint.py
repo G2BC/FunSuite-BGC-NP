@@ -468,11 +468,15 @@ class TestNeitherReachesAConsumer:
         assert not re.search(r"predicted_smiles\s*=\s*[^\n]*(?:hints|analog)", source)
         assert not re.search(r"_queue_bgc_map\([^)]*(?:hints|analog)", source)
 
-    def test_the_web_reads_neither_yet(self) -> None:
+    def test_only_the_route_helper_reads_them_in_the_web(self) -> None:
+        # T236: the Step 2 tab shows the analog hit (by name) and the hint (as text), through one helper that hands the components views
         web = Path(__file__).resolve().parent.parent / "web" / "src"
         readers = [
             path.relative_to(web).as_posix()
             for path in web.rglob("*")
-            if path.suffix in {".ts", ".tsx"} and path.name != "bgc.ts" and re.search(r"hint_smiles|analog_hit", path.read_text(encoding="utf-8"))
+            if path.suffix in {".ts", ".tsx"}
+            and "tests" not in path.relative_to(web).parts
+            and path.name != "bgc.ts"
+            and re.search(r"hint_smiles|analog_hit", path.read_text(encoding="utf-8"))
         ]
-        assert readers == []
+        assert readers == ["utils/structureRoute.ts"]
