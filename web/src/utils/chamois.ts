@@ -1,7 +1,7 @@
 import type { ChamoisClass, ChamoisPrediction, ChemicalClassification } from '../types/bgc';
 
 /**
- * What a Step 3 record can say about CHAMOIS (T101, decision 15). CHAMOIS is optional and opt-in:
+ * What a Chemical Classification record can say about CHAMOIS (T101, decision 15). CHAMOIS is optional and opt-in:
  * the default run never asks for it, so its `chamois` block is `null`. The five states keep that
  * apart from a failure and from missing data, read only from what the report recorded (`chamois`,
  * `metadata.chamois_requested`, `metadata.chamois_error`); nothing is inferred and no value is
@@ -27,7 +27,7 @@ export type ChamoisState =
 const nonEmptyString = (value: unknown): string | null =>
   typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
 
-/** The CHAMOIS state of one Step 3 record, or `null` when Step 3 has no record for the BGC at all. */
+/** The CHAMOIS state of one Chemical Classification record, or `null` when the Chemical Classification step has no record for the BGC at all. */
 export function chamoisState(cc?: ChemicalClassification | null): ChamoisState | null {
   if (!cc) return null;
   if (cc.chamois) return { kind: 'available', prediction: cc.chamois };
@@ -67,7 +67,7 @@ export const CHAMOIS_LOCAL_STATEMENT =
 
 /** How a run switches CHAMOIS on, per execution path. */
 export const CHAMOIS_HOW_TO_ENABLE =
-  'tick the CHAMOIS box when starting a job, run funsuite classify --chamois, or set chemical_classification.chamois.enabled: true in config/config.yaml';
+  'tick the CHAMOIS box when starting a job, run funsuite chemical-classification --chamois, or set chemical_classification.chamois.enabled: true in config/config.yaml';
 
 /** The reference every CHAMOIS surface cites. */
 export const CHAMOIS_CITATION = 'Larralde & Zeller (2025) bioRxiv, doi:10.1101/2025.03.13.642868';

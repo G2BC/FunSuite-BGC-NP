@@ -22,13 +22,13 @@ export const ChemotaxonomyTree: React.FC<ChemotaxonomyTreeProps> = ({
           No Chemical Classification Available
         </h4>
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-md mx-auto">
-          Step 3 has not run for this BGC, so no NPClassifier or ClassyFire answer is available.
+          The Chemical Classification step has not run for this BGC, so no NPClassifier or ClassyFire answer is available.
         </p>
       </div>
     );
   }
 
-  // ChemOnt identifiers travel with every label in metadata.classyfire (written by Step 3 from
+  // ChemOnt identifiers travel with every label in metadata.classyfire (written by the Chemical Classification step from
   // the ClassyFire answer); they are shown next to the label when present, never invented.
   type ChemOntNode = { name?: string | null; chemont_id?: string | null };
   const classyfireMeta = (classification.metadata as unknown as { classyfire?: Record<string, unknown> } | undefined)
@@ -44,10 +44,10 @@ export const ChemotaxonomyTree: React.FC<ChemotaxonomyTreeProps> = ({
     { label: 'Subclass', val: classification.classyfire_subclass, id: chemontId('subclass') },
   ].filter((lvl) => lvl.val);
 
-  // Step 3 copies the MIBiG hit's KnownClusterBlast `cluster_type` verbatim (T106): a biosynthetic
+  // The Chemical Classification step copies the MIBiG hit's KnownClusterBlast `cluster_type` verbatim (T106): a biosynthetic
   // class (`PKS`, `NRPS:Type I`, `terpene`), not a ChemOnt or NPClassifier class. When it is null,
   // `metadata.mibig_chemical_class_reason` says why (no hit, a FunBGCeX hit that carries no class,
-  // or a Step 1 report Step 3 could not read); reports older than T106 have no reason.
+  // or a BGC Mining report the Chemical Classification step could not read); reports older than T106 have no reason.
   const mibigReason =
     typeof classification.metadata?.mibig_chemical_class_reason === 'string'
       ? classification.metadata.mibig_chemical_class_reason
@@ -64,7 +64,7 @@ export const ChemotaxonomyTree: React.FC<ChemotaxonomyTreeProps> = ({
   const classyfireWithheld = withheldReason(classification, 'classyfire');
   const npclassifierWithheld = withheldReason(classification, 'npclassifier');
   // T141: why the service gave no answer for this BGC (its failure message, a skipped run, no SMILES),
-  // recorded by Step 3 in `metadata.classyfire_error` / `.npclassifier_error`. A report older than T141
+  // recorded by the Chemical Classification step in `metadata.classyfire_error` / `.npclassifier_error`. A report older than T141
   // has none, and the generic sentence below stays.
   const classyfireReason = serviceReason(classification, 'classyfire');
   const npclassifierReason = serviceReason(classification, 'npclassifier');
@@ -95,7 +95,7 @@ export const ChemotaxonomyTree: React.FC<ChemotaxonomyTreeProps> = ({
         )}
       </div>
 
-      {partial && <PartialStructureNotice completeness={partial} consequence={PARTIAL_STRUCTURE_CONSEQUENCE.step3} />}
+      {partial && <PartialStructureNotice completeness={partial} consequence={PARTIAL_STRUCTURE_CONSEQUENCE.chemicalClassification} />}
 
       {/* Row 1: Dual Taxonomies */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">

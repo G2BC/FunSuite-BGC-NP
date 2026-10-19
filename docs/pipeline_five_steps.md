@@ -265,6 +265,18 @@ It must also hold two stages running at once (§5).
 | `GET /api/pipeline/tools` → `{"tools", "steps"}`; `GET /api/pipeline/status` → `current_step`, `step_durations` | `{"tools", "stages"}`; `running_stages`, `stage_durations` |
 | `utils/progressCards.ts`: `currentStep`, `tool.step > ctx.currentStep` → "Waiting for an earlier stage" | a card waits while a stage of its `after` list has not finished |
 
+**Done by T253.** Every row above. `server/job_manager.py` builds `PIPELINE_STAGES` from `pipeline_steps.STEPS` (the badge from
+the new `pipeline_steps.step_badge`, the kebab ids from `stage_of`); `GET /api/pipeline/tools` also sends `pipeline_layout`, and a job sends
+it in `Job.to_dict()` (decision 39: a record without it is refused by the web with one message, `This job predates the five-step layout;
+re-run the pipeline on this sample.`, from `web/src/utils/steps.ts`). The table names no `finished` list: a stage has finished when it has
+a time in `stage_durations` and is not in `running_stages`; `fail_job` and `cancel_job` close the time of the stages that were running and
+leave them in `running_stages` (where the job stopped), and once a job is no longer running `set_stage_running` / `set_stage_done` change
+nothing (its worker may still finish a step). `GET /api/pipeline/logs` sends `running_stages` where it sent `current_step`. BGC Annotate has
+no card and no runner (T265, T266 add them): a stage with no card and nothing in `alsoRuns` is shown as not run by a web job, never as waiting
+or finished. The runner's stage banners and the job texts that named a step by its old number (the card snippets "see the Step 1 log", the
+completion lines "All 4 pipeline steps ...", the merge labels "Step 3 classifications") now say the step heading or title; the other prose of
+the server is T300's.
+
 ### 3.8 Web sources (T253)
 
 | Old | New |
@@ -279,6 +291,20 @@ It must also hold two stages running at once (§5).
 | `Step2Problem`, `STEP2_STAGE_LABELS`, `Step1ToolDef`, `step1RejectionMessage`, `isAllowedStep1…` | the §3.1 rule |
 | `data-testid="step2-routing-panel"`, `"step2-problems-notice"` | `chemical-structure-routing-panel`, `chemical-structure-problems-notice` |
 | Test readers of `docs/step_02_structure_prediction.md` (`frontendGuidelines.test.mjs` L8907, L9312; `tests/test_paras.py` L245; `tests/test_step2_iterative_pks.py` L192) | the new docs path (§3.9); they move in T254 if T254 merges after T253, else with T253 |
+
+**Done by T253.** Every row above, and one catalogue: `web/src/utils/steps.ts` (`STEPS`, `stepBadge`, `stepTitle`, `stepLabel`,
+`STEP_ROUTES`, `readStages`, `predatesFiveSteps`, `stageColumns`) is the only file of `web/src` that spells a step number
+(`frontendGuidelines.test.mjs` fails a `Step <digit>`, `Steps <digit>`, `step<digit>` or a `Step {...}` printed at run time anywhere
+else, comments included: the Discovery funnel's stages printed `Step {st.step}` with the old numbers), and
+`steps.test.mjs` keeps it equal to `pipeline_steps.py` and to the catalogue `job_manager.py` sends. The navigation lists the four steps that
+have a page (BGC Annotate's page is T281's), the BGC page's three step tabs are `stepLabel(...)` ("Step 3: Chemical Structure" ...), and the
+progress page draws the server's five stages in columns by `after`, BGC Annotate and Chemical Structure in one group under "Both start
+after BGC Mining and run side by side.". The sentences of the web that named a step by its old number name it by its title in one pass
+("Step 2 did not predict a structure for this cluster." is "The Chemical Structure step did not predict a structure for this cluster.",
+"No Step 2 record" is "No Chemical Structure record"); the guide's §2.3 quotes them, so its sentences moved with them. The six web texts that
+named a removed command name `funsuite bgc-mining`, `chemical-classification --chamois` and `bioactivity-properties --deeppk`. Not renamed:
+the `docs/step_0N_...` paths in comments and test readers (T254 moves the files), and the BGC page's tab ids (`structure`,
+`classification`, `bioactivity`), which hold no number.
 
 ### 3.9 Docs (T254)
 

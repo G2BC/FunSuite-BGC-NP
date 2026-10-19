@@ -12,6 +12,7 @@ import {
   type RouteGroupId,
 } from '../../utils/structureRoute';
 import { RouteNotRecordedNote } from '../common/StructureRoute';
+import { BGC_MINING, BIOACTIVITY_PROPERTIES, CHEMICAL_STRUCTURE, stepBadge } from '../../utils/steps';
 
 // The colour of a route's count (a hint; the word is always written). Each pair holds 4.5:1 on the chip (slate-50 / dark-950).
 const GROUP_COUNT_TEXT: Readonly<Record<RouteGroupId, string>> = {
@@ -24,7 +25,7 @@ const GROUP_COUNT_TEXT: Readonly<Record<RouteGroupId, string>> = {
   LEGACY_TIER_A: 'text-slate-700 dark:text-slate-300',
   LEGACY_BYPASSED: 'text-slate-700 dark:text-slate-300',
   NOT_RECORDED: 'text-slate-700 dark:text-slate-300',
-  NO_STEP2_RECORD: 'text-slate-700 dark:text-slate-300',
+  NO_CHEMICAL_STRUCTURE_RECORD: 'text-slate-700 dark:text-slate-300',
 };
 
 interface TractabilityFunnelProps {
@@ -39,7 +40,7 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
   onSelectStage,
 }) => {
   const total = bgcs.length;
-  // T231: the clusters by the route Step 2 gave them (counted from their records), or by the old word of a report written before
+  // T231: the clusters by the route the Chemical Structure step gave them (counted from their records), or by the old word of a report written before
   // the routing; the funnel below narrows to the clusters that hold a structure.
   const routes = routeGroups(bgcs);
   const smilesCount = bgcs.filter(
@@ -57,13 +58,14 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
   const qedComputed = bgcs.some((b) => b.bioactivity_properties?.qed != null);
   const scoresComputed = bgcs.some((b) => bioactivityScores(b.bioactivity_properties) !== null);
 
+  // Each funnel stage carries the badge of the pipeline step that produces what it counts (the catalogue's, T253).
   const stages = [
     {
       id: 'all',
-      step: 1,
+      step: BGC_MINING,
       name: 'Consolidated BGCs',
       count: total,
-      desc: 'Step 1 mining consensus',
+      desc: 'BGC Mining consensus',
       color: 'from-blue-500 to-cyan-500',
       textColor: 'text-cyan-700 dark:text-cyan-400',
       bgLight: 'bg-blue-50 dark:bg-blue-950/40',
@@ -71,7 +73,7 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
     },
     {
       id: 'smiles',
-      step: 2,
+      step: CHEMICAL_STRUCTURE,
       name: 'Synthesized Structures',
       count: smilesCount,
       desc: 'RAIChU 2D chemical scaffolds',
@@ -83,7 +85,7 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
     },
     {
       id: 'druglike',
-      step: 4,
+      step: BIOACTIVITY_PROPERTIES,
       name: 'Drug-Like Scaffolds',
       count: drugLikeCount,
       desc: 'QED ≥ 0.50 & Lipinski compliant',
@@ -95,7 +97,7 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
     },
     {
       id: 'bioactive',
-      step: 4,
+      step: BIOACTIVITY_PROPERTIES,
       name: 'High Bioactivity Hits',
       count: bioactiveCount,
       desc: 'Propensity score ≥ 0.60',
@@ -142,7 +144,7 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
               >
                 <div>
                   <div className="text-caption text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wider mb-1">
-                    Step {st.step}
+                    {stepBadge(st.step)}
                   </div>
                   <div className="text-sm font-bold text-slate-900 dark:text-slate-100">{st.name}</div>
                   <div className="text-caption text-slate-600 dark:text-slate-400 mt-0.5 line-clamp-1">
@@ -177,7 +179,7 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
             >
               <div>
                 <div className="flex items-center justify-between text-caption text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wider mb-1">
-                  <span>Step {st.step}</span>
+                  <span>{stepBadge(st.step)}</span>
                   <span className="font-mono">{pctOfTotal}%</span>
                 </div>
                 <div className="text-sm font-bold text-slate-900 dark:text-slate-100">
@@ -212,16 +214,16 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
       <section aria-labelledby="route-strip-heading" className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-800" data-testid="route-strip">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           <h5 id="route-strip-heading" className="text-xs font-bold text-slate-900 dark:text-slate-100">
-            Step 2 &middot; Structure route of each cluster
+            {stepBadge(CHEMICAL_STRUCTURE)} &middot; Structure route of each cluster
           </h5>
           <span className="text-caption font-semibold text-slate-600 dark:text-slate-400">
             {total} {total === 1 ? 'cluster' : 'clusters'}
           </span>
         </div>
 
-        {routes.groups.length === 1 && routes.groups[0].id === 'NO_STEP2_RECORD' ? (
+        {routes.groups.length === 1 && routes.groups[0].id === 'NO_CHEMICAL_STRUCTURE_RECORD' ? (
           <p className="mt-2 text-xs text-slate-700 dark:text-slate-300 leading-relaxed" data-testid="route-strip-empty">
-            No cluster of this dataset has a Step 2 record, so none has a structure route. Run Step 2 to route them.
+            No cluster of this dataset has a Chemical Structure record, so none has a structure route. Run the Chemical Structure step to route them.
           </p>
         ) : (
           <div className="mt-2 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">

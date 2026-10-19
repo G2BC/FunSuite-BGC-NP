@@ -3,15 +3,15 @@ import { isBypassed } from './bypassReason.ts';
 import { noEngineRoute } from './structureRoute.ts';
 
 /**
- * The words of the BGC page's Step 2 tab that state a value of the prediction record (T203). The page
- * words a value only from what Step 2 recorded for that cluster (T125), so each statement here is one of
+ * The words of the BGC page's Chemical Structure tab that state a value of the prediction record (T203). The page
+ * words a value only from what the Chemical Structure step recorded for that cluster (T125), so each statement here is one of
  * three things, and never a constant standing in for a value:
  *
  * - the value as the record holds it (`raichu_details.cyclisation_type`, `metadata.tools_executed`,
  *   `metadata.engine`, `method`, the monomer list);
- * - for a record Step 2 ran no structure engine for (`isBypassed()`, the one definition), the cause: it assembled no
+ * - for a record the Chemical Structure step ran no structure engine for (`isBypassed()`, the one definition), the cause: it assembled no
  *   structure and keeps no RAIChU result or BGC-MAP score, and no A-domain call except those of the NRPS module of a fused
- *   PKS-NRPS core (T237: the table then lists them, with no structure) (`step2_structure_predictor.py`, `predict_bgc`;
+ *   PKS-NRPS core (T237: the table then lists them, with no structure) (`chemical_structure.py`, `predict_bgc`;
  *   guide section 2.3), which is not the same as "none found". Since T233 the structure route decides this, and since T244 the
  *   words say the route (`noEngineWords()`): "the Class only route runs no structure engine", "Not run: Class only", the route's
  *   word from `noEngineRoute()` (`utils/structureRoute.ts`, the one reader of the route) and the producer's own account of the
@@ -27,12 +27,12 @@ import { noEngineRoute } from './structureRoute.ts';
  */
 
 export const NOT_RECORDED = 'Not recorded';
-/** A Bypassed cluster of an older report has no monomers because Step 2 never looked for any, not because it found none. */
+/** A Bypassed cluster of an older report has no monomers because the Chemical Structure step never looked for any, not because it found none. */
 export const BYPASSED_NOT_PREDICTED = 'Not predicted: bypassed';
 /** A Bypassed cluster of an older report was routed past every engine: no value was computed. */
 export const BYPASSED_NOT_RUN = 'Not run: bypassed';
 
-/** One cell of the structure card's grid: a value Step 2 wrote, or a statement about why there is none. */
+/** One cell of the structure card's grid: a value the Chemical Structure step wrote, or a statement about why there is none. */
 export interface CellText {
   text: string;
   /** True when `text` is a value the record holds; false for "Not recorded" and the Bypassed causes. */
@@ -64,10 +64,10 @@ export function structureSubtitle(prediction: TierAStructurePrediction): string 
   const producer = producerOf(prediction.method);
   return producer
     ? `Structure assembled by ${producer}.`
-    : 'Structure as Step 2 recorded it; the report names no producer for it.';
+    : 'Structure as the Chemical Structure step recorded it; the report names no producer for it.';
 }
 
-/** "Monomers": the length of the recorded list; for a cluster no structure engine ran for, Step 2 predicted none because it did not look. */
+/** "Monomers": the length of the recorded list; for a cluster no structure engine ran for, the Chemical Structure step predicted none because it did not look. */
 export function monomersCell(prediction: TierAStructurePrediction): CellText {
   const noEngine = noEngineWords(prediction);
   if (noEngine) return absent(noEngine.notPredicted);
@@ -123,19 +123,19 @@ export function synthesisEngineCell(prediction: TierAStructurePrediction): CellT
 /** The ribbon's empty text for a record a structure engine ran for: an Assembled record whose list is empty, a Partial one (it assembles none). */
 export const RIBBON_EMPTY = 'No collinear assembly monomers predicted for this cluster.';
 /** The domain table's empty text: "recorded", because a Partial record may be a RiPP one whose branch harvests no A or AT domain. */
-export const DOMAINS_EMPTY = 'Step 2 recorded no adenylation (A) or acyltransferase (AT) domains for this cluster.';
+export const DOMAINS_EMPTY = 'The Chemical Structure step recorded no adenylation (A) or acyltransferase (AT) domains for this cluster.';
 /** The structure canvas's empty text for a record a structure engine ran for. */
 export const CANVAS_EMPTY = 'No chemical scaffold was generated for this cluster.';
 
-/** The words of a cluster of an older report (no route) that Step 2 bypassed, as the tab always worded them (T188, T203). */
-export const RIBBON_EMPTY_BYPASSED = 'Step 2 assembled no monomers for this cluster: it was bypassed.';
+/** The words of a cluster of an older report (no route) that the Chemical Structure step bypassed, as the tab always worded them (T188, T203). */
+export const RIBBON_EMPTY_BYPASSED = 'The Chemical Structure step assembled no monomers for this cluster: it was bypassed.';
 export const DOMAINS_EMPTY_BYPASSED =
-  'Step 2 recorded no adenylation (A) or acyltransferase (AT) domain calls for this cluster: it was bypassed, and a bypassed cluster keeps A-domain calls only for the NRPS module of a fused PKS-NRPS.';
+  'The Chemical Structure step recorded no adenylation (A) or acyltransferase (AT) domain calls for this cluster: it was bypassed, and a bypassed cluster keeps A-domain calls only for the NRPS module of a fused PKS-NRPS.';
 export const BGC_MAP_BYPASSED =
-  'BGC-MAP was not run on this cluster: it scores a predicted structure, and Step 2 predicted none for this bypassed cluster.';
+  'BGC-MAP was not run on this cluster: it scores a predicted structure, and the Chemical Structure step predicted none for this bypassed cluster.';
 
 /**
- * What the Step 2 tab says of a record Step 2 ran no structure engine for, wherever it would otherwise state a value (T203), in
+ * What the Chemical Structure tab says of a record the Chemical Structure step ran no structure engine for, wherever it would otherwise state a value (T203), in
  * the route's word (T244). The tab draws these strings and words none of its own; `isBypassed()` decides that the record is one.
  */
 export interface NoEngineWords {
@@ -160,7 +160,7 @@ export interface NoEngineWords {
 /** The words of an older report's bypassed cluster: what the tab said before the routing, unchanged (nothing is inferred). */
 export const BYPASSED_WORDS: Readonly<NoEngineWords> = {
   route: null,
-  subtitle: 'No structure: Step 2 bypassed this cluster.',
+  subtitle: 'No structure: the Chemical Structure step bypassed this cluster.',
   notPredicted: BYPASSED_NOT_PREDICTED,
   notRun: BYPASSED_NOT_RUN,
   canvas: 'No chemical scaffold was generated for this bypassed cluster.',
@@ -173,7 +173,7 @@ export const BYPASSED_WORDS: Readonly<NoEngineWords> = {
 export const runsNoStructureEngine = (word: string): string => `the ${word} route runs no structure engine`;
 
 /**
- * The words for a record Step 2 ran no structure engine for (`isBypassed()`), by its route (T244); null for every other record
+ * The words for a record the Chemical Structure step ran no structure engine for (`isBypassed()`), by its route (T244); null for every other record
  * (Assembled, Partial, no record), whose values the tab states from the record. A record that carries its route says the route's
  * word and that the route runs no structure engine; one of an older report keeps `BYPASSED_WORDS`.
  */
@@ -189,8 +189,8 @@ export function noEngineWords(prediction?: TierAStructurePrediction | null): NoE
     notPredicted: `Not predicted: ${word}`,
     notRun: `Not run: ${word}`,
     canvas: `No chemical scaffold was generated on the ${word} route.`,
-    ribbon: `Step 2 assembled no monomers for this cluster: ${engine}.`,
-    domains: `Step 2 recorded no adenylation (A) or acyltransferase (AT) domain calls for this cluster: ${engine} and keeps ${
+    ribbon: `The Chemical Structure step assembled no monomers for this cluster: ${engine}.`,
+    domains: `The Chemical Structure step recorded no adenylation (A) or acyltransferase (AT) domain calls for this cluster: ${engine} and keeps ${
       route.keepsModuleCalls ? 'A-domain calls only for the NRPS module of a fused PKS-NRPS' : 'no A-domain call'
     }.`,
     bgcMap: `BGC-MAP was not run on this cluster: it scores a predicted structure, and the ${word} route predicts none.`,

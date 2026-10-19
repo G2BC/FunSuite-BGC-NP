@@ -438,8 +438,8 @@ def test_a_genome_with_no_bgc_runs_the_real_steps_3_and_4_and_completes_the_job(
 @pytest.mark.parametrize(
     ("step", "report", "label"),
     [
-        (3, "chemical_classification/chemical_classification.json", "Step 3 classifications"),
-        (4, "bioactivity_properties/bioactivity_properties.json", "Step 4 bioactivity"),
+        (3, "chemical_classification/chemical_classification.json", "Chemical Classification"),
+        (4, "bioactivity_properties/bioactivity_properties.json", "Bioactivity & Properties"),
     ],
 )
 def test_a_step_output_that_cannot_be_merged_fails_the_job_and_never_says_completed(
@@ -457,7 +457,7 @@ def test_a_step_output_that_cannot_be_merged_fails_the_job_and_never_says_comple
 
     assert job.status == "failed"
     assert job.results_path is None
-    assert job.error_message.startswith("Steps 1-4 ran, but their results did not all reach the dataset")
+    assert job.error_message.startswith("The steps of this job ran, but their results did not all reach the dataset")
     assert f"{label} report {sample_dir / report} exists but cannot be merged" in job.error_message
     log = "\n".join(job.logs)
     assert "completed successfully" not in log and "Pipeline successfully completed" not in log
@@ -511,7 +511,7 @@ def test_a_dataset_bgc_mining_wrote_that_cannot_be_read_fails_the_job_before_che
     job = run()
 
     assert job.status == "failed"
-    assert f"Step 1 wrote a consolidated dataset that cannot be read: {results / SAMPLE / CONSOLIDATED}" in job.error_message
+    assert f"BGC Mining wrote a consolidated dataset that cannot be read: {results / SAMPLE / CONSOLIDATED}" in job.error_message
     assert "STEP 2" not in "\n".join(job.logs)
 
 
@@ -533,7 +533,7 @@ def test_a_diagram_that_cannot_be_read_is_a_job_warning_not_a_failure_and_not_a_
     assert f"WARNING: {job.warnings[0]}" in log
     assert "Pipeline completed with 1 warning(s)!" in log
     assert "completed successfully" not in log
-    assert "All 4 pipeline steps ran and their results are in the dataset, with 1 warning(s)" in log
+    assert "Every step of this job ran and its results are in the dataset, with 1 warning(s)" in log
     bgc = json.loads((sample_dir / CONSOLIDATED).read_text())["bgcs"][0]
     assert bgc["structure_prediction"]["predicted_structure_smiles"] == "CC(C)C(N)C(=O)O"  # the structure is there
     assert "raichu_svg" not in bgc["structure_prediction"]
@@ -623,7 +623,7 @@ def test_a_clean_job_has_no_warning_and_says_so(worker, monkeypatch):
     job, *_ = _run_steps_3_and_4(worker, monkeypatch, SimpleNamespace(predictions=[], metadata={}))
     assert job.status == "completed" and job.warnings == []
     assert job.to_dict()["warnings"] == []
-    assert "All 4 pipeline steps completed successfully!" in "\n".join(job.logs)
+    assert "Every step of this job completed successfully!" in "\n".join(job.logs)
 
 
 def _deeppk_card(job) -> tuple[str, str, str]:
@@ -1020,7 +1020,7 @@ def test_chemical_structure_runs_funsuite_chemical_structure_with_the_raichu_env
     }
     # The five cards ran as ONE process: none carries a duration of its own (T122); the stage has it.
     assert {job.tools[t].duration for t in pipeline_runner.CHEMICAL_STRUCTURE_TOOL_CARDS} == {""}
-    assert {1, 2} <= set(job.step_durations), "Step 1 and Step 2 finished, so each has its own time"
+    assert {"bgc-mining", "chemical-structure"} <= set(job.stage_durations), "BGC Mining and Chemical Structure finished, so each has its own time"
 
 
 def test_a_failing_chemical_structure_fails_the_job_with_its_output(chemical_structure_job, tmp_path, monkeypatch):
@@ -1263,13 +1263,13 @@ def test_chemical_classification_and_bioactivity_properties_cards_say_a_fragment
 
 
 def test_chemical_structure_cards_are_the_job_manager_chemical_structure_stages():
-    """The runner fills exactly the Step 2 cards a job has, and the matcher's card carries its own
+    """The runner fills exactly the Chemical Structure cards a job has, and the matcher's card carries its own
     tool id, never the name of the upstream MASPR wrapper (T68)."""
     from funsuite_bgc_np.server.job_manager import ALL_PIPELINE_TOOLS
 
-    chemical_structure = {t["id"]: t["name"] for t in ALL_PIPELINE_TOOLS if t["step"] == 2}
+    chemical_structure = {t["id"]: t["name"] for t in ALL_PIPELINE_TOOLS if t["stage"] == "chemical-structure"}
     assert pipeline_runner.CHEMICAL_STRUCTURE_TOOL_CARDS == ("tractability", "stachelhaus_nn", "ripp", "raichu", "bgcmap")
-    # The opt-in PARAS card (T243) is the one Step 2 card the runner fills only when the job asked for PARAS.
+    # The opt-in PARAS card (T243) is the one Chemical Structure card the runner fills only when the job asked for PARAS.
     assert pipeline_runner.CHEMICAL_STRUCTURE_PARAS_CARD == "paras"
     assert {*pipeline_runner.CHEMICAL_STRUCTURE_TOOL_CARDS, pipeline_runner.CHEMICAL_STRUCTURE_PARAS_CARD} == set(chemical_structure)
     assert chemical_structure["stachelhaus_nn"].startswith("Stachelhaus-NN")
@@ -1369,7 +1369,7 @@ def test_a_mining_card_keeps_the_time_its_own_tool_run_gave_it(worker, monkeypat
     assert job.tools["antismash"].status == "completed"
     assert job.tools["antismash"].duration == "1m 40s"
     # The stage has its own time too, from the same clock.
-    assert "1" in {str(step) for step in job.step_durations}
+    assert "bgc-mining" in job.stage_durations
 
 
 def test_a_mining_card_shows_its_output_on_its_own_line_not_inside_the_summary(tmp_path):
@@ -1685,7 +1685,7 @@ def test_the_names_a_consolidation_reports_reach_the_cards_of_those_tools():
     assert reporter._map_tool_id(etl.STAGE_MIBIG) == "mibig_blast"
     stages = {name: value for name, value in vars(etl).items() if name.startswith("STAGE_")}
     assert set(stages) == {"STAGE_MIBIG", "STAGE_BIGSCAPE", "STAGE_MERGE", "STAGE_COREFINDER"}
-    bgc_mining = {tool["id"]: tool["name"] for tool in ALL_PIPELINE_TOOLS if tool["step"] == 1}
+    bgc_mining = {tool["id"]: tool["name"] for tool in ALL_PIPELINE_TOOLS if tool["stage"] == "bgc-mining"}
     assert {reporter._map_tool_id(name) for name in stages.values()} <= set(bgc_mining)
     # The card of the search is named as its stage, so the log line and the card say the same thing.
     assert bgc_mining["mibig_blast"] == etl.STAGE_MIBIG

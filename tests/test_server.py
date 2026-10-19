@@ -21,6 +21,7 @@ from pathlib import Path
 import pytest
 
 from funsuite_bgc_np.defaults import available_cpus
+from funsuite_bgc_np.pipeline_steps import STEPS, pipeline_step
 from funsuite_bgc_np.server import (
     FunSuiteServerHandler,
     JobManager,
@@ -87,30 +88,31 @@ class TestJobManager:
             output_dir=str(tmp_path / "results"),
         )
         assert job.status == "pending"
-        assert job.current_step == 1
+        # The job record names its stages by step id and says its layout (T253, decision 39); no stage runs yet.
+        assert job.pipeline_layout == 5 and job.running_stages == []
         assert len(job.tools) == 24
         assert "toucan" not in job.tools  # the Pfam-window classifier was removed
-        # The MIBiG DIAMOND search has a Step 1 card of its own (T168), before BiG-SCAPE's.
-        assert job.tools["mibig_blast"].step == 1 and job.tools["mibig_blast"].status == "pending"
+        # The MIBiG DIAMOND search has a BGC Mining card of its own (T168), before BiG-SCAPE's.
+        assert job.tools["mibig_blast"].stage == "bgc-mining" and job.tools["mibig_blast"].status == "pending"
         assert job.tools["mibig_blast"].name == "MIBiG DIAMOND search (KnownClusterBlast scoring)"
         assert "icsbgc" in job.tools
         assert "bgcmac" in job.tools
         # NPClassifier (T38, a local run since T191) and ClassyFire (T39, a REST service) get a card each.
         assert "npclassifier" in job.tools
-        assert job.tools["npclassifier"].step == 3
+        assert job.tools["npclassifier"].stage == "chemical-classification"
         assert "classyfire" in job.tools
-        assert job.tools["classyfire"].step == 3
-        # Step 4 runs PIKAChU and ADMET-AI (T40). Deep-PK (T95) has a card in every job, but it runs
+        assert job.tools["classyfire"].stage == "chemical-classification"
+        # Bioactivity & Properties runs PIKAChU and ADMET-AI (T40). Deep-PK (T95) has a card in every job, but it runs
         # only when the launcher's box is ticked: the runner turns the card `bypassed` ("not
         # requested") otherwise, so a card never claims it ran when nothing was sent.
         assert "pikachu" in job.tools
         assert "admet_ai" in job.tools
-        assert job.tools["admet_ai"].step == 4
-        assert "deeppk" in job.tools and job.tools["deeppk"].step == 4
+        assert job.tools["admet_ai"].stage == "bioactivity-properties"
+        assert "deeppk" in job.tools and job.tools["deeppk"].stage == "bioactivity-properties"
         assert job.tools["deeppk"].status == "pending"
         assert job.tools["deeppk"].name.startswith("Deep-PK")
-        # CHAMOIS (T101) has a Step 3 card in every job too; it runs only when the box is ticked.
-        assert "chamois" in job.tools and job.tools["chamois"].step == 3
+        # CHAMOIS (T101) has a Chemical Classification card in every job too; it runs only when the box is ticked.
+        assert "chamois" in job.tools and job.tools["chamois"].stage == "chemical-classification"
         assert job.tools["chamois"].status == "pending"
         assert job.tools["chamois"].name.startswith("CHAMOIS")
 
@@ -119,10 +121,19 @@ class TestJobManager:
         assert job.status == "running"
         assert len(job.logs) >= 1
 
-        # Advance step & update tools
-        jm.set_current_step("test-job-01", 2, 45)
-        assert job.current_step == 2
+        # Start and end stages & update tools: two stages may run at once (BGC Annotate and Chemical Structure, §5)
+        jm.set_stage_running("test-job-01", "bgc-mining", 10)
+        jm.set_stage_done("test-job-01", "bgc-mining", 35)
+        jm.set_stage_running("test-job-01", "chemical-structure", 45)
+        jm.set_stage_running("test-job-01", "bgc-annotate")
+        assert job.running_stages == ["chemical-structure", "bgc-annotate"]
         assert job.progress_percent == 45
+        assert set(job.stage_durations) == {"bgc-mining"}
+        with pytest.raises(ValueError, match="unknown pipeline stage"):
+            jm.set_stage_running("test-job-01", "step2")
+        jm.set_stage_done("test-job-01", "bgc-annotate")
+        jm.set_stage_done("test-job-01", "chemical-structure", 65)
+        assert job.running_stages == [] and job.progress_percent == 65
 
         jm.update_tool_status(
             "test-job-01",
@@ -161,14 +172,15 @@ class TestJobManager:
         assert job.cancel_requested is True
 
     def test_stage_cards_have_no_duration_of_their_own_and_the_stage_has_its_time(self, tmp_path):
-        """T122: Step 2 runs as one process and Steps 3 and 4 as one call each, so their cards start
-        and end together: none carries a duration (five equal numbers would read as five runs); the
-        stage's own time is in `step_durations`. A Step 1 mining tool is timed by its own run, and a
-        later update of the same card does not re-time it."""
+        """T122: Chemical Structure runs as one process and the two steps after it as one call each, so their cards
+        start and end together: none carries a duration (five equal numbers would read as five runs); the stage's own
+        time is in `stage_durations` (T253: by stage id). A BGC Mining tool is timed by its own run, and a later update of
+        the same card does not re-time it."""
         jm = JobManager()
         job = jm.create_job("job-t", "S", str(tmp_path), str(tmp_path))
         jm.start_job("job-t")
-        job.step_started[1] -= 90  # Step 1 has been running for 90 s
+        jm.set_stage_running("job-t", "bgc-mining", 10)
+        job.stage_started["bgc-mining"] -= 90  # BGC Mining has been running for 90 s
         jm.update_tool_status("job-t", "antismash", "running")
         job.tools["antismash"].start_time -= 65
         jm.update_tool_status("job-t", "antismash", "completed")
@@ -178,30 +190,35 @@ class TestJobManager:
         assert job.tools["antismash"].duration == "1m 05s", "a later update never re-times a card"
         assert job.tools["antismash"].log_snippet == "final marking"
 
-        jm.set_current_step("job-t", 2, 40)
-        assert job.step_durations == {1: "1m 30s"}
+        jm.set_stage_done("job-t", "bgc-mining", 35)
+        jm.set_stage_running("job-t", "chemical-structure", 40)
+        assert job.stage_durations == {"bgc-mining": "1m 30s"}
         for tool in ("tractability", "raichu"):
             jm.update_tool_status("job-t", tool, "running")
             job.tools[tool].start_time -= 200
             jm.update_tool_status("job-t", tool, "completed")
         assert job.tools["tractability"].duration == job.tools["raichu"].duration == ""
-        job.step_started[2] -= 125
-        jm.set_current_step("job-t", 3, 70)
-        assert job.step_durations == {1: "1m 30s", 2: "2m 05s"}
+        job.stage_started["chemical-structure"] -= 125
+        jm.set_stage_done("job-t", "chemical-structure", 65)
+        jm.set_stage_running("job-t", "chemical-classification", 70)
+        assert job.stage_durations == {"bgc-mining": "1m 30s", "chemical-structure": "2m 05s"}
         sent = job.to_dict()
-        assert sent["step_durations"] == {"1": "1m 30s", "2": "2m 05s"}
+        assert sent["stage_durations"] == {"bgc-mining": "1m 30s", "chemical-structure": "2m 05s"}
+        assert sent["running_stages"] == ["chemical-classification"] and sent["pipeline_layout"] == 5
         assert {t["id"]: t["duration"] for t in sent["tools"] if t["id"] in ("antismash", "raichu")} == {
             "antismash": "1m 05s",
             "raichu": "",
         }
-        # A stage that is still running has no time yet; a failure closes it.
-        assert "3" not in sent["step_durations"]
+        # A stage that is still running has no time yet; a failure closes it and keeps it where the job stopped.
+        assert "chemical-classification" not in sent["stage_durations"]
         jm.fail_job("job-t", "boom")
-        assert set(job.step_durations) == {1, 2, 3}
-        # A closed stage keeps its time when the job is cancelled afterwards (the worker may go on).
-        before = dict(job.step_durations)
-        jm.set_current_step("job-t", 4, 88)
-        assert job.step_durations[3] == before[3]
+        assert set(job.stage_durations) == {"bgc-mining", "chemical-structure", "chemical-classification"}
+        assert job.running_stages == ["chemical-classification"]
+        # A job that stopped keeps its stages and their times when its worker goes on (it may finish a step).
+        before = dict(job.stage_durations)
+        jm.set_stage_done("job-t", "chemical-classification", 85)
+        jm.set_stage_running("job-t", "bioactivity-properties", 88)
+        assert job.stage_durations == before and job.running_stages == ["chemical-classification"]
 
     def test_cards_carry_the_opt_in_flag_only_for_chamois_deeppk_and_paras(self, tmp_path):
         job = JobManager().create_job("job-o", "S", str(tmp_path), str(tmp_path))
@@ -640,6 +657,7 @@ class TestServerEndpoints:
             data = json.loads(resp.read().decode("utf-8"))
             assert data["status"] == "running"
             assert data["job"]["id"] == "job-live"
+            assert data["job"]["pipeline_layout"] == 5
 
         with urllib.request.urlopen(f"{base_url}/api/pipeline/logs?job_id=job-live&offset=0") as resp:
             assert resp.status == 200
@@ -656,20 +674,28 @@ class TestServerEndpoints:
         job = jm.create_job("job-cat", "S", "/in", "/out")
         sent = job.to_dict()["tools"]
         # The same cards, in the same order, with the same names and stages.
-        assert [(t["id"], t["name"], t["step"], t["stageName"]) for t in data["tools"]] == [
-            (t["id"], t["name"], t["step"], t["stageName"]) for t in sent
-        ]
+        assert [(t["id"], t["name"], t["stage"]) for t in data["tools"]] == [(t["id"], t["name"], t["stage"]) for t in sent]
         ids = {t["id"] for t in data["tools"]}
         assert {"npclassifier", "classyfire", "chamois", "deeppk", "stachelhaus_nn"} <= ids
         assert next(t for t in data["tools"] if t["id"] == "ripp")["name"] == "Fungal RiPP Hunter (FunSuite heuristic)"
         assert {t["id"] for t in data["tools"] if t.get("optIn")} == {"chamois", "deeppk", "paras"}
-        # Four stages, each with the extra things it runs that have no card of their own.
-        assert [s["step"] for s in data["steps"]] == [1, 2, 3, 4]
-        assert {t["step"] for t in data["tools"]} == {s["step"] for s in data["steps"]}
-        assert data["steps"][2]["alsoRuns"] == ["MIBiG-hit class", "FunSuite rule class"]
-        # Step 1 runs nothing without a card: the MIBiG DIAMOND search it used to list has one (T168),
+        # Five stages, one per pipeline step, from the one step map (T253, `pipeline_steps.STEPS`): the kebab id, the
+        # number as the order and the badge, the title, what each waits for, and what it runs without a card.
+        assert data["pipeline_layout"] == 5 and "steps" not in data
+        assert [(s["id"], s["order"], s["badge"], s["title"], s["after"]) for s in data["stages"]] == [
+            (step.kebab, step.number, f"Step {step.number}", step.title, [pipeline_step(a).kebab for a in step.after])
+            for step in STEPS
+        ]
+        # BGC Annotate and Chemical Structure wait for BGC Mining only: they run side by side (§5).
+        after = {s["id"]: s["after"] for s in data["stages"]}
+        assert after["bgc-annotate"] == after["chemical-structure"] == ["bgc-mining"]
+        # Every card belongs to a stage; BGC Annotate has none yet (no web runner until T266), so a job does not run it.
+        assert {t["stage"] for t in data["tools"]} == {s["id"] for s in data["stages"]} - {"bgc-annotate"}
+        also = {s["id"]: s["alsoRuns"] for s in data["stages"]}
+        assert also["chemical-classification"] == ["MIBiG-hit class", "FunSuite rule class"]
+        # BGC Mining runs nothing without a card: the MIBiG DIAMOND search it used to list has one (T168),
         # so the page lists it once, from the cards, and a new card needs no web list.
-        assert data["steps"][0]["alsoRuns"] == []
+        assert also["bgc-mining"] == [] and also["bgc-annotate"] == []
         assert "mibig_blast" in ids
 
     def test_pipeline_tools_endpoint_answers_get_only(self, server):
@@ -2161,11 +2187,11 @@ class TestEnrichmentIsNeverSilent:
     @pytest.mark.parametrize(
         ("report", "content", "label", "reason"),
         [
-            ("chemical_classification/chemical_classification.json", b'{"classifications": [{"bgc_id": ', "Step 3 classifications", "Expecting"),
-            ("chemical_classification/chemical_classification.json", b"\xff\xfe\x00 not utf-8", "Step 3 classifications", "codec"),
-            ("chemical_structure/chemical_structure.json", b'{"predictions": "BGC_1"}', "Step 2 predictions", "not a list"),
-            ("bioactivity_properties/bioactivity_properties.json", b'{"predictions": [7]}', "Step 4 bioactivity", "entry 0 of 'predictions' is a int"),
-            ("bioactivity_properties/bioactivity_properties.json", b"", "Step 4 bioactivity", "Expecting"),
+            ("chemical_classification/chemical_classification.json", b'{"classifications": [{"bgc_id": ', "Chemical Classification", "Expecting"),
+            ("chemical_classification/chemical_classification.json", b"\xff\xfe\x00 not utf-8", "Chemical Classification", "codec"),
+            ("chemical_structure/chemical_structure.json", b'{"predictions": "BGC_1"}', "Chemical Structure", "not a list"),
+            ("bioactivity_properties/bioactivity_properties.json", b'{"predictions": [7]}', "Bioactivity & Properties", "entry 0 of 'predictions' is a int"),
+            ("bioactivity_properties/bioactivity_properties.json", b"", "Bioactivity & Properties", "Expecting"),
         ],
     )
     def test_a_report_that_exists_and_cannot_be_merged_is_a_failure_and_nothing_is_written(
@@ -2189,7 +2215,7 @@ class TestEnrichmentIsNeverSilent:
         (sample_dir / "chemical_structure/chemical_structure.json").write_text("{", encoding="utf-8")
         (sample_dir / "bioactivity_properties/bioactivity_properties.json").write_text("[1]", encoding="utf-8")
         enrichment = enrich_consolidated_json(consolidated)
-        assert [f.split(" report ")[0] for f in enrichment.failures] == ["Step 2 predictions", "Step 4 bioactivity"]
+        assert [f.split(" report ")[0] for f in enrichment.failures] == ["Chemical Structure", "Bioactivity & Properties"]
 
     def test_a_report_that_does_not_exist_is_a_step_that_has_not_run_not_a_failure(self, tmp_path):
         sample_dir, consolidated = _sample_tree(tmp_path)
@@ -2343,7 +2369,7 @@ class TestUnreadableSamples:
         before = consolidated.read_bytes()
         status, data, _ = _send(f"{base_url}/api/results?sample=half")
         assert status == 500
-        assert "Step 3 classifications report" in data["error"] and "chemical_classification.json" in data["error"]
+        assert "Chemical Classification report" in data["error"] and "chemical_classification.json" in data["error"]
         assert consolidated.read_bytes() == before
 
         (sample_dir / "chemical_classification/chemical_classification.json").unlink()  # the step has not run: served
@@ -3056,7 +3082,7 @@ class TestOpeningASampleWritesNothing:
         _age(consolidated)
         before = _snapshot(sample_dir)
         status, data, _ = _send(f"{base_url}/api/results?sample=half")
-        assert status == 500 and "Step 3 classifications report" in data["error"]
+        assert status == 500 and "Chemical Classification report" in data["error"]
         assert _snapshot(sample_dir) == before
 
     def test_a_payload_embedded_by_an_older_web_run_is_kept_when_no_report_is_found(self, server):
@@ -3085,7 +3111,7 @@ class TestOpeningASampleWritesNothing:
 
         enrichment = load_merged_dataset(consolidated)
 
-        assert [f.split(" report ")[0] for f in enrichment.failures] == ["Step 3 classifications"]  # exists, cannot be merged
+        assert [f.split(" report ")[0] for f in enrichment.failures] == ["Chemical Classification"]  # exists, cannot be merged
         assert len(enrichment.warnings) == 1 and "product diagram" in enrichment.warnings[0]  # unreadable diagram
         assert enrichment.save_error is None
         bgc = enrichment.data["bgcs"][0]

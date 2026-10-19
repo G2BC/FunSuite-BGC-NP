@@ -1,6 +1,6 @@
-// T245: antiSMASH's core structure of each hint is drawn by PIKAChU in Step 2 and shown in the hint block at its own size, its smallest
+// T245: antiSMASH's core structure of each hint is drawn by PIKAChU in the Chemical Structure step and shown in the hint block at its own size, its smallest
 // text at the 12.33 px floor of AGENTS.md (`drawingBox` of `utils/structureSvg.ts`). These are its oracles, checked on the drawings
-// Step 2 wrote for the demo (PIKAChU 1.1.6 `svg_from_smiles`: atom labels 8 units, subscripts 6, a `viewBox` wider than `width`),
+// The Chemical Structure step wrote for the demo (PIKAChU 1.1.6 `svg_from_smiles`: atom labels 8 units, subscripts 6, a `viewBox` wider than `width`),
 // and mutants of the module.
 // T246: every structure drawing is shown as an <img> whose `src` is `structureImageSrc(markup)` (an SVG image runs no script), RAIChU's
 // in the box the injected <svg> had (`naturalSize`). Their oracles and mutants are here too; the wiring is pinned by frontendGuidelines.

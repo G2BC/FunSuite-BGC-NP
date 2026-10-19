@@ -20,7 +20,7 @@ import {
 import { drawingBox, structureImageSrc } from '../../utils/structureSvg';
 
 /**
- * PIKAChU's drawing of one hint (T245), as Step 2 made it and the server embedded it: the block's title right above it, the drawing
+ * PIKAChU's drawing of one hint (T245), as the Chemical Structure step made it and the server embedded it: the block's title right above it, the drawing
  * at its own size with its smallest text at the 12.33 px floor (`drawingBox`) in a labelled scroll region (T154: a figure wider than a
  * phone's card scrolls, it is never shrunk), an image named as antiSMASH's hint, not a prediction, inverted in the dark theme as the
  * structure canvas inverts RAIChU's drawing. It is an `<img>` (T246), never markup injected into the page: nothing in the file can run
@@ -61,7 +61,7 @@ const HintDrawing: React.FC<{ group: HintGroupView; drawing: Extract<HintDrawing
  * module once, in the gene order antiSMASH found, so it assumes a collinear assembly line; FunSuite did not predict it, no scorer
  * or service was run on it, and it is NEVER drawn on the structure canvas or in place of the prediction (the canvas is `RAIChU`'s,
  * for an Assembled cluster only). The SMILES is shown as text, as the report holds it, and a wildcard atom (`[*]`, a module no
- * predictor called) is flagged as the fragment it is (T113). Since T245 Step 2 draws each hint with PIKAChU and the report records
+ * predictor called) is flagged as the fragment it is (T113). Since T245 the Chemical Structure step draws each hint with PIKAChU and the report records
  * the drawing, which this block alone shows (`HintDrawing`), under the same title; a report written before it holds none, and the
  * block then reads exactly as it did (text only). Nothing is shown for a record without a route (an older report).
  */

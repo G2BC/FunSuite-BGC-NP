@@ -131,7 +131,7 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                       {bgc.structure_prediction ? (
                         <StructureRouteBadge prediction={bgc.structure_prediction} variant="chip" />
                       ) : (
-                        <span className="text-slate-600 dark:text-slate-400 italic text-caption">No Step 2 record</span>
+                        <span className="text-slate-600 dark:text-slate-400 italic text-caption">No Chemical Structure record</span>
                       )}
                     </td>
 

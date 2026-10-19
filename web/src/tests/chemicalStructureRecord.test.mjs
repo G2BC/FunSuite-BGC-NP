@@ -1,6 +1,6 @@
-// T203: what the Step 2 tab of the BGC page says about each value of a prediction record (utils/step2Record), checked as a pure rule
+// T203: what the Chemical Structure tab of the BGC page says about each value of a prediction record (utils/chemicalStructureRecord), checked as a pure rule
 // without a browser. The oracle is a table of records written down by hand, record by record ("what does the record hold, and so what may
-// the cell say"), not a second copy of the functions; it is run over every shape of record Step 2 writes (a Bypassed one, a collinear
+// the cell say"), not a second copy of the functions; it is run over every shape of record the Chemical Structure step writes (a Bypassed one, a collinear
 // Tier A one, the partial records of the structure route (T233: an NRPS-like one, a RiPP one with only candidates), a RiPP one of an
 // older report with a structure) and the shapes an older or hand-written report has, and then, to prove the oracle
 // can fail, over mutated copies of the module (each mutant must disagree with the table somewhere).
@@ -15,12 +15,12 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { isBypassed } from '../utils/bypassReason.ts';
-import * as record from '../utils/step2Record.ts';
+import * as record from '../utils/chemicalStructureRecord.ts';
 
 const REASON = 'Class does not follow collinear assembly-line logic';
 const base = { bgc_id: 'B', a_domains: [], predicted_monomer_sequence: [] };
 
-// The records Step 2 writes (`step2_structure_predictor.py`, `predict_bgc`), as they sit in a report.
+// The records the Chemical Structure step writes (`chemical_structure.py`, `predict_bgc`), as they sit in a report.
 const BYPASSED = { ...base, consensus_class: 'Terpene', tractability_tier: 'Bypassed', status: 'Bypassed - Non-tractable assembly line', metadata: { reason: REASON } };
 const NRPS = {
   ...base,
@@ -93,7 +93,7 @@ const OLD_REPORT = { ...base, consensus_class: 'NRPS', tractability_tier: 'Tier 
 // The words the Bypassed cells of an older report say, written here once more on purpose: changing a word of the page is a decision.
 const NOT_PREDICTED = 'Not predicted: bypassed';
 const NOT_RUN = 'Not run: bypassed';
-// T244: the records of the four routes that run no structure engine, as Step 2 writes them (the alias Bypassed, the route, its reason).
+// T244: the records of the four routes that run no structure engine, as the Chemical Structure step writes them (the alias Bypassed, the route, its reason).
 const routedNoEngine = (structure_route, extra = {}) => ({ ...BYPASSED_ROUTED, structure_route, ...extra });
 // Rickiella_edulis BGC_007: a fused PKS-NRPS (Homology analog) keeps the A-domain call of its NRPS module and names the predictors (T237).
 const FUSED_MODULE = routedNoEngine('B_HOMOLOGY', {
@@ -107,7 +107,7 @@ const merged = (over) => ({ ...NRPS, ...over });
 
 // record, subtitle, monomers, cyclization, engine: what each may say. A cell that holds a value is `recorded`; the others say why not.
 const TABLE = [
-  ['a Bypassed record', BYPASSED, 'No structure: Step 2 bypassed this cluster.', cell(NOT_PREDICTED, false), cell(NOT_RUN, false), cell(NOT_RUN, false)],
+  ['a Bypassed record', BYPASSED, 'No structure: the Chemical Structure step bypassed this cluster.', cell(NOT_PREDICTED, false), cell(NOT_RUN, false), cell(NOT_RUN, false)],
   // T233: a routed Bypassed record holds the evidence harvest, an analog hit and a hint, so the words never say "no engine ran";
   // T244: they say the route's word and that the route runs no structure engine
   ['a Class only record of the structure route', BYPASSED_ROUTED, ...routedCells('Class only')],
@@ -120,7 +120,7 @@ const TABLE = [
   ['a Class only record whose alias reads Tier A', routedNoEngine('B_CLASS', { tractability_tier: 'Tier A' }), ...routedCells('Class only')],
   ['a Partial record whose alias reads Bypassed', { ...NRPS_LIKE, tractability_tier: 'Bypassed' }, 'No structure was recorded for this cluster.', cell('0 units', true), cell('Not recorded', false), cell('Stachelhaus-NN', true, 'engine: ensemble')],
   // a route value that is not one of the six is no route: the record keeps the words of its alias, as an older report does
-  ['a record with an unknown route value', routedNoEngine('A_FOO'), 'No structure: Step 2 bypassed this cluster.', cell(NOT_PREDICTED, false), cell(NOT_RUN, false), cell(NOT_RUN, false)],
+  ['a record with an unknown route value', routedNoEngine('A_FOO'), 'No structure: the Chemical Structure step bypassed this cluster.', cell(NOT_PREDICTED, false), cell(NOT_RUN, false), cell(NOT_RUN, false)],
   // an A_PARTIAL record is Tier A by the alias: no structure, no monomers, and no RAIChU: it claims neither an engine nor an assembly
   ['an NRPS-like record of the structure route (A_PARTIAL)', NRPS_LIKE, 'No structure was recorded for this cluster.', cell('0 units', true), cell('Not recorded', false), cell('Stachelhaus-NN', true, 'engine: ensemble')],
   ['a RiPP record of the structure route (candidates only)', RIPP_CANDIDATES, 'No structure was recorded for this cluster.', cell('0 units', true), cell('Not recorded', false), cell('ripp_hunter', true)],
@@ -129,8 +129,8 @@ const TABLE = [
   ['a RiPP record whose hunter did not run', RIPP_NOT_RUN, 'No structure was recorded for this cluster.', cell('0 units', true), cell('Not recorded', false), cell('ensemble', true, 'the RiPP hunter did not run')],
   ['a Tier A record of an older report', OLD_REPORT, 'No structure was recorded for this cluster.', cell('0 units', true), cell('Not recorded', false), cell('Not recorded', false)],
   ['a Tier A record with no monomer list', { ...OLD_REPORT, predicted_monomer_sequence: undefined }, 'No structure was recorded for this cluster.', cell('Not recorded', false), cell('Not recorded', false), cell('Not recorded', false)],
-  ['a structure with no producer named', merged({ method: null }), 'Structure as Step 2 recorded it; the report names no producer for it.', cell('1 unit', true), cell('oxidative', true), cell('Stachelhaus-NN + RAIChU', true, 'engine: ensemble')],
-  ['a structure whose method is not_computed', merged({ method: 'not_computed' }), 'Structure as Step 2 recorded it; the report names no producer for it.', cell('1 unit', true), cell('oxidative', true), cell('Stachelhaus-NN + RAIChU', true, 'engine: ensemble')],
+  ['a structure with no producer named', merged({ method: null }), 'Structure as the Chemical Structure step recorded it; the report names no producer for it.', cell('1 unit', true), cell('oxidative', true), cell('Stachelhaus-NN + RAIChU', true, 'engine: ensemble')],
+  ['a structure whose method is not_computed', merged({ method: 'not_computed' }), 'Structure as the Chemical Structure step recorded it; the report names no producer for it.', cell('1 unit', true), cell('oxidative', true), cell('Stachelhaus-NN + RAIChU', true, 'engine: ensemble')],
   ['a structure of another upstream tool', merged({ method: 'upstream:other@2.1' }), 'Structure assembled by other 2.1.', cell('1 unit', true), cell('oxidative', true), cell('Stachelhaus-NN + RAIChU', true, 'engine: ensemble')],
   ['a structure of a FunSuite heuristic', merged({ method: 'funsuite-heuristic:x' }), 'Structure assembled by funsuite-heuristic:x.', cell('1 unit', true), cell('oxidative', true), cell('Stachelhaus-NN + RAIChU', true, 'engine: ensemble')],
   ['a blank SMILES', merged({ predicted_structure_smiles: '   ' }), 'No structure was recorded for this cluster.', cell('1 unit', true), cell('oxidative', true), cell('Stachelhaus-NN + RAIChU', true, 'engine: ensemble')],
@@ -149,19 +149,19 @@ const TABLE = [
   ['a RiPP record that says is_cyclic', { ...RIPP, raichu_details: { source_mode: 'fungal_ripp_hunter', is_cyclic: true } }, 'Structure assembled by RAIChU 1.0.2.', cell('3 units', true), cell('Not recorded', false), cell('ripp_hunter_raichu', true)],
   ['is_cyclic of another branch', merged({ raichu_details: { source_mode: 'antismash_region', is_cyclic: false } }), 'Structure assembled by RAIChU 1.0.2.', cell('1 unit', true), cell('Not recorded', false), cell('Stachelhaus-NN + RAIChU', true, 'engine: ensemble')],
   // A Bypassed record says the cause whatever else it carries: nothing ran, so nothing it holds is a result.
-  ['a Bypassed record that carries an engine and a type', { ...BYPASSED, metadata: { reason: REASON, engine: 'ensemble', tools_executed: ['RAIChU'] }, raichu_details: { cyclisation_type: 'oxidative' }, predicted_monomer_sequence: ['Pro'] }, 'No structure: Step 2 bypassed this cluster.', cell(NOT_PREDICTED, false), cell(NOT_RUN, false), cell(NOT_RUN, false)],
-  ['a Bypassed record without metadata', { ...BYPASSED, metadata: undefined }, 'No structure: Step 2 bypassed this cluster.', cell(NOT_PREDICTED, false), cell(NOT_RUN, false), cell(NOT_RUN, false)],
+  ['a Bypassed record that carries an engine and a type', { ...BYPASSED, metadata: { reason: REASON, engine: 'ensemble', tools_executed: ['RAIChU'] }, raichu_details: { cyclisation_type: 'oxidative' }, predicted_monomer_sequence: ['Pro'] }, 'No structure: the Chemical Structure step bypassed this cluster.', cell(NOT_PREDICTED, false), cell(NOT_RUN, false), cell(NOT_RUN, false)],
+  ['a Bypassed record without metadata', { ...BYPASSED, metadata: undefined }, 'No structure: the Chemical Structure step bypassed this cluster.', cell(NOT_PREDICTED, false), cell(NOT_RUN, false), cell(NOT_RUN, false)],
 ];
 
 // T244: every sentence of `noEngineWords()`, route by route, written down by hand (none is built from a template here).
-const DOMAINS_HEAD = 'Step 2 recorded no adenylation (A) or acyltransferase (AT) domain calls for this cluster: ';
+const DOMAINS_HEAD = 'The Chemical Structure step recorded no adenylation (A) or acyltransferase (AT) domain calls for this cluster: ';
 const CLASS_ONLY_WORDS = {
   route: 'Class only',
   subtitle: 'No structure: the Class only route runs no structure engine.',
   notPredicted: 'Not predicted: Class only',
   notRun: 'Not run: Class only',
   canvas: 'No chemical scaffold was generated on the Class only route.',
-  ribbon: 'Step 2 assembled no monomers for this cluster: the Class only route runs no structure engine.',
+  ribbon: 'The Chemical Structure step assembled no monomers for this cluster: the Class only route runs no structure engine.',
   domains: `${DOMAINS_HEAD}the Class only route runs no structure engine and keeps no A-domain call.`,
   bgcMap: 'BGC-MAP was not run on this cluster: it scores a predicted structure, and the Class only route predicts none.',
 };
@@ -171,7 +171,7 @@ const HOMOLOGY_WORDS = {
   notPredicted: 'Not predicted: Homology analog',
   notRun: 'Not run: Homology analog',
   canvas: 'No chemical scaffold was generated on the Homology analog route.',
-  ribbon: 'Step 2 assembled no monomers for this cluster: the Homology analog route runs no structure engine.',
+  ribbon: 'The Chemical Structure step assembled no monomers for this cluster: the Homology analog route runs no structure engine.',
   domains: `${DOMAINS_HEAD}the Homology analog route runs no structure engine and keeps A-domain calls only for the NRPS module of a fused PKS-NRPS.`,
   bgcMap: 'BGC-MAP was not run on this cluster: it scores a predicted structure, and the Homology analog route predicts none.',
 };
@@ -181,7 +181,7 @@ const REVIEW_WORDS = {
   notPredicted: 'Not predicted: Needs review',
   notRun: 'Not run: Needs review',
   canvas: 'No chemical scaffold was generated on the Needs review route.',
-  ribbon: 'Step 2 assembled no monomers for this cluster: the Needs review route runs no structure engine.',
+  ribbon: 'The Chemical Structure step assembled no monomers for this cluster: the Needs review route runs no structure engine.',
   domains: `${DOMAINS_HEAD}the Needs review route runs no structure engine and keeps no A-domain call.`,
   bgcMap: 'BGC-MAP was not run on this cluster: it scores a predicted structure, and the Needs review route predicts none.',
 };
@@ -191,20 +191,20 @@ const SKIP_WORDS = {
   notPredicted: 'Not predicted: Skipped',
   notRun: 'Not run: Skipped',
   canvas: 'No chemical scaffold was generated on the Skipped route.',
-  ribbon: 'Step 2 assembled no monomers for this cluster: the Skipped route runs no structure engine.',
+  ribbon: 'The Chemical Structure step assembled no monomers for this cluster: the Skipped route runs no structure engine.',
   domains: `${DOMAINS_HEAD}the Skipped route runs no structure engine and keeps no A-domain call.`,
   bgcMap: 'BGC-MAP was not run on this cluster: it scores a predicted structure, and the Skipped route predicts none.',
 };
 // What the tab said before T244, for a record of an older report: unchanged, word for word.
 const OLD_WORDS = {
   route: null,
-  subtitle: 'No structure: Step 2 bypassed this cluster.',
+  subtitle: 'No structure: the Chemical Structure step bypassed this cluster.',
   notPredicted: 'Not predicted: bypassed',
   notRun: 'Not run: bypassed',
   canvas: 'No chemical scaffold was generated for this bypassed cluster.',
-  ribbon: 'Step 2 assembled no monomers for this cluster: it was bypassed.',
+  ribbon: 'The Chemical Structure step assembled no monomers for this cluster: it was bypassed.',
   domains: `${DOMAINS_HEAD}it was bypassed, and a bypassed cluster keeps A-domain calls only for the NRPS module of a fused PKS-NRPS.`,
-  bgcMap: 'BGC-MAP was not run on this cluster: it scores a predicted structure, and Step 2 predicted none for this bypassed cluster.',
+  bgcMap: 'BGC-MAP was not run on this cluster: it scores a predicted structure, and the Chemical Structure step predicted none for this bypassed cluster.',
 };
 const WORDS_TABLE = [
   ['a Class only record', BYPASSED_ROUTED, CLASS_ONLY_WORDS],
@@ -257,7 +257,7 @@ function disagreements(fns) {
   return found;
 }
 
-describe('The Step 2 tab words each value from the prediction record, never from a constant (T203)', () => {
+describe('The Chemical Structure tab words each value from the prediction record, never from a constant (T203)', () => {
   it('says, record by record, only what the record holds', () => {
     assert.deepStrictEqual(disagreements(record), []);
   });
@@ -309,7 +309,7 @@ describe('The Step 2 tab words each value from the prediction record, never from
     for (const prediction of [null, undefined, OLD_REPORT, RIPP_NOT_RUN, { ...OLD_REPORT, a_domains: [], predicted_monomer_sequence: [] }, { ...BYPASSED, tractability_tier: 'bypassed' }, { ...BYPASSED, tractability_tier: '' }, { ...NRPS, status: 'Bypassed - Non-tractable assembly line' }, { ...NRPS, consensus_class: 'Terpene' }]) {
       assert.strictEqual(isBypassed(prediction), false, JSON.stringify(prediction)?.slice(0, 80));
     }
-    // A Tier A record with empty lists is told apart from a Bypassed one by the words of the Step 2 tab too.
+    // A Tier A record with empty lists is told apart from a Bypassed one by the words of the Chemical Structure tab too.
     assert.notStrictEqual(record.RIBBON_EMPTY, record.RIBBON_EMPTY_BYPASSED);
     assert.notStrictEqual(record.DOMAINS_EMPTY, record.DOMAINS_EMPTY_BYPASSED);
     assert.match(record.RIBBON_EMPTY_BYPASSED, /assembled no monomers/);
@@ -331,7 +331,7 @@ describe('The Step 2 tab words each value from the prediction record, never from
   });
 
   it('is pure: types, the one definition of "bypassed" and the route\'s word are the only imports', () => {
-    const source = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'utils', 'step2Record.ts'), 'utf-8');
+    const source = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'utils', 'chemicalStructureRecord.ts'), 'utf-8');
     const imports = source.split('\n').filter((line) => /^import\b/.test(line));
     assert.deepStrictEqual(imports, [
       "import type { TierAStructurePrediction } from '../types/bgc';",
@@ -343,9 +343,9 @@ describe('The Step 2 tab words each value from the prediction record, never from
   });
 });
 
-describe('The oracle can fail: mutated copies of utils/step2Record.ts disagree with it (T203)', () => {
+describe('The oracle can fail: mutated copies of utils/chemicalStructureRecord.ts disagree with it (T203)', () => {
   const utils = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'utils');
-  const source = fs.readFileSync(path.join(utils, 'step2Record.ts'), 'utf-8');
+  const source = fs.readFileSync(path.join(utils, 'chemicalStructureRecord.ts'), 'utf-8');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'funsuite-step2record-'));
   after(() => fs.rmSync(dir, { recursive: true, force: true }));
   // The module imports ./bypassReason.ts (which imports ./structureRoute.ts) and the type-only types: put the real helpers beside each mutant.
@@ -353,7 +353,7 @@ describe('The oracle can fail: mutated copies of utils/step2Record.ts disagree w
   fs.copyFileSync(path.join(utils, 'structureRoute.ts'), path.join(dir, 'structureRoute.ts'));
   let n = 0;
   const load = async (from, to) => {
-    assert.ok(source.includes(from), `mutation anchor missing: ${from} (utils/step2Record.ts no longer has this shape)`);
+    assert.ok(source.includes(from), `mutation anchor missing: ${from} (utils/chemicalStructureRecord.ts no longer has this shape)`);
     const file = path.join(dir, `mutant-${n++}.ts`);
     fs.writeFileSync(file, source.replace(from, to));
     return import(pathToFileURL(file).href);
@@ -361,7 +361,7 @@ describe('The oracle can fail: mutated copies of utils/step2Record.ts disagree w
 
   const MUTANTS = [
     ['the subtitle claims RAIChU for a Bypassed cluster', "if (noEngine) return noEngine.subtitle;", "if (noEngine) return 'Structure assembled by RAIChU.';"],
-    ['the subtitle is the old constant', "'Structure as Step 2 recorded it; the report names no producer for it.'", "'Stereochemically resolved structure synthesized by RAIChU ensemble'"],
+    ['the subtitle is the old constant', "'Structure as the Chemical Structure step recorded it; the report names no producer for it.'", "'Stereochemically resolved structure synthesized by RAIChU ensemble'"],
     ['the subtitle ignores a missing structure', "if (!nonEmptyString(prediction.predicted_structure_smiles)) return 'No structure was recorded for this cluster.';", ''],
     ['not_computed is a producer', "if (!label || label === 'not_computed') return null;", 'if (!label) return null;'],
     ['the version is dropped', '`${upstream[1].toLowerCase() === \'raichu\' ? \'RAIChU\' : upstream[1]} ${upstream[2]}`', "upstream[1].toLowerCase() === 'raichu' ? 'RAIChU' : upstream[1]"],
@@ -390,7 +390,7 @@ describe('The oracle can fail: mutated copies of utils/step2Record.ts disagree w
     ['the Monomers cell says "Not run"', 'notPredicted: `Not predicted: ${word}`,', 'notPredicted: `Not run: ${word}`,'],
     ['the cells say "bypassed"', 'notRun: `Not run: ${word}`,', 'notRun: BYPASSED_NOT_RUN,'],
     ['the canvas says "bypassed"', 'canvas: `No chemical scaffold was generated on the ${word} route.`,', 'canvas: BYPASSED_WORDS.canvas,'],
-    ['the ribbon gives no reason', 'ribbon: `Step 2 assembled no monomers for this cluster: ${engine}.`,', "ribbon: 'Step 2 assembled no monomers for this cluster.',"],
+    ['the ribbon gives no reason', 'ribbon: `The Chemical Structure step assembled no monomers for this cluster: ${engine}.`,', "ribbon: 'The Chemical Structure step assembled no monomers for this cluster.',"],
     ['every route keeps the fused module\'s calls', "route.keepsModuleCalls ? 'A-domain calls only for the NRPS module of a fused PKS-NRPS' : 'no A-domain call'", "'A-domain calls only for the NRPS module of a fused PKS-NRPS'"],
     ['no route keeps the fused module\'s calls', "route.keepsModuleCalls ? 'A-domain calls only for the NRPS module of a fused PKS-NRPS' : 'no A-domain call'", "'no A-domain call'"],
     ['the BGC-MAP card says "bypassed"', 'bgcMap: `BGC-MAP was not run on this cluster: it scores a predicted structure, and the ${word} route predicts none.`,', 'bgcMap: BGC_MAP_BYPASSED,'],

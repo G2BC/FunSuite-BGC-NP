@@ -1,6 +1,6 @@
 import { BioactivityProperties } from '../types/bgc';
 
-/** The five Step 4 bioactivity propensity scores, in radar order. */
+/** The five Bioactivity & Properties propensity scores, in radar order. */
 export const BIOACTIVITY_SCORE_AXES = [
   { key: 'antibacterial_score', label: 'Antibacterial', short: 'Antibacterial', color: '#06b6d4' },
   { key: 'antifungal_score', label: 'Antifungal', short: 'Antifungal', color: '#10b981' },
@@ -20,7 +20,7 @@ export interface BioactivityScore {
 }
 
 /**
- * The five scores of a Step 4 record, or `null` when they were not computed.
+ * The five scores of a Bioactivity & Properties record, or `null` when they were not computed.
  *
  * The contract declares one provenance for all five (`metadata.provenance.bioactivity_scores`),
  * so they are read as one unit: `null` unless every score is a number and the record does not

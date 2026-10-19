@@ -8,11 +8,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as fdc from '../utils/firstDrawableCall.ts';
 
 // T239: `utils/firstDrawableCall.ts` is the one place the pages learn that a module of the structure took the first call RAIChU can draw and
-// not the tool's top call (`metadata.first_drawable_calls`, Step 2 guide 4.11, decision D19). This file checks it three ways:
-//   1. against the real record: the entry Step 2 wrote for the demo's BGC_008 (module 2 drawn with Stachelhaus-NN's Ala, antiSMASH's 4clBza
+// not the tool's top call (`metadata.first_drawable_calls`, Chemical Structure guide 4.11, decision D19). This file checks it three ways:
+//   1. against the real record: the entry the Chemical Structure step wrote for the demo's BGC_008 (module 2 drawn with Stachelhaus-NN's Ala, antiSMASH's 4clBza
 //      set aside), word for word, and against the producer that writes it (its keys), the model (the method label) and the guide (the two
 //      fixed sentences), so none of them can drift unseen;
-//   2. against hand-written records: an absent field, a field that is not a list, entries that are not what Step 2 writes, a domain listed
+//   2. against hand-written records: an absent field, a field that is not a list, entries that are not what the Chemical Structure step writes, a domain listed
 //      twice, a missing rank, reason or method label, a ribbon whose monomer is not the call the record says was drawn;
 //   3. against mutants: every rule is changed in a copy of the module, and the battery must notice.
 
@@ -25,7 +25,7 @@ const models = read('src', 'funsuite_bgc_np', 'consolidation', 'models.py');
 const guide = read('docs', 'step_02_structure_prediction.md');
 const types = read('web', 'src', 'types', 'bgc.ts');
 
-/** The entry Step 2 wrote for BGC_008 of the demo `NC_007199.1` (`metadata.first_drawable_calls[0]`), as recorded. */
+/** The entry the Chemical Structure step wrote for BGC_008 of the demo `NC_007199.1` (`metadata.first_drawable_calls[0]`), as recorded. */
 const REAL_ENTRY = {
   domain_id: 'nrpspksdomains_AFUA_6G12080_AMP-binding.1',
   locus_tag: 'AFUA_6G12080',
@@ -82,7 +82,7 @@ function battery(mod) {
     for (const value of [{}, 'x', 3, true, { 0: REAL_ENTRY }, null]) assert.strictEqual(mod.firstDrawableCalls(record(value)).size, 0);
   });
 
-  check('an entry that is not what Step 2 writes is dropped, its neighbours kept', () => {
+  check('an entry that is not what the Chemical Structure step writes is dropped, its neighbours kept', () => {
     const bad = [
       null, 'x', 3, [], {},
       entry({ domain_id: undefined }), entry({ domain_id: '' }), entry({ domain_id: '  ' }), entry({ domain_id: 5 }),
@@ -178,8 +178,8 @@ function battery(mod) {
   });
 
   check('the two fixed sentences', () => {
-    assert.strictEqual(mod.FIRST_DRAWABLE_REASON_LABEL, 'Reason recorded by Step 2: ');
-    assert.strictEqual(mod.FIRST_DRAWABLE_NO_REASON, 'Step 2 recorded no reason for this choice.');
+    assert.strictEqual(mod.FIRST_DRAWABLE_REASON_LABEL, 'Reason recorded by the Chemical Structure step: ');
+    assert.strictEqual(mod.FIRST_DRAWABLE_NO_REASON, 'The Chemical Structure step recorded no reason for this choice.');
   });
 
   return wrong;
@@ -190,10 +190,10 @@ describe('The first drawable call is read from the record in one place and worde
     assert.deepStrictEqual(battery(fdc), []);
   });
 
-  it('reads the keys Step 2 writes: the producer, the model, the types and the dictionary say the same', () => {
+  it('reads the keys the Chemical Structure step writes: the producer, the model, the types and the dictionary say the same', () => {
     const writer = producer.slice(producer.indexOf('def _first_drawable_calls('), producer.indexOf('def _monomer_sequence('));
-    for (const key of ['domain_id', 'locus_tag', 'top_call', 'used_call', 'method', 'reason']) assert.ok(writer.includes(`"${key}":`), `Step 2 must write first_drawable_calls[].${key}`);
-    for (const key of ['substrate', 'tool', 'method', 'rank']) assert.ok(writer.includes(`"${key}":`), `Step 2 must write used_call.${key}`);
+    for (const key of ['domain_id', 'locus_tag', 'top_call', 'used_call', 'method', 'reason']) assert.ok(writer.includes(`"${key}":`), `The Chemical Structure step must write first_drawable_calls[].${key}`);
+    for (const key of ['substrate', 'tool', 'method', 'rank']) assert.ok(writer.includes(`"${key}":`), `The Chemical Structure step must write used_call.${key}`);
     // the helper's reads are those keys and no others
     const helper = fs.readFileSync(path.join(here, '..', 'utils', 'firstDrawableCall.ts'), 'utf-8');
     const reads = [...helper.matchAll(/\b(?:raw|call)\.([a-z_]+)\b/g)].map((m) => m[1]);
@@ -210,11 +210,11 @@ describe('The first drawable call is read from the record in one place and worde
     // the record's own rank sits in the reason as "rank N", the word the summary uses
     assert.ok(producer.includes('{chosen.substrate} ({chosen.tool}, rank {chosen.rank})'));
     // the TypeScript interface of the entry is the one the helper reads
-    const noteFields = [...types.slice(types.indexOf('export interface FirstDrawableCall {'), types.indexOf('// What Step 2 did about the A domains whose predictors disagree')).matchAll(/\n {2}([a-z_]+)\??:/g)].map((m) => m[1]);
+    const noteFields = [...types.slice(types.indexOf('export interface FirstDrawableCall {'), types.indexOf('// What the Chemical Structure step did about the A domains whose predictors disagree')).matchAll(/\n {2}([a-z_]+)\??:/g)].map((m) => m[1]);
     assert.deepStrictEqual(noteFields.sort(), ['domain_id', 'locus_tag', 'method', 'reason', 'top_call', 'used_call']);
   });
 
-  it('is quoted by the Step 2 guide: the words of the sentences, the rule\'s label and the example of the real record', () => {
+  it('is quoted by the Chemical Structure guide: the words of the sentences, the rule\'s label and the example of the real record', () => {
     assert.ok(guide.includes(fdc.FIRST_DRAWABLE_REASON_LABEL.trim()), 'the guide must quote the reason label');
     assert.ok(guide.includes(fdc.FIRST_DRAWABLE_NO_REASON), 'the guide must quote the no-reason sentence');
     const note = fdc.firstDrawableCalls(record([REAL_ENTRY])).get(REAL_ENTRY.domain_id);
@@ -264,8 +264,8 @@ describe('The battery can fail: mutated copies of utils/firstDrawableCall.ts dis
     ['a note is found by another domain', "const note = notes.get(domainId) ?? null;", "const note = notes.get(domainId) ?? [...notes.values()][0] ?? null;"],
     ['the name leaves the rule out', 'return note.rule === null ? note.summary : `${note.rule}. ${note.summary}`;', 'return note.summary;'],
     ['the name puts the sentence first', '`${note.rule}. ${note.summary}`', '`${note.summary}. ${note.rule}`'],
-    ['the reason label changes', "'Reason recorded by Step 2: '", "'Reason: '"],
-    ['the no-reason sentence changes', "'Step 2 recorded no reason for this choice.'", "'No reason.'"],
+    ['the reason label changes', "'Reason recorded by the Chemical Structure step: '", "'Reason: '"],
+    ['the no-reason sentence changes', "'The Chemical Structure step recorded no reason for this choice.'", "'No reason.'"],
     ['the locus tag is invented', 'locusTag: nonEmptyString(raw.locus_tag),', "locusTag: nonEmptyString(raw.locus_tag) ?? 'unknown',"],
     ['a stray key is added to the map', 'const notes = new Map<string, FirstDrawableNote>();', 'const notes = new Map<string, FirstDrawableNote>(); notes.set("toString", null as never);'],
   ];

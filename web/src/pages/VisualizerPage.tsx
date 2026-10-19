@@ -26,7 +26,7 @@ import { ChemicalStructureViewer } from '../components/structure/ChemicalStructu
 import { AssemblyRibbon } from '../components/structure/AssemblyRibbon';
 import { CatalyticDomainTable } from '../components/structure/CatalyticDomainTable';
 import { RippPrecursorViewer } from '../components/structure/RippPrecursorViewer';
-import { Step2RoutingPanel } from '../components/structure/Step2RoutingPanel';
+import { ChemicalStructureRoutingPanel } from '../components/structure/ChemicalStructureRoutingPanel';
 import { BgcMapScorecard } from '../components/structure/BgcMapScorecard';
 import { ChemotaxonomyTree } from '../components/classification/ChemotaxonomyTree';
 import { ChamoisClassesCard } from '../components/classification/ChamoisClassesCard';
@@ -36,7 +36,8 @@ import { PhysicochemicalMetrics } from '../components/bioactivity/Physicochemica
 import { LipinskiAuditCard } from '../components/bioactivity/LipinskiAuditCard';
 import { MechanismTargetChips } from '../components/bioactivity/MechanismTargetChips';
 import { DeepPkProfileCard } from '../components/bioactivity/DeepPkProfileCard';
-import { noEngineWords } from '../utils/step2Record';
+import { noEngineWords } from '../utils/chemicalStructureRecord';
+import { BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE, stepLabel } from '../utils/steps';
 import { firstDrawableCalls } from '../utils/firstDrawableCall';
 import { hasStructure } from '../utils/structureRoute';
 import { withheldReason } from '../utils/structureCompleteness';
@@ -144,10 +145,10 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
     !!currentBgc.structure_prediction ||
     !!currentBgc.chemical_classification ||
     !!currentBgc.bioactivity_properties;
-  // T231: the Step 2 tab is marked when Step 2 holds a structure for the cluster (an Assembled record with a SMILES); a Partial
+  // T231: the Chemical Structure tab is marked when the Chemical Structure step holds a structure for the cluster (an Assembled record with a SMILES); a Partial
   // record is not "Tier A" any more, it holds building blocks only.
   const structureHeld = hasStructure(currentBgc.structure_prediction);
-  // T203: the empty domain list and monomers of a record Step 2 ran no structure engine for are "Step 2 did not look", not "none
+  // T203: the empty domain list and monomers of a record the Chemical Structure step ran no structure engine for are "The Chemical Structure step did not look", not "none
   // found": its words (`noEngineWords`, built on `isBypassed()`, the one definition; T244: in the route's word, "bypassed" for an
   // older report) go down to the three components that would otherwise word an empty list as a finding.
   const noEngine = noEngineWords(currentBgc.structure_prediction);
@@ -160,19 +161,19 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
   const tabs: TabItem[] = [
     {
       id: 'structure',
-      label: 'Step 2: Structure & Assembly',
+      label: stepLabel(CHEMICAL_STRUCTURE),
       icon: Atom,
       count: noEngine ? undefined : currentBgc.structure_prediction?.a_domains?.length,
       highlight: structureHeld,
     },
     {
       id: 'classification',
-      label: 'Step 3: Chemotaxonomy',
+      label: stepLabel(CHEMICAL_CLASSIFICATION),
       icon: Compass,
     },
     {
       id: 'bioactivity',
-      label: 'Step 4: Bioactivity & ADMET',
+      label: stepLabel(BIOACTIVITY_PROPERTIES),
       icon: Shield,
       highlight: qed !== null && qed !== undefined && qed >= 0.5,
     },
@@ -327,7 +328,7 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
             </div>
 
             {/* T236: the cores and their routes and reasons, the analog hit and antiSMASH's core structure (a route-bearing record only) */}
-            <Step2RoutingPanel key={currentBgc.consolidated_id} prediction={currentBgc.structure_prediction} />
+            <ChemicalStructureRoutingPanel key={currentBgc.consolidated_id} prediction={currentBgc.structure_prediction} />
 
             {currentBgc.structure_prediction?.predicted_monomer_sequence && (
               <AssemblyRibbon

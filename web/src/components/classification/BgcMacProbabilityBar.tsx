@@ -62,12 +62,12 @@ export const BgcMacProbabilityBar: React.FC<BgcMacProbabilityBarProps> = ({
                 topClass.toLowerCase().includes(consensusClass.toLowerCase()) ? (
                   <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-semibold">
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>Concurs with Step 1 consensus ({consensusClass})</span>
+                    <span>Concurs with BGC Mining consensus ({consensusClass})</span>
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-400 font-medium">
                     <AlertCircle className="w-3.5 h-3.5" />
-                    <span>Cross-modal divergence from Step 1 consensus ({consensusClass})</span>
+                    <span>Cross-modal divergence from BGC Mining consensus ({consensusClass})</span>
                   </span>
                 )}
               </div>

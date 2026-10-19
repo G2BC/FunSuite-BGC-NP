@@ -42,6 +42,7 @@ import {
   projectedXExtent,
 } from './exportSheet.ts';
 import type { Extent, HeaderRole } from './exportSheet.ts';
+import { BGC_MINING, stepBadge, stepTitle } from './steps.ts';
 
 export interface LegendItem {
   label: string;
@@ -327,7 +328,7 @@ export function buildPublicationSvgDocument(
 
   // --- Header: the title and the subtitle wrap to the sheet; a title too long to share its line with
   // the tag leaves the tag a line of its own (T165: it used to run under the tag) ---
-  const tagText = metadata || 'FunSuite-BGC-Map • Step 1 BGC Mining';
+  const tagText = metadata || `FunSuite-BGC-Map • ${stepBadge(BGC_MINING)} ${stepTitle(BGC_MINING)}`;
   const header = layoutHeader({ title, subtitle, tag: tagText }, totalWidth - padX * 2, headerMeasurer());
   const TITLE_LINE = 26;
   const TAG_LINE = 18;

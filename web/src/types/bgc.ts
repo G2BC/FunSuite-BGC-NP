@@ -279,7 +279,7 @@ export interface RaichuModuleProvenance {
   raichu_substrate?: string;
   /**
    * "antismash-region-gbk" (RAIChU's own parse of the region file),
-   * "chemical-structure-domain-call" (a Step 2 producer called a substrate RAIChU knows),
+   * "chemical-structure-domain-call" (a Chemical Structure producer called a substrate RAIChU knows),
    * "chemical-structure-first-drawable-call" (T238, decision D19: the domain's top call is one RAIChU has no
    * substrate for and the module took the first call that it has one for; `top_call` names the call
    * set aside, `selection_method` the rule, `selection_reason` why),
@@ -324,14 +324,14 @@ export interface StructureCompleteness {
   method: MethodLabel;
 }
 
-// One problem Step 2 recorded instead of logging it at DEBUG (T115): `metadata.chemical_structure_warnings` of a
-// Step 2 prediction lists the ones that concern that BGC (the report's own `metadata.chemical_structure_warnings`
+// One problem the Chemical Structure step recorded instead of logging it at DEBUG (T115): `metadata.chemical_structure_warnings` of a
+// Chemical Structure prediction lists the ones that concern that BGC (the report's own `metadata.chemical_structure_warnings`
 // lists every one once). `stage` names what failed: antismash-gbk, antismash-json, antismash-dir,
 // region-domains, raichu-region, raichu-structure, raichu-cyclic, raichu-svg, ripp-hunter,
 // ripp-structure, ripp-svg, routing-evidence (T227), routing or routing-mapping (T228). `bgc_id` is null in the report's list for a problem of a sample-wide
 // file; `file` is the file it is about, when there is one. Absent on BGCs without a problem and on
 // reports older than T115 (their `raichu_details.error` / `region_parse_error` are still shown).
-export interface Step2Warning {
+export interface ChemicalStructureWarning {
   stage: string;
   bgc_id?: string | null;
   file?: string | null;
@@ -354,11 +354,11 @@ export interface IterativePksEvidence {
 
 // The routing evidence of one core protein of a BGC (T227): `TierAStructurePrediction.cores`. A core is a protein that
 // at least one routing tool nominated (antiSMASH, FunBGCeX, f-BGM; the union rule). Everything is read from the files
-// Step 1 wrote, by Step 2 when it starts; it is evidence only and no route, class or gate reads it yet. `source_labels`,
+// The BGC Mining step wrote, by the Chemical Structure step when it starts; it is evidence only and no route, class or gate reads it yet. `source_labels`,
 // `domain_architecture`, `modules`, `ks_subtype`, `contig_edge` and `integrity.checks` are the tools' words; the module
 // counts, `has_sat`, `has_pt`, `release_domain` and `integrity.flag` are FunSuite's reading of them (`method`).
 // A source that is not there leaves its fields empty: `region_file` / `contig_edge` are null for a BGC with no antiSMASH
-// region, a module count is null for a source that did not see the protein. Since T236 the Step 2 tab lists the cores with their route
+// region, a module count is null for a source that did not see the protein. Since T236 the Chemical Structure tab lists the cores with their route
 // and reasons; a component receives a view from `utils/structureRoute.ts` (`coreEvidence()`), never these fields.
 export interface CoreSourceLabel {
   /** `antiSMASH`, `FunBGCeX` or `f-BGM`. */
@@ -420,7 +420,7 @@ export interface CoreIntegrity {
   checks: CoreIntegrityCheck[];
 }
 
-// The six structure routes (T228, `docs/step_02_structure_routing.md` section 3): what Step 2 does with a core enzyme and,
+// The six structure routes (T228, `docs/step_02_structure_routing.md` section 3): what the Chemical Structure step does with a core enzyme and,
 // rolled up, with a BGC. The interface says them in plain words (Assembled, Partial, Homology analog, Class only,
 // Needs review, Skipped; T231); the code values are fixed and never printed. Since T233 the route drives the engines and
 // `tractability_tier` is its derived alias. Every page reads the route through `utils/structureRoute.ts` and nowhere else, and
@@ -448,7 +448,7 @@ export interface RouteContribution {
   scaffold_forming: boolean;
 }
 
-// Which table and parameters routed a Step 2 report (`Step2StructureReport.routing`, T228): the sha256 of the mapping and of
+// Which table and parameters routed a Chemical Structure report (`ChemicalStructureReport.routing`, T228): the sha256 of the mapping and of
 // the iterative-NRPS lists, the approved file they come from, and the two constants of `TOOL_DEFAULTS["structure_routing"]`.
 export interface RoutingProvenance {
   mapping_sha256: string;
@@ -500,7 +500,7 @@ export interface CoreEvidence {
 // downloads no MIBiG structures and FunBGCs holds none). `source` is told by the accession, not by the field the entry
 // was stored in (a report written before T134 keeps a FunBGCs entry in `mibig_top_hit`). `similarity_basis` says which
 // number `similarity` is: the two sources' numbers are not comparable; null when there is no number. `scope` is `cluster`
-// (neither source is per core enzyme). Recorded for every route that has a hit; the Step 2 tab shows it by name, with no structure
+// (neither source is per core enzyme). Recorded for every route that has a hit; the Chemical Structure tab shows it by name, with no structure
 // (T236, `analogHits()` in `utils/structureRoute.ts`).
 export interface AnalogHit {
   source: 'mibig_knownclusterblast' | 'funbgcex_similar_bgc';
@@ -523,11 +523,11 @@ export interface AnalogHit {
 // decision D15): the SMILES chains the consensus substrates of the region's modules in the order antiSMASH found, every
 // module once, so it ASSUMES COLLINEARITY (`collinearity_assumed` is always true) and is a hint, not a prediction. It never
 // fills `predicted_structure_smiles`, no scorer or service is run on it (`withheld`: {consumer: reason}) and no component
-// shows it as predicted: since T236 the Step 2 tab shows it as text, titled and labelled as antiSMASH's hint (`hintSmiles()` in
+// shows it as predicted: since T236 the Chemical Structure tab shows it as text, titled and labelled as antiSMASH's hint (`hintSmiles()` in
 // `utils/structureRoute.ts`), never on the structure canvas, and since T245 with PIKAChU's drawing under the same title. `structure_completeness` counts its wildcard atoms on the parsed structure (T113); null when it
 // cannot be parsed. `region` is `region004`, `candidate_cluster` the JSON's `sc_number`, `ordering` the genes in the order
 // antiSMASH assumed, `docking_used` whether docking domains settled it. `method` is `upstream:antiSMASH@<version>`.
-// T245: `svg` is PIKAChU's drawing of the SMILES (`pikachu.general.svg_from_smiles`), made once per distinct SMILES by Step 2
+// T245: `svg` is PIKAChU's drawing of the SMILES (`pikachu.general.svg_from_smiles`), made once per distinct SMILES by the Chemical Structure step
 // beside its report: `chemical_structure/hints/<bgc>_hint_<n>.svg`, relative to the sample's results tree; `svg_method`
 // `upstream:pikachu-chem@<version>`. Both null when it could not be drawn (a `routing-evidence` warning says why); absent in a
 // report written before T245. `svg_content` is not in the report: the web server (`merge_step_reports`) embeds the file's text,
@@ -546,7 +546,7 @@ export interface HintSmiles {
   method: MethodLabel;
   svg?: string | null;
   svg_method?: MethodLabel | null;
-  /** Added by the web server from `svg`, never written by Step 2. */
+  /** Added by the web server from `svg`, never written by the Chemical Structure step. */
   svg_content?: string | null;
 }
 
@@ -620,7 +620,7 @@ export interface FirstDrawableCall {
   reason: string;
 }
 
-// What Step 2 did about the A domains whose predictors disagree (`TierAStructurePrediction.alternatives_search`, T234, decision D17).
+// What the Chemical Structure step did about the A domains whose predictors disagree (`TierAStructurePrediction.alternatives_search`, T234, decision D17).
 // null = no assembly to vary (every route but A_ASSEMBLE, an assembly skipped, RAIChU assembled nothing, a report written before it);
 // `domains: []` and `combinations: 1` = the predictors agree on every A domain. `combinations` counts every combination of the options, the
 // headline's included; up to `cap` (TOOL_DEFAULTS assembly_cap, 8) every one is assembled, so a BGC costs at most `cap` RAIChU assemblies;
@@ -757,13 +757,13 @@ export interface ChamoisPrediction {
 export interface ChemicalClassification {
   bgc_id: string;
   predicted_structure_smiles?: string | null;
-  // The flag of the SMILES (T113), copied from Step 2 or set by Step 3's own check. For a `partial`
+  // The flag of the SMILES (T113), copied from the Chemical Structure step or set by the Chemical Classification step's own check. For a `partial`
   // structure neither tool was asked: the `classyfire_*` and `npclassifier_*` fields are null and
   // `metadata.withheld.classyfire` / `.npclassifier` hold the reason. BGC-MAC and CHAMOIS read the
   // region GenBank file, not the SMILES, and are unaffected.
   structure_completeness?: StructureCompleteness | null;
-  // The Step 2 record's route, copied and not judged (T230): its locus route, where its SMILES came from and the entry of its
-  // `route_reasons` that decided the route (T240: the first that explains it). All three are null/absent for a Step 2 report
+  // The Chemical Structure record's route, copied and not judged (T230): its locus route, where its SMILES came from and the entry of its
+  // `route_reasons` that decided the route (T240: the first that explains it). All three are null/absent for a Chemical Structure report
   // written before the route existed (never inferred). A route that is not A_ASSEMBLE holds no SMILES, so NP-Classifier and ClassyFire were not asked: `metadata.withheld.classyfire` /
   // `.npclassifier` hold `route <name>: no structure is predicted for this route`. BGC-MAC, CHAMOIS, the MIBiG class and the
   // rule-based class run for every route, SKIP included. No component reads these yet (phase 3).
@@ -784,9 +784,9 @@ export interface ChemicalClassification {
   npclassifier_pathway?: string | null;
   npclassifier_superclass?: string | null;
   npclassifier_class?: string | null;
-  // The Step 1 MIBiG top hit's `cluster_type`, copied verbatim (T106): MIBiG's biosynthetic class as
+  // The BGC Mining MIBiG top hit's `cluster_type`, copied verbatim (T106): MIBiG's biosynthetic class as
   // KnownClusterBlast writes it (`PKS`, `NRPS:Type I`, `terpene`), not a ChemOnt or NPClassifier
-  // class. null when there is no hit, the hit carries no class (FunBGCeX) or Step 3 could not read
+  // class. null when there is no hit, the hit carries no class (FunBGCeX) or the Chemical Classification step could not read
   // it; `metadata.mibig_chemical_class_reason` says which.
   mibig_chemical_class?: string | null;
   funsuite_rule_based_class?: string | null;
@@ -828,7 +828,7 @@ export interface DeepPKProfile {
   endpoints: DeepPKEndpointPrediction[];
 }
 
-// Step 4 record. `molecular_weight` is the PIKAChU average mass of the predicted SMILES
+// Bioactivity & Properties record. `molecular_weight` is the PIKAChU average mass of the predicted SMILES
 // (`upstream:pikachu-chem@<version>`); `logp`, `tpsa`, `hbd`, `hba`, `qed` and
 // `lipinski_violations` come from ADMET-AI (`upstream:admet-ai@<version>`, T40) and are null
 // when ADMET-AI was skipped or could not parse the SMILES. `deeppk` is the Deep-PK service's
@@ -847,10 +847,10 @@ export interface BioactivityProperties {
   // hold the reason: a mass, a QED or a toxicity endpoint of a fragment is not a property of any
   // compound, and nothing was sent to Deep-PK for it.
   structure_completeness?: StructureCompleteness | null;
-  // The Step 2 record's route, copied and not judged (T230), through the Step 3 record when that is the report Step 4 reads;
+  // The Chemical Structure record's route, copied and not judged (T230), through the Chemical Classification record when that is the report the Bioactivity & Properties step reads;
   // null/absent for a report written before the route existed. A route that is not A_ASSEMBLE holds no SMILES, so the
   // molecular weight, the ADMET-AI fields and `deeppk` are null and `metadata.withheld.molecular_weight` / `.admet_ai` /
-  // `.deeppk` hold `route <name>: no structure is predicted for this route`. Step 4 has no BGC-level tool. No component reads these yet.
+  // `.deeppk` hold `route <name>: no structure is predicted for this route`. The Bioactivity & Properties step has no BGC-level tool. No component reads these yet.
   structure_route?: StructureRoute | null;
   structure_source?: 'assembled' | 'none' | null;
   structure_route_reason?: RouteReason | null;
@@ -973,13 +973,13 @@ export interface BigscapeMetadata {
  * `JobParameters.chemical_structure.routing` (T235): the structure routing's two constants as a web job ran them, a copy of
  * `TOOL_DEFAULTS["structure_routing"]` (no option anywhere sets them): `min_at_modules` (gate G1) and `assembly_cap`
  * (the most RAIChU assemblies per BGC where the A-domain predictors disagree, the headline included). The same two
- * numbers as the Step 2 report's `routing` (`RoutingProvenance`).
+ * numbers as the Chemical Structure report's `routing` (`RoutingProvenance`).
  */
 export type JobRoutingParameters = Pick<RoutingProvenance, 'min_at_modules' | 'assembly_cap'>;
 
 /**
  * `ConsolidatedSampleReport.metadata.parameters`: the thresholds a web job ran with (T126, decision 21;
- * data dictionary §1.C). Written by the web runner only: absent in reports from `funsuite mine`, from
+ * data dictionary §1.C). Written by the web runner only: absent in reports from `funsuite bgc-mining`, from
  * Snakemake and from before T126. No view reads it yet; the type names its fields so one that does can.
  * `bgc_mining`, `chemical_structure`, `chemical_classification` and `bioactivity_properties` (keyed by the step id since
  * T252) hold one object per tool or stage (`fbgm`, `bigscape`, `npclassifier`, ...), copied from the defaults the steps

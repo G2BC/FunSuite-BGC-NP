@@ -12,6 +12,7 @@ import {
   Sliders,
   RotateCcw,
   Database,
+  ScrollText,
 } from 'lucide-react';
 import { useBgcData } from '../context/BgcDataContext';
 import { briefAvailability } from '../utils/availabilityReasons';
@@ -29,75 +30,86 @@ import {
   SmipsInput,
   CassisAnchorSource,
 } from '../services/api';
+import {
+  BGC_ANNOTATE,
+  BGC_MINING,
+  BIOACTIVITY_PROPERTIES,
+  CHEMICAL_CLASSIFICATION,
+  CHEMICAL_STRUCTURE,
+  STEPS,
+  stepBadge,
+  stepLabel,
+  stepTitle,
+  type StepId,
+} from '../utils/steps';
 
 interface HomePageProps {
   navigate: (route: string) => void;
 }
 
-// The extensions of a Step 1 upload, by kind: the same table as STEP1_EXTENSION_GROUPS in
+// The extensions of a BGC Mining upload, by kind: the same table as BGC_MINING_EXTENSION_GROUPS in
 // src/funsuite_bgc_np/server/app.py (a frontend test compares the two), so the file picker, the
 // check below and the refusal text are all built from one list.
-const STEP1_EXTENSION_GROUPS = {
+const BGC_MINING_EXTENSION_GROUPS = {
   genbank: ['.gbk', '.gbff', '.gb', '.genbank'],
   fasta: ['.fasta', '.fna', '.fa'],
   gff: ['.gff', '.gff3'],
   archive: ['.zip', '.tar.gz', '.tgz'],
 };
 
-const ALLOWED_STEP1_EXTENSIONS = [
-  ...STEP1_EXTENSION_GROUPS.genbank,
-  ...STEP1_EXTENSION_GROUPS.fasta,
-  ...STEP1_EXTENSION_GROUPS.gff,
-  ...STEP1_EXTENSION_GROUPS.archive,
+const ALLOWED_BGC_MINING_EXTENSIONS = [
+  ...BGC_MINING_EXTENSION_GROUPS.genbank,
+  ...BGC_MINING_EXTENSION_GROUPS.fasta,
+  ...BGC_MINING_EXTENSION_GROUPS.gff,
+  ...BGC_MINING_EXTENSION_GROUPS.archive,
 ];
 
-function isAllowedStep1(filename: string): boolean {
+function isAllowedBgcMining(filename: string): boolean {
   const lower = filename.toLowerCase();
-  return ALLOWED_STEP1_EXTENSIONS.some((ext) => lower.endsWith(ext));
+  return ALLOWED_BGC_MINING_EXTENSIONS.some((ext) => lower.endsWith(ext));
 }
 
-function step1RejectionMessage(filename: string): string {
-  const g = STEP1_EXTENSION_GROUPS;
+function bgcMiningRejectionMessage(filename: string): string {
+  const g = BGC_MINING_EXTENSION_GROUPS;
   return (
-    `Invalid format "${filename}". Step 1 requires genome sequences in GenBank (${g.genbank.join(', ')}), ` +
+    `Invalid format "${filename}". ${stepTitle(BGC_MINING)} requires genome sequences in GenBank (${g.genbank.join(', ')}), ` +
     `FASTA (${g.fasta.join(', ')}) with optional GFF (${g.gff.join(', ')}), ` +
     `or a compressed archive (${g.archive.join(', ')}). ` +
     `Raw JSON reports cannot be used to start genome mining.`
   );
 }
 
-const PIPELINE_STEPS = [
-  {
-    step: 'Step 1',
-    title: 'BGC Mining & Mobilome',
+// What each step of the pipeline does, for the launcher's overview; its badge and title are the catalogue's (utils/steps.ts,
+// T253), in the catalogue's order.
+const STEP_OVERVIEW: Record<StepId, { icon: typeof Dna; color: string; desc: string }> = {
+  [BGC_MINING]: {
     icon: Dna,
     color: 'border-cyan-500/40 text-cyan-700 dark:text-cyan-400',
     desc: 'Multi-model cluster discovery, starfish candidate captains & BiG-SCAPE GCF clustering.',
   },
-  {
-    step: 'Step 2',
-    title: 'Structure Prediction',
+  [BGC_ANNOTATE]: {
+    icon: ScrollText,
+    color: 'border-slate-500/40 text-slate-600 dark:text-slate-400',
+    desc: 'Annotates every gene of each consolidated BGC (role, evidence level, integrity). Not run yet: this version has no runner for it, so a job skips it.',
+  },
+  [CHEMICAL_STRUCTURE]: {
     icon: Binary,
     color: 'border-emerald-500/40 text-emerald-700 dark:text-emerald-400',
     desc: 'Structure routing, Stachelhaus-NN A-domain code matching, RiPP precursor cleavage & RAIChU 2D synthesis.',
   },
-  {
-    step: 'Step 3',
-    title: 'Chemical Classification',
+  [CHEMICAL_CLASSIFICATION]: {
     icon: Layers,
     color: 'border-purple-500/40 text-purple-600 dark:text-purple-400',
     desc: 'BGC-MAC 6-class attention ensemble, NPClassifier (local) and ClassyFire ChemOnt (REST) taxonomies of predicted SMILES, MIBiG-hit class & FunSuite rule-based class; CHAMOIS ChemOnt classes from the BGC genes only if you opt in (local).',
   },
-  {
-    step: 'Step 4',
-    title: 'Bioactivity & Properties',
+  [BIOACTIVITY_PROPERTIES]: {
     icon: Activity,
     color: 'border-amber-500/40 text-amber-700 dark:text-amber-400',
     desc: 'PIKAChU molecular weight and ADMET-AI logP, TPSA, QED and Lipinski per predicted structure; Deep-PK pharmacokinetics and toxicity only if you opt in (external server). Bioactivity scores are not computed: no predictor is wired.',
   },
-];
+};
 
-interface Step1ToolDef {
+interface BgcMiningToolDef {
   id: string;
   name: string;
   badge: string;
@@ -107,7 +119,7 @@ interface Step1ToolDef {
   gated?: boolean;
 }
 
-const STEP1_TOOL_DEFINITIONS: Step1ToolDef[] = [
+const BGC_MINING_TOOL_DEFINITIONS: BgcMiningToolDef[] = [
   {
     id: 'antismash',
     name: 'antiSMASH 8.0',
@@ -161,7 +173,7 @@ const STEP1_TOOL_DEFINITIONS: Step1ToolDef[] = [
   },
 ];
 
-const GATED_TOOL_IDS = new Set(STEP1_TOOL_DEFINITIONS.filter((t) => t.gated).map((t) => t.id));
+const GATED_TOOL_IDS = new Set(BGC_MINING_TOOL_DEFINITIONS.filter((t) => t.gated).map((t) => t.id));
 
 export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
   const { loadSampleById, availableSamples } = useBgcData();
@@ -214,7 +226,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
   // CHAMOIS (T101, decision 15): optional and local (nothing is sent anywhere), still opt-in: the
   // box starts unticked for every job and the Defaults button and a replaced genome untick it.
   const [chamois, setChamois] = useState<boolean>(false);
-  // PARAS (T243): a fourth A-domain predictor of Step 2, local (nothing is sent anywhere), opt-in like CHAMOIS: the box
+  // PARAS (T243): a fourth A-domain predictor of Chemical Structure, local (nothing is sent anywhere), opt-in like CHAMOIS: the box
   // starts unticked for every job and the Defaults button and a replaced genome untick it. The web job asks the standard
   // model only (the all-substrates model needs about 7.3 GB of memory and is a command-line choice).
   const [paras, setParas] = useState<boolean>(false);
@@ -304,15 +316,15 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
         return "icsBGC: the PF05141 anchor scan is not ready on this server. Deselect icsBGC or run 'funsuite setup' on the server.";
       }
     }
-    // Deep-PK: ticked, it must pass the server's offline pre-flight (the job would fail at Step 4).
+    // Deep-PK: ticked, it must pass the server's offline pre-flight (the job would fail at Bioactivity & Properties).
     if (deeppk && availability && !availability.deeppk.ready) {
       return `Deep-PK: this server cannot run it: ${availability.deeppk.errors[0] ?? 'its pre-flight failed.'} Untick "Predict pharmacokinetics/toxicity with Deep-PK" or run 'funsuite setup' on the server.`;
     }
-    // PARAS: ticked, it must pass the server's local pre-flight (the job would fail before Step 1).
+    // PARAS: ticked, it must pass the server's local pre-flight (the job would fail before BGC Mining).
     if (paras && availability && !availability.paras.ready) {
       return `PARAS: this server cannot run it: ${availability.paras.errors[0] ?? 'its pre-flight failed.'} Untick "Add PARAS substrate calls for the A domains" or run 'funsuite setup --tools paras' on the server.`;
     }
-    // CHAMOIS: ticked, it must pass the server's local pre-flight (the job would fail before Step 1).
+    // CHAMOIS: ticked, it must pass the server's local pre-flight (the job would fail before BGC Mining).
     if (chamois && availability && !availability.chamois.ready) {
       return `CHAMOIS: this server cannot run it: ${availability.chamois.errors[0] ?? 'its pre-flight failed.'} Untick "Predict ChemOnt classes from the BGC sequence with CHAMOIS" or run 'funsuite setup --tools chamois' on the server.`;
     }
@@ -364,8 +376,8 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
 
   const processFile = async (file: File) => {
     setUploadError(null);
-    if (!isAllowedStep1(file.name)) {
-      setUploadError(step1RejectionMessage(file.name));
+    if (!isAllowedBgcMining(file.name)) {
+      setUploadError(bgcMiningRejectionMessage(file.name));
       return;
     }
 
@@ -479,27 +491,27 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                   </h1>
 
                   <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed max-w-xl">
-                    Upload a raw fungal genome to launch automated multi-model BGC mining, algorithmic chemical structure prediction, natural product taxonomy, and translational bioactivity scoring — all in a single 4-step pipeline.
+                    Upload a raw fungal genome to launch automated multi-model BGC mining, algorithmic chemical structure prediction, natural product taxonomy, and translational bioactivity scoring — all in one pipeline.
                   </p>
                 </div>
 
-                {/* Automated 4-step chain */}
+                {/* The pipeline's steps, in the catalogue's order (utils/steps.ts) */}
                 <div className="grid grid-cols-2 gap-2">
-                  {PIPELINE_STEPS.map((st) => {
-                    const Icon = st.icon;
+                  {STEPS.map((st) => {
+                    const { icon: Icon, color, desc } = STEP_OVERVIEW[st.id];
                     return (
                       <div
-                        key={st.step}
-                        className={`rounded-xl border bg-slate-50 dark:bg-dark-950/60 p-2.5 space-y-1 ${st.color}`}
+                        key={st.id}
+                        className={`rounded-xl border bg-slate-50 dark:bg-dark-950/60 p-2.5 space-y-1 ${color}`}
                       >
                         <div className="flex items-center justify-between">
                           <span className="text-caption font-mono font-bold uppercase px-1.5 py-0.5 rounded bg-slate-200 dark:bg-dark-900/80 border border-slate-300 dark:border-white/10 text-slate-700 dark:text-slate-300">
-                            {st.step}
+                            {stepBadge(st.id)}
                           </span>
                           <Icon className="w-3.5 h-3.5" aria-hidden="true" />
                         </div>
-                        <div className="text-xs font-bold text-slate-900 dark:text-white leading-tight">{st.title}</div>
-                        <p className="text-caption text-slate-600 dark:text-slate-400 leading-snug">{st.desc}</p>
+                        <div className="text-xs font-bold text-slate-900 dark:text-white leading-tight">{stepTitle(st.id)}</div>
+                        <p className="text-caption text-slate-600 dark:text-slate-400 leading-snug">{desc}</p>
                       </div>
                     );
                   })}
@@ -532,7 +544,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                     type="file"
                     ref={fileInputRef}
                     onChange={handleFileInputChange}
-                    accept={ALLOWED_STEP1_EXTENSIONS.join(',')}
+                    accept={ALLOWED_BGC_MINING_EXTENSIONS.join(',')}
                     className="hidden"
                     aria-label="Select genome sequence file"
                   />
@@ -710,13 +722,13 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                 </div>
               </div>
 
-              {/* Step 1 Mining Tool Selection (Checkboxes) */}
+              {/* BGC Mining Tool Selection (Checkboxes) */}
               <div className="space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
                     <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                       <Sliders className="w-4 h-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-                      Step 1: BGC Mining Engines
+                      {stepLabel(BGC_MINING)} Engines
                     </h3>
                     <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
                       Select mining engines to execute. The FunSuite Consensus Merger merges consensus coordinates across all active tools.
@@ -768,7 +780,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                  {STEP1_TOOL_DEFINITIONS.map((tool) => {
+                  {BGC_MINING_TOOL_DEFINITIONS.map((tool) => {
                     const lockReason = tool.gated ? gatedToolLock(tool.id) : null;
                     const isLocked = !!tool.disabled || lockReason !== null;
                     // T162: the native checkbox below (accent-cyan-700 / dark cyan-500, with its check mark) is what tells a checked
@@ -1006,13 +1018,13 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                   </section>
                 )}
 
-                {/* Step 2 option (T243): PARAS adds a fourth A-domain predictor, locally; optional, so opt-in */}
+                {/* Chemical Structure option (T243): PARAS adds a fourth A-domain predictor, locally; optional, so opt-in */}
                 <section
                   aria-labelledby="paras-option-heading"
                   className="space-y-2 p-3.5 rounded-2xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-slate-800"
                 >
                   <h4 id="paras-option-heading" className="text-xs font-bold text-slate-900 dark:text-white">
-                    Step 2: optional A-domain predictor
+                    {stepLabel(CHEMICAL_STRUCTURE)} &mdash; optional A-domain predictor
                   </h4>
                   <label htmlFor="paras-opt-in" className="flex items-start gap-2 min-h-6 py-0.5 text-xs text-slate-800 dark:text-slate-200 cursor-pointer">
                     <input
@@ -1028,14 +1040,14 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                   <div id="paras-status" role="status" className="pl-6 space-y-1 text-caption leading-snug break-words">
                     {paras ? (
                       <p className="text-slate-700 dark:text-slate-300">
-                        Step 2 will ask PARAS (standard model, 37 substrates) about the whole proteins whose A domains the structure route lets
+                        The Chemical Structure step will ask PARAS (standard model, 37 substrates) about the whole proteins whose A domains the structure route lets
                         a predictor read, in one local run of about 1 GB of memory. Its call is recorded after antiSMASH&apos;s call and the
                         Stachelhaus-NN match, with its own number (the share of its trees that vote for the substrate) and its top 5; a drawn
                         structure takes it only where no earlier call can be drawn.
                       </p>
                     ) : (
                       <p className="text-slate-700 dark:text-slate-300">
-                        Off by default: PARAS does not run. Step 2 then records antiSMASH&apos;s and the Stachelhaus-NN calls only, and the
+                        Off by default: PARAS does not run. The Chemical Structure step then records antiSMASH&apos;s and the Stachelhaus-NN calls only, and the
                         PARAS card says &quot;not requested&quot;.
                       </p>
                     )}
@@ -1057,13 +1069,13 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                   </div>
                 </section>
 
-                {/* Step 3 option (T101): CHAMOIS predicts ChemOnt classes from the BGC genes, locally; optional, so opt-in */}
+                {/* Chemical Classification option (T101): CHAMOIS predicts ChemOnt classes from the BGC genes, locally; optional, so opt-in */}
                 <section
                   aria-labelledby="chamois-option-heading"
                   className="space-y-2 p-3.5 rounded-2xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-slate-800"
                 >
                   <h4 id="chamois-option-heading" className="text-xs font-bold text-slate-900 dark:text-white">
-                    Step 3: optional prediction from the genes
+                    {stepLabel(CHEMICAL_CLASSIFICATION)} &mdash; optional prediction from the genes
                   </h4>
                   <label htmlFor="chamois-opt-in" className="flex items-start gap-2 min-h-6 py-0.5 text-xs text-slate-800 dark:text-slate-200 cursor-pointer">
                     <input
@@ -1079,13 +1091,13 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                   <div id="chamois-status" role="status" className="pl-6 space-y-1 text-caption leading-snug break-words">
                     {chamois ? (
                       <p className="text-slate-700 dark:text-slate-300">
-                        Step 3 will run the upstream CHAMOIS command on each BGC&apos;s antiSMASH region (a region shared by several BGCs is
+                        The Chemical Classification step will run the upstream CHAMOIS command on each BGC&apos;s antiSMASH region (a region shared by several BGCs is
                         predicted once), on this server: nothing is uploaded and no external service is called. It typically takes a few
                         seconds per sample.
                       </p>
                     ) : (
                       <p className="text-slate-700 dark:text-slate-300">
-                        Off by default: CHAMOIS does not run. Step 3 then reports BGC-MAC, NPClassifier and ClassyFire only, and the CHAMOIS
+                        Off by default: CHAMOIS does not run. The Chemical Classification step then reports BGC-MAC, NPClassifier and ClassyFire only, and the CHAMOIS
                         card says &quot;not requested&quot;.
                       </p>
                     )}
@@ -1107,13 +1119,13 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                   </div>
                 </section>
 
-                {/* Step 4 option (T95): Deep-PK sends the predicted structures to an external server, so it is opt-in */}
+                {/* Bioactivity & Properties option (T95): Deep-PK sends the predicted structures to an external server, so it is opt-in */}
                 <section
                   aria-labelledby="deeppk-option-heading"
                   className="space-y-2 p-3.5 rounded-2xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-slate-800"
                 >
                   <h4 id="deeppk-option-heading" className="text-xs font-bold text-slate-900 dark:text-white">
-                    Step 4: optional external prediction
+                    {stepLabel(BIOACTIVITY_PROPERTIES)} &mdash; optional external prediction
                   </h4>
                   <label htmlFor="deeppk-opt-in" className="flex items-start gap-2 min-h-6 py-0.5 text-xs text-slate-800 dark:text-slate-200 cursor-pointer">
                     <input
@@ -1129,13 +1141,13 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                   <div id="deeppk-status" role="status" className="pl-6 space-y-1 text-caption leading-snug break-words">
                     {deeppk ? (
                       <p className="text-amber-800 dark:text-amber-300">
-                        Step 4 will send this sample&apos;s unique predicted SMILES to the Deep-PK server at the University of Queensland
+                        The Bioactivity &amp; Properties step will send this sample&apos;s unique predicted SMILES to the Deep-PK server at the University of Queensland
                         (biosig.lab.uq.edu.au/deeppk), which deletes stored data 7 days after the results are ready. If the service cannot be
-                        reached the job fails at Step 4.
+                        reached the job fails at that step.
                       </p>
                     ) : (
                       <p className="text-slate-700 dark:text-slate-300">
-                        Off by default: nothing is sent to Deep-PK. Step 4 then reports ADMET-AI and PIKAChU only, and the Deep-PK card
+                        Off by default: nothing is sent to Deep-PK. The Bioactivity &amp; Properties step then reports ADMET-AI and PIKAChU only, and the Deep-PK card
                         says &quot;not requested&quot;.
                       </p>
                     )}

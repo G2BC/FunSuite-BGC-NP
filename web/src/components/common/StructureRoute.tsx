@@ -13,7 +13,7 @@ import {
 } from '../../utils/structureRoute';
 
 /**
- * The structure route of a Step 2 record, in the interface's plain words (T231; `utils/structureRoute.ts` is the one place that
+ * The structure route of a Chemical Structure record, in the interface's plain words (T231; `utils/structureRoute.ts` is the one place that
  * reads the record). Colour is only a hint: the word is always written, and an older report's old word is drawn dashed, in the
  * neutral tone, so it is never read as one of the six.
  */
@@ -35,7 +35,7 @@ export const routeTone = (route: StructureRoute | null): string => ROUTE_TONES[r
 interface StructureRouteBadgeProps {
   prediction?: TierAStructurePrediction | null;
   /**
-   * `chip` is the table cell's pill; `badge` is the Step 2 tab's header box (`rounded-xl`, wraps, T203). A record of a report
+   * `chip` is the table cell's pill; `badge` is the Chemical Structure tab's header box (`rounded-xl`, wraps, T203). A record of a report
    * written before the routing shows the old two-way word in the chip, and in the badge the `status` text it was stored with
    * (what the tab always showed for it).
    */
@@ -64,7 +64,7 @@ export const StructureRouteBadge: React.FC<StructureRouteBadgeProps> = ({ predic
 };
 
 /**
- * The line under the route on the Step 2 tab: why the record has no structure (the design's short reason), the reason Step 2
+ * The line under the route on the Chemical Structure tab: why the record has no structure (the design's short reason), the reason the Chemical Structure step
  * recorded for the route, as written, and, for a mixed locus or an older report, one fixed sentence. Nothing else is worded here.
  */
 export const StructureRouteNote: React.FC<{ prediction?: TierAStructurePrediction | null }> = ({ prediction }) => {
@@ -83,7 +83,7 @@ export const StructureRouteNote: React.FC<{ prediction?: TierAStructurePredictio
   if (explanation.reason) {
     lines.push(
       <p key="reason" className="break-words [overflow-wrap:anywhere]" data-testid="structure-route-reason">
-        <span className="font-semibold">Reason recorded by Step 2: </span>
+        <span className="font-semibold">Reason recorded by the Chemical Structure step: </span>
         {explanation.reason}
       </p>,
     );

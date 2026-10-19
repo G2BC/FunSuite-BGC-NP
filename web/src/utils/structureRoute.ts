@@ -3,24 +3,24 @@ import type { ConsolidatedBGC, RouteReason, StructureRoute, TierAStructurePredic
 /**
  * The structure route in the words the interface uses (T231, decision D3, `docs/step_02_structure_routing.md` 3.1 and 3.3).
  *
- * The one place the pages learn three things about a Step 2 record:
+ * The one place the pages learn three things about a Chemical Structure record:
  *
  * - WHICH ROUTE it took and what to call it: `recordedRoute()` / `routeWord()`. The six words are the producer's own
  *   (`ROUTE_WORDS` and `NO_STRUCTURE_WHY` in `src/funsuite_bgc_np/structure_routing.py`; `structureRoute.test.mjs` reads that
  *   file, so the two cannot drift) and the meanings are the design's (3.1; the same test reads the table). The code values
  *   (`A_ASSEMBLE` ...) are for files and reports and are never printed.
- * - WHETHER it holds a structure, and whether Step 2 ran an engine for it: `hasStructure()` and `isBypassedRecord()`. Since T233
+ * - WHETHER it holds a structure, and whether the Chemical Structure step ran an engine for it: `hasStructure()` and `isBypassedRecord()`. Since T233
  *   `tractability_tier` is only the derived alias of the route ("Tier A" for Assembled and Partial, "Bypassed" for the rest,
  *   kept until the next minor version), and Partial holds no structure, so no page compares the alias any more: this file is
  *   the only one that reads it (`frontendGuidelines.test.mjs` fails a `=== 'Tier A'` or `=== 'Bypassed'` anywhere else).
- * - HOW TO SAY that no engine ran (T244): `noEngineRoute()` gives the route's word to the Step 2 tab's sentences that said
- *   "bypassed" (`noEngineWords()` in `step2Record.ts` builds them), and `isRippRecord()` tells the RiPP card from the record, never
+ * - HOW TO SAY that no engine ran (T244): `noEngineRoute()` gives the route's word to the Chemical Structure tab's sentences that said
+ *   "bypassed" (`noEngineWords()` in `chemicalStructureRecord.ts` builds them), and `isRippRecord()` tells the RiPP card from the record, never
  *   from the display text `status` (read here for an older report only).
  * - WHY: `decidingReason()`, the reason that decided the route, picked the way `deciding_reason` picks it in Python
  *   (T240: the first reason that EXPLAINS the route, not the first listed, which is often a flag such as "catalytic integrity is
  *   not assessed"), and passed on unchanged: no reason is ever worded here.
  *
- * - WHAT ELSE the Step 2 tab shows beside the route (T236): the cores with their own route and reasons (`coreEvidence()`, `locusReasons()`),
+ * - WHAT ELSE the Chemical Structure tab shows beside the route (T236): the cores with their own route and reasons (`coreEvidence()`, `locusReasons()`),
  *   the closest characterised cluster by name (`analogHits()`, D4) and antiSMASH's own core structure as a labelled hint (`hintSmiles()`,
  *   D15), each as a view the components render; the fields they come from are read here only (the T231 scan lists them) and every
  *   reason, label, name and SMILES is passed on unchanged.
@@ -75,9 +75,9 @@ export const ROUTE_MEANINGS: Readonly<Record<StructureRoute, string>> = {
 const LEGACY_TIER_A = 'Tier A';
 const LEGACY_BYPASSED = 'Bypassed';
 
-const NOT_RECORDED_DETAIL = 'this report was written before the structure routing. Rerun Step 2 to record it.';
+const NOT_RECORDED_DETAIL = 'this report was written before the structure routing. Rerun the Chemical Structure step to record it.';
 
-/** The one line an older report gets wherever its route is missing (a single cluster's Step 2 tab). */
+/** The one line an older report gets wherever its route is missing (a single cluster's Chemical Structure tab). */
 export const ROUTE_NOT_RECORDED_NOTE = `Route not recorded: ${NOT_RECORDED_DETAIL}`;
 
 /** The same line for a list or a funnel that holds `count` such clusters. */
@@ -123,7 +123,7 @@ export function routeLabel(prediction?: TierAStructurePrediction | null): string
 }
 
 /**
- * Does Step 2 hold a structure for this cluster? The route is Assembled and a SMILES exists (a partial one with a wildcard atom
+ * Does the Chemical Structure step hold a structure for this cluster? The route is Assembled and a SMILES exists (a partial one with a wildcard atom
  * counts: it is flagged, not absent). An older report is read through its alias ("Tier A" and a SMILES): Partial, which the
  * alias folds into "Tier A", holds none and is not an assembled structure.
  */
@@ -134,9 +134,9 @@ export function hasStructure(prediction?: TierAStructurePrediction | null): bool
 }
 
 /**
- * Did Step 2 run no structure engine for this record? The one definition behind `isBypassed()` (`bypassReason.ts`, T203):
+ * Did the Chemical Structure step run no structure engine for this record? The one definition behind `isBypassed()` (`bypassReason.ts`, T203):
  * the route is not Assembled or Partial, or, for an older report, its alias reads "Bypassed". A BGC with no record is not
- * bypassed (Step 2 records every bypassed cluster).
+ * bypassed (the Chemical Structure step records every bypassed cluster).
  */
 export function isBypassedRecord(prediction?: TierAStructurePrediction | null): boolean {
   if (!prediction) return false;
@@ -145,7 +145,7 @@ export function isBypassedRecord(prediction?: TierAStructurePrediction | null): 
 }
 
 /**
- * The route of a record Step 2 ran no structure engine for, as the Step 2 tab words it (T244): the sentences that said "bypassed"
+ * The route of a record the Chemical Structure step ran no structure engine for, as the Chemical Structure tab words it (T244): the sentences that said "bypassed"
  * say the route's word instead (Homology analog, Class only, Needs review, Skipped), and that it runs no structure engine, which is
  * the producer's own account of these four routes (`_bypassed_record` builds "the record of a BGC whose locus route holds no
  * structure engine"). `keepsModuleCalls` is true for Homology analog only, the one of the four whose record may keep A-domain calls:
@@ -166,7 +166,7 @@ export function noEngineRoute(prediction?: TierAStructurePrediction | null): NoE
 }
 
 /**
- * Is this the record of a fungal RiPP, whose Step 2 card shows the precursor hunter's candidates (T244)? Decided from what the record
+ * Is this the record of a fungal RiPP, whose Chemical Structure card shows the precursor hunter's candidates (T244)? Decided from what the record
  * holds, never from its display text:
  *
  * - a record that carries its route: the route is Partial and `metadata.ripp_hunter_method` is recorded. `_partial_record` writes that
@@ -255,12 +255,12 @@ export function decidingReason(prediction?: TierAStructurePrediction | null): Ro
 }
 
 /**
- * The line under the route word on the Step 2 tab: the producer's reason for the route verbatim, "Mixed locus" when the
+ * The line under the route word on the Chemical Structure tab: the producer's reason for the route verbatim, "Mixed locus" when the
  * cluster's cores take different routes, and for an older report the one-line note that it predates the routing.
  * Nothing here is worded by the page except the two fixed sentences below.
  */
 export interface RouteExplanation {
-  /** The route's reason as Step 2 recorded it; null when it recorded none, for an older report and for a bypassed record (its notice carries the reason). */
+  /** The route's reason as the Chemical Structure step recorded it; null when it recorded none, for an older report and for a bypassed record (its notice carries the reason). */
   reason: string | null;
   /** True when the scaffold-forming cores take different routes (the cluster's route is the one that ranks first, design 6). */
   mixed: boolean;
@@ -289,7 +289,7 @@ export function routeExplanation(prediction?: TierAStructurePrediction | null): 
 // --- the cores, the reasons, the analog hit and antiSMASH's core structure (T236) ----------------------------------------------
 
 /*
- * What the Step 2 tab says beside the route, still read from the record alone (T125): one row per core protein with its own
+ * What the Chemical Structure tab says beside the route, still read from the record alone (T125): one row per core protein with its own
  * route and reasons (`cores`, T227 and T228), the closest characterised cluster by name (`analog_hit`, T229, decision D4) and
  * antiSMASH's own core structure (`hint_smiles`, T229, decision D15: a hint, collinearity assumed, never a prediction). Every
  * function answers `null` for a record with no route (an older report: the tab shows nothing of this and renders as T231 left
@@ -387,14 +387,14 @@ export interface CoreView {
 }
 
 export type CoreEvidenceView =
-  /** `cores` is absent: a report written before Step 2 recorded the evidence. Not the same as "no core". */
+  /** `cores` is absent: a report written before the Chemical Structure step recorded the evidence. Not the same as "no core". */
   | { state: 'not_recorded' }
   /** `cores` is `[]`: no routing tool named a core enzyme. */
   | { state: 'none' }
   | { state: 'rows'; rows: CoreView[] };
 
 export const CORES_NOT_RECORDED =
-  'Per-core evidence is not recorded: this report was written before Step 2 recorded it. Rerun Step 2 to record it.';
+  'Per-core evidence is not recorded: this report was written before the Chemical Structure step recorded it. Rerun the Chemical Structure step to record it.';
 export const CORES_NONE = 'No routing tool (antiSMASH, FunBGCeX, f-BGM) named a core enzyme in this cluster.';
 
 function coreDeciding(route: StructureRoute | null, reasons: RouteReason[]): RouteReason | null {
@@ -503,7 +503,7 @@ function coreView(prediction: TierAStructurePrediction, raw: Record<string, unkn
 }
 
 /**
- * The cores of the cluster as the Step 2 tab's table shows them, in the order the record lists them. Null for no record and for a
+ * The cores of the cluster as the Chemical Structure tab's table shows them, in the order the record lists them. Null for no record and for a
  * record with no route (an older report).
  */
 export function coreEvidence(prediction?: TierAStructurePrediction | null): CoreEvidenceView | null {
@@ -526,7 +526,7 @@ export function locusReasons(prediction?: TierAStructurePrediction | null): Locu
 }
 
 /** Said when the record lists no reason for its route: nothing is invented to fill the place. */
-export const NO_REASON_RECORDED = 'Step 2 recorded no reason for this route.';
+export const NO_REASON_RECORDED = 'The Chemical Structure step recorded no reason for this route.';
 
 /** True when `reason` is the entry `deciding` names (the three fields and the message equal): marks it in the full list. */
 export const isSameReason = (a: RouteReason | null, b: RouteReason | null): boolean =>
@@ -584,7 +584,7 @@ export type AnalogHitsView =
   | { state: 'hits'; hits: AnalogHitView[] };
 
 export const ANALOG_NOT_RECORDED =
-  'The closest characterised cluster is not recorded: this report was written before Step 2 recorded it. Rerun Step 2 to record it.';
+  'The closest characterised cluster is not recorded: this report was written before the Chemical Structure step recorded it. Rerun the Chemical Structure step to record it.';
 export const ANALOG_NONE = 'No characterised cluster is recorded as similar to this one (MIBiG KnownClusterBlast, FunBGCeX Similar BGC).';
 /** D4: a name, an accession and a similarity; setup downloads no MIBiG structure and FunBGCs holds none. */
 export const ANALOG_NO_STRUCTURE = 'No structure is recorded for it: an analog hit is a name, an accession and a similarity.';
@@ -619,22 +619,22 @@ export const HINT_MEANING =
 /** The browser draws no molecule and the report holds no drawing of a hint: it is shown as text (a report written before T245). */
 export const HINT_NOT_DRAWN = 'Shown as text: the report holds no drawing of it, and the structure canvas draws FunSuite\'s own prediction only.';
 /**
- * Since T245 Step 2 draws each hint with PIKAChU (`pikachu.general.svg_from_smiles`, upstream's call) and the report records the
+ * Since T245 the Chemical Structure step draws each hint with PIKAChU (`pikachu.general.svg_from_smiles`, upstream's call) and the report records the
  * drawing, which the server embeds: the block shows it under the block's own title, beside the SMILES as text, never on the canvas.
  */
 export const HINT_DRAWN =
-  "Drawn by PIKAChU in Step 2 from antiSMASH's SMILES, which is shown as text under each drawing; the structure canvas draws FunSuite's own prediction only.";
+  "Drawn by PIKAChU in the Chemical Structure step from antiSMASH's SMILES, which is shown as text under each drawing; the structure canvas draws FunSuite's own prediction only.";
 /** Under the drawing of a fragment: PIKAChU writes a wildcard atom as a `*` label. */
 export const HINT_WILDCARD_KEY = 'Each * in the drawing is a wildcard atom: a module whose substrate no tool called.';
-/** A hint Step 2 recorded no drawing for (`svg: null`): PIKAChU could not draw it, and the record's Step 2 warnings say why. */
-export const HINT_DRAWING_NONE = 'Not drawn: Step 2 recorded no drawing of this SMILES (the Step 2 warnings name a SMILES PIKAChU could not draw), so it is shown as text.';
+/** A hint the Chemical Structure step recorded no drawing for (`svg: null`): PIKAChU could not draw it, and the record's Chemical Structure warnings say why. */
+export const HINT_DRAWING_NONE = 'Not drawn: the Chemical Structure step recorded no drawing of this SMILES (the Chemical Structure warnings name a SMILES PIKAChU could not draw), so it is shown as text.';
 /** A drawing the record names and the server did not find beside the report. */
 export const hintDrawingNotFound = (file: string): string =>
-  `The drawing Step 2 recorded (${file}) is not beside the report, so the SMILES is shown as text.`;
+  `The drawing the Chemical Structure step recorded (${file}) is not beside the report, so the SMILES is shown as text.`;
 /** The name of the scroll region that holds a drawing (T154: a figure kept at its own size scrolls sideways on a narrow screen). */
 export const HINT_DRAWING_REGION = "Drawing of antiSMASH's core structure, not a prediction (scrolls sideways on a narrow screen)";
 export const HINT_NOT_RECORDED =
-  "antiSMASH's core structure is not recorded: this report was written before Step 2 recorded it. Rerun Step 2 to record it.";
+  "antiSMASH's core structure is not recorded: this report was written before the Chemical Structure step recorded it. Rerun the Chemical Structure step to record it.";
 export const HINT_NONE = "No antiSMASH core structure is recorded for this cluster's region.";
 
 /** The consumers a hint is withheld from (`HintSmiles.withheld` keys) in the names the interface uses elsewhere. */
@@ -649,7 +649,7 @@ export const WITHHELD_CONSUMER_WORDS: Readonly<Record<string, string>> = {
 
 /**
  * PIKAChU's drawing of a hint (T245), as the report and the server give it: `not_recorded` = a report written before T245 (no `svg`
- * field: the block reads exactly as it did), `none` = Step 2 recorded no drawing (`svg: null`), `not_found` = it names a file the
+ * field: the block reads exactly as it did), `none` = the Chemical Structure step recorded no drawing (`svg: null`), `not_found` = it names a file the
  * server did not embed, `drawn` = the drawing's markup (the file PIKAChU wrote, unchanged) and who drew it (`svg_method`).
  */
 export type HintDrawingView =
@@ -676,7 +676,7 @@ export interface HintGroupView {
   withheldFrom: string[];
   withheldReasons: string[];
   method: string | null;
-  /** PIKAChU's drawing of the SMILES, made by Step 2 (T245); never drawn here and never the structure canvas. */
+  /** PIKAChU's drawing of the SMILES, made by the Chemical Structure step (T245); never drawn here and never the structure canvas. */
   drawing: HintDrawingView;
 }
 
@@ -755,7 +755,7 @@ const hintKey = (group: HintGroupView): string =>
 /**
  * antiSMASH's core structures of the cluster's region (`hint_smiles`), one group per distinct structure: the demo's BGC_007 has the
  * same structure for candidate clusters 4 and 5, which the group lists together. Nothing is drawn or computed from the SMILES here:
- * the drawing, where the report records one, is PIKAChU's, made by Step 2 (T245) and embedded by the server.
+ * the drawing, where the report records one, is PIKAChU's, made by the Chemical Structure step (T245) and embedded by the server.
  */
 export function hintSmiles(prediction?: TierAStructurePrediction | null): HintView | null {
   if (!prediction || recordedRoute(prediction) === null) return null;
@@ -780,7 +780,7 @@ export function hintSmiles(prediction?: TierAStructurePrediction | null): HintVi
 // --- groups: the funnel's route strip and its filter ----------------------------------------------------------------------
 
 /** Where one cluster stands: one of the six routes, or what an older / absent record leaves. */
-export type RouteGroupId = StructureRoute | 'LEGACY_TIER_A' | 'LEGACY_BYPASSED' | 'NOT_RECORDED' | 'NO_STEP2_RECORD';
+export type RouteGroupId = StructureRoute | 'LEGACY_TIER_A' | 'LEGACY_BYPASSED' | 'NOT_RECORDED' | 'NO_CHEMICAL_STRUCTURE_RECORD';
 
 export const LEGACY_GROUPS: readonly RouteGroupId[] = ['LEGACY_TIER_A', 'LEGACY_BYPASSED', 'NOT_RECORDED'];
 
@@ -789,12 +789,12 @@ export const GROUP_WORDS: Readonly<Record<RouteGroupId, string>> = {
   LEGACY_TIER_A: 'Tier A (route not recorded)',
   LEGACY_BYPASSED: 'Bypassed (route not recorded)',
   NOT_RECORDED: 'Route not recorded',
-  NO_STEP2_RECORD: 'No Step 2 record',
+  NO_CHEMICAL_STRUCTURE_RECORD: 'No Chemical Structure record',
 };
 
 export function routeGroupOf(bgc: Pick<ConsolidatedBGC, 'structure_prediction'>): RouteGroupId {
   const prediction = bgc.structure_prediction;
-  if (!prediction) return 'NO_STEP2_RECORD';
+  if (!prediction) return 'NO_CHEMICAL_STRUCTURE_RECORD';
   const route = recordedRoute(prediction);
   if (route !== null) return route;
   if (prediction.tractability_tier === LEGACY_TIER_A) return 'LEGACY_TIER_A';
@@ -815,13 +815,13 @@ export interface RouteGroups {
   anyRouted: boolean;
   /** Records that carry no route although they exist (an older report): drives the one-line note. */
   unrouted: number;
-  /** Clusters with no Step 2 record at all. */
+  /** Clusters with no Chemical Structure record at all. */
   noRecord: number;
   total: number;
 }
 
 /**
- * The route of every cluster counted from its record. The Step 2 report's own `route_counts` is not part of the dataset the page
+ * The route of every cluster counted from its record. The Chemical Structure report's own `route_counts` is not part of the dataset the page
  * loads (only the per-BGC records are merged into it), so the counts are tallied from the records: the same figures, since the
  * report's sum is `total_bgcs` and each record is one BGC.
  */
@@ -835,14 +835,14 @@ export function routeGroups(bgcs: ReadonlyArray<Pick<ConsolidatedBGC, 'structure
   const listed: RouteGroupId[] = [
     ...(anyRouted ? STRUCTURE_ROUTES : []),
     ...LEGACY_GROUPS.filter((id) => (tally.get(id) ?? 0) > 0),
-    ...(tally.get('NO_STEP2_RECORD') ? (['NO_STEP2_RECORD'] as RouteGroupId[]) : []),
+    ...(tally.get('NO_CHEMICAL_STRUCTURE_RECORD') ? (['NO_CHEMICAL_STRUCTURE_RECORD'] as RouteGroupId[]) : []),
   ];
   const unrouted = LEGACY_GROUPS.reduce((sum, id) => sum + (tally.get(id) ?? 0), 0);
   return {
     groups: listed.map((id) => ({ id, word: GROUP_WORDS[id], count: tally.get(id) ?? 0 })),
     anyRouted,
     unrouted,
-    noRecord: tally.get('NO_STEP2_RECORD') ?? 0,
+    noRecord: tally.get('NO_CHEMICAL_STRUCTURE_RECORD') ?? 0,
     total: bgcs.length,
   };
 }
@@ -867,7 +867,7 @@ export function matchesRouteFilter(bgc: Pick<ConsolidatedBGC, 'structure_predict
 /**
  * What the gallery says when a route filter is on and none of the chosen clusters holds a structure: how many clusters the filter
  * chose and why they hold none, in the route's own words (`NO_STRUCTURE_WHY`). Null for a group the design gives no reason for
- * (an older report's old word, a cluster with no Step 2 record), where the gallery keeps its generic sentence.
+ * (an older report's old word, a cluster with no Chemical Structure record), where the gallery keeps its generic sentence.
  */
 export function routeFilterEmptyNote(stage: string | null, count: number): string | null {
   const route = asRoute(routeFilterGroup(stage));

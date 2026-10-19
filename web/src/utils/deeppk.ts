@@ -2,7 +2,7 @@ import type { BioactivityProperties, DeepPKEndpointPrediction, DeepPKProfile } f
 import { withheldReason } from './structureCompleteness.ts';
 
 /**
- * What a Step 4 record can say about Deep-PK (T95, decision 15). Deep-PK is opt-in: its SMILES go
+ * What a Bioactivity & Properties record can say about Deep-PK (T95, decision 15). Deep-PK is opt-in: its SMILES go
  * to an external server, so the default run never asks for it and its `deeppk` block is `null`.
  * The five states keep that apart from failures and from missing data, read only from what the
  * report recorded (`deeppk`, `metadata.deeppk_requested`, `metadata.deeppk_error`,
@@ -11,7 +11,7 @@ import { withheldReason } from './structureCompleteness.ts';
  * - `available`: the service answered; `profile` holds its own endpoints.
  * - `withheld`: the run asked for Deep-PK but there was no structure to send for a reason the
  *   record gives: the structure is partial (T113: it has a wildcard atom, so it is a fragment and
- *   not a compound) or, since T230, the Step 2 route of the BGC predicts no structure at all. It
+ *   not a compound) or, since T230, the Chemical Structure route of the BGC predicts no structure at all. It
  *   was not sent, and `metadata.withheld.deeppk` names why. Not a failure of the service.
  * - `failed`: the run asked for Deep-PK but the service refused or could not process this
  *   structure (`metadata.deeppk_error` names why).
@@ -114,4 +114,4 @@ export const DEEPPK_PRIVACY_STATEMENT =
 
 /** How a run switches Deep-PK on, per execution path. */
 export const DEEPPK_HOW_TO_ENABLE =
-  'tick the Deep-PK box when starting a job, run funsuite bioactivity --deeppk, or set deeppk.enabled: true in config/config.yaml';
+  'tick the Deep-PK box when starting a job, run funsuite bioactivity-properties --deeppk, or set deeppk.enabled: true in config/config.yaml';

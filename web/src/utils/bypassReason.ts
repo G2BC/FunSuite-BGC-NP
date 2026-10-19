@@ -2,15 +2,15 @@ import type { IterativePksEvidence, TierAStructurePrediction } from '../types/bg
 import { isBypassedRecord, noEngineRoute } from './structureRoute.ts';
 
 /**
- * Why Step 2 left a cluster without a structure (T188). A BGC whose route runs no structure engine is recorded
- * by `step2_structure_predictor.py` as `tractability_tier: "Bypassed"` (since T233 the derived alias of its
+ * Why the Chemical Structure step left a cluster without a structure (T188). A BGC whose route runs no structure engine is recorded
+ * by `chemical_structure.py` as `tractability_tier: "Bypassed"` (since T233 the derived alias of its
  * `structure_route`; before it, the Tractability Gate's decision), with the `status` `Bypassed - Non-tractable
  * assembly line`, empty `a_domains` and monomers, the `consensus_class` it was routed by and `metadata.reason`
  * (the route's own words, or T204's sentence for an iterative PKS). That is all the producer records about
  * the decision, so the note is worded from it (T125: never from what the page could guess):
  *
  * - the class and `metadata.reason`, as recorded, always;
- * - the reason the Step 2 guide (`docs/step_02_structure_prediction.md`, section 2.1) gives for the
+ * - the reason the Chemical Structure guide (`docs/step_02_structure_prediction.md`, section 2.1) gives for the
  *   classes it explains, quoted word for word and labelled as the guide's, never as a finding about
  *   this cluster's enzymes: the page does not know which enzymes the cluster carries;
  * - nothing more for a class the guide does not explain (`Other`, `Isocyanide`, `Saccharide`);
@@ -19,13 +19,13 @@ import { isBypassedRecord, noEngineRoute } from './structureRoute.ts';
  *   guide's sentence on iterative PKS: the record is what says the cluster was bypassed as one, never
  *   the page's own reading of a class string.
  * - whether the record is route-driven (`structure_route` is recorded, T233): the note then opens with the route's word (T244:
- *   "Class only: Step 2 did not predict a structure for this cluster.", read through `noEngineRoute()`), where a record of an
+ *   "Class only: the Chemical Structure step did not predict a structure for this cluster.", read through `noEngineRoute()`), where a record of an
  *   older report keeps the words it was always given ("The Tractability Gate bypassed ...": nothing is inferred for it).
  *
  * `web/src/tests/frontendGuidelines.test.mjs` checks every quoted sentence against the guide.
  */
 
-/** A reason the Step 2 guide states for a group of classes, as the guide words it. */
+/** A reason the Chemical Structure guide states for a group of classes, as the guide words it. */
 export interface DocumentedBypassReason {
   /** The guide's heading for the group the sentence is about. */
   subject: string;
@@ -60,21 +60,21 @@ export const DOCUMENTED_BYPASS_REASONS: Readonly<Record<string, DocumentedBypass
   'NR-PKS': ITERATIVE_PKS,
 };
 
-/** The normalisation of a class that Step 2 uses (`TractabilityGate.normalize_class`). */
+/** The normalisation of a class that the Chemical Structure step uses (`TractabilityGate.normalize_class`). */
 export function normalizeGateClass(raw: string | null | undefined): string {
   if (!raw) return 'UNKNOWN';
   return raw.trim().toUpperCase().replace(/[\s_]+/g, ' ');
 }
 
 export interface BypassNote {
-  /** `consensus_class` as Step 2 recorded it; null when empty. */
+  /** `consensus_class` as the Chemical Structure step recorded it; null when empty. */
   consensusClass: string | null;
   /** `metadata.reason`; null when the record has none (a report written by other means). */
   recordedReason: string | null;
   /** The guide's reason for this class, or for the iterative PKS a tool named; null when the guide explains neither. */
   documented: DocumentedBypassReason | null;
   /**
-   * The tool predictions whose raw class named an iterative PKS to a routed core, as Step 2 recorded them
+   * The tool predictions whose raw class named an iterative PKS to a routed core, as the Chemical Structure step recorded them
    * (`metadata.iterative_pks_evidence`, T204, derived from the route evidence since T233); empty for any
    * other cluster and for a record written before T204.
    */
@@ -88,14 +88,17 @@ export interface BypassNote {
   heading: string;
 }
 
-/** The sentence the note opens with: the same for every record Step 2 ran no structure engine for. */
-export const NO_STRUCTURE_PREDICTED = 'Step 2 did not predict a structure for this cluster.';
+/** The sentence after a colon: "Class only: the Chemical Structure step did not ...". */
+const lowerFirst = (sentence: string): string => sentence.charAt(0).toLowerCase() + sentence.slice(1);
+
+/** The sentence the note opens with: the same for every record the Chemical Structure step ran no structure engine for. */
+export const NO_STRUCTURE_PREDICTED = 'The Chemical Structure step did not predict a structure for this cluster.';
 
 const nonEmptyString = (value: unknown): string | null =>
   typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
 
 /**
- * The entries of `metadata.iterative_pks_evidence` that are what Step 2 writes (a tool, its original id,
+ * The entries of `metadata.iterative_pks_evidence` that are what the Chemical Structure step writes (a tool, its original id,
  * its raw class and the labels read from it), in the order recorded. An entry that is not one, or a value
  * that is not a list, is dropped: nothing is made up to fill the note.
  */
@@ -119,10 +122,10 @@ export function iterativePksEvidence(prediction?: TierAStructurePrediction | nul
 }
 
 /**
- * Is this prediction a Bypassed one? The one definition of "bypassed" on the page (T203): Step 2 ran no structure engine for it,
+ * Is this prediction a Bypassed one? The one definition of "bypassed" on the page (T203): the Chemical Structure step ran no structure engine for it,
  * decided by the structure route (T231: Skipped, Needs review, Class only and Homology analog) and, for a report written before
  * the routing, by the alias it was stored with (`isBypassedRecord`, `utils/structureRoute.ts`, the only file that reads either),
- * never by the status text, the class or an empty `a_domains`. A BGC with no record at all is not bypassed (Step 2 records every
+ * never by the status text, the class or an empty `a_domains`. A BGC with no record at all is not bypassed (the Chemical Structure step records every
  * bypassed cluster), and a Partial record whose lists are empty is not either (it holds building blocks and never a SMILES).
  */
 export function isBypassed(prediction?: TierAStructurePrediction | null): boolean {
@@ -149,6 +152,6 @@ export function bypassNote(prediction?: TierAStructurePrediction | null): Bypass
           : null,
     iterativePks,
     route,
-    heading: route !== null ? `${route}: ${NO_STRUCTURE_PREDICTED}` : NO_STRUCTURE_PREDICTED,
+    heading: route !== null ? `${route}: ${lowerFirst(NO_STRUCTURE_PREDICTED)}` : NO_STRUCTURE_PREDICTED,
   };
 }

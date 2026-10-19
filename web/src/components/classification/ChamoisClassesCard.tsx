@@ -56,7 +56,7 @@ const EmptyState: React.FC<{ state: Exclude<ChamoisState, { kind: 'available' }>
           <p>
             <span className="font-semibold text-slate-900 dark:text-slate-100">No CHAMOIS block in this report. </span>
             It was written before CHAMOIS became opt-in, so it does not record whether CHAMOIS was requested. To add it,
-            run funsuite classify --chamois on the sample.
+            run funsuite chemical-classification --chamois on the sample.
           </p>
         )}
       </div>
@@ -65,7 +65,7 @@ const EmptyState: React.FC<{ state: Exclude<ChamoisState, { kind: 'available' }>
 };
 
 /**
- * Step 3 CHAMOIS block of one BGC (T101): the ChemOnt classes CHAMOIS predicts from the BGC's genes
+ * The Chemical Classification CHAMOIS block of one BGC (T101): the ChemOnt classes CHAMOIS predicts from the BGC's genes
  * (upstream's own call, probability above `probability_threshold`), kept apart from ClassyFire's
  * labels (a different input: the genes, not the predicted SMILES), or a truthful empty state that
  * tells "not requested" (the default, opt-in) from a requested run that gave this BGC nothing.
@@ -192,7 +192,7 @@ export const ChamoisClassesCard: React.FC<{ classification?: ChemicalClassificat
 };
 
 /**
- * One line above the Step 3 table (T101): how many BGCs carry CHAMOIS predictions, and why the
+ * One line above the Chemical Classification table (T101): how many BGCs carry CHAMOIS predictions, and why the
  * others do not. When no BGC has any it says CHAMOIS was not requested, never "0 predicted".
  */
 export const ChamoisSampleSummary: React.FC<{ records: Array<ChemicalClassification | null | undefined> }> = ({
@@ -204,7 +204,7 @@ export const ChamoisSampleSummary: React.FC<{ records: Array<ChemicalClassificat
 
   const clauses: string[] = [];
   if (counts.available) clauses.push(`${counts.available} with CHAMOIS ChemOnt classes`);
-  if (counts.failed) clauses.push(`${counts.failed} requested with no prediction (each BGC's Step 3 tab says why)`);
+  if (counts.failed) clauses.push(`${counts.failed} requested with no prediction (each BGC's Chemical Classification tab says why)`);
   if (counts.no_answer) clauses.push(`${counts.no_answer} requested with no answer recorded`);
   if (counts.unknown) clauses.push(`${counts.unknown} from a report written before the opt-in, which does not record whether CHAMOIS was requested`);
 
@@ -216,7 +216,7 @@ export const ChamoisSampleSummary: React.FC<{ records: Array<ChemicalClassificat
         <span className="font-semibold text-slate-900 dark:text-slate-100">CHAMOIS (local, optional): </span>
         {notRequested
           ? `not requested for this sample, so no ChemOnt classes were predicted from the BGC genes. To add them, ${CHAMOIS_HOW_TO_ENABLE}.`
-          : `${clauses.join('; ')}${counts.not_requested ? `; ${counts.not_requested} not requested` : ''} (of ${total} clusters). Open a cluster's Step 3 tab for its classes.`}
+          : `${clauses.join('; ')}${counts.not_requested ? `; ${counts.not_requested} not requested` : ''} (of ${total} clusters). Open a cluster's Chemical Classification tab for its classes.`}
       </p>
     </div>
   );

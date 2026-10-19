@@ -4,7 +4,7 @@ import { ADomainFeature } from '../../types/bgc';
 import { revealFocused } from '../../utils/focusScroll';
 import { FirstDrawableNotes, noteFor, noteName } from '../../utils/firstDrawableCall';
 import { ribbonConfidence } from '../../utils/ribbonConfidence';
-import { RIBBON_EMPTY, type NoEngineWords } from '../../utils/step2Record';
+import { RIBBON_EMPTY, type NoEngineWords } from '../../utils/chemicalStructureRecord';
 
 // Both selection props are required (T175): the page owns the one selected domain and shares it with the domain table, so a
 // caller that forgets them fails the type check instead of drawing modules that look clickable and do nothing.
@@ -15,7 +15,7 @@ interface AssemblyRibbonProps {
   selectedDomainId: string | null;
   onSelectDomain: (domain: ADomainFeature) => void;
   /**
-   * The words for a record Step 2 ran no structure engine for (`noEngineWords`, T203, T244: in its route's word), or null: Step 2 did
+   * The words for a record the Chemical Structure step ran no structure engine for (`noEngineWords`, T203, T244: in its route's word), or null: the Chemical Structure step did
    * not look for monomers, which is not "none predicted". Required: a caller that forgets it fails the type check.
    */
   noEngine: NoEngineWords | null;

@@ -74,6 +74,12 @@ def step_title(step_id: str) -> str:
     return pipeline_step(step_id).title
 
 
+def step_badge(step_id: str) -> str:
+    """``"Step 3"``: the badge of a stage, the one place a step number is shown on its own (the web's stage
+    catalogue, ``server/job_manager.PIPELINE_STAGES``, T253)."""
+    return f"Step {pipeline_step(step_id).number}"
+
+
 def step_position(step_id: str) -> str:
     """``"Step 3/5"``: the step's place in the order of the stages."""
     return f"Step {pipeline_step(step_id).number}/{len(STEPS)}"

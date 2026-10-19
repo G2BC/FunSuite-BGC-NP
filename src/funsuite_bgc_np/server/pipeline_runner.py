@@ -77,6 +77,7 @@ from ..pipeline_steps import (
     CHEMICAL_CLASSIFICATION,
     CHEMICAL_STRUCTURE,
     STEP_IDS,
+    step_heading,
     step_position,
     step_title,
 )
@@ -106,7 +107,7 @@ from ..chemical_classification import ChemicalClassifier
 from ..bioactivity_properties import BioactivityPropertiesPredictor
 from ..structure_routing import ROUTES_TSV_NAME, route_count_words
 from ..tool_envs import env_bin_dir, tool_subprocess_env
-from .job_manager import JOB_STAGE_OF_STEP, JobManager, global_job_manager
+from .job_manager import JobManager, global_job_manager, stage_of
 
 logger = logging.getLogger(__name__)
 
@@ -275,8 +276,8 @@ class JobPipelineReporter(PipelineReporter):
 
     def complete_step(self, step: str) -> None:
         super().complete_step(step)
-        stage = JOB_STAGE_OF_STEP[step]
-        self.job_manager.set_current_step(self.job_id, min(len(JOB_STAGE_OF_STEP), stage + 1), STEP_DONE_PROGRESS[step])
+        # The stage of the step ends here (T253); the next one starts when the runner starts it (`set_stage_running`).
+        self.job_manager.set_stage_done(self.job_id, stage_of(step), STEP_DONE_PROGRESS[step])
         self.job_manager.append_log(self.job_id, f"✓ Successfully finished {step_position(step)}")
 
     def stream_command(
@@ -610,9 +611,9 @@ def merge_step_reports(
 
     # (label, report path, list key in the report, field of the BGC it fills)
     reports = (
-        ("Step 2 predictions", chemical_structure_json_path, "predictions", "structure_prediction"),
-        ("Step 3 classifications", chemical_classification_json_path, "classifications", "chemical_classification"),
-        ("Step 4 bioactivity", bioactivity_properties_json_path, "predictions", "bioactivity_properties"),
+        (step_title(CHEMICAL_STRUCTURE), chemical_structure_json_path, "predictions", "structure_prediction"),
+        (step_title(CHEMICAL_CLASSIFICATION), chemical_classification_json_path, "classifications", "chemical_classification"),
+        (step_title(BIOACTIVITY_PROPERTIES), bioactivity_properties_json_path, "predictions", "bioactivity_properties"),
     )
     for label, report, key, bgc_field in reports:
         if not report or not Path(report).is_file():
@@ -1524,7 +1525,7 @@ def _close_mibig_search_card(
             job_manager.update_tool_status(job_id, "mibig_blast", "completed", artifact=str(summary))
     elif card.status == "pending":
         reason = (
-            "no candidate BGC to search" if candidates == 0 else "its stage did not start; see the Step 1 log"
+            "no candidate BGC to search" if candidates == 0 else f"its stage did not start; see the {step_title(BGC_MINING)} log"
         )
         job_manager.update_tool_status(job_id, "mibig_blast", "bypassed", f"{MIBIG_SEARCH_SKIPPED}: {reason}")
 
@@ -1611,11 +1612,11 @@ def run_pipeline_worker(
         job_manager.start_job(job_id)
 
         # -------------------------------------------------------------
-        # STEP 1: BGC MINING & MOBILOME
+        # BGC MINING & MOBILOME
         # -------------------------------------------------------------
-        job_manager.set_current_step(job_id, JOB_STAGE_OF_STEP[BGC_MINING], 10)
+        job_manager.set_stage_running(job_id, stage_of(BGC_MINING), 10)
         job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
-        job_manager.append_log(job_id, "▶ STEP 1: BGC MINING & MOBILOME CONSENSUS")
+        job_manager.append_log(job_id, f"▶ {step_heading(BGC_MINING).upper()} & MOBILOME CONSENSUS")
         job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
 
         mining_candidates = {"antismash", "fbgm", "funbgcex", "cassis", "starfish", "icsbgc", "smips"}
@@ -1665,26 +1666,26 @@ def run_pipeline_worker(
         ]
         _preflight(job_manager, job_id, reporter, BGC_MINING, bgc_mining_required)
         if deeppk:
-            # Step 4 verifies Deep-PK again, but only after hours of Steps 1-3: check it now, offline.
+            # Bioactivity & Properties verifies Deep-PK again, but only after hours of the steps before it: check it now, offline.
             job_manager.append_log(
                 job_id,
-                "Deep-PK was requested: Step 4 will send the unique predicted SMILES to the Deep-PK "
+                f"Deep-PK was requested: {step_title(BIOACTIVITY_PROPERTIES)} will send the unique predicted SMILES to the Deep-PK "
                 "server (University of Queensland); verifying its settings now (no network).",
             )
             _preflight(job_manager, job_id, reporter, BIOACTIVITY_PROPERTIES, ["deeppk"])
         if chamois:
-            # Step 3 verifies CHAMOIS again, but only after hours of Steps 1-2: check it now.
+            # Chemical Classification verifies CHAMOIS again, but only after hours of the steps before it: check it now.
             job_manager.append_log(
                 job_id,
-                "CHAMOIS was requested: Step 3 will run the upstream chamois predict locally on the "
+                f"CHAMOIS was requested: {step_title(CHEMICAL_CLASSIFICATION)} will run the upstream chamois predict locally on the "
                 "region GenBank files (nothing is sent anywhere); verifying its environment now.",
             )
             _preflight(job_manager, job_id, reporter, CHEMICAL_CLASSIFICATION, ["chamois"])
         if paras:
-            # Step 2 verifies PARAS again (with its interpreter), but only after Step 1: check it now, where it will run.
+            # Chemical Structure verifies PARAS again (with its interpreter), but only after BGC Mining: check it now, where it will run.
             job_manager.append_log(
                 job_id,
-                "PARAS was requested: Step 2 will ask upstream PARAS (standard model, local, nothing sent anywhere) about "
+                f"PARAS was requested: {step_title(CHEMICAL_STRUCTURE)} will ask upstream PARAS (standard model, local, nothing sent anywhere) about "
                 "the A domains the structure route lets a predictor read; verifying its environment and models now.",
             )
             _preflight(job_manager, job_id, reporter, CHEMICAL_STRUCTURE, ["paras"], python=chemical_structure_python(), hint=raichu_env_hint())
@@ -1751,13 +1752,13 @@ def run_pipeline_worker(
 
         job = job_manager.get_job(job_id)
         if job and job.cancel_requested:
-            job_manager.append_log(job_id, "Pipeline aborted after Step 1.")
+            job_manager.append_log(job_id, f"Pipeline aborted after {step_heading(BGC_MINING)}.")
             return
 
         new_signature = _file_signature(consolidated_json)
         if new_signature is None or new_signature == stale_signature:
             raise RuntimeError(
-                f"Step 1 consolidation did not write {consolidated_json} for this job; "
+                f"{step_title(BGC_MINING)} consolidation did not write {consolidated_json} for this job; "
                 "an older or another sample's dataset is never used in its place."
             )
 
@@ -1780,9 +1781,9 @@ def run_pipeline_worker(
             consolidated_data = json.loads(consolidated_json.read_text(encoding="utf-8"))
             consolidated_meta = consolidated_data.get("metadata", {})
         except (OSError, ValueError, AttributeError) as err:  # AttributeError: a JSON value that is no object
-            raise RuntimeError(f"Step 1 wrote a consolidated dataset that cannot be read: {consolidated_json}: {err}") from err
+            raise RuntimeError(f"{step_title(BGC_MINING)} wrote a consolidated dataset that cannot be read: {consolidated_json}: {err}") from err
         if not isinstance(consolidated_meta, dict):
-            raise RuntimeError(f"Step 1 wrote a consolidated dataset whose 'metadata' is not an object: {consolidated_json}")
+            raise RuntimeError(f"{step_title(BGC_MINING)} wrote a consolidated dataset whose 'metadata' is not an object: {consolidated_json}")
 
         # The dataset says which thresholds produced it, from here on: a job that fails in a later step
         # leaves this Step 1 dataset behind, and it must not look like the product of other settings.
@@ -1831,7 +1832,7 @@ def run_pipeline_worker(
                 )
             else:
                 job_manager.update_tool_status(
-                    job_id, "bigscape", "failed", "BiG-SCAPE produced no result; see the Step 1 log"
+                    job_id, "bigscape", "failed", f"BiG-SCAPE produced no result; see the {step_title(BGC_MINING)} log"
                 )
 
         if skip_corefinder:
@@ -1865,7 +1866,7 @@ def run_pipeline_worker(
                     job_id,
                     "corefinder",
                     "failed",
-                    cf_meta.get("error") or "CoreFinder produced no result; see the Step 1 log",
+                    cf_meta.get("error") or f"CoreFinder produced no result; see the {step_title(BGC_MINING)} log",
                 )
 
         job_manager.update_tool_status(
@@ -1874,11 +1875,12 @@ def run_pipeline_worker(
         reporter.complete_step(BGC_MINING)
 
         # -------------------------------------------------------------
-        # STEP 2: CHEMICAL STRUCTURE PREDICTION & RIPP
+        # CHEMICAL STRUCTURE PREDICTION & RIPP (BGC Annotate, which also starts after BGC Mining, has no web runner yet:
+        # T265, T266)
         # -------------------------------------------------------------
-        job_manager.set_current_step(job_id, JOB_STAGE_OF_STEP[CHEMICAL_STRUCTURE], 40)
+        job_manager.set_stage_running(job_id, stage_of(CHEMICAL_STRUCTURE), 40)
         job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
-        job_manager.append_log(job_id, "▶ STEP 2: CHEMICAL STRUCTURE PREDICTION & RIPP")
+        job_manager.append_log(job_id, f"▶ {step_heading(CHEMICAL_STRUCTURE).upper()} PREDICTION & RIPP")
         job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
 
         # Step 2 imports RAIChU, which exists only in funsuite-raichu: it runs as `funsuite
@@ -1908,7 +1910,7 @@ def run_pipeline_worker(
 
         chemical_structure_label = f"{step_title(CHEMICAL_STRUCTURE)} (funsuite chemical-structure)"
         chemical_structure_log = reporter.start_tool(CHEMICAL_STRUCTURE, 1, 1, chemical_structure_label)
-        job_manager.append_log(job_id, f"Step 2 runs with {python2} (log: {chemical_structure_log})")
+        job_manager.append_log(job_id, f"{step_title(CHEMICAL_STRUCTURE)} runs with {python2} (log: {chemical_structure_log})")
         chemical_structure_error: str | None = None
         try:
             reporter.stream_command(
@@ -1934,7 +1936,7 @@ def run_pipeline_worker(
                 )
         if chemical_structure_error:
             for t_id in chemical_structure_cards:
-                job_manager.update_tool_status(job_id, t_id, "failed", "funsuite chemical-structure failed; see the Step 2 log")
+                job_manager.update_tool_status(job_id, t_id, "failed", f"funsuite chemical-structure failed; see the {step_title(CHEMICAL_STRUCTURE)} log")
             raise RuntimeError(chemical_structure_error)
         report2 = ChemicalStructureReport.model_validate_json(chemical_structure_out.read_text(encoding="utf-8"))
 
@@ -1949,15 +1951,15 @@ def run_pipeline_worker(
 
         job = job_manager.get_job(job_id)
         if job and job.cancel_requested:
-            job_manager.append_log(job_id, "Pipeline aborted after Step 2.")
+            job_manager.append_log(job_id, f"Pipeline aborted after {step_heading(CHEMICAL_STRUCTURE)}.")
             return
 
         # -------------------------------------------------------------
-        # STEP 3: CHEMICAL CLASSIFICATION
+        # CHEMICAL CLASSIFICATION
         # -------------------------------------------------------------
-        job_manager.set_current_step(job_id, JOB_STAGE_OF_STEP[CHEMICAL_CLASSIFICATION], 70)
+        job_manager.set_stage_running(job_id, stage_of(CHEMICAL_CLASSIFICATION), 70)
         job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
-        job_manager.append_log(job_id, "▶ STEP 3: CHEMICAL CLASSIFICATION & TAXONOMY")
+        job_manager.append_log(job_id, f"▶ {step_heading(CHEMICAL_CLASSIFICATION).upper()} & TAXONOMY")
         job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
 
         # CHAMOIS is opt-in (decision 15, T101): the job runs it only when the launcher's box was
@@ -2007,17 +2009,17 @@ def run_pipeline_worker(
 
         job = job_manager.get_job(job_id)
         if job and job.cancel_requested:
-            job_manager.append_log(job_id, "Pipeline aborted after Step 3.")
+            job_manager.append_log(job_id, f"Pipeline aborted after {step_heading(CHEMICAL_CLASSIFICATION)}.")
             return
 
         # -------------------------------------------------------------
-        # STEP 4: BIOACTIVITY & PROPERTIES PREDICTION
+        # BIOACTIVITY & PROPERTIES PREDICTION
         # -------------------------------------------------------------
-        job_manager.set_current_step(job_id, JOB_STAGE_OF_STEP[BIOACTIVITY_PROPERTIES], 88)
+        job_manager.set_stage_running(job_id, stage_of(BIOACTIVITY_PROPERTIES), 88)
         job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
         job_manager.append_log(
             job_id,
-            "▶ STEP 4: BIOACTIVITY & PROPERTIES (ADMET-AI + PIKAChU" + (" + Deep-PK)" if deeppk else ")"),
+            f"▶ {step_heading(BIOACTIVITY_PROPERTIES).upper()} (ADMET-AI + PIKAChU" + (" + Deep-PK)" if deeppk else ")"),
         )
         job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
 
@@ -2078,7 +2080,7 @@ def run_pipeline_worker(
         # -------------------------------------------------------------
         # UNIFIED DATASET ENRICHMENT & SVG EMBEDDING
         # -------------------------------------------------------------
-        job_manager.append_log(job_id, "Consolidating Step 1-4 multi-omics discovery datasets...")
+        job_manager.append_log(job_id, "Merging the step reports into the consolidated dataset...")
         # The one write of the merged dataset, and the only one that is not Step 1's own (T151): this
         # job produced Steps 1-4 as a unit, so its dataset keeps all of them in one file. Opening a
         # sample later merges the same reports in memory and writes nothing.
@@ -2098,7 +2100,7 @@ def run_pipeline_worker(
         unmerged = [*enrichment.failures, *([enrichment.save_error] if enrichment.save_error else [])]
         if unmerged:
             raise EnrichmentError(
-                "Steps 1-4 ran, but their results did not all reach the dataset "
+                "The steps of this job ran, but their results did not all reach the dataset "
                 f"{consolidated_json}: " + "; ".join(unmerged)
             )
 
@@ -2123,11 +2125,11 @@ def run_pipeline_worker(
         if finished and finished.warnings:
             job_manager.append_log(
                 job_id,
-                f"All 4 pipeline steps ran and their results are in the dataset, with {len(finished.warnings)} "
+                f"Every step of this job ran and its results are in the dataset, with {len(finished.warnings)} "
                 "warning(s): see the WARNING lines above.",
             )
         else:
-            job_manager.append_log(job_id, "🎉 All 4 pipeline steps completed successfully!")
+            job_manager.append_log(job_id, "🎉 Every step of this job completed successfully!")
 
     except Exception as err:
         logger.exception(f"Pipeline job {job_id} encountered an error: {err}")

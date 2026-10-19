@@ -22,7 +22,7 @@ export const PhysicochemicalMetrics: React.FC<PhysicochemicalMetricsProps> = ({ 
           <Pill className="w-4 h-4 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
           Physicochemical & ADMET Properties
         </h4>
-        <PartialStructureNotice completeness={partial} consequence={PARTIAL_STRUCTURE_CONSEQUENCE.step4} />
+        <PartialStructureNotice completeness={partial} consequence={PARTIAL_STRUCTURE_CONSEQUENCE.bioactivityProperties} />
         <BioactivityNotComputed
           reason={withheldReason(bioactivity, 'molecular_weight') ?? 'the structure is partial (a wildcard atom)'}
         />

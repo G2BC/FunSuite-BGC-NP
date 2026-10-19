@@ -41,6 +41,7 @@ from .. import __version__
 from ..base import extract_sample_name
 from ..cassis import resolve_anchors
 from ..defaults import available_cpus
+from ..pipeline_steps import BGC_MINING, step_title
 from ..setup_envs import env_variables_warning
 from ..step_reports import pre_five_step_problem
 from .job_manager import JobManager, global_job_manager, pipeline_catalogue
@@ -82,7 +83,7 @@ def bgc_mining_rejection_message(filename: str) -> str:
     """The answer to an upload whose extension is not in ``BGC_MINING_ALLOWED_EXTENSIONS``."""
     kinds = {kind: ", ".join(extensions) for kind, extensions in BGC_MINING_EXTENSION_GROUPS}
     return (
-        f"Invalid file format '{filename}'. Step 1 requires genome sequences in GenBank ({kinds['GenBank']}), "
+        f"Invalid file format '{filename}'. {step_title(BGC_MINING)} requires genome sequences in GenBank ({kinds['GenBank']}), "
         f"FASTA ({kinds['FASTA']}) with optional GFF ({kinds['GFF']}), or a compressed archive ({kinds['archive']}). "
         "Raw JSON and other formats cannot be mined."
     )
@@ -608,8 +609,8 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             return
 
         if path == "/api/pipeline/tools":
-            # The cards and stages every job has (T122): the progress page shows them, and the
-            # stage descriptions, from this list instead of one of its own before a job exists.
+            # The cards and stages every job has (T122, T253): the progress page shows them, and the
+            # stage badges, titles and descriptions, from this list instead of one of its own before a job exists.
             self.send_json_response(pipeline_catalogue())
             return
 
@@ -644,7 +645,7 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
                     "total_logs": len(job.logs),
                     "status": job.status,
                     "progress_percent": job.progress_percent,
-                    "current_step": job.current_step,
+                    "running_stages": list(job.running_stages),
                 }
             )
             return

@@ -1,12 +1,12 @@
 import type { TierAStructurePrediction } from '../types/bgc';
 
 /**
- * The A domains whose module of the structure took the first call RAIChU can draw and not the tool's top call (T239; Step 2 guide,
+ * The A domains whose module of the structure took the first call RAIChU can draw and not the tool's top call (T239; Chemical Structure guide,
  * 4.11, decision D19 of `docs/step_02_structure_routing.md`).
  *
  * Where the top call of an A domain is a substrate RAIChU has no name for (demo BGC_008: antiSMASH's `4clBza`) and another
  * predictor's call is one it has (Stachelhaus-NN's `Ala`), the headline assembly takes the second one. It is FunSuite's choice
- * (`funsuite-heuristic:first-drawable-call`) over a tool's top call, taken knowingly, and Step 2 records it where it acts:
+ * (`funsuite-heuristic:first-drawable-call`) over a tool's top call, taken knowingly, and the Chemical Structure step records it where it acts:
  * `metadata.first_drawable_calls`, one entry per such domain (`domain_id`, `locus_tag`, `top_call`, `used_call`, `method`,
  * `reason`). The ribbon prints the call it drew (`predicted_monomer_sequence`) and the domain table prints the top call
  * (`a_domains`), each true; this module turns the record's entry into the words that say why they differ, so the page does not
@@ -15,7 +15,7 @@ import type { TierAStructurePrediction } from '../types/bgc';
  * This file is the ONE reader of those fields (`frontendGuidelines.test.mjs`, the same scan as `structureRoute.ts`'s: no component
  * reads `first_drawable_calls`, `top_call`, `used_call`, `selection_reason`, `selection_method` or `substrate_source`):
  *
- * - an entry that is not what Step 2 writes is dropped, and so is a list that is not a list (a note the record cannot back is not
+ * - an entry that is not what the Chemical Structure step writes is dropped, and so is a list that is not a list (a note the record cannot back is not
  *   drawn); an entry whose two calls are one substrate is dropped too, because "drawn with X, not the top call X" would be false;
  * - the tool names, substrates, the method label and the reason are passed on as recorded; the only words of the page's own are
  *   the connecting ones of `summary` and the two fixed sentences below, and `ruleWords` rewrites a `funsuite-heuristic:<name>` label
@@ -27,10 +27,10 @@ import type { TierAStructurePrediction } from '../types/bgc';
  * Pure: types only are imported, so `firstDrawableCall.test.mjs` runs it without a browser.
  */
 
-/** The label of the sentence the domain table quotes from the record: `Reason recorded by Step 2: <reason>`. */
-export const FIRST_DRAWABLE_REASON_LABEL = 'Reason recorded by Step 2: ';
+/** The label of the sentence the domain table quotes from the record: `Reason recorded by the Chemical Structure step: <reason>`. */
+export const FIRST_DRAWABLE_REASON_LABEL = 'Reason recorded by the Chemical Structure step: ';
 /** What the table says when an entry carries no reason (nothing is invented in its place). */
-export const FIRST_DRAWABLE_NO_REASON = 'Step 2 recorded no reason for this choice.';
+export const FIRST_DRAWABLE_NO_REASON = 'The Chemical Structure step recorded no reason for this choice.';
 
 /** One call as the note names it. */
 export interface NotedCall {
@@ -53,7 +53,7 @@ export interface FirstDrawableNote {
   top: NotedCall;
   /** The rule's label as recorded, in words ("FunSuite heuristic: first drawable call"); null when the entry names none. */
   rule: string | null;
-  /** Step 2's reason for the choice, exactly as recorded; null when the entry has none. */
+  /** The Chemical Structure step's reason for the choice, exactly as recorded; null when the entry has none. */
   reason: string | null;
   /** The two calls in one sentence: `Drawn with Ala (Stachelhaus-NN, rank 2), not the top call 4clBza (antiSMASH_NRPSPredictor)`. */
   summary: string;
@@ -101,7 +101,7 @@ export function summaryOf(used: UsedCall, top: NotedCall): string {
 /**
  * The note of each A domain whose module took the first drawable call, by `domain_id`, in the order recorded. Empty for a record
  * without `metadata.first_drawable_calls`; an entry that is not one is dropped, and when a domain is listed twice the first entry
- * stands (Step 2 writes one per domain).
+ * stands (the Chemical Structure step writes one per domain).
  */
 export function firstDrawableCalls(prediction?: TierAStructurePrediction | null): FirstDrawableNotes {
   const notes = new Map<string, FirstDrawableNote>();
@@ -131,7 +131,7 @@ export function firstDrawableCalls(prediction?: TierAStructurePrediction | null)
 
 /**
  * The note for a domain, or null. `drawn` is the monomer the ribbon prints for the module (the ribbon pairs
- * `predicted_monomer_sequence[i]` with `a_domains[i]`, and Step 2 leaves a domain out of the monomers when nobody named it, so the
+ * `predicted_monomer_sequence[i]` with `a_domains[i]`, and the Chemical Structure step leaves a domain out of the monomers when nobody named it, so the
  * pairing can slip): with it, the note is returned only when that monomer is the call the record says was drawn, so a module that
  * shows another substrate never carries a sentence that says `Ala`. The domain table passes none.
  */

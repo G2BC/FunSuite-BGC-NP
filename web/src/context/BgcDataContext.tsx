@@ -166,7 +166,7 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
         );
       }
       if (!res.ok) {
-        // The server says why (an unreadable dataset, a Step 2-4 report it cannot merge): show its words.
+        // The server says why (an unreadable dataset, a step report it cannot merge): show its words.
         const reason = await responseErrorMessage(res);
         throw new Error(reason ?? `The server returned HTTP ${res.status} while loading sample "${targetId}".`);
       }

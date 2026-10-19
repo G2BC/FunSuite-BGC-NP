@@ -23,6 +23,7 @@ from funsuite_bgc_np.pipeline_steps import (
     STEP_IDS,
     STEPS,
     pipeline_step,
+    step_badge,
     step_heading,
     step_number,
     step_title,
@@ -46,6 +47,8 @@ def test_the_five_steps_in_their_order() -> None:
     assert STEP_IDS == (BGC_MINING, BGC_ANNOTATE, CHEMICAL_STRUCTURE, CHEMICAL_CLASSIFICATION, BIOACTIVITY_PROPERTIES)
     assert all(step.kebab == step.id.replace("_", "-") for step in STEPS)
     assert step_heading(CHEMICAL_STRUCTURE) == "Step 3/5 — Chemical Structure"
+    # The badge of a stage (the web job's catalogue, T253): the one other place the number is shown.
+    assert [step_badge(step.id) for step in STEPS] == ["Step 1", "Step 2", "Step 3", "Step 4", "Step 5"]
     assert (step_number(BIOACTIVITY_PROPERTIES), step_title(BGC_MINING)) == (5, "BGC Mining")
 
 

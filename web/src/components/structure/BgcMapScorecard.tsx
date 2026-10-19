@@ -1,14 +1,14 @@
 import React from 'react';
 import { Target, CheckCircle2, AlertCircle, Info } from 'lucide-react';
-import type { NoEngineWords } from '../../utils/step2Record';
+import type { NoEngineWords } from '../../utils/chemicalStructureRecord';
 
 interface BgcMapScorecardProps {
   score?: number | null;
   bgcId: string;
-  /** `metadata.withheld.bgc_map` of the Step 2 record: why BGC-MAP was not run (a partial structure, T113). */
+  /** `metadata.withheld.bgc_map` of the Chemical Structure record: why BGC-MAP was not run (a partial structure, T113). */
   withheldReason?: string | null;
   /**
-   * The words for a record Step 2 ran no structure engine for (`noEngineWords`, T203, T244: in its route's word), or null: there was
+   * The words for a record the Chemical Structure step ran no structure engine for (`noEngineWords`, T203, T244: in its route's word), or null: there was
    * no structure for BGC-MAP to score. Required: a caller that forgets it fails the type check.
    */
   noEngine: NoEngineWords | null;
