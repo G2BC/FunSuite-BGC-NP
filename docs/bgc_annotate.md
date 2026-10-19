@@ -1,0 +1,453 @@
+# BGC Annotate (Step 2): specification
+
+Written by card T262 on 2026-10-19 from the user's decisions 30–38 (`docs/remediation/README.md`) and the science of the
+annotation card pack v1.4.1, which decision 37 supersedes. Cards T263–T291 cite this file by section; a rule a later card needs
+is here or in a decision, never in the pack. Nothing below is an open question: the answers of 2026-10-19 (decision 38) are
+written into §1 (scope), §4 (roles), §5 (level names) and §8 (tool list).
+
+**Names (decision 30).** BGC Annotate is Step 2 of five: 1 BGC Mining, 2 BGC Annotate, 3 Chemical Structure (the old Step 2),
+4 Chemical Classification, 5 Bioactivity & Properties. The step is `bgc-annotate` in CLI commands and web ids (the command is
+`funsuite bgc-annotate`) and `bgc_annotate` in config keys, modules, rules, result directories and files. The step number
+appears only in UI badges, stage order and docs titles. T249 holds the full rename table; any other name used below follows
+decision 30's pattern and gives way to T249's table where the two differ. In this file "Step 2" is BGC Annotate and "Step 3"
+is Chemical Structure, as after the renumbering train (T250–T254).
+
+**Facts marked *unverified*** were not measured when this spec was written; the card named next to each measures it against
+the upstream source before it is coded (board protocol, rule 3). **References:** `§n.m` is item or subsection `m` of section
+`n`; `Pn` is policy `n` of §6.2.
+
+## 1. Scope
+
+1. **The genes annotated are the genes of every consolidated BGC, and no others.** For each `ConsolidatedBGC` of the sample's
+   consolidated report, the genes are `ConsolidatedBGC.genes`: every CDS that overlaps the consensus span `[max_start,
+   max_end]`, which is the union of the Step 1 tools' predictions (`ConsensusMerger._consolidate_genes`; the user's choice of
+   2026-10-07, T196 option A, so a CDS that no tool claims but that lies in the span is included).
+2. **No flank genes** (decision 38). Nothing outside `[max_start, max_end]` is annotated, however close. A gene outside every
+   BGC is not annotated. The BGC's borders are Step 1's (consolidation, CASSIS); Step 2 never moves them.
+3. **One genome per sample** (decisions 7 and 36). Nothing is compared across genomes.
+4. **Identity comes from the input files, function from the pipeline** (decision 34). From the input annotation and proteome
+   files Step 2 takes only identifiers (locus tag, protein id), coordinates, strand, the gene model, the translation and the
+   `gene` / `product` labels. `gene` and `product` stay **identity labels** (decision 38): they are shown as the names the
+   submitter gave, are never evidence, never set a role, a class or a level, and are not parsed for keywords. No functional
+   note of an input file (InterPro, Pfam, KEGG, eggNOG, COG, GO, EC, BUSCO, secreted, membrane, MEROPS, CAZy, db_xref) is read
+   (T261 stops reading them).
+5. **One protein, one sequence key.** A protein's sequence key is the lower-case hexadecimal `sha256` of the UTF-8 bytes of its
+   normalized translation. Normalization, in this order: remove all whitespace; upper-case; remove one terminal `*`. A
+   translation that is empty after normalization, or that holds an internal `*`, gets no key: the gene is reported with level
+   `E5`, role `unknown` and the flag `no_usable_translation` (with the reason), and no annotator is run on it. Every annotator
+   runs once per distinct key, and its rows are reported at every locus tag that carries that key (a duplicated gene, or a gene
+   that two overlapping BGCs share, is computed once). The key is internal: every consumer-facing table leads with the gene's
+   identity (§2, §3).
+6. **Out of scope** (each belongs elsewhere or is excluded by a decision): gene prediction and ORF rescue (Step 1; T291, opt-in);
+   BGC detection, borders and families (Step 1); the chemical structure and A-domain substrate calls (Step 3, which runs in
+   parallel with Step 2, decision 30); Starship element boundaries, cargo, naves, haplotypes and Starbase/FungAGE delimiting
+   (decision 36: never approximated).
+
+## 2. Outputs
+
+1. **Where** (decision 31). Everything Step 2 writes for a sample is under `results/{sample}/bgc_annotate/`:
+   - `evidence/<annotator>.tsv`: one gene-evidence table per annotator (§3.1), `locus_tag` first, one row per feature.
+   - `evidence/<annotator>.bgc.tsv`: one BGC-evidence table per annotator that has BGC-level rows (§3.2), `bgc_id` first.
+   - `raw/<annotator>/`: the upstream tool's own output files, kept unchanged for provenance (the files a row was parsed from),
+     for an annotator that runs a tool. An ingest annotator (T267–T269) copies nothing: its tool-run record (§3.4) names the
+     Step 1 files it read.
+   - the step report `bgc_annotate.json` (decision 30's `<step>/<step>.json` pattern; T249's table names it if it differs):
+     the per-gene and per-BGC summaries (§2.2), the tool runs (§3.4), the policy and vocabulary versions (§6.1) and the
+     step's warnings (the list's name follows T249's table).
+   - `logs/` as for every command (`reporting.resolve_log_root`).
+   Exports (TSV/GFF3/GBK columns) are T280's; the web tab is T281's. Every consumer-facing table (the exports) leads with the
+   sample id, `locus_tag` and `protein_id` (and `bgc_id` where relevant); the evidence tables are written per sample, so they
+   lead with `locus_tag` (decision 31). The sequence key is never a consumer's join key.
+2. **The summary blocks in the consolidated report** (decision 31). Each `GeneFeature` gets an `annotation` block and each
+   `ConsolidatedBGC` an `annotation` block (T263 names the models: `GeneAnnotation`, `BgcAnnotationSummary`, the report
+   `BgcAnnotateReport`, the row `AnnotationEvidence`). They hold only what reconciliation (§6) decides:
+   - per gene: `role` (§4.3), `protein_class` and `subclass` (from the class map, §6.1), `reaction_class` (only from an E1
+     reference, P1), `ec` (supporting evidence only, never a level on its own), `level` (§5), `integrity` (§4.4),
+     `localization` and `tm_count` (T275), `flags[]` and `conflicts[]` (§4.5), `evidence_ids[]` (the rows behind every value),
+     `tools_run[]` (so "searched, no hit" differs from "not run"), `summary` (template text, §6.1);
+   - per BGC: the member locus tags; counts per role and per level; the tailoring profile (counts per tailoring class); the TF
+     families; the transporter TC families; the integrity fraction (genes `competent` / genes assessed); the unknown fraction
+     (`unknown` + `unknown_conserved` / genes); the BGC-level context rows (§3.2) by evidence id; and the captain proximity as
+     consolidation recorded it (`mobilome.nearest_captain`, read, never recomputed; decision 36).
+3. **The data contract changes in its four places together**: `consolidation/models.py` → `web/src/types/bgc.ts` →
+   `docs/data_dictionary.md` (new §8 BGC Annotate) → `web/src/tests/dataIngestion.test.mjs` (T263).
+4. **Old reports need not load** (decisions 30, 31, 34). A reader that meets a report or results tree written before the
+   five-step layout stops with a message saying it predates the five-step layout and must be re-run.
+5. **One-way data flow.** Step 2 reads Step 1's outputs read-only and never runs antiSMASH or InterProScan (decision 32: it
+   ingests the single Step 1 runs). Step 1 never reads Step 2. Step 3 runs in parallel with Step 2 and does not read it
+   (decision 30); Steps 4 and 5 keep their inputs (decision 30). A consumer of Step 2 reads the summary blocks or T280's reader,
+   never the evidence tables or raw outputs.
+6. **Determinism.** A re-run on the same inputs, tools and databases writes byte-identical evidence tables and summaries; the
+   run's date is recorded once, in the report's metadata, never in a row. Rows are sorted by `locus_tag`, `annotator`,
+   `feature_type`, `feature_id`, `q_start`; BGC rows by `bgc_id` then the same keys.
+
+## 3. Evidence row
+
+### 3.1 Gene evidence (`evidence/<annotator>.tsv`)
+
+One row per feature an annotator found on a protein, written once per locus tag that carries the protein's sequence key
+(§1.5). A missing optional value is empty in the TSV and `null` in JSON, never an invented default.
+
+| Column | Type | Req | Meaning |
+|---|---|---|---|
+| `locus_tag` | string | yes | first column, the gene's identity (§1.4) |
+| `protein_id` | string | no | as the input file gives it |
+| `bgc_ids` | string | yes | the consolidated ids of every BGC that lists the gene, `;`-joined, sorted |
+| `evidence_id` | string | yes | first 20 hex digits of `sha256("annotator\|seq_key\|feature_type\|feature_id\|q_start\|q_end\|tool_version\|db_version")`; the same raw output re-parsed gives the same id, and the rows of one protein at several locus tags share it (one fact, computed once) |
+| `seq_key` | string | yes | §1.5; internal, kept for joins |
+| `annotator` | string | yes | the annotator id (§8, snake_case: `antismash_harvest`, `interproscan_ingest`, `eggnog_mapper` …) |
+| `tool` | string | yes | the upstream tool, or `funsuite` for a FunSuite rule |
+| `tool_version` | string | yes | captured from the running tool (§3.4) |
+| `db_name`, `db_version` | string | no | the database searched and its release (§3.4) |
+| `method` | string | yes | `upstream:<tool>@<version>` when the value is the tool's; `funsuite-heuristic:<name>` when a FunSuite rule produced it (PTS rules, TF calls, integrity, P450 housekeeping and fusion flags); the T01 convention (`models.METHOD_LABEL_PATTERN`) |
+| `feature_type` | string | yes | §4.1; must belong to the annotator that writes it |
+| `feature_id` | string | yes | stable id: `PF00067`, `IPR001128`, `2.A.1.2`, `GT2`, `S09.A01`, `EC:1.14.14.1`, `K00001`, `<db>:<accession>` |
+| `feature_label` | string | no | the human-readable name the source gives |
+| `q_start`, `q_end` | int | no | 1-based inclusive positions on the protein |
+| `score`, `score_kind` | float, string | no | tool-native score and its kind (`bitscore`, `probability`, …) |
+| `evalue` | float | no | |
+| `identity`, `q_coverage`, `t_coverage` | float | no | 0–1 |
+| `evidence_class` | string | yes | §4.2 |
+| `level_hint` | string | yes | `E1`…`E5`, the annotator's proposal under §5; reconciliation decides (§6) |
+| `qualifiers` | string | yes | a JSON object, `{}` allowed; each annotator's card documents its keys |
+
+### 3.2 BGC evidence (`evidence/<annotator>.bgc.tsv`)
+
+The same columns with `bgc_id` first and `locus_tag`, `protein_id`, `seq_key` empty; `q_start`/`q_end` hold genome coordinates
+(1-based inclusive) with the qualifier `"coord_system": "genome"` where a row has a position. The `evidence_id` hashes `bgc_id`
+in place of `seq_key`.
+
+### 3.3 Rules
+
+1. **Annotators emit evidence, never roles or final levels.** Only reconciliation (T279) sets `role`, `level`, `flags` and the
+   summary (§6).
+2. **No row without provenance.** `tool`, `tool_version`, `method` and, for a database search, `db_name` and `db_version` are
+   always filled.
+3. **A new feature type is a contract change**: it is added to §4.1, to the package vocabulary (`annotation_vocab.yaml`, T263)
+   and to the four contract places together.
+4. A row exists only when something was computed. "Not computed" is said by the tool-run record (§3.4) and the gene's
+   `tools_run`, never by an empty row.
+
+### 3.4 Tool runs and versions
+
+Each annotator records one tool-run entry per sample in the report: annotator, tool, `tool_version`, databases with
+`db_version` and the sha256 that `funsuite setup` pinned, command line, number of distinct sequence keys searched, number with
+at least one row, wall time, and the status (`done`, `failed`, `not_requested` for an opt-in tool left off). Versions are
+**captured live**: `tool_version` from the running tool's own version output; `db_version` from the database's own release
+file as installed by `funsuite setup`. Where a tool or database exposes no version, the version pinned at setup is recorded
+with the qualifier `"version_source": "pinned"`. Nothing is downloaded or configured at run time (AGENTS.md Mandatory Rule); a
+missing binary, database or model is a pre-flight failure.
+
+## 4. Vocabulary
+
+The machine-readable copy is `src/funsuite_bgc_np/annotation_vocab.yaml` (T263), versioned. Only a card adds a term.
+
+### 4.1 Feature types
+
+Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the type.
+
+| Feature type | Owner | Evidence class | Source |
+|---|---|---|---|
+| `antismash_domain` | T267 | imported_tool_output | antiSMASH hmm_detection rule profiles |
+| `antismash_nrps_pks_domain` | T267 | imported_tool_output | NRPS/PKS domains, modules and per-domain predictions |
+| `antismash_terpene_domain` | T267 | imported_tool_output | terpene module domains and subtypes |
+| `antismash_smcog` | T267 | imported_tool_output | smCOG (with the `--smcog-trees` path) |
+| `antismash_gene_function` | T267 | imported_tool_output | genefunctions (halogenases, MITE, Resfams, …) |
+| `antismash_active_site` | T267 | imported_tool_output | `--asf` |
+| `antismash_pfam` | T267 | imported_tool_output | `--clusterhmmer` / `--fullhmmer` |
+| `antismash_tigrfam` | T267 | imported_tool_output | `--tigrfam` |
+| `antismash_go` | T267 | imported_tool_output | `--pfam2go` |
+| `antismash_rre` | T267 | imported_tool_output | `--rre` |
+| `antismash_gene_kind` | T267 | imported_tool_output | gene kind (biosynthetic, additional, transport, regulatory, other) |
+| `antismash_ripp_precursor` | T267 | imported_tool_output | RiPP precursor predictions |
+| `antismash_tfbs` | T267 | imported_tool_output | `--tfbs` (bacterial PWMs; §5, P15) |
+| `antismash_tta` | T267 | imported_tool_output | TTA codons (bacterial; §5, P15) |
+| `antismash_other` | T267 | imported_tool_output | any module output not mapped above, gene or **BGC** scope, never dropped |
+| `cassis_motif` (**BGC**) | T267 | genomic_context | `--cassis` motifs and sites (the borders are Step 1's) |
+| `antismash_bgc_prediction` (**BGC**) | T267 | imported_tool_output | polymer / product predictions |
+| `mibig_similarity` (**BGC**) | T267 | imported_tool_output | KnownClusterBlast and ClusterCompare MIBiG |
+| `antismash_clusterblast` (**BGC**) | T267 | imported_tool_output | ClusterBlast general and SubClusterBlast |
+| `miner_core_call` | T267, T268, T269 | imported_tool_output | a core gene named by a Step 1 miner: antiSMASH cores (T267), SMIPS anchors (T268), the core calls the consolidated report records per gene for the other miners (T269; which miners record them is *unverified*, measured by T269) |
+| `domain` | T268 | sequence_model_match | an InterProScan member match |
+| `domain_architecture` | T268 | sequence_model_match | ordered domains of the protein |
+| `go_term` | T268, T271 | sequence_model_match (T268), orthology_transfer (T271) | InterPro2GO, eggNOG GO |
+| `pathway` | T268, T271 | sequence_model_match (T268), orthology_transfer (T271) | InterProScan pathways, eggNOG KEGG pathways |
+| `corefinder_gene_role` | T269 | ml_prediction | CoreFinder gene role |
+| `corefinder_product_class` (**BGC**) | T269 | ml_prediction | CoreFinder product class |
+| `gcf_membership` (**BGC**) | T269 | imported_tool_output | BiG-SCAPE family |
+| `mibig_hit` (**BGC**) | T269 | imported_tool_output | consolidation's MIBiG KnownClusterBlast search (`mibig_top_hit`) |
+| `funbgcs_similar_bgc` (**BGC**) | T269 | imported_tool_output | FunBGCeX "Similar BGC" (`funbgcs_similar_bgc`) |
+| `starship_captain` | T269 | imported_tool_output | the starfish candidate captain gene and its family (decision 36: the captain gene only) |
+| `captain_proximity` (**BGC**) | T269 | genomic_context | consolidation's `nearest_captain` (distance and strand relation; `boundary_method: not_computed`) |
+| `ref_hit` | T270 | sequence_similarity | DIAMOND hit to a characterized reference |
+| `orthology_og` | T271 | orthology_transfer | eggNOG orthologous group |
+| `kegg_ko` | T271 | orthology_transfer | KEGG ortholog |
+| `cog_category` | T271 | orthology_transfer | COG functional category |
+| `ec_number` | T271, T286 | orthology_transfer (T271), ml_prediction (T286) | EC number (supporting evidence only, §5) |
+| `cazy_family`, `cazy_subfamily` | T272 | sequence_model_match | run_dbcan |
+| `peptidase_family` | T273 | sequence_similarity | MEROPS |
+| `transporter_tc` | T274, T285 | sequence_similarity (T274), ml_prediction (T285) | TCDB family/subfamily |
+| `transporter_substrate` | T274, T285 | sequence_similarity (T274), ml_prediction (T285) | substrate transfer |
+| `signal_peptide`, `tm_topology` | T275 | ml_prediction | the InterProScan run's SignalP 6, DeepTMHMM, Phobius (decision 32; run only when the user's licensed archive is installed, decision 39) |
+| `peroxisomal_signal` | T275 | rule_based_inference | PTS1 / PTS2 rules (§9) |
+| `tf_dbd_family`, `tf_subtype`, `tf_candidate` | T276 | rule_based_inference | TF rules on the PI's domain list |
+| `tf_known_ortholog` | T276 | sequence_similarity | DIAMOND to known regulators |
+| `catalytic_site`, `integrity_status` | T277 | rule_based_inference | residue checks on HMM alignments |
+| `cyp_clade`, `cyp_housekeeping`, `cyp_fusion` | T278 | sequence_model_match (clade), rule_based_inference (flags) | P450 grouping and flags |
+| `fsm_family` | T283 | sequence_model_match | fungal SM family library (opt-in) |
+| `core_subtype` | T284 | rule_based_inference | core-enzyme sub-annotation Step 3 lacks (opt-in) |
+| `structure_hit` | T287 | structural_similarity | Foldseek / ESMFold (opt-in) |
+| `resistance_candidate` | T288 | genomic_context | FunARTS (opt-in) |
+| `promoter_motif_hit`, `tf_motif` (**BGC**) | T289 | genomic_context | MEME 4.11.2 / JASPAR 2026 fungi (opt-in) |
+| `coevolution_group` | T290 | genomic_context | FunOrder (opt-in) |
+
+Dropped from the pack: `starship_machinery` / `starship_context` element calls (decision 36), `bgc_mac_class_scores` (BGC-MAC
+stays in Chemical Classification), `cluster_homology` (cblaster dropped: one genome per sample), `cupp_group` (no offline
+licensed CUPP; T272 may add it as a contract change), `subcellular_location` / `transit_peptide` (the DTU standalone tools have
+no card yet), `a_domain_specificity` (Step 3's).
+
+### 4.2 Evidence classes
+
+ECO ids looked up on 2026-10-19 in the ECO release `2026-07-10` (EBI OLS4, `versionIri`
+`http://purl.obolibrary.org/obo/eco/releases/2026-07-10/eco.owl`); every term is the "used in automatic assertion" child,
+because no assertion of the pipeline is manual. None is obsolete.
+
+| Evidence class | ECO id | ECO label |
+|---|---|---|
+| `sequence_model_match` | ECO:0000256 | match to sequence model evidence used in automatic assertion |
+| `sequence_similarity` | ECO:0000249 | sequence similarity evidence used in automatic assertion |
+| `orthology_transfer` | ECO:0000265 | sequence orthology evidence used in automatic assertion |
+| `structural_similarity` | ECO:0007194 | structural similarity evidence used in automatic assertion |
+| `ml_prediction` | ECO:0008004 | machine learning method evidence used in automatic assertion |
+| `rule_based_inference` | ECO:0000363 | computational inference used in automatic assertion |
+| `imported_tool_output` | ECO:0000313 | imported information used in automatic assertion |
+| `genomic_context` | ECO:0007327 | genomic context evidence used in automatic assertion |
+
+### 4.3 Roles
+
+The approved role list (decision 38). Roles are assigned only by reconciliation (§6). The MIBiG categories are the `name`
+enum of the MIBiG gene-function schema, `mibig-secmet/schema` commit `1af03a0` (2026-04-04), `schemas/mibig/gene/function.json`
+(the MIBiG 4 schema line; whether that commit is the exact 4.0 release schema is *unverified*, T263 pins the commit it uses).
+
+| Role | MIBiG category | Meaning |
+|---|---|---|
+| `scaffold_biosynthesis` | Scaffold biosynthesis; Precursor (a RiPP precursor peptide) | builds the core scaffold: core enzymes (PKS, NRPS, terpene cyclase, DMATS, …) and RiPP precursors |
+| `tailoring` | Tailoring | modifies the scaffold (oxidoreductases, transferases, cyclases, …) |
+| `precursor_biosynthesis` | Precursor biosynthesis | makes a building block the scaffold enzyme uses |
+| `activation_processing` | Activation / processing; Maturation | activates an enzyme or processes a precursor (PPTase, leader-peptide protease, …) |
+| `transport` | Transport | moves the product or an intermediate |
+| `regulation` | Regulation | pathway-specific or global regulator (P12) |
+| `resistance_immunity` | Resistance/immunity | self-resistance (P6) |
+| `other_enzymatic` | Other | an enzymatic class with no biosynthetic role above |
+| `starship_machinery` | — (FunSuite) | the starfish candidate captain gene only (decision 36, P5) |
+| `te_derived` | — (FunSuite) | a transposable-element-derived gene (transposase, reverse transcriptase, integrase domains) |
+| `housekeeping_likely` | — (FunSuite) | a primary-metabolism gene at a BGC edge (P4) |
+| `unknown_conserved` | — (FunSuite) | has a family or orthology assignment but no class that gives a role |
+| `unknown` | — (FunSuite) | no informative evidence (level `E5`) |
+
+Gold labels (T264) map MIBiG categories to roles by this table; MIBiG `Other` maps to `other_enzymatic` only when its
+`details` name an enzymatic activity, otherwise the gene is left out of the gold labels; `Maturation` →
+`activation_processing` and `Precursor` → `scaffold_biosynthesis` are FunSuite's mapping and are reviewed with the gold labels
+(T264 stops for that review).
+
+### 4.4 Integrity (T277)
+
+`competent` (every essential residue present), `degraded` (at least one essential residue lost), `truncated_model` (the
+alignment covers less than 70 % of the model; the number is the pack's, calibrated by T282), `not_assessed` (no residue rule
+for the family, or no alignment), `not_applicable` (not an enzyme family). `degraded` does not mean nonfunctional:
+non-catalytic partners exist (the viriditoxin dirigent-like α/β-hydrolase VdtD lacks its catalytic serine; P9). antiSMASH
+`--asf` already checks NRPS/PKS active sites (harvested by T267, §7); T277 does not repeat them.
+
+### 4.5 Flags and conflicts
+
+Flags set by reconciliation (each policy of §6 names the ones it sets): `no_usable_translation` (§1.5), `housekeeping_candidate`
+(P4), `dirigent_like_candidate` (P9), `core_ml_only` and `core_disagreement` (P10), `membership_support_weak` (P13). A
+conflict is recorded as `{policy, evidence_ids, note}` and never resolved by overriding a source silently.
+
+## 5. Evidence levels
+
+Five levels, named `E1`–`E5` (decision 38) so they collide with nothing in the repository: consolidation's consensus tiers
+are High/Medium/Low, Step 3 has its structure routes and the alias Tier A, and card ids start with T. Only reconciliation
+assigns a gene's level (P16); an annotator writes `level_hint`.
+
+| Level | Definition |
+|---|---|
+| `E1` | **Characterized reference, integrity competent.** A `ref_hit` (T270) to an experimentally characterized protein with identity ≥ 0.50 and query and target coverage ≥ 0.80 (the pack's A03 thresholds, config `TOOL_DEFAULTS`, calibrated by T282; for a P450 identity ≥ 0.70, P1), class-consistent with the gene's other evidence, and integrity `competent` or `not_applicable`. The only path to a `reaction_class`. |
+| `E2` | **Specialized classifier or curated model, catalytic site verified.** A family or subfamily from a specialized classifier or curated model (dbCAN, MEROPS, TCDB subfamily, the P450 clade, a curated family HMM) **and** T277 integrity `competent` for that family. |
+| `E3` | **Family from sequence models or orthology.** A domain or family assignment (InterProScan members, antiSMASH domain-level calls, eggNOG orthology, dbCAN/MEROPS/TCDB family without a verified site, a TF call from a `dbd` domain), or a `ref_hit` with identity ≥ 0.30 that misses E1, or a TF `tf_known_ortholog` match (identity ≥ 0.40, coverages ≥ 0.60): **a known-ortholog TF match is E3, never E2**, because E2 requires a verified catalytic site and a TF has none to verify (P12). |
+| `E4` | **ML, structural or heuristic only.** Evidence only from ML predictors (CoreFinder, ConTP, EC predictors), structural similarity, FunSuite heuristics (PTS rules, the TF coregulator and conditional classes), antiSMASH's bacterial-trained predictions (A-domain and AT specificity, KR stereochemistry, T2PKS, RRE, Resfams, smCOG), the opt-in fungal SM library before it is confirmed (P11), or a `ref_hit` with identity < 0.30. |
+| `E5` | **Nothing informative.** No row, or only rows that never inform a role: antiSMASH TFBS and TTA (P15), identity labels (§1.4). |
+
+Rules:
+
+1. Localization rows (T275) say where a protein goes, not what it does: SignalP 6, DeepTMHMM and Phobius rows are hinted E3
+   and the PTS rules E4 (the pack's A08 hints), and none of them sets a role or raises a gene's level on its own.
+2. A gene's level is the strongest level its evidence reaches after every cap of §6 (P2, P3, P11, P15).
+3. An EC number alone never raises a level: EC numbers are supporting evidence only.
+4. The identity and coverage numbers above are starting values in `TOOL_DEFAULTS["bgc_annotate"]` (one place, read through
+   the defaults module); T282 calibrates them on the leakage-free gold set (T264).
+5. **Leakage-free benchmark.** When T282 measures or calibrates, the gold-set accessions and their ≥ 95 % identity neighbours
+   (a DIAMOND self-search of the reference set) are removed from every reference database searched, so no gene is scored
+   against itself; CoreFinder's core labels are compared with antiSMASH's on that set only, because the published fungal
+   benchmark may include CoreFinder's training clusters.
+
+## 6. Policies
+
+### 6.1 How reconciliation works (T279)
+
+1. One component, `annotation_reconcile` (T279), turns every evidence row of a sample into one `role`, `level`, `flags`,
+   `conflicts` and `summary` per gene and one summary per BGC. It is deterministic, rule-based and traceable: every value
+   lists the `evidence_ids` it rests on.
+2. **Data, not code.** The policies are data in `annotation_policies.yaml`; the mapping from a domain or family to a protein
+   class and a default role is `annotation_class_map.yaml`; the primary-metabolism KO list is `primary_metabolism_kos.yaml`
+   (P4). Each policy has a unit test on synthetic evidence. The reconciliation version is
+   `<sha256 of policies>-<sha256 of class map>-<vocabulary version>` and is recorded in the report.
+3. **Role.** The default role comes from the class map applied to the gene's strongest evidence; the policies below then
+   decide. A gene with family or orthology evidence but no role-giving class is `unknown_conserved`; a gene at `E5` is
+   `unknown`; a gene whose class is a TE domain (transposase, reverse transcriptase, integrase) is `te_derived`.
+4. **Summary** is template text filled from the decided values, never generated by a language model.
+5. Consolidation's consensus tiers and Step 3's routes are different things and stay untouched; Step 2 never changes the
+   consolidated BGC (borders, class, tier, members).
+
+### 6.2 The policies
+
+Renumbered P1–P16 in the pack's order (I01), with three fixes: the primary-metabolism filter reads eggNOG KEGG orthologs (P4;
+in the pack it needed both EC predictors, which are opt-in, so it never fired by default); a known-ortholog TF match is E3, not
+E2 (P12, §5); antiSMASH TFBS, TTA and bacterial-trained predictor outputs never set a role (P15).
+
+- **P1 Sequence similarity is family evidence.** A `ref_hit` gives a family; a `reaction_class` is set only from an E1 reference
+  (T270's characterized labels from MIBiG, MITE and Swiss-Prot). For a P450 the reference needs identity ≥ 0.70 (config).
+  P450 clades (T278) and family models never name a reaction.
+- **P2 Structural hits** (T287, opt-in) set a class only when no sequence class exists and the probability is ≥ 0.9; the level
+  stays ≤ E4; never a reaction.
+- **P3 ML-only evidence never sets a role alone** (CoreFinder, ConTP, EC predictors); its level stays ≤ E4. Localization rows
+  never set a role either (§5).
+- **P4 Primary-metabolism filter (fixed).** A gene whose eggNOG KEGG ortholog (T271 `kegg_ko`) is in
+  `primary_metabolism_kos.yaml` and that no miner calls a core gene is flagged `housekeeping_candidate`. Its role becomes
+  `housekeeping_likely` only when it lies at a BGC edge: no gene with a `miner_core_call` or an E1–E3 biosynthetic role
+  (`scaffold_biosynthesis`, `tailoring`, `precursor_biosynthesis`, as P1–P3 and P5–P12 decide them; P4 and P13 are applied
+  last) lies between it and the end of `ConsolidatedBGC.genes` on its side. EC predictors (T286, opt-in) may add support;
+  they are not needed. The KO list is built by T279 from named KEGG primary-metabolism maps, recorded with their release;
+  whether KEGG's terms allow committing that list is *unverified*, checked by T279.
+- **P5 Captain precedence** (decision 36). A `starship_captain` row (T269) gives the gene the role `starship_machinery`, over
+  any other class (FRE, PLP, …). No other gene gets `starship_machinery`. The BGC's captain proximity is context, never a role.
+- **P6 Resistance.** `resistance_immunity` needs an E1 reference labelled resistance, or FunARTS support (T288) when it is
+  enabled. antiSMASH Resfams hits (bacterial-trained) never set it.
+- **P7 Transporter consistency.** The TC subfamily, the TM count (T275) and the ABC domain order must agree; a mismatch is a
+  conflict.
+- **P8 CAZy labels never override SM oxidoreductase classes** (AA1, AA3, AA7).
+- **P9 Dirigent-like partners.** A `degraded` α/β-hydrolase in a BGC that also holds a multicopper oxidase is flagged
+  `dirigent_like_candidate` (a non-catalytic role is possible).
+- **P10 Core calls.** A `miner_core_call` from antiSMASH or SMIPS makes the gene `scaffold_biosynthesis` unless other evidence
+  contradicts it (a conflict is recorded, nothing is overridden). CoreFinder `biosynthetic` is an independent vote: agreement
+  is recorded as support; a core called only by CoreFinder stays a ≤ E4 candidate flagged `core_ml_only` (P3); an antiSMASH or
+  SMIPS core that CoreFinder labels otherwise is flagged `core_disagreement`.
+- **P11 Unconfirmed sources.** A gene whose only family evidence is the unconfirmed fungal SM library (T283), or a gene from
+  ORF rescue (T291), stays ≤ E4 unless the BGC holds a DUF3328 protein and the ORF has a signal peptide.
+- **P12 Transcription factors (fixed).** The role `regulation` needs a T276 `tf_candidate = tf` (at least one `dbd` domain of
+  the PI's list; a `te_confusable` DBD does not count when a TE domain is present) or a `tf_known_ortholog`. A known-ortholog
+  match is E3, not E2. `tf_coregulator` and `conditional_only` never set `regulation` alone (a GNAT-only protein keeps its
+  enzymatic class).
+- **P13 Membership support.** An edge gene (P4's definition) that is `housekeeping_likely`, or that CoreFinder calls `other`, and
+  has no co-evolution support (T290, when enabled) is flagged `membership_support_weak`: a flag, never a change of the BGC.
+- **P14 Declared overlaps are counted once** (§7). The same fact from antiSMASH and another annotator (same accession or GO term
+  and overlapping coordinates) is one support item that lists both sources, never counted twice for a level or a role.
+- **P15 Bacterial-only outputs never set a role (fixed).** antiSMASH TFBS and TTA rows are E5 and never set a role or a level;
+  antiSMASH's bacterial-trained predictions (A-domain and AT specificity, KR stereochemistry, T2PKS, RRE, Resfams, smCOG) are
+  ≤ E4 and never set a role alone.
+- **P16 Levels exactly as §5**; `E1` additionally needs integrity `competent` or `not_applicable`.
+
+## 7. Declared overlaps
+
+Each row is a fact two sources can report; reconciliation counts it once (P14) and records both sources. Independent
+predictions of one property (a gene role, a product class) are separate votes, not overlaps.
+
+| Fact (Step 1 source) | Also from | Rule |
+|---|---|---|
+| Pfam domains, antiSMASH `--fullhmmer` / `--clusterhmmer` | InterProScan 6 Pfam (T268) | T268 is the domain source; `antismash_pfam` is confirmation; same accession + overlapping coordinates = one item |
+| TIGRFAM domains, antiSMASH `--tigrfam` | InterProScan 6 NCBIfam, which holds the former TIGRFAMs (T268) | as above; whether the accessions match one to one is *unverified*, measured by T268 |
+| GO terms, antiSMASH `--pfam2go` | InterPro2GO (T268), eggNOG GO (T271) | one GO term is one item listing every source |
+| MITE labels, antiSMASH genefunctions (identity ≥ 60 %, region genes) | T270's MITE search (all BGC genes, sensitive settings, reaction metadata) | T270 stays the only E1 path; antiSMASH's label is confirmation |
+| BGC similarity to MIBiG, antiSMASH `--cb-knownclusters` / `--cc-mibig` (T267) | consolidation's MIBiG search and BiG-SCAPE families (T269); protein-level MIBiG hits (T270) | BGC context only; never a protein function |
+| ClusterBlast general, antiSMASH `--cb-general` | none (cblaster dropped) | BGC context only |
+| CASSIS borders, antiSMASH `--cassis` and `cassis.pl` (decision 35) | none in Step 2 | borders are Step 1's; Step 2 harvests only `cassis_motif` |
+| TF binding sites, antiSMASH `--tfbs` (bacterial PWMs) | T289 promoter motifs (opt-in) | antiSMASH TFBS is E5 and never fungal TF evidence (P15) |
+| Resistance, antiSMASH genefunctions Resfams | FunARTS (T288, opt-in) | P6 |
+| NRPS/PKS active sites, antiSMASH `--asf` | T277 integrity | T277 does not check what `--asf` checks |
+| Gene kind, antiSMASH (rule-based, antiSMASH regions only) | CoreFinder gene role (T269) | independent votes (P10, P13); ML ≤ E4 |
+| Product class, consolidation `consensus_class` | CoreFinder product class (T269) | votes recorded; never change the consolidated BGC (BGC-MAC stays in Chemical Classification) |
+| A-domain substrate, antiSMASH NRPS predictions (T267) | Step 3's `predictor_calls` (antiSMASH, Stachelhaus-NN, MASPR, PARAS) | Step 2 records antiSMASH's call as E4 evidence and runs no predictor; Step 3's calls stay Step 3's |
+
+## 8. Tool list
+
+**Command and keys.** `funsuite bgc-annotate` (decision 30) runs the step; the Snakemake rule, config keys
+(`tools.bgc_annotate`, `timeouts.bgc_annotate`, `bgc_annotate.<tool>.enabled`) and web stage follow decision 30's names and
+T249's table. The step starts after Step 1 and runs in parallel with Step 3 (decision 30). T265 builds the strategy, command,
+rule, runner and pre-flight; T266 the web runner and stage. Each annotator is wired on the three paths (CLI, Snakemake adapter +
+`ToolAdapterFactory`, web runner), in `setup_tools.py` (a `SetupStep`, a `TOOL_ENVS` entry if it runs in its own env,
+`KNOWN_TOOLS`) and in the package `ToolRegistry`; its assets go through `tool_assets.tool_asset_root`; threads default to
+`defaults.available_cpus()`; every subprocess goes through `reporting.run_process` / `run_command` with a `TimeLimit`.
+
+**Default** (decision 38): run by every Step 2 run, verified at pre-flight.
+
+| Annotator | Card | What it does |
+|---|---|---|
+| `antismash_harvest` | T267 | harvests every annotation of the single Step 1 antiSMASH run (decision 35); runs no tool |
+| `interproscan_ingest` | T268 | ingests the single genome-wide InterProScan 6 run of Step 1 and the SMIPS anchors (decision 32); runs no tool |
+| `context_ingest` | T269 | ingests CoreFinder, BiG-SCAPE, the MIBiG hits, FunBGCeX and the starfish captains (decision 36); runs no tool |
+| `reference_homology` | T270 | DIAMOND against characterized references: MIBiG, MITE, Swiss-Prot Fungi, FunBGCs |
+| `eggnog_mapper` | T271 | orthology, KEGG, COG, GO and EC with the latest eggNOG-mapper and eggNOG database (decision 33) |
+| `dbcan` | T272 | CAZymes with run_dbcan |
+| `merops` | T273 | peptidases with MEROPS |
+| `tcdb` | T274 | transporters with TCDB |
+| `localization` | T275 | signal peptide and topology from the InterProScan run, plus PTS1/PTS2 rules |
+| `transcription_factors` | T276 | TF calls from the PI's domain list |
+| `catalytic_integrity` | T277 | catalytic-site and integrity checks on HMM alignments |
+| `p450` | T278 | P450 clades, housekeeping and fusion flags |
+| `annotation_reconcile` | T279 | §6: one role, level and summary per gene and per BGC |
+
+The contract (T263), the gold set (T264), exports and the reader (T280), the web tab (T281) and the benchmark (T282) are part
+of the step, not annotators.
+
+**Opt-in** (decision 38, following decision 15): off by default on all three paths, switched on by an explicit CLI flag, a
+`bgc_annotate.<tool>.enabled: true` key and a launcher checkbox; a report states "not requested" for a tool left off; the
+pre-flight checks a tool only when it is enabled. Each is opened only on the user's go.
+
+| Annotator | Card |
+|---|---|
+| fungal SM family HMM library (Pyr4, Fsa2, LepI, MBL thioesterases, dirigent hydrolases, ICS and KEP rules) | T283 |
+| core-enzyme sub-annotation Step 3 does not provide (NR-PKS product-template groups, terpene synthase class) | T284 |
+| ConTP transporter TC and substrate prediction | T285 |
+| DeepECtransformer and CLEAN EC predictions | T286 |
+| Foldseek (ProstT5) and ESMFold structural neighbours, P450 structural recall | T287 |
+| FunARTS self-resistance targets | T288 |
+| promoter motifs with MEME 4.11.2 and JASPAR 2026 fungi | T289 |
+| FunOrder co-evolution | T290 |
+| RiPP precursor ORF rescue (a Step 1 option whose genes Step 2 then annotates, P11) | T291 |
+
+## 9. Fungal applicability and licences
+
+"Applicability" says how a tool's output is used on fungal genes: **primary** (made for or valid on fungi, informs a role at its
+level), **secondary** (valid but supporting only), **capped** (bacterial-trained or bacterial-only; ≤ E4 or E5 under P15), or
+**reference** (a database searched for characterized labels). Licences marked "verified" were read on 2026-10-19 from the
+upstream repository's declared licence (GitHub API); every other licence is *unverified* and checked by the card named, which
+also adds the tool to `docs/third_party_licenses.md` and `NOTICE`. Tools already integrated in Step 1 keep the licences that
+`docs/third_party_licenses.md` records.
+
+| Tool / data | Card | Applicability on fungi | Licence |
+|---|---|---|---|
+| antiSMASH 8.0.4 (`--taxon fungi`) | T267 | rule detections, Pfam/TIGRFAM, GO, CASSIS motifs: primary/secondary; NRPS/PKS specificity, KR stereochemistry, T2PKS, RRE, Resfams, smCOG: capped (E4); TFBS (bacterial PWMs) and TTA codons: capped (E5, never a role); which modules emit anything for a fungal genome is *unverified*, measured by T267 | AGPL-3.0 (verified) |
+| InterProScan 6 and its members | T268, T275 | taxon-agnostic models: primary; SignalP 6 in its eukaryotic mode, DeepTMHMM, Phobius: secondary (localization: E3 hints, never a role, §5). The installed release is 6.0.2.2; 6.0.3.0 was released upstream on 2026-10-15 and T255 pins it (decision 39) | InterProScan Apache-2.0 (verified); member licences per decision 32, the licensed SignalP 6, DeepTMHMM and Phobius are installed from the user's own copies, run only when installed (decision 39) and flagged for the AGPL review |
+| SMIPS anchors | T268 | primary (made for fungal NRPS/PKS anchors) | as `docs/third_party_licenses.md` records |
+| CoreFinder, BiG-SCAPE, FunBGCeX, starfish (`find` + `classify`) | T269 | CoreFinder: ML, capped at E4 (P3); BiG-SCAPE families, FunBGCeX similar BGC: BGC context; starfish: the captain gene only (decision 36) | as `docs/third_party_licenses.md` records |
+| DIAMOND | T270 | primary (search engine; the latest release is v2.2.8, 2026-09-20; the repository already runs DIAMOND in `mibig_blast.yaml`) | GPL-3.0 (verified) |
+| MIBiG, MITE, Swiss-Prot Fungi, FunBGCs | T270 | reference (prefer fungal references; leakage-free: gold-set accessions and their ≥ 95 % identity neighbours are excluded from the benchmark searches, T282) | Swiss-Prot: CC BY 4.0 (verified: the `LICENSE` of the UniProt FTP site); MIBiG, MITE, FunBGCs: *unverified*, checked by T270 (it stops to ask about FunBGCs) |
+| eggNOG-mapper v3 with eggNOG 7 | T271 | primary (eukaryotic orthology); upstream's newest tag is `v3.0.0-beta6` (2026-08-13), a beta by name; v2.1.15 is the newest 2.x tag (decision 33's risks apply; T271 stops if the beta fails) | eggNOG-mapper AGPL-3.0 (verified); eggNOG 7 data *unverified*, T271 |
+| run_dbcan and its databases | T272 | secondary: taxon-agnostic CAZy models; AA1/AA3/AA7 overlap SM oxidoreductases (P8). The newest release is v5.2.9 (2026-05-27) | run_dbcan GPL-3.0 (verified); the CAZy-derived databases *unverified*, T272 |
+| MEROPS | T273 | secondary (all organisms); active sites belong to T277 | *unverified*, T273 |
+| TCDB | T274 | secondary: family and subfamily E3; substrate transfer E4 (pack thresholds: family identity ≥ 0.25 and query coverage ≥ 0.60; subfamily identity ≥ 0.40 and both coverages ≥ 0.70; substrate identity ≥ 0.60 and both coverages ≥ 0.80; calibrated by T282) | the tcdb.org home page puts its website text under CC BY-SA 3.0 Unported; the licence of the downloadable sequences and TC assignments is *unverified*, T274 |
+| PTS1 / PTS2 rules | T275 | `funsuite-heuristic:pts1` / `pts2`, E4. PTS1 = C-terminal `[SAC][KRH][LM]$` (Gould et al. 1989, J. Cell Biol. 108:1657–1664, PMID 2654139, doi:10.1083/jcb.108.5.1657); PTS2 = `[RK][LVI].{5}[HQ][LAF]` in the first 30 residues (Swinkels et al. 1991, EMBO J. 10:3255–3262, PMID 1680677, doi:10.1002/j.1460-2075.1991.tb04889.x). The references were checked in Europe PMC on 2026-10-19; that each pattern, letter for letter, is the one the paper states (the PTS2 consensus was generalised in later work) is *unverified*, T275 reads the papers before it codes them | FunSuite (AGPL-3.0) |
+| PI's TF domain list (Shelest 2017, Front. Genet. 8:53, PMID 28523015, 80 InterPro entries; MycoCosm, 109 Pfam families; 189 accessions: 86 `dbd`, 55 `coregulator`, 48 `conditional`) | T276 | primary for `dbd` (E3); `coregulator` / `conditional` capped (E4, P12); a `bacterial_type` DBD hit inside a BGC is flagged for HGT or contamination review | project data from the PI; the publication's licence *unverified*, T276 |
+| catalytic-site rules | T277 | `funsuite-heuristic:` rules on HMM alignments; residue definitions are cited per family by T277 (the pack's EnzymARC preprint is not quoted here: *unverified*, T277 reads it first) | FunSuite (AGPL-3.0) |
+| P450 grouping (PANTHER subfamilies of the InterProScan run; housekeeping CYP51/ERG11, CYP61/ERG5; P450–reductase fusion) | T278 | clades are groupings, not functions (P1); no CYP names, no reaction claims | PANTHER as decision 32 records |
+| opt-in tools T283–T291 | each card | measured by each card before it is wired | *unverified*, each card |
