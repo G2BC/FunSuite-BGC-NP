@@ -16,6 +16,7 @@ This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, the s
 - **32 (D3)** InterProScan 6 runs **once** per genome, genome-wide, at the start of Step 1, with every member the release offers (FunFam, PANTHER and the licensed SignalP 6, DeepTMHMM and Phobius included); SMIPS reads it and Step 2 ingests it; a container engine and the licences become required.
 - **34 (D5)** no functional annotation is read from input files any more; every annotation is computed by the pipeline. Input files give identity and gene models only.
 - **38** levels E1–E5; approved role list; scope = consolidated-BGC genes, no flanks; default tool list approved; `gene`/`product` kept as identity labels.
+- **Answer of 2026-10-19, later in the evening (decision 40).** Localization evidence comes from the genome-wide InterProScan run (SignalP 6 when installed, DeepTMHMM2 by default) and from **DeepLoc 2.1** (Fast model), which T293 installs from the user's licensed copy with a standalone `funsuite deeploc2` command: this card runs it on the BGC genes in Step 2 when it is installed (wired in the CLI, Snakemake and the web runner), reports "not installed" otherwise, and records its 10 localization and 4 membrane-type probabilities as `subcellular_location` / membrane-type hints (never a role, spec §5). Step 2 below ("TMbed or DTU standalones are later cards") no longer applies to DeepLoc 2.1.
 
 ## Protocol
 

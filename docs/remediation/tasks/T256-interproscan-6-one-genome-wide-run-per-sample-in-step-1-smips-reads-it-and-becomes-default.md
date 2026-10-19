@@ -15,6 +15,7 @@ This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, the s
 - **32 (D3)** InterProScan 6 runs **once** per genome, genome-wide, at the start of Step 1, with every member the release offers (FunFam, PANTHER and the licensed SignalP 6, DeepTMHMM and Phobius included); SMIPS reads it and Step 2 ingests it; a container engine and the licences become required.
 - **35 (D6)** antiSMASH runs all 13 analysis toggles of 8.0.4 with `--hmmdetection-strictness relaxed` (old profiles stay selectable); CASSIS runs once per anchor gene (antiSMASH `--cassis` for antiSMASH core genes, `cassis.pl` only for other anchors; standalone CASSIS opt-in); SMIPS runs once; one MEME Suite (4.11.2).
 - **Answer of 2026-10-19 (decision 39).** The genome-wide run uses every free member of the pinned release (6.0.3.0, T255) and adds SignalP 6 (`fast`), DeepTMHMM and Phobius only when T255 found their archives installed; the run records which members ran.
+- **Answer of 2026-10-19, later in the evening (decision 40).** The genome-wide run includes DeepTMHMM2 (default member of 6.0.3.0) and SignalP 6 `signalp_euk` in `fast` mode when T293 installed it (InterProScan's `--run-ml` or an explicit `--applications` list: verify which in the pinned release); it records which members ran.
 
 ## Protocol
 

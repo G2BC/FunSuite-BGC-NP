@@ -14,7 +14,7 @@ Written 2026-10-19 against base `f1f9320` (branch `t239-…`, 2026-10-16) of the
   - T270, the FunBGCs licence;
   - T271, if the eggNOG-mapper v3 beta fails;
   - T276, the TF roles.
-- **Stacking (decision 39, 2026-10-19).** Each card is based on the previous card's branch and pushed with a pull request whose base is that branch; a step 0 "check T<n> merged" means "T<n> is in the stack below". Order of the stack: board → T249 → T262 → T292 → T250 → T251 → T252 → T253 → T254 → T263 → T265 → T266 → then the rest of the default path. T292 (rename BGC-MAC/BGC-MAP's `bgc_annotation` names) was added on 2026-10-19.
+- **Stacking (decision 39, 2026-10-19).** Each card is based on the previous card's branch and pushed with a pull request whose base is that branch; a step 0 "check T<n> merged" means "T<n> is in the stack below". Order of the stack: board → T249 → T262 → decision 40 → T293 → T292 → T250 → T251 → T252 → T253 → T254 → T263 → T265 → T266 → then the rest of the default path. T292 (rename BGC-MAC/BGC-MAP's `bgc_annotation` names) was added on 2026-10-19.
 - Two merge trains:
   - **Renumbering:** T250 → T251 → T252 → T253 → T254, merged together with T265 + T266, so `main` never shows five steps without Step 2. Steps 2 and 3 run in parallel after Step 1.
   - **antiSMASH/CASSIS:** T257 → T258 → T259 → T260. T258 re-takes the Steps 3–5 baselines and needs your acceptance of the differences.
@@ -38,6 +38,7 @@ Later cards (open only on your go): T283–T291.
 |---|---|---|---|---|
 | [T249](tasks/T249-five-steps-inventory-names-and-migration-plan-decision-card.md) | Five steps: inventory, names and migration plan (decision card) | Five steps | M | none (the user's go) |
 | [T292](tasks/T292-bgc-mac-map-rename-the-names-that-say-annotation.md) | BGC-MAC/BGC-MAP: rename the names that say "annotation" to `bgc_mac_map` | Five steps | S–M | T262 (stacked) |
+| [T293](tasks/T293-licensed-tools-signalp6-and-deeploc2-installed-from-the-users-copies.md) | Licensed tools from the user's own copies: SignalP 6 (fast) and DeepLoc 2.1 installed by setup; a standalone `funsuite deeploc2` | BGC Annotate (Step 2) | L | T262 (stacked) |
 | [T250](tasks/T250-five-steps-config-keys-by-function-numeric-keys-removed.md) | Five steps: config keys by function; numeric keys removed | Five steps | M | T249 (approved plan) |
 | [T251](tasks/T251-five-steps-code-rules-and-cli-named-by-function-numbers-only-in-orchestration.md) | Five steps: code, rules and CLI named by function; numbers only in orchestration | Five steps | L | T250 |
 | [T252](tasks/T252-five-steps-persisted-names-by-function-old-results-trees-not-read.md) | Five steps: persisted names by function; old results trees not read | Five steps | M | T251 |
