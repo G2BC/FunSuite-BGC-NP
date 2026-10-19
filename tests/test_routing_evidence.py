@@ -442,11 +442,11 @@ class TestTheRecordCarriesTheEvidence:
             predictor.predict_bgc(bgc_of(DEMO, prefix), antismash_dir=antismash, routing_sources=sources, skip_raichu=True, skip_bgc_map=True)
             for prefix in ("BGC_001", "BGC_009")
         ]
-        stages = [(w["stage"], w["bgc_id"], w["file"]) for w in records[0].metadata["step2_warnings"]]
+        stages = [(w["stage"], w["bgc_id"], w["file"]) for w in records[0].metadata["chemical_structure_warnings"]]
         assert ("routing-evidence", "BGC_001_NC_007199.1", "NC_007199.1.region001.gbk") in stages  # its own region
         assert ("routing-evidence", "BGC_001_NC_007199.1", "NC_007199.1_analysis.csv") in stages  # the shared table, copied
-        assert [w["bgc_id"] for w in predictor.step2_warnings if w["file"] == "NC_007199.1_analysis.csv"] == [None]  # listed once
-        assert {w["stage"] for w in records[1].metadata["step2_warnings"]} == {"routing-evidence"}  # BGC_009 only has the shared table
+        assert [w["bgc_id"] for w in predictor.chemical_structure_warnings if w["file"] == "NC_007199.1_analysis.csv"] == [None]  # listed once
+        assert {w["stage"] for w in records[1].metadata["chemical_structure_warnings"]} == {"routing-evidence"}  # BGC_009 only has the shared table
         assert all(r.cores is not None for r in records)
 
     def test_a_problem_the_antismash_harvest_reported_is_not_reported_twice(self, tmp_path: Path) -> None:
@@ -459,31 +459,10 @@ class TestTheRecordCarriesTheEvidence:
             bgc_of(DEMO, "BGC_001"), antismash_data=harvest, antismash_dir=antismash,
             routing_sources=RoutingEvidenceSources(antismash, None), skip_raichu=True, skip_bgc_map=True,
         )
-        assert "step2_warnings" not in record.metadata or "routing-evidence" not in {w["stage"] for w in record.metadata["step2_warnings"]}
+        assert "chemical_structure_warnings" not in record.metadata or "routing-evidence" not in {w["stage"] for w in record.metadata["chemical_structure_warnings"]}
 
 
 class TestOlderReportsLoad:
-    def test_a_report_written_before_t227_loads_with_defaults_and_resaves_what_it_held(self) -> None:
-        stored = json.loads((FIXTURES / DEMO / "step2_prediction_before_T227.json").read_text(encoding="utf-8"))
-        assert "cores" not in stored and all("predictor_calls" not in d for d in stored["a_domains"])
-        record = TierAStructurePrediction.model_validate(stored)
-        assert record.cores is None  # "not harvested", not "no core": a consumer never infers a route from it
-        assert all(d.predictor_calls == [] for d in record.a_domains)
-        again = json.loads(record.model_dump_json())
-        # everything the old report held is written back unchanged; the only additions are the new keys' defaults
-        assert {k: v for k, v in again.items() if k in stored and k != "a_domains"} == {k: v for k, v in stored.items() if k != "a_domains"}
-        for old, new in zip(stored["a_domains"], again["a_domains"], strict=True):
-            assert {k: v for k, v in new.items() if k in old} == old
-            assert set(new) - set(old) <= {"predictor_calls", "gene_name", "metadata", "method", "alternative_substrates"}
-        assert set(again) - set(stored) <= {
-            "cores", "structure_completeness", "predicted_structure_cyclic_smiles", "raichu_details", "metadata", "method",
-            "structure_route", "route_reasons", "mixed_locus", "tailoring_modelled", "route_method",  # T228, all at their defaults
-            "analog_hit", "hint_smiles",  # T229, both empty
-            "structure_source",  # T233, null: nothing is recomputed on load
-            "structure_alternatives", "alternatives_search",  # T234, empty and null: nothing is searched on load
-        }
-        assert again["cores"] is None
-
     def test_a_report_written_by_this_version_round_trips_its_cores(self) -> None:
         record = TierAStructurePrediction(
             bgc_id="B", consensus_class="NRPS", status="x", cores=list(cores_of(DEMO, "BGC_008").values())

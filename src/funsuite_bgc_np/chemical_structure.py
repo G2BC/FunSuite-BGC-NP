@@ -38,7 +38,7 @@ of a fused PKS-NRPS are ``B_HOMOLOGY`` through the approved label mapping, and t
 :func:`~funsuite_bgc_np.structure_routing.iterative_pks_evidence`) so that the web's bypass note keeps working until the
 interface says the route (phase 3).
 
-The routes table (T235): next to ``step2_predictions.json`` every run writes ``structure_routes.tsv`` (one ``locus`` row per BGC
+The routes table (T235): next to ``chemical_structure.json`` every run writes ``structure_routes.tsv`` (one ``locus`` row per BGC
 and one ``core`` row per core protein: the route, its reason codes, the module counts and ``contig_edge``,
 :func:`~funsuite_bgc_np.structure_routing.routes_table`), from the same predictions as the JSON, with no time or path in it, so
 the same report gives the same bytes. :meth:`ChemicalStructurePredictor.process_sample` is the one place that writes the Step 2
@@ -57,7 +57,7 @@ hint_smiles`` (collinearity assumed, wildcard atoms counted on the structure PIK
 Similar BGC, by name only, in ``analog_hit``. Both are recorded on every record that has one, whatever the route
 decides; neither is a prediction: they never fill ``predicted_structure_smiles`` and no engine, scorer or service in
 this module is given them. Once every record is made, ``process_sample`` draws each distinct hint SMILES once with
-PIKAChU's ``svg_from_smiles`` (T245, :mod:`funsuite_bgc_np.structure_drawing`) into ``structures/hints/`` beside the
+PIKAChU's ``svg_from_smiles`` (T245, :mod:`funsuite_bgc_np.structure_drawing`) into ``chemical_structure/hints/`` beside the
 report and records the file on the hint (``svg``, relative to the results tree): a picture for the Step 2 tab, which
 decides nothing.
 
@@ -72,7 +72,7 @@ no scorer or service.
 First drawable call (T238, decision D19): where the top call of an A domain is a substrate RAIChU cannot draw (it would be
 RAIChU's ``**Unknown**`` sentinel and a wildcard atom, as antiSMASH's ``4clBza``), the **headline** assembly uses the first call
 of ``predictor_calls`` (in order) that RAIChU can draw (:func:`~funsuite_bgc_np.assembly_alternatives.first_drawable_call`,
-:meth:`RaichuRunner.resolve_substrate`), per domain; the module's ``substrate_source`` is ``step2-first-drawable-call`` and says
+:meth:`RaichuRunner.resolve_substrate`), per domain; the module's ``substrate_source`` is ``chemical-structure-first-drawable-call`` and says
 which call it set aside, and the top-call combination stays a ranked alternative. It is FunSuite's choice
 (``funsuite-heuristic:first-drawable-call``) over a tool's top call, so the record states it in the module, in
 ``metadata.first_drawable_calls`` and in the log, and ``predicted_monomer_sequence`` follows what RAIChU drew.
@@ -218,6 +218,7 @@ from .paras_driver import MODELS as PARAS_MODELS
 from .pipeline_steps import CHEMICAL_STRUCTURE, step_title
 from .reporting import TimeLimit, configure_step_logger
 from .ripp import RaichuUnavailableError, RippInputError
+from .step_reports import CHEMICAL_STRUCTURE_DIR, sample_dir_of_report
 from .routing_mapping import ITERATIVE_LIST_SHA256, MAPPING_SHA256, MAPPING_SOURCE, ROUTES
 from .structure_completeness import (
     CONSUMER_BGC_MAP,
@@ -256,8 +257,8 @@ if TYPE_CHECKING:  # routing_evidence imports this module, so the runtime import
 #: module-level ``logging.info()`` installs a root handler that would print every later record again.
 logger = configure_step_logger(f"funsuite.{CHEMICAL_STRUCTURE}", step_title(CHEMICAL_STRUCTURE))
 
-#: The directory, beside ``step2_predictions.json``, where antiSMASH's core structure of every hint is drawn (T245):
-#: ``structures/hints/<bgc>_hint_<n>.svg``, ``<n>`` the place of the SMILES among the BGC's distinct hint SMILES (from 1).
+#: The directory, beside ``chemical_structure.json``, where antiSMASH's core structure of every hint is drawn (T245):
+#: ``chemical_structure/hints/<bgc>_hint_<n>.svg``, ``<n>`` the place of the SMILES among the BGC's distinct hint SMILES (from 1).
 HINT_SVG_DIR_NAME = "hints"
 
 #: A strand no producer recorded (T176, T183): ``0``, the value the consolidation writes for a gene whose
@@ -372,7 +373,7 @@ def chemical_structure_warning(
     """One recorded Step 2 problem, logged at WARNING (T115); the caller stores the returned entry.
 
     A failure that leaves a prediction incomplete is never a debug line: the entry goes to the
-    affected BGC's ``metadata.step2_warnings`` and to the report's ``metadata.step2_warnings``.
+    affected BGC's ``metadata.chemical_structure_warnings`` and to the report's ``metadata.chemical_structure_warnings``.
     ``stage`` names what failed (``antismash-gbk``, ``antismash-json``, ``region-domains``,
     ``raichu-region``, ``raichu-structure``, ``raichu-cyclic``, ``raichu-svg``, ``ripp-hunter``,
     ``ripp-structure``, ``ripp-svg``). ``log=False`` when the raising module already logged it.
@@ -1799,7 +1800,7 @@ class MasprRunner(BaseTierATool):
 
         Read straight from the harvest, never stored on the domain records: a multi-modular
         NRPS protein is thousands of residues and would be repeated into
-        ``step2_predictions.json`` once per domain of every BGC that holds the gene.
+        ``chemical_structure.json`` once per domain of every BGC that holds the gene.
         """
         proteins: dict[str, str] = {}
         for locus, entries in (antismash_data or {}).items():
@@ -2121,7 +2122,7 @@ class ParasRunner:
     (1-based inclusive residues, the check). A protein whose PARAS domains are not exactly Step 2's (another count, a domain
     that cannot be placed in the protein, a pair that does not overlap) gets **no** PARAS call on any of its domains, never a
     pairing by order alone: each of them carries the reason in ``metadata.paras_note`` and the BGC a ``paras`` entry of
-    ``step2_warnings``.
+    ``chemical_structure_warnings``.
 
     **The call.** ``PredictorCall(tool="PARAS", method="upstream:paras@2.0.2-zenodo-18682178", substrate, confidence,
     rank)``, ranked **after** every call the run already made (antiSMASH's consensus, the Stachelhaus-NN match, a
@@ -2361,8 +2362,8 @@ class ParasRunner:
                     "domain_nr": record["domain_nr"],
                     "domain_start": record["domain_start"],
                     "domain_end": record["domain_end"],
-                    "step2_start": start,
-                    "step2_end": end,
+                    "chemical_structure_start": start,
+                    "chemical_structure_end": end,
                     "signature": record["signature"],
                     "extended_signature": record["extended_signature"],
                     "substrate_smiles": record["substrate_smiles"],
@@ -2639,11 +2640,11 @@ RAICHU_PINNED_VERSION = "1.0.2"
 #: ``substrate_source`` values recorded for each module in ``raichu_details["modules"]``.
 #: Every module carries one, so every SMILES states where each of its substrates came from.
 SUBSTRATE_SOURCE_REGION_GBK = "antismash-region-gbk"  # RAIChU's own parse of the region file
-SUBSTRATE_SOURCE_DOMAIN_CALL = "step2-domain-call"  # a Step 2 domain call; see substrate_tool
+SUBSTRATE_SOURCE_DOMAIN_CALL = "chemical-structure-domain-call"  # a Step 2 domain call; see substrate_tool
 SUBSTRATE_SOURCE_UNMAPPED = "unmapped-domain-call"  # a call RAIChU has no substrate for
 #: The top call is one RAIChU has no substrate for and the headline used the first call that RAIChU can draw (T238, D19);
 #: ``selection_method`` / ``top_call`` / ``selection_reason`` of the module record say which call was set aside and why.
-SUBSTRATE_SOURCE_FIRST_DRAWABLE = "step2-first-drawable-call"
+SUBSTRATE_SOURCE_FIRST_DRAWABLE = "chemical-structure-first-drawable-call"
 SUBSTRATE_SOURCE_NONE = METHOD_NOT_COMPUTED  # sentinel kept: nothing predicted a substrate
 
 _REGION_ID_RE = re.compile(r"region0*(\d+)$", re.IGNORECASE)
@@ -3117,9 +3118,9 @@ class RaichuRunner:
 
         ``provenance`` always names a ``substrate_source``:
 
-        - ``step2-domain-call``: a Step 2 producer called a substrate RAIChU knows;
+        - ``chemical-structure-domain-call``: a Step 2 producer called a substrate RAIChU knows;
           ``substrate_tool`` / ``substrate_method`` name that producer.
-        - ``step2-first-drawable-call`` (T238, decision D19): the domain's top call is a substrate
+        - ``chemical-structure-first-drawable-call`` (T238, decision D19): the domain's top call is a substrate
           RAIChU has no name for and another call of ``predictor_calls`` is one it has, so the headline
           takes the **first** such call (:func:`~funsuite_bgc_np.assembly_alternatives.first_drawable_call`,
           ``map_substrate`` being the one test of "RAIChU can draw it"). ``predicted_substrate`` and
@@ -3766,8 +3767,8 @@ class ChemicalStructurePredictor:
         self._map_unavailable: bool = False
         self.bgc_map_warnings: list[dict[str, Any]] = []
         # Every antiSMASH, RAIChU and RiPP problem of the sample (T115), written to the report's
-        # `metadata.step2_warnings`; each BGC's own are also in its `metadata.step2_warnings`.
-        self.step2_warnings: list[dict[str, Any]] = []
+        # `metadata.chemical_structure_warnings`; each BGC's own are also in its `metadata.chemical_structure_warnings`.
+        self.chemical_structure_warnings: list[dict[str, Any]] = []
         # The routing-evidence problems of a file the whole sample depends on, already listed once (T227).
         self._routing_shared: set[tuple[str | None, str]] = set()
         self.timeout_min = timeout_min
@@ -4578,7 +4579,7 @@ class ChemicalStructurePredictor:
         ``assembly_cap`` (``TOOL_DEFAULTS["structure_routing"]``, 8) every one is assembled with the **same**
         :meth:`RaichuRunner.predict_structure`, one call per alternative, no SVG drawn, so a BGC costs at most ``assembly_cap``
         RAIChU assemblies; above it none is, the record says so (``combinatorial_cap_exceeded``) and the headline stands alone.
-        Returns the alternatives (ranked from 2), the search record and the ``step2_warnings`` entries of the alternatives RAIChU
+        Returns the alternatives (ranked from 2), the search record and the ``chemical_structure_warnings`` entries of the alternatives RAIChU
         could not assemble. ``None`` for the search when there is no headline assembly to vary (RAIChU assembled nothing).
         """
         details = headline.get("details") or {}
@@ -4748,8 +4749,8 @@ class ChemicalStructurePredictor:
 
     def _append_warnings(self, prediction: TierAStructurePrediction, entries: Sequence[dict[str, Any]]) -> None:
         """Add ``entries`` to the warnings the record already holds (``_attach_warnings`` replaces them) and to the report's."""
-        prediction.metadata["step2_warnings"] = [*prediction.metadata.get("step2_warnings", []), *entries]
-        self.step2_warnings.extend(entries)
+        prediction.metadata["chemical_structure_warnings"] = [*prediction.metadata.get("chemical_structure_warnings", []), *entries]
+        self.chemical_structure_warnings.extend(entries)
 
     # -- Drawings of antiSMASH's core structure (T245) ---------------------------------------
 
@@ -4762,7 +4763,7 @@ class ChemicalStructurePredictor:
         1; the entries of one region that carry one structure share the file). ``HintSmiles.svg`` records that file relative
         to the sample's results tree (the parent of the report's directory, T138) and ``svg_method`` who drew it. A SMILES
         PIKAChU cannot draw keeps ``svg`` ``None`` with a ``routing-evidence`` entry in the record's and the report's
-        ``step2_warnings``; a PIKAChU that cannot be imported is one entry for the sample, copied to each record that has a
+        ``chemical_structure_warnings``; a PIKAChU that cannot be imported is one entry for the sample, copied to each record that has a
         hint. This runs after the routes and the engines: a drawing decides nothing, and the hint is still never scored.
         """
         hints_dir = report_path.parent / HINT_SVG_DIR_NAME
@@ -4807,7 +4808,7 @@ class ChemicalStructurePredictor:
                                 "routing-evidence",
                                 f"no hint_smiles could be drawn: {exc}; their svg is null and the Step 2 tab shows them as text",
                             )
-                            self.step2_warnings.append(unavailable)
+                            self.chemical_structure_warnings.append(unavailable)
                     if unavailable is None:
                         if reason is None:
                             files[hint.smiles] = target.relative_to(tree_root).as_posix()
@@ -4830,8 +4831,8 @@ class ChemicalStructurePredictor:
             if entries:
                 self._append_warnings(prediction, entries)
             if unavailable is not None and prediction.hint_smiles:  # listed once for the sample, copied to the record
-                prediction.metadata["step2_warnings"] = [
-                    *prediction.metadata.get("step2_warnings", []),
+                prediction.metadata["chemical_structure_warnings"] = [
+                    *prediction.metadata.get("chemical_structure_warnings", []),
                     {**unavailable, "bgc_id": prediction.bgc_id},
                 ]
         return drawn, failed
@@ -4849,7 +4850,7 @@ class ChemicalStructurePredictor:
 
         ``own`` concern this BGC alone (its region GenBank); ``inherited`` are copies, carrying this BGC's id, of the
         problems of a file the whole sample depends on (the FunBGCeX analysis table, the antiSMASH JSON), each of
-        which is listed once in the report's ``step2_warnings``. A file that is not there is no problem (the
+        which is listed once in the report's ``chemical_structure_warnings``. A file that is not there is no problem (the
         evidence is empty); one that is there and cannot be read is (see :mod:`funsuite_bgc_np.routing_evidence`).
         A problem is listed once: a file the antiSMASH harvest has already reported (``antismash_data.problems``)
         is not reported again here.
@@ -4871,7 +4872,7 @@ class ChemicalStructurePredictor:
             key = (problem.file, problem.message)
             if key not in self._routing_shared:
                 self._routing_shared.add(key)
-                self.step2_warnings.append(chemical_structure_warning("routing-evidence", problem.message, file=problem.file))
+                self.chemical_structure_warnings.append(chemical_structure_warning("routing-evidence", problem.message, file=problem.file))
             inherited.append(
                 chemical_structure_warning("routing-evidence", problem.message, bgc_id=bgc.consolidated_id, file=problem.file, log=False)
             )
@@ -4920,15 +4921,15 @@ class ChemicalStructurePredictor:
         own: Sequence[dict[str, Any]],
         inherited: Sequence[dict[str, Any]] = (),
     ) -> None:
-        """Put this BGC's problems in ``prediction.metadata["step2_warnings"]``.
+        """Put this BGC's problems in ``prediction.metadata["chemical_structure_warnings"]``.
 
-        ``own`` are also appended to the sample's :attr:`step2_warnings` (the report's
-        ``metadata.step2_warnings``); ``inherited`` are copies of problems listed there already.
+        ``own`` are also appended to the sample's :attr:`chemical_structure_warnings` (the report's
+        ``metadata.chemical_structure_warnings``); ``inherited`` are copies of problems listed there already.
         """
         if not own and not inherited:
             return
-        prediction.metadata["step2_warnings"] = [*inherited, *own]
-        self.step2_warnings.extend(own)
+        prediction.metadata["chemical_structure_warnings"] = [*inherited, *own]
+        self.chemical_structure_warnings.extend(own)
 
     # -- Partial structures (T113) -----------------------------------------------------------
 
@@ -5236,7 +5237,7 @@ class ChemicalStructurePredictor:
             antismash_dir = _default_antismash_dir(in_p)
 
         antismash_data = AntiSmashHarvester.harvest_domains(antismash_dir)
-        self.step2_warnings = list(getattr(antismash_data, "problems", []))
+        self.chemical_structure_warnings = list(getattr(antismash_data, "problems", []))
 
         # The files the routing evidence of every BGC is read from (T227), each read once for the sample.
         from .routing_evidence import RoutingEvidenceSources
@@ -5254,12 +5255,7 @@ class ChemicalStructurePredictor:
             elif output_path:
                 svg_target = Path(output_path).expanduser().resolve().parent / "raichu"
             else:
-                sample_dir = (
-                    in_p.parent.parent
-                    if in_p.parent.name == "consolidated"
-                    else in_p.parent
-                )
-                svg_target = sample_dir / "structures" / "raichu"
+                svg_target = sample_dir_of_report(in_p) / CHEMICAL_STRUCTURE_DIR / "raichu"
 
         logger.info("Ingesting Step 1 database: %s", in_p)
         with open(in_p, "r", encoding="utf-8") as f:
@@ -5362,7 +5358,7 @@ class ChemicalStructurePredictor:
         if tsv_target:
             self.export_specificity_tsv(predictions, tsv_target)
 
-        # structure_routes.tsv (T235): beside step2_predictions.json, whatever --output-tsv says about the other table. It is
+        # structure_routes.tsv (T235): beside chemical_structure.json, whatever --output-tsv says about the other table. It is
         # written here, with the other Step 2 outputs, so the CLI, Snakemake and the web job all produce it the same way.
         routes_target: Path | None = None
         if output_path:
@@ -5438,9 +5434,9 @@ class ChemicalStructurePredictor:
                 ),
                 # Every antiSMASH, RAIChU and RiPP problem of the run, each once, with the file and the
                 # reason (T115); `stage` counts say what failed. The affected BGC's own record lists the
-                # ones that concern it in its `metadata.step2_warnings`.
-                "step2_warnings": list(self.step2_warnings),
-                "step2_warnings_by_stage": dict(Counter(w["stage"] for w in self.step2_warnings)),
+                # ones that concern it in its `metadata.chemical_structure_warnings`.
+                "chemical_structure_warnings": list(self.chemical_structure_warnings),
+                "chemical_structure_warnings_by_stage": dict(Counter(w["stage"] for w in self.chemical_structure_warnings)),
                 # SMILES with a wildcard atom (an unassigned module): kept and flagged, never
                 # scored; each record's metadata.withheld says what was not run on it (T113).
                 "raichu_structures_partial": sum(

@@ -121,13 +121,17 @@ STEP_TOOL_ORDER: dict[str, list[str]] = {
 
 
 #: Directories of ``results/<sample>/`` that never hold a Step 1 mining tool's predictions
-#: (T108): the results of Steps 2-4, the log directory, the MIBiG search, the BiG-SCAPE and
-#: CoreFinder rule outputs, and what consolidation writes (``consolidated/`` with its own
+#: (T108): the results of the steps after BGC Mining (``step_reports``: ``bgc_annotate/``,
+#: ``chemical_structure/``, ``chemical_classification/``, ``bioactivity_properties/``), the log directory, the MIBiG
+#: search, the BiG-SCAPE and CoreFinder rule outputs, and what consolidation writes (``consolidated/`` with its own
 #: ``predicted_bgcs/``, ``clusters/``, ``bigscape/`` and ``corefinder/``; ``predicted_bgcs/``
 #: also sat directly under the sample before T105). Matched by lower-cased name. Consolidation
 #: (``extract_predictions``) skips them when it looks for the tools' outputs and the BiG-SCAPE
 #: input scope (``bigscape.select_bigscape_inputs``) skips every file below them, so a sample's
-#: files are read as the same set whether or not it was consolidated before.
+#: files are read as the same set whether or not it was consolidated before. ``structures/``,
+#: ``classification/`` and ``bioactivity/`` are those steps' directories before the five-step renumbering (T252): a tree
+#: re-run in place keeps them on disk, and nothing in them (CHAMOIS's staged ``chamois_input.gbk`` among others) is
+#: ever read as a mining tool's output.
 NON_MINING_RESULT_DIRS: frozenset[str] = frozenset(
     {
         "consolidated",
@@ -136,6 +140,10 @@ NON_MINING_RESULT_DIRS: frozenset[str] = frozenset(
         "mibig_blast",
         "corefinder",
         "logs",
+        "bgc_annotate",
+        "chemical_structure",
+        "chemical_classification",
+        "bioactivity_properties",
         "structures",
         "classification",
         "bioactivity",

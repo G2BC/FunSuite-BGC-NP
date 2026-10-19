@@ -42,6 +42,7 @@ from ..base import extract_sample_name
 from ..cassis import resolve_anchors
 from ..defaults import available_cpus
 from ..setup_envs import env_variables_warning
+from ..step_reports import pre_five_step_problem
 from .job_manager import JobManager, global_job_manager, pipeline_catalogue
 from .multipart import (
     BodyReader,
@@ -54,6 +55,7 @@ from .multipart import (
 )
 from .pipeline_runner import (
     EnrichmentError,
+    PreFiveStepTreeDataset,
     cached_launcher_tool_availability,
     launch_pipeline_async,
     load_merged_dataset,
@@ -409,8 +411,13 @@ def parse_anchor_ids(raw: Any) -> list[str]:
 
 
 class SampleResultsError(RuntimeError):
-    """A sample's results exist on disk and cannot be served (``GET /api/results`` answers 500 with
-    the message): the consolidated dataset cannot be read, or a Step 2-4 report cannot be merged."""
+    """A sample's results exist on disk and cannot be served (``GET /api/results`` answers ``status`` with
+    the message): the consolidated dataset cannot be read, or a Step 2-4 report cannot be merged (500), or
+    the tree was written before the five-step renumbering and must be re-run (409, T252)."""
+
+    def __init__(self, message: str, status: int = HTTPStatus.INTERNAL_SERVER_ERROR) -> None:
+        super().__init__(message)
+        self.status = int(status)
 
 
 class FunSuiteServerHandler(SimpleHTTPRequestHandler):
@@ -659,7 +666,7 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             try:
                 result_json = self._load_sample_results(sample_id)
             except SampleResultsError as err:
-                self.send_error_json(str(err), status=500)
+                self.send_error_json(str(err), status=err.status)
                 return
             if result_json is None:
                 self.send_error_json(
@@ -1164,7 +1171,8 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
         A sample whose consolidated JSON cannot be read (missing permissions, cut, not JSON, not a
         JSON object) is listed with ``unreadable: true`` and the reason in ``error`` (T116), not as
         a normal sample without an organism; a readable one has ``unreadable: false`` and
-        ``error: null``.
+        ``error: null``. A tree written before the five-step renumbering is listed the same way, with
+        the one message every reader gives it (T252): opening it is refused until it is re-run.
         """
         samples: list[dict[str, Any]] = []
         seen_ids: set[str] = set()
@@ -1197,6 +1205,10 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
                                 error = f"the file holds a JSON {type(data).__name__}, not a BGC report (an object)"
                         if error is not None:
                             logger.warning("Sample '%s': consolidated JSON %s cannot be read: %s", p.name, cand, error)
+                        else:
+                            # The list names the sample and the web shows it in a row of buttons: the sentence alone, without
+                            # the tree's path and file names (a 390 px row could not hold them); opening the sample gives them.
+                            error = pre_five_step_problem(p, detail=False)
                         samples.append(
                             {
                                 "id": p.name,
@@ -1254,6 +1266,10 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
 
         try:
             enrichment = load_merged_dataset(cand)
+        except PreFiveStepTreeDataset as err:
+            # Not a server fault: the tree is read only once it is re-run (decisions 30 and 39, T252).
+            logger.warning("Sample '%s' is not served: %s", target, err)
+            raise SampleResultsError(f"Sample '{target}' cannot be loaded: {err}", status=HTTPStatus.CONFLICT) from err
         except EnrichmentError as err:
             logger.error("Sample '%s' cannot be served: %s", target, err)
             raise SampleResultsError(f"Sample '{target}' cannot be loaded: {err}") from err
@@ -1295,6 +1311,12 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             self.send_error_json(
                 f"No results directory found for sample '{sample_id}'", status=404
             )
+            return
+        # A tree written before the five-step renumbering is not served in any form (T252): the same message as
+        # `GET /api/results` gives it, before anything is archived.
+        problem = pre_five_step_problem(sample_dir)
+        if problem:
+            self.send_error_json(f"Sample '{safe_sample}' cannot be downloaded: {problem}", status=HTTPStatus.CONFLICT)
             return
 
         # Build in-memory zip archive containing results and logs

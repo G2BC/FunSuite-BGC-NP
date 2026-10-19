@@ -370,7 +370,7 @@ def classify_label(tool: str, label: str) -> LabelRow | None:
     """The row of ``tool``'s ``label``, or ``None`` when the approved table has none (never a guessed class).
 
     The label is looked up as the tool wrote it, then folded (case, white space). The router turns ``None`` into a
-    ``REVIEW`` core with the reason ``unclassified_label`` and a ``step2_warnings`` entry (decision item 7).
+    ``REVIEW`` core with the reason ``unclassified_label`` and a ``chemical_structure_warnings`` entry (decision item 7).
     """
     exact = _BY_LABEL.get(tool, {}).get(label)
     return exact if exact is not None else _BY_FOLDED.get(tool, {}).get(_fold(label))

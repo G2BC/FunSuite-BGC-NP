@@ -31,7 +31,6 @@ from funsuite_bgc_np.consolidation.models import (
     FunbgcsSimilarBgc,
     MobilomeContext,
     PredictorCall,
-    ChemicalStructureReport,
     TierAStructurePrediction,
     ToolEvidence,
 )
@@ -1195,9 +1194,9 @@ class TestTheRecordFollowsTheRoute:
         predictor = ChemicalStructurePredictor()
         record = predictor.predict_bgc(fixture_bgc("NC_007199.1", "BGC_009"), skip_raichu=True, skip_bgc_map=True)
         assert record.structure_route == REVIEW and record.tractability_tier == "Bypassed"
-        (warning,) = record.metadata["step2_warnings"]
+        (warning,) = record.metadata["chemical_structure_warnings"]
         assert warning["stage"] == "routing-mapping" and "a-rule-of-antismash-9" in warning["message"]
-        assert predictor.step2_warnings == [warning]
+        assert predictor.chemical_structure_warnings == [warning]
 
     def test_a_failure_of_the_route_is_recorded_and_no_engine_runs_for_it(self, monkeypatch: pytest.MonkeyPatch) -> None:
         from funsuite_bgc_np import chemical_structure
@@ -1207,12 +1206,12 @@ class TestTheRecordFollowsTheRoute:
         with_evidence(monkeypatch, [nrps("N1")])
         with mock.patch.object(chemical_structure, "route_locus", side_effect=ValueError("the table is gone")):
             record = predictor.predict_bgc(bgc, skip_bgc_map=True)
-        (warning,) = record.metadata["step2_warnings"]
+        (warning,) = record.metadata["chemical_structure_warnings"]
         assert warning["stage"] == "routing" and "the table is gone" in warning["message"] and "no engine ran" in warning["message"]
         assert record.structure_route is None  # empty, not a wrong value
         assert record.tractability_tier == "Bypassed" and record.a_domains == [] and record.predicted_structure_smiles is None
         assert record.metadata["reason"] == chemical_structure.TractabilityGate.REASON_ROUTE_FAILED
-        assert predictor.step2_warnings == [warning]
+        assert predictor.chemical_structure_warnings == [warning]
 
     def test_the_report_counts_the_routes_and_names_the_table_and_the_parameters(self, tmp_path: Path) -> None:
         import shutil
@@ -1226,7 +1225,7 @@ class TestTheRecordFollowsTheRoute:
         shutil.copytree(FIXTURES / "NC_007199.1" / "funbgcex", sample / "funbgcex")
         report = ChemicalStructurePredictor().process_sample(
             sample / "consolidated" / "fungi_bgc_consolidated.json",
-            output_path=sample / "structures" / "step2_predictions.json",
+            output_path=sample / "chemical_structure" / "chemical_structure.json",
             skip_raichu=True,
             skip_bgc_map=True,
         )
@@ -1238,17 +1237,11 @@ class TestTheRecordFollowsTheRoute:
         assert (routing_record.mapping_sha256, routing_record.iterative_list_sha256) == (mapping.MAPPING_SHA256, mapping.ITERATIVE_LIST_SHA256)
         assert (routing_record.min_at_modules, routing_record.assembly_cap) == (2, 8)
         assert routing_record.method == routing.ROUTE_METHOD and routing_record.mapping_source == mapping.MAPPING_SOURCE
-        on_disk = json.loads((sample / "structures" / "step2_predictions.json").read_text(encoding="utf-8"))
+        on_disk = json.loads((sample / "chemical_structure" / "chemical_structure.json").read_text(encoding="utf-8"))
         assert on_disk["routing"]["mapping_sha256"] == mapping.MAPPING_SHA256
         assert on_disk["route_counts"] == report.route_counts
 
-    def test_a_report_written_before_t228_loads_with_the_route_unset_and_a_consumer_infers_nothing(self) -> None:
-        stored = json.loads((FIXTURES / "NC_007199.1" / "step2_prediction_before_T227.json").read_text(encoding="utf-8"))
-        record = TierAStructurePrediction.model_validate(stored)
-        assert (record.structure_route, record.mixed_locus, record.route_method, record.route_reasons) == (None, None, None, [])
-        assert record.tailoring_modelled is False and record.cores is None
-        report = ChemicalStructureReport.model_validate({"sample_id": "s", "created_at": "t", "predictions": [stored]})
-        assert report.route_counts is None and report.routing is None
+    def test_an_unset_route_stays_unset_and_a_report_written_by_this_version_round_trips(self) -> None:
         core = CoreEvidence(locus_tag="L")  # a T227 core: no route field is set
         assert (core.canonical_class, core.structure_route, core.iterative_risk, core.contributions, core.route_reasons) == (None, None, None, [], [])
         # and a report written by this version round-trips with its route

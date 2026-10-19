@@ -159,6 +159,19 @@ function assertCarriedRoute(record, where) {
 // The schema-conformance checks below run against real pipeline output only: the file named by
 // FUNSUITE_CONSOLIDATED_JSON, or else the first results/<sample>/consolidated/fungi_bgc_consolidated.json
 // found in the repo. When neither exists the checks are skipped (reported, never silently passed).
+// T252 (decisions 30, 39): a results tree written before the five-step renumbering is not read by the server, so these tests do
+// not read one either: a tree that holds a step report under its old name and not under its new one is passed over (the pairs of
+// `step_reports.PRE_FIVE_STEP_REPORTS`).
+const PRE_FIVE_STEP_REPORTS = [
+  ['structures/step2_predictions.json', 'chemical_structure/chemical_structure.json'],
+  ['classification/step3_classification.json', 'chemical_classification/chemical_classification.json'],
+  ['bioactivity/step4_bioactivity.json', 'bioactivity_properties/bioactivity_properties.json'],
+];
+
+function predatesFiveSteps(sampleDir) {
+  return PRE_FIVE_STEP_REPORTS.some(([old, now]) => fs.existsSync(path.join(sampleDir, old)) && !fs.existsSync(path.join(sampleDir, now)));
+}
+
 function findLocalConsolidatedJson() {
   const override = process.env.FUNSUITE_CONSOLIDATED_JSON;
   if (override && fs.existsSync(override)) return path.resolve(override);
@@ -166,7 +179,7 @@ function findLocalConsolidatedJson() {
   if (!fs.existsSync(resultsDir)) return null;
   const hits = fs
     .readdirSync(resultsDir, { withFileTypes: true })
-    .filter((d) => d.isDirectory())
+    .filter((d) => d.isDirectory() && !predatesFiveSteps(path.join(resultsDir, d.name)))
     .map((d) => path.join(resultsDir, d.name, 'consolidated', 'fungi_bgc_consolidated.json'))
     .filter((p) => fs.existsSync(p))
     .sort();
@@ -1072,7 +1085,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.match(dictionarySection(dictionary, 'PredictorCall'), /Before T243 no call carries `score_kind` or `alternatives`/);
     // what the record and the report say, documented
     const adomain = dictionarySection(dictionary, 'ADomainFeature');
-    for (const key of ['paras_domain', 'paras_note', 'step2_start', 'domain_nr']) assert.ok(adomain.includes(`\`${key}\``), `ADomainFeature metadata must document ${key}`);
+    for (const key of ['paras_domain', 'paras_note', 'chemical_structure_start', 'domain_nr']) assert.ok(adomain.includes(`\`${key}\``), `ADomainFeature metadata must document ${key}`);
     const report = dictionarySection(dictionary, 'ChemicalStructureReport');
     for (const key of ['paras', 'score_kind', 'rank_rule', 'calls_recorded', 'driver_runs', 'domains_not_joined']) assert.ok(report.includes(`\`${key}\``), `metadata.paras must document ${key}`);
     assert.ok(dictionarySection(dictionary, 'Step2Warning').includes('`paras`'));
@@ -1374,7 +1387,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
   // and the data dictionary (5 new entities, 2 new fields of the record, 2 report counters). Every Pydantic field is typed and documented, an
   // older report loads (the record defaults to [] and null), the invariants (rank from 2, at least two options, the counts that add up) are in
   // the model, the producer reads the cap from TOOL_DEFAULTS (never spells it), no scorer or component reads an alternative, and the word
-  // `raichu-alternative` is a documented stage of step2_warnings.
+  // `raichu-alternative` is a documented stage of chemical_structure_warnings.
   it('should type and document the alternative assemblies of a Step 2 record (T234)', () => {
     const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
     const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
@@ -1448,7 +1461,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     }
 
     // The report counts what the search cost, in the free-form metadata the producer writes and the dictionary names; the stage of a failed
-    // alternative is a documented step2_warnings stage.
+    // alternative is a documented chemical_structure_warnings stage.
     for (const key of ['raichu_alternatives_attempted', 'raichu_alternatives_cap_exceeded']) {
       assert.ok(producer.includes(`"${key}"`), `Step 2 must write metadata.${key}`);
       assert.ok(dictionarySection(dictionary, 'ChemicalStructureReport').includes(`\`${key}\``), `the dictionary must document metadata.${key}`);
@@ -1498,9 +1511,9 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
 
     // The method label and the new substrate source: one spelling in the model, the producer, the types and the dictionary.
     assert.ok(models.includes('FIRST_DRAWABLE_CALL_METHOD = heuristic_method("first-drawable-call")'));
-    assert.ok(producer.includes('SUBSTRATE_SOURCE_FIRST_DRAWABLE = "step2-first-drawable-call"'));
+    assert.ok(producer.includes('SUBSTRATE_SOURCE_FIRST_DRAWABLE = "chemical-structure-first-drawable-call"'));
     for (const text of [types, dictionary]) {
-      assert.ok(text.includes('step2-first-drawable-call') && text.includes('funsuite-heuristic:first-drawable-call'));
+      assert.ok(text.includes('chemical-structure-first-drawable-call') && text.includes('funsuite-heuristic:first-drawable-call'));
     }
 
     // Per-module keys the producer writes beside the T115/T44 ones: typed in RaichuModuleProvenance and named in the raichu_details row.
@@ -1598,10 +1611,10 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       assert.match(types, new RegExp(`\\n {4}${key}\\?: `), `bgc.ts raichu_details must type ${key}`);
     }
     const reportSection = dictionarySection(dictionary, 'ChemicalStructureReport');
-    for (const key of ['raichu_structures_failed', 'step2_warnings', 'step2_warnings_by_stage']) {
+    for (const key of ['raichu_structures_failed', 'chemical_structure_warnings', 'chemical_structure_warnings_by_stage']) {
       assert.ok(reportSection.includes(`\`${key}\``), `the report metadata must document ${key}`);
     }
-    assert.ok(dictionarySection(dictionary, 'TierAStructurePrediction').includes('`step2_warnings`'));
+    assert.ok(dictionarySection(dictionary, 'TierAStructurePrediction').includes('`chemical_structure_warnings`'));
   });
 
   // T203: the Step 2 tab words its cells from free-form keys of `raichu_details` and `metadata` (no Pydantic field), so the keys it
@@ -1909,7 +1922,12 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     const runner = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'server', 'pipeline_runner.py'), 'utf-8');
 
     const fields = [...tsInterfaceFields(types, 'JobParameters')].sort();
-    assert.deepStrictEqual(fields, ['basis', 'cpus', 'source', 'step1', 'step2', 'step3', 'step4', 'tool_methods']);
+    assert.deepStrictEqual(fields, ['basis', 'bgc_mining', 'bioactivity_properties', 'chemical_classification', 'chemical_structure', 'cpus', 'source', 'tool_methods']);
+    // T252: the steps are keyed by their id, the runner's own constants, never by a number.
+    assert.match(runner, /BGC_MINING: bgc_mining,\n\s+CHEMICAL_STRUCTURE: \{/);
+    assert.match(runner, /\n\s+CHEMICAL_CLASSIFICATION: \{/);
+    assert.match(runner, /\n\s+BIOACTIVITY_PROPERTIES: \{/);
+    assert.doesNotMatch(runner, /"step[1-5]": /, 'job_parameters keys no step by its number');
     const section = dictionarySection(dictionary, 'JobParameters');
     for (const field of fields) {
       assert.ok(section.includes(`| \`${field}\` |`), `data dictionary JobParameters must document ${field}`);
@@ -1924,7 +1942,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.doesNotMatch(types, /\n {2}parameters: JobParameters/);
   });
 
-  // T235: the structure routing's two constants are recorded by a web job as `step2.routing`, copied from TOOL_DEFAULTS and never
+  // T235: the structure routing's two constants are recorded by a web job as `chemical_structure.routing`, copied from TOOL_DEFAULTS and never
   // retyped by the runner; the dictionary documents them (§1.C) and the routes table (§7.E2); the web reads neither yet.
   it('should type and document the routing constants a web job records and the structure routes table (T235)', () => {
     const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
@@ -1939,9 +1957,9 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.ok(table, 'defaults.py must hold TOOL_DEFAULTS["structure_routing"] = {min_at_modules, assembly_cap}');
     const keys = ['min_at_modules', 'assembly_cap'];
     assert.match(types, /export type JobRoutingParameters = Pick<RoutingProvenance, 'min_at_modules' \| 'assembly_cap'>;/);
-    assert.match(types, /step2: JsonObject & \{ routing\?: JobRoutingParameters \};/);
+    assert.match(types, /chemical_structure: JsonObject & \{ routing\?: JobRoutingParameters \};/);
     const jobSection = dictionarySection(dictionary, 'JobParameters');
-    for (const key of ['routing', ...keys]) assert.ok(jobSection.includes(`\`${key}\``), `§1.C must document step2.${key}`);
+    for (const key of ['routing', ...keys]) assert.ok(jobSection.includes(`\`${key}\``), `§1.C must document chemical_structure.${key}`);
     assert.match(jobSection, /`routing` \(T235\)/);
     for (const field of keys) assert.ok(pydanticFields(fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8'), 'RoutingProvenance').includes(field));
     // The runner copies the table (every key it has) and types no number of its own.
@@ -1981,7 +1999,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     if (parameters === undefined || parameters === null) return; // a CLI or Snakemake report, or one from before T235
     const defaults = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'defaults.py'), 'utf-8');
     const table = defaults.match(/"structure_routing": \{"min_at_modules": (\d+), "assembly_cap": (\d+)\}/);
-    const routing = parameters.step2.routing;
+    const routing = parameters.chemical_structure.routing;
     if (routing === undefined) return; // a job written before T235
     assert.deepStrictEqual(routing, { min_at_modules: Number(table[1]), assembly_cap: Number(table[2]) });
   });
@@ -1993,15 +2011,15 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.strictEqual(parameters.source, 'funsuite-web');
     assert.strictEqual(typeof parameters.basis, 'string');
     assert.ok(Number.isInteger(parameters.cpus) && parameters.cpus >= 1);
-    for (const step of ['step1', 'step2', 'step3', 'step4']) {
+    for (const step of ['bgc_mining', 'chemical_structure', 'chemical_classification', 'bioactivity_properties']) {
       assert.strictEqual(typeof parameters[step], 'object', `parameters.${step}`);
     }
     assert.strictEqual(typeof parameters.tool_methods, 'object');
     // A completed BiG-SCAPE run says the same cutoff in both records.
     const run = data.metadata.bigscape;
-    if (run && run.status === 'completed' && parameters.step1.bigscape && parameters.step1.bigscape.run) {
-      assert.strictEqual(parameters.step1.bigscape.cutoff, run.cutoff);
-      assert.strictEqual(parameters.step1.bigscape.classify, run.classify);
+    if (run && run.status === 'completed' && parameters.bgc_mining.bigscape && parameters.bgc_mining.bigscape.run) {
+      assert.strictEqual(parameters.bgc_mining.bigscape.cutoff, run.cutoff);
+      assert.strictEqual(parameters.bgc_mining.bigscape.classify, run.classify);
     }
   });
 

@@ -279,8 +279,8 @@ export interface RaichuModuleProvenance {
   raichu_substrate?: string;
   /**
    * "antismash-region-gbk" (RAIChU's own parse of the region file),
-   * "step2-domain-call" (a Step 2 producer called a substrate RAIChU knows),
-   * "step2-first-drawable-call" (T238, decision D19: the domain's top call is one RAIChU has no
+   * "chemical-structure-domain-call" (a Step 2 producer called a substrate RAIChU knows),
+   * "chemical-structure-first-drawable-call" (T238, decision D19: the domain's top call is one RAIChU has no
    * substrate for and the module took the first call that it has one for; `top_call` names the call
    * set aside, `selection_method` the rule, `selection_reason` why),
    * "unmapped-domain-call" (a producer called something RAIChU has no substrate for and no other call
@@ -290,13 +290,13 @@ export interface RaichuModuleProvenance {
   substrate_source?: string;
   substrate_tool?: string | null;
   substrate_method?: MethodLabel | null;
-  /** `funsuite-heuristic:first-drawable-call` on a module whose `substrate_source` is "step2-first-drawable-call" (FunSuite's choice of the call; the SMILES stays RAIChU's). */
+  /** `funsuite-heuristic:first-drawable-call` on a module whose `substrate_source` is "chemical-structure-first-drawable-call" (FunSuite's choice of the call; the SMILES stays RAIChU's). */
   selection_method?: MethodLabel;
-  /** The rank, in `predictor_calls`, of the call that module took (a "step2-first-drawable-call" module only). */
+  /** The rank, in `predictor_calls`, of the call that module took (a "chemical-structure-first-drawable-call" module only). */
   selection_rank?: number;
-  /** The call that module did NOT take: the domain's top call, which RAIChU cannot draw ("step2-first-drawable-call" only). */
+  /** The call that module did NOT take: the domain's top call, which RAIChU cannot draw ("chemical-structure-first-drawable-call" only). */
   top_call?: { substrate: string; tool: string; method?: MethodLabel | null; confidence?: number | null };
-  /** In words: which top call was set aside, why, and which call was used instead ("step2-first-drawable-call" only). */
+  /** In words: which top call was set aside, why, and which call was used instead ("chemical-structure-first-drawable-call" only). */
   selection_reason?: string;
   /** Reduction domains antiSMASH annotated in this module, or null when it has none. */
   reduction_domains?: string[] | null;
@@ -324,8 +324,8 @@ export interface StructureCompleteness {
   method: MethodLabel;
 }
 
-// One problem Step 2 recorded instead of logging it at DEBUG (T115): `metadata.step2_warnings` of a
-// Step 2 prediction lists the ones that concern that BGC (the report's own `metadata.step2_warnings`
+// One problem Step 2 recorded instead of logging it at DEBUG (T115): `metadata.chemical_structure_warnings` of a
+// Step 2 prediction lists the ones that concern that BGC (the report's own `metadata.chemical_structure_warnings`
 // lists every one once). `stage` names what failed: antismash-gbk, antismash-json, antismash-dir,
 // region-domains, raichu-region, raichu-structure, raichu-cyclic, raichu-svg, ripp-hunter,
 // ripp-structure, ripp-svg, routing-evidence (T227), routing or routing-mapping (T228). `bgc_id` is null in the report's list for a problem of a sample-wide
@@ -528,7 +528,7 @@ export interface AnalogHit {
 // cannot be parsed. `region` is `region004`, `candidate_cluster` the JSON's `sc_number`, `ordering` the genes in the order
 // antiSMASH assumed, `docking_used` whether docking domains settled it. `method` is `upstream:antiSMASH@<version>`.
 // T245: `svg` is PIKAChU's drawing of the SMILES (`pikachu.general.svg_from_smiles`), made once per distinct SMILES by Step 2
-// beside its report: `structures/hints/<bgc>_hint_<n>.svg`, relative to the sample's results tree; `svg_method`
+// beside its report: `chemical_structure/hints/<bgc>_hint_<n>.svg`, relative to the sample's results tree; `svg_method`
 // `upstream:pikachu-chem@<version>`. Both null when it could not be drawn (a `routing-evidence` warning says why); absent in a
 // report written before T245. `svg_content` is not in the report: the web server (`merge_step_reports`) embeds the file's text,
 // which only the hint block shows (`hintSmiles()` hands it a view), never the structure canvas.
@@ -970,7 +970,7 @@ export interface BigscapeMetadata {
 }
 
 /**
- * `JobParameters.step2.routing` (T235): the structure routing's two constants as a web job ran them, a copy of
+ * `JobParameters.chemical_structure.routing` (T235): the structure routing's two constants as a web job ran them, a copy of
  * `TOOL_DEFAULTS["structure_routing"]` (no option anywhere sets them): `min_at_modules` (gate G1) and `assembly_cap`
  * (the most RAIChU assemblies per BGC where the A-domain predictors disagree, the headline included). The same two
  * numbers as the Step 2 report's `routing` (`RoutingProvenance`).
@@ -981,9 +981,10 @@ export type JobRoutingParameters = Pick<RoutingProvenance, 'min_at_modules' | 'a
  * `ConsolidatedSampleReport.metadata.parameters`: the thresholds a web job ran with (T126, decision 21;
  * data dictionary §1.C). Written by the web runner only: absent in reports from `funsuite mine`, from
  * Snakemake and from before T126. No view reads it yet; the type names its fields so one that does can.
- * `step1` .. `step4` hold one object per tool or stage (`fbgm`, `bigscape`, `npclassifier`, ...), copied
- * from the defaults the steps read (`TOOL_DEFAULTS` and the constants and settings classes beside it);
- * `step2.routing` (T235) is the structure routing's two constants.
+ * `bgc_mining`, `chemical_structure`, `chemical_classification` and `bioactivity_properties` (keyed by the step id since
+ * T252) hold one object per tool or stage (`fbgm`, `bigscape`, `npclassifier`, ...), copied from the defaults the steps
+ * read (`TOOL_DEFAULTS` and the constants and settings classes beside it); `chemical_structure.routing` (T235) is the
+ * structure routing's two constants.
  */
 export interface JobParameters {
   /** `funsuite-web`. */
@@ -991,10 +992,10 @@ export interface JobParameters {
   /** Says what the values are: the documented defaults in force when the job started. */
   basis: string;
   cpus: number;
-  step1: JsonObject;
-  step2: JsonObject & { routing?: JobRoutingParameters };
-  step3: JsonObject;
-  step4: JsonObject;
+  bgc_mining: JsonObject;
+  chemical_structure: JsonObject & { routing?: JobRoutingParameters };
+  chemical_classification: JsonObject;
+  bioactivity_properties: JsonObject;
   /** `method` labels the dataset already records, by tool name; a tool without one is absent. */
   tool_methods: Record<string, string[]>;
 }

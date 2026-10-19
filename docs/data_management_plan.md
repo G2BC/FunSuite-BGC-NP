@@ -34,10 +34,10 @@ FunSuite-BGC-NP/
 │       │   ├── predicted_bgcs/ + bigscape/  # The consolidation's staged candidates and BiG-SCAPE 2 run (T105)
 │       │   ├── corefinder/                  # The consolidation's CoreFinder run over clusters/ (--run-corefinder; T105)
 │       │   └── clusters/                    # Extracted per-BGC GenBank records (the CoreFinder input, --run-corefinder); exactly the last export, each file's DEFINITION names its BGC (T108)
-│       ├── structures/       # Step 2 Structure predictions (step2_predictions.json, stachelhaus_nn_predictions.tsv, structure_routes.tsv, raichu/*.svg, hints/*.svg: PIKAChU's drawings of antiSMASH's core structure hints, T245)
-│       ├── classification/   # Step 3 Chemical classifications (step3_classification.json, chemical_classification.tsv, chamois/ = the CHAMOIS run)
-│       ├── bioactivity/      # Step 4 Bioactivity & physicochemical properties (step4_bioactivity.json, bioactivity_predictions.tsv)
-│       └── logs/             # Structured execution logs of this sample (T129): run-<timestamp>-<pid>/ per command or web job (initialization.log, step_*/tool_*.log) and pipeline_execution.log of a web job
+│       ├── chemical_structure/      # Step 2 Structure predictions (chemical_structure.json, stachelhaus_nn_predictions.tsv, structure_routes.tsv, raichu/*.svg, hints/*.svg: PIKAChU's drawings of antiSMASH's core structure hints, T245)
+│       ├── chemical_classification/ # Step 3 Chemical classifications (chemical_classification.json, chemical_classification.tsv, chamois/ = the CHAMOIS run)
+│       ├── bioactivity_properties/  # Step 4 Bioactivity & physicochemical properties (bioactivity_properties.json, bioactivity_predictions.tsv)
+│       └── logs/                    # Structured execution logs of this sample (T129): run-<timestamp>-<pid>/ per command or web job (initialization.log, <step id>/tool_*.log, e.g. bgc_mining/ or chemical_structure/) and pipeline_execution.log of a web job
 ├── logs/                     # Snakemake's rule logs (logs/<sample>/<rule>.log, with the run-<timestamp>-<pid>/ of each command) and the logs of funsuite setup
 ├── docs/
 │   ├── step_01_bgc_mining.md                  # Step 1: BGC Mining (Identification and Annotation)

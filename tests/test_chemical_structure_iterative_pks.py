@@ -453,14 +453,14 @@ def test_the_route_decision_is_made_in_one_module() -> None:
 
 def _sample_with_old_diagrams(tmp_path: Path, tier: str, route: str | None = None) -> tuple[Path, dict]:
     sample = tmp_path / "s1"
-    (sample / "structures" / "raichu").mkdir(parents=True)
+    (sample / "chemical_structure" / "raichu").mkdir(parents=True)
     for suffix in ("product", "pathway"):
-        (sample / "structures" / "raichu" / f"BGC_1_raichu_{suffix}.svg").write_text("<svg>old</svg>", encoding="utf-8")
+        (sample / "chemical_structure" / "raichu" / f"BGC_1_raichu_{suffix}.svg").write_text("<svg>old</svg>", encoding="utf-8")
     prediction = {"bgc_id": "BGC_1", "consensus_class": "PKS", "tractability_tier": tier,
                   "status": BYPASSED if tier == "Bypassed" else ELIGIBLE, "a_domains": [], "predicted_monomer_sequence": []}
     if route is not None:
         prediction["structure_route"] = route
-    (sample / "structures" / "step2_predictions.json").write_text(json.dumps({"predictions": [prediction]}), encoding="utf-8")
+    (sample / "chemical_structure" / "chemical_structure.json").write_text(json.dumps({"predictions": [prediction]}), encoding="utf-8")
     return sample, {"sample_id": "s1", "bgcs": [{"consolidated_id": "BGC_1"}]}
 
 

@@ -1,37 +1,129 @@
-"""Which report Step 3 and Step 4 read, and the error a missing or unreadable one is (T136).
+"""The results tree of a sample, which report each step reads, and the error a missing or unreadable one is (T136, T252).
 
-Steps 3 and 4 read the report of the step before them and fall back to an earlier one (Step 3:
-Step 2's, then Step 1's; Step 4: Step 3's, then Step 2's, then Step 1's). The fall-back is
-documented and useful: a Step 1 report can still be classified by its MIBiG hit and by BGC-MAC. What
-it must not be is silent, and a sample with no report at all must not end in a Python traceback.
-:class:`ReportInputError` is the one error of all three cases (no report, a file that is not JSON,
-JSON of another shape): ``funsuite chemical-classification`` and ``funsuite bioactivity-properties`` report it as a usage
-error (exit status 2, the way ``funsuite chemical-structure`` answers a missing input) and name the file or
+A sample's results tree names every directory and report by the step that writes it (decision 30,
+``docs/pipeline_five_steps.md`` §3.6): ``consolidated/`` (BGC Mining), ``bgc_annotate/``, ``chemical_structure/``,
+``chemical_classification/`` and ``bioactivity_properties/``, each step's report named after its step. This module is the
+one place those names live: the writers, the readers and the web server use them, and the Snakemake rules spell the
+same paths (``tests/test_report_names.py`` keeps them equal).
+
+Steps 4 and 5 read the report of the step before them and fall back to an earlier one (Chemical Classification: the
+Chemical Structure report, then BGC Mining's; Bioactivity & Properties: the Chemical Classification report, then the
+Chemical Structure report, then BGC Mining's). The fall-back is documented and useful: a BGC Mining report can still be
+classified by its MIBiG hit and by BGC-MAC. What it must not be is silent, and a sample with no report at all must not
+end in a Python traceback. :class:`ReportInputError` is the one error of all three cases (no report, a file that is not
+JSON, JSON of another shape): ``funsuite chemical-classification`` and ``funsuite bioactivity-properties`` report it as a
+usage error (exit status 2, the way ``funsuite chemical-structure`` answers a missing input) and name the file or
 directory and the command that writes the report.
+
+A tree written before the five-step renumbering is not read (decisions 30 and 39, §4 of the spec): a reader that finds
+one of the old step reports and not the report that replaced it stops with one generic message
+(:class:`PreFiveStepTreeError`, :func:`require_five_step_layout`). Only whether the old file exists is asked; it is
+never opened, and no old name is read in place of a new one.
 """
 
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
-#: The Step 1 report of a sample, relative to its directory (``funsuite bgc-mining`` / ``consolidate``).
-BGC_MINING_REPORT = Path("consolidated") / "fungi_bgc_consolidated.json"
+from .pipeline_steps import BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE
 
-#: The Step 1 report with Step 2's structures merged in, written beside Step 2's report.
-BGC_MINING_WITH_STRUCTURES_REPORT = Path("structures") / "fungi_bgc_consolidated_with_structures.json"
+#: The directory of the BGC Mining report (``funsuite bgc-mining`` / ``consolidate``), relative to the sample's directory.
+BGC_MINING_DIR = Path("consolidated")
+#: The directory of the BGC Annotate evidence and report (T262, T263 name its files).
+BGC_ANNOTATE_DIR = Path("bgc_annotate")
+#: The directory of the Chemical Structure report, its tables, RAIChU's diagrams (``raichu/``) and the hint drawings
+#: (``hints/``).
+CHEMICAL_STRUCTURE_DIR = Path("chemical_structure")
+#: The directory of the Chemical Classification report, its table and the CHAMOIS run (``chamois/``).
+CHEMICAL_CLASSIFICATION_DIR = Path("chemical_classification")
+#: The directory of the Bioactivity & Properties report, its table and the ADMET-AI run (``admet_ai/``).
+BIOACTIVITY_PROPERTIES_DIR = Path("bioactivity_properties")
 
-#: The Step 2 report (``funsuite chemical-structure``).
-CHEMICAL_STRUCTURE_REPORT = Path("structures") / "step2_predictions.json"
+#: The BGC Mining report of a sample, relative to its directory (``funsuite bgc-mining`` / ``consolidate``).
+BGC_MINING_REPORT = BGC_MINING_DIR / "fungi_bgc_consolidated.json"
 
-#: The Step 3 report (``funsuite chemical-classification``).
-CHEMICAL_CLASSIFICATION_REPORT = Path("classification") / "step3_classification.json"
+#: The BGC Mining report with the Chemical Structure records merged in, written beside the Chemical Structure report.
+BGC_MINING_WITH_STRUCTURES_REPORT = CHEMICAL_STRUCTURE_DIR / "fungi_bgc_consolidated_with_structures.json"
+
+#: The Chemical Structure report (``funsuite chemical-structure``).
+CHEMICAL_STRUCTURE_REPORT = CHEMICAL_STRUCTURE_DIR / "chemical_structure.json"
+
+#: The Chemical Classification report (``funsuite chemical-classification``).
+CHEMICAL_CLASSIFICATION_REPORT = CHEMICAL_CLASSIFICATION_DIR / "chemical_classification.json"
+
+#: The Bioactivity & Properties report (``funsuite bioactivity-properties``).
+BIOACTIVITY_PROPERTIES_REPORT = BIOACTIVITY_PROPERTIES_DIR / "bioactivity_properties.json"
+
+#: The directories a step report sits in: the sample's directory is their parent (:func:`sample_dir_of_report`).
+REPORT_DIRECTORIES: frozenset[str] = frozenset(
+    directory.name
+    for directory in (BGC_MINING_DIR, BGC_ANNOTATE_DIR, CHEMICAL_STRUCTURE_DIR, CHEMICAL_CLASSIFICATION_DIR, BIOACTIVITY_PROPERTIES_DIR)
+)
+
+#: Each step report of the layout before the five steps, by the step that writes it now, with the report that replaced
+#: it (``docs/pipeline_five_steps.md`` §4). Only whether one exists is asked (:func:`pre_five_step_problem`); none is
+#: ever read.
+PRE_FIVE_STEP_REPORTS: dict[str, tuple[Path, Path]] = {
+    CHEMICAL_STRUCTURE: (Path("structures") / "step2_predictions.json", CHEMICAL_STRUCTURE_REPORT),
+    CHEMICAL_CLASSIFICATION: (Path("classification") / "step3_classification.json", CHEMICAL_CLASSIFICATION_REPORT),
+    BIOACTIVITY_PROPERTIES: (Path("bioactivity") / "step4_bioactivity.json", BIOACTIVITY_PROPERTIES_REPORT),
+}
+
+
+#: The words every reader says of such a tree (decision 39).
+PRE_FIVE_STEP_SENTENCE = "this results tree predates the five-step layout"
+
+
+def sample_dir_of_report(path: Path) -> Path:
+    """The sample directory a report file belongs to: the parent of its step directory (``consolidated/``,
+    ``chemical_structure/`` ...), else the file's own directory (a report outside a results tree)."""
+    path = Path(path)
+    return path.parent.parent if path.parent.name in REPORT_DIRECTORIES else path.parent
 
 
 class ReportInputError(ValueError):
     """The report a step reads is missing, is not JSON, or is not a FunSuite report (T136)."""
+
+
+class PreFiveStepTreeError(ReportInputError):
+    """A results tree written before the five-step renumbering: it is not read (decisions 30 and 39, T252).
+
+    The message is :func:`pre_five_step_problem`'s, the same for every reader (the CLI steps, the web server).
+    """
+
+
+def pre_five_step_problem(sample_dir: Path, steps: Iterable[str] | None = None, *, detail: bool = True) -> str | None:
+    """Why ``sample_dir`` cannot be read: it holds the report of one of ``steps`` (default: every step) under its name
+    before the five-step renumbering and not under its new one; ``None`` when it does not.
+
+    The one generic message of decision 39, keyed on the missing new name: the old file is only looked for, never
+    opened. A tree that holds both (re-run on the five-step layout, the old files left on disk) is read from the new
+    names. ``steps`` lets a reader ask only about the reports it reads, so a tree being re-run step by step is not
+    refused by the reports of the steps that have not run again yet. ``detail=False`` gives the sentence alone, without
+    the tree's path and the two file names, for a place that names the sample already and has little room (the server's
+    sample list, which the web shows in a row of buttons).
+    """
+    sample_dir = Path(sample_dir)
+    for step in PRE_FIVE_STEP_REPORTS if steps is None else steps:
+        old, new = PRE_FIVE_STEP_REPORTS[step]
+        if (sample_dir / old).is_file() and not (sample_dir / new).is_file():
+            if not detail:
+                return f"{PRE_FIVE_STEP_SENTENCE[0].upper()}{PRE_FIVE_STEP_SENTENCE[1:]}; re-run the pipeline on this sample."
+            return (
+                f"{sample_dir}: {PRE_FIVE_STEP_SENTENCE} ({old.as_posix()} found, {new.as_posix()} missing); "
+                "re-run the pipeline on this sample."
+            )
+    return None
+
+
+def require_five_step_layout(sample_dir: Path, steps: Iterable[str] | None = None) -> None:
+    """Raise :class:`PreFiveStepTreeError` with :func:`pre_five_step_problem`'s message when it finds one."""
+    problem = pre_five_step_problem(sample_dir, steps)
+    if problem:
+        raise PreFiveStepTreeError(problem)
 
 
 def first_report(sample_dir: Path, chain: Sequence[Path], *, next_command: str) -> Path:

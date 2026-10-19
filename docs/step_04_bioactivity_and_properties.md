@@ -2,12 +2,12 @@
 
 ## 1. Overview & Architecture
 
-Step 4 is the last pipeline step. It reads the Step 3 classification report (`classification/step3_classification.json`; it falls back to `structures/step2_predictions.json` and then to `consolidated/fungi_bgc_consolidated.json`) and writes one `BioactivityProperties` record per BGC.
+Step 4 is the last pipeline step. It reads the Step 3 classification report (`chemical_classification/chemical_classification.json`; it falls back to `chemical_structure/chemical_structure.json` and then to `consolidated/fungi_bgc_consolidated.json`) and writes one `BioactivityProperties` record per BGC.
 
 **What it computes.** Three upstream tools, each labelled per field in `metadata.provenance`; the third, Deep-PK, is **opt-in** (it sends the SMILES to an external server, so a run computes it only when asked):
 
 1. **`molecular_weight`, PIKAChU.** For every BGC that carries a predicted SMILES (RAIChU, Step 2) the SMILES is parsed with PIKAChU (Terlouw et al., *J. Cheminform.* 2022, DOI: [10.1186/s13321-022-00616-5](https://doi.org/10.1186/s13321-022-00616-5); `pikachu.general.read_smiles`, explicit hydrogens) and the average molecular mass is the sum of PIKAChU's `element_to_amu` table over the parsed atoms. PIKAChU 1.x has no dedicated mass function, so this summation is the only PIKAChU-derived descriptor. It is an average mass (not a monoisotopic one), labelled `upstream:pikachu-chem@<version>`. A SMILES PIKAChU cannot parse (or that yields no atoms) leaves `molecular_weight` `null` with the reason in `metadata.molecular_weight_error`.
-2. **`logp`, `tpsa`, `hbd`, `hba`, `qed`, `lipinski_violations`, ADMET-AI (T40).** ADMET-AI (Swanson et al. 2024, *Bioinformatics* 40(7): btae416, DOI: [10.1093/bioinformatics/btae416](https://doi.org/10.1093/bioinformatics/btae416); source [swansonk14/admet_ai](https://github.com/swansonk14/admet_ai), PyPI `admet_ai` 2.0.1) is a set of Chemprop ensembles trained on the Therapeutics Data Commons ADMET datasets. Step 4 writes the unique predicted SMILES of the sample to `bioactivity/admet_ai/admet_ai_input.csv`, runs the upstream command `admet_predict --data_path admet_ai_input.csv --save_path admet_ai_predictions.csv --smiles_column smiles` once, and parses the CSV it writes (`src/funsuite_bgc_np/admet_ai.py`; the verified contract is in [§5](#5-verified-upstream-contract-admet_ai-201)). The RDKit physicochemical block of that row fills the six fields: `logp` = `logP` (Crippen), `tpsa`, `hba` / `hbd` (RDKit counts as integers), `qed`, and `lipinski_violations` = `4 - Lipinski` (ADMET-AI reports how many of the four rule-of-five conditions are *satisfied*). Everything else in the row is kept verbatim in `metadata.admet_ai`: ADMET-AI's own `molecular_weight` (RDKit `MolWt`), `stereo_centers`, the `PAINS_alert` / `BRENK_alert` / `NIH_alert` match counts (`physchem`), the 41 TDC ADMET endpoint predictions (`admet`: `AMES`, `BBB_Martins`, `hERG`, `Caco2_Wang`, `Clearance_Hepatocyte_AZ`, …) and their DrugBank-approved percentiles (`drugbank_percentiles`). Provenance is `upstream:admet-ai@2.0.1`. A SMILES RDKit rejects is dropped by ADMET-AI before prediction; its record keeps `null` in the six fields with the reason in `metadata.admet_ai_error`. Nothing is computed in FunSuite: no descriptor, filter catalogue or model is reimplemented.
+2. **`logp`, `tpsa`, `hbd`, `hba`, `qed`, `lipinski_violations`, ADMET-AI (T40).** ADMET-AI (Swanson et al. 2024, *Bioinformatics* 40(7): btae416, DOI: [10.1093/bioinformatics/btae416](https://doi.org/10.1093/bioinformatics/btae416); source [swansonk14/admet_ai](https://github.com/swansonk14/admet_ai), PyPI `admet_ai` 2.0.1) is a set of Chemprop ensembles trained on the Therapeutics Data Commons ADMET datasets. Step 4 writes the unique predicted SMILES of the sample to `bioactivity_properties/admet_ai/admet_ai_input.csv`, runs the upstream command `admet_predict --data_path admet_ai_input.csv --save_path admet_ai_predictions.csv --smiles_column smiles` once, and parses the CSV it writes (`src/funsuite_bgc_np/admet_ai.py`; the verified contract is in [§5](#5-verified-upstream-contract-admet_ai-201)). The RDKit physicochemical block of that row fills the six fields: `logp` = `logP` (Crippen), `tpsa`, `hba` / `hbd` (RDKit counts as integers), `qed`, and `lipinski_violations` = `4 - Lipinski` (ADMET-AI reports how many of the four rule-of-five conditions are *satisfied*). Everything else in the row is kept verbatim in `metadata.admet_ai`: ADMET-AI's own `molecular_weight` (RDKit `MolWt`), `stereo_centers`, the `PAINS_alert` / `BRENK_alert` / `NIH_alert` match counts (`physchem`), the 41 TDC ADMET endpoint predictions (`admet`: `AMES`, `BBB_Martins`, `hERG`, `Caco2_Wang`, `Clearance_Hepatocyte_AZ`, …) and their DrugBank-approved percentiles (`drugbank_percentiles`). Provenance is `upstream:admet-ai@2.0.1`. A SMILES RDKit rejects is dropped by ADMET-AI before prediction; its record keeps `null` in the six fields with the reason in `metadata.admet_ai_error`. Nothing is computed in FunSuite: no descriptor, filter catalogue or model is reimplemented.
 3. **`deeppk`, the Deep-PK web service (T91; opt-in, T95).** Deep-PK (Myung, de Sá & Ascher, *Nucleic Acids Res.* 2024, 52(W1): W469-W475, DOI: [10.1093/nar/gkae254](https://doi.org/10.1093/nar/gkae254)) predicts 73 pharmacokinetic and toxicity endpoints (64 ADMET, 9 general properties) with graph neural networks and graph-based signatures. It is published only as a web service of the University of Queensland (<https://biosig.lab.uq.edu.au/deeppk/>, "This website is free for all users"; no code or weights), so `src/funsuite_bgc_np/deeppk.py` only calls it: the unique predicted SMILES of the sample go out as one job, which is polled until the answer, **each molecule once** (T119: spellings of one molecule, meaning the same RDKit canonical SMILES, are submitted as the first spelling seen, and the answer is given to every spelling: a BGC's `deeppk.submitted_smiles` names the spelling that was sent), and each record gets the service's own answer in its `deeppk` block (per endpoint: category, name, task, prediction, probability, interpretation; `method: upstream:deep-pk@<retrieval date>`, since the API exposes no version). **Deep-PK is off unless you ask for it** (decision 15, T95): `funsuite bioactivity-properties --deeppk`, `deeppk.enabled: true` in `config/config.yaml` or the web launcher's box. **Then the unique predicted SMILES are sent to that server** (University of Queensland), which deletes stored data 7 days after the results are ready (its privacy page, re-read on 2026-09-29); nothing is sent by default, on any of the three execution paths. Deep-PK and ADMET-AI overlap (BBB penetration, hERG, solubility, CYP inhibition, ...): both answers are kept, each with its own provenance, and Deep-PK never fills or overrides an ADMET-AI field. A molecule the service refuses or cannot process keeps `deeppk: null` with the service's reason in `metadata.deeppk_error`; an unreachable service, a persistent HTTP error, a job past its deadline or an answer that does not follow the verified shape ([§6](#6-verified-upstream-contract-deep-pk-web-service)) stops the step with an error. Without the opt-in every `deeppk` is `null` and the report says so (`metadata.deeppk` is `{"enabled": false, ..., "reason": "not requested ..."}`, each record's `metadata.deeppk_requested` is `false`): a run that never asked is not a run with missing data. `--skip-deeppk` was removed; it exits 2 and names `--deeppk`.
 
 **What it does not compute.** `rotatable_bonds` (ADMET-AI has no such column and no other descriptor tool is wired), the five bioactivity propensity scores (`antibacterial_score`, `antifungal_score`, `cytotoxic_anticancer_score`, `antiviral_score`, `immunosuppressive_score`) and `predicted_targets` are `null` / empty and declared `not_computed` in `metadata.provenance`. Earlier releases filled these and the six ADMET-AI fields with hand-written approximations (an ad-hoc atom-count logP presented as Wildman-Crippen, an Ertl-like TPSA table, a QED-like penalty), monomer-table and per-class guesses (`MonomerFallback`, `ClassFallback`) and constant per-class bioactivity scores and target lists; none came from an upstream tool, so they were removed in T11.
@@ -36,7 +36,7 @@ Step 4 is the last pipeline step. It reads the Step 3 classification report (`cl
                                        │
                     ┌──────────────────┴──────────────────┐
                     ▼                                     ▼
-         [step4_bioactivity.json]             [bioactivity_predictions.tsv]
+         [bioactivity_properties.json]             [bioactivity_predictions.tsv]
          • one record per BGC                 • 19 columns, N/A where not computed
          • per-field provenance               [admet_ai/admet_ai_input.csv]
          • raw ADMET-AI row per SMILES        [admet_ai/admet_ai_predictions.csv]
@@ -90,9 +90,9 @@ Step 2 gives every BGC a route (`A_ASSEMBLE`, `A_PARTIAL`, `B_HOMOLOGY`, `B_CLAS
 
 ## 3. Deliverables & Output Schema
 
-On every execution, Step 4 exports into `<sample_dir>/bioactivity/`:
+On every execution, Step 4 exports into `<sample_dir>/bioactivity_properties/`:
 
-### 3.1 JSON Database: `step4_bioactivity.json`
+### 3.1 JSON Database: `bioactivity_properties.json`
 Top-level container conforming to `BioactivityPropertiesReport` (values below are from a live run of admet_ai 2.0.1 on the Gly-Ala dipeptide, 2026-09-23):
 ```json
 {
@@ -156,17 +156,17 @@ Top-level container conforming to `BioactivityPropertiesReport` (values below ar
       }
     }
   ],
-  "bioactivity_tsv_path": ".../bioactivity/bioactivity_predictions.tsv",
+  "bioactivity_tsv_path": ".../bioactivity_properties/bioactivity_predictions.tsv",
   "metadata": {
-    "source_file": ".../classification/step3_classification.json",
+    "source_file": ".../chemical_classification/chemical_classification.json",
     "chemoinformatics_engine": "pikachu-chem@1.1.6",
     "admet_ai": {
       "enabled": true,
       "version": "2.0.1",
       "method": "upstream:admet-ai@2.0.1",
       "command": "/.../envs/funsuite-admet-ai/bin/admet_predict --data_path .../admet_ai/admet_ai_input.csv --save_path .../admet_ai/admet_ai_predictions.csv --smiles_column smiles",
-      "input_csv": ".../bioactivity/admet_ai/admet_ai_input.csv",
-      "output_csv": ".../bioactivity/admet_ai/admet_ai_predictions.csv",
+      "input_csv": ".../bioactivity_properties/admet_ai/admet_ai_input.csv",
+      "output_csv": ".../bioactivity_properties/admet_ai/admet_ai_predictions.csv",
       "smiles_submitted": 12,
       "smiles_predicted": 12,
       "failures": {}
@@ -251,9 +251,9 @@ and in the report's `metadata`:
 },
 "deeppk_profiles": 13
 ```
-`smiles_submitted` counts the unique SMILES asked about (spellings included); the `molecules` of each job counts what was sent, which is fewer when two spellings were one molecule (T119: a report whose BGCs spell one molecule two ways shows `smiles_submitted: 2`, `jobs: [{..., "molecules": 1}]`, and both BGCs carry the same `endpoints` and `job_id`, the second with `submitted_smiles` of the first). A second run on the same SMILES sent nothing (`funsuite deeppk --input .../step3_classification.json`: 11 cache hits, 0 requests). Without `--deeppk` (the default), `metadata.deeppk` is `{"enabled": false, "smiles_submitted": 0, "smiles_predicted": 0, "reason": "not requested (opt-in: --deeppk / deeppk.enabled: true / the web launcher's Deep-PK box): no SMILES was sent"}`, every record's `deeppk` is `null` and its `metadata.deeppk_requested` is `false`; the web views then say "Deep-PK was not requested", never zeros. A molecule the service refused is listed in `metadata.deeppk.failures` (`stage`, `smiles`, `message`, `job_id`) and in that record's `metadata.deeppk_error`, once per spelling (the other spellings' message ends `(this molecule was submitted once, as '<spelling>')`). The Deep-PK endpoints are not written to the TSV.
+`smiles_submitted` counts the unique SMILES asked about (spellings included); the `molecules` of each job counts what was sent, which is fewer when two spellings were one molecule (T119: a report whose BGCs spell one molecule two ways shows `smiles_submitted: 2`, `jobs: [{..., "molecules": 1}]`, and both BGCs carry the same `endpoints` and `job_id`, the second with `submitted_smiles` of the first). A second run on the same SMILES sent nothing (`funsuite deeppk --input .../chemical_classification.json`: 11 cache hits, 0 requests). Without `--deeppk` (the default), `metadata.deeppk` is `{"enabled": false, "smiles_submitted": 0, "smiles_predicted": 0, "reason": "not requested (opt-in: --deeppk / deeppk.enabled: true / the web launcher's Deep-PK box): no SMILES was sent"}`, every record's `deeppk` is `null` and its `metadata.deeppk_requested` is `false`; the web views then say "Deep-PK was not requested", never zeros. A molecule the service refused is listed in `metadata.deeppk.failures` (`stage`, `smiles`, `message`, `job_id`) and in that record's `metadata.deeppk_error`, once per spelling (the other spellings' message ends `(this molecule was submitted once, as '<spelling>')`). The Deep-PK endpoints are not written to the TSV.
 
-**In the web (T95).** The launcher has a *Predict pharmacokinetics/toxicity with Deep-PK (sends predicted structures to an external server)* box, unticked by default and reset by *Defaults*; its status line shows whether the server passes the offline pre-flight (`GET /api/tools/availability` → `deeppk`, which never contacts the service) and the launch is blocked while a ticked box could not run. The start request carries it as the JSON boolean `deeppk` (anything else is a `400`; the launcher never sends an endpoint or a cache path). The job verifies Deep-PK before Step 1 starts, runs it after ADMET-AI in Step 4, and shows a **Deep-PK** card: `bypassed` ("Not requested: no SMILES was sent to the Deep-PK server") when unticked, `completed` with "N of M SMILES predicted by Deep-PK, K cached, job <id> in S s" (artifact: `bioactivity/step4_bioactivity.json`, the file that holds the answers), or `failed` with the service's message, which also fails the job. In the inspector's Step 4 tab a *Deep-PK* card lists the endpoints grouped by Deep-PK's own categories (Absorption, Distribution, Metabolism, Excretion, Toxicity, General Properties) with prediction, probability and interpretation exactly as returned, apart from ADMET-AI's values; where there is no block it says why: *not requested* (the default), *requested but not predicted* (with the service's reason), *no predicted structure*, or, for a report older than T95, that the report does not record whether Deep-PK was requested. The Step 4 table of the Discovery page has a one-line summary of the same states.
+**In the web (T95).** The launcher has a *Predict pharmacokinetics/toxicity with Deep-PK (sends predicted structures to an external server)* box, unticked by default and reset by *Defaults*; its status line shows whether the server passes the offline pre-flight (`GET /api/tools/availability` → `deeppk`, which never contacts the service) and the launch is blocked while a ticked box could not run. The start request carries it as the JSON boolean `deeppk` (anything else is a `400`; the launcher never sends an endpoint or a cache path). The job verifies Deep-PK before Step 1 starts, runs it after ADMET-AI in Step 4, and shows a **Deep-PK** card: `bypassed` ("Not requested: no SMILES was sent to the Deep-PK server") when unticked, `completed` with "N of M SMILES predicted by Deep-PK, K cached, job <id> in S s" (artifact: `bioactivity_properties/bioactivity_properties.json`, the file that holds the answers), or `failed` with the service's message, which also fails the job. In the inspector's Step 4 tab a *Deep-PK* card lists the endpoints grouped by Deep-PK's own categories (Absorption, Distribution, Metabolism, Excretion, Toxicity, General Properties) with prediction, probability and interpretation exactly as returned, apart from ADMET-AI's values; where there is no block it says why: *not requested* (the default), *requested but not predicted* (with the service's reason), *no predicted structure*, or, for a report older than T95, that the report does not record whether Deep-PK was requested. The Step 4 table of the Discovery page has a one-line summary of the same states.
 
 ---
 
@@ -272,13 +272,13 @@ conda run -n funsuite-admet-ai admet_predict --help          # the upstream CLI 
 
 Step 4 accepts a sample results directory or one of the Step 1/2/3 JSON reports. There is no "feature file" mode: any other input is rejected with a usage error (and `funsuite_bgc_np.prediction.predict_bioactivity` raises `ValueError`).
 
-**Input report and exit status (T136).** A sample directory is read from `classification/step3_classification.json`, else `structures/step2_predictions.json`, else `structures/fungi_bgc_consolidated_with_structures.json`, else `consolidated/fungi_bgc_consolidated.json`; a file path is read as given. Step 4 needs only the SMILES, the class string and the structure flag of each record, so a Step 2 report gives the same values as a Step 3 report (the Snakemake rule passes the Step 2 report, with Step 3's beside it). What the command does with each input:
+**Input report and exit status (T136).** A sample directory is read from `chemical_classification/chemical_classification.json`, else `chemical_structure/chemical_structure.json`, else `chemical_structure/fungi_bgc_consolidated_with_structures.json`, else `consolidated/fungi_bgc_consolidated.json`; a file path is read as given. Step 4 needs only the SMILES, the class string and the structure flag of each record, so a Step 2 report gives the same values as a Step 3 report (the Snakemake rule passes the Step 2 report, with Step 3's beside it). What the command does with each input:
 
 | Input | Exit | What is said |
 | :--- | :--- | :--- |
 | a sample directory with none of the four reports | 2 | `funsuite: error: No report in <dir>: looked for <the four files>. Run `funsuite chemical-classification <dir>` first ...`; no traceback, no run directory, nothing written |
 | a file that is not JSON, JSON that is not an object, an object with no `classifications`, `predictions` or `bgcs` list, or a list whose entries are not objects | 2 | `funsuite: error: Cannot read <file> as a JSON report: ...` or `<file> is not a FunSuite report: expected ...; its keys are: ...` |
-| a Step 2 report with no `classification/step3_classification.json` in the sample | 0 | one `[WARNING] [Bioactivity & Properties]` line: the file read, the Step 3 report that is missing, `funsuite chemical-classification <dir>`; the values do not change (the Step 2 report carries the same SMILES), the sample has no Step 3 classification |
+| a Step 2 report with no `chemical_classification/chemical_classification.json` in the sample | 0 | one `[WARNING] [Bioactivity & Properties]` line: the file read, the Step 3 report that is missing, `funsuite chemical-classification <dir>`; the values do not change (the Step 2 report carries the same SMILES), the sample has no Step 3 classification |
 | a Step 1 report with no Step 3 report in the sample | 0 | one `[WARNING] [Bioactivity & Properties]` line: the file read, the report(s) missing and the command(s) that write them, and how many BGCs carry a predicted structure: the molecular weight, the ADMET-AI profile and the Deep-PK endpoints stay null for the rest |
 | a report with 0 BGCs | 0 | `0 BGCs in <file>: nothing to profile (a genome with no BGC is a result, not an error: exit status 0)` instead of `Step 4 Complete`; the report is written with `total_evaluated_bgcs: 0` |
 | a report with BGCs and no predicted structure | 0 | `Step 4 Complete: N BGC(s) processed; ...` and `0 of N BGC(s) have a predicted structure: ADMET-AI and PIKAChU had nothing to profile` (the engines this run uses are named, Deep-PK only with `--deeppk`) |
@@ -299,9 +299,9 @@ funsuite bioactivity-properties results/GCA_014839625.1 --timeout-min 120
 funsuite bioactivity-properties results/GCA_014839625.1 --cpus 4
 
 # Direct custom paths:
-funsuite bioactivity-properties results/GCA_014839625.1/structures/step2_predictions.json \
-    --output results/GCA_014839625.1/bioactivity/step4_bioactivity.json \
-    --output-tsv results/GCA_014839625.1/bioactivity/bioactivity_predictions.tsv
+funsuite bioactivity-properties results/GCA_014839625.1/chemical_structure/chemical_structure.json \
+    --output results/GCA_014839625.1/bioactivity_properties/bioactivity_properties.json \
+    --output-tsv results/GCA_014839625.1/bioactivity_properties/bioactivity_predictions.tsv
 
 # Without ADMET-AI (no funsuite-admet-ai env, offline hosts): PIKAChU molecular weight only,
 # logp/tpsa/hbd/hba/qed/lipinski_violations stay null (not_computed).
@@ -322,16 +322,16 @@ funsuite bioactivity-properties results/GCA_014839625.1 --deeppk --deeppk-pred-t
 
 # Standalone Deep-PK on one SMILES or on any Step 1/2/3 report (JSON to stdout or --output):
 funsuite deeppk --smiles "CC(=O)Oc1ccccc1C(=O)O"
-funsuite deeppk --input results/GCA_014839625.1/structures/step2_predictions.json \
-    --output results/GCA_014839625.1/bioactivity/deeppk_results.json
+funsuite deeppk --input results/GCA_014839625.1/chemical_structure/chemical_structure.json \
+    --output results/GCA_014839625.1/bioactivity_properties/deeppk_results.json
 
 # Standalone ADMET-AI on one SMILES or on any Step 1/2/3 report (JSON to stdout or --output):
 funsuite admet-ai --smiles "NC(Cc1ccccc1)C(=O)O"
-funsuite admet-ai --input results/GCA_014839625.1/structures/step2_predictions.json \
-    --output results/GCA_014839625.1/bioactivity/admet_ai_results.json --workdir results/GCA_014839625.1/bioactivity/admet_ai
+funsuite admet-ai --input results/GCA_014839625.1/chemical_structure/chemical_structure.json \
+    --output results/GCA_014839625.1/bioactivity_properties/admet_ai_results.json --workdir results/GCA_014839625.1/bioactivity_properties/admet_ai
 
 # Snakemake (the rule creates the environment from workflow/envs/admet_ai.yaml):
-snakemake --use-conda --cores 4 results/GCA_014839625.1/bioactivity/step4_bioactivity.json
+snakemake --use-conda --cores 4 results/GCA_014839625.1/bioactivity_properties/bioactivity_properties.json
 ```
 
 The `funsuite deeppk` payload lists one entry per unique SMILES (`smiles`, the `deeppk` block fields, `endpoint_url`, `from_cache`) plus `failures` (molecules the service refused or could not process, with its message and job id), `jobs` (id, molecule count, status, seconds), `requests_sent` and `cache_hits`; the process exits 1 when the service is unreachable or no SMILES was predicted.

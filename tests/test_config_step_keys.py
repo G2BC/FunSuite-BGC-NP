@@ -35,9 +35,9 @@ SHIPPED_CONFIGS = (
 STEP_IDS = ("bgc_mining", "bgc_annotate", "chemical_structure", "chemical_classification", "bioactivity_properties")
 #: The steps after BGC Mining whose list runs the step when it holds the step's own id (Q2).
 TARGET_STEPS = {
-    "chemical_structure": "results/{sample}/structures/step2_predictions.json",
-    "chemical_classification": "results/{sample}/classification/step3_classification.json",
-    "bioactivity_properties": "results/{sample}/bioactivity/step4_bioactivity.json",
+    "chemical_structure": "results/{sample}/chemical_structure/chemical_structure.json",
+    "chemical_classification": "results/{sample}/chemical_classification/chemical_classification.json",
+    "bioactivity_properties": "results/{sample}/bioactivity_properties/bioactivity_properties.json",
 }
 #: The earlier spellings, written here only to prove that nothing reads them.
 NUMBERED = {"step1": "bgc_mining", "step2": "chemical_structure", "step3": "chemical_classification", "step4": "bioactivity_properties"}
@@ -248,7 +248,7 @@ class TestTheStepListsSelectTheSteps(unittest.TestCase):
 class TestNoReaderOfANumberedKey(unittest.TestCase):
     """No code reads a numbered config key, and no text the user reads names one as a setting."""
 
-    #: Spellings of a numbered config key (the persisted `metadata.parameters.step2...` of a web job is T252's).
+    #: Spellings of a numbered config key (the persisted names, `metadata.parameters.chemical_structure...` included, are T252's: `tests/test_report_names.py`).
     SPELLINGS = re.compile(
         r"\btools\.step[1-4]\b|\btimeouts\.step[1-4]\b"
         r"|\bstep2\.(engine|maspr_\w+|paras|mem_mb|time_min|threads)\b"

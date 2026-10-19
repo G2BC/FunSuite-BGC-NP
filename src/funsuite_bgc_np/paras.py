@@ -68,6 +68,7 @@ from .consolidation.models import upstream_method
 from .defaults import resolve_cpus, thread_environment
 from .paras_driver import METADATA_FILE, MODELS, PROTOCOL_VERSION
 from .reporting import TimeLimit, guard_process
+from .step_reports import sample_dir_of_report
 from .tool_assets import asset_dir_variable, asset_root_hint, tool_asset_root
 from .tool_envs import (
     distribution_version,
@@ -599,10 +600,10 @@ def sample_region_files(path: Path) -> list[Path]:
     """The antiSMASH region GenBank files of a sample: ``<sample>/antismash/*.region*.gbk``.
 
     ``path`` is the sample's results directory, its ``antismash`` directory, or a report in it
-    (``consolidated/fungi_bgc_consolidated.json``, ``structures/step2_predictions.json``...).
+    (``consolidated/fungi_bgc_consolidated.json``, ``chemical_structure/chemical_structure.json``...).
     """
     if path.is_file():
-        path = path.parent.parent if path.parent.name in ("consolidated", "structures", "classification") else path.parent
+        path = sample_dir_of_report(path)
     candidates = [path / "antismash", path] if path.name != "antismash" else [path]
     for directory in candidates:
         files = sorted(directory.glob("*.region*.gbk")) if directory.is_dir() else []

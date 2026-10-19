@@ -567,10 +567,10 @@ class TestChemicalStructureRecordsRippFailures:
         assert pred.predicted_structure_smiles is None and pred.method is None
         assert pred.raichu_details["source_mode"] == "none"
         assert "test_ripp_scaffold.region001.gbk: no GenBank record" in pred.raichu_details["error"]
-        (warning,) = pred.metadata["step2_warnings"]
+        (warning,) = pred.metadata["chemical_structure_warnings"]
         assert warning["stage"] == "ripp-hunter" and warning["bgc_id"] == "BGC_RIPP_001"
         assert warning["file"] == "test_ripp_scaffold.region001.gbk" and "could not be read" in warning["message"]
-        assert predictor.step2_warnings == [warning]
+        assert predictor.chemical_structure_warnings == [warning]
         # the hunter did run (and failed): the record says so instead of crediting an engine that did not
         assert pred.metadata["engine"] == "ripp_hunter"
 
@@ -585,7 +585,7 @@ class TestChemicalStructureRecordsRippFailures:
         pred = ChemicalStructurePredictor(tools=[]).predict_bgc(_ripp_bgc(), antismash_dir=tmp_path, skip_bgc_map=True)
         assert pred.raichu_details["core_peptide"] == "RWGIGCNP"  # the FunSuite hypothesis is reported
         assert pred.predicted_structure_smiles is None and pred.raichu_product_svg is None and pred.method is None
-        assert "step2_warnings" not in pred.metadata
+        assert "chemical_structure_warnings" not in pred.metadata
 
     @pytest.mark.parametrize("flag", [{"skip_raichu": True}, {"engine": "maspr"}, {"engine": "antismash"}])
     def test_skip_raichu_and_the_engine_do_not_change_what_the_hunter_reports(self, tmp_path, ripp_evidence, flag):
@@ -605,5 +605,5 @@ class TestChemicalStructureRecordsRippFailures:
         create_synthetic_ripp_genbank(tmp_path)
         predictor = ChemicalStructurePredictor(tools=[])
         pred = predictor.predict_bgc(_ripp_bgc(), antismash_dir=tmp_path, skip_bgc_map=True)
-        assert "step2_warnings" not in pred.metadata and predictor.step2_warnings == []
+        assert "chemical_structure_warnings" not in pred.metadata and predictor.chemical_structure_warnings == []
         assert pred.raichu_details["source_mode"] == "fungal_ripp_hunter" and "error" not in pred.raichu_details

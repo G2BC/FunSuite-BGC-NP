@@ -370,7 +370,7 @@ class TestSmilesInputs:
         assert unique_smiles([" C ", None, "CC", "C", "", 3, "CC"]) == ["C", "CC"]
 
     def test_smiles_from_chemical_structure_json_and_text(self, tmp_path: Path) -> None:
-        chemical_structure = tmp_path / "step2_predictions.json"
+        chemical_structure = tmp_path / "chemical_structure.json"
         chemical_structure.write_text(
             json.dumps({"predictions": [{"predicted_structure_smiles": ASPIRIN}, {}, {"predicted_structure_smiles": ASPIRIN}]})
         )
@@ -567,7 +567,7 @@ class TestChemicalClassifier:
     def test_process_sample_end_to_end_without_service(self, tmp_path: Path) -> None:
         classifier = ChemicalClassifier()
         sample_dir = tmp_path / "sample_01"
-        structures_dir = sample_dir / "structures"
+        structures_dir = sample_dir / "chemical_structure"
         structures_dir.mkdir(parents=True)
 
         chemical_structure_payload = {
@@ -585,7 +585,7 @@ class TestChemicalClassifier:
                 },
             ],
         }
-        with open(structures_dir / "step2_predictions.json", "w") as f:
+        with open(structures_dir / "chemical_structure.json", "w") as f:
             json.dump(chemical_structure_payload, f)
 
         driver = ScriptedDriver({})
@@ -598,8 +598,8 @@ class TestChemicalClassifier:
         )
         assert isinstance(report, ChemicalClassificationReport)
         assert report.total_classified_bgcs == 2
-        assert (sample_dir / "classification" / "step3_classification.json").is_file()
-        assert (sample_dir / "classification" / "chemical_classification.tsv").is_file()
+        assert (sample_dir / "chemical_classification" / "chemical_classification.json").is_file()
+        assert (sample_dir / "chemical_classification" / "chemical_classification.tsv").is_file()
         for record in report.classifications:
             _assert_no_classyfire(record)
             _assert_no_npclassifier(record)
@@ -620,7 +620,7 @@ class TestChemicalClassifier:
 
     def test_process_sample_classifies_each_unique_smiles_once_in_one_run(self, tmp_path: Path) -> None:
         sample_dir = tmp_path / "sample_np"
-        structures_dir = sample_dir / "structures"
+        structures_dir = sample_dir / "chemical_structure"
         structures_dir.mkdir(parents=True)
         chemical_structure_payload = {
             "sample_id": "sample_np",
@@ -631,7 +631,7 @@ class TestChemicalClassifier:
                 {"bgc_id": "BGC_D", "consensus_class": "Terpene"},
             ],
         }
-        (structures_dir / "step2_predictions.json").write_text(json.dumps(chemical_structure_payload))
+        (structures_dir / "chemical_structure.json").write_text(json.dumps(chemical_structure_payload))
         driver = ScriptedDriver({ASPIRIN: ASPIRIN_ANSWER, "not-a-smiles": UPSTREAM_ERROR})
 
         report = ChemicalClassifier().process_sample(
@@ -661,11 +661,11 @@ class TestChemicalClassifier:
         assert "http_status" not in meta["npclassifier_warnings"][0]
 
         # The written JSON and TSV carry the same values.
-        written = json.loads((sample_dir / "classification" / "step3_classification.json").read_text())
+        written = json.loads((sample_dir / "chemical_classification" / "chemical_classification.json").read_text())
         rec_a = next(c for c in written["classifications"] if c["bgc_id"] == "BGC_A")
         assert rec_a["npclassifier_pathway"] == "Shikimates and Phenylpropanoids"
         assert NP_METHOD_RE.match(rec_a["metadata"]["provenance"]["npclassifier"])
-        with open(sample_dir / "classification" / "chemical_classification.tsv", encoding="utf-8", newline="") as f:
+        with open(sample_dir / "chemical_classification" / "chemical_classification.tsv", encoding="utf-8", newline="") as f:
             rows = {r["bgc_id"]: r for r in csv.DictReader(f, delimiter="\t")}
         assert rows["BGC_A"]["npclassifier_class"] == "Simple phenolic acids"
         assert rows["BGC_C"]["npclassifier_class"] == "N/A"
@@ -673,9 +673,9 @@ class TestChemicalClassifier:
 
     def test_process_sample_skip_npclassifier_runs_no_driver(self, tmp_path: Path) -> None:
         sample_dir = tmp_path / "sample_skip"
-        structures_dir = sample_dir / "structures"
+        structures_dir = sample_dir / "chemical_structure"
         structures_dir.mkdir(parents=True)
-        (structures_dir / "step2_predictions.json").write_text(
+        (structures_dir / "chemical_structure.json").write_text(
             json.dumps({"predictions": [{"bgc_id": "BGC_A", "consensus_class": "NRPS", "predicted_structure_smiles": ASPIRIN}]})
         )
         driver = ScriptedDriver({ASPIRIN: ASPIRIN_ANSWER})
@@ -758,7 +758,7 @@ def _region_sample(tmp_path: Path, bgcs: list[dict], extra_predictions: tuple[st
     500001-600000), a Step 2 report naming ``bgcs`` (plus ``extra_predictions``) and the Step 1
     report holding ``bgcs``."""
     sample_dir = tmp_path / "sample"
-    for sub in ("structures", "consolidated", "antismash"):
+    for sub in ("chemical_structure", "consolidated", "antismash"):
         (sample_dir / sub).mkdir(parents=True)
     text = REGION_FIXTURE.read_text(encoding="utf-8")
     (sample_dir / "antismash" / "NC_007199.1.region001.gbk").write_text(text, encoding="utf-8")
@@ -768,7 +768,7 @@ def _region_sample(tmp_path: Path, bgcs: list[dict], extra_predictions: tuple[st
     assert moved != text
     (sample_dir / "antismash" / "NC_007199.1.region002.gbk").write_text(moved, encoding="utf-8")
     ids = [b["consolidated_id"] for b in bgcs] + list(extra_predictions)
-    (sample_dir / "structures" / "step2_predictions.json").write_text(
+    (sample_dir / "chemical_structure" / "chemical_structure.json").write_text(
         json.dumps({"predictions": [{"bgc_id": i, "consensus_class": "NRPS"} for i in ids]}), encoding="utf-8"
     )
     (sample_dir / "consolidated" / "fungi_bgc_consolidated.json").write_text(
@@ -793,7 +793,7 @@ def _write_slice(sample_dir: Path, bgc: dict) -> Path:
     return written
 
 
-def _lookup(sample_dir: Path, source: str = "structures/step2_predictions.json") -> dict[str, tuple]:
+def _lookup(sample_dir: Path, source: str = "chemical_structure/chemical_structure.json") -> dict[str, tuple]:
     source_json = sample_dir / source
     records = ChemicalClassifier._record_inputs(json.loads(source_json.read_text(encoding="utf-8")), source_json)
     regions = ChemicalClassifier()._locate_regions(records, sample_dir)
@@ -952,7 +952,7 @@ class TestRegionLookup:
                 _bgc_record("BGC_016_NC_007199.1", "NC_007199.1", 500001, 600000, "region002"),
             ],
         )
-        (sample_dir / "structures" / "step2_predictions.json").unlink()
+        (sample_dir / "chemical_structure" / "chemical_structure.json").unlink()
         found = _lookup(sample_dir, "consolidated/fungi_bgc_consolidated.json")
         assert found == {
             "BGC_015_NC_007199.1": ("NC_007199.1.region001.gbk", None),
@@ -1011,7 +1011,7 @@ class TestRegionLookup:
 
 
 def _write_chemical_structure(sample_dir: Path, smiles: str) -> None:
-    structures_dir = sample_dir / "structures"
+    structures_dir = sample_dir / "chemical_structure"
     structures_dir.mkdir(parents=True)
     chemical_structure_payload = {
         "sample_id": sample_dir.name,
@@ -1026,7 +1026,7 @@ def _write_chemical_structure(sample_dir: Path, smiles: str) -> None:
             }
         ],
     }
-    with open(structures_dir / "step2_predictions.json", "w") as f:
+    with open(structures_dir / "chemical_structure.json", "w") as f:
         json.dump(chemical_structure_payload, f)
 
 
@@ -1083,7 +1083,7 @@ class TestChemicalClassificationCliIntegration:
         err = capsys.readouterr().err
         assert f"{flags} was removed in T191" in err
         assert "funsuite setup --tools npclassifier" in err and "--timeout-min" in err
-        assert not (sample_dir / "classification").exists()
+        assert not (sample_dir / "chemical_classification").exists()
 
     def test_the_old_command_names_are_gone(self, capsys) -> None:
         """Decision 30 (T251): `classify` and its aliases `classify-chemical` and `step3` are removed, with no alias and
@@ -1106,7 +1106,7 @@ class TestChemicalClassificationCliIntegration:
             rc = main(["chemical-classification", str(sample_dir), "--skip-bgc-mac", "--skip-npclassifier", "--skip-classyfire",
                        "--log-dir", str(tmp_path / "logs")])
         assert rc == 0
-        json_out = sample_dir / "classification" / "step3_classification.json"
+        json_out = sample_dir / "chemical_classification" / "chemical_classification.json"
         assert json_out.is_file()
         with open(json_out, "r", encoding="utf-8") as f:
             report_data = json.load(f)
@@ -1125,7 +1125,7 @@ class TestChemicalClassificationCliIntegration:
         assert c0["metadata"]["provenance"]["classyfire"] == "not_computed"
         assert c0["metadata"]["provenance"]["npclassifier"] == "not_computed"
 
-        tsv_out = sample_dir / "classification" / "chemical_classification.tsv"
+        tsv_out = sample_dir / "chemical_classification" / "chemical_classification.tsv"
         assert tsv_out.is_file()
         with open(tsv_out, encoding="utf-8", newline="") as f:
             rows = list(csv.DictReader(f, delimiter="\t"))
@@ -1148,7 +1148,7 @@ class TestChemicalClassificationCliIntegration:
             )
         assert rc == 0
         assert run.calls == [[ASPIRIN]]
-        report_data = json.loads((sample_dir / "classification" / "step3_classification.json").read_text())
+        report_data = json.loads((sample_dir / "chemical_classification" / "chemical_classification.json").read_text())
         c0 = report_data["classifications"][0]
         assert c0["npclassifier_pathway"] == "Shikimates and Phenylpropanoids"
         assert c0["npclassifier_superclass"] == "Phenolic acids (C6-C1)"
@@ -1156,7 +1156,7 @@ class TestChemicalClassificationCliIntegration:
         assert NP_METHOD_RE.match(c0["metadata"]["provenance"]["npclassifier"])
         assert c0["metadata"]["npclassifier"]["isglycoside"] is False
         assert report_data["metadata"]["npclassifier_classified"] == 1
-        with open(sample_dir / "classification" / "chemical_classification.tsv", encoding="utf-8", newline="") as f:
+        with open(sample_dir / "chemical_classification" / "chemical_classification.tsv", encoding="utf-8", newline="") as f:
             row = next(csv.DictReader(f, delimiter="\t"))
         assert row["npclassifier_pathway"] == "Shikimates and Phenylpropanoids"
 
@@ -1171,7 +1171,7 @@ class TestChemicalClassificationCliIntegration:
             "funsuite_bgc_np.setup_tools.check_tool_health", side_effect=lambda tool, **kw: not_ready if tool == "npclassifier" else {"ready": True, "errors": []}
         ), pytest.raises(RuntimeError, match="funsuite setup --tools npclassifier"):
             main(["chemical-classification", str(sample_dir), "--skip-bgc-mac", "--skip-classyfire", "--log-dir", str(tmp_path / "logs")])
-        assert not (sample_dir / "classification").exists()
+        assert not (sample_dir / "chemical_classification").exists()
 
     def test_cli_rejects_invalid_classyfire_settings_before_any_work(self, tmp_path: Path) -> None:
         sample_dir = tmp_path / "bad_cf_sample"
@@ -1179,7 +1179,7 @@ class TestChemicalClassificationCliIntegration:
         with patch("funsuite_bgc_np.cli.ensure_tool_ready"), pytest.raises(RuntimeError, match="classyfire.endpoint"):
             main(["chemical-classification", str(sample_dir), "--skip-bgc-mac", "--skip-npclassifier", "--classyfire-endpoint", "ftp://nowhere",
                   "--log-dir", str(tmp_path / "logs")])
-        assert not (sample_dir / "classification").exists()
+        assert not (sample_dir / "chemical_classification").exists()
 
     def test_cli_parser_classyfire_options(self) -> None:
         parser = build_parser()
@@ -1214,7 +1214,7 @@ class TestChemicalClassificationCliIntegration:
             )
         assert rc == 0
         assert transport.urls() == [MIRROR_ASPIRIN]
-        report_data = json.loads((sample_dir / "classification" / "step3_classification.json").read_text())
+        report_data = json.loads((sample_dir / "chemical_classification" / "chemical_classification.json").read_text())
         c0 = report_data["classifications"][0]
         assert c0["classyfire_kingdom"] == "Organic compounds"
         assert c0["classyfire_subclass"] == "Benzoic acids and derivatives"
@@ -1224,7 +1224,7 @@ class TestChemicalClassificationCliIntegration:
         meta = report_data["metadata"]
         assert (meta["classyfire_classified"], meta["classyfire_requests_sent"], meta["classyfire_queries_submitted"]) == (1, 1, 0)
         assert meta["classyfire_mirror"] == CF_MIRROR and meta["classyfire_endpoint"] == CF_ORIGIN
-        with open(sample_dir / "classification" / "chemical_classification.tsv", encoding="utf-8", newline="") as f:
+        with open(sample_dir / "chemical_classification" / "chemical_classification.tsv", encoding="utf-8", newline="") as f:
             row = next(csv.DictReader(f, delimiter="\t"))
         assert row["classyfire_class"] == "Benzene and substituted derivatives"
 
@@ -1326,15 +1326,15 @@ class TestChemicalClassificationInputReports:
         err = capsys.readouterr().err
         for fragment in (
             str(sample.resolve()),
-            "structures/step2_predictions.json",
-            "structures/fungi_bgc_consolidated_with_structures.json",
+            "chemical_structure/chemical_structure.json",
+            "chemical_structure/fungi_bgc_consolidated_with_structures.json",
             "consolidated/fungi_bgc_consolidated.json",
             f"funsuite chemical-structure {sample.resolve()}",
         ):
             assert fragment in err
         assert "Traceback" not in err
         # Refused before the reporter and the pre-flight: no run directory, nothing written.
-        assert not (tmp_path / "logs").exists() and not (sample / "classification").exists()
+        assert not (tmp_path / "logs").exists() and not (sample / "chemical_classification").exists()
 
     @pytest.mark.parametrize(
         ("content", "message"),
@@ -1349,7 +1349,7 @@ class TestChemicalClassificationInputReports:
     def test_an_unreadable_or_foreign_report_is_a_usage_error_for_a_directory_and_a_file(
         self, tmp_path: Path, capsys, content, message: str
     ) -> None:
-        report = _write_report(tmp_path / "sample" / "structures" / "step2_predictions.json", content)
+        report = _write_report(tmp_path / "sample" / "chemical_structure" / "chemical_structure.json", content)
         for target in (tmp_path / "sample", report):
             with pytest.raises(SystemExit) as exit_info:
                 _classify_offline(target, tmp_path)
@@ -1357,7 +1357,7 @@ class TestChemicalClassificationInputReports:
             err = capsys.readouterr().err
             assert str(report.resolve()) in err and message in err
             assert "Traceback" not in err
-        assert not (tmp_path / "sample" / "classification").exists()
+        assert not (tmp_path / "sample" / "chemical_classification").exists()
         assert not (tmp_path / "logs").exists()
 
     def test_a_bgc_mining_report_is_read_with_one_warning_naming_what_is_missing(self, tmp_path: Path, capsys) -> None:
@@ -1369,13 +1369,13 @@ class TestChemicalClassificationInputReports:
         assert _classify_offline(sample, tmp_path) == 0
         (warning,) = _warnings_in_logs(tmp_path)
         assert "a Step 1 report" in warning and str(bgc_mining.resolve()) in warning
-        assert str((sample / "structures" / "step2_predictions.json").resolve()) in warning
+        assert str((sample / "chemical_structure" / "chemical_structure.json").resolve()) in warning
         assert f"funsuite chemical-structure {sample.resolve()}" in warning
         assert "0 of 2 BGC(s) carry a predicted structure" in warning and "NPClassifier and ClassyFire" in warning
         out = capsys.readouterr().out
         assert "Step 3 Complete: 2 BGC(s) processed" in out
         assert "0 of 2 BGC(s) have a predicted structure" in out
-        report = json.loads((sample / "classification" / "step3_classification.json").read_text(encoding="utf-8"))
+        report = json.loads((sample / "chemical_classification" / "chemical_classification.json").read_text(encoding="utf-8"))
         assert report["total_classified_bgcs"] == 2 and report["metadata"]["source_file"] == str(bgc_mining.resolve())
 
     def test_the_warning_counts_the_structures_a_bgc_mining_report_carries(self, tmp_path: Path, capsys) -> None:
@@ -1405,13 +1405,13 @@ class TestChemicalClassificationInputReports:
 
     def test_a_report_of_no_bgc_says_so_and_exits_0(self, tmp_path: Path, capsys) -> None:
         sample = tmp_path / "zero"
-        chemical_structure = _write_report(sample / "structures" / "step2_predictions.json", {"predictions": []})
+        chemical_structure = _write_report(sample / "chemical_structure" / "chemical_structure.json", {"predictions": []})
         assert _classify_offline(sample, tmp_path) == 0
         out = capsys.readouterr().out
         assert f"0 BGCs in {chemical_structure.resolve()}: nothing to classify" in out and "exit status 0" in out
         assert "Step 3 Complete" not in out and "Processed 0 BGCs" not in out
-        assert "0 BGCs in step2_predictions.json" in out  # the tool line
-        report = json.loads((sample / "classification" / "step3_classification.json").read_text(encoding="utf-8"))
+        assert "0 BGCs in chemical_structure.json" in out  # the tool line
+        report = json.loads((sample / "chemical_classification" / "chemical_classification.json").read_text(encoding="utf-8"))
         assert report["total_classified_bgcs"] == 0 and report["classifications"] == []
         assert _warnings_in_logs(tmp_path) == []
 
@@ -1426,7 +1426,7 @@ class TestChemicalClassificationInputReports:
     def test_records_without_a_structure_say_what_had_nothing_to_classify(self, tmp_path: Path, capsys) -> None:
         sample = tmp_path / "no_smiles"
         _write_report(
-            sample / "structures" / "step2_predictions.json",
+            sample / "chemical_structure" / "chemical_structure.json",
             {"predictions": [{"bgc_id": "B1", "consensus_class": "terpene"}, {"bgc_id": "B2", "consensus_class": "NRPS"}]},
         )
         with patch("funsuite_bgc_np.cli.ensure_tool_ready"), patch.object(
@@ -1445,9 +1445,9 @@ class TestChemicalClassificationInputReports:
         sample = tmp_path / "order"
         bgc_mining = _write_report(sample / "consolidated" / "fungi_bgc_consolidated.json", {"bgcs": []})
         assert ChemicalClassifier.read_input(sample).source_json == bgc_mining.resolve()
-        with_structures = _write_report(sample / "structures" / "fungi_bgc_consolidated_with_structures.json", {"bgcs": []})
+        with_structures = _write_report(sample / "chemical_structure" / "fungi_bgc_consolidated_with_structures.json", {"bgcs": []})
         assert ChemicalClassifier.read_input(sample).source_json == with_structures.resolve()
-        chemical_structure = _write_report(sample / "structures" / "step2_predictions.json", {"predictions": []})
+        chemical_structure = _write_report(sample / "chemical_structure" / "chemical_structure.json", {"predictions": []})
         chosen = ChemicalClassifier.read_input(sample)
         assert chosen.source_json == chemical_structure.resolve() and chosen.sample_dir == sample.resolve() and not chosen.from_bgc_mining
 
@@ -1873,7 +1873,7 @@ class TestChemicalClassificationWithClassyFire:
 
     def test_process_sample_looks_up_each_unique_smiles_once(self, tmp_path: Path) -> None:
         sample_dir = tmp_path / "sample_cf"
-        structures_dir = sample_dir / "structures"
+        structures_dir = sample_dir / "chemical_structure"
         structures_dir.mkdir(parents=True)
         chemical_structure_payload = {
             "sample_id": "sample_cf",
@@ -1884,7 +1884,7 @@ class TestChemicalClassificationWithClassyFire:
                 {"bgc_id": "BGC_D", "consensus_class": "Terpene"},
             ],
         }
-        (structures_dir / "step2_predictions.json").write_text(json.dumps(chemical_structure_payload))
+        (structures_dir / "chemical_structure.json").write_text(json.dumps(chemical_structure_payload))
         transport = FakeCfTransport({("GET", MIRROR_ASPIRIN): [(200, ASPIRIN_ENTITY)]})
         client = make_cf_client(tmp_path, transport)
 
@@ -1907,12 +1907,12 @@ class TestChemicalClassificationWithClassyFire:
         assert meta["classyfire_warnings"][0]["stage"] == "classyfire"
         assert meta["classyfire_skipped"] is False
 
-        written = json.loads((sample_dir / "classification" / "step3_classification.json").read_text())
+        written = json.loads((sample_dir / "chemical_classification" / "chemical_classification.json").read_text())
         rec_a = next(c for c in written["classifications"] if c["bgc_id"] == "BGC_A")
         assert rec_a["classyfire_kingdom"] == "Organic compounds"
         assert rec_a["metadata"]["classyfire"]["kingdom"]["chemont_id"] == "CHEMONTID:0000000"
         assert rec_a["metadata"]["provenance"]["classyfire"] == CF_METHOD
-        with open(sample_dir / "classification" / "chemical_classification.tsv", encoding="utf-8", newline="") as f:
+        with open(sample_dir / "chemical_classification" / "chemical_classification.tsv", encoding="utf-8", newline="") as f:
             rows = {r["bgc_id"]: r for r in csv.DictReader(f, delimiter="\t")}
         assert rows["BGC_A"]["classyfire_subclass"] == "Benzoic acids and derivatives"
         assert rows["BGC_C"]["classyfire_kingdom"] == "N/A"
@@ -1920,9 +1920,9 @@ class TestChemicalClassificationWithClassyFire:
 
     def test_process_sample_skip_classyfire_makes_no_request(self, tmp_path: Path) -> None:
         sample_dir = tmp_path / "sample_cf_skip"
-        structures_dir = sample_dir / "structures"
+        structures_dir = sample_dir / "chemical_structure"
         structures_dir.mkdir(parents=True)
-        (structures_dir / "step2_predictions.json").write_text(
+        (structures_dir / "chemical_structure.json").write_text(
             json.dumps({"predictions": [{"bgc_id": "BGC_A", "consensus_class": "NRPS", "predicted_structure_smiles": ASPIRIN}]})
         )
         transport = FakeCfTransport({("GET", MIRROR_ASPIRIN): [(200, ASPIRIN_ENTITY)]})
@@ -1955,7 +1955,7 @@ def _chemical_structure_flag(smiles: str = FRAGMENT_SMILES) -> dict:
 def _write_partial_sample(sample_dir: Path) -> None:
     """A Step 2 report with one whole structure, one fragment flagged by Step 2 and one fragment
     from a report older than T113 (no flag at all)."""
-    structures_dir = sample_dir / "structures"
+    structures_dir = sample_dir / "chemical_structure"
     structures_dir.mkdir(parents=True)
     payload = {
         "sample_id": sample_dir.name,
@@ -1970,7 +1970,7 @@ def _write_partial_sample(sample_dir: Path) -> None:
             {"bgc_id": "BGC_OLD", "consensus_class": "T1PKS", "predicted_structure_smiles": "[*]C(=O)O[*]"},
         ],
     }
-    (structures_dir / "step2_predictions.json").write_text(json.dumps(payload))
+    (structures_dir / "chemical_structure.json").write_text(json.dumps(payload))
 
 
 class TestPartialStructuresInChemicalClassification:
@@ -2031,11 +2031,11 @@ class TestPartialStructuresInChemicalClassification:
         assert meta["npclassifier_driver_runs"] == 1 and meta["classyfire_requests_sent"] == 1
         assert meta["raichu_structures_classified"] == 1  # the two fragments were not classified
 
-        written = json.loads((sample_dir / "classification" / "step3_classification.json").read_text())
+        written = json.loads((sample_dir / "chemical_classification" / "chemical_classification.json").read_text())
         flagged = next(c for c in written["classifications"] if c["bgc_id"] == "BGC_FLAGGED")
         assert flagged["structure_completeness"]["status"] == "partial"
         assert flagged["metadata"]["withheld"]["classyfire"].startswith("incomplete structure")
-        with open(sample_dir / "classification" / "chemical_classification.tsv", encoding="utf-8", newline="") as f:
+        with open(sample_dir / "chemical_classification" / "chemical_classification.tsv", encoding="utf-8", newline="") as f:
             rows = {r["bgc_id"]: r for r in csv.DictReader(f, delimiter="\t")}
         assert rows["BGC_FLAGGED"]["predicted_structure_smiles"] == FRAGMENT_SMILES  # visible
         assert rows["BGC_FLAGGED"]["structure_completeness"] == "partial"
@@ -2050,9 +2050,9 @@ class TestPartialStructuresInChemicalClassification:
 
     def test_a_sample_of_only_fragments_calls_no_service_and_says_why(self, tmp_path: Path) -> None:
         sample_dir = tmp_path / "sample_only_partial"
-        structures_dir = sample_dir / "structures"
+        structures_dir = sample_dir / "chemical_structure"
         structures_dir.mkdir(parents=True)
-        (structures_dir / "step2_predictions.json").write_text(
+        (structures_dir / "chemical_structure.json").write_text(
             json.dumps({"predictions": [{"bgc_id": "BGC_P", "consensus_class": "T1PKS", "predicted_structure_smiles": FRAGMENT_SMILES}]})
         )
         np_driver, cf_transport = ScriptedDriver({}), FakeCfTransport({})
@@ -2116,9 +2116,9 @@ class TestPerBgcServiceReasons:
 
     @staticmethod
     def _write_sample(sample_dir: Path) -> None:
-        structures_dir = sample_dir / "structures"
+        structures_dir = sample_dir / "chemical_structure"
         structures_dir.mkdir(parents=True)
-        (structures_dir / "step2_predictions.json").write_text(
+        (structures_dir / "chemical_structure.json").write_text(
             json.dumps(
                 {
                     "sample_id": sample_dir.name,
@@ -2206,11 +2206,11 @@ class TestPerBgcServiceReasons:
 
     def test_the_reasons_are_in_the_written_json_and_the_tsv_is_unchanged(self, tmp_path: Path) -> None:
         sample_dir, _ = self._run(tmp_path)
-        written = json.loads((sample_dir / "classification" / "step3_classification.json").read_text())
+        written = json.loads((sample_dir / "chemical_classification" / "chemical_classification.json").read_text())
         record = next(c for c in written["classifications"] if c["bgc_id"] == "BGC_500")
         assert "HTTP 500" in record["metadata"]["classyfire_error"]
         assert record["metadata"]["classyfire_http_status"] == 500
-        with open(sample_dir / "classification" / "chemical_classification.tsv", encoding="utf-8", newline="") as f:
+        with open(sample_dir / "chemical_classification" / "chemical_classification.tsv", encoding="utf-8", newline="") as f:
             columns = next(csv.reader(f, delimiter="\t"))
         assert not [c for c in columns if "error" in c or "http" in c]
 
@@ -2358,12 +2358,12 @@ def _producer_sample(tmp_path: Path, producer_bgcs: dict[str, RawBGC]) -> tuple[
     scaffold_of = {name: raw.scaffold for name, raw in producer_bgcs.items()}
     ids = {name: next(b.consolidated_id for b in merged if b.scaffold == scaffold) for name, scaffold in scaffold_of.items()}
     sample_dir = tmp_path / "sample"
-    for sub in ("structures", "consolidated"):
+    for sub in ("chemical_structure", "consolidated"):
         (sample_dir / sub).mkdir(parents=True)
     (sample_dir / "consolidated" / "fungi_bgc_consolidated.json").write_text(
         json.dumps({"sample_id": "sample", "bgcs": [b.model_dump(mode="json") for b in merged]}), encoding="utf-8"
     )
-    (sample_dir / "structures" / "step2_predictions.json").write_text(
+    (sample_dir / "chemical_structure" / "chemical_structure.json").write_text(
         json.dumps({"predictions": [{"bgc_id": b.consolidated_id, "consensus_class": b.consensus_class} for b in merged]}),
         encoding="utf-8",
     )
@@ -2407,7 +2407,7 @@ class TestMibigClassFromRealProducers:
         chemical_structure_report = _offline_chemical_classification(sample_dir)
         assert {c.bgc_id: c.mibig_chemical_class for c in chemical_structure_report.classifications} == expected
         # Consolidated input: the same values from the record itself.
-        (sample_dir / "structures" / "step2_predictions.json").unlink()
+        (sample_dir / "chemical_structure" / "chemical_structure.json").unlink()
         bgc_mining_report = _offline_chemical_classification(sample_dir)
         assert {c.bgc_id: c.mibig_chemical_class for c in bgc_mining_report.classifications} == expected
 
@@ -2421,9 +2421,9 @@ class TestMibigClassFromRealProducers:
             # hit), and no class is inferred from that entry.
             assert by_id[ids["funbgcex"]].metadata["mibig_chemical_class_reason"] == "no MIBiG hit"
 
-        written = json.loads((sample_dir / "classification" / "step3_classification.json").read_text())
+        written = json.loads((sample_dir / "chemical_classification" / "chemical_classification.json").read_text())
         assert {c["bgc_id"]: c["mibig_chemical_class"] for c in written["classifications"]} == expected
-        with open(sample_dir / "classification" / "chemical_classification.tsv", encoding="utf-8", newline="") as f:
+        with open(sample_dir / "chemical_classification" / "chemical_classification.tsv", encoding="utf-8", newline="") as f:
             rows = {r["bgc_id"]: r for r in csv.DictReader(f, delimiter="\t")}
         assert rows[ids["diamond"]]["mibig_chemical_class"] == "terpene"
         assert rows[ids["funbgcex"]]["mibig_chemical_class"] == "N/A"
@@ -2471,9 +2471,9 @@ class TestMibigClassFromRealProducers:
         """Old Step 1 reports store FunBGCeX's `FBGC#####` as `mibig_top_hit`: read as written, it
         yields no class, and the reason says what the entry is instead of calling it a MIBiG hit."""
         sample_dir = tmp_path / "sample"
-        for sub in ("structures", "consolidated"):
+        for sub in ("chemical_structure", "consolidated"):
             (sample_dir / sub).mkdir(parents=True)
-        (sample_dir / "structures" / "step2_predictions.json").write_text(
+        (sample_dir / "chemical_structure" / "chemical_structure.json").write_text(
             json.dumps({"predictions": [{"bgc_id": "BGC_A", "consensus_class": "NRPS"}]}), encoding="utf-8"
         )
         old_hit = {
@@ -2499,9 +2499,9 @@ class TestMibigClassFromRealProducers:
 
     def test_a_bgc_mining_hit_that_is_not_an_object_is_reported_not_crashed_on(self, tmp_path: Path) -> None:
         sample_dir = tmp_path / "sample"
-        for sub in ("structures", "consolidated"):
+        for sub in ("chemical_structure", "consolidated"):
             (sample_dir / sub).mkdir(parents=True)
-        (sample_dir / "structures" / "step2_predictions.json").write_text(
+        (sample_dir / "chemical_structure" / "chemical_structure.json").write_text(
             json.dumps({"predictions": [{"bgc_id": "BGC_A", "consensus_class": "NRPS"}]}), encoding="utf-8"
         )
         (sample_dir / "consolidated" / "fungi_bgc_consolidated.json").write_text(
@@ -2523,8 +2523,8 @@ class TestChemicalClassificationLogsEachLineOnce:
     @staticmethod
     def _sample(tmp_path: Path) -> Path:
         sample_dir = tmp_path / "sample"
-        (sample_dir / "structures").mkdir(parents=True)
-        (sample_dir / "structures" / "step2_predictions.json").write_text(
+        (sample_dir / "chemical_structure").mkdir(parents=True)
+        (sample_dir / "chemical_structure" / "chemical_structure.json").write_text(
             json.dumps({"predictions": [{"bgc_id": "BGC_A", "consensus_class": "NRPS"}]}), encoding="utf-8"
         )
         return sample_dir
@@ -2615,9 +2615,9 @@ def _mixed_locus_record() -> dict:
 
 
 def _write_routed_sample(sample_dir: Path, records: list[dict]) -> Path:
-    structures_dir = sample_dir / "structures"
+    structures_dir = sample_dir / "chemical_structure"
     structures_dir.mkdir(parents=True, exist_ok=True)
-    path = structures_dir / "step2_predictions.json"
+    path = structures_dir / "chemical_structure.json"
     path.write_text(json.dumps({"sample_id": sample_dir.name, "predictions": records}))
     return path
 
@@ -2699,7 +2699,7 @@ class TestStructureRouteInChemicalClassification:
 
     def test_the_tsv_appends_the_route_and_the_source_after_the_columns_of_earlier_versions(self, tmp_path: Path) -> None:
         sample_dir, _, _, _ = _classify_routed(tmp_path, _six_routes())
-        with open(sample_dir / "classification" / "chemical_classification.tsv", encoding="utf-8", newline="") as f:
+        with open(sample_dir / "chemical_classification" / "chemical_classification.tsv", encoding="utf-8", newline="") as f:
             reader = csv.DictReader(f, delimiter="\t")
             rows = {r["bgc_id"]: r for r in reader}
             assert reader.fieldnames == [*OLD_TSV_COLUMNS, "structure_route", "structure_source"]
@@ -2722,11 +2722,11 @@ class TestStructureRouteInChemicalClassification:
         assert none.metadata["classyfire_error"] == "no predicted SMILES"
         assert report.metadata["route_counts"] == {"not_recorded": 2}
         assert report.metadata["route_withheld"] == {"npclassifier": 0, "classyfire": 0}
-        with open(sample_dir / "classification" / "chemical_classification.tsv", encoding="utf-8", newline="") as f:
+        with open(sample_dir / "chemical_classification" / "chemical_classification.tsv", encoding="utf-8", newline="") as f:
             rows = list(csv.DictReader(f, delimiter="\t"))
         assert {(r["structure_route"], r["structure_source"]) for r in rows} == {("N/A", "N/A")}
         # the JSON round-trips through the contract with the three fields null
-        saved = json.loads((sample_dir / "classification" / "step3_classification.json").read_text())
+        saved = json.loads((sample_dir / "chemical_classification" / "chemical_classification.json").read_text())
         assert ChemicalClassification.model_validate(saved["classifications"][1]).structure_route is None
         assert np_driver.calls == [[ASPIRIN]]
 

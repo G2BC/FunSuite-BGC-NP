@@ -939,8 +939,13 @@ OTHER_STEP_FILES = [
     "mibig_blast/hit.gbk",
     "corefinder/region.gbk",
     "logs/run.gbk",
+    "bgc_annotate/a.gbk",
+    "chemical_structure/s.gbk",
+    "chemical_classification/c.gbk",
+    "bioactivity_properties/b.gbk",
+    # the same directories before the five-step renumbering, left on disk by a tree re-run in place (T252)
     "structures/s.gbk",
-    "classification/c.gbk",
+    "classification/chamois/chamois_input.gbk",
     "bioactivity/b.gbk",
 ]
 
@@ -983,7 +988,7 @@ class TestSampleInputScope:
 
         assert after.files == fresh.files
         assert _relative(after.elsewhere, tmp_path) == sorted(OTHER_STEP_FILES)
-        assert "14 in results directories of other steps" in after.summary()
+        assert f"{len(OTHER_STEP_FILES)} in results directories of other steps" in after.summary()
         # BiG-SCAPE's own recursive listing is the set that used to be read: it grew by all of them
         assert len(bigscape.bigscape_input_files(tmp_path)) == len(MINING_FILES) + 1 + len(OTHER_STEP_FILES)
 

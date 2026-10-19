@@ -1,7 +1,7 @@
 """The structure routes in the outputs a person reads (T235): ``structure_routes.tsv`` and the plain words.
 
 Phase 2b of the structure-routing design (``docs/step_02_structure_routing.md`` 7.6): every `funsuite chemical-structure` run writes
-``structures/structure_routes.tsv`` beside ``step2_predictions.json`` (one ``locus`` row per BGC, one ``core`` row per core
+``chemical_structure/structure_routes.tsv`` beside ``chemical_structure.json`` (one ``locus`` row per BGC, one ``core`` row per core
 protein), and the CLI summary and the web job's card say the routes in the interface's plain words (decision D3). The rows
 are built by the pure :func:`funsuite_bgc_np.structure_routing.routes_table` and written by
 :meth:`ChemicalStructurePredictor.export_routes_tsv` from the same predictions as the JSON, with nothing in them that varies
@@ -138,7 +138,7 @@ class TestThePlainWords:
         assert routing.route_count_words({A_ASSEMBLE: 1}, 1).startswith("1 Assembled, 0 Partial, ")
 
     def test_a_bgc_no_route_could_be_computed_for_is_told_apart_and_an_old_report_says_so(self) -> None:
-        assert routing.route_count_words({A_ASSEMBLE: 1}, 3, zeros=False) == "1 Assembled, 2 with no route (see metadata.step2_warnings)"
+        assert routing.route_count_words({A_ASSEMBLE: 1}, 3, zeros=False) == "1 Assembled, 2 with no route (see metadata.chemical_structure_warnings)"
         assert "no route recorded" in routing.route_count_words(None, 5)
 
     def test_what_has_a_structure_and_why_the_others_have_none(self) -> None:

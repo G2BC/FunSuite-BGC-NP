@@ -93,8 +93,8 @@ checks it before any work starts.
 
 Input report (T136)
 -------------------
-Step 4 reads ``classification/step3_classification.json``, else ``structures/step2_predictions.json``,
-else ``structures/fungi_bgc_consolidated_with_structures.json``, else
+Step 4 reads ``chemical_classification/chemical_classification.json``, else ``chemical_structure/chemical_structure.json``,
+else ``chemical_structure/fungi_bgc_consolidated_with_structures.json``, else
 ``consolidated/fungi_bgc_consolidated.json``. Only the SMILES, the class string and the structure flag
 of each record matter to it, so a Step 2 report gives the same values as a Step 3 report; a Step 1 report
 usually holds no SMILES. A run that read an earlier step's report while the previous step's is missing
@@ -126,14 +126,18 @@ from .consolidation.models import (
 )
 from .deeppk import DeepPKClient, DeepPKConfig, DeepPKResult
 from .npclassifier import unique_smiles
-from .pipeline_steps import BIOACTIVITY_PROPERTIES, step_title
+from .pipeline_steps import BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE, step_title
 from .reporting import TimeLimit, configure_step_logger
 from .step_reports import (
     BGC_MINING_REPORT,
     BGC_MINING_WITH_STRUCTURES_REPORT,
+    BIOACTIVITY_PROPERTIES_DIR,
+    BIOACTIVITY_PROPERTIES_REPORT,
     CHEMICAL_STRUCTURE_REPORT,
     CHEMICAL_CLASSIFICATION_REPORT,
     first_report,
+    require_five_step_layout,
+    sample_dir_of_report,
     read_report,
     require_object_list,
 )
@@ -277,17 +281,21 @@ class BioactivityPropertiesInput:
 def read_bioactivity_properties_input(input_path: Path) -> BioactivityPropertiesInput:
     """Find and read the report of a sample directory or a JSON file (T136).
 
-    A directory gives ``classification/step3_classification.json``, else
-    ``structures/step2_predictions.json``, else
-    ``structures/fungi_bgc_consolidated_with_structures.json``, else
+    A directory gives ``chemical_classification/chemical_classification.json``, else
+    ``chemical_structure/chemical_structure.json``, else
+    ``chemical_structure/fungi_bgc_consolidated_with_structures.json``, else
     ``consolidated/fungi_bgc_consolidated.json``. A missing report, an unreadable file and a
     document that is not a Step 1, 2 or 3 report raise
     :class:`~funsuite_bgc_np.step_reports.ReportInputError`, each naming the file or directory (and,
-    for a missing report, the command that writes it). Nothing is written.
+    for a missing report, the command that writes it). A tree written before the five-step renumbering (its
+    classification or structure report under the old name only) raises
+    :class:`~funsuite_bgc_np.step_reports.PreFiveStepTreeError` (T252). Nothing is written.
     """
+    read_steps = (CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE)
     in_p = Path(input_path).expanduser().resolve()
     if in_p.is_dir():
         sample_dir = in_p
+        require_five_step_layout(sample_dir, read_steps)
         source_json = first_report(
             sample_dir,
             (CHEMICAL_CLASSIFICATION_REPORT, CHEMICAL_STRUCTURE_REPORT, BGC_MINING_WITH_STRUCTURES_REPORT, BGC_MINING_REPORT),
@@ -298,11 +306,11 @@ def read_bioactivity_properties_input(input_path: Path) -> BioactivityProperties
         )
     else:
         source_json = in_p
-        sample_dir = (
-            in_p.parent.parent
-            if in_p.parent.name in ("structures", "classification", "consolidated")
-            else in_p.parent
-        )
+        sample_dir = sample_dir_of_report(in_p)
+        # The tree the file sits in, whatever its directory is called: an old report named on the command line is
+        # refused like an old tree, never read (T252).
+        for tree in dict.fromkeys((sample_dir, in_p.parent.parent)):
+            require_five_step_layout(tree, read_steps)
     raw_data = read_report(source_json)
     records = _records_from_report(raw_data, source_json)
     kind = next(k for k in ("classifications", "predictions", "bgcs") if isinstance(raw_data.get(k), list))
@@ -586,10 +594,10 @@ class BioactivityPropertiesPredictor:
         source_json, sample_dir, records = step_input.source_json, step_input.sample_dir, step_input.records
 
         sample_id = sample_dir.name
-        out_dir = sample_dir / "bioactivity"
+        out_dir = sample_dir / BIOACTIVITY_PROPERTIES_DIR
         out_dir.mkdir(parents=True, exist_ok=True)
 
-        out_json = output_path or out_dir / "step4_bioactivity.json"
+        out_json = output_path or sample_dir / BIOACTIVITY_PROPERTIES_REPORT
         out_tsv = output_tsv or out_dir / "bioactivity_predictions.tsv"
 
         log.info("Executing Step 4 Bioactivity and Properties for sample: %s", sample_id)

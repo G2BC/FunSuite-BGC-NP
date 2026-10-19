@@ -31,7 +31,7 @@ const FIXTURE = JSON.parse(fs.readFileSync(path.join(here, 'structureRoute.recor
 const EVIDENCE = JSON.parse(fs.readFileSync(path.join(here, 'structureRoute.evidence.json'), 'utf-8'));
 
 const ROUTES = ['A_ASSEMBLE', 'A_PARTIAL', 'B_HOMOLOGY', 'B_CLASS', 'REVIEW', 'SKIP'];
-// T245: the real drawing Step 2 wrote for the demo's BGC_009 (`structures/hints/BGC_009_NC_007199.1_hint_1.svg`, PIKAChU 1.1.6
+// T245: the real drawing Step 2 wrote for the demo's BGC_009 (`chemical_structure/hints/BGC_009_NC_007199.1_hint_1.svg`, PIKAChU 1.1.6
 // `svg_from_smiles('C([*])C(-O)')`), as the server embeds it in `hint_smiles[].svg_content`.
 const REAL_HINT_SVG = "<svg width=\"68\" height=\"98\" viewBox=\"8 1 76 99\" xmlns=\"http://www.w3.org/2000/svg\"><g id=\"unlabeled\">\n<g id=\"atom_C_0\">\n<line x1=\"38.0\" y1=\"56.0\" x2=\"42.0\" y2=\"62.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"38.0\" y1=\"56.0\" x2=\"41.5\" y2=\"49.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_*_1\">\n<line x1=\"44.0\" y1=\"65.75\" x2=\"42.0\" y2=\"62.5\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"atom_*_1_text\">\n<text x=\"46\" y=\"69\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"69\" dy=\"0.35em\">*</tspan></text>\n</g>\n</g>\n<g id=\"atom_C_2\">\n<line x1=\"45.0\" y1=\"43.0\" x2=\"41.5\" y2=\"49.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"45.0\" y1=\"43.0\" x2=\"41.5\" y2=\"37.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_O_3\">\n<line x1=\"39.75\" y1=\"34.0\" x2=\"41.5\" y2=\"37.0\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"atom_O_3_text\">\n<text x=\"38\" y=\"31\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"31\" dy=\"0.35em\">O</tspan></text>\n<text x=\"32.0\" y=\"31.0\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"31.0\" dy=\"0.35em\">H</tspan></text>\n</g>\n</g>\n</g>\n</svg>";
 
@@ -414,11 +414,11 @@ function battery(mod) {
   eq('drawing: a real record of a report before T245 records none', [drawingOf(h7view), h7view.drawingsRecorded], [[{ state: 'not_recorded' }], false]);
   const drawnHint = {
     smiles: 'C([*])C(-O)', candidate_cluster: 8, region: 'region006', structure_completeness: { status: 'partial', wildcard_atoms: 1, reason: 'r' },
-    svg: 'structures/hints/BGC_009_NC_007199.1_hint_1.svg', svg_method: 'upstream:pikachu-chem@1.1.6', svg_content: REAL_HINT_SVG,
+    svg: 'chemical_structure/hints/BGC_009_NC_007199.1_hint_1.svg', svg_method: 'upstream:pikachu-chem@1.1.6', svg_content: REAL_HINT_SVG,
   };
   const drawn = mod.hintSmiles(withRoute({ hint_smiles: [drawnHint] }));
   eq('drawing: drawn as the server embedded it', [drawingOf(drawn), drawn.drawingsRecorded], [
-    [{ state: 'drawn', file: 'structures/hints/BGC_009_NC_007199.1_hint_1.svg', markup: REAL_HINT_SVG, drawnBy: 'upstream:pikachu-chem@1.1.6' }], true,
+    [{ state: 'drawn', file: 'chemical_structure/hints/BGC_009_NC_007199.1_hint_1.svg', markup: REAL_HINT_SVG, drawnBy: 'upstream:pikachu-chem@1.1.6' }], true,
   ]);
   eq('drawing: no method recorded is no method', drawingOf(mod.hintSmiles(withRoute({ hint_smiles: [{ ...drawnHint, svg_method: null }] })))[0].drawnBy, null);
   eq('drawing: Step 2 recorded none', [drawingOf(mod.hintSmiles(withRoute({ hint_smiles: [{ ...drawnHint, svg: null, svg_method: null, svg_content: undefined }] }))), mod.hintSmiles(withRoute({ hint_smiles: [{ ...drawnHint, svg: null }] })).drawingsRecorded], [[{ state: 'none' }], true]);
@@ -435,7 +435,7 @@ function battery(mod) {
   eq('drawing name: whole and unchecked say no fragment', [named({ completeness: 'whole' }), named({ completeness: 'unchecked' })], [
     `${mod.HINT_TITLE}. Drawn by PIKAChU from the SMILES C([*])C(-O).`, `${mod.HINT_TITLE}. Drawn by PIKAChU from the SMILES C([*])C(-O).`,
   ]);
-  eq('drawing: the not-found sentence names the file', mod.hintDrawingNotFound('structures/hints/x.svg'), 'The drawing Step 2 recorded (structures/hints/x.svg) is not beside the report, so the SMILES is shown as text.');
+  eq('drawing: the not-found sentence names the file', mod.hintDrawingNotFound('chemical_structure/hints/x.svg'), 'The drawing Step 2 recorded (chemical_structure/hints/x.svg) is not beside the report, so the SMILES is shown as text.');
   return fail;
 }
 

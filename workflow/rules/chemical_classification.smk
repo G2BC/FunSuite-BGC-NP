@@ -5,13 +5,13 @@
 
 rule chemical_classification:
     input:
-        structures="results/{sample}/structures/step2_predictions.json",
+        structures="results/{sample}/chemical_structure/chemical_structure.json",
         # Read by Step 3 for each BGC's scaffold, span and antiSMASH evidence: they locate the
         # region GenBank BGC-MAC and CHAMOIS read (T102).
         consolidated="results/{sample}/consolidated/fungi_bgc_consolidated.json",
     output:
-        classification_json="results/{sample}/classification/step3_classification.json",
-        classification_tsv="results/{sample}/classification/chemical_classification.tsv",
+        classification_json="results/{sample}/chemical_classification/chemical_classification.json",
+        classification_tsv="results/{sample}/chemical_classification/chemical_classification.tsv",
     log:
         "logs/{sample}/chemical_classification.log",
     conda:

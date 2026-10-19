@@ -3,7 +3,7 @@
 Decided on 2026-10-19 (task file): the hints are drawn, as antiSMASH's own HTML draws its predicted core structure, in the
 hint block only. The drawing is upstream's: :mod:`funsuite_bgc_np.structure_drawing` wraps PIKAChU's
 ``pikachu.general.svg_from_smiles`` (pikachu-chem is in the root env and in ``funsuite-raichu``, so these tests run real
-PIKAChU in the unit tier). Step 2 draws each distinct SMILES once, writes ``structures/hints/<bgc>_hint_<n>.svg`` beside
+PIKAChU in the unit tier). Step 2 draws each distinct SMILES once, writes ``chemical_structure/hints/<bgc>_hint_<n>.svg`` beside
 the report, records it on the hint relative to the results tree (T138) and says why when it cannot; the server embeds the
 file as ``svg_content`` for the web page. The fixtures are the trimmed real excerpts of ``tests/fixtures/routing/``.
 """
@@ -22,7 +22,7 @@ from typing import Any
 import pytest
 
 from funsuite_bgc_np import chemical_structure
-from funsuite_bgc_np.consolidation.models import ConsolidatedSampleReport, HintSmiles, TierAStructurePrediction
+from funsuite_bgc_np.consolidation.models import ConsolidatedSampleReport, HintSmiles
 from funsuite_bgc_np.server.pipeline_runner import merge_step_reports, read_consolidated_dataset
 from funsuite_bgc_np.chemical_structure import HINT_SVG_DIR_NAME, ChemicalStructurePredictor
 from funsuite_bgc_np.chemical_classification import ChemicalClassifier
@@ -61,7 +61,7 @@ def sample_dir(tmp_path: Path, sample: str) -> Path:
 
 
 def run_chemical_structure(root: Path, output: Path | None = None, predictor: ChemicalStructurePredictor | None = None) -> Any:
-    out = output if output is not None else root / "structures" / "step2_predictions.json"
+    out = output if output is not None else root / "chemical_structure" / "chemical_structure.json"
     return (predictor or ChemicalStructurePredictor()).process_sample(
         root / "consolidated" / "fungi_bgc_consolidated.json", output_path=out, skip_raichu=True, skip_bgc_map=True
     )
@@ -142,23 +142,23 @@ class TestChemicalStructureDrawsEveryHintOnceBesideTheReport:
         hints = hints_by_bgc(report)
         assert hints["BGC_001"] == []
         # BGC_007: two candidate clusters of one region with one structure share one drawing
-        assert [h.svg for h in hints["BGC_007"]] == ["structures/hints/BGC_007_NC_007199.1_hint_1.svg"] * 2
-        assert [h.svg for h in hints["BGC_008"]] == ["structures/hints/BGC_008_NC_007199.1_hint_1.svg"]
-        assert [h.svg for h in hints["BGC_009"]] == ["structures/hints/BGC_009_NC_007199.1_hint_1.svg"]
+        assert [h.svg for h in hints["BGC_007"]] == ["chemical_structure/hints/BGC_007_NC_007199.1_hint_1.svg"] * 2
+        assert [h.svg for h in hints["BGC_008"]] == ["chemical_structure/hints/BGC_008_NC_007199.1_hint_1.svg"]
+        assert [h.svg for h in hints["BGC_009"]] == ["chemical_structure/hints/BGC_009_NC_007199.1_hint_1.svg"]
         for hint in (h for group in hints.values() for h in group):
             assert hint.svg_method == PIKACHU_METHOD
             drawing = root / hint.svg  # type: ignore[operator]
             assert drawing.read_text(encoding="utf-8") == draw_smiles_svg(hint.smiles, tmp_path / "again.svg")
-        assert sorted(p.name for p in (root / "structures" / HINT_SVG_DIR_NAME).iterdir()) == [
+        assert sorted(p.name for p in (root / "chemical_structure" / HINT_SVG_DIR_NAME).iterdir()) == [
             "BGC_007_NC_007199.1_hint_1.svg", "BGC_008_NC_007199.1_hint_1.svg", "BGC_009_NC_007199.1_hint_1.svg"
         ]
         assert report.metadata["hint_svgs_drawn"] == 4 and report.metadata["hint_svgs_failed"] == 0
         # the report on disk and the consolidated copy beside it say the same
-        stored = json.loads((root / "structures" / "step2_predictions.json").read_text(encoding="utf-8"))
+        stored = json.loads((root / "chemical_structure" / "chemical_structure.json").read_text(encoding="utf-8"))
         assert [h["svg"] for p in stored["predictions"] for h in p["hint_smiles"]] == [
             h.svg for p in report.predictions for h in p.hint_smiles
         ]
-        consolidated = json.loads((root / "structures" / "fungi_bgc_consolidated_with_structures.json").read_text(encoding="utf-8"))
+        consolidated = json.loads((root / "chemical_structure" / "fungi_bgc_consolidated_with_structures.json").read_text(encoding="utf-8"))
         assert [h["svg"] for b in consolidated["bgcs"] for h in b["structure_prediction"]["hint_smiles"]] == [
             h.svg for p in report.predictions for h in p.hint_smiles
         ]
@@ -184,7 +184,7 @@ class TestChemicalStructureDrawsEveryHintOnceBesideTheReport:
         report = run_chemical_structure(root, output=tmp_path / "elsewhere" / "step2" / "report.json")
         (hint,) = [h for p in report.predictions for h in p.hint_smiles]
         assert hint.svg == "step2/hints/BGC_027_RICKED_scaf_74_hint_1.svg"
-        assert (tmp_path / "elsewhere" / hint.svg).is_file() and not (root / "structures").exists()
+        assert (tmp_path / "elsewhere" / hint.svg).is_file() and not (root / "chemical_structure").exists()
         assert (tmp_path / "elsewhere" / hint.svg).read_text(encoding="utf-8").count(WILDCARD_LABEL) == 4
 
     def test_a_run_that_writes_no_report_draws_nothing(self, tmp_path: Path) -> None:
@@ -193,9 +193,9 @@ class TestChemicalStructureDrawsEveryHintOnceBesideTheReport:
             root / "consolidated" / "fungi_bgc_consolidated.json", skip_raichu=True, skip_bgc_map=True
         )
         assert all(h.svg is None and h.svg_method is None for p in report.predictions for h in p.hint_smiles)
-        assert not (root / "structures" / HINT_SVG_DIR_NAME).exists()
+        assert not (root / "chemical_structure" / HINT_SVG_DIR_NAME).exists()
         assert report.metadata["hint_svgs_drawn"] == 0 and report.metadata["hint_svgs_failed"] == 0
-        assert not any("drawn" in w["message"] for w in report.metadata["step2_warnings"])
+        assert not any("drawn" in w["message"] for w in report.metadata["chemical_structure_warnings"])
 
     def test_a_smiles_pikachu_cannot_draw_is_null_with_a_routing_evidence_warning(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         original = chemical_structure.draw_smiles_svg
@@ -211,16 +211,16 @@ class TestChemicalStructureDrawsEveryHintOnceBesideTheReport:
         hints = hints_by_bgc(report)
         assert [(h.svg, h.svg_method) for h in hints["BGC_007"]] == [(None, None), (None, None)]
         assert [h.svg for h in hints["BGC_008"] + hints["BGC_009"]] == [
-            "structures/hints/BGC_008_NC_007199.1_hint_1.svg", "structures/hints/BGC_009_NC_007199.1_hint_1.svg"
+            "chemical_structure/hints/BGC_008_NC_007199.1_hint_1.svg", "chemical_structure/hints/BGC_009_NC_007199.1_hint_1.svg"
         ]
         record = next(p for p in report.predictions if p.bgc_id.startswith("BGC_007"))
-        (warning,) = [w for w in record.metadata["step2_warnings"] if "not drawn" in w["message"]]
+        (warning,) = [w for w in record.metadata["chemical_structure_warnings"] if "not drawn" in w["message"]]
         assert warning["stage"] == "routing-evidence" and warning["bgc_id"] == record.bgc_id
         assert DEMO_REGION_4_SMILES in warning["message"] and "region004" in warning["message"]
         assert "PIKAChU parsed no atom from it" in warning["message"] and "shows it as text" in warning["message"]
-        assert [w for w in report.metadata["step2_warnings"] if "not drawn" in w["message"]] == [warning]
+        assert [w for w in report.metadata["chemical_structure_warnings"] if "not drawn" in w["message"]] == [warning]
         assert report.metadata["hint_svgs_drawn"] == 2 and report.metadata["hint_svgs_failed"] == 2
-        assert not (root / "structures" / HINT_SVG_DIR_NAME / "BGC_007_NC_007199.1_hint_1.svg").exists()
+        assert not (root / "chemical_structure" / HINT_SVG_DIR_NAME / "BGC_007_NC_007199.1_hint_1.svg").exists()
 
     def test_a_missing_pikachu_is_said_once_for_the_sample_and_copied_to_each_record_with_a_hint(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -235,10 +235,10 @@ class TestChemicalStructureDrawsEveryHintOnceBesideTheReport:
         report = run_chemical_structure(sample_dir(tmp_path, DEMO))
         assert len(calls) == 1  # never tried again
         assert all(h.svg is None for p in report.predictions for h in p.hint_smiles)
-        sample_entries = [w for w in report.metadata["step2_warnings"] if "could be drawn" in w["message"]]
+        sample_entries = [w for w in report.metadata["chemical_structure_warnings"] if "could be drawn" in w["message"]]
         assert len(sample_entries) == 1 and sample_entries[0]["bgc_id"] is None and sample_entries[0]["stage"] == "routing-evidence"
         copies = {
-            p.bgc_id: [w for w in p.metadata.get("step2_warnings", []) if "could be drawn" in w["message"]] for p in report.predictions
+            p.bgc_id: [w for w in p.metadata.get("chemical_structure_warnings", []) if "could be drawn" in w["message"]] for p in report.predictions
         }
         assert {bgc: len(entries) for bgc, entries in copies.items()} == {
             "BGC_001_NC_007199.1": 0, "BGC_007_NC_007199.1": 1, "BGC_008_NC_007199.1": 1, "BGC_009_NC_007199.1": 1
@@ -264,12 +264,12 @@ class TestChemicalStructureDrawsEveryHintOnceBesideTheReport:
 
         assert without_drawings(drawn, drawn_root) == without_drawings(plain, plain_root)
         for name in ("structure_routes.tsv", "stachelhaus_nn_predictions.tsv"):
-            assert (drawn_root / "structures" / name).read_bytes() == (plain_root / "structures" / name).read_bytes()
+            assert (drawn_root / "chemical_structure" / name).read_bytes() == (plain_root / "chemical_structure" / name).read_bytes()
 
     def test_a_drawing_is_no_input_of_steps_3_and_4(self, tmp_path: Path) -> None:
         root = sample_dir(tmp_path, DEMO)
         run_chemical_structure(root)
-        source = root / "structures" / "step2_predictions.json"
+        source = root / "chemical_structure" / "chemical_structure.json"
         report = json.loads(source.read_text(encoding="utf-8"))
         for records in (ChemicalClassifier._record_inputs(report, source), _records_from_report(report, source)):
             text = json.dumps(records, default=str)
@@ -282,8 +282,6 @@ class TestOlderReportsLoad:
             {"smiles": "C", "region": "region001", "candidate_cluster": 1, "method": "upstream:antiSMASH@8.0.4"}
         )
         assert hint.svg is None and hint.svg_method is None
-        stored = json.loads((FIXTURES / DEMO / "step2_prediction_before_T227.json").read_text(encoding="utf-8"))
-        assert TierAStructurePrediction.model_validate(stored).hint_smiles == []
 
     def test_the_drawing_method_is_a_provenance_label(self) -> None:
         with pytest.raises(ValueError):
@@ -316,9 +314,9 @@ class TestTheServerEmbedsTheDrawingForTheHintBlock:
         "recorded",
         [
             "../outside.svg",  # a relative path that leaves the tree
-            "structures/../../outside.svg",
-            "<tree>/structures/hints/BGC_009_NC_007199.1_hint_1.svg",  # an absolute path, even to the tree's own drawing
-            "structures/hints/notes.txt",
+            "chemical_structure/../../outside.svg",
+            "<tree>/chemical_structure/hints/BGC_009_NC_007199.1_hint_1.svg",  # an absolute path, even to the tree's own drawing
+            "chemical_structure/hints/notes.txt",
             "",
         ],
     )
@@ -326,8 +324,8 @@ class TestTheServerEmbedsTheDrawingForTheHintBlock:
         root = sample_dir(tmp_path, DEMO)
         run_chemical_structure(root)
         (tmp_path / "outside.svg").write_text("<svg>not of this tree</svg>", encoding="utf-8")
-        (root / "structures" / "hints" / "notes.txt").write_text("<svg>not a drawing</svg>", encoding="utf-8")
-        report_path = root / "structures" / "step2_predictions.json"
+        (root / "chemical_structure" / "hints" / "notes.txt").write_text("<svg>not a drawing</svg>", encoding="utf-8")
+        report_path = root / "chemical_structure" / "chemical_structure.json"
         report = json.loads(report_path.read_text(encoding="utf-8"))
         report["predictions"][3]["hint_smiles"][0]["svg"] = recorded.replace("<tree>", str(root))
         report_path.write_text(json.dumps(report), encoding="utf-8")
@@ -336,8 +334,8 @@ class TestTheServerEmbedsTheDrawingForTheHintBlock:
     def test_a_missing_drawing_is_skipped_and_an_unreadable_one_is_a_warning(self, tmp_path: Path) -> None:
         root = sample_dir(tmp_path, DEMO)
         run_chemical_structure(root)
-        (root / "structures" / "hints" / "BGC_009_NC_007199.1_hint_1.svg").unlink()
-        (root / "structures" / "hints" / "BGC_008_NC_007199.1_hint_1.svg").write_bytes(b"\xff\xfe not utf-8")
+        (root / "chemical_structure" / "hints" / "BGC_009_NC_007199.1_hint_1.svg").unlink()
+        (root / "chemical_structure" / "hints" / "BGC_008_NC_007199.1_hint_1.svg").write_bytes(b"\xff\xfe not utf-8")
         data = read_consolidated_dataset(root / "consolidated" / "fungi_bgc_consolidated.json")
         enrichment = merge_step_reports(data, root)
         merged = {b["consolidated_id"]: b["structure_prediction"] for b in enrichment.data["bgcs"]}
@@ -349,7 +347,7 @@ class TestTheServerEmbedsTheDrawingForTheHintBlock:
     def test_a_report_without_drawings_gets_none(self, tmp_path: Path) -> None:
         root = sample_dir(tmp_path, DEMO)
         run_chemical_structure(root)
-        report_path = root / "structures" / "step2_predictions.json"
+        report_path = root / "chemical_structure" / "chemical_structure.json"
         report = json.loads(report_path.read_text(encoding="utf-8"))
         for prediction in report["predictions"]:
             for hint in prediction["hint_smiles"]:

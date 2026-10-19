@@ -185,7 +185,7 @@ class TestTheJoin:
         # what upstream said about the domain, and where Step 2's own domain lies in the protein (1-based inclusive)
         assert first.metadata["paras_domain"] == {
             "model": "paras", "protein": "GA", "domain_nr": 1, "domain_start": 91, "domain_end": 430,
-            "step2_start": 101, "step2_end": 420, "signature": "DVWHVSLIDK", "extended_signature": "S" * 34,
+            "chemical_structure_start": 101, "chemical_structure_end": 420, "signature": "DVWHVSLIDK", "extended_signature": "S" * 34,
             "substrate_smiles": "SMILES[proline]",
         }  # fmt: skip
         # the headline is untouched: PARAS is one more call, not a new producer of the domain's substrate
@@ -450,8 +450,8 @@ class TestTheRecord:
         predictor = ChemicalStructurePredictor(paras=paras)
         record = predictor.predict_bgc(nrps_bgc(), skip_bgc_map=True, defer_bgc_map=True)
         assert record.structure_route == REVIEW  # nobody called the domains: G5 fails, as without PARAS
-        assert [w["stage"] for w in record.metadata["step2_warnings"]] == ["paras"]
-        assert [w["stage"] for w in predictor.step2_warnings] == ["paras"]
+        assert [w["stage"] for w in record.metadata["chemical_structure_warnings"]] == ["paras"]
+        assert [w["stage"] for w in predictor.chemical_structure_warnings] == ["paras"]
 
     def _sample(self, tmp_path: Path) -> Path:
         report = ConsolidatedSampleReport(sample_id="S", created_at="2026-10-19T00:00:00Z", bgcs=[nrps_bgc()])
@@ -462,7 +462,7 @@ class TestTheRecord:
 
     def test_process_sample_asks_paras_once_and_records_what_answered(self, tmp_path: Path, uncalled_line: list[str]) -> None:
         paras, driver = runner()
-        out = tmp_path / "structures" / "step2_predictions.json"
+        out = tmp_path / "chemical_structure" / "chemical_structure.json"
         report = ChemicalStructurePredictor(paras=paras).process_sample(self._sample(tmp_path), out, skip_bgc_map=True)
         assert driver.batches == [["GA"]]
         assert report.metadata["paras"]["calls_recorded"] == 2 and report.metadata["paras"]["driver_runs"] == 1
@@ -477,7 +477,7 @@ class TestTheRecord:
             ChemicalStructurePredictor, "_specificity_domains", lambda self, *a, **k: ga_domains(((AS, "Pro"),), ((AS, "Trp"),))
         )
         monkeypatch.setattr(RaichuRunner, "predict_structure", lambda self, *a, **k: {"smiles": None, "details": {}})
-        out = tmp_path / "structures" / "step2_predictions.json"
+        out = tmp_path / "chemical_structure" / "chemical_structure.json"
         ChemicalStructurePredictor().process_sample(self._sample(tmp_path), out, skip_bgc_map=True)
         text = out.read_text(encoding="utf-8")
         assert not re.search(r"\"paras\"|\"paras_|PARAS|score_kind|\"alternatives\"", text)

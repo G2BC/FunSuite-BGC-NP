@@ -76,6 +76,7 @@ from ..pipeline_steps import (
     BIOACTIVITY_PROPERTIES,
     CHEMICAL_CLASSIFICATION,
     CHEMICAL_STRUCTURE,
+    STEP_IDS,
     step_position,
     step_title,
 )
@@ -91,6 +92,15 @@ from ..setup_tools import (
     chemical_structure_python,
 )
 from ..starfish import STARFISH_DEFAULT_SKETCH_MERGE_BP
+from ..step_reports import (
+    BIOACTIVITY_PROPERTIES_DIR,
+    BIOACTIVITY_PROPERTIES_REPORT,
+    CHEMICAL_CLASSIFICATION_DIR,
+    CHEMICAL_CLASSIFICATION_REPORT,
+    CHEMICAL_STRUCTURE_DIR,
+    CHEMICAL_STRUCTURE_REPORT,
+    pre_five_step_problem,
+)
 from ..chemical_structure import RIPP_ENGINE, STACHELHAUS_NN_TOOL
 from ..chemical_classification import ChemicalClassifier
 from ..bioactivity_properties import BioactivityPropertiesPredictor
@@ -101,14 +111,14 @@ from .job_manager import JOB_STAGE_OF_STEP, JobManager, global_job_manager
 logger = logging.getLogger(__name__)
 
 # Step 2-4 outputs inside <results>/<sample>/, named as `funsuite chemical-structure`, `funsuite chemical-classification`,
-# `funsuite bioactivity-properties` and the Snakemake rules write them. The web runner writes these and
-# `merge_step_reports` looks up only these (T84), so a sample produced by any of the three
+# `funsuite bioactivity-properties` and the Snakemake rules write them (the names of `step_reports`, T252). The web runner
+# writes these and `merge_step_reports` looks up only these (T84), so a sample produced by any of the three
 # paths opens in the web with its Step 2-4 data.
-CHEMICAL_STRUCTURE_JSON = Path("structures") / "step2_predictions.json"
-CHEMICAL_STRUCTURE_STACHELHAUS_TSV = Path("structures") / "stachelhaus_nn_predictions.tsv"
+CHEMICAL_STRUCTURE_JSON = CHEMICAL_STRUCTURE_REPORT
+CHEMICAL_STRUCTURE_STACHELHAUS_TSV = CHEMICAL_STRUCTURE_DIR / "stachelhaus_nn_predictions.tsv"
 #: ``funsuite chemical-structure`` writes it beside the report it is given (T235), so the web job passes no path for it.
-CHEMICAL_STRUCTURE_ROUTES_TSV = Path("structures") / ROUTES_TSV_NAME
-CHEMICAL_STRUCTURE_SVG_DIR = Path("structures") / "raichu"
+CHEMICAL_STRUCTURE_ROUTES_TSV = CHEMICAL_STRUCTURE_DIR / ROUTES_TSV_NAME
+CHEMICAL_STRUCTURE_SVG_DIR = CHEMICAL_STRUCTURE_DIR / "raichu"
 #: The web tool cards of Step 2 (job_manager), all filled from the Step 2 report (T87).
 CHEMICAL_STRUCTURE_TOOL_CARDS = ("tractability", "stachelhaus_nn", "ripp", "raichu", "bgcmap")
 #: The opt-in PARAS card of Step 2 (T243): `bypassed` from the start unless the launcher's box was ticked, then filled
@@ -130,10 +140,10 @@ PARAS_NOT_REQUESTED = "Not requested: PARAS did not run (opt-in, local; predicto
 #: (about 7.3 GB of memory) and PARASECT are `funsuite chemical-structure --paras-model` / `chemical_structure.paras.model` choices (T243).
 CHEMICAL_STRUCTURE_PARAS_MODEL = PARAS_DEFAULT_MODEL
 DEEPPK_NOT_REQUESTED = "Not requested: no SMILES was sent to the Deep-PK server"
-CHEMICAL_CLASSIFICATION_JSON = Path("classification") / "step3_classification.json"
-CHEMICAL_CLASSIFICATION_TSV = Path("classification") / "chemical_classification.tsv"
-BIOACTIVITY_PROPERTIES_JSON = Path("bioactivity") / "step4_bioactivity.json"
-BIOACTIVITY_PROPERTIES_TSV = Path("bioactivity") / "bioactivity_predictions.tsv"
+CHEMICAL_CLASSIFICATION_JSON = CHEMICAL_CLASSIFICATION_REPORT
+CHEMICAL_CLASSIFICATION_TSV = CHEMICAL_CLASSIFICATION_DIR / "chemical_classification.tsv"
+BIOACTIVITY_PROPERTIES_JSON = BIOACTIVITY_PROPERTIES_REPORT
+BIOACTIVITY_PROPERTIES_TSV = BIOACTIVITY_PROPERTIES_DIR / "bioactivity_predictions.tsv"
 #: What a web job asks of ``funsuite chemical-structure`` besides its paths (:func:`chemical_structure_command`): the
 #: ensemble engine, and no ``--skip-<name>`` (RAIChU, BGC-MAP and the RiPP hunter all run). The record
 #: of the thresholds a job ran with (:func:`job_parameters`) reads the same two names.
@@ -299,6 +309,12 @@ class EnrichmentError(RuntimeError):
     Step 2-4 results exist that could not be merged into it (the message names each file)."""
 
 
+class PreFiveStepTreeDataset(EnrichmentError):
+    """The sample's results tree was written before the five-step renumbering (decisions 30 and 39, T252): nothing of it
+    is merged or served. The message is :func:`~funsuite_bgc_np.step_reports.pre_five_step_problem`'s, the one every
+    reader gives."""
+
+
 @dataclass
 class Enrichment:
     """The outcome of :func:`load_merged_dataset` (what ``GET /api/results`` serves) and of
@@ -417,7 +433,7 @@ def _embed_svgs(
     report's own data and no file read; the page shows it as an image, which runs nothing, T246); the file the record
     names (``raichu_product_svg`` / ``raichu_pathway_svg``, an absolute pointer, §0b of the data dictionary; a relative
     one is read against ``tree``, never the server's working directory), only when :func:`_svg_inside_tree` allows it;
-    then ``<bgc_id>_raichu_*.svg`` in ``svg_dir`` (``structures/raichu/``), under the same rule. A copied or moved tree
+    then ``<bgc_id>_raichu_*.svg`` in ``svg_dir`` (``chemical_structure/raichu/``), under the same rule. A copied or moved tree
     (T138) therefore shows its own diagrams, never the original's, and a report edited to name another file of the
     disk is a warning, never its content.
     """
@@ -552,8 +568,14 @@ def merge_step_reports(
     and nothing of that step is merged. A RAIChU diagram or a hint drawing that exists and cannot
     be read is an entry of ``Enrichment.warnings``, and so is a RAIChU diagram path that names a file
     the server does not read (not a ``.svg`` inside the sample's results tree, T248).
+
+    A tree written before the five-step renumbering (a step report under its old name and not under its new one) is
+    merged in no part: :class:`PreFiveStepTreeDataset` (T252). No old name is read.
     """
     sample_dir = Path(sample_dir)
+    problem = pre_five_step_problem(sample_dir)
+    if problem:
+        raise PreFiveStepTreeDataset(problem)
     bgc_map: dict[str, dict[str, Any]] = {}
     for b in data.get("bgcs", []):
         if isinstance(b, dict):
@@ -1027,8 +1049,8 @@ def job_parameters(
         "source": JOB_PARAMETERS_SOURCE,
         "basis": JOB_PARAMETERS_BASIS,
         "cpus": resolve_cpus(cpus),
-        "step1": bgc_mining,
-        "step2": {
+        BGC_MINING: bgc_mining,
+        CHEMICAL_STRUCTURE: {
             "engine": CHEMICAL_STRUCTURE_ENGINE,
             "skipped": list(CHEMICAL_STRUCTURE_SKIPPED),
             "bgc_map": {"esm_working_set_mb": esm_mb},
@@ -1038,7 +1060,7 @@ def job_parameters(
             # PARAS (opt-in, T243): asked or not and, asked, which model, record and code answer (the constants of paras.py).
             "paras": {"requested": bool(paras), **(_paras_parameters() if paras else {})},
         },
-        "step3": {
+        CHEMICAL_CLASSIFICATION: {
             "bgc_mac": {"esm_working_set_mb": esm_mb},
             # Local run (T191): no setting to tune, so the record names what answers: the pinned
             # upstream code and the model files of the Zenodo record.
@@ -1050,7 +1072,7 @@ def job_parameters(
             "classyfire": _settings(ClassyFireConfig()),
             "chamois": {"requested": bool(chamois)},
         },
-        "step4": {
+        BIOACTIVITY_PROPERTIES: {
             "deeppk": {"requested": bool(deeppk), **(_settings(DeepPKConfig()) if deeppk else {})},
         },
     }
@@ -1071,9 +1093,10 @@ def _paras_parameters() -> dict[str, Any]:
 
 
 def describe_job_parameters(parameters: Mapping[str, Any]) -> list[str]:
-    """``parameters`` as log lines, one per tool or stage (``step1 fbgm: pred_score_top_ratio=0.01 ...``)."""
+    """``parameters`` as log lines, one per tool or stage (``bgc_mining fbgm: pred_score_top_ratio=0.01 ...``), the steps
+    keyed by their id (T252)."""
     lines = [f"cpus: {parameters.get('cpus')}"]
-    for step in ("step1", "step2", "step3", "step4"):
+    for step in STEP_IDS:
         for name, values in (parameters.get(step) or {}).items():
             if isinstance(values, Mapping):
                 lines.append(f"{step} {name}: " + ", ".join(f"{key}={json.dumps(value)}" for key, value in values.items()))
@@ -1123,7 +1146,7 @@ def _report_paras_status(job_manager: JobManager, job_id: str, report: ChemicalS
         f"{int(meta.get('driver_runs') or 0)} driver run(s), {int(meta.get('domains_found') or 0)} A domain(s) found"
     )
     if not_joined:
-        snippet += f"; {not_joined} could not be joined (metadata.step2_warnings, stage paras)"
+        snippet += f"; {not_joined} could not be joined (metadata.chemical_structure_warnings, stage paras)"
     job_manager.update_tool_status(job_id, CHEMICAL_STRUCTURE_PARAS_CARD, "completed", snippet, str(report_json))
 
 
@@ -1178,7 +1201,7 @@ def _report_chemical_structure_status(
         )
 
     # The recorded failures (T115): how many of each stage, from the report's own count.
-    by_stage = {str(k): int(v) for k, v in (report.metadata.get("step2_warnings_by_stage") or {}).items()}
+    by_stage = {str(k): int(v) for k, v in (report.metadata.get("chemical_structure_warnings_by_stage") or {}).items()}
     ripp_problems = {k: v for k, v in by_stage.items() if k.startswith("ripp-")}
     other_problems = {k: v for k, v in by_stage.items() if k not in ripp_problems}
 
@@ -1186,7 +1209,7 @@ def _report_chemical_structure_status(
         if not counts:
             return ""
         listed = ", ".join(f"{stage} {n}" for stage, n in sorted(counts.items()))
-        return f"; {sum(counts.values())} warning(s) in metadata.step2_warnings ({listed})"
+        return f"; {sum(counts.values())} warning(s) in metadata.chemical_structure_warnings ({listed})"
 
     hunted = sum(1 for p in preds if p.metadata.get("engine") == RIPP_ENGINE)
     proposed = sum(1 for p in preds if p.raichu_details.get("source_mode") == "fungal_ripp_hunter")

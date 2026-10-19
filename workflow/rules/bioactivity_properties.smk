@@ -5,11 +5,11 @@
 
 rule bioactivity_properties:
     input:
-        structures="results/{sample}/structures/step2_predictions.json",
-        classification="results/{sample}/classification/step3_classification.json",
+        structures="results/{sample}/chemical_structure/chemical_structure.json",
+        classification="results/{sample}/chemical_classification/chemical_classification.json",
     output:
-        bioactivity_json="results/{sample}/bioactivity/step4_bioactivity.json",
-        bioactivity_tsv="results/{sample}/bioactivity/bioactivity_predictions.tsv",
+        bioactivity_json="results/{sample}/bioactivity_properties/bioactivity_properties.json",
+        bioactivity_tsv="results/{sample}/bioactivity_properties/bioactivity_predictions.tsv",
     log:
         "logs/{sample}/bioactivity_prediction.log",
     conda:

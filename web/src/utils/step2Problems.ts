@@ -3,7 +3,7 @@ import type { Step2Warning, TierAStructurePrediction } from '../types/bgc';
 /**
  * What Step 2 recorded about a BGC it could not fully predict (T115). Until then a failure to read
  * an antiSMASH file, a region RAIChU could not parse, a diagram that was not drawn or a RiPP search
- * that failed was only a DEBUG line; now the BGC's own record says so (`metadata.step2_warnings`,
+ * that failed was only a DEBUG line; now the BGC's own record says so (`metadata.chemical_structure_warnings`,
  * `raichu_details.error` / `region_parse_error` / `svg_error`). Everything here reads what the report
  * recorded; nothing is inferred and no value is invented.
  */
@@ -48,7 +48,7 @@ const nonEmptyString = (value: unknown): string | null =>
 export function step2Problems(prediction?: TierAStructurePrediction | null): Step2Problem[] {
   if (!prediction) return [];
   const problems: Step2Problem[] = [];
-  const recorded = prediction.metadata?.step2_warnings;
+  const recorded = prediction.metadata?.chemical_structure_warnings;
   if (Array.isArray(recorded)) {
     for (const entry of recorded as Partial<Step2Warning>[]) {
       const message = nonEmptyString(entry?.message);

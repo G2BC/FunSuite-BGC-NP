@@ -1010,7 +1010,7 @@ def test_paras_on_a_sample_writes_beside_its_structures_and_logs_beside_it(
     cli_runtime, sample: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     assert cli.main(["paras", str(sample), "--top-n", "3", "--cpus", "2"]) == 0
-    out = sample / "structures" / "paras_predictions.json"
+    out = sample / "chemical_structure" / "paras_predictions.json"
     payload = json.loads(out.read_text())
     assert payload["input"]["kind"] == "sample" and payload["input"]["proteins"] == 4 and payload["top_n"] == 3
     assert payload["domains"][0]["domain_start"] == 11
@@ -1028,7 +1028,7 @@ def test_paras_given_an_antismash_directory_or_a_report_logs_in_the_sample(cli_r
     assert not (sample / "antismash" / "logs").exists()
     report = sample / "consolidated" / "fungi_bgc_consolidated.json"
     assert cli.main(["paras", str(report), "--log-dir", str(sample / "logs-2")]) == 0
-    assert (sample / "structures" / "paras_predictions.json").is_file()
+    assert (sample / "chemical_structure" / "paras_predictions.json").is_file()
 
 
 def test_paras_on_a_fasta_prints_json_or_writes_the_o_file(

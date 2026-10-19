@@ -3393,7 +3393,7 @@ class TestConsolidationReportsItsStages:
             ("start", 5, 5, self.COREFINDER),
             ("complete", 5, 5, self.COREFINDER),
         ]
-        bgc_mining = env.reporter.run_dir / "step_01_bgc_mining"
+        bgc_mining = env.reporter.run_dir / "bgc_mining"
         assert sorted(f.name for f in bgc_mining.glob("tool_*.log")) == [
             "tool_02_mibig_diamond_search_knownclusterblast_scoring.log",
             "tool_03_big-scape_clustering.log",
@@ -3418,7 +3418,7 @@ class TestConsolidationReportsItsStages:
         self._consolidate(env, run_corefinder=True, skip_bigscape=True, skip_mibig_blast=True)
         assert [name for kind, _, _, name in env.reporter.events if kind == "start"] == [self.MERGE, self.COREFINDER]
         assert (env.sample / "consolidated" / "corefinder" / f"{self.SAMPLE}_corefinder_summary.json").is_file()
-        bgc_mining = env.reporter.run_dir / "step_01_bgc_mining"
+        bgc_mining = env.reporter.run_dir / "bgc_mining"
         assert sorted(f.name for f in bgc_mining.glob("tool_*.log")) == [
             "tool_01_funsuite_consensus_merge.log",
             "tool_02_corefinder.log",
@@ -3501,6 +3501,11 @@ class TestCorefinderRuleOutputIsNotACandidate:
             "mibig_blast",
             "corefinder",
             "logs",
+            "bgc_annotate",
+            "chemical_structure",
+            "chemical_classification",
+            "bioactivity_properties",
+            # the last three before the five-step renumbering (T252): a tree re-run in place keeps them on disk
             "structures",
             "classification",
             "bioactivity",

@@ -172,14 +172,14 @@ class TestWorkflowPatterns(unittest.TestCase):
         captured = {}
         with mock.patch.object(adapter, "_execute_command", side_effect=lambda cmd, log_file=None, **kw: captured.update(cmd=cmd)):
             out = adapter.run(
-                Path("results/s1/structures/step2_predictions.json"),
+                Path("results/s1/chemical_structure/chemical_structure.json"),
                 Path("results/s1/classyfire"),
                 config={"endpoint": "http://cf.local:3000", "max_retries": 2, "requests_per_second": 0, "submit_queries": "false"},
             )
         self.assertEqual(out, Path("results/s1/classyfire/classyfire_results.json"))
         cmd = captured["cmd"]
         self.assertEqual(cmd[:2], ["funsuite", "classyfire"])
-        self.assertEqual(cmd[cmd.index("--input") + 1], "results/s1/structures/step2_predictions.json")
+        self.assertEqual(cmd[cmd.index("--input") + 1], "results/s1/chemical_structure/chemical_structure.json")
         self.assertEqual(cmd[cmd.index("--endpoint") + 1], "http://cf.local:3000")
         self.assertEqual(cmd[cmd.index("--retries") + 1], "2")
         self.assertEqual(cmd[cmd.index("--rate") + 1], "0")
@@ -192,7 +192,7 @@ class TestWorkflowPatterns(unittest.TestCase):
         captured = {}
         with mock.patch.object(adapter, "_execute_command", side_effect=lambda cmd, log_file=None, **kw: captured.update(cmd=cmd)):
             out = adapter.run(
-                Path("results/s1/structures/step2_predictions.json"),
+                Path("results/s1/chemical_structure/chemical_structure.json"),
                 Path("results/s1/npclassifier"),
                 config={"output_name": "np.json"},
                 threads=3,
@@ -200,7 +200,7 @@ class TestWorkflowPatterns(unittest.TestCase):
         self.assertEqual(out, Path("results/s1/npclassifier/np.json"))
         cmd = captured["cmd"]
         self.assertEqual(cmd[:2], ["funsuite", "npclassifier"])
-        self.assertEqual(cmd[cmd.index("--input") + 1], "results/s1/structures/step2_predictions.json")
+        self.assertEqual(cmd[cmd.index("--input") + 1], "results/s1/chemical_structure/chemical_structure.json")
         self.assertEqual(cmd[cmd.index("--output") + 1], "results/s1/npclassifier/np.json")
         self.assertEqual(cmd[cmd.index("--cpus") + 1], "3")
         self.assertEqual(cmd[cmd.index("--timeout-min") + 1], "90")
@@ -751,20 +751,20 @@ class TestSnakemakeRuleWiring(unittest.TestCase):
         self.assertEqual(Path(CONDA_RE.search(block).group(1)).name, "admet_ai.yaml")
 
     def test_the_chemical_structure_rule_declares_the_routes_table_beside_the_report(self):
-        """T235: `funsuite chemical-structure` writes `structure_routes.tsv` beside `step2_predictions.json` (no option names it), so the
+        """T235: `funsuite chemical-structure` writes `structure_routes.tsv` beside `chemical_structure.json` (no option names it), so the
         rule declares it there, under the name the package uses, and the rule script refuses a rule that says otherwise."""
         import run_structure_prediction
 
         from funsuite_bgc_np.structure_routing import ROUTES_TSV_NAME
 
         _smk, block = self.rules["chemical_structure"]
-        declared = dict(re.findall(r'^\s+(\w+)="(results/\{sample\}/structures/[^"]+)"', block, re.MULTILINE))
+        declared = dict(re.findall(r'^\s+(\w+)="(results/\{sample\}/chemical_structure/[^"]+)"', block, re.MULTILINE))
         self.assertEqual(
             declared,
             {
-                "predictions_json": "results/{sample}/structures/step2_predictions.json",
-                "predictions_tsv": "results/{sample}/structures/stachelhaus_nn_predictions.tsv",
-                "routes_tsv": f"results/{{sample}}/structures/{ROUTES_TSV_NAME}",
+                "predictions_json": "results/{sample}/chemical_structure/chemical_structure.json",
+                "predictions_tsv": "results/{sample}/chemical_structure/stachelhaus_nn_predictions.tsv",
+                "routes_tsv": f"results/{{sample}}/chemical_structure/{ROUTES_TSV_NAME}",
             },
         )
         self.assertEqual(run_structure_prediction.ROUTES_TSV_NAME, ROUTES_TSV_NAME)  # the adapters do not import the package
@@ -773,15 +773,15 @@ class TestSnakemakeRuleWiring(unittest.TestCase):
             return types.SimpleNamespace(
                 input={"consolidated_json": "c.json"},
                 output={
-                    "predictions_json": "results/s/structures/step2_predictions.json",
-                    "predictions_tsv": "results/s/structures/t.tsv",
+                    "predictions_json": "results/s/chemical_structure/chemical_structure.json",
+                    "predictions_tsv": "results/s/chemical_structure/t.tsv",
                     "routes_tsv": routes_tsv,
                 },
                 log=[], params={}, threads=1, config={},
             )
 
         with mock.patch.object(run_structure_prediction.StrategyFactory, "get_structure_strategy") as get_strategy:
-            run_structure_prediction.main_snakemake(smk(f"results/s/structures/{ROUTES_TSV_NAME}"))
+            run_structure_prediction.main_snakemake(smk(f"results/s/chemical_structure/{ROUTES_TSV_NAME}"))
             self.assertTrue(get_strategy.return_value.predict.called)
             get_strategy.reset_mock()
             with self.assertRaises(ValueError) as refused:
@@ -2915,7 +2915,7 @@ class TestMasprWrapperWiring(unittest.TestCase):
         ):
             out = adapter.run(
                 Path("results/s1/consolidated/fungi_bgc_consolidated.json"),
-                Path("results/s1/structures"),
+                Path("results/s1/chemical_structure"),
                 config={
                     "k": 4,
                     "flank": 300,
@@ -2925,7 +2925,7 @@ class TestMasprWrapperWiring(unittest.TestCase):
                 log_file=Path("logs/s1/maspr.log"),
             )
         cmd = captured["cmd"]
-        self.assertEqual(out, Path("results/s1/structures/maspr_predictions.json"))
+        self.assertEqual(out, Path("results/s1/chemical_structure/maspr_predictions.json"))
         self.assertEqual(cmd[:2], ["funsuite", "maspr"])
         self.assertEqual(cmd[cmd.index("--k") + 1], "4")
         self.assertEqual(cmd[cmd.index("--maspr-flank") + 1], "300")
@@ -2957,8 +2957,8 @@ class TestMasprWrapperWiring(unittest.TestCase):
         with mock.patch("strategies.base.run_logged_command", side_effect=lambda cmd, **kw: captured.update(cmd=cmd) or 0):
             strategy.predict(
                 consolidated_json=Path("results/s1/consolidated/fungi_bgc_consolidated.json"),
-                output_json=Path("results/s1/structures/step2_predictions.json"),
-                output_tsv=Path("results/s1/structures/spec.tsv"),
+                output_json=Path("results/s1/chemical_structure/chemical_structure.json"),
+                output_tsv=Path("results/s1/chemical_structure/spec.tsv"),
                 config={
                     "maspr_env": "/envs/funsuite-maspr",
                     "maspr_k": 6,

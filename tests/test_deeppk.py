@@ -476,7 +476,7 @@ class TestHealth:
 
 
 def _write_chemical_structure(sample_dir: Path, predictions: list[dict]) -> Path:
-    path = sample_dir / "structures" / "step2_predictions.json"
+    path = sample_dir / "chemical_structure" / "chemical_structure.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"sample_id": sample_dir.name, "predictions": predictions}), encoding="utf-8")
     return path
@@ -534,7 +534,7 @@ class TestBioactivityProperties:
         assert report.metadata["deeppk_profiles"] == 2
         assert sum(1 for r in service.requests if r[0] == "POST") == 3
 
-        written = json.loads((sample_dir / "bioactivity" / "step4_bioactivity.json").read_text(encoding="utf-8"))
+        written = json.loads((sample_dir / "bioactivity_properties" / "bioactivity_properties.json").read_text(encoding="utf-8"))
         reloaded = BioactivityPropertiesReport.model_validate(written)
         assert reloaded.predictions[0].deeppk.endpoints[0].category == "Absorption"
         herg = next(e for e in written["predictions"][0]["deeppk"]["endpoints"] if e["name"] == "hERG Blockers")
@@ -617,7 +617,7 @@ class TestBioactivityProperties:
             assert record.metadata["deeppk_requested"] is False
             assert "deeppk_error" not in record.metadata
             assert record.metadata["provenance"]["deeppk"] == "not_computed"
-        written = json.loads((sample_dir / "bioactivity" / "step4_bioactivity.json").read_text(encoding="utf-8"))
+        written = json.loads((sample_dir / "bioactivity_properties" / "bioactivity_properties.json").read_text(encoding="utf-8"))
         assert written["metadata"]["deeppk"]["enabled"] is False
 
     def test_reports_written_before_t95_still_load(self) -> None:
@@ -647,7 +647,7 @@ class TestBioactivityProperties:
             BioactivityPropertiesPredictor(
                 skip_admet_ai=True, deeppk=True, deeppk_client=client
             ).process_sample(sample_dir)
-        assert not (sample_dir / "bioactivity" / "step4_bioactivity.json").exists()
+        assert not (sample_dir / "bioactivity_properties" / "bioactivity_properties.json").exists()
 
 
 class TestCli:
@@ -701,7 +701,7 @@ class TestCli:
         assert rc == 0
         # Deep-PK's pre-flight runs with the given settings (no network); PIKAChU's through ensure_tool_ready.
         assert [c.args[0] for c in ready.call_args_list] == ["bioactivity_properties"]
-        written = json.loads((sample_dir / "bioactivity" / "step4_bioactivity.json").read_text(encoding="utf-8"))
+        written = json.loads((sample_dir / "bioactivity_properties" / "bioactivity_properties.json").read_text(encoding="utf-8"))
         assert written["predictions"][0]["deeppk"]["job_id"] == ASPIRIN_JOB
         assert written["metadata"]["deeppk"]["smiles_predicted"] == 1
         assert written["metadata"]["deeppk"]["enabled"] is True
@@ -722,7 +722,7 @@ class TestCli:
         assert service.requests == []
         deeppk_ready.assert_not_called()
         assert [c.args[0] for c in ready.call_args_list] == ["bioactivity_properties"]
-        written = json.loads((sample_dir / "bioactivity" / "step4_bioactivity.json").read_text(encoding="utf-8"))
+        written = json.loads((sample_dir / "bioactivity_properties" / "bioactivity_properties.json").read_text(encoding="utf-8"))
         assert written["predictions"][0]["deeppk"] is None
         assert written["predictions"][0]["metadata"]["deeppk_requested"] is False
         assert written["metadata"]["deeppk"]["enabled"] is False
@@ -739,7 +739,7 @@ class TestCli:
         err = capsys.readouterr().err
         assert "--skip-deeppk was removed" in err and "--deeppk" in err
         assert service.requests == []
-        assert not (sample_dir / "bioactivity" / "step4_bioactivity.json").exists()
+        assert not (sample_dir / "bioactivity_properties" / "bioactivity_properties.json").exists()
 
     def test_deeppk_options_without_the_flag_are_refused(self, tmp_path: Path, capsys) -> None:
         """A --deeppk-* option alone must not be silently ignored: it asks for Deep-PK, which is off."""
@@ -750,7 +750,7 @@ class TestCli:
         assert excinfo.value.code == 2
         err = capsys.readouterr().err
         assert "--deeppk-pred-type only apply with --deeppk" in err and "Add --deeppk to run it" in err
-        assert not (sample_dir / "bioactivity" / "step4_bioactivity.json").exists()
+        assert not (sample_dir / "bioactivity_properties" / "bioactivity_properties.json").exists()
 
     def test_bioactivity_unreachable_deeppk_returns_1(self, tmp_path: Path, capsys) -> None:
         pytest.importorskip("rdkit")
@@ -765,7 +765,7 @@ class TestCli:
                        "--deeppk-cache-dir", str(tmp_path / "cache"), "--log-dir", str(tmp_path / "logs")])
         assert rc == 1
         assert "Deep-PK" in capsys.readouterr().err
-        assert not (sample_dir / "bioactivity" / "step4_bioactivity.json").exists()
+        assert not (sample_dir / "bioactivity_properties" / "bioactivity_properties.json").exists()
 
     def test_invalid_deeppk_settings_fail_the_preflight(self, tmp_path: Path) -> None:
         sample_dir = tmp_path / "cli_sample_bad"

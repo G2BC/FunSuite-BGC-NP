@@ -33,23 +33,11 @@ from typing import IO, Any
 
 from .defaults import INSTALL_TIMEOUT_S, PROBE_TIMEOUT_S, TOOL_TIMEOUTS_MIN
 from .pipeline_steps import (
-    BGC_MINING,
-    BIOACTIVITY_PROPERTIES,
-    CHEMICAL_CLASSIFICATION,
-    CHEMICAL_STRUCTURE,
+    pipeline_step,
     step_heading,
     step_position,
     step_title,
 )
-
-#: The run-log directory of each step's tool logs (``run-*/<directory>/tool_NN_<tool>.log``), keyed by
-#: the step id. A step with no entry logs in a directory named after its id.
-STEP_DIR_NAMES = {
-    BGC_MINING: "step_01_bgc_mining",
-    CHEMICAL_STRUCTURE: "step_02_structure_prediction",
-    CHEMICAL_CLASSIFICATION: "step_03_chemical_classification",
-    BIOACTIVITY_PROPERTIES: "step_04_bioactivity_and_properties",
-}
 
 # Seconds a terminated process group gets to exit before it is killed.
 TERMINATE_GRACE_S = 10.0
@@ -442,7 +430,8 @@ class PipelineReporter:
             clean_name = clean_name.replace("__", "_")
         clean_name = clean_name.strip("_")
 
-        step_folder = self.run_dir if step is None else self.run_dir / STEP_DIR_NAMES.get(step, step)
+        # Each step logs in a directory named after its id (``run-*/chemical_structure/tool_NN_<tool>.log``, T252).
+        step_folder = self.run_dir if step is None else self.run_dir / pipeline_step(step).id
         log_file = step_folder / f"tool_{tool:02d}_{clean_name}.log"
         where = "" if step is None else f"{step_position(step)}, "
         self.record(

@@ -388,7 +388,7 @@ class TestServerEndpoints:
         sample = "GCA_000084.1"
         sample_dir = results_dir / sample
         (sample_dir / "consolidated").mkdir(parents=True)
-        (sample_dir / "structures").mkdir()
+        (sample_dir / "chemical_structure").mkdir()
         (sample_dir / "consolidated" / "fungi_bgc_consolidated.json").write_text(
             json.dumps(
                 {
@@ -401,7 +401,7 @@ class TestServerEndpoints:
             ),
             encoding="utf-8",
         )
-        (sample_dir / "structures" / "step2_predictions.json").write_text(
+        (sample_dir / "chemical_structure" / "chemical_structure.json").write_text(
             json.dumps(
                 {
                     "sample_id": sample,
@@ -418,9 +418,9 @@ class TestServerEndpoints:
             sample_dir, skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True
         )
         BioactivityPropertiesPredictor(skip_admet_ai=True).process_sample(sample_dir)
-        chemical_classification = json.loads((sample_dir / "classification" / "step3_classification.json").read_text(encoding="utf-8"))
-        bioactivity_properties = json.loads((sample_dir / "bioactivity" / "step4_bioactivity.json").read_text(encoding="utf-8"))
-        assert (sample_dir / "bioactivity" / "bioactivity_predictions.tsv").is_file()
+        chemical_classification = json.loads((sample_dir / "chemical_classification" / "chemical_classification.json").read_text(encoding="utf-8"))
+        bioactivity_properties = json.loads((sample_dir / "bioactivity_properties" / "bioactivity_properties.json").read_text(encoding="utf-8"))
+        assert (sample_dir / "bioactivity_properties" / "bioactivity_predictions.tsv").is_file()
 
         with urllib.request.urlopen(f"{base_url}/api/results?sample={sample}") as resp:
             served = {b["consolidated_id"]: b for b in json.loads(resp.read().decode("utf-8"))["bgcs"]}
@@ -480,9 +480,9 @@ class TestServerEndpoints:
             json.dumps({"sample_id": "zip_logs_sample", "bgcs": []}), encoding="utf-8"
         )
         run_dir = sample_dir / "logs" / "run-20261001T000000Z-1"
-        (run_dir / "step_01_bgc_mining").mkdir(parents=True)
+        (run_dir / "bgc_mining").mkdir(parents=True)
         (run_dir / "initialization.log").write_text("started\n", encoding="utf-8")
-        (run_dir / "step_01_bgc_mining" / "tool_01_antismash.log").write_text("antismash output\n", encoding="utf-8")
+        (run_dir / "bgc_mining" / "tool_01_antismash.log").write_text("antismash output\n", encoding="utf-8")
         jm.create_job(job_id="job-zip-logs", sample_name="zip_logs_sample", input_path="/tmp/in", output_dir=str(sample_dir))
         jm.append_log("job-zip-logs", "Pipeline initialized")
 
@@ -490,7 +490,7 @@ class TestServerEndpoints:
             with zipfile.ZipFile(io.BytesIO(resp.read()), "r") as zf:
                 names = set(zf.namelist())
                 assert "zip_logs_sample/logs/run-20261001T000000Z-1/initialization.log" in names
-                assert "zip_logs_sample/logs/run-20261001T000000Z-1/step_01_bgc_mining/tool_01_antismash.log" in names
+                assert "zip_logs_sample/logs/run-20261001T000000Z-1/bgc_mining/tool_01_antismash.log" in names
                 # the job's own log is added when the run did not save it
                 assert "zip_logs_sample/logs/pipeline_execution.log" in names
 
@@ -543,20 +543,20 @@ class TestServerEndpoints:
                 assert zf.namelist() == ["S3/a.txt"]
 
     def test_download_zip_carries_the_chemical_structure_outputs_including_the_routes_table(self, server):
-        """T235: the results ZIP archives every file of the sample, so `structures/structure_routes.tsv` (a file the Step 2
+        """T235: the results ZIP archives every file of the sample, so `chemical_structure/structure_routes.tsv` (a file the Step 2
         run wrote beside its report, with no list anywhere naming it) is in it, byte for byte."""
         from funsuite_bgc_np.structure_routing import ROUTES_TSV_NAME
 
         base_url, _, _, results_dir = server
-        structures = results_dir / "S4" / "structures"
+        structures = results_dir / "S4" / "chemical_structure"
         structures.mkdir(parents=True)
-        for name in ("step2_predictions.json", "stachelhaus_nn_predictions.tsv", ROUTES_TSV_NAME):
+        for name in ("chemical_structure.json", "stachelhaus_nn_predictions.tsv", ROUTES_TSV_NAME):
             (structures / name).write_bytes(f"{name}\n".encode())
         with urllib.request.urlopen(f"{base_url}/api/results/download?sample=S4") as resp:
             with zipfile.ZipFile(io.BytesIO(resp.read())) as zf:
-                assert f"S4/structures/{ROUTES_TSV_NAME}" in zf.namelist()
-                assert zf.read(f"S4/structures/{ROUTES_TSV_NAME}") == b"structure_routes.tsv\n"
-                assert {f"S4/structures/{n}" for n in ("step2_predictions.json", "stachelhaus_nn_predictions.tsv")} <= set(zf.namelist())
+                assert f"S4/chemical_structure/{ROUTES_TSV_NAME}" in zf.namelist()
+                assert zf.read(f"S4/chemical_structure/{ROUTES_TSV_NAME}") == b"structure_routes.tsv\n"
+                assert {f"S4/chemical_structure/{n}" for n in ("chemical_structure.json", "stachelhaus_nn_predictions.tsv")} <= set(zf.namelist())
 
     def test_upload_rejects_json(self, server):
         base_url, _, _, _ = server
@@ -789,13 +789,13 @@ class TestEnrichmentAndEmptyServe:
         cons_file.write_text(json.dumps(cons_data), encoding="utf-8")
 
         # Step 2 structure prediction
-        struct_dir = sample_dir / "structures"
+        struct_dir = sample_dir / "chemical_structure"
         svg_dir = struct_dir / "raichu"
         svg_dir.mkdir(parents=True)
         prod_svg = svg_dir / "BGC_001_scaffold_1_raichu_product.svg"
         prod_svg.write_text('<svg id="prod">Product SVG</svg>', encoding="utf-8")
 
-        chemical_structure_file = struct_dir / "step2_predictions.json"
+        chemical_structure_file = struct_dir / "chemical_structure.json"
         chemical_structure_data = {
             "sample_id": "test_fungus",
             "predictions": [
@@ -813,9 +813,9 @@ class TestEnrichmentAndEmptyServe:
         chemical_structure_file.write_text(json.dumps(chemical_structure_data), encoding="utf-8")
 
         # Step 3 chemical classification
-        class_dir = sample_dir / "classification"
+        class_dir = sample_dir / "chemical_classification"
         class_dir.mkdir(parents=True)
-        chemical_classification_file = class_dir / "step3_classification.json"
+        chemical_classification_file = class_dir / "chemical_classification.json"
         chemical_classification_data = {
             "sample_id": "test_fungus",
             "classifications": [
@@ -832,9 +832,9 @@ class TestEnrichmentAndEmptyServe:
         chemical_classification_file.write_text(json.dumps(chemical_classification_data), encoding="utf-8")
 
         # Step 4 bioactivity
-        bio_dir = sample_dir / "bioactivity"
+        bio_dir = sample_dir / "bioactivity_properties"
         bio_dir.mkdir(parents=True)
-        bioactivity_properties_file = bio_dir / "step4_bioactivity.json"
+        bioactivity_properties_file = bio_dir / "bioactivity_properties.json"
         bioactivity_properties_data = {
             "sample_id": "test_fungus",
             "predictions": [
@@ -885,8 +885,8 @@ class TestEnrichmentAndEmptyServe:
             encoding="utf-8",
         )
         for rel, key, record in (
-            ("classification/step3_chemical_classifications.json", "classifications", {"bgc_id": "BGC_1", "funsuite_rule_based_class": "NRP"}),
-            ("bioactivity/step4_bioactivity_properties.json", "predictions", {"bgc_id": "BGC_1", "molecular_weight": 999.0}),
+            ("chemical_classification/step3_chemical_classifications.json", "classifications", {"bgc_id": "BGC_1", "funsuite_rule_based_class": "NRP"}),
+            ("bioactivity_properties/step4_bioactivity_properties.json", "predictions", {"bgc_id": "BGC_1", "molecular_weight": 999.0}),
         ):
             legacy = sample_dir / rel
             legacy.parent.mkdir(parents=True)
@@ -2132,11 +2132,11 @@ class TestSourceOffer:
 # ------------------------------------------------------------------------------
 
 STEP_REPORTS = {
-    "structures/step2_predictions.json": {"predictions": [{"bgc_id": "BGC_1", "predicted_structure_smiles": "CC(=O)O"}]},
-    "classification/step3_classification.json": {
+    "chemical_structure/chemical_structure.json": {"predictions": [{"bgc_id": "BGC_1", "predicted_structure_smiles": "CC(=O)O"}]},
+    "chemical_classification/chemical_classification.json": {
         "classifications": [{"bgc_id": "BGC_1", "funsuite_rule_based_class": "NRP"}]
     },
-    "bioactivity/step4_bioactivity.json": {"predictions": [{"bgc_id": "BGC_1", "molecular_weight": 60.05}]},
+    "bioactivity_properties/bioactivity_properties.json": {"predictions": [{"bgc_id": "BGC_1", "molecular_weight": 60.05}]},
 }
 
 
@@ -2161,11 +2161,11 @@ class TestEnrichmentIsNeverSilent:
     @pytest.mark.parametrize(
         ("report", "content", "label", "reason"),
         [
-            ("classification/step3_classification.json", b'{"classifications": [{"bgc_id": ', "Step 3 classifications", "Expecting"),
-            ("classification/step3_classification.json", b"\xff\xfe\x00 not utf-8", "Step 3 classifications", "codec"),
-            ("structures/step2_predictions.json", b'{"predictions": "BGC_1"}', "Step 2 predictions", "not a list"),
-            ("bioactivity/step4_bioactivity.json", b'{"predictions": [7]}', "Step 4 bioactivity", "entry 0 of 'predictions' is a int"),
-            ("bioactivity/step4_bioactivity.json", b"", "Step 4 bioactivity", "Expecting"),
+            ("chemical_classification/chemical_classification.json", b'{"classifications": [{"bgc_id": ', "Step 3 classifications", "Expecting"),
+            ("chemical_classification/chemical_classification.json", b"\xff\xfe\x00 not utf-8", "Step 3 classifications", "codec"),
+            ("chemical_structure/chemical_structure.json", b'{"predictions": "BGC_1"}', "Step 2 predictions", "not a list"),
+            ("bioactivity_properties/bioactivity_properties.json", b'{"predictions": [7]}', "Step 4 bioactivity", "entry 0 of 'predictions' is a int"),
+            ("bioactivity_properties/bioactivity_properties.json", b"", "Step 4 bioactivity", "Expecting"),
         ],
     )
     def test_a_report_that_exists_and_cannot_be_merged_is_a_failure_and_nothing_is_written(
@@ -2186,15 +2186,15 @@ class TestEnrichmentIsNeverSilent:
 
     def test_every_failing_report_is_named_and_the_others_are_not_blamed(self, tmp_path):
         sample_dir, consolidated = _sample_tree(tmp_path)
-        (sample_dir / "structures/step2_predictions.json").write_text("{", encoding="utf-8")
-        (sample_dir / "bioactivity/step4_bioactivity.json").write_text("[1]", encoding="utf-8")
+        (sample_dir / "chemical_structure/chemical_structure.json").write_text("{", encoding="utf-8")
+        (sample_dir / "bioactivity_properties/bioactivity_properties.json").write_text("[1]", encoding="utf-8")
         enrichment = enrich_consolidated_json(consolidated)
         assert [f.split(" report ")[0] for f in enrichment.failures] == ["Step 2 predictions", "Step 4 bioactivity"]
 
     def test_a_report_that_does_not_exist_is_a_step_that_has_not_run_not_a_failure(self, tmp_path):
         sample_dir, consolidated = _sample_tree(tmp_path)
-        (sample_dir / "classification/step3_classification.json").unlink()
-        (sample_dir / "bioactivity/step4_bioactivity.json").unlink()
+        (sample_dir / "chemical_classification/chemical_classification.json").unlink()
+        (sample_dir / "bioactivity_properties/bioactivity_properties.json").unlink()
         enrichment = enrich_consolidated_json(consolidated)
         assert enrichment.failures == [] and enrichment.warnings == []
         bgc = json.loads(consolidated.read_text(encoding="utf-8"))["bgcs"][0]
@@ -2247,7 +2247,7 @@ class TestEnrichmentIsNeverSilent:
 
     def test_a_diagram_that_exists_and_cannot_be_read_is_a_warning_and_the_structure_stays(self, tmp_path):
         sample_dir, consolidated = _sample_tree(tmp_path)
-        svg_dir = sample_dir / "structures" / "raichu"
+        svg_dir = sample_dir / "chemical_structure" / "raichu"
         svg_dir.mkdir()
         (svg_dir / "BGC_1_raichu_product.svg").write_bytes(b"\xff\xfe\x00<svg")  # not UTF-8
         (svg_dir / "BGC_1_raichu_pathway.svg").write_bytes(b"\xff\xfe\x00<svg")
@@ -2266,8 +2266,8 @@ class TestEnrichmentIsNeverSilent:
 
     def test_a_diagram_that_is_not_there_is_no_warning(self, tmp_path):
         sample_dir, consolidated = _sample_tree(tmp_path)
-        prediction = STEP_REPORTS["structures/step2_predictions.json"]["predictions"][0]
-        (sample_dir / "structures/step2_predictions.json").write_text(
+        prediction = STEP_REPORTS["chemical_structure/chemical_structure.json"]["predictions"][0]
+        (sample_dir / "chemical_structure/chemical_structure.json").write_text(
             json.dumps({"predictions": [{**prediction, "raichu_product_svg": str(tmp_path / "gone.svg")}]}), encoding="utf-8"
         )
         enrichment = enrich_consolidated_json(consolidated)
@@ -2339,22 +2339,22 @@ class TestUnreadableSamples:
     def test_opening_a_sample_with_a_report_it_cannot_merge_is_a_500_not_a_dataset_with_an_empty_step(self, server):
         base_url, _, _, results_dir = server
         sample_dir, consolidated = _sample_tree(results_dir, "half")
-        (sample_dir / "classification/step3_classification.json").write_text('{"classifications": [', encoding="utf-8")
+        (sample_dir / "chemical_classification/chemical_classification.json").write_text('{"classifications": [', encoding="utf-8")
         before = consolidated.read_bytes()
         status, data, _ = _send(f"{base_url}/api/results?sample=half")
         assert status == 500
-        assert "Step 3 classifications report" in data["error"] and "step3_classification.json" in data["error"]
+        assert "Step 3 classifications report" in data["error"] and "chemical_classification.json" in data["error"]
         assert consolidated.read_bytes() == before
 
-        (sample_dir / "classification/step3_classification.json").unlink()  # the step has not run: served
+        (sample_dir / "chemical_classification/chemical_classification.json").unlink()  # the step has not run: served
         status, data, _ = _send(f"{base_url}/api/results?sample=half")
         assert status == 200 and data["bgcs"][0]["structure_prediction"]["bgc_id"] == "BGC_1"
 
     def test_a_diagram_that_cannot_be_read_is_logged_at_warning_and_the_sample_is_served(self, server, caplog):
         base_url, _, _, results_dir = server
         sample_dir, _ = _sample_tree(results_dir, "svg")
-        (sample_dir / "structures" / "raichu").mkdir()
-        (sample_dir / "structures" / "raichu" / "BGC_1_raichu_product.svg").write_bytes(b"\xff\xfe\x00")
+        (sample_dir / "chemical_structure" / "raichu").mkdir()
+        (sample_dir / "chemical_structure" / "raichu" / "BGC_1_raichu_product.svg").write_bytes(b"\xff\xfe\x00")
         with caplog.at_level("WARNING"):
             status, data, _ = _send(f"{base_url}/api/results?sample=svg")
         assert status == 200 and data["bgcs"][0]["structure_prediction"]["predicted_structure_smiles"] == "CC(=O)O"
@@ -2942,8 +2942,8 @@ class TestOpeningASampleWritesNothing:
     def test_opening_a_sample_serves_the_merged_dataset_and_changes_no_file_under_it(self, server):
         base_url, _, _, results_dir = server
         sample_dir, consolidated = _sample_tree(results_dir, "S1")
-        (sample_dir / "structures" / "raichu").mkdir()
-        (sample_dir / "structures" / "raichu" / "BGC_1_raichu_product.svg").write_text("<svg>p</svg>", encoding="utf-8")
+        (sample_dir / "chemical_structure" / "raichu").mkdir()
+        (sample_dir / "chemical_structure" / "raichu" / "BGC_1_raichu_product.svg").write_text("<svg>p</svg>", encoding="utf-8")
         _age(consolidated)
         before = _snapshot(sample_dir)
         before_results_root = _snapshot(results_dir)
@@ -2965,12 +2965,12 @@ class TestOpeningASampleWritesNothing:
         `GET /api/results` send any UTF-8 file the user can read."""
         base_url, _, _, results_dir = server
         sample_dir, _ = _sample_tree(results_dir, "S1")
-        (sample_dir / "structures" / "raichu").mkdir()
-        (sample_dir / "structures" / "raichu" / "BGC_1_raichu_product.svg").write_text("<svg>p</svg>", encoding="utf-8")
+        (sample_dir / "chemical_structure" / "raichu").mkdir()
+        (sample_dir / "chemical_structure" / "raichu" / "BGC_1_raichu_product.svg").write_text("<svg>p</svg>", encoding="utf-8")
         secret = tmp_path / "secret.txt"
         secret.write_text("TOP SECRET", encoding="utf-8")
-        prediction = STEP_REPORTS["structures/step2_predictions.json"]["predictions"][0]
-        (sample_dir / "structures/step2_predictions.json").write_text(
+        prediction = STEP_REPORTS["chemical_structure/chemical_structure.json"]["predictions"][0]
+        (sample_dir / "chemical_structure/chemical_structure.json").write_text(
             json.dumps({"predictions": [{**prediction, "raichu_product_svg": str(secret), "raichu_pathway_svg": str(secret)}]}),
             encoding="utf-8",
         )
@@ -3052,7 +3052,7 @@ class TestOpeningASampleWritesNothing:
     def test_a_report_that_cannot_be_merged_is_still_a_500_and_still_writes_nothing(self, server):
         base_url, _, _, results_dir = server
         sample_dir, consolidated = _sample_tree(results_dir, "half")
-        (sample_dir / "classification/step3_classification.json").write_text('{"classifications": [', encoding="utf-8")
+        (sample_dir / "chemical_classification/chemical_classification.json").write_text('{"classifications": [', encoding="utf-8")
         _age(consolidated)
         before = _snapshot(sample_dir)
         status, data, _ = _send(f"{base_url}/api/results?sample=half")
@@ -3076,10 +3076,10 @@ class TestOpeningASampleWritesNothing:
         from funsuite_bgc_np.server.pipeline_runner import EnrichmentError
 
         sample_dir, consolidated = _sample_tree(tmp_path)
-        svg_dir = sample_dir / "structures" / "raichu"
+        svg_dir = sample_dir / "chemical_structure" / "raichu"
         svg_dir.mkdir()
         (svg_dir / "BGC_1_raichu_product.svg").write_bytes(b"\xff\xfe\x00<svg")  # exists, not UTF-8
-        (sample_dir / "classification/step3_classification.json").write_text("{", encoding="utf-8")
+        (sample_dir / "chemical_classification/chemical_classification.json").write_text("{", encoding="utf-8")
         _age(consolidated)
         before = _snapshot(sample_dir)
 
@@ -3094,7 +3094,7 @@ class TestOpeningASampleWritesNothing:
         assert bgc["bioactivity_properties"]["molecular_weight"] == 60.05
         assert _snapshot(sample_dir) == before
 
-        (sample_dir / "classification/step3_classification.json").unlink()  # the step has not run: no failure
+        (sample_dir / "chemical_classification/chemical_classification.json").unlink()  # the step has not run: no failure
         assert load_merged_dataset(consolidated).failures == []
         assert load_merged_dataset(tmp_path / "gone.json").data == {}  # no file, nothing to merge
 

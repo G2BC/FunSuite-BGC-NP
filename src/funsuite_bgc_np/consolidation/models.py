@@ -683,9 +683,9 @@ class HintSmiles(BaseModel):
 
     ``svg`` (T245) is PIKAChU's drawing of ``smiles`` (``pikachu.general.svg_from_smiles``, upstream's call, never a
     depiction of FunSuite's), drawn once per distinct SMILES of the BGC beside the report and recorded as a POSIX path
-    relative to the sample's results tree (the parent of the report's directory: ``structures/hints/<bgc>_hint_<n>.svg``,
+    relative to the sample's results tree (the parent of the report's directory: ``chemical_structure/hints/<bgc>_hint_<n>.svg``,
     T138); ``svg_method`` is ``upstream:pikachu-chem@<version>``. Both are ``None`` when the drawing failed (the reason is
-    a ``routing-evidence`` entry of ``step2_warnings``), when Step 2 wrote no report to draw beside, and in a report
+    a ``routing-evidence`` entry of ``chemical_structure_warnings``), when Step 2 wrote no report to draw beside, and in a report
     written before T245 (where the keys are absent). Drawing is not scoring: the hint stays withheld from every consumer.
     """
 
@@ -702,7 +702,7 @@ class HintSmiles(BaseModel):
     structure_completeness: StructureCompleteness | None = None
     withheld: dict[str, str] = Field(default_factory=dict)
     method: MethodLabel
-    svg: str | None = None  # structures/hints/<bgc>_hint_<n>.svg, relative to the sample's results tree (T245)
+    svg: str | None = None  # chemical_structure/hints/<bgc>_hint_<n>.svg, relative to the sample's results tree (T245)
     svg_method: MethodLabel | None = None  # upstream:pikachu-chem@<version>: who drew it
 
 
@@ -783,7 +783,7 @@ class StructureAlternative(BaseModel):
     disagreeing domain in genomic and protein order. ``choices`` has one entry per disagreeing domain (the headline's
     option for a domain this alternative leaves alone). ``smiles`` is RAIChU's output for those substrates (cyclic product
     first, else linear, as the headline); ``None`` with ``error`` when RAIChU could not assemble that combination
-    (recorded as a ``raichu-alternative`` entry of ``step2_warnings``, T115). ``structure_completeness`` is the T113 flag of
+    (recorded as a ``raichu-alternative`` entry of ``chemical_structure_warnings``, T115). ``structure_completeness`` is the T113 flag of
     this SMILES, counted on the structure PIKAChU parses; a fragment is kept and flagged. An alternative is **not the
     predicted structure**: ``withheld`` states, per consumer, that no scorer or service is run on it (BGC-MAP,
     NP-Classifier, ClassyFire, the PIKAChU mass, ADMET-AI, Deep-PK), and it draws no SVG.

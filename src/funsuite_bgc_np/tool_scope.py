@@ -144,7 +144,7 @@ def _as_reasons(raw: Any) -> list[RouteReason]:
 def deciding_reason_of(record: Mapping[str, Any], route: str | None) -> RouteReason | None:
     """The reason that decided ``route`` in a stored Step 2 record (T240, option 2 of the card), or ``None``.
 
-    Runs on the record as ``step2_predictions.json`` holds it: its ``route_reasons`` and, when it lists them, its ``cores``
+    Runs on the record as ``chemical_structure.json`` holds it: its ``route_reasons`` and, when it lists them, its ``cores``
     (their route and reasons tell a gate-6 conflict that made an assembly line ``REVIEW`` from the flag recorded beside a
     route the class decided). It is :func:`~funsuite_bgc_np.structure_routing.deciding_reason`, the notion
     ``bypass_reason`` words a bypassed record from. ``None`` for a record that lists no reason (a report written before

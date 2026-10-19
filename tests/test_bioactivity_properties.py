@@ -208,9 +208,9 @@ def _assert_only_molecular_weight_may_be_filled(result: BioactivityProperties) -
 
 
 def _write_chemical_structure(sample_dir: Path, predictions: list[dict]) -> Path:
-    structures_dir = sample_dir / "structures"
+    structures_dir = sample_dir / "chemical_structure"
     structures_dir.mkdir(parents=True, exist_ok=True)
-    path = structures_dir / "step2_predictions.json"
+    path = structures_dir / "chemical_structure.json"
     path.write_text(json.dumps({"sample_id": sample_dir.name, "predictions": predictions}), encoding="utf-8")
     return path
 
@@ -591,11 +591,11 @@ class TestBioactivityPropertiesProcessSample:
         assert admet_meta["version"] == "2.0.1" and admet_meta["method"] == ADMET_METHOD
         assert admet_meta["smiles_submitted"] == 2 and admet_meta["smiles_predicted"] == 1
         assert list(admet_meta["failures"]) == ["not-a-smiles"]
-        assert admet_meta["output_csv"] == str(sample_dir / "bioactivity" / "admet_ai" / "admet_ai_predictions.csv")
+        assert admet_meta["output_csv"] == str(sample_dir / "bioactivity_properties" / "admet_ai" / "admet_ai_predictions.csv")
         assert "--data_path" in admet_meta["command"]
         # One admet_predict run per sample, over the unique SMILES only.
         assert len(fake_admet_predict) == 1
-        assert (sample_dir / "bioactivity" / "admet_ai" / "admet_ai_input.csv").read_text(encoding="utf-8").splitlines() == [
+        assert (sample_dir / "bioactivity_properties" / "admet_ai" / "admet_ai_input.csv").read_text(encoding="utf-8").splitlines() == [
             "smiles",
             GLY_ALA_SMILES,
             "not-a-smiles",
@@ -613,7 +613,7 @@ class TestBioactivityPropertiesProcessSample:
         _assert_only_molecular_weight_may_be_filled(rec_013)
 
         # JSON output round-trips through the model.
-        out_json = sample_dir / "bioactivity" / "step4_bioactivity.json"
+        out_json = sample_dir / "bioactivity_properties" / "bioactivity_properties.json"
         assert out_json.is_file()
         reloaded = BioactivityPropertiesReport.model_validate(json.loads(out_json.read_text(encoding="utf-8")))
         assert reloaded.predictions[0].lipinski_violations == 0
@@ -623,7 +623,7 @@ class TestBioactivityPropertiesProcessSample:
 
         # TSV: the 16 value columns as before (ADMET-AI columns filled, the rest N/A), the
         # structure_completeness column of T113 and the route and source columns of T230.
-        tsv_path = sample_dir / "bioactivity" / "bioactivity_predictions.tsv"
+        tsv_path = sample_dir / "bioactivity_properties" / "bioactivity_predictions.tsv"
         assert tsv_path.is_file()
         rows = [line.split("\t") for line in tsv_path.read_text(encoding="utf-8").splitlines()]
         assert rows[0] == TSV_HEADERS
@@ -653,7 +653,7 @@ class TestBioactivityPropertiesProcessSample:
         record = report.predictions[0]
         assert record.method.startswith("upstream:pikachu-chem@")
         _assert_only_molecular_weight_may_be_filled(record)
-        assert not (sample_dir / "bioactivity" / "admet_ai").exists()
+        assert not (sample_dir / "bioactivity_properties" / "admet_ai").exists()
 
     def test_no_smiles_means_no_admet_run(self, tmp_path: Path) -> None:
         sample_dir = tmp_path / "sample_nosmiles"
@@ -676,12 +676,12 @@ class TestBioactivityPropertiesProcessSample:
             sh.which.return_value = None
             with pytest.raises(AdmetAiUnavailableError, match="admet_ai.yaml"):
                 BioactivityPropertiesPredictor().process_sample(sample_dir)
-        assert not (sample_dir / "bioactivity" / "step4_bioactivity.json").exists()
+        assert not (sample_dir / "bioactivity_properties" / "bioactivity_properties.json").exists()
 
     def test_process_sample_from_chemical_classification_classification(self, tmp_path: Path, fake_admet_predict) -> None:
         """Step 4 can ingest the Step 3 classification report directly."""
         sample_dir = tmp_path / "sample_chemical_classification"
-        classif_dir = sample_dir / "classification"
+        classif_dir = sample_dir / "chemical_classification"
         classif_dir.mkdir(parents=True)
         chemical_classification_payload = {
             "sample_id": "sample_chemical_classification",
@@ -695,7 +695,7 @@ class TestBioactivityPropertiesProcessSample:
                 }
             ],
         }
-        (classif_dir / "step3_classification.json").write_text(json.dumps(chemical_classification_payload), encoding="utf-8")
+        (classif_dir / "chemical_classification.json").write_text(json.dumps(chemical_classification_payload), encoding="utf-8")
 
         report = BioactivityPropertiesPredictor().process_sample(sample_dir)
         assert report.total_evaluated_bgcs == 1
@@ -721,7 +721,7 @@ class TestBioactivityPropertiesProcessSample:
                 {"bgc_id": "BGC_C", "mibig_chemical_class": "terpene", "metadata": {"consensus_class": "Terpene"}},
             ]
         }
-        records = bioactivity_properties._records_from_report(report, Path("step3_classification.json"))
+        records = bioactivity_properties._records_from_report(report, Path("chemical_classification.json"))
         assert [r["consensus_class"] for r in records] == ["NRP", "Unknown", "Terpene"]
 
     def test_process_sample_from_bgc_mining_consolidated(self, tmp_path: Path, fake_admet_predict) -> None:
@@ -835,9 +835,9 @@ class TestBioactivityPropertiesCliIntegration:
             rc = main(["bioactivity-properties", str(sample_dir), "--log-dir", str(tmp_path / "logs")])
         assert rc == 0
         assert [c.args[0] for c in ready.call_args_list] == ["bioactivity_properties", "admet_ai"]
-        assert (sample_dir / "bioactivity" / "step4_bioactivity.json").is_file()
-        assert (sample_dir / "bioactivity" / "admet_ai" / "admet_ai_predictions.csv").is_file()
-        tsv_path = sample_dir / "bioactivity" / "bioactivity_predictions.tsv"
+        assert (sample_dir / "bioactivity_properties" / "bioactivity_properties.json").is_file()
+        assert (sample_dir / "bioactivity_properties" / "admet_ai" / "admet_ai_predictions.csv").is_file()
+        tsv_path = sample_dir / "bioactivity_properties" / "bioactivity_predictions.tsv"
         rows = [line.split("\t") for line in tsv_path.read_text(encoding="utf-8").splitlines()]
         row = dict(zip(rows[0], rows[1], strict=True))
         assert row["predicted_structure_smiles"] == PHE_SMILES
@@ -855,7 +855,7 @@ class TestBioactivityPropertiesCliIntegration:
         assert rc == 0
         sp.run.assert_not_called()
         assert [c.args[0] for c in ready.call_args_list] == ["bioactivity_properties"]
-        rows = [line.split("\t") for line in (sample_dir / "bioactivity" / "bioactivity_predictions.tsv").read_text(encoding="utf-8").splitlines()]
+        rows = [line.split("\t") for line in (sample_dir / "bioactivity_properties" / "bioactivity_predictions.tsv").read_text(encoding="utf-8").splitlines()]
         row = dict(zip(rows[0], rows[1], strict=True))
         assert row["molecular_weight"] == "165.19" and row["qed"] == "N/A" and row["logp"] == "N/A"
 
@@ -867,7 +867,7 @@ class TestBioactivityPropertiesCliIntegration:
             rc = main(["bioactivity-properties", str(sample_dir), "--log-dir", str(tmp_path / "logs")])
         assert rc == 1
         assert "admet_ai.yaml" in capsys.readouterr().err
-        assert not (sample_dir / "bioactivity" / "step4_bioactivity.json").exists()
+        assert not (sample_dir / "bioactivity_properties" / "bioactivity_properties.json").exists()
 
     def test_cli_admet_ai_standalone(self, tmp_path: Path, fake_admet_predict, capsys) -> None:
         out = tmp_path / "admet.json"
@@ -923,9 +923,9 @@ def _flag(smiles: str = FRAGMENT_SMILES, toolkit: str = "pikachu") -> dict:
 
 
 def _write_chemical_classification(sample_dir: Path, records: list[dict]) -> Path:
-    directory = sample_dir / "classification"
+    directory = sample_dir / "chemical_classification"
     directory.mkdir(parents=True, exist_ok=True)
-    path = directory / "step3_classification.json"
+    path = directory / "chemical_classification.json"
     path.write_text(json.dumps({"sample_id": sample_dir.name, "classifications": records}), encoding="utf-8")
     return path
 
@@ -973,7 +973,7 @@ class TestPartialStructuresInBioactivityProperties:
 
         # ADMET-AI and Deep-PK are asked about the whole structure only
         assert len(fake_admet_predict) == 1
-        assert (sample_dir / "bioactivity" / "admet_ai" / "admet_ai_input.csv").read_text(encoding="utf-8").splitlines() == [
+        assert (sample_dir / "bioactivity_properties" / "admet_ai" / "admet_ai_input.csv").read_text(encoding="utf-8").splitlines() == [
             "smiles",
             GLY_ALA_SMILES,
         ]
@@ -1006,11 +1006,11 @@ class TestPartialStructuresInBioactivityProperties:
         assert meta["admet_ai"]["smiles_submitted"] == 1 and meta["admet_ai"]["failures"] == {}
         assert meta["deeppk"]["smiles_submitted"] == 1 and meta["deeppk"]["failures"] == []
 
-        written = json.loads((sample_dir / "bioactivity" / "step4_bioactivity.json").read_text(encoding="utf-8"))
+        written = json.loads((sample_dir / "bioactivity_properties" / "bioactivity_properties.json").read_text(encoding="utf-8"))
         flagged = next(p for p in written["predictions"] if p["bgc_id"] == "BGC_FLAGGED")
         assert flagged["structure_completeness"]["status"] == "partial"
         assert flagged["metadata"]["withheld"]["molecular_weight"].startswith("incomplete structure")
-        rows = [line.split("\t") for line in (sample_dir / "bioactivity" / "bioactivity_predictions.tsv").read_text(encoding="utf-8").splitlines()]
+        rows = [line.split("\t") for line in (sample_dir / "bioactivity_properties" / "bioactivity_predictions.tsv").read_text(encoding="utf-8").splitlines()]
         table = {row[0]: dict(zip(rows[0], row, strict=True)) for row in rows[1:]}
         assert table["BGC_FLAGGED"]["predicted_structure_smiles"] == FRAGMENT_SMILES  # visible
         assert table["BGC_FLAGGED"]["structure_completeness"] == "partial"
@@ -1064,7 +1064,7 @@ class TestPartialStructuresInBioactivityProperties:
         fragment = report.predictions[1]
         assert fragment.molecular_weight is None and fragment.qed is None
         assert fragment.structure_completeness is not None and fragment.structure_completeness.status == "partial"
-        assert (sample_dir / "bioactivity" / "admet_ai" / "admet_ai_input.csv").read_text(encoding="utf-8").splitlines() == [
+        assert (sample_dir / "bioactivity_properties" / "admet_ai" / "admet_ai_input.csv").read_text(encoding="utf-8").splitlines() == [
             "smiles",
             GLY_ALA_SMILES,
         ]
@@ -1150,14 +1150,14 @@ class TestBioactivityPropertiesInputReports:
         err = capsys.readouterr().err
         for fragment in (
             str(sample.resolve()),
-            "classification/step3_classification.json",
-            "structures/step2_predictions.json",
+            "chemical_classification/chemical_classification.json",
+            "chemical_structure/chemical_structure.json",
             "consolidated/fungi_bgc_consolidated.json",
             f"funsuite chemical-classification {sample.resolve()}",
         ):
             assert fragment in err
         assert "Traceback" not in err
-        assert not (tmp_path / "logs").exists() and not (sample / "bioactivity").exists()
+        assert not (tmp_path / "logs").exists() and not (sample / "bioactivity_properties").exists()
 
     @pytest.mark.parametrize(
         ("content", "message"),
@@ -1171,7 +1171,7 @@ class TestBioactivityPropertiesInputReports:
     def test_an_unreadable_or_foreign_report_is_a_usage_error_for_a_directory_and_a_file(
         self, tmp_path: Path, capsys, content, message: str
     ) -> None:
-        report = _write_report(tmp_path / "sample" / "classification" / "step3_classification.json", content)
+        report = _write_report(tmp_path / "sample" / "chemical_classification" / "chemical_classification.json", content)
         for target in (tmp_path / "sample", report):
             with pytest.raises(SystemExit) as exit_info:
                 _bioactivity_offline(target, tmp_path)
@@ -1179,7 +1179,7 @@ class TestBioactivityPropertiesInputReports:
             err = capsys.readouterr().err
             assert str(report.resolve()) in err and message in err
             assert "Traceback" not in err
-        assert not (tmp_path / "sample" / "bioactivity").exists() and not (tmp_path / "logs").exists()
+        assert not (tmp_path / "sample" / "bioactivity_properties").exists() and not (tmp_path / "logs").exists()
 
     def test_a_bgc_mining_report_is_read_with_one_warning_naming_what_is_missing(self, tmp_path: Path, capsys) -> None:
         sample = tmp_path / "only_bgc_mining"
@@ -1190,13 +1190,13 @@ class TestBioactivityPropertiesInputReports:
         assert _bioactivity_offline(sample, tmp_path) == 0
         (warning,) = _bioactivity_properties_warnings(tmp_path)
         assert "a Step 1 report" in warning and str(bgc_mining.resolve()) in warning
-        assert str((sample / "classification" / "step3_classification.json").resolve()) in warning
+        assert str((sample / "chemical_classification" / "chemical_classification.json").resolve()) in warning
         assert f"funsuite chemical-structure {sample.resolve()}`, then `funsuite chemical-classification {sample.resolve()}" in warning
         assert "0 of 2 BGC(s) carry a predicted structure" in warning and "molecular weight" in warning
         out = capsys.readouterr().out
         assert "Step 4 Complete: 2 BGC(s) processed" in out
         assert "0 of 2 BGC(s) have a predicted structure: PIKAChU had nothing to profile" in out
-        report = json.loads((sample / "bioactivity" / "step4_bioactivity.json").read_text(encoding="utf-8"))
+        report = json.loads((sample / "bioactivity_properties" / "bioactivity_properties.json").read_text(encoding="utf-8"))
         assert report["metadata"]["source_file"] == str(bgc_mining.resolve())
 
     def test_a_chemical_structure_report_without_a_chemical_classification_report_is_warned_about_and_loses_nothing(
@@ -1208,7 +1208,7 @@ class TestBioactivityPropertiesInputReports:
         (warning,) = _bioactivity_properties_warnings(tmp_path)
         assert "a Step 2 report" in warning and str(chemical_structure.resolve()) in warning
         assert f"run `funsuite chemical-classification {sample.resolve()}`" in warning and "values do not change" in warning
-        report = json.loads((sample / "bioactivity" / "step4_bioactivity.json").read_text(encoding="utf-8"))
+        report = json.loads((sample / "bioactivity_properties" / "bioactivity_properties.json").read_text(encoding="utf-8"))
         assert report["predictions"][0]["molecular_weight"] == 165.19
 
     def test_the_snakemake_call_with_the_chemical_structure_report_and_a_chemical_classification_report_beside_it_is_silent(
@@ -1217,7 +1217,7 @@ class TestBioactivityPropertiesInputReports:
         sample = tmp_path / "rule"
         chemical_structure = _write_chemical_structure(sample, [{"bgc_id": "BGC_TEST", "consensus_class": "NRPS", "predicted_structure_smiles": PHE_SMILES}])
         _write_chemical_classification(sample, [{"bgc_id": "BGC_TEST", "predicted_structure_smiles": PHE_SMILES}])
-        # `funsuite bioactivity-properties results/<sample>/structures/step2_predictions.json --output ...`
+        # `funsuite bioactivity-properties results/<sample>/chemical_structure/chemical_structure.json --output ...`
         (tmp_path / "out").mkdir()
         assert _bioactivity_offline(chemical_structure, tmp_path, "--output", str(tmp_path / "out" / "b.json")) == 0
         assert _bioactivity_offline(sample, tmp_path, logs="logs_dir") == 0
@@ -1231,7 +1231,7 @@ class TestBioactivityPropertiesInputReports:
         out = capsys.readouterr().out
         assert f"0 BGCs in {chemical_classification.resolve()}: nothing to profile" in out and "exit status 0" in out
         assert "Step 4 Complete" not in out
-        report = json.loads((sample / "bioactivity" / "step4_bioactivity.json").read_text(encoding="utf-8"))
+        report = json.loads((sample / "bioactivity_properties" / "bioactivity_properties.json").read_text(encoding="utf-8"))
         assert report["total_evaluated_bgcs"] == 0 and report["predictions"] == []
         assert _bioactivity_properties_warnings(tmp_path) == []
 
@@ -1249,9 +1249,9 @@ class TestBioactivityPropertiesInputReports:
         sample = tmp_path / "order"
         bgc_mining = _write_report(sample / "consolidated" / "fungi_bgc_consolidated.json", {"bgcs": []})
         assert read_bioactivity_properties_input(sample).source_json == bgc_mining.resolve()
-        with_structures = _write_report(sample / "structures" / "fungi_bgc_consolidated_with_structures.json", {"bgcs": []})
+        with_structures = _write_report(sample / "chemical_structure" / "fungi_bgc_consolidated_with_structures.json", {"bgcs": []})
         assert read_bioactivity_properties_input(sample).source_json == with_structures.resolve()
-        chemical_structure = _write_report(sample / "structures" / "step2_predictions.json", {"predictions": []})
+        chemical_structure = _write_report(sample / "chemical_structure" / "chemical_structure.json", {"predictions": []})
         assert read_bioactivity_properties_input(sample).source_json == chemical_structure.resolve()
         chemical_classification = _write_chemical_classification(sample, [])
         chosen = read_bioactivity_properties_input(sample)
@@ -1317,7 +1317,7 @@ def _six_routes() -> list[dict]:
 
 
 def _tsv_table(sample_dir: Path) -> tuple[list[str], dict[str, dict[str, str]]]:
-    rows = [line.split("\t") for line in (sample_dir / "bioactivity" / "bioactivity_predictions.tsv").read_text(encoding="utf-8").splitlines()]
+    rows = [line.split("\t") for line in (sample_dir / "bioactivity_properties" / "bioactivity_predictions.tsv").read_text(encoding="utf-8").splitlines()]
     return rows[0], {row[0]: dict(zip(rows[0], row, strict=True)) for row in rows[1:]}
 
 
@@ -1403,7 +1403,7 @@ class TestStructureRouteInBioactivityProperties:
         assert report.metadata["route_withheld"] == {"molecular_weight": 0, "admet_ai": 0, "deeppk": 0}
         _, table = _tsv_table(sample_dir)
         assert {(r["structure_route"], r["structure_source"]) for r in table.values()} == {("N/A", "N/A")}
-        saved = json.loads((sample_dir / "bioactivity" / "step4_bioactivity.json").read_text(encoding="utf-8"))
+        saved = json.loads((sample_dir / "bioactivity_properties" / "bioactivity_properties.json").read_text(encoding="utf-8"))
         assert saved["predictions"][1]["structure_route"] is None
 
     def test_the_route_adds_and_removes_nothing_that_is_scored(self, tmp_path: Path, fake_admet_predict) -> None:
@@ -1423,7 +1423,7 @@ class TestStructureRouteInBioactivityProperties:
         assert report.metadata["molecular_weights_withheld"] == 1 and report.metadata["structures_partial"] == 1
         assert report.metadata["route_withheld"] == {"molecular_weight": 0, "admet_ai": 0, "deeppk": 0}
         assert len(fake_admet_predict) == 1
-        assert (sample_dir / "bioactivity" / "admet_ai" / "admet_ai_input.csv").read_text(encoding="utf-8").splitlines() == [
+        assert (sample_dir / "bioactivity_properties" / "admet_ai" / "admet_ai_input.csv").read_text(encoding="utf-8").splitlines() == [
             "smiles",
             GLY_ALA_SMILES,
         ]
@@ -1442,7 +1442,7 @@ class TestStructureRouteInBioactivityProperties:
         deeppk = _RecordingDeepPK(tmp_path)
         BioactivityPropertiesPredictor(deeppk=True, deeppk_client=deeppk).process_sample(sample_dir)
         assert deeppk.asked == [[GLY_ALA_SMILES]]
-        assert (sample_dir / "bioactivity" / "admet_ai" / "admet_ai_input.csv").read_text(encoding="utf-8").splitlines() == [
+        assert (sample_dir / "bioactivity_properties" / "admet_ai" / "admet_ai_input.csv").read_text(encoding="utf-8").splitlines() == [
             "smiles",
             GLY_ALA_SMILES,
         ]

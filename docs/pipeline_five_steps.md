@@ -241,6 +241,14 @@ Every one of these changes in the data-contract places together: `consolidation/
 → `docs/data_dictionary.md` → `web/src/tests/dataIngestion.test.mjs` (T252 for the Python side and the dictionary
 fields; T253 for `bgc.ts` and the web tests when they move in the same train).
 
+**Done by T252.** Every row above, with `src/funsuite_bgc_np/step_reports.py` the one place of the directories and report
+names (the web runner's `CHEMICAL_STRUCTURE_JSON` ... are its names; the Snakemake rules spell the same paths and
+`tests/test_report_names.py` keeps them equal), `bgc.ts`'s field names and `JobParameters` keys (the type name
+`Step2Warning` and the web's readers stay T253's, but for `utils/step2Problems.ts`, which reads the renamed field), and
+the pre-T227 fixture dropped (three tests that only loaded it deleted, two kept without it). **Not in the table, so not renamed (T252 stopped on
+it, card T301):** the default `source` value `Step1_Domain` that `chemical_structure.py` writes into an A/AT domain's
+`metadata.source` when the BGC Mining domain record names none.
+
 ### 3.7 Web job record and stage catalogue (T253)
 
 The job record lives in memory only (`server/job_manager.py` has no file store), and the web is its only reader
@@ -306,8 +314,26 @@ It must also hold two stages running at once (§5).
   `bioactivity/step4_bioactivity.json`), it stops with one message: "This results tree predates the five-step layout
   (`<old file>` found, `<new file>` missing); re-run the pipeline on this sample." Nothing is converted or renamed on
   disk (T252).
+  **Implemented by T252** (`step_reports.pre_five_step_problem` / `require_five_step_layout`, the one place the old
+  report names are spelled; the old file is only looked for, never opened): the message is
+  `<sample dir>: this results tree predates the five-step layout (<old file> found, <new file> missing); re-run the
+  pipeline on this sample.` A reader asks only about the reports it reads, so a tree re-run step by step is read as soon
+  as the steps it needs have their new reports: `funsuite chemical-classification` the structure report (exit status
+  2), `funsuite bioactivity-properties` the classification and structure reports (exit status 2; for an explicit file
+  argument the tree around the file is checked as well), and the server every report: `GET /api/results` answers
+  409, the ZIP download 409, and `GET /api/samples` lists the sample as unreadable with the sentence alone ("This
+  results tree predates the five-step layout; re-run the pipeline on this sample.": the row names the sample, and the
+  web's row of sample buttons could not hold the paths at 390 px). A tree that holds
+  both names (re-run in place) is read from the new ones. `base.NON_MINING_RESULT_DIRS` keeps the three old directory
+  names so that a re-run of BGC Mining on such a tree never reads them as a mining tool's output.
+- **Snakemake on an old tree.** Every rule input and output and `rule all` name the new paths only, so Snakemake sees
+  the new reports missing and re-runs Chemical Structure, Chemical Classification and Bioactivity & Properties (BGC
+  Mining's `consolidated/fungi_bgc_consolidated.json` keeps its name and is not re-run for the rename); the old files
+  stay on disk, unread. Measured with `snakemake -n` on a copy of a pre-renumbering tree (T252's Outcome).
 - **Reports.** A report that has `step2_warnings`, `step2_start` or `step2-…` values is an old report. It is not read
-  field by field: the layout check above catches it first.
+  field by field: the layout check above catches it first. The models keep their defaults for fields a report lacks
+  (they serve partial records and synthetic tests); T252 removed the fixture and the tests that only checked that a
+  pre-T227/T228/T229/T234 report loads (§3.6's last row).
 - **Web jobs.** Jobs live in memory, so a server restart clears them. A page that holds an old job id (sessionStorage)
   gets the server's "unknown job" answer, as today. An old tree opened in `funsuite view` gets the layout message.
 - **Tests.** Tests that only checked that a pre-T228 or pre-T227 report still loads stop being required (decision 30).

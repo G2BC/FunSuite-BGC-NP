@@ -51,7 +51,7 @@ Decisions in force (the user's answers of 2026-10-08): D4 analog = record the hi
 | CC-25 | `NO_CORE` | card | no | SKIP | locus with no core enzyme (f-BGM Other, anchor-only loci) | 0 | 0 | 1 | 17 |
 | CC-26 | `OTHER` | card | no | REVIEW | safety net: a label not in the locked vocabulary (a test requires 0 of them for antiSMASH 8.0.4 / FunBGCeX 1.0.1 / f-BGM) | 0 | 0 | 0 | 0 |
 
-Rows mapped: 103 antiSMASH rules, 32 FunBGCeX labels, 8 f-BGM labels (7 families + `Other`) = 143. A unit test requires that no label of the locked vocabularies falls on `OTHER` (CC-26) and that every label of a committed snapshot of antiSMASH 8.0.4 / FunBGCeX 1.0.1 / f-BGM is classified; a label outside the vocabulary at run time gives REVIEW plus a `step2_warnings` entry, never a fetch or a failed run (item 7), instead of the card's 'fail the build on any rule missing', which would fail on day one (R1 section 4).
+Rows mapped: 103 antiSMASH rules, 32 FunBGCeX labels, 8 f-BGM labels (7 families + `Other`) = 143. A unit test requires that no label of the locked vocabularies falls on `OTHER` (CC-26) and that every label of a committed snapshot of antiSMASH 8.0.4 / FunBGCeX 1.0.1 / f-BGM is classified; a label outside the vocabulary at run time gives REVIEW plus a `chemical_structure_warnings` entry, never a fetch or a failed run (item 7), instead of the card's 'fail the build on any rule missing', which would fail on day one (R1 section 4).
 
 ## (a) antiSMASH 8.0.4: all 103 rules
 

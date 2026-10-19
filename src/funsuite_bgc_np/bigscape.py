@@ -869,8 +869,9 @@ def select_bigscape_inputs(
     Every ``.gbk`` below ``input_dir`` (BiG-SCAPE's recursive mode) except:
 
     * files below a directory named in ``base.NON_MINING_RESULT_DIRS`` (``consolidated/``,
-      ``bigscape/``, ``predicted_bgcs/``, ``mibig_blast/``, ``corefinder/``, ``logs/``,
-      ``structures/``, ``classification/``, ``bioactivity/``; matched by lower-cased name at any
+      ``bigscape/``, ``predicted_bgcs/``, ``mibig_blast/``, ``corefinder/``, ``logs/``, ``bgc_annotate/``,
+      ``chemical_structure/``, ``chemical_classification/``, ``bioactivity_properties/``, and the last three's names before
+      the five-step renumbering; matched by lower-cased name at any
       depth below ``input_dir``) or below a path in ``exclude`` (the output directory): they are
       the results of other steps and of consolidation, so the selection is the same before and
       after the sample was consolidated, and never includes this run's own staged copies;

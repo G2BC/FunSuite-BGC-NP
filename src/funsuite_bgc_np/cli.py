@@ -142,7 +142,14 @@ from .chemical_structure import (
 )
 from .chemical_classification import ChemicalClassifier
 from .bioactivity_properties import BioactivityPropertiesPredictor, read_bioactivity_properties_input
-from .step_reports import ReportInputError
+from .step_reports import (
+    BGC_MINING_DIR,
+    BGC_MINING_REPORT,
+    CHEMICAL_STRUCTURE_DIR,
+    CHEMICAL_STRUCTURE_REPORT,
+    ReportInputError,
+    sample_dir_of_report,
+)
 from .structure_routing import ROUTES_TSV_NAME, no_structure_words, route_count_words
 
 SAMPLE_METADATA_FLAGS = ("organism", "strain", "taxonomy", "tax_id")
@@ -281,12 +288,12 @@ def _no_directory(args: argparse.Namespace) -> Path | None:
 
 
 def _report_sample_dir(raw: str) -> Path:
-    """The sample directory of a Step 2-4 input: the directory itself, or the one a report in
-    ``consolidated/``, ``structures/`` or ``classification/`` belongs to (as the steps resolve it)."""
+    """The sample directory of a Step 2-4 input: the directory itself, or the one a report in a step
+    directory (``consolidated/``, ``chemical_structure/`` ...) belongs to (as the steps resolve it)."""
     path = Path(raw).expanduser().resolve()
     if not (path.is_file() or path.suffix.lower() == ".json"):
         return path
-    return path.parent.parent if path.parent.name in ("structures", "classification", "consolidated") else path.parent
+    return sample_dir_of_report(path)
 
 
 def _existing(path: Path) -> Path | None:
@@ -1509,7 +1516,7 @@ def build_parser() -> argparse.ArgumentParser:
     # Chemical Structure
     structure_parser = subparsers.add_parser(
         "chemical-structure",
-        help=f"{step_title(CHEMICAL_STRUCTURE)}: route each core enzyme of the consolidated BGCs (structure routing: Assembled, Partial, Homology analog, Class only, Needs review, Skipped) and run the engines the route allows. Writes step2_predictions.json, stachelhaus_nn_predictions.tsv and structure_routes.tsv.",
+        help=f"{step_title(CHEMICAL_STRUCTURE)}: route each core enzyme of the consolidated BGCs (structure routing: Assembled, Partial, Homology analog, Class only, Needs review, Skipped) and run the engines the route allows. Writes chemical_structure.json, stachelhaus_nn_predictions.tsv and structure_routes.tsv.",
     )
     structure_parser.add_argument(
         "sample_dir_or_json",
@@ -1529,13 +1536,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--output",
         dest="output_path",
         default=None,
-        help="Output path for step2_predictions.json (defaults to <sample_dir>/structures/step2_predictions.json). structure_routes.tsv (one row per BGC and one per core enzyme, with the structure route) is written beside it.",
+        help="Output path for chemical_structure.json (defaults to <sample_dir>/chemical_structure/chemical_structure.json). structure_routes.tsv (one row per BGC and one per core enzyme, with the structure route) is written beside it.",
     )
     structure_parser.add_argument(
         "--output-tsv",
         dest="output_tsv",
         default=None,
-        help="Custom output path for stachelhaus_nn_predictions.tsv (defaults to <structures_dir>/stachelhaus_nn_predictions.tsv).",
+        help="Custom output path for stachelhaus_nn_predictions.tsv (defaults to <sample_dir>/chemical_structure/stachelhaus_nn_predictions.tsv).",
     )
     structure_parser.add_argument(
         "--maspr-output",
@@ -1559,7 +1566,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--svg-dir",
         dest="svg_dir",
         default=None,
-        help="Custom output directory for RAIChU pathway and product SVG diagrams (defaults to <structures_dir>/raichu).",
+        help="Custom output directory for RAIChU pathway and product SVG diagrams (defaults to <sample_dir>/chemical_structure/raichu).",
     )
     structure_parser.add_argument(
         "--skip-raichu",
@@ -1654,7 +1661,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--output",
         dest="output_path",
         default=None,
-        help="Output JSON path (defaults to <sample_dir>/structures/maspr_predictions.json).",
+        help="Output JSON path (defaults to <sample_dir>/chemical_structure/maspr_predictions.json).",
     )
     maspr_parser.add_argument(
         "--antismash-dir",
@@ -1717,7 +1724,7 @@ def build_parser() -> argparse.ArgumentParser:
         "-o",
         "--output",
         default=None,
-        help="Output JSON path (default: <sample_dir>/structures/paras_predictions.json for a sample, else stdout).",
+        help="Output JSON path (default: <sample_dir>/chemical_structure/paras_predictions.json for a sample, else stdout).",
     )
     paras_parser.add_argument(
         "--model",
@@ -1801,27 +1808,27 @@ def build_parser() -> argparse.ArgumentParser:
         "sample_dir_or_json",
         nargs="?",
         default=None,
-        help="Path to sample results directory (e.g. results/GCA_014839625.1), step2_predictions.json, or consolidated JSON.",
+        help="Path to sample results directory (e.g. results/GCA_014839625.1), chemical_structure.json, or consolidated JSON.",
     )
     classify_parser.add_argument(
         "-i",
         "--input",
         dest="input_path",
         default=None,
-        help="Explicit path to step2_predictions.json, fungi_bgc_consolidated.json, or sample directory.",
+        help="Explicit path to chemical_structure.json, fungi_bgc_consolidated.json, or sample directory.",
     )
     classify_parser.add_argument(
         "-o",
         "--output",
         dest="output_path",
         default=None,
-        help="Output path for step3_classification.json (defaults to <sample_dir>/classification/step3_classification.json).",
+        help="Output path for chemical_classification.json (defaults to <sample_dir>/chemical_classification/chemical_classification.json).",
     )
     classify_parser.add_argument(
         "--output-tsv",
         dest="output_tsv",
         default=None,
-        help="Custom output path for chemical_classification.tsv (defaults to <sample_dir>/classification/chemical_classification.tsv).",
+        help="Custom output path for chemical_classification.tsv (defaults to <sample_dir>/chemical_classification/chemical_classification.tsv).",
     )
     classify_parser.add_argument(
         "--skip-bgc-mac",
@@ -1894,7 +1901,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--output",
         dest="output_path",
         default=None,
-        help="Output path for step4_bioactivity.json or predictions.tsv.",
+        help="Output path for bioactivity_properties.json or predictions.tsv.",
     )
     bioactivity_parser.add_argument(
         "--output-tsv",
@@ -1940,8 +1947,9 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "Directory containing BGC GenBank (.gbk) files, or a sample results directory. Every "
             ".gbk below it is read except those in the results directories of other steps "
-            "(consolidated/, bigscape/, predicted_bgcs/, mibig_blast/, corefinder/, logs/, "
-            "structures/, classification/, bioactivity/), antiSMASH's combined GenBank of the "
+            "(consolidated/, bigscape/, predicted_bgcs/, mibig_blast/, corefinder/, logs/, bgc_annotate/, "
+            "chemical_structure/, chemical_classification/, bioactivity_properties/, and the last three's names before "
+            "the five-step renumbering: structures/, classification/, bioactivity/), antiSMASH's combined GenBank of the "
             "annotated input (its name is the input file's; BiG-SCAPE refuses it when it holds "
             "several regions and reads its first record only), and any file whose bytes equal "
             "those of one already selected (FunBGCeX writes each BGC twice); the files read are "
@@ -2543,16 +2551,16 @@ def _only_argument(
 def _resolve_consolidated_input(
     parser: argparse.ArgumentParser, raw_input: str
 ) -> tuple[Path, Path]:
-    """``(fungi_bgc_consolidated.json, <sample>/structures)`` for a sample directory or a JSON path."""
+    """``(fungi_bgc_consolidated.json, <sample>/chemical_structure)`` for a sample directory or a JSON path."""
     in_p = Path(raw_input).expanduser().resolve()
     if in_p.is_dir():
-        for candidate in (in_p / "consolidated" / "fungi_bgc_consolidated.json", in_p / "fungi_bgc_consolidated.json"):
+        for candidate in (in_p / BGC_MINING_REPORT, in_p / BGC_MINING_REPORT.name):
             if candidate.is_file():
-                return candidate, in_p / "structures"
+                return candidate, in_p / CHEMICAL_STRUCTURE_DIR
         parser.error(f"Could not locate fungi_bgc_consolidated.json in {in_p}")
     if in_p.is_file():
-        sample_dir = in_p.parent.parent if in_p.parent.name == "consolidated" else in_p.parent
-        return in_p, sample_dir / "structures"
+        sample_dir = in_p.parent.parent if in_p.parent.name == BGC_MINING_DIR.name else in_p.parent
+        return in_p, sample_dir / CHEMICAL_STRUCTURE_DIR
     parser.error(f"Input path does not exist: {in_p}")
     raise AssertionError("unreachable")  # parser.error exits
 
@@ -3117,8 +3125,8 @@ def main(argv: list[str] | None = None) -> int:
                 "or explicit path to fungi_bgc_consolidated.json"
             )
 
-        consolidated_json, structures_dir = _resolve_consolidated_input(parser, raw_input)
-        default_out = structures_dir / "step2_predictions.json"
+        consolidated_json, chemical_structure_dir = _resolve_consolidated_input(parser, raw_input)
+        default_out = chemical_structure_dir / CHEMICAL_STRUCTURE_REPORT.name
 
         out_p = (
             Path(args.output_path).expanduser().resolve()
@@ -3208,7 +3216,7 @@ def main(argv: list[str] | None = None) -> int:
             skip_ripp=getattr(args, "skip_ripp", False),
         )
 
-        # The routes in plain words (decision D3; the codes are in step2_predictions.json and structure_routes.tsv), then how
+        # The routes in plain words (decision D3; the codes are in chemical_structure.json and structure_routes.tsv), then how
         # many records carry a structure and why the others carry none.
         reporter.progress(f"Step 2 Complete: {report.total_bgcs} BGC(s) evaluated.", log_file=log)
         reporter.progress(
@@ -3236,7 +3244,7 @@ def main(argv: list[str] | None = None) -> int:
                 f"{paras_meta['tool']} ({paras_meta['model']}, {paras_meta['score_kind']}): {paras_meta['proteins_asked']} "
                 f"protein(s) asked in {paras_meta['driver_runs']} driver run(s), {paras_meta['domains_found']} A domain(s) "
                 f"found; joined to {paras_meta['domains_joined']} of Step 2's A domains, {paras_meta['domains_not_joined']} "
-                f"could not be joined (metadata.step2_warnings, stage paras); {paras_meta['calls_recorded']} A-domain "
+                f"could not be joined (metadata.chemical_structure_warnings, stage paras); {paras_meta['calls_recorded']} A-domain "
                 "record(s) carry its call.",
                 log_file=log,
             )
@@ -3261,7 +3269,7 @@ def main(argv: list[str] | None = None) -> int:
             reporter.progress(
                 f"antiSMASH's core structure hints drawn by PIKAChU: {hints_drawn} of {hints_drawn + hints_failed} hint "
                 f"entries, in {HINT_SVG_DIR_NAME}/ beside {out_p.name} (recorded as the svg of each hint; a hint is never scored)"
-                + (f"; {hints_failed} could not be drawn (metadata.step2_warnings, stage routing-evidence)" if hints_failed else "")
+                + (f"; {hints_failed} could not be drawn (metadata.chemical_structure_warnings, stage routing-evidence)" if hints_failed else "")
                 + ".",
                 log_file=log,
             )
@@ -3812,7 +3820,7 @@ def main(argv: list[str] | None = None) -> int:
             out_p: Path | None = Path(args.output).expanduser().resolve()
         elif proteins.kind == "sample":
             out_p = _report_sample_dir(args.input_path)
-            out_p = (out_p.parent if out_p.name == "antismash" else out_p) / "structures" / "paras_predictions.json"
+            out_p = (out_p.parent if out_p.name == "antismash" else out_p) / CHEMICAL_STRUCTURE_DIR / "paras_predictions.json"
         else:
             out_p = None
         reporter = _reporter(args)
@@ -4285,11 +4293,11 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == "maspr":
         if getattr(args, "maspr_startup_timeout_removed", None) is not None:
             parser.error(RETIRED_STARTUP_TIMEOUT_MESSAGE)
-        consolidated_json, structures_dir = _resolve_consolidated_input(parser, args.sample_dir_or_json)
+        consolidated_json, chemical_structure_dir = _resolve_consolidated_input(parser, args.sample_dir_or_json)
         out_p = (
             Path(args.output_path).expanduser().resolve()
             if args.output_path
-            else structures_dir / "maspr_predictions.json"
+            else chemical_structure_dir / "maspr_predictions.json"
         )
         _apply_maspr_env(getattr(args, "maspr_env", None))
         reporter = _reporter(args)

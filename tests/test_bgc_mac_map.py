@@ -1266,7 +1266,7 @@ def test_chemical_classification_scores_the_whole_sample_in_one_driver_run_and_r
     from funsuite_bgc_np.chemical_classification import ChemicalClassifier
 
     sample_dir = tmp_path / "sample"
-    (sample_dir / "structures").mkdir(parents=True)
+    (sample_dir / "chemical_structure").mkdir(parents=True)
     (sample_dir / "antismash").mkdir()
     for n in (1, 3, 4):
         (sample_dir / "antismash" / f"scaffold.BGC_00{n}.region001.gbk").write_text("LOCUS x\n")
@@ -1276,7 +1276,7 @@ def test_chemical_classification_scores_the_whole_sample_in_one_driver_run_and_r
             for n in (1, 2, 3, 4)
         ]
     }
-    (sample_dir / "structures" / "step2_predictions.json").write_text(json.dumps(payload))
+    (sample_dir / "chemical_structure" / "chemical_structure.json").write_text(json.dumps(payload))
     classifier = ChemicalClassifier()
 
     not_ready = {"ready": False, "errors": ["MAC_default.ckpt missing"], "packages": {}, "assets": {}}
@@ -1369,7 +1369,7 @@ def test_chemical_classification_records_the_bgcs_whose_esm_batches_were_sorted_
     from funsuite_bgc_np.chemical_classification import ChemicalClassifier
 
     sample_dir = tmp_path / "sample"
-    (sample_dir / "structures").mkdir(parents=True)
+    (sample_dir / "chemical_structure").mkdir(parents=True)
     (sample_dir / "antismash").mkdir()
     for n in (1, 2):
         (sample_dir / "antismash" / f"scaffold.BGC_00{n}.region001.gbk").write_text("LOCUS x\n")
@@ -1379,7 +1379,7 @@ def test_chemical_classification_records_the_bgcs_whose_esm_batches_were_sorted_
             for n in (1, 2)
         ]
     }
-    (sample_dir / "structures" / "step2_predictions.json").write_text(json.dumps(payload))
+    (sample_dir / "chemical_structure" / "chemical_structure.json").write_text(json.dumps(payload))
     base = {"top_class": "Terpene", "confidence": 0.89, "probabilities": {"Terpene": 0.89},
             "method": METHOD_BGC_MAC, "warnings": []}
     batch = MagicMock(return_value={

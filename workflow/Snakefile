@@ -69,14 +69,17 @@ if GENOMES:
     # Step 2: Chemical Structure Prediction
     if "chemical_structure" in CHEMICAL_STRUCTURE_TOOLS:
         TARGETS.extend(
-            expand("results/{sample}/structures/step2_predictions.json", sample=GENOMES)
+            expand(
+                "results/{sample}/chemical_structure/chemical_structure.json",
+                sample=GENOMES,
+            )
         )
 
     # Step 3: Chemical Classification
     if "chemical_classification" in CHEMICAL_CLASSIFICATION_TOOLS:
         TARGETS.extend(
             expand(
-                "results/{sample}/classification/step3_classification.json",
+                "results/{sample}/chemical_classification/chemical_classification.json",
                 sample=GENOMES,
             )
         )
@@ -85,7 +88,8 @@ if GENOMES:
     if "bioactivity_properties" in BIOACTIVITY_PROPERTIES_TOOLS:
         TARGETS.extend(
             expand(
-                "results/{sample}/bioactivity/step4_bioactivity.json", sample=GENOMES
+                "results/{sample}/bioactivity_properties/bioactivity_properties.json",
+                sample=GENOMES,
             )
         )
 

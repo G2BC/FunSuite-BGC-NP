@@ -521,7 +521,7 @@ class TestFullSampleProcessing:
         in_file = tmp_path / "fungi_bgc_consolidated.json"
         in_file.write_text(sample_report.model_dump_json(indent=2), encoding="utf-8")
 
-        out_file = tmp_path / "step2_predictions.json"
+        out_file = tmp_path / "chemical_structure.json"
         maspr_file = tmp_path / "maspr.tsv"
         maspr_file.write_text(
             "domain_id\tsubstrate\tconfidence\n"
@@ -594,7 +594,7 @@ class TestFullSampleProcessing:
         mock_terpene_bgc: ConsolidatedBGC,
         mock_hybrid_bgc: ConsolidatedBGC,
     ) -> None:
-        """T235: `structure_routes.tsv` is written with the other Step 2 outputs, beside `step2_predictions.json` (whatever
+        """T235: `structure_routes.tsv` is written with the other Step 2 outputs, beside `chemical_structure.json` (whatever
         `--output-tsv` says about the other table), has one `locus` row per BGC and the route of the JSON, names itself in the
         report's metadata, and is the same bytes when the run is repeated."""
         sample_report = ConsolidatedSampleReport(
@@ -602,7 +602,7 @@ class TestFullSampleProcessing:
         )
         in_file = tmp_path / "fungi_bgc_consolidated.json"
         in_file.write_text(sample_report.model_dump_json(), encoding="utf-8")
-        out_file = tmp_path / "structures" / "step2_predictions.json"
+        out_file = tmp_path / "chemical_structure" / "chemical_structure.json"
         elsewhere = tmp_path / "elsewhere" / "table.tsv"
 
         def run() -> ChemicalStructureReport:
@@ -649,7 +649,7 @@ class TestFullSampleProcessing:
         )
         in_file = tmp_path / "fungi_bgc_consolidated.json"
         in_file.write_text(sample_report.model_dump_json(), encoding="utf-8")
-        out_file = tmp_path / "structures" / "step2_predictions.json"
+        out_file = tmp_path / "chemical_structure" / "chemical_structure.json"
         region = tmp_path / "region001.gbk"
         region.write_text("LOCUS x\n", encoding="utf-8")
         smiles = {"BGC_001_scaffold_1": "CC(C)CC(N)C(=O)O", "BGC_003_scaffold_1": "NCC(=O)O"}
@@ -717,7 +717,7 @@ class TestChemicalStructureCliIntegration:
                 "-i",
                 "results/sample/consolidated/fungi_bgc_consolidated.json",
                 "-o",
-                "results/sample/structures/custom.json",
+                "results/sample/chemical_structure/custom.json",
                 "--maspr-output",
                 "path/to/maspr.tsv",
                 "--tools",
@@ -728,7 +728,7 @@ class TestChemicalStructureCliIntegration:
         assert (
             args.input_path == "results/sample/consolidated/fungi_bgc_consolidated.json"
         )
-        assert args.output_path == "results/sample/structures/custom.json"
+        assert args.output_path == "results/sample/chemical_structure/custom.json"
         assert args.maspr_output == "path/to/maspr.tsv"
 
     def test_the_old_command_names_are_gone(self, capsys):
@@ -783,7 +783,7 @@ class TestChemicalStructureCliIntegration:
         exit_code = main()
         assert exit_code == 0
 
-        pred_file = sample_dir / "structures" / "step2_predictions.json"
+        pred_file = sample_dir / "chemical_structure" / "chemical_structure.json"
         assert pred_file.is_file()
         with open(pred_file, "r", encoding="utf-8") as f:
             data = json.load(f)
@@ -791,7 +791,7 @@ class TestChemicalStructureCliIntegration:
         assert data["tier_a_eligible_count"] == 1
         assert data["tier_a_bypassed_count"] == 1
 
-        tsv_file = sample_dir / "structures" / "stachelhaus_nn_predictions.tsv"
+        tsv_file = sample_dir / "chemical_structure" / "stachelhaus_nn_predictions.tsv"
         assert tsv_file.is_file()
         tsv_lines = tsv_file.read_text(encoding="utf-8").strip().splitlines()
         assert tsv_lines[0].startswith("bgc_id\tlocus_tag\tdomain_id")
@@ -1085,7 +1085,7 @@ class TestStachelhausTies:
         sample = ConsolidatedSampleReport(sample_id="S_TIES", created_at="2026-09-30T00:00:00Z", bgcs=[mock_nrps_bgc])
         in_file = tmp_path / "fungi_bgc_consolidated.json"
         in_file.write_text(sample.model_dump_json(), encoding="utf-8")
-        out_file = tmp_path / "structures" / "step2_predictions.json"
+        out_file = tmp_path / "chemical_structure" / "chemical_structure.json"
         with patch.object(AntiSmashHarvester, "harvest_domains", return_value=harvested):
             report = ChemicalStructurePredictor().process_sample(
                 input_path=in_file, output_path=out_file, engine=engine, skip_raichu=True, skip_bgc_map=True
@@ -1119,7 +1119,7 @@ class TestStachelhausTies:
         assert [d.metadata["stachelhaus_ties"] for d in pred.a_domains] == [["Phe", "Tyr"], []]
         assert pred.predicted_monomer_sequence == ["Phe", "Leu"]  # the calls are the first rows', as before
 
-        tsv = (tmp_path / "structures" / "stachelhaus_nn_predictions.tsv").read_text(encoding="utf-8").splitlines()
+        tsv = (tmp_path / "chemical_structure" / "stachelhaus_nn_predictions.tsv").read_text(encoding="utf-8").splitlines()
         assert tsv[0].endswith("\ttool\tmethod\tstachelhaus_ties")
         assert [line.split("\t")[-1] for line in tsv[1:]] == ["Phe;Tyr", "N/A"]
 
@@ -2420,7 +2420,7 @@ class TestMasprRunner:
         )
         in_file = tmp_path / "fungi_bgc_consolidated.json"
         in_file.write_text(report_in.model_dump_json(), encoding="utf-8")
-        out_file = tmp_path / "structures" / "step2_predictions.json"
+        out_file = tmp_path / "chemical_structure" / "chemical_structure.json"
 
         predictor = ChemicalStructurePredictor(maspr=runner)
         report = predictor.process_sample(
@@ -2440,7 +2440,7 @@ class TestMasprRunner:
         # report must not name it as the method that ran.
         assert report.metadata["bgc_map_method"] == METHOD_NOT_COMPUTED
         assert report.metadata["bgc_map_skipped"] is True
-        tsv = (tmp_path / "structures" / "stachelhaus_nn_predictions.tsv").read_text(encoding="utf-8")
+        tsv = (tmp_path / "chemical_structure" / "stachelhaus_nn_predictions.tsv").read_text(encoding="utf-8")
         assert tsv.count(f"upstream:maspr@{runner.version}") == 2
         assert json.loads(out_file.read_text(encoding="utf-8"))["metadata"]["engine"] == "maspr"
 
@@ -2600,7 +2600,7 @@ class TestMasprRunner:
         )
         report = ChemicalStructurePredictor(maspr=runner).process_sample(
             input_path=self._maspr_sample(tmp_path, [mock_nrps_bgc, mock_hybrid_bgc]),
-            output_path=tmp_path / "structures" / "step2_predictions.json",
+            output_path=tmp_path / "chemical_structure" / "chemical_structure.json",
             engine="maspr", skip_raichu=True, skip_bgc_map=True,
         )
         nrps = next(p for p in report.predictions if p.bgc_id == "BGC_001_scaffold_1")
@@ -2624,7 +2624,7 @@ class TestMasprRunner:
         with_evidence(monkeypatch, [nrps_like("NRPS_GENE_1")])
         report = ChemicalStructurePredictor(maspr=runner).process_sample(
             input_path=self._maspr_sample(tmp_path, [mock_nrps_bgc]),
-            output_path=tmp_path / "structures" / "step2_predictions.json",
+            output_path=tmp_path / "chemical_structure" / "chemical_structure.json",
             engine="maspr", skip_raichu=True, skip_bgc_map=True,
         )
         (record,) = report.predictions
@@ -2649,7 +2649,7 @@ class TestMasprRunner:
         runner2, client2 = _maspr_runner({gene1: [["Val", "Leu"]], gene2: [["Phe", "Leu"]]}, tmp_path / "structure")
         with_evidence(monkeypatch, nrps_line("NRPS_GENE_1", "NRPS_GENE_2"))
         ChemicalStructurePredictor(maspr=runner2).process_sample(
-            input_path=in_file, output_path=tmp_path / "s" / "step2_predictions.json", engine="maspr", skip_raichu=True, skip_bgc_map=True
+            input_path=in_file, output_path=tmp_path / "s" / "chemical_structure.json", engine="maspr", skip_raichu=True, skip_bgc_map=True
         )
         assert [c[0] for c in client.calls] == [c[0] for c in client2.calls]
 
@@ -2683,7 +2683,7 @@ class TestMasprRunner:
         sample.mkdir(parents=True)
         in_file = sample / "fungi_bgc_consolidated.json"
         in_file.write_text(report_in.model_dump_json(), encoding="utf-8")
-        out_json = tmp_path / "sample" / "structures" / "maspr_predictions.json"
+        out_json = tmp_path / "sample" / "chemical_structure" / "maspr_predictions.json"
 
         result = predict_sample_with_maspr(in_file, out_json, runner=runner)
         assert result["tool"] == MASPR_TOOL and result["method"] == runner.method_label
@@ -2739,7 +2739,7 @@ class TestMasprRunner:
             report_in = ConsolidatedSampleReport(sample_id=name, created_at="2026-10-07T00:00:00Z", bgcs=[mock_nrps_bgc])
             in_file = sample / "fungi_bgc_consolidated.json"
             in_file.write_text(report_in.model_dump_json(), encoding="utf-8")
-            result = predict_sample_with_maspr(in_file, sample.parent / "structures" / "maspr.json", runner=runner)
+            result = predict_sample_with_maspr(in_file, sample.parent / "chemical_structure" / "maspr.json", runner=runner)
             return result, client
 
         iterative = [core("NRPS_GENE_1", "FB:HR-PKS"), core("NRPS_GENE_2", "FB:NR-PKS")]
@@ -2823,7 +2823,7 @@ class TestMasprCli:
             lambda **kw: captured.update(kw) or {"predictions": [], "uncalled": [], "warnings": [], "method": "m"},
         )
         main(["maspr", str(tmp_path / "s"), "--log-dir", str(tmp_path / "logs")])
-        assert captured["output_path"] == tmp_path / "s" / "structures" / "maspr_predictions.json"
+        assert captured["output_path"] == tmp_path / "s" / "chemical_structure" / "maspr_predictions.json"
         assert captured["k"] == 5 and captured["flank"] == 250  # upstream defaults
 
     def test_structure_engine_maspr_preflights_only_maspr(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
@@ -2944,7 +2944,7 @@ class TestPartialStructures:
             patch("funsuite_bgc_np.bgc_mac_map.run_bgc_mac_map_batch", side_effect=fake_batch),
         ):
             report = ChemicalStructurePredictor().process_sample(
-                input_path=in_file, output_path=tmp_path / "structures" / "step2_predictions.json", skip_bgc_map=skip_bgc_map
+                input_path=in_file, output_path=tmp_path / "chemical_structure" / "chemical_structure.json", skip_bgc_map=skip_bgc_map
             )
         return report, driver_jobs
 
@@ -3006,14 +3006,14 @@ class TestPartialStructures:
 
     def test_the_flag_reaches_the_written_reports(self, tmp_path: Path, mock_nrps_bgc: ConsolidatedBGC) -> None:
         self._run(tmp_path, [mock_nrps_bgc], {"BGC_001_scaffold_1": WILDCARD_SMILES})
-        chemical_structure = json.loads((tmp_path / "structures" / "step2_predictions.json").read_text(encoding="utf-8"))
+        chemical_structure = json.loads((tmp_path / "chemical_structure" / "chemical_structure.json").read_text(encoding="utf-8"))
         written = chemical_structure["predictions"][0]
         assert written["predicted_structure_smiles"] == WILDCARD_SMILES
         assert written["structure_completeness"]["status"] == "partial"
         assert written["structure_completeness"]["method"] == "funsuite-heuristic:wildcard-atom"
         assert written["metadata"]["withheld"]["bgc_map"].startswith("incomplete structure")
         augmented = json.loads(
-            (tmp_path / "structures" / "fungi_bgc_consolidated_with_structures.json").read_text(encoding="utf-8")
+            (tmp_path / "chemical_structure" / "fungi_bgc_consolidated_with_structures.json").read_text(encoding="utf-8")
         )
         assert augmented["bgcs"][0]["structure_prediction"]["structure_completeness"] == written["structure_completeness"]
 
@@ -3196,7 +3196,7 @@ class TestRecordedFailures:
         in_file = tmp_path / "sample" / "consolidated" / "fungi_bgc_consolidated.json"
         in_file.parent.mkdir()
         in_file.write_text(report_in.model_dump_json(), encoding="utf-8")
-        out = tmp_path / "sample" / "structures" / "step2_predictions.json"
+        out = tmp_path / "sample" / "chemical_structure" / "chemical_structure.json"
 
         with patch.object(StachelhausNnRunner, "predict", lambda self, bgc, domains, **kw: domains):
             report = ChemicalStructurePredictor().process_sample(
@@ -3205,19 +3205,19 @@ class TestRecordedFailures:
 
         assert [p.bgc_id for p in report.predictions] == ["BGC_001_scaffold_1", "BGC_010_scaffold_2"]  # none dropped
         meta = report.metadata
-        assert {(w["stage"], w["file"]) for w in meta["step2_warnings"]} == {
+        assert {(w["stage"], w["file"]) for w in meta["chemical_structure_warnings"]} == {
             ("antismash-json", "sample_genomic.json"),
             ("antismash-gbk", "scaffold_1.region001.gbk"),
         }
-        assert meta["step2_warnings_by_stage"] == {"antismash-json": 1, "antismash-gbk": 1}
-        own = {p.bgc_id: {w["stage"] for w in p.metadata.get("step2_warnings", [])} for p in report.predictions}
+        assert meta["chemical_structure_warnings_by_stage"] == {"antismash-json": 1, "antismash-gbk": 1}
+        own = {p.bgc_id: {w["stage"] for w in p.metadata.get("chemical_structure_warnings", [])} for p in report.predictions}
         assert own == {"BGC_001_scaffold_1": {"antismash-json", "antismash-gbk"}, "BGC_010_scaffold_2": {"antismash-json"}}
-        entry = next(w for w in report.predictions[0].metadata["step2_warnings"] if w["stage"] == "antismash-gbk")
+        entry = next(w for w in report.predictions[0].metadata["chemical_structure_warnings"] if w["stage"] == "antismash-gbk")
         assert entry["bgc_id"] == "BGC_001_scaffold_1" and "no GenBank record" in entry["message"]
         # written to the report the web reads
         written = json.loads(out.read_text(encoding="utf-8"))
-        assert written["metadata"]["step2_warnings_by_stage"] == {"antismash-json": 1, "antismash-gbk": 1}
-        assert written["predictions"][1]["metadata"]["step2_warnings"][0]["stage"] == "antismash-json"
+        assert written["metadata"]["chemical_structure_warnings_by_stage"] == {"antismash-json": 1, "antismash-gbk": 1}
+        assert written["predictions"][1]["metadata"]["chemical_structure_warnings"][0]["stage"] == "antismash-json"
 
     def test_a_clean_sample_has_no_warning_keys_on_its_bgcs(self, tmp_path: Path, mock_nrps_bgc: ConsolidatedBGC) -> None:
         in_file = tmp_path / "fungi_bgc_consolidated.json"
@@ -3227,9 +3227,9 @@ class TestRecordedFailures:
         )
         with patch.object(StachelhausNnRunner, "predict", lambda self, bgc, domains, **kw: domains):
             report = ChemicalStructurePredictor().process_sample(in_file, skip_raichu=True, skip_bgc_map=True)
-        assert report.metadata["step2_warnings"] == [] and report.metadata["step2_warnings_by_stage"] == {}
+        assert report.metadata["chemical_structure_warnings"] == [] and report.metadata["chemical_structure_warnings_by_stage"] == {}
         assert report.metadata["raichu_structures_failed"] == 0
-        assert "step2_warnings" not in report.predictions[0].metadata
+        assert "chemical_structure_warnings" not in report.predictions[0].metadata
 
     def test_the_standalone_maspr_driver_lists_the_unreadable_files_in_its_warnings(
         self, tmp_path: Path, mock_nrps_bgc: ConsolidatedBGC
@@ -3350,16 +3350,16 @@ class TestRecordedFailures:
             ConsolidatedSampleReport(sample_id="S", created_at="2026-09-30T00:00:00Z", bgcs=[mock_nrps_bgc]).model_dump_json(),
             encoding="utf-8",
         )
-        out = tmp_path / "sample" / "structures" / "step2_predictions.json"
+        out = tmp_path / "sample" / "chemical_structure" / "chemical_structure.json"
         with patch.object(StachelhausNnRunner, "predict", lambda self, bgc, domains, **kw: domains):
             report = ChemicalStructurePredictor().process_sample(in_file, output_path=out, skip_bgc_map=True)
         (prediction,) = report.predictions
         assert prediction.predicted_structure_smiles is None and prediction.method is None
         assert prediction.raichu_details["error"] == "RuntimeError: Could not release chain through reduction."
-        (warning,) = prediction.metadata["step2_warnings"]
+        (warning,) = prediction.metadata["chemical_structure_warnings"]
         assert warning["stage"] == "raichu-structure" and "the BGC has no SMILES" in warning["message"]
         assert report.metadata["raichu_structures_failed"] == 1 and report.metadata["raichu_structures_predicted"] == 0
-        assert report.metadata["step2_warnings"] == [warning]
+        assert report.metadata["chemical_structure_warnings"] == [warning]
         written = json.loads(out.read_text(encoding="utf-8"))
         assert written["predictions"][0]["raichu_details"]["error"].startswith("RuntimeError")
         assert written["metadata"]["raichu_structures_failed"] == 1

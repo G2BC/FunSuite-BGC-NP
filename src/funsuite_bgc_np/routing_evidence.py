@@ -26,7 +26,7 @@ Absent and unreadable are different things. A file that is not there (a tool tha
 antiSMASH run that wrote no JSON) leaves its evidence empty and says so in the evidence (``region_file`` ``None``,
 a count ``None``); nothing is guessed and nothing is downloaded. A file that is there and cannot be read (cut,
 empty, not UTF-8, not the expected layout) is an :class:`EvidenceProblem`, which the Step 2 orchestrator records as
-a ``routing-evidence`` entry of ``step2_warnings`` (T115); the BGC is still written and that evidence stays
+a ``routing-evidence`` entry of ``chemical_structure_warnings`` (T115); the BGC is still written and that evidence stays
 absent. Coordinates are 1-based inclusive on the scaffold, and a strand nobody recorded is ``0``, never forward.
 """
 

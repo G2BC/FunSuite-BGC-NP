@@ -602,7 +602,7 @@ def test_discover_bgcs_multi_tool_reporting_and_log_isolation(tmp_path: Path) ->
     assert "MockToolB detected anchors" not in init_content
 
     # Check that tool log files were created separately
-    bgc_mining_dir = reporter.run_dir / "step_01_bgc_mining"
+    bgc_mining_dir = reporter.run_dir / "bgc_mining"
     assert bgc_mining_dir.is_dir()
     tool_logs = list(bgc_mining_dir.glob("tool_*.log"))
     # One log per mining tool, and the consolidation's own: it reports each stage it runs as a tool

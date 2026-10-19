@@ -453,14 +453,14 @@ class TestResolveSubstrateAppliesTheRule:
     def test_a_drawable_top_call_is_used_as_before(self) -> None:
         domain = a_domain("N1", 1, [(AS, "Leu"), (NN, "Ile")])
         substrate, provenance = RaichuRunner.resolve_substrate(domain, is_pks=False)
-        assert substrate == "leucine" and provenance["substrate_source"] == "step2-domain-call"
+        assert substrate == "leucine" and provenance["substrate_source"] == "chemical-structure-domain-call"
         assert provenance["substrate_tool"] == AS and "selection_method" not in provenance and "top_call" not in provenance
 
     def test_an_undrawable_top_call_with_a_drawable_second_uses_the_second_and_says_why(self) -> None:
         domain = a_domain("N1", 1, [(AS, "4clBza"), (NN, "Ala")]).model_copy(update={"confidence": 1.0})
         substrate, provenance = RaichuRunner.resolve_substrate(domain, is_pks=False)
         assert substrate == "alanine"
-        assert provenance["substrate_source"] == "step2-first-drawable-call" == provenance["substrate_source"]
+        assert provenance["substrate_source"] == "chemical-structure-first-drawable-call" == provenance["substrate_source"]
         assert (provenance["predicted_substrate"], provenance["raichu_substrate"]) == ("Ala", "alanine")
         assert (provenance["substrate_tool"], provenance["selection_rank"]) == (NN, 2)
         assert provenance["selection_method"] == "funsuite-heuristic:first-drawable-call"
@@ -500,7 +500,7 @@ class TestResolveSubstrateAppliesTheRule:
         third = a_domain("N3", 1, [(AS, "hydrophobic-aliphatic"), (NN, "Val")])
         assert [RaichuRunner.resolve_substrate(d, is_pks=False)[0] for d in (one, other, third)] == ["alanine", "tryptophan", "valine"]
         assert [RaichuRunner.resolve_substrate(d, is_pks=False)[1]["substrate_source"] for d in (one, other, third)] == [
-            "step2-first-drawable-call", "step2-domain-call", "step2-first-drawable-call"
+            "chemical-structure-first-drawable-call", "chemical-structure-domain-call", "chemical-structure-first-drawable-call"
         ]
 
 
@@ -709,9 +709,9 @@ class TestTheRecord:
         assert len(failed) == 2 and len(record.structure_alternatives) == 3  # Gly at N2, with and without Ile at N1
         assert all(a.error == "ValueError: could not release the chain" and a.method is None and a.structure_completeness is None for a in failed)
         assert all(a.cyclic_smiles == [] for a in failed)
-        warnings = [w for w in record.metadata["step2_warnings"] if w["stage"] == "raichu-alternative"]
+        warnings = [w for w in record.metadata["chemical_structure_warnings"] if w["stage"] == "raichu-alternative"]
         assert len(warnings) == 2 and all(w["bgc_id"] == "BGC_001_scaffold_1" and "could not release" in w["message"] for w in warnings)
-        assert [w["stage"] for w in predictor.step2_warnings].count("raichu-alternative") == 2  # the report lists them too
+        assert [w["stage"] for w in predictor.chemical_structure_warnings].count("raichu-alternative") == 2  # the report lists them too
         assert record.alternatives_search is not None and record.alternatives_search.attempted == 3
         assert len(fake.calls) == 4
         # the failure of an alternative leaves the headline as it was
@@ -814,10 +814,10 @@ class TestTheRecord:
         source.write_text(
             ConsolidatedSampleReport(sample_id="s", created_at="now", bgcs=[bgc_with_genes("N1", "N2")]).model_dump_json(), encoding="utf-8"
         )
-        report = ChemicalStructurePredictor().process_sample(source, output_path=tmp_path / "out" / "step2_predictions.json", skip_bgc_map=True)
+        report = ChemicalStructurePredictor().process_sample(source, output_path=tmp_path / "out" / "chemical_structure.json", skip_bgc_map=True)
         assert report.metadata["raichu_alternatives_attempted"] == 3 and report.metadata["raichu_alternatives_cap_exceeded"] == 0
         assert report.routing is not None and report.routing.assembly_cap == 8
-        written = json.loads((tmp_path / "out" / "step2_predictions.json").read_text(encoding="utf-8"))
+        written = json.loads((tmp_path / "out" / "chemical_structure.json").read_text(encoding="utf-8"))
         assert len(written["predictions"][0]["structure_alternatives"]) == 3
         assert ChemicalStructureReport.model_validate(written) == report
 
@@ -835,7 +835,7 @@ class TestTheHeadlineUsesTheFirstDrawableCall:
         _, _, record = run(monkeypatch, domains)
         assert record.predicted_structure_smiles == peptide("leucine", "alanine") and record.predicted_monomer_sequence == ["Leu", "Ala"]
         assert "first_drawable_calls" not in record.metadata
-        assert all(m["substrate_source"] != "step2-first-drawable-call" for m in record.raichu_details["modules"])
+        assert all(m["substrate_source"] != "chemical-structure-first-drawable-call" for m in record.raichu_details["modules"])
 
     def test_an_undrawable_top_call_with_a_drawable_second_makes_a_whole_headline_and_a_ranked_fragment(
         self, monkeypatch: pytest.MonkeyPatch
@@ -863,12 +863,12 @@ class TestTheHeadlineUsesTheFirstDrawableCall:
     def test_the_choice_is_recorded_in_the_module_and_in_the_record(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _, _, record = run(monkeypatch, self.unmappable_top())
         module = record.raichu_details["modules"][0]
-        assert module["substrate_source"] == "step2-first-drawable-call"
+        assert module["substrate_source"] == "chemical-structure-first-drawable-call"
         assert module["selection_method"] == "funsuite-heuristic:first-drawable-call"
         assert (module["predicted_substrate"], module["raichu_substrate"], module["substrate_tool"]) == ("Ala", "alanine", NN)
         assert module["top_call"]["substrate"] == "4clBza" and module["top_call"]["tool"] == AS and module["selection_rank"] == 2
         assert "4clBza" in module["selection_reason"] and "stays an alternative" in module["selection_reason"]
-        assert record.raichu_details["modules"][1]["substrate_source"] == "step2-domain-call"  # the other module took its top call
+        assert record.raichu_details["modules"][1]["substrate_source"] == "chemical-structure-domain-call"  # the other module took its top call
         (note,) = record.metadata["first_drawable_calls"]
         assert (note["domain_id"], note["locus_tag"], note["method"]) == ("N1_A1", "N1", "funsuite-heuristic:first-drawable-call")
         assert note["top_call"] == module["top_call"]
@@ -908,7 +908,7 @@ class TestTheHeadlineUsesTheFirstDrawableCall:
         assert record.predicted_structure_smiles == peptide("alanine", "tryptophan", "valine")
         assert [n["domain_id"] for n in record.metadata["first_drawable_calls"]] == ["N1_A1", "N2_A1"]  # not N1_A2
         assert [m["substrate_source"] for m in record.raichu_details["modules"]] == [
-            "step2-first-drawable-call", "step2-domain-call", "step2-first-drawable-call"
+            "chemical-structure-first-drawable-call", "chemical-structure-domain-call", "chemical-structure-first-drawable-call"
         ]
         assert record.predicted_monomer_sequence == ["Ala", "Trp", "Val"]
         # all three still disagree, so all three are searched: 2 x 2 x 2 = 8 combinations, the cap
@@ -954,7 +954,7 @@ class TestTheHeadlineUsesTheFirstDrawableCall:
         _, _, record = run(monkeypatch, domains, region={"N1_A1": "serine"})  # stands for the substrate RAIChU parsed for `dab`
         assert record.predicted_structure_smiles == peptide("serine", "isoleucine")
         assert "first_drawable_calls" not in record.metadata
-        assert record.raichu_details["modules"][0].get("substrate_source") != "step2-first-drawable-call"
+        assert record.raichu_details["modules"][0].get("substrate_source") != "chemical-structure-first-drawable-call"
 
     def test_without_raichu_nothing_is_drawn_so_the_monomers_are_the_top_calls(self, monkeypatch: pytest.MonkeyPatch) -> None:
         domains = self.unmappable_top()
@@ -979,9 +979,9 @@ class TestTheHeadlineUsesTheFirstDrawableCall:
         source.write_text(
             ConsolidatedSampleReport(sample_id="s", created_at="now", bgcs=[bgc_with_genes("N1", "N2")]).model_dump_json(), encoding="utf-8"
         )
-        report = ChemicalStructurePredictor().process_sample(source, output_path=tmp_path / "out" / "step2_predictions.json", skip_bgc_map=True)
+        report = ChemicalStructurePredictor().process_sample(source, output_path=tmp_path / "out" / "chemical_structure.json", skip_bgc_map=True)
         assert report.metadata["raichu_first_drawable_calls"] == 1 and report.metadata["raichu_alternatives_attempted"] == 1
-        written = json.loads((tmp_path / "out" / "step2_predictions.json").read_text(encoding="utf-8"))
+        written = json.loads((tmp_path / "out" / "chemical_structure.json").read_text(encoding="utf-8"))
         assert ChemicalStructureReport.model_validate(written) == report
 
     def test_the_headline_is_queued_for_bgc_map_whole_and_the_fragment_is_not(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -1069,7 +1069,7 @@ class TestNothingScoresAnAlternative:
         record = TierAStructurePrediction(bgc_id="B", consensus_class="NRPS", status="x", predicted_structure_smiles="NC(C)C(=O)O")
         stored = json.loads(record.model_copy(update={"structure_alternatives": [_alternative("CCCCCCCCCCO")]}).model_dump_json())
         report = {"sample_id": "s", "predictions": [stored]}
-        source = tmp_path / "step2_predictions.json"
+        source = tmp_path / "chemical_structure.json"
         for records in (ChemicalClassifier._record_inputs(report, source), _records_from_report(report, source)):
             (item,) = records
             assert item["smiles"] == "NC(C)C(=O)O" and "CCCCCCCCCCO" not in json.dumps(item, default=str)
@@ -1121,14 +1121,6 @@ def _alternative(smiles: str | None, rank: int = 2, **kwargs: Any):
 
 
 class TestTheContract:
-    def test_a_report_written_before_t234_loads_with_no_alternative(self) -> None:
-        stored = json.loads((FIXTURES / "NC_007199.1" / "step2_prediction_before_T227.json").read_text(encoding="utf-8"))
-        assert "structure_alternatives" not in stored and "alternatives_search" not in stored
-        record = TierAStructurePrediction.model_validate(stored)
-        assert record.structure_alternatives == [] and record.alternatives_search is None
-        again = json.loads(record.model_dump_json())
-        assert again["structure_alternatives"] == [] and again["alternatives_search"] is None
-
     def test_a_record_with_alternatives_round_trips(self) -> None:
         plan = alt.plan_search(disagreeing(2), cap=8)
         search = alt.search_record(plan, attempted=1, duplicates_dropped=0)
@@ -1200,7 +1192,7 @@ class TestRealRaichu:
         # T238: antiSMASH's 4clBza is a substrate RAIChU cannot draw, so the headline uses Stachelhaus-NN's Ala for that module
         assert headline["smiles"] and "[*]" not in headline["smiles"]
         first = next(m for m in headline["details"]["modules"] if m["domain_id"] == domains[1].domain_id)
-        assert (first["substrate_source"], first["raichu_substrate"], first["substrate_tool"]) == ("step2-first-drawable-call", "alanine", NN)
+        assert (first["substrate_source"], first["raichu_substrate"], first["substrate_tool"]) == ("chemical-structure-first-drawable-call", "alanine", NN)
         assert first["top_call"]["substrate"] == "4clBza" and first["selection_method"] == "funsuite-heuristic:first-drawable-call"
         assert headline["details"]["substrates_called"] == 4  # a drawn first-drawable call is a called substrate
         # forcing a domain that is already resolved and unchanged, or one that was never in the region, leaves the structure alone
@@ -1233,9 +1225,9 @@ class TestRealRaichu:
         build = runner.build_synthetic_cluster(bgc, domains)
         assert build is not None
         sources = {m["domain_id"]: m for m in build.module_sources}
-        assert sources[domains[1].domain_id]["substrate_source"] == "step2-first-drawable-call"
+        assert sources[domains[1].domain_id]["substrate_source"] == "chemical-structure-first-drawable-call"
         assert sources[domains[1].domain_id]["raichu_substrate"] == "alanine"
-        assert sources[domains[0].domain_id]["substrate_source"] == "step2-domain-call"
+        assert sources[domains[0].domain_id]["substrate_source"] == "chemical-structure-domain-call"
         forced = runner.build_synthetic_cluster(bgc, domains, forced=[domains[1].domain_id])
         assert forced is not None
         asked = {m["domain_id"]: m for m in forced.module_sources}[domains[1].domain_id]

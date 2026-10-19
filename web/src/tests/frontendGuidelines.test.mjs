@@ -665,14 +665,23 @@ describe('SMIPS and CASSIS in the launcher (T70)', () => {
   });
 });
 
+// The results tree's names live in `step_reports.py` (T252): the runner's constants point at them.
+function stepReportsSource() {
+  return fs.readFileSync(path.join(webDir, '..', 'src/funsuite_bgc_np/step_reports.py'), 'utf-8');
+}
+
 describe('Step 3/4 artifacts carry the output-contract file names (T84, T122)', () => {
   const repoRoot = path.resolve(webDir, '..');
   const runner = fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/server/pipeline_runner.py'), 'utf-8');
 
   it('hands the cards the files funsuite classify, funsuite bioactivity and Snakemake write', () => {
     // The page names no file (T122): the runner gives each finished card the path it really wrote.
-    assert.match(runner, /CHEMICAL_CLASSIFICATION_JSON = Path\("classification"\) \/ "step3_classification\.json"/);
-    assert.match(runner, /BIOACTIVITY_PROPERTIES_JSON = Path\("bioactivity"\) \/ "step4_bioactivity\.json"/);
+    assert.match(runner, /CHEMICAL_CLASSIFICATION_JSON = CHEMICAL_CLASSIFICATION_REPORT\n/);
+    assert.match(stepReportsSource(), /CHEMICAL_CLASSIFICATION_DIR = Path\("chemical_classification"\)\n/);
+    assert.match(stepReportsSource(), /CHEMICAL_CLASSIFICATION_REPORT = CHEMICAL_CLASSIFICATION_DIR \/ "chemical_classification\.json"\n/);
+    assert.match(runner, /BIOACTIVITY_PROPERTIES_JSON = BIOACTIVITY_PROPERTIES_REPORT\n/);
+    assert.match(stepReportsSource(), /BIOACTIVITY_PROPERTIES_DIR = Path\("bioactivity_properties"\)\n/);
+    assert.match(stepReportsSource(), /BIOACTIVITY_PROPERTIES_REPORT = BIOACTIVITY_PROPERTIES_DIR \/ "bioactivity_properties\.json"\n/);
     assert.match(runner, /f"\{mac_count\} BGC-MAC attention scored", str\(chemical_classification_out\)/);
     assert.match(runner, /_report_npclassifier_status\(job_manager, job_id, report3\.metadata, chemical_classification_out\)/);
     assert.match(runner, /_report_classyfire_status\(job_manager, job_id, report3\.metadata, chemical_classification_out\)/);
@@ -994,7 +1003,9 @@ describe('Deep-PK is opt-in everywhere: launcher box, stage card and Step 4 view
     // The page lists no card of its own (T122): the card is the server's, and the file it names is
     // what the runner writes and hands to the card, never an invented name.
     assert.doesNotMatch(progress, /id: 'deeppk'/);
-    assert.match(runner, /BIOACTIVITY_PROPERTIES_JSON = Path\("bioactivity"\) \/ "step4_bioactivity\.json"/);
+    assert.match(runner, /BIOACTIVITY_PROPERTIES_JSON = BIOACTIVITY_PROPERTIES_REPORT\n/);
+    assert.match(stepReportsSource(), /BIOACTIVITY_PROPERTIES_DIR = Path\("bioactivity_properties"\)\n/);
+    assert.match(stepReportsSource(), /BIOACTIVITY_PROPERTIES_REPORT = BIOACTIVITY_PROPERTIES_DIR \/ "bioactivity_properties\.json"\n/);
     assert.match(runner, /_report_deeppk_status\(job_manager, job_id, report4\.metadata, bioactivity_properties_out\)/);
     assert.doesNotMatch(progress + jobManager, /deeppk_results\.json|deeppk_predictions|deeppk\/</);
   });
@@ -1266,7 +1277,9 @@ describe('CHAMOIS is opt-in everywhere: launcher box, stage card and Step 3 view
     const entry = jobManager.split('\n').find((l) => l.includes('"id": "chamois"'));
     assert.ok(entry && /"step": 3/.test(entry), 'job_manager.py must have a Step 3 chamois card');
     assert.doesNotMatch(progress, /id: 'chamois'/, 'the page lists no card of its own (T122)');
-    assert.match(runner, /CHEMICAL_CLASSIFICATION_JSON = Path\("classification"\) \/ "step3_classification\.json"/);
+    assert.match(runner, /CHEMICAL_CLASSIFICATION_JSON = CHEMICAL_CLASSIFICATION_REPORT\n/);
+    assert.match(stepReportsSource(), /CHEMICAL_CLASSIFICATION_DIR = Path\("chemical_classification"\)\n/);
+    assert.match(stepReportsSource(), /CHEMICAL_CLASSIFICATION_REPORT = CHEMICAL_CLASSIFICATION_DIR \/ "chemical_classification\.json"\n/);
     assert.match(runner, /_report_chamois_status\(job_manager, job_id, report3\.metadata, chemical_classification_out\)/);
     assert.doesNotMatch(progress + jobManager, /chamois_results\.json|chamois_predictions\.tsv/);
     // The completion text names an opt-in tool only when its card completed.
@@ -2164,7 +2177,7 @@ describe('Step 2 says what it could not read, parse or draw for a BGC instead of
     // New report: each warning once, labelled; the details that repeat a warning are not listed twice.
     const recorded = {
       metadata: {
-        step2_warnings: [
+        chemical_structure_warnings: [
           { stage: 'antismash-json', bgc_id: 'B', file: 'x.json', message: 'antiSMASH JSON x.json could not be read (JSONDecodeError: cut)' },
           { stage: 'raichu-svg', bgc_id: 'B', message: 'product SVG: ValueError: no coordinates; the SMILES is kept' },
           { stage: 'not-a-known-stage', message: 'kept as written' },
@@ -2308,8 +2321,11 @@ describe('A job that finished with problems, or failed, says so; an unreadable s
     // The words of the server name a file path: the error screen wraps them at 390px instead of widening the page.
     assert.match(read('App.tsx'), /<p className="text-xs text-slate-600 dark:text-slate-400 break-words \[overflow-wrap:anywhere\]">\{error\}<\/p>/);
     assert.match(context, /throw new Error\(reason \?\? `The server returned HTTP \$\{res\.status\} while loading sample/);
-    // The server answers 500 with {error, status} for a dataset it cannot read or merge, never a 404.
-    assert.match(app, /except SampleResultsError as err:\s+self\.send_error_json\(str\(err\), status=500\)/);
+    // The server answers 500 with {error, status} for a dataset it cannot read or merge, never a 404; 409 with the one
+    // message of a tree written before the five-step renumbering (T252), which the page shows in the same words.
+    assert.match(app, /except SampleResultsError as err:\s+self\.send_error_json\(str\(err\), status=err\.status\)/);
+    assert.match(app, /def __init__\(self, message: str, status: int = HTTPStatus\.INTERNAL_SERVER_ERROR\) -> None:/);
+    assert.match(app, /except PreFiveStepTreeDataset as err:[\s\S]{0,300}status=HTTPStatus\.CONFLICT/);
   });
 });
 
@@ -2481,7 +2497,7 @@ describe('The progress page shows the server\'s cards, artifacts and times; the 
     // A results root that is the sample's own directory (`funsuite view <results>/<sample>`).
     assert.strictEqual(sampleResultsDir('/data/results/NC_007199.1', 'NC_007199.1'), '/data/results/NC_007199.1');
     assert.strictEqual(sampleResultsDir('', 'S'), null);
-    assert.strictEqual(artifactLabel('/data/results/NC_007199.1/structures/step2_predictions.json', dir), 'structures/step2_predictions.json');
+    assert.strictEqual(artifactLabel('/data/results/NC_007199.1/chemical_structure/chemical_structure.json', dir), 'chemical_structure/chemical_structure.json');
     assert.strictEqual(artifactLabel('/elsewhere/x.json', dir), '/elsewhere/x.json');
     assert.strictEqual(artifactLabel('', dir), null);
     assert.strictEqual(artifactLabel(undefined, dir), null);

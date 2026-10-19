@@ -1,6 +1,6 @@
 """Step 3: Chemical Classification.
 
-Consumes the Step 2 predictions (``structures/step2_predictions.json``) or the Step 1
+Consumes the Step 2 predictions (``chemical_structure/chemical_structure.json``) or the Step 1
 consolidated report and writes one ``ChemicalClassification`` record per BGC. A Step 1 report is a
 fall-back, not a silent one: with no Step 2 report in the sample the run logs a WARNING naming the
 file it read, the report that is missing, the command that writes it, and what stays null. A
@@ -153,14 +153,18 @@ from .npclassifier import (
     NPClassifierDriver,
     NPClassifierResult,
 )
-from .pipeline_steps import CHEMICAL_CLASSIFICATION, step_title
+from .pipeline_steps import CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE, step_title
 from .reporting import TimeLimit, configure_step_logger
 from .chemical_structure import antismash_region_lookup
 from .step_reports import (
     BGC_MINING_REPORT,
     BGC_MINING_WITH_STRUCTURES_REPORT,
+    CHEMICAL_CLASSIFICATION_DIR,
+    CHEMICAL_CLASSIFICATION_REPORT,
     CHEMICAL_STRUCTURE_REPORT,
     first_report,
+    require_five_step_layout,
+    sample_dir_of_report,
     read_report,
     require_object_list,
 )
@@ -945,16 +949,19 @@ class ChemicalClassifier:
     def read_input(cls, input_path: Path) -> ChemicalClassificationInput:
         """Find and read the report of a sample directory or a JSON file (T136).
 
-        A directory gives ``structures/step2_predictions.json``, else
-        ``structures/fungi_bgc_consolidated_with_structures.json``, else
+        A directory gives ``chemical_structure/chemical_structure.json``, else
+        ``chemical_structure/fungi_bgc_consolidated_with_structures.json``, else
         ``consolidated/fungi_bgc_consolidated.json``. A missing report, an unreadable file and a
         document that is not a Step 2 or Step 1 report raise
         :class:`~funsuite_bgc_np.step_reports.ReportInputError`, each naming the file or
-        directory (and, for a missing report, the command that writes it). Nothing is written.
+        directory (and, for a missing report, the command that writes it). A tree written before the five-step
+        renumbering (its structure report under the old name only) raises
+        :class:`~funsuite_bgc_np.step_reports.PreFiveStepTreeError` (T252). Nothing is written.
         """
         in_p = Path(input_path).expanduser().resolve()
         if in_p.is_dir():
             sample_dir = in_p
+            require_five_step_layout(sample_dir, (CHEMICAL_STRUCTURE,))
             source_json = first_report(
                 sample_dir,
                 (CHEMICAL_STRUCTURE_REPORT, BGC_MINING_WITH_STRUCTURES_REPORT, BGC_MINING_REPORT),
@@ -965,7 +972,11 @@ class ChemicalClassifier:
             )
         else:
             source_json = in_p
-            sample_dir = in_p.parent.parent if in_p.parent.name in ("structures", "consolidated") else in_p.parent
+            sample_dir = sample_dir_of_report(in_p)
+            # The tree the file sits in, whatever its directory is called: an old report named on the command line is
+            # refused like an old tree, never read (T252).
+            for tree in dict.fromkeys((sample_dir, in_p.parent.parent)):
+                require_five_step_layout(tree, (CHEMICAL_STRUCTURE,))
         raw_data = read_report(source_json)
         records = cls._record_inputs(raw_data, source_json)
         # `_record_inputs` prefers a `predictions` list (Step 2) and otherwise reads `bgcs` (Step 1).
@@ -1006,10 +1017,10 @@ class ChemicalClassifier:
         source_json, sample_dir, records = step_input.source_json, step_input.sample_dir, step_input.records
 
         sample_id = sample_dir.name
-        out_dir = sample_dir / "classification"
+        out_dir = sample_dir / CHEMICAL_CLASSIFICATION_DIR
         out_dir.mkdir(parents=True, exist_ok=True)
 
-        out_json = output_path or out_dir / "step3_classification.json"
+        out_json = output_path or sample_dir / CHEMICAL_CLASSIFICATION_REPORT
         out_tsv = output_tsv or out_dir / "chemical_classification.tsv"
 
         log.info("Executing Step 3 Chemical Classification for sample: %s", sample_id)

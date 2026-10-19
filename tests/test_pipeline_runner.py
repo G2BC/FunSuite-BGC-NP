@@ -21,7 +21,7 @@ import pytest
 
 from funsuite_bgc_np.icsbgc import ICSBGC_RUN_MANIFEST, ICSBGCTool, icsbgc_run_options
 from funsuite_bgc_np.mining import AntiSMASHTool
-from funsuite_bgc_np.pipeline_steps import step_position
+from funsuite_bgc_np.pipeline_steps import STEP_IDS, step_position
 from funsuite_bgc_np.server import JobManager, pipeline_runner
 
 SAMPLE = "NC_007194.1"
@@ -346,13 +346,13 @@ def test_steps_3_and_4_write_and_enrich_from_the_output_contract_names(worker, m
     )
 
     assert job.status == "completed", job.error_message
-    chemical_structure_json = sample_dir / "structures" / "step2_predictions.json"
-    chemical_classification_json = sample_dir / "classification" / "step3_classification.json"
-    assert written[3] == (chemical_structure_json, chemical_classification_json, sample_dir / "classification" / "chemical_classification.tsv")
+    chemical_structure_json = sample_dir / "chemical_structure" / "chemical_structure.json"
+    chemical_classification_json = sample_dir / "chemical_classification" / "chemical_classification.json"
+    assert written[3] == (chemical_structure_json, chemical_classification_json, sample_dir / "chemical_classification" / "chemical_classification.tsv")
     assert written[4] == (
         chemical_classification_json,
-        sample_dir / "bioactivity" / "step4_bioactivity.json",
-        sample_dir / "bioactivity" / "bioactivity_predictions.tsv",
+        sample_dir / "bioactivity_properties" / "bioactivity_properties.json",
+        sample_dir / "bioactivity_properties" / "bioactivity_predictions.tsv",
     )
     # Deep-PK is opt-in (decision 15, T95): a job that did not tick the launcher's box builds Step 4
     # with it off, so nothing leaves the machine. The job's cpus reach the classifier and the
@@ -424,10 +424,10 @@ def test_a_genome_with_no_bgc_runs_the_real_steps_3_and_4_and_completes_the_job(
     job = run()
 
     assert job.status == "completed", job.error_message
-    chemical_classification = json.loads((sample_dir / "classification" / "step3_classification.json").read_text())
-    bioactivity_properties = json.loads((sample_dir / "bioactivity" / "step4_bioactivity.json").read_text())
-    assert chemical_classification["total_classified_bgcs"] == 0 and chemical_classification["metadata"]["source_file"].endswith("step2_predictions.json")
-    assert bioactivity_properties["total_evaluated_bgcs"] == 0 and bioactivity_properties["metadata"]["source_file"].endswith("step3_classification.json")
+    chemical_classification = json.loads((sample_dir / "chemical_classification" / "chemical_classification.json").read_text())
+    bioactivity_properties = json.loads((sample_dir / "bioactivity_properties" / "bioactivity_properties.json").read_text())
+    assert chemical_classification["total_classified_bgcs"] == 0 and chemical_classification["metadata"]["source_file"].endswith("chemical_structure.json")
+    assert bioactivity_properties["total_evaluated_bgcs"] == 0 and bioactivity_properties["metadata"]["source_file"].endswith("chemical_classification.json")
 
 
 # ------------------------------------------------------------------------------
@@ -438,8 +438,8 @@ def test_a_genome_with_no_bgc_runs_the_real_steps_3_and_4_and_completes_the_job(
 @pytest.mark.parametrize(
     ("step", "report", "label"),
     [
-        (3, "classification/step3_classification.json", "Step 3 classifications"),
-        (4, "bioactivity/step4_bioactivity.json", "Step 4 bioactivity"),
+        (3, "chemical_classification/chemical_classification.json", "Step 3 classifications"),
+        (4, "bioactivity_properties/bioactivity_properties.json", "Step 4 bioactivity"),
     ],
 )
 def test_a_step_output_that_cannot_be_merged_fails_the_job_and_never_says_completed(
@@ -516,7 +516,7 @@ def test_a_dataset_bgc_mining_wrote_that_cannot_be_read_fails_the_job_before_che
 
 
 def test_a_diagram_that_cannot_be_read_is_a_job_warning_not_a_failure_and_not_a_clean_success(worker, monkeypatch, tmp_path):
-    svg = tmp_path / "results" / SAMPLE / "structures" / "raichu" / "BGC_1_raichu_product.svg"  # inside the tree (T248)
+    svg = tmp_path / "results" / SAMPLE / "chemical_structure" / "raichu" / "BGC_1_raichu_product.svg"  # inside the tree (T248)
     svg.parent.mkdir(parents=True)
     svg.write_bytes(b"\xff\xfe\x00<svg")  # exists, is not UTF-8
     chemical_structure_report = json.loads(json.dumps(CHEMICAL_STRUCTURE_REPORT))
@@ -567,8 +567,9 @@ def test_a_jobs_logs_are_in_the_sample_from_the_start_and_the_servers_directory_
     (run_dir,) = (sample_dir / "logs").glob("run-*")
     assert (run_dir / "initialization.log").is_file()
     # the tool logs of every step are in the run directory, where the job's own lines point
-    step_logs = sorted(path.relative_to(run_dir).parts[0] for path in run_dir.glob("step_*/tool_*.log"))
-    assert step_logs == sorted(set(step_logs)) and any(name.startswith("step_02_") for name in step_logs)
+    step_logs = sorted(path.relative_to(run_dir).parts[0] for path in run_dir.glob("*/tool_*.log"))
+    # each step logs in a directory named after its id (T252)
+    assert step_logs == sorted(set(step_logs)) and "chemical_structure" in step_logs and set(step_logs) <= set(STEP_IDS)
     saved = (sample_dir / "logs" / "pipeline_execution.log").read_text(encoding="utf-8").split("\n")
     assert saved and job.logs[: len(saved)] == saved  # the job's log up to the moment it is saved
     assert not (sample_dir / "logs" / "tool_logs").exists()  # the end-of-job copy is gone
@@ -679,7 +680,7 @@ def test_deeppk_ticked_runs_bioactivity_properties_with_it_and_reports_what_happ
         "1 refused by the service (metadata.deeppk.failures)"
     )
     # The artifact is the file the runner really wrote: the Step 4 report that holds the answers.
-    assert artifact == str(sample_dir / "bioactivity" / "step4_bioactivity.json")
+    assert artifact == str(sample_dir / "bioactivity_properties" / "bioactivity_properties.json")
     assert Path(artifact).is_file()
 
 
@@ -764,7 +765,7 @@ def test_paras_is_not_asked_and_its_card_is_bypassed_by_default(worker, monkeypa
     assert not any("paras" in tools for _step, tools in checked)
     status, snippet, artifact = _paras_card(job)
     assert (status, snippet, artifact) == ("bypassed", pipeline_runner.PARAS_NOT_REQUESTED, "")
-    assert pipeline_runner.job_parameters(**_parameters_options())["step2"]["paras"] == {"requested": False}
+    assert pipeline_runner.job_parameters(**_parameters_options())["chemical_structure"]["paras"] == {"requested": False}
 
 
 def test_paras_ticked_is_verified_before_bgc_mining_passed_to_chemical_structure_and_reported(worker, monkeypatch):
@@ -791,10 +792,10 @@ def test_paras_ticked_is_verified_before_bgc_mining_passed_to_chemical_structure
     assert status == "completed"
     assert snippet == (
         "PARAS (paras, vote_fraction): 6 A-domain record(s) carry its call; 6 protein(s) asked in 1 driver run(s), "
-        "9 A domain(s) found; 1 could not be joined (metadata.step2_warnings, stage paras)"
+        "9 A domain(s) found; 1 could not be joined (metadata.chemical_structure_warnings, stage paras)"
     )
-    assert artifact == str(sample_dir / "structures" / "step2_predictions.json")
-    recorded = json.loads((sample_dir / CONSOLIDATED).read_text())["metadata"]["parameters"]["step2"]["paras"]
+    assert artifact == str(sample_dir / "chemical_structure" / "chemical_structure.json")
+    recorded = json.loads((sample_dir / CONSOLIDATED).read_text())["metadata"]["parameters"]["chemical_structure"]["paras"]
     assert recorded == {
         "requested": True,
         "model": "paras",
@@ -886,7 +887,7 @@ def test_chamois_ticked_runs_chemical_classification_with_it_and_reports_what_ha
     assert status == "completed"
     assert snippet == "3 BGC(s) predicted from 2 region file(s) by CHAMOIS 0.2.2; 1 miss(es), blocks left null (metadata.chamois_warnings)"
     # The artifact is the file the runner really wrote: the Step 3 report whose chamois blocks hold the answers.
-    assert artifact == str(sample_dir / "classification" / "step3_classification.json")
+    assert artifact == str(sample_dir / "chemical_classification" / "chemical_classification.json")
     assert Path(artifact).is_file()
 
 
@@ -969,15 +970,15 @@ def test_chemical_structure_runs_funsuite_chemical_structure_with_the_raichu_env
     log_dir = Path(argv[argv.index("--log-dir") + 1])
     assert argv == [
         "-m", "funsuite_bgc_np.cli", "chemical-structure", str(sample_dir / CONSOLIDATED),
-        "--output", str(sample_dir / "structures" / "step2_predictions.json"),
-        "--output-tsv", str(sample_dir / "structures" / "stachelhaus_nn_predictions.tsv"),
+        "--output", str(sample_dir / "chemical_structure" / "chemical_structure.json"),
+        "--output-tsv", str(sample_dir / "chemical_structure" / "stachelhaus_nn_predictions.tsv"),
         "--engine", "ensemble",
         "--antismash-dir", str(sample_dir / "antismash"),
-        "--svg-dir", str(sample_dir / "structures" / "raichu"),
+        "--svg-dir", str(sample_dir / "chemical_structure" / "raichu"),
         "--cpus", "1",  # the job's allocation (T100): the `cpus` this job was started with
         "--log-dir", str(log_dir),
     ]
-    assert log_dir.name == "step_02_structure_prediction"
+    assert log_dir.name == "chemical_structure"
     env = dict(line.split("=", 1) for line in (prefix / "env.txt").read_text().splitlines() if "=" in line)
     assert env["PATH"].split(os.pathsep)[0] == str(python.parent)
     assert "PYTHONPATH" not in env and env["PYTHONUNBUFFERED"] == "1"
@@ -991,14 +992,14 @@ def test_chemical_structure_runs_funsuite_chemical_structure_with_the_raichu_env
     assert any(line.endswith("[Chemical Structure] stand-in structure: routing the core enzymes") for line in job.logs)
     assert any(line.endswith("[Chemical Structure] stand-in structure: report written") for line in job.logs)
     # Every card is counted from the report the subprocess wrote.
-    report_json = sample_dir / "structures" / "step2_predictions.json"
+    report_json = sample_dir / "chemical_structure" / "chemical_structure.json"
     assert _cards(job) == {
         # The routing card says the routes in plain words (decision D3) and names the routes table, which the command passes no path
         # for: `funsuite chemical-structure` writes it beside the report.
         "tractability": (
             "completed",
             "3 BGC(s) routed: 1 Assembled, 1 Partial, 1 Class only; 1 of 3 carry a structure",
-            str(sample_dir / "structures" / "structure_routes.tsv"),
+            str(sample_dir / "chemical_structure" / "structure_routes.tsv"),
         ),
         "stachelhaus_nn": (
             "completed",
@@ -1013,7 +1014,7 @@ def test_chemical_structure_runs_funsuite_chemical_structure_with_the_raichu_env
         "raichu": (
             "completed",
             "1 SMILES and 1 product SVG(s) for 1 Assembled BGC(s)",
-            str(sample_dir / "structures" / "raichu"),
+            str(sample_dir / "chemical_structure" / "raichu"),
         ),
         "bgcmap": ("completed", "1 of 1 structure(s) scored", str(report_json)),
     }
@@ -1122,7 +1123,7 @@ def test_the_routing_card_says_the_routes_in_plain_words_and_names_the_routes_ta
             "metadata": {"bgc_map_skipped": True, "bgc_map_warnings": []},
         }
     )
-    report_json, routes_tsv = tmp_path / "step2_predictions.json", tmp_path / "structure_routes.tsv"
+    report_json, routes_tsv = tmp_path / "chemical_structure.json", tmp_path / "structure_routes.tsv"
     pipeline_runner._report_chemical_structure_status(jm, "j", report, report_json, Path("t.tsv"), Path("svg"), routes_tsv)
     status, snippet, artifact = _cards(jm.get_job("j"))["tractability"]
     assert status == "completed"
@@ -1140,7 +1141,7 @@ def test_the_routing_card_says_the_routes_in_plain_words_and_names_the_routes_ta
 
     card = next(t for t in ALL_PIPELINE_TOOLS if t["id"] == "tractability")
     assert card["name"] == "Structure routing (FunSuite rule)"
-    assert pipeline_runner.CHEMICAL_STRUCTURE_ROUTES_TSV == Path("structures") / "structure_routes.tsv"
+    assert pipeline_runner.CHEMICAL_STRUCTURE_ROUTES_TSV == Path("chemical_structure") / "structure_routes.tsv"
 
 
 def test_chemical_structure_cards_name_the_partial_structures_and_do_not_count_them_as_scored_or_failed():
@@ -1207,7 +1208,7 @@ def test_chemical_structure_cards_count_the_recorded_failures():
         report(
             [drawn, ripp],
             raichu_structures_failed=1,
-            step2_warnings_by_stage={"antismash-json": 1, "raichu-svg": 2, "ripp-hunter": 1},
+            chemical_structure_warnings_by_stage={"antismash-json": 1, "raichu-svg": 2, "ripp-hunter": 1},
         ),
         Path("r.json"),
         Path("t.tsv"),
@@ -1216,10 +1217,10 @@ def test_chemical_structure_cards_count_the_recorded_failures():
     cards = _cards(jm.get_job("j"))
     assert cards["raichu"][0] == "completed"  # one structure was drawn
     assert "; RAIChU failed on 1 BGC(s)" in cards["raichu"][1]
-    assert "3 warning(s) in metadata.step2_warnings (antismash-json 1, raichu-svg 2)" in cards["raichu"][1]
+    assert "3 warning(s) in metadata.chemical_structure_warnings (antismash-json 1, raichu-svg 2)" in cards["raichu"][1]
     assert cards["ripp"][:2] == (
         "completed",
-        "0 of 1 RiPP BGC(s) searched gave a core peptide hypothesis; 1 warning(s) in metadata.step2_warnings (ripp-hunter 1)",
+        "0 of 1 RiPP BGC(s) searched gave a core peptide hypothesis; 1 warning(s) in metadata.chemical_structure_warnings (ripp-hunter 1)",
     )
 
     failed = {"bgc_id": "B", "consensus_class": "NRPS", "status": "ok", "raichu_details": {"error": "RuntimeError: boom"}}
@@ -1281,7 +1282,7 @@ def test_every_card_that_ran_names_a_file_or_folder_the_runner_wrote():
     point at that step's report; bypassed cards name nothing."""
     jm = JobManager()
     jm.create_job(job_id="j", sample_name=SAMPLE, input_path="in", output_dir="out")
-    chemical_classification, bioactivity_properties = Path("results/S/classification/step3_classification.json"), Path("results/S/bioactivity/step4.json")
+    chemical_classification, bioactivity_properties = Path("results/S/chemical_classification/chemical_classification.json"), Path("results/S/bioactivity_properties/step4.json")
     meta3 = {
         "npclassifier_unique_smiles": 2, "npclassifier_classified": 2, "npclassifier_warnings": [],
         "classyfire_unique_smiles": 2, "classyfire_classified": 0, "classyfire_warnings": [{"x": 1}],
@@ -1843,36 +1844,36 @@ def _at(record, *path):
 
 #: (funsuite command, argparse dest) -> where the record states the same threshold.
 CLI_THRESHOLDS = [
-    ("antismash", "annotation_profile", ("step1", "antismash", "annotation_profile")),
-    ("bgc-mining", "antismash_annotation_profile", ("step1", "antismash", "annotation_profile")),
-    *[("fbgm", key, ("step1", "fbgm", key)) for key in ("pred_score_top_ratio", "pred_score_threshold", "n_submodel")],
-    *[("bgc-mining", key, ("step1", "fbgm", key)) for key in ("pred_score_top_ratio", "pred_score_threshold", "n_submodel")],
+    ("antismash", "annotation_profile", ("bgc_mining", "antismash", "annotation_profile")),
+    ("bgc-mining", "antismash_annotation_profile", ("bgc_mining", "antismash", "annotation_profile")),
+    *[("fbgm", key, ("bgc_mining", "fbgm", key)) for key in ("pred_score_top_ratio", "pred_score_threshold", "n_submodel")],
+    *[("bgc-mining", key, ("bgc_mining", "fbgm", key)) for key in ("pred_score_top_ratio", "pred_score_threshold", "n_submodel")],
     *[
-        ("funbgcex", key, ("step1", "funbgcex", key))
+        ("funbgcex", key, ("bgc_mining", "funbgcex", key))
         for key in ("mode", "gap", "bgc_gap", "min_length", "num_checked", "min_identity", "additional_genes")
     ],
     *[
-        ("bgc-mining", f"funbgcex_{key}", ("step1", "funbgcex", key))
+        ("bgc-mining", f"funbgcex_{key}", ("bgc_mining", "funbgcex", key))
         for key in ("mode", "gap", "bgc_gap", "min_length", "num_checked", "min_identity", "additional_genes")
     ],
-    ("icsbgc", "evalue", ("step1", "icsbgc", "evalue")),
-    ("bgc-mining", "icsbgc_evalue", ("step1", "icsbgc", "evalue")),
-    ("mibig-blast", "evalue", ("step1", "mibig_blast", "evalue")),
-    ("consolidate", "mibig_evalue", ("step1", "mibig_blast", "evalue")),
-    ("bgc-mining", "mibig_evalue", ("step1", "mibig_blast", "evalue")),
-    ("bigscape", "cutoff", ("step1", "bigscape", "cutoff")),
-    ("bigscape", "classify", ("step1", "bigscape", "classify")),
-    ("consolidate", "bigscape_cutoff", ("step1", "bigscape", "cutoff")),
-    ("consolidate", "bigscape_classify", ("step1", "bigscape", "classify")),
-    ("bgc-mining", "bigscape_cutoff", ("step1", "bigscape", "cutoff")),
-    ("bgc-mining", "bigscape_classify", ("step1", "bigscape", "classify")),
-    ("consolidate", "min_overlap_bp", ("step1", "consolidation", "min_overlap_bp")),
-    ("consolidate", "min_overlap_fraction", ("step1", "consolidation", "min_overlap_fraction")),
-    ("consolidate", "captain_max_distance_bp", ("step1", "consolidation", "captain_max_distance_bp")),
-    ("bgc-mining", "captain_max_distance_bp", ("step1", "consolidation", "captain_max_distance_bp")),
-    *[("cassis", key, ("step1", "cassis", key)) for key in ("gap_length", "frequency", "meme_evalue", "fimo_pvalue")],
-    ("starfish", "sketch_merge_bp", ("step1", "starfish", "sketch_merge_bp")),
-    ("bgc-mining", "starfish_sketch_merge_bp", ("step1", "starfish", "sketch_merge_bp")),
+    ("icsbgc", "evalue", ("bgc_mining", "icsbgc", "evalue")),
+    ("bgc-mining", "icsbgc_evalue", ("bgc_mining", "icsbgc", "evalue")),
+    ("mibig-blast", "evalue", ("bgc_mining", "mibig_blast", "evalue")),
+    ("consolidate", "mibig_evalue", ("bgc_mining", "mibig_blast", "evalue")),
+    ("bgc-mining", "mibig_evalue", ("bgc_mining", "mibig_blast", "evalue")),
+    ("bigscape", "cutoff", ("bgc_mining", "bigscape", "cutoff")),
+    ("bigscape", "classify", ("bgc_mining", "bigscape", "classify")),
+    ("consolidate", "bigscape_cutoff", ("bgc_mining", "bigscape", "cutoff")),
+    ("consolidate", "bigscape_classify", ("bgc_mining", "bigscape", "classify")),
+    ("bgc-mining", "bigscape_cutoff", ("bgc_mining", "bigscape", "cutoff")),
+    ("bgc-mining", "bigscape_classify", ("bgc_mining", "bigscape", "classify")),
+    ("consolidate", "min_overlap_bp", ("bgc_mining", "consolidation", "min_overlap_bp")),
+    ("consolidate", "min_overlap_fraction", ("bgc_mining", "consolidation", "min_overlap_fraction")),
+    ("consolidate", "captain_max_distance_bp", ("bgc_mining", "consolidation", "captain_max_distance_bp")),
+    ("bgc-mining", "captain_max_distance_bp", ("bgc_mining", "consolidation", "captain_max_distance_bp")),
+    *[("cassis", key, ("bgc_mining", "cassis", key)) for key in ("gap_length", "frequency", "meme_evalue", "fimo_pvalue")],
+    ("starfish", "sketch_merge_bp", ("bgc_mining", "starfish", "sketch_merge_bp")),
+    ("bgc-mining", "starfish_sketch_merge_bp", ("bgc_mining", "starfish", "sketch_merge_bp")),
 ]
 
 
@@ -1890,14 +1891,14 @@ def test_the_recorded_service_settings_are_those_the_cli_builds_without_flags():
     # NP-Classifier runs locally (T191): nothing to tune, so the record names the pinned code and the models.
     from funsuite_bgc_np.npclassifier import NPCLASSIFIER_MODEL_RECORD, NPCLASSIFIER_MODELS, NPCLASSIFIER_PINNED_SHA
 
-    assert _at(_parameters(), "step3", "npclassifier") == {
+    assert _at(_parameters(), "chemical_classification", "npclassifier") == {
         "upstream_commit": NPCLASSIFIER_PINNED_SHA,
         "model_record": NPCLASSIFIER_MODEL_RECORD,
         "models": sorted(NPCLASSIFIER_MODELS),
     }
-    assert _at(_parameters(), "step3", "classyfire") == pipeline_runner._settings(cli._classyfire_config_from_args(classify))
+    assert _at(_parameters(), "chemical_classification", "classyfire") == pipeline_runner._settings(cli._classyfire_config_from_args(classify))
     bioactivity = commands["bioactivity-properties"].parse_args(["sample", "--deeppk"])
-    asked = _at(_parameters(deeppk=True), "step4", "deeppk")
+    asked = _at(_parameters(deeppk=True), "bioactivity_properties", "deeppk")
     assert asked.pop("requested") is True
     assert asked == pipeline_runner._settings(cli._deeppk_config_from_args(bioactivity))
 
@@ -1913,7 +1914,7 @@ def test_the_recorded_thresholds_are_the_defaults_of_the_functions_the_job_calls
     def default(function, name):
         return inspect.signature(function).parameters[name].default
 
-    record = _parameters()["step1"]
+    record = _parameters()["bgc_mining"]
     for key, value in record["fbgm"].items():
         assert default(fbgm.run_fbgm, key) == value, key
     for key, value in record["funbgcex"].items():
@@ -1944,7 +1945,7 @@ def test_the_recorded_thresholds_are_the_defaults_of_the_functions_the_job_calls
 def test_the_consensus_tier_limits_are_the_ones_the_merger_applies():
     from funsuite_bgc_np.consolidation.consolidator import compute_consensus_tier
 
-    limits = _parameters()["step1"]["consolidation"]["consensus_tier_min_tools"]
+    limits = _parameters()["bgc_mining"]["consolidation"]["consensus_tier_min_tools"]
     assert limits == {"High": 4, "Medium": 2}
     assert compute_consensus_tier(limits["High"]) == "High" and compute_consensus_tier(limits["High"] - 1) == "Medium"
     assert compute_consensus_tier(limits["Medium"]) == "Medium" and compute_consensus_tier(limits["Medium"] - 1) == "Low"
@@ -1955,13 +1956,13 @@ def test_the_record_reads_the_defaults_when_the_job_starts_and_keeps_no_copy(mon
     retyped, and a threshold added to a section of the table appears without a change here."""
     from funsuite_bgc_np.defaults import TOOL_DEFAULTS
 
-    assert _parameters()["step1"]["bigscape"]["cutoff"] == 0.3
+    assert _parameters()["bgc_mining"]["bigscape"]["cutoff"] == 0.3
     monkeypatch.setitem(TOOL_DEFAULTS["bigscape"], "cutoff", 0.77)
     monkeypatch.setitem(TOOL_DEFAULTS["fbgm"], "n_submodel", 5)
     monkeypatch.setitem(TOOL_DEFAULTS["consolidation"], "min_overlap_bp", 9)
     monkeypatch.setitem(TOOL_DEFAULTS["mibig_blast"], "evalue", 1e-3)
     monkeypatch.setitem(TOOL_DEFAULTS["funbgcex"], "a_new_threshold", 12)
-    bgc_mining = _parameters()["step1"]
+    bgc_mining = _parameters()["bgc_mining"]
     assert bgc_mining["bigscape"]["cutoff"] == 0.77
     assert bgc_mining["fbgm"]["n_submodel"] == 5
     assert bgc_mining["consolidation"]["min_overlap_bp"] == 9
@@ -1973,33 +1974,33 @@ def test_the_record_reads_the_defaults_when_the_job_starts_and_keeps_no_copy(mon
 
 
 def test_the_record_names_only_what_the_job_runs():
-    record = _parameters(mining_tools=["antismash"], skip_bigscape=True, skip_mibig_blast=True, skip_corefinder=False)["step1"]
+    record = _parameters(mining_tools=["antismash"], skip_bigscape=True, skip_mibig_blast=True, skip_corefinder=False)["bgc_mining"]
     assert record["mining_tools"] == ["antismash"]
     assert set(record) == {"mining_tools", "antismash", "consolidation", "mibig_blast", "bigscape", "corefinder"}
     # A stage the job skips carries no number: none is in force.
     assert record["mibig_blast"] == {"run": False} and record["bigscape"] == {"run": False}
     assert record["corefinder"] == {"run": True}
-    assert _parameters(smips_on_tsv=True)["step1"]["smips"] == {"interproscan_tsv_supplied": True, "applications": None}
-    assert _parameters()["step1"]["smips"]["applications"] == ["PROSITE-patterns", "SUPERFAMILY", "Pfam", "SMART", "NCBIFAM"]
-    scan_only = _parameters(icsbgc_skip_cassis=True)["step1"]["icsbgc"]
+    assert _parameters(smips_on_tsv=True)["bgc_mining"]["smips"] == {"interproscan_tsv_supplied": True, "applications": None}
+    assert _parameters()["bgc_mining"]["smips"]["applications"] == ["PROSITE-patterns", "SUPERFAMILY", "Pfam", "SMART", "NCBIFAM"]
+    scan_only = _parameters(icsbgc_skip_cassis=True)["bgc_mining"]["icsbgc"]
     assert scan_only == {"evalue": 1.0e-4, "skip_cassis": True}
-    with_cassis = _parameters()["step1"]["icsbgc"]
+    with_cassis = _parameters()["bgc_mining"]["icsbgc"]
     assert with_cassis["cassis_parameters"] == {"gap_length": 2, "frequency": 14, "meme_evalue": 1.0e5, "fimo_pvalue": 0.00006}
-    assert _parameters(starfish_sketch_merge_bp=1234)["step1"]["starfish"] == {"sketch_merge_bp": 1234}
+    assert _parameters(starfish_sketch_merge_bp=1234)["bgc_mining"]["starfish"] == {"sketch_merge_bp": 1234}
 
 
 def test_the_opt_in_services_are_recorded_as_not_requested_unless_the_box_was_ticked():
     default = _parameters()
-    assert default["step3"]["chamois"] == {"requested": False}
-    assert default["step4"]["deeppk"] == {"requested": False}  # no setting: nothing is sent
+    assert default["chemical_classification"]["chamois"] == {"requested": False}
+    assert default["bioactivity_properties"]["deeppk"] == {"requested": False}  # no setting: nothing is sent
     ticked = _parameters(deeppk=True, chamois=True)
-    assert ticked["step3"]["chamois"] == {"requested": True}
-    assert ticked["step4"]["deeppk"]["requested"] is True and ticked["step4"]["deeppk"]["endpoint"].startswith("https://")
-    assert "cache_dir" not in ticked["step4"]["deeppk"] and "cache_dir" not in default["step3"]["npclassifier"]
+    assert ticked["chemical_classification"]["chamois"] == {"requested": True}
+    assert ticked["bioactivity_properties"]["deeppk"]["requested"] is True and ticked["bioactivity_properties"]["deeppk"]["endpoint"].startswith("https://")
+    assert "cache_dir" not in ticked["bioactivity_properties"]["deeppk"] and "cache_dir" not in default["chemical_classification"]["npclassifier"]
 
 
 def test_chemical_structure_options_are_the_ones_the_command_passes(tmp_path):
-    chemical_structure = _parameters()["step2"]
+    chemical_structure = _parameters()["chemical_structure"]
     command = pipeline_runner.chemical_structure_command(Path("python"), tmp_path / "c.json", tmp_path, tmp_path, 3)
     assert command[command.index("--engine") + 1] == chemical_structure["engine"] == "ensemble"
     assert [flag for flag in command if flag.startswith("--skip-")] == [f"--skip-{name}" for name in chemical_structure["skipped"]] == []
@@ -2007,19 +2008,19 @@ def test_chemical_structure_options_are_the_ones_the_command_passes(tmp_path):
 
 def test_the_routing_constants_are_recorded_from_the_table_and_have_no_option(monkeypatch):
     """T235 (answer 8, decision 21): `min_at_modules` and `assembly_cap` are constants of TOOL_DEFAULTS that a web job runs and
-    records as `step2.routing`, copied from the table (never retyped) and equal to what the Step 2 report says it routed with."""
+    records as `chemical_structure.routing`, copied from the table (never retyped) and equal to what the Step 2 report says it routed with."""
     from funsuite_bgc_np.defaults import FIXED_SECTIONS, TOOL_DEFAULTS
     from funsuite_bgc_np.structure_routing import RoutingParameters
 
-    recorded = _parameters()["step2"]["routing"]
+    recorded = _parameters()["chemical_structure"]["routing"]
     assert recorded == TOOL_DEFAULTS["structure_routing"] and set(recorded) == {"min_at_modules", "assembly_cap"}
     assert recorded is not TOOL_DEFAULTS["structure_routing"]  # a copy: editing the record never edits the table
     recorded["assembly_cap"] += 1
-    assert _parameters()["step2"]["routing"] == TOOL_DEFAULTS["structure_routing"]
+    assert _parameters()["chemical_structure"]["routing"] == TOOL_DEFAULTS["structure_routing"]
     # never retyped: change the table and the record follows it (a key added there appears here, as for every tool's section)
     monkeypatch.setitem(TOOL_DEFAULTS["structure_routing"], "assembly_cap", 5)
     monkeypatch.setitem(TOOL_DEFAULTS["structure_routing"], "a_future_constant", 1)
-    assert _parameters()["step2"]["routing"] == {"min_at_modules": 2, "assembly_cap": 5, "a_future_constant": 1}
+    assert _parameters()["chemical_structure"]["routing"] == {"min_at_modules": 2, "assembly_cap": 5, "a_future_constant": 1}
     monkeypatch.undo()
     # the same two numbers the Step 2 report records as `routing` (RoutingProvenance) and the router reads
     parameters = RoutingParameters.from_defaults()
@@ -2037,11 +2038,11 @@ def test_the_cpus_and_the_esm_limit_are_what_the_steps_use(monkeypatch):
 
     assert _parameters(cpus=3)["cpus"] == 3
     assert _parameters(cpus=None)["cpus"] == available_cpus()
-    assert _parameters()["step2"]["bgc_map"] == {"esm_working_set_mb": 8000}
+    assert _parameters()["chemical_structure"]["bgc_map"] == {"esm_working_set_mb": 8000}
     monkeypatch.setenv("FUNSUITE_BGC_MAC_MAP_ESM_MB", "6000")
     record = _parameters()
-    assert record["step2"]["bgc_map"] == {"esm_working_set_mb": 6000}
-    assert record["step3"]["bgc_mac"] == {"esm_working_set_mb": 6000}
+    assert record["chemical_structure"]["bgc_map"] == {"esm_working_set_mb": 6000}
+    assert record["chemical_classification"]["bgc_mac"] == {"esm_working_set_mb": 6000}
 
 
 def test_the_data_dictionary_documents_every_key_of_the_record():
@@ -2119,13 +2120,13 @@ def test_the_job_log_states_the_thresholds_before_the_first_tool_and_says_where_
     log = "\n".join(run().logs)
 
     assert log.index("All pre-flight checks passed") < log.index("Thresholds in force") < log.index("Started Tool")
-    assert "[parameters] step1 bigscape: run=true, cutoff=0.3, classify=\"category\", hash_seed=\"0\", numpy_seed=0" in log
+    assert "[parameters] bgc_mining bigscape: run=true, cutoff=0.3, classify=\"category\", hash_seed=\"0\", numpy_seed=0" in log
     assert (
-        "[parameters] step1 consolidation: min_overlap_bp=1, min_overlap_fraction=0.0, captain_max_distance_bp=1000, "
+        "[parameters] bgc_mining consolidation: min_overlap_bp=1, min_overlap_fraction=0.0, captain_max_distance_bp=1000, "
         "consensus_tier_min_tools={\"High\": 4, \"Medium\": 2}"
     ) in log
-    assert "[parameters] step1 mibig_blast: run=true, evalue=1e-05" in log
-    assert "[parameters] step3 chamois: requested=false" in log and "[parameters] step4 deeppk: requested=false" in log
+    assert "[parameters] bgc_mining mibig_blast: run=true, evalue=1e-05" in log
+    assert "[parameters] chemical_classification chamois: requested=false" in log and "[parameters] bioactivity_properties deeppk: requested=false" in log
     assert "Recorded the thresholds in force in metadata.parameters of fungi_bgc_consolidated.json" in log
 
 
@@ -2146,7 +2147,7 @@ def test_the_web_job_passes_no_captain_threshold_and_records_the_default(worker,
 
     assert "captain_max_distance_bp" not in seen
     recorded = json.loads((results / SAMPLE / CONSOLIDATED).read_text())["metadata"]["parameters"]
-    assert recorded["step1"]["consolidation"]["captain_max_distance_bp"] == TOOL_DEFAULTS["consolidation"]["captain_max_distance_bp"] == 1000
+    assert recorded["bgc_mining"]["consolidation"]["captain_max_distance_bp"] == TOOL_DEFAULTS["consolidation"]["captain_max_distance_bp"] == 1000
 
 
 def test_a_finished_job_keeps_the_record_through_the_final_merge(worker, monkeypatch):
@@ -2215,7 +2216,7 @@ def test_a_report_without_the_record_loads_and_is_enriched_as_before(tmp_path):
 
     newer = {**older, "metadata": {**older["metadata"], "parameters": _parameters()}}
     report = ConsolidatedSampleReport.model_validate(newer)
-    assert report.metadata["parameters"]["step1"]["bigscape"]["cutoff"] == 0.3
+    assert report.metadata["parameters"]["bgc_mining"]["bigscape"]["cutoff"] == 0.3
     path.write_text(json.dumps(newer))
     assert pipeline_runner.enrich_consolidated_json(path).data["metadata"]["parameters"] == report.metadata["parameters"]
 
@@ -2235,9 +2236,9 @@ SECRET = "TOP SECRET: not a drawing"
 
 def _diagram_tree(root: Path, name: str = "S1") -> Path:
     """A sample tree as `funsuite chemical-structure` leaves it: one Assembled BGC whose report names its two RAIChU diagrams in
-    `structures/raichu/` by absolute path (the producer resolves the directory), and a secret and an SVG beside it."""
+    `chemical_structure/raichu/` by absolute path (the producer resolves the directory), and a secret and an SVG beside it."""
     tree = root / name
-    raichu = tree / "structures" / "raichu"
+    raichu = tree / "chemical_structure" / "raichu"
     raichu.mkdir(parents=True)
     (tree / "consolidated").mkdir()
     (tree / CONSOLIDATED).write_text(json.dumps({"sample_id": name, "bgcs": [{"consolidated_id": "BGC_1"}]}), encoding="utf-8")
@@ -2256,7 +2257,7 @@ def _diagram_tree(root: Path, name: str = "S1") -> Path:
 def _point(tree: Path, **fields: Any) -> None:
     """Write the tree's Step 2 report with one Assembled record carrying ``fields``."""
     record = {"bgc_id": "BGC_1", "structure_route": "A_ASSEMBLE", "predicted_structure_smiles": "CC(=O)O", **fields}
-    report = tree / "structures" / "step2_predictions.json"
+    report = tree / "chemical_structure" / "chemical_structure.json"
     report.write_text(json.dumps({"predictions": [record]}), encoding="utf-8")
 
 
@@ -2292,21 +2293,21 @@ def guard_pointer_to_any_file_outside(runner: Any, root: Path) -> None:
     tree = _diagram_tree(root)
     _point(tree, raichu_product_svg=str(root / "secret.txt"), raichu_pathway_svg=str(root / "outside.svg"))
     record, warnings = _merged(runner, tree)
-    _shows_own(record)  # the tree's own structures/raichu/ diagrams, found by BGC id
+    _shows_own(record)  # the tree's own chemical_structure/raichu/ diagrams, found by BGC id
     _refused(warnings, root / "secret.txt", root / "outside.svg")
 
 
 def guard_pointer_to_a_file_inside_that_is_no_drawing(runner: Any, root: Path) -> None:
     tree = _diagram_tree(root)
-    _point(tree, raichu_product_svg=str(tree / CONSOLIDATED), raichu_pathway_svg=str(tree / "structures" / "step2_predictions.json"))
+    _point(tree, raichu_product_svg=str(tree / CONSOLIDATED), raichu_pathway_svg=str(tree / "chemical_structure" / "chemical_structure.json"))
     record, warnings = _merged(runner, tree)
     _shows_own(record)
-    _refused(warnings, tree / CONSOLIDATED, tree / "structures" / "step2_predictions.json")
+    _refused(warnings, tree / CONSOLIDATED, tree / "chemical_structure" / "chemical_structure.json")
 
 
 def guard_dot_dot_out_of_the_tree(runner: Any, root: Path) -> None:
     tree = _diagram_tree(root)
-    climbing = f"{tree}/structures/raichu/../../../outside.svg"
+    climbing = f"{tree}/chemical_structure/raichu/../../../outside.svg"
     _point(tree, raichu_product_svg=climbing)
     record, warnings = _merged(runner, tree)
     _shows_own(record)
@@ -2316,7 +2317,7 @@ def guard_dot_dot_out_of_the_tree(runner: Any, root: Path) -> None:
 def guard_link_inside_the_tree_that_leaves_it(runner: Any, root: Path) -> None:
     """The recorded path and the fallback's own file name are both a link to a file outside: neither is read."""
     tree = _diagram_tree(root)
-    product = tree / "structures" / "raichu" / "BGC_1_raichu_product.svg"
+    product = tree / "chemical_structure" / "raichu" / "BGC_1_raichu_product.svg"
     product.unlink()
     product.symlink_to(root / "outside.svg")
     _point(tree, raichu_product_svg=str(product))
@@ -2328,7 +2329,7 @@ def guard_link_inside_the_tree_that_leaves_it(runner: Any, root: Path) -> None:
 
 def guard_link_to_a_file_of_the_tree_that_is_no_drawing(runner: Any, root: Path) -> None:
     tree = _diagram_tree(root)
-    link = tree / "structures" / "raichu" / "BGC_1_alternative.svg"
+    link = tree / "chemical_structure" / "raichu" / "BGC_1_alternative.svg"
     link.symlink_to(Path("..") / ".." / CONSOLIDATED)
     _point(tree, raichu_product_svg=str(link))
     record, warnings = _merged(runner, tree)
@@ -2339,8 +2340,8 @@ def guard_link_to_a_file_of_the_tree_that_is_no_drawing(runner: Any, root: Path)
 def guard_path_that_does_not_end_in_svg(runner: Any, root: Path) -> None:
     """A recorded name that is not a .svg is refused even when it leads to a drawing of the tree."""
     tree = _diagram_tree(root)
-    (tree / "structures" / "raichu" / "drawn.svg").write_text("<svg>reached through a .txt name</svg>", encoding="utf-8")
-    link = tree / "structures" / "raichu" / "diagram.txt"
+    (tree / "chemical_structure" / "raichu" / "drawn.svg").write_text("<svg>reached through a .txt name</svg>", encoding="utf-8")
+    link = tree / "chemical_structure" / "raichu" / "diagram.txt"
     link.symlink_to("drawn.svg")
     _point(tree, raichu_product_svg=str(link))
     record, warnings = _merged(runner, tree)
@@ -2350,7 +2351,7 @@ def guard_path_that_does_not_end_in_svg(runner: Any, root: Path) -> None:
 
 def guard_relative_pointer_is_read_against_the_tree_not_the_working_directory(runner: Any, root: Path) -> None:
     tree = _diagram_tree(root)
-    relative = Path("structures") / "raichu" / "custom" / "BGC_1_product.svg"
+    relative = Path("chemical_structure") / "raichu" / "custom" / "BGC_1_product.svg"
     (tree / relative).parent.mkdir()
     (tree / relative).write_text("<svg>recorded, relative to the tree</svg>", encoding="utf-8")
     cwd = root / "server-cwd"
@@ -2375,13 +2376,13 @@ def guard_relocated_copy_shows_its_own_drawings(runner: Any, root: Path) -> None
     original = _diagram_tree(root / "first-place")
     copy = root / "second-place" / "S1"
     shutil.copytree(original, copy, symlinks=True)
-    (original / "structures" / "raichu" / "BGC_1_raichu_product.svg").write_text("<svg>the original, redrawn</svg>", encoding="utf-8")
+    (original / "chemical_structure" / "raichu" / "BGC_1_raichu_product.svg").write_text("<svg>the original, redrawn</svg>", encoding="utf-8")
     record, warnings = _merged(runner, copy)
     _shows_own(record)
     _refused(
         warnings,
-        (original / "structures" / "raichu" / "BGC_1_raichu_product.svg").resolve(),
-        (original / "structures" / "raichu" / "BGC_1_raichu_pathway.svg").resolve(),
+        (original / "chemical_structure" / "raichu" / "BGC_1_raichu_product.svg").resolve(),
+        (original / "chemical_structure" / "raichu" / "BGC_1_raichu_pathway.svg").resolve(),
     )
     shutil.rmtree(original)
     record, warnings = _merged(runner, copy)
@@ -2391,7 +2392,7 @@ def guard_relocated_copy_shows_its_own_drawings(runner: Any, root: Path) -> None
 
 def guard_missing_file_is_no_warning(runner: Any, root: Path) -> None:
     tree = _diagram_tree(root)
-    _point(tree, raichu_product_svg=str(tree / "structures" / "raichu" / "gone.svg"), raichu_pathway_svg=str(root / "gone.txt"))
+    _point(tree, raichu_product_svg=str(tree / "chemical_structure" / "raichu" / "gone.svg"), raichu_pathway_svg=str(root / "gone.txt"))
     record, warnings = _merged(runner, tree)
     _shows_own(record)
     assert warnings == []
@@ -2421,9 +2422,9 @@ def guard_inline_drawing_is_kept(runner: Any, root: Path) -> None:
 
 def guard_names_no_file_can_have_do_not_stop_the_merge(runner: Any, root: Path) -> None:
     tree = _diagram_tree(root)
-    loop = tree / "structures" / "raichu" / "loop.svg"
+    loop = tree / "chemical_structure" / "raichu" / "loop.svg"
     loop.symlink_to("loop.svg")
-    for recorded in (str(loop), f"{tree}/structures/raichu/{'x' * 5000}.svg", f"{tree}/structures/raichu/a\x00b.svg"):
+    for recorded in (str(loop), f"{tree}/chemical_structure/raichu/{'x' * 5000}.svg", f"{tree}/chemical_structure/raichu/a\x00b.svg"):
         _point(
             tree,
             raichu_product_svg=recorded,
@@ -2443,7 +2444,7 @@ def guard_tree_reached_through_a_link(runner: Any, root: Path) -> None:
     record, warnings = _merged(runner, linked)  # the report names the real paths, as the producer writes them
     _shows_own(record)
     assert warnings == []
-    _point(linked, raichu_product_svg=str(linked / "structures" / "raichu" / "BGC_1_raichu_product.svg"))
+    _point(linked, raichu_product_svg=str(linked / "chemical_structure" / "raichu" / "BGC_1_raichu_product.svg"))
     record, warnings = _merged(runner, linked)
     assert record["raichu_product_svg_content"] == OWN_PRODUCT and warnings == []
 

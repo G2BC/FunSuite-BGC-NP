@@ -202,7 +202,7 @@ _FLAG = _reason(
 
 
 def _stored(route: str, locus: list[dict], *cores: tuple[str, str | None, list[dict]], mixed: bool = False) -> dict:
-    """A Step 2 record as ``step2_predictions.json`` holds it: ``route_reasons`` is the locus-level reasons and then those of
+    """A Step 2 record as ``chemical_structure.json`` holds it: ``route_reasons`` is the locus-level reasons and then those of
     each core in order, a repeat once (``structure_routing._unique``); ``cores`` repeat the cores' own reasons."""
     listed: list[dict] = []
     for reason in [*locus, *(r for _, _, reasons in cores for r in reasons)]:

@@ -389,9 +389,9 @@ class TestTheRecordCarriesBothOnEveryRoute:
             skip_raichu=True, skip_bgc_map=True,
         )
         assert record.hint_smiles == []
-        warnings = [w for w in record.metadata["step2_warnings"] if w["file"] == "NC_007199.1.json"]
+        warnings = [w for w in record.metadata["chemical_structure_warnings"] if w["file"] == "NC_007199.1.json"]
         assert [w["stage"] for w in warnings] == ["routing-evidence"] and "hint_smiles" in warnings[0]["message"]
-        assert [w["file"] for w in predictor.step2_warnings] == ["NC_007199.1.json"]  # once for the sample
+        assert [w["file"] for w in predictor.chemical_structure_warnings] == ["NC_007199.1.json"]  # once for the sample
 
         good = self._predict(with_references(bgc_of(DEMO, "BGC_007"), DEMO, "007"))
         report = ChemicalStructureReport(sample_id="s", created_at="now", predictions=[good])
@@ -400,14 +400,6 @@ class TestTheRecordCarriesBothOnEveryRoute:
 
 
 class TestOlderReportsLoad:
-    def test_a_report_written_before_t229_loads_with_empty_lists(self) -> None:
-        stored = json.loads((FIXTURES / DEMO / "step2_prediction_before_T227.json").read_text(encoding="utf-8"))
-        assert "analog_hit" not in stored and "hint_smiles" not in stored
-        record = TierAStructurePrediction.model_validate(stored)
-        assert record.analog_hit == [] and record.hint_smiles == []
-        again = json.loads(record.model_dump_json())
-        assert again["analog_hit"] == [] and again["hint_smiles"] == []
-
     def test_a_hint_with_a_missing_completeness_still_loads(self) -> None:
         hint = HintSmiles.model_validate(
             {"smiles": "C", "region": "region001", "candidate_cluster": 1, "method": "upstream:antiSMASH@8.0.4"}
@@ -436,7 +428,7 @@ class TestNeitherReachesAConsumer:
 
     def test_chemical_classification_and_bioactivity_properties_read_no_hint_and_no_analog_as_a_structure(self, tmp_path: Path) -> None:
         report = self._report_with_a_whole_hint()
-        source = tmp_path / "step2_predictions.json"
+        source = tmp_path / "chemical_structure.json"
         for records in (ChemicalClassifier._record_inputs(report, source), _records_from_report(report, source)):
             (record,) = records
             assert record["smiles"] is None and record.get("structure_completeness") is None

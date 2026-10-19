@@ -197,8 +197,8 @@ def test_the_bgc_mining_tool_commands_log_where_they_write(tmp_path: Path) -> No
     [
         ("results/S1", "results/S1"),
         ("results/S1/consolidated/fungi_bgc_consolidated.json", "results/S1"),
-        ("results/S1/structures/step2_predictions.json", "results/S1"),
-        ("results/S1/classification/step3_classification.json", "results/S1"),
+        ("results/S1/chemical_structure/chemical_structure.json", "results/S1"),
+        ("results/S1/chemical_classification/chemical_classification.json", "results/S1"),
         ("elsewhere/report.json", "elsewhere"),
     ],
 )
