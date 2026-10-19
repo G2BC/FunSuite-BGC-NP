@@ -208,7 +208,7 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
 
       {/* Top Header & Breadcrumbs */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 items-center gap-3">
           <button
             type="button"
             onClick={() => navigate('#/bgcs')}
@@ -218,20 +218,22 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
-          <div>
-            <div className="flex items-center gap-2">
+          {/* A recorded id and an uploaded sample name break anywhere, and the id drops under "BGC Explorer /" when the two do not
+              fit one line, so the row never sets the page width (T247: 2 px past a 320 px window in desktop emulation). */}
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0">
               <span className="text-xs text-slate-600 dark:text-slate-400">BGC Explorer</span>
               <span className="text-slate-500 dark:text-slate-400" aria-hidden="true">/</span>
-              <span className="text-xs font-mono text-cyan-700 dark:text-cyan-300 font-semibold">{currentBgc.consolidated_id}</span>
+              <span className="min-w-0 text-xs font-mono text-cyan-700 dark:text-cyan-300 font-semibold [overflow-wrap:anywhere]">{currentBgc.consolidated_id}</span>
             </div>
-            <div className="text-xs text-slate-600 dark:text-slate-400 font-medium">
+            <div className="text-xs text-slate-600 dark:text-slate-400 font-medium [overflow-wrap:anywhere]">
               Cluster {currentIndex + 1} of {bgcs.length} in {report.sample_id}
             </div>
           </div>
         </div>
 
-        {/* Previous / Next Cluster Switcher */}
-        <div className="flex items-center gap-2 self-end sm:self-auto">
+        {/* Previous / Next Cluster Switcher: never squeezed by a long id beside it (the id breaks instead). */}
+        <div className="flex shrink-0 items-center gap-2 self-end sm:self-auto">
           <button
             type="button"
             disabled={!prevBgc}
