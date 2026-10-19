@@ -9189,7 +9189,7 @@ describe('The Step 2 tab states only values Step 2 recorded, and says why a Bypa
     expectSome(twice, "pages/VisualizerPage.tsx compares the tier to 'Bypassed' itself");
     expectOne(mutated('page', 'count: bypassed ? undefined : currentBgc', 'count: currentBgc'), 'no domain count');
     expectOne(mutated('page', '                  bypassed={bypassed}\n                />', '                />'), 'hands bypassed to the BGC-MAP card');
-    expectOne(mutated('page', '                bypassed={bypassed}\n              />\n            )}\n\n            {currentBgc.structure_prediction?.a_domains', '              />\n            )}\n\n            {currentBgc.structure_prediction?.a_domains'), 'hands bypassed to the BGC-MAP card');
+    expectOne(mutated('page', '                bypassed={bypassed}\n                firstDrawable={firstDrawable}\n              />\n            )}\n\n            {currentBgc.structure_prediction?.a_domains', '                firstDrawable={firstDrawable}\n              />\n            )}\n\n            {currentBgc.structure_prediction?.a_domains'), 'hands bypassed to the BGC-MAP card');
     expectOne(mutated('page', '<ChemicalStructureViewer\n', "{bypassNote(currentBgc.structure_prediction) && null}<ChemicalStructureViewer\n"), 'leaves the note and its helper to the viewer');
     // A second definition of "bypassed" anywhere, and the words module reading the tier itself.
     const second = { ...base.others, 'components/discovery/Other.tsx': "const b = p.tractability_tier === 'Bypassed';" };
@@ -9738,12 +9738,16 @@ describe('The structure route is read in one place and said in plain words (T231
   const ts = createRequire(import.meta.url)('typescript');
   const repoRoot = path.resolve(webDir, '..');
   const HELPER = 'utils/structureRoute.ts';
+  // T239: the one reader of the record's note that a module took the first drawable call (`metadata.first_drawable_calls`, Step 2 guide 4.11), a
+  // sibling of the route helper under the same rule: a component gets `FirstDrawableNote` views, never these fields.
+  const HELPERS = [HELPER, 'utils/firstDrawableCall.ts'];
   // T236 adds the evidence the Step 2 tab shows beside the route: the cores and what each one carries, the analog hit, antiSMASH's hint and
   // the predictors' calls. Components receive views (`coreEvidence()`, `analogHits()`, `hintSmiles()`), never these fields.
   const FIELDS = [
     'tractability_tier', 'structure_route', 'route_reasons', 'mixed_locus',
     'cores', 'canonical_class', 'module_counts', 'ks_subtype', 'iterative_risk', 'contributions', 'source_labels',
     'analog_hit', 'hint_smiles', 'predictor_calls',
+    'first_drawable_calls', 'top_call', 'used_call', 'selection_reason', 'selection_method', 'substrate_source',
   ];
   const CODES = /\b(?:A_ASSEMBLE|A_PARTIAL|B_HOMOLOGY|B_CLASS)\b/;
   const files = () =>
@@ -9763,7 +9767,7 @@ describe('The structure route is read in one place and said in plain words (T231
   function readFindings(sources) {
     const found = [];
     for (const [name, code] of Object.entries(sources)) {
-      if (name === HELPER || name === 'types/bgc.ts') continue;
+      if (HELPERS.includes(name) || name === 'types/bgc.ts') continue;
       const sf = ts.createSourceFile(name, code, ts.ScriptTarget.Latest, true, name.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
       const at = (node) => `${name}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1}`;
       walk(sf, (node) => {
@@ -9801,6 +9805,14 @@ describe('The structure route is read in one place and said in plain words (T231
     one(withFile('components/Other.tsx', "export const f = (p) => p.structure_route;"), 'reads .structure_route');
     one(withFile('components/Other.tsx', "export const f = (p) => p['route_reasons'];"), "reads ['route_reasons']");
     one(withFile('components/Other.tsx', "export const f = ({ mixed_locus }) => mixed_locus;"), 'destructures mixed_locus');
+    // T239: the first drawable call is read in its own helper only
+    one(withFile('components/Other.tsx', "export const f = (p) => p.metadata?.first_drawable_calls;"), 'reads .first_drawable_calls');
+    one(withFile('components/Other.tsx', "export const f = (n) => n.top_call.substrate;"), 'reads .top_call');
+    one(withFile('components/Other.tsx', "export const f = (n) => n['used_call'];"), "reads ['used_call']");
+    one(withFile('components/Other.tsx', "export const f = ({ selection_reason }) => selection_reason;"), 'destructures selection_reason');
+    one(withFile('components/Other.tsx', "export const f = (m) => m.substrate_source === 'x';"), 'reads .substrate_source');
+    one(withFile('components/structure/AssemblyRibbon.tsx', base['components/structure/AssemblyRibbon.tsx'] + "\nexport const g = (p) => p.selection_method;"), 'reads .selection_method');
+    assert.deepStrictEqual(readFindings({ 'utils/firstDrawableCall.ts': 'export const f = (p) => p.metadata?.first_drawable_calls?.[0]?.top_call;' }), []);
     assert.ok(withFile('components/Other.tsx', "export const f = (p) => p.x == 'Tier A';").some((f) => f.includes("compares with 'Tier A'")));
     one(withFile('components/Other.tsx', "export const T = () => <span>Tier A</span>;"), 'says "Tier A"');
     one(withFile('components/Other.tsx', "export const T = () => <span>{'Tier B'}</span>;"), 'says "Tier B"');
@@ -10070,5 +10082,141 @@ describe('The Step 2 tab shows the cores, their routes and reasons, the analog h
     some(mutated('viewer', '<StructureRouteNote prediction={prediction} />', '<StructureRouteNote prediction={prediction} /><HintSmilesBlock prediction={prediction} />'), 'must not read or draw the hint');
     some(mutated('viewer', 'const currentSmiles = allIsomers[selectedIsomerIdx] || smiles;', 'const currentSmiles = allIsomers[selectedIsomerIdx] || smiles || hintSmiles(prediction)?.groups?.[0]?.smiles;'), 'must not read or draw the hint');
     some(mutated('table', 'Core enzymes and the route of each', 'Tier A cores and the route of each'), 'Tier');
+  });
+});
+
+describe('The BGC page says when a module of the structure took the first drawable call and not the tool\'s top call (T239)', () => {
+  // T239 (Step 2 guide 2.3 and 4.11, decision D19): where the headline took the first call RAIChU can draw for an A domain whose top call it cannot,
+  // the ribbon prints the call drawn and the domain table the top call, each true; the page says why they differ, in both places, in the record's words.
+  // The record is read by `utils/firstDrawableCall.ts` alone (the T231 scan above lists its fields), so what this block pins is what the components DO with
+  // its notes: the page reads them once and hands them to both views as a required prop, the ribbon's module and the table's row say it (the module's
+  // accessible name and the row's too), the table's note prints the recorded reason unchanged, no component words the sentence itself, the classes hold
+  // both themes and the 12.33 px floor, the note fits the scroller's visible width, and a record with no note renders as before.
+  const ts = createRequire(import.meta.url)('typescript');
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const strip = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+  const source = () => ({
+    page: read('pages/VisualizerPage.tsx'),
+    ribbon: read('components/structure/AssemblyRibbon.tsx'),
+    table: read('components/structure/CatalyticDomainTable.tsx'),
+  });
+
+  /** The attributes (name -> initializer text) of every JSX element called `name` in `code`. */
+  function attributesOf(code, name) {
+    const sf = ts.createSourceFile('x.tsx', code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const found = [];
+    const visit = (node) => {
+      const opening = ts.isJsxSelfClosingElement(node) ? node : ts.isJsxElement(node) ? node.openingElement : null;
+      if (opening && opening.tagName.getText(sf) === name) {
+        found.push(Object.fromEntries(opening.attributes.properties.filter(ts.isJsxAttribute).map((a) => [a.name.getText(sf), a.initializer ? a.initializer.getText(sf) : 'true'])));
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    return found;
+  }
+
+  function findings({ page, ribbon, table }) {
+    const found = [];
+    // the page reads the notes once, after `bypassed`, and hands the same map to the two views
+    if (!page.includes("import { firstDrawableCalls } from '../utils/firstDrawableCall';")) found.push('the page imports firstDrawableCalls');
+    if (page.split('const firstDrawable = firstDrawableCalls(currentBgc.structure_prediction);').length !== 2) found.push('the page reads the notes once, from the Step 2 record of the cluster on screen');
+    if (!(page.indexOf('const bypassed = isBypassed(') < page.indexOf('const firstDrawable = '))) found.push('the notes are read after bypassed, with the other Step 2 views of the page');
+    for (const name of ['AssemblyRibbon', 'CatalyticDomainTable']) {
+      const instances = attributesOf(page, name);
+      if (instances.length !== 1 || instances[0].firstDrawable !== '{firstDrawable}') found.push(`<${name}> must get firstDrawable={firstDrawable} (the same notes as the other view)`);
+    }
+    // both components: the prop is required (a caller that forgets it is a type error, not an unexplained module), and none words the sentence itself
+    for (const [label, code] of [['AssemblyRibbon', ribbon], ['CatalyticDomainTable', table]]) {
+      if (!/\n  firstDrawable: FirstDrawableNotes;/.test(code)) found.push(`${label}: firstDrawable must be a required prop (FirstDrawableNotes)`);
+      if (/Drawn with|not the top call|first drawable call|FunSuite heuristic/.test(strip(code))) found.push(`${label}: the sentence and the rule come from utils/firstDrawableCall.ts, never from the component`);
+      if (/\.metadata\b|first_drawable|top_call|used_call|selection_reason/.test(strip(code))) found.push(`${label}: reads the record: it gets the notes of firstDrawableCalls()`);
+    }
+    // the ribbon: only a module with a domain record, only while its monomer is the call drawn, in the name and under the locus tag
+    if (!ribbon.includes('const note = noteFor(firstDrawable, domain.domain_id, monomer);')) found.push('the ribbon asks noteFor() with the module\'s domain and the monomer it prints');
+    if (!(ribbon.indexOf('if (!domain) {') >= 0 && ribbon.indexOf('if (!domain) {') < ribbon.indexOf('noteFor('))) found.push('a module with no domain record is a plain box: noteFor() comes after its branch');
+    if (!ribbon.includes("${note ? `. ${noteName(note)}` : ''}`}")) found.push('the module\'s accessible name carries the note (rule, then sentence)');
+    const ribbonNote = ribbon.match(/\{note && \(\s*<div\s+data-testid="first-drawable-note"\s+className="([^"]*)"\s*>\s*\{note\.rule && <div className="font-semibold">\{note\.rule\}<\/div>\}\s*<div>\{note\.summary\}<\/div>\s*<\/div>\s*\)\}/);
+    if (!ribbonNote) found.push('the ribbon draws the rule and the sentence of the note, and nothing else, under the module\'s locus line');
+    else {
+      for (const cls of ['text-caption', 'text-slate-600 dark:text-slate-400', '[overflow-wrap:anywhere]', 'max-w-[13rem]', 'text-center']) if (!ribbonNote[1].split(/\s+/).join(' ').includes(cls)) found.push(`the ribbon's note needs ${cls}`);
+      if (/opacity|text-xs|text-\[|animate-/.test(ribbonNote[1])) found.push('the ribbon\'s note is no dimmed or sub-floor text');
+    }
+    if ((ribbon.match(/first-drawable-note/g) ?? []).length !== 1) found.push('one note per module');
+    // the table: the domain of the row, the sentence in the row's name, an always-shown note under the row (before the alternatives), the recorded reason unchanged
+    if (!table.includes('const note = noteFor(firstDrawable, domain_id_placeholder);'.replace('domain_id_placeholder', 'dom.domain_id'))) found.push('the table asks noteFor() with the row\'s domain and no monomer');
+    if (!table.includes("${note ? `. ${note.summary}` : ''}`}")) found.push('the row\'s accessible name carries the sentence');
+    const at = (needle) => table.indexOf(needle);
+    if (!(at('onClick={() => onSelectDomain(dom)}') < at('data-testid="first-drawable-note"') && at('data-testid="first-drawable-note"') < at('Expanded Alternatives Row'))) found.push('the note row sits under its domain row, before the alternatives row');
+    if ((table.match(/first-drawable-note/g) ?? []).length !== 1) found.push('one note row per domain, under that domain\'s row');
+    if (!/\{note && \(\s*<tr data-testid="first-drawable-note">\s*<td colSpan=\{7\} className="p-0">/.test(table)) found.push('the note is its own row, one cell as wide as the table');
+    if ((table.match(/<th scope="col"/g) ?? []).length !== 7 || (table.match(/<th\b/g) ?? []).length !== 7) found.push('the note\'s colSpan is the table\'s seven columns');
+    const noteBlock = table.slice(at('data-testid="first-drawable-note"'), at('Expanded Alternatives Row'));
+    if (!/role="note"\s+className="[^"]*border border-amber-700 dark:border-amber-500 bg-amber-50 dark:bg-amber-950\/30[^"]*"/.test(noteBlock)) found.push('the note is a role="note" with the amber pair of the bypass note, both themes');
+    if (!/text-xs leading-relaxed text-amber-900 dark:text-amber-200 \[overflow-wrap:anywhere\]/.test(noteBlock)) found.push('the note\'s text is text-xs, amber-900 / dark amber-200 and breaks anywhere');
+    if (!/<Info className="[^"]*text-amber-800 dark:text-amber-300" aria-hidden="true" \/>/.test(noteBlock)) found.push('the note\'s icon is decorative and has its dark pair');
+    if (!/\{note\.rule && <p className="font-semibold">\{note\.rule\}<\/p>\}\s*<p>\{note\.summary\}\.<\/p>/.test(noteBlock)) found.push('the note says the rule and the sentence');
+    if (!/\{note\.reason === null \? \(\s*FIRST_DRAWABLE_NO_REASON\s*\) : \(\s*<>\s*<span className="font-semibold">\{FIRST_DRAWABLE_REASON_LABEL\}<\/span>\s*\{note\.reason\}\s*<\/>\s*\)\}/.test(noteBlock) || /note\.reason\.[a-zA-Z]/.test(noteBlock)) found.push('the reason is printed as recorded under its label, and a note with none says so');
+    if (!noteBlock.includes('w-[100cqw]') || /\bsticky\b|\bshrink-0 flex-wrap|flex-wrap shrink-0/.test(noteBlock.replace('shrink-0 text-amber', 'text-amber'))) found.push('the note is as wide as the scroller\'s visible part (100cqw), not the table');
+    if (!table.includes('const noted = domains.some((dom) => noteFor(firstDrawable, dom.domain_id) !== null);') || !table.includes("<div className={noted ? 'overflow-x-auto [container-type:inline-size]' : 'overflow-x-auto'}>")) found.push('the scroller is a size container only while a note exists: a record with none renders as before');
+    if (/\bsticky\b/.test(strip(table))) found.push('the table has no sticky element (T170 lists the bars of the page)');
+    return found;
+  }
+
+  it('wires the notes from the page to the ribbon and the table, worded from the record, in both themes', () => {
+    assert.deepStrictEqual(findings(source()), []);
+  });
+
+  it('runs its scan over mutated sources (the scan itself)', () => {
+    const base = source();
+    const mutated = (key, from, to) => {
+      assert.ok(base[key].includes(from), `mutation anchor missing in ${key}: ${from} (the source no longer has this shape)`);
+      return findings({ ...base, [key]: base[key].replace(from, to) });
+    };
+    const some = (found, text) => assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    // the page
+    some(mutated('page', "import { firstDrawableCalls } from '../utils/firstDrawableCall';", ''), 'imports firstDrawableCalls');
+    some(mutated('page', 'const firstDrawable = firstDrawableCalls(currentBgc.structure_prediction);', 'const firstDrawable = new Map();'), 'reads the notes once');
+    some(mutated('page', '  const firstDrawable = firstDrawableCalls(currentBgc.structure_prediction);\n', ''), 'reads the notes once');
+    some(mutated('page', '                bypassed={bypassed}\n                firstDrawable={firstDrawable}\n              />\n            )}\n\n            {currentBgc.structure_prediction?.a_domains', '                bypassed={bypassed}\n              />\n            )}\n\n            {currentBgc.structure_prediction?.a_domains'), '<AssemblyRibbon> must get firstDrawable');
+    some(mutated('page', '                bypassed={bypassed}\n                firstDrawable={firstDrawable}\n              />\n            )}\n          </div>\n        )}\n\n        {shownTab === \'classification\'', '                bypassed={bypassed}\n              />\n            )}\n          </div>\n        )}\n\n        {shownTab === \'classification\''), '<CatalyticDomainTable> must get firstDrawable');
+    some(mutated('page', '                bypassed={bypassed}\n                firstDrawable={firstDrawable}\n              />\n            )}\n          </div>\n        )}\n\n        {shownTab === \'classification\'', '                bypassed={bypassed}\n                firstDrawable={new Map()}\n              />\n            )}\n          </div>\n        )}\n\n        {shownTab === \'classification\''), '<CatalyticDomainTable> must get firstDrawable');
+    // the ribbon
+    some(mutated('ribbon', '  firstDrawable: FirstDrawableNotes;\n', '  firstDrawable?: FirstDrawableNotes;\n'), 'AssemblyRibbon: firstDrawable must be a required prop');
+    some(mutated('ribbon', 'noteFor(firstDrawable, domain.domain_id, monomer)', 'noteFor(firstDrawable, domain.domain_id)'), 'the monomer it prints');
+    some(mutated('ribbon', 'noteFor(firstDrawable, domain.domain_id, monomer)', 'firstDrawable.get(domain.domain_id)'), 'the monomer it prints');
+    some(mutated('ribbon', "${note ? `. ${noteName(note)}` : ''}`}", '`}'), 'accessible name carries the note');
+    some(mutated('ribbon', "${note ? `. ${noteName(note)}` : ''}", "${note ? `. ${note.summary}` : ''}"), 'accessible name carries the note');
+    some(mutated('ribbon', '{note.rule && <div className="font-semibold">{note.rule}</div>}', ''), 'draws the rule and the sentence');
+    some(mutated('ribbon', '<div>{note.summary}</div>', '<div>Drawn with the second call, not the top call</div>'), 'come from utils/firstDrawableCall.ts');
+    some(mutated('ribbon', '<div>{note.summary}</div>', '<div>{note.summary} ({note.used.substrate})</div>'), 'draws the rule and the sentence');
+    some(mutated('ribbon', 'text-caption leading-snug text-slate-600 dark:text-slate-400', 'text-xs leading-snug text-slate-600 dark:text-slate-400'), 'needs text-caption');
+    some(mutated('ribbon', 'text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]', 'text-slate-600 [overflow-wrap:anywhere]'), 'text-slate-600 dark:text-slate-400');
+    some(mutated('ribbon', ' [overflow-wrap:anywhere]"\n                    >', '"\n                    >'), '[overflow-wrap:anywhere]');
+    some(mutated('ribbon', 'max-w-[13rem]', 'max-w-[20rem]'), 'max-w-[13rem]');
+    some(mutated('ribbon', 'max-w-[13rem] text-center', 'max-w-[13rem] text-center opacity-70'), 'dimmed');
+    some(mutated('ribbon', '            if (!domain) {', '            const early = noteFor(firstDrawable, "x");\n            if (!domain) {'), 'plain box');
+    some(mutated('ribbon', "const confidence = ribbonConfidence(monomer, domain);", "const confidence = domain.metadata?.first_drawable_calls ?? ribbonConfidence(monomer, domain);"), 'reads the record');
+    // the table
+    some(mutated('table', '  firstDrawable: FirstDrawableNotes;\n', '  firstDrawable?: FirstDrawableNotes;\n'), 'CatalyticDomainTable: firstDrawable must be a required prop');
+    some(mutated('table', 'noteFor(firstDrawable, dom.domain_id);', 'noteFor(firstDrawable, dom.domain_id, dom.predicted_substrate ?? undefined);'), 'no monomer');
+    some(mutated('table', "${note ? `. ${note.summary}` : ''}`}", '`}'), 'row\'s accessible name carries the sentence');
+    some(mutated('table', '                  {note && (\n                    <tr data-testid="first-drawable-note">', '                  {false && (\n                    <tr data-testid="first-drawable-note">'), 'its own row');
+    some(mutated('table', '<td colSpan={7} className="p-0">\n                        <div className="w-[100cqw] px-4 py-2">', '<td colSpan={6} className="p-0">\n                        <div className="w-[100cqw] px-4 py-2">'), 'its own row');
+    some(mutated('table', 'role="note"\n', ''), 'role="note"');
+    some(mutated('table', 'bg-amber-50 dark:bg-amber-950/30 px-3 py-2"\n                          >\n                            <Info', 'bg-amber-50 px-3 py-2"\n                          >\n                            <Info'), 'amber pair');
+    some(mutated('table', 'text-amber-900 dark:text-amber-200 [overflow-wrap:anywhere]', 'text-amber-900 [overflow-wrap:anywhere]'), 'amber-900');
+    some(mutated('table', 'text-xs leading-relaxed text-amber-900', 'text-[11px] leading-relaxed text-amber-900'), 'text-xs');
+    some(mutated('table', 'text-amber-800 dark:text-amber-300" aria-hidden="true" />\n                            <div className="min-w-0 space-y-1', 'text-amber-800 dark:text-amber-300" />\n                            <div className="min-w-0 space-y-1'), 'decorative');
+    some(mutated('table', '{note.rule && <p className="font-semibold">{note.rule}</p>}', ''), 'says the rule and the sentence');
+    some(mutated('table', '<p>{note.summary}.</p>', '<p>Drawn with the second call.</p>'), 'come from utils/firstDrawableCall.ts');
+    some(mutated('table', '                                    {note.reason}\n', '                                    {note.reason.toLowerCase()}\n'), 'printed as recorded');
+    some(mutated('table', '{note.reason === null ? (', '{false ? ('), 'printed as recorded');
+    some(mutated('table', '<span className="font-semibold">{FIRST_DRAWABLE_REASON_LABEL}</span>', '<span className="font-semibold">Reason: </span>'), 'printed as recorded');
+    some(mutated('table', '<div className="w-[100cqw] px-4 py-2">', '<div className="sticky left-0 w-[100cqw] px-4 py-2">'), 'sticky');
+    some(mutated('table', '<div className="w-[100cqw] px-4 py-2">', '<div className="px-4 py-2">'), '100cqw');
+    some(mutated('table', "<div className={noted ? 'overflow-x-auto [container-type:inline-size]' : 'overflow-x-auto'}>", '<div className="overflow-x-auto [container-type:inline-size]">'), 'size container only while a note exists');
+    some(mutated('table', "const noted = domains.some((dom) => noteFor(firstDrawable, dom.domain_id) !== null);", 'const noted = true;'), 'size container only while a note exists');
+    some(mutated('table', 'Expanded Alternatives Row */}', 'Expanded Alternatives Row */}\n                  {note && <tr data-testid="first-drawable-note"><td colSpan={7} /></tr>}'), 'one note row per domain');
   });
 });

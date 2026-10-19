@@ -37,6 +37,7 @@ import { LipinskiAuditCard } from '../components/bioactivity/LipinskiAuditCard';
 import { MechanismTargetChips } from '../components/bioactivity/MechanismTargetChips';
 import { DeepPkProfileCard } from '../components/bioactivity/DeepPkProfileCard';
 import { isBypassed } from '../utils/bypassReason';
+import { firstDrawableCalls } from '../utils/firstDrawableCall';
 import { hasStructure } from '../utils/structureRoute';
 import { withheldReason } from '../utils/structureCompleteness';
 import { revealFocused } from '../utils/focusScroll';
@@ -149,6 +150,9 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
   // T203: a Bypassed record's empty domain list and monomers are "Step 2 did not look", not "none found": the one definition
   // of bypassed (`isBypassed`) goes down to the three components that would otherwise word an empty list as a finding.
   const bypassed = isBypassed(currentBgc.structure_prediction);
+  // T239: the A domains whose module took the first call RAIChU can draw and not the tool's top call, read once and handed to the
+  // two views that print each side of it (the ribbon the call drawn, the table the top call).
+  const firstDrawable = firstDrawableCalls(currentBgc.structure_prediction);
   const qed = currentBgc.bioactivity_properties?.qed;
   const shownTab: TabId = activeTab ?? (hasChemicalData ? 'structure' : 'genes');
 
@@ -329,6 +333,7 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
                 selectedDomainId={selectedDomainId}
                 onSelectDomain={selectDomain}
                 bypassed={bypassed}
+                firstDrawable={firstDrawable}
               />
             )}
 
@@ -338,6 +343,7 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
                 selectedDomainId={selectedDomainId}
                 onSelectDomain={selectDomain}
                 bypassed={bypassed}
+                firstDrawable={firstDrawable}
               />
             )}
           </div>

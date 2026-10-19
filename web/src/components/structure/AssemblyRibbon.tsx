@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { ArrowRight, Dna, Layers, Zap } from 'lucide-react';
 import { ADomainFeature } from '../../types/bgc';
 import { revealFocused } from '../../utils/focusScroll';
+import { FirstDrawableNotes, noteFor, noteName } from '../../utils/firstDrawableCall';
 import { ribbonConfidence } from '../../utils/ribbonConfidence';
 import { RIBBON_EMPTY, RIBBON_EMPTY_BYPASSED } from '../../utils/step2Record';
 
@@ -15,6 +16,12 @@ interface AssemblyRibbonProps {
   onSelectDomain: (domain: ADomainFeature) => void;
   /** The cluster's record is a Bypassed one (`isBypassed`): Step 2 did not look for monomers, which is not "none predicted" (T203). */
   bypassed: boolean;
+  /**
+   * The A domains whose module took the first call RAIChU can draw and not the tool's top call (`firstDrawableCalls`, T239; an empty
+   * map for a record that has none). Required, like `bypassed`: a caller that forgets it fails the type check instead of leaving
+   * the module's monomer and the domain table's top call unexplained.
+   */
+  firstDrawable: FirstDrawableNotes;
 }
 
 export const AssemblyRibbon: React.FC<AssemblyRibbonProps> = ({
@@ -23,6 +30,7 @@ export const AssemblyRibbon: React.FC<AssemblyRibbonProps> = ({
   onSelectDomain,
   selectedDomainId,
   bypassed,
+  firstDrawable,
 }) => {
   // The chain scrolls sideways on a narrow screen. When the selection changes (a table row picked it, or a module), bring the
   // selected module into the scroller's view, sideways only: the page is not scrolled, because a row of the table far below
@@ -125,6 +133,10 @@ export const AssemblyRibbon: React.FC<AssemblyRibbonProps> = ({
             const select = () => onSelectDomain(domain);
             // The percentage is the domain's call's: shown only beside that call (the monomer may be another predictor's, T238).
             const confidence = ribbonConfidence(monomer, domain);
+            // T239: the monomer printed here is what RAIChU drew. When that is the first drawable call and not the tool's top call,
+            // the module says so in the record's words (the table row of the same domain shows the top call). Only while the
+            // printed monomer is the call the record says was drawn: the ribbon pairs monomers and domains by position.
+            const note = noteFor(firstDrawable, domain.domain_id, monomer);
 
             return (
               <React.Fragment key={idx}>
@@ -135,7 +147,7 @@ export const AssemblyRibbon: React.FC<AssemblyRibbonProps> = ({
                   }}
                   role="button"
                   tabIndex={0}
-                  aria-label={`Module ${idx + 1}: ${domain.domain_type} domain, monomer ${monomer}`}
+                  aria-label={`Module ${idx + 1}: ${domain.domain_type} domain, monomer ${monomer}${note ? `. ${noteName(note)}` : ''}`}
                   aria-current={isSelected ? 'true' : undefined}
                   onClick={select}
                   onFocus={revealFocused}
@@ -178,6 +190,17 @@ export const AssemblyRibbon: React.FC<AssemblyRibbonProps> = ({
                       </span>
                     )}
                   </div>
+
+                  {/* The call this module was drawn with is not the tool's top call (T239): the record's rule and the two calls. */}
+                  {note && (
+                    <div
+                      data-testid="first-drawable-note"
+                      className="mt-1.5 max-w-[13rem] text-center text-caption leading-snug text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]"
+                    >
+                      {note.rule && <div className="font-semibold">{note.rule}</div>}
+                      <div>{note.summary}</div>
+                    </div>
+                  )}
                 </div>
 
                 {/* Arrow */}

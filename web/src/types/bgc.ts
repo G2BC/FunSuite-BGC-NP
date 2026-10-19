@@ -587,7 +587,8 @@ export interface StructureAlternative {
 // it cannot (`TierAStructurePrediction.metadata.first_drawable_calls[]`, T238, decision D19). FunSuite's choice
 // (`method` funsuite-heuristic:first-drawable-call) over the tool's top call, recorded so that nothing is hidden: the top call set aside
 // stays a ranked alternative, `predicted_monomer_sequence` follows what RAIChU drew, and the domain's own record (`a_domains`) keeps
-// what the predictors called. Absent from a record whose headline took every top call; read by no component yet.
+// what the predictors called. Absent from a record whose headline took every top call. The BGC page's ribbon and domain table say it, through
+// `utils/firstDrawableCall.ts` (the one reader, T239).
 export interface FirstDrawableCall {
   domain_id: string;
   locus_tag: string;
@@ -705,7 +706,7 @@ export interface TierAStructurePrediction {
   // PKS core `gate_rule` and `iterative_pks_evidence` (a list of `IterativePksEvidence`; read through `utils/bypassReason.ts`,
   // which drops an entry that is not one). A Tier A record: `tools_executed`, `engine`, ... (see the guide, 2.3), and, when the
   // headline used the first call RAIChU can draw for an A domain whose top call it cannot (T238, decision D19),
-  // `first_drawable_calls` (a list of `FirstDrawableCall`; read by no component yet).
+  // `first_drawable_calls` (a list of `FirstDrawableCall`; read through `utils/firstDrawableCall.ts`, T239).
   metadata?: JsonObject;
 }
 

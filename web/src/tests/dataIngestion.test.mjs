@@ -1458,18 +1458,19 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.ok(dictionarySection(dictionary, 'TierAStructurePrediction').includes('listed by that call, what RAIChU drew'));
     assert.ok(!/predicted_substrate["']?\s*:\s*chosen\.substrate[\s\S]{0,200}model_copy/.test(producer), 'no domain record may be rewritten with the chosen call');
 
-    // No component reads the note yet (it is a record of a choice, not a view): the web may type it until the card that shows it.
+    // One helper reads the note (T239, `utils/firstDrawableCall.ts`) and hands the components a view of it; `top_k_skipped` is read by no
+    // component yet (the web may type it until the card that shows it).
     const readers = [];
     const walk = (dir) => {
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
         const full = path.join(dir, entry.name);
         if (entry.isDirectory()) walk(full);
         else if (/\.tsx?$/.test(entry.name) && entry.name !== 'bgc.ts' && /\b(?:first_drawable_calls|FirstDrawableCall|top_k_skipped)\b/.test(fs.readFileSync(full, 'utf-8')))
-          readers.push(path.relative(webDir, full));
+          readers.push(path.relative(webDir, full).split(path.sep).join('/'));
       }
     };
     walk(path.join(webDir, 'src'));
-    assert.deepStrictEqual(readers, [], 'no web file reads the first drawable call before the card that shows it');
+    assert.deepStrictEqual(readers, ['src/utils/firstDrawableCall.ts'], 'only the first-drawable-call helper reads the note (T239)');
   });
 
   // T115: the problems Step 2 records live in free-form metadata dictionaries (no Pydantic field), so
