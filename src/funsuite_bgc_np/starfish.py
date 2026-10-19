@@ -98,6 +98,7 @@ from pathlib import Path
 from typing import Any
 
 from .base import BaseTool, registry, resolve_tool_output_dir
+from .pipeline_steps import BGC_MINING
 from .consolidation.genome_io import (
     FASTA_EXTS,
     GENBANK_EXTS,
@@ -1075,7 +1076,7 @@ def run_starfish(
 
     own_tool_lifecycle = False
     if log_file is None and reporter is not None:
-        log_file = reporter.start_tool(1, tool_idx, total_tools, display_name)
+        log_file = reporter.start_tool(BGC_MINING, tool_idx, total_tools, display_name)
         own_tool_lifecycle = True
 
     def _progress(message: str) -> None:
@@ -1087,7 +1088,7 @@ def run_starfish(
     if is_starfish_run_complete(out_dir, parameters):
         _progress(f"Reused completed starfish output: {out_dir}")
         if reporter and own_tool_lifecycle:
-            reporter.complete_tool(1, tool_idx, total_tools, display_name, details=str(out_dir))
+            reporter.complete_tool(BGC_MINING, tool_idx, total_tools, display_name, details=str(out_dir))
         return out_dir
 
     _clear_previous_run(out_dir)
@@ -1251,7 +1252,7 @@ def run_starfish(
     _progress(f"{captains} candidate captain(s); manifest {out_dir / STARFISH_MANIFEST}")
 
     if reporter and own_tool_lifecycle:
-        reporter.complete_tool(1, tool_idx, total_tools, display_name, details=str(out_dir))
+        reporter.complete_tool(BGC_MINING, tool_idx, total_tools, display_name, details=str(out_dir))
     return out_dir
 
 
@@ -1296,7 +1297,7 @@ class StarfishTool(BaseTool):
     """Candidate Starship captains in one genome with the upstream starfish Gene Finder chain."""
 
     name = "starfish"
-    step = 1
+    step = BGC_MINING
     step_name = "BGC Identification"
     description = (
         "Candidate Starship captains (YR genes), their family and sketch neighbourhoods in one "

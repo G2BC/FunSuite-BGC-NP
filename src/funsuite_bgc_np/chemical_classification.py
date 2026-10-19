@@ -5,7 +5,7 @@ consolidated report and writes one ``ChemicalClassification`` record per BGC. A 
 fall-back, not a silent one: with no Step 2 report in the sample the run logs a WARNING naming the
 file it read, the report that is missing, the command that writes it, and what stays null. A
 sample with no report, a file that is not JSON and JSON of another shape raise
-:class:`~funsuite_bgc_np.step_reports.ReportInputError` (``funsuite classify`` answers them with
+:class:`~funsuite_bgc_np.step_reports.ReportInputError` (``funsuite chemical-classification`` answers them with
 a usage error, exit status 2; T136):
 
 * ``bgc_mac_prediction`` / ``bgc_mac_probabilities``: BGC-MAC ensemble output (upstream
@@ -25,7 +25,7 @@ a usage error, exit status 2; T136):
   HDF5 output) is in the report's ``metadata.chamois``.
 
   **CHAMOIS is opt-in (decision 15, T101):** it runs only with ``chamois=True``
-  (``funsuite classify --chamois``, ``chemical_classification.chamois.enabled: true``, the web launcher's box).
+  (``funsuite chemical-classification --chamois``, ``chemical_classification.chamois.enabled: true``, the web launcher's box).
   ``None`` when it was not requested (``metadata.chamois_skipped`` is ``true``, the report's
   ``metadata.chamois_reason`` says "not requested" and each record's
   ``metadata.chamois_requested`` is ``false``: nothing was missing, nothing was asked) or
@@ -113,7 +113,7 @@ a usage error, exit status 2; T136):
   warning and no answer gets no key.
 
 BGC-MAC and CHAMOIS read the same region GenBank file of a BGC, located by the BGC's
-coordinates (T102, :meth:`Step3ChemicalClassifier._find_bgc_genbank`): the slice consolidation
+coordinates (T102, :meth:`ChemicalClassifier._find_bgc_genbank`): the slice consolidation
 cut for it, ``consolidated/clusters/<id>.gbk``, when that file's DEFINITION names this BGC's id,
 scaffold and span (T108: a stale file of the same name is refused, never matched by name), else
 the antiSMASH region of its scaffold that its consolidated record (scaffold, span, antiSMASH
@@ -142,7 +142,7 @@ from .consolidation.models import (
     ChemicalClassification,
     ConsolidatedBGC,
     RouteReason,
-    Step3ClassificationReport,
+    ChemicalClassificationReport,
     StructureCompleteness,
     heuristic_method,
     is_funbgcs_accession,
@@ -153,12 +153,13 @@ from .npclassifier import (
     NPClassifierDriver,
     NPClassifierResult,
 )
+from .pipeline_steps import CHEMICAL_CLASSIFICATION, step_title
 from .reporting import TimeLimit, configure_step_logger
-from .step2_structure_predictor import antismash_region_lookup
+from .chemical_structure import antismash_region_lookup
 from .step_reports import (
-    STEP1_REPORT,
-    STEP1_WITH_STRUCTURES_REPORT,
-    STEP2_REPORT,
+    BGC_MINING_REPORT,
+    BGC_MINING_WITH_STRUCTURES_REPORT,
+    CHEMICAL_STRUCTURE_REPORT,
     first_report,
     read_report,
     require_object_list,
@@ -172,21 +173,21 @@ from .structure_completeness import (
     is_partial,
 )
 from .tool_scope import (
-    STEP3_COMPOUND_TOOLS,
+    CHEMICAL_CLASSIFICATION_COMPOUND_TOOLS,
     carried_route,
     count_route_withheld,
     reaches_compound_tools,
     route_withheld_reason,
 )
 
-logger = logging.getLogger("funsuite.step3")
+logger = logging.getLogger(f"funsuite.{CHEMICAL_CLASSIFICATION}")
 
 #: Provenance label of ``funsuite_rule_based_class`` (see ``rule_based_class``).
 CLASS_RULE_METHOD = heuristic_method("class-rule")
 
 #: The Step 1 report of a sample, relative to its directory: the scaffold, span and tool
 #: evidence of each BGC a Step 2 report names only by id.
-CONSOLIDATED_REPORT = STEP1_REPORT
+CONSOLIDATED_REPORT = BGC_MINING_REPORT
 
 #: Where consolidation writes the sliced GenBank of each BGC (``<id>.gbk``, T108), relative to
 #: the sample directory: ``consolidated/clusters/``, the directory the writer owns
@@ -252,8 +253,8 @@ def warnings_by_smiles(warnings: list[dict[str, Any]]) -> dict[str, dict[str, An
 
 
 def setup_logger(log_file: Path | None = None) -> logging.Logger:
-    """Configure the logger of Step 3: stderr and ``log_file``, each record once (T119)."""
-    return configure_step_logger("funsuite.step3", "Step 3", log_file)
+    """Configure the logger of Chemical Classification: stderr and ``log_file``, each record once (T119)."""
+    return configure_step_logger(f"funsuite.{CHEMICAL_CLASSIFICATION}", step_title(CHEMICAL_CLASSIFICATION), log_file)
 
 
 def mibig_class_of_hit(
@@ -322,20 +323,20 @@ def rule_based_class(consensus_class: str | None) -> str | None:
 
 
 @dataclass(frozen=True)
-class Step3Input:
-    """The report Step 3 reads (:meth:`Step3ChemicalClassifier.read_input`)."""
+class ChemicalClassificationInput:
+    """The report Step 3 reads (:meth:`ChemicalClassifier.read_input`)."""
 
     #: The JSON file that was read.
     source_json: Path
     #: The sample directory the output goes into and the Step 1 / region files are looked up in.
     sample_dir: Path
-    #: One dict per BGC (:meth:`Step3ChemicalClassifier._record_inputs`).
+    #: One dict per BGC (:meth:`ChemicalClassifier._record_inputs`).
     records: list[dict[str, Any]]
     #: ``True`` when the records come from a Step 1 (``bgcs``) report, not a Step 2 one.
-    from_step1: bool
+    from_bgc_mining: bool
 
 
-class Step3ChemicalClassifier:
+class ChemicalClassifier:
     """Step 3 orchestrator: BGC-MAC, CHAMOIS, NPClassifier and ClassyFire answers plus MIBiG-hit
     and rule-based labels."""
 
@@ -345,10 +346,10 @@ class Step3ChemicalClassifier:
         timeout_min: float | None = None,
         cpus: int | None = None,
     ) -> None:
-        """``timeout_min`` (``funsuite classify --timeout-min``; default
+        """``timeout_min`` (``funsuite chemical-classification --timeout-min``; default
         ``TOOL_TIMEOUTS_MIN["chemical_classification"]``) bounds the BGC-MAC driver run, the CHAMOIS run and the
         NP-Classifier driver run of each :meth:`process_sample`, each with its own budget (T88, T191). ``cpus``
-        (``funsuite classify --cpus``; ``None``: every available CPU, T100) is the job's allocation: the
+        (``funsuite chemical-classification --cpus``; ``None``: every available CPU, T100) is the job's allocation: the
         BGC-MAC driver's torch/BLAS pools, the NP-Classifier driver's TensorFlow pools and CHAMOIS'
         ``--jobs`` run with that many threads."""
         self.logger = logger_instance or logger
@@ -448,7 +449,7 @@ class Step3ChemicalClassifier:
         chamois_requested = bool(chamois_requested) or chamois is not None
 
         meta: dict[str, Any] = {
-            "source": "Step3ChemicalClassifier",
+            "source": "ChemicalClassifier",
             "consensus_class": consensus_class,
             "monomer_count": len(monomers),
             "monomers": monomers,
@@ -579,14 +580,14 @@ class Step3ChemicalClassifier:
         )
 
     @staticmethod
-    def _step1_entries(sample_dir: Path) -> tuple[dict[str, Any] | None, str | None]:
+    def _bgc_mining_entries(sample_dir: Path) -> tuple[dict[str, Any] | None, str | None]:
         """``({consolidated_id: entry}, None)`` of the sample's Step 1 report, or ``(None, why not)``."""
         try:
             with open(sample_dir / CONSOLIDATED_REPORT, encoding="utf-8") as fh:
-                step1_data = json.load(fh)
+                bgc_mining_data = json.load(fh)
             return {
                 str(entry.get("consolidated_id")): entry
-                for entry in step1_data.get("bgcs", [])
+                for entry in bgc_mining_data.get("bgcs", [])
                 if isinstance(entry, dict)
             }, None
         except FileNotFoundError:
@@ -608,7 +609,7 @@ class Step3ChemicalClassifier:
         pending = [rec for rec in records if "consolidated" not in rec]
         if not pending:
             return
-        entries, problem = cls._step1_entries(sample_dir)
+        entries, problem = cls._bgc_mining_entries(sample_dir)
         for rec in pending:
             if entries is None:
                 rec["mibig_hit_unread"] = f"MIBiG hit not read: {problem}"
@@ -637,20 +638,20 @@ class Step3ChemicalClassifier:
         validate as a ``ConsolidatedBGC`` is a reason, not an error: only the region lookup
         needs it.
         """
-        step1_entries: dict[str, Any] | None = None
-        step1_problem: str | None = None
+        bgc_mining_entries: dict[str, Any] | None = None
+        bgc_mining_problem: str | None = None
         if any("consolidated" not in rec for rec in records):
-            step1_entries, step1_problem = cls._step1_entries(sample_dir)
+            bgc_mining_entries, bgc_mining_problem = cls._bgc_mining_entries(sample_dir)
 
         out: list[ConsolidatedBGC | str] = []
         for rec in records:
             if "consolidated" in rec:
                 entry, source = rec["consolidated"], "its consolidated record"
-            elif step1_entries is None:
-                out.append(str(step1_problem))
+            elif bgc_mining_entries is None:
+                out.append(str(bgc_mining_problem))
                 continue
             else:
-                entry, source = step1_entries.get(rec["bgc_id"]), f"its record in {CONSOLIDATED_REPORT}"
+                entry, source = bgc_mining_entries.get(rec["bgc_id"]), f"its record in {CONSOLIDATED_REPORT}"
                 if entry is None:
                     out.append(f"no consolidated record for it in {CONSOLIDATED_REPORT}")
                     continue
@@ -735,7 +736,7 @@ class Step3ChemicalClassifier:
             answer = run_bgc_mac_map_batch(
                 mac_jobs=jobs,
                 log=log,
-                time_limit=TimeLimit.start("chemical_classification", self.timeout_min, tool="BGC-MAC (Step 3, funsuite classify)"),
+                time_limit=TimeLimit.start("chemical_classification", self.timeout_min, tool="BGC-MAC (Chemical Classification, funsuite chemical-classification)"),
                 threads=self.cpus,
             )
         except BgcMacMapDriverError as exc:
@@ -870,7 +871,7 @@ class Step3ChemicalClassifier:
                 workdir,
                 log_file=log_file,
                 jobs=self.cpus,
-                time_limit=TimeLimit.start("chemical_classification", self.timeout_min, tool="CHAMOIS (Step 3, funsuite classify)"),
+                time_limit=TimeLimit.start("chemical_classification", self.timeout_min, tool="CHAMOIS (Chemical Classification, funsuite chemical-classification)"),
             )
         except ChamoisError as exc:
             warnings.append(self._chamois_warning(None, f"CHAMOIS run failed: {exc}", log))
@@ -941,7 +942,7 @@ class Step3ChemicalClassifier:
         return records
 
     @classmethod
-    def read_input(cls, input_path: Path) -> Step3Input:
+    def read_input(cls, input_path: Path) -> ChemicalClassificationInput:
         """Find and read the report of a sample directory or a JSON file (T136).
 
         A directory gives ``structures/step2_predictions.json``, else
@@ -956,10 +957,10 @@ class Step3ChemicalClassifier:
             sample_dir = in_p
             source_json = first_report(
                 sample_dir,
-                (STEP2_REPORT, STEP1_WITH_STRUCTURES_REPORT, STEP1_REPORT),
+                (CHEMICAL_STRUCTURE_REPORT, BGC_MINING_WITH_STRUCTURES_REPORT, BGC_MINING_REPORT),
                 next_command=(
-                    f"Run `funsuite structure {sample_dir}` first (Step 2 writes the report Step 3 reads; "
-                    f"its own input, {STEP1_REPORT.as_posix()}, is written by `funsuite mine` or `funsuite consolidate`)."
+                    f"Run `funsuite chemical-structure {sample_dir}` first (Step 2 writes the report Step 3 reads; "
+                    f"its own input, {BGC_MINING_REPORT.as_posix()}, is written by `funsuite bgc-mining` or `funsuite consolidate`)."
                 ),
             )
         else:
@@ -968,7 +969,7 @@ class Step3ChemicalClassifier:
         raw_data = read_report(source_json)
         records = cls._record_inputs(raw_data, source_json)
         # `_record_inputs` prefers a `predictions` list (Step 2) and otherwise reads `bgcs` (Step 1).
-        return Step3Input(source_json, sample_dir, records, from_step1=not isinstance(raw_data.get("predictions"), list))
+        return ChemicalClassificationInput(source_json, sample_dir, records, from_bgc_mining=not isinstance(raw_data.get("predictions"), list))
 
     def process_sample(
         self,
@@ -982,7 +983,7 @@ class Step3ChemicalClassifier:
         skip_classyfire: bool = False,
         classyfire_client: ClassyFireClient | None = None,
         chamois: bool = False,
-    ) -> Step3ClassificationReport:
+    ) -> ChemicalClassificationReport:
         """Process a sample results directory or JSON file through Step 3 Chemical Classification.
 
         ``chamois`` (opt-in, off by default; decision 15, T101) runs CHAMOIS, one run over the
@@ -1013,15 +1014,15 @@ class Step3ChemicalClassifier:
 
         log.info("Executing Step 3 Chemical Classification for sample: %s", sample_id)
         log.info("Reading input data from: %s", source_json)
-        if step_input.from_step1 and not (sample_dir / STEP2_REPORT).is_file():
+        if step_input.from_bgc_mining and not (sample_dir / CHEMICAL_STRUCTURE_REPORT).is_file():
             # A Step 1 report with no Step 2 report beside it (T136): the run goes on, and says so.
             with_structure = sum(1 for rec in records if rec.get("smiles"))
             log.warning(
-                "Step 3 read %s, a Step 1 report: %s is missing (run `funsuite structure %s` to write it). "
+                "Step 3 read %s, a Step 1 report: %s is missing (run `funsuite chemical-structure %s` to write it). "
                 "%d of %d BGC(s) carry a predicted structure in it; the NPClassifier and ClassyFire fields "
                 "(they classify a structure) stay null for the other %d. The MIBiG-hit class, the "
                 "FunSuite rule class and BGC-MAC do not need one.",
-                source_json, (sample_dir / STEP2_REPORT).as_posix(), sample_dir,
+                source_json, (sample_dir / CHEMICAL_STRUCTURE_REPORT).as_posix(), sample_dir,
                 with_structure, len(records), len(records) - with_structure,
             )
 
@@ -1104,7 +1105,7 @@ class Step3ChemicalClassifier:
         else:
             np_driver = npclassifier_driver or NPClassifierDriver(
                 threads=self.cpus,
-                time_limit=TimeLimit.start("chemical_classification", self.timeout_min, tool="NP-Classifier (Step 3, funsuite classify)"),
+                time_limit=TimeLimit.start("chemical_classification", self.timeout_min, tool="NP-Classifier (Chemical Classification, funsuite chemical-classification)"),
                 log=log,
             )
             log.info(
@@ -1163,13 +1164,13 @@ class Step3ChemicalClassifier:
             skipped = {CONSUMER_NPCLASSIFIER: skip_npclassifier, CONSUMER_CLASSYFIRE: skip_classyfire}
             withheld: dict[str, str] = {}
             if partial and completeness is not None and completeness.reason:
-                for service in STEP3_COMPOUND_TOOLS:
+                for service in CHEMICAL_CLASSIFICATION_COMPOUND_TOOLS:
                     if not skipped[service]:
                         withheld[service] = completeness.reason
             # The route that holds no structure (T230): the same pattern, for a record with no SMILES.
             route_reason = route_withheld_reason(route.route, smiles)
             if route_reason:
-                for service in STEP3_COMPOUND_TOOLS:
+                for service in CHEMICAL_CLASSIFICATION_COMPOUND_TOOLS:
                     if not skipped[service]:
                         withheld[service] = route_reason
             compound_input = reaches_compound_tools(smiles, completeness)
@@ -1242,7 +1243,7 @@ class Step3ChemicalClassifier:
         np_classified = sum(1 for c in classifications if c.metadata.get("npclassifier"))
         cf_classified = sum(1 for c in classifications if c.metadata.get("classyfire"))
 
-        report = Step3ClassificationReport(
+        report = ChemicalClassificationReport(
             sample_id=sample_id,
             created_at=datetime.now(timezone.utc).isoformat(),
             total_classified_bgcs=len(classifications),
@@ -1270,7 +1271,7 @@ class Step3ChemicalClassifier:
                 # of records per service, apart from the partial structures counted above.
                 "route_counts": route_counts,
                 "route_withheld": count_route_withheld(
-                    (c.metadata.get(WITHHELD_KEY) for c in classifications), STEP3_COMPOUND_TOOLS
+                    (c.metadata.get(WITHHELD_KEY) for c in classifications), CHEMICAL_CLASSIFICATION_COMPOUND_TOOLS
                 ),
                 # BGCs whose MIBiG top hit carries a cluster_type (T106); each other record's
                 # metadata.mibig_chemical_class_reason says why it has none.

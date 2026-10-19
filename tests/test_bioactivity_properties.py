@@ -26,7 +26,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from funsuite_bgc_np import admet_ai as admet_mod
-from funsuite_bgc_np import step4_bioactivity_properties as step4
+from funsuite_bgc_np import bioactivity_properties
 from funsuite_bgc_np.admet_ai import (
     PHYSCHEM_COLUMNS,
     AdmetAiError,
@@ -42,18 +42,18 @@ from funsuite_bgc_np.defaults import THREAD_ENV_VARS, available_cpus
 from funsuite_bgc_np.consolidation.models import (
     METHOD_NOT_COMPUTED,
     BioactivityProperties,
-    Step4BioactivityReport,
+    BioactivityPropertiesReport,
 )
 from funsuite_bgc_np.prediction import predict_bioactivity
-from funsuite_bgc_np.step4_bioactivity_properties import (
+from funsuite_bgc_np.bioactivity_properties import (
     ADMET_AI_FIELDS,
     BIOACTIVITY_SCORE_FIELDS,
     NEVER_COMPUTED_PHYSCHEM_FIELDS,
     PHYSCHEM_FIELDS,
     PikachuUnavailableError,
-    Step4BioactivityPropertiesPredictor,
+    BioactivityPropertiesPredictor,
     pikachu_method_label,
-    read_step4_input,
+    read_bioactivity_properties_input,
 )
 from funsuite_bgc_np.step_reports import ReportInputError
 
@@ -207,7 +207,7 @@ def _assert_only_molecular_weight_may_be_filled(result: BioactivityProperties) -
     assert result.metadata["admet_ai"] is None
 
 
-def _write_step2(sample_dir: Path, predictions: list[dict]) -> Path:
+def _write_chemical_structure(sample_dir: Path, predictions: list[dict]) -> Path:
     structures_dir = sample_dir / "structures"
     structures_dir.mkdir(parents=True, exist_ok=True)
     path = structures_dir / "step2_predictions.json"
@@ -431,11 +431,11 @@ class TestAdmetAiEnvironment:
         assert all("FUNSUITE_ADMET_AI_ENV names" in err for err in health["errors"])
 
 
-class TestStep4Record:
+class TestBioactivityPropertiesRecord:
     """``predict_for_bgc`` never fabricates a value."""
 
     def test_smiles_without_admet_gives_pikachu_molecular_weight_only(self) -> None:
-        result = Step4BioactivityPropertiesPredictor().predict_for_bgc(
+        result = BioactivityPropertiesPredictor().predict_for_bgc(
             bgc_id="BGC_RAICHU_001",
             consensus_class="NRPS",
             monomers=["Gly", "Ala"],
@@ -452,7 +452,7 @@ class TestStep4Record:
         _assert_only_molecular_weight_may_be_filled(result)
 
     def test_admet_row_fills_the_six_fields_with_admet_provenance(self) -> None:
-        result = Step4BioactivityPropertiesPredictor().predict_for_bgc(
+        result = BioactivityPropertiesPredictor().predict_for_bgc(
             bgc_id="BGC_RAICHU_001",
             consensus_class="NRPS",
             monomers=["Gly", "Ala"],
@@ -479,7 +479,7 @@ class TestStep4Record:
         assert "admet_ai_error" not in result.metadata
 
     def test_admet_failure_leaves_fields_null_with_the_reason(self) -> None:
-        result = Step4BioactivityPropertiesPredictor().predict_for_bgc(
+        result = BioactivityPropertiesPredictor().predict_for_bgc(
             bgc_id="BGC_X",
             consensus_class="NRPS",
             smiles=GLY_ALA_SMILES,
@@ -501,7 +501,7 @@ class TestStep4Record:
     )
     def test_no_smiles_means_nothing_is_fabricated(self, consensus_class: str, monomers: list[str] | None) -> None:
         # The former MonomerFallback / ClassFallback and per-class bioactivity constants are gone.
-        result = Step4BioactivityPropertiesPredictor().predict_for_bgc(
+        result = BioactivityPropertiesPredictor().predict_for_bgc(
             bgc_id="BGC_001",
             consensus_class=consensus_class,
             monomers=monomers,
@@ -514,7 +514,7 @@ class TestStep4Record:
         _assert_only_molecular_weight_may_be_filled(result)
 
     def test_unparseable_smiles_is_not_computed_with_a_reason(self) -> None:
-        result = Step4BioactivityPropertiesPredictor().predict_for_bgc(
+        result = BioactivityPropertiesPredictor().predict_for_bgc(
             bgc_id="BGC_BAD",
             consensus_class="NRPS",
             smiles="not-a-smiles",
@@ -526,7 +526,7 @@ class TestStep4Record:
 
     def test_atomless_smiles_is_not_reported_as_zero_mass(self) -> None:
         # PIKAChU parses "1" leniently into a structure with no atoms; a 0.0 mass would be fabricated.
-        result = Step4BioactivityPropertiesPredictor().predict_for_bgc(
+        result = BioactivityPropertiesPredictor().predict_for_bgc(
             bgc_id="BGC_EMPTY",
             consensus_class="NRPS",
             smiles="1",
@@ -536,8 +536,8 @@ class TestStep4Record:
         assert "no atoms" in result.metadata["molecular_weight_error"]
 
     def test_missing_pikachu_is_a_loud_failure(self) -> None:
-        predictor = Step4BioactivityPropertiesPredictor()
-        with patch.object(step4, "_PIKACHU_IMPORT_ERROR", ImportError("No module named 'pikachu'")):
+        predictor = BioactivityPropertiesPredictor()
+        with patch.object(bioactivity_properties, "_PIKACHU_IMPORT_ERROR", ImportError("No module named 'pikachu'")):
             with pytest.raises(PikachuUnavailableError, match="funsuite setup"):
                 predictor.predict_for_bgc(bgc_id="BGC_X", consensus_class="NRPS", smiles=GLY_ALA_SMILES)
             # Without a SMILES PIKAChU is not needed, and still nothing is fabricated.
@@ -546,10 +546,10 @@ class TestStep4Record:
         assert result.method == METHOD_NOT_COMPUTED
 
 
-class TestStep4ProcessSample:
+class TestBioactivityPropertiesProcessSample:
     def test_process_sample_end_to_end_with_admet_ai(self, tmp_path: Path, fake_admet_predict) -> None:
         sample_dir = tmp_path / "sample_02"
-        _write_step2(
+        _write_chemical_structure(
             sample_dir,
             [
                 {
@@ -579,8 +579,8 @@ class TestStep4ProcessSample:
             ],
         )
 
-        report = Step4BioactivityPropertiesPredictor().process_sample(sample_dir)
-        assert isinstance(report, Step4BioactivityReport)
+        report = BioactivityPropertiesPredictor().process_sample(sample_dir)
+        assert isinstance(report, BioactivityPropertiesReport)
         assert report.total_evaluated_bgcs == 4
         assert report.metadata["raichu_structures_profiled"] == 3
         assert report.metadata["molecular_weights_computed"] == 2
@@ -615,7 +615,7 @@ class TestStep4ProcessSample:
         # JSON output round-trips through the model.
         out_json = sample_dir / "bioactivity" / "step4_bioactivity.json"
         assert out_json.is_file()
-        reloaded = Step4BioactivityReport.model_validate(json.loads(out_json.read_text(encoding="utf-8")))
+        reloaded = BioactivityPropertiesReport.model_validate(json.loads(out_json.read_text(encoding="utf-8")))
         assert reloaded.predictions[0].lipinski_violations == 0
         assert reloaded.predictions[0].metadata["provenance"]["qed"] == ADMET_METHOD
         assert reloaded.predictions[0].metadata["provenance"]["rotatable_bonds"] == METHOD_NOT_COMPUTED
@@ -641,9 +641,9 @@ class TestStep4ProcessSample:
 
     def test_skip_admet_ai_never_invokes_the_binary(self, tmp_path: Path) -> None:
         sample_dir = tmp_path / "sample_skip"
-        _write_step2(sample_dir, [{"bgc_id": "BGC_1", "consensus_class": "NRPS", "predicted_structure_smiles": GLY_ALA_SMILES}])
+        _write_chemical_structure(sample_dir, [{"bgc_id": "BGC_1", "consensus_class": "NRPS", "predicted_structure_smiles": GLY_ALA_SMILES}])
         with _admet_runs() as sp, patch.object(admet_mod, "shutil") as sh:
-            report = Step4BioactivityPropertiesPredictor(skip_admet_ai=True).process_sample(sample_dir)
+            report = BioactivityPropertiesPredictor(skip_admet_ai=True).process_sample(sample_dir)
         sp.run.assert_not_called()
         sh.which.assert_not_called()
         assert report.metadata["admet_ai"]["enabled"] is False
@@ -657,9 +657,9 @@ class TestStep4ProcessSample:
 
     def test_no_smiles_means_no_admet_run(self, tmp_path: Path) -> None:
         sample_dir = tmp_path / "sample_nosmiles"
-        _write_step2(sample_dir, [{"bgc_id": "BGC_1", "consensus_class": "Terpene", "predicted_structure_smiles": None}])
+        _write_chemical_structure(sample_dir, [{"bgc_id": "BGC_1", "consensus_class": "Terpene", "predicted_structure_smiles": None}])
         with _admet_runs() as sp:
-            report = Step4BioactivityPropertiesPredictor().process_sample(sample_dir)
+            report = BioactivityPropertiesPredictor().process_sample(sample_dir)
         sp.run.assert_not_called()
         assert report.metadata["admet_ai"] == {
             "enabled": True,
@@ -671,20 +671,20 @@ class TestStep4ProcessSample:
 
     def test_missing_admet_predict_is_a_loud_failure_not_an_empty_result(self, tmp_path: Path) -> None:
         sample_dir = tmp_path / "sample_missing"
-        _write_step2(sample_dir, [{"bgc_id": "BGC_1", "consensus_class": "NRPS", "predicted_structure_smiles": GLY_ALA_SMILES}])
+        _write_chemical_structure(sample_dir, [{"bgc_id": "BGC_1", "consensus_class": "NRPS", "predicted_structure_smiles": GLY_ALA_SMILES}])
         with patch.object(admet_mod, "shutil") as sh:
             sh.which.return_value = None
             with pytest.raises(AdmetAiUnavailableError, match="admet_ai.yaml"):
-                Step4BioactivityPropertiesPredictor().process_sample(sample_dir)
+                BioactivityPropertiesPredictor().process_sample(sample_dir)
         assert not (sample_dir / "bioactivity" / "step4_bioactivity.json").exists()
 
-    def test_process_sample_from_step3_classification(self, tmp_path: Path, fake_admet_predict) -> None:
+    def test_process_sample_from_chemical_classification_classification(self, tmp_path: Path, fake_admet_predict) -> None:
         """Step 4 can ingest the Step 3 classification report directly."""
-        sample_dir = tmp_path / "sample_step3"
+        sample_dir = tmp_path / "sample_chemical_classification"
         classif_dir = sample_dir / "classification"
         classif_dir.mkdir(parents=True)
-        step3_payload = {
-            "sample_id": "sample_step3",
+        chemical_classification_payload = {
+            "sample_id": "sample_chemical_classification",
             "classifications": [
                 {
                     "bgc_id": "BGC_CYCLIC_001",
@@ -695,9 +695,9 @@ class TestStep4ProcessSample:
                 }
             ],
         }
-        (classif_dir / "step3_classification.json").write_text(json.dumps(step3_payload), encoding="utf-8")
+        (classif_dir / "step3_classification.json").write_text(json.dumps(chemical_classification_payload), encoding="utf-8")
 
-        report = Step4BioactivityPropertiesPredictor().process_sample(sample_dir)
+        report = BioactivityPropertiesPredictor().process_sample(sample_dir)
         assert report.total_evaluated_bgcs == 1
         record = report.predictions[0]
         assert record.predicted_structure_smiles == PHE_SMILES
@@ -708,7 +708,7 @@ class TestStep4ProcessSample:
         assert record.metadata["monomer_count"] == 1
         _assert_not_computed_beyond(record, computed=ADMET_AI_FIELDS)
 
-    def test_step3_mibig_class_is_never_the_consensus_class(self) -> None:
+    def test_chemical_classification_mibig_class_is_never_the_consensus_class(self) -> None:
         """A MIBiG biosynthetic class (``PKS``, ``terpene``, ...) is not a Step 1 consensus class (T106).
 
         Step 3 always writes ``metadata.consensus_class``; when a report lacks it, the chain
@@ -721,15 +721,15 @@ class TestStep4ProcessSample:
                 {"bgc_id": "BGC_C", "mibig_chemical_class": "terpene", "metadata": {"consensus_class": "Terpene"}},
             ]
         }
-        records = step4._records_from_report(report, Path("step3_classification.json"))
+        records = bioactivity_properties._records_from_report(report, Path("step3_classification.json"))
         assert [r["consensus_class"] for r in records] == ["NRP", "Unknown", "Terpene"]
 
-    def test_process_sample_from_step1_consolidated(self, tmp_path: Path, fake_admet_predict) -> None:
-        sample_dir = tmp_path / "sample_step1"
+    def test_process_sample_from_bgc_mining_consolidated(self, tmp_path: Path, fake_admet_predict) -> None:
+        sample_dir = tmp_path / "sample_bgc_mining"
         consolidated_dir = sample_dir / "consolidated"
         consolidated_dir.mkdir(parents=True)
         payload = {
-            "sample_id": "sample_step1",
+            "sample_id": "sample_bgc_mining",
             "bgcs": [
                 {
                     "consolidated_id": "BGC_001",
@@ -744,7 +744,7 @@ class TestStep4ProcessSample:
         }
         (consolidated_dir / "fungi_bgc_consolidated.json").write_text(json.dumps(payload), encoding="utf-8")
 
-        report = Step4BioactivityPropertiesPredictor().process_sample(sample_dir)
+        report = BioactivityPropertiesPredictor().process_sample(sample_dir)
         assert [p.bgc_id for p in report.predictions] == ["BGC_001", "BGC_002"]
         assert 165.0 < report.predictions[0].molecular_weight < 165.4
         assert report.predictions[0].logp == -0.6
@@ -754,14 +754,14 @@ class TestStep4ProcessSample:
 
 
 class TestPredictionEntryPoint:
-    def test_json_input_delegates_to_step4(self, tmp_path: Path, fake_admet_predict) -> None:
+    def test_json_input_delegates_to_bioactivity_properties(self, tmp_path: Path, fake_admet_predict) -> None:
         sample_dir = tmp_path / "sample_json"
-        step2_json = _write_step2(
+        chemical_structure_json = _write_chemical_structure(
             sample_dir,
             [{"bgc_id": "BGC_1", "consensus_class": "NRPS", "predicted_structure_smiles": GLY_ALA_SMILES}],
         )
         target = tmp_path / "out" / "predictions.tsv"
-        assert predict_bioactivity(step2_json, output_path=target) == target
+        assert predict_bioactivity(chemical_structure_json, output_path=target) == target
         assert target.is_file()
         assert "146.15" in target.read_text(encoding="utf-8")
         assert "\t92.4\t" in target.read_text(encoding="utf-8")
@@ -769,10 +769,10 @@ class TestPredictionEntryPoint:
 
     def test_skip_admet_ai_passthrough(self, tmp_path: Path) -> None:
         sample_dir = tmp_path / "sample_json_skip"
-        step2_json = _write_step2(sample_dir, [{"bgc_id": "BGC_1", "consensus_class": "NRPS", "predicted_structure_smiles": GLY_ALA_SMILES}])
+        chemical_structure_json = _write_chemical_structure(sample_dir, [{"bgc_id": "BGC_1", "consensus_class": "NRPS", "predicted_structure_smiles": GLY_ALA_SMILES}])
         target = tmp_path / "out" / "predictions.tsv"
         with _admet_runs() as sp:
-            predict_bioactivity(step2_json, output_path=target, skip_admet_ai=True)
+            predict_bioactivity(chemical_structure_json, output_path=target, skip_admet_ai=True)
         sp.run.assert_not_called()
         assert "\tN/A\tN/A\tN/A\tN/A\tN/A\tN/A\tN/A\t" in target.read_text(encoding="utf-8")
 
@@ -788,28 +788,27 @@ class TestPredictionEntryPoint:
             predict_bioactivity(tmp_path / "missing.json", output_path=tmp_path / "out.tsv")
 
 
-class TestStep4CliIntegration:
+class TestBioactivityPropertiesCliIntegration:
     """Test CLI parser and command dispatch for Step 4."""
 
     def test_cli_parser_bioactivity(self) -> None:
         parser = build_parser()
-        args = parser.parse_args(["bioactivity", "results/sample"])
-        assert args.command == "bioactivity"
+        args = parser.parse_args(["bioactivity-properties", "results/sample"])
+        assert args.command == "bioactivity-properties"
         assert args.sample_dir_or_input == "results/sample"
         assert args.skip_admet_ai is False
-        args = parser.parse_args(["bioactivity", "results/sample", "--skip-admet-ai"])
+        args = parser.parse_args(["bioactivity-properties", "results/sample", "--skip-admet-ai"])
         assert args.skip_admet_ai is True
 
-    def test_cli_parser_aliases(self) -> None:
+    def test_the_old_command_names_are_gone(self, capsys) -> None:
+        """Decision 30 (T251): `bioactivity` and its aliases `predict`, `predict-bioactivity` and `step4` are removed,
+        with no alias and no message of their own: argparse refuses each as an invalid choice and nothing runs."""
         parser = build_parser()
-        args1 = parser.parse_args(["predict", "results/sample"])
-        assert args1.command == "predict"
-
-        args2 = parser.parse_args(["step4", "results/sample"])
-        assert args2.command == "step4"
-
-        args3 = parser.parse_args(["predict-bioactivity", "results/sample"])
-        assert args3.command == "predict-bioactivity"
+        for old in ("bioactivity", "predict", "predict-bioactivity", "step4"):
+            with pytest.raises(SystemExit) as stop:
+                parser.parse_args([old, "results/sample"])
+            assert stop.value.code == 2
+            assert f"invalid choice: '{old}'" in capsys.readouterr().err
 
     def test_cli_parser_admet_ai(self) -> None:
         parser = build_parser()
@@ -819,7 +818,7 @@ class TestStep4CliIntegration:
 
     def test_cli_execution_end_to_end_with_admet_ai(self, tmp_path: Path, fake_admet_predict) -> None:
         sample_dir = tmp_path / "test_sample"
-        _write_step2(
+        _write_chemical_structure(
             sample_dir,
             [
                 {
@@ -833,9 +832,9 @@ class TestStep4CliIntegration:
 
         # Pre-flight is host-dependent (pikachu-chem, admet_predict); it has its own tests.
         with patch("funsuite_bgc_np.cli.ensure_tool_ready") as ready:
-            rc = main(["bioactivity", str(sample_dir), "--log-dir", str(tmp_path / "logs")])
+            rc = main(["bioactivity-properties", str(sample_dir), "--log-dir", str(tmp_path / "logs")])
         assert rc == 0
-        assert [c.args[0] for c in ready.call_args_list] == ["bioactivity", "admet_ai"]
+        assert [c.args[0] for c in ready.call_args_list] == ["bioactivity_properties", "admet_ai"]
         assert (sample_dir / "bioactivity" / "step4_bioactivity.json").is_file()
         assert (sample_dir / "bioactivity" / "admet_ai" / "admet_ai_predictions.csv").is_file()
         tsv_path = sample_dir / "bioactivity" / "bioactivity_predictions.tsv"
@@ -850,22 +849,22 @@ class TestStep4CliIntegration:
 
     def test_cli_skip_admet_ai(self, tmp_path: Path) -> None:
         sample_dir = tmp_path / "test_sample_skip"
-        _write_step2(sample_dir, [{"bgc_id": "BGC_TEST", "consensus_class": "NRPS", "predicted_structure_smiles": PHE_SMILES}])
+        _write_chemical_structure(sample_dir, [{"bgc_id": "BGC_TEST", "consensus_class": "NRPS", "predicted_structure_smiles": PHE_SMILES}])
         with patch("funsuite_bgc_np.cli.ensure_tool_ready") as ready, _admet_runs() as sp:
-            rc = main(["bioactivity", str(sample_dir), "--skip-admet-ai", "--log-dir", str(tmp_path / "logs")])
+            rc = main(["bioactivity-properties", str(sample_dir), "--skip-admet-ai", "--log-dir", str(tmp_path / "logs")])
         assert rc == 0
         sp.run.assert_not_called()
-        assert [c.args[0] for c in ready.call_args_list] == ["bioactivity"]
+        assert [c.args[0] for c in ready.call_args_list] == ["bioactivity_properties"]
         rows = [line.split("\t") for line in (sample_dir / "bioactivity" / "bioactivity_predictions.tsv").read_text(encoding="utf-8").splitlines()]
         row = dict(zip(rows[0], rows[1], strict=True))
         assert row["molecular_weight"] == "165.19" and row["qed"] == "N/A" and row["logp"] == "N/A"
 
     def test_cli_missing_admet_predict_fails_loudly(self, tmp_path: Path, capsys) -> None:
         sample_dir = tmp_path / "test_sample_missing"
-        _write_step2(sample_dir, [{"bgc_id": "BGC_TEST", "consensus_class": "NRPS", "predicted_structure_smiles": PHE_SMILES}])
+        _write_chemical_structure(sample_dir, [{"bgc_id": "BGC_TEST", "consensus_class": "NRPS", "predicted_structure_smiles": PHE_SMILES}])
         with patch("funsuite_bgc_np.cli.ensure_tool_ready"), patch.object(admet_mod, "shutil") as sh:
             sh.which.return_value = None
-            rc = main(["bioactivity", str(sample_dir), "--log-dir", str(tmp_path / "logs")])
+            rc = main(["bioactivity-properties", str(sample_dir), "--log-dir", str(tmp_path / "logs")])
         assert rc == 1
         assert "admet_ai.yaml" in capsys.readouterr().err
         assert not (sample_dir / "bioactivity" / "step4_bioactivity.json").exists()
@@ -905,7 +904,7 @@ class TestStep4CliIntegration:
         feature_file = tmp_path / "features.tsv"
         feature_file.write_text("cluster_id\tvalue\n", encoding="utf-8")
         with patch("funsuite_bgc_np.cli.ensure_tool_ready"), pytest.raises(SystemExit) as excinfo:
-            main(["bioactivity", str(feature_file), "--log-dir", str(tmp_path / "logs")])
+            main(["bioactivity-properties", str(feature_file), "--log-dir", str(tmp_path / "logs")])
         assert excinfo.value.code == 2
         assert not (tmp_path / "results").exists()
 
@@ -923,7 +922,7 @@ def _flag(smiles: str = FRAGMENT_SMILES, toolkit: str = "pikachu") -> dict:
     return flag.model_dump()
 
 
-def _write_step3(sample_dir: Path, records: list[dict]) -> Path:
+def _write_chemical_classification(sample_dir: Path, records: list[dict]) -> Path:
     directory = sample_dir / "classification"
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / "step3_classification.json"
@@ -931,14 +930,14 @@ def _write_step3(sample_dir: Path, records: list[dict]) -> Path:
     return path
 
 
-class _RecordingDeepPK(step4.DeepPKClient):
+class _RecordingDeepPK(bioactivity_properties.DeepPKClient):
     """A Deep-PK client that records what it is asked and never reaches a network."""
 
     def __init__(self, tmp_path: Path) -> None:
         def no_network(*_a, **_k):
             raise AssertionError("Deep-PK was contacted")
 
-        super().__init__(step4.DeepPKConfig(cache_dir=tmp_path / "dp"), transport=no_network, sleep=lambda _s: None)
+        super().__init__(bioactivity_properties.DeepPKConfig(cache_dir=tmp_path / "dp"), transport=no_network, sleep=lambda _s: None)
         self.asked: list[list[str]] = []
 
     def predict_many(self, smiles_iterable):
@@ -946,12 +945,12 @@ class _RecordingDeepPK(step4.DeepPKClient):
         return {}, []
 
 
-class TestPartialStructuresInStep4:
+class TestPartialStructuresInBioactivityProperties:
     """Decision 19: a fragment with a wildcard atom gets no value and is sent to no tool."""
 
-    def _step3_sample(self, tmp_path: Path) -> Path:
+    def _chemical_classification_sample(self, tmp_path: Path) -> Path:
         sample_dir = tmp_path / "sample_partial"
-        _write_step3(
+        _write_chemical_classification(
             sample_dir,
             [
                 {"bgc_id": "BGC_WHOLE", "predicted_structure_smiles": GLY_ALA_SMILES, "metadata": {"consensus_class": "NRPS"}},
@@ -968,9 +967,9 @@ class TestPartialStructuresInStep4:
         return sample_dir
 
     def test_nothing_is_computed_or_sent_for_a_fragment(self, tmp_path: Path, fake_admet_predict) -> None:
-        sample_dir = self._step3_sample(tmp_path)
+        sample_dir = self._chemical_classification_sample(tmp_path)
         deeppk = _RecordingDeepPK(tmp_path)
-        report = Step4BioactivityPropertiesPredictor(deeppk=True, deeppk_client=deeppk).process_sample(sample_dir)
+        report = BioactivityPropertiesPredictor(deeppk=True, deeppk_client=deeppk).process_sample(sample_dir)
 
         # ADMET-AI and Deep-PK are asked about the whole structure only
         assert len(fake_admet_predict) == 1
@@ -998,8 +997,8 @@ class TestPartialStructuresInStep4:
         assert old.structure_completeness.toolkit.startswith("rdkit@")  # type: ignore[union-attr]
 
     def test_the_report_counts_them_and_records_no_failure(self, tmp_path: Path, fake_admet_predict) -> None:
-        sample_dir = self._step3_sample(tmp_path)
-        report = Step4BioactivityPropertiesPredictor(deeppk=True, deeppk_client=_RecordingDeepPK(tmp_path)).process_sample(sample_dir)
+        sample_dir = self._chemical_classification_sample(tmp_path)
+        report = BioactivityPropertiesPredictor(deeppk=True, deeppk_client=_RecordingDeepPK(tmp_path)).process_sample(sample_dir)
         meta = report.metadata
         assert meta["structures_partial"] == 2
         assert meta["molecular_weights_withheld"] == meta["admet_ai_withheld"] == meta["deeppk_withheld"] == 2
@@ -1019,9 +1018,9 @@ class TestPartialStructuresInStep4:
         assert table["BGC_WHOLE"]["structure_completeness"] == "complete"
 
     def test_only_the_values_the_run_would_have_computed_are_named_as_withheld(self, tmp_path: Path) -> None:
-        sample_dir = self._step3_sample(tmp_path)
+        sample_dir = self._chemical_classification_sample(tmp_path)
         with _admet_runs() as sp:
-            report = Step4BioactivityPropertiesPredictor(skip_admet_ai=True).process_sample(sample_dir)
+            report = BioactivityPropertiesPredictor(skip_admet_ai=True).process_sample(sample_dir)
         sp.run.assert_not_called()
         record = next(p for p in report.predictions if p.bgc_id == "BGC_FLAGGED")
         assert list(record.metadata["withheld"]) == ["molecular_weight"]  # ADMET-AI skipped, Deep-PK not requested
@@ -1029,9 +1028,9 @@ class TestPartialStructuresInStep4:
 
     def test_a_sample_of_only_fragments_runs_no_tool_and_says_why(self, tmp_path: Path, fake_admet_predict) -> None:
         sample_dir = tmp_path / "sample_only_partial"
-        _write_step2(sample_dir, [{"bgc_id": "BGC_P", "consensus_class": "T1PKS", "predicted_structure_smiles": FRAGMENT_SMILES}])
+        _write_chemical_structure(sample_dir, [{"bgc_id": "BGC_P", "consensus_class": "T1PKS", "predicted_structure_smiles": FRAGMENT_SMILES}])
         deeppk = _RecordingDeepPK(tmp_path)
-        report = Step4BioactivityPropertiesPredictor(deeppk=True, deeppk_client=deeppk).process_sample(sample_dir)
+        report = BioactivityPropertiesPredictor(deeppk=True, deeppk_client=deeppk).process_sample(sample_dir)
         assert fake_admet_predict == [] and deeppk.asked == []  # admet_predict never invoked, nothing sent
         assert report.metadata["admet_ai"]["reason"] == "no predicted SMILES to submit (1 partial structure(s) withheld)"
         assert report.metadata["deeppk"]["reason"] == "no predicted SMILES to submit (1 partial structure(s) withheld)"
@@ -1039,20 +1038,20 @@ class TestPartialStructuresInStep4:
 
     def test_predict_for_bgc_checks_the_smiles_itself(self) -> None:
         """No entry point computes a mass for a fragment, flag or no flag."""
-        record = Step4BioactivityPropertiesPredictor().predict_for_bgc("BGC_P", "T1PKS", smiles=FRAGMENT_SMILES)
+        record = BioactivityPropertiesPredictor().predict_for_bgc("BGC_P", "T1PKS", smiles=FRAGMENT_SMILES)
         assert record.molecular_weight is None and record.structure_completeness is not None
         assert record.structure_completeness.status == "partial"
         assert set(record.metadata["withheld"]) == {"molecular_weight", "admet_ai"}
         with pytest.raises(ValueError, match="partial structure"):
-            Step4BioactivityPropertiesPredictor().predict_for_bgc(
+            BioactivityPropertiesPredictor().predict_for_bgc(
                 "BGC_P", "T1PKS", smiles=FRAGMENT_SMILES, admet=_gly_ala_prediction()
             )
 
-    def test_an_older_step2_report_is_not_scored_retroactively(self, tmp_path: Path, fake_admet_predict) -> None:
+    def test_an_older_chemical_structure_report_is_not_scored_retroactively(self, tmp_path: Path, fake_admet_predict) -> None:
         """T113: a wildcard SMILES in a report with no flag is withheld too, and nothing in the
         input file changes."""
         sample_dir = tmp_path / "sample_old"
-        path = _write_step2(
+        path = _write_chemical_structure(
             sample_dir,
             [
                 {"bgc_id": "BGC_1", "consensus_class": "NRPS", "predicted_structure_smiles": GLY_ALA_SMILES},
@@ -1060,7 +1059,7 @@ class TestPartialStructuresInStep4:
             ],
         )
         before = path.read_text(encoding="utf-8")
-        report = Step4BioactivityPropertiesPredictor().process_sample(sample_dir)
+        report = BioactivityPropertiesPredictor().process_sample(sample_dir)
         assert path.read_text(encoding="utf-8") == before
         fragment = report.predictions[1]
         assert fragment.molecular_weight is None and fragment.qed is None
@@ -1071,7 +1070,7 @@ class TestPartialStructuresInStep4:
         ]
 
 
-class TestStep4LogsEachLineOnce:
+class TestBioactivityPropertiesLogsEachLineOnce:
     """T119 (35): the Step 4 logger writes a record once to the terminal and once to the run's log
     file, whatever the root logger holds (PIKAChU installs a handler there) and however many times
     `process_sample` ran in the process (each call used to add another file handler)."""
@@ -1079,29 +1078,29 @@ class TestStep4LogsEachLineOnce:
     def test_the_file_and_the_terminal_get_each_record_once(self, tmp_path: Path) -> None:
         start = "Executing Step 4 Bioactivity and Properties"
         sample_dir = tmp_path / "sample"
-        _write_step2(
+        _write_chemical_structure(
             sample_dir, [{"bgc_id": "BGC_1", "consensus_class": "NRPS", "predicted_structure_smiles": GLY_ALA_SMILES}]
         )
         first, second = tmp_path / "logs" / "first.log", tmp_path / "logs" / "second.log"
         root_output = io.StringIO()
         root_handler = logging.StreamHandler(root_output)
         logging.getLogger().addHandler(root_handler)
-        log = logging.getLogger("funsuite.step4")
+        log = logging.getLogger("funsuite.bioactivity_properties")
         terminals: list[io.StringIO] = []
         try:
             for log_file in (first, first, second):
-                step4.setup_logger(log_file)
+                bioactivity_properties.setup_logger(log_file)
                 (terminal,) = [h for h in log.handlers if type(h) is logging.StreamHandler]
                 terminal.setStream(buffer := io.StringIO())
                 terminals.append(buffer)
-                Step4BioactivityPropertiesPredictor(skip_admet_ai=True).process_sample(sample_dir, log_file=log_file)
+                BioactivityPropertiesPredictor(skip_admet_ai=True).process_sample(sample_dir, log_file=log_file)
         finally:
             logging.getLogger().removeHandler(root_handler)
-            step4.setup_logger(None)
+            bioactivity_properties.setup_logger(None)
         assert log.propagate is False and root_output.getvalue() == ""
         for buffer in terminals:
             lines = [line for line in buffer.getvalue().splitlines() if start in line]
-            assert len(lines) == 1 and "[INFO] [Step 4]" in lines[0]
+            assert len(lines) == 1 and "[INFO] [Bioactivity & Properties]" in lines[0]
         assert first.read_text(encoding="utf-8").count(start) == 2
         assert second.read_text(encoding="utf-8").count(start) == 1
 
@@ -1116,26 +1115,26 @@ def _write_report(path: Path, payload) -> Path:
 
 
 def _bioactivity_offline(target: Path, tmp_path: Path, *extra: str, logs: str = "logs") -> int:
-    """`funsuite bioactivity --skip-admet-ai` with the pre-flight (host assets) patched out.
+    """`funsuite bioactivity-properties --skip-admet-ai` with the pre-flight (host assets) patched out.
 
     ``logs`` names the run-log directory under ``tmp_path`` (two runs of one second in one process
     need two: the run directory is named after the second and the process).
     """
     with patch("funsuite_bgc_np.cli.ensure_tool_ready"):
-        return main(["bioactivity", str(target), "--skip-admet-ai", "--log-dir", str(tmp_path / logs), *extra])
+        return main(["bioactivity-properties", str(target), "--skip-admet-ai", "--log-dir", str(tmp_path / logs), *extra])
 
 
-def _step4_warnings(tmp_path: Path) -> list[str]:
+def _bioactivity_properties_warnings(tmp_path: Path) -> list[str]:
     """The Step 4 WARNING records of the tool logs of every run under ``tmp_path``."""
     return [
         line
         for log_file in sorted(tmp_path.rglob("*.log"))
         for line in log_file.read_text(encoding="utf-8").splitlines()
-        if "[WARNING] [Step 4]" in line
+        if "[WARNING] [Bioactivity & Properties]" in line
     ]
 
 
-class TestStep4InputReports:
+class TestBioactivityPropertiesInputReports:
     """T136: a sample with no report, an unreadable file and JSON of another shape are a clean usage
     error (exit 2, no traceback); a report read while the previous step's is missing is warned about;
     a report of no BGC says so and still exits 0."""
@@ -1154,7 +1153,7 @@ class TestStep4InputReports:
             "classification/step3_classification.json",
             "structures/step2_predictions.json",
             "consolidated/fungi_bgc_consolidated.json",
-            f"funsuite classify {sample.resolve()}",
+            f"funsuite chemical-classification {sample.resolve()}",
         ):
             assert fragment in err
         assert "Traceback" not in err
@@ -1182,65 +1181,65 @@ class TestStep4InputReports:
             assert "Traceback" not in err
         assert not (tmp_path / "sample" / "bioactivity").exists() and not (tmp_path / "logs").exists()
 
-    def test_a_step_1_report_is_read_with_one_warning_naming_what_is_missing(self, tmp_path: Path, capsys) -> None:
-        sample = tmp_path / "only_step1"
-        step1 = _write_report(
+    def test_a_bgc_mining_report_is_read_with_one_warning_naming_what_is_missing(self, tmp_path: Path, capsys) -> None:
+        sample = tmp_path / "only_bgc_mining"
+        bgc_mining = _write_report(
             sample / "consolidated" / "fungi_bgc_consolidated.json",
             {"bgcs": [{"consolidated_id": "B1", "consensus_class": "NRPS"}, {"consolidated_id": "B2"}]},
         )
         assert _bioactivity_offline(sample, tmp_path) == 0
-        (warning,) = _step4_warnings(tmp_path)
-        assert "a Step 1 report" in warning and str(step1.resolve()) in warning
+        (warning,) = _bioactivity_properties_warnings(tmp_path)
+        assert "a Step 1 report" in warning and str(bgc_mining.resolve()) in warning
         assert str((sample / "classification" / "step3_classification.json").resolve()) in warning
-        assert f"funsuite structure {sample.resolve()}`, then `funsuite classify {sample.resolve()}" in warning
+        assert f"funsuite chemical-structure {sample.resolve()}`, then `funsuite chemical-classification {sample.resolve()}" in warning
         assert "0 of 2 BGC(s) carry a predicted structure" in warning and "molecular weight" in warning
         out = capsys.readouterr().out
         assert "Step 4 Complete: 2 BGC(s) processed" in out
         assert "0 of 2 BGC(s) have a predicted structure: PIKAChU had nothing to profile" in out
         report = json.loads((sample / "bioactivity" / "step4_bioactivity.json").read_text(encoding="utf-8"))
-        assert report["metadata"]["source_file"] == str(step1.resolve())
+        assert report["metadata"]["source_file"] == str(bgc_mining.resolve())
 
-    def test_a_step_2_report_without_a_step_3_report_is_warned_about_and_loses_nothing(
+    def test_a_chemical_structure_report_without_a_chemical_classification_report_is_warned_about_and_loses_nothing(
         self, tmp_path: Path
     ) -> None:
-        sample = tmp_path / "no_step3"
-        step2 = _write_step2(sample, [{"bgc_id": "BGC_TEST", "consensus_class": "NRPS", "predicted_structure_smiles": PHE_SMILES}])
+        sample = tmp_path / "no_chemical_classification"
+        chemical_structure = _write_chemical_structure(sample, [{"bgc_id": "BGC_TEST", "consensus_class": "NRPS", "predicted_structure_smiles": PHE_SMILES}])
         assert _bioactivity_offline(sample, tmp_path) == 0
-        (warning,) = _step4_warnings(tmp_path)
-        assert "a Step 2 report" in warning and str(step2.resolve()) in warning
-        assert f"run `funsuite classify {sample.resolve()}`" in warning and "values do not change" in warning
+        (warning,) = _bioactivity_properties_warnings(tmp_path)
+        assert "a Step 2 report" in warning and str(chemical_structure.resolve()) in warning
+        assert f"run `funsuite chemical-classification {sample.resolve()}`" in warning and "values do not change" in warning
         report = json.loads((sample / "bioactivity" / "step4_bioactivity.json").read_text(encoding="utf-8"))
         assert report["predictions"][0]["molecular_weight"] == 165.19
 
-    def test_the_snakemake_call_with_the_step_2_report_and_a_step_3_report_beside_it_is_silent(
+    def test_the_snakemake_call_with_the_chemical_structure_report_and_a_chemical_classification_report_beside_it_is_silent(
         self, tmp_path: Path, capsys
     ) -> None:
         sample = tmp_path / "rule"
-        step2 = _write_step2(sample, [{"bgc_id": "BGC_TEST", "consensus_class": "NRPS", "predicted_structure_smiles": PHE_SMILES}])
-        _write_step3(sample, [{"bgc_id": "BGC_TEST", "predicted_structure_smiles": PHE_SMILES}])
-        # `funsuite bioactivity results/<sample>/structures/step2_predictions.json --output ...`
+        chemical_structure = _write_chemical_structure(sample, [{"bgc_id": "BGC_TEST", "consensus_class": "NRPS", "predicted_structure_smiles": PHE_SMILES}])
+        _write_chemical_classification(sample, [{"bgc_id": "BGC_TEST", "predicted_structure_smiles": PHE_SMILES}])
+        # `funsuite bioactivity-properties results/<sample>/structures/step2_predictions.json --output ...`
         (tmp_path / "out").mkdir()
-        assert _bioactivity_offline(step2, tmp_path, "--output", str(tmp_path / "out" / "b.json")) == 0
+        assert _bioactivity_offline(chemical_structure, tmp_path, "--output", str(tmp_path / "out" / "b.json")) == 0
         assert _bioactivity_offline(sample, tmp_path, logs="logs_dir") == 0
-        assert _step4_warnings(tmp_path) == []
+        assert _bioactivity_properties_warnings(tmp_path) == []
         assert "0 of" not in capsys.readouterr().out
 
     def test_a_report_of_no_bgc_says_so_and_exits_0(self, tmp_path: Path, capsys) -> None:
         sample = tmp_path / "zero"
-        step3 = _write_step3(sample, [])
+        chemical_classification = _write_chemical_classification(sample, [])
         assert _bioactivity_offline(sample, tmp_path) == 0
         out = capsys.readouterr().out
-        assert f"0 BGCs in {step3.resolve()}: nothing to profile" in out and "exit status 0" in out
+        assert f"0 BGCs in {chemical_classification.resolve()}: nothing to profile" in out and "exit status 0" in out
         assert "Step 4 Complete" not in out
         report = json.loads((sample / "bioactivity" / "step4_bioactivity.json").read_text(encoding="utf-8"))
         assert report["total_evaluated_bgcs"] == 0 and report["predictions"] == []
-        assert _step4_warnings(tmp_path) == []
+        assert _bioactivity_properties_warnings(tmp_path) == []
 
     def test_records_without_a_structure_say_what_had_nothing_to_profile(self, tmp_path: Path, capsys) -> None:
         sample = tmp_path / "no_smiles"
-        _write_step3(sample, [{"bgc_id": "B1"}, {"bgc_id": "B2"}])
+        _write_chemical_classification(sample, [{"bgc_id": "B1"}, {"bgc_id": "B2"}])
         with patch("funsuite_bgc_np.cli.ensure_tool_ready"):
-            rc = main(["bioactivity", str(sample), "--log-dir", str(tmp_path / "logs")])
+            rc = main(["bioactivity-properties", str(sample), "--log-dir", str(tmp_path / "logs")])
         assert rc == 0
         out = capsys.readouterr().out
         assert "Step 4 Complete: 2 BGC(s) processed" in out
@@ -1248,29 +1247,29 @@ class TestStep4InputReports:
 
     def test_the_report_is_picked_in_the_documented_order(self, tmp_path: Path) -> None:
         sample = tmp_path / "order"
-        step1 = _write_report(sample / "consolidated" / "fungi_bgc_consolidated.json", {"bgcs": []})
-        assert read_step4_input(sample).source_json == step1.resolve()
+        bgc_mining = _write_report(sample / "consolidated" / "fungi_bgc_consolidated.json", {"bgcs": []})
+        assert read_bioactivity_properties_input(sample).source_json == bgc_mining.resolve()
         with_structures = _write_report(sample / "structures" / "fungi_bgc_consolidated_with_structures.json", {"bgcs": []})
-        assert read_step4_input(sample).source_json == with_structures.resolve()
-        step2 = _write_report(sample / "structures" / "step2_predictions.json", {"predictions": []})
-        assert read_step4_input(sample).source_json == step2.resolve()
-        step3 = _write_step3(sample, [])
-        chosen = read_step4_input(sample)
-        assert chosen.source_json == step3.resolve() and chosen.sample_dir == sample.resolve()
+        assert read_bioactivity_properties_input(sample).source_json == with_structures.resolve()
+        chemical_structure = _write_report(sample / "structures" / "step2_predictions.json", {"predictions": []})
+        assert read_bioactivity_properties_input(sample).source_json == chemical_structure.resolve()
+        chemical_classification = _write_chemical_classification(sample, [])
+        chosen = read_bioactivity_properties_input(sample)
+        assert chosen.source_json == chemical_classification.resolve() and chosen.sample_dir == sample.resolve()
         assert chosen.kind == "classifications"
 
     def test_a_missing_report_raises_a_value_error_before_anything_is_written(self, tmp_path: Path) -> None:
         sample = tmp_path / "nothing"
         sample.mkdir()
-        with pytest.raises(ReportInputError, match="funsuite classify") as raised:
-            Step4BioactivityPropertiesPredictor(skip_admet_ai=True).process_sample(sample)
+        with pytest.raises(ReportInputError, match="funsuite chemical-classification") as raised:
+            BioactivityPropertiesPredictor(skip_admet_ai=True).process_sample(sample)
         assert isinstance(raised.value, ValueError)
         assert list(sample.iterdir()) == []
 
 
 # ------------------------------------------------- the Step 2 structure route in Step 4 (T230)
 
-ROUTES_OF_STEP2 = ("A_ASSEMBLE", "A_PARTIAL", "B_HOMOLOGY", "B_CLASS", "REVIEW", "SKIP")
+ROUTES_OF_CHEMICAL_STRUCTURE = ("A_ASSEMBLE", "A_PARTIAL", "B_HOMOLOGY", "B_CLASS", "REVIEW", "SKIP")
 ROUTE_NOTHING = "route {}: no structure is predicted for this route"
 
 
@@ -1313,7 +1312,7 @@ def _mixed_locus_record() -> dict:
 def _six_routes() -> list[dict]:
     return [
         _routed("BGC_A_ASSEMBLE", "A_ASSEMBLE", GLY_ALA_SMILES),
-        *(_routed(f"BGC_{route}", route, consensus="T1PKS") for route in ROUTES_OF_STEP2[1:]),
+        *(_routed(f"BGC_{route}", route, consensus="T1PKS") for route in ROUTES_OF_CHEMICAL_STRUCTURE[1:]),
     ]
 
 
@@ -1322,14 +1321,14 @@ def _tsv_table(sample_dir: Path) -> tuple[list[str], dict[str, dict[str, str]]]:
     return rows[0], {row[0]: dict(zip(rows[0], row, strict=True)) for row in rows[1:]}
 
 
-class TestStructureRouteInStep4:
+class TestStructureRouteInBioactivityProperties:
     """T230, decisions D1 and D14: the record carries the Step 2 route and says why a compound-level value is absent."""
 
     def test_each_record_carries_the_route_and_a_route_without_a_structure_says_why(self, tmp_path: Path, fake_admet_predict) -> None:
         sample_dir = tmp_path / "sample_routed"
-        _write_step2(sample_dir, _six_routes())
+        _write_chemical_structure(sample_dir, _six_routes())
         deeppk = _RecordingDeepPK(tmp_path)
-        report = Step4BioactivityPropertiesPredictor(deeppk=True, deeppk_client=deeppk).process_sample(sample_dir)
+        report = BioactivityPropertiesPredictor(deeppk=True, deeppk_client=deeppk).process_sample(sample_dir)
 
         # the one whole structure is the only thing ADMET-AI and Deep-PK are asked
         assert len(fake_admet_predict) == 1 and deeppk.asked == [[GLY_ALA_SMILES]]
@@ -1337,7 +1336,7 @@ class TestStructureRouteInStep4:
         assembled = by_id["BGC_A_ASSEMBLE"]
         assert assembled.molecular_weight == 146.15 and assembled.qed == 0.4531041896404298
         assert "withheld" not in assembled.metadata
-        for route in ROUTES_OF_STEP2[1:]:
+        for route in ROUTES_OF_CHEMICAL_STRUCTURE[1:]:
             record = by_id[f"BGC_{route}"]
             assert record.predicted_structure_smiles is None
             assert record.molecular_weight is None and record.qed is None and record.deeppk is None
@@ -1345,14 +1344,14 @@ class TestStructureRouteInStep4:
             reason = ROUTE_NOTHING.format(route)
             assert record.metadata["withheld"] == {"molecular_weight": reason, "admet_ai": reason, "deeppk": reason}
             assert "molecular_weight_error" not in record.metadata and "admet_ai_error" not in record.metadata
-        for route in ROUTES_OF_STEP2:
+        for route in ROUTES_OF_CHEMICAL_STRUCTURE:
             record = by_id[f"BGC_{route}"]
             assert record.structure_route == route
             assert record.structure_source == ("assembled" if route == "A_ASSEMBLE" else "none")
             assert record.structure_route_reason is not None
             assert record.structure_route_reason.model_dump() == _route_reasons(route)[1]  # the class line, not the fact before it (T240)
         meta = report.metadata
-        assert meta["route_counts"] == dict.fromkeys(ROUTES_OF_STEP2, 1)
+        assert meta["route_counts"] == dict.fromkeys(ROUTES_OF_CHEMICAL_STRUCTURE, 1)
         assert meta["route_withheld"] == {"molecular_weight": 5, "admet_ai": 5, "deeppk": 5}
         # the older counters keep their meaning (a wildcard atom): the CLI and the web runner print them as such
         assert meta["structures_partial"] == 0
@@ -1361,9 +1360,9 @@ class TestStructureRouteInStep4:
 
     def test_a_mixed_locus_carries_the_class_line_of_its_route_not_the_first_core_s(self, tmp_path: Path) -> None:
         sample_dir = tmp_path / "sample_mixed"
-        _write_step2(sample_dir, [_mixed_locus_record()])
+        _write_chemical_structure(sample_dir, [_mixed_locus_record()])
         with _admet_runs():
-            report = Step4BioactivityPropertiesPredictor(skip_admet_ai=True).process_sample(sample_dir)
+            report = BioactivityPropertiesPredictor(skip_admet_ai=True).process_sample(sample_dir)
         (record,) = report.predictions
         assert record.structure_route == "B_CLASS"
         assert record.structure_route_reason is not None
@@ -1371,9 +1370,9 @@ class TestStructureRouteInStep4:
 
     def test_only_the_values_the_run_would_have_computed_are_named(self, tmp_path: Path) -> None:
         sample_dir = tmp_path / "sample_routed"
-        _write_step2(sample_dir, [_routed("BGC_SKIP", "SKIP")])
+        _write_chemical_structure(sample_dir, [_routed("BGC_SKIP", "SKIP")])
         with _admet_runs() as sp:
-            report = Step4BioactivityPropertiesPredictor(skip_admet_ai=True).process_sample(sample_dir)
+            report = BioactivityPropertiesPredictor(skip_admet_ai=True).process_sample(sample_dir)
         sp.run.assert_not_called()
         (record,) = report.predictions
         assert record.metadata["withheld"] == {"molecular_weight": ROUTE_NOTHING.format("SKIP")}  # ADMET-AI skipped, Deep-PK not requested
@@ -1381,21 +1380,21 @@ class TestStructureRouteInStep4:
 
     def test_the_tsv_appends_the_route_and_the_source_after_the_columns_of_earlier_versions(self, tmp_path: Path, fake_admet_predict) -> None:
         sample_dir = tmp_path / "sample_routed"
-        _write_step2(sample_dir, _six_routes())
-        Step4BioactivityPropertiesPredictor().process_sample(sample_dir)
+        _write_chemical_structure(sample_dir, _six_routes())
+        BioactivityPropertiesPredictor().process_sample(sample_dir)
         header, table = _tsv_table(sample_dir)
         assert header == [*OLD_TSV_HEADERS, "structure_route", "structure_source"] == TSV_HEADERS
         assert {bgc: (r["structure_route"], r["structure_source"]) for bgc, r in table.items()} == {
             "BGC_A_ASSEMBLE": ("A_ASSEMBLE", "assembled"),
-            **{f"BGC_{route}": (route, "none") for route in ROUTES_OF_STEP2[1:]},
+            **{f"BGC_{route}": (route, "none") for route in ROUTES_OF_CHEMICAL_STRUCTURE[1:]},
         }
         assert table["BGC_B_CLASS"]["molecular_weight"] == table["BGC_B_CLASS"]["qed"] == "N/A"
         assert table["BGC_A_ASSEMBLE"]["molecular_weight"] == "146.15"
 
-    def test_an_older_step_2_report_gives_null_and_nothing_withheld(self, tmp_path: Path, fake_admet_predict) -> None:
+    def test_an_older_chemical_structure_report_gives_null_and_nothing_withheld(self, tmp_path: Path, fake_admet_predict) -> None:
         sample_dir = tmp_path / "sample_old"
-        _write_step2(sample_dir, [_routed("BGC_WHOLE", None, GLY_ALA_SMILES), _routed("BGC_NONE", None, None, consensus="T1PKS")])
-        report = Step4BioactivityPropertiesPredictor().process_sample(sample_dir)
+        _write_chemical_structure(sample_dir, [_routed("BGC_WHOLE", None, GLY_ALA_SMILES), _routed("BGC_NONE", None, None, consensus="T1PKS")])
+        report = BioactivityPropertiesPredictor().process_sample(sample_dir)
         for record in report.predictions:
             assert record.structure_route is None and record.structure_source is None and record.structure_route_reason is None
             assert "withheld" not in record.metadata  # no route, no invented reason
@@ -1414,8 +1413,8 @@ class TestStructureRouteInStep4:
             _routed("BGC_FRAGMENT", "A_ASSEMBLE", FRAGMENT_SMILES, structure_completeness=_flag()),
         ]
         sample_dir = tmp_path / "sample_odd"
-        _write_step2(sample_dir, records)
-        report = Step4BioactivityPropertiesPredictor().process_sample(sample_dir)
+        _write_chemical_structure(sample_dir, records)
+        report = BioactivityPropertiesPredictor().process_sample(sample_dir)
         odd, failed, fragment = report.predictions
         assert odd.molecular_weight == 146.15 and odd.qed == 0.4531041896404298 and "withheld" not in odd.metadata
         assert "withheld" not in failed.metadata  # route A_ASSEMBLE does not explain a missing SMILES
@@ -1439,19 +1438,19 @@ class TestStructureRouteInStep4:
             _routed("BGC_HINT", "B_HOMOLOGY", None, hint_smiles=[{"smiles": PHE_SMILES, "region": "region002"}]),
         ]  # fmt: skip
         sample_dir = tmp_path / "sample_alt"
-        _write_step2(sample_dir, records)
+        _write_chemical_structure(sample_dir, records)
         deeppk = _RecordingDeepPK(tmp_path)
-        Step4BioactivityPropertiesPredictor(deeppk=True, deeppk_client=deeppk).process_sample(sample_dir)
+        BioactivityPropertiesPredictor(deeppk=True, deeppk_client=deeppk).process_sample(sample_dir)
         assert deeppk.asked == [[GLY_ALA_SMILES]]
         assert (sample_dir / "bioactivity" / "admet_ai" / "admet_ai_input.csv").read_text(encoding="utf-8").splitlines() == [
             "smiles",
             GLY_ALA_SMILES,
         ]
 
-    def test_a_step_3_report_hands_its_record_s_route_on_unchanged(self, tmp_path: Path) -> None:
+    def test_a_chemical_classification_report_hands_its_record_s_route_on_unchanged(self, tmp_path: Path) -> None:
         reason = _route_reasons("B_CLASS")[1]
-        sample_dir = tmp_path / "sample_step3"
-        _write_step3(
+        sample_dir = tmp_path / "sample_chemical_classification"
+        _write_chemical_classification(
             sample_dir,
             [
                 {
@@ -1462,7 +1461,7 @@ class TestStructureRouteInStep4:
             ],
         )  # fmt: skip
         with _admet_runs():
-            report = Step4BioactivityPropertiesPredictor(skip_admet_ai=True).process_sample(sample_dir)
+            report = BioactivityPropertiesPredictor(skip_admet_ai=True).process_sample(sample_dir)
         carried, old = report.predictions
         assert (carried.structure_route, carried.structure_source) == ("B_CLASS", "none")
         assert carried.structure_route_reason is not None and carried.structure_route_reason.model_dump() == {**reason}
@@ -1470,8 +1469,8 @@ class TestStructureRouteInStep4:
         assert old.structure_route is None and "withheld" not in old.metadata
         assert report.metadata["route_counts"] == {"B_CLASS": 1, "not_recorded": 1}
 
-    def test_a_step_1_report_with_structures_carries_the_route_of_its_structure_prediction(self, tmp_path: Path) -> None:
-        sample_dir = tmp_path / "sample_step1"
+    def test_a_bgc_mining_report_with_structures_carries_the_route_of_its_structure_prediction(self, tmp_path: Path) -> None:
+        sample_dir = tmp_path / "sample_bgc_mining"
         (sample_dir / "consolidated").mkdir(parents=True)
         bgc = {
             "consolidated_id": "BGC_001", "consensus_class": "Terpene",
@@ -1482,7 +1481,7 @@ class TestStructureRouteInStep4:
         }  # fmt: skip
         (sample_dir / "consolidated" / "fungi_bgc_consolidated.json").write_text(json.dumps({"sample_id": "s", "bgcs": [bgc]}), encoding="utf-8")
         with _admet_runs():
-            report = Step4BioactivityPropertiesPredictor(skip_admet_ai=True).process_sample(sample_dir)
+            report = BioactivityPropertiesPredictor(skip_admet_ai=True).process_sample(sample_dir)
         (record,) = report.predictions
         assert (record.structure_route, record.structure_source) == ("SKIP", "none")
         assert record.structure_route_reason is not None and record.structure_route_reason.code == "no_core_enzyme"
@@ -1491,11 +1490,11 @@ class TestStructureRouteInStep4:
         from funsuite_bgc_np.consolidation.models import RouteReason
 
         reason = RouteReason(code="no_core_enzyme", message="no routing tool named a core enzyme")
-        record = Step4BioactivityPropertiesPredictor(skip_admet_ai=True).predict_for_bgc(
+        record = BioactivityPropertiesPredictor(skip_admet_ai=True).predict_for_bgc(
             "BGC_S", "Other", structure_route="SKIP", structure_source="none", structure_route_reason=reason
         )
         assert (record.structure_route, record.structure_source, record.structure_route_reason) == ("SKIP", "none", reason)
         assert record.metadata["withheld"] == {"molecular_weight": ROUTE_NOTHING.format("SKIP")}
         # with no route given, nothing is invented (the record of every earlier version)
-        bare = Step4BioactivityPropertiesPredictor(skip_admet_ai=True).predict_for_bgc("BGC_S", "Other")
+        bare = BioactivityPropertiesPredictor(skip_admet_ai=True).predict_for_bgc("BGC_S", "Other")
         assert "withheld" not in bare.metadata and bare.structure_route is None

@@ -26,12 +26,12 @@ REPO = Path(__file__).resolve().parents[1]
 
 def test_reporter_captures_tool_output_in_a_structured_log(tmp_path: Path) -> None:
     reporter = PipelineReporter(tmp_path)
-    log = reporter.start_tool(1, 1, 2, "example")
+    log = reporter.start_tool("bgc_mining", 1, 2, "example")
 
     reporter.run_command(
         [sys.executable, "-c", "print('tool output')"], log_file=log, limit=TimeLimit.start("funbgcex")
     )
-    reporter.complete_tool(1, 1, 2, "example")
+    reporter.complete_tool("bgc_mining", 1, 2, "example")
     reporter.close()
 
     assert "tool output" in log.read_text()
@@ -46,17 +46,17 @@ def test_reporter_progress_and_initialization_separation(
     reporter.initialization("Verifying binaries...")
     reporter.complete_initialization()
 
-    log1 = reporter.start_tool(1, 1, 2, "antiSMASH (sample_01)")
+    log1 = reporter.start_tool("bgc_mining", 1, 2, "antiSMASH (sample_01)")
     reporter.progress("Scanned 1 contig(s)", log_file=log1)
     reporter.progress("Identified 3 BGC region(s)", log_file=log1)
-    reporter.complete_tool(1, 1, 2, "antiSMASH (sample_01)", details="results/antismash/sample_01")
+    reporter.complete_tool("bgc_mining", 1, 2, "antiSMASH (sample_01)", details="results/antismash/sample_01")
 
-    log2 = reporter.start_tool(1, 2, 2, "CASSIS (sample_01)")
+    log2 = reporter.start_tool("bgc_mining", 2, 2, "CASSIS (sample_01)")
     reporter.progress("SMIPS: detected 2 anchor gene(s)", log_file=log2)
     reporter.progress("CASSIS: delimited 2 BGC cluster(s)", log_file=log2)
-    reporter.complete_tool(1, 2, 2, "CASSIS (sample_01)", details="results/cassis/sample_01")
+    reporter.complete_tool("bgc_mining", 2, 2, "CASSIS (sample_01)", details="results/cassis/sample_01")
 
-    reporter.complete_step(1)
+    reporter.complete_step("bgc_mining")
     reporter.close()
 
     init_text = reporter.initialization_log.read_text()
@@ -264,7 +264,7 @@ def test_run_command_past_its_limit_kills_the_whole_process_group(tmp_path: Path
     """The tool and the worker it started are both gone, the error names the tool, the limit
     and the setting that raises it, and the log says the run was stopped."""
     reporter = PipelineReporter(tmp_path / "logs")
-    log = reporter.start_tool(1, 1, 1, "toy")
+    log = reporter.start_tool("bgc_mining", 1, 1, "toy")
     pid_file = tmp_path / "worker.pid"
     started = time.monotonic()
     with pytest.raises(ToolTimeoutError) as excinfo:
@@ -393,7 +393,7 @@ def _terminal(log: logging.Logger) -> io.StringIO:
 
 def test_a_step_logger_writes_each_record_once_even_with_a_root_handler(step_logger_name: str) -> None:
     """PIKAChU's module-level `logging.info()` installs a root handler; a propagating step logger
-    printed every later record a second time, as `INFO:funsuite.step2:...` (T119)."""
+    printed every later record a second time, as `INFO:funsuite.chemical_structure:...` (T119)."""
     log = configure_step_logger(step_logger_name, "Step 9")
     terminal = _terminal(log)
     root_output = io.StringIO()
@@ -444,7 +444,7 @@ def test_no_file_drops_the_previous_file_handler(step_logger_name: str, tmp_path
 
 
 def test_a_child_logger_reaches_the_step_handlers_once(step_logger_name: str, tmp_path: Path) -> None:
-    """Deep-PK's logger is `funsuite.step4.deeppk`: its records use the file and terminal of Step 4."""
+    """Deep-PK's logger is `funsuite.bioactivity_properties.deeppk`: its records use the file and terminal of Step 4."""
     log_file = tmp_path / "step.log"
     parent = configure_step_logger(step_logger_name, "Step 9", log_file)
     terminal = _terminal(parent)

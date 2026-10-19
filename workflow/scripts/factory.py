@@ -91,7 +91,7 @@ class ToolAdapterFactory:
     _adapters: dict[str, Type[ToolAdapter]] = {
         # ADMET-AI (T40): `funsuite admet-ai`, the upstream `admet_predict` command over the unique
         # SMILES of any Step 1/2/3 report (workflow/envs/admet_ai.yaml). Step 4 itself
-        # (`funsuite bioactivity`) runs the same command in-process; this adapter is the
+        # (`funsuite bioactivity-properties`) runs the same command in-process; this adapter is the
         # standalone tool for any SMILES list.
         "admet_ai": AdmetAiAdapter,
         "antismash": AntiSmashAdapter,
@@ -103,7 +103,7 @@ class ToolAdapterFactory:
         "cassis": CassisAdapter,
         # CHAMOIS (T51): `funsuite chamois`, the upstream `chamois predict --cds` command over
         # region GenBank files (FUNSUITE_CHAMOIS_ENV, workflow/envs/chamois.yaml). Step 3 itself
-        # (`funsuite classify`) runs the same command in-process; this adapter is the standalone
+        # (`funsuite chemical-classification`) runs the same command in-process; this adapter is the standalone
         # tool for any region GenBank files.
         "chamois": ChamoisAdapter,
         # SMIPS (T35): `funsuite smips`, InterProScan 6 on the proteome then the upstream
@@ -111,12 +111,12 @@ class ToolAdapterFactory:
         "smips": SmipsAdapter,
         # ClassyFire REST service (T39): `funsuite classyfire`, RDKit InChIKey -> entity lookup on
         # the Fiehn HTTPS mirror then the Wishart origin, query submission + poll on a miss. Step 3
-        # itself (`funsuite classify`) calls the service in-process; this adapter is the standalone
+        # itself (`funsuite chemical-classification`) calls the service in-process; this adapter is the standalone
         # tool for any SMILES list.
         "classyfire": ClassyFireAdapter,
         "corefinder": CoreFinderAdapter,
         # Deep-PK REST service (T91): `funsuite deeppk`, one job over the unique SMILES, polled
-        # to a deadline. Step 4 itself (`funsuite bioactivity`) calls the service in-process;
+        # to a deadline. Step 4 itself (`funsuite bioactivity-properties`) calls the service in-process;
         # this adapter is the standalone tool for any SMILES list.
         "deeppk": DeepPKAdapter,
         "fbgm": FbgmAdapter,
@@ -124,13 +124,13 @@ class ToolAdapterFactory:
         "icsbgc": IcsBgcAdapter,
         # MASPR (T37, T190): `funsuite maspr`, upstream's predictor (maspr_server.py's route
         # function) called by a batch driver in the funsuite-maspr helper env, one query per gene,
-        # written as the predictions JSON that `funsuite structure --maspr-output` reads (no
-        # server, no port). `funsuite structure --engine maspr` (the "maspr" structure strategy
+        # written as the predictions JSON that `funsuite chemical-structure --maspr-output` reads (no
+        # server, no port). `funsuite chemical-structure --engine maspr` (the "maspr" structure strategy
         # below) runs the same driver.
         "maspr": MasprAdapter,
         "mibig_blast": MibigBlastAdapter,
         # Upstream NP-Classifier (T38, T191): `funsuite npclassifier`, one local driver process in
-        # the funsuite-npclassifier env (no service). Step 3 itself (`funsuite classify`) runs the
+        # the funsuite-npclassifier env (no service). Step 3 itself (`funsuite chemical-classification`) runs the
         # same driver; this adapter is the standalone tool for any SMILES list.
         "npclassifier": NPClassifierAdapter,
         # PARAS / PARASECT (T232): `funsuite paras`, upstream's A-domain predictors (parasect.api's run_paras /
@@ -144,7 +144,7 @@ class ToolAdapterFactory:
         "deeploc2": DeepLoc2Adapter,
         # No "raichu" adapter: Step 2 is a pipeline stage, not an external CLI tool, so
         # it is a Strategy (``_structure_strategies`` below) that shells out to
-        # ``funsuite structure``. A second, never-instantiated adapter duplicating it
+        # ``funsuite chemical-structure``. A second, never-instantiated adapter duplicating it
         # was deleted in T44.
         "starfish": StarfishAdapter,
     }

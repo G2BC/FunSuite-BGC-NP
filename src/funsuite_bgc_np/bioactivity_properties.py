@@ -21,7 +21,7 @@ What this step computes
   ``metadata["admet_ai"]``. The raw ``admet_ai_input.csv`` / ``admet_ai_predictions.csv``
   stay in ``<bioactivity dir>/admet_ai/``.
 
-  A missing ``admet_predict`` is a pre-flight failure (``required_tools_for_step(4)``) and,
+  A missing ``admet_predict`` is a pre-flight failure (``required_tools_for_step("bioactivity_properties")``) and,
   inside the step, :class:`~funsuite_bgc_np.admet_ai.AdmetAiUnavailableError`; nothing is
   installed at run time. ``--skip-admet-ai`` (``bioactivity_properties.admet_ai.enabled: false``) is the only
   way to run without it, and then those six fields stay ``null`` / ``not_computed``. A SMILES
@@ -37,7 +37,7 @@ What this step computes
   answer stop the step (:class:`~funsuite_bgc_np.deeppk.DeepPKError`).
 
   **Deep-PK is opt-in (decision 15, T95).** The SMILES leave the machine, so nothing is sent
-  unless the run asks for it: ``funsuite bioactivity --deeppk``, ``deeppk.enabled: true`` in
+  unless the run asks for it: ``funsuite bioactivity-properties --deeppk``, ``deeppk.enabled: true`` in
   ``config/config.yaml`` or the web launcher's Deep-PK box. Without it every ``deeppk`` block is
   ``null``, ``metadata.deeppk`` is ``{"enabled": false, "reason": "not requested ..."}`` and each
   record's ``metadata.deeppk_requested`` is ``false``: a report that says "not requested", never
@@ -100,7 +100,7 @@ of each record matter to it, so a Step 2 report gives the same values as a Step 
 usually holds no SMILES. A run that read an earlier step's report while the previous step's is missing
 logs a WARNING naming the file, the missing report, the command that writes it and what stays null.
 A sample with no report, a file that is not JSON and JSON of another shape raise
-:class:`~funsuite_bgc_np.step_reports.ReportInputError` (``funsuite bioactivity`` answers them with a
+:class:`~funsuite_bgc_np.step_reports.ReportInputError` (``funsuite bioactivity-properties`` answers them with a
 usage error, exit status 2).
 """
 
@@ -120,18 +120,19 @@ from .consolidation.models import (
     METHOD_NOT_COMPUTED,
     BioactivityProperties,
     RouteReason,
-    Step4BioactivityReport,
+    BioactivityPropertiesReport,
     StructureCompleteness,
     upstream_method,
 )
 from .deeppk import DeepPKClient, DeepPKConfig, DeepPKResult
 from .npclassifier import unique_smiles
+from .pipeline_steps import BIOACTIVITY_PROPERTIES, step_title
 from .reporting import TimeLimit, configure_step_logger
 from .step_reports import (
-    STEP1_REPORT,
-    STEP1_WITH_STRUCTURES_REPORT,
-    STEP2_REPORT,
-    STEP3_REPORT,
+    BGC_MINING_REPORT,
+    BGC_MINING_WITH_STRUCTURES_REPORT,
+    CHEMICAL_STRUCTURE_REPORT,
+    CHEMICAL_CLASSIFICATION_REPORT,
     first_report,
     read_report,
     require_object_list,
@@ -145,14 +146,14 @@ from .structure_completeness import (
     is_partial,
 )
 from .tool_scope import (
-    STEP4_COMPOUND_TOOLS,
+    BIOACTIVITY_PROPERTIES_COMPOUND_TOOLS,
     carried_route,
     count_route_withheld,
     reaches_compound_tools,
     route_withheld_reason,
 )
 
-logger = logging.getLogger("funsuite.step4")
+logger = logging.getLogger(f"funsuite.{BIOACTIVITY_PROPERTIES}")
 
 PIKACHU_TOOL = "pikachu-chem"
 
@@ -251,17 +252,17 @@ def molecular_weight_from_smiles(smiles: str) -> tuple[float | None, str | None]
 
 
 def setup_logger(log_file: Path | None = None) -> logging.Logger:
-    """Configure the logger of Step 4: stderr and ``log_file``, each record once (T119).
+    """Configure the logger of Bioactivity & Properties: stderr and ``log_file``, each record once (T119).
 
-    Deep-PK's logger is a child of it (``funsuite.step4.deeppk``), so the job id and the other
+    Deep-PK's logger is a child of it (``funsuite.bioactivity_properties.deeppk``), so the job id and the other
     Deep-PK records reach the same terminal and file.
     """
-    return configure_step_logger("funsuite.step4", "Step 4", log_file)
+    return configure_step_logger(f"funsuite.{BIOACTIVITY_PROPERTIES}", step_title(BIOACTIVITY_PROPERTIES), log_file)
 
 
 @dataclass(frozen=True)
-class Step4Input:
-    """The report Step 4 reads (:func:`read_step4_input`)."""
+class BioactivityPropertiesInput:
+    """The report Step 4 reads (:func:`read_bioactivity_properties_input`)."""
 
     #: The JSON file that was read.
     source_json: Path
@@ -273,7 +274,7 @@ class Step4Input:
     kind: str
 
 
-def read_step4_input(input_path: Path) -> Step4Input:
+def read_bioactivity_properties_input(input_path: Path) -> BioactivityPropertiesInput:
     """Find and read the report of a sample directory or a JSON file (T136).
 
     A directory gives ``classification/step3_classification.json``, else
@@ -289,10 +290,10 @@ def read_step4_input(input_path: Path) -> Step4Input:
         sample_dir = in_p
         source_json = first_report(
             sample_dir,
-            (STEP3_REPORT, STEP2_REPORT, STEP1_WITH_STRUCTURES_REPORT, STEP1_REPORT),
+            (CHEMICAL_CLASSIFICATION_REPORT, CHEMICAL_STRUCTURE_REPORT, BGC_MINING_WITH_STRUCTURES_REPORT, BGC_MINING_REPORT),
             next_command=(
-                f"Run `funsuite classify {sample_dir}` first (Step 3 writes the report Step 4 reads; "
-                f"it needs the Step 2 report that `funsuite structure {sample_dir}` writes)."
+                f"Run `funsuite chemical-classification {sample_dir}` first (Step 3 writes the report Step 4 reads; "
+                f"it needs the Step 2 report that `funsuite chemical-structure {sample_dir}` writes)."
             ),
         )
     else:
@@ -305,7 +306,7 @@ def read_step4_input(input_path: Path) -> Step4Input:
     raw_data = read_report(source_json)
     records = _records_from_report(raw_data, source_json)
     kind = next(k for k in ("classifications", "predictions", "bgcs") if isinstance(raw_data.get(k), list))
-    return Step4Input(source_json, sample_dir, records, kind)
+    return BioactivityPropertiesInput(source_json, sample_dir, records, kind)
 
 
 def _records_from_report(raw_data: Any, source_json: Path) -> list[dict[str, Any]]:
@@ -376,13 +377,13 @@ def _records_from_report(raw_data: Any, source_json: Path) -> list[dict[str, Any
     return records
 
 
-class Step4BioactivityPropertiesPredictor:
+class BioactivityPropertiesPredictor:
     """Step 4 orchestrator: ADMET-AI profile, Deep-PK endpoints and PIKAChU molecular weight.
 
-    ``skip_admet_ai=True`` (``funsuite bioactivity --skip-admet-ai``) never calls
+    ``skip_admet_ai=True`` (``funsuite bioactivity-properties --skip-admet-ai``) never calls
     ``admet_predict``; the ADMET-AI fields then stay ``None`` and are declared
     ``not_computed`` in ``metadata["provenance"]`` (see the module docstring).
-    ``deeppk=True`` (``funsuite bioactivity --deeppk``) sends the unique SMILES to the Deep-PK
+    ``deeppk=True`` (``funsuite bioactivity-properties --deeppk``) sends the unique SMILES to the Deep-PK
     web service; it is off by default and nothing is sent without it (decision 15, T95).
     ``deeppk_client`` defaults to a client on the public service with the default settings and is
     used only when ``deeppk`` is true.
@@ -398,9 +399,9 @@ class Step4BioactivityPropertiesPredictor:
         timeout_min: float | None = None,
         cpus: int | None = None,
     ) -> None:
-        """``timeout_min`` (``funsuite bioactivity --timeout-min``; default
+        """``timeout_min`` (``funsuite bioactivity-properties --timeout-min``; default
         ``TOOL_TIMEOUTS_MIN["bioactivity_properties"]``) bounds the ADMET-AI run of each sample (T88); Deep-PK is
-        bounded by its own request and job timeouts. ``cpus`` (``funsuite bioactivity --cpus``;
+        bounded by its own request and job timeouts. ``cpus`` (``funsuite bioactivity-properties --cpus``;
         ``None``: every available CPU, T100) is the job's allocation: ADMET-AI's torch/BLAS pools
         run with that many threads."""
         self.logger = logger_instance or logger
@@ -500,7 +501,7 @@ class Step4BioactivityPropertiesPredictor:
         method = admet.method if admet is not None else mw_method
 
         metadata: dict[str, Any] = {
-            "source": "Step4BioactivityPropertiesPredictor",
+            "source": "BioactivityPropertiesPredictor",
             "chemoinformatics_engine": f"{PIKACHU_TOOL}@{pikachu_version()}" if mw is not None else None,
             "admet_ai": (
                 {
@@ -541,30 +542,30 @@ class Step4BioactivityPropertiesPredictor:
         )
 
     @staticmethod
-    def _warn_if_earlier_report_missing(log: logging.Logger, step_input: Step4Input) -> None:
+    def _warn_if_earlier_report_missing(log: logging.Logger, step_input: BioactivityPropertiesInput) -> None:
         """One WARNING when the report read is not Step 3's and Step 3's does not exist (T136).
 
         A Snakemake run hands Step 4 the Step 2 report with Step 3's beside it: the normal path,
         which says nothing. The warning is for a sample Step 3 has not run on.
         """
         sample_dir, records = step_input.sample_dir, step_input.records
-        if step_input.kind == "classifications" or (sample_dir / STEP3_REPORT).is_file():
+        if step_input.kind == "classifications" or (sample_dir / CHEMICAL_CLASSIFICATION_REPORT).is_file():
             return
         if step_input.kind == "predictions":
             log.warning(
-                "Step 4 read %s, a Step 2 report: %s is missing (run `funsuite classify %s` to write it). "
+                "Step 4 read %s, a Step 2 report: %s is missing (run `funsuite chemical-classification %s` to write it). "
                 "Step 4 needs only the predicted SMILES, which the Step 2 report carries, so its values do "
                 "not change; the sample has no Step 3 classification.",
-                step_input.source_json, (sample_dir / STEP3_REPORT).as_posix(), sample_dir,
+                step_input.source_json, (sample_dir / CHEMICAL_CLASSIFICATION_REPORT).as_posix(), sample_dir,
             )
             return
         with_structure = sum(1 for rec in records if rec.get("smiles"))
-        structure_first = "" if (sample_dir / STEP2_REPORT).is_file() else f"`funsuite structure {sample_dir}`, then "
+        structure_first = "" if (sample_dir / CHEMICAL_STRUCTURE_REPORT).is_file() else f"`funsuite chemical-structure {sample_dir}`, then "
         log.warning(
-            "Step 4 read %s, a Step 1 report: %s is missing (run %s`funsuite classify %s` to write it). "
+            "Step 4 read %s, a Step 1 report: %s is missing (run %s`funsuite chemical-classification %s` to write it). "
             "%d of %d BGC(s) carry a predicted structure in it; the molecular weight, the ADMET-AI "
             "profile and the Deep-PK endpoints (they need a structure) stay null for the other %d.",
-            step_input.source_json, (sample_dir / STEP3_REPORT).as_posix(), structure_first, sample_dir,
+            step_input.source_json, (sample_dir / CHEMICAL_CLASSIFICATION_REPORT).as_posix(), structure_first, sample_dir,
             with_structure, len(records), len(records) - with_structure,
         )
 
@@ -574,14 +575,14 @@ class Step4BioactivityPropertiesPredictor:
         output_path: Path | None = None,
         output_tsv: Path | None = None,
         log_file: Path | None = None,
-    ) -> Step4BioactivityReport:
+    ) -> BioactivityPropertiesReport:
         """Process a sample results directory or JSON file through Step 4 Bioactivity and Properties.
 
         Raises :class:`~funsuite_bgc_np.step_reports.ReportInputError` (before anything is
         written) when the sample has no report, the file is not JSON or it is not a report.
         """
         log = setup_logger(log_file)
-        step_input = read_step4_input(input_path)
+        step_input = read_bioactivity_properties_input(input_path)
         source_json, sample_dir, records = step_input.source_json, step_input.sample_dir, step_input.records
 
         sample_id = sample_dir.name
@@ -640,7 +641,7 @@ class Step4BioactivityPropertiesPredictor:
                 log_file=log_file,
                 threads=self.cpus,
                 time_limit=TimeLimit.start(
-                    "bioactivity_properties", self.timeout_min, tool="ADMET-AI (Step 4, funsuite bioactivity)"
+                    "bioactivity_properties", self.timeout_min, tool="ADMET-AI (Bioactivity & Properties, funsuite bioactivity-properties)"
                 ),
             )
             admet_meta.update(admet_run.summary())
@@ -729,7 +730,7 @@ class Step4BioactivityPropertiesPredictor:
         with_admet = sum(1 for p in predictions if p.metadata.get("admet_ai"))
         with_deeppk = sum(1 for p in predictions if p.deeppk is not None)
         never_computed = list(NEVER_COMPUTED_PHYSCHEM_FIELDS) if admet_run is not None else list(PHYSCHEM_FIELDS)
-        report = Step4BioactivityReport(
+        report = BioactivityPropertiesReport(
             sample_id=sample_id,
             created_at=datetime.now(timezone.utc).isoformat(),
             total_evaluated_bgcs=len(predictions),
@@ -765,7 +766,7 @@ class Step4BioactivityPropertiesPredictor:
                 # records per consumer, apart from the partial structures counted above.
                 "route_counts": route_counts,
                 "route_withheld": count_route_withheld(
-                    (p.metadata.get(WITHHELD_KEY) for p in predictions), STEP4_COMPOUND_TOOLS
+                    (p.metadata.get(WITHHELD_KEY) for p in predictions), BIOACTIVITY_PROPERTIES_COMPOUND_TOOLS
                 ),
                 "molecular_weights_computed": with_mw,
                 "admet_ai_profiles": with_admet,

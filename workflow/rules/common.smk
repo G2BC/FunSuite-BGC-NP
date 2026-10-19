@@ -270,7 +270,7 @@ def get_container(tool):
     """
     if not USE_CONTAINER:
         return None
-    if tool not in CONTAINER_IMAGES and tool in _active_step1_tools():
+    if tool not in CONTAINER_IMAGES and tool in _active_bgc_mining_tools():
         raise WorkflowError(
             f"use_container is enabled but config['containers'] has no entry for the "
             f"active tool '{tool}'. Add containers.{tool} (the definitions in "
@@ -279,7 +279,7 @@ def get_container(tool):
             f"tools.bgc_mining."
         )
     image = str(CONTAINER_IMAGES.get(tool) or "").strip() or None
-    if image and tool in _active_step1_tools():
+    if image and tool in _active_bgc_mining_tools():
         problems = _container_image_problems(tool, image)
         if problems:
             raise WorkflowError(
@@ -315,7 +315,7 @@ def gate_container_images(use_apptainer):
     """
     images = {}
     for tool in CONTAINERIZED_TOOLS:
-        if tool in _active_step1_tools():
+        if tool in _active_bgc_mining_tools():
             image = get_container(tool)
             if image:
                 images[tool] = image
@@ -334,7 +334,7 @@ def gate_container_images(use_apptainer):
 # Step 1 producers. Mining tools read the genome; corefinder, mibig_blast and bigscape
 # read the mining outputs (and must therefore never depend on their own directory);
 # bgc_consolidation reads all of them.
-STEP1_MINING_TOOLS = [
+BGC_MINING_MINING_TOOLS = [
     "antismash",
     "fbgm",
     "funbgcex",
@@ -343,10 +343,10 @@ STEP1_MINING_TOOLS = [
     "smips",
     "starfish",
 ]
-STEP1_ANNOTATION_TOOLS = ["corefinder", "mibig_blast", "bigscape"]
+BGC_MINING_ANNOTATION_TOOLS = ["corefinder", "mibig_blast", "bigscape"]
 
 
-def _active_step1_tools():
+def _active_bgc_mining_tools():
     return config.get("tools", {}).get("bgc_mining", ["antismash", "consolidate"])
 
 
@@ -436,12 +436,13 @@ def _check_cassis_anchor_source():
     """cassis.pl runs once per anchor gene and has no genome-wide mode: an active cassis needs
     `cassis.anchors`, `cassis.anchors_file` or `cassis.anchors_from_smips`, and the last one
     needs smips listed too, so that the onstart gate verifies it. Checked when the workflow is
-    parsed, before any job runs (as `funsuite mine` refuses cassis without anchors)."""
-    if "cassis" not in _active_step1_tools():
+    parsed, before any job runs (as `funsuite bgc-mining` refuses cassis without anchors).
+    """
+    if "cassis" not in _active_bgc_mining_tools():
         return
     cfg = config.get("cassis") or {}
     if cfg.get("anchors_from_smips"):
-        if "smips" not in _active_step1_tools():
+        if "smips" not in _active_bgc_mining_tools():
             raise WorkflowError(
                 "cassis.anchors_from_smips reads results/<sample>/smips/<sample>_smips_anchors.txt: "
                 "add 'smips' to tools.bgc_mining (the onstart gate verifies only the listed tools)."
@@ -466,7 +467,7 @@ def _check_corefinder_reads_antismash():
     Declaring `results/{sample}/antismash` as the rule's input instead would add antiSMASH to the
     run without being asked, so the workflow stops when it is parsed, a dry run included.
     """
-    tools = _active_step1_tools()
+    tools = _active_bgc_mining_tools()
     if "corefinder" in tools and "antismash" not in tools:
         raise WorkflowError(
             "corefinder reads antiSMASH's region GenBank files (results/<sample>/antismash): add "
@@ -531,26 +532,27 @@ _check_captain_max_distance()
 #: `chemical_structure:` keys that were removed, with what replaced them. A workflow that still
 #: sets one stops when it is parsed, naming the replacement: refused, never ignored and never read
 #: as an alias (the retired-setting pattern of T130 / T131).
-RETIRED_STEP2_KEYS = {
+RETIRED_CHEMICAL_STRUCTURE_KEYS = {
     "maspr_startup_timeout": (
         "MASPR no longer runs a server (T190), so there is no start-up to wait for: upstream's "
         "predictor is called by a batch driver process in the funsuite-maspr environment. The "
-        "driver run is bounded by `timeouts.chemical_structure` (`funsuite structure --timeout-min`), and "
+        "driver run is bounded by `timeouts.chemical_structure` (`funsuite chemical-structure --timeout-min`), and "
         "`timeouts.maspr` for the standalone `funsuite maspr`"
     ),
 }
 
 
 def _check_chemical_structure_retired_keys():
-    """A removed `chemical_structure:` key (see RETIRED_STEP2_KEYS) stops the workflow when it is parsed."""
+    """A removed `chemical_structure:` key (see RETIRED_CHEMICAL_STRUCTURE_KEYS) stops the workflow when it is parsed."""
     retired = sorted(
-        set(config.get("chemical_structure") or {}) & set(RETIRED_STEP2_KEYS)
+        set(config.get("chemical_structure") or {})
+        & set(RETIRED_CHEMICAL_STRUCTURE_KEYS)
     )
     if retired:
         raise WorkflowError(
             "Removed key(s) in the 'chemical_structure' config section: "
             + "; ".join(
-                f"chemical_structure.{key}: {RETIRED_STEP2_KEYS[key]}"
+                f"chemical_structure.{key}: {RETIRED_CHEMICAL_STRUCTURE_KEYS[key]}"
                 for key in retired
             )
             + ". Remove the key (config/README.md)."
@@ -559,14 +561,14 @@ def _check_chemical_structure_retired_keys():
 
 _check_chemical_structure_retired_keys()
 
-#: Models `chemical_structure.paras.model` may name (T243): the `funsuite structure --paras-model` choices,
+#: Models `chemical_structure.paras.model` may name (T243): the `funsuite chemical-structure --paras-model` choices,
 #: `funsuite_bgc_np.paras.PARAS_MODEL_KEYS`, which tests/test_workflow_patterns.py keeps equal to this tuple.
 PARAS_MODEL_KEYS = ("paras", "paras-all-substrates", "parasect", "parasect-bacterial")
 #: Keys of the `chemical_structure.paras:` section: the opt-in switch and the model.
-STEP2_PARAS_KEYS = ("enabled", "model")
+CHEMICAL_STRUCTURE_PARAS_KEYS = ("enabled", "model")
 
 
-def _check_step2_paras():
+def _check_chemical_structure_paras():
     """`chemical_structure.paras` (T243, opt-in): a mapping of `enabled` and `model`, the model one of PARAS_MODEL_KEYS.
     A misspelt key or an unknown model stops the workflow when it is parsed, instead of a job that runs
     without PARAS or fails after Steps 1."""
@@ -575,12 +577,12 @@ def _check_step2_paras():
         return
     if not isinstance(section, dict):
         raise WorkflowError(
-            f"'chemical_structure.paras' must be a mapping of {', '.join(STEP2_PARAS_KEYS)}; got {section!r} (config/README.md)."
+            f"'chemical_structure.paras' must be a mapping of {', '.join(CHEMICAL_STRUCTURE_PARAS_KEYS)}; got {section!r} (config/README.md)."
         )
-    unknown = sorted(set(section) - set(STEP2_PARAS_KEYS))
+    unknown = sorted(set(section) - set(CHEMICAL_STRUCTURE_PARAS_KEYS))
     if unknown:
         raise WorkflowError(
-            f"Unknown key(s) in 'chemical_structure.paras': {', '.join(unknown)}. Known: {', '.join(STEP2_PARAS_KEYS)} "
+            f"Unknown key(s) in 'chemical_structure.paras': {', '.join(unknown)}. Known: {', '.join(CHEMICAL_STRUCTURE_PARAS_KEYS)} "
             "(config/README.md)."
         )
     model = section.get("model")
@@ -591,7 +593,7 @@ def _check_step2_paras():
         )
 
 
-_check_step2_paras()
+_check_chemical_structure_paras()
 
 #: `npclassifier:` keys of the REST call NP-Classifier no longer makes (T191): the endpoint, request
 #: timeout, retries, request rate and answer cache. Only `enabled` is left. A workflow that still sets
@@ -718,8 +720,10 @@ def get_primary_mining_dirs(wildcards):
 
     Inputs of corefinder_annotation, mibig_blast and bigscape_clustering.
     """
-    tools = _active_step1_tools()
-    deps = [f"results/{wildcards.sample}/{t}" for t in STEP1_MINING_TOOLS if t in tools]
+    tools = _active_bgc_mining_tools()
+    deps = [
+        f"results/{wildcards.sample}/{t}" for t in BGC_MINING_MINING_TOOLS if t in tools
+    ]
     if not deps:
         deps.append(f"results/{wildcards.sample}/antismash")
     return deps
@@ -730,9 +734,11 @@ def get_sample_mining_dirs(wildcards):
 
     Input of bgc_consolidation, so annotation and GCF clustering run before consolidation.
     """
-    tools = _active_step1_tools()
+    tools = _active_bgc_mining_tools()
     deps = get_primary_mining_dirs(wildcards)
     deps.extend(
-        f"results/{wildcards.sample}/{t}" for t in STEP1_ANNOTATION_TOOLS if t in tools
+        f"results/{wildcards.sample}/{t}"
+        for t in BGC_MINING_ANNOTATION_TOOLS
+        if t in tools
     )
     return deps

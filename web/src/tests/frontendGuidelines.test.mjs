@@ -671,13 +671,13 @@ describe('Step 3/4 artifacts carry the output-contract file names (T84, T122)', 
 
   it('hands the cards the files funsuite classify, funsuite bioactivity and Snakemake write', () => {
     // The page names no file (T122): the runner gives each finished card the path it really wrote.
-    assert.match(runner, /STEP3_CLASSIFICATION_JSON = Path\("classification"\) \/ "step3_classification\.json"/);
-    assert.match(runner, /STEP4_BIOACTIVITY_JSON = Path\("bioactivity"\) \/ "step4_bioactivity\.json"/);
-    assert.match(runner, /f"\{mac_count\} BGC-MAC attention scored", str\(step3_out\)/);
-    assert.match(runner, /_report_npclassifier_status\(job_manager, job_id, report3\.metadata, step3_out\)/);
-    assert.match(runner, /_report_classyfire_status\(job_manager, job_id, report3\.metadata, step3_out\)/);
-    assert.match(runner, /_report_admet_ai_status\(job_manager, job_id, report4\.metadata, step4_out\)/);
-    assert.match(runner, /\n\s+str\(step4_out\),\n\s+\)\n\s+_report_admet_ai_status/, 'the PIKAChU card names the Step 4 report');
+    assert.match(runner, /CHEMICAL_CLASSIFICATION_JSON = Path\("classification"\) \/ "step3_classification\.json"/);
+    assert.match(runner, /BIOACTIVITY_PROPERTIES_JSON = Path\("bioactivity"\) \/ "step4_bioactivity\.json"/);
+    assert.match(runner, /f"\{mac_count\} BGC-MAC attention scored", str\(chemical_classification_out\)/);
+    assert.match(runner, /_report_npclassifier_status\(job_manager, job_id, report3\.metadata, chemical_classification_out\)/);
+    assert.match(runner, /_report_classyfire_status\(job_manager, job_id, report3\.metadata, chemical_classification_out\)/);
+    assert.match(runner, /_report_admet_ai_status\(job_manager, job_id, report4\.metadata, bioactivity_properties_out\)/);
+    assert.match(runner, /\n\s+str\(bioactivity_properties_out\),\n\s+\)\n\s+_report_admet_ai_status/, 'the PIKAChU card names the Step 4 report');
   });
 
   it('keeps none of the names web runs wrote before T84', () => {
@@ -994,8 +994,8 @@ describe('Deep-PK is opt-in everywhere: launcher box, stage card and Step 4 view
     // The page lists no card of its own (T122): the card is the server's, and the file it names is
     // what the runner writes and hands to the card, never an invented name.
     assert.doesNotMatch(progress, /id: 'deeppk'/);
-    assert.match(runner, /STEP4_BIOACTIVITY_JSON = Path\("bioactivity"\) \/ "step4_bioactivity\.json"/);
-    assert.match(runner, /_report_deeppk_status\(job_manager, job_id, report4\.metadata, step4_out\)/);
+    assert.match(runner, /BIOACTIVITY_PROPERTIES_JSON = Path\("bioactivity"\) \/ "step4_bioactivity\.json"/);
+    assert.match(runner, /_report_deeppk_status\(job_manager, job_id, report4\.metadata, bioactivity_properties_out\)/);
     assert.doesNotMatch(progress + jobManager, /deeppk_results\.json|deeppk_predictions|deeppk\/</);
   });
 
@@ -1174,7 +1174,7 @@ describe('Deep-PK is opt-in everywhere: launcher box, stage card and Step 4 view
   });
 
   it('reads the request flag the Python side writes and documents, in all three places', () => {
-    const step4 = fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/step4_bioactivity_properties.py'), 'utf-8');
+    const step4 = fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/bioactivity_properties.py'), 'utf-8');
     const dictionary = fs.readFileSync(path.join(repoRoot, 'docs/data_dictionary.md'), 'utf-8');
     assert.match(step4, /"deeppk_requested": deeppk_requested/);
     assert.match(read('utils/deeppk.ts'), /bp\.metadata\?\.deeppk_requested/);
@@ -1266,8 +1266,8 @@ describe('CHAMOIS is opt-in everywhere: launcher box, stage card and Step 3 view
     const entry = jobManager.split('\n').find((l) => l.includes('"id": "chamois"'));
     assert.ok(entry && /"step": 3/.test(entry), 'job_manager.py must have a Step 3 chamois card');
     assert.doesNotMatch(progress, /id: 'chamois'/, 'the page lists no card of its own (T122)');
-    assert.match(runner, /STEP3_CLASSIFICATION_JSON = Path\("classification"\) \/ "step3_classification\.json"/);
-    assert.match(runner, /_report_chamois_status\(job_manager, job_id, report3\.metadata, step3_out\)/);
+    assert.match(runner, /CHEMICAL_CLASSIFICATION_JSON = Path\("classification"\) \/ "step3_classification\.json"/);
+    assert.match(runner, /_report_chamois_status\(job_manager, job_id, report3\.metadata, chemical_classification_out\)/);
     assert.doesNotMatch(progress + jobManager, /chamois_results\.json|chamois_predictions\.tsv/);
     // The completion text names an opt-in tool only when its card completed.
     assert.match(progress, /t\.id in OPTIONAL_TOOL_LABELS && t\.status === 'completed'/);
@@ -1395,7 +1395,7 @@ describe('CHAMOIS is opt-in everywhere: launcher box, stage card and Step 3 view
   });
 
   it('reads the request flags the Python side writes and documents, in all three places', () => {
-    const step3 = fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/step3_chemical_classifier.py'), 'utf-8');
+    const step3 = fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/chemical_classification.py'), 'utf-8');
     const dictionary = fs.readFileSync(path.join(repoRoot, 'docs/data_dictionary.md'), 'utf-8');
     const models = fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/consolidation/models.py'), 'utf-8');
     const types = read('types/bgc.ts');
@@ -1473,7 +1473,7 @@ describe('PARAS is opt-in everywhere: launcher box, stage card and the call as r
     if (/text-\[(?:[0-9]|1[01])px\]|text-slate-[45]00(?! dark)/.test(section.replace(/dark:text-slate-[45]00/g, ''))) found.push('no text under 12.33px and no bare slate-400/500');
     // the web asks the standard model only: the all-substrates model is never offered
     if (/paras-all-substrates|all-substrates|parasect/i.test(section)) found.push('the launcher offers no other model');
-    if (!/STEP2_PARAS_MODEL = PARAS_DEFAULT_MODEL/.test(runner) || !/\["--paras", "--paras-model", STEP2_PARAS_MODEL\] if paras else \[\]/.test(runner)) found.push('the web job asks the standard model only');
+    if (!/CHEMICAL_STRUCTURE_PARAS_MODEL = PARAS_DEFAULT_MODEL/.test(runner) || !/\["--paras", "--paras-model", CHEMICAL_STRUCTURE_PARAS_MODEL\] if paras else \[\]/.test(runner)) found.push('the web job asks the standard model only');
     // reset with the other opt-in boxes, sent only when ticked, as a boolean, and never a location or a model
     if ((home.match(/setParas\(false\)/g) || []).length !== 2) found.push('unticked on Defaults and on a replaced genome');
     if (/setParas\(true\)/.test(home)) found.push('nothing ticks it but the user');
@@ -1519,7 +1519,7 @@ describe('PARAS is opt-in everywhere: launcher box, stage card and the call as r
     some(mutated('home', 'id="paras-status" role="status" className="pl-6 space-y-1 text-caption ', 'id="paras-status" role="status" className="pl-6 space-y-1 text-[10px] '), '12.33px');
     some(mutated('home', 'Checking whether PARAS can run on this server…</p>', 'Checking whether PARAS can run on this server…</p><p className="text-slate-400">x</p>'), 'bare slate-400/500');
     some(mutated('home', '<span>Add PARAS substrate calls', '<select aria-label="model"><option>paras-all-substrates</option></select><span>Add PARAS substrate calls'), 'offers no other model');
-    some(mutated('runner', 'STEP2_PARAS_MODEL = PARAS_DEFAULT_MODEL', 'STEP2_PARAS_MODEL = "paras-all-substrates"'), 'standard model only');
+    some(mutated('runner', 'CHEMICAL_STRUCTURE_PARAS_MODEL = PARAS_DEFAULT_MODEL', 'CHEMICAL_STRUCTURE_PARAS_MODEL = "paras-all-substrates"'), 'standard model only');
     some(mutated('home', '                    setChamois(false);\n                    setParas(false);', '                    setChamois(false);'), 'replaced genome');
     some(mutated('home', 'if (paras) options.paras = true;', 'options.paras = paras;'), 'only when ticked');
     some(mutated('api', '  paras?: boolean;\n', '  paras?: boolean;\n  paras_model?: string;\n'), 'no PARAS location or model');
@@ -1576,7 +1576,7 @@ describe('the MIBiG class is the hit\'s biosynthetic cluster_type, with the reas
   const repoRoot = path.resolve(webDir, '..');
   const tree = read('components/classification/ChemotaxonomyTree.tsx');
   const discovery = read('pages/DiscoveryPage.tsx');
-  const step3 = fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/step3_chemical_classifier.py'), 'utf-8');
+  const step3 = fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/chemical_classification.py'), 'utf-8');
   const dictionary = fs.readFileSync(path.join(repoRoot, 'docs/data_dictionary.md'), 'utf-8');
   const models = fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/consolidation/models.py'), 'utf-8');
 
@@ -2539,10 +2539,10 @@ describe('Genome upload: the accepted extensions are one table, the server\'s (T
   const home = fs.readFileSync(path.join(webSrcDir, 'pages', 'HomePage.tsx'), 'utf-8');
   const serverApp = fs.readFileSync(path.join(repoDir, 'src', 'funsuite_bgc_np', 'server', 'app.py'), 'utf-8');
 
-  // `kind -> [extensions]` of the server's STEP1_EXTENSION_GROUPS tuple of pairs
+  // `kind -> [extensions]` of the server's BGC_MINING_EXTENSION_GROUPS tuple of pairs
   const serverGroups = () => {
-    const block = serverApp.match(/STEP1_EXTENSION_GROUPS = \(\n([\s\S]*?)\n\)\n/);
-    assert.ok(block, 'server/app.py must define STEP1_EXTENSION_GROUPS');
+    const block = serverApp.match(/BGC_MINING_EXTENSION_GROUPS = \(\n([\s\S]*?)\n\)\n/);
+    assert.ok(block, 'server/app.py must define BGC_MINING_EXTENSION_GROUPS');
     const groups = {};
     for (const [, kind, list] of block[1].matchAll(/\("([A-Za-z]+)", \(([^)]*)\)\)/g)) {
       groups[kind.toLowerCase()] = [...list.matchAll(/"(\.[a-z0-9.]+)"/g)].map((m) => m[1]);
@@ -8914,7 +8914,7 @@ describe('A Bypassed cluster says why it has no structure, from what Step 2 reco
   const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
   const repoRoot = path.resolve(webDir, '..');
   const guideSource = fs.readFileSync(path.join(repoRoot, 'docs', 'step_02_structure_prediction.md'), 'utf-8');
-  const producerSource = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'step2_structure_predictor.py'), 'utf-8');
+  const producerSource = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'chemical_structure.py'), 'utf-8');
   const notice = read('components/common/BypassedNotice.tsx');
   const viewer = read('components/structure/ChemicalStructureViewer.tsx');
   const page = read('pages/VisualizerPage.tsx');
@@ -8982,7 +8982,7 @@ describe('A Bypassed cluster says why it has no structure, from what Step 2 reco
     // The Bypassed record's metadata comes from the route (T233; T204's keys derived from the route evidence): the reason in the route's
     // words, or the reason, the rule and the evidence of an iterative PKS core.
     const record = producer.match(/    def _bypassed_record\([\s\S]*?\n(?=    def )/)?.[0] ?? '';
-    if (!record) return [...found, '_bypassed_record not found in step2_structure_predictor.py'];
+    if (!record) return [...found, '_bypassed_record not found in chemical_structure.py'];
     if (!/tractability_tier=tractability_tier_for\([^)]*\),\s*status=TractabilityGate\.STATUS_BYPASSED,\s*a_domains=list\(domains\),[\s\S]*?metadata=metadata,/.test(record)) {
       found.push('Step 2 no longer records a Bypassed prediction with metadata.reason as the page reads it');
     }
@@ -9319,7 +9319,7 @@ describe('The Step 2 tab states only values Step 2 recorded, and says why a Bypa
   const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
   const repoRoot = path.resolve(webDir, '..');
   const guideSource = fs.readFileSync(path.join(repoRoot, 'docs', 'step_02_structure_prediction.md'), 'utf-8');
-  const producerSource = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'step2_structure_predictor.py'), 'utf-8');
+  const producerSource = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'chemical_structure.py'), 'utf-8');
   const rippSource = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'ripp.py'), 'utf-8');
   const modelsSource = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
   const routingSource = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'structure_routing.py'), 'utf-8');
@@ -9406,7 +9406,7 @@ describe('The Step 2 tab states only values Step 2 recorded, and says why a Bypa
     const partial = methodBody('_partial_record');
     const assembled = methodBody('_assembled_record');
     const routed = methodBody('_predict_routed');
-    if (!bypassed || !partial || !assembled || !routed) return ['_predict_routed or one of its three record builders (_bypassed_record, _partial_record, _assembled_record) not found in step2_structure_predictor.py'];
+    if (!bypassed || !partial || !assembled || !routed) return ['_predict_routed or one of its three record builders (_bypassed_record, _partial_record, _assembled_record) not found in chemical_structure.py'];
     for (const [what, needle] of [
       ['the domain harvest', '_specificity_domains('],
       ['the RiPP hunter', 'FungalRippPrecursorHunter.hunt('],

@@ -49,7 +49,7 @@ def _under(*parts: str) -> Callable[[Path], Path]:
 #: ``logs/`` is expected when only the command's own default applies; ``None``: ``logs/`` of the
 #: current directory). A command missing here fails ``test_every_command_has_a_row``.
 ROWS: dict[str, Row] = {
-    "mine": (["{tmp}/data/S1", "--output-dir", "{tmp}/results"], _under("results", "S1")),
+    "bgc-mining": (["{tmp}/data/S1", "--output-dir", "{tmp}/results"], _under("results", "S1")),
     "antismash": (["{tmp}/data/S1", "--output-dir", "{tmp}/results"], _under("results", "S1")),
     "fbgm": (["{tmp}/data/S1", "--output-dir", "{tmp}/results"], _under("results", "S1")),
     "funbgcex": (["{tmp}/data/S1", "--output-dir", "{tmp}/results"], _under("results", "S1")),
@@ -61,12 +61,11 @@ ROWS: dict[str, Row] = {
     "mine-consolidate": (["{tmp}/results/S1"], _under("results", "S1")),
     "bigscape": (["{tmp}/results/S1"], _under("results", "S1")),
     "mibig-blast": (["{tmp}/results/S1"], _under("results", "S1")),
-    "structure": (["{tmp}/results/S1"], _under("results", "S1")),
+    "chemical-structure": (["{tmp}/results/S1"], _under("results", "S1")),
     "maspr": (["{tmp}/results/S1"], _under("results", "S1")),
     "paras": (["{tmp}/results/S1"], _under("results", "S1")),
-    "classify": (["{tmp}/results/S1"], _under("results", "S1")),
-    "bioactivity": (["{tmp}/results/S1"], _under("results", "S1")),
-    "annotate": (["{tmp}/data/in", "--output-dir", "{tmp}/annotations"], _under("annotations")),
+    "chemical-classification": (["{tmp}/results/S1"], _under("results", "S1")),
+    "bioactivity-properties": (["{tmp}/results/S1"], _under("results", "S1")),
     "ripp": (["{tmp}/r.gbk", "-o", "{tmp}/out/ripp.json"], _under("out")),
     "bgc-mac": (["{tmp}/r.gbk", "-o", "{tmp}/out/mac.json"], _under("out")),
     "bgc-map": (["{tmp}/r.gbk", "--smiles", "C", "-o", "{tmp}/out/map.json"], _under("out")),
@@ -138,7 +137,7 @@ def test_the_resolution_rung_each_command_uses(name: str, tmp_path: Path, monkey
     """explicit ``--log-dir`` > ``FUNSUITE_LOG_DIR`` > ``logs/`` beside the results > ``logs/`` here."""
     monkeypatch.delenv(LOG_DIR_VARIABLE, raising=False)
     row, expected_beside = ROWS[name]
-    for existing in ("results/S1", "data/S1", "data/in"):  # the inputs of the rows exist
+    for existing in ("results/S1", "data/S1"):  # the inputs of the rows exist
         (tmp_path / existing).mkdir(parents=True, exist_ok=True)
     explicit, variable = tmp_path / "explicit", tmp_path / "from-variable"
 
@@ -172,7 +171,7 @@ def test_a_tool_that_only_prints_its_result_has_nothing_to_be_beside(
         assert cli._log_root(args).resolve() == (workdir / "logs").resolve()
 
 
-def test_the_step_1_tool_commands_log_where_they_write(tmp_path: Path) -> None:
+def test_the_bgc_mining_tool_commands_log_where_they_write(tmp_path: Path) -> None:
     """``results/S1/logs`` for the usual ``--output-dir results``, and also for the Snakemake adapters'
     ``--output-dir results/S1`` and for an output directory named like the sample's tool directory:
     each follows the directory the tool's own output lands in."""
@@ -186,9 +185,9 @@ def test_the_step_1_tool_commands_log_where_they_write(tmp_path: Path) -> None:
         # computing the path creates nothing; the old helper still makes it
         assert not wrote.exists()
         assert resolve_tool_output_dir(genome, output, "fbgm") == wrote and wrote.is_dir()
-    # `mine` / `antismash` write <output-dir>/<sample> (discover_bgcs)
+    # `bgc-mining` / `antismash` write <output-dir>/<sample> (discover_bgcs)
     for output in (tmp_path / "results", tmp_path / "results" / "S1", tmp_path / "custom"):
-        for name in ("mine", "antismash"):
+        for name in ("bgc-mining", "antismash"):
             args = PARSER.parse_args([name, str(genome), "--output-dir", str(output)])
             assert cli._log_root(args) == sample_root_dir(output, "S1") / "logs"
 
@@ -210,7 +209,7 @@ def test_a_report_given_to_steps_2_to_4_logs_in_its_sample(tmp_path: Path, given
         path.write_text("{}")
     else:
         path.mkdir(exist_ok=True)
-    for name in ("structure", "maspr", "classify", "bioactivity"):
+    for name in ("chemical-structure", "maspr", "chemical-classification", "bioactivity-properties"):
         args = PARSER.parse_args([name, str(path)])
         assert cli._log_root(args).resolve() == (tmp_path / sample / "logs").resolve(), name
 
@@ -320,16 +319,16 @@ def test_view_passes_its_log_dir_to_the_jobs_it_runs(
 @pytest.mark.parametrize(
     "argv",
     [
-        ["mine", "{tmp}/typo/S1"],
+        ["bgc-mining", "{tmp}/typo/S1"],
         ["antismash", "{tmp}/typo/S1"],
         ["fbgm", "{tmp}/typo/S1"],
         ["corefinder", "{tmp}/typo/S1"],
         ["consolidate", "{tmp}/typo/S1"],
         ["bigscape", "{tmp}/typo/S1"],
         ["mibig-blast", "{tmp}/typo/S1"],
-        ["structure", "{tmp}/typo/S1"],
-        ["classify", "{tmp}/typo/S1"],
-        ["bioactivity", "{tmp}/typo/S1"],
+        ["chemical-structure", "{tmp}/typo/S1"],
+        ["chemical-classification", "{tmp}/typo/S1"],
+        ["bioactivity-properties", "{tmp}/typo/S1"],
     ],
 )
 def test_an_input_that_does_not_exist_makes_no_results_directory_for_its_logs(

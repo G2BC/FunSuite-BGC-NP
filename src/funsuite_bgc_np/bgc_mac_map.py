@@ -12,7 +12,7 @@ How FunSuite runs them (T43, T85)
   ``funsuite-bgc-mac-map``). ``funsuite setup`` stores its prefix as ``FUNSUITE_BGC_MAC_MAP_ENV``;
   when it is set, the packages are probed in that environment's interpreter and the models run
   there (:func:`bgc_mac_map_python`, strict). Unset, the running environment must carry them, as
-  the ``step3_chemical_classification`` rule environment does.
+  the ``chemical_classification`` rule environment does.
 * **Batch driver** (:func:`run_bgc_mac_map_batch`): Steps 2 and 3, ``funsuite bgc-mac`` and
   ``funsuite bgc-map`` hand every region of a sample to one
   ``python -m funsuite_bgc_np.bgc_mac_map_driver`` process (JSON in, JSON out), which runs one

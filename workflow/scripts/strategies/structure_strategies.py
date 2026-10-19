@@ -10,7 +10,7 @@ from .base import run_step_command, StructurePredictionStrategy
 
 logger = logging.getLogger(__name__)
 
-#: The model ``funsuite structure --paras`` asks when ``chemical_structure.paras.model`` names none (``paras.PARAS_DEFAULT_MODEL``,
+#: The model ``funsuite chemical-structure --paras`` asks when ``chemical_structure.paras.model`` names none (``paras.PARAS_DEFAULT_MODEL``,
 #: which the strategies do not import: a test keeps the two equal).
 PARAS_DEFAULT_MODEL = "paras"
 
@@ -20,7 +20,7 @@ def paras_enabled(config: dict[str, Any] | None) -> bool:
 
     ``true`` and the strings ``"1"``, ``"true"``, ``"yes"`` and ``"on"`` (case and surrounding space ignored:
     ``snakemake --config`` gives a string) enable it; a missing key, ``false``, ``null`` and every other value mean off.
-    The ``onstart`` gate reads the switch with ``setup_tools.step2_paras_from_config``, which a test keeps equal to this.
+    The ``onstart`` gate reads the switch with ``setup_tools.chemical_structure_paras_from_config``, which a test keeps equal to this.
     """
     value = ((config or {}).get("paras") or {}).get("enabled")
     if isinstance(value, str):
@@ -40,7 +40,7 @@ class EnsembleStructureStrategy(StructurePredictionStrategy):
     """Default Step 2: antiSMASH harvest, Stachelhaus-NN for uncalled A domains, RAIChU, BGC-MAP.
 
     MASPR is not part of the ensemble run itself; its calls enter it through
-    ``funsuite structure --maspr-output <funsuite maspr JSON>`` (see the ``maspr`` strategy). PARAS joins any of the three
+    ``funsuite chemical-structure --maspr-output <funsuite maspr JSON>`` (see the ``maspr`` strategy). PARAS joins any of the three
     strategies when ``chemical_structure.paras.enabled`` is true (``--paras --paras-model``, :func:`paras_cli_options`; opt-in, T243).
     """
 
@@ -58,7 +58,7 @@ class EnsembleStructureStrategy(StructurePredictionStrategy):
         output_json.parent.mkdir(parents=True, exist_ok=True)
         cmd = [
             "funsuite",
-            "structure",
+            "chemical-structure",
             str(consolidated_json),
             "--output",
             str(output_json),
@@ -91,7 +91,7 @@ class RaichuStructureStrategy(StructurePredictionStrategy):
         output_json.parent.mkdir(parents=True, exist_ok=True)
         cmd = [
             "funsuite",
-            "structure",
+            "chemical-structure",
             str(consolidated_json),
             "--output",
             str(output_json),
@@ -110,7 +110,7 @@ class RaichuStructureStrategy(StructurePredictionStrategy):
 class MasprStructureStrategy(StructurePredictionStrategy):
     """A-domain substrates from upstream MASPR, no RAIChU synthesis (T37, T190).
 
-    Runs ``funsuite structure --engine maspr``: every A domain the structure route allows (the NRPS assembly
+    Runs ``funsuite chemical-structure --engine maspr``: every A domain the structure route allows (the NRPS assembly
     line that passed gates G1 to G6, the NRPS-like cores; T233) is answered by upstream's predictor
     (``maspr_server.py``'s route function), called in-process by a batch driver in the ``funsuite-maspr``
     helper environment named by ``config["maspr_env"]`` / ``$FUNSUITE_MASPR_ENV`` (no server, no port);
@@ -134,7 +134,7 @@ class MasprStructureStrategy(StructurePredictionStrategy):
         output_json.parent.mkdir(parents=True, exist_ok=True)
         cmd = [
             "funsuite",
-            "structure",
+            "chemical-structure",
             str(consolidated_json),
             "--output",
             str(output_json),

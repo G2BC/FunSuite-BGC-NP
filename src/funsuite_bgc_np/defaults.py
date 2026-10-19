@@ -78,7 +78,7 @@ FIXED_SECTIONS: frozenset[str] = frozenset({"structure_routing"})
 # `--timeout-min` default from here. The limit covers every external program the command runs
 # (`consolidation` covers the BiG-SCAPE, DIAMOND and CoreFinder runs made inside
 # `funsuite consolidate`; `chemical_structure`/`chemical_classification`/`bioactivity_properties` the
-# BGC-MAP, BGC-MAC + CHAMOIS and ADMET-AI runs made by `funsuite structure`/`classify`/`bioactivity`;
+# BGC-MAP, BGC-MAC + CHAMOIS and ADMET-AI runs made by `funsuite chemical-structure`/`chemical-classification`/`bioactivity-properties`;
 # the keys are the steps' names, T250). Past it the program's whole process group
 # is killed and the run fails naming the tool, the limit and this key. The values are hang
 # guards, far above the slowest runs measured (antiSMASH, cassis.pl ~40 min per anchor
@@ -104,8 +104,8 @@ TOOL_TIMEOUTS_MIN: dict[str, int] = {
     # takes about a second for 31 regions: its limit is a hang guard; so is MASPR's, ~20 s on 36 queries
     # once ESM-2 is in the page cache, T190, NP-Classifier's, ~4 s for 75 SMILES, T191, PARAS's, ~15 s for
     # the 136 proteins of six antiSMASH regions, 10 A domains, T232, and DeepLoc 2.1's, T293).
-    # `funsuite structure --engine maspr` runs its MASPR driver (and `--paras` its PARAS driver) under
-    # `chemical_structure`, `funsuite classify` its NP-Classifier driver under `chemical_classification`.
+    # `funsuite chemical-structure --engine maspr` runs its MASPR driver (and `--paras` its PARAS driver) under
+    # `chemical_structure`, `funsuite chemical-classification` its NP-Classifier driver under `chemical_classification`.
     "bgc_mac_map": 1440,
     "admet_ai": 1440,
     "chamois": 1440,

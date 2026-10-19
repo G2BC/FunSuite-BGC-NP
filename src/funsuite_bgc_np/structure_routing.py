@@ -10,7 +10,7 @@ into a **route** for every core protein and one for the BGC:
 
 The functions are **pure**: they read their arguments, open no file, run no tool, reach no network and download
 nothing, and the same inputs give the same :class:`RoutingResult` (the result does not depend on the order of the
-cores). The orchestrator (:mod:`funsuite_bgc_np.step2_structure_predictor`) calls :func:`route_locus` and, since T233,
+cores). The orchestrator (:mod:`funsuite_bgc_np.chemical_structure`) calls :func:`route_locus` and, since T233,
 **the route drives the engines**: :func:`plan_engines` turns a result into what runs (RAIChU only for an ``A_ASSEMBLE``
 locus, the A-domain predictors' calls recorded for an ``A_ASSEMBLE`` locus, for the NRPS-like cores of an ``A_PARTIAL``
 one and (T237) for the NRPS module of a fused PKS-NRPS core of a ``B_HOMOLOGY`` one, the RiPP precursor hunter for an

@@ -1326,7 +1326,7 @@ def test_icsbgc_tool_wrapper() -> None:
     tool = registry.get("icsbgc")
     assert isinstance(tool, ICSBGCTool)
     assert tool.name == "icsbgc"
-    assert tool.step == 1
+    assert tool.step == "bgc_mining"
     assert "isocyanide synthases" in tool.description
     assert "cassis.pl" in tool.description
 

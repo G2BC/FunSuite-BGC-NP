@@ -49,9 +49,9 @@ FunSuite-BGC-NP/
 └── tests/
     ├── test_consolidator.py  # Unit & integration tests for consensus engine
     ├── test_consolidation.py # Full pipeline backward compatibility tests
-    ├── test_step2.py         # Step 2 structure prediction tests
-    ├── test_step3.py         # Step 3 chemical classification tests
-    └── test_step4.py         # Step 4 bioactivity and property tests
+    ├── test_chemical_structure.py         # Step 2 structure prediction tests
+    ├── test_chemical_classification.py         # Step 3 chemical classification tests
+    └── test_bioactivity_properties.py         # Step 4 bioactivity and property tests
 ```
 
 ---

@@ -6,7 +6,7 @@ deadline and records, per molecule and endpoint, the service's own prediction, p
 interpretation with provenance ``upstream:deep-pk@<retrieval date>``. Nothing is installed
 locally and nothing is computed here: a molecule the service refuses or cannot process is listed
 under ``failures`` in the output JSON, never filled in; an unreachable service fails the command.
-The SMILES leave the machine. Step 4 itself (``funsuite bioactivity``) calls the same client
+The SMILES leave the machine. Step 4 itself (``funsuite bioactivity-properties``) calls the same client
 in-process; this adapter is the standalone tool for any SMILES list. See
 ``src/funsuite_bgc_np/deeppk.py`` for the verified request/answer contract.
 """
@@ -18,12 +18,12 @@ from typing import Any
 
 from .base import ToolAdapter
 
-#: Flag ``funsuite bioactivity`` takes when ``deeppk.enabled`` is true (opt-in, T95): without it
+#: Flag ``funsuite bioactivity-properties`` takes when ``deeppk.enabled`` is true (opt-in, T95): without it
 #: Step 4 sends nothing to the Deep-PK server.
 DEEPPK_ENABLE_FLAG = "--deeppk"
 
 #: ``config/config.yaml`` ``deeppk:`` key -> CLI option suffix of ``funsuite deeppk``
-#: (``--endpoint``) and of ``funsuite bioactivity`` (``--deeppk-endpoint``).
+#: (``--endpoint``) and of ``funsuite bioactivity-properties`` (``--deeppk-endpoint``).
 DEEPPK_OPTION_KEYS: tuple[tuple[str, str], ...] = (
     ("endpoint", "endpoint"),
     ("pred_type", "pred-type"),
@@ -42,7 +42,7 @@ def deeppk_enabled(config: dict[str, Any] | None) -> bool:
     ignored: ``snakemake --config 'deeppk={enabled: true}'`` gives the string) enable it. A missing
     key, ``false``, ``null`` and every other value mean off: the SMILES go to an external server,
     so nothing is sent unless the config says ``enabled: true``. The ``onstart`` gate reads the
-    switch with ``setup_tools.step4_options_from_config``, which a test keeps equal to this.
+    switch with ``setup_tools.bioactivity_properties_options_from_config``, which a test keeps equal to this.
     """
     value = (config or {}).get("enabled")
     if isinstance(value, str):
@@ -63,7 +63,7 @@ def deeppk_cli_options(config: dict[str, Any] | None, prefix: str = "--") -> lis
 
 
 def deeppk_bioactivity_options(config: dict[str, Any] | None) -> list[str]:
-    """``funsuite bioactivity`` flags for the ``deeppk:`` section.
+    """``funsuite bioactivity-properties`` flags for the ``deeppk:`` section.
 
     Opt-in (T95): ``enabled: true`` becomes ``--deeppk`` followed by the ``--deeppk-*`` options for
     the keys that are set; anything else returns no flag at all, so nothing is sent to the

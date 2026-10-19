@@ -36,6 +36,7 @@ from .base import (
     sample_root_dir,
 )
 from .defaults import TOOL_DEFAULTS, resolve_cpus
+from .pipeline_steps import BGC_MINING
 from .reporting import PipelineReporter, TimeLimit, run_installation, run_process
 from .tool_assets import asset_dir_variable, tool_asset_root
 from .tool_envs import env_bin_dir, is_current_interpreter, tool_subprocess_env, unset_variable_note
@@ -496,7 +497,7 @@ def run_antismash(
 
     own_tool_lifecycle = False
     if log_file is None and reporter is not None:
-        log_file = reporter.start_tool(1, tool_idx, total_tools, display_name)
+        log_file = reporter.start_tool(BGC_MINING, tool_idx, total_tools, display_name)
         own_tool_lifecycle = True
 
     # antiSMASH refuses to overwrite non-empty result directories, so completed
@@ -509,7 +510,7 @@ def run_antismash(
             )
             if own_tool_lifecycle:
                 reporter.complete_tool(
-                    1,
+                    BGC_MINING,
                     tool_idx,
                     total_tools,
                     display_name,
@@ -602,7 +603,7 @@ def run_antismash(
         )
         if own_tool_lifecycle:
             reporter.complete_tool(
-                1,
+                BGC_MINING,
                 tool_idx,
                 total_tools,
                 display_name,
@@ -617,7 +618,7 @@ class AntiSMASHTool(BaseTool):
     """antiSMASH BGC identification tool."""
 
     name = "antismash"
-    step = 1
+    step = BGC_MINING
     step_name = "BGC Identification"
     description = (
         "Fungal BGC identification using rule-based profile HMMs and ClusterBlast"
@@ -667,7 +668,7 @@ class AntiSMASHTool(BaseTool):
 registry.register(AntiSMASHTool())
 
 #: Step 1 tool modules that register themselves with ``registry`` when imported.
-STEP1_TOOL_MODULES: tuple[str, ...] = (
+BGC_MINING_TOOL_MODULES: tuple[str, ...] = (
     "corefinder",
     "fbgm",
     "funbgcex",
@@ -682,13 +683,13 @@ STEP1_TOOL_MODULES: tuple[str, ...] = (
 TOOL_UNAVAILABLE: dict[str, str] = {}
 
 
-def register_step1_tools() -> dict[str, str]:
+def register_bgc_mining_tools() -> dict[str, str]:
     """Import every Step 1 tool module so it registers itself; record import failures.
 
     Returns a copy of ``TOOL_UNAVAILABLE``. Import errors are recorded, never swallowed:
     a missing dependency is a pre-flight failure, not a silently shorter tool list.
     """
-    for mod_name in STEP1_TOOL_MODULES:
+    for mod_name in BGC_MINING_TOOL_MODULES:
         try:
             importlib.import_module(f".{mod_name}", package=__package__)
         except ImportError as exc:
@@ -709,7 +710,7 @@ def _tool_unavailable_error(unavailable: dict[str, str]) -> RuntimeError:
 
 #: The consolidation keywords ``discover_bgcs`` sets itself for each genome: never an option.
 #: ``tools_before`` (T168) is the number of mining tools it ran, so the consolidation's ``Tool i/n``
-#: lines continue theirs; `funsuite mine` takes no option for it.
+#: lines continue theirs; `funsuite bgc-mining` takes no option for it.
 CONSOLIDATION_ARGUMENTS: frozenset[str] = frozenset(
     {"sample_dir", "output_dir", "assembly_path", "reporter", "log_file", "tools_before"}
 )
@@ -717,7 +718,7 @@ CONSOLIDATION_ARGUMENTS: frozenset[str] = frozenset(
 def _consolidation_switch(options: dict[str, Any], stage: str, default: bool) -> bool:
     """Pop ``run_<stage>`` and ``skip_<stage>`` out of ``options``: whether the stage runs.
 
-    Either spelling, or both when they agree (``funsuite mine`` used to pass both for
+    Either spelling, or both when they agree (``funsuite bgc-mining`` used to pass both for
     CoreFinder); values that contradict each other are a ``ValueError``. Neither: ``default``.
     """
     run = options.pop(f"run_{stage}", None)
@@ -731,7 +732,7 @@ def _consolidation_switch(options: dict[str, Any], stage: str, default: bool) ->
     return default
 
 
-def step1_option_names() -> frozenset[str]:
+def bgc_mining_option_names() -> frozenset[str]:
     """Every option ``discover_bgcs`` accepts in its ``**kwargs``.
 
     The ``run_options`` of the Step 1 tools it runs (CoreFinder runs only inside the
@@ -741,13 +742,13 @@ def step1_option_names() -> frozenset[str]:
     from .consolidation.etl import CONSOLIDATE_SAMPLE_OPTIONS
 
     accepted = set(CONSOLIDATE_SAMPLE_OPTIONS - CONSOLIDATION_ARGUMENTS)
-    for tool in registry.list_tools(step=1):
+    for tool in registry.list_tools(step=BGC_MINING):
         if tool.name != "corefinder":
             accepted |= tool.run_options
     return frozenset(accepted - TOOL_RUN_ARGUMENTS)
 
 
-def check_step1_options(options: Mapping[str, Any]) -> None:
+def check_bgc_mining_options(options: Mapping[str, Any]) -> None:
     """Refuse an option that no Step 1 tool and not the consolidation takes (T104).
 
     ``discover_bgcs`` hands one bag of every tool's options to every ``Tool.run``, and each
@@ -760,7 +761,7 @@ def check_step1_options(options: Mapping[str, Any]) -> None:
             f"discover_bgcs() sets {', '.join(reserved)} itself for each tool and genome; "
             "it is not an option"
         )
-    accepted = step1_option_names()
+    accepted = bgc_mining_option_names()
     unknown = sorted(set(options) - accepted)
     if not unknown:
         return
@@ -810,9 +811,9 @@ def discover_bgcs(
     ``bigscape`` and ``corefinder`` may be given in either spelling, or both when they agree.
     """
     # Register Step 1 tools; an import failure is recorded, not hidden.
-    unavailable = register_step1_tools()
+    unavailable = register_bgc_mining_tools()
     # Every option is checked before any tool runs or anything is written (T104).
-    check_step1_options(kwargs)
+    check_bgc_mining_options(kwargs)
 
     corefinder_requested = False
     if tools == "all" or (isinstance(tools, list) and "all" in tools):
@@ -822,7 +823,7 @@ def discover_bgcs(
         # Initial pre-consolidation mining runs cluster detection tools;
         # CoreFinder is an optional post-consolidation token classifier (not run by default).
         requested_tools = [
-            t.name for t in registry.list_tools(step=1) if t.name != "corefinder"
+            t.name for t in registry.list_tools(step=BGC_MINING) if t.name != "corefinder"
         ]
     elif tools is not None:
         raw_requested = [t.strip() for t in tools.split(",")] if isinstance(tools, str) else list(tools)
@@ -849,7 +850,7 @@ def discover_bgcs(
         requested_tools = ["antismash"]
 
     tool_objects = registry.resolve_tools_for_step(
-        step=1, requested=requested_tools, default=["antismash"]
+        step=BGC_MINING, requested=requested_tools, default=["antismash"]
     )
 
     # The consolidation's options, resolved once for every genome: each switch from either of
@@ -901,7 +902,7 @@ def discover_bgcs(
             log_file = None
             if reporter:
                 log_file = reporter.start_tool(
-                    step=1,
+                    step=BGC_MINING,
                     tool=tool_counter,
                     tool_count=total_tools,
                     name=display_name,
@@ -921,7 +922,7 @@ def discover_bgcs(
 
             if reporter and log_file:
                 reporter.complete_tool(
-                    step=1,
+                    step=BGC_MINING,
                     tool=tool_counter,
                     tool_count=total_tools,
                     name=display_name,

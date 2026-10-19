@@ -1,6 +1,6 @@
 """Step 2 Chemical Structure Prediction runner using StrategyFactory.
 
-The rule's ``threads`` become ``funsuite structure --cpus``: the torch/BLAS pools of the BGC-MAP
+The rule's ``threads`` become ``funsuite chemical-structure --cpus``: the torch/BLAS pools of the BGC-MAP
 driver and of the MASPR driver run with that many threads (RAIChU and the Stachelhaus-NN matcher
 are single-threaded Python and take none; T100). The time limit is ``timeouts.chemical_structure`` of the
 workflow config, passed as ``--timeout-min`` (T88).
@@ -22,7 +22,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(me
 logger = logging.getLogger("run_structure_prediction")
 
 
-#: The routes table `funsuite structure` writes beside the report it is given (T235; `structure_routing.ROUTES_TSV_NAME`, which
+#: The routes table `funsuite chemical-structure` writes beside the report it is given (T235; `structure_routing.ROUTES_TSV_NAME`, which
 #: the adapters do not import: a test keeps the two names equal). The rule declares it as an output.
 ROUTES_TSV_NAME = "structure_routes.tsv"
 
@@ -33,34 +33,34 @@ def main_snakemake(smk: object) -> None:
     output_tsv = Path(smk.output["predictions_tsv"])
     routes_tsv = Path(smk.output["routes_tsv"])
     if routes_tsv != output_json.parent / ROUTES_TSV_NAME:
-        # `funsuite structure` has no option for it: it writes the table beside the report, so a rule that declares it
+        # `funsuite chemical-structure` has no option for it: it writes the table beside the report, so a rule that declares it
         # elsewhere would end with a missing output only after the whole run.
         raise ValueError(
-            f"The rule declares the routes table at {routes_tsv}, but `funsuite structure` writes {ROUTES_TSV_NAME} "
+            f"The rule declares the routes table at {routes_tsv}, but `funsuite chemical-structure` writes {ROUTES_TSV_NAME} "
             f"beside the report ({output_json.parent / ROUTES_TSV_NAME}); declare it there."
         )
     log_file = Path(smk.log[0]) if hasattr(smk, "log") and smk.log else None
     params = getattr(smk, "params", {})
 
     engine = "ensemble"
-    step2_config: dict = {}
+    chemical_structure_config: dict = {}
     if isinstance(params, dict):
         engine = params.get("engine", "ensemble")
-        step2_config = dict(params.get("step2_config", {}) or {})
+        chemical_structure_config = dict(params.get("chemical_structure_config", {}) or {})
     else:
         if hasattr(params, "engine"):
             engine = params.engine
-        if hasattr(params, "step2_config"):
-            step2_config = dict(params.step2_config or {})
+        if hasattr(params, "chemical_structure_config"):
+            chemical_structure_config = dict(params.chemical_structure_config or {})
 
-    step2_config["timeout_min"] = rule_timeout_min(smk, "chemical_structure")
+    chemical_structure_config["timeout_min"] = rule_timeout_min(smk, "chemical_structure")
     strategy = StrategyFactory.get_structure_strategy(engine)
     logger.info(f"Executing Step 2 Structure Prediction with strategy: {strategy.name}")
     strategy.predict(
         consolidated_json=consolidated_json,
         output_json=output_json,
         output_tsv=output_tsv,
-        config=step2_config,
+        config=chemical_structure_config,
         log_file=log_file,
         threads=rule_threads(smk),
     )
@@ -78,35 +78,35 @@ def main_cli() -> None:
     parser.add_argument("--maspr-startup-timeout", type=float, default=None, help=argparse.SUPPRESS)  # removed in T190: refused below
     parser.add_argument("--paras", action="store_true", help="Also ask PARAS (opt-in, T243; chemical_structure.paras.enabled)")
     parser.add_argument("--paras-model", default=None, help="PARAS model with --paras (chemical_structure.paras.model; default paras)")
-    parser.add_argument("--timeout-min", type=float, default=None, help="Stop Step 2 past this many minutes (timeouts.chemical_structure; default: funsuite structure's own)")
-    parser.add_argument("--threads", type=int, default=None, help="CPUs (funsuite structure --cpus; default: every available CPU)")
+    parser.add_argument("--timeout-min", type=float, default=None, help="Stop Step 2 past this many minutes (timeouts.chemical_structure; default: funsuite chemical-structure's own)")
+    parser.add_argument("--threads", type=int, default=None, help="CPUs (funsuite chemical-structure --cpus; default: every available CPU)")
     parser.add_argument("--log", type=Path, default=None, help="Log file")
     args = parser.parse_args()
 
     # Same keys the Snakemake mode receives from `chemical_structure:` in config/config.yaml, so a rule run
     # can be reproduced verbatim from the command line.
-    step2_config = {}
+    chemical_structure_config = {}
     if args.maspr_env:
-        step2_config["maspr_env"] = args.maspr_env
+        chemical_structure_config["maspr_env"] = args.maspr_env
     if args.maspr_k is not None:
-        step2_config["maspr_k"] = args.maspr_k
+        chemical_structure_config["maspr_k"] = args.maspr_k
     if args.maspr_flank is not None:
-        step2_config["maspr_flank"] = args.maspr_flank
+        chemical_structure_config["maspr_flank"] = args.maspr_flank
     if args.paras_model and not args.paras:
         parser.error("--paras-model chooses the model of --paras: pass --paras as well (PARAS is opt-in)")
     if args.paras:
-        # The `chemical_structure.paras` section; `funsuite structure` refuses a model it does not know.
-        step2_config["paras"] = {"enabled": True, **({"model": args.paras_model} if args.paras_model else {})}
+        # The `chemical_structure.paras` section; `funsuite chemical-structure` refuses a model it does not know.
+        chemical_structure_config["paras"] = {"enabled": True, **({"model": args.paras_model} if args.paras_model else {})}
     if args.maspr_startup_timeout is not None:
         # Removed in T190 (MASPR runs no server): the strategy refuses the key, naming --timeout-min.
-        step2_config["maspr_startup_timeout"] = args.maspr_startup_timeout
-    step2_config["timeout_min"] = args.timeout_min
+        chemical_structure_config["maspr_startup_timeout"] = args.maspr_startup_timeout
+    chemical_structure_config["timeout_min"] = args.timeout_min
     strategy = StrategyFactory.get_structure_strategy(args.engine)
     strategy.predict(
         consolidated_json=args.consolidated_json,
         output_json=args.output,
         output_tsv=args.output_tsv,
-        config=step2_config,
+        config=chemical_structure_config,
         log_file=args.log,
         threads=args.threads,
     )

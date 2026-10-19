@@ -1902,8 +1902,8 @@ def test_tool_registry_registration(tmp_path: Path) -> None:
     smips_tool = registry.get("smips")
     assert isinstance(cassis_tool, CASSISTool)
     assert isinstance(smips_tool, SMIPSTool)
-    assert (cassis_tool.step, cassis_tool.step_name) == (1, "BGC Identification")
-    assert (smips_tool.step, smips_tool.step_name) == (1, "BGC Identification")
+    assert (cassis_tool.step, cassis_tool.step_name) == ("bgc_mining", "BGC Identification")
+    assert (smips_tool.step, smips_tool.step_name) == ("bgc_mining", "BGC Identification")
     assert "cassis.pl" in cassis_tool.description and "T33" in cassis_tool.description
     assert "disabled" not in cassis_tool.description
     assert "smips.pl" in smips_tool.description and "InterProScan" in smips_tool.description
@@ -2079,9 +2079,9 @@ def test_cli_cassis_parser() -> None:
     with pytest.raises(SystemExit):  # the placeholder option of the deleted substitute is gone
         parser.parse_args(["smips", "data/genomes/test", "--evalue", "1e-5"])
     with pytest.raises(SystemExit):
-        parser.parse_args(["mine", "data/genomes/test", "--cassis-evalue", "1e-5"])
+        parser.parse_args(["bgc-mining", "data/genomes/test", "--cassis-evalue", "1e-5"])
     args_mine_smips = parser.parse_args(
-        ["mine", "data/genomes/test", "--tools", "smips", "--smips-interproscan-tsv", "elsewhere.tsv"]
+        ["bgc-mining", "data/genomes/test", "--tools", "smips", "--smips-interproscan-tsv", "elsewhere.tsv"]
     )
     assert args_mine_smips.smips_interproscan_tsv == "elsewhere.tsv"
     assert args_mine_smips.smips_interproscan is None
@@ -2092,7 +2092,7 @@ def test_cli_cassis_parser() -> None:
 
     args_mine = parser.parse_args(
         [
-            "mine",
+            "bgc-mining",
             "data/genomes/test",
             "--tools",
             "antismash,cassis",
@@ -3395,12 +3395,12 @@ def test_cli_cassis_anchor_sources(tmp_path: Path) -> None:
     args = parser.parse_args(["cassis", "data/genomes/test", "--anchors-from-smips"])
     assert args.anchors_from_smips is True and args.anchors is None
     args_mine = parser.parse_args(
-        ["mine", "data/genomes/test", "--tools", "smips,cassis", "--cassis-anchors-from-smips"]
+        ["bgc-mining", "data/genomes/test", "--tools", "smips,cassis", "--cassis-anchors-from-smips"]
     )
     assert args_mine.cassis_anchors_from_smips is True
     # cassis without any anchor source is refused before any tool (or pre-flight) runs.
     with patch("funsuite_bgc_np.cli.ensure_tool_ready") as ready, pytest.raises(SystemExit):
-        main(["mine", str(tmp_path), "--tools", "antismash,cassis", "--output-dir", str(tmp_path / "r")])
+        main(["bgc-mining", str(tmp_path), "--tools", "antismash,cassis", "--output-dir", str(tmp_path / "r")])
     ready.assert_not_called()
 
 

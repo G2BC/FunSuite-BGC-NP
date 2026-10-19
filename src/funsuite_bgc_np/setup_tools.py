@@ -100,6 +100,7 @@ from .mining import (
     setup_antismash,
 )
 from .defaults import PROBE_TIMEOUT_S
+from .pipeline_steps import BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE
 from .reporting import PipelineReporter, TimeLimit, ToolTimeoutError, run_process
 from .setup_envs import (
     RAICHU_ENV_FILE,
@@ -298,9 +299,11 @@ def package_env_hint(tool: str) -> str:
     return f"{ROOT_ENV_FILE} (conda env '{ROOT_ENV_NAME}')"
 
 
-#: Every name ``check_tool_health`` / ``preflight_check_tools`` accept. Pipeline steps
-#: (``structure``, ``classify``, ``bioactivity``, ``consolidate``) are composite entries
-#: that expand to the real tools the step calls.
+#: Every name ``check_tool_health`` / ``preflight_check_tools`` accept. The pipeline steps are entries
+#: named by their step id (``chemical_structure``, ``chemical_classification``,
+#: ``bioactivity_properties``) plus ``consolidate``: the first two expand to the real tools the step
+#: calls, ``bioactivity_properties`` is the step's own PIKAChU check (T251; the old command names
+#: ``structure``, ``classify``, ``bioactivity`` and ``predict`` are gone, decision 30).
 KNOWN_TOOLS: frozenset[str] = frozenset(
     {
         "antismash",
@@ -317,10 +320,9 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "maspr",
         "paras",
         "raichu",
-        "structure",
-        "classify",
-        "bioactivity",
-        "predict",
+        "chemical_structure",
+        "chemical_classification",
+        "bioactivity_properties",
         "consolidate",
         "consolidation",
         "bgc_mac_map",
@@ -344,7 +346,7 @@ REST_SETTINGS_TOOLS: tuple[str, ...] = ("classyfire", "deeppk")
 
 
 def required_tools_for_step(
-    step: int,
+    step: str,
     *,
     engine: str = "ensemble",
     skip_raichu: bool = False,
@@ -359,11 +361,14 @@ def required_tools_for_step(
 ) -> list[str]:
     """Names of the tools a pipeline step will call with the given options.
 
-    Shared by the CLI (``funsuite structure|classify|bioactivity``), the web runner and the
-    composite ``structure`` / ``classify`` health checks used by the Snakemake pre-flight, so
-    every execution path gates on the same real tools. Each name must pass ``ensure_tool_ready``.
+    ``step`` is a step id of :mod:`~funsuite_bgc_np.pipeline_steps`: ``chemical_structure``,
+    ``chemical_classification`` or ``bioactivity_properties``. Shared by the CLI (``funsuite
+    chemical-structure|chemical-classification|bioactivity-properties``), the web runner and the
+    composite ``chemical_structure`` / ``chemical_classification`` health checks used by the
+    Snakemake pre-flight, so every execution path gates on the same real tools. Each name must pass
+    ``ensure_tool_ready``.
     """
-    if step == 2:
+    if step == CHEMICAL_STRUCTURE:
         # PARAS / PARASECT (T243) only when the run asks for it (`--paras`, `chemical_structure.paras.enabled: true`, the
         # launcher's box; opt-in): a fourth A-domain predictor, under any engine.
         extra = ["paras"] if paras else []
@@ -380,7 +385,7 @@ def required_tools_for_step(
         if not skip_bgc_map:
             tools.append("bgc_mac_map")
         return tools
-    if step == 3:
+    if step == CHEMICAL_CLASSIFICATION:
         tools = [] if skip_bgc_mac else ["bgc_mac_map"]
         if not skip_npclassifier:
             tools.append("npclassifier")
@@ -391,17 +396,20 @@ def required_tools_for_step(
         if chamois:
             tools.append("chamois")
         return tools
-    if step == 4:
+    if step == BIOACTIVITY_PROPERTIES:
         # PIKAChU (molecular weight) always; ADMET-AI (T40) unless --skip-admet-ai; the Deep-PK
         # REST adapter (T91) only when the run asks for it (`--deeppk`, `deeppk.enabled: true`,
         # the launcher's box; opt-in, T95): a run that sends nothing has nothing to verify.
-        tools = ["bioactivity"]
+        tools = [BIOACTIVITY_PROPERTIES]
         if not skip_admet_ai:
             tools.append("admet_ai")
         if deeppk:
             tools.append("deeppk")
         return tools
-    raise ValueError(f"required_tools_for_step: step must be 2, 3 or 4, got {step!r}")
+    raise ValueError(
+        "required_tools_for_step: step must be one of "
+        f"{CHEMICAL_STRUCTURE!r}, {CHEMICAL_CLASSIFICATION!r} or {BIOACTIVITY_PROPERTIES!r}, got {step!r}"
+    )
 
 
 def required_tools_for_consolidation(
@@ -415,7 +423,7 @@ def required_tools_for_consolidation(
     Consolidation runs the MIBiG DIAMOND search and then BiG-SCAPE over the candidate BGCs, each
     unless its ``skip_*`` switch is set, and CoreFinder only when asked (``--run-corefinder``), in
     that order (``consolidation/etl.py``). A search that is skipped is not verified: it does not
-    run. Shared by ``funsuite consolidate``, ``funsuite mine``, the web runner and the Snakemake
+    run. Shared by ``funsuite consolidate``, ``funsuite bgc-mining``, the web runner and the Snakemake
     ``onstart`` gate, so every execution path verifies the same searches before the first tool
     runs; the BiG-SCAPE checks would otherwise fail after the MIBiG search (T73).
 
@@ -456,10 +464,10 @@ def _setting_is_false(value: Any) -> bool:
     return value is False
 
 
-def step3_options_from_config(config: Mapping[str, Any]) -> dict[str, bool]:
-    """Keyword arguments of ``required_tools_for_step(3, ...)`` that a Snakemake config asks for (T118).
+def chemical_classification_options_from_config(config: Mapping[str, Any]) -> dict[str, bool]:
+    """Keyword arguments of ``required_tools_for_step("chemical_classification", ...)`` that a Snakemake config asks for (T118).
 
-    The same settings the Step 3 strategy turns into ``funsuite classify`` flags
+    The same settings the Step 3 strategy turns into ``funsuite chemical-classification`` flags
     (``workflow/scripts/strategies/classification_strategies.py``): ``npclassifier.enabled: false``
     becomes ``--skip-npclassifier`` and ``classyfire.enabled: false`` ``--skip-classyfire`` (only a
     literal ``false`` counts), and ``chemical_classification.chamois.enabled`` becomes ``--chamois`` (opt-in, T101:
@@ -475,10 +483,10 @@ def step3_options_from_config(config: Mapping[str, Any]) -> dict[str, bool]:
     }
 
 
-def step2_paras_from_config(config: Mapping[str, Any]) -> tuple[bool, str]:
+def chemical_structure_paras_from_config(config: Mapping[str, Any]) -> tuple[bool, str]:
     """``(asked, model)``: whether a Snakemake config asks Step 2 for PARAS and which model (T243).
 
-    The ``chemical_structure.paras`` section the Step 2 strategy turns into ``funsuite structure --paras --paras-model <model>``:
+    The ``chemical_structure.paras`` section the Step 2 strategy turns into ``funsuite chemical-structure --paras --paras-model <model>``:
     ``enabled`` of ``true``, ``"true"``, ``"yes"``, ``"on"`` or ``"1"`` asks for it (opt-in, like ``deeppk.enabled``:
     ``snakemake --config`` gives the rule a string), anything else does not; ``model`` defaults to the standard PARAS model.
     The ``onstart`` gate verifies PARAS exactly when the rule will ask for it; ``tests/test_workflow_patterns.py`` keeps the
@@ -490,10 +498,10 @@ def step2_paras_from_config(config: Mapping[str, Any]) -> tuple[bool, str]:
     return _setting_is_true(section.get("enabled")), str(section.get("model") or PARAS_DEFAULT_MODEL)
 
 
-def step4_options_from_config(config: Mapping[str, Any]) -> dict[str, bool]:
-    """Keyword arguments of ``required_tools_for_step(4, ...)`` that a Snakemake config asks for (T152).
+def bioactivity_properties_options_from_config(config: Mapping[str, Any]) -> dict[str, bool]:
+    """Keyword arguments of ``required_tools_for_step("bioactivity_properties", ...)`` that a Snakemake config asks for (T152).
 
-    The same two switches the Step 4 rule's adapters turn into ``funsuite bioactivity`` flags
+    The same two switches the Step 4 rule's adapters turn into ``funsuite bioactivity-properties`` flags
     (``workflow/scripts/adapters/admet_ai.py`` and ``deeppk.py``, run by the strategy in
     ``bioactivity_strategies.py``), with their spellings: ``bioactivity_properties.admet_ai.enabled`` of ``false``,
     ``"false"``, ``"no"``, ``"off"`` or ``"0"`` becomes ``--skip-admet-ai`` (``_is_false``), and
@@ -514,7 +522,7 @@ def rest_settings_from_config(config: Mapping[str, Any]) -> dict[str, dict[str, 
     """The settings of the REST services as the workflow rules read them (T119).
 
     ``classyfire:`` and ``deeppk:`` of the workflow config: the sections
-    ``step_03_chemical_classification.smk`` and ``step_04_bioactivity_and_properties.smk`` hand to
+    ``chemical_classification.smk`` and ``bioactivity_properties.smk`` hand to
     the strategies, which turn them into ``--classyfire-*`` and ``--deeppk-*`` flags, so the
     ``onstart`` gate verifies the endpoint, parameters and cache directory the job will use instead
     of the package defaults. Only the tools the gate lists are verified; this reads both, as the
@@ -1081,7 +1089,7 @@ def check_tool_health(
         # The FunSuite Stachelhaus-NN matcher: its only asset is the A-domain reference table
         # `funsuite setup` downloads from MASPR (T72; no packages, no weights). It must carry
         # the pinned sha256 and 21 fields per row.
-        from .step2_structure_predictor import stachelhaus_reference_problem
+        from .chemical_structure import stachelhaus_reference_problem
 
         problem = stachelhaus_reference_problem()
         status["assets"]["reference_tsv"] = problem is None
@@ -1099,12 +1107,12 @@ def check_tool_health(
             },
         )
 
-    elif name == "structure":
-        # Step 2 (ensemble engine): Stachelhaus-NN matcher + RAIChU + BGC-MAP. The Snakemake
-        # gate substitutes `required_tools_for_step(2, engine=...)` for another engine.
-        return _composite_health(name, required_tools_for_step(2))
+    elif name == CHEMICAL_STRUCTURE:
+        # Chemical Structure (ensemble engine): Stachelhaus-NN matcher + RAIChU + BGC-MAP. The Snakemake
+        # gate substitutes `required_tools_for_step("chemical_structure", engine=...)` for another engine.
+        return _composite_health(name, required_tools_for_step(CHEMICAL_STRUCTURE))
 
-    elif name == "classify":
+    elif name == CHEMICAL_CLASSIFICATION:
         # Step 3 (bgc_mac method): BGC-MAC checkpoints and ESM-2 650M weights (packages probed in
         # FUNSUITE_BGC_MAC_MAP_ENV's interpreter), the NP-Classifier clone, models and helper
         # environment (FUNSUITE_NPCLASSIFIER_ENV's interpreter, T191) and the ClassyFire REST
@@ -1112,12 +1120,12 @@ def check_tool_health(
         # environment; no local assets). CHAMOIS (FUNSUITE_CHAMOIS_ENV) is opt-in
         # (T101) and so not part of this gate; a run that asks for it verifies `chamois` too, and
         # `funsuite setup` installs and checks it as its own step.
-        return _composite_health(name, required_tools_for_step(3))
+        return _composite_health(name, required_tools_for_step(CHEMICAL_CLASSIFICATION))
 
-    elif name in ("bioactivity", "predict"):
+    elif name == BIOACTIVITY_PROPERTIES:
         # Step 4's PIKAChU molecular weight and its RDKit check for a SMILES with a wildcard atom
         # (T113: such a fragment is withheld from every scorer); ADMET-AI is the separate
-        # "admet_ai" gate that ``required_tools_for_step(4)`` adds unless --skip-admet-ai.
+        # "admet_ai" gate that ``required_tools_for_step("bioactivity_properties")`` adds unless --skip-admet-ai.
         _check_packages(status, {"pikachu": "pikachu-chem", "rdkit": "rdkit"})
 
     elif name == "admet_ai":
@@ -1283,8 +1291,8 @@ def ensure_tool_ready(
         )
 
 
-def step2_python() -> Path:
-    """Interpreter that runs Step 2 (``funsuite structure``) for the web runner (T87).
+def chemical_structure_python() -> Path:
+    """Interpreter that runs Step 2 (``funsuite chemical-structure``) for the web runner (T87).
 
     Step 2 imports RAIChU in-process, and RAIChU exists only in conda env ``funsuite-raichu``
     (BGC-MAP runs from there in ``funsuite-bgc-mac-map``, T85): the interpreter of the environment ``FUNSUITE_RAICHU_ENV`` names when it
@@ -1426,13 +1434,17 @@ def bootstrap_tool(
     elif name == "raichu":
         bootstrap_raichu(reporter=reporter)
         return True
-    elif name in ("structure", "classify"):
-        # Step 3's setup covers CHAMOIS although a run only verifies it when asked (opt-in, T101).
-        components = required_tools_for_step(2) if name == "structure" else required_tools_for_step(3, chamois=True)
+    elif name in (CHEMICAL_STRUCTURE, CHEMICAL_CLASSIFICATION):
+        # Chemical Classification's setup covers CHAMOIS although a run only verifies it when asked (opt-in, T101).
+        components = (
+            required_tools_for_step(CHEMICAL_STRUCTURE)
+            if name == CHEMICAL_STRUCTURE
+            else required_tools_for_step(CHEMICAL_CLASSIFICATION, chamois=True)
+        )
         for component in components:
             bootstrap_tool(component, reporter=reporter)
         return True
-    elif name in ("bioactivity", "predict", "consolidate", "consolidation", "deeppk"):
+    elif name in (BIOACTIVITY_PROPERTIES, "consolidate", "consolidation", "deeppk"):
         # Pure-Python pipeline steps and the Deep-PK REST adapter: nothing to download; packages
         # come from environment.yml (the client uses the stdlib; its cache keys use rdkit).
         _report_no_assets(name, reporter=reporter)
@@ -1521,14 +1533,14 @@ def bootstrap_stachelhaus_nn(reporter: PipelineReporter | None = None) -> Path:
     """Download the Stachelhaus-NN A-domain reference table (T72, decision 8).
 
     The table is MASPR's ``adomain_context_training_data.tsv`` at the pinned commit
-    (``step2_structure_predictor.STACHELHAUS_REFERENCE_URL``, 2293 records). The MASPR
+    (``chemical_structure.STACHELHAUS_REFERENCE_URL``, 2293 records). The MASPR
     repository declares no licence, so FunSuite downloads it for the user instead of shipping
     it. It goes to ``third_party/stachelhaus_nn/`` (``FUNSUITE_STACHELHAUS_NN_DIR``). A table
     already there with the pinned sha256 is kept; otherwise it is fetched through a ``.part``
     file, and a download with any other sha256 is deleted and fails the installation.
     Nothing of the ``maspr`` step (clone, model, helper environment) is needed.
     """
-    from .step2_structure_predictor import (
+    from .chemical_structure import (
         STACHELHAUS_REFERENCE_SHA256,
         file_sha256,
         load_stachelhaus_reference,
@@ -1554,7 +1566,7 @@ def bootstrap_stachelhaus_nn(reporter: PipelineReporter | None = None) -> Path:
 
 def _download_stachelhaus_reference(target: Path, reporter: PipelineReporter | None) -> None:
     """Fetch the pinned table into ``target`` through a ``.part`` file; refuse any other sha256."""
-    from .step2_structure_predictor import (
+    from .chemical_structure import (
         STACHELHAUS_REFERENCE_SHA256,
         STACHELHAUS_REFERENCE_URL,
         file_sha256,
@@ -1582,7 +1594,7 @@ def _download_stachelhaus_reference(target: Path, reporter: PipelineReporter | N
         raise RuntimeError(
             f"{STACHELHAUS_REFERENCE_URL} has sha256 {actual}, not the pinned "
             f"{STACHELHAUS_REFERENCE_SHA256}; the download was deleted and nothing was installed. "
-            "Review the pin in src/funsuite_bgc_np/step2_structure_predictor.py."
+            "Review the pin in src/funsuite_bgc_np/chemical_structure.py."
         )
     os.replace(part, target)
 
@@ -1629,12 +1641,12 @@ def _expand_setup_name(name: str) -> list[str]:
     """``--tools`` names besides SETUP_STEPS: the BGC-MAC/BGC-MAP aliases and pipeline steps."""
     if name in ("bgc_mac", "bgc_map"):
         return ["bgc_mac_map"]
-    if name == "structure":
-        return required_tools_for_step(2)
-    if name == "classify":
-        # CHAMOIS is opt-in when running (T101), but Step 3's setup still installs and checks it.
-        return required_tools_for_step(3, chamois=True)
-    if name in ("bioactivity", "predict"):
+    if name == CHEMICAL_STRUCTURE:
+        return required_tools_for_step(CHEMICAL_STRUCTURE)
+    if name == CHEMICAL_CLASSIFICATION:
+        # CHAMOIS is opt-in when running (T101), but Chemical Classification's setup still installs and checks it.
+        return required_tools_for_step(CHEMICAL_CLASSIFICATION, chamois=True)
+    if name == BIOACTIVITY_PROPERTIES:
         # Deep-PK is opt-in when running (T95), but Step 4's setup still verifies it (offline).
         return ["admet_ai", "deeppk"]
     return [name]

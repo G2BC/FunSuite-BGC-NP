@@ -1,6 +1,6 @@
 # Step 2 structure routing: impact on the 116 BGCs of this host
 
-Appendix of [`step_02_structure_routing.md`](step_02_structure_routing.md). **Approved on 2026-10-08; recorded in shadow by T228** (the committed code, `funsuite structure` on the four samples: all 116 routes and the six mixed loci below were reproduced, no difference to explain; nothing acts on them yet). Recomputed on 2026-10-08 under the **approved** mapping ([`step_02_structure_routing_mapping.md`](step_02_structure_routing_mapping.md)) and the 29 answers of card T226, read-only, from reports that are already on disk; no tool was run and no result file was written. The earlier draft of this appendix read the labels the reference card does not name two ways ("strict" and "lenient"); that distinction is gone, because every label of antiSMASH 8.0.4, FunBGCeX 1.0.1 and f-BGM is now classified.
+Appendix of [`step_02_structure_routing.md`](step_02_structure_routing.md). **Approved on 2026-10-08; recorded in shadow by T228** (the committed code, `funsuite chemical-structure` on the four samples: all 116 routes and the six mixed loci below were reproduced, no difference to explain; nothing acts on them yet). Recomputed on 2026-10-08 under the **approved** mapping ([`step_02_structure_routing_mapping.md`](step_02_structure_routing_mapping.md)) and the 29 answers of card T226, read-only, from reports that are already on disk; no tool was run and no result file was written. The earlier draft of this appendix read the labels the reference card does not name two ways ("strict" and "lenient"); that distinction is gone, because every label of antiSMASH 8.0.4, FunBGCeX 1.0.1 and f-BGM is now classified.
 
 ## 1. What was computed
 
@@ -10,7 +10,7 @@ Appendix of [`step_02_structure_routing.md`](step_02_structure_routing.md). **Ap
 
 **Rules applied.** The label-to-class table was **parsed from the approved mapping file** (103 antiSMASH rules, 32 FunBGCeX labels, 8 f-BGM labels) so the result is tied to the approved rows, and the routes of the classes are those of its canonical-class table. D5 (roll-up), D6 (NRPS gate failure), D7 (G1 = at least 2 A-T modules, antiSMASH when the region exists, else FunBGCeX, disagreement is `REVIEW`), D10 (votes), D11, D12, D14, D16 (G2 passes, not assessed), D17 (any call counts for G5) and the 29 answers of 2026-10-08: the union rule (1), the domain order decides NRPS against NRPS-like on one gene (2), the NRPS proteins of a locus are one group (3), G4 without a region is `REVIEW` (4), RAIChU runs only when the locus route is `A_ASSEMBLE` (5), G3 decides when another gate fails (6), the G3 procedure and lists (12 to 17: the routed core's own locus tag in the hit's `synteny_genes`, versions stripped, no similarity threshold; the `NRP-metallophore` label; the FunBGCs list G3b; IT-05 to IT-07 active, IT-08 to IT-10 inactive, IT-11 and IT-12 excluded), DMATS and the other non-scaffold classes (18, 20, 21), the bacterial-type rules to `REVIEW` (19, 27, 29), the new classes (22 to 25), the five loose-only rules to `SKIP` (26), a fungal RiPP needs a precursor ORF (28) and icsbgc nominates no core (11).
 
-**Reproducibility.** The figures come from one-off read-only scratch scripts that are not committed. T228's shadow run recomputed this table with the committed code on the same four samples (`funsuite structure --skip-bgc-map` in `funsuite-raichu`): the recorded routes equal sections 2 and 10 for all 116 BGCs, mixed loci included (card T228, Outcome). Section 9 lists what this result depends on that is not implemented yet.
+**Reproducibility.** The figures come from one-off read-only scratch scripts that are not committed. T228's shadow run recomputed this table with the committed code on the same four samples (`funsuite chemical-structure --skip-bgc-map` in `funsuite-raichu`): the recorded routes equal sections 2 and 10 for all 116 BGCs, mixed loci included (card T228, Outcome). Section 9 lists what this result depends on that is not implemented yet.
 
 ## 2. Counts
 
@@ -349,7 +349,7 @@ Legend. **Today**: `A` = Tier A (collinear, run), `A (RiPP)` = the RiPP branch, 
 
 ## 11. What T233 did to the 116 BGCs (the route drives the engines)
 
-Run on 2026-10-08 with `funsuite structure --skip-bgc-map` in `funsuite-raichu` against the T229 build, on the same read-only copies (card T233, Outcome).
+Run on 2026-10-08 with `funsuite chemical-structure --skip-bgc-map` in `funsuite-raichu` against the T229 build, on the same read-only copies (card T233, Outcome).
 
 | Sample | Tier A before | Tier A after (the alias) | SMILES from a re-run of the T229 build | SMILES after | Stored SMILES (reports on disk) |
 | :-- | --: | --: | --: | --: | --: |
@@ -363,7 +363,7 @@ The 14 BGCs that left Tier A are those of section 3, none entered, and the route
 
 ## 12. What T234 did to the 116 BGCs (alternatives where the predictors disagree)
 
-Run on 2026-10-08 with `funsuite structure --skip-bgc-map` in `funsuite-raichu` against the T233 build (commit `e29f61b`), on the same read-only copies (card T234, Outcome).
+Run on 2026-10-08 with `funsuite chemical-structure --skip-bgc-map` in `funsuite-raichu` against the T233 build (commit `e29f61b`), on the same read-only copies (card T234, Outcome).
 
 Only demo BGC_008 is `A_ASSEMBLE` (section 6), so it is the only record that can hold a search; the other 115 have `alternatives_search` `null`, and `structure_alternatives` `[]` (the three other samples have no `A_ASSEMBLE` locus at all). In a default run (antiSMASH's consensus and Stachelhaus-NN) the predictors disagree on **one** of BGC_008's four A domains, `AFUA_6G12080_AMP-binding.1` (antiSMASH `4clBza`, which RAIChU has no substrate for and draws as a wildcard atom, against Stachelhaus-NN `Ala`, similarity 0.6): two combinations, two RAIChU assemblies, the cap of 8 is far. The headline stays the flagged fragment; the alternative (`Ala`) is a **whole** cyclic tetrapeptide, recorded and never scored. *(T238 reverses which of the two is the headline: section 13.)* With MASPR's calls fed to Step 2 (`funsuite maspr`, then `--maspr-output`) the same domain has five options (MASPR `Trp`, antiSMASH `4clBza` with MASPR's `Hyv-d` folded into it, Stachelhaus-NN `Ala`, and MASPR's recorded `Phe` and `Pro`): five combinations, five assemblies; the headline (`Trp`) is whole, and the four alternatives are the fragment, `Ala`, `Phe` and `Pro`. Nothing reaches the cap on this host.
 
@@ -377,7 +377,7 @@ Every key of every record of the four samples, `fungi_bgc_consolidated_with_stru
 
 ## 13. What T238 did to the 116 BGCs (the top-k within the cap, the first drawable call as the headline)
 
-Run on 2026-10-08 with `funsuite structure --skip-bgc-map` in `funsuite-raichu` against the T237 build (commit `7569879`), on the same read-only copies (card T238, Outcome). It applies the user's three answers on T234 (decision D19, design section 2.2).
+Run on 2026-10-08 with `funsuite chemical-structure --skip-bgc-map` in `funsuite-raichu` against the T237 build (commit `7569879`), on the same read-only copies (card T238, Outcome). It applies the user's three answers on T234 (decision D19, design section 2.2).
 
 **Only demo BGC_008 changes.** Every other key of every other record of the four samples, `fungi_bgc_consolidated_with_structures.json`, the TSV and the SVGs of every other BGC are identical to the T237 build (`jq -S`, the run's directory and `created_at` normalised); the report gains one counter (`metadata.raichu_first_drawable_calls`, 1 for `NC_007199.1` and 0 for the other three), and `raichu_structures_partial` of `NC_007199.1` falls from 1 to 0.
 
@@ -395,13 +395,13 @@ BGC_008, default run (antiSMASH and Stachelhaus-NN), before and after:
 
 With a live `funsuite maspr` file fed to `--maspr-output` (MASPR `Trp` is rank 1 and drawable) nothing changes for the headline: it stays MASPR's whole `Trp` structure, with the same 5 combinations and the same 4 alternatives as in T234, and `top_k_skipped` is `[]` (3 option substrates from the calls, plus the recorded `Phe` and `Pro`; `Ala` and `Hyv-d` are already options and are folded in). With `funsuite maspr --k 10` the recorded top-k holds nine runner-ups (`Phe`, `Ala`, `Pro`, `Hyv-d`, `His`, `Glu`, `Ile`, `MeDap`, `Val`): T234's literal rule made 9 combinations (the 3 options of the calls plus 6 distinct runner-ups) and assembled none (`combinatorial_cap_exceeded`); the new rule keeps the three calls and adds `Phe`, `Pro`, `His`, `Glu` and `Ile` (8 combinations, 7 alternatives assembled), skips `Val` (a ninth option would make 9) and folds `Ala`, `Hyv-d` and `MeDap` into existing options.
 
-BGC_008's whole headline can now be scored: `funsuite structure` without `--skip-bgc-map` queued it (the fragment alternative never) and BGC-MAP gave **0.3018** (`bgc_map_scored` 1; the T237 build withheld the fragment, `bgc_map_withheld` 1).
+BGC_008's whole headline can now be scored: `funsuite chemical-structure` without `--skip-bgc-map` queued it (the fragment alternative never) and BGC-MAP gave **0.3018** (`bgc_map_scored` 1; the T237 build withheld the fragment, `bgc_map_withheld` 1).
 
 BGC_008 is the only `A_ASSEMBLE` BGC of the 116, so these are the only records the new rules can touch on this host; the other 115 have no search or, for the three other samples, no `A_ASSEMBLE` locus. The statement of section 5 that no whole structure survives is about the *stored* SMILES; the one record that keeps a SMILES now holds a whole one.
 
 ## 14. What T230 did to the 116 BGCs (Steps 3 and 4 carry the route)
 
-Run on 2026-10-09 on the same read-only copies: Step 2 (`funsuite structure --skip-bgc-map` in `funsuite-raichu`, the T238 build, commit `9b0624e`) once, then Step 3 (`funsuite classify --skip-bgc-mac --skip-classyfire`; NP-Classifier ran locally) and Step 4 (`funsuite bioactivity --skip-admet-ai`) in the root env, with the base build (`9b0624e`, `git archive`) and the branch on the **same** Step 2 report (card T230, Outcome). BGC-MAC was never run (it peaks near 38 GB on a 32 GB host) and ClassyFire and Deep-PK need the network, so neither ran.
+Run on 2026-10-09 on the same read-only copies: Step 2 (`funsuite chemical-structure --skip-bgc-map` in `funsuite-raichu`, the T238 build, commit `9b0624e`) once, then Step 3 (`funsuite chemical-classification --skip-bgc-mac --skip-classyfire`; NP-Classifier ran locally) and Step 4 (`funsuite bioactivity-properties --skip-admet-ai`) in the root env, with the base build (`9b0624e`, `git archive`) and the branch on the **same** Step 2 report (card T230, Outcome). BGC-MAC was never run (it peaks near 38 GB on a 32 GB host) and ClassyFire and Deep-PK need the network, so neither ran.
 
 Every record carries `structure_route`, `structure_source` and `structure_route_reason`, and both TSVs end in `structure_route` and `structure_source`: 116 of 116, equal to the routes of section 2 (1 / 20 / 18 / 27 / 10 / 40). Step 3 and Step 4 agree on the three fields of every BGC.
 
@@ -425,7 +425,7 @@ The first entry of `route_reasons`, which `structure_route_reason` copied, is a 
 
 ## 15. What T235 did to the 116 BGCs (the CLI summary, `structure_routes.tsv`, the web job)
 
-Run on 2026-10-09 on the same read-only copies (`consolidated/`, `antismash/` and `funbgcex/` of each sample): Step 2 (`funsuite structure --skip-bgc-map` in `funsuite-raichu`) with the base build (`602700c`, the T230 tip, `git archive`) and with the branch, and then the web job's own command (`pipeline_runner.step2_command` with `_step2_env`, the interpreter of a `FUNSUITE_RAICHU_ENV` whose `bin/python` runs the branch's code in `funsuite-raichu`) on the same inputs. BGC-MAP was skipped on the CLI runs and never launched by the web command (no sample but the demo has an `A_ASSEMBLE` BGC to score, and the demo's web command was given `--skip-bgc-map`).
+Run on 2026-10-09 on the same read-only copies (`consolidated/`, `antismash/` and `funbgcex/` of each sample): Step 2 (`funsuite chemical-structure --skip-bgc-map` in `funsuite-raichu`) with the base build (`602700c`, the T230 tip, `git archive`) and with the branch, and then the web job's own command (`pipeline_runner.chemical_structure_command` with `_chemical_structure_env`, the interpreter of a `FUNSUITE_RAICHU_ENV` whose `bin/python` runs the branch's code in `funsuite-raichu`) on the same inputs. BGC-MAP was skipped on the CLI runs and never launched by the web command (no sample but the demo has an `A_ASSEMBLE` BGC to score, and the demo's web command was given `--skip-bgc-map`).
 
 **The summary.** The four runs print the same routes as section 10, now in the interface's words:
 
@@ -445,7 +445,7 @@ Run on 2026-10-09 on the same read-only copies (`consolidated/`, `antismash/` an
 
 ## 16. What T240 did to the 116 BGCs (Steps 3 and 4 carry the reason that decided the route)
 
-Run on 2026-10-16 on the same read-only copies: Step 2 (`funsuite structure --skip-bgc-map` in `funsuite-raichu`, the T235 build, commit `8cc7582`) once, then Step 3 (`funsuite classify --skip-bgc-mac --skip-npclassifier --skip-classyfire`) and Step 4 (`funsuite bioactivity --skip-admet-ai`) in the root env with the base build (`8cc7582`, `git archive`) and the branch on the **same** Step 2 report. The rule is `structure_routing.deciding_reason` (the first entry of `route_reasons` that explains the route, data dictionary §8.A); the user chose it on 2026-10-16 (option 2 of card T240).
+Run on 2026-10-16 on the same read-only copies: Step 2 (`funsuite chemical-structure --skip-bgc-map` in `funsuite-raichu`, the T235 build, commit `8cc7582`) once, then Step 3 (`funsuite chemical-classification --skip-bgc-mac --skip-npclassifier --skip-classyfire`) and Step 4 (`funsuite bioactivity-properties --skip-admet-ai`) in the root env with the base build (`8cc7582`, `git archive`) and the branch on the **same** Step 2 report. The rule is `structure_routing.deciding_reason` (the first entry of `route_reasons` that explains the route, data dictionary §8.A); the user chose it on 2026-10-16 (option 2 of card T240).
 
 **Step 2 is unchanged.** The Step 2 report of the four samples is identical to the base (`jq -S`, `created_at` removed: 0 lines differ), so `bypass_reason`, which the rule shares its notion with (`explains_route`, `explaining_reasons`), words the same `metadata.reason` on all 116. Steps 3 and 4 are identical to the base but for `structure_route_reason` (0 lines differ once it and the run's directory are removed), and the two steps agree on it for every BGC.
 
@@ -474,7 +474,7 @@ Run on 2026-10-16 on the same read-only copies: Step 2 (`funsuite structure --sk
 
 ## 17. What T242 did to the 116 BGCs (the bypass sentence leaves out the locus-level gate-6 flag)
 
-Run on 2026-10-16 on the same read-only copies (consolidated, antiSMASH, FunBGCeX and CoreFinder directories of the four samples, checked equal to the originals with `diff -rq`): Step 2 (`funsuite structure --skip-bgc-map` in `funsuite-raichu`) with the base build (`17ce081`, the T240 tip, `git archive`) and with the branch, each on its own clone of the inputs, then Step 3 (`funsuite classify --skip-bgc-mac --skip-npclassifier --skip-classyfire`) and Step 4 (`funsuite bioactivity --skip-admet-ai`) in the root env on each build's own Step 2 report. The rule is one condition in `structure_routing.explaining_reasons`: a `class_vote_conflict` explains the route only when a core lists it (the gate that made an assembly line `REVIEW`); the locus-level flag (`... (a flag; the route is unchanged)`, which no core lists) is left out, and `deciding_reason`'s own skip of it went away, because it now takes the first of that list. The user chose it on 2026-10-16 (option 2 of card T242).
+Run on 2026-10-16 on the same read-only copies (consolidated, antiSMASH, FunBGCeX and CoreFinder directories of the four samples, checked equal to the originals with `diff -rq`): Step 2 (`funsuite chemical-structure --skip-bgc-map` in `funsuite-raichu`) with the base build (`17ce081`, the T240 tip, `git archive`) and with the branch, each on its own clone of the inputs, then Step 3 (`funsuite chemical-classification --skip-bgc-mac --skip-npclassifier --skip-classyfire`) and Step 4 (`funsuite bioactivity-properties --skip-admet-ai`) in the root env on each build's own Step 2 report. The rule is one condition in `structure_routing.explaining_reasons`: a `class_vote_conflict` explains the route only when a core lists it (the gate that made an assembly line `REVIEW`); the locus-level flag (`... (a flag; the route is unchanged)`, which no core lists) is left out, and `deciding_reason`'s own skip of it went away, because it now takes the first of that list. The user chose it on 2026-10-16 (option 2 of card T242).
 
 **Step 2 changes 3 `metadata.reason` strings of the 116 and nothing else.** `step2_predictions.json` and `fungi_bgc_consolidated_with_structures.json` of the four samples, base against branch (`jq -S`, `created_at` removed, the run's own directory normalised): 3 lines differ in each file, the 3 below. `structure_routes.tsv` and `stachelhaus_nn_predictions.tsv` are byte-identical, and so are the RAIChU drawings once matplotlib's own date and random clip-path ids are removed (they differ between two runs of the same build). No route, `route_reasons`, `tractability_tier` or other field moves.
 

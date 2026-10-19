@@ -35,7 +35,7 @@ its own answer does not match what Step 2 expects (:class:`MasprQuery`).
 
 What FunSuite adds is plumbing only: launching that process, choosing which slice of a protein
 to send, and aligning the answers to Step 2's domain records
-(``step2_structure_predictor.MasprRunner``). Nothing is downloaded at run time:
+(``chemical_structure.MasprRunner``). Nothing is downloaded at run time:
 :func:`bootstrap_maspr` (``funsuite setup`` / ``funsuite bootstrap-maspr``) clones the
 repository, checks out the pinned commit and prefetches the ESM-2 files into the torch hub
 cache; :func:`check_maspr_health` is the pre-flight that every execution path runs first.
@@ -178,7 +178,7 @@ RETIRED_STARTUP_TIMEOUT_MESSAGE = (
     "runs a server, so there is no start-up to wait for; upstream's predictor is called by a "
     "batch driver process in the funsuite-maspr environment. Drop it: the driver run is bounded "
     "by --timeout-min (timeouts.maspr in config/config.yaml for `funsuite maspr`, timeouts.chemical_structure "
-    "for `funsuite structure --engine maspr`)."
+    "for `funsuite chemical-structure --engine maspr`)."
 )
 
 

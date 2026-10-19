@@ -42,17 +42,17 @@ from funsuite_bgc_np.consolidation.models import (
     GeneFeature,
     MobilomeContext,
     PredictorCall,
-    Step2StructureReport,
+    ChemicalStructureReport,
     SubstrateOption,
     TierAStructurePrediction,
 )
 from funsuite_bgc_np.defaults import TOOL_DEFAULTS
 from funsuite_bgc_np.routing_evidence import RoutingEvidenceSources
-from funsuite_bgc_np.step2_structure_predictor import (
+from funsuite_bgc_np.chemical_structure import (
     RAICHU_NRPS_UNKNOWN,
     RAICHU_PKS_WILDCARD,
     RaichuRunner,
-    Step2StructurePredictor,
+    ChemicalStructurePredictor,
 )
 from funsuite_bgc_np.structure_routing import RoutingParameters
 
@@ -206,12 +206,12 @@ def bgc_with_genes(*tags: str) -> ConsolidatedBGC:
 
 def run(
     monkeypatch: pytest.MonkeyPatch, domains: list[ADomainFeature], predict: dict[str, Any] | None = None, **raichu: Any
-) -> tuple[FakeRaichu, Step2StructurePredictor, TierAStructurePrediction]:
+) -> tuple[FakeRaichu, ChemicalStructurePredictor, TierAStructurePrediction]:
     """Predict an ``A_ASSEMBLE`` locus (N1, N2) whose A domains are ``domains``, RAIChU replaced by the stand-in."""
     with_evidence(monkeypatch, nrps_line("N1", "N2"))
-    monkeypatch.setattr(Step2StructurePredictor, "_specificity_domains", lambda self, *a, **k: list(domains))
+    monkeypatch.setattr(ChemicalStructurePredictor, "_specificity_domains", lambda self, *a, **k: list(domains))
     fake = FakeRaichu(monkeypatch, **raichu)
-    predictor = Step2StructurePredictor()
+    predictor = ChemicalStructurePredictor()
     record = predictor.predict_bgc(bgc_with_genes("N1", "N2"), skip_bgc_map=True, defer_bgc_map=True, **(predict or {}))
     assert record.structure_route == "A_ASSEMBLE"
     return fake, predictor, record
@@ -581,9 +581,9 @@ class TestTheRecord:
     def test_a_domain_with_no_call_is_gate_g5_and_never_reaches_the_search(self, monkeypatch: pytest.MonkeyPatch) -> None:
         domains = [a_domain("N1", 1, [(AS, "Leu")]).model_copy(update={"predictor_calls": [], "predicted_substrate": None})]
         with_evidence(monkeypatch, nrps_line("N1", "N2"))
-        monkeypatch.setattr(Step2StructurePredictor, "_specificity_domains", lambda self, *a, **k: domains)
+        monkeypatch.setattr(ChemicalStructurePredictor, "_specificity_domains", lambda self, *a, **k: domains)
         fake = FakeRaichu(monkeypatch)
-        record = Step2StructurePredictor().predict_bgc(bgc_with_genes("N1", "N2"), skip_bgc_map=True)
+        record = ChemicalStructurePredictor().predict_bgc(bgc_with_genes("N1", "N2"), skip_bgc_map=True)
         assert record.structure_route == "REVIEW" and fake.calls == []
         assert record.structure_alternatives == [] and record.alternatives_search is None
 
@@ -789,7 +789,7 @@ class TestTheRecord:
         """Only the two new keys differ between a locus whose predictors disagree and the same record without the search."""
         domains = [a_domain("N1", 1, [(AS, "Leu"), (NN, "Ile")]), a_domain("N2", 1, [(AS, "Ala"), (NN, "Gly")])]
         _, _, with_search = run(monkeypatch, domains)
-        monkeypatch.setattr(Step2StructurePredictor, "_alternative_assemblies", lambda self, *a, **k: ([], None, []))
+        monkeypatch.setattr(ChemicalStructurePredictor, "_alternative_assemblies", lambda self, *a, **k: ([], None, []))
         _, _, without = run(monkeypatch, domains)
         new = ("structure_alternatives", "alternatives_search")
         keep = lambda record: {k: v for k, v in json.loads(record.model_dump_json()).items() if k not in new}  # noqa: E731
@@ -806,7 +806,7 @@ class TestTheRecord:
     def test_the_report_counts_what_the_search_cost(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         domains = [a_domain("N1", 1, [(AS, "Leu"), (NN, "Ile")]), a_domain("N2", 1, [(AS, "Ala"), (NN, "Gly")])]
         with_evidence(monkeypatch, nrps_line("N1", "N2"))
-        monkeypatch.setattr(Step2StructurePredictor, "_specificity_domains", lambda self, *a, **k: list(domains))
+        monkeypatch.setattr(ChemicalStructurePredictor, "_specificity_domains", lambda self, *a, **k: list(domains))
         FakeRaichu(monkeypatch)
         source = tmp_path / "fungi_bgc_consolidated.json"
         from funsuite_bgc_np.consolidation.models import ConsolidatedSampleReport
@@ -814,12 +814,12 @@ class TestTheRecord:
         source.write_text(
             ConsolidatedSampleReport(sample_id="s", created_at="now", bgcs=[bgc_with_genes("N1", "N2")]).model_dump_json(), encoding="utf-8"
         )
-        report = Step2StructurePredictor().process_sample(source, output_path=tmp_path / "out" / "step2_predictions.json", skip_bgc_map=True)
+        report = ChemicalStructurePredictor().process_sample(source, output_path=tmp_path / "out" / "step2_predictions.json", skip_bgc_map=True)
         assert report.metadata["raichu_alternatives_attempted"] == 3 and report.metadata["raichu_alternatives_cap_exceeded"] == 0
         assert report.routing is not None and report.routing.assembly_cap == 8
         written = json.loads((tmp_path / "out" / "step2_predictions.json").read_text(encoding="utf-8"))
         assert len(written["predictions"][0]["structure_alternatives"]) == 3
-        assert Step2StructureReport.model_validate(written) == report
+        assert ChemicalStructureReport.model_validate(written) == report
 
 
 class TestTheHeadlineUsesTheFirstDrawableCall:
@@ -959,9 +959,9 @@ class TestTheHeadlineUsesTheFirstDrawableCall:
     def test_without_raichu_nothing_is_drawn_so_the_monomers_are_the_top_calls(self, monkeypatch: pytest.MonkeyPatch) -> None:
         domains = self.unmappable_top()
         with_evidence(monkeypatch, nrps_line("N1", "N2"))
-        monkeypatch.setattr(Step2StructurePredictor, "_specificity_domains", lambda self, *a, **k: list(domains))
+        monkeypatch.setattr(ChemicalStructurePredictor, "_specificity_domains", lambda self, *a, **k: list(domains))
         fake = FakeRaichu(monkeypatch)
-        record = Step2StructurePredictor().predict_bgc(bgc_with_genes("N1", "N2"), skip_bgc_map=True, skip_raichu=True)
+        record = ChemicalStructurePredictor().predict_bgc(bgc_with_genes("N1", "N2"), skip_bgc_map=True, skip_raichu=True)
         assert fake.calls == [] and record.predicted_structure_smiles is None
         assert record.predicted_monomer_sequence == ["4clBza", "Ile"] and "first_drawable_calls" not in record.metadata
 
@@ -971,7 +971,7 @@ class TestTheHeadlineUsesTheFirstDrawableCall:
         _, _, second = run(monkeypatch, domains)
         assert first.model_dump_json() == second.model_dump_json()
         with_evidence(monkeypatch, nrps_line("N1", "N2"))
-        monkeypatch.setattr(Step2StructurePredictor, "_specificity_domains", lambda self, *a, **k: list(domains))
+        monkeypatch.setattr(ChemicalStructurePredictor, "_specificity_domains", lambda self, *a, **k: list(domains))
         FakeRaichu(monkeypatch)
         source = tmp_path / "fungi_bgc_consolidated.json"
         from funsuite_bgc_np.consolidation.models import ConsolidatedSampleReport
@@ -979,21 +979,21 @@ class TestTheHeadlineUsesTheFirstDrawableCall:
         source.write_text(
             ConsolidatedSampleReport(sample_id="s", created_at="now", bgcs=[bgc_with_genes("N1", "N2")]).model_dump_json(), encoding="utf-8"
         )
-        report = Step2StructurePredictor().process_sample(source, output_path=tmp_path / "out" / "step2_predictions.json", skip_bgc_map=True)
+        report = ChemicalStructurePredictor().process_sample(source, output_path=tmp_path / "out" / "step2_predictions.json", skip_bgc_map=True)
         assert report.metadata["raichu_first_drawable_calls"] == 1 and report.metadata["raichu_alternatives_attempted"] == 1
         written = json.loads((tmp_path / "out" / "step2_predictions.json").read_text(encoding="utf-8"))
-        assert Step2StructureReport.model_validate(written) == report
+        assert ChemicalStructureReport.model_validate(written) == report
 
     def test_the_headline_is_queued_for_bgc_map_whole_and_the_fragment_is_not(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         """The reason the user wants the rule: the whole reading is the one BGC-MAP can score; the fragment alternative never is."""
         domains = self.unmappable_top()
         region = tmp_path / "region001.gbk"
         region.write_text("LOCUS x\n", encoding="utf-8")
-        monkeypatch.setattr(Step2StructurePredictor, "_find_bgc_genbank", staticmethod(lambda *a, **k: region))
+        monkeypatch.setattr(ChemicalStructurePredictor, "_find_bgc_genbank", staticmethod(lambda *a, **k: region))
         with_evidence(monkeypatch, nrps_line("N1", "N2"))
-        monkeypatch.setattr(Step2StructurePredictor, "_specificity_domains", lambda self, *a, **k: list(domains))
+        monkeypatch.setattr(ChemicalStructurePredictor, "_specificity_domains", lambda self, *a, **k: list(domains))
         FakeRaichu(monkeypatch)
-        predictor = Step2StructurePredictor()
+        predictor = ChemicalStructurePredictor()
         record = predictor.predict_bgc(bgc_with_genes("N1", "N2"), defer_bgc_map=True)
         assert [smiles for _r, _id, smiles, _gbk in predictor._pending_map] == [peptide("alanine", "isoleucine")]
         assert record.structure_completeness is not None and record.structure_completeness.status == "complete"
@@ -1005,15 +1005,15 @@ class TestNoOtherRouteAndNoSkippedEngineSearches:
         domains = [a_domain("N1", 1, [(AS, "Leu"), (NN, "Ile")]), a_domain("N2", 1, [(AS, "Ala")])]
         for options in ({"skip_raichu": True}, {"engine": "antismash"}):
             with_evidence(monkeypatch, nrps_line("N1", "N2"))
-            monkeypatch.setattr(Step2StructurePredictor, "_specificity_domains", lambda self, *a, **k: list(domains))
+            monkeypatch.setattr(ChemicalStructurePredictor, "_specificity_domains", lambda self, *a, **k: list(domains))
             fake = FakeRaichu(monkeypatch)
-            record = Step2StructurePredictor().predict_bgc(bgc_with_genes("N1", "N2"), skip_bgc_map=True, **options)
+            record = ChemicalStructurePredictor().predict_bgc(bgc_with_genes("N1", "N2"), skip_bgc_map=True, **options)
             assert fake.calls == [] and record.structure_alternatives == [] and record.alternatives_search is None
 
     def test_a_raichu_that_assembled_nothing_has_nothing_to_vary(self, monkeypatch: pytest.MonkeyPatch) -> None:
         domains = [a_domain("N1", 1, [(AS, "Leu"), (NN, "Ile")]), a_domain("N2", 1, [(AS, "Ala")])]
         with_evidence(monkeypatch, nrps_line("N1", "N2"))
-        monkeypatch.setattr(Step2StructurePredictor, "_specificity_domains", lambda self, *a, **k: list(domains))
+        monkeypatch.setattr(ChemicalStructurePredictor, "_specificity_domains", lambda self, *a, **k: list(domains))
         calls: list[Any] = []
 
         def nothing(self_: Any, bgc: Any, domains: Any, **kwargs: Any) -> dict[str, Any]:
@@ -1021,7 +1021,7 @@ class TestNoOtherRouteAndNoSkippedEngineSearches:
             return {"smiles": None, "details": {"source_mode": "none", "modules": [], "error": "no collinear module could be assembled"}}
 
         monkeypatch.setattr(RaichuRunner, "predict_structure", nothing)
-        record = Step2StructurePredictor().predict_bgc(bgc_with_genes("N1", "N2"), skip_bgc_map=True)
+        record = ChemicalStructurePredictor().predict_bgc(bgc_with_genes("N1", "N2"), skip_bgc_map=True)
         assert len(calls) == 1 and record.alternatives_search is None and record.structure_alternatives == []
 
     @pytest.mark.parametrize("labels", ["FB:HR-PKS", "FB:TC (Pyr4)", "FB:PT (UbiA)", "AS:terpene-precursor"])
@@ -1030,7 +1030,7 @@ class TestNoOtherRouteAndNoSkippedEngineSearches:
 
         with_evidence(monkeypatch, [core("C1", labels)])
         fake = FakeRaichu(monkeypatch)
-        record = Step2StructurePredictor().predict_bgc(bgc_with_genes("C1"), skip_bgc_map=True)
+        record = ChemicalStructurePredictor().predict_bgc(bgc_with_genes("C1"), skip_bgc_map=True)
         assert fake.calls == [] and record.structure_alternatives == [] and record.alternatives_search is None
 
 
@@ -1044,33 +1044,33 @@ class TestNothingScoresAnAlternative:
         domains = [a_domain("N1", 1, [(AS, "Leu"), (NN, "Ile")]), a_domain("N2", 1, [(AS, "Ala"), (NN, "Gly")])]
         region = tmp_path / "region001.gbk"
         region.write_text("LOCUS x\n", encoding="utf-8")
-        monkeypatch.setattr(Step2StructurePredictor, "_find_bgc_genbank", staticmethod(lambda *a, **k: region))
+        monkeypatch.setattr(ChemicalStructurePredictor, "_find_bgc_genbank", staticmethod(lambda *a, **k: region))
         with_evidence(monkeypatch, nrps_line("N1", "N2"))
-        monkeypatch.setattr(Step2StructurePredictor, "_specificity_domains", lambda self, *a, **k: list(domains))
+        monkeypatch.setattr(ChemicalStructurePredictor, "_specificity_domains", lambda self, *a, **k: list(domains))
         FakeRaichu(monkeypatch)
-        predictor = Step2StructurePredictor()
+        predictor = ChemicalStructurePredictor()
         record = predictor.predict_bgc(bgc_with_genes("N1", "N2"), defer_bgc_map=True)
         assert len(record.structure_alternatives) == 3
         assert [smiles for _record, _bgc_id, smiles, _gbk in predictor._pending_map] == [record.predicted_structure_smiles]
 
-    def test_only_the_models_and_step_2_name_the_alternatives(self) -> None:
+    def test_only_the_models_and_chemical_structure_name_the_alternatives(self) -> None:
         """No scorer, service, exporter, classifier or CLI module mentions them: none can receive one."""
         named = sorted(
             path.relative_to(SRC).as_posix()
             for path in SRC.rglob("*.py")
             if re.search(r"structure_alternatives|alternatives_search|StructureAlternative", path.read_text(encoding="utf-8"))
         )
-        assert named == ["assembly_alternatives.py", "consolidation/models.py", "step2_structure_predictor.py"]
+        assert named == ["assembly_alternatives.py", "chemical_structure.py", "consolidation/models.py"]
 
-    def test_step_3_and_step_4_read_no_alternative(self, tmp_path: Path) -> None:
-        from funsuite_bgc_np.step3_chemical_classifier import Step3ChemicalClassifier
-        from funsuite_bgc_np.step4_bioactivity_properties import _records_from_report
+    def test_chemical_classification_and_bioactivity_properties_read_no_alternative(self, tmp_path: Path) -> None:
+        from funsuite_bgc_np.chemical_classification import ChemicalClassifier
+        from funsuite_bgc_np.bioactivity_properties import _records_from_report
 
         record = TierAStructurePrediction(bgc_id="B", consensus_class="NRPS", status="x", predicted_structure_smiles="NC(C)C(=O)O")
         stored = json.loads(record.model_copy(update={"structure_alternatives": [_alternative("CCCCCCCCCCO")]}).model_dump_json())
         report = {"sample_id": "s", "predictions": [stored]}
         source = tmp_path / "step2_predictions.json"
-        for records in (Step3ChemicalClassifier._record_inputs(report, source), _records_from_report(report, source)):
+        for records in (ChemicalClassifier._record_inputs(report, source), _records_from_report(report, source)):
             (item,) = records
             assert item["smiles"] == "NC(C)C(=O)O" and "CCCCCCCCCCO" not in json.dumps(item, default=str)
 
@@ -1135,8 +1135,8 @@ class TestTheContract:
         record = TierAStructurePrediction(
             bgc_id="B", consensus_class="NRPS", status="x", structure_alternatives=[_alternative("NC(C)C(=O)O")], alternatives_search=search
         )
-        report = Step2StructureReport(sample_id="s", created_at="now", predictions=[record])
-        assert Step2StructureReport.model_validate_json(report.model_dump_json()) == report
+        report = ChemicalStructureReport(sample_id="s", created_at="now", predictions=[record])
+        assert ChemicalStructureReport.model_validate_json(report.model_dump_json()) == report
 
     def test_the_counts_of_a_search_must_add_up(self) -> None:
         base = {"cap": 8, "domains": [], "method": ASSEMBLY_ALTERNATIVES_METHOD, "duplicates_dropped": 0}
@@ -1243,9 +1243,9 @@ class TestRealRaichu:
 
     def test_the_orchestrator_records_the_whole_headline_beside_the_fragment_alternative(self, monkeypatch: pytest.MonkeyPatch) -> None:
         domains = demo_bgc_008_domains()
-        monkeypatch.setattr(Step2StructurePredictor, "_specificity_domains", lambda self, *a, **k: list(domains))
+        monkeypatch.setattr(ChemicalStructurePredictor, "_specificity_domains", lambda self, *a, **k: list(domains))
         sources = RoutingEvidenceSources(antismash_dir=self.ANTISMASH, funbgcex_dir=FIXTURES / "NC_007199.1" / "funbgcex")
-        record = Step2StructurePredictor().predict_bgc(
+        record = ChemicalStructurePredictor().predict_bgc(
             demo_bgc_008(), antismash_dir=self.ANTISMASH, routing_sources=sources, skip_bgc_map=True
         )
         assert record.structure_route == "A_ASSEMBLE"

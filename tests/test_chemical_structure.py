@@ -40,7 +40,7 @@ from funsuite_bgc_np.consolidation.models import (
     GeneFeature,
     MobilomeContext,
     PredictorCall,
-    Step2StructureReport,
+    ChemicalStructureReport,
     TierAStructurePrediction,
     ToolEvidence,
 )
@@ -53,7 +53,7 @@ from funsuite_bgc_np.maspr import (
     query_payload,
     read_answers,
 )
-from funsuite_bgc_np.step2_structure_predictor import (
+from funsuite_bgc_np.chemical_structure import (
     RAICHU_NRPS_UNKNOWN,
     RAICHU_PINNED_VERSION,
     RAICHU_PKS_WILDCARD,
@@ -75,7 +75,7 @@ from funsuite_bgc_np.step2_structure_predictor import (
     RaichuRunner,
     StachelhausNearestNeighbour,
     StachelhausNnRunner,
-    Step2StructurePredictor,
+    ChemicalStructurePredictor,
     TractabilityGate,
     antismash_region_lookup,
     antismash_region_span,
@@ -113,7 +113,7 @@ def routes_by_class(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPa
     """T233: the structure route decides which engines run, and the synthetic BGCs of this file have no antiSMASH or FunBGCeX
     file to read evidence from. Their route is simulated from their class (``routing_testkit.route_by_class``: an NRPS is
     ``A_ASSEMBLE``, a terpene ``B_CLASS``, a hybrid PKS-NRPS ``B_HOMOLOGY``, a RiPP ``A_PARTIAL``); what the router makes of
-    real evidence is tested in ``test_structure_routing.py`` and ``test_step2_iterative_pks.py``. A test that wants the real
+    real evidence is tested in ``test_structure_routing.py`` and ``test_chemical_structure_iterative_pks.py``. A test that wants the real
     router asks for the ``real_routing`` fixture."""
     if "real_routing" not in request.fixturenames:
         simulate_routes(monkeypatch)
@@ -311,7 +311,7 @@ class TestTheRouteDrivesTheEngines:
         """A collinear NRPS (route A_ASSEMBLE) goes through the A-domain predictors and RAIChU."""
         calls = tmp_path / "calls.tsv"
         calls.write_text("domain_id\tsubstrate\tconfidence\nNRPS_GENE_1_A1\tLeu\t0.99\nNRPS_GENE_2_A1\tIle\t0.96\n", encoding="utf-8")
-        predictor = Step2StructurePredictor()
+        predictor = ChemicalStructurePredictor()
         pred = predictor.predict_bgc(mock_nrps_bgc, maspr_file=calls)
 
         assert pred.bgc_id == "BGC_001_scaffold_1"
@@ -324,7 +324,7 @@ class TestTheRouteDrivesTheEngines:
 
     def test_terpene_bypasses_the_engines(self, mock_terpene_bgc: ConsolidatedBGC) -> None:
         """A terpene synthase (route B_CLASS) runs no engine."""
-        predictor = Step2StructurePredictor()
+        predictor = ChemicalStructurePredictor()
         pred = predictor.predict_bgc(mock_terpene_bgc)
 
         assert pred.bgc_id == "BGC_002_scaffold_1"
@@ -339,7 +339,7 @@ class TestTheRouteDrivesTheEngines:
 
     def test_hybrid_pks_nrps_has_no_assembled_structure(self, mock_hybrid_bgc: ConsolidatedBGC) -> None:
         """A fused PKS-NRPS (route B_HOMOLOGY, decision D5) is bypassed: T204 had left it Tier A until the user decided."""
-        pred = Step2StructurePredictor().predict_bgc(mock_hybrid_bgc)
+        pred = ChemicalStructurePredictor().predict_bgc(mock_hybrid_bgc)
         assert (pred.structure_route, pred.tractability_tier) == (B_HOMOLOGY, "Bypassed")
         assert pred.a_domains == [] and pred.predicted_monomer_sequence == [] and pred.predicted_structure_smiles is None
 
@@ -402,7 +402,7 @@ class TestSpecificityRunner:
         assert parsed["NRPS_GENE_1_A1"]["confidence"] == 0.95
         assert parsed["NRPS_GENE_2_A1"]["substrate"] == "D-Ala"
 
-        predictor = Step2StructurePredictor(tools=[runner])
+        predictor = ChemicalStructurePredictor(tools=[runner])
         pred = predictor.predict_bgc(mock_nrps_bgc, maspr_file=maspr_file)
 
         # Assert substrates attached to A-domains
@@ -432,7 +432,7 @@ class TestSpecificityRunner:
         }
         maspr_json.write_text(json.dumps(data), encoding="utf-8")
 
-        predictor = Step2StructurePredictor()
+        predictor = ChemicalStructurePredictor()
         pred = predictor.predict_bgc(mock_nrps_bgc, maspr_file=maspr_json)
 
         assert pred.predicted_monomer_sequence == ["Phe", "Pro"]
@@ -479,7 +479,7 @@ class TestStrategyPatternExtensibility:
     @needs_raichu
     def test_plugin_registration(self, mock_nrps_bgc: ConsolidatedBGC) -> None:
         """Verify dynamic tool registration and collaborative pipeline execution."""
-        predictor = Step2StructurePredictor()
+        predictor = ChemicalStructurePredictor()
         # Only the specificity runners are plug-ins; RAIChU calls no substrate.
         assert len(predictor.registered_tools) == 1
 
@@ -531,8 +531,8 @@ class TestFullSampleProcessing:
             encoding="utf-8",
         )
 
-        predictor = Step2StructurePredictor()
-        report: Step2StructureReport = predictor.process_sample(
+        predictor = ChemicalStructurePredictor()
+        report: ChemicalStructureReport = predictor.process_sample(
             input_path=in_file,
             output_path=out_file,
             maspr_file=maspr_file,
@@ -605,9 +605,9 @@ class TestFullSampleProcessing:
         out_file = tmp_path / "structures" / "step2_predictions.json"
         elsewhere = tmp_path / "elsewhere" / "table.tsv"
 
-        def run() -> Step2StructureReport:
+        def run() -> ChemicalStructureReport:
             with patch.object(StachelhausNnRunner, "predict", lambda self, bgc, domains, **kw: domains):
-                return Step2StructurePredictor().process_sample(
+                return ChemicalStructurePredictor().process_sample(
                     input_path=in_file, output_path=out_file, output_tsv_path=elsewhere, skip_raichu=True, skip_bgc_map=True
                 )
 
@@ -629,7 +629,7 @@ class TestFullSampleProcessing:
 
         # no report path, no table: the library call that writes nothing still writes nothing
         with patch.object(StachelhausNnRunner, "predict", lambda self, bgc, domains, **kw: domains):
-            bare = Step2StructurePredictor().process_sample(input_path=in_file, skip_raichu=True, skip_bgc_map=True)
+            bare = ChemicalStructurePredictor().process_sample(input_path=in_file, skip_raichu=True, skip_bgc_map=True)
         assert bare.metadata["routes_tsv"] is None
 
     def test_bgc_map_scores_the_whole_sample_in_one_driver_run(
@@ -673,11 +673,11 @@ class TestFullSampleProcessing:
         with (
             patch.object(StachelhausNnRunner, "predict", lambda self, bgc, domains, **kw: domains),
             patch.object(RaichuRunner, "predict_structure", fake_structure),
-            patch.object(Step2StructurePredictor, "_find_bgc_genbank", staticmethod(lambda bgc, **kw: region)),
+            patch.object(ChemicalStructurePredictor, "_find_bgc_genbank", staticmethod(lambda bgc, **kw: region)),
             patch("funsuite_bgc_np.bgc_mac_map.check_bgc_mac_map_assets", return_value=ready),
             patch("funsuite_bgc_np.bgc_mac_map.run_bgc_mac_map_batch", side_effect=fake_batch),
         ):
-            report = Step2StructurePredictor().process_sample(input_path=in_file, output_path=out_file)
+            report = ChemicalStructurePredictor().process_sample(input_path=in_file, output_path=out_file)
 
         assert len(calls) == 1  # one driver run for the sample
         assert sorted(s for _gbk, (s,) in calls[0].values()) == sorted(smiles.values())
@@ -699,13 +699,13 @@ class TestFullSampleProcessing:
         assert nrps["structure_prediction"]["metadata"]["bgc_map_match_score"] == 0.61
 
 
-class TestStep2CliIntegration:
-    """Test CLI parsing and execution for funsuite structure subcommands and aliases."""
+class TestChemicalStructureCliIntegration:
+    """Test CLI parsing and execution of funsuite chemical-structure."""
 
     def test_cli_structure_parser_positional(self):
         parser = build_parser()
-        args = parser.parse_args(["structure", "results/GCA_014839625.1"])
-        assert args.command == "structure"
+        args = parser.parse_args(["chemical-structure", "results/GCA_014839625.1"])
+        assert args.command == "chemical-structure"
         assert args.sample_dir_or_json == "results/GCA_014839625.1"
         assert args.tools == "maspr,raichu"
 
@@ -713,7 +713,7 @@ class TestStep2CliIntegration:
         parser = build_parser()
         args = parser.parse_args(
             [
-                "structure",
+                "chemical-structure",
                 "-i",
                 "results/sample/consolidated/fungi_bgc_consolidated.json",
                 "-o",
@@ -724,24 +724,23 @@ class TestStep2CliIntegration:
                 "maspr",
             ]
         )
-        assert args.command == "structure"
+        assert args.command == "chemical-structure"
         assert (
             args.input_path == "results/sample/consolidated/fungi_bgc_consolidated.json"
         )
         assert args.output_path == "results/sample/structures/custom.json"
         assert args.maspr_output == "path/to/maspr.tsv"
 
-    def test_cli_predict_structure_alias(self):
+    def test_the_old_command_names_are_gone(self, capsys):
+        """Decision 30 (T251): `structure` and its aliases `predict-structure` and `step2` are removed, with no alias
+        and no message of their own: argparse refuses each as an invalid choice and nothing runs. So are `mine`
+        (alias `step1`) and the deprecated `annotate`."""
         parser = build_parser()
-        args = parser.parse_args(["predict-structure", "results/sample"])
-        assert args.command == "predict-structure"
-        assert args.sample_dir_or_json == "results/sample"
-
-    def test_cli_step2_alias(self):
-        parser = build_parser()
-        args = parser.parse_args(["step2", "results/sample"])
-        assert args.command == "step2"
-        assert args.sample_dir_or_json == "results/sample"
+        for old in ("structure", "predict-structure", "step2", "mine", "step1", "annotate"):
+            with pytest.raises(SystemExit) as stop:
+                parser.parse_args([old, "results/sample"])
+            assert stop.value.code == 2
+            assert f"invalid choice: '{old}'" in capsys.readouterr().err
 
     @pytest.mark.integration
     @needs_raichu
@@ -773,7 +772,7 @@ class TestStep2CliIntegration:
             "sys.argv",
             [
                 "funsuite",
-                "structure",
+                "chemical-structure",
                 str(sample_dir),
                 "--log-dir",
                 str(tmp_path / "logs"),
@@ -1072,7 +1071,7 @@ class TestStachelhausTies:
         table.write_text(stachelhaus_table(rows=rows), encoding="utf-8")
         monkeypatch.setenv(STACHELHAUS_NN_DIR_VAR, str(table_dir))
         # The synthetic table stands in for the download: pin its checksum, as setup does for the real one.
-        monkeypatch.setattr("funsuite_bgc_np.step2_structure_predictor.STACHELHAUS_REFERENCE_SHA256", file_sha256(table))
+        monkeypatch.setattr("funsuite_bgc_np.chemical_structure.STACHELHAUS_REFERENCE_SHA256", file_sha256(table))
         assert stachelhaus_reference_problem() is None  # the pre-flight accepts exactly this file
 
         harvested = {
@@ -1088,7 +1087,7 @@ class TestStachelhausTies:
         in_file.write_text(sample.model_dump_json(), encoding="utf-8")
         out_file = tmp_path / "structures" / "step2_predictions.json"
         with patch.object(AntiSmashHarvester, "harvest_domains", return_value=harvested):
-            report = Step2StructurePredictor().process_sample(
+            report = ChemicalStructurePredictor().process_sample(
                 input_path=in_file, output_path=out_file, engine=engine, skip_raichu=True, skip_bgc_map=True
             )
         return report, out_file, table
@@ -1243,7 +1242,7 @@ class TestSpecificityAttribution:
     def test_engine_mode_flag_parsing(self):
         parser = build_parser()
         args = parser.parse_args([
-            "structure",
+            "chemical-structure",
             "results/sample",
             "--engine",
             "maspr",
@@ -1596,7 +1595,7 @@ class TestRaichuRunner:
         import builtins
 
         from funsuite_bgc_np.ripp import RaichuUnavailableError
-        from funsuite_bgc_np.step2_structure_predictor import _require_raichu
+        from funsuite_bgc_np.chemical_structure import _require_raichu
 
         real_import = builtins.__import__
 
@@ -1611,8 +1610,8 @@ class TestRaichuRunner:
 
     @pytest.mark.integration
     @needs_raichu
-    def test_step2_ensemble_orchestrator_with_raichu(self, mock_nrps_bgc: ConsolidatedBGC, tmp_path: Path):
-        predictor = Step2StructurePredictor()
+    def test_chemical_structure_ensemble_orchestrator_with_raichu(self, mock_nrps_bgc: ConsolidatedBGC, tmp_path: Path):
+        predictor = ChemicalStructurePredictor()
         svg_dir = tmp_path / "svgs"
         pred = predictor.predict_bgc(mock_nrps_bgc, output_svg_dir=svg_dir)
 
@@ -1625,7 +1624,7 @@ class TestRaichuRunner:
         assert "RAIChU" in pred.metadata["tools_executed"]
 
     def test_skip_raichu_flag(self, mock_nrps_bgc: ConsolidatedBGC, tmp_path: Path):
-        predictor = Step2StructurePredictor()
+        predictor = ChemicalStructurePredictor()
         svg_dir = tmp_path / "svgs_skipped"
         pred = predictor.predict_bgc(mock_nrps_bgc, output_svg_dir=svg_dir, skip_raichu=True)
 
@@ -1639,7 +1638,7 @@ class TestRaichuRunner:
     def test_cli_flags_raichu(self):
         parser = build_parser()
         args = parser.parse_args([
-            "structure",
+            "chemical-structure",
             "results/sample",
             "--engine",
             "raichu",
@@ -1789,10 +1788,10 @@ class TestRegionSelection:
         second = _region_bgc("BGC_002", "NC_007199.1", 510000, 520000, None)
         assert locate_antismash_region(second, as_dir).name == "NC_007199.1.region002.gbk"
         assert RaichuRunner.find_antismash_region_file(second, as_dir).name == "NC_007199.1.region002.gbk"
-        assert Step2StructurePredictor._find_bgc_genbank(second, antismash_dir=as_dir).name == "NC_007199.1.region002.gbk"
+        assert ChemicalStructurePredictor._find_bgc_genbank(second, antismash_dir=as_dir).name == "NC_007199.1.region002.gbk"
         elsewhere = _region_bgc("BGC_009", "NC_007199.1", 900000, 910000, None)
         assert locate_antismash_region(elsewhere, as_dir) is None
-        assert Step2StructurePredictor._find_bgc_genbank(elsewhere, antismash_dir=as_dir) is None
+        assert ChemicalStructurePredictor._find_bgc_genbank(elsewhere, antismash_dir=as_dir) is None
 
     def test_a_bgc_merging_two_regions_is_drawn_from_the_one_it_overlaps_most(self, tmp_path: Path):
         as_dir = self._stage(tmp_path)
@@ -1893,7 +1892,7 @@ class TestRegionPairing:
 
     @pytest.mark.integration
     @needs_raichu
-    def test_a_gene_step2_did_not_harvest_keeps_its_sentinel(self):
+    def test_a_gene_chemical_structure_did_not_harvest_keeps_its_sentinel(self):
         runner = RaichuRunner()
         bgc = _region_bgc("BGC_GLI", "NC_007199.1", 9537, 110042, "region001")
         domains = [_a_domain("SOME_OTHER_GENE", 1, start=100, strand=1, substrate="Val")]
@@ -1907,9 +1906,9 @@ class TestRegionPairing:
     @needs_raichu
     def test_a_pks_unknown_sentinel_is_not_reported_as_an_antismash_call(self, monkeypatch: pytest.MonkeyPatch):
         """RAIChU writes **Unknown** for a CAL-loaded PKS starter; it must not become 'antismash-region-gbk'."""
-        import funsuite_bgc_np.step2_structure_predictor as step2
+        from funsuite_bgc_np import chemical_structure
 
-        real = step2._require_raichu()
+        real = chemical_structure._require_raichu()
         crafted = real.ClusterRepresentation(
             modules=[
                 real.ModuleRepresentation("PKS", "PKS_CIS", RAICHU_NRPS_UNKNOWN, [
@@ -1923,7 +1922,7 @@ class TestRegionPairing:
 
         entry_points = dict(vars(real))
         entry_points["load_antismash_gbk"] = lambda path: crafted
-        monkeypatch.setattr(step2, "_require_raichu", lambda: SimpleNamespace(**entry_points))
+        monkeypatch.setattr(chemical_structure, "_require_raichu", lambda: SimpleNamespace(**entry_points))
         bgc = _region_bgc("BGC_CAL", "ctg", 1, 100, None)
         build = RaichuRunner().build_cluster_from_region(bgc, [], Path("irrelevant.gbk"))
         assert build is not None
@@ -1967,9 +1966,9 @@ class TestReviewFollowUps:
     def test_region_parse_failure_is_recorded_not_hidden(
         self, mock_nrps_bgc: ConsolidatedBGC, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ):
-        import funsuite_bgc_np.step2_structure_predictor as step2
+        from funsuite_bgc_np import chemical_structure
 
-        real = step2._require_raichu()
+        real = chemical_structure._require_raichu()
         from types import SimpleNamespace
 
         def boom(path: str) -> Any:
@@ -1977,7 +1976,7 @@ class TestReviewFollowUps:
 
         entry_points = dict(vars(real))
         entry_points["load_antismash_gbk"] = boom
-        monkeypatch.setattr(step2, "_require_raichu", lambda: SimpleNamespace(**entry_points))
+        monkeypatch.setattr(chemical_structure, "_require_raichu", lambda: SimpleNamespace(**entry_points))
         as_dir = tmp_path / "antismash"
         as_dir.mkdir()
         text = (ANTISMASH_FIXTURE_DIR / "NC_007199.1.region001.gbk").read_text(encoding="utf-8")
@@ -2000,7 +1999,7 @@ class TestReviewFollowUps:
         (sample / "consolidated" / "fungi_bgc_consolidated.json").write_text(
             empty.model_dump_json(), encoding="utf-8"
         )
-        predictor = Step2StructurePredictor()
+        predictor = ChemicalStructurePredictor()
         with_raichu = predictor.process_sample(sample / "consolidated" / "fungi_bgc_consolidated.json", output_path=tmp_path / "a.json", engine="ensemble")
         without = predictor.process_sample(sample / "consolidated" / "fungi_bgc_consolidated.json", output_path=tmp_path / "b.json", engine="maspr")
         assert any(t.startswith("RAIChU") for t in with_raichu.metadata["tools"])
@@ -2263,7 +2262,7 @@ class TestMasprRunner:
             {d["prot2"]: [["Val"]], win["G2a"]: [["Phe"]], win["G2b"]: [["Orn"]]}, skip_follow_ups=True
         )
         runner = MasprRunner(k=1, root=tmp_path, driver=client, smiles_table=MASPR_SMILES)
-        with caplog.at_level(logging.WARNING, logger="funsuite.step2"):
+        with caplog.at_level(logging.WARNING, logger="funsuite.chemical_structure"):
             out = runner.predict(bgc, gene2)
         assert [x.predicted_substrate for x in out] == ["Phe", "Orn"]
         assert client.batches == [[d["prot2"]], [win["G2a"], win["G2b"]]]  # the second process is the cost
@@ -2423,7 +2422,7 @@ class TestMasprRunner:
         in_file.write_text(report_in.model_dump_json(), encoding="utf-8")
         out_file = tmp_path / "structures" / "step2_predictions.json"
 
-        predictor = Step2StructurePredictor(maspr=runner)
+        predictor = ChemicalStructurePredictor(maspr=runner)
         report = predictor.process_sample(
             input_path=in_file, output_path=out_file, engine="maspr", skip_raichu=True, skip_bgc_map=True
         )
@@ -2511,7 +2510,7 @@ class TestMasprRunner:
         self, mock_nrps_bgc, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ):
         """The production path: no injected driver, so one is made from the env, threads, budget and run log."""
-        import funsuite_bgc_np.step2_structure_predictor as step2_mod
+        import funsuite_bgc_np.chemical_structure as chemical_structure_mod
         from funsuite_bgc_np.reporting import TimeLimit
 
         env = tmp_path / "env"
@@ -2526,7 +2525,7 @@ class TestMasprRunner:
         assert isinstance(driver, MasprDriver)
         assert runner.driver() is driver  # made once
         assert (driver.root, driver.python, driver.threads) == (tmp_path.resolve(), env / "bin" / "python", 4)
-        assert driver.time_limit is budget and driver.on_line == lines.append and driver.log is step2_mod.logger
+        assert driver.time_limit is budget and driver.on_line == lines.append and driver.log is chemical_structure_mod.logger
         # it answers through the (here patched) process: nothing else is started
         answers = {mock_nrps_bgc.genes[0].annotations["translation"]: [["Val"]],
                    mock_nrps_bgc.genes[1].annotations["translation"]: [["Leu"]]}
@@ -2554,7 +2553,7 @@ class TestMasprRunner:
 
     def test_engine_maspr_never_reaches_raichu_through_the_ripp_branch(self, tmp_path: Path, mock_mobilome, monkeypatch):
         """--engine maspr gates only `maspr`, so no code path may call RAIChU (pre-flight contract)."""
-        import funsuite_bgc_np.step2_structure_predictor as step2_mod
+        import funsuite_bgc_np.chemical_structure as chemical_structure_mod
 
         ripp = ConsolidatedBGC(
             consolidated_id="BGC_RIPP", scaffold="s", consensus_class="RiPP", consensus_tier="High",
@@ -2563,11 +2562,11 @@ class TestMasprRunner:
         )
         gbk = tmp_path / "region.gbk"
         gbk.write_text("LOCUS dummy\n//\n", encoding="utf-8")
-        monkeypatch.setattr(step2_mod.Step2StructurePredictor, "_find_bgc_genbank", staticmethod(lambda *a, **k: gbk))
-        monkeypatch.setattr(step2_mod, "_require_raichu", lambda: (_ for _ in ()).throw(AssertionError("RAIChU must not run")))
+        monkeypatch.setattr(chemical_structure_mod.ChemicalStructurePredictor, "_find_bgc_genbank", staticmethod(lambda *a, **k: gbk))
+        monkeypatch.setattr(chemical_structure_mod, "_require_raichu", lambda: (_ for _ in ()).throw(AssertionError("RAIChU must not run")))
 
         runner, _ = _maspr_runner({}, tmp_path)
-        pred = Step2StructurePredictor(maspr=runner).predict_bgc(ripp, engine="maspr", skip_bgc_map=True)
+        pred = ChemicalStructurePredictor(maspr=runner).predict_bgc(ripp, engine="maspr", skip_bgc_map=True)
         assert pred.status == TractabilityGate.STATUS_RIPP
         assert pred.predicted_structure_smiles is None  # nothing invented, nothing crashed
         assert pred.method is None
@@ -2599,7 +2598,7 @@ class TestMasprRunner:
                 "BGC_003_scaffold_1": [core("HYB_GENE_1", "AS:NRPS", "AS:T1PKS")],
             },
         )
-        report = Step2StructurePredictor(maspr=runner).process_sample(
+        report = ChemicalStructurePredictor(maspr=runner).process_sample(
             input_path=self._maspr_sample(tmp_path, [mock_nrps_bgc, mock_hybrid_bgc]),
             output_path=tmp_path / "structures" / "step2_predictions.json",
             engine="maspr", skip_raichu=True, skip_bgc_map=True,
@@ -2623,7 +2622,7 @@ class TestMasprRunner:
         gene2 = mock_nrps_bgc.genes[1].annotations["translation"]
         runner, client = _maspr_runner({gene1: [["Val", "Leu"]], gene2: [["Phe", "Leu"]]}, tmp_path)
         with_evidence(monkeypatch, [nrps_like("NRPS_GENE_1")])
-        report = Step2StructurePredictor(maspr=runner).process_sample(
+        report = ChemicalStructurePredictor(maspr=runner).process_sample(
             input_path=self._maspr_sample(tmp_path, [mock_nrps_bgc]),
             output_path=tmp_path / "structures" / "step2_predictions.json",
             engine="maspr", skip_raichu=True, skip_bgc_map=True,
@@ -2649,7 +2648,7 @@ class TestMasprRunner:
         assert [r["domain_id"] for r in standalone["predictions"]] == ["NRPS_GENE_1_A1", "NRPS_GENE_2_A1"]
         runner2, client2 = _maspr_runner({gene1: [["Val", "Leu"]], gene2: [["Phe", "Leu"]]}, tmp_path / "structure")
         with_evidence(monkeypatch, nrps_line("NRPS_GENE_1", "NRPS_GENE_2"))
-        Step2StructurePredictor(maspr=runner2).process_sample(
+        ChemicalStructurePredictor(maspr=runner2).process_sample(
             input_path=in_file, output_path=tmp_path / "s" / "step2_predictions.json", engine="maspr", skip_raichu=True, skip_bgc_map=True
         )
         assert [c[0] for c in client.calls] == [c[0] for c in client2.calls]
@@ -2658,7 +2657,7 @@ class TestMasprRunner:
         report_in = ConsolidatedSampleReport(sample_id="S", created_at="2026-09-23T00:00:00Z", bgcs=[mock_nrps_bgc])
         in_file = tmp_path / "fungi_bgc_consolidated.json"
         in_file.write_text(report_in.model_dump_json(), encoding="utf-8")
-        predictor = Step2StructurePredictor()
+        predictor = ChemicalStructurePredictor()
         with patch.object(MasprRunner, "driver", side_effect=AssertionError("MASPR must not run")):
             report = predictor.process_sample(
                 input_path=in_file, output_path=tmp_path / "out.json", engine="ensemble",
@@ -2704,7 +2703,7 @@ class TestMasprRunner:
 
         # ...and the JSON feeds an ensemble run through --maspr-output with its provenance intact
         # (including MASPR's own ranking and SMILES, which the round-trip must not drop)
-        pred = Step2StructurePredictor().predict_bgc(
+        pred = ChemicalStructurePredictor().predict_bgc(
             mock_nrps_bgc, maspr_file=out_json, engine="ensemble", skip_raichu=True, skip_bgc_map=True
         )
         assert [(d.predicted_substrate, d.tool, d.method) for d in pred.a_domains] == [
@@ -2713,7 +2712,7 @@ class TestMasprRunner:
         assert pred.a_domains[0].metadata["maspr_ranking"] == ["Val", "Leu"]
         assert pred.a_domains[0].metadata["smiles"] == MASPR_SMILES["Val"]  # the file's column name
         assert pred.a_domains[0].metadata["maspr_query"] == "gene"
-        hyb = Step2StructurePredictor().predict_bgc(
+        hyb = ChemicalStructurePredictor().predict_bgc(
             untranslated, maspr_file=out_json, engine="ensemble", skip_raichu=True, skip_bgc_map=True
         )
         a_dom = next(d for d in hyb.a_domains if d.domain_type == "A")
@@ -2723,7 +2722,7 @@ class TestMasprRunner:
     def test_standalone_driver_asks_only_the_proteins_the_route_allows(
         self, tmp_path: Path, monkeypatch, real_routing, mock_nrps_bgc, mock_terpene_bgc
     ):
-        """T233 (T204's rule retired): `funsuite maspr` asks the router `funsuite structure` asks. A cluster whose evidence is an
+        """T233 (T204's rule retired): `funsuite maspr` asks the router `funsuite chemical-structure` asks. A cluster whose evidence is an
         iterative PKS routes B_HOMOLOGY and has no A domain to ask; a fused PKS-NRPS routes B_HOMOLOGY too, but the NRPS module
         of its protein is an A_PARTIAL contribution, so its A domain is asked (T237), unless the locus is class-only (B_CLASS)."""
         from routing_testkit import with_harvest
@@ -2763,11 +2762,11 @@ class TestMasprRunner:
 class TestMasprCli:
     def test_structure_flags_and_maspr_commands_parse(self):
         parser = build_parser()
-        args = parser.parse_args(["structure", "results/s", "--engine", "maspr", "--maspr-env", "/envs/m", "--maspr-k", "7", "--maspr-flank", "300"])
+        args = parser.parse_args(["chemical-structure", "results/s", "--engine", "maspr", "--maspr-env", "/envs/m", "--maspr-k", "7", "--maspr-flank", "300"])
         assert (args.engine, args.maspr_env, args.maspr_k, args.maspr_flank) == ("maspr", "/envs/m", 7, 300)
         assert args.maspr_startup_timeout_removed is None  # hidden: only here to refuse an old command line
         assert args.timeout_min == 1440 and parser.parse_args(["maspr", "results/s"]).timeout_min == 1440
-        assert parser.parse_args(["structure", "results/s"]).maspr_flank == 250
+        assert parser.parse_args(["chemical-structure", "results/s"]).maspr_flank == 250
         args = parser.parse_args(["maspr", "results/s", "-o", "out.json", "--k", "4", "--maspr-env", "/envs/m"])
         assert (args.command, args.output_path, args.k, args.maspr_env) == ("maspr", "out.json", 4, "/envs/m")
         assert parser.parse_args(["bootstrap-maspr"]).command == "bootstrap-maspr"
@@ -2841,10 +2840,10 @@ class TestMasprCli:
             patch("funsuite_bgc_np.cli.ensure_tool_ready", side_effect=RuntimeError("Tool 'maspr' failed pre-flight")) as gate,
             pytest.raises(RuntimeError, match="maspr"),
         ):
-            main(["structure", str(tmp_path / "s"), "--engine", "maspr", "--log-dir", str(tmp_path / "logs")])
+            main(["chemical-structure", str(tmp_path / "s"), "--engine", "maspr", "--log-dir", str(tmp_path / "logs")])
         assert [c.args[0] for c in gate.call_args_list] == ["maspr"]
 
-    @pytest.mark.parametrize("command", [["maspr"], ["structure", "--engine", "maspr"]])
+    @pytest.mark.parametrize("command", [["maspr"], ["chemical-structure", "--engine", "maspr"]])
     def test_the_retired_startup_timeout_is_refused_naming_what_replaced_it(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str], command: list[str]
     ):
@@ -2874,14 +2873,14 @@ class TestMasprCli:
         monkeypatch.setattr("funsuite_bgc_np.cli.ensure_tool_ready", lambda *a, **k: None)
         monkeypatch.setattr("funsuite_bgc_np.cli.MasprRunner", RecordingRunner)
         monkeypatch.setattr(
-            "funsuite_bgc_np.cli.Step2StructurePredictor",
+            "funsuite_bgc_np.cli.ChemicalStructurePredictor",
             lambda **kw: SimpleNamespace(
                 process_sample=lambda **k: SimpleNamespace(
                     total_bgcs=0, tier_a_eligible_count=0, tier_a_bypassed_count=0, predictions=[], route_counts=None, metadata={}
                 )
             ),
         )
-        main(["structure", str(tmp_path / "s"), "--engine", "maspr", "--maspr-k", "4", "--timeout-min", "30",
+        main(["chemical-structure", str(tmp_path / "s"), "--engine", "maspr", "--maspr-k", "4", "--timeout-min", "30",
               "--log-dir", str(tmp_path / "logs")])
         assert set(made) == {"k", "flank", "env", "threads", "on_line"}  # no startup_timeout, no server_log
         assert made["k"] == 4
@@ -2918,7 +2917,7 @@ class TestPartialStructures:
         smiles: dict[str, str],
         *,
         skip_bgc_map: bool = False,
-    ) -> tuple[Step2StructureReport, list[dict[str, Any]]]:
+    ) -> tuple[ChemicalStructureReport, list[dict[str, Any]]]:
         in_file, region = self._sample(tmp_path, bgcs)
         driver_jobs: list[dict[str, Any]] = []
 
@@ -2940,11 +2939,11 @@ class TestPartialStructures:
         with (
             patch.object(StachelhausNnRunner, "predict", lambda self, bgc, domains, **kw: domains),
             patch.object(RaichuRunner, "predict_structure", fake_structure),
-            patch.object(Step2StructurePredictor, "_find_bgc_genbank", staticmethod(lambda bgc, **kw: region)),
+            patch.object(ChemicalStructurePredictor, "_find_bgc_genbank", staticmethod(lambda bgc, **kw: region)),
             patch("funsuite_bgc_np.bgc_mac_map.check_bgc_mac_map_assets", return_value=ready),
             patch("funsuite_bgc_np.bgc_mac_map.run_bgc_mac_map_batch", side_effect=fake_batch),
         ):
-            report = Step2StructurePredictor().process_sample(
+            report = ChemicalStructurePredictor().process_sample(
                 input_path=in_file, output_path=tmp_path / "structures" / "step2_predictions.json", skip_bgc_map=skip_bgc_map
             )
         return report, driver_jobs
@@ -3007,8 +3006,8 @@ class TestPartialStructures:
 
     def test_the_flag_reaches_the_written_reports(self, tmp_path: Path, mock_nrps_bgc: ConsolidatedBGC) -> None:
         self._run(tmp_path, [mock_nrps_bgc], {"BGC_001_scaffold_1": WILDCARD_SMILES})
-        step2 = json.loads((tmp_path / "structures" / "step2_predictions.json").read_text(encoding="utf-8"))
-        written = step2["predictions"][0]
+        chemical_structure = json.loads((tmp_path / "structures" / "step2_predictions.json").read_text(encoding="utf-8"))
+        written = chemical_structure["predictions"][0]
         assert written["predicted_structure_smiles"] == WILDCARD_SMILES
         assert written["structure_completeness"]["status"] == "partial"
         assert written["structure_completeness"]["method"] == "funsuite-heuristic:wildcard-atom"
@@ -3019,13 +3018,13 @@ class TestPartialStructures:
         assert augmented["bgcs"][0]["structure_prediction"]["structure_completeness"] == written["structure_completeness"]
 
     def test_assessment_names_the_unassigned_modules_and_ignores_a_whole_smiles(self) -> None:
-        flag = Step2StructurePredictor.assess_structure_completeness(WILDCARD_SMILES, {"modules": WILDCARD_MODULES})
+        flag = ChemicalStructurePredictor.assess_structure_completeness(WILDCARD_SMILES, {"modules": WILDCARD_MODULES})
         assert flag is not None and flag.unassigned_modules == [1]
-        assert Step2StructurePredictor.assess_structure_completeness(WILDCARD_SMILES, None).unassigned_modules == []  # type: ignore[union-attr]
-        whole = Step2StructurePredictor.assess_structure_completeness(WHOLE_SMILES, {"modules": WILDCARD_MODULES})
+        assert ChemicalStructurePredictor.assess_structure_completeness(WILDCARD_SMILES, None).unassigned_modules == []  # type: ignore[union-attr]
+        whole = ChemicalStructurePredictor.assess_structure_completeness(WHOLE_SMILES, {"modules": WILDCARD_MODULES})
         assert whole is not None and whole.status == "complete" and whole.unassigned_modules == []
-        assert Step2StructurePredictor.assess_structure_completeness(None, {}) is None
-        assert Step2StructurePredictor.assess_structure_completeness("not-a-smiles", {}) is None
+        assert ChemicalStructurePredictor.assess_structure_completeness(None, {}) is None
+        assert ChemicalStructurePredictor.assess_structure_completeness("not-a-smiles", {}) is None
 
     def test_a_driver_answer_that_withholds_a_fragment_is_not_a_bgc_map_failure(
         self, tmp_path: Path, mock_nrps_bgc: ConsolidatedBGC
@@ -3038,7 +3037,7 @@ class TestPartialStructures:
         )
         region = tmp_path / "region001.gbk"
         region.write_text("LOCUS x\n", encoding="utf-8")
-        predictor = Step2StructurePredictor()
+        predictor = ChemicalStructurePredictor()
         predictor._pending_map = [(prediction, "BGC_001_scaffold_1", "[*]C(=O)O", region)]
         answer = {"map": {"0": {"result": [{"match_score": None, "withheld": "incomplete structure: r", "warnings": ["w"]}]}}}
         ready = {"ready": True, "errors": [], "packages": {}, "assets": {}}
@@ -3053,7 +3052,7 @@ class TestPartialStructures:
 
     @pytest.mark.integration
     @needs_raichu
-    def test_real_raichu_draws_the_wildcard_and_step2_flags_it(self, mock_nrps_bgc: ConsolidatedBGC) -> None:
+    def test_real_raichu_draws_the_wildcard_and_chemical_structure_flags_it(self, mock_nrps_bgc: ConsolidatedBGC) -> None:
         """RAIChU's own output for an uncalled PKS module holds `[*]`; nothing in it is changed."""
         runner = RaichuRunner()
         domains = [
@@ -3069,7 +3068,7 @@ class TestPartialStructures:
         assert result["smiles"] and "[*]" in result["smiles"]
         unassigned = [m["module_index"] for m in result["details"]["modules"] if m["raichu_substrate"] in (RAICHU_PKS_WILDCARD, RAICHU_NRPS_UNKNOWN)]
         assert unassigned
-        flag = Step2StructurePredictor.assess_structure_completeness(result["smiles"], result["details"])
+        flag = ChemicalStructurePredictor.assess_structure_completeness(result["smiles"], result["details"])
         assert flag is not None and flag.status == "partial" and flag.unassigned_modules == unassigned
 
 
@@ -3200,7 +3199,7 @@ class TestRecordedFailures:
         out = tmp_path / "sample" / "structures" / "step2_predictions.json"
 
         with patch.object(StachelhausNnRunner, "predict", lambda self, bgc, domains, **kw: domains):
-            report = Step2StructurePredictor().process_sample(
+            report = ChemicalStructurePredictor().process_sample(
                 in_file, output_path=out, antismash_dir=as_dir, skip_raichu=True, skip_bgc_map=True
             )
 
@@ -3227,7 +3226,7 @@ class TestRecordedFailures:
             encoding="utf-8",
         )
         with patch.object(StachelhausNnRunner, "predict", lambda self, bgc, domains, **kw: domains):
-            report = Step2StructurePredictor().process_sample(in_file, skip_raichu=True, skip_bgc_map=True)
+            report = ChemicalStructurePredictor().process_sample(in_file, skip_raichu=True, skip_bgc_map=True)
         assert report.metadata["step2_warnings"] == [] and report.metadata["step2_warnings_by_stage"] == {}
         assert report.metadata["raichu_structures_failed"] == 0
         assert "step2_warnings" not in report.predictions[0].metadata
@@ -3282,7 +3281,7 @@ class TestRecordedFailures:
                 Path(out_file).write_text("<svg/>", encoding="utf-8")
 
     def _fake_raichu(self, monkeypatch: pytest.MonkeyPatch, cluster: Any = None, *, load_region: Any = None, to_smiles: Any = None) -> None:
-        import funsuite_bgc_np.step2_structure_predictor as step2
+        from funsuite_bgc_np import chemical_structure
         from types import SimpleNamespace
 
         def no_region(path: str) -> Any:
@@ -3297,7 +3296,7 @@ class TestRecordedFailures:
             ModuleRepresentation=self._Module,
             KRDomainSubtype=None,
         )
-        monkeypatch.setattr(step2, "_require_raichu", lambda: api)
+        monkeypatch.setattr(chemical_structure, "_require_raichu", lambda: api)
 
     @staticmethod
     def _domains() -> list[ADomainFeature]:
@@ -3353,7 +3352,7 @@ class TestRecordedFailures:
         )
         out = tmp_path / "sample" / "structures" / "step2_predictions.json"
         with patch.object(StachelhausNnRunner, "predict", lambda self, bgc, domains, **kw: domains):
-            report = Step2StructurePredictor().process_sample(in_file, output_path=out, skip_bgc_map=True)
+            report = ChemicalStructurePredictor().process_sample(in_file, output_path=out, skip_bgc_map=True)
         (prediction,) = report.predictions
         assert prediction.predicted_structure_smiles is None and prediction.method is None
         assert prediction.raichu_details["error"] == "RuntimeError: Could not release chain through reduction."
@@ -3470,10 +3469,10 @@ class TestRecordedFailures:
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, mock_nrps_bgc: ConsolidatedBGC
     ) -> None:
         """Real RAIChU builds and serialises the structure; its product drawer is made to fail."""
-        import funsuite_bgc_np.step2_structure_predictor as step2
+        from funsuite_bgc_np import chemical_structure
         from types import SimpleNamespace
 
-        real = step2._require_raichu()
+        real = chemical_structure._require_raichu()
 
         def build(representation: Any, strict: bool = False) -> Any:
             cluster = real.build_cluster(representation, strict=strict)
@@ -3484,7 +3483,7 @@ class TestRecordedFailures:
             cluster.draw_product = broken
             return cluster
 
-        monkeypatch.setattr(step2, "_require_raichu", lambda: SimpleNamespace(**{**vars(real), "build_cluster": build}))
+        monkeypatch.setattr(chemical_structure, "_require_raichu", lambda: SimpleNamespace(**{**vars(real), "build_cluster": build}))
         res = RaichuRunner().predict_structure(mock_nrps_bgc, self._domains(), output_svg_dir=tmp_path / "svg")
         assert res["smiles"] and Path(res["pathway_svg"]).is_file() and res["product_svg"] is None
         assert res["details"]["svg_error"] == "product SVG: ValueError: drawer failed"
@@ -3513,15 +3512,15 @@ class TestRecordedFailures:
     def test_a_missing_raichu_still_stops_the_run_instead_of_being_recorded(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, mock_nrps_bgc: ConsolidatedBGC
     ) -> None:
-        import funsuite_bgc_np.step2_structure_predictor as step2
+        from funsuite_bgc_np import chemical_structure
         from funsuite_bgc_np.ripp import RaichuUnavailableError
 
         def gone() -> Any:
             raise RaichuUnavailableError("RAIChU/PIKAChU are not importable (funsuite setup)")
 
-        monkeypatch.setattr(step2, "_require_raichu", gone)
+        monkeypatch.setattr(chemical_structure, "_require_raichu", gone)
         with pytest.raises(RaichuUnavailableError):
-            Step2StructurePredictor().predict_bgc(mock_nrps_bgc, skip_bgc_map=True)
+            ChemicalStructurePredictor().predict_bgc(mock_nrps_bgc, skip_bgc_map=True)
 
     def test_raichu_vanishing_while_a_region_is_parsed_is_not_a_region_parse_error(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, mock_nrps_bgc: ConsolidatedBGC
@@ -3541,16 +3540,16 @@ class TestRecordedFailures:
             RaichuRunner().predict_structure(mock_nrps_bgc, self._domains(), antismash_dir=as_dir)
 
 
-class TestStep2LogsEachLineOnce:
-    """T119 (35): `funsuite structure` printed every INFO line twice from its first RAIChU
+class TestChemicalStructureLogsEachLineOnce:
+    """T119 (35): `funsuite chemical-structure` printed every INFO line twice from its first RAIChU
     structure on. PIKAChU, which RAIChU uses, calls the module-level `logging.info()`
     (`pikachu/chem/kekulisation.py`), which runs `logging.basicConfig()` the first time the root
-    logger has no handler; `funsuite.step2` propagated to that root handler and every later record
-    came out again as `INFO:funsuite.step2:...`."""
+    logger has no handler; `funsuite.chemical_structure` propagated to that root handler and every later record
+    came out again as `INFO:funsuite.chemical_structure:...`."""
 
     PROBE = """
 import logging
-from funsuite_bgc_np import step2_structure_predictor as step2
+from funsuite_bgc_np import chemical_structure as step2
 from pikachu.general import read_smiles
 
 structure = read_smiles("c1ccccc1")
@@ -3561,9 +3560,9 @@ step2.logger.info("probe record")
 """
 
     def test_the_logger_does_not_propagate(self) -> None:
-        from funsuite_bgc_np.step2_structure_predictor import logger
+        from funsuite_bgc_np.chemical_structure import logger
 
-        assert logger.name == "funsuite.step2" and logger.propagate is False
+        assert logger.name == "funsuite.chemical_structure" and logger.propagate is False
         # (pytest attaches handlers of its own to a logger that does not propagate)
         assert [type(h) for h in logger.handlers if type(h) in (logging.StreamHandler, logging.FileHandler)] == [
             logging.StreamHandler
@@ -3578,7 +3577,7 @@ step2.logger.info("probe record")
         assert done.returncode == 0, done.stderr
         lines = [line for line in done.stderr.splitlines() if "probe record" in line]
         assert len(lines) == 1, done.stderr
-        assert lines[0].endswith("[INFO] [Step 2] probe record")
+        assert lines[0].endswith("[INFO] [Chemical Structure] probe record")
 
 
 # ==============================================================================
@@ -3768,7 +3767,7 @@ class TestHarvestedDomainCoordinatesAreScaffoldCoordinates:
             bgc_id=bgc.consolidated_id, consensus_class="NRPS", tractability_tier="Tier A", status="eligible",
             a_domains=domains, predicted_monomer_sequence=[],
         )
-        tsv = Step2StructurePredictor.export_specificity_tsv([prediction], tmp_path / "out" / "specificity.tsv")
+        tsv = ChemicalStructurePredictor.export_specificity_tsv([prediction], tmp_path / "out" / "specificity.tsv")
         rows = [line.split("\t") for line in tsv.read_text(encoding="utf-8").splitlines()]
         header, body = rows[0], rows[1:]
         by_id = {row[header.index("domain_id")]: (int(row[header.index("start")]), int(row[header.index("end")])) for row in body}
@@ -3856,7 +3855,7 @@ class TestDomainSequenceIsItsOwnTranslation:
         assert dom.sequence is None
         assert "sequence_note" in dom.metadata
 
-    def test_a_step1_domain_without_a_sequence_gets_none_on_either_strand_and_names_its_producer(self) -> None:
+    def test_a_bgc_mining_domain_without_a_sequence_gets_none_on_either_strand_and_names_its_producer(self) -> None:
         """The Step 1 domain entries of antiSMASH, FunBGCeX and f-BGM carry no start, end or sequence, so
         the domain spans the gene; the removed code then returned (almost) the whole protein as the
         domain's sequence."""
@@ -3869,7 +3868,7 @@ class TestDomainSequenceIsItsOwnTranslation:
                 assert dom.metadata["source"] == source
                 assert (dom.start, dom.end, dom.strand) == (gene.start, gene.end, gene.strand)
 
-    def test_a_step1_domain_with_coordinates_but_no_sequence_is_not_sliced(self) -> None:
+    def test_a_bgc_mining_domain_with_coordinates_but_no_sequence_is_not_sliced(self) -> None:
         for gene, (start, end) in ((self._minus_strand_gene(), (10300, 10900)), (self._intron_gene(), (2200, 2500))):
             gene.domains = [{"domain": "AMP-binding", "start": start, "end": end, "source": "Step1"}]
             (dom,) = StachelhausNnRunner().extract_features(self._bgc(gene))
@@ -3895,8 +3894,8 @@ class TestDomainSequenceIsItsOwnTranslation:
         assert harvested.sequence == own
         assert "sequence_note" not in harvested.metadata
         gene.domains = [{"domain": "AMP-binding", "start": 10300, "end": 10900, "sequence": own, "source": "Step1"}]
-        (step1,) = StachelhausNnRunner().extract_features(self._bgc(gene))
-        assert step1.sequence == own and "sequence_note" not in step1.metadata
+        (bgc_mining,) = StachelhausNnRunner().extract_features(self._bgc(gene))
+        assert bgc_mining.sequence == own and "sequence_note" not in bgc_mining.metadata
 
     def test_an_empty_translation_is_no_translation(self) -> None:
         for empty in ("", "   ", None):
@@ -4067,7 +4066,7 @@ class TestUnknownStrandIsNeverForward:
             bgc_id="BGC_001", consensus_class="NRPS", tractability_tier="Tier A", status="eligible",
             a_domains=domains, predicted_monomer_sequence=[],
         )
-        tsv = Step2StructurePredictor.export_specificity_tsv([prediction], tmp_path / "specificity.tsv")
+        tsv = ChemicalStructurePredictor.export_specificity_tsv([prediction], tmp_path / "specificity.tsv")
         rows = [line.split("\t") for line in tsv.read_text(encoding="utf-8").splitlines()]
         header, body = rows[0], rows[1:]
         assert {row[header.index("locus_tag")]: row[header.index("strand")] for row in body} == {

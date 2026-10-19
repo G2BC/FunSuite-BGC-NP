@@ -1129,7 +1129,7 @@ class TestConsolidationKeepsOutOfTheMibigBlastOutput:
         monkeypatch.setattr(cli, "discover_bgcs", lambda *a, **k: captured.update(k))
         genome = tmp_path / "genome"
         genome.mkdir()
-        argv = ["mine", str(genome), "--tools", "antismash"]
+        argv = ["bgc-mining", str(genome), "--tools", "antismash"]
         assert cli.main([*argv, "--log-dir", str(tmp_path / "logs1"), "--mibig-dir", str(db)]) == 0
         assert captured["mibig_db_dir"] == db.resolve()
         assert cli.main([*argv, "--log-dir", str(tmp_path / "logs2")]) == 0

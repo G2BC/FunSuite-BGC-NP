@@ -5,8 +5,8 @@
 ``combinatorial_cap_exceeded``". This module decides **which combinations** to assemble. It is pure: it reads the records
 (:class:`~funsuite_bgc_np.consolidation.models.ADomainFeature` with its ``predictor_calls`` and ``alternative_substrates``),
 opens no file, runs no tool and imports no RAIChU. The orchestrator
-(:meth:`~funsuite_bgc_np.step2_structure_predictor.Step2StructurePredictor._alternative_assemblies`) runs the existing
-:class:`~funsuite_bgc_np.step2_structure_predictor.RaichuRunner` once per combination; nothing of RAIChU is reimplemented.
+(:meth:`~funsuite_bgc_np.chemical_structure.ChemicalStructurePredictor._alternative_assemblies`) runs the existing
+:class:`~funsuite_bgc_np.chemical_structure.RaichuRunner` once per combination; nothing of RAIChU is reimplemented.
 
 The rules, in order:
 

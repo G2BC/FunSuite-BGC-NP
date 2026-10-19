@@ -11,7 +11,7 @@ The package, TensorFlow, DIAMOND and HMMER live only in ``workflow/envs/funbgcex
 env ``funsuite-funbgcex``). ``funsuite setup`` stores its prefix as ``FUNSUITE_FUNBGCEX_ENV``
 (T86): when it is set, the launcher runs with that environment's interpreter, its ``bin/``
 leads ``PATH`` (upstream calls ``diamond`` / ``hmmscan`` by name) and every check probes that
-environment, so the root environment (``funsuite mine``, the web runner, the Snakemake
+environment, so the root environment (``funsuite bgc-mining``, the web runner, the Snakemake
 ``onstart`` gate) runs FunBGCeX. Unset, the running environment must carry it, as inside
 ``funsuite-funbgcex`` or the ``funbgcex_mining`` rule environment.
 """
@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Any
 
 from .base import BaseTool, keyword_options, own_options, registry, resolve_tool_output_dir
+from .pipeline_steps import BGC_MINING
 from .consolidation.parsers.funbgcex import FUNBGCEX_MANIFEST_NAME, FUNBGCEX_TOOL
 from .defaults import TOOL_DEFAULTS
 from .mining import GENBANK_EXTENSIONS, resolve_genome_inputs
@@ -488,7 +489,7 @@ def run_funbgcex(
 
     own_tool_lifecycle = False
     if log_file is None and reporter is not None:
-        log_file = reporter.start_tool(1, tool_idx, total_tools, display_name)
+        log_file = reporter.start_tool(BGC_MINING, tool_idx, total_tools, display_name)
         own_tool_lifecycle = True
 
     # Pre-flight check first, so a reused output never skips it (verification only)
@@ -504,7 +505,7 @@ def run_funbgcex(
             )
             if own_tool_lifecycle:
                 reporter.complete_tool(
-                    1,
+                    BGC_MINING,
                     tool_idx,
                     total_tools,
                     display_name,
@@ -603,7 +604,7 @@ def run_funbgcex(
         )
         if own_tool_lifecycle:
             reporter.complete_tool(
-                1,
+                BGC_MINING,
                 tool_idx,
                 total_tools,
                 display_name,
@@ -617,7 +618,7 @@ class FunBGCeXTool(BaseTool):
     """Step 1 tool wrapper for FunBGCeX."""
 
     name = "funbgcex"
-    step = 1
+    step = BGC_MINING
     step_name = "BGC Identification"
     description = (
         "Fungal BGC identification using profile HMMs and the curated FunBGCs database"

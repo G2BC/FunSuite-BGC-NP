@@ -63,9 +63,9 @@ from .pipeline_runner import (
 logger = logging.getLogger(__name__)
 
 #: The extensions of a Step 1 upload, by kind. The allow-list below and the text a refused upload is
-#: answered with (``step1_rejection_message``) both come from this table, so they cannot disagree
+#: answered with (``bgc_mining_rejection_message``) both come from this table, so they cannot disagree
 #: (T123); ``web/src/pages/HomePage.tsx`` keeps the same table, which a frontend test compares.
-STEP1_EXTENSION_GROUPS = (
+BGC_MINING_EXTENSION_GROUPS = (
     ("GenBank", (".gbk", ".gbff", ".gb", ".genbank")),
     ("FASTA", (".fasta", ".fna", ".fa")),
     ("GFF", (".gff", ".gff3")),
@@ -73,12 +73,12 @@ STEP1_EXTENSION_GROUPS = (
 )
 
 # Valid extensions strictly required to start Step 1
-STEP1_ALLOWED_EXTENSIONS = frozenset(ext for _, extensions in STEP1_EXTENSION_GROUPS for ext in extensions)
+BGC_MINING_ALLOWED_EXTENSIONS = frozenset(ext for _, extensions in BGC_MINING_EXTENSION_GROUPS for ext in extensions)
 
 
-def step1_rejection_message(filename: str) -> str:
-    """The answer to an upload whose extension is not in ``STEP1_ALLOWED_EXTENSIONS``."""
-    kinds = {kind: ", ".join(extensions) for kind, extensions in STEP1_EXTENSION_GROUPS}
+def bgc_mining_rejection_message(filename: str) -> str:
+    """The answer to an upload whose extension is not in ``BGC_MINING_ALLOWED_EXTENSIONS``."""
+    kinds = {kind: ", ".join(extensions) for kind, extensions in BGC_MINING_EXTENSION_GROUPS}
     return (
         f"Invalid file format '{filename}'. Step 1 requires genome sequences in GenBank ({kinds['GenBank']}), "
         f"FASTA ({kinds['FASTA']}) with optional GFF ({kinds['GFF']}), or a compressed archive ({kinds['archive']}). "
@@ -86,12 +86,12 @@ def step1_rejection_message(filename: str) -> str:
     )
 
 
-def is_allowed_step1_file(filename: str) -> bool:
+def is_allowed_bgc_mining_file(filename: str) -> bool:
     fn_lower = filename.lower()
     if fn_lower.endswith(".tar.gz") or fn_lower.endswith(".tgz"):
         return True
     _, ext = os.path.splitext(fn_lower)
-    return ext in STEP1_ALLOWED_EXTENSIONS
+    return ext in BGC_MINING_ALLOWED_EXTENSIONS
 
 
 #: Request and archive bounds (T61). A request body larger than ``MAX_UPLOAD_BYTES`` is refused with
@@ -139,14 +139,14 @@ def upload_file_name(filename: str) -> str | None:
     return name
 
 
-def _check_step1_upload(raw_name: str) -> None:
+def _check_bgc_mining_upload(raw_name: str) -> None:
     """Refuse (``UploadRefused``, a 400) an uploaded file that cannot be stored under a usable name
     or is not Step 1 input. It runs on the first byte of the file, before any of it is kept."""
     name = upload_file_name(raw_name)
     if name is None:
         raise UploadRefused(f"Invalid upload file name {raw_name!r}")
-    if not is_allowed_step1_file(name):
-        raise UploadRefused(step1_rejection_message(name))
+    if not is_allowed_bgc_mining_file(name):
+        raise UploadRefused(bgc_mining_rejection_message(name))
 
 
 def _check_archive_bounds(members: int, uncompressed: int) -> None:
@@ -863,7 +863,7 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
         try:
             body = self._open_multipart_body()
             with self._incoming_files() as incoming:
-                received = self._receive_multipart_files(body, incoming, _check_step1_upload)
+                received = self._receive_multipart_files(body, incoming, _check_bgc_mining_upload)
                 result = self._stage_upload(received)
         except UploadRefused as err:  # sent once the request's files are gone, never before
             self.send_error_json(err.message, status=err.status)
@@ -1024,7 +1024,7 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             )
             return
 
-        # SMIPS and CASSIS run only with their inputs (T70), as `funsuite mine` requires them.
+        # SMIPS and CASSIS run only with their inputs (T70), as `funsuite bgc-mining` requires them.
         smips_tsv: Path | None = None
         if "smips" in mining_tools_list:
             smips_input = data.get("smips_input", "interproscan")

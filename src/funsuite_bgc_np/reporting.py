@@ -32,19 +32,23 @@ from pathlib import Path
 from typing import IO, Any
 
 from .defaults import INSTALL_TIMEOUT_S, PROBE_TIMEOUT_S, TOOL_TIMEOUTS_MIN
-
-STEPS = (
-    "BGC Mining (Identification and Annotation)",
-    "Chemical Structure Prediction",
-    "Chemical Classification",
-    "Bioactivity and Properties",
+from .pipeline_steps import (
+    BGC_MINING,
+    BIOACTIVITY_PROPERTIES,
+    CHEMICAL_CLASSIFICATION,
+    CHEMICAL_STRUCTURE,
+    step_heading,
+    step_position,
+    step_title,
 )
 
+#: The run-log directory of each step's tool logs (``run-*/<directory>/tool_NN_<tool>.log``), keyed by
+#: the step id. A step with no entry logs in a directory named after its id.
 STEP_DIR_NAMES = {
-    1: "step_01_bgc_mining",
-    2: "step_02_structure_prediction",
-    3: "step_03_chemical_classification",
-    4: "step_04_bioactivity_and_properties",
+    BGC_MINING: "step_01_bgc_mining",
+    CHEMICAL_STRUCTURE: "step_02_structure_prediction",
+    CHEMICAL_CLASSIFICATION: "step_03_chemical_classification",
+    BIOACTIVITY_PROPERTIES: "step_04_bioactivity_and_properties",
 }
 
 # Seconds a terminated process group gets to exit before it is killed.
@@ -271,13 +275,13 @@ def run_installation(command: Sequence[str], *, what: str, **kwargs: Any) -> sub
 
 
 def configure_step_logger(name: str, label: str, log_file: str | Path | None = None) -> logging.Logger:
-    """The logger of a pipeline step (``funsuite.step2`` to ``funsuite.step4``): stderr and ``log_file``, each record once (T119).
+    """The logger of a pipeline step (``funsuite.chemical_structure`` ...): stderr and ``log_file``, each record once (T119).
 
     The handlers of this logger write a record and nothing else does: ``propagate`` is off. PIKAChU
     calls the module-level ``logging.info()`` / ``logging.error()`` (``pikachu/chem/kekulisation.py``),
     which run ``logging.basicConfig()`` the first time the root logger has no handler; a propagating
     step logger would then print every later record a second time, in the root handler's own format
-    (``INFO:funsuite.step2:...``), which is what ``funsuite structure`` used to do from its first
+    (``INFO:funsuite.chemical_structure:...``), which is what ``funsuite chemical-structure`` used to do from its first
     RAIChU structure on.
 
     The logger keeps one handler on stderr and at most one on a file: the one of ``log_file``. A
@@ -370,7 +374,7 @@ class PipelineReporter:
                 f"directory you can write with --log-dir or {LOG_DIR_VARIABLE}.",
             ) from exc
         self.initialization_log = self.run_dir / "initialization.log"
-        self.current_step: int | None = None
+        self.current_step: str | None = None
         self._write(
             self.initialization_log,
             f"FunSuite run started: {datetime.now(UTC).isoformat()}\n",
@@ -420,10 +424,14 @@ class PipelineReporter:
         output = (result.stdout or result.stderr).strip().replace("\n", " | ")
         self.initialization(f"{label} version: {output or 'unavailable'}")
 
-    def start_tool(self, step: int, tool: int, tool_count: int, name: str) -> Path:
-        step_name = STEPS[step - 1]
-        if self.current_step != step:
-            print(f"\nStep {step}/4 — {step_name}")
+    def start_tool(self, step: str | None, tool: int, tool_count: int, name: str) -> Path:
+        """Announce a tool of ``step`` (a step id of :mod:`~funsuite_bgc_np.pipeline_steps`) and return its log file.
+
+        ``step=None`` is a command that belongs to no pipeline step (a ``bootstrap-*`` command): it
+        prints no step heading and logs in the run directory itself.
+        """
+        if step is not None and self.current_step != step:
+            print(f"\n{step_heading(step)}")
             self.current_step = step
         print(f"  → Tool {tool}/{tool_count}: {name}")
 
@@ -434,17 +442,12 @@ class PipelineReporter:
             clean_name = clean_name.replace("__", "_")
         clean_name = clean_name.strip("_")
 
-        step_folder = STEP_DIR_NAMES.get(
-            step, f"step_{step:02d}_{step_name.lower().replace(' ', '_')}"
-        )
-        log_file = (
-            self.run_dir
-            / step_folder
-            / f"tool_{tool:02d}_{clean_name}.log"
-        )
+        step_folder = self.run_dir if step is None else self.run_dir / STEP_DIR_NAMES.get(step, step)
+        log_file = step_folder / f"tool_{tool:02d}_{clean_name}.log"
+        where = "" if step is None else f"{step_position(step)}, "
         self.record(
             log_file,
-            f"Started tool: {name} (Step {step}/4, Tool {tool}/{tool_count})",
+            f"Started tool: {name} ({where}Tool {tool}/{tool_count})",
         )
         return log_file
 
@@ -486,7 +489,7 @@ class PipelineReporter:
 
     def complete_tool(
         self,
-        step: int,
+        step: str | None,
         tool: int,
         tool_count: int,
         name: str,
@@ -495,8 +498,9 @@ class PipelineReporter:
         suffix = f" -> {details}" if details else ""
         print(f"  ✓ Tool {tool}/{tool_count}: {name}{suffix}")
 
-    def complete_step(self, step: int) -> None:
-        print(f"✓ Step {step}/4 complete — {STEPS[step - 1]}")
+    def complete_step(self, step: str) -> None:
+        """Close ``step`` (a step id): ``✓ Step 3/5 complete — Chemical Structure``."""
+        print(f"✓ {step_position(step)} complete — {step_title(step)}")
         self.current_step = None
 
     def record(self, log_file: Path, message: str) -> None:

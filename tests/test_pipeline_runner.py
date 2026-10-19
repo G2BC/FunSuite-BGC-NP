@@ -3,7 +3,7 @@
 The worker must fail the job when consolidation fails, and must only carry the
 consolidated JSON this job wrote into Steps 2-4: never an older run's dataset for
 the same sample, nor another sample's newer one. Its Step 2-4 files carry the names
-the CLI and the Snakemake rules write (T84). Step 2 runs as ``funsuite structure``
+the CLI and the Snakemake rules write (T84). Step 2 runs as ``funsuite chemical-structure``
 with the interpreter of ``FUNSUITE_RAICHU_ENV``, pre-flighted with that interpreter,
 and Steps 3 and 4 read the Step 2 and Step 3 reports, as the CLI and Snakemake do (T87).
 """
@@ -21,6 +21,7 @@ import pytest
 
 from funsuite_bgc_np.icsbgc import ICSBGC_RUN_MANIFEST, ICSBGCTool, icsbgc_run_options
 from funsuite_bgc_np.mining import AntiSMASHTool
+from funsuite_bgc_np.pipeline_steps import step_position
 from funsuite_bgc_np.server import JobManager, pipeline_runner
 
 SAMPLE = "NC_007194.1"
@@ -30,18 +31,18 @@ OLD_MTIME = 1_600_000_000  # an earlier run, well before any job starts
 REAL_PREFLIGHT = pipeline_runner._preflight
 REAL_STREAM_COMMAND = pipeline_runner.JobPipelineReporter.stream_command
 
-#: A Step 2 report as `funsuite structure` writes it: three BGCs, one Assembled (an NRPS whose
+#: A Step 2 report as `funsuite chemical-structure` writes it: three BGCs, one Assembled (an NRPS whose
 #: three A domains are two Stachelhaus-NN tries and one antiSMASH call), one Partial (a RiPP the
 #: hunter searched without a core peptide) and one Class only (a terpene); RAIChU drew one
 #: structure, BGC-MAP scored it.
-STEP2_ROUTE_COUNTS = {"A_ASSEMBLE": 1, "A_PARTIAL": 1, "B_HOMOLOGY": 0, "B_CLASS": 1, "REVIEW": 0, "SKIP": 0}
-STEP2_REPORT = {
+CHEMICAL_STRUCTURE_ROUTE_COUNTS = {"A_ASSEMBLE": 1, "A_PARTIAL": 1, "B_HOMOLOGY": 0, "B_CLASS": 1, "REVIEW": 0, "SKIP": 0}
+CHEMICAL_STRUCTURE_REPORT = {
     "sample_id": SAMPLE,
     "created_at": "2026-09-28T00:00:00+00:00",
     "total_bgcs": 3,
     "tier_a_eligible_count": 2,
     "tier_a_bypassed_count": 1,
-    "route_counts": STEP2_ROUTE_COUNTS,
+    "route_counts": CHEMICAL_STRUCTURE_ROUTE_COUNTS,
     "predictions": [
         {
             "bgc_id": "BGC_1",
@@ -78,24 +79,24 @@ STEP2_REPORT = {
 }
 
 
-class Step2Reached(Exception):
+class ChemicalStructureReached(Exception):
     """Raised by the Step 2 stub: the worker accepted a Step 1 dataset."""
 
 
-class Step3Reached(Exception):
+class ChemicalClassificationReached(Exception):
     """Raised by the Step 3 stub: Step 2 completed."""
 
 
-def _step2_preflight_only(jm, jid, rep, step, tools, python=None, hint=None):
+def _chemical_structure_preflight_only(jm, jid, rep, step, tools, python=None, hint=None):
     """The real pre-flight for Step 2 only (Step 1 would check this host's mining tools)."""
-    if step == 2:
+    if step == "chemical_structure":
         REAL_PREFLIGHT(jm, jid, rep, step, tools, python=python, hint=hint)
 
 
 def _fake_raichu_env(root: Path, *, exit_code: int = 0, hang_pid_file: Path | None = None) -> Path:
     """A stand-in for conda env funsuite-raichu: its ``bin/python`` answers the health probe
-    (every tool ready) and, run as ``-m funsuite_bgc_np.cli structure``, records its argv and
-    environment, prints two lines and writes :data:`STEP2_REPORT` to ``--output`` (or fails).
+    (every tool ready) and, run as ``-m funsuite_bgc_np.cli chemical-structure``, records its argv and
+    environment, prints two lines and writes :data:`CHEMICAL_STRUCTURE_REPORT` to ``--output`` (or fails).
     With ``hang_pid_file`` it starts a worker, writes the worker's pid there and never ends."""
     prefix = root / "funsuite-raichu"
     (prefix / "bin").mkdir(parents=True)
@@ -106,7 +107,7 @@ def _fake_raichu_env(root: Path, *, exit_code: int = 0, hang_pid_file: Path | No
     else:
         run = (
             'mkdir -p "$(dirname "$out")"\ncat > "$out" <<\'JSON\'\n'
-            + json.dumps(STEP2_REPORT)
+            + json.dumps(CHEMICAL_STRUCTURE_REPORT)
             + "\nJSON\n"
             + 'printf "bgc_id\\tscope\\n" > "$(dirname "$out")/structure_routes.tsv"'  # beside the report, as the CLI writes it
         )
@@ -142,11 +143,11 @@ def worker(tmp_path, monkeypatch):
         out.mkdir(parents=True, exist_ok=True)
         return out
 
-    def step2_stub(self, command, **kwargs):
-        raise Step2Reached("Step 2 started")
+    def chemical_structure_stub(self, command, **kwargs):
+        raise ChemicalStructureReached("Step 2 started")
 
     monkeypatch.setattr(AntiSMASHTool, "run", fake_antismash_run)
-    monkeypatch.setattr(pipeline_runner.JobPipelineReporter, "stream_command", step2_stub)
+    monkeypatch.setattr(pipeline_runner.JobPipelineReporter, "stream_command", chemical_structure_stub)
 
     upload = tmp_path / "uploads" / f"{SAMPLE}_sequence"
     upload.mkdir(parents=True)
@@ -182,14 +183,14 @@ def test_the_log_does_not_say_the_preflight_passed_before_it_ran(worker, monkeyp
     run, _results = worker
 
     def refuse(jm, jid, reporter, step, tools, **kwargs):
-        jm.append_log(jid, f"Pre-flight verification (Step {step}/4): {', '.join(tools)}")
+        jm.append_log(jid, f"Pre-flight verification ({step_position(step)}): {', '.join(tools)}")
         raise RuntimeError("Tool 'antismash' failed pre-flight verification: FUNSUITE_ANTISMASH_ENV is not set")
 
     monkeypatch.setattr(pipeline_runner, "_preflight", refuse)
     job = run()
     log = "\n".join(job.logs)
     assert job.status == "failed" and "failed pre-flight verification" in job.error_message
-    assert "Pre-flight verification (Step 1/4)" in log
+    assert "Pre-flight verification (Step 1/5)" in log
     assert "All pre-flight checks passed" not in log
 
 
@@ -212,14 +213,14 @@ def test_the_log_says_the_preflight_passed_after_it_ran_and_before_the_first_too
         ({"skip_corefinder": False}, ["mibig_blast", "bigscape", "corefinder"]),
     ],
 )
-def test_the_step1_preflight_verifies_the_searches_the_consolidation_makes(worker, monkeypatch, options, searches):
+def test_the_bgc_mining_preflight_verifies_the_searches_the_consolidation_makes(worker, monkeypatch, options, searches):
     """T118: the web runner lists the mining tools, `consolidate` and the searches from the shared
-    helper (the one `funsuite consolidate`, `funsuite mine` and the Snakemake gate read); a skipped
+    helper (the one `funsuite consolidate`, `funsuite bgc-mining` and the Snakemake gate read); a skipped
     search is not verified."""
     from funsuite_bgc_np.setup_tools import required_tools_for_consolidation
 
     run, _results = worker
-    asked: list[tuple[int, list[str]]] = []
+    asked: list[tuple[str, list[str]]] = []
     monkeypatch.setattr(pipeline_runner, "_preflight", lambda jm, jid, rep, step, tools, **kw: asked.append((step, list(tools))))
 
     def stop(sample_dir, **kwargs):
@@ -227,7 +228,7 @@ def test_the_step1_preflight_verifies_the_searches_the_consolidation_makes(worke
 
     monkeypatch.setattr("funsuite_bgc_np.consolidation.consolidate_sample", stop)
     run(**options)
-    assert asked[0] == (1, ["antismash", "consolidate", *searches])
+    assert asked[0] == ("bgc_mining", ["antismash", "consolidate", *searches])
     assert searches == required_tools_for_consolidation(
         skip_mibig_blast=options.get("skip_mibig_blast", False),
         skip_bigscape=options.get("skip_bigscape", False),
@@ -280,14 +281,14 @@ def test_dataset_written_by_this_job_is_accepted(worker, monkeypatch):
 
 
 def _run_steps_3_and_4(
-    worker, monkeypatch, step4_report, step3_report=None, *, step2_report=None, corrupt=None, **options
+    worker, monkeypatch, bioactivity_properties_report, chemical_classification_report=None, *, chemical_structure_report=None, corrupt=None, **options
 ):
     """Run a job through Steps 3 and 4 with stub classifier and predictor (Step 1-2 stubbed).
 
     Returns ``(job, sample_dir, written, constructed, called)``: what each step read and wrote,
     the keyword arguments it was constructed with and the ones ``process_sample`` got.
-    ``step3_report`` is what the stub classifier returns (default: a report of no BGC);
-    ``step2_report`` is what the Step 2 stub writes (default: :data:`STEP2_REPORT`); ``corrupt``
+    ``chemical_classification_report`` is what the stub classifier returns (default: a report of no BGC);
+    ``chemical_structure_report`` is what the Step 2 stub writes (default: :data:`CHEMICAL_STRUCTURE_REPORT`); ``corrupt``
     maps a step (3 or 4) to the text its stub writes to its output file in place of the records.
     """
     run, results = worker
@@ -298,13 +299,13 @@ def _run_steps_3_and_4(
             json.dumps({"sample_id": SAMPLE, "bgcs": [{"consolidated_id": "BGC_1"}], "metadata": {}})
         )
 
-    def step2(self, command, **kwargs):
+    def chemical_structure(self, command, **kwargs):
         out = Path(command[command.index("--output") + 1])
         out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(json.dumps(step2_report or STEP2_REPORT))
+        out.write_text(json.dumps(chemical_structure_report or CHEMICAL_STRUCTURE_REPORT))
 
     monkeypatch.setattr("funsuite_bgc_np.consolidation.consolidate_sample", consolidate)
-    monkeypatch.setattr(pipeline_runner.JobPipelineReporter, "stream_command", step2)
+    monkeypatch.setattr(pipeline_runner.JobPipelineReporter, "stream_command", chemical_structure)
     written: dict[int, tuple[Path, Path, Path]] = {}
     constructed: dict[int, dict] = {}
     called: dict[int, dict] = {}
@@ -325,18 +326,18 @@ def _run_steps_3_and_4(
 
         return Stub
 
-    monkeypatch.setattr(pipeline_runner, "Step3ChemicalClassifier", stub(
+    monkeypatch.setattr(pipeline_runner, "ChemicalClassifier", stub(
         3, "classifications", {"bgc_id": "BGC_1", "funsuite_rule_based_class": "NRP"},
-        step3_report or SimpleNamespace(classifications=[], metadata={}),
+        chemical_classification_report or SimpleNamespace(classifications=[], metadata={}),
     ))
-    monkeypatch.setattr(pipeline_runner, "Step4BioactivityPropertiesPredictor", stub(
-        4, "predictions", {"bgc_id": "BGC_1", "molecular_weight": 146.15}, step4_report,
+    monkeypatch.setattr(pipeline_runner, "BioactivityPropertiesPredictor", stub(
+        4, "predictions", {"bgc_id": "BGC_1", "molecular_weight": 146.15}, bioactivity_properties_report,
     ))
     return run(**options), sample_dir, written, constructed, called
 
 
 def test_steps_3_and_4_write_and_enrich_from_the_output_contract_names(worker, monkeypatch):
-    """The web runner writes `funsuite classify` / `funsuite bioactivity`'s file names and the
+    """The web runner writes `funsuite chemical-classification` / `funsuite bioactivity-properties`'s file names and the
     final enrichment reads them back into the consolidated JSON. Step 3 reads the Step 2 report
     and Step 4 the Step 3 report, as the CLI and Snakemake chain them: the consolidated JSON
     holds no Step 2 SMILES before that enrichment (T87)."""
@@ -345,11 +346,11 @@ def test_steps_3_and_4_write_and_enrich_from_the_output_contract_names(worker, m
     )
 
     assert job.status == "completed", job.error_message
-    step2_json = sample_dir / "structures" / "step2_predictions.json"
-    step3_json = sample_dir / "classification" / "step3_classification.json"
-    assert written[3] == (step2_json, step3_json, sample_dir / "classification" / "chemical_classification.tsv")
+    chemical_structure_json = sample_dir / "structures" / "step2_predictions.json"
+    chemical_classification_json = sample_dir / "classification" / "step3_classification.json"
+    assert written[3] == (chemical_structure_json, chemical_classification_json, sample_dir / "classification" / "chemical_classification.tsv")
     assert written[4] == (
-        step3_json,
+        chemical_classification_json,
         sample_dir / "bioactivity" / "step4_bioactivity.json",
         sample_dir / "bioactivity" / "bioactivity_predictions.tsv",
     )
@@ -366,7 +367,7 @@ def test_steps_3_and_4_write_and_enrich_from_the_output_contract_names(worker, m
     assert bgc["bioactivity_properties"]["molecular_weight"] == 146.15
 
 
-def test_a_job_writes_its_dataset_twice_the_thresholds_after_step_1_and_the_merged_one_at_the_end(worker, monkeypatch):
+def test_a_job_writes_its_dataset_twice_the_thresholds_after_bgc_mining_and_the_merged_one_at_the_end(worker, monkeypatch):
     """T151: opening a sample no longer writes the dataset (the server merges in memory), so the web
     job's two writes of it are the only ones: the thresholds record right after Step 1 (T126), before
     any Step 2-4 payload exists, and the one final write that embeds Steps 2-4 and keeps that record."""
@@ -382,39 +383,39 @@ def test_a_job_writes_its_dataset_twice_the_thresholds_after_step_1_and_the_merg
 
     assert job.status == "completed", job.error_message
     assert [path for path, _ in writes] == [sample_dir / CONSOLIDATED] * 2
-    after_step_1, final = (data for _, data in writes)
-    assert "parameters" in after_step_1["metadata"]
-    assert not {"structure_prediction", "chemical_classification", "bioactivity_properties"} & set(after_step_1["bgcs"][0])
+    after_bgc_mining, final = (data for _, data in writes)
+    assert "parameters" in after_bgc_mining["metadata"]
+    assert not {"structure_prediction", "chemical_classification", "bioactivity_properties"} & set(after_bgc_mining["bgcs"][0])
     assert {"structure_prediction", "chemical_classification", "bioactivity_properties"} <= set(final["bgcs"][0])
-    assert final["metadata"]["parameters"] == after_step_1["metadata"]["parameters"]
+    assert final["metadata"]["parameters"] == after_bgc_mining["metadata"]["parameters"]
 
 
 def test_a_genome_with_no_bgc_runs_the_real_steps_3_and_4_and_completes_the_job(worker, monkeypatch):
-    """T136: `funsuite classify` / `bioactivity` now refuse a sample with no report, and the runner
+    """T136: `funsuite chemical-classification` / `bioactivity-properties` now refuse a sample with no report, and the runner
     calls the same `process_sample` methods. A Step 1 report of no BGC gives a Step 2 report of no
     prediction: Steps 3 and 4 (the real classes, nothing stubbed but the host checks) read it and the
     Step 3 report, write their empty reports and the job still completes, as before."""
     run, results = worker
     sample_dir = results / SAMPLE
-    empty_step2 = {
-        **STEP2_REPORT,
+    empty_chemical_structure = {
+        **CHEMICAL_STRUCTURE_REPORT,
         "total_bgcs": 0,
         "tier_a_eligible_count": 0,
         "tier_a_bypassed_count": 0,
-        "route_counts": dict.fromkeys(STEP2_ROUTE_COUNTS, 0),
+        "route_counts": dict.fromkeys(CHEMICAL_STRUCTURE_ROUTE_COUNTS, 0),
         "predictions": [],
     }
 
     def consolidate(sample_dir, **kwargs):
         (Path(sample_dir) / CONSOLIDATED).write_text(json.dumps({"sample_id": SAMPLE, "bgcs": [], "metadata": {}}))
 
-    def step2(self, command, **kwargs):
+    def chemical_structure(self, command, **kwargs):
         out = Path(command[command.index("--output") + 1])
         out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(json.dumps(empty_step2))
+        out.write_text(json.dumps(empty_chemical_structure))
 
     monkeypatch.setattr("funsuite_bgc_np.consolidation.consolidate_sample", consolidate)
-    monkeypatch.setattr(pipeline_runner.JobPipelineReporter, "stream_command", step2)
+    monkeypatch.setattr(pipeline_runner.JobPipelineReporter, "stream_command", chemical_structure)
     # No BGC-MAC run exists to start with no region; the host's readiness is not the test's subject.
     monkeypatch.setattr(
         "funsuite_bgc_np.bgc_mac_map.check_bgc_mac_map_assets", lambda: {"ready": True, "errors": []}
@@ -423,10 +424,10 @@ def test_a_genome_with_no_bgc_runs_the_real_steps_3_and_4_and_completes_the_job(
     job = run()
 
     assert job.status == "completed", job.error_message
-    step3 = json.loads((sample_dir / "classification" / "step3_classification.json").read_text())
-    step4 = json.loads((sample_dir / "bioactivity" / "step4_bioactivity.json").read_text())
-    assert step3["total_classified_bgcs"] == 0 and step3["metadata"]["source_file"].endswith("step2_predictions.json")
-    assert step4["total_evaluated_bgcs"] == 0 and step4["metadata"]["source_file"].endswith("step3_classification.json")
+    chemical_classification = json.loads((sample_dir / "classification" / "step3_classification.json").read_text())
+    bioactivity_properties = json.loads((sample_dir / "bioactivity" / "step4_bioactivity.json").read_text())
+    assert chemical_classification["total_classified_bgcs"] == 0 and chemical_classification["metadata"]["source_file"].endswith("step2_predictions.json")
+    assert bioactivity_properties["total_evaluated_bgcs"] == 0 and bioactivity_properties["metadata"]["source_file"].endswith("step3_classification.json")
 
 
 # ------------------------------------------------------------------------------
@@ -500,7 +501,7 @@ def test_a_dataset_that_cannot_be_read_at_the_final_merge_fails_the_job(worker, 
     assert "completed successfully" not in "\n".join(job.logs)
 
 
-def test_a_dataset_step_1_wrote_that_cannot_be_read_fails_the_job_before_step_2(worker, monkeypatch):
+def test_a_dataset_bgc_mining_wrote_that_cannot_be_read_fails_the_job_before_chemical_structure(worker, monkeypatch):
     run, results = worker
 
     def consolidate(sample_dir, **kwargs):
@@ -518,11 +519,11 @@ def test_a_diagram_that_cannot_be_read_is_a_job_warning_not_a_failure_and_not_a_
     svg = tmp_path / "results" / SAMPLE / "structures" / "raichu" / "BGC_1_raichu_product.svg"  # inside the tree (T248)
     svg.parent.mkdir(parents=True)
     svg.write_bytes(b"\xff\xfe\x00<svg")  # exists, is not UTF-8
-    step2_report = json.loads(json.dumps(STEP2_REPORT))
-    step2_report["predictions"][0]["raichu_product_svg"] = str(svg)
+    chemical_structure_report = json.loads(json.dumps(CHEMICAL_STRUCTURE_REPORT))
+    chemical_structure_report["predictions"][0]["raichu_product_svg"] = str(svg)
 
     job, sample_dir, *_ = _run_steps_3_and_4(
-        worker, monkeypatch, SimpleNamespace(predictions=[], metadata={}), step2_report=step2_report
+        worker, monkeypatch, SimpleNamespace(predictions=[], metadata={}), chemical_structure_report=chemical_structure_report
     )
 
     assert job.status == "completed", job.error_message
@@ -645,7 +646,7 @@ def test_deeppk_card_is_bypassed_as_not_requested_by_default(worker, monkeypatch
     assert not any("Deep-PK was requested" in line for line in job.logs)
 
 
-def test_deeppk_ticked_runs_step4_with_it_and_reports_what_happened(worker, monkeypatch):
+def test_deeppk_ticked_runs_bioactivity_properties_with_it_and_reports_what_happened(worker, monkeypatch):
     report = SimpleNamespace(
         predictions=[],
         metadata={
@@ -659,7 +660,7 @@ def test_deeppk_ticked_runs_step4_with_it_and_reports_what_happened(worker, monk
             }
         },
     )
-    checked: list[tuple[int, list[str]]] = []
+    checked: list[tuple[str, list[str]]] = []
     monkeypatch.setattr(
         pipeline_runner, "_preflight", lambda jm, jid, rep, step, tools, **kw: checked.append((step, list(tools)))
     )
@@ -668,8 +669,8 @@ def test_deeppk_ticked_runs_step4_with_it_and_reports_what_happened(worker, monk
     assert job.status == "completed", job.error_message
     assert constructed[4] == {"deeppk": True, "cpus": 1}
     # Verified offline before Step 1 starts (not after hours of mining) and again with Step 4's tools.
-    assert checked[0][0] == 1 and checked[1] == (4, ["deeppk"])
-    assert (4, ["bioactivity", "admet_ai", "deeppk"]) in checked
+    assert checked[0][0] == "bgc_mining" and checked[1] == ("bioactivity_properties", ["deeppk"])
+    assert ("bioactivity_properties", ["bioactivity_properties", "admet_ai", "deeppk"]) in checked
     assert any("Deep-PK was requested" in line and "University of Queensland" in line for line in job.logs)
     status, snippet, artifact = _deeppk_card(job)
     assert status == "completed"
@@ -726,8 +727,8 @@ def _paras_card(job) -> tuple[str, str, str]:
     return card.status, card.log_snippet, card.output_artifact
 
 
-#: What `funsuite structure --paras` writes into the Step 2 report (T243), as the PARAS card reads it.
-STEP2_PARAS_METADATA = {
+#: What `funsuite chemical-structure --paras` writes into the Step 2 report (T243), as the PARAS card reads it.
+CHEMICAL_STRUCTURE_PARAS_METADATA = {
     "tool": "PARAS",
     "model": "paras",
     "method": "upstream:paras@2.0.2-zenodo-18682178",
@@ -741,21 +742,21 @@ STEP2_PARAS_METADATA = {
 }
 
 
-def _step2_commands(monkeypatch) -> list[list[str]]:
-    """The `funsuite structure` commands a job runs (the Step 2 stub of `_run_steps_3_and_4` is wrapped)."""
+def _chemical_structure_commands(monkeypatch) -> list[list[str]]:
+    """The `funsuite chemical-structure` commands a job runs (the Step 2 stub of `_run_steps_3_and_4` is wrapped)."""
     commands: list[list[str]] = []
-    real = pipeline_runner.step2_command
-    monkeypatch.setattr(pipeline_runner, "step2_command", lambda *a, **k: commands.append(real(*a, **k)) or commands[-1])
+    real = pipeline_runner.chemical_structure_command
+    monkeypatch.setattr(pipeline_runner, "chemical_structure_command", lambda *a, **k: commands.append(real(*a, **k)) or commands[-1])
     return commands
 
 
 def test_paras_is_not_asked_and_its_card_is_bypassed_by_default(worker, monkeypatch):
     """T243: PARAS is opt-in. A job that did not tick its box passes no --paras, verifies nothing of it, and its card says so."""
-    checked: list[tuple[int, list[str]]] = []
+    checked: list[tuple[str, list[str]]] = []
     monkeypatch.setattr(
         pipeline_runner, "_preflight", lambda jm, jid, rep, step, tools, **kw: checked.append((step, list(tools)))
     )
-    commands = _step2_commands(monkeypatch)
+    commands = _chemical_structure_commands(monkeypatch)
     job, *_ = _run_steps_3_and_4(worker, monkeypatch, SimpleNamespace(predictions=[], metadata={}))
 
     assert job.status == "completed", job.error_message
@@ -766,23 +767,23 @@ def test_paras_is_not_asked_and_its_card_is_bypassed_by_default(worker, monkeypa
     assert pipeline_runner.job_parameters(**_parameters_options())["step2"]["paras"] == {"requested": False}
 
 
-def test_paras_ticked_is_verified_before_step_1_passed_to_step_2_and_reported(worker, monkeypatch):
-    checked: list[tuple[int, list[str], Any]] = []
+def test_paras_ticked_is_verified_before_bgc_mining_passed_to_chemical_structure_and_reported(worker, monkeypatch):
+    checked: list[tuple[str, list[str], Any]] = []
     monkeypatch.setattr(
         pipeline_runner,
         "_preflight",
         lambda jm, jid, rep, step, tools, **kw: checked.append((step, list(tools), kw.get("python"))),
     )
-    commands = _step2_commands(monkeypatch)
-    step2_report = {**STEP2_REPORT, "metadata": {**STEP2_REPORT.get("metadata", {}), "paras": STEP2_PARAS_METADATA}}
+    commands = _chemical_structure_commands(monkeypatch)
+    chemical_structure_report = {**CHEMICAL_STRUCTURE_REPORT, "metadata": {**CHEMICAL_STRUCTURE_REPORT.get("metadata", {}), "paras": CHEMICAL_STRUCTURE_PARAS_METADATA}}
     job, sample_dir, *_ = _run_steps_3_and_4(
-        worker, monkeypatch, SimpleNamespace(predictions=[], metadata={}), step2_report=step2_report, paras=True
+        worker, monkeypatch, SimpleNamespace(predictions=[], metadata={}), chemical_structure_report=chemical_structure_report, paras=True
     )
 
     assert job.status == "completed", job.error_message
     # verified before Step 1 runs, with the interpreter Step 2 runs in, and again with the Step 2 tools
-    assert checked[0][0] == 1 and checked[1][:2] == (2, ["paras"]) and checked[1][2] == pipeline_runner.step2_python()
-    assert any(step == 2 and "paras" in tools and len(tools) > 1 for step, tools, _python in checked)
+    assert checked[0][0] == "bgc_mining" and checked[1][:2] == ("chemical_structure", ["paras"]) and checked[1][2] == pipeline_runner.chemical_structure_python()
+    assert any(step == "chemical_structure" and "paras" in tools and len(tools) > 1 for step, tools, _python in checked)
     assert any("PARAS was requested" in line and "nothing sent anywhere" in line for line in job.logs)
     # the standard model only: the web never asks another
     assert commands[0][-3:] == ["--paras", "--paras-model", "paras"]
@@ -808,9 +809,9 @@ def test_paras_ticked_is_verified_before_step_1_passed_to_step_2_and_reported(wo
 
 def test_the_web_job_never_asks_the_all_substrates_model():
     """The all-substrates model (about 7.3 GB of memory) is a `--paras-model` / `chemical_structure.paras.model` choice only (T243)."""
-    command = pipeline_runner.step2_command(Path("/py"), Path("c.json"), Path("out"), Path("logs"), 2, paras=True)
-    assert command[command.index("--paras-model") + 1] == pipeline_runner.STEP2_PARAS_MODEL == "paras"
-    assert "--paras" not in pipeline_runner.step2_command(Path("/py"), Path("c.json"), Path("out"), Path("logs"), 2)
+    command = pipeline_runner.chemical_structure_command(Path("/py"), Path("c.json"), Path("out"), Path("logs"), 2, paras=True)
+    assert command[command.index("--paras-model") + 1] == pipeline_runner.CHEMICAL_STRUCTURE_PARAS_MODEL == "paras"
+    assert "--paras" not in pipeline_runner.chemical_structure_command(Path("/py"), Path("c.json"), Path("out"), Path("logs"), 2)
 
 
 def _parameters_options(**overrides):
@@ -834,19 +835,19 @@ def _chamois_card(job) -> tuple[str, str, str]:
     return card.status, card.log_snippet, card.output_artifact
 
 
-def _step3_report(**metadata):
+def _chemical_classification_report(**metadata):
     return SimpleNamespace(classifications=[], metadata=metadata)
 
 
 def test_chamois_card_is_bypassed_as_not_requested_by_default(worker, monkeypatch):
     """The CHAMOIS card exists in every job; unticked, it says nothing ran (never "pending")."""
-    report3 = _step3_report(chamois_skipped=True, chamois=None, chamois_classified=0, chamois_warnings=[])
-    checked: list[tuple[int, list[str]]] = []
+    report3 = _chemical_classification_report(chamois_skipped=True, chamois=None, chamois_classified=0, chamois_warnings=[])
+    checked: list[tuple[str, list[str]]] = []
     monkeypatch.setattr(
         pipeline_runner, "_preflight", lambda jm, jid, rep, step, tools, **kw: checked.append((step, list(tools)))
     )
     job, _sample_dir, _written, _constructed, called = _run_steps_3_and_4(
-        worker, monkeypatch, SimpleNamespace(predictions=[], metadata={}), step3_report=report3
+        worker, monkeypatch, SimpleNamespace(predictions=[], metadata={}), chemical_classification_report=report3
     )
 
     assert job.status == "completed", job.error_message
@@ -856,30 +857,30 @@ def test_chamois_card_is_bypassed_as_not_requested_by_default(worker, monkeypatc
     assert artifact == ""
     assert not any("CHAMOIS was requested" in line for line in job.logs)
     # Step 3 verifies its own tools without CHAMOIS, and nothing verifies it before Step 1.
-    assert (3, ["bgc_mac_map", "npclassifier", "classyfire"]) in checked
+    assert ("chemical_classification", ["bgc_mac_map", "npclassifier", "classyfire"]) in checked
     assert not any("chamois" in tools for _step, tools in checked)
 
 
-def test_chamois_ticked_runs_step3_with_it_and_reports_what_happened(worker, monkeypatch):
-    report3 = _step3_report(
+def test_chamois_ticked_runs_chemical_classification_with_it_and_reports_what_happened(worker, monkeypatch):
+    report3 = _chemical_classification_report(
         chamois_skipped=False,
         chamois={"version": "0.2.2", "records_submitted": 2, "records_predicted": 2},
         chamois_classified=3,
         chamois_warnings=[{"stage": "chamois", "bgc_id": "BGC_9", "message": "no region GenBank file located"}],
     )
-    checked: list[tuple[int, list[str]]] = []
+    checked: list[tuple[str, list[str]]] = []
     monkeypatch.setattr(
         pipeline_runner, "_preflight", lambda jm, jid, rep, step, tools, **kw: checked.append((step, list(tools)))
     )
     job, sample_dir, _written, constructed, called = _run_steps_3_and_4(
-        worker, monkeypatch, SimpleNamespace(predictions=[], metadata={}), step3_report=report3, chamois=True
+        worker, monkeypatch, SimpleNamespace(predictions=[], metadata={}), chemical_classification_report=report3, chamois=True
     )
 
     assert job.status == "completed", job.error_message
     assert called[3]["chamois"] is True and constructed[3] == {"cpus": 1}
     # Verified before Step 1 starts (not after hours of mining) and again with Step 3's tools.
-    assert checked[0][0] == 1 and checked[1] == (3, ["chamois"])
-    assert (3, ["bgc_mac_map", "npclassifier", "classyfire", "chamois"]) in checked
+    assert checked[0][0] == "bgc_mining" and checked[1] == ("chemical_classification", ["chamois"])
+    assert ("chemical_classification", ["bgc_mac_map", "npclassifier", "classyfire", "chamois"]) in checked
     assert any("CHAMOIS was requested" in line and "nothing is sent anywhere" in line for line in job.logs)
     status, snippet, artifact = _chamois_card(job)
     assert status == "completed"
@@ -890,7 +891,7 @@ def test_chamois_ticked_runs_step3_with_it_and_reports_what_happened(worker, mon
 
 
 def test_chamois_card_fails_when_a_requested_run_predicted_nothing(worker, monkeypatch):
-    report3 = _step3_report(
+    report3 = _chemical_classification_report(
         chamois_skipped=False,
         chamois=None,
         chamois_classified=0,
@@ -900,7 +901,7 @@ def test_chamois_card_fails_when_a_requested_run_predicted_nothing(worker, monke
         ],
     )
     job, *_ = _run_steps_3_and_4(
-        worker, monkeypatch, SimpleNamespace(predictions=[], metadata={}), step3_report=report3, chamois=True
+        worker, monkeypatch, SimpleNamespace(predictions=[], metadata={}), chemical_classification_report=report3, chamois=True
     )
 
     # The rest of the job is not thrown away (BGC-MAC and the REST classes were computed), but the
@@ -912,9 +913,9 @@ def test_chamois_card_fails_when_a_requested_run_predicted_nothing(worker, monke
 
 
 def test_chamois_ticked_with_no_bgc_says_so(worker, monkeypatch):
-    report3 = _step3_report(chamois_skipped=False, chamois=None, chamois_classified=0, chamois_warnings=[])
+    report3 = _chemical_classification_report(chamois_skipped=False, chamois=None, chamois_classified=0, chamois_warnings=[])
     job, *_ = _run_steps_3_and_4(
-        worker, monkeypatch, SimpleNamespace(predictions=[], metadata={}), step3_report=report3, chamois=True
+        worker, monkeypatch, SimpleNamespace(predictions=[], metadata={}), chemical_classification_report=report3, chamois=True
     )
 
     status, snippet, _artifact = _chamois_card(job)
@@ -922,7 +923,7 @@ def test_chamois_ticked_with_no_bgc_says_so(worker, monkeypatch):
 
 
 @pytest.fixture
-def step2_job(worker, monkeypatch):
+def chemical_structure_job(worker, monkeypatch):
     """A job whose Step 1 writes a dataset and whose Step 3 stops the run: Step 2 runs for real,
     against the environment ``FUNSUITE_RAICHU_ENV`` names."""
     run, results = worker
@@ -932,17 +933,17 @@ def step2_job(worker, monkeypatch):
             json.dumps({"sample_id": SAMPLE, "bgcs": [{"consolidated_id": "BGC_1"}], "metadata": {}})
         )
 
-    class Step3Stub:
+    class ChemicalClassificationStub:
         def __init__(self, **kwargs):
             pass
 
         def process_sample(self, **kwargs):
-            raise Step3Reached("Step 3 started")
+            raise ChemicalClassificationReached("Step 3 started")
 
     monkeypatch.setattr("funsuite_bgc_np.consolidation.consolidate_sample", consolidate)
-    monkeypatch.setattr(pipeline_runner, "_preflight", _step2_preflight_only)
+    monkeypatch.setattr(pipeline_runner, "_preflight", _chemical_structure_preflight_only)
     monkeypatch.setattr(pipeline_runner.JobPipelineReporter, "stream_command", REAL_STREAM_COMMAND)
-    monkeypatch.setattr(pipeline_runner, "Step3ChemicalClassifier", Step3Stub)
+    monkeypatch.setattr(pipeline_runner, "ChemicalClassifier", ChemicalClassificationStub)
     monkeypatch.setenv("PYTHONPATH", "/root-env/only")
     return run, results
 
@@ -950,12 +951,12 @@ def step2_job(worker, monkeypatch):
 def _cards(job) -> dict[str, tuple[str, str, str]]:
     return {
         t: (job.tools[t].status, job.tools[t].log_snippet, job.tools[t].output_artifact)
-        for t in pipeline_runner.STEP2_TOOL_CARDS
+        for t in pipeline_runner.CHEMICAL_STRUCTURE_TOOL_CARDS
     }
 
 
-def test_step2_runs_funsuite_structure_with_the_raichu_env_interpreter(step2_job, tmp_path, monkeypatch):
-    run, results = step2_job
+def test_chemical_structure_runs_funsuite_chemical_structure_with_the_raichu_env_interpreter(chemical_structure_job, tmp_path, monkeypatch):
+    run, results = chemical_structure_job
     sample_dir = results / SAMPLE
     prefix = _fake_raichu_env(tmp_path)
     monkeypatch.setenv("FUNSUITE_RAICHU_ENV", str(prefix))
@@ -967,7 +968,7 @@ def test_step2_runs_funsuite_structure_with_the_raichu_env_interpreter(step2_job
     argv = (prefix / "argv.txt").read_text(encoding="utf-8").splitlines()
     log_dir = Path(argv[argv.index("--log-dir") + 1])
     assert argv == [
-        "-m", "funsuite_bgc_np.cli", "structure", str(sample_dir / CONSOLIDATED),
+        "-m", "funsuite_bgc_np.cli", "chemical-structure", str(sample_dir / CONSOLIDATED),
         "--output", str(sample_dir / "structures" / "step2_predictions.json"),
         "--output-tsv", str(sample_dir / "structures" / "stachelhaus_nn_predictions.tsv"),
         "--engine", "ensemble",
@@ -984,16 +985,16 @@ def test_step2_runs_funsuite_structure_with_the_raichu_env_interpreter(step2_job
     assert env["OMP_NUM_THREADS"] == env["MKL_NUM_THREADS"] == env["OPENBLAS_NUM_THREADS"] == "1"
     # The pre-flight ran with that interpreter, and the output reached the job log line by line.
     assert any(
-        "Pre-flight verification (Step 2/4): stachelhaus_nn, raichu, bgc_mac_map" in line and str(python) in line
+        "Pre-flight verification (Step 3/5): stachelhaus_nn, raichu, bgc_mac_map" in line and str(python) in line
         for line in job.logs
     )
-    assert any(line.endswith("[Step 2] stand-in structure: routing the core enzymes") for line in job.logs)
-    assert any(line.endswith("[Step 2] stand-in structure: report written") for line in job.logs)
+    assert any(line.endswith("[Chemical Structure] stand-in structure: routing the core enzymes") for line in job.logs)
+    assert any(line.endswith("[Chemical Structure] stand-in structure: report written") for line in job.logs)
     # Every card is counted from the report the subprocess wrote.
     report_json = sample_dir / "structures" / "step2_predictions.json"
     assert _cards(job) == {
         # The routing card says the routes in plain words (decision D3) and names the routes table, which the command passes no path
-        # for: `funsuite structure` writes it beside the report.
+        # for: `funsuite chemical-structure` writes it beside the report.
         "tractability": (
             "completed",
             "3 BGC(s) routed: 1 Assembled, 1 Partial, 1 Class only; 1 of 3 carry a structure",
@@ -1017,12 +1018,12 @@ def test_step2_runs_funsuite_structure_with_the_raichu_env_interpreter(step2_job
         "bgcmap": ("completed", "1 of 1 structure(s) scored", str(report_json)),
     }
     # The five cards ran as ONE process: none carries a duration of its own (T122); the stage has it.
-    assert {job.tools[t].duration for t in pipeline_runner.STEP2_TOOL_CARDS} == {""}
+    assert {job.tools[t].duration for t in pipeline_runner.CHEMICAL_STRUCTURE_TOOL_CARDS} == {""}
     assert {1, 2} <= set(job.step_durations), "Step 1 and Step 2 finished, so each has its own time"
 
 
-def test_a_failing_step2_fails_the_job_with_its_output(step2_job, tmp_path, monkeypatch):
-    run, _results = step2_job
+def test_a_failing_chemical_structure_fails_the_job_with_its_output(chemical_structure_job, tmp_path, monkeypatch):
+    run, _results = chemical_structure_job
     monkeypatch.setenv("FUNSUITE_RAICHU_ENV", str(_fake_raichu_env(tmp_path, exit_code=2)))
 
     job = run()
@@ -1032,14 +1033,14 @@ def test_a_failing_step2_fails_the_job_with_its_output(step2_job, tmp_path, monk
     assert {status for status, _, _ in _cards(job).values()} == {"failed"}
 
 
-def test_a_step2_past_its_time_limit_fails_the_job_and_stops_its_processes(step2_job, tmp_path, monkeypatch):
-    """T88: `funsuite structure` is bounded by TOOL_TIMEOUTS_MIN["chemical_structure"]; past it its whole
+def test_a_chemical_structure_past_its_time_limit_fails_the_job_and_stops_its_processes(chemical_structure_job, tmp_path, monkeypatch):
+    """T88: `funsuite chemical-structure` is bounded by TOOL_TIMEOUTS_MIN["chemical_structure"]; past it its whole
     process group is killed and the job fails naming the limit, never with a partial report."""
     import time
 
     from funsuite_bgc_np import defaults
 
-    run, _results = step2_job
+    run, _results = chemical_structure_job
     pid_file = tmp_path / "step2-worker.pid"
     monkeypatch.setenv("FUNSUITE_RAICHU_ENV", str(_fake_raichu_env(tmp_path, hang_pid_file=pid_file)))
     monkeypatch.setitem(defaults.TOOL_TIMEOUTS_MIN, "chemical_structure", 0.02)
@@ -1062,8 +1063,8 @@ def test_a_step2_past_its_time_limit_fails_the_job_and_stops_its_processes(step2
         pytest.fail("the Step 2 worker outlived the time limit")
 
 
-def test_step2_preflight_fails_without_the_raichu_interpreter(step2_job, tmp_path, monkeypatch):
-    run, _results = step2_job
+def test_chemical_structure_preflight_fails_without_the_raichu_interpreter(chemical_structure_job, tmp_path, monkeypatch):
+    run, _results = chemical_structure_job
     empty = tmp_path / "not-an-env"
     empty.mkdir()
     monkeypatch.setenv("FUNSUITE_RAICHU_ENV", str(empty))
@@ -1081,10 +1082,10 @@ def test_step2_preflight_fails_without_the_raichu_interpreter(step2_job, tmp_pat
     assert {status for status, _, _ in _cards(job).values()} == {"pending"}
 
 
-def test_step2_cards_say_what_did_not_run():
+def test_chemical_structure_cards_say_what_did_not_run():
     jm = JobManager()
     jm.create_job(job_id="j", sample_name=SAMPLE, input_path="in", output_dir="out")
-    report = pipeline_runner.Step2StructureReport.model_validate(
+    report = pipeline_runner.ChemicalStructureReport.model_validate(
         {
             "sample_id": SAMPLE,
             "created_at": "2026-09-28T00:00:00+00:00",
@@ -1095,7 +1096,7 @@ def test_step2_cards_say_what_did_not_run():
             "metadata": {"bgc_map_scored": 0, "bgc_map_skipped": False, "bgc_map_warnings": []},
         }
     )
-    pipeline_runner._report_step2_status(jm, "j", report, Path("r.json"), Path("t.tsv"), Path("svg"))
+    pipeline_runner._report_chemical_structure_status(jm, "j", report, Path("r.json"), Path("t.tsv"), Path("svg"))
     cards = _cards(jm.get_job("j"))
     assert cards["stachelhaus_nn"][:2] == ("bypassed", "No A domain kept in the report")
     assert cards["ripp"][0] == "bypassed" and cards["bgcmap"][:2] == ("bypassed", "No RAIChU SMILES to score")
@@ -1114,7 +1115,7 @@ def test_the_routing_card_says_the_routes_in_plain_words_and_names_the_routes_ta
          **({"predicted_structure_smiles": "NCC(=O)O"} if route == "A_ASSEMBLE" else {})}
         for i, route in enumerate(routes)
     ]
-    report = pipeline_runner.Step2StructureReport.model_validate(
+    report = pipeline_runner.ChemicalStructureReport.model_validate(
         {
             "sample_id": SAMPLE, "created_at": "2026-10-09T00:00:00+00:00", "total_bgcs": len(routes),
             "tier_a_eligible_count": 3, "tier_a_bypassed_count": 5, "route_counts": counts, "predictions": predictions,
@@ -1122,7 +1123,7 @@ def test_the_routing_card_says_the_routes_in_plain_words_and_names_the_routes_ta
         }
     )
     report_json, routes_tsv = tmp_path / "step2_predictions.json", tmp_path / "structure_routes.tsv"
-    pipeline_runner._report_step2_status(jm, "j", report, report_json, Path("t.tsv"), Path("svg"), routes_tsv)
+    pipeline_runner._report_chemical_structure_status(jm, "j", report, report_json, Path("t.tsv"), Path("svg"), routes_tsv)
     status, snippet, artifact = _cards(jm.get_job("j"))["tractability"]
     assert status == "completed"
     assert snippet == (
@@ -1132,23 +1133,23 @@ def test_the_routing_card_says_the_routes_in_plain_words_and_names_the_routes_ta
     assert "Tier" not in snippet and "bypassed" not in snippet and "A_" not in snippet
     assert artifact == str(report_json)  # the table was not written (a stand-in run): the card names the report
     routes_tsv.write_text("bgc_id\n", encoding="utf-8")
-    pipeline_runner._report_step2_status(jm, "j", report, report_json, Path("t.tsv"), Path("svg"), routes_tsv)
+    pipeline_runner._report_chemical_structure_status(jm, "j", report, report_json, Path("t.tsv"), Path("svg"), routes_tsv)
     assert _cards(jm.get_job("j"))["tractability"][2] == str(routes_tsv)
     # the card keeps its id (the runner and the progress page key on it) and says what it is
     from funsuite_bgc_np.server.job_manager import ALL_PIPELINE_TOOLS
 
     card = next(t for t in ALL_PIPELINE_TOOLS if t["id"] == "tractability")
     assert card["name"] == "Structure routing (FunSuite rule)"
-    assert pipeline_runner.STEP2_ROUTES_TSV == Path("structures") / "structure_routes.tsv"
+    assert pipeline_runner.CHEMICAL_STRUCTURE_ROUTES_TSV == Path("structures") / "structure_routes.tsv"
 
 
-def test_step2_cards_name_the_partial_structures_and_do_not_count_them_as_scored_or_failed():
+def test_chemical_structure_cards_name_the_partial_structures_and_do_not_count_them_as_scored_or_failed():
     """T113: a wildcard SMILES is flagged and not scored; the BGC-MAP card says so."""
     jm = JobManager()
     jm.create_job(job_id="j", sample_name=SAMPLE, input_path="in", output_dir="out")
 
     def report(**metadata):
-        return pipeline_runner.Step2StructureReport.model_validate(
+        return pipeline_runner.ChemicalStructureReport.model_validate(
             {
                 "sample_id": SAMPLE,
                 "created_at": "2026-09-30T00:00:00+00:00",
@@ -1163,14 +1164,14 @@ def test_step2_cards_name_the_partial_structures_and_do_not_count_them_as_scored
             }
         )
 
-    pipeline_runner._report_step2_status(
+    pipeline_runner._report_chemical_structure_status(
         jm, "j", report(bgc_map_scored=1, raichu_structures_partial=1, bgc_map_withheld=1), Path("r.json"), Path("t.tsv"), Path("svg")
     )
     cards = _cards(jm.get_job("j"))
     assert cards["bgcmap"][:2] == ("completed", "1 of 1 structure(s) scored, 1 partial structure(s) withheld (wildcard atom)")
     assert "1 partial (a wildcard atom for an unassigned module: flagged, not scored)" in cards["raichu"][1]
 
-    pipeline_runner._report_step2_status(
+    pipeline_runner._report_chemical_structure_status(
         jm, "j", report(bgc_map_scored=0, raichu_structures_partial=2, bgc_map_withheld=2), Path("r.json"), Path("t.tsv"), Path("svg")
     )
     assert _cards(jm.get_job("j"))["bgcmap"][:2] == (
@@ -1179,14 +1180,14 @@ def test_step2_cards_name_the_partial_structures_and_do_not_count_them_as_scored
     )
 
 
-def test_step2_cards_count_the_recorded_failures():
+def test_chemical_structure_cards_count_the_recorded_failures():
     """T115: the RAIChU and RiPP cards say how many failures the report recorded, and RAIChU failing on
     every BGC it was given is a failed card, not a completed one with 0 structures."""
     jm = JobManager()
     jm.create_job(job_id="j", sample_name=SAMPLE, input_path="in", output_dir="out")
 
     def report(predictions, **metadata):
-        return pipeline_runner.Step2StructureReport.model_validate(
+        return pipeline_runner.ChemicalStructureReport.model_validate(
             {
                 "sample_id": SAMPLE,
                 "created_at": "2026-09-30T00:00:00+00:00",
@@ -1200,7 +1201,7 @@ def test_step2_cards_count_the_recorded_failures():
 
     ripp = {"bgc_id": "R", "consensus_class": "RiPP", "status": "ok", "metadata": {"engine": "ripp_hunter"}}
     drawn = {"bgc_id": "A", "consensus_class": "NRPS", "status": "ok", "predicted_structure_smiles": "NCC(=O)O"}
-    pipeline_runner._report_step2_status(
+    pipeline_runner._report_chemical_structure_status(
         jm,
         "j",
         report(
@@ -1222,7 +1223,7 @@ def test_step2_cards_count_the_recorded_failures():
     )
 
     failed = {"bgc_id": "B", "consensus_class": "NRPS", "status": "ok", "raichu_details": {"error": "RuntimeError: boom"}}
-    pipeline_runner._report_step2_status(
+    pipeline_runner._report_chemical_structure_status(
         jm, "j", report([failed], raichu_structures_failed=1), Path("r.json"), Path("t.tsv"), Path("svg")
     )
     assert _cards(jm.get_job("j"))["raichu"][:2] == (
@@ -1231,7 +1232,7 @@ def test_step2_cards_count_the_recorded_failures():
     )
 
 
-def test_step3_and_step4_cards_say_a_fragment_was_withheld_and_nothing_was_sent():
+def test_chemical_classification_and_bioactivity_properties_cards_say_a_fragment_was_withheld_and_nothing_was_sent():
     jm = JobManager()
     jm.create_job(job_id="j", sample_name=SAMPLE, input_path="in", output_dir="out")
     meta3 = {
@@ -1260,17 +1261,17 @@ def test_step3_and_step4_cards_say_a_fragment_was_withheld_and_nothing_was_sent(
     assert "nothing was sent" in tools["deeppk"].log_snippet and "2 partial structure(s) withheld" in tools["deeppk"].log_snippet
 
 
-def test_step2_cards_are_the_job_manager_step2_stages():
+def test_chemical_structure_cards_are_the_job_manager_chemical_structure_stages():
     """The runner fills exactly the Step 2 cards a job has, and the matcher's card carries its own
     tool id, never the name of the upstream MASPR wrapper (T68)."""
     from funsuite_bgc_np.server.job_manager import ALL_PIPELINE_TOOLS
 
-    step2 = {t["id"]: t["name"] for t in ALL_PIPELINE_TOOLS if t["step"] == 2}
-    assert pipeline_runner.STEP2_TOOL_CARDS == ("tractability", "stachelhaus_nn", "ripp", "raichu", "bgcmap")
+    chemical_structure = {t["id"]: t["name"] for t in ALL_PIPELINE_TOOLS if t["step"] == 2}
+    assert pipeline_runner.CHEMICAL_STRUCTURE_TOOL_CARDS == ("tractability", "stachelhaus_nn", "ripp", "raichu", "bgcmap")
     # The opt-in PARAS card (T243) is the one Step 2 card the runner fills only when the job asked for PARAS.
-    assert pipeline_runner.STEP2_PARAS_CARD == "paras"
-    assert {*pipeline_runner.STEP2_TOOL_CARDS, pipeline_runner.STEP2_PARAS_CARD} == set(step2)
-    assert step2["stachelhaus_nn"].startswith("Stachelhaus-NN")
+    assert pipeline_runner.CHEMICAL_STRUCTURE_PARAS_CARD == "paras"
+    assert {*pipeline_runner.CHEMICAL_STRUCTURE_TOOL_CARDS, pipeline_runner.CHEMICAL_STRUCTURE_PARAS_CARD} == set(chemical_structure)
+    assert chemical_structure["stachelhaus_nn"].startswith("Stachelhaus-NN")
     assert "maspr" not in {t["id"] for t in ALL_PIPELINE_TOOLS}
 
 
@@ -1280,34 +1281,34 @@ def test_every_card_that_ran_names_a_file_or_folder_the_runner_wrote():
     point at that step's report; bypassed cards name nothing."""
     jm = JobManager()
     jm.create_job(job_id="j", sample_name=SAMPLE, input_path="in", output_dir="out")
-    step3, step4 = Path("results/S/classification/step3_classification.json"), Path("results/S/bioactivity/step4.json")
+    chemical_classification, bioactivity_properties = Path("results/S/classification/step3_classification.json"), Path("results/S/bioactivity/step4.json")
     meta3 = {
         "npclassifier_unique_smiles": 2, "npclassifier_classified": 2, "npclassifier_warnings": [],
         "classyfire_unique_smiles": 2, "classyfire_classified": 0, "classyfire_warnings": [{"x": 1}],
     }
-    pipeline_runner._report_npclassifier_status(jm, "j", meta3, step3)
-    pipeline_runner._report_classyfire_status(jm, "j", meta3, step3)
+    pipeline_runner._report_npclassifier_status(jm, "j", meta3, chemical_classification)
+    pipeline_runner._report_classyfire_status(jm, "j", meta3, chemical_classification)
     pipeline_runner._report_admet_ai_status(
-        jm, "j", {"admet_ai": {"enabled": True, "smiles_submitted": 2, "smiles_predicted": 2, "version": "2.0"}}, step4
+        jm, "j", {"admet_ai": {"enabled": True, "smiles_submitted": 2, "smiles_predicted": 2, "version": "2.0"}}, bioactivity_properties
     )
     tools = jm.get_job("j").tools
-    assert (tools["npclassifier"].status, tools["npclassifier"].output_artifact) == ("completed", str(step3))
-    assert (tools["classyfire"].status, tools["classyfire"].output_artifact) == ("failed", str(step3))
+    assert (tools["npclassifier"].status, tools["npclassifier"].output_artifact) == ("completed", str(chemical_classification))
+    assert (tools["classyfire"].status, tools["classyfire"].output_artifact) == ("failed", str(chemical_classification))
     # ADMET-AI's own CSV when the report names one, else the report that holds the profiles.
-    assert tools["admet_ai"].output_artifact == str(step4)
+    assert tools["admet_ai"].output_artifact == str(bioactivity_properties)
     pipeline_runner._report_admet_ai_status(
         jm,
         "j",
         {"admet_ai": {"enabled": True, "smiles_submitted": 1, "smiles_predicted": 1, "output_csv": "bio/admet_ai/p.csv"}},
-        step4,
+        bioactivity_properties,
     )
     assert tools["admet_ai"].output_artifact == "bio/admet_ai/p.csv"
     # A card of a tool that did not run has no artifact.
-    pipeline_runner._report_npclassifier_status(jm, "j", {"npclassifier_skipped": True}, step3)
+    pipeline_runner._report_npclassifier_status(jm, "j", {"npclassifier_skipped": True}, chemical_classification)
     assert jm.get_job("j").tools["npclassifier"].status == "bypassed"
 
 
-def test_cards_of_what_the_job_will_not_run_are_bypassed_before_step1_starts(worker, monkeypatch):
+def test_cards_of_what_the_job_will_not_run_are_bypassed_before_bgc_mining_starts(worker, monkeypatch):
     """T122: a card of a tool that is not selected, a skipped search or an opt-in tool that was not
     asked for says so from the start, instead of waiting as "pending" for the end of its stage; the
     tool that is running is `running`, and the ones that will run later stay `pending`."""
@@ -1376,9 +1377,9 @@ def test_a_mining_card_shows_its_output_on_its_own_line_not_inside_the_summary(t
     jm = JobManager()
     jm.create_job(job_id="j", sample_name=SAMPLE, input_path="in", output_dir="out")
     reporter = pipeline_runner.JobPipelineReporter("j", jm, log_root=tmp_path / "logs")
-    reporter.start_tool(1, 1, 2, f"ANTISMASH ({SAMPLE})")
+    reporter.start_tool("bgc_mining", 1, 2, f"ANTISMASH ({SAMPLE})")
     assert jm.get_job("j").tools["antismash"].status == "running"
-    reporter.complete_tool(1, 1, 2, f"ANTISMASH ({SAMPLE})", details=str(tmp_path / "antismash"))
+    reporter.complete_tool("bgc_mining", 1, 2, f"ANTISMASH ({SAMPLE})", details=str(tmp_path / "antismash"))
     card = jm.get_job("j").tools["antismash"]
     assert (card.status, card.log_snippet, card.output_artifact) == (
         "completed",
@@ -1546,11 +1547,11 @@ def test_the_consolidation_cards_run_one_after_another_and_keep_their_own_time(r
     assert job.tools["mibig_blast"].log_snippet == "MIBiG DIAMOND search (KnownClusterBlast scoring) completed"
     # The log numbers the tools of Step 1 continuously: the mining tool, then the consolidation's stages (T168).
     log = "\n".join(job.logs)
-    assert "Started Tool: ANTISMASH (Step 1/4, Tool 1/1)" in log
-    assert "Started Tool: MIBiG DIAMOND search (KnownClusterBlast scoring) (Step 1/4, Tool 2/5)" in log
-    assert "Started Tool: BiG-SCAPE Clustering (Step 1/4, Tool 3/5)" in log
-    assert "Started Tool: FunSuite consensus merge (Step 1/4, Tool 4/5)" in log
-    assert "Started Tool: CoreFinder (Step 1/4, Tool 5/5)" in log
+    assert "Started Tool: ANTISMASH (Step 1/5, Tool 1/1)" in log
+    assert "Started Tool: MIBiG DIAMOND search (KnownClusterBlast scoring) (Step 1/5, Tool 2/5)" in log
+    assert "Started Tool: BiG-SCAPE Clustering (Step 1/5, Tool 3/5)" in log
+    assert "Started Tool: FunSuite consensus merge (Step 1/5, Tool 4/5)" in log
+    assert "Started Tool: CoreFinder (Step 1/5, Tool 5/5)" in log
 
 
 def test_a_skipped_search_stays_bypassed_from_the_start_and_is_never_running(real_consolidation, monkeypatch):
@@ -1581,7 +1582,7 @@ def test_a_skipped_search_stays_bypassed_from_the_start_and_is_never_running(rea
     assert [status for tool, status in history if tool == "consensus"] == ["running", "completed", "completed"]
     # With only the search and the merge to run, the log counts the mining tool and those two (T168).
     log = "\n".join(job.logs)
-    assert "(Step 1/4, Tool 2/3)" in log and "Started Tool: FunSuite consensus merge (Step 1/4, Tool 3/3)" in log
+    assert "(Step 1/5, Tool 2/3)" in log and "Started Tool: FunSuite consensus merge (Step 1/5, Tool 3/3)" in log
 
 
 def test_a_skipped_mibig_search_has_its_card_bypassed_from_the_start_and_never_running(real_consolidation, monkeypatch):
@@ -1683,10 +1684,10 @@ def test_the_names_a_consolidation_reports_reach_the_cards_of_those_tools():
     assert reporter._map_tool_id(etl.STAGE_MIBIG) == "mibig_blast"
     stages = {name: value for name, value in vars(etl).items() if name.startswith("STAGE_")}
     assert set(stages) == {"STAGE_MIBIG", "STAGE_BIGSCAPE", "STAGE_MERGE", "STAGE_COREFINDER"}
-    step1 = {tool["id"]: tool["name"] for tool in ALL_PIPELINE_TOOLS if tool["step"] == 1}
-    assert {reporter._map_tool_id(name) for name in stages.values()} <= set(step1)
+    bgc_mining = {tool["id"]: tool["name"] for tool in ALL_PIPELINE_TOOLS if tool["step"] == 1}
+    assert {reporter._map_tool_id(name) for name in stages.values()} <= set(bgc_mining)
     # The card of the search is named as its stage, so the log line and the card say the same thing.
-    assert step1["mibig_blast"] == etl.STAGE_MIBIG
+    assert bgc_mining["mibig_blast"] == etl.STAGE_MIBIG
     # The names `funsuite bigscape` / `funsuite corefinder` give their own runs reach the same cards.
     assert reporter._map_tool_id("BiG-SCAPE Clustering") == "bigscape"
     assert reporter._map_tool_id("CoreFinder (SAMPLE)") == "corefinder"
@@ -1705,15 +1706,18 @@ def test_runner_file_names_are_the_snakemake_rule_paths():
     """One set of Step 2-4 names: every file the runner writes is a path the Snakemake rules declare."""
     rules = "".join(
         p.read_text(encoding="utf-8")
-        for p in (Path(__file__).resolve().parent.parent / "workflow" / "rules").glob("step_0[234]_*.smk")
+        for p in (
+            Path(__file__).resolve().parent.parent / "workflow" / "rules" / f"{name}.smk"
+            for name in ("chemical_structure", "chemical_classification", "bioactivity_properties")
+        )
     )
     for rel in (
-        pipeline_runner.STEP2_PREDICTIONS_JSON,
-        pipeline_runner.STEP2_STACHELHAUS_TSV,
-        pipeline_runner.STEP3_CLASSIFICATION_JSON,
-        pipeline_runner.STEP3_CLASSIFICATION_TSV,
-        pipeline_runner.STEP4_BIOACTIVITY_JSON,
-        pipeline_runner.STEP4_BIOACTIVITY_TSV,
+        pipeline_runner.CHEMICAL_STRUCTURE_JSON,
+        pipeline_runner.CHEMICAL_STRUCTURE_STACHELHAUS_TSV,
+        pipeline_runner.CHEMICAL_CLASSIFICATION_JSON,
+        pipeline_runner.CHEMICAL_CLASSIFICATION_TSV,
+        pipeline_runner.BIOACTIVITY_PROPERTIES_JSON,
+        pipeline_runner.BIOACTIVITY_PROPERTIES_TSV,
     ):
         assert f'"results/{{sample}}/{rel.as_posix()}"' in rules, rel
 
@@ -1840,35 +1844,35 @@ def _at(record, *path):
 #: (funsuite command, argparse dest) -> where the record states the same threshold.
 CLI_THRESHOLDS = [
     ("antismash", "annotation_profile", ("step1", "antismash", "annotation_profile")),
-    ("mine", "antismash_annotation_profile", ("step1", "antismash", "annotation_profile")),
+    ("bgc-mining", "antismash_annotation_profile", ("step1", "antismash", "annotation_profile")),
     *[("fbgm", key, ("step1", "fbgm", key)) for key in ("pred_score_top_ratio", "pred_score_threshold", "n_submodel")],
-    *[("mine", key, ("step1", "fbgm", key)) for key in ("pred_score_top_ratio", "pred_score_threshold", "n_submodel")],
+    *[("bgc-mining", key, ("step1", "fbgm", key)) for key in ("pred_score_top_ratio", "pred_score_threshold", "n_submodel")],
     *[
         ("funbgcex", key, ("step1", "funbgcex", key))
         for key in ("mode", "gap", "bgc_gap", "min_length", "num_checked", "min_identity", "additional_genes")
     ],
     *[
-        ("mine", f"funbgcex_{key}", ("step1", "funbgcex", key))
+        ("bgc-mining", f"funbgcex_{key}", ("step1", "funbgcex", key))
         for key in ("mode", "gap", "bgc_gap", "min_length", "num_checked", "min_identity", "additional_genes")
     ],
     ("icsbgc", "evalue", ("step1", "icsbgc", "evalue")),
-    ("mine", "icsbgc_evalue", ("step1", "icsbgc", "evalue")),
+    ("bgc-mining", "icsbgc_evalue", ("step1", "icsbgc", "evalue")),
     ("mibig-blast", "evalue", ("step1", "mibig_blast", "evalue")),
     ("consolidate", "mibig_evalue", ("step1", "mibig_blast", "evalue")),
-    ("mine", "mibig_evalue", ("step1", "mibig_blast", "evalue")),
+    ("bgc-mining", "mibig_evalue", ("step1", "mibig_blast", "evalue")),
     ("bigscape", "cutoff", ("step1", "bigscape", "cutoff")),
     ("bigscape", "classify", ("step1", "bigscape", "classify")),
     ("consolidate", "bigscape_cutoff", ("step1", "bigscape", "cutoff")),
     ("consolidate", "bigscape_classify", ("step1", "bigscape", "classify")),
-    ("mine", "bigscape_cutoff", ("step1", "bigscape", "cutoff")),
-    ("mine", "bigscape_classify", ("step1", "bigscape", "classify")),
+    ("bgc-mining", "bigscape_cutoff", ("step1", "bigscape", "cutoff")),
+    ("bgc-mining", "bigscape_classify", ("step1", "bigscape", "classify")),
     ("consolidate", "min_overlap_bp", ("step1", "consolidation", "min_overlap_bp")),
     ("consolidate", "min_overlap_fraction", ("step1", "consolidation", "min_overlap_fraction")),
     ("consolidate", "captain_max_distance_bp", ("step1", "consolidation", "captain_max_distance_bp")),
-    ("mine", "captain_max_distance_bp", ("step1", "consolidation", "captain_max_distance_bp")),
+    ("bgc-mining", "captain_max_distance_bp", ("step1", "consolidation", "captain_max_distance_bp")),
     *[("cassis", key, ("step1", "cassis", key)) for key in ("gap_length", "frequency", "meme_evalue", "fimo_pvalue")],
     ("starfish", "sketch_merge_bp", ("step1", "starfish", "sketch_merge_bp")),
-    ("mine", "starfish_sketch_merge_bp", ("step1", "starfish", "sketch_merge_bp")),
+    ("bgc-mining", "starfish_sketch_merge_bp", ("step1", "starfish", "sketch_merge_bp")),
 ]
 
 
@@ -1882,7 +1886,7 @@ def test_the_recorded_service_settings_are_those_the_cli_builds_without_flags():
     from funsuite_bgc_np import cli
 
     commands = _cli_commands()
-    classify = commands["classify"].parse_args(["sample"])
+    classify = commands["chemical-classification"].parse_args(["sample"])
     # NP-Classifier runs locally (T191): nothing to tune, so the record names the pinned code and the models.
     from funsuite_bgc_np.npclassifier import NPCLASSIFIER_MODEL_RECORD, NPCLASSIFIER_MODELS, NPCLASSIFIER_PINNED_SHA
 
@@ -1892,7 +1896,7 @@ def test_the_recorded_service_settings_are_those_the_cli_builds_without_flags():
         "models": sorted(NPCLASSIFIER_MODELS),
     }
     assert _at(_parameters(), "step3", "classyfire") == pipeline_runner._settings(cli._classyfire_config_from_args(classify))
-    bioactivity = commands["bioactivity"].parse_args(["sample", "--deeppk"])
+    bioactivity = commands["bioactivity-properties"].parse_args(["sample", "--deeppk"])
     asked = _at(_parameters(deeppk=True), "step4", "deeppk")
     assert asked.pop("requested") is True
     assert asked == pipeline_runner._settings(cli._deeppk_config_from_args(bioactivity))
@@ -1957,14 +1961,14 @@ def test_the_record_reads_the_defaults_when_the_job_starts_and_keeps_no_copy(mon
     monkeypatch.setitem(TOOL_DEFAULTS["consolidation"], "min_overlap_bp", 9)
     monkeypatch.setitem(TOOL_DEFAULTS["mibig_blast"], "evalue", 1e-3)
     monkeypatch.setitem(TOOL_DEFAULTS["funbgcex"], "a_new_threshold", 12)
-    step1 = _parameters()["step1"]
-    assert step1["bigscape"]["cutoff"] == 0.77
-    assert step1["fbgm"]["n_submodel"] == 5
-    assert step1["consolidation"]["min_overlap_bp"] == 9
-    assert step1["mibig_blast"]["evalue"] == 1e-3
-    assert step1["funbgcex"]["a_new_threshold"] == 12
+    bgc_mining = _parameters()["step1"]
+    assert bgc_mining["bigscape"]["cutoff"] == 0.77
+    assert bgc_mining["fbgm"]["n_submodel"] == 5
+    assert bgc_mining["consolidation"]["min_overlap_bp"] == 9
+    assert bgc_mining["mibig_blast"]["evalue"] == 1e-3
+    assert bgc_mining["funbgcex"]["a_new_threshold"] == 12
     # The record is a copy: changing it does not change the table.
-    step1["fbgm"]["n_submodel"] = 99
+    bgc_mining["fbgm"]["n_submodel"] = 99
     assert TOOL_DEFAULTS["fbgm"]["n_submodel"] == 5
 
 
@@ -1994,11 +1998,11 @@ def test_the_opt_in_services_are_recorded_as_not_requested_unless_the_box_was_ti
     assert "cache_dir" not in ticked["step4"]["deeppk"] and "cache_dir" not in default["step3"]["npclassifier"]
 
 
-def test_step2_options_are_the_ones_the_command_passes(tmp_path):
-    step2 = _parameters()["step2"]
-    command = pipeline_runner.step2_command(Path("python"), tmp_path / "c.json", tmp_path, tmp_path, 3)
-    assert command[command.index("--engine") + 1] == step2["engine"] == "ensemble"
-    assert [flag for flag in command if flag.startswith("--skip-")] == [f"--skip-{name}" for name in step2["skipped"]] == []
+def test_chemical_structure_options_are_the_ones_the_command_passes(tmp_path):
+    chemical_structure = _parameters()["step2"]
+    command = pipeline_runner.chemical_structure_command(Path("python"), tmp_path / "c.json", tmp_path, tmp_path, 3)
+    assert command[command.index("--engine") + 1] == chemical_structure["engine"] == "ensemble"
+    assert [flag for flag in command if flag.startswith("--skip-")] == [f"--skip-{name}" for name in chemical_structure["skipped"]] == []
 
 
 def test_the_routing_constants_are_recorded_from_the_table_and_have_no_option(monkeypatch):
@@ -2024,7 +2028,7 @@ def test_the_routing_constants_are_recorded_from_the_table_and_have_no_option(mo
     assert "structure_routing" in FIXED_SECTIONS
     for name, command in _cli_commands().items():
         assert not {"min_at_modules", "assembly_cap"} & {action.dest for action in command._actions}, name
-    argv = pipeline_runner.step2_command(Path("python"), Path("c.json"), Path("out"), Path("logs"), 1)
+    argv = pipeline_runner.chemical_structure_command(Path("python"), Path("c.json"), Path("out"), Path("logs"), 1)
     assert not any("modules" in arg or "cap" in arg for arg in argv)
 
 
@@ -2063,7 +2067,7 @@ def test_the_data_dictionary_documents_every_key_of_the_record():
     assert "metadata.parameters" in dictionary
 
 
-def _consolidated_step1_output():
+def _consolidated_bgc_mining_output():
     return {
         "sample_id": SAMPLE,
         "bgcs": [
@@ -2084,9 +2088,9 @@ def _consolidated_step1_output():
     }
 
 
-def test_a_job_records_its_thresholds_in_the_dataset_step_1_wrote_and_changes_nothing_else(worker, monkeypatch):
+def test_a_job_records_its_thresholds_in_the_dataset_bgc_mining_wrote_and_changes_nothing_else(worker, monkeypatch):
     run, results = worker
-    produced = _consolidated_step1_output()
+    produced = _consolidated_bgc_mining_output()
 
     def consolidate(sample_dir, **kwargs):
         (Path(sample_dir) / CONSOLIDATED).write_text(json.dumps(produced))
@@ -2110,7 +2114,7 @@ def test_the_job_log_states_the_thresholds_before_the_first_tool_and_says_where_
     run, _results = worker
     monkeypatch.setattr(
         "funsuite_bgc_np.consolidation.consolidate_sample",
-        lambda sample_dir, **kwargs: (Path(sample_dir) / CONSOLIDATED).write_text(json.dumps(_consolidated_step1_output())),
+        lambda sample_dir, **kwargs: (Path(sample_dir) / CONSOLIDATED).write_text(json.dumps(_consolidated_bgc_mining_output())),
     )
     log = "\n".join(run().logs)
 
@@ -2135,7 +2139,7 @@ def test_the_web_job_passes_no_captain_threshold_and_records_the_default(worker,
 
     def consolidate(sample_dir, **kwargs):
         seen.update(kwargs)
-        (Path(sample_dir) / CONSOLIDATED).write_text(json.dumps(_consolidated_step1_output()))
+        (Path(sample_dir) / CONSOLIDATED).write_text(json.dumps(_consolidated_bgc_mining_output()))
 
     monkeypatch.setattr("funsuite_bgc_np.consolidation.consolidate_sample", consolidate)
     run()
@@ -2166,11 +2170,11 @@ def test_a_dataset_without_metadata_gets_the_record_and_the_job_goes_on(worker, 
     assert list(json.loads((results / SAMPLE / CONSOLIDATED).read_text())["metadata"]) == ["parameters"]
 
 
-def test_a_record_that_cannot_be_written_fails_the_job_before_step_2(worker, monkeypatch):
+def test_a_record_that_cannot_be_written_fails_the_job_before_chemical_structure(worker, monkeypatch):
     run, results = worker
     monkeypatch.setattr(
         "funsuite_bgc_np.consolidation.consolidate_sample",
-        lambda sample_dir, **kwargs: (Path(sample_dir) / CONSOLIDATED).write_text(json.dumps(_consolidated_step1_output())),
+        lambda sample_dir, **kwargs: (Path(sample_dir) / CONSOLIDATED).write_text(json.dumps(_consolidated_bgc_mining_output())),
     )
 
     def refuse(src, dst):
@@ -2230,7 +2234,7 @@ SECRET = "TOP SECRET: not a drawing"
 
 
 def _diagram_tree(root: Path, name: str = "S1") -> Path:
-    """A sample tree as `funsuite structure` leaves it: one Assembled BGC whose report names its two RAIChU diagrams in
+    """A sample tree as `funsuite chemical-structure` leaves it: one Assembled BGC whose report names its two RAIChU diagrams in
     `structures/raichu/` by absolute path (the producer resolves the directory), and a secret and an SVG beside it."""
     tree = root / name
     raichu = tree / "structures" / "raichu"
@@ -2468,11 +2472,11 @@ def test_a_raichu_diagram_is_read_only_from_a_svg_inside_the_results_tree(guard,
 
 def test_the_web_job_warns_about_a_pointer_out_of_its_tree_and_keeps_the_structure(worker, monkeypatch, tmp_path):
     (tmp_path / "secret.txt").write_text(SECRET, encoding="utf-8")
-    step2_report = json.loads(json.dumps(STEP2_REPORT))
-    step2_report["predictions"][0]["raichu_product_svg"] = str(tmp_path / "secret.txt")
+    chemical_structure_report = json.loads(json.dumps(CHEMICAL_STRUCTURE_REPORT))
+    chemical_structure_report["predictions"][0]["raichu_product_svg"] = str(tmp_path / "secret.txt")
 
     job, sample_dir, *_ = _run_steps_3_and_4(
-        worker, monkeypatch, SimpleNamespace(predictions=[], metadata={}), step2_report=step2_report
+        worker, monkeypatch, SimpleNamespace(predictions=[], metadata={}), chemical_structure_report=chemical_structure_report
     )
 
     assert job.status == "completed", job.error_message

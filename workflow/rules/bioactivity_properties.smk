@@ -1,9 +1,9 @@
 # ==============================================================================
-# Step 4: Bioactivity and ADMET Properties Rule
+# Bioactivity & Properties rule (PIKAChU, ADMET-AI; Deep-PK when asked)
 # ==============================================================================
 
 
-rule step4_bioactivity_and_properties:
+rule bioactivity_properties:
     input:
         structures="results/{sample}/structures/step2_predictions.json",
         classification="results/{sample}/classification/step3_classification.json",
@@ -22,7 +22,7 @@ rule step4_bioactivity_and_properties:
         model=lambda wildcards: config.get("bioactivity_properties", {}).get(
             "model", "ensemble"
         ),
-        # ADMET-AI settings (T40): forwarded to `funsuite bioactivity`; `enabled: false`
+        # ADMET-AI settings (T40): forwarded to `funsuite bioactivity-properties`; `enabled: false`
         # passes --skip-admet-ai (only the PIKAChU molecular weight is computed).
         admet_ai=lambda wildcards: config.get("bioactivity_properties", {}).get(
             "admet_ai", {}

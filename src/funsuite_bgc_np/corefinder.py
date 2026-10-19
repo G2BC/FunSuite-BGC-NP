@@ -17,7 +17,7 @@ Environment (T86): torch and the pinned transformers live only in
 ``workflow/envs/corefinder.yaml`` (conda env ``funsuite-corefinder``). ``funsuite setup`` stores
 its prefix as ``FUNSUITE_COREFINDER_ENV``; when it is set, the driver runs with that
 environment's interpreter and the package checks probe it (:func:`corefinder_python`), so the
-root environment (consolidation in ``funsuite mine`` / ``mine-consolidate``, the web runner, the
+root environment (consolidation in ``funsuite bgc-mining`` / ``mine-consolidate``, the web runner, the
 Snakemake ``onstart`` gate) runs CoreFinder. Unset, the running environment must carry it.
 
 Input cap
@@ -57,6 +57,7 @@ from pathlib import Path
 from typing import Any
 
 from .base import BaseTool, extract_sample_name, keyword_options, own_options, registry, resolve_tool_output_dir
+from .pipeline_steps import BGC_MINING
 from .defaults import thread_environment
 from .reporting import PipelineReporter, TimeLimit, run_installation, run_process
 from .tool_assets import asset_root_hint, tool_asset_root
@@ -838,7 +839,7 @@ def annotate_with_corefinder(
 
     own_tool_lifecycle = False
     if log_file is None and reporter is not None:
-        log_file = reporter.start_tool(1, tool_idx, total_tools, display_name)
+        log_file = reporter.start_tool(BGC_MINING, tool_idx, total_tools, display_name)
         own_tool_lifecycle = True
 
     assets = locate_corefinder_assets(corefinder_script, model_dir)
@@ -861,7 +862,7 @@ def annotate_with_corefinder(
                 )
                 if own_tool_lifecycle:
                     reporter.complete_tool(
-                        1,
+                        BGC_MINING,
                         tool_idx,
                         total_tools,
                         display_name,
@@ -1050,7 +1051,7 @@ def annotate_with_corefinder(
         )
         if own_tool_lifecycle:
             reporter.complete_tool(
-                1, tool_idx, total_tools, display_name, details=str(output_path)
+                BGC_MINING, tool_idx, total_tools, display_name, details=str(output_path)
             )
 
     manifest = output_path / "manifest.tsv"
@@ -1065,7 +1066,7 @@ class CoreFinderTool(BaseTool):
     """CoreFinder / BGC-Finder BGC identification and annotation tool."""
 
     name = "corefinder"
-    step = 1
+    step = BGC_MINING
     step_name = "BGC Identification"
     description = (
         "BGC-Finder / CoreFinder: context-aware deep learning framework leveraging ESM2 and RoBERTa "

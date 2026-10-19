@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 
 
 class EnsembleBioactivityStrategy(BioactivityPredictionStrategy):
-    """Step 4 via ``funsuite bioactivity``: ADMET-AI physicochemical/ADMET profile, Deep-PK
+    """Step 4 via ``funsuite bioactivity-properties``: ADMET-AI physicochemical/ADMET profile, Deep-PK
     endpoints and PIKAChU molecular weight per predicted SMILES.
 
     ``config["admet_ai"]`` (the ``bioactivity_properties.admet_ai:`` section of ``config/config.yaml``) is
@@ -46,7 +46,7 @@ class EnsembleBioactivityStrategy(BioactivityPredictionStrategy):
         output_json.parent.mkdir(parents=True, exist_ok=True)
         cmd = [
             "funsuite",
-            "bioactivity",
+            "bioactivity-properties",
             str(structures_json),
             "--output",
             str(output_json),

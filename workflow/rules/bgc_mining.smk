@@ -1,5 +1,5 @@
 # ==============================================================================
-# Step 1: Fungal BGC Identification, Annotation, and Consolidation Rules
+# BGC Mining rules: fungal BGC identification and consolidation
 # ==============================================================================
 
 

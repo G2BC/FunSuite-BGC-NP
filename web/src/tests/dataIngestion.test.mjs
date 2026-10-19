@@ -945,7 +945,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
     const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
     const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
-    const producer = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'step2_structure_predictor.py'), 'utf-8');
+    const producer = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'chemical_structure.py'), 'utf-8');
     const helper = fs.readFileSync(path.join(webDir, 'src', 'utils', 'bypassReason.ts'), 'utf-8');
 
     const fields = pydanticFields(models, 'IterativePksEvidence');
@@ -982,7 +982,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
     const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
     const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
-    const producer = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'step2_structure_predictor.py'), 'utf-8');
+    const producer = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'chemical_structure.py'), 'utf-8');
     const evidence = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'routing_evidence.py'), 'utf-8');
 
     for (const entity of [
@@ -1027,7 +1027,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     // The record is written by the producer on every path (Tier A, RiPP and Bypassed), and the problem stage is documented and labelled.
     assert.strictEqual(producer.match(/\*\*self\._route_fields\(result, evidence\),/g)?.length, 3, 'Step 2 must set cores (and the route) on the bypassed, partial and assembled records');
     assert.ok(producer.includes('return {"cores": evidence.cores}') && producer.includes('"cores": result.cores,'), 'a record whose route failed still carries the harvested cores');
-    assert.ok(producer.includes('step2_warning("routing-evidence"'));
+    assert.ok(producer.includes('chemical_structure_warning("routing-evidence"'));
     assert.ok(dictionarySection(dictionary, 'Step2Warning').includes('`routing-evidence`'));
     // The evidence is read by no component: the web types it, and one helper (utils/structureRoute.ts, T231) reads each core's route and
     // reasons to pick the reason that decided the BGC's route, the way Python's `deciding_reason` does.
@@ -1052,7 +1052,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
     const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
     const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
-    const producer = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'step2_structure_predictor.py'), 'utf-8');
+    const producer = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'chemical_structure.py'), 'utf-8');
 
     for (const entity of ['PredictorCall', 'PredictorAlternative']) {
       const fields = pydanticFields(models, entity);
@@ -1073,7 +1073,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     // what the record and the report say, documented
     const adomain = dictionarySection(dictionary, 'ADomainFeature');
     for (const key of ['paras_domain', 'paras_note', 'step2_start', 'domain_nr']) assert.ok(adomain.includes(`\`${key}\``), `ADomainFeature metadata must document ${key}`);
-    const report = dictionarySection(dictionary, 'Step2StructureReport');
+    const report = dictionarySection(dictionary, 'ChemicalStructureReport');
     for (const key of ['paras', 'score_kind', 'rank_rule', 'calls_recorded', 'driver_runs', 'domains_not_joined']) assert.ok(report.includes(`\`${key}\``), `metadata.paras must document ${key}`);
     assert.ok(dictionarySection(dictionary, 'Step2Warning').includes('`paras`'));
     assert.ok(dictionarySection(dictionary, 'JobParameters').includes('`paras.requested`'));
@@ -1084,14 +1084,14 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
   });
 
   // T228: the structure route recorded beside the Tractability Gate is hand-synced across models.py, bgc.ts and the data dictionary
-  // (3 new entities, route fields on CoreEvidence, TierAStructurePrediction and Step2StructureReport). Every Pydantic field is typed and
+  // (3 new entities, route fields on CoreEvidence, TierAStructurePrediction and ChemicalStructureReport). Every Pydantic field is typed and
   // documented, the reason codes the router can write are all documented, the route vocabulary is the same in the three places, an
   // older report still loads (every new field defaults to null / empty), and no running component reads the route yet.
   it('should type and document the structure route recorded beside the Tractability Gate (T228)', () => {
     const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
     const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
     const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
-    const producer = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'step2_structure_predictor.py'), 'utf-8');
+    const producer = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'chemical_structure.py'), 'utf-8');
     const router = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'structure_routing.py'), 'utf-8');
     const mapping = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'routing_mapping.py'), 'utf-8');
 
@@ -1121,8 +1121,8 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       }
     }
     for (const field of ['route_counts', 'routing']) {
-      assert.ok(pydanticFields(models, 'Step2StructureReport').includes(field), `models.py Step2StructureReport must define ${field}`);
-      assert.ok(dictionarySection(dictionary, 'Step2StructureReport').includes(`| \`${field}\` |`), `the dictionary must document the report's ${field}`);
+      assert.ok(pydanticFields(models, 'ChemicalStructureReport').includes(field), `models.py ChemicalStructureReport must define ${field}`);
+      assert.ok(dictionarySection(dictionary, 'ChemicalStructureReport').includes(`| \`${field}\` |`), `the dictionary must document the report's ${field}`);
     }
     // An older report loads: nothing is inferred from a missing route (null / empty defaults, never a made-up route).
     for (const line of [
@@ -1152,7 +1152,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.match(fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'defaults.py'), 'utf-8'), /"structure_routing": \{"min_at_modules": 2, "assembly_cap": 8\}/);
     assert.ok(producer.includes('"structure_route": result.structure_route,'));
     assert.ok(producer.includes('route_counts={route:') && producer.includes('routing=RoutingProvenance('));
-    assert.ok(producer.includes('step2_warning(\n                        "routing-mapping"') || producer.includes('"routing-mapping"'));
+    assert.ok(producer.includes('chemical_structure_warning(\n                        "routing-mapping"') || producer.includes('"routing-mapping"'));
     // The route is read through ONE helper (T231): `utils/structureRoute.ts` is the only file whose code reads `structure_route`,
     // `route_reasons` or `mixed_locus` (`frontendGuidelines.test.mjs` scans the syntax tree of every page and component for it);
     // `utils/bypassReason.ts` only names the field in a comment and asks the helper for the route's word (T233, T244).
@@ -1179,8 +1179,8 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
     const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
     const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
-    const step3 = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'step3_chemical_classifier.py'), 'utf-8');
-    const step4 = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'step4_bioactivity_properties.py'), 'utf-8');
+    const step3 = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'chemical_classification.py'), 'utf-8');
+    const step4 = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'bioactivity_properties.py'), 'utf-8');
     const fields = ['structure_route', 'structure_source', 'structure_route_reason'];
     for (const entity of ['ChemicalClassification', 'BioactivityProperties']) {
       const python = pydanticFields(models, entity);
@@ -1202,13 +1202,13 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     for (const entity of ['ChemicalClassification', 'BioactivityProperties']) {
       assert.match(dictionarySection(dictionary, entity), /route <name>: no structure is predicted for this route/);
     }
-    for (const [entity, counters] of [['Step3ClassificationReport', ['route_counts', 'route_withheld']], ['Step4BioactivityReport', ['route_counts', 'route_withheld']]]) {
+    for (const [entity, counters] of [['ChemicalClassificationReport', ['route_counts', 'route_withheld']], ['BioactivityPropertiesReport', ['route_counts', 'route_withheld']]]) {
       for (const counter of counters) assert.ok(dictionarySection(dictionary, entity).includes(`\`${counter}\``), `${entity} must document ${counter}`);
     }
     // the TSV columns come after the ones of earlier versions, and the dictionary lists them
     assert.match(step3, /"structure_completeness",\s*"structure_route",\s*"structure_source",\s*\]/);
     assert.match(step4, /"structure_completeness",\s*"structure_route",\s*"structure_source",\s*\]/);
-    assert.match(dictionarySection(dictionary, 'Step3ClassificationReport') + dictionary.slice(dictionary.indexOf('### E. Tabular Deliverable: `chemical_classification.tsv`')), /\| `structure_route` \| `string` \|[^\n]*\n\| `structure_source` \| `string` \|/);
+    assert.match(dictionarySection(dictionary, 'ChemicalClassificationReport') + dictionary.slice(dictionary.indexOf('### E. Tabular Deliverable: `chemical_classification.tsv`')), /\| `structure_route` \| `string` \|[^\n]*\n\| `structure_source` \| `string` \|/);
     assert.match(dictionary.slice(dictionary.indexOf('### E. Tabular Deliverable: `bioactivity_predictions.tsv`')), /\| `structure_route` \| `string` \|[^\n]*\n\| `structure_source` \| `string` \|/);
     // no component or helper reads the Step 3 / Step 4 record's route fields yet (T231 and T236 read the Step 2 record's only; the Step 3 and 4 pages say nothing of the route)
     const scan = (dir) => {
@@ -1229,7 +1229,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
     const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
     const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
-    const producer = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'step2_structure_predictor.py'), 'utf-8');
+    const producer = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'chemical_structure.py'), 'utf-8');
     assert.ok(pydanticFields(models, 'TierAStructurePrediction').includes('structure_source'));
     assert.ok(tsInterfaceFields(types, 'TierAStructurePrediction').includes('structure_source'));
     const record = dictionarySection(dictionary, 'TierAStructurePrediction');
@@ -1260,7 +1260,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
     const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
     const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
-    const producer = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'step2_structure_predictor.py'), 'utf-8');
+    const producer = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'chemical_structure.py'), 'utf-8');
     const evidence = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'routing_evidence.py'), 'utf-8');
     const router = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'structure_routing.py'), 'utf-8');
 
@@ -1346,7 +1346,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
     const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
     const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
-    const producer = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'step2_structure_predictor.py'), 'utf-8');
+    const producer = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'chemical_structure.py'), 'utf-8');
     const drawing = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'structure_drawing.py'), 'utf-8');
     const server = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'server', 'pipeline_runner.py'), 'utf-8');
     // the contract: optional, null by default, so a report written before T245 loads unchanged
@@ -1379,7 +1379,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
     const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
     const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
-    const producer = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'step2_structure_predictor.py'), 'utf-8');
+    const producer = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'chemical_structure.py'), 'utf-8');
     const search = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'assembly_alternatives.py'), 'utf-8');
 
     // Each entity: the same fields in models.py and bgc.ts, and each documented. A table row per field where the entity has a section of its own;
@@ -1451,9 +1451,9 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     // alternative is a documented step2_warnings stage.
     for (const key of ['raichu_alternatives_attempted', 'raichu_alternatives_cap_exceeded']) {
       assert.ok(producer.includes(`"${key}"`), `Step 2 must write metadata.${key}`);
-      assert.ok(dictionarySection(dictionary, 'Step2StructureReport').includes(`\`${key}\``), `the dictionary must document metadata.${key}`);
+      assert.ok(dictionarySection(dictionary, 'ChemicalStructureReport').includes(`\`${key}\``), `the dictionary must document metadata.${key}`);
     }
-    assert.ok(producer.includes('step2_warning(\n                        "raichu-alternative"') || /step2_warning\(\s*"raichu-alternative"/.test(producer));
+    assert.ok(producer.includes('chemical_structure_warning(\n                        "raichu-alternative"') || /chemical_structure_warning\(\s*"raichu-alternative"/.test(producer));
     assert.ok(dictionarySection(dictionary, 'Step2Warning').includes('`raichu-alternative`'));
 
     // No component reads an alternative yet: the web may type them, not show them, until the card that does (an alternative is not the
@@ -1480,7 +1480,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
     const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
     const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
-    const producer = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'step2_structure_predictor.py'), 'utf-8');
+    const producer = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'chemical_structure.py'), 'utf-8');
     const search = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'assembly_alternatives.py'), 'utf-8');
 
     // The top-k skipped: a list of strings defaulting to [] (an older report loads), optional in TypeScript, described in the dictionary.
@@ -1522,7 +1522,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
 
     // The report counts the overrides in the free-form metadata the producer writes and the dictionary names.
     assert.ok(producer.includes('"raichu_first_drawable_calls"'));
-    assert.ok(dictionarySection(dictionary, 'Step2StructureReport').includes('`raichu_first_drawable_calls`'));
+    assert.ok(dictionarySection(dictionary, 'ChemicalStructureReport').includes('`raichu_first_drawable_calls`'));
 
     // The monomers follow what RAIChU drew; the domain record keeps the predictors' calls (no code rewrites a domain's headline fields).
     assert.ok(dictionarySection(dictionary, 'TierAStructurePrediction').includes('listed by that call, what RAIChU drew'));
@@ -1547,23 +1547,23 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
   // the three places are checked against the code that writes them: stages, keys and raichu_details keys.
   it('should type and document the Step 2 problems recorded in metadata (T115)', () => {
     const step2 = fs.readFileSync(
-      path.join(repoRoot, 'src', 'funsuite_bgc_np', 'step2_structure_predictor.py'),
+      path.join(repoRoot, 'src', 'funsuite_bgc_np', 'chemical_structure.py'),
       'utf-8'
     );
     const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
     const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
     const labels = fs.readFileSync(path.join(webDir, 'src', 'utils', 'step2Problems.ts'), 'utf-8');
 
-    // The entry's keys are the ones step2_warning() returns.
+    // The entry's keys are the ones chemical_structure_warning() returns.
     const entry = step2.match(/return \{"stage": stage, "bgc_id": bgc_id, "file": file, "message": message\}/);
-    assert.ok(entry, 'step2_warning() must return {stage, bgc_id, file, message}');
+    assert.ok(entry, 'chemical_structure_warning() must return {stage, bgc_id, file, message}');
     assert.deepStrictEqual([...tsInterfaceFields(types, 'Step2Warning')].sort(), ['bgc_id', 'file', 'message', 'stage']);
     const section = dictionarySection(dictionary, 'Step2Warning');
     for (const field of ['stage', 'bgc_id', 'file', 'message']) {
       assert.ok(section.includes(`| \`${field}\` |`), `the dictionary must document ${field}`);
     }
     // Every stage the code records is documented and has a label in the web view.
-    const stages = [...new Set([...step2.matchAll(/step2_warning\(\s*"([a-z-]+)"/g)].map((m) => m[1]))].sort();
+    const stages = [...new Set([...step2.matchAll(/chemical_structure_warning\(\s*"([a-z-]+)"/g)].map((m) => m[1]))].sort();
     assert.deepStrictEqual(stages, [
       'antismash-dir',
       'antismash-gbk',
@@ -1597,7 +1597,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       assert.ok(raichuRow.includes(`\`${key}\``), `raichu_details.${key} must be documented`);
       assert.match(types, new RegExp(`\\n {4}${key}\\?: `), `bgc.ts raichu_details must type ${key}`);
     }
-    const reportSection = dictionarySection(dictionary, 'Step2StructureReport');
+    const reportSection = dictionarySection(dictionary, 'ChemicalStructureReport');
     for (const key of ['raichu_structures_failed', 'step2_warnings', 'step2_warnings_by_stage']) {
       assert.ok(reportSection.includes(`\`${key}\``), `the report metadata must document ${key}`);
     }
@@ -1607,7 +1607,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
   // T203: the Step 2 tab words its cells from free-form keys of `raichu_details` and `metadata` (no Pydantic field), so the keys it
   // reads are checked against the three places: typed in bgc.ts, documented in the dictionary, written by the producer.
   it('should type, document and find in the producer the free-form keys the Step 2 tab reads for its cells (T203)', () => {
-    const step2 = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'step2_structure_predictor.py'), 'utf-8');
+    const step2 = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'chemical_structure.py'), 'utf-8');
     const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
     const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
     const reader = fs.readFileSync(path.join(webDir, 'src', 'utils', 'step2Record.ts'), 'utf-8');
@@ -1678,7 +1678,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       'utf-8'
     );
     const etl = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'etl.py'), 'utf-8');
-    const step3 = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'step3_chemical_classifier.py'), 'utf-8');
+    const step3 = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'chemical_classification.py'), 'utf-8');
     const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
     const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
 
@@ -1932,7 +1932,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     const runner = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'server', 'pipeline_runner.py'), 'utf-8');
     const defaults = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'defaults.py'), 'utf-8');
     const router = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'structure_routing.py'), 'utf-8');
-    const producer = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'step2_structure_predictor.py'), 'utf-8');
+    const producer = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'chemical_structure.py'), 'utf-8');
 
     // The two keys are the table's, the TypeScript type's (a Pick of the report's own `routing` record) and §1.C's.
     const table = defaults.match(/"structure_routing": \{"min_at_modules": (\d+), "assembly_cap": (\d+)\}/);
@@ -1959,7 +1959,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.match(router, /ROUTES_TSV_NAME = "structure_routes\.tsv"/);
     assert.ok(producer.includes('self.export_routes_tsv(predictions, routes_target)'), 'process_sample writes the routes table');
     assert.ok(producer.includes('"routes_tsv": str(routes_target) if routes_target else None,'));
-    assert.ok(dictionarySection(dictionary, 'Step2StructureReport').includes('`routes_tsv`'), '§7.D must document metadata.routes_tsv');
+    assert.ok(dictionarySection(dictionary, 'ChemicalStructureReport').includes('`routes_tsv`'), '§7.D must document metadata.routes_tsv');
     // The web reads neither: a job's card names the table, the pages show routes from the report. The route helper only mirrors the
     // producer's `NO_STRUCTURE_WHY` text, whose Needs review entry names the table (T231: the page does not print that one).
     const readers = [];

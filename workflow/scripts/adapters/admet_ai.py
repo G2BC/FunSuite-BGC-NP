@@ -8,7 +8,7 @@ the RDKit physicochemical block (``molecular_weight``, ``logP``, ``hydrogen_bond
 ``hydrogen_bond_donors``, ``Lipinski``, ``QED``, ``stereo_centers``, ``tpsa``, ``PAINS_alert``,
 ``BRENK_alert``, ``NIH_alert``), the TDC ADMET endpoints and the DrugBank percentiles. A SMILES
 RDKit rejects is listed under ``failures`` in the output JSON, never filled. Step 4 itself
-(``funsuite bioactivity``) runs the same command in-process; this adapter is the standalone
+(``funsuite bioactivity-properties``) runs the same command in-process; this adapter is the standalone
 tool for any SMILES list. Both must run in ``workflow/envs/admet_ai.yaml``
 (``admet_predict`` on PATH). See ``src/funsuite_bgc_np/admet_ai.py`` for the verified
 command-line and CSV contract.
@@ -21,7 +21,7 @@ from typing import Any
 
 from .base import ToolAdapter
 
-#: Flag ``funsuite bioactivity`` takes when ``bioactivity_properties.admet_ai.enabled`` is ``false``.
+#: Flag ``funsuite bioactivity-properties`` takes when ``bioactivity_properties.admet_ai.enabled`` is ``false``.
 ADMET_AI_SKIP_FLAG = "--skip-admet-ai"
 
 
@@ -32,7 +32,7 @@ def _is_false(value: Any) -> bool:
 
 
 def admet_ai_cli_options(config: dict[str, Any] | None) -> list[str]:
-    """CLI flags of ``funsuite bioactivity`` for the ``bioactivity_properties.admet_ai:`` config section.
+    """CLI flags of ``funsuite bioactivity-properties`` for the ``bioactivity_properties.admet_ai:`` config section.
 
     ``enabled: false`` becomes ``--skip-admet-ai`` (ADMET-AI is not called; the logP / TPSA /
     HBD / HBA / QED / Lipinski fields stay ``null``, ``not_computed``). Unknown keys are ignored.

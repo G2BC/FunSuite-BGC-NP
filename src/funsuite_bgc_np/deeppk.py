@@ -85,10 +85,10 @@ from .structure_completeness import split_wildcard
 from .tool_assets import HOME, default_asset_root
 
 #: A child of Step 4's logger (T119): its records (the job id of a submission, a retry, a withheld
-#: SMILES) reach the terminal and the log file ``funsuite.step4`` writes, which a logger of its own
+#: SMILES) reach the terminal and the log file ``funsuite.bioactivity_properties`` writes, which a logger of its own
 #: name without a handler never did. ``funsuite deeppk`` alone configures no handler: its answer
 #: lists each molecule's job id.
-logger = logging.getLogger("funsuite.step4.deeppk")
+logger = logging.getLogger("funsuite.bioactivity_properties.deeppk")
 
 #: Public Deep-PK API (job submission and polling share this URL).
 DEFAULT_ENDPOINT = "https://biosig.lab.uq.edu.au/deeppk/api/predict"

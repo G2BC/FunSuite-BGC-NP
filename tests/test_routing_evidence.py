@@ -24,7 +24,7 @@ from funsuite_bgc_np.consolidation.models import (
     CoreEvidence,
     MobilomeContext,
     PredictorCall,
-    Step2StructureReport,
+    ChemicalStructureReport,
     TierAStructurePrediction,
     ToolEvidence,
 )
@@ -38,13 +38,13 @@ from funsuite_bgc_np.routing_evidence import (
     split_core_labels,
     split_domain_order,
 )
-from funsuite_bgc_np.step2_structure_predictor import (
+from funsuite_bgc_np.chemical_structure import (
     METHOD_NOT_COMPUTED,
     STACHELHAUS_NN_METHOD,
     STACHELHAUS_NN_TOOL,
     AntiSmashHarvester,
     StachelhausNnRunner,
-    Step2StructurePredictor,
+    ChemicalStructurePredictor,
     TractabilityGate,
 )
 
@@ -374,7 +374,7 @@ class TestTheRecordCarriesTheEvidence:
 
     @staticmethod
     def _predict(bgc: ConsolidatedBGC, sample: str = DEMO, **kwargs: Any) -> TierAStructurePrediction:
-        return Step2StructurePredictor().predict_bgc(
+        return ChemicalStructurePredictor().predict_bgc(
             bgc,
             antismash_dir=FIXTURES / sample / "antismash",
             routing_sources=sources_of(sample),
@@ -386,7 +386,7 @@ class TestTheRecordCarriesTheEvidence:
     def test_a_tier_a_a_bypassed_and_a_ripp_record_each_carry_their_cores(self, monkeypatch: pytest.MonkeyPatch) -> None:
         # the substrate calls of antiSMASH's JSON (not in the trimmed fixture) that gate G5 reads for the assembled NRPS
         monkeypatch.setattr(
-            Step2StructurePredictor, "_specificity_domains", lambda self, *a, **k: called_domains("AFUA_6G12050", "AFUA_6G12080")
+            ChemicalStructurePredictor, "_specificity_domains", lambda self, *a, **k: called_domains("AFUA_6G12050", "AFUA_6G12080")
         )
         collinear = self._predict(bgc_of(DEMO, "BGC_008"))
         assert (collinear.tractability_tier, [c.locus_tag for c in collinear.cores or []]) == (
@@ -398,7 +398,7 @@ class TestTheRecordCarriesTheEvidence:
         # a RiPP is Tier A (A_PARTIAL) with a precursor ORF: FunBGCeX's `RiPP PP` on a protein of the BGC (item 28)
         ripp_bgc = bgc_of(DEMO, "BGC_001").model_copy(update={"consensus_class": "RiPP"})
         monkeypatch.setattr(
-            Step2StructurePredictor,
+            ChemicalStructurePredictor,
             "_routing_evidence",
             lambda self, bgc, *a, **k: evidence_of([
                 core_of("AFUA_6G00460", "FB:RiPP PP"),
@@ -411,19 +411,19 @@ class TestTheRecordCarriesTheEvidence:
     def test_the_route_decides_the_engines_and_the_cores_change_no_other_field(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """T233: with the cores the record is routed; what the route does not touch is the same with or without them."""
         monkeypatch.setattr(
-            Step2StructurePredictor, "_specificity_domains", lambda self, *a, **k: called_domains("AFUA_6G12050", "AFUA_6G12080")
+            ChemicalStructurePredictor, "_specificity_domains", lambda self, *a, **k: called_domains("AFUA_6G12050", "AFUA_6G12080")
         )
         bgc = bgc_of(DEMO, "BGC_008")
         routed_record = self._predict(bgc)
         assert routed_record.structure_route == "A_ASSEMBLE" and routed_record.a_domains
         # no evidence at all (no antiSMASH directory, no sources): no core, so SKIP, no engine and the same identity fields
-        bare = Step2StructurePredictor().predict_bgc(bgc.model_copy(), skip_raichu=True, skip_bgc_map=True)
+        bare = ChemicalStructurePredictor().predict_bgc(bgc.model_copy(), skip_raichu=True, skip_bgc_map=True)
         assert bare.structure_route == "SKIP" and bare.a_domains == [] and bare.tractability_tier == "Bypassed"
         identity = {"bgc_id", "consensus_class"}
         assert bare.model_dump(include=identity) == routed_record.model_dump(include=identity)
 
     def test_a_lone_call_without_sources_reads_the_antismash_directory(self) -> None:
-        record = Step2StructurePredictor().predict_bgc(
+        record = ChemicalStructurePredictor().predict_bgc(
             bgc_of(DEMO, "BGC_001"), antismash_dir=FIXTURES / DEMO / "antismash", skip_raichu=True, skip_bgc_map=True
         )
         (core,) = record.cores or []
@@ -436,7 +436,7 @@ class TestTheRecordCarriesTheEvidence:
         funbgcex = tmp_path / "funbgcex"
         shutil.copytree(FIXTURES / DEMO / "funbgcex", funbgcex)
         next(funbgcex.glob("results/*/CSVs/*_analysis.csv")).write_bytes(b"\xff\xfe\xfa")
-        predictor = Step2StructurePredictor()
+        predictor = ChemicalStructurePredictor()
         sources = RoutingEvidenceSources(antismash, funbgcex)
         records = [
             predictor.predict_bgc(bgc_of(DEMO, prefix), antismash_dir=antismash, routing_sources=sources, skip_raichu=True, skip_bgc_map=True)
@@ -455,7 +455,7 @@ class TestTheRecordCarriesTheEvidence:
         (antismash / "NC_007199.1.region001.gbk").write_bytes(b"")
         harvest = AntiSmashHarvester.harvest_domains(antismash)
         assert [p["stage"] for p in harvest.problems] == ["antismash-gbk"]
-        record = Step2StructurePredictor().predict_bgc(
+        record = ChemicalStructurePredictor().predict_bgc(
             bgc_of(DEMO, "BGC_001"), antismash_data=harvest, antismash_dir=antismash,
             routing_sources=RoutingEvidenceSources(antismash, None), skip_raichu=True, skip_bgc_map=True,
         )
@@ -488,8 +488,8 @@ class TestOlderReportsLoad:
         record = TierAStructurePrediction(
             bgc_id="B", consensus_class="NRPS", status="x", cores=list(cores_of(DEMO, "BGC_008").values())
         )
-        report = Step2StructureReport(sample_id="s", created_at="now", predictions=[record])
-        assert Step2StructureReport.model_validate_json(report.model_dump_json()) == report
+        report = ChemicalStructureReport(sample_id="s", created_at="now", predictions=[record])
+        assert ChemicalStructureReport.model_validate_json(report.model_dump_json()) == report
 
 
 class TestPredictorCalls:

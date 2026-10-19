@@ -30,11 +30,11 @@ from funsuite_bgc_np.consolidation.models import (
     MobilomeContext,
     TierAStructurePrediction,
 )
-from funsuite_bgc_np.step2_structure_predictor import (
+from funsuite_bgc_np.chemical_structure import (
     LOW_CONFIDENCE_NRPS_LIKE,
     LOW_CONFIDENCE_NRPS_MODULE,
     RaichuRunner,
-    Step2StructurePredictor,
+    ChemicalStructurePredictor,
     TractabilityGate,
 )
 
@@ -77,7 +77,7 @@ def recorder(monkeypatch: pytest.MonkeyPatch) -> Recorder:
 
 
 def predict(bgc: ConsolidatedBGC, **kwargs: Any):
-    predictor = Step2StructurePredictor()
+    predictor = ChemicalStructurePredictor()
     return predictor, predictor.predict_bgc(bgc, defer_bgc_map=True, **({"skip_bgc_map": True} | kwargs))
 
 
@@ -290,7 +290,7 @@ class TestTheRecordPerRoute:
         calls, flagged low confidence; the AT domain of the PKS part and the other gene's A domain are not; no SMILES, no
         RAIChU; the route, the tier, the status and `structure_source` are the bypassed record's, unchanged."""
         with_evidence(monkeypatch, [core("F1", "AS:NRPS", "AS:T1PKS", "FB:PKS-NRPS")])
-        monkeypatch.setattr(Step2StructurePredictor, "_specificity_domains", lambda self, *a, **k: TestTheRecordPerRoute.fused_calls())
+        monkeypatch.setattr(ChemicalStructurePredictor, "_specificity_domains", lambda self, *a, **k: TestTheRecordPerRoute.fused_calls())
         _, record = predict(bgc_with_genes("F1", "OTHER_GENE", consensus_class="Hybrid PKS-NRPS"))
         assert record.structure_route == B_HOMOLOGY and not record.mixed_locus
         assert (record.tractability_tier, record.status) == ("Bypassed", TractabilityGate.STATUS_BYPASSED)
@@ -308,14 +308,14 @@ class TestTheRecordPerRoute:
         assert [(c.part, c.structure_route) for c in record.cores[0].contributions] == [("protein", B_HOMOLOGY), ("nrps_module", A_PARTIAL)]
         # the report keeps loading, and the table of calls lists the module's A domain (not the AT domain)
         assert TierAStructurePrediction.model_validate_json(record.model_dump_json()) == record
-        tsv = Step2StructurePredictor.export_specificity_tsv([record], tmp_path / "calls.tsv").read_text(encoding="utf-8").splitlines()
+        tsv = ChemicalStructurePredictor.export_specificity_tsv([record], tmp_path / "calls.tsv").read_text(encoding="utf-8").splitlines()
         assert len(tsv) == 2 and tsv[1].startswith("BGC_001_scaffold_1\tF1\tF1_A0\t")
 
     def test_a_fused_core_beside_a_terpene_synthase_runs_no_predictor(self, monkeypatch: pytest.MonkeyPatch, recorder: Recorder) -> None:
         """The locus is B_CLASS: the design gives it no A-domain call, so nothing is asked and the record is the bypassed one."""
         with_evidence(monkeypatch, [core("F1", "AS:NRPS", "AS:T1PKS"), core("T1", "FB:TC (Pyr4)", start=30000)])
         monkeypatch.setattr(
-            Step2StructurePredictor, "_specificity_domains", lambda self, *a, **k: (_ for _ in ()).throw(AssertionError("no predictor"))
+            ChemicalStructurePredictor, "_specificity_domains", lambda self, *a, **k: (_ for _ in ()).throw(AssertionError("no predictor"))
         )
         _, record = predict(bgc_with_genes("F1", "T1", consensus_class="Hybrid PKS-NRPS"))
         assert record.structure_route == B_CLASS and record.a_domains == [] and "tools_executed" not in record.metadata
@@ -323,7 +323,7 @@ class TestTheRecordPerRoute:
     def test_the_pks_part_of_a_homology_locus_without_a_fused_core_gets_no_call(self, monkeypatch: pytest.MonkeyPatch, recorder: Recorder) -> None:
         with_evidence(monkeypatch, [core("P1", "FB:HR-PKS"), core("P2", "AS:T1PKS", start=20000)])
         monkeypatch.setattr(
-            Step2StructurePredictor, "_specificity_domains", lambda self, *a, **k: (_ for _ in ()).throw(AssertionError("no predictor"))
+            ChemicalStructurePredictor, "_specificity_domains", lambda self, *a, **k: (_ for _ in ()).throw(AssertionError("no predictor"))
         )
         _, record = predict(bgc_with_genes("P1", "P2", consensus_class="PKS"))
         assert record.structure_route == B_HOMOLOGY and record.a_domains == [] and "total_domains_detected" not in record.metadata
@@ -333,7 +333,7 @@ class TestTheRecordPerRoute:
         self, monkeypatch: pytest.MonkeyPatch, recorder: Recorder, engine: str
     ) -> None:
         with_evidence(monkeypatch, [core("F1", "AS:NRPS", "AS:T1PKS")])
-        monkeypatch.setattr(Step2StructurePredictor, "_specificity_domains", lambda self, *a, **k: TestTheRecordPerRoute.fused_calls())
+        monkeypatch.setattr(ChemicalStructurePredictor, "_specificity_domains", lambda self, *a, **k: TestTheRecordPerRoute.fused_calls())
         _, record = predict(bgc_with_genes("F1", "OTHER_GENE", consensus_class="Hybrid PKS-NRPS"), engine=engine)
         assert [d.domain_id for d in record.a_domains] == ["F1_A0"] and record.metadata["engine"] == engine
         assert recorder.raichu_calls == [] and record.predicted_structure_smiles is None
@@ -346,14 +346,14 @@ class TestTheRecordPerRoute:
             asked.append((sorted(loci), [d.domain_id for d in domains]))
             return domains
 
-        monkeypatch.setattr(Step2StructurePredictor, "_ask_maspr", ask)
-        monkeypatch.setattr(Step2StructurePredictor, "_specificity_domains", lambda self, *a, **k: TestTheRecordPerRoute.fused_calls())
+        monkeypatch.setattr(ChemicalStructurePredictor, "_ask_maspr", ask)
+        monkeypatch.setattr(ChemicalStructurePredictor, "_specificity_domains", lambda self, *a, **k: TestTheRecordPerRoute.fused_calls())
         with_evidence(monkeypatch, [core("F1", "AS:NRPS", "AS:T1PKS"), core("P1", "FB:HR-PKS", start=20000)])
         _, record = predict(bgc_with_genes("F1", "P1", "OTHER_GENE", consensus_class="Hybrid PKS-NRPS"), engine="maspr")
         assert asked == [(["F1"], ["F1_A0"])]
         assert record.metadata["tools_executed"] == ["Stachelhaus-NN", "MASPR"] and record.structure_route == B_HOMOLOGY
         # the pre-pass of `process_sample` and the standalone command ask the router the same question
-        predictor = Step2StructurePredictor()
+        predictor = ChemicalStructurePredictor()
         domains = predictor._maspr_domains(
             bgc_with_genes("F1", "P1"), evidence([core("F1", "AS:NRPS", "AS:T1PKS"), core("P1", "FB:HR-PKS", start=20000)]), None, "maspr", None
         )
@@ -369,7 +369,7 @@ class TestTheRecordPerRoute:
         with_evidence(monkeypatch, [core("C1", labels)])
         # an engine called for a route that does not allow it fails the test
         monkeypatch.setattr(
-            Step2StructurePredictor, "_specificity_domains", lambda self, *a, **k: (_ for _ in ()).throw(AssertionError("no predictor"))
+            ChemicalStructurePredictor, "_specificity_domains", lambda self, *a, **k: (_ for _ in ()).throw(AssertionError("no predictor"))
         )
         _, record = predict(bgc_with_genes("C1"))
         assert record.structure_route == route and (record.tractability_tier, record.status) == ("Bypassed", TractabilityGate.STATUS_BYPASSED)
@@ -391,7 +391,7 @@ class TestTheRecordPerRoute:
     def test_a_line_whose_domains_nobody_called_is_review_not_assembled(self, monkeypatch: pytest.MonkeyPatch, recorder: Recorder) -> None:
         """Gate G5: no predictor called a substrate, so no structure is assembled from guesses (decision D17)."""
         with_evidence(monkeypatch, nrps_line("N1", "N2"))
-        monkeypatch.setattr(Step2StructurePredictor, "_specificity_domains", lambda self, *a, **k: called_domains("N1", "N2")[:0])
+        monkeypatch.setattr(ChemicalStructurePredictor, "_specificity_domains", lambda self, *a, **k: called_domains("N1", "N2")[:0])
         _, record = predict(bgc_with_genes("N1", "N2"))
         assert record.structure_route == REVIEW and recorder.raichu_calls == [] and record.tractability_tier == "Bypassed"
         assert "a_domain_uncalled" in [r.code for r in record.route_reasons]
@@ -403,11 +403,11 @@ class TestTheRecordPerRoute:
         with_calls(monkeypatch, "N1", "N2")
         region = tmp_path / "region001.gbk"
         region.write_text("LOCUS x\n", encoding="utf-8")
-        monkeypatch.setattr(Step2StructurePredictor, "_find_bgc_genbank", staticmethod(lambda *a, **k: region))
-        predictor = Step2StructurePredictor()
+        monkeypatch.setattr(ChemicalStructurePredictor, "_find_bgc_genbank", staticmethod(lambda *a, **k: region))
+        predictor = ChemicalStructurePredictor()
         predictor.predict_bgc(bgc_with_genes("N1", "N2"), defer_bgc_map=True)
         assert len(predictor._pending_map) == 1  # the assembled locus's SMILES
-        predictor = Step2StructurePredictor()
+        predictor = ChemicalStructurePredictor()
         with_evidence(monkeypatch, [core("P1", "FB:HR-PKS")])
         predictor.predict_bgc(bgc_with_genes("P1"), defer_bgc_map=True)
         assert predictor._pending_map == []  # a bypassed locus has nothing to score

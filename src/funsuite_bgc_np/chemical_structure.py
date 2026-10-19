@@ -18,7 +18,7 @@ The structure route (T228, T233):
 Each core enzyme of a BGC gets a **route** from the evidence the Step 1 tools left on disk
 (:mod:`funsuite_bgc_np.structure_routing`: ``A_ASSEMBLE``, ``A_PARTIAL``, ``B_HOMOLOGY``, ``B_CLASS``, ``REVIEW``,
 ``SKIP``; the classes, gates G1 to G6 and the roll-up of ``docs/step_02_structure_routing.md``), and the locus route
-**decides what runs** (:func:`~funsuite_bgc_np.structure_routing.plan_engines`, :meth:`Step2StructurePredictor.predict_bgc`):
+**decides what runs** (:func:`~funsuite_bgc_np.structure_routing.plan_engines`, :meth:`ChemicalStructurePredictor.predict_bgc`):
 
 * ``A_ASSEMBLE``: the A-domain predictors, RAIChU and, on a whole SMILES, BGC-MAP (only when the *locus* route is
   ``A_ASSEMBLE``: a mixed locus runs no engine);
@@ -41,10 +41,10 @@ interface says the route (phase 3).
 The routes table (T235): next to ``step2_predictions.json`` every run writes ``structure_routes.tsv`` (one ``locus`` row per BGC
 and one ``core`` row per core protein: the route, its reason codes, the module counts and ``contig_edge``,
 :func:`~funsuite_bgc_np.structure_routing.routes_table`), from the same predictions as the JSON, with no time or path in it, so
-the same report gives the same bytes. :meth:`Step2StructurePredictor.process_sample` is the one place that writes the Step 2
-outputs; the CLI, the Snakemake rule and the web runner all reach it through ``funsuite structure``.
+the same report gives the same bytes. :meth:`ChemicalStructurePredictor.process_sample` is the one place that writes the Step 2
+outputs; the CLI, the Snakemake rule and the web runner all reach it through ``funsuite chemical-structure``.
 
-Routing evidence (T227): before anything runs, :meth:`Step2StructurePredictor.predict_bgc` harvests, for every
+Routing evidence (T227): before anything runs, :meth:`ChemicalStructurePredictor.predict_bgc` harvests, for every
 BGC, the evidence the structure routing reads (:mod:`funsuite_bgc_np.routing_evidence`: per core protein the
 antiSMASH rules, ``aSModule`` records, KS subtype, ``active_site_finder`` checks and ``contig_edge``, FunBGCeX's
 per-protein class and domain order, f-BGM's families) and records it in ``TierAStructurePrediction.cores``, and every
@@ -62,7 +62,7 @@ report and records the file on the hint (``svg``, relative to the results tree):
 decides nothing.
 
 Alternative assemblies (T234, decision D17): where the A-domain predictors of an ``A_ASSEMBLE`` locus disagree about a
-substrate, the headline structure is kept as it is and :meth:`Step2StructurePredictor._alternative_assemblies` assembles the
+substrate, the headline structure is kept as it is and :meth:`ChemicalStructurePredictor._alternative_assemblies` assembles the
 other combinations with the same :class:`RaichuRunner`, at most ``assembly_cap`` (``TOOL_DEFAULTS["structure_routing"]``, the
 headline included) assemblies per BGC and none above it (:mod:`funsuite_bgc_np.assembly_alternatives` chooses them: the
 predictors' own calls first, then each recorded top-k substrate one by one only while the combinations still fit, T238). They are
@@ -174,7 +174,7 @@ from .consolidation.models import (
     PredictorAlternative,
     PredictorCall,
     RoutingProvenance,
-    Step2StructureReport,
+    ChemicalStructureReport,
     StructureAlternative,
     StructureCompleteness,
     TierAStructurePrediction,
@@ -215,6 +215,7 @@ from .paras import (
     paras_root,
 )
 from .paras_driver import MODELS as PARAS_MODELS
+from .pipeline_steps import CHEMICAL_STRUCTURE, step_title
 from .reporting import TimeLimit, configure_step_logger
 from .ripp import RaichuUnavailableError, RippInputError
 from .routing_mapping import ITERATIVE_LIST_SHA256, MAPPING_SHA256, MAPPING_SOURCE, ROUTES
@@ -253,7 +254,7 @@ if TYPE_CHECKING:  # routing_evidence imports this module, so the runtime import
 
 #: Step 2's records go to stderr, once each (T119): ``propagate`` is off, because PIKAChU's own
 #: module-level ``logging.info()`` installs a root handler that would print every later record again.
-logger = configure_step_logger("funsuite.step2", "Step 2")
+logger = configure_step_logger(f"funsuite.{CHEMICAL_STRUCTURE}", step_title(CHEMICAL_STRUCTURE))
 
 #: The directory, beside ``step2_predictions.json``, where antiSMASH's core structure of every hint is drawn (T245):
 #: ``structures/hints/<bgc>_hint_<n>.svg``, ``<n>`` the place of the SMILES among the BGC's distinct hint SMILES (from 1).
@@ -321,7 +322,7 @@ LOW_CONFIDENCE_NRPS_MODULE = (
 
 
 class _Evidence(NamedTuple):
-    """The routing evidence of one BGC (:meth:`Step2StructurePredictor._routing_evidence`): the cores, antiSMASH's hint, the
+    """The routing evidence of one BGC (:meth:`ChemicalStructurePredictor._routing_evidence`): the cores, antiSMASH's hint, the
     ``routing-evidence`` problems of the BGC's own region file and the copies of the sample-wide ones it inherits."""
 
     cores: list[CoreEvidence]
@@ -365,7 +366,7 @@ def routing_inputs(
 
 
 
-def step2_warning(
+def chemical_structure_warning(
     stage: str, message: str, *, bgc_id: str | None = None, file: str | None = None, log: bool = True
 ) -> dict[str, Any]:
     """One recorded Step 2 problem, logged at WARNING (T115); the caller stores the returned entry.
@@ -427,7 +428,7 @@ class AntiSmashHarvest(dict[str, list[dict[str, Any]]]):
     """The ``{locus_tag: [domain dict]}`` of :meth:`AntiSmashHarvester.harvest_domains`, plus its problems.
 
     A plain dict for every consumer. ``problems`` lists each antiSMASH file that could not be read
-    (:func:`step2_warning` entries, stage ``antismash-gbk`` or ``antismash-json``, ``file`` = its name;
+    (:func:`chemical_structure_warning` entries, stage ``antismash-gbk`` or ``antismash-json``, ``file`` = its name;
     ``antismash-dir`` when the named directory does not exist),
     so the caller records them where the reader of the report sees them instead of in a debug line.
     """
@@ -480,7 +481,7 @@ class AntiSmashHarvester:
         if not p.is_dir():
             # A directory the caller named (Step 2 auto-detects one only when it exists).
             harvest.problems.append(
-                step2_warning(
+                chemical_structure_warning(
                     "antismash-dir",
                     f"antiSMASH directory {p} does not exist, so no antiSMASH domain call, coordinate "
                     "or protein sequence was harvested",
@@ -548,7 +549,7 @@ class AntiSmashHarvester:
                     raise ValueError("no GenBank record found (empty or not a GenBank file)")
                 if region_without_origin:
                     harvest.problems.append(
-                        step2_warning(
+                        chemical_structure_warning(
                             "antismash-gbk",
                             f"antiSMASH region GenBank {gf.name} has no readable 'Orig. start' / 'Orig. end' "
                             "comment, so its domain coordinates are relative to the file, not to the scaffold",
@@ -560,7 +561,7 @@ class AntiSmashHarvester:
                 # its feature table, bytes that are not UTF-8: UnicodeDecodeError, a score that is
                 # not a number); anything else is a bug and propagates.
                 harvest.problems.append(
-                    step2_warning(
+                    chemical_structure_warning(
                         "antismash-gbk",
                         f"antiSMASH GenBank {gf.name} could not be read ({error_text(exc)}); reading "
                         "of the file stopped there, so the domain coordinates and protein sequences "
@@ -722,7 +723,7 @@ class AntiSmashHarvester:
                 # not a number is a ValueError too. A layout antiSMASH never writes (AttributeError,
                 # KeyError, TypeError) is not classed as "no data": it propagates.
                 domains_by_locus.problems.append(
-                    step2_warning(
+                    chemical_structure_warning(
                         "antismash-json",
                         f"antiSMASH JSON {jf.name} could not be read ({error_text(exc)}); the "
                         "NRPS/PKS domain predictions it holds are missing",
@@ -2104,7 +2105,7 @@ def locus_proteins(
 class ParasRunner:
     """PARAS / PARASECT calls on the A domains Step 2 isolated: a fourth predictor of ``predictor_calls`` (T243, D13, D17, D19).
 
-    **Opt-in** (``funsuite structure --paras``, ``chemical_structure.paras.enabled``, the launcher's box): a run that does not ask for it
+    **Opt-in** (``funsuite chemical-structure --paras``, ``chemical_structure.paras.enabled``, the launcher's box): a run that does not ask for it
     makes no :class:`ParasRunner` and its report is what it was. The model is ``paras`` (the standard PARAS model, 37
     substrates) unless ``--paras-model`` names another of :data:`~funsuite_bgc_np.paras.PARAS_MODEL_KEYS`.
 
@@ -2216,7 +2217,7 @@ class ParasRunner:
             return
         driver = self.driver()
         rows, note = driver.predict(
-            ProteinInput(proteins=sorted(missing.items()), kind="step2"), model=self.model, top_n=self.top_n
+            ProteinInput(proteins=sorted(missing.items()), kind=CHEMICAL_STRUCTURE), model=self.model, top_n=self.top_n
         )
         self.runs += 1
         self.versions = dict(getattr(driver, "versions", {}) or {})
@@ -2242,7 +2243,7 @@ class ParasRunner:
         if key in self._said:
             return
         self._said.add(key)
-        self._warnings.setdefault(bgc_id or "", []).append(step2_warning("paras", message, bgc_id=bgc_id))
+        self._warnings.setdefault(bgc_id or "", []).append(chemical_structure_warning("paras", message, bgc_id=bgc_id))
 
     # -- the join -----------------------------------------------------------------------------
 
@@ -2455,7 +2456,7 @@ def _maspr_loci_for(bgc: ConsolidatedBGC, sources: RoutingEvidenceSources) -> se
 
     No A-domain call exists yet (the calls are what gate G5 reads, and MASPR is what is being asked for), so the router
     sees none and reports the proteins that passed G1, G3, G4 and G6 (the NRPS assembly line) and the NRPS-like cores of an
-    ``A_PARTIAL`` locus: :attr:`RoutingResult.maspr_loci`. The same router ``funsuite structure`` uses, on the same files.
+    ``A_PARTIAL`` locus: :attr:`RoutingResult.maspr_loci`. The same router ``funsuite chemical-structure`` uses, on the same files.
     """
     from .routing_evidence import harvest_core_evidence
 
@@ -2478,14 +2479,14 @@ def predict_sample_with_maspr(
 ) -> dict[str, Any]:
     """Standalone ``funsuite maspr``: MASPR calls for the A domains the structure route allows (T233).
 
-    Each BGC is routed first, by the router ``funsuite structure`` uses (the same routing evidence read from the same
+    Each BGC is routed first, by the router ``funsuite chemical-structure`` uses (the same routing evidence read from the same
     files); MASPR is asked only about the proteins the route allows (design 5.2): the NRPS assembly line that passed
     G1, G3, G4 and G6, and the NRPS-like cores. A BGC with no such protein (a PKS, a terpene synthase, a RiPP, a locus a
     gate sent to review, a locus with no core) sends MASPR nothing.
 
-    The A domains are isolated exactly as ``funsuite structure`` isolates them (same extractor,
+    The A domains are isolated exactly as ``funsuite chemical-structure`` isolates them (same extractor,
     same antiSMASH harvest), so the ``domain_id`` values match and the written JSON is the
-    external-predictions format ``funsuite structure --maspr-output`` reads. Domains MASPR
+    external-predictions format ``funsuite chemical-structure --maspr-output`` reads. Domains MASPR
     could not call are listed under ``uncalled`` and left out of ``predictions``, so a later
     ensemble run can still fill them from antiSMASH or the Stachelhaus-NN matcher.
 
@@ -2873,7 +2874,7 @@ def antismash_region_lookup(
 def _require_raichu() -> SimpleNamespace:
     """Return the RAIChU/PIKAChU entry points, or raise :class:`RaichuUnavailableError`.
 
-    RAIChU is never optional at the point of use: ``funsuite structure`` pre-flights the
+    RAIChU is never optional at the point of use: ``funsuite chemical-structure`` pre-flights the
     ``raichu`` entry before any work starts (``ensure_tool_ready``), and ``--skip-raichu``
     or ``--engine maspr`` are the supported ways to run Step 2 without it. A missing
     install is therefore an installation failure, not a reason to return empty results.
@@ -3515,7 +3516,7 @@ class RaichuRunner:
         assemblies of a core whose predictors disagree pass any.
 
         Every failure of the RAIChU/PIKAChU calls is recorded, never swallowed (T115): the result's
-        ``warnings`` holds one :func:`step2_warning` entry per problem (already logged at WARNING),
+        ``warnings`` holds one :func:`chemical_structure_warning` entry per problem (already logged at WARNING),
         and ``details`` carries the reason where it belongs: ``region_parse_error`` (the region
         file RAIChU could not parse; the structure then comes from the harvested domains),
         ``error`` (no structure: the assembly failed, or nothing could be assembled),
@@ -3557,7 +3558,7 @@ class RaichuRunner:
             except Exception as exc:
                 region_parse_error = error_text(exc)
                 warnings.append(
-                    step2_warning(
+                    chemical_structure_warning(
                         "raichu-region",
                         f"RAIChU could not parse antiSMASH region {as_region.name} ({region_parse_error}); "
                         "the structure is assembled from the harvested catalytic domains instead",
@@ -3573,7 +3574,7 @@ class RaichuRunner:
                 module_domains = self.harvest_module_domains(as_region)
             except (OSError, ValueError) as exc:
                 warnings.append(
-                    step2_warning(
+                    chemical_structure_warning(
                         "region-domains",
                         f"KR/DH/ER and TE/TD domains could not be read from {as_region.name if as_region else 'the region file'} "
                         f"({error_text(exc)}); the assembled modules lack them",
@@ -3652,7 +3653,7 @@ class RaichuRunner:
             if cyclic_failures:
                 details["cyclic_products_failed"] = cyclic_failures
                 warnings.append(
-                    step2_warning(
+                    chemical_structure_warning(
                         "raichu-cyclic",
                         f"{len(cyclic_failures)} cyclic product(s) could not be written as SMILES "
                         f"({cyclic_failures[0]}); the other product(s) are kept",
@@ -3664,7 +3665,7 @@ class RaichuRunner:
             cluster = None
             details["error"] = error_text(exc)
             warnings.append(
-                step2_warning(
+                chemical_structure_warning(
                     "raichu-structure",
                     f"RAIChU could not assemble the structure ({details['error']}); the BGC has no SMILES",
                     bgc_id=bgc.consolidated_id,
@@ -3701,7 +3702,7 @@ class RaichuRunner:
             if svg_errors:
                 details["svg_error"] = "; ".join(svg_errors)
                 warnings.append(
-                    step2_warning(
+                    chemical_structure_warning(
                         "raichu-svg",
                         f"{details['svg_error']}; the SMILES is kept",
                         bgc_id=bgc.consolidated_id,
@@ -3716,7 +3717,7 @@ class RaichuRunner:
 # ==============================================================================
 
 
-class Step2StructurePredictor:
+class ChemicalStructurePredictor:
     """Orchestrator for Step 2 Structure Prediction.
 
     Coordinates the Tractability Gate routing, execution of active Tier A tools,
@@ -3734,10 +3735,10 @@ class Step2StructurePredictor:
     ) -> None:
         """Initialize Step 2 Structure Predictor.
 
-        ``timeout_min`` (``funsuite structure --timeout-min``; default
+        ``timeout_min`` (``funsuite chemical-structure --timeout-min``; default
         ``TOOL_TIMEOUTS_MIN["chemical_structure"]``) bounds the BGC-MAP driver runs and, under
         ``engine="maspr"``, the MASPR driver runs (T190) of each :meth:`process_sample` together
-        (T88). ``cpus`` (``funsuite structure --cpus``; ``None``: every available CPU, T100) is the
+        (T88). ``cpus`` (``funsuite chemical-structure --cpus``; ``None``: every available CPU, T100) is the
         job's allocation: the torch/BLAS pools of the BGC-MAP driver and of the MASPR driver this
         predictor starts run with that many threads. RAIChU and the Stachelhaus-NN matcher are
         single-threaded Python and take no count.
@@ -3777,7 +3778,7 @@ class Step2StructurePredictor:
         """The Step 2 budget: started by :meth:`process_sample`, else on first use."""
         if self._time_limit is None:
             self._time_limit = TimeLimit.start(
-                "chemical_structure", self.timeout_min, tool="the BGC-MAP, MASPR and PARAS driver runs (Step 2, funsuite structure)"
+                "chemical_structure", self.timeout_min, tool="the BGC-MAP, MASPR and PARAS driver runs (Chemical Structure, funsuite chemical-structure)"
             )
         return self._time_limit
 
@@ -4132,7 +4133,7 @@ class Step2StructurePredictor:
             self._append_warnings(
                 prediction,
                 [
-                    step2_warning(
+                    chemical_structure_warning(
                         "routing",
                         f"the structure route of {bgc.consolidated_id} was not computed ({routing_error}); "
                         "no engine ran for it",
@@ -4145,7 +4146,7 @@ class Step2StructurePredictor:
             self._append_warnings(
                 prediction,
                 [
-                    step2_warning(
+                    chemical_structure_warning(
                         "routing-mapping",
                         f"{label.tool} wrote {label.label!r} for {label.locus_tag}, which the approved mapping "
                         f"({MAPPING_SOURCE}) has no row for: the core is routed REVIEW",
@@ -4308,7 +4309,7 @@ class Step2StructurePredictor:
                     hunt_res = None
                     raichu_details = {"source_mode": "none", "region_file": gbk_file.name, "error": str(exc)}
                     warnings.append(
-                        step2_warning(
+                        chemical_structure_warning(
                             "ripp-hunter",
                             f"RiPP precursor search skipped, its GenBank could not be read: {exc}",
                             bgc_id=bgc.consolidated_id,
@@ -4316,7 +4317,7 @@ class Step2StructurePredictor:
                         )
                     )
                 for note in (hunt_res or {}).get("warnings", []):
-                    warnings.append(step2_warning("ripp-hunter", note, bgc_id=bgc.consolidated_id, file=gbk_file.name))
+                    warnings.append(chemical_structure_warning("ripp-hunter", note, bgc_id=bgc.consolidated_id, file=gbk_file.name))
                 top_cand = (hunt_res or {}).get("top_candidate")
                 if hunt_res is not None and top_cand and top_cand.get("core_peptide"):
                     core_pep = top_cand["core_peptide"]
@@ -4674,7 +4675,7 @@ class Step2StructurePredictor:
             )
             if error:
                 warnings.append(
-                    step2_warning(
+                    chemical_structure_warning(
                         "raichu-alternative",
                         f"alternative assembly {rank} of {bgc.consolidated_id} ("
                         + ", ".join(f"{c.domain_id} = {c.substrate}" for c in choices)
@@ -4802,7 +4803,7 @@ class Step2StructurePredictor:
                         try:
                             reason = draw(hint.smiles, target)
                         except StructureDrawingUnavailable as exc:
-                            unavailable = step2_warning(
+                            unavailable = chemical_structure_warning(
                                 "routing-evidence",
                                 f"no hint_smiles could be drawn: {exc}; their svg is null and the Step 2 tab shows them as text",
                             )
@@ -4813,7 +4814,7 @@ class Step2StructurePredictor:
                             method = method or drawing_method()
                         else:
                             entries.append(
-                                step2_warning(
+                                chemical_structure_warning(
                                     "routing-evidence",
                                     f"the hint_smiles {hint.smiles} of {hint.region} was not drawn ({reason}); its svg is "
                                     "null and the Step 2 tab shows it as text",
@@ -4859,7 +4860,7 @@ class Step2StructurePredictor:
         harvest = harvest_core_evidence(bgc, sources)
         reported = {p.get("file") for p in getattr(antismash_data, "problems", []) if p.get("file")}
         own = [
-            step2_warning("routing-evidence", problem.message, bgc_id=bgc.consolidated_id, file=problem.file)
+            chemical_structure_warning("routing-evidence", problem.message, bgc_id=bgc.consolidated_id, file=problem.file)
             for problem in harvest.problems
             if problem.file not in reported
         ]
@@ -4870,9 +4871,9 @@ class Step2StructurePredictor:
             key = (problem.file, problem.message)
             if key not in self._routing_shared:
                 self._routing_shared.add(key)
-                self.step2_warnings.append(step2_warning("routing-evidence", problem.message, file=problem.file))
+                self.step2_warnings.append(chemical_structure_warning("routing-evidence", problem.message, file=problem.file))
             inherited.append(
-                step2_warning("routing-evidence", problem.message, bgc_id=bgc.consolidated_id, file=problem.file, log=False)
+                chemical_structure_warning("routing-evidence", problem.message, bgc_id=bgc.consolidated_id, file=problem.file, log=False)
             )
         return _Evidence(harvest.cores, harvest.hints, own, inherited)
 
@@ -5203,7 +5204,7 @@ class Step2StructurePredictor:
         skip_ripp: bool = False,
         funbgcex_dir: Path | str | None = None,
         **kwargs: Any,
-    ) -> Step2StructureReport:
+    ) -> ChemicalStructureReport:
         """Ingest Step 1 consolidated database and generate Step 2 structure predictions.
 
         Args:
@@ -5222,7 +5223,7 @@ class Step2StructurePredictor:
             **kwargs: Extra parameters.
 
         Returns:
-            Step2StructureReport detailing all predictions and summary metrics.
+            ChemicalStructureReport detailing all predictions and summary metrics.
         """
         in_p = Path(input_path).expanduser().resolve()
         if not in_p.is_file():
@@ -5372,13 +5373,13 @@ class Step2StructurePredictor:
             1 for p in predictions if p.predicted_structure_smiles
         )
         # BGC-MAP scores a RAIChU SMILES, so it can only have run for an engine that carries
-        # RAIChU; `required_tools_for_step(2, engine=...)` gates it on exactly this condition.
+        # RAIChU; `required_tools_for_step("chemical_structure", engine=...)` gates it on exactly this condition.
         bgc_map_possible = (
             not skip_bgc_map and not skip_raichu and engine in ("ensemble", "raichu")
         )
 
         routing_parameters = RoutingParameters.from_defaults()
-        step2_report = Step2StructureReport(
+        chemical_structure_report = ChemicalStructureReport(
             sample_id=report.sample_id,
             created_at=datetime.now(timezone.utc).isoformat(),
             total_bgcs=len(report.bgcs),
@@ -5480,7 +5481,7 @@ class Step2StructurePredictor:
             out_p = Path(output_path).expanduser().resolve()
             out_p.parent.mkdir(parents=True, exist_ok=True)
             with open(out_p, "w", encoding="utf-8") as f:
-                f.write(step2_report.model_dump_json(indent=2))
+                f.write(chemical_structure_report.model_dump_json(indent=2))
             logger.info("Saved Step 2 structure prediction report to %s", out_p)
 
             updated_db_path = (
@@ -5490,4 +5491,4 @@ class Step2StructurePredictor:
                 f.write(report.model_dump_json(indent=2))
             logger.info("Saved augmented consolidated database to %s", updated_db_path)
 
-        return step2_report
+        return chemical_structure_report

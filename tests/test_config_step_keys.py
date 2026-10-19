@@ -63,7 +63,7 @@ def _parse_common(config: dict) -> dict:
     """Execute the parse-time checks of common.smk (from the Step 1 producers on) against ``config``."""
     text = COMMON_SMK.read_text(encoding="utf-8")
     namespace = {"config": config, "WorkflowError": _WorkflowError}
-    exec(compile(text[text.index("STEP1_MINING_TOOLS = [") :], str(COMMON_SMK), "exec"), namespace)
+    exec(compile(text[text.index("BGC_MINING_MINING_TOOLS = [") :], str(COMMON_SMK), "exec"), namespace)
     return namespace
 
 
@@ -330,13 +330,13 @@ class TestARealDryRun(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0, output)
             self.assertIn("WorkflowError", output)
             self.assertIn("Unknown key(s) at the top level of the config: step2, step3, step4.", output)
-            self.assertNotIn("step2_structure_prediction", output)  # no job was planned
+            self.assertIsNone(re.search(r"^chemical_structure\s+1$", output, re.M), output)  # no job was planned
 
             result = self._dry_run(directory, SHIPPED_CONFIGS[0])
             output = result.stdout + result.stderr
             self.assertEqual(result.returncode, 0, output)
-            for rule in ("step2_structure_prediction", "step3_chemical_classification", "step4_bioactivity_and_properties"):
-                self.assertIn(rule, output)
+            for rule in ("chemical_structure", "chemical_classification", "bioactivity_properties"):
+                self.assertRegex(output, rf"(?m)^{rule}\s+1$")  # a job of the rule is planned
 
 
 if __name__ == "__main__":

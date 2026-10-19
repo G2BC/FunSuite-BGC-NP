@@ -440,7 +440,7 @@ function battery(mod) {
 }
 
 describe('The words of a record no structure engine ran for, and the RiPP record, rest on what the producer writes (T244)', () => {
-  const producer = read('src', 'funsuite_bgc_np', 'step2_structure_predictor.py');
+  const producer = read('src', 'funsuite_bgc_np', 'chemical_structure.py');
   const method = (name) => producer.match(new RegExp(`    def ${name}\\([\\s\\S]*?\\n(?=    def )`))?.[0] ?? '';
 
   it('gives the record of the four routes that run no structure engine to _bypassed_record, and the fused module\'s calls to Homology analog alone', () => {

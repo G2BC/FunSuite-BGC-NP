@@ -5,8 +5,8 @@ tools already wrote and the repository parsers do not keep. This module only **p
 tool, opens no network connection, downloads nothing and decides no route, class or gate.
 
 * the antiSMASH **region GenBank** of the BGC, chosen exactly as RAIChU chooses it
-  (:func:`~funsuite_bgc_np.step2_structure_predictor.antismash_region_lookup`) and shifted by its origin
-  (:func:`~funsuite_bgc_np.step2_structure_predictor.antismash_region_origin`, T150): per CDS the rule that
+  (:func:`~funsuite_bgc_np.chemical_structure.antismash_region_lookup`) and shifted by its origin
+  (:func:`~funsuite_bgc_np.chemical_structure.antismash_region_origin`, T150): per CDS the rule that
   nominated the protein (``gene_functions``: ``biosynthetic (rule-based-clusters) NRPS: Condensation``), the
   ``aSModule`` records, the NRPS/PKS ``aSDomain`` features with their subtypes and the ``region`` qualifier
   ``contig_edge``;
@@ -56,7 +56,7 @@ from .consolidation.models import (
     upstream_method,
 )
 from .consolidation.ontology import standardize_scaffold_name
-from .step2_structure_predictor import (
+from .chemical_structure import (
     STRAND_NOT_RECORDED,
     antismash_json_files,
     antismash_region_lookup,

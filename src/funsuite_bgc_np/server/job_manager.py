@@ -8,6 +8,8 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
+from ..pipeline_steps import BGC_MINING, BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE
+
 
 ALL_PIPELINE_TOOLS = [
     # Step 1
@@ -86,10 +88,15 @@ PIPELINE_STEPS = [
     {"step": 4, "title": "Bioactivity & Properties", "badge": "Step 4", "alsoRuns": []},
 ]
 
+#: The stage of ``PIPELINE_STEPS`` (the job record's ``step``) that runs each pipeline step (T251). The job
+#: record and the progress page keep their four stages, numbered as the page shows them, until T253
+#: names them by step id (``docs/pipeline_five_steps.md`` §3.7); the runner reaches them only through this.
+JOB_STAGE_OF_STEP = {BGC_MINING: 1, CHEMICAL_STRUCTURE: 2, CHEMICAL_CLASSIFICATION: 3, BIOACTIVITY_PROPERTIES: 4}
+
 #: What a card says when its job failed while it was running (:meth:`JobManager.fail_job`).
 INTERRUPTED_SNIPPET = "Stopped: the job failed while this tool was running; the reason is in the log below"
 
-#: Stages that run as ONE process or call (Step 2: ``funsuite structure``; Steps 3 and 4: one
+#: Stages that run as ONE process or call (Step 2: ``funsuite chemical-structure``; Steps 3 and 4: one
 #: ``process_sample`` call each). Their cards start and end together, so a card's own duration
 #: would be the stage's, repeated on every card: they get none, and ``Job.step_durations`` carries
 #: the stage's. Step 1 runs its mining tools one after another and each one is timed.

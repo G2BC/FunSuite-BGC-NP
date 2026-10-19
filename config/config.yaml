@@ -124,8 +124,8 @@ timeouts:
   bgc_mac_map: 1440 # standalone `funsuite bgc-mac` / `bgc-map` (run_mining_tool.py bgc_mac_map)
   admet_ai: 1440 # standalone `funsuite admet-ai` (run_mining_tool.py admet_ai)
   chamois: 1440 # standalone `funsuite chamois` (run_mining_tool.py chamois)
-  maspr: 1440 # standalone `funsuite maspr` (MASPR driver); `funsuite structure --engine maspr` runs under chemical_structure
-  npclassifier: 1440 # standalone `funsuite npclassifier` (NP-Classifier driver); inside `funsuite classify` it runs under chemical_classification
+  maspr: 1440 # standalone `funsuite maspr` (MASPR driver); `funsuite chemical-structure --engine maspr` runs under chemical_structure
+  npclassifier: 1440 # standalone `funsuite npclassifier` (NP-Classifier driver); inside `funsuite chemical-classification` it runs under chemical_classification
   paras: 1440 # standalone `funsuite paras` (PARAS / PARASECT driver); no Step 2 run calls it yet (T243)
   deeploc2: 1440 # standalone `funsuite deeploc2` (DeepLoc 2.1 driver, licensed, T293); no step calls it yet (T275)
 
@@ -384,7 +384,7 @@ chemical_classification:
   # GenBank (no predicted structure needed), in workflow/envs/chamois.yaml, reached through
   # FUNSUITE_CHAMOIS_ENV; its model and HMMs ship inside the package, so nothing is downloaded and
   # nothing leaves the machine. OPT-IN (decision 15, T101): `enabled: false` is the default and no
-  # CHAMOIS run happens. `enabled: true` passes `funsuite classify --chamois` and adds `chamois` to
+  # CHAMOIS run happens. `enabled: true` passes `funsuite chemical-classification --chamois` and adds `chamois` to
   # the pre-flight (a missing one fails it). With `enabled: false` no flag is passed, the
   # pre-flight does not check it, every `chamois` block stays null and the report says "not
   # requested". `funsuite setup` installs the environment either way.
@@ -393,7 +393,7 @@ chemical_classification:
 
 # NP-Classifier (Step 3, T38, T191; Kim et al. 2021, doi:10.1021/acs.jnatprod.1c00399): upstream's
 # classifier (mwang87/NP-Classifier at the pinned commit and its three Zenodo models) runs LOCALLY.
-# `funsuite classify` starts one driver process of the funsuite-npclassifier environment
+# `funsuite chemical-classification` starts one driver process of the funsuite-npclassifier environment
 # (FUNSUITE_NPCLASSIFIER_ENV, stored by `funsuite setup --tools npclassifier`), which loads the
 # models once and answers every unique Step 2 SMILES by calling upstream's own function, and fills
 # npclassifier_pathway/superclass/class (method upstream:npclassifier@<commit>-zenodo-5068687). There
@@ -407,7 +407,7 @@ npclassifier:
   enabled: true
 
 # ClassyFire REST service (Step 3, T39; Djoumbou Feunang et al. 2016, doi:10.1186/s13321-016-0174-y).
-# `funsuite classify` computes the standard InChIKey of each unique Step 2 SMILES with RDKit,
+# `funsuite chemical-classification` computes the standard InChIKey of each unique Step 2 SMILES with RDKit,
 # asks GET {mirror}/entities/{InChIKey}.json (Fiehn lab HTTPS cache of ClassyFire), then
 # GET {endpoint}/entities/{InChIKey}.json (Wishart origin, HTTP only), and, when neither holds
 # the structure, POSTs a STRUCTURE query to {endpoint}/queries.json and polls
@@ -454,7 +454,7 @@ bioactivity_properties:
 # Deep-PK REST service (Step 4, T91; Myung, de Sá & Ascher 2024, doi:10.1093/nar/gkae254).
 # OPT-IN (decision 15, T95): `enabled: false` is the default and NOTHING is sent. Set
 # `enabled: true` only if the predicted structures may leave this machine: the rule then passes
-# `funsuite bioactivity --deeppk`, which submits the unique Step 2 SMILES as one job to the
+# `funsuite bioactivity-properties --deeppk`, which submits the unique Step 2 SMILES as one job to the
 # University of Queensland server (POST {endpoint}, then GET {endpoint} with the job id every
 # `poll_interval_s` until the answer or `job_timeout_s`; the server keeps submitted molecules
 # for 7 days) and records, per BGC, the service's own prediction, probability and

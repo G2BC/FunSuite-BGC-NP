@@ -24,7 +24,7 @@ from funsuite_bgc_np.defaults import available_cpus
 from funsuite_bgc_np.server import (
     FunSuiteServerHandler,
     JobManager,
-    is_allowed_step1_file,
+    is_allowed_bgc_mining_file,
 )
 from funsuite_bgc_np.server.job_manager import INTERRUPTED_SNIPPET
 from funsuite_bgc_np.server.pipeline_runner import _preflight as REAL_PREFLIGHT
@@ -56,7 +56,7 @@ class TestExtensionValidation:
             "DATASET.ZIP",
         ]
         for fn in valid:
-            assert is_allowed_step1_file(fn) is True, f"Expected {fn} to be allowed"
+            assert is_allowed_bgc_mining_file(fn) is True, f"Expected {fn} to be allowed"
 
     def test_rejected_extensions(self):
         invalid = [
@@ -72,7 +72,7 @@ class TestExtensionValidation:
             "data.xml",
         ]
         for fn in invalid:
-            assert is_allowed_step1_file(fn) is False, f"Expected {fn} to be rejected"
+            assert is_allowed_bgc_mining_file(fn) is False, f"Expected {fn} to be rejected"
 
 
 class TestJobManager:
@@ -378,11 +378,11 @@ class TestServerEndpoints:
                 urllib.request.urlopen(f"{base_url}/api/results{query}")
             assert exc_info.value.code == 404, query
 
-    def test_results_serve_the_step3_and_step4_files_the_cli_writes(self, server):
-        """A sample laid out by `funsuite classify` + `funsuite bioactivity` (the paths the Snakemake
+    def test_results_serve_the_chemical_classification_and_bioactivity_properties_files_the_cli_writes(self, server):
+        """A sample laid out by `funsuite chemical-classification` + `funsuite bioactivity-properties` (the paths the Snakemake
         rules declare too) is served with its Step 3 and Step 4 records, no file renamed (T84)."""
-        from funsuite_bgc_np.step3_chemical_classifier import Step3ChemicalClassifier
-        from funsuite_bgc_np.step4_bioactivity_properties import Step4BioactivityPropertiesPredictor
+        from funsuite_bgc_np.chemical_classification import ChemicalClassifier
+        from funsuite_bgc_np.bioactivity_properties import BioactivityPropertiesPredictor
 
         base_url, _, _, results_dir = server
         sample = "GCA_000084.1"
@@ -414,20 +414,20 @@ class TestServerEndpoints:
             encoding="utf-8",
         )
         # The CLI defaults, offline: no BGC-MAC, CHAMOIS, NPClassifier, ClassyFire or ADMET-AI call.
-        Step3ChemicalClassifier().process_sample(
+        ChemicalClassifier().process_sample(
             sample_dir, skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True
         )
-        Step4BioactivityPropertiesPredictor(skip_admet_ai=True).process_sample(sample_dir)
-        step3 = json.loads((sample_dir / "classification" / "step3_classification.json").read_text(encoding="utf-8"))
-        step4 = json.loads((sample_dir / "bioactivity" / "step4_bioactivity.json").read_text(encoding="utf-8"))
+        BioactivityPropertiesPredictor(skip_admet_ai=True).process_sample(sample_dir)
+        chemical_classification = json.loads((sample_dir / "classification" / "step3_classification.json").read_text(encoding="utf-8"))
+        bioactivity_properties = json.loads((sample_dir / "bioactivity" / "step4_bioactivity.json").read_text(encoding="utf-8"))
         assert (sample_dir / "bioactivity" / "bioactivity_predictions.tsv").is_file()
 
         with urllib.request.urlopen(f"{base_url}/api/results?sample={sample}") as resp:
             served = {b["consolidated_id"]: b for b in json.loads(resp.read().decode("utf-8"))["bgcs"]}
 
-        for record in step3["classifications"]:
+        for record in chemical_classification["classifications"]:
             assert served[record["bgc_id"]]["chemical_classification"] == record
-        for record in step4["predictions"]:
+        for record in bioactivity_properties["predictions"]:
             assert served[record["bgc_id"]]["bioactivity_properties"] == record
         assert served["BGC_1"]["bioactivity_properties"]["molecular_weight"] == 146.15
         assert served["BGC_1"]["bioactivity_properties"]["method"].startswith("upstream:pikachu-chem@")
@@ -542,7 +542,7 @@ class TestServerEndpoints:
             with zipfile.ZipFile(io.BytesIO(resp.read())) as zf:
                 assert zf.namelist() == ["S3/a.txt"]
 
-    def test_download_zip_carries_the_step2_outputs_including_the_routes_table(self, server):
+    def test_download_zip_carries_the_chemical_structure_outputs_including_the_routes_table(self, server):
         """T235: the results ZIP archives every file of the sample, so `structures/structure_routes.tsv` (a file the Step 2
         run wrote beside its report, with no list anywhere naming it) is in it, byte for byte."""
         from funsuite_bgc_np.structure_routing import ROUTES_TSV_NAME
@@ -762,7 +762,7 @@ class TestServerEndpoints:
 class TestEnrichmentAndEmptyServe:
     """Test clean empty serve initialization and Step 2-4 JSON enrichment."""
 
-    def test_enrich_consolidated_json_with_step2_3_4(self, tmp_path):
+    def test_enrich_consolidated_json_with_chemical_structure_chemical_classification_bioactivity_properties(self, tmp_path):
         sample_dir = tmp_path / "results" / "test_fungus"
         cons_dir = sample_dir / "consolidated"
         cons_dir.mkdir(parents=True)
@@ -795,8 +795,8 @@ class TestEnrichmentAndEmptyServe:
         prod_svg = svg_dir / "BGC_001_scaffold_1_raichu_product.svg"
         prod_svg.write_text('<svg id="prod">Product SVG</svg>', encoding="utf-8")
 
-        step2_file = struct_dir / "step2_predictions.json"
-        step2_data = {
+        chemical_structure_file = struct_dir / "step2_predictions.json"
+        chemical_structure_data = {
             "sample_id": "test_fungus",
             "predictions": [
                 {
@@ -810,13 +810,13 @@ class TestEnrichmentAndEmptyServe:
                 }
             ],
         }
-        step2_file.write_text(json.dumps(step2_data), encoding="utf-8")
+        chemical_structure_file.write_text(json.dumps(chemical_structure_data), encoding="utf-8")
 
         # Step 3 chemical classification
         class_dir = sample_dir / "classification"
         class_dir.mkdir(parents=True)
-        step3_file = class_dir / "step3_classification.json"
-        step3_data = {
+        chemical_classification_file = class_dir / "step3_classification.json"
+        chemical_classification_data = {
             "sample_id": "test_fungus",
             "classifications": [
                 {
@@ -829,13 +829,13 @@ class TestEnrichmentAndEmptyServe:
                 }
             ],
         }
-        step3_file.write_text(json.dumps(step3_data), encoding="utf-8")
+        chemical_classification_file.write_text(json.dumps(chemical_classification_data), encoding="utf-8")
 
         # Step 4 bioactivity
         bio_dir = sample_dir / "bioactivity"
         bio_dir.mkdir(parents=True)
-        step4_file = bio_dir / "step4_bioactivity.json"
-        step4_data = {
+        bioactivity_properties_file = bio_dir / "step4_bioactivity.json"
+        bioactivity_properties_data = {
             "sample_id": "test_fungus",
             "predictions": [
                 {
@@ -849,7 +849,7 @@ class TestEnrichmentAndEmptyServe:
                 }
             ],
         }
-        step4_file.write_text(json.dumps(step4_data), encoding="utf-8")
+        bioactivity_properties_file.write_text(json.dumps(bioactivity_properties_data), encoding="utf-8")
 
         # Execute enrichment
         enrich_consolidated_json(cons_file)
@@ -1202,14 +1202,14 @@ def test_tool_ids_of_smips_and_cassis_are_separate_cards() -> None:
     assert {"smips", "cassis"} <= set(job.tools)
 
 
-def test_step2_log_names_reach_the_matcher_card_never_a_maspr_one() -> None:
+def test_chemical_structure_log_names_reach_the_matcher_card_never_a_maspr_one() -> None:
     """The Stachelhaus-NN matcher has its own card (T68); upstream MASPR has none, so a MASPR
     name is credited to no card, neither the matcher's nor RAIChU's."""
     from funsuite_bgc_np.server.pipeline_runner import JobPipelineReporter
 
     reporter = JobPipelineReporter.__new__(JobPipelineReporter)
     assert reporter._map_tool_id("Stachelhaus-NN matcher") == "stachelhaus_nn"
-    assert reporter._map_tool_id("Structure Prediction (funsuite structure)") == "raichu"
+    assert reporter._map_tool_id("Structure Prediction (funsuite chemical-structure)") == "raichu"
     assert reporter._map_tool_id("MASPR (upstream maspr_server.py)") is None
     job = JobManager().create_job("j", "S1", "/in", "/out")
     assert "stachelhaus_nn" in job.tools and "maspr" not in job.tools
@@ -1372,8 +1372,8 @@ class TestWorkerAnchorTools:
             from funsuite_bgc_np import mining
 
             options = inspect.signature(mining.discover_bgcs).bind(genomes, **kwargs).arguments
-            mining.register_step1_tools()
-            mining.check_step1_options(options.get("kwargs", {}))
+            mining.register_bgc_mining_tools()
+            mining.check_bgc_mining_options(options.get("kwargs", {}))
             raise RuntimeError("stopped after the Step 1 dispatch")
 
         monkeypatch.setattr(pipeline_runner, "discover_bgcs", fake_discover)
@@ -1423,7 +1423,7 @@ class TestWorkerAnchorTools:
         assert record["discover"][0]["cassis_anchors"] == ["AFUA_6G09660"]
 
     def test_icsbgc_keeps_the_cassis_stack_in_its_gate_unless_asked(self, worker):
-        """T71: like `funsuite mine`, icsbgc is gated with cassis.pl unless the toggle is on."""
+        """T71: like `funsuite bgc-mining`, icsbgc is gated with cassis.pl unless the toggle is on."""
         run, record = worker
         run("j6", tools="antismash,icsbgc")
         assert record["preflight"] == [["antismash", "icsbgc", "consolidate"]]
@@ -1865,7 +1865,7 @@ def test_the_corefinder_card_links_the_run_consolidation_integrated(tmp_path, mo
         (own.parent / "fungi_bgc_consolidated.json").write_text(json.dumps({"metadata": metadata}), encoding="utf-8")
 
     def preflight(jm, jid, rep, step, tools, **kwargs):
-        if step == 2:
+        if step == "chemical_structure":
             raise RuntimeError("stopped before Step 2")
 
     monkeypatch.setattr(pipeline_runner, "discover_bgcs", fake_discover)
@@ -2557,14 +2557,14 @@ class TestUploadMessageFromTheAllowList:
     def test_the_message_lists_exactly_the_extensions_the_allow_list_accepts(self):
         import re
 
-        from funsuite_bgc_np.server.app import STEP1_ALLOWED_EXTENSIONS, step1_rejection_message
+        from funsuite_bgc_np.server.app import BGC_MINING_ALLOWED_EXTENSIONS, bgc_mining_rejection_message
 
-        message = step1_rejection_message("notes.txt")
+        message = bgc_mining_rejection_message("notes.txt")
         listed = {ext.strip() for group in re.findall(r"\(([^)]*)\)", message) for ext in group.split(",")}
-        assert listed == set(STEP1_ALLOWED_EXTENSIONS), "the message and the allow-list disagree"
+        assert listed == set(BGC_MINING_ALLOWED_EXTENSIONS), "the message and the allow-list disagree"
         assert {".gb", ".genbank", ".tgz"} <= listed  # accepted since T61, never named before T123
-        for extension in STEP1_ALLOWED_EXTENSIONS:
-            assert is_allowed_step1_file(f"genome{extension}"), extension
+        for extension in BGC_MINING_ALLOWED_EXTENSIONS:
+            assert is_allowed_bgc_mining_file(f"genome{extension}"), extension
         # By kind: GenBank, FASTA with optional GFF, archive.
         assert "GenBank (.gbk, .gbff, .gb, .genbank)" in message
         assert "FASTA (.fasta, .fna, .fa) with optional GFF (.gff, .gff3)" in message
@@ -2573,22 +2573,22 @@ class TestUploadMessageFromTheAllowList:
     def test_the_message_follows_the_table_it_is_built_from(self, monkeypatch):
         from funsuite_bgc_np.server import app
 
-        monkeypatch.setattr(app, "STEP1_EXTENSION_GROUPS", (*app.STEP1_EXTENSION_GROUPS, ("other", (".new",))))
-        assert ".new" not in app.step1_rejection_message("x.txt"), "only the four kinds are worded"
+        monkeypatch.setattr(app, "BGC_MINING_EXTENSION_GROUPS", (*app.BGC_MINING_EXTENSION_GROUPS, ("other", (".new",))))
+        assert ".new" not in app.bgc_mining_rejection_message("x.txt"), "only the four kinds are worded"
         monkeypatch.setattr(
-            app, "STEP1_EXTENSION_GROUPS",
-            tuple((kind, (*exts, ".extra") if kind == "GFF" else exts) for kind, exts in app.STEP1_EXTENSION_GROUPS),
+            app, "BGC_MINING_EXTENSION_GROUPS",
+            tuple((kind, (*exts, ".extra") if kind == "GFF" else exts) for kind, exts in app.BGC_MINING_EXTENSION_GROUPS),
         )
-        assert "GFF (.gff, .gff3, .extra)" in app.step1_rejection_message("x.txt")
+        assert "GFF (.gff, .gff3, .extra)" in app.bgc_mining_rejection_message("x.txt")
 
     def test_the_refusal_over_http_names_every_accepted_extension(self, server):
-        from funsuite_bgc_np.server.app import STEP1_ALLOWED_EXTENSIONS
+        from funsuite_bgc_np.server.app import BGC_MINING_ALLOWED_EXTENSIONS
 
         base_url, upload_dir, _, _ = server
         body, headers = _multipart_body([("results.json", b'{"a": 1}')])
         status, data = _raw_post(base_url, "/api/upload", headers, body)
         assert status == 400 and data["error"].startswith("Invalid file format 'results.json'.")
-        assert all(ext in data["error"] for ext in STEP1_ALLOWED_EXTENSIONS)
+        assert all(ext in data["error"] for ext in BGC_MINING_ALLOWED_EXTENSIONS)
         assert data["error"].endswith("Raw JSON and other formats cannot be mined.")
         assert list(upload_dir.iterdir()) == []
 

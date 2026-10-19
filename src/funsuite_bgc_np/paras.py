@@ -501,7 +501,8 @@ class ProteinInput:
 
     #: ``(identifier, sequence)`` in first-seen order, each identifier once.
     proteins: list[tuple[str, str]] = field(default_factory=list)
-    #: ``"sample"`` (the antiSMASH region files of a sample), ``"genbank"`` or ``"fasta"``.
+    #: ``"sample"`` (the antiSMASH region files of a sample), ``"genbank"``, ``"fasta"`` or ``"chemical_structure"``
+    #: (the A domains of a Chemical Structure run, T243).
     kind: str = "fasta"
     #: The files the proteins were read from.
     files: list[Path] = field(default_factory=list)

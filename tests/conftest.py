@@ -26,7 +26,7 @@ from pathlib import Path
 import pytest
 
 from funsuite_bgc_np.starfish import REQUIRED_STARFISH_ASSETS
-from funsuite_bgc_np.step2_structure_predictor import STACHELHAUS_NN_DIR_VAR
+from funsuite_bgc_np.chemical_structure import STACHELHAUS_NN_DIR_VAR
 
 _NON_UNIT_TIERS = ("heuristic", "integration")
 #: Where this host's ``funsuite setup`` put the Stachelhaus-NN table, if the variable names it.
@@ -96,7 +96,7 @@ def _synthetic_stachelhaus_table(
 @pytest.fixture
 def host_stachelhaus_table(monkeypatch: pytest.MonkeyPatch) -> Path:
     """The table this host's ``funsuite setup`` downloaded (integration tests only); skips if absent."""
-    from funsuite_bgc_np.step2_structure_predictor import stachelhaus_reference_tsv
+    from funsuite_bgc_np.chemical_structure import stachelhaus_reference_tsv
 
     if _HOST_STACHELHAUS_NN_DIR:
         monkeypatch.setenv(STACHELHAUS_NN_DIR_VAR, _HOST_STACHELHAUS_NN_DIR)

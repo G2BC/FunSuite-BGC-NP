@@ -83,7 +83,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 MEME_DIR_VAR = "FUNSUITE_MEME_DIR"
 
 #: RAIChU's environment, where Step 2 runs (T87): the web runner, which runs in the root
-#: environment, launches ``funsuite structure`` with its interpreter (``setup_tools.step2_python``).
+#: environment, launches ``funsuite chemical-structure`` with its interpreter (``setup_tools.chemical_structure_python``).
 RAICHU_ENV_FILE = "workflow/envs/raichu.yaml"
 RAICHU_ENV_NAME = "funsuite-raichu"
 RAICHU_ENV_VAR = "FUNSUITE_RAICHU_ENV"
@@ -244,7 +244,7 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
         "bgc_mac_map", BGC_MAC_MAP_ENV_FILE, BGC_MAC_MAP_ENV_NAME, variable=BGC_MAC_MAP_ENV_VAR
     ),
     # RAIChU runs inside its environment (imported in-process by Step 2); the variable lets the
-    # web runner launch `funsuite structure` there from the root environment (T87).
+    # web runner launch `funsuite chemical-structure` there from the root environment (T87).
     CondaEnvSpec("raichu", RAICHU_ENV_FILE, RAICHU_ENV_NAME, variable=RAICHU_ENV_VAR),
     CondaEnvSpec("icsbgc", "workflow/envs/icsbgc.yaml", "funsuite-icsbgc"),
 )

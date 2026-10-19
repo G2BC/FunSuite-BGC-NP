@@ -56,18 +56,18 @@ NOT_RECORDED = "not_recorded"
 ROUTE_REASON_PREFIX = "route "
 
 #: Compound-level consumers by step: the keys of ``metadata.withheld`` a record may carry for a missing structure.
-STEP3_COMPOUND_TOOLS: tuple[str, ...] = (CONSUMER_NPCLASSIFIER, CONSUMER_CLASSYFIRE)
-STEP4_COMPOUND_TOOLS: tuple[str, ...] = (CONSUMER_MOLECULAR_WEIGHT, CONSUMER_ADMET_AI, CONSUMER_DEEPPK)
+CHEMICAL_CLASSIFICATION_COMPOUND_TOOLS: tuple[str, ...] = (CONSUMER_NPCLASSIFIER, CONSUMER_CLASSYFIRE)
+BIOACTIVITY_PROPERTIES_COMPOUND_TOOLS: tuple[str, ...] = (CONSUMER_MOLECULAR_WEIGHT, CONSUMER_ADMET_AI, CONSUMER_DEEPPK)
 
 #: BGC-level tools by step: the ``ChemicalClassification`` fields they fill. They run for every route (decision D14).
-STEP3_BGC_TOOLS: tuple[str, ...] = (
+CHEMICAL_CLASSIFICATION_BGC_TOOLS: tuple[str, ...] = (
     "bgc_mac_prediction",
     "bgc_mac_probabilities",
     "chamois",
     "mibig_chemical_class",
     "funsuite_rule_based_class",
 )
-STEP4_BGC_TOOLS: tuple[str, ...] = ()
+BIOACTIVITY_PROPERTIES_BGC_TOOLS: tuple[str, ...] = ()
 
 
 def reaches_compound_tools(smiles: str | None, completeness: StructureCompleteness | Mapping[str, Any] | None) -> bool:

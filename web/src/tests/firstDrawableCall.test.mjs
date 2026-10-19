@@ -20,7 +20,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const webDir = path.resolve(here, '..', '..');
 const repoRoot = path.resolve(webDir, '..');
 const read = (...parts) => fs.readFileSync(path.join(repoRoot, ...parts), 'utf-8');
-const producer = read('src', 'funsuite_bgc_np', 'step2_structure_predictor.py');
+const producer = read('src', 'funsuite_bgc_np', 'chemical_structure.py');
 const models = read('src', 'funsuite_bgc_np', 'consolidation', 'models.py');
 const guide = read('docs', 'step_02_structure_prediction.md');
 const types = read('web', 'src', 'types', 'bgc.ts');

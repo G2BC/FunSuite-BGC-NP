@@ -184,7 +184,7 @@ RETIRED_REST_MESSAGE = (
     "there is no endpoint, request timeout, retry count, request rate or answer cache to set. "
     "Upstream's classifier runs locally in the funsuite-npclassifier environment that 'funsuite "
     "setup --tools npclassifier' installs; the run is bounded by --timeout-min (timeouts.npclassifier "
-    "in config/config.yaml for `funsuite npclassifier`, timeouts.chemical_classification for `funsuite classify`). "
+    "in config/config.yaml for `funsuite npclassifier`, timeouts.chemical_classification for `funsuite chemical-classification`). "
     "Drop it."
 )
 

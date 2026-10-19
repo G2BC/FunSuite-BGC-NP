@@ -23,6 +23,7 @@ from ..bigscape import (
 )
 from ..defaults import TOOL_DEFAULTS
 from ..mibig_blast import annotate_raw_bgcs_with_mibig, describe_mibig_search, mibig_summary_paths
+from ..pipeline_steps import BGC_MINING
 from ..reporting import PipelineReporter, TimeLimit
 from .genome_io import (
     CLUSTERS_DIR,
@@ -103,7 +104,7 @@ class ConsolidationStages:
     (BiG-SCAPE with nothing it can stage, CoreFinder with a reusable run) is simply never started.
     ``tools_before`` is how many tools of the same step already ran when this consolidation began
     (``discover_bgcs`` passes its mining tools, T168): the numbers continue after them
-    (``Tool 1/1: ANTISMASH``, ``Tool 2/4: MIBiG DIAMOND search``, ...), so a ``funsuite mine`` run does
+    (``Tool 1/1: ANTISMASH``, ``Tool 2/4: MIBiG DIAMOND search``, ...), so a ``funsuite bgc-mining`` run does
     not seem to start again at 1; ``0`` (``funsuite consolidate``, the Snakemake rule) numbers the
     consolidation's own stages from 1. Only the numbers change: no reporter is asked for anything new.
     Each stage is started right before its program runs and completed right after it succeeded:
@@ -113,7 +114,7 @@ class ConsolidationStages:
     consolidate``, whose reporter is a :class:`~funsuite_bgc_np.reporting.PipelineReporter`).
     """
 
-    STEP = 1
+    STEP = BGC_MINING
 
     def __init__(
         self, reporter: PipelineReporter | None, planned: Sequence[str] = (), tools_before: int = 0
@@ -378,7 +379,7 @@ class ConsolidationEngine:
         ``tools_before`` (T168) is how many tools of Step 1 the caller already ran: ``discover_bgcs``
         passes its mining tools so the stages' ``Tool i/n`` lines continue their numbers
         (:class:`ConsolidationStages`). It is a keyword of the calling code and never a user option:
-        ``funsuite mine`` refuses it (``mining.CONSOLIDATION_ARGUMENTS``) and ``funsuite consolidate``
+        ``funsuite bgc-mining`` refuses it (``mining.CONSOLIDATION_ARGUMENTS``) and ``funsuite consolidate``
         and the ``bgc_consolidation`` rule leave it at ``0``. With several genomes every
         consolidation continues from the same mining tools.
 

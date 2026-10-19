@@ -20,10 +20,10 @@ FunSuite-BGC-NP/
 │   ├── Snakefile                      # Canonical workflow entrypoint
 │   ├── rules/                         # Modular rule files (*.smk)
 │   │   ├── common.smk                 # Shared helpers, sample sheet parsing, wildcards
-│   │   ├── step_01_bgc_mining.smk     # Identification, annotation & consolidation rules
-│   │   ├── step_02_structure_prediction.smk # Structure prediction rules
-│   │   ├── step_03_chemical_classification.smk # Chemical classification rules
-│   │   └── step_04_bioactivity_and_properties.smk # Bioactivity and property prediction rules
+│   │   ├── bgc_mining.smk     # Identification, annotation & consolidation rules
+│   │   ├── chemical_structure.smk # Structure prediction rules
+│   │   ├── chemical_classification.smk # Chemical classification rules
+│   │   └── bioactivity_properties.smk # Bioactivity and property prediction rules
 │   ├── envs/                          # Modular Conda environment specifications (*.yaml)
 │   │   ├── antismash.yaml
 │   │   ├── bigscape.yaml

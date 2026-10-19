@@ -1108,8 +1108,8 @@ def test_setup_knows_paras_and_installs_it_through_the_wrapper() -> None:
     health.assert_called_once()
     # Opt-in (T243): a Step 2 run gates on it only when it asks for it, under any engine
     for engine in ("ensemble", "raichu", "maspr"):
-        assert "paras" not in setup_tools.required_tools_for_step(2, engine=engine)
-        assert "paras" in setup_tools.required_tools_for_step(2, engine=engine, paras=True)
+        assert "paras" not in setup_tools.required_tools_for_step("chemical_structure", engine=engine)
+        assert "paras" in setup_tools.required_tools_for_step("chemical_structure", engine=engine, paras=True)
 
 
 def test_the_helper_env_is_registered_and_the_step_order_lists_the_tool() -> None:
@@ -1117,7 +1117,7 @@ def test_the_helper_env_is_registered_and_the_step_order_lists_the_tool() -> Non
     from funsuite_bgc_np.setup_envs import TOOL_ENVS
 
     assert TOOL_ENVS["paras"].variable == paras.PARAS_ENV_VAR and TOOL_ENVS["paras"].file == paras.PARAS_ENV_FILE
-    assert STEP_TOOL_ORDER[2] == ["stachelhaus_nn", "maspr", "paras"]
+    assert STEP_TOOL_ORDER["chemical_structure"] == ["stachelhaus_nn", "maspr", "paras"]
 
 
 def test_the_adapter_runs_funsuite_paras_and_validates_nothing_it_cannot_see(tmp_path: Path) -> None:

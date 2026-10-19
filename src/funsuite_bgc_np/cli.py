@@ -21,7 +21,6 @@ except ImportError:
 
 from .admet_ai import AdmetAiError, run_admet_ai_payload
 from .chamois import ChamoisError, run_chamois_payload
-from .annotation import annotate_bgc
 from .base import declared_directories, extract_sample_name, registry, sample_root_dir, tool_output_path
 from .bgc_mac_map import (
     bootstrap_bgc_mac_map,
@@ -112,6 +111,13 @@ from .paras import (
     paras_root,
     run_paras,
 )
+from .pipeline_steps import (
+    BGC_MINING,
+    BIOACTIVITY_PROPERTIES,
+    CHEMICAL_CLASSIFICATION,
+    CHEMICAL_STRUCTURE,
+    step_title,
+)
 from .reporting import LOG_DIR_VARIABLE, PipelineReporter, TimeLimit, resolve_log_root
 from .server import DEFAULT_SOURCE_URL, run_server, validate_source_url
 from .setup_tools import (
@@ -127,15 +133,15 @@ from .starfish import (
     prepare_starfish,
     run_starfish,
 )
-from .step2_structure_predictor import (
+from .chemical_structure import (
     HINT_SVG_DIR_NAME,
     MasprRunner,
     ParasRunner,
-    Step2StructurePredictor,
+    ChemicalStructurePredictor,
     predict_sample_with_maspr,
 )
-from .step3_chemical_classifier import Step3ChemicalClassifier
-from .step4_bioactivity_properties import Step4BioactivityPropertiesPredictor, read_step4_input
+from .chemical_classification import ChemicalClassifier
+from .bioactivity_properties import BioactivityPropertiesPredictor, read_bioactivity_properties_input
 from .step_reports import ReportInputError
 from .structure_routing import ROUTES_TSV_NAME, no_structure_words, route_count_words
 
@@ -143,7 +149,7 @@ SAMPLE_METADATA_FLAGS = ("organism", "strain", "taxonomy", "tax_id")
 
 
 def _add_sample_metadata_args(parser: argparse.ArgumentParser) -> None:
-    """Explicit taxonomic metadata flags shared by `mine` and `mine-consolidate`."""
+    """Explicit taxonomic metadata flags shared by `bgc-mining` and `mine-consolidate`."""
     group = parser.add_argument_group(
         "sample metadata",
         "Organism metadata for the consolidated report. These values take precedence over the "
@@ -207,7 +213,7 @@ def _non_negative_bp(value: str) -> int:
 
 
 def _add_captain_distance_option(parser: argparse.ArgumentParser) -> None:
-    """The distance threshold of the nearest candidate captain (T192; `mine`, `consolidate`).
+    """The distance threshold of the nearest candidate captain (T192; `bgc-mining`, `consolidate`).
 
     The `consolidation.captain_max_distance_bp` value of config/config.yaml. A threshold is a
     filter: a BGC with no starfish candidate captain within it has no `mobilome.nearest_captain`.
@@ -290,14 +296,14 @@ def _existing(path: Path) -> Path | None:
 
 
 def _beside_report(args: argparse.Namespace) -> Path | None:
-    """``structure``, ``maspr``, ``classify``, ``bioactivity``: the sample the report belongs to."""
+    """``chemical-structure``, ``maspr``, ``chemical-classification``, ``bioactivity-properties``: the sample the report belongs to."""
     raw = next(
         (
             getattr(args, name)
             for name in ("input_path", "sample_dir_or_json", "sample_dir_or_input", "input_file")
             if getattr(args, name, None)
         ),
-        "results",  # `funsuite classify` / `bioactivity` without an input read the results directory
+        "results",  # `funsuite chemical-classification` / `bioactivity-properties` without an input read the results directory
     )
     return _existing(_report_sample_dir(raw))
 
@@ -313,7 +319,7 @@ def _beside_output_file(args: argparse.Namespace) -> Path | None:
 
 
 def _beside_mining_sample(args: argparse.Namespace) -> Path | None:
-    """``mine``, ``antismash``: ``<output-dir>/<sample>``, where ``discover_bgcs`` writes the sample."""
+    """``bgc-mining``, ``antismash``: ``<output-dir>/<sample>``, where ``discover_bgcs`` writes the sample."""
     if _existing(Path(args.genome_folder).expanduser()) is None:
         return None
     return sample_root_dir(args.output_dir, extract_sample_name(args.genome_folder))
@@ -404,7 +410,7 @@ def _reporter(args: argparse.Namespace, stage: str = "Initialization") -> Pipeli
 def _add_timeout_option(parser: argparse.ArgumentParser, key: str | None, what: str) -> None:
     """``--timeout-min`` of one command (T88), its default read from ``TOOL_TIMEOUTS_MIN[key]``.
 
-    ``key=None`` is ``funsuite mine`` (T117): it runs several tools, and ``TOOL_TIMEOUTS_MIN``
+    ``key=None`` is ``funsuite bgc-mining`` (T117): it runs several tools, and ``TOOL_TIMEOUTS_MIN``
     has one limit per tool and none for the command, so the option has no default of its own
     (``None``: every tool and the consolidation keep their own limit). A value is one limit
     *per tool run*, the same number for each, which is how ``funsuite consolidate --timeout-min``
@@ -425,7 +431,7 @@ def _add_timeout_option(parser: argparse.ArgumentParser, key: str | None, what: 
 
 
 def _add_consolidation_search_args(parser: argparse.ArgumentParser) -> None:
-    """Settings of the BiG-SCAPE run and MIBiG search inside consolidation (`mine`, `consolidate`).
+    """Settings of the BiG-SCAPE run and MIBiG search inside consolidation (`bgc-mining`, `consolidate`).
 
     They are the `bigscape:` and `mibig_blast:` values of config/config.yaml, the same ones
     `funsuite bigscape` and `funsuite mibig-blast` take, so one config value sets both (T62).
@@ -480,7 +486,7 @@ _NPCLASSIFIER_RETIRED_OPTIONS: tuple[tuple[str, str], ...] = (
 
 
 def _add_npclassifier_options(parser: argparse.ArgumentParser, prefix: str) -> None:
-    """The retired REST options of ``funsuite classify`` (``--npclassifier-*``) and ``funsuite npclassifier`` (``--*``).
+    """The retired REST options of ``funsuite chemical-classification`` (``--npclassifier-*``) and ``funsuite npclassifier`` (``--*``).
 
     NP-Classifier runs locally since T191 (``funsuite-npclassifier``, ``FUNSUITE_NPCLASSIFIER_ENV``),
     so it has no endpoint, timeout, retries, request rate or answer cache: the old flags stay hidden
@@ -509,7 +515,7 @@ def _refuse_retired_npclassifier_options(
 
 
 def _add_deeppk_options(parser: argparse.ArgumentParser, prefix: str) -> None:
-    """Deep-PK REST options of ``funsuite bioactivity`` (``--deeppk-*``) and ``funsuite deeppk`` (``--*``)."""
+    """Deep-PK REST options of ``funsuite bioactivity-properties`` (``--deeppk-*``) and ``funsuite deeppk`` (``--*``)."""
     group = parser.add_argument_group(
         "Deep-PK REST service (Myung et al. 2024; default: the University of Queensland server)"
     )
@@ -593,7 +599,7 @@ def _ensure_deeppk_ready(config: DeepPKConfig) -> None:
 
 
 def _add_classyfire_options(parser: argparse.ArgumentParser, prefix: str) -> None:
-    """ClassyFire REST options of ``funsuite classify`` (``--classyfire-*``) and ``funsuite classyfire`` (``--*``)."""
+    """ClassyFire REST options of ``funsuite chemical-classification`` (``--classyfire-*``) and ``funsuite classyfire`` (``--*``)."""
     group = parser.add_argument_group(
         "ClassyFire REST service (Djoumbou Feunang et al. 2016; entity lookup by RDKit InChIKey "
         "on the Fiehn HTTPS mirror, then the Wishart origin, then a query submission)"
@@ -702,11 +708,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    # Step 1: BGC Mining (Identification and Annotation)
+    # BGC Mining (decision 30: the step commands are named by function, T251)
     mine_parser = subparsers.add_parser(
-        "mine",
-        aliases=["step1"],
-        help="Step 1: BGC Mining (Identification and Annotation) — identify candidate BGCs across 8 mining tools and annotate via consensus consolidation.",
+        "bgc-mining",
+        help=f"{step_title(BGC_MINING)}: identify candidate BGCs across 8 mining tools and merge them by consensus consolidation.",
     )
     mine_parser.add_argument(
         "genome_folder",
@@ -715,10 +720,10 @@ def build_parser() -> argparse.ArgumentParser:
     mine_parser.add_argument(
         "--tools",
         default="antismash",
-        help="Comma-separated cluster mining tools to run in Step 1 ('antismash', 'fbgm', 'funbgcex', 'smips', 'cassis', 'icsbgc', 'starfish', or 'all'). Default: antismash. Note: CoreFinder is an optional post-consolidation token classifier (enable via --run-corefinder or by including 'corefinder' in --tools).",
+        help="Comma-separated cluster mining tools to run ('antismash', 'fbgm', 'funbgcex', 'smips', 'cassis', 'icsbgc', 'starfish', or 'all'). Default: antismash. Note: CoreFinder is an optional post-consolidation token classifier (enable via --run-corefinder or by including 'corefinder' in --tools).",
     )
     mine_parser.add_argument(
-        "--output-dir", default="results", help="Root directory for Step 1 outputs."
+        "--output-dir", default="results", help="Root directory for the BGC Mining outputs."
     )
     mine_parser.add_argument(
         "--no-consolidate",
@@ -1501,11 +1506,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_log_dir_option(view_parser, LOGS_PER_WEB_JOB)
 
-    # Step 2: Chemical Structure Prediction
+    # Chemical Structure
     structure_parser = subparsers.add_parser(
-        "structure",
-        aliases=["predict-structure", "step2"],
-        help="Step 2: Chemical Structure Prediction — route each core enzyme of the consolidated BGCs (structure routing: Assembled, Partial, Homology analog, Class only, Needs review, Skipped) and run the engines the route allows. Writes step2_predictions.json, stachelhaus_nn_predictions.tsv and structure_routes.tsv.",
+        "chemical-structure",
+        help=f"{step_title(CHEMICAL_STRUCTURE)}: route each core enzyme of the consolidated BGCs (structure routing: Assembled, Partial, Homology analog, Class only, Needs review, Skipped) and run the engines the route allows. Writes step2_predictions.json, stachelhaus_nn_predictions.tsv and structure_routes.tsv.",
     )
     structure_parser.add_argument(
         "sample_dir_or_json",
@@ -1639,7 +1643,7 @@ def build_parser() -> argparse.ArgumentParser:
     # MASPR Standalone Command (T37)
     maspr_parser = subparsers.add_parser(
         "maspr",
-        help="MASPR (upstream): predict NRPS A-domain substrates for the A domains the structure route allows (the NRPS assembly line that passed gates G1, G3, G4 and G6, and the NRPS-like cores) of a Step 1 sample with upstream's predictor (maspr_server.py's route function, called by a local batch driver in the funsuite-maspr env: no server, no port); writes a predictions JSON that `funsuite structure --maspr-output` consumes.",
+        help="MASPR (upstream): predict NRPS A-domain substrates for the A domains the structure route allows (the NRPS assembly line that passed gates G1, G3, G4 and G6, and the NRPS-like cores) of a Step 1 sample with upstream's predictor (maspr_server.py's route function, called by a local batch driver in the funsuite-maspr env: no server, no port); writes a predictions JSON that `funsuite chemical-structure --maspr-output` consumes.",
     )
     maspr_parser.add_argument(
         "sample_dir_or_json",
@@ -1656,7 +1660,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--antismash-dir",
         dest="antismash_dir",
         default=None,
-        help="antiSMASH output directory used to isolate the A domains exactly as `funsuite structure` does (default: <sample_dir>/antismash).",
+        help="antiSMASH output directory used to isolate the A domains exactly as `funsuite chemical-structure` does (default: <sample_dir>/antismash).",
     )
     maspr_parser.add_argument(
         "--k",
@@ -1678,7 +1682,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=MASPR_DEFAULT_FLANK,
         help=flank_help_text,
     )
-    # Removed in T190 (see the same flag of `structure`).
+    # Removed in T190 (see the same flag of `chemical-structure`).
     maspr_parser.add_argument(
         "--maspr-startup-timeout",
         dest="maspr_startup_timeout_removed",
@@ -1788,11 +1792,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_log_dir_option(bootstrap_npclassifier_parser, LOGS_IN_CWD)
 
-    # Step 3: Chemical Classification
+    # Chemical Classification
     classify_parser = subparsers.add_parser(
-        "classify",
-        aliases=["classify-chemical", "step3"],
-        help="Step 3: Chemical Classification — BGC-MAC biosynthetic class ensemble, NPClassifier pathway/superclass/class (upstream NP-Classifier, run locally in funsuite-npclassifier) and ClassyFire ChemOnt kingdom/superclass/class/subclass (REST service, RDKit InChIKey) of the predicted SMILES, MIBiG-hit chemical class and a FunSuite rule-based class label per BGC, plus, only with --chamois, the CHAMOIS ChemOnt classes predicted from the genes of each region (opt-in; upstream chamois predict, run locally).",
+        "chemical-classification",
+        help=f"{step_title(CHEMICAL_CLASSIFICATION)}: BGC-MAC biosynthetic class ensemble, NPClassifier pathway/superclass/class (upstream NP-Classifier, run locally in funsuite-npclassifier) and ClassyFire ChemOnt kingdom/superclass/class/subclass (REST service, RDKit InChIKey) of the predicted SMILES, MIBiG-hit chemical class and a FunSuite rule-based class label per BGC, plus, only with --chamois, the CHAMOIS ChemOnt classes predicted from the genes of each region (opt-in; upstream chamois predict, run locally).",
     )
     classify_parser.add_argument(
         "sample_dir_or_json",
@@ -1861,12 +1864,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_log_dir_option(classify_parser, LOGS_BESIDE_REPORT)
 
-    # Step 4: Bioactivity and Properties
+    # Bioactivity & Properties
     bioactivity_parser = subparsers.add_parser(
-        "bioactivity",
-        aliases=["predict", "predict-bioactivity", "step4"],
+        "bioactivity-properties",
         help=(
-            "Step 4: Bioactivity and Properties — ADMET-AI (upstream admet_predict: logP, TPSA, "
+            f"{step_title(BIOACTIVITY_PROPERTIES)}: ADMET-AI (upstream admet_predict: logP, TPSA, "
             "HBD/HBA, QED, Lipinski and the TDC ADMET endpoints) and PIKAChU molecular weight per "
             "predicted SMILES, plus, only with --deeppk, the Deep-PK web service's 73 "
             "pharmacokinetic and toxicity endpoints (opt-in: the SMILES are sent to the University "
@@ -1878,7 +1880,7 @@ def build_parser() -> argparse.ArgumentParser:
         "sample_dir_or_input",
         nargs="?",
         default=None,
-        help="Path to a sample results directory or to a step1/step2/step3 JSON report.",
+        help="Path to a sample results directory or to its BGC Mining, Chemical Structure or Chemical Classification JSON report.",
     )
     bioactivity_parser.add_argument(
         "-i",
@@ -1928,21 +1930,6 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_deeppk_options(bioactivity_parser, prefix="--deeppk-")
     _add_log_dir_option(bioactivity_parser, LOGS_BESIDE_REPORT)
-
-    # Legacy shims (deprecated)
-    annotate_parser = subparsers.add_parser(
-        "annotate",
-        help="[Deprecated alias] Step 1 BGC consolidation & annotation.",
-    )
-    annotate_parser.add_argument(
-        "input_dir", help="Directory containing BGC mining outputs."
-    )
-    annotate_parser.add_argument(
-        "--output-dir",
-        default="results/annotations",
-        help="Directory for annotation outputs.",
-    )
-    _add_log_dir_option(annotate_parser, LOGS_BESIDE_OUTPUT_DIR)
 
     bigscape_parser = subparsers.add_parser(
         "bigscape",
@@ -2520,7 +2507,7 @@ def _sample_directory_argument(parser: argparse.ArgumentParser, value: str) -> P
     """The sample directory of ``consolidate``, ``bigscape`` and ``mibig-blast``, as an absolute path.
 
     A path that does not exist (a mistyped sample name) or is not a directory is a usage error
-    naming it (exit 2), worded as ``funsuite structure``, ``classify`` and ``bioactivity`` word a
+    naming it (exit 2), worded as ``funsuite chemical-structure``, ``chemical-classification`` and ``bioactivity-properties`` word a
     missing input (T136) and raised before the reporter, the pre-flight and any work, so it makes
     nothing: no ``logs/``, no ``<sample>/consolidated/``. Before, ``consolidate`` reported
     "Consolidated 0 BGC(s) across 0 tool(s)." and exited 0 after making the directory, and
@@ -2584,11 +2571,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 
-    if args.command == "mine":
+    if args.command == "bgc-mining":
         reporter = _reporter(args)
         tool_names = [t.strip().lower() for t in args.tools.split(",") if t.strip()]
         if len(tool_names) == 1 and tool_names[0] == "all":
-            tool_names = [t.name for t in registry.list_tools(step=1) if t.name != "corefinder"]
+            tool_names = [t.name for t in registry.list_tools(step=BGC_MINING) if t.name != "corefinder"]
 
         # CoreFinder is an optional post-consolidation token classifier (not run by default)
         run_cf = (getattr(args, "run_corefinder", False) or ("corefinder" in tool_names)) and not getattr(args, "skip_corefinder", False)
@@ -2723,7 +2710,7 @@ def main(argv: list[str] | None = None) -> int:
             # None: every tool and the consolidation run on their own limit (TOOL_TIMEOUTS_MIN).
             timeout_min=args.timeout_min,
         )
-        reporter.complete_step(1)
+        reporter.complete_step(BGC_MINING)
         reporter.close()
 
     elif args.command == "antismash":
@@ -2732,7 +2719,7 @@ def main(argv: list[str] | None = None) -> int:
         prepare_antismash(reporter=reporter)
         reporter.complete_initialization()
         # Single-tool command: run antiSMASH only. Consensus merging across tools is
-        # what `funsuite step1` / `funsuite consolidate` are for, and running it here
+        # what `funsuite bgc-mining` / `funsuite consolidate` are for, and running it here
         # would silently pull in MIBiG BLAST and BiG-SCAPE as well.
         discover_bgcs(
             [args.genome_folder],
@@ -2747,7 +2734,7 @@ def main(argv: list[str] | None = None) -> int:
             smcog_trees=args.smcog_trees,
             timeout_min=args.timeout_min,
         )
-        reporter.complete_step(1)
+        reporter.complete_step(BGC_MINING)
         reporter.close()
 
     elif args.command == "fbgm":
@@ -2766,7 +2753,7 @@ def main(argv: list[str] | None = None) -> int:
             reporter=reporter,
             timeout_min=args.timeout_min,
         )
-        reporter.complete_step(1)
+        reporter.complete_step(BGC_MINING)
         reporter.close()
 
     elif args.command == "bootstrap-fbgm":
@@ -2803,7 +2790,7 @@ def main(argv: list[str] | None = None) -> int:
             reporter=reporter,
             timeout_min=args.timeout_min,
         )
-        reporter.complete_step(1)
+        reporter.complete_step(BGC_MINING)
         reporter.close()
 
     elif args.command == "icsbgc":
@@ -2825,7 +2812,7 @@ def main(argv: list[str] | None = None) -> int:
             meme_dir=args.meme_bin_dir,
             timeout_min=args.timeout_min,
         )
-        reporter.complete_step(1)
+        reporter.complete_step(BGC_MINING)
         reporter.close()
 
     elif args.command == "bootstrap-icsbgc":
@@ -2857,7 +2844,7 @@ def main(argv: list[str] | None = None) -> int:
             reporter=reporter,
             timeout_min=args.timeout_min,
         )
-        reporter.complete_step(1)
+        reporter.complete_step(BGC_MINING)
         reporter.close()
 
     elif args.command == "bootstrap-cassis":
@@ -2890,7 +2877,7 @@ def main(argv: list[str] | None = None) -> int:
             reporter=reporter,
             timeout_min=args.timeout_min,
         )
-        reporter.complete_step(1)
+        reporter.complete_step(BGC_MINING)
         reporter.close()
 
     elif args.command == "starfish":
@@ -2906,7 +2893,7 @@ def main(argv: list[str] | None = None) -> int:
             reporter=reporter,
             timeout_min=args.timeout_min,
         )
-        reporter.complete_step(1)
+        reporter.complete_step(BGC_MINING)
         reporter.close()
 
     elif args.command == "bootstrap-starfish":
@@ -2935,7 +2922,7 @@ def main(argv: list[str] | None = None) -> int:
             timeout_min=args.timeout_min,
             threads=args.cpus,
         )
-        reporter.complete_step(1)
+        reporter.complete_step(BGC_MINING)
         reporter.close()
 
     elif args.command == "setup":
@@ -2987,7 +2974,7 @@ def main(argv: list[str] | None = None) -> int:
         if run_cf:
             prepare_corefinder(reporter=reporter)
         reporter.complete_initialization()
-        log = reporter.start_tool(1, 1, 1, "Consensus Consolidation")
+        log = reporter.start_tool(BGC_MINING, 1, 1, "Consensus Consolidation")
         reporter.progress(
             f"Consolidating Step 1 multi-tool predictions in {args.sample_dir}...",
             log_file=log,
@@ -3023,9 +3010,9 @@ def main(argv: list[str] | None = None) -> int:
             log_file=log,
         )
         reporter.complete_tool(
-            1, 1, 1, "Consensus Consolidation", details=str(args.sample_dir)
+            BGC_MINING, 1, 1, "Consensus Consolidation", details=str(args.sample_dir)
         )
-        reporter.complete_step(1)
+        reporter.complete_step(BGC_MINING)
         reporter.close()
 
     elif args.command == "bigscape":
@@ -3042,7 +3029,7 @@ def main(argv: list[str] | None = None) -> int:
             if args.output_dir
             else in_p / "bigscape"
         )
-        log = reporter.start_tool(1, 1, 1, "BiG-SCAPE Clustering")
+        log = reporter.start_tool(BGC_MINING, 1, 1, "BiG-SCAPE Clustering")
         # Only the selected files reach BiG-SCAPE (T108): the same set before and after the
         # sample was consolidated, whatever else lies under the directory; with --only, only the
         # directories the rule declared (T133).
@@ -3059,8 +3046,8 @@ def main(argv: list[str] | None = None) -> int:
             log_file=log,
             timeout_min=args.timeout_min,
         )
-        reporter.complete_tool(1, 1, 1, "BiG-SCAPE Clustering", details=str(bs_run.cutoff_dir))
-        reporter.complete_step(1)
+        reporter.complete_tool(BGC_MINING, 1, 1, "BiG-SCAPE Clustering", details=str(bs_run.cutoff_dir))
+        reporter.complete_step(BGC_MINING)
         reporter.close()
 
     elif args.command == "bootstrap-bigscape":
@@ -3082,7 +3069,7 @@ def main(argv: list[str] | None = None) -> int:
             if args.output_dir
             else in_p / "mibig_blast"
         )
-        log = reporter.start_tool(1, 1, 1, "MIBiG DIAMOND search (KnownClusterBlast scoring)")
+        log = reporter.start_tool(BGC_MINING, 1, 1, "MIBiG DIAMOND search (KnownClusterBlast scoring)")
         from .consolidation import ConsolidationEngine
 
         # Single-tool command (T73): parse the raw predictions, search and write only the
@@ -3101,9 +3088,9 @@ def main(argv: list[str] | None = None) -> int:
             only=only,
         )
         reporter.complete_tool(
-            1, 1, 1, "MIBiG DIAMOND search (KnownClusterBlast scoring)", details=str(summary_json)
+            BGC_MINING, 1, 1, "MIBiG DIAMOND search (KnownClusterBlast scoring)", details=str(summary_json)
         )
-        reporter.complete_step(1)
+        reporter.complete_step(BGC_MINING)
         reporter.close()
 
     elif args.command in ("view", "serve", "server"):
@@ -3120,7 +3107,7 @@ def main(argv: list[str] | None = None) -> int:
             source_url=getattr(args, "source_url", DEFAULT_SOURCE_URL),
         )
 
-    elif args.command in ("structure", "predict-structure", "step2"):
+    elif args.command == "chemical-structure":
         if getattr(args, "maspr_startup_timeout_removed", None) is not None:
             parser.error(RETIRED_STARTUP_TIMEOUT_MESSAGE)
         raw_input = args.input_path or args.sample_dir_or_json
@@ -3158,7 +3145,7 @@ def main(argv: list[str] | None = None) -> int:
         skip_raichu = getattr(args, "skip_raichu", False)
         skip_bgc_map = getattr(args, "skip_bgc_map", False)
         _apply_maspr_env(getattr(args, "maspr_env", None))
-        step2_label = (
+        chemical_structure_label = (
             "Structure Prediction (routed: MASPR)"
             if engine == "maspr"
             else "Structure Prediction (routed: Stachelhaus-NN & RAIChU)"
@@ -3166,11 +3153,11 @@ def main(argv: list[str] | None = None) -> int:
         # Pre-flight: every engine this run will call is verified before any work starts
         # (no downloads during initialization).
         for tool in required_tools_for_step(
-            2, engine=engine, skip_raichu=skip_raichu, skip_bgc_map=skip_bgc_map, paras=paras_asked
+            CHEMICAL_STRUCTURE, engine=engine, skip_raichu=skip_raichu, skip_bgc_map=skip_bgc_map, paras=paras_asked
         ):
             ensure_tool_ready(tool, reporter=reporter, auto_download=False)
         reporter.complete_initialization()
-        log = reporter.start_tool(2, 1, 1, step2_label)
+        log = reporter.start_tool(CHEMICAL_STRUCTURE, 1, 1, chemical_structure_label)
         paras_runner = (
             ParasRunner(
                 model=paras_model or PARAS_DEFAULT_MODEL,
@@ -3205,7 +3192,7 @@ def main(argv: list[str] | None = None) -> int:
             if engine == "maspr"
             else None
         )
-        predictor = Step2StructurePredictor(
+        predictor = ChemicalStructurePredictor(
             maspr=maspr_runner, timeout_min=args.timeout_min, cpus=args.cpus, paras=paras_runner
         )
         report = predictor.process_sample(
@@ -3279,16 +3266,16 @@ def main(argv: list[str] | None = None) -> int:
                 log_file=log,
             )
         reporter.complete_tool(
-            2,
+            CHEMICAL_STRUCTURE,
             1,
             1,
-            step2_label,
+            chemical_structure_label,
             details=f"{out_p.name}, {tsv_p.name}, {ROUTES_TSV_NAME}",
         )
-        reporter.complete_step(2)
+        reporter.complete_step(CHEMICAL_STRUCTURE)
         reporter.close()
 
-    elif args.command in ("classify", "classify-chemical", "step3"):
+    elif args.command == "chemical-classification":
         raw_input = getattr(args, "input_path", None) or getattr(args, "sample_dir_or_json", None) or "results"
         in_p = Path(raw_input).expanduser().resolve()
         if not in_p.exists():
@@ -3302,10 +3289,10 @@ def main(argv: list[str] | None = None) -> int:
                 "funsuite-chamois env and sends nothing anywhere)."
             )
         # A sample with no report, a file that is not JSON and JSON of another shape are usage
-        # errors (exit 2, as `funsuite structure` answers a missing input), raised before the
+        # errors (exit 2, as `funsuite chemical-structure` answers a missing input), raised before the
         # reporter, the pre-flight or any work (T136).
         try:
-            step3_input = Step3ChemicalClassifier.read_input(in_p)
+            chemical_classification_input = ChemicalClassifier.read_input(in_p)
         except ReportInputError as exc:
             parser.error(str(exc))
         reporter = _reporter(args)
@@ -3324,7 +3311,7 @@ def main(argv: list[str] | None = None) -> int:
         # The ClassyFire REST adapter is checked with the flags given here rather than with the
         # package defaults.
         for tool in required_tools_for_step(
-            3,
+            CHEMICAL_CLASSIFICATION,
             skip_bgc_mac=skip_bgc_mac,
             skip_npclassifier=skip_npclassifier,
             skip_classyfire=skip_classyfire,
@@ -3340,7 +3327,7 @@ def main(argv: list[str] | None = None) -> int:
             + ("CHAMOIS / " if chamois else "")
             + "NPClassifier / ClassyFire / FunSuite class rule)"
         )
-        log = reporter.start_tool(3, 1, 1, tool_label)
+        log = reporter.start_tool(CHEMICAL_CLASSIFICATION, 1, 1, tool_label)
         reporter.progress(
             "Assigning BGC-MAC, "
             + ("CHAMOIS, " if chamois else "")
@@ -3350,7 +3337,7 @@ def main(argv: list[str] | None = None) -> int:
             log_file=log,
         )
 
-        classifier = Step3ChemicalClassifier(timeout_min=args.timeout_min, cpus=args.cpus)
+        classifier = ChemicalClassifier(timeout_min=args.timeout_min, cpus=args.cpus)
         report = classifier.process_sample(
             input_path=in_p,
             output_path=Path(args.output_path).expanduser().resolve() if args.output_path else None,
@@ -3365,52 +3352,52 @@ def main(argv: list[str] | None = None) -> int:
 
         raichu_classified = int(report.metadata.get("raichu_structures_classified", 0) or 0)
         no_bgc = report.total_classified_bgcs == 0
-        step3_msg = (
-            f"0 BGCs in {step3_input.source_json}: nothing to classify (a genome with no BGC is a result, "
+        chemical_classification_msg = (
+            f"0 BGCs in {chemical_classification_input.source_json}: nothing to classify (a genome with no BGC is a result, "
             "not an error: exit status 0)."
             if no_bgc
             else f"Step 3 Complete: {report.total_classified_bgcs} BGC(s) processed."
         )
         if raichu_classified > 0:
-            step3_msg += f" ({raichu_classified} RAIChU synthesized structure(s) parsed)"
+            chemical_classification_msg += f" ({raichu_classified} RAIChU synthesized structure(s) parsed)"
         partial_count = int(report.metadata.get("structures_partial", 0) or 0)
         if partial_count > 0:
-            step3_msg += (
+            chemical_classification_msg += (
                 f" ({partial_count} partial structure(s) with a wildcard atom: sent to no service, "
                 "see metadata.withheld)"
             )
         mac_count = sum(1 for c in report.classifications if c.bgc_mac_prediction)
         if mac_count > 0:
-            step3_msg += f" ({mac_count} BGC-MAC classified)"
+            chemical_classification_msg += f" ({mac_count} BGC-MAC classified)"
         chamois_count = int(report.metadata.get("chamois_classified", 0) or 0)
         chamois_missed = len(report.metadata.get("chamois_warnings", []) or [])
         if chamois_count > 0:
-            step3_msg += f" ({chamois_count} CHAMOIS predicted)"
+            chemical_classification_msg += f" ({chamois_count} CHAMOIS predicted)"
         if chamois_missed > 0:
-            step3_msg += (
+            chemical_classification_msg += (
                 f" ({chamois_missed} CHAMOIS miss(es): blocks left null, see "
                 "metadata.chamois_warnings)"
             )
         np_count = int(report.metadata.get("npclassifier_classified", 0) or 0)
         np_failed = len(report.metadata.get("npclassifier_warnings", []) or [])
         if np_count > 0:
-            step3_msg += f" ({np_count} NPClassifier classified)"
+            chemical_classification_msg += f" ({np_count} NPClassifier classified)"
         if np_failed > 0:
-            step3_msg += (
+            chemical_classification_msg += (
                 f" ({np_failed} NPClassifier failure(s): fields left null, see "
                 "metadata.npclassifier_warnings)"
             )
         cf_count = int(report.metadata.get("classyfire_classified", 0) or 0)
         cf_failed = len(report.metadata.get("classyfire_warnings", []) or [])
         if cf_count > 0:
-            step3_msg += f" ({cf_count} ClassyFire classified)"
+            chemical_classification_msg += f" ({cf_count} ClassyFire classified)"
         if cf_failed > 0:
-            step3_msg += (
+            chemical_classification_msg += (
                 f" ({cf_failed} ClassyFire miss(es)/failure(s): fields left null, see "
                 "metadata.classyfire_warnings)"
             )
         reporter.progress(
-            step3_msg,
+            chemical_classification_msg,
             log_file=log,
         )
         services = [
@@ -3423,20 +3410,20 @@ def main(argv: list[str] | None = None) -> int:
                 log_file=log,
             )
         reporter.complete_tool(
-            3,
+            CHEMICAL_CLASSIFICATION,
             1,
             1,
             tool_label,
             details=(
-                f"0 BGCs in {step3_input.source_json.name}"
+                f"0 BGCs in {chemical_classification_input.source_json.name}"
                 if no_bgc
                 else f"Processed {report.total_classified_bgcs} BGCs"
             ),
         )
-        reporter.complete_step(3)
+        reporter.complete_step(CHEMICAL_CLASSIFICATION)
         reporter.close()
 
-    elif args.command in ("bioactivity", "predict", "predict-bioactivity", "step4"):
+    elif args.command == "bioactivity-properties":
         raw_input = (
             getattr(args, "input_path", None)
             or getattr(args, "sample_dir_or_input", None)
@@ -3450,7 +3437,7 @@ def main(argv: list[str] | None = None) -> int:
         if not (in_p.is_dir() or in_p.suffix == ".json"):
             # Step 4 has no feature-file mode: it only reads the JSON reports of Steps 1-3.
             parser.error(
-                f"Step 4 expects a sample results directory or a step1/step2/step3 JSON report, got: {in_p}"
+                f"Bioactivity & Properties expects a sample results directory or a BGC Mining, Chemical Structure or Chemical Classification JSON report, got: {in_p}"
             )
 
         if getattr(args, "skip_deeppk_removed", False):
@@ -3478,14 +3465,14 @@ def main(argv: list[str] | None = None) -> int:
         # No report, a file that is not JSON or JSON of another shape: a usage error (exit 2), raised
         # before the reporter, the pre-flight or any work (T136).
         try:
-            step4_input = read_step4_input(in_p)
+            bioactivity_properties_input = read_bioactivity_properties_input(in_p)
         except ReportInputError as exc:
             parser.error(str(exc))
         reporter = _reporter(args)
         # Pre-flight: PIKAChU and, unless skipped, the upstream admet_predict command are verified
         # before any work starts, and the Deep-PK settings only when --deeppk asks for it (no
         # network); nothing is installed at run time.
-        for tool in required_tools_for_step(4, skip_admet_ai=skip_admet_ai, deeppk=deeppk):
+        for tool in required_tools_for_step(BIOACTIVITY_PROPERTIES, skip_admet_ai=skip_admet_ai, deeppk=deeppk):
             if tool == "deeppk":
                 _ensure_deeppk_ready(deeppk_config)
                 continue
@@ -3497,7 +3484,7 @@ def main(argv: list[str] | None = None) -> int:
         if deeppk:
             engines.append("Deep-PK")
         tool_label = f"Bioactivity and Properties ({' + '.join(engines)})"
-        log = reporter.start_tool(4, 1, 1, tool_label)
+        log = reporter.start_tool(BIOACTIVITY_PROPERTIES, 1, 1, tool_label)
         reporter.progress(
             f"Profiling the predicted SMILES in {in_p.name}: PIKAChU molecular weight"
             + (
@@ -3515,7 +3502,7 @@ def main(argv: list[str] | None = None) -> int:
             log_file=log,
         )
 
-        predictor = Step4BioactivityPropertiesPredictor(
+        predictor = BioactivityPropertiesPredictor(
             skip_admet_ai=skip_admet_ai,
             deeppk=deeppk,
             deeppk_client=DeepPKClient(deeppk_config) if deeppk_config is not None else None,
@@ -3572,8 +3559,8 @@ def main(argv: list[str] | None = None) -> int:
             else ""
         )
         no_bgc = report.total_evaluated_bgcs == 0
-        step4_msg = (
-            f"0 BGCs in {step4_input.source_json}: nothing to profile (a genome with no BGC is a result, "
+        bioactivity_properties_msg = (
+            f"0 BGCs in {bioactivity_properties_input.source_json}: nothing to profile (a genome with no BGC is a result, "
             "not an error: exit status 0)."
             if no_bgc
             else (
@@ -3583,7 +3570,7 @@ def main(argv: list[str] | None = None) -> int:
             )
         )
         reporter.progress(
-            step4_msg,
+            bioactivity_properties_msg,
             log_file=log,
         )
         if (
@@ -3598,28 +3585,8 @@ def main(argv: list[str] | None = None) -> int:
                 log_file=log,
             )
 
-        reporter.complete_tool(4, 1, 1, tool_label, details=str(in_p))
-        reporter.complete_step(4)
-        reporter.close()
-
-    elif args.command == "annotate":
-        reporter = _reporter(args)
-        reporter.complete_initialization()
-        log = reporter.start_tool(1, 1, 1, "FunSuite consolidation/annotation")
-        reporter.progress(
-            f"Consolidating BGC clusters from {args.input_dir}...", log_file=log
-        )
-        annotate_bgc(
-            Path(args.input_dir),
-            output_dir=Path(args.output_dir),
-            reporter=reporter,
-            log_file=log,
-        )
-        reporter.progress(f"Consolidation complete in {args.output_dir}", log_file=log)
-        reporter.complete_tool(
-            1, 1, 1, "FunSuite consolidation/annotation", details=str(args.output_dir)
-        )
-        reporter.complete_step(1)
+        reporter.complete_tool(BIOACTIVITY_PROPERTIES, 1, 1, tool_label, details=str(in_p))
+        reporter.complete_step(BIOACTIVITY_PROPERTIES)
         reporter.close()
 
     elif args.command == "admet-ai":
@@ -3648,7 +3615,7 @@ def main(argv: list[str] | None = None) -> int:
             if getattr(args, "workdir", None)
             else Path(tempfile.mkdtemp(prefix="funsuite-admet-ai-"))
         )
-        log = reporter.start_tool(4, 1, 1, "ADMET-AI (admet_predict)")
+        log = reporter.start_tool(BIOACTIVITY_PROPERTIES, 1, 1, "ADMET-AI (admet_predict)")
         reporter.progress(
             f"Profiling {len(admet_smiles)} unique SMILES with admet_predict (work directory {admet_workdir})...",
             log_file=log,
@@ -3692,7 +3659,7 @@ def main(argv: list[str] | None = None) -> int:
 
         n_ok, n_failed = len(payload["results"]), len(payload["failures"])
         reporter.complete_tool(
-            4,
+            BIOACTIVITY_PROPERTIES,
             1,
             1,
             "ADMET-AI (admet_predict)",
@@ -3716,7 +3683,7 @@ def main(argv: list[str] | None = None) -> int:
             if getattr(args, "workdir", None)
             else Path(tempfile.mkdtemp(prefix="funsuite-chamois-"))
         )
-        log = reporter.start_tool(3, 1, 1, "CHAMOIS (chamois predict)")
+        log = reporter.start_tool(CHEMICAL_CLASSIFICATION, 1, 1, "CHAMOIS (chamois predict)")
         reporter.progress(
             f"Predicting ChemOnt classes for {len(gbk_files)} GenBank file(s) with chamois predict "
             f"(work directory {chamois_workdir})...",
@@ -3756,7 +3723,7 @@ def main(argv: list[str] | None = None) -> int:
 
         n_ok, n_failed = len(payload["results"]), len(payload["failures"])
         reporter.complete_tool(
-            3,
+            CHEMICAL_CLASSIFICATION,
             1,
             1,
             "CHAMOIS (chamois predict)",
@@ -3785,7 +3752,7 @@ def main(argv: list[str] | None = None) -> int:
         reporter = _reporter(args)
         ensure_tool_ready("npclassifier", reporter=reporter, auto_download=False)
         reporter.complete_initialization()
-        log = reporter.start_tool(3, 1, 1, "NPClassifier (upstream, local driver)")
+        log = reporter.start_tool(CHEMICAL_CLASSIFICATION, 1, 1, "NPClassifier (upstream, local driver)")
         reporter.progress(
             f"Classifying {len(smiles_list)} unique SMILES with upstream NP-Classifier in the "
             "funsuite-npclassifier env (one driver process, no service, no network)...",
@@ -3822,7 +3789,7 @@ def main(argv: list[str] | None = None) -> int:
         n_ok, n_failed = len(payload["results"]), len(payload["failures"])
         n_withheld = sum(1 for f_rec in payload["failures"] if f_rec.get("withheld"))
         reporter.complete_tool(
-            3,
+            CHEMICAL_CLASSIFICATION,
             1,
             1,
             "NPClassifier (upstream, local driver)",
@@ -3851,7 +3818,7 @@ def main(argv: list[str] | None = None) -> int:
         reporter = _reporter(args)
         ensure_tool_ready("paras", reporter=reporter, auto_download=False)
         reporter.complete_initialization()
-        log = reporter.start_tool(2, 1, 1, "PARAS / PARASECT A-domain specificity (upstream predictor, local driver)")
+        log = reporter.start_tool(CHEMICAL_STRUCTURE, 1, 1, "PARAS / PARASECT A-domain specificity (upstream predictor, local driver)")
         reporter.progress(
             f"Running upstream's {args.model} model in the funsuite-paras env (one driver process, the model from "
             f"{paras_root()}, no network) on {len(proteins.proteins)} protein(s) from {input_p.name}...",
@@ -3884,7 +3851,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             print(json.dumps(payload, indent=2))
         reporter.complete_tool(
-            2,
+            CHEMICAL_STRUCTURE,
             1,
             1,
             "PARAS / PARASECT A-domain specificity (upstream predictor, local driver)",
@@ -3909,8 +3876,8 @@ def main(argv: list[str] | None = None) -> int:
         ensure_tool_ready("deeploc2", reporter=reporter, auto_download=False)
         reporter.complete_initialization()
         name = "DeepLoc 2.1 subcellular localization (your licensed copy, local driver)"
-        # The annotation step of today's four (BGC Annotate's localization evidence once T275 wires it).
-        log = reporter.start_tool(1, 1, 1, name)
+        # Logged under BGC Mining, as before T251, until T275 makes it BGC Annotate's localization evidence.
+        log = reporter.start_tool(BGC_MINING, 1, 1, name)
         reporter.progress(
             f"Running DeepLoc 2.1 ({DEEPLOC2_MODEL} model, ESM-1b) from {deeploc2_root()} in the funsuite-deeploc2 env "
             f"(one driver process, no network) on {len(proteins.proteins)} protein(s) from {proteins.path}...",
@@ -3930,27 +3897,27 @@ def main(argv: list[str] | None = None) -> int:
         for skipped in proteins.skipped:
             print(f"DeepLoc 2.1: skipped {skipped}", file=sys.stderr)
         reporter.progress(f"Saved DeepLoc 2.1 results to: {out_dir}", log_file=log)
-        reporter.complete_tool(1, 1, 1, name, details=f"{len(payload['proteins'])} protein(s), 1 driver run")
+        reporter.complete_tool(BGC_MINING, 1, 1, name, details=f"{len(payload['proteins'])} protein(s), 1 driver run")
         reporter.close()
 
     elif args.command == "bootstrap-paras":
         reporter = _reporter(args, stage="Installation")
         reporter.complete_initialization()
-        log = reporter.start_tool(0, 1, 1, "Bootstrap PARAS / PARASECT Assets")
+        log = reporter.start_tool(None, 1, 1, "Bootstrap PARAS / PARASECT Assets")
         reporter.progress("Downloading the four PARAS / PARASECT models of Zenodo record 18682178...", log_file=log)
         bootstrap_paras(reporter=reporter)
         reporter.progress("PARAS / PARASECT models verified and ready.", log_file=log)
-        reporter.complete_tool(0, 1, 1, "Bootstrap PARAS / PARASECT Assets")
+        reporter.complete_tool(None, 1, 1, "Bootstrap PARAS / PARASECT Assets")
         reporter.close()
 
     elif args.command == "bootstrap-npclassifier":
         reporter = _reporter(args)
         reporter.complete_initialization()
-        log = reporter.start_tool(0, 1, 1, "Bootstrap NP-Classifier Assets")
+        log = reporter.start_tool(None, 1, 1, "Bootstrap NP-Classifier Assets")
         reporter.progress("Cloning NP-Classifier at its pinned commit and downloading its three Zenodo models...", log_file=log)
         bootstrap_npclassifier(reporter=reporter)
         reporter.progress("NP-Classifier assets verified and ready.", log_file=log)
-        reporter.complete_tool(0, 1, 1, "Bootstrap NP-Classifier Assets")
+        reporter.complete_tool(None, 1, 1, "Bootstrap NP-Classifier Assets")
         reporter.close()
 
     elif args.command == "deeppk":
@@ -3975,7 +3942,7 @@ def main(argv: list[str] | None = None) -> int:
 
         reporter = _reporter(args)
         reporter.complete_initialization()
-        log = reporter.start_tool(4, 1, 1, "Deep-PK (REST service)")
+        log = reporter.start_tool(BIOACTIVITY_PROPERTIES, 1, 1, "Deep-PK (REST service)")
         reporter.progress(
             f"Sending {len(dp_smiles)} unique SMILES to Deep-PK at {dp_config.endpoint} "
             f"(pred_type {dp_config.pred_type}, poll every {dp_config.poll_interval_s:.0f} s, "
@@ -4008,7 +3975,7 @@ def main(argv: list[str] | None = None) -> int:
         n_ok, n_failed = len(dp_payload["results"]), len(dp_payload["failures"])
         n_withheld = sum(1 for f_rec in dp_payload["failures"] if f_rec.get("withheld"))
         reporter.complete_tool(
-            4,
+            BIOACTIVITY_PROPERTIES,
             1,
             1,
             "Deep-PK (REST service)",
@@ -4042,7 +4009,7 @@ def main(argv: list[str] | None = None) -> int:
 
         reporter = _reporter(args)
         reporter.complete_initialization()
-        log = reporter.start_tool(3, 1, 1, "ClassyFire (REST service)")
+        log = reporter.start_tool(CHEMICAL_CLASSIFICATION, 1, 1, "ClassyFire (REST service)")
         reporter.progress(
             f"Looking up {len(cf_smiles)} unique SMILES on {', '.join(cf_config.hosts())} "
             f"(query submission {'on' if cf_config.submit_queries else 'off'}, cache {cf_config.cache_dir})...",
@@ -4079,7 +4046,7 @@ def main(argv: list[str] | None = None) -> int:
         n_ok, n_failed = len(cf_payload["results"]), len(cf_payload["failures"])
         n_withheld = sum(1 for f_rec in cf_payload["failures"] if f_rec.get("withheld"))
         reporter.complete_tool(
-            3,
+            CHEMICAL_CLASSIFICATION,
             1,
             1,
             "ClassyFire (REST service)",
@@ -4100,7 +4067,7 @@ def main(argv: list[str] | None = None) -> int:
 
         reporter = _reporter(args)
         reporter.complete_initialization()
-        log = reporter.start_tool(3, 1, 1, "BGC-MAC Biosynthetic Classification")
+        log = reporter.start_tool(CHEMICAL_CLASSIFICATION, 1, 1, "BGC-MAC Biosynthetic Classification")
 
         cache_dir = getattr(args, "cache_dir", None)
         upstream_cli = getattr(args, "upstream_cli", False)
@@ -4167,7 +4134,7 @@ def main(argv: list[str] | None = None) -> int:
                     json.dump(results, jf, indent=2)
             reporter.progress(f"Saved BGC-MAC predictions to: {out_path}", log_file=log)
 
-        reporter.complete_tool(3, 1, 1, "BGC-MAC Biosynthetic Classification", details=f"{len(results)} clusters evaluated")
+        reporter.complete_tool(CHEMICAL_CLASSIFICATION, 1, 1, "BGC-MAC Biosynthetic Classification", details=f"{len(results)} clusters evaluated")
         reporter.close()
 
     elif args.command == "bgc-map":
@@ -4207,7 +4174,7 @@ def main(argv: list[str] | None = None) -> int:
 
         reporter = _reporter(args)
         reporter.complete_initialization()
-        log = reporter.start_tool(2, 1, 1, "BGC-MAP Cross-Modal Structure Matching")
+        log = reporter.start_tool(CHEMICAL_STRUCTURE, 1, 1, "BGC-MAP Cross-Modal Structure Matching")
         reporter.progress(f"Scoring {len(smiles_list)} candidate structure(s) against {gbk_p.name} with BGC-MAP...", log_file=log)
 
         cache_dir = getattr(args, "cache_dir", None)
@@ -4264,14 +4231,14 @@ def main(argv: list[str] | None = None) -> int:
                     json.dump(results, jf, indent=2)
             reporter.progress(f"Saved BGC-MAP results to: {out_path}", log_file=log)
 
-        reporter.complete_tool(2, 1, 1, "BGC-MAP Cross-Modal Structure Matching", details=f"{len(results)} SMILES matched")
+        reporter.complete_tool(CHEMICAL_STRUCTURE, 1, 1, "BGC-MAP Cross-Modal Structure Matching", details=f"{len(results)} SMILES matched")
         reporter.close()
 
     elif args.command == "ripp":
         reporter = _reporter(args)
         reporter.complete_initialization()
         log = reporter.start_tool(
-            2, 1, 1, "Fungal RiPP precursor hunter (heuristic) & RAIChU linear assembly"
+            CHEMICAL_STRUCTURE, 1, 1, "Fungal RiPP precursor hunter (heuristic) & RAIChU linear assembly"
         )
 
         gbk_p = Path(args.gbk).expanduser().resolve()
@@ -4301,18 +4268,18 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(res, indent=2))
 
         reporter.complete_tool(
-            2, 1, 1, "Fungal RiPP precursor hunter", details=f"Status: {res.get('status')}"
+            CHEMICAL_STRUCTURE, 1, 1, "Fungal RiPP precursor hunter", details=f"Status: {res.get('status')}"
         )
         reporter.close()
 
     elif args.command in ("bootstrap-bgc-mac-map", "bootstrap-bgc-mac", "bootstrap-bgc-map"):
         reporter = _reporter(args, stage="Installation")
         reporter.complete_initialization()
-        log = reporter.start_tool(0, 1, 1, "Bootstrap BGC-MAC and BGC-MAP Assets")
+        log = reporter.start_tool(None, 1, 1, "Bootstrap BGC-MAC and BGC-MAP Assets")
         reporter.progress("Bootstrapping BGC-MAC and BGC-MAP ensemble checkpoints & ESM-2 weights...", log_file=log)
         bootstrap_bgc_mac_map(reporter=reporter)
         reporter.progress("BGC-MAC and BGC-MAP assets verified and ready.", log_file=log)
-        reporter.complete_tool(0, 1, 1, "Bootstrap BGC-MAC and BGC-MAP Assets")
+        reporter.complete_tool(None, 1, 1, "Bootstrap BGC-MAC and BGC-MAP Assets")
         reporter.close()
 
     elif args.command == "maspr":
@@ -4328,7 +4295,7 @@ def main(argv: list[str] | None = None) -> int:
         reporter = _reporter(args)
         ensure_tool_ready("maspr", reporter=reporter, auto_download=False)
         reporter.complete_initialization()
-        log = reporter.start_tool(2, 1, 1, "MASPR A-domain specificity (upstream predictor, local driver)")
+        log = reporter.start_tool(CHEMICAL_STRUCTURE, 1, 1, "MASPR A-domain specificity (upstream predictor, local driver)")
         reporter.progress(
             f"Running upstream's MASPR predictor in the funsuite-maspr env (batch driver, no server) on every "
             f"A-domain the structure route allows in {consolidated_json.name} (k={args.k})...",
@@ -4352,21 +4319,21 @@ def main(argv: list[str] | None = None) -> int:
         )
         for warning in result["warnings"]:
             reporter.progress(f"  warning: {warning['domain_id']}: {warning['message']}", log_file=log)
-        reporter.complete_tool(2, 1, 1, "MASPR A-domain specificity (upstream predictor, local driver)", details=out_p.name)
+        reporter.complete_tool(CHEMICAL_STRUCTURE, 1, 1, "MASPR A-domain specificity (upstream predictor, local driver)", details=out_p.name)
         reporter.close()
         print(
             f"MASPR: {len(result['predictions'])} A-domain call(s), {len(result['uncalled'])} uncalled -> {out_p}\n"
-            f"Feed them into Step 2 with: funsuite structure {consolidated_json} --maspr-output {out_p}"
+            f"Feed them into Step 2 with: funsuite chemical-structure {consolidated_json} --maspr-output {out_p}"
         )
 
     elif args.command == "bootstrap-maspr":
         reporter = _reporter(args, stage="Installation")
         reporter.complete_initialization()
-        log = reporter.start_tool(0, 1, 1, "Bootstrap MASPR Assets")
+        log = reporter.start_tool(None, 1, 1, "Bootstrap MASPR Assets")
         reporter.progress("Cloning MASPR at its pinned commit and prefetching ESM-2 650M...", log_file=log)
         bootstrap_maspr(reporter=reporter)
         reporter.progress("MASPR assets verified and ready.", log_file=log)
-        reporter.complete_tool(0, 1, 1, "Bootstrap MASPR Assets")
+        reporter.complete_tool(None, 1, 1, "Bootstrap MASPR Assets")
         reporter.close()
 
     else:

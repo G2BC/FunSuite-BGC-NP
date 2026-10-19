@@ -1,6 +1,6 @@
 """Step 4: Bioactivity & Properties prediction entry point for library users.
 
-Thin wrapper around :class:`Step4BioactivityPropertiesPredictor`. Step 4 only reads
+Thin wrapper around :class:`BioactivityPropertiesPredictor`. Step 4 only reads
 the JSON reports of Steps 1-3 (or a sample results directory containing them); there
 is no "feature file" mode, so any other input raises instead of writing a placeholder
 table (T11). ADMET-AI (T40) runs unless ``skip_admet_ai=True``; a missing
@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .step4_bioactivity_properties import Step4BioactivityPropertiesPredictor
+from .bioactivity_properties import BioactivityPropertiesPredictor
 
 
 def predict_bioactivity(
@@ -35,13 +35,13 @@ def predict_bioactivity(
         raise FileNotFoundError(f"Input file not found: {source}")
     if not (source.is_dir() or source.suffix == ".json"):
         raise ValueError(
-            "Step 4 expects a sample results directory or a step1/step2/step3 JSON report "
+            "Bioactivity & Properties expects a sample results directory or a BGC Mining, Chemical Structure or Chemical Classification JSON report "
             f"(no feature-file mode exists), got: {source}"
         )
 
     target = Path(output_path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    Step4BioactivityPropertiesPredictor(skip_admet_ai=skip_admet_ai, deeppk=deeppk).process_sample(
+    BioactivityPropertiesPredictor(skip_admet_ai=skip_admet_ai, deeppk=deeppk).process_sample(
         input_path=source, output_tsv=target
     )
     return target

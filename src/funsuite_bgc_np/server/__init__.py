@@ -3,7 +3,7 @@
 from .app import (
     DEFAULT_SOURCE_URL,
     FunSuiteServerHandler,
-    is_allowed_step1_file,
+    is_allowed_bgc_mining_file,
     run_server,
     validate_source_url,
 )
@@ -17,7 +17,7 @@ __all__ = [
     "JobManager",
     "ToolState",
     "global_job_manager",
-    "is_allowed_step1_file",
+    "is_allowed_bgc_mining_file",
     "launch_pipeline_async",
     "run_pipeline_worker",
     "run_server",

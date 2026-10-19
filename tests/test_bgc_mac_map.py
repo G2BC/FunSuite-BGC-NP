@@ -1262,8 +1262,8 @@ def test_driver_equals_upstream_predict_new_csvs() -> None:
 READY = {"ready": True, "errors": [], "packages": {}, "assets": {}}
 
 
-def test_step3_scores_the_whole_sample_in_one_driver_run_and_records_every_miss(tmp_path: Path) -> None:
-    from funsuite_bgc_np.step3_chemical_classifier import Step3ChemicalClassifier
+def test_chemical_classification_scores_the_whole_sample_in_one_driver_run_and_records_every_miss(tmp_path: Path) -> None:
+    from funsuite_bgc_np.chemical_classification import ChemicalClassifier
 
     sample_dir = tmp_path / "sample"
     (sample_dir / "structures").mkdir(parents=True)
@@ -1277,7 +1277,7 @@ def test_step3_scores_the_whole_sample_in_one_driver_run_and_records_every_miss(
         ]
     }
     (sample_dir / "structures" / "step2_predictions.json").write_text(json.dumps(payload))
-    classifier = Step3ChemicalClassifier()
+    classifier = ChemicalClassifier()
 
     not_ready = {"ready": False, "errors": ["MAC_default.ckpt missing"], "packages": {}, "assets": {}}
     batch = MagicMock()
@@ -1326,7 +1326,7 @@ def test_step3_scores_the_whole_sample_in_one_driver_run_and_records_every_miss(
     }
     by_id = {w["bgc_id"]: w["message"] for w in report.metadata["bgc_mac_warnings"]}
     # No Step 1 report here: only files named after a BGC are used, never a scaffold's region
-    # (the coordinate lookup of a multi-region scaffold is in tests/test_step3.py, T102).
+    # (the coordinate lookup of a multi-region scaffold is in tests/test_chemical_classification.py, T102).
     assert by_id["BGC_002"].startswith(
         "no region GenBank file: no consolidated record (consolidated/fungi_bgc_consolidated.json not found)"
     )
@@ -1364,9 +1364,9 @@ def test_step3_scores_the_whole_sample_in_one_driver_run_and_records_every_miss(
     batch.assert_not_called()
 
 
-def test_step3_records_the_bgcs_whose_esm_batches_were_sorted_by_length(tmp_path: Path) -> None:
+def test_chemical_classification_records_the_bgcs_whose_esm_batches_were_sorted_by_length(tmp_path: Path) -> None:
     """T112: the record says when the driver bounded the memory by repacking ESM-2's batches."""
-    from funsuite_bgc_np.step3_chemical_classifier import Step3ChemicalClassifier
+    from funsuite_bgc_np.chemical_classification import ChemicalClassifier
 
     sample_dir = tmp_path / "sample"
     (sample_dir / "structures").mkdir(parents=True)
@@ -1393,17 +1393,17 @@ def test_step3_records_the_bgcs_whose_esm_batches_were_sorted_by_length(tmp_path
         patch("funsuite_bgc_np.bgc_mac_map.check_bgc_mac_map_assets", return_value=READY),
         patch("funsuite_bgc_np.bgc_mac_map.run_bgc_mac_map_batch", batch),
     ):
-        report = Step3ChemicalClassifier().process_sample(sample_dir, skip_npclassifier=True, skip_classyfire=True)
+        report = ChemicalClassifier().process_sample(sample_dir, skip_npclassifier=True, skip_classyfire=True)
     by_id = {c.bgc_id: c for c in report.classifications}
     assert by_id["BGC_001"].metadata["bgc_mac_esm_batching"] == ESM_BATCHING_LENGTH_SORTED
     assert "bgc_mac_esm_batching" not in by_id["BGC_002"].metadata  # upstream's batches: nothing to say
     assert by_id["BGC_001"].bgc_mac_prediction == by_id["BGC_002"].bgc_mac_prediction == "Terpene"
 
 
-def test_step2_records_the_bgcs_whose_esm_batches_were_sorted_by_length(tmp_path: Path) -> None:
-    from funsuite_bgc_np.step2_structure_predictor import Step2StructurePredictor
+def test_chemical_structure_records_the_bgcs_whose_esm_batches_were_sorted_by_length(tmp_path: Path) -> None:
+    from funsuite_bgc_np.chemical_structure import ChemicalStructurePredictor
 
-    predictor = Step2StructurePredictor()
+    predictor = ChemicalStructurePredictor()
     gbk = tmp_path / "region001.gbk"
     gbk.write_text("LOCUS x\n")
     bgcs = [types.SimpleNamespace(consolidated_id=f"BGC_00{n}_scaffold_1") for n in (1, 2)]
@@ -1462,10 +1462,10 @@ def _queued_prediction(bgc_id: str) -> Any:
     )
 
 
-def test_step2_scores_every_queued_bgc_in_one_driver_run_and_records_every_miss(tmp_path: Path) -> None:
-    from funsuite_bgc_np.step2_structure_predictor import Step2StructurePredictor
+def test_chemical_structure_scores_every_queued_bgc_in_one_driver_run_and_records_every_miss(tmp_path: Path) -> None:
+    from funsuite_bgc_np.chemical_structure import ChemicalStructurePredictor
 
-    predictor = Step2StructurePredictor()
+    predictor = ChemicalStructurePredictor()
     gbk = tmp_path / "region001.gbk"
     gbk.write_text("LOCUS x\n")
     bgcs = [types.SimpleNamespace(consolidated_id=f"BGC_00{n}_scaffold_1") for n in (1, 2, 3, 4, 5)]

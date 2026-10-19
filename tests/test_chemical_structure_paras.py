@@ -2,8 +2,8 @@
 
 What is pinned here (the user's three answers of 2026-10-19, recorded in the card):
 
-* **Opt-in.** Nothing asks PARAS unless the run does (``funsuite structure --paras``, ``chemical_structure.paras.enabled``, the launcher's
-  box): ``required_tools_for_step(2)`` lists it only then, and a predictor without a :class:`ParasRunner` writes the report it
+* **Opt-in.** Nothing asks PARAS unless the run does (``funsuite chemical-structure --paras``, ``chemical_structure.paras.enabled``, the launcher's
+  box): ``required_tools_for_step("chemical_structure")`` lists it only then, and a predictor without a :class:`ParasRunner` writes the report it
   wrote before T243 (no ``paras`` key, no new field on any call).
 * **The join.** One driver process per sample, whole proteins, joined to Step 2's A domains by ``(locus_tag, domain_nr)`` with
   the coordinate check; a protein whose PARAS domains are not exactly Step 2's gets no PARAS call and a ``paras`` warning,
@@ -46,16 +46,16 @@ from funsuite_bgc_np.consolidation.models import (
     MobilomeContext,
     PredictorAlternative,
     PredictorCall,
-    Step2StructureReport,
+    ChemicalStructureReport,
 )
 from funsuite_bgc_np.paras import PARAS_MODEL_KEYS, validate_domain
-from funsuite_bgc_np.step2_structure_predictor import (
+from funsuite_bgc_np.chemical_structure import (
     RAICHU_NRPS_UNKNOWN,
     SUBSTRATE_SOURCE_DOMAIN_CALL,
     SUBSTRATE_SOURCE_FIRST_DRAWABLE,
     ParasRunner,
     RaichuRunner,
-    Step2StructurePredictor,
+    ChemicalStructurePredictor,
 )
 
 A_ASSEMBLE, REVIEW = routing.A_ASSEMBLE, routing.REVIEW
@@ -207,7 +207,7 @@ class TestTheJoin:
             ({"GA": [paras_row("GA", 1, 450, 600, ("proline", 0.4)), ROWS["GA"][1]]}, "does not overlap Step 2's A domain 1"),
         ],
     )
-    def test_a_protein_whose_paras_domains_are_not_step2s_gets_no_call_and_a_warning(self, rows: dict, why: str) -> None:
+    def test_a_protein_whose_paras_domains_are_not_chemical_structures_gets_no_call_and_a_warning(self, rows: dict, why: str) -> None:
         paras, _ = runner(rows)
         out = paras.annotate("BGC_1", ga_domains(((AS, "Pro"),), ((AS, "Trp"),)), {"GA"}, PROTEINS)
         for dom in out:
@@ -420,7 +420,7 @@ def nrps_bgc(translation: str = PROTEIN_A) -> ConsolidatedBGC:
 def uncalled_line(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """An NRPS line (gene GA, two A domains) that passes G1 to G4 and G6 and whose A domains no in-process predictor calls."""
     with_evidence(monkeypatch, nrps_line("GA"))
-    monkeypatch.setattr(Step2StructurePredictor, "_specificity_domains", lambda self, *a, **k: ga_domains())
+    monkeypatch.setattr(ChemicalStructurePredictor, "_specificity_domains", lambda self, *a, **k: ga_domains())
     drawn: list[str] = []
 
     def structure(self: Any, bgc: ConsolidatedBGC, domains: Any, **kwargs: Any) -> dict[str, Any]:
@@ -433,12 +433,12 @@ def uncalled_line(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 
 class TestTheRecord:
     def test_a_domain_only_paras_calls_passes_gate_g5(self, uncalled_line: list[str]) -> None:
-        without = Step2StructurePredictor().predict_bgc(nrps_bgc(), skip_bgc_map=True, defer_bgc_map=True)
+        without = ChemicalStructurePredictor().predict_bgc(nrps_bgc(), skip_bgc_map=True, defer_bgc_map=True)
         assert without.structure_route == REVIEW
         assert routing.A_DOMAIN_UNCALLED in [r.code for r in without.route_reasons]
 
         paras, _ = runner()
-        predictor = Step2StructurePredictor(paras=paras)
+        predictor = ChemicalStructurePredictor(paras=paras)
         record = predictor.predict_bgc(nrps_bgc(), skip_bgc_map=True, defer_bgc_map=True)
         assert record.structure_route == A_ASSEMBLE
         assert [(d.tool, d.predicted_substrate) for d in record.a_domains] == [("PARAS", "proline"), ("PARAS", "tryptophan")]
@@ -447,7 +447,7 @@ class TestTheRecord:
 
     def test_the_paras_warning_reaches_the_record_and_the_report_once(self, uncalled_line: list[str]) -> None:
         paras, _ = runner({"GA": ROWS["GA"][:1]})
-        predictor = Step2StructurePredictor(paras=paras)
+        predictor = ChemicalStructurePredictor(paras=paras)
         record = predictor.predict_bgc(nrps_bgc(), skip_bgc_map=True, defer_bgc_map=True)
         assert record.structure_route == REVIEW  # nobody called the domains: G5 fails, as without PARAS
         assert [w["stage"] for w in record.metadata["step2_warnings"]] == ["paras"]
@@ -463,22 +463,22 @@ class TestTheRecord:
     def test_process_sample_asks_paras_once_and_records_what_answered(self, tmp_path: Path, uncalled_line: list[str]) -> None:
         paras, driver = runner()
         out = tmp_path / "structures" / "step2_predictions.json"
-        report = Step2StructurePredictor(paras=paras).process_sample(self._sample(tmp_path), out, skip_bgc_map=True)
+        report = ChemicalStructurePredictor(paras=paras).process_sample(self._sample(tmp_path), out, skip_bgc_map=True)
         assert driver.batches == [["GA"]]
         assert report.metadata["paras"]["calls_recorded"] == 2 and report.metadata["paras"]["driver_runs"] == 1
         assert "PARAS (2.0.2)" in report.metadata["tools"]
         written = json.loads(out.read_text(encoding="utf-8"))
         assert written["predictions"][0]["a_domains"][0]["predictor_calls"][0]["score_kind"] == "vote_fraction"
-        Step2StructureReport.model_validate(written)  # the report loads back
+        ChemicalStructureReport.model_validate(written)  # the report loads back
 
     def test_without_paras_the_report_has_no_trace_of_it(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         with_evidence(monkeypatch, nrps_line("GA"))
         monkeypatch.setattr(
-            Step2StructurePredictor, "_specificity_domains", lambda self, *a, **k: ga_domains(((AS, "Pro"),), ((AS, "Trp"),))
+            ChemicalStructurePredictor, "_specificity_domains", lambda self, *a, **k: ga_domains(((AS, "Pro"),), ((AS, "Trp"),))
         )
         monkeypatch.setattr(RaichuRunner, "predict_structure", lambda self, *a, **k: {"smiles": None, "details": {}})
         out = tmp_path / "structures" / "step2_predictions.json"
-        Step2StructurePredictor().process_sample(self._sample(tmp_path), out, skip_bgc_map=True)
+        ChemicalStructurePredictor().process_sample(self._sample(tmp_path), out, skip_bgc_map=True)
         text = out.read_text(encoding="utf-8")
         assert not re.search(r"\"paras\"|\"paras_|PARAS|score_kind|\"alternatives\"", text)
 
@@ -506,9 +506,9 @@ class TestTheContract:
 
 class TestOptIn:
     @pytest.mark.parametrize("engine", ["ensemble", "raichu", "maspr", "antismash"])
-    def test_the_step2_preflight_lists_paras_only_when_asked(self, engine: str) -> None:
-        assert "paras" not in setup_tools.required_tools_for_step(2, engine=engine)
-        assert "paras" in setup_tools.required_tools_for_step(2, engine=engine, paras=True)
+    def test_the_chemical_structure_preflight_lists_paras_only_when_asked(self, engine: str) -> None:
+        assert "paras" not in setup_tools.required_tools_for_step("chemical_structure", engine=engine)
+        assert "paras" in setup_tools.required_tools_for_step("chemical_structure", engine=engine, paras=True)
 
     @pytest.mark.parametrize(
         ("section", "expected"),
@@ -528,7 +528,7 @@ class TestOptIn:
         from strategies.structure_strategies import PARAS_DEFAULT_MODEL, paras_cli_options
 
         config = {"chemical_structure": {"paras": section}} if section is not None else {}
-        asked, model = setup_tools.step2_paras_from_config(config)
+        asked, model = setup_tools.chemical_structure_paras_from_config(config)
         assert (asked, model) == expected
         assert paras_cli_options(config.get("chemical_structure")) == (["--paras", "--paras-model", model] if asked else [])
         from funsuite_bgc_np.paras import PARAS_DEFAULT_MODEL as package_default
@@ -539,7 +539,7 @@ class TestOptIn:
         common = (Path(__file__).resolve().parents[1] / "workflow" / "rules" / "common.smk").read_text(encoding="utf-8")
         assert f"PARAS_MODEL_KEYS = {tuple(PARAS_MODEL_KEYS)!r}".replace("'", '"') in common
         snakefile = (Path(__file__).resolve().parents[1] / "workflow" / "Snakefile").read_text(encoding="utf-8")
-        assert "paras=step2_paras_from_config(config)[0]" in snakefile
+        assert "paras=chemical_structure_paras_from_config(config)[0]" in snakefile
 
     def _sample(self, tmp_path: Path) -> Path:
         sample = tmp_path / "s" / "consolidated"
@@ -567,8 +567,8 @@ class TestOptIn:
                 )
             )
 
-        monkeypatch.setattr("funsuite_bgc_np.cli.Step2StructurePredictor", predictor)
-        main(["structure", str(self._sample(tmp_path)), "--skip-bgc-map", "--log-dir", str(tmp_path / "logs"), *flags])
+        monkeypatch.setattr("funsuite_bgc_np.cli.ChemicalStructurePredictor", predictor)
+        main(["chemical-structure", str(self._sample(tmp_path)), "--skip-bgc-map", "--log-dir", str(tmp_path / "logs"), *flags])
         return gated, made
 
     def test_the_cli_runs_no_paras_unless_asked(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -591,19 +591,19 @@ class TestOptIn:
         assert stop.value.code == 2 and "pass --paras as well" in capsys.readouterr().err
 
     def test_the_preflight_failure_names_the_setup_command(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """A missing PARAS stops `funsuite structure --paras` before any work, naming `funsuite setup --tools paras`."""
+        """A missing PARAS stops `funsuite chemical-structure --paras` before any work, naming `funsuite setup --tools paras`."""
         from funsuite_bgc_np.cli import main
 
         monkeypatch.setenv("FUNSUITE_PARAS_DIR", str(tmp_path / "no-models"))
         monkeypatch.setenv("FUNSUITE_PARAS_ENV", str(tmp_path / "no-env"))
-        monkeypatch.setattr("funsuite_bgc_np.cli.Step2StructurePredictor", lambda **k: pytest.fail("Step 2 must not start"))
+        monkeypatch.setattr("funsuite_bgc_np.cli.ChemicalStructurePredictor", lambda **k: pytest.fail("Step 2 must not start"))
         # the other Step 2 tools pass: only PARAS is checked for real, and it is missing
         real_gate = setup_tools.ensure_tool_ready
         monkeypatch.setattr(
             "funsuite_bgc_np.cli.ensure_tool_ready", lambda tool, **k: real_gate(tool, **k) if tool == "paras" else None
         )
         with pytest.raises(RuntimeError, match=r"funsuite setup --tools paras"):
-            main(["structure", str(self._sample(tmp_path)), "--paras", "--skip-bgc-map", "--log-dir", str(tmp_path / "logs")])
+            main(["chemical-structure", str(self._sample(tmp_path)), "--paras", "--skip-bgc-map", "--log-dir", str(tmp_path / "logs")])
 
 
 # ---------------------------------------------------------------------------------------------
@@ -651,17 +651,17 @@ def guard_rank(module: types.ModuleType) -> None:
 
 def guard_opt_in(module: types.ModuleType) -> None:
     for engine in ("ensemble", "maspr"):
-        if "paras" in module.required_tools_for_step(2, engine=engine):
+        if "paras" in module.required_tools_for_step("chemical_structure", engine=engine):
             raise AssertionError(f"a run that did not ask for PARAS is gated on it ({engine})")
-        if "paras" not in module.required_tools_for_step(2, engine=engine, paras=True):
+        if "paras" not in module.required_tools_for_step("chemical_structure", engine=engine, paras=True):
             raise AssertionError(f"a run that asked for PARAS is not gated on it ({engine})")
 
 
 def test_the_guards_pass_on_the_real_code() -> None:
-    from funsuite_bgc_np import step2_structure_predictor
+    from funsuite_bgc_np import chemical_structure
 
-    guard_join(step2_structure_predictor)
-    guard_rank(step2_structure_predictor)
+    guard_join(chemical_structure)
+    guard_rank(chemical_structure)
     guard_opt_in(setup_tools)
 
 
@@ -669,13 +669,13 @@ def test_the_guards_pass_on_the_real_code() -> None:
     ("module_name", "guard", "old", "new"),
     [
         # the join: no count check (pairs by order), no overlap check, no domain-number check
-        ("step2_structure_predictor", guard_join, "        if len(rows) != len(places):", "        if False:"),
-        ("step2_structure_predictor", guard_join, 'if row["domain_nr"] != number or overlap <= 0:', 'if row["domain_nr"] != number:'),
+        ("chemical_structure", guard_join, "        if len(rows) != len(places):", "        if False:"),
+        ("chemical_structure", guard_join, 'if row["domain_nr"] != number or overlap <= 0:', 'if row["domain_nr"] != number:'),
         # the rank: PARAS first
-        ("step2_structure_predictor", guard_rank, "rank=max((c.rank for c in dom.predictor_calls), default=0) + 1,", "rank=1,"),
-        ("step2_structure_predictor", guard_rank, '"predictor_calls": [*dom.predictor_calls, call],', '"predictor_calls": [call, *dom.predictor_calls],'),
+        ("chemical_structure", guard_rank, "rank=max((c.rank for c in dom.predictor_calls), default=0) + 1,", "rank=1,"),
+        ("chemical_structure", guard_rank, '"predictor_calls": [*dom.predictor_calls, call],', '"predictor_calls": [call, *dom.predictor_calls],'),
         # the headline: PARAS fills it although another predictor called the domain
-        ("step2_structure_predictor", guard_rank, "if not dom.predictor_calls and not _called_substrate(dom.predicted_substrate):", "if True:"),
+        ("chemical_structure", guard_rank, "if not dom.predictor_calls and not _called_substrate(dom.predicted_substrate):", "if True:"),
         # the opt-in gate: PARAS always verified
         ("setup_tools", guard_opt_in, 'extra = ["paras"] if paras else []', 'extra = ["paras"]'),
     ],

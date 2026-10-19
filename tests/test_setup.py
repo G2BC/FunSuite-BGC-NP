@@ -34,7 +34,7 @@ from funsuite_bgc_np.setup_tools import (
     raichu_env_hint,
     setup_all_tools,
     setup_plan,
-    step2_python,
+    chemical_structure_python,
     verify_tool,
 )
 
@@ -146,11 +146,11 @@ def test_a_selection_pulls_in_what_it_requires_but_not_what_it_only_follows() ->
     assert [s.tool for s in setup_plan(["maspr"])] == ["maspr"]  # `after` only orders
     assert [s.tool for s in setup_plan(["maspr", "bgc_mac_map"])] == ["bgc_mac_map", "maspr"]
     assert [s.tool for s in setup_plan(["icsbgc", "antismash"])] == ["antismash", "cassis", "icsbgc"]
-    assert [s.tool for s in setup_plan(["structure"])] == ["stachelhaus_nn", "raichu", "bgc_mac_map"]
+    assert [s.tool for s in setup_plan(["chemical_structure"])] == ["stachelhaus_nn", "raichu", "bgc_mac_map"]
     # Deep-PK is opt-in when running (T95), but installing governs setup, never running: it stays.
-    assert [s.tool for s in setup_plan(["BGC_MAP", " bioactivity "])] == ["bgc_mac_map", "admet_ai", "deeppk"]
+    assert [s.tool for s in setup_plan(["BGC_MAP", " bioactivity_properties "])] == ["bgc_mac_map", "admet_ai", "deeppk"]
     # Step 3's tools, CHAMOIS included (T51).
-    assert [s.tool for s in setup_plan(["classify"])] == ["bgc_mac_map", "npclassifier", "classyfire", "chamois"]
+    assert [s.tool for s in setup_plan(["chemical_classification"])] == ["bgc_mac_map", "npclassifier", "classyfire", "chamois"]
     assert [s.tool for s in setup_plan(["chamois"])] == ["chamois"]
     with pytest.raises(ValueError, match="no-such-tool"):
         setup_plan(["no-such-tool"])
@@ -1007,14 +1007,14 @@ def test_ensure_tools_ready_with_fails_naming_the_interpreter_and_the_hint(tmp_p
     here.assert_called_once_with("raichu")
 
 
-def test_step2_runs_with_the_interpreter_of_funsuite_raichu_env(tmp_path: Path, monkeypatch) -> None:
+def test_chemical_structure_runs_with_the_interpreter_of_funsuite_raichu_env(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.delenv("FUNSUITE_RAICHU_ENV", raising=False)
-    assert step2_python() == Path(sys.executable)
+    assert chemical_structure_python() == Path(sys.executable)
     assert "FUNSUITE_RAICHU_ENV is not set" in raichu_env_hint()
     prefix = tmp_path / "funsuite-raichu"
     (prefix / "bin").mkdir(parents=True)
     monkeypatch.setenv("FUNSUITE_RAICHU_ENV", str(prefix))
-    assert step2_python() == prefix.resolve() / "bin" / "python"
+    assert chemical_structure_python() == prefix.resolve() / "bin" / "python"
     hint = raichu_env_hint()
     assert f"FUNSUITE_RAICHU_ENV names {prefix.resolve() / 'bin'}" in hint
     assert "funsuite setup --tools raichu" in hint

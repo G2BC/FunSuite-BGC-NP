@@ -468,7 +468,7 @@ def test_antismash_cli_annotation_options() -> None:
 
     args_mine = parser.parse_args(
         [
-            "mine",
+            "bgc-mining",
             "data/genomes/NC_007194.1",
             "--tools",
             "antismash",
@@ -478,7 +478,7 @@ def test_antismash_cli_annotation_options() -> None:
             "--antismash-no-clusterblast",
         ]
     )
-    assert args_mine.command == "mine"
+    assert args_mine.command == "bgc-mining"
     assert args_mine.antismash_annotation_profile == "minimal"
     assert args_mine.antismash_fullhmmer is True
     assert args_mine.antismash_no_clusterblast is True
@@ -539,7 +539,7 @@ def test_discover_bgcs_multi_tool_reporting_and_log_isolation(tmp_path: Path) ->
 
     class MockToolA(BaseTool):
         name = "mocka"
-        step = 1
+        step = "bgc_mining"
         step_name = "BGC Identification"
         description = "Mock Tool A"
 
@@ -558,7 +558,7 @@ def test_discover_bgcs_multi_tool_reporting_and_log_isolation(tmp_path: Path) ->
 
     class MockToolB(BaseTool):
         name = "mockb"
-        step = 1
+        step = "bgc_mining"
         step_name = "BGC Identification"
         description = "Mock Tool B"
 
@@ -589,7 +589,7 @@ def test_discover_bgcs_multi_tool_reporting_and_log_isolation(tmp_path: Path) ->
         reporter=reporter,
     )
 
-    reporter.complete_step(1)
+    reporter.complete_step("bgc_mining")
     reporter.close()
 
     assert "mocka" in res
@@ -602,9 +602,9 @@ def test_discover_bgcs_multi_tool_reporting_and_log_isolation(tmp_path: Path) ->
     assert "MockToolB detected anchors" not in init_content
 
     # Check that tool log files were created separately
-    step1_dir = reporter.run_dir / "step_01_bgc_mining"
-    assert step1_dir.is_dir()
-    tool_logs = list(step1_dir.glob("tool_*.log"))
+    bgc_mining_dir = reporter.run_dir / "step_01_bgc_mining"
+    assert bgc_mining_dir.is_dir()
+    tool_logs = list(bgc_mining_dir.glob("tool_*.log"))
     # One log per mining tool, and the consolidation's own: it reports each stage it runs as a tool
     # (here only the consensus merge: no candidate to search or cluster, T153), with a log of its own.
     assert sorted(f.name for f in tool_logs if "mock" in f.name) == [
@@ -629,7 +629,7 @@ def test_discover_bgcs_multi_tool_reporting_and_log_isolation(tmp_path: Path) ->
 
 
 def test_discover_bgcs_numbers_the_consolidation_stages_after_the_mining_tools(tmp_path: Path) -> None:
-    """T168: `funsuite mine` printed `Tool 1/1: ANTISMASH` and then `Tool 1/4: MIBiG ...`, as if it started
+    """T168: `funsuite bgc-mining` printed `Tool 1/1: ANTISMASH` and then `Tool 1/4: MIBiG ...`, as if it started
     again. The consolidation's stages continue the numbers of the mining tools, and the reporter is asked for
     nothing new (a reporter that only knows start_tool / complete_tool keeps working)."""
     from funsuite_bgc_np.base import BaseTool, registry
@@ -641,7 +641,7 @@ def test_discover_bgcs_numbers_the_consolidation_stages_after_the_mining_tools(t
 
     class MockNumbered(BaseTool):
         name = "mocknum"
-        step = 1
+        step = "bgc_mining"
         step_name = "BGC Identification"
         description = "Mock tool"
 
@@ -687,16 +687,16 @@ def test_discover_bgcs_numbers_the_consolidation_stages_after_the_mining_tools(t
 
 
 def test_tools_before_is_set_by_discover_bgcs_and_is_no_option_of_mine(capsys: pytest.CaptureFixture[str]) -> None:
-    """The number of mining tools reaches the consolidation as a reserved keyword, never as an option: `mine`
+    """The number of mining tools reaches the consolidation as a reserved keyword, never as an option: `bgc-mining`
     (and a direct `discover_bgcs` call) refuse it by name, like `reporter` and `log_file`."""
-    from funsuite_bgc_np.mining import CONSOLIDATION_ARGUMENTS, check_step1_options, step1_option_names
+    from funsuite_bgc_np.mining import CONSOLIDATION_ARGUMENTS, check_bgc_mining_options, bgc_mining_option_names
 
     assert "tools_before" in CONSOLIDATION_ARGUMENTS
-    assert "tools_before" not in step1_option_names()
+    assert "tools_before" not in bgc_mining_option_names()
     with pytest.raises(TypeError, match="sets tools_before itself"):
-        check_step1_options({"tools_before": 3})
+        check_bgc_mining_options({"tools_before": 3})
     with pytest.raises(SystemExit):
-        build_parser().parse_args(["mine", "genome.gbk", "--tools-before", "3"])
+        build_parser().parse_args(["bgc-mining", "genome.gbk", "--tools-before", "3"])
     assert "--tools-before" not in build_parser().format_help()
     capsys.readouterr()
 
@@ -711,7 +711,7 @@ def test_discover_bgcs_filters_non_mining_tools(tmp_path: Path) -> None:
 
     class MockMiningTool(BaseTool):
         name = "mockmining"
-        step = 1
+        step = "bgc_mining"
         step_name = "BGC Identification"
         description = "Mock Mining Tool"
 
@@ -802,7 +802,7 @@ def test_discover_bgcs_consolidates_every_genome_before_raising(tmp_path: Path) 
 
 
 def test_discover_bgcs_reads_every_tool_directory_present_when_it_consolidates(tmp_path: Path) -> None:
-    """T146: ``funsuite mine`` and the web runner give the consolidation no ``only``, so it reads every
+    """T146: ``funsuite bgc-mining`` and the web runner give the consolidation no ``only``, so it reads every
     tool directory of the sample (incremental use: mine with one tool, later with another, consolidate
     both). Only the ``bgc_consolidation`` rule restricts it, through ``funsuite consolidate --only``."""
     sample_dir = tmp_path / "sample_01"
@@ -821,7 +821,7 @@ def test_discover_bgcs_reads_every_tool_directory_present_when_it_consolidates(t
 
 # ------------------------------------------------------------------------------
 # T104: every option discover_bgcs takes belongs to a Step 1 tool or the consolidation, and
-# the consolidation gets each keyword once (the `funsuite mine` regression found in T98).
+# the consolidation gets each keyword once (the `funsuite bgc-mining` regression found in T98).
 # ------------------------------------------------------------------------------
 
 
@@ -850,7 +850,7 @@ def _recording_consolidation(calls: list[dict]):
 def test_mine_reaches_the_consolidation_with_each_option_once(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flags: list[str], run_corefinder: bool
 ) -> None:
-    """The real `funsuite mine` argument path down to consolidate_sample. It used to pass both
+    """The real `funsuite bgc-mining` argument path down to consolidate_sample. It used to pass both
     run_corefinder and skip_corefinder, and discover_bgcs forwarded the second one again:
     `consolidate_sample() got multiple values for keyword argument 'skip_corefinder'`."""
     from funsuite_bgc_np import cli
@@ -864,7 +864,7 @@ def test_mine_reaches_the_consolidation_with_each_option_once(
     genome = tmp_path / "NC_000001.1"
     genome.mkdir()
     touch_files(genome, "genome.gbff")
-    argv = ["mine", str(genome), "--output-dir", str(tmp_path / "results"), "--log-dir", str(tmp_path / "logs")]
+    argv = ["bgc-mining", str(genome), "--output-dir", str(tmp_path / "results"), "--log-dir", str(tmp_path / "logs")]
     argv += ["--cpus", "3", "--skip-bigscape", "--mibig-evalue", "1e-7", *flags]
 
     assert cli.main(argv) == 0
@@ -883,7 +883,7 @@ def test_mine_reaches_the_consolidation_with_each_option_once(
 def test_mine_timeout_min_reaches_every_tool_and_the_consolidation(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flags: list[str], expected: float | None
 ) -> None:
-    """T117: `funsuite mine --timeout-min N` is one limit per tool run: the Step 1 tools and the
+    """T117: `funsuite bgc-mining --timeout-min N` is one limit per tool run: the Step 1 tools and the
     consolidation all get N; left out, `None` reaches them and each keeps its own
     TOOL_TIMEOUTS_MIN limit (antiSMASH 2880, f-BGM 1440, ...), as before the option existed."""
     from funsuite_bgc_np import cli
@@ -902,7 +902,7 @@ def test_mine_timeout_min_reaches_every_tool_and_the_consolidation(
     genome = tmp_path / "NC_000001.1"
     genome.mkdir()
     touch_files(genome, "genome.gbff")
-    argv = ["mine", str(genome), "--output-dir", str(tmp_path / "results"), "--log-dir", str(tmp_path / "logs")]
+    argv = ["bgc-mining", str(genome), "--output-dir", str(tmp_path / "results"), "--log-dir", str(tmp_path / "logs")]
 
     assert cli.main([*argv, *flags]) == 0
 
@@ -910,14 +910,14 @@ def test_mine_timeout_min_reaches_every_tool_and_the_consolidation(
     assert [call["timeout_min"] for call in calls] == [expected]
 
 
-def test_every_step_1_tool_takes_the_timeout_that_mine_passes_on() -> None:
+def test_every_bgc_mining_tool_takes_the_timeout_that_mine_passes_on() -> None:
     """`discover_bgcs(timeout_min=N)` gives N to each tool only if the tool names it."""
     from funsuite_bgc_np.base import registry
     from funsuite_bgc_np.consolidation.etl import CONSOLIDATE_SAMPLE_OPTIONS
-    from funsuite_bgc_np.mining import register_step1_tools
+    from funsuite_bgc_np.mining import register_bgc_mining_tools
 
-    register_step1_tools()
-    tools = registry.list_tools(step=1)
+    register_bgc_mining_tools()
+    tools = registry.list_tools(step="bgc_mining")
     assert {tool.name for tool in tools} >= {"antismash", "fbgm", "funbgcex", "icsbgc", "cassis", "smips", "starfish"}
     assert [tool.name for tool in tools if "timeout_min" not in tool.run_options] == []
     assert "timeout_min" in CONSOLIDATE_SAMPLE_OPTIONS
@@ -925,14 +925,14 @@ def test_every_step_1_tool_takes_the_timeout_that_mine_passes_on() -> None:
 
 def test_mine_timeout_min_is_validated_and_says_what_it_bounds(capsys: pytest.CaptureFixture[str]) -> None:
     parser = build_parser()
-    assert parser.parse_args(["mine", "g"]).timeout_min is None  # no limit of its own: each tool keeps its own
-    assert parser.parse_args(["mine", "g", "--timeout-min", "90"]).timeout_min == 90.0
+    assert parser.parse_args(["bgc-mining", "g"]).timeout_min is None  # no limit of its own: each tool keeps its own
+    assert parser.parse_args(["bgc-mining", "g", "--timeout-min", "90"]).timeout_min == 90.0
     for bad in ("0", "-5", "soon"):
         with pytest.raises(SystemExit):
-            parser.parse_args(["mine", "g", "--timeout-min", bad])
+            parser.parse_args(["bgc-mining", "g", "--timeout-min", bad])
     capsys.readouterr()
     with pytest.raises(SystemExit):
-        parser.parse_args(["mine", "--help"])
+        parser.parse_args(["bgc-mining", "--help"])
     help_text = " ".join(capsys.readouterr().out.split())
     assert "--timeout-min" in help_text
     assert "each Step 1 tool run" in help_text and "not one limit for the whole command" in help_text
@@ -960,7 +960,7 @@ def test_mine_refuses_a_bad_funbgcex_pfam_name_before_any_tool_runs(
     genome = tmp_path / "NC_000001.1"
     genome.mkdir()
     touch_files(genome, "genome.gbff")
-    argv = ["mine", str(genome), "--tools", "antismash,funbgcex", "--output-dir", str(tmp_path / "results")]
+    argv = ["bgc-mining", str(genome), "--tools", "antismash,funbgcex", "--output-dir", str(tmp_path / "results")]
     argv += ["--log-dir", str(tmp_path / "logs"), "--funbgcex-mode", "pfam"]
 
     with pytest.raises(ValueError, match="Closest names: PKS_KS"):
@@ -969,7 +969,7 @@ def test_mine_refuses_a_bad_funbgcex_pfam_name_before_any_tool_runs(
 
 
 def test_mine_icsbgc_evalue_reaches_the_anchor_scan(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """`funsuite mine --icsbgc-evalue` is the PF05141 threshold of `funsuite icsbgc --evalue`;
+    """`funsuite bgc-mining --icsbgc-evalue` is the PF05141 threshold of `funsuite icsbgc --evalue`;
     left out, the scan runs on TOOL_DEFAULTS["icsbgc"]["evalue"]."""
     from funsuite_bgc_np import cli, icsbgc
     from funsuite_bgc_np.defaults import TOOL_DEFAULTS
@@ -987,7 +987,7 @@ def test_mine_icsbgc_evalue_reaches_the_anchor_scan(tmp_path: Path, monkeypatch:
     genome = tmp_path / "NC_000001.1"
     genome.mkdir()
     touch_files(genome, "genome.gbff")
-    argv = ["mine", str(genome), "--tools", "icsbgc", "--icsbgc-skip-cassis", "--no-consolidate"]
+    argv = ["bgc-mining", str(genome), "--tools", "icsbgc", "--icsbgc-skip-cassis", "--no-consolidate"]
     argv += ["--output-dir", str(tmp_path / "results")]
 
     assert cli.main([*argv, "--log-dir", str(tmp_path / "logs1"), "--icsbgc-evalue", "1e-3"]) == 0
@@ -1068,15 +1068,15 @@ def test_discover_bgcs_refuses_contradicting_switches_before_any_tool_runs(tmp_p
     tool_run.assert_not_called()
 
 
-def test_every_step1_tool_declares_the_options_its_run_takes() -> None:
+def test_every_bgc_mining_tool_declares_the_options_its_run_takes() -> None:
     """Each Step 1 tool names the options it picks out of discover_bgcs's shared bag; a picked
     name is one its run function takes, and every run takes the time limit (T88)."""
     from funsuite_bgc_np import cassis, corefinder, fbgm, funbgcex, icsbgc, mining, starfish
     from funsuite_bgc_np.base import TOOL_RUN_ARGUMENTS, registry
 
-    mining.register_step1_tools()
-    tools = {tool.name: tool for tool in registry.list_tools(step=1)}
-    assert set(mining.STEP1_TOOL_MODULES) | {"antismash", "smips"} <= set(tools)
+    mining.register_bgc_mining_tools()
+    tools = {tool.name: tool for tool in registry.list_tools(step="bgc_mining")}
+    assert set(mining.BGC_MINING_TOOL_MODULES) | {"antismash", "smips"} <= set(tools)
     runs = {
         "antismash": mining.run_antismash,
         "fbgm": fbgm.run_fbgm,

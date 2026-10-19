@@ -12,9 +12,9 @@ from funsuite_bgc_np.base import BaseTool, ToolRegistry
 from funsuite_bgc_np.mining import discover_bgcs
 
 
-class DummyStep1Tool(BaseTool):
+class DummyBgcMiningTool(BaseTool):
     name = "dummy1"
-    step = 1
+    step = "bgc_mining"
     step_name = "BGC Mining (Identification and Annotation)"
     description = "Dummy Step 1 tool"
 
@@ -30,9 +30,9 @@ class DummyStep1Tool(BaseTool):
         return out
 
 
-class DummyStep2Tool(BaseTool):
+class DummyChemicalStructureTool(BaseTool):
     name = "dummy2"
-    step = 2
+    step = "chemical_structure"
     step_name = "Chemical Structure Prediction"
     description = "Dummy Step 2 tool"
 
@@ -50,8 +50,8 @@ class DummyStep2Tool(BaseTool):
 
 def test_tool_registry_registration_and_lookup() -> None:
     reg = ToolRegistry()
-    tool1 = DummyStep1Tool()
-    tool2 = DummyStep2Tool()
+    tool1 = DummyBgcMiningTool()
+    tool2 = DummyChemicalStructureTool()
 
     reg.register(tool1)
     reg.register(tool2)
@@ -66,37 +66,37 @@ def test_tool_registry_registration_and_lookup() -> None:
 
 def test_tool_registry_list_by_step() -> None:
     reg = ToolRegistry()
-    t1 = DummyStep1Tool()
-    t2 = DummyStep2Tool()
+    t1 = DummyBgcMiningTool()
+    t2 = DummyChemicalStructureTool()
     reg.register(t1)
     reg.register(t2)
 
     assert reg.list_tools() == [t1, t2]
-    assert reg.list_tools(step=1) == [t1]
-    assert reg.list_tools(step=2) == [t2]
-    assert reg.list_tools(step=3) == []
+    assert reg.list_tools(step="bgc_mining") == [t1]
+    assert reg.list_tools(step="chemical_structure") == [t2]
+    assert reg.list_tools(step="chemical_classification") == []
 
 
 def test_resolve_tools_for_step() -> None:
     reg = ToolRegistry()
-    t1 = DummyStep1Tool()
-    t2 = DummyStep2Tool()
+    t1 = DummyBgcMiningTool()
+    t2 = DummyChemicalStructureTool()
     reg.register(t1)
     reg.register(t2)
 
     # Resolve from comma-separated string
-    assert reg.resolve_tools_for_step(step=1, requested="dummy1") == [t1]
+    assert reg.resolve_tools_for_step(step="bgc_mining", requested="dummy1") == [t1]
 
     # Resolve 'all' keyword
-    assert reg.resolve_tools_for_step(step=1, requested="all") == [t1]
-    assert reg.resolve_tools_for_step(step=1, requested=["all"]) == [t1]
+    assert reg.resolve_tools_for_step(step="bgc_mining", requested="all") == [t1]
+    assert reg.resolve_tools_for_step(step="bgc_mining", requested=["all"]) == [t1]
 
     # Wrong step raises ValueError
-    with pytest.raises(ValueError, match="belongs to Step 2, not Step 1"):
-        reg.resolve_tools_for_step(step=1, requested="dummy2")
+    with pytest.raises(ValueError, match="belongs to the Chemical Structure step, not the BGC Mining step"):
+        reg.resolve_tools_for_step(step="bgc_mining", requested="dummy2")
 
 
-def test_step1_canonical_tool_order() -> None:
+def test_bgc_mining_canonical_tool_order() -> None:
     """Verify all Step 1 tools are registered and sorted in canonical biological order."""
     import importlib
 
@@ -113,8 +113,8 @@ def test_step1_canonical_tool_order() -> None:
 
     from funsuite_bgc_np.base import STEP_TOOL_ORDER, registry
 
-    step1_tools = [t for t in registry.list_tools(step=1) if t.name in STEP_TOOL_ORDER[1]]
-    tool_names = [t.name for t in step1_tools]
+    bgc_mining_tools = [t for t in registry.list_tools(step="bgc_mining") if t.name in STEP_TOOL_ORDER["bgc_mining"]]
+    tool_names = [t.name for t in bgc_mining_tools]
 
     expected_order = [
         "antismash",
@@ -127,11 +127,11 @@ def test_step1_canonical_tool_order() -> None:
         "corefinder",
     ]
     assert tool_names == expected_order
-    assert STEP_TOOL_ORDER[1] == expected_order
+    assert STEP_TOOL_ORDER["bgc_mining"] == expected_order
 
     # Check resolve_tools_for_step respects canonical ordering even when requested out of order
     resolved = registry.resolve_tools_for_step(
-        step=1, requested="starfish,cassis,corefinder,antismash"
+        step="bgc_mining", requested="starfish,cassis,corefinder,antismash"
     )
     assert [t.name for t in resolved] == [
         "antismash",
@@ -141,14 +141,14 @@ def test_step1_canonical_tool_order() -> None:
     ]
 
 
-def test_corefinder_tool_step1_properties() -> None:
+def test_corefinder_tool_bgc_mining_properties() -> None:
     import importlib
 
     importlib.import_module("funsuite_bgc_np.corefinder")
     from funsuite_bgc_np.base import registry
 
     tool = registry.get("corefinder")
-    assert tool.step == 1
+    assert tool.step == "bgc_mining"
     assert tool.step_name == "BGC Identification"
     assert "corefinder" in tool.name.lower()
 
@@ -913,10 +913,10 @@ def test_check_tool_health_stachelhaus_nn_requires_the_pinned_reference_table(
 
     (``maspr`` is the upstream predictor since T37; see tests/test_maspr.py.)
     """
-    from funsuite_bgc_np import step2_structure_predictor as step2
+    from funsuite_bgc_np import chemical_structure
     from funsuite_bgc_np.setup_tools import check_tool_health
 
-    monkeypatch.setenv(step2.STACHELHAUS_NN_DIR_VAR, str(tmp_path))
+    monkeypatch.setenv(chemical_structure.STACHELHAUS_NN_DIR_VAR, str(tmp_path))
     table = tmp_path / "adomain_context_training_data.tsv"
 
     health = check_tool_health("stachelhaus_nn")  # nothing installed
@@ -929,16 +929,16 @@ def test_check_tool_health_stachelhaus_nn_requires_the_pinned_reference_table(
     table.write_text(stachelhaus_table(), encoding="utf-8")  # well-formed, but not the published table
     health = check_tool_health("stachelhaus_nn")
     assert health["ready"] is False
-    assert f"not the pinned {step2.STACHELHAUS_REFERENCE_SHA256}" in health["errors"][0]
+    assert f"not the pinned {chemical_structure.STACHELHAUS_REFERENCE_SHA256}" in health["errors"][0]
     assert "funsuite setup --tools stachelhaus_nn" in health["errors"][0]
 
-    monkeypatch.setattr(step2, "STACHELHAUS_REFERENCE_SHA256", step2.file_sha256(table))
+    monkeypatch.setattr(chemical_structure, "STACHELHAUS_REFERENCE_SHA256", chemical_structure.file_sha256(table))
     health = check_tool_health("stachelhaus_nn")
     assert health["ready"] is True
     assert health["assets"] == {"reference_tsv": True}
 
     table.write_text(stachelhaus_table() + "PLSAVPILSESERQQ\n", encoding="utf-8")  # a truncated row
-    monkeypatch.setattr(step2, "STACHELHAUS_REFERENCE_SHA256", step2.file_sha256(table))
+    monkeypatch.setattr(chemical_structure, "STACHELHAUS_REFERENCE_SHA256", chemical_structure.file_sha256(table))
     health = check_tool_health("stachelhaus_nn")
     assert health["ready"] is False
     assert "line 5 has 1 fields; expected 21" in health["errors"][0]
@@ -966,7 +966,7 @@ def test_check_tool_health_unknown_tool_is_not_ready() -> None:
     assert "Unknown tool" in health["errors"][0]
 
 
-def test_npclassifier_is_a_known_step3_tool_gated_on_its_local_install(
+def test_npclassifier_is_a_known_chemical_classification_tool_gated_on_its_local_install(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """T191: NP-Classifier runs locally, so its gate is the clone, the models and the helper
@@ -981,14 +981,14 @@ def test_npclassifier_is_a_known_step3_tool_gated_on_its_local_install(
 
     assert "npclassifier" in KNOWN_TOOLS and "npclassifier" not in REST_SETTINGS_TOOLS
     # CHAMOIS (T51) is opt-in (decision 15, T101): Step 3 verifies it only when the run asks for it.
-    assert required_tools_for_step(3) == ["bgc_mac_map", "npclassifier", "classyfire"]
-    assert required_tools_for_step(3, chamois=True) == ["bgc_mac_map", "npclassifier", "classyfire", "chamois"]
-    assert required_tools_for_step(3, skip_bgc_mac=True) == ["npclassifier", "classyfire"]
-    assert required_tools_for_step(3, skip_npclassifier=True) == ["bgc_mac_map", "classyfire"]
-    assert required_tools_for_step(3, skip_bgc_mac=True, skip_npclassifier=True) == ["classyfire"]
-    assert required_tools_for_step(3, skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True) == []
+    assert required_tools_for_step("chemical_classification") == ["bgc_mac_map", "npclassifier", "classyfire"]
+    assert required_tools_for_step("chemical_classification", chamois=True) == ["bgc_mac_map", "npclassifier", "classyfire", "chamois"]
+    assert required_tools_for_step("chemical_classification", skip_bgc_mac=True) == ["npclassifier", "classyfire"]
+    assert required_tools_for_step("chemical_classification", skip_npclassifier=True) == ["bgc_mac_map", "classyfire"]
+    assert required_tools_for_step("chemical_classification", skip_bgc_mac=True, skip_npclassifier=True) == ["classyfire"]
+    assert required_tools_for_step("chemical_classification", skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True) == []
     with pytest.raises(TypeError):
-        required_tools_for_step(3, skip_chamois=True)  # the old spelling is gone
+        required_tools_for_step("chemical_classification", skip_chamois=True)  # the old spelling is gone
 
     empty = tmp_path / "empty"
     empty.mkdir()
@@ -1005,7 +1005,7 @@ def test_npclassifier_is_a_known_step3_tool_gated_on_its_local_install(
     assert "FUNSUITE_NPCLASSIFIER_ENV is not set here" in errors
 
 
-def test_classyfire_is_a_known_step3_tool_with_a_local_only_gate(tmp_path) -> None:
+def test_classyfire_is_a_known_chemical_classification_tool_with_a_local_only_gate(tmp_path) -> None:
     """The ClassyFire adapter is gated on rdkit, the host URLs and a writable cache, never on the network."""
     pytest.importorskip("rdkit")
     from funsuite_bgc_np.classyfire import ClassyFireConfig, check_classyfire_health
@@ -1051,13 +1051,13 @@ def test_classyfire_is_a_known_step3_tool_with_a_local_only_gate(tmp_path) -> No
 def test_pipeline_step_names_are_known_and_checkable() -> None:
     from funsuite_bgc_np.setup_tools import KNOWN_TOOLS, check_tool_health
 
-    for name in ("structure", "classify", "bioactivity", "consolidate", "maspr", "stachelhaus_nn"):
+    for name in ("chemical_structure", "chemical_classification", "bioactivity_properties", "consolidate", "maspr", "stachelhaus_nn"):
         assert name in KNOWN_TOOLS
 
     with patch(
         "funsuite_bgc_np.setup_tools.importlib.util.find_spec", return_value=None
     ):
-        bio = check_tool_health("bioactivity")
+        bio = check_tool_health("bioactivity_properties")
         assert bio["ready"] is False
         assert bio["packages"] == {"pikachu-chem": False, "rdkit": False}
         cons = check_tool_health("consolidate")
@@ -1067,7 +1067,7 @@ def test_pipeline_step_names_are_known_and_checkable() -> None:
     with patch(
         "funsuite_bgc_np.setup_tools.importlib.util.find_spec", return_value=MagicMock()
     ):
-        assert check_tool_health("bioactivity")["ready"] is True
+        assert check_tool_health("bioactivity_properties")["ready"] is True
         assert check_tool_health("consolidate")["ready"] is True
 
 
@@ -1086,44 +1086,44 @@ def test_composite_step_health_fails_when_any_component_fails() -> None:
         }
 
     with patch("funsuite_bgc_np.setup_tools.check_tool_health", side_effect=fake_health):
-        health = _composite_health("structure", ["maspr", "raichu", "bgc_mac_map"])
+        health = _composite_health("chemical_structure", ["maspr", "raichu", "bgc_mac_map"])
         assert health["ready"] is False
         assert health["components"] == {"maspr": False, "raichu": True, "bgc_mac_map": True}
         assert health["errors"] == ["[maspr] reference table missing"]
         assert set(health["packages"]) == {"maspr", "raichu", "bgc_mac_map"}
 
-        health = _composite_health("classify", ["bgc_mac_map"])
+        health = _composite_health("chemical_classification", ["bgc_mac_map"])
         assert health["ready"] is True
 
 
 def test_required_tools_for_step() -> None:
     from funsuite_bgc_np.setup_tools import required_tools_for_step
 
-    assert required_tools_for_step(2) == ["stachelhaus_nn", "raichu", "bgc_mac_map"]
+    assert required_tools_for_step("chemical_structure") == ["stachelhaus_nn", "raichu", "bgc_mac_map"]
     # MASPR alone: no RAIChU, hence no SMILES for BGC-MAP (T37)
-    assert required_tools_for_step(2, engine="maspr") == ["maspr"]
-    assert required_tools_for_step(2, engine="maspr", skip_raichu=True) == ["maspr"]
-    assert required_tools_for_step(2, engine="raichu") == ["raichu", "bgc_mac_map"]
-    assert required_tools_for_step(2, engine="antismash", skip_bgc_map=True) == []
-    assert required_tools_for_step(2, skip_raichu=True, skip_bgc_map=True) == ["stachelhaus_nn"]
+    assert required_tools_for_step("chemical_structure", engine="maspr") == ["maspr"]
+    assert required_tools_for_step("chemical_structure", engine="maspr", skip_raichu=True) == ["maspr"]
+    assert required_tools_for_step("chemical_structure", engine="raichu") == ["raichu", "bgc_mac_map"]
+    assert required_tools_for_step("chemical_structure", engine="antismash", skip_bgc_map=True) == []
+    assert required_tools_for_step("chemical_structure", skip_raichu=True, skip_bgc_map=True) == ["stachelhaus_nn"]
     # CHAMOIS (T51) joins Step 3 only when the run asks for it (opt-in, decision 15, T101).
-    assert required_tools_for_step(3) == ["bgc_mac_map", "npclassifier", "classyfire"]
-    assert required_tools_for_step(3, chamois=True) == ["bgc_mac_map", "npclassifier", "classyfire", "chamois"]
-    assert required_tools_for_step(3, skip_bgc_mac=True, chamois=True) == ["npclassifier", "classyfire", "chamois"]
-    assert required_tools_for_step(3, skip_bgc_mac=True, skip_npclassifier=True, chamois=True) == ["classyfire", "chamois"]
+    assert required_tools_for_step("chemical_classification") == ["bgc_mac_map", "npclassifier", "classyfire"]
+    assert required_tools_for_step("chemical_classification", chamois=True) == ["bgc_mac_map", "npclassifier", "classyfire", "chamois"]
+    assert required_tools_for_step("chemical_classification", skip_bgc_mac=True, chamois=True) == ["npclassifier", "classyfire", "chamois"]
+    assert required_tools_for_step("chemical_classification", skip_bgc_mac=True, skip_npclassifier=True, chamois=True) == ["classyfire", "chamois"]
     assert required_tools_for_step(
-        3, skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True, chamois=True
+        "chemical_classification", skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True, chamois=True
     ) == ["chamois"]
-    assert required_tools_for_step(3, skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True) == []
+    assert required_tools_for_step("chemical_classification", skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True) == []
     # Deep-PK is opt-in (decision 15, T95): a run that sends nothing has nothing to verify.
-    assert required_tools_for_step(4) == ["bioactivity", "admet_ai"]
-    assert required_tools_for_step(4, skip_admet_ai=True) == ["bioactivity"]
-    assert required_tools_for_step(4, deeppk=True) == ["bioactivity", "admet_ai", "deeppk"]
-    assert required_tools_for_step(4, skip_admet_ai=True, deeppk=True) == ["bioactivity", "deeppk"]
+    assert required_tools_for_step("bioactivity_properties") == ["bioactivity_properties", "admet_ai"]
+    assert required_tools_for_step("bioactivity_properties", skip_admet_ai=True) == ["bioactivity_properties"]
+    assert required_tools_for_step("bioactivity_properties", deeppk=True) == ["bioactivity_properties", "admet_ai", "deeppk"]
+    assert required_tools_for_step("bioactivity_properties", skip_admet_ai=True, deeppk=True) == ["bioactivity_properties", "deeppk"]
     with pytest.raises(TypeError):
-        required_tools_for_step(4, skip_deeppk=True)  # the old spelling is gone
+        required_tools_for_step("bioactivity_properties", skip_deeppk=True)  # the old spelling is gone
     with pytest.raises(ValueError):
-        required_tools_for_step(1)
+        required_tools_for_step("bgc_mining")
 
 
 def test_bootstrap_tool_has_explicit_branches_and_no_fallthrough() -> None:
@@ -1147,7 +1147,7 @@ def test_bootstrap_tool_has_explicit_branches_and_no_fallthrough() -> None:
         patch("funsuite_bgc_np.setup_tools.bootstrap_raichu") as mock_raichu,
         patch("funsuite_bgc_np.bgc_mac_map.bootstrap_bgc_mac_map") as mock_mac,
     ):
-        assert bootstrap_tool("structure") is True
+        assert bootstrap_tool("chemical_structure") is True
         mock_nn.assert_called_once()
         mock_raichu.assert_called_once()
         mock_mac.assert_called_once()
@@ -1159,20 +1159,20 @@ def test_bootstrap_tool_has_explicit_branches_and_no_fallthrough() -> None:
 
 def test_stachelhaus_reference_is_pinned_to_the_published_maspr_table() -> None:
     """URL, commit, checksum and size of the table setup downloads (T72, decision 8)."""
-    from funsuite_bgc_np import step2_structure_predictor as step2
+    from funsuite_bgc_np import chemical_structure
     from funsuite_bgc_np.setup_tools import SETUP_STEP_BY_TOOL
 
-    assert step2.STACHELHAUS_REFERENCE_URL == (
+    assert chemical_structure.STACHELHAUS_REFERENCE_URL == (
         "https://raw.githubusercontent.com/abhinadduri/MASPR/"
         "bf975f77b379245e0a98dbe17079389da80dbe99/adomain_context_training_data.tsv"
     )
-    assert step2.STACHELHAUS_REFERENCE_SHA256 == "412e2879d9d92ecf40d08372176acc07b96927349e0cc129f63a7aeb3ed93b31"
-    assert step2.STACHELHAUS_REFERENCE_RECORDS == 2293
+    assert chemical_structure.STACHELHAUS_REFERENCE_SHA256 == "412e2879d9d92ecf40d08372176acc07b96927349e0cc129f63a7aeb3ed93b31"
+    assert chemical_structure.STACHELHAUS_REFERENCE_RECORDS == 2293
     # The default engine's table needs nothing of the heavy `maspr` step (clone, ESM-2, helper env).
     assert SETUP_STEP_BY_TOOL["stachelhaus_nn"].requires == ()
     assert SETUP_STEP_BY_TOOL["stachelhaus_nn"].after == ()
     # No part of the table ships in the package any more.
-    package = Path(step2.__file__).parent
+    package = Path(chemical_structure.__file__).parent
     assert not (package / "data" / "maspr").exists()
     assert not list(package.rglob("adomain_*.tsv"))
 
@@ -1184,18 +1184,18 @@ def test_bootstrap_stachelhaus_nn_downloads_the_pinned_table(
     import hashlib
     import io
 
-    from funsuite_bgc_np import step2_structure_predictor as step2
+    from funsuite_bgc_np import chemical_structure
     from funsuite_bgc_np.setup_tools import bootstrap_stachelhaus_nn, check_tool_health
 
     published = stachelhaus_table().encode()
-    monkeypatch.setenv(step2.STACHELHAUS_NN_DIR_VAR, str(tmp_path / "assets"))
-    monkeypatch.setattr(step2, "STACHELHAUS_REFERENCE_SHA256", hashlib.sha256(published).hexdigest())
+    monkeypatch.setenv(chemical_structure.STACHELHAUS_NN_DIR_VAR, str(tmp_path / "assets"))
+    monkeypatch.setattr(chemical_structure, "STACHELHAUS_REFERENCE_SHA256", hashlib.sha256(published).hexdigest())
     target = tmp_path / "assets" / "adomain_context_training_data.tsv"
 
     reporter = MagicMock()
     with patch("funsuite_bgc_np.setup_tools.urllib.request.urlopen", return_value=io.BytesIO(published)) as urlopen:
         assert bootstrap_stachelhaus_nn(reporter=reporter) == target
-    assert urlopen.call_args.args[0].full_url == step2.STACHELHAUS_REFERENCE_URL
+    assert urlopen.call_args.args[0].full_url == chemical_structure.STACHELHAUS_REFERENCE_URL
     assert target.read_bytes() == published
     assert sorted(p.name for p in target.parent.iterdir()) == [target.name]  # no .part left
     assert "table downloaded" in reporter.initialization.call_args.args[0]
@@ -1222,18 +1222,18 @@ def test_bootstrap_stachelhaus_nn_refuses_a_download_with_another_checksum(
     import io
     import urllib.error
 
-    from funsuite_bgc_np import step2_structure_predictor as step2
+    from funsuite_bgc_np import chemical_structure
     from funsuite_bgc_np.setup_tools import bootstrap_stachelhaus_nn
 
     assets = tmp_path / "assets"
-    monkeypatch.setenv(step2.STACHELHAUS_NN_DIR_VAR, str(assets))
+    monkeypatch.setenv(chemical_structure.STACHELHAUS_NN_DIR_VAR, str(assets))
     served = io.BytesIO(stachelhaus_table().encode())  # not the published bytes
     with (
         patch("funsuite_bgc_np.setup_tools.urllib.request.urlopen", return_value=served),
         pytest.raises(RuntimeError, match="the download was deleted") as excinfo,
     ):
         bootstrap_stachelhaus_nn()
-    assert step2.STACHELHAUS_REFERENCE_SHA256 in str(excinfo.value)
+    assert chemical_structure.STACHELHAUS_REFERENCE_SHA256 in str(excinfo.value)
     assert list(assets.iterdir()) == []  # neither the table nor its .part
 
     with (
@@ -1247,7 +1247,7 @@ def test_bootstrap_stachelhaus_nn_refuses_a_download_with_another_checksum(
     assert list(assets.iterdir()) == []
 
 
-def test_register_step1_tools_records_import_failures() -> None:
+def test_register_bgc_mining_tools_records_import_failures() -> None:
     from funsuite_bgc_np import mining
 
     real_import = mining.importlib.import_module
@@ -1259,11 +1259,11 @@ def test_register_step1_tools_records_import_failures() -> None:
 
     try:
         with patch.object(mining.importlib, "import_module", side_effect=failing_import):
-            unavailable = mining.register_step1_tools()
+            unavailable = mining.register_bgc_mining_tools()
         assert unavailable == {"cassis": "ImportError: No module named 'pyhmmer'"}
         assert mining.TOOL_UNAVAILABLE == unavailable
         # A later successful import clears the recorded status
-        assert mining.register_step1_tools() == {}
+        assert mining.register_bgc_mining_tools() == {}
     finally:
         mining.TOOL_UNAVAILABLE.clear()
 
@@ -1276,7 +1276,7 @@ def test_discover_bgcs_refuses_unavailable_tools(tmp_path: Path) -> None:
 
     with (
         patch(
-            "funsuite_bgc_np.mining.register_step1_tools",
+            "funsuite_bgc_np.mining.register_bgc_mining_tools",
             return_value={"starfish": "ImportError: No module named 'pyhmmer'"},
         ),
         patch(
@@ -1340,7 +1340,7 @@ def test_missing_package_errors_name_the_environment_that_provides_them() -> Non
 
     with patch("funsuite_bgc_np.setup_tools.importlib.util.find_spec", return_value=None):
         raichu = check_tool_health("raichu")
-        bioactivity = check_tool_health("bioactivity")
+        bioactivity = check_tool_health("bioactivity_properties")
 
     assert raichu["ready"] is False
     assert any("workflow/envs/raichu.yaml" in err for err in raichu["errors"])
@@ -1389,15 +1389,15 @@ def test_preflight_check_tools_verifies_enabled() -> None:
     with patch("funsuite_bgc_np.setup_tools.ensure_tool_ready") as mock_ensure:
         preflight_check_tools(
             tools={
-                "step1": ["antismash", "consolidate"],
-                "step2": ["structure"],
-                "step3": ["classify"],
-                "step4": ["bioactivity"],
+                "bgc_mining": ["antismash", "consolidate"],
+                "chemical_structure": ["chemical_structure"],
+                "chemical_classification": ["chemical_classification"],
+                "bioactivity_properties": ["bioactivity_properties"],
             },
             auto_download=False,
         )
         assert mock_ensure.call_count == 5
-        for name in ("consolidate", "structure", "classify", "bioactivity"):
+        for name in ("consolidate", "chemical_structure", "chemical_classification", "bioactivity_properties"):
             mock_ensure.assert_any_call(name, reporter=None, auto_download=False)
 
     # An unknown name is a configuration error, not a silent skip
@@ -1413,17 +1413,17 @@ def test_removed_pfam_window_classifier_is_refused_everywhere() -> None:
     """The Pfam-window classifier (`toucan`) was removed: an old config naming it fails loudly."""
     from funsuite_bgc_np.base import STEP_TOOL_ORDER, registry
     from funsuite_bgc_np.cli import main
-    from funsuite_bgc_np.mining import register_step1_tools
+    from funsuite_bgc_np.mining import register_bgc_mining_tools
     from funsuite_bgc_np.setup_tools import (
         KNOWN_TOOLS,
         preflight_check_tools,
         setup_plan,
     )
 
-    register_step1_tools()
+    register_bgc_mining_tools()
     assert "toucan" not in KNOWN_TOOLS
-    assert "toucan" not in STEP_TOOL_ORDER[1]
-    assert "toucan" not in {t.name for t in registry.list_tools(step=1)}
+    assert "toucan" not in STEP_TOOL_ORDER["bgc_mining"]
+    assert "toucan" not in {t.name for t in registry.list_tools(step="bgc_mining")}
     with pytest.raises(ValueError, match="toucan"):
         setup_plan(["toucan"])
     with (
@@ -1447,7 +1447,7 @@ def test_cli_setup_command(tmp_path: Path) -> None:
         mock_setup.assert_called_once()
 
 
-def test_all_step1_tools_implement_is_complete(tmp_path: Path) -> None:
+def test_all_bgc_mining_tools_implement_is_complete(tmp_path: Path) -> None:
     """Verify that all Step 1 tools implement the is_complete method."""
     import importlib
 
@@ -1467,7 +1467,7 @@ def test_all_step1_tools_implement_is_complete(tmp_path: Path) -> None:
     empty_dir = tmp_path / "empty_dir"
     empty_dir.mkdir()
 
-    for tool_name in STEP_TOOL_ORDER[1]:
+    for tool_name in STEP_TOOL_ORDER["bgc_mining"]:
         tool = registry.get(tool_name)
         assert hasattr(tool, "is_complete"), f"Tool {tool_name} must have an is_complete method"
         assert callable(tool.is_complete), f"Tool {tool_name}.is_complete must be callable"
@@ -1492,7 +1492,7 @@ ASSET_ROOTS = [
     ("FUNSUITE_MASPR_DIR", "maspr:maspr_root", "third_party", "maspr"),
     (
         "FUNSUITE_STACHELHAUS_NN_DIR",
-        "step2_structure_predictor:stachelhaus_nn_assets_dir",
+        "chemical_structure:stachelhaus_nn_assets_dir",
         "third_party",
         "stachelhaus_nn",
     ),
@@ -1558,7 +1558,7 @@ def test_asset_dir_variables_keep_their_names() -> None:
     from funsuite_bgc_np.bgc_mac_map import BGC_MAC_MAP_DIR_VAR, BGC_MAC_MAP_ENV_VAR
     from funsuite_bgc_np.maspr import MASPR_DIR_VAR
     from funsuite_bgc_np.mining import ANTISMASH_DB_DIR_VAR
-    from funsuite_bgc_np.step2_structure_predictor import STACHELHAUS_NN_DIR_VAR
+    from funsuite_bgc_np.chemical_structure import STACHELHAUS_NN_DIR_VAR
 
     assert ANTISMASH_DB_DIR_VAR == "FUNSUITE_ANTISMASH_DIR"
     assert MASPR_DIR_VAR == "FUNSUITE_MASPR_DIR"
@@ -2289,7 +2289,7 @@ def test_the_helper_lists_what_the_consolidation_engine_runs() -> None:
 
 
 class TestConsolidateVerifiesItsSearches:
-    """`funsuite consolidate` / `funsuite mine` check the MIBiG search and BiG-SCAPE up front (T118);
+    """`funsuite consolidate` / `funsuite bgc-mining` check the MIBiG search and BiG-SCAPE up front (T118);
     before, a missing DIAMOND or BiG-SCAPE env surfaced mid-run, after the first search had run."""
 
     @pytest.fixture
@@ -2369,7 +2369,7 @@ class TestConsolidateVerifiesItsSearches:
 
         def mine(*extra: str) -> list[str]:
             verified.clear()
-            cli.main(["mine", str(genome), "--tools", "antismash", "--log-dir", str(tmp_path / f"logs{next(runs)}"), *extra])
+            cli.main(["bgc-mining", str(genome), "--tools", "antismash", "--log-dir", str(tmp_path / f"logs{next(runs)}"), *extra])
             return list(verified)
 
         assert mine() == ["antismash", "mibig_blast", "bigscape"]
@@ -2390,7 +2390,7 @@ class TestConsolidateVerifiesItsSearches:
         genome = tmp_path / "genome"
         genome.mkdir()
         database = tmp_path / "db"
-        cli.main(["mine", str(genome), "--tools", "antismash", "--mibig-dir", str(database), "--log-dir", str(tmp_path / "logs")])
+        cli.main(["bgc-mining", str(genome), "--tools", "antismash", "--mibig-dir", str(database), "--log-dir", str(tmp_path / "logs")])
         assert ("mibig_blast", str(database.resolve())) in seen
 
 
@@ -2401,7 +2401,7 @@ class TestConsolidateVerifiesItsSearches:
 
 class TestSampleDirectoryMustExist:
     """`funsuite consolidate`, `bigscape` and `mibig-blast` refuse a sample directory that is not
-    there (a mistyped sample name) as `structure`, `classify` and `bioactivity` refuse a missing
+    there (a mistyped sample name) as `chemical-structure`, `chemical-classification` and `bioactivity-properties` refuse a missing
     input (T136): exit 2, one line naming the path, before the reporter, the pre-flight and any
     work, so nothing is made. Before, `consolidate` made `<sample>/consolidated/`, reported
     "Consolidated 0 BGC(s) across 0 tool(s)." and exited 0; `bigscape` and `mibig-blast` ran their

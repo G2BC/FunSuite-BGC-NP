@@ -41,7 +41,7 @@ from funsuite_bgc_np.consolidation.models import (
 )
 from funsuite_bgc_np.consolidation.ontology import standardize_product_class, synthesize_consensus_class
 from funsuite_bgc_np.server import pipeline_runner
-from funsuite_bgc_np.step2_structure_predictor import Step2StructurePredictor, TractabilityGate
+from funsuite_bgc_np.chemical_structure import ChemicalStructurePredictor, TractabilityGate
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 FIXTURES = Path(__file__).parent / "fixtures" / "routing"
@@ -317,8 +317,8 @@ def test_the_evidence_is_each_tool_prediction_that_named_an_iterative_pks_in_rep
 
 
 def predict(cluster: ConsolidatedBGC, cores: list[CoreEvidence], monkeypatch: pytest.MonkeyPatch, **kwargs) -> TierAStructurePrediction:
-    monkeypatch.setattr(Step2StructurePredictor, "_routing_evidence", lambda self, *a, **k: evidence(cores))
-    return Step2StructurePredictor().predict_bgc(cluster, skip_raichu=True, skip_bgc_map=True, **kwargs)
+    monkeypatch.setattr(ChemicalStructurePredictor, "_routing_evidence", lambda self, *a, **k: evidence(cores))
+    return ChemicalStructurePredictor().predict_bgc(cluster, skip_raichu=True, skip_bgc_map=True, **kwargs)
 
 
 def hr_pks_cluster() -> tuple[ConsolidatedBGC, list[CoreEvidence]]:
@@ -370,10 +370,10 @@ def test_a_sample_run_counts_the_alias_and_records_the_evidence_through_process_
     consolidated.write_text(report.model_dump_json(indent=2), encoding="utf-8")
     nr_pks = core("P1", "AS:T1PKS").model_copy(update={"source_labels": [CoreSourceLabel(tool=FUNBGCEX, label="NR-PKS", original_id="orig2")]})
     monkeypatch.setattr(
-        Step2StructurePredictor, "_routing_evidence",
+        ChemicalStructurePredictor, "_routing_evidence",
         lambda self, bgc_, *a, **k: evidence([nr_pks] if bgc_.consolidated_id == "BGC_001_s1" else [core("T1", "AS:terpene")]),
     )
-    result = Step2StructurePredictor().process_sample(
+    result = ChemicalStructurePredictor().process_sample(
         input_path=consolidated, output_path=tmp_path / "step2.json", skip_raichu=True, skip_bgc_map=True
     )
     assert (result.tier_a_eligible_count, result.tier_a_bypassed_count) == (0, 2)
@@ -389,29 +389,29 @@ def test_a_sample_run_counts_the_alias_and_records_the_evidence_through_process_
 # ---------------------------------------------------------------------------------------------
 
 
-def test_every_step2_route_asks_the_same_router() -> None:
-    """`funsuite structure` (`predict_bgc`, `process_sample`) and `funsuite maspr` (`predict_sample_with_maspr`) decide through
+def test_every_chemical_structure_route_asks_the_same_router() -> None:
+    """`funsuite chemical-structure` (`predict_bgc`, `process_sample`) and `funsuite maspr` (`predict_sample_with_maspr`) decide through
     the one router (`route_locus` over `routing_inputs`): none carries a gate of its own, and the T204 gate is gone."""
     import inspect
 
-    from funsuite_bgc_np import step2_structure_predictor as module
+    from funsuite_bgc_np import chemical_structure as module
 
-    assert "self._route(" in inspect.getsource(Step2StructurePredictor._predict_routed)
-    assert "route_locus(routing_inputs(" in inspect.getsource(Step2StructurePredictor._route) or "route_locus(" in inspect.getsource(Step2StructurePredictor._route)
-    assert "self._maspr_domains(" in inspect.getsource(Step2StructurePredictor.process_sample)
+    assert "self._route(" in inspect.getsource(ChemicalStructurePredictor._predict_routed)
+    assert "route_locus(routing_inputs(" in inspect.getsource(ChemicalStructurePredictor._route) or "route_locus(" in inspect.getsource(ChemicalStructurePredictor._route)
+    assert "self._maspr_domains(" in inspect.getsource(ChemicalStructurePredictor.process_sample)
     assert "_maspr_loci_for(" in inspect.getsource(module.predict_sample_with_maspr)
     assert "route_locus(routing_inputs(" in inspect.getsource(module._maspr_loci_for)
-    assert "self.predict_bgc(" in inspect.getsource(Step2StructurePredictor.process_sample)
+    assert "self.predict_bgc(" in inspect.getsource(ChemicalStructurePredictor.process_sample)
     source = inspect.getsource(module)
     for retired in ("route_bgc", "is_tier_a_eligible", "TIER_A_CLASSES", "iterative_pks_labels", "bypass_metadata", "ITERATIVE_PKS_CLASSES"):
         assert retired not in source, retired
 
 
 def test_the_web_job_and_the_snakemake_rule_both_run_funsuite_structure(tmp_path: Path) -> None:
-    """Both paths shell out to `funsuite structure`, which calls `Step2StructurePredictor.process_sample`, which asks the router:
+    """Both paths shell out to `funsuite chemical-structure`, which calls `ChemicalStructurePredictor.process_sample`, which asks the router:
     neither carries a gate of its own."""
-    web = pipeline_runner.step2_command(Path("python"), tmp_path / "c.json", tmp_path, tmp_path, 2)
-    assert web[1:4] == ["-m", "funsuite_bgc_np.cli", "structure"]
+    web = pipeline_runner.chemical_structure_command(Path("python"), tmp_path / "c.json", tmp_path, tmp_path, 2)
+    assert web[1:4] == ["-m", "funsuite_bgc_np.cli", "chemical-structure"]
 
     scripts = str(REPO_ROOT / "workflow" / "scripts")
     sys.path.insert(0, scripts)
@@ -422,14 +422,14 @@ def test_the_web_job_and_the_snakemake_rule_both_run_funsuite_structure(tmp_path
     seen: list[list[str]] = []
     with mock.patch.object(structure_strategies, "run_step_command", side_effect=lambda cmd, **kw: seen.append(cmd)):
         structure_strategies.EnsembleStructureStrategy().predict(tmp_path / "c.json", tmp_path / "o.json", tmp_path / "o.tsv")
-    assert seen and seen[0][:2] == ["funsuite", "structure"]
+    assert seen and seen[0][:2] == ["funsuite", "chemical-structure"]
     cli_source = (REPO_ROOT / "src" / "funsuite_bgc_np" / "cli.py").read_text(encoding="utf-8")
-    assert "Step2StructurePredictor" in cli_source and ".process_sample(" in cli_source
+    assert "ChemicalStructurePredictor" in cli_source and ".process_sample(" in cli_source
 
 
 def test_the_route_decision_is_made_in_one_module() -> None:
     """No other file decides what is iterative: the labels live in the approved mapping, the alias in `tractability_tier_for`."""
-    producer = REPO_ROOT / "src" / "funsuite_bgc_np" / "step2_structure_predictor.py"
+    producer = REPO_ROOT / "src" / "funsuite_bgc_np" / "chemical_structure.py"
     spelling = re.compile(r"""["'](?:HR|NR|PR)[-_ ]PKS["']""", re.IGNORECASE)
     stray = []
     for root in (REPO_ROOT / "src", REPO_ROOT / "workflow"):

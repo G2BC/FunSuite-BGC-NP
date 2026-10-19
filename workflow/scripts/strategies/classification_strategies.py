@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 
 
 class BgcMacClassificationStrategy(ChemicalClassificationStrategy):
-    """Step 3 via ``funsuite classify``: BGC-MAC ensemble, CHAMOIS ChemOnt classes per region,
+    """Step 3 via ``funsuite chemical-classification``: BGC-MAC ensemble, CHAMOIS ChemOnt classes per region,
     MIBiG-hit class, FunSuite class rule, upstream NP-Classifier (run locally, T191) and the
     ClassyFire REST answers per unique Step 2 SMILES.
 
@@ -51,7 +51,7 @@ class BgcMacClassificationStrategy(ChemicalClassificationStrategy):
         output_json.parent.mkdir(parents=True, exist_ok=True)
         cmd = [
             "funsuite",
-            "classify",
+            "chemical-classification",
             str(structures_json),
             "--output",
             str(output_json),

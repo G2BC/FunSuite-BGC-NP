@@ -43,7 +43,7 @@ from funsuite_bgc_np.consolidation.models import (
     ToolEvidence,
 )
 from funsuite_bgc_np.setup_tools import check_tool_health, required_tools_for_step
-from funsuite_bgc_np.step3_chemical_classifier import Step3ChemicalClassifier
+from funsuite_bgc_np.chemical_classification import ChemicalClassifier
 
 FIXTURES = Path(__file__).parent / "fixtures"
 FIXTURE_DIR = FIXTURES / "chamois"
@@ -325,22 +325,22 @@ class TestHealth:
         assert chamois_binary_path() is None
         assert any("funsuite setup --tools chamois" in err and CHAMOIS_ENV_VAR in err for err in health["errors"])
 
-    def test_step3_gates_on_chamois_only_when_requested(self) -> None:
+    def test_chemical_classification_gates_on_chamois_only_when_requested(self) -> None:
         """CHAMOIS is opt-in (decision 15, T101): a run that does not ask for it verifies nothing."""
-        assert required_tools_for_step(3, chamois=True)[-1] == "chamois"
-        assert "chamois" not in required_tools_for_step(3)
+        assert required_tools_for_step("chemical_classification", chamois=True)[-1] == "chamois"
+        assert "chamois" not in required_tools_for_step("chemical_classification")
 
     def test_the_composite_classify_check_reads_right_with_chamois_off(self, fake_env) -> None:
-        """`classify` is Step 3 without CHAMOIS; CHAMOIS is its own tool, ready or not, and setup
+        """`chemical_classification` is Step 3 without CHAMOIS; CHAMOIS is its own tool, ready or not, and setup
         still selects and checks it (opt-in governs running, never installing)."""
         from unittest import mock
 
         from funsuite_bgc_np.setup_tools import setup_plan
 
         with mock.patch("funsuite_bgc_np.setup_tools._composite_health", return_value={"ready": True}) as composite:
-            check_tool_health("classify")
-        composite.assert_called_once_with("classify", ["bgc_mac_map", "npclassifier", "classyfire"])
-        assert [step.tool for step in setup_plan(["classify"])][-1] == "chamois"
+            check_tool_health("chemical_classification")
+        composite.assert_called_once_with("chemical_classification", ["bgc_mac_map", "npclassifier", "classyfire"])
+        assert [step.tool for step in setup_plan(["chemical_classification"])][-1] == "chamois"
         assert check_tool_health("chamois")["ready"]
 
 
@@ -409,20 +409,20 @@ def _shared_region_sample(tmp_path: Path) -> Path:
     report = json.loads(consolidated.read_text(encoding="utf-8"))
     report["bgcs"].append(_consolidated("BGC_005_NC_007199.1", "NC_007199.1", 20000, 30000, None))
     consolidated.write_text(json.dumps(report), encoding="utf-8")
-    step2 = sample_dir / "structures" / "step2_predictions.json"
-    predictions = json.loads(step2.read_text(encoding="utf-8"))
+    chemical_structure = sample_dir / "structures" / "step2_predictions.json"
+    predictions = json.loads(chemical_structure.read_text(encoding="utf-8"))
     predictions["predictions"].append({"bgc_id": "BGC_005_NC_007199.1", "consensus_class": "NRPS"})
-    step2.write_text(json.dumps(predictions), encoding="utf-8")
+    chemical_structure.write_text(json.dumps(predictions), encoding="utf-8")
     return sample_dir
 
 
 def _classify(sample_dir: Path, **kwargs):
-    return Step3ChemicalClassifier().process_sample(
+    return ChemicalClassifier().process_sample(
         sample_dir, skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True, **kwargs
     )
 
 
-class TestStep3:
+class TestChemicalClassification:
     def test_every_region_in_one_run_and_every_miss_recorded(self, fake_env, tmp_path: Path) -> None:
         fake_env["export_with"](["bgc00001", "bgc00002"])
         sample_dir = _sample(tmp_path)
@@ -463,15 +463,15 @@ class TestStep3:
         plain_dir = _sample(tmp_path / "plain")
         plain = _classify(plain_dir, chamois=True)
         routed_dir = _sample(tmp_path / "routed")
-        step2 = routed_dir / "structures" / "step2_predictions.json"
-        data = json.loads(step2.read_text(encoding="utf-8"))
+        chemical_structure = routed_dir / "structures" / "step2_predictions.json"
+        data = json.loads(chemical_structure.read_text(encoding="utf-8"))
         for prediction in data["predictions"]:
             prediction.update(
                 structure_route="SKIP",
                 structure_source="none",
                 route_reasons=[{"code": "no_core_enzyme", "gate": None, "core": None, "message": "no routing tool named a core"}],
             )
-        step2.write_text(json.dumps(data), encoding="utf-8")
+        chemical_structure.write_text(json.dumps(data), encoding="utf-8")
         routed = _classify(routed_dir, chamois=True)
         assert [c.structure_route for c in routed.classifications] == ["SKIP"] * 3
         assert [c.structure_route for c in plain.classifications] == [None] * 3
@@ -594,12 +594,12 @@ class TestCliAndAdapter:
         assert parser.parse_args(["chamois", "a.gbk", "--cpus", "3"]).cpus == 3
         assert parser.parse_args(["chamois", "a.gbk"]).cpus == available_cpus()
         # Opt-in (T101): off unless --chamois; the removed --skip-chamois is a hidden flag that errors.
-        assert parser.parse_args(["classify", "results/s1", "--chamois"]).chamois is True
-        assert parser.parse_args(["classify", "results/s1"]).chamois is False
-        assert parser.parse_args(["classify", "results/s1", "--skip-chamois"]).skip_chamois_removed is True
+        assert parser.parse_args(["chemical-classification", "results/s1", "--chamois"]).chamois is True
+        assert parser.parse_args(["chemical-classification", "results/s1"]).chamois is False
+        assert parser.parse_args(["chemical-classification", "results/s1", "--skip-chamois"]).skip_chamois_removed is True
         classify_help = next(
-            a for a in parser._actions if hasattr(a, "choices") and a.choices and "classify" in a.choices
-        ).choices["classify"].format_help()
+            a for a in parser._actions if hasattr(a, "choices") and a.choices and "chemical-classification" in a.choices
+        ).choices["chemical-classification"].format_help()
         assert "--chamois" in classify_help and "--skip-chamois" not in classify_help
 
     def test_standalone_command(self, fake_env, tmp_path: Path, capsys) -> None:
@@ -620,7 +620,7 @@ class TestCliAndAdapter:
 
         monkeypatch.setenv(CHAMOIS_ENV_VAR, str(tmp_path / "missing-env"))
         sample_dir = _sample(tmp_path)
-        code = main(["classify", str(sample_dir), "--skip-bgc-mac", "--skip-npclassifier", "--skip-classyfire",
+        code = main(["chemical-classification", str(sample_dir), "--skip-bgc-mac", "--skip-npclassifier", "--skip-classyfire",
                      "--log-dir", str(tmp_path / "logs")])
         assert code in (0, None)
         saved = json.loads((sample_dir / "classification" / "step3_classification.json").read_text(encoding="utf-8"))
@@ -633,7 +633,7 @@ class TestCliAndAdapter:
 
         fake_env["export_with"](["bgc00001", "bgc00002"])
         sample_dir = _sample(tmp_path)
-        code = main(["classify", str(sample_dir), "--skip-bgc-mac", "--skip-npclassifier", "--skip-classyfire",
+        code = main(["chemical-classification", str(sample_dir), "--skip-bgc-mac", "--skip-npclassifier", "--skip-classyfire",
                      "--chamois", "--log-dir", str(tmp_path / "logs")])
         assert code in (0, None)
         saved = json.loads((sample_dir / "classification" / "step3_classification.json").read_text(encoding="utf-8"))
@@ -645,7 +645,7 @@ class TestCliAndAdapter:
 
         sample_dir = _sample(tmp_path)
         with pytest.raises(SystemExit) as exit_info:
-            main(["classify", str(sample_dir), "--skip-chamois", "--log-dir", str(tmp_path / "logs")])
+            main(["chemical-classification", str(sample_dir), "--skip-chamois", "--log-dir", str(tmp_path / "logs")])
         assert exit_info.value.code == 2
         err = capsys.readouterr().err
         assert "--skip-chamois was removed" in err and "--chamois" in err
@@ -657,7 +657,7 @@ class TestCliAndAdapter:
         monkeypatch.setenv(CHAMOIS_ENV_VAR, str(tmp_path / "missing-env"))
         sample_dir = _sample(tmp_path)
         with pytest.raises(RuntimeError, match="Tool 'chamois' failed pre-flight"):
-            main(["classify", str(sample_dir), "--skip-bgc-mac", "--skip-npclassifier", "--skip-classyfire",
+            main(["chemical-classification", str(sample_dir), "--skip-bgc-mac", "--skip-npclassifier", "--skip-classyfire",
                   "--chamois", "--log-dir", str(tmp_path / "logs")])
         assert not (sample_dir / "classification" / "step3_classification.json").exists()
 

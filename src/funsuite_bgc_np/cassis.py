@@ -140,6 +140,7 @@ from Bio.Seq import Seq
 from Bio.SeqRecord import SeqRecord
 
 from .base import BaseTool, extract_sample_name, registry, resolve_tool_output_dir
+from .pipeline_steps import BGC_MINING
 from .consolidation.genome_io import (
     create_records_from_fasta_gff,
     derive_cds_translation,
@@ -2661,7 +2662,7 @@ def run_cassis(
 
     own_tool_lifecycle = False
     if log_file is None and reporter is not None:
-        log_file = reporter.start_tool(1, tool_idx, total_tools, display_name)
+        log_file = reporter.start_tool(BGC_MINING, tool_idx, total_tools, display_name)
         own_tool_lifecycle = True
 
     def _progress(message: str) -> None:
@@ -2673,7 +2674,7 @@ def run_cassis(
     if is_cassis_complete(out_dir, anchor_ids, parameters):
         _progress(f"Reused completed CASSIS output for {len(anchor_ids)} anchor(s): {out_dir}")
         if reporter and own_tool_lifecycle:
-            reporter.complete_tool(1, tool_idx, total_tools, display_name, details=str(out_dir))
+            reporter.complete_tool(BGC_MINING, tool_idx, total_tools, display_name, details=str(out_dir))
         return out_dir
 
     inputs = read_cassis_inputs(genome_path, sample_name=sample)
@@ -2798,7 +2799,7 @@ def run_cassis(
 
     _progress(f"CASSIS runs recorded in {manifest_file.name} ({len(anchor_ids)} anchor(s))")
     if reporter and own_tool_lifecycle:
-        reporter.complete_tool(1, tool_idx, total_tools, display_name, details=str(out_dir))
+        reporter.complete_tool(BGC_MINING, tool_idx, total_tools, display_name, details=str(out_dir))
     return out_dir
 
 
@@ -3052,7 +3053,7 @@ def run_smips(
 
     own_tool_lifecycle = False
     if log_file is None and reporter is not None:
-        log_file = reporter.start_tool(1, tool_idx, total_tools, display_name)
+        log_file = reporter.start_tool(BGC_MINING, tool_idx, total_tools, display_name)
         own_tool_lifecycle = True
 
     def _progress(message: str) -> None:
@@ -3064,7 +3065,7 @@ def run_smips(
     if is_smips_complete(out_dir, parameters):
         _progress(f"Reused completed SMIPS output: {out_dir}")
         if reporter and own_tool_lifecycle:
-            reporter.complete_tool(1, tool_idx, total_tools, display_name, details=str(out_dir))
+            reporter.complete_tool(BGC_MINING, tool_idx, total_tools, display_name, details=str(out_dir))
         return out_dir
 
     limit = TimeLimit.start("smips", timeout_min, tool=display_name)
@@ -3268,7 +3269,7 @@ def run_smips(
         f"{len(cassis_anchors)} listed in {anchors_file.name} for cassis.pl"
     )
     if reporter and own_tool_lifecycle:
-        reporter.complete_tool(1, tool_idx, total_tools, display_name, details=str(out_dir))
+        reporter.complete_tool(BGC_MINING, tool_idx, total_tools, display_name, details=str(out_dir))
     return out_dir
 
 
@@ -3400,7 +3401,7 @@ class CASSISTool(BaseTool):
     """Promoter-motif BGC border prediction with the upstream ``cassis.pl`` (T32)."""
 
     name = "cassis"
-    step = 1
+    step = BGC_MINING
     step_name = "BGC Identification"
     description = (
         "Promoter-motif & island-gap BGC border prediction with the upstream cassis.pl "
@@ -3478,7 +3479,7 @@ class SMIPSTool(BaseTool):
     """Secondary metabolite anchor-gene prediction with the upstream ``smips.pl`` (T35)."""
 
     name = "smips"
-    step = 1
+    step = BGC_MINING
     step_name = "BGC Identification"
     description = (
         "Secondary metabolite anchor genes (PKS, NRPS, DMATS and hybrids) from InterProScan "

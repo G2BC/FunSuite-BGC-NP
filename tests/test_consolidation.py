@@ -1496,15 +1496,15 @@ class TestCliIntegration:
 
     def test_cli_mine_no_consolidate_flag(self):
         parser = build_parser()
-        args = parser.parse_args(["mine", "data/genomes/NC_007194.1", "--no-consolidate"])
-        assert args.command == "mine"
+        args = parser.parse_args(["bgc-mining", "data/genomes/NC_007194.1", "--no-consolidate"])
+        assert args.command == "bgc-mining"
         assert args.no_consolidate is True
 
-    @pytest.mark.parametrize("command", [["consolidate", "results/S1"], ["mine", "data/genomes/S1"]])
+    @pytest.mark.parametrize("command", [["consolidate", "results/S1"], ["bgc-mining", "data/genomes/S1"]])
     def test_the_captain_distance_threshold_defaults_to_the_table_and_refuses_what_is_not_whole_bp(
         self, command, capsys
     ):
-        """T192: `--captain-max-distance-bp BP` on `consolidate` and `mine`; 1000 unless given."""
+        """T192: `--captain-max-distance-bp BP` on `consolidate` and `bgc-mining`; 1000 unless given."""
         parser = build_parser()
         default = TOOL_DEFAULTS["consolidation"]["captain_max_distance_bp"]
         assert default == 1000
@@ -1551,18 +1551,18 @@ class TestCliIntegration:
             patch.object(cli, "ensure_tool_ready"),
             patch.object(cli, "prepare_antismash"),
         ):
-            assert cli.main(["mine", str(genome), "--captain-max-distance-bp", "5000", "--log-dir", "l1"]) == 0
+            assert cli.main(["bgc-mining", str(genome), "--captain-max-distance-bp", "5000", "--log-dir", "l1"]) == 0
             assert seen["captain_max_distance_bp"] == 5000
-            assert cli.main(["mine", str(genome), "--log-dir", "l2"]) == 0
+            assert cli.main(["bgc-mining", str(genome), "--log-dir", "l2"]) == 0
             assert seen["captain_max_distance_bp"] == 1000
 
     def test_the_option_reaches_consolidate_sample_through_discover_bgcs(self):
         """`discover_bgcs` forwards the consolidation's own options, so the threshold is one of them."""
         from funsuite_bgc_np.consolidation.etl import CONSOLIDATE_SAMPLE_OPTIONS
-        from funsuite_bgc_np.mining import step1_option_names
+        from funsuite_bgc_np.mining import bgc_mining_option_names
 
         assert "captain_max_distance_bp" in CONSOLIDATE_SAMPLE_OPTIONS
-        assert "captain_max_distance_bp" in step1_option_names()
+        assert "captain_max_distance_bp" in bgc_mining_option_names()
 
     def test_cli_view_args(self):
         parser = build_parser()
@@ -3079,12 +3079,12 @@ class TestPostConsolidationCoreFinder:
 # T105: consolidation's BiG-SCAPE and CoreFinder runs stay out of the rules' outputs
 # ------------------------------------------------------------------------------
 
-STEP1_RULES = Path(__file__).resolve().parents[1] / "workflow" / "rules" / "step_01_bgc_mining.smk"
+BGC_MINING_RULES = Path(__file__).resolve().parents[1] / "workflow" / "rules" / "bgc_mining.smk"
 
 
-def _step1_rule_outputs() -> set[str]:
+def _bgc_mining_rule_outputs() -> set[str]:
     """The ``results/{sample}/<name>`` directories the Step 1 rules declare as their output."""
-    text = STEP1_RULES.read_text(encoding="utf-8")
+    text = BGC_MINING_RULES.read_text(encoding="utf-8")
     return set(re.findall(r'directory\("results/\{sample\}/([^"/]+)"\)', text))
 
 
@@ -3195,7 +3195,7 @@ class TestConsolidationKeepsOutOfTheBigscapeAndCorefinderOutputs:
     def test_its_runs_go_under_consolidated_and_no_rule_output_is_created(self, env):
         report = self._consolidate(env.sample)
 
-        rule_outputs = _step1_rule_outputs()
+        rule_outputs = _bgc_mining_rule_outputs()
         assert {"antismash", "bigscape", "corefinder", "mibig_blast"} <= rule_outputs
         assert sorted(p.name for p in env.sample.iterdir()) == ["antismash", "consolidated", "genome.gbk"]
         out = env.sample / "consolidated"
@@ -3379,7 +3379,7 @@ class TestConsolidationReportsItsStages:
         ]
 
     def test_the_numbers_continue_after_the_tools_the_caller_already_ran(self, env):
-        """T168: `discover_bgcs` passes how many mining tools it ran, so a `funsuite mine` run prints
+        """T168: `discover_bgcs` passes how many mining tools it ran, so a `funsuite bgc-mining` run prints
         `Tool 1/1: ANTISMASH` and then `Tool 2/5: MIBiG...` instead of starting again at 1; the stage logs
         are numbered the same way. The reporter is asked for nothing new: only the numbers change."""
         self._consolidate(env, run_corefinder=True, tools_before=1)
@@ -3393,8 +3393,8 @@ class TestConsolidationReportsItsStages:
             ("start", 5, 5, self.COREFINDER),
             ("complete", 5, 5, self.COREFINDER),
         ]
-        step1 = env.reporter.run_dir / "step_01_bgc_mining"
-        assert sorted(f.name for f in step1.glob("tool_*.log")) == [
+        bgc_mining = env.reporter.run_dir / "step_01_bgc_mining"
+        assert sorted(f.name for f in bgc_mining.glob("tool_*.log")) == [
             "tool_02_mibig_diamond_search_knownclusterblast_scoring.log",
             "tool_03_big-scape_clustering.log",
             "tool_04_funsuite_consensus_merge.log",
@@ -3418,12 +3418,12 @@ class TestConsolidationReportsItsStages:
         self._consolidate(env, run_corefinder=True, skip_bigscape=True, skip_mibig_blast=True)
         assert [name for kind, _, _, name in env.reporter.events if kind == "start"] == [self.MERGE, self.COREFINDER]
         assert (env.sample / "consolidated" / "corefinder" / f"{self.SAMPLE}_corefinder_summary.json").is_file()
-        step1 = env.reporter.run_dir / "step_01_bgc_mining"
-        assert sorted(f.name for f in step1.glob("tool_*.log")) == [
+        bgc_mining = env.reporter.run_dir / "step_01_bgc_mining"
+        assert sorted(f.name for f in bgc_mining.glob("tool_*.log")) == [
             "tool_01_funsuite_consensus_merge.log",
             "tool_02_corefinder.log",
         ]
-        assert "CoreFinder: annotated 1 BGC cluster(s)" in (step1 / "tool_02_corefinder.log").read_text()
+        assert "CoreFinder: annotated 1 BGC cluster(s)" in (bgc_mining / "tool_02_corefinder.log").read_text()
 
     def test_a_stage_the_options_skip_is_not_reported(self, env):
         self._consolidate(env, skip_bigscape=True, skip_mibig_blast=True)
@@ -3506,7 +3506,7 @@ class TestCorefinderRuleOutputIsNotACandidate:
             "bioactivity",
         }
         # every directory the Step 1 annotation rules write is one of them, the mining rules' are not
-        rules = _step1_rule_outputs()
+        rules = _bgc_mining_rule_outputs()
         assert {"corefinder", "mibig_blast", "bigscape"} <= NON_MINING_RESULT_DIRS
         assert not ({"antismash", "fbgm", "funbgcex", "icsbgc", "cassis", "smips", "starfish"} & NON_MINING_RESULT_DIRS)
         assert {"antismash", "corefinder", "bigscape", "mibig_blast"} <= rules
@@ -3772,8 +3772,8 @@ class TestClusterDirectoriesHoldTheLastExport:
         assert not (clusters / "BGC_014_scaffold_1.gbk").exists()
         assert not (excluded / "BGC_015_scaffold_1.gbk").exists()
 
-    def test_the_clusters_directory_name_is_the_constant_the_writer_and_step_3_share(self, tmp_path):
-        from funsuite_bgc_np.step3_chemical_classifier import CLUSTER_SLICES_DIR
+    def test_the_clusters_directory_name_is_the_constant_the_writer_and_chemical_classification_share(self, tmp_path):
+        from funsuite_bgc_np.chemical_classification import CLUSTER_SLICES_DIR
 
         assert (genome_io.CLUSTERS_DIR, genome_io.CLUSTERS_EXCLUDED_DIR) == ("clusters", "clusters_excluded")
         assert CLUSTER_SLICES_DIR == Path("consolidated") / genome_io.CLUSTERS_DIR
@@ -5008,7 +5008,7 @@ class TestConsolidationReadsOnlyTheDirectoriesItIsGiven:
     """``consolidate --only DIR[,DIR...]`` limits the predictions that are read to the directories
     it names, as ``funsuite bigscape --only`` does (T133): a tool directory an earlier run left
     under the sample and the rule does not declare is not read as a current result. Without
-    ``--only`` (``funsuite consolidate <dir>``, ``funsuite mine``, the web runner) every tool
+    ``--only`` (``funsuite consolidate <dir>``, ``funsuite bgc-mining``, the web runner) every tool
     directory present is read, as before. The real parsers run on real files here."""
 
     SAMPLE = "SAMPLE_T146"
@@ -5210,10 +5210,10 @@ class TestConsolidationReadsOnlyTheDirectoriesItIsGiven:
         assert not (env.sample / "consolidated").exists()
 
     def test_the_other_paths_still_read_every_directory(self):
-        """``funsuite mine`` and the web runner (``discover_bgcs``) give ``consolidate_sample`` no
+        """``funsuite bgc-mining`` and the web runner (``discover_bgcs``) give ``consolidate_sample`` no
         ``only``: reading every directory present is the default the card leaves alone."""
         parser = build_parser()
         with pytest.raises(SystemExit):
-            parser.parse_args(["mine", "genome.gbk", "--only", "antismash"])
+            parser.parse_args(["bgc-mining", "genome.gbk", "--only", "antismash"])
         signature = inspect.signature(consolidate_sample)
         assert signature.parameters["only"].default is None

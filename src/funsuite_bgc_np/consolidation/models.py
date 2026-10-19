@@ -595,7 +595,7 @@ class CoreEvidence(BaseModel):
 
 
 class RoutingProvenance(BaseModel):
-    """Which table and which parameters routed a Step 2 report (``Step2StructureReport.routing``, T228).
+    """Which table and which parameters routed a Step 2 report (``ChemicalStructureReport.routing``, T228).
 
     ``mapping_sha256`` and ``iterative_list_sha256`` are digests of the code data that classified the labels
     (``routing_mapping.MAPPING_SHA256``) and of the iterative-NRPS lists of gate G3
@@ -1092,7 +1092,7 @@ class ConsolidatedSampleReport(BaseModel):
         return value
 
 
-class Step2StructureReport(BaseModel):
+class ChemicalStructureReport(BaseModel):
     """Top-level database container for Step 2 Structure Prediction results."""
 
     model_config = ConfigDict(extra="ignore")
@@ -1207,7 +1207,7 @@ class ChemicalClassification(BaseModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
-class Step3ClassificationReport(BaseModel):
+class ChemicalClassificationReport(BaseModel):
     """Top-level database container for Step 3 Chemical Classification results."""
 
     model_config = ConfigDict(extra="ignore")
@@ -1321,7 +1321,7 @@ class BioactivityProperties(BaseModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
-class Step4BioactivityReport(BaseModel):
+class BioactivityPropertiesReport(BaseModel):
     """Top-level database container for Step 4 Bioactivity and Properties results."""
 
     model_config = ConfigDict(extra="ignore")
