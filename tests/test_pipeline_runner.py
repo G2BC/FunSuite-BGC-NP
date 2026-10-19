@@ -417,7 +417,7 @@ def test_a_genome_with_no_bgc_runs_the_real_steps_3_and_4_and_completes_the_job(
     monkeypatch.setattr(pipeline_runner.JobPipelineReporter, "stream_command", step2)
     # No BGC-MAC run exists to start with no region; the host's readiness is not the test's subject.
     monkeypatch.setattr(
-        "funsuite_bgc_np.bgc_mac_map.check_bgc_annotation_assets", lambda: {"ready": True, "errors": []}
+        "funsuite_bgc_np.bgc_mac_map.check_bgc_mac_map_assets", lambda: {"ready": True, "errors": []}
     )
 
     job = run()

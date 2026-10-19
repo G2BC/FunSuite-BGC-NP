@@ -980,7 +980,7 @@ class TestRegionLookup:
             "map": {},
         }
         with (
-            patch("funsuite_bgc_np.bgc_mac_map.check_bgc_annotation_assets", return_value=ready),
+            patch("funsuite_bgc_np.bgc_mac_map.check_bgc_mac_map_assets", return_value=ready),
             patch("funsuite_bgc_np.bgc_mac_map.run_bgc_mac_map_batch", return_value=answer) as batch,
         ):
             report = Step3ChemicalClassifier().process_sample(
@@ -2808,7 +2808,7 @@ class TestBgcLevelToolsRunOnEveryRoute:
         mac = {"top_class": "NRP", "confidence": 0.8, "probabilities": {"NRP": 0.8}, "method": "upstream:bgc-mac@zenodo-20688675", "warnings": []}
         answer = {"mac": {"0": {"result": mac}, "1": {"result": mac}}, "map": {}}
         with (
-            patch("funsuite_bgc_np.bgc_mac_map.check_bgc_annotation_assets", return_value=ready),
+            patch("funsuite_bgc_np.bgc_mac_map.check_bgc_mac_map_assets", return_value=ready),
             patch("funsuite_bgc_np.bgc_mac_map.run_bgc_mac_map_batch", return_value=answer) as batch,
         ):
             report = Step3ChemicalClassifier().process_sample(sample_dir, skip_npclassifier=True, skip_classyfire=True)

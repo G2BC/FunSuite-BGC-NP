@@ -674,7 +674,7 @@ class TestFullSampleProcessing:
             patch.object(StachelhausNnRunner, "predict", lambda self, bgc, domains, **kw: domains),
             patch.object(RaichuRunner, "predict_structure", fake_structure),
             patch.object(Step2StructurePredictor, "_find_bgc_genbank", staticmethod(lambda bgc, **kw: region)),
-            patch("funsuite_bgc_np.bgc_mac_map.check_bgc_annotation_assets", return_value=ready),
+            patch("funsuite_bgc_np.bgc_mac_map.check_bgc_mac_map_assets", return_value=ready),
             patch("funsuite_bgc_np.bgc_mac_map.run_bgc_mac_map_batch", side_effect=fake_batch),
         ):
             report = Step2StructurePredictor().process_sample(input_path=in_file, output_path=out_file)
@@ -2941,7 +2941,7 @@ class TestPartialStructures:
             patch.object(StachelhausNnRunner, "predict", lambda self, bgc, domains, **kw: domains),
             patch.object(RaichuRunner, "predict_structure", fake_structure),
             patch.object(Step2StructurePredictor, "_find_bgc_genbank", staticmethod(lambda bgc, **kw: region)),
-            patch("funsuite_bgc_np.bgc_mac_map.check_bgc_annotation_assets", return_value=ready),
+            patch("funsuite_bgc_np.bgc_mac_map.check_bgc_mac_map_assets", return_value=ready),
             patch("funsuite_bgc_np.bgc_mac_map.run_bgc_mac_map_batch", side_effect=fake_batch),
         ):
             report = Step2StructurePredictor().process_sample(
@@ -3043,7 +3043,7 @@ class TestPartialStructures:
         answer = {"map": {"0": {"result": [{"match_score": None, "withheld": "incomplete structure: r", "warnings": ["w"]}]}}}
         ready = {"ready": True, "errors": [], "packages": {}, "assets": {}}
         with (
-            patch("funsuite_bgc_np.bgc_mac_map.check_bgc_annotation_assets", return_value=ready),
+            patch("funsuite_bgc_np.bgc_mac_map.check_bgc_mac_map_assets", return_value=ready),
             patch("funsuite_bgc_np.bgc_mac_map.run_bgc_mac_map_batch", return_value=answer),
         ):
             assert predictor.score_pending_bgc_map() == 0

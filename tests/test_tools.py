@@ -1145,7 +1145,7 @@ def test_bootstrap_tool_has_explicit_branches_and_no_fallthrough() -> None:
         patch("funsuite_bgc_np.setup_tools.bootstrap_maspr") as mock_maspr,
         patch("funsuite_bgc_np.setup_tools.bootstrap_stachelhaus_nn") as mock_nn,
         patch("funsuite_bgc_np.setup_tools.bootstrap_raichu") as mock_raichu,
-        patch("funsuite_bgc_np.bgc_mac_map.bootstrap_bgc_annotation") as mock_mac,
+        patch("funsuite_bgc_np.bgc_mac_map.bootstrap_bgc_mac_map") as mock_mac,
     ):
         assert bootstrap_tool("structure") is True
         mock_nn.assert_called_once()
@@ -1483,7 +1483,7 @@ def test_all_step1_tools_implement_is_complete(tmp_path: Path) -> None:
 #: since T131 the three clones (CASSIS, SMIPS, starfish) that had no override.
 ASSET_ROOTS = [
     ("FUNSUITE_ANTISMASH_DIR", "mining:antismash_database_dir", "third_party", "antismash/databases"),
-    ("FUNSUITE_BGC_MAC_MAP_DIR", "bgc_mac_map:bgc_annotation_root", "third_party", "bgc_annotation"),
+    ("FUNSUITE_BGC_MAC_MAP_DIR", "bgc_mac_map:bgc_mac_map_root", "third_party", "bgc_mac_map"),
     ("FUNSUITE_CASSIS_CLONE_DIR", "cassis:upstream_cassis_dir", "third_party", "cassis"),
     ("FUNSUITE_COREFINDER_DIR", "corefinder:corefinder_assets_dir", "third_party", "corefinder"),
     ("FUNSUITE_FBGM_DIR", "fbgm:fbgm_assets_dir", "third_party", "fbgm"),
@@ -1536,7 +1536,7 @@ def test_every_asset_root_resolves_through_the_helper(
     assert asset_dir_variable(tool) == variable
     root = _accessor(accessor)
 
-    # Unset: the tool's pre-T89 default location (bgc_annotation: third_party when present).
+    # Unset: the tool's default location (bgc_mac_map: third_party when present).
     monkeypatch.delenv(variable, raising=False)
     default = asset_bases[base] / relative
     default.mkdir(parents=True)
@@ -1570,16 +1570,81 @@ def test_asset_dir_variables_keep_their_names() -> None:
     )
 
 
-def test_bgc_annotation_root_keeps_both_defaults(
+#: The earlier default clone directories (T292): (base, directory name). Upstream's repository
+#: name under both bases until T292, and the per-user fallback T292 dropped the same day.
+RETIRED_BGC_MAC_MAP_ROOTS = [("third_party", "bgc_annotation"), ("home", "bgc_annotation"), ("home", "bgc_mac_map")]
+
+
+def test_bgc_mac_map_root_is_third_party_only(
     asset_bases: dict[str, Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from funsuite_bgc_np.bgc_mac_map import bgc_annotation_root
+    """T292 (the user, 2026-10-19): the clone's one default is ``third_party/bgc_mac_map``, like every
+    other upstream clone; nothing under ``~/.funsuite/`` is read for it, whatever exists there."""
+    from funsuite_bgc_np.bgc_mac_map import bgc_mac_map_root
 
     monkeypatch.delenv("FUNSUITE_BGC_MAC_MAP_DIR", raising=False)
-    # No third_party/bgc_annotation: the per-user location (where setup then clones it).
-    assert bgc_annotation_root() == asset_bases["home"] / "bgc_annotation"
-    (asset_bases["third_party"] / "bgc_annotation").mkdir(parents=True)
-    assert bgc_annotation_root() == asset_bases["third_party"] / "bgc_annotation"
+    default = asset_bases["third_party"] / "bgc_mac_map"
+    assert bgc_mac_map_root() == default and not default.exists()
+    for base, name in RETIRED_BGC_MAC_MAP_ROOTS:
+        (asset_bases[base] / name / "experiment").mkdir(parents=True)
+        (asset_bases[base] / name / "experiment" / "predict_new.py").write_text("# upstream\n")
+    assert bgc_mac_map_root() == default and not default.exists()
+
+
+@pytest.mark.parametrize(("base", "name"), RETIRED_BGC_MAC_MAP_ROOTS)
+def test_an_earlier_default_clone_directory_is_named_by_the_preflight(
+    base: str, name: str, asset_bases: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """T292: a clone left in an earlier default directory is not read; the pre-flight of a missing
+    clone names it, the command that installs the clone in ``third_party/bgc_mac_map`` and the move
+    that keeps its files. Nothing is moved, deleted or created."""
+    import funsuite_bgc_np.bgc_mac_map as bgc_mac_map
+
+    monkeypatch.delenv("FUNSUITE_BGC_MAC_MAP_DIR", raising=False)
+    monkeypatch.setattr(bgc_mac_map, "bgc_mac_map_package_status", lambda: {})
+
+    def clone_error() -> str:
+        status = bgc_mac_map.check_bgc_mac_map_assets()
+        assert status["ready"] is False and status["assets"]["upstream_clone"] is False
+        return next(e for e in status["errors"] if "clone incomplete" in e)
+
+    root = asset_bases["third_party"] / "bgc_mac_map"
+    assert "no longer read" not in clone_error()  # no earlier directory
+
+    old = asset_bases[base] / name
+    (old / "experiment").mkdir(parents=True)
+    (old / "experiment" / "predict_new.py").write_text("# upstream\n")
+    error = clone_error()
+    assert f"clone incomplete at {root} " in error
+    assert "Run 'funsuite setup --tools bgc_mac_map' during installation." in error
+    assert f" {old} is no longer read (since T292 the clone's one default directory is {root})" in error
+    assert f"installs the clone there, or 'mv {old} {root}' keeps its files." in error
+    assert old.is_dir() and not root.exists()
+
+    # A move is offered only while the default directory is free.
+    root.mkdir(parents=True)
+    error = clone_error()
+    assert f"{old} is no longer read" in error and "'mv " not in error
+
+    # A directory the variable names is the user's choice: the earlier defaults are not mentioned.
+    monkeypatch.setenv("FUNSUITE_BGC_MAC_MAP_DIR", str(asset_bases["home"].parent / "chosen"))
+    assert "no longer read" not in clone_error()
+
+
+def test_every_earlier_default_clone_directory_is_named_and_the_checkout_one_is_moved(
+    asset_bases: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import funsuite_bgc_np.bgc_mac_map as bgc_mac_map
+
+    monkeypatch.delenv("FUNSUITE_BGC_MAC_MAP_DIR", raising=False)
+    olds = [asset_bases[base] / name for base, name in RETIRED_BGC_MAC_MAP_ROOTS]
+    for old in olds:
+        old.mkdir(parents=True)
+    assert bgc_mac_map.retired_default_roots() == olds
+    root = asset_bases["third_party"] / "bgc_mac_map"
+    note = bgc_mac_map.retired_root_note(root)
+    assert f" {olds[0]}, {olds[1]} and {olds[2]} are no longer read" in note
+    assert note.endswith(f", or 'mv {olds[0]} {root}' keeps its files.")
 
 
 def test_default_asset_roots_do_not_depend_on_the_working_directory(

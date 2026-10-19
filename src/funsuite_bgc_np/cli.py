@@ -24,7 +24,7 @@ from .chamois import ChamoisError, run_chamois_payload
 from .annotation import annotate_bgc
 from .base import declared_directories, extract_sample_name, registry, sample_root_dir, tool_output_path
 from .bgc_mac_map import (
-    bootstrap_bgc_annotation,
+    bootstrap_bgc_mac_map,
     run_bgc_mac_map_batch,
 )
 from .bigscape import run_bigscape, stage_sample_inputs
@@ -2334,7 +2334,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     # Bootstrap BGC-MAC/BGC-MAP Command
     bootstrap_mac_parser = subparsers.add_parser(
-        "bootstrap-bgc-annotation",
+        "bootstrap-bgc-mac-map",
         aliases=["bootstrap-bgc-mac", "bootstrap-bgc-map"],
         help="Download and install BGC-MAC/BGC-MAP ensemble checkpoints and ESM-2 weights.",
     )
@@ -4305,12 +4305,12 @@ def main(argv: list[str] | None = None) -> int:
         )
         reporter.close()
 
-    elif args.command in ("bootstrap-bgc-annotation", "bootstrap-bgc-mac", "bootstrap-bgc-map"):
+    elif args.command in ("bootstrap-bgc-mac-map", "bootstrap-bgc-mac", "bootstrap-bgc-map"):
         reporter = _reporter(args, stage="Installation")
         reporter.complete_initialization()
         log = reporter.start_tool(0, 1, 1, "Bootstrap BGC-MAC and BGC-MAP Assets")
         reporter.progress("Bootstrapping BGC-MAC and BGC-MAP ensemble checkpoints & ESM-2 weights...", log_file=log)
-        bootstrap_bgc_annotation(reporter=reporter)
+        bootstrap_bgc_mac_map(reporter=reporter)
         reporter.progress("BGC-MAC and BGC-MAP assets verified and ready.", log_file=log)
         reporter.complete_tool(0, 1, 1, "Bootstrap BGC-MAC and BGC-MAP Assets")
         reporter.close()

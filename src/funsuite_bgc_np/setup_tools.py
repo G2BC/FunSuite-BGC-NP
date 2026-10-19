@@ -326,7 +326,6 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "bgc_mac_map",
         "bgc_mac",
         "bgc_map",
-        "bgc_annotation",
         "npclassifier",
         "classyfire",
         "chamois",
@@ -1168,12 +1167,12 @@ def check_tool_health(
     elif name in ("consolidate", "consolidation"):
         _check_packages(status, {"Bio": "biopython", "pydantic": "pydantic"})
 
-    elif name in ("bgc_mac_map", "bgc_mac", "bgc_map", "bgc_annotation"):
+    elif name in ("bgc_mac_map", "bgc_mac", "bgc_map"):
         # The clone and the published weights here; the packages in the interpreter of
         # FUNSUITE_BGC_MAC_MAP_ENV (the funsuite-bgc-mac-map env; unset, this one), T85.
-        from .bgc_mac_map import check_bgc_annotation_assets
+        from .bgc_mac_map import check_bgc_mac_map_assets
 
-        return check_bgc_annotation_assets()
+        return check_bgc_mac_map_assets()
 
     elif name == "npclassifier":
         # Upstream NP-Classifier (T191): pinned clone, the three Zenodo models (size and sha256),
@@ -1401,10 +1400,10 @@ def bootstrap_tool(
             reporter,
         )
         return True
-    elif name in ("bgc_mac_map", "bgc_mac", "bgc_map", "bgc_annotation"):
-        from .bgc_mac_map import bootstrap_bgc_annotation
+    elif name in ("bgc_mac_map", "bgc_mac", "bgc_map"):
+        from .bgc_mac_map import bootstrap_bgc_mac_map
 
-        bootstrap_bgc_annotation(reporter=reporter)
+        bootstrap_bgc_mac_map(reporter=reporter)
         return True
     elif name == "maspr":
         bootstrap_maspr(reporter=reporter)
@@ -1628,7 +1627,7 @@ OPTIONAL = NOT_INSTALLED
 
 def _expand_setup_name(name: str) -> list[str]:
     """``--tools`` names besides SETUP_STEPS: the BGC-MAC/BGC-MAP aliases and pipeline steps."""
-    if name in ("bgc_mac", "bgc_map", "bgc_annotation"):
+    if name in ("bgc_mac", "bgc_map"):
         return ["bgc_mac_map"]
     if name == "structure":
         return required_tools_for_step(2)

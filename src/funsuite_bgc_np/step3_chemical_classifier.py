@@ -706,13 +706,13 @@ class Step3ChemicalClassifier:
         """
         from .bgc_mac_map import (
             BgcMacMapDriverError,
-            check_bgc_annotation_assets,
+            check_bgc_mac_map_assets,
             run_bgc_mac_map_batch,
         )
 
         # The CLI, web and Snakemake gates fail loudly before this point when BGC-MAC is not
         # ready; here a host that is not ready is recorded in the report, never skipped silently.
-        health = check_bgc_annotation_assets()
+        health = check_bgc_mac_map_assets()
         if not health["ready"]:
             warnings.append(
                 self._mac_warning(None, "BGC-MAC not run: " + "; ".join(health["errors"]), log)

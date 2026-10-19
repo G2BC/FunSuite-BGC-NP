@@ -86,7 +86,7 @@ ROWS: dict[str, Row] = {
     "bootstrap-npclassifier": ([], lambda tmp: None),
     "bootstrap-paras": ([], lambda tmp: None),
     "bootstrap-bigscape": ([], lambda tmp: None),
-    "bootstrap-bgc-annotation": ([], lambda tmp: None),
+    "bootstrap-bgc-mac-map": ([], lambda tmp: None),
     "setup": ([], lambda tmp: None),
     "view": (["{tmp}/results"], lambda tmp: None),
 }

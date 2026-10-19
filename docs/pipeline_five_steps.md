@@ -154,10 +154,10 @@ Both `config/config.yaml` and `.tests/integration/config/config.yaml`, and every
 | `mine-consolidate`, alias `consolidate` (L1352) | unchanged | Kept (the user, 2026-10-19). |
 | `view` (`serve`, `server`), `setup`, every `bootstrap-*`, every per-tool command (`antismash`, `fbgm`, `funbgcex`, `icsbgc`, `cassis`, `smips`, `starfish`, `corefinder`, `bigscape`, `mibig-blast`, `maspr`, `paras`, `npclassifier`, `classyfire`, `chamois`, `bgc-mac`, `bgc-map`, `admet-ai`, `deeppk`, `ripp`, …) | unchanged | Kept. |
 
-`bootstrap-bgc-annotation` (aliases `bootstrap-bgc-mac`, `bootstrap-bgc-map`), `bgc_mac_map.bgc_annotation_root()`,
-`FUNSUITE_BGC_MAC_MAP_DIR`'s default `third_party/bgc_annotation` and `~/.funsuite/bgc_annotation` (107 occurrences in
-22 files) are BGC-MAC/BGC-MAP's: they are named after its upstream repository, `EvoCatalysis/BGC_annotation`. They keep
-their names as per-tool names (open question 5).
+`bootstrap-bgc-mac-map` (aliases `bootstrap-bgc-mac`, `bootstrap-bgc-map`), `bgc_mac_map.bgc_mac_map_root()` and
+`FUNSUITE_BGC_MAC_MAP_DIR`'s default `third_party/bgc_mac_map` (the only one: the `~/.funsuite` fallback was dropped by
+the user's answer of 2026-10-19) are BGC-MAC/BGC-MAP's per-tool names and are kept. Until T292 they were named after its upstream repository, `EvoCatalysis/BGC_annotation`;
+T292 renamed them (open question 5), and only that repository's own name is left.
 
 argparse rejects an unknown subcommand by itself (`invalid choice`), so a removed name stops with argparse's own
 message and nothing runs. The `--help` titles of the step commands drop the number: `help="BGC Mining: …"`,
@@ -389,5 +389,6 @@ Annotate skeleton and its web stage), so `main` never shows five steps without a
    not be called annotation." Card T292 renames FunSuite's names (`bgc_annotation_root` → `bgc_mac_map_root`,
    `check_bgc_annotation_assets` → `check_bgc_mac_map_assets`, `bootstrap-bgc-annotation` → `bootstrap-bgc-mac-map`,
    `third_party/bgc_annotation` and `~/.funsuite/bgc_annotation` → `.../bgc_mac_map`) before T250; only the upstream
-   repository's own name, `EvoCatalysis/BGC_annotation`, stays. After T292 no FunSuite name but the new step says
+   repository's own name, `EvoCatalysis/BGC_annotation`, stays. The user added the same day: the default is
+   `third_party/bgc_mac_map` only, the `~/.funsuite` fallback is dropped. After T292 no FunSuite name but the new step says
    annotat(e|ion).

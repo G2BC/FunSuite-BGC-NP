@@ -52,9 +52,9 @@ from funsuite_bgc_np.bgc_mac_map import (
     EsmBatching,
     EsmMemoryError,
     EsmRegion,
-    bootstrap_bgc_annotation,
+    bootstrap_bgc_mac_map,
     canonical_smiles,
-    check_bgc_annotation_assets,
+    check_bgc_mac_map_assets,
     esm_batch_bytes,
     esm_working_set_limit,
     get_checkpoint_paths,
@@ -76,7 +76,7 @@ FIXTURE_MAC_CSV = FIXTURES / "MAC_KV441386_2026-09-23_07-14.csv"
 FIXTURE_MAP_CSV = FIXTURES / "MAP_KV441386_2026-09-23_07-22.csv"
 FIXTURE_SMILES = "CC1=CCC2CC1C2(C)C"  # (+/-)-alpha-pinene, the SMILES upstream was given
 
-ASSETS_READY = check_bgc_annotation_assets()["ready"]
+ASSETS_READY = check_bgc_mac_map_assets()["ready"]
 needs_assets = pytest.mark.skipif(
     not ASSETS_READY, reason="BGC-MAC/BGC-MAP assets not installed on this host (funsuite setup)"
 )
@@ -175,20 +175,20 @@ def test_get_checkpoint_paths_are_upstream_layout(tmp_path: Path) -> None:
 def test_preflight_refuses_an_unusable_esm_memory_limit_before_any_run(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(mod, "bgc_annotation_root", lambda: tmp_path)
+    monkeypatch.setattr(mod, "bgc_mac_map_root", lambda: tmp_path)
     _all_packages(monkeypatch, present=True)
     monkeypatch.delenv(ESM_MEM_MB_VAR, raising=False)
-    assert not any(ESM_MEM_MB_VAR in e for e in check_bgc_annotation_assets()["errors"])
+    assert not any(ESM_MEM_MB_VAR in e for e in check_bgc_mac_map_assets()["errors"])
     monkeypatch.setenv(ESM_MEM_MB_VAR, "8GB")
-    status = check_bgc_annotation_assets()
+    status = check_bgc_mac_map_assets()
     assert status["ready"] is False
     assert any(ESM_MEM_MB_VAR in e and "positive whole number" in e for e in status["errors"])
 
 
 def test_check_assets_reports_every_missing_piece(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(mod, "bgc_annotation_root", lambda: tmp_path)
+    monkeypatch.setattr(mod, "bgc_mac_map_root", lambda: tmp_path)
     _all_packages(monkeypatch, present=False)
-    status = check_bgc_annotation_assets()
+    status = check_bgc_mac_map_assets()
     assert status["tool"] == status["name"] == "bgc_mac_map"
     assert status["ready"] is False
     assert status["assets"]["upstream_clone"] is False
@@ -208,7 +208,7 @@ def test_packages_are_probed_in_the_interpreter_the_variable_names(
     (tmp_path / "funsuite-bgc-mac-map" / "bin").mkdir(parents=True)
     prefix = (tmp_path / "funsuite-bgc-mac-map").resolve()
     monkeypatch.setenv(BGC_MAC_MAP_ENV_VAR, str(prefix))
-    status = check_bgc_annotation_assets()  # no interpreter there yet: strict, never this one
+    status = check_bgc_mac_map_assets()  # no interpreter there yet: strict, never this one
     assert status["interpreter"] == str(prefix / "bin" / "python")
     assert set(status["packages"]) == set(DRIVER_PACKAGES.values())
     assert not any(status["packages"].values())
@@ -222,7 +222,7 @@ def test_packages_are_probed_in_the_interpreter_the_variable_names(
         return {pip: pip != "torch" for pip in modules.values()}
 
     monkeypatch.setattr(mod, "module_status", fake_module_status)
-    status = check_bgc_annotation_assets()
+    status = check_bgc_mac_map_assets()
     assert probed == [(prefix / "bin" / "python", DRIVER_PACKAGES)]
     assert status["packages"]["torch"] is False and status["packages"]["rdkit"] is True
     error = next(e for e in status["errors"] if "Python packages are missing" in e)
@@ -231,7 +231,7 @@ def test_packages_are_probed_in_the_interpreter_the_variable_names(
 
 
 def test_check_assets_gate_is_the_published_size(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(mod, "bgc_annotation_root", lambda: tmp_path)
+    monkeypatch.setattr(mod, "bgc_mac_map_root", lambda: tmp_path)
     _all_packages(monkeypatch)
     contents = _tiny_assets(monkeypatch)
     for rel in mod.UPSTREAM_REQUIRED_FILES:
@@ -241,14 +241,14 @@ def test_check_assets_gate_is_the_published_size(tmp_path: Path, monkeypatch: py
         path = tmp_path / spec["relpath"]
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(contents[name] + b"x")  # one byte too long
-    status = check_bgc_annotation_assets()
+    status = check_bgc_mac_map_assets()
     assert status["ready"] is False
     assert status["assets"]["upstream_clone"] is True
     assert status["assets"]["mac_default_ckpt"] is False
 
     for name, spec in mod.ASSET_FILES.items():
         (tmp_path / spec["relpath"]).write_bytes(contents[name])
-    status = check_bgc_annotation_assets(verify_checksums=True)
+    status = check_bgc_mac_map_assets(verify_checksums=True)
     assert status["errors"] == [] and status["ready"] is True
     assert set(status["checksums"]) == set(mod.ASSET_FILES)
 
@@ -285,7 +285,7 @@ def test_bootstrap_downloads_links_esm_and_verifies_md5(tmp_path: Path, monkeypa
 
     monkeypatch.setattr(mod, "_download", fake_download)
     reporter = MagicMock()
-    assert bootstrap_bgc_annotation(target_dir=root, reporter=reporter, hub_dir=hub) is True
+    assert bootstrap_bgc_mac_map(target_dir=root, reporter=reporter, hub_dir=hub) is True
 
     assert sorted(fetched) == sorted(spec["url"] for spec in mod.ASSET_FILES.values())
     for name in mod.ESM_ASSETS:
@@ -298,7 +298,7 @@ def test_bootstrap_downloads_links_esm_and_verifies_md5(tmp_path: Path, monkeypa
 
     # Second run: everything present at the published size, nothing fetched again.
     fetched.clear()
-    bootstrap_bgc_annotation(target_dir=root, reporter=None, hub_dir=hub)
+    bootstrap_bgc_mac_map(target_dir=root, reporter=None, hub_dir=hub)
     assert fetched == []
 
     # A download whose md5 does not match the record fails the setup and is removed.
@@ -309,7 +309,7 @@ def test_bootstrap_downloads_links_esm_and_verifies_md5(tmp_path: Path, monkeypa
     (root / "ckpt/BGC_MAC/MAC_default/MAC_default.ckpt").unlink()
     monkeypatch.setattr(mod, "_download", bad_download)
     with pytest.raises(RuntimeError, match="md5"):
-        bootstrap_bgc_annotation(target_dir=root, reporter=None, hub_dir=hub)
+        bootstrap_bgc_mac_map(target_dir=root, reporter=None, hub_dir=hub)
     assert not (root / "ckpt/BGC_MAC/MAC_default/MAC_default.ckpt").exists()
 
 
@@ -1282,7 +1282,7 @@ def test_step3_scores_the_whole_sample_in_one_driver_run_and_records_every_miss(
     not_ready = {"ready": False, "errors": ["MAC_default.ckpt missing"], "packages": {}, "assets": {}}
     batch = MagicMock()
     with (
-        patch("funsuite_bgc_np.bgc_mac_map.check_bgc_annotation_assets", return_value=not_ready),
+        patch("funsuite_bgc_np.bgc_mac_map.check_bgc_mac_map_assets", return_value=not_ready),
         patch("funsuite_bgc_np.bgc_mac_map.run_bgc_mac_map_batch", batch),
     ):
         report = classifier.process_sample(sample_dir, skip_npclassifier=True, skip_classyfire=True)
@@ -1313,7 +1313,7 @@ def test_step3_scores_the_whole_sample_in_one_driver_run_and_records_every_miss(
         "map": {},
     }
     with (
-        patch("funsuite_bgc_np.bgc_mac_map.check_bgc_annotation_assets", return_value=READY),
+        patch("funsuite_bgc_np.bgc_mac_map.check_bgc_mac_map_assets", return_value=READY),
         patch("funsuite_bgc_np.bgc_mac_map.run_bgc_mac_map_batch", batch),
     ):
         report = classifier.process_sample(sample_dir, skip_npclassifier=True, skip_classyfire=True)
@@ -1347,7 +1347,7 @@ def test_step3_scores_the_whole_sample_in_one_driver_run_and_records_every_miss(
     batch.reset_mock()
     batch.side_effect = BgcMacMapDriverError("python -m funsuite_bgc_np.bgc_mac_map_driver exited with 1")
     with (
-        patch("funsuite_bgc_np.bgc_mac_map.check_bgc_annotation_assets", return_value=READY),
+        patch("funsuite_bgc_np.bgc_mac_map.check_bgc_mac_map_assets", return_value=READY),
         patch("funsuite_bgc_np.bgc_mac_map.run_bgc_mac_map_batch", batch),
     ):
         report = classifier.process_sample(sample_dir, skip_npclassifier=True, skip_classyfire=True)
@@ -1390,7 +1390,7 @@ def test_step3_records_the_bgcs_whose_esm_batches_were_sorted_by_length(tmp_path
         "map": {},
     })
     with (
-        patch("funsuite_bgc_np.bgc_mac_map.check_bgc_annotation_assets", return_value=READY),
+        patch("funsuite_bgc_np.bgc_mac_map.check_bgc_mac_map_assets", return_value=READY),
         patch("funsuite_bgc_np.bgc_mac_map.run_bgc_mac_map_batch", batch),
     ):
         report = Step3ChemicalClassifier().process_sample(sample_dir, skip_npclassifier=True, skip_classyfire=True)
@@ -1418,7 +1418,7 @@ def test_step2_records_the_bgcs_whose_esm_batches_were_sorted_by_length(tmp_path
         "mac": {},
     })
     with (
-        patch("funsuite_bgc_np.bgc_mac_map.check_bgc_annotation_assets", return_value=READY),
+        patch("funsuite_bgc_np.bgc_mac_map.check_bgc_mac_map_assets", return_value=READY),
         patch("funsuite_bgc_np.bgc_mac_map.run_bgc_mac_map_batch", batch),
     ):
         for pred, bgc in zip(preds, bgcs, strict=True):
@@ -1482,7 +1482,7 @@ def test_step2_scores_every_queued_bgc_in_one_driver_run_and_records_every_miss(
     not_ready = {"ready": False, "errors": ["MAP_default.ckpt missing"], "packages": {}, "assets": {}}
     batch = MagicMock()
     with (
-        patch("funsuite_bgc_np.bgc_mac_map.check_bgc_annotation_assets", return_value=not_ready),
+        patch("funsuite_bgc_np.bgc_mac_map.check_bgc_mac_map_assets", return_value=not_ready),
         patch("funsuite_bgc_np.bgc_mac_map.run_bgc_mac_map_batch", batch),
     ):
         predictor._queue_bgc_map(preds[0], bgcs[0], "CCO", gbk, skip=False)
@@ -1505,7 +1505,7 @@ def test_step2_scores_every_queued_bgc_in_one_driver_run_and_records_every_miss(
         "mac": {},
     }
     with (
-        patch("funsuite_bgc_np.bgc_mac_map.check_bgc_annotation_assets", return_value=READY),
+        patch("funsuite_bgc_np.bgc_mac_map.check_bgc_mac_map_assets", return_value=READY),
         patch("funsuite_bgc_np.bgc_mac_map.run_bgc_mac_map_batch", batch),
     ):
         for pred, bgc, smiles in zip(preds[2:], bgcs[2:], ("bad", "CCO", "CC1=CCC2CC1C2(C)C"), strict=True):
@@ -1530,7 +1530,7 @@ def test_step2_scores_every_queued_bgc_in_one_driver_run_and_records_every_miss(
     batch.reset_mock()
     batch.side_effect = BgcMacMapDriverError("exited with 1")
     with (
-        patch("funsuite_bgc_np.bgc_mac_map.check_bgc_annotation_assets", return_value=READY),
+        patch("funsuite_bgc_np.bgc_mac_map.check_bgc_mac_map_assets", return_value=READY),
         patch("funsuite_bgc_np.bgc_mac_map.run_bgc_mac_map_batch", batch),
     ):
         predictor._queue_bgc_map(preds[0], bgcs[0], "CCO", gbk, skip=False)

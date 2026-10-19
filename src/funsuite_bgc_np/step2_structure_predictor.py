@@ -5009,11 +5009,11 @@ class Step2StructurePredictor:
             return 0
         from .bgc_mac_map import (
             BgcMacMapDriverError,
-            check_bgc_annotation_assets,
+            check_bgc_mac_map_assets,
             run_bgc_mac_map_batch,
         )
 
-        health = check_bgc_annotation_assets()
+        health = check_bgc_mac_map_assets()
         if not health["ready"]:
             self._map_unavailable = True
             self._map_warning(None, "BGC-MAP not run: " + "; ".join(health["errors"]))

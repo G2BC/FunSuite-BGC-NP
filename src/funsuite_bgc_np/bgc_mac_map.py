@@ -19,8 +19,8 @@ How FunSuite runs them (T43, T85)
   :class:`BgcMacMapRunner` for the whole batch: the proteins of all its regions are embedded up
   front in the few calls of :meth:`BgcMacMapRunner.prefetch_embeddings`, and each ensemble is
   loaded once.
-* **Runner** (:class:`BgcMacMapRunner`, inside that process): the upstream clone in
-  ``third_party/bgc_annotation`` is imported and its own code does the work: featurisation is
+* **Runner** (:class:`BgcMacMapRunner`, inside that process): the upstream clone
+  (:func:`bgc_mac_map_root`) is imported and its own code does the work: featurisation is
   ``data_preparation.BGC.Bgc(gbk, database="new").get_enzyme_list()`` (an aSDomain replaces
   its parent CDS; a CDS without domains contributes its whole translation), the ESM-2
   representations come from a call into upstream's own
@@ -119,6 +119,7 @@ from .reporting import TimeLimit, guard_process, run_installation, run_process
 from .structure_completeness import WildcardSmilesError, refuse_wildcard
 from .tool_assets import (
     HOME,
+    THIRD_PARTY,
     asset_dir_override,
     asset_dir_variable,
     asset_root_hint,
@@ -156,8 +157,11 @@ UPSTREAM_MAP_COLUMNS: list[str] = ["", "Gbk_file", "Prospective Product", "Proba
 BGC_MAC_MAP_ENV_FILE = "workflow/envs/bgc_mac_map.yaml"
 BGC_MAC_MAP_ENV_NAME = "funsuite-bgc-mac-map"
 BGC_MAC_MAP_ENV_VAR = "FUNSUITE_BGC_MAC_MAP_ENV"
-#: Overrides :func:`bgc_annotation_root` (T89); named after the tool, like the variable above.
+#: Overrides :func:`bgc_mac_map_root` (T89); named after the tool, like the variable above.
 BGC_MAC_MAP_DIR_VAR = asset_dir_variable("bgc_mac_map")
+#: The name both default clone directories had until T292 (after upstream's repository). A clone
+#: left there is never read; the pre-flight only says so (:func:`retired_default_roots`).
+RETIRED_CLONE_DIR_NAME = "bgc_annotation"
 #: What :func:`run_bgc_mac_map_batch` runs with that environment's interpreter.
 DRIVER_MODULE = "funsuite_bgc_np.bgc_mac_map_driver"
 
@@ -260,18 +264,56 @@ if not torch.cuda.is_available():
 # ---------------------------------------------------------------------------------------------
 
 
-def bgc_annotation_root() -> Path:
+def bgc_mac_map_root() -> Path:
     """Root of the EvoCatalysis/BGC_annotation clone and its checkpoints.
 
-    ``FUNSUITE_BGC_MAC_MAP_DIR`` when it is set (strict, :func:`tool_assets.tool_asset_root`);
-    otherwise ``third_party/bgc_annotation`` of the checkout when that directory exists, else
-    ``~/.funsuite/bgc_annotation``. The two defaults are the ones earlier versions used, so
-    existing installations keep working.
+    ``FUNSUITE_BGC_MAC_MAP_DIR`` when it is set (strict, :func:`tool_assets.tool_asset_root`),
+    else ``third_party/bgc_mac_map`` of the checkout, where ``funsuite setup`` clones it, like
+    every other upstream clone (board decision 23). Nothing under ``~/.funsuite/`` is read for this
+    tool (the user, 2026-10-19, T292): the earlier defaults, ``third_party/`` when present else
+    ``~/.funsuite/``, under upstream's repository name, are only named by the pre-flight
+    (:func:`retired_default_roots`).
     """
-    repository = tool_asset_root("bgc_mac_map", relative="bgc_annotation")
-    if asset_dir_override("bgc_mac_map") is not None or repository.is_dir():
-        return repository
-    return default_asset_root("bgc_mac_map", HOME, "bgc_annotation")
+    return tool_asset_root("bgc_mac_map")
+
+
+def retired_default_roots() -> list[Path]:
+    """The earlier default clone directories that exist on this host, ``third_party/`` first. Never
+    read: the pre-flight only names them, so that a clone that stopped being found is explained.
+
+    They are upstream's repository name (:data:`RETIRED_CLONE_DIR_NAME`) under either base, the two
+    defaults before T292, and ``~/.funsuite/bgc_mac_map``, the per-user fallback T292 first kept and
+    then dropped the same day.
+    """
+    candidates = (
+        default_asset_root("bgc_mac_map", THIRD_PARTY, RETIRED_CLONE_DIR_NAME),
+        default_asset_root("bgc_mac_map", HOME, RETIRED_CLONE_DIR_NAME),
+        default_asset_root("bgc_mac_map", HOME),
+    )
+    return [path for path in candidates if path.is_dir()]
+
+
+def retired_root_note(root: Path) -> str:
+    """What the pre-flight adds to a missing or incomplete clone at the default ``root`` when an
+    earlier default directory exists (empty when ``FUNSUITE_BGC_MAC_MAP_DIR`` chose ``root``).
+
+    A move is offered only while ``root`` is free, and only for the first directory listed, so that
+    one command keeps the files: ``third_party/`` of the checkout first.
+    """
+    if asset_dir_override("bgc_mac_map") is not None:
+        return ""
+    retired = [str(path) for path in retired_default_roots()]
+    if not retired:
+        return ""
+    names = retired[0] if len(retired) == 1 else ", ".join(retired[:-1]) + " and " + retired[-1]
+    verb = "is" if len(retired) == 1 else "are"
+    note = (
+        f" {names} {verb} no longer read (since T292 the clone's one default directory is {root}): "
+        f"'funsuite setup --tools bgc_mac_map' installs the clone there"
+    )
+    if not root.exists():
+        note += f", or 'mv {retired[0]} {root}' keeps its files"
+    return note + "."
 
 
 def bgc_mac_map_python() -> Path:
@@ -319,7 +361,7 @@ def bgc_mac_map_subprocess_env(threads: int | None = None) -> dict[str, str]:
 
 def get_checkpoint_paths(root: Path | None = None) -> dict[str, Path]:
     """Paths of the clone, the checkpoints, the co-located ESM-2 files and the predict script."""
-    root = root or bgc_annotation_root()
+    root = root or bgc_mac_map_root()
     return {
         "root": root,
         "mac_ckpt": root / ASSET_FILES["MAC_default.ckpt"]["relpath"],
@@ -358,7 +400,7 @@ def verify_asset_checksums(
     Returns ``{name: md5}`` for the verified files. A missing or corrupt file raises
     ``RuntimeError`` naming it and ``funsuite setup``; nothing is re-downloaded here.
     """
-    root = root or bgc_annotation_root()
+    root = root or bgc_mac_map_root()
     names = list(names) if names else list(ASSET_FILES)
     digests: dict[str, str] = {}
     problems: list[str] = []
@@ -376,13 +418,13 @@ def verify_asset_checksums(
         raise RuntimeError(
             "BGC-MAC/BGC-MAP asset verification failed:\n  - "
             + "\n  - ".join(problems)
-            + "\nRun 'funsuite setup' (or 'funsuite bootstrap-bgc-annotation') during installation "
-            "to re-download the published files; nothing is downloaded at run time."
+            + "\nRun 'funsuite setup --tools bgc_mac_map' (or 'funsuite bootstrap-bgc-mac-map') during "
+            "installation to re-download the published files; nothing is downloaded at run time."
         )
     return digests
 
 
-def check_bgc_annotation_assets(verify_checksums: bool = False) -> dict[str, Any]:
+def check_bgc_mac_map_assets(verify_checksums: bool = False) -> dict[str, Any]:
     """Pre-flight for BGC-MAC and BGC-MAP: packages, clone files and assets. Downloads nothing.
 
     The packages are probed in the interpreter that will run them (:func:`bgc_mac_map_python`:
@@ -429,8 +471,8 @@ def check_bgc_annotation_assets(verify_checksums: bool = False) -> dict[str, Any
         status["ready"] = False
         status["errors"].append(
             f"EvoCatalysis/BGC_annotation clone incomplete at {root} (missing "
-            f"{', '.join(missing_files)}). Run 'funsuite setup' during installation."
-            f"{asset_root_hint('bgc_mac_map')}"
+            f"{', '.join(missing_files)}). Run 'funsuite setup --tools bgc_mac_map' during "
+            f"installation.{asset_root_hint('bgc_mac_map')}{retired_root_note(root)}"
         )
 
     asset_keys = {
@@ -447,7 +489,7 @@ def check_bgc_annotation_assets(verify_checksums: bool = False) -> dict[str, Any
             status["ready"] = False
             status["errors"].append(
                 f"{name} missing or not the published file (expected {ASSET_FILES[name]['size']} bytes) "
-                f"at {path}. Run 'funsuite setup' during installation."
+                f"at {path}. Run 'funsuite setup --tools bgc_mac_map' during installation."
             )
 
     if verify_checksums and status["ready"]:
@@ -503,7 +545,7 @@ def torch_hub_checkpoints_dir() -> Path:
     return base / "torch" / "hub" / "checkpoints"
 
 
-def bootstrap_bgc_annotation(
+def bootstrap_bgc_mac_map(
     target_dir: Path | None = None,
     reporter: Any = None,
     hub_dir: Path | None = None,
@@ -515,7 +557,7 @@ def bootstrap_bgc_annotation(
     ``data/`` directory, which is where ``predict_new.py`` and the in-process runner read them.
     A file whose md5 does not match the published record is deleted and the setup fails.
     """
-    root = target_dir or bgc_annotation_root()
+    root = target_dir or bgc_mac_map_root()
     root.mkdir(parents=True, exist_ok=True)
     hub_dir = hub_dir or torch_hub_checkpoints_dir()
 
@@ -579,7 +621,7 @@ def prepare_upstream_imports(root: Path | None = None) -> Path:
     Also registers tensorboard's ``notf`` opt-out so that importing ``experiment.trainer``
     (through ``ensemble_utils`` / ``train``) never loads TensorFlow; see the module docstring.
     """
-    root = root or bgc_annotation_root()
+    root = root or bgc_mac_map_root()
     root_str = str(root.resolve())
     if root_str not in sys.path:
         sys.path.insert(0, root_str)
@@ -589,7 +631,7 @@ def prepare_upstream_imports(root: Path | None = None) -> Path:
 
 def upstream_clone_commit(root: Path | None = None) -> str | None:
     """Short git commit of the clone, for provenance (``None`` when unavailable)."""
-    root = root or bgc_annotation_root()
+    root = root or bgc_mac_map_root()
     try:
         res = subprocess.run(
             ["git", "-C", str(root), "rev-parse", "--short", "HEAD"],
@@ -1145,7 +1187,8 @@ class BgcMacMapRunner:
         if not paths["predict_script"].is_file():
             raise RuntimeError(
                 f"EvoCatalysis/BGC_annotation clone missing at {self.root}. "
-                "Run 'funsuite setup' or 'funsuite bootstrap-bgc-annotation' during installation."
+                "Run 'funsuite setup --tools bgc_mac_map' or 'funsuite bootstrap-bgc-mac-map' during "
+                "installation."
             )
         prepare_upstream_imports(self.root)
 
