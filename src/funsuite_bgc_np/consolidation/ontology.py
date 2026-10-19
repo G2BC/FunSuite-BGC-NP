@@ -25,7 +25,7 @@ CANONICAL_CLASSES = (
 # Rule-based ontology translation mapping.
 # Keys are raw tool labels after `standardize_product_class` normalisation (lower-case,
 # runs of whitespace/underscores collapsed to one space). Every value is one of
-# CANONICAL_CLASSES. The vocabulary is documented in docs/data_dictionary.md §10.C.
+# CANONICAL_CLASSES. The vocabulary is documented in docs/data_dictionary.md §11.C.
 CLASS_MAP = {
     # PKS variants. hr-pks, nr-pks and t1pks all fold into PKS, so this class cannot say that a cluster is
     # iterative: Step 2 reads that from the labels each routing tool wrote for the core protein

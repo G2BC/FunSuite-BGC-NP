@@ -42,7 +42,7 @@ from ..cassis import (
 )
 from ..classyfire import ClassyFireConfig
 from ..consolidation.consolidator import CONSENSUS_TIER_MIN_TOOLS
-from ..consolidation.models import ChemicalStructureReport
+from ..consolidation.models import BgcAnnotateReport, ChemicalStructureReport
 from ..deeppk import DeepPKConfig, DeepPKError
 from ..defaults import TOOL_DEFAULTS, resolve_cpus, thread_environment
 from ..icsbgc import (
@@ -72,6 +72,7 @@ from ..paras import (
 )
 from ..paras_driver import MODELS as PARAS_MODELS
 from ..pipeline_steps import (
+    BGC_ANNOTATE,
     BGC_MINING,
     BIOACTIVITY_PROPERTIES,
     CHEMICAL_CLASSIFICATION,
@@ -94,6 +95,7 @@ from ..setup_tools import (
 )
 from ..starfish import STARFISH_DEFAULT_SKETCH_MERGE_BP
 from ..step_reports import (
+    BGC_ANNOTATE_REPORT,
     BIOACTIVITY_PROPERTIES_DIR,
     BIOACTIVITY_PROPERTIES_REPORT,
     CHEMICAL_CLASSIFICATION_DIR,
@@ -116,6 +118,10 @@ logger = logging.getLogger(__name__)
 # writes these and `merge_step_reports` looks up only these (T84), so a sample produced by any of the three
 # paths opens in the web with its Step 2-4 data.
 CHEMICAL_STRUCTURE_JSON = CHEMICAL_STRUCTURE_REPORT
+#: The BGC Annotate report (T263): `merge_step_reports` puts its per-gene and per-BGC summaries into the dataset as
+#: `GeneFeature.annotation` and `ConsolidatedBGC.annotation`. BGC Annotate never writes the consolidated report itself,
+#: which Chemical Structure reads while BGC Annotate runs (`docs/pipeline_five_steps.md` §5).
+BGC_ANNOTATE_JSON = BGC_ANNOTATE_REPORT
 CHEMICAL_STRUCTURE_STACHELHAUS_TSV = CHEMICAL_STRUCTURE_DIR / "stachelhaus_nn_predictions.tsv"
 #: ``funsuite chemical-structure`` writes it beside the report it is given (T235), so the web job passes no path for it.
 CHEMICAL_STRUCTURE_ROUTES_TSV = CHEMICAL_STRUCTURE_DIR / ROUTES_TSV_NAME
@@ -551,9 +557,15 @@ def merge_step_reports(
     chemical_classification_json_path: Path | None = None,
     bioactivity_properties_json_path: Path | None = None,
     svg_dir: Path | None = None,
+    bgc_annotate_json_path: Path | None = None,
 ) -> Enrichment:
-    """Merge the Step 2, Step 3 and Step 4 reports of a sample, the RAIChU SVGs and PIKAChU's drawings of
-    antiSMASH's core structure hints (T245, ``hint_smiles[].svg_content``), into ``data``.
+    """Merge the BGC Annotate, Chemical Structure, Chemical Classification and Bioactivity & Properties reports of a
+    sample, the RAIChU SVGs and PIKAChU's drawings of antiSMASH's core structure hints (T245,
+    ``hint_smiles[].svg_content``), into ``data``.
+
+    The BGC Annotate report (``BGC_ANNOTATE_JSON``, T263) is merged too, by :func:`attach_bgc_annotation`: its gene
+    and BGC summaries become ``annotation`` of each gene and BGC they name. It is validated whole against
+    ``BgcAnnotateReport`` first, so a report that breaks the contract is a failure and none of it is merged.
 
     ``data`` is the dataset of :func:`read_consolidated_dataset`; it is merged in place and
     returned as ``Enrichment.data``. **No file is written** (T151): the dataset on disk stays what
@@ -601,6 +613,11 @@ def merge_step_reports(
         if cand4.is_file():
             bioactivity_properties_json_path = cand4
 
+    if not bgc_annotate_json_path:
+        cand_annotate = sample_dir / BGC_ANNOTATE_JSON
+        if cand_annotate.is_file():
+            bgc_annotate_json_path = cand_annotate
+
     if not svg_dir:
         cand_svg = sample_dir / CHEMICAL_STRUCTURE_SVG_DIR
         if cand_svg.is_dir():
@@ -608,6 +625,15 @@ def merge_step_reports(
 
     failures: list[str] = []
     warnings: list[str] = []
+
+    if bgc_annotate_json_path and Path(bgc_annotate_json_path).is_file():
+        label = step_title(BGC_ANNOTATE)
+        try:
+            annotate_report = BgcAnnotateReport.model_validate_json(Path(bgc_annotate_json_path).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as err:  # ValueError: pydantic's ValidationError and UnicodeDecodeError
+            failures.append(f"{label} report {bgc_annotate_json_path} exists but cannot be merged into the dataset: {err}")
+        else:
+            warnings.extend(attach_bgc_annotation(bgc_map, annotate_report, Path(bgc_annotate_json_path)))
 
     # (label, report path, list key in the report, field of the BGC it fills)
     reports = (
@@ -636,6 +662,48 @@ def merge_step_reports(
             bgc_map[bid][bgc_field] = record
 
     return Enrichment(data=data, failures=failures, warnings=warnings)
+
+
+def attach_bgc_annotation(
+    bgc_map: Mapping[str, dict[str, Any]], report: BgcAnnotateReport, source: Path
+) -> list[str]:
+    """Put BGC Annotate's summaries into the dataset (T263, ``docs/bgc_annotate.md`` §2.2): each
+    ``BgcAnnotationSummary`` becomes the ``annotation`` of the BGC it names (``bgc_map``: the dataset's BGCs by
+    ``consolidated_id``) and each ``GeneAnnotation`` the ``annotation`` of its gene in every BGC it names (the gene
+    of that BGC with its ``locus_tag``). Nothing is computed or recomputed: the blocks are the report's, as JSON.
+
+    A summary that names a BGC or a gene the dataset does not hold (the report was written for another BGC Mining
+    run of the sample) is not placed; the one warning returned names how many and the first, and says to re-run
+    BGC Annotate. ``[]`` when every summary found its place.
+    """
+    missing_bgcs = [summary.bgc_id for summary in report.bgcs if summary.bgc_id not in bgc_map]
+    for summary in report.bgcs:
+        if summary.bgc_id in bgc_map:
+            bgc_map[summary.bgc_id]["annotation"] = summary.model_dump(mode="json")
+    missing_genes: list[str] = []
+    for gene in report.genes:
+        for bgc_id in gene.bgc_ids:
+            bgc = bgc_map.get(bgc_id)
+            if bgc is None:
+                continue  # counted with the BGC
+            genes = bgc.get("genes")
+            targets = [
+                entry
+                for entry in (genes if isinstance(genes, list) else [])
+                if isinstance(entry, dict) and entry.get("locus_tag") == gene.locus_tag
+            ]
+            if not targets:
+                missing_genes.append(f"{gene.locus_tag} in {bgc_id}")
+            for entry in targets:
+                entry["annotation"] = gene.model_dump(mode="json")
+    if not missing_bgcs and not missing_genes:
+        return []
+    first = (missing_bgcs or missing_genes)[0]
+    return [
+        f"{step_title(BGC_ANNOTATE)} report {source} names {len(missing_bgcs)} BGC(s) and {len(missing_genes)} gene(s) "
+        f"the dataset does not hold (first: {first}); their summaries were not merged: re-run "
+        f"{step_title(BGC_ANNOTATE)} on this BGC Mining result"
+    ]
 
 
 def load_merged_dataset(

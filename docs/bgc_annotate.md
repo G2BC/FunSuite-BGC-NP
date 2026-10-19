@@ -69,6 +69,12 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
      families; the transporter TC families; the integrity fraction (genes `competent` / genes assessed); the unknown fraction
      (`unknown` + `unknown_conserved` / genes); the BGC-level context rows (§3.2) by evidence id; and the captain proximity as
      consolidation recorded it (`mobilome.nearest_captain`, read, never recomputed; decision 36).
+
+   **Where the blocks are written (T263).** Step 2 runs in parallel with Step 3, which reads
+   `consolidated/fungi_bgc_consolidated.json` (`docs/pipeline_five_steps.md` §5), so Step 2 never writes that file. It
+   writes the blocks in its own report (`bgc_annotate.json`, §2.1), and the server's merge of the step reports
+   (`merge_step_reports`, which already brings Steps 3-5's records into the dataset) sets `GeneFeature.annotation` and
+   `ConsolidatedBGC.annotation` in the consolidated report the web reads. In the file on disk they are `null`.
 3. **The data contract changes in its four places together**: `consolidation/models.py` → `web/src/types/bgc.ts` →
    `docs/data_dictionary.md` (new §8 BGC Annotate) → `web/src/tests/dataIngestion.test.mjs` (T263).
 4. **Old reports need not load** (decisions 30, 31, 34). A reader that meets a report or results tree written before the
@@ -229,7 +235,10 @@ because no assertion of the pipeline is manual. None is obsolete.
 
 The approved role list (decision 38). Roles are assigned only by reconciliation (§6). The MIBiG categories are the `name`
 enum of the MIBiG gene-function schema, `mibig-secmet/schema` commit `1af03a0` (2026-04-04), `schemas/mibig/gene/function.json`
-(the MIBiG 4 schema line; whether that commit is the exact 4.0 release schema is *unverified*, T263 pins the commit it uses).
+(the MIBiG 4 schema line). T263 pinned the full commit `1af03a014d9008d42a65d40e98c97ff653cf39aa` and the file's sha256 in
+`annotation_vocab.yaml`: the file was last changed upstream by `a7db6d9` (2024-02-27), so every commit since, the MIBiG 4.0
+release (Nucleic Acids Res. 2025, doi:10.1093/nar/gkae1115) included, has the same ten names (the repository has no
+release tags; read on 2026-10-19).
 
 | Role | MIBiG category | Meaning |
 |---|---|---|

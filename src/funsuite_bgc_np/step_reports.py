@@ -48,6 +48,23 @@ BGC_MINING_REPORT = BGC_MINING_DIR / "fungi_bgc_consolidated.json"
 #: The BGC Mining report with the Chemical Structure records merged in, written beside the Chemical Structure report.
 BGC_MINING_WITH_STRUCTURES_REPORT = CHEMICAL_STRUCTURE_DIR / "fungi_bgc_consolidated_with_structures.json"
 
+#: The BGC Annotate report (``funsuite bgc-annotate``, T265; the contract is T263's ``BgcAnnotateReport``): the
+#: per-gene and per-BGC summaries, the tool runs, the vocabulary and reconciliation versions and the step's warnings
+#: (``docs/bgc_annotate.md`` §2.1). Its summaries reach the dataset through the server's merge; the step never
+#: rewrites ``BGC_MINING_REPORT``, which Chemical Structure reads while BGC Annotate runs.
+BGC_ANNOTATE_REPORT = BGC_ANNOTATE_DIR / "bgc_annotate.json"
+#: The evidence tables of BGC Annotate (spec §3.1, §3.2): :func:`bgc_annotate_evidence_table`.
+BGC_ANNOTATE_EVIDENCE_DIR = BGC_ANNOTATE_DIR / "evidence"
+#: The upstream tools' own output files, kept unchanged for provenance, one directory per annotator (spec §2.1).
+BGC_ANNOTATE_RAW_DIR = BGC_ANNOTATE_DIR / "raw"
+
+
+def bgc_annotate_evidence_table(annotator: str, *, bgc: bool = False) -> Path:
+    """An annotator's evidence table, relative to the sample's directory: ``bgc_annotate/evidence/<annotator>.tsv``
+    for its gene rows, ``<annotator>.bgc.tsv`` for its BGC rows (``bgc=True``)."""
+    return BGC_ANNOTATE_EVIDENCE_DIR / f"{annotator}{'.bgc' if bgc else ''}.tsv"
+
+
 #: The Chemical Structure report (``funsuite chemical-structure``).
 CHEMICAL_STRUCTURE_REPORT = CHEMICAL_STRUCTURE_DIR / "chemical_structure.json"
 

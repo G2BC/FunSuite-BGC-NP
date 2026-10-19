@@ -81,6 +81,7 @@ class TestTheResultsTreeIsNamedByFunction:
     def test_each_step_directory_and_report_is_named_after_its_step(self):
         assert step_reports.BGC_ANNOTATE_DIR == Path(BGC_ANNOTATE)
         for step, report in (
+            (BGC_ANNOTATE, step_reports.BGC_ANNOTATE_REPORT),
             (CHEMICAL_STRUCTURE, CHEMICAL_STRUCTURE_REPORT),
             (CHEMICAL_CLASSIFICATION, CHEMICAL_CLASSIFICATION_REPORT),
             (BIOACTIVITY_PROPERTIES, BIOACTIVITY_PROPERTIES_REPORT),
@@ -99,6 +100,7 @@ class TestTheResultsTreeIsNamedByFunction:
         assert sample_dir_of_report(tmp_path / "loose.json") == tmp_path
 
     def test_the_web_runner_writes_and_reads_the_same_names(self):
+        assert pipeline_runner.BGC_ANNOTATE_JSON is step_reports.BGC_ANNOTATE_REPORT
         assert pipeline_runner.CHEMICAL_STRUCTURE_JSON is CHEMICAL_STRUCTURE_REPORT
         assert pipeline_runner.CHEMICAL_CLASSIFICATION_JSON is CHEMICAL_CLASSIFICATION_REPORT
         assert pipeline_runner.BIOACTIVITY_PROPERTIES_JSON is BIOACTIVITY_PROPERTIES_REPORT

@@ -19,7 +19,7 @@ Several records carry an optional `method` label (`string | null`) that states w
 
 Regular expression (identical in the Python model, the TypeScript type and the ingestion test): `^(?:upstream:[^\s@]+@\S+|funsuite-heuristic:\S+|not_computed)$`.
 
-Records carrying `method`: `ConsolidatedBGC`, `ToolEvidence`, `MibigHit`, `FunbgcsSimilarBgc`, `ADomainFeature`, `TierAStructurePrediction`, `ChemicalClassification`, `ChamoisPrediction`, `BioactivityProperties`. The tabular deliverables (`*.tsv`) do not carry `method`; consult the JSON record.
+Records carrying `method`: `ConsolidatedBGC`, `ToolEvidence`, `MibigHit`, `FunbgcsSimilarBgc`, `ADomainFeature`, `TierAStructurePrediction`, `ChemicalClassification`, `ChamoisPrediction`, `BioactivityProperties`, and BGC Annotate's `AnnotationEvidence` (required; never `not_computed`), `GeneAnnotation` and `BgcAnnotationSummary` (required, `funsuite-heuristic:annotation-reconcile`; §8). The tabular deliverables (`*.tsv`) do not carry `method`; consult the JSON record.
 
 ---
 
@@ -53,7 +53,7 @@ Every directory and report of `results/<sample>/` is named by the step that writ
 | Directory | Report | Written by |
 | :--- | :--- | :--- |
 | `consolidated/` | `fungi_bgc_consolidated.json` (+ `.tsv`, `.gff3`, `.gbk`) | BGC Mining (`funsuite bgc-mining` / `consolidate`) |
-| `bgc_annotate/` | named by T262/T263 | BGC Annotate |
+| `bgc_annotate/` | `bgc_annotate.json` (+ `evidence/<annotator>.tsv`, `evidence/<annotator>.bgc.tsv`, `raw/<annotator>/`; §8, T263) | BGC Annotate (`funsuite bgc-annotate`, T265: not built yet) |
 | `chemical_structure/` | `chemical_structure.json` (+ `stachelhaus_nn_predictions.tsv`, `structure_routes.tsv`, `raichu/`, `hints/`, `fungi_bgc_consolidated_with_structures.json`) | Chemical Structure (`funsuite chemical-structure`) |
 | `chemical_classification/` | `chemical_classification.json` (+ `chemical_classification.tsv`, `chamois/`) | Chemical Classification (`funsuite chemical-classification`) |
 | `bioactivity_properties/` | `bioactivity_properties.json` (+ `bioactivity_predictions.tsv`, `admet_ai/`) | Bioactivity & Properties (`funsuite bioactivity-properties`) |
@@ -152,7 +152,7 @@ No number is typed into the runner: a tool's section is a copy of its `TOOL_DEFA
 | `cassis` | `gap_length`, `frequency`, `meme_evalue`, `fimo_pvalue` | `cassis.CASSIS_DEFAULT_*` |
 | `smips` | `interproscan_tsv_supplied` and `applications` (the InterProScan analyses; `null` on an uploaded TSV, whose analyses the uploader chose) | `cassis.INTERPROSCAN_APPLICATIONS` |
 | `starfish` | `sketch_merge_bp` | the runner's own argument (`starfish.STARFISH_DEFAULT_SKETCH_MERGE_BP`) |
-| `consolidation` | `min_overlap_bp`, `min_overlap_fraction`, `captain_max_distance_bp` (T192, `1000`: the farthest a starfish candidate captain may lie from a BGC, §4.A) and `consensus_tier_min_tools` (`{"High": 4, "Medium": 2}`, §10.B) | `TOOL_DEFAULTS["consolidation"]`; `consolidator.CONSENSUS_TIER_MIN_TOOLS` |
+| `consolidation` | `min_overlap_bp`, `min_overlap_fraction`, `captain_max_distance_bp` (T192, `1000`: the farthest a starfish candidate captain may lie from a BGC, §4.A) and `consensus_tier_min_tools` (`{"High": 4, "Medium": 2}`, §11.B) | `TOOL_DEFAULTS["consolidation"]`; `consolidator.CONSENSUS_TIER_MIN_TOOLS` |
 | `mibig_blast` | `run` and, when it ran, `evalue`, `min_perc_identity_exclusive`, `min_seq_coverage_exclusive`, `min_query_hits_multi_gene_reference`, `min_query_protein_length` | `TOOL_DEFAULTS["mibig_blast"]`; `mibig_blast.KCB_*` (the search's own summary `consolidated/<sample>_mibig_blast.json` records the same) |
 | `bigscape` | `run` and, when it ran, `cutoff`, `classify`, `hash_seed`, `numpy_seed` (the run's own `cutoff`, `classify` and `mix` are in `metadata.bigscape`, §1.A) | `TOOL_DEFAULTS["bigscape"]`; `bigscape.BIGSCAPE_HASH_SEED`, `BIGSCAPE_NUMPY_SEED` |
 | `corefinder` | `run` (opt-in) | the launcher's switch |
@@ -180,7 +180,7 @@ Represents a merged biosynthetic gene cluster synthesized across overlapping too
 | :--- | :--- | :--- | :--- |
 | `consolidated_id` | `string` | Yes | Canonical cluster ID formatted as `BGC_{idx:03d}_{scaffold}` (with the record id of `scaffold`: `BGC_003_NC_007198.1`, where reports before T107 hold `BGC_003_NC_007198` for a FunBGCeX row). |
 | `scaffold` | `string` | Yes | Contig, scaffold, or chromosome identifier where the BGC is located: the **record id** of the assembly (`NC_007199.1`, the `VERSION` line of a GenBank record, the header of a FASTA record), whichever spelling each tool wrote (T107). FunBGCeX writes the GenBank LOCUS name (`NC_007199`, upstream `SeqHandling.py` reads `record.name`) where antiSMASH and icsBGC write the record id, so a name equal to a record id without its version is resolved to that record; one locus reported under both spellings is one BGC. A name that matches no record, or several (`NC_007199.1` and `NC_007199.2` in one assembly), is kept as the tool wrote it and logged as a warning. Reports written before T107 may hold FunBGCeX rows under the unversioned name (and a locus split into two BGCs); they still load, the field is a free string, and the later steps find the antiSMASH region of such a record by its unversioned name. |
-| `consensus_class` | `string` | Yes | Resolved secondary metabolite product class. Always one of the nine canonical classes (`PKS`, `NRPS`, `Hybrid PKS-NRPS`, `Terpene`, `RiPP`, `Isocyanide`, `Saccharide`, `Alkaloid`, `Other`); raw tool labels are mapped as described in §10.C. |
+| `consensus_class` | `string` | Yes | Resolved secondary metabolite product class. Always one of the nine canonical classes (`PKS`, `NRPS`, `Hybrid PKS-NRPS`, `Terpene`, `RiPP`, `Isocyanide`, `Saccharide`, `Alkaloid`, `Other`); raw tool labels are mapped as described in §11.C. |
 | `consensus_tier` | `string` | Yes | Confidence tier assigned based on tool ensemble agreement (`High`, `Medium`, `Low`). |
 | `max_start` | `integer` | Yes | Earliest 1-based genomic start coordinate across all agreeing tools ($\min_{t} start_t$). |
 | `max_end` | `integer` | Yes | Furthest 1-based genomic end coordinate across all agreeing tools ($\max_{t} end_t$). |
@@ -196,6 +196,7 @@ Represents a merged biosynthetic gene cluster synthesized across overlapping too
 | `structure_prediction` | `TierAStructurePrediction \| null` | No | Chemical Structure prediction (Tier A collinear monomer sequence or bypassed status). |
 | `chemical_classification` | `ChemicalClassification \| null` | No | Chemical Classification class labels: BGC-MAC prediction, NPClassifier pathway/superclass/class (upstream NP-Classifier run locally, T191) and ClassyFire ChemOnt kingdom/superclass/class/subclass (REST service) of the predicted SMILES, MIBiG-hit class and FunSuite rule-based class. |
 | `bioactivity_properties` | `BioactivityProperties \| null` | No | Bioactivity & Properties record: PIKAChU molecular weight of the predicted SMILES; every other physicochemical and bioactivity field is `null` (`not_computed`) since T11. |
+| `annotation` | `BgcAnnotationSummary \| null` | No | BGC Annotate's summary of the BGC ([§8.E](#e-sub-entity-bgcannotationsummary-consolidatedbgcannotation-bgcannotatereportbgcs), T263): role and level counts, tailoring profile, TF and TC families, integrity and unknown fractions, its BGC-level evidence rows. `null` in `fungi_bgc_consolidated.json`, which BGC Annotate never writes; the server's merge sets it from `bgc_annotate/bgc_annotate.json`. |
 | `method` | `string \| null` | No | Provenance label, see [§0](#0-provenance-the-method-field). Provenance of the consolidated record itself: always `funsuite-heuristic:consensus-sweep`, written by the FunSuite Consensus Merger (`consolidation/merger.py`); no upstream consolidation tool runs. |
 | `metadata` | `dict[string, any]` | No | Extra cluster metadata, tool counts, and cross-references. |
 
@@ -212,7 +213,7 @@ Represents an individual protein-coding gene (CDS) located within a consolidated
 | `product` | `string \| null` | No | Functional product description (e.g., `polyketide synthase`). |
 | `start` | `integer` | Yes | 1-based genomic start position. |
 | `end` | `integer` | Yes | 1-based genomic end position ($end \ge start$). |
-| `strand` | `integer` | Yes | Transcription orientation: $+1$ for forward, $-1$ for reverse, `0` for **not recorded** (T176). Consolidation takes it from the CDS location of the assembly and writes `0`, never `1`, for a CDS that has no single strand (its parts lie on both strands, as in `join(complement(10..30),50..90)`, to which Biopython gives no strand) and for a FASTA+GFF3 gene whose GFF3 strand column is `.` (not stranded) or `?` (unknown). Any value other than `1` or `-1` is read the same way, whether it comes from another producer, an older report or a hand edit; **a report written before T176 holds `1` for those genes** (it is not rewritten, and it cannot tell them from forward ones). No consumer reads `0` as an orientation: the GFF3 export writes `.` in column 7 (T176), the GenBank writers give such a CDS no `/translation` and a `/note="translation unavailable: strand unknown ..."` (§11), the tools' protein inputs leave it out and the web app draws a plain box without an arrowhead and says "strand not recorded" (T165). |
+| `strand` | `integer` | Yes | Transcription orientation: $+1$ for forward, $-1$ for reverse, `0` for **not recorded** (T176). Consolidation takes it from the CDS location of the assembly and writes `0`, never `1`, for a CDS that has no single strand (its parts lie on both strands, as in `join(complement(10..30),50..90)`, to which Biopython gives no strand) and for a FASTA+GFF3 gene whose GFF3 strand column is `.` (not stranded) or `?` (unknown). Any value other than `1` or `-1` is read the same way, whether it comes from another producer, an older report or a hand edit; **a report written before T176 holds `1` for those genes** (it is not rewritten, and it cannot tell them from forward ones). No consumer reads `0` as an orientation: the GFF3 export writes `.` in column 7 (T176), the GenBank writers give such a CDS no `/translation` and a `/note="translation unavailable: strand unknown ..."` (§12), the tools' protein inputs leave it out and the web app draws a plain box without an arrowhead and says "strand not recorded" (T165). |
 | `function` | `string` | Yes | Functional role: `core`, `biosynthetic`, `tailoring`, `transport`, `regulator`, or `other`. |
 | `is_core` | `boolean` | Yes | True if designated as a core biosynthetic enzyme by any mining tool or CoreFinder. |
 | `is_tailoring` | `boolean` | No | True if designated as an enzymatic tailoring / modifying gene by CoreFinder or native tool. |
@@ -228,6 +229,7 @@ Represents an individual protein-coding gene (CDS) located within a consolidated
 | `go_terms` | `list[string]` | No | Gene Ontology terms across component, function, and process (e.g., `GO:0003723`). |
 | `domains` | `list[object]` | No | Domain architectures identified across tools (CoreFinder, antiSMASH, etc.). |
 | `origins` | `list[ToolEvidence]` | Yes | Provenance tracking which tools identified this gene. |
+| `annotation` | `GeneAnnotation \| null` | No | BGC Annotate's summary of the gene ([§8.B](#b-sub-entity-geneannotation-genefeatureannotation-bgcannotatereportgenes), T263): role, protein class, level `E1`-`E5`, integrity, localization, flags, conflicts, the evidence ids behind them, the annotators that searched it and a template summary. `null` in `fungi_bgc_consolidated.json`, which BGC Annotate never writes; the server's merge sets it from `bgc_annotate/bgc_annotate.json`. |
 
 ---
 
@@ -391,7 +393,7 @@ Chemical Structure gives each core enzyme of a biosynthetic gene cluster a **str
 
 **Routing evidence (T227, phase 1a of the structure routing, `docs/chemical_structure_routing.md`).** Every Chemical Structure record also carries `cores`, the evidence of the BGC's core proteins ([§7.H](#h-sub-entity-coreevidence-tierastructurepredictioncores)), and every `a_domains` entry its `predictor_calls` ([§7.O](#o-sub-entity-predictorcall-adomainfeaturepredictor_calls)). Chemical Structure reads them from the files BGC Mining already wrote (the antiSMASH region GenBank and JSON, FunBGCeX's per-protein `<genome>_analysis.csv`, f-BGM's `putative_core_enzyme`) and runs no tool to get them. They are **evidence** (the input of the route, T228); Chemical Classification and Bioactivity & Properties and the exports ignore them, and since T236 the web lists the cores with their route and reasons on the BGC page's Chemical Structure tab (one helper, `web/src/utils/structureRoute.ts`, reads the record; `docs/chemical_structure.md` §2.3). A report written before T227 has neither: it loads unchanged (`cores` is `null`, `predictor_calls` is `[]`).
 
-**Structure routing (T228 computes it, T233 acts on it).** From the evidence of `cores`, Chemical Structure computes a **route** for every core protein and one for the BGC and records them: `structure_route`, `route_reasons`, `mixed_locus`, `tailoring_modelled` and `route_method` on the record ([§7.B](#b-sub-entity-tierastructureprediction)), the route fields of each core ([§7.H](#h-sub-entity-coreevidence-tierastructurepredictioncores), with [§7.P](#p-sub-entity-routereason-route_reasons-of-a-core-or-a-record) and [§7.Q](#q-sub-entity-routecontribution-coreevidencecontributions)), and `route_counts` and `routing` on the report ([§7.D](#d-top-level-entity-chemicalstructurereport), [§7.R](#r-sub-entity-routingprovenance-chemicalstructurereportrouting)). The six routes are `A_ASSEMBLE`, `A_PARTIAL`, `B_HOMOLOGY`, `B_CLASS`, `REVIEW` and `SKIP` (`docs/chemical_structure_routing.md` §3); the classes come from the user-approved mapping (`docs/chemical_structure_routing_mapping.md`, in code `routing_mapping.py`) and the gates G1 to G6 and the roll-up from the design (§5, §6). The route is FunSuite's reading of the files already on disk (`funsuite-heuristic:structure-routing`), not an upstream tool's output. **Since T233 it decides the engines** (guide §2.2): `a_domains` and the monomer sequence are recorded for an `A_ASSEMBLE` locus (every A and AT domain) and, for an `A_PARTIAL` locus, the A domains of its NRPS-like cores only (each `metadata.low_confidence`, no monomer sequence), and for a `B_HOMOLOGY` locus the A domain(s) of the NRPS module of its fused PKS-NRPS cores only (T237: the same flag, no monomer sequence, nothing else); `predicted_structure_smiles`, its cyclic SMILES, the RAIChU details and SVGs and the BGC-MAP score exist only for an `A_ASSEMBLE` locus; a RiPP's `raichu_details` holds the hunter's core-peptide candidates and no SMILES; the other routes hold none of these; and `structure_source` says whether RAIChU assembled the SMILES. Chemical Classification and Bioactivity & Properties decide what they score from the SMILES alone, so a record without a SMILES is simply not offered to a compound-level tool; since T230 they also carry the route into their records and TSVs and say, in `metadata.withheld`, that the route holds no structure ([§8](#8-chemical-classification-entities), [§9](#9-bioactivity--properties-entities)); since T231 the web reads `structure_route` through one helper (`web/src/utils/structureRoute.ts`) and says it in plain words (Assembled, Partial, Homology analog, Class only, Needs review, Skipped), and reads the alias only for a report that has no `structure_route`, where it keeps the old two words ("Tier A", "Bypassed") and says the route is not recorded. A report written before T228 has none of the route fields: it loads unchanged (`structure_route`, `mixed_locus` and `route_method` are `null`, `route_reasons` `[]`), and a consumer never infers a route from a missing one; a report written before T233 keeps its `tractability_tier`, `status`, SMILES and monomers as stored (nothing is recomputed on load).
+**Structure routing (T228 computes it, T233 acts on it).** From the evidence of `cores`, Chemical Structure computes a **route** for every core protein and one for the BGC and records them: `structure_route`, `route_reasons`, `mixed_locus`, `tailoring_modelled` and `route_method` on the record ([§7.B](#b-sub-entity-tierastructureprediction)), the route fields of each core ([§7.H](#h-sub-entity-coreevidence-tierastructurepredictioncores), with [§7.P](#p-sub-entity-routereason-route_reasons-of-a-core-or-a-record) and [§7.Q](#q-sub-entity-routecontribution-coreevidencecontributions)), and `route_counts` and `routing` on the report ([§7.D](#d-top-level-entity-chemicalstructurereport), [§7.R](#r-sub-entity-routingprovenance-chemicalstructurereportrouting)). The six routes are `A_ASSEMBLE`, `A_PARTIAL`, `B_HOMOLOGY`, `B_CLASS`, `REVIEW` and `SKIP` (`docs/chemical_structure_routing.md` §3); the classes come from the user-approved mapping (`docs/chemical_structure_routing_mapping.md`, in code `routing_mapping.py`) and the gates G1 to G6 and the roll-up from the design (§5, §6). The route is FunSuite's reading of the files already on disk (`funsuite-heuristic:structure-routing`), not an upstream tool's output. **Since T233 it decides the engines** (guide §2.2): `a_domains` and the monomer sequence are recorded for an `A_ASSEMBLE` locus (every A and AT domain) and, for an `A_PARTIAL` locus, the A domains of its NRPS-like cores only (each `metadata.low_confidence`, no monomer sequence), and for a `B_HOMOLOGY` locus the A domain(s) of the NRPS module of its fused PKS-NRPS cores only (T237: the same flag, no monomer sequence, nothing else); `predicted_structure_smiles`, its cyclic SMILES, the RAIChU details and SVGs and the BGC-MAP score exist only for an `A_ASSEMBLE` locus; a RiPP's `raichu_details` holds the hunter's core-peptide candidates and no SMILES; the other routes hold none of these; and `structure_source` says whether RAIChU assembled the SMILES. Chemical Classification and Bioactivity & Properties decide what they score from the SMILES alone, so a record without a SMILES is simply not offered to a compound-level tool; since T230 they also carry the route into their records and TSVs and say, in `metadata.withheld`, that the route holds no structure ([§9](#9-chemical-classification-entities), [§10](#10-bioactivity--properties-entities)); since T231 the web reads `structure_route` through one helper (`web/src/utils/structureRoute.ts`) and says it in plain words (Assembled, Partial, Homology analog, Class only, Needs review, Skipped), and reads the alias only for a report that has no `structure_route`, where it keeps the old two words ("Tier A", "Bypassed") and says the route is not recorded. A report written before T228 has none of the route fields: it loads unchanged (`structure_route`, `mixed_locus` and `route_method` are `null`, `route_reasons` `[]`), and a consumer never infers a route from a missing one; a report written before T233 keeps its `tractability_tier`, `status`, SMILES and monomers as stored (nothing is recomputed on load).
 
 **Alternative assemblies (T234, decision D17).** Where the A-domain predictors of an `A_ASSEMBLE` locus **disagree** about a substrate (antiSMASH's consensus, a Stachelhaus-NN match, an external MASPR file give different substrates for one A domain), Chemical Structure keeps the headline structure as it is (`predicted_structure_smiles`, the substrate RAIChU was handed: for an A domain whose predictors agree, byte for byte what it was before T234; where a domain's top call is a substrate RAIChU cannot draw, the first call it can, see the next paragraph; and the only structure BGC-MAP, NP-Classifier, ClassyFire, ADMET-AI and Deep-PK ever see) and, up to the cap of `assembly_cap` (8, a `TOOL_DEFAULTS` constant, no option) assemblies per BGC, also assembles the other combinations with the same RAIChU. They are the record's `structure_alternatives` ([§7.W](#w-sub-entity-structurealternative-tierastructurepredictionstructure_alternatives)), ranked from 2; `alternatives_search` ([§7.U](#u-sub-entity-alternativessearch-tierastructurepredictionalternatives_search)) says which domains disagreed, what options each offers, how many combinations there are, whether the cap was exceeded (`combinatorial_cap_exceeded`: then **no** alternative is assembled and the headline stands alone) and how many were assembled. An alternative is recorded for the reader and offered to no scorer or service (`withheld`); a fragment is kept and flagged (T113). A report written before T234 has neither field and loads with `[]` and `null`.
 
@@ -558,7 +560,7 @@ Reading an older report: before T115 none of this was recorded. Its `raichu_deta
 
 ### G. Sub-Entity: `IterativePksEvidence` (`TierAStructurePrediction.metadata.iterative_pks_evidence`)
 
-Why a cluster whose consolidated class is a collinear one has no structure when the tools named an iterative PKS (T204). The consolidation's ontology folds `HR-PKS`, `NR-PKS` and antiSMASH's `T1PKS` into the one canonical class `PKS` ([§10.C](#c-product-class-vocabulary-consensus_class-toolevidencestandardized_class)), so the consolidated `consensus_class` cannot tell an iterative fungal PKS from a modular one. T204's gate read the raw class of each tool prediction and bypassed a cluster when **any** of them had the label `HR-PKS` or `NR-PKS`. **That gate is retired (T233)**: the structure route sends an HR-, NR- or PR-PKS core to `B_HOMOLOGY` through the approved label mapping, and the entries below are **derived from the route evidence** (`structure_routing.iterative_pks_evidence`): one per tool prediction (`ConsolidatedBGC.tool_predictions[]`, [§6](#6-sub-entity-toolevidence)) that a FunBGCeX label `HR-PKS`, `NR-PKS` or `PR-PKS` came from for a routed core, in the order of the report, in `metadata.iterative_pks_evidence` beside `metadata.reason` and `metadata.gate_rule`; a record whose locus holds no iterative PKS core has none of the three beyond `reason`. They are kept so that the web's bypass note (T188, T204) keeps naming who said it until the interface says the route (phase 3). The entry is built from the tool's own string, so the tool's wording is never edited: only the reading of a label as iterative is FunSuite's (`metadata.gate_rule` = `funsuite-heuristic:structure-routing`, see [§0](#0-provenance-the-method-field)).
+Why a cluster whose consolidated class is a collinear one has no structure when the tools named an iterative PKS (T204). The consolidation's ontology folds `HR-PKS`, `NR-PKS` and antiSMASH's `T1PKS` into the one canonical class `PKS` ([§11.C](#c-product-class-vocabulary-consensus_class-toolevidencestandardized_class)), so the consolidated `consensus_class` cannot tell an iterative fungal PKS from a modular one. T204's gate read the raw class of each tool prediction and bypassed a cluster when **any** of them had the label `HR-PKS` or `NR-PKS`. **That gate is retired (T233)**: the structure route sends an HR-, NR- or PR-PKS core to `B_HOMOLOGY` through the approved label mapping, and the entries below are **derived from the route evidence** (`structure_routing.iterative_pks_evidence`): one per tool prediction (`ConsolidatedBGC.tool_predictions[]`, [§6](#6-sub-entity-toolevidence)) that a FunBGCeX label `HR-PKS`, `NR-PKS` or `PR-PKS` came from for a routed core, in the order of the report, in `metadata.iterative_pks_evidence` beside `metadata.reason` and `metadata.gate_rule`; a record whose locus holds no iterative PKS core has none of the three beyond `reason`. They are kept so that the web's bypass note (T188, T204) keeps naming who said it until the interface says the route (phase 3). The entry is built from the tool's own string, so the tool's wording is never edited: only the reading of a label as iterative is FunSuite's (`metadata.gate_rule` = `funsuite-heuristic:structure-routing`, see [§0](#0-provenance-the-method-field)).
 
 | Field | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
@@ -868,7 +870,322 @@ Reading an older report: see [§7.U](#u-sub-entity-alternativessearch-tierastruc
 
 ---
 
-## 8. Chemical Classification Entities
+## 8. BGC Annotate Entities
+
+BGC Annotate (Step 2; [specification](bgc_annotate.md), decisions 31 and 38) annotates the genes of every consolidated BGC, and no others: every annotator emits **evidence rows**, and one rule-based reconciliation (T279) turns them into one **summary per gene** and one **per BGC**. T263 put the contract in code; the step itself is built by T265 and the annotator cards T267-T279, so no command writes these records yet. Everything the step writes is under `results/<sample>/bgc_annotate/` (`src/funsuite_bgc_np/step_reports.py`):
+
+| Path | Holds |
+| :--- | :--- |
+| `bgc_annotate.json` | the report, `BgcAnnotateReport` (§8.I): the gene and BGC summaries, the tool runs, the vocabulary and reconciliation versions, the step's warnings |
+| `evidence/<annotator>.tsv` | one gene-evidence table per annotator: `AnnotationEvidence` gene rows (§8.A), `locus_tag` first |
+| `evidence/<annotator>.bgc.tsv` | one BGC-evidence table per annotator that has BGC rows, `bgc_id` first |
+| `raw/<annotator>/` | the upstream tool's own output files, unchanged, for an annotator that runs a tool |
+
+**How the summaries reach "the consolidated report" (decision 31).** BGC Annotate runs in parallel with Chemical Structure, which reads `consolidated/fungi_bgc_consolidated.json`, so it never writes that file (`docs/pipeline_five_steps.md` §5): two writers of one file are one file written by two Snakemake rules, and a race in a web job. The summaries are written in BGC Annotate's own report, and the server's merge (`merge_step_reports`, the merge that already brings the Chemical Structure, Chemical Classification and Bioactivity & Properties records) puts them into the dataset the web reads (`GET /api/results`): each `GeneAnnotation` becomes the `annotation` of its gene in every BGC it names (`GeneFeature.annotation`, §3), each `BgcAnnotationSummary` the `annotation` of its BGC (`ConsolidatedBGC.annotation`, §2), every field present (`model_dump`). The report is validated whole against `BgcAnnotateReport` first: one that breaks the contract is a merge failure (nothing of it is merged, `GET /api/results` answers 500 with the reason, a web job fails); a summary that names a gene or a BGC the dataset does not hold (the report was written for another BGC Mining run of the sample) is not placed, and one warning says how many and to re-run BGC Annotate. On disk the consolidated report holds `annotation: null` for every gene and BGC; a web job's one write of the merged dataset at its end (`enrich_consolidated_json`) carries the summaries, as it carries the other steps' records. Nothing reads the evidence tables or raw outputs but BGC Annotate itself and its exports (T280): a BGC's own BGC-level rows reach the dataset in its summary (`context_rows`).
+
+**Strict records.** Unlike the older models, the BGC Annotate models refuse a key they do not declare (`extra="forbid"`): the contract is new, so an unknown key is a writer's mistake, never an older report. A report written before the five-step layout need not load (decisions 30, 31, 34). Lists of ids (`bgc_ids`, `evidence_ids`, `tools_run`, the TF and TC families) are sorted and hold each value once, so a re-run writes the same bytes (spec §2.6).
+
+**The sequence key and the evidence id** (`src/funsuite_bgc_np/annotation_contract.py`). A protein's sequence key (`seq_key`) is the lower-case hexadecimal sha256 of the UTF-8 bytes of its translation after removing all whitespace, upper-casing and removing one terminal `*` (`sequence_key`); a translation that is missing, empty after that, or holds an internal `*` has no key (`NoUsableTranslation`, whose message is the reason): the gene is reported at `E5` / `unknown` with the flag `no_usable_translation` and no annotator runs on it. The key is internal: every consumer-facing table leads with the gene's identity. An evidence id is the first 20 hexadecimal digits of `sha256("annotator|seq_key|feature_type|feature_id|q_start|q_end|tool_version|db_version")` (a BGC row hashes `bgc_id` in place of `seq_key`; a value not recorded is the empty string, an integer is written in decimal: `evidence_id_for`), so the rows of one protein at several locus tags share it and the model refuses a row whose id is not the hash of its own fields.
+
+### A. Sub-Entity: `AnnotationEvidence` (`evidence/<annotator>.tsv`, `evidence/<annotator>.bgc.tsv`, `BgcAnnotationSummary.context_rows`)
+
+One feature an annotator found (spec §3.1, §3.2). A **gene row** is written once per locus tag that carries the protein's sequence key; a **BGC row** has `bgc_id` and no `locus_tag`, `protein_id` or `seq_key`. A value that is not recorded is `null` (an empty cell), never an invented default, and a row exists only when something was computed: "not computed" is said by the tool run (§8.F) and the gene's `tools_run`, never by a row. The tables write the fields in this order (`GENE_EVIDENCE_COLUMNS`; a BGC table puts `bgc_id` first, `BGC_EVIDENCE_COLUMNS`), sorted by `bgc_id`, `locus_tag`, `annotator`, `feature_type`, `feature_id`, `q_start` (`AnnotationEvidence.sort_key`); a cell is the empty string for `null`, `bgc_ids` joined by `;`, a number in Python's shortest form and `qualifiers` as compact JSON with sorted keys (`AnnotationEvidence.tsv_values`).
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `bgc_id` | `string \| null` | BGC row | The consolidated id of the BGC a BGC row describes (the first column of a `.bgc.tsv`); `null` on a gene row. |
+| `locus_tag` | `string \| null` | Gene row | The gene's identity, as the input file gives it (the first column of a gene table); `null` on a BGC row. |
+| `protein_id` | `string \| null` | No | The protein id as the input file gives it; `null` on a BGC row. |
+| `bgc_ids` | `list[string]` | Yes | The consolidated ids of every BGC that lists the gene, sorted (`;`-joined in the TSV); a BGC row's is `[bgc_id]`. |
+| `evidence_id` | `string` | Yes | The 20-digit hash above. |
+| `seq_key` | `string \| null` | Gene row | The protein's sequence key (internal, for joins); `null` on a BGC row. |
+| `annotator` | `string` | Yes | The annotator that wrote the row, an id of the vocabulary (§8.J); never `annotation_reconcile`, which writes no row. |
+| `tool` | `string` | Yes | The upstream tool, or `funsuite` for a FunSuite rule (exactly the rows whose `method` is `funsuite-heuristic:`). |
+| `tool_version` | `string` | Yes | Captured from the running tool (the pinned version when it exposes none, §8.F); the version of an `upstream:` `method`. |
+| `db_name` | `string \| null` | No | The database searched; given with `db_version` or not at all. |
+| `db_version` | `string \| null` | No | Its release as installed by `funsuite setup`. |
+| `method` | `string` | Yes | Provenance (§0): `upstream:<tool>@<version>` for the tool's value, `funsuite-heuristic:<name>` for a FunSuite rule; never `not_computed`. |
+| `feature_type` | `string` | Yes | A feature type of the vocabulary (§8.J) that has the row's scope and that `annotator` emits; anything else is refused (`annotation_contract.check_feature_type`). |
+| `feature_id` | `string` | Yes | The stable id: `PF00067`, `IPR001128`, `2.A.1.2`, `GT2`, `S09.A01`, `EC:1.14.14.1`, `K00001`, `<db>:<accession>`. |
+| `feature_label` | `string \| null` | No | The human-readable name the source gives. |
+| `q_start` | `integer \| null` | No | 1-based inclusive start on the protein (a BGC row: on the genome, with the qualifier `"coord_system": "genome"`); given with `q_end`, `q_start <= q_end`. |
+| `q_end` | `integer \| null` | No | 1-based inclusive end. |
+| `score` | `float \| null` | No | The tool's own score; given with `score_kind`. |
+| `score_kind` | `string \| null` | No | What `score` is (`bitscore`, `probability`, ...). |
+| `evalue` | `float \| null` | No | E-value, `>= 0`. |
+| `identity` | `float \| null` | No | 0 to 1. |
+| `q_coverage` | `float \| null` | No | Query coverage, 0 to 1. |
+| `t_coverage` | `float \| null` | No | Target coverage, 0 to 1. |
+| `evidence_class` | `string` | Yes | The evidence class (§8.J) the vocabulary gives the feature type from this annotator. |
+| `level_hint` | `string` | Yes | `E1` to `E5`: the annotator's proposal under spec §5; reconciliation decides the level. |
+| `qualifiers` | `dict[string, any]` | Yes | A JSON object, `{}` allowed; each annotator's card documents its keys. |
+
+### B. Sub-Entity: `GeneAnnotation` (`GeneFeature.annotation`, `BgcAnnotateReport.genes`)
+
+What reconciliation decided for one gene (spec §2.2), each value traceable to the rows in `evidence_ids`. The rules of spec §5 and §6 that a single record can show are checked by the model: a gene is at `E5` exactly when its role is `unknown`, and a gene with no evidence row is at `E5`; a `reaction_class` needs `E1` (P1); `E1` needs integrity `competent` or `not_applicable` (P16) and `E2` needs `competent`; `housekeeping_likely` needs the flag `housekeeping_candidate` (P4); a gene flagged `no_usable_translation` is `E5` / `unknown` and was searched by no annotator.
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `locus_tag` | `string` | Yes | The gene's identity. |
+| `protein_id` | `string \| null` | No | As the input file gives it. |
+| `bgc_ids` | `list[string]` | Yes | The consolidated ids of the BGCs that list the gene, sorted (a gene two overlapping BGCs share is annotated once). |
+| `role` | `string` | Yes | One of the 13 roles (§8.J); only reconciliation assigns one. |
+| `protein_class` | `string \| null` | No | The protein class from the class map (spec §6.1). |
+| `subclass` | `string \| null` | No | Its subclass; never without a `protein_class`. |
+| `reaction_class` | `string \| null` | No | The reaction, only from an `E1` reference (P1). |
+| `ec` | `list[string]` | Yes | EC numbers: supporting evidence only, never a level on their own. |
+| `level` | `string` | Yes | `E1` to `E5` (§8.J). |
+| `integrity` | `string \| null` | No | Catalytic integrity (§8.J), `null` when the `catalytic_integrity` annotator did not run on the gene (it is set exactly when that annotator is in `tools_run`). |
+| `localization` | `string \| null` | No | Where the protein goes (T275); a hint, never a role. Set only by the `localization` annotator. |
+| `tm_count` | `integer \| null` | No | Transmembrane helices (T275), `>= 0`. |
+| `flags` | `list[AnnotationFlag]` | Yes | The flags reconciliation set (§8.C), each once. |
+| `conflicts` | `list[AnnotationConflict]` | Yes | Sources that disagree (§8.D), never resolved silently. |
+| `evidence_ids` | `list[string]` | Yes | The rows behind every value, sorted. |
+| `tools_run` | `list[string]` | Yes | The annotators that searched the gene's protein, sorted: listed with no row is "searched, no hit", not listed is "not run". Each must have a tool run `done` in the report. |
+| `summary` | `string` | Yes | Template text filled from the decided values (spec §6.1), never generated by a language model. |
+| `method` | `string` | Yes | Provenance (§0): `funsuite-heuristic:annotation-reconcile` (any `funsuite-heuristic:` label is accepted; reconciliation is a FunSuite rule). |
+
+### C. Sub-Entity: `AnnotationFlag` (`GeneAnnotation.flags`)
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `flag` | `string` | Yes | One of the six flags (§8.J). |
+| `reason` | `string \| null` | No | Why; required for `no_usable_translation` (the reason `sequence_key` gave, e.g. `the translation holds an internal stop (*) at residue 4`). |
+| `evidence_ids` | `list[string]` | Yes | The rows the flag rests on, sorted (`[]` for `no_usable_translation`). |
+
+### D. Sub-Entity: `AnnotationConflict` (`GeneAnnotation.conflicts`)
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `policy` | `string` | Yes | The policy that met the disagreement, `P1` to `P16` (spec §6.2). |
+| `evidence_ids` | `list[string]` | Yes | The rows that disagree (at least one), sorted. |
+| `note` | `string` | Yes | What disagrees, in words. |
+
+### E. Sub-Entity: `BgcAnnotationSummary` (`ConsolidatedBGC.annotation`, `BgcAnnotateReport.bgcs`)
+
+What reconciliation decided for one BGC (spec §2.2). The report checks that its counts are those of its gene summaries.
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `bgc_id` | `string` | Yes | The consolidated id. |
+| `locus_tags` | `list[string]` | Yes | The BGC's genes (`ConsolidatedBGC.genes`, in their order); each has a `GeneAnnotation` naming this BGC. |
+| `role_counts` | `dict[string, integer]` | Yes | Genes per role, every one of the 13 roles a key (`0` for none); the sum is the number of genes. |
+| `level_counts` | `dict[string, integer]` | Yes | Genes per level, `E1` to `E5` all keys. |
+| `tailoring_profile` | `dict[string, integer]` | Yes | The genes of role `tailoring` counted by their protein class (each count at least 1; at most `role_counts.tailoring` in all). |
+| `tf_families` | `list[string]` | Yes | The TF families of its genes (T276), sorted. |
+| `tc_families` | `list[string]` | Yes | The transporter TC families of its genes (T274), sorted. |
+| `integrity_fraction` | `float \| null` | No | Genes `competent` over genes assessed (`competent`, `degraded` or `truncated_model`); `null` when no gene was assessed. |
+| `unknown_fraction` | `float \| null` | No | Genes `unknown` or `unknown_conserved` over all its genes; `null` for a BGC with no gene. |
+| `context_rows` | `dict[string, AnnotationEvidence]` | Yes | The BGC-level evidence rows of this BGC (§3.2: MIBiG similarity, BiG-SCAPE family, CASSIS motifs, captain proximity ...), each under its `evidence_id`. |
+| `nearest_captain` | `CaptainProximity \| null` | No | The BGC's `mobilome.nearest_captain` (§4.A) as the consolidation recorded it: read, never recomputed (decision 36). |
+| `tools_run` | `list[string]` | Yes | The annotators that searched the BGC or any of its genes, sorted; `[]` when the run ran no annotator. |
+| `method` | `string` | Yes | Provenance (§0): `funsuite-heuristic:annotation-reconcile`. |
+
+### F. Sub-Entity: `AnnotationToolRun` (`BgcAnnotateReport.tool_runs`)
+
+One annotator's run on the sample (spec §3.4); an annotator that runs several tools (the `localization` annotator) records one entry per tool.
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `annotator` | `string` | Yes | An annotator of the vocabulary (§8.J), `annotation_reconcile` included. |
+| `tool` | `string` | Yes | The tool, `funsuite` for a FunSuite rule. |
+| `tool_version` | `string \| null` | No | Captured from the running tool's own version output; required when `status` is `done`. |
+| `version_source` | `string \| null` | No | `live`, or `pinned` when the tool exposes no version and the one pinned at setup is recorded; given with `tool_version`. |
+| `databases` | `list[AnnotationDatabase]` | Yes | The databases searched (§8.G). |
+| `command` | `list[string]` | Yes | The command line; `[]` for an annotator that runs no tool. |
+| `inputs` | `list[string]` | Yes | The BGC Mining files an ingest annotator read (relative to the sample's results tree). |
+| `keys_searched` | `integer \| null` | No | Distinct sequence keys searched; required when `done`. |
+| `keys_with_rows` | `integer \| null` | No | Those with at least one row (at most `keys_searched`); required when `done`. |
+| `wall_time_s` | `float \| null` | No | Wall time in seconds. |
+| `status` | `string` | Yes | `done`, `failed` or `not_requested` (an opt-in tool left off). |
+| `reason` | `string \| null` | No | Why a run `failed` or was `not_requested` (required then). |
+
+### G. Sub-Entity: `AnnotationDatabase` (`AnnotationToolRun.databases`)
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `name` | `string` | Yes | The database. |
+| `version` | `string` | Yes | Its release, from its own release file as installed by `funsuite setup`. |
+| `sha256` | `string \| null` | No | The sha256 `funsuite setup` pinned (64 lower-case hexadecimal digits). |
+| `version_source` | `string` | Yes | `live` (read from the release file) or `pinned` (the database exposes none). |
+
+### H. Sub-Entity: `AnnotationWarning` (`BgcAnnotateReport.bgc_annotate_warnings`)
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `annotator` | `string \| null` | No | The annotator the problem concerns; `null` for the step itself. |
+| `message` | `string` | Yes | The problem, in words. |
+
+### I. Top-Level Entity: `BgcAnnotateReport`
+
+The report of BGC Annotate, `bgc_annotate/bgc_annotate.json` (spec §2.1). Not typed in `web/src/types/bgc.ts`: the web receives the merged dataset, never the report.
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `sample_id` | `string` | Yes | The sample. |
+| `created_at` | `string` (ISO 8601) | Yes | When the run ran: the one date of the run (spec §2.6), never in a row. |
+| `status` | `string` | Yes | `annotated` when an annotator that writes evidence is `done`; `no_annotator_run` otherwise (every run `not_requested` or `failed`, or none at all). A report from a run whose Step 2 ran no annotator is valid and says so: its summaries, if reconciliation made any, are all `E5` / `unknown` with `tools_run` `[]`. |
+| `vocabulary_version` | `string` | Yes | The `version` of `annotation_vocab.yaml` the run used (§8.J). |
+| `reconciliation_version` | `string \| null` | No | `<sha256 of policies>-<sha256 of class map>-<vocabulary version>` (spec §6.1), ending with `vocabulary_version`; `null` when reconciliation did not run, and then the report has no summary. |
+| `tool_runs` | `list[AnnotationToolRun]` | Yes | One entry per annotator and tool (§8.F). |
+| `genes` | `list[GeneAnnotation]` | Yes | One summary per locus tag (§8.B). |
+| `bgcs` | `list[BgcAnnotationSummary]` | Yes | One summary per BGC (§8.E); every gene it lists has a summary naming it, and every BGC a gene names has a summary listing it. |
+| `bgc_annotate_warnings` | `list[AnnotationWarning]` | Yes | The step's warnings (§8.H), `[]` for a clean run. |
+| `metadata` | `dict[string, any]` | Yes | Free-form run provenance. |
+
+### J. Vocabulary: `annotation_vocab.yaml`
+
+The machine-readable vocabulary of spec §4 and §5 (`src/funsuite_bgc_np/annotation_vocab.yaml`, package data, `version` `1.0.0`), read by `annotation_contract.vocabulary()` when a model first needs it. Only a card adds or changes a term: a contract change, made in the file, in the spec, in `models.py`, in `bgc.ts` and here together (`tests/test_annotation_contract.py` checks the file against the spec's tables and the models; `dataIngestion.test.mjs` the five lists against the `Literal` types of `models.py`, the unions of `bgc.ts` and this section). An opt-in card (T283-T291) names its annotator when it is opened: until then its feature types have no annotator and no row of them is valid.
+
+**Levels** (spec §5; only reconciliation assigns a gene's level; the identity and coverage numbers are starting values that T282 calibrates):
+
+| Level | Name | Definition |
+| :--- | :--- | :--- |
+| `E1` | Characterized reference, integrity competent | A ref_hit to an experimentally characterized protein at the identity and coverages of spec §5 (a P450 at identity 0.70, P1), class-consistent, integrity competent or not_applicable. The only path to a reaction_class. |
+| `E2` | Specialized classifier or curated model, catalytic site verified | A family or subfamily from a specialized classifier or curated model and integrity competent for that family. |
+| `E3` | Family from sequence models or orthology | A domain or family assignment, a ref_hit that misses E1 at identity of at least 0.30, or a TF known-ortholog match (never E2). |
+| `E4` | ML, structural or heuristic only | Evidence only from ML predictors, structural similarity, FunSuite heuristics, antiSMASH's bacterial-trained predictions, the unconfirmed fungal SM library, or a ref_hit under 0.30 identity. |
+| `E5` | Nothing informative | No row, or only rows that never inform a role (antiSMASH TFBS and TTA, identity labels). |
+
+**Evidence classes** (spec §4.2): each is an ECO term of release `2026-07-10` (EBI OLS4; every id and label re-read on 2026-10-19), the "used in automatic assertion" child, because no assertion of the pipeline is manual.
+
+| Evidence class | ECO id | ECO label |
+| :--- | :--- | :--- |
+| `sequence_model_match` | ECO:0000256 | match to sequence model evidence used in automatic assertion |
+| `sequence_similarity` | ECO:0000249 | sequence similarity evidence used in automatic assertion |
+| `orthology_transfer` | ECO:0000265 | sequence orthology evidence used in automatic assertion |
+| `structural_similarity` | ECO:0007194 | structural similarity evidence used in automatic assertion |
+| `ml_prediction` | ECO:0008004 | machine learning method evidence used in automatic assertion |
+| `rule_based_inference` | ECO:0000363 | computational inference used in automatic assertion |
+| `imported_tool_output` | ECO:0000313 | imported information used in automatic assertion |
+| `genomic_context` | ECO:0007327 | genomic context evidence used in automatic assertion |
+
+**Annotators** (spec §8): the ids a row's `annotator`, a tool run and a `tools_run` list use, with the card that builds each; all are run by default (decision 38).
+
+| Annotator | Card | Default | Writes |
+| :--- | :--- | :--- | :--- |
+| `antismash_harvest` | T267 | yes | evidence rows |
+| `interproscan_ingest` | T268 | yes | evidence rows |
+| `context_ingest` | T269 | yes | evidence rows |
+| `reference_homology` | T270 | yes | evidence rows |
+| `eggnog_mapper` | T271 | yes | evidence rows |
+| `dbcan` | T272 | yes | evidence rows |
+| `merops` | T273 | yes | evidence rows |
+| `tcdb` | T274 | yes | evidence rows |
+| `localization` | T275 | yes | evidence rows |
+| `transcription_factors` | T276 | yes | evidence rows |
+| `catalytic_integrity` | T277 | yes | evidence rows |
+| `p450` | T278 | yes | evidence rows |
+| `annotation_reconcile` | T279 | yes | the summaries (no evidence row) |
+
+**Feature types** (spec §4.1): the scope of the rows (`gene`, `BGC`), and for each card allowed to emit the type, the annotator it builds and the evidence class of its rows. Where one row of the spec names two types, every column applies to both, so `promoter_motif_hit` and `tf_motif` are BGC scope (T289 may change it as a contract change).
+
+| Feature type | Scope | Emitted by (card: annotator, evidence class) |
+| :--- | :--- | :--- |
+| `antismash_domain` | gene | T267: `antismash_harvest`, `imported_tool_output` |
+| `antismash_nrps_pks_domain` | gene | T267: `antismash_harvest`, `imported_tool_output` |
+| `antismash_terpene_domain` | gene | T267: `antismash_harvest`, `imported_tool_output` |
+| `antismash_smcog` | gene | T267: `antismash_harvest`, `imported_tool_output` |
+| `antismash_gene_function` | gene | T267: `antismash_harvest`, `imported_tool_output` |
+| `antismash_active_site` | gene | T267: `antismash_harvest`, `imported_tool_output` |
+| `antismash_pfam` | gene | T267: `antismash_harvest`, `imported_tool_output` |
+| `antismash_tigrfam` | gene | T267: `antismash_harvest`, `imported_tool_output` |
+| `antismash_go` | gene | T267: `antismash_harvest`, `imported_tool_output` |
+| `antismash_rre` | gene | T267: `antismash_harvest`, `imported_tool_output` |
+| `antismash_gene_kind` | gene | T267: `antismash_harvest`, `imported_tool_output` |
+| `antismash_ripp_precursor` | gene | T267: `antismash_harvest`, `imported_tool_output` |
+| `antismash_tfbs` | gene | T267: `antismash_harvest`, `imported_tool_output` |
+| `antismash_tta` | gene | T267: `antismash_harvest`, `imported_tool_output` |
+| `antismash_other` | gene or BGC | T267: `antismash_harvest`, `imported_tool_output` |
+| `cassis_motif` | BGC | T267: `antismash_harvest`, `genomic_context` |
+| `antismash_bgc_prediction` | BGC | T267: `antismash_harvest`, `imported_tool_output` |
+| `mibig_similarity` | BGC | T267: `antismash_harvest`, `imported_tool_output` |
+| `antismash_clusterblast` | BGC | T267: `antismash_harvest`, `imported_tool_output` |
+| `miner_core_call` | gene | T267: `antismash_harvest`, `imported_tool_output`; T268: `interproscan_ingest`, `imported_tool_output`; T269: `context_ingest`, `imported_tool_output` |
+| `domain` | gene | T268: `interproscan_ingest`, `sequence_model_match` |
+| `domain_architecture` | gene | T268: `interproscan_ingest`, `sequence_model_match` |
+| `go_term` | gene | T268: `interproscan_ingest`, `sequence_model_match`; T271: `eggnog_mapper`, `orthology_transfer` |
+| `pathway` | gene | T268: `interproscan_ingest`, `sequence_model_match`; T271: `eggnog_mapper`, `orthology_transfer` |
+| `corefinder_gene_role` | gene | T269: `context_ingest`, `ml_prediction` |
+| `corefinder_product_class` | BGC | T269: `context_ingest`, `ml_prediction` |
+| `gcf_membership` | BGC | T269: `context_ingest`, `imported_tool_output` |
+| `mibig_hit` | BGC | T269: `context_ingest`, `imported_tool_output` |
+| `funbgcs_similar_bgc` | BGC | T269: `context_ingest`, `imported_tool_output` |
+| `starship_captain` | gene | T269: `context_ingest`, `imported_tool_output` |
+| `captain_proximity` | BGC | T269: `context_ingest`, `genomic_context` |
+| `ref_hit` | gene | T270: `reference_homology`, `sequence_similarity` |
+| `orthology_og` | gene | T271: `eggnog_mapper`, `orthology_transfer` |
+| `kegg_ko` | gene | T271: `eggnog_mapper`, `orthology_transfer` |
+| `cog_category` | gene | T271: `eggnog_mapper`, `orthology_transfer` |
+| `ec_number` | gene | T271: `eggnog_mapper`, `orthology_transfer`; T286: not named yet (opt-in), `ml_prediction` |
+| `cazy_family` | gene | T272: `dbcan`, `sequence_model_match` |
+| `cazy_subfamily` | gene | T272: `dbcan`, `sequence_model_match` |
+| `peptidase_family` | gene | T273: `merops`, `sequence_similarity` |
+| `transporter_tc` | gene | T274: `tcdb`, `sequence_similarity`; T285: not named yet (opt-in), `ml_prediction` |
+| `transporter_substrate` | gene | T274: `tcdb`, `sequence_similarity`; T285: not named yet (opt-in), `ml_prediction` |
+| `signal_peptide` | gene | T275: `localization`, `ml_prediction` |
+| `tm_topology` | gene | T275: `localization`, `ml_prediction` |
+| `subcellular_location` | gene | T275: `localization`, `ml_prediction` |
+| `peroxisomal_signal` | gene | T275: `localization`, `rule_based_inference` |
+| `tf_dbd_family` | gene | T276: `transcription_factors`, `rule_based_inference` |
+| `tf_subtype` | gene | T276: `transcription_factors`, `rule_based_inference` |
+| `tf_candidate` | gene | T276: `transcription_factors`, `rule_based_inference` |
+| `tf_known_ortholog` | gene | T276: `transcription_factors`, `sequence_similarity` |
+| `catalytic_site` | gene | T277: `catalytic_integrity`, `rule_based_inference` |
+| `integrity_status` | gene | T277: `catalytic_integrity`, `rule_based_inference` |
+| `cyp_clade` | gene | T278: `p450`, `sequence_model_match` |
+| `cyp_housekeeping` | gene | T278: `p450`, `rule_based_inference` |
+| `cyp_fusion` | gene | T278: `p450`, `rule_based_inference` |
+| `fsm_family` | gene | T283: not named yet (opt-in), `sequence_model_match` |
+| `core_subtype` | gene | T284: not named yet (opt-in), `rule_based_inference` |
+| `structure_hit` | gene | T287: not named yet (opt-in), `structural_similarity` |
+| `resistance_candidate` | gene | T288: not named yet (opt-in), `genomic_context` |
+| `promoter_motif_hit` | BGC | T289: not named yet (opt-in), `genomic_context` |
+| `tf_motif` | BGC | T289: not named yet (opt-in), `genomic_context` |
+| `coevolution_group` | gene | T290: not named yet (opt-in), `genomic_context` |
+
+**Roles** (spec §4.3, decision 38) and the MIBiG gene-function categories each maps: the `function.name` enum of `schemas/mibig/gene/function.json` in `mibig-secmet/schema`, pinned at commit `1af03a014d9008d42a65d40e98c97ff653cf39aa` (2026-04-04; the file's sha256 is in the vocabulary). The file was last changed upstream by `a7db6d9` (2024-02-27), so every commit since, the MIBiG 4.0 release (Nucleic Acids Res. 2025, doi:10.1093/nar/gkae1115) included, has these ten names (the repository has no release tags). Each category maps to exactly one role; `Maturation` -> `activation_processing` and `Precursor` -> `scaffold_biosynthesis` are FunSuite's mapping, reviewed with the gold labels (T264).
+
+| Role | MIBiG gene-function categories | Meaning |
+| :--- | :--- | :--- |
+| `scaffold_biosynthesis` | Scaffold biosynthesis; Precursor | builds the core scaffold (core enzymes and RiPP precursors) |
+| `tailoring` | Tailoring | modifies the scaffold |
+| `precursor_biosynthesis` | Precursor biosynthesis | makes a building block the scaffold enzyme uses |
+| `activation_processing` | Activation / processing; Maturation | activates an enzyme or processes a precursor |
+| `transport` | Transport | moves the product or an intermediate |
+| `regulation` | Regulation | pathway-specific or global regulator (P12) |
+| `resistance_immunity` | Resistance/immunity | self-resistance (P6) |
+| `other_enzymatic` | Other | an enzymatic class with no biosynthetic role above |
+| `starship_machinery` | none (a FunSuite role) | the starfish candidate captain gene only (decision 36, P5) |
+| `te_derived` | none (a FunSuite role) | a transposable-element-derived gene |
+| `housekeeping_likely` | none (a FunSuite role) | a primary-metabolism gene at a BGC edge (P4) |
+| `unknown_conserved` | none (a FunSuite role) | has a family or orthology assignment but no class that gives a role |
+| `unknown` | none (a FunSuite role) | no informative evidence (level E5) |
+
+**Integrity** (spec §4.4, T277): the assessed values are the denominator of `integrity_fraction`.
+
+| Integrity | Assessed |
+| :--- | :--- |
+| `competent` | yes |
+| `degraded` | yes |
+| `truncated_model` | yes |
+| `not_assessed` | no |
+| `not_applicable` | no |
+
+**Flags** (spec §4.5) and the rule that sets each:
+
+| Flag | Set by |
+| :--- | :--- |
+| `no_usable_translation` | §1.5 |
+| `housekeeping_candidate` | P4 |
+| `dirigent_like_candidate` | P9 |
+| `core_ml_only` | P10 |
+| `core_disagreement` | P10 |
+| `membership_support_weak` | P13 |
+
+---
+
+## 9. Chemical Classification Entities
 
 Chemical Classification attaches six kinds of class labels to each BGC: the BGC-MAC ensemble prediction, the ChemOnt classes CHAMOIS predicts from the genes of the BGC's region GenBank (`chamois` block, T51, opt-in since T101; one upstream `chamois predict --cds` run per sample in conda env `funsuite-chamois`), the NPClassifier natural-product taxonomy of the predicted SMILES (upstream NP-Classifier's own function, called by one local driver process of conda env `funsuite-npclassifier` for every unique SMILES: no service, no network, T191), the ClassyFire ChemOnt taxonomy of the same SMILES (RDKit InChIKey, one lookup per unique SMILES on `https://cfb.fiehnlab.ucdavis.edu` then `http://classyfire.wishartlab.com`, query submission on a miss, cached on disk), the chemical class of the BGC Mining MIBiG top hit, and a FunSuite string rule over the consensus class. Each tool's slots stay `null` and are declared `not_computed` in `metadata.provenance` whenever that tool was not run or gave no answer (see [Chemical Classification guide](chemical_classification.md)).
 
@@ -969,7 +1286,7 @@ Exported to `<sample_dir>/chemical_classification/chemical_classification.tsv` o
 
 ---
 
-## 9. Bioactivity & Properties Entities
+## 10. Bioactivity & Properties Entities
 
 Bioactivity & Properties computes, per BGC with a predicted SMILES, the PIKAChU average molecular mass (`metadata.provenance.molecular_weight` = `upstream:pikachu-chem@<version>`) and, through the upstream `admet_predict` command of ADMET-AI (T40), `logp`, `tpsa`, `hbd`, `hba`, `qed` and `lipinski_violations` (`upstream:admet-ai@<version>`; the whole upstream row is kept in `metadata.admet_ai`). The Deep-PK web service (T91) adds its own 73 pharmacokinetic and toxicity endpoints in the `deeppk` block (`upstream:deep-pk@<retrieval date>`, `metadata.provenance.deeppk`); it never fills or overrides an ADMET-AI field, even where both predict the same property (e.g. BBB penetration, hERG, solubility). **Deep-PK is opt-in** (decision 15, T95): the SMILES leave the machine, so a run sends them only when asked (`funsuite bioactivity-properties --deeppk`, `deeppk.enabled: true` in `config/config.yaml`, or the web launcher's Deep-PK box). The block is `null` when Deep-PK was not requested (the report says so: `metadata.deeppk.enabled` is `false` with a `reason`, and each record's `metadata.deeppk_requested` is `false`), when there is no SMILES, or when the service did not predict it (`metadata.deeppk_error`); consumers must tell those three apart and never show them as zeros or as missing data. `rotatable_bonds`, the five bioactivity propensity scores and `predicted_targets` are `null` / empty and declared `not_computed` in `metadata.provenance` (no tool produces them; T11); the ADMET-AI fields are `null` as well when it was skipped (`--skip-admet-ai`) or could not parse the SMILES (`metadata.admet_ai_error`). The keys stay in the schema so older outputs load and the frontend contract is stable.
 
@@ -1072,7 +1389,7 @@ Exported to `<sample_dir>/bioactivity_properties/bioactivity_predictions.tsv` on
 
 ---
 
-## 10. BGC Mining Consensus Scoring Methodology
+## 11. BGC Mining Consensus Scoring Methodology
 
 ### A. FunSuite Sweeping Window Clustering (`method: funsuite-heuristic:consensus-sweep`)
 1. **Grouping**: Predictions are partitioned by scaffold.
@@ -1116,7 +1433,7 @@ Notes on three deliberate choices:
 
 ---
 
-## 11. GenBank Exports: `fungi_bgc_consolidated.gbk` and `clusters/*.gbk`
+## 12. GenBank Exports: `fungi_bgc_consolidated.gbk` and `clusters/*.gbk`
 
 Both files are written by `consolidation/genome_io.py`. Coordinates follow the INSDC convention on disk (1-based inclusive, `complement(join(...))` for multi-exon minus-strand CDS); the JSON/TSV/GFF3 contract above is unchanged.
 

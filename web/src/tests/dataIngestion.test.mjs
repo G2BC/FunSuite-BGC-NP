@@ -849,6 +849,102 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.match(models, /FUNBGCS_ACCESSION_PATTERN = re\.compile\(r"\^\(\?:FBGC\|FPROT\)\\d\+\$"\)/);
   });
 
+  // T263: the BGC Annotate contract (docs/bgc_annotate.md §2-§5, decisions 31 and 38). The entities that reach the
+  // dataset (the evidence row, a gene's and a BGC's summary, their flags and conflicts) are typed in bgc.ts exactly as
+  // models.py declares them and documented in the dictionary's §8; the report-level entities (the tool runs, the
+  // report itself) are documented but not typed, because the web receives the merged dataset, never the report. The
+  // five vocabulary lists are the same in annotation_vocab.yaml, the Literal types of models.py and the unions of
+  // bgc.ts, and the dictionary lists every term of the file.
+  it('should type and document the BGC Annotate contract and keep its vocabulary in step (T263)', () => {
+    const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+    const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+    const vocab = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'annotation_vocab.yaml'), 'utf-8');
+
+    for (const entity of ['AnnotationEvidence', 'AnnotationFlag', 'AnnotationConflict', 'GeneAnnotation', 'BgcAnnotationSummary']) {
+      const fields = pydanticFields(models, entity);
+      assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
+      assert.deepStrictEqual(
+        [...tsInterfaceFields(types, entity)].sort(),
+        [...fields].sort(),
+        `bgc.ts ${entity} must declare exactly the models.py fields`
+      );
+      const section = dictionarySection(dictionary, entity);
+      for (const field of fields) {
+        assert.ok(section.includes(`| \`${field}\` |`), `data dictionary ${entity} must document ${field}`);
+      }
+    }
+    for (const entity of ['AnnotationDatabase', 'AnnotationToolRun', 'AnnotationWarning', 'BgcAnnotateReport']) {
+      const fields = pydanticFields(models, entity);
+      assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
+      const section = dictionarySection(dictionary, entity);
+      for (const field of fields) {
+        assert.ok(section.includes(`| \`${field}\` |`), `data dictionary ${entity} must document ${field}`);
+      }
+      assert.ok(!types.includes(`export interface ${entity} `), `${entity} is the report's, never the dataset's: bgc.ts does not type it`);
+    }
+    // The evidence row's columns are §3.1's, in their order: bgc_id first (a BGC row), then locus_tag.
+    assert.deepStrictEqual(pydanticFields(models, 'AnnotationEvidence').slice(0, 4), ['bgc_id', 'locus_tag', 'protein_id', 'bgc_ids']);
+
+    // The summaries are the `annotation` of a gene and of a BGC in all three places.
+    for (const [entity, type] of [['GeneFeature', 'GeneAnnotation'], ['ConsolidatedBGC', 'BgcAnnotationSummary']]) {
+      assert.ok(pydanticFields(models, entity).includes('annotation'), `models.py ${entity} must carry annotation`);
+      assert.match(types, new RegExp(`\\n {2}annotation\\?: ${type} \\| null;`), `bgc.ts ${entity}.annotation must be ${type} | null`);
+      assert.match(dictionarySection(dictionary, entity), /\| `annotation` \|/, `data dictionary ${entity} must document annotation`);
+    }
+
+    // The five vocabulary lists, read from the YAML without a parser (the file's layout: a section at column 0, its
+    // entries at two spaces), from the Literal types of models.py and from the unions of bgc.ts.
+    const vocabEntries = (section) => {
+      const lines = vocab.split('\n');
+      const start = lines.indexOf(`${section}:`);
+      assert.ok(start >= 0, `annotation_vocab.yaml must have a ${section} section`);
+      const names = [];
+      for (const line of lines.slice(start + 1)) {
+        if (/^\S/.test(line)) break;
+        const match = line.match(/^ {2}(\w+):/);
+        if (match) names.push(match[1]);
+      }
+      return names;
+    };
+    const pyLiteral = (name) => {
+      const match = models.match(new RegExp(`\\n${name} = Literal\\[([^\\]]*)\\]`));
+      assert.ok(match, `models.py must define ${name} as a Literal`);
+      return [...match[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+    };
+    const tsUnion = (name) => {
+      const match = types.match(new RegExp(`export type ${name} =([^;]*);`));
+      assert.ok(match, `bgc.ts must declare the union ${name}`);
+      return [...match[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+    };
+    for (const [section, name] of [
+      ['levels', 'EvidenceLevel'],
+      ['evidence_classes', 'EvidenceClass'],
+      ['roles', 'AnnotationRole'],
+      ['integrity', 'IntegrityStatus'],
+      ['flags', 'AnnotationFlagName'],
+    ]) {
+      const listed = vocabEntries(section);
+      assert.ok(listed.length > 0, `annotation_vocab.yaml ${section} is empty`);
+      assert.deepStrictEqual(pyLiteral(name), listed, `models.py ${name} must list annotation_vocab.yaml ${section} in its order`);
+      assert.deepStrictEqual(tsUnion(name), listed, `bgc.ts ${name} must list annotation_vocab.yaml ${section} in its order`);
+    }
+
+    // The dictionary's §8 lists every term of the file: the feature types (each in a row of its own), the annotators,
+    // the roles, the flags, the integrity values and each evidence class with its ECO id.
+    const vocabulary = dictionary.slice(dictionary.indexOf('### J. Vocabulary: `annotation_vocab.yaml`'));
+    assert.ok(vocabulary.length > 0 && dictionary.includes('### J. Vocabulary: `annotation_vocab.yaml`'), 'data dictionary §8.J must document the vocabulary');
+    const vocabularyText = vocabulary.slice(0, vocabulary.search(/\n---/));
+    for (const section of ['feature_types', 'annotators', 'roles', 'flags', 'integrity', 'levels']) {
+      for (const term of vocabEntries(section)) {
+        assert.ok(vocabularyText.includes(`\`${term}\``), `data dictionary §8.J must name the ${section} entry ${term}`);
+      }
+    }
+    for (const [, name, eco] of vocab.matchAll(/^ {2}(\w+):\n {4}eco_id: "(ECO:\d{7})"/gm)) {
+      assert.match(vocabularyText, new RegExp(`\\| \`${name}\` \\| ${eco} \\|`), `data dictionary §8.J must map ${name} to ${eco}`);
+    }
+  });
+
   // T91: the Deep-PK block of the Bioactivity & Properties record is typed and documented in all three places.
   it('should type and document the Deep-PK profile of the Bioactivity & Properties record (T91)', () => {
     const models = fs.readFileSync(

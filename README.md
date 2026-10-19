@@ -237,7 +237,7 @@ results/
      ├── starfish/              # starfish: input/ (formatted genome, ID maps), geneFinder/ (annotate, sketch, family hmmsearch), funsuite_starfish_run.json
      ├── bigscape/              # funsuite bigscape / the bigscape_clustering rule (label funsuite): bigscape.db, output_files/<label>_<timestamp>_c<cutoff>/<bin>/ (clustering TSV + network), funsuite_runs/ (cache manifests); consolidation never writes it (T105)
      ├── mibig_blast/           # <sample>_mibig_blast.tsv/.json: MIBiG DIAMOND hits ranked with antiSMASH KnownClusterBlast scoring (funsuite mibig-blast / the mibig_blast rule only; consolidation reads it, never writes it)
-     ├── bgc_annotate/          # BGC Annotate (T262/T263 name its files)
+     ├── bgc_annotate/          # BGC Annotate (not built yet, T265): bgc_annotate.json (the report), evidence/<annotator>.tsv and .bgc.tsv, raw/<annotator>/ (contract: T263, data dictionary §8)
      ├── chemical_structure/    # Chemical Structure: chemical_structure.json, stachelhaus_nn_predictions.tsv, structure_routes.tsv, raichu/, hints/
      ├── chemical_classification/  # Chemical Classification: chemical_classification.json, chemical_classification.tsv, chamois/
      ├── bioactivity_properties/   # Bioactivity & Properties: bioactivity_properties.json, bioactivity_predictions.tsv, admet_ai/

@@ -48,6 +48,147 @@ export interface DomainFeature {
   score?: number;
 }
 
+/**
+ * BGC Annotate (T263): the evidence row and the per-gene and per-BGC summaries (docs/bgc_annotate.md §2-§5,
+ * docs/data_dictionary.md §8). The vocabulary is `src/funsuite_bgc_np/annotation_vocab.yaml`; the five unions below
+ * are its lists (`dataIngestion.test.mjs` keeps them equal to the file and to models.py). BGC Annotate writes the
+ * summaries in its own report (`bgc_annotate/bgc_annotate.json`) and the server's merge puts them on the genes and
+ * BGCs of the dataset, every field present: `annotation` is absent or null until BGC Annotate has run on the sample.
+ * The evidence tables are not sent; a BGC's own BGC-level rows come with its summary (`context_rows`).
+ */
+export type EvidenceLevel = 'E1' | 'E2' | 'E3' | 'E4' | 'E5';
+
+export type EvidenceClass =
+  | 'sequence_model_match'
+  | 'sequence_similarity'
+  | 'orthology_transfer'
+  | 'structural_similarity'
+  | 'ml_prediction'
+  | 'rule_based_inference'
+  | 'imported_tool_output'
+  | 'genomic_context';
+
+export type AnnotationRole =
+  | 'scaffold_biosynthesis'
+  | 'tailoring'
+  | 'precursor_biosynthesis'
+  | 'activation_processing'
+  | 'transport'
+  | 'regulation'
+  | 'resistance_immunity'
+  | 'other_enzymatic'
+  | 'starship_machinery'
+  | 'te_derived'
+  | 'housekeeping_likely'
+  | 'unknown_conserved'
+  | 'unknown';
+
+export type IntegrityStatus = 'competent' | 'degraded' | 'truncated_model' | 'not_assessed' | 'not_applicable';
+
+export type AnnotationFlagName =
+  | 'no_usable_translation'
+  | 'housekeeping_candidate'
+  | 'dirigent_like_candidate'
+  | 'core_ml_only'
+  | 'core_disagreement'
+  | 'membership_support_weak';
+
+/**
+ * One feature an annotator found (spec §3.1, §3.2). A gene row has `locus_tag` and `seq_key` and no `bgc_id`; a BGC
+ * row has `bgc_id` (and `bgc_ids` = `[bgc_id]`) and no `locus_tag` / `protein_id` / `seq_key`, and a position on it is
+ * on the genome (`qualifiers.coord_system` `genome`). Positions are 1-based inclusive; a value not recorded is null.
+ */
+export interface AnnotationEvidence {
+  bgc_id: string | null;
+  locus_tag: string | null;
+  protein_id: string | null;
+  bgc_ids: string[];
+  evidence_id: string;
+  seq_key: string | null;
+  annotator: string;
+  tool: string;
+  tool_version: string;
+  db_name: string | null;
+  db_version: string | null;
+  method: MethodLabel;
+  feature_type: string;
+  feature_id: string;
+  feature_label: string | null;
+  q_start: number | null;
+  q_end: number | null;
+  score: number | null;
+  score_kind: string | null;
+  evalue: number | null;
+  identity: number | null;
+  q_coverage: number | null;
+  t_coverage: number | null;
+  evidence_class: EvidenceClass;
+  level_hint: EvidenceLevel;
+  qualifiers: JsonObject;
+}
+
+/** A flag reconciliation set on a gene (spec §4.5), with its reason and the rows it rests on. */
+export interface AnnotationFlag {
+  flag: AnnotationFlagName;
+  reason: string | null;
+  evidence_ids: string[];
+}
+
+/** Two sources that disagree, recorded by the policy (P1-P16) that met them, never resolved silently. */
+export interface AnnotationConflict {
+  policy: string;
+  evidence_ids: string[];
+  note: string;
+}
+
+/**
+ * BGC Annotate's summary of a gene (spec §2.2): `GeneFeature.annotation`. `tools_run` lists the annotators that
+ * searched the gene (listed with no row: searched, no hit; not listed: not run). `integrity` is null when the
+ * catalytic-integrity annotator did not run on the gene. `method` is `funsuite-heuristic:annotation-reconcile`.
+ */
+export interface GeneAnnotation {
+  locus_tag: string;
+  protein_id: string | null;
+  bgc_ids: string[];
+  role: AnnotationRole;
+  protein_class: string | null;
+  subclass: string | null;
+  reaction_class: string | null;
+  ec: string[];
+  level: EvidenceLevel;
+  integrity: IntegrityStatus | null;
+  localization: string | null;
+  tm_count: number | null;
+  flags: AnnotationFlag[];
+  conflicts: AnnotationConflict[];
+  evidence_ids: string[];
+  tools_run: string[];
+  summary: string;
+  method: MethodLabel;
+}
+
+/**
+ * BGC Annotate's summary of a BGC (spec §2.2): `ConsolidatedBGC.annotation`. The counts have every role and level
+ * key (0 for none); `integrity_fraction` is competent / assessed genes (null when none was assessed);
+ * `unknown_fraction` is (unknown + unknown_conserved) / genes. `nearest_captain` is the BGC's
+ * `mobilome.nearest_captain` as the consolidation recorded it; `tools_run` is `[]` when the run ran no annotator.
+ */
+export interface BgcAnnotationSummary {
+  bgc_id: string;
+  locus_tags: string[];
+  role_counts: Record<AnnotationRole, number>;
+  level_counts: Record<EvidenceLevel, number>;
+  tailoring_profile: Record<string, number>;
+  tf_families: string[];
+  tc_families: string[];
+  integrity_fraction: number | null;
+  unknown_fraction: number | null;
+  context_rows: Record<string, AnnotationEvidence>;
+  nearest_captain: CaptainProximity | null;
+  tools_run: string[];
+  method: MethodLabel;
+}
+
 export interface GeneFeature {
   locus_tag: string;
   gene_name?: string | null;
@@ -74,6 +215,8 @@ export interface GeneFeature {
   annotations?: JsonObject;
   domains?: DomainFeature[];
   origins?: ToolEvidence[];
+  /** BGC Annotate's summary of the gene (T263); null in the consolidated report, set by the server's merge. */
+  annotation?: GeneAnnotation | null;
 }
 
 /**
@@ -892,6 +1035,8 @@ export interface ConsolidatedBGC {
   structure_prediction?: TierAStructurePrediction | null;
   chemical_classification?: ChemicalClassification | null;
   bioactivity_properties?: BioactivityProperties | null;
+  /** BGC Annotate's summary of the BGC (T263); null in the consolidated report, set by the server's merge. */
+  annotation?: BgcAnnotationSummary | null;
   // `funsuite-heuristic:consensus-sweep` on every record written by the FunSuite Consensus Merger.
   method?: MethodLabel | null;
   metadata?: JsonObject;

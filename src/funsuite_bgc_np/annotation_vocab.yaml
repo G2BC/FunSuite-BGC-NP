@@ -1,0 +1,516 @@
+# The BGC Annotate vocabulary (Step 2): docs/bgc_annotate.md §4 and §5, written by T263.
+#
+# The machine-readable copy of the spec's terms. `annotation_contract.py` reads it; the models of
+# `consolidation/models.py` validate every evidence row against it (a feature type must be listed here
+# and be emitted by the annotator that writes it, with the evidence class this file gives that pair).
+# Only a card adds or changes a term (§3.3 rule 3): it is a contract change, made here, in §4 of the spec,
+# in the models, in `web/src/types/bgc.ts` and in `docs/data_dictionary.md` §8 together, and it raises
+# `version`. Keep the layout: a section name at column 0, each of its entries at two spaces (the web's
+# ingestion test reads the entry names of `levels`, `evidence_classes`, `annotators`, `feature_types`,
+# `roles`, `integrity` and `flags` that way, without a YAML parser).
+
+version: "1.0.0"
+
+# §5. Only reconciliation (T279) assigns a gene's level; an annotator writes `level_hint`.
+levels:
+  E1:
+    name: Characterized reference, integrity competent
+    definition: A ref_hit to an experimentally characterized protein at the identity and coverages of spec §5 (a P450 at identity 0.70, P1), class-consistent, integrity competent or not_applicable. The only path to a reaction_class.
+  E2:
+    name: Specialized classifier or curated model, catalytic site verified
+    definition: A family or subfamily from a specialized classifier or curated model and integrity competent for that family.
+  E3:
+    name: Family from sequence models or orthology
+    definition: A domain or family assignment, a ref_hit that misses E1 at identity of at least 0.30, or a TF known-ortholog match (never E2).
+  E4:
+    name: ML, structural or heuristic only
+    definition: Evidence only from ML predictors, structural similarity, FunSuite heuristics, antiSMASH's bacterial-trained predictions, the unconfirmed fungal SM library, or a ref_hit under 0.30 identity.
+  E5:
+    name: Nothing informative
+    definition: No row, or only rows that never inform a role (antiSMASH TFBS and TTA, identity labels).
+
+# §4.2. ECO release 2026-07-10 (EBI OLS4); each id and label re-read on 2026-10-19 by T263. Every term is
+# the "used in automatic assertion" child: no assertion of the pipeline is manual.
+eco_release: "2026-07-10"
+evidence_classes:
+  sequence_model_match:
+    eco_id: "ECO:0000256"
+    eco_label: match to sequence model evidence used in automatic assertion
+  sequence_similarity:
+    eco_id: "ECO:0000249"
+    eco_label: sequence similarity evidence used in automatic assertion
+  orthology_transfer:
+    eco_id: "ECO:0000265"
+    eco_label: sequence orthology evidence used in automatic assertion
+  structural_similarity:
+    eco_id: "ECO:0007194"
+    eco_label: structural similarity evidence used in automatic assertion
+  ml_prediction:
+    eco_id: "ECO:0008004"
+    eco_label: machine learning method evidence used in automatic assertion
+  rule_based_inference:
+    eco_id: "ECO:0000363"
+    eco_label: computational inference used in automatic assertion
+  imported_tool_output:
+    eco_id: "ECO:0000313"
+    eco_label: imported information used in automatic assertion
+  genomic_context:
+    eco_id: "ECO:0007327"
+    eco_label: genomic context evidence used in automatic assertion
+
+# §8. The annotator ids, each with the card that builds it. `default: true` is run by every BGC Annotate
+# run (decision 38). `reconciliation: true` marks the one component that writes the summaries and no
+# evidence row (§6.1). The opt-in cards T283-T291 name their annotator ids when they are opened: until
+# then their feature types below have no annotator, and no row of those types is valid.
+annotators:
+  antismash_harvest:
+    card: T267
+    default: true
+  interproscan_ingest:
+    card: T268
+    default: true
+  context_ingest:
+    card: T269
+    default: true
+  reference_homology:
+    card: T270
+    default: true
+  eggnog_mapper:
+    card: T271
+    default: true
+  dbcan:
+    card: T272
+    default: true
+  merops:
+    card: T273
+    default: true
+  tcdb:
+    card: T274
+    default: true
+  localization:
+    card: T275
+    default: true
+  transcription_factors:
+    card: T276
+    default: true
+  catalytic_integrity:
+    card: T277
+    default: true
+  p450:
+    card: T278
+    default: true
+  annotation_reconcile:
+    card: T279
+    default: true
+    reconciliation: true
+
+# §4.1. `scope` is `gene`, `bgc` (the spec's **BGC**) or both. Each emitter is the card allowed to emit the
+# type, the annotator that card builds (null: an opt-in card that has not named its annotator yet) and the
+# evidence class of the rows that annotator writes. Where one row of §4.1 names two types, every column of
+# the row applies to both (`promoter_motif_hit` and `tf_motif` are BGC scope on that reading; T289 may
+# change it as a contract change).
+feature_types:
+  antismash_domain:
+    scope: [gene]
+    source: antiSMASH hmm_detection rule profiles
+    emitters:
+      - {card: T267, annotator: antismash_harvest, evidence_class: imported_tool_output}
+  antismash_nrps_pks_domain:
+    scope: [gene]
+    source: NRPS/PKS domains, modules and per-domain predictions
+    emitters:
+      - {card: T267, annotator: antismash_harvest, evidence_class: imported_tool_output}
+  antismash_terpene_domain:
+    scope: [gene]
+    source: terpene module domains and subtypes
+    emitters:
+      - {card: T267, annotator: antismash_harvest, evidence_class: imported_tool_output}
+  antismash_smcog:
+    scope: [gene]
+    source: smCOG (with the --smcog-trees path)
+    emitters:
+      - {card: T267, annotator: antismash_harvest, evidence_class: imported_tool_output}
+  antismash_gene_function:
+    scope: [gene]
+    source: genefunctions (halogenases, MITE, Resfams, ...)
+    emitters:
+      - {card: T267, annotator: antismash_harvest, evidence_class: imported_tool_output}
+  antismash_active_site:
+    scope: [gene]
+    source: --asf
+    emitters:
+      - {card: T267, annotator: antismash_harvest, evidence_class: imported_tool_output}
+  antismash_pfam:
+    scope: [gene]
+    source: --clusterhmmer / --fullhmmer
+    emitters:
+      - {card: T267, annotator: antismash_harvest, evidence_class: imported_tool_output}
+  antismash_tigrfam:
+    scope: [gene]
+    source: --tigrfam
+    emitters:
+      - {card: T267, annotator: antismash_harvest, evidence_class: imported_tool_output}
+  antismash_go:
+    scope: [gene]
+    source: --pfam2go
+    emitters:
+      - {card: T267, annotator: antismash_harvest, evidence_class: imported_tool_output}
+  antismash_rre:
+    scope: [gene]
+    source: --rre
+    emitters:
+      - {card: T267, annotator: antismash_harvest, evidence_class: imported_tool_output}
+  antismash_gene_kind:
+    scope: [gene]
+    source: gene kind (biosynthetic, additional, transport, regulatory, other)
+    emitters:
+      - {card: T267, annotator: antismash_harvest, evidence_class: imported_tool_output}
+  antismash_ripp_precursor:
+    scope: [gene]
+    source: RiPP precursor predictions
+    emitters:
+      - {card: T267, annotator: antismash_harvest, evidence_class: imported_tool_output}
+  antismash_tfbs:
+    scope: [gene]
+    source: --tfbs (bacterial PWMs; §5, P15)
+    emitters:
+      - {card: T267, annotator: antismash_harvest, evidence_class: imported_tool_output}
+  antismash_tta:
+    scope: [gene]
+    source: TTA codons (bacterial; §5, P15)
+    emitters:
+      - {card: T267, annotator: antismash_harvest, evidence_class: imported_tool_output}
+  antismash_other:
+    scope: [gene, bgc]
+    source: any module output not mapped above, gene or BGC scope, never dropped
+    emitters:
+      - {card: T267, annotator: antismash_harvest, evidence_class: imported_tool_output}
+  cassis_motif:
+    scope: [bgc]
+    source: --cassis motifs and sites (the borders are Step 1's)
+    emitters:
+      - {card: T267, annotator: antismash_harvest, evidence_class: genomic_context}
+  antismash_bgc_prediction:
+    scope: [bgc]
+    source: polymer / product predictions
+    emitters:
+      - {card: T267, annotator: antismash_harvest, evidence_class: imported_tool_output}
+  mibig_similarity:
+    scope: [bgc]
+    source: KnownClusterBlast and ClusterCompare MIBiG
+    emitters:
+      - {card: T267, annotator: antismash_harvest, evidence_class: imported_tool_output}
+  antismash_clusterblast:
+    scope: [bgc]
+    source: ClusterBlast general and SubClusterBlast
+    emitters:
+      - {card: T267, annotator: antismash_harvest, evidence_class: imported_tool_output}
+  miner_core_call:
+    scope: [gene]
+    source: a core gene named by a Step 1 miner (antiSMASH cores, SMIPS anchors, the per-gene core calls of the consolidated report)
+    emitters:
+      - {card: T267, annotator: antismash_harvest, evidence_class: imported_tool_output}
+      - {card: T268, annotator: interproscan_ingest, evidence_class: imported_tool_output}
+      - {card: T269, annotator: context_ingest, evidence_class: imported_tool_output}
+  domain:
+    scope: [gene]
+    source: an InterProScan member match
+    emitters:
+      - {card: T268, annotator: interproscan_ingest, evidence_class: sequence_model_match}
+  domain_architecture:
+    scope: [gene]
+    source: ordered domains of the protein
+    emitters:
+      - {card: T268, annotator: interproscan_ingest, evidence_class: sequence_model_match}
+  go_term:
+    scope: [gene]
+    source: InterPro2GO, eggNOG GO
+    emitters:
+      - {card: T268, annotator: interproscan_ingest, evidence_class: sequence_model_match}
+      - {card: T271, annotator: eggnog_mapper, evidence_class: orthology_transfer}
+  pathway:
+    scope: [gene]
+    source: InterProScan pathways, eggNOG KEGG pathways
+    emitters:
+      - {card: T268, annotator: interproscan_ingest, evidence_class: sequence_model_match}
+      - {card: T271, annotator: eggnog_mapper, evidence_class: orthology_transfer}
+  corefinder_gene_role:
+    scope: [gene]
+    source: CoreFinder gene role
+    emitters:
+      - {card: T269, annotator: context_ingest, evidence_class: ml_prediction}
+  corefinder_product_class:
+    scope: [bgc]
+    source: CoreFinder product class
+    emitters:
+      - {card: T269, annotator: context_ingest, evidence_class: ml_prediction}
+  gcf_membership:
+    scope: [bgc]
+    source: BiG-SCAPE family
+    emitters:
+      - {card: T269, annotator: context_ingest, evidence_class: imported_tool_output}
+  mibig_hit:
+    scope: [bgc]
+    source: consolidation's MIBiG KnownClusterBlast search (mibig_top_hit)
+    emitters:
+      - {card: T269, annotator: context_ingest, evidence_class: imported_tool_output}
+  funbgcs_similar_bgc:
+    scope: [bgc]
+    source: FunBGCeX "Similar BGC" (funbgcs_similar_bgc)
+    emitters:
+      - {card: T269, annotator: context_ingest, evidence_class: imported_tool_output}
+  starship_captain:
+    scope: [gene]
+    source: the starfish candidate captain gene and its family (decision 36, the captain gene only)
+    emitters:
+      - {card: T269, annotator: context_ingest, evidence_class: imported_tool_output}
+  captain_proximity:
+    scope: [bgc]
+    source: consolidation's nearest_captain (distance and strand relation; boundary_method not_computed)
+    emitters:
+      - {card: T269, annotator: context_ingest, evidence_class: genomic_context}
+  ref_hit:
+    scope: [gene]
+    source: DIAMOND hit to a characterized reference
+    emitters:
+      - {card: T270, annotator: reference_homology, evidence_class: sequence_similarity}
+  orthology_og:
+    scope: [gene]
+    source: eggNOG orthologous group
+    emitters:
+      - {card: T271, annotator: eggnog_mapper, evidence_class: orthology_transfer}
+  kegg_ko:
+    scope: [gene]
+    source: KEGG ortholog
+    emitters:
+      - {card: T271, annotator: eggnog_mapper, evidence_class: orthology_transfer}
+  cog_category:
+    scope: [gene]
+    source: COG functional category
+    emitters:
+      - {card: T271, annotator: eggnog_mapper, evidence_class: orthology_transfer}
+  ec_number:
+    scope: [gene]
+    source: EC number (supporting evidence only, §5)
+    emitters:
+      - {card: T271, annotator: eggnog_mapper, evidence_class: orthology_transfer}
+      - {card: T286, annotator: null, evidence_class: ml_prediction}
+  cazy_family:
+    scope: [gene]
+    source: run_dbcan
+    emitters:
+      - {card: T272, annotator: dbcan, evidence_class: sequence_model_match}
+  cazy_subfamily:
+    scope: [gene]
+    source: run_dbcan
+    emitters:
+      - {card: T272, annotator: dbcan, evidence_class: sequence_model_match}
+  peptidase_family:
+    scope: [gene]
+    source: MEROPS
+    emitters:
+      - {card: T273, annotator: merops, evidence_class: sequence_similarity}
+  transporter_tc:
+    scope: [gene]
+    source: TCDB family/subfamily
+    emitters:
+      - {card: T274, annotator: tcdb, evidence_class: sequence_similarity}
+      - {card: T285, annotator: null, evidence_class: ml_prediction}
+  transporter_substrate:
+    scope: [gene]
+    source: substrate transfer
+    emitters:
+      - {card: T274, annotator: tcdb, evidence_class: sequence_similarity}
+      - {card: T285, annotator: null, evidence_class: ml_prediction}
+  signal_peptide:
+    scope: [gene]
+    source: the InterProScan run's SignalP 6 (fast, eukaryotic; the user's licensed copy), DeepTMHMM2 and Phobius (when installed)
+    emitters:
+      - {card: T275, annotator: localization, evidence_class: ml_prediction}
+  tm_topology:
+    scope: [gene]
+    source: the InterProScan run's SignalP 6 (fast, eukaryotic; the user's licensed copy), DeepTMHMM2 and Phobius (when installed)
+    emitters:
+      - {card: T275, annotator: localization, evidence_class: ml_prediction}
+  subcellular_location:
+    scope: [gene]
+    source: DeepLoc 2.1, Fast model (ESM-1b), from the user's licensed copy when it is installed (decision 40)
+    emitters:
+      - {card: T275, annotator: localization, evidence_class: ml_prediction}
+  peroxisomal_signal:
+    scope: [gene]
+    source: PTS1 / PTS2 rules (spec §9)
+    emitters:
+      - {card: T275, annotator: localization, evidence_class: rule_based_inference}
+  tf_dbd_family:
+    scope: [gene]
+    source: TF rules on the PI's domain list
+    emitters:
+      - {card: T276, annotator: transcription_factors, evidence_class: rule_based_inference}
+  tf_subtype:
+    scope: [gene]
+    source: TF rules on the PI's domain list
+    emitters:
+      - {card: T276, annotator: transcription_factors, evidence_class: rule_based_inference}
+  tf_candidate:
+    scope: [gene]
+    source: TF rules on the PI's domain list
+    emitters:
+      - {card: T276, annotator: transcription_factors, evidence_class: rule_based_inference}
+  tf_known_ortholog:
+    scope: [gene]
+    source: DIAMOND to known regulators
+    emitters:
+      - {card: T276, annotator: transcription_factors, evidence_class: sequence_similarity}
+  catalytic_site:
+    scope: [gene]
+    source: residue checks on HMM alignments
+    emitters:
+      - {card: T277, annotator: catalytic_integrity, evidence_class: rule_based_inference}
+  integrity_status:
+    scope: [gene]
+    source: residue checks on HMM alignments
+    emitters:
+      - {card: T277, annotator: catalytic_integrity, evidence_class: rule_based_inference}
+  cyp_clade:
+    scope: [gene]
+    source: P450 grouping
+    emitters:
+      - {card: T278, annotator: p450, evidence_class: sequence_model_match}
+  cyp_housekeeping:
+    scope: [gene]
+    source: P450 housekeeping flag
+    emitters:
+      - {card: T278, annotator: p450, evidence_class: rule_based_inference}
+  cyp_fusion:
+    scope: [gene]
+    source: P450 fusion flag
+    emitters:
+      - {card: T278, annotator: p450, evidence_class: rule_based_inference}
+  fsm_family:
+    scope: [gene]
+    source: fungal SM family library (opt-in)
+    emitters:
+      - {card: T283, annotator: null, evidence_class: sequence_model_match}
+  core_subtype:
+    scope: [gene]
+    source: core-enzyme sub-annotation Step 3 lacks (opt-in)
+    emitters:
+      - {card: T284, annotator: null, evidence_class: rule_based_inference}
+  structure_hit:
+    scope: [gene]
+    source: Foldseek / ESMFold (opt-in)
+    emitters:
+      - {card: T287, annotator: null, evidence_class: structural_similarity}
+  resistance_candidate:
+    scope: [gene]
+    source: FunARTS (opt-in)
+    emitters:
+      - {card: T288, annotator: null, evidence_class: genomic_context}
+  promoter_motif_hit:
+    scope: [bgc]
+    source: MEME 4.11.2 / JASPAR 2026 fungi (opt-in)
+    emitters:
+      - {card: T289, annotator: null, evidence_class: genomic_context}
+  tf_motif:
+    scope: [bgc]
+    source: MEME 4.11.2 / JASPAR 2026 fungi (opt-in)
+    emitters:
+      - {card: T289, annotator: null, evidence_class: genomic_context}
+  coevolution_group:
+    scope: [gene]
+    source: FunOrder (opt-in)
+    emitters:
+      - {card: T290, annotator: null, evidence_class: genomic_context}
+
+# §4.3. The approved role list (decision 38) with the MIBiG gene-function categories each one maps
+# (`mibig: []` is a FunSuite role). The categories are the `function.name` enum of
+# `schemas/mibig/gene/function.json`, pinned below; the file was last changed upstream by a7db6d9
+# (2024-02-27), so every commit since then, the MIBiG 4.0 release (Nucleic Acids Res. 2025, doi:10.1093/nar/gkae1115) included, has this enum
+# (the repository has no release tags; read by T263 on 2026-10-19).
+mibig_gene_function_schema:
+  repository: https://github.com/mibig-secmet/schema
+  commit: 1af03a014d9008d42a65d40e98c97ff653cf39aa
+  path: schemas/mibig/gene/function.json
+  sha256: b497be634e4ff214b533a552511e586e5992b490ebfbfa6fb222516aaa96a2d6
+  last_changed_by: a7db6d9d71
+  names:
+    - Activation / processing
+    - Maturation
+    - Precursor
+    - Precursor biosynthesis
+    - Regulation
+    - Resistance/immunity
+    - Scaffold biosynthesis
+    - Tailoring
+    - Transport
+    - Other
+roles:
+  scaffold_biosynthesis:
+    mibig: [Scaffold biosynthesis, Precursor]
+    meaning: builds the core scaffold (core enzymes and RiPP precursors)
+  tailoring:
+    mibig: [Tailoring]
+    meaning: modifies the scaffold
+  precursor_biosynthesis:
+    mibig: [Precursor biosynthesis]
+    meaning: makes a building block the scaffold enzyme uses
+  activation_processing:
+    mibig: [Activation / processing, Maturation]
+    meaning: activates an enzyme or processes a precursor
+  transport:
+    mibig: [Transport]
+    meaning: moves the product or an intermediate
+  regulation:
+    mibig: [Regulation]
+    meaning: pathway-specific or global regulator (P12)
+  resistance_immunity:
+    mibig: [Resistance/immunity]
+    meaning: self-resistance (P6)
+  other_enzymatic:
+    mibig: [Other]
+    meaning: an enzymatic class with no biosynthetic role above
+  starship_machinery:
+    mibig: []
+    meaning: the starfish candidate captain gene only (decision 36, P5)
+  te_derived:
+    mibig: []
+    meaning: a transposable-element-derived gene
+  housekeeping_likely:
+    mibig: []
+    meaning: a primary-metabolism gene at a BGC edge (P4)
+  unknown_conserved:
+    mibig: []
+    meaning: has a family or orthology assignment but no class that gives a role
+  unknown:
+    mibig: []
+    meaning: no informative evidence (level E5)
+
+# §4.4 (T277). `assessed: true` is a verdict on the family's essential residues: these genes are the
+# denominator of a BGC's integrity fraction (competent / assessed).
+integrity:
+  competent:
+    assessed: true
+  degraded:
+    assessed: true
+  truncated_model:
+    assessed: true
+  not_assessed:
+    assessed: false
+  not_applicable:
+    assessed: false
+
+# §4.5. The flags reconciliation sets and the rule that sets each one.
+flags:
+  no_usable_translation:
+    set_by: "§1.5"
+  housekeeping_candidate:
+    set_by: P4
+  dirigent_like_candidate:
+    set_by: P9
+  core_ml_only:
+    set_by: P10
+  core_disagreement:
+    set_by: P10
+  membership_support_weak:
+    set_by: P13
