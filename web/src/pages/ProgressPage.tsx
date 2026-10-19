@@ -46,8 +46,9 @@ import {
 // job's. The page can therefore neither name an output file no code writes nor drift from the
 // server's cards.
 
-// The opt-in tools (CHAMOIS, T101; Deep-PK, T95) and how the completion text names them.
+// The opt-in tools (PARAS, T243; CHAMOIS, T101; Deep-PK, T95) and how the completion text names them.
 const OPTIONAL_TOOL_LABELS: Record<string, string> = {
+  paras: 'PARAS A-domain substrate calls',
   chamois: 'CHAMOIS ChemOnt classes from the BGC genes',
   deeppk: 'Deep-PK pharmacokinetic and toxicity endpoints',
 };

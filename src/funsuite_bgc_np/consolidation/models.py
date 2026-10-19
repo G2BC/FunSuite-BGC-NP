@@ -10,7 +10,9 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    SerializerFunctionWrapHandler,
     field_validator,
+    model_serializer,
     model_validator,
 )
 
@@ -239,6 +241,21 @@ class MobilomeContext(BaseModel):
     nearest_captain: CaptainProximity | None = None
 
 
+class PredictorAlternative(BaseModel):
+    """One substrate a predictor ranked below its call (T243): ``PredictorCall.alternatives``.
+
+    ``confidence`` is the predictor's own number for that substrate (the same quantity as the call's, named by the
+    call's ``score_kind``), never rescaled; ``rank`` is its place in the predictor's own ranking (the call is rank 1,
+    so the first alternative is rank 2).
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    substrate: str
+    confidence: float | None = None
+    rank: int = Field(ge=2)
+
+
 class PredictorCall(BaseModel):
     """One predictor's call on a catalytic domain (T227, decision D17): who called it, with what, how sure.
 
@@ -250,15 +267,35 @@ class PredictorCall(BaseModel):
     consensus, and the Stachelhaus-NN similarity is not a calibrated probability, so a consumer never reads
     either as one. ``rank`` is the position of the call in the order of preference the engine applies: ``1`` is
     the call that became the headline.
+
+    ``score_kind`` and ``alternatives`` (T243) are written only by a predictor that records them, PARAS / PARASECT
+    today: ``score_kind`` says what ``confidence`` is (``vote_fraction``: the share of PARAS's 1000 trees that vote for
+    the substrate; ``interaction_probability``: PARASECT's probability that the domain and the substrate interact), and
+    ``alternatives`` holds the predictor's own next-ranked substrates (PARAS's top 5 after the call, D19 reads them).
+    Both are left out of the serialised call when they are not set, so a call of the other predictors, and a report
+    written before T243, is byte for byte what it was.
     """
 
     model_config = ConfigDict(extra="ignore")
 
-    tool: str  # antiSMASH_NRPSPredictor, antiSMASH_PKSPredictor, Stachelhaus-NN, MASPR, or an external file's tool
+    tool: str  # antiSMASH_NRPSPredictor, antiSMASH_PKSPredictor, Stachelhaus-NN, MASPR, PARAS, PARASECT, or an external file's tool
     method: MethodLabel | None = None
     substrate: str
     confidence: float | None = None
     rank: int = Field(ge=1)
+    score_kind: str | None = None  # T243: what `confidence` is (vote_fraction, interaction_probability); None = not recorded
+    alternatives: list[PredictorAlternative] = Field(default_factory=list)  # T243: the predictor's next-ranked substrates
+
+    @model_serializer(mode="wrap")
+    def _leave_out_unset(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        """The T243 fields only when a predictor recorded them: every other call serialises as before T243."""
+        data = handler(self)
+        if isinstance(data, dict):
+            if data.get("score_kind") is None:
+                data.pop("score_kind", None)
+            if not data.get("alternatives"):
+                data.pop("alternatives", None)
+        return data
 
 
 class ADomainFeature(BaseModel):

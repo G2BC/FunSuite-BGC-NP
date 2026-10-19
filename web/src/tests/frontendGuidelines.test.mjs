@@ -59,6 +59,7 @@ import {
   withheldReason,
 } from '../utils/structureCompleteness.ts';
 import { sampleDisplayFields, withServedSample } from '../utils/sampleKey.ts';
+import { coreEvidence } from '../utils/structureRoute.ts';
 import {
   ACTIVE_EDGE_PX,
   ACTIVE_STROKE_PX,
@@ -1226,7 +1227,8 @@ describe('CHAMOIS is opt-in everywhere: launcher box, stage card and Step 3 view
   });
 
   it('unticks it on Defaults and on a replaced genome, and sends it only when ticked, as a boolean', () => {
-    assert.match(home, /setDeeppk\(false\);\n\s*setChamois\(false\);\n\s*\}\}/);
+    // T243: the PARAS box is reset in the same two places, after CHAMOIS's
+    assert.match(home, /setDeeppk\(false\);\n\s*setChamois\(false\);\n\s*(?:setParas\(false\);\n\s*)?\}\}/);
     assert.strictEqual((home.match(/setChamois\(false\)/g) || []).length, 2);
     assert.match(home, /if \(chamois\) options\.chamois = true;/);
     assert.match(api, /chamois\?: boolean;/);
@@ -1418,6 +1420,147 @@ describe('CHAMOIS is opt-in everywhere: launcher box, stage card and Step 3 view
   });
 });
 
+describe('PARAS is opt-in everywhere: launcher box, stage card and the call as recorded (T243)', () => {
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const repoRoot = path.resolve(webDir, '..');
+  const sources = {
+    home: read('pages/HomePage.tsx'),
+    api: read('services/api.ts'),
+    progress: read('pages/ProgressPage.tsx'),
+    about: read('pages/AboutPipelinePage.tsx'),
+    table: read('components/structure/CoreRouteTable.tsx'),
+    route: read('utils/structureRoute.ts'),
+    jobManager: fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/server/job_manager.py'), 'utf-8'),
+    runner: fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/server/pipeline_runner.py'), 'utf-8'),
+  };
+  const RING = 'focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none';
+
+  /** Every rule of the PARAS launcher box, its card and its call, as problems found in `src` (empty when all hold). */
+  const scan = (src) => {
+    const found = [];
+    const { home, api, progress, about, table, route, jobManager, runner } = src;
+    // the box: a labelled, focusable checkbox, unticked by default, with its status, inside its own titled section
+    if (!/const \[paras, setParas\] = useState<boolean>\(false\)/.test(home)) found.push('unticked by default');
+    const box = findOpeningTags(home, 'input').find((t) => t.attributes.includes('id="paras-opt-in"'));
+    if (!box) found.push('the launcher renders the PARAS checkbox');
+    else {
+      if (!/type="checkbox"/.test(box.attributes) || !/checked=\{paras\}/.test(box.attributes)) found.push('a checkbox bound to paras');
+      if (!/onChange=\{\(e\) => setParas\(e\.target\.checked\)\}/.test(box.attributes)) found.push('a checkbox bound to paras');
+      if (!box.attributes.includes(RING)) found.push('the focus ring pair');
+      if (!/accent-cyan-700 dark:accent-cyan-500/.test(box.attributes)) found.push('the checked state at 3:1 in both themes');
+      if (!/w-4 h-4 shrink-0/.test(box.attributes)) found.push('the box keeps its 16px beside a long label');
+      if (!/aria-describedby="paras-status"/.test(box.attributes)) found.push('described by its status');
+    }
+    if (!/<label htmlFor="paras-opt-in" className="flex items-start gap-2 min-h-6 py-0\.5 text-xs text-slate-800 dark:text-slate-200 /.test(home)) found.push('the label is the 24px click target, its text paired in both themes');
+    if (!home.includes('Add PARAS substrate calls for the A domains (runs locally, sends nothing anywhere)')) found.push('the label says what it does and that nothing leaves the machine');
+    if (!/id="paras-status" role="status" className="pl-6 space-y-1 text-caption /.test(home)) found.push('the status is announced and no smaller than 12.33px');
+    if (!/<section\s+aria-labelledby="paras-option-heading"/.test(home) || !/<h4 id="paras-option-heading" className="text-xs font-bold text-slate-900 dark:text-white">/.test(home)) found.push('its own titled section');
+    const start = home.indexOf('id="paras-option-heading"');
+    const section = start < 0 ? '' : home.slice(start, home.indexOf('id="chamois-option-heading"'));
+    for (const pair of ['text-emerald-800 dark:text-emerald-300', 'text-rose-700 dark:text-rose-300', 'text-slate-700 dark:text-slate-300', 'text-slate-600 dark:text-slate-400']) {
+      if (!section.includes(pair)) found.push(`the status colours are paired: ${pair}`);
+    }
+    if (/text-\[(?:[0-9]|1[01])px\]|text-slate-[45]00(?! dark)/.test(section.replace(/dark:text-slate-[45]00/g, ''))) found.push('no text under 12.33px and no bare slate-400/500');
+    // the web asks the standard model only: the all-substrates model is never offered
+    if (/paras-all-substrates|all-substrates|parasect/i.test(section)) found.push('the launcher offers no other model');
+    if (!/STEP2_PARAS_MODEL = PARAS_DEFAULT_MODEL/.test(runner) || !/\["--paras", "--paras-model", STEP2_PARAS_MODEL\] if paras else \[\]/.test(runner)) found.push('the web job asks the standard model only');
+    // reset with the other opt-in boxes, sent only when ticked, as a boolean, and never a location or a model
+    if ((home.match(/setParas\(false\)/g) || []).length !== 2) found.push('unticked on Defaults and on a replaced genome');
+    if (/setParas\(true\)/.test(home)) found.push('nothing ticks it but the user');
+    if (!/if \(paras\) options\.paras = true;/.test(home) || !/paras\?: boolean;/.test(api)) found.push('sent only when ticked, as a boolean');
+    if (/paras_(?:env|dir|model|path)|FUNSUITE_PARAS/i.test(home + api)) found.push('no PARAS location or model from the client');
+    // readiness from the server, and a ticked box that would fail its pre-flight blocks the launch
+    if (!/paras: \{ ready: boolean; errors: string\[\] \};/.test(api)) found.push('the server says whether PARAS can run');
+    if (!/paras && availability && !availability\.paras\.ready/.test(home) || !home.includes("run 'funsuite setup --tools paras' on the server")) found.push('a ticked box that cannot run blocks the launch, naming the setup command');
+    // the stage card: opt-in, Step 2, filled from the report the runner really wrote; the page keeps no list of its own
+    const entry = jobManager.split('\n').find((l) => l.includes('"id": "paras"'));
+    if (!entry || !/"step": 2/.test(entry) || !/"optIn": True/.test(entry)) found.push('a Step 2 opt-in card in job_manager.py');
+    if (!/_report_paras_status\(job_manager, job_id, report, report_json\)/.test(runner)) found.push('the card is filled from the Step 2 report');
+    if (/id: 'paras'/.test(progress) || !/paras: 'PARAS A-domain substrate calls'/.test(progress)) found.push('the completion text names it from the card, no list of its own');
+    // the About page names the opt-in and the rank
+    if (!about.includes("name: 'PARAS / PARASECT (tool id: paras)'") || !about.includes('Opt-in:')) found.push('the About page says it is opt-in');
+    // the call as recorded: the score kind and the alternatives only when the producer wrote them, the numbers unchanged
+    if (!route.includes('...(scoreKind !== null ? { scoreKind } : {})') || !route.includes('...(alternatives.length > 0 ? { alternatives } : {})')) found.push('a call of the other predictors reads as before');
+    if (!table.includes('as the predictor gave it{call.scoreKind ? `; score kind ${call.scoreKind}` : \'\'}')) found.push('the score kind is printed as recorded');
+    if (!table.includes('{call.alternatives && (') || !/`\$\{alt\.substrate\}\$\{alt\.confidence !== null \? ` \$\{alt\.confidence\}` : ''\}`/.test(table)) found.push('the alternatives are printed as recorded');
+    return found;
+  };
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(scan(sources), []);
+  });
+
+  it('fails each rule on a mutated source', () => {
+    const mutated = (key, from, to) => {
+      assert.ok(sources[key].includes(from), `the mutation target is in ${key}: ${from.slice(0, 60)}`);
+      return { ...sources, [key]: sources[key].replace(from, to) };
+    };
+    const some = (src, words) => {
+      const found = scan(src);
+      assert.ok(found.some((f) => f.includes(words)), `expected a finding with "${words}", got ${JSON.stringify(found)}`);
+    };
+    some(mutated('home', 'const [paras, setParas] = useState<boolean>(false)', 'const [paras, setParas] = useState<boolean>(true)'), 'unticked by default');
+    some(mutated('home', 'id="paras-opt-in"\n', 'id="paras-box"\n'), 'renders the PARAS checkbox');
+    some(mutated('home', `onChange={(e) => setParas(e.target.checked)}\n                      aria-describedby="paras-status"\n                      className="mt-0.5 w-4 h-4 shrink-0 rounded border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500 ${RING}"`, `onChange={(e) => setParas(e.target.checked)}\n                      aria-describedby="paras-status"\n                      className="mt-0.5 w-4 h-4 shrink-0 rounded border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500"`), 'focus ring pair');
+    some(mutated('home', 'aria-describedby="paras-status"', 'aria-describedby="x"'), 'described by its status');
+    some(mutated('home', 'w-4 h-4 shrink-0 rounded', 'w-4 h-4 rounded'), 'keeps its 16px');
+    some(mutated('home', '<label htmlFor="paras-opt-in" className="flex items-start gap-2 min-h-6 py-0.5', '<label htmlFor="paras-opt-in" className="flex items-start gap-2 py-0.5'), '24px click target');
+    some(mutated('home', 'Add PARAS substrate calls for the A domains (runs locally, sends nothing anywhere)', 'Add PARAS substrate calls'), 'nothing leaves the machine');
+    some(mutated('home', 'id="paras-status" role="status" className="pl-6 space-y-1 text-caption ', 'id="paras-status" role="status" className="pl-6 space-y-1 text-[10px] '), '12.33px');
+    some(mutated('home', 'Checking whether PARAS can run on this server…</p>', 'Checking whether PARAS can run on this server…</p><p className="text-slate-400">x</p>'), 'bare slate-400/500');
+    some(mutated('home', '<span>Add PARAS substrate calls', '<select aria-label="model"><option>paras-all-substrates</option></select><span>Add PARAS substrate calls'), 'offers no other model');
+    some(mutated('runner', 'STEP2_PARAS_MODEL = PARAS_DEFAULT_MODEL', 'STEP2_PARAS_MODEL = "paras-all-substrates"'), 'standard model only');
+    some(mutated('home', '                    setChamois(false);\n                    setParas(false);', '                    setChamois(false);'), 'replaced genome');
+    some(mutated('home', 'if (paras) options.paras = true;', 'options.paras = paras;'), 'only when ticked');
+    some(mutated('api', '  paras?: boolean;\n', '  paras?: boolean;\n  paras_model?: string;\n'), 'no PARAS location or model');
+    some(mutated('home', 'paras && availability && !availability.paras.ready', 'false'), 'blocks the launch');
+    some(mutated('jobManager', '"stageName": "Step 2: Structure Prediction", "optIn": True},\n', '"stageName": "Step 2: Structure Prediction"},\n'), 'opt-in card');
+    some(mutated('runner', '_report_paras_status(job_manager, job_id, report, report_json)', 'pass'), 'filled from the Step 2 report');
+    some(mutated('progress', "  paras: 'PARAS A-domain substrate calls',\n", ''), 'completion text');
+    some(mutated('route', '...(scoreKind !== null ? { scoreKind } : {})', 'scoreKind'), 'reads as before');
+    some(mutated('table', 'as the predictor gave it{call.scoreKind ? `; score kind ${call.scoreKind}` : \'\'}', 'as the predictor gave it'), 'score kind is printed');
+    some(mutated('table', '{call.alternatives && (', '{false && ('), 'alternatives are printed');
+  });
+
+  it('reads a PARAS call as recorded and every other call exactly as before', () => {
+    const record = {
+      bgc_id: 'B',
+      structure_route: 'A_ASSEMBLE',
+      cores: [{ locus_tag: 'g', structure_route: 'A_ASSEMBLE' }],
+      a_domains: [
+        {
+          domain_id: 'd',
+          locus_tag: 'g',
+          domain_type: 'A',
+          predicted_substrate: 'Pro',
+          tool: 'antiSMASH_NRPSPredictor',
+          predictor_calls: [
+            { tool: 'antiSMASH_NRPSPredictor', substrate: 'Pro', confidence: 1, rank: 1 },
+            {
+              tool: 'PARAS',
+              substrate: 'proline',
+              confidence: 0.13849168639822956,
+              rank: 2,
+              score_kind: 'vote_fraction',
+              alternatives: [{ substrate: 'leucine', confidence: 0.12, rank: 2 }],
+            },
+          ],
+        },
+      ],
+    };
+    const calls = coreEvidence(record).rows[0].domains[0].calls;
+    assert.deepStrictEqual(calls[0], { tool: 'antiSMASH_NRPSPredictor', substrate: 'Pro', confidence: 1, rank: 1 });
+    assert.deepStrictEqual(calls[1], {
+      tool: 'PARAS',
+      substrate: 'proline',
+      confidence: 0.13849168639822956,
+      rank: 2,
+      scoreKind: 'vote_fraction',
+      alternatives: [{ substrate: 'leucine', confidence: 0.12, rank: 2 }],
+    });
+  });
+});
+
 describe('the MIBiG class is the hit\'s biosynthetic cluster_type, with the reason when null (T106)', () => {
   const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
   const repoRoot = path.resolve(webDir, '..');
@@ -1483,6 +1626,7 @@ describe('tool cards keep their own first sentence when the banner explains the 
     icsbgc: { delimit_ready: false, delimit_errors: [long], anchor_scan_ready: true, anchor_scan_errors: [] },
     deeppk: { ready: true, errors: [] },
     chamois: { ready: false, errors: [long] },
+    paras: { ready: false, errors: [long] },
   };
 
   it('cuts every error to its first sentence and points at the banner', () => {
@@ -1497,6 +1641,7 @@ describe('tool cards keep their own first sentence when the banner explains the 
     assert.deepStrictEqual(out.smips.tsv_errors, [brief]);
     assert.deepStrictEqual(out.icsbgc.delimit_errors, [brief]);
     assert.deepStrictEqual(out.chamois.errors, [brief]);
+    assert.deepStrictEqual(out.paras.errors, [brief]);
     assert.deepStrictEqual(out.deeppk.errors, [], 'a ready tool has no error to shorten');
     assert.strictEqual(out.cassis.ready, false, 'readiness is never changed, only the wording');
   });

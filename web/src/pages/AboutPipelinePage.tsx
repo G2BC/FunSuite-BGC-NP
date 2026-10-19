@@ -181,6 +181,17 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
       doi: '10.1101/2025.01.13.632878',
     },
     {
+      name: 'PARAS / PARASECT (tool id: paras)',
+      step: 'Step 2',
+      category: 'Structure Prediction',
+      methodology: 'Random forests on the 34-residue A-domain active-site signature (upstream parasect.api)',
+      role: 'Optional fourth A-domain predictor: asked about the whole proteins whose A domains the structure route lets a predictor read, in one local batch driver run in the funsuite-paras environment on the models funsuite setup installs (no network). Its call is added after antiSMASH, Stachelhaus-NN and MASPR in each domain\u2019s predictor calls, with its own number (PARAS: the share of 1000 trees that vote for the substrate) and its top 5. Method upstream:paras@2.0.2-zenodo-18682178.',
+      status: 'wrapped',
+      statusNote: 'Opt-in: funsuite structure --paras (--paras-model for PARASECT or the all-substrates model), step2.paras.enabled in Snakemake, or the launcher\u2019s PARAS box (standard model only). Also standalone as funsuite paras.',
+      citation: 'Terlouw et al. (2026) JACS Au',
+      doi: '10.1021/jacsau.5c01636',
+    },
+    {
       name: 'RAIChU',
       step: 'Step 2',
       category: 'Structure Prediction',
@@ -373,7 +384,7 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
                 The <strong className="text-emerald-700 dark:text-emerald-300">structure route</strong> of each core enzyme decides what runs: only a collinear NRPS goes on to structure generation; NRPS-like enzymes and fungal RiPP precursors report building blocks without a structure; polyketide synthases, terpene synthases and the other routes get none.
               </p>
               <p>
-                Specificities harvested from <strong className="text-emerald-700 dark:text-emerald-300">antiSMASH</strong>, completed for unassigned A domains by the <strong className="text-emerald-700 dark:text-emerald-300">Stachelhaus-NN</strong> code matcher (a FunSuite heuristic) or, with the maspr engine, called by the upstream <strong className="text-emerald-700 dark:text-emerald-300">MASPR</strong> server, feed into <strong className="text-emerald-700 dark:text-emerald-300">RAIChU</strong> to synthesize 2D SMILES and vector SVGs, scored by <strong className="text-emerald-700 dark:text-emerald-300">BGC-MAP</strong> cross-modal matching.
+                Specificities harvested from <strong className="text-emerald-700 dark:text-emerald-300">antiSMASH</strong>, completed for unassigned A domains by the <strong className="text-emerald-700 dark:text-emerald-300">Stachelhaus-NN</strong> code matcher (a FunSuite heuristic) or, with the maspr engine, called by the upstream <strong className="text-emerald-700 dark:text-emerald-300">MASPR</strong> predictor (and, when asked, also by <strong className="text-emerald-700 dark:text-emerald-300">PARAS</strong>, ranked after them), feed into <strong className="text-emerald-700 dark:text-emerald-300">RAIChU</strong> to synthesize 2D SMILES and vector SVGs, scored by <strong className="text-emerald-700 dark:text-emerald-300">BGC-MAP</strong> cross-modal matching.
               </p>
             </div>
             <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-caption font-mono text-emerald-700 dark:text-emerald-400 font-semibold">

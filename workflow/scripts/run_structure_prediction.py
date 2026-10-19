@@ -76,6 +76,8 @@ def main_cli() -> None:
     parser.add_argument("--maspr-k", type=int, default=None, help="Ranked MASPR labels per A-domain (engine maspr; default 5)")
     parser.add_argument("--maspr-flank", type=int, default=None, help="Residues added to an antiSMASH AMP-binding feature for a MASPR window (engine maspr; default 250)")
     parser.add_argument("--maspr-startup-timeout", type=float, default=None, help=argparse.SUPPRESS)  # removed in T190: refused below
+    parser.add_argument("--paras", action="store_true", help="Also ask PARAS (opt-in, T243; step2.paras.enabled)")
+    parser.add_argument("--paras-model", default=None, help="PARAS model with --paras (step2.paras.model; default paras)")
     parser.add_argument("--timeout-min", type=float, default=None, help="Stop Step 2 past this many minutes (timeouts.step2; default: funsuite structure's own)")
     parser.add_argument("--threads", type=int, default=None, help="CPUs (funsuite structure --cpus; default: every available CPU)")
     parser.add_argument("--log", type=Path, default=None, help="Log file")
@@ -90,6 +92,11 @@ def main_cli() -> None:
         step2_config["maspr_k"] = args.maspr_k
     if args.maspr_flank is not None:
         step2_config["maspr_flank"] = args.maspr_flank
+    if args.paras_model and not args.paras:
+        parser.error("--paras-model chooses the model of --paras: pass --paras as well (PARAS is opt-in)")
+    if args.paras:
+        # The `step2.paras` section; `funsuite structure` refuses a model it does not know.
+        step2_config["paras"] = {"enabled": True, **({"model": args.paras_model} if args.paras_model else {})}
     if args.maspr_startup_timeout is not None:
         # Removed in T190 (MASPR runs no server): the strategy refuses the key, naming --timeout-min.
         step2_config["maspr_startup_timeout"] = args.maspr_startup_timeout

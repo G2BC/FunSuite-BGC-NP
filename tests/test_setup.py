@@ -350,15 +350,17 @@ def test_npclassifier_creates_its_helper_env_and_stores_its_variable(phases) -> 
 
 def test_paras_creates_its_helper_env_and_stores_its_variable(phases) -> None:
     """T232: `funsuite setup --tools paras` builds funsuite-paras (no Rosetta, no funsuite package), installs
-    the four models, builds no rule environment (no Snakemake rule runs it yet) and stores the variable."""
+    the four models and stores the variable; since T243 the Step 2 rule runs it when `step2.paras.enabled` is true, so
+    the rule's environment (raichu.yaml) is built too, as MASPR's is."""
     calls, mocks = phases
     assert setup_all_tools(tools=["paras"]).ok
     assert [t for k, t in calls if k == "env"] == ["paras"]
     assert [t for k, t in calls if k == "install"] == ["paras"]
-    assert [t for k, t in calls if k == "rule_env"] == []
+    assert [t for k, t in calls if k == "rule_env"] == ["raichu.yaml"]
     assert mocks.store.call_args.args[0] == {"FUNSUITE_PARAS_ENV": "/envs/funsuite-paras"}
     step = SETUP_STEP_BY_TOOL["paras"]
     assert step.requires == () and step.after == () and step.env is None and step.helpers == ("paras",)
+    assert step.rule_envs == ("raichu.yaml",)
 
 
 def test_bigscape_creates_its_own_env_and_the_antismash_env_it_requires(phases) -> None:

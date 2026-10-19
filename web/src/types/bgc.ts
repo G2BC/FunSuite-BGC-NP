@@ -225,12 +225,25 @@ export interface AlternativeSubstrate {
 // predictor that called the domain, the headline's included (`tool` / `method` on the domain stay its single producer).
 // `confidence` is as the predictor gave it (null for MASPR's ranking; antiSMASH's constant 1.0 and the Stachelhaus-NN
 // similarity are not probabilities); `rank` 1 is the call that became the headline `predicted_substrate`.
+// One substrate a predictor ranked below its call (T243): `PredictorCall.alternatives`. `confidence` is the predictor's
+// own number (the same quantity as the call's, named by its `score_kind`); `rank` is its place in that ranking (from 2).
+export interface PredictorAlternative {
+  substrate: string;
+  confidence?: number | null;
+  rank: number;
+}
+
+// `score_kind` and `alternatives` (T243) exist only on the call of a predictor that records them (PARAS / PARASECT):
+// what `confidence` is (`vote_fraction`, `interaction_probability`) and the predictor's own next-ranked substrates.
+// Absent on every other call and in a report written before T243.
 export interface PredictorCall {
   tool: string;
   method?: MethodLabel | null;
   substrate: string;
   confidence?: number | null;
   rank: number;
+  score_kind?: string | null;
+  alternatives?: PredictorAlternative[];
 }
 
 export interface ADomainFeature {

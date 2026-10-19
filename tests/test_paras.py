@@ -1096,7 +1096,8 @@ def test_setup_knows_paras_and_installs_it_through_the_wrapper() -> None:
     from funsuite_bgc_np import setup_tools
 
     step = setup_tools.SETUP_STEP_BY_TOOL["paras"]
-    assert (step.requires, step.after, step.env, step.helpers, step.rule_envs) == ((), (), None, ("paras",), ())
+    # T243: the Step 2 rule (raichu.yaml) runs it when `step2.paras.enabled` is true
+    assert (step.requires, step.after, step.env, step.helpers, step.rule_envs) == ((), (), None, ("paras",), ("raichu.yaml",))
     assert "paras" in setup_tools.KNOWN_TOOLS
     assert [s.tool for s in setup_tools.setup_plan(["paras"])] == ["paras"]
     with patch("funsuite_bgc_np.setup_tools.bootstrap_paras") as installer:
@@ -1105,9 +1106,10 @@ def test_setup_knows_paras_and_installs_it_through_the_wrapper() -> None:
     with patch("funsuite_bgc_np.setup_tools.check_paras_health", return_value={"name": "paras", "ready": True}) as health:
         assert setup_tools.check_tool_health("paras")["ready"] is True
     health.assert_called_once()
-    # no Step 2 run gates on it yet (T243): the engines' tool lists did not change
+    # Opt-in (T243): a Step 2 run gates on it only when it asks for it, under any engine
     for engine in ("ensemble", "raichu", "maspr"):
         assert "paras" not in setup_tools.required_tools_for_step(2, engine=engine)
+        assert "paras" in setup_tools.required_tools_for_step(2, engine=engine, paras=True)
 
 
 def test_the_helper_env_is_registered_and_the_step_order_lists_the_tool() -> None:

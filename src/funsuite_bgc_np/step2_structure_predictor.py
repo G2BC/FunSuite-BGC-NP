@@ -136,7 +136,7 @@ import os
 import re
 from abc import ABC, abstractmethod
 from collections import Counter
-from collections.abc import Callable, Collection, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from importlib import metadata as importlib_metadata
@@ -168,6 +168,7 @@ from .consolidation.models import (
     DisagreeingDomain,
     GeneFeature,
     HintSmiles,
+    PredictorAlternative,
     PredictorCall,
     RoutingProvenance,
     Step2StructureReport,
@@ -193,6 +194,24 @@ from .maspr import (
     maspr_root,
     missing_maspr_assets,
 )
+from .paras import (
+    PARAS_DEFAULT_MODEL,
+    PARAS_DEFAULT_TOP_N,
+    PARAS_FILES,
+    PARAS_MODEL_KEYS,
+    PARAS_MODEL_RECORD,
+    PARAS_SKLEARN_VERSION,
+    PARAS_VERSION,
+    SCORE_KINDS,
+    ParasDriver,
+    ParasDriverError,
+    ProteinInput,
+    domain_record,
+    model_method,
+    model_tool,
+    paras_root,
+)
+from .paras_driver import MODELS as PARAS_MODELS
 from .reporting import TimeLimit, configure_step_logger
 from .ripp import RaichuUnavailableError, RippInputError
 from .routing_mapping import ITERATIVE_LIST_SHA256, MAPPING_SHA256, MAPPING_SOURCE, ROUTES
@@ -2051,6 +2070,357 @@ class MasprRunner(BaseTierATool):
         return updated
 
 
+# ==============================================================================
+# 5c. PARAS / PARASECT RUNNER (upstream random-forest A-domain predictors, T232, T243)
+# ==============================================================================
+
+
+def locus_proteins(
+    bgc: ConsolidatedBGC,
+    loci: Collection[str],
+    antismash_data: dict[str, list[dict[str, Any]]] | None,
+) -> dict[str, str]:
+    """``{locus_tag: protein}`` for the genes ``loci`` of ``bgc`` that have one: the consolidated gene translation, else the
+    parent CDS translation of the antiSMASH harvest. The proteins MASPR is sent (:meth:`MasprRunner._gene_protein`), so
+    PARAS and MASPR are asked about the same whole proteins."""
+    genes = {g.locus_tag: g for g in bgc.genes}
+    harvested = MasprRunner.harvested_proteins(antismash_data)
+    proteins: dict[str, str] = {}
+    for locus_tag in sorted(set(loci)):
+        protein = MasprRunner._gene_protein(genes.get(locus_tag), harvested.get(locus_tag))
+        if protein:
+            proteins[locus_tag] = protein
+    return proteins
+
+
+class ParasRunner:
+    """PARAS / PARASECT calls on the A domains Step 2 isolated: a fourth predictor of ``predictor_calls`` (T243, D13, D17, D19).
+
+    **Opt-in** (``funsuite structure --paras``, ``step2.paras.enabled``, the launcher's box): a run that does not ask for it
+    makes no :class:`ParasRunner` and its report is what it was. The model is ``paras`` (the standard PARAS model, 37
+    substrates) unless ``--paras-model`` names another of :data:`~funsuite_bgc_np.paras.PARAS_MODEL_KEYS`.
+
+    **What is asked.** Whole proteins, never a cut domain (a partial domain reads differently on its own: guide §4.3b): the
+    proteins of the cores the structure route lets an A-domain predictor read (:attr:`RoutingResult.maspr_loci`, the ones
+    MASPR is sent), with the protein MASPR is sent (:func:`locus_proteins`). :meth:`prepare` sends every protein of the sample
+    to **one** driver process (:class:`~funsuite_bgc_np.paras.ParasDriver`, the model loaded once, no network); a protein
+    asked again is answered from what was kept, and a protein nobody prepared is sent in a process of its own.
+
+    **The join.** Upstream finds the A domains of a protein itself and numbers them from the N terminus (``domain_nr``). They
+    are joined to Step 2's A domains of that protein by ``(locus_tag, domain_nr)``: Step 2's domains are numbered by where their
+    own sequence (antiSMASH's translation of the ``aSDomain``) lies in the protein, and every pair must overlap in the protein
+    (1-based inclusive residues, the check). A protein whose PARAS domains are not exactly Step 2's (another count, a domain
+    that cannot be placed in the protein, a pair that does not overlap) gets **no** PARAS call on any of its domains, never a
+    pairing by order alone: each of them carries the reason in ``metadata.paras_note`` and the BGC a ``paras`` entry of
+    ``step2_warnings``.
+
+    **The call.** ``PredictorCall(tool="PARAS", method="upstream:paras@2.0.2-zenodo-18682178", substrate, confidence,
+    rank)``, ranked **after** every call the run already made (antiSMASH's consensus, the Stachelhaus-NN match, a
+    ``--maspr-output`` file's or MASPR's call): it never displaces another predictor's rank, so the headline's first-drawable
+    rule (D19) takes PARAS's call only where no earlier call can be drawn. ``substrate`` is PARAS's own word (``proline``,
+    ``anthranilic acid``), ``confidence`` its own number for the call, never rescaled, and ``score_kind`` says which number it is
+    (``vote_fraction`` for PARAS, ``interaction_probability`` for PARASECT); ``alternatives`` holds the rest of its top
+    ``top_n`` (ranks 2 to 5), which D19 adds to the alternative assemblies only while the combinations fit the cap. A domain
+    no other predictor called takes PARAS's call as its headline (``tool = PARAS``), as it takes the Stachelhaus-NN match
+    when antiSMASH has none. ``metadata.paras_domain`` keeps what upstream said about the domain (its number, its residues,
+    the matched Step 2 residues, its signatures and the SMILES of the call).
+    """
+
+    def __init__(
+        self,
+        model: str = PARAS_DEFAULT_MODEL,
+        top_n: int = PARAS_DEFAULT_TOP_N,
+        root: Path | str | None = None,
+        driver: ParasDriver | None = None,
+        threads: int | None = None,
+        time_limit: TimeLimit | None = None,
+        on_line: Callable[[str], None] | None = None,
+    ) -> None:
+        if model not in PARAS_MODEL_KEYS:
+            raise ValueError(f"unknown PARAS model {model!r}: expected one of {', '.join(PARAS_MODEL_KEYS)}")
+        if int(top_n) < 1:
+            raise ValueError(f"PARAS top_n must be >= 1, got {top_n!r}")
+        self.model = model
+        self.top_n = int(top_n)
+        self.root = Path(root).expanduser().resolve() if root else paras_root()
+        self.threads = threads
+        #: Bounds every driver process this runner starts (``None``: each gets a fresh ``TOOL_TIMEOUTS_MIN["paras"]``
+        #: budget); Step 2 gives it its own budget, ``timeouts.step2``.
+        self.time_limit = time_limit
+        #: Receives every output line of the driver (the caller's run log); they also go to the logger.
+        self.on_line = on_line
+        self._driver = driver
+        self.reset()
+
+    def reset(self) -> None:
+        """Forget every answer, warning and count: the state of a new sample."""
+        #: The protein each locus tag was asked with.
+        self._asked: dict[str, str] = {}
+        #: Upstream's A domains per locus tag (``funsuite paras``'s domain records), in ``domain_nr`` order.
+        self._domains: dict[str, list[dict[str, Any]]] = {}
+        #: Upstream's own note of a batch in which no protein held an A domain.
+        self.notes: list[str] = []
+        self.runs = 0
+        self.versions: dict[str, str | None] = {}
+        #: ``domain_id`` of every A domain that received a PARAS call, and of every one that could not be joined.
+        self.called: set[str] = set()
+        self.not_called: set[str] = set()
+        self._warnings: dict[str, list[dict[str, Any]]] = {}
+        self._said: set[tuple[str | None, str]] = set()
+
+    # -- identity -----------------------------------------------------------------------------
+
+    @property
+    def tool(self) -> str:
+        """``PARAS`` or ``PARASECT``: the ``tool`` its calls carry."""
+        return model_tool(self.model)
+
+    @property
+    def method_label(self) -> str:
+        return model_method(self.model)
+
+    @property
+    def version(self) -> str:
+        return PARAS_VERSION
+
+    @property
+    def score_kind(self) -> str:
+        return SCORE_KINDS[PARAS_MODELS[self.model][2]][0]
+
+    def driver(self) -> ParasDriver:
+        """The batch driver of the helper environment (made on first use; nothing starts yet)."""
+        if self._driver is None:
+            self._driver = ParasDriver(
+                root=self.root, threads=self.threads, time_limit=self.time_limit, log=logger, on_line=self.on_line
+            )
+        elif self.time_limit is not None:
+            self._driver.time_limit = self.time_limit  # the budget Step 2 set after the driver was made
+        return self._driver
+
+    # -- asking -------------------------------------------------------------------------------
+
+    def prepare(self, proteins: Mapping[str, str]) -> None:
+        """Have upstream's answer for every protein of ``proteins`` (``{locus_tag: sequence}``): one driver process for those
+        not asked yet, none when every one is. A locus tag already asked with another sequence is not asked again (the join
+        then refuses it, naming why)."""
+        missing = {tag: seq for tag, seq in proteins.items() if seq and tag not in self._asked}
+        if not missing:
+            return
+        driver = self.driver()
+        rows, note = driver.predict(
+            ProteinInput(proteins=sorted(missing.items()), kind="step2"), model=self.model, top_n=self.top_n
+        )
+        self.runs += 1
+        self.versions = dict(getattr(driver, "versions", {}) or {})
+        if note:
+            self.notes.append(note)
+        for tag, sequence in missing.items():
+            self._asked[tag] = sequence
+            self._domains.setdefault(tag, [])
+        for row in rows:
+            tag = row["protein"]
+            if tag not in missing:
+                raise ParasDriverError(f"the PARAS driver answered a protein it was not asked about: {tag!r}")
+            self._domains[tag].append(domain_record(row, self.model))
+        for tag in missing:
+            self._domains[tag].sort(key=lambda record: record["domain_nr"])
+
+    def take_warnings(self, bgc_id: str) -> list[dict[str, Any]]:
+        """The ``paras`` warnings of ``bgc_id`` not yet handed out (each problem is reported once per BGC)."""
+        return self._warnings.pop(bgc_id, [])
+
+    def _warn(self, bgc_id: str | None, message: str) -> None:
+        key = (bgc_id, message)
+        if key in self._said:
+            return
+        self._said.add(key)
+        self._warnings.setdefault(bgc_id or "", []).append(step2_warning("paras", message, bgc_id=bgc_id))
+
+    # -- the join -----------------------------------------------------------------------------
+
+    @staticmethod
+    def _placed(dom: ADomainFeature, protein: str) -> tuple[int, int] | None:
+        """``(start, end)`` of ``dom``'s own sequence in ``protein`` (1-based inclusive residues), or ``None`` when the domain
+        has no sequence or it is not found exactly once."""
+        sequence = (dom.sequence or "").strip().upper().rstrip("*")
+        if not sequence:
+            return None
+        start = protein.find(sequence)
+        if start < 0 or protein.find(sequence, start + 1) >= 0:
+            return None
+        return start + 1, start + len(sequence)
+
+    def _join(
+        self, locus_tag: str, protein: str | None, doms: Sequence[ADomainFeature]
+    ) -> tuple[dict[str, tuple[dict[str, Any], tuple[int, int]]], str | None]:
+        """``({domain_id: (PARAS record, Step 2 residues)}, None)`` when every A domain of the protein pairs with one of
+        upstream's, else ``({}, why not)``."""
+        if not protein:
+            return {}, f"no protein sequence for {locus_tag}: PARAS was not asked about it"
+        protein = protein.strip().upper().rstrip("*")
+        if self._asked.get(locus_tag, protein) != protein:
+            return {}, (
+                f"{locus_tag} was asked about with another protein sequence in this run, so PARAS's answer cannot be "
+                "checked against these domains"
+            )
+        if locus_tag not in self._asked and self.runs:
+            logger.warning(
+                "PARAS: %s was not in the prepared batch; asking it in a driver process of its own (one more load of the model)",
+                locus_tag,
+            )
+        self.prepare({locus_tag: protein})
+        rows = self._domains.get(locus_tag, [])
+        places: list[tuple[tuple[int, int], ADomainFeature]] = []
+        for dom in doms:
+            place = self._placed(dom, protein)
+            if place is None:
+                return {}, (
+                    f"the A domain {dom.domain_id} has no sequence that lies exactly once in the protein of {locus_tag}, so "
+                    "PARAS's domains cannot be checked against Step 2's: no PARAS call is recorded for this protein"
+                )
+            places.append((place, dom))
+        places.sort(key=lambda item: item[0])
+        if len(rows) != len(places):
+            return {}, (
+                f"PARAS found {len(rows)} A domain(s) in {locus_tag}, Step 2 isolated {len(places)}: no PARAS call is "
+                "recorded for this protein (its domains are never paired by order alone)"
+            )
+        joined: dict[str, tuple[dict[str, Any], tuple[int, int]]] = {}
+        for number, (((start, end), dom), row) in enumerate(zip(places, rows, strict=True), start=1):
+            overlap = min(end, row["domain_end"]) - max(start, row["domain_start"]) + 1
+            if row["domain_nr"] != number or overlap <= 0:
+                return {}, (
+                    f"PARAS's A domain {row['domain_nr']} of {locus_tag} (residues {row['domain_start']}-{row['domain_end']}) "
+                    f"does not overlap Step 2's A domain {number}, {dom.domain_id} (residues {start}-{end}): no PARAS call "
+                    "is recorded for this protein"
+                )
+            joined[dom.domain_id] = (row, (start, end))
+        return joined, None
+
+    def annotate(
+        self,
+        bgc_id: str,
+        domains: Sequence[ADomainFeature],
+        loci: Collection[str],
+        proteins: Mapping[str, str],
+    ) -> list[ADomainFeature]:
+        """``domains`` with PARAS's call added to every A domain of the proteins ``loci`` it joins (the others unchanged)."""
+        wanted = set(loci)
+        by_locus: dict[str, list[ADomainFeature]] = {}
+        for dom in domains:
+            if dom.domain_type == "A" and dom.locus_tag in wanted:
+                by_locus.setdefault(dom.locus_tag, []).append(dom)
+        updates: dict[str, ADomainFeature] = {}
+        for locus_tag, doms in by_locus.items():
+            joined, note = self._join(locus_tag, proteins.get(locus_tag), doms)
+            if note is not None:
+                self._warn(bgc_id, note)
+                for dom in doms:
+                    self.not_called.add(dom.domain_id)
+                    updates[dom.domain_id] = dom.model_copy(update={"metadata": {**dom.metadata, "paras_note": note}})
+                continue
+            for dom in doms:
+                record, (start, end) = joined[dom.domain_id]
+                self.called.add(dom.domain_id)
+                updates[dom.domain_id] = self._with_call(dom, record, start, end)
+        return [updates.get(dom.domain_id, dom) if dom.domain_type == "A" else dom for dom in domains]
+
+    def _with_call(self, dom: ADomainFeature, record: dict[str, Any], start: int, end: int) -> ADomainFeature:
+        """``dom`` with PARAS's call last in ``predictor_calls`` (and as its headline when no other predictor called it)."""
+        if any(call.tool == self.tool for call in dom.predictor_calls):
+            return dom  # already joined in this run (the route's pass and the record's read the same answer)
+        ranked = record["alternative_substrates"][: self.top_n]
+        call = PredictorCall(
+            tool=self.tool,
+            method=self.method_label,
+            substrate=record["predicted_substrate"],
+            confidence=record["confidence"],
+            rank=max((c.rank for c in dom.predictor_calls), default=0) + 1,
+            score_kind=self.score_kind,
+            alternatives=[
+                PredictorAlternative(substrate=entry["substrate"], confidence=entry["confidence"], rank=rank)
+                for rank, entry in enumerate(ranked[1:], start=2)
+            ],
+        )
+        update: dict[str, Any] = {
+            "predictor_calls": [*dom.predictor_calls, call],
+            "metadata": {
+                **dom.metadata,
+                "paras_domain": {
+                    "model": self.model,
+                    "protein": record["protein"],
+                    "domain_nr": record["domain_nr"],
+                    "domain_start": record["domain_start"],
+                    "domain_end": record["domain_end"],
+                    "step2_start": start,
+                    "step2_end": end,
+                    "signature": record["signature"],
+                    "extended_signature": record["extended_signature"],
+                    "substrate_smiles": record["substrate_smiles"],
+                },
+            },
+        }
+        if not dom.predictor_calls and not _called_substrate(dom.predicted_substrate):
+            # No other predictor called it: PARAS's call is rank 1, so it is the headline (T227: rank 1 is the headline).
+            update.update(
+                predicted_substrate=call.substrate,
+                confidence=call.confidence,
+                tool=call.tool,
+                method=call.method,
+                alternative_substrates=[
+                    {"substrate": alt.substrate, "confidence": alt.confidence, "rank": alt.rank} for alt in call.alternatives
+                ],
+            )
+        return dom.model_copy(update=update)
+
+    # -- the record ---------------------------------------------------------------------------
+
+    def report_metadata(self, predictions: Sequence[TierAStructurePrediction] = ()) -> dict[str, Any]:
+        """``metadata.paras`` of the Step 2 report: which model, file, checksum and versions answered, and what came of it.
+
+        ``domains_joined`` / ``domains_not_joined`` count the distinct A domains PARAS's answer was (or could not be) joined
+        to in this run, the ones only the route's gate G5 read included; ``calls_recorded`` counts the A-domain records of
+        ``predictions`` that carry its call (a domain of two overlapping BGCs counts twice, as it is written twice)."""
+        kind, note = SCORE_KINDS[PARAS_MODELS[self.model][2]]
+        model_file = PARAS_MODELS[self.model][0]
+        return {
+            "tool": self.tool,
+            "model": self.model,
+            "method": self.method_label,
+            "upstream_version": PARAS_VERSION,
+            "model_record": PARAS_MODEL_RECORD,
+            "model_file": model_file,
+            "model_sha256": PARAS_FILES[model_file][1],
+            "sklearn": self.versions.get("sklearn") or PARAS_SKLEARN_VERSION,
+            "score_kind": kind,
+            "score_note": note,
+            "top_n": self.top_n,
+            "rank_rule": PARAS_RANK_RULE,
+            "proteins_asked": len(self._asked),
+            "domains_found": sum(len(rows) for rows in self._domains.values()),
+            "domains_joined": len(self.called),
+            "domains_not_joined": len(self.not_called - self.called),
+            "calls_recorded": sum(
+                1 for p in predictions for d in p.a_domains if any(c.tool == self.tool for c in d.predictor_calls)
+            ),
+            "driver_runs": self.runs,
+            "notes": list(dict.fromkeys(self.notes)),
+        }
+
+
+#: How a PARAS call is ranked (T243, the user's decision 3), recorded in ``metadata.paras.rank_rule``.
+PARAS_RANK_RULE = (
+    "PARAS's call is ranked after every call the run already made (antiSMASH's consensus, the Stachelhaus-NN match, MASPR's "
+    "or a --maspr-output file's call), so the headline takes it only where no earlier call can be drawn; it is the headline "
+    "of a domain no other predictor called"
+)
+
+
+def _called_substrate(substrate: object) -> bool:
+    """A substrate field that holds a call (not empty, ``X``, ``Unknown``, ``Unassigned`` or ``None``)."""
+    return isinstance(substrate, str) and substrate.strip().lower() not in {"", "x", "unknown", "unassigned", "none"}
+
+
 def _default_sample_subdir(consolidated_json: Path, name: str) -> Path | None:
     """``<sample>/<name>`` next to a Step 1 report, when it exists."""
     sample_dir = (
@@ -3352,6 +3722,7 @@ class Step2StructurePredictor:
         maspr: MasprRunner | None = None,
         timeout_min: float | None = None,
         cpus: int | None = None,
+        paras: ParasRunner | None = None,
     ) -> None:
         """Initialize Step 2 Structure Predictor.
 
@@ -3368,12 +3739,16 @@ class Step2StructurePredictor:
         assembles what the runners decided, so it is held separately. ``maspr`` is the
         :class:`MasprRunner` used by ``engine="maspr"`` (created with the environment
         defaults on first use when omitted); it starts the MASPR batch driver processes, at most
-        two per sample, and :meth:`close` forgets what they answered.
+        two per sample, and :meth:`close` forgets what they answered. ``paras`` is the :class:`ParasRunner` of
+        ``--paras`` (opt-in, T243): given, PARAS (or PARASECT) is asked about the proteins the route lets an A-domain
+        predictor read, in one driver process per sample, and its call is added last to their ``predictor_calls``;
+        ``None`` (the default) runs no PARAS and changes nothing in the report.
         """
         self._tools: list[BaseTierATool] = (
             list(tools) if tools else [StachelhausNnRunner()]
         )
         self._maspr: MasprRunner | None = maspr
+        self._paras: ParasRunner | None = paras
         self._raichu = RaichuRunner()
         # BGC-MAP (upstream EvoCatalysis code, T43) runs in funsuite-bgc-mac-map through the batch
         # driver (T85): every (prediction, SMILES, region) waits here until one driver run scores
@@ -3394,7 +3769,7 @@ class Step2StructurePredictor:
         """The Step 2 budget: started by :meth:`process_sample`, else on first use."""
         if self._time_limit is None:
             self._time_limit = TimeLimit.start(
-                "step2", self.timeout_min, tool="the BGC-MAP and MASPR driver runs (Step 2, funsuite structure)"
+                "step2", self.timeout_min, tool="the BGC-MAP, MASPR and PARAS driver runs (Step 2, funsuite structure)"
             )
         return self._time_limit
 
@@ -3589,7 +3964,8 @@ class Step2StructurePredictor:
             domains = self._specificity_domains(bgc, maspr_file, engine, antismash_data, **kwargs)
             if engine == "maspr":
                 domains = self._ask_maspr(bgc, domains, line, antismash_data, **kwargs)
-            return domains
+            # PARAS (opt-in, T243) last: a domain only PARAS calls passes G5 (decision D17: any predictor's call counts).
+            return self._ask_paras(bgc, domains, line, antismash_data)
 
         return route_locus(routing_inputs(bgc, evidence.cores, evidence.problem_files, a_domains or calls))
 
@@ -3637,6 +4013,23 @@ class Step2StructurePredictor:
         for index, dom in zip(chosen, called, strict=True):
             merged[index] = dom
         return merged
+
+    def _ask_paras(
+        self,
+        bgc: ConsolidatedBGC,
+        domains: list[ADomainFeature],
+        loci: Collection[str],
+        antismash_data: dict[str, list[dict[str, Any]]] | None,
+    ) -> list[ADomainFeature]:
+        """``domains`` with PARAS's call added last on the A domains of the proteins in ``loci`` (T243; unchanged without
+        ``--paras``). The same proteins MASPR is asked about, answered by the driver run :meth:`process_sample` made up front."""
+        if self._paras is None or not loci:
+            return domains
+        return self._paras.annotate(bgc.consolidated_id, domains, loci, locus_proteins(bgc, loci, antismash_data))
+
+    def _paras_tools(self) -> list[str]:
+        """The tool name PARAS adds to a record's ``tools_executed`` (``[]`` without ``--paras``)."""
+        return [self._paras.tool] if self._paras is not None else []
 
     def _predict_routed(
         self,
@@ -3689,6 +4082,9 @@ class Step2StructurePredictor:
             )
         bgc.structure_prediction = prediction
         self._warn_unrouted(bgc, prediction, result, routing_error)
+        if self._paras is not None and (paras_warnings := self._paras.take_warnings(bgc.consolidated_id)):
+            # What PARAS could not be joined to (T243): on the record and in the report, once per BGC.
+            self._append_warnings(prediction, paras_warnings)
 
         # Cross-modal structure matching with BGC-MAP (upstream code; misses are recorded). Only a SMILES RAIChU assembled is
         # scored, so only an A_ASSEMBLE locus can reach it; a partial structure (a wildcard atom) is not scored and
@@ -3780,6 +4176,7 @@ class Step2StructurePredictor:
         ]
         if engine == "maspr":
             isolated = self._ask_maspr(bgc, isolated, wanted, antismash_data, **kwargs)
+        isolated = self._ask_paras(bgc, isolated, wanted, antismash_data)
         return [
             dom.model_copy(update={"metadata": {**dom.metadata, "low_confidence": True, "low_confidence_reason": reason}})
             for dom in order_domain_features(isolated)
@@ -3825,7 +4222,9 @@ class Step2StructurePredictor:
             else:
                 metadata = {"reason": bypass_reason(result)}
         if domains:
-            metadata["tools_executed"] = [t.name for t in self._tools] + ([MASPR_TOOL] if engine == "maspr" else [])
+            metadata["tools_executed"] = (
+                [t.name for t in self._tools] + ([MASPR_TOOL] if engine == "maspr" else []) + self._paras_tools()
+            )
             metadata["engine"] = engine
             metadata["total_domains_detected"] = len(domains)
         prediction = TierAStructurePrediction(
@@ -3925,7 +4324,9 @@ class Step2StructurePredictor:
 
         metadata: dict[str, Any] = {}
         if plan.substrate_loci:
-            metadata["tools_executed"] = [t.name for t in self._tools] + ([MASPR_TOOL] if engine == "maspr" else [])
+            metadata["tools_executed"] = (
+                [t.name for t in self._tools] + ([MASPR_TOOL] if engine == "maspr" else []) + self._paras_tools()
+            )
             metadata["engine"] = engine
             metadata["total_domains_detected"] = len(domains)
         else:
@@ -4001,6 +4402,8 @@ class Step2StructurePredictor:
             all_catalytic_domains = self._ask_maspr(
                 bgc, all_catalytic_domains, set(result.maspr_loci), antismash_data, **kwargs
             )
+        # PARAS (opt-in, T243): its call goes last in predictor_calls, after antiSMASH's, the Stachelhaus-NN match's and MASPR's
+        all_catalytic_domains = self._ask_paras(bgc, all_catalytic_domains, set(result.maspr_loci), antismash_data)
 
         # Genes in genomic order, domains within a gene in protein order
         all_catalytic_domains = order_domain_features(all_catalytic_domains)
@@ -4083,6 +4486,7 @@ class Step2StructurePredictor:
             metadata={
                 "tools_executed": [t.name for t in self._tools]
                 + ([MASPR_TOOL] if engine == "maspr" else [])
+                + self._paras_tools()
                 + ([self._raichu.name] if raichu_used else []),
                 "engine": engine,
                 "total_domains_detected": len(all_catalytic_domains),
@@ -4782,7 +5186,21 @@ class Step2StructurePredictor:
             bgc.consolidated_id: self._routing_evidence(bgc, antismash_dir, routing_sources, antismash_data)
             for bgc in report.bgcs
         }
+        if self._paras is not None:
+            self._paras.reset()
         try:
+            # The A domains each BGC's route lets a predictor read (the pre-pass of MASPR and PARAS, both opt-in): the NRPS line
+            # that passed G1, G3, G4 and G6, the NRPS-like cores and the NRPS module of a fused PKS-NRPS (design 5.2).
+            prepass = (
+                {
+                    bgc.consolidated_id: self._maspr_domains(
+                        bgc, evidences[bgc.consolidated_id], maspr_file, engine, antismash_data, **kwargs
+                    )
+                    for bgc in report.bgcs
+                }
+                if engine == "maspr" or self._paras is not None
+                else {}
+            )
             if engine == "maspr":
                 # One go for the whole sample (one driver process, loading the model once): predict_bgc then finds
                 # every answer it needs already fetched. Only the A domains of the proteins the route allows are asked
@@ -4790,17 +5208,19 @@ class Step2StructurePredictor:
                 maspr = self.maspr_runner()
                 maspr.time_limit = self.time_limit()
                 maspr.prepare(
-                    [
-                        (bgc, domains)
-                        for bgc in report.bgcs
-                        if (
-                            domains := self._maspr_domains(
-                                bgc, evidences[bgc.consolidated_id], maspr_file, engine, antismash_data, **kwargs
-                            )
-                        )
-                    ],
+                    [(bgc, domains) for bgc in report.bgcs if (domains := prepass[bgc.consolidated_id])],
                     antismash_data=antismash_data,
                 )
+            if self._paras is not None:
+                # PARAS (T243): every protein of those domains in one driver process (the model loaded once), whole proteins,
+                # the ones MASPR is sent. predict_bgc joins the answers to the domains and adds the calls.
+                self._paras.time_limit = self.time_limit()
+                proteins: dict[str, str] = {}
+                for bgc in report.bgcs:
+                    loci = {dom.locus_tag for dom in prepass[bgc.consolidated_id]}
+                    for locus_tag, protein in locus_proteins(bgc, loci, antismash_data).items():
+                        proteins.setdefault(locus_tag, protein)
+                self._paras.prepare(proteins)
             for bgc in report.bgcs:
                 pred = self.predict_bgc(
                     bgc,
@@ -4888,6 +5308,7 @@ class Step2StructurePredictor:
                     if engine == "maspr"
                     else []
                 )
+                + ([f"{self._paras.tool} ({self._paras.version})"] if self._paras is not None else [])
                 + (
                     [f"{self._raichu.name} ({self._raichu.version})"]
                     if not skip_raichu and engine in ("ensemble", "raichu")
@@ -4904,6 +5325,9 @@ class Step2StructurePredictor:
                     if engine == "maspr"
                     else None
                 ),
+                # PARAS / PARASECT (opt-in, T243): which model, file and versions answered and what came of it; the key is
+                # absent from a run that did not ask for it, so such a report is what it was before T243.
+                **({"paras": self._paras.report_metadata(predictions)} if self._paras is not None else {}),
                 "specificity_tsv": str(tsv_target) if tsv_target else None,
                 "routes_tsv": str(routes_target) if routes_target else None,
                 "raichu_structures_predicted": raichu_smiles_count,

@@ -88,7 +88,7 @@ class TestJobManager:
         )
         assert job.status == "pending"
         assert job.current_step == 1
-        assert len(job.tools) == 23
+        assert len(job.tools) == 24
         assert "toucan" not in job.tools  # the Pfam-window classifier was removed
         # The MIBiG DIAMOND search has a Step 1 card of its own (T168), before BiG-SCAPE's.
         assert job.tools["mibig_blast"].step == 1 and job.tools["mibig_blast"].status == "pending"
@@ -203,9 +203,9 @@ class TestJobManager:
         jm.set_current_step("job-t", 4, 88)
         assert job.step_durations[3] == before[3]
 
-    def test_cards_carry_the_opt_in_flag_only_for_chamois_and_deeppk(self, tmp_path):
+    def test_cards_carry_the_opt_in_flag_only_for_chamois_deeppk_and_paras(self, tmp_path):
         job = JobManager().create_job("job-o", "S", str(tmp_path), str(tmp_path))
-        assert {t["id"] for t in job.to_dict()["tools"] if t["optIn"]} == {"chamois", "deeppk"}
+        assert {t["id"] for t in job.to_dict()["tools"] if t["optIn"]} == {"chamois", "deeppk", "paras"}
 
     def test_tool_order_corefinder_after_bigscape(self, tmp_path):
         """Verify that CoreFinder is ordered after BiG-SCAPE in the pipeline tool sequence."""
@@ -662,7 +662,7 @@ class TestServerEndpoints:
         ids = {t["id"] for t in data["tools"]}
         assert {"npclassifier", "classyfire", "chamois", "deeppk", "stachelhaus_nn"} <= ids
         assert next(t for t in data["tools"] if t["id"] == "ripp")["name"] == "Fungal RiPP Hunter (FunSuite heuristic)"
-        assert {t["id"] for t in data["tools"] if t.get("optIn")} == {"chamois", "deeppk"}
+        assert {t["id"] for t in data["tools"] if t.get("optIn")} == {"chamois", "deeppk", "paras"}
         # Four stages, each with the extra things it runs that have no card of their own.
         assert [s["step"] for s in data["steps"]] == [1, 2, 3, 4]
         assert {t["step"] for t in data["tools"]} == {s["step"] for s in data["steps"]}
@@ -1152,6 +1152,27 @@ class TestAnchorToolsLauncher:
             assert status == 400 and "chamois must be true or false" in data["error"], value
         assert len(launched) == count
 
+    def test_pipeline_start_forwards_the_paras_box_only_as_a_json_boolean(self, server, launched):
+        """T243: PARAS is off unless the request sends true; nothing else is coerced, and no model or path is taken from the
+        client (the web job asks the standard model only)."""
+        base_url, upload_dir, _, _ = server
+        (upload_dir / "S1").mkdir()
+        start = f"{base_url}/api/pipeline/start"
+        base = {"sample_name": "S1", "input_folder": str(upload_dir / "S1"), "tools": "antismash"}
+
+        assert _request(start, payload=base)[0] == 200
+        assert launched[-1]["paras"] is False
+        assert _request(start, payload={**base, "paras": True})[0] == 200
+        assert launched[-1]["paras"] is True
+        assert _request(start, payload={**base, "paras": True, "paras_model": "paras-all-substrates", "paras_env": "/tmp/x"})[0] == 200
+        assert "paras_model" not in launched[-1] and "paras_env" not in launched[-1] and launched[-1]["paras"] is True
+
+        count = len(launched)
+        for value in ("true", 1, 0, None, "yes", [True], {}):
+            status, data = _request(start, payload={**base, "paras": value})
+            assert status == 400 and "paras must be true or false" in data["error"], value
+        assert len(launched) == count
+
     def test_pipeline_start_refuses_smips_and_cassis_without_their_inputs(self, server, launched):
         base_url, upload_dir, _, _ = server
         (upload_dir / "S1").mkdir()
@@ -1204,6 +1225,7 @@ def test_launcher_availability_comes_from_the_preflight_checks(monkeypatch) -> N
         "icsbgc": {"ready": False, "errors": ["CASSIS boundary calling: meme not found"]},
         "deeppk": {"ready": False, "errors": ["Deep-PK cache directory /ro is not writable"]},
         "chamois": {"ready": False, "errors": ["chamois: env FUNSUITE_CHAMOIS_ENV names a missing prefix"]},
+        "paras": {"ready": False, "errors": ["PARAS file missing or truncated: model.paras.gz"]},
     }
     asked: list[str] = []
     scan_only: list[bool] = []
@@ -1231,9 +1253,11 @@ def test_launcher_availability_comes_from_the_preflight_checks(monkeypatch) -> N
         "deeppk": {"ready": False, "errors": ["Deep-PK cache directory /ro is not writable"]},
         # CHAMOIS (T101): the local health check (binary, packages, bundled model); nothing is sent anywhere.
         "chamois": {"ready": False, "errors": ["chamois: env FUNSUITE_CHAMOIS_ENV names a missing prefix"]},
+        # PARAS (T243): its local pre-flight (helper env, programs, packages, the pinned model files); no model is loaded.
+        "paras": {"ready": False, "errors": ["PARAS file missing or truncated: model.paras.gz"]},
     }
     assert scan_only == [True]
-    assert "deeppk" in asked and "chamois" in asked
+    assert "deeppk" in asked and "chamois" in asked and "paras" in asked
 
 
 class TestLauncherAvailabilityCache:

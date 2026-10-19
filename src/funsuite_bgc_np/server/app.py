@@ -1099,6 +1099,14 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             self.send_error_json(f"chamois must be true or false, not {chamois!r}", status=400)
             return
 
+        # PARAS (T243): an explicit JSON boolean, off unless sent. True adds upstream PARAS's standard model as a fourth
+        # A-domain predictor of Step 2, run locally (nothing is sent anywhere); anything but true or false is refused,
+        # never coerced. The web job always runs Step 2, so it always applies.
+        paras = data.get("paras", False)
+        if not isinstance(paras, bool):
+            self.send_error_json(f"paras must be true or false, not {paras!r}", status=400)
+            return
+
         job_id = launch_pipeline_async(
             sample_name=sample_name,
             input_folder=input_path,
@@ -1114,6 +1122,7 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             icsbgc_skip_cassis=icsbgc_skip_cassis,
             deeppk=deeppk,
             chamois=chamois,
+            paras=paras,
             job_manager=self.job_manager,
         )
         if cpus < requested_cpus:
