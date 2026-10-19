@@ -27,7 +27,10 @@ The rules, in order:
    recorded, one rank at a time across the disagreeing domains in genomic and protein order (every domain's first recorded
    substrate, then every domain's second...), and a candidate whose addition would push the product past the cap is
    **skipped** (listed in ``DisagreeingDomain.top_k_skipped``); the next candidate is tried only if it fits. A recorded
-   substrate RAIChU is told the same thing for as an option already is folded into that option and costs nothing.
+   substrate RAIChU is told the same thing for as an option already is folded into that option and costs nothing. The
+   headline tool's top-k comes first; after it, the top-k another predictor recorded on its own call
+   (``PredictorCall.alternatives``: PARAS's top 5 after its call, T243), in ``predictor_calls`` order, is a candidate on the
+   same terms, so a predictor ranked after the others (PARAS) adds its alternatives only after theirs and only while they fit.
 4. **How many.** The combinations are the product of the option counts, the headline's own included. Up to the cap
    (``TOOL_DEFAULTS["structure_routing"]["assembly_cap"]``) every one is assembled, so a BGC costs at most ``cap`` RAIChU
    assemblies; above it none is, and the headline stands alone with ``combinatorial_cap_exceeded``. Since the top-k is added
@@ -122,6 +125,8 @@ class DomainCalls:
     ``recorded_alternatives`` its ``alternative_substrates`` (``{"substrate": ..., "confidence": ...}`` entries as recorded, in
     the order they were recorded). ``headline`` is the ``(substrate, raichu_substrate)`` the headline structure used for this
     domain (RAIChU's own record of the module), or ``None`` when that is not known: the rank 1 call is then the headline's.
+    The alternatives a predictor recorded on its own call (``PredictorCall.alternatives``, T243) are read from
+    ``predictor_calls`` (:meth:`top_k`).
     """
 
     domain_id: str
@@ -129,6 +134,17 @@ class DomainCalls:
     predictor_calls: Sequence[PredictorCall]
     recorded_alternatives: Sequence[object]
     headline: tuple[str, str] | None = None
+
+    def top_k(self) -> list[object]:
+        """The recorded top-k, in the order its candidates are tried: the headline tool's (``recorded_alternatives``), then
+        the alternatives each call recorded on itself, in ``predictor_calls`` order (T243: PARAS's, ranked after the other
+        predictors). A domain whose calls record none gives ``recorded_alternatives`` unchanged."""
+        own = [
+            {"substrate": alternative.substrate, "confidence": alternative.confidence}
+            for call in sorted(self.predictor_calls, key=lambda c: (c.rank, c.tool))
+            for alternative in call.alternatives
+        ]
+        return [*self.recorded_alternatives, *own]
 
 
 @dataclass
@@ -200,7 +216,7 @@ def choose_options(
     for domain in domains:
         groups = _call_groups(domain.predictor_calls, domain.headline, to_raichu, sentinel)
         if groups:
-            candidates = _top_k_candidates(domain.recorded_alternatives, groups, to_raichu, sentinel)
+            candidates = _top_k_candidates(domain.top_k(), groups, to_raichu, sentinel)
             entries.append((domain, groups, candidates, [], []))
     counts = [len(groups) for _d, groups, _c, _a, _s in entries]
     for rank in range(max((len(candidates) for _d, _g, candidates, _a, _s in entries), default=0)):

@@ -33,6 +33,7 @@ export const STEP2_STAGE_LABELS: Record<string, string> = {
   'routing-evidence': 'Routing evidence',
   'routing': 'Structure routing',
   'routing-mapping': 'Routing mapping',
+  'paras': 'PARAS join',
 };
 
 const nonEmptyString = (value: unknown): string | null =>

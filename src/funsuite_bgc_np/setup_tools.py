@@ -77,7 +77,7 @@ from .funbgcex import (
 from .icsbgc import bootstrap_icsbgc, check_icsbgc_assets, icsbgc_assets_dir
 from .maspr import bootstrap_maspr, check_maspr_health
 from .npclassifier import bootstrap_npclassifier, check_npclassifier_health
-from .paras import bootstrap_paras, check_paras_health
+from .paras import PARAS_DEFAULT_MODEL, bootstrap_paras, check_paras_health
 from .mining import (
     REQUIRED_ANTISMASH_DATABASES,
     antismash_binaries_problem,
@@ -247,9 +247,10 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     SetupStep("npclassifier", helpers=("npclassifier",), rule_envs=("bgc_mac_map.yaml",)),
     # PARAS / PARASECT (T232): upstream's A-domain predictors run in the helper environment
     # funsuite-paras (FUNSUITE_PARAS_ENV) from any funsuite environment, on the four Zenodo models
-    # (and their metadata file) setup installs in third_party/paras. Nothing in Step 2 calls them
-    # yet (the standalone `funsuite paras`), so no rule environment.
-    SetupStep("paras", helpers=("paras",)),
+    # (and their metadata file) setup installs in third_party/paras. Step 2 calls them when asked
+    # (`--paras`, `step2.paras.enabled`; opt-in, T243): its rule runs in raichu.yaml and only
+    # launches the driver. Opt-in governs running, never installing: setup installs and verifies it.
+    SetupStep("paras", helpers=("paras",), rule_envs=("raichu.yaml",)),
     SetupStep("classyfire", rule_envs=("bgc_mac_map.yaml",)),
     # CHAMOIS (T51) runs from FUNSUITE_CHAMOIS_ENV, from any funsuite environment (the Step 3
     # rule runs in bgc_mac_map.yaml); its model and HMMs ship inside the conda package. It is
@@ -331,6 +332,7 @@ def required_tools_for_step(
     chamois: bool = False,
     skip_admet_ai: bool = False,
     deeppk: bool = False,
+    paras: bool = False,
 ) -> list[str]:
     """Names of the tools a pipeline step will call with the given options.
 
@@ -339,13 +341,17 @@ def required_tools_for_step(
     every execution path gates on the same real tools. Each name must pass ``ensure_tool_ready``.
     """
     if step == 2:
+        # PARAS / PARASECT (T243) only when the run asks for it (`--paras`, `step2.paras.enabled: true`, the
+        # launcher's box; opt-in): a fourth A-domain predictor, under any engine.
+        extra = ["paras"] if paras else []
         if engine == "maspr":
             # MASPR alone relabels the A domains: no RAIChU synthesis runs, so there is no
             # SMILES for BGC-MAP to score and neither is gated.
-            return ["maspr"]
+            return ["maspr", *extra]
         tools: list[str] = []
         if engine == "ensemble":
             tools.append("stachelhaus_nn")
+        tools.extend(extra)
         if engine in ("ensemble", "raichu") and not skip_raichu:
             tools.append("raichu")
         if not skip_bgc_map:
@@ -444,6 +450,21 @@ def step3_options_from_config(config: Mapping[str, Any]) -> dict[str, bool]:
         "skip_classyfire": (config.get("classyfire") or {}).get("enabled", True) is False,
         "chamois": _setting_is_true(chamois_setting),
     }
+
+
+def step2_paras_from_config(config: Mapping[str, Any]) -> tuple[bool, str]:
+    """``(asked, model)``: whether a Snakemake config asks Step 2 for PARAS and which model (T243).
+
+    The ``step2.paras`` section the Step 2 strategy turns into ``funsuite structure --paras --paras-model <model>``:
+    ``enabled`` of ``true``, ``"true"``, ``"yes"``, ``"on"`` or ``"1"`` asks for it (opt-in, like ``deeppk.enabled``:
+    ``snakemake --config`` gives the rule a string), anything else does not; ``model`` defaults to the standard PARAS model.
+    The ``onstart`` gate verifies PARAS exactly when the rule will ask for it; ``tests/test_workflow_patterns.py`` keeps the
+    strategy and this equal.
+    """
+    section = (config.get("step2") or {}).get("paras") or {}
+    if not isinstance(section, Mapping):
+        raise ValueError(f"step2.paras must be a mapping (enabled, model), got {type(section).__name__}")
+    return _setting_is_true(section.get("enabled")), str(section.get("model") or PARAS_DEFAULT_MODEL)
 
 
 def step4_options_from_config(config: Mapping[str, Any]) -> dict[str, bool]:

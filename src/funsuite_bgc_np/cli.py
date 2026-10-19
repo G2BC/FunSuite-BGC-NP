@@ -118,6 +118,7 @@ from .starfish import (
 )
 from .step2_structure_predictor import (
     MasprRunner,
+    ParasRunner,
     Step2StructurePredictor,
     predict_sample_with_maspr,
 )
@@ -1597,6 +1598,25 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help=argparse.SUPPRESS,
     )
+    # PARAS / PARASECT as a fourth A-domain predictor (T243; opt-in, the user's decision of 2026-10-19).
+    structure_parser.add_argument(
+        "--paras",
+        action="store_true",
+        default=False,
+        help="Also ask upstream PARAS (Terlouw et al. 2026; opt-in, run locally by a batch driver in the funsuite-paras env "
+        "on the models `funsuite setup --tools paras` installs, no network) about the whole proteins whose A domains the "
+        "structure route lets a predictor read (the ones MASPR is sent). Its call is added last to each joined A domain's "
+        "predictor_calls (after antiSMASH, Stachelhaus-NN and MASPR), with its own number and its top 5.",
+    )
+    structure_parser.add_argument(
+        "--paras-model",
+        dest="paras_model",
+        choices=PARAS_MODEL_KEYS,
+        default=None,
+        help=f"With --paras: the model asked (default {PARAS_DEFAULT_MODEL}, PARAS trained on 37 substrates; "
+        "paras-all-substrates: 249 substrates, about 7 GB of memory; parasect / parasect-bacterial: PARASECT, its calls "
+        "labelled PARASECT, an interaction probability per substrate).",
+    )
     structure_parser.add_argument(
         "--tools",
         default="maspr,raichu",
@@ -3060,6 +3080,10 @@ def main(argv: list[str] | None = None) -> int:
             else None
         )
 
+        paras_asked = bool(getattr(args, "paras", False))
+        paras_model = getattr(args, "paras_model", None)
+        if paras_model is not None and not paras_asked:
+            parser.error("--paras-model chooses the model of --paras: pass --paras as well (PARAS is opt-in)")
         reporter = _reporter(args)
         engine = getattr(args, "engine", "ensemble")
         skip_raichu = getattr(args, "skip_raichu", False)
@@ -3073,11 +3097,27 @@ def main(argv: list[str] | None = None) -> int:
         # Pre-flight: every engine this run will call is verified before any work starts
         # (no downloads during initialization).
         for tool in required_tools_for_step(
-            2, engine=engine, skip_raichu=skip_raichu, skip_bgc_map=skip_bgc_map
+            2, engine=engine, skip_raichu=skip_raichu, skip_bgc_map=skip_bgc_map, paras=paras_asked
         ):
             ensure_tool_ready(tool, reporter=reporter, auto_download=False)
         reporter.complete_initialization()
         log = reporter.start_tool(2, 1, 1, step2_label)
+        paras_runner = (
+            ParasRunner(
+                model=paras_model or PARAS_DEFAULT_MODEL,
+                threads=args.cpus,
+                on_line=lambda line: reporter.progress(f"[paras driver] {line}", log_file=log, stdout=False),
+            )
+            if paras_asked
+            else None
+        )
+        if paras_runner is not None:
+            reporter.progress(
+                f"PARAS requested: upstream's {paras_runner.model} model (one driver process in the funsuite-paras env, the "
+                f"model from {paras_root()}, no network) on the proteins the routes let an A-domain predictor read; its call "
+                "is added last to their predictor_calls.",
+                log_file=log,
+            )
         reporter.progress(
             f"Routing the cores and predicting the structures the routes allow for {consolidated_json.name}...",
             log_file=log,
@@ -3096,7 +3136,9 @@ def main(argv: list[str] | None = None) -> int:
             if engine == "maspr"
             else None
         )
-        predictor = Step2StructurePredictor(maspr=maspr_runner, timeout_min=args.timeout_min, cpus=args.cpus)
+        predictor = Step2StructurePredictor(
+            maspr=maspr_runner, timeout_min=args.timeout_min, cpus=args.cpus, paras=paras_runner
+        )
         report = predictor.process_sample(
             input_path=consolidated_json,
             output_path=out_p,
@@ -3130,6 +3172,16 @@ def main(argv: list[str] | None = None) -> int:
             reporter.progress(
                 f"{partial_count} of them are partial (a wildcard atom for an unassigned module): kept and "
                 "flagged in structure_completeness, and withheld from BGC-MAP (metadata.withheld.bgc_map).",
+                log_file=log,
+            )
+        paras_meta = report.metadata.get("paras")
+        if isinstance(paras_meta, dict):
+            reporter.progress(
+                f"{paras_meta['tool']} ({paras_meta['model']}, {paras_meta['score_kind']}): {paras_meta['proteins_asked']} "
+                f"protein(s) asked in {paras_meta['driver_runs']} driver run(s), {paras_meta['domains_found']} A domain(s) "
+                f"found; joined to {paras_meta['domains_joined']} of Step 2's A domains, {paras_meta['domains_not_joined']} "
+                f"could not be joined (metadata.step2_warnings, stage paras); {paras_meta['calls_recorded']} A-domain "
+                "record(s) carry its call.",
                 log_file=log,
             )
         map_scored = sum(1 for p in report.predictions if getattr(p, "bgc_map_match_score", None) is not None)

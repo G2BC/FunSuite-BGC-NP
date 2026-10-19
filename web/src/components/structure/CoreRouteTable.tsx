@@ -204,7 +204,18 @@ const CoreDetails: React.FC<{ core: CoreView; id: string }> = ({ core, id }) => 
                       <span className="font-mono text-slate-600 dark:text-slate-400">{call.rank ?? '?'}.</span>{' '}
                       <span className="font-semibold">{call.tool}</span>: <span className="font-mono">{call.substrate}</span>
                       {call.confidence !== null && (
-                        <span className="text-slate-600 dark:text-slate-400"> (confidence {call.confidence}, as the predictor gave it)</span>
+                        <span className="text-slate-600 dark:text-slate-400">
+                          {' '}
+                          (confidence {call.confidence}, as the predictor gave it{call.scoreKind ? `; score kind ${call.scoreKind}` : ''})
+                        </span>
+                      )}
+                      {call.alternatives && (
+                        <span className="block ml-4 text-slate-600 dark:text-slate-400">
+                          then:{' '}
+                          {call.alternatives
+                            .map((alt) => `${alt.substrate}${alt.confidence !== null ? ` ${alt.confidence}` : ''}`)
+                            .join(', ')}
+                        </span>
                       )}
                     </li>
                   ))}

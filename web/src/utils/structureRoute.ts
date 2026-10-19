@@ -287,6 +287,10 @@ export interface CoreCall {
   /** As the predictor gave it (antiSMASH's constant 1.0 and the Stachelhaus-NN similarity are not probabilities); null for MASPR. */
   confidence: number | null;
   rank: number | null;
+  /** What `confidence` is, as the producer named it (`vote_fraction` for PARAS, T243); present only when the call records it. */
+  scoreKind?: string;
+  /** The predictor's own next-ranked substrates (PARAS's top 5 after its call, T243); present only when the call records some. */
+  alternatives?: { substrate: string; confidence: number | null; rank: number | null }[];
 }
 
 /** One A (or AT) domain of the core and every predictor's call on it (`ADomainFeature.predictor_calls`, T227, decision D17). */
@@ -380,12 +384,26 @@ function coreDomainCalls(prediction: TierAStructurePrediction, locusTag: string 
       headlineTool: nonEmptyString(domain.tool),
       calls: (Array.isArray(domain.predictor_calls) ? (domain.predictor_calls as unknown[]) : [])
         .filter(isObject)
-        .map((call) => ({
-          tool: nonEmptyString(call.tool) ?? '',
-          substrate: nonEmptyString(call.substrate) ?? '',
-          confidence: finiteNumber(call.confidence),
-          rank: nonNegativeInteger(call.rank),
-        }))
+        .map((call) => {
+          const scoreKind = nonEmptyString(call.score_kind);
+          const alternatives = (Array.isArray(call.alternatives) ? (call.alternatives as unknown[]) : [])
+            .filter(isObject)
+            .map((alt) => ({
+              substrate: nonEmptyString(alt.substrate) ?? '',
+              confidence: finiteNumber(alt.confidence),
+              rank: nonNegativeInteger(alt.rank),
+            }))
+            .filter((alt) => alt.substrate !== '');
+          return {
+            tool: nonEmptyString(call.tool) ?? '',
+            substrate: nonEmptyString(call.substrate) ?? '',
+            confidence: finiteNumber(call.confidence),
+            rank: nonNegativeInteger(call.rank),
+            // T243: only when the producer recorded them, so a call of the other predictors reads exactly as before
+            ...(scoreKind !== null ? { scoreKind } : {}),
+            ...(alternatives.length > 0 ? { alternatives } : {}),
+          };
+        })
         .filter((call) => call.tool !== '' && call.substrate !== ''),
     }));
 }

@@ -43,6 +43,9 @@ ALL_PIPELINE_TOOLS = [
     {"id": "ripp", "name": "Fungal RiPP Hunter (FunSuite heuristic)", "step": 2, "stageName": "Step 2: Structure Prediction"},
     {"id": "raichu", "name": "RAIChU Enzymatic Synthesis", "step": 2, "stageName": "Step 2: Structure Prediction"},
     {"id": "bgcmap", "name": "BGC-MAP Cross-Modal Match", "step": 2, "stageName": "Step 2: Structure Prediction"},
+    # PARAS (T243, opt-in): upstream's standard PARAS model as a fourth A-domain predictor, run locally in funsuite-paras;
+    # its card is `bypassed` ("not requested") unless the launcher's box was ticked (no card may claim it ran, T11).
+    {"id": "paras", "name": "PARAS (A-domain substrates, local; optional)", "step": 2, "stageName": "Step 2: Structure Prediction", "optIn": True},
     # Step 3
     {"id": "bgcmac", "name": "BGC-MAC (Biosynthetic Ensemble)", "step": 3, "stageName": "Step 3: Chemical Classification"},
     # NPClassifier (T38, T191): upstream NP-Classifier run locally in funsuite-npclassifier on every

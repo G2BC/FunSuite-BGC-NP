@@ -1047,6 +1047,45 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.deepStrictEqual(readers, ['src/utils/structureRoute.ts'], 'only the route helper reads the routing evidence (T231)');
   });
 
+  // T243: PARAS / PARASECT is a fourth predictor of `predictor_calls`, opt-in. The two fields a PARAS call adds (`score_kind`,
+  // `alternatives`) and their entity are hand-synced across models.py, bgc.ts and the dictionary; they are optional and left out of
+  // a call that does not record them (so an older report, and a run without --paras, are written as before); `metadata.paras`,
+  // the `paras` warning stage and the job parameter are documented; and the producer's opt-in and rank are where the guide says.
+  it('should type and document the PARAS call of predictor_calls, its alternatives and its record (T243)', () => {
+    const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+    const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+    const producer = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'step2_structure_predictor.py'), 'utf-8');
+
+    for (const entity of ['PredictorCall', 'PredictorAlternative']) {
+      const fields = pydanticFields(models, entity);
+      assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
+      assert.deepStrictEqual([...tsInterfaceFields(types, entity)].sort(), [...fields].sort(), `bgc.ts ${entity} must declare exactly the models.py fields`);
+      const section = dictionarySection(dictionary, entity);
+      for (const field of fields) {
+        assert.ok(section.includes(`| \`${field}\` |`), `data dictionary ${entity} must document ${field}`);
+      }
+    }
+    assert.ok(pydanticFields(models, 'PredictorCall').includes('score_kind') && pydanticFields(models, 'PredictorCall').includes('alternatives'));
+    // optional on both sides, and left out of the serialised call when unset (a test on the Python side checks the bytes)
+    assert.match(types, /\n {2}score_kind\?: string \| null;\n {2}alternatives\?: PredictorAlternative\[\];/);
+    assert.match(models, /score_kind: str \| None = None/);
+    assert.match(models, /alternatives: list\[PredictorAlternative\] = Field\(default_factory=list\)/);
+    assert.match(models, /@model_serializer\(mode="wrap"\)\n {4}def _leave_out_unset/);
+    assert.match(dictionarySection(dictionary, 'PredictorCall'), /Before T243 no call carries `score_kind` or `alternatives`/);
+    // what the record and the report say, documented
+    const adomain = dictionarySection(dictionary, 'ADomainFeature');
+    for (const key of ['paras_domain', 'paras_note', 'step2_start', 'domain_nr']) assert.ok(adomain.includes(`\`${key}\``), `ADomainFeature metadata must document ${key}`);
+    const report = dictionarySection(dictionary, 'Step2StructureReport');
+    for (const key of ['paras', 'score_kind', 'rank_rule', 'calls_recorded', 'driver_runs', 'domains_not_joined']) assert.ok(report.includes(`\`${key}\``), `metadata.paras must document ${key}`);
+    assert.ok(dictionarySection(dictionary, 'Step2Warning').includes('`paras`'));
+    assert.ok(dictionarySection(dictionary, 'JobParameters').includes('`paras.requested`'));
+    // the producer: opt-in (no runner, no trace), the call last, the key absent without it
+    assert.match(producer, /paras: ParasRunner \| None = None/);
+    assert.match(producer, /rank=max\(\(c\.rank for c in dom\.predictor_calls\), default=0\) \+ 1,/);
+    assert.match(producer, /\*\*\(\{"paras": self\._paras\.report_metadata\(predictions\)\} if self\._paras is not None else \{\}\),/);
+  });
+
   // T228: the structure route recorded beside the Tractability Gate is hand-synced across models.py, bgc.ts and the data dictionary
   // (3 new entities, route fields on CoreEvidence, TierAStructurePrediction and Step2StructureReport). Every Pydantic field is typed and
   // documented, the reason codes the router can write are all documented, the route vocabulary is the same in the three places, an
@@ -1498,6 +1537,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       'antismash-dir',
       'antismash-gbk',
       'antismash-json',
+      'paras',
       'raichu-alternative',
       'raichu-cyclic',
       'raichu-region',

@@ -44,6 +44,9 @@ export interface PipelineStartOptions {
   // sent anywhere), to predict ChemOnt classes from each region's genes. Off unless the user ticks the
   // box; a JSON boolean only, and never a binary, environment or path.
   chamois?: boolean;
+  // PARAS (T243): true adds upstream PARAS's standard model as a fourth A-domain predictor of Step 2, run locally
+  // (nothing is sent anywhere). Off unless the user ticks the box; a JSON boolean only, never a model, environment or path.
+  paras?: boolean;
 }
 
 /** What the server can run for the tools whose inputs or modes the launcher collects (T70, T71). */
@@ -66,6 +69,8 @@ export interface LauncherToolAvailability {
   deeppk: { ready: boolean; errors: string[] };
   /** CHAMOIS's local checks (the chamois binary, its packages and bundled model); nothing is sent anywhere. */
   chamois: { ready: boolean; errors: string[] };
+  /** PARAS's local checks (its helper environment, programs, packages and the pinned model files); nothing is sent anywhere. */
+  paras: { ready: boolean; errors: string[] };
 }
 
 export interface InterproscanTsvUploadResult {
@@ -98,7 +103,7 @@ export interface ToolTelemetry {
   /** The real file or folder the card produced, as the runner wrote it (absolute); empty until then. */
   outputArtifact?: string;
   logSnippet?: string;
-  /** An opt-in tool (CHAMOIS, Deep-PK): it runs only when the launcher's box was ticked. */
+  /** An opt-in tool (PARAS, CHAMOIS, Deep-PK): it runs only when the launcher's box was ticked. */
   optIn?: boolean;
 }
 

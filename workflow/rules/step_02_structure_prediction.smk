@@ -27,6 +27,8 @@ rule step2_structure_prediction:
         # `maspr_env` / `maspr_k` / `maspr_flank` reach `funsuite structure` as --maspr-env /
         # --maspr-k / --maspr-flank when the engine is "maspr" (T37); the MASPR driver runs
         # under `timeouts.step2` and `maspr_startup_timeout` is refused at parse time (T190).
+        # `paras: {enabled: true, model: ...}` adds --paras --paras-model under any engine (T243,
+        # opt-in); its driver runs in funsuite-paras (FUNSUITE_PARAS_ENV) under `timeouts.step2`.
         step2_config=config.get("step2", {}),
     script:
         "../scripts/run_structure_prediction.py"

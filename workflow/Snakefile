@@ -192,13 +192,20 @@ onstart:
     # `tools.step2` selects the TARGET (the `"structure" in STEP2_TOOLS or "maspr" in STEP2_TOOLS`
     # test that builds TARGETS accepts "structure" or the legacy "maspr");
     # which tools that target needs is decided by `step2.engine`, never by the entry's spelling.
+    # PARAS (T243) is opt-in: verified only when `step2.paras.enabled` is true, read by
+    # `step2_paras_from_config` with the strategy's own spellings (a test keeps the two equal).
     if {"structure", "maspr"} & set(step2_gate):
-        from funsuite_bgc_np.setup_tools import required_tools_for_step
+        from funsuite_bgc_np.setup_tools import (
+            required_tools_for_step,
+            step2_paras_from_config,
+        )
 
         step2_gate = [t for t in step2_gate if t not in ("structure", "maspr")]
         step2_gate.extend(
             t
-            for t in required_tools_for_step(2, engine=step2_engine)
+            for t in required_tools_for_step(
+                2, engine=step2_engine, paras=step2_paras_from_config(config)[0]
+            )
             if t not in step2_gate
         )
     # Step 3's gate follows the settings the rule turns into `funsuite classify` flags (T118): the

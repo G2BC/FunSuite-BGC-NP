@@ -10,12 +10,38 @@ from .base import run_step_command, StructurePredictionStrategy
 
 logger = logging.getLogger(__name__)
 
+#: The model ``funsuite structure --paras`` asks when ``step2.paras.model`` names none (``paras.PARAS_DEFAULT_MODEL``,
+#: which the strategies do not import: a test keeps the two equal).
+PARAS_DEFAULT_MODEL = "paras"
+
+
+def paras_enabled(config: dict[str, Any] | None) -> bool:
+    """Whether ``step2.paras.enabled`` asks Step 2 for PARAS (opt-in, T243): only a true value does.
+
+    ``true`` and the strings ``"1"``, ``"true"``, ``"yes"`` and ``"on"`` (case and surrounding space ignored:
+    ``snakemake --config`` gives a string) enable it; a missing key, ``false``, ``null`` and every other value mean off.
+    The ``onstart`` gate reads the switch with ``setup_tools.step2_paras_from_config``, which a test keeps equal to this.
+    """
+    value = ((config or {}).get("paras") or {}).get("enabled")
+    if isinstance(value, str):
+        return value.strip().lower() in ("1", "true", "yes", "on")
+    return value is True
+
+
+def paras_cli_options(config: dict[str, Any] | None) -> list[str]:
+    """``--paras --paras-model <model>`` for a ``step2:`` section that asks for PARAS, else nothing (T243)."""
+    if not paras_enabled(config):
+        return []
+    model = ((config or {}).get("paras") or {}).get("model") or PARAS_DEFAULT_MODEL
+    return ["--paras", "--paras-model", str(model)]
+
 
 class EnsembleStructureStrategy(StructurePredictionStrategy):
     """Default Step 2: antiSMASH harvest, Stachelhaus-NN for uncalled A domains, RAIChU, BGC-MAP.
 
     MASPR is not part of the ensemble run itself; its calls enter it through
-    ``funsuite structure --maspr-output <funsuite maspr JSON>`` (see the ``maspr`` strategy).
+    ``funsuite structure --maspr-output <funsuite maspr JSON>`` (see the ``maspr`` strategy). PARAS joins any of the three
+    strategies when ``step2.paras.enabled`` is true (``--paras --paras-model``, :func:`paras_cli_options`; opt-in, T243).
     """
 
     name: str = "ensemble"
@@ -40,6 +66,7 @@ class EnsembleStructureStrategy(StructurePredictionStrategy):
             str(output_tsv),
             "--engine",
             "ensemble",
+            *paras_cli_options(config),
         ]
 
         run_step_command(cmd, name="EnsembleStructureStrategy", timeout_key="step2", config=config, log_file=log_file, threads=threads)
@@ -72,6 +99,7 @@ class RaichuStructureStrategy(StructurePredictionStrategy):
             str(output_tsv),
             "--engine",
             "raichu",
+            *paras_cli_options(config),
         ]
 
         run_step_command(cmd, name="RaichuStructureStrategy", timeout_key="step2", config=config, log_file=log_file, threads=threads)
@@ -129,6 +157,7 @@ class MasprStructureStrategy(StructurePredictionStrategy):
             cmd += ["--maspr-k", str(cfg["maspr_k"])]
         if cfg.get("maspr_flank") is not None:
             cmd += ["--maspr-flank", str(cfg["maspr_flank"])]
+        cmd += paras_cli_options(cfg)
 
         run_step_command(cmd, name="MasprStructureStrategy", timeout_key="step2", config=config, log_file=log_file, threads=threads)
 

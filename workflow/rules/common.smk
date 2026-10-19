@@ -472,6 +472,40 @@ def _check_step2_retired_keys():
 
 _check_step2_retired_keys()
 
+#: Models `step2.paras.model` may name (T243): the `funsuite structure --paras-model` choices,
+#: `funsuite_bgc_np.paras.PARAS_MODEL_KEYS`, which tests/test_workflow_patterns.py keeps equal to this tuple.
+PARAS_MODEL_KEYS = ("paras", "paras-all-substrates", "parasect", "parasect-bacterial")
+#: Keys of the `step2.paras:` section: the opt-in switch and the model.
+STEP2_PARAS_KEYS = ("enabled", "model")
+
+
+def _check_step2_paras():
+    """`step2.paras` (T243, opt-in): a mapping of `enabled` and `model`, the model one of PARAS_MODEL_KEYS.
+    A misspelt key or an unknown model stops the workflow when it is parsed, instead of a job that runs
+    without PARAS or fails after Steps 1."""
+    section = (config.get("step2") or {}).get("paras")
+    if section is None:
+        return
+    if not isinstance(section, dict):
+        raise WorkflowError(
+            f"'step2.paras' must be a mapping of {', '.join(STEP2_PARAS_KEYS)}; got {section!r} (config/README.md)."
+        )
+    unknown = sorted(set(section) - set(STEP2_PARAS_KEYS))
+    if unknown:
+        raise WorkflowError(
+            f"Unknown key(s) in 'step2.paras': {', '.join(unknown)}. Known: {', '.join(STEP2_PARAS_KEYS)} "
+            "(config/README.md)."
+        )
+    model = section.get("model")
+    if model not in (None, "") and model not in PARAS_MODEL_KEYS:
+        raise WorkflowError(
+            f"Unknown PARAS model {model!r} (config key 'step2.paras.model'). Valid choices: "
+            f"[{', '.join(PARAS_MODEL_KEYS)}] (config/README.md)."
+        )
+
+
+_check_step2_paras()
+
 #: `npclassifier:` keys of the REST call NP-Classifier no longer makes (T191): the endpoint, request
 #: timeout, retries, request rate and answer cache. Only `enabled` is left. A workflow that still sets
 #: one stops when it is parsed, naming the new behaviour (refused, never ignored and never an alias).

@@ -15,6 +15,7 @@ import os
 import re
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -719,6 +720,114 @@ def test_an_unreachable_deeppk_service_fails_its_card_and_the_job(worker, monkey
     assert artifact == ""
 
 
+def _paras_card(job) -> tuple[str, str, str]:
+    card = job.tools["paras"]
+    return card.status, card.log_snippet, card.output_artifact
+
+
+#: What `funsuite structure --paras` writes into the Step 2 report (T243), as the PARAS card reads it.
+STEP2_PARAS_METADATA = {
+    "tool": "PARAS",
+    "model": "paras",
+    "method": "upstream:paras@2.0.2-zenodo-18682178",
+    "score_kind": "vote_fraction",
+    "proteins_asked": 6,
+    "domains_found": 9,
+    "domains_joined": 9,
+    "domains_not_joined": 1,
+    "calls_recorded": 6,
+    "driver_runs": 1,
+}
+
+
+def _step2_commands(monkeypatch) -> list[list[str]]:
+    """The `funsuite structure` commands a job runs (the Step 2 stub of `_run_steps_3_and_4` is wrapped)."""
+    commands: list[list[str]] = []
+    real = pipeline_runner.step2_command
+    monkeypatch.setattr(pipeline_runner, "step2_command", lambda *a, **k: commands.append(real(*a, **k)) or commands[-1])
+    return commands
+
+
+def test_paras_is_not_asked_and_its_card_is_bypassed_by_default(worker, monkeypatch):
+    """T243: PARAS is opt-in. A job that did not tick its box passes no --paras, verifies nothing of it, and its card says so."""
+    checked: list[tuple[int, list[str]]] = []
+    monkeypatch.setattr(
+        pipeline_runner, "_preflight", lambda jm, jid, rep, step, tools, **kw: checked.append((step, list(tools)))
+    )
+    commands = _step2_commands(monkeypatch)
+    job, *_ = _run_steps_3_and_4(worker, monkeypatch, SimpleNamespace(predictions=[], metadata={}))
+
+    assert job.status == "completed", job.error_message
+    assert [flag for flag in commands[0] if flag.startswith("--paras")] == []
+    assert not any("paras" in tools for _step, tools in checked)
+    status, snippet, artifact = _paras_card(job)
+    assert (status, snippet, artifact) == ("bypassed", pipeline_runner.PARAS_NOT_REQUESTED, "")
+    assert pipeline_runner.job_parameters(**_parameters_options())["step2"]["paras"] == {"requested": False}
+
+
+def test_paras_ticked_is_verified_before_step_1_passed_to_step_2_and_reported(worker, monkeypatch):
+    checked: list[tuple[int, list[str], Any]] = []
+    monkeypatch.setattr(
+        pipeline_runner,
+        "_preflight",
+        lambda jm, jid, rep, step, tools, **kw: checked.append((step, list(tools), kw.get("python"))),
+    )
+    commands = _step2_commands(monkeypatch)
+    step2_report = {**STEP2_REPORT, "metadata": {**STEP2_REPORT.get("metadata", {}), "paras": STEP2_PARAS_METADATA}}
+    job, sample_dir, *_ = _run_steps_3_and_4(
+        worker, monkeypatch, SimpleNamespace(predictions=[], metadata={}), step2_report=step2_report, paras=True
+    )
+
+    assert job.status == "completed", job.error_message
+    # verified before Step 1 runs, with the interpreter Step 2 runs in, and again with the Step 2 tools
+    assert checked[0][0] == 1 and checked[1][:2] == (2, ["paras"]) and checked[1][2] == pipeline_runner.step2_python()
+    assert any(step == 2 and "paras" in tools and len(tools) > 1 for step, tools, _python in checked)
+    assert any("PARAS was requested" in line and "nothing sent anywhere" in line for line in job.logs)
+    # the standard model only: the web never asks another
+    assert commands[0][-3:] == ["--paras", "--paras-model", "paras"]
+    status, snippet, artifact = _paras_card(job)
+    assert status == "completed"
+    assert snippet == (
+        "PARAS (paras, vote_fraction): 6 A-domain record(s) carry its call; 6 protein(s) asked in 1 driver run(s), "
+        "9 A domain(s) found; 1 could not be joined (metadata.step2_warnings, stage paras)"
+    )
+    assert artifact == str(sample_dir / "structures" / "step2_predictions.json")
+    recorded = json.loads((sample_dir / CONSOLIDATED).read_text())["metadata"]["parameters"]["step2"]["paras"]
+    assert recorded == {
+        "requested": True,
+        "model": "paras",
+        "tool": "PARAS",
+        "method": "upstream:paras@2.0.2-zenodo-18682178",
+        "upstream_version": "2.0.2",
+        "model_record": "zenodo-18682178",
+        "top_n": 5,
+        "score_kind": "vote_fraction",
+    }
+
+
+def test_the_web_job_never_asks_the_all_substrates_model():
+    """The all-substrates model (about 7.3 GB of memory) is a `--paras-model` / `step2.paras.model` choice only (T243)."""
+    command = pipeline_runner.step2_command(Path("/py"), Path("c.json"), Path("out"), Path("logs"), 2, paras=True)
+    assert command[command.index("--paras-model") + 1] == pipeline_runner.STEP2_PARAS_MODEL == "paras"
+    assert "--paras" not in pipeline_runner.step2_command(Path("/py"), Path("c.json"), Path("out"), Path("logs"), 2)
+
+
+def _parameters_options(**overrides):
+    return {
+        "mining_tools": ALL_MINING_TOOLS,
+        "cpus": 4,
+        "skip_corefinder": True,
+        "skip_bigscape": False,
+        "skip_mibig_blast": False,
+        "starfish_sketch_merge_bp": pipeline_runner.STARFISH_DEFAULT_SKETCH_MERGE_BP,
+        "smips_on_tsv": False,
+        "icsbgc_skip_cassis": False,
+        "deeppk": False,
+        "chamois": False,
+        **overrides,
+    }
+
+
 def _chamois_card(job) -> tuple[str, str, str]:
     card = job.tools["chamois"]
     return card.status, card.log_snippet, card.output_artifact
@@ -1157,7 +1266,9 @@ def test_step2_cards_are_the_job_manager_step2_stages():
 
     step2 = {t["id"]: t["name"] for t in ALL_PIPELINE_TOOLS if t["step"] == 2}
     assert pipeline_runner.STEP2_TOOL_CARDS == ("tractability", "stachelhaus_nn", "ripp", "raichu", "bgcmap")
-    assert set(pipeline_runner.STEP2_TOOL_CARDS) == set(step2)
+    # The opt-in PARAS card (T243) is the one Step 2 card the runner fills only when the job asked for PARAS.
+    assert pipeline_runner.STEP2_PARAS_CARD == "paras"
+    assert {*pipeline_runner.STEP2_TOOL_CARDS, pipeline_runner.STEP2_PARAS_CARD} == set(step2)
     assert step2["stachelhaus_nn"].startswith("Stachelhaus-NN")
     assert "maspr" not in {t["id"] for t in ALL_PIPELINE_TOOLS}
 
@@ -1934,7 +2045,7 @@ def test_the_data_dictionary_documents_every_key_of_the_record():
     dictionary = (Path(__file__).resolve().parents[1] / "docs" / "data_dictionary.md").read_text(encoding="utf-8")
     start = dictionary.index("### C. Sub-Entity: `JobParameters`")
     section = dictionary[start : dictionary.index("\n---\n", start)]
-    record = {**_parameters(deeppk=True, chamois=True, skip_corefinder=False), "tool_methods": {}}
+    record = {**_parameters(deeppk=True, chamois=True, paras=True, skip_corefinder=False), "tool_methods": {}}
 
     def keys(value):
         for key, inner in value.items():

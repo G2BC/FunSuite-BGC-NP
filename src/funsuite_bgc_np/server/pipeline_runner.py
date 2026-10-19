@@ -61,6 +61,16 @@ from ..mibig_blast import (
 )
 from ..mining import discover_bgcs
 from ..npclassifier import NPCLASSIFIER_MODEL_RECORD, NPCLASSIFIER_MODELS, NPCLASSIFIER_PINNED_SHA
+from ..paras import (
+    PARAS_DEFAULT_MODEL,
+    PARAS_DEFAULT_TOP_N,
+    PARAS_MODEL_RECORD,
+    PARAS_VERSION,
+    SCORE_KINDS,
+    model_method,
+    model_tool,
+)
+from ..paras_driver import MODELS as PARAS_MODELS
 from ..reporting import PipelineReporter, TimeLimit, ToolTimeoutError, resolve_log_root
 from ..setup_envs import RAICHU_ENV_VAR
 from ..setup_tools import (
@@ -93,6 +103,9 @@ STEP2_ROUTES_TSV = Path("structures") / ROUTES_TSV_NAME
 STEP2_SVG_DIR = Path("structures") / "raichu"
 #: The web tool cards of Step 2 (job_manager), all filled from the Step 2 report (T87).
 STEP2_TOOL_CARDS = ("tractability", "stachelhaus_nn", "ripp", "raichu", "bgcmap")
+#: The opt-in PARAS card of Step 2 (T243): `bypassed` from the start unless the launcher's box was ticked, then filled
+#: from the report's `metadata.paras` like the others.
+STEP2_PARAS_CARD = "paras"
 #: The Step 1 cards of the mining tools `discover_bgcs` runs one after another. The consolidation's
 #: own cards (`mibig_blast`, `bigscape`, `consensus`, `corefinder`) turn running and completed from the
 #: reporter calls `consolidate_sample` makes around each stage (`consolidation.etl.ConsolidationStages`,
@@ -104,6 +117,10 @@ MINING_CARDS = ("antismash", "fbgm", "funbgcex", "smips", "cassis", "starfish", 
 MIBIG_SEARCH_SKIPPED = "MIBiG search skipped"
 #: What the card of an opt-in tool (decision 15) says when the launcher's box was not ticked.
 CHAMOIS_NOT_REQUESTED = "Not requested: CHAMOIS did not run (opt-in, nothing to send anywhere)"
+PARAS_NOT_REQUESTED = "Not requested: PARAS did not run (opt-in, local; predictor_calls hold the other predictors only)"
+#: The PARAS model a web job asks when the launcher's box is ticked: the standard model only. The all-substrates model
+#: (about 7.3 GB of memory) and PARASECT are `funsuite structure --paras-model` / `step2.paras.model` choices (T243).
+STEP2_PARAS_MODEL = PARAS_DEFAULT_MODEL
 DEEPPK_NOT_REQUESTED = "Not requested: no SMILES was sent to the Deep-PK server"
 STEP3_CLASSIFICATION_JSON = Path("classification") / "step3_classification.json"
 STEP3_CLASSIFICATION_TSV = Path("classification") / "chemical_classification.tsv"
@@ -753,14 +770,20 @@ def _report_chamois_status(
 
 
 def step2_command(
-    python: Path, consolidated_json: Path, sample_out_dir: Path, log_dir: Path, cpus: int | None = None
+    python: Path,
+    consolidated_json: Path,
+    sample_out_dir: Path,
+    log_dir: Path,
+    cpus: int | None = None,
+    paras: bool = False,
 ) -> list[str]:
     """The ``funsuite structure`` call of a web job (T87), run with ``python`` (``step2_python``).
 
     The same run the runner made in-process before: the ensemble engine with RAIChU, BGC-MAP and
     the RiPP hunter (:data:`STEP2_ENGINE`, :data:`STEP2_SKIPPED`), the sample's antiSMASH
     directory, and the output-contract paths the Snakemake rule declares. Its own run logs go
-    under ``log_dir``. ``--cpus`` is the job's allocation (``None``: every available CPU, T100).
+    under ``log_dir``. ``--cpus`` is the job's allocation (``None``: every available CPU, T100). ``paras`` (the
+    launcher's PARAS box, opt-in, T243) adds ``--paras --paras-model paras``: the standard model, never another.
     """
     return [
         str(python),
@@ -783,6 +806,7 @@ def step2_command(
         str(resolve_cpus(cpus)),
         "--log-dir",
         str(log_dir),
+        *(["--paras", "--paras-model", STEP2_PARAS_MODEL] if paras else []),
     ]
 
 
@@ -831,6 +855,7 @@ def job_parameters(
     icsbgc_skip_cassis: bool,
     deeppk: bool,
     chamois: bool,
+    paras: bool = False,
 ) -> dict[str, Any]:
     """The thresholds and switches a web job runs with, the record stored as
     ``metadata["parameters"]`` of its report (T126).
@@ -898,6 +923,8 @@ def job_parameters(
             # The structure routing's two constants (T228, T235; no option anywhere, so the job runs these): copied from the
             # table, with every key it has, never retyped. The mapping's own digests are the Step 2 report's `routing`.
             "routing": defaults("structure_routing"),
+            # PARAS (opt-in, T243): asked or not and, asked, which model, record and code answer (the constants of paras.py).
+            "paras": {"requested": bool(paras), **(_paras_parameters() if paras else {})},
         },
         "step3": {
             "bgc_mac": {"esm_working_set_mb": esm_mb},
@@ -914,6 +941,20 @@ def job_parameters(
         "step4": {
             "deeppk": {"requested": bool(deeppk), **(_settings(DeepPKConfig()) if deeppk else {})},
         },
+    }
+
+
+def _paras_parameters() -> dict[str, Any]:
+    """What a web job's PARAS call is made with (T243): the standard model, its method label and record, the top-k kept and
+    what its number is; never retyped (:mod:`funsuite_bgc_np.paras`)."""
+    return {
+        "model": STEP2_PARAS_MODEL,
+        "tool": model_tool(STEP2_PARAS_MODEL),
+        "method": model_method(STEP2_PARAS_MODEL),
+        "upstream_version": PARAS_VERSION,
+        "model_record": PARAS_MODEL_RECORD,
+        "top_n": PARAS_DEFAULT_TOP_N,
+        "score_kind": SCORE_KINDS[PARAS_MODELS[STEP2_PARAS_MODEL][2]][0],
     }
 
 
@@ -955,6 +996,23 @@ def record_job_parameters(consolidated_json: Path, data: dict[str, Any], paramet
     metadata = data.setdefault("metadata", {})
     metadata[JOB_PARAMETERS_KEY] = {**parameters, "tool_methods": _recorded_tool_methods(data)}
     _write_json_atomic(consolidated_json, data)
+
+
+def _report_paras_status(job_manager: JobManager, job_id: str, report: Step2StructureReport, report_json: Path) -> None:
+    """The PARAS card (T243), from the report's ``metadata.paras``: present only when the job asked for PARAS, so a report
+    without it leaves the card as the job set it (``bypassed``, not requested). Every figure is the report's own."""
+    meta = report.metadata.get("paras")
+    if not isinstance(meta, dict):
+        return
+    not_joined = int(meta.get("domains_not_joined") or 0)
+    snippet = (
+        f"{meta.get('tool')} ({meta.get('model')}, {meta.get('score_kind')}): {int(meta.get('calls_recorded') or 0)} A-domain "
+        f"record(s) carry its call; {int(meta.get('proteins_asked') or 0)} protein(s) asked in "
+        f"{int(meta.get('driver_runs') or 0)} driver run(s), {int(meta.get('domains_found') or 0)} A domain(s) found"
+    )
+    if not_joined:
+        snippet += f"; {not_joined} could not be joined (metadata.step2_warnings, stage paras)"
+    job_manager.update_tool_status(job_id, STEP2_PARAS_CARD, "completed", snippet, str(report_json))
 
 
 def _report_step2_status(
@@ -1032,6 +1090,8 @@ def _report_step2_status(
         job_manager.update_tool_status(
             job_id, "ripp", "bypassed", "No RiPP BGC with a region GenBank file reached the hunter"
         )
+
+    _report_paras_status(job_manager, job_id, report, report_json)
 
     drawn = sum(1 for p in preds if p.predicted_structure_smiles)
     svgs = sum(1 for p in preds if p.raichu_product_svg)
@@ -1138,8 +1198,9 @@ def launcher_tool_availability() -> dict[str, Any]:
     the offline settings, cache directory and rdkit check, which never contacts the service (the
     launcher's box only says whether a job that asks for it would pass its pre-flight). CHAMOIS
     (T101) is ``check_tool_health("chamois")``: the ``chamois`` binary, its packages and its bundled
-    model, all local (the box says whether a job that asks for it would pass its pre-flight).
-    Nothing is installed; the launcher never takes a tool location from the client.
+    model, all local (the box says whether a job that asks for it would pass its pre-flight). PARAS (T243) is
+    ``check_tool_health("paras")``: its helper environment, programs, packages and the five pinned model files (no model
+    is loaded). Nothing is installed; the launcher never takes a tool location from the client.
     """
     cassis = check_tool_health("cassis")
     smips = check_tool_health("smips")
@@ -1148,6 +1209,7 @@ def launcher_tool_availability() -> dict[str, Any]:
     scan_problems = verify_icsbgc_dependencies(skip_cassis=True)
     deeppk = check_tool_health("deeppk")
     chamois = check_tool_health("chamois")
+    paras = check_tool_health("paras")
     return {
         "cassis": {"ready": bool(cassis["ready"]), "errors": list(cassis["errors"])},
         "smips": {
@@ -1164,6 +1226,7 @@ def launcher_tool_availability() -> dict[str, Any]:
         },
         "deeppk": {"ready": bool(deeppk["ready"]), "errors": list(deeppk["errors"])},
         "chamois": {"ready": bool(chamois["ready"]), "errors": list(chamois["errors"])},
+        "paras": {"ready": bool(paras["ready"]), "errors": list(paras["errors"])},
     }
 
 
@@ -1271,6 +1334,7 @@ def _mark_cards_that_will_not_run(
     skip_corefinder: bool,
     chamois: bool,
     deeppk: bool,
+    paras: bool = False,
 ) -> None:
     """Turn the card of every tool this job will not run to ``bypassed``, before Step 1 starts (T122).
 
@@ -1292,6 +1356,8 @@ def _mark_cards_that_will_not_run(
         job_manager.update_tool_status(job_id, "chamois", "bypassed", CHAMOIS_NOT_REQUESTED)
     if not deeppk:
         job_manager.update_tool_status(job_id, "deeppk", "bypassed", DEEPPK_NOT_REQUESTED)
+    if not paras:
+        job_manager.update_tool_status(job_id, STEP2_PARAS_CARD, "bypassed", PARAS_NOT_REQUESTED)
 
 
 def _close_mibig_search_card(
@@ -1354,6 +1420,7 @@ def run_pipeline_worker(
     icsbgc_skip_cassis: bool = False,
     deeppk: bool = False,
     chamois: bool = False,
+    paras: bool = False,
     job_manager: JobManager = global_job_manager,
 ) -> None:
     """Sequential runner executing Steps 1, 2, 3, and 4 in a background thread.
@@ -1369,7 +1436,10 @@ def run_pipeline_worker(
     it nothing is sent and the Deep-PK card is ``bypassed``. ``chamois`` (the launcher's CHAMOIS
     box, off by default; decision 15, T101) runs CHAMOIS in Step 3 (in-process, through its own
     conda env, ``FUNSUITE_CHAMOIS_ENV``; nothing is sent anywhere) and verifies it before Step 1
-    starts; without it no CHAMOIS run happens and its card is ``bypassed``.
+    starts; without it no CHAMOIS run happens and its card is ``bypassed``. ``paras`` (the launcher's PARAS box, off by
+    default; T243) adds PARAS's standard model as a fourth A-domain predictor of Step 2 (``--paras``, in the
+    ``funsuite-paras`` env, nothing sent anywhere), verified with the Step 2 interpreter before Step 1 starts; without it
+    its card is ``bypassed``.
 
     The job sets no threshold (decision 21): every tool runs on its documented default. The values
     in force are logged once the pre-flight has passed and written into the dataset Step 1
@@ -1441,6 +1511,7 @@ def run_pipeline_worker(
             icsbgc_skip_cassis=icsbgc_scan_only,
             deeppk=deeppk,
             chamois=chamois,
+            paras=paras,
         )
         step1_required = [
             *(
@@ -1474,6 +1545,14 @@ def run_pipeline_worker(
                 "region GenBank files (nothing is sent anywhere); verifying its environment now.",
             )
             _preflight(job_manager, job_id, reporter, 3, ["chamois"])
+        if paras:
+            # Step 2 verifies PARAS again (with its interpreter), but only after Step 1: check it now, where it will run.
+            job_manager.append_log(
+                job_id,
+                "PARAS was requested: Step 2 will ask upstream PARAS (standard model, local, nothing sent anywhere) about "
+                "the A domains the structure route lets a predictor read; verifying its environment and models now.",
+            )
+            _preflight(job_manager, job_id, reporter, 2, ["paras"], python=step2_python(), hint=raichu_env_hint())
         if smips_on_tsv:
             job_manager.append_log(job_id, "Pre-flight: SMIPS on the uploaded InterProScan TSV")
             prepare_smips(reporter=reporter, interproscan_tsv=smips_interproscan_tsv)
@@ -1508,6 +1587,7 @@ def run_pipeline_worker(
             skip_corefinder=skip_corefinder,
             chamois=chamois,
             deeppk=deeppk,
+            paras=paras,
         )
 
         # Only the dataset this job's consolidation writes is accepted: snapshot any older
@@ -1671,7 +1751,13 @@ def run_pipeline_worker(
         # tools are verified with the same interpreter, not in the root environment (T87).
         python2 = step2_python()
         _preflight(
-            job_manager, job_id, reporter, 2, required_tools_for_step(2), python=python2, hint=raichu_env_hint()
+            job_manager,
+            job_id,
+            reporter,
+            2,
+            required_tools_for_step(2, paras=paras),
+            python=python2,
+            hint=raichu_env_hint(),
         )
 
         step2_out = sample_out_dir / STEP2_PREDICTIONS_JSON
@@ -1681,7 +1767,8 @@ def run_pipeline_worker(
         step2_svg.mkdir(parents=True, exist_ok=True)
         stale_step2 = _file_signature(step2_out)
 
-        for t_id in STEP2_TOOL_CARDS:
+        step2_cards = (*STEP2_TOOL_CARDS, STEP2_PARAS_CARD) if paras else STEP2_TOOL_CARDS
+        for t_id in step2_cards:
             job_manager.update_tool_status(job_id, t_id, "running")
 
         step2_label = "Structure Prediction (funsuite structure)"
@@ -1690,7 +1777,7 @@ def run_pipeline_worker(
         step2_error: str | None = None
         try:
             reporter.stream_command(
-                step2_command(python2, consolidated_json, sample_out_dir, step2_log.parent, cpus),
+                step2_command(python2, consolidated_json, sample_out_dir, step2_log.parent, cpus, paras=paras),
                 log_file=step2_log,
                 # The web runner passes no --timeout-min: `funsuite structure` bounds its BGC-MAP
                 # run by the same table value this limit is (TOOL_TIMEOUTS_MIN["step2"], T88).
@@ -1711,7 +1798,7 @@ def run_pipeline_worker(
                     f"Step 2 (funsuite structure with {python2}) did not write {step2_out} for this job."
                 )
         if step2_error:
-            for t_id in STEP2_TOOL_CARDS:
+            for t_id in step2_cards:
                 job_manager.update_tool_status(job_id, t_id, "failed", "funsuite structure failed; see the Step 2 log")
             raise RuntimeError(step2_error)
         report2 = Step2StructureReport.model_validate_json(step2_out.read_text(encoding="utf-8"))
@@ -1928,6 +2015,7 @@ def launch_pipeline_async(
     icsbgc_skip_cassis: bool = False,
     deeppk: bool = False,
     chamois: bool = False,
+    paras: bool = False,
     job_manager: JobManager = global_job_manager,
 ) -> str:
     """Creates a new Job and spawns background worker thread.
@@ -1966,6 +2054,7 @@ def launch_pipeline_async(
             "icsbgc_skip_cassis": icsbgc_skip_cassis,
             "deeppk": deeppk,
             "chamois": chamois,
+            "paras": paras,
             "job_manager": job_manager,
         },
         daemon=True,
