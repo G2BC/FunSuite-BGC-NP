@@ -391,10 +391,6 @@ SEQUENCE_NOTE_NO_TRANSLATION = (
     "no sequence: {producer} wrote no translation for this domain, and none is cut out of the gene "
     "protein (an offset in nucleotides ignores the strand and the introns)"
 )
-SEQUENCE_NOTE_PFAM_ACCESSION = (
-    "no sequence: the Pfam accession {accession} of the gene carries no position inside its protein, "
-    "so the domain spans the gene and has no translation of its own"
-)
 
 
 def error_text(exc: BaseException) -> str:
@@ -1133,8 +1129,9 @@ class StachelhausNnRunner(BaseTierATool):
         ``/translation`` of the ``aSDomain``, or the ``sequence`` of a Step 1 domain entry), or
         ``None`` with ``metadata["sequence_note"]`` saying why (T167): never a slice of the gene
         protein, and never the whole gene protein standing in for a domain. The Step 1 domain
-        entries of antiSMASH, FunBGCeX and f-BGM carry no sequence, so a domain taken from them,
-        or from a Pfam accession of the gene, has none.
+        entries of antiSMASH, FunBGCeX and f-BGM carry no sequence, so a domain taken from them has
+        none. A Pfam accession of the input file is no source (decision 34, T261): the consolidated
+        gene carries none.
 
         Args:
             bgc: Eligible ConsolidatedBGC instance.
@@ -1250,47 +1247,6 @@ class StachelhausNnRunner(BaseTierATool):
                                 },
                             )
                         )
-
-            # 3. Check Pfam accessions (PF00501 for A, PF00698 for AT)
-            if not gene_domains and gene.pfam:
-                has_pf00501 = any("PF00501" in p.upper() for p in gene.pfam)
-                has_pf00698 = any("PF00698" in p.upper() for p in gene.pfam)
-                if has_pf00501:
-                    gene_domains.append(
-                        ADomainFeature(
-                            domain_id=f"{gene.locus_tag}_A1",
-                            locus_tag=gene.locus_tag,
-                            domain_type="A",
-                            gene_name=gene.gene_name,
-                            start=gene.start,
-                            end=gene.end,
-                            strand=gene.strand,
-                            sequence=None,
-                            tool=self.name,
-                            metadata={
-                                "source": "Pfam_PF00501",
-                                "sequence_note": SEQUENCE_NOTE_PFAM_ACCESSION.format(accession="PF00501"),
-                            },
-                        )
-                    )
-                elif has_pf00698:
-                    gene_domains.append(
-                        ADomainFeature(
-                            domain_id=f"{gene.locus_tag}_AT1",
-                            locus_tag=gene.locus_tag,
-                            domain_type="AT",
-                            gene_name=gene.gene_name,
-                            start=gene.start,
-                            end=gene.end,
-                            strand=gene.strand,
-                            sequence=None,
-                            tool=self.name,
-                            metadata={
-                                "source": "Pfam_PF00698",
-                                "sequence_note": SEQUENCE_NOTE_PFAM_ACCESSION.format(accession="PF00698"),
-                            },
-                        )
-                    )
 
             catalytic_domains.extend(gene_domains)
 

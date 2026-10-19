@@ -1620,38 +1620,6 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
                 <span className="text-slate-500 dark:text-slate-400 font-sans">Coordinates: </span>
                 {hoveredGene.start.toLocaleString()} – {hoveredGene.end.toLocaleString()} bp ({strandPhrase(hoveredGene.strand)})
               </div>
-              {hoveredGene.ec_numbers && hoveredGene.ec_numbers.length > 0 && (
-                <div>
-                  <span className="text-slate-500 dark:text-slate-400 font-medium">EC Number: </span>
-                  <span className="text-emerald-700 dark:text-emerald-400 font-mono font-medium">
-                    {hoveredGene.ec_numbers.join(', ')}
-                  </span>
-                </div>
-              )}
-              {hoveredGene.pfam && hoveredGene.pfam.length > 0 && (
-                <div>
-                  <span className="text-slate-500 dark:text-slate-400 font-medium">Pfam: </span>
-                  <span className="text-purple-600 dark:text-purple-300 font-mono">
-                    {hoveredGene.pfam.join(', ')}
-                  </span>
-                </div>
-              )}
-              {hoveredGene.cazyme && hoveredGene.cazyme.length > 0 && (
-                <div>
-                  <span className="text-slate-500 dark:text-slate-400 font-medium">CAZyme: </span>
-                  <span className="text-amber-700 dark:text-amber-400 font-mono font-medium">
-                    {hoveredGene.cazyme.join(', ')}
-                  </span>
-                </div>
-              )}
-              {hoveredGene.secreted && hoveredGene.secreted.length > 0 && (
-                <div>
-                  <span className="text-slate-500 dark:text-slate-400 font-medium">Secreted: </span>
-                  <span className="text-pink-700 dark:text-pink-400 font-mono">
-                    {hoveredGene.secreted.join(', ')}
-                  </span>
-                </div>
-              )}
             </div>
           </div>
         )}

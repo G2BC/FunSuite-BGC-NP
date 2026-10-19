@@ -82,23 +82,12 @@ function assertMethodLabel(value, where) {
   assert.match(value, METHOD_LABEL_PATTERN, `${where}.method has an invalid provenance label: ${value}`);
 }
 
-// Gene annotation lists of GeneFeature (models.py, web/src/types/bgc.ts, docs/data_dictionary.md
-// section 3): each is a list of strings when present. Which genes carry any of them depends on the
-// qualifiers of the input GenBank (consolidation/genome_io.py), never on the ingestion code, so no
-// test here asks a sample for a non-empty one (T120); the extraction is unit-tested in
-// tests/test_consolidation.py.
-const GENE_ANNOTATION_LISTS = ['kegg', 'eggnog', 'go_terms', 'secreted', 'membrane'];
-
-function assertGeneAnnotationShapes(gene, where) {
-  for (const key of GENE_ANNOTATION_LISTS) {
-    const value = gene[key];
-    if (value === undefined) continue;
-    assert.ok(Array.isArray(value), `${where}.${key} must be an array when present, got ${typeof value}`);
-    for (const item of value) {
-      assert.strictEqual(typeof item, 'string', `${where}.${key} must hold strings, got ${typeof item}`);
-    }
-  }
-}
+// The GeneFeature lists the consolidation filled from the input GenBank's notes until T261 (decision 34: an input file
+// gives identity only). They are gone from models.py, web/src/types/bgc.ts and docs/data_dictionary.md section 3.
+const REMOVED_GENE_FIELDS = [
+  'ec_numbers', 'busco', 'pfam', 'interpro', 'kegg', 'eggnog', 'cog', 'go_terms',
+  'secreted', 'membrane', 'protease', 'cazyme', 'db_xrefs',
+];
 
 // Field names of a Pydantic class in models.py (4-space-indented `name:` lines of its body,
 // docstrings removed first).
@@ -460,12 +449,11 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     }
   });
 
-  it('should validate taxonomic metadata and gene functional annotations', { skip: skipReason }, () => {
+  it('should validate taxonomic metadata', { skip: skipReason }, () => {
     const rawContent = fs.readFileSync(samplePath, 'utf-8');
     const data = JSON.parse(rawContent);
 
-    // Shapes that hold for every sample: optional identity fields are strings, the taxonomy is a list
-    // of strings and every gene annotation list holds strings. Whether a gene has any is not asserted.
+    // Shapes that hold for every sample: optional identity fields are strings and the taxonomy is a list of strings.
     for (const key of ['organism', 'strain', 'tax_id']) {
       assert.ok(
         data[key] === null || data[key] === undefined || typeof data[key] === 'string',
@@ -474,15 +462,8 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     }
     assert.ok(Array.isArray(data.taxonomy), 'taxonomy must be array');
     assert.ok(data.taxonomy.every((rank) => typeof rank === 'string'), 'taxonomy must hold strings');
-    for (const bgc of data.bgcs) {
-      for (const gene of bgc.genes) {
-        assertGeneAnnotationShapes(gene, `${bgc.consolidated_id}.genes[${gene.locus_tag}]`);
-      }
-    }
 
     // Identity of one known assembly, keyed on its id (it passes vacuously for any other sample).
-    // Only the source feature's organism and taxonomy are pinned here; the annotations a gene carries
-    // depend on the input GenBank and are not (T120).
     if (data.sample_id === 'GCA_014839625.1') {
       assert.strictEqual(data.organism, 'Penicillium ucsense');
       assert.strictEqual(data.strain, 'S1M29');
@@ -491,30 +472,28 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     }
   });
 
-  it('should accept only lists of strings for gene functional annotations', () => {
-    // Synthetic genes: verification-only, never rendered by the app. A gene without any annotation
-    // is valid (KEGG reaches a gene only from the input's qualifiers), so is one with empty lists.
-    const annotated = {
-      kegg: ['K06963'],
-      eggnog: ['ENOG50XYZ'],
-      go_terms: ['GO:0003723'],
-      secreted: ['Y(1-20); signal peptide'],
-      membrane: ['1TM(helix)'],
-    };
-    const empty = { kegg: [], eggnog: [], go_terms: [], secreted: [], membrane: [] };
-    for (const gene of [annotated, empty, {}, { kegg: ['K06963'] }]) {
-      assertGeneAnnotationShapes(gene, 'synthetic');
+  // T261 (decision 34): a gene is what the input file names it. GeneFeature is the same in its three places, holds none of the
+  // lists the input's notes used to fill, and the dictionary says that gene and product are identity labels and annotations is
+  // CoreFinder's only.
+  it('should keep GeneFeature the same in models.py, bgc.ts and the data dictionary, with no annotation of the input file (T261)', () => {
+    const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+    const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+    const fields = pydanticFields(models, 'GeneFeature');
+    assert.deepStrictEqual(fields, [
+      'locus_tag', 'gene_name', 'product', 'start', 'end', 'strand', 'function', 'is_core', 'is_tailoring',
+      'annotations', 'domains', 'origins', 'annotation',
+    ]);
+    assert.deepStrictEqual([...tsInterfaceFields(types, 'GeneFeature')].sort(), [...fields].sort(), 'bgc.ts GeneFeature must declare exactly the models.py fields');
+    const section = dictionarySection(dictionary, 'GeneFeature');
+    const documented = [...section.matchAll(/^\| `(\w+)` \|/gm)].map((m) => m[1]);
+    assert.deepStrictEqual([...documented].sort(), [...fields].sort(), 'data dictionary GeneFeature must document exactly the models.py fields');
+    for (const field of REMOVED_GENE_FIELDS) {
+      assert.ok(!fields.includes(field) && !documented.includes(field), `${field} is no GeneFeature field any more`);
     }
-    const wrong = [
-      { kegg: 'K06963' },
-      { eggnog: null },
-      { go_terms: [3] },
-      { secreted: true },
-      { membrane: { helix: 1 } },
-    ];
-    for (const gene of wrong) {
-      assert.throws(() => assertGeneAnnotationShapes(gene, 'synthetic'), assert.AssertionError, JSON.stringify(gene));
-    }
+    assert.match(section, /decision 34/);
+    assert.match(section, /\| `product` \| `string \\\| null` \| No \| [^|]*identity label[^|]*never evidence/);
+    assert.match(section, /\| `annotations` \| [^\n]*CoreFinder[^\n]*nothing of the input file/);
   });
 
   it('should validate the Chemical Structure, Chemical Classification and Bioactivity & Properties schemas on enriched BGCs', { skip: skipReason }, () => {

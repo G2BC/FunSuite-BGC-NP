@@ -460,7 +460,12 @@ class GeneAnnotation(BaseModel):
 
 
 class GeneFeature(BaseModel):
-    """Consolidated gene feature inside a biosynthetic gene cluster."""
+    """Consolidated gene feature inside a biosynthetic gene cluster.
+
+    Its identity is the input file's (decision 34, T261): ``locus_tag``, the ``gene_name`` and ``product``
+    labels (identity, never evidence: decision 38), the coordinates and the strand. No functional annotation
+    of the input file is read into it; BGC Annotate's ``annotation`` is the pipeline's own.
+    """
 
     model_config = ConfigDict(extra="ignore")
 
@@ -473,19 +478,7 @@ class GeneFeature(BaseModel):
     function: str = "biosynthetic"
     is_core: bool = False
     is_tailoring: bool = False
-    ec_numbers: list[str] = Field(default_factory=list)
-    busco: list[str] = Field(default_factory=list)
-    pfam: list[str] = Field(default_factory=list)
-    interpro: list[str] = Field(default_factory=list)
-    kegg: list[str] = Field(default_factory=list)
-    eggnog: list[str] = Field(default_factory=list)
-    cog: list[str] = Field(default_factory=list)
-    go_terms: list[str] = Field(default_factory=list)
-    secreted: list[str] = Field(default_factory=list)
-    membrane: list[str] = Field(default_factory=list)
-    protease: list[str] = Field(default_factory=list)
-    cazyme: list[str] = Field(default_factory=list)
-    db_xrefs: list[str] = Field(default_factory=list)
+    # What CoreFinder recorded about the gene (``corefinder_role``, ``corefinder_function``); nothing of the input file.
     annotations: dict[str, Any] = Field(default_factory=dict)
     domains: list[dict[str, Any]] = Field(default_factory=list)
     origins: list[ToolEvidence] = Field(default_factory=list)

@@ -1082,20 +1082,8 @@ class ConsolidationEngine:
                         f"function={g.function}",
                         f"is_core={g.is_core}",
                     ]
-                    if g.kegg:
-                        g_attrs.append(f"KEGG={','.join(g.kegg)}")
-                    if g.eggnog:
-                        g_attrs.append(f"EggNog={','.join(g.eggnog)}")
-                    if g.secreted:
-                        g_attrs.append(f"secreted={','.join(g.secreted)}")
-                    if g.membrane:
-                        g_attrs.append(f"transmembrane={','.join(g.membrane)}")
-                    if g.ec_numbers:
-                        g_attrs.append(f"ec_number={','.join(g.ec_numbers)}")
-                    if g.pfam:
-                        g_attrs.append(f"pfam={','.join(g.pfam)}")
-                    if g.interpro:
-                        g_attrs.append(f"interpro={','.join(g.interpro)}")
+                    # Identity and the consolidation's own role only: no functional annotation of the input file
+                    # is exported (decision 34, T261)
                     fh.write(
                         f"{b.scaffold}\tFungiBGC-Consolidate\tCDS\t{g.start}\t{g.end}\t.\t{g_strand}\t.\t{';'.join(g_attrs)}\n"
                     )

@@ -6216,10 +6216,6 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
         ['components/explorer/BgcDataGrid.tsx', 'Inspect BGC ${bgc.consolidated_id}', 'tr', 'the explorer\'s rows'],
         ['components/structure/CatalyticDomainTable.tsx', 'Domain ${dom.domain_id}, predicted substrate', 'tr', 'the domain table\'s rows'],
         ['components/inspector/GeneFeatureTable.tsx', 'Inspect gene ${gene.gene_name', 'tr', 'the gene table\'s rows'],
-        ['components/inspector/GeneFeatureTable.tsx', 'enzyme.expasy.org/EC/${gene.ec_numbers[0]}', 'a', 'the EC chip of the gene table'],
-        ['components/inspector/GeneFeatureTable.tsx', 'www.cazy.org', 'a', 'the CAZy chip of the gene table'],
-        ['components/inspector/GeneFeatureTable.tsx', 'research/cog', 'a', 'the COG chip of the gene table'],
-        ['components/inspector/GeneFeatureTable.tsx', 'medial_search?q=${encodeURIComponent(goId)}', 'a', 'the GO links of the gene panel'],
       ]) {
         const t = tag(read(rel), needle, name);
         assert.match(t, /focus-visible:-outline-offset-2/, `${label}: the outline inside`);
@@ -9893,7 +9889,7 @@ describe('A gene whose arrow has no room for its locus tag has none, selected, h
     if (!/\{hoveredGene && \(\s*<div\s+className="absolute z-50 pointer-events-none/.test(track)) found.push('a hovered or focused gene shows its popover');
     if (!/\{hoveredGene\.gene_name \|\| hoveredGene\.locus_tag\}/.test(track)) found.push('the popover is titled with the gene name, or the locus tag when it has none');
     if (!/\(gene: GeneFeature, element: SVGGElement\) => \{\s*setHoveredGene\(gene\);/.test(track)) found.push('a focused gene shows the popover a hovered one shows (handleGeneFocus sets hoveredGene)');
-    if (!/<h4[^>]*>\s*<span>\{selectedGene\.locus_tag\}<\/span>/.test(table)) found.push('the gene panel\'s heading starts with the selected gene\'s locus tag');
+    if (!/<h4[^>]*>\s*<span[^>]*>\{selectedGene\.locus_tag\}<\/span>/.test(table)) found.push('the gene panel\'s heading starts with the selected gene\'s locus tag');
     if (!/\{gene\.gene_name && \(\s*<div className="text-xs text-slate-600 dark:text-slate-400 font-normal">\{gene\.locus_tag\}<\/div>\s*\)\}/.test(table)) found.push('the gene table prints the locus tag of a named gene under its name');
     return found;
   }
@@ -9939,7 +9935,7 @@ describe('A gene whose arrow has no room for its locus tag has none, selected, h
     only(mutate('track', 'aria-label={label}\n', ''), 'role="button"');
     only(mutate('track', '{hoveredGene.gene_name || hoveredGene.locus_tag}', '{hoveredGene.gene_name}'), 'popover is titled');
     only(mutate('track', '      setHoveredGene(gene);\n      setFocusRingTag', '      setFocusRingTag'), 'focused gene shows the popover');
-    only(mutate('table', '<span>{selectedGene.locus_tag}</span>', '<span>{selectedGene.gene_name}</span>'), 'gene panel');
+    only(mutate('table', '<span className="[overflow-wrap:anywhere]">{selectedGene.locus_tag}</span>', '<span className="[overflow-wrap:anywhere]">{selectedGene.gene_name}</span>'), 'gene panel');
     only(mutate('table', '<div className="text-xs text-slate-600 dark:text-slate-400 font-normal">{gene.locus_tag}</div>', ''), 'gene table prints');
     // A tag written a second time, outside the placement, is refused.
     only(mutate('track', '{gene.locus_tag}\n              </text>', '{gene.locus_tag}\n              </text>\n              <text x={0}>{gene.locus_tag}</text>'), 'one <text>');
@@ -10970,5 +10966,128 @@ describe('A step number is spelled in utils/steps.ts only; the stages and labels
     assert.match(progress, /Not run in a web job: \{stagesNotRun\.map\(\(stage\) => stage\.title\)\.join\(', '\)\}\./);
     assert.match(progress, /BGC coordinates consolidated, the \{stepTitle\(BGC_ANNOTATE\)\} report written, 2D RAIChU chemical structures synthesized/);
     assert.match(progress, /\{stagesRun\} of \{stages\.length\} pipeline steps run in a web job/);
+  });
+});
+
+describe('A gene shows what the input file names it and no functional annotation of that file (T261, decision 34)', () => {
+  // Until T261 the consolidation read the InterPro, Pfam, KEGG, eggNOG, COG, GO, EC, BUSCO, secreted, membrane, MEROPS, CAZy and
+  // db_xref notes of the input GenBank into thirteen GeneFeature lists, and the BGC page showed them: six columns and a three-card
+  // panel in the gene table, four rows of the track's gene popover, two terms of the global search. The same gene had them or not
+  // depending on who annotated the input. The fields left the contract (models.py, bgc.ts, the data dictionary), and every view of a
+  // gene now shows its identity: locus tag, name, product, coordinates, strand, and the BGC Mining role. No placeholder stands where a
+  // column was: BGC Annotate's own tab is card T281.
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const REMOVED = ['ec_numbers', 'busco', 'pfam', 'interpro', 'kegg', 'eggnog', 'cog', 'go_terms', 'secreted', 'membrane', 'protease', 'cazyme', 'db_xrefs'];
+  const FIELD_READ = new RegExp(`(?:\\?\\.|\\.)(?:${REMOVED.join('|')})\\b|\\[\\s*['"](?:${REMOVED.join('|')})['"]\\s*\\]|^\\s*(?:${REMOVED.join('|')})\\??:`);
+  // The databases the removed chips linked to; a link to one from a gene would be an annotation of the input file again.
+  const ANNOTATION_LINKS = /genome\.jp\/entry|uniprot\.org\/uniprotkb\?query|orthodb\.org|amigo\.geneontology|ebi\.ac\.uk\/interpro\/entry|enzyme\.expasy\.org|cazy\.org|research\/cog/;
+  const stripComments = (source) => source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const sources = () => {
+    const out = new Map();
+    for (const file of getAllFiles(webSrcDir, ['.ts', '.tsx'])) {
+      const rel = path.relative(webSrcDir, file);
+      if (!rel.startsWith(`tests${path.sep}`)) out.set(rel, fs.readFileSync(file, 'utf-8'));
+    }
+    return out;
+  };
+
+  function fieldFindings(files) {
+    const found = [];
+    for (const [rel, code] of files) {
+      stripComments(code).split('\n').forEach((line, i) => {
+        if (FIELD_READ.test(line)) found.push(`${rel}:${i + 1}: ${line.trim()}`);
+      });
+    }
+    return found;
+  }
+
+  function viewFindings({ table, track, context, filters, help }) {
+    const found = [];
+    const code = stripComments(table);
+    const headers = [...code.matchAll(/<th scope="col"[^>]*>([^<]+)<\/th>/g)].map((m) => m[1].trim());
+    if (JSON.stringify(headers) !== JSON.stringify(['Locus Tag / Name', 'Role', 'Coordinates (Strand)', 'Product'])) {
+      found.push(`the gene table has the four identity columns only, got ${JSON.stringify(headers)}`);
+    }
+    if (!/<td /.test(code) || (code.match(/<td /g) ?? []).length !== 4) found.push('one cell per column: four <td>');
+    if (ANNOTATION_LINKS.test(code) || ANNOTATION_LINKS.test(stripComments(track))) found.push('no link of a gene to an annotation database');
+    if (/<a\s/.test(code)) found.push('the gene table and its panel hold no link');
+    if (!/export const GENE_IDENTITY_NOTE =\s*'Locus tag, name, product, coordinates and strand as the input file gives them; the role comes from the BGC Mining tools\. No functional annotation is read from the input file\.';/.test(code)) {
+      found.push('GENE_IDENTITY_NOTE says what the table holds and that no functional annotation is read from the input file');
+    }
+    if (!/<p data-testid="gene-identity-note" className="text-xs text-slate-600 dark:text-slate-400">\s*\{GENE_IDENTITY_NOTE\}\s*<\/p>/.test(code)) {
+      found.push('the note is shown under the heading, 13.33 px, slate-600 / slate-400');
+    }
+    if (!/Consolidated Gene Catalog\s*<\/h4>/.test(code) || /Biological Annotations/.test(code)) found.push('the heading names a gene catalog, not annotations');
+    if (!/placeholder="Search locus tag, gene name, product\.\.\."\s*aria-label="Search locus tag, gene name, product"/.test(code)) {
+      found.push('the table search says what it searches: the identity');
+    }
+    if (!/g\.locus_tag\.toLowerCase\(\)\.includes\(term\) \|\|\s*\(g\.gene_name && g\.gene_name\.toLowerCase\(\)\.includes\(term\)\) \|\|\s*\(g\.product && g\.product\.toLowerCase\(\)\.includes\(term\)\)\s*\);/.test(code)) {
+      found.push('the table search reads the locus tag, the gene name and the product, and nothing else');
+    }
+    if (/Pathway & Orthology|Structural & Transport|Gene Ontology|No KEGG|No EggNOG|No BUSCO|No GO terms|No secretory|No transmembrane/.test(code)) {
+      found.push('the gene panel holds no annotation card and no empty-state sentence about an annotation of the input file');
+    }
+    // the gene panel's heading wraps at 320 px (one nowrap row was 331 px wide there, on the base too) and its recorded names break
+    if (!/<div className="flex min-w-0 items-center gap-2">\s*<Dna className="w-5 h-5 shrink-0 text-cyan-600 dark:text-cyan-400" \/>\s*<div className="min-w-0">\s*<h4 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex flex-wrap items-center gap-x-2 gap-y-1">\s*<span className="\[overflow-wrap:anywhere\]">\{selectedGene\.locus_tag\}<\/span>/.test(code)) {
+      found.push('the gene panel heading is a flex-wrap row in a min-w-0 block, its locus tag breaking anywhere');
+    }
+    if (!/font-normal \[overflow-wrap:anywhere\]">\(\{selectedGene\.gene_name\}\)/.test(code) || !/mt-0\.5 \[overflow-wrap:anywhere\]">\s*\{selectedGene\.product/.test(code)) {
+      found.push('the gene name and the product line of the panel break anywhere');
+    }
+    const popover = stripComments(track).slice(stripComments(track).indexOf('{hoveredGene.gene_name || hoveredGene.locus_tag}'));
+    const rows = [...popover.slice(0, popover.indexOf('</div>\n          </div>\n        )}')).matchAll(/font-medium">([A-Za-z ]+): <\/span>/g)].map((m) => m[1]);
+    if (JSON.stringify(rows) !== JSON.stringify(['Product'])) found.push(`the track popover says the product (and the coordinates) only, got ${JSON.stringify(rows)}`);
+    if (!/\(g\.product && g\.product\.toLowerCase\(\)\.includes\(q\)\)\s*\);/.test(stripComments(context))) found.push('the global search reads a gene\'s identity only');
+    if (!/placeholder="Search BGC, gene, product, GCF\.\.\."\s*aria-label="Search BGC, gene, product, GCF"/.test(filters) || /Pfam|CAZyme/.test(filters)) {
+      found.push('the explorer search names what it searches, no Pfam or CAZyme');
+    }
+    if (!/Search by BGC id, consensus class, scaffold, a gene&apos;s locus tag, name or product, or GCF family ID\. A gene is found by what the input file names it: FunSuite reads no functional annotation \(Pfam, CAZyme, GO \.\.\.\) from the input file\./.test(help)) {
+      found.push('the Help page says what the global search reads');
+    }
+    return found;
+  }
+
+  const views = () => ({
+    table: read('components/inspector/GeneFeatureTable.tsx'),
+    track: read('components/visualizer/GenomicTrackCanvas.tsx'),
+    context: read('context/BgcDataContext.tsx'),
+    filters: read('components/explorer/FacetedFilters.tsx'),
+    help: read('pages/HelpPage.tsx'),
+  });
+
+  it('reads none of the thirteen fields anywhere in the running app, types included', () => {
+    assert.deepStrictEqual(fieldFindings(sources()), []);
+    const types = read('types/bgc.ts');
+    const gene = types.slice(types.indexOf('export interface GeneFeature {'), types.indexOf('\n}', types.indexOf('export interface GeneFeature {')));
+    assert.ok(gene.length > 100, 'bgc.ts declares GeneFeature');
+    for (const field of REMOVED) assert.doesNotMatch(gene, new RegExp(`\\n  ${field}\\??:`), `GeneFeature.${field} is gone from bgc.ts`);
+  });
+
+  it('shows a gene by its identity in the table, the panel, the popover and the searches, and says so once', () => {
+    assert.deepStrictEqual(viewFindings(views()), []);
+  });
+
+  it('catches a field read back, a column or a chip put back, and the searches or wording undone (mutants)', () => {
+    const v = views();
+    const mutants = [
+      ['a field read in a component', () => fieldFindings(new Map([['x.tsx', 'const k = gene.kegg ?? [];']]))],
+      ['an optional read', () => fieldFindings(new Map([['x.tsx', 'return g?.pfam;']]))],
+      ['an indexed read', () => fieldFindings(new Map([['x.ts', "const v = gene['go_terms'];"]]))],
+      ['a type field', () => fieldFindings(new Map([['x.ts', '  cazyme?: string[];']]))],
+      ['a column back', () => viewFindings({ ...v, table: v.table.replace('<th scope="col" className="py-3">Product</th>', '<th scope="col" className="py-3">Product</th>\n<th scope="col" className="py-3">KEGG</th>') })],
+      ['a cell back', () => viewFindings({ ...v, table: v.table.replace('                  </tr>', '<td className="py-3">-</td>\n                  </tr>') })],
+      ['a chip link back', () => viewFindings({ ...v, table: v.table.replace('{gene.product || ', '<a href="https://enzyme.expasy.org/EC/1">EC</a>{gene.product || ') })],
+      ['the note gone', () => viewFindings({ ...v, table: v.table.replace('{GENE_IDENTITY_NOTE}', '') })],
+      ['the heading back', () => viewFindings({ ...v, table: v.table.replace('Consolidated Gene Catalog\n', 'Consolidated Gene Catalog & Biological Annotations\n') })],
+      ['a panel card back', () => viewFindings({ ...v, table: v.table.replace('Selected Gene Feature', 'Selected Gene Feature</span><span>Pathway & Orthology Databases') })],
+      ['the table search wider', () => viewFindings({ ...v, table: v.table.replace('(g.product && g.product.toLowerCase().includes(term))\n', '(g.product && g.product.toLowerCase().includes(term)) || (g.annotations !== undefined)\n') })],
+      ['a popover row back', () => viewFindings({ ...v, track: v.track.replace('<div className="font-mono text-slate-700 dark:text-slate-300">', '<div><span className="text-slate-500 dark:text-slate-400 font-medium">Pfam: </span></div>\n              <div className="font-mono text-slate-700 dark:text-slate-300">') })],
+      ['the panel heading on one line again', () => viewFindings({ ...v, table: v.table.replace('flex flex-wrap items-center gap-x-2 gap-y-1', 'flex items-center gap-2') })],
+      ['the product line unbreakable', () => viewFindings({ ...v, table: v.table.replace('mt-0.5 [overflow-wrap:anywhere]', 'mt-0.5') })],
+      ['the global search wider', () => viewFindings({ ...v, context: v.context.replace('(g.product && g.product.toLowerCase().includes(q))\n', '(g.product && g.product.toLowerCase().includes(q)) || (g.annotations !== undefined)\n') })],
+      ['the explorer placeholder back', () => viewFindings({ ...v, filters: v.filters.replace('Search BGC, gene, product, GCF...', 'Search BGC, gene, Pfam, CAZyme...') })],
+      ['the Help sentence back', () => viewFindings({ ...v, help: v.help.replace('a gene&apos;s locus tag, name or product', 'a gene&apos;s locus tag, name, product, Pfam accession') })],
+    ];
+    for (const [name, run] of mutants) assert.ok(run().length > 0, `the scan must catch: ${name}`);
   });
 });

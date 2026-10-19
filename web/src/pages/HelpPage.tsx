@@ -89,7 +89,7 @@ export const HelpPage: React.FC = () => {
               <strong className="text-slate-900 dark:text-slate-200">Nearest Candidate Captain:</strong> This column, also in the dashboard&apos;s top hits, gives the distance and side of the closest starfish candidate captain on the BGC&apos;s contig within the report&apos;s distance threshold (1,000 bp by default), and whether that captain is oriented like the BGC&apos;s first gene, the BGC gene nearest the captain: a filled chip marks the one oriented like it, an outlined chip the others. It is a FunSuite heuristic (distance and orientation), not a Starship call. With no captain within the threshold the cell says so, with the number; a dash means no starfish run; hover for the reason.
             </li>
             <li>
-              <strong className="text-slate-900 dark:text-slate-200">Global Search:</strong> Search by gene name, locus tag, product, Pfam accession, CAZyme family, or GCF family ID.
+              <strong className="text-slate-900 dark:text-slate-200">Global Search:</strong> Search by BGC id, consensus class, scaffold, a gene&apos;s locus tag, name or product, or GCF family ID. A gene is found by what the input file names it: FunSuite reads no functional annotation (Pfam, CAZyme, GO ...) from the input file.
             </li>
             <li>
               <strong className="text-slate-900 dark:text-slate-200">Action Buttons:</strong> Click <code className="text-cyan-700 dark:text-cyan-400 font-mono font-semibold">Inspect</code> on any row to open that BGC directly in the multi-track visualizer.

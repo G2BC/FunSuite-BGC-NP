@@ -57,10 +57,12 @@ from funsuite_bgc_np.consolidation import (
     derive_cds_translation,
     export_cluster_genbanks,
     export_consolidated_genbank,
-    extract_comprehensive_gene_annotations,
+    extract_gene_identity,
     extract_taxonomic_metadata,
     genome_io,
     heuristic_method,
+    keep_identity_qualifiers,
+    mark_translation_unavailable,
     resolve_sample_genome_sources,
     standardize_product_class,
     standardize_scaffold_name,
@@ -1573,80 +1575,189 @@ class TestCliIntegration:
         assert args.no_browser is True
 
 
-class TestAnnotationExtraction:
-    """Test extraction of all 13+ annotation categories from CDS and gene features."""
+class TestInputFilesGiveIdentityOnly:
+    """Decision 34 (T261): an input annotation file gives identifiers, coordinates, strand, gene models, translations
+    and the ``gene`` / ``product`` labels only. Its functional notes (InterPro, Pfam, KEGG, eggNOG, COG, GO, EC,
+    BUSCO, secreted, membrane, MEROPS, CAZy, ``db_xref``) reach no gene, report or export."""
 
-    def test_extract_all_14_annotation_categories(self):
-        feat = SeqFeature(
-            FeatureLocation(100, 2000, strand=1),
+    #: The ``GeneFeature`` fields the consolidation filled from the input's notes until T261.
+    REMOVED = (
+        "ec_numbers", "busco", "pfam", "interpro", "kegg", "eggnog", "cog", "go_terms",
+        "secreted", "membrane", "protease", "cazyme", "db_xrefs",
+    )
+    #: A funannotate-style CDS: every kind of note the removed extractor read, plus the identity.
+    NOTES = (
+        "BUSCO:EOG092R0510; CAZy:GT22; COG:S; EggNog:S8B5R0; KEGG:K06963; "
+        "GO_component: GO:0016586 (nucleus); GO_function: GO:0003682 (chromatin binding); "
+        "MEROPS:MER0045095; SECRETED:SignalP(1-21); TransMembrane:1 (i12-30o); custom_tag:special"
+    )
+
+    @classmethod
+    def _annotated_cds(cls, start: int = 100, end: int = 2000, strand: int = 1) -> SeqFeature:
+        return SeqFeature(
+            FeatureLocation(start, end, strand=strand),
             type="CDS",
             qualifiers={
+                "locus_tag": ["PKS_1"],
                 "gene": ["pksA"],
                 "product": ["polyketide synthase"],
+                "protein_id": ["XP_000001.1"],
+                "codon_start": ["1"],
                 "EC_number": ["2.3.1.225"],
-                "db_xref": ["PFAM:PF00109", "InterPro:IPR001234"],
-                "note": [
-                    (
-                        "BUSCO:EOG092R0510; CAZy:GT22; COG:S; EggNog:S8B5R0; KEGG:K06963; "
-                        "GO_component: GO:0016586 (nucleus); GO_function: GO:0003682 (chromatin binding); "
-                        "MEROPS:MER0045095; SECRETED:SignalP(1-21); TransMembrane:1 (i12-30o); custom_tag:special"
-                    )
-                ],
+                "db_xref": ["PFAM:PF00109", "InterPro:IPR001234", "GeneID:42"],
+                "Ontology_term": ["GO:0008150"],
+                "inference": ["protein motif:PFAM:PF00109"],
+                "function": ["polyketide biosynthesis"],
+                "KEGG": ["K06963"],
+                "note": [cls.NOTES],
             },
         )
-        extracted = extract_comprehensive_gene_annotations(feat)
 
-        assert extracted["gene_name"] == "pksA"
-        assert extracted["product"] == "polyketide synthase"
-        assert extracted["ec_numbers"] == ["2.3.1.225"]
-        assert extracted["busco"] == ["EOG092R0510"]
-        assert extracted["pfam"] == ["PF00109"]
-        assert extracted["interpro"] == ["IPR001234"]
-        assert extracted["kegg"] == ["K06963"]
-        assert extracted["eggnog"] == ["S8B5R0"]
-        assert extracted["cog"] == ["S"]
-        assert any("GO:0016586" in g for g in extracted["go_terms"])
-        assert any("SignalP" in s for s in extracted["secreted"])
-        assert any("1" in m for m in extracted["membrane"])
-        assert any("MER0045095" in p for p in extracted["protease"])
-        assert any("GT22" in c for c in extracted["cazyme"])
-        assert "custom_tag" in extracted["annotations"]["note"][0]
-
-        # Verify GeneFeature schema validation
-        gene = GeneFeature(
-            locus_tag="TEST_LOCUS_1",
-            start=100,
-            end=2000,
-            strand=1,
-            is_core=True,
-            **extracted,
-        )
-        assert gene.gene_name == "pksA"
-        assert gene.busco == ["EOG092R0510"]
-        assert gene.cazyme == ["GT22"]
+    def test_the_gene_feature_has_no_field_for_an_input_annotation(self):
+        assert not set(self.REMOVED) & set(GeneFeature.model_fields)
+        gene = GeneFeature(locus_tag="G", start=1, end=30, strand=1, **{field: ["x"] for field in self.REMOVED})
         dumped = gene.model_dump()
-        assert dumped["busco"] == ["EOG092R0510"]
-        assert dumped["cazyme"] == ["GT22"]
+        assert not set(self.REMOVED) & set(dumped)
+        assert dumped["annotations"] == {}
 
-    def test_extract_annotations_with_separate_gene_feature(self):
+    def test_identity_is_the_locus_tag_the_labels_the_coordinates_and_the_strand(self):
+        assert extract_gene_identity(self._annotated_cds()) == {
+            "locus_tag": "PKS_1",
+            "gene_name": "pksA",
+            "product": "polyketide synthase",
+            "start": 101,
+            "end": 2000,
+            "strand": 1,
+        }
+        cds = self._annotated_cds()
+        cds.location = CompoundLocation([FeatureLocation(10, 30, strand=-1), FeatureLocation(50, 90, strand=1)])
+        assert extract_gene_identity(cds)["strand"] == 0  # no single strand: not recorded, never forward (T176)
+
+    def test_the_labels_come_from_the_gene_feature_when_the_cds_has_none(self):
         gene_feat = SeqFeature(
-            FeatureLocation(100, 2000, strand=1),
-            type="gene",
-            qualifiers={"gene": ["nrps1"], "note": ["COG:Q"]},
+            FeatureLocation(100, 2000, strand=1), type="gene",
+            qualifiers={"locus_tag": ["NRPS_1"], "gene": ["nrps1"], "note": ["COG:Q"], "db_xref": ["InterPro:IPR000873"]},
         )
         cds_feat = SeqFeature(
-            FeatureLocation(100, 2000, strand=1),
-            type="CDS",
-            qualifiers={
-                "product": ["nonribosomal peptide synthetase"],
-                "db_xref": ["InterPro:IPR000873"],
-            },
+            FeatureLocation(100, 2000, strand=1), type="CDS",
+            qualifiers={"locus_tag": ["NRPS_1"], "product": ["nonribosomal peptide synthetase"]},
         )
-        extracted = extract_comprehensive_gene_annotations(cds_feat, related_gene_feat=gene_feat)
-        assert extracted["gene_name"] == "nrps1"
-        assert extracted["product"] == "nonribosomal peptide synthetase"
-        assert extracted["cog"] == ["Q"]
-        assert extracted["interpro"] == ["IPR000873"]
+        identity = extract_gene_identity(cds_feat, related_gene_feat=gene_feat)
+        assert (identity["gene_name"], identity["product"]) == ("nrps1", "nonribosomal peptide synthetase")
+
+    def test_a_function_or_a_note_is_never_a_label(self):
+        """``/function`` is INSDC's functional annotation, not the product label: a CDS with no ``/product`` has none."""
+        cds = SeqFeature(
+            FeatureLocation(0, 300, strand=1), type="CDS",
+            qualifiers={"locus_tag": ["X"], "function": ["oxidoreductase"], "note": ["EggNog:ENOG1"]},
+        )
+        identity = extract_gene_identity(cds)
+        assert (identity["gene_name"], identity["product"]) == (None, None)
+        gff_cds = SeqFeature(
+            FeatureLocation(0, 300, strand=1), type="CDS",
+            qualifiers={"locus_tag": ["Y"], "Name": ["abcA"], "description": ["ABC transporter"]},
+        )
+        assert extract_gene_identity(gff_cds)["gene_name"] == "abcA"  # a GFF3 Name and description are labels
+        assert extract_gene_identity(gff_cds)["product"] == "ABC transporter"
+
+    def test_the_consolidated_gene_carries_its_identity_and_no_input_note(self):
+        rec = SeqRecord(Seq("ATG" + "GCC" * 700 + "TAA"), id="scaf")
+        rec.features.append(self._annotated_cds(0, 2106))
+        raw = RawBGC(tool_name="antiSMASH", original_id="r1", scaffold="scaf", start=1, end=2106, raw_class="T1PKS",
+                     core_genes=["PKS_1"], all_genes=["PKS_1"])
+        (gene,) = ConsensusMerger()._consolidate_genes("scaf", 1, 2106, [raw], {"scaf": rec}, [])
+        dumped = gene.model_dump()
+        assert (gene.locus_tag, gene.gene_name, gene.product) == ("PKS_1", "pksA", "polyketide synthase")
+        assert (gene.start, gene.end, gene.strand, gene.is_core) == (1, 2106, 1, True)
+        assert not set(self.REMOVED) & set(dumped)
+        assert dumped["annotations"] == {}  # the input's qualifiers are not copied
+        text = json.dumps(dumped)
+        for token in ("PF00109", "IPR001234", "GeneID", "2.3.1.225", "EOG092R0510", "GT22", "K06963", "GO:", "MER0045"):
+            assert token not in text, token
+
+    def test_a_gene_model_keeps_its_identity_and_the_notes_this_module_wrote(self):
+        cds = self._annotated_cds()
+        cds.qualifiers["translation"] = ["MAAA"]
+        mark_translation_unavailable(cds, "internal stop codon")  # FunSuite's own note and /pseudo
+        keep_identity_qualifiers(cds)
+        assert set(cds.qualifiers) == {"locus_tag", "gene", "product", "protein_id", "codon_start", "pseudo", "note"}
+        assert cds.qualifiers["note"] == [f"{TRANSLATION_UNAVAILABLE_NOTE}: internal stop codon"]
+        assert set(cds.qualifiers) <= genome_io.IDENTITY_QUALIFIERS | {"note"}
+        for kind in ("source", "tRNA", "assembly_gap"):  # not a gene model: copied as the input wrote it
+            other = SeqFeature(FeatureLocation(0, 10, strand=1), type=kind, qualifiers={"db_xref": ["taxon:1"], "note": ["x"]})
+            keep_identity_qualifiers(other)
+            assert other.qualifiers == {"db_xref": ["taxon:1"], "note": ["x"]}
+
+    def _record_and_report(self) -> tuple[dict[str, SeqRecord], ConsolidatedSampleReport]:
+        rec = SeqRecord(Seq("ATG" + "GCC" * 700 + "TAA" + "A" * 300), id="scaf", name="scaf")
+        rec.annotations["molecule_type"] = "DNA"
+        source = SeqFeature(FeatureLocation(0, len(rec.seq), strand=1), type="source",
+                            qualifiers={"organism": ["Fungus sp."], "db_xref": ["taxon:5052"]})
+        gene = SeqFeature(FeatureLocation(0, 2106, strand=1), type="gene",
+                          qualifiers={"locus_tag": ["PKS_1"], "gene": ["pksA"], "db_xref": ["GeneID:42"]})
+        mrna = SeqFeature(FeatureLocation(0, 2106, strand=1), type="mRNA",
+                          qualifiers={"locus_tag": ["PKS_1"], "product": ["polyketide synthase"], "note": ["EggNog:S8B5R0"]})
+        cds = self._annotated_cds(0, 2106)
+        cds.qualifiers["translation"] = [str(Seq("ATG" + "GCC" * 700).translate())]
+        rec.features = [source, gene, mrna, cds]
+        raw = RawBGC(tool_name="antiSMASH", original_id="r1", scaffold="scaf", start=1, end=2106, raw_class="T1PKS",
+                     core_genes=["PKS_1"], all_genes=["PKS_1"])
+        # the gene as the consolidation makes it from this record, as a run writes it to every export
+        genes = ConsensusMerger()._consolidate_genes("scaf", 1, 2106, [raw], {"scaf": rec}, [])
+        bgc = ConsolidatedBGC(
+            consolidated_id="BGC_001", scaffold="scaf", consensus_class="PKS", consensus_tier="High",
+            max_start=1, max_end=2106,
+            genes=genes,
+            tool_predictions=[ToolEvidence(tool_name="antiSMASH", original_id="r1", raw_class="T1PKS", start=1, end=2106)],
+            mobilome=MobilomeContext(),
+        )
+        report = ConsolidatedSampleReport(
+            sample_id="S", assembly_id="scaf", created_at="2026-10-20T00:00:00Z", tools_detected=["antiSMASH"],
+            total_consolidated_bgcs=1, tier_summary={"High": 1}, class_summary={"PKS": 1}, bgcs=[bgc],
+        )
+        return {"scaf": rec}, report
+
+    def _assert_identity_only(self, record: SeqRecord, added: set[str], whole_record: bool = True) -> None:
+        models = [f for f in record.features if f.type in genome_io.GENE_MODEL_FEATURE_TYPES]
+        assert {f.type for f in models} == {"gene", "mRNA", "CDS"}
+        for feat in models:
+            assert set(feat.qualifiers) <= genome_io.IDENTITY_QUALIFIERS | added, (feat.type, set(feat.qualifiers))
+        text = "\n".join(str(v) for f in models for vals in f.qualifiers.values() for v in vals)
+        for token in ("PF00109", "IPR001234", "GeneID", "2.3.1.225", "EOG092R0510", "S8B5R0", "K06963", "GO:", "MER0045"):
+            assert token not in text, token
+        (cds,) = [f for f in models if f.type == "CDS"]
+        assert cds.qualifiers["translation"][0].startswith("MAAA")  # the protein BGC Annotate reads is kept
+        assert (cds.qualifiers["gene"], cds.qualifiers["product"], cds.qualifiers["protein_id"]) == (
+            ["pksA"], ["polyketide synthase"], ["XP_000001.1"]
+        )
+        if whole_record:  # a slice holds only the features lying wholly inside it: not the record's source
+            (source,) = [f for f in record.features if f.type == "source"]
+            assert source.qualifiers["db_xref"] == ["taxon:5052"]  # the organism's identity, not a gene annotation
+
+    def test_the_consolidated_genbank_exports_the_gene_models_with_their_identity_only(self, tmp_path):
+        records, report = self._record_and_report()
+        out = export_consolidated_genbank(records, report, tmp_path / "fungi_bgc_consolidated.gbk")
+        (exported,) = SeqIO.parse(str(out), "genbank")
+        self._assert_identity_only(exported, {"cluster", "core_gene", "gene_kind", "tool_evidence"})
+        assert "db_xref" in records["scaf"].features[3].qualifiers  # the loaded record itself is left as it was
+
+    def test_the_cluster_genbank_carries_the_gene_models_with_their_identity_only(self, tmp_path):
+        records, report = self._record_and_report()
+        result = export_cluster_genbanks(records, report.bgcs, tmp_path)
+        (path,) = result.usable
+        (sliced,) = SeqIO.parse(str(path), "genbank")
+        self._assert_identity_only(sliced, set(), whole_record=False)
+
+    def test_the_gff3_export_writes_no_input_annotation(self, tmp_path):
+        _records, report = self._record_and_report()
+        ConsolidationEngine()._export_gff3(report, tmp_path / "x.gff3")
+        (cds_line,) = [line for line in (tmp_path / "x.gff3").read_text().splitlines() if "\tCDS\t" in line]
+        attributes = dict(item.split("=", 1) for item in cds_line.split("\t")[8].split(";"))
+        assert set(attributes) == {"ID", "Parent", "locus_tag", "function", "is_core"}
+
+
+class TestTaxonomicMetadata:
+    """Organism, lineage, strain and taxon id of a sample."""
 
     def test_extract_taxonomic_metadata(self):
         rec = SeqRecord(

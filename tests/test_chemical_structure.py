@@ -138,7 +138,6 @@ def mock_nrps_bgc(mock_mobilome: MobilomeContext) -> ConsolidatedBGC:
             strand=1,
             function="core",
             is_core=True,
-            pfam=["PF00501"],
             domains=[
                 {
                     "domain": "AMP-binding",
@@ -170,7 +169,6 @@ def mock_nrps_bgc(mock_mobilome: MobilomeContext) -> ConsolidatedBGC:
             strand=1,
             function="core",
             is_core=True,
-            pfam=["PF00501"],
             domains=[
                 {
                     "domain": "AMP-binding",
@@ -197,7 +195,6 @@ def mock_nrps_bgc(mock_mobilome: MobilomeContext) -> ConsolidatedBGC:
             function="tailoring",
             is_core=False,
             is_tailoring=True,
-            pfam=["PF00067"],
             domains=[],
         ),
     ]
@@ -236,7 +233,6 @@ def mock_terpene_bgc(mock_mobilome: MobilomeContext) -> ConsolidatedBGC:
             strand=1,
             function="core",
             is_core=True,
-            pfam=["PF00494"],
             domains=[{"domain": "Terpene_synth_C", "start": 20500, "end": 22800}],
         )
     ]
@@ -274,7 +270,6 @@ def mock_hybrid_bgc(mock_mobilome: MobilomeContext) -> ConsolidatedBGC:
             strand=1,
             function="core",
             is_core=True,
-            pfam=["PF00501", "PF00109"],
             domains=[
                 {"domain": "PKS_KS", "start": 30200, "end": 31500},
                 {"domain": "PKS_AT", "start": 31800, "end": 32900},
@@ -1228,16 +1223,29 @@ class TestSpecificityAttribution:
         assert out.predicted_substrate is None
         assert out.method == METHOD_NOT_COMPUTED
 
-    def test_pfam_at_domain_is_not_credited_to_antismash(self, mock_mobilome):
+    def test_a_bgc_mining_at_domain_is_not_credited_to_antismash(self, mock_mobilome):
         bgc = ConsolidatedBGC(
             consolidated_id="BGC_PKS", scaffold="s", consensus_class="T1PKS", consensus_tier="High",
             max_start=1, max_end=3000, tool_predictions=[], mobilome=mock_mobilome,
             genes=[GeneFeature(locus_tag="PKS_1", start=1, end=3000, strand=1, is_core=True,
-                               pfam=["PF00698"], domains=[])],
+                               domains=[{"domain": "PF00698", "source": "FunBGCeX"}])],
         )
         (dom,) = StachelhausNnRunner().extract_features(bgc)
         assert dom.domain_type == "AT"
         assert dom.tool == STACHELHAUS_NN_TOOL
+
+    def test_a_pfam_accession_of_the_input_file_is_no_domain_source(self, mock_mobilome):
+        """Decision 34 (T261): the consolidated gene carries no annotation of the input file, so a Pfam accession its
+        GenBank notes gave (``PF00501``, ``PF00698``) isolates no A or AT domain. A ``pfam`` handed to the model is
+        dropped (``extra="ignore"``)."""
+        for accession in ("PF00501", "PF00698"):
+            gene = GeneFeature(locus_tag="G_1", start=1, end=3000, strand=1, is_core=True, pfam=[accession], domains=[])
+            assert "pfam" not in gene.model_dump()
+            bgc = ConsolidatedBGC(
+                consolidated_id="BGC_X", scaffold="s", consensus_class="NRPS", consensus_tier="High",
+                max_start=1, max_end=3000, tool_predictions=[], mobilome=mock_mobilome, genes=[gene],
+            )
+            assert StachelhausNnRunner().extract_features(bgc) == []
 
     def test_engine_mode_flag_parsing(self):
         parser = build_parser()
@@ -3757,7 +3765,7 @@ class TestHarvestedDomainCoordinatesAreScaffoldCoordinates:
         bgc = _region_bgc("BGC_007", "NC_007199.1", 2273973, 2410042, "region001")
         bgc.genes = [
             GeneFeature(
-                locus_tag=locus, start=start + self.ORIGIN, end=end + self.ORIGIN, strand=-1, pfam=["PF00501"]
+                locus_tag=locus, start=start + self.ORIGIN, end=end + self.ORIGIN, strand=-1
             )
             for locus, (start, end) in {"AFUA_6G09610": (30400, 33200), "AFUA_6G09660": (43000, 49600)}.items()
         ]
@@ -3875,14 +3883,16 @@ class TestDomainSequenceIsItsOwnTranslation:
             assert dom.sequence is None and "sequence_note" in dom.metadata
             assert (dom.start, dom.end) == (start, end)
 
-    def test_a_pfam_accession_has_no_sequence_and_does_not_present_the_whole_gene_as_the_domain(self) -> None:
+    def test_a_pfam_named_bgc_mining_domain_has_no_sequence_and_does_not_present_the_whole_gene(self) -> None:
+        """A BGC Mining entry named by its Pfam accession (f-BGM, FunBGCeX) spans the gene and has no sequence. A Pfam
+        accession of the input file is no source at all (decision 34, T261: the gene carries none)."""
         for accession, domain_type in (("PF00501", "A"), ("PF00698", "AT")):
-            gene = self._minus_strand_gene(pfam=[accession])
+            gene = self._minus_strand_gene()
+            gene.domains = [{"locus_tag": gene.locus_tag, "domain": accession, "source": "f-BGM"}]
             (dom,) = StachelhausNnRunner().extract_features(self._bgc(gene))
             assert dom.domain_type == domain_type
             assert dom.sequence is None  # the gene carries a translation, and it is not the domain's
-            assert accession in dom.metadata["sequence_note"] and "spans the gene" in dom.metadata["sequence_note"]
-            assert dom.metadata["source"] == f"Pfam_{accession}"
+            assert dom.metadata["sequence_note"].startswith("no sequence: f-BGM wrote no translation")
             assert (dom.start, dom.end) == (gene.start, gene.end)
 
     def test_the_translation_a_producer_wrote_is_kept_as_written_and_carries_no_note(self) -> None:
@@ -3944,10 +3954,12 @@ class TestDomainSequenceIsItsOwnTranslation:
     def test_a_report_without_the_key_loads_and_the_key_round_trips(self) -> None:
         old = {
             "domain_id": "G_A1", "locus_tag": "G", "domain_type": "A", "start": 1, "end": 300, "strand": 1,
-            "sequence": None, "tool": STACHELHAUS_NN_TOOL, "metadata": {"source": "Pfam_PF00501"},
+            "sequence": None, "tool": STACHELHAUS_NN_TOOL, "metadata": {"source": "FunBGCeX"},
         }
         assert "sequence_note" not in ADomainFeature(**old).metadata
-        (dom,) = StachelhausNnRunner().extract_features(self._bgc(self._minus_strand_gene(pfam=["PF00501"])))
+        gene = self._minus_strand_gene()
+        gene.domains = [{"locus_tag": gene.locus_tag, "domain": "AMP-binding", "source": "FunBGCeX"}]
+        (dom,) = StachelhausNnRunner().extract_features(self._bgc(gene))
         again = ADomainFeature.model_validate_json(dom.model_dump_json())
         assert again == dom and again.metadata["sequence_note"] == dom.metadata["sequence_note"]
 
@@ -4010,7 +4022,7 @@ class TestUnknownStrandIsNeverForward:
     def _bgc_of(strand: int) -> ConsolidatedBGC:
         bgc = _region_bgc("BGC_007", "NC_007199.1", 2273973, 2410042, "region001")
         bgc.genes = [
-            GeneFeature(locus_tag=locus, start=start, end=end, strand=strand, pfam=["PF00501"])
+            GeneFeature(locus_tag=locus, start=start, end=end, strand=strand)
             for locus, (start, end) in {"AFUA_6G09610": (30400, 33200), "AFUA_6G09660": (43000, 49600)}.items()
         ]
         return bgc

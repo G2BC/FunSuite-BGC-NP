@@ -189,6 +189,11 @@ export interface BgcAnnotationSummary {
   method: MethodLabel;
 }
 
+/**
+ * A consolidated gene. Its identity is the input file's (decision 34, T261): the locus tag, the `gene_name` and
+ * `product` labels (identity, never evidence), the coordinates and the strand. No functional annotation of the
+ * input file reaches it; BGC Annotate's `annotation` is the pipeline's own.
+ */
 export interface GeneFeature {
   locus_tag: string;
   gene_name?: string | null;
@@ -199,19 +204,7 @@ export interface GeneFeature {
   function: string; // "core", "biosynthetic", "tailoring", "transport", "regulator", "other"
   is_core: boolean;
   is_tailoring?: boolean;
-  ec_numbers?: string[];
-  busco?: string[];
-  pfam?: string[];
-  interpro?: string[];
-  kegg?: string[];
-  eggnog?: string[];
-  cog?: string[];
-  go_terms?: string[];
-  secreted?: string[];
-  membrane?: string[];
-  protease?: string[];
-  cazyme?: string[];
-  db_xrefs?: string[];
+  /** What CoreFinder recorded about the gene (`corefinder_role`, `corefinder_function`); nothing of the input file. */
   annotations?: JsonObject;
   domains?: DomainFeature[];
   origins?: ToolEvidence[];
