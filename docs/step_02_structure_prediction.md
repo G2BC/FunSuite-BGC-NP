@@ -670,7 +670,7 @@ funsuite structure results/GCA_014839625.1 --engine antismash
 
 ### 5.3 RAIChU Customization Options
 - `--skip-raichu`: Skip chemical structure synthesis (SMILES) and SVG diagram generation (useful for high-throughput specificity screening).
-- `--svg-dir <path>`: Specify a custom directory for pathway and product SVG vector diagrams (defaults to `<sample_dir>/structures/raichu`).
+- `--svg-dir <path>`: Specify a custom directory for pathway and product SVG vector diagrams (defaults to `<sample_dir>/structures/raichu`). The web server shows a diagram only from a `.svg` file inside the sample's results tree (T248, data dictionary §0b): a directory outside it draws diagrams the web app does not show (the server logs each path it did not read).
 
 ```bash
 # Skip SVG diagram generation and chemical synthesis

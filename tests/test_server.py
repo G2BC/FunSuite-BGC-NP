@@ -2960,6 +2960,31 @@ class TestOpeningASampleWritesNothing:
         assert _snapshot(results_dir) == before_results_root
         assert "structure_prediction" not in json.loads(consolidated.read_text(encoding="utf-8"))["bgcs"][0]
 
+    def test_a_report_that_points_out_of_its_tree_serves_its_own_drawing_and_never_the_file(self, server, tmp_path, caplog):
+        """T248: `raichu_product_svg` / `raichu_pathway_svg` were read wherever they pointed, so an edited report made
+        `GET /api/results` send any UTF-8 file the user can read."""
+        base_url, _, _, results_dir = server
+        sample_dir, _ = _sample_tree(results_dir, "S1")
+        (sample_dir / "structures" / "raichu").mkdir()
+        (sample_dir / "structures" / "raichu" / "BGC_1_raichu_product.svg").write_text("<svg>p</svg>", encoding="utf-8")
+        secret = tmp_path / "secret.txt"
+        secret.write_text("TOP SECRET", encoding="utf-8")
+        prediction = STEP_REPORTS["structures/step2_predictions.json"]["predictions"][0]
+        (sample_dir / "structures/step2_predictions.json").write_text(
+            json.dumps({"predictions": [{**prediction, "raichu_product_svg": str(secret), "raichu_pathway_svg": str(secret)}]}),
+            encoding="utf-8",
+        )
+
+        with caplog.at_level("WARNING"):
+            status, data, _ = _send(f"{base_url}/api/results?sample=S1")
+
+        assert status == 200
+        assert "TOP SECRET" not in json.dumps(data)
+        assert data["bgcs"][0]["structure_prediction"]["raichu_product_svg_content"] == "<svg>p</svg>"  # the tree's own
+        assert "raichu_pathway_svg_content" not in data["bgcs"][0]["structure_prediction"]
+        refused = [r.getMessage() for r in caplog.records if str(secret) in r.getMessage()]
+        assert len(refused) == 2 and all("is not read" in message for message in refused)
+
     def test_what_is_served_is_what_the_web_job_embeds_in_the_dataset(self, server, tmp_path):
         """One merge, two callers: the opened sample and the job's dataset hold the same data."""
         base_url, _, _, results_dir = server
