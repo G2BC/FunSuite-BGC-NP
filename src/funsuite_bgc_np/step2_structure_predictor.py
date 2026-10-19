@@ -56,7 +56,10 @@ hint_smiles`` (collinearity assumed, wildcard atoms counted on the structure PIK
 :func:`~funsuite_bgc_np.structure_routing.analog_hits` records the MIBiG KnownClusterBlast top hit and FunBGCeX's
 Similar BGC, by name only, in ``analog_hit``. Both are recorded on every record that has one, whatever the route
 decides; neither is a prediction: they never fill ``predicted_structure_smiles`` and no engine, scorer or service in
-this module is given them.
+this module is given them. Once every record is made, ``process_sample`` draws each distinct hint SMILES once with
+PIKAChU's ``svg_from_smiles`` (T245, :mod:`funsuite_bgc_np.structure_drawing`) into ``structures/hints/`` beside the
+report and records the file on the hint (``svg``, relative to the results tree): a picture for the Step 2 tab, which
+decides nothing.
 
 Alternative assemblies (T234, decision D17): where the A-domain predictors of an ``A_ASSEMBLE`` locus disagree about a
 substrate, the headline structure is kept as it is and :meth:`Step2StructurePredictor._alternative_assemblies` assembles the
@@ -222,6 +225,7 @@ from .structure_completeness import (
     assess_structure,
     is_partial,
 )
+from .structure_drawing import StructureDrawingError, StructureDrawingUnavailable, draw_smiles_svg, drawing_method
 from .structure_routing import (
     A_PARTIAL,
     ROUTE_METHOD,
@@ -250,6 +254,10 @@ if TYPE_CHECKING:  # routing_evidence imports this module, so the runtime import
 #: Step 2's records go to stderr, once each (T119): ``propagate`` is off, because PIKAChU's own
 #: module-level ``logging.info()`` installs a root handler that would print every later record again.
 logger = configure_step_logger("funsuite.step2", "Step 2")
+
+#: The directory, beside ``step2_predictions.json``, where antiSMASH's core structure of every hint is drawn (T245):
+#: ``structures/hints/<bgc>_hint_<n>.svg``, ``<n>`` the place of the SMILES among the BGC's distinct hint SMILES (from 1).
+HINT_SVG_DIR_NAME = "hints"
 
 #: A strand no producer recorded (T176, T183): ``0``, the value the consolidation writes for a gene whose
 #: strand it does not know. It is never read as forward.
@@ -4742,6 +4750,91 @@ class Step2StructurePredictor:
         prediction.metadata["step2_warnings"] = [*prediction.metadata.get("step2_warnings", []), *entries]
         self.step2_warnings.extend(entries)
 
+    # -- Drawings of antiSMASH's core structure (T245) ---------------------------------------
+
+    def _draw_hints(self, predictions: Sequence[TierAStructurePrediction], report_path: Path) -> tuple[int, int]:
+        """Draw antiSMASH's core structure of every hint with PIKAChU, beside the report (T245); ``(drawn, failed)`` entries.
+
+        Each distinct SMILES is drawn once for the run (:func:`~funsuite_bgc_np.structure_drawing.draw_smiles_svg`, which wraps
+        PIKAChU's ``svg_from_smiles``: upstream's drawing, never FunSuite's) and written once per BGC that has it, as
+        ``<report dir>/hints/<bgc>_hint_<n>.svg`` (``<n>``: the place of the SMILES among the BGC's distinct hint SMILES, from
+        1; the entries of one region that carry one structure share the file). ``HintSmiles.svg`` records that file relative
+        to the sample's results tree (the parent of the report's directory, T138) and ``svg_method`` who drew it. A SMILES
+        PIKAChU cannot draw keeps ``svg`` ``None`` with a ``routing-evidence`` entry in the record's and the report's
+        ``step2_warnings``; a PIKAChU that cannot be imported is one entry for the sample, copied to each record that has a
+        hint. This runs after the routes and the engines: a drawing decides nothing, and the hint is still never scored.
+        """
+        hints_dir = report_path.parent / HINT_SVG_DIR_NAME
+        tree_root = report_path.parent.parent
+        svgs: dict[str, str] = {}  # SMILES -> the SVG text PIKAChU wrote: each distinct SMILES is drawn once for the run
+        failures: dict[str, str] = {}  # SMILES -> why PIKAChU could not draw it
+        unavailable: dict[str, Any] | None = None  # the sample's entry when PIKAChU cannot be imported
+        method: str | None = None
+        drawn = failed = 0
+
+        def draw(smiles: str, target: Path) -> str | None:
+            """``None`` once ``target`` holds PIKAChU's drawing of ``smiles``, else why it does not."""
+            if smiles in failures:
+                return f"PIKAChU could not draw it: {failures[smiles]}"
+            if smiles in svgs:  # drawn for another BGC already: the same bytes, written again
+                try:
+                    target.write_text(svgs[smiles], encoding="utf-8")
+                except OSError as exc:
+                    return f"its drawing could not be written to {target.name} ({error_text(exc)})"
+                return None
+            hints_dir.mkdir(parents=True, exist_ok=True)  # our own output directory: an OSError is loud
+            try:
+                svgs[smiles] = draw_smiles_svg(smiles, target)
+            except StructureDrawingError as exc:
+                failures[smiles] = str(exc)
+                return f"PIKAChU could not draw it: {exc}"
+            return None
+
+        for prediction in predictions:
+            files: dict[str, str | None] = {}  # this BGC's distinct hint SMILES -> its recorded drawing (None: not drawn)
+            entries: list[dict[str, Any]] = []
+            for hint in prediction.hint_smiles:
+                if hint.smiles not in files:
+                    files[hint.smiles] = None
+                    target = hints_dir / f"{prediction.bgc_id}_hint_{len(files)}.svg"
+                    reason: str | None = None
+                    if unavailable is None:
+                        try:
+                            reason = draw(hint.smiles, target)
+                        except StructureDrawingUnavailable as exc:
+                            unavailable = step2_warning(
+                                "routing-evidence",
+                                f"no hint_smiles could be drawn: {exc}; their svg is null and the Step 2 tab shows them as text",
+                            )
+                            self.step2_warnings.append(unavailable)
+                    if unavailable is None:
+                        if reason is None:
+                            files[hint.smiles] = target.relative_to(tree_root).as_posix()
+                            method = method or drawing_method()
+                        else:
+                            entries.append(
+                                step2_warning(
+                                    "routing-evidence",
+                                    f"the hint_smiles {hint.smiles} of {hint.region} was not drawn ({reason}); its svg is "
+                                    "null and the Step 2 tab shows it as text",
+                                    bgc_id=prediction.bgc_id,
+                                )
+                            )
+                hint.svg = files[hint.smiles]
+                hint.svg_method = method if hint.svg else None
+                if hint.svg:
+                    drawn += 1
+                else:
+                    failed += 1
+            if entries:
+                self._append_warnings(prediction, entries)
+            if unavailable is not None and prediction.hint_smiles:  # listed once for the sample, copied to the record
+                prediction.metadata["step2_warnings"] = [
+                    *prediction.metadata.get("step2_warnings", []),
+                    {**unavailable, "bgc_id": prediction.bgc_id},
+                ]
+        return drawn, failed
+
     # -- Routing evidence (T227) -------------------------------------------------------------
 
     def _routing_evidence(
@@ -5249,6 +5342,12 @@ class Step2StructurePredictor:
         # BGC-MAP: one driver run in funsuite-bgc-mac-map scores every queued SMILES (T85).
         self.score_pending_bgc_map()
 
+        # antiSMASH's core structure of every hint, drawn by PIKAChU beside the report, once per distinct SMILES (T245). Only a
+        # run that writes a report draws: the drawings are recorded relative to its results tree. Nothing reads them to decide.
+        hint_svgs_drawn, hint_svgs_failed = (
+            self._draw_hints(predictions, Path(output_path).expanduser().resolve()) if output_path else (0, 0)
+        )
+
         # Automatically resolve and export stachelhaus_nn_predictions.tsv
         tsv_target: Path | None = None
         if output_tsv_path:
@@ -5358,6 +5457,10 @@ class Step2StructurePredictor:
                 # A domains whose headline substrate is the first call RAIChU can draw and not the top call (T238, D19).
                 "raichu_first_drawable_calls": sum(len(p.metadata.get("first_drawable_calls", [])) for p in predictions),
                 "raichu_svg_dir": str(svg_target) if svg_target else None,
+                # antiSMASH's core structure hints drawn by PIKAChU (T245; hint_smiles[].svg), and the ones it could not draw (a
+                # routing-evidence warning each), counted in hint entries.
+                "hint_svgs_drawn": hint_svgs_drawn,
+                "hint_svgs_failed": hint_svgs_failed,
                 # `--engine maspr` and `--engine antismash` synthesise no SMILES, so BGC-MAP has
                 # nothing to score and is not pre-flighted either: the report says so rather than
                 # naming a tool that never ran.

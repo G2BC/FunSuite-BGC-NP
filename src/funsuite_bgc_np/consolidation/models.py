@@ -680,6 +680,13 @@ class HintSmiles(BaseModel):
     ``metadata.withheld`` speaks of its predicted SMILES). The SMILES is antiSMASH's value read from its JSON, never from
     the GenBank qualifier (Biopython cuts a long one); ``method`` is ``upstream:antiSMASH@<version>``. A region whose
     prediction is empty (antiSMASH writes ``""``) has no hint.
+
+    ``svg`` (T245) is PIKAChU's drawing of ``smiles`` (``pikachu.general.svg_from_smiles``, upstream's call, never a
+    depiction of FunSuite's), drawn once per distinct SMILES of the BGC beside the report and recorded as a POSIX path
+    relative to the sample's results tree (the parent of the report's directory: ``structures/hints/<bgc>_hint_<n>.svg``,
+    T138); ``svg_method`` is ``upstream:pikachu-chem@<version>``. Both are ``None`` when the drawing failed (the reason is
+    a ``routing-evidence`` entry of ``step2_warnings``), when Step 2 wrote no report to draw beside, and in a report
+    written before T245 (where the keys are absent). Drawing is not scoring: the hint stays withheld from every consumer.
     """
 
     model_config = ConfigDict(extra="ignore")
@@ -695,6 +702,8 @@ class HintSmiles(BaseModel):
     structure_completeness: StructureCompleteness | None = None
     withheld: dict[str, str] = Field(default_factory=dict)
     method: MethodLabel
+    svg: str | None = None  # structures/hints/<bgc>_hint_<n>.svg, relative to the sample's results tree (T245)
+    svg_method: MethodLabel | None = None  # upstream:pikachu-chem@<version>: who drew it
 
 
 #: ``AlternativesSearch.method``: FunSuite's choice of which substrate combinations to assemble. The SMILES of each

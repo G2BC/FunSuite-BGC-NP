@@ -3139,7 +3139,7 @@ describe('The focus indicator has room at the bottom edge of the viewport and in
         if (!/^withoutAtomLinks\(\w+\)\s*$/.test(m[1].trim())) offenders.push(`${path.relative(webSrcDir, file)}: ${m[1].trim()}`);
       }
     }
-    assert.strictEqual(sites, 2, 'the structure viewer and the molecule gallery are the two places that inject an SVG string');
+    assert.strictEqual(sites, 3, 'the structure viewer, the molecule gallery and the hint block (T245: PIKAChU\'s drawing of antiSMASH\'s core structure) are the three places that inject an SVG string');
     assert.deepStrictEqual(offenders, [], 'raw markup injected: its atom links would be Tab stops with a ring over the artwork');
   });
 });
@@ -9983,6 +9983,8 @@ describe('The structure route is read in one place and said in plain words (T231
     'cores', 'canonical_class', 'module_counts', 'ks_subtype', 'iterative_risk', 'contributions', 'source_labels',
     'analog_hit', 'hint_smiles', 'predictor_calls',
     'first_drawable_calls', 'top_call', 'used_call', 'selection_reason', 'selection_method', 'substrate_source',
+    // T245: the hint's drawing (`svg`, `svg_method`) and the markup the server embeds (`svg_content`): the hint block gets a `HintDrawingView`
+    'svg', 'svg_method', 'svg_content',
   ];
   const CODES = /\b(?:A_ASSEMBLE|A_PARTIAL|B_HOMOLOGY|B_CLASS)\b/;
   const files = () =>
@@ -10053,6 +10055,10 @@ describe('The structure route is read in one place and said in plain words (T231
     one(withFile('components/Other.tsx', "export const f = (n) => n['used_call'];"), "reads ['used_call']");
     one(withFile('components/Other.tsx', "export const f = ({ selection_reason }) => selection_reason;"), 'destructures selection_reason');
     one(withFile('components/Other.tsx', "export const f = (m) => m.substrate_source === 'x';"), 'reads .substrate_source');
+    // T245: the drawing of a hint is read in the route helper only
+    one(withFile('components/structure/HintSmilesBlock.tsx', base['components/structure/HintSmilesBlock.tsx'] + "\nexport const g = (h) => h.svg_content;"), 'reads .svg_content');
+    one(withFile('components/Other.tsx', "export const f = (h) => h['svg'];"), "reads ['svg']");
+    one(withFile('components/Other.tsx', "export const f = ({ svg_method }) => svg_method;"), 'destructures svg_method');
     one(withFile('components/structure/AssemblyRibbon.tsx', base['components/structure/AssemblyRibbon.tsx'] + "\nexport const g = (p) => p.selection_method;"), 'reads .selection_method');
     assert.deepStrictEqual(readFindings({ 'utils/firstDrawableCall.ts': 'export const f = (p) => p.metadata?.first_drawable_calls?.[0]?.top_call;' }), []);
     assert.ok(withFile('components/Other.tsx', "export const f = (p) => p.x == 'Tier A';").some((f) => f.includes("compares with 'Tier A'")));
@@ -10259,11 +10265,24 @@ describe('The Step 2 tab shows the cores, their routes and reasons, the analog h
     if (/<a\b|href=|dangerouslySetInnerHTML|<svg|<img/.test(strip(analog))) found.push('the analog hit block draws nothing but text');
     if (!analog.includes('view.state === \'none\' ? ANALOG_NONE : ANALOG_NOT_RECORDED')) found.push('no analog hit and analog hit not recorded are told apart');
     if (!/\{hit\.similarity\}<\/span>\s*\{hit\.basis &&/.test(analog)) found.push('a similarity is printed with the number it is');
-    // the hint: text, titled, labelled, flagged, never drawn and never the canvas
+    // the hint: text, titled, labelled, flagged, never the canvas; since T245 PIKAChU's drawing that Step 2 made and the server embedded, under the title
     const code = strip(hint);
     if (!hint.includes('hintSmiles(prediction)') || !/\{HINT_TITLE\}/.test(hint) || !hint.includes('<p data-testid="hint-smiles-not-drawn">{HINT_NOT_DRAWN}</p>')) found.push('the hint carries the title "not a prediction" and says it is not drawn');
     if (!hint.includes('Hint, not a prediction')) found.push('each hint is labelled as one');
-    if (/dangerouslySetInnerHTML|<svg|<img|<canvas|raichu|ChemicalStructureViewer|structureSvg|predicted_structure|ExportButton/i.test(code)) found.push('the hint block draws or reuses the structure canvas');
+    if (/<svg|<img|<canvas|raichu|ChemicalStructureViewer|predicted_structure|ExportButton/i.test(code)) found.push('the hint block draws or reuses the structure canvas');
+    // T245: the one markup it injects is the producer's drawing, through withoutAtomLinks, in the drawing component only; nothing else is drawn
+    const injections = [...code.matchAll(/dangerouslySetInnerHTML=\{\{\s*__html:\s*([^}]*)\}\}/g)].map((m) => m[1].trim());
+    if (injections.length !== 1 || injections[0] !== 'withoutAtomLinks(markup)' || !/const \{ markup \} = drawing;/.test(code) || !/drawing: Extract<HintDrawingView, \{ state: 'drawn' \}>/.test(code)) found.push('the hint block injects only the drawing the record carries, through withoutAtomLinks');
+    if (!code.includes("import { drawingBox, withoutAtomLinks } from '../../utils/structureSvg';") || /from '\.\.\/\.\.\/utils\/structureSvg'/.test(code.replace("import { drawingBox, withoutAtomLinks } from '../../utils/structureSvg';", ''))) found.push('the hint block takes only drawingBox and withoutAtomLinks of structureSvg');
+    if (!/\{group\.drawing\.state === 'drawn' && <HintDrawing group=\{group\} drawing=\{group\.drawing\} \/>\}/.test(code) || (code.match(/<HintDrawing\b/g) ?? []).length !== 1) found.push('a hint is drawn only where the record carries its drawing');
+    if (!/<figcaption className="[^"]*">\{HINT_TITLE\}<\/figcaption>\s*<div\s+role="region"/.test(code)) found.push('the title "not a prediction" is right above every drawing');
+    if (!/role="region"\s+aria-label=\{HINT_DRAWING_REGION\}\s+tabIndex=\{0\}\s+className="overflow-x-auto [^"]*focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"/.test(code)) found.push('a drawing sits in a labelled scroll region that takes the focus and draws the ring (T154)');
+    if (!/role="img"\s+aria-label=\{hintDrawingName\(group\)\}/.test(code)) found.push('the drawing is an image named as antiSMASH\'s hint, not a prediction');
+    if (!code.includes('style={box ? { width: box.width, height: box.height } : undefined}') || /data-testid="hint-drawing-image"[^>]*(?:max-w-|w-full)/.test(code)) found.push('the drawing is shown at its own size (smallest text at 12.33 px), never shrunk to the card');
+    if (!code.includes('dark:[&_svg]:filter dark:[&_svg]:invert dark:[&_svg]:hue-rotate-180')) found.push('the dark theme inverts the drawing as it inverts the structure canvas');
+    if (!/\{group\.completeness === 'fragment' && \(\s*<p[^>]*data-testid="hint-drawing-wildcard">\s*\{HINT_WILDCARD_KEY\}/.test(code)) found.push('a fragment\'s drawing says what its * is');
+    if (!/\{view\.drawingsRecorded \? \(\s*<p data-testid="hint-smiles-drawn">\{HINT_DRAWN\}<\/p>\s*\) : \(\s*<p data-testid="hint-smiles-not-drawn">\{HINT_NOT_DRAWN\}<\/p>\s*\)\}/.test(code)) found.push('the block says "shown as text" for a report with no drawing, and that the hints are drawn otherwise');
+    if (!code.includes("group.drawing.state === 'none' && (") || !code.includes('{HINT_DRAWING_NONE}') || !code.includes('{hintDrawingNotFound(group.drawing.file)}')) found.push('a hint Step 2 did not draw, or whose file is not found, says so');
     if (!/<code\s+data-testid="hint-smiles-text"[^>]*select-all[^>]*>\s*\{group\.smiles\}\s*<\/code>/.test(hint)) found.push('the hint\'s SMILES is text, as the report holds it');
     if (!hint.includes('data-testid="hint-fragment"') || !hint.includes("group.completeness === 'fragment'") || !hint.includes('wildcard atom')) found.push('a wildcard fragment is flagged as one (T113)');
     if (!hint.includes('Wildcard check not recorded') || !hint.includes("group.completeness === 'whole'")) found.push('a hint with no wildcard check is not called whole');
@@ -10322,13 +10341,30 @@ describe('The Step 2 tab shows the cores, their routes and reasons, the analog h
     some(mutated('hint', '{HINT_TITLE}', 'Predicted structure'), 'not a prediction');
     some(mutated('hint', '<p data-testid="hint-smiles-not-drawn">{HINT_NOT_DRAWN}</p>', ''), 'not drawn');
     some(mutated('hint', 'Hint, not a prediction', 'Prediction'), 'labelled as one');
-    some(mutated('hint', '<code\n                  data-testid="hint-smiles-text"', '<div dangerouslySetInnerHTML={{ __html: group.smiles }} /><code\n                  data-testid="hint-smiles-text"'), 'structure canvas');
+    // T245: the block may inject one markup, the drawing the record carries; a SMILES (or anything else) injected is still a finding
+    some(mutated('hint', '<code\n                  data-testid="hint-smiles-text"', '<div dangerouslySetInnerHTML={{ __html: group.smiles }} /><code\n                  data-testid="hint-smiles-text"'), 'injects only the drawing the record carries');
+    some(mutated('hint', '<code\n                  data-testid="hint-smiles-text"', '<svg /><code\n                  data-testid="hint-smiles-text"'), 'structure canvas');
     some(mutated('hint', "import type { TierAStructurePrediction } from '../../types/bgc';", "import type { TierAStructurePrediction } from '../../types/bgc';\nimport { ChemicalStructureViewer } from './ChemicalStructureViewer';"), 'structure canvas');
     some(mutated('hint', 'break-all select-all', 'break-all'), 'text, as the report holds it');
     some(mutated('hint', 'data-testid="hint-fragment"', 'data-testid="x"'), 'flagged as one');
     some(mutated('hint', 'Wildcard check not recorded', 'Whole compound'), 'not called whole');
     some(mutated('hint', 'group.withheldFrom.length > 0', 'true'), 'only when the record says so');
     some(mutated('hint', "view.state === 'none' ? HINT_NONE : HINT_NOT_RECORDED", 'HINT_NONE'), 'told apart');
+    // T245: the drawing
+    some(mutated('hint', 'dangerouslySetInnerHTML={{ __html: withoutAtomLinks(markup) }}', 'dangerouslySetInnerHTML={{ __html: markup }}'), 'through withoutAtomLinks');
+    some(mutated('hint', '{group.drawing.state === \'drawn\' && <HintDrawing', '<div dangerouslySetInnerHTML={{ __html: withoutAtomLinks(smiles) }} />\n                {group.drawing.state === \'drawn\' && <HintDrawing'), 'through withoutAtomLinks');
+    some(mutated('hint', "import { drawingBox, withoutAtomLinks } from '../../utils/structureSvg';", "import { drawingBox, withoutAtomLinks } from '../../utils/structureSvg';\nimport { ChemicalStructureViewer } from './ChemicalStructureViewer';"), 'structure canvas');
+    some(mutated('hint', "import { drawingBox, withoutAtomLinks } from '../../utils/structureSvg';", "import { drawingBox, withoutAtomLinks, someOther } from '../../utils/structureSvg';"), 'only drawingBox and withoutAtomLinks');
+    some(mutated('hint', "{group.drawing.state === 'drawn' && <HintDrawing group={group} drawing={group.drawing} />}", "{group.drawing.state !== 'none' && <HintDrawing group={group} drawing={group.drawing} />}"), 'only where the record carries its drawing');
+    some(mutated('hint', '<figcaption className="text-xs font-semibold text-slate-800 dark:text-slate-100 break-words">{HINT_TITLE}</figcaption>', ''), 'right above every drawing');
+    some(mutated('hint', 'aria-label={HINT_DRAWING_REGION}\n        tabIndex={0}', 'aria-label={HINT_DRAWING_REGION}'), 'labelled scroll region');
+    some(mutated('hint', 'role="img"\n          aria-label={hintDrawingName(group)}', 'aria-hidden="true"'), 'image named');
+    some(mutated('hint', 'style={box ? { width: box.width, height: box.height } : undefined}', 'style={undefined}'), 'own size');
+    some(mutated('hint', 'data-testid="hint-drawing-image"', 'data-testid="hint-drawing-image" class="max-w-full"'), 'own size');
+    some(mutated('hint', 'dark:[&_svg]:filter dark:[&_svg]:invert dark:[&_svg]:hue-rotate-180', 'dark:[&_svg]:filter'), 'inverts the drawing');
+    some(mutated('hint', '{HINT_WILDCARD_KEY}', ''), 'what its * is');
+    some(mutated('hint', '{view.drawingsRecorded ? (', '{true ? ('), '"shown as text"');
+    some(mutated('hint', '{HINT_DRAWING_NONE}', ''), 'says so');
     some(mutated('viewer', '<StructureRouteNote prediction={prediction} />', '<StructureRouteNote prediction={prediction} /><HintSmilesBlock prediction={prediction} />'), 'must not read or draw the hint');
     some(mutated('viewer', 'const currentSmiles = allIsomers[selectedIsomerIdx] || smiles;', 'const currentSmiles = allIsomers[selectedIsomerIdx] || smiles || hintSmiles(prediction)?.groups?.[0]?.smiles;'), 'must not read or draw the hint');
     some(mutated('table', 'Core enzymes and the route of each', 'Tier A cores and the route of each'), 'Tier');

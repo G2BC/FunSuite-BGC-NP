@@ -524,9 +524,14 @@ export interface AnalogHit {
 // module once, so it ASSUMES COLLINEARITY (`collinearity_assumed` is always true) and is a hint, not a prediction. It never
 // fills `predicted_structure_smiles`, no scorer or service is run on it (`withheld`: {consumer: reason}) and no component
 // shows it as predicted: since T236 the Step 2 tab shows it as text, titled and labelled as antiSMASH's hint (`hintSmiles()` in
-// `utils/structureRoute.ts`), never on the structure canvas. `structure_completeness` counts its wildcard atoms on the parsed structure (T113); null when it
+// `utils/structureRoute.ts`), never on the structure canvas, and since T245 with PIKAChU's drawing under the same title. `structure_completeness` counts its wildcard atoms on the parsed structure (T113); null when it
 // cannot be parsed. `region` is `region004`, `candidate_cluster` the JSON's `sc_number`, `ordering` the genes in the order
 // antiSMASH assumed, `docking_used` whether docking domains settled it. `method` is `upstream:antiSMASH@<version>`.
+// T245: `svg` is PIKAChU's drawing of the SMILES (`pikachu.general.svg_from_smiles`), made once per distinct SMILES by Step 2
+// beside its report: `structures/hints/<bgc>_hint_<n>.svg`, relative to the sample's results tree; `svg_method`
+// `upstream:pikachu-chem@<version>`. Both null when it could not be drawn (a `routing-evidence` warning says why); absent in a
+// report written before T245. `svg_content` is not in the report: the web server (`merge_step_reports`) embeds the file's text,
+// which only the hint block shows (`hintSmiles()` hands it a view), never the structure canvas.
 export interface HintSmiles {
   smiles: string;
   polymer: string;
@@ -539,6 +544,10 @@ export interface HintSmiles {
   structure_completeness?: StructureCompleteness | null;
   withheld: Record<string, string>;
   method: MethodLabel;
+  svg?: string | null;
+  svg_method?: MethodLabel | null;
+  /** Added by the web server from `svg`, never written by Step 2. */
+  svg_content?: string | null;
 }
 
 // One substrate an A domain whose predictors disagree may take in an alternative assembly (`AlternativesSearch.domains[].options`,

@@ -31,6 +31,9 @@ const FIXTURE = JSON.parse(fs.readFileSync(path.join(here, 'structureRoute.recor
 const EVIDENCE = JSON.parse(fs.readFileSync(path.join(here, 'structureRoute.evidence.json'), 'utf-8'));
 
 const ROUTES = ['A_ASSEMBLE', 'A_PARTIAL', 'B_HOMOLOGY', 'B_CLASS', 'REVIEW', 'SKIP'];
+// T245: the real drawing Step 2 wrote for the demo's BGC_009 (`structures/hints/BGC_009_NC_007199.1_hint_1.svg`, PIKAChU 1.1.6
+// `svg_from_smiles('C([*])C(-O)')`), as the server embeds it in `hint_smiles[].svg_content`.
+const REAL_HINT_SVG = "<svg width=\"68\" height=\"98\" viewBox=\"8 1 76 99\" xmlns=\"http://www.w3.org/2000/svg\"><g id=\"unlabeled\">\n<g id=\"atom_C_0\">\n<line x1=\"38.0\" y1=\"56.0\" x2=\"42.0\" y2=\"62.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"38.0\" y1=\"56.0\" x2=\"41.5\" y2=\"49.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_*_1\">\n<line x1=\"44.0\" y1=\"65.75\" x2=\"42.0\" y2=\"62.5\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"atom_*_1_text\">\n<text x=\"46\" y=\"69\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"69\" dy=\"0.35em\">*</tspan></text>\n</g>\n</g>\n<g id=\"atom_C_2\">\n<line x1=\"45.0\" y1=\"43.0\" x2=\"41.5\" y2=\"49.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"45.0\" y1=\"43.0\" x2=\"41.5\" y2=\"37.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_O_3\">\n<line x1=\"39.75\" y1=\"34.0\" x2=\"41.5\" y2=\"37.0\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"atom_O_3_text\">\n<text x=\"38\" y=\"31\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"31\" dy=\"0.35em\">O</tspan></text>\n<text x=\"32.0\" y=\"31.0\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"31.0\" dy=\"0.35em\">H</tspan></text>\n</g>\n</g>\n</g>\n</svg>";
 
 /** The body of a Python top-level `NAME[: type] = { ... }` or `( ... )` / `frozenset({ ... })`. */
 function pythonBlock(name) {
@@ -404,6 +407,35 @@ function battery(mod) {
   eq('hint: a fragment\'s reason only for a fragment', [oddHints[0].completenessReason, oddHints[3].completenessReason], ['r', null]);
   eq('hint: unknown consumer keys are passed on; one reason is said once', [oddHints[2].withheldFrom, oddHints[2].withheldReasons], [['BGC-MAP', 'somebody_new'], ['a']]);
   eq('hint: odd values are not read', [oddHints[3].dockingUsed, oddHints[3].ordering], [null, ['g']]);
+
+  // T245: PIKAChU's drawing, made by Step 2 and embedded by the server; a report written before it reads exactly as it did
+  const drawingOf = (view) => view.groups.map((g) => g.drawing);
+  const h7view = mod.hintSmiles(ev('NC_007199.1/BGC_007'));
+  eq('drawing: a real record of a report before T245 records none', [drawingOf(h7view), h7view.drawingsRecorded], [[{ state: 'not_recorded' }], false]);
+  const drawnHint = {
+    smiles: 'C([*])C(-O)', candidate_cluster: 8, region: 'region006', structure_completeness: { status: 'partial', wildcard_atoms: 1, reason: 'r' },
+    svg: 'structures/hints/BGC_009_NC_007199.1_hint_1.svg', svg_method: 'upstream:pikachu-chem@1.1.6', svg_content: REAL_HINT_SVG,
+  };
+  const drawn = mod.hintSmiles(withRoute({ hint_smiles: [drawnHint] }));
+  eq('drawing: drawn as the server embedded it', [drawingOf(drawn), drawn.drawingsRecorded], [
+    [{ state: 'drawn', file: 'structures/hints/BGC_009_NC_007199.1_hint_1.svg', markup: REAL_HINT_SVG, drawnBy: 'upstream:pikachu-chem@1.1.6' }], true,
+  ]);
+  eq('drawing: no method recorded is no method', drawingOf(mod.hintSmiles(withRoute({ hint_smiles: [{ ...drawnHint, svg_method: null }] })))[0].drawnBy, null);
+  eq('drawing: Step 2 recorded none', [drawingOf(mod.hintSmiles(withRoute({ hint_smiles: [{ ...drawnHint, svg: null, svg_method: null, svg_content: undefined }] }))), mod.hintSmiles(withRoute({ hint_smiles: [{ ...drawnHint, svg: null }] })).drawingsRecorded], [[{ state: 'none' }], true]);
+  eq('drawing: a blank path is none', drawingOf(mod.hintSmiles(withRoute({ hint_smiles: [{ ...drawnHint, svg: '  ' }] }))), [{ state: 'none' }]);
+  eq('drawing: recorded and not embedded', drawingOf(mod.hintSmiles(withRoute({ hint_smiles: [{ ...drawnHint, svg_content: undefined }] }))), [{ state: 'not_found', file: drawnHint.svg }]);
+  eq('drawing: embedded text that is not an SVG is not drawn', drawingOf(mod.hintSmiles(withRoute({ hint_smiles: [{ ...drawnHint, svg_content: '<html><svg/></html>' }] }))), [{ state: 'not_found', file: drawnHint.svg }]);
+  eq('drawing: an embedded drawing with no recorded path is none', drawingOf(mod.hintSmiles(withRoute({ hint_smiles: [{ ...drawnHint, svg: null }] }))), [{ state: 'none' }]);
+  const mixed = mod.hintSmiles(withRoute({ hint_smiles: [drawnHint, { ...drawnHint, candidate_cluster: 9 }, { ...drawnHint, candidate_cluster: 10, svg: null, svg_content: undefined }] }));
+  eq('drawing: entries that share a drawing are one group, one without it is another', mixed.groups.map((g) => [g.candidateClusters, g.drawing.state]), [[[8, 9], 'drawn'], [[10], 'none']]);
+  const named = (extra) => mod.hintDrawingName({ ...drawn.groups[0], ...extra });
+  eq('drawing name: a fragment', named({}), `${mod.HINT_TITLE}. Drawn by PIKAChU from the SMILES C([*])C(-O); a fragment: 1 wildcard atom, drawn as *.`);
+  eq('drawing name: atoms', named({ wildcardAtoms: 4 }).endsWith('; a fragment: 4 wildcard atoms, drawn as *.'), true);
+  eq('drawing name: a fragment with no count', named({ wildcardAtoms: null }).endsWith('; a fragment: its wildcard atoms are drawn as *.'), true);
+  eq('drawing name: whole and unchecked say no fragment', [named({ completeness: 'whole' }), named({ completeness: 'unchecked' })], [
+    `${mod.HINT_TITLE}. Drawn by PIKAChU from the SMILES C([*])C(-O).`, `${mod.HINT_TITLE}. Drawn by PIKAChU from the SMILES C([*])C(-O).`,
+  ]);
+  eq('drawing: the not-found sentence names the file', mod.hintDrawingNotFound('structures/hints/x.svg'), 'The drawing Step 2 recorded (structures/hints/x.svg) is not beside the report, so the SMILES is shown as text.');
   return fail;
 }
 
@@ -516,7 +548,7 @@ describe('The words of the Step 2 tab\'s evidence blocks are the producer\'s and
   });
 
   it('prints the fixed sentences the guide quotes, word for word, and says "no structure" for the analog hit (D4)', () => {
-    for (const text of [route.HINT_TITLE, route.HINT_MEANING, route.HINT_NOT_DRAWN, route.HINT_NONE, route.HINT_NOT_RECORDED, route.ANALOG_NO_STRUCTURE, route.ANALOG_NONE, route.ANALOG_NOT_RECORDED, route.CORES_NONE, route.CORES_NOT_RECORDED, route.NO_REASON_RECORDED, route.assembledNoStructureNote(['<locus tag>'])]) {
+    for (const text of [route.HINT_TITLE, route.HINT_MEANING, route.HINT_NOT_DRAWN, route.HINT_DRAWN, route.HINT_WILDCARD_KEY, route.HINT_DRAWING_NONE, route.HINT_DRAWING_REGION, route.hintDrawingNotFound('<file>'), route.HINT_NONE, route.HINT_NOT_RECORDED, route.ANALOG_NO_STRUCTURE, route.ANALOG_NONE, route.ANALOG_NOT_RECORDED, route.CORES_NONE, route.CORES_NOT_RECORDED, route.NO_REASON_RECORDED, route.assembledNoStructureNote(['<locus tag>'])]) {
       assert.ok(guide.includes(text), `the Step 2 guide does not quote: ${text}`);
     }
     assert.match(route.HINT_TITLE, /^antiSMASH's core structure, assuming collinear assembly: not a prediction$/);
@@ -607,6 +639,18 @@ describe('The battery can fail: mutated copies of utils/structureRoute.ts disagr
     ['a whole hint carries a fragment reason', "completenessReason: status === 'partial' ? nonEmptyString(completeness.reason) : null,", "completenessReason: nonEmptyString(completeness.reason),"],
     ['the same withheld reason is said once per consumer', "withheldReasons: [...new Set(consumers.map((consumer) => nonEmptyString(withheld[consumer])).filter((r): r is string => r !== null))],", "withheldReasons: consumers.map((consumer) => nonEmptyString(withheld[consumer])).filter((r): r is string => r !== null),"],
     ['the withheld consumers are the keys', "consumers.map((consumer) => WITHHELD_CONSUMER_WORDS[consumer] ?? consumer)", "consumers"],
+    // --- T245 ---
+    ['a report before T245 is said to record drawings', "if (!Object.prototype.hasOwnProperty.call(hint, 'svg')) return { state: 'not_recorded' };", "if (!Object.prototype.hasOwnProperty.call(hint, 'svg') && false) return { state: 'not_recorded' };"],
+    ['a null drawing reads as not recorded', "if (file === null) return { state: 'none' };", "if (file === null) return { state: 'not_recorded' };"],
+    ['a recorded file is drawn without its markup', "if (markup === null || !/^\\s*<svg[\\s>]/.test(markup)) return { state: 'not_found', file };", "if (markup === null) return { state: 'not_found', file };"],
+    ['any markup is drawn', "if (markup === null || !/^\\s*<svg[\\s>]/.test(markup)) return { state: 'not_found', file };", "if (false) return { state: 'not_found', file };"],
+    ['the drawer is guessed', "drawnBy: nonEmptyString(hint.svg_method) };", "drawnBy: nonEmptyString(hint.svg_method) ?? 'upstream:pikachu-chem@1.1.6' };"],
+    ['the drawing is left out of the grouping', "    group.method,\n    group.drawing,\n", "    group.method,\n"],
+    ['a drawn report is said to be text', "drawingsRecorded: groups.some((group) => group.drawing.state !== 'not_recorded') };", "drawingsRecorded: false };"],
+    ['an older report is said to be drawn', "drawingsRecorded: groups.some((group) => group.drawing.state !== 'not_recorded') };", "drawingsRecorded: true };"],
+    ['the drawing\'s name drops "not a prediction"', "return `${HINT_TITLE}. Drawn by PIKAChU from the SMILES ${group.smiles}${fragment}.`;", "return `Drawn by PIKAChU from the SMILES ${group.smiles}${fragment}.`;"],
+    ['a fragment\'s drawing is named whole', "group.completeness === 'fragment'\n      ? group.wildcardAtoms", "group.completeness === 'whole'\n      ? group.wildcardAtoms"],
+    ['one wildcard atom is plural', "group.wildcardAtoms === 1 ? 'atom' : 'atoms'}, drawn as *`", "'atoms'}, drawn as *`"],
     ['the cluster\'s deciding reason is the first listed', "return { deciding: decidingReason(prediction), all: asReasons(prediction.route_reasons) };", "return { deciding: asReasons(prediction.route_reasons)[0] ?? null, all: asReasons(prediction.route_reasons) };"],
     ['the cluster\'s reasons are reordered', "all: asReasons(prediction.route_reasons) };", "all: asReasons(prediction.route_reasons).reverse() };"],
     ['every reason is the deciding one', "a !== null && b !== null && reasonKey(a) === reasonKey(b)", "a !== null && b !== null"],

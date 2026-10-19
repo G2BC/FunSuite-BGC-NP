@@ -453,13 +453,22 @@ class TestNeitherReachesAConsumer:
         assert predictor._pending_map == [] and "withheld" not in record.metadata
 
     def test_only_the_harvest_and_the_models_name_a_hint(self) -> None:
-        """No scorer, service, exporter or CLI module mentions ``hint_smiles``: it cannot reach one."""
+        """No scorer, service, exporter or CLI module mentions ``hint_smiles``: it cannot reach one.
+
+        T245 adds one reader, the web server's ``_embed_hint_svgs`` (``server/pipeline_runner.py``), which reads the drawing
+        Step 2 recorded on each hint and embeds it for the hint block: it names the field once, in that function, and hands
+        the hint to nothing else (Steps 3 and 4 read their inputs from the Step 2 report, ``test_step_3_and_step_4_...``).
+        """
         named = sorted(
             path.relative_to(SRC).as_posix()
             for path in SRC.rglob("*.py")
             if re.search(r"hint_smiles|HintSmiles", path.read_text(encoding="utf-8"))
         )
-        assert named == ["consolidation/models.py", "routing_evidence.py", "step2_structure_predictor.py"]
+        assert named == ["consolidation/models.py", "routing_evidence.py", "server/pipeline_runner.py", "step2_structure_predictor.py"]
+        server = (SRC / "server" / "pipeline_runner.py").read_text(encoding="utf-8")
+        body = server[server.index("def _embed_hint_svgs(") : server.index("\ndef ", server.index("def _embed_hint_svgs(") + 1)]
+        assert server.count('"hint_smiles"') == body.count('"hint_smiles"') == 1, "the server reads the hints in _embed_hint_svgs only"
+        assert re.findall(r"hint\[\"(\w+)\"\]\s*=", body) == ["svg_content"], "it adds the drawing and changes nothing else"
 
     def test_step_2_hands_the_hint_and_the_analog_hit_to_the_record_constructors_only(self) -> None:
         source = (SRC / "step2_structure_predictor.py").read_text(encoding="utf-8")

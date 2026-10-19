@@ -117,6 +117,7 @@ from .starfish import (
     run_starfish,
 )
 from .step2_structure_predictor import (
+    HINT_SVG_DIR_NAME,
     MasprRunner,
     ParasRunner,
     Step2StructurePredictor,
@@ -3198,6 +3199,17 @@ def main(argv: list[str] | None = None) -> int:
             f"Delivered structure routes TSV: {ROUTES_TSV_NAME} (one row per BGC and one per core enzyme, beside {out_p.name}).",
             log_file=log,
         )
+        hints_drawn = int(report.metadata.get("hint_svgs_drawn", 0) or 0)
+        hints_failed = int(report.metadata.get("hint_svgs_failed", 0) or 0)
+        if hints_drawn or hints_failed:
+            # T245: antiSMASH's core structure of each hint, drawn by PIKAChU for the Step 2 tab (a hint, never a prediction).
+            reporter.progress(
+                f"antiSMASH's core structure hints drawn by PIKAChU: {hints_drawn} of {hints_drawn + hints_failed} hint "
+                f"entries, in {HINT_SVG_DIR_NAME}/ beside {out_p.name} (recorded as the svg of each hint; a hint is never scored)"
+                + (f"; {hints_failed} could not be drawn (metadata.step2_warnings, stage routing-evidence)" if hints_failed else "")
+                + ".",
+                log_file=log,
+            )
         reporter.complete_tool(
             2,
             1,
