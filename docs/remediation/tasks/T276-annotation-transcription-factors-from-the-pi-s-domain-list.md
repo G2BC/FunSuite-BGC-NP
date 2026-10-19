@@ -15,6 +15,7 @@ This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, the s
 - **31 (D2)** per-gene evidence under `results/{sample}/bgc_annotate/` plus a summary block per gene and per BGC in the consolidated report (`models.py` → `bgc.ts` → `docs/data_dictionary.md`).
 - **32 (D3)** InterProScan 6 runs **once** per genome, genome-wide, at the start of Step 1, with every member the release offers (FunFam, PANTHER and the licensed SignalP 6, DeepTMHMM and Phobius included); SMIPS reads it and Step 2 ingests it; a container engine and the licences become required.
 - **38** levels E1–E5; approved role list; scope = consolidated-BGC genes, no flanks; default tool list approved; `gene`/`product` kept as identity labels.
+- **Answer of 2026-10-19 (decision 39).** Step 1 below is answered in advance: the roles are confirmed as proposed (`curation_status: confirmed`); write every validation issue to `docs/tf_list_validation.md`. The list is in the superseded pack at `/Users/alexandre/Downloads/funsuite_annotation_cards/resources/tf/` (check its licence before committing it).
 
 ## Protocol
 

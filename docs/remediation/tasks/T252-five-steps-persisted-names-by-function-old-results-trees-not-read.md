@@ -14,6 +14,7 @@ This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, the s
 
 - **30 (D1)** five steps: 1 bgc-mining, 2 bgc-annotate (new), 3 chemical-structure, 4 chemical-classification, 5 bioactivity-properties; numbers only in UI badges, stage order and docs titles; names by function in code and interface; numeric names removed outright; Steps 2 and 3 run in parallel; old results need not load.
 - **31 (D2)** per-gene evidence under `results/{sample}/bgc_annotate/` plus a summary block per gene and per BGC in the consolidated report (`models.py` → `bgc.ts` → `docs/data_dictionary.md`).
+- **Answer of 2026-10-19 (decision 39).** Old results trees: one generic message from the report and job loaders ("predates the five-step layout; re-run it"), keyed on `pipeline_layout` or on the missing new names. This replaces "old names are not read and get no special message" in step 2 below; old names are still never read or aliased.
 
 ## Protocol
 

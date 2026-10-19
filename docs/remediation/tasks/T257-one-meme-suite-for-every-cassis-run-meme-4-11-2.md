@@ -13,6 +13,7 @@ This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, the s
 ## Decided (the user, 2026-10-19)
 
 - **35 (D6)** antiSMASH runs all 13 analysis toggles of 8.0.4 with `--hmmdetection-strictness relaxed` (old profiles stay selectable); CASSIS runs once per anchor gene (antiSMASH `--cassis` for antiSMASH core genes, `cassis.pl` only for other anchors; standalone CASSIS opt-in); SMIPS runs once; one MEME Suite (4.11.2).
+- **Answer of 2026-10-19 (decision 39).** Differences between MEME 4.11.2 and 4.12.0 in `cassis.pl` and ICSBGC borders are accepted in advance; list them in the Outcome and stop only if a region or a BGC is lost.
 
 ## Protocol
 

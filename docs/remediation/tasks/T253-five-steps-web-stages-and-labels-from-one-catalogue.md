@@ -13,6 +13,7 @@ This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, the s
 ## Decided (the user, 2026-10-19)
 
 - **30 (D1)** five steps: 1 bgc-mining, 2 bgc-annotate (new), 3 chemical-structure, 4 chemical-classification, 5 bioactivity-properties; numbers only in UI badges, stage order and docs titles; names by function in code and interface; numeric names removed outright; Steps 2 and 3 run in parallel; old results need not load.
+- **Answer of 2026-10-19 (decision 39).** A web job without `pipeline_layout` (written before the renumbering) gets the one generic "predates the five-step layout; re-run it" message, not "no special handling".
 
 ## Protocol
 
