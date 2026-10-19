@@ -27,7 +27,7 @@ import { boundaryProvenance, evidenceBasis } from '../utils/boundaryProvenance.t
 import { TOOL_SCORE_MEANING, toolScoreView } from '../utils/toolScores.ts';
 import { serviceReason } from '../utils/serviceReasons.ts';
 import { describeToolRun, hasToolRuns, readToolRuns, toolRunRows } from '../utils/toolRuns.ts';
-import { withoutAtomLinks } from '../utils/structureSvg.ts';
+import { naturalSize, STRUCTURE_IMAGE_PREFIX, structureImageSrc } from '../utils/structureSvg.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -254,27 +254,24 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
   // T127: the mobilome of a BGC is `nearest_captain` and nothing else. A report written before T127
   // still holds five constant element keys (RETIRED_MOBILOME_KEYS); they are read by nothing, so they
   // are tolerated here, but only with the values the retired producer always wrote.
-  it('should turn every atom link of the real structure drawings into a plain group (T173)', { skip: skipReason }, () => {
-    // The backend's matplotlib SVG wraps each atom label in <a xlink:href="N_7" target="_blank">; the viewer and the gallery inject the
-    // drawing through withoutAtomLinks, so none of those links is a Tab stop. Real RAIChU output, not a hand-made string.
+  it('should show every real structure drawing as an image that is the file as written (T246)', { skip: skipReason }, () => {
+    // The structure canvas and the gallery show RAIChU's drawing as <img src={structureImageSrc(svg)}>: a data: URL whose markup decodes back
+    // to the file the backend wrote, byte for byte (a `#` left unencoded would cut it: matplotlib writes `fill: #ffffff` and `xlink:href="#..."`),
+    // in the box the injected <svg> had (`naturalSize`: matplotlib writes the root's width and height in pt). The atom links the backend writes
+    // (<a xlink:href="N_7" target="_blank">) stay in the file and are inert in an image (T173). Real RAIChU output, not a hand-made string.
     const data = JSON.parse(fs.readFileSync(samplePath, 'utf-8'));
-    const groups = (svg) => (svg.match(/<g[\s>]/g) ?? []).length;
-    let drawings = 0;
-    let anchors = 0;
     for (const bgc of data.bgcs) {
       const prediction = bgc.structure_prediction ?? {};
       for (const svg of [prediction.raichu_product_svg_content, prediction.raichu_svg]) {
         if (typeof svg !== 'string' || !svg) continue;
-        drawings += 1;
-        const links = (svg.match(/<a\b/g) ?? []).length;
-        anchors += links;
-        const plain = withoutAtomLinks(svg);
-        assert.doesNotMatch(plain, /<a[\s>]|<\/a>/, `${bgc.consolidated_id}: an anchor is left`);
-        assert.strictEqual(groups(plain), groups(svg) + links, `${bgc.consolidated_id}: each anchor became one group`);
-        assert.strictEqual((plain.match(/<svg[\s>]/g) ?? []).length, (svg.match(/<svg[\s>]/g) ?? []).length);
+        const src = structureImageSrc(svg);
+        assert.ok(src.startsWith(STRUCTURE_IMAGE_PREFIX), `${bgc.consolidated_id}: an SVG image`);
+        assert.strictEqual(decodeURIComponent(src.slice(STRUCTURE_IMAGE_PREFIX.length)), svg, `${bgc.consolidated_id}: the image is the file as written`);
+        assert.strictEqual(new URL(src).hash, '', `${bgc.consolidated_id}: no fragment cuts the file`);
+        const size = naturalSize(svg);
+        assert.ok(size && size.width > 0 && size.height > 0, `${bgc.consolidated_id}: the drawing's own size is read from its root (${JSON.stringify(size)})`);
       }
     }
-    if (drawings > 0) assert.ok(anchors > 0, `a real RAIChU drawing carries atom links (${drawings} drawings, none found: has the backend stopped writing them? then the helper can go)`);
   });
 
   it('should carry only nearest_captain in the mobilome, tolerating the retired constants of an older report', { skip: skipReason }, () => {

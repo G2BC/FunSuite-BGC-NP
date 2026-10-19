@@ -17,13 +17,14 @@ import {
   type HintDrawingView,
   type HintGroupView,
 } from '../../utils/structureRoute';
-import { drawingBox, withoutAtomLinks } from '../../utils/structureSvg';
+import { drawingBox, structureImageSrc } from '../../utils/structureSvg';
 
 /**
  * PIKAChU's drawing of one hint (T245), as Step 2 made it and the server embedded it: the block's title right above it, the drawing
  * at its own size with its smallest text at the 12.33 px floor (`drawingBox`) in a labelled scroll region (T154: a figure wider than a
- * phone's card scrolls, it is never shrunk), an image named as antiSMASH's hint, not a prediction, its atom links turned into plain
- * groups (no Tab stop, T173), inverted in the dark theme as the structure canvas inverts RAIChU's drawing. The browser draws nothing.
+ * phone's card scrolls, it is never shrunk), an image named as antiSMASH's hint, not a prediction, inverted in the dark theme as the
+ * structure canvas inverts RAIChU's drawing. It is an `<img>` (T246), never markup injected into the page: nothing in the file can run
+ * script, load a resource or take the focus (its atom links are inert there, T173). The browser draws nothing of its own.
  */
 const HintDrawing: React.FC<{ group: HintGroupView; drawing: Extract<HintDrawingView, { state: 'drawn' }> }> = ({ group, drawing }) => {
   const { markup } = drawing;
@@ -37,13 +38,13 @@ const HintDrawing: React.FC<{ group: HintGroupView; drawing: Extract<HintDrawing
         tabIndex={0}
         className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-dark-900 p-2 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
       >
-        <div
-          role="img"
-          aria-label={hintDrawingName(group)}
+        <img
+          src={structureImageSrc(markup)}
+          alt={hintDrawingName(group)}
           data-testid="hint-drawing-image"
+          draggable={false}
           style={box ? { width: box.width, height: box.height } : undefined}
-          className="[&>svg]:block [&>svg]:w-full [&>svg]:h-full dark:[&_svg]:filter dark:[&_svg]:invert dark:[&_svg]:hue-rotate-180"
-          dangerouslySetInnerHTML={{ __html: withoutAtomLinks(markup) }}
+          className="block max-w-none dark:filter dark:invert dark:hue-rotate-180"
         />
       </div>
       {group.completeness === 'fragment' && (

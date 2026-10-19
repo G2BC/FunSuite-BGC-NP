@@ -13,7 +13,6 @@ import {
   evidenceBasis,
 } from '../utils/boundaryProvenance.ts';
 import { GRAPH_NAVIGATION_KEYS, nextNodeId } from '../utils/graphNavigation.ts';
-import { withoutAtomLinks } from '../utils/structureSvg.ts';
 import { NO_SCORE_TEXT, TOOL_SCORE_MEANING, toolScoreView } from '../utils/toolScores.ts';
 import {
   deepPkInterpretation,
@@ -3083,27 +3082,6 @@ describe('The focus indicator has room at the bottom edge of the viewport and in
     assert.ok(tokens(copy[1]).includes('p-1') && !tokens(copy[1]).some((t) => /^(?:w|h|size)-[0-4]$/.test(t)), 'the copy button stays 24 x 24 px (a 14 px icon, 4 px padding, 1 px border)');
   });
 
-  it('turns the atom links of a generated structure drawing into plain groups: no Tab stop, nothing drawn differently', () => {
-    // RAIChU / PIKAChU's matplotlib SVG wraps every atom label in <a xlink:href="N_7" target="_blank">: 148 unnamed links across the
-    // pages of the demo sample, each with a 2 px outline around a 3-10 px glyph that crosses bonds and the edge of the <svg>, and a
-    // href (/N_7) that opens nothing. The drawing is a picture; the downloaded file is not changed (only the injected copy is).
-    const drawing = [
-      '<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="10pt"><g id="text_1">',
-      '<a xlink:href="N_7" target="_blank"><!-- N --><g transform="translate(1 2)"><use xlink:href="#DejaVuSans-31"/></g></a>',
-      '<a xlink:href="O_10" target="_blank"><path d="M 0 0 L 1 1"/></a>',
-      '<animate attributeName="x"/><altGlyph/></g></svg>',
-    ].join('\n');
-    const plain = withoutAtomLinks(drawing);
-    assert.doesNotMatch(plain, /<a[\s>]|<\/a>/, 'no anchor is left');
-    assert.doesNotMatch(plain, /target="_blank"/);
-    assert.strictEqual((plain.match(/<g>/g) ?? []).length, 2, 'each anchor became one group');
-    assert.strictEqual((plain.match(/<\/g>/g) ?? []).length, (drawing.match(/<\/g>/g) ?? []).length + 2, 'and each closing tag matches');
-    assert.match(plain, /<animate attributeName="x"\/><altGlyph\/>/, 'an element that merely starts with "a" is not an anchor');
-    assert.match(plain, /<use xlink:href="#DejaVuSans-31"\/>/, 'the glyph references (xlink:href on <use>) stay');
-    assert.strictEqual(withoutAtomLinks(plain), plain, 'idempotent');
-    assert.strictEqual(withoutAtomLinks('<svg/>'), '<svg/>');
-  });
-
   it('draws the focus ring of a scatter point in a layer after every point, so a neighbour drawn later never covers it', () => {
     // An SVG paints in document order, and the outline of a point is painted with it: on the demo sample the ring of BGC_003 read
     // 1.7:1 (light) and 2.4:1 (dark) at the corner another point of its family covered. The ring is a two-tone SvgFocusRing in a
@@ -3129,18 +3107,142 @@ describe('The focus indicator has room at the bottom edge of the viewport and in
     assert.match(ring, /visible = false/);
   });
 
-  it('puts every injected structure drawing through it', () => {
-    const offenders = [];
-    let sites = 0;
-    for (const file of getAllFiles(webSrcDir, ['.tsx'])) {
-      const source = fs.readFileSync(file, 'utf-8');
-      for (const m of source.matchAll(/dangerouslySetInnerHTML=\{\{\s*__html:\s*([^}]*)\}\}/g)) {
-        sites += 1;
-        if (!/^withoutAtomLinks\(\w+\)\s*$/.test(m[1].trim())) offenders.push(`${path.relative(webSrcDir, file)}: ${m[1].trim()}`);
+});
+
+describe('A structure drawing is an image, never markup injected into the page: nothing in the file can run script (T246)', () => {
+  // The structure canvas, the molecule gallery and the hint block show SVG files of the results tree that the server embeds in the report
+  // (`raichu_product_svg_content`, `hint_smiles[].svg_content`). Injected as markup (`dangerouslySetInnerHTML` until T246) a planted file ran
+  // script in the page of the unauthenticated local server: measured in headless Chrome 155 on a scratch tree, `<image onerror>`,
+  // `<animate onbegin>`, a `<foreignObject>` with an `<img onerror>` or an `<iframe srcdoc>`, and `onclick` / `onmouseover` on a shape all
+  // ran at the three sites, its `<image href>` was fetched and its `<style>` restyled the page. Shown by `<img src={structureImageSrc(...)}>`
+  // the same files ran, fetched and restyled nothing (an SVG image document runs no script). This scan keeps it so: no HTML sink anywhere in
+  // the running app, a `data:image/svg+xml` URL built in `utils/structureSvg.ts` only, and each of the three drawings one <img> whose `src`
+  // is that helper's, with a name (`alt`), no drag and the dark theme's inversion as a filter on the image itself.
+  const SITES = {
+    viewer: path.join('components', 'structure', 'ChemicalStructureViewer.tsx'),
+    gallery: path.join('components', 'discovery', 'MoleculeGallery.tsx'),
+    hint: path.join('components', 'structure', 'HintSmilesBlock.tsx'),
+  };
+  const HELPER = path.join('utils', 'structureSvg.ts');
+  // Every way to turn a string into live DOM (or a document of the page's origin) that the app could reach for.
+  const SINKS = [
+    ['dangerouslySetInnerHTML', /\bdangerouslySetInnerHTML\b/],
+    ['innerHTML', /\.innerHTML\b/],
+    ['outerHTML', /\.outerHTML\b/],
+    ['insertAdjacentHTML', /\binsertAdjacentHTML\b/],
+    ['createContextualFragment', /\bcreateContextualFragment\b/],
+    ['document.write', /\bdocument\.write(?:ln)?\b/],
+    ['DOMParser', /\bDOMParser\b/],
+    ['srcDoc', /\bsrcDoc\b|\bsrcdoc\b/],
+    ['<iframe>', /<iframe\b/],
+    ['<object>', /<object\b/],
+    ['<embed>', /<embed\b/],
+  ];
+  const strip = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+  const DARK_INVERSION = ['dark:filter', 'dark:invert', 'dark:hue-rotate-180'];
+
+  function sources() {
+    const files = {};
+    for (const file of getAllFiles(webSrcDir, ['.ts', '.tsx'])) {
+      const rel = path.relative(webSrcDir, file);
+      if (rel.startsWith(`tests${path.sep}`)) continue;
+      files[rel] = fs.readFileSync(file, 'utf-8');
+    }
+    return files;
+  }
+
+  function findings(files) {
+    const found = [];
+    let images = 0;
+    for (const [rel, source] of Object.entries(files)) {
+      const code = strip(source);
+      for (const [name, sink] of SINKS) if (sink.test(code)) found.push(`${rel}: ${name} turns a string into the page's own DOM (an attribute of a structure drawing would run)`);
+      if (rel !== HELPER && /data:image\/svg\+xml/.test(code)) found.push(`${rel}: a data:image/svg+xml URL built outside utils/structureSvg.ts (structureImageSrc encodes the whole markup)`);
+      // every call of the helper is the `src` of an <img>, and every such <img> is named, not draggable and inverted in the dark theme
+      for (const call of code.matchAll(/structureImageSrc\(/g)) {
+        if (rel === HELPER) continue;
+        if (/import\s*\{[^}]*$/.test(code.slice(0, call.index))) continue;
+        const before = code.slice(Math.max(0, call.index - 40), call.index);
+        if (!/<img\s+src=\{$/.test(before)) found.push(`${rel}: structureImageSrc( is used for something other than the src of an <img>`);
+      }
+      for (const tag of findOpeningTags(code, 'img')) {
+        const src = tag.attributes.match(/^\s+src=\{structureImageSrc\((\w+)\)\}/);
+        if (!src) {
+          found.push(`${rel}: an <img> whose src is not structureImageSrc(<markup>) as its first attribute`);
+          continue;
+        }
+        images += 1;
+        if (!/\salt=(?:""|\{[^}]+\}|\{`[^`]+`\})/.test(tag.attributes)) found.push(`${rel}: the drawing's <img> has no alt (its accessible name, or "" inside a control that names it)`);
+        if (!/\sdraggable=\{false\}/.test(tag.attributes)) found.push(`${rel}: the drawing's <img> is draggable (the injected <svg> was not)`);
+        const classes = (tag.attributes.match(/\sclassName="([^"]*)"/) ?? [, ''])[1].split(/\s+/);
+        if (!DARK_INVERSION.every((c) => classes.includes(c))) found.push(`${rel}: the drawing's <img> is not inverted in the dark theme (${DARK_INVERSION.join(' ')})`);
+        if (classes.some((c) => /\[&[_>]svg\]/.test(c))) found.push(`${rel}: a class aims at an inline <svg> that the image does not have`);
       }
     }
-    assert.strictEqual(sites, 3, 'the structure viewer, the molecule gallery and the hint block (T245: PIKAChU\'s drawing of antiSMASH\'s core structure) are the three places that inject an SVG string');
-    assert.deepStrictEqual(offenders, [], 'raw markup injected: its atom links would be Tab stops with a ring over the artwork');
+    for (const [site, rel] of Object.entries(SITES)) {
+      const code = strip(files[rel] ?? '');
+      const drawn = findOpeningTags(code, 'img').filter((t) => /^\s+src=\{structureImageSrc\(\w+\)\}/.test(t.attributes)).length;
+      if (drawn !== 1) found.push(`${site}: ${drawn} drawings shown through structureImageSrc (one <img> expected)`);
+      if (!/import \{ [^}]*\bstructureImageSrc\b[^}]* \} from '\.\.\/\.\.\/utils\/structureSvg';/.test(code)) found.push(`${site}: structureImageSrc is not imported from utils/structureSvg`);
+      if (/withoutAtomLinks/.test(code)) found.push(`${site}: withoutAtomLinks is gone with the injected copy it rewrote`);
+    }
+    if (images !== 3) found.push(`${images} structure images in the app: the structure canvas, the molecule gallery and the hint block are the three`);
+    return found;
+  }
+
+  it('shows the three drawings as images through structureImageSrc, and has no HTML sink anywhere in the running app', () => {
+    assert.deepStrictEqual(findings(sources()), []);
+  });
+
+  it('runs its scan over mutated sources (the scan itself)', () => {
+    const base = sources();
+    const mutated = (rel, from, to) => {
+      assert.ok(base[rel].includes(from), `mutation anchor missing in ${rel}: ${from} (the source no longer has this shape)`);
+      return findings({ ...base, [rel]: base[rel].replace(from, to) });
+    };
+    const some = (found, text) => assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    const VIEWER_IMG = '<img\n                src={structureImageSrc(svgContent)}';
+    const GALLERY_IMG = '<img\n                        src={structureImageSrc(svgContent)}';
+    const HINT_IMG = '<img\n          src={structureImageSrc(markup)}';
+    // the old injection back, in each site
+    some(mutated(SITES.hint, HINT_IMG, '<div dangerouslySetInnerHTML={{ __html: markup }} /><img\n          src={structureImageSrc(markup)}'), 'dangerouslySetInnerHTML');
+    some(mutated(SITES.viewer, VIEWER_IMG, '<div dangerouslySetInnerHTML={{ __html: svgContent }} />'), 'dangerouslySetInnerHTML');
+    some(mutated(SITES.viewer, VIEWER_IMG, '<div dangerouslySetInnerHTML={{ __html: svgContent }} />'), 'viewer: 0 drawings');
+    some(mutated(SITES.gallery, GALLERY_IMG, '<div ref={(el) => { if (el) el.innerHTML = svgContent; }} /><img\n                        src={structureImageSrc(svgContent)}'), 'innerHTML');
+    some(mutated(SITES.gallery, GALLERY_IMG, '<div ref={(el) => el?.insertAdjacentHTML(\'beforeend\', svgContent)} /><img\n                        src={structureImageSrc(svgContent)}'), 'insertAdjacentHTML');
+    some(mutated(SITES.viewer, VIEWER_IMG, '<div ref={(el) => el?.append(document.createRange().createContextualFragment(svgContent))} /><img\n                src={structureImageSrc(svgContent)}'), 'createContextualFragment');
+    some(mutated(SITES.hint, HINT_IMG, '<div ref={(el) => el?.append(new DOMParser().parseFromString(markup, \'image/svg+xml\').documentElement)} /><img\n          src={structureImageSrc(markup)}'), 'DOMParser');
+    // a document of its own that runs script: <iframe srcDoc>, <object>, <embed>
+    some(mutated(SITES.hint, HINT_IMG, '<iframe title="drawing" srcDoc={markup} /><img\n          src={structureImageSrc(markup)}'), 'srcDoc');
+    some(mutated(SITES.viewer, VIEWER_IMG, '<object\n                data={structureImageSrc(svgContent)}'), '<object>');
+    some(mutated(SITES.viewer, VIEWER_IMG, '<object\n                data={structureImageSrc(svgContent)}'), 'other than the src of an <img>');
+    some(mutated(SITES.gallery, GALLERY_IMG, '<embed\n                        src={structureImageSrc(svgContent)}'), '<embed>');
+    // the right element with the wrong URL
+    some(mutated(SITES.gallery, 'src={structureImageSrc(svgContent)}', 'src={`data:image/svg+xml,${svgContent}`}'), 'built outside utils/structureSvg.ts');
+    some(mutated(SITES.gallery, 'src={structureImageSrc(svgContent)}', 'src={`data:image/svg+xml,${svgContent}`}'), 'gallery: 0 drawings');
+    some(mutated(SITES.viewer, 'src={structureImageSrc(svgContent)}', "src={URL.createObjectURL(new Blob([svgContent], { type: 'image/svg+xml' }))}"), 'not structureImageSrc');
+    some(mutated(SITES.hint, 'src={structureImageSrc(markup)}', 'src={structureImageSrc(markup) + \'#x\'}'), 'not structureImageSrc');
+    // the helper used for anything else
+    some(mutated(SITES.viewer, 'const handleCopySmiles = () => {', 'const openDrawing = () => window.open(structureImageSrc(svgContent ?? \'\'));\n  const handleCopySmiles = () => {'), 'other than the src of an <img>');
+    // a second image, or none
+    some(mutated(SITES.hint, HINT_IMG, '<img src={structureImageSrc(markup)} alt="" draggable={false} className="dark:filter dark:invert dark:hue-rotate-180" />' + HINT_IMG), 'hint: 2 drawings');
+    some(mutated(SITES.hint, HINT_IMG, '<img src={structureImageSrc(markup)} alt="" draggable={false} className="dark:filter dark:invert dark:hue-rotate-180" />' + HINT_IMG), '4 structure images');
+    // the image's own attributes
+    some(mutated(SITES.viewer, 'alt={`Predicted 2D chemical structure of ${bgcId}`}', ''), 'has no alt');
+    some(mutated(SITES.gallery, '                        alt=""\n', ''), 'has no alt');
+    some(mutated(SITES.hint, 'alt={hintDrawingName(group)}', 'aria-label={hintDrawingName(group)}'), 'has no alt');
+    some(mutated(SITES.hint, 'draggable={false}', ''), 'draggable');
+    some(mutated(SITES.gallery, 'object-contain dark:filter dark:invert dark:hue-rotate-180', 'object-contain'), 'not inverted in the dark theme');
+    some(mutated(SITES.viewer, 'object-contain dark:filter dark:invert dark:hue-rotate-180', 'object-contain dark:[&_svg]:filter dark:[&_svg]:invert dark:[&_svg]:hue-rotate-180'), 'not inverted in the dark theme');
+    some(mutated(SITES.viewer, 'object-contain dark:filter dark:invert dark:hue-rotate-180', 'object-contain dark:filter dark:invert dark:hue-rotate-180 dark:[&_svg]:invert'), 'aims at an inline <svg>');
+    // the import, and the helper of the injected copy
+    some(mutated(SITES.gallery, "import { naturalSize, structureImageSrc } from '../../utils/structureSvg';", "import { naturalSize } from '../../utils/structureSvg';\nimport { structureImageSrc } from './elsewhere';"), 'not imported from utils/structureSvg');
+    some(mutated(SITES.hint, "import { drawingBox, structureImageSrc } from '../../utils/structureSvg';", "import { drawingBox, structureImageSrc, withoutAtomLinks } from '../../utils/structureSvg';"), 'withoutAtomLinks is gone');
+    // any other file of the running app
+    some(findings({ ...base, [path.join('utils', 'newHelper.ts')]: 'export const put = (el: HTMLElement, s: string) => { el.outerHTML = s; };' }), 'outerHTML');
+    some(findings({ ...base, [path.join('utils', 'newHelper.ts')]: 'export const put = (s: string) => document.write(s);' }), 'document.write');
+    // a comment that names a sink is not a sink
+    assert.deepStrictEqual(findings({ ...base, [path.join('utils', 'newHelper.ts')]: '// never dangerouslySetInnerHTML or .innerHTML here\n/* nor <iframe srcDoc> */\nexport const x = 1;' }), []);
   });
 });
 
@@ -10269,17 +10371,17 @@ describe('The Step 2 tab shows the cores, their routes and reasons, the analog h
     const code = strip(hint);
     if (!hint.includes('hintSmiles(prediction)') || !/\{HINT_TITLE\}/.test(hint) || !hint.includes('<p data-testid="hint-smiles-not-drawn">{HINT_NOT_DRAWN}</p>')) found.push('the hint carries the title "not a prediction" and says it is not drawn');
     if (!hint.includes('Hint, not a prediction')) found.push('each hint is labelled as one');
-    if (/<svg|<img|<canvas|raichu|ChemicalStructureViewer|predicted_structure|ExportButton/i.test(code)) found.push('the hint block draws or reuses the structure canvas');
-    // T245: the one markup it injects is the producer's drawing, through withoutAtomLinks, in the drawing component only; nothing else is drawn
-    const injections = [...code.matchAll(/dangerouslySetInnerHTML=\{\{\s*__html:\s*([^}]*)\}\}/g)].map((m) => m[1].trim());
-    if (injections.length !== 1 || injections[0] !== 'withoutAtomLinks(markup)' || !/const \{ markup \} = drawing;/.test(code) || !/drawing: Extract<HintDrawingView, \{ state: 'drawn' \}>/.test(code)) found.push('the hint block injects only the drawing the record carries, through withoutAtomLinks');
-    if (!code.includes("import { drawingBox, withoutAtomLinks } from '../../utils/structureSvg';") || /from '\.\.\/\.\.\/utils\/structureSvg'/.test(code.replace("import { drawingBox, withoutAtomLinks } from '../../utils/structureSvg';", ''))) found.push('the hint block takes only drawingBox and withoutAtomLinks of structureSvg');
+    if (/<svg|<canvas|raichu|ChemicalStructureViewer|predicted_structure|ExportButton/i.test(code)) found.push('the hint block draws or reuses the structure canvas');
+    // T245, T246: the one thing it shows besides text is the producer's drawing, as one image through structureImageSrc, in the drawing component only
+    const images = [...code.matchAll(/<img\s+src=\{([^}]*)\}/g)].map((m) => m[1].trim());
+    if ((code.match(/<img\b/g) ?? []).length !== 1 || images.length !== 1 || images[0] !== 'structureImageSrc(markup)' || /dangerouslySetInnerHTML/.test(code) || !/const \{ markup \} = drawing;/.test(code) || !/drawing: Extract<HintDrawingView, \{ state: 'drawn' \}>/.test(code)) found.push('the hint block shows only the drawing the record carries, as one image through structureImageSrc');
+    if (!code.includes("import { drawingBox, structureImageSrc } from '../../utils/structureSvg';") || /from '\.\.\/\.\.\/utils\/structureSvg'/.test(code.replace("import { drawingBox, structureImageSrc } from '../../utils/structureSvg';", ''))) found.push('the hint block takes only drawingBox and structureImageSrc of structureSvg');
     if (!/\{group\.drawing\.state === 'drawn' && <HintDrawing group=\{group\} drawing=\{group\.drawing\} \/>\}/.test(code) || (code.match(/<HintDrawing\b/g) ?? []).length !== 1) found.push('a hint is drawn only where the record carries its drawing');
     if (!/<figcaption className="[^"]*">\{HINT_TITLE\}<\/figcaption>\s*<div\s+role="region"/.test(code)) found.push('the title "not a prediction" is right above every drawing');
     if (!/role="region"\s+aria-label=\{HINT_DRAWING_REGION\}\s+tabIndex=\{0\}\s+className="overflow-x-auto [^"]*focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"/.test(code)) found.push('a drawing sits in a labelled scroll region that takes the focus and draws the ring (T154)');
-    if (!/role="img"\s+aria-label=\{hintDrawingName\(group\)\}/.test(code)) found.push('the drawing is an image named as antiSMASH\'s hint, not a prediction');
-    if (!code.includes('style={box ? { width: box.width, height: box.height } : undefined}') || /data-testid="hint-drawing-image"[^>]*(?:max-w-|w-full)/.test(code)) found.push('the drawing is shown at its own size (smallest text at 12.33 px), never shrunk to the card');
-    if (!code.includes('dark:[&_svg]:filter dark:[&_svg]:invert dark:[&_svg]:hue-rotate-180')) found.push('the dark theme inverts the drawing as it inverts the structure canvas');
+    if (!/<img\s+src=\{structureImageSrc\(markup\)\}\s+alt=\{hintDrawingName\(group\)\}/.test(code)) found.push('the drawing is an image named as antiSMASH\'s hint, not a prediction');
+    if (!code.includes('style={box ? { width: box.width, height: box.height } : undefined}') || !/data-testid="hint-drawing-image"[^>]*className="block max-w-none /.test(code) || /data-testid="hint-drawing-image"[^>]*(?:max-w-full|w-full|object-)/.test(code)) found.push('the drawing is shown at its own size (smallest text at 12.33 px), never shrunk to the card');
+    if (!/data-testid="hint-drawing-image"[^>]*className="[^"]*dark:filter dark:invert dark:hue-rotate-180/.test(code)) found.push('the dark theme inverts the drawing as it inverts the structure canvas');
     if (!/\{group\.completeness === 'fragment' && \(\s*<p[^>]*data-testid="hint-drawing-wildcard">\s*\{HINT_WILDCARD_KEY\}/.test(code)) found.push('a fragment\'s drawing says what its * is');
     if (!/\{view\.drawingsRecorded \? \(\s*<p data-testid="hint-smiles-drawn">\{HINT_DRAWN\}<\/p>\s*\) : \(\s*<p data-testid="hint-smiles-not-drawn">\{HINT_NOT_DRAWN\}<\/p>\s*\)\}/.test(code)) found.push('the block says "shown as text" for a report with no drawing, and that the hints are drawn otherwise');
     if (!code.includes("group.drawing.state === 'none' && (") || !code.includes('{HINT_DRAWING_NONE}') || !code.includes('{hintDrawingNotFound(group.drawing.file)}')) found.push('a hint Step 2 did not draw, or whose file is not found, says so');
@@ -10341,8 +10443,9 @@ describe('The Step 2 tab shows the cores, their routes and reasons, the analog h
     some(mutated('hint', '{HINT_TITLE}', 'Predicted structure'), 'not a prediction');
     some(mutated('hint', '<p data-testid="hint-smiles-not-drawn">{HINT_NOT_DRAWN}</p>', ''), 'not drawn');
     some(mutated('hint', 'Hint, not a prediction', 'Prediction'), 'labelled as one');
-    // T245: the block may inject one markup, the drawing the record carries; a SMILES (or anything else) injected is still a finding
-    some(mutated('hint', '<code\n                  data-testid="hint-smiles-text"', '<div dangerouslySetInnerHTML={{ __html: group.smiles }} /><code\n                  data-testid="hint-smiles-text"'), 'injects only the drawing the record carries');
+    // T245, T246: the block shows one image, the drawing the record carries; a SMILES (or anything else) injected or drawn is still a finding
+    some(mutated('hint', '<code\n                  data-testid="hint-smiles-text"', '<div dangerouslySetInnerHTML={{ __html: group.smiles }} /><code\n                  data-testid="hint-smiles-text"'), 'only the drawing the record carries');
+    some(mutated('hint', '<code\n                  data-testid="hint-smiles-text"', '<img src={structureImageSrc(group.smiles)} alt="" /><code\n                  data-testid="hint-smiles-text"'), 'only the drawing the record carries');
     some(mutated('hint', '<code\n                  data-testid="hint-smiles-text"', '<svg /><code\n                  data-testid="hint-smiles-text"'), 'structure canvas');
     some(mutated('hint', "import type { TierAStructurePrediction } from '../../types/bgc';", "import type { TierAStructurePrediction } from '../../types/bgc';\nimport { ChemicalStructureViewer } from './ChemicalStructureViewer';"), 'structure canvas');
     some(mutated('hint', 'break-all select-all', 'break-all'), 'text, as the report holds it');
@@ -10351,17 +10454,18 @@ describe('The Step 2 tab shows the cores, their routes and reasons, the analog h
     some(mutated('hint', 'group.withheldFrom.length > 0', 'true'), 'only when the record says so');
     some(mutated('hint', "view.state === 'none' ? HINT_NONE : HINT_NOT_RECORDED", 'HINT_NONE'), 'told apart');
     // T245: the drawing
-    some(mutated('hint', 'dangerouslySetInnerHTML={{ __html: withoutAtomLinks(markup) }}', 'dangerouslySetInnerHTML={{ __html: markup }}'), 'through withoutAtomLinks');
-    some(mutated('hint', '{group.drawing.state === \'drawn\' && <HintDrawing', '<div dangerouslySetInnerHTML={{ __html: withoutAtomLinks(smiles) }} />\n                {group.drawing.state === \'drawn\' && <HintDrawing'), 'through withoutAtomLinks');
-    some(mutated('hint', "import { drawingBox, withoutAtomLinks } from '../../utils/structureSvg';", "import { drawingBox, withoutAtomLinks } from '../../utils/structureSvg';\nimport { ChemicalStructureViewer } from './ChemicalStructureViewer';"), 'structure canvas');
-    some(mutated('hint', "import { drawingBox, withoutAtomLinks } from '../../utils/structureSvg';", "import { drawingBox, withoutAtomLinks, someOther } from '../../utils/structureSvg';"), 'only drawingBox and withoutAtomLinks');
+    some(mutated('hint', 'src={structureImageSrc(markup)}', 'src={`data:image/svg+xml,${markup}`}'), 'through structureImageSrc');
+    some(mutated('hint', '{group.drawing.state === \'drawn\' && <HintDrawing', '<div dangerouslySetInnerHTML={{ __html: group.smiles }} />\n                {group.drawing.state === \'drawn\' && <HintDrawing'), 'through structureImageSrc');
+    some(mutated('hint', "import { drawingBox, structureImageSrc } from '../../utils/structureSvg';", "import { drawingBox, structureImageSrc } from '../../utils/structureSvg';\nimport { ChemicalStructureViewer } from './ChemicalStructureViewer';"), 'structure canvas');
+    some(mutated('hint', "import { drawingBox, structureImageSrc } from '../../utils/structureSvg';", "import { drawingBox, structureImageSrc, someOther } from '../../utils/structureSvg';"), 'only drawingBox and structureImageSrc');
     some(mutated('hint', "{group.drawing.state === 'drawn' && <HintDrawing group={group} drawing={group.drawing} />}", "{group.drawing.state !== 'none' && <HintDrawing group={group} drawing={group.drawing} />}"), 'only where the record carries its drawing');
     some(mutated('hint', '<figcaption className="text-xs font-semibold text-slate-800 dark:text-slate-100 break-words">{HINT_TITLE}</figcaption>', ''), 'right above every drawing');
     some(mutated('hint', 'aria-label={HINT_DRAWING_REGION}\n        tabIndex={0}', 'aria-label={HINT_DRAWING_REGION}'), 'labelled scroll region');
-    some(mutated('hint', 'role="img"\n          aria-label={hintDrawingName(group)}', 'aria-hidden="true"'), 'image named');
+    some(mutated('hint', 'alt={hintDrawingName(group)}', 'alt=""'), 'image named');
     some(mutated('hint', 'style={box ? { width: box.width, height: box.height } : undefined}', 'style={undefined}'), 'own size');
-    some(mutated('hint', 'data-testid="hint-drawing-image"', 'data-testid="hint-drawing-image" class="max-w-full"'), 'own size');
-    some(mutated('hint', 'dark:[&_svg]:filter dark:[&_svg]:invert dark:[&_svg]:hue-rotate-180', 'dark:[&_svg]:filter'), 'inverts the drawing');
+    some(mutated('hint', 'className="block max-w-none dark:filter', 'className="block max-w-full dark:filter'), 'own size');
+    some(mutated('hint', 'className="block max-w-none dark:filter', 'className="block max-w-none object-contain dark:filter'), 'own size');
+    some(mutated('hint', 'dark:filter dark:invert dark:hue-rotate-180', 'dark:filter'), 'inverts the drawing');
     some(mutated('hint', '{HINT_WILDCARD_KEY}', ''), 'what its * is');
     some(mutated('hint', '{view.drawingsRecorded ? (', '{true ? ('), '"shown as text"');
     some(mutated('hint', '{HINT_DRAWING_NONE}', ''), 'says so');
