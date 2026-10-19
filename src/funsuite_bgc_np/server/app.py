@@ -1229,8 +1229,9 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
         A dataset that exists and cannot be served is not a 404 (T116): ``SampleResultsError`` names
         the file and the reason and the caller answers 500, for a dataset that cannot be read and for
         a Step 2-4 report that exists and cannot be merged into it (serving the dataset without that
-        step would show the step as empty). A RAIChU diagram that cannot be read is logged at
-        WARNING and the dataset is served.
+        step would show the step as empty). A RAIChU diagram that cannot be read, or whose recorded
+        path is not a ``.svg`` inside the sample's tree and is not read (T248), is logged at WARNING
+        and the dataset is served.
         """
         target = (sample_id or "").strip()
         if not target or target in (".", "..") or target != os.path.basename(target):

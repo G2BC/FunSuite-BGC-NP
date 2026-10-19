@@ -515,7 +515,8 @@ def test_a_dataset_step_1_wrote_that_cannot_be_read_fails_the_job_before_step_2(
 
 
 def test_a_diagram_that_cannot_be_read_is_a_job_warning_not_a_failure_and_not_a_clean_success(worker, monkeypatch, tmp_path):
-    svg = tmp_path / "BGC_1_raichu_product.svg"
+    svg = tmp_path / "results" / SAMPLE / "structures" / "raichu" / "BGC_1_raichu_product.svg"  # inside the tree (T248)
+    svg.parent.mkdir(parents=True)
     svg.write_bytes(b"\xff\xfe\x00<svg")  # exists, is not UTF-8
     step2_report = json.loads(json.dumps(STEP2_REPORT))
     step2_report["predictions"][0]["raichu_product_svg"] = str(svg)
@@ -2213,3 +2214,360 @@ def test_a_report_without_the_record_loads_and_is_enriched_as_before(tmp_path):
     assert report.metadata["parameters"]["step1"]["bigscape"]["cutoff"] == 0.3
     path.write_text(json.dumps(newer))
     assert pipeline_runner.enrich_consolidated_json(path).data["metadata"]["parameters"] == report.metadata["parameters"]
+
+
+# --------------------------------------------------------------------------------------------------
+# T248: a RAIChU diagram is read only from a .svg file inside the sample's results tree
+# --------------------------------------------------------------------------------------------------
+# `_embed_svgs` read whatever file `raichu_product_svg` / `raichu_pathway_svg` named (any path, any extension), so an
+# edited report made the unauthenticated server send any UTF-8 file the user can read in `GET /api/results`. Each guard
+# below builds its own tree under `root` and raises AssertionError when the rule is broken; the tests run every guard
+# on the real module, and the mutants at the end run them on copies of the module with one part of the rule removed.
+
+OWN_PRODUCT = "<svg>the tree's own product</svg>"
+OWN_PATHWAY = "<svg>the tree's own pathway</svg>"
+SECRET = "TOP SECRET: not a drawing"
+
+
+def _diagram_tree(root: Path, name: str = "S1") -> Path:
+    """A sample tree as `funsuite structure` leaves it: one Assembled BGC whose report names its two RAIChU diagrams in
+    `structures/raichu/` by absolute path (the producer resolves the directory), and a secret and an SVG beside it."""
+    tree = root / name
+    raichu = tree / "structures" / "raichu"
+    raichu.mkdir(parents=True)
+    (tree / "consolidated").mkdir()
+    (tree / CONSOLIDATED).write_text(json.dumps({"sample_id": name, "bgcs": [{"consolidated_id": "BGC_1"}]}), encoding="utf-8")
+    (raichu / "BGC_1_raichu_product.svg").write_text(OWN_PRODUCT, encoding="utf-8")
+    (raichu / "BGC_1_raichu_pathway.svg").write_text(OWN_PATHWAY, encoding="utf-8")
+    (root / "secret.txt").write_text(SECRET, encoding="utf-8")
+    (root / "outside.svg").write_text(f"<svg>{SECRET}</svg>", encoding="utf-8")
+    _point(
+        tree,
+        raichu_product_svg=str((raichu / "BGC_1_raichu_product.svg").resolve()),
+        raichu_pathway_svg=str((raichu / "BGC_1_raichu_pathway.svg").resolve()),
+    )
+    return tree
+
+
+def _point(tree: Path, **fields: Any) -> None:
+    """Write the tree's Step 2 report with one Assembled record carrying ``fields``."""
+    record = {"bgc_id": "BGC_1", "structure_route": "A_ASSEMBLE", "predicted_structure_smiles": "CC(=O)O", **fields}
+    report = tree / "structures" / "step2_predictions.json"
+    report.write_text(json.dumps({"predictions": [record]}), encoding="utf-8")
+
+
+def _merged(runner: Any, tree: Path) -> tuple[dict[str, Any], list[str]]:
+    """The merged Step 2 record of BGC_1 as `GET /api/results` builds it, and the merge's warnings."""
+    enrichment = runner.merge_step_reports(runner.read_consolidated_dataset(tree / CONSOLIDATED), tree)
+    assert enrichment.failures == []
+    assert SECRET not in json.dumps(enrichment.data), "the dataset carries a file the report pointed out of its tree"
+    return enrichment.data["bgcs"][0]["structure_prediction"], enrichment.warnings
+
+
+def _shows_own(record: dict[str, Any]) -> None:
+    assert record.get("raichu_product_svg_content") == OWN_PRODUCT, record.get("raichu_product_svg_content")
+    assert record.get("raichu_svg") == OWN_PRODUCT
+    assert record.get("raichu_pathway_svg_content") == OWN_PATHWAY, record.get("raichu_pathway_svg_content")
+
+
+def _refused(warnings: list[str], *paths: Path | str) -> None:
+    """One warning per refused path, naming it and the tree rule."""
+    assert len(warnings) == len(paths), warnings
+    for warning, path in zip(warnings, paths, strict=True):
+        assert str(path) in warning and "is not read" in warning and "inside the sample's results tree" in warning, warning
+
+
+def guard_honest_tree(runner: Any, root: Path) -> None:
+    tree = _diagram_tree(root)
+    record, warnings = _merged(runner, tree)
+    _shows_own(record)
+    assert warnings == []
+
+
+def guard_pointer_to_any_file_outside(runner: Any, root: Path) -> None:
+    tree = _diagram_tree(root)
+    _point(tree, raichu_product_svg=str(root / "secret.txt"), raichu_pathway_svg=str(root / "outside.svg"))
+    record, warnings = _merged(runner, tree)
+    _shows_own(record)  # the tree's own structures/raichu/ diagrams, found by BGC id
+    _refused(warnings, root / "secret.txt", root / "outside.svg")
+
+
+def guard_pointer_to_a_file_inside_that_is_no_drawing(runner: Any, root: Path) -> None:
+    tree = _diagram_tree(root)
+    _point(tree, raichu_product_svg=str(tree / CONSOLIDATED), raichu_pathway_svg=str(tree / "structures" / "step2_predictions.json"))
+    record, warnings = _merged(runner, tree)
+    _shows_own(record)
+    _refused(warnings, tree / CONSOLIDATED, tree / "structures" / "step2_predictions.json")
+
+
+def guard_dot_dot_out_of_the_tree(runner: Any, root: Path) -> None:
+    tree = _diagram_tree(root)
+    climbing = f"{tree}/structures/raichu/../../../outside.svg"
+    _point(tree, raichu_product_svg=climbing)
+    record, warnings = _merged(runner, tree)
+    _shows_own(record)
+    _refused(warnings, climbing)
+
+
+def guard_link_inside_the_tree_that_leaves_it(runner: Any, root: Path) -> None:
+    """The recorded path and the fallback's own file name are both a link to a file outside: neither is read."""
+    tree = _diagram_tree(root)
+    product = tree / "structures" / "raichu" / "BGC_1_raichu_product.svg"
+    product.unlink()
+    product.symlink_to(root / "outside.svg")
+    _point(tree, raichu_product_svg=str(product))
+    record, warnings = _merged(runner, tree)
+    assert "raichu_product_svg_content" not in record and "raichu_svg" not in record
+    assert record["raichu_pathway_svg_content"] == OWN_PATHWAY
+    _refused(warnings, product)  # once, though the fallback's first candidate is the same file
+
+
+def guard_link_to_a_file_of_the_tree_that_is_no_drawing(runner: Any, root: Path) -> None:
+    tree = _diagram_tree(root)
+    link = tree / "structures" / "raichu" / "BGC_1_alternative.svg"
+    link.symlink_to(Path("..") / ".." / CONSOLIDATED)
+    _point(tree, raichu_product_svg=str(link))
+    record, warnings = _merged(runner, tree)
+    _shows_own(record)
+    _refused(warnings, link)
+
+
+def guard_path_that_does_not_end_in_svg(runner: Any, root: Path) -> None:
+    """A recorded name that is not a .svg is refused even when it leads to a drawing of the tree."""
+    tree = _diagram_tree(root)
+    (tree / "structures" / "raichu" / "drawn.svg").write_text("<svg>reached through a .txt name</svg>", encoding="utf-8")
+    link = tree / "structures" / "raichu" / "diagram.txt"
+    link.symlink_to("drawn.svg")
+    _point(tree, raichu_product_svg=str(link))
+    record, warnings = _merged(runner, tree)
+    _shows_own(record)
+    _refused(warnings, link)
+
+
+def guard_relative_pointer_is_read_against_the_tree_not_the_working_directory(runner: Any, root: Path) -> None:
+    tree = _diagram_tree(root)
+    relative = Path("structures") / "raichu" / "custom" / "BGC_1_product.svg"
+    (tree / relative).parent.mkdir()
+    (tree / relative).write_text("<svg>recorded, relative to the tree</svg>", encoding="utf-8")
+    cwd = root / "server-cwd"
+    (cwd / relative).parent.mkdir(parents=True)
+    (cwd / relative).write_text(f"<svg>{SECRET}</svg>", encoding="utf-8")
+    _point(tree, raichu_product_svg=relative.as_posix())
+    before = Path.cwd()
+    os.chdir(cwd)
+    try:
+        record, warnings = _merged(runner, tree)
+    finally:
+        os.chdir(before)
+    assert record["raichu_product_svg_content"] == "<svg>recorded, relative to the tree</svg>"
+    assert warnings == []
+
+
+def guard_relocated_copy_shows_its_own_drawings(runner: Any, root: Path) -> None:
+    """T138: a copied tree's report still names the original's files. The copy shows ITS drawings; while the original
+    exists each pointer to it is a warning, and once it is gone (a move) the pointers name nothing and say nothing."""
+    import shutil
+
+    original = _diagram_tree(root / "first-place")
+    copy = root / "second-place" / "S1"
+    shutil.copytree(original, copy, symlinks=True)
+    (original / "structures" / "raichu" / "BGC_1_raichu_product.svg").write_text("<svg>the original, redrawn</svg>", encoding="utf-8")
+    record, warnings = _merged(runner, copy)
+    _shows_own(record)
+    _refused(
+        warnings,
+        (original / "structures" / "raichu" / "BGC_1_raichu_product.svg").resolve(),
+        (original / "structures" / "raichu" / "BGC_1_raichu_pathway.svg").resolve(),
+    )
+    shutil.rmtree(original)
+    record, warnings = _merged(runner, copy)
+    _shows_own(record)
+    assert warnings == []
+
+
+def guard_missing_file_is_no_warning(runner: Any, root: Path) -> None:
+    tree = _diagram_tree(root)
+    _point(tree, raichu_product_svg=str(tree / "structures" / "raichu" / "gone.svg"), raichu_pathway_svg=str(root / "gone.txt"))
+    record, warnings = _merged(runner, tree)
+    _shows_own(record)
+    assert warnings == []
+
+
+def guard_inline_drawing_is_kept(runner: Any, root: Path) -> None:
+    """An older web-written dataset carries the drawing inline: the report's own data, no file read (the page shows it
+    as an image, T246). The path beside it is not even looked at."""
+    tree = _diagram_tree(root)
+    _point(
+        tree,
+        raichu_product_svg_content="<svg>inline product</svg>",
+        raichu_pathway_svg_content="<svg>inline pathway</svg>",
+        raichu_product_svg=str(root / "secret.txt"),
+        raichu_pathway_svg=str(root / "secret.txt"),
+    )
+    record, warnings = _merged(runner, tree)
+    assert record["raichu_product_svg_content"] == record["raichu_svg"] == "<svg>inline product</svg>"
+    assert record["raichu_pathway_svg_content"] == "<svg>inline pathway</svg>"
+    assert warnings == []
+    _point(tree, raichu_svg="<svg>inline, the older field</svg>", raichu_product_svg=str(root / "secret.txt"))
+    record, warnings = _merged(runner, tree)
+    assert record["raichu_product_svg_content"] == record["raichu_svg"] == "<svg>inline, the older field</svg>"
+    assert record["raichu_pathway_svg_content"] == OWN_PATHWAY
+    assert warnings == []
+
+
+def guard_names_no_file_can_have_do_not_stop_the_merge(runner: Any, root: Path) -> None:
+    tree = _diagram_tree(root)
+    loop = tree / "structures" / "raichu" / "loop.svg"
+    loop.symlink_to("loop.svg")
+    for recorded in (str(loop), f"{tree}/structures/raichu/{'x' * 5000}.svg", f"{tree}/structures/raichu/a\x00b.svg"):
+        _point(
+            tree,
+            raichu_product_svg=recorded,
+            hint_smiles=[{"smiles": "C", "svg": recorded.replace(f"{tree}/", "")}],  # T245's reader, same rule
+        )
+        record, warnings = _merged(runner, tree)
+        _shows_own(record)
+        assert warnings == [] and "svg_content" not in record["hint_smiles"][0]
+
+
+def guard_tree_reached_through_a_link(runner: Any, root: Path) -> None:
+    """`results/<sample>` may be a link (on macOS `/tmp` is one): the tree and the paths are compared resolved."""
+    real = _diagram_tree(root / "disk")
+    (root / "results").mkdir()
+    linked = root / "results" / "S1"
+    linked.symlink_to(real)
+    record, warnings = _merged(runner, linked)  # the report names the real paths, as the producer writes them
+    _shows_own(record)
+    assert warnings == []
+    _point(linked, raichu_product_svg=str(linked / "structures" / "raichu" / "BGC_1_raichu_product.svg"))
+    record, warnings = _merged(runner, linked)
+    assert record["raichu_product_svg_content"] == OWN_PRODUCT and warnings == []
+
+
+TREE_RULE_GUARDS = [
+    guard_honest_tree,
+    guard_pointer_to_any_file_outside,
+    guard_pointer_to_a_file_inside_that_is_no_drawing,
+    guard_dot_dot_out_of_the_tree,
+    guard_link_inside_the_tree_that_leaves_it,
+    guard_link_to_a_file_of_the_tree_that_is_no_drawing,
+    guard_path_that_does_not_end_in_svg,
+    guard_relative_pointer_is_read_against_the_tree_not_the_working_directory,
+    guard_relocated_copy_shows_its_own_drawings,
+    guard_missing_file_is_no_warning,
+    guard_inline_drawing_is_kept,
+    guard_names_no_file_can_have_do_not_stop_the_merge,
+    guard_tree_reached_through_a_link,
+]
+
+
+@pytest.mark.parametrize("guard", TREE_RULE_GUARDS, ids=lambda guard: guard.__name__.removeprefix("guard_"))
+def test_a_raichu_diagram_is_read_only_from_a_svg_inside_the_results_tree(guard, tmp_path):
+    guard(pipeline_runner, tmp_path)
+
+
+def test_the_web_job_warns_about_a_pointer_out_of_its_tree_and_keeps_the_structure(worker, monkeypatch, tmp_path):
+    (tmp_path / "secret.txt").write_text(SECRET, encoding="utf-8")
+    step2_report = json.loads(json.dumps(STEP2_REPORT))
+    step2_report["predictions"][0]["raichu_product_svg"] = str(tmp_path / "secret.txt")
+
+    job, sample_dir, *_ = _run_steps_3_and_4(
+        worker, monkeypatch, SimpleNamespace(predictions=[], metadata={}), step2_report=step2_report
+    )
+
+    assert job.status == "completed", job.error_message
+    assert len(job.warnings) == 1 and str(tmp_path / "secret.txt") in job.warnings[0] and "is not read" in job.warnings[0]
+    dataset = (sample_dir / CONSOLIDATED).read_text(encoding="utf-8")
+    assert SECRET not in dataset and json.loads(dataset)["bgcs"][0]["structure_prediction"]["predicted_structure_smiles"]
+
+
+def _mutant_runner(monkeypatch, mutations: list[tuple[str, str]]) -> Any:
+    """`pipeline_runner` with each ``(old, new)`` replacement made once in its source, run as a fresh module."""
+    import sys
+    import types
+
+    source = Path(pipeline_runner.__file__).read_text(encoding="utf-8")
+    for old, new in mutations:
+        assert source.count(old) == 1, f"the mutation's text is not in the module once: {old!r}"
+        source = source.replace(old, new)
+    module = types.ModuleType("funsuite_bgc_np.server.pipeline_runner_t248_mutant")
+    module.__package__ = "funsuite_bgc_np.server"
+    module.__file__ = pipeline_runner.__file__
+    monkeypatch.setitem(sys.modules, module.__name__, module)  # dataclasses look their module up here
+    exec(compile(source, pipeline_runner.__file__, "exec"), module.__dict__)  # noqa: S102 (our own source, mutated)
+    return module
+
+
+TREE_RULE_MUTANTS = {
+    "no suffix check on the recorded name": (
+        [('    if path.suffix != ".svg":\n        return False\n    try:\n        real = path.resolve()', "    try:\n        real = path.resolve()")],
+        guard_path_that_does_not_end_in_svg,
+    ),
+    "no suffix check on the file it resolves to": (
+        [('return real.suffix == ".svg" and real.is_relative_to', "return real.is_relative_to")],
+        guard_link_to_a_file_of_the_tree_that_is_no_drawing,
+    ),
+    "links and .. not resolved": ([("        real = path.resolve()\n", "        real = path\n")], guard_dot_dot_out_of_the_tree),
+    "links not followed (absolute, not resolved)": (
+        [("        real = path.resolve()\n", "        real = path.absolute()\n")],
+        guard_link_inside_the_tree_that_leaves_it,
+    ),
+    "the tree not resolved": ([("real.is_relative_to(tree.resolve())", "real.is_relative_to(tree)")], guard_tree_reached_through_a_link),
+    "no tree check": ([('return real.suffix == ".svg" and real.is_relative_to(tree.resolve())', 'return real.suffix == ".svg"')], guard_pointer_to_any_file_outside),
+    "the recorded path read as before T248": (
+        [(
+            "return _read_tree_svg(tree / path, tree, what, bgc_id, warnings) if isinstance(path, str) and path else None",
+            "return _read_svg(Path(path), what, warnings) if isinstance(path, str) and path and Path(path).is_file() else None",
+        )],
+        guard_pointer_to_any_file_outside,
+    ),
+    "the fallback read without the rule": (
+        [(
+            'svg_content = _read_tree_svg(svg_folder / name, tree, "product", bgc_id, warnings)',
+            'svg_content = _read_svg(svg_folder / name, "product", warnings) if (svg_folder / name).is_file() else None',
+        )],
+        guard_link_inside_the_tree_that_leaves_it,
+    ),
+    "a relative pointer read against the working directory": (
+        [("_read_tree_svg(tree / path, tree,", "_read_tree_svg(Path(path), tree,")],
+        guard_relative_pointer_is_read_against_the_tree_not_the_working_directory,
+    ),
+    "a refusal says nothing": (
+        [("        if _is_file(svg) and refused not in warnings:", "        if False:")],
+        guard_pointer_to_any_file_outside,
+    ),
+    "a missing file outside is a warning too": (
+        [("        if _is_file(svg) and refused not in warnings:", "        if refused not in warnings:")],
+        guard_missing_file_is_no_warning,
+    ),
+    "the same refusal said twice": (
+        [("        if _is_file(svg) and refused not in warnings:", "        if _is_file(svg):")],
+        guard_link_inside_the_tree_that_leaves_it,
+    ),
+    "the inline drawing dropped": (
+        [('svg_content = prediction.get("raichu_product_svg_content") or prediction.get("raichu_svg")', "svg_content = None")],
+        guard_inline_drawing_is_kept,
+    ),
+    "a link loop raises": (
+        [("except (OSError, RuntimeError, ValueError):  # RuntimeError", "except (OSError, ValueError):  # RuntimeError")],
+        guard_names_no_file_can_have_do_not_stop_the_merge,
+    ),
+    "a name too long raises": (
+        [("        return path.is_file()\n    except (OSError, ValueError):\n        return False", "        return path.is_file()\n    except ValueError:\n        return False")],
+        guard_names_no_file_can_have_do_not_stop_the_merge,
+    ),
+    "the tree is the sample directory's parent": (
+        [("tree = Path(report).parent.parent\n", "tree = Path(report).parent.parent.parent\n")],
+        guard_pointer_to_any_file_outside,
+    ),
+}
+
+
+@pytest.mark.parametrize("name", list(TREE_RULE_MUTANTS))
+def test_each_part_of_the_tree_rule_is_needed(name, monkeypatch, tmp_path):
+    """Each mutant removes one part of the rule; the guard named for it must fail on the mutant and pass on the module."""
+    mutations, guard = TREE_RULE_MUTANTS[name]
+    guard(pipeline_runner, tmp_path / "real")
+    mutant = _mutant_runner(monkeypatch, mutations)
+    with pytest.raises((AssertionError, OSError, RuntimeError, ValueError)):
+        guard(mutant, tmp_path / "mutant")

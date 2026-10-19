@@ -294,7 +294,8 @@ class Enrichment:
     the reports that exist but could not be merged (unreadable, not JSON, not the expected shape):
     the dataset then lacks that step's results, so a job is ``failed`` and ``GET /api/results``
     answers 500, each with these reasons. ``warnings`` lists optional parts that exist and could
-    not be read (a RAIChU diagram): the structure is still in the dataset, and a job finishes with
+    not be read (a RAIChU diagram), or that a report names outside the sample's results tree and the
+    server does not read (T248): the structure is still in the dataset, and a job finishes with
     them as job warnings. A file that does not exist is neither: a step that has not run has no
     report. ``save_error`` is the reason the merged dataset could not be written back to its file
     (``None`` when it was, when a failure stopped the write, and always for a merge that writes
@@ -324,6 +325,35 @@ def _read_step_records(report: Path, key: str) -> list[dict[str, Any]]:
     return records
 
 
+def _is_file(path: Path) -> bool:
+    """``Path.is_file`` that answers ``False`` for a name no file can have: one too long for the file system (Python
+    3.12's ``is_file`` raises that ``OSError``) or with a NUL byte. A report names these paths, so a name it makes up
+    must not stop the merge."""
+    try:
+        return path.is_file()
+    except (OSError, ValueError):
+        return False
+
+
+def _svg_inside_tree(path: Path, tree: Path) -> bool:
+    """Whether a drawing a report names may be read: ``path`` ends in ``.svg`` and so does the file it resolves to,
+    links followed, which lies inside the sample's results tree ``tree`` (T245, T248).
+
+    The one rule for every drawing the server reads by a path a report records (RAIChU's diagrams in
+    :func:`_embed_svgs`, PIKAChU's hint drawings in :func:`_embed_hint_svgs`): a report names a drawing of its own
+    tree, never another file of the disk. The server is unauthenticated and serves trees it did not write (a copied,
+    downloaded or edited one), so without it ``GET /api/results`` sent any UTF-8 file the user can read. A path that
+    cannot be resolved (a link loop, a NUL byte) is not inside.
+    """
+    if path.suffix != ".svg":
+        return False
+    try:
+        real = path.resolve()
+        return real.suffix == ".svg" and real.is_relative_to(tree.resolve())
+    except (OSError, RuntimeError, ValueError):  # RuntimeError: a link loop (Path.resolve up to 3.12); ValueError: NUL
+        return False
+
+
 def _read_svg(svg: Path, what: str, warnings: list[str]) -> str | None:
     """The text of an optional RAIChU diagram; ``None`` with a warning when it exists and cannot
     be read (the structure stays in the dataset without that diagram)."""
@@ -334,7 +364,30 @@ def _read_svg(svg: Path, what: str, warnings: list[str]) -> str | None:
         return None
 
 
-def _embed_svgs(prediction: dict[str, Any], bgc_id: str, svg_dir: Path | None, warnings: list[str]) -> None:
+def _read_tree_svg(svg: Path, tree: Path, what: str, bgc_id: str, warnings: list[str]) -> str | None:
+    """The text of the RAIChU ``what`` diagram at ``svg``, read only when :func:`_svg_inside_tree` allows it (T248).
+
+    ``None`` when there is no such file (no warning: a moved tree's recorded paths name nothing, T138), when the path
+    is refused (a warning naming it when it names a file: the report points outside its own tree or at a file that is
+    no drawing, and the server does not read it), or when it cannot be read (:func:`_read_svg`'s warning).
+    """
+    if not _svg_inside_tree(svg, tree):
+        refused = (
+            f"RAIChU {what} diagram of {bgc_id} recorded as {svg} is not read: the server reads a report's drawing "
+            f"only from a .svg file inside the sample's results tree {tree}; the tree's own diagram is shown when there "
+            "is one"
+        )
+        if _is_file(svg) and refused not in warnings:  # once: the recorded path can be the fallback's own file name
+            warnings.append(refused)
+        return None
+    if not _is_file(svg):
+        return None
+    return _read_svg(svg, what, warnings)
+
+
+def _embed_svgs(
+    prediction: dict[str, Any], bgc_id: str, svg_dir: Path | None, tree: Path, warnings: list[str]
+) -> None:
     """Embed the product and pathway SVGs of a Step 2 prediction as ``raichu_*_svg_content``.
 
     A prediction that records no structure gets none (T204, T233): one whose structure route is not ``A_ASSEMBLE`` (a
@@ -344,69 +397,73 @@ def _embed_svgs(prediction: dict[str, Any], bgc_id: str, svg_dir: Path | None, w
     now keeps from RAIChU, e.g. an iterative PKS or an NRPS-like enzyme, keeps its old ``<id>_raichu_*.svg`` when
     Step 2 reruns in the same results directory), which the page would otherwise show beside "no structure". A
     report written before T233 has no route and is judged by its tier alone.
+
+    Where the text comes from (T248), in this order: the diagram the record already carries inline
+    (``raichu_product_svg_content`` / ``raichu_svg``, ``raichu_pathway_svg_content``: a dataset a web job wrote, the
+    report's own data and no file read; the page shows it as an image, which runs nothing, T246); the file the record
+    names (``raichu_product_svg`` / ``raichu_pathway_svg``, an absolute pointer, §0b of the data dictionary; a relative
+    one is read against ``tree``, never the server's working directory), only when :func:`_svg_inside_tree` allows it;
+    then ``<bgc_id>_raichu_*.svg`` in ``svg_dir`` (``structures/raichu/``), under the same rule. A copied or moved tree
+    (T138) therefore shows its own diagrams, never the original's, and a report edited to name another file of the
+    disk is a warning, never its content.
     """
     route = prediction.get("structure_route")
     if prediction.get("tractability_tier") == "Bypassed" or (route is not None and route != "A_ASSEMBLE"):
         return
     svg_folder = Path(svg_dir) if svg_dir and Path(svg_dir).is_dir() else None
 
+    def recorded(field: str, what: str) -> str | None:
+        path = prediction.get(field)
+        return _read_tree_svg(tree / path, tree, what, bgc_id, warnings) if isinstance(path, str) and path else None
+
     svg_content = prediction.get("raichu_product_svg_content") or prediction.get("raichu_svg")
-    product_path = prediction.get("raichu_product_svg")
-    if not svg_content and product_path and Path(product_path).is_file():
-        svg_content = _read_svg(Path(product_path), "product", warnings)
+    if not svg_content:
+        svg_content = recorded("raichu_product_svg", "product")
     if not svg_content and svg_folder:
-        for candidate in (
-            svg_folder / f"{bgc_id}_raichu_product.svg",
-            svg_folder / f"{bgc_id}_ripp_product.svg",
-            svg_folder / f"{bgc_id}_raichu.svg",
-            svg_folder / f"{bgc_id}.svg",
+        for name in (
+            f"{bgc_id}_raichu_product.svg",
+            f"{bgc_id}_ripp_product.svg",
+            f"{bgc_id}_raichu.svg",
+            f"{bgc_id}.svg",
         ):
-            if candidate.is_file():
-                svg_content = _read_svg(candidate, "product", warnings)
-                if svg_content is not None:  # read: an unreadable diagram tries the next candidate
-                    break
+            svg_content = _read_tree_svg(svg_folder / name, tree, "product", bgc_id, warnings)
+            if svg_content is not None:  # read: a missing, refused or unreadable diagram tries the next candidate
+                break
     if svg_content:
         prediction["raichu_product_svg_content"] = svg_content
         prediction["raichu_svg"] = svg_content
 
     pathway_content = prediction.get("raichu_pathway_svg_content")
-    pathway_path = prediction.get("raichu_pathway_svg")
-    if not pathway_content and pathway_path and Path(pathway_path).is_file():
-        pathway_content = _read_svg(Path(pathway_path), "pathway", warnings)
+    if not pathway_content:
+        pathway_content = recorded("raichu_pathway_svg", "pathway")
     if not pathway_content and svg_folder:
-        candidate = svg_folder / f"{bgc_id}_raichu_pathway.svg"
-        if candidate.is_file():
-            pathway_content = _read_svg(candidate, "pathway", warnings)
+        pathway_content = _read_tree_svg(svg_folder / f"{bgc_id}_raichu_pathway.svg", tree, "pathway", bgc_id, warnings)
     if pathway_content:
         prediction["raichu_pathway_svg_content"] = pathway_content
 
 
-def _embed_hint_svgs(prediction: dict[str, Any], report: Path, warnings: list[str]) -> None:
+def _embed_hint_svgs(prediction: dict[str, Any], tree: Path, warnings: list[str]) -> None:
     """Embed PIKAChU's drawing of each antiSMASH core structure hint as ``hint_smiles[].svg_content`` (T245).
 
-    ``hint_smiles[].svg`` is the drawing Step 2 wrote beside its report, relative to the sample's results tree (the
-    parent of the report's directory, T138); the page shows it in the hint block only, never on the structure canvas,
-    and whatever the route (a hint is recorded on every record that has one). Only a relative ``.svg`` path that stays
-    inside that tree is read: the report names a file of its own tree, never one elsewhere on the disk. A drawing that
-    is not there is skipped (the hint keeps its text); one that is there and cannot be read is a warning. A hint whose
-    ``svg_content`` is already embedded (a dataset a web job wrote) keeps it. Nothing is drawn or computed here.
+    ``hint_smiles[].svg`` is the drawing Step 2 wrote beside its report, relative to the sample's results tree ``tree``
+    (the parent of the report's directory, T138); the page shows it in the hint block only, never on the structure
+    canvas, and whatever the route (a hint is recorded on every record that has one). Only a relative path that
+    :func:`_svg_inside_tree` allows is read (the rule RAIChU's diagrams follow too, T248): the report names a file of
+    its own tree, never one elsewhere on the disk. A drawing that is not there is skipped (the hint keeps its text);
+    one that is there and cannot be read is a warning. A hint whose ``svg_content`` is already embedded (a dataset a
+    web job wrote) keeps it. Nothing is drawn or computed here.
     """
     hints = prediction.get("hint_smiles")
     if not isinstance(hints, list):
         return
-    tree = report.parent.parent
     for hint in hints:
         if not isinstance(hint, dict) or hint.get("svg_content"):
             continue
         relative = hint.get("svg")
-        if not isinstance(relative, str) or not relative or Path(relative).is_absolute() or Path(relative).suffix != ".svg":
+        if not isinstance(relative, str) or not relative or Path(relative).is_absolute():
             continue
         drawing = tree / relative
-        try:
-            inside = drawing.resolve().is_relative_to(tree.resolve())
-        except OSError:
-            inside = False
-        if not inside or not drawing.is_file():
+        if not _svg_inside_tree(drawing, tree) or not _is_file(drawing):
             continue
         try:
             hint["svg_content"] = drawing.read_text(encoding="utf-8")
@@ -479,7 +536,8 @@ def merge_step_reports(
     Nothing is skipped silently (T116). A report that does not exist is skipped (that step has
     not run). A report that exists and cannot be merged is an entry of ``Enrichment.failures``
     and nothing of that step is merged. A RAIChU diagram or a hint drawing that exists and cannot
-    be read is an entry of ``Enrichment.warnings``.
+    be read is an entry of ``Enrichment.warnings``, and so is a RAIChU diagram path that names a file
+    the server does not read (not a ``.svg`` inside the sample's results tree, T248).
     """
     sample_dir = Path(sample_dir)
     bgc_map: dict[str, dict[str, Any]] = {}
@@ -528,13 +586,16 @@ def merge_step_reports(
         except (OSError, ValueError) as err:  # ValueError: JSONDecodeError, UnicodeDecodeError, wrong shape
             failures.append(f"{label} report {report} exists but cannot be merged into the dataset: {err}")
             continue
+        # The sample's results tree, as the report sees it: the parent of its directory (T138). A drawing the Step 2
+        # report names is read only inside it (T245, T248).
+        tree = Path(report).parent.parent
         for record in records:
             bid = str(record.get("bgc_id") or record.get("consolidated_id") or "")
             if bid not in bgc_map:
                 continue
             if bgc_field == "structure_prediction":
-                _embed_svgs(record, bid, svg_dir, warnings)
-                _embed_hint_svgs(record, Path(report), warnings)
+                _embed_svgs(record, bid, svg_dir, tree, warnings)
+                _embed_hint_svgs(record, tree, warnings)
             bgc_map[bid][bgc_field] = record
 
     return Enrichment(data=data, failures=failures, warnings=warnings)

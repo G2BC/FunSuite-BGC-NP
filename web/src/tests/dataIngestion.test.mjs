@@ -1364,8 +1364,10 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.ok(producer.includes('HINT_SVG_DIR_NAME = "hints"') && producer.includes('target.relative_to(tree_root).as_posix()') && producer.includes('tree_root = report_path.parent.parent'), 'the drawing is recorded relative to the results tree');
     assert.ok(producer.includes('svgs[smiles] = draw_smiles_svg(smiles, target)'), 'each distinct SMILES is drawn once and kept for the run');
     // the server: a relative .svg inside the tree only, added as svg_content and nothing else
-    assert.ok(server.includes('def _embed_hint_svgs(') && server.includes('_embed_hint_svgs(record, Path(report), warnings)'));
-    assert.ok(server.includes('Path(relative).is_absolute()') && server.includes('.suffix != ".svg"') && server.includes('drawing.resolve().is_relative_to(tree.resolve())'), "the server reads only a drawing inside the sample's tree");
+    assert.ok(server.includes('def _embed_hint_svgs(') && server.includes('_embed_hint_svgs(record, tree, warnings)') && server.includes('tree = Path(report).parent.parent'));
+    // T248: one tree rule for the hint drawings and RAIChU's diagrams (`_svg_inside_tree`: a .svg name that resolves, links followed, to a .svg inside the tree)
+    assert.ok(server.includes('Path(relative).is_absolute()') && server.includes('_svg_inside_tree(drawing, tree)'), "the server reads only a drawing inside the sample's tree");
+    assert.ok(server.includes('if path.suffix != ".svg":') && server.includes('real = path.resolve()') && server.includes('return real.suffix == ".svg" and real.is_relative_to(tree.resolve())'), 'the one tree rule');
   });
 
   // T234: the alternative assemblies of an A_ASSEMBLE locus whose predictors disagree (decision D17) are hand-synced across models.py, bgc.ts
