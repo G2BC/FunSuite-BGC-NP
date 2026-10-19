@@ -9575,6 +9575,78 @@ describe('The Step 2 tab states only values Step 2 recorded, and says why a Bypa
   });
 });
 
+// Shared by the T205 (RiPP precursor viewer) and T247 (BGC page header) scans: what in `source` can widen a narrow card.
+const WRAP_TS = createRequire(import.meta.url)('typescript');
+const TEXT_BREAKS = ['[overflow-wrap:anywhere]', 'break-all'];
+
+/** What in `source` can widen a narrow card: a flex row of two texts that cannot wrap, a recorded text that cannot break. */
+function textWrapFindings(source, label) {
+  const ts = WRAP_TS;
+  const sf = ts.createSourceFile('x.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const found = [];
+  const line = (node) => sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+  const opening = (node) => (ts.isJsxElement(node) ? node.openingElement : ts.isJsxSelfClosingElement(node) ? node : null);
+  const tokensOf = (node) => {
+    const attr = opening(node)?.attributes.properties.find((a) => ts.isJsxAttribute(a) && a.name.getText(sf) === 'className');
+    if (!attr?.initializer) return [];
+    const strings = [];
+    const collect = (n) => {
+      if (ts.isStringLiteralLike(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n)) strings.push(n.text);
+      ts.forEachChild(n, collect);
+    };
+    collect(attr.initializer);
+    return strings.join(' ').split(/\s+/).filter(Boolean);
+  };
+  const hasJsx = (n) => {
+    let hit = false;
+    const look = (x) => {
+      if (ts.isJsxElement(x) || ts.isJsxSelfClosingElement(x) || ts.isJsxFragment(x)) hit = true;
+      else ts.forEachChild(x, look);
+    };
+    look(n);
+    return hit;
+  };
+  // `{value}` that draws a recorded string: no JSX inside, not a bare space, not a count (`.length`).
+  const isTextSlot = (n) => {
+    if (!ts.isJsxExpression(n) || !n.expression || hasJsx(n.expression)) return false;
+    if (ts.isStringLiteralLike(n.expression) && !n.expression.text.trim()) return false;
+    return !/\.length$/.test(n.expression.getText(sf));
+  };
+  // What an element shows, not its attributes: `onClick={() => ...}` is no text (T247: the back button counted as a text before).
+  const holdsText = (n) => {
+    if (ts.isJsxAttributes(n)) return false;
+    if (ts.isJsxText(n)) return n.getText(sf).trim() !== '';
+    if (isTextSlot(n)) return true;
+    let hit = false;
+    ts.forEachChild(n, (c) => {
+      if (!hit && holdsText(c)) hit = true;
+    });
+    return hit;
+  };
+  const visit = (node, ancestors) => {
+    const tokens = tokensOf(node);
+    if (ts.isJsxElement(node)) {
+      if (tokens.includes('flex-wrap') && tokens.includes('shrink-0')) {
+        found.push(`${label}:${line(node)}: a flex-wrap row never carries shrink-0 (it keeps its one-line width and cannot wrap, T171)`);
+      }
+      if (tokens.includes('flex') && !tokens.includes('flex-col')) {
+        const textChildren = node.children.filter((c) => holdsText(c));
+        if (textChildren.length >= 2 && !tokens.includes('flex-wrap')) {
+          found.push(`${label}:${line(node)}: a flex row with ${textChildren.length} text-bearing children has no flex-wrap: their minimum widths add up past a 320 px card`);
+        }
+      }
+      for (const child of node.children) {
+        if (isTextSlot(child) && ![node, ...ancestors].some((el) => tokensOf(el).some((t) => TEXT_BREAKS.includes(t)))) {
+          found.push(`${label}:${line(child)}: {${child.expression.getText(sf).replace(/\s+/g, ' ').slice(0, 50)}} is recorded text in an element that cannot break it anywhere: [overflow-wrap:anywhere] on it or an ancestor`);
+        }
+      }
+    }
+    ts.forEachChild(node, (c) => visit(c, ts.isJsxElement(node) ? [node, ...ancestors] : ancestors));
+  };
+  visit(sf, []);
+  return found;
+}
+
 describe('The RiPP precursor viewer wraps every row that holds text and breaks every recorded text anywhere, so the BGC page of a RiPP cluster fits 320 px (T205)', () => {
   // Measured on the base build (headless Chrome, `documentElement.scrollWidth` against `clientWidth`, mobile emulation on and off): the
   // Step 2 tab of the demo's Tier A RiPP cluster (BGC_002) was 335 px wide at 320 px. The viewer's header was ONE nowrap flex row:
@@ -9584,75 +9656,9 @@ describe('The RiPP precursor viewer wraps every row that holds text and breaks e
   // those texts had no break opportunity. The fix is what T171 did for the Progress page: rows that hold text wrap, recorded text
   // breaks anywhere, nothing is clipped. This scan reads the viewer with the TypeScript compiler (the same one the T175 and T157
   // scans use) and fails the combination that made the page wide.
-  const ts = createRequire(import.meta.url)('typescript');
   const viewerPath = path.join(webSrcDir, 'components', 'structure', 'RippPrecursorViewer.tsx');
   const viewer = fs.readFileSync(viewerPath, 'utf-8');
-  const BREAKS = ['[overflow-wrap:anywhere]', 'break-all'];
-
-  /** What in `source` can widen a narrow card: a flex row of two texts that cannot wrap, a recorded text that cannot break. */
-  function wrapFindings(source, label) {
-    const sf = ts.createSourceFile('x.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-    const found = [];
-    const line = (node) => sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
-    const opening = (node) => (ts.isJsxElement(node) ? node.openingElement : ts.isJsxSelfClosingElement(node) ? node : null);
-    const tokensOf = (node) => {
-      const attr = opening(node)?.attributes.properties.find((a) => ts.isJsxAttribute(a) && a.name.getText(sf) === 'className');
-      if (!attr?.initializer) return [];
-      const strings = [];
-      const collect = (n) => {
-        if (ts.isStringLiteralLike(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n)) strings.push(n.text);
-        ts.forEachChild(n, collect);
-      };
-      collect(attr.initializer);
-      return strings.join(' ').split(/\s+/).filter(Boolean);
-    };
-    const hasJsx = (n) => {
-      let hit = false;
-      const look = (x) => {
-        if (ts.isJsxElement(x) || ts.isJsxSelfClosingElement(x) || ts.isJsxFragment(x)) hit = true;
-        else ts.forEachChild(x, look);
-      };
-      look(n);
-      return hit;
-    };
-    // `{value}` that draws a recorded string: no JSX inside, not a bare space, not a count (`.length`).
-    const isTextSlot = (n) => {
-      if (!ts.isJsxExpression(n) || !n.expression || hasJsx(n.expression)) return false;
-      if (ts.isStringLiteralLike(n.expression) && !n.expression.text.trim()) return false;
-      return !/\.length$/.test(n.expression.getText(sf));
-    };
-    const holdsText = (n) => {
-      if (ts.isJsxText(n)) return n.getText(sf).trim() !== '';
-      if (isTextSlot(n)) return true;
-      let hit = false;
-      ts.forEachChild(n, (c) => {
-        if (!hit && holdsText(c)) hit = true;
-      });
-      return hit;
-    };
-    const visit = (node, ancestors) => {
-      const tokens = tokensOf(node);
-      if (ts.isJsxElement(node)) {
-        if (tokens.includes('flex-wrap') && tokens.includes('shrink-0')) {
-          found.push(`${label}:${line(node)}: a flex-wrap row never carries shrink-0 (it keeps its one-line width and cannot wrap, T171)`);
-        }
-        if (tokens.includes('flex') && !tokens.includes('flex-col')) {
-          const textChildren = node.children.filter((c) => holdsText(c));
-          if (textChildren.length >= 2 && !tokens.includes('flex-wrap')) {
-            found.push(`${label}:${line(node)}: a flex row with ${textChildren.length} text-bearing children has no flex-wrap: their minimum widths add up past a 320 px card`);
-          }
-        }
-        for (const child of node.children) {
-          if (isTextSlot(child) && ![node, ...ancestors].some((el) => tokensOf(el).some((t) => BREAKS.includes(t)))) {
-            found.push(`${label}:${line(child)}: {${child.expression.getText(sf).replace(/\s+/g, ' ').slice(0, 50)}} is recorded text in an element that cannot break it anywhere: [overflow-wrap:anywhere] on it or an ancestor`);
-          }
-        }
-      }
-      ts.forEachChild(node, (c) => visit(c, ts.isJsxElement(node) ? [node, ...ancestors] : ancestors));
-    };
-    visit(sf, []);
-    return found;
-  }
+  const wrapFindings = textWrapFindings;
 
   const tokens = (classes) => classes.split(/\s+/).filter(Boolean);
   const classOfFirst = (pattern, what) => {
@@ -10608,5 +10614,144 @@ describe('The BGC page says when a module of the structure took the first drawab
     some(mutated('table', "<div className={noted ? 'overflow-x-auto [container-type:inline-size]' : 'overflow-x-auto'}>", '<div className="overflow-x-auto [container-type:inline-size]">'), 'size container only while a note exists');
     some(mutated('table', "const noted = domains.some((dom) => noteFor(firstDrawable, dom.domain_id) !== null);", 'const noted = true;'), 'size container only while a note exists');
     some(mutated('table', 'Expanded Alternatives Row */}', 'Expanded Alternatives Row */}\n                  {note && <tr data-testid="first-drawable-note"><td colSpan={7} /></tr>}'), 'one note row per domain');
+  });
+});
+
+describe('The BGC page header lets a long cluster id and sample name wrap, so every BGC page fits 320 px in both emulations (T247)', () => {
+  // Measured on the T245 base build (headless Chrome, `documentElement.scrollWidth` against `clientWidth`, all 116 BGC pages of the
+  // demo's NC_007199.1 and NC_007198.1, Rickiella_edulis and GCF_000585535.1, 320 and 390 px, mobile emulation on and off, light and
+  // dark): with desktop emulation (a classic 6 px scrollbar, 314 px of client width at 320 px) the pages of BGC_030, BGC_031, BGC_032,
+  // BGC_033 and BGC_039 of Rickiella_edulis were 316 px wide. The breadcrumb `BGC Explorer / <id>` was one nowrap flex row, so its
+  // minimum width was "Explorer", the slash and the whole id (184 px for 23 monospace characters), and with the back button the
+  // header's text block ended 2 px past the window; a 90-character id or sample name (an uploaded name, T171) made the page 25 to
+  // 538 px too wide from 1024 px down. The fix is the T171 / T205 one: the breadcrumb row wraps (the id drops under "BGC Explorer /"
+  // when the two do not fit one line), the id and the "Cluster N of M in <sample>" line break anywhere, the text block and its group
+  // can shrink, and the Prev / Next switcher keeps its width beside a long id, which breaks instead (without `shrink-0` a 90-character
+  // id squeezed "Prev BGC" and "Next BGC" onto two lines each at 640, 768 and 1024 px). Nothing is clipped: the whole id stays
+  // readable. The scan reads the page with the TypeScript compiler and the shared `textWrapFindings` of T205, and adds the header's
+  // own rules.
+  const ts = createRequire(import.meta.url)('typescript');
+  const page = fs.readFileSync(path.join(webSrcDir, 'pages', 'VisualizerPage.tsx'), 'utf-8');
+  const CLIPS = /^(?:overflow-(?:x-)?(?:hidden|clip)|truncate|text-ellipsis|whitespace-nowrap|line-clamp-\d+)$/;
+
+  /** What in the BGC page header can widen a narrow page, squeeze the switcher or hide part of a recorded name. */
+  function headerFindings(source, label = 'VisualizerPage.tsx') {
+    const sf = ts.createSourceFile('x.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const found = [];
+    const line = (node) => sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+    const opening = (node) => (ts.isJsxElement(node) ? node.openingElement : ts.isJsxSelfClosingElement(node) ? node : null);
+    const attr = (node, name) => opening(node)?.attributes.properties.find((a) => ts.isJsxAttribute(a) && a.name.getText(sf) === name);
+    const tokensOf = (node) => {
+      const initializer = attr(node, 'className')?.initializer;
+      if (!initializer) return [];
+      const strings = [];
+      const collect = (n) => {
+        if (ts.isStringLiteralLike(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n)) strings.push(n.text);
+        ts.forEachChild(n, collect);
+      };
+      collect(initializer);
+      return strings.join(' ').split(/\s+/).filter(Boolean);
+    };
+    const elements = (node) => (ts.isJsxElement(node) ? node.children.filter((c) => ts.isJsxElement(c) || ts.isJsxSelfClosingElement(c)) : []);
+    const descendants = (node) => {
+      const all = [];
+      const walk = (n) => {
+        if (ts.isJsxElement(n) || ts.isJsxSelfClosingElement(n)) all.push(n);
+        ts.forEachChild(n, walk);
+      };
+      ts.forEachChild(node, walk);
+      return all;
+    };
+    const parentElement = (node) => {
+      let n = node.parent;
+      while (n && !ts.isJsxElement(n)) n = n.parent;
+      return n ?? null;
+    };
+    let back = null;
+    const find = (n) => {
+      if (!back && (ts.isJsxElement(n) || ts.isJsxSelfClosingElement(n)) && opening(n).tagName.getText(sf) === 'button') {
+        const label = attr(n, 'aria-label')?.initializer;
+        if (label && ts.isStringLiteral(label) && label.text === 'Back to BGC Explorer') back = n;
+      }
+      ts.forEachChild(n, find);
+    };
+    find(sf);
+    const crumbs = back && parentElement(back);
+    const row = crumbs && parentElement(crumbs);
+    if (!row) return [`${label}: no header row around the "Back to BGC Explorer" button`];
+    const switcher = elements(row).find((e) => e !== crumbs && e.getText(sf).includes('Prev BGC'));
+    const textBlock = elements(crumbs).find((e) => e !== back);
+    const idSpan = descendants(crumbs).find((e) => ts.isJsxElement(e) && e.children.some((c) => ts.isJsxExpression(c) && c.expression?.getText(sf) === 'currentBgc.consolidated_id'));
+    const crumbRow = idSpan && parentElement(idSpan);
+    const clusterLine = descendants(crumbs).find((e) => ts.isJsxElement(e) && e.children.some((c) => ts.isJsxText(c) && c.getText(sf).trim().startsWith('Cluster')));
+    if (!switcher || !textBlock || !idSpan || !crumbRow || !clusterLine) {
+      return [`${label}: the header row lost a part (switcher ${!!switcher}, text block ${!!textBlock}, id ${!!idSpan}, breadcrumb row ${!!crumbRow}, cluster line ${!!clusterLine})`];
+    }
+    // A flex row of texts that cannot wrap, a recorded text that cannot break, a wrapping row with shrink-0 (T205's scan, shared).
+    found.push(...textWrapFindings(`${'\n'.repeat(line(crumbs) - 1)}const x = (${crumbs.getText(sf)});`, label));
+    const need = (node, token, why) => {
+      if (!tokensOf(node).includes(token)) found.push(`${label}:${line(node)}: ${why}: ${token}`);
+    };
+    need(crumbs, 'min-w-0', 'the back button and texts are one group that can shrink beside the switcher');
+    need(textBlock, 'min-w-0', 'the text block can shrink below its longest word');
+    need(idSpan, '[overflow-wrap:anywhere]', 'the cluster id breaks anywhere when it alone is wider than the page');
+    need(clusterLine, '[overflow-wrap:anywhere]', 'the "Cluster N of M in <sample>" line breaks an uploaded sample name anywhere');
+    if (tokensOf(crumbRow).some((t) => /^gap-\d/.test(t)) || !tokensOf(crumbRow).some((t) => /^gap-y-/.test(t))) {
+      found.push(`${label}:${line(crumbRow)}: a wrapping breadcrumb row names its row gap (gap-x-2 gap-y-0): a bare gap-N puts that gap between the id and "BGC Explorer /" once it wraps`);
+    }
+    need(switcher, 'shrink-0', 'the Prev / Next switcher keeps its width beside a long id (the id breaks instead of "Prev BGC" wrapping)');
+    if (tokensOf(switcher).includes('flex-wrap')) found.push(`${label}:${line(switcher)}: the switcher never wraps: its two buttons hold fixed labels (219 px at 320 px, which fits), and flex-wrap with shrink-0 is T171's trap`);
+    const switcherSlots = [];
+    const slots = (n) => {
+      if (ts.isJsxExpression(n) && n.expression && n.parent && (ts.isJsxElement(n.parent) || ts.isJsxFragment(n.parent))) switcherSlots.push(n.expression.getText(sf));
+      ts.forEachChild(n, slots);
+    };
+    slots(switcher);
+    if (switcherSlots.length) found.push(`${label}:${line(switcher)}: the switcher draws recorded text ({${switcherSlots.join('}, {')}}): its width is no longer fixed, so shrink-0 can widen the page`);
+    for (const node of [row, ...descendants(row)]) {
+      const clipped = tokensOf(node).filter((t) => CLIPS.test(t));
+      if (clipped.length) found.push(`${label}:${line(node)}: the header row hides part of a name (${clipped.join(' ')}): break it, never clip it`);
+    }
+    return found;
+  }
+
+  it('lets the id and the sample name break, the breadcrumb row wrap and the text block shrink, and keeps the switcher whole', () => {
+    assert.deepStrictEqual(headerFindings(page), []);
+  });
+
+  it('flags a header that can widen the page, squeeze the switcher or clip a name (the scan itself)', () => {
+    const mutated = (from, to) => {
+      assert.ok(page.includes(from), `mutation anchor missing: ${from} (the header no longer has this shape: the test above says why)`);
+      return headerFindings(page.replace(from, to));
+    };
+    const some = (found, text) => assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    const only = (found, text) => assert.ok(found.length === 1 && found[0].includes(text), `expected one finding about "${text}", got ${JSON.stringify(found)}`);
+    // The base's header (T245 tip): every rule of the scan fails on it.
+    const base = page
+      .replace('<div className="flex min-w-0 items-center gap-3">', '<div className="flex items-center gap-3">')
+      .replace('<div className="min-w-0">\n            <div className="flex flex-wrap items-center gap-x-2 gap-y-0">', '<div>\n            <div className="flex items-center gap-2">')
+      .replace('<span className="min-w-0 text-xs font-mono text-cyan-700 dark:text-cyan-300 font-semibold [overflow-wrap:anywhere]">', '<span className="text-xs font-mono text-cyan-700 dark:text-cyan-300 font-semibold">')
+      .replace('text-xs text-slate-600 dark:text-slate-400 font-medium [overflow-wrap:anywhere]', 'text-xs text-slate-600 dark:text-slate-400 font-medium')
+      .replace('<div className="flex shrink-0 items-center gap-2 self-end sm:self-auto">', '<div className="flex items-center gap-2 self-end sm:self-auto">');
+    assert.notStrictEqual(base, page);
+    const baseFindings = headerFindings(base);
+    for (const text of ['no flex-wrap', '{currentBgc.consolidated_id}', '{currentIndex + 1}', '{report.sample_id}', 'can shrink beside the switcher', 'below its longest word', 'names its row gap', 'keeps its width beside a long id']) some(baseFindings, text);
+    // One rule at a time.
+    some(mutated('flex flex-wrap items-center gap-x-2 gap-y-0', 'flex items-center gap-x-2 gap-y-0'), 'no flex-wrap');
+    only(mutated('flex flex-wrap items-center gap-x-2 gap-y-0', 'flex flex-wrap items-center gap-2'), 'names its row gap');
+    some(mutated('flex flex-wrap items-center gap-x-2 gap-y-0', 'flex flex-wrap shrink-0 items-center gap-x-2 gap-y-0'), 'never carries shrink-0');
+    const idFindings = mutated('font-semibold [overflow-wrap:anywhere]">{currentBgc.consolidated_id}', 'font-semibold">{currentBgc.consolidated_id}');
+    some(idFindings, '{currentBgc.consolidated_id}');
+    some(idFindings, 'the cluster id breaks anywhere');
+    const lineFindings = mutated('font-medium [overflow-wrap:anywhere]', 'font-medium');
+    for (const text of ['{currentIndex + 1}', '{report.sample_id}', 'breaks an uploaded sample name']) some(lineFindings, text);
+    only(mutated('<div className="flex min-w-0 items-center gap-3">', '<div className="flex items-center gap-3">'), 'can shrink beside the switcher');
+    only(mutated('<div className="min-w-0">\n            <div className="flex flex-wrap', '<div>\n            <div className="flex flex-wrap'), 'below its longest word');
+    only(mutated('flex shrink-0 items-center gap-2 self-end', 'flex items-center gap-2 self-end'), 'keeps its width beside a long id');
+    some(mutated('flex shrink-0 items-center gap-2 self-end', 'flex flex-wrap shrink-0 items-center gap-2 self-end'), 'the switcher never wraps');
+    only(mutated('<span>Next BGC</span>', '<span>Next: {nextBgc?.consolidated_id}</span>'), 'the switcher draws recorded text');
+    only(mutated('font-semibold [overflow-wrap:anywhere]">{currentBgc', 'font-semibold [overflow-wrap:anywhere] truncate">{currentBgc'), 'hides part of a name');
+    only(mutated('<div className="flex flex-col sm:flex-row items-start', '<div className="flex flex-col sm:flex-row overflow-hidden items-start'), 'hides part of a name');
+    only(mutated('aria-label="Back to BGC Explorer"', 'aria-label="Back"'), 'no header row');
   });
 });
