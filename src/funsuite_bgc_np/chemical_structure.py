@@ -17,7 +17,7 @@ The structure route (T228, T233):
 ---------------------------------
 Each core enzyme of a BGC gets a **route** from the evidence the Step 1 tools left on disk
 (:mod:`funsuite_bgc_np.structure_routing`: ``A_ASSEMBLE``, ``A_PARTIAL``, ``B_HOMOLOGY``, ``B_CLASS``, ``REVIEW``,
-``SKIP``; the classes, gates G1 to G6 and the roll-up of ``docs/step_02_structure_routing.md``), and the locus route
+``SKIP``; the classes, gates G1 to G6 and the roll-up of ``docs/chemical_structure_routing.md``), and the locus route
 **decides what runs** (:func:`~funsuite_bgc_np.structure_routing.plan_engines`, :meth:`ChemicalStructurePredictor.predict_bgc`):
 
 * ``A_ASSEMBLE``: the A-domain predictors, RAIChU and, on a whole SMILES, BGC-MAP (only when the *locus* route is
@@ -87,7 +87,7 @@ Prediction Engines:
    2293-record A-domain table published with MASPR (``adomain_context_training_data.tsv`` at
    commit ``bf975f7``), which ``funsuite setup`` downloads, sha256-checked, into
    ``third_party/stachelhaus_nn/`` (exact match, else minimum Hamming distance). No sequence
-   embedding or neural network runs here (see ``docs/step_02_structure_prediction.md`` §4.2).
+   embedding or neural network runs here (see ``docs/chemical_structure.md`` §4.2).
    Substrates tied at the best similarity are recorded in ``metadata.stachelhaus_ties`` of the
    domain (T110), and the report's ``metadata.stachelhaus_nn`` names the reference table read.
 3. MASPR (upstream, ``method`` = ``upstream:maspr@<commit>``, ``--engine maspr``; T37, T190):
@@ -108,7 +108,7 @@ Prediction Engines:
    (``funsuite_bgc_np.ripp``). Its family and cleavage calls are hypotheses, surfaced as
    ``ripp_family_hypothesis`` / ``cleavage_hypothesis``. Since T233 it reports **core-peptide candidates only**
    (decision D11): nothing is assembled from them and the record has no SMILES (the standalone ``funsuite ripp``
-   command still draws RAIChU's linear peptide; see ``docs/step_02_structure_prediction.md`` §4.7, task T22).
+   command still draws RAIChU's linear peptide; see ``docs/chemical_structure.md`` §4.7, task T22).
 
 Partial structures (T113, decision 19): a module no predictor called keeps RAIChU's
 ``**Unknown**`` / ``WILDCARD`` sentinel, and RAIChU draws a wildcard atom (``[*]``) for it, so the
@@ -876,7 +876,7 @@ def load_stachelhaus_reference(path: Path | str | None = None) -> list[dict[str,
 
 #: How the matcher reports a tie and which substrate is the call (T110). Written into every
 #: report's ``metadata.stachelhaus_nn.tie_rule``; the rule itself is the one the matcher has always
-#: applied (T110 changed no call), and ``docs/step_02_structure_prediction.md`` §4.2 states it.
+#: applied (T110 changed no call), and ``docs/chemical_structure.md`` §4.2 states it.
 STACHELHAUS_TIE_RULE = (
     "Substrates tied at the best similarity are all listed in stachelhaus_ties (table order). "
     "The call is the first of them: for an exact code match, the substrate of the first table row "

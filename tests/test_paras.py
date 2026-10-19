@@ -6,7 +6,7 @@ stand-in driver script in a subprocess of the test interpreter, and the real dri
 fake ``parasect.api`` / ``joblib`` / ``sklearn`` modules. The real run (the four published models, the helper
 environment built by ``setup_envs.ensure_tool_env``, upstream's own ``paras`` / ``parasect`` commands as the
 oracle, the network denied) was made once by hand for T232 and is recorded in
-``docs/step_02_structure_prediction.md`` section 4.3b; ``tests/fixtures/README.md`` does not index it.
+``docs/chemical_structure.md`` section 4.3b; ``tests/fixtures/README.md`` does not index it.
 
 The last section are mutants: the assertions that guard the new checksum, version and HMMER logic are run
 again against a copy of the module with that logic removed and must fail there.
@@ -242,7 +242,7 @@ def test_the_post_deploy_script_installs_the_pinned_release_hash_checked() -> No
 
 
 def test_the_documented_pins_equal_the_code() -> None:
-    guide = (REPO_ROOT / "docs/step_02_structure_prediction.md").read_text(encoding="utf-8")
+    guide = (REPO_ROOT / "docs/chemical_structure.md").read_text(encoding="utf-8")
     for filename, (size, digest) in paras.PARAS_FILES.items():
         row = next((line for line in guide.splitlines() if line.lstrip().startswith(f"| `{filename}`")), "")
         assert digest in row and f"{size:,}" in row, filename

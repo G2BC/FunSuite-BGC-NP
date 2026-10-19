@@ -2,7 +2,7 @@ import type { TierAStructurePrediction } from '../types/bgc';
 
 /**
  * The A domains whose module of the structure took the first call RAIChU can draw and not the tool's top call (T239; Chemical Structure guide,
- * 4.11, decision D19 of `docs/step_02_structure_routing.md`).
+ * 4.11, decision D19 of `docs/chemical_structure_routing.md`).
  *
  * Where the top call of an A domain is a substrate RAIChU has no name for (demo BGC_008: antiSMASH's `4clBza`) and another
  * predictor's call is one it has (Stachelhaus-NN's `Ala`), the headline assembly takes the second one. It is FunSuite's choice

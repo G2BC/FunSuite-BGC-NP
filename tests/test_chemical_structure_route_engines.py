@@ -1,6 +1,6 @@
 """T233: the structure route decides which engines run, and the record holds what that route lets run.
 
-Per route (design ``docs/step_02_structure_routing.md`` section 3.2):
+Per route (design ``docs/chemical_structure_routing.md`` section 3.2):
 
 * ``A_ASSEMBLE`` (the locus route): the A-domain predictors on every A and AT domain, RAIChU, BGC-MAP on a whole SMILES;
 * ``A_PARTIAL``: the A-domain calls of the NRPS-like cores (``low_confidence``), no SMILES, no RAIChU; a RiPP's

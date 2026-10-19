@@ -1,7 +1,7 @@
 """Step 2 structure routing: core classes, gates G1 to G6 and the roll-up to the locus (T228).
 
-``docs/step_02_structure_routing.md`` (the approved design, decisions D1 to D18) and
-``docs/step_02_structure_routing_mapping.md`` (the approved label mapping, in code as :mod:`routing_mapping`) say what
+``docs/chemical_structure_routing.md`` (the approved design, decisions D1 to D18) and
+``docs/chemical_structure_routing_mapping.md`` (the approved label mapping, in code as :mod:`routing_mapping`) say what
 this module computes. It turns the per-core evidence of T227 (:class:`~funsuite_bgc_np.consolidation.models.CoreEvidence`)
 into a **route** for every core protein and one for the BGC:
 

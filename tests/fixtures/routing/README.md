@@ -1,10 +1,10 @@
 # Trimmed real excerpts for the per-core routing evidence (T227)
 
-What Step 2's `routing_evidence.py` reads, cut from real Step 1 output of three samples of the author's
+What Chemical Structure's `routing_evidence.py` reads, cut from real BGC Mining output of three samples of the author's
 host. Nothing here is hand-written: every file below is a byte-for-byte excerpt of what the tool wrote,
 with the parts the reader never looks at removed (listed per file). `tests/test_routing_evidence.py` binds
 the reader to them, among them the module counts of the approved appendix of
-`docs/step_02_structure_routing_impact.md` (demo BGC_007 3 and 3, BGC_008 4 and 4, `GCF_000585535.1`
+`docs/chemical_structure_routing_impact.md` (demo BGC_007 3 and 3, BGC_008 4 and 4, `GCF_000585535.1`
 BGC_052 **1 and 2**).
 
 ## Provenance
@@ -14,7 +14,7 @@ BGC_052 **1 and 2**).
 | samples | the demo *Aspergillus fumigatus* Af293 chromosome 6 (`NC_007199.1`, `~/funsuite-demo/results-full`), `GCF_000585535.1` and `Rickiella_edulis` (the main checkout's `results/`) |
 | antiSMASH | 8.0.4, region GenBank files `<record>.regionNNN.gbk` and the record JSON; run dates 2026-09-30 (demo), 2026-10-01 (`GCF_000585535.1`), the `Rickiella_edulis` run of 2026-10-01 |
 | FunBGCeX | 1.0.1, `results/<genome>_results/CSVs/<genome>_analysis.csv` (`-m all`, the `funbgcex_mining` rule), 2026-09-30 and 2026-10-01 |
-| f-BGM | its `putative_core_enzyme` map, as the Step 1 consolidation kept it on the BGC's `ToolEvidence` |
+| f-BGM | its `putative_core_enzyme` map, as the BGC Mining consolidation kept it on the BGC's `ToolEvidence` |
 | excerpted | 2026-10-08, by a one-off script that is not committed (it reads the originals read-only) |
 
 ## Files
@@ -45,7 +45,7 @@ The excerpted BGCs, with what each exercises:
 
 | file | what | provenance |
 | --- | --- | --- |
-| `routing_cases.json` | 21 real BGCs of the four samples of the author's host (demo `NC_007199.1` and `NC_007198.1`, `Rickiella_edulis`, `GCF_000585535.1`): per BGC the T227 `cores` as `funsuite structure` wrote them, the consolidated `mibig_top_hit` and `funbgcs_similar_bgc`, the CoreFinder classes (`class_votes`), the A domains reduced to `domain_id`, `locus_tag`, `domain_type`, `predicted_substrate`, `tool` and `predictor_calls`, the `consensus_class` and the old gate's `tractability_tier`, and `approved`: the locus route and `mixed_locus` that section 10 of `docs/step_02_structure_routing_impact.md` gives the BGC | cut on 2026-10-08 by a one-off script (not committed) from the base build's `chemical_structure.json` (cores without route fields) and the consolidated reports, all read-only copies |
+| `routing_cases.json` | 21 real BGCs of the four samples of the author's host (demo `NC_007199.1` and `NC_007198.1`, `Rickiella_edulis`, `GCF_000585535.1`): per BGC the T227 `cores` as `funsuite structure` wrote them, the consolidated `mibig_top_hit` and `funbgcs_similar_bgc`, the CoreFinder classes (`class_votes`), the A domains reduced to `domain_id`, `locus_tag`, `domain_type`, `predicted_substrate`, `tool` and `predictor_calls`, the `consensus_class` and the old gate's `tractability_tier`, and `approved`: the locus route and `mixed_locus` that section 10 of `docs/chemical_structure_routing_impact.md` gives the BGC | cut on 2026-10-08 by a one-off script (not committed) from the base build's `chemical_structure.json` (cores without route fields) and the consolidated reports, all read-only copies |
 | `antismash_8.0.4_rules.txt` | the 103 rule names of antiSMASH 8.0.4 with their level (`strict` 90, `relaxed` 7, `loose` 6) | read from `detection/hmm_detection/cluster_rules/{strict,relaxed,loose}.txt` of the `funsuite-antismash` environment (never by importing antiSMASH) |
 | `funbgcex_1.0.1_labels.txt` | the 32 FunBGCeX labels in upstream rank order | the keys of the `preference` dict of `funbgcex/BGfinder.py` |
 | `fbgm_families.txt` | the 7 f-BGM core-enzyme families and `Other` | the default of `--pred_score_threshold_core_enzyme` in `f-bgm.py` (clone at 1d5430b) |

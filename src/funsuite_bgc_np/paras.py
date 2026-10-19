@@ -14,7 +14,7 @@ score it with a random forest of 1000 trees (scikit-learn):
   not sum to 1), asked for the 38 default substrates (``parasect``; ``parasect-bacterial`` is the model
   trained on bacterial domains only).
 
-Fungal numbers in the paper (design ``docs/step_02_structure_routing.md`` E28): on an independent
+Fungal numbers in the paper (design ``docs/chemical_structure_routing.md`` E28): on an independent
 130-domain fungal benchmark PARAS about 70 % and PARASECT about 66 %; for the standard PARAS model upstream
 states that a confidence of 0.5 or more is 96.9 % reliable (``Interpreting output`` wiki page), and gives no
 such figure for the all-substrates model.
@@ -40,7 +40,7 @@ code paths are never reached. The layout is flat, the one upstream's ``--model_d
 under the names of the Zenodo record, next to ``model_metadata.txt``. :func:`check_paras_health` is the
 pre-flight that every execution path runs first; it verifies and downloads nothing.
 
-Measured on this host (darwin/arm64, CPU, 2026-10-16, ``docs/step_02_structure_prediction.md`` §4.3b):
+Measured on this host (darwin/arm64, CPU, 2026-10-16, ``docs/chemical_structure.md`` §4.3b):
 the four models load under scikit-learn 1.8.0 on Python 3.12 (peak resident memory of a run 0.94 GB for
 ``paras``, 7.3 GB for ``paras-all-substrates``); on the 10 A domains of ``NC_007199.1`` PARAS finds the same ten
 domains as antiSMASH, in about 2 s once the model is loaded.

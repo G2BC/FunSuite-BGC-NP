@@ -1,4 +1,4 @@
-# BGC Annotate (Step 2): specification
+# Step 2 — BGC Annotate: specification
 
 Written by card T262 on 2026-10-19 from the user's decisions 30–38 (`docs/remediation/README.md`) and the science of the
 annotation card pack v1.4.1, which decision 37 supersedes. Cards T263–T291 cite this file by section; a rule a later card needs

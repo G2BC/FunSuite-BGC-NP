@@ -16,7 +16,7 @@ import {
 } from '../../utils/structureRoute';
 
 /**
- * The cores of a cluster and the route of each (T236, `docs/step_02_structure_routing.md` 3.3 and 7.2): what the Chemical Structure step found in each
+ * The cores of a cluster and the route of each (T236, `docs/chemical_structure_routing.md` 3.3 and 7.2): what the Chemical Structure step found in each
  * core protein and why it routed the cluster as it did. Every word of a core, a reason and a label is what the Chemical Structure step recorded
  * (`utils/structureRoute.ts` is the one reader of the record, T231; nothing here is worded from a class, a status or a SMILES, and
  * a reason is never made up). An older report has no route and gets nothing from this component: its tab is the one T231 left.

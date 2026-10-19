@@ -6,7 +6,7 @@ command (ADMET-AI, T40), ``logp`` / ``tpsa`` / ``hbd`` / ``hba`` / ``qed`` /
 ``predicted_targets`` must stay ``None`` / empty and declared ``not_computed``. The
 ``admet_predict`` subprocess is mocked here with a fake that writes a CSV carrying the
 header verified against admet_ai 2.0.1 (a live run is recorded in
-docs/step_04_bioactivity_and_properties.md); the values for Gly-Ala are the ones that live
+docs/bioactivity_properties.md); the values for Gly-Ala are the ones that live
 run returned.
 """
 

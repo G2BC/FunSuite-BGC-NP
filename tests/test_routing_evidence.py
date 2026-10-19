@@ -3,7 +3,7 @@
 The fixtures (``tests/fixtures/routing/``, README there) are trimmed real excerpts: antiSMASH 8.0.4 region GenBank
 features, a FunBGCeX 1.0.1 ``<genome>_analysis.csv``, the antiSMASH ``active_site_finder`` module, and the real
 consolidated BGC records of three samples (the demo *A. fumigatus* Af293 chromosome 6, ``GCF_000585535.1`` and
-``Rickiella_edulis``). The module counts of the approved appendix of ``docs/step_02_structure_routing_impact.md`` are
+``Rickiella_edulis``). The module counts of the approved appendix of ``docs/chemical_structure_routing_impact.md`` are
 asserted on them. Nothing here runs a tool, needs ``funsuite setup`` or opens the network.
 """
 

@@ -8990,7 +8990,7 @@ describe('A Bypassed cluster says why it has no structure, from what the Chemica
   // from the Chemical Structure guide's section 2.1 (quoted word for word, labelled as the guide's), never from what the page could guess (T125).
   const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
   const repoRoot = path.resolve(webDir, '..');
-  const guideSource = fs.readFileSync(path.join(repoRoot, 'docs', 'step_02_structure_prediction.md'), 'utf-8');
+  const guideSource = fs.readFileSync(path.join(repoRoot, 'docs', 'chemical_structure.md'), 'utf-8');
   const producerSource = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'chemical_structure.py'), 'utf-8');
   const notice = read('components/common/BypassedNotice.tsx');
   const viewer = read('components/structure/ChemicalStructureViewer.tsx');
@@ -9044,7 +9044,7 @@ describe('A Bypassed cluster says why it has no structure, from what the Chemica
   function groundsFindings(guide, producer, mapping = mappingSource) {
     const found = [];
     const section = guide.slice(guide.indexOf('### 2.1'), guide.indexOf('### 2.2')).replaceAll('**', '');
-    if (!section) return ['docs/step_02_structure_prediction.md has no section 2.1 before 2.2'];
+    if (!section) return ['docs/chemical_structure.md has no section 2.1 before 2.2'];
     for (const reason of new Set(Object.values(DOCUMENTED_BYPASS_REASONS))) {
       if (!section.includes(reason.subject)) found.push(`section 2.1 has no "${reason.subject}"`);
       if (!section.includes(reason.quote)) found.push(`section 2.1 no longer says: ${reason.quote}`);
@@ -9395,7 +9395,7 @@ describe('The Chemical Structure tab states only values the Chemical Structure s
   // pins that the components use them, that "bypassed" is defined once, and what the words rest on in the producer and the Chemical Structure guide.
   const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
   const repoRoot = path.resolve(webDir, '..');
-  const guideSource = fs.readFileSync(path.join(repoRoot, 'docs', 'step_02_structure_prediction.md'), 'utf-8');
+  const guideSource = fs.readFileSync(path.join(repoRoot, 'docs', 'chemical_structure.md'), 'utf-8');
   const producerSource = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'chemical_structure.py'), 'utf-8');
   const rippSource = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'ripp.py'), 'utf-8');
   const modelsSource = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
@@ -9520,7 +9520,7 @@ describe('The Chemical Structure tab states only values the Chemical Structure s
     if (!/METHOD_NOT_COMPUTED = "not_computed"/.test(models)) found.push("METHOD_NOT_COMPUTED is no longer 'not_computed'");
     const start = guide.indexOf('### 2.3');
     const section = start < 0 ? '' : guide.slice(start, guide.indexOf('\n---', start));
-    if (!section) return [...found, 'docs/step_02_structure_prediction.md has no section 2.3'];
+    if (!section) return [...found, 'docs/chemical_structure.md has no section 2.3'];
     for (const [name, text] of Object.entries(record)) if (!section.includes(text)) found.push(`section 2.3 of the guide no longer quotes ${name}: "${text}"`);
     return found;
   }
@@ -10406,7 +10406,7 @@ describe('The structure route is read in one place and said in plain words (T231
 });
 
 describe('The Chemical Structure tab shows the cores, their routes and reasons, the analog hit and antiSMASH\'s hint as what they are (T236)', () => {
-  // T236 (`docs/step_02_structure_routing.md` 3.3 and 7.2): beside the route, the tab lists the cores with the route and the reasons of each, the closest
+  // T236 (`docs/chemical_structure_routing.md` 3.3 and 7.2): beside the route, the tab lists the cores with the route and the reasons of each, the closest
   // characterised cluster by name only (D4) and antiSMASH's own core structure as a hint (D15). The record is read by `utils/structureRoute.ts` alone (the
   // T231 scan above, now with these fields), so what this block pins is what the components DO with a view: the reasons are printed as recorded, the
   // deciding one first, the full list one button away; the analog hit holds no structure; the hint is text, labelled, and never reaches the structure
@@ -10848,8 +10848,8 @@ describe('A step number is spelled in utils/steps.ts only; the stages and labels
   // `steps.test.mjs` keeps equal to `pipeline_steps.py`. A "Step <digit>" anywhere else in the app (a JSX text, a string, a comment:
   // the old numbering in a comment misleads as surely) is the old numbering, or a number that would drift from the step map; so
   // is a name such as `step2Record` (§3.1 renames them by function), and so is a number put after "Step " at run time
-  // (`Step {st.step}`: the funnel's stages printed the old numbers that way). A docs path (`docs/step_02_...`) is T254's and is
-  // not read.
+  // (`Step {st.step}`: the funnel's stages printed the old numbers that way). A docs path names the step by function since T254
+  // (`docs/chemical_structure.md`), so it holds no number either.
   const STEP_NUMBER = /steps? ?\d|\bsteps? \$?\{/i;
   const appFiles = () =>
     getAllFiles(webSrcDir, ['.ts', '.tsx']).filter((file) => !path.relative(webSrcDir, file).startsWith('tests'));

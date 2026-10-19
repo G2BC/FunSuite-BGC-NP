@@ -1,6 +1,6 @@
 """Step 2 routing evidence: the per-core facts the structure routing reads, parsed from files on disk (T227).
 
-Structure routing (``docs/step_02_structure_routing.md``) needs, for every core enzyme of a BGC, what the Step 1
+Structure routing (``docs/chemical_structure_routing.md``) needs, for every core enzyme of a BGC, what the Step 1
 tools already wrote and the repository parsers do not keep. This module only **parses those files**: it runs no
 tool, opens no network connection, downloads nothing and decides no route, class or gate.
 

@@ -46,7 +46,7 @@ converter to the longest protein it holds. On the CPU fair-esm 2.0.0's rotary at
 materialises the scores (``torch.bmm``, ``masked_fill``, ``softmax``: about two float32
 ``heads x T x T`` matrices per protein), so the working set of one batch of ``B`` proteins
 padded to ``T`` tokens is about ``190 * B * T^2 + 115000 * B * T`` bytes on top of the model
-(:func:`esm_batch_bytes`; measured on the development Mac, ``docs/step_03_chemical_classification.md``):
+(:func:`esm_batch_bytes`; measured on the development Mac, ``docs/chemical_classification.md``):
 one 3839-aa protein in a batch of 15 is ~49 GB, matching the 38-50 GB peaks that swapped a 32 GB
 machine (T85). One call over a whole sample would pad 31 proteins to its longest one, so
 :meth:`BgcMacMapRunner.prefetch_embeddings` plans the calls (:func:`plan_esm_calls`): when upstream's
@@ -966,7 +966,7 @@ ESM_MEM_MB_VAR = "FUNSUITE_BGC_MAC_MAP_ESM_MB"
 #: declare (``config/README.md``).
 ESM_DEFAULT_WORKING_SET_MB: int = 8000
 #: Fitted to psutil RSS peaks of ``BgcMacMapRunner.embed_sequences`` on random proteins
-#: (12 batch shapes, 1 x 500 to 3 x 3839 aa and 32 x 600 aa; ``docs/step_03_chemical_classification.md``),
+#: (12 batch shapes, 1 x 500 to 3 x 3839 aa and 32 x 600 aa; ``docs/chemical_classification.md``),
 #: then rounded up ~10 %: bytes per (protein x token x token) for the two attention matrices
 #: ESM-2 650M materialises (20 heads x 4 B x ~2.2 copies), and bytes per (protein x token) for the
 #: activations.

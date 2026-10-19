@@ -1,6 +1,6 @@
 """Which tool sees which record, and what Steps 3 and 4 carry of the Step 2 route (T230; decisions D1, D4, D11, D12, D14).
 
-The tools of Steps 3 and 4 are of two kinds (``docs/step_02_structure_routing.md`` section 3.2):
+The tools of Steps 3 and 4 are of two kinds (``docs/chemical_structure_routing.md`` section 3.2):
 
 * **Compound-level** tools score or classify a structure: NP-Classifier and ClassyFire (Step 3), the PIKAChU
   molecular weight, ADMET-AI and Deep-PK (Step 4). They run **only on a non-empty, non-partial SMILES**

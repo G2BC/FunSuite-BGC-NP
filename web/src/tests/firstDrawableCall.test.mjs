@@ -22,7 +22,7 @@ const repoRoot = path.resolve(webDir, '..');
 const read = (...parts) => fs.readFileSync(path.join(repoRoot, ...parts), 'utf-8');
 const producer = read('src', 'funsuite_bgc_np', 'chemical_structure.py');
 const models = read('src', 'funsuite_bgc_np', 'consolidation', 'models.py');
-const guide = read('docs', 'step_02_structure_prediction.md');
+const guide = read('docs', 'chemical_structure.md');
 const types = read('web', 'src', 'types', 'bgc.ts');
 
 /** The entry the Chemical Structure step wrote for BGC_008 of the demo `NC_007199.1` (`metadata.first_drawable_calls[0]`), as recorded. */

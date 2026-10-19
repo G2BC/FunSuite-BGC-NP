@@ -10,7 +10,7 @@ import { isBypassedRecord, noEngineRoute } from './structureRoute.ts';
  * the decision, so the note is worded from it (T125: never from what the page could guess):
  *
  * - the class and `metadata.reason`, as recorded, always;
- * - the reason the Chemical Structure guide (`docs/step_02_structure_prediction.md`, section 2.1) gives for the
+ * - the reason the Chemical Structure guide (`docs/chemical_structure.md`, section 2.1) gives for the
  *   classes it explains, quoted word for word and labelled as the guide's, never as a finding about
  *   this cluster's enzymes: the page does not know which enzymes the cluster carries;
  * - nothing more for a class the guide does not explain (`Other`, `Isocyanide`, `Saccharide`);

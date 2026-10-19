@@ -3,7 +3,7 @@
 ``structure_routing.py`` is pure, so most of this is table tests and properties on ``route_locus``. The real cases are
 trimmed excerpts of the host's own reports (``tests/fixtures/routing/routing_cases.json``, README there): the cores are
 the T227 evidence harvested from the real antiSMASH region GenBank files and FunBGCeX tables, and each case carries the
-route the approved appendix (``docs/step_02_structure_routing_impact.md`` section 10) gives its BGC. Nothing here runs a
+route the approved appendix (``docs/chemical_structure_routing_impact.md`` section 10) gives its BGC. Nothing here runs a
 tool, needs ``funsuite setup`` or opens the network.
 """
 

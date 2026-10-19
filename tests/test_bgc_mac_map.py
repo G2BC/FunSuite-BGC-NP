@@ -437,7 +437,7 @@ def test_runner_scores_through_upstream_predictors(tmp_path: Path, monkeypatch: 
 
 #: Peak RSS of one ESM-2 batch above the loaded model on the development Mac, measured in T112 with
 #: the embedding loop of that day (the same upstream computation as ``generate_embedding``'s batch;
-#: psutil, ``docs/step_03_chemical_classification.md``): (proteins, residues each, GB).
+#: psutil, ``docs/chemical_classification.md``): (proteins, residues each, GB).
 MEASURED_ESM_PEAKS = [
     (1, 500, 0.07), (1, 1000, 0.22), (1, 2000, 0.67), (1, 3000, 1.76), (1, 4000, 2.99),
     (4, 2000, 3.44), (8, 1000, 2.13), (4, 3000, 7.47), (8, 2000, 7.24),

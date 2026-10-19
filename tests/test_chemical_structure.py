@@ -3978,7 +3978,7 @@ class TestDomainSequenceIsItsOwnTranslation:
 
     def test_the_documents_describe_the_rule(self) -> None:
         docs = Path(__file__).resolve().parents[1] / "docs"
-        for name in ("data_dictionary.md", "step_02_structure_prediction.md"):
+        for name in ("data_dictionary.md", "chemical_structure.md"):
             text = (docs / name).read_text(encoding="utf-8")
             assert "sequence_note" in text, name
 

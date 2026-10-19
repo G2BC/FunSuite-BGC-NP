@@ -1,7 +1,7 @@
 """Step 2 structure routing: the approved mapping of tool labels to core-enzyme classes, and the G3 lists (T228).
 
 This module is **data**: the tables the user approved on 2026-10-08 (card T226, the 29 answers; decision D8) in
-``docs/step_02_structure_routing_mapping.md``, which stays the authority for the class names and the route of every
+``docs/chemical_structure_routing_mapping.md``, which stays the authority for the class names and the route of every
 class. It holds one row per row id of that file: the 26 canonical classes (``CC-01`` to ``CC-26``), the 103
 antiSMASH 8.0.4 rules (``AS-001`` to ``AS-103``), the 32 FunBGCeX 1.0.1 labels (``FB-01`` to ``FB-32``), the 7 f-BGM
 families and ``Other`` (``FG-01`` to ``FG-08``), and the lists of gate G3: the MIBiG accessions of iterative fungal
@@ -32,7 +32,7 @@ TOOL_FBGM = "f-BGM"
 ROUTING_TOOLS = (TOOL_ANTISMASH, TOOL_FUNBGCEX, TOOL_FBGM)
 
 #: Where the approved tables are (the authority), and when and how they were approved.
-MAPPING_SOURCE = "docs/step_02_structure_routing_mapping.md"
+MAPPING_SOURCE = "docs/chemical_structure_routing_mapping.md"
 MAPPING_APPROVAL = "2026-10-08, card T226 (the 29 answers)"
 
 ROUTES = ("A_ASSEMBLE", "A_PARTIAL", "B_HOMOLOGY", "B_CLASS", "REVIEW", "SKIP")

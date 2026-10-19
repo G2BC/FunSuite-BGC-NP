@@ -126,7 +126,7 @@ timeouts:
   chamois: 1440 # standalone `funsuite chamois` (run_mining_tool.py chamois)
   maspr: 1440 # standalone `funsuite maspr` (MASPR driver); `funsuite chemical-structure --engine maspr` runs under chemical_structure
   npclassifier: 1440 # standalone `funsuite npclassifier` (NP-Classifier driver); inside `funsuite chemical-classification` it runs under chemical_classification
-  paras: 1440 # standalone `funsuite paras` (PARAS / PARASECT driver); no Step 2 run calls it yet (T243)
+  paras: 1440 # standalone `funsuite paras` (PARAS / PARASECT driver); no Chemical Structure run calls it yet (T243)
   deeploc2: 1440 # standalone `funsuite deeploc2` (DeepLoc 2.1 driver, licensed, T293); no step calls it yet (T275)
 
 # ------------------------------------------------------------------------------
@@ -143,7 +143,7 @@ timeouts:
 # host's memory: it does not change with the thread count.
 #
 # ------------------------------------------------------------------------------
-# Step 1: Tool-specific Parameters & Resource Allocations
+# Step 1 — BGC Mining: Tool-specific Parameters & Resource Allocations
 # ------------------------------------------------------------------------------
 # The tool thresholds below (antismash.annotation_profile, fbgm, funbgcex, icsbgc.evalue,
 # mibig_blast.evalue, bigscape.cutoff/classify, consolidation.min_overlap_*) state the defaults
@@ -316,7 +316,7 @@ bigscape:
   mem_mb: 8000
   time_min: 120
 
-# consolidation: `strategy` selects the Step 1 strategy the bgc_consolidation rule runs through
+# consolidation: `strategy` selects the BGC Mining strategy the bgc_consolidation rule runs through
 # StrategyFactory (T96, workflow/scripts/strategies/mining_strategies.py): "consensus" is the
 # only one registered (it runs `funsuite consolidate`); any other name, or a null, stops the
 # workflow when it is parsed. The rule's threads are the cores of the BiG-SCAPE run, the DIAMOND
@@ -337,7 +337,7 @@ consolidation:
   skip_corefinder: false
 
 # ------------------------------------------------------------------------------
-# Step 2: Chemical Structure Prediction
+# Step 3 — Chemical Structure
 # ------------------------------------------------------------------------------
 chemical_structure:
   engine: "ensemble" # Options: ensemble, raichu, maspr (upstream MASPR for every A domain, run by a local batch driver, no RAIChU; T37, T190)
@@ -366,7 +366,7 @@ chemical_structure:
   time_min: 60
 
 # ------------------------------------------------------------------------------
-# Step 3: Chemical Classification
+# Step 4 — Chemical Classification
 # ------------------------------------------------------------------------------
 chemical_classification:
   method: "bgc_mac" # Options: bgc_mac (any other name aborts the run)
@@ -391,11 +391,11 @@ chemical_classification:
   chamois:
     enabled: false
 
-# NP-Classifier (Step 3, T38, T191; Kim et al. 2021, doi:10.1021/acs.jnatprod.1c00399): upstream's
+# NP-Classifier (Chemical Classification, T38, T191; Kim et al. 2021, doi:10.1021/acs.jnatprod.1c00399): upstream's
 # classifier (mwang87/NP-Classifier at the pinned commit and its three Zenodo models) runs LOCALLY.
 # `funsuite chemical-classification` starts one driver process of the funsuite-npclassifier environment
 # (FUNSUITE_NPCLASSIFIER_ENV, stored by `funsuite setup --tools npclassifier`), which loads the
-# models once and answers every unique Step 2 SMILES by calling upstream's own function, and fills
+# models once and answers every unique Chemical Structure SMILES by calling upstream's own function, and fills
 # npclassifier_pathway/superclass/class (method upstream:npclassifier@<commit>-zenodo-5068687). There
 # is no service, no network, no endpoint, no request rate and no answer cache, so the only setting
 # is `enabled`: `false` passes --skip-npclassifier and nothing is run. A SMILES upstream raises on
@@ -406,8 +406,8 @@ chemical_classification:
 npclassifier:
   enabled: true
 
-# ClassyFire REST service (Step 3, T39; Djoumbou Feunang et al. 2016, doi:10.1186/s13321-016-0174-y).
-# `funsuite chemical-classification` computes the standard InChIKey of each unique Step 2 SMILES with RDKit,
+# ClassyFire REST service (Chemical Classification, T39; Djoumbou Feunang et al. 2016, doi:10.1186/s13321-016-0174-y).
+# `funsuite chemical-classification` computes the standard InChIKey of each unique Chemical Structure SMILES with RDKit,
 # asks GET {mirror}/entities/{InChIKey}.json (Fiehn lab HTTPS cache of ClassyFire), then
 # GET {endpoint}/entities/{InChIKey}.json (Wishart origin, HTTP only), and, when neither holds
 # the structure, POSTs a STRUCTURE query to {endpoint}/queries.json and polls
@@ -435,14 +435,14 @@ classyfire:
   cache_dir: "~/.funsuite/classyfire/cache"
 
 # ------------------------------------------------------------------------------
-# Step 4: Bioactivity & ADMET Properties
+# Step 5 — Bioactivity & Properties
 # ------------------------------------------------------------------------------
 bioactivity_properties:
   model: "ensemble" # Options: ensemble (any other name aborts the run)
   mem_mb: 8000
   time_min: 60
   # ADMET-AI (T40, Swanson et al. 2024): the upstream `admet_predict` command profiles every
-  # unique Step 2 SMILES (RDKit logP, TPSA, HBD/HBA, QED, Lipinski, stereo centres, PAINS/BRENK/
+  # unique Chemical Structure SMILES (RDKit logP, TPSA, HBD/HBA, QED, Lipinski, stereo centres, PAINS/BRENK/
   # NIH alerts and the TDC ADMET endpoints). It runs in workflow/envs/admet_ai.yaml, where the
   # weights ship inside the admet-ai wheel; a missing `admet_predict` fails the pre-flight.
   # `enabled: false` passes --skip-admet-ai: those fields stay null (not_computed) and only
@@ -451,10 +451,10 @@ bioactivity_properties:
     enabled: true
 
 
-# Deep-PK REST service (Step 4, T91; Myung, de Sá & Ascher 2024, doi:10.1093/nar/gkae254).
+# Deep-PK REST service (Bioactivity & Properties, T91; Myung, de Sá & Ascher 2024, doi:10.1093/nar/gkae254).
 # OPT-IN (decision 15, T95): `enabled: false` is the default and NOTHING is sent. Set
 # `enabled: true` only if the predicted structures may leave this machine: the rule then passes
-# `funsuite bioactivity-properties --deeppk`, which submits the unique Step 2 SMILES as one job to the
+# `funsuite bioactivity-properties --deeppk`, which submits the unique Chemical Structure SMILES as one job to the
 # University of Queensland server (POST {endpoint}, then GET {endpoint} with the job id every
 # `poll_interval_s` until the answer or `job_timeout_s`; the server keeps submitted molecules
 # for 7 days) and records, per BGC, the service's own prediction, probability and
@@ -464,7 +464,7 @@ bioactivity_properties:
 # service also accepts absorption, distribution, metabolism, excretion and toxicity. Answers are
 # cached under `cache_dir` by canonical SMILES; a molecule the service refuses or cannot process
 # keeps `deeppk: null` with the reason in metadata.deeppk_error, while an unreachable service, a
-# job past `job_timeout_s` or a malformed answer stops Step 4. No rate limit is published:
+# job past `job_timeout_s` or a malformed answer stops Bioactivity & Properties. No rate limit is published:
 # requests are sequential and polls `poll_interval_s` apart (jobs took 1-2 minutes on
 # 2026-09-28). With `enabled: false` no flag is passed, the pre-flight does not check Deep-PK,
 # nothing is sent and every `deeppk` block stays null (the report says "not requested").

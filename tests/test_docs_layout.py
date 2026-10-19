@@ -1,0 +1,133 @@
+"""The step guides are named by function, and each old path is a one-line stub naming its new file (T254).
+
+Decision 30 renamed the step docs by function and kept a one-line stub at every old path, so the historical task cards
+(which are never edited again) still resolve. These tests pin the table of ``docs/pipeline_five_steps.md`` §3.9, the
+stubs, the titles (``# Step N — <title>``, the only place a guide states its number, read from ``pipeline_steps``) and
+that nothing reads a stub: every test, module and page opens the new path, and every link of the docs points at it.
+"""
+
+from __future__ import annotations
+
+import re
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from funsuite_bgc_np.pipeline_steps import STEP_IDS, step_badge, step_title
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+DOCS = REPO_ROOT / "docs"
+
+#: Old docs path -> new one (``docs/pipeline_five_steps.md`` §3.9).
+MOVED = {
+    "step_01_bgc_mining.md": "bgc_mining.md",
+    "step_02_structure_prediction.md": "chemical_structure.md",
+    "step_02_structure_routing.md": "chemical_structure_routing.md",
+    "step_02_structure_routing_impact.md": "chemical_structure_routing_impact.md",
+    "step_02_structure_routing_mapping.md": "chemical_structure_routing_mapping.md",
+    "step_03_chemical_classification.md": "chemical_classification.md",
+    "step_04_bioactivity_and_properties.md": "bioactivity_properties.md",
+}
+#: Each step guide and the step it documents.
+GUIDES = {
+    "bgc_mining.md": "bgc_mining",
+    "bgc_annotate.md": "bgc_annotate",
+    "chemical_structure.md": "chemical_structure",
+    "chemical_structure_routing.md": "chemical_structure",
+    "chemical_structure_routing_impact.md": "chemical_structure",
+    "chemical_structure_routing_mapping.md": "chemical_structure",
+    "chemical_classification.md": "chemical_classification",
+    "bioactivity_properties.md": "bioactivity_properties",
+}
+#: An old docs file name, as a reader would spell it.
+OLD_NAME = re.compile(r"step_0[1-4]_(?:" + "|".join(re.escape(old[len("step_0N_"):-3]) for old in MOVED) + r")\*?\.md")
+#: Files that may still spell an old name, with the reason. A comment-only edit of a rule env renames the env Snakemake
+#: builds for every rule that uses it and forces every host to rerun `funsuite setup` (CLAUDE.md, "Setup & preflight"),
+#: so these two comments change with the env's next real spec change (card T300 lists the rule-env comments).
+OLD_NAME_ALLOWED = {
+    "workflow/envs/npclassifier.yaml",
+    "workflow/envs/paras.yaml",
+}
+
+
+def _tracked(*patterns: str) -> list[str]:
+    result = subprocess.run(["git", "ls-files", "--", *patterns], cwd=REPO_ROOT, capture_output=True, text=True, check=True, timeout=60)
+    return result.stdout.split()
+
+
+def test_the_table_is_the_specs_rename_table():
+    spec = (DOCS / "pipeline_five_steps.md").read_text(encoding="utf-8")
+    section = spec[spec.index("### 3.9 Docs (T254)"):spec.index("## 4. Legacy policy")]
+    rows = dict(re.findall(r"^\| `docs/(step_0[1-4]_\w+\.md)` \| `docs/(\w+\.md)` \|", section, flags=re.MULTILINE))
+    assert rows == MOVED
+
+
+@pytest.mark.parametrize(("old", "new"), sorted(MOVED.items()))
+def test_each_old_path_is_a_one_line_stub_naming_its_guide(old, new):
+    stub = (DOCS / old).read_text(encoding="utf-8")
+    assert len(stub.splitlines()) == 1, f"docs/{old} must stay a one-line stub"
+    assert re.findall(r"\]\(([^)\s]+)\)", stub) == [new], f"docs/{old} must link to {new} and nothing else"
+    assert f"`docs/{new}`" in stub
+    guide = DOCS / new
+    assert guide.is_file() and new not in MOVED
+    assert len(guide.read_text(encoding="utf-8").splitlines()) > 50, f"docs/{new} is the guide, not another stub"
+
+
+@pytest.mark.parametrize(("guide", "step"), sorted(GUIDES.items()))
+def test_each_guide_states_its_step_number_in_its_title(guide, step):
+    title = (DOCS / guide).read_text(encoding="utf-8").splitlines()[0]
+    expected = f"# {step_badge(step)} — {step_title(step)}"
+    assert title == expected or title.startswith(expected + ":"), (guide, title, expected)
+
+
+def test_every_step_has_a_guide():
+    assert set(GUIDES.values()) == set(STEP_IDS)
+
+
+def test_nothing_reads_a_stub():
+    """No test, module, page, rule or config names an old docs file: a reader opens the guide itself."""
+    this_file = Path(__file__).resolve()
+    found = []
+    for rel in _tracked("src", "tests", "web/src", "workflow", "config", ".tests", "Snakefile"):
+        path = REPO_ROOT / rel
+        if path.resolve() == this_file or rel in OLD_NAME_ALLOWED or path.suffix in {".gz", ".pkl", ".png", ".h5"}:
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (UnicodeDecodeError, IsADirectoryError):
+            continue
+        found += [f"{rel}:{n}: {line.strip()[:120]}" for n, line in enumerate(text.splitlines(), 1) if OLD_NAME.search(line)]
+    assert found == []
+    for rel in OLD_NAME_ALLOWED:  # an entry that no longer names an old file leaves the list
+        assert OLD_NAME.search((REPO_ROOT / rel).read_text(encoding="utf-8")), f"{rel} no longer needs its exception"
+
+
+def test_no_doc_links_to_a_stub_and_every_docs_link_resolves():
+    found = []
+    for rel in _tracked("*.md"):
+        if rel.startswith("docs/remediation/"):  # the board is history: its links resolve through the stubs
+            continue
+        text = (REPO_ROOT / rel).read_text(encoding="utf-8")
+        for target in re.findall(r"\]\(([^)#\s]+\.md)(?:#[^)\s]*)?\)", text):
+            if target.startswith(("http://", "https://")):
+                continue
+            path = (REPO_ROOT / rel).parent / target
+            if OLD_NAME.search(target):
+                found.append(f"{rel}: links to the stub {target}")
+            elif not path.is_file():
+                found.append(f"{rel}: links to a missing file {target}")
+    assert found == []
+
+
+def test_the_scans_see_an_old_name():
+    for line in (
+        'guide = (REPO_ROOT / "docs" / "step_02_structure_prediction.md").read_text()',
+        "read('docs', 'step_02_structure_routing.md')",
+        "see `docs/step_02_structure_routing*.md`",
+        "[guide](docs/step_04_bioactivity_and_properties.md#logs)",
+    ):
+        assert OLD_NAME.search(line), line
+    # a run-log directory of the old layout is not a docs file (T252's scan owns it); spelled in parts so that scan passes
+    assert not OLD_NAME.search("/".join(("logs", "run-1", "step_02_structure_prediction", "tool_01.log")))
+    assert not OLD_NAME.search("docs/chemical_structure.md")

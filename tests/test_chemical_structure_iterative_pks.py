@@ -189,7 +189,7 @@ def test_the_iterative_labels_are_the_classes_of_the_approved_mapping() -> None:
     iterative = {row.label for row in mapping.FUNBGCEX_LABELS if set(row.classes) & {"PKS_HR", "PKS_NR", "PKS_PR"}}
     assert iterative == {"HR-PKS", "NR-PKS", "PR-PKS"}
     assert not hasattr(TractabilityGate, "ITERATIVE_PKS_CLASSES") and not hasattr(TractabilityGate, "iterative_pks_evidence")
-    guide = (REPO_ROOT / "docs" / "step_02_structure_prediction.md").read_text(encoding="utf-8")
+    guide = (REPO_ROOT / "docs" / "chemical_structure.md").read_text(encoding="utf-8")
     section = guide[guide.index("### 2.1") : guide.index("### 2.2")]
     assert "Iterative Fungal PKS (HR-PKS and NR-PKS)" in section  # the sentence the web's bypass note quotes (T188) stays
     assert "retired" in section.lower() and "B_HOMOLOGY" in section

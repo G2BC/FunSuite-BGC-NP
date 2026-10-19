@@ -1,6 +1,6 @@
 """T228: the approved label mapping as code data (``routing_mapping.py``), and the D8 test that guards it.
 
-``docs/step_02_structure_routing_mapping.md`` is the approved file (the user, 2026-10-08, card T226). These tests
+``docs/chemical_structure_routing_mapping.md`` is the approved file (the user, 2026-10-08, card T226). These tests
 
 * parse it and require the module to agree with it **row for row** (classes, antiSMASH rules, FunBGCeX labels, f-BGM
   families, the G3 lists);

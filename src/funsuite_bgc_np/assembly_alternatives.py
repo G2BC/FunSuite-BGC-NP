@@ -1,6 +1,6 @@
 """Step 2: the alternative assemblies of an ``A_ASSEMBLE`` locus whose predictors disagree (T234, T238; decisions D17, D19).
 
-``docs/step_02_structure_routing.md`` gate G5 says what to do when two predictors give different substrates for one A domain:
+``docs/chemical_structure_routing.md`` gate G5 says what to do when two predictors give different substrates for one A domain:
 "keep the top-k and enumerate assemblies up to the ``assembly_cap``; above it, the top-1 assembly and the flag
 ``combinatorial_cap_exceeded``". This module decides **which combinations** to assemble. It is pure: it reads the records
 (:class:`~funsuite_bgc_np.consolidation.models.ADomainFeature` with its ``predictor_calls`` and ``alternative_substrates``),

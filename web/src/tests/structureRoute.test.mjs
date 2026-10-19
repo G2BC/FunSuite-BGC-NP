@@ -10,7 +10,7 @@ import * as route from '../utils/structureRoute.ts';
 // T231: `utils/structureRoute.ts` is the one place the pages learn the route of a Chemical Structure record, its plain words, whether it holds a
 // structure, whether the Chemical Structure step ran no engine for it, and why. This file checks it three ways:
 //   1. against its sources of truth: the words, the short reasons and the reason codes are mirrors of `structure_routing.py`, the
-//      meanings and the words of the design table are `docs/step_02_structure_routing.md`, so none of them can drift unseen;
+//      meanings and the words of the design table are `docs/chemical_structure_routing.md`, so none of them can drift unseen;
 //   2. against real records: the reason that decided the route of eight Chemical Structure records of the author's host (the demo NC_007199.1
 //      and GCF_000585535.1) is the one Python's `deciding_reason` gives, entry for entry (a live run over all 116 BGCs agreed 116 of
 //      116; the fixture keeps the cases that tell the rules apart: a flag listed first, a mixed locus, a gate-6 flag, a core-level
@@ -22,7 +22,7 @@ const webDir = path.resolve(here, '..', '..');
 const repoRoot = path.resolve(webDir, '..');
 const read = (...parts) => fs.readFileSync(path.join(repoRoot, ...parts), 'utf-8');
 const pythonRouting = read('src', 'funsuite_bgc_np', 'structure_routing.py');
-const designDoc = read('docs', 'step_02_structure_routing.md');
+const designDoc = read('docs', 'chemical_structure_routing.md');
 const FIXTURE = JSON.parse(fs.readFileSync(path.join(here, 'structureRoute.records.json'), 'utf-8'));
 // T236: eleven real Chemical Structure records (the demo NC_007199.1, Rickiella_edulis and GCF_000585535.1 of the author's host), trimmed to the
 // fields the Chemical Structure tab reads: the cores with their routes and reasons, the A domains with their predictors' calls, the analog
@@ -499,7 +499,7 @@ describe('The words of the Chemical Structure tab\'s evidence blocks are the pro
   const models = read('src', 'funsuite_bgc_np', 'consolidation', 'models.py');
   const completenessPy = read('src', 'funsuite_bgc_np', 'structure_completeness.py');
   const evidencePy = read('src', 'funsuite_bgc_np', 'routing_evidence.py');
-  const guide = read('docs', 'step_02_structure_prediction.md');
+  const guide = read('docs', 'chemical_structure.md');
   const literalOf = (source, re, what) => {
     const m = source.match(re);
     assert.ok(m, `the producer no longer has ${what}`);

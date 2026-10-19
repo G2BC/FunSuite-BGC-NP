@@ -1,6 +1,6 @@
 """The structure routes in the outputs a person reads (T235): ``structure_routes.tsv`` and the plain words.
 
-Phase 2b of the structure-routing design (``docs/step_02_structure_routing.md`` 7.6): every `funsuite chemical-structure` run writes
+Phase 2b of the structure-routing design (``docs/chemical_structure_routing.md`` 7.6): every `funsuite chemical-structure` run writes
 ``chemical_structure/structure_routes.tsv`` beside ``chemical_structure.json`` (one ``locus`` row per BGC, one ``core`` row per core
 protein), and the CLI summary and the web job's card say the routes in the interface's plain words (decision D3). The rows
 are built by the pure :func:`funsuite_bgc_np.structure_routing.routes_table` and written by

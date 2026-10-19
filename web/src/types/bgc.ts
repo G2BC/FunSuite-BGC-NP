@@ -420,7 +420,7 @@ export interface CoreIntegrity {
   checks: CoreIntegrityCheck[];
 }
 
-// The six structure routes (T228, `docs/step_02_structure_routing.md` section 3): what the Chemical Structure step does with a core enzyme and,
+// The six structure routes (T228, `docs/chemical_structure_routing.md` section 3): what the Chemical Structure step does with a core enzyme and,
 // rolled up, with a BGC. The interface says them in plain words (Assembled, Partial, Homology analog, Class only,
 // Needs review, Skipped; T231); the code values are fixed and never printed. Since T233 the route drives the engines and
 // `tractability_tier` is its derived alias. Every page reads the route through `utils/structureRoute.ts` and nowhere else, and

@@ -38,7 +38,7 @@ molecule (measured on 73 SMILES: 0 of 73 differ from 2019.09.3 for the eight rel
 to 2021.09.1 tested, 73 of 73 for those three), and with those fingerprints the models answer
 "Alkaloids" for nearly everything. The environment
 therefore pins RDKit 2021.03.5, the newest build that reproduces 2019.09.3's fingerprints and that
-conda-forge also builds for osx-arm64 (``docs/step_03_chemical_classification.md`` §2.3b).
+conda-forge also builds for osx-arm64 (``docs/chemical_classification.md`` §2.3b).
 
 What FunSuite adds is plumbing only: launching that process, the wildcard rule (a SMILES with a
 dummy atom, which RAIChU draws for an unassigned module, is a fragment and not a compound: it is

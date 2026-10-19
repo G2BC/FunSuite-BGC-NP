@@ -48,7 +48,7 @@ and ``funsuite maspr`` called 19 of the 28 distinct Tier A A-domains of *Penicil
 ("No A-domains found in the input sequence.", "no alignment to a domain found"): ``aden_predict``
 recognises only a complete adenylation domain and is lossy on long multi-modular fungal NRPS
 proteins. T190 (2026-10-06) then checked that the driver answers every query exactly as that
-server did (``docs/step_02_structure_prediction.md`` §4.3). Untested anywhere: linux-x86-64
+server did (``docs/chemical_structure.md`` §4.3). Untested anywhere: linux-x86-64
 (where ``aden_predict`` is the ELF build) and CUDA.
 """
 

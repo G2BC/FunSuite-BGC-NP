@@ -1,7 +1,7 @@
 import type { ConsolidatedBGC, RouteReason, StructureRoute, TierAStructurePrediction } from '../types/bgc';
 
 /**
- * The structure route in the words the interface uses (T231, decision D3, `docs/step_02_structure_routing.md` 3.1 and 3.3).
+ * The structure route in the words the interface uses (T231, decision D3, `docs/chemical_structure_routing.md` 3.1 and 3.3).
  *
  * The one place the pages learn three things about a Chemical Structure record:
  *
@@ -61,7 +61,7 @@ export const NO_STRUCTURE_WHY: Readonly<Record<StructureRoute, string>> = {
   SKIP: 'no scaffold-forming core enzyme',
 };
 
-/** What each route means (the "Meaning" column of `docs/step_02_structure_routing.md` 3.1, markdown emphasis removed). */
+/** What each route means (the "Meaning" column of `docs/chemical_structure_routing.md` 3.1, markdown emphasis removed). */
 export const ROUTE_MEANINGS: Readonly<Record<StructureRoute, string>> = {
   A_ASSEMBLE: 'Assemble a backbone structure from the module architecture and the A-domain calls',
   A_PARTIAL: 'Report building blocks only; no SMILES',

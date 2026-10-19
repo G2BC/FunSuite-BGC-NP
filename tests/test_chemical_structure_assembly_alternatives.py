@@ -1,6 +1,6 @@
 """T234, T238: where the predictors of an ``A_ASSEMBLE`` locus disagree about a substrate, the alternatives are assembled up to the cap.
 
-Decision D17 (``docs/step_02_structure_routing.md``, gate G5): "where predictors disagree keep the top-k alternatives and the
+Decision D17 (``docs/chemical_structure_routing.md``, gate G5): "where predictors disagree keep the top-k alternatives and the
 assembly cap of 8"; above the cap the top assembly stands and the record says so (``combinatorial_cap_exceeded``). The
 alternatives are RAIChU's output for the other substrate combinations, ranked from 2, flagged (T113) and offered to no scorer.
 Decision D19 (T238) refines two things: the predictors' own calls come first and a recorded top-k substrate is added only

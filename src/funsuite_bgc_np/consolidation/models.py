@@ -496,7 +496,7 @@ class CoreIntegrity(BaseModel):
     checks: list[CoreIntegrityCheck] = Field(default_factory=list)
 
 
-#: The six structure routes (T228, ``docs/step_02_structure_routing.md`` section 3): what Step 2 does with a core
+#: The six structure routes (T228, ``docs/chemical_structure_routing.md`` section 3): what Step 2 does with a core
 #: enzyme and, rolled up, with a BGC. The interface says them in plain words (Assembled, Partial, Homology analog,
 #: Class only, Needs review, Skipped); the code values are fixed by decision D3.
 StructureRoute = Literal["A_ASSEMBLE", "A_PARTIAL", "B_HOMOLOGY", "B_CLASS", "REVIEW", "SKIP"]

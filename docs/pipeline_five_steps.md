@@ -327,6 +327,28 @@ the `docs/step_0N_...` paths in comments and test readers (T254 moves the files)
   `.claude/skills/snakemake-workflow-best-practices/SKILL.md` are rewritten for five steps.
 - `docs/remediation/` is not edited (historical).
 
+**Done by T254.** The seven files moved with `git mv`, and each old path holds a one-line stub that links its new file.
+Each guide's title is `# Step N — <title>` (the routing documents and `bgc_annotate.md` add `: <subject>`), from
+`pipeline_steps.step_badge` and `step_title`. Every reader names the new path: the pytest and web tests that quote a
+guide, `routing_mapping.MAPPING_SOURCE` (so the `routing.mapping_source` a Chemical Structure report records, data
+dictionary §7.R), the code comments and every link of the docs. `tests/test_docs_layout.py` pins this table, the stubs,
+the titles, that no test, module, page, rule or config names an old file, and that every link of the docs to a
+`.md` file resolves. The headings that named a step by number name it by function now (among them the four section
+titles of the data dictionary, `## 7. Chemical Structure Entities` ...); the two links that used one of their anchors
+follow them, and every anchor link of the docs was checked against its target's headings.
+`README.md`, `CLAUDE.md`, `AGENTS.md` (the Strategy rule now says Steps 1–5), `config/README.md`, the guides, the data
+dictionary, the DMP, the skill and the comments of `config/config.yaml`, `environment.yml` and `pyproject.toml`
+name each step by its function. Each sentence was rewritten in one pass from the old number to the name, and
+lines written in the new numbering by T249–T253 were checked one by one. Left as they are, on purpose:
+
+- the comments of `workflow/envs/npclassifier.yaml` and `paras.yaml` that cite an old docs path (a comment-only
+  edit of a rule env renames the env Snakemake builds; `tests/test_docs_layout.py` lists the two);
+- literal quotes of what the code still prints (`Step 2 Complete: ...`, `Step 3 Complete`, `Step 4 Complete`, the
+  warning `... the Step 2 tab shows it as text`): T300 rewrites those strings and their quotes;
+- the interface labels of earlier measurements (`Step 3: Chemotaxonomy`, T180), the quotes of the external design
+  draft in the routing errata (E1, E4, E16, now annotated with the five-step numbers), and `docs/bgc_annotate.md`'s
+  own step numbers (written for the five steps and approved as written, decision 39).
+
 ## 4. Legacy policy
 
 - **Config.** The numeric keys are removed with no alias and no message that names them. `timeouts:` already refuses
