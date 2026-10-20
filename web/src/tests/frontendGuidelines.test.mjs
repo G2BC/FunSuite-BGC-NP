@@ -805,7 +805,7 @@ describe('icsBGC anchor-scan-only toggle and truthful boundaries (T71)', () => {
     assert.match(home, /<label htmlFor="icsbgc-anchor-scan-only"/);
     assert.match(home, /id="icsbgc-mode-status"/);
     // Defaults puts cassis.pl boundaries back.
-    assert.match(home, /corefinder: false,\n\s*\}\);\n\s*setIcsbgcAnchorScanOnly\(false\);/);
+    assert.match(home, /setSelectedTools\(DEFAULT_SELECTED_TOOLS\);\n\s*setIcsbgcAnchorScanOnly\(false\);/);
   });
 
   it('sends the toggle as a boolean only with icsBGC, never a MEME location', () => {
@@ -972,7 +972,7 @@ describe('Deep-PK is opt-in everywhere: launcher box, stage card and Bioactivity
   });
 
   it('untick it on Defaults and on a replaced genome, and send it only when ticked, as a boolean', () => {
-    assert.match(home, /corefinder: false,\n\s*\}\);\n\s*setIcsbgcAnchorScanOnly\(false\);\n\s*setDeeppk\(false\);/);
+    assert.match(home, /setSelectedTools\(DEFAULT_SELECTED_TOOLS\);\n\s*setIcsbgcAnchorScanOnly\(false\);\n\s*setDeeppk\(false\);/);
     assert.match(home, /setTsvError\(null\);\n\s*setDeeppk\(false\);/);
     assert.match(home, /if \(deeppk\) options\.deeppk = true;/);
     assert.match(api, /deeppk\?: boolean;/);
@@ -1654,6 +1654,7 @@ describe('tool cards keep their own first sentence when the banner explains the 
     "Perl modules required by cassis.pl are missing: Bio::SeqIO, Roman. They are installed when workflow/envs/cassis.yaml is created; nothing is installed at run time. FUNSUITE_CASSIS_ENV is stored in this conda environment (/e/funsuite-bgc-np) but this process does not have it: run 'conda deactivate && conda activate funsuite-bgc-np'.";
   const availability = {
     cassis: { ready: false, errors: [long, 'second'] },
+    interproscan: { ready: false, errors: [long] },
     smips: { interproscan_ready: false, interproscan_errors: [long], tsv_ready: false, tsv_errors: [long] },
     icsbgc: { delimit_ready: false, delimit_errors: [long], anchor_scan_ready: true, anchor_scan_errors: [] },
     deeppk: { ready: true, errors: [] },
@@ -1671,6 +1672,7 @@ describe('tool cards keep their own first sentence when the banner explains the 
     const out = briefAvailability(availability, 'the server warning');
     assert.deepStrictEqual(out.cassis.errors, [brief, briefReason('second')]);
     assert.deepStrictEqual(out.smips.tsv_errors, [brief]);
+    assert.deepStrictEqual(out.interproscan.errors, [brief]);
     assert.deepStrictEqual(out.icsbgc.delimit_errors, [brief]);
     assert.deepStrictEqual(out.chamois.errors, [brief]);
     assert.deepStrictEqual(out.paras.errors, [brief]);
@@ -11089,5 +11091,33 @@ describe('A gene shows what the input file names it and no functional annotation
       ['the Help sentence back', () => viewFindings({ ...v, help: v.help.replace('a gene&apos;s locus tag, name or product', 'a gene&apos;s locus tag, name, product, Pfam accession') })],
     ];
     for (const [name, run] of mutants) assert.ok(run().length > 0, `the scan must catch: ${name}`);
+  });
+});
+
+
+describe('the genome-wide InterProScan run is a default tool of the launcher and SMIPS reads it (T256, decisions 32 and 35)', () => {
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const home = read('pages/HomePage.tsx');
+
+  it('selects InterProScan and SMIPS by default, both gated by the server pre-flight', () => {
+    const defaults = home.match(/const DEFAULT_SELECTED_TOOLS: Record<string, boolean> = \{([^}]*)\};/);
+    assert.ok(defaults, 'the launcher keeps its default selection in one constant');
+    assert.match(defaults[1], /interproscan: true,/);
+    assert.match(defaults[1], /smips: true,/);
+    assert.match(defaults[1], /cassis: false,/, 'standalone CASSIS for SMIPS anchors stays opt-in (decision 35)');
+    assert.match(home, /useState<Record<string, boolean>>\(DEFAULT_SELECTED_TOOLS\)/);
+    const tool = home.match(/\{\s*id: 'interproscan',[\s\S]*?gated: true,\s*\}/);
+    assert.ok(tool, 'the InterProScan card is gated like SMIPS and CASSIS');
+    assert.match(home, /if \(id === 'interproscan'\) \{\n\s*return availability\.interproscan\.ready \? null : availability\.interproscan\.errors\[0\]/);
+  });
+
+  it('blocks SMIPS on the job\'s run when InterProScan is not part of the job', () => {
+    assert.match(
+      home,
+      /smipsInput === 'interproscan' && !isSelected\('interproscan'\)\) \{\n\s*return 'SMIPS reads the InterProScan run of this job: select InterProScan too, or upload an InterProScan TSV for SMIPS\.';/,
+    );
+    assert.match(home, /Read the InterProScan run of this job/);
+    assert.doesNotMatch(home, /Run InterProScan 6 installed on this server/, 'SMIPS never starts InterProScan itself');
+    assert.match(read('services/api.ts'), /interproscan: \{ ready: boolean; errors: string\[\] \};/);
   });
 });

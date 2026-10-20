@@ -373,6 +373,8 @@ LAUNCHER_PATH_FIELDS = frozenset(
         "icsbgc_meme_bin_dir",
     }
 )
+#: What SMIPS reads in a web job: ``interproscan``, the genome-wide InterProScan run the job makes first (the
+#: InterProScan tool must be selected; T256), or ``uploaded_tsv``, a TSV uploaded for the staged genome.
 SMIPS_INPUTS = ("interproscan", "uploaded_tsv")
 CASSIS_ANCHOR_SOURCES = ("smips", "ids")
 
@@ -1038,8 +1040,16 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             smips_input = data.get("smips_input", "interproscan")
             if smips_input not in SMIPS_INPUTS:
                 self.send_error_json(
-                    f"smips_input must be one of {', '.join(SMIPS_INPUTS)}: InterProScan installed "
-                    "on this server, or a TSV uploaded for the staged genome",
+                    f"smips_input must be one of {', '.join(SMIPS_INPUTS)}: the genome-wide InterProScan "
+                    "run of this job, or a TSV uploaded for the staged genome",
+                    status=400,
+                )
+                return
+            if smips_input == "interproscan" and "interproscan" not in mining_tools_list:
+                # SMIPS reads the genome-wide InterProScan run of the job (decision 35, T256): it starts none itself.
+                self.send_error_json(
+                    "SMIPS reads the genome-wide InterProScan run of this job: select the InterProScan tool too, "
+                    "or upload an InterProScan TSV for SMIPS (smips_input 'uploaded_tsv')",
                     status=400,
                 )
                 return

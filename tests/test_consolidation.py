@@ -3613,6 +3613,7 @@ class TestCorefinderRuleOutputIsNotACandidate:
             "bigscape",
             "mibig_blast",
             "corefinder",
+            "interproscan",  # the genome-wide run (T256): protein annotations, no BGC
             "logs",
             "bgc_annotate",
             "chemical_structure",

@@ -90,7 +90,8 @@ class TestJobManager:
         assert job.status == "pending"
         # The job record names its stages by step id and says its layout (T253, decision 39); no stage runs yet.
         assert job.pipeline_layout == 5 and job.running_stages == []
-        assert len(job.tools) == 25
+        assert len(job.tools) == 26  # the genome-wide InterProScan run has its card since T256
+        assert job.tools["interproscan"].stage == "bgc-mining" and job.tools["interproscan"].status == "pending"
         assert "toucan" not in job.tools  # the Pfam-window classifier was removed
         # BGC Annotate's runner has a card of its own (T266): the stage a web job runs beside Chemical Structure.
         assert job.tools["bgc_annotate"].stage == "bgc-annotate" and job.tools["bgc_annotate"].status == "pending"
@@ -1127,8 +1128,10 @@ class TestAnchorToolsLauncher:
         assert launched[-1]["cassis_anchors"] == ["AFUA_6G09660", "AFUA_5G02660", "AFUA_1G00010"]
         assert launched[-1]["cassis_anchors_from_smips"] is False
 
-        status, _ = _request(start, payload={**base, "tools": "smips"})  # the server's InterProScan
+        # the genome-wide InterProScan run of the job (T256): the InterProScan tool runs too
+        status, _ = _request(start, payload={**base, "tools": "interproscan,smips"})
         assert status == 200 and launched[-1]["smips_interproscan_tsv"] is None
+        assert launched[-1]["tools"] == "interproscan,smips"
 
     def test_pipeline_start_forwards_the_icsbgc_anchor_scan_toggle(self, server, launched):
         """T71: off unless the request sends true; only a JSON boolean; only with icsbgc."""
@@ -1225,6 +1228,9 @@ class TestAnchorToolsLauncher:
         refusals = [
             ({"tools": "smips", "smips_input": "uploaded_tsv"}, "none was uploaded"),
             ({"tools": "smips", "smips_input": "/opt/ipr"}, "smips_input must be one of"),
+            # SMIPS reads the job's genome-wide InterProScan run (decision 35, T256): never one of its own
+            ({"tools": "antismash,smips"}, "select the InterProScan tool too"),
+            ({"tools": "smips", "smips_input": "interproscan"}, "genome-wide InterProScan run of this job"),
             ({"tools": "cassis"}, "CASSIS needs anchor genes"),
             ({"tools": "cassis", "cassis_anchor_source": "smips"}, "select SMIPS too"),
             ({"tools": "cassis", "cassis_anchor_source": "ids", "cassis_anchors": ""}, "at least one anchor"),
@@ -1242,8 +1248,10 @@ def test_tool_ids_of_smips_and_cassis_are_separate_cards() -> None:
     reporter = JobPipelineReporter.__new__(JobPipelineReporter)
     assert reporter._map_tool_id("SMIPS (S1)") == "smips"
     assert reporter._map_tool_id("CASSIS (S1)") == "cassis"
+    assert reporter._map_tool_id("InterProScan (S1)") == "interproscan"  # the genome-wide run (T256)
     job = JobManager().create_job("j", "S1", "/in", "/out")
-    assert {"smips", "cassis"} <= set(job.tools)
+    assert {"smips", "cassis", "interproscan"} <= set(job.tools)
+    assert list(job.tools)[0] == "interproscan"  # the first card of BGC Mining: the run starts the step
 
 
 def test_chemical_structure_log_names_reach_the_matcher_card_never_a_maspr_one() -> None:
@@ -1265,7 +1273,7 @@ def test_launcher_availability_comes_from_the_preflight_checks(monkeypatch) -> N
 
     health = {
         "cassis": {"ready": False, "errors": ["perl modules missing"]},
-        "smips": {"ready": False, "errors": ["InterProScan not installed"]},
+        "interproscan": {"ready": False, "errors": ["InterProScan not installed"]},
         "icsbgc": {"ready": False, "errors": ["CASSIS boundary calling: meme not found"]},
         "deeppk": {"ready": False, "errors": ["Deep-PK cache directory /ro is not writable"]},
         "chamois": {"ready": False, "errors": ["chamois: env FUNSUITE_CHAMOIS_ENV names a missing prefix"]},
@@ -1280,6 +1288,8 @@ def test_launcher_availability_comes_from_the_preflight_checks(monkeypatch) -> N
     )
     assert pipeline_runner.launcher_tool_availability() == {
         "cassis": {"ready": False, "errors": ["perl modules missing"]},
+        # the genome-wide run (T256); SMIPS on it needs it and smips.pl
+        "interproscan": {"ready": False, "errors": ["InterProScan not installed"]},
         "smips": {
             "interproscan_ready": False,
             "interproscan_errors": ["InterProScan not installed"],
@@ -1302,6 +1312,16 @@ def test_launcher_availability_comes_from_the_preflight_checks(monkeypatch) -> N
     }
     assert scan_only == [True]
     assert "deeppk" in asked and "chamois" in asked and "paras" in asked
+    assert "smips" not in asked  # SMIPS's own InterProScan run is never what a web job does (T256)
+    health["interproscan"] = {"ready": True, "errors": []}
+    monkeypatch.setattr(pipeline_runner, "smips_perl_problems", lambda: ["smips.pl does not compile"])
+    smips = pipeline_runner.launcher_tool_availability()["smips"]
+    assert smips == {
+        "interproscan_ready": False,
+        "interproscan_errors": ["smips.pl does not compile"],
+        "tsv_ready": False,
+        "tsv_errors": ["smips.pl does not compile"],
+    }
 
 
 class TestLauncherAvailabilityCache:
@@ -1454,10 +1474,16 @@ class TestWorkerAnchorTools:
         assert job.status == "failed" and "stopped after the Step 1 dispatch" in job.error_message
 
     def test_smips_on_the_server_interproscan_is_gated_like_the_cli(self, worker):
+        """T256: SMIPS reads the job's genome-wide InterProScan run; the run is gated as the interproscan tool, SMIPS
+        for smips.pl alone, and SMIPS without the run (and without a TSV) fails before anything runs."""
         run, record = worker
-        run("j2", tools="smips")
-        assert record["preflight"] == [["smips", "consolidate"]] and record["prepare_smips"] == []
+        run("j2", tools="interproscan,smips")
+        assert record["preflight"] == [["interproscan", "consolidate"]]
+        assert [kw.get("interproscan_run") for kw in record["prepare_smips"]] == [True]
         assert record["discover"][0]["smips_interproscan_tsv"] is None
+        job = run("j2b", tools="smips")
+        assert job.status == "failed" and "add 'interproscan'" in job.error_message
+        assert len(record["discover"]) == 1
 
     def test_cassis_without_anchors_fails_before_any_tool_runs(self, worker):
         run, record = worker

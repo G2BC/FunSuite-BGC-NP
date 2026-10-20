@@ -62,6 +62,37 @@ The fields renamed with it: `metadata.chemical_structure_warnings` and `metadata
 
 **A tree written before the five-step renumbering is not read** (decisions 30 and 39). A reader that finds a step report under its old name (`structures/step2_predictions.json`, `classification/step3_classification.json`, `bioactivity/step4_bioactivity.json`) and not under its new one stops with one message: `<sample dir>: this results tree predates the five-step layout (<old file> found, <new file> missing); re-run the pipeline on this sample.` That is `funsuite chemical-classification` and `funsuite bioactivity-properties` (a usage error, exit status 2), `GET /api/results` (409), the results ZIP (409) and the sample list of `funsuite view` (listed as unreadable with the sentence alone, `This results tree predates the five-step layout; re-run the pipeline on this sample.`, since the row names the sample and a 390 px row cannot hold the paths). The old file is never opened, and no old name or field is read in place of a new one. Snakemake asks for the new names only, so on such a tree it re-runs the steps whose new outputs are missing and leaves the old files where they are.
 
+## 0d. The genome-wide InterProScan run of BGC Mining (T256)
+
+`funsuite interproscan` (the `interproscan` tool of BGC Mining, its Snakemake rule `interproscan`, and the first tool of a web
+job; decisions 32 and 35) runs InterProScan 6.0.3.0 once per sample over the whole proteome and writes
+`results/<sample>/interproscan/`. Its files are InterProScan's own and FunSuite's record of the run; no consolidated
+report field holds them yet (SMIPS reads the TSV, BGC Annotate will ingest the run, T268):
+
+| File | Content |
+| :--- | :--- |
+| `proteins.fasta` | The proteome sent: one protein per gene identifier (the CDS's `locus_tag`, else `gene`, `ID`, `Name` or `protein_id`), its `/translation` or the translation derived from the sequence (`genome_io.derive_cds_translation`), the longest isoform, a terminal `*` stripped; the identifiers are the TSV's column 1. |
+| `interproscan.tsv` | InterProScan 6's TSV (15 columns, no header): protein, MD5, length, analysis (the member as InterProScan names it: `Pfam`, `PROSITE patterns`, `SignalP`, `DeepTMHMM2` ...), signature accession and description, start, stop (1-based inclusive), score, status/source, date, InterPro accession and description, GO terms (`--goterms`) and pathways (`--pathways`). |
+| `interproscan.json` | InterProScan 6's JSON of the same matches (locations, representative flags, sites, signature library releases). |
+| `interproscan_trace.txt` | Nextflow's trace of every task, raw (`realtime` in ms, `peak_rss` in bytes). |
+| `funsuite_run.config` | The Nextflow config FunSuite added: the trace, `--network none` for Docker/Podman containers, the executor's memory. |
+| `<sample>_interproscan_run.json` | The record below. |
+
+The record (`interproscan.load_interproscan_run`): `tool` (`interproscan`), `method` (`upstream:interproscan@6.0.3.0`),
+`citation`; `tool_version` (`interproscan` release, `interproscan_commit`, `interproscan_install` (provenance, §0b),
+`interpro` data release, `member_data` (each member's data release), `licensed` (the licensed members' settings),
+`container_engine`, `images` (image → pinned digest), `nextflow`); `sample`, `input`; `proteome` (`file`, `proteins`,
+`residues`, `contigs`, `identifiers`, `sha256` of `>id\nsequence\n` per protein, unwrapped: SMIPS compares it with its own
+proteome and refuses a run made on another, `notes`); `parameters` (`applications`, `skip_deep_learning`, `goterms`,
+`pathways`, `formats`, `precalc_lookup`, `cpus`, `max_workers`; a run is reused when they match, the CPU counts aside, on the
+same proteome); `members` (`run`: the members asked for, every one of which ran when the run exit status is 0;
+`deep_learning`: those among them; `not_run`: every other application of the release with why: a licensed copy not installed,
+a deep-learning member left out, not asked for, or not run by FunSuite); `scheduling` (`engine_memory_bytes`,
+`executor_memory_mb`, `container_network`, `config`); `runs` (the command, exit status, start, end, seconds, logs, trace);
+`results` (`tsv`, `json`, `tsv_sha256`, `tsv_bytes`, `json_bytes`, `rows`, `proteins_with_matches`, `rows_by_analysis`,
+`rows_with_go_terms`, `rows_with_pathways`, and `tasks_by_label`: per member label of the pipeline, its tasks, completed
+tasks, summed task seconds and largest peak RSS).
+
 ---
 
 ## 1. Top-Level Entity: `ConsolidatedSampleReport`
@@ -151,7 +182,8 @@ No number is typed into the runner: a tool's section is a copy of its `TOOL_DEFA
 | `funbgcex` | `mode`, `gap`, `bgc_gap`, `min_length`, `num_checked`, `min_identity`, `additional_genes` | `TOOL_DEFAULTS["funbgcex"]` |
 | `icsbgc` | `evalue`, `skip_cassis` (the launcher's anchor-scan-only box) and, unless it is set, `cassis_parameters` (`gap_length`, `frequency`, `meme_evalue`, `fimo_pvalue` of the `cassis.pl` runs that delimit each anchor) | `TOOL_DEFAULTS["icsbgc"]`; `icsbgc.ICSBGC_CASSIS_PARAMETERS` |
 | `cassis` | `gap_length`, `frequency`, `meme_evalue`, `fimo_pvalue` | `cassis.CASSIS_DEFAULT_*` |
-| `smips` | `interproscan_tsv_supplied` and `applications` (the InterProScan analyses; `null` on an uploaded TSV, whose analyses the uploader chose) | `cassis.INTERPROSCAN_APPLICATIONS` |
+| `interproscan` | `release`, `interpro`, `applications` (every member the install holds: a web job leaves none out), `skip_deep_learning` (`false`), `goterms`, `pathways` (`true`), `formats` (`["json", "tsv"]`), `precalc_lookup` (`false`); T256 | `interproscan.run_applications(None)`, `INTERPROSCAN_VERSION`, `INTERPRO_DATA_VERSION`, `RUN_FORMATS`; the run's own record (§0d) names the members that ran |
+| `smips` | `interproscan_tsv_supplied` and `applications` (the InterProScan members whose rows `smips.pl` reads from the job's genome-wide run, T256; `null` on an uploaded TSV, whose analyses the uploader chose) | `cassis.SMIPS_APPLICATIONS` |
 | `starfish` | `sketch_merge_bp` | the runner's own argument (`starfish.STARFISH_DEFAULT_SKETCH_MERGE_BP`) |
 | `consolidation` | `min_overlap_bp`, `min_overlap_fraction`, `captain_max_distance_bp` (T192, `1000`: the farthest a starfish candidate captain may lie from a BGC, §4.A) and `consensus_tier_min_tools` (`{"High": 4, "Medium": 2}`, §11.B) | `TOOL_DEFAULTS["consolidation"]`; `consolidator.CONSENSUS_TIER_MIN_TOOLS` |
 | `mibig_blast` | `run` and, when it ran, `evalue`, `min_perc_identity_exclusive`, `min_seq_coverage_exclusive`, `min_query_hits_multi_gene_reference`, `min_query_protein_length` | `TOOL_DEFAULTS["mibig_blast"]`; `mibig_blast.KCB_*` (the search's own summary `consolidated/<sample>_mibig_blast.json` records the same) |

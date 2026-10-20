@@ -91,6 +91,10 @@ TOOL_TIMEOUTS_MIN: dict[str, int] = {
     # cassis.pl runs once per anchor: the limit covers every anchor of the sample.
     "icsbgc": 2880,
     "cassis": 2880,
+    # The genome-wide InterProScan run (T256): about 8 h for the 1,248 proteins of Af293 chromosome 6 at --cpus 4
+    # under amd64 emulation, two thirds of it in the deep-learning members, so 53 to 80 h for a whole fungal genome
+    # of 8,000 to 14,000 proteins (docs/bgc_mining.md 2.1.2); its hang guard is a week.
+    "interproscan": 10080,
     "smips": 1440,
     "starfish": 1440,
     "corefinder": 1440,

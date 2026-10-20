@@ -48,12 +48,21 @@ from ..cassis import (
     prepare_smips,
     resolve_anchors,
     smips_perl_problems,
+    smips_reads_interproscan_run,
 )
 from ..classyfire import ClassyFireConfig
 from ..consolidation.consolidator import CONSENSUS_TIER_MIN_TOOLS
 from ..consolidation.models import BgcAnnotateReport, ChemicalStructureReport
 from ..deeppk import DeepPKConfig, DeepPKError
 from ..defaults import TOOL_DEFAULTS, resolve_cpus, thread_environment
+from ..interproscan import (
+    INTERPRO_DATA_VERSION,
+    INTERPROSCAN_TOOL,
+    INTERPROSCAN_VERSION,
+    RUN_FORMATS,
+    load_interproscan_run,
+    run_applications,
+)
 from ..icsbgc import (
     ANTISMASH_CASSIS_METHOD_PREFIX,
     BOUNDARY_NOT_COMPUTED,
@@ -151,7 +160,7 @@ CHEMICAL_STRUCTURE_PARAS_CARD = "paras"
 #: reporter calls `consolidate_sample` makes around each stage (`consolidation.etl.ConsolidationStages`,
 #: T153, T168); what the runner does with them after `discover_bgcs` is their final summary line and
 #: output.
-MINING_CARDS = ("antismash", "fbgm", "funbgcex", "smips", "cassis", "starfish", "icsbgc")
+MINING_CARDS = ("interproscan", "antismash", "fbgm", "funbgcex", "smips", "cassis", "starfish", "icsbgc")
 #: What the MIBiG search's card says when the job skips the search (`skip_mibig_blast`), and (with the
 #: reason appended) when the consolidation had no candidate BGC to search, so the stage never started.
 MIBIG_SEARCH_SKIPPED = "MIBiG search skipped"
@@ -235,6 +244,9 @@ class JobPipelineReporter(PipelineReporter):
             return "corefinder"
         if "funbgcex" in n:
             return "funbgcex"
+        # The genome-wide InterProScan run (T256), before SMIPS, which reads it.
+        if "interproscan" in n:
+            return INTERPROSCAN_TOOL
         if "smips" in n:
             return "smips"
         if "cassis" in n:
@@ -1171,8 +1183,22 @@ def job_parameters(
             "meme_evalue": CASSIS_DEFAULT_MEME_EVALUE,
             "fimo_pvalue": CASSIS_DEFAULT_FIMO_PVALUE,
         }
+    if INTERPROSCAN_TOOL in mining_tools:
+        # The genome-wide run (T256): every member the install holds (decision 21: the web job leaves none out), GO
+        # terms and pathways, offline. The run's own manifest records the members that ran and those left out.
+        bgc_mining[INTERPROSCAN_TOOL] = {
+            "release": INTERPROSCAN_VERSION,
+            "interpro": INTERPRO_DATA_VERSION,
+            "applications": run_applications(None),
+            "skip_deep_learning": False,
+            "goterms": True,
+            "pathways": True,
+            "formats": list(RUN_FORMATS),
+            "precalc_lookup": False,
+        }
     if "smips" in mining_tools:
-        # On an uploaded InterProScan TSV no analysis runs here: the uploader chose them.
+        # SMIPS reads the genome-wide run (the rows of these members) or the uploaded TSV, whose analyses the
+        # uploader chose; it starts no InterProScan (decision 35).
         bgc_mining["smips"] = {
             "interproscan_tsv_supplied": bool(smips_on_tsv),
             "applications": None if smips_on_tsv else normalise_interproscan_applications(None),
@@ -1603,8 +1629,10 @@ def _preflight(
 def launcher_tool_availability() -> dict[str, Any]:
     """What the launcher can offer for the tools whose inputs or modes it collects (T70, T71).
 
-    The same checks as a job's pre-flight: CASSIS is ``check_tool_health("cassis")``; SMIPS is
-    reported for both of its inputs, the server's own InterProScan (``check_tool_health("smips")``)
+    The same checks as a job's pre-flight: CASSIS is ``check_tool_health("cassis")``; the genome-wide
+    InterProScan run (T256) is ``check_tool_health("interproscan")``: the install with every member, the
+    images in the container engine ``funsuite setup`` used (which must answer) and Nextflow; SMIPS is
+    reported for both of its inputs, the job's genome-wide InterProScan run (that check and ``smips.pl``)
     and an uploaded InterProScan TSV (``smips_perl_problems``: ``smips.pl`` alone); icsBGC for both
     of its modes, every anchor delimited by ``cassis.pl`` (``check_tool_health("icsbgc")``, which
     needs the CASSIS stack) and the anchor scan alone (``verify_icsbgc_dependencies(skip_cassis=
@@ -1617,7 +1645,7 @@ def launcher_tool_availability() -> dict[str, Any]:
     is loaded). Nothing is installed; the launcher never takes a tool location from the client.
     """
     cassis = check_tool_health("cassis")
-    smips = check_tool_health("smips")
+    interproscan = check_tool_health(INTERPROSCAN_TOOL)
     tsv_problems = smips_perl_problems()
     icsbgc = check_tool_health("icsbgc")
     scan_problems = verify_icsbgc_dependencies(skip_cassis=True)
@@ -1626,9 +1654,11 @@ def launcher_tool_availability() -> dict[str, Any]:
     paras = check_tool_health("paras")
     return {
         "cassis": {"ready": bool(cassis["ready"]), "errors": list(cassis["errors"])},
+        "interproscan": {"ready": bool(interproscan["ready"]), "errors": list(interproscan["errors"])},
         "smips": {
-            "interproscan_ready": bool(smips["ready"]),
-            "interproscan_errors": list(smips["errors"]),
+            # SMIPS on the genome-wide run of the job (T256): the InterProScan tool and smips.pl both ready.
+            "interproscan_ready": bool(interproscan["ready"]) and not tsv_problems,
+            "interproscan_errors": [*tsv_problems, *interproscan["errors"]],
             "tsv_ready": not tsv_problems,
             "tsv_errors": tsv_problems,
         },
@@ -1674,6 +1704,29 @@ def cached_launcher_tool_availability() -> dict[str, Any]:
 
 def _loci(count: int) -> str:
     return f"{count} ICS locus" if count == 1 else f"{count} ICS loci"
+
+
+def interproscan_card_status(run_dir: Path) -> tuple[str, str, str]:
+    """``(status, snippet, artifact)`` of the InterProScan card, from the run's manifest (T256): the matches and the
+    proteins they fall on, the members that ran and the ones left out with why. A run without a manifest or
+    without its TSV fails the card."""
+    manifest = load_interproscan_run(run_dir)
+    results = (manifest or {}).get("results") or {}
+    tsv = run_dir / str(results.get("tsv") or "")
+    if manifest is None or not results.get("tsv") or not tsv.is_file():
+        return "failed", f"InterProScan wrote no finished run in {run_dir}", ""
+    members = manifest.get("members") or {}
+    ran = list(members.get("run") or [])
+    not_run = members.get("not_run") or {}
+    left_out = [name for name in not_run if not str(not_run[name]).startswith("not run by FunSuite")]
+    proteins = (manifest.get("proteome") or {}).get("proteins")
+    snippet = (
+        f"{results.get('rows', 0)} matches on {results.get('proteins_with_matches', 0)} of {proteins} proteins "
+        f"({results.get('rows_with_go_terms', 0)} with GO terms, {results.get('rows_with_pathways', 0)} with pathways); "
+        f"{len(ran)} members ran"
+        + (f"; not run: {', '.join(f'{name} ({not_run[name]})' for name in left_out)}" if left_out else "")
+    )
+    return "completed", snippet, str(tsv)
 
 
 def icsbgc_card_status(icsbgc_dir: Path) -> tuple[str, str, str]:
@@ -2136,7 +2189,7 @@ def run_pipeline_worker(
         job_manager.append_log(job_id, f"▶ {step_heading(BGC_MINING).upper()} & MOBILOME CONSENSUS")
         job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
 
-        mining_candidates = {"antismash", "fbgm", "funbgcex", "cassis", "starfish", "icsbgc", "smips"}
+        mining_candidates = {INTERPROSCAN_TOOL, "antismash", "fbgm", "funbgcex", "cassis", "starfish", "icsbgc", "smips"}
         tool_list = [t.strip().lower() for t in tools.split(",") if t.strip()]
         mining_tools_list = [t for t in tool_list if t in mining_candidates] or ["antismash"]
         sanitized_tools = ",".join(mining_tools_list)
@@ -2145,6 +2198,11 @@ def run_pipeline_worker(
         # SMIPS on a supplied InterProScan TSV needs smips.pl alone (prepare_smips below), as
         # `funsuite bgc-mining --smips-interproscan-tsv` verifies it.
         smips_on_tsv = "smips" in mining_tools_list and smips_interproscan_tsv is not None
+        # Otherwise SMIPS reads the genome-wide InterProScan run this job makes first (decision 35, T256): SMIPS
+        # without the InterProScan tool and without an uploaded TSV fails here, before anything runs.
+        smips_on_run = smips_reads_interproscan_run(
+            mining_tools_list, smips_interproscan_tsv if smips_on_tsv else None
+        )
         # icsBGC's anchor scan alone needs no CASSIS stack: prepare_icsbgc below verifies the
         # PF05141 assets, as `funsuite bgc-mining --icsbgc-skip-cassis` does. Without the toggle icsbgc's
         # gate requires cassis.pl, perl and MEME, and the job fails here when they are missing.
@@ -2170,7 +2228,7 @@ def run_pipeline_worker(
             *(
                 t
                 for t in mining_tools_list
-                if not (t == "smips" and smips_on_tsv) and not (t == "icsbgc" and icsbgc_scan_only)
+                if t != "smips" and not (t == "icsbgc" and icsbgc_scan_only)
             ),
             "consolidate",
             # The searches the consolidation makes (MIBiG DIAMOND, BiG-SCAPE, CoreFinder), as
@@ -2212,6 +2270,11 @@ def run_pipeline_worker(
         if smips_on_tsv:
             job_manager.append_log(job_id, "Pre-flight: SMIPS on the uploaded InterProScan TSV")
             prepare_smips(reporter=reporter, interproscan_tsv=smips_interproscan_tsv)
+        elif smips_on_run:
+            job_manager.append_log(
+                job_id, "Pre-flight: SMIPS on the genome-wide InterProScan run of this job (smips.pl; the run is checked when SMIPS starts)"
+            )
+            prepare_smips(reporter=reporter, interproscan_run=True)
         if icsbgc_scan_only:
             job_manager.append_log(
                 job_id,
@@ -2292,6 +2355,9 @@ def run_pipeline_worker(
                 # reported as a delimited cluster (T71).
                 ics_status, ics_snippet, ics_artifact = icsbgc_card_status(sample_out_dir / "icsbgc")
                 job_manager.update_tool_status(job_id, t, ics_status, ics_snippet, ics_artifact)
+            elif t == INTERPROSCAN_TOOL:
+                ips_status, ips_snippet, ips_artifact = interproscan_card_status(sample_out_dir / INTERPROSCAN_TOOL)
+                job_manager.update_tool_status(job_id, t, ips_status, ips_snippet, ips_artifact)
             else:
                 job_manager.update_tool_status(job_id, t, "completed", f"{t} mining execution finished")
 

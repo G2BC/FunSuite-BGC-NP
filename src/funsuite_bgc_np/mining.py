@@ -916,6 +916,7 @@ registry.register(AntiSMASHTool())
 
 #: Step 1 tool modules that register themselves with ``registry`` when imported.
 BGC_MINING_TOOL_MODULES: tuple[str, ...] = (
+    "interproscan",
     "corefinder",
     "fbgm",
     "funbgcex",
@@ -1049,6 +1050,9 @@ def discover_bgcs(
 ) -> list[Path] | dict[str, list[Path]]:
     """Run Step 1 BGC mining tools for a collection of genome folders.
 
+    ``interproscan`` runs first, once per genome (T256); ``smips`` then reads that run, so asking for
+    ``smips`` without ``interproscan`` needs ``smips_interproscan_tsv`` (a ``ValueError`` otherwise).
+
     Outputs are organized in a sample-centric hierarchy:
     <output_dir>/<sample>/<tool>/
 
@@ -1108,6 +1112,16 @@ def discover_bgcs(
     tool_objects = registry.resolve_tools_for_step(
         step=BGC_MINING, requested=requested_tools, default=["antismash"]
     )
+    # SMIPS reads the genome-wide InterProScan run of this BGC Mining run (decision 35, T256): the
+    # interproscan tool runs first (base.STEP_TOOL_ORDER) and SMIPS never starts InterProScan here.
+    # `smips` without `interproscan` and without a TSV supplied is refused before any tool runs.
+    from .cassis import smips_reads_interproscan_run
+
+    if smips_reads_interproscan_run(
+        [tool.name for tool in tool_objects],
+        kwargs.get("smips_interproscan_tsv") or kwargs.get("interproscan_tsv"),
+    ):
+        kwargs["smips_interproscan_run"] = True
 
     # The consolidation's options, resolved once for every genome: each switch from either of
     # its spellings, so consolidate_sample gets each keyword exactly once (T104; `funsuite

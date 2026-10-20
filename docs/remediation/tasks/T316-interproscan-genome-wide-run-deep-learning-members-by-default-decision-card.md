@@ -1,0 +1,91 @@
+# T316 · InterProScan genome-wide run: the deep-learning members by default? (decision card)
+
+**Status:** todo (decision needed: keep DeepTMHMM2, TMbed and SignalP 6 in the default genome-wide run, or make them opt-in / run them on the BGC proteins only)
+
+**Feature:** Step 1: one run per tool
+
+Step 1: one run per tool · effort S once decided (M for option C) · depends on: T256 (stacked below) · decisions 32, 38, 39, 40
+
+**Order.** Before T275 (localization ingests SignalP 6 and DeepTMHMM2 from the run) and before the default pipeline is run on whole genomes.
+
+This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, `docs/bgc_mining.md` section 2.1.2 and the files listed under **Files**.
+
+## Why this card exists
+
+Decision 32 (as amended by 39 and 40) puts every member of InterProScan 6.0.3.0 the install holds in the one genome-wide run
+of BGC Mining, the deep-learning ones included: DeepTMHMM2 and TMbed (free) and SignalP 6 `fast` (the user's licensed copy).
+T256 implemented it as decided (`funsuite interproscan`, the `interproscan` rule, the first tool of a web job) and measured
+it on Af293 chromosome 6 (NC_007199.1, 1,248 proteins, 629,053 residues) on the author's host (macOS/arm64, Docker Desktop
+VM of 8.3 GB and 10 CPUs, member images linux/amd64 under emulation, `--cpus 4`):
+
+| Member | Task time | Peak memory of one task |
+| --- | ---: | ---: |
+| TMbed | 181 min | 7.7 GB |
+| DeepTMHMM2 | 132 min | 7.4 GB |
+| SignalP 6 fast | 18 min | 3.2 GB |
+| CATH (FunFam 67 min, Gene3D 28 min) | 96 min | 0.1 GB |
+| PANTHER | 20 min | 0.4 GB |
+| the 15 other members, input and output steps | 40 min together | up to 1.5 GB |
+| **Total** (exit status 0, 133 tasks) | **488 min, wall about 8.0 h** | |
+
+(`docs/bgc_mining.md` section 2.1.2 has the whole table; outputs: TSV 55 MB, JSON 384 MB.)
+
+The deep-learning members are 331 min, 68 %, of the task time. The local executor runs one 8 GB task at a time on that VM
+(`executor.memory` = the engine's memory, floored at 8 GB), so the run is about the sum of its tasks. Extrapolated by
+residues to the nine genomes of `data/genomes/` (the run's cost follows the sequence length):
+
+| Genome | Proteins | Every member | Without the deep-learning members |
+| --- | ---: | ---: | ---: |
+| NC_007199.1 (measured) | 1,248 | 8 h | 3 h |
+| NC_007194.1 | 1,642 | 11 h | 3 h |
+| GCA_014839625.1 | 8,173 | 54 h | 18 h |
+| GCA_001641265.1 | 9,405 | 53 h | 17 h |
+| GCF_000002655.1 (Af293) | 9,823 | 62 h | 20 h |
+| GCF_000219625.1 | 10,941 | 61 h | 20 h |
+| Redulis_NMJ514 | 13,078 | 71 h | 23 h |
+| GCF_000585535.1 | 13,421 | 80 h | 26 h |
+| Palbidus_MPD161 | 13,836 | 80 h | 26 h |
+| **The nine** | | **480 h (20 days)** | **156 h (6.5 days)** |
+
+So the default pipeline on a typical fungal genome (8,000-14,000 proteins) spends two to three and a half days on this host in InterProScan
+alone, almost all of it in the deep-learning members, before antiSMASH and the rest of BGC Mining start (the run comes
+first, decision 32). T256 kept the decided default and added `--skip-deep-learning` (`funsuite interproscan`,
+`funsuite bgc-mining --interproscan-skip-deep-learning`, `interproscan.skip_deep_learning: true`); the web launcher has no
+switch (decision 21), so a web job always runs them.
+
+What uses the deep-learning members: only BGC Annotate's localization card (T275: signal peptide and topology as E3 hints,
+never a role) and only for the genes of consolidated BGCs (decision 38: the scope is the BGC genes, no flanks), a few
+hundred proteins per genome. SMIPS reads none of them (its five members are HMM-based). Running them genome-wide spends
+almost all the time on proteins no step reads.
+
+## Options
+
+- **A. Keep decision 32 as is.** Every member genome-wide by default; `--skip-deep-learning` stays the documented way out.
+  A default run costs two to three and a half days per genome here (less on a Linux host with native amd64 and more cores; a GPU is not
+  used: FunSuite never passes `--use-gpu`).
+- **B. Deep-learning members opt-in.** The default genome-wide run leaves DeepTMHMM2, TMbed and SignalP 6 out (the record
+  says so); `--with-deep-learning` / `interproscan.deep_learning: true` / a launcher box (like PARAS and CHAMOIS, off by
+  default) adds them. T275 then has no signal-peptide or topology evidence unless asked.
+- **C. Deep-learning members on the BGC proteins only (recommended).** The genome-wide run keeps the HMM-based members
+  (SMIPS, BGC Annotate's domains, GO terms and pathways need them genome-wide or on BGC genes), and a second, small
+  InterProScan run of DeepTMHMM2, TMbed and SignalP 6 covers the proteins of the consolidated BGCs (BGC Annotate's scope:
+  hundreds of proteins, minutes). It needs decision 32 amended ("Step 2 never runs InterProScan" would no longer hold) or
+  the second run placed at the end of BGC Mining, after consolidation (still Step 1, still "InterProScan run in Step 1").
+  T275 keeps its evidence for every gene it annotates.
+
+Recommendation: **C**, run at the end of BGC Mining on the consolidated BGCs' proteins (one more Nextflow run, same install,
+same record format), with B as the fallback if a second run is not wanted. Either way the deep-learning members stop
+dominating every default run.
+
+## Task card (once decided)
+
+Files: `src/funsuite_bgc_np/interproscan.py` (`run_applications`, the run's scope), `src/funsuite_bgc_np/cli.py`,
+`config/config.yaml` + `config/README.md` (`interproscan:`), `workflow/rules/bgc_mining.smk` (option C: a rule after
+`bgc_consolidation`), `src/funsuite_bgc_np/server/pipeline_runner.py` and `web/src/pages/HomePage.tsx` (option B: the box),
+`tests/test_interproscan.py`, `docs/bgc_mining.md` section 2.1.2, `docs/data_dictionary.md` section 0d.
+
+Verify: the unit tier, the integration dry run, and one run of the decided default on NC_007199.1 with the time recorded.
+
+## Outcome
+
+(empty until the card is run)

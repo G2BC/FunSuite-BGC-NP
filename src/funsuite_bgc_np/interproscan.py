@@ -41,8 +41,17 @@ application asked for, that ``funsuite setup`` installed it, its data directory 
 looks for it (``<dir>/<version>/<subdir>``) and its images present at the pinned digest in the
 recorded engine; that ``licensed.conf`` matches the licensed copies installed; and Nextflow >=
 25.10.4, which comes from ``workflow/envs/smips.yaml`` (conda env ``funsuite-smips``, reached through
-``FUNSUITE_SMIPS_ENV``). :func:`build_interproscan_command` writes the command line of a run;
-SMIPS (``cassis.run_smips``) is the only caller until T256 makes the genome-wide run of Step 1.
+``FUNSUITE_SMIPS_ENV``). :func:`build_interproscan_command` writes the command line of a run.
+
+**The genome-wide run of BGC Mining (T256, decisions 32 and 35).** :func:`run_interproscan` (``funsuite
+interproscan``, the ``interproscan`` tool that starts BGC Mining, the Snakemake rule ``interproscan`` and the
+first card of a web job) runs the installed set once per sample over every protein of the genome, with GO terms
+and pathways, into ``results/<sample>/interproscan/``, and records the members that ran and the ones left out;
+SMIPS reads its TSV (``cassis.run_smips(interproscan_run=...)``) and BGC Annotate will ingest it (T268). Nextflow
+stays in ``funsuite-smips``: the env already holds Nextflow 26.04.3 and the Java 17 it needs, ``smips`` requires
+the ``interproscan`` setup step, so both are always installed together, and a separate env would make every host
+create one more environment for the same two packages. Measured on Af293 chromosome 6 in ``docs/bgc_mining.md``
+section 2.1.2.
 
 **Verified on the macOS/arm64 development host** with Docker Desktop (amd64 emulation), 2026-10-20:
 the installer, the pre-flight and a run of every installed member on proteins of NC_007199.1 with
@@ -67,8 +76,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from .base import BaseTool, registry, resolve_tool_output_dir
 from .defaults import resolve_cpus
-from .reporting import PipelineReporter, run_installation
+from .pipeline_steps import BGC_MINING
+from .reporting import PipelineReporter, TimeLimit, run_installation, run_process
 from .tool_assets import asset_root_hint, default_asset_root, tool_asset_root
 from .tool_envs import env_bin_dir, env_prefix, tool_subprocess_env, unset_variable_note
 
@@ -1468,3 +1479,655 @@ def bootstrap_interproscan(reporter: PipelineReporter | None = None) -> Path | N
     )
     return target
 
+
+
+# ==============================================================================
+# The genome-wide run of BGC Mining (T256, decisions 32 and 35)
+# ==============================================================================
+#
+# One InterProScan run per sample, at the start of BGC Mining, over the whole proteome: every CDS
+# translation of the input (the ``/translation`` qualifier, else ``genome_io.derive_cds_translation``),
+# one protein per gene identifier (the CDS's ``locus_tag``, else ``gene``, ``ID``, ``Name`` or
+# ``protein_id``: the rule SMIPS and CASSIS use, so a SMIPS anchor is a CASSIS anchor), with the
+# installed member set (:func:`expected_applications`), GO terms and pathways, JSON and TSV. SMIPS reads
+# its TSV (``cassis.run_smips(interproscan_run=...)``, decision 35: SMIPS runs once, on this run) and
+# BGC Annotate ingests it (T268); nothing else starts InterProScan in the pipeline.
+
+#: ``results/<sample>/<this>/``: the run's directory, also the tool's name.
+INTERPROSCAN_TOOL = "interproscan"
+#: The run's provenance label (an upstream tool, not a heuristic).
+INTERPROSCAN_METHOD = f"upstream:interproscan@{INTERPROSCAN_VERSION}"
+#: Files of a run directory: the proteome sent, InterProScan's outputs (``--outprefix``), the logs, the
+#: Nextflow trace (one row per task: the time and memory of every member's processes), the Nextflow
+#: config FunSuite adds and the manifest. Nextflow's task directories are removed after a successful run.
+RUN_PROTEOME = "proteins.fasta"
+RUN_OUTPREFIX = "interproscan"
+RUN_FORMATS: tuple[str, ...] = ("json", "tsv")
+RUN_TSV = f"{RUN_OUTPREFIX}.tsv"
+RUN_JSON = f"{RUN_OUTPREFIX}.json"
+RUN_LOG = "interproscan.log"
+RUN_NEXTFLOW_LOG = "interproscan_nextflow.log"
+RUN_TRACE = "interproscan_trace.txt"
+RUN_CONFIG = "funsuite_run.config"
+RUN_WORK_DIR = "interproscan_work"
+RUN_MANIFEST_SUFFIX = "_interproscan_run.json"
+#: How a gene's identifier is chosen for the proteome (``cassis.read_smips_proteins``).
+RUN_IDENTIFIERS = (
+    "the CDS's locus_tag, else its gene, ID, Name or protein_id qualifier (the rule of SMIPS and CASSIS); "
+    "the longest translation per identifier; a terminal '*' stripped"
+)
+
+#: The largest memory one task of the members FunSuite runs asks Nextflow for: the ``mem_high`` label
+#: (8 GB) of TMbed's and DeepTMHMM2's ``RUN_*_CPU`` processes (``conf/profiles/base.config`` and
+#: ``modules/{tmbed,deeptmhmm2}/main.nf`` at 6.0.3.0). The local executor never starts a task larger
+#: than its own ``memory``, so that is the floor of :func:`executor_memory_mb`.
+LARGEST_TASK_MEMORY_MB = 8 * 1024
+#: Engines that run each container through a daemon or service whose memory is the limit, and whose
+#: ``runOptions`` FunSuite sets to ``--network none``.
+_NETWORKED_ENGINES = ("docker", "podman")
+
+
+def deep_learning_members() -> list[str]:
+    """The deep-learning members of the release FunSuite runs (``Member.ml``: DeepTMHMM2, TMbed and,
+    when installed, SignalP-Euk), the ones ``--skip-deep-learning`` leaves out."""
+    return [m.name for m in _ALL_MEMBERS if m.ml]
+
+
+def run_applications(
+    applications: Sequence[str] | str | None = None,
+    *,
+    skip_deep_learning: bool = False,
+    licensed: Mapping[str, Any] | None = None,
+) -> list[str]:
+    """The members a genome-wide run asks for: ``applications`` (unknown names kept for the pre-flight
+    to refuse), else every member installed (:func:`expected_applications`: the free ones and the
+    licensed copies the user installed); ``skip_deep_learning`` leaves the deep-learning ones out."""
+    apps = expected_applications(licensed) if applications is None else normalise_applications(applications)
+    if skip_deep_learning:
+        apps = [app for app in apps if not ((found := member(app)) is not None and found.ml)]
+        if not apps:
+            raise ValueError("--skip-deep-learning leaves no InterProScan member to run")
+    return apps
+
+
+def members_not_run(
+    applications: Sequence[str],
+    *,
+    skip_deep_learning: bool = False,
+    licensed: Mapping[str, Any] | None = None,
+) -> dict[str, str]:
+    """Every application of the release that a run of ``applications`` leaves out, with why."""
+    present = licensed_member_settings() if licensed is None else licensed
+    notes = licensed_member_notes(present)
+    asked = {canonical_interproscan_application(app) or app for app in applications}
+    reasons: dict[str, str] = {}
+    for candidate in _ALL_MEMBERS:
+        if candidate.name in asked:
+            continue
+        if candidate.licensed and candidate.name not in present:
+            reasons[candidate.name] = notes.get(candidate.name, "licensed copy not installed")
+        elif skip_deep_learning and candidate.ml:
+            reasons[candidate.name] = "deep-learning member left out (--skip-deep-learning / interproscan.skip_deep_learning)"
+        else:
+            reasons[candidate.name] = "not in the applications asked for (--applications / interproscan.applications)"
+    reasons.update({name: f"not run by FunSuite: {why}" for name, why in NOT_OFFERED.items()})
+    return reasons
+
+
+def engine_memory_bytes(engine: str) -> int | None:
+    """The memory of the VM or host the engine's containers run in (``docker info``'s ``MemTotal``,
+    ``podman info``'s ``host.memTotal``), or ``None`` (Apptainer and Singularity run on the host, or the
+    value could not be read)."""
+    if engine not in _NETWORKED_ENGINES:
+        return None
+    template = "{{.MemTotal}}" if engine == "docker" else "{{.Host.MemTotal}}"
+    try:
+        proc = subprocess.run(
+            [engine, "info", "--format", template], capture_output=True, text=True, check=False, timeout=60
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    try:
+        value = int(proc.stdout.strip())
+    except ValueError:
+        return None
+    return value if proc.returncode == 0 and value > 0 else None
+
+
+def executor_memory_mb(engine_memory: int | None) -> int | None:
+    """The local executor's ``memory`` (MB) of a run in an engine with ``engine_memory`` bytes.
+
+    Nextflow schedules tasks against the host's memory by default and passes each task's memory to the
+    container as a limit (``--memory``), not a reservation, so on Docker Desktop (a VM of 8.3 GB on the
+    author's host, against 32 GB of host memory) it would start TMbed, DeepTMHMM2 and SignalP at once and
+    the VM would kill them. The executor is therefore given the engine's memory, but never less than the
+    largest task asks (:data:`LARGEST_TASK_MEMORY_MB`), which it could not start otherwise (TMbed peaked at
+    7.2 GB in its 8 GB, T256's run). ``None`` (memory not known): Nextflow's own default.
+    """
+    if engine_memory is None:
+        return None
+    return max(engine_memory // (1024 * 1024), LARGEST_TASK_MEMORY_MB)
+
+
+def run_config_text(engine: str, trace_file: str | Path, executor_memory: int | None) -> str:
+    """The Nextflow config FunSuite adds to a genome-wide run (``-c``): the trace of every task, the
+    containers started without a network for Docker and Podman (nothing downloads at run time: a task that
+    tried would fail), and the executor's memory (:func:`executor_memory_mb`)."""
+    lines = [
+        "// Written by FunSuite-BGC-NP for one genome-wide InterProScan run (card T256); passed with -c.",
+        "trace {",
+        "    enabled = true",
+        f"    file = {_groovy_string(str(trace_file))}",
+        "    overwrite = true",
+        "    raw = true",
+        "    fields = 'task_id,name,status,exit,realtime,%cpu,peak_rss'",
+        "}",
+    ]
+    if engine in _NETWORKED_ENGINES:
+        lines.append(f"{engine}.runOptions = '--network none'")
+    if executor_memory is not None:
+        lines += ["executor {", f"    memory = '{executor_memory} MB'", "}"]
+    return "\n".join(lines) + "\n"
+
+
+def trace_summary(trace_file: str | Path) -> dict[str, dict[str, Any]]:
+    """Per member label of the pipeline (the third part of ``INTERPROSCAN:SCAN_SEQUENCES:<LABEL>:<PROCESS>``;
+    ``CATH`` holds Gene3D and FunFam, ``SIGNALP`` SignalP-Euk; the setup and output processes are under
+    their own second part), from a raw trace (:func:`run_config_text`): tasks, completed tasks, summed task
+    time (s) and the largest peak RSS (bytes). ``{}`` when the trace cannot be read."""
+    try:
+        lines = Path(trace_file).read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return {}
+    if not lines:
+        return {}
+    header = lines[0].split("\t")
+    summary: dict[str, dict[str, Any]] = {}
+    for line in lines[1:]:
+        row = dict(zip(header, line.split("\t"), strict=False))
+        parts = row.get("name", "").split(" (", 1)[0].split(":")
+        label = parts[2] if len(parts) > 3 and parts[1] == "SCAN_SEQUENCES" else (parts[1] if len(parts) > 1 else parts[0])
+        entry = summary.setdefault(label, {"tasks": 0, "completed": 0, "realtime_s": 0.0, "peak_rss_bytes": None})
+        entry["tasks"] += 1
+        entry["completed"] += row.get("status") in ("COMPLETED", "CACHED")
+        try:
+            entry["realtime_s"] = round(entry["realtime_s"] + int(row.get("realtime", "")) / 1000, 3)
+        except ValueError:
+            pass
+        try:
+            rss = int(row.get("peak_rss", ""))
+        except ValueError:
+            continue
+        entry["peak_rss_bytes"] = max(rss, entry["peak_rss_bytes"] or 0)
+    return dict(sorted(summary.items()))
+
+
+def tsv_summary(tsv_file: str | Path) -> dict[str, Any]:
+    """What a run's TSV holds: rows, proteins with a match, rows per analysis (column 4, the label
+    InterProScan writes: ``PROSITE patterns``, ``SignalP`` ...), rows with GO terms (column 14) and with
+    pathways (column 15)."""
+    rows = go_rows = pathway_rows = 0
+    proteins: set[str] = set()
+    analyses: dict[str, int] = {}
+    with open(tsv_file, encoding="utf-8", errors="replace") as handle:
+        for line in handle:
+            if not line.strip() or line.startswith("#"):
+                continue
+            columns = line.rstrip("\n").split("\t")
+            rows += 1
+            proteins.add(columns[0])
+            if len(columns) > 3:
+                analyses[columns[3]] = analyses.get(columns[3], 0) + 1
+            go_rows += len(columns) > 13 and columns[13] not in ("", "-")
+            pathway_rows += len(columns) > 14 and columns[14] not in ("", "-")
+    return {
+        "rows": rows,
+        "proteins_with_matches": len(proteins),
+        "rows_by_analysis": dict(sorted(analyses.items())),
+        "rows_with_go_terms": go_rows,
+        "rows_with_pathways": pathway_rows,
+    }
+
+
+def _sha256(path: Path) -> str:
+    return _file_digests(path)[1]
+
+
+def interproscan_run_manifest_path(run_dir: str | Path, sample_name: str) -> Path:
+    return Path(run_dir) / f"{sample_name}{RUN_MANIFEST_SUFFIX}"
+
+
+def load_interproscan_run(run_dir: str | Path) -> dict[str, Any] | None:
+    """The ``<sample>_interproscan_run.json`` of a run directory, or ``None``."""
+    directory = Path(run_dir)
+    if not directory.is_dir():
+        return None
+    for candidate in sorted(directory.glob(f"*{RUN_MANIFEST_SUFFIX}")):
+        try:
+            data = json.loads(candidate.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict) and data.get("tool") == INTERPROSCAN_TOOL:
+            return data
+    return None
+
+
+#: Parameters that change how fast a run is, not what it finds: a run is reused whatever they were.
+_SPEED_PARAMETERS = ("cpus", "max_workers")
+
+
+def _without_speed(values: Mapping[str, Any]) -> dict[str, Any]:
+    return {key: value for key, value in values.items() if key not in _SPEED_PARAMETERS}
+
+
+def _same_run_parameters(recorded: Any, wanted: Mapping[str, Any]) -> bool:
+    return isinstance(recorded, dict) and _without_speed(recorded) == _without_speed(wanted)
+
+
+def proteome_sha256(proteins: Sequence[Any]) -> str:
+    """The identity of a proteome (objects with ``gene_id`` and ``sequence``): sha256 of ``>id\nsequence\n``
+    per protein, in order, unwrapped. A run records it and SMIPS compares it with its own proteome, so a
+    run made on another genome, or on another reading of this one, is never read."""
+    digest = hashlib.sha256()
+    for protein in proteins:
+        digest.update(f">{protein.gene_id}\n{protein.sequence}\n".encode())
+    return digest.hexdigest()
+
+
+def interproscan_run_problems(
+    run_dir: str | Path,
+    *,
+    applications: Sequence[str] = (),
+    proteome_digest: str | None = None,
+) -> list[str]:
+    """Why the genome-wide run in ``run_dir`` cannot be read (``[]``: it can): no manifest, a run that did
+    not end with exit status 0, an output that is gone, a member of ``applications`` the run did not ask
+    for, or a proteome other than ``proteome_digest`` (the run was made on another genome)."""
+    directory = Path(run_dir)
+    manifest = load_interproscan_run(directory)
+    if manifest is None:
+        return [
+            f"No genome-wide InterProScan run in {directory} (no *{RUN_MANIFEST_SUFFIX}): 'funsuite interproscan' "
+            "(the interproscan tool of BGC Mining) writes it, and must run first."
+        ]
+    problems: list[str] = []
+    runs = manifest.get("runs") or []
+    if not runs or runs[-1].get("returncode") != 0:
+        problems.append(f"The InterProScan run in {directory} did not finish (see {RUN_LOG} there).")
+    for name in (RUN_TSV, RUN_JSON):
+        if not (directory / name).is_file():
+            problems.append(f"{directory / name} is missing: the run in {directory} is incomplete.")
+    asked = {canonical_interproscan_application(app) or app for app in (manifest.get("parameters") or {}).get("applications") or []}
+    missing = [app for app in applications if (canonical_interproscan_application(app) or app) not in asked]
+    if missing:
+        problems.append(
+            f"The InterProScan run in {directory} did not run {', '.join(missing)} (it ran {', '.join(sorted(asked)) or 'nothing'}); "
+            "run it again with them (interproscan.applications / --applications)."
+        )
+    recorded = (manifest.get("proteome") or {}).get("sha256")
+    if proteome_digest is not None and recorded != proteome_digest:
+        problems.append(
+            f"The InterProScan run in {directory} was made on another proteome (sha256 {recorded}, this genome's is "
+            f"{proteome_digest}): run 'funsuite interproscan' on this genome first."
+        )
+    return problems
+
+
+def is_interproscan_run_complete(
+    run_dir: str | Path, parameters: Mapping[str, Any] | None = None, proteome_digest: str | None = None
+) -> bool:
+    """True when ``run_dir`` holds a finished run with ``parameters`` (the CPU counts aside) on the proteome
+    ``proteome_digest``, its TSV and JSON still there."""
+    if interproscan_run_problems(run_dir, proteome_digest=proteome_digest):
+        return False
+    manifest = load_interproscan_run(run_dir) or {}
+    return parameters is None or _same_run_parameters(manifest.get("parameters"), parameters)
+
+
+def prepare_interproscan(
+    reporter: PipelineReporter | None = None,
+    applications: Sequence[str] | str | None = None,
+    *,
+    skip_deep_learning: bool = False,
+    install_dir: str | Path | None = None,
+) -> list[str]:
+    """Pre-flight of a genome-wide run (nothing is downloaded): :func:`check_interproscan` for the members
+    it will ask for, which includes the container engine ``funsuite setup`` pulled the images with (it must
+    answer: a stopped Docker Desktop is named with the command that starts it) and Nextflow. Raises
+    ``RuntimeError`` listing every problem; returns the members."""
+    apps = run_applications(applications, skip_deep_learning=skip_deep_learning)
+    missing = [problem for problems in check_interproscan(install_dir, apps).values() for problem in problems]
+    if missing:
+        listed = "\n  - ".join(missing)
+        raise RuntimeError(
+            f"InterProScan failed pre-flight verification:\n  - {listed}\n\n"
+            "Rule: All downloads and configurations must occur during installation and NOT during initialization.\n"
+            "Please run 'funsuite setup --tools interproscan' during installation."
+        )
+    if reporter:
+        reporter.initialization(
+            f"InterProScan pre-flight verified: {find_interproscan(install_dir)} ({INTERPROSCAN_VERSION}, InterPro "
+            f"{INTERPRO_DATA_VERSION}), {len(apps)} members, nextflow={find_nextflow()}."
+        )
+    return apps
+
+
+def run_interproscan(
+    input_path: str | Path,
+    output_dir: str | Path = "results",
+    reporter: PipelineReporter | None = None,
+    log_file: Path | None = None,
+    tool_idx: int = 1,
+    total_tools: int = 1,
+    *,
+    applications: Sequence[str] | str | None = None,
+    skip_deep_learning: bool = False,
+    precalc_lookup: bool = False,
+    install_dir: str | Path | None = None,
+    cpus: int | None = None,
+    sample_name: str | None = None,
+    timeout_min: float | None = None,
+    **_: Any,
+) -> Path:
+    """One InterProScan 6 run over the whole proteome of a genome (decisions 32 and 35).
+
+    Writes ``<output_dir>/<sample>/interproscan/``: ``proteins.fasta`` (the proteome, see
+    :data:`RUN_IDENTIFIERS`), ``interproscan.tsv`` and ``interproscan.json`` (InterProScan's own outputs,
+    GO terms and pathways included), ``interproscan.log`` (Nextflow's output), ``interproscan_nextflow.log``,
+    ``interproscan_trace.txt`` (every task: time, CPU and peak memory), ``funsuite_run.config`` and
+    ``<sample>_interproscan_run.json``: the release, data, images and engine, the members asked for and the
+    ones left out with why, the command, its exit status and times, and what the outputs hold. The command
+    is :func:`build_interproscan_command` with ``--goterms --pathways --formats json,tsv``, ``--cpus`` and
+    ``--max-workers`` both ``cpus`` (each multithreaded task gets them all, one at a time), the licensed
+    members' ``licensed.conf`` and :func:`run_config_text`. Nextflow's task directories are removed after a
+    successful run and kept after a failed one. A directory is reused when its manifest records a finished
+    run with the same members and options on the same proteome. ``timeout_min`` (default
+    ``TOOL_TIMEOUTS_MIN["interproscan"]``) bounds the run; past it Nextflow is stopped with its process group.
+    """
+    from .cassis import read_smips_proteins, write_smips_proteins  # the one proteome reader (SMIPS's)
+
+    if install_dir is not None:
+        os.environ["FUNSUITE_INTERPROSCAN_DIR"] = str(Path(install_dir).expanduser().resolve())
+    apps = prepare_interproscan(None, applications, skip_deep_learning=skip_deep_learning)
+    threads = resolve_cpus(cpus)
+    parameters: dict[str, Any] = {
+        "applications": apps,
+        "skip_deep_learning": bool(skip_deep_learning),
+        "goterms": True,
+        "pathways": True,
+        "formats": list(RUN_FORMATS),
+        "precalc_lookup": bool(precalc_lookup),
+        "cpus": threads,
+        "max_workers": threads,
+    }
+
+    genome_path = Path(input_path).expanduser().resolve()
+    out_dir = resolve_tool_output_dir(genome_path, output_dir, INTERPROSCAN_TOOL, sample_name=sample_name)
+    sample = out_dir.parent.name
+    display_name = f"InterProScan ({sample})"
+    own_tool_lifecycle = False
+    if log_file is None and reporter is not None:
+        log_file = reporter.start_tool(BGC_MINING, tool_idx, total_tools, display_name)
+        own_tool_lifecycle = True
+
+    def _progress(message: str) -> None:
+        if reporter:
+            reporter.progress(message, log_file=log_file)
+        else:
+            print(f"  ➜ {message}")
+
+    limit = TimeLimit.start(INTERPROSCAN_TOOL, timeout_min, tool=display_name)
+    inputs = read_smips_proteins(genome_path, sample_name=sample)
+    proteome_digest = proteome_sha256(inputs.proteins)
+    if is_interproscan_run_complete(out_dir, parameters, proteome_digest):
+        _progress(f"Reused the completed InterProScan run: {out_dir}")
+        if reporter and own_tool_lifecycle:
+            reporter.complete_tool(BGC_MINING, tool_idx, total_tools, display_name, details=str(out_dir))
+        return out_dir
+
+    proteome = write_smips_proteins(inputs.proteins, out_dir / RUN_PROTEOME)
+    install = find_interproscan()
+    assert install is not None  # guaranteed by prepare_interproscan
+    record = interproscan_install_record(install) or {}
+    engine = str(record["container_engine"])
+    nextflow = find_nextflow()
+    assert nextflow is not None  # guaranteed by prepare_interproscan
+    engine_memory = engine_memory_bytes(engine)
+    executor_memory = executor_memory_mb(engine_memory)
+    trace = out_dir / RUN_TRACE
+    run_config = out_dir / RUN_CONFIG
+    run_config.write_text(run_config_text(engine, trace, executor_memory), encoding="utf-8")
+    for stale in (out_dir / RUN_TSV, out_dir / RUN_JSON, trace):
+        stale.unlink(missing_ok=True)
+
+    licensed = licensed_member_settings()
+    images = interproscan_images(apps)
+    manifest: dict[str, Any] = {
+        "tool": INTERPROSCAN_TOOL,
+        "method": INTERPROSCAN_METHOD,
+        "citation": INTERPROSCAN_CITATION,
+        "tool_version": {
+            "interproscan": interproscan_pipeline_version(install),
+            "interproscan_commit": record.get("commit"),
+            "interproscan_install": install,
+            "interpro": INTERPRO_DATA_VERSION,
+            "member_data": record.get("member_data"),
+            "licensed": {name: licensed[name] for name in licensed if name in apps},
+            "container_engine": engine,
+            "images": {image: INTERPROSCAN_IMAGE_DIGESTS.get(image) for image in images},
+            "nextflow": nextflow_version(nextflow),
+        },
+        "sample": sample,
+        "input": str(genome_path),
+        "proteome": {
+            "file": proteome.name,
+            "proteins": len(inputs.proteins),
+            "residues": sum(len(p.sequence) for p in inputs.proteins),
+            "contigs": inputs.contigs,
+            "identifiers": RUN_IDENTIFIERS,
+            "sha256": proteome_digest,
+            "notes": list(inputs.notes),
+        },
+        "parameters": parameters,
+        "members": {
+            "run": apps,
+            "deep_learning": [app for app in apps if (found := member(app)) is not None and found.ml],
+            "not_run": members_not_run(apps, skip_deep_learning=skip_deep_learning, licensed=licensed),
+        },
+        "scheduling": {
+            "engine_memory_bytes": engine_memory,
+            "executor_memory_mb": executor_memory,
+            "container_network": "none" if engine in _NETWORKED_ENGINES else None,
+            "config": run_config.name,
+        },
+        "runs": [],
+        "results": None,
+    }
+    manifest_file = interproscan_run_manifest_path(out_dir, sample)
+    manifest_file.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+
+    work_dir = out_dir / RUN_WORK_DIR
+    cmd = build_interproscan_command(
+        install,
+        proteome,
+        out_dir,
+        engine=engine,
+        cpus=threads,
+        max_workers=threads,
+        applications=apps,
+        work_dir=work_dir,
+        log_file=out_dir / RUN_NEXTFLOW_LOG,
+        precalc_lookup=bool(precalc_lookup),
+        nextflow=nextflow,
+        formats=RUN_FORMATS,
+        outprefix=RUN_OUTPREFIX,
+        goterms=True,
+        pathways=True,
+        config_files=[*licensed_config_files(install, apps), run_config],
+    )
+    log = out_dir / RUN_LOG
+    _progress(
+        f"InterProScan {INTERPROSCAN_VERSION} ({engine}) on {len(inputs.proteins)} proteins of {sample}: "
+        f"{len(apps)} members ({', '.join(apps)}), GO terms and pathways; log: {log}"
+    )
+    started = datetime.now(UTC)
+    with open(log, "a", encoding="utf-8") as handle:
+        handle.write(f"$ {' '.join(cmd)}\n")
+        handle.flush()
+        proc = run_process(
+            cmd,
+            cwd=out_dir,
+            stdout=handle,
+            stderr=subprocess.STDOUT,
+            env=interproscan_run_environment(install, engine),
+            limit=limit,
+        )
+    finished = datetime.now(UTC)
+    manifest["runs"].append(
+        {
+            "command": cmd,
+            "returncode": proc.returncode,
+            "started": started.isoformat(),
+            "finished": finished.isoformat(),
+            "seconds": round((finished - started).total_seconds(), 1),
+            "log": log.name,
+            "nextflow_log": RUN_NEXTFLOW_LOG,
+            "trace": RUN_TRACE,
+        }
+    )
+    tsv, json_file = out_dir / RUN_TSV, out_dir / RUN_JSON
+    tasks = trace_summary(trace)
+    if proc.returncode != 0 or not tsv.is_file() or not json_file.is_file():
+        manifest["results"] = {"tasks_by_label": tasks}
+        manifest_file.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+        raise RuntimeError(
+            f"InterProScan failed (exit code {proc.returncode}; {RUN_TSV} "
+            f"{'written' if tsv.is_file() else 'missing'}, {RUN_JSON} {'written' if json_file.is_file() else 'missing'}).\n"
+            f"Command: {' '.join(cmd)}\nLog: {log} (task directories kept in {work_dir})\n{_log_tail(log)}"
+        )
+    manifest["results"] = {
+        "tsv": RUN_TSV,
+        "json": RUN_JSON,
+        "tsv_sha256": _sha256(tsv),
+        "tsv_bytes": tsv.stat().st_size,
+        "json_bytes": json_file.stat().st_size,
+        **tsv_summary(tsv),
+        "tasks_by_label": tasks,
+    }
+    manifest_file.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    # Containers may leave root-owned files behind (Docker on Linux): what cannot be removed stays.
+    shutil.rmtree(work_dir, ignore_errors=True)
+    shutil.rmtree(out_dir / ".nextflow", ignore_errors=True)
+    if work_dir.exists():
+        _progress(f"Could not remove every Nextflow task directory in {work_dir}")
+    results = manifest["results"]
+    _progress(
+        f"InterProScan wrote {results['rows']} matches on {results['proteins_with_matches']} of "
+        f"{len(inputs.proteins)} proteins ({results['rows_with_go_terms']} with GO terms, "
+        f"{results['rows_with_pathways']} with pathways) in {manifest['runs'][-1]['seconds']:.0f} s"
+    )
+    if reporter and own_tool_lifecycle:
+        reporter.complete_tool(BGC_MINING, tool_idx, total_tools, display_name, details=str(out_dir))
+    return out_dir
+
+
+def _log_tail(path: Path, lines: int = 15) -> str:
+    try:
+        tail = path.read_text(encoding="utf-8", errors="replace").splitlines()[-lines:]
+    except OSError:
+        return ""
+    return "Last lines of the log:\n" + "\n".join(tail) if tail else ""
+
+
+def copy_run_rows(
+    tsv_file: str | Path,
+    target: str | Path,
+    gene_ids: set[str],
+    applications: Sequence[str],
+) -> dict[str, int]:
+    """Copy the rows of the run's TSV that a member of ``applications`` wrote (column 4, matched with
+    InterProScan's own name normalisation) for a protein of ``gene_ids`` into ``target``, in their order.
+    Returns ``{"rows", "rows_other_members", "rows_other_proteins", "proteins"}``."""
+    wanted = {_application_key(canonical_interproscan_application(app) or app) for app in applications}
+    counts = {"rows": 0, "rows_other_members": 0, "rows_other_proteins": 0}
+    proteins: set[str] = set()
+    with (
+        open(tsv_file, encoding="utf-8", errors="replace") as source,
+        open(target, "w", encoding="utf-8", newline="") as out,
+    ):
+        for line in source:
+            if not line.strip() or line.startswith("#"):
+                continue
+            columns = line.split("\t")
+            label = columns[3] if len(columns) > 3 else ""
+            found = member(label)
+            if found is None or _application_key(found.name) not in wanted:
+                counts["rows_other_members"] += 1
+            elif columns[0].strip() not in gene_ids:
+                counts["rows_other_proteins"] += 1
+            else:
+                out.write(line if line.endswith("\n") else line + "\n")
+                counts["rows"] += 1
+                proteins.add(columns[0].strip())
+    return {**counts, "proteins": len(proteins)}
+
+
+class InterProScanTool(BaseTool):
+    """InterProScan 6 over the whole proteome, once per sample, at the start of BGC Mining (T256)."""
+
+    name = INTERPROSCAN_TOOL
+    step = BGC_MINING
+    step_name = "Protein annotation"
+    description = (
+        "InterProScan 6.0.3.0 over every protein of the genome with the installed member set, GO terms and "
+        "pathways (one run per sample: SMIPS reads it, BGC Annotate ingests it); needs a container engine"
+    )
+    #: ``discover_bgcs`` hands every Step 1 tool one bag of options; these are InterProScan's.
+    run_options = frozenset(
+        {
+            "interproscan_applications",
+            "interproscan_skip_deep_learning",
+            "interproscan_precalc_lookup",
+            "cpus",
+            "sample_name",
+            "timeout_min",
+        }
+    )
+
+    def check_dependencies(self) -> bool:
+        prepare_interproscan()
+        return True
+
+    def bootstrap(self, reporter: PipelineReporter | None = None) -> Any:
+        return bootstrap_interproscan(reporter=reporter)
+
+    def run(
+        self,
+        input_path: str | Path,
+        output_dir: str | Path = "results",
+        reporter: PipelineReporter | None = None,
+        log_file: Path | None = None,
+        tool_idx: int = 1,
+        total_tools: int = 1,
+        **kwargs: Any,
+    ) -> Path:
+        return run_interproscan(
+            input_path,
+            output_dir=output_dir,
+            reporter=reporter,
+            log_file=log_file,
+            tool_idx=tool_idx,
+            total_tools=total_tools,
+            applications=kwargs.get("interproscan_applications"),
+            skip_deep_learning=bool(kwargs.get("interproscan_skip_deep_learning")),
+            precalc_lookup=bool(kwargs.get("interproscan_precalc_lookup")),
+            cpus=kwargs.get("cpus"),
+            sample_name=kwargs.get("sample_name"),
+            timeout_min=kwargs.get("timeout_min"),
+        )
+
+    def is_complete(self, result_dir: str | Path) -> bool:
+        return not interproscan_run_problems(result_dir)
+
+
+registry.register(InterProScanTool())

@@ -16,6 +16,7 @@ from .deeppk import DeepPKAdapter
 from .fbgm import FbgmAdapter
 from .funbgcex import FunBgcExAdapter
 from .icsbgc import IcsBgcAdapter
+from .interproscan import InterProScanAdapter
 from .maspr import MasprAdapter
 from .mibig_blast import MibigBlastAdapter
 from .npclassifier import NPClassifierAdapter
@@ -39,6 +40,7 @@ __all__ = [
     "FbgmAdapter",
     "FunBgcExAdapter",
     "IcsBgcAdapter",
+    "InterProScanAdapter",
     "MasprAdapter",
     "MibigBlastAdapter",
     "NPClassifierAdapter",

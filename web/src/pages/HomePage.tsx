@@ -121,6 +121,13 @@ interface BgcMiningToolDef {
 
 const BGC_MINING_TOOL_DEFINITIONS: BgcMiningToolDef[] = [
   {
+    id: 'interproscan',
+    name: 'InterProScan 6',
+    badge: 'Protein Annotation',
+    desc: 'InterProScan 6.0.3.0 once over every protein of the genome with every member installed on this server, GO terms and pathways; SMIPS reads it. Its deep-learning members take hours per thousand proteins. Needs the server\'s container engine.',
+    gated: true,
+  },
+  {
     id: 'antismash',
     name: 'antiSMASH 8.0',
     badge: 'Core Engine (Mandatory)',
@@ -155,7 +162,7 @@ const BGC_MINING_TOOL_DEFINITIONS: BgcMiningToolDef[] = [
     id: 'smips',
     name: 'SMIPS',
     badge: 'Anchor Genes',
-    desc: 'Upstream smips.pl on InterProScan 6 domains: PKS, NRPS, DMATS and hybrid anchor genes (single-gene loci). Needs InterProScan on this server, or an InterProScan TSV you upload.',
+    desc: 'Upstream smips.pl on InterProScan 6 domains: PKS, NRPS, DMATS and hybrid anchor genes (single-gene loci). Reads the InterProScan run of this job, or an InterProScan TSV you upload.',
     gated: true,
   },
   {
@@ -175,6 +182,19 @@ const BGC_MINING_TOOL_DEFINITIONS: BgcMiningToolDef[] = [
 
 const GATED_TOOL_IDS = new Set(BGC_MINING_TOOL_DEFINITIONS.filter((t) => t.gated).map((t) => t.id));
 
+/** The tools a job runs unless the user changes them (the launcher's first state and its Defaults button). */
+const DEFAULT_SELECTED_TOOLS: Record<string, boolean> = {
+  interproscan: true,
+  antismash: true,
+  starfish: false,
+  funbgcex: true,
+  icsbgc: true,
+  fbgm: false,
+  smips: true,
+  cassis: false,
+  corefinder: false,
+};
+
 export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
   const { loadSampleById, availableSamples } = useBgcData();
 
@@ -192,16 +212,9 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
   // The FUNSUITE_* variables `funsuite setup` stored that this server's shell lacks, with the remedy
   // (from GET /api/health): without them the tools below are reported as missing.
   const [envWarning, setEnvWarning] = useState<string | null>(null);
-  const [selectedTools, setSelectedTools] = useState<Record<string, boolean>>({
-    antismash: true,
-    starfish: false,
-    funbgcex: true,
-    icsbgc: true,
-    fbgm: false,
-    smips: false,
-    cassis: false,
-    corefinder: false,
-  });
+  // InterProScan and SMIPS are default tools (T256, decisions 32 and 35): both stay locked, so out of the run, on a
+  // server whose InterProScan is not ready, and the card says why.
+  const [selectedTools, setSelectedTools] = useState<Record<string, boolean>>(DEFAULT_SELECTED_TOOLS);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // SMIPS and CASSIS (T70): selectable only when the server's own pre-flight passes, and started
@@ -268,7 +281,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
       .then((result) => {
         if (cancelled) return;
         setAvailability(result);
-        // Default SMIPS input: the server's InterProScan when it is ready, else an uploaded TSV.
+        // Default SMIPS input: the job's InterProScan run when this server can make it, else an uploaded TSV.
         setSmipsInput(result.smips.interproscan_ready ? 'interproscan' : 'uploaded_tsv');
       })
       .catch((err: unknown) => {
@@ -292,6 +305,9 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
     if (!availability) return "Checking this server's installation…";
     if (id === 'cassis') {
       return availability.cassis.ready ? null : availability.cassis.errors[0] ?? 'CASSIS is not ready on this server.';
+    }
+    if (id === 'interproscan') {
+      return availability.interproscan.ready ? null : availability.interproscan.errors[0] ?? 'InterProScan is not ready on this server.';
     }
     if (id === 'smips') {
       return availability.smips.tsv_ready ? null : availability.smips.tsv_errors[0] ?? 'SMIPS is not ready on this server.';
@@ -331,6 +347,9 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
     if (isSelected('smips')) {
       if (smipsInput === 'interproscan' && !availability?.smips.interproscan_ready) {
         return 'InterProScan is not ready on this server: upload an InterProScan TSV for SMIPS instead.';
+      }
+      if (smipsInput === 'interproscan' && !isSelected('interproscan')) {
+        return 'SMIPS reads the InterProScan run of this job: select InterProScan too, or upload an InterProScan TSV for SMIPS.';
       }
       if (smipsInput === 'uploaded_tsv' && !tsvUpload) {
         return 'Upload the InterProScan TSV that SMIPS should read.';
@@ -738,16 +757,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                     <button
                       type="button"
                       onClick={() => {
-                        setSelectedTools({
-                          antismash: true,
-                          starfish: false,
-                          funbgcex: true,
-                          icsbgc: true,
-                          fbgm: false,
-                          smips: false,
-                          cassis: false,
-                          corefinder: false,
-                        });
+                        setSelectedTools(DEFAULT_SELECTED_TOOLS);
                         setIcsbgcAnchorScanOnly(false);
                         setDeeppk(false);
                         setChamois(false);
@@ -762,12 +772,13 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                       type="button"
                       onClick={() =>
                         setSelectedTools({
+                          interproscan: true,
                           antismash: true,
                           starfish: true,
                           funbgcex: true,
                           icsbgc: true,
                           fbgm: true,
-                          smips: false,
+                          smips: true,
                           cassis: false,
                           corefinder: true,
                         })
@@ -914,7 +925,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                             className="mt-0.5 w-4 h-4 border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none disabled:cursor-not-allowed"
                           />
                           <span>
-                            Run InterProScan 6 installed on this server (offline; a whole proteome can take an hour or more)
+                            Read the InterProScan run of this job (the InterProScan tool above; offline, every protein of the genome)
                             {availability && !availability.smips.interproscan_ready && (
                               <span className="block mt-0.5 text-caption text-rose-700 dark:text-rose-300 break-words">
                                 Not ready: {availability.smips.interproscan_errors[0] ?? 'InterProScan pre-flight failed.'}

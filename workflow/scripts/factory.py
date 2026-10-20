@@ -26,6 +26,7 @@ try:
         FbgmAdapter,
         FunBgcExAdapter,
         IcsBgcAdapter,
+        InterProScanAdapter,
         MasprAdapter,
         MibigBlastAdapter,
         NPClassifierAdapter,
@@ -63,6 +64,7 @@ except (ImportError, ValueError):
         FbgmAdapter,
         FunBgcExAdapter,
         IcsBgcAdapter,
+        InterProScanAdapter,
         MasprAdapter,
         MibigBlastAdapter,
         NPClassifierAdapter,
@@ -110,8 +112,12 @@ class ToolAdapterFactory:
         # (`funsuite chemical-classification`) runs the same command in-process; this adapter is the standalone
         # tool for any region GenBank files.
         "chamois": ChamoisAdapter,
-        # SMIPS (T35): `funsuite smips`, InterProScan 6 on the proteome then the upstream
-        # smips.pl on its TSV (workflow/envs/smips.yaml; T80: Nextflow + a container engine).
+        # The genome-wide InterProScan 6 run of BGC Mining (T256): `funsuite interproscan`, once per sample
+        # over the whole proteome with the installed member set (workflow/envs/smips.yaml: Nextflow + a
+        # container engine).
+        "interproscan": InterProScanAdapter,
+        # SMIPS (T35): `funsuite smips`, the upstream smips.pl on InterProScan's TSV; in the workflow the
+        # genome-wide run of the interproscan rule (--interproscan-run, T256) or a TSV supplied.
         "smips": SmipsAdapter,
         # ClassyFire REST service (T39): `funsuite classyfire`, RDKit InChIKey -> entity lookup on
         # the Fiehn HTTPS mirror then the Wishart origin, query submission + poll on a miss. Step 3

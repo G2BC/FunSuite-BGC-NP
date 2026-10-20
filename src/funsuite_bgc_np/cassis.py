@@ -54,7 +54,13 @@ on 2026-10-20 (T257: the gliotoxin and five other anchors of Af293 chromosome 6,
 predictions and borders as MEME 4.12.0, ``docs/bgc_mining.md``). Not yet run on a native Linux
 host.
 
-**SMIPS (T35): wrapped.** :func:`run_smips` writes the proteome of the genome to
+**SMIPS (T35): wrapped; in the pipeline it reads the genome-wide InterProScan run (T256).** In
+``funsuite bgc-mining``, Snakemake and a web job SMIPS starts no InterProScan (decision 35: SMIPS runs once, on
+the one InterProScan run of the sample): :func:`run_smips` with ``interproscan_run`` copies the rows of its five
+members from ``results/<sample>/interproscan/interproscan.tsv`` (:func:`interproscan.run_interproscan`) for the
+genome's proteins, after checking that run finished on this genome's proteome with those members, and runs
+``smips.pl`` on them (:func:`smips_reads_interproscan_run` refuses ``smips`` without ``interproscan`` and without
+a TSV). Standalone, :func:`run_smips` writes the proteome of the genome to
 ``proteins.fasta`` (one protein per gene ID: the CDS ``/translation``, or the translation
 derived from the sequence; the longest isoform; ``*`` stripped as ``smips.pl`` itself does,
 lines 933-958) and the CDS outer spans to the five-column ``annotation.tsv``, runs InterProScan 6
@@ -176,16 +182,23 @@ from .interproscan import (
     INTERPROSCAN_CITATION,
     INTERPROSCAN_DATA_DIR,
     INTERPROSCAN_PIPELINE_DIR,
+    INTERPROSCAN_TOOL,
     INTERPROSCAN_VERSION,
+    RUN_TSV,
     build_interproscan_command,
     check_interproscan,
+    copy_run_rows,
     find_interproscan,
     find_nextflow,
     interproscan_install_record,
     interproscan_pipeline_version,
     interproscan_run_environment,
+    interproscan_run_problems,
+    load_interproscan_run,
+    member,
     nextflow_version,
     normalise_applications,
+    proteome_sha256,
 )
 from .reporting import PipelineReporter, TimeLimit, ToolTimeoutError, run_installation, run_process
 from .tool_assets import asset_dir_variable, asset_root_hint, tool_asset_root
@@ -433,6 +446,7 @@ __all__ = [
     "smips_manifest_path",
     "smips_options_from_kwargs",
     "smips_pl_compile_error",
+    "smips_reads_interproscan_run",
     "upstream_cassis_dir",
     "upstream_cassis_meme_script",
     "upstream_cassis_script",
@@ -834,12 +848,28 @@ def verify_smips_dependencies(
     interproscan: str | Path | None = None,
     interproscan_tsv: str | Path | None = None,
     applications: Sequence[str] | str | None = None,
+    interproscan_run: bool | str | Path | None = None,
 ) -> list[str]:
     """Pre-flight of the SMIPS wrapper: :func:`smips_perl_problems` and InterProScan
     (:func:`check_interproscan` for ``applications``: the pipeline release, its data, its images
-    and Nextflow), or the TSV supplied in its place, which needs none of it."""
+    and Nextflow), or the TSV supplied in its place, which needs none of it. With
+    ``interproscan_run`` SMIPS reads the genome-wide run of BGC Mining (T256), which may not exist yet
+    when the pre-flight runs (the same job makes it first): only ``smips.pl`` and the member names are
+    checked here, the run itself when SMIPS starts (:func:`interproscan.interproscan_run_problems`)."""
     missing = smips_perl_problems()
-    if interproscan_tsv is not None:
+    if interproscan_tsv is not None and interproscan_run:
+        missing.append(
+            "SMIPS reads one InterProScan output: --interproscan-tsv (a TSV computed elsewhere) or "
+            "--interproscan-run (the genome-wide run of BGC Mining), not both."
+        )
+    if interproscan_run:
+        unknown = [app for app in normalise_interproscan_applications(applications) if member(app) is None]
+        if unknown:
+            missing.append(
+                f"{', '.join(unknown)}: not an application of InterProScan {INTERPROSCAN_VERSION}; correct "
+                "smips.applications / --applications."
+            )
+    elif interproscan_tsv is not None:
         tsv = Path(interproscan_tsv).expanduser()
         if not tsv.is_file():
             missing.append(f"InterProScan TSV not found: {tsv}")
@@ -932,17 +962,19 @@ def prepare_smips(
     interproscan: str | Path | None = None,
     interproscan_tsv: str | Path | None = None,
     applications: Sequence[str] | str | None = None,
+    interproscan_run: bool | str | Path | None = None,
 ) -> None:
     """Pre-flight verification enforcing the Zero-Download rule before ``smips.pl`` runs."""
-    missing = verify_smips_dependencies(interproscan, interproscan_tsv, applications)
+    missing = verify_smips_dependencies(interproscan, interproscan_tsv, applications, interproscan_run)
     if missing:
         _raise_preflight("SMIPS", missing)
     if reporter:
-        source = (
-            f"TSV supplied ({interproscan_tsv})"
-            if interproscan_tsv is not None
-            else find_interproscan(interproscan)
-        )
+        if interproscan_run:
+            source = "the genome-wide InterProScan run of BGC Mining"
+        elif interproscan_tsv is not None:
+            source = f"TSV supplied ({interproscan_tsv})"
+        else:
+            source = find_interproscan(interproscan)
         reporter.initialization(
             f"SMIPS pre-flight verified: smips.pl={upstream_smips_script()}, "
             f"perl={perl_executable(SMIPS_ENV_VAR)}, interproscan={source}."
@@ -2251,6 +2283,23 @@ def run_cassis(
     return out_dir
 
 
+def smips_reads_interproscan_run(tools: Iterable[str], interproscan_tsv: str | Path | None = None) -> bool:
+    """Whether SMIPS, in a BGC Mining run of ``tools``, reads the genome-wide InterProScan run of the same
+    run (decision 35: SMIPS runs once, on the one InterProScan run; T256). ``False`` when SMIPS is not in
+    ``tools`` or reads a TSV computed elsewhere. ``smips`` without ``interproscan`` and without a TSV is a
+    ``ValueError``: SMIPS never starts a second InterProScan in the pipeline."""
+    names = {str(tool).strip().lower() for tool in tools}
+    if "smips" not in names or interproscan_tsv:
+        return False
+    if INTERPROSCAN_TOOL not in names:
+        raise ValueError(
+            "SMIPS reads the genome-wide InterProScan run of BGC Mining (decision 35): add 'interproscan' to the "
+            "BGC Mining tools (--tools / tools.bgc_mining), or give SMIPS an InterProScan TSV computed elsewhere "
+            "(--smips-interproscan-tsv / smips.interproscan_tsv)."
+        )
+    return True
+
+
 def normalise_interproscan_applications(applications: Sequence[str] | str | None) -> list[str]:
     """SMIPS's InterProScan application names as a clean list (:func:`interproscan.normalise_applications`;
     ``None`` is :data:`SMIPS_APPLICATIONS`)."""
@@ -2369,6 +2418,7 @@ def run_smips(
     *,
     interproscan: str | Path | None = None,
     interproscan_tsv: str | Path | None = None,
+    interproscan_run: bool | str | Path | None = None,
     applications: Sequence[str] | str | None = None,
     precalc_lookup: bool = False,
     cpus: int | None = None,
@@ -2376,7 +2426,17 @@ def run_smips(
     timeout_min: float | None = None,
     **kwargs: Any,
 ) -> Path:
-    """Run InterProScan on the proteome and the upstream ``smips.pl`` on its TSV.
+    """Run the upstream ``smips.pl`` on InterProScan's TSV: the genome-wide run of BGC Mining, a TSV
+    computed elsewhere, or InterProScan run here on the proteome.
+
+    ``interproscan_run`` (T256, decision 35: what the pipeline passes) reads the genome-wide run of
+    ``funsuite interproscan``: ``True`` is this sample's (``<output_dir>/<sample>/interproscan/``), a path
+    names another run directory. The run must have finished, have asked for every member of
+    ``applications`` (default the five of ``smips.pl`` line 305) and have been made on this genome's
+    proteome (the same proteins, identifiers and order: its recorded sha256); SMIPS then copies the rows
+    of those members for this genome's proteins, so ``smips.pl`` reads what InterProScan run with its own
+    members alone would have written, and starts no InterProScan. Without it and without
+    ``interproscan_tsv`` InterProScan runs here with ``applications`` (standalone ``funsuite smips``).
 
     ``timeout_min`` (``--timeout-min``; default ``TOOL_TIMEOUTS_MIN["smips"]``) bounds the
     InterProScan and smips.pl runs together; past it the running one is stopped with its process
@@ -2399,25 +2459,41 @@ def run_smips(
         interproscan=interproscan,
         interproscan_tsv=interproscan_tsv,
         applications=applications,
+        interproscan_run=interproscan_run,
     )
 
     apps = normalise_interproscan_applications(applications)
     supplied = Path(interproscan_tsv).expanduser().resolve() if interproscan_tsv else None
-    parameters: dict[str, Any] = {
-        "applications": apps,
-        "cpus": resolve_cpus(cpus),
-        "precalc_lookup": bool(precalc_lookup),
-        "interproscan": {
-            "mode": "supplied" if supplied is not None else "run",
-            "tsv": str(supplied) if supplied is not None else None,
-            "release": None if supplied is not None else INTERPROSCAN_VERSION,
-            "interpro": None if supplied is not None else INTERPRO_DATA_VERSION,
-        },
-    }
-
     genome_path = Path(input_path).expanduser().resolve()
     out_dir = resolve_tool_output_dir(genome_path, output_dir, "smips", sample_name=sample_name)
     sample = out_dir.parent.name
+    run_dir: Path | None = None
+    run_manifest: dict[str, Any] = {}
+    if interproscan_run:
+        run_dir = (
+            out_dir.parent / INTERPROSCAN_TOOL
+            if interproscan_run is True
+            else Path(interproscan_run).expanduser().resolve()
+        )
+        run_manifest = load_interproscan_run(run_dir) or {}
+    if run_dir is not None:
+        source = {
+            "mode": "genome_wide_run",
+            "run": str(run_dir),
+            "tsv_sha256": (run_manifest.get("results") or {}).get("tsv_sha256"),
+            "release": (run_manifest.get("tool_version") or {}).get("interproscan"),
+            "interpro": (run_manifest.get("tool_version") or {}).get("interpro"),
+        }
+    elif supplied is not None:
+        source = {"mode": "supplied", "tsv": str(supplied), "release": None, "interpro": None}
+    else:
+        source = {"mode": "run", "tsv": None, "release": INTERPROSCAN_VERSION, "interpro": INTERPRO_DATA_VERSION}
+    parameters: dict[str, Any] = {
+        "applications": apps,
+        "cpus": resolve_cpus(cpus),
+        "precalc_lookup": bool(precalc_lookup) if run_dir is None else None,
+        "interproscan": source,
+    }
     display_name = f"SMIPS ({sample})"
 
     own_tool_lifecycle = False
@@ -2448,10 +2524,19 @@ def run_smips(
     for note in inputs.notes:
         _progress(f"Proteome note: {note}")
 
+    if run_dir is not None:
+        problems = interproscan_run_problems(
+            run_dir, applications=apps, proteome_digest=proteome_sha256(inputs.proteins)
+        )
+        if problems:
+            raise RuntimeError(
+                "SMIPS cannot read the genome-wide InterProScan run:\n  - " + "\n  - ".join(problems)
+            )
+
     perl = perl_executable(SMIPS_ENV_VAR)
     smips_script = upstream_smips_script()
     assert perl is not None and smips_script is not None  # guaranteed by prepare_smips
-    interproscan_exe = find_interproscan(interproscan) if supplied is None else None
+    interproscan_exe = find_interproscan(interproscan) if supplied is None and run_dir is None else None
     # perl, Nextflow and its Java come from the SMIPS environment when FUNSUITE_SMIPS_ENV is set.
     run_env = perl_run_environment(SMIPS_ENV_VAR)
 
@@ -2467,7 +2552,10 @@ def run_smips(
         "tool": SMIPS_METHOD,
         "method": SMIPS_METHOD,
         "citation": CASSIS_CITATION,
-        "tool_version": _smips_tool_versions(perl, smips_script, interproscan_exe),
+        "tool_version": {
+            **_smips_tool_versions(perl, smips_script, interproscan_exe),
+            **({"interproscan_run": run_manifest.get("tool_version")} if run_dir is not None else {}),
+        },
         "sample": sample,
         "input": str(genome_path),
         "proteins_file": proteins_file.name,
@@ -2487,7 +2575,28 @@ def run_smips(
     manifest_file = smips_manifest_path(out_dir, sample)
     manifest_file.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
 
-    if supplied is not None:
+    if run_dir is not None:
+        # The genome-wide run asked for more members than smips.pl's own call (line 305); smips.pl reads
+        # every row it is given (columns 1, 7, 8, 12, 13), so only the rows of its members are copied.
+        counts = copy_run_rows(run_dir / RUN_TSV, tsv_file, inputs.gene_ids, apps)
+        manifest["runs"].append(
+            {
+                "step": "interproscan",
+                "mode": "genome_wide_run",
+                "source": str(run_dir / RUN_TSV),
+                "run_manifest": str(run_dir),
+                "returncode": 0,
+                **counts,
+                "applications": apps,
+                "output": tsv_file.name,
+            }
+        )
+        _progress(
+            f"Using the genome-wide InterProScan run ({run_dir}): {counts['rows']} rows of "
+            f"{', '.join(apps)} for {counts['proteins']} proteins ({counts['rows_other_members']} rows of the "
+            "other members left out)"
+        )
+    elif supplied is not None:
         # smips.pl reports protein IDs only: rows of proteins that are not CDS of this genome
         # could never be placed, so the copy is restricted to the genome's gene IDs.
         gene_ids = inputs.gene_ids
@@ -2827,6 +2936,8 @@ _SMIPS_KWARG_MAP: dict[str, str] = {
     "smips_interproscan": "interproscan",
     "interproscan_tsv": "interproscan_tsv",
     "smips_interproscan_tsv": "interproscan_tsv",
+    "interproscan_run": "interproscan_run",
+    "smips_interproscan_run": "interproscan_run",
     "applications": "applications",
     "smips_applications": "applications",
     "precalc_lookup": "precalc_lookup",
@@ -2855,7 +2966,7 @@ class SMIPSTool(BaseTool):
     description = (
         "Secondary metabolite anchor genes (PKS, NRPS, DMATS and hybrids) from InterProScan "
         "domain annotations with the upstream smips.pl; anchor types come only from smips.pl "
-        "(InterProScan 6 needs Nextflow and a container engine, or supply its TSV)"
+        "(it reads the genome-wide InterProScan run of BGC Mining, or a TSV supplied)"
     )
 
     def check_dependencies(self) -> bool:
@@ -2877,6 +2988,7 @@ class SMIPSTool(BaseTool):
             interproscan=options.get("interproscan"),
             interproscan_tsv=options.get("interproscan_tsv"),
             applications=options.get("applications"),
+            interproscan_run=options.get("interproscan_run"),
         )
 
     run_options = frozenset(_SMIPS_KWARG_MAP)

@@ -16,7 +16,10 @@ export interface StagedUploadResult {
   files: string[];
 }
 
-/** SMIPS input: InterProScan installed on the server, or a TSV uploaded for the staged genome. */
+/**
+ * SMIPS input: the genome-wide InterProScan run of the same job (the InterProScan tool must be selected; T256), or a TSV
+ * uploaded for the staged genome.
+ */
 export type SmipsInput = 'interproscan' | 'uploaded_tsv';
 /** CASSIS anchor genes: those SMIPS lists in the same run, or IDs typed by the user. */
 export type CassisAnchorSource = 'smips' | 'ids';
@@ -53,6 +56,9 @@ export interface PipelineStartOptions {
 /** What the server can run for the tools whose inputs or modes the launcher collects (T70, T71). */
 export interface LauncherToolAvailability {
   cassis: { ready: boolean; errors: string[] };
+  /** The genome-wide InterProScan run (T256): the install with every member, its images in a container engine that answers, Nextflow. */
+  interproscan: { ready: boolean; errors: string[] };
+  /** SMIPS on the job's InterProScan run (`interproscan_*`: that run and smips.pl) or on an uploaded TSV (`tsv_*`: smips.pl alone). */
   smips: {
     interproscan_ready: boolean;
     interproscan_errors: string[];

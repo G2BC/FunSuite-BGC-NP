@@ -372,6 +372,7 @@ CONFIG_TOP_LEVEL_KEYS = (
     "funbgcex",
     "icsbgc",
     "cassis",
+    "interproscan",
     "smips",
     "starfish",
     "corefinder",
@@ -722,6 +723,7 @@ TIMEOUT_CONFIG_KEYS = (
     "funbgcex",
     "icsbgc",
     "cassis",
+    "interproscan",
     "smips",
     "starfish",
     "corefinder",
@@ -768,6 +770,68 @@ def _check_timeouts():
 
 
 _check_timeouts()
+
+
+# ------------------------------------------------------------------------------
+# The genome-wide InterProScan run and SMIPS (T256, decisions 32 and 35)
+# ------------------------------------------------------------------------------
+#: `smips:` keys of the time when SMIPS ran InterProScan itself; the genome-wide run took them over.
+RETIRED_SMIPS_KEYS = {
+    "interproscan": "interproscan.install_dir",
+    "precalc_lookup": "interproscan.precalc_lookup",
+}
+
+
+def smips_reads_interproscan_run():
+    """True when smips_mining reads the genome-wide run of the interproscan rule: `smips` is a BGC
+    Mining tool and `smips.interproscan_tsv` names no TSV computed elsewhere."""
+    return "smips" in _active_bgc_mining_tools() and not (
+        config.get("smips") or {}
+    ).get("interproscan_tsv")
+
+
+def _check_smips_reads_interproscan():
+    """SMIPS runs once, on the one InterProScan run (decision 35): `smips` without `interproscan` in
+    tools.bgc_mining and without `smips.interproscan_tsv` stops the workflow when it is parsed, as
+    `funsuite bgc-mining` refuses it; so does a `smips:` key the genome-wide run took over.
+    """
+    smips_config = config.get("smips") or {}
+    retired = sorted(set(smips_config) & set(RETIRED_SMIPS_KEYS))
+    if retired:
+        raise WorkflowError(
+            "SMIPS no longer runs InterProScan in the workflow: it reads the genome-wide run of the "
+            "interproscan rule (T256). Move "
+            + ", ".join(f"smips.{key} to {RETIRED_SMIPS_KEYS[key]}" for key in retired)
+            + " (config/README.md)."
+        )
+    if (
+        smips_reads_interproscan_run()
+        and "interproscan" not in _active_bgc_mining_tools()
+    ):
+        raise WorkflowError(
+            "smips reads the genome-wide InterProScan run (decision 35): add 'interproscan' to "
+            "tools.bgc_mining, or set smips.interproscan_tsv to an InterProScan TSV computed "
+            "elsewhere for the sample's proteins (config/README.md)."
+        )
+
+
+_check_smips_reads_interproscan()
+
+
+def get_smips_interproscan_input(wildcards):
+    """The sample's genome-wide InterProScan run when SMIPS reads it (an input of smips_mining)."""
+    if smips_reads_interproscan_run():
+        return [f"results/{wildcards.sample}/interproscan"]
+    return []
+
+
+def get_smips_config(wildcards):
+    """The `smips:` section the adapter receives, plus `interproscan_run` (passed as
+    `funsuite smips --interproscan-run`) when SMIPS reads the genome-wide run."""
+    smips_config = dict(config.get("smips") or {})
+    if smips_reads_interproscan_run():
+        smips_config["interproscan_run"] = True
+    return smips_config
 
 
 def get_cassis_smips_input(wildcards):

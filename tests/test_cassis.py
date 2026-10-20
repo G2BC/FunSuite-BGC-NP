@@ -1319,7 +1319,9 @@ def test_cli_cassis_parser() -> None:
         ["bgc-mining", "data/genomes/test", "--tools", "smips", "--smips-interproscan-tsv", "elsewhere.tsv"]
     )
     assert args_mine_smips.smips_interproscan_tsv == "elsewhere.tsv"
-    assert args_mine_smips.smips_interproscan is None
+    # SMIPS starts no InterProScan in bgc-mining (T256): the install directory is the interproscan tool's.
+    assert not hasattr(args_mine_smips, "smips_interproscan")
+    assert args_mine_smips.interproscan_dir is None
 
     assert parser.parse_args(["bootstrap-cassis"]).command == "bootstrap-cassis"
     with pytest.raises(SystemExit):  # the "managed assets" directory it made (T131) nothing read
@@ -2156,6 +2158,156 @@ def test_run_smips_runs_interproscan_then_smips_pl(tmp_path: Path) -> None:
         assert find_interproscan() == str(install.resolve())
 
 
+def _genome_wide_run(run_dir: Path, genome: Path, rows: str, applications=None, returncode: int = 0) -> Path:
+    """A finished genome-wide InterProScan run of ``genome`` as ``interproscan.run_interproscan`` leaves it (T256)."""
+    from funsuite_bgc_np import interproscan
+
+    run_dir.mkdir(parents=True, exist_ok=True)
+    (run_dir / "interproscan.tsv").write_text(rows, encoding="utf-8")
+    (run_dir / "interproscan.json").write_text('{"results": []}', encoding="utf-8")
+    manifest = {
+        "tool": "interproscan",
+        "tool_version": {"interproscan": INTERPROSCAN_VERSION, "interpro": INTERPRO_DATA_VERSION},
+        "proteome": {"sha256": interproscan.proteome_sha256(read_smips_proteins(genome).proteins)},
+        "parameters": {"applications": list(applications or interproscan.DEFAULT_APPLICATIONS)},
+        "runs": [{"returncode": returncode}],
+        "results": {"tsv": "interproscan.tsv", "tsv_sha256": "abc"},
+    }
+    (run_dir / f"{genome.name}_interproscan_run.json").write_text(json.dumps(manifest), encoding="utf-8")
+    return run_dir
+
+
+#: The genome-wide run's rows: SMIPS's members (Pfam, SUPERFAMILY, PROSITE patterns) and others (CDD, TMbed).
+GENOME_WIDE_ROWS = (
+    "G1\tmd5\t37\tCDD\tcd00833\tPKS\t10\t30\t1.0E-9\tCDD\t20-10-2026\t-\t-\t-\t-\n"
+    "G1\tmd5\t37\tPfam\tPF00109\tKS\t10\t30\t1.0E-9\tPfam\t20-10-2026\tIPR014030\tKS\tGO:0016746(InterPro)\t-\n"
+    "G3\tmd5\t99\tPROSITE patterns\tPS00606\tKS\t5\t20\t-\tPROSITE patterns\t20-10-2026\tIPR018201\tKS AS\t-\t-\n"
+    "G3\tmd5\t99\tTMbed\tTMhelix\tTM\t40\t60\t-\tTMbed\t20-10-2026\t-\t-\t-\t-\n"
+    "G6\tmd5\t21\tSUPERFAMILY\tSSF53901\tThiolase\t2\t20\t1.0E-9\tSUPERFAMILY\t20-10-2026\tIPR016039\tThiolase\t-\t-\n"
+)
+
+
+def test_run_smips_reads_the_genome_wide_run_and_starts_no_interproscan(tmp_path: Path) -> None:
+    """Decision 35 (T256): SMIPS reads the rows of its own members from the one InterProScan run of the sample, so
+    smips.pl reads what InterProScan run with those members alone would have written."""
+    genome = _smips_genome(tmp_path)
+    perl = _fake_perl(tmp_path)
+    run_dir = _genome_wide_run(tmp_path / "results" / "sample" / "interproscan", genome, GENOME_WIDE_ROWS)
+    with (
+        _smips_run_environment(tmp_path, perl),
+        patch("funsuite_bgc_np.cassis.find_interproscan") as finder,
+        patch("funsuite_bgc_np.cassis.build_interproscan_command") as command,
+    ):
+        out = run_smips(genome, output_dir=tmp_path / "results", interproscan_run=True)
+    finder.assert_not_called()
+    command.assert_not_called()
+    rows = (out / SMIPS_INTERPROSCAN_TSV).read_text(encoding="utf-8").splitlines()
+    assert [(row.split("\t")[0], row.split("\t")[3]) for row in rows] == [
+        ("G1", "Pfam"), ("G3", "PROSITE patterns"), ("G6", "SUPERFAMILY")
+    ]
+    manifest = load_smips_manifest(out)
+    assert manifest["parameters"]["interproscan"] == {
+        "mode": "genome_wide_run",
+        "run": str(run_dir.resolve()),
+        "tsv_sha256": "abc",
+        "release": INTERPROSCAN_VERSION,
+        "interpro": INTERPRO_DATA_VERSION,
+    }
+    assert manifest["runs"][0] == {
+        "step": "interproscan",
+        "mode": "genome_wide_run",
+        "source": str(run_dir.resolve() / "interproscan.tsv"),
+        "run_manifest": str(run_dir.resolve()),
+        "returncode": 0,
+        "rows": 3,
+        "rows_other_members": 2,
+        "rows_other_proteins": 0,
+        "proteins": 3,
+        "applications": list(SMIPS_APPLICATIONS),
+        "output": SMIPS_INTERPROSCAN_TSV,
+    }
+    assert manifest["tool_version"]["interproscan_run"]["interproscan"] == INTERPROSCAN_VERSION
+    assert manifest["results"]["anchor_types"] == {"PKS": 1}
+
+
+def test_run_smips_refuses_a_run_it_cannot_read(tmp_path: Path) -> None:
+    genome = _smips_genome(tmp_path)
+    perl = _fake_perl(tmp_path)
+    run_dir = tmp_path / "results" / "sample" / "interproscan"
+    with _smips_run_environment(tmp_path, perl), pytest.raises(RuntimeError, match="No genome-wide InterProScan run"):
+        run_smips(genome, output_dir=tmp_path / "results", interproscan_run=True)
+    # made on another genome
+    other = _smips_genome(tmp_path / "other", name="sample")
+    _genome_wide_run(run_dir, genome, GENOME_WIDE_ROWS)
+    manifest_file = run_dir / "sample_interproscan_run.json"
+    manifest = json.loads(manifest_file.read_text())
+    manifest["proteome"]["sha256"] = "0" * 64
+    manifest_file.write_text(json.dumps(manifest))
+    with _smips_run_environment(tmp_path, perl), pytest.raises(RuntimeError, match="made on another proteome"):
+        run_smips(genome, output_dir=tmp_path / "results", interproscan_run=True)
+    # without one of SMIPS's members, or a run that failed
+    _genome_wide_run(run_dir, genome, GENOME_WIDE_ROWS, applications=["Pfam", "CDD"])
+    with _smips_run_environment(tmp_path, perl), pytest.raises(RuntimeError, match="did not run PROSITE-patterns"):
+        run_smips(genome, output_dir=tmp_path / "results", interproscan_run=True)
+    _genome_wide_run(run_dir, genome, GENOME_WIDE_ROWS, returncode=1)
+    with _smips_run_environment(tmp_path, perl), pytest.raises(RuntimeError, match="did not finish"):
+        run_smips(genome, output_dir=tmp_path / "results", interproscan_run=True)
+    # a named run directory works as the sample's own; a TSV and a run at once are refused
+    _genome_wide_run(tmp_path / "elsewhere", genome, GENOME_WIDE_ROWS)
+    with _smips_run_environment(tmp_path, perl):
+        out = run_smips(other, output_dir=tmp_path / "results2", interproscan_run=tmp_path / "elsewhere")
+    assert load_smips_manifest(out)["parameters"]["interproscan"]["run"] == str((tmp_path / "elsewhere").resolve())
+    with _smips_run_environment(tmp_path, perl), pytest.raises(RuntimeError, match="not both"):
+        run_smips(genome, output_dir=tmp_path / "results", interproscan_run=True, interproscan_tsv=tmp_path / "x.tsv")
+
+
+def test_smips_reads_the_run_of_the_bgc_mining_command() -> None:
+    from funsuite_bgc_np.cassis import smips_reads_interproscan_run
+
+    assert smips_reads_interproscan_run(["interproscan", "smips"]) is True
+    assert smips_reads_interproscan_run(["interproscan", "smips"], "x.tsv") is False
+    assert smips_reads_interproscan_run(["smips"], "x.tsv") is False
+    assert smips_reads_interproscan_run(["antismash", "interproscan"]) is False
+    with pytest.raises(ValueError, match="add 'interproscan' to the BGC Mining tools"):
+        smips_reads_interproscan_run(["antismash", "smips"])
+
+
+def test_discover_bgcs_gives_smips_the_run_and_refuses_smips_alone(tmp_path: Path) -> None:
+    from funsuite_bgc_np.mining import discover_bgcs
+
+    seen: dict[str, dict] = {}
+
+    def record(name):
+        def run(self, input_path, output_dir, **kwargs):
+            seen[name] = kwargs
+            Path(output_dir).mkdir(parents=True, exist_ok=True)
+            return Path(output_dir)
+
+        return run
+
+    with (
+        patch("funsuite_bgc_np.interproscan.InterProScanTool.run", record("interproscan")),
+        patch("funsuite_bgc_np.cassis.SMIPSTool.run", record("smips")),
+    ):
+        results = discover_bgcs([str(tmp_path / "S1")], output_dir=tmp_path / "results", tools="smips,interproscan", consolidate=False)
+        assert list(results) == ["interproscan", "smips"]  # the run first
+        assert seen["smips"]["smips_interproscan_run"] is True
+        seen.clear()
+        discover_bgcs([str(tmp_path / "S1")], output_dir=tmp_path / "results", tools="smips", consolidate=False, smips_interproscan_tsv="x.tsv")
+        assert "smips_interproscan_run" not in seen["smips"]
+        with pytest.raises(ValueError, match="add 'interproscan'"):
+            discover_bgcs([str(tmp_path / "S1")], output_dir=tmp_path / "results", tools="smips", consolidate=False)
+
+
+def test_bgc_mining_refuses_smips_without_the_interproscan_tool(capsys: pytest.CaptureFixture[str]) -> None:
+    from funsuite_bgc_np.cli import main
+
+    with pytest.raises(SystemExit) as stop:
+        main(["bgc-mining", "data/genomes/x", "--tools", "antismash,smips", "--no-consolidate"])
+    assert stop.value.code == 2
+    assert "add 'interproscan' to the BGC Mining tools" in capsys.readouterr().err
+
+
 def test_run_smips_fails_loudly(tmp_path: Path) -> None:
     genome = _smips_genome(tmp_path)
     perl = _fake_perl(tmp_path)
@@ -2254,8 +2406,10 @@ def test_smips_tool_forwards_only_its_options(tmp_path: Path) -> None:
     with patch("funsuite_bgc_np.cassis.prepare_smips") as prep:
         tool.prepare(None, smips_interproscan_tsv="x.tsv")
     prep.assert_called_once_with(
-        reporter=None, interproscan=None, interproscan_tsv="x.tsv", applications=None
+        reporter=None, interproscan=None, interproscan_tsv="x.tsv", applications=None, interproscan_run=None
     )
+    # discover_bgcs's switch for the genome-wide run (T256) reaches SMIPS as its own option
+    assert smips_options_from_kwargs({"smips_interproscan_run": True}) == {"interproscan_run": True}
 
 
 # ------------------------------------------------------------------------------

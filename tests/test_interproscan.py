@@ -1184,3 +1184,250 @@ def test_interproscan_is_a_setup_step_that_smips_requires(capsys: pytest.Capture
     _print_health(step, health)
     out = capsys.readouterr().out
     assert "✓ interproscan: ready" in out and "    - Phobius: not installed (...)" in out
+
+
+# ------------------------------------------------------------------------------
+# The genome-wide run of BGC Mining (T256, decisions 32 and 35)
+# ------------------------------------------------------------------------------
+
+
+def _genome(root: Path, name: str = "S1") -> Path:
+    """A one-contig GenBank genome with three CDS (two with a /translation, one translated from the sequence)."""
+    from Bio import SeqIO
+    from Bio.Seq import Seq
+    from Bio.SeqFeature import FeatureLocation, SeqFeature
+    from Bio.SeqRecord import SeqRecord
+
+    orf = "ATG" + "GCT" * 20 + "TAA"
+    seq = "C" * 100 + orf + "C" * 300
+    record = SeqRecord(Seq(seq), id="c1", name="c1", description="", annotations={"molecule_type": "DNA"})
+    record.features = [
+        SeqFeature(FeatureLocation(10, 40, strand=1), type="CDS", qualifiers={"locus_tag": ["G1"], "translation": ["MKSAVLTGGA"]}),
+        SeqFeature(FeatureLocation(100, 100 + len(orf), strand=1), type="CDS", qualifiers={"locus_tag": ["G2"]}),
+        SeqFeature(FeatureLocation(300, 360, strand=-1), type="CDS", qualifiers={"locus_tag": ["G3"], "translation": ["MWWWWW*"]}),
+    ]
+    folder = root / name
+    folder.mkdir(parents=True)
+    SeqIO.write([record], str(folder / f"{name}.gbk"), "genbank")
+    return folder
+
+
+#: The rows the fake pipeline writes: three members of SMIPS's set, two that are not, and a protein of no genome.
+RUN_ROWS = (
+    "G1\tmd5\t10\tPfam\tPF00109\tKS\t1\t9\t1.0E-9\tPfam\t20-10-2026\tIPR014030\tKS\tGO:0003824(InterPro)\t-\n"
+    "G1\tmd5\t10\tCDD\tcd00833\tPKS\t1\t9\t1.0E-9\tCDD\t20-10-2026\t-\t-\t-\t-\n"
+    "G2\tmd5\t21\tSUPERFAMILY\tSSF53901\tThiolase\t2\t20\t1.0E-9\tSUPERFAMILY\t20-10-2026\tIPR016039\tThiolase\t-\t-\n"
+    "G2\tmd5\t21\tPROSITE patterns\tPS00606\tKS\t3\t19\t-\tPROSITE patterns\t20-10-2026\tIPR018201\tKS AS\t-\tReactome: R-1\n"
+    "G3\tmd5\t6\tDeepTMHMM2\tTM\tTM\t1\t6\t-\tDeepTMHMM2\t20-10-2026\t-\t-\t-\t-\n"
+    "ELSEWHERE\tmd5\t9\tPfam\tPF00109\tKS\t1\t9\t1.0E-9\tPfam\t20-10-2026\tIPR014030\tKS\t-\t-\n"
+)
+
+
+def _fake_run_nextflow(tmp_path: Path, returncode: int = 0) -> Path:
+    """A nextflow that records its argv and, as the pipeline does, writes <outdir>/<outprefix>.tsv and .json, the trace the
+    run config names (raw: realtime in ms, peak_rss in bytes) and a task directory in -work-dir."""
+    trace = (
+        "task_id\tname\tstatus\texit\trealtime\t%cpu\tpeak_rss\n"
+        "1\tINTERPROSCAN:SCAN_SEQUENCES:PFAM:SEARCH_PFAM (1)\tCOMPLETED\t0\t1500\t99.0\t1048576\n"
+        "2\tINTERPROSCAN:SCAN_SEQUENCES:DEEPTMHMM2:RUN_DEEPTMHMM2_CPU (1)\tCOMPLETED\t0\t60000\t380.0\t6442450944\n"
+        "3\tINTERPROSCAN:SCAN_SEQUENCES:DEEPTMHMM2:RUN_DEEPTMHMM2_CPU (2)\tCOMPLETED\t0\t30000\t380.0\t7000000000\n"
+        "4\tINTERPROSCAN:INIT_SEQUENCES:LOAD_SEQUENCES (1)\tCOMPLETED\t0\t100\t50.0\t-\n"
+    )
+    return executable(
+        tmp_path / "bin" / "nextflow",
+        'if [ "$1" = -version ]; then echo "      version 26.04.3 build 12259"; exit 0; fi\n'
+        'echo "NXF_OFFLINE=$NXF_OFFLINE $@" >> "$(dirname "$0")/nextflow_calls.txt"\n'
+        'out=""; prefix=""; work=""\n'
+        'while [ $# -gt 0 ]; do case "$1" in --outdir) out="$2";; --outprefix) prefix="$2";; -work-dir) work="$2";; esac; shift; done\n'
+        'mkdir -p "$work/ab/cdef12"; echo task > "$work/ab/cdef12/.command.sh"\n'
+        f"printf '{trace}' > \"$out/interproscan_trace.txt\"\n"
+        f"if [ {returncode} -ne 0 ]; then echo \"ERROR ~ Error executing process > 'RUN_TMBED_CPU'\" >&2; exit {returncode}; fi\n"
+        f"printf '{RUN_ROWS}' > \"$out/$prefix.tsv\"\n"
+        "printf '{\"results\": []}' > \"$out/$prefix.json\"\n",
+    )
+
+
+@pytest.fixture
+def run_host(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict:
+    """An install with every free member, a fake nextflow on FUNSUITE_SMIPS_ENV, images and engine taken as present."""
+    install = fake_interproscan_install(tmp_path / "ipr")
+    nextflow = _fake_run_nextflow(tmp_path / "env")
+    monkeypatch.setenv("FUNSUITE_INTERPROSCAN_DIR", str(install))
+    monkeypatch.setenv("FUNSUITE_SMIPS_ENV", str(nextflow.parent.parent))
+    monkeypatch.setattr("funsuite_bgc_np.interproscan.interproscan_container_problems", lambda *a, **k: [])
+    monkeypatch.setattr("funsuite_bgc_np.interproscan.engine_memory_bytes", lambda engine: 8_319_504_384)
+    return {"install": install.resolve(), "nextflow": nextflow, "genome": _genome(tmp_path / "data"), "tmp": tmp_path}
+
+
+def test_the_members_of_a_run_and_the_ones_left_out(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert interproscan.deep_learning_members() == ["DeepTMHMM2", "TMbed", "SignalP-Euk"]
+    assert interproscan.run_applications(None, licensed={}) == list(DEFAULT_APPLICATIONS)
+    assert interproscan.run_applications(None, licensed=SIGNALP) == [*DEFAULT_APPLICATIONS, "SignalP-Euk"]
+    free_of_ml = interproscan.run_applications(None, skip_deep_learning=True, licensed=SIGNALP)
+    assert free_of_ml == [app for app in DEFAULT_APPLICATIONS if app not in ("DeepTMHMM2", "TMbed")]
+    assert interproscan.run_applications("pfam,tmbed", skip_deep_learning=True) == ["Pfam"]
+    with pytest.raises(ValueError, match="leaves no InterProScan member"):
+        interproscan.run_applications("TMbed", skip_deep_learning=True)
+
+    left = interproscan.members_not_run(free_of_ml, skip_deep_learning=True, licensed={})
+    assert left["TMbed"].startswith("deep-learning member left out") and left["DeepTMHMM2"] == left["TMbed"]
+    assert "SignalP-Euk" in left and "until T306" in left["Phobius"]  # licensed copies not installed, with why
+    assert set(NOT_OFFERED) <= set(left) and all(left[name].startswith("not run by FunSuite") for name in NOT_OFFERED)
+    only_pfam = interproscan.members_not_run(["Pfam"], licensed={})
+    assert only_pfam["CDD"].startswith("not in the applications asked for") and "Pfam" not in only_pfam
+
+
+def test_the_run_config_sizes_the_executor_and_cuts_the_network(tmp_path: Path) -> None:
+    # Docker Desktop's VM of the author's host is 8.3 GB: never less than the 8 GB a TMbed or DeepTMHMM2 task asks
+    assert interproscan.executor_memory_mb(8_319_504_384) == 8192
+    assert interproscan.executor_memory_mb(64 * 1024**3) == 65536
+    assert interproscan.executor_memory_mb(None) is None
+    text = interproscan.run_config_text("docker", tmp_path / "it's" / "trace.txt", 8192)
+    assert "docker.runOptions = '--network none'" in text and "memory = '8192 MB'" in text
+    assert "raw = true" in text and "overwrite = true" in text and "fields = 'task_id,name,status,exit,realtime,%cpu,peak_rss'" in text
+    assert f"file = '{tmp_path}/it\\'s/trace.txt'" in text  # a Groovy string, quotes escaped
+    assert "podman.runOptions = '--network none'" in interproscan.run_config_text("podman", "t", None)
+    apptainer = interproscan.run_config_text("apptainer", "t", None)
+    assert "runOptions" not in apptainer and "executor" not in apptainer
+
+
+def test_trace_and_tsv_summaries(tmp_path: Path) -> None:
+    trace = tmp_path / "trace.txt"
+    trace.write_text(
+        "task_id\tname\tstatus\texit\trealtime\t%cpu\tpeak_rss\n"
+        "1\tINTERPROSCAN:SCAN_SEQUENCES:CATH:SEARCH_GENE3D (1)\tCOMPLETED\t0\t599000\t390.0\t98238464\n"
+        "2\tINTERPROSCAN:SCAN_SEQUENCES:CATH:SEARCH_FUNFAM (1)\tFAILED\t137\t1000\t10.0\t-\n"
+        "3\tINTERPROSCAN:INIT_SEQUENCES:SPLIT_FASTA (1)\tCOMPLETED\t0\t181\t-\t-\n",
+        encoding="utf-8",
+    )
+    assert interproscan.trace_summary(trace) == {
+        "CATH": {"tasks": 2, "completed": 1, "realtime_s": 600.0, "peak_rss_bytes": 98238464},
+        "INIT_SEQUENCES": {"tasks": 1, "completed": 1, "realtime_s": 0.181, "peak_rss_bytes": None},
+    }
+    assert interproscan.trace_summary(tmp_path / "none.txt") == {}
+    tsv = tmp_path / "run.tsv"
+    tsv.write_text(RUN_ROWS, encoding="utf-8")
+    assert interproscan.tsv_summary(tsv) == {
+        "rows": 6,
+        "proteins_with_matches": 4,
+        "rows_by_analysis": {"CDD": 1, "DeepTMHMM2": 1, "PROSITE patterns": 1, "Pfam": 2, "SUPERFAMILY": 1},
+        "rows_with_go_terms": 1,
+        "rows_with_pathways": 1,
+    }
+
+
+def test_run_interproscan_runs_every_installed_member_once_and_records_it(run_host: dict) -> None:
+    from funsuite_bgc_np.cassis import read_smips_proteins
+
+    out = interproscan.run_interproscan(run_host["genome"], output_dir=run_host["tmp"] / "results", cpus=3)
+    assert out == (run_host["tmp"] / "results" / "S1" / "interproscan").resolve()
+    calls = (run_host["nextflow"].parent / "nextflow_calls.txt").read_text(encoding="utf-8").splitlines()
+    assert len(calls) == 1 and calls[0].startswith("NXF_OFFLINE=true -log ")  # nothing may reach GitHub
+    argv = calls[0].split()[1:]
+    assert argv[argv.index("--applications") + 1] == ",".join(DEFAULT_APPLICATIONS)
+    assert argv[argv.index("--formats") + 1] == "json,tsv" and argv[argv.index("--outprefix") + 1] == "interproscan"
+    assert "--goterms" in argv and "--pathways" in argv and "--no-matches-api" in argv
+    assert (argv[argv.index("--cpus") + 1], argv[argv.index("--max-workers") + 1]) == ("3", "3")
+    assert argv[argv.index("-c") + 1] == str(out / "funsuite_run.config")  # no licensed copy: no licensed.conf
+    config = (out / "funsuite_run.config").read_text(encoding="utf-8")
+    assert "docker.runOptions = '--network none'" in config and "memory = '8192 MB'" in config
+    assert not (out / "interproscan_work").exists() and (out / "interproscan.tsv").is_file()
+
+    manifest = interproscan.load_interproscan_run(out)
+    assert manifest["tool"] == "interproscan" and manifest["method"] == f"upstream:interproscan@{INTERPROSCAN_VERSION}"
+    assert manifest["tool_version"]["interproscan"] == INTERPROSCAN_VERSION
+    assert manifest["tool_version"]["nextflow"] == "26.04.3" and manifest["tool_version"]["container_engine"] == "docker"
+    assert manifest["tool_version"]["images"]["interpro/deeptmhmm2:0.1.0-ffccb76"] == INTERPROSCAN_IMAGE_DIGESTS[
+        "interpro/deeptmhmm2:0.1.0-ffccb76"
+    ]
+    proteome = read_smips_proteins(run_host["genome"])
+    assert manifest["proteome"]["proteins"] == 3 and manifest["proteome"]["contigs"] == 1
+    assert manifest["proteome"]["sha256"] == interproscan.proteome_sha256(proteome.proteins)
+    assert [line[1:] for line in (out / "proteins.fasta").read_text().splitlines() if line.startswith(">")] == ["G1", "G2", "G3"]
+    assert manifest["members"]["run"] == list(DEFAULT_APPLICATIONS)
+    assert manifest["members"]["deep_learning"] == ["DeepTMHMM2", "TMbed"]
+    assert "SignalP-Euk" in manifest["members"]["not_run"] and "Phobius" in manifest["members"]["not_run"]
+    assert manifest["scheduling"] == {
+        "engine_memory_bytes": 8_319_504_384,
+        "executor_memory_mb": 8192,
+        "container_network": "none",
+        "config": "funsuite_run.config",
+    }
+    run = manifest["runs"][0]
+    assert run["returncode"] == 0 and run["log"] == "interproscan.log" and run["trace"] == "interproscan_trace.txt"
+    results = manifest["results"]
+    assert (results["rows"], results["proteins_with_matches"], results["rows_with_go_terms"]) == (6, 4, 1)
+    assert results["tasks_by_label"]["DEEPTMHMM2"] == {
+        "tasks": 2, "completed": 2, "realtime_s": 90.0, "peak_rss_bytes": 7000000000
+    }
+    assert results["tsv_sha256"] == hashlib.sha256((out / "interproscan.tsv").read_bytes()).hexdigest()
+
+    # The same members on the same proteome: reused, whatever the CPU count; other members: run again.
+    interproscan.run_interproscan(run_host["genome"], output_dir=run_host["tmp"] / "results", cpus=8)
+    assert len((run_host["nextflow"].parent / "nextflow_calls.txt").read_text().splitlines()) == 1
+    interproscan.run_interproscan(run_host["genome"], output_dir=run_host["tmp"] / "results", skip_deep_learning=True)
+    calls = (run_host["nextflow"].parent / "nextflow_calls.txt").read_text().splitlines()
+    assert len(calls) == 2 and "TMbed" not in calls[1] and "DeepTMHMM2" not in calls[1]
+    manifest = interproscan.load_interproscan_run(out)
+    assert manifest["parameters"]["skip_deep_learning"] is True
+    assert manifest["members"]["not_run"]["TMbed"].startswith("deep-learning member left out")
+
+
+def test_run_interproscan_fails_loudly_and_keeps_the_task_directories(run_host: dict) -> None:
+    _fake_run_nextflow(run_host["tmp"] / "env", returncode=1)
+    with pytest.raises(RuntimeError, match=r"InterProScan failed \(exit code 1; interproscan.tsv missing") as failure:
+        interproscan.run_interproscan(run_host["genome"], output_dir=run_host["tmp"] / "results", cpus=1)
+    assert "RUN_TMBED_CPU" in str(failure.value)  # the log tail
+    out = run_host["tmp"] / "results" / "S1" / "interproscan"
+    assert (out / "interproscan_work" / "ab" / "cdef12").is_dir()
+    manifest = interproscan.load_interproscan_run(out)
+    assert manifest["runs"][0]["returncode"] == 1 and manifest["results"]["tasks_by_label"]["PFAM"]["tasks"] == 1
+    assert interproscan.interproscan_run_problems(out) == [
+        f"The InterProScan run in {out} did not finish (see interproscan.log there).",
+        f"{out / 'interproscan.tsv'} is missing: the run in {out} is incomplete.",
+        f"{out / 'interproscan.json'} is missing: the run in {out} is incomplete.",
+    ]
+
+
+def test_run_interproscan_preflight_names_the_engine_and_downloads_nothing(run_host: dict, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        "funsuite_bgc_np.interproscan.interproscan_container_problems",
+        lambda *a, **k: ["InterProScan runs its member tools in docker containers ..., but 'docker info' failed: down."],
+    )
+    with pytest.raises(RuntimeError, match="'docker info' failed") as failure:
+        interproscan.run_interproscan(run_host["genome"], output_dir=run_host["tmp"] / "results")
+    assert "funsuite setup --tools interproscan" in str(failure.value)
+    assert not (run_host["nextflow"].parent / "nextflow_calls.txt").exists()
+    with pytest.raises(RuntimeError, match="not an application of InterProScan"):
+        interproscan.prepare_interproscan(None, "Pfam,NotAMember")
+
+
+def test_the_run_problems_smips_checks_and_the_rows_it_copies(run_host: dict) -> None:
+    from funsuite_bgc_np.cassis import read_smips_proteins
+
+    out = interproscan.run_interproscan(run_host["genome"], output_dir=run_host["tmp"] / "results")
+    digest = interproscan.proteome_sha256(read_smips_proteins(run_host["genome"]).proteins)
+    assert interproscan.interproscan_run_problems(out, applications=["Pfam", "PROSITE-patterns"], proteome_digest=digest) == []
+    [other] = interproscan.interproscan_run_problems(out, proteome_digest="0" * 64)
+    assert "was made on another proteome" in other
+    [missing] = interproscan.interproscan_run_problems(out, applications=["SignalP-Euk"])
+    assert "did not run SignalP-Euk" in missing
+    [none] = interproscan.interproscan_run_problems(run_host["tmp"] / "nowhere")
+    assert "No genome-wide InterProScan run" in none and "'funsuite interproscan'" in none
+
+    target = run_host["tmp"] / "smips.tsv"
+    counts = interproscan.copy_run_rows(out / "interproscan.tsv", target, {"G1", "G2", "G3"}, cassis.SMIPS_APPLICATIONS)
+    assert counts == {"rows": 3, "rows_other_members": 2, "rows_other_proteins": 1, "proteins": 2}
+    assert [line.split("\t")[3] for line in target.read_text().splitlines()] == ["Pfam", "SUPERFAMILY", "PROSITE patterns"]
+
+
+def test_the_interproscan_tool_of_bgc_mining(run_host: dict) -> None:
+    from funsuite_bgc_np.base import registry
+
+    tool = registry.get("interproscan")
+    assert tool.step == "bgc_mining" and {"interproscan_skip_deep_learning", "cpus"} <= tool.run_options
+    with patch("funsuite_bgc_np.interproscan.run_interproscan", return_value=Path("x")) as runner:
+        tool.run("g", output_dir="o", interproscan_skip_deep_learning=True, cpus=2, applications=["Pfam"], smips_interproscan_run=True)
+    assert runner.call_args.kwargs["skip_deep_learning"] is True and runner.call_args.kwargs["applications"] is None
+    out = interproscan.run_interproscan(run_host["genome"], output_dir=run_host["tmp"] / "results")
+    assert tool.is_complete(out) is True and tool.is_complete(run_host["tmp"]) is False

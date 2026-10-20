@@ -39,13 +39,15 @@ _BIOACTIVITY = stage_of(BIOACTIVITY_PROPERTIES)
 
 
 ALL_PIPELINE_TOOLS = [
-    # BGC Mining
+    # BGC Mining. The genome-wide InterProScan run starts it (T256, decision 32): every installed member over every protein,
+    # GO terms and pathways; SMIPS reads it. Its card says what the run's manifest records (matches, members run and left out).
+    {"id": "interproscan", "name": "InterProScan 6 (every protein, every installed member)", "stage": _MINING},
     {"id": "antismash", "name": "antiSMASH 8.0", "stage": _MINING},
     {"id": "fbgm", "name": "f-BGM (Deep Learning)", "stage": _MINING},
     {"id": "funbgcex", "name": "funbgcex (Domain-Less)", "stage": _MINING},
     # smips (upstream smips.pl on InterProScan 6 output, T35/T80) and cassis (upstream cassis.pl
-    # once per anchor gene, T32/T33) run only with their inputs (T70): InterProScan installed on
-    # the server or an uploaded TSV; anchor gene IDs or the anchors SMIPS lists in the same run.
+    # once per anchor gene, T32/T33) run only with their inputs (T70): the job's genome-wide
+    # InterProScan run (T256) or an uploaded TSV; anchor gene IDs or the anchors SMIPS lists in the same run.
     {"id": "smips", "name": "SMIPS (anchor genes from InterProScan domains)", "stage": _MINING},
     {"id": "cassis", "name": "CASSIS (cluster borders around anchor genes)", "stage": _MINING},
     # starfish (T30, single-genome scope): the upstream Gene Finder chain finds and classifies

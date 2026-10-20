@@ -3,6 +3,31 @@
 # ==============================================================================
 
 
+# The genome-wide InterProScan run (T256, decision 32): once per sample, at the start of BGC
+# Mining, over every protein of the genome with the installed member set, GO terms and pathways.
+# smips_mining reads it (decision 35: SMIPS runs once, on this run); BGC Annotate ingests it (T268).
+# Nextflow and its Java come from the SMIPS environment (smips.yaml, the funsuite-smips env), which
+# also holds the funsuite package; the member tools run in the container engine of `funsuite setup`.
+rule interproscan:
+    input:
+        get_genome_input,
+    output:
+        directory("results/{sample}/interproscan"),
+    log:
+        "logs/{sample}/interproscan.log",
+    conda:
+        "../envs/smips.yaml"
+    threads: rule_cpus("interproscan")
+    resources:
+        mem_mb=config.get("interproscan", {}).get("mem_mb", 16000),
+        time_min=config.get("interproscan", {}).get("time_min", 10080),
+    params:
+        tool_name="interproscan",
+        extra_config=config.get("interproscan", {}),
+    script:
+        "../scripts/run_mining_tool.py"
+
+
 rule antismash_mining:
     input:
         get_genome_input,
@@ -106,9 +131,12 @@ rule cassis_mining:
         "../scripts/run_mining_tool.py"
 
 
+# SMIPS reads the genome-wide run of the interproscan rule (an input here) unless smips.interproscan_tsv
+# names a TSV computed elsewhere; it never starts InterProScan itself (T256).
 rule smips_mining:
     input:
         get_genome_input,
+        interproscan=get_smips_interproscan_input,
     output:
         directory("results/{sample}/smips"),
     log:
@@ -121,7 +149,7 @@ rule smips_mining:
         time_min=config.get("smips", {}).get("time_min", 60),
     params:
         tool_name="smips",
-        extra_config=config.get("smips", {}),
+        extra_config=get_smips_config,
     script:
         "../scripts/run_mining_tool.py"
 

@@ -56,6 +56,7 @@ ROWS: dict[str, Row] = {
     "icsbgc": (["{tmp}/data/S1", "--output-dir", "{tmp}/results"], _under("results", "S1")),
     "cassis": (["{tmp}/data/S1", "--output-dir", "{tmp}/results"], _under("results", "S1")),
     "smips": (["{tmp}/data/S1", "--output-dir", "{tmp}/results"], _under("results", "S1")),
+    "interproscan": (["{tmp}/data/S1", "--output-dir", "{tmp}/results"], _under("results", "S1")),
     "starfish": (["{tmp}/data/S1", "--output-dir", "{tmp}/results"], _under("results", "S1")),
     "corefinder": (["{tmp}/data/S1", "--output-dir", "{tmp}/results"], _under("results", "S1")),
     "mine-consolidate": (["{tmp}/results/S1"], _under("results", "S1")),

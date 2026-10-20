@@ -532,6 +532,23 @@ def chemical_structure_paras_from_config(config: Mapping[str, Any]) -> tuple[boo
     return _setting_is_true(section.get("enabled")), str(section.get("model") or PARAS_DEFAULT_MODEL)
 
 
+def interproscan_options_from_config(config: Mapping[str, Any]) -> dict[str, Any]:
+    """The genome-wide InterProScan run a Snakemake config asks for (T256), as the adapter turns the
+    ``interproscan:`` section into ``funsuite interproscan`` flags (``workflow/scripts/adapters/interproscan.py``):
+    ``applications`` (a list or comma-separated string; empty: every member installed), and
+    ``skip_deep_learning`` of ``true`` or ``"true"`` / ``"yes"`` / ``"on"`` / ``"1"`` (``--config`` gives
+    strings) becomes ``--skip-deep-learning``. The ``onstart`` gate verifies exactly that run
+    (``interproscan.prepare_interproscan``); ``tests/test_workflow_patterns.py`` keeps the two readings equal."""
+    section = config.get("interproscan") or {}
+    applications = section.get("applications")
+    if isinstance(applications, (list, tuple)):
+        applications = ",".join(str(a).strip() for a in applications if str(a).strip())
+    return {
+        "applications": str(applications) if applications else None,
+        "skip_deep_learning": _setting_is_true(section.get("skip_deep_learning")),
+    }
+
+
 def bioactivity_properties_options_from_config(config: Mapping[str, Any]) -> dict[str, bool]:
     """Keyword arguments of ``required_tools_for_step("bioactivity_properties", ...)`` that a Snakemake config asks for (T152).
 

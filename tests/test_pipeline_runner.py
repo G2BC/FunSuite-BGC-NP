@@ -3008,3 +3008,57 @@ def test_a_cancel_during_the_last_step_leaves_the_job_cancelled_and_merges_nothi
     assert job.results_path is None
     assert "Pipeline aborted after its last steps ended: the reports are not merged." in "\n".join(job.logs)
     assert "structure_prediction" not in json.loads((sample_dir / CONSOLIDATED).read_text())["bgcs"][0]
+
+
+# ---------------------------------------------------------------------------------------------
+# The genome-wide InterProScan run in a web job (T256, decisions 21, 32 and 35)
+# ---------------------------------------------------------------------------------------------
+
+
+def test_the_record_states_the_genome_wide_run_as_funsuite_interproscan_runs_it(monkeypatch):
+    from funsuite_bgc_np import interproscan
+
+    monkeypatch.setattr(interproscan, "licensed_member_settings", lambda: {})
+    record = _parameters(mining_tools=["interproscan", *ALL_MINING_TOOLS])["bgc_mining"]
+    run = _cli_commands()["interproscan"].parse_args(["sample"])
+    assert record["interproscan"] == {
+        "release": interproscan.INTERPROSCAN_VERSION,
+        "interpro": interproscan.INTERPRO_DATA_VERSION,
+        "applications": list(interproscan.DEFAULT_APPLICATIONS),  # every member installed: the web leaves none out
+        "skip_deep_learning": run.skip_deep_learning,
+        "goterms": True,
+        "pathways": True,
+        "formats": ["json", "tsv"],
+        "precalc_lookup": run.precalc_lookup,
+    }
+    assert record["smips"] == {"interproscan_tsv_supplied": False, "applications": ["PROSITE-patterns", "SUPERFAMILY", "Pfam", "SMART", "NCBIFAM"]}
+    assert "interproscan" not in _parameters()["bgc_mining"]  # a job without the tool records no run
+
+
+def test_the_interproscan_card_says_what_the_run_recorded(tmp_path):
+    run_dir = tmp_path / "interproscan"
+    assert pipeline_runner.interproscan_card_status(run_dir) == (
+        "failed", f"InterProScan wrote no finished run in {run_dir}", ""
+    )
+    run_dir.mkdir()
+    (run_dir / "interproscan.tsv").write_text("row\n", encoding="utf-8")
+    manifest = {
+        "tool": "interproscan",
+        "proteome": {"proteins": 1248},
+        "members": {
+            "run": ["Pfam", "TMbed"],
+            "not_run": {
+                "SignalP-Euk": "SignalP-Euk: not installed (licensed, optional until T306): no copy",
+                "InterPro-N": "not run by FunSuite: listed as licensed software",
+            },
+        },
+        "runs": [{"returncode": 0}],
+        "results": {"tsv": "interproscan.tsv", "rows": 9, "proteins_with_matches": 7, "rows_with_go_terms": 3, "rows_with_pathways": 2},
+    }
+    (run_dir / "S1_interproscan_run.json").write_text(json.dumps(manifest), encoding="utf-8")
+    assert pipeline_runner.interproscan_card_status(run_dir) == (
+        "completed",
+        "9 matches on 7 of 1248 proteins (3 with GO terms, 2 with pathways); 2 members ran; not run: SignalP-Euk "
+        "(SignalP-Euk: not installed (licensed, optional until T306): no copy)",
+        str(run_dir / "interproscan.tsv"),
+    )

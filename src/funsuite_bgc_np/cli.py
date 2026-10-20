@@ -40,6 +40,7 @@ from .cassis import (
     prepare_smips,
     run_cassis,
     run_smips,
+    smips_reads_interproscan_run,
 )
 from .classyfire import (
     DEFAULT_ENDPOINT as CLASSYFIRE_DEFAULT_ENDPOINT,
@@ -54,6 +55,7 @@ from .classyfire import (
     run_classyfire,
 )
 from .consolidation import consolidate_sample
+from .interproscan import prepare_interproscan, run_interproscan
 from .corefinder import (
     annotate_with_corefinder,
     bootstrap_corefinder,
@@ -732,7 +734,7 @@ def build_parser() -> argparse.ArgumentParser:
     mine_parser.add_argument(
         "--tools",
         default="antismash",
-        help="Comma-separated cluster mining tools to run ('antismash', 'fbgm', 'funbgcex', 'smips', 'cassis', 'icsbgc', 'starfish', or 'all'). Default: antismash. Note: CoreFinder is an optional post-consolidation token classifier (enable via --run-corefinder or by including 'corefinder' in --tools).",
+        help="Comma-separated BGC Mining tools to run ('interproscan', 'antismash', 'fbgm', 'funbgcex', 'smips', 'cassis', 'icsbgc', 'starfish', or 'all'). Default: antismash. 'interproscan' is the genome-wide InterProScan run (it runs first); 'smips' reads it, so it needs 'interproscan' too unless --smips-interproscan-tsv is given. Note: CoreFinder is an optional post-consolidation token classifier (enable via --run-corefinder or by including 'corefinder' in --tools).",
     )
     mine_parser.add_argument(
         "--output-dir", default="results", help="Root directory for the BGC Mining outputs."
@@ -866,14 +868,29 @@ def build_parser() -> argparse.ArgumentParser:
         help="icsbgc: do not run cassis.pl per PF05141 anchor; emit anchor-only loci with boundary_method=not_computed (perl, the CASSIS clone and MEME/FIMO are then not required).",
     )
     mine_parser.add_argument(
-        "--smips-interproscan",
+        "--interproscan-dir",
         default=None,
-        help="InterProScan 6 install directory made by 'funsuite setup' (holding pipeline/, data/ and funsuite_install.json) for the SMIPS tool. Default: $FUNSUITE_INTERPROSCAN_DIR, else third_party/interproscan-6.0.3.0.",
+        help="InterProScan 6 install directory made by 'funsuite setup' (holding pipeline/, data/ and funsuite_install.json) for the genome-wide interproscan tool. Default: $FUNSUITE_INTERPROSCAN_DIR, else third_party/interproscan-6.0.3.0.",
+    )
+    mine_parser.add_argument(
+        "--interproscan-applications",
+        default=None,
+        help="interproscan: comma-separated members of the genome-wide run (default: every member 'funsuite setup' installed).",
+    )
+    mine_parser.add_argument(
+        "--interproscan-skip-deep-learning",
+        action="store_true",
+        help="interproscan: leave out the deep-learning members (DeepTMHMM2, TMbed, SignalP 6), which take hours per thousand proteins on a CPU.",
+    )
+    mine_parser.add_argument(
+        "--interproscan-precalc-lookup",
+        action="store_true",
+        help="interproscan: allow the online Matches API lookup of precalculated matches (default: off, fully local).",
     )
     mine_parser.add_argument(
         "--smips-interproscan-tsv",
         default=None,
-        help="InterProScan TSV computed elsewhere for this genome's proteins (IDs = locus tags); SMIPS then runs smips.pl on it without InterProScan.",
+        help="InterProScan TSV computed elsewhere for this genome's proteins (IDs = locus tags); SMIPS then runs smips.pl on it. Without it SMIPS reads the genome-wide run of the 'interproscan' tool, which --tools must then list.",
     )
     mine_parser.add_argument(
         "--starfish-sketch-merge-bp",
@@ -1306,7 +1323,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     smips_parser = subparsers.add_parser(
         "smips",
-        help="Step 1: secondary metabolite anchor genes (PKS, NRPS, DMATS, hybrids) with the upstream smips.pl on InterProScan 6 output (funsuite-smips env: Nextflow + a container engine; the install of 'funsuite setup', FUNSUITE_INTERPROSCAN_DIR or --interproscan, or a TSV computed elsewhere via --interproscan-tsv).",
+        help="Step 1: secondary metabolite anchor genes (PKS, NRPS, DMATS, hybrids) with the upstream smips.pl on InterProScan 6 output: the genome-wide run of 'funsuite interproscan' (--interproscan-run, what BGC Mining passes), a TSV computed elsewhere (--interproscan-tsv), or InterProScan run here on SMIPS's five members (funsuite-smips env: Nextflow + a container engine).",
     )
     smips_parser.add_argument(
         "genome_folder",
@@ -1326,9 +1343,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="InterProScan TSV computed elsewhere for this genome's proteins (IDs = locus tags, e.g. from proteins.fasta of a previous run); skips the InterProScan step.",
     )
     smips_parser.add_argument(
+        "--interproscan-run",
+        action="store_true",
+        help="Read the genome-wide InterProScan run of this sample (<output-dir>/<sample>/interproscan/, written by 'funsuite interproscan' for the same --output-dir; T256) instead of running InterProScan: the rows of the --applications members for this genome's proteins. The run must have finished on this genome's proteome with those members.",
+    )
+    smips_parser.add_argument(
         "--applications",
         default=",".join(SMIPS_APPLICATIONS),
-        help="Comma-separated InterProScan member databases (--applications; InterProScan 5 spellings are accepted). Default: the smips.pl set, %(default)s; 'funsuite setup --tools interproscan' installs every free member (T255), and a member it did not install is refused.",
+        help="Comma-separated InterProScan member databases smips.pl reads (InterProScan 5 spellings are accepted): the --applications of the run made here, or the members whose rows are read from --interproscan-run. Default: the smips.pl set, %(default)s; 'funsuite setup --tools interproscan' installs every free member (T255), and a member it did not install is refused.",
     )
     smips_parser.add_argument(
         "--precalc-lookup",
@@ -1337,6 +1359,40 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_cpus_option(smips_parser, "for InterProScan: the most tasks run in parallel (--max-workers)")
     _add_log_dir_option(smips_parser, _logs_beside_tool_sample("smips"))
+
+    interproscan_parser = subparsers.add_parser(
+        "interproscan",
+        help="Step 1: InterProScan 6.0.3.0 once over every protein of a genome (T256, decision 32): the installed member set (every free member, plus SignalP 6 when your licensed copy is installed), GO terms and pathways, JSON and TSV in <output-dir>/<sample>/interproscan/; SMIPS reads it and BGC Annotate ingests it. Needs the install of 'funsuite setup --tools interproscan', Nextflow (funsuite-smips env) and the container engine it pulled the images with; nothing is downloaded.",
+    )
+    interproscan_parser.add_argument(
+        "genome_folder",
+        help="Folder containing either a GenBank file (.gbff/.gbk), or FASTA (.fna) and GFF (.gff3) files.",
+    )
+    interproscan_parser.add_argument(
+        "--output-dir", default="results", help="Root directory of the results (<output-dir>/<sample>/interproscan/)."
+    )
+    interproscan_parser.add_argument(
+        "--applications",
+        default=None,
+        help="Comma-separated members to run (default: every member 'funsuite setup' installed). A member the install lacks is refused.",
+    )
+    interproscan_parser.add_argument(
+        "--skip-deep-learning",
+        action="store_true",
+        help="Leave out the deep-learning members (DeepTMHMM2, TMbed and SignalP 6), which take hours per thousand proteins on a CPU (docs/bgc_mining.md 2.1.2). The run records them as not run.",
+    )
+    interproscan_parser.add_argument(
+        "--precalc-lookup",
+        action="store_true",
+        help="Allow InterProScan's online Matches API lookup of precalculated matches (default: off, --no-matches-api, fully local).",
+    )
+    interproscan_parser.add_argument(
+        "--install-dir",
+        default=None,
+        help="InterProScan 6 install directory made by 'funsuite setup' (holding pipeline/, data/ and funsuite_install.json). Default: $FUNSUITE_INTERPROSCAN_DIR, else third_party/interproscan-6.0.3.0.",
+    )
+    _add_cpus_option(interproscan_parser, "for InterProScan: the threads of each task (--cpus) and the CPUs its tasks share (--max-workers)")
+    _add_log_dir_option(interproscan_parser, _logs_beside_tool_sample("interproscan"))
 
     starfish_parser = subparsers.add_parser(
         "starfish",
@@ -2467,6 +2523,7 @@ def build_parser() -> argparse.ArgumentParser:
         (icsbgc_parser, "icsbgc", "the cassis.pl runs of every anchor"),
         (cassis_parser, "cassis", "the cassis.pl runs of every anchor"),
         (smips_parser, "smips", "InterProScan and smips.pl"),
+        (interproscan_parser, "interproscan", "the genome-wide InterProScan run"),
         (starfish_parser, "starfish", "the starfish chain"),
         (corefinder_parser, "corefinder", "CoreFinder"),
         (consolidate_parser, "consolidation", "the DIAMOND, BiG-SCAPE and CoreFinder runs of the consolidation"),
@@ -2664,9 +2721,14 @@ def main(argv: list[str] | None = None) -> int:
         tool_names = [t for t in tool_names if t != "corefinder"]
 
         _apply_meme_bin_dir(getattr(args, "cassis_meme_bin_dir", None))
-        smips_interproscan = getattr(args, "smips_interproscan", None)
         smips_interproscan_tsv = getattr(args, "smips_interproscan_tsv", None)
-        _apply_interproscan(smips_interproscan)
+        _apply_interproscan(getattr(args, "interproscan_dir", None))
+        # SMIPS reads the genome-wide InterProScan run of this command (decision 35, T256): refused before any
+        # pre-flight when `smips` is listed without `interproscan` and without a TSV.
+        try:
+            smips_on_run = smips_reads_interproscan_run(tool_names, smips_interproscan_tsv)
+        except ValueError as exc:
+            parser.error(str(exc))
 
         icsbgc_skip_cassis = bool(getattr(args, "icsbgc_skip_cassis", False))
 
@@ -2684,9 +2746,12 @@ def main(argv: list[str] | None = None) -> int:
 
         # Pre-flight check: ensure all requested tools are verified (no downloads during initialization)
         for t in tool_names:
-            if t == "smips" and smips_interproscan_tsv:
-                # InterProScan itself is not needed when its TSV is supplied: prepare_smips
-                # below verifies perl, the smips.pl clone and the TSV instead.
+            if t == "smips":
+                # SMIPS starts no InterProScan here: it reads the genome-wide run or the TSV supplied, and
+                # prepare_smips below verifies smips.pl (and the TSV).
+                continue
+            if t == "interproscan":
+                # The members the run asks for, the container engine and Nextflow: prepare_interproscan below.
                 continue
             if t == "icsbgc" and icsbgc_skip_cassis:
                 # cassis.pl is not run: prepare_icsbgc below verifies the PF05141 assets alone.
@@ -2731,11 +2796,17 @@ def main(argv: list[str] | None = None) -> int:
             prepare_icsbgc(reporter=reporter, skip_cassis=icsbgc_skip_cassis)
         if "cassis" in tool_names:
             prepare_cassis(reporter=reporter)
+        if "interproscan" in tool_names:
+            prepare_interproscan(
+                reporter,
+                args.interproscan_applications,
+                skip_deep_learning=args.interproscan_skip_deep_learning,
+            )
         if "smips" in tool_names:
             prepare_smips(
                 reporter=reporter,
-                interproscan=smips_interproscan,
                 interproscan_tsv=smips_interproscan_tsv,
+                interproscan_run=smips_on_run,
             )
         if "starfish" in tool_names:
             prepare_starfish(reporter=reporter)
@@ -2762,8 +2833,10 @@ def main(argv: list[str] | None = None) -> int:
             cassis_fimo_pvalue=getattr(args, "cassis_fimo_pvalue", CASSIS_DEFAULT_FIMO_PVALUE),
             icsbgc_evalue=args.icsbgc_evalue,
             icsbgc_skip_cassis=icsbgc_skip_cassis,
-            smips_interproscan=getattr(args, "smips_interproscan", None),
             smips_interproscan_tsv=getattr(args, "smips_interproscan_tsv", None),
+            interproscan_applications=args.interproscan_applications,
+            interproscan_skip_deep_learning=args.interproscan_skip_deep_learning,
+            interproscan_precalc_lookup=args.interproscan_precalc_lookup,
             starfish_sketch_merge_bp=getattr(
                 args, "starfish_sketch_merge_bp", STARFISH_DEFAULT_SKETCH_MERGE_BP
             ),
@@ -2949,7 +3022,8 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == "smips":
         reporter = _reporter(args)
         _apply_interproscan(args.interproscan)
-        if args.interproscan_tsv is None:
+        if args.interproscan_tsv is None and not args.interproscan_run:
+            # InterProScan runs here (SMIPS's five members): its install, images and Nextflow too.
             ensure_tool_ready("smips", reporter=reporter, auto_download=False)
         # With a supplied TSV InterProScan is not needed: the pre-flight verifies perl, the
         # smips.pl clone and the TSV instead (nothing is downloaded either way).
@@ -2958,6 +3032,7 @@ def main(argv: list[str] | None = None) -> int:
             interproscan=args.interproscan,
             interproscan_tsv=args.interproscan_tsv,
             applications=args.applications,
+            interproscan_run=args.interproscan_run,
         )
         reporter.complete_initialization()
         run_smips(
@@ -2965,7 +3040,28 @@ def main(argv: list[str] | None = None) -> int:
             output_dir=Path(args.output_dir),
             interproscan=args.interproscan,
             interproscan_tsv=args.interproscan_tsv,
+            interproscan_run=args.interproscan_run,
             applications=args.applications,
+            precalc_lookup=args.precalc_lookup,
+            cpus=args.cpus,
+            reporter=reporter,
+            timeout_min=args.timeout_min,
+        )
+        reporter.complete_step(BGC_MINING)
+        reporter.close()
+
+    elif args.command == "interproscan":
+        reporter = _reporter(args)
+        _apply_interproscan(args.install_dir)
+        # The members this run asks for, checked against the install, its images in the engine `funsuite setup`
+        # used (which must answer) and Nextflow; nothing is downloaded (T256).
+        prepare_interproscan(reporter, args.applications, skip_deep_learning=args.skip_deep_learning)
+        reporter.complete_initialization()
+        run_interproscan(
+            args.genome_folder,
+            output_dir=Path(args.output_dir),
+            applications=args.applications,
+            skip_deep_learning=args.skip_deep_learning,
             precalc_lookup=args.precalc_lookup,
             cpus=args.cpus,
             reporter=reporter,
