@@ -59,7 +59,8 @@ containers:
 # their step when they list the step's own name (an empty list skips the step); another tool name
 # listed there is only verified by the pre-flight. BGC Annotate runs on every sample (T265):
 # `bgc_annotate` lists its annotators, and an empty list runs none and writes a report that says
-# no annotator ran. It stays empty until an annotator is built (cards T267-T279).
+# no annotator ran. Built: `antismash_harvest` (T267: every annotation of the BGC Mining antiSMASH
+# run, no tool runs; it needs "antismash" in `bgc_mining`); cards T268-T279 add the others.
 tools:
   bgc_mining:
     # "interproscan" (T256, decision 32): InterProScan 6.0.3.0 once per sample over every protein
@@ -92,7 +93,8 @@ tools:
     - "mibig_blast"
     - "bigscape"
     - "consolidate"
-  bgc_annotate: []
+  bgc_annotate:
+    - "antismash_harvest"
   chemical_structure:
     - "chemical_structure"
   chemical_classification:

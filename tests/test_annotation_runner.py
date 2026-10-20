@@ -32,6 +32,7 @@ from funsuite_bgc_np.bgc_annotate import (
     AnnotatorDescription,
     BgcInput,
     annotator_tools,
+    annotators_for_bgc_mining,
     default_annotator_names,
     load_scope,
     proteins_fasta,
@@ -126,8 +127,11 @@ def sample(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def registry():
-    """The annotator registry, restored after the test: stand-ins are registered in tests only."""
+    """The annotator registry, emptied for the test and restored after it: these tests are about the runner, so the
+    stand-ins they register are the only annotators (the built ones, ``antismash_harvest`` since T267, have tests of
+    their own, ``test_annotation_antismash_harvest.py``)."""
     saved = dict(ANNOTATORS)
+    ANNOTATORS.clear()
     yield ANNOTATORS
     ANNOTATORS.clear()
     ANNOTATORS.update(saved)
@@ -205,11 +209,19 @@ class TestTheScope:
 
 
 class TestNoAnnotator:
-    def test_nothing_is_built_and_the_defaults_are_empty(self):
-        assert ANNOTATORS == {} and default_annotator_names() == []
-        assert resolve_annotators(None) == [] and resolve_annotators([]) == []
+    def test_the_built_annotators_are_the_defaults_they_run_no_tool_to_verify(self):
+        # T267 built antismash_harvest: a default annotator (decision 38) that reads BGC Mining's antiSMASH output
+        assert set(ANNOTATORS) == {"antismash_harvest"} and default_annotator_names() == ["antismash_harvest"]
+        assert [annotator.name for annotator in resolve_annotators(None)] == ["antismash_harvest"]
+        assert resolve_annotators([]) == []
         assert annotator_tools(None) == [] and required_tools_for_step(BGC_ANNOTATE) == []
         assert required_tools_for_step(BGC_ANNOTATE, annotators=[]) == []
+        assert annotators_for_bgc_mining(["antismash", "fbgm"]) == ["antismash_harvest"]
+        assert annotators_for_bgc_mining(["funbgcex"]) == [] and annotators_for_bgc_mining(["ANTISMASH"]) == ["antismash_harvest"]
+
+    def test_with_none_built_the_defaults_are_empty(self, registry):
+        assert default_annotator_names() == [] and resolve_annotators(None) == []
+        assert annotator_tools(None) == [] and required_tools_for_step(BGC_ANNOTATE) == []
 
     @pytest.mark.parametrize(
         ("name", "says"),
@@ -225,7 +237,7 @@ class TestNoAnnotator:
         with pytest.raises(ValueError, match=re.escape(says)):
             required_tools_for_step(BGC_ANNOTATE, annotators=[name])
 
-    def test_the_report_says_no_annotator_ran_and_holds_no_placeholder(self, sample: Path):
+    def test_the_report_says_no_annotator_ran_and_holds_no_placeholder(self, sample: Path, registry):
         report = _run(sample, [])
         assert report.status == "no_annotator_run" and report.tool_runs == []
         assert report.genes == [] and report.bgcs == [] and report.reconciliation_version is None
@@ -545,10 +557,10 @@ class TestTheCommand:
         args = parser.parse_args(["bgc-annotate", "results/S"])
         assert args.timeout_min == TOOL_TIMEOUTS_MIN[BGC_ANNOTATE] and args.cpus >= 1 and args.annotators is None
 
-    def test_it_writes_the_report_beside_the_consolidated_one(self, sample: Path, tmp_path: Path, capsys):
+    def test_it_writes_the_report_beside_the_consolidated_one(self, sample: Path, tmp_path: Path, capsys, registry):
         assert main(["bgc-annotate", str(sample), "--log-dir", str(tmp_path / "logs")]) == 0
         out = capsys.readouterr().out
-        assert "Step 2/5 — BGC Annotate" in out and "No annotator runs: none is built yet" in out
+        assert "Step 2/5 — BGC Annotate" in out and "No annotator runs: none is built" in out
         assert _report(sample).status == "no_annotator_run"
         assert {p.parent.name for p in (tmp_path / "logs").rglob("tool_*.log")} == {BGC_ANNOTATE}
 
@@ -617,9 +629,15 @@ class TestTheWorkflow:
 
     def test_the_snakefile_default_list_is_the_package_default(self):
         text = SNAKEFILE.read_text(encoding="utf-8")
-        namespace: dict[str, Any] = {"config": {}}
-        exec(compile(text[text.index("ENABLED_TOOLS = ") : text.index("# Build pipeline target list")], "Snakefile", "exec"), namespace)
-        assert namespace["BGC_ANNOTATE_TOOLS"] == default_annotator_names()
+        for config, expected in (
+            ({}, default_annotator_names()),  # the default BGC Mining list holds antiSMASH
+            ({"tools": {"bgc_mining": ["funbgcex", "consolidate"]}}, []),  # no antiSMASH: no antismash_harvest
+            ({"tools": {"bgc_mining": ["antismash"], "bgc_annotate": []}}, []),
+        ):
+            namespace = _parse_common(config)
+            exec(compile(text[text.index("ENABLED_TOOLS = ") : text.index("# Build pipeline target list")], "Snakefile", "exec"), namespace)
+            assert namespace["BGC_ANNOTATE_TOOLS"] == expected, config
+        assert list(_parse_common({})["BGC_ANNOTATE_DEFAULT_ANNOTATORS"]) == default_annotator_names()
 
     def test_the_strategy_passes_exactly_the_listed_annotators(self, tmp_path: Path, monkeypatch):
         seen: dict[str, Any] = {}
@@ -674,6 +692,6 @@ class TestTheWorkflow:
         for path in (REPO_ROOT / "config" / "config.yaml", REPO_ROOT / ".tests" / "integration" / "config" / "config.yaml"):
             config = yaml.safe_load(path.read_text(encoding="utf-8"))
             _parse_common(config)
-            assert config["tools"]["bgc_annotate"] == [] and config["bgc_annotate"]["strategy"] == "ensemble"
+            assert config["tools"]["bgc_annotate"] == ["antismash_harvest"] and config["bgc_annotate"]["strategy"] == "ensemble"
         assert yaml.safe_load((REPO_ROOT / "config" / "config.yaml").read_text())["timeouts"]["bgc_annotate"] == TOOL_TIMEOUTS_MIN[BGC_ANNOTATE]
         assert "bgc_annotate" in _tuple_of(COMMON_SMK.read_text(encoding="utf-8"), "TIMEOUT_CONFIG_KEYS")

@@ -19,8 +19,9 @@ and gives each translation its sequence key (§1.5). Every annotator then runs o
 
 The evidence tables (§3.1, §3.2) are written from the cache, one row per feature and per locus tag that carries the
 protein's key, sorted as §2.6 says, and the report ``bgc_annotate.json`` (``BgcAnnotateReport``) records the tool
-runs. Reconciliation (§6, T279) is not built: the report carries no gene or BGC summary. With no annotator the report
-says so (status ``no_annotator_run``) and nothing else: no placeholder evidence. Nothing downloads, and the
+runs, with each annotator's notes as warnings and its own summary of the run (``metadata.annotator_summaries``).
+Reconciliation (§6, T279) is not built: the report carries no gene or BGC summary. With no annotator the report says so
+(status ``no_annotator_run``) and nothing else: no placeholder evidence. Nothing downloads, and the
 consolidated report is never written (Chemical Structure reads it while this step runs).
 """
 
@@ -336,6 +337,8 @@ class _Outcome:
     gene_rows: list[AnnotationEvidence]
     bgc_rows: list[AnnotationEvidence] | None
     cache: dict[str, Any]
+    notes: tuple[str, ...] = ()
+    summary: Mapping[str, Any] | None = None
 
 
 class _AnnotatorRun:
@@ -544,12 +547,15 @@ class _AnnotatorRun:
                 f"in the cache and the next run searches only the others. First failure: {errors[0]}"
             )
             return self._failed(description, reason, started, cache)
+        notes, summary = description.notes, dict(description.summary) or None
         try:
             gene_rows = self._expand(chunks)
             bgc_rows = self._expand_bgcs(bgc_chunk) if self.annotator.bgc_rows else None
         except ValueError as exc:  # a cache file that no longer validates: removed, searched again next run
             shutil.rmtree(self.cache_dir, ignore_errors=True)
             return self._failed(description, f"its cache held a row that breaks the contract and was removed: {exc}", started, cache)
+        if notes:
+            self.context.log(f"{self.name}: {len(notes)} note(s): " + " | ".join(notes[:5]))
         with_rows = {row.seq_key for row in gene_rows}
         run = AnnotationToolRun(
             annotator=self.name,
@@ -564,7 +570,7 @@ class _AnnotatorRun:
             wall_time_s=round(time.monotonic() - started, 3),
             status="done",
         )
-        return _Outcome(run, gene_rows, bgc_rows, cache)
+        return _Outcome(run, gene_rows, bgc_rows, cache, notes, summary)
 
     def _expand(self, chunks: Mapping[str, _Chunk]) -> list[AnnotationEvidence]:
         """One row per feature and per locus tag that carries the protein's key (spec §1.5, §3.1)."""
@@ -688,17 +694,23 @@ def run_bgc_annotate(
         cpus=cpus,
         limit=limit,
         log=say,
+        proteins=scope.proteins,
+        bgcs=scope.bgcs,
     )
     order = {name: index for index, name in enumerate(vocabulary().annotators)}
     runs: list[AnnotationToolRun] = []
     warnings: list[AnnotationWarning] = []
     caches: dict[str, Any] = {}
+    summaries: dict[str, Any] = {}
     tables: set[Path] = set()
     evidence_dir = output_dir / EVIDENCE_DIR_NAME
     for annotator in sorted(annotators, key=lambda a: order[a.name]):
         outcome = _AnnotatorRun(annotator, scope, output_dir, context).run(cpus)
         runs.append(outcome.run)
         caches[annotator.name] = outcome.cache
+        warnings.extend(AnnotationWarning(annotator=annotator.name, message=note) for note in outcome.notes)
+        if outcome.summary:
+            summaries[annotator.name] = json.loads(json.dumps(outcome.summary, default=str))
         if outcome.run.status != "done":
             warnings.append(AnnotationWarning(annotator=annotator.name, message=outcome.run.reason or "failed"))
             continue
@@ -735,6 +747,7 @@ def run_bgc_annotate(
             "cpus": cpus,
             "scope": scope.description(),
             "cache": caches,
+            "annotator_summaries": summaries,
             "summaries": RECONCILIATION_NOT_BUILT,
         },
     )

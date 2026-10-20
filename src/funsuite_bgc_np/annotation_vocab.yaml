@@ -9,7 +9,7 @@
 # ingestion test reads the entry names of `levels`, `evidence_classes`, `annotators`, `feature_types`,
 # `roles`, `integrity` and `flags` that way, without a YAML parser).
 
-version: "1.0.0"
+version: "1.1.0"
 
 # §5. Only reconciliation (T279) assigns a gene's level; an annotator writes `level_hint`.
 levels:
@@ -171,8 +171,8 @@ feature_types:
     emitters:
       - {card: T267, annotator: antismash_harvest, evidence_class: imported_tool_output}
   antismash_tfbs:
-    scope: [gene]
-    source: --tfbs (bacterial PWMs; §5, P15)
+    scope: [bgc]
+    source: --tfbs (bacterial PWMs; §5, P15); a hit lies between genes, so it is a BGC row in genome coordinates (1.1.0, T267)
     emitters:
       - {card: T267, annotator: antismash_harvest, evidence_class: imported_tool_output}
   antismash_tta:

@@ -15,12 +15,16 @@ from .annotator import (
     BgcInput,
     ProteinInput,
     annotator_tools,
+    annotators_for_bgc_mining,
     default_annotator_names,
     proteins_fasta,
     register_annotator,
     resolve_annotators,
 )
 from .runner import AnnotationScope, GeneInScope, cache_key_of, load_scope, run_bgc_annotate
+
+# The built annotators register themselves on import (``register_annotator``).
+from . import antismash_harvest  # noqa: E402,F401  (T267)
 
 __all__ = [
     "ANNOTATORS",
@@ -32,6 +36,7 @@ __all__ = [
     "GeneInScope",
     "ProteinInput",
     "annotator_tools",
+    "annotators_for_bgc_mining",
     "cache_key_of",
     "default_annotator_names",
     "load_scope",

@@ -25,11 +25,11 @@ include: "rules/bioactivity_properties.smk"
 # other key of `tools:`). A step after BGC Mining runs when its list holds the step's own name,
 # except BGC Annotate, which runs on every sample: its list names its annotators (T265), and an
 # empty list runs none and writes a report that says no annotator ran. The default list is the
-# annotators the specification runs by default that are built: none yet (cards T267-T279 add them,
-# here and in `bgc_annotate.default_annotator_names()`; a test keeps the two equal).
+# annotators the specification runs by default that are built (antismash_harvest, T267), those whose
+# BGC Mining input tools.bgc_mining makes (`_bgc_annotate_annotators` of common.smk, the web job's rule).
 ENABLED_TOOLS = config.get("tools", {})
 BGC_MINING_TOOLS = ENABLED_TOOLS.get("bgc_mining", ["antismash", "consolidate"])
-BGC_ANNOTATE_TOOLS = ENABLED_TOOLS.get("bgc_annotate", [])
+BGC_ANNOTATE_TOOLS = _bgc_annotate_annotators()
 CHEMICAL_STRUCTURE_TOOLS = ENABLED_TOOLS.get(
     "chemical_structure", ["chemical_structure"]
 )

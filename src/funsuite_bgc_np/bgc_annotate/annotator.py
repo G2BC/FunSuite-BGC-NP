@@ -5,14 +5,15 @@ emits evidence, never a role or a level (§3.3). Each card of T267-T279 builds o
 registered with :func:`register_annotator` under its id of the vocabulary (``annotation_vocab.yaml``, §8). The
 runner (:mod:`funsuite_bgc_np.bgc_annotate.runner`) does the rest for every annotator alike: the scope, the
 translations, one run per distinct sequence key and cache key, the chunks, the cache, the evidence tables and the
-tool-run record. No annotator is built yet: :data:`ANNOTATORS` is empty, so a run writes a report that says no
-annotator ran (status ``no_annotator_run``), never placeholder evidence.
+tool-run record. The built annotators register themselves when :mod:`funsuite_bgc_np.bgc_annotate` is imported:
+``antismash_harvest`` (T267). A run with none writes a report that says no annotator ran (status
+``no_annotator_run``), never placeholder evidence.
 """
 
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, ClassVar, Literal
@@ -89,6 +90,10 @@ class AnnotatorDescription:
     Mining file it reads. The tool, its version, the databases and the parameters make the cache key, so a change in
     any of them runs the annotator again on every protein. ``command`` is the command line (``()`` for an annotator
     that runs no tool) and ``inputs`` the BGC Mining files an ingest annotator reads (relative to the results tree).
+    ``notes`` are the problems of the run worth a reader's attention (the report's ``bgc_annotate_warnings``) and
+    ``summary`` what the annotator says of its run (``metadata.annotator_summaries.<annotator>`` of the report, e.g. the
+    coverage of an ingest annotator's input, T267); neither is in the cache key, and both are made on every run, from
+    the cache too.
     """
 
     tool_version: str
@@ -97,13 +102,17 @@ class AnnotatorDescription:
     parameters: Mapping[str, Any] = field(default_factory=dict)
     command: tuple[str, ...] = ()
     inputs: tuple[str, ...] = ()
+    notes: tuple[str, ...] = ()
+    summary: Mapping[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
 class AnnotatorContext:
     """What an annotator is given besides its proteins: the sample, the consolidated report the scope was read from,
     the CPUs of its chunk, the step's time limit (every subprocess goes through ``reporting.run_process`` /
-    ``run_command`` with it) and ``log``, a line for the run's log."""
+    ``run_command`` with it), ``log``, a line for the run's log, and the whole scope (``proteins`` by sequence key,
+    ``bgcs``), which an ingest annotator reads to tie its BGC Mining file to the genes and to count what lies outside
+    them (T267)."""
 
     sample_id: str
     sample_dir: Path
@@ -111,6 +120,8 @@ class AnnotatorContext:
     cpus: int
     limit: TimeLimit
     log: Callable[[str], None]
+    proteins: Mapping[str, ProteinInput] = field(default_factory=dict)
+    bgcs: tuple[BgcInput, ...] = ()
 
 
 class Annotator(ABC):
@@ -122,12 +133,15 @@ class Annotator(ABC):
     The runner hands it the distinct proteins in chunks of at most ``chunk_size``; ``cpus_per_chunk`` ``None`` gives
     each chunk every CPU of the run (a tool with its own threads: chunks run one after the other), a number lets
     ``cpus // cpus_per_chunk`` chunks run side by side (a single-threaded tool). ``bgc_rows`` says the annotator also
-    writes BGC rows (spec §3.2, :meth:`annotate_bgcs`).
+    writes BGC rows (spec §3.2, :meth:`annotate_bgcs`). ``reads_bgc_mining_tools`` are the BGC Mining tools whose
+    output an ingest annotator reads (``antismash_harvest``: ``antismash``): a run whose BGC Mining did not run them
+    has nothing for it (:func:`annotators_for_bgc_mining`, the Snakemake parse-time check, the web job).
     """
 
     name: ClassVar[str]
     tool: ClassVar[str]
     required_tools: ClassVar[tuple[str, ...]] = ()
+    reads_bgc_mining_tools: ClassVar[tuple[str, ...]] = ()
     chunk_size: ClassVar[int] = 1000
     cpus_per_chunk: ClassVar[int | None] = None
     bgc_rows: ClassVar[bool] = False
@@ -150,7 +164,7 @@ class Annotator(ABC):
         raise NotImplementedError(f"{self.name} writes no BGC rows")
 
 
-#: The annotators that are built, by id. Each card of T267-T279 registers its own; until then a run has none.
+#: The annotators that are built, by id. Each card of T267-T279 registers its own (``antismash_harvest``, T267).
 ANNOTATORS: dict[str, type[Annotator]] = {}
 
 
@@ -178,7 +192,7 @@ def _vocabulary_order(names: Sequence[str]) -> list[str]:
 
 def default_annotator_names() -> list[str]:
     """The annotators a run uses when none are named: the built ones the vocabulary marks ``default`` (decision 38),
-    in the vocabulary's order. ``[]`` while none is built."""
+    in the vocabulary's order."""
     vocab = vocabulary()
     return [name for name in vocab.annotators if vocab.annotators[name].get("default") and name in ANNOTATORS]
 
@@ -193,7 +207,7 @@ def resolve_annotators(names: Sequence[str] | None) -> list[Annotator]:
     if len(chosen) != len(set(chosen)):
         raise ValueError(f"an annotator is named twice: {', '.join(chosen)}")
     vocab = vocabulary()
-    built = ", ".join(_vocabulary_order(list(ANNOTATORS))) or "none yet (cards T267-T279 build them)"
+    built = ", ".join(_vocabulary_order(list(ANNOTATORS))) or "none"
     for name in chosen:
         if name in ANNOTATORS:
             continue
@@ -207,6 +221,18 @@ def resolve_annotators(names: Sequence[str] | None) -> list[Annotator]:
             )
         raise ValueError(f"unknown annotator {name!r}. Built annotators: {built}.")
     return [ANNOTATORS[name]() for name in _vocabulary_order(chosen)]
+
+
+def annotators_for_bgc_mining(bgc_mining_tools: Iterable[str], names: Sequence[str] | None = None) -> list[str]:
+    """The annotators named (``None``: the defaults) whose BGC Mining input the run has: those whose
+    ``reads_bgc_mining_tools`` are all in ``bgc_mining_tools``. A web job runs these (T267: ``antismash_harvest`` only
+    when antiSMASH is among its BGC Mining tools); a name that is not a built annotator is a ``ValueError``."""
+    tools = {str(tool).strip().lower() for tool in bgc_mining_tools}
+    return [
+        annotator.name
+        for annotator in resolve_annotators(names)
+        if all(tool in tools for tool in annotator.reads_bgc_mining_tools)
+    ]
 
 
 def annotator_tools(names: Sequence[str] | None) -> list[str]:

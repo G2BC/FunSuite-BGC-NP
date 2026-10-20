@@ -79,8 +79,15 @@ def _targets(config: dict) -> list[str]:
     """TARGETS as the Snakefile builds them for one sample ``s``."""
     text = SNAKEFILE.read_text(encoding="utf-8")
     block = text[text.index("ENABLED_TOOLS = ") : text.index("rule all:")]
+    from funsuite_bgc_np.bgc_annotate import annotators_for_bgc_mining
+
+    tools = config.get("tools") or {}
     namespace = {
         "config": config,
+        # common.smk's function (test_annotation_antismash_harvest.py keeps the two equal)
+        "_bgc_annotate_annotators": lambda: tools["bgc_annotate"]
+        if "bgc_annotate" in tools
+        else annotators_for_bgc_mining(tools.get("bgc_mining", ["antismash", "consolidate"])),
         "GENOMES": ["s"],
         "expand": lambda pattern, sample: [pattern.format(sample=name) for name in sample],
     }
@@ -115,7 +122,8 @@ class TestShippedConfigs(unittest.TestCase):
             with self.subTest(config=str(path.relative_to(REPO_ROOT))):
                 config = _shipped(path)
                 self.assertEqual(tuple(config["tools"]), STEP_IDS)
-                self.assertEqual(config["tools"]["bgc_annotate"], [])  # until an annotator is built (T267-T279)
+                # the built annotators the specification runs by default (T267: antismash_harvest)
+                self.assertEqual(config["tools"]["bgc_annotate"], ["antismash_harvest"])
                 for step in TARGET_STEPS:
                     self.assertEqual(config["tools"][step], [step])  # the entry is the step's own id (Q2)
                     self.assertIn(step, config)  # its settings section

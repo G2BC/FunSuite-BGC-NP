@@ -2091,11 +2091,24 @@ class TestSampleSheetDryRun(unittest.TestCase):
             self.assertIn(f"Samples (1): gen_a (from {good})", output)
 
 
+def _bgc_annotate_annotators_of(config: dict) -> list[str]:
+    """common.smk's `_bgc_annotate_annotators` for ``config``: `tools.bgc_annotate`, else the default annotators whose
+    BGC Mining input the config's tools.bgc_mining makes."""
+    from funsuite_bgc_np.bgc_annotate import annotators_for_bgc_mining
+
+    tools = config.get("tools") or {}
+    if "bgc_annotate" in tools:
+        return tools["bgc_annotate"]
+    return annotators_for_bgc_mining(tools.get("bgc_mining", ["antismash", "consolidate"]))
+
+
 def _run_onstart(config: dict) -> None:
     """Execute the real `onstart:` body of workflow/Snakefile against ``config``.
 
     The per-step tool lists come from the Snakefile's own lines; Snakemake's `shell`, `workflow`
-    and `logger` and common.smk's `gate_container_images` are stand-ins (no image, no apptainer).
+    and `logger` and common.smk's `gate_container_images` and `_bgc_annotate_annotators` are stand-ins
+    (no image, no apptainer; the annotators as the package chooses them, which
+    test_annotation_antismash_harvest.py keeps equal to common.smk's).
     """
     text = (REPO_ROOT / "workflow" / "Snakefile").read_text(encoding="utf-8")
     steps = text[text.index("ENABLED_TOOLS = ") : text.index("# Build pipeline target list")]
@@ -2107,6 +2120,7 @@ def _run_onstart(config: dict) -> None:
         "shell": lambda command: None,
         "logger": mock.Mock(),
         "gate_container_images": lambda use_apptainer: {},
+        "_bgc_annotate_annotators": lambda: _bgc_annotate_annotators_of(config),
         "workflow": types.SimpleNamespace(
             deployment_settings=types.SimpleNamespace(deployment_method=set(), apptainer_args="")
         ),

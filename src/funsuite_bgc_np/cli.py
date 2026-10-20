@@ -1604,7 +1604,8 @@ def build_parser() -> argparse.ArgumentParser:
         "bgc-annotate",
         help=f"{step_title(BGC_ANNOTATE)}: annotate every gene of the consolidated BGCs with the evidence of each annotator, "
         "run once per distinct protein (sequence key) and cached. Writes bgc_annotate.json and, per annotator, "
-        "evidence/<annotator>.tsv. No annotator is built yet: the report then says no annotator ran.",
+        "evidence/<annotator>.tsv. Built: antismash_harvest (every annotation of the BGC Mining antiSMASH run, no tool runs); "
+        "with no annotator the report says that none ran.",
     )
     annotate_parser.add_argument(
         "sample_dir_or_json",
@@ -1632,7 +1633,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         metavar="NAME[,NAME...]",
         help="Comma-separated annotators to run (tools.bgc_annotate in config/config.yaml); an empty value runs none. "
-        "Default: the built annotators the specification runs by default (none yet: cards T267-T279 build them).",
+        "Default: the built annotators the specification runs by default (antismash_harvest; cards T268-T279 add the others).",
     )
     _add_log_dir_option(annotate_parser, LOGS_BESIDE_REPORT)
 
@@ -3339,7 +3340,7 @@ def main(argv: list[str] | None = None) -> int:
             why = (
                 f"none was listed (built: {', '.join(sorted(ANNOTATORS))}; default: {', '.join(default_annotator_names()) or 'none'})"
                 if ANNOTATORS
-                else "none is built yet (cards T267-T279 build them)"
+                else "none is built"
             )
             reporter.progress(f"No annotator runs: {why}. The report records that no annotator ran.", log_file=log)
         report = run_bgc_annotate(

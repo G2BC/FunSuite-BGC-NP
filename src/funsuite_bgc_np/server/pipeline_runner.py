@@ -36,7 +36,7 @@ with contextlib.suppress(ImportError, ValueError):
     matplotlib.use("Agg", force=True)
 
 from ..base import extract_sample_name
-from ..bgc_annotate.annotator import ANNOTATORS, default_annotator_names
+from ..bgc_annotate.annotator import ANNOTATORS, annotators_for_bgc_mining
 from ..bgc_mac_map import esm_working_set_limit
 from ..bigscape import BIGSCAPE_HASH_SEED, BIGSCAPE_NUMPY_SEED
 from ..cassis import (
@@ -1078,15 +1078,24 @@ def bgc_annotate_python() -> Path:
     return Path(sys.executable)
 
 
-def bgc_annotate_command(python: Path, consolidated_json: Path, sample_out_dir: Path, log_dir: Path, cpus: int | None = None) -> list[str]:
+def bgc_annotate_command(
+    python: Path,
+    consolidated_json: Path,
+    sample_out_dir: Path,
+    log_dir: Path,
+    cpus: int | None = None,
+    annotators: Sequence[str] = (),
+) -> list[str]:
     """The ``funsuite bgc-annotate`` call of a web job (T266), run with ``python`` (:func:`bgc_annotate_python`).
 
-    The run the CLI makes with no ``--annotators``: the built annotators the specification runs by default (decision 21:
-    the web job chooses none; :func:`job_parameters` records them), on the BGC Mining report this job wrote, writing the
-    output-contract path the Snakemake rule declares (``bgc_annotate/bgc_annotate.json``). Its own run logs go under
-    ``log_dir``. ``--cpus`` is the job's whole allocation (``None``: every available CPU, T100), as Chemical Structure's
-    beside it (decision 39, ``docs/pipeline_five_steps.md`` §7 Q4). No ``--timeout-min``: the command bounds its
-    annotators by ``TOOL_TIMEOUTS_MIN["bgc_annotate"]``, the limit this runner also puts on it.
+    It names its ``annotators`` (``--annotators=``, empty for none): the ones :func:`job_parameters` records, the built
+    annotators the specification runs by default whose BGC Mining input the job has (decision 21: the web job chooses
+    none; T267: ``antismash_harvest`` only when antiSMASH is among the job's BGC Mining tools,
+    ``annotators_for_bgc_mining``). It runs on the BGC Mining report this job wrote, writing the output-contract path the
+    Snakemake rule declares (``bgc_annotate/bgc_annotate.json``). Its own run logs go under ``log_dir``. ``--cpus`` is the
+    job's whole allocation (``None``: every available CPU, T100), as Chemical Structure's beside it (decision 39,
+    ``docs/pipeline_five_steps.md`` §7 Q4). No ``--timeout-min``: the command bounds its annotators by
+    ``TOOL_TIMEOUTS_MIN["bgc_annotate"]``, the limit this runner also puts on it.
     """
     return [
         str(python),
@@ -1100,6 +1109,7 @@ def bgc_annotate_command(python: Path, consolidated_json: Path, sample_out_dir: 
         str(resolve_cpus(cpus)),
         "--log-dir",
         str(log_dir),
+        f"--annotators={','.join(annotators)}",
     ]
 
 
@@ -1227,9 +1237,10 @@ def job_parameters(
         "cpus": resolve_cpus(cpus),
         BGC_MINING: bgc_mining,
         BGC_ANNOTATE: {
-            # The annotators `funsuite bgc-annotate` runs with no --annotators (the web job names none): the built ones the
-            # specification runs by default, [] while none is built (T267-T279). An annotator card adds its own thresholds.
-            "annotators": default_annotator_names(),
+            # The annotators `funsuite bgc-annotate` runs: the built ones the specification runs by default whose BGC Mining
+            # input this job has (T267: antismash_harvest when antiSMASH is among its tools). An annotator card adds its own
+            # thresholds.
+            "annotators": annotators_for_bgc_mining(mining_tools),
             # It runs at the same time as Chemical Structure, and each of the two gets the job's whole allocation, not a
             # share of it (decision 39, docs/pipeline_five_steps.md §7 Q4).
             "runs_beside": CHEMICAL_STRUCTURE,
@@ -1481,15 +1492,18 @@ def bgc_annotate_card(report: BgcAnnotateReport) -> str:
     """The line of BGC Annotate's card (T266), from its report and nothing else: which annotators ran and on how many
     proteins they found a row, or that none ran (and why, when none is built), and the scope the report records."""
     done = [run for run in report.tool_runs if run.status == "done"]
+    failed = [run for run in report.tool_runs if run.status == "failed"]
     if done:
         ran = "; ".join(
             f"{run.annotator}: {run.keys_with_rows or 0} of {run.keys_searched or 0} protein(s) with a row" for run in done
         )
         line = f"{len(done)} annotator(s) ran ({ran})"
     elif not ANNOTATORS:
-        line = f"No annotator ran: none is built yet (cards T267-T279 build them); the report says so (status {report.status})"
+        line = f"No annotator ran: none is built; the report says so (status {report.status})"
     else:
         line = f"No annotator ran (status {report.status})"
+    if failed:
+        line += f"; {len(failed)} failed (" + "; ".join(f"{run.annotator}: {run.reason}" for run in failed) + ")"
     scope = report.metadata.get("scope")
     if isinstance(scope, dict):
         line += (
@@ -1522,7 +1536,9 @@ class _AnnotateBranch:
         sample_out_dir: Path,
         cpus: int | None,
         stop: ProcessStop,
+        annotators: Sequence[str] = (),
     ) -> None:
+        self.annotators = tuple(annotators)
         self.job_manager = job_manager
         self.job_id = job_id
         self.reporter = reporter
@@ -1566,7 +1582,7 @@ class _AnnotateBranch:
         self.job_manager.append_log(self.job_id, f"{title} runs with {python} (log: {log})")
         try:
             self.reporter.stream_command(
-                bgc_annotate_command(python, self.consolidated_json, self.sample_out_dir, log.parent, self.cpus),
+                bgc_annotate_command(python, self.consolidated_json, self.sample_out_dir, log.parent, self.cpus, self.annotators),
                 log_file=log,
                 limit=TimeLimit.start(BGC_ANNOTATE, tool=f"{label} with {python}"),
                 env=_bgc_annotate_env(self.cpus),
@@ -2240,9 +2256,15 @@ def run_pipeline_worker(
             ),
         ]
         _preflight(job_manager, job_id, reporter, BGC_MINING, bgc_mining_required)
-        # BGC Annotate's annotators (the defaults: decision 21) are verified now too, before BGC Mining runs for hours; the
-        # command checks them again when it starts. None while no annotator is built (T267-T279).
-        _preflight(job_manager, job_id, reporter, BGC_ANNOTATE, required_tools_for_step(BGC_ANNOTATE))
+        # BGC Annotate's annotators (the defaults whose BGC Mining input the job has: decision 21, T267) are verified now
+        # too, before BGC Mining runs for hours; the command checks them again when it starts.
+        _preflight(
+            job_manager,
+            job_id,
+            reporter,
+            BGC_ANNOTATE,
+            required_tools_for_step(BGC_ANNOTATE, annotators=parameters[BGC_ANNOTATE]["annotators"]),
+        )
         if deeppk:
             # Bioactivity & Properties verifies Deep-PK again, but only after hours of the steps before it: check it now, offline.
             job_manager.append_log(
@@ -2474,7 +2496,14 @@ def run_pipeline_worker(
         job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
         stop = ProcessStop()
         annotate = _AnnotateBranch(
-            job_manager, job_id, reporter, consolidated_json=consolidated_json, sample_out_dir=sample_out_dir, cpus=cpus, stop=stop
+            job_manager,
+            job_id,
+            reporter,
+            consolidated_json=consolidated_json,
+            sample_out_dir=sample_out_dir,
+            cpus=cpus,
+            stop=stop,
+            annotators=parameters[BGC_ANNOTATE]["annotators"],
         )
         annotate_thread = threading.Thread(target=annotate.run, name=f"{job_id}-{stage_of(BGC_ANNOTATE)}", daemon=True)
         annotate_thread.start()

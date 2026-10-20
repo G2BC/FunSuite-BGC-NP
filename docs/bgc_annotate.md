@@ -170,7 +170,7 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `antismash_rre` | T267 | imported_tool_output | `--rre` |
 | `antismash_gene_kind` | T267 | imported_tool_output | gene kind (biosynthetic, additional, transport, regulatory, other) |
 | `antismash_ripp_precursor` | T267 | imported_tool_output | RiPP precursor predictions |
-| `antismash_tfbs` | T267 | imported_tool_output | `--tfbs` (bacterial PWMs; §5, P15) |
+| `antismash_tfbs` (**BGC**) | T267 | imported_tool_output | `--tfbs` (bacterial PWMs; §5, P15); a hit lies between genes, so its rows are BGC rows in genome coordinates (T267) |
 | `antismash_tta` | T267 | imported_tool_output | TTA codons (bacterial; §5, P15) |
 | `antismash_other` | T267 | imported_tool_output | any module output not mapped above, gene or **BGC** scope, never dropped |
 | `cassis_motif` (**BGC**) | T267 | genomic_context | `--cassis` motifs and sites (the borders are Step 1's) |
@@ -463,7 +463,7 @@ also adds the tool to `docs/third_party_licenses.md` and `NOTICE`. Tools already
 
 | Tool / data | Card | Applicability on fungi | Licence |
 |---|---|---|---|
-| antiSMASH 8.0.4 (`--taxon fungi`) | T267 | rule detections, Pfam/TIGRFAM, GO, CASSIS motifs: primary/secondary; NRPS/PKS specificity, KR stereochemistry, T2PKS, RRE, Resfams, smCOG: capped (E4); TFBS (bacterial PWMs) and TTA codons: capped (E5, never a role); which modules emit anything for a fungal genome is *unverified*, measured by T267 | AGPL-3.0 (verified) |
+| antiSMASH 8.0.4 (`--taxon fungi`) | T267 | rule detections, Pfam/TIGRFAM, GO, CASSIS motifs: primary/secondary; NRPS/PKS specificity, KR stereochemistry, T2PKS, RRE, Resfams, smCOG: capped (E4); TFBS (bacterial PWMs) and TTA codons: capped (E5, never a role). Measured by T267 on two 13-toggle runs of A. fumigatus Af293 (chromosomes 5 and 6): the RiPP modules (lanthi-, lasso-, sacti-, thiopeptides), RRE, T2PKS, TTA (antiSMASH skips it below a GC content of 0.65; Af293 is 0.49) and the halogenase, MITE and extra-profile gene functions emit nothing; every other module does (§11) | AGPL-3.0 (verified) |
 | InterProScan 6 and its members | T268, T275 | taxon-agnostic models: primary; SignalP 6 in its eukaryotic mode, DeepTMHMM2, Phobius: secondary (localization: E3 hints, never a role, §5). The installed release is 6.0.2.2; 6.0.3.0 was released upstream on 2026-10-15 and T255 pins it (decision 39) | InterProScan Apache-2.0 (verified); member licences per decision 32. SignalP 6.0: DTU Health Tech academic licence (verified: the licence file of the user's package, read 2026-10-19), installed only from the user's own copy (decision 40, T293) and never redistributed; DeepTMHMM2: "The downloadable version is free for academic use. Please inquire for commercial licensing." (README of `fteufel/DeepTMHMM2`; no LICENSE file, GitHub API `license: null`; its pyproject classifier says MIT; verified 2026-10-19), run from InterProScan's own image; Phobius run only when installed (decision 39). All three are flagged for the AGPL review (decision 13) |
 | DeepLoc 2.1 (Fast model, ESM-1b) | T275 (install T293) | secondary: a eukaryotic localization predictor, localization evidence only (a hint, never a role, §5); its Fast model reads at most 1022 residues (the first and last 511 of a longer protein) | DTU Health Tech academic licence (verified: the licence file of the user's package, read 2026-10-19): use and copies for internal research at one site, no redistribution, no modification; installed only from the user's own copy (decision 40) and never redistributed; flagged for the AGPL review (decision 13). The ESM-1b weights it reads come from fair-esm (`facebookresearch/esm`, MIT), downloaded at setup |
 | SMIPS anchors | T268 | primary (made for fungal NRPS/PKS anchors) | as `docs/third_party_licenses.md` records |
@@ -507,3 +507,78 @@ nothing in the pipeline reads them or downloads anything for them.
    exactly as the runner writes an annotator's input; each is a row of the gold table (`tiny_class`).
 6. **Not covered.** No fungal gene of MIBiG 4.0 records `Resistance/immunity`, `Other`, `Maturation` or `Precursor`, so
    `resistance_immunity` and `other_enzymatic` have no gold label and the two FunSuite mappings of §4.3 touch no gene.
+
+## 11. The antiSMASH harvest (`antismash_harvest`, T267)
+
+The annotator `antismash_harvest` (`src/funsuite_bgc_np/bgc_annotate/antismash_harvest.py`) is the first built annotator
+and a default one (decision 38). It runs no tool: it reads the antiSMASH JSON report BGC Mining wrote,
+`results/<sample>/antismash/<genome>.json` (decision 35: one 13-toggle antiSMASH 8.0.4 run per sample), and turns each
+module output into evidence rows. `src/funsuite_bgc_np/bgc_annotate/antismash_module_map.yaml` (package data, from the
+pack's `resources/antismash/antismash_module_map.yaml`, checked on 2026-10-20 against two real 13-toggle JSONs and
+against the antiSMASH 8.0.4 source of each module's `to_json`) maps every key the JSON holds; the code reads it through
+the repository's readers where they exist (`consolidation.parsers.antismash`: the report files, the CASSIS predictions,
+a KnownClusterBlast entry as a MIBiG hit; `routing_evidence`: the `active_site_finder` checks and the NRPS/PKS region
+predictions) and has one reader per module for the rest.
+
+1. **What it reads, and where the rows go.** Gene rows are written for the genes of the consolidated BGCs (§1), tied by
+   locus tag (antiSMASH names a CDS by its locus tag, else gene name, else protein id) and checked by sequence key: a
+   gene whose antiSMASH translation is not the one BGC Mining's GenBank gives gets no row and a warning. A module output
+   on any other gene (`--fullhmmer` covers the whole genome) is counted (`outside_scope`), not ingested. BGC rows are
+   written for the consolidated BGCs that hold the antiSMASH region the result belongs to, by the consolidated report's
+   own link (a `tool_predictions` entry `antiSMASH_8` with the region's id); a CASSIS prediction goes to the BGCs that
+   hold its anchor gene. A protein two locus tags carry gets the union of the two genes' facts (spec §1.5), each row
+   naming the antiSMASH CDS it was read on (`antismash_cds`).
+
+   | Module (option) | Feature type | Level hint | Rows |
+   |---|---|---|---|
+   | `hmm_detection` (always, `relaxed`) | `antismash_domain`, `miner_core_call` | E3, E3 | each rule profile a CDS hits (`sec_met_domain`: bitscore, E-value, seeds, the rules it defines); a CDS whose hits define a rule is an antiSMASH core gene, `antiSMASH:<rule>` |
+   | `nrps_pks_domains` (always) | `antismash_nrps_pks_domain` | E3 | each `aSDomain` (with its subtypes), `CDS_motif` (`motif:<name>`) and `aSModule` (`module:<type>`, its flags) |
+   | `nrps_pks` (always) | `antismash_nrps_pks_domain`; `antismash_bgc_prediction` (**BGC**) | E4; E4 | each per-domain prediction: `consensus:<substrate>` (A or AT domain, with antiSMASH's NRPyS, Minowa and ATSignature results as snippets), `<method>:<value>` (KR activity and stereochemistry, C-domain checks); each candidate cluster's polymer and SMILES (`nrps_pks:candidate_cluster<n>`) |
+   | `genefunctions` (smcogs, resist, mite, halogenases, extras) and `smcog_trees` (`--smcog-trees`) | `antismash_smcog`; `antismash_gene_function` | E4; E4 (resist, extras), E3 (MITE, halogenases) | each tool's best hit on a CDS (function, subfunctions, EC groups; an smCOG row names its tree and the tree image under `antismash/smcogs/`) |
+   | `cluster_hmmer` (`--clusterhmmer`), `full_hmmer` (`--fullhmmer`) | `antismash_pfam` | E3 | each Pfam hit, by accession without version; the two hmmer runs' hits of one accession and position are one row (`sources`) |
+   | `tigrfam` (`--tigrfam`) | `antismash_tigrfam` | E3 | each TIGRFAM hit |
+   | `pfam2go` (`--pfam2go`) | `antismash_go` | E3 | each GO term of a gene's Pfam rows, as antiSMASH's own `Pfam2GoResults.from_json` maps them (`pfam`: the accessions that carry it) |
+   | `active_site_finder` (`--asf`) | `antismash_active_site` | E3 | each checked domain with antiSMASH's findings as written (T277 does not repeat them, §4.4) |
+   | `terpene` (always) | `antismash_terpene_domain`; `antismash_bgc_prediction` (**BGC**) | E3; E4 | each terpene domain (subtypes, reactions); each predicted product (`terpene:<product>`) |
+   | `t2pks` | `antismash_bgc_prediction` (**BGC**) | E4 | each protocluster prediction (snippet) |
+   | `rrefinder` (`--rre`) | `antismash_rre` | E4 | each RRE hit |
+   | `lanthipeptides`, `lassopeptides`, `sactipeptides`, `thiopeptides` | `antismash_ripp_precursor` | E4 | each precursor (`<module>:<core>`); CompaRiPPson hits are kept as `antismash_other` |
+   | `tfbs_finder` (`--tfbs`) | `antismash_tfbs` (**BGC**) | E5 | each binding-site hit, in genome coordinates (`coord_system: genome`), with the regulator's species |
+   | `tta` (always) | `antismash_tta` | E5 | each TTA codon, on the CDS that holds it |
+   | `cassis` (`--cassis`) | `cassis_motif` (**BGC**) | E4 | each CASSIS prediction of an anchor a consolidated BGC holds: its span, motifs, scores and abundances; the borders are Step 1's |
+   | `clusterblast` (`--cb-knownclusters`, `--cb-general`, `--cb-subclusters`) | `mibig_similarity`; `antismash_clusterblast` (**BGC**) | E4 | every ranked reference of each region: `knownclusterblast:<MIBiG accession>` (the fields of a `MibigHit`), `clusterblast:` / `subclusterblast:<accession>:<cluster>` (scores, the query genes it pairs) |
+   | `cluster_compare` (`--cc-mibig`) | `mibig_similarity` (**BGC**) | E4 | every scored MIBiG reference of each region and mode (`clustercompare:<mode>:<reference>`) |
+   | `sideloader` (`--sideload`, never passed) and any module the map does not know | `antismash_other` | E5 | one row per consolidated BGC of the record, with the JSON path and a snippet of at most 2 KB, and a warning |
+
+   The `gene_kind` qualifier of a CDS gives `antismash_gene_kind`, E3 when a source of the kind (the tool of its
+   `gene_functions` lines) is the rule-based detection, MITE or a halogenase profile, else E4 (smCOG, Resfams, extra
+   profiles). Every other CDS qualifier is either a projection of a module harvested above (`gene_functions`,
+   `sec_met_domain`, `NRPS_PKS`), the gene's identity (`translation`, `locus_tag`, `protein_id`, `gene`, `product`,
+   `transl_table`) or the input file's own note, which antiSMASH keeps as it was and which is never read (decision 34:
+   `EC_number`, `db_xref`, `note` ...). The feature types of the record are projections of the modules (`PFAM_domain`,
+   `promoter`, `subregion`), Step 1's catalogue (`region`, `protocluster`, `proto_core`, `cand_cluster`, read by
+   consolidation) or the input's (`gene`, `mRNA`, `tRNA` ...); one antiSMASH made that the map does not know is kept as
+   `antismash_other`.
+2. **TFBS hits on a fungus (P15).** antiSMASH 8.0.4's TFBS finder holds 50 position weight matrices, every one a bacterial
+   regulator's (`modules/tfbs_finder/data/PWMs.json`: Streptomyces, E. coli, Bacillus, Pseudomonas ...; card T258 saw
+   CatR, LexA and RutR matches on Af293). A hit is recorded as antiSMASH wrote it, with the regulator's species and
+   `policy` "P15: a bacterial regulator's PWM; never a role or a level", at level E5. A hit lies between genes, so
+   `antismash_tfbs` is a BGC-scope feature type (vocabulary 1.1.0, T267; it was gene scope in 1.0.0).
+3. **Provenance.** Every row carries `tool` `antiSMASH`, `tool_version` and `method` `upstream:antiSMASH@<version>`
+   from the JSON's own `version`. A row of a database search names it: `Pfam-A` with the release in the path antiSMASH
+   records (35.0), `MIBiG` with KnownClusterBlast's `data_version` (4.0), `MITE` with its version (1.3); the databases
+   whose release the JSON does not record (TIGRFAMs, Resfams, ClusterBlast, ClusterCompare's MIBiG) carry
+   `antismash-<version>` with `"version_source": "pinned"`: the release antiSMASH's own download step installs and
+   checks for that antiSMASH version (spec §3.4). antiSMASH's bundled profiles (rule profiles, NRPS/PKS domains,
+   smCOGs, terpene, halogenase and extra profiles, the Pfam-to-GO map) are named by the tool's version alone.
+4. **Coverage.** The report's `metadata.annotator_summaries.antismash_harvest` lists every key of the JSON (modules, CDS
+   qualifiers, feature types, record and top-level keys) with what became of it, the rows per feature type and, per
+   module, the rows on the consolidated BGCs' genes, the entries on other genes and the BGC rows. The coverage is 100 %
+   by construction: a key is harvested, declared or kept as `antismash_other`, never dropped.
+5. **Re-harvest.** The cache key holds the sha256 of the JSON, the map's version and sha256 and a fingerprint of the
+   scope (the proteins' locus tags and the BGCs' antiSMASH regions), so a run on an unchanged JSON and scope reads the
+   cache and writes the same bytes; any change harvests again (nothing runs either way).
+6. **No antiSMASH in BGC Mining.** The annotator then has nothing to read (`Annotator.reads_bgc_mining_tools`): Snakemake
+   refuses `antismash_harvest` in `tools.bgc_annotate` without `antismash` in `tools.bgc_mining` when it parses the
+   config, a config without `tools.bgc_annotate` and a web job run the default annotators whose BGC Mining input they
+   have, and `funsuite bgc-annotate` on such a tree records the annotator as failed, saying why.

@@ -1,0 +1,240 @@
+# The antiSMASH harvest map of BGC Annotate (T267; docs/bgc_annotate.md §4.1, §5, §7 and "The antiSMASH harvest").
+#
+# One entry per key of the antiSMASH JSON the annotator `antismash_harvest` meets: the run's top-level keys, each
+# record's keys, the module names of `records[].modules`, the feature types of `records[].features` and the qualifiers
+# of their CDS features. Every key is either harvested into a feature type of `annotation_vocab.yaml` (the level hint
+# of its rows is written here, spec §5), declared as something that is not evidence (the input's own data, Step 1's
+# catalogue, a projection of a module harvested elsewhere, run metadata), or, when the map does not know it, kept as
+# `antismash_other` rows with the raw path and a snippet of at most 2 KB, and a warning. Nothing is dropped.
+#
+# Written from the pack's `resources/antismash/antismash_module_map.yaml` (the user's card pack v1.4.1, decision 37)
+# and checked by T267 on 2026-10-20 against two real 13-toggle runs of antiSMASH 8.0.4 (`--taxon fungi`, profile
+# `full`: NC_007199.1 and NC_007198.1 of A. fumigatus Af293) and against the antiSMASH 8.0.4 source of each module's
+# `to_json` (the `funsuite-antismash` env). A JSON of another antiSMASH version is harvested with this map and the
+# summary says so.
+
+antismash_version: "8.0.4"
+map_version: "1.0.0"
+
+# `records[].modules`, by module name (the Python module of antiSMASH 8.0.4 that wrote it). `parts` are the rows a
+# module gives: each with its feature type and the level hint spec §5 sets for it. `status: harvested` is read by
+# the harvest; `status: other` is a module the harvest has no reader for (kept as `antismash_other`).
+modules:
+  antismash.detection.hmm_detection:
+    option: always (--hmmdetection-strictness relaxed)
+    status: harvested
+    parts:
+      rule_profile_hit: {feature_type: antismash_domain, level_hint: E3}
+      core_gene: {feature_type: miner_core_call, level_hint: E3}
+  antismash.detection.nrps_pks_domains:
+    option: always
+    status: harvested
+    reads: its aSDomain, CDS_motif and aSModule features (the domain ids the nrps_pks predictions are keyed by)
+    parts:
+      domain: {feature_type: antismash_nrps_pks_domain, level_hint: E3}
+      motif: {feature_type: antismash_nrps_pks_domain, level_hint: E3}
+      module: {feature_type: antismash_nrps_pks_domain, level_hint: E3}
+  antismash.modules.nrps_pks:
+    option: always
+    status: harvested
+    parts:
+      # A-domain and AT specificity, KR stereochemistry: bacterial-trained predictions (spec §5, P15)
+      domain_prediction: {feature_type: antismash_nrps_pks_domain, level_hint: E4}
+      region_prediction: {feature_type: antismash_bgc_prediction, level_hint: E4}
+  antismash.detection.genefunctions:
+    option: always (smcogs, resist, mite, halogenases, extras)
+    status: harvested
+    parts:
+      best_hit: {feature_type: by genefunction_tools, level_hint: by genefunction_tools}
+  antismash.modules.smcog_trees:
+    option: --smcog-trees
+    status: harvested
+    reads: the tree of each smCOG hit, recorded on that hit's antismash_smcog row (its image under antismash/smcogs/)
+    parts:
+      tree: {feature_type: antismash_smcog, level_hint: E4}
+  antismash.detection.cluster_hmmer:
+    option: --clusterhmmer
+    status: harvested
+    parts:
+      pfam_hit: {feature_type: antismash_pfam, level_hint: E3}
+  antismash.detection.full_hmmer:
+    option: --fullhmmer
+    status: harvested
+    parts:
+      pfam_hit: {feature_type: antismash_pfam, level_hint: E3}
+  antismash.detection.tigrfam:
+    option: --tigrfam
+    status: harvested
+    parts:
+      tigrfam_hit: {feature_type: antismash_tigrfam, level_hint: E3}
+  antismash.modules.pfam2go:
+    option: --pfam2go
+    status: harvested
+    reads: antiSMASH's Pfam-to-GO mapping, applied to every Pfam hit of the gene as antiSMASH's own Pfam2GoResults.from_json does
+    parts:
+      go_term: {feature_type: antismash_go, level_hint: E3}
+  antismash.modules.active_site_finder:
+    option: --asf
+    status: harvested
+    parts:
+      checked_domain: {feature_type: antismash_active_site, level_hint: E3}
+  antismash.modules.terpene:
+    option: always
+    status: harvested
+    parts:
+      terpene_domain: {feature_type: antismash_terpene_domain, level_hint: E3}
+      product: {feature_type: antismash_bgc_prediction, level_hint: E4}
+  antismash.modules.t2pks:
+    option: always (type II PKS protoclusters only)
+    status: harvested
+    parts:
+      # T2PKS predictions are bacterial-trained (spec §5, P15)
+      protocluster_prediction: {feature_type: antismash_bgc_prediction, level_hint: E4}
+  antismash.modules.rrefinder:
+    option: --rre
+    status: harvested
+    parts:
+      rre_hit: {feature_type: antismash_rre, level_hint: E4}
+  antismash.modules.lanthipeptides:
+    option: always (lanthipeptide protoclusters only)
+    status: harvested
+    parts:
+      precursor: {feature_type: antismash_ripp_precursor, level_hint: E4}
+  antismash.modules.lassopeptides:
+    option: always (lassopeptide protoclusters only)
+    status: harvested
+    parts:
+      precursor: {feature_type: antismash_ripp_precursor, level_hint: E4}
+  antismash.modules.sactipeptides:
+    option: always (sactipeptide protoclusters only)
+    status: harvested
+    parts:
+      precursor: {feature_type: antismash_ripp_precursor, level_hint: E4}
+  antismash.modules.thiopeptides:
+    option: always (thiopeptide protoclusters only)
+    status: harvested
+    parts:
+      precursor: {feature_type: antismash_ripp_precursor, level_hint: E4}
+  antismash.modules.tfbs_finder:
+    option: --tfbs
+    status: harvested
+    # antiSMASH 8.0.4's TFBS finder holds 50 position weight matrices (modules/tfbs_finder/data/PWMs.json), every one
+    # of a bacterial regulator (Streptomyces, E. coli, Bacillus, Pseudomonas ...): on a fungus a hit is a match of a
+    # bacterial model, E5 and never a role or a level (spec §5, P15). A hit lies between genes, so its rows are BGC
+    # rows with genome coordinates.
+    parts:
+      binding_site: {feature_type: antismash_tfbs, level_hint: E5}
+  antismash.modules.tta:
+    option: always (only when the record's GC content reaches the TTA threshold, 0.65)
+    status: harvested
+    parts:
+      tta_codon: {feature_type: antismash_tta, level_hint: E5}
+  antismash.detection.cassis:
+    option: --cassis
+    status: harvested
+    reads: the motif and site facts of each CASSIS prediction (the borders are Step 1's, consolidation's cassis_boundaries); its `promoters` are the promoter sequences CASSIS searched, counted and not ingested
+    parts:
+      prediction: {feature_type: cassis_motif, level_hint: E4}
+  antismash.modules.clusterblast:
+    option: --cb-general --cb-subclusters --cb-knownclusters
+    status: harvested
+    parts:
+      knownclusterblast: {feature_type: mibig_similarity, level_hint: E4}
+      clusterblast: {feature_type: antismash_clusterblast, level_hint: E4}
+      subclusterblast: {feature_type: antismash_clusterblast, level_hint: E4}
+  antismash.modules.cluster_compare:
+    option: --cc-mibig
+    status: harvested
+    parts:
+      mibig_comparison: {feature_type: mibig_similarity, level_hint: E4}
+  antismash.detection.sideloader:
+    option: --sideload (FunSuite never passes it)
+    status: other
+
+# The tools of the genefunctions module (`tools.<key>`). A tool that is not listed is kept as antismash_other.
+# Databases: the name and, when the JSON records none, `null` (antiSMASH's own bundled data: the antiSMASH version
+# names it) or `pinned` (a database antiSMASH 8.0.4's download step installs, checked by its own checksum, whose
+# release the JSON does not record).
+genefunction_tools:
+  smcogs: {feature_type: antismash_smcog, level_hint: E4, database: null}
+  resist: {feature_type: antismash_gene_function, level_hint: E4, database: Resfams}
+  mite: {feature_type: antismash_gene_function, level_hint: E3, database: MITE}
+  halogenases: {feature_type: antismash_gene_function, level_hint: E3, database: null}
+  extras: {feature_type: antismash_gene_function, level_hint: E4, database: null}
+
+# The level hint of an antismash_gene_kind row: the strongest of the gene_functions sources that support the kind
+# (the tool in parentheses of each `gene_functions` line with the same function). A source not listed is E4.
+gene_kind_sources:
+  rule-based-clusters: E3
+  mite: E3
+  halogenases: E3
+  smcogs: E4
+  resist: E4
+  extras: E4
+
+# The qualifiers of `records[].features` of type CDS. antiSMASH 8.0.4 writes `translation`, `gene`, `transl_table`,
+# `locus_tag`, `protein_id`, `product`, `gene_functions`, `gene_kind`, `sec_met_domain`, `NRPS_PKS` and, on a CDS it
+# created itself, `tool` (CDSFeature.to_biopython, Feature.to_biopython); every other qualifier of a CDS is the input
+# file's own, kept by antiSMASH as it was (the `leftovers` of CDSFeature.from_biopython), and is never read
+# (decision 34: input files give identity only).
+cds_qualifiers:
+  gene_kind: {status: harvested, feature_type: antismash_gene_kind}
+  gene_functions: {status: projection, of: [antismash.detection.hmm_detection, antismash.detection.genefunctions], note: read for the sources of gene_kind}
+  sec_met_domain: {status: projection, of: [antismash.detection.hmm_detection]}
+  NRPS_PKS: {status: projection, of: [antismash.detection.nrps_pks_domains, antismash.modules.nrps_pks]}
+  translation: {status: identity, note: compared with the BGC Mining translation of the gene}
+  locus_tag: {status: identity}
+  protein_id: {status: identity}
+  gene: {status: identity}
+  product: {status: identity}
+  transl_table: {status: identity}
+  tool: {status: antismash_created_cds, note: a CDS antiSMASH predicted itself; no input gene, so never in scope}
+cds_qualifier_default: input
+
+# The feature types of `records[].features`. antiSMASH marks a feature it created with a `tool` (or `aStool` /
+# `aSTool`) qualifier; a type not listed here is the input's own when it has none (`input`) and is kept as
+# antismash_other when antiSMASH created it.
+feature_types:
+  aSDomain: {status: harvested, of: [antismash.detection.nrps_pks_domains, antismash.detection.tigrfam]}
+  CDS_motif: {status: harvested, of: [antismash.detection.nrps_pks_domains]}
+  aSModule: {status: harvested, of: [antismash.detection.nrps_pks_domains]}
+  PFAM_domain: {status: projection, of: [antismash.detection.cluster_hmmer, antismash.detection.full_hmmer]}
+  promoter: {status: projection, of: [antismash.detection.cassis]}
+  protocluster: {status: step1, note: read for the protocluster number of a prediction; consolidation reads the regions}
+  proto_core: {status: step1}
+  cand_cluster: {status: step1}
+  region: {status: step1}
+  subregion: {status: projection, of: [antismash.detection.cassis]}
+  # an input misc_feature is the input's; one antiSMASH made marks a TFBS hit or a TTA codon (the JSON of 8.0.4 holds
+  # none: those modules add them only to the GenBank output)
+  misc_feature: {status: input, antismash_created: {status: projection, of: [antismash.modules.tfbs_finder, antismash.modules.tta]}}
+  CDS: {status: identity}
+  source: {status: input}
+  gene: {status: input}
+  mRNA: {status: input}
+  tRNA: {status: input}
+  rRNA: {status: input}
+  ncRNA: {status: input}
+  misc_RNA: {status: input}
+  gap: {status: input}
+
+# The keys of each record and of the run.
+record_keys:
+  modules: {status: harvested}
+  features: {status: harvested}
+  areas: {status: step1, note: the regions, protoclusters, candidate clusters and subregions consolidation reads}
+  id: {status: identity}
+  name: {status: identity}
+  description: {status: input}
+  seq: {status: input}
+  annotations: {status: input}
+  dbxrefs: {status: input}
+  letter_annotations: {status: input}
+  gc_content: {status: run_metadata}
+top_level_keys:
+  records: {status: harvested}
+  version: {status: run_metadata, note: the tool_version of every row}
+  taxon: {status: run_metadata}
+  schema: {status: run_metadata}
+  input_file: {status: run_metadata}
+  timings: {status: run_metadata}

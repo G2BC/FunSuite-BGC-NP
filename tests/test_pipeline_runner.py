@@ -2734,7 +2734,8 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
     # One switch for the two: a failure in either stops the other (ProcessStop).
     assert seen["bgc_annotate"]["stop"] is seen["chemical_structure"]["stop"] is not None
     # `funsuite bgc-annotate` with this server's interpreter, the BGC Mining report this job wrote, the output-contract path,
-    # the job's whole allocation and its own log directory; no --annotators (the defaults: decision 21).
+    # the job's whole allocation, its own log directory and the annotators the record names (decision 21: the defaults
+    # whose BGC Mining input the job has; this job runs antiSMASH, so antismash_harvest, T267).
     argv = seen["bgc_annotate"]["command"]
     log_dir = Path(argv[argv.index("--log-dir") + 1])
     assert argv == [
@@ -2742,6 +2743,7 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
         "--output", str(sample_dir / "bgc_annotate" / "bgc_annotate.json"),
         "--cpus", "1",
         "--log-dir", str(log_dir),
+        "--annotators=antismash_harvest",
     ]
     assert log_dir.name == "bgc_annotate"
     env = seen["bgc_annotate"]["env"]
@@ -2755,7 +2757,7 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
     card = job.tools["bgc_annotate"]
     assert card.status == "completed" and card.duration == ""
     assert card.log_snippet == (
-        "No annotator ran: none is built yet (cards T267-T279 build them); the report says so (status no_annotator_run). "
+        "No annotator ran (status no_annotator_run). "
         "Scope: 1 BGC(s), 0 gene(s), 0 distinct protein(s); no gene or BGC summary yet (reconciliation, T279)"
     )
     assert card.output_artifact == str(sample_dir / "bgc_annotate" / "bgc_annotate.json")
@@ -2768,7 +2770,7 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
     )
     # The thresholds record names what BGC Annotate ran with (decision 21).
     record = json.loads((sample_dir / CONSOLIDATED).read_text())["metadata"]["parameters"]
-    assert record["bgc_annotate"] == {"annotators": [], "runs_beside": "chemical_structure", "cpus": 1}
+    assert record["bgc_annotate"] == {"annotators": ["antismash_harvest"], "runs_beside": "chemical_structure", "cpus": 1}
 
 
 def test_the_job_waits_for_bgc_annotate_when_it_ends_after_the_last_step(worker, monkeypatch):
@@ -2937,18 +2939,25 @@ def test_a_job_whose_annotators_are_not_installed_fails_at_the_preflight_before_
     assert job.status == "failed" and mined == []
     assert "chamois" in job.error_message and "funsuite setup" in job.error_message
     assert any("Pre-flight verification (Step 2/5): chamois" in line for line in job.logs)
-    # The record and the command follow the annotators the specification runs by default.
-    assert _parameters()["bgc_annotate"]["annotators"] == ["dbcan"]
+    # The record and the command follow the annotators the specification runs by default (those whose BGC Mining input
+    # the job has: antiSMASH is among its tools, so antismash_harvest too).
+    assert _parameters()["bgc_annotate"]["annotators"] == ["antismash_harvest", "dbcan"]
 
 
 def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus(tmp_path):
     record = _parameters(cpus=3)["bgc_annotate"]
-    assert record == {"annotators": [], "runs_beside": "chemical_structure", "cpus": 3}
+    assert record == {"annotators": ["antismash_harvest"], "runs_beside": "chemical_structure", "cpus": 3}
     from funsuite_bgc_np.bgc_annotate import default_annotator_names
 
     assert record["annotators"] == default_annotator_names()
-    command = pipeline_runner.bgc_annotate_command(Path("python"), tmp_path / "c.json", tmp_path, tmp_path / "logs", 3)
-    assert "--annotators" not in command and "--timeout-min" not in command
+    # A job whose BGC Mining runs no antiSMASH has nothing for antismash_harvest to read (T267): it runs none.
+    assert _parameters(mining_tools=["funbgcex", "fbgm"])["bgc_annotate"]["annotators"] == []
+    command = pipeline_runner.bgc_annotate_command(Path("python"), tmp_path / "c.json", tmp_path, tmp_path / "logs", 3, record["annotators"])
+    assert "--timeout-min" not in command and command[-1] == "--annotators=antismash_harvest"
+    assert pipeline_runner.bgc_annotate_command(Path("python"), tmp_path / "c.json", tmp_path, tmp_path / "logs", 3)[-1] == "--annotators="
+    from funsuite_bgc_np.cli import build_parser
+
+    assert build_parser().parse_args(["bgc-annotate", "x", "--annotators="]).annotators == ""  # none, never the defaults
     assert command[command.index("--cpus") + 1] == "3"
     # The same allocation as Chemical Structure's command beside it (decision 39: each gets the job's whole allocation).
     structure = pipeline_runner.chemical_structure_command(Path("python"), tmp_path / "c.json", tmp_path, tmp_path / "logs", 3)
@@ -2982,7 +2991,14 @@ def test_the_bgc_annotate_card_words_what_the_report_records():
         "1 annotator(s) ran (dbcan: 3 of 10 protein(s) with a row). Scope: 2 BGC(s), 12 gene(s), 10 distinct protein(s); "
         "no gene or BGC summary yet (reconciliation, T279)"
     )
-    assert pipeline_runner.bgc_annotate_card(report(metadata={})).startswith("No annotator ran: none is built yet")
+    assert pipeline_runner.bgc_annotate_card(report(metadata={})).startswith("No annotator ran (status no_annotator_run)")
+    failed = report(
+        tool_runs=[{"annotator": "antismash_harvest", "tool": "antiSMASH", "status": "failed", "reason": "no antiSMASH JSON report"}],
+        metadata={},
+    )
+    assert pipeline_runner.bgc_annotate_card(failed).startswith(
+        "No annotator ran (status no_annotator_run); 1 failed (antismash_harvest: no antiSMASH JSON report)"
+    )
     reporter = pipeline_runner.JobPipelineReporter.__new__(pipeline_runner.JobPipelineReporter)
     assert reporter._map_tool_id("BGC Annotate (funsuite bgc-annotate)") == "bgc_annotate"
     assert reporter._map_tool_id("BGC Annotate") == "bgc_annotate"

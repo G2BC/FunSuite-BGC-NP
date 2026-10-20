@@ -36,7 +36,8 @@ tools:
     - "mibig_blast"
     - "bigscape"
     - "consolidate"
-  bgc_annotate: []
+  bgc_annotate:
+    - "antismash_harvest"
   chemical_structure:
     - "chemical_structure"
   chemical_classification:

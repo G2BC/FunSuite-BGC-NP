@@ -388,7 +388,7 @@ CONFIG_TOP_LEVEL_KEYS = (
     "deeppk",
 )
 #: Keys of the `tools:` section: one tool list per step, named by the step's function.
-#: `bgc_annotate` lists BGC Annotate's annotators (T265; empty until one is built, T267-T279).
+#: `bgc_annotate` lists BGC Annotate's annotators (T265; antismash_harvest since T267).
 TOOLS_CONFIG_KEYS = (
     "bgc_mining",
     "bgc_annotate",
@@ -657,9 +657,51 @@ _check_consolidation_strategy()
 #: tests/test_workflow_patterns.py keeps equal to this tuple.
 BGC_ANNOTATE_STRATEGIES = ("ensemble",)
 #: The annotators `tools.bgc_annotate` may list: the ones that are built
-#: (`funsuite_bgc_np.bgc_annotate.ANNOTATORS`, which tests/test_workflow_patterns.py keeps equal to
-#: this tuple). None yet: cards T267-T279 build them.
-BGC_ANNOTATE_ANNOTATORS = ()
+#: (`funsuite_bgc_np.bgc_annotate.ANNOTATORS`, which tests/test_annotation_runner.py keeps equal to
+#: this tuple). T267 built antismash_harvest; cards T268-T279 add the others.
+BGC_ANNOTATE_ANNOTATORS = ("antismash_harvest",)
+#: The built annotators the specification runs by default (`bgc_annotate.default_annotator_names()`; a
+#: test keeps the two equal). A config without `tools.bgc_annotate` runs those whose BGC Mining input
+#: tools.bgc_mining makes (`_bgc_annotate_annotators`, as a web job does).
+BGC_ANNOTATE_DEFAULT_ANNOTATORS = ("antismash_harvest",)
+#: The BGC Mining tools whose output an annotator reads (`Annotator.reads_bgc_mining_tools`, kept equal
+#: by a test): antismash_harvest reads results/<sample>/antismash (T267).
+BGC_ANNOTATE_READS_BGC_MINING = {"antismash_harvest": ("antismash",)}
+
+
+def _bgc_annotate_annotators():
+    """The annotators the bgc_annotate rule runs: `tools.bgc_annotate` as written (a listed annotator whose
+    BGC Mining tool does not run stops the parse, `_check_bgc_annotate`), or, when the key is absent, the
+    default ones whose BGC Mining input tools.bgc_mining makes (`annotators_for_bgc_mining`, T267).
+    """
+    tools = config.get("tools") or {}
+    if "bgc_annotate" in tools:
+        return tools["bgc_annotate"]
+    return [
+        name
+        for name in BGC_ANNOTATE_DEFAULT_ANNOTATORS
+        if all(
+            tool in _active_bgc_mining_tools()
+            for tool in BGC_ANNOTATE_READS_BGC_MINING.get(name, ())
+        )
+    ]
+
+
+def get_bgc_annotate_bgc_mining_inputs(wildcards):
+    """The BGC Mining outputs the listed annotators read beside the consolidated report (T267):
+    results/{sample}/antismash for antismash_harvest. Declared so that the rule waits for them and is
+    re-run when they change; `_check_bgc_annotate` has already refused a list whose BGC Mining tool is
+    not in tools.bgc_mining."""
+    tools = sorted(
+        {
+            tool
+            for name in _bgc_annotate_annotators()
+            for tool in BGC_ANNOTATE_READS_BGC_MINING.get(name, ())
+        }
+    )
+    return [f"results/{wildcards.sample}/{tool}" for tool in tools]
+
+
 #: Keys of the `bgc_annotate:` section: exactly what the bgc_annotate rule reads.
 BGC_ANNOTATE_CONFIG_KEYS = ("strategy", "threads", "mem_mb", "time_min")
 
@@ -669,7 +711,7 @@ def _check_bgc_annotate():
     registered strategy and the `bgc_annotate:` section holds only the keys the rule reads. Anything else
     stops the workflow when it is parsed, naming the key, instead of a job that runs other annotators than
     the ones asked for or fails after BGC Mining."""
-    annotators = (config.get("tools") or {}).get("bgc_annotate", [])
+    annotators = _bgc_annotate_annotators()
     if not isinstance(annotators, list):
         raise WorkflowError(
             f"'tools.bgc_annotate' must be a list of annotators (empty: none runs); got {annotators!r} "
@@ -689,6 +731,19 @@ def _check_bgc_annotate():
         raise WorkflowError(
             f"'tools.bgc_annotate' names an annotator twice: {', '.join(map(str, annotators))}."
         )
+    for name in annotators:
+        missing = [
+            tool
+            for tool in BGC_ANNOTATE_READS_BGC_MINING.get(name, ())
+            if tool not in _active_bgc_mining_tools()
+        ]
+        if missing:
+            raise WorkflowError(
+                f"The BGC Annotate annotator {name} reads the output of {', '.join(missing)} "
+                f"(results/<sample>/{missing[0]}), which tools.bgc_mining does not run: add "
+                f"{', '.join(missing)} to tools.bgc_mining or drop {name} from tools.bgc_annotate "
+                "(config/README.md)."
+            )
     section = config.get("bgc_annotate") or {}
     if not isinstance(section, dict):
         raise WorkflowError(

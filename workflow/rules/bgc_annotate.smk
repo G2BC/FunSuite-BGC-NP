@@ -12,6 +12,9 @@
 rule bgc_annotate:
     input:
         consolidated_json="results/{sample}/consolidated/fungi_bgc_consolidated.json",
+        # The BGC Mining outputs the listed annotators read (T267: results/{sample}/antismash for
+        # antismash_harvest); the script does not pass them, each annotator finds its own under the sample.
+        bgc_mining=get_bgc_annotate_bgc_mining_inputs,
     output:
         # The evidence tables (evidence/), the tools' own files (raw/) and the runner's cache (cache/) are written
         # beside it; only the report is declared, so the cache outlives a rerun of the job.
