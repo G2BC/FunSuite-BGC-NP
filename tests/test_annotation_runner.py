@@ -216,12 +216,17 @@ class TestNoAnnotator:
         # transcription_factors: default annotators (decision 38). interproscan_ingest runs InterProScan and SMIPS on the BGC
         # proteins (decision 41, T316), whose run localization and transcription_factors read; localization runs DeepLoc
         # 2.1 only when the user's licensed copy is installed, which a fresh checkout has not (conftest);
-        # transcription_factors searches the known regulators with DIAMOND (tf_known_regulators)
-        built = ["antismash_harvest", "interproscan_ingest", "context_ingest", "localization", "transcription_factors"]
+        # transcription_factors searches the known regulators with DIAMOND (tf_known_regulators); T277's catalytic_integrity
+        # reads the same run and the pinned Pfam models of its rules (catalytic_integrity)
+        built = ["antismash_harvest", "interproscan_ingest", "context_ingest", "localization", "transcription_factors", "catalytic_integrity"]
         assert set(ANNOTATORS) == set(built) and default_annotator_names() == built
         assert [annotator.name for annotator in resolve_annotators(None)] == built
         assert resolve_annotators([]) == []
-        assert annotator_tools(None) == ["interproscan", "smips", "tf_known_regulators"] == required_tools_for_step(BGC_ANNOTATE)
+        assert (
+            annotator_tools(None)
+            == ["interproscan", "smips", "tf_known_regulators", "catalytic_integrity"]
+            == required_tools_for_step(BGC_ANNOTATE)
+        )
         assert required_tools_for_step(BGC_ANNOTATE, annotators=[]) == []
         assert required_tools_for_step(BGC_ANNOTATE, annotators=built[:4]) == ["interproscan", "smips"]
         assert required_tools_for_step(BGC_ANNOTATE, annotators=["antismash_harvest", "context_ingest"]) == []
@@ -234,6 +239,7 @@ class TestNoAnnotator:
             "context_ingest",
             "localization",
             "transcription_factors",
+            "catalytic_integrity",
         ]
         assert annotators_for_bgc_mining(["interproscan", "antismash"]) == built
 
@@ -828,7 +834,7 @@ class TestTheWorkflow:
             ({"tools": {"bgc_mining": ["antismash", "consolidate"]}}, default_annotator_names()),
             (  # no antiSMASH: no antismash_harvest
                 {"tools": {"bgc_mining": ["funbgcex", "consolidate"]}},
-                ["interproscan_ingest", "context_ingest", "localization", "transcription_factors"],
+                ["interproscan_ingest", "context_ingest", "localization", "transcription_factors", "catalytic_integrity"],
             ),
             ({"tools": {"bgc_mining": ["antismash"], "bgc_annotate": []}}, []),
         ):
@@ -896,6 +902,7 @@ class TestTheWorkflow:
                 "context_ingest",
                 "localization",
                 "transcription_factors",
+                "catalytic_integrity",
             ]
             assert config["bgc_annotate"]["strategy"] == "ensemble"
         assert yaml.safe_load((REPO_ROOT / "config" / "config.yaml").read_text())["timeouts"]["bgc_annotate"] == TOOL_TIMEOUTS_MIN[BGC_ANNOTATE]

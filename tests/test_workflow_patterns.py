@@ -2557,7 +2557,7 @@ class TestOnstartBgcAnnotateGate(unittest.TestCase):
         from funsuite_bgc_np.setup_tools import required_tools_for_step
 
         seen = _gate({"tools": {"bgc_mining": []}})["tools"]["bgc_annotate"]
-        defaults = ["interproscan_ingest", "context_ingest", "localization", "transcription_factors"]
+        defaults = ["interproscan_ingest", "context_ingest", "localization", "transcription_factors", "catalytic_integrity"]
         self.assertEqual(seen, required_tools_for_step("bgc_annotate", annotators=defaults))
         self.assertIn("interproscan", seen)
         self.assertIn("smips", seen)

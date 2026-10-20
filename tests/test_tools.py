@@ -1563,6 +1563,7 @@ ASSET_ROOTS = [
     ("FUNSUITE_STARFISH_CLONE_DIR", "starfish:starfish_clone_dir", "third_party", "starfish"),
     ("FUNSUITE_STARFISH_DIR", "starfish:starfish_assets_dir", "home", "starfish"),
     ("FUNSUITE_TF_KNOWN_REGULATORS_DIR", "tf_known_regulators:known_regulators_root", "third_party", "tf_known_regulators"),
+    ("FUNSUITE_CATALYTIC_INTEGRITY_DIR", "catalytic_rules:catalytic_models_root", "third_party", "catalytic_integrity"),
 ]
 
 

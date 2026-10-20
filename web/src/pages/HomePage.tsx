@@ -86,7 +86,7 @@ const STEP_OVERVIEW: Record<StepId, { icon: typeof Dna; color: string; desc: str
   [BGC_ANNOTATE]: {
     icon: ScrollText,
     color: 'border-slate-500/40 text-slate-600 dark:text-slate-400',
-    desc: `Annotates every gene of each consolidated BGC with the evidence of its annotators, beside ${stepTitle(CHEMICAL_STRUCTURE)}: the antiSMASH and consolidation context, InterProScan 6 (every member installed on this server, GO terms and pathways) and SMIPS run on the BGC proteins only, localization and transcription factors. Needs the server's container engine.`,
+    desc: `Annotates every gene of each consolidated BGC with the evidence of its annotators, beside ${stepTitle(CHEMICAL_STRUCTURE)}: the antiSMASH and consolidation context, InterProScan 6 (every member installed on this server, GO terms and pathways) and SMIPS run on the BGC proteins only, localization, transcription factors and the integrity of catalytic sites. Needs the server's container engine.`,
   },
   [CHEMICAL_STRUCTURE]: {
     icon: Binary,

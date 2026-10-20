@@ -50,12 +50,13 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
    - `evidence/<annotator>.bgc.tsv`: one BGC-evidence table per annotator that has BGC-level rows (§3.2), `bgc_id` first.
    - `raw/<annotator>/`: the upstream tool's own output files, kept unchanged for provenance (the files a row was parsed from),
      for an annotator that runs a tool (`raw/interproscan_ingest/<chunk>/`: one InterProScan run and its SMIPS run per chunk,
-     T316). An ingest annotator (T267, T269) copies nothing: its tool-run record (§3.4) names the Step 1 files it read.
+     T316; `raw/catalytic_integrity/<chunk>/alignments.sto`: HMMER's `hmmalign` alignments of the chunk's domains, T277,
+     §16). An ingest annotator (T267, T269) copies nothing: its tool-run record (§3.4) names the Step 1 files it read.
    - `interproscan/`: the InterProScan run of the scope's proteins that `interproscan_ingest` assembles from its chunks (decision
      41, T316; §12): InterProScan's own results of the scope's sequence keys (`interproscan.json`, `interproscan.tsv`), the
      proteins sent (`proteins.fasta`) and the record (`<sample>_interproscan_run.json`, data dictionary §0d), rewritten on every
-     run (from the cache too) and removed when `interproscan_ingest` does not finish; `localization` and `transcription_factors`
-     read it in the same step run.
+     run (from the cache too) and removed when `interproscan_ingest` does not finish; `localization`, `transcription_factors`
+     and `catalytic_integrity` read it in the same step run.
    - the step report `bgc_annotate.json` (decision 30's `<step>/<step>.json` pattern; T249's table names it if it differs):
      the per-gene and per-BGC summaries (§2.2), the tool runs (§3.4), the policy and vocabulary versions (§6.1) and the
      step's warnings (the list's name follows T249's table).
@@ -287,6 +288,15 @@ for the family, or no alignment), `not_applicable` (not an enzyme family). `degr
 non-catalytic partners exist (the viriditoxin dirigent-like α/β-hydrolase VdtD lacks its catalytic serine; P9). antiSMASH
 `--asf` already checks NRPS/PKS active sites (harvested by T267, §7); T277 does not repeat them.
 
+T277 (§16) labels each Pfam domain of a rule, one `integrity_status` row per domain; a gene's one label is reconciliation's
+(T279). Two precisions, measured: "the model" is the model's **extent**, the span of match states the rule's cited
+references align to (Pfam's FMO-like model is covered over its first ~220 of 532 states by every FMO and BVMO, so the whole
+model would make each of them `truncated_model`; for the other 21 models the extent is the whole model, or all but a few
+states), and an essential site the alignment does not reach is `truncated_model` too (the protein ends first), while one the
+protein had the residues to reach but HMMER left unaligned is lost (`degraded`). "No residue rule" gives no row (§3.3 rule 4):
+T277 writes `not_assessed` only for a domain whose stretch aligns to no match state, and never `not_applicable`. The extent
+reading departs from the decided wording; card T335 asks the user to confirm it (one label of the 32 measured depends on it).
+
 ### 4.5 Flags and conflicts
 
 Flags set by reconciliation (each policy of §6 names the ones it sets): `no_usable_translation` (§1.5), `housekeeping_candidate`
@@ -404,7 +414,8 @@ predictions of one property (a gene role, a product class) are separate votes, n
 | CASSIS borders, antiSMASH `--cassis` and `cassis.pl` (decision 35) | none in Step 2 | borders are Step 1's; Step 2 harvests only `cassis_motif` |
 | TF binding sites, antiSMASH `--tfbs` (bacterial PWMs) | T289 promoter motifs (opt-in) | antiSMASH TFBS is E5 and never fungal TF evidence (P15) |
 | Resistance, antiSMASH genefunctions Resfams | FunARTS (T288, opt-in) | P6 |
-| NRPS/PKS active sites, antiSMASH `--asf` | T277 integrity | T277 does not check what `--asf` checks |
+| NRPS/PKS active sites, antiSMASH `--asf` | T277 integrity | T277 does not check what `--asf` checks (no rule is written on an NRPS or PKS domain family; a test keeps it so) |
+| P450 active-site cysteine, antiSMASH `--asf` (its `p450` check, on the P450s of its regions only) | T277 `p450_heme_thiolate` | one fact, counted once (P14): the same residue; T277 checks every P450 domain of the InterProScan run. Measured on NC_007199.1 (§16.8): `--asf` says "active site cysteine inconclusive" for AFUA_6G08460, T277 finds its heme cysteine |
 | Gene kind, antiSMASH (rule-based, antiSMASH regions only) | CoreFinder gene role (T269) | independent votes (P10, P13); ML ≤ E4 |
 | Product class, consolidation `consensus_class` | CoreFinder product class (T269) | votes recorded; never change the consolidated BGC (BGC-MAC stays in Chemical Classification) |
 | A-domain substrate, antiSMASH NRPS predictions (T267) | Step 3's `predictor_calls` (antiSMASH, Stachelhaus-NN, MASPR, PARAS) | Step 2 records antiSMASH's call as E4 evidence and runs no predictor; Step 3's calls stay Step 3's |
@@ -435,7 +446,7 @@ report). Each annotator is wired on the three paths (CLI, Snakemake adapter +
 | `tcdb` | T274 | transporters with TCDB |
 | `localization` | T275 | signal peptide and topology from the InterProScan run (SignalP 6 fast, DeepTMHMM2, Phobius), plus PTS1/PTS2 rules, plus DeepLoc 2.1 (Fast) when the user's licensed copy is installed |
 | `transcription_factors` | T276 | TF calls from the PI's domain list |
-| `catalytic_integrity` | T277 | catalytic-site and integrity checks on HMM alignments |
+| `catalytic_integrity` | T277 | catalytic-site and integrity checks on HMM alignments: 12 cited residue rules on `hmmalign` alignments of the Pfam domains of `interproscan_ingest`'s run, one integrity label per domain (§16; setup tool `catalytic_integrity`: the rules' Pfam models from the InterProScan install) |
 | `p450` | T278 | P450 clades, housekeeping and fusion flags |
 | `annotation_reconcile` | T279 | §6: one role, level and summary per gene and per BGC |
 
@@ -492,7 +503,7 @@ also adds the tool to `docs/third_party_licenses.md` and `NOTICE`. Tools already
 | PTS1 / PTS2 rules | T275 | `funsuite-heuristic:pts1` / `pts2`, E4. PTS1 = C-terminal `[SAC][KRH][LM]$`; PTS2 = `[RK][LVI].{5}[HQ][LAF]` wholly within the first 30 residues. **Read by T275 (2026-10-20), the patterns are not letter for letter the papers'**: Gould et al. 1989 (J. Cell Biol. 108:1657–1664, PMID 2654139, doi:10.1083/jcb.108.5.1657; the scanned paper, PMC2115556) state the PTS1 consensus Ser/Ala/Cys, Lys/His/Arg, **Leu** (Met was not tested; Ile, Val, Ser, Glu, Lys and Phe at the last position abolished import), so Met is the rule's extension, whose source T275 did not find; Swinkels et al. 1991 (EMBO J. 10:3255–3262, PMID 1680677, doi:10.1002/j.1460-2075.1991.tb04889.x) found the amino-terminal signal of rat thiolase (its full text was not reachable here, only its abstract), the canonical PTS2 consensus (R/K)(L/V/I)X5(H/Q)(L/A) is Glover et al. 1994 (J. Biol. Chem. 269:7558–7563) as Kunze et al. 2011 (J. Biol. Chem. 286:45048–45062, PMID 22057399) cite it, Phe at the last position comes from Petriv et al. 2004's wider consensus (J. Mol. Biol. 341:119–134, PMID 15312767), and the motif `[RK]-[LVI]-x5-[HQ][LAF]` itself is the genome screen of Kechasov et al. 2020 (Front. Cell Dev. Biol. 8:593922, PMID 33330478). Every row says whether its motif is also the classical consensus (`classical_consensus`); card T330 asks whether to keep the two extensions | FunSuite (AGPL-3.0) |
 | PI's TF domain list (Shelest 2017, Front. Genet. 8:53, PMID 28523015, 80 InterPro entries; MycoCosm, 109 Pfam families; 189 accessions: 86 `dbd`, 55 `coregulator`, 48 `conditional`) | T276 | primary for `dbd` (E3); `coregulator` / `conditional` capped (E4, P12); a `bacterial_type` DBD hit inside a BGC is flagged for HGT or contamination review (§15) | project data from the PI (the workbook, kept in `resources/tf/`); Shelest 2017 is CC BY (verified by T276: Europe PMC's licence of PMC5415576 and the article's statement; 79 of the 80 InterPro entries are its Table 1, IPR012340 is not and its source is not verified, `docs/tf_list_validation.md`); the MycoCosm names are Pfam's own descriptions (Pfam CC0); the MycoCosm page itself was not reached (login) |
 | Known regulators (UniProtKB/Swiss-Prot entries of the pack's 13 seed names, pinned by entry version and sequence key) | T276 | sequence similarity (DIAMOND): `tf_known_ortholog` E3, never E2 (P12) | UniProtKB CC BY 4.0 (verified: the `LICENSE` of the UniProt FTP site); only accessions, versions and sequence keys are committed, `funsuite setup --tools tf_known_regulators` downloads the sequences |
-| catalytic-site rules | T277 | `funsuite-heuristic:` rules on HMM alignments; residue definitions are cited per family by T277 (the pack's EnzymARC preprint is not quoted here: *unverified*, T277 reads it first) | FunSuite (AGPL-3.0) |
+| catalytic-site rules | T277 | `funsuite-heuristic:catalytic-site-check` / `enzyme-integrity` on HMMER `hmmalign` alignments (pyhmmer) to Pfam 38.2 models; every residue cited per rule (M-CSA, UniProtKB features with their evidence, papers by PubMed id; §16.1). Why it exists, read by T277 (2026-10-20): the EnzymARC benchmark (Sartori, Guimarães and de Almeida Machado, bioRxiv 2026, doi:10.64898/2026.08.21.746242, its abstract via Europe PMC PPR1303247) built decoys by "structure-guided, systematic disruption of active sites" and found that "Both DIAMOND and CLEAN exhibited false positive rates exceeding 90% for low-perturbation decoys, confidently assigning the original EC numbers despite the destruction of the catalytic machinery" | the rules: FunSuite (AGPL-3.0); the models: Pfam CC0 1.0 (copied from the InterProScan install at setup); the references: UniProtKB CC BY 4.0 (identity in the rules, sequences only in the tests' fixture, `NOTICE`); M-CSA cited by entry id (its About page states no licence; only ids and residue names are copied) |
 | P450 grouping (PANTHER subfamilies of the InterProScan run; housekeeping CYP51/ERG11, CYP61/ERG5; P450–reductase fusion) | T278 | clades are groupings, not functions (P1); no CYP names, no reaction claims | PANTHER as decision 32 records |
 | opt-in tools T283–T291 | each card | measured by each card before it is wired | *unverified*, each card |
 
@@ -1149,3 +1160,119 @@ fungal regulators among them. It writes evidence, never the role: `regulation` i
    annotators' tables are byte-identical to T275's. Outside the BGCs the run holds the case the TE rule is for: a Psq
    DNA-binding domain (IPR007889, `te_confusable`) beside a Tc5 transposase DNA-binding domain (PF03221) on AFUA_6G09940,
    which the tests use.
+
+## 16. The catalytic-integrity annotator (`catalytic_integrity`, T277)
+
+The annotator `catalytic_integrity` (`src/funsuite_bgc_np/bgc_annotate/catalytic.py`) is a default one (decision 38). A
+family label is not a working enzyme: homology and EC predictors keep the original function on proteins whose catalytic
+residues are gone (§9 quotes the EnzymARC benchmark). It checks, on the proteins of the consolidated BGCs (§1), the
+residues a cited source makes essential for a family and labels each domain's integrity (§4.4). It writes evidence, never a
+role or a level (§3.3): reconciliation reads the labels (P9, P16; E2 needs integrity `competent` for the family, §5).
+
+1. **The rules** (`src/funsuite_bgc_np/resources/catalytic_rules.yaml`, package data, written by
+   `resources/build_catalytic_rules.py`: edit the script's curation, never the file). One rule per family, each with its
+   Pfam models (pinned by accession version, HMMER `CKSUM`, length and the sha256 of the model's text), its sites on each
+   model (a **match state** and the residues allowed there; `essential` or supporting), its cited reference proteins
+   (UniProtKB, pinned by entry and sequence version and sequence key) with the residue each cites at each site and the
+   source of that residue, its citations, its known exceptions and a `status` (`active` or `draft`; only an active rule
+   makes rows). **The match states were not typed**: the build aligns each reference to the model with `hmmalign` (the
+   annotator's own function) and takes the state the cited residue lands on; it refuses a rule whose references disagree
+   on a site's state, whose reference does not read `competent`, or whose reference with an essential residue mutated
+   (to alanine, glycine for an alanine) does not read `degraded`, and the tests repeat both checks on every reference
+   (the card's "Done when"). A site's allowed residues are the residues its references cite, plus an alternative only
+   where a source names it. Every residue has a source: an M-CSA catalytic residue of the reference's entry (by entry id),
+   a UniProtKB feature of the pinned entry with its evidence code (the build checks the feature is at the cited position),
+   or a paper by PubMed id whose title, journal and year the build resolved (E-utilities `esummary`, no user identifier
+   sent) and whose words the citation quotes (abstracts and two CC BY full texts, read on 2026-10-20). M-CSA is cited as
+   Ribeiro et al. 2018 (Nucleic Acids Res. 46:D618, PMID 29106569), the citation its About page asks for. The twelve
+   rules, on 22 Pfam 38.2 models with 43 references:
+
+   | Rule | Models (essential sites; supporting) | References and sources |
+   |---|---|---|
+   | `p450_heme_thiolate` | PF00067 (heme-thiolate Cys) | P450nor of *Fusarium oxysporum* (P23295, Cys352; M-CSA M0473 "metal ligand"), P450 BM3 (P14779, Cys401; UniProtKB binding site, ECO:0000269) |
+   | `alpha_beta_hydrolase_triad` | PF00561, PF07859, PF12697 (nucleophile, His; acid) | prolyl aminopeptidase (P52279, Ser110/His294/Asp266; ECO:0000269, M-CSA M0412), haloalkane dehalogenase (P22643, Asp124/His289/Asp260; M-CSA M0415), epoxide hydrolase (O31243, Asp107/His275/Asp246; M-CSA M0847), brefeldin A esterase (O68884; M-CSA M0453), O68884's PF07859 and Q75WN8's PF12697 (M-CSA M0437). Ollis et al. 1992 (PMID 1409539): "Only the histidine in the nucleophile-histidine-acid catalytic triad is completely conserved, with the nucleophile and acid loops accommodating more than one type of amino acid"; the nucleophile of PF00561 is Ser or Asp (its references), the acid supporting (LinB's acid Glu132, M-CSA M0467, aligns to state 101, not 210: measured) |
+   | `sdr_tyr_lys` | PF00106, PF13561 (Tyr, Lys of YxxxK; Ser) | *Drosophila* ADH (P00334; ECO:0000269, M-CSA M0255), dihydropteridine reductase (P11348; M-CSA M0491), (3R)-hydroxyacyl-CoA dehydrogenase (P97852; M-CSA M0470), tetrahydroxynaphthalene reductase of *Pyricularia oryzae* (Q12634; M-CSA M0891, ECO:0000269), pteridine reductase (O76290; M-CSA M0237, PDB). Filling et al. 2002 (PMID 11976334): the Asn-Ser-Tyr-Lys tetrad |
+   | `fad_class_a_monooxygenase` | PF01494 (the three glycines of GxGxxG, the Asp and Gly of the DG pair) | PHBH of *P. aeruginosa* (P20586) and of *P. fluorescens* (P00438): Crozier-Reabe and Moran 2012 (PMID 23443084, full text PMC3546652): "GxGxxG(x)16–19D(E) (PHBH 9–27)" and "An aspartate-glycine pair at positions 159 and 160 ... conserved"; Eppink et al. 1997 (PMID 9385648): "Asp 159, Gly 160, and Arg 166 are necessary for maintaining the structure" |
+   | `bvmo_fmo_motif` | PF00743 (His of FxGxxxH; Phe, Gly) | 4-hydroxyacetophenone monooxygenase (Q93TJ5: His296Ala "Almost no activity", ECO:0000269 PMID 11997015), PAMO (Q47PU3) and CHMO (P12015), each located by the motif. Fraaije et al. 2002 (PMID 11997015): the BVMO motif FXGXXXHXXXW(P/D) and the FMO motif FXGXXXHXXX(Y/F) |
+   | `class_i_terpene_synthase_metal` | PF19086, PF06330 (first Asp of DDxx(D/E), N, S, E of NSE/DTE; fifth residue of DDxx(D/E)) | aristolochene synthase of *Aspergillus terreus* (Q9UR08; Mg2+ binding sites ECO:0000269), pentalenene synthase (Q55012; M-CSA M0089), trichodiene synthase of *Fusarium sporotrichioides* (P13513; ECO:0000269, M-CSA M0262). Vedula et al. 2008 (PMID 17996718): "D(100)DXX(D/E)" and the "NSE/DTE" motif, whose plant-like DDXXTXXXE form keeps the enzyme active: N or D, S or T are allowed |
+   | `duf3328_hxxhc` | PF11807 (the His, His and Cys of each HxxHC) | CctR of *Talaromyces islandicus* (A0A0U1LR74): Huang et al. 2025 (PMID 40847539, full text PMC12435403): alanine at "the conserved histidine and cysteine residues" of the HxxHC(x)nHxxHC motif left no activity; UstYa of *A. flavus* (B8NM67; UniProtKB motifs, ECO:0000305 PMID 26703898) |
+   | `abc_nbd_atpase` | PF00005 (Walker A Lys, the catalytic Glu next to Walker B) | BmrA (O06967: Lys380Ala and Glu504Ala/Cys/Asp/Gln/Ser "Complete loss of ATPase activity", ECO:0000269 PMIDs 15182191, 12968023), HisP (P02915: Lys45, ECO:0000269 PMID 9872322; Glu179 the residue next to its Walker B) |
+   | `zn2cys6_zinc_cluster` | PF00172 (six Cys) | Gal4 (P04386: the six Zn2+ binding sites, ECO:0000269 PMID 18611375, PDB 3COQ). Not an enzyme: `competent` means the cluster's ligands are there (T276's `tf_subtype` checks the spacing as text) |
+   | `subtilase_triad` | PF00082 (Asp, His, Ser) | subtilisin BPN' (P00782; ECO:0000269 PMID 5249818, M-CSA M0723) |
+   | `prolyl_oligopeptidase_triad` | PF00326 (Ser, Asp, His) | prolyl oligopeptidase (P23687; ECO:0000269, M-CSA M0901), DPP IV (P27487; M-CSA M0169) |
+   | `plp_schiff_base_lysine` | PF00155, PF00202, PF00266, PF00291, PF01212, PF01041, PF00282 (the lysine of the Schiff base) | fifteen references, each with the UniProtKB "N6-(pyridoxal phosphate)lysine" modified residue (ECO:0000269 for nine) or the M-CSA entry (serine racemase of *S. pombe*, O59791, among them) |
+
+   **Left out** (listed in the file's `left_out` with why): the Walker B aspartate of ABC domains (no source naming the
+   residue was read here), a cysteine nucleophile in the alpha/beta-hydrolase models (no reference has one), proteinase K
+   as a reference (rule-based evidence only), the BVMO catalytic arginine (BVMO-specific: the FMOs of PF00743 do not
+   share it) and the third FAD motif (GD). **Known exceptions** (in each rule's `exceptions`, measured): P450cam aligns to
+   48 % of PF00067; FabI-type enoyl-ACP reductases (M-CSA M0606) carry Tyr-X6-Lys, so their Tyr is not on the SDR rule's
+   state; sedolisins (M-CSA M0380) align to 65 % of PF00082; GABA aminotransferase's Lys357 (M-CSA M0854) falls in an
+   insertion of PF00202; kynureninase aligns to 29 % of PF01041. **No rule covers an NRPS or PKS domain**: antiSMASH's
+   `--asf` checks those (T267, §7), and a test keeps the rules off the NRPS/PKS domain families.
+2. **The models** (`funsuite setup --tools catalytic_integrity`, `src/funsuite_bgc_np/catalytic_rules.py`). The 22 models
+   come from the Pfam release of the installed InterProScan, the release of the run this annotator reads (decision 41):
+   setup copies them byte for byte from `data/pfam/38.2/pfam_a.hmm` of the InterProScan 6.0.3.0 install (2.2 GB, read
+   once, 1.7 s here) into `third_party/catalytic_integrity/pfam_rules.hmm` (`FUNSUITE_CATALYTIC_INTEGRITY_DIR`) with a
+   `manifest.json`, and refuses a model whose version, checksum or sha256 is not the pinned one, or an install of another
+   Pfam release; nothing is downloaded (Pfam is CC0). The pre-flight (`catalytic_integrity`, the annotator's
+   `required_tools`) verifies pyhmmer and that every model of the rules is installed as pinned; nothing runs.
+3. **The domains** (the InterProScan run read as §12.1 says readers read it: the record checked, the JSON streamed, a
+   protein of the scope found by its sequence key, a protein the run lacks failing the annotator). §7 makes InterProScan
+   the domain source, so the domains assessed are its Pfam matches of a model an active rule names: the same domains as
+   the `domain` rows. A run whose Pfam matches name another release than the rules' fails the annotator (the match
+   states are those of Pfam 38.2). Locations of one model that follow each other along the model (the next starts after
+   the previous one's end, 10 states of tolerance: a divergent domain HMMER split in two) are one domain; a location that
+   starts the model again is another copy (the two nucleotide-binding domains of an ABC transporter). Each domain's
+   stretch of the protein runs from the protein's start, or halfway from the previous copy, to halfway to the next copy,
+   or the protein's end, and is aligned to the model with HMMER's own `hmmalign` (pyhmmer, in process; every consensus
+   column kept, nothing trimmed), the alignment kept in `bgc_annotate/raw/catalytic_integrity/<chunk>/alignments.sto`
+   (one Stockholm block per domain, `#=GF ID` the model, `#=GF DE` the rule).
+4. **The labels** (§4.4; `catalytic.assess`). A site reads the residue on its match state: `present` (an allowed residue),
+   `substituted`, `deleted` (a deletion on the state, or a state outside the aligned span that the stretch had the residues
+   to reach), or `not_covered` (outside the aligned span where the stretch ends first). The domain is `truncated_model`
+   when the aligned match states cover less than `TOOL_DEFAULTS["bgc_annotate"]["integrity_min_model_coverage"]` (0.70,
+   the pack's number, calibrated by T282) of the **model's extent**, or when an essential site is `not_covered`; else
+   `degraded` when an essential site is `substituted` or `deleted`; else `competent`; `not_assessed` when the stretch
+   aligns to no match state. The extent is the span of match states the rule's references align to (recorded per model
+   by the build, `extent`): for 21 of the 22 models it is the whole model or all but a few states, but Pfam's FMO-like
+   model (532 states) is covered over its states 3-220 by every reference and by the yeast FMO (P38866, measured), so a
+   coverage of the whole model would make every BVMO and FMO `truncated_model`. `degraded` is not "nonfunctional"
+   (non-catalytic partners exist, P9): the rows say so. `not_applicable` (a gene with no enzyme family) is reconciliation's:
+   a protein with no domain of a rule gets no row (§3.3 rule 4).
+5. **Rows** (`tool` `funsuite`, `rule_based_inference`, `db_name` `catalytic_rules` and the rules file's sha256's first 16
+   digits as `db_version`, level hint E3, the card's):
+
+   | Feature type | `feature_id` | Rows |
+   |---|---|---|
+   | `catalytic_site` (`funsuite-heuristic:catalytic-site-check`) | `<rule>:<site>` | one per site of a domain whose state holds a residue of the protein: `q_start` = `q_end` that residue; qualifiers the rule, family, kind, model and its version, the Pfam release, the InterProScan locations, the aligned stretch, `match_state`, `expected`, `observed`, `state` (`present` / `substituted`), `essential`, HMMER's `posterior_probability` of the aligned residue, `residues_source`, and `upstream_sites`: the sites InterProScan's PIRSR, CDD and SFLD members annotate at the same residue (their own words, never an input of the label) |
+   | `integrity_status` (`funsuite-heuristic:enzyme-integrity`) | `<Pfam accession>:<label>` (`PF00067:competent`), tied to the `domain` row of the same model | one per domain: `q_start`/`q_end` the residues aligned to the model (the InterProScan location when nothing aligned), `t_coverage` the coverage of the extent; qualifiers `status`, `reason`, `status_rule`, `coverage`, `model_extent`, `model_coverage` (of the whole model), `min_model_coverage`, `aligned_match_states`, every site's call, `lost_essential_sites`, `uncovered_essential_sites`, `degraded_means` |
+6. **Coverage.** `metadata.annotator_summaries.catalytic_integrity`: the run read (versions, Pfam releases, results), the
+   rules (sha256, version, release, active and draft ids, left out, models), the installed models (root, sha256), the
+   aligner, the threshold and the label rule, the domains (assessed, genes, per label, per rule and label, aligned now,
+   wall time), the genes (in scope, with and without a rule domain, per most severe label in the order degraded,
+   truncated_model, not_assessed, competent, and the genes of each label), `flagged` (each domain not `competent`: gene,
+   rule, model, span, reason), `catalytic_sites` (rows, essential, per state, and how many InterProScan's PIRSR, CDD or
+   SFLD annotate at the same residue), and the rows per feature type. One tool run, `funsuite` (databases
+   `catalytic_rules` and Pfam with the installed models' sha256; inputs the run's record and JSON).
+7. **Cache and wiring.** The cache key holds the InterProScan JSON's sha256, the rules' and the installed models' sha256,
+   the Pfam release, pyhmmer's version, the threshold, the chaining tolerance, the label rule, this module's version and
+   the FunSuite version; a re-run with nothing changed aligns nothing and writes the same bytes. `reads_runs`
+   `interproscan` (it reads the run `interproscan_ingest` makes in the same BGC Annotate run; `funsuite bgc-annotate` and
+   the Snakemake parse refuse it without `interproscan_ingest` in the same list, a web job runs both) and no BGC Mining
+   tool; the web job records the threshold (`metadata.parameters.bgc_annotate.thresholds`).
+8. **Measured** (2026-10-20; Af293 chromosome 6, `NC_007199.1`: T316's tree, its 9 BGCs and 177 genes, the InterProScan
+   run of the BGC proteins replayed from T316's chunk, `funsuite bgc-annotate --annotators=interproscan_ingest,
+   catalytic_integrity` on 10 CPUs): 32 domains on 30 genes (147 genes have no domain of a rule), 125 rows (93
+   `catalytic_site`, 32 `integrity_status`): 26 `competent` (4 P450, 6 PLP, 7 Zn2Cys6, 4 ABC domains on two
+   transporters, 2 SDR, 1 class A FAD monooxygenase, 1 FMO-like, 1 DUF3328), 5 `truncated_model` (two P450 domains whose
+   alignments start at match state 175 and 188, AFUA_6G09730 and AFUA_6G13945, both with their heme cysteine; an
+   alpha/beta-hydrolase domain at 41 % of PF07859, AFUA_6G09520; a terpene-synthase domain at 42 % of PF19086 in the
+   787-residue AFUA_6G09770; a class A FAD monooxygenase whose GxGxxG lies before its alignment, AFUA_6G12060, two
+   InterProScan locations chained into one domain) and **1 `degraded`**: AFUA_6G13970 (BGC_009), a class A FAD
+   monooxygenase whose motif reads `GGSIAG` (the second glycine of GxGxxG is a serine, residue 9), its DG pair intact.
+   62 of the 93 site rows have a PIRSR, CDD or SFLD site at the same residue (every PLP lysine, for instance). The
+   annotator read the 18 MB JSON in 0.08 s and aligned the 32 domains in 0.03 s; the step took 5.5 s at 0.25 GB of
+   maximum resident memory, and a cached re-run aligned nothing and wrote the same evidence table, byte for byte.
+   antiSMASH's own `--asf` P450 check on AFUA_6G08460 says "active site cysteine inconclusive"; this rule finds its heme
+   cysteine on state 411 (`competent`): the declared overlap of §7.

@@ -1,0 +1,220 @@
+{
+  "tool": "interproscan",
+  "method": "upstream:interproscan@6.0.3.0",
+  "citation": "Blum M, Hobbs E, Florentino L, Bateman A. InterProScan 6: a modern large-scale protein function annotation pipeline. Bioinform Adv. 2026;6(1):vbag141. doi:10.1093/bioadv/vbag141",
+  "tool_version": {
+    "interproscan": "6.0.3.0",
+    "interproscan_commit": "f3dd58b038afaccf6bbe7969f2c22ac10be592b4",
+    "interproscan_install": "<path>/interproscan-6.0.3.0",
+    "interpro": "110.0",
+    "member_data": {
+      "AntiFam": "8.0",
+      "CATH-Gene3D": "4.3.0",
+      "CATH-FunFam": "4.3.0",
+      "CDD": "3.21",
+      "HAMAP": "2026_01",
+      "NCBIFAM": "20.0",
+      "PANTHER": "19.0",
+      "Pfam": "38.2",
+      "PIRSF": "3.10",
+      "PIRSR": "2025_05",
+      "PRINTS": "42.0",
+      "PROSITE-patterns": "2026_01",
+      "PROSITE-profiles": "2026_01",
+      "SFLD": "4",
+      "SMART": "9.0",
+      "SUPERFAMILY": "1.75"
+    },
+    "licensed": {
+      "SignalP-Euk": {
+        "key": "signalp_euk",
+        "tool": "signalp6",
+        "dir": "<path>/signalp6",
+        "mode": "fast"
+      }
+    },
+    "container_engine": "docker",
+    "images": {
+      "interpro/hmmer:3.3": "sha256:666b5537cabbbecd59d970553411e7a4960239b8f7f8c10c07310ddfffee1ea0",
+      "interpro/cath:0.16.10": "sha256:30a6a9152b056d9a095065fe61b7cadb12eca40847db2beb7fb18c03214924ea",
+      "interpro/cdd:1.0": "sha256:f1f2ee3a5485c02bdcf33b6a9b1ea3388fbd9b9596d9f2e8143e13486ce7e2d9",
+      "interpro/ncoils:2.2.1": "sha256:d7b70cd1e1ad381c99d37faa27a704cd57c4c56a8f86c64b0e1f25de6b57ccd5",
+      "interpro/deeptmhmm2:0.1.0-ffccb76": "sha256:597eb21b598514a5c277c313e3df340581264f2a15b6fcf7a37c11d4096b1c70",
+      "interpro/pftools:3.2.12": "sha256:8b71d6c932e0e4ef99a5e4f608231452fb363dbd4d580dee825864cba04a9588",
+      "interpro/idrpred:1.0.3": "sha256:8616cecd6e1cabd652ca70928aa78cb10e6954e601856c1e092ca38a0e15f00e",
+      "interpro/panther:1.0": "sha256:a486b8bcbbc26979d379b1909b793d83aeb7c044c722674546009ad7ef673127",
+      "interpro/fingerprintscan:3.597.ebiftp": "sha256:b33442561fcdd3d4b0f3118a2ad7bc7f999f9fef9bc9d95a268f2cdef7b0fe35",
+      "interpro/sfld:ebiftp": "sha256:b21429397d3ed8d24645ad05fd946cd576ca9a616234b466e51e4aa59fd59d0c",
+      "interpro/smart:1.0": "sha256:766a97a03c556bc7cb42417ef033fb94d4768e6982169f98028b37c9b5f8c4a0",
+      "interpro/tmbed:1.0.2": "sha256:1031a299e650a8d32e3e2a3e4417d63d7e1ae5f752100688dde58283902f32b4",
+      "interpro/signalp:6.0i": "sha256:63398e8184ca2642d4c8114f8ba4c1b6db08a22b1b3725b29112c937d73c2d5f",
+      "interpro/groovy:4.0.27-1": "sha256:b10b3167199dffae6f22728557268af82ccd51624711332983a1e8d41d653c4c"
+    },
+    "nextflow": "26.04.3"
+  },
+  "sample": "NC_007199.1",
+  "input": "the proteins of the consolidated BGCs of NC_007199.1",
+  "scope": {
+    "proteins": "the proteins of the consolidated BGCs (BGC Annotate's scope, decision 41)",
+    "annotator": "interproscan_ingest"
+  },
+  "proteome": {
+    "file": "proteins.fasta",
+    "proteins": 14,
+    "sequence_keys": 177,
+    "residues": 8432,
+    "contigs": null,
+    "identifiers": "the locus tags of the genes of the consolidated BGCs (BGC Annotate's scope, decision 41): one record per locus tag of each sequence key, its normalized translation (spec \u00a71.5); InterProScan computes each distinct sequence once",
+    "sha256": "c1b96ea82814bc2a7171709dbaa86333beb706528d444960cc9585978c9aa2d5",
+    "notes": []
+  },
+  "parameters": {
+    "applications": [
+      "AntiFam",
+      "CATH-Gene3D",
+      "CATH-FunFam",
+      "CDD",
+      "COILS",
+      "DeepTMHMM2",
+      "HAMAP",
+      "MobiDB-lite",
+      "NCBIFAM",
+      "PANTHER",
+      "Pfam",
+      "PIRSF",
+      "PIRSR",
+      "PRINTS",
+      "PROSITE-patterns",
+      "PROSITE-profiles",
+      "SFLD",
+      "SMART",
+      "SUPERFAMILY",
+      "TMbed",
+      "SignalP-Euk"
+    ],
+    "skip_deep_learning": false,
+    "goterms": true,
+    "pathways": true,
+    "formats": [
+      "json",
+      "tsv"
+    ],
+    "precalc_lookup": false,
+    "cpus": 10,
+    "max_workers": 10
+  },
+  "members": {
+    "run": [
+      "AntiFam",
+      "CATH-Gene3D",
+      "CATH-FunFam",
+      "CDD",
+      "COILS",
+      "DeepTMHMM2",
+      "HAMAP",
+      "MobiDB-lite",
+      "NCBIFAM",
+      "PANTHER",
+      "Pfam",
+      "PIRSF",
+      "PIRSR",
+      "PRINTS",
+      "PROSITE-patterns",
+      "PROSITE-profiles",
+      "SFLD",
+      "SMART",
+      "SUPERFAMILY",
+      "TMbed",
+      "SignalP-Euk"
+    ],
+    "deep_learning": [
+      "DeepTMHMM2",
+      "TMbed",
+      "SignalP-Euk"
+    ],
+    "not_run": {
+      "Phobius": "Phobius: not installed (licensed, optional until T306): Phobius 1.01 is licensed by Stockholm University (https://software.sbc.su.se/phobius.html) and FunSuite has no installer for your copy yet (card T306); InterProScan runs without it.",
+      "SignalP-Prok": "not run by FunSuite: SignalP 6's prokaryotic model; FunSuite annotates fungal genomes, which SignalP-Euk covers (upstream: run only the model that matches the dataset)",
+      "DeepTMHMM": "not run by FunSuite: DeepTMHMM 1.0, obtained by email from BioLib; DeepTMHMM2 replaces it (decision 40)",
+      "InterPro-N": "not run by FunSuite: listed by the pipeline as licensed software (``LICENSED_SOFTWARE``) with an empty ``dir``, absent from the 6.0.3.0 analyses table, and its image interpro/interpro-n:1.0 is not published on Docker Hub"
+    }
+  },
+  "scheduling": {
+    "engine_memory_bytes": 8319504384,
+    "executor_memory_mb": 8192,
+    "container_network": "none",
+    "config": "funsuite_run.config"
+  },
+  "runs": [
+    {
+      "command": [
+        "<path>/nextflow",
+        "-log",
+        "<path>/interproscan_nextflow.log",
+        "run",
+        "<path>/main.nf",
+        "-profile",
+        "docker",
+        "-c",
+        "<path>/licensed.conf",
+        "-c",
+        "<path>/funsuite_run.config",
+        "-work-dir",
+        "<path>/interproscan_work",
+        "--input",
+        "<path>/proteins.fasta",
+        "--datadir",
+        "<path>/data",
+        "--interpro",
+        "110.0",
+        "--skip-interpro-version-check",
+        "--applications",
+        "AntiFam,CATH-Gene3D,CATH-FunFam,CDD,COILS,DeepTMHMM2,HAMAP,MobiDB-lite,NCBIFAM,PANTHER,Pfam,PIRSF,PIRSR,PRINTS,PROSITE-patterns,PROSITE-profiles,SFLD,SMART,SUPERFAMILY,TMbed,SignalP-Euk",
+        "--formats",
+        "json,tsv",
+        "--outdir",
+        "<path>/.tmp-717e00a5e0916c9edea1-72921-12901707776",
+        "--outprefix",
+        "interproscan",
+        "--goterms",
+        "--pathways",
+        "--cpus",
+        "10",
+        "--max-workers",
+        "10",
+        "--no-matches-api"
+      ],
+      "returncode": 0,
+      "started": "2026-10-20T16:47:39.650455+00:00",
+      "finished": "2026-10-20T18:10:02.669572+00:00",
+      "seconds": 4943.0,
+      "log": "interproscan.log",
+      "nextflow_log": "interproscan_nextflow.log",
+      "trace": "interproscan_trace.txt",
+      "chunk": "9e7849cd4c3d97a1650e"
+    }
+  ],
+  "results": {
+    "tsv": "interproscan.tsv",
+    "json": "interproscan.json",
+    "tsv_sha256": "5818ccc1f735d808c6fcaf512385fd2b31d04552d6dcdb588809e188e6df7c10",
+    "tsv_bytes": 39665,
+    "json_bytes": 79500,
+    "rows": 49,
+    "proteins_with_matches": 14,
+    "rows_by_analysis": {
+      "CDD": 7,
+      "PIRSR": 27,
+      "Pfam": 15
+    },
+    "rows_with_go_terms": 14,
+    "rows_with_pathways": 12,
+    "tasks_by_label": null
+  },
+  "chunks": [
+    {
+      "chunk": "9e7849cd4c3d97a1650e",
+      "results_taken": 177
+    }
+  ]
+}

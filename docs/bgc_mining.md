@@ -621,8 +621,8 @@ so that two of them never ran together on a Docker Desktop VM of 8.3 GB; TMbed p
 tools).").** T256 made InterProScan the first tool of BGC Mining, once per sample over every protein of the genome (decision 32),
 with SMIPS reading that run and adding its anchor genes to the consolidation. Measured below, that run costs about 8 h for the
 1,248 proteins of Af293 chromosome 6 and two to three and a half days for a whole fungal genome on this host, two thirds of it in
-the deep-learning members, while every consumer of the run (BGC Annotate's `interproscan_ingest`, `localization` and
-`transcription_factors`) reads only the proteins of the consolidated BGCs (decision 38: no flanks). Since T316:
+the deep-learning members, while every consumer of the run (BGC Annotate's `interproscan_ingest`, `localization`,
+`transcription_factors` and, since T277, `catalytic_integrity`) reads only the proteins of the consolidated BGCs (decision 38: no flanks). Since T316:
 
 - **BGC Mining runs no InterProScan and no SMIPS.** `interproscan` and `smips` left its tool lists (`base.STEP_TOOL_ORDER`, the
   package registry, `funsuite bgc-mining --tools`, `tools.bgc_mining`, the web launcher's cards), the Snakemake rules
@@ -636,8 +636,8 @@ the deep-learning members, while every consumer of the run (BGC Annotate's `inte
   (sequence key), so a re-run with nothing changed starts no InterProScan and a scope that gained proteins searches only those;
   Chemical Structure, which runs beside BGC Annotate, is not delayed. SMIPS runs on each chunk's run (the rows of its five members,
   `cassis.run_smips_on_interproscan_run`), and its anchor calls on the BGC genes are `miner_core_call` evidence. The run of the
-  scope is assembled in `bgc_annotate/interproscan/` (the record below, in the same layout), which `localization` and
-  `transcription_factors` read in the same step run. A container engine stays a requirement of a default run, now of BGC Annotate:
+  scope is assembled in `bgc_annotate/interproscan/` (the record below, in the same layout), which `localization`,
+  `transcription_factors` and `catalytic_integrity` read in the same step run. A container engine stays a requirement of a default run, now of BGC Annotate:
   its pre-flight (`interproscan` and `smips` in `required_tools_for_step("bgc_annotate")`: the CLI, the `onstart` gate, a web job,
   the launcher's BGC Annotate status) stops a run whose engine does not answer.
 - **`funsuite interproscan` stays** as the standalone command over the proteome of a genome (`results/<sample>/interproscan/`, this

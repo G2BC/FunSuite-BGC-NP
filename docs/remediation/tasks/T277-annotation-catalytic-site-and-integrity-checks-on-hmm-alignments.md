@@ -1,6 +1,6 @@
 # T277 · Annotation: catalytic-site and integrity checks on HMM alignments
 
-**Status:** todo
+**Status:** done (t277-annotation-catalytic-integrity, <this commit>; 12 cited rules on 22 Pfam 38.2 models, every one of the 43 references competent and every essential-residue mutant degraded (unit tests and the build), 123 card tests incl. the integration test against the real InterProScan install, 15/15 mutants caught; live on T316's NC_007199.1 tree with InterProScan replayed: 32 domains on 30 genes, 26 competent, 5 truncated_model, 1 degraded, fresh and cached runs byte-identical; web text rendered at 1280/390 light/dark; not verified: the rules on a second genome, the threshold (T282), the extent reading awaits the user (T335))
 
 **Feature:** BGC Annotate (Step 2)
 
@@ -52,7 +52,48 @@ Commit: `feat(annotation): check catalytic residues and label enzyme integrity`
 
 ## Outcome
 
-(empty until the card is run)
+Built on `t329-tmbed-or-deeptmhmm2-by-measurement` (79d4dfb), 2026-10-20.
+
+**What was built.** The default annotator `catalytic_integrity` (`src/funsuite_bgc_np/bgc_annotate/catalytic.py`, spec
+§16) reads the Pfam matches of `interproscan_ingest`'s run of the BGC proteins (`reads_runs` `interproscan`, decision 41),
+groups each model's locations into domains (split hits chained, a restart is another copy), aligns each domain's stretch
+to the pinned Pfam 38.2 model with HMMER's `hmmalign` (pyhmmer 0.12.3, in process; alignments kept in
+`raw/catalytic_integrity/<chunk>/alignments.sto`) and reads each rule site on its match state. Labels per domain:
+`truncated_model` / `degraded` / `competent` / `not_assessed` (§4.4); rows `catalytic_site` (one per site found, with
+HMMER's posterior probability and the PIRSR/CDD/SFLD sites InterProScan wrote at the same residue) and `integrity_status`
+(`<Pfam>:<label>`), `funsuite-heuristic`, E3. The rules (`resources/catalytic_rules.yaml`) are written by
+`resources/build_catalytic_rules.py` from a cited curation: 12 rules (the card's list: P450 heme Cys; alpha/beta-hydrolase
+nucleophile and His, acid supporting; SDR Tyr and Lys of YxxxK; class A FAD monooxygenase GxGxxG and DG; BVMO/FMO
+FxGxxxH His; class I terpene synthase DDxx(D/E) and NSE/DTE; DUF3328 HxxHC x2; ABC Walker A Lys and the catalytic Glu next
+to Walker B; Zn2Cys6 six Cys; S8 and S9 triads; PLP Schiff-base Lys on 7 models), 22 models, 43 pinned references, every
+residue cited by M-CSA entry, UniProtKB feature (evidence code checked at the cited position by the build) or PubMed id
+(title resolved, words quoted), and five items left out and listed. The match states come from aligning each reference;
+the build is byte-reproducible. Setup tool `catalytic_integrity` (`src/funsuite_bgc_np/catalytic_rules.py`, requires
+`interproscan`) copies the 22 models from the install's `data/pfam/38.2/pfam_a.hmm` into
+`third_party/catalytic_integrity` (`FUNSUITE_CATALYTIC_INTEGRITY_DIR`), refusing any whose version, checksum or sha256 is
+not pinned; nothing downloads. Wired: registry and default list, `common.smk` (lists, `READS_RUNS`, parse-time refusal
+without `interproscan_ingest`), Snakefile comment, both configs, CLI help, web job record and threshold
+(`TOOL_DEFAULTS["bgc_annotate"]["integrity_min_model_coverage"]` 0.70), launcher and About texts.
+
+**The EnzymARC preprint** the card cited is read (abstract, Europe PMC PPR1303247; bioRxiv 2026,
+doi:10.64898/2026.08.21.746242) and quoted in spec §9.
+
+**Measured** (spec §16.8; T316's tree of NC_007199.1, 177 BGC proteins, InterProScan replayed from T316's chunk as
+T325's agent did): 32 domains on 30 genes, 125 rows (93 sites, 32 labels): 26 competent, 5 truncated_model (two P450s
+aligned from state 175/188, a 41 % alpha/beta-hydrolase domain, a 42 % terpene-synthase domain, a FAD monooxygenase whose
+GxGxxG lies before its alignment), **1 degraded: AFUA_6G13970, a class A FAD monooxygenase with `GGSIAG` (Ser for the
+second Gly)**. 62 of 93 site rows carry a PIRSR/CDD/SFLD site at the same residue (every PLP lysine). The annotator took
+0.08 s to read the run and 0.03 s to align; the step 5.5 s at 0.25 GB; a cached re-run aligned nothing and wrote the same
+bytes; a run of the full default list (six annotators) took 4.6 s and wrote the same catalytic table.
+
+**Findings and choices.** (1) Pfam's FMO-like model is covered to 41 % by every FMO and BVMO, so coverage is measured on
+the model's extent (the states the references align to); card **T335** asks the user to confirm (one label of 32 depends
+on it). (2) An essential site past the aligned span is `deleted` when the protein had the residues to hold it (a mutated
+His at the model's last states otherwise read as a truncation), `not_covered` (truncation) when the protein ends first.
+(3) Known exceptions are measured and listed in the rules (P450cam 48 % of PF00067, FabI's Tyr-X6-Lys, sedolisins, GABA
+aminotransferase's Lys in an insertion, kynureninase). (4) antiSMASH `--asf` also checks P450 cysteines: a declared
+overlap added to §7 ("inconclusive" for AFUA_6G08460, where this rule finds the cysteine). No rule covers an NRPS or PKS
+domain (a test). New card **T334**: the left-out items and the families the BGCs hold without a rule.
 
 ## Reporting
 

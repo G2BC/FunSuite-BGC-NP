@@ -31,6 +31,7 @@ from . import interproscan_ingest  # noqa: E402,F401  (T268)
 from . import context_ingest  # noqa: E402,F401  (T269)
 from . import localization  # noqa: E402,F401  (T275)
 from . import tf  # noqa: E402,F401  (T276)
+from . import catalytic  # noqa: E402,F401  (T277)
 
 __all__ = [
     "ANNOTATORS",

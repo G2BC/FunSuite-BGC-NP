@@ -76,7 +76,10 @@ General Public License, as section 13 of the AGPL-3.0 provides.
   versions, gene and protein names, organisms and PubMed citations of 93 Swiss-Prot entries (the
   known regulators of the transcription-factor annotator, T276), and sequence keys (sha256) of
   the 59 it keeps; `funsuite setup --tools tf_known_regulators` downloads their sequences, which
-  FunSuite does not redistribute.
+  FunSuite does not redistribute. src/funsuite_bgc_np/resources/catalytic_rules.yaml (T277) copies
+  the accessions, entry and sequence versions, entry names, organisms, sequence keys, cited
+  residues and feature evidence of 43 UniProtKB entries (the references of the catalytic-site
+  rules), and tests/fixtures/annotation/catalytic_integrity/references.faa their 43 sequences.
   UniProt's statement, reproduced as its licence asks: "We have chosen to apply the Creative
   Commons Attribution 4.0 International (CC BY 4.0) License
   (https://creativecommons.org/licenses/by/4.0/) to all copyrightable parts of our databases.

@@ -672,32 +672,34 @@ BGC_ANNOTATE_STRATEGIES = ("ensemble",)
 #: The annotators `tools.bgc_annotate` may list: the ones that are built
 #: (`funsuite_bgc_np.bgc_annotate.ANNOTATORS`, which tests/test_annotation_runner.py keeps equal to
 #: this tuple). T267 built antismash_harvest, T268 interproscan_ingest, T269 context_ingest, T275
-#: localization, T276 transcription_factors; cards T270-T279 add the others.
+#: localization, T276 transcription_factors, T277 catalytic_integrity; cards T270-T279 add the others.
 BGC_ANNOTATE_ANNOTATORS = (
     "antismash_harvest",
     "interproscan_ingest",
     "context_ingest",
     "localization",
     "transcription_factors",
+    "catalytic_integrity",
 )
 #: The built annotators the specification runs by default (`bgc_annotate.default_annotator_names()`; a
 #: test keeps the two equal). A config without `tools.bgc_annotate` runs those whose BGC Mining input
 #: tools.bgc_mining makes (`_bgc_annotate_annotators`, as a web job does). interproscan_ingest runs
 #: InterProScan and SMIPS on the BGC proteins (decision 41, T316) and needs no BGC Mining tool;
-#: localization and transcription_factors read its run, so a list that names one of them names it too
-#: (`resolve_annotators` refuses it otherwise, and so does `_check_bgc_annotate`).
+#: localization, transcription_factors and catalytic_integrity read its run, so a list that names one of
+#: them names it too (`resolve_annotators` refuses it otherwise, and so does `_check_bgc_annotate`).
 BGC_ANNOTATE_DEFAULT_ANNOTATORS = (
     "antismash_harvest",
     "interproscan_ingest",
     "context_ingest",
     "localization",
     "transcription_factors",
+    "catalytic_integrity",
 )
 #: The BGC Mining tools whose output an annotator reads (`Annotator.reads_bgc_mining_tools`, kept equal
 #: by a test): antismash_harvest reads results/<sample>/antismash (T267). context_ingest (T269) reads the
-#: consolidated report alone, the rule's own input, and interproscan_ingest, localization and
-#: transcription_factors read the InterProScan run interproscan_ingest makes in the same job (decision 41,
-#: T316): none has an entry.
+#: consolidated report alone, the rule's own input, and interproscan_ingest, localization,
+#: transcription_factors and catalytic_integrity read the InterProScan run interproscan_ingest makes in the
+#: same job (decision 41, T316): none has an entry.
 BGC_ANNOTATE_READS_BGC_MINING = {
     "antismash_harvest": ("antismash",),
 }
@@ -707,6 +709,7 @@ BGC_ANNOTATE_RUN_MAKERS = {"interproscan": "interproscan_ingest"}
 BGC_ANNOTATE_READS_RUNS = {
     "localization": ("interproscan",),
     "transcription_factors": ("interproscan",),
+    "catalytic_integrity": ("interproscan",),
 }
 
 

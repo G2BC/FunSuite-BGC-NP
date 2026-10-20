@@ -68,8 +68,14 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # BGC Annotate (spec docs/bgc_annotate.md §5 rule 4): the thresholds of the annotators, constants of the code (see
     # FIXED_SECTIONS) until T282 calibrates them on the gold set. A known-ortholog TF match (T276, `tf_known_ortholog`):
     # the DIAMOND identity and the query and target coverage a match to a known regulator needs (the annotation pack's
-    # card B02; spec §5: such a match is E3, never E2).
-    "bgc_annotate": {"tf_known_ortholog_min_identity": 0.40, "tf_known_ortholog_min_coverage": 0.60},
+    # card B02; spec §5: such a match is E3, never E2). The catalytic-integrity annotator (T277, spec §4.4): a domain
+    # whose alignment spans less of its Pfam model than `integrity_min_model_coverage` is `truncated_model` (the
+    # annotation pack's 70 %).
+    "bgc_annotate": {
+        "tf_known_ortholog_min_identity": 0.40,
+        "tf_known_ortholog_min_coverage": 0.60,
+        "integrity_min_model_coverage": 0.70,
+    },
 }
 
 #: The sections of ``TOOL_DEFAULTS`` that are constants of the code: no ``config/config.yaml`` key, no ``funsuite``

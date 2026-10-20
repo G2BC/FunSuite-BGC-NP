@@ -75,7 +75,11 @@ containers:
 # "not installed (licensed, optional)"; it needs `interproscan_ingest` in this list) and
 # `transcription_factors` (T276: the PI's TF domain list on the same run, the Zn(2)Cys(6) subtype
 # rules, and DIAMOND against the known regulators `funsuite setup --tools tf_known_regulators`
-# installs; it needs `interproscan_ingest` in this list); cards T270-T279 add the others.
+# installs; it needs `interproscan_ingest` in this list) and `catalytic_integrity` (T277: the cited
+# catalytic-site rules of resources/catalytic_rules.yaml on HMMER alignments of the Pfam domains of the
+# same run, one integrity label per domain; it needs `interproscan_ingest` in this list and the Pfam
+# models `funsuite setup --tools catalytic_integrity` copies from the InterProScan install); cards
+# T270-T279 add the others.
 tools:
   bgc_mining:
     # InterProScan and SMIPS are no BGC Mining tools (decision 41, T316): `interproscan_ingest` of
@@ -106,6 +110,7 @@ tools:
     - "context_ingest"
     - "localization"
     - "transcription_factors"
+    - "catalytic_integrity"
   chemical_structure:
     - "chemical_structure"
   chemical_classification:

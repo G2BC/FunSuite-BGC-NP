@@ -6,14 +6,14 @@ registered with :func:`register_annotator` under its id of the vocabulary (``ann
 runner (:mod:`funsuite_bgc_np.bgc_annotate.runner`) does the rest for every annotator alike: the scope, the
 translations, one run per distinct sequence key and cache key, the chunks, the cache, the evidence tables and the
 tool-run record. The built annotators register themselves when :mod:`funsuite_bgc_np.bgc_annotate` is imported:
-``antismash_harvest`` (T267), ``interproscan_ingest`` (T268, T316), ``context_ingest`` (T269), ``localization`` (T275)
-and ``transcription_factors`` (T276). A run with none writes a report that says no annotator ran (status
+``antismash_harvest`` (T267), ``interproscan_ingest`` (T268, T316), ``context_ingest`` (T269), ``localization`` (T275),
+``transcription_factors`` (T276) and ``catalytic_integrity`` (T277). A run with none writes a report that says no annotator ran (status
 ``no_annotator_run``), never placeholder evidence.
 
 **One annotator's run read by others (T316).** An annotator may make a run of an upstream tool that later annotators of
 the same step read (``Annotator.provides_run``: ``interproscan_ingest`` makes the InterProScan run of the BGC proteins,
 decision 41) and an annotator may read such runs (``Annotator.reads_runs``: ``localization``,
-``transcription_factors``). The vocabulary's order runs the maker first, :func:`resolve_annotators` refuses a list that
+``transcription_factors``, ``catalytic_integrity``). The vocabulary's order runs the maker first, :func:`resolve_annotators` refuses a list that
 names a reader without its maker, and the runner hands a reader the run only when its maker finished in the same step
 run (``AnnotatorContext.runs``), so a run left on disk by an earlier step run is never read.
 """
@@ -189,8 +189,8 @@ class Annotator(ABC):
     the step for the annotators after it, written by :meth:`finish` to ``<step_dir>/<provides_run>/`` from its chunks'
     raw files (a cached chunk whose raw files are gone is run again); ``reads_runs`` names the runs it reads, which
     :func:`resolve_annotators` requires the list to make and the runner hands over in ``AnnotatorContext.runs`` (T316:
-    ``interproscan_ingest`` makes ``interproscan``, the InterProScan run of the BGC proteins; ``localization`` and
-    ``transcription_factors`` read it).
+    ``interproscan_ingest`` makes ``interproscan``, the InterProScan run of the BGC proteins; ``localization``,
+    ``transcription_factors`` and ``catalytic_integrity`` read it).
     """
 
     name: ClassVar[str]

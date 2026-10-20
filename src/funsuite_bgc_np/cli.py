@@ -1577,11 +1577,13 @@ def build_parser() -> argparse.ArgumentParser:
         "context_ingest (the CoreFinder, BiG-SCAPE, MIBiG, FunBGCeX, miner core-gene and starfish captain context of "
         "the consolidated report), which run no tool, interproscan_ingest (InterProScan 6 with every installed member, "
         "GO terms and pathways, then SMIPS, on the proteins of the consolidated BGCs, decision 41: needs a container "
-        "engine; its run is written to interproscan/ and read by the next two), localization (signal peptides and "
+        "engine; its run is written to interproscan/ and read by the next three), localization (signal peptides and "
         "topology from the InterProScan run, the "
-        "PTS1/PTS2 rules and, when your licensed copy is installed, DeepLoc 2.1 on the BGC genes) and "
+        "PTS1/PTS2 rules and, when your licensed copy is installed, DeepLoc 2.1 on the BGC genes), "
         "transcription_factors (the PI's TF domain list on the InterProScan run, the Zn2Cys6 subtype rules and DIAMOND "
-        "against the known regulators; writes tables/transcription_factors.family_counts.*.tsv). "
+        "against the known regulators; writes tables/transcription_factors.family_counts.*.tsv) and catalytic_integrity "
+        "(the cited catalytic-site rules on hmmalign alignments of the run's Pfam domains: competent, degraded, "
+        "truncated_model or not_assessed per domain; needs 'funsuite setup --tools catalytic_integrity'). "
         "With no annotator the report says that none ran.",
     )
     annotate_parser.add_argument(
@@ -1611,7 +1613,7 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="NAME[,NAME...]",
         help="Comma-separated annotators to run (tools.bgc_annotate in config/config.yaml); an empty value runs none. "
         "Default: the built annotators the specification runs by default (antismash_harvest, interproscan_ingest, "
-        "context_ingest, localization, transcription_factors; cards T270-T279 add the others).",
+        "context_ingest, localization, transcription_factors, catalytic_integrity; cards T270-T279 add the others).",
     )
     _add_log_dir_option(annotate_parser, LOGS_BESIDE_REPORT)
 

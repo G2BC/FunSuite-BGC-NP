@@ -315,6 +315,12 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # (FUNSUITE_MIBIG_BLAST_ENV, its helper), in third_party/tf_known_regulators (FUNSUITE_TF_KNOWN_REGULATORS_DIR). The
     # bgc_annotate rule runs in the root environment and reaches DIAMOND the same way.
     SetupStep("tf_known_regulators", helpers=("mibig_blast",)),
+    # BGC Annotate's catalytic-integrity annotator (T277): the Pfam models its cited residue rules are written on
+    # (resources/catalytic_rules.yaml), copied byte for byte from the installed InterProScan's Pfam release
+    # (data/pfam/<release>/pfam_a.hmm; nothing is downloaded) and checked against the pinned sha256 of each model, into
+    # third_party/catalytic_integrity (FUNSUITE_CATALYTIC_INTEGRITY_DIR). It needs the InterProScan install; pyhmmer is in
+    # the root environment, where the bgc_annotate rule runs.
+    SetupStep("catalytic_integrity", requires=("interproscan",)),
 )
 SETUP_STEP_BY_TOOL: dict[str, SetupStep] = {step.tool: step for step in SETUP_STEPS}
 
@@ -366,6 +372,7 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "signalp6",
         "deeploc2",
         "tf_known_regulators",
+        "catalytic_integrity",
     }
 )
 
@@ -1173,6 +1180,13 @@ def check_tool_health(
         # pinned versions (probed in its interpreter) and the ESM-1b files in torch's hub cache (sizes).
         return check_deeploc2_health()
 
+    elif name == "catalytic_integrity":
+        # The catalytic-integrity annotator (T277): the rules parse, pyhmmer imports and the installed Pfam models are
+        # exactly the pinned ones (version, checksum, sha256); nothing runs.
+        from .catalytic_rules import check_catalytic_integrity_health
+
+        return check_catalytic_integrity_health()
+
     elif name == "tf_known_regulators":
         # The known regulators of the transcription-factor annotator (T276): DIAMOND (funsuite-mibig-blast) and the database
         # built from the package's pinned list (its manifest, the pinned sequence keys); nothing runs.
@@ -1546,6 +1560,11 @@ def bootstrap_tool(
         from .tf_known_regulators import bootstrap_tf_known_regulators
 
         bootstrap_tf_known_regulators(reporter=reporter)
+        return True
+    elif name == "catalytic_integrity":
+        from .catalytic_rules import bootstrap_catalytic_integrity
+
+        bootstrap_catalytic_integrity(reporter=reporter)
         return True
     elif name == "raichu":
         bootstrap_raichu(reporter=reporter)

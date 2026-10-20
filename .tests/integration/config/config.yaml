@@ -40,6 +40,7 @@ tools:
     - "context_ingest"
     - "localization"
     - "transcription_factors"
+    - "catalytic_integrity"
   chemical_structure:
     - "chemical_structure"
   chemical_classification:

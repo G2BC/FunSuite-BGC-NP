@@ -278,7 +278,11 @@ class TestTheList:
         assert next(row for row in rows if row["uniprot_acc"] == "Q6UEG5")["selection"] == "excluded"
 
     def test_the_thresholds_are_fixed_defaults(self):
-        assert TOOL_DEFAULTS["bgc_annotate"] == {"tf_known_ortholog_min_identity": 0.40, "tf_known_ortholog_min_coverage": 0.60}
+        assert TOOL_DEFAULTS["bgc_annotate"] == {
+            "tf_known_ortholog_min_identity": 0.40,
+            "tf_known_ortholog_min_coverage": 0.60,
+            "integrity_min_model_coverage": 0.70,  # T277
+        }
         assert "bgc_annotate" in FIXED_SECTIONS
         assert tf.ortholog_thresholds() == {"min_identity": 0.4, "min_coverage": 0.6}
 

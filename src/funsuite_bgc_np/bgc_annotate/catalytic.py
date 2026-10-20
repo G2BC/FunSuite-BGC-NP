@@ -1,0 +1,864 @@
+"""BGC Annotate (Step 2): catalytic-site and integrity checks on HMM alignments (T277; spec ``docs/bgc_annotate.md``
+§3, §4.1, §4.4, §5, §7, §8, §9 and §16, "The catalytic-integrity annotator").
+
+A family label is not a working enzyme: homology and EC predictors keep the original function on proteins whose
+catalytic residues are gone (spec §9 quotes the EnzymARC benchmark). The annotator ``catalytic_integrity`` checks, on
+the proteins of the consolidated BGCs, the residues a cited source makes essential for a family, and labels each
+domain's integrity. It writes evidence, never a role or a level (spec §3.3); reconciliation (T279) reads the labels
+(P9, P16; E2 needs integrity ``competent`` for the family).
+
+* **Which domains.** The Pfam matches of the InterProScan run of the BGC proteins that ``interproscan_ingest`` makes
+  earlier in the same BGC Annotate run (decision 41, T316; read, never run again: ``AnnotatorContext.runs``), streamed
+  one result at a time and tied to the scope's proteins by sequence key, as ``transcription_factors`` reads it. §7 makes
+  InterProScan the domain source, so the domains assessed are the ones its ``domain`` rows report: a match of a model
+  an active rule of ``resources/catalytic_rules.yaml`` names (:mod:`funsuite_bgc_np.catalytic_rules`). Locations of one
+  model that follow each other along the model (a domain HMMER split in two) are one domain; a location that starts
+  the model again is another copy (two nucleotide-binding domains of an ABC transporter).
+* **The alignment.** Each domain's stretch of the protein (from the protein's start, or halfway from the previous copy,
+  to halfway to the next copy, or the protein's end) is aligned to the pinned Pfam model with HMMER's own ``hmmalign``
+  (pyhmmer, in process; :func:`align_to_model`), the alignment kept in ``bgc_annotate/raw/catalytic_integrity/<chunk>/``.
+  The rule's sites are match states of the model, so each site reads the residue aligned to its state.
+* **The labels** (spec §4.4, :func:`assess`): ``truncated_model`` when the aligned match states span less than
+  ``TOOL_DEFAULTS["bgc_annotate"]["integrity_min_model_coverage"]`` (0.70) of the model, or do not reach an essential
+  site; else ``degraded`` when an essential site holds another residue or a deletion; else ``competent``;
+  ``not_assessed`` when the stretch does not align to the model at all. ``degraded`` is not "nonfunctional"
+  (non-catalytic partners exist, P9). ``not_applicable`` (a gene with no enzyme family) is reconciliation's to say: a
+  protein with no domain of a rule gets no row (a row exists only when something was computed, §3.3).
+
+Rows (``tool`` ``funsuite``, ``rule_based_inference``, ``db_name`` ``catalytic_rules`` and the rules file's sha256's
+first 16 digits as ``db_version``, level hint E3, the card's):
+
+* ``catalytic_site`` (``funsuite-heuristic:catalytic-site-check``): one per site of a domain whose state holds a residue
+  of the protein (``q_start`` = ``q_end`` = that residue), ``feature_id`` ``<rule>:<site>``; the expected and observed
+  residue, the state (``present`` / ``substituted``), whether it is essential, HMMER's posterior probability of the
+  aligned residue, and the sites InterProScan's PIRSR, CDD and SFLD members annotated at the same residue;
+* ``integrity_status`` (``funsuite-heuristic:enzyme-integrity``): one per domain, ``feature_id`` ``<Pfam accession>:
+  <label>`` (it ties to the ``domain`` row of the same model), ``q_start`` / ``q_end`` the residues aligned to the model;
+  every site's call, the coverage, the lost and uncovered essential sites and the reason in the qualifiers.
+
+antiSMASH ``--asf`` checks NRPS/PKS active sites (harvested as ``antismash_active_site`` by T267, §7): no rule here
+covers an NRPS or PKS domain.
+"""
+
+from __future__ import annotations
+
+import io
+import threading
+import time
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+from typing import Any
+
+from .. import __version__ as FUNSUITE_VERSION
+from .. import catalytic_rules as cr
+from ..annotation_contract import NoUsableTranslation, sequence_key, vocabulary
+from ..consolidation.models import AnnotationDatabase, heuristic_method
+from ..defaults import TOOL_DEFAULTS
+from ..interproscan import RUN_JSON, RunJsonError, RunJsonStream
+from .annotator import (
+    Annotator,
+    AnnotatorContext,
+    AnnotatorDescription,
+    ProteinInput,
+    RowsBySubject,
+    ToolRunDescription,
+    register_annotator,
+)
+from .interproscan_ingest import (
+    INTERPROSCAN_RUN,
+    InterProScanRunUnusable,
+    _clean,
+    _float,
+    _int,
+    _jsonable,
+    _record_path,
+    _tree_path,
+    missing_proteins_error,
+    readable_run,
+)
+
+#: The annotator's id (spec §8) and the tool its rules name.
+ANNOTATOR = "catalytic_integrity"
+TOOL = "funsuite"
+#: The version of this module's reading, alignment and labels: it is in the cache key, so a change assesses every
+#: protein again.
+CATALYTIC_VERSION = "1"
+
+CATALYTIC_SITE = "catalytic_site"
+INTEGRITY_STATUS = "integrity_status"
+SITE_METHOD = heuristic_method("catalytic-site-check")
+INTEGRITY_METHOD = heuristic_method("enzyme-integrity")
+#: The card's level hint for both feature types (spec §5: E2 needs integrity competent for the family; the rows
+#: themselves are family-level sequence-model evidence).
+LEVEL = "E3"
+
+COMPETENT = "competent"
+DEGRADED = "degraded"
+TRUNCATED_MODEL = "truncated_model"
+NOT_ASSESSED = "not_assessed"
+#: The labels this annotator writes, most severe first (``not_applicable`` is reconciliation's, spec §4.4).
+STATUSES = (DEGRADED, TRUNCATED_MODEL, NOT_ASSESSED, COMPETENT)
+
+PRESENT = "present"
+SUBSTITUTED = "substituted"
+DELETED = "deleted"
+NOT_COVERED = "not_covered"
+
+#: A location of a model continues the domain before it when it starts at most this many match states before the
+#: previous location's end (HMMER splits a divergent domain into pieces that follow each other along the model); one
+#: that starts earlier is another copy of the domain.
+CHAIN_TOLERANCE_STATES = 10
+#: The InterProScan members whose site annotations are cross-referenced in a ``catalytic_site`` row.
+SITE_MEMBERS = ("PIRSR", "CDD", "SFLD")
+STATUS_RULE = (
+    "truncated_model when the aligned match states cover less than the coverage threshold of the model's extent (the "
+    "match states the rule's references align to) or do not reach an essential site; else degraded when an essential site holds another residue or a deletion; else competent; "
+    "not_assessed when the protein's stretch does not align to the model"
+)
+ALIGNER = "hmmalign"
+
+
+def min_model_coverage() -> float:
+    """The coverage under which a domain is ``truncated_model`` (``TOOL_DEFAULTS["bgc_annotate"]``; spec §4.4: the
+    pack's number, calibrated by T282)."""
+    return float(TOOL_DEFAULTS["bgc_annotate"]["integrity_min_model_coverage"])
+
+
+def aligner_version() -> str:
+    import pyhmmer
+
+    return f"pyhmmer {pyhmmer.__version__}"
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# One alignment to a model
+
+
+@dataclass(frozen=True)
+class Alignment:
+    """A protein stretch aligned to a model by ``hmmalign``: for each match state, the residue on it (1-based position
+    on the protein and the residue, with HMMER's posterior-probability symbol) or ``None`` for a deletion. ``first`` /
+    ``last`` are the outermost match states that hold a residue (``None``: none does)."""
+
+    model: str
+    length: int
+    states: Mapping[int, tuple[int, str, str] | None]
+    first: int | None
+    last: int | None
+    stockholm: str = ""
+    region: tuple[int, int] = (0, 0)
+
+    @property
+    def coverage(self) -> float:
+        """The span of the aligned match states over the model's length (0 when nothing aligned)."""
+        if self.first is None or self.last is None:
+            return 0.0
+        return (self.last - self.first + 1) / self.length
+
+    def extent_coverage(self, extent: tuple[int, int]) -> float:
+        """The part of ``extent`` (a span of match states) the aligned span covers (0 when nothing aligned)."""
+        if self.first is None or self.last is None:
+            return 0.0
+        shared = min(self.last, extent[1]) - max(self.first, extent[0]) + 1
+        return max(0, shared) / (extent[1] - extent[0] + 1)
+
+    @property
+    def residues(self) -> tuple[int, int] | None:
+        """The first and last residue aligned to a match state."""
+        held = [value[0] for value in self.states.values() if value]
+        return (min(held), max(held)) if held else None
+
+
+def align_to_model(hmm: Any, sequence: str, start: int = 1, name: str = "query") -> Alignment:
+    """Align ``sequence`` (a stretch of a protein whose first residue is residue ``start``) to ``hmm`` with HMMER's
+    ``hmmalign`` (pyhmmer; every consensus column kept, nothing trimmed) and read the residue on each match state."""
+    import pyhmmer
+    from pyhmmer.easel import Alphabet, DigitalSequenceBlock, TextSequence
+
+    alphabet = Alphabet.amino()
+    digital = TextSequence(name=name.encode(), sequence=sequence).digitize(alphabet)
+    msa = pyhmmer.hmmer.hmmalign(hmm, DigitalSequenceBlock(alphabet, [digital]), trim=False, digitize=False, all_consensus_cols=True)
+    reference = msa.reference
+    row = msa.alignment[0]
+    # The alignment's posterior-probability line (``PP_cons``): with one sequence it is that sequence's own on every
+    # match column (``*`` >= 0.95, a digit d for d/10 to (d+1)/10).
+    posterior = str(msa.posterior_probabilities or "")
+    states: dict[int, tuple[int, str, str] | None] = {}
+    state = 0
+    position = start - 1
+    for column, (rf, residue) in enumerate(zip(reference, row, strict=True)):
+        gap = residue in "-."
+        if not gap:
+            position += 1
+        if rf in ".~-":
+            continue
+        state += 1
+        states[state] = None if gap else (position, residue.upper(), posterior[column] if column < len(posterior) else "")
+    held = [s for s, value in states.items() if value]
+    buffer = io.BytesIO()
+    msa.write(buffer, "stockholm")
+    return Alignment(
+        model=str(hmm.accession).split(".")[0],
+        length=int(hmm.M),
+        states=states,
+        first=min(held) if held else None,
+        last=max(held) if held else None,
+        stockholm=buffer.getvalue().decode("utf-8"),
+        region=(start, start + len(sequence) - 1),
+    )
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# The labels
+
+
+@dataclass(frozen=True)
+class SiteCall:
+    """What a domain has at one site of the rule."""
+
+    site: cr.Site
+    state: str
+    residue: str | None
+    position: int | None
+    posterior: str | None
+
+    def as_json(self) -> dict[str, Any]:
+        return {
+            "site": self.site.id,
+            "label": self.site.label,
+            "essential": self.site.essential,
+            "match_state": self.site.match_state,
+            "expected": list(self.site.residues),
+            "observed": self.residue,
+            "position": self.position,
+            "state": self.state,
+            "posterior_probability": self.posterior or None,
+        }
+
+
+@dataclass(frozen=True)
+class Assessment:
+    """The label of one domain and why."""
+
+    status: str
+    reason: str
+    coverage: float
+    calls: tuple[SiteCall, ...]
+
+    @property
+    def lost(self) -> list[str]:
+        return [call.site.id for call in self.calls if call.site.essential and call.state in (SUBSTITUTED, DELETED)]
+
+    @property
+    def not_covered(self) -> list[str]:
+        return [call.site.id for call in self.calls if call.site.essential and call.state == NOT_COVERED]
+
+
+def _outside_state(alignment: Alignment, state: int) -> str:
+    """A site whose match state lies outside the aligned span is :data:`DELETED` when the protein's stretch still has
+    the residues to reach it on that side (HMMER chose not to align them: the site is not there), else
+    :data:`NOT_COVERED` (the stretch ends first: a truncation)."""
+    if alignment.first is None or alignment.last is None:
+        return NOT_COVERED
+    if state > alignment.last:
+        last = alignment.states[alignment.last]
+        room = alignment.region[1] - last[0] if last else 0
+        return DELETED if room >= state - alignment.last else NOT_COVERED
+    first = alignment.states[alignment.first]
+    room = first[0] - alignment.region[0] if first else 0
+    return DELETED if room >= alignment.first - state else NOT_COVERED
+
+
+def call_sites(model: cr.ModelRule, alignment: Alignment) -> tuple[SiteCall, ...]:
+    """Read each site of ``model`` on ``alignment``: the residue on its match state (``present`` or ``substituted``), a
+    deletion (``deleted``: also a state outside the aligned span the stretch had the residues to reach), or
+    ``not_covered`` (outside the span, where the stretch ends first)."""
+    calls = []
+    for site in model.sites:
+        held = alignment.states.get(site.match_state)
+        if alignment.first is None or alignment.last is None or not alignment.first <= site.match_state <= alignment.last:
+            calls.append(SiteCall(site, _outside_state(alignment, site.match_state), None, None, None))
+        elif held is None:
+            calls.append(SiteCall(site, DELETED, None, None, None))
+        else:
+            position, residue, posterior = held
+            calls.append(SiteCall(site, PRESENT if residue in site.residues else SUBSTITUTED, residue, position, posterior))
+    return tuple(calls)
+
+
+def assess(model: cr.ModelRule, alignment: Alignment, min_coverage: float | None = None) -> Assessment:
+    """The integrity label of one domain (spec §4.4, :data:`STATUS_RULE`)."""
+    threshold = min_model_coverage() if min_coverage is None else float(min_coverage)
+    if alignment.first is None:
+        return Assessment(NOT_ASSESSED, "the protein's stretch does not align to the model", 0.0, ())
+    calls = call_sites(model, alignment)
+    coverage = round(alignment.extent_coverage(model.extent), 4)
+    lost = [call for call in calls if call.site.essential and call.state in (SUBSTITUTED, DELETED)]
+    uncovered = [call for call in calls if call.site.essential and call.state == NOT_COVERED]
+    if coverage < threshold:
+        reason = (
+            f"the alignment spans {coverage:.0%} of the model's extent (match states {alignment.first}-{alignment.last}; "
+            f"the extent the references align to is {model.extent[0]}-{model.extent[1]} of {model.length}), under {threshold:.0%}"
+        )
+        return Assessment(TRUNCATED_MODEL, reason, coverage, calls)
+    if lost:
+        words = [
+            f"{call.site.id} ({'/'.join(call.site.residues)} expected, "
+            + (f"{call.residue} at {call.position}" if call.state == SUBSTITUTED else "deleted")
+            + ")"
+            for call in lost
+        ]
+        return Assessment(DEGRADED, "essential residue(s) lost: " + "; ".join(words), coverage, calls)
+    if uncovered:
+        reason = "the alignment does not reach the essential site(s) " + ", ".join(
+            f"{call.site.id} (match state {call.site.match_state})" for call in uncovered
+        )
+        return Assessment(TRUNCATED_MODEL, reason, coverage, calls)
+    return Assessment(COMPETENT, "every essential residue of the rule is present", coverage, calls)
+
+
+def mutated(sequence: str, position: int, residue: str = "A") -> str:
+    """``sequence`` with residue ``position`` (1-based) replaced by ``residue`` (a point mutation, for the rules' tests)."""
+    if not 1 <= position <= len(sequence):
+        raise ValueError(f"position {position} is outside the sequence (1-{len(sequence)})")
+    return sequence[: position - 1] + residue + sequence[position:]
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# Domains from the InterProScan run
+
+
+@dataclass(frozen=True)
+class Location:
+    """One location of a Pfam match in the InterProScan run (1-based inclusive)."""
+
+    start: int
+    end: int
+    hmm_start: int | None
+    hmm_end: int | None
+    envelope_start: int
+    envelope_end: int
+    score: float | None
+    evalue: float | None
+
+    def as_json(self) -> dict[str, Any]:
+        return {
+            "start": self.start,
+            "end": self.end,
+            "hmm_start": self.hmm_start,
+            "hmm_end": self.hmm_end,
+            "envelope_start": self.envelope_start,
+            "envelope_end": self.envelope_end,
+            "score": self.score,
+            "evalue": self.evalue,
+        }
+
+
+@dataclass(frozen=True)
+class Domain:
+    """One copy of a model on a protein: its locations and the stretch of the protein aligned for it."""
+
+    model: str
+    locations: tuple[Location, ...]
+    region: tuple[int, int]
+
+    @property
+    def span(self) -> tuple[int, int]:
+        return min(loc.envelope_start for loc in self.locations), max(loc.envelope_end for loc in self.locations)
+
+
+def domains_of(model: str, locations: Iterable[Location], length: int) -> list[Domain]:
+    """The copies of ``model`` on a protein of ``length`` residues, from its InterProScan locations (module docstring)."""
+    ordered = sorted(locations, key=lambda loc: (loc.start, loc.end))
+    groups: list[list[Location]] = []
+    for loc in ordered:
+        previous = groups[-1][-1] if groups else None
+        continues = (
+            previous is not None
+            and loc.hmm_start is not None
+            and previous.hmm_end is not None
+            and loc.hmm_start > previous.hmm_end - CHAIN_TOLERANCE_STATES
+            and loc.start > previous.start
+        )
+        if continues:
+            groups[-1].append(loc)
+        else:
+            groups.append([loc])
+    spans = [(min(l.envelope_start for l in g), max(l.envelope_end for l in g)) for g in groups]
+    domains = []
+    for index, group in enumerate(groups):
+        begin = 1 if index == 0 else (spans[index - 1][1] + spans[index][0]) // 2 + 1
+        finish = length if index == len(groups) - 1 else (spans[index][1] + spans[index + 1][0]) // 2
+        begin, finish = max(1, min(begin, spans[index][0])), min(length, max(finish, spans[index][1]))
+        domains.append(Domain(model, tuple(group), (begin, finish)))
+    return domains
+
+
+@dataclass
+class _ProteinReading:
+    length: int
+    locations: dict[str, list[Location]] = field(default_factory=dict)
+    sites: list[dict[str, Any]] = field(default_factory=list)
+
+
+@dataclass
+class _RunReading:
+    by_key: dict[str, _ProteinReading]
+    keys_found: set[str]
+    pfam_releases: set[str]
+    version: str
+    interpro_version: str
+    json_sha256: str
+    json_bytes: int
+    results: int
+
+
+def read_run(run_dir: Path, record: Mapping[str, Any], scope: Mapping[str, ProteinInput], models: Iterable[str]) -> _RunReading:
+    """Stream the run's JSON once: for every protein of the scope, the Pfam locations of the rules' models and the
+    sites InterProScan's site-annotating members wrote; the Pfam releases the run's matches name."""
+    wanted = set(models)
+    json_file = run_dir / RUN_JSON
+    stream = RunJsonStream(json_file)
+    by_key: dict[str, _ProteinReading] = {}
+    found: set[str] = set()
+    releases: set[str] = set()
+    try:
+        for result in stream:
+            sequence = str(result.get("sequence") or "")
+            try:
+                key = sequence_key(sequence)
+            except NoUsableTranslation:
+                continue
+            if key not in scope:
+                continue
+            found.add(key)
+            reading = _ProteinReading(length=len(sequence.rstrip("*")))
+            for match in result.get("matches") or []:
+                signature = match.get("signature") or {}
+                library_release = signature.get("signatureLibraryRelease") or {}
+                library = str(library_release.get("library") or match.get("source") or "")
+                accession = _clean(signature.get("accession"))
+                if library.casefold() == "pfam":
+                    releases.add(str(library_release.get("version") or ""))
+                for location in match.get("locations") or []:
+                    if library.upper() in SITE_MEMBERS:
+                        for site in location.get("sites") or []:
+                            for where in site.get("siteLocations") or []:
+                                start, end = _int(where.get("start")), _int(where.get("end"))
+                                if start is not None and end is not None:
+                                    reading.sites.append(
+                                        {
+                                            "member": library,
+                                            "signature": accession,
+                                            "description": _clean(site.get("description")),
+                                            "residue": _clean(where.get("residue")),
+                                            "start": start,
+                                            "end": end,
+                                        }
+                                    )
+                    if library.casefold() != "pfam" or accession not in wanted:
+                        continue
+                    start, end = _int(location.get("start")), _int(location.get("end"))
+                    if start is None or end is None or not 1 <= start <= end:
+                        continue
+                    env_start = _int(location.get("envelopeStart")) or start
+                    env_end = _int(location.get("envelopeEnd")) or end
+                    reading.locations.setdefault(accession, []).append(
+                        Location(
+                            start=start,
+                            end=end,
+                            hmm_start=_int(location.get("hmmStart")),
+                            hmm_end=_int(location.get("hmmEnd")),
+                            envelope_start=min(env_start, start),
+                            envelope_end=max(env_end, end),
+                            score=_float(location.get("score")),
+                            evalue=_float(location.get("evalue")),
+                        )
+                    )
+            by_key[key] = reading
+    except (OSError, RunJsonError) as exc:
+        raise InterProScanRunUnusable(f"The run's JSON {json_file} cannot be read: {exc}") from exc
+    recorded = record.get("tool_version") or {}
+    version = stream.header.get("interproscan-version") or str(recorded.get("interproscan") or "")
+    interpro = stream.header.get("interpro-version") or str(recorded.get("interpro") or "")
+    return _RunReading(
+        by_key=by_key,
+        keys_found=found,
+        pfam_releases={release for release in releases if release},
+        version=version,
+        interpro_version=interpro,
+        json_sha256=stream.sha256 or "",
+        json_bytes=stream.bytes,
+        results=stream.results,
+    )
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# Rows
+
+
+def _evidence_class(feature_type: str) -> str:
+    return next(e.evidence_class for e in vocabulary().feature_types[feature_type].emitters if e.annotator == ANNOTATOR)
+
+
+def _row(feature_type: str, method: str, **fields: Any) -> dict[str, Any]:
+    row: dict[str, Any] = {
+        "tool": TOOL,
+        "tool_version": FUNSUITE_VERSION,
+        "method": method,
+        "db_name": cr.DATABASE_NAME,
+        "db_version": cr.rules_sha256()[:16],
+        "feature_type": feature_type,
+        "feature_id": "",
+        "feature_label": None,
+        "q_start": None,
+        "q_end": None,
+        "score": None,
+        "score_kind": None,
+        "evalue": None,
+        "identity": None,
+        "q_coverage": None,
+        "t_coverage": None,
+        "evidence_class": _evidence_class(feature_type),
+        "level_hint": LEVEL,
+        "qualifiers": {},
+    }
+    row.update(fields)
+    row["qualifiers"] = _jsonable(row["qualifiers"])
+    return row
+
+
+def domain_rows(
+    rule: cr.Rule,
+    model: cr.ModelRule,
+    domain: Domain,
+    alignment: Alignment | None,
+    assessment: Assessment,
+    sites: Sequence[Mapping[str, Any]],
+    pfam_release: str,
+    threshold: float,
+) -> list[dict[str, Any]]:
+    """The ``catalytic_site`` rows and the ``integrity_status`` row of one domain."""
+    common = {
+        "rule": rule.id,
+        "family": rule.family,
+        "kind": rule.kind,
+        "model": model.accession,
+        "model_version": model.version,
+        "model_name": model.name,
+        "pfam_release": pfam_release,
+        "interproscan_locations": [loc.as_json() for loc in domain.locations],
+        "aligned_region": list(domain.region),
+        "aligner": f"{ALIGNER} ({aligner_version()})",
+    }
+    rows = []
+    for call in assessment.calls:
+        if call.position is None:
+            continue
+        upstream = [site for site in sites if site["start"] <= call.position <= site["end"]]
+        rows.append(
+            _row(
+                CATALYTIC_SITE,
+                SITE_METHOD,
+                feature_id=f"{rule.id}:{call.site.id}",
+                feature_label=f"{call.site.label} ({rule.family})",
+                q_start=call.position,
+                q_end=call.position,
+                qualifiers={**common, **call.as_json(), "residues_source": call.site.residues_source, "upstream_sites": upstream},
+            )
+        )
+    aligned = alignment.residues if alignment is not None else None
+    start, end = aligned if aligned else domain.span
+    rows.append(
+        _row(
+            INTEGRITY_STATUS,
+            INTEGRITY_METHOD,
+            feature_id=f"{model.accession}:{assessment.status}",
+            feature_label=f"{rule.family} ({model.name}, {model.version}): {assessment.status}",
+            q_start=start,
+            q_end=end,
+            t_coverage=round(min(1.0, assessment.coverage), 6) if alignment is not None else None,
+            qualifiers={
+                **common,
+                "status": assessment.status,
+                "reason": assessment.reason,
+                "status_rule": STATUS_RULE,
+                "coverage": assessment.coverage,
+                "coverage_of": "the model's extent: the match states the rule's cited references align to",
+                "model_extent": list(model.extent),
+                "model_coverage": round(alignment.coverage, 4) if alignment is not None else None,
+                "min_model_coverage": threshold,
+                "aligned_match_states": [alignment.first, alignment.last] if alignment is not None else None,
+                "model_length": model.length,
+                "sites": [call.as_json() for call in assessment.calls],
+                "lost_essential_sites": assessment.lost,
+                "uncovered_essential_sites": assessment.not_covered,
+                "degraded_means": "an essential residue of the family is not there; not a call that the protein is nonfunctional (spec §4.4, P9)",
+            },
+        )
+    )
+    return rows
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# The annotator
+
+
+@register_annotator
+class CatalyticIntegrity(Annotator):
+    """``catalytic_integrity`` (T277, spec §8 and §16): the cited residue rules on HMM alignments of the domains the
+    InterProScan run reports. :meth:`describe` streams the run once and reads the installed models; :meth:`annotate`
+    aligns and labels each domain of its chunk; :meth:`finish` makes the summary."""
+
+    name = ANNOTATOR
+    tool = TOOL
+    required_tools = (cr.TOOL,)  # the pinned Pfam models (funsuite setup --tools catalytic_integrity) and pyhmmer
+    reads_runs = (INTERPROSCAN_RUN,)
+    chunk_size = 1000
+    cpus_per_chunk = None
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._reading: _RunReading | None = None
+        self._run_dir: Path | None = None
+        self._models: dict[str, Any] = {}
+        self._rule_set: cr.RuleSet | None = None
+        self._manifest: Mapping[str, Any] = {}
+        self._seconds = 0.0
+        self._domains = 0
+
+    def describe(self, context: AnnotatorContext) -> AnnotatorDescription:
+        rule_set = cr.load_rules()
+        problems, manifest = cr.installed_models_problems(rule_set=rule_set)
+        if problems:
+            raise RuntimeError("; ".join(problems) + f". {cr.SETUP_HINT}")
+        active = rule_set.active_models()
+        run_dir, record = readable_run(context.runs.get(INTERPROSCAN_RUN), ANNOTATOR)
+        started = time.monotonic()
+        reading = read_run(run_dir, record, context.proteins, active)
+        read_seconds = round(time.monotonic() - started, 3)
+        missing = sorted(set(context.proteins) - reading.keys_found)
+        if missing:
+            raise missing_proteins_error(missing, context.proteins, run_dir, context.sample_dir, reading.results)
+        other = sorted(reading.pfam_releases - {rule_set.pfam_release})
+        if other:
+            raise InterProScanRunUnusable(
+                f"The InterProScan run {_tree_path(run_dir, context.sample_dir)} matched Pfam {', '.join(other)}; the catalytic "
+                f"rules are written on the match states of Pfam {rule_set.pfam_release} (src/funsuite_bgc_np/resources/"
+                f"{cr.RULES_FILE}): rebuild them with resources/build_catalytic_rules.py for that release."
+            )
+        models = cr.load_models(accessions=list(active))
+        with self._lock:
+            self._reading, self._run_dir, self._models, self._rule_set, self._manifest = reading, run_dir, models, rule_set, manifest
+            self._seconds, self._domains = 0.0, 0
+        record_file = _record_path(run_dir)
+        inputs = (
+            *([_tree_path(record_file, context.sample_dir)] if record_file else []),
+            _tree_path(run_dir / RUN_JSON, context.sample_dir),
+        )
+        databases = (
+            AnnotationDatabase(name=cr.DATABASE_NAME, version=cr.rules_sha256()[:16], sha256=cr.rules_sha256(), version_source="pinned"),
+            AnnotationDatabase(name="Pfam", version=rule_set.pfam_release, sha256=str(manifest.get("models_sha256") or "") or None, version_source="pinned"),
+        )
+        context.log(
+            f"{ANNOTATOR}: InterProScan {reading.version} run ({reading.results} sequence(s)) read in {read_seconds} s; "
+            f"{len(rule_set.active_rules())} active rule(s) on {len(active)} Pfam {rule_set.pfam_release} model(s), "
+            f"aligned with {ALIGNER} ({aligner_version()})"
+        )
+        threshold = min_model_coverage()
+        return AnnotatorDescription(
+            tool_version=FUNSUITE_VERSION,
+            version_source="live",
+            databases=databases,
+            parameters={
+                "interproscan_json_sha256": reading.json_sha256,
+                "rules_sha256": cr.rules_sha256(),
+                "models_sha256": manifest.get("models_sha256"),
+                "pfam_release": rule_set.pfam_release,
+                "aligner": aligner_version(),
+                "min_model_coverage": threshold,
+                "chain_tolerance_states": CHAIN_TOLERANCE_STATES,
+                "status_rule": STATUS_RULE,
+                "catalytic_version": CATALYTIC_VERSION,
+                "funsuite_version": FUNSUITE_VERSION,
+            },
+            command=(),
+            inputs=inputs,
+            tool_runs=(
+                ToolRunDescription(tool=TOOL, tool_version=FUNSUITE_VERSION, version_source="live", databases=databases, inputs=inputs, wall_time_s=read_seconds),
+            ),
+        )
+
+    def annotate(self, proteins: Sequence[ProteinInput], workdir: Path, context: AnnotatorContext) -> RowsBySubject:
+        with self._lock:
+            reading, models, rule_set = self._reading, self._models, self._rule_set
+        assert reading is not None and rule_set is not None, "annotate() before describe()"
+        active = rule_set.active_models()
+        threshold = min_model_coverage()
+        started = time.monotonic()
+        rows: dict[str, list[dict[str, Any]]] = {}
+        stockholm: list[str] = []
+        domains = 0
+        for protein in proteins:
+            rows[protein.seq_key] = []
+            protein_reading = reading.by_key.get(protein.seq_key)
+            if protein_reading is None:
+                continue
+            for accession in sorted(protein_reading.locations):
+                rule, model = active[accession]
+                for domain in domains_of(accession, protein_reading.locations[accession], len(protein.translation)):
+                    domains += 1
+                    begin, finish = domain.region
+                    name = f"{protein.seq_key}/{begin}-{finish}"
+                    alignment = align_to_model(models[accession], protein.translation[begin - 1 : finish], begin, name)
+                    assessment = assess(model, alignment, threshold)
+                    stockholm.append(
+                        alignment.stockholm.replace("# STOCKHOLM 1.0\n", f"# STOCKHOLM 1.0\n#=GF ID {model.version}\n#=GF DE {rule.id}\n", 1)
+                    )
+                    rows[protein.seq_key].extend(
+                        domain_rows(
+                            rule,
+                            model,
+                            domain,
+                            alignment if assessment.status != NOT_ASSESSED else None,
+                            assessment,
+                            protein_reading.sites,
+                            rule_set.pfam_release,
+                            threshold,
+                        )
+                    )
+        (workdir / "alignments.sto").write_text("".join(block for block in stockholm if block), encoding="utf-8")
+        with self._lock:
+            self._seconds += time.monotonic() - started
+            self._domains += domains
+        return rows
+
+    def finish(
+        self, description: AnnotatorDescription, rows: Mapping[str, Sequence[Mapping[str, Any]]], context: AnnotatorContext
+    ) -> AnnotatorDescription:
+        with self._lock:
+            reading, rule_set, seconds, domains = self._reading, self._rule_set, self._seconds, self._domains
+        assert reading is not None and rule_set is not None, "finish() before describe()"
+        tool_runs = tuple(replace(entry, wall_time_s=round((entry.wall_time_s or 0.0) + seconds, 3)) for entry in description.tool_runs)
+        summary = self._summary(reading, rule_set, rows, context, seconds, domains)
+        context.log(
+            f"{ANNOTATOR}: {summary['domains']['assessed']} domain(s) on {summary['domains']['genes']} gene(s): "
+            + ", ".join(f"{status} {count}" for status, count in summary["domains"]["by_status"].items())
+        )
+        return replace(description, tool_runs=tool_runs, summary=summary)
+
+    def _summary(
+        self,
+        reading: _RunReading,
+        rule_set: cr.RuleSet,
+        rows: Mapping[str, Sequence[Mapping[str, Any]]],
+        context: AnnotatorContext,
+        seconds: float,
+        domains_now: int,
+    ) -> dict[str, Any]:
+        """``metadata.annotator_summaries.catalytic_integrity``: the run read, the rules and models, the domains by label
+        and by rule, the genes behind each label, and the rows per feature type."""
+        by_status: dict[str, int] = {status: 0 for status in STATUSES}
+        by_rule: dict[str, dict[str, int]] = {}
+        genes_by_status: dict[str, set[str]] = {status: set() for status in STATUSES}
+        gene_worst: dict[str, str] = {}
+        flagged: dict[str, list[dict[str, Any]]] = {DEGRADED: [], TRUNCATED_MODEL: [], NOT_ASSESSED: []}
+        by_type: dict[str, dict[str, int]] = {}
+        genes_by_type: dict[str, set[str]] = {}
+        assessed = 0
+        sites: dict[str, Any] = {"gene_rows": 0, "essential": 0, "by_state": {PRESENT: 0, SUBSTITUTED: 0}, "with_an_upstream_site": 0}
+        for key, protein_rows in rows.items():
+            tags = context.proteins[key].locus_tags if key in context.proteins else ()
+            for row in protein_rows:
+                feature_type = row["feature_type"]
+                by_type.setdefault(feature_type, {"gene_rows": 0, "genes": 0})["gene_rows"] += len(tags)
+                genes_by_type.setdefault(feature_type, set()).update(tags)
+                qualifiers = row.get("qualifiers") or {}
+                if feature_type == CATALYTIC_SITE:
+                    sites["gene_rows"] += len(tags)
+                    sites["essential"] += len(tags) if qualifiers.get("essential") else 0
+                    sites["by_state"][str(qualifiers.get("state"))] = sites["by_state"].get(str(qualifiers.get("state")), 0) + len(tags)
+                    sites["with_an_upstream_site"] += len(tags) if qualifiers.get("upstream_sites") else 0
+                if feature_type != INTEGRITY_STATUS:
+                    continue
+                status = str(qualifiers.get("status"))
+                rule = str(qualifiers.get("rule"))
+                assessed += len(tags)
+                by_status[status] = by_status.get(status, 0) + len(tags)
+                by_rule.setdefault(rule, {}).setdefault(status, 0)
+                by_rule[rule][status] += len(tags)
+                genes_by_status.setdefault(status, set()).update(tags)
+                for tag in tags:
+                    previous = gene_worst.get(tag)
+                    if previous is None or STATUSES.index(status) < STATUSES.index(previous):
+                        gene_worst[tag] = status
+                if status in flagged:
+                    for tag in tags:
+                        flagged[status].append(
+                            {
+                                "locus_tag": tag,
+                                "rule": rule,
+                                "model": qualifiers.get("model"),
+                                "span": [row.get("q_start"), row.get("q_end")],
+                                "reason": qualifiers.get("reason"),
+                            }
+                        )
+        for feature_type, tags in genes_by_type.items():
+            by_type[feature_type]["genes"] = len(tags)
+        worst_counts = {status: sum(1 for value in gene_worst.values() if value == status) for status in STATUSES}
+        scope_genes = {tag for protein in context.proteins.values() for tag in protein.locus_tags}
+        return {
+            "interproscan": {
+                "version": reading.version,
+                "interpro_version": reading.interpro_version,
+                "pfam_releases": sorted(reading.pfam_releases),
+                "run_dir": _tree_path(self._run_dir, context.sample_dir) if self._run_dir else None,
+                "json_results": reading.results,
+                "json_bytes": reading.json_bytes,
+                "read": "interproscan.json, streamed one result at a time: the Pfam matches of the rules' models and the sites of PIRSR, CDD and SFLD",
+            },
+            "rules": {
+                "file": f"resources/{cr.RULES_FILE}",
+                "sha256": cr.rules_sha256(),
+                "version": rule_set.version,
+                "pfam_release": rule_set.pfam_release,
+                "active": [rule.id for rule in rule_set.active_rules()],
+                "draft": [rule.id for rule in rule_set.rules if not rule.active],
+                "left_out": [str(entry.get("rule") or entry.get("what") or "") for entry in rule_set.left_out],
+                "models": sorted(rule_set.active_models()),
+            },
+            "models": {
+                "root": str(cr.catalytic_models_root()),
+                "sha256": self._manifest.get("models_sha256"),
+                "pfam_release": self._manifest.get("pfam_release"),
+            },
+            "aligner": f"{ALIGNER} ({aligner_version()})",
+            "min_model_coverage": min_model_coverage(),
+            "status_rule": STATUS_RULE,
+            "domains": {
+                "assessed": assessed,
+                "genes": len(gene_worst),
+                "by_status": dict(by_status),
+                "by_rule": {rule: dict(sorted(counts.items())) for rule, counts in sorted(by_rule.items())},
+                "aligned_now": domains_now,
+                "wall_time_s": round(seconds, 3),
+            },
+            "genes": {
+                "in_scope": len(scope_genes),
+                "with_a_rule_domain": len(gene_worst),
+                "without_a_rule_domain": len(scope_genes) - len(gene_worst),
+                "by_most_severe_label": worst_counts,
+                "most_severe_label_order": list(STATUSES),
+                "by_status": {status: sorted(tags) for status, tags in genes_by_status.items() if tags},
+            },
+            "flagged": {status: sorted(entries, key=lambda e: (e["locus_tag"], str(e["model"]), e["span"])) for status, entries in flagged.items() if entries},
+            # a site whose residue InterProScan's PIRSR, CDD or SFLD member also annotates (an upstream corroboration of
+            # the rule's position, never an input of the label)
+            "catalytic_sites": sites,
+            "rows_by_feature_type": dict(sorted(by_type.items())),
+            "rows": {
+                "gene_rows": sum(entry["gene_rows"] for entry in by_type.values()),
+                "genes": len({tag for tags in genes_by_type.values() for tag in tags}),
+            },
+        }

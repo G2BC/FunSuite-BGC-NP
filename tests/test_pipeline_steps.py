@@ -97,9 +97,9 @@ def test_the_reporter_numbers_a_step_from_the_catalogue(tmp_path: Path, capsys: 
 
 def test_the_preflight_lists_are_asked_by_step_id() -> None:
     assert required_tools_for_step(CHEMICAL_STRUCTURE) == ["stachelhaus_nn", "raichu", "bgc_mac_map"]
-    # the default annotators: InterProScan and SMIPS (interproscan_ingest, decision 41, T316) and transcription_factors's
-    # known-regulator search (T276)
-    assert required_tools_for_step(BGC_ANNOTATE) == ["interproscan", "smips", "tf_known_regulators"]
+    # the default annotators: InterProScan and SMIPS (interproscan_ingest, decision 41, T316), transcription_factors's
+    # known-regulator search (T276) and catalytic_integrity's pinned Pfam models (T277)
+    assert required_tools_for_step(BGC_ANNOTATE) == ["interproscan", "smips", "tf_known_regulators", "catalytic_integrity"]
     for bad in (2, 3, 4, BGC_MINING):
         with pytest.raises(ValueError):
             required_tools_for_step(bad)  # type: ignore[arg-type]

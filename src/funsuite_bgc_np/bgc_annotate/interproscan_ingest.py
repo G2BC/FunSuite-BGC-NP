@@ -31,7 +31,7 @@ Once every chunk is done, :meth:`InterProScanIngest.finish` assembles the run of
 ``bgc_annotate/interproscan/`` (:func:`assemble_run`: the results of the scope's sequence keys from the chunks'
 ``interproscan.json`` and ``.tsv``, unchanged, and a record in the layout of ``funsuite interproscan``'s), which the
 runner hands to the annotators that read it in the same step run (``Annotator.reads_runs``: ``localization``,
-``transcription_factors``).
+``transcription_factors``, ``catalytic_integrity``).
 
 The localization and topology members (SignalP, DeepTMHMM2, Phobius) are the localization annotator's (T275, spec
 §4.1 ``signal_peptide`` / ``tm_topology``; it writes their rows): their matches are counted here, per member, and

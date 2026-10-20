@@ -27,8 +27,8 @@ include: "rules/bioactivity_properties.smk"
 # empty list runs none and writes a report that says no annotator ran. The default list is the
 # annotators the specification runs by default that are built (antismash_harvest, T267;
 # interproscan_ingest, T268, which runs InterProScan and SMIPS on the BGC proteins since T316;
-# context_ingest, T269; localization, T275, and transcription_factors, T276, which read
-# interproscan_ingest's run), those whose BGC Mining input tools.bgc_mining makes
+# context_ingest, T269; localization, T275, transcription_factors, T276, and catalytic_integrity, T277,
+# which read interproscan_ingest's run), those whose BGC Mining input tools.bgc_mining makes
 # (`_bgc_annotate_annotators` of common.smk, the web job's rule: antismash_harvest needs antismash).
 ENABLED_TOOLS = config.get("tools", {})
 BGC_MINING_TOOLS = ENABLED_TOOLS.get("bgc_mining", ["antismash", "consolidate"])
