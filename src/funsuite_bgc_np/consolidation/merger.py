@@ -21,6 +21,7 @@ from .consolidator import (
     validate_captain_max_distance_bp,
 )
 from .models import (
+    CassisBoundaryEvidence,
     ConsolidatedBGC,
     FunbgcsSimilarBgc,
     GeneFeature,
@@ -133,12 +134,19 @@ class ConsensusMerger:
     ) -> ConsolidatedBGC:
         max_start, max_end = calculate_boundary_span(predictions)
 
-        # Refined CASSIS promoter boundaries
+        # Refined CASSIS promoter boundaries: the span of the first cassis.pl (``CASSIS``) record (T33)
         cassis_bounds: tuple[int, int] | None = None
         for p in predictions:
             if p.tool_name.lower() == "cassis":
                 cassis_bounds = (p.start, p.end)
                 break
+
+        # Every CASSIS prediction that came with these records, of antiSMASH's own CASSIS and of cassis.pl alike
+        # (T259): boundary evidence, listed and never chosen between; it adds no tool to the tier below.
+        cassis_evidence: list[CassisBoundaryEvidence] = sorted(
+            (evidence for p in predictions for evidence in p.cassis_boundary_evidence),
+            key=lambda e: (e.start, e.end, e.anchor, e.method, e.source_id),
+        )
 
         # Agreement scoring (Consensus Tier)
         unique_tools = {p.tool_name for p in predictions}
@@ -248,6 +256,7 @@ class ConsensusMerger:
             organism=bgc_organism,
             strain=bgc_strain,
             cassis_boundaries=cassis_bounds,
+            cassis_boundary_evidence=cassis_evidence,
             genes=genes,
             tool_predictions=tool_evidences,
             mobilome=mobilome,

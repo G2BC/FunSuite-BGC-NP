@@ -828,6 +828,51 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.match(models, /FUNBGCS_ACCESSION_PATTERN = re\.compile\(r"\^\(\?:FBGC\|FPROT\)\\d\+\$"\)/);
   });
 
+  // T259: every CASSIS prediction of a BGC's borders, antiSMASH's own (`--cassis`) and cassis.pl's, is one kind of
+  // record told apart by its method; it is typed and documented in all three places, ConsolidatedBGC carries it in its
+  // own list, and the two method labels are the only ones the model accepts.
+  it('should type and document the CASSIS boundary evidence of a BGC (T259)', () => {
+    const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+    const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+
+    const fields = pydanticFields(models, 'CassisBoundaryEvidence');
+    assert.deepStrictEqual(fields, [
+      'anchor',
+      'start',
+      'end',
+      'first_gene',
+      'last_gene',
+      'method',
+      'source_tool',
+      'source_id',
+      'in_antismash_region',
+      'metadata',
+    ]);
+    assert.deepStrictEqual(
+      [...tsInterfaceFields(types, 'CassisBoundaryEvidence')].sort(),
+      [...fields].sort(),
+      'bgc.ts CassisBoundaryEvidence must declare exactly the models.py fields'
+    );
+    const section = dictionarySection(dictionary, 'CassisBoundaryEvidence');
+    for (const field of fields) {
+      assert.ok(section.includes(`| \`${field}\` |`), `data dictionary CassisBoundaryEvidence must document ${field}`);
+    }
+    // The two implementations, by the tool part of their method; the source tools are the parsers' tool names.
+    assert.match(models, /\nANTISMASH_CASSIS_TOOL = "antismash-cassis"\n/);
+    assert.match(models, /\nCASSIS_PL_TOOL = "cassis"\n/);
+    assert.match(models, /source_tool: Literal\["antiSMASH_8", "CASSIS"\]/);
+    assert.match(types, /source_tool: 'antiSMASH_8' \| 'CASSIS';/);
+    for (const label of ['upstream:antismash-cassis@8.0.4', 'upstream:cassis@aacb854']) {
+      assert.match(label, METHOD_LABEL_PATTERN);
+      assert.ok(section.includes(`\`${label}\``), `the dictionary must give ${label} as an example`);
+    }
+
+    assert.ok(pydanticFields(models, 'ConsolidatedBGC').includes('cassis_boundary_evidence'));
+    assert.match(types, /\n {2}cassis_boundary_evidence\?: CassisBoundaryEvidence\[\];/);
+    assert.match(dictionarySection(dictionary, 'ConsolidatedBGC'), /\| `cassis_boundary_evidence` \| `list\[CassisBoundaryEvidence\]` \|/);
+  });
+
   // T263: the BGC Annotate contract (docs/bgc_annotate.md §2-§5, decisions 31 and 38). The entities that reach the
   // dataset (the evidence row, a gene's and a BGC's summary, their flags and conflicts) are typed in bgc.ts exactly as
   // models.py declares them and documented in the dictionary's §8; the report-level entities (the tool runs, the

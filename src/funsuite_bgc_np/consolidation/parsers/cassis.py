@@ -69,14 +69,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from ..models import upstream_method
+from ..models import CASSIS_PL_TOOL, CassisBoundaryEvidence, upstream_method
 from ..ontology import standardize_scaffold_name
 from .base import BaseParser, RawBGC, safe_read_json
 
 logger = logging.getLogger(__name__)
 
 #: Upstream tool name used in ``method`` labels (``upstream:cassis@<commit>``).
-CASSIS_TOOL = "cassis"
+CASSIS_TOOL = CASSIS_PL_TOOL
 #: Suffix of the per-anchor prediction table (``<anchor>_all_predictions.csv``, cassis.pl 1719).
 CASSIS_PREDICTIONS_SUFFIX = "_all_predictions.csv"
 #: Sub-directory of ``<dir>/<cluster>/`` holding the table and the result directories (1718).
@@ -622,9 +622,37 @@ class CASSISParser(BaseParser):
             "tool_version": manifest.get("tool_version"),
             "citation": manifest.get("citation"),
         }
+        original_id = f"{cluster.cluster_name}:{cluster.result_dir.name}"
+        # The same cluster as boundary evidence (T259): the kind of record antiSMASH's own CASSIS predictions become
+        # (``parsers/antismash.py``), so a reader of ``ConsolidatedBGC.cassis_boundary_evidence`` meets both, told
+        # apart by ``method``. The record's ``ToolEvidence`` keeps everything else read here.
+        boundary = CassisBoundaryEvidence(
+            anchor=cluster.anchor,
+            start=cluster.start,
+            end=cluster.end,
+            first_gene=cluster.first_gene,
+            last_gene=cluster.last_gene,
+            method=method,
+            source_tool="CASSIS",
+            source_id=original_id,
+            metadata={
+                key: metadata[key]
+                for key in (
+                    "cluster",
+                    "result_dir",
+                    "first_promoter",
+                    "last_promoter",
+                    "promoter_count",
+                    "upstream_border_motif",
+                    "downstream_border_motif",
+                    "motif_scores",
+                    "motif_score_type",
+                )
+            },
+        )
         return RawBGC(
             tool_name=self.tool_name,
-            original_id=f"{cluster.cluster_name}:{cluster.result_dir.name}",
+            original_id=original_id,
             scaffold=standardize_scaffold_name(cluster.contig, known_scaffolds),
             start=cluster.start,
             end=cluster.end,
@@ -633,5 +661,6 @@ class CASSISParser(BaseParser):
             method=method,
             core_genes=[cluster.anchor] if cluster.anchor in cluster.genes else [],
             all_genes=list(cluster.genes),
+            cassis_boundary_evidence=[boundary],
             metadata=metadata,
         )

@@ -56,7 +56,7 @@ These 7 tools identify candidate biosynthetic gene clusters directly from whole-
 | **f-BGM** | Upstream `f-bgm.py` (clone `1d5430b`, Figshare models md5-verified at setup): deep learning (f-DLC CNN & f-ESM2 transformer embeddings); `--cpus` (default: every available CPU, T100) feeds `--n_thread_hmmer` / `--n_thread_augustus` and torch's thread pools; only the newest `prediction_result/<unix time>/putative_BGC.csv` is read, with a strict header check (`method = upstream:f-bgm@<commit>` from `fbgm_manifest.json`); `fbgm/putative_BGC.csv` and `fbgm/putative_BGC_detail` are relative links to that run, so a copied or moved tree keeps them (T138) | Novel / atypical fungal BGCs beyond standard HMMs |
 | **FunBGCeX** | Curated fungal BGC database & tailored HMMs | Characterized fungal secondary metabolite clusters |
 | **SMIPS** | Upstream `smips.pl` on InterProScan 6 output: the wrapper writes the proteome, runs the InterProScan 6.0.3.0 Nextflow pipeline offline (its five members on the install of the `interproscan` setup step, T255) (`--applications PROSITE-patterns,SUPERFAMILY,Pfam,SMART,NCBIFAM --formats tsv --interpro 110.0 --skip-interpro-version-check --no-matches-api`, member tools in containers; or takes a TSV computed elsewhere) and then `perl third_party/smips/smips.pl proteins.fasta.tsv`; anchor genes and their types come only from the tables `smips.pl` writes (single-gene loci, `boundary_method = not_computed`; T35, T80). The former PyHMMER/Pfam substitute was removed | PKS, NRPS, DMATS and hybrid anchor genes (`PKS`, `NRPS`, `NRPS-PKS hybrid`, `DMATS`, `…-like`, `…-like*`, `KS-only`, `C-only`, `trans-AT`) |
-| **CASSIS** | Upstream `cassis.pl` (MEME/FIMO promoter-motif islands around an anchor gene), run once per anchor gene (given IDs, an anchors file, or the anchors a SMIPS run of the sample lists: `--anchors-from-smips`) from `results/<sample>/cassis/` with MEME Suite 4.11.2, the one MEME of every CASSIS run (T257, decision 35), and the perl of `funsuite-cassis` (`FUNSUITE_CASSIS_ENV`); borders come only from its output, read by the consolidation parser into `cassis_boundaries` (T33); the former k-mer/substring heuristic was removed | Co-regulated promoter binding-site islands |
+| **CASSIS** | Upstream `cassis.pl` (MEME/FIMO promoter-motif islands around an anchor gene), run once per anchor gene (given IDs, an anchors file, or the anchors a SMIPS run of the sample lists: `--anchors-from-smips`) from `results/<sample>/cassis/` with MEME Suite 4.11.2, the one MEME of every CASSIS run (T257, decision 35), and the perl of `funsuite-cassis` (`FUNSUITE_CASSIS_ENV`); borders come only from its output, read by the consolidation parser into `cassis_boundaries` and `cassis_boundary_evidence` (T33, T259); the former k-mer/substring heuristic was removed | Co-regulated promoter binding-site islands |
 | **icsbgc** | PyHMMER `PF05141` anchor-gene scan (upstream Fungal_ICSBGCs step 1), then the upstream `cassis.pl` once per anchor with upstream's cut-offs (`--meme 1.0e+005 --fimo 0.00006 --frequency 14 --gap-length 2`, steps 2–3, T36) in `results/<sample>/icsbgc/boundaries/`; the borders are the first row of each `<anchor>_all_predictions.csv`, as upstream's `CassisToClusters.py` reads them (`boundary_method = upstream:cassis@<commit>`). `--skip-cassis`, an anchor absent from the `cassis.pl` annotation, an empty prediction or borders on two contigs leave a single-gene locus with `boundary_method = not_computed` and the reason in `boundary_note`; the former MEME/FIMO re-implementation and synteny heuristic were removed (T19) | PF05141 isocyanide synthase clusters (xanthocillin-type ICS BGCs) |
 | **Starfish** | Upstream starfish toolkit (`egluckthaler::starfish` 1.1.0: the linux-64 package, or on macOS its recipe replayed on the same commit by `workflow/envs/starfish_toolkit_macos.yaml`), **single-genome scope** (T30): FunSuite formats the one genome (genomeID = sample name without non-alphanumerics, `_` separator, `mRNA` GFF3 of the gene models, ID maps in `input/`) and runs `starfish annotate → consolidate → sketch` plus the tutorial's captain-family `hmmsearch` from `results/<sample>/starfish/`, each with `check=True`; because `bin/starfish` drops its subcommands' exit status, every step must also print its `done` line and leave its outputs (the one exception: when MetaEuk predicts no YR-like gene at all, upstream `annotate` dies at its `hmmsearch` on the empty FASTA, which the wrapper records as `candidate_captains: 0` with a `warnings` entry, not as a failure). `funsuite_starfish_run.json` (written last) records `scope: single-genome`, every argv and the tool versions. `insert`/`flank`/`summarize` need other genomes and never run (§4.3). Run for real on Af293 in a linux/amd64 container (fixture `tests/fixtures/starfish/`). The toolkit lives in the helper env `workflow/envs/starfish_toolkit.yaml`, which `FUNSUITE_STARFISH_ENV` names for the CLI, the web runner and the `starfish_mining` rule (T79). The parser (T31) returns one candidate-captain record per `tyr` row of the `sketch` BED; consolidation copies them into the report's `starfish_captains` and gives each BGC its `nearest_captain` (§4.3, T77) | Candidate Starship captains (YR genes), their captain family and `sketch` neighbourhoods; **no element boundaries** |
 
@@ -316,7 +316,48 @@ Two consequences of how antiSMASH 8 actually serialises its results:
 - **`Orig. start` / `Orig. end` live in the structured comment.** Biopython parses the
   `##antiSMASH-Data-START##` block into `annotations['structured_comment']['antiSMASH-Data']`,
   never into `annotations['comment']`. A region record with no such block is a whole record
-  and spans `1..len(record)`.
+  and spans `1..len(record)`. A region grown over a CASSIS subregion starts at a partial gene
+  feature, and antiSMASH writes that start fuzzy (`Orig. start :: <2273972`): the parser reads the
+  number without its `<` / `>` marker (until T259 the marker made it unreadable, and a region read
+  from its GenBank alone was placed at `1..Orig. end`).
+
+**antiSMASH's own CASSIS predictions are boundary evidence (T259).** With `--cassis` (the `full`
+profile, T258) antiSMASH delimits a cluster around every core gene by promoter motifs and grows its
+regions over the predictions it keeps. The run JSON carries them twice:
+`records[].modules["antismash.detection.cassis"].subregions` holds every prediction CASSIS made, one
+`subregion` feature each with its qualifiers (`label`, the anchor; `gene_left` / `gene_right`, the
+border genes; `abundance`, `motif_*`, `promoter_*`, `note` "best prediction ..." or "alternative
+prediction (n) ..."), and `records[].areas[].subregions` lists only the ones antiSMASH kept in a
+region (`start`, `end`, `label`, `tool`), after `filter_subregions` dropped every prediction lying
+wholly inside a larger one for the same anchor. The parser reads the **module**, which loses
+nothing, and ties each prediction to the region whose span it overlaps (it contains its anchor, a
+core gene of that region); `in_antismash_region` says whether that region's area lists it. Each
+becomes a `CassisBoundaryEvidence` on the region's `RawBGC` (`method:
+upstream:antismash-cassis@<antiSMASH version>`, the anchor's locus tag, the border genes, the span
+converted once from antiSMASH's `[<start>:<end>](+)` to 1-based inclusive, every qualifier in
+`metadata`), and the merger lists it on the consolidated BGC that holds the region
+(`ConsolidatedBGC.cassis_boundary_evidence`, data dictionary §2.A), beside the record of every
+`cassis.pl` cluster (`upstream:cassis@<commit>`) of the BGC. It is evidence only: no tool is added
+for it, no tier changes and no border moves (the region already spans what antiSMASH kept). Nothing
+is chosen when two predictions delimit one anchor; which one a later step prefers is card T260's
+policy. With no readable JSON the `subregion` features of the region GenBanks are read instead
+(`/aStool="cassis"`, located on the region record and shifted by its `Orig. start`); they hold only
+the kept predictions, which a note says. `tests/fixtures/antismash_cassis/` is the real run below,
+trimmed.
+
+Measured on Af293 chromosome 6 (`NC_007199.1`, T258's `full` run, its f-BGM, FunBGCeX and icsbgc
+outputs; `funsuite consolidate --skip-mibig-blast --skip-bigscape`, base code against T259's, and
+once more with the `cassis.pl` run of `tests/fixtures/cassis` beside them): the module holds 11
+predictions and the six areas list 10; the eleventh, the best prediction for `AFUA_6G03480`
+(748,327-753,617, one gene), lies inside the alternative prediction for the same anchor
+(748,327-761,190), which antiSMASH kept. The consolidation gives the same 9 BGCs, ids, spans, genes,
+tools, tiers and exports (TSV, GFF3, GenBank byte for byte) as before, and the JSON differs only by
+the new list: `BGC_001` 1 prediction, `BGC_003` 2 (the dropped one and its container), `BGC_006` 1,
+`BGC_007` (the gliotoxin locus) 3, `BGC_008` 2, `BGC_009` 2, the three FunBGCeX-only BGCs none.
+With the `cassis.pl` run, `BGC_007` lists 4: antiSMASH's `AFUA_6G09610`, `AFUA_6G09660`
+(`AFUA_6G09560`-`AFUA_6G09710`) and `AFUA_6G09770`, and `cassis.pl`'s `AFUA_6G09660`
+(`AFUA_6G09630`-`AFUA_6G09785`, also its `cassis_boundaries`); the two implementations do not agree
+on that anchor, and both are listed.
 
 `tests/fixtures/antismash/` holds a real, trimmed antiSMASH 8.0.4 run (the *Aspergillus
 fumigatus* Af293 gliotoxin locus) that pins both conventions; see its `README.md` for the
@@ -338,7 +379,14 @@ one line, at most 200 characters):
 | the same file, empty or not GenBank (Biopython yields no record and no error) | as above | `<file> holds no GenBank record (it is empty or not a GenBank file): regionNNN keeps ...` |
 | the same file, absent | as above, `gbk_path` is `None` | `<file> is not next to <report>.json: regionNNN keeps ...` |
 | a region GenBank no readable JSON lists (no JSON, or the JSON itself is unreadable) | the region is dropped: it is not a BGC | `<file> cannot be parsed (<error>): the region is dropped, as no readable antiSMASH JSON lists it` |
+| a CASSIS prediction of the module that cannot be used (no single-interval location, no anchor, no border gene) or tied to one region (outside every region, or over two) (T259) | the prediction is not recorded as boundary evidence; the BGCs are unchanged | `<report>.json: CASSIS prediction N of record <id> has no single-interval location ('<location>'), so it is not recorded as boundary evidence` (or `... at <location> names no anchor gene (no label qualifier) ...`, `... of anchor <anchor> names no border gene (gene_left / gene_right) ...`, `... (anchor <anchor>, <start>-<end>) lies in no antiSMASH region ...` / `overlaps regionNNN, regionMMM ...`) |
+| an area entry of `areas[].subregions` that the CASSIS module does not hold (T259) | not recorded (its border genes are unknown) | `<report>.json: regionNNN of record <id> lists a CASSIS subregion of anchor <anchor> (<start>-<end>) that the CASSIS module does not hold, so it is not recorded as boundary evidence (its border genes are not known)` |
 | the JSON (cut, bad bytes, empty, or a coordinate that is not a number) | reads the region GenBanks instead | `<report>.json cannot be read (<error>)` / `<report>.json is empty (0 bytes)` / `<report>.json is not a readable antiSMASH report (<error>)`, then once `the antiSMASH JSON above could not be read, so the N region GenBank file(s) were read instead: each BGC is named after its file (<record>.regionNNN), its class is the first product the GenBank records, and the products beyond the first, the protocluster count and the KnownClusterBlast hit that only the JSON holds are missing` (or `... and no region GenBank file is beside it, so no region was read`) |
+
+When the region GenBanks are read instead and hold CASSIS `subregion` features, one more note says
+what they cannot give (T259): `the N CASSIS prediction(s) were read from the region GenBank files,
+which hold only the subregions antiSMASH kept in its regions: a prediction its containment filter
+dropped (one lying wholly inside a larger one for the same anchor) is in the antiSMASH JSON alone`.
 
 Output that was read whole has no note. A region GenBank cut inside its *sequence* still parses with
 every feature (Biopython only warns), and the parser reads no sequence, so nothing is lost and
@@ -551,6 +599,7 @@ Candidate BGC predictions from heterogeneous tools have varying boundaries and n
 - Candidate predictions on the same scaffold with base-pair overlap ($\ge 1\text{ bp}$) are clustered into a single consensus locus.
 - The consensus boundaries are defined by the maximal spanning coordinate interval $[\min(\text{start}), \max(\text{end})]$.
 - If a CASSIS evidence record is part of the cluster, its span (the start of the first and the end of the last gene of the cluster `cassis.pl` reported, read from `CLUSTER/<first>_to_<last>/` and the wrapper's `annotation.tsv`; T33) is recorded in `cassis_boundaries`; `null` otherwise. `cassis.pl` runs only for the anchor genes given to `funsuite cassis`, so most clusters carry `null`.
+- Every CASSIS prediction that came with the cluster's records, antiSMASH's own (`--cassis`, the subregions of its regions, kept or dropped by its containment filter) and each `cassis.pl` cluster, is listed in `cassis_boundary_evidence` (T259, §2.1 "Reading antiSMASH 8 output"), sorted by start, end, anchor and method. The list is evidence: it adds no tool to the tier count and moves no consensus boundary, and nothing in it is chosen over another prediction of the same anchor.
 
 ### 4.1.1 Scaffold names: one spelling per assembly record (T107)
 

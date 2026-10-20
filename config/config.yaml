@@ -220,7 +220,7 @@ icsbgc:
 # CASSIS: the upstream cassis.pl (Wolf et al. 2016, doi:10.1093/bioinformatics/btv713) run
 # once per anchor gene; cluster borders come only from its output, which the consolidation
 # parser reads (CLUSTER/<first>_to_<last>/ and the PROMOTERS table, T33) into
-# `cassis_boundaries` and a `CASSIS` evidence record.
+# `cassis_boundaries`, a `CASSIS` evidence record and one entry of `cassis_boundary_evidence` (T259).
 # cassis.pl has no genome-wide mode: list the anchor gene IDs (locus tags of the genome
 # annotation) in `anchors` and/or `anchors_file` (one ID per line), or set
 # `anchors_from_smips: true` to take, per sample, the anchors SMIPS (T35) lists in

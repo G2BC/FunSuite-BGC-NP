@@ -75,6 +75,7 @@ from funsuite_bgc_np.consolidation.models import (
     CAPTAIN_EXPORT_FIELDS,
     BigscapeMetadata,
     CaptainProximity,
+    CassisBoundaryEvidence,
     FunbgcsSimilarBgc,
     StarfishCaptain,
     captain_export_facts,
@@ -97,6 +98,7 @@ from funsuite_bgc_np.consolidation.parsers.smips import (
 )
 
 ANTISMASH_FIXTURES = Path(__file__).parent / "fixtures" / "antismash"
+ANTISMASH_CASSIS_FIXTURES = Path(__file__).parent / "fixtures" / "antismash_cassis"
 BIGSCAPE_FIXTURES = Path(__file__).parent / "fixtures" / "bigscape"
 CASSIS_FIXTURES = Path(__file__).parent / "fixtures" / "cassis"
 FUNBGCEX_FIXTURES = Path(__file__).parent / "fixtures" / "funbgcex"
@@ -4138,6 +4140,24 @@ class TestCASSISParser:
         [evidence] = merged.tool_predictions
         assert (evidence.tool_name, evidence.method) == ("CASSIS", "upstream:cassis@aacb854")
         assert evidence.score is None
+        # The same cluster as CASSIS boundary evidence (T259), the kind antiSMASH's own CASSIS predictions become.
+        [boundary] = merged.cassis_boundary_evidence
+        assert boundary.model_dump(exclude={"metadata"}) == {
+            "anchor": "AFUA_6G09660",
+            "start": 2346513,
+            "end": 2406212,
+            "first_gene": "AFUA_6G09630",
+            "last_gene": "AFUA_6G09785",
+            "method": "upstream:cassis@aacb854",
+            "source_tool": "CASSIS",
+            "source_id": "AFUA_6G09660:AFUA_6G09630_to_AFUA_6G09785",
+            "in_antismash_region": None,
+        }
+        assert boundary.metadata["result_dir"] == "AFUA_6G09630_to_AFUA_6G09785"
+        assert (boundary.metadata["first_promoter"], boundary.metadata["last_promoter"]) == (588, 599)
+        assert boundary.metadata["motif_scores"] == {"+10_-1": 7.7e-4, "+4_-0": 8.5e-2}
+        # It is not part of the tool prediction's own record, which keeps everything else.
+        assert "cassis_boundary_evidence" not in evidence.metadata
         assert evidence.metadata["core_genes"] == ["AFUA_6G09660"]
         assert evidence.metadata["all_genes"] == GLIOTOXIN_CLUSTER_GENES
         ConsolidatedBGC.model_validate_json(merged.model_dump_json())
@@ -4320,6 +4340,265 @@ class TestCASSISParser:
         mutate(tool_dir)
         with pytest.raises(ValueError, match=message):
             CASSISParser().parse(tool_dir, "sample")
+
+
+#: antiSMASH's own CASSIS predictions in tests/fixtures/antismash_cassis (README there): per region, the
+#: (anchor, 1-based start, end, first gene, last gene, kept in the region) of each, in the module's order.
+ANTISMASH_CASSIS_PREDICTIONS = {
+    "region001": [("AFUA_6G00460", 75194, 124652, "AFUA_6G00250", "AFUA_6G00500", True)],
+    "region002": [
+        ("AFUA_6G03480", 748327, 753617, "AFUA_6G03480", "AFUA_6G03480", False),
+        ("AFUA_6G03480", 748327, 761190, "AFUA_6G03480", "AFUA_6G03510", True),
+    ],
+    "region003": [("AFUA_6G08560", 1971541, 2026507, "AFUA_6G08420", "AFUA_6G08560", True)],
+    "region004": [
+        ("AFUA_6G09610", 2273973, 2361541, "AFUA_6G09420", "AFUA_6G09670", True),
+        ("AFUA_6G09660", 2327495, 2367679, "AFUA_6G09560", "AFUA_6G09710", True),
+        ("AFUA_6G09770", 2389601, 2406212, "AFUA_6G09760", "AFUA_6G09785", True),
+    ],
+    "region005": [
+        ("AFUA_6G12050", 3001362, 3056265, "AFUA_6G12000", "AFUA_6G12150", True),
+        ("AFUA_6G12080", 3001362, 3056265, "AFUA_6G12000", "AFUA_6G12150", True),
+    ],
+    "region006": [
+        ("AFUA_6G13930", 3551060, 3566752, "AFUA_6G13930", "AFUA_6G13970", True),
+        ("AFUA_6G13950", 3542110, 3566752, "AFUA_6G13880", "AFUA_6G13970", True),
+    ],
+}
+#: The 1-based spans of the six antiSMASH regions of that run (three of them widened by CASSIS, T258).
+ANTISMASH_CASSIS_REGIONS = {
+    "region001": (75194, 133698),
+    "region002": (718395, 783511),
+    "region003": (1971541, 2056507),
+    "region004": (2273973, 2410042),
+    "region005": (2983593, 3065305),
+    "region006": (3521104, 3588495),
+}
+ANTISMASH_CASSIS_METHOD = "upstream:antismash-cassis@8.0.4"
+
+
+def _cassis_rows(bgc: RawBGC | ConsolidatedBGC) -> list[tuple]:
+    return [
+        (e.anchor, e.start, e.end, e.first_gene, e.last_gene, e.in_antismash_region)
+        for e in bgc.cassis_boundary_evidence
+    ]
+
+
+class TestAntiSMASHCassisSubregions:
+    """antiSMASH's own CASSIS predictions read as boundary evidence (T259), against the real ``full``-profile run of
+    ``tests/fixtures/antismash_cassis`` (Af293 chromosome 6, README there) and, beside it, the ``cassis.pl`` run of
+    ``tests/fixtures/cassis`` on the same chromosome."""
+
+    @pytest.fixture
+    def as_dir(self, tmp_path: Path) -> Path:
+        target = tmp_path / "antismash"
+        shutil.copytree(ANTISMASH_CASSIS_FIXTURES, target, ignore=shutil.ignore_patterns("README.md"))
+        return target
+
+    @staticmethod
+    def _json(as_dir: Path) -> dict:
+        return json.loads((as_dir / "NC_007199.1.json").read_text(encoding="utf-8"))
+
+    def test_every_prediction_of_the_cassis_module_is_evidence_of_its_region(self):
+        parser = AntiSMASHParser()
+        bgcs = parser.parse(ANTISMASH_CASSIS_FIXTURES, "NC_007199.1", known_scaffolds={"NC_007199.1"})
+        assert parser.run_notes() == []
+        assert {b.original_id: (b.start, b.end) for b in bgcs} == ANTISMASH_CASSIS_REGIONS
+        assert {b.original_id: _cassis_rows(b) for b in bgcs} == ANTISMASH_CASSIS_PREDICTIONS
+        evidence = [e for b in bgcs for e in b.cassis_boundary_evidence]
+        assert len(evidence) == 11 and sum(e.in_antismash_region for e in evidence) == 10
+        for bgc in bgcs:
+            for e in bgc.cassis_boundary_evidence:
+                assert (e.method, e.source_tool, e.source_id) == (ANTISMASH_CASSIS_METHOD, "antiSMASH_8", bgc.original_id)
+                # Each prediction lies inside the antiSMASH region that holds it: CASSIS widened the region over it.
+                assert bgc.start <= e.start <= e.end <= bgc.end
+                # The record's ToolEvidence does not repeat it.
+                assert "cassis_boundary_evidence" not in bgc.to_evidence().metadata
+
+    def test_the_location_is_converted_once_and_kept_as_antismash_wrote_it(self):
+        [region001, *_] = AntiSMASHParser().parse(ANTISMASH_CASSIS_FIXTURES, "NC_007199.1")
+        [e] = region001.cassis_boundary_evidence
+        # [<75193:>124652](+): 0-based start, end exclusive, partial markers of the border genes' features.
+        assert e.metadata["location"] == "[<75193:>124652](+)"
+        assert (e.start, e.end) == (75194, 124652)
+        # Every qualifier antiSMASH wrote, one-element lists unwrapped, numbers as numbers.
+        assert e.metadata["aStool"] == "cassis"
+        assert (e.metadata["label"], e.metadata["gene_left"], e.metadata["gene_right"]) == (
+            "AFUA_6G00460",
+            "AFUA_6G00250",
+            "AFUA_6G00500",
+        )
+        assert (e.metadata["abundance"], e.metadata["genes"], e.metadata["promoters"]) == (29, 25, 20)
+        assert (e.metadata["motif_left"], e.metadata["motif_score"]) == ("+04_-14", "1.6e+03")
+        assert e.metadata["note"] == "best prediction (most abundant) for anchor gene AFUA_6G00460"
+        assert e.metadata["subregion_number"] == "1"
+
+    def test_kept_is_what_the_areas_list_and_what_antismash_numbered(self, as_dir):
+        """``in_antismash_region`` is the area's own list, and a kept prediction is the one antiSMASH numbered."""
+        data = self._json(as_dir)
+        bgcs = AntiSMASHParser().parse(as_dir, "NC_007199.1")
+        for area, bgc in zip(data["records"][0]["areas"], bgcs, strict=True):
+            listed = {(s["start"] + 1, s["end"], s["label"]) for s in area["subregions"] if s["tool"] == "cassis"}
+            kept = {(e.start, e.end, e.anchor) for e in bgc.cassis_boundary_evidence if e.in_antismash_region}
+            assert kept == listed
+            for e in bgc.cassis_boundary_evidence:
+                assert e.in_antismash_region is ("subregion_number" in e.metadata)
+        # The one dropped: the best prediction for AFUA_6G03480 lies inside its alternative prediction.
+        [dropped] = [e for b in bgcs for e in b.cassis_boundary_evidence if not e.in_antismash_region]
+        assert dropped.metadata["note"] == "best prediction (most abundant) for anchor gene AFUA_6G03480"
+        [container] = [e for e in bgcs[1].cassis_boundary_evidence if e.in_antismash_region]
+        assert container.start <= dropped.start <= dropped.end <= container.end
+
+    def test_without_cassis_the_parser_records_no_boundary(self):
+        """The ``--minimal`` run of tests/fixtures/antismash has no CASSIS module: no evidence, no note."""
+        parser = AntiSMASHParser()
+        [bgc] = parser.parse(ANTISMASH_FIXTURES, "AF293")
+        assert bgc.cassis_boundary_evidence == [] and parser.run_notes() == []
+
+    def test_the_region_genbanks_give_the_kept_predictions_when_the_json_cannot_be_read(self, as_dir):
+        from_json = {b.original_id: b for b in AntiSMASHParser().parse(as_dir, "NC_007199.1")}
+        (as_dir / "NC_007199.1.json").unlink()
+        parser = AntiSMASHParser()
+        from_gbk = parser.parse(as_dir, "NC_007199.1")
+        assert len(from_gbk) == 6
+        for bgc in from_gbk:
+            region = bgc.original_id.removeprefix("NC_007199.1.")
+            # The region's span from `Orig. start :: <2273972` too: the fuzzy marker is not part of the number.
+            assert (bgc.start, bgc.end) == ANTISMASH_CASSIS_REGIONS[region]
+            kept = [row for row in _cassis_rows(from_json[region]) if row[-1]]
+            assert sorted(_cassis_rows(bgc)) == sorted(kept)
+            for e in bgc.cassis_boundary_evidence:
+                assert (e.method, e.source_tool, e.source_id) == (ANTISMASH_CASSIS_METHOD, "antiSMASH_8", bgc.original_id)
+                assert "location" not in e.metadata  # a region GenBank locates the feature on the region record
+        assert parser.run_notes() == [
+            "the 10 CASSIS prediction(s) were read from the region GenBank files, which hold only the subregions "
+            "antiSMASH kept in its regions: a prediction its containment filter dropped (one lying wholly inside a "
+            "larger one for the same anchor) is in the antiSMASH JSON alone"
+        ]
+
+    def test_a_fuzzy_orig_start_is_read_as_its_number(self):
+        """Region 4 starts at a partial gene feature (`Orig. start :: <2273972`); until T259 the marker made the
+        number unreadable and the GenBank-only route placed the region at 1-2410042."""
+        records = list(SeqIO.parse(ANTISMASH_CASSIS_FIXTURES / "NC_007199.1.region004.gbk", "genbank"))
+        assert records[0].annotations["structured_comment"]["antiSMASH-Data"]["Orig. start"] == "<2273972"
+        assert AntiSMASHParser._region_span(records[0]) == (2273973, 2410042)
+
+    def test_merger_lists_the_evidence_and_counts_no_new_tool(self):
+        raw = AntiSMASHParser().parse(ANTISMASH_CASSIS_FIXTURES, "NC_007199.1", known_scaffolds={"NC_007199.1"})
+        merged = ConsensusMerger().merge(raw)
+        assert len(merged) == 6
+        for bgc, region in zip(merged, ANTISMASH_CASSIS_REGIONS, strict=True):
+            # The span is the antiSMASH region's (CASSIS already widened it); no tool is added for CASSIS.
+            assert (bgc.max_start, bgc.max_end) == ANTISMASH_CASSIS_REGIONS[region]
+            assert bgc.metadata["tools"] == ["antiSMASH_8"] and bgc.consensus_tier == "Low"
+            assert [p.tool_name for p in bgc.tool_predictions] == ["antiSMASH_8"]
+            # Sorted by start, end, anchor, method; the cassis.pl span stays empty.
+            assert _cassis_rows(bgc) == sorted(ANTISMASH_CASSIS_PREDICTIONS[region], key=lambda r: (r[1], r[2], r[0]))
+            assert bgc.cassis_boundaries is None
+
+    def test_both_implementations_are_listed_for_one_anchor_and_none_is_chosen(self):
+        """antiSMASH's CASSIS and cassis.pl delimit AFUA_6G09660 differently on this chromosome; both are kept."""
+        raw = AntiSMASHParser().parse(ANTISMASH_CASSIS_FIXTURES, "NC_007199.1", known_scaffolds={"NC_007199.1"})
+        raw += CASSISParser().parse(CASSIS_FIXTURES, "NC_007199.1", known_scaffolds={"NC_007199.1"})
+        merged = ConsensusMerger().merge(raw)
+        assert len(merged) == 6
+        [gliotoxin] = [b for b in merged if b.max_start == 2273973]
+        assert gliotoxin.metadata["tools"] == ["CASSIS", "antiSMASH_8"]
+        assert (gliotoxin.max_start, gliotoxin.max_end) == (2273973, 2410042)
+        assert gliotoxin.cassis_boundaries == (2346513, 2406212)
+        assert [(e.anchor, e.start, e.end, e.first_gene, e.last_gene, e.method) for e in gliotoxin.cassis_boundary_evidence] == [
+            ("AFUA_6G09610", 2273973, 2361541, "AFUA_6G09420", "AFUA_6G09670", ANTISMASH_CASSIS_METHOD),
+            ("AFUA_6G09660", 2327495, 2367679, "AFUA_6G09560", "AFUA_6G09710", ANTISMASH_CASSIS_METHOD),
+            ("AFUA_6G09660", 2346513, 2406212, "AFUA_6G09630", "AFUA_6G09785", "upstream:cassis@aacb854"),
+            ("AFUA_6G09770", 2389601, 2406212, "AFUA_6G09760", "AFUA_6G09785", ANTISMASH_CASSIS_METHOD),
+        ]
+        sources = {(e.source_tool, e.source_id) for e in gliotoxin.cassis_boundary_evidence}
+        assert sources == {("antiSMASH_8", "region004"), ("CASSIS", "AFUA_6G09660:AFUA_6G09630_to_AFUA_6G09785")}
+        # The report round-trips through its JSON.
+        again = ConsolidatedBGC.model_validate_json(gliotoxin.model_dump_json())
+        assert again.cassis_boundary_evidence == gliotoxin.cassis_boundary_evidence
+
+    @pytest.mark.parametrize(
+        ("mutate", "note"),
+        [
+            (
+                lambda module, areas: module["subregions"][0]["qualifiers"].pop("label"),
+                "NC_007199.1.json: CASSIS prediction 1 of record NC_007199.1 at [<75193:>124652](+) names no anchor "
+                "gene (no label qualifier), so it is not recorded as boundary evidence",
+            ),
+            (
+                lambda module, areas: module["subregions"][0].update(location="join{[1:5](+), [9:20](+)}"),
+                "NC_007199.1.json: CASSIS prediction 1 of record NC_007199.1 has no single-interval location "
+                "('join{[1:5](+), [9:20](+)}'), so it is not recorded as boundary evidence",
+            ),
+            (
+                lambda module, areas: module["subregions"][0]["qualifiers"].pop("gene_right"),
+                "NC_007199.1.json: CASSIS prediction 1 of record NC_007199.1 of anchor AFUA_6G00460 names no border "
+                "gene (gene_left / gene_right), so it is not recorded as boundary evidence",
+            ),
+            (
+                lambda module, areas: module["subregions"][0].update(location="[10:20](+)"),
+                "NC_007199.1.json: CASSIS prediction 1 of record NC_007199.1 (anchor AFUA_6G00460, 11-20) lies in no "
+                "antiSMASH region, so it is not recorded as boundary evidence",
+            ),
+        ],
+        ids=["no-anchor", "compound-location", "no-border-gene", "outside-every-region"],
+    )
+    def test_a_prediction_it_cannot_use_is_named(self, as_dir, mutate, note):
+        data = self._json(as_dir)
+        record = data["records"][0]
+        mutate(record["modules"]["antismash.detection.cassis"], record["areas"])
+        (as_dir / "NC_007199.1.json").write_text(json.dumps(data), encoding="utf-8")
+        parser = AntiSMASHParser()
+        bgcs = parser.parse(as_dir, "NC_007199.1")
+        notes = parser.run_notes()
+        assert note in notes
+        # region001's area still lists the prediction the module no longer gives: that is named too.
+        assert any(n.startswith("NC_007199.1.json: region001 of record NC_007199.1 lists a CASSIS subregion of anchor AFUA_6G00460") for n in notes)
+        assert bgcs[0].cassis_boundary_evidence == []
+        assert sum(len(b.cassis_boundary_evidence) for b in bgcs) == 10
+
+    def test_a_listed_subregion_the_module_does_not_hold_is_named(self, as_dir):
+        data = self._json(as_dir)
+        data["records"][0]["areas"][3]["subregions"].append(
+            {"start": 2300000, "end": 2310000, "label": "AFUA_6G09999", "tool": "cassis"}
+        )
+        (as_dir / "NC_007199.1.json").write_text(json.dumps(data), encoding="utf-8")
+        parser = AntiSMASHParser()
+        bgcs = parser.parse(as_dir, "NC_007199.1")
+        assert parser.run_notes() == [
+            "NC_007199.1.json: region004 of record NC_007199.1 lists a CASSIS subregion of anchor AFUA_6G09999 "
+            "(2300001-2310000) that the CASSIS module does not hold, so it is not recorded as boundary evidence "
+            "(its border genes are not known)"
+        ]
+        assert sum(len(b.cassis_boundary_evidence) for b in bgcs) == 11
+
+    @pytest.mark.parametrize(
+        ("change", "message"),
+        [
+            ({"method": "upstream:antiSMASH@8.0.4"}, "CASSIS boundary's method"),
+            ({"method": "funsuite-heuristic:cassis"}, "CASSIS boundary's method"),
+            ({"method": "upstream:cassis"}, "invalid method label"),
+            ({"start": 20, "end": 10}, "start 20 > end 10"),
+            ({"start": 0}, "greater than or equal to 1"),
+            ({"source_tool": "FunBGCeX"}, "source_tool"),
+            ({"extra": 1}, "Extra inputs are not permitted"),
+        ],
+    )
+    def test_the_model_refuses_what_no_cassis_wrote(self, change, message):
+        record = {
+            "anchor": "A",
+            "start": 10,
+            "end": 20,
+            "first_gene": "A",
+            "last_gene": "B",
+            "method": ANTISMASH_CASSIS_METHOD,
+            "source_tool": "antiSMASH_8",
+            "source_id": "region001",
+        }
+        CassisBoundaryEvidence.model_validate(record)
+        with pytest.raises(ValueError, match=message):
+            CassisBoundaryEvidence.model_validate({**record, **change})
 
 
 #: The six anchor genes of the real run in fixtures/smips, in smips.pl's natural sort order.

@@ -1391,6 +1391,77 @@ class FunbgcsSimilarBgc(BaseModel):
     method: MethodLabel | None = None
 
 
+#: The ``<tool>`` of the ``method`` of a CASSIS prediction antiSMASH made itself (``--cassis``, T258, T259):
+#: ``upstream:antismash-cassis@<antiSMASH version>``. Named apart from the standalone ``cassis.pl``
+#: (``upstream:cassis@<clone commit>``, T33): both implement CASSIS (Wolf et al. 2016), and they do not always agree.
+ANTISMASH_CASSIS_TOOL = "antismash-cassis"
+#: The ``<tool>`` of the standalone ``cassis.pl`` (``upstream:cassis@<clone commit>``, ``parsers/cassis.py``).
+CASSIS_PL_TOOL = "cassis"
+#: The two ``<tool>`` parts a ``CassisBoundaryEvidence.method`` may carry.
+CASSIS_BOUNDARY_TOOLS = (ANTISMASH_CASSIS_TOOL, CASSIS_PL_TOOL)
+
+
+class CassisBoundaryEvidence(BaseModel):
+    """One CASSIS prediction of a gene cluster's borders around one anchor gene (T259).
+
+    Two implementations write it, told apart by ``method``: antiSMASH's own CASSIS module (``--cassis``, the
+    ``full`` profile, T258), which takes every antiSMASH core gene as an anchor
+    (``upstream:antismash-cassis@<antiSMASH version>``, read from ``records[].modules["antismash.detection.cassis"]``),
+    and the standalone ``cassis.pl`` (``upstream:cassis@<clone commit>``, T33), run for the anchors given to
+    ``funsuite cassis``. ``source_tool`` and ``source_id`` name the tool prediction of ``ConsolidatedBGC.tool_predictions``
+    the record came with: the antiSMASH region that holds the subregion, or the ``CASSIS`` cluster itself.
+
+    It is boundary evidence, not a tool prediction: it adds no BGC, counts toward no consensus tier and moves no border
+    (an antiSMASH region already spans the subregions antiSMASH kept, and a ``cassis.pl`` cluster is a ``CASSIS`` tool
+    prediction in its own right). Nothing is chosen: where the two implementations, or two predictions of one, delimit
+    the same anchor, every one is listed. Every value is the tool's; coordinates are 1-based inclusive (antiSMASH's
+    0-based, end-exclusive location is converted in its parser). Unknown keys are refused (``extra="forbid"``): the
+    record is new with T259, and reports written before it need not load (decision 30).
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    #: Locus tag of the anchor gene: antiSMASH's ``label`` qualifier, ``cassis.pl``'s ``--anchor``.
+    anchor: str
+    start: int = Field(ge=1)
+    end: int = Field(ge=1)
+    #: Outer gene of each border: antiSMASH's ``gene_left`` / ``gene_right``; ``cassis.pl``'s ``<first>`` / ``<last>``
+    #: (a promoter shared by two divergent genes cut to its outer gene, cassis.pl lines 2027-2028).
+    first_gene: str
+    last_gene: str
+    method: MethodLabel
+    #: ``tool_name`` of the tool prediction it came with: ``antiSMASH_8`` or ``CASSIS``.
+    source_tool: Literal["antiSMASH_8", "CASSIS"]
+    #: ``original_id`` of that prediction: the antiSMASH region (``region004``) or the ``CASSIS`` cluster
+    #: (``<anchor>:<first>_to_<last>``).
+    source_id: str
+    #: antiSMASH only: ``True`` when antiSMASH kept the prediction as a subregion of its region (it is in
+    #: ``areas[].subregions`` and carries ``subregion_number``), ``False`` when its containment filter dropped it
+    #: (``filter_subregions``: a prediction lying wholly inside a larger one for the same anchor); ``None`` for a
+    #: ``cassis.pl`` prediction, which belongs to no antiSMASH region.
+    in_antismash_region: bool | None = None
+    #: What the tool wrote beyond the fields above, unchanged: antiSMASH's qualifiers (``abundance``, ``motif_score``,
+    #: ``note``, ...) and its serialised ``location``; ``cassis.pl``'s promoter numbers and border motifs.
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("method")
+    @classmethod
+    def _cassis_method(cls, value: str) -> str:
+        tool = value.split("@", 1)[0].removeprefix("upstream:")
+        if not value.startswith("upstream:") or tool not in CASSIS_BOUNDARY_TOOLS:
+            raise ValueError(
+                f"a CASSIS boundary's method is upstream:{ANTISMASH_CASSIS_TOOL}@<version> or "
+                f"upstream:{CASSIS_PL_TOOL}@<commit>, not {value!r}"
+            )
+        return value
+
+    @model_validator(mode="after")
+    def _check_span(self) -> CassisBoundaryEvidence:
+        if self.start > self.end:
+            raise ValueError(f"CASSIS boundary of anchor {self.anchor}: start {self.start} > end {self.end}")
+        return self
+
+
 class ConsolidatedBGC(BaseModel):
     """Unified consensus BGC synthesizing predictions from across the tool ensemble."""
 
@@ -1404,7 +1475,12 @@ class ConsolidatedBGC(BaseModel):
     max_end: int
     organism: str | None = None
     strain: str | None = None
+    # The span of the first ``cassis.pl`` (``CASSIS``) prediction of the BGC (T33); antiSMASH's own CASSIS
+    # predictions are not copied here: every CASSIS prediction, of either implementation, is in
+    # ``cassis_boundary_evidence`` (T259).
     cassis_boundaries: tuple[int, int] | None = None
+    # Every CASSIS prediction that came with the BGC's tool predictions, sorted by start, end, anchor and method (T259).
+    cassis_boundary_evidence: list[CassisBoundaryEvidence] = Field(default_factory=list)
     genes: list[GeneFeature] = Field(default_factory=list)
     tool_predictions: list[ToolEvidence] = Field(default_factory=list)
     mobilome: MobilomeContext

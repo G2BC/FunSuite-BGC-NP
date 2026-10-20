@@ -274,6 +274,31 @@ export interface FunbgcsSimilarBgc {
 }
 
 /**
+ * One CASSIS prediction of a cluster's borders around one anchor gene (`ConsolidatedBGC.cassis_boundary_evidence`,
+ * T259). Two implementations write it, told apart by `method`: antiSMASH's own CASSIS (`--cassis`,
+ * `upstream:antismash-cassis@<antiSMASH version>`) and the standalone `cassis.pl` (`upstream:cassis@<clone commit>`).
+ * Boundary evidence, not a tool prediction: it adds no BGC, no tool to the tier and moves no border. Nothing is
+ * chosen: where two predictions delimit one anchor, both are listed. Coordinates are 1-based inclusive.
+ */
+export interface CassisBoundaryEvidence {
+  /** Locus tag of the anchor gene. */
+  anchor: string;
+  start: number;
+  end: number;
+  /** Outer gene of each border (antiSMASH `gene_left` / `gene_right`, `cassis.pl` `<first>` / `<last>`). */
+  first_gene: string;
+  last_gene: string;
+  method: MethodLabel;
+  /** `tool_name` and `original_id` of the tool prediction it came with (an antiSMASH region, or the CASSIS cluster). */
+  source_tool: 'antiSMASH_8' | 'CASSIS';
+  source_id: string;
+  /** antiSMASH only: kept as a subregion of its region (true) or dropped by its containment filter (false); null for cassis.pl. */
+  in_antismash_region?: boolean | null;
+  /** What the tool wrote beyond these fields, unchanged (antiSMASH's qualifiers and location; cassis.pl's promoters and motifs). */
+  metadata?: JsonObject;
+}
+
+/**
  * A MIBiG reference-cluster hit (data dictionary §5): antiSMASH's KnownClusterBlast record or the
  * same algorithm run by FunSuite's DIAMOND search. Since T134 the accession is always a MIBiG one;
  * a report written before it may hold FunBGCeX's `FBGC#####` here, which `mibigHitOf()` from
@@ -1018,7 +1043,10 @@ export interface ConsolidatedBGC {
   max_end: number;
   organism?: string;
   strain?: string;
+  /** Span of the first cassis.pl (CASSIS) prediction of the BGC (T33); antiSMASH's own CASSIS is not copied here. */
   cassis_boundaries?: [number, number] | null;
+  /** Every CASSIS prediction, of antiSMASH's own CASSIS and of cassis.pl, that came with the BGC (T259). */
+  cassis_boundary_evidence?: CassisBoundaryEvidence[];
   genes: GeneFeature[];
   tool_predictions: ToolEvidence[];
   mobilome: MobilomeContext;

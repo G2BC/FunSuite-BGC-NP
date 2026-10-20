@@ -9,6 +9,7 @@ the tests themselves, not stored here.
 | directory | upstream output | tests |
 | --- | --- | --- |
 | [`antismash/`](antismash/README.md) | antiSMASH 8.0.4 JSON slice and `region001.gbk` (*A. fumigatus* Af293, gliotoxin region) | `test_consolidation.py`, `test_consolidator.py`, `test_chemical_structure.py` |
+| [`antismash_cassis/`](antismash_cassis/README.md) | antiSMASH 8.0.4 `full`-profile run of *A. fumigatus* Af293 chromosome 6, trimmed: the run JSON (the six areas, the CASSIS module's 11 predictions, KnownClusterBlast top hits) and the six region GenBanks (CDS without translations, region and subregion features) | `test_consolidation.py` (T259) |
 | [`bgc_mac/`](bgc_mac/README.md) | an antiSMASH region and the BGC-MAC / BGC-MAP CSVs upstream `experiment/predict_new.py` wrote for it | `test_bgc_mac_map.py`, `test_bigscape.py` |
 | [`bigscape/`](bigscape/README.md) | BiG-SCAPE 2.0.3 `bigscape.db` and `output_files/` of four runs sharing one database | `test_bigscape.py` |
 | [`chamois/`](chamois/README.md) | CHAMOIS 0.2.2 `chamois predict --cds` on the two fixture antiSMASH regions (gliotoxin, terpene) through the FunSuite wrapper: the AnnData HDF5 output, its JSON export and the `funsuite chamois` payload | `test_chamois.py` |

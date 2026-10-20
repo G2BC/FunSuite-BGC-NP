@@ -1,0 +1,742 @@
+LOCUS       NC_007199             136070 bp    DNA     linear   CON 11-DEC-2025
+DEFINITION  Aspergillus fumigatus Af293 chromosome 6, whole genome shotgun
+            sequence.
+ACCESSION   NC_007199
+VERSION     NC_007199.1
+KEYWORDS    WGS; RefSeq.
+SOURCE      Aspergillus fumigatus Af293
+  ORGANISM  Aspergillus fumigatus Af293
+            Eukaryota; Fungi; Dikarya; Ascomycota; Pezizomycotina;
+            Eurotiomycetes; Eurotiomycetidae; Eurotiales; Aspergillaceae;
+            Aspergillus; Aspergillus subgen. Fumigati.
+REFERENCE   1  (bases 1 to 3778736)
+  AUTHORS   Nierman,W.C., Pain,A., Anderson,M.J., Wortman,J.R., Kim,H.S.,
+            Arroyo,J., Berriman,M., Abe,K., Archer,D.B., Bermejo,C., Bennett,J.,
+            Bowyer,P., Chen,D., Collins,M., Coulsen,R., Davies,R., Dyer,P.S.,
+            Farman,M., Fedorova,N., Fedorova,N., Feldblyum,T.V., Fischer,R.,
+            Fosker,N., Fraser,A., Garcia,J.L., Garcia,M.J., Goble,A.,
+            Goldman,G.H., Gomi,K., Griffith-Jones,S., Gwilliam,R., Haas,B.,
+            Haas,H., Harris,D., Horiuchi,H., Huang,J., Humphray,S., Jimenez,J.,
+            Keller,N., Khouri,H., Kitamoto,K., Kobayashi,T., Konzack,S.,
+            Kulkarni,R., Kumagai,T., Lafon,A., Latge,J.P., Li,W., Lord,A.,
+            Lu,C., Majoros,W.H., May,G.S., Miller,B.L., Mohamoud,Y., Molina,M.,
+            Monod,M., Mouyna,I., Mulligan,S., Murphy,L., O'Neil,S., Paulsen,I.,
+            Penalva,M.A., Pertea,M., Price,C., Pritchard,B.L., Quail,M.A.,
+            Rabbinowitsch,E., Rawlins,N., Rajandream,M.A., Reichard,U.,
+            Renauld,H., Robson,G.D., Rodriguez de Cordoba,S.,
+            Rodriguez-Pena,J.M., Ronning,C.M., Rutter,S., Salzberg,S.L.,
+            Sanchez,M., Sanchez-Ferrero,J.C., Saunders,D., Seeger,K.,
+            Squares,R., Squares,S., Takeuchi,M., Tekaia,F., Turner,G., Vazquez
+            de Aldana,C.R., Weidman,J., White,O., Woodward,J., Yu,J.H.,
+            Fraser,C., Galagan,J.E., Asai,K., Machida,M., Hall,N., Barrell,B.
+            and Denning,D.W.
+  TITLE     Genomic sequence of the pathogenic and allergenic filamentous fungus
+            Aspergillus fumigatus
+  JOURNAL   Nature 438 (7071), 1151-1156 (2005)
+   PUBMED   16372009
+  REMARK    Erratum:[Nature. 2006 Jan 26;439(7075):502. Lafton, Anne [corrected
+            to Lafon, Anne]]
+REFERENCE   2  (bases 1 to 3778736)
+  CONSRTM   NCBI Genome Project
+  TITLE     Direct Submission
+  JOURNAL   Submitted (11-DEC-2025) National Center for Biotechnology
+            Information, NIH, Bethesda, MD 20894, USA
+REFERENCE   3  (bases 1 to 3778736)
+  AUTHORS   Nierman,W., Wortman,J., Pain,A., Anderson,M.J., Arroya,J., Hall,N.,
+            Barrell,B., Fraser,C. and Denning,D.W.
+  TITLE     Direct Submission
+  JOURNAL   Submitted (20-MAY-2005) The Institute for Genomic Research, 9712
+            Medical Center Dr, Rockville, MD 20850, USA
+COMMENT     ##Genome-Annotation-Data-START##
+            Annotation Provider :: INSDC submitter
+            Annotation Status   :: Full annotation
+            Annotation Pipeline :: Eukaryotic Annotation Propagation Pipeline
+            ##Genome-Annotation-Data-END##
+            ##antiSMASH-Data-START##
+            Version             :: 8.0.4
+            Run date            :: 2026-10-20 03:31:19
+            NOTE :: This is a single region extracted from a larger record!
+            Orig. start         :: <2273972
+            Orig. end           :: 2410042
+            ##antiSMASH-Data-END##
+            PROVISIONAL REFSEQ: This record has not yet been subject to final
+            NCBI review. The reference sequence is identical to CM000174.
+FEATURES             Location/Qualifiers
+     region          <1..136070
+                     /candidate_cluster_numbers="1"
+                     /candidate_cluster_numbers="2"
+                     /candidate_cluster_numbers="3"
+                     /contig_edge="False"
+                     /product="NRPS"
+                     /product="terpene"
+                     /region_number="4"
+                     /rules="cds(Condensation and (AMP-binding or A-OX) and not
+                     alpha_am_amid)"
+                     /rules="(PT_phytoene_like or phytoene_synt or Lycopene_cycl
+                     or Lycopene_cycl_fung or T1TS or T1TS_KS or T2TS or TS_UbiA
+                     or TS_Pyr4)"
+                     /subregion_numbers="4"
+                     /subregion_numbers="5"
+                     /subregion_numbers="6"
+                     /tool="antismash"
+     subregion       <1..87569
+                     /aStool="cassis"
+                     /abundance=10
+                     /abundance_left=4
+                     /abundance_right=6
+                     /contig_edge="False"
+                     /gene_left="AFUA_6G09420"
+                     /gene_right="AFUA_6G09670"
+                     /genes=23
+                     /label="AFUA_6G09610"
+                     /motif_left="+03_-02"
+                     /motif_right="+01_-02"
+                     /motif_score="7.3e+02"
+                     /motif_score_left="5.1e+02"
+                     /motif_score_right="2.2e+02"
+                     /note="best prediction (most abundant) for anchor gene
+                     AFUA_6G09610"
+                     /promoter_left="AFUA_6G09420+AFUA_6G09430"
+                     /promoter_right="AFUA_6G09660+AFUA_6G09670"
+                     /promoters=18
+                     /subregion_number="1"
+     CDS             complement(1..456)
+                     /codon_start=1
+                     /db_xref="GeneID:3508123"
+                     /db_xref="FungiDB:AFUA_6G09420"
+                     /locus_tag="AFUA_6G09420"
+                     /old_locus_tag="Afu6g09420"
+                     /product="uncharacterized protein"
+                     /protein_id="XP_750832.1"
+                     /transl_table=1
+     CDS             join(1675..2592,2641..2829)
+                     /codon_start=1
+                     /db_xref="GeneID:3508124"
+                     /db_xref="FungiDB:AFUA_6G09430"
+                     /locus_tag="AFUA_6G09430"
+                     /old_locus_tag="Afu6g09430"
+                     /product="uncharacterized protein"
+                     /protein_id="XP_750833.1"
+                     /transl_table=1
+     CDS             complement(join(5954..6074,6254..6406,6456..7345,
+                     7391..7538,7597..7631))
+                     /EC_number="6.3.2.17"
+                     /codon_start=1
+                     /db_xref="GeneID:3508125"
+                     /db_xref="FungiDB:AFUA_6G09440"
+                     /locus_tag="AFUA_6G09440"
+                     /old_locus_tag="Afu6g09440"
+                     /product="putative tetrahydrofolylpolyglutamate synthase"
+                     /protein_id="XP_750834.1"
+                     /transl_table=1
+     CDS             complement(join(7939..9099,9213..10213,10451..10652,
+                     11223..11448,11521..11609))
+                     /codon_start=1
+                     /db_xref="GeneID:3508126"
+                     /db_xref="FungiDB:AFUA_6G09450"
+                     /locus_tag="AFUA_6G09450"
+                     /old_locus_tag="Afu6g09450"
+                     /product="LipA and NB-ARC domain protein"
+                     /protein_id="XP_750835.1"
+                     /transl_table=1
+     CDS             complement(28461..32282)
+                     /codon_start=1
+                     /db_xref="GeneID:304997090"
+                     /db_xref="FungiDB:AFUA_6G09470"
+                     /locus_tag="AFUA_6G09470"
+                     /product="uncharacterized protein"
+                     /protein_id="XP_077661178.1"
+                     /transl_table=1
+     cand_cluster    35566..136070
+                     /SMILES="NC(Cc1ccccc1)C(=O)NC(CO)C(=O)NC(CC1=CNc2c1cccc2)C(
+                     =O)O"
+                     /candidate_cluster_number="1"
+                     /contig_edge="False"
+                     /detection_rules="cds(Condensation and (AMP-binding or
+                     A-OX) and not alpha_am_amid)"
+                     /detection_rules="(PT_phytoene_like or phytoene_synt or
+                     Lycopene_cycl or Lycopene_cycl_fung or T1TS or T1TS_KS or
+                     T2TS or TS_UbiA or TS_Pyr4)"
+                     /kind="neighbouring"
+                     /product="NRPS"
+                     /product="terpene"
+                     /protoclusters="1"
+                     /protoclusters="2"
+                     /tool="antismash"
+     cand_cluster    35566..115152
+                     /SMILES="NC(Cc1ccccc1)C(=O)NC(CO)C(=O)NC(CC1=CNc2c1cccc2)C(
+                     =O)O"
+                     /candidate_cluster_number="2"
+                     /contig_edge="False"
+                     /detection_rules="cds(Condensation and (AMP-binding or
+                     A-OX) and not alpha_am_amid)"
+                     /kind="single"
+                     /product="NRPS"
+                     /protoclusters="1"
+                     /tool="antismash"
+     protocluster    35566..115152
+                     /aStool="rule-based-clusters"
+                     /category="NRPS"
+                     /contig_edge="False"
+                     /core_location="[65565:85152](-)"
+                     /cutoff="20000"
+                     /detection_rule="cds(Condensation and (AMP-binding or A-OX)
+                     and not alpha_am_amid)"
+                     /neighbourhood="30000"
+                     /product="NRPS"
+                     /protocluster_number="1"
+                     /tool="antismash"
+     proto_core      complement(65566..85152)
+                     /aStool="rule-based-clusters"
+                     /tool="antismash"
+                     /cutoff="20000"
+                     /detection_rule="cds(Condensation and (AMP-binding or A-OX)
+                     and not alpha_am_amid)"
+                     /neighbourhood="30000"
+                     /product="NRPS"
+                     /protocluster_number="1"
+     CDS             complement(join(39539..40105,40174..40332))
+                     /codon_start=1
+                     /db_xref="GeneID:3508130"
+                     /db_xref="FungiDB:AFUA_6G09500"
+                     /locus_tag="AFUA_6G09500"
+                     /old_locus_tag="Afu6g09500"
+                     /product="J domain-containing protein"
+                     /protein_id="XP_750839.1"
+                     /transl_table=1
+     CDS             complement(join(41925..42149,42232..42504))
+                     /codon_start=1
+                     /db_xref="GeneID:304997091"
+                     /db_xref="FungiDB:AFUA_6G09505"
+                     /locus_tag="AFUA_6G09505"
+                     /product="SRPBCC family protein"
+                     /protein_id="XP_077661179.1"
+                     /transl_table=1
+     CDS             join(46094..46127,46177..46372,46420..48463)
+                     /codon_start=1
+                     /db_xref="GeneID:3508132"
+                     /db_xref="FungiDB:AFUA_6G09520"
+                     /gene_functions="biosynthetic-additional (smcogs)
+                     SMCOG1066: alpha/beta hydrolase domain-containing protein"
+                     /gene_kind="biosynthetic-additional"
+                     /locus_tag="AFUA_6G09520"
+                     /old_locus_tag="Afu6g09520"
+                     /product="uncharacterized protein"
+                     /protein_id="XP_077661180.1"
+                     /transl_table=1
+     CDS             49538..49768
+                     /codon_start=1
+                     /db_xref="GeneID:3508133"
+                     /db_xref="FungiDB:AFUA_6G09530"
+                     /locus_tag="AFUA_6G09530"
+                     /old_locus_tag="Afu6g09530"
+                     /product="uncharacterized protein"
+                     /protein_id="XP_750842.1"
+                     /transl_table=1
+     CDS             50284..51276
+                     /EC_number="3.2.1.-"
+                     /codon_start=1
+                     /db_xref="GeneID:3508134"
+                     /db_xref="FungiDB:AFUA_6G09540"
+                     /locus_tag="AFUA_6G09540"
+                     /old_locus_tag="Afu6g09540"
+                     /product="lignocellulolytic auxiliary activity family 9
+                     protein"
+                     /protein_id="XP_750843.1"
+                     /transl_table=1
+     CDS             join(52056..52218,52271..52513,52578..53026)
+                     /codon_start=1
+                     /db_xref="GeneID:3508142"
+                     /db_xref="FungiDB:AFUA_6G09550"
+                     /locus_tag="AFUA_6G09550"
+                     /old_locus_tag="Afu6g09550"
+                     /product="RTA1 domain-containing protein"
+                     /protein_id="XP_750844.1"
+                     /transl_table=1
+     subregion       <53523..93707
+                     /aStool="cassis"
+                     /abundance=66
+                     /abundance_left=33
+                     /abundance_right=33
+                     /contig_edge="False"
+                     /gene_left="AFUA_6G09560"
+                     /gene_right="AFUA_6G09710"
+                     /genes=16
+                     /label="AFUA_6G09660"
+                     /motif_left="+03_-04"
+                     /motif_right="+03_-04"
+                     /motif_score="1.2e+01"
+                     /motif_score_left="5.9e+00"
+                     /motif_score_right="5.9e+00"
+                     /note="best prediction (most abundant) for anchor gene
+                     AFUA_6G09660"
+                     /promoter_left="AFUA_6G09560"
+                     /promoter_right="AFUA_6G09710"
+                     /promoters=11
+                     /subregion_number="2"
+     CDS             53523..53828
+                     /codon_start=1
+                     /db_xref="GeneID:3508143"
+                     /db_xref="FungiDB:AFUA_6G09560"
+                     /locus_tag="AFUA_6G09560"
+                     /old_locus_tag="Afu6g09560"
+                     /product="glycoside hydrolase family 11 protein"
+                     /protein_id="XP_750845.1"
+                     /transl_table=1
+     CDS             complement(58563..59717)
+                     /codon_start=1
+                     /db_xref="GeneID:3508144"
+                     /db_xref="FungiDB:AFUA_6G09570"
+                     /locus_tag="AFUA_6G09570"
+                     /old_locus_tag="Afu6g09570"
+                     /product="uncharacterized protein"
+                     /protein_id="XP_750846.1"
+                     /transl_table=1
+     CDS             join(60665..60769,60832..62226)
+                     /codon_start=1
+                     /db_xref="GeneID:3508145"
+                     /db_xref="FungiDB:AFUA_6G09580"
+                     /locus_tag="AFUA_6G09580"
+                     /old_locus_tag="Afu6g09580"
+                     /product="Zn(II)2Cys6 transcription factor
+                     domain-containing protein"
+                     /protein_id="XP_750847.2"
+                     /transl_table=1
+     CDS             62446..63459
+                     /EC_number="1.6.-.-"
+                     /NRPS_PKS="Domain: PKS_ER (20-198). E-value: 1.5e-28.
+                     Score: 91.7. Matches aSDomain:
+                     nrpspksdomains_AFUA_6G09590_PKS_ER.1"
+                     /codon_start=1
+                     /db_xref="GeneID:3508146"
+                     /db_xref="FungiDB:AFUA_6G09590"
+                     /gene_functions="biosynthetic-additional
+                     (rule-based-clusters) ADH_N"
+                     /gene_functions="biosynthetic-additional
+                     (rule-based-clusters) ADH_zinc_N"
+                     /gene_functions="biosynthetic-additional (smcogs)
+                     SMCOG1028: crotonyl-CoA reductase / alcohol dehydrogenase"
+                     /gene_kind="biosynthetic-additional"
+                     /locus_tag="AFUA_6G09590"
+                     /old_locus_tag="Afu6g09590"
+                     /product="NAD(P)-dependent alcohol dehydrogenase"
+                     /protein_id="XP_750848.1"
+                     /sec_met_domain="ADH_N (E-value: 4.4e-07, bitscore: 26.0,
+                     seeds: 66, tool: rule-based-clusters)"
+                     /sec_met_domain="ADH_zinc_N (E-value: 7.7e-15, bitscore:
+                     51.3, seeds: 86, tool: rule-based-clusters)"
+                     /transl_table=1
+     CDS             complement(join(63543..64795,64842..64854))
+                     /EC_number="3.-.-.-"
+                     /codon_start=1
+                     /db_xref="GeneID:3508147"
+                     /db_xref="FungiDB:AFUA_6G09600"
+                     /gene_functions="biosynthetic-additional (smcogs)
+                     SMCOG1244: amidohydrolase"
+                     /gene_kind="biosynthetic-additional"
+                     /locus_tag="AFUA_6G09600"
+                     /old_locus_tag="Afu6g09600"
+                     /product="putative zinc metallopeptidase"
+                     /protein_id="XP_750849.1"
+                     /transl_table=1
+     CDS             complement(join(65566..66739,66898..67670,67702..68927,
+                     69150..69384))
+                     /EC_number="6.3.2.-"
+                     /NRPS_PKS="Domain: AMP-binding (160-539). E-value: 8.8e-73.
+                     Score: 237.1. Matches aSDomain:
+                     nrpspksdomains_AFUA_6G09610_AMP-binding.1"
+                     /NRPS_PKS="Domain: PCP (677-745). E-value: 8.8e-16. Score:
+                     49.9. Matches aSDomain: nrpspksdomains_AFUA_6G09610_PCP.1"
+                     /NRPS_PKS="Domain: Epimerization (752-996). E-value:
+                     2.4e-25. Score: 80.2. Matches aSDomain:
+                     nrpspksdomains_AFUA_6G09610_Epimerization.1"
+                     /codon_start=1
+                     /db_xref="GeneID:3508148"
+                     /db_xref="FungiDB:AFUA_6G09610"
+                     /gene="nrps9"
+                     /gene_functions="biosynthetic (rule-based-clusters) NRPS:
+                     Condensation"
+                     /gene_functions="biosynthetic (rule-based-clusters) NRPS:
+                     AMP-binding"
+                     /gene_functions="biosynthetic-additional
+                     (rule-based-clusters) PP-binding"
+                     /gene_functions="biosynthetic-additional (smcogs)
+                     SMCOG1002: AMP-dependent synthetase and ligase"
+                     /gene_kind="biosynthetic"
+                     /locus_tag="AFUA_6G09610"
+                     /old_locus_tag="Afu6g09610"
+                     /product="putative nonribosomal peptide synthase"
+                     /protein_id="XP_750850.1"
+                     /sec_met_domain="AMP-binding (E-value: 7.5e-82, bitscore:
+                     271.3, seeds: 400, tool: rule-based-clusters)"
+                     /sec_met_domain="PP-binding (E-value: 4.1e-11, bitscore:
+                     39.5, seeds: 164, tool: rule-based-clusters)"
+                     /sec_met_domain="Condensation (E-value: 5.4e-26, bitscore:
+                     87.6, seeds: 42, tool: rule-based-clusters)"
+                     /transl_table=1
+     CDS             join(69425..69582,69671..70124)
+                     /codon_start=1
+                     /db_xref="GeneID:3508156"
+                     /db_xref="FungiDB:AFUA_6G09620"
+                     /gene_functions="biosynthetic-additional
+                     (rule-based-clusters) Transferase"
+                     /gene_kind="biosynthetic-additional"
+                     /locus_tag="AFUA_6G09620"
+                     /old_locus_tag="Afu6g09620"
+                     /product="uncharacterized protein"
+                     /protein_id="XP_750851.1"
+                     /sec_met_domain="Transferase (E-value: 6e-06, bitscore:
+                     21.3, seeds: 7, tool: rule-based-clusters)"
+                     /transl_table=1
+     CDS             73014..74483
+                     /codon_start=1
+                     /db_xref="GeneID:3508157"
+                     /db_xref="FungiDB:AFUA_6G09630"
+                     /gene="gliZ"
+                     /locus_tag="AFUA_6G09630"
+                     /old_locus_tag="Afu6g09630"
+                     /product="Zn(II)2Cys6 domain-containing transcription
+                     factor gliZ"
+                     /protein_id="XP_750852.1"
+                     /transl_table=1
+     CDS             complement(join(75203..75685,75743..76158,76222..76630))
+                     /NRPS_PKS="Domain: Aminotran_1_2 (75-420). E-value:
+                     9.9e-42. Score: 135.2. Matches aSDomain:
+                     nrpspksdomains_AFUA_6G09640_Aminotran_1_2.1"
+                     /codon_start=1
+                     /db_xref="GeneID:3508158"
+                     /db_xref="FungiDB:AFUA_6G09640"
+                     /gene="gliI"
+                     /gene_functions="biosynthetic-additional
+                     (rule-based-clusters) Aminotran_1_2"
+                     /gene_functions="biosynthetic-additional (smcogs)
+                     SMCOG1019: aminotransferase"
+                     /gene_kind="biosynthetic-additional"
+                     /locus_tag="AFUA_6G09640"
+                     /old_locus_tag="Afu6g09640"
+                     /product="aminotransferase gliI"
+                     /protein_id="XP_750853.1"
+                     /sec_met_domain="Aminotran_1_2 (E-value: 2e-40, bitscore:
+                     135.3, seeds: 48, tool: rule-based-clusters)"
+                     /transl_table=1
+     CDS             join(76973..77193,77247..77615,77668..77757,77807..78293)
+                     /EC_number="3.4.13.19"
+                     /codon_start=1
+                     /db_xref="GeneID:3508159"
+                     /db_xref="FungiDB:AFUA_6G09650"
+                     /gene="gliJ"
+                     /locus_tag="AFUA_6G09650"
+                     /old_locus_tag="Afu6g09650"
+                     /product="dipeptidase gliJ"
+                     /protein_id="XP_750854.2"
+                     /transl_table=1
+     CDS             complement(join(78648..81068,81119..84492,84540..85152))
+                     /EC_number="6.3.2.-"
+                     /NRPS_PKS="Domain: AMP-binding (12-408). E-value: 3e-82.
+                     Score: 268.3. Matches aSDomain:
+                     nrpspksdomains_AFUA_6G09660_AMP-binding.1"
+                     /NRPS_PKS="Domain: PP-binding (524-586). E-value: 1.5e-08.
+                     Score: 26.8. Matches aSDomain:
+                     nrpspksdomains_AFUA_6G09660_PP-binding.1"
+                     /NRPS_PKS="Domain: Condensation_DCL (627-913). E-value:
+                     1.5e-27. Score: 88.4. Matches aSDomain:
+                     nrpspksdomains_AFUA_6G09660_Condensation_DCL.1"
+                     /NRPS_PKS="Domain: AMP-binding (1058-1435). E-value:
+                     3.9e-84. Score: 274.5. Matches aSDomain:
+                     nrpspksdomains_AFUA_6G09660_AMP-binding.2"
+                     /NRPS_PKS="Domain: PP-binding (1549-1618). E-value:
+                     1.4e-12. Score: 39.8. Matches aSDomain:
+                     nrpspksdomains_AFUA_6G09660_PP-binding.2"
+                     /NRPS_PKS="Domain: Condensation_LCL (1639-1905). E-value:
+                     9.6e-39. Score: 125.1. Matches aSDomain:
+                     nrpspksdomains_AFUA_6G09660_Condensation_LCL.1"
+                     /NRPS_PKS="Domain: ACP (2067-2133). E-value: 2.7e-12.
+                     Score: 38.8. Matches aSDomain:
+                     nrpspksdomains_AFUA_6G09660_ACP.1"
+                     /codon_start=1
+                     /db_xref="GeneID:3508160"
+                     /db_xref="FungiDB:AFUA_6G09660"
+                     /gene="gliP"
+                     /gene_functions="biosynthetic (rule-based-clusters) NRPS:
+                     Condensation"
+                     /gene_functions="biosynthetic (rule-based-clusters) NRPS:
+                     AMP-binding"
+                     /gene_functions="biosynthetic-additional
+                     (rule-based-clusters) PP-binding"
+                     /gene_functions="biosynthetic-additional (smcogs)
+                     SMCOG1002: AMP-dependent synthetase and ligase"
+                     /gene_kind="biosynthetic"
+                     /locus_tag="AFUA_6G09660"
+                     /old_locus_tag="Afu6g09660"
+                     /product="nonribosomal peptide synthetase gliP"
+                     /protein_id="XP_750855.1"
+                     /sec_met_domain="AMP-binding (E-value: 7.3e-88, bitscore:
+                     291.1, seeds: 400, tool: rule-based-clusters)"
+                     /sec_met_domain="PP-binding (E-value: 2e-10, bitscore:
+                     37.3, seeds: 164, tool: rule-based-clusters)"
+                     /sec_met_domain="Condensation (E-value: 3.3e-26, bitscore:
+                     88.3, seeds: 42, tool: rule-based-clusters)"
+                     /transl_table=1
+     CDS             join(85755..85888,85945..86569,86617..86851,86907..86971,
+                     87026..87130,87180..87407)
+                     /codon_start=1
+                     /db_xref="GeneID:3508161"
+                     /db_xref="FungiDB:AFUA_6G09670"
+                     /gene="gliC"
+                     /gene_functions="biosynthetic-additional
+                     (rule-based-clusters) p450"
+                     /gene_functions="biosynthetic-additional (smcogs)
+                     SMCOG1034: cytochrome P450"
+                     /gene_kind="biosynthetic-additional"
+                     /locus_tag="AFUA_6G09670"
+                     /old_locus_tag="Afu6g09670"
+                     /product="cytochrome P450 monooxygenase gliC"
+                     /protein_id="XP_750856.3"
+                     /sec_met_domain="p450 (E-value: 1.5e-45, bitscore: 152.0,
+                     seeds: 50, tool: rule-based-clusters)"
+                     /transl_table=1
+     CDS             complement(join(87691..88697,88754..89042))
+                     /codon_start=1
+                     /db_xref="GeneID:3508162"
+                     /db_xref="FungiDB:AFUA_6G09680"
+                     /gene="gliM"
+                     /gene_functions="biosynthetic-additional (smcogs)
+                     SMCOG1042: O-methyltransferase"
+                     /gene_kind="biosynthetic-additional"
+                     /locus_tag="AFUA_6G09680"
+                     /old_locus_tag="Afu6g09680"
+                     /product="O-methyltransferase gliM"
+                     /protein_id="XP_750857.2"
+                     /transl_table=1
+     CDS             complement(join(89418..89703,89759..90137,90189..90246))
+                     /EC_number="2.5.1.18"
+                     /codon_start=1
+                     /db_xref="GeneID:3508163"
+                     /db_xref="FungiDB:AFUA_6G09690"
+                     /gene="gliG"
+                     /gene_functions="biosynthetic-additional
+                     (rule-based-clusters) GST_N_3"
+                     /gene_functions="biosynthetic-additional
+                     (rule-based-clusters) GST_C"
+                     /gene_functions="biosynthetic-additional (smcogs)
+                     SMCOG1193: glutathione S-transferase"
+                     /gene_kind="biosynthetic-additional"
+                     /locus_tag="AFUA_6G09690"
+                     /old_locus_tag="Afu6g09690"
+                     /product="glutathione S-transferase gliG"
+                     /protein_id="XP_750858.2"
+                     /sec_met_domain="GST_N_3 (E-value: 5.2e-07, bitscore: 26.3,
+                     seeds: 52, tool: rule-based-clusters)"
+                     /sec_met_domain="GST_C (E-value: 3.8e-08, bitscore: 29.7,
+                     seeds: 35, tool: rule-based-clusters)"
+                     /transl_table=1
+     CDS             join(90498..90971,91022..91369)
+                     /codon_start=1
+                     /db_xref="GeneID:3508164"
+                     /db_xref="FungiDB:AFUA_6G09700"
+                     /gene="gliK"
+                     /locus_tag="AFUA_6G09700"
+                     /old_locus_tag="Afu6g09700"
+                     /product="gamma-glutamyl cyclotransferase gliK"
+                     /protein_id="XP_750859.2"
+                     /transl_table=1
+     CDS             91958..93586
+                     /codon_start=1
+                     /db_xref="GeneID:3508165"
+                     /db_xref="FungiDB:AFUA_6G09710"
+                     /gene="gliA"
+                     /gene_functions="transport (smcogs) SMCOG1005: Drug
+                     resistance transporter, EmrB/QacA"
+                     /gene_kind="transport"
+                     /locus_tag="AFUA_6G09710"
+                     /old_locus_tag="Afu6g09710"
+                     /product="MFS-type gliotoxin efflux transporter gliA"
+                     /protein_id="XP_750860.1"
+                     /transl_table=1
+     CDS             complement(join(93976..94100,94168..94716,94766..94940))
+                     /codon_start=1
+                     /db_xref="GeneID:3508166"
+                     /db_xref="FungiDB:AFUA_6G09720"
+                     /gene="gliN"
+                     /locus_tag="AFUA_6G09720"
+                     /old_locus_tag="Afu6g09720"
+                     /product="N-methyltransferase gliN"
+                     /protein_id="XP_750861.1"
+                     /transl_table=1
+     CDS             complement(join(95394..96719,96777..96965))
+                     /codon_start=1
+                     /db_xref="GeneID:3508167"
+                     /db_xref="FungiDB:AFUA_6G09730"
+                     /gene="gliF"
+                     /gene_functions="biosynthetic-additional
+                     (rule-based-clusters) p450"
+                     /gene_functions="biosynthetic-additional (smcogs)
+                     SMCOG1034: cytochrome P450"
+                     /gene_kind="biosynthetic-additional"
+                     /locus_tag="AFUA_6G09730"
+                     /old_locus_tag="Afu6g09730"
+                     /product="cytochrome P450 monooxygenase gliF"
+                     /protein_id="XP_750862.1"
+                     /sec_met_domain="p450 (E-value: 9.3e-38, bitscore: 126.3,
+                     seeds: 50, tool: rule-based-clusters)"
+                     /transl_table=1
+     CDS             join(97268..98014,98073..98330)
+                     /EC_number="1.-.-.-"
+                     /codon_start=1
+                     /db_xref="GeneID:3508168"
+                     /db_xref="FungiDB:AFUA_6G09740"
+                     /gene="gliT"
+                     /gene_functions="biosynthetic-additional
+                     (rule-based-clusters) Pyr_redox_2"
+                     /gene_functions="biosynthetic-additional (smcogs)
+                     SMCOG1176: alkyl hydroperoxide reductase subunit"
+                     /gene_kind="biosynthetic-additional"
+                     /locus_tag="AFUA_6G09740"
+                     /old_locus_tag="Afu6g09740"
+                     /product="thioredoxin reductase gliT"
+                     /protein_id="XP_750863.1"
+                     /sec_met_domain="Pyr_redox_2 (E-value: 2.9e-20, bitscore:
+                     68.9, seeds: 64, tool: rule-based-clusters)"
+                     /transl_table=1
+     CDS             join(98662..98916,98994..99278)
+                     /codon_start=1
+                     /db_xref="GeneID:3508169"
+                     /db_xref="FungiDB:AFUA_6G09745"
+                     /gene="gliH"
+                     /locus_tag="AFUA_6G09745"
+                     /product="SRPBCC family protein"
+                     /protein_id="XP_750864.2"
+                     /transl_table=1
+     cand_cluster    103593..136070
+                     /candidate_cluster_number="3"
+                     /contig_edge="False"
+                     /detection_rules="(PT_phytoene_like or phytoene_synt or
+                     Lycopene_cycl or Lycopene_cycl_fung or T1TS or T1TS_KS or
+                     T2TS or TS_UbiA or TS_Pyr4)"
+                     /kind="single"
+                     /product="terpene"
+                     /protoclusters="2"
+                     /tool="antismash"
+     protocluster    103593..136070
+                     /aStool="rule-based-clusters"
+                     /category="terpene"
+                     /contig_edge="False"
+                     /core_location="[118592:121070](+)"
+                     /cutoff="20000"
+                     /detection_rule="(PT_phytoene_like or phytoene_synt or
+                     Lycopene_cycl or Lycopene_cycl_fung or T1TS or T1TS_KS or
+                     T2TS or TS_UbiA or TS_Pyr4)"
+                     /neighbourhood="15000"
+                     /product="terpene"
+                     /protocluster_number="2"
+                     /tool="antismash"
+     proto_core      118593..121070
+                     /aStool="rule-based-clusters"
+                     /tool="antismash"
+                     /cutoff="20000"
+                     /detection_rule="(PT_phytoene_like or phytoene_synt or
+                     Lycopene_cycl or Lycopene_cycl_fung or T1TS or T1TS_KS or
+                     T2TS or TS_UbiA or TS_Pyr4)"
+                     /neighbourhood="15000"
+                     /product="terpene"
+                     /protocluster_number="2"
+     subregion       <115629..132240
+                     /aStool="cassis"
+                     /abundance=52
+                     /abundance_left=28
+                     /abundance_right=24
+                     /contig_edge="False"
+                     /gene_left="AFUA_6G09760"
+                     /gene_right="AFUA_6G09785"
+                     /genes=4
+                     /label="AFUA_6G09770"
+                     /motif_left="+01_-02"
+                     /motif_right="+02_-01"
+                     /motif_score="1.7e-06"
+                     /motif_score_left="4.1e-07"
+                     /motif_score_right="1.3e-06"
+                     /note="best prediction (most abundant) for anchor gene
+                     AFUA_6G09770"
+                     /promoter_left="AFUA_6G09760+AFUA_6G09770"
+                     /promoter_right="AFUA_6G09785"
+                     /promoters=3
+                     /subregion_number="3"
+     CDS             complement(join(115629..116235,116303..116721,
+                     116805..117254))
+                     /EC_number="1.14.-.-"
+                     /codon_start=1
+                     /db_xref="GeneID:3508170"
+                     /db_xref="FungiDB:AFUA_6G09760"
+                     /gene_functions="biosynthetic-additional
+                     (rule-based-clusters) p450"
+                     /gene_functions="biosynthetic-additional (smcogs)
+                     SMCOG1034: cytochrome P450"
+                     /gene_kind="biosynthetic-additional"
+                     /locus_tag="AFUA_6G09760"
+                     /old_locus_tag="Afu6g09760"
+                     /product="cytochrome P450"
+                     /protein_id="XP_750865.1"
+                     /sec_met_domain="p450 (E-value: 2.2e-48, bitscore: 161.3,
+                     seeds: 50, tool: rule-based-clusters)"
+                     /transl_table=1
+     CDS             join(118593..118878,118933..120041,120102..121070)
+                     /EC_number="2.5.1.-"
+                     /codon_start=1
+                     /db_xref="GeneID:3508171"
+                     /db_xref="FungiDB:AFUA_6G09770"
+                     /gene_functions="biosynthetic (rule-based-clusters)
+                     terpene: T1TS"
+                     /gene_functions="biosynthetic (rule-based-clusters)
+                     terpene: PT_FPPS_like"
+                     /gene_functions="biosynthetic-additional (smcogs)
+                     SMCOG1182: Polyprenyl synthetase"
+                     /gene_kind="biosynthetic"
+                     /locus_tag="AFUA_6G09770"
+                     /old_locus_tag="Afu6g09770"
+                     /product="polyprenyl synthetase family protein"
+                     /protein_id="XP_750866.1"
+                     /sec_met_domain="T1TS (E-value: 7.5e-35, bitscore: 117.4,
+                     seeds: 237, tool: rule-based-clusters)"
+                     /sec_met_domain="PT_FPPS_like (E-value: 5.9e-117, bitscore:
+                     386.2, seeds: 145, tool: rule-based-clusters)"
+                     /transl_table=1
+     CDS             complement(join(125402..127055,127103..127538,
+                     127596..127700,127773..128064,128120..128235,
+                     128338..128384,128434..128482,128543..128753))
+                     /EC_number="3.2.1.14"
+                     /codon_start=1
+                     /db_xref="GeneID:3508172"
+                     /db_xref="FungiDB:AFUA_6G09780"
+                     /locus_tag="AFUA_6G09780"
+                     /old_locus_tag="Afu6g09780"
+                     /product="chitinase"
+                     /protein_id="XP_750867.2"
+                     /transl_table=1
+     CDS             join(131475..131595,131662..131976,132043..132125)
+                     /codon_start=1
+                     /db_xref="GeneID:5077223"
+                     /db_xref="FungiDB:AFUA_6G09785"
+                     /locus_tag="AFUA_6G09785"
+                     /product="uncharacterized protein"
+                     /protein_id="XP_001481467.2"
+                     /transl_table=1
+     CDS             join(132680..132898,133042..133265,133320..133444,
+                     133501..133656,133722..133891)
+                     /codon_start=1
+                     /db_xref="GeneID:5077224"
+                     /db_xref="FungiDB:AFUA_6G09790"
+                     /locus_tag="AFUA_6G09790"
+                     /product="uncharacterized protein"
+                     /protein_id="XP_077661181.1"
+                     /transl_table=1
+     CDS             join(134291..135372,135830..136034)
+                     /codon_start=1
+                     /db_xref="GeneID:3508174"
+                     /db_xref="FungiDB:AFUA_6G09800"
+                     /locus_tag="AFUA_6G09800"
+                     /old_locus_tag="Afu6g09800"
+                     /product="ankyrin repeat protein"
+                     /protein_id="XP_750869.1"
+                     /transl_table=1
+ORIGIN
+//
