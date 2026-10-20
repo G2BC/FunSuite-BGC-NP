@@ -122,8 +122,8 @@ class TestShippedConfigs(unittest.TestCase):
             with self.subTest(config=str(path.relative_to(REPO_ROOT))):
                 config = _shipped(path)
                 self.assertEqual(tuple(config["tools"]), STEP_IDS)
-                # the built annotators the specification runs by default (T267: antismash_harvest)
-                self.assertEqual(config["tools"]["bgc_annotate"], ["antismash_harvest"])
+                # the built annotators the specification runs by default (T267, T268)
+                self.assertEqual(config["tools"]["bgc_annotate"], ["antismash_harvest", "interproscan_ingest"])
                 for step in TARGET_STEPS:
                     self.assertEqual(config["tools"][step], [step])  # the entry is the step's own id (Q2)
                     self.assertIn(step, config)  # its settings section

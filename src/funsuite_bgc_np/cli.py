@@ -1604,8 +1604,9 @@ def build_parser() -> argparse.ArgumentParser:
         "bgc-annotate",
         help=f"{step_title(BGC_ANNOTATE)}: annotate every gene of the consolidated BGCs with the evidence of each annotator, "
         "run once per distinct protein (sequence key) and cached. Writes bgc_annotate.json and, per annotator, "
-        "evidence/<annotator>.tsv. Built: antismash_harvest (every annotation of the BGC Mining antiSMASH run, no tool runs); "
-        "with no annotator the report says that none ran.",
+        "evidence/<annotator>.tsv. Built: antismash_harvest (every annotation of the BGC Mining antiSMASH run) and "
+        "interproscan_ingest (the BGC Mining genome-wide InterProScan run and the SMIPS anchors); neither runs a tool. "
+        "With no annotator the report says that none ran.",
     )
     annotate_parser.add_argument(
         "sample_dir_or_json",
@@ -1633,7 +1634,8 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         metavar="NAME[,NAME...]",
         help="Comma-separated annotators to run (tools.bgc_annotate in config/config.yaml); an empty value runs none. "
-        "Default: the built annotators the specification runs by default (antismash_harvest; cards T268-T279 add the others).",
+        "Default: the built annotators the specification runs by default (antismash_harvest, interproscan_ingest; cards "
+        "T269-T279 add the others).",
     )
     _add_log_dir_option(annotate_parser, LOGS_BESIDE_REPORT)
 

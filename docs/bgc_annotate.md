@@ -381,9 +381,9 @@ predictions of one property (a gene role, a product class) are separate votes, n
 
 | Fact (Step 1 source) | Also from | Rule |
 |---|---|---|
-| Pfam domains, antiSMASH `--fullhmmer` / `--clusterhmmer` | InterProScan 6 Pfam (T268) | T268 is the domain source; `antismash_pfam` is confirmation; same accession + overlapping coordinates = one item |
-| TIGRFAM domains, antiSMASH `--tigrfam` | InterProScan 6 NCBIfam, which holds the former TIGRFAMs (T268) | as above; whether the accessions match one to one is *unverified*, measured by T268 |
-| GO terms, antiSMASH `--pfam2go` | InterPro2GO (T268), eggNOG GO (T271) | one GO term is one item listing every source |
+| Pfam domains, antiSMASH `--fullhmmer` / `--clusterhmmer` | InterProScan 6 Pfam (T268) | T268 is the domain source; `antismash_pfam` is confirmation; same accession + overlapping coordinates = one item (measured by T268 on NC_007199.1's 177 BGC genes: 182 (gene, accession) pairs shared, every one with overlapping coordinates; 6 only in antiSMASH's Pfam 35.0, 33 only in InterProScan's Pfam 38.2) |
+| TIGRFAM domains, antiSMASH `--tigrfam` | InterProScan 6 NCBIfam, which holds the former TIGRFAMs (T268) | as above. Measured by T268 on NC_007199.1's 177 BGC genes: the accessions are the same `TIGRnnnnn` identifiers, and each of antiSMASH's 14 (gene, accession) pairs is an NCBIfam match of the same gene at overlapping coordinates; NCBIFAM 20.0 adds 7 (3 `TIGR`, 4 `NF` models) |
+| GO terms, antiSMASH `--pfam2go` | InterPro2GO (T268), eggNOG GO (T271) | one GO term is one item listing every source (T268 on NC_007199.1: 187 (gene, term) pairs shared, 5 only from Pfam2GO, 98 only from InterPro2GO) |
 | MITE labels, antiSMASH genefunctions (identity ≥ 60 %, region genes) | T270's MITE search (all BGC genes, sensitive settings, reaction metadata) | T270 stays the only E1 path; antiSMASH's label is confirmation |
 | BGC similarity to MIBiG, antiSMASH `--cb-knownclusters` / `--cc-mibig` (T267) | consolidation's MIBiG search and BiG-SCAPE families (T269); protein-level MIBiG hits (T270) | BGC context only; never a protein function |
 | ClusterBlast general, antiSMASH `--cb-general` | none (cblaster dropped) | BGC context only |
@@ -464,7 +464,7 @@ also adds the tool to `docs/third_party_licenses.md` and `NOTICE`. Tools already
 | Tool / data | Card | Applicability on fungi | Licence |
 |---|---|---|---|
 | antiSMASH 8.0.4 (`--taxon fungi`) | T267 | rule detections, Pfam/TIGRFAM, GO, CASSIS motifs: primary/secondary; NRPS/PKS specificity, KR stereochemistry, T2PKS, RRE, Resfams, smCOG: capped (E4); TFBS (bacterial PWMs) and TTA codons: capped (E5, never a role). Measured by T267 on two 13-toggle runs of A. fumigatus Af293 (chromosomes 5 and 6): the RiPP modules (lanthi-, lasso-, sacti-, thiopeptides), RRE, T2PKS, TTA (antiSMASH skips it below a GC content of 0.65; Af293 is 0.49) and the halogenase, MITE and extra-profile gene functions emit nothing; every other module does (§11) | AGPL-3.0 (verified) |
-| InterProScan 6 and its members | T268, T275 | taxon-agnostic models: primary; SignalP 6 in its eukaryotic mode, DeepTMHMM2, Phobius: secondary (localization: E3 hints, never a role, §5). The installed release is 6.0.2.2; 6.0.3.0 was released upstream on 2026-10-15 and T255 pins it (decision 39) | InterProScan Apache-2.0 (verified); member licences per decision 32. SignalP 6.0: DTU Health Tech academic licence (verified: the licence file of the user's package, read 2026-10-19), installed only from the user's own copy (decision 40, T293) and never redistributed; DeepTMHMM2: "The downloadable version is free for academic use. Please inquire for commercial licensing." (README of `fteufel/DeepTMHMM2`; no LICENSE file, GitHub API `license: null`; its pyproject classifier says MIT; verified 2026-10-19), run from InterProScan's own image; Phobius run only when installed (decision 39). All three are flagged for the AGPL review (decision 13) |
+| InterProScan 6 and its members | T268, T275 | taxon-agnostic models: primary; SignalP 6 in its eukaryotic mode, DeepTMHMM2, Phobius: secondary (localization: E3 hints, never a role, §5). T255 pins and installs 6.0.3.0, released upstream on 2026-10-15 (decision 39); T268 ingests its run (§12) | InterProScan Apache-2.0 (verified); member licences per decision 32. SignalP 6.0: DTU Health Tech academic licence (verified: the licence file of the user's package, read 2026-10-19), installed only from the user's own copy (decision 40, T293) and never redistributed; DeepTMHMM2: "The downloadable version is free for academic use. Please inquire for commercial licensing." (README of `fteufel/DeepTMHMM2`; no LICENSE file, GitHub API `license: null`; its pyproject classifier says MIT; verified 2026-10-19), run from InterProScan's own image; Phobius run only when installed (decision 39). All three are flagged for the AGPL review (decision 13) |
 | DeepLoc 2.1 (Fast model, ESM-1b) | T275 (install T293) | secondary: a eukaryotic localization predictor, localization evidence only (a hint, never a role, §5); its Fast model reads at most 1022 residues (the first and last 511 of a longer protein) | DTU Health Tech academic licence (verified: the licence file of the user's package, read 2026-10-19): use and copies for internal research at one site, no redistribution, no modification; installed only from the user's own copy (decision 40) and never redistributed; flagged for the AGPL review (decision 13). The ESM-1b weights it reads come from fair-esm (`facebookresearch/esm`, MIT), downloaded at setup |
 | SMIPS anchors | T268 | primary (made for fungal NRPS/PKS anchors) | as `docs/third_party_licenses.md` records |
 | CoreFinder, BiG-SCAPE, FunBGCeX, starfish (`find` + `classify`) | T269 | CoreFinder: ML, capped at E4 (P3); BiG-SCAPE families, FunBGCeX similar BGC: BGC context; starfish: the captain gene only (decision 36) | as `docs/third_party_licenses.md` records |
@@ -582,3 +582,105 @@ predictions) and has one reader per module for the rest.
    refuses `antismash_harvest` in `tools.bgc_annotate` without `antismash` in `tools.bgc_mining` when it parses the
    config, a config without `tools.bgc_annotate` and a web job run the default annotators whose BGC Mining input they
    have, and `funsuite bgc-annotate` on such a tree records the annotator as failed, saying why.
+
+## 12. The InterProScan ingest (`interproscan_ingest`, T268)
+
+The annotator `interproscan_ingest` (`src/funsuite_bgc_np/bgc_annotate/interproscan_ingest.py`) is a default one (decision
+38) and runs no tool (decision 32: BGC Annotate never runs InterProScan). It reads the genome-wide InterProScan 6 run BGC
+Mining wrote (T256: `results/<sample>/interproscan/`, the record `<sample>_interproscan_run.json` beside InterProScan's
+`interproscan.json`) and SMIPS's anchor table (`results/<sample>/smips/`, decision 35: SMIPS runs once, on that run), and
+writes gene rows for the proteins of the consolidated BGCs (§1).
+
+1. **What it reads, and how a gene finds its result.** The record must describe a finished run with its JSON and TSV
+   there (`interproscan.interproscan_run_problems`), the JSON must be the size the record gives it (`results.json_bytes`)
+   and name the record's InterProScan and InterPro releases; anything else fails the annotator, saying what to re-run.
+   The JSON is read one result at a time (`interproscan.RunJsonStream`, the standard library's decoder on a read buffer):
+   a genome-wide JSON is about 4 GB (T256), which `json.load` would hold as about four times its size in memory (1.6 GB of
+   resident memory for the 384 MB JSON of Af293 chromosome 6, against 164 MB streamed). The TSV is not read: the JSON
+   has every value the TSV has, and the scores, E-values, model bounds, fragments, sites, entry types and pathway names
+   the TSV does not. InterProScan writes one result per distinct sequence, with every identifier that carries it
+   (`xref`), a protein with no match included (`"matches": []`); the ingest computes each result's sequence key (§1.5)
+   and gives a protein of the scope the rows of the result with its key, so its rows depend on its sequence only, are
+   computed once and are reported by the runner at every locus tag that carries the key (§1.5). **A protein of the scope
+   that the run lacks is a BGC Mining defect** (card T268, step 1): the annotator fails, naming its genes (and saying when
+   the run holds the same identifier with another sequence, e.g. another isoform), writes no table, and `funsuite
+   bgc-annotate` exits with an error; a re-run of BGC Mining's `interproscan` mends it.
+
+   | Feature type | Level hint | Rows |
+   |---|---|---|
+   | `domain` | E3 for a domain or family model (Pfam, NCBIFAM, PANTHER, CDD, CATH-Gene3D, CATH-FunFam, SUPERFAMILY, PIRSF, PIRSR, SFLD, HAMAP, PRINTS, PROSITE patterns and profiles, SMART); E5 for COILS, MobiDB-lite and AntiFam (a coiled coil, a disordered region and AntiFam's "likely spurious ORF" never inform a role, §5); E4 for an ML-based member's domain prediction (InterPro-N, which FunSuite does not run) | one per location of every member match: `feature_id` the member's accession, `feature_label` its description, `q_start`/`q_end` the location, `db_name`/`db_version` the member and its release (the JSON's `signatureLibraryRelease`) |
+   | `domain_architecture` | E3 | one per protein with a Pfam or NCBIfam match: the ordered non-overlapping Pfam and NCBIfam matches, `feature_id` their accessions joined by `-` (`PF01546-PF07687`), a FunSuite rule (below) |
+   | `go_term` | E3 | one per GO term and source of the protein: the InterPro entries of its matches (InterPro2GO, `db_name` `InterPro` and the InterPro release), and PANTHER's own terms when its TreeGrafter step assigned a subfamily (`db_name` `PANTHER`) |
+   | `pathway` | E3 | one per MetaCyc or Reactome pathway the InterPro entries of the protein's matches cross-reference (`<database>:<id>`, `MetaCyc:PWY-2941`, `Reactome:R-HSA-5423646`), as InterPro gives them: Reactome's events of every species InterPro lists (card T325) |
+   | `miner_core_call` | E3 | SMIPS's anchor type of an anchor gene (`SMIPS:<anchor type>`, `SMIPS:NRPS`), read through `consolidation.parsers.smips` from `smips.pl`'s `*.anchor_genes.csv`; the gene ids are tied to sequences through the FASTA SMIPS read (`smips/proteins.fasta`), else the run's identifiers |
+
+   The qualifiers of a `domain` row: `member`, `signature_type` and `signature_name`, `interproscan_model` (the model
+   InterProScan reports), `representative` (InterProScan's own representative-location flag), the InterPro entry
+   (`interpro`, `interpro_name`, `interpro_description`, `interpro_type`) when the signature is integrated, the match-level
+   `match_evalue` and `match_score`, the model bounds (`hmm_start`, `hmm_end`, `hmm_length`, `hmm_bounds`), the envelope,
+   PRINTS' `pvalue`, `motif_number` and `graphscan`, PROSITE's `level`, `fragments` of a discontinuous location,
+   `sites` (PIRSR, CDD and SFLD residues), MobiDB-lite's `sequence_features` (two locations of one span, its consensus
+   region and a named sub-feature, are one row with `locations` 2) and PANTHER's `subfamily`, `protein_class`,
+   `graft_point` and `ancestral_node` when TreeGrafter gave them. The score: `score` with its `score_kind`, HMMER's and
+   RPS-BLAST's domain `bitscore` (Pfam, NCBIFAM, PANTHER, CDD, CATH, PIRSF, PIRSR, SFLD, SMART, AntiFam), pfsearch's
+   `normalized_score` (HAMAP, PROSITE profiles) and FingerPRINTScan's `motif_id_score` (PRINTS); a score of a member this
+   table does not name is kept in the qualifiers (`score`), never given a kind. `evalue` is the location's;
+   `t_coverage` is the share of the model the location aligns (`(hmm_end - hmm_start + 1) / hmm_length`, the coverage
+   §4.4's `truncated_model` names). A `go_term` row lists the `category`, `source`, the InterPro entries
+   (`interpro`) and the member signatures (`signatures`, `<member>:<accession>`) that carry it; a `pathway` row its
+   `database`, `interpro` and `signatures`. A `miner_core_call` row from SMIPS: `anchor_type`, `domain_arrangement`, the
+   merged `domains` (name, type, start, stop, InterPro accessions and descriptions), `cassis_anchor_candidate`
+   (`smips2cassis.pl` would pass it to `cassis.pl`), `smips_genes` and `source_file`.
+2. **The localization members (T275) and the deep-learning question (decision card T316).** SignalP 6, DeepTMHMM2,
+   TMbed, Phobius (and DeepTMHMM 1.0, SignalP-Prok, which FunSuite does not run) predict signal peptides and topology:
+   those facts are the localization annotator's `signal_peptide` and `tm_topology` (§4.1, §8, card T275, which reads the
+   same run), with the evidence class of an ML prediction, and §5 rule 1 keeps them from raising a gene's level. The
+   ingest writes no row from them: it counts their locations on the scope's proteins, per member, in its summary. The
+   record says which members the run had (`members.run`, `members.deep_learning`) and why each other did not run
+   (`members.not_run`, e.g. "deep-learning member left out (--skip-deep-learning ...)"), and the summary repeats it per
+   member, so a run with the deep-learning members and one without give the same rows and no localization row is ever
+   made up. Measured on T256's two product runs of the 37-protein gliotoxin slice of Af293 chromosome 6 (every member, and
+   the Snakemake rule's `--skip-deep-learning` run): byte-identical evidence tables (11,840 rows on 34 genes).
+3. **The architecture rule** (`funsuite-heuristic:domain-architecture`, `tool` `funsuite`): the Pfam locations first,
+   then the NCBIfam locations that share no residue with a kept one; within a member the lowest E-value first (then the
+   highest score, the start, the accession); a location that shares a residue with a kept one is left out (`left_out`),
+   overlap being read on the fragments of a discontinuous location, so a domain inserted in another's gap is kept
+   (PF07687 in PF01546's gap); the kept ones ordered by start (`domains`, with the Pfam and NCBIfam `releases`).
+   InterProScan's own `representative` selection is not used: it chooses among every member, so on Af293 chromosome 6
+   it marks no Pfam or NCBIfam location of 810 of the 1,035 proteins with one. On that run no two Pfam (12 pairs) or
+   NCBIfam (40) locations of a protein overlap by less than half the shorter one: they are nested copies, not
+   neighbours that touch.
+4. **Provenance.** `tool` `InterProScan`, `tool_version` the JSON's own `interproscan-version`, `method`
+   `upstream:InterProScan@<version>`; the tool run lists InterPro (the JSON's `interpro-version`) and every member's data
+   release from the record (`tool_version.member_data`), `version_source` `live`, and its `inputs` (the record, the JSON
+   and SMIPS's files). SMIPS's rows carry `tool` `SMIPS` and `upstream:smips@<clone commit>` from its record
+   (`parsers.smips.smips_method_label`).
+5. **Coverage.** The report's `metadata.annotator_summaries.interproscan_ingest` gives the run (record, proteome size,
+   results and bytes of the JSON, the largest result, `skip_deep_learning`, the members and deep-learning members run),
+   every member with its status (`run`, or `not_run` and why), whether it is a deep-learning member, what became of its
+   matches and its locations and proteins on the scope, the scope (proteins, found in the run, with a match, with a row,
+   with no match, and the run's proteins outside the scope, which are not ingested, §1.2), the rows per feature type and
+   the `domain` rows per member as the table holds them, and SMIPS (`ingested` with its anchors, types, anchors of the
+   scope and the TSV it read, or `not_run`). A member the table does not know (a later release's) is ingested as `domain`
+   rows at E3 with a warning; SMIPS that read another TSV than the run's is ingested with a warning.
+6. **Re-ingest.** The cache key holds the JSON's sha256 (computed while it is streamed), the record's TSV and proteome
+   sha256 and members, SMIPS's tables and FASTA sha256, the ingest's version, the architecture rule and the FunSuite
+   version (the version of the rule's rows), so a re-run on an unchanged run reads the cache and writes the same bytes,
+   and a new run ingests every protein again; a change of the scope ingests only its new proteins.
+7. **No InterProScan in BGC Mining.** The annotator then has nothing to read (`reads_bgc_mining_tools`: `interproscan`):
+   Snakemake refuses `interproscan_ingest` in `tools.bgc_annotate` without `interproscan` in `tools.bgc_mining`, a config
+   without `tools.bgc_annotate` and a web job run it only when InterProScan is among their BGC Mining tools, and
+   `funsuite bgc-annotate` on such a tree records it as failed, saying why. SMIPS is optional: without its output, and
+   without a SMIPS run in the consolidated report, the summary says SMIPS did not run; a SMIPS run the report records
+   with no table fails the annotator.
+8. **Measured** (T268, Af293 chromosome 6, `NC_007199.1`: T256's measured run of every member on its 1,248 proteins, 384 MB
+   JSON, in the record `funsuite interproscan` writes; the 9 consolidated BGCs and 177 genes of T267's tree; SMIPS run on
+   it by `funsuite smips --interproscan-run`: 10 anchors): every one of the 177 proteins was in the run; 58,722 rows on
+   167 genes (1,979 `domain`, 139 `domain_architecture`, 285 `go_term`, 56,309 `pathway`, 10 `miner_core_call`), 27 MB
+   of TSV; 3 genes matched only localization members and 7 nothing; 560 DeepTMHMM2, 243 TMbed and 21 SignalP 6 locations
+   left to T275; 5 s and 630 MB of resident memory, almost all of it the rows (the stream alone: 164 MB); a re-run reads
+   the cache and writes the same bytes. 97 % of the `pathway` rows are Reactome events of 16 species (13,720 human,
+   2,101 *S. cerevisiae*, 2,195 *S. pombe*), as InterPro cross-references them; card T325 asks whether to keep them all.
+   The run assigned no PANTHER subfamily: TreeGrafter's three tasks ended with status 0 and an empty `epang.tsv` (EPA-ng:
+   "The reference and query alignment files do not seem to have the same alignment width"), so `subfamily` is never
+   set on this host (card T326; T278 reads PANTHER subfamilies).

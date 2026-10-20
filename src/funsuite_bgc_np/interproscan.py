@@ -47,7 +47,8 @@ recorded engine; that ``licensed.conf`` matches the licensed copies installed; a
 interproscan``, the ``interproscan`` tool that starts BGC Mining, the Snakemake rule ``interproscan`` and the
 first card of a web job) runs the installed set once per sample over every protein of the genome, with GO terms
 and pathways, into ``results/<sample>/interproscan/``, and records the members that ran and the ones left out;
-SMIPS reads its TSV (``cassis.run_smips(interproscan_run=...)``) and BGC Annotate will ingest it (T268). Nextflow
+SMIPS reads its TSV (``cassis.run_smips(interproscan_run=...)``) and BGC Annotate ingests its JSON
+(``bgc_annotate.interproscan_ingest``, T268, through :class:`RunJsonStream`). Nextflow
 stays in ``funsuite-smips``: the env already holds Nextflow 26.04.3 and the Java 17 it needs, ``smips`` requires
 the ``interproscan`` setup step, so both are always installed together, and a separate env would make every host
 create one more environment for the same two packages. Measured on Af293 chromosome 6 in ``docs/bgc_mining.md``
@@ -2070,6 +2071,114 @@ def copy_run_rows(
                 counts["rows"] += 1
                 proteins.add(columns[0].strip())
     return {**counts, "proteins": len(proteins)}
+
+
+class RunJsonError(ValueError):
+    """The run's JSON cannot be read as InterProScan 6 wrote it (``{"interproscan-version": ...,
+    "interpro-version": ..., "results": [<one object per distinct sequence>, ...]}``)."""
+
+
+_RESULTS_ARRAY = re.compile(r'"results"\s*:\s*\[')
+_TOP_LEVEL_STRING = re.compile(r'"([A-Za-z0-9_-]+)"\s*:\s*"([^"\\]*)"')
+
+
+class RunJsonStream:
+    """The run's ``interproscan.json``, one result at a time (T268).
+
+    InterProScan 6 writes one JSON document: the release keys, then ``"results"``, an array with one object
+    per distinct sequence (``sequence``, ``md5``, ``matches``, ``xref``: every identifier that carries the
+    sequence), every protein of the proteome included, a protein with no match with ``"matches": []``. A
+    genome-wide run writes about 4 GB of it, so the document is never loaded whole: iterating decodes one
+    result object at a time with the standard library's decoder, holding one object and one read buffer in
+    memory. While it reads, it counts the bytes and computes their sha256; after the iteration ``header``
+    holds the document's top-level string keys (``interproscan-version``, ``interpro-version``, read
+    before and after the array), ``results`` the number of objects and ``largest_result_chars`` the size of
+    the largest. A document that is not that shape, truncated or not UTF-8 is a :class:`RunJsonError`.
+    """
+
+    def __init__(self, path: str | Path, chunk_bytes: int = 1 << 20) -> None:
+        self.path = Path(path)
+        self.chunk_bytes = max(1024, int(chunk_bytes))
+        self.header: dict[str, str] = {}
+        self.bytes = 0
+        self.sha256: str | None = None
+        self.results = 0
+        self.largest_result_chars = 0
+
+    def __iter__(self):
+        import codecs
+
+        decoder = json.JSONDecoder()
+        digest = hashlib.sha256()
+        text = codecs.getincrementaldecoder("utf-8")()
+        self.header, self.bytes, self.results, self.largest_result_chars = {}, 0, 0, 0
+        with open(self.path, "rb") as handle:
+            buffer = ""
+            position = 0
+            ended = False
+
+            def read_more() -> bool:
+                nonlocal buffer, position, ended
+                if ended:
+                    return False
+                data = handle.read(self.chunk_bytes)
+                self.bytes += len(data)
+                digest.update(data)
+                try:
+                    decoded = text.decode(data, final=not data)
+                except UnicodeDecodeError as exc:
+                    raise RunJsonError(f"{self.path} is not UTF-8 text: {exc}") from exc
+                if position > len(buffer) // 2:
+                    buffer, position = buffer[position:], 0
+                buffer += decoded
+                ended = not data
+                return bool(data)
+
+            while (found := _RESULTS_ARRAY.search(buffer)) is None:
+                if not read_more():
+                    raise RunJsonError(f"{self.path} holds no \"results\" array: it is not an InterProScan 6 JSON")
+            self.header.update(_TOP_LEVEL_STRING.findall(buffer[: found.start()]))
+            position = found.end()
+            expect_item = True
+            while True:
+                while True:
+                    while position < len(buffer) and buffer[position] in " \t\r\n":
+                        position += 1
+                    if position < len(buffer) or not read_more():
+                        break
+                if position >= len(buffer):
+                    raise RunJsonError(f"{self.path} ends inside its \"results\" array: the file is truncated")
+                character = buffer[position]
+                if character == "]":
+                    position += 1
+                    break
+                if not expect_item:
+                    if character != ",":
+                        raise RunJsonError(f"{self.path}: expected ',' or ']' between results, found {character!r}")
+                    position += 1
+                    expect_item = True
+                    continue
+                while True:
+                    try:
+                        item, end = decoder.raw_decode(buffer, position)
+                        break
+                    except json.JSONDecodeError as exc:
+                        if not read_more():
+                            raise RunJsonError(f"{self.path}: a result cannot be decoded: {exc}") from exc
+                if not isinstance(item, dict):
+                    raise RunJsonError(f"{self.path}: a result is {type(item).__name__}, not an object")
+                self.results += 1
+                self.largest_result_chars = max(self.largest_result_chars, end - position)
+                position = end
+                expect_item = False
+                yield item
+            while read_more():
+                pass
+            trailer = buffer[position:]
+            if trailer.strip()[-1:] != "}":
+                raise RunJsonError(f"{self.path} does not end its top-level object after the \"results\" array")
+            self.header.update(_TOP_LEVEL_STRING.findall(trailer))
+        self.sha256 = digest.hexdigest()
 
 
 class InterProScanTool(BaseTool):

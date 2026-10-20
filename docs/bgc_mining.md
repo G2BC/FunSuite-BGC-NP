@@ -605,7 +605,7 @@ so that two of them never ran together on a Docker Desktop VM of 8.3 GB; TMbed p
 ### 2.1.2 The genome-wide InterProScan run (T256)
 
 BGC Mining starts with **one InterProScan run per sample over every protein of the genome** (decision 32), which SMIPS reads
-(decision 35: SMIPS runs once, on this run) and BGC Annotate will ingest (T268). Its paths: `funsuite interproscan` (alone), the
+(decision 35: SMIPS runs once, on this run) and BGC Annotate ingests (`interproscan_ingest`, T268; `docs/bgc_annotate.md` §12). Its paths: `funsuite interproscan` (alone), the
 `interproscan` tool of `funsuite bgc-mining` (the first tool: `base.STEP_TOOL_ORDER`), the Snakemake rule `interproscan`, and the
 first card of a web job. `interproscan` and `smips` are in the default tool lists (`config/config.yaml`, the web launcher).
 

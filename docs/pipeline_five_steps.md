@@ -121,7 +121,7 @@ Both `config/config.yaml` and `.tests/integration/config/config.yaml`, and every
 | Old | New | Notes |
 |---|---|---|
 | `tools.step1` | `tools.bgc_mining` | Entries unchanged (`antismash`, …, `consolidate`). |
-| — | `tools.bgc_annotate` | New: BGC Annotate's annotators (T265; `["antismash_harvest"]` since T267, the others T268–T279). The step runs on every sample whatever it holds. |
+| — | `tools.bgc_annotate` | New: BGC Annotate's annotators (T265; `["antismash_harvest"]` since T267, `["antismash_harvest", "interproscan_ingest"]` since T268, the others T269–T279). The step runs on every sample whatever it holds. |
 | `tools.step2: ["structure"]` | `tools.chemical_structure: ["chemical_structure"]` | Entry value: open question 2. The legacy entry `maspr` is removed. |
 | `tools.step3: ["classify"]` | `tools.chemical_classification: ["chemical_classification"]` | Entry value: open question 2. |
 | `tools.step4: ["bioactivity"]` | `tools.bioactivity_properties: ["bioactivity_properties"]` | Entry value: open question 2. The legacy entry `predict` is removed. |

@@ -2949,9 +2949,14 @@ def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus
     assert record == {"annotators": ["antismash_harvest"], "runs_beside": "chemical_structure", "cpus": 3}
     from funsuite_bgc_np.bgc_annotate import default_annotator_names
 
-    assert record["annotators"] == default_annotator_names()
-    # A job whose BGC Mining runs no antiSMASH has nothing for antismash_harvest to read (T267): it runs none.
+    # With InterProScan among its BGC Mining tools (the launcher's default, T256) a job runs every default annotator:
+    # interproscan_ingest reads the genome-wide run (T268).
+    with_run = _parameters(mining_tools=["interproscan", *ALL_MINING_TOOLS])["bgc_annotate"]["annotators"]
+    assert with_run == default_annotator_names() == ["antismash_harvest", "interproscan_ingest"]
+    # A job whose BGC Mining runs no antiSMASH has nothing for antismash_harvest to read (T267), and one without
+    # InterProScan nothing for interproscan_ingest (T268).
     assert _parameters(mining_tools=["funbgcex", "fbgm"])["bgc_annotate"]["annotators"] == []
+    assert _parameters(mining_tools=["interproscan", "smips"])["bgc_annotate"]["annotators"] == ["interproscan_ingest"]
     command = pipeline_runner.bgc_annotate_command(Path("python"), tmp_path / "c.json", tmp_path, tmp_path / "logs", 3, record["annotators"])
     assert "--timeout-min" not in command and command[-1] == "--annotators=antismash_harvest"
     assert pipeline_runner.bgc_annotate_command(Path("python"), tmp_path / "c.json", tmp_path, tmp_path / "logs", 3)[-1] == "--annotators="

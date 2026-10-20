@@ -117,6 +117,7 @@ copies the program. What they carry from third parties:
 | Fixture | Third-party content | Licence / terms | Note |
 | --- | --- | --- | --- |
 | `annotation/` | the BGC Annotate gold set (T264): MIBiG 4.0 accessions, names, products and gene-function categories of 32 entries; 16 UniProtKB/Swiss-Prot accessions, names and organisms; 21 protein sequences in `tiny.faa` (11 MIBiG translations, 10 Swiss-Prot sequences) | MIBiG: CC BY 4.0 (Zenodo 10.5281/zenodo.14835872, MIBiG 4.0.1); UniProt: CC BY 4.0 (`LICENSE` of the UniProt FTP site, which asks for its statement with each copy) | attribution required (section 4); the fixture's README and `NOTICE` reproduce UniProt's statement |
+| `annotation/interproscan_ingest/` | a real InterProScan 6.0.3.0 run (JSON, TSV, the run's record) and the SMIPS run on it, trimmed to five *A. fumigatus* Af293 proteins (T268): match locations, scores and accessions of CATH-Gene3D, CATH-FunFam, CDD, COILS, MobiDB-lite, NCBIFAM, PANTHER, Pfam, PIRSF, PIRSR, SFLD, SUPERFAMILY, DeepTMHMM2 and TMbed, with the InterPro entries, GO terms and MetaCyc / Reactome pathway names InterPro cross-references; SMIPS's anchor table; five RefSeq protein sequences | output of Apache-2.0 / GPL tools; InterPro, Pfam, PRINTS, SFLD CC0 1.0; CATH CC BY 4.0; GO CC BY 4.0; the other members' terms as section 3.4.1 records | small analysis results, not the member databases; **the PROSITE (CC BY-NC-ND 4.0) and SMART (academic use only) matches are left out, as for `smips/interproscan6/` (T121, decision 20), and so are the predictions of the user's licensed SignalP 6 copy (decision 40)**; CATH and GO attribution (section 4) |
 | `antismash/` | antiSMASH 8.0.4 region GenBank and trimmed JSON of *A. fumigatus* Af293 (RefSeq `GCF_000002655.1`) | output of AGPL tool; KnownClusterBlast descriptions derived from MIBiG | MIBiG attribution (section 4) |
 | `mibig/` | 13 rows of antiSMASH's KnownClusterBlast `clusters.txt` (data version 4.0), antiSMASH's ranking, a DIAMOND tabular output | MIBiG: CC BY 4.0 (Zenodo 10.5281/zenodo.14835872, MIBiG 4.0.1) | attribution required (section 4) |
 | `bgc_mac/` | antiSMASH region of *P. destructans* (GenBank `GCA_001641265.1`), BGC-MAC/MAP CSVs | output of unlicensed code; the weights are CC BY 4.0 | numbers only |
@@ -285,7 +286,7 @@ signalp6,deeploc2 --licensed-package signalp6=<dir> --licensed-package deeploc2=
 
 ## 4. Obligations that apply whatever licence is chosen (now carried by `NOTICE`)
 
-- **Attribution, CC BY 4.0:** MIBiG ("MIBiG 4.0: advancing biosynthetic gene cluster curation
+- **Attribution, CC BY 4.0:** CATH (Sillitoe et al., "CATH: increased structural coverage of functional space", *Nucleic Acids Res.* 2021, DOI 10.1093/nar/gkaa1079) and the Gene Ontology ("The Gene Ontology knowledgebase in 2023", *Genetics* 2023, DOI 10.1093/genetics/iyad031) for the CATH matches and GO terms of `tests/fixtures/annotation/interproscan_ingest/`; MIBiG ("MIBiG 4.0: advancing biosynthetic gene cluster curation
   through global collaboration", *Nucleic Acids Res.*, DOI 10.1093/nar/gkae1115; data repository
   Zenodo 10.5281/zenodo.14835872) for `tests/fixtures/mibig/clusters.txt` and the KnownClusterBlast
   descriptions in the antiSMASH fixtures, and for the BGC Annotate gold set `tests/fixtures/annotation/`; UniProt

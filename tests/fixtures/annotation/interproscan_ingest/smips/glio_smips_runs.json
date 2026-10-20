@@ -1,0 +1,144 @@
+{
+  "tool": "smips",
+  "method": "smips",
+  "citation": "Wolf T, Shelest V, Nath N, Shelest E. CASSIS and SMIPS: promoter-based prediction of secondary metabolite gene clusters in eukaryotic genomes. Bioinformatics. 2016;32(8):1138-1143. doi:10.1093/bioinformatics/btv713",
+  "tool_version": {
+    "smips_script": "<path>/smips.pl",
+    "smips_commit": "cfbd7fce69faaf47ae291b3c2fe4d2e37b15f478",
+    "smips_commit_error": null,
+    "perl": "v5.22.0",
+    "interproscan_install": null,
+    "interproscan": null,
+    "interproscan_run": {
+      "interproscan": "6.0.3.0",
+      "interproscan_commit": "f3dd58b038afaccf6bbe7969f2c22ac10be592b4",
+      "interproscan_install": "<path>/interproscan-6.0.3.0",
+      "interpro": "110.0",
+      "member_data": {
+        "AntiFam": "8.0",
+        "CATH-Gene3D": "4.3.0",
+        "CATH-FunFam": "4.3.0",
+        "CDD": "3.21",
+        "HAMAP": "2026_01",
+        "NCBIFAM": "20.0",
+        "PANTHER": "19.0",
+        "Pfam": "38.2",
+        "PIRSF": "3.10",
+        "PIRSR": "2025_05",
+        "PRINTS": "42.0",
+        "PROSITE-patterns": "2026_01",
+        "PROSITE-profiles": "2026_01",
+        "SFLD": "4",
+        "SMART": "9.0",
+        "SUPERFAMILY": "1.75"
+      },
+      "licensed": {
+        "SignalP-Euk": {
+          "key": "signalp_euk",
+          "tool": "signalp6",
+          "dir": "<path>/signalp6",
+          "mode": "fast"
+        }
+      },
+      "container_engine": "docker",
+      "images": {
+        "interpro/hmmer:3.3": "sha256:666b5537cabbbecd59d970553411e7a4960239b8f7f8c10c07310ddfffee1ea0",
+        "interpro/cath:0.16.10": "sha256:30a6a9152b056d9a095065fe61b7cadb12eca40847db2beb7fb18c03214924ea",
+        "interpro/cdd:1.0": "sha256:f1f2ee3a5485c02bdcf33b6a9b1ea3388fbd9b9596d9f2e8143e13486ce7e2d9",
+        "interpro/ncoils:2.2.1": "sha256:d7b70cd1e1ad381c99d37faa27a704cd57c4c56a8f86c64b0e1f25de6b57ccd5",
+        "interpro/deeptmhmm2:0.1.0-ffccb76": "sha256:597eb21b598514a5c277c313e3df340581264f2a15b6fcf7a37c11d4096b1c70",
+        "interpro/pftools:3.2.12": "sha256:8b71d6c932e0e4ef99a5e4f608231452fb363dbd4d580dee825864cba04a9588",
+        "interpro/idrpred:1.0.3": "sha256:8616cecd6e1cabd652ca70928aa78cb10e6954e601856c1e092ca38a0e15f00e",
+        "interpro/panther:1.0": "sha256:a486b8bcbbc26979d379b1909b793d83aeb7c044c722674546009ad7ef673127",
+        "interpro/fingerprintscan:3.597.ebiftp": "sha256:b33442561fcdd3d4b0f3118a2ad7bc7f999f9fef9bc9d95a268f2cdef7b0fe35",
+        "interpro/sfld:ebiftp": "sha256:b21429397d3ed8d24645ad05fd946cd576ca9a616234b466e51e4aa59fd59d0c",
+        "interpro/smart:1.0": "sha256:766a97a03c556bc7cb42417ef033fb94d4768e6982169f98028b37c9b5f8c4a0",
+        "interpro/tmbed:1.0.2": "sha256:1031a299e650a8d32e3e2a3e4417d63d7e1ae5f752100688dde58283902f32b4",
+        "interpro/signalp:6.0i": "sha256:63398e8184ca2642d4c8114f8ba4c1b6db08a22b1b3725b29112c937d73c2d5f",
+        "interpro/groovy:4.0.27-1": "sha256:b10b3167199dffae6f22728557268af82ccd51624711332983a1e8d41d653c4c"
+      },
+      "nextflow": "26.04.3"
+    }
+  },
+  "sample": "glio",
+  "input": "<path>/glio",
+  "proteins_file": "proteins.fasta",
+  "annotation_file": "annotation.tsv",
+  "interproscan_tsv": "proteins.fasta.tsv",
+  "annotation": {
+    "feature_type": "CDS",
+    "features": 37,
+    "proteins": 37,
+    "contigs": 1,
+    "notes": [
+      "proteins: GenBank CDS features of glio.gbk"
+    ]
+  },
+  "parameters": {
+    "applications": [
+      "PROSITE-patterns",
+      "SUPERFAMILY",
+      "Pfam",
+      "SMART",
+      "NCBIFAM"
+    ],
+    "cpus": 10,
+    "precalc_lookup": null,
+    "interproscan": {
+      "mode": "genome_wide_run",
+      "run": "<path>/interproscan",
+      "tsv_sha256": "ad7b9691640ab58e7f134b771ced2dbde4fd00ffa38646d5a355d7b9326e6a55",
+      "release": "6.0.3.0",
+      "interpro": "110.0"
+    }
+  },
+  "runs": [
+    {
+      "step": "interproscan",
+      "mode": "genome_wide_run",
+      "source": "<path>/interproscan.tsv",
+      "run_manifest": "<path>/interproscan",
+      "returncode": 0,
+      "rows": 133,
+      "rows_other_members": 364,
+      "rows_other_proteins": 0,
+      "proteins": 31,
+      "applications": [
+        "PROSITE-patterns",
+        "SUPERFAMILY",
+        "Pfam",
+        "SMART",
+        "NCBIFAM"
+      ],
+      "output": "proteins.fasta.tsv"
+    },
+    {
+      "step": "smips",
+      "command": [
+        "<path>/perl",
+        "<path>/smips.pl",
+        "<path>/proteins.fasta.tsv"
+      ],
+      "returncode": 0,
+      "started": "2026-10-20T10:41:12.953370+00:00",
+      "finished": "2026-10-20T10:41:13.117135+00:00",
+      "log": "smips.log",
+      "outputs": [
+        "proteins.fasta.tsv.anchor_gene_domains.csv",
+        "proteins.fasta.tsv.anchor_genes.csv"
+      ]
+    }
+  ],
+  "results": {
+    "anchor_genes": 1,
+    "anchor_types": {
+      "NRPS": 1
+    },
+    "cassis_anchors": 1,
+    "anchors_file": "glio_smips_anchors.txt",
+    "tables": [
+      "proteins.fasta.tsv.anchor_gene_domains.csv",
+      "proteins.fasta.tsv.anchor_genes.csv"
+    ]
+  }
+}

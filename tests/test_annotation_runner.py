@@ -210,14 +210,18 @@ class TestTheScope:
 
 class TestNoAnnotator:
     def test_the_built_annotators_are_the_defaults_they_run_no_tool_to_verify(self):
-        # T267 built antismash_harvest: a default annotator (decision 38) that reads BGC Mining's antiSMASH output
-        assert set(ANNOTATORS) == {"antismash_harvest"} and default_annotator_names() == ["antismash_harvest"]
-        assert [annotator.name for annotator in resolve_annotators(None)] == ["antismash_harvest"]
+        # T267 built antismash_harvest and T268 interproscan_ingest: default annotators (decision 38) that read BGC
+        # Mining's antiSMASH output and its genome-wide InterProScan run
+        built = ["antismash_harvest", "interproscan_ingest"]
+        assert set(ANNOTATORS) == set(built) and default_annotator_names() == built
+        assert [annotator.name for annotator in resolve_annotators(None)] == built
         assert resolve_annotators([]) == []
         assert annotator_tools(None) == [] and required_tools_for_step(BGC_ANNOTATE) == []
         assert required_tools_for_step(BGC_ANNOTATE, annotators=[]) == []
         assert annotators_for_bgc_mining(["antismash", "fbgm"]) == ["antismash_harvest"]
         assert annotators_for_bgc_mining(["funbgcex"]) == [] and annotators_for_bgc_mining(["ANTISMASH"]) == ["antismash_harvest"]
+        assert annotators_for_bgc_mining(["interproscan", "smips"]) == ["interproscan_ingest"]
+        assert annotators_for_bgc_mining(["interproscan", "antismash"]) == built
 
     def test_with_none_built_the_defaults_are_empty(self, registry):
         assert default_annotator_names() == [] and resolve_annotators(None) == []
@@ -630,7 +634,8 @@ class TestTheWorkflow:
     def test_the_snakefile_default_list_is_the_package_default(self):
         text = SNAKEFILE.read_text(encoding="utf-8")
         for config, expected in (
-            ({}, default_annotator_names()),  # the default BGC Mining list holds antiSMASH
+            ({}, ["antismash_harvest"]),  # the Snakefile's default BGC Mining list holds antiSMASH, no InterProScan
+            ({"tools": {"bgc_mining": ["interproscan", "antismash", "consolidate"]}}, default_annotator_names()),
             ({"tools": {"bgc_mining": ["funbgcex", "consolidate"]}}, []),  # no antiSMASH: no antismash_harvest
             ({"tools": {"bgc_mining": ["antismash"], "bgc_annotate": []}}, []),
         ):
@@ -692,6 +697,7 @@ class TestTheWorkflow:
         for path in (REPO_ROOT / "config" / "config.yaml", REPO_ROOT / ".tests" / "integration" / "config" / "config.yaml"):
             config = yaml.safe_load(path.read_text(encoding="utf-8"))
             _parse_common(config)
-            assert config["tools"]["bgc_annotate"] == ["antismash_harvest"] and config["bgc_annotate"]["strategy"] == "ensemble"
+            assert config["tools"]["bgc_annotate"] == ["antismash_harvest", "interproscan_ingest"]
+            assert config["bgc_annotate"]["strategy"] == "ensemble"
         assert yaml.safe_load((REPO_ROOT / "config" / "config.yaml").read_text())["timeouts"]["bgc_annotate"] == TOOL_TIMEOUTS_MIN[BGC_ANNOTATE]
         assert "bgc_annotate" in _tuple_of(COMMON_SMK.read_text(encoding="utf-8"), "TIMEOUT_CONFIG_KEYS")

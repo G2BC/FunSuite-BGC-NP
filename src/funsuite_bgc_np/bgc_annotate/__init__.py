@@ -25,6 +25,7 @@ from .runner import AnnotationScope, GeneInScope, cache_key_of, load_scope, run_
 
 # The built annotators register themselves on import (``register_annotator``).
 from . import antismash_harvest  # noqa: E402,F401  (T267)
+from . import interproscan_ingest  # noqa: E402,F401  (T268)
 
 __all__ = [
     "ANNOTATORS",

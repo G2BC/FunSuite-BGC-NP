@@ -38,6 +38,7 @@ tools:
     - "consolidate"
   bgc_annotate:
     - "antismash_harvest"
+    - "interproscan_ingest"
   chemical_structure:
     - "chemical_structure"
   chemical_classification:

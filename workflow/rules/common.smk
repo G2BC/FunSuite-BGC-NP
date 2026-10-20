@@ -658,15 +658,20 @@ _check_consolidation_strategy()
 BGC_ANNOTATE_STRATEGIES = ("ensemble",)
 #: The annotators `tools.bgc_annotate` may list: the ones that are built
 #: (`funsuite_bgc_np.bgc_annotate.ANNOTATORS`, which tests/test_annotation_runner.py keeps equal to
-#: this tuple). T267 built antismash_harvest; cards T268-T279 add the others.
-BGC_ANNOTATE_ANNOTATORS = ("antismash_harvest",)
+#: this tuple). T267 built antismash_harvest, T268 interproscan_ingest; cards T269-T279 add the others.
+BGC_ANNOTATE_ANNOTATORS = ("antismash_harvest", "interproscan_ingest")
 #: The built annotators the specification runs by default (`bgc_annotate.default_annotator_names()`; a
 #: test keeps the two equal). A config without `tools.bgc_annotate` runs those whose BGC Mining input
 #: tools.bgc_mining makes (`_bgc_annotate_annotators`, as a web job does).
-BGC_ANNOTATE_DEFAULT_ANNOTATORS = ("antismash_harvest",)
+BGC_ANNOTATE_DEFAULT_ANNOTATORS = ("antismash_harvest", "interproscan_ingest")
 #: The BGC Mining tools whose output an annotator reads (`Annotator.reads_bgc_mining_tools`, kept equal
-#: by a test): antismash_harvest reads results/<sample>/antismash (T267).
-BGC_ANNOTATE_READS_BGC_MINING = {"antismash_harvest": ("antismash",)}
+#: by a test): antismash_harvest reads results/<sample>/antismash (T267), interproscan_ingest the
+#: genome-wide run in results/<sample>/interproscan (T268; it also reads SMIPS's tables when smips ran,
+#: which the consolidated report the rule waits for already depends on).
+BGC_ANNOTATE_READS_BGC_MINING = {
+    "antismash_harvest": ("antismash",),
+    "interproscan_ingest": ("interproscan",),
+}
 
 
 def _bgc_annotate_annotators():
