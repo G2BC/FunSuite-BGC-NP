@@ -613,8 +613,8 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
    (`funsuite_install.json`: the release, the member data releases, the image digests) and the members it holds
    (`interproscan.expected_applications`: the 20 free members and SignalP-Euk when the user's licensed copy is installed;
    the deep-learning ones, DeepTMHMM2, TMbed and SignalP 6, are always run), which with the SMIPS clone's commit, this module's
-   version and the FunSuite version make the cache key, so a re-run with nothing changed starts no InterProScan and a scope
-   that gained proteins runs InterProScan on the new ones alone. `annotate` verifies InterProScan again
+   version, its architecture and pathway rules (item 3) and the FunSuite version make the cache key, so a re-run with
+   nothing changed starts no InterProScan and a scope that gained proteins runs InterProScan on the new ones alone. `annotate` verifies InterProScan again
    (`interproscan.prepare_interproscan`: the container engine must answer), writes one FASTA record per locus tag of each
    sequence key of its chunk (the normalized translation, §1.5) and runs `interproscan.run_interproscan_on_proteins` on it:
    the command and record of `funsuite interproscan` (`build_interproscan_command` with every member, `--goterms --pathways
@@ -643,7 +643,7 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
    | `domain` | E3 for a domain or family model (Pfam, NCBIFAM, PANTHER, CDD, CATH-Gene3D, CATH-FunFam, SUPERFAMILY, PIRSF, PIRSR, SFLD, HAMAP, PRINTS, PROSITE patterns and profiles, SMART); E5 for COILS, MobiDB-lite and AntiFam (a coiled coil, a disordered region and AntiFam's "likely spurious ORF" never inform a role, §5); E4 for an ML-based member's domain prediction (InterPro-N, which FunSuite does not run) | one per location of every member match: `feature_id` the member's accession, `feature_label` its description, `q_start`/`q_end` the location, `db_name`/`db_version` the member and its release (the JSON's `signatureLibraryRelease`) |
    | `domain_architecture` | E3 | one per protein with a Pfam or NCBIfam match: the ordered non-overlapping Pfam and NCBIfam matches, `feature_id` their accessions joined by `-` (`PF01546-PF07687`), a FunSuite rule (below) |
    | `go_term` | E3 | one per GO term and source of the protein: the InterPro entries of its matches (InterPro2GO, `db_name` `InterPro` and the InterPro release), and PANTHER's own terms when its TreeGrafter step assigned a subfamily (`db_name` `PANTHER`) |
-   | `pathway` | E3 | one per MetaCyc or Reactome pathway the InterPro entries of the protein's matches cross-reference (`<database>:<id>`, `MetaCyc:PWY-2941`, `Reactome:R-HSA-5423646`), as InterPro gives them: Reactome's events of every species InterPro lists (card T325) |
+   | `pathway` | E3 | one per MetaCyc pathway and per Reactome event of a fungal species the InterPro entries of the protein's matches cross-reference (`<database>:<id>`, `MetaCyc:PWY-2941`, `Reactome:R-SCE-1614635`), as InterPro gives them; the Reactome events of the other species InterPro lists are counted in the summary, not written (the pathway rule, item 3; decision 41, card T325) |
    | `miner_core_call` | E3 | SMIPS's anchor type of an anchor gene (`SMIPS:<anchor type>`, `SMIPS:NRPS`), read through `consolidation.parsers.smips` from `smips.pl`'s `*.anchor_genes.csv`; the gene ids are tied to sequences through the FASTA SMIPS read (`smips/proteins.fasta`), else the run's identifiers |
 
    The qualifiers of a `domain` row: `member`, `signature_type` and `signature_name`, `interproscan_model` (the model
@@ -660,8 +660,9 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
    `t_coverage` is the share of the model the location aligns (`(hmm_end - hmm_start + 1) / hmm_length`, the coverage
    §4.4's `truncated_model` names). A `go_term` row lists the `category`, `source`, the InterPro entries
    (`interpro`) and the member signatures (`signatures`, `<member>:<accession>`) that carry it; a `pathway` row its
-   `database`, `interpro` and `signatures`. A `miner_core_call` row from SMIPS: `anchor_type`, `domain_arrangement`, the
-   merged `domains` (name, type, start, stop, InterPro accessions and descriptions), `cassis_anchor_candidate`
+   `database`, `interpro` and `signatures`, the rule that chose it (`selected_by`, `funsuite-heuristic:fungal-pathways`,
+   item 3) and, for a Reactome event, the species its stable id names (`species_code`, `species`, `ncbi_taxon`). A
+   `miner_core_call` row from SMIPS: `anchor_type`, `domain_arrangement`, the merged `domains` (name, type, start, stop, InterPro accessions and descriptions), `cassis_anchor_candidate`
    (`smips2cassis.pl` would pass it to `cassis.pl`), `smips_genes` and `source_file`.
 2. **The localization members (T275) and the deep-learning members (decision 41).** SignalP 6, DeepTMHMM2,
    TMbed, Phobius (and DeepTMHMM 1.0, SignalP-Prok, which FunSuite does not run) predict signal peptides and topology:
@@ -685,6 +686,43 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
    it marks no Pfam or NCBIfam location of 810 of the 1,035 proteins with one. On that run no two Pfam (12 pairs) or
    NCBIfam (40) locations of a protein overlap by less than half the shorter one: they are nested copies, not
    neighbours that touch.
+
+   **The pathway rule** (`funsuite-heuristic:fungal-pathways`; decision 41, the user, 2026-10-20: "keep only fungal
+   reactome pathways plus MetaCyc", card T325). InterPro cross-references an entry to MetaCyc pathways and to the
+   **Reactome events of every species Reactome projects them to** (one entry lists the same event for human, mouse, rat,
+   fly, *S. cerevisiae*, *S. pombe* ...), so without a rule a fungal protein gets the human, mouse and rat copies of each
+   event (96 % of the rows on Af293 chromosome 6, item 8). The rule writes a `pathway` row for **every MetaCyc pathway and
+   every Reactome event of a fungal species**, and counts every other cross-reference in the summary (item 5), never
+   silently dropping one:
+   - *How an event's species is read.* Neither InterProScan's JSON (`pathwayXRefs`: `name`, `databaseName`, `id`) nor
+     InterPro's own `pathways.json` (id → database code and name) gives a species: it is read from the event's stable id.
+     Reactome's FAQ ["Explain the identifiers associated with entities and events"](https://reactome.org/documentation/faq/37-general-website/201-identifiers)
+     gives its form, `R-<three-letter species code>-<DB_ID>` (optionally `.<version>`): "For manually annotated events,
+     the species code is that of the species in which the event occurs", and "For computationally inferred events, the
+     species code is that of the model organism species" (the DB_ID being the human event's it was inferred from). An id
+     that does not have that form is no row (`Reactome:?`).
+   - *The species codes.* `REACTOME_SPECIES` in the module, a table pinned on 2026-10-20 from Reactome's Content Service
+     (release 97; Reactome's data is CC0): the 16 species of `/data/species/main`, the species of Reactome's events (human,
+     curated, and the 15 its orthology inference projects human events to), which are exactly the 16 codes of the 14,022
+     Reactome events of InterPro 110.0's `pathways.json` (`BTA`, `CEL`, `CFA`, `DDI`, `DME`, `DRE`, `GGA`, `HSA`, `MMU`,
+     `MTU`, `PFA`, `RNO`, `SCE`, `SPO`, `SSC`, `XTR`), and the two fungal species of `/data/species/all`, *Candida albicans* (`CAL`) and
+     *Penicillium chrysogenum* (`PCH`), which name physical entities of Reactome's pathways and have no event of their own
+     in release 97 (`/data/pathways/top/<taxon>` finds none). A code the table does not hold is no row.
+   - *What counts as fungal.* A species whose NCBI Taxonomy lineage holds Fungi (taxid 4751), read from NCBI Taxonomy the
+     same day: `SCE` (*Saccharomyces cerevisiae*, 4932), `SPO` (*Schizosaccharomyces pombe*, 4896), `CAL` (5476) and
+     `PCH` (5076). *Dictyostelium discoideum* (`DDI`, Amoebozoa) and *Plasmodium falciparum* (`PFA`) are not fungi.
+   - *What a kept row is.* InterPro's cross-reference, unchanged (`method` `upstream:InterProScan@<version>`, `db_name`
+     `InterPro`, `feature_id` `<database>:<id>`, its `evidence_id` the same as before the rule); the rule that chose it is
+     `selected_by`. Every *S. cerevisiae* and *S. pombe* event is computationally inferred (every top-level pathway of the
+     two species is `isInferred` in release 97): a kept row says that a human event has an orthology projection to a yeast
+     (`R-SCE-193144`, "Estrogen biosynthesis", is one of the rows kept on Af293 chromosome 6), so the rows stay E3 hints that
+     no policy of §6.2 reads (P4 reads eggNOG's KEGG orthologs, T271).
+   - *What is no row.* The Reactome events of a species that is not a fungus, which is the rule at work; a species code
+     the table does not hold, an id that is no Reactome stable id and a pathway database other than MetaCyc and Reactome,
+     each of which is also a note of the run (`bgc_annotate_warnings`), since a later Reactome or InterPro release may need
+     the table. An event InterPro lists with no fungal copy gives no row: on Af293 chromosome 6, 11,941 of the 14,435
+     (gene, event number) pairs have no fungal copy, and 8 of the 117 genes with a cross-reference keep no `pathway` row
+     (item 8).
 4. **Provenance.** `tool` `InterProScan`, `tool_version` the JSON's own `interproscan-version`, `method`
    `upstream:InterProScan@<version>`. Three tool runs (§3.4): `InterProScan` (the install's release, `version_source`
    `live`; InterPro and every member's data release from the install record as `databases`; `command` the run's command
@@ -699,16 +737,27 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
    deep-learning members run), every member with its status (`run`, or `not_run` and why), whether it is a deep-learning
    member, what became of its matches and its locations and proteins on the scope, the scope (proteins, found in the run,
    with a match, with an InterProScan row, with no match), the rows per feature type and the `domain` rows per member as
-   the table holds them, and SMIPS (its method, what it read, its anchor genes, anchor types and the genes with a row). A
-   member the table does not know (a later release's) is ingested as `domain` rows at E3 with a warning.
+   the table holds them, SMIPS (its method, what it read, its anchor genes, anchor types and the genes with a row), and the
+   pathway cross-references (`pathways`, card T325: the rule of item 3, its `method`, the source of the species table
+   (`reactome_species`) and the fungal codes (`fungal_reactome_species`); `cross_references`, every one InterPro gives the
+   scope's proteins, which is `kept` (the `pathway` rows) plus `left_out`, all counted as the table counts rows, once per
+   locus tag; `genes_with_cross_references` and `genes_with_rows`; and `by_group`, per `MetaCyc`, `Reactome:<code>` or
+   other database: `kept`, the species with its `ncbi_taxon` and `fungal` flag, `cross_references`, `genes` and, for one
+   that is no row, `why`), read from the run of the scope, so a cached run says the same. A member the table does not know
+   (a later release's) is ingested as `domain` rows at E3 with a warning.
 6. **Cache.** The cache key holds the install (InterProScan's release and commit, InterPro and every member's data
    release, the image digests, the licensed members and their modes), the members asked for, GO terms and pathways, the
-   SMIPS clone's commit, this module's version, the architecture rule and the FunSuite version, so a re-run with nothing
-   changed runs no InterProScan task and no `smips.pl`, rebuilds `bgc_annotate/interproscan/` from the chunks' raw files
-   (the same bytes) and writes the same tables; a new release, member data or SMIPS commit runs InterProScan again on every
+   SMIPS clone's commit, this module's version, the architecture rule, the pathway rule and its fungal species codes
+   (card T325) and the FunSuite version, so a re-run with nothing changed runs no InterProScan task and no `smips.pl`,
+   rebuilds `bgc_annotate/interproscan/` from the chunks' raw files (the same bytes) and writes the same tables; a new release, member data or SMIPS commit runs InterProScan again on every
    protein; a scope that gained proteins runs it on the new ones alone. The E-values of PIRSF and PIRSR (and CATH-Gene3D's
    resolution near its threshold) scale with the number of proteins one InterProScan run is given, so a protein keeps those
-   of the chunk it was first run in (measured in item 8; card T332 decides what to do about it).
+   of the chunk it was first run in (measured in item 8; card T332 decides what to do about it). The key is one key for
+   the run and its reading (§2.1): a change of the reading (this module's version, either rule, the species table's
+   fungal codes) changes the key, so rows made by another reading are never served, and the chunks run InterProScan and
+   SMIPS again although the tool run would be the same. T325 changed the reading (version 3): a tree annotated before it
+   runs InterProScan once more on every protein (82 min on Af293 chromosome 6's 177 BGC proteins, item 8); card T333
+   proposes re-reading the chunks' kept raw files instead when only the reading changed.
 7. **Wiring and the pre-flight.** The annotator reads no BGC Mining tool's output (`reads_bgc_mining_tools` is empty):
    every run has it, a config without `tools.bgc_annotate` and a web job run it whatever their BGC Mining tools, and the
    `bgc_annotate` rule declares no InterProScan input. Its `required_tools` are `interproscan` (the install, every
@@ -758,10 +807,27 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
    of TSV; 3 genes matched only localization members and 7 nothing; 560 DeepTMHMM2, 243 TMbed and 21 SignalP 6 locations
    left to T275; 5 s and 630 MB of resident memory, almost all of it the rows (the stream alone: 164 MB); a re-run reads
    the cache and writes the same bytes. 97 % of the `pathway` rows are Reactome events of 16 species (13,720 human,
-   2,101 *S. cerevisiae*, 2,195 *S. pombe*), as InterPro cross-references them; card T325 asks whether to keep them all.
+   2,101 *S. cerevisiae*, 2,195 *S. pombe*), as InterPro cross-references them; decision 41 keeps MetaCyc and the
+   fungal ones (card T325, the pathway rule of item 3, measured below).
    The run assigned no PANTHER subfamily: TreeGrafter's three tasks ended with status 0 and an empty `epang.tsv` (EPA-ng:
    "The reference and query alignment files do not seem to have the same alignment width"), so `subfamily` is never
    set on this host (card T326; T278 reads PANTHER subfamilies).
+   **The pathway rule** (T325, 2026-10-20, the same tree and the same tool run: `funsuite bgc-annotate` with the five
+   annotators, T316's cached chunk of the 177 proteins replayed into the chunk the new cache key names, InterProScan and
+   `smips.pl` not run again, the other annotators from their caches): `interproscan_ingest` has 8,149 rows against 58,735
+   (a 4.9 MB table against 27.2 MB, a 7.8 MB cache chunk against 46.2 MB). Its 2,426 rows of every other feature type are
+   T316's byte for byte; its `pathway` rows are 5,723 against 56,309: 1,427 MetaCyc (42 genes), 2,195 *S. pombe* and
+   2,101 *S. cerevisiae* events (100 genes each), each one T316's row with `selected_by` (and, for a Reactome event,
+   `species_code`, `species`, `ncbi_taxon`) added to its qualifiers and the same `evidence_id`. The summary counts the
+   50,586 cross-references left out per species, the events of the 14 species that are not fungi (13,720 human, 8,748
+   mouse, 7,033 rat, 4,133 fly, 3,845 cow, 3,568 worm, 2,537 *Dictyostelium*, 2,290 zebrafish, 1,401 pig, 1,290
+   chicken, 942 *Xenopus*, 753 dog, 273 *Plasmodium*, 53 *M. tuberculosis*), and no cross-reference the rule cannot place
+   (no note). 109 of the 117 genes with a cross-reference keep a `pathway` row; the 8 others (AFUA_6G03375, AFUA_6G07220,
+   AFUA_6G08630, AFUA_6G09505, AFUA_6G09745, AFUA_6G11970, AFUA_6G11980, AFUA_6G13890) carry only events with no fungal
+   copy (antigen processing, WNT and GABA B signalling, platelet degranulation ...). The tables of the four other
+   annotators, the derived tables and `bgc_annotate/interproscan/` are T316's byte for byte (its record but for the
+   chunk's name, which the cache key gives). The run took 7.7 s (0.41 GB) with the new cache key (1 chunk run, 0 reused:
+   T316's chunk was not served) and a cached re-run 4.3 s, every file the same bytes.
 
 ## 13. The context ingest (`context_ingest`, T269)
 

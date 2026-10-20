@@ -9,7 +9,8 @@ stands in for Nextflow's and ``smips.pl``'s processes, answering with a trimmed 
 free member plus SignalP 6, ``tests/fixtures/annotation/interproscan_ingest/``, README there) and SMIPS's table of it,
 while FunSuite's own code (the run, its record, SMIPS's run, the annotator, the runner, the assembly) runs as it does for
 real. These tests check: one ``domain`` row per member match location with the member's release, the architecture rule,
-the GO terms and pathways, SMIPS's anchor type, the localization members left to T275, every installed member asked for,
+the GO terms, the pathways (MetaCyc and the Reactome events of fungal species only, every other cross-reference counted:
+decision 41, card T325), SMIPS's anchor type, the localization members left to T275, every installed member asked for,
 a run that fails or answers for fewer proteins than it was sent stopping the annotator, the run assembled from its
 chunks with the same rows as one run, one set of rows per sequence reported at every locus tag, a cached re-run that runs
 nothing, the JSON read one result at a time, and the workflow and web wiring.
@@ -19,6 +20,7 @@ from __future__ import annotations
 
 import csv
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -32,13 +34,22 @@ from annotation_interproscan_testkit import FakeInterProScan, chunk_dirs
 from funsuite_bgc_np import interproscan, step_reports
 from funsuite_bgc_np.annotation_contract import sequence_key, vocabulary
 from funsuite_bgc_np.bgc_annotate import ANNOTATORS, annotators_for_bgc_mining, default_annotator_names, load_scope, run_bgc_annotate
+from funsuite_bgc_np.bgc_annotate import interproscan_ingest
 from funsuite_bgc_np.bgc_annotate.interproscan_ingest import (
     ANNOTATOR,
     ARCHITECTURE_METHOD,
+    FUNGAL_REACTOME_CODES,
     MEMBER_USES,
+    NOT_A_FUNGUS,
+    NOT_A_KEPT_DATABASE,
     NOT_A_LOCALIZATION_SOURCE,
+    NOT_A_STABLE_ID,
+    NOT_IN_THE_SPECIES_TABLE,
+    PATHWAY_RULE_METHOD,
+    REACTOME_SPECIES,
     InterProScanIngest,
     member_use,
+    pathway_choice,
 )
 from funsuite_bgc_np.consolidation.models import AnnotationEvidence, BgcAnnotateReport
 from funsuite_bgc_np.interproscan import RunJsonError, RunJsonStream, _application_key
@@ -56,6 +67,35 @@ BGCS: dict[str, list[str]] = {
 LOCALIZATION_LIBRARIES = {"SignalP", "DeepTMHMM2", "TMbed", "Phobius", "DeepTMHMM"}
 DEEP_LEARNING = ["DeepTMHMM2", "TMbed", "SignalP-Euk"]
 EVIDENCE = step_reports.bgc_annotate_evidence_table(ANNOTATOR)
+#: The oracle of the pathway rule (card T325), written by hand from Reactome's species list (release 97) and NCBI
+#: Taxonomy: the Reactome species whose lineage holds Fungi (taxid 4751).
+FUNGAL_REACTOME = {"CAL": 5476, "PCH": 5076, "SCE": 4932, "SPO": 4896}
+#: The species codes of InterPro 110.0's Reactome cross-references (``data/interpro/110.0/pathways.json`` of the
+#: install), which are Reactome's 16 main species (``/data/species/main``).
+INTERPRO_110_REACTOME_CODES = {
+    "BTA", "CEL", "CFA", "DDI", "DME", "DRE", "GGA", "HSA", "MMU", "MTU", "PFA", "RNO", "SCE", "SPO", "SSC", "XTR"
+}
+
+
+def _group(xref: dict[str, str]) -> tuple[str, bool]:
+    """The test's own reading of one pathway cross-reference: its group and whether the rule keeps it."""
+    if xref["databaseName"] == "MetaCyc":
+        return "MetaCyc", True
+    code = re.fullmatch(r"R-([A-Z]{3})-\d+", xref["id"]).group(1)
+    return f"Reactome:{code}", code in FUNGAL_REACTOME
+
+
+def _fixture_pathways() -> dict[str, dict[str, dict[str, str]]]:
+    """Per locus tag, every pathway cross-reference of the fixture (``<database>:<id>`` -> the xref)."""
+    proteins = {sequence_key(seq): tag for tag, seq in _proteins().items()}
+    found: dict[str, dict[str, dict[str, str]]] = {}
+    for result in _json()["results"]:
+        tag = proteins[sequence_key(result["sequence"])]
+        for match in result["matches"]:
+            entry = match["signature"].get("entry") or {}
+            for xref in entry.get("pathwayXRefs") or []:
+                found.setdefault(tag, {})[f"{xref['databaseName']}:{xref['id']}"] = xref
+    return found
 
 
 def _json() -> dict[str, Any]:
@@ -310,16 +350,17 @@ class TestTheRows:
         sample, _report, _fake = ingested
         proteins = {sequence_key(seq): tag for tag, seq in _proteins().items()}
         go: dict[str, set[str]] = {}
-        pathways: dict[str, set[str]] = {}
         for result in _json()["results"]:
             tag = proteins[sequence_key(result["sequence"])]
             for match in result["matches"]:
                 entry = match["signature"].get("entry") or {}
                 go.setdefault(tag, set()).update(x["id"] for x in entry.get("goXRefs") or [])
-                pathways.setdefault(tag, set()).update(f"{x['databaseName']}:{x['id']}" for x in entry.get("pathwayXRefs") or [])
+        # the pathway rows are MetaCyc's and the fungal Reactome events of the cross-references (card T325)
+        pathways = {tag: {k for k, x in xrefs.items() if _group(x)[1]} for tag, xrefs in _fixture_pathways().items()}
         for tag in _proteins():
             assert {r["feature_id"] for r in _rows(sample, tag, "go_term")} == go.get(tag, set()), tag
             assert {r["feature_id"] for r in _rows(sample, tag, "pathway")} == pathways.get(tag, set()), tag
+        assert sum(len(ids) for ids in pathways.values()) == 36 and len(_fixture_pathways()["AFUA_6G09610"]) == 209
         (hydrolase,) = [r for r in _rows(sample, "AFUA_6G09600", "go_term") if r["feature_id"] == "GO:0016787"]
         assert (hydrolase["db_name"], hydrolase["db_version"], hydrolase["level_hint"]) == ("InterPro", "110.0", "E3")
         assert hydrolase["feature_label"] == "hydrolase activity"
@@ -331,6 +372,8 @@ class TestTheRows:
         }
         (lysine,) = [r for r in _rows(sample, "AFUA_6G09600", "pathway") if r["feature_id"] == "MetaCyc:PWY-2941"]
         assert lysine["feature_label"] == "L-lysine biosynthesis II" and lysine["qualifiers"]["database"] == "MetaCyc"
+        assert lysine["qualifiers"]["selected_by"] == PATHWAY_RULE_METHOD == "funsuite-heuristic:fungal-pathways"
+        assert "species_code" not in lysine["qualifiers"]
 
     def test_smips_gives_the_anchor_type_of_its_anchor_gene(self, ingested):
         sample, report, _fake = ingested
@@ -364,6 +407,117 @@ class TestTheRows:
                 bgc_ids=row["bgc_ids"].split(";"),
                 qualifiers=json.loads(row["qualifiers"]),
             )
+
+
+# --------------------------------------------------------------------------- the pathway rule (card T325)
+
+
+class TestThePathwayRule:
+    """Decision 41 (card T325): a ``pathway`` row for a MetaCyc pathway and for a Reactome event of a fungal species,
+    the species read from the event's stable id; every other cross-reference InterPro gives is counted, never a row."""
+
+    @pytest.mark.parametrize(
+        ("database", "identifier", "expected"),
+        [
+            ("MetaCyc", "PWY-2941", ("MetaCyc", True, None)),
+            ("Reactome", "R-SCE-5423646", ("Reactome:SCE", True, None)),
+            ("Reactome", "R-SPO-181430", ("Reactome:SPO", True, None)),
+            ("Reactome", "R-SCE-5423646.3", ("Reactome:SCE", True, None)),  # the FAQ's optional version
+            ("reactome", "R-CAL-1", ("Reactome:CAL", True, None)),  # a fungus with no event in release 97
+            ("Reactome", "R-HSA-5423646", ("Reactome:HSA", False, NOT_A_FUNGUS)),
+            ("Reactome", "R-DDI-9673163", ("Reactome:DDI", False, NOT_A_FUNGUS)),  # an amoeba, not a fungus
+            ("Reactome", "R-XYZ-1", ("Reactome:XYZ", False, NOT_IN_THE_SPECIES_TABLE)),
+            ("Reactome", "R-HSA", ("Reactome:?", False, NOT_A_STABLE_ID)),
+            ("Reactome", "5423646", ("Reactome:?", False, NOT_A_STABLE_ID)),
+            ("KEGG", "00010", ("KEGG", False, NOT_A_KEPT_DATABASE)),
+        ],
+    )
+    def test_the_rule_reads_the_species_from_the_stable_id(self, database, identifier, expected):
+        assert pathway_choice(database, identifier) == expected
+
+    def test_the_species_table_holds_interpros_codes_and_the_fungi_ncbi_places_under_fungi(self):
+        assert {code: s.ncbi_taxon for code, s in REACTOME_SPECIES.items() if s.fungal} == FUNGAL_REACTOME
+        assert set(FUNGAL_REACTOME_CODES) == set(FUNGAL_REACTOME)
+        assert INTERPRO_110_REACTOME_CODES <= set(REACTOME_SPECIES)
+        assert set(REACTOME_SPECIES) == INTERPRO_110_REACTOME_CODES | set(FUNGAL_REACTOME)
+        assert (REACTOME_SPECIES["SCE"].name, REACTOME_SPECIES["SPO"].name) == ("Saccharomyces cerevisiae", "Schizosaccharomyces pombe")
+        assert all(re.fullmatch(r"[A-Z]{3}", code) for code in REACTOME_SPECIES)
+
+    def test_a_reactome_row_names_its_species_and_the_rule(self, ingested):
+        sample, _report, _fake = ingested
+        rows = _rows(sample, "AFUA_6G09610", "pathway")
+        assert rows and {r["qualifiers"]["species_code"] for r in rows} == {"SCE", "SPO"}
+        sce = next(r for r in rows if r["qualifiers"]["species_code"] == "SCE")
+        assert sce["feature_id"].startswith("Reactome:R-SCE-") and sce["qualifiers"]["database"] == "Reactome"
+        assert (sce["qualifiers"]["species"], sce["qualifiers"]["ncbi_taxon"]) == ("Saccharomyces cerevisiae", 4932)
+        assert sce["qualifiers"]["selected_by"] == PATHWAY_RULE_METHOD
+        # the row stays InterPro's fact: the rule chose it, the method is upstream's
+        assert (sce["method"], sce["db_name"], sce["db_version"], sce["level_hint"]) == ("upstream:InterProScan@6.0.3.0", "InterPro", "110.0", "E3")
+
+    def test_every_cross_reference_is_a_row_or_counted_in_the_summary(self, ingested):
+        sample, report, _fake = ingested
+        expected: dict[str, dict[str, Any]] = {}
+        for tag, xrefs in _fixture_pathways().items():
+            for xref in xrefs.values():
+                group, kept = _group(xref)
+                entry = expected.setdefault(group, {"kept": kept, "cross_references": 0, "genes": set()})
+                entry["cross_references"] += 1
+                entry["genes"].add(tag)
+        pathways = _summary(report)["pathways"]
+        assert {g: (e["kept"], e["cross_references"], e["genes"]) for g, e in pathways["by_group"].items()} == {
+            g: (e["kept"], e["cross_references"], len(e["genes"])) for g, e in expected.items()
+        }
+        assert pathways["cross_references"] == 255 == pathways["kept"] + pathways["left_out"]
+        rows = [r for r in _table(sample) if r["feature_type"] == "pathway"]
+        assert pathways["kept"] == len(rows) == 36 == _summary(report)["rows_by_feature_type"]["pathway"]["gene_rows"]
+        assert (pathways["genes_with_cross_references"], pathways["genes_with_rows"]) == (3, 3)
+        human = pathways["by_group"]["Reactome:HSA"]
+        assert (human["species"], human["ncbi_taxon"], human["fungal"], human["why"]) == ("Homo sapiens", 9606, False, NOT_A_FUNGUS)
+        assert "why" not in pathways["by_group"]["MetaCyc"] and pathways["by_group"]["Reactome:SPO"]["fungal"] is True
+        assert pathways["method"] == PATHWAY_RULE_METHOD and pathways["fungal_reactome_species"]["SCE"] == "Saccharomyces cerevisiae"
+        assert "release 97" in pathways["reactome_species"] and "Fungi (taxid 4751)" in pathways["reactome_species"]
+        # the kept groups first, then the others by count
+        assert list(pathways["by_group"])[:3] == ["Reactome:SCE", "Reactome:SPO", "MetaCyc"]
+        assert report.bgc_annotate_warnings == []  # every cross-reference of a real run is placed: no note
+
+    def test_a_cross_reference_the_rule_cannot_place_is_counted_and_noted(self, tmp_path):
+        data = _json()
+        result = next(r for r in data["results"] if r["xref"][0]["id"] == "AFUA_6G09770")
+        entry = next(m["signature"]["entry"] for m in result["matches"] if (m["signature"].get("entry") or {}).get("pathwayXRefs"))
+        entry["pathwayXRefs"] += [
+            {"name": "A new species' event", "databaseName": "Reactome", "id": "R-XYZ-1"},
+            {"name": "No stable id", "databaseName": "Reactome", "id": "1234"},
+            {"name": "Glycolysis", "databaseName": "KEGG", "id": "00010"},
+        ]
+        sample = _tree(tmp_path)
+        report = _run(sample, FakeInterProScan(data=data))
+        ids = {r["feature_id"] for r in _rows(sample, "AFUA_6G09770", "pathway")}
+        assert not ids & {"Reactome:R-XYZ-1", "Reactome:1234", "KEGG:00010"}
+        groups = _summary(report)["pathways"]["by_group"]
+        assert (groups["Reactome:XYZ"]["why"], groups["Reactome:XYZ"]["cross_references"]) == (NOT_IN_THE_SPECIES_TABLE, 1)
+        assert "species" not in groups["Reactome:XYZ"]
+        assert groups["Reactome:?"]["why"] == NOT_A_STABLE_ID and groups["KEGG"]["why"] == NOT_A_KEPT_DATABASE
+        (note,) = [w.message for w in report.bgc_annotate_warnings]
+        assert "cannot place: KEGG (1), Reactome:? (1), Reactome:XYZ (1); they are left out and counted" in note
+        assert "Reactome:HSA" not in note  # the rule at work is no note
+
+    def test_rows_of_another_pathway_rule_are_never_served_from_the_cache(self, tmp_path, monkeypatch):
+        sample = _tree(tmp_path)
+        first = _run(sample)
+        key = first.metadata["cache"][ANNOTATOR]["cache_key"]
+        manifest = json.loads((sample / "bgc_annotate" / "cache" / ANNOTATOR / "manifest.json").read_text())
+        assert manifest["parameters"]["pathway_rule"] == interproscan_ingest.PATHWAY_RULE_TEXT
+        assert manifest["parameters"]["fungal_reactome_codes"] == list(FUNGAL_REACTOME_CODES)
+        assert manifest["parameters"]["ingest_version"] == "3"
+        # the same tool run, read by another rule (here: human events kept too): another cache key, the run again
+        species = {**REACTOME_SPECIES, "HSA": REACTOME_SPECIES["HSA"]._replace(fungal=True)}
+        monkeypatch.setattr(interproscan_ingest, "REACTOME_SPECIES", species)
+        monkeypatch.setattr(interproscan_ingest, "FUNGAL_REACTOME_CODES", (*FUNGAL_REACTOME_CODES, "HSA"))
+        monkeypatch.setattr(interproscan_ingest, "PATHWAY_RULE_TEXT", interproscan_ingest.PATHWAY_RULE_TEXT + " (and HSA)")
+        fake = FakeInterProScan()
+        second = _run(sample, fake)
+        assert second.metadata["cache"][ANNOTATOR]["cache_key"] != key and len(fake.chunks) == 1
+        assert any(r["qualifiers"]["species_code"] == "HSA" for r in _rows(sample, "AFUA_6G09610", "pathway"))
 
 
 # --------------------------------------------------------------------------- the members the run had (T316 open)
@@ -639,6 +793,23 @@ class TestTheStream:
 
 
 # --------------------------------------------------------------------------- wiring
+
+
+@pytest.mark.integration
+def test_the_installed_interpro_release_uses_only_reactome_species_the_table_holds():
+    """The Reactome cross-references of the installed InterPro release (``data/interpro/<release>/pathways.json``: id ->
+    [database code, name], ``r`` for Reactome) carry only species codes of the pinned table (card T325), so the rule
+    places every one of them."""
+    install = interproscan.find_interproscan()
+    if install is None:
+        pytest.skip("InterProScan is not installed (funsuite setup --tools interproscan)")
+    pathways = json.loads(
+        (Path(install) / "data" / "interpro" / interproscan.INTERPRO_DATA_VERSION / "pathways.json").read_text(encoding="utf-8")
+    )
+    reactome = [identifier for identifier, (database, _name) in pathways.items() if database == "r"]
+    groups = {pathway_choice("Reactome", identifier)[0] for identifier in reactome}
+    assert all(pathway_choice("Reactome", identifier)[2] in (None, NOT_A_FUNGUS) for identifier in reactome)
+    assert {group.split(":", 1)[1] for group in groups} == INTERPRO_110_REACTOME_CODES
 
 
 class TestTheWiring:

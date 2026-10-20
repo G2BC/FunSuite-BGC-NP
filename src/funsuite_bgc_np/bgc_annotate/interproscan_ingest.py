@@ -19,7 +19,10 @@ that gained proteins runs InterProScan on those alone. Its gene rows:
   E-value first within a member, ordered by start);
 * ``go_term``: one row per GO term and source of the protein (InterPro2GO through the matched InterPro entries; PANTHER's
   own terms when its TreeGrafter step assigned a subfamily);
-* ``pathway``: one row per MetaCyc or Reactome pathway the matched InterPro entries cross-reference;
+* ``pathway``: one row per MetaCyc pathway and per Reactome event of a fungal species the matched InterPro entries
+  cross-reference (decision 41, card T325, :data:`PATHWAY_RULE_TEXT`); the Reactome events of the other species, which
+  InterPro lists for every species Reactome projects an event to, are counted in the summary (``pathways``), not
+  written;
 * ``miner_core_call``: SMIPS's anchor type of an anchor gene (``SMIPS:<anchor type>``), read from ``smips.pl``'s own
   table through ``consolidation.parsers.smips``. SMIPS no longer runs in BGC Mining (decision 41): its calls on the
   BGC genes are this evidence, and it adds no BGC to the consolidation.
@@ -49,12 +52,13 @@ import hashlib
 import json
 import math
 import os
+import re
 import threading
 import time
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from Bio import SeqIO
 
@@ -129,8 +133,9 @@ RUN_SCOPE = {
     "annotator": ANNOTATOR,
 }
 #: The version of this module's run and reading: it is in the cache key, so a change runs InterProScan again on every
-#: protein. 2 (T316): InterProScan runs here, on the BGC proteins, and SMIPS on that run.
-INGEST_VERSION = "2"
+#: protein. 2 (T316): InterProScan runs here, on the BGC proteins, and SMIPS on that run. 3 (T325): the ``pathway`` rows
+#: keep MetaCyc and the Reactome events of fungal species only (:data:`PATHWAY_RULE_TEXT`).
+INGEST_VERSION = "3"
 #: The FunSuite rule that makes ``domain_architecture`` rows.
 ARCHITECTURE_RULE = "domain-architecture"
 ARCHITECTURE_METHOD = heuristic_method(ARCHITECTURE_RULE)
@@ -150,6 +155,92 @@ NOT_A_LOCALIZATION_SOURCE = (
     "none: not a localization source of spec §4.1 (SignalP 6, DeepTMHMM2 and Phobius); the localization annotator "
     f"({LOCALIZATION_CARD}) counts it and writes no row (card T329)"
 )
+
+
+class ReactomeSpecies(NamedTuple):
+    """A species of Reactome, as its Content Service names it, and whether NCBI Taxonomy places it under Fungi."""
+
+    name: str
+    ncbi_taxon: int
+    fungal: bool
+
+
+#: Where :data:`REACTOME_SPECIES` comes from (spec §12.3, card T325). Reactome's FAQ "Explain the identifiers associated
+#: with entities and events" (https://reactome.org/documentation/faq/37-general-website/201-identifiers): a stable id is
+#: ``R-<three-letter species code>-<DB_ID>``; the code of a manually annotated event is the species in which it occurs,
+#: that of a computationally inferred event the model organism's (its DB_ID being the human event's).
+REACTOME_SPECIES_SOURCE = (
+    "Reactome Content Service, release 97, read 2026-10-20: /data/species/main (the 16 species of Reactome's events, "
+    "human curated and 15 inferred by orthology; InterPro 110.0's pathway cross-references use exactly these codes) and "
+    "the fungal species of /data/species/all (CAL, PCH: no event in release 97); fungal: the species' NCBI Taxonomy "
+    "lineage holds Fungi (taxid 4751), read from NCBI Taxonomy the same day"
+)
+#: Reactome's species codes (the ``<code>`` of ``R-<code>-<number>``), pinned from :data:`REACTOME_SPECIES_SOURCE`.
+#: Reactome's data is CC0 (https://reactome.org/license). A code not here is not known to be fungal: its events are left
+#: out like another species', and the run says so in a note (a later Reactome or InterPro release may need the table).
+REACTOME_SPECIES: dict[str, ReactomeSpecies] = {
+    "BTA": ReactomeSpecies("Bos taurus", 9913, False),
+    "CAL": ReactomeSpecies("Candida albicans", 5476, True),
+    "CEL": ReactomeSpecies("Caenorhabditis elegans", 6239, False),
+    "CFA": ReactomeSpecies("Canis familiaris", 9615, False),
+    "DDI": ReactomeSpecies("Dictyostelium discoideum", 44689, False),
+    "DME": ReactomeSpecies("Drosophila melanogaster", 7227, False),
+    "DRE": ReactomeSpecies("Danio rerio", 7955, False),
+    "GGA": ReactomeSpecies("Gallus gallus", 9031, False),
+    "HSA": ReactomeSpecies("Homo sapiens", 9606, False),
+    "MMU": ReactomeSpecies("Mus musculus", 10090, False),
+    "MTU": ReactomeSpecies("Mycobacterium tuberculosis", 1773, False),
+    "PCH": ReactomeSpecies("Penicillium chrysogenum", 5076, True),
+    "PFA": ReactomeSpecies("Plasmodium falciparum", 5833, False),
+    "RNO": ReactomeSpecies("Rattus norvegicus", 10116, False),
+    "SCE": ReactomeSpecies("Saccharomyces cerevisiae", 4932, True),
+    "SPO": ReactomeSpecies("Schizosaccharomyces pombe", 4896, True),
+    "SSC": ReactomeSpecies("Sus scrofa", 9823, False),
+    "XTR": ReactomeSpecies("Xenopus tropicalis", 8364, False),
+}
+#: The codes whose events become rows.
+FUNGAL_REACTOME_CODES = tuple(code for code, species in REACTOME_SPECIES.items() if species.fungal)
+#: A Reactome stable id (the FAQ's form; InterPro gives it without the ``.version`` suffix).
+REACTOME_STABLE_ID = re.compile(r"R-([A-Za-z]+)-[0-9]+(?:\.[0-9]+)?")
+#: The FunSuite rule that chooses the ``pathway`` rows among InterPro's cross-references (decision 41, card T325). The
+#: rows it keeps are InterPro's facts, unchanged (``upstream:InterProScan@<version>``); the rule is named in their
+#: qualifiers (``selected_by``) and in the summary.
+PATHWAY_RULE = "fungal-pathways"
+PATHWAY_RULE_METHOD = heuristic_method(PATHWAY_RULE)
+PATHWAY_RULE_TEXT = (
+    "a pathway row for every MetaCyc pathway and for every Reactome event whose stable id (R-<species code>-<number>) "
+    f"names a fungal species ({', '.join(FUNGAL_REACTOME_CODES)}); every other cross-reference (the Reactome events of "
+    "the other species, a species code the table does not hold, an id that is no Reactome stable id, another database) "
+    "is counted in the summary, not written"
+)
+METACYC = "MetaCyc"
+REACTOME = "Reactome"
+#: Why a cross-reference is no row (:func:`pathway_choice`). Only the first is the rule at work; each of the others is
+#: also a note of the run, since the rule could not place the cross-reference.
+NOT_A_FUNGUS = "the Reactome event of a species that is not a fungus"
+NOT_IN_THE_SPECIES_TABLE = "a species code FunSuite's table of Reactome species does not hold"
+NOT_A_STABLE_ID = "not a Reactome stable id (R-<species code>-<number>): its species cannot be read"
+NOT_A_KEPT_DATABASE = "a pathway database the rule does not keep (it keeps MetaCyc and fungal Reactome events)"
+
+
+def pathway_choice(database: str, identifier: str) -> tuple[str, bool, str | None]:
+    """How :data:`PATHWAY_RULE_TEXT` treats one pathway cross-reference: its group (``MetaCyc``, ``Reactome:<species
+    code>``, ``Reactome:?`` for an id that is no Reactome stable id, or the database's own name), whether it becomes a
+    row, and why not."""
+    if database.casefold() == METACYC.casefold():
+        return METACYC, True, None
+    if database.casefold() != REACTOME.casefold():
+        return database, False, NOT_A_KEPT_DATABASE
+    found = REACTOME_STABLE_ID.fullmatch(identifier)
+    if found is None:
+        return f"{REACTOME}:?", False, NOT_A_STABLE_ID
+    code = found.group(1)
+    species = REACTOME_SPECIES.get(code)
+    if species is None:
+        return f"{REACTOME}:{code}", False, NOT_IN_THE_SPECIES_TABLE
+    if not species.fungal:
+        return f"{REACTOME}:{code}", False, NOT_A_FUNGUS
+    return f"{REACTOME}:{code}", True, None
 
 
 @dataclass(frozen=True)
@@ -301,16 +392,21 @@ class _Term:
     extra: dict[str, Any] = field(default_factory=dict)
     entries: set[str] = field(default_factory=set)
     signatures: set[str] = field(default_factory=set)
+    #: The source's own identifier (a pathway's ``id``, without the ``<database>:`` of the row's ``feature_id``).
+    identifier: str = ""
 
 
 @dataclass
 class ProteinRows:
-    """What one result of the run gives: the rows, the locations per library (for the summary) and the libraries
-    whose matches were left to another annotator."""
+    """What one result of the run gives: the rows, the locations per library (for the summary), the libraries
+    :data:`MEMBER_USES` does not know, and every pathway cross-reference of the protein (``<database>:<id>``) with its
+    group and why :data:`PATHWAY_RULE_TEXT` made it no row (``None``: it is a row; :func:`pathway_choice`), for the
+    summary."""
 
     rows: list[dict[str, Any]]
     locations: dict[str, int]
     unknown_libraries: set[str]
+    pathways: dict[str, tuple[str, str | None]] = field(default_factory=dict)
 
 
 class _RowMaker:
@@ -417,8 +513,9 @@ class _RowMaker:
         if arch is not None:
             rows.append(arch)
         rows.extend(self._go_rows(go_terms))
-        rows.extend(self._pathway_rows(pathways))
-        return ProteinRows(rows, locations, unknown)
+        choices = {identifier: pathway_choice(term.extra["database"], term.identifier) for identifier, term in pathways.items()}
+        rows.extend(self._pathway_rows({k: t for k, t in pathways.items() if choices[k][1]}))
+        return ProteinRows(rows, locations, unknown, {k: (group, why) for k, (group, _kept, why) in choices.items()})
 
     def _domain_row(
         self,
@@ -554,7 +651,8 @@ class _RowMaker:
             if not database or not identifier:
                 continue
             term = pathways.setdefault(
-                f"{database}:{identifier}", _Term(_clean(xref.get("name")) or None, self.interpro_version, {"database": database})
+                f"{database}:{identifier}",
+                _Term(_clean(xref.get("name")) or None, self.interpro_version, {"database": database}, identifier=identifier),
             )
             if accession:
                 term.entries.add(accession)
@@ -602,18 +700,29 @@ class _RowMaker:
         return rows
 
     def _pathway_rows(self, pathways: Mapping[str, _Term]) -> list[dict[str, Any]]:
-        return [
-            self._row(
-                "pathway",
-                db_name="InterPro",
-                db_version=self.interpro_version,
-                feature_id=identifier,
-                feature_label=term.label,
-                level_hint="E3",
-                qualifiers={**term.extra, "interpro": sorted(term.entries), "signatures": sorted(term.signatures)},
+        """The rows of the cross-references :data:`PATHWAY_RULE_TEXT` keeps: InterPro's facts, unchanged, with the rule
+        that chose them (``selected_by``) and, for a Reactome event, the species its stable id names."""
+        rows = []
+        for identifier, term in sorted(pathways.items()):
+            qualifiers: dict[str, Any] = {**term.extra, "interpro": sorted(term.entries), "signatures": sorted(term.signatures)}
+            group, _kept, _why = pathway_choice(term.extra["database"], term.identifier)
+            if group.startswith(f"{REACTOME}:"):
+                code = group.split(":", 1)[1]
+                species = REACTOME_SPECIES[code]
+                qualifiers.update(species_code=code, species=species.name, ncbi_taxon=species.ncbi_taxon)
+            qualifiers["selected_by"] = PATHWAY_RULE_METHOD
+            rows.append(
+                self._row(
+                    "pathway",
+                    db_name="InterPro",
+                    db_version=self.interpro_version,
+                    feature_id=identifier,
+                    feature_label=term.label,
+                    level_hint="E3",
+                    qualifiers=qualifiers,
+                )
             )
-            for identifier, term in sorted(pathways.items())
-        ]
+        return rows
 
     def _architecture(self, locations: Sequence[_Location], result: Mapping[str, Any]) -> dict[str, Any] | None:
         """The ``domain_architecture`` row (:data:`ARCHITECTURE_RULE_TEXT`), or ``None`` without a Pfam or NCBIfam
@@ -795,31 +904,22 @@ class _Ingest:
     unknown_libraries: set[str]
     keys_found: set[str]
     keys_with_matches: set[str]
-
-
-def _match_locations(result: Mapping[str, Any]) -> tuple[dict[str, int], set[str]]:
-    """The locations per library of one result, and the libraries :data:`MEMBER_USES` does not know."""
-    locations: dict[str, int] = {}
-    unknown: set[str] = set()
-    for match in result.get("matches") or []:
-        signature = match.get("signature") or {}
-        release = signature.get("signatureLibraryRelease") or {}
-        library = str(release.get("library") or match.get("source") or "")
-        locations[library] = locations.get(library, 0) + len(match.get("locations") or [])
-        if member_use(library) is None:
-            unknown.add(library)
-    return locations, unknown
+    #: Per sequence key of the scope, every pathway cross-reference with its group and why it is no row
+    #: (:attr:`ProteinRows.pathways`).
+    pathways_by_key: dict[str, dict[str, tuple[str, str | None]]] = field(default_factory=dict)
 
 
 def ingest_run(
     run_dir: Path, record: Mapping[str, Any], scope: Mapping[str, ProteinInput], *, make_rows: bool = True
 ) -> _Ingest:
     """Stream the run's JSON once: its sha256, every identifier's sequence key, and the rows of the scope's proteins
-    (``make_rows`` ``False``: only what the summary counts, the locations per member on the scope's proteins)."""
+    (``make_rows`` ``False``: only what the summary counts, the locations per member and the pathway cross-references of
+    the scope's proteins, from the rows the same code makes and does not keep)."""
     json_file = run_dir / RUN_JSON
     stream = RunJsonStream(json_file)
     maker: _RowMaker | None = None
     rows_by_key: dict[str, list[dict[str, Any]]] = {}
+    pathways_by_key: dict[str, dict[str, tuple[str, str | None]]] = {}
     run_keys: dict[str, str] = {}
     locations_on_scope: dict[str, int] = {}
     proteins_on_scope: dict[str, set[str]] = {}
@@ -839,16 +939,15 @@ def ingest_run(
                     run_keys[str(xref["id"])] = key
             if key not in scope:
                 continue
+            if maker is None:
+                version = stream.header.get("interproscan-version") or recorded_version
+                interpro = stream.header.get("interpro-version") or recorded_interpro
+                maker = _RowMaker(version, interpro, (record.get("tool_version") or {}).get("member_data"))
+            made = maker.rows(result)
             if make_rows:
-                if maker is None:
-                    version = stream.header.get("interproscan-version") or recorded_version
-                    interpro = stream.header.get("interpro-version") or recorded_interpro
-                    maker = _RowMaker(version, interpro, (record.get("tool_version") or {}).get("member_data"))
-                made = maker.rows(result)
                 rows_by_key[key] = made.rows
-                locations, libraries = made.locations, made.unknown_libraries
-            else:
-                locations, libraries = _match_locations(result)
+            pathways_by_key[key] = made.pathways
+            locations, libraries = made.locations, made.unknown_libraries
             found.add(key)
             if any(locations.values()):
                 matched.add(key)
@@ -879,6 +978,7 @@ def ingest_run(
         unknown_libraries=unknown,
         keys_found=found,
         keys_with_matches=matched,
+        pathways_by_key=pathways_by_key,
     )
 
 
@@ -1156,6 +1256,52 @@ def _members(record: Mapping[str, Any], ingest: _Ingest) -> dict[str, Any]:
     return entries
 
 
+def _pathway_summary(coverage: _Ingest, proteins: Mapping[str, ProteinInput]) -> dict[str, Any]:
+    """What :data:`PATHWAY_RULE_TEXT` did with the pathway cross-references of the scope's proteins (spec §12.5), read
+    from the run of the scope, so a cached run says the same: per group (``MetaCyc``, ``Reactome:<species code>`` ...),
+    whether it became rows, the species, the cross-references and genes as the tables count rows (once per locus tag
+    that carries the protein), and why the others are no row. Nothing InterPro gives is left uncounted:
+    ``cross_references`` is ``kept`` plus ``left_out``."""
+    groups: dict[str, dict[str, Any]] = {}
+    genes_with: set[str] = set()
+    genes_kept: set[str] = set()
+    for key, xrefs in coverage.pathways_by_key.items():
+        tags = proteins[key].locus_tags
+        for group, why in xrefs.values():
+            entry = groups.setdefault(group, {"kept": why is None, "cross_references": 0, "genes": set(), "why": why})
+            entry["cross_references"] += len(tags)
+            entry["genes"].update(tags)
+            genes_with.update(tags)
+            if why is None:
+                genes_kept.update(tags)
+    by_group: dict[str, Any] = {}
+    for group in sorted(groups, key=lambda g: (not groups[g]["kept"], -groups[g]["cross_references"], g)):
+        entry = groups[group]
+        out: dict[str, Any] = {"kept": entry["kept"]}
+        database, _, code = group.partition(":")
+        if database == REACTOME and code in REACTOME_SPECIES:
+            species = REACTOME_SPECIES[code]
+            out.update(species=species.name, ncbi_taxon=species.ncbi_taxon, fungal=species.fungal)
+        out.update(cross_references=entry["cross_references"], genes=len(entry["genes"]))
+        if entry["why"] is not None:
+            out["why"] = entry["why"]
+        by_group[group] = out
+    kept = sum(entry["cross_references"] for entry in by_group.values() if entry["kept"])
+    total = sum(entry["cross_references"] for entry in by_group.values())
+    return {
+        "rule": PATHWAY_RULE_TEXT,
+        "method": PATHWAY_RULE_METHOD,
+        "reactome_species": REACTOME_SPECIES_SOURCE,
+        "fungal_reactome_species": {code: REACTOME_SPECIES[code].name for code in FUNGAL_REACTOME_CODES},
+        "cross_references": total,
+        "kept": kept,
+        "left_out": total - kept,
+        "genes_with_cross_references": len(genes_with),
+        "genes_with_rows": len(genes_kept),
+        "by_group": by_group,
+    }
+
+
 # --------------------------------------------------------------------------- the annotator
 
 
@@ -1261,6 +1407,10 @@ class InterProScanIngest(Annotator):
                 "smips": {"commit": smips_version, "applications": "the five of smips.pl line 305"},
                 "ingest_version": INGEST_VERSION,
                 "architecture_rule": ARCHITECTURE_RULE_TEXT,
+                # What the pathway rows depend on besides the run (card T325): a change runs the annotator again, so
+                # rows chosen by another rule are never served from the cache.
+                "pathway_rule": PATHWAY_RULE_TEXT,
+                "fungal_reactome_codes": list(FUNGAL_REACTOME_CODES),
                 "funsuite_version": FUNSUITE_VERSION,
             },
             command=(),
@@ -1340,11 +1490,26 @@ class InterProScanIngest(Annotator):
                 "InterProScan 6.0.3.0 does not know, are domain rows at E3"
             )
         summary = self._summary(record, coverage, rows, context, target, chunks_run)
+        pathways = summary["pathways"]
+        unplaced = {
+            group: entry["cross_references"]
+            for group, entry in pathways["by_group"].items()
+            if not entry["kept"] and entry.get("why") != NOT_A_FUNGUS
+        }
+        if unplaced:
+            notes.append(
+                "InterPro cross-references pathways the pathway rule (card T325) cannot place: "
+                + ", ".join(f"{group} ({count})" for group, count in unplaced.items())
+                + "; they are left out and counted in metadata.annotator_summaries.interproscan_ingest.pathways (a later "
+                "Reactome or InterPro release may need FunSuite's table of Reactome species)"
+            )
         context.log(
             f"{ANNOTATOR}: InterProScan {coverage.version} (InterPro {coverage.interpro_version}) run of "
             f"{summary['run']['proteins']} protein(s) of the consolidated BGCs, {len(summary['run']['members_run'])} "
             f"member(s); {chunks_run} chunk(s) run now; {summary['rows']['gene_rows']} gene row(s) on "
-            f"{summary['rows']['genes']} gene(s); SMIPS {summary['smips']['anchor_genes']} anchor gene(s)"
+            f"{summary['rows']['genes']} gene(s); SMIPS {summary['smips']['anchor_genes']} anchor gene(s); pathway "
+            f"cross-references: {pathways['kept']} kept as rows (MetaCyc and fungal Reactome events), "
+            f"{pathways['left_out']} left out and counted"
         )
         return replace(description, tool_runs=tool_runs, notes=tuple(notes), summary=summary)
 
@@ -1414,6 +1579,7 @@ class InterProScanIngest(Annotator):
             },
             "rows_by_feature_type": dict(sorted(by_type.items())),
             "domain_rows_by_member": dict(sorted(by_member.items())),
+            "pathways": _pathway_summary(coverage, context.proteins),
             "rows": {
                 "gene_rows": sum(entry["gene_rows"] for entry in by_type.values()),
                 "genes": len({tag for tags in genes_with.values() for tag in tags}),
