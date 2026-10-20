@@ -112,12 +112,11 @@ class ToolAdapterFactory:
         # (`funsuite chemical-classification`) runs the same command in-process; this adapter is the standalone
         # tool for any region GenBank files.
         "chamois": ChamoisAdapter,
-        # The genome-wide InterProScan 6 run of BGC Mining (T256): `funsuite interproscan`, once per sample
-        # over the whole proteome with the installed member set (workflow/envs/smips.yaml: Nextflow + a
-        # container engine).
+        # InterProScan 6 over a genome's proteome (T256): `funsuite interproscan`, standalone. Since decision 41
+        # (T316) no rule uses it: the bgc_annotate rule runs InterProScan on the BGC proteins (interproscan_ingest).
         "interproscan": InterProScanAdapter,
-        # SMIPS (T35): `funsuite smips`, the upstream smips.pl on InterProScan's TSV; in the workflow the
-        # genome-wide run of the interproscan rule (--interproscan-run, T256) or a TSV supplied.
+        # SMIPS (T35): `funsuite smips`, the upstream smips.pl on InterProScan's TSV of a genome, standalone.
+        # Since decision 41 (T316) no rule uses it: SMIPS runs in the bgc_annotate rule on the BGC proteins.
         "smips": SmipsAdapter,
         # ClassyFire REST service (T39): `funsuite classyfire`, RDKit InChIKey -> entity lookup on
         # the Fiehn HTTPS mirror then the Wishart origin, query submission + poll on a miss. Step 3

@@ -45,6 +45,15 @@ The test tree places the five proteins' translations in a synthetic consolidated
 coordinates of the consolidated genes are not the genome's: the ingest finds a protein by its sequence key, never by
 position or identifier.
 
+## How the tests use it since T316
+
+Since decision 41 (T316) BGC Annotate's `interproscan_ingest` runs InterProScan and SMIPS itself, on the proteins of the
+consolidated BGCs, and the other annotators read the run it assembles. The fixture is no longer copied into a results tree:
+`tests/annotation_interproscan_testkit.py` stands in for Nextflow's and `smips.pl`'s processes only, and answers a chunk with
+this run's results (and SMIPS table) for the proteins the chunk sent, so FunSuite's own run, record, SMIPS run, annotator and
+assembly code runs as it does for real. The files themselves are unchanged: they are still the genome-wide run described
+above.
+
 ## Licences
 
 Small analysis results, not the member databases. InterPro, Pfam, PRINTS and SFLD are CC0 1.0; CATH (the CATH-Gene3D and

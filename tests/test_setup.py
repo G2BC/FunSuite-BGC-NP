@@ -578,12 +578,12 @@ def test_only_antismash_asks_for_its_download_to_be_forced() -> None:
 def test_a_rule_env_that_cannot_be_built_fails_setup(phases, capsys) -> None:
     _, mocks = phases
     mocks.prebuild_snakemake_env.side_effect = lambda env_file, reporter=None: (
-        (_ for _ in ()).throw(RuntimeError("solve failed")) if env_file == "smips.yaml" else None
+        (_ for _ in ()).throw(RuntimeError("solve failed")) if env_file == "cassis.yaml" else None
     )
     report = setup_all_tools()
-    assert not report.ok and report.rule_env_problems == {"smips.yaml": "solve failed"}
+    assert not report.ok and report.rule_env_problems == {"cassis.yaml": "solve failed"}
     assert all(o.ready or o.state == OPTIONAL for o in report.outcomes.values())
-    assert "Snakemake env workflow/envs/smips.yaml not built: solve failed" in capsys.readouterr().out
+    assert "Snakemake env workflow/envs/cassis.yaml not built: solve failed" in capsys.readouterr().out
 
 
 def test_verify_tool_checks_each_tool_where_it_runs(monkeypatch: pytest.MonkeyPatch) -> None:

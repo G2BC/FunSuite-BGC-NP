@@ -90,8 +90,8 @@ class TestJobManager:
         assert job.status == "pending"
         # The job record names its stages by step id and says its layout (T253, decision 39); no stage runs yet.
         assert job.pipeline_layout == 5 and job.running_stages == []
-        assert len(job.tools) == 26  # the genome-wide InterProScan run has its card since T256
-        assert job.tools["interproscan"].stage == "bgc-mining" and job.tools["interproscan"].status == "pending"
+        assert len(job.tools) == 24  # InterProScan and SMIPS left BGC Mining's cards (decision 41, T316)
+        assert "interproscan" not in job.tools and "smips" not in job.tools
         assert "toucan" not in job.tools  # the Pfam-window classifier was removed
         # BGC Annotate's runner has a card of its own (T266): the stage a web job runs beside Chemical Structure.
         assert job.tools["bgc_annotate"].stage == "bgc-annotate" and job.tools["bgc_annotate"].status == "pending"
@@ -1034,24 +1034,11 @@ class TestAnchorToolsLauncher:
         monkeypatch.setattr("funsuite_bgc_np.server.app.launch_pipeline_async", mock_launch)
         return calls
 
-    def _upload_tsv(self, base_url: str, sample: str, content: bytes, filename: str = "proteins.fasta.tsv"):
-        body, ctype = _multipart(filename, content)
-        return _request(
-            f"{base_url}/api/upload/interproscan-tsv?sample={urllib.parse.quote(sample)}",
-            body=body,
-            content_type=ctype,
-        )
-
     def test_availability_endpoint_reports_the_server_checks(self, server, monkeypatch):
         base_url, _, _, _ = server
         report = {
             "cassis": {"ready": True, "errors": []},
-            "smips": {
-                "interproscan_ready": False,
-                "interproscan_errors": ["no container engine"],
-                "tsv_ready": True,
-                "tsv_errors": [],
-            },
+            "bgc_annotate": {"ready": False, "errors": ["no container engine"]},
             "icsbgc": {
                 "delimit_ready": False,
                 "delimit_errors": ["meme not found"],
@@ -1065,33 +1052,14 @@ class TestAnchorToolsLauncher:
         status, data = _request(f"{base_url}/api/tools/availability")
         assert status == 200 and data == {"tools": report}
 
-    def test_interproscan_tsv_is_stored_outside_the_genome_folder(self, server):
+    def test_the_interproscan_tsv_upload_route_is_gone(self, server):
+        """SMIPS's uploaded TSV went with SMIPS's place in BGC Mining (decision 41, T316)."""
         base_url, upload_dir, _, _ = server
         (upload_dir / "S1").mkdir()
-        status, data = self._upload_tsv(base_url, "S1", (IPR_ROW + "\n" + IPR_ROW + "\n").encode("utf-8"))
-        assert status == 200, data
-        assert (data["rows"], data["proteins"], data["sample_name"]) == (2, 1, "S1")
-        assert (upload_dir / ".launcher_inputs" / "S1" / "interproscan.tsv").is_file()
-        assert list((upload_dir / "S1").iterdir()) == []  # no mining tool ever sees it
-
-    def test_interproscan_tsv_upload_rejections(self, server):
-        base_url, upload_dir, _, _ = server
-        (upload_dir / "S1").mkdir()
-        good = (IPR_ROW + "\n").encode("utf-8")
-        assert self._upload_tsv(base_url, "missing", good)[0] == 404
-        assert self._upload_tsv(base_url, "../S1", good)[0] == 400
-        assert self._upload_tsv(base_url, "S1", good, filename="proteins.txt")[0] == 400
-        status, data = self._upload_tsv(base_url, "S1", b"G1\tPfam\tPF00109\n")
-        assert status == 400 and "11 to 15" in data["error"]
+        body, ctype = _multipart("proteins.fasta.tsv", (IPR_ROW + "\n").encode("utf-8"))
+        status, _data = _request(f"{base_url}/api/upload/interproscan-tsv?sample=S1", body=body, content_type=ctype)
+        assert status == 404
         assert not (upload_dir / ".launcher_inputs").exists()
-
-    def test_a_new_genome_upload_drops_the_tsv_of_an_earlier_one(self, server):
-        base_url, upload_dir, _, _ = server
-        body, ctype = _multipart("S2.gbk", b"LOCUS       S2 100 bp DNA linear BCT 01-JAN-2026\n//\n")
-        assert _request(f"{base_url}/api/upload", body=body, content_type=ctype)[0] == 200
-        assert self._upload_tsv(base_url, "S2", (IPR_ROW + "\n").encode("utf-8"))[0] == 200
-        assert _request(f"{base_url}/api/upload", body=body, content_type=ctype)[0] == 200
-        assert not (upload_dir / ".launcher_inputs" / "S2" / "interproscan.tsv").exists()
 
     def test_pipeline_start_refuses_tool_locations_and_paths(self, server, launched, tmp_path):
         base_url, upload_dir, _, _ = server
@@ -1103,35 +1071,24 @@ class TestAnchorToolsLauncher:
             ("icsbgc_meme_bin_dir", "/tmp/evil/bin"),
             ("cassis_anchors_file", "/etc/hosts"),
         ):
-            payload = {"sample_name": "S1", "input_folder": str(upload_dir / "S1"), "tools": "smips", field: value}
+            payload = {"sample_name": "S1", "input_folder": str(upload_dir / "S1"), "tools": "antismash", field: value}
             status, data = _request(f"{base_url}/api/pipeline/start", payload=payload)
             assert status == 400 and field in data["error"], field
         assert launched == []
 
-    def test_pipeline_start_forwards_the_smips_and_cassis_inputs(self, server, launched):
+    def test_pipeline_start_forwards_the_cassis_anchor_ids(self, server, launched):
         base_url, upload_dir, _, _ = server
         (upload_dir / "S1").mkdir()
-        assert self._upload_tsv(base_url, "S1", (IPR_ROW + "\n").encode("utf-8"))[0] == 200
         start = f"{base_url}/api/pipeline/start"
         base = {"sample_name": "Renamed", "input_folder": str(upload_dir / "S1")}
-
-        status, _ = _request(start, payload={**base, "tools": "antismash,smips,cassis",
-                                             "smips_input": "uploaded_tsv", "cassis_anchor_source": "smips"})
-        assert status == 200
-        assert launched[-1]["tools"] == "antismash,cassis,smips"
-        assert launched[-1]["smips_interproscan_tsv"] == (upload_dir / ".launcher_inputs" / "S1" / "interproscan.tsv").resolve()
-        assert launched[-1]["cassis_anchors_from_smips"] is True and launched[-1]["cassis_anchors"] is None
-
         status, _ = _request(start, payload={**base, "tools": "cassis", "cassis_anchor_source": "ids",
                                              "cassis_anchors": "AFUA_6G09660, AFUA_5G02660\nAFUA_1G00010"})
         assert status == 200
         assert launched[-1]["cassis_anchors"] == ["AFUA_6G09660", "AFUA_5G02660", "AFUA_1G00010"]
-        assert launched[-1]["cassis_anchors_from_smips"] is False
-
-        # the genome-wide InterProScan run of the job (T256): the InterProScan tool runs too
-        status, _ = _request(start, payload={**base, "tools": "interproscan,smips"})
-        assert status == 200 and launched[-1]["smips_interproscan_tsv"] is None
-        assert launched[-1]["tools"] == "interproscan,smips"
+        assert "cassis_anchors_from_smips" not in launched[-1] and "smips_interproscan_tsv" not in launched[-1]
+        # `ids` is the source when none is named
+        status, _ = _request(start, payload={**base, "tools": "antismash,cassis", "cassis_anchors": ["AFUA_6G09660"]})
+        assert status == 200 and launched[-1]["cassis_anchors"] == ["AFUA_6G09660"]
 
     def test_pipeline_start_forwards_the_icsbgc_anchor_scan_toggle(self, server, launched):
         """T71: off unless the request sends true; only a JSON boolean; only with icsbgc."""
@@ -1220,19 +1177,18 @@ class TestAnchorToolsLauncher:
             assert status == 400 and "paras must be true or false" in data["error"], value
         assert len(launched) == count
 
-    def test_pipeline_start_refuses_smips_and_cassis_without_their_inputs(self, server, launched):
+    def test_pipeline_start_refuses_smips_interproscan_and_cassis_without_anchors(self, server, launched):
         base_url, upload_dir, _, _ = server
         (upload_dir / "S1").mkdir()
         start = f"{base_url}/api/pipeline/start"
         base = {"sample_name": "S1", "input_folder": str(upload_dir / "S1")}
         refusals = [
-            ({"tools": "smips", "smips_input": "uploaded_tsv"}, "none was uploaded"),
-            ({"tools": "smips", "smips_input": "/opt/ipr"}, "smips_input must be one of"),
-            # SMIPS reads the job's genome-wide InterProScan run (decision 35, T256): never one of its own
-            ({"tools": "antismash,smips"}, "select the InterProScan tool too"),
-            ({"tools": "smips", "smips_input": "interproscan"}, "genome-wide InterProScan run of this job"),
-            ({"tools": "cassis"}, "CASSIS needs anchor genes"),
-            ({"tools": "cassis", "cassis_anchor_source": "smips"}, "select SMIPS too"),
+            # SMIPS and InterProScan run in every job's BGC Annotate on the BGC proteins (decision 41, T316)
+            ({"tools": "antismash,smips"}, "no longer run in BGC Mining (decision 41)"),
+            ({"tools": "interproscan,antismash"}, "no longer run in BGC Mining (decision 41)"),
+            ({"tools": ["smips"]}, "no longer run in BGC Mining (decision 41)"),
+            ({"tools": "cassis"}, "at least one anchor"),
+            ({"tools": "cassis", "cassis_anchor_source": "smips"}, "SMIPS lists no anchor in BGC Mining"),
             ({"tools": "cassis", "cassis_anchor_source": "ids", "cassis_anchors": ""}, "at least one anchor"),
             ({"tools": "cassis", "cassis_anchor_source": "ids", "cassis_anchors": ["bad__id"]}, "rejected by cassis.pl"),
         ]
@@ -1242,16 +1198,17 @@ class TestAnchorToolsLauncher:
         assert launched == []
 
 
-def test_tool_ids_of_smips_and_cassis_are_separate_cards() -> None:
+def test_cassis_has_a_card_and_smips_and_interproscan_none() -> None:
+    """Decision 41 (T316): SMIPS and InterProScan run inside BGC Annotate's runner, whose card says what they did."""
     from funsuite_bgc_np.server.pipeline_runner import JobPipelineReporter
 
     reporter = JobPipelineReporter.__new__(JobPipelineReporter)
-    assert reporter._map_tool_id("SMIPS (S1)") == "smips"
     assert reporter._map_tool_id("CASSIS (S1)") == "cassis"
-    assert reporter._map_tool_id("InterProScan (S1)") == "interproscan"  # the genome-wide run (T256)
+    assert reporter._map_tool_id("SMIPS (S1)") is None
+    assert reporter._map_tool_id("InterProScan (S1)") is None
     job = JobManager().create_job("j", "S1", "/in", "/out")
-    assert {"smips", "cassis", "interproscan"} <= set(job.tools)
-    assert list(job.tools)[0] == "interproscan"  # the first card of BGC Mining: the run starts the step
+    assert "cassis" in job.tools and not {"smips", "interproscan"} & set(job.tools)
+    assert list(job.tools)[0] == "antismash"
 
 
 def test_chemical_structure_log_names_reach_the_matcher_card_never_a_maspr_one() -> None:
@@ -1274,6 +1231,7 @@ def test_launcher_availability_comes_from_the_preflight_checks(monkeypatch) -> N
     health = {
         "cassis": {"ready": False, "errors": ["perl modules missing"]},
         "interproscan": {"ready": False, "errors": ["InterProScan not installed"]},
+        "smips": {"ready": False, "errors": ["smips.pl does not compile", "InterProScan not installed"]},
         "icsbgc": {"ready": False, "errors": ["CASSIS boundary calling: meme not found"]},
         "deeppk": {"ready": False, "errors": ["Deep-PK cache directory /ro is not writable"]},
         "chamois": {"ready": False, "errors": ["chamois: env FUNSUITE_CHAMOIS_ENV names a missing prefix"]},
@@ -1282,20 +1240,13 @@ def test_launcher_availability_comes_from_the_preflight_checks(monkeypatch) -> N
     asked: list[str] = []
     scan_only: list[bool] = []
     monkeypatch.setattr(pipeline_runner, "check_tool_health", lambda tool: asked.append(tool) or health[tool])
-    monkeypatch.setattr(pipeline_runner, "smips_perl_problems", lambda: [])
     monkeypatch.setattr(
         pipeline_runner, "verify_icsbgc_dependencies", lambda skip_cassis: scan_only.append(skip_cassis) or []
     )
     assert pipeline_runner.launcher_tool_availability() == {
         "cassis": {"ready": False, "errors": ["perl modules missing"]},
-        # the genome-wide run (T256); SMIPS on it needs it and smips.pl
-        "interproscan": {"ready": False, "errors": ["InterProScan not installed"]},
-        "smips": {
-            "interproscan_ready": False,
-            "interproscan_errors": ["InterProScan not installed"],
-            "tsv_ready": True,
-            "tsv_errors": [],
-        },
+        # BGC Annotate's InterProScan and SMIPS on the BGC proteins (decision 41, T316): both checks, each error once
+        "bgc_annotate": {"ready": False, "errors": ["InterProScan not installed", "smips.pl does not compile"]},
         # icsbgc's two modes: its full gate (with the CASSIS stack) and the anchor scan alone (T71).
         "icsbgc": {
             "delimit_ready": False,
@@ -1311,17 +1262,10 @@ def test_launcher_availability_comes_from_the_preflight_checks(monkeypatch) -> N
         "paras": {"ready": False, "errors": ["PARAS file missing or truncated: model.paras.gz"]},
     }
     assert scan_only == [True]
-    assert "deeppk" in asked and "chamois" in asked and "paras" in asked
-    assert "smips" not in asked  # SMIPS's own InterProScan run is never what a web job does (T256)
+    assert {"deeppk", "chamois", "paras", "interproscan", "smips"} <= set(asked)
     health["interproscan"] = {"ready": True, "errors": []}
-    monkeypatch.setattr(pipeline_runner, "smips_perl_problems", lambda: ["smips.pl does not compile"])
-    smips = pipeline_runner.launcher_tool_availability()["smips"]
-    assert smips == {
-        "interproscan_ready": False,
-        "interproscan_errors": ["smips.pl does not compile"],
-        "tsv_ready": False,
-        "tsv_errors": ["smips.pl does not compile"],
-    }
+    health["smips"] = {"ready": True, "errors": []}
+    assert pipeline_runner.launcher_tool_availability()["bgc_annotate"] == {"ready": True, "errors": []}
 
 
 class TestLauncherAvailabilityCache:
@@ -1423,14 +1367,13 @@ class TestWorkerAnchorTools:
     def worker(self, tmp_path, monkeypatch):
         from funsuite_bgc_np.server import pipeline_runner
 
-        record: dict = {"preflight": [], "prepare_smips": [], "prepare_icsbgc": [], "discover": []}
-        # BGC Mining's gate only (BGC Annotate's, which follows it, has no tool while no annotator is built: T266).
+        record: dict = {"preflight": [], "prepare_icsbgc": [], "discover": []}
+        # BGC Mining's gate only (BGC Annotate's follows it: its tools are its annotators', T316's InterProScan and SMIPS).
         monkeypatch.setattr(
             pipeline_runner,
             "_preflight",
             lambda jm, jid, rep, step, tools: record["preflight"].append(list(tools)) if step == "bgc_mining" else None,
         )
-        monkeypatch.setattr(pipeline_runner, "prepare_smips", lambda **kw: record["prepare_smips"].append(kw))
         monkeypatch.setattr(pipeline_runner, "prepare_icsbgc", lambda **kw: record["prepare_icsbgc"].append(kw))
 
         def fake_discover(genomes, **kwargs):
@@ -1460,37 +1403,17 @@ class TestWorkerAnchorTools:
 
         return run, record
 
-    def test_smips_on_a_tsv_is_verified_without_interproscan_and_forwarded(self, worker, tmp_path):
+    def test_smips_and_interproscan_are_no_mining_tools_of_a_job(self, worker):
+        """Decision 41 (T316): the runner drops them from BGC Mining (the server refuses them before a job exists)."""
         run, record = worker
-        tsv = tmp_path / "interproscan.tsv"
-        tsv.write_text(IPR_ROW + "\n", encoding="utf-8")
-        job = run("j1", tools="smips,cassis", smips_interproscan_tsv=tsv, cassis_anchors_from_smips=True)
-        assert record["preflight"] == [["cassis", "consolidate"]]  # no InterProScan gate for smips
-        assert record["prepare_smips"][0]["interproscan_tsv"] == tsv
-        kwargs = record["discover"][0]
-        assert kwargs["tools"] == "smips,cassis"
-        assert kwargs["smips_interproscan_tsv"] == str(tsv)
-        assert kwargs["cassis_anchors_from_smips"] is True and kwargs["cassis_anchors"] is None
-        assert job.status == "failed" and "stopped after the Step 1 dispatch" in job.error_message
-
-    def test_smips_on_the_server_interproscan_is_gated_like_the_cli(self, worker):
-        """T256: SMIPS reads the job's genome-wide InterProScan run; the run is gated as the interproscan tool, SMIPS
-        for smips.pl alone, and SMIPS without the run (and without a TSV) fails before anything runs."""
-        run, record = worker
-        run("j2", tools="interproscan,smips")
-        assert record["preflight"] == [["interproscan", "consolidate"]]
-        assert [kw.get("interproscan_run") for kw in record["prepare_smips"]] == [True]
-        assert record["discover"][0]["smips_interproscan_tsv"] is None
-        job = run("j2b", tools="smips")
-        assert job.status == "failed" and "add 'interproscan'" in job.error_message
-        assert len(record["discover"]) == 1
+        run("j2", tools="antismash,interproscan,smips")
+        assert record["preflight"] == [["antismash", "consolidate"]]
+        assert record["discover"][0]["tools"] == "antismash"
 
     def test_cassis_without_anchors_fails_before_any_tool_runs(self, worker):
         run, record = worker
         job = run("j3", tools="cassis")
         assert job.status == "failed" and "CASSIS needs anchor genes" in job.error_message
-        job = run("j4", tools="cassis", cassis_anchors_from_smips=True)
-        assert job.status == "failed" and "SMIPS is not part of this run" in job.error_message
         assert record["discover"] == []
         job = run("j5", tools="cassis", cassis_anchors=["AFUA_6G09660"])
         assert record["discover"][0]["cassis_anchors"] == ["AFUA_6G09660"]
@@ -2931,53 +2854,6 @@ class TestUploadStreaming:
         # No CORS header on any answer of the upload route.
         status, _, response_headers = _send(f"{base_url}/api/upload", body=body, headers={"Content-Type": headers["Content-Type"]})
         assert status == 200 and not any(k.lower().startswith("access-control-") for k in response_headers)
-
-
-class TestInterproscanTsvStreaming:
-    server = TestServerEndpoints.server
-
-    @staticmethod
-    def _tsv(base_url: str, sample: str, parts: list[tuple[str, bytes]]):
-        body, headers = _multipart_body(parts)
-        return _raw_post(base_url, f"/api/upload/interproscan-tsv?sample={sample}", headers, body)
-
-    def test_the_tsv_is_summarised_from_disk_and_stored_whole(self, server):
-        base_url, upload_dir, _, _ = server
-        (upload_dir / "S1").mkdir()
-        rows = "".join(f"G{i % 50}\t" + IPR_ROW.split("\t", 1)[1] + "\n" for i in range(30_000))  # ~ 5 MiB, > 1 chunk
-        payload = ("# header\n\n" + rows).encode()
-        status, data = self._tsv(base_url, "S1", [("proteins.tsv", payload)])
-        assert status == 200 and (data["rows"], data["proteins"]) == (30_000, 50), data
-        stored = upload_dir / ".launcher_inputs" / "S1" / "interproscan.tsv"
-        assert stored.read_bytes() == payload
-        assert sorted(p.name for p in upload_dir.iterdir()) == [".launcher_inputs", "S1"], "no temporary file left"
-
-    def test_crlf_rows_and_a_bad_line_are_read_as_before(self, server):
-        base_url, upload_dir, _, _ = server
-        (upload_dir / "S1").mkdir()
-        good = IPR_ROW.encode()
-        assert self._tsv(base_url, "S1", [("a.tsv", good + b"\r\n" + good + b"\r\n")])[1]["rows"] == 2
-        status, data = self._tsv(base_url, "S1", [("b.tsv", good + b"\n" + good + b"\nshort\tline\n")])
-        assert status == 400 and "line 3 has 2 TAB-separated column(s)" in data["error"], data
-
-    def test_one_file_only_and_a_tsv_extension(self, server):
-        base_url, upload_dir, _, _ = server
-        (upload_dir / "S1").mkdir()
-        good = IPR_ROW.encode() + b"\n"
-        for parts in ([("a.tsv", good), ("b.tsv", good)], [("a.txt", good), ("b.tsv", good)]):
-            status, data = self._tsv(base_url, "S1", parts)
-            assert (status, data["error"]) == (400, "Upload exactly one InterProScan TSV file"), parts
-        status, data = self._tsv(base_url, "S1", [("a.txt", good)])
-        assert status == 400 and "SMIPS reads an InterProScan TSV" in data["error"]
-        assert not (upload_dir / ".launcher_inputs").exists()
-        assert sorted(p.name for p in upload_dir.iterdir()) == ["S1"]
-
-    def test_a_line_that_is_not_a_row_is_refused_without_holding_it(self, server, monkeypatch):
-        monkeypatch.setattr("funsuite_bgc_np.server.app.MAX_TSV_LINE_CHARS", 200)
-        base_url, upload_dir, _, _ = server
-        (upload_dir / "S1").mkdir()
-        status, data = self._tsv(base_url, "S1", [("a.tsv", IPR_ROW.encode() + b"\n" + b"x" * 5000)])
-        assert status == 400 and "line 2 is longer than 200 characters" in data["error"], data
 
 
 class TestStaleIncomingDirectories:

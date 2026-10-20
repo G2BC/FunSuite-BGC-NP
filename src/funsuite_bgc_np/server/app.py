@@ -51,7 +51,6 @@ from .multipart import (
     ReceivedFile,
     UploadRefused,
     boundary_of,
-    iter_text_lines,
     receive_files,
 )
 from .pipeline_runner import (
@@ -112,8 +111,6 @@ UPLOAD_READ_TIMEOUT_SECONDS = 60
 #: Where an upload is written until it is known to be acceptable: ``<upload dir>/.incoming-<pid>-*``,
 #: removed when the request ends (a name that is not a ``plain_name``, so no run can take it as a genome).
 INCOMING_PREFIX = ".incoming-"
-#: An InterProScan TSV row is a few hundred bytes; a line past this is not one (and is not held whole).
-MAX_TSV_LINE_CHARS = 4 * 1024**2
 MAX_ARCHIVE_MEMBERS = 10_000
 MAX_ARCHIVE_UNCOMPRESSED_BYTES = 8 * 1024**3
 
@@ -346,18 +343,16 @@ def _header_hostname(host_header: str) -> str:
         return ""
 
 
-#: Launcher inputs other than the genome (T70), kept per staged genome under
-#: ``<upload_dir>/.launcher_inputs/<staged sample>/`` so no mining tool ever sees them in the
-#: genome folder. The client names a kind, never a path: the server derives every location.
+#: Launcher inputs other than the genome (T70) were kept per staged genome under
+#: ``<upload_dir>/.launcher_inputs/<staged sample>/``: the InterProScan TSV SMIPS could read, which went with SMIPS's
+#: place in BGC Mining (decision 41, T316). Staging a genome still removes what an older server left there.
 LAUNCHER_INPUTS_DIR = ".launcher_inputs"
-INTERPROSCAN_TSV_NAME = "interproscan.tsv"
 
 #: Request fields that would name a tool installation or a server path. The server is
 #: unauthenticated (it binds 127.0.0.1 by default, but ``--host`` can expose it to a network), so
 #: an executable location from a request would let any client that reaches it make it run a
 #: program of its choosing: InterProScan, MEME and the perl environments come only from the
-#: server's own installation (``funsuite setup``), and an InterProScan TSV only from
-#: ``POST /api/upload/interproscan-tsv``.
+#: server's own installation (``funsuite setup``).
 LAUNCHER_PATH_FIELDS = frozenset(
     {
         "interproscan",
@@ -373,36 +368,9 @@ LAUNCHER_PATH_FIELDS = frozenset(
         "icsbgc_meme_bin_dir",
     }
 )
-#: What SMIPS reads in a web job: ``interproscan``, the genome-wide InterProScan run the job makes first (the
-#: InterProScan tool must be selected; T256), or ``uploaded_tsv``, a TSV uploaded for the staged genome.
-SMIPS_INPUTS = ("interproscan", "uploaded_tsv")
-CASSIS_ANCHOR_SOURCES = ("smips", "ids")
-
-
-def interproscan_tsv_summary(path: Path) -> tuple[int, int]:
-    """``(rows, proteins)`` of an InterProScan TSV file, or ``ValueError`` naming the first bad row.
-
-    ``smips.pl`` reads TAB-separated rows of 11 to 15 columns (lines 355-391; InterProScan 5 and 6
-    write 15, without a header). Only the shape is checked here; the SMIPS wrapper keeps the rows
-    of this genome's proteins and refuses a TSV that matches none of them. The file is read one
-    line at a time (T123): an upload is never held in memory.
-    """
-    rows = 0
-    proteins: set[str] = set()
-    for number, line in enumerate(iter_text_lines(path, max_line_chars=MAX_TSV_LINE_CHARS), start=1):
-        if not line.strip() or line.startswith("#"):
-            continue
-        columns = line.split("\t")
-        if not 11 <= len(columns) <= 15:
-            raise ValueError(
-                f"line {number} has {len(columns)} TAB-separated column(s); an InterProScan TSV "
-                "has 11 to 15 (protein ID, MD5, length, analysis, signature, ...)"
-            )
-        rows += 1
-        proteins.add(columns[0].strip())
-    if rows == 0:
-        raise ValueError("the file holds no InterProScan row")
-    return rows, len(proteins)
+#: The BGC Mining tools that left BGC Mining (decision 41, T316): BGC Annotate runs them on the proteins of the
+#: consolidated BGCs in every job, so a launch that lists one is refused, naming why.
+MOVED_TO_BGC_ANNOTATE = ("interproscan", "smips")
 
 
 def parse_anchor_ids(raw: Any) -> list[str]:
@@ -717,10 +685,6 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             self._handle_upload()
             return
 
-        if path == "/api/upload/interproscan-tsv":
-            self._handle_interproscan_tsv_upload(urllib.parse.parse_qs(parsed_url.query))
-            return
-
         if path == "/api/pipeline/start":
             self._handle_pipeline_start()
             return
@@ -807,66 +771,6 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
 
     def _launcher_inputs_dir(self, staged_sample: str) -> Path:
         return self.upload_dir / LAUNCHER_INPUTS_DIR / staged_sample
-
-    def _staged_launcher_input(self, input_path: Path, name: str) -> Path | None:
-        """A launcher input stored for the staged genome ``input_path`` (a directory directly
-        under the upload root), or ``None``."""
-        if input_path.parent != self.upload_dir.resolve():
-            return None
-        candidate = (self._launcher_inputs_dir(input_path.name) / name).resolve()
-        if self.upload_dir.resolve() not in candidate.parents or not candidate.is_file():
-            return None
-        return candidate
-
-    def _handle_interproscan_tsv_upload(self, query: dict[str, list[str]]) -> None:
-        """Store an InterProScan TSV for a staged genome: SMIPS then runs smips.pl on it instead
-        of InterProScan (T70). ``sample`` is the staged sample name ``/api/upload`` returned."""
-        staged = plain_name((query.get("sample", [""])[0] or "").strip())
-        if staged is None:
-            self.send_error_json("Missing or invalid 'sample' query parameter (the staged sample name)", status=400)
-            return
-        staging_dir = (self.upload_dir / staged).resolve()
-        if staging_dir.parent != self.upload_dir.resolve() or not staging_dir.is_dir():
-            self.send_error_json(
-                f"No staged genome named '{staged}': upload the genome first (POST /api/upload)",
-                status=404,
-            )
-            return
-
-        named: list[str] = []
-
-        def check_file(name: str) -> None:
-            if named:  # a second file with content
-                raise UploadRefused("Upload exactly one InterProScan TSV file")
-            named.append(name)
-
-        try:
-            body = self._open_multipart_body()
-            with self._incoming_files() as incoming:
-                received = self._receive_multipart_files(body, incoming, check_file)[0]
-                if not received.filename.lower().endswith(".tsv"):
-                    raise UploadRefused(
-                        f"Invalid file '{received.filename}': SMIPS reads an InterProScan TSV (.tsv, --formats tsv)"
-                    )
-                try:
-                    rows, proteins = interproscan_tsv_summary(received.path)
-                except ValueError as err:
-                    raise UploadRefused(f"'{received.filename}' is not an InterProScan TSV: {err}") from err
-                target_dir = self._launcher_inputs_dir(staged)
-                target_dir.mkdir(parents=True, exist_ok=True)
-                os.replace(received.path, target_dir / INTERPROSCAN_TSV_NAME)
-        except UploadRefused as err:  # sent once the request's files are gone, never before
-            self.send_error_json(err.message, status=err.status)
-            return
-        self.send_json_response(
-            {
-                "success": True,
-                "sample_name": staged,
-                "filename": received.filename,
-                "rows": rows,
-                "proteins": proteins,
-            }
-        )
 
     def _handle_upload(self) -> None:
         """Handle file upload with strict Step 1 extension validation."""
@@ -964,7 +868,7 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             self.send_error_json(
                 f"The launcher never takes a tool location or a server path ({', '.join(path_fields)}): "
                 "InterProScan, MEME and the perl environments come from this server's installation "
-                "('funsuite setup'), and an InterProScan TSV from POST /api/upload/interproscan-tsv.",
+                "('funsuite setup').",
                 status=400,
             )
             return
@@ -978,6 +882,14 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             tool_set = set(tools)
         else:
             self.send_error_json("tools must be a comma-separated string or a list of tool names", status=400)
+            return
+        moved = sorted(tool_set & set(MOVED_TO_BGC_ANNOTATE))
+        if moved:
+            self.send_error_json(
+                f"{', '.join(moved)} no longer run in BGC Mining (decision 41): every job's BGC Annotate runs InterProScan "
+                "and SMIPS on the proteins of the consolidated BGCs. Remove them from tools.",
+                status=400,
+            )
             return
         # Threads: a positive integer, capped at this machine's CPU count (T61); a request that
         # names none uses every CPU this server may use (T100).
@@ -1034,59 +946,22 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             )
             return
 
-        # SMIPS and CASSIS run only with their inputs (T70), as `funsuite bgc-mining` requires them.
-        smips_tsv: Path | None = None
-        if "smips" in mining_tools_list:
-            smips_input = data.get("smips_input", "interproscan")
-            if smips_input not in SMIPS_INPUTS:
-                self.send_error_json(
-                    f"smips_input must be one of {', '.join(SMIPS_INPUTS)}: the genome-wide InterProScan "
-                    "run of this job, or a TSV uploaded for the staged genome",
-                    status=400,
-                )
-                return
-            if smips_input == "interproscan" and "interproscan" not in mining_tools_list:
-                # SMIPS reads the genome-wide InterProScan run of the job (decision 35, T256): it starts none itself.
-                self.send_error_json(
-                    "SMIPS reads the genome-wide InterProScan run of this job: select the InterProScan tool too, "
-                    "or upload an InterProScan TSV for SMIPS (smips_input 'uploaded_tsv')",
-                    status=400,
-                )
-                return
-            if smips_input == "uploaded_tsv":
-                smips_tsv = self._staged_launcher_input(input_path, INTERPROSCAN_TSV_NAME)
-                if smips_tsv is None:
-                    self.send_error_json(
-                        "SMIPS on an uploaded InterProScan TSV, but none was uploaded for this "
-                        "staged genome (POST /api/upload/interproscan-tsv?sample=<staged sample>)",
-                        status=400,
-                    )
-                    return
+        # CASSIS runs only with its anchor gene IDs (T70), as `funsuite bgc-mining` requires them. SMIPS lists no anchor
+        # in BGC Mining any more (decision 41, T316): `cassis_anchor_source` 'smips' is refused.
         cassis_anchors: list[str] | None = None
-        cassis_from_smips = False
         if "cassis" in mining_tools_list:
-            source = data.get("cassis_anchor_source")
-            if source == "smips":
-                if "smips" not in mining_tools_list:
-                    self.send_error_json(
-                        "CASSIS takes its anchors from SMIPS: select SMIPS too (it runs first)",
-                        status=400,
-                    )
-                    return
-                cassis_from_smips = True
-            elif source == "ids":
-                try:
-                    cassis_anchors = parse_anchor_ids(data.get("cassis_anchors"))
-                except ValueError as err:
-                    self.send_error_json(f"CASSIS anchor genes: {err}", status=400)
-                    return
-            else:
+            source = data.get("cassis_anchor_source", "ids")
+            if source != "ids":
                 self.send_error_json(
-                    "CASSIS needs anchor genes: cassis_anchor_source 'smips' (with SMIPS selected) "
-                    "or 'ids' with cassis_anchors (locus tags of the genome annotation); cassis.pl "
-                    "has no genome-wide mode",
+                    "CASSIS needs anchor genes: cassis_anchor_source 'ids' with cassis_anchors (locus tags of the genome "
+                    "annotation); SMIPS lists no anchor in BGC Mining (decision 41) and cassis.pl has no genome-wide mode",
                     status=400,
                 )
+                return
+            try:
+                cassis_anchors = parse_anchor_ids(data.get("cassis_anchors"))
+            except ValueError as err:
+                self.send_error_json(f"CASSIS anchor genes: {err}", status=400)
                 return
 
         # icsBGC's anchor scan alone (T71): an explicit JSON boolean, off unless sent. With it the
@@ -1134,9 +1009,7 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             skip_corefinder=skip_corefinder,
             skip_bigscape=skip_bigscape,
             skip_mibig_blast=skip_mibig_blast,
-            smips_interproscan_tsv=smips_tsv,
             cassis_anchors=cassis_anchors,
-            cassis_anchors_from_smips=cassis_from_smips,
             icsbgc_skip_cassis=icsbgc_skip_cassis,
             deeppk=deeppk,
             chamois=chamois,

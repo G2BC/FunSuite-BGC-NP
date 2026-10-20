@@ -54,13 +54,15 @@ on 2026-10-20 (T257: the gliotoxin and five other anchors of Af293 chromosome 6,
 predictions and borders as MEME 4.12.0, ``docs/bgc_mining.md``). Not yet run on a native Linux
 host.
 
-**SMIPS (T35): wrapped; in the pipeline it reads the genome-wide InterProScan run (T256).** In
-``funsuite bgc-mining``, Snakemake and a web job SMIPS starts no InterProScan (decision 35: SMIPS runs once, on
-the one InterProScan run of the sample): :func:`run_smips` with ``interproscan_run`` copies the rows of its five
-members from ``results/<sample>/interproscan/interproscan.tsv`` (:func:`interproscan.run_interproscan`) for the
-genome's proteins, after checking that run finished on this genome's proteome with those members, and runs
-``smips.pl`` on them (:func:`smips_reads_interproscan_run` refuses ``smips`` without ``interproscan`` and without
-a TSV). Standalone, :func:`run_smips` writes the proteome of the genome to
+**SMIPS (T35): wrapped; in the pipeline it runs in BGC Annotate on the InterProScan run of the BGC proteins
+(decision 41, T316).** SMIPS is no BGC Mining tool any more and adds no BGC to the consolidation: BGC Annotate's
+``interproscan_ingest`` runs InterProScan on the proteins of the consolidated BGCs and then
+:func:`run_smips_on_interproscan_run` on each chunk of that run (the rows of SMIPS's five members, ``smips.pl``,
+no second InterProScan; decision 35: SMIPS runs once, on the one InterProScan run), and its anchor calls on the BGC
+genes are ``miner_core_call`` evidence. ``funsuite smips`` stays a standalone command: with ``interproscan_run``
+:func:`run_smips` copies the rows of its five members from the run ``funsuite interproscan`` made for the genome
+(:func:`interproscan.run_interproscan`), after checking that run finished on this genome's proteome with those
+members, and runs ``smips.pl`` on them. Without it, :func:`run_smips` writes the proteome of the genome to
 ``proteins.fasta`` (one protein per gene ID: the CDS ``/translation``, or the translation
 derived from the sequence; the longest isoform; ``*`` stripped as ``smips.pl`` itself does,
 lines 933-958) and the CDS outer spans to the five-column ``annotation.tsv``, runs InterProScan 6
@@ -151,7 +153,7 @@ import re
 import shutil
 import subprocess
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -411,7 +413,6 @@ __all__ = [
     "CASSISTool",
     "CassisGene",
     "CassisInputs",
-    "SMIPSTool",
     "SmipsInputs",
     "SmipsProtein",
     "bootstrap_cassis",
@@ -443,10 +444,9 @@ __all__ = [
     "resolve_anchors",
     "run_cassis",
     "run_smips",
+    "run_smips_on_interproscan_run",
     "smips_manifest_path",
-    "smips_options_from_kwargs",
     "smips_pl_compile_error",
-    "smips_reads_interproscan_run",
     "upstream_cassis_dir",
     "upstream_cassis_meme_script",
     "upstream_cassis_script",
@@ -853,14 +853,14 @@ def verify_smips_dependencies(
     """Pre-flight of the SMIPS wrapper: :func:`smips_perl_problems` and InterProScan
     (:func:`check_interproscan` for ``applications``: the pipeline release, its data, its images
     and Nextflow), or the TSV supplied in its place, which needs none of it. With
-    ``interproscan_run`` SMIPS reads the genome-wide run of BGC Mining (T256), which may not exist yet
-    when the pre-flight runs (the same job makes it first): only ``smips.pl`` and the member names are
+    ``interproscan_run`` SMIPS reads the genome-wide run of ``funsuite interproscan`` (T256; standalone since
+    decision 41, T316), which may not exist yet when the pre-flight runs: only ``smips.pl`` and the member names are
     checked here, the run itself when SMIPS starts (:func:`interproscan.interproscan_run_problems`)."""
     missing = smips_perl_problems()
     if interproscan_tsv is not None and interproscan_run:
         missing.append(
             "SMIPS reads one InterProScan output: --interproscan-tsv (a TSV computed elsewhere) or "
-            "--interproscan-run (the genome-wide run of BGC Mining), not both."
+            "--interproscan-run (the genome-wide run of funsuite interproscan), not both."
         )
     if interproscan_run:
         unknown = [app for app in normalise_interproscan_applications(applications) if member(app) is None]
@@ -970,7 +970,7 @@ def prepare_smips(
         _raise_preflight("SMIPS", missing)
     if reporter:
         if interproscan_run:
-            source = "the genome-wide InterProScan run of BGC Mining"
+            source = "the genome-wide InterProScan run of funsuite interproscan"
         elif interproscan_tsv is not None:
             source = f"TSV supplied ({interproscan_tsv})"
         else:
@@ -2066,9 +2066,10 @@ def run_cassis(
     legacy fraction spelling of ``frequency`` and wins when given. ``work_dir`` names the
     output directory explicitly instead of the ``<output_dir>/<sample>/cassis`` layout (the
     icsbgc boundary calling of T36 writes ``results/<sample>/icsbgc/boundaries/``).
-    ``anchors_from_smips`` adds the anchors a SMIPS run of the same sample listed
-    (:func:`smips_anchors_path`, next to this tool's directory), so ``smips`` must have run
-    first; a missing file is an error, never an empty anchor list.
+    ``anchors_from_smips`` (``funsuite cassis --anchors-from-smips``, standalone only since decision 41: SMIPS no
+    longer runs in BGC Mining) adds the anchors a standalone ``funsuite smips`` run of the same sample listed
+    (:func:`smips_anchors_path`, next to this tool's directory), so it must have run first; a missing file is an
+    error, never an empty anchor list.
     """
     prepare_cassis(reporter=None, meme_dir=meme_dir)
     if anchors_from_smips and work_dir is not None:
@@ -2100,8 +2101,7 @@ def run_cassis(
         if not smips_anchors.is_file():
             raise RuntimeError(
                 f"CASSIS takes its anchors from SMIPS, but {smips_anchors} does not exist: run "
-                "smips on this sample first (funsuite smips, or 'smips' before 'cassis' in "
-                "--tools, which runs it first)."
+                "'funsuite smips' on this sample first (SMIPS is no BGC Mining tool since decision 41)."
             )
     anchor_ids = resolve_anchors(anchors, anchors_file, smips_anchors)
     seeded = antismash_anchors if antismash_anchors is not None else antismash_cassis_anchors(antismash_dir)
@@ -2283,23 +2283,6 @@ def run_cassis(
     return out_dir
 
 
-def smips_reads_interproscan_run(tools: Iterable[str], interproscan_tsv: str | Path | None = None) -> bool:
-    """Whether SMIPS, in a BGC Mining run of ``tools``, reads the genome-wide InterProScan run of the same
-    run (decision 35: SMIPS runs once, on the one InterProScan run; T256). ``False`` when SMIPS is not in
-    ``tools`` or reads a TSV computed elsewhere. ``smips`` without ``interproscan`` and without a TSV is a
-    ``ValueError``: SMIPS never starts a second InterProScan in the pipeline."""
-    names = {str(tool).strip().lower() for tool in tools}
-    if "smips" not in names or interproscan_tsv:
-        return False
-    if INTERPROSCAN_TOOL not in names:
-        raise ValueError(
-            "SMIPS reads the genome-wide InterProScan run of BGC Mining (decision 35): add 'interproscan' to the "
-            "BGC Mining tools (--tools / tools.bgc_mining), or give SMIPS an InterProScan TSV computed elsewhere "
-            "(--smips-interproscan-tsv / smips.interproscan_tsv)."
-        )
-    return True
-
-
 def normalise_interproscan_applications(applications: Sequence[str] | str | None) -> list[str]:
     """SMIPS's InterProScan application names as a clean list (:func:`interproscan.normalise_applications`;
     ``None`` is :data:`SMIPS_APPLICATIONS`)."""
@@ -2426,10 +2409,11 @@ def run_smips(
     timeout_min: float | None = None,
     **kwargs: Any,
 ) -> Path:
-    """Run the upstream ``smips.pl`` on InterProScan's TSV: the genome-wide run of BGC Mining, a TSV
-    computed elsewhere, or InterProScan run here on the proteome.
+    """Run the upstream ``smips.pl`` on InterProScan's TSV of a genome (standalone ``funsuite smips``; since decision 41,
+    T316, the pipeline runs SMIPS in BGC Annotate, :func:`run_smips_on_interproscan_run`): the genome-wide run of
+    ``funsuite interproscan``, a TSV computed elsewhere, or InterProScan run here on the proteome.
 
-    ``interproscan_run`` (T256, decision 35: what the pipeline passes) reads the genome-wide run of
+    ``interproscan_run`` (T256) reads the genome-wide run of
     ``funsuite interproscan``: ``True`` is this sample's (``<output_dir>/<sample>/interproscan/``), a path
     names another run directory. The run must have finished, have asked for every member of
     ``applications`` (default the five of ``smips.pl`` line 305) and have been made on this genome's
@@ -2498,7 +2482,8 @@ def run_smips(
 
     own_tool_lifecycle = False
     if log_file is None and reporter is not None:
-        log_file = reporter.start_tool(BGC_MINING, tool_idx, total_tools, display_name)
+        # A standalone command since decision 41 (SMIPS reads BGC Annotate's InterProScan run in the pipeline).
+        log_file = reporter.start_tool(None, tool_idx, total_tools, display_name)
         own_tool_lifecycle = True
 
     def _progress(message: str) -> None:
@@ -2510,7 +2495,7 @@ def run_smips(
     if is_smips_complete(out_dir, parameters):
         _progress(f"Reused completed SMIPS output: {out_dir}")
         if reporter and own_tool_lifecycle:
-            reporter.complete_tool(BGC_MINING, tool_idx, total_tools, display_name, details=str(out_dir))
+            reporter.complete_tool(None, tool_idx, total_tools, display_name, details=str(out_dir))
         return out_dir
 
     limit = TimeLimit.start("smips", timeout_min, tool=display_name)
@@ -2747,8 +2732,133 @@ def run_smips(
         f"{len(cassis_anchors)} listed in {anchors_file.name} for cassis.pl"
     )
     if reporter and own_tool_lifecycle:
-        reporter.complete_tool(BGC_MINING, tool_idx, total_tools, display_name, details=str(out_dir))
+        reporter.complete_tool(None, tool_idx, total_tools, display_name, details=str(out_dir))
     return out_dir
+
+
+def run_smips_on_interproscan_run(
+    run_dir: str | Path,
+    out_dir: str | Path,
+    *,
+    sample: str,
+    limit: TimeLimit,
+    progress: Callable[[str], None] | None = None,
+) -> dict[str, Any]:
+    """``smips.pl`` on an InterProScan run FunSuite made (:func:`interproscan.run_interproscan_on_proteins`): BGC
+    Annotate's run on the proteins of the consolidated BGCs (decision 41, T316; ``bgc_annotate.interproscan_ingest``
+    runs it on each chunk of its run), where SMIPS reads the run's rows and starts no InterProScan.
+
+    The run must have finished and asked for SMIPS's five members (:data:`SMIPS_APPLICATIONS`); the rows of those
+    members for every protein of the run (its ``proteins.fasta``) are copied to ``<out_dir>/proteins.fasta.tsv``
+    (:func:`interproscan.copy_run_rows`), so ``smips.pl`` reads what InterProScan run with its own members alone would
+    have written, and ``smips.pl`` writes its two tables beside it; ``smips.log`` holds its output and
+    ``<sample>_smips_runs.json`` the record (the clone's commit, perl, the run read, the command, its exit status and
+    the anchors). ``smips.pl`` classifies each gene from that gene's rows alone (``%all_backbones`` keyed by the gene
+    ID, lines 349-536), so a run split in chunks gives each gene the anchor type one run over every protein gives.
+    ``limit`` bounds ``smips.pl``. Returns the record; a failure raises ``RuntimeError`` with the log's tail.
+    """
+    missing = smips_perl_problems()
+    if missing:
+        _raise_preflight("SMIPS", missing)
+    run_dir = Path(run_dir)
+    out_dir = Path(out_dir)
+    problems = interproscan_run_problems(run_dir, applications=SMIPS_APPLICATIONS)
+    if problems:
+        raise RuntimeError("SMIPS cannot read the InterProScan run:\n  - " + "\n  - ".join(problems))
+    run_manifest = load_interproscan_run(run_dir) or {}
+    out_dir.mkdir(parents=True, exist_ok=True)
+    perl = perl_executable(SMIPS_ENV_VAR)
+    smips_script = upstream_smips_script()
+    assert perl is not None and smips_script is not None  # guaranteed by smips_perl_problems
+    proteins = run_dir / str((run_manifest.get("proteome") or {}).get("file") or SMIPS_PROTEINS_FILE)
+    gene_ids = {record.id for record in SeqIO.parse(str(proteins), "fasta")}
+    tsv_file = out_dir / SMIPS_INTERPROSCAN_TSV
+    tables = [
+        f"{SMIPS_INTERPROSCAN_TSV}{SMIPS_ANCHOR_DOMAINS_SUFFIX}",
+        f"{SMIPS_INTERPROSCAN_TSV}{SMIPS_ANCHOR_GENES_SUFFIX}",
+    ]
+    for stale in (tsv_file, *(out_dir / table for table in tables)):
+        stale.unlink(missing_ok=True)
+    counts = copy_run_rows(run_dir / RUN_TSV, tsv_file, gene_ids, SMIPS_APPLICATIONS)
+    manifest: dict[str, Any] = {
+        "tool": SMIPS_METHOD,
+        "method": SMIPS_METHOD,
+        "citation": CASSIS_CITATION,
+        "tool_version": {
+            **_smips_tool_versions(perl, smips_script, None),
+            "interproscan_run": run_manifest.get("tool_version"),
+        },
+        "sample": sample,
+        "input": str(run_dir),
+        "interproscan_tsv": tsv_file.name,
+        "parameters": {
+            "applications": list(SMIPS_APPLICATIONS),
+            "interproscan": {
+                "mode": "run",
+                "run": str(run_dir),
+                "tsv_sha256": (run_manifest.get("results") or {}).get("tsv_sha256"),
+                "release": (run_manifest.get("tool_version") or {}).get("interproscan"),
+                "interpro": (run_manifest.get("tool_version") or {}).get("interpro"),
+            },
+        },
+        "runs": [
+            {
+                "step": "interproscan",
+                "mode": "run",
+                "source": str(run_dir / RUN_TSV),
+                "returncode": 0,
+                **counts,
+                "applications": list(SMIPS_APPLICATIONS),
+                "output": tsv_file.name,
+            }
+        ],
+        "results": None,
+    }
+    manifest_file = smips_manifest_path(out_dir, sample)
+    manifest_file.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    cmd = build_smips_command(smips_script, tsv_file, perl=perl)
+    smips_log = out_dir / SMIPS_LOG
+    if progress is not None:
+        progress(
+            f"smips.pl on {counts['rows']} rows of {', '.join(SMIPS_APPLICATIONS)} for {counts['proteins']} of "
+            f"{len(gene_ids)} proteins ({counts['rows_other_members']} rows of the other members left out)"
+        )
+    returncode, started, finished = _run_logged(
+        cmd, smips_log, out_dir, env=perl_run_environment(SMIPS_ENV_VAR), limit=limit
+    )
+    written = [table for table in tables if (out_dir / table).is_file()]
+    manifest["runs"].append(
+        {
+            "step": "smips",
+            "command": cmd,
+            "returncode": returncode,
+            "started": started,
+            "finished": finished,
+            "log": smips_log.name,
+            "outputs": written,
+        }
+    )
+    manifest_file.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    if returncode != 0:
+        raise RuntimeError(
+            f"smips.pl failed (exit code {returncode}).\nCommand: {' '.join(cmd)}\n"
+            f"Log: {smips_log}\n{_log_tail(smips_log)}"
+        )
+    if len(written) != len(tables):
+        raise RuntimeError(
+            f"smips.pl exited 0 but did not write {', '.join(t for t in tables if t not in written)} "
+            f"in {out_dir}.\nLog: {smips_log}\n{_log_tail(smips_log)}"
+        )
+    anchors = read_smips_anchor_genes(out_dir / tables[1])
+    types = Counter(anchor.anchor_type for anchor in anchors)
+    manifest["results"] = {
+        "anchor_genes": len(anchors),
+        "anchor_types": dict(sorted(types.items())),
+        "cassis_anchors": sum(1 for anchor in anchors if anchor.cassis_candidate),
+        "tables": tables,
+    }
+    manifest_file.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    return manifest
 
 
 # ==============================================================================
@@ -2845,8 +2955,6 @@ _CASSIS_KWARG_MAP: dict[str, str] = {
     "cassis_anchors": "anchors",
     "anchors_file": "anchors_file",
     "cassis_anchors_file": "anchors_file",
-    "anchors_from_smips": "anchors_from_smips",
-    "cassis_anchors_from_smips": "anchors_from_smips",
     "gap_length": "gap_length",
     "cassis_gap_length": "gap_length",
     "frequency": "frequency",
@@ -2885,8 +2993,8 @@ class CASSISTool(BaseTool):
     step_name = "BGC Identification"
     description = (
         "Promoter-motif & island-gap BGC border prediction with the upstream cassis.pl "
-        "(MEME/FIMO) around anchor genes (given, or listed by SMIPS); borders come only from "
-        "cassis.pl, read by the consolidation parser (T33)"
+        "(MEME/FIMO) around the anchor genes given; borders come only from cassis.pl, read by the "
+        "consolidation parser (T33)"
     )
 
     def check_dependencies(self) -> bool:
@@ -2930,94 +3038,5 @@ class CASSISTool(BaseTool):
         return is_cassis_complete(result_dir)
 
 
-#: ``discover_bgcs`` forwards every CLI option to every tool; these are the SMIPS ones.
-_SMIPS_KWARG_MAP: dict[str, str] = {
-    "interproscan": "interproscan",
-    "smips_interproscan": "interproscan",
-    "interproscan_tsv": "interproscan_tsv",
-    "smips_interproscan_tsv": "interproscan_tsv",
-    "interproscan_run": "interproscan_run",
-    "smips_interproscan_run": "interproscan_run",
-    "applications": "applications",
-    "smips_applications": "applications",
-    "precalc_lookup": "precalc_lookup",
-    "smips_precalc_lookup": "precalc_lookup",
-    "cpus": "cpus",
-    "sample_name": "sample_name",
-    "timeout_min": "timeout_min",
-}
-
-
-def smips_options_from_kwargs(kwargs: dict[str, Any]) -> dict[str, Any]:
-    """Pick the SMIPS options out of the mixed keyword arguments of ``discover_bgcs``."""
-    options: dict[str, Any] = {}
-    for key, target in _SMIPS_KWARG_MAP.items():
-        if key in kwargs and kwargs[key] is not None:
-            options[target] = kwargs[key]
-    return options
-
-
-class SMIPSTool(BaseTool):
-    """Secondary metabolite anchor-gene prediction with the upstream ``smips.pl`` (T35)."""
-
-    name = "smips"
-    step = BGC_MINING
-    step_name = "BGC Identification"
-    description = (
-        "Secondary metabolite anchor genes (PKS, NRPS, DMATS and hybrids) from InterProScan "
-        "domain annotations with the upstream smips.pl; anchor types come only from smips.pl "
-        "(it reads the genome-wide InterProScan run of BGC Mining, or a TSV supplied)"
-    )
-
-    def check_dependencies(self) -> bool:
-        missing = verify_smips_dependencies()
-        if missing:
-            raise RuntimeError(
-                "SMIPS dependencies or upstream sources are missing:\n  - "
-                + "\n  - ".join(missing)
-            )
-        return True
-
-    def bootstrap(self, reporter: PipelineReporter | None = None) -> Any:
-        return bootstrap_cassis(reporter=reporter)
-
-    def prepare(self, reporter: PipelineReporter | None = None, **kwargs: Any) -> None:
-        options = smips_options_from_kwargs(kwargs)
-        prepare_smips(
-            reporter=reporter,
-            interproscan=options.get("interproscan"),
-            interproscan_tsv=options.get("interproscan_tsv"),
-            applications=options.get("applications"),
-            interproscan_run=options.get("interproscan_run"),
-        )
-
-    run_options = frozenset(_SMIPS_KWARG_MAP)
-
-    def run(
-        self,
-        input_path: str | Path,
-        output_dir: str | Path = "results",
-        reporter: PipelineReporter | None = None,
-        log_file: Path | None = None,
-        tool_idx: int = 1,
-        total_tools: int = 1,
-        **kwargs: Any,
-    ) -> Path:
-        return run_smips(
-            input_path=input_path,
-            output_dir=output_dir,
-            reporter=reporter,
-            log_file=log_file,
-            tool_idx=tool_idx,
-            total_tools=total_tools,
-            **smips_options_from_kwargs(kwargs),
-        )
-
-    def is_complete(self, result_dir: str | Path) -> bool:
-        # Directories of the removed PyHMMER/Pfam substitute have no manifest: never reused.
-        return is_smips_complete(result_dir)
-
-
 # Register tools automatically with ToolRegistry
 registry.register(CASSISTool())
-registry.register(SMIPSTool())

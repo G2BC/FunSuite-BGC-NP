@@ -3,29 +3,8 @@
 # ==============================================================================
 
 
-# The genome-wide InterProScan run (T256, decision 32): once per sample, at the start of BGC
-# Mining, over every protein of the genome with the installed member set, GO terms and pathways.
-# smips_mining reads it (decision 35: SMIPS runs once, on this run); BGC Annotate ingests it (T268).
-# Nextflow and its Java come from the SMIPS environment (smips.yaml, the funsuite-smips env), which
-# also holds the funsuite package; the member tools run in the container engine of `funsuite setup`.
-rule interproscan:
-    input:
-        get_genome_input,
-    output:
-        directory("results/{sample}/interproscan"),
-    log:
-        "logs/{sample}/interproscan.log",
-    conda:
-        "../envs/smips.yaml"
-    threads: rule_cpus("interproscan")
-    resources:
-        mem_mb=config.get("interproscan", {}).get("mem_mb", 16000),
-        time_min=config.get("interproscan", {}).get("time_min", 10080),
-    params:
-        tool_name="interproscan",
-        extra_config=config.get("interproscan", {}),
-    script:
-        "../scripts/run_mining_tool.py"
+# InterProScan and SMIPS are no BGC Mining rules (decision 41, T316): the bgc_annotate rule runs them
+# on the proteins of the consolidated BGCs (bgc_annotate.smk).
 
 
 rule antismash_mining:
@@ -112,7 +91,6 @@ rule icsbgc_mining:
 rule cassis_mining:
     input:
         get_genome_input,
-        smips=get_cassis_smips_input,
         antismash=get_antismash_cassis_input,
     output:
         directory("results/{sample}/cassis"),
@@ -127,29 +105,6 @@ rule cassis_mining:
     params:
         tool_name="cassis",
         extra_config=config.get("cassis", {}),
-    script:
-        "../scripts/run_mining_tool.py"
-
-
-# SMIPS reads the genome-wide run of the interproscan rule (an input here) unless smips.interproscan_tsv
-# names a TSV computed elsewhere; it never starts InterProScan itself (T256).
-rule smips_mining:
-    input:
-        get_genome_input,
-        interproscan=get_smips_interproscan_input,
-    output:
-        directory("results/{sample}/smips"),
-    log:
-        "logs/{sample}/smips.log",
-    conda:
-        "../envs/smips.yaml"
-    threads: rule_cpus("smips")
-    resources:
-        mem_mb=config.get("smips", {}).get("mem_mb", 4000),
-        time_min=config.get("smips", {}).get("time_min", 60),
-    params:
-        tool_name="smips",
-        extra_config=get_smips_config,
     script:
         "../scripts/run_mining_tool.py"
 

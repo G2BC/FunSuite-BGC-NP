@@ -1,6 +1,6 @@
 # T316 · InterProScan genome-wide run: the deep-learning members by default? (decision card)
 
-**Status:** todo (decided 2026-10-20, decision 41: InterProScan runs only on the consolidated BGCs' proteins, inside BGC Annotate as its first annotator; SMIPS reads that run and leaves BGC Mining; no genome-wide run)
+**Status:** done 2026-10-20 (decision 41 built: InterProScan and SMIPS run on the consolidated BGCs' proteins inside BGC Annotate's `interproscan_ingest`; measured on Af293 chromosome 6, 177 BGC proteins in 82 min; new decision card T332)
 
 **Feature:** Step 1: one run per tool
 
@@ -100,4 +100,70 @@ Verify: the unit tier, the integration dry run, and one run of the decided defau
 
 ## Outcome
 
-(empty until the card is run)
+Done on branch `t316-interproscan-on-bgc-proteins-in-bgc-annotate` (off `t276-annotation-transcription-factors` 51f2155).
+
+**What changed.**
+
+- **InterProScan runs in BGC Annotate, on the BGC proteins only.** `interproscan_ingest` (`bgc_annotate/interproscan_ingest.py`)
+  now runs InterProScan 6.0.3.0 with every installed member (deep-learning ones included; SignalP 6 when the user's copy is
+  installed), GO terms and pathways, on each runner chunk of the scope's proteins (one FASTA record per locus tag of each
+  sequence key), through `interproscan.run_interproscan_on_proteins` (the one run function, which `funsuite interproscan` also
+  uses: same command, `--network none` Nextflow config, executor memory, record), then SMIPS on that chunk's run
+  (`cassis.run_smips_on_interproscan_run`: the rows of its five members, `smips.pl`, no InterProScan started). Its rows are
+  made from the chunk's JSON as before; SMIPS's anchor calls stay `miner_core_call` rows. Its cache key holds the install
+  (release, commit, member data, image digests, licensed members), the members, the SMIPS commit and `INGEST_VERSION` 2;
+  `required_tools` are `interproscan` (container engine included) and `smips`.
+- **The handover (minimal design).** `Annotator.provides_run` / `reads_runs` and three `AnnotatorContext` fields (`step_dir`,
+  `runs`, `chunk_dirs`). `interproscan_ingest` provides `interproscan`: its `finish` assembles the run of the scope in
+  `bgc_annotate/interproscan/` from the chunks' raw directories (`assemble_run`: InterProScan's own result objects of the
+  scope's keys, the chunks' TSV rows and proteins, a record in `funsuite interproscan`'s layout plus `scope`, `chunks`,
+  `tasks_by_chunk`). `localization` and `transcription_factors` declare `reads_runs = ("interproscan",)` and read
+  `AnnotatorContext.runs["interproscan"]` (`readable_run`: the same checks as before). The runner runs makers first (the
+  vocabulary's order), removes the run directory before the maker starts and whenever it is not made in this step run, hands
+  it over only when the maker finished, and reruns a maker's cached chunk whose raw directory is gone. `resolve_annotators`
+  and `common.smk` refuse a reader without its maker.
+- **BGC Mining loses InterProScan and SMIPS.** `base.STEP_TOOL_ORDER`, the registry (`InterProScanTool`, `SMIPSTool` gone),
+  `funsuite bgc-mining --tools`, `mining.discover_bgcs`, the consolidation (no `SMIPSParser` in `ConsolidationEngine`, so no
+  SMIPS-only BGC), the web job (no InterProScan/SMIPS cards, the TSV upload route gone, a request listing them refused with 400)
+  and Snakemake (rules `interproscan` and `smips_mining` gone, `tools.bgc_mining` with either and the `interproscan:` /
+  `smips:` sections refused at parse time). `cassis.anchors_from_smips` is `false` and `true` is refused; standalone CASSIS
+  takes explicit anchors; `funsuite bgc-mining --cassis-anchors-from-smips` is gone (`funsuite cassis --anchors-from-smips`
+  stays for a standalone `funsuite smips` run). T260's skip of antiSMASH-seeded anchors is unchanged. `funsuite interproscan`
+  and `funsuite smips` stay standalone commands (their adapters stay, no rule uses them).
+- **Pre-flight.** `required_tools_for_step("bgc_annotate")` lists `interproscan` and `smips` (CLI, the `onstart` gate, the web
+  pre-flight); `GET /api/tools/availability` has `bgc_annotate` (`ready`, `errors`), and the launcher shows a BGC Annotate
+  status section (no box: every job runs it) that blocks the start when the server cannot run it. The `bgc_annotate` rule
+  declares no InterProScan input; its scheduling `time_min` is 1440.
+- **Docs.** `docs/bgc_mining.md` §2.1.2 (what moved and why), `docs/bgc_annotate.md` §2, §8, §12 (items 1, 2, 4-8, the
+  measurement in 12.8), §14, §15 (the `interproscan_run` family-count table now counts the BGC genes only; the question stays
+  with T331), data dictionary §0d / §1.C / §8, README, `config/README.md`, `config/config.yaml`, CLAUDE.md,
+  `docs/pipeline_five_steps.md`, `docs/data_management_plan.md`, `docs/third_party_licenses.md`, the three fixture READMEs.
+- **Tests.** The InterProScan, localization and TF annotator tests run the real annotators, run function, SMIPS run, runner
+  and assembly with `tests/annotation_interproscan_testkit.py` standing in for the Nextflow and `smips.pl` processes only
+  (answering from the trimmed real runs); runner tests for the handover; workflow, server, CLI, setup and web tests for the
+  removal. A pre-existing race in `test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_the_dataset`
+  (it read the running stages after the barrier; it failed 5 of 6 times on the base under load) now reads them in the
+  barrier's action.
+
+**Measured** (author's host, Docker Desktop amd64 emulation; T276's tree of `NC_007199.1`, 9 BGCs, 177 proteins, 92,348
+residues; details in `docs/bgc_annotate.md` §12.8):
+
+- InterProScan on the 177 BGC proteins, every member: one chunk, exit 0, **4,943 s (82 min)**, 61 tasks adding up to 83 min
+  (TMbed 24, CATH 19, DeepTMHMM2 16, PANTHER 6 min; deep-learning members 52 %); largest task peak 7.75 GB (TMbed). T256's
+  genome-wide run: about 8 h for 1,248 proteins.
+- Whole `funsuite bgc-annotate`, five annotators, nothing cached: **5,292 s (88 min)**, exit 0 (DeepLoc 2.1 5.6 min).
+- Cached re-run: **7.4 s, 0 InterProScan tasks, no `smips.pl`**, every evidence table, derived table and file of
+  `bgc_annotate/interproscan/` byte-identical.
+- Rows against T276's: `antismash_harvest`, `context_ingest`, `localization` (SignalP 6, DeepTMHMM2, PTS, DeepLoc 2.1) and
+  `transcription_factors` byte-identical; `interproscan_ingest` identical but for PIRSF/PIRSR E-values (about 7.05 times
+  smaller, the ratio of proteins searched), 11 new PIRSR locations, 8 PIRSR match-level qualifiers and CATH-Gene3D on 2
+  proteins (6 rows to 8), which T332 asks the user about.
+- SMIPS: the same 10 anchor genes as T256's genome-wide SMIPS (all 10 lay in BGCs), same type, arrangement and domains; the
+  consolidation without SMIPS gives the same 9 BGCs and 177 genes.
+- Web launcher (headless Chrome, port 8316, 1280 / 390 / 320 px, light and dark): no InterProScan or SMIPS card, the BGC
+  Annotate section says ready (or why not, blocking the start), no sideways scroll, no console error; a start sends
+  `tools: antismash,funbgcex` (no InterProScan or SMIPS).
+
+**Not done / follow-ups.** T332 (decision: PIRSF/PIRSR E-values scale with the proteins one run is given). T331 keeps the
+question of a genome-wide family count. A real Snakemake run was not made (dry run only: the DAG has no `interproscan` or
+`smips_mining` job).

@@ -866,8 +866,10 @@ class TestBigscapeRuleInputScope(unittest.TestCase):
         outputs = set(re.findall(r'"results/\{sample\}/([^"/]+)(?:/[^"]*)?"', self.rules_text))
         mining = set(self.ns["BGC_MINING_MINING_TOOLS"])
         self.assertLessEqual(mining, outputs)
-        # the genome-wide InterProScan run (T256) annotates proteins and predicts no BGC: outside the scope too
-        self.assertEqual(outputs - mining, {"interproscan", "corefinder", "mibig_blast", "bigscape", "consolidated"})
+        # no BGC Mining rule writes InterProScan's or SMIPS's run since decision 41 (T316): BGC Annotate does, under
+        # bgc_annotate/, which is outside the scope (as the standalone commands' interproscan/ and smips/ are)
+        self.assertEqual(outputs - mining, {"corefinder", "mibig_blast", "bigscape", "consolidated"})
+        self.assertLessEqual({"interproscan", "smips", "bgc_annotate"}, self.non_mining)
         self.assertLessEqual(outputs - mining, self.non_mining)
         self.assertFalse(mining & self.non_mining)
 
@@ -876,10 +878,10 @@ class TestBigscapeRuleInputScope(unittest.TestCase):
         block = _parse_rule_blocks(RULES_DIR / "bgc_mining.smk")["bigscape_clustering"]
         self.assertIn("get_primary_mining_dirs", block)
         self.assertNotIn("get_sample_mining_dirs", block)
-        everything = ["antismash", "fbgm", "funbgcex", "icsbgc", "cassis", "smips", "starfish"]
+        everything = ["antismash", "fbgm", "funbgcex", "icsbgc", "cassis", "starfish"]
         ns = _load_bgc_mining_input_functions(
             {
-                "tools": {"bgc_mining": [*everything, "interproscan", "corefinder", "mibig_blast", "bigscape", "consolidate"]},
+                "tools": {"bgc_mining": [*everything, "corefinder", "mibig_blast", "bigscape", "consolidate"]},
                 "cassis": {"anchors": ["AFUA_6G09610"]},
             }
         )
@@ -2548,8 +2550,17 @@ class TestOnstartBgcAnnotateGate(unittest.TestCase):
 
     def test_an_empty_list_verifies_nothing(self):
         self.assertEqual(_gate({"tools": _no_bgc_mining()})["tools"]["bgc_annotate"], [])
-        # with no `tools.bgc_annotate` at all, the default list (none built yet) is asked
-        self.assertEqual(_gate({"tools": {"bgc_mining": []}})["tools"]["bgc_annotate"], [])
+
+    def test_with_no_list_the_defaults_whose_bgc_mining_input_runs_are_verified(self):
+        """With no `tools.bgc_annotate`, the default annotators whose BGC Mining input runs are asked: since decision
+        41 (T316) interproscan_ingest needs none, so InterProScan and SMIPS are verified whatever BGC Mining lists."""
+        from funsuite_bgc_np.setup_tools import required_tools_for_step
+
+        seen = _gate({"tools": {"bgc_mining": []}})["tools"]["bgc_annotate"]
+        defaults = ["interproscan_ingest", "context_ingest", "localization", "transcription_factors"]
+        self.assertEqual(seen, required_tools_for_step("bgc_annotate", annotators=defaults))
+        self.assertIn("interproscan", seen)
+        self.assertIn("smips", seen)
 
     def test_the_listed_annotators_tools_are_handed_to_the_gate(self):
         with mock.patch(
@@ -2647,16 +2658,14 @@ class TestOnstartConsolidationSearches(unittest.TestCase):
         self.assertIsNotNone(yaml, "PyYAML is needed to read the config files")
         config = yaml.safe_load((REPO_ROOT / "config" / "config.yaml").read_text(encoding="utf-8"))
         seen = _gate(config)
-        # The genome-wide InterProScan run and SMIPS, default tools since T256, are prepared apart: the run for the
-        # members it asks for (all installed, deep-learning ones included), SMIPS for smips.pl on that run.
-        self.assertEqual(
-            seen["tools"]["bgc_mining"], [t for t in config["tools"]["bgc_mining"] if t not in ("interproscan", "smips")]
-        )
-        self.assertEqual(seen["interproscan"], [{"applications": None, "skip_deep_learning": False}])
-        self.assertEqual(
-            seen["smips"],
-            [{"interproscan_tsv": None, "applications": config["smips"]["applications"], "interproscan_run": True}],
-        )
+        # InterProScan and SMIPS are no BGC Mining tools since decision 41 (T316): nothing prepares a genome-wide run,
+        # and the BGC Annotate gate verifies both, because interproscan_ingest (a default annotator) runs them.
+        self.assertFalse({"interproscan", "smips"} & set(config["tools"]["bgc_mining"]))
+        self.assertEqual(seen["tools"]["bgc_mining"], config["tools"]["bgc_mining"])
+        self.assertEqual(seen["interproscan"], [])
+        self.assertEqual(seen["smips"], [])
+        self.assertIn("interproscan_ingest", config["tools"]["bgc_annotate"])
+        self.assertLessEqual({"interproscan", "smips"}, set(seen["tools"]["bgc_annotate"]))
         self.assertEqual(seen["tools"]["chemical_classification"], ["bgc_mac_map", "npclassifier", "classyfire"])
         self.assertEqual(seen["tools"]["bioactivity_properties"], ["bioactivity_properties", "admet_ai"])
         self.assertEqual(seen["chemical_structure_probe"], [["stachelhaus_nn", "raichu", "bgc_mac_map"]])
@@ -2668,11 +2677,13 @@ class TestOnstartConsolidationSearches(unittest.TestCase):
         )
         # icsbgc runs as the anchor scan alone there (`skip_cassis`): it is prepared apart, not gated
         self.assertTrue(config["icsbgc"]["skip_cassis"])
-        listed = [tool for tool in config["tools"]["bgc_mining"] if tool not in ("icsbgc", "interproscan", "smips")]
+        listed = [tool for tool in config["tools"]["bgc_mining"] if tool != "icsbgc"]
         seen = _gate(config)
         self.assertEqual(seen["tools"]["bgc_mining"], listed)
-        self.assertEqual(len(seen["interproscan"]), 1)
-        self.assertTrue(seen["smips"][0]["interproscan_run"])
+        # decision 41 (T316): no genome-wide run is prepared; BGC Annotate's gate verifies InterProScan and SMIPS
+        self.assertEqual(seen["interproscan"], [])
+        self.assertEqual(seen["smips"], [])
+        self.assertLessEqual({"interproscan", "smips"}, set(seen["tools"]["bgc_annotate"]))
 
 
 class TestOnstartMemeDirectory(unittest.TestCase):
@@ -3383,18 +3394,25 @@ class TestCassisWrapperWiring(unittest.TestCase):
         _out, cmd = self._run_adapter({}, threads=2)
         self.assertEqual(cmd, ["funsuite", "cassis", "data/genomes/s1", "--output-dir", "results/s1", "--cpus", "2"])
 
-    def test_cassis_adapter_takes_the_smips_anchors_of_the_sample(self):
-        """`cassis.anchors_from_smips` -> --anchors-from-smips, and the rule waits for smips_mining."""
-        _out, cmd = self._run_adapter({"anchors_from_smips": True}, threads=2)
-        self.assertIn("--anchors-from-smips", cmd)
-        _out, cmd = self._run_adapter({"anchors_from_smips": False}, threads=2)
-        self.assertNotIn("--anchors-from-smips", cmd)
+    def test_cassis_takes_no_smips_anchors_in_the_workflow(self):
+        """Decision 41 (T316): SMIPS runs in BGC Annotate, after BGC Mining, so no SMIPS anchor exists before
+        cassis_mining: the adapter never passes --anchors-from-smips, the rule waits for no SMIPS output and
+        `cassis.anchors_from_smips: true` stops the parse."""
+        for value in (True, False):
+            _out, cmd = self._run_adapter({"anchors_from_smips": value}, threads=2)
+            self.assertNotIn("--anchors-from-smips", cmd)
         mining = (RULES_DIR / "bgc_mining.smk").read_text(encoding="utf-8")
-        cassis_rule = mining[mining.index("rule cassis_mining:") : mining.index("rule smips_mining:")]
-        self.assertIn("smips=get_cassis_smips_input", cassis_rule)
+        cassis_rule = mining[mining.index("rule cassis_mining:") : mining.index("rule starfish_mining:")]
+        self.assertNotIn("smips", cassis_rule)
         common = (RULES_DIR / "common.smk").read_text(encoding="utf-8")
-        self.assertIn('return [f"results/{wildcards.sample}/smips"]', common)
+        self.assertNotIn("get_cassis_smips_input", common)
         self.assertIn("_check_cassis_anchor_source()", common)
+        with self.assertRaises(_FakeWorkflowError) as ctx:
+            _load_bgc_mining_input_functions(
+                {"tools": {"bgc_mining": ["antismash", "cassis"]}, "cassis": {"anchors_from_smips": True, "anchors": ["X1"]}}
+            )
+        self.assertIn("cassis.anchors_from_smips", str(ctx.exception))
+        self.assertIn("decision 41", str(ctx.exception))
 
     @unittest.skipIf(yaml is None, "PyYAML not installed")
     def test_meme_helper_env_pins_the_one_meme_4_11_2_without_the_package(self):
@@ -3487,10 +3505,10 @@ class TestCassisOncePerAnchorWiring(unittest.TestCase):
 
     def test_the_two_rules_declare_the_antismash_output_only_when_antismash_runs(self):
         mining = (RULES_DIR / "bgc_mining.smk").read_text(encoding="utf-8")
-        for rule, following in (("icsbgc_mining", "cassis_mining"), ("cassis_mining", "smips_mining")):
+        for rule, following in (("icsbgc_mining", "cassis_mining"), ("cassis_mining", "starfish_mining")):
             body = mining[mining.index(f"rule {rule}:") : mining.index(f"rule {following}:")]
             self.assertIn("antismash=get_antismash_cassis_input", body, rule)
-        for rule in ("antismash_mining", "fbgm_mining", "funbgcex_mining", "smips_mining", "starfish_mining"):
+        for rule in ("antismash_mining", "fbgm_mining", "funbgcex_mining", "starfish_mining"):
             body = mining[mining.index(f"rule {rule}:") :].split("\nrule ", 1)[0]
             self.assertNotIn("get_antismash_cassis_input", body, rule)
         common = (RULES_DIR / "common.smk").read_text(encoding="utf-8")
@@ -4666,43 +4684,65 @@ class TestRuleCommandsPassTheirLogDirectory(unittest.TestCase):
                     self.assertEqual(parser.parse_args(cmd[1:]).log_dir, directory)
 
 
-class TestGenomeWideInterProScanRule(unittest.TestCase):
-    """T256 (decisions 32 and 35): the interproscan rule runs InterProScan once per sample; smips_mining reads its
-    run (an input of the rule) and never starts InterProScan itself."""
+class TestInterProScanRunsInBgcAnnotate(unittest.TestCase):
+    """Decision 41 (T316): InterProScan runs only on the proteins of the consolidated BGCs, inside the bgc_annotate job
+    (interproscan_ingest), and SMIPS reads that run there. No BGC Mining rule runs either, a config that lists one in
+    tools.bgc_mining stops the parse, and the standalone adapters keep wrapping `funsuite interproscan` /
+    `funsuite smips` on a genome."""
 
-    SMIPS_ONLY = {"tools": {"bgc_mining": ["antismash", "smips"]}}
-
-    def test_the_rules(self):
+    def test_no_bgc_mining_rule_runs_interproscan_or_smips(self):
         blocks = _parse_rule_blocks(RULES_DIR / "bgc_mining.smk")
-        rule = blocks["interproscan"]
-        self.assertIn('directory("results/{sample}/interproscan")', rule)
-        self.assertIn('"../envs/smips.yaml"', rule)  # Nextflow and its Java: the funsuite-smips env (T256's choice)
-        self.assertIn('rule_cpus("interproscan")', rule)
-        self.assertIn('tool_name="interproscan"', rule)
-        self.assertIn("run_mining_tool.py", rule)
-        smips = blocks["smips_mining"]
-        self.assertIn("interproscan=get_smips_interproscan_input", smips)
-        self.assertIn("extra_config=get_smips_config", smips)
+        self.assertNotIn("interproscan", blocks)
+        self.assertNotIn("smips_mining", blocks)
         snakefile = (REPO_ROOT / "workflow" / "Snakefile").read_text(encoding="utf-8")
-        self.assertIn('expand("results/{sample}/interproscan", sample=GENOMES)', snakefile)
+        self.assertNotIn('expand("results/{sample}/interproscan"', snakefile)
+        self.assertNotIn('expand("results/{sample}/smips"', snakefile)
+        self.assertNotIn("prepare_interproscan", snakefile)
+        self.assertNotIn("prepare_smips", snakefile)
+        common = (RULES_DIR / "common.smk").read_text(encoding="utf-8")
+        for gone in ("get_smips_interproscan_input", "get_smips_config", "get_cassis_smips_input"):
+            self.assertNotIn(gone, common)
+        self.assertNotIn("interproscan", common[common.index("BGC_MINING_MINING_TOOLS = [") :].split("]", 1)[0])
 
-    def test_smips_reads_the_run_or_a_tsv_and_nothing_else(self):
+    def test_listing_them_in_bgc_mining_stops_the_parse(self):
+        for tools in (["antismash", "interproscan"], ["antismash", "smips"], ["interproscan", "smips"]):
+            with self.subTest(tools=tools), self.assertRaises(_FakeWorkflowError) as ctx:
+                _load_bgc_mining_input_functions({"tools": {"bgc_mining": tools}})
+            self.assertIn("no longer run in BGC Mining (decision 41)", str(ctx.exception))
+            self.assertIn("interproscan_ingest", str(ctx.exception))
+        # the sections the genome-wide rules read are gone with them
+        for section in ("interproscan", "smips"):
+            with self.subTest(section=section), self.assertRaises(_FakeWorkflowError) as ctx:
+                _load_bgc_mining_input_functions({"tools": {"bgc_mining": ["antismash"]}, section: {}})
+            self.assertIn(section, str(ctx.exception))
+
+    def test_the_bgc_annotate_rule_takes_no_interproscan_input(self):
+        rule = _parse_rule_blocks(RULES_DIR / "bgc_annotate.smk")["bgc_annotate"]
+        self.assertNotIn("results/{sample}/interproscan", rule)
+        self.assertNotIn("smips", rule.split("output:", 1)[0].split("input:", 1)[1])
+        self.assertIn("bgc_mining=get_bgc_annotate_bgc_mining_inputs", rule)
         wc = types.SimpleNamespace(sample="s1")
-        with self.assertRaises(_FakeWorkflowError) as ctx:
-            _load_bgc_mining_input_functions(self.SMIPS_ONLY)
-        self.assertIn("add 'interproscan' to tools.bgc_mining", str(ctx.exception))
-        ns = _load_bgc_mining_input_functions({"tools": {"bgc_mining": ["interproscan", "smips"]}, "smips": {"applications": ["Pfam"]}})
-        self.assertEqual(ns["get_smips_interproscan_input"](wc), ["results/s1/interproscan"])
-        self.assertEqual(ns["get_smips_config"](wc), {"applications": ["Pfam"], "interproscan_run": True})
-        ns = _load_bgc_mining_input_functions({**self.SMIPS_ONLY, "smips": {"interproscan_tsv": "/data/s1.tsv"}})
-        self.assertEqual(ns["get_smips_interproscan_input"](wc), [])
-        self.assertEqual(ns["get_smips_config"](wc), {"interproscan_tsv": "/data/s1.tsv"})
-        for key, moved in (("interproscan", "interproscan.install_dir"), ("precalc_lookup", "interproscan.precalc_lookup")):
-            with self.subTest(key=key), self.assertRaises(_FakeWorkflowError) as ctx:
-                _load_bgc_mining_input_functions({"tools": {"bgc_mining": ["interproscan", "smips"]}, "smips": {key: "x"}})
-            self.assertIn(f"smips.{key} to {moved}", str(ctx.exception))
+        for listed in (["interproscan_ingest"], ["interproscan_ingest", "localization", "transcription_factors"]):
+            with self.subTest(listed=listed):
+                ns = _load_bgc_mining_input_functions({"tools": {"bgc_mining": ["antismash"], "bgc_annotate": listed}})
+                self.assertEqual(ns["get_bgc_annotate_bgc_mining_inputs"](wc), [])
 
-    def test_the_adapters(self):
+    def test_a_reader_of_the_run_needs_its_maker_in_the_same_job(self):
+        for reader in ("localization", "transcription_factors"):
+            with self.subTest(reader=reader), self.assertRaises(_FakeWorkflowError) as ctx:
+                _load_bgc_mining_input_functions({"tools": {"bgc_mining": [], "bgc_annotate": [reader]}})
+            self.assertIn("add interproscan_ingest to tools.bgc_annotate", str(ctx.exception))
+
+    def test_the_run_makers_and_readers_equal_the_annotators(self):
+        from funsuite_bgc_np.bgc_annotate import ANNOTATORS
+
+        ns = _load_bgc_mining_input_functions({"tools": {"bgc_mining": []}})
+        makers = {annotator.provides_run: name for name, annotator in ANNOTATORS.items() if annotator.provides_run}
+        readers = {name: tuple(annotator.reads_runs) for name, annotator in ANNOTATORS.items() if annotator.reads_runs}
+        self.assertEqual(ns["BGC_ANNOTATE_RUN_MAKERS"], makers)
+        self.assertEqual(ns["BGC_ANNOTATE_READS_RUNS"], readers)
+
+    def test_the_standalone_adapters(self):
         adapter = ToolAdapterFactory.get_adapter("interproscan", timeout_min=600)
         captured = {}
         with mock.patch.object(adapter, "_execute_command", side_effect=lambda cmd, log_file=None, **kw: captured.update(cmd=cmd)):
@@ -4733,18 +4773,11 @@ class TestGenomeWideInterProScanRule(unittest.TestCase):
                 smips.run(Path("data/genomes/s1"), Path("results/s1/smips"), config=config)
                 self.assertEqual(captured["cmd"][5:], expected)
 
-    def test_the_gate_reads_the_section_as_the_adapter_does(self):
+    def test_the_adapter_reads_a_switch_as_the_package_does(self):
         from adapters.interproscan import _is_true
 
-        from funsuite_bgc_np.setup_tools import _setting_is_true, interproscan_options_from_config
+        from funsuite_bgc_np.setup_tools import _setting_is_true
 
         for value in (True, False, None, "true", "TRUE ", "yes", "on", "1", "false", "no", 0, 1, [], "maybe"):
             with self.subTest(value=value):
                 self.assertEqual(_is_true(value), _setting_is_true(value))
-        self.assertEqual(
-            interproscan_options_from_config({"interproscan": {"applications": ["Pfam", " CDD "], "skip_deep_learning": "on"}}),
-            {"applications": "Pfam,CDD", "skip_deep_learning": True},
-        )
-        self.assertEqual(
-            interproscan_options_from_config({}), {"applications": None, "skip_deep_learning": False}
-        )

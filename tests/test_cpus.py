@@ -362,8 +362,6 @@ class TestRuleThreads:
             "funbgcex_mining": "funbgcex",
             "icsbgc_mining": "icsbgc",
             "cassis_mining": "cassis",
-            "smips_mining": "smips",
-            "interproscan": "interproscan",
             "starfish_mining": "starfish",
             "corefinder_annotation": "corefinder",
             "mibig_blast": "mibig_blast",

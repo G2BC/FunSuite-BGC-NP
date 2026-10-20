@@ -44,11 +44,8 @@ from ..cassis import (
     CASSIS_DEFAULT_FREQUENCY,
     CASSIS_DEFAULT_GAP_LENGTH,
     CASSIS_DEFAULT_MEME_EVALUE,
-    normalise_interproscan_applications,
-    prepare_smips,
+    SMIPS_APPLICATIONS,
     resolve_anchors,
-    smips_perl_problems,
-    smips_reads_interproscan_run,
 )
 from ..classyfire import ClassyFireConfig
 from ..consolidation.consolidator import CONSENSUS_TIER_MIN_TOOLS
@@ -60,7 +57,6 @@ from ..interproscan import (
     INTERPROSCAN_TOOL,
     INTERPROSCAN_VERSION,
     RUN_FORMATS,
-    load_interproscan_run,
     run_applications,
 )
 from ..licensed_tools import not_installed_note
@@ -161,7 +157,7 @@ CHEMICAL_STRUCTURE_PARAS_CARD = "paras"
 #: reporter calls `consolidate_sample` makes around each stage (`consolidation.etl.ConsolidationStages`,
 #: T153, T168); what the runner does with them after `discover_bgcs` is their final summary line and
 #: output.
-MINING_CARDS = ("interproscan", "antismash", "fbgm", "funbgcex", "smips", "cassis", "starfish", "icsbgc")
+MINING_CARDS = ("antismash", "fbgm", "funbgcex", "cassis", "starfish", "icsbgc")
 #: What the MIBiG search's card says when the job skips the search (`skip_mibig_blast`), and (with the
 #: reason appended) when the consolidation had no candidate BGC to search, so the stage never started.
 MIBIG_SEARCH_SKIPPED = "MIBiG search skipped"
@@ -245,11 +241,6 @@ class JobPipelineReporter(PipelineReporter):
             return "corefinder"
         if "funbgcex" in n:
             return "funbgcex"
-        # The genome-wide InterProScan run (T256), before SMIPS, which reads it.
-        if "interproscan" in n:
-            return INTERPROSCAN_TOOL
-        if "smips" in n:
-            return "smips"
         if "cassis" in n:
             return "cassis"
         if "starfish" in n:
@@ -1091,9 +1082,9 @@ def bgc_annotate_command(
 
     It names its ``annotators`` (``--annotators=``, empty for none): the ones :func:`job_parameters` records, the built
     annotators the specification runs by default whose BGC Mining input the job has (decision 21: the web job chooses
-    none; T267: ``antismash_harvest`` only when antiSMASH is among the job's BGC Mining tools, T268: ``interproscan_ingest``
-    only when InterProScan is, T269: ``context_ingest`` always, T275: ``localization`` and T276: ``transcription_factors``
-    when InterProScan is, ``annotators_for_bgc_mining``). It runs on the BGC Mining report this job wrote, writing the output-contract path the
+    none; T267: ``antismash_harvest`` only when antiSMASH is among the job's BGC Mining tools; ``interproscan_ingest``
+    (T268, T316: InterProScan and SMIPS on the BGC proteins), ``context_ingest`` (T269), ``localization`` (T275) and
+    ``transcription_factors`` (T276) always, ``annotators_for_bgc_mining``). It runs on the BGC Mining report this job wrote, writing the output-contract path the
     Snakemake rule declares (``bgc_annotate/bgc_annotate.json``). Its own run logs go under ``log_dir``. ``--cpus`` is the
     job's whole allocation (``None``: every available CPU, T100), as Chemical Structure's beside it (decision 39,
     ``docs/pipeline_five_steps.md`` §7 Q4). No ``--timeout-min``: the command bounds its annotators by
@@ -1153,7 +1144,6 @@ def job_parameters(
     skip_bigscape: bool,
     skip_mibig_blast: bool,
     starfish_sketch_merge_bp: int,
-    smips_on_tsv: bool,
     icsbgc_skip_cassis: bool,
     deeppk: bool,
     chamois: bool,
@@ -1195,26 +1185,6 @@ def job_parameters(
             "meme_evalue": CASSIS_DEFAULT_MEME_EVALUE,
             "fimo_pvalue": CASSIS_DEFAULT_FIMO_PVALUE,
         }
-    if INTERPROSCAN_TOOL in mining_tools:
-        # The genome-wide run (T256): every member the install holds (decision 21: the web job leaves none out), GO
-        # terms and pathways, offline. The run's own manifest records the members that ran and those left out.
-        bgc_mining[INTERPROSCAN_TOOL] = {
-            "release": INTERPROSCAN_VERSION,
-            "interpro": INTERPRO_DATA_VERSION,
-            "applications": run_applications(None),
-            "skip_deep_learning": False,
-            "goterms": True,
-            "pathways": True,
-            "formats": list(RUN_FORMATS),
-            "precalc_lookup": False,
-        }
-    if "smips" in mining_tools:
-        # SMIPS reads the genome-wide run (the rows of these members) or the uploaded TSV, whose analyses the
-        # uploader chose; it starts no InterProScan (decision 35).
-        bgc_mining["smips"] = {
-            "interproscan_tsv_supplied": bool(smips_on_tsv),
-            "applications": None if smips_on_tsv else normalise_interproscan_applications(None),
-        }
     if "starfish" in mining_tools:
         bgc_mining["starfish"] = {"sketch_merge_bp": starfish_sketch_merge_bp}
     bgc_mining["consolidation"] = {**defaults("consolidation"), "consensus_tier_min_tools": dict(CONSENSUS_TIER_MIN_TOOLS)}
@@ -1232,27 +1202,45 @@ def job_parameters(
         bgc_mining["bigscape"].update(defaults("bigscape"), hash_seed=BIGSCAPE_HASH_SEED, numpy_seed=BIGSCAPE_NUMPY_SEED)
     bgc_mining["corefinder"] = {"run": not skip_corefinder}
 
+    annotators = annotators_for_bgc_mining(mining_tools)
+    bgc_annotate: dict[str, Any] = {
+        # The annotators `funsuite bgc-annotate` runs: the built ones the specification runs by default whose BGC Mining
+        # input this job has (T267: antismash_harvest when antiSMASH is among its tools; interproscan_ingest, T268 and
+        # T316, context_ingest, T269, localization, T275, with DeepLoc 2.1 when the user's licensed copy is installed, and
+        # transcription_factors, T276, always). An annotator card adds its own thresholds.
+        "annotators": annotators,
+        # The annotators' thresholds (constants of the code until T282 calibrates them, spec §5 rule 4), copied from the
+        # table: T276's known-ortholog identity and coverage.
+        "thresholds": defaults("bgc_annotate"),
+        # It runs at the same time as Chemical Structure, and each of the two gets the job's whole allocation, not a
+        # share of it (decision 39, docs/pipeline_five_steps.md §7 Q4).
+        "runs_beside": CHEMICAL_STRUCTURE,
+        "cpus": resolve_cpus(cpus),
+    }
+    if "interproscan_ingest" in annotators:
+        # The InterProScan run of the BGC proteins (decision 41, T316): every member the install holds, the deep-learning
+        # ones included (decision 21: the web job leaves none out), GO terms and pathways, offline; then SMIPS on the rows
+        # of its five members. The run's own record (bgc_annotate/interproscan/) names the members that ran.
+        bgc_annotate[INTERPROSCAN_TOOL] = {
+            "scope": "the proteins of the consolidated BGCs",
+            "release": INTERPROSCAN_VERSION,
+            "interpro": INTERPRO_DATA_VERSION,
+            "applications": run_applications(None),
+            "skip_deep_learning": False,
+            "goterms": True,
+            "pathways": True,
+            "formats": list(RUN_FORMATS),
+            "precalc_lookup": False,
+        }
+        bgc_annotate["smips"] = {"applications": list(SMIPS_APPLICATIONS)}
+
     esm_mb = esm_working_set_limit() // 1_000_000
     return {
         "source": JOB_PARAMETERS_SOURCE,
         "basis": JOB_PARAMETERS_BASIS,
         "cpus": resolve_cpus(cpus),
         BGC_MINING: bgc_mining,
-        BGC_ANNOTATE: {
-            # The annotators `funsuite bgc-annotate` runs: the built ones the specification runs by default whose BGC Mining
-            # input this job has (T267: antismash_harvest when antiSMASH is among its tools; T268: interproscan_ingest when
-            # InterProScan is; T269: context_ingest always, it reads the consolidated report alone; T275: localization when
-            # InterProScan is, with DeepLoc 2.1 when the user's licensed copy is installed; T276: transcription_factors when
-            # InterProScan is). An annotator card adds its own thresholds.
-            "annotators": annotators_for_bgc_mining(mining_tools),
-            # The annotators' thresholds (constants of the code until T282 calibrates them, spec §5 rule 4), copied from the
-            # table: T276's known-ortholog identity and coverage.
-            "thresholds": defaults("bgc_annotate"),
-            # It runs at the same time as Chemical Structure, and each of the two gets the job's whole allocation, not a
-            # share of it (decision 39, docs/pipeline_five_steps.md §7 Q4).
-            "runs_beside": CHEMICAL_STRUCTURE,
-            "cpus": resolve_cpus(cpus),
-        },
+        BGC_ANNOTATE: bgc_annotate,
         CHEMICAL_STRUCTURE: {
             "engine": CHEMICAL_STRUCTURE_ENGINE,
             "skipped": list(CHEMICAL_STRUCTURE_SKIPPED),
@@ -1671,11 +1659,10 @@ def _preflight(
 def launcher_tool_availability() -> dict[str, Any]:
     """What the launcher can offer for the tools whose inputs or modes it collects (T70, T71).
 
-    The same checks as a job's pre-flight: CASSIS is ``check_tool_health("cassis")``; the genome-wide
-    InterProScan run (T256) is ``check_tool_health("interproscan")``: the install with every member, the
-    images in the container engine ``funsuite setup`` used (which must answer) and Nextflow; SMIPS is
-    reported for both of its inputs, the job's genome-wide InterProScan run (that check and ``smips.pl``)
-    and an uploaded InterProScan TSV (``smips_perl_problems``: ``smips.pl`` alone); icsBGC for both
+    The same checks as a job's pre-flight: CASSIS is ``check_tool_health("cassis")``; BGC Annotate's InterProScan
+    run of the BGC proteins (decision 41, T316) is ``check_tool_health("interproscan")`` and ``check_tool_health(
+    "smips")``: the install with every member, the images in the container engine ``funsuite setup`` used (which must
+    answer), Nextflow and ``smips.pl`` (``bgc_annotate``: a job stops at its pre-flight without them); icsBGC for both
     of its modes, every anchor delimited by ``cassis.pl`` (``check_tool_health("icsbgc")``, which
     needs the CASSIS stack) and the anchor scan alone (``verify_icsbgc_dependencies(skip_cassis=
     True)``: the PF05141 assets and packages). Deep-PK (T95) is ``check_tool_health("deeppk")``:
@@ -1688,7 +1675,7 @@ def launcher_tool_availability() -> dict[str, Any]:
     """
     cassis = check_tool_health("cassis")
     interproscan = check_tool_health(INTERPROSCAN_TOOL)
-    tsv_problems = smips_perl_problems()
+    smips = check_tool_health("smips")
     icsbgc = check_tool_health("icsbgc")
     scan_problems = verify_icsbgc_dependencies(skip_cassis=True)
     deeppk = check_tool_health("deeppk")
@@ -1696,13 +1683,10 @@ def launcher_tool_availability() -> dict[str, Any]:
     paras = check_tool_health("paras")
     return {
         "cassis": {"ready": bool(cassis["ready"]), "errors": list(cassis["errors"])},
-        "interproscan": {"ready": bool(interproscan["ready"]), "errors": list(interproscan["errors"])},
-        "smips": {
-            # SMIPS on the genome-wide run of the job (T256): the InterProScan tool and smips.pl both ready.
-            "interproscan_ready": bool(interproscan["ready"]) and not tsv_problems,
-            "interproscan_errors": [*tsv_problems, *interproscan["errors"]],
-            "tsv_ready": not tsv_problems,
-            "tsv_errors": tsv_problems,
+        # BGC Annotate's InterProScan and SMIPS (decision 41): every job runs them on the BGC proteins.
+        "bgc_annotate": {
+            "ready": bool(interproscan["ready"]) and bool(smips["ready"]),
+            "errors": list(dict.fromkeys([*interproscan["errors"], *smips["errors"]])),
         },
         "icsbgc": {
             "delimit_ready": bool(icsbgc["ready"]),
@@ -1746,29 +1730,6 @@ def cached_launcher_tool_availability() -> dict[str, Any]:
 
 def _loci(count: int) -> str:
     return f"{count} ICS locus" if count == 1 else f"{count} ICS loci"
-
-
-def interproscan_card_status(run_dir: Path) -> tuple[str, str, str]:
-    """``(status, snippet, artifact)`` of the InterProScan card, from the run's manifest (T256): the matches and the
-    proteins they fall on, the members that ran and the ones left out with why. A run without a manifest or
-    without its TSV fails the card."""
-    manifest = load_interproscan_run(run_dir)
-    results = (manifest or {}).get("results") or {}
-    tsv = run_dir / str(results.get("tsv") or "")
-    if manifest is None or not results.get("tsv") or not tsv.is_file():
-        return "failed", f"InterProScan wrote no finished run in {run_dir}", ""
-    members = manifest.get("members") or {}
-    ran = list(members.get("run") or [])
-    not_run = members.get("not_run") or {}
-    left_out = [name for name in not_run if not str(not_run[name]).startswith("not run by FunSuite")]
-    proteins = (manifest.get("proteome") or {}).get("proteins")
-    snippet = (
-        f"{results.get('rows', 0)} matches on {results.get('proteins_with_matches', 0)} of {proteins} proteins "
-        f"({results.get('rows_with_go_terms', 0)} with GO terms, {results.get('rows_with_pathways', 0)} with pathways); "
-        f"{len(ran)} members ran"
-        + (f"; not run: {', '.join(f'{name} ({not_run[name]})' for name in left_out)}" if left_out else "")
-    )
-    return "completed", snippet, str(tsv)
 
 
 def icsbgc_card_status(icsbgc_dir: Path) -> tuple[str, str, str]:
@@ -1815,20 +1776,14 @@ def icsbgc_card_status(icsbgc_dir: Path) -> tuple[str, str, str]:
     return "completed", snippet, str(summary)
 
 
-def _check_cassis_anchor_source(
-    tools: list[str], anchors: list[str] | None, from_smips: bool
-) -> None:
+def _check_cassis_anchor_source(anchors: list[str] | None) -> None:
     """Pre-flight of CASSIS's anchor genes: cassis.pl runs once per anchor and has no
-    genome-wide mode, so a job without anchors fails here, before any tool runs."""
-    if from_smips and "smips" not in tools:
+    genome-wide mode, so a job without anchors fails here, before any tool runs. SMIPS lists no
+    anchor in BGC Mining any more (decision 41, T316): the IDs are the user's."""
+    if not anchors:
         raise RuntimeError(
-            "CASSIS takes its anchors from SMIPS, but SMIPS is not part of this run: select SMIPS "
-            "too (it runs first and lists <sample>_smips_anchors.txt)."
-        )
-    if not from_smips and not anchors:
-        raise RuntimeError(
-            "CASSIS needs anchor genes: take them from SMIPS or give their IDs (locus tags of "
-            "the genome annotation). cassis.pl has no genome-wide mode."
+            "CASSIS needs anchor genes: give their IDs (locus tags of the genome annotation). "
+            "cassis.pl has no genome-wide mode."
         )
     if anchors:
         try:
@@ -2158,9 +2113,7 @@ def run_pipeline_worker(
     skip_bigscape: bool = False,
     skip_mibig_blast: bool = False,
     starfish_sketch_merge_bp: int = STARFISH_DEFAULT_SKETCH_MERGE_BP,
-    smips_interproscan_tsv: str | Path | None = None,
     cassis_anchors: list[str] | None = None,
-    cassis_anchors_from_smips: bool = False,
     icsbgc_skip_cassis: bool = False,
     deeppk: bool = False,
     chamois: bool = False,
@@ -2172,9 +2125,7 @@ def run_pipeline_worker(
     then the one merge of their reports into the dataset once both branches have ended. A failure in either branch fails the
     job and stops the other's subprocess (``ProcessStop``); a cancel lets the steps running finish and starts no other.
 
-    ``smips_interproscan_tsv`` (a TSV the server stored from an upload) replaces InterProScan for
-    SMIPS; ``cassis_anchors`` / ``cassis_anchors_from_smips`` are CASSIS's anchor genes, and
-    ``icsbgc_skip_cassis`` runs icsBGC's anchor scan alone, as the ``funsuite bgc-mining`` options of the
+    ``cassis_anchors`` are CASSIS's anchor genes, and ``icsbgc_skip_cassis`` runs icsBGC's anchor scan alone, as the ``funsuite bgc-mining`` options of the
     same names. ``cpus`` is the job's CPU allocation for every step (``None``: every CPU this
     server may use, T100): BGC Mining's tools and consolidation searches, the ``--cpus`` of BGC Annotate and of Chemical
     Structure (each gets the whole allocation while the two run at the same time: decision 39), and the torch/BLAS pools of
@@ -2231,20 +2182,12 @@ def run_pipeline_worker(
         job_manager.append_log(job_id, f"▶ {step_heading(BGC_MINING).upper()} & MOBILOME CONSENSUS")
         job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
 
-        mining_candidates = {INTERPROSCAN_TOOL, "antismash", "fbgm", "funbgcex", "cassis", "starfish", "icsbgc", "smips"}
+        mining_candidates = {"antismash", "fbgm", "funbgcex", "cassis", "starfish", "icsbgc"}
         tool_list = [t.strip().lower() for t in tools.split(",") if t.strip()]
         mining_tools_list = [t for t in tool_list if t in mining_candidates] or ["antismash"]
         sanitized_tools = ",".join(mining_tools_list)
 
         # Pre-flight: every Step 1 tool this job will call, before anything is marked running.
-        # SMIPS on a supplied InterProScan TSV needs smips.pl alone (prepare_smips below), as
-        # `funsuite bgc-mining --smips-interproscan-tsv` verifies it.
-        smips_on_tsv = "smips" in mining_tools_list and smips_interproscan_tsv is not None
-        # Otherwise SMIPS reads the genome-wide InterProScan run this job makes first (decision 35, T256): SMIPS
-        # without the InterProScan tool and without an uploaded TSV fails here, before anything runs.
-        smips_on_run = smips_reads_interproscan_run(
-            mining_tools_list, smips_interproscan_tsv if smips_on_tsv else None
-        )
         # icsBGC's anchor scan alone needs no CASSIS stack: prepare_icsbgc below verifies the
         # PF05141 assets, as `funsuite bgc-mining --icsbgc-skip-cassis` does. Without the toggle icsbgc's
         # gate requires cassis.pl, perl and MEME, and the job fails here when they are missing.
@@ -2260,7 +2203,6 @@ def run_pipeline_worker(
             skip_bigscape=skip_bigscape,
             skip_mibig_blast=skip_mibig_blast,
             starfish_sketch_merge_bp=starfish_sketch_merge_bp,
-            smips_on_tsv=smips_on_tsv,
             icsbgc_skip_cassis=icsbgc_scan_only,
             deeppk=deeppk,
             chamois=chamois,
@@ -2270,7 +2212,7 @@ def run_pipeline_worker(
             *(
                 t
                 for t in mining_tools_list
-                if t != "smips" and not (t == "icsbgc" and icsbgc_scan_only)
+                if not (t == "icsbgc" and icsbgc_scan_only)
             ),
             "consolidate",
             # The searches the consolidation makes (MIBiG DIAMOND, BiG-SCAPE, CoreFinder), as
@@ -2283,7 +2225,8 @@ def run_pipeline_worker(
         ]
         _preflight(job_manager, job_id, reporter, BGC_MINING, bgc_mining_required)
         # BGC Annotate's annotators (the defaults whose BGC Mining input the job has: decision 21, T267) are verified now
-        # too, before BGC Mining runs for hours; the command checks them again when it starts.
+        # too, before BGC Mining runs for hours; the command checks them again when it starts. Since T316 they include
+        # InterProScan and SMIPS (decision 41): the container engine must answer here, before anything runs.
         # An optional licensed tool of those annotators that is not installed (T275: DeepLoc 2.1) is said, and the job
         # runs without it (decision 39); one that is installed is verified with the others.
         for tool in absent_optional_tools(parameters[BGC_ANNOTATE]["annotators"]):
@@ -2319,14 +2262,6 @@ def run_pipeline_worker(
                 "the A domains the structure route lets a predictor read; verifying its environment and models now.",
             )
             _preflight(job_manager, job_id, reporter, CHEMICAL_STRUCTURE, ["paras"], python=chemical_structure_python(), hint=raichu_env_hint())
-        if smips_on_tsv:
-            job_manager.append_log(job_id, "Pre-flight: SMIPS on the uploaded InterProScan TSV")
-            prepare_smips(reporter=reporter, interproscan_tsv=smips_interproscan_tsv)
-        elif smips_on_run:
-            job_manager.append_log(
-                job_id, "Pre-flight: SMIPS on the genome-wide InterProScan run of this job (smips.pl; the run is checked when SMIPS starts)"
-            )
-            prepare_smips(reporter=reporter, interproscan_run=True)
         if icsbgc_scan_only:
             job_manager.append_log(
                 job_id,
@@ -2335,7 +2270,7 @@ def run_pipeline_worker(
             )
             prepare_icsbgc(reporter=reporter, skip_cassis=True)
         if "cassis" in mining_tools_list:
-            _check_cassis_anchor_source(mining_tools_list, cassis_anchors, cassis_anchors_from_smips)
+            _check_cassis_anchor_source(cassis_anchors)
         # Only now has every check above passed: said before them, the log claimed that a job
         # whose pre-flight then failed had passed it.
         reporter.complete_initialization()
@@ -2379,9 +2314,7 @@ def run_pipeline_worker(
             skip_bigscape=skip_bigscape,
             skip_mibig_blast=skip_mibig_blast,
             starfish_sketch_merge_bp=starfish_sketch_merge_bp,
-            smips_interproscan_tsv=str(smips_interproscan_tsv) if smips_on_tsv else None,
             cassis_anchors=list(cassis_anchors) if cassis_anchors else None,
-            cassis_anchors_from_smips=cassis_anchors_from_smips,
             icsbgc_skip_cassis=icsbgc_scan_only,
         )
 
@@ -2407,9 +2340,6 @@ def run_pipeline_worker(
                 # reported as a delimited cluster (T71).
                 ics_status, ics_snippet, ics_artifact = icsbgc_card_status(sample_out_dir / "icsbgc")
                 job_manager.update_tool_status(job_id, t, ics_status, ics_snippet, ics_artifact)
-            elif t == INTERPROSCAN_TOOL:
-                ips_status, ips_snippet, ips_artifact = interproscan_card_status(sample_out_dir / INTERPROSCAN_TOOL)
-                job_manager.update_tool_status(job_id, t, ips_status, ips_snippet, ips_artifact)
             else:
                 job_manager.update_tool_status(job_id, t, "completed", f"{t} mining execution finished")
 
@@ -2651,9 +2581,7 @@ def launch_pipeline_async(
     skip_bigscape: bool = False,
     skip_mibig_blast: bool = False,
     starfish_sketch_merge_bp: int = STARFISH_DEFAULT_SKETCH_MERGE_BP,
-    smips_interproscan_tsv: str | Path | None = None,
     cassis_anchors: list[str] | None = None,
-    cassis_anchors_from_smips: bool = False,
     icsbgc_skip_cassis: bool = False,
     deeppk: bool = False,
     chamois: bool = False,
@@ -2690,9 +2618,7 @@ def launch_pipeline_async(
             "skip_bigscape": skip_bigscape,
             "skip_mibig_blast": skip_mibig_blast,
             "starfish_sketch_merge_bp": starfish_sketch_merge_bp,
-            "smips_interproscan_tsv": smips_interproscan_tsv,
             "cassis_anchors": cassis_anchors,
-            "cassis_anchors_from_smips": cassis_anchors_from_smips,
             "icsbgc_skip_cassis": icsbgc_skip_cassis,
             "deeppk": deeppk,
             "chamois": chamois,

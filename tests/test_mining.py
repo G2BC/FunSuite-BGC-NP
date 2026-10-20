@@ -1160,7 +1160,8 @@ def test_every_bgc_mining_tool_takes_the_timeout_that_mine_passes_on() -> None:
 
     register_bgc_mining_tools()
     tools = registry.list_tools(step="bgc_mining")
-    assert {tool.name for tool in tools} >= {"antismash", "fbgm", "funbgcex", "icsbgc", "cassis", "smips", "starfish"}
+    assert {tool.name for tool in tools} >= {"antismash", "fbgm", "funbgcex", "icsbgc", "cassis", "starfish"}
+    assert not {"smips", "interproscan"} & {tool.name for tool in tools}  # decision 41 (T316)
     assert [tool.name for tool in tools if "timeout_min" not in tool.run_options] == []
     assert "timeout_min" in CONSOLIDATE_SAMPLE_OPTIONS
 
@@ -1318,14 +1319,14 @@ def test_every_bgc_mining_tool_declares_the_options_its_run_takes() -> None:
 
     mining.register_bgc_mining_tools()
     tools = {tool.name: tool for tool in registry.list_tools(step="bgc_mining")}
-    assert set(mining.BGC_MINING_TOOL_MODULES) | {"antismash", "smips"} <= set(tools)
+    assert set(mining.BGC_MINING_TOOL_MODULES) | {"antismash"} <= set(tools)
+    assert "smips" not in tools and "interproscan" not in tools  # decision 41 (T316)
     runs = {
         "antismash": mining.run_antismash,
         "fbgm": fbgm.run_fbgm,
         "funbgcex": funbgcex.run_funbgcex,
         "icsbgc": icsbgc.run_icsbgc,
         "cassis": cassis.run_cassis,
-        "smips": cassis.run_smips,
         "starfish": starfish.run_starfish,
         "corefinder": corefinder.annotate_with_corefinder,
     }
@@ -1337,7 +1338,6 @@ def test_every_bgc_mining_tool_declares_the_options_its_run_takes() -> None:
     for kwarg_map, run in (
         (icsbgc._ICSBGC_KWARG_MAP, icsbgc.run_icsbgc),
         (cassis._CASSIS_KWARG_MAP, cassis.run_cassis),
-        (cassis._SMIPS_KWARG_MAP, cassis.run_smips),
     ):
         # run_icsbgc reads sample_name from its **kwargs; every other target is a named parameter.
         assert set(kwarg_map.values()) - {"sample_name"} <= set(inspect.signature(run).parameters), run.__name__

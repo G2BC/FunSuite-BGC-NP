@@ -101,7 +101,6 @@ def test_bgc_mining_canonical_tool_order() -> None:
     import importlib
 
     for mod in (
-        "funsuite_bgc_np.interproscan",
         "funsuite_bgc_np.cassis",
         "funsuite_bgc_np.corefinder",
         "funsuite_bgc_np.fbgm",
@@ -117,12 +116,11 @@ def test_bgc_mining_canonical_tool_order() -> None:
     bgc_mining_tools = [t for t in registry.list_tools(step="bgc_mining") if t.name in STEP_TOOL_ORDER["bgc_mining"]]
     tool_names = [t.name for t in bgc_mining_tools]
 
+    # InterProScan and SMIPS left BGC Mining (decision 41, T316): BGC Annotate runs them on the BGC proteins
     expected_order = [
-        "interproscan",  # the genome-wide run starts BGC Mining (T256)
         "antismash",
         "fbgm",
         "funbgcex",
-        "smips",
         "cassis",
         "icsbgc",
         "starfish",

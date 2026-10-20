@@ -119,10 +119,10 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
       name: 'CASSIS & SMIPS',
       step: BGC_MINING,
       category: 'Border Delimitation',
-      methodology: 'Promoter-motif islands (MEME/FIMO) & InterProScan anchors',
-      role: 'Upstream tools delimit fungal BGC borders from shared promoter motifs around SMIPS anchor enzymes.',
+      methodology: 'Promoter-motif islands (MEME/FIMO) around anchor genes; anchor enzymes from InterProScan domains',
+      role: 'CASSIS delimits fungal BGC borders from shared promoter motifs around the anchor genes you give; SMIPS calls the anchor-enzyme type of the BGC genes.',
       status: 'wrapped',
-      statusNote: 'CASSIS: the upstream cassis.pl (T32) runs once per anchor gene, and not on an antiSMASH core gene antiSMASH\'s own CASSIS already delimited (T260); consolidation reads the cluster it reports into cassis_boundaries and a CASSIS evidence record (T33). SMIPS: the upstream smips.pl (T35) on InterProScan 6 output (T80) lists anchor genes, which CASSIS can take in the same run. Both can be started from the launcher with their inputs (T70): InterProScan on the server or an uploaded TSV; anchors from SMIPS or given IDs.',
+      statusNote: "CASSIS: the upstream cassis.pl (T32) runs once per anchor gene you give (from the launcher, T70), and not on an antiSMASH core gene antiSMASH's own CASSIS already delimited (T260); consolidation reads the cluster it reports into cassis_boundaries and a CASSIS evidence record (T33). SMIPS: the upstream smips.pl (T35) is no BGC Mining tool since decision 41: BGC Annotate runs it on the InterProScan run of the BGC proteins, and its anchor calls are evidence of the BGC genes (it adds no BGC).",
       citation: 'Wolf et al. (2016) Bioinformatics',
       doi: '10.1093/bioinformatics/btv713',
     },
@@ -370,7 +370,7 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
             </div>
             <div className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed space-y-2">
               <p>
-                Combines profile HMMs (<strong className="text-cyan-700 dark:text-cyan-300">antiSMASH 8</strong>), fungal deep learning (<strong className="text-cyan-700 dark:text-cyan-300">f-BGM</strong>), curated-database mining (<strong className="text-cyan-700 dark:text-cyan-300">FunBGCeX</strong>) and the PF05141 anchor scan for isocyanide synthases (<strong className="text-cyan-700 dark:text-cyan-300">icsbgc</strong>, each anchor delimited by the upstream cassis.pl). <strong className="text-cyan-700 dark:text-cyan-300">Starfish</strong> finds candidate Starship captains in the one genome analysed (no element boundaries: those need other genomes). <strong className="text-cyan-700 dark:text-cyan-300">SMIPS</strong> lists anchor genes from InterProScan domains and <strong className="text-cyan-700 dark:text-cyan-300">CASSIS</strong> delimits the cluster around each one.
+                Combines profile HMMs (<strong className="text-cyan-700 dark:text-cyan-300">antiSMASH 8</strong>), fungal deep learning (<strong className="text-cyan-700 dark:text-cyan-300">f-BGM</strong>), curated-database mining (<strong className="text-cyan-700 dark:text-cyan-300">FunBGCeX</strong>) and the PF05141 anchor scan for isocyanide synthases (<strong className="text-cyan-700 dark:text-cyan-300">icsbgc</strong>, each anchor delimited by the upstream cassis.pl). <strong className="text-cyan-700 dark:text-cyan-300">Starfish</strong> finds candidate Starship captains in the one genome analysed (no element boundaries: those need other genomes). <strong className="text-cyan-700 dark:text-cyan-300">CASSIS</strong> delimits the cluster around each anchor gene you give.
               </p>
               <p>
                 Candidates are merged by the FunSuite Consensus Merger (an in-house interval sweep recorded as <code className="font-mono">funsuite-heuristic:consensus-sweep</code>, not an external tool), searched against MIBiG and clustered into GCFs with <strong className="text-cyan-700 dark:text-cyan-300">BiG-SCAPE 2</strong>; <strong className="text-cyan-700 dark:text-cyan-300">CoreFinder</strong> is optional.
@@ -398,11 +398,11 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
                 Annotates every gene of each consolidated BGC (no flank genes): a role such as scaffold biosynthesis, tailoring, transport or regulation, an evidence level from E1 to E5 and the integrity of its catalytic sites, from the evidence of the mining tools and of annotation tools of its own. It starts after {stepTitle(BGC_MINING)} and runs beside {stepTitle(CHEMICAL_STRUCTURE)}.
               </p>
               <p>
-                <strong className="text-slate-900 dark:text-slate-100">No annotator yet:</strong> every job runs its runner (<code className="font-mono">funsuite bgc-annotate</code>, beside {stepTitle(CHEMICAL_STRUCTURE)}), but no annotator is built in this version, so its report says that none ran, no gene carries an annotation and no tool of it is listed below. Its specification is <code className="font-mono [overflow-wrap:anywhere]">docs/bgc_annotate.md</code>.
+                <strong className="text-slate-900 dark:text-slate-100">Annotators so far:</strong> every job runs <code className="font-mono">funsuite bgc-annotate</code> beside {stepTitle(CHEMICAL_STRUCTURE)}: the antiSMASH harvest, InterProScan 6 with every member installed (GO terms and pathways) and SMIPS on the proteins of the consolidated BGCs only (no genome-wide run), the consolidation context, localization and transcription factors write evidence tables; the reconciliation that gives each gene one role and level is not built yet, so no gene carries a role. Its specification is <code className="font-mono [overflow-wrap:anywhere]">docs/bgc_annotate.md</code>.
               </p>
             </div>
             <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-caption font-mono text-slate-700 dark:text-slate-300 font-semibold">
-              Outputs: bgc_annotate.json (no annotator yet)
+              Outputs: bgc_annotate.json, evidence/*.tsv, interproscan/
             </div>
           </div>
 

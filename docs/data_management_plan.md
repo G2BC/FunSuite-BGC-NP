@@ -24,7 +24,7 @@ FunSuite-BGC-NP/
 │       ├── funbgcex/         # Raw FunBGCeX predictions
 │       ├── cassis/           # Raw CASSIS motif co-regulation islands
 │       ├── icsbgc/           # Raw ICSBGC isocyanide predictions
-│       ├── smips/            # Raw SMIPS anchor predictions
+│       ├── smips/            # only from a standalone `funsuite smips` (since T316 SMIPS runs in BGC Annotate, bgc_annotate/raw/interproscan_ingest/<chunk>/smips/)
 │       ├── mibig_blast/      # funsuite mibig-blast / the mibig_blast rule: <sample_id>_mibig_blast.tsv/.json only, from the declared mining directories (--only)
 │       ├── consolidated/     # BGC Mining: final consolidated consensus outputs
 │       │   ├── fungi_bgc_consolidated.json  # Primary database schema for FungiBGC-View (BGC Mining; a web job also embeds the structure, classification and bioactivity reports, the web server merges them in memory when it serves a sample)

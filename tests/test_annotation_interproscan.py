@@ -1,22 +1,24 @@
-"""BGC Annotate: ingest the genome-wide InterProScan run and the SMIPS anchors (T268; ``docs/bgc_annotate.md`` §3, §4.1,
-§5, §7 and §12, "The InterProScan ingest").
+"""BGC Annotate: InterProScan 6 and SMIPS on the proteins of the consolidated BGCs (T268, T316; ``docs/bgc_annotate.md``
+§3, §4.1, §5, §7 and §12, "The InterProScan run").
 
-The annotator ``interproscan_ingest`` runs no tool: it reads the genome-wide InterProScan 6 run BGC Mining wrote
-(``results/<sample>/interproscan/``) and SMIPS's anchor table. These tests read a trimmed real run of InterProScan 6.0.3.0
-(every free member plus SignalP 6, ``tests/fixtures/annotation/interproscan_ingest/``, README there) inside a synthetic
-results tree whose consolidated BGCs hold its five proteins, and check: one ``domain`` row per member match location
-with the member's release, the architecture rule, the GO terms and pathways, SMIPS's anchor type, the localization
-members left to T275 with or without the deep-learning members (``--skip-deep-learning``), a protein of the scope that
-the run lacks stopping the annotator, one set of rows per sequence reported at every locus tag, a re-ingest that adds
+Since decision 41 (T316) the annotator ``interproscan_ingest`` runs InterProScan 6 with every installed member (the
+deep-learning ones included), GO terms and pathways, then SMIPS on that run, on the proteins of the consolidated BGCs, in
+chunks through the runner's cache, and assembles the run of the scope (``bgc_annotate/interproscan/``) that
+``localization`` and ``transcription_factors`` read. The unit tier runs no tool: ``tests/annotation_interproscan_testkit.py``
+stands in for Nextflow's and ``smips.pl``'s processes, answering with a trimmed real run of InterProScan 6.0.3.0 (every
+free member plus SignalP 6, ``tests/fixtures/annotation/interproscan_ingest/``, README there) and SMIPS's table of it,
+while FunSuite's own code (the run, its record, SMIPS's run, the annotator, the runner, the assembly) runs as it does for
+real. These tests check: one ``domain`` row per member match location with the member's release, the architecture rule,
+the GO terms and pathways, SMIPS's anchor type, the localization members left to T275, every installed member asked for,
+a run that fails or answers for fewer proteins than it was sent stopping the annotator, the run assembled from its
+chunks with the same rows as one run, one set of rows per sequence reported at every locus tag, a cached re-run that runs
 nothing, the JSON read one result at a time, and the workflow and web wiring.
 """
 
 from __future__ import annotations
 
-import copy
 import csv
 import json
-import shutil
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +27,7 @@ from Bio import SeqIO
 from Bio.Seq import Seq
 from Bio.SeqFeature import FeatureLocation, SeqFeature
 from Bio.SeqRecord import SeqRecord
+from annotation_interproscan_testkit import FakeInterProScan, chunk_dirs
 
 from funsuite_bgc_np import interproscan, step_reports
 from funsuite_bgc_np.annotation_contract import sequence_key, vocabulary
@@ -52,6 +55,7 @@ BGCS: dict[str, list[str]] = {
 #: InterProScan's library names of the localization and topology members (T275's, spec §4.1).
 LOCALIZATION_LIBRARIES = {"SignalP", "DeepTMHMM2", "TMbed", "Phobius", "DeepTMHMM"}
 DEEP_LEARNING = ["DeepTMHMM2", "TMbed", "SignalP-Euk"]
+EVIDENCE = step_reports.bgc_annotate_evidence_table(ANNOTATOR)
 
 
 def _json() -> dict[str, Any]:
@@ -66,37 +70,12 @@ def _proteins() -> dict[str, str]:
     return {r.id: str(r.seq) for r in SeqIO.parse(str(FIXTURE / "interproscan" / "proteins.fasta"), "fasta")}
 
 
-def _write_run(run_dir: Path, data: dict[str, Any], record: dict[str, Any], *, indent: int | None = 1) -> None:
-    """The run's JSON and its record, the record's ``json_bytes`` kept equal to the file (as the run writes them)."""
-    run_dir.mkdir(parents=True, exist_ok=True)
-    path = run_dir / "interproscan.json"
-    path.write_text(json.dumps(data, indent=indent) + "\n", encoding="utf-8")
-    record = copy.deepcopy(record)
-    record["results"]["json_bytes"] = path.stat().st_size
-    (run_dir / RECORD).write_text(json.dumps(record, indent=2), encoding="utf-8")
-
-
-def _tree(
-    root: Path,
-    *,
-    run: bool = True,
-    smips: bool = True,
-    data: dict[str, Any] | None = None,
-    record: dict[str, Any] | None = None,
-    extra_genes: dict[str, str] | None = None,
-    tool_runs: dict[str, Any] | None = None,
-) -> Path:
-    """A results tree: ``interproscan/`` and ``smips/`` (the fixture's, or ``data`` / ``record``) and the BGC Mining
-    report and GenBank of :data:`BGCS`; ``extra_genes`` (locus tag -> translation) adds genes to BGC_B. The genes sit at
-    synthetic coordinates: the ingest finds a protein by its sequence key, never by position."""
+def _tree(root: Path, *, extra_genes: dict[str, str] | None = None) -> Path:
+    """A results tree: the BGC Mining report and GenBank of :data:`BGCS` (``extra_genes``, locus tag -> translation,
+    adds genes to BGC_B), and nothing else: the annotator runs InterProScan and SMIPS itself. The genes sit at synthetic
+    coordinates: the run is tied to a protein by its sequence key, never by position."""
     sample = root / SAMPLE
     (sample / "consolidated").mkdir(parents=True, exist_ok=True)
-    if run:
-        shutil.copytree(FIXTURE / "interproscan", sample / "interproscan")
-        if data is not None or record is not None:
-            _write_run(sample / "interproscan", data if data is not None else _json(), record if record is not None else _record())
-    if smips:
-        shutil.copytree(FIXTURE / "smips", sample / "smips")
     proteins = {**_proteins(), **(extra_genes or {})}
     bgcs = {name: list(tags) for name, tags in BGCS.items()}
     bgcs["BGC_B"].extend(extra_genes or {})
@@ -128,25 +107,30 @@ def _tree(
             }
             for bgc_id, tags in bgcs.items()
         ],
-        "metadata": {"tool_runs": tool_runs if tool_runs is not None else {"SMIPS": {"predictions": 1, "notes": []}}},
+        "metadata": {"tool_runs": {}},
     }
     (sample / step_reports.BGC_MINING_REPORT).write_text(json.dumps(report), encoding="utf-8")
     return sample
 
 
-def _run(sample: Path) -> BgcAnnotateReport:
+def _run(sample: Path, fake: FakeInterProScan | None = None, annotator: InterProScanIngest | None = None) -> BgcAnnotateReport:
     scope = load_scope(sample / step_reports.BGC_MINING_REPORT)
-    return run_bgc_annotate(scope, sample / step_reports.BGC_ANNOTATE_REPORT, [InterProScanIngest()], cpus=2)
+    with (fake or FakeInterProScan()).active():
+        return run_bgc_annotate(scope, sample / step_reports.BGC_ANNOTATE_REPORT, [annotator or InterProScanIngest()], cpus=2)
 
 
 def _table(sample: Path) -> list[dict[str, str]]:
     csv.field_size_limit(10**8)
-    with open(sample / step_reports.bgc_annotate_evidence_table(ANNOTATOR), encoding="utf-8", newline="") as handle:
+    with open(sample / EVIDENCE, encoding="utf-8", newline="") as handle:
         return list(csv.DictReader(handle, delimiter="\t"))
 
 
+def _tool_runs(report: BgcAnnotateReport) -> dict[str, Any]:
+    return {run.tool: run for run in report.tool_runs if run.annotator == ANNOTATOR}
+
+
 def _tool_run(report: BgcAnnotateReport):
-    return next(run for run in report.tool_runs if run.annotator == ANNOTATOR)
+    return _tool_runs(report)["InterProScan"]
 
 
 def _summary(report: BgcAnnotateReport) -> dict[str, Any]:
@@ -161,28 +145,15 @@ def _rows(sample: Path, locus_tag: str, feature_type: str) -> list[dict[str, Any
     ]
 
 
-def _skip_deep_learning(data: dict[str, Any], record: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
-    """The same run as ``--skip-deep-learning`` writes it: no match of a deep-learning member, and the record says so
-    (``interproscan.members_not_run``'s reason)."""
-    data = copy.deepcopy(data)
-    for result in data["results"]:
-        result["matches"] = [
-            m for m in result["matches"] if m["signature"]["signatureLibraryRelease"]["library"] not in {"DeepTMHMM2", "TMbed", "SignalP"}
-        ]
-    record = copy.deepcopy(record)
-    record["parameters"]["skip_deep_learning"] = True
-    record["parameters"]["applications"] = [a for a in record["parameters"]["applications"] if a not in DEEP_LEARNING]
-    record["members"]["run"] = [a for a in record["members"]["run"] if a not in DEEP_LEARNING]
-    record["members"]["deep_learning"] = []
-    for name in DEEP_LEARNING:
-        record["members"]["not_run"][name] = "deep-learning member left out (--skip-deep-learning / interproscan.skip_deep_learning)"
-    return data, record
+def _assembled(sample: Path) -> Path:
+    return sample / "bgc_annotate" / "interproscan"
 
 
 @pytest.fixture(scope="module")
-def ingested(tmp_path_factory) -> tuple[Path, BgcAnnotateReport]:
+def ingested(tmp_path_factory) -> tuple[Path, BgcAnnotateReport, FakeInterProScan]:
     sample = _tree(tmp_path_factory.mktemp("ingest"))
-    return sample, _run(sample)
+    fake = FakeInterProScan()
+    return sample, _run(sample, fake), fake
 
 
 # --------------------------------------------------------------------------- the fixture and the member table
@@ -222,24 +193,50 @@ class TestTheFixtureAndTheMembers:
 
 
 class TestTheRows:
-    def test_it_runs_no_tool_and_records_the_run(self, ingested):
-        sample, report = ingested
+    def test_it_runs_interproscan_and_smips_on_the_scope_and_records_the_runs(self, ingested):
+        sample, report, fake = ingested
         assert report.status == "annotated"
-        run = _tool_run(report)
-        assert (run.annotator, run.tool, run.tool_version, run.version_source, run.status) == (ANNOTATOR, "InterProScan", "6.0.3.0", "live", "done")
-        assert run.command == []
-        assert run.inputs == [
-            f"interproscan/{RECORD}",
-            "interproscan/interproscan.json",
-            "smips/proteins.fasta.tsv.anchor_genes.csv",
-            "smips/proteins.fasta",
-        ]
+        runs = _tool_runs(report)
+        assert set(runs) == {"InterProScan", "SMIPS", "funsuite"}
+        run = runs["InterProScan"]
+        assert (run.annotator, run.tool_version, run.version_source, run.status) == (ANNOTATOR, "6.0.3.0", "live", "done")
         assert (run.keys_searched, run.keys_with_rows) == (5, 4)  # AFUA_6G09530 has no match: searched, no row
+        # the command with <chunk> for each chunk's directory (every chunk's own is in its record), GO terms and pathways
+        assert "--goterms" in run.command and "--pathways" in run.command and "--no-matches-api" in run.command
+        assert run.command[run.command.index("--input") + 1] == "<chunk>/proteins.fasta"
         databases = {database.name: database.version for database in run.databases}
         assert databases["InterPro"] == "110.0" and databases["Pfam"] == "38.2" and databases["PANTHER"] == "19.0"
+        assert (runs["SMIPS"].tool_version, runs["SMIPS"].status, runs["SMIPS"].keys_with_rows) == ("cfbd7fc", "done", 1)
+        # one InterProScan run and one SMIPS run, on the five proteins of the consolidated BGCs and nothing else
+        assert sorted(fake.chunks[0]) == sorted(tag for tags in BGCS.values() for tag in tags) and len(fake.chunks) == 1
+        assert fake.smips_runs == 1
+
+    def test_every_installed_member_is_asked_for_the_deep_learning_ones_included(self, ingested):
+        _sample, _report, fake = ingested
+        (asked,) = fake.applications
+        assert asked == interproscan.expected_applications(fake.licensed()) == fake.record["parameters"]["applications"]
+        assert set(DEEP_LEARNING) <= set(asked)
+
+    def test_the_run_of_the_scope_is_assembled_for_the_annotators_after_it(self, ingested):
+        sample, report, _fake = ingested
+        run_dir = _assembled(sample)
+        assert interproscan.interproscan_run_problems(run_dir) == []
+        record = interproscan.load_interproscan_run(run_dir)
+        assert record["scope"] == {"proteins": "the proteins of the consolidated BGCs (BGC Annotate's scope, decision 41)", "annotator": ANNOTATOR}
+        assert (record["proteome"]["proteins"], record["proteome"]["sequence_keys"], record["results"]["json_results"]) == (5, 5, 5)
+        assert record["members"]["run"] == _record()["members"]["run"] and record["members"]["deep_learning"] == DEEP_LEARNING
+        (chunk,) = chunk_dirs(sample)
+        assert record["chunks"] == [{"chunk": chunk.name, "results_taken": 5}] and [r["chunk"] for r in record["runs"]] == [chunk.name]
+        assert record["results"]["json_bytes"] == (run_dir / "interproscan.json").stat().st_size
+        # InterProScan's own result objects, unchanged: the source run's for the five sequences
+        assembled = {sequence_key(r["sequence"]): r for r in RunJsonStream(run_dir / "interproscan.json")}
+        for result in _json()["results"]:
+            assert assembled[sequence_key(result["sequence"])]["matches"] == result["matches"]
+        assert _summary(report)["run"]["dir"] == "bgc_annotate/interproscan"
+        assert (_summary(report)["run"]["chunks"], _summary(report)["run"]["chunks_run_now"]) == (1, 1)
 
     def test_one_domain_row_per_location_of_every_member_but_the_localization_ones(self, ingested):
-        sample, _ = ingested
+        sample, _report, _fake = ingested
         proteins = {sequence_key(seq): tag for tag, seq in _proteins().items()}
         expected: set[tuple[str, str, str, int, int, str]] = set()
         for result in _json()["results"]:
@@ -258,7 +255,7 @@ class TestTheRows:
         assert not {r["db_name"] for r in rows} & LOCALIZATION_LIBRARIES
 
     def test_a_domain_row_carries_the_member_the_entry_the_scores_and_the_model_coverage(self, ingested):
-        sample, _ = ingested
+        sample, _report, _fake = ingested
         pfam = {r["feature_id"]: r for r in _rows(sample, "AFUA_6G09600", "domain") if r["db_name"] == "Pfam"}
         m20 = pfam["PF01546"]
         assert (m20["q_start"], m20["q_end"], m20["score"], m20["score_kind"], m20["evalue"]) == ("80", "372", "107.0", "bitscore", "3.9e-27")
@@ -278,7 +275,7 @@ class TestTheRows:
         assert all(r["level_hint"] == "E5" for r in _rows(sample, "AFUA_6G09770", "domain") if r["db_name"] == "MobiDB-lite")
 
     def test_mobidb_lite_sub_features_of_one_span_are_one_row(self, ingested):
-        sample, _ = ingested
+        sample, _report, _fake = ingested
         spans: dict[tuple[str, str], list[str | None]] = {}
         for result in _json()["results"]:
             for match in result["matches"]:
@@ -296,7 +293,7 @@ class TestTheRows:
         assert any(len(features) > 1 for features in spans.values())  # the fixture has such a span
 
     def test_the_architecture_is_ordered_non_overlapping_pfam_then_ncbifam(self, ingested):
-        sample, _ = ingested
+        sample, _report, _fake = ingested
         (row,) = _rows(sample, "AFUA_6G09600", "domain_architecture")
         # PF07687 (M20_dimer, 205-298) sits in the gap of the discontinuous PF01546 (80-204, 299-372): both are kept;
         # TIGR01891 (NCBIfam, 26-371) overlaps PF01546 and is left out
@@ -310,7 +307,7 @@ class TestTheRows:
         assert nrps[0] == "PF00501"  # AMP-binding first
 
     def test_go_terms_and_pathways_are_one_row_per_term_with_what_carries_it(self, ingested):
-        sample, _ = ingested
+        sample, _report, _fake = ingested
         proteins = {sequence_key(seq): tag for tag, seq in _proteins().items()}
         go: dict[str, set[str]] = {}
         pathways: dict[str, set[str]] = {}
@@ -336,7 +333,7 @@ class TestTheRows:
         assert lysine["feature_label"] == "L-lysine biosynthesis II" and lysine["qualifiers"]["database"] == "MetaCyc"
 
     def test_smips_gives_the_anchor_type_of_its_anchor_gene(self, ingested):
-        sample, report = ingested
+        sample, report, _fake = ingested
         (row,) = _rows(sample, "AFUA_6G09610", "miner_core_call")
         assert (row["feature_id"], row["tool"], row["tool_version"], row["method"]) == ("SMIPS:NRPS", "SMIPS", "cfbd7fc", "upstream:smips@cfbd7fc")
         assert (row["evidence_class"], row["level_hint"]) == ("imported_tool_output", "E3")
@@ -347,11 +344,17 @@ class TestTheRows:
             r for r in _table(sample) if r["locus_tag"] == "AFUA_6G09610" and r["feature_type"] == "miner_core_call"
         ]
         smips = _summary(report)["smips"]
-        assert (smips["status"], smips["anchor_genes"], smips["anchors_in_scope"]) == ("ingested", 1, 1)
-        assert report.bgc_annotate_warnings == []  # SMIPS read this run's TSV
+        assert (smips["anchor_genes"], smips["anchor_types"], smips["genes_with_rows"]) == (1, {"NRPS": 1}, ["AFUA_6G09610"])
+        assert smips["method"] == ["upstream:smips@cfbd7fc"]
+        assert report.bgc_annotate_warnings == []
+        # SMIPS read the chunk's run: the rows of its five members, copied from the run's TSV
+        (chunk,) = chunk_dirs(sample)
+        smips_record = json.loads((chunk / "smips" / f"{SAMPLE}_smips_runs.json").read_text())
+        assert smips_record["parameters"]["interproscan"]["mode"] == "run"
+        assert smips_record["runs"][0]["rows"] > 0 and smips_record["runs"][0]["rows_other_members"] > 0
 
     def test_every_row_is_a_valid_evidence_row_of_a_type_the_vocabulary_gives_the_ingest(self, ingested):
-        sample, _ = ingested
+        sample, _report, _fake = ingested
         owned = {name for name, entry in vocabulary().feature_types.items() if any(e.annotator == ANNOTATOR for e in entry.emitters)}
         rows = _table(sample)
         assert {r["feature_type"] for r in rows} == owned == {"domain", "domain_architecture", "go_term", "pathway", "miner_core_call"}
@@ -368,7 +371,7 @@ class TestTheRows:
 
 class TestTheMembers:
     def test_the_localization_members_are_counted_and_left_to_t275(self, ingested):
-        _sample, report = ingested
+        _sample, report, _fake = ingested
         members = _summary(report)["members"]
         for name in ("DeepTMHMM2", "TMbed"):
             assert members[name]["status"] == "run" and members[name]["deep_learning"] is True
@@ -380,32 +383,21 @@ class TestTheMembers:
         assert members["SignalP-Euk"]["status"] == "run" and members["SignalP-Euk"]["locations_on_scope_proteins"] == 0
         assert members["Phobius"]["status"] == "not_run" and "not installed" in members["Phobius"]["why"]
         assert members["Pfam"]["rows"] == "domain rows at E3, and the domain architecture"
-        run = _summary(report)["run"]
-        assert run["skip_deep_learning"] is False and run["deep_learning_members_run"] == DEEP_LEARNING
-        assert _summary(report)["scope"] == {
-            "proteins": 5,
-            "found_in_the_run": 5,
-            "with_a_match": 4,
-            "with_interproscan_rows": 4,
-            "no_match": 1,
-            "proteins_of_the_run_outside_the_scope": 0,
-        }
+        assert _summary(report)["run"]["deep_learning_members_run"] == DEEP_LEARNING
+        assert _summary(report)["scope"] == {"proteins": 5, "found_in_the_run": 5, "with_a_match": 4, "with_interproscan_rows": 4, "no_match": 1}
 
-    def test_a_run_without_the_deep_learning_members_gives_the_same_rows_and_says_why(self, tmp_path, ingested):
-        full_sample, _ = ingested
-        data, record = _skip_deep_learning(_json(), _record())
-        sample = _tree(tmp_path, data=data, record=record)
-        report = _run(sample)
-        assert _tool_run(report).status == "done"
-        evidence = step_reports.bgc_annotate_evidence_table(ANNOTATOR)
-        assert (sample / evidence).read_bytes() == (full_sample / evidence).read_bytes()  # no localization row either way
-        summary = _summary(report)
-        assert summary["run"]["skip_deep_learning"] is True and summary["run"]["deep_learning_members_run"] == []
-        for name in DEEP_LEARNING:
-            assert summary["members"][name]["status"] == "not_run"
-            assert summary["members"][name]["why"].startswith("deep-learning member left out")
-            assert summary["members"][name]["locations_on_scope_proteins"] == 0
-        assert summary["scope"]["with_a_match"] == 4  # AFUA_6G09540 keeps its other matches
+    def test_a_licensed_member_not_installed_is_not_asked_for_and_says_why(self, tmp_path, ingested):
+        full_sample, _report, _fake = ingested
+        record = _record()
+        record["tool_version"]["licensed"] = {}  # the user installed no SignalP 6
+        fake = FakeInterProScan(record=record)
+        sample = _tree(tmp_path)
+        report = _run(sample, fake)
+        assert _tool_run(report).status == "done" and "SignalP-Euk" not in fake.applications[0]
+        assert (sample / EVIDENCE).read_bytes() == (full_sample / EVIDENCE).read_bytes()  # no localization row either way
+        signalp = _summary(report)["members"]["SignalP-Euk"]
+        assert signalp["status"] == "not_run" and signalp["rows"] == "none: the run did not have this member" and signalp["why"]
+        assert _summary(report)["run"]["deep_learning_members_run"] == ["DeepTMHMM2", "TMbed"]
 
     def test_a_member_the_table_does_not_know_is_ingested_at_e3_with_a_warning(self, tmp_path):
         data = _json()
@@ -417,8 +409,8 @@ class TestTheMembers:
                 "locations": [{"start": 5, "end": 50, "representative": False, "score": 12.5}],
             }
         )
-        sample = _tree(tmp_path, data=data)
-        report = _run(sample)
+        sample = _tree(tmp_path)
+        report = _run(sample, FakeInterProScan(data=data))
         (row,) = [r for r in _rows(sample, "AFUA_6G09770", "domain") if r["db_name"] == "NewDB"]
         assert row["level_hint"] == "E3" and row["score"] == "" and row["qualifiers"]["score"] == 12.5  # a score of no known kind
         assert any("NewDB" in w.message for w in report.bgc_annotate_warnings)
@@ -438,8 +430,8 @@ class TestTheMembers:
                 "locations": [{"start": 100, "end": 160, "representative": False, "score": 14.25}],
             },
         ]
-        sample = _tree(tmp_path, data=data)
-        _run(sample)
+        sample = _tree(tmp_path)
+        _run(sample, FakeInterProScan(data=data))
         rows = {r["db_name"]: r for r in _rows(sample, "AFUA_6G09770", "domain")}
         assert rows["InterPro-N"]["level_hint"] == "E4"
         assert (rows["PROSITE profiles"]["score"], rows["PROSITE profiles"]["score_kind"]) == ("14.25", "normalized_score")
@@ -451,8 +443,8 @@ class TestTheMembers:
         panther.update(
             {"model-ac": "PTHR11014:SF63", "name": "A SUBFAMILY", "goXRefs": [{"id": "GO:0008152", "name": "metabolic process", "category": "BIOLOGICAL_PROCESS"}]}
         )
-        sample = _tree(tmp_path, data=data)
-        _run(sample)
+        sample = _tree(tmp_path)
+        _run(sample, FakeInterProScan(data=data))
         (row,) = [r for r in _rows(sample, "AFUA_6G09600", "domain") if r["db_name"] == "PANTHER"]
         assert row["feature_id"] == "PTHR11014" and row["qualifiers"]["subfamily"] == "PTHR11014:SF63"
         (go,) = [r for r in _rows(sample, "AFUA_6G09600", "go_term") if r["feature_id"] == "GO:0008152"]
@@ -468,70 +460,57 @@ class TestTheMembers:
 
 
 class TestTheInput:
-    def test_a_gene_the_run_lacks_is_a_bgc_mining_defect_that_stops_the_annotator(self, tmp_path):
-        sample = _tree(tmp_path, extra_genes={"AFUA_6G09999": "MKLPQRSTVWY"})
-        report = _run(sample)
+    def test_a_protein_the_run_answers_nothing_for_stops_the_annotator(self, tmp_path):
+        sample = _tree(tmp_path)
+        report = _run(sample, FakeInterProScan(drop=["AFUA_6G09770"]))
         run = _tool_run(report)
         assert report.status == "no_annotator_run" and run.status == "failed"
-        assert "1 gene(s) of the consolidated BGCs have no result in the genome-wide InterProScan run" in run.reason
-        assert "AFUA_6G09999" in run.reason and "BGC Mining defect" in run.reason and "never runs InterProScan" in run.reason
-        assert not (sample / step_reports.bgc_annotate_evidence_table(ANNOTATOR)).exists()
+        assert "1 gene(s) of the consolidated BGCs have no result in the InterProScan run" in run.reason
+        assert "AFUA_6G09770" in run.reason and "Run funsuite bgc-annotate again" in run.reason
+        assert not (sample / EVIDENCE).exists() and not _assembled(sample).exists()
 
-    def test_a_gene_whose_translation_differs_from_the_run_names_the_isoform_case(self, tmp_path):
+    def test_no_install_says_what_to_do(self, tmp_path):
+        run = _tool_run(_run(_tree(tmp_path), FakeInterProScan(installed=False)))
+        assert run.status == "failed" and "InterProScan is not installed (funsuite setup --tools interproscan)" in run.reason
+
+    def test_a_failed_run_fails_the_annotator_and_no_run_is_left_to_read(self, tmp_path):
         sample = _tree(tmp_path)
-        report = json.loads((sample / step_reports.BGC_MINING_REPORT).read_text())
-        gbk = list(SeqIO.parse(str(sample / step_reports.BGC_MINING_GENBANK), "genbank"))
-        for feature in gbk[0].features:
-            if feature.qualifiers["locus_tag"] == ["AFUA_6G09600"]:
-                feature.qualifiers["translation"] = ["MKLPQRSTVWY"]
-        SeqIO.write(gbk, str(sample / step_reports.BGC_MINING_GENBANK), "genbank")
-        (sample / step_reports.BGC_MINING_REPORT).write_text(json.dumps(report))
-        run = _tool_run(_run(sample))
-        assert run.status == "failed" and "in the run under the same identifier with another sequence" in run.reason
-
-    def test_no_run_says_what_to_do(self, tmp_path):
-        run = _tool_run(_run(_tree(tmp_path, run=False)))
-        assert run.status == "failed" and "BGC Mining wrote no genome-wide InterProScan run" in run.reason
-        assert "leave interproscan_ingest out" in run.reason
-
-    def test_an_unfinished_run_is_refused(self, tmp_path):
-        record = _record()
-        record["runs"][-1]["returncode"] = 1
-        run = _tool_run(_run(_tree(tmp_path, record=record)))
-        assert run.status == "failed" and "did not finish" in run.reason
-
-    def test_a_json_changed_after_the_run_is_refused(self, tmp_path):
-        sample = _tree(tmp_path)
-        with open(sample / "interproscan" / "interproscan.json", "a", encoding="utf-8") as handle:
-            handle.write(" ")
-        run = _tool_run(_run(sample))
-        assert run.status == "failed" and "changed after the run" in run.reason
+        stale = _assembled(sample)
+        stale.mkdir(parents=True)
+        (stale / RECORD).write_text(json.dumps(_record()))  # an earlier step run's: never read
+        report = _run(sample, FakeInterProScan(fail=True))
+        run = _tool_run(report)
+        assert run.status == "failed" and "InterProScan failed (exit code 1" in run.reason
+        assert not stale.exists()
 
     def test_a_json_of_another_release_is_refused(self, tmp_path):
         data = _json()
         data["interproscan-version"] = "6.0.2.2"
-        run = _tool_run(_run(_tree(tmp_path, data=data)))
+        run = _tool_run(_run(_tree(tmp_path), FakeInterProScan(data=data)))
         assert run.status == "failed" and "not this run's" in run.reason
 
-    def test_without_smips_the_run_is_ingested_and_the_summary_says_smips_did_not_run(self, tmp_path):
-        sample = _tree(tmp_path, smips=False, tool_runs={})
-        report = _run(sample)
-        assert _tool_run(report).status == "done" and _summary(report)["smips"]["status"] == "not_run"
-        assert not [r for r in _table(sample) if r["feature_type"] == "miner_core_call"]
-
-    def test_a_smips_run_the_report_records_without_its_table_is_refused(self, tmp_path):
-        run = _tool_run(_run(_tree(tmp_path, smips=False)))
-        assert run.status == "failed" and "records a SMIPS run" in run.reason
-
-    def test_smips_that_read_another_tsv_is_ingested_with_a_warning(self, tmp_path):
+    def test_a_failed_smips_run_fails_the_annotator(self, tmp_path):
         sample = _tree(tmp_path)
-        manifest = sample / "smips" / f"{SAMPLE}_smips_runs.json"
-        data = json.loads(manifest.read_text())
-        data["parameters"]["interproscan"]["tsv_sha256"] = "0" * 64
-        manifest.write_text(json.dumps(data))
-        report = _run(sample)
-        assert _tool_run(report).status == "done" and _rows(sample, "AFUA_6G09610", "miner_core_call")
-        assert any("SMIPS read another InterProScan TSV" in w.message for w in report.bgc_annotate_warnings)
+        fake = FakeInterProScan(smips_fail=True)
+        report = _run(sample, fake)
+        assert _tool_run(report).status == "failed" and "smips.pl failed (exit code 2)" in _tool_run(report).reason
+        assert len(fake.chunks) == 1 and not _assembled(sample).exists()
+
+    def test_a_smips_anchor_of_a_gene_the_run_was_not_given_is_refused(self, tmp_path):
+        rows = (FIXTURE / "smips" / "proteins.fasta.tsv.anchor_genes.csv").read_text().splitlines(keepends=True)
+        fake = FakeInterProScan()
+        sample = _tree(tmp_path)
+        original = fake._smips_process
+
+        def answer_for_another_gene(cmd, log_path, cwd, env=None, *, limit):
+            returned = original(cmd, log_path, cwd, env, limit=limit)
+            anchors = Path(f"{cmd[-1]}.anchor_genes.csv")
+            anchors.write_text(anchors.read_text() + rows[-1].replace("AFUA_6G09610", "AFUA_6G09611"))
+            return returned
+
+        fake._smips_process = answer_for_another_gene
+        run = _tool_run(_run(sample, fake))
+        assert run.status == "failed" and "SMIPS names AFUA_6G09611, a gene the InterProScan run it read was not given" in run.reason
 
 
 # --------------------------------------------------------------------------- one sequence, every locus tag; re-ingest
@@ -541,43 +520,79 @@ class TestSequencesAndTheCache:
     def test_one_set_of_rows_per_sequence_is_reported_at_both_locus_tags(self, tmp_path):
         twin = _proteins()["AFUA_6G09600"]
         sample = _tree(tmp_path, extra_genes={"AFUA_6G09600_COPY": twin})
-        report = _run(sample)
+        fake = FakeInterProScan()
+        report = _run(sample, fake)
         assert _tool_run(report).status == "done" and (_tool_run(report).keys_searched, _tool_run(report).keys_with_rows) == (5, 4)
         original = [r for r in _table(sample) if r["locus_tag"] == "AFUA_6G09600"]
         copied = [r for r in _table(sample) if r["locus_tag"] == "AFUA_6G09600_COPY"]
         assert original and [r["evidence_id"] for r in original] == [r["evidence_id"] for r in copied]
         assert {r["bgc_ids"] for r in copied} == {"BGC_B"} and {r["bgc_ids"] for r in original} == {"BGC_A"}
         assert _summary(report)["rows_by_feature_type"]["domain_architecture"] == {"gene_rows": 5, "genes": 5}
+        # both locus tags are sent and InterProScan names the one sequence by both: the run of the scope holds both
+        assert {"AFUA_6G09600", "AFUA_6G09600_COPY"} <= set(fake.chunks[0])
+        (result,) = [r for r in RunJsonStream(_assembled(sample) / "interproscan.json") if sequence_key(r["sequence"]) == sequence_key(twin)]
+        assert sorted(x["id"] for x in result["xref"]) == ["AFUA_6G09600", "AFUA_6G09600_COPY"]
+        proteome = interproscan.load_interproscan_run(_assembled(sample))["proteome"]
+        assert (proteome["proteins"], proteome["sequence_keys"]) == (6, 5)
 
-    def test_two_identifiers_of_one_sequence_in_the_run_give_the_same_rows(self, tmp_path, ingested):
-        full_sample, _ = ingested
-        data = _json()
-        result = next(r for r in data["results"] if r["xref"][0]["id"] == "AFUA_6G09600")
-        result["xref"].append({"name": "AFUA_6G09600_PARALOG", "id": "AFUA_6G09600_PARALOG"})
-        sample = _tree(tmp_path, data=data)
-        assert _tool_run(_run(sample)).status == "done"
-        evidence = step_reports.bgc_annotate_evidence_table(ANNOTATOR)
-        assert (sample / evidence).read_bytes() == (full_sample / evidence).read_bytes()
-
-    def test_a_re_ingest_adds_nothing(self, tmp_path):
+    def test_a_cached_re_run_runs_nothing_and_writes_the_same_bytes(self, tmp_path):
         sample = _tree(tmp_path)
         first = _run(sample)
-        table = (sample / step_reports.bgc_annotate_evidence_table(ANNOTATOR)).read_bytes()
-        second = _run(sample)
-        assert (sample / step_reports.bgc_annotate_evidence_table(ANNOTATOR)).read_bytes() == table
+        table = (sample / EVIDENCE).read_bytes()
+        run_files = {name: (_assembled(sample) / name).read_bytes() for name in ("interproscan.json", "interproscan.tsv", "proteins.fasta", RECORD)}
+        fake = FakeInterProScan()
+        second = _run(sample, fake)
+        assert fake.chunks == [] and fake.smips_runs == 0  # no InterProScan task, no smips.pl
+        assert (sample / EVIDENCE).read_bytes() == table
+        assert {name: (_assembled(sample) / name).read_bytes() for name in run_files} == run_files
         cache = second.metadata["cache"][ANNOTATOR]
         assert (cache["chunks_run"], cache["chunks_reused"], cache["proteins_searched_now"]) == (0, 1, 0)
         assert cache["cache_key"] == first.metadata["cache"][ANNOTATOR]["cache_key"]
-        assert _summary(second) == _summary(first)
+        assert _summary(second)["run"]["chunks_run_now"] == 0
+        assert {**_summary(second), "run": {**_summary(second)["run"], "chunks_run_now": 1}} == _summary(first)
+        assert [r.command for r in second.tool_runs] == [r.command for r in first.tool_runs]
 
-    def test_another_run_changes_the_cache_key(self, tmp_path):
+    def test_a_cached_chunk_whose_run_is_gone_runs_again(self, tmp_path):
+        sample = _tree(tmp_path)
+        _run(sample)
+        (chunk,) = chunk_dirs(sample)
+        for path in sorted(chunk.rglob("*"), reverse=True):
+            path.unlink() if path.is_file() else path.rmdir()
+        chunk.rmdir()
+        fake = FakeInterProScan()
+        report = _run(sample, fake)
+        assert len(fake.chunks) == 1 and _tool_run(report).status == "done"
+        assert report.metadata["cache"][ANNOTATOR]["chunks_run"] == 1
+
+    def test_another_install_changes_the_cache_key(self, tmp_path):
         sample = _tree(tmp_path)
         first = _run(sample).metadata["cache"][ANNOTATOR]["cache_key"]
-        data = _json()
-        next(r for r in data["results"] if r["xref"][0]["id"] == "AFUA_6G09770")["matches"].pop()
-        _write_run(sample / "interproscan", data, _record())
-        second = _run(sample).metadata["cache"][ANNOTATOR]
-        assert second["cache_key"] != first and second["chunks_run"] == 1
+        record = _record()
+        record["tool_version"]["member_data"]["Pfam"] = "39.0"
+        fake = FakeInterProScan(record=record)
+        second = _run(sample, fake).metadata["cache"][ANNOTATOR]
+        assert second["cache_key"] != first and second["chunks_run"] == 1 and len(fake.chunks) == 1
+
+    def test_chunks_assemble_into_the_run_one_chunk_gives(self, tmp_path, ingested):
+        """Three chunks of two, two and one protein: three InterProScan and SMIPS runs, one run of the scope, the same
+        rows byte for byte as one chunk (InterProScan's result for a sequence is its own; spec §12.8 explains the
+        E-values of a real run, which a batch can change)."""
+        full_sample, full_report, _fake = ingested
+
+        class SmallChunks(InterProScanIngest):
+            chunk_size = 2
+
+        sample = _tree(tmp_path)
+        fake = FakeInterProScan()
+        report = _run(sample, fake, SmallChunks())
+        assert sorted(len(chunk) for chunk in fake.chunks) == [1, 2, 2] and fake.smips_runs == 3
+        assert (sample / EVIDENCE).read_bytes() == (full_sample / EVIDENCE).read_bytes()
+        record = interproscan.load_interproscan_run(_assembled(sample))
+        assert len(record["chunks"]) == 3 and sum(c["results_taken"] for c in record["chunks"]) == 5
+        assert record["proteome"]["proteins"] == 5 and len(record["runs"]) == 3
+        assert interproscan.interproscan_run_problems(_assembled(sample)) == []
+        assert _summary(report)["smips"] == _summary(full_report)["smips"]
+        assert _summary(report)["scope"] == _summary(full_report)["scope"]
 
 
 # --------------------------------------------------------------------------- the JSON, one result at a time
@@ -627,24 +642,25 @@ class TestTheStream:
 
 
 class TestTheWiring:
-    def test_it_is_built_default_and_needs_interproscan_in_bgc_mining(self):
+    def test_it_is_built_default_and_needs_no_bgc_mining_tool(self):
         assert ANNOTATORS[ANNOTATOR] is InterProScanIngest and ANNOTATOR in default_annotator_names()
-        assert InterProScanIngest.required_tools == () and InterProScanIngest.reads_bgc_mining_tools == ("interproscan",)
-        assert ANNOTATOR in annotators_for_bgc_mining(["interproscan", "smips"])
-        assert ANNOTATOR not in annotators_for_bgc_mining(["antismash", "smips"])
+        assert InterProScanIngest.required_tools == ("interproscan", "smips") and InterProScanIngest.reads_bgc_mining_tools == ()
+        assert InterProScanIngest.provides_run == "interproscan"
+        assert ANNOTATOR in annotators_for_bgc_mining([]) and ANNOTATOR in annotators_for_bgc_mining(["antismash"])
 
-    def test_listing_it_without_interproscan_stops_the_parse(self):
+    def test_listing_it_needs_no_interproscan_in_bgc_mining(self):
         from test_annotation_runner import _parse_common, _WorkflowError
 
-        with pytest.raises(_WorkflowError, match="interproscan_ingest reads the output of interproscan"):
-            _parse_common({"tools": {"bgc_mining": ["antismash", "consolidate"], "bgc_annotate": ["interproscan_ingest"]}})
+        _parse_common({"tools": {"bgc_mining": ["antismash", "consolidate"], "bgc_annotate": ["interproscan_ingest"]}})
+        with pytest.raises(_WorkflowError, match="no longer run in BGC Mining"):
+            _parse_common({"tools": {"bgc_mining": ["interproscan", "consolidate"], "bgc_annotate": ["interproscan_ingest"]}})
 
-    def test_the_rule_declares_the_run_it_reads(self):
+    def test_the_rule_declares_no_interproscan_run(self):
         from types import SimpleNamespace
 
         from test_annotation_runner import _parse_common
 
-        inputs = _parse_common({"tools": {"bgc_mining": ["interproscan", "antismash", "smips", "consolidate"]}})["get_bgc_annotate_bgc_mining_inputs"]
-        assert inputs(SimpleNamespace(sample="s1")) == ["results/s1/antismash", "results/s1/interproscan"]
-        listed = _parse_common({"tools": {"bgc_mining": ["interproscan", "consolidate"], "bgc_annotate": ["interproscan_ingest"]}})
-        assert listed["get_bgc_annotate_bgc_mining_inputs"](SimpleNamespace(sample="s1")) == ["results/s1/interproscan"]
+        inputs = _parse_common({"tools": {"bgc_mining": ["antismash", "consolidate"]}})["get_bgc_annotate_bgc_mining_inputs"]
+        assert inputs(SimpleNamespace(sample="s1")) == ["results/s1/antismash"]
+        listed = _parse_common({"tools": {"bgc_mining": ["consolidate"], "bgc_annotate": ["interproscan_ingest"]}})
+        assert listed["get_bgc_annotate_bgc_mining_inputs"](SimpleNamespace(sample="s1")) == []

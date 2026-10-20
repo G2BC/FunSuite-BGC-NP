@@ -1,10 +1,15 @@
-"""BGC Annotate (Step 2): ingest the genome-wide InterProScan run and the SMIPS anchors of BGC Mining (T268; spec §3,
-§4.1, §5, §7 and §12, "The InterProScan ingest").
+"""BGC Annotate (Step 2): InterProScan and SMIPS on the proteins of the consolidated BGCs (T268, T316; spec §3, §4.1,
+§5, §7 and §12, "The InterProScan run").
 
-The annotator ``interproscan_ingest`` runs no tool. BGC Mining ran InterProScan 6 once over every protein of the genome
-(decision 32, T256: ``results/<sample>/interproscan/``, the record ``<sample>_interproscan_run.json`` beside
-InterProScan's own JSON and TSV), and SMIPS classified its anchor genes from that run (``results/<sample>/smips/``). This
-module reads both for the proteins of the consolidated BGCs (spec §1) and writes gene rows:
+The annotator ``interproscan_ingest`` runs InterProScan 6 on the proteins of the consolidated BGCs (decision 41: the
+union of every BGC Mining tool's BGCs, BGC Annotate's scope, spec §1; there is no genome-wide InterProScan run any
+more), through the runner's per-key cache and chunks: each chunk of proteins is one run of
+:func:`~funsuite_bgc_np.interproscan.run_interproscan_on_proteins` with every member ``funsuite setup`` installed (the
+deep-learning members included), GO terms and pathways, one FASTA record per locus tag of each sequence key, and then
+one ``smips.pl`` on that run's rows of SMIPS's five members
+(:func:`~funsuite_bgc_np.cassis.run_smips_on_interproscan_run`); InterProScan's and SMIPS's files are kept under
+``bgc_annotate/raw/interproscan_ingest/<chunk>/``. A re-run with nothing changed starts no InterProScan, and a scope
+that gained proteins runs InterProScan on those alone. Its gene rows:
 
 * ``domain``: one row per location of every member's signature match (``feature_id`` the member's accession; the member,
   its release, the InterPro entry, the signature's type, the model coverage, discontinuous fragments, sites and
@@ -16,22 +21,26 @@ module reads both for the proteins of the consolidated BGCs (spec §1) and write
   own terms when its TreeGrafter step assigned a subfamily);
 * ``pathway``: one row per MetaCyc or Reactome pathway the matched InterPro entries cross-reference;
 * ``miner_core_call``: SMIPS's anchor type of an anchor gene (``SMIPS:<anchor type>``), read from ``smips.pl``'s own
-  table through ``consolidation.parsers.smips``.
+  table through ``consolidation.parsers.smips``. SMIPS no longer runs in BGC Mining (decision 41): its calls on the
+  BGC genes are this evidence, and it adds no BGC to the consolidation.
+
+Once every chunk is done, :meth:`InterProScanIngest.finish` assembles the run of the scope's proteins in
+``bgc_annotate/interproscan/`` (:func:`assemble_run`: the results of the scope's sequence keys from the chunks'
+``interproscan.json`` and ``.tsv``, unchanged, and a record in the layout of ``funsuite interproscan``'s), which the
+runner hands to the annotators that read it in the same step run (``Annotator.reads_runs``: ``localization``,
+``transcription_factors``).
 
 The localization and topology members (SignalP, DeepTMHMM2, TMbed, Phobius) are the localization annotator's (T275,
 spec §4.1 ``signal_peptide`` / ``tm_topology``; it writes the rows of SignalP, DeepTMHMM2 and Phobius, the sources spec
-§4.1 names, and counts TMbed's): their matches are counted here, per member, and written as no row, so a
-run without them (``--skip-deep-learning``, the user's choice of decision card T316) and a run with them give the same
-rows here and no localization row is ever made up. Which members the run had, and why the others did not run, is the
-record's (``members``), repeated in the run's summary.
+§4.1 names, and counts TMbed's): their matches are counted here, per member, and written as no row, so no localization
+row is ever made up. Which members the run had, and why the others did not run, is the record's (``members``), repeated
+in the run's summary.
 
-A protein of the scope is found in the run by its sequence key (spec §1.5), computed from the sequence InterProScan
-read: one set of rows per sequence, reported by the runner at every locus tag that carries it. A protein of the scope that
-is not in the run is a BGC Mining defect: the annotator fails, naming its genes, and the step exits with an error;
-BGC Annotate never runs InterProScan (decision 32). InterProScan's JSON is read one result at a time
-(:class:`~funsuite_bgc_np.interproscan.RunJsonStream`), so a genome-wide JSON of several GB is never held in memory;
-the TSV is not read (the JSON has every value the TSV has, and the scores, E-values, model bounds, sites, entry types
-and pathway names the TSV does not).
+A protein of the scope is tied to its result by its sequence key (spec §1.5), computed from the sequence InterProScan
+read: one set of rows per sequence, reported by the runner at every locus tag that carries it. A protein InterProScan
+wrote no result for fails its chunk. InterProScan's JSON is read one result at a time
+(:class:`~funsuite_bgc_np.interproscan.RunJsonStream`); the TSV is not read here (the JSON has every value the TSV has,
+and the scores, E-values, model bounds, sites, entry types and pathway names the TSV does not; SMIPS reads the TSV).
 """
 
 from __future__ import annotations
@@ -39,9 +48,11 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 import threading
+import time
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -49,47 +60,77 @@ from Bio import SeqIO
 
 from .. import __version__ as FUNSUITE_VERSION
 from ..annotation_contract import NoUsableTranslation, sequence_key, vocabulary
-from ..consolidation.models import AnnotationDatabase, ConsolidatedSampleReport, heuristic_method, upstream_method
+from ..consolidation.models import AnnotationDatabase, heuristic_method, upstream_method
 from ..consolidation.parsers.base import safe_read_json
 from ..consolidation.parsers.smips import (
     SMIPS_ANCHOR_GENES_SUFFIX,
     SMIPS_MANIFEST_SUFFIX,
-    SMIPSParser,
     SmipsAnchor,
     read_smips_anchor_genes,
     smips_method_label,
 )
 from ..interproscan import (
+    INTERPRO_DATA_VERSION,
+    INTERPROSCAN_CITATION,
+    INTERPROSCAN_IMAGE_DIGESTS,
+    INTERPROSCAN_METHOD,
     INTERPROSCAN_TOOL,
     RUN_JSON,
     RUN_MANIFEST_SUFFIX,
+    RUN_PROTEOME,
+    RUN_TSV,
     RunJsonError,
     RunJsonStream,
     _application_key,
+    build_interproscan_command,
+    expected_applications,
+    find_interproscan,
+    interproscan_images,
+    interproscan_install_record,
+    interproscan_pipeline_version,
+    interproscan_run_manifest_path,
     interproscan_run_problems,
+    licensed_member_settings,
     load_interproscan_run,
+    prepare_interproscan,
+    run_interproscan_on_proteins,
+    run_parameters,
+    tsv_summary,
 )
-from ..step_reports import read_report
 from .annotator import (
     Annotator,
     AnnotatorContext,
     AnnotatorDescription,
     ProteinInput,
     RowsBySubject,
+    ToolRunDescription,
     register_annotator,
 )
 
-#: The annotator's id (spec §8) and the upstream tool whose run it reads.
+#: The annotator's id (spec §8) and the upstream tool it runs.
 ANNOTATOR = "interproscan_ingest"
 TOOL = "InterProScan"
 SMIPS_TOOL = "SMIPS"
-#: Where BGC Mining writes the run and SMIPS's tables, relative to the sample's results tree (T256).
-INTERPROSCAN_DIR = INTERPROSCAN_TOOL
+#: The run of the scope's proteins this annotator makes for the annotators after it (``Annotator.provides_run``): the
+#: directory of that name under the step's directory (``bgc_annotate/interproscan/``).
+INTERPROSCAN_RUN = INTERPROSCAN_TOOL
+#: Under a chunk's raw directory: SMIPS's files (its TSV, its two tables, its log and record).
 SMIPS_DIR = "smips"
-#: The protein FASTA SMIPS read, beside its tables (``cassis.SMIPS_PROTEINS_FILE``).
-SMIPS_PROTEINS = "proteins.fasta"
-#: The version of this module's reading of the run: it is in the cache key, so a change ingests every protein again.
-INGEST_VERSION = "1"
+#: The protein FASTA of a run (``interproscan.RUN_PROTEOME``), which ties SMIPS's gene IDs to sequences.
+SMIPS_PROTEINS = RUN_PROTEOME
+#: How a chunk names the proteins it sends (the run's ``proteome.identifiers``).
+RUN_IDENTIFIERS = (
+    "the locus tags of the genes of the consolidated BGCs (BGC Annotate's scope, decision 41): one record per locus tag "
+    "of each sequence key, its normalized translation (spec §1.5); InterProScan computes each distinct sequence once"
+)
+#: What the run covers (its record's ``scope``).
+RUN_SCOPE = {
+    "proteins": "the proteins of the consolidated BGCs (BGC Annotate's scope, decision 41)",
+    "annotator": ANNOTATOR,
+}
+#: The version of this module's run and reading: it is in the cache key, so a change runs InterProScan again on every
+#: protein. 2 (T316): InterProScan runs here, on the BGC proteins, and SMIPS on that run.
+INGEST_VERSION = "2"
 #: The FunSuite rule that makes ``domain_architecture`` rows.
 ARCHITECTURE_RULE = "domain-architecture"
 ARCHITECTURE_METHOD = heuristic_method(ARCHITECTURE_RULE)
@@ -168,13 +209,13 @@ UNKNOWN_MEMBER_USE = MemberUse(_MODEL, "E3", None)
 
 
 class InterProScanRunMissing(FileNotFoundError):
-    """The sample's results tree holds no genome-wide InterProScan run to ingest: BGC Mining did not run the
-    ``interproscan`` tool, or its record is gone. The message says which and what to do."""
+    """No InterProScan run of the scope's proteins to read in this step run: ``interproscan_ingest``, which makes it,
+    failed (its tool run says why) or was not part of the run. The message says which and what to do."""
 
 
 class InterProScanRunUnusable(ValueError):
-    """The run cannot be ingested as it is (unfinished, changed after it ran, or missing a protein of the scope). The
-    message names the problem; it is a BGC Mining defect, and BGC Annotate never runs InterProScan (decision 32)."""
+    """The run cannot be read as it is (unfinished, changed after it ran, or missing a protein of the scope). The
+    message names the problem."""
 
 
 def _evidence_class(feature_type: str) -> str:
@@ -653,14 +694,12 @@ class _RowMaker:
 
 @dataclass
 class SmipsReading:
-    """What BGC Mining's SMIPS output gives: the anchors by sequence key, and what the summary says of it."""
+    """What one SMIPS run on a chunk gives: the anchors by sequence key, and what its table held."""
 
-    status: str
     rows_by_key: dict[str, list[dict[str, Any]]]
-    summary: dict[str, Any]
-    inputs: list[str]
-    parameters: dict[str, Any]
-    notes: list[str]
+    anchors: int
+    anchor_types: dict[str, int]
+    method: str
 
 
 def _fasta_keys(path: Path) -> dict[str, str]:
@@ -674,69 +713,29 @@ def _fasta_keys(path: Path) -> dict[str, str]:
     return keys
 
 
-def read_smips(
-    sample_dir: Path,
-    consolidated_report: ConsolidatedSampleReport,
-    run_keys: Mapping[str, str],
-    run_tsv_sha256: str | None,
-    scope: Mapping[str, ProteinInput],
-) -> SmipsReading:
-    """SMIPS's anchors (``smips.pl``'s ``*.anchor_genes.csv``, ``consolidation.parsers.smips``) as ``miner_core_call``
-    rows by sequence key. A gene id of the table is tied to its sequence through the FASTA SMIPS read
-    (``smips/proteins.fasta``), else through the identifiers of the InterProScan run (``run_keys``). No SMIPS output
-    and no SMIPS run in the consolidated report: status ``not_run``. A SMIPS run the consolidated report records with no
-    table: :class:`InterProScanRunUnusable`."""
-    smips_dir = sample_dir / SMIPS_DIR
-    recorded = SMIPSParser.tool_name in ((consolidated_report.metadata or {}).get("tool_runs") or {})
+def read_smips(smips_dir: Path, id_keys: Mapping[str, str], scope: Mapping[str, ProteinInput]) -> SmipsReading:
+    """SMIPS's anchors (``smips.pl``'s ``*.anchor_genes.csv`` in ``smips_dir``, ``consolidation.parsers.smips``) as
+    ``miner_core_call`` rows by sequence key. A gene ID of the table is tied to its sequence through ``id_keys`` (the
+    FASTA of the InterProScan run SMIPS read); an anchor that names a gene the run was not given is a ``ValueError``."""
     tables = sorted(p for p in smips_dir.iterdir() if p.name.endswith(SMIPS_ANCHOR_GENES_SUFFIX)) if smips_dir.is_dir() else []
     if not tables:
-        if recorded:
-            raise InterProScanRunUnusable(
-                f"The consolidated report records a SMIPS run, but {smips_dir} holds no *{SMIPS_ANCHOR_GENES_SUFFIX} table: "
-                "BGC Mining's SMIPS output is incomplete; re-run smips (funsuite bgc-mining) on this sample."
-            )
-        return SmipsReading(
-            "not_run",
-            {},
-            {"status": "not_run", "why": "SMIPS was not part of this sample's BGC Mining run: no SMIPS anchor is ingested"},
-            [],
-            {},
-            [],
-        )
+        raise ValueError(f"{smips_dir} holds no *{SMIPS_ANCHOR_GENES_SUFFIX} table: SMIPS did not finish")
     manifests = sorted(smips_dir.glob(f"*{SMIPS_MANIFEST_SUFFIX}"))
     manifest = (safe_read_json(manifests[0]) if manifests else None) or {}
     method = smips_method_label(manifest)
     version = method.split("@", 1)[1]
-    notes: list[str] = []
-    if not manifest:
-        notes.append(f"{smips_dir} holds no *{SMIPS_MANIFEST_SUFFIX}: the SMIPS rows carry no clone commit ({method})")
-    read_run = ((manifest.get("parameters") or {}).get("interproscan") or {}).get("tsv_sha256")
-    if read_run and run_tsv_sha256 and read_run != run_tsv_sha256:
-        notes.append(
-            "SMIPS read another InterProScan TSV than the genome-wide run's (sha256 "
-            f"{read_run[:12]}... against {run_tsv_sha256[:12]}...): its anchors are ingested as SMIPS wrote them"
-        )
-    proteins = smips_dir / SMIPS_PROTEINS
-    id_keys = _fasta_keys(proteins) if proteins.is_file() else dict(run_keys)
     anchors: list[tuple[Path, SmipsAnchor]] = []
     for table in tables:
-        try:
-            anchors.extend((table, anchor) for anchor in read_smips_anchor_genes(table))
-        except (OSError, ValueError) as exc:
-            raise InterProScanRunUnusable(f"SMIPS's table {table} cannot be read: {exc}") from exc
+        anchors.extend((table, anchor) for anchor in read_smips_anchor_genes(table))
     facts: dict[str, dict[tuple[str, str], dict[str, Any]]] = {}
-    unmapped: list[str] = []
     types: dict[str, int] = {}
-    in_scope = 0
     for table, anchor in anchors:
         types[anchor.anchor_type] = types.get(anchor.anchor_type, 0) + 1
         key = id_keys.get(anchor.gene_id)
         if key is None:
-            unmapped.append(anchor.gene_id)
-            continue
+            raise ValueError(f"SMIPS names {anchor.gene_id}, a gene the InterProScan run it read was not given")
         if key not in scope:
             continue
-        in_scope += 1
         feature_id = f"{SMIPS_TOOL}:{anchor.anchor_type}"
         fact = facts.setdefault(key, {}).get((feature_id, anchor.domain_arrangement))
         if fact is not None:
@@ -772,36 +771,11 @@ def read_smips(
                 }
             ),
         }
-    if unmapped:
-        notes.append(
-            f"{len(unmapped)} SMIPS anchor gene(s) are in neither the FASTA SMIPS read nor the InterProScan run, so no row "
-            f"is written for them: {', '.join(sorted(unmapped)[:20])}"
-        )
     rows_by_key = {key: [facts[key][k] for k in sorted(facts[key])] for key in facts}
-    inputs = [f"{SMIPS_DIR}/{table.name}" for table in tables]
-    if proteins.is_file():
-        inputs.append(f"{SMIPS_DIR}/{SMIPS_PROTEINS}")
-    parameters = {
-        "tables": [{"file": f"{SMIPS_DIR}/{t.name}", "sha256": _sha256_file(t)} for t in tables],
-        "proteins_sha256": _sha256_file(proteins) if proteins.is_file() else None,
-        "method": method,
-    }
-    summary = {
-        "status": "ingested",
-        "method": method,
-        "anchor_genes": len(anchors),
-        "anchor_types": dict(sorted(types.items())),
-        "anchors_in_scope": in_scope,
-        "genes_with_rows": sorted({tag for key in rows_by_key for tag in scope[key].locus_tags}),
-        "anchors_unmapped": sorted(unmapped),
-        "ids_from": f"{SMIPS_DIR}/{SMIPS_PROTEINS}" if proteins.is_file() else "the InterProScan run's identifiers",
-        "interproscan_tsv_read": read_run,
-        "in_the_consolidated_report": recorded,
-    }
-    return SmipsReading("ingested", rows_by_key, summary, inputs, parameters, notes)
+    return SmipsReading(rows_by_key, len(anchors), dict(sorted(types.items())), method)
 
 
-# --------------------------------------------------------------------------- the annotator
+# --------------------------------------------------------------------------- reading a run
 
 
 @dataclass
@@ -823,8 +797,25 @@ class _Ingest:
     keys_with_matches: set[str]
 
 
-def ingest_run(run_dir: Path, record: Mapping[str, Any], scope: Mapping[str, ProteinInput]) -> _Ingest:
-    """Stream the run's JSON once: its sha256, every identifier's sequence key, and the rows of the scope's proteins."""
+def _match_locations(result: Mapping[str, Any]) -> tuple[dict[str, int], set[str]]:
+    """The locations per library of one result, and the libraries :data:`MEMBER_USES` does not know."""
+    locations: dict[str, int] = {}
+    unknown: set[str] = set()
+    for match in result.get("matches") or []:
+        signature = match.get("signature") or {}
+        release = signature.get("signatureLibraryRelease") or {}
+        library = str(release.get("library") or match.get("source") or "")
+        locations[library] = locations.get(library, 0) + len(match.get("locations") or [])
+        if member_use(library) is None:
+            unknown.add(library)
+    return locations, unknown
+
+
+def ingest_run(
+    run_dir: Path, record: Mapping[str, Any], scope: Mapping[str, ProteinInput], *, make_rows: bool = True
+) -> _Ingest:
+    """Stream the run's JSON once: its sha256, every identifier's sequence key, and the rows of the scope's proteins
+    (``make_rows`` ``False``: only what the summary counts, the locations per member on the scope's proteins)."""
     json_file = run_dir / RUN_JSON
     stream = RunJsonStream(json_file)
     maker: _RowMaker | None = None
@@ -848,17 +839,21 @@ def ingest_run(run_dir: Path, record: Mapping[str, Any], scope: Mapping[str, Pro
                     run_keys[str(xref["id"])] = key
             if key not in scope:
                 continue
-            if maker is None:
-                version = stream.header.get("interproscan-version") or recorded_version
-                interpro = stream.header.get("interpro-version") or recorded_interpro
-                maker = _RowMaker(version, interpro, (record.get("tool_version") or {}).get("member_data"))
-            made = maker.rows(result)
+            if make_rows:
+                if maker is None:
+                    version = stream.header.get("interproscan-version") or recorded_version
+                    interpro = stream.header.get("interpro-version") or recorded_interpro
+                    maker = _RowMaker(version, interpro, (record.get("tool_version") or {}).get("member_data"))
+                made = maker.rows(result)
+                rows_by_key[key] = made.rows
+                locations, libraries = made.locations, made.unknown_libraries
+            else:
+                locations, libraries = _match_locations(result)
             found.add(key)
-            if any(made.locations.values()):
+            if any(locations.values()):
                 matched.add(key)
-            rows_by_key[key] = made.rows
-            unknown |= made.unknown_libraries
-            for library, count in made.locations.items():
+            unknown |= libraries
+            for library, count in locations.items():
                 locations_on_scope[library] = locations_on_scope.get(library, 0) + count
                 proteins_on_scope.setdefault(library, set()).add(key)
     except (OSError, RunJsonError) as exc:
@@ -868,7 +863,7 @@ def ingest_run(run_dir: Path, record: Mapping[str, Any], scope: Mapping[str, Pro
     if (recorded_version and version != recorded_version) or (recorded_interpro and interpro != recorded_interpro):
         raise InterProScanRunUnusable(
             f"{json_file} was written by InterProScan {version or '?'} on InterPro {interpro or '?'}, but the run's record "
-            f"says {recorded_version} on {recorded_interpro}: the JSON is not this run's. Re-run interproscan (BGC Mining)."
+            f"says {recorded_version} on {recorded_interpro}: the JSON is not this run's."
         )
     return _Ingest(
         rows_by_key=rows_by_key,
@@ -901,6 +896,218 @@ def _record_path(run_dir: Path) -> Path | None:
         if isinstance(data, dict) and data.get("tool") == INTERPROSCAN_TOOL:
             return candidate
     return None
+
+
+def readable_run(run_dir: Path | None, reader: str) -> tuple[Path, dict[str, Any]]:
+    """The run of the scope's proteins a reader of this step run is handed (``AnnotatorContext.runs``), checked as the
+    readers check it (spec §12.1): a record of a finished run with its JSON and TSV, the JSON the size the record gives
+    it. ``None``: ``interproscan_ingest`` did not make it in this step run, a :class:`InterProScanRunMissing`."""
+    if run_dir is None:
+        raise InterProScanRunMissing(
+            f"{reader} reads the InterProScan run of the BGC proteins that {ANNOTATOR} makes earlier in the same BGC "
+            f"Annotate run (decision 41), and {ANNOTATOR} did not make it in this run: its tool run says why. Fix that "
+            "and run funsuite bgc-annotate again (the proteins InterProScan already searched are cached)."
+        )
+    record = load_interproscan_run(run_dir)
+    if record is None:
+        raise InterProScanRunMissing(f"{run_dir} holds no *{RUN_MANIFEST_SUFFIX}: the InterProScan run of the BGC proteins is gone")
+    problems = interproscan_run_problems(run_dir)
+    if problems:
+        raise InterProScanRunUnusable(" ".join(problems))
+    json_file = run_dir / RUN_JSON
+    recorded_bytes = (record.get("results") or {}).get("json_bytes")
+    if isinstance(recorded_bytes, int) and json_file.stat().st_size != recorded_bytes:
+        raise InterProScanRunUnusable(
+            f"{json_file} holds {json_file.stat().st_size} bytes, the run's record {recorded_bytes}: the JSON was "
+            "changed after the run."
+        )
+    return run_dir, record
+
+
+def missing_proteins_error(
+    missing: Iterable[str], scope: Mapping[str, ProteinInput], run_dir: Path, sample_dir: Path, results: int
+) -> InterProScanRunUnusable:
+    """A protein of the scope the run holds no result for (spec §12.1), naming its genes."""
+    tags = sorted(tag for key in missing for tag in scope[key].locus_tags)
+    return InterProScanRunUnusable(
+        f"{len(tags)} gene(s) of the consolidated BGCs have no result in the InterProScan run "
+        f"{_tree_path(run_dir, sample_dir)} ({results} sequences): {', '.join(tags[:30])}. Run funsuite bgc-annotate "
+        f"again: {ANNOTATOR} searches the proteins its cache does not hold."
+    )
+
+
+# --------------------------------------------------------------------------- the run of the scope
+
+
+def _check_same_release(records: Sequence[Mapping[str, Any]], chunk_dirs: Sequence[Path]) -> None:
+    """The chunks of one run share the release, the data and the members (the runner's cache key holds them)."""
+    def identity(record: Mapping[str, Any]) -> tuple[Any, ...]:
+        version = record.get("tool_version") or {}
+        return (
+            version.get("interproscan"),
+            version.get("interpro"),
+            json.dumps(version.get("member_data"), sort_keys=True),
+            tuple((record.get("members") or {}).get("run") or ()),
+        )
+
+    first = identity(records[0])
+    for record, directory in zip(records[1:], chunk_dirs[1:], strict=True):
+        if identity(record) != first:
+            raise InterProScanRunUnusable(
+                f"The InterProScan chunk {directory} was run with another release, data or member set than "
+                f"{chunk_dirs[0]}: they are not one run."
+            )
+
+
+def _json_header(json_file: Path) -> dict[str, str]:
+    """The release keys of a run's JSON (``interproscan-version``, ``interpro-version``), read with its first result."""
+    stream = RunJsonStream(json_file)
+    try:
+        next(iter(stream), None)
+    except RunJsonError as exc:
+        raise InterProScanRunUnusable(f"The run's JSON {json_file} cannot be read: {exc}") from exc
+    return dict(stream.header)
+
+
+def assemble_run(
+    chunk_dirs: Sequence[Path],
+    target: Path,
+    scope: Mapping[str, ProteinInput],
+    sample: str,
+    *,
+    release: Mapping[str, str],
+) -> dict[str, Any]:
+    """The InterProScan run of the scope's proteins, written to ``target`` from the chunks' runs (``chunk_dirs``, each a
+    finished :func:`~funsuite_bgc_np.interproscan.run_interproscan_on_proteins` directory).
+
+    ``interproscan.json`` holds InterProScan's own result objects, unchanged, for the sequence keys of ``scope`` (the
+    chunks in the order given, each chunk's results in its own order, a key once) under the first chunk's release keys
+    (``release``, ``{"interproscan-version": ..., "interpro-version": ...}``, when no chunk was run: an empty scope);
+    ``interproscan.tsv`` the chunks' TSV rows of those proteins, in the same order; ``proteins.fasta`` the records the
+    chunks sent for them; and ``<sample>_interproscan_run.json`` a record in the layout of a run's: the release, data,
+    images, members and parameters the chunks share, the proteins, every chunk's run, what the outputs hold, and
+    ``chunks``, the directories it was assembled from. Every file is written whole or not at all (a temporary file, then
+    a rename), the record last, so a reader never sees half a run. A scope protein no chunk holds is a
+    :class:`InterProScanRunUnusable`. Returns the record."""
+    target.mkdir(parents=True, exist_ok=True)
+    for stale in target.glob(f"*{RUN_MANIFEST_SUFFIX}"):
+        stale.unlink()
+    records: list[dict[str, Any]] = []
+    for directory in chunk_dirs:
+        problems = interproscan_run_problems(directory)
+        if problems:
+            raise InterProScanRunUnusable(" ".join(problems))
+        records.append(load_interproscan_run(directory) or {})
+    if records:
+        _check_same_release(records, chunk_dirs)
+    header = _json_header(chunk_dirs[0] / RUN_JSON) if chunk_dirs else dict(release)
+    taken: dict[str, str] = {}
+    sent: dict[str, str] = {}
+    chunk_entries: list[dict[str, Any]] = []
+    temporaries = {name: target / f".{name}.{os.getpid()}.tmp" for name in (RUN_JSON, RUN_TSV, RUN_PROTEOME)}
+    results = rows = 0
+    try:
+        with open(temporaries[RUN_JSON], "w", encoding="utf-8") as out:
+            out.write("{\n")
+            for name, value in header.items():
+                out.write(f"  {json.dumps(name)}: {json.dumps(value)},\n")
+            out.write('  "results": [')
+            for directory in chunk_dirs:
+                kept = 0
+                try:
+                    for result in RunJsonStream(directory / RUN_JSON):
+                        try:
+                            key = sequence_key(str(result.get("sequence") or ""))
+                        except NoUsableTranslation:
+                            continue
+                        if key not in scope or key in taken:
+                            continue
+                        taken[key] = directory.name
+                        out.write(("\n" if results == 0 else ",\n") + "    " + json.dumps(result, ensure_ascii=False))
+                        results += 1
+                        kept += 1
+                except RunJsonError as exc:
+                    raise InterProScanRunUnusable(f"The run's JSON {directory / RUN_JSON} cannot be read: {exc}") from exc
+                chunk_entries.append({"chunk": directory.name, "results_taken": kept})
+            out.write("\n  ]\n}\n")
+        missing = sorted(set(scope) - set(taken))
+        if missing:
+            tags = sorted(tag for key in missing for tag in scope[key].locus_tags)
+            raise InterProScanRunUnusable(
+                f"No InterProScan chunk of {ANNOTATOR} holds the result of {len(tags)} gene(s) of the scope: "
+                f"{', '.join(tags[:30])}"
+            )
+        with (
+            open(temporaries[RUN_TSV], "w", encoding="utf-8") as tsv_out,
+            open(temporaries[RUN_PROTEOME], "w", encoding="utf-8") as fasta_out,
+        ):
+            for directory in chunk_dirs:
+                ids = _fasta_keys(directory / RUN_PROTEOME)
+                wanted = {identifier for identifier, key in ids.items() if taken.get(key) == directory.name}
+                for record in SeqIO.parse(str(directory / RUN_PROTEOME), "fasta"):
+                    if record.id in wanted:
+                        sent[record.id] = ids[record.id]
+                        fasta_out.write(f">{record.id}\n{record.seq}\n")
+                with open(directory / RUN_TSV, encoding="utf-8", errors="replace") as source:
+                    for line in source:
+                        if line.strip() and not line.startswith("#") and line.split("\t", 1)[0].strip() in wanted:
+                            tsv_out.write(line if line.endswith("\n") else line + "\n")
+                            rows += 1
+        for name, temporary in temporaries.items():
+            os.replace(temporary, target / name)
+    finally:
+        for temporary in temporaries.values():
+            temporary.unlink(missing_ok=True)
+    first = records[0] if records else {}
+    tsv = target / RUN_TSV
+    keys = set(sent.values())
+    record = {
+        "tool": INTERPROSCAN_TOOL,
+        "method": INTERPROSCAN_METHOD,
+        "citation": INTERPROSCAN_CITATION,
+        "tool_version": first.get("tool_version")
+        or {"interproscan": header.get("interproscan-version"), "interpro": header.get("interpro-version")},
+        "sample": sample,
+        "input": f"the proteins of the consolidated BGCs of {sample}",
+        "scope": dict(RUN_SCOPE),
+        "proteome": {
+            "file": RUN_PROTEOME,
+            "proteins": len(sent),
+            "sequence_keys": len(keys),
+            "residues": sum(len(scope[key].translation) for key in keys),
+            "contigs": None,
+            "identifiers": RUN_IDENTIFIERS,
+            "sha256": hashlib.sha256((target / RUN_PROTEOME).read_bytes()).hexdigest(),
+            "notes": [],
+        },
+        "parameters": first.get("parameters") or {},
+        "members": first.get("members") or {},
+        "scheduling": first.get("scheduling") or {},
+        "runs": [
+            {**run, "chunk": directory.name}
+            for chunk_record, directory in zip(records, chunk_dirs, strict=True)
+            for run in chunk_record.get("runs") or []
+        ],
+        "results": {
+            "tsv": RUN_TSV,
+            "json": RUN_JSON,
+            "tsv_sha256": hashlib.sha256(tsv.read_bytes()).hexdigest(),
+            "tsv_bytes": tsv.stat().st_size,
+            "json_bytes": (target / RUN_JSON).stat().st_size,
+            "json_results": results,
+            **tsv_summary(tsv),
+            "tasks_by_chunk": {
+                directory.name: (chunk_record.get("results") or {}).get("tasks_by_label") or {}
+                for chunk_record, directory in zip(records, chunk_dirs, strict=True)
+            },
+        },
+        "chunks": chunk_entries,
+    }
+    manifest = interproscan_run_manifest_path(target, sample)
+    temporary = manifest.with_name(f".{manifest.name}.{os.getpid()}.tmp")
+    temporary.write_text(json.dumps(record, indent=2), encoding="utf-8")
+    os.replace(temporary, manifest)
+    return record
 
 
 def _members(record: Mapping[str, Any], ingest: _Ingest) -> dict[str, Any]:
@@ -949,127 +1156,206 @@ def _members(record: Mapping[str, Any], ingest: _Ingest) -> dict[str, Any]:
     return entries
 
 
+# --------------------------------------------------------------------------- the annotator
+
+
+def _smips_commit() -> str:
+    """The SMIPS clone's commit, as SMIPS's record names it (``upstream:smips@<7 digits>``; ``unknown`` without one)."""
+    from ..cassis import _commit_record, upstream_smips_dir
+
+    commit = _commit_record(upstream_smips_dir(), "smips_commit").get("smips_commit")
+    return str(commit)[:7] if commit else "unknown"
+
+
 @register_annotator
 class InterProScanIngest(Annotator):
-    """``interproscan_ingest`` (T268, spec §8): the genome-wide InterProScan run of BGC Mining and SMIPS's anchors, as
-    evidence rows. Runs no tool: :meth:`describe` streams the run's JSON once (its sha256 is in the cache key) and reads
-    SMIPS's table, :meth:`annotate` hands out the rows."""
+    """``interproscan_ingest`` (T268, T316; spec §8, §12): InterProScan 6 and SMIPS on the proteins of the consolidated
+    BGCs, as evidence rows, and the run the localization and transcription-factor annotators read. :meth:`describe`
+    reads the install (what the rows depend on: the release, data, images and members); :meth:`annotate` runs
+    InterProScan and SMIPS on a chunk and makes its rows; :meth:`finish` assembles the run of the scope
+    (``bgc_annotate/interproscan/``) and summarises it."""
 
     name = ANNOTATOR
     tool = TOOL
-    required_tools = ()  # reads BGC Mining's files; nothing to verify at pre-flight beyond them
-    reads_bgc_mining_tools = (INTERPROSCAN_TOOL,)
-    chunk_size = 1_000_000  # a lookup: every protein in one chunk
-    cpus_per_chunk = 1
+    # Verified before any work: InterProScan (the install, every member's data and images, licensed.conf, Nextflow and
+    # the container engine, which must answer) and SMIPS (its clone, its perl and InterProScan's five members).
+    required_tools = (INTERPROSCAN_TOOL, "smips")
+    provides_run = INTERPROSCAN_RUN
+    # One InterProScan run per chunk: each run has a fixed start-up (the HMM members' database loads, the deep-learning
+    # images), so a chunk is large; chunks run one after the other, each with every CPU of the step.
+    chunk_size = 1000
+    cpus_per_chunk = None
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
-        self._rows: dict[str, list[dict[str, Any]]] = {}
+        self._applications: list[str] = []
+        self._interproscan_seconds = 0.0
+        self._smips_seconds = 0.0
+        self._chunks_run = 0
 
     def describe(self, context: AnnotatorContext) -> AnnotatorDescription:
-        run_dir = context.sample_dir / INTERPROSCAN_DIR
-        record = load_interproscan_run(run_dir)
-        if record is None:
-            raise InterProScanRunMissing(
-                f"BGC Mining wrote no genome-wide InterProScan run for this sample ({run_dir} holds no "
-                f"*{RUN_MANIFEST_SUFFIX}): there is nothing to ingest. Run BGC Mining with the interproscan tool "
-                "(funsuite interproscan, or interproscan in tools.bgc_mining), or leave interproscan_ingest out of the "
-                "annotators. BGC Annotate never runs InterProScan (decision 32)."
-            )
-        problems = interproscan_run_problems(run_dir)
-        if problems:
-            raise InterProScanRunUnusable(" ".join(problems))
-        results = record.get("results") or {}
-        json_file = run_dir / RUN_JSON
-        recorded_bytes = results.get("json_bytes")
-        if isinstance(recorded_bytes, int) and json_file.stat().st_size != recorded_bytes:
+        install = find_interproscan()
+        if install is None:
             raise InterProScanRunUnusable(
-                f"{json_file} holds {json_file.stat().st_size} bytes, the run's record {recorded_bytes}: the JSON was "
-                "changed after the run. Re-run interproscan (BGC Mining)."
+                "InterProScan is not installed (funsuite setup --tools interproscan): the pre-flight should have said so"
             )
-        ingest = ingest_run(run_dir, record, context.proteins)
-        missing = sorted(set(context.proteins) - ingest.keys_found)
-        if missing:
-            tags = sorted(tag for key in missing for tag in context.proteins[key].locus_tags)
-            other = sorted(tag for tag in tags if tag in ingest.run_keys)
-            detail = (
-                f" ({len(other)} of them are in the run under the same identifier with another sequence, e.g. another "
-                f"isoform: {', '.join(other[:10])})"
-                if other
-                else ""
-            )
-            raise InterProScanRunUnusable(
-                f"{len(tags)} gene(s) of the consolidated BGCs have no result in the genome-wide InterProScan run "
-                f"{_tree_path(run_dir, context.sample_dir)}: their translation is not among the run's "
-                f"{ingest.results} sequences{detail}: {', '.join(tags[:30])}. This is a BGC Mining defect: re-run "
-                "interproscan on this sample's genome (funsuite interproscan / BGC Mining). BGC Annotate never runs "
-                "InterProScan (decision 32)."
-            )
-        report = ConsolidatedSampleReport.model_validate(read_report(context.consolidated_report))
-        smips = read_smips(context.sample_dir, report, ingest.run_keys, results.get("tsv_sha256"), context.proteins)
-        rows: dict[str, list[dict[str, Any]]] = {}
-        for key in context.proteins:
-            rows[key] = [*ingest.rows_by_key.get(key, []), *smips.rows_by_key.get(key, [])]
-        notes = list(smips.notes)
-        if ingest.unknown_libraries:
-            notes.append(
-                f"InterProScan matches of {', '.join(sorted(ingest.unknown_libraries))}, a member FunSuite's table of "
-                "InterProScan 6.0.3.0 does not know, are domain rows at E3"
-            )
+        installed = interproscan_install_record(install) or {}
+        licensed = licensed_member_settings()
+        applications = expected_applications(licensed)
+        version = interproscan_pipeline_version(install) or "unknown"
+        member_data = {str(k): str(v) for k, v in sorted((installed.get("member_data") or {}).items()) if v}
+        smips_version = _smips_commit()
         with self._lock:
-            self._rows = rows
-        summary = self._summary(record, ingest, smips, rows, context, run_dir)
-        context.log(
-            f"{ANNOTATOR}: InterProScan {ingest.version} (InterPro {ingest.interpro_version}) run of "
-            f"{summary['run']['proteome_proteins']} proteins, {len(summary['run']['members_run'])} member(s) "
-            f"({'with' if summary['run']['deep_learning_members_run'] else 'without'} its deep-learning members); "
-            f"{summary['rows']['gene_rows']} gene row(s) on {summary['rows']['genes']} gene(s); SMIPS {smips.status}"
-            + (f" ({smips.summary['anchors_in_scope']} anchor(s) of the scope)" if smips.status == "ingested" else "")
+            self._applications = applications
+            self._interproscan_seconds = self._smips_seconds = 0.0
+            self._chunks_run = 0
+        databases = (
+            AnnotationDatabase(name="InterPro", version=INTERPRO_DATA_VERSION, version_source="live"),
+            *(AnnotationDatabase(name=name, version=release, version_source="live") for name, release in member_data.items()),
         )
-        record_file = _record_path(run_dir)
-        inputs = [
-            *([_tree_path(record_file, context.sample_dir)] if record_file else []),
-            _tree_path(json_file, context.sample_dir),
-            *smips.inputs,
-        ]
-        databases = [AnnotationDatabase(name="InterPro", version=ingest.interpro_version, version_source="live")]
-        member_data = (record.get("tool_version") or {}).get("member_data") or {}
-        databases.extend(
-            AnnotationDatabase(name=str(name), version=str(version), version_source="live")
-            for name, version in sorted(member_data.items())
-            if version
+        command = tuple(
+            build_interproscan_command(
+                install,
+                Path("<chunk>") / RUN_PROTEOME,
+                Path("<chunk>"),
+                engine=str(installed.get("container_engine") or "<engine>"),
+                cpus=context.cpus,
+                max_workers=context.cpus,
+                applications=applications,
+                work_dir=Path("<chunk>") / "interproscan_work",
+                nextflow="nextflow",
+                formats=("json", "tsv"),
+                outprefix="interproscan",
+                goterms=True,
+                pathways=True,
+            )
+        )
+        tool_runs = (
+            ToolRunDescription(tool=TOOL, tool_version=version, version_source="live", databases=databases, command=command),
+            ToolRunDescription(
+                tool=SMIPS_TOOL,
+                tool_version=smips_version,
+                version_source="live",
+                command=("perl", "smips.pl", f"<chunk>/{SMIPS_DIR}/proteins.fasta.tsv"),
+            ),
+            ToolRunDescription(tool="funsuite", tool_version=FUNSUITE_VERSION, version_source="live"),
+        )
+        context.log(
+            f"{ANNOTATOR}: InterProScan {version} (InterPro {INTERPRO_DATA_VERSION}) with {len(applications)} member(s) "
+            f"({', '.join(applications)}), GO terms and pathways, then SMIPS ({smips_version}), on the proteins of the "
+            "consolidated BGCs the cache does not hold"
         )
         return AnnotatorDescription(
-            tool_version=ingest.version,
+            tool_version=version,
             version_source="live",
-            databases=tuple(databases),
+            databases=databases,
             parameters={
-                "interproscan_json_sha256": ingest.json_sha256,
-                "interproscan_tsv_sha256": results.get("tsv_sha256"),
-                "proteome_sha256": (record.get("proteome") or {}).get("sha256"),
-                "members": {
-                    "run": list((record.get("members") or {}).get("run") or []),
-                    "not_run": sorted((record.get("members") or {}).get("not_run") or {}),
-                },
-                "smips": smips.parameters,
+                "applications": applications,
+                "goterms": True,
+                "pathways": True,
+                "precalc_lookup": False,
+                "interproscan_commit": installed.get("commit"),
+                "member_data": member_data,
+                "images": {image: INTERPROSCAN_IMAGE_DIGESTS.get(image) for image in interproscan_images(applications)},
+                "licensed": {name: settings.get("mode") for name, settings in sorted(licensed.items())},
+                "smips": {"commit": smips_version, "applications": "the five of smips.pl line 305"},
                 "ingest_version": INGEST_VERSION,
                 "architecture_rule": ARCHITECTURE_RULE_TEXT,
                 "funsuite_version": FUNSUITE_VERSION,
             },
             command=(),
-            inputs=tuple(inputs),
-            notes=tuple(notes),
-            summary=summary,
+            inputs=(),
+            tool_runs=tool_runs,
         )
+
+    def annotate(self, proteins: Sequence[ProteinInput], workdir: Path, context: AnnotatorContext) -> RowsBySubject:
+        from ..cassis import SmipsProtein, run_smips_on_interproscan_run
+
+        with self._lock:
+            applications = list(self._applications)
+        # The members of describe()'s cache key, the container engine (it must answer) and Nextflow; nothing downloads.
+        prepare_interproscan(None, applications)
+        sent = [SmipsProtein(tag, protein.translation) for protein in proteins for tag in protein.locus_tags]
+        started = time.monotonic()
+        record = run_interproscan_on_proteins(
+            sent,
+            workdir,
+            sample=context.sample_id,
+            parameters=run_parameters(applications, cpus=context.cpus),
+            limit=context.limit,
+            input_label=f"{len(proteins)} protein(s) of the consolidated BGCs of {context.sample_id}",
+            identifiers=RUN_IDENTIFIERS,
+            scope=RUN_SCOPE,
+            progress=lambda message: context.log(f"{ANNOTATOR}: {message}"),
+        )
+        interproscan_seconds = time.monotonic() - started
+        started = time.monotonic()
+        run_smips_on_interproscan_run(
+            workdir,
+            workdir / SMIPS_DIR,
+            sample=context.sample_id,
+            limit=context.limit,
+            progress=lambda message: context.log(f"{ANNOTATOR}: {message}"),
+        )
+        smips_seconds = time.monotonic() - started
+        chunk = {protein.seq_key: protein for protein in proteins}
+        ingest = ingest_run(workdir, record, chunk)
+        missing = sorted(set(chunk) - ingest.keys_found)
+        if missing:
+            raise missing_proteins_error(missing, chunk, workdir, context.sample_dir, ingest.results)
+        smips = read_smips(workdir / SMIPS_DIR, _fasta_keys(workdir / RUN_PROTEOME), chunk)
+        with self._lock:
+            self._interproscan_seconds += interproscan_seconds
+            self._smips_seconds += smips_seconds
+            self._chunks_run += 1
+        return {key: [*ingest.rows_by_key.get(key, []), *smips.rows_by_key.get(key, [])] for key in chunk}
+
+    def finish(
+        self, description: AnnotatorDescription, rows: Mapping[str, Sequence[Mapping[str, Any]]], context: AnnotatorContext
+    ) -> AnnotatorDescription:
+        if context.step_dir is None:
+            raise ValueError(f"{ANNOTATOR} writes its run under the step's directory, which the runner did not give")
+        target = context.step_dir / INTERPROSCAN_RUN
+        record = assemble_run(
+            context.chunk_dirs,
+            target,
+            context.proteins,
+            context.sample_id,
+            release={"interproscan-version": description.tool_version, "interpro-version": INTERPRO_DATA_VERSION},
+        )
+        coverage = ingest_run(target, record, context.proteins, make_rows=False)
+        with self._lock:
+            seconds = {TOOL: self._interproscan_seconds, SMIPS_TOOL: self._smips_seconds}
+            chunks_run = self._chunks_run
+        # The command stays describe()'s, with <chunk> for each chunk's directory: every chunk's own command, with its
+        # paths, is in its run's record (``runs`` of the assembled record), and a cached re-run reports the same one.
+        tool_runs = tuple(
+            replace(entry, wall_time_s=round(seconds[entry.tool], 3)) if entry.tool in seconds else entry
+            for entry in description.tool_runs
+        )
+        notes = []
+        if coverage.unknown_libraries:
+            notes.append(
+                f"InterProScan matches of {', '.join(sorted(coverage.unknown_libraries))}, a member FunSuite's table of "
+                "InterProScan 6.0.3.0 does not know, are domain rows at E3"
+            )
+        summary = self._summary(record, coverage, rows, context, target, chunks_run)
+        context.log(
+            f"{ANNOTATOR}: InterProScan {coverage.version} (InterPro {coverage.interpro_version}) run of "
+            f"{summary['run']['proteins']} protein(s) of the consolidated BGCs, {len(summary['run']['members_run'])} "
+            f"member(s); {chunks_run} chunk(s) run now; {summary['rows']['gene_rows']} gene row(s) on "
+            f"{summary['rows']['genes']} gene(s); SMIPS {summary['smips']['anchor_genes']} anchor gene(s)"
+        )
+        return replace(description, tool_runs=tool_runs, notes=tuple(notes), summary=summary)
 
     def _summary(
         self,
         record: Mapping[str, Any],
-        ingest: _Ingest,
-        smips: SmipsReading,
-        rows: Mapping[str, list[dict[str, Any]]],
+        coverage: _Ingest,
+        rows: Mapping[str, Sequence[Mapping[str, Any]]],
         context: AnnotatorContext,
         run_dir: Path,
+        chunks_run: int,
     ) -> dict[str, Any]:
         """The run's summary (``metadata.annotator_summaries.interproscan_ingest``): the run and its members, the
         coverage of the scope, the rows per feature type and per member as the tables hold them (once per locus tag that
@@ -1077,6 +1363,9 @@ class InterProScanIngest(Annotator):
         by_type: dict[str, dict[str, int]] = {}
         by_member: dict[str, int] = {}
         genes_with: dict[str, set[str]] = {}
+        anchor_types: dict[str, int] = {}
+        anchor_genes: set[str] = set()
+        smips_methods: set[str] = set()
         for key, protein_rows in rows.items():
             tags = context.proteins[key].locus_tags
             for row in protein_rows:
@@ -1086,33 +1375,42 @@ class InterProScanIngest(Annotator):
                 if row["feature_type"] == "domain":
                     member = row["qualifiers"].get("member") or "?"
                     by_member[member] = by_member.get(member, 0) + len(tags)
+                elif row["feature_type"] == "miner_core_call":
+                    anchor = str(row["qualifiers"].get("anchor_type"))
+                    anchor_types[anchor] = anchor_types.get(anchor, 0) + len(tags)
+                    anchor_genes.update(tags)
+                    smips_methods.add(str(row["method"]))
         for feature_type, tags in genes_with.items():
             by_type[feature_type]["genes"] = len(tags)
         members = record.get("members") or {}
-        parameters = record.get("parameters") or {}
-        with_rows = sum(1 for key in context.proteins if ingest.rows_by_key.get(key))
+        results = record.get("results") or {}
+        with_rows = sum(1 for key in context.proteins if any(r["tool"] != SMIPS_TOOL for r in rows.get(key, ())))
         return {
-            "interproscan_version": ingest.version,
-            "interpro_version": ingest.interpro_version,
+            "interproscan_version": coverage.version,
+            "interpro_version": coverage.interpro_version,
             "run": {
-                "record": _tree_path(run_dir, context.sample_dir),
-                "proteome_proteins": (record.get("proteome") or {}).get("proteins"),
-                "json_results": ingest.results,
-                "json_bytes": ingest.json_bytes,
-                "largest_result_chars": ingest.largest_result_chars,
-                "read": "interproscan.json, streamed one result at a time (the TSV is not read)",
-                "skip_deep_learning": bool(parameters.get("skip_deep_learning")),
+                "dir": _tree_path(run_dir, context.sample_dir),
+                "scope": "the proteins of the consolidated BGCs (decision 41)",
+                "proteins": (record.get("proteome") or {}).get("proteins"),
+                "sequence_keys": (record.get("proteome") or {}).get("sequence_keys"),
+                "chunks": len(record.get("chunks") or []),
+                "chunks_run_now": chunks_run,
+                "seconds_of_the_chunks": round(sum(float(run.get("seconds") or 0) for run in record.get("runs") or []), 1),
+                "json_results": coverage.results,
+                "json_bytes": coverage.json_bytes,
+                "largest_result_chars": coverage.largest_result_chars,
+                "tsv_rows": results.get("rows"),
+                "read": "interproscan.json, streamed one result at a time (SMIPS reads the TSV)",
                 "members_run": list(members.get("run") or []),
                 "deep_learning_members_run": list(members.get("deep_learning") or []),
             },
-            "members": _members(record, ingest),
+            "members": _members(record, coverage),
             "scope": {
                 "proteins": len(context.proteins),
-                "found_in_the_run": len(ingest.keys_found),
-                "with_a_match": len(ingest.keys_with_matches),
+                "found_in_the_run": len(coverage.keys_found),
+                "with_a_match": len(coverage.keys_with_matches),
                 "with_interproscan_rows": with_rows,
-                "no_match": len(ingest.keys_found) - len(ingest.keys_with_matches),
-                "proteins_of_the_run_outside_the_scope": max(0, ingest.results - len(ingest.keys_found)),
+                "no_match": len(coverage.keys_found) - len(coverage.keys_with_matches),
             },
             "rows_by_feature_type": dict(sorted(by_type.items())),
             "domain_rows_by_member": dict(sorted(by_member.items())),
@@ -1120,9 +1418,11 @@ class InterProScanIngest(Annotator):
                 "gene_rows": sum(entry["gene_rows"] for entry in by_type.values()),
                 "genes": len({tag for tags in genes_with.values() for tag in tags}),
             },
-            "smips": smips.summary,
+            "smips": {
+                "method": sorted(smips_methods),
+                "read": f"smips.pl on the rows of its five members of each chunk's run ({SMIPS_DIR}/ of the chunk)",
+                "anchor_genes": len(anchor_genes),
+                "anchor_types": dict(sorted(anchor_types.items())),
+                "genes_with_rows": sorted(anchor_genes),
+            },
         }
-
-    def annotate(self, proteins: Sequence[ProteinInput], workdir: Path, context: AnnotatorContext) -> RowsBySubject:
-        with self._lock:
-            return {protein.seq_key: list(self._rows.get(protein.seq_key, [])) for protein in proteins}

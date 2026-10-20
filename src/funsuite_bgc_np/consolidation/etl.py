@@ -53,7 +53,6 @@ from .parsers import (
     FunBGCeXParser,
     ICSBGCParser,
     RawBGC,
-    SMIPSParser,
     StarfishParser,
 )
 
@@ -308,12 +307,12 @@ class ConsolidationEngine:
         )
         # The producers of candidate BGCs. CoreFinder is not one: its summaries label the genes
         # of antiSMASH regions and locate nothing (T108), so they are read separately by
-        # extract_corefinder_annotations and only set gene roles.
+        # extract_corefinder_annotations and only set gene roles. SMIPS is not one any more
+        # (decision 41, T316): it runs in BGC Annotate on the BGC proteins and adds no BGC.
         self.parsers = [
             AntiSMASHParser(),
             FBGMParser(),
             FunBGCeXParser(),
-            SMIPSParser(),
             CASSISParser(),
             ICSBGCParser(),
             StarfishParser(),

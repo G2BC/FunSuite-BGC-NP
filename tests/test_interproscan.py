@@ -1168,8 +1168,9 @@ def test_interproscan_is_a_setup_step_that_smips_requires(capsys: pytest.Capture
 
     step = SETUP_STEP_BY_TOOL["interproscan"]
     assert "interproscan" in KNOWN_TOOLS
-    # Nextflow comes from funsuite-smips; SignalP 6 is installed first when both are selected
-    assert step.helpers == ("smips",) and step.rule_envs == ("smips.yaml",) and step.after == ("signalp6",)
+    # Nextflow comes from funsuite-smips; SignalP 6 is installed first when both are selected; no Snakemake rule env since
+    # decision 41 (T316): the bgc_annotate rule runs InterProScan from the root env
+    assert step.helpers == ("smips",) and step.rule_envs == () and step.after == ("signalp6",)
     assert not step.licensed and step.env is None
     assert SETUP_STEP_BY_TOOL["smips"].requires == ("interproscan",)
     assert [s.tool for s in setup_plan(["smips"])] == ["interproscan", "smips"]
@@ -1187,7 +1188,7 @@ def test_interproscan_is_a_setup_step_that_smips_requires(capsys: pytest.Capture
 
 
 # ------------------------------------------------------------------------------
-# The genome-wide run of BGC Mining (T256, decisions 32 and 35)
+# The genome-wide run of funsuite interproscan (T256; BGC Mining's until decision 41, T316)
 # ------------------------------------------------------------------------------
 
 
@@ -1413,7 +1414,7 @@ def test_the_run_problems_smips_checks_and_the_rows_it_copies(run_host: dict) ->
     [missing] = interproscan.interproscan_run_problems(out, applications=["SignalP-Euk"])
     assert "did not run SignalP-Euk" in missing
     [none] = interproscan.interproscan_run_problems(run_host["tmp"] / "nowhere")
-    assert "No genome-wide InterProScan run" in none and "'funsuite interproscan'" in none
+    assert "No InterProScan run in" in none and "'funsuite interproscan'" in none and "interproscan_ingest" in none
 
     target = run_host["tmp"] / "smips.tsv"
     counts = interproscan.copy_run_rows(out / "interproscan.tsv", target, {"G1", "G2", "G3"}, cassis.SMIPS_APPLICATIONS)
@@ -1421,13 +1422,48 @@ def test_the_run_problems_smips_checks_and_the_rows_it_copies(run_host: dict) ->
     assert [line.split("\t")[3] for line in target.read_text().splitlines()] == ["Pfam", "SUPERFAMILY", "PROSITE patterns"]
 
 
-def test_the_interproscan_tool_of_bgc_mining(run_host: dict) -> None:
+def test_interproscan_is_no_bgc_mining_tool_and_runs_on_a_list_of_proteins(run_host: dict) -> None:
+    """Decision 41 (T316): InterProScan left BGC Mining's registry; ``run_interproscan_on_proteins`` is the one run of the
+    standalone command and of BGC Annotate's chunks (the proteins of the consolidated BGCs, one record per locus tag)."""
     from funsuite_bgc_np.base import registry
+    from funsuite_bgc_np.cassis import SmipsProtein
+    from funsuite_bgc_np.reporting import TimeLimit
 
-    tool = registry.get("interproscan")
-    assert tool.step == "bgc_mining" and {"interproscan_skip_deep_learning", "cpus"} <= tool.run_options
-    with patch("funsuite_bgc_np.interproscan.run_interproscan", return_value=Path("x")) as runner:
-        tool.run("g", output_dir="o", interproscan_skip_deep_learning=True, cpus=2, applications=["Pfam"], smips_interproscan_run=True)
-    assert runner.call_args.kwargs["skip_deep_learning"] is True and runner.call_args.kwargs["applications"] is None
-    out = interproscan.run_interproscan(run_host["genome"], output_dir=run_host["tmp"] / "results")
-    assert tool.is_complete(out) is True and tool.is_complete(run_host["tmp"]) is False
+    with pytest.raises(KeyError, match="is not registered"):
+        registry.get("interproscan")
+    apps = interproscan.prepare_interproscan(None)
+    out = run_host["tmp"] / "chunk"
+    lines: list[str] = []
+    proteins = [SmipsProtein("TAG_1", "MKSA"), SmipsProtein("TAG_2", "MKSA"), SmipsProtein("TAG_3", "MQQQ")]
+    record = interproscan.run_interproscan_on_proteins(
+        proteins,
+        out,
+        sample="S1",
+        parameters=interproscan.run_parameters(apps, cpus=2),
+        limit=TimeLimit.start("bgc_annotate", None),
+        input_label="3 protein(s) of the consolidated BGCs of S1",
+        identifiers="the locus tags of the BGC genes",
+        scope={"proteins": "the proteins of the consolidated BGCs"},
+        progress=lines.append,
+    )
+    calls = (run_host["nextflow"].parent / "nextflow_calls.txt").read_text(encoding="utf-8").splitlines()
+    argv = calls[-1].split()[1:]
+    assert argv[argv.index("--applications") + 1] == ",".join(DEFAULT_APPLICATIONS)  # every member, deep learning included
+    assert (argv[argv.index("--cpus") + 1], argv[argv.index("--max-workers") + 1]) == ("2", "2")
+    assert record == interproscan.load_interproscan_run(out)
+    assert record["scope"] == {"proteins": "the proteins of the consolidated BGCs"}
+    assert record["proteome"]["proteins"] == 3 and record["proteome"]["contigs"] is None
+    assert record["proteome"]["identifiers"] == "the locus tags of the BGC genes"
+    assert record["proteome"]["sha256"] == interproscan.proteome_sha256(proteins)
+    assert record["members"]["deep_learning"] == ["DeepTMHMM2", "TMbed"]
+    assert interproscan.interproscan_run_problems(out) == []
+    assert not (out / "interproscan_work").exists() and any("InterProScan wrote 6 matches" in line for line in lines)
+    # a record that sent no protein (an empty scope) needs no run to be readable
+    empty = run_host["tmp"] / "empty"
+    empty.mkdir()
+    (empty / "interproscan.tsv").write_text("", encoding="utf-8")
+    (empty / "interproscan.json").write_text('{"results": []}', encoding="utf-8")
+    (empty / "S1_interproscan_run.json").write_text(
+        json.dumps({"tool": "interproscan", "proteome": {"proteins": 0}, "runs": []}), encoding="utf-8"
+    )
+    assert interproscan.interproscan_run_problems(empty) == []

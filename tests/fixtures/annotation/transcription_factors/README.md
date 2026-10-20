@@ -46,6 +46,15 @@ Every value kept is the one InterProScan, the run's record or DIAMOND wrote.
 - `diamond_known_regulators.tsv`: DIAMOND's table for the twelve proteins, unchanged: GliZ against itself, and two hits
   the thresholds refuse (CreA Q01981 at 45 % identity over 31 residues, Fum21 W7LKW1 at 35 %).
 
+## How the tests use it since T316
+
+Since decision 41 (T316) BGC Annotate's `interproscan_ingest` runs InterProScan and SMIPS itself, on the proteins of the
+consolidated BGCs, and the other annotators read the run it assembles. The fixture is no longer copied into a results tree:
+`tests/annotation_interproscan_testkit.py` stands in for Nextflow's and `smips.pl`'s processes only, and answers a chunk with
+this run's results (and SMIPS table) for the proteins the chunk sent, so FunSuite's own run, record, SMIPS run, annotator and
+assembly code runs as it does for real. The files themselves are unchanged: they are still the genome-wide run described
+above.
+
 ## Licences
 
 Small analysis results of InterProScan (Apache-2.0) on the free members of its default set, and of DIAMOND (GPL-3.0)

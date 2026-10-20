@@ -2045,7 +2045,11 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.deepStrictEqual(fields, ['basis', 'bgc_annotate', 'bgc_mining', 'bioactivity_properties', 'chemical_classification', 'chemical_structure', 'cpus', 'source', 'tool_methods']);
     // T252: the steps are keyed by their id, the runner's own constants, never by a number; BGC Annotate's entry (T266) follows
     // BGC Mining's, in the order of the steps.
-    assert.match(runner, /BGC_MINING: bgc_mining,\n\s+BGC_ANNOTATE: \{/);
+    assert.match(runner, /BGC_MINING: bgc_mining,\n\s+BGC_ANNOTATE: bgc_annotate,/);
+    // T316 (decision 41): InterProScan and SMIPS left BGC Mining's record; BGC Annotate's names the run of the BGC proteins.
+    assert.match(runner, /bgc_annotate\[INTERPROSCAN_TOOL\] = \{\n\s+"scope": "the proteins of the consolidated BGCs",/);
+    assert.match(runner, /bgc_annotate\["smips"\] = \{"applications": list\(SMIPS_APPLICATIONS\)\}/);
+    assert.doesNotMatch(runner, /bgc_mining\[INTERPROSCAN_TOOL\]|bgc_mining\["smips"\]/);
     assert.match(runner, /\n\s+CHEMICAL_STRUCTURE: \{/);
     assert.match(runner, /\n\s+CHEMICAL_CLASSIFICATION: \{/);
     assert.match(runner, /\n\s+BIOACTIVITY_PROPERTIES: \{/);

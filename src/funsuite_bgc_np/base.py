@@ -93,13 +93,11 @@ class BaseTool(ABC):
 
 #: The canonical order of each step's registered tools, keyed by the step id (``pipeline_steps``).
 STEP_TOOL_ORDER: dict[str, list[str]] = {
+    # InterProScan and SMIPS left BGC Mining (decision 41, T316): BGC Annotate runs them on the BGC proteins.
     BGC_MINING: [
-        # The genome-wide InterProScan run starts BGC Mining (decision 32, T256): SMIPS reads it.
-        "interproscan",
         "antismash",
         "fbgm",
         "funbgcex",
-        "smips",
         "cassis",
         "icsbgc",
         "starfish",
@@ -125,8 +123,9 @@ STEP_TOOL_ORDER: dict[str, list[str]] = {
 #: Directories of ``results/<sample>/`` that never hold a Step 1 mining tool's predictions
 #: (T108): the results of the steps after BGC Mining (``step_reports``: ``bgc_annotate/``,
 #: ``chemical_structure/``, ``chemical_classification/``, ``bioactivity_properties/``), the log directory, the MIBiG
-#: search, the BiG-SCAPE and CoreFinder rule outputs, the genome-wide InterProScan run (T256: protein annotations, no
-#: BGC), and what consolidation writes (``consolidated/`` with its own
+#: search, the BiG-SCAPE and CoreFinder rule outputs, the InterProScan and SMIPS runs of the standalone ``funsuite
+#: interproscan`` / ``funsuite smips`` commands (protein annotations and anchor genes: since decision 41 neither is a
+#: BGC Mining tool, so SMIPS adds no BGC to the consolidation, T316), and what consolidation writes (``consolidated/`` with its own
 #: ``predicted_bgcs/``, ``clusters/``, ``bigscape/`` and ``corefinder/``; ``predicted_bgcs/``
 #: also sat directly under the sample before T105). Matched by lower-cased name. Consolidation
 #: (``extract_predictions``) skips them when it looks for the tools' outputs and the BiG-SCAPE
@@ -143,6 +142,7 @@ NON_MINING_RESULT_DIRS: frozenset[str] = frozenset(
         "mibig_blast",
         "corefinder",
         "interproscan",
+        "smips",
         "logs",
         "bgc_annotate",
         "chemical_structure",

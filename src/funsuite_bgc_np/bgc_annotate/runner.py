@@ -25,6 +25,12 @@ are known (``Annotator.finish``), and the derived tables it made then go to ``bg
 transcription-factor family counts). Reconciliation (§6, T279) is not built: the report carries no gene or BGC summary. With no annotator the report says so
 (status ``no_annotator_run``) and nothing else: no placeholder evidence. Nothing downloads, and the
 consolidated report is never written (Chemical Structure reads it while this step runs).
+
+An annotator that makes a run for the annotators after it (``Annotator.provides_run``, T316: ``interproscan_ingest``'s
+InterProScan run of the BGC proteins, ``bgc_annotate/interproscan/``) runs before them (the vocabulary's order); its
+directory is removed before it starts and whenever it does not finish, and the run is handed to its readers
+(``AnnotatorContext.runs``) only once it finished in this step run. Its cached chunks count only while their raw files
+are there (the run is made from them).
 """
 
 from __future__ import annotations
@@ -480,6 +486,8 @@ class _AnnotatorRun:
                     _remove(path)
                 elif not set(chunk.subjects) & set(self.scope.proteins):
                     _remove(path)
+                elif self.annotator.provides_run and not (self.raw_dir / path.stem).is_dir():
+                    _remove(path)  # the run is made from the chunk's raw files: without them the chunk runs again
                 else:
                     valid[path.stem] = chunk
         return valid
@@ -567,7 +575,10 @@ class _AnnotatorRun:
         try:
             # The annotator's account of the run, now that every row is known (``Annotator.finish``): its notes, its
             # summary and its tool runs; the cache key was taken before any chunk.
-            finished = self.annotator.finish(description, self._rows_by_key(chunks), self.context)
+            chunk_dirs = tuple(self.raw_dir / chunk_id for chunk_id in sorted(chunks))
+            finished = self.annotator.finish(
+                description, self._rows_by_key(chunks), replace(self.context, chunk_dirs=chunk_dirs)
+            )
             runs = self._tool_runs(finished, gene_rows, started)
             tables = self._tables(finished)
         except Exception as exc:  # recorded in the annotator's tool run, as a chunk's failure is
@@ -768,6 +779,13 @@ class _AnnotatorRun:
 # --------------------------------------------------------------------------- the step
 
 
+def replace_run_failed(run: AnnotationToolRun, reason: str) -> AnnotationToolRun:
+    """``run`` as ``failed`` with ``reason`` (a ``done`` tool run of an annotator whose run then failed)."""
+    if run.status != "done":
+        return run
+    return run.model_copy(update={"status": "failed", "reason": reason})
+
+
 def _write_table(path: Path, rows: Sequence[AnnotationEvidence], columns: Sequence[str]) -> None:
     """An evidence table (spec §3.1, §3.2): the header, then the rows in the order of §2.6 (the evidence id breaks a
     tie), so a re-run on the same inputs writes the same bytes."""
@@ -814,8 +832,11 @@ def run_bgc_annotate(
         log=say,
         proteins=scope.proteins,
         bgcs=scope.bgcs,
+        step_dir=output_dir,
     )
     order = {name: index for index, name in enumerate(vocabulary().annotators)}
+    # The runs the annotators of this step run made for the ones after them (T316), by name.
+    made: dict[str, Path] = {}
     runs: list[AnnotationToolRun] = []
     warnings: list[AnnotationWarning] = []
     caches: dict[str, Any] = {}
@@ -825,7 +846,16 @@ def run_bgc_annotate(
     evidence_dir = output_dir / EVIDENCE_DIR_NAME
     tables_dir = output_dir / TABLES_DIR_NAME
     for annotator in sorted(annotators, key=lambda a: order[a.name]):
-        outcome = _AnnotatorRun(annotator, scope, output_dir, context).run(cpus)
+        product = output_dir / annotator.provides_run if annotator.provides_run else None
+        if product is not None:
+            _remove(product)  # a run left by an earlier step run is never read
+        outcome = _AnnotatorRun(annotator, scope, output_dir, replace(context, runs=dict(made))).run(cpus)
+        if outcome.failure is None and product is not None:
+            if product.is_dir():
+                made[str(annotator.provides_run)] = product
+            else:
+                outcome.failure = f"{annotator.name} finished without writing its {annotator.provides_run} run ({product})"
+                outcome.runs = [replace_run_failed(run, outcome.failure) for run in outcome.runs]
         runs.extend(outcome.runs)
         caches[annotator.name] = outcome.cache
         warnings.extend(AnnotationWarning(annotator=annotator.name, message=note) for note in outcome.notes)
@@ -844,6 +874,9 @@ def run_bgc_annotate(
         for name, text in outcome.tables.items():
             _write_text_atomic(tables_dir / name, text)
             derived.add(tables_dir / name)
+    for cls in ANNOTATORS.values():
+        if cls.provides_run and str(cls.provides_run) not in made:
+            _remove(output_dir / str(cls.provides_run))  # not made in this step run: nothing stale stays to be read
     ran = {annotator.name for annotator in annotators}
     for name in sorted(set(ANNOTATORS) - ran, key=order.__getitem__):
         runs.append(AnnotationToolRun(annotator=name, tool=ANNOTATORS[name].tool, status="not_requested", reason=NOT_REQUESTED_REASON))

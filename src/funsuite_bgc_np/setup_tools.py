@@ -261,10 +261,11 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     ),
     # InterProScan 6.0.3.0 (T255): every free member's data and images, and the licensed members whose
     # copy the user installed (SignalP 6 fast, T293: installed first when both are selected, so that
-    # licensed.conf names it). Nextflow and its Java come from funsuite-smips (FUNSUITE_SMIPS_ENV); the
-    # genome-wide run of Step 1 is T256's. SMIPS runs its five members on this install.
-    SetupStep("interproscan", after=("signalp6",), helpers=("smips",), rule_envs=("smips.yaml",)),
-    SetupStep("smips", requires=("interproscan",), helpers=("smips",), rule_envs=("smips.yaml",)),
+    # licensed.conf names it). Nextflow and its Java come from funsuite-smips (FUNSUITE_SMIPS_ENV). BGC Annotate runs
+    # InterProScan on the BGC proteins and SMIPS on that run (decision 41, T316) from the root env's bgc_annotate rule, so
+    # neither has a Snakemake rule env of its own any more (the rules `interproscan` and `smips_mining` went with T316).
+    SetupStep("interproscan", after=("signalp6",), helpers=("smips",)),
+    SetupStep("smips", requires=("interproscan",), helpers=("smips",)),
     SetupStep("starfish", helpers=("starfish_toolkit",), rule_envs=("starfish.yaml",)),
     # Step 2 runs in the raichu rule env, Step 3 in bgc_mac_map.yaml. The web runner runs Step 2
     # in funsuite-raichu too, through FUNSUITE_RAICHU_ENV (T87), and checks all three Step 2 tools
@@ -536,23 +537,6 @@ def chemical_structure_paras_from_config(config: Mapping[str, Any]) -> tuple[boo
     if not isinstance(section, Mapping):
         raise ValueError(f"chemical_structure.paras must be a mapping (enabled, model), got {type(section).__name__}")
     return _setting_is_true(section.get("enabled")), str(section.get("model") or PARAS_DEFAULT_MODEL)
-
-
-def interproscan_options_from_config(config: Mapping[str, Any]) -> dict[str, Any]:
-    """The genome-wide InterProScan run a Snakemake config asks for (T256), as the adapter turns the
-    ``interproscan:`` section into ``funsuite interproscan`` flags (``workflow/scripts/adapters/interproscan.py``):
-    ``applications`` (a list or comma-separated string; empty: every member installed), and
-    ``skip_deep_learning`` of ``true`` or ``"true"`` / ``"yes"`` / ``"on"`` / ``"1"`` (``--config`` gives
-    strings) becomes ``--skip-deep-learning``. The ``onstart`` gate verifies exactly that run
-    (``interproscan.prepare_interproscan``); ``tests/test_workflow_patterns.py`` keeps the two readings equal."""
-    section = config.get("interproscan") or {}
-    applications = section.get("applications")
-    if isinstance(applications, (list, tuple)):
-        applications = ",".join(str(a).strip() for a in applications if str(a).strip())
-    return {
-        "applications": str(applications) if applications else None,
-        "skip_deep_learning": _setting_is_true(section.get("skip_deep_learning")),
-    }
 
 
 def bioactivity_properties_options_from_config(config: Mapping[str, Any]) -> dict[str, bool]:

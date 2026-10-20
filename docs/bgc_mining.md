@@ -5,7 +5,7 @@
 BGC Mining is the foundational stage of **FunSuite-BGC-NP**. Its goal is to take raw fungal genomic assemblies (GenBank or FASTA + GFF3) and produce a high-confidence, comprehensive, non-redundant, and deeply annotated database of Biosynthetic Gene Clusters (BGCs).
 
 BGC Mining integrates two complementary pillars:
-1. **BGC Identification**: Detecting candidate biosynthetic gene cluster loci across whole-genome assemblies using 8 diverse computational engines, cross-referencing against the MIBiG database, and clustering into BiG-SCAPE 2 Gene Cluster Families (GCFs).
+1. **BGC Identification**: Detecting candidate biosynthetic gene cluster loci across whole-genome assemblies using 6 diverse computational engines (plus the optional CoreFinder), cross-referencing against the MIBiG database, and clustering into BiG-SCAPE 2 Gene Cluster Families (GCFs).
 2. **BGC Annotation & Consolidation**: Consolidating multi-tool predictions with the FunSuite interval consensus engine, optional classification of core vs. tailoring gene roles via post-consolidation CoreFinder transformer token classification, standardizing chemical classes, and serving results in the interactive FungiBGC-View visualizer.
 
 ```
@@ -13,11 +13,10 @@ BGC Mining integrates two complementary pillars:
                           │
          ┌────────────────┴────────────────┐
          ▼                                 ▼
-   [Identification: 7 Mining Tools]  [Pre-Consolidation Homology & Clustering]
+   [Identification: 6 Mining Tools]  [Pre-Consolidation Homology & Clustering]
    • antiSMASH 8                     • MIBiG DIAMOND search (KnownClusterBlast scoring)
    • f-BGM (Deep Learning)           • BiG-SCAPE 2 (GCF Family Clustering)
    • FunBGCeX (Curated DB)
-   • SMIPS (Anchor Enzymes, upstream smips.pl on InterProScan output)
    • CASSIS (Promoter Motifs, upstream cassis.pl per anchor gene)
    • icsbgc (Isocyanide Synthases, upstream cassis.pl per PF05141 anchor)
    • starfish (candidate Starship captains, one genome; no element boundaries)
@@ -48,16 +47,16 @@ BGC Mining integrates two complementary pillars:
 FunSuite strictly organizes BGC Mining into **Identification (Candidate Detection)** and **Annotation & Consolidation**:
 
 ### 2.1 Initial BGC Mining Tools (Candidate Cluster Detection)
-BGC Mining starts with the genome-wide InterProScan run (§2.1.2, T256: protein annotations, no BGC call), which SMIPS reads.
-These 7 tools identify candidate biosynthetic gene clusters directly from whole-genome assemblies:
+InterProScan and SMIPS are no BGC Mining tools since decision 41 (T316, §2.1.2): BGC Annotate runs them on the proteins of the
+consolidated BGCs, and SMIPS adds no BGC to the consolidation. These 6 tools identify candidate biosynthetic gene clusters directly
+from whole-genome assemblies:
 
 | Tool | Detection Method | Typical Signatures |
 | --- | --- | --- |
 | **antiSMASH 8** | Profile HMMs, rule-based heuristics & ClusterBlast | PKS, NRPS, Terpene, RiPP, Hybrid clusters |
 | **f-BGM** | Upstream `f-bgm.py` (clone `1d5430b`, Figshare models md5-verified at setup): deep learning (f-DLC CNN & f-ESM2 transformer embeddings); `--cpus` (default: every available CPU, T100) feeds `--n_thread_hmmer` / `--n_thread_augustus` and torch's thread pools; only the newest `prediction_result/<unix time>/putative_BGC.csv` is read, with a strict header check (`method = upstream:f-bgm@<commit>` from `fbgm_manifest.json`); `fbgm/putative_BGC.csv` and `fbgm/putative_BGC_detail` are relative links to that run, so a copied or moved tree keeps them (T138) | Novel / atypical fungal BGCs beyond standard HMMs |
 | **FunBGCeX** | Curated fungal BGC database & tailored HMMs | Characterized fungal secondary metabolite clusters |
-| **SMIPS** | Upstream `smips.pl` on InterProScan 6 output: in the pipeline (`funsuite bgc-mining`, Snakemake, a web job) the wrapper reads the genome-wide InterProScan run of the sample (§2.1.2, T256, decision 35: `--interproscan-run`): the rows of its five members (`PROSITE-patterns,SUPERFAMILY,Pfam,SMART,NCBIFAM`, the members of `smips.pl` line 305) for the genome's proteins, after checking that the run finished on this genome's proteome with them; or a TSV computed elsewhere; standalone `funsuite smips` can still run those five members itself on the install of the `interproscan` setup step (`--formats tsv --interpro 110.0 --skip-interpro-version-check --no-matches-api`, member tools in containers). Then `perl third_party/smips/smips.pl proteins.fasta.tsv`; anchor genes and their types come only from the tables `smips.pl` writes (single-gene loci, `boundary_method = not_computed`; T35, T80). The former PyHMMER/Pfam substitute was removed | PKS, NRPS, DMATS and hybrid anchor genes (`PKS`, `NRPS`, `NRPS-PKS hybrid`, `DMATS`, `…-like`, `…-like*`, `KS-only`, `C-only`, `trans-AT`) |
-| **CASSIS** | Upstream `cassis.pl` (MEME/FIMO promoter-motif islands around an anchor gene), run once per anchor gene (given IDs, an anchors file, or the anchors a SMIPS run of the sample lists: `--anchors-from-smips`) from `results/<sample>/cassis/` with MEME Suite 4.11.2, the one MEME of every CASSIS run (T257, decision 35), and the perl of `funsuite-cassis` (`FUNSUITE_CASSIS_ENV`); borders come only from its output, read by the consolidation parser into `cassis_boundaries` and `cassis_boundary_evidence` (T33, T259); opt-in, its default anchors are SMIPS's (`cassis.anchors_from_smips: true`), and an anchor that is an antiSMASH core gene of a `--cassis` run is skipped, recorded with its reason (CASSIS once per anchor gene, T260, below); the former k-mer/substring heuristic was removed | Co-regulated promoter binding-site islands |
+| **CASSIS** | Upstream `cassis.pl` (MEME/FIMO promoter-motif islands around an anchor gene), run once per anchor gene (given IDs or an anchors file; standalone `funsuite cassis --anchors-from-smips` also reads the anchors a standalone `funsuite smips` run listed) from `results/<sample>/cassis/` with MEME Suite 4.11.2, the one MEME of every CASSIS run (T257, decision 35), and the perl of `funsuite-cassis` (`FUNSUITE_CASSIS_ENV`); borders come only from its output, read by the consolidation parser into `cassis_boundaries` and `cassis_boundary_evidence` (T33, T259); opt-in, its anchors are the ones you give (`cassis.anchors_from_smips` stays `false` since decision 41: SMIPS no longer runs in BGC Mining), and an anchor that is an antiSMASH core gene of a `--cassis` run is skipped, recorded with its reason (CASSIS once per anchor gene, T260, below); the former k-mer/substring heuristic was removed | Co-regulated promoter binding-site islands |
 | **icsbgc** | PyHMMER `PF05141` anchor-gene scan (upstream Fungal_ICSBGCs step 1), then the upstream `cassis.pl` once per anchor with upstream's cut-offs (`--meme 1.0e+005 --fimo 0.00006 --frequency 14 --gap-length 2`, steps 2–3, T36) in `results/<sample>/icsbgc/boundaries/`; the borders are the first row of each `<anchor>_all_predictions.csv`, as upstream's `CassisToClusters.py` reads them (`boundary_method = upstream:cassis@<commit>`). An anchor that is an antiSMASH core gene of the sample's `--cassis` run (antiSMASH's `isocyanide` / `isocyanide-nrp` rules anchor ICS–TauD fusions and ICS–NRPS genes) is not given to `cassis.pl` and takes antiSMASH's CASSIS borders (`boundary_method = upstream:antismash-cassis@<version>`), a recorded deviation from Fungal_ICSBGCs (T260, below). `--skip-cassis`, an anchor absent from the `cassis.pl` annotation, an empty prediction or borders on two contigs leave a single-gene locus with `boundary_method = not_computed` and the reason in `boundary_note`; the former MEME/FIMO re-implementation and synteny heuristic were removed (T19) | PF05141 isocyanide synthase clusters (xanthocillin-type ICS BGCs) |
 | **Starfish** | Upstream starfish toolkit (`egluckthaler::starfish` 1.1.0: the linux-64 package, or on macOS its recipe replayed on the same commit by `workflow/envs/starfish_toolkit_macos.yaml`), **single-genome scope** (T30): FunSuite formats the one genome (genomeID = sample name without non-alphanumerics, `_` separator, `mRNA` GFF3 of the gene models, ID maps in `input/`) and runs `starfish annotate → consolidate → sketch` plus the tutorial's captain-family `hmmsearch` from `results/<sample>/starfish/`, each with `check=True`; because `bin/starfish` drops its subcommands' exit status, every step must also print its `done` line and leave its outputs (the one exception: when MetaEuk predicts no YR-like gene at all, upstream `annotate` dies at its `hmmsearch` on the empty FASTA, which the wrapper records as `candidate_captains: 0` with a `warnings` entry, not as a failure). `funsuite_starfish_run.json` (written last) records `scope: single-genome`, every argv and the tool versions. `insert`/`flank`/`summarize` need other genomes and never run (§4.3). Run for real on Af293 in a linux/amd64 container (fixture `tests/fixtures/starfish/`). The toolkit lives in the helper env `workflow/envs/starfish_toolkit.yaml`, which `FUNSUITE_STARFISH_ENV` names for the CLI, the web runner and the `starfish_mining` rule (T79). The parser (T31) returns one candidate-captain record per `tyr` row of the `sketch` BED; consolidation copies them into the report's `starfish_captains` and gives each BGC its `nearest_captain` (§4.3, T77) | Candidate Starship captains (YR genes), their captain family and `sketch` neighbourhoods; **no element boundaries** |
 
@@ -218,8 +217,8 @@ fingerprint setup records, is reused as it is: remove it first (`conda env remov
 
 Three routes can delimit a cluster around an anchor gene with CASSIS: antiSMASH's own `--cassis` (the default
 profile `full`, T258), `funsuite icsbgc` (the upstream `cassis.pl` around every PF05141 anchor, T36) and the
-standalone `funsuite cassis` (`cassis.pl` around listed or SMIPS anchors, T32). Decision 35 runs each anchor gene
-through CASSIS once:
+standalone `funsuite cassis` (`cassis.pl` around the anchors you list, T32; or a standalone `funsuite smips` run's).
+Decision 35 runs each anchor gene through CASSIS once:
 
 - **antiSMASH `--cassis` delimits every antiSMASH core gene.** antiSMASH 8.0.4 seeds its CASSIS with every CDS
   whose gene function is `CORE` (`get_anchor_gene_names` of `antismash/detection/cassis/__init__.py`), which only
@@ -259,9 +258,11 @@ through CASSIS once:
   `boundary_note` saying so; `cassis.pl` is not run on it a second time. `--skip-cassis` reads no antiSMASH
   output.
 - **Standalone CASSIS stays opt-in** (decision 35 as amended: upstream quotes about 40 min per anchor on 2 CPUs).
-  `cassis` is not in the default `tools.bgc_mining`; when it is listed its default anchors are SMIPS's
-  (`cassis.anchors_from_smips: true`), and explicit `cassis.anchors` / `anchors_file` are filtered the same way.
-  With it off, SMIPS-only anchors stay single-gene loci (`boundary_method: not_computed`), as before.
+  `cassis` is not in the default `tools.bgc_mining`; when it is listed its anchors are the ones you give
+  (`cassis.anchors` / `anchors_file`), filtered the same way. T260 had made SMIPS's anchors its default
+  (`cassis.anchors_from_smips: true`); since decision 41 (T316) SMIPS runs in BGC Annotate on the BGC proteins and lists
+  no anchor in BGC Mining, so `cassis.anchors_from_smips` is `false` again and `true` stops the workflow when it is
+  parsed (`funsuite bgc-mining` and the web launcher have no such option any more).
 
 **Where the antiSMASH output comes from, on each path.** `funsuite icsbgc` / `funsuite cassis` take
 `--antismash-dir <sample's antiSMASH output>` (default: none). `discover_bgcs` (`funsuite bgc-mining` and a web
@@ -273,10 +274,11 @@ take `results/{sample}/antismash` as their named input `antismash` when `antisma
 rule graph gains two edges (`snakemake --rulegraph --cores 4`, base `2ce2d80` against this branch):
 `antismash_mining -> icsbgc_mining` with the integration config (37 to 38 edges) and, with `smips` and `cassis`
 listed too, `antismash_mining -> cassis_mining` as well (48 to 50); `smips_mining -> cassis_mining` was already
-there. `icsbgc_mining` therefore no longer runs beside antiSMASH: it starts when antiSMASH ends.
+there (both SMIPS edges went with the `smips_mining` rule in T316). `icsbgc_mining` therefore no longer runs beside
+antiSMASH: it starts when antiSMASH ends.
 
 **Not covered** (card T321, a decision for the user): an anchor that both icsbgc and standalone CASSIS list and
-antiSMASH's CASSIS did not delimit (an ICS–NRPS gene SMIPS also calls an anchor, with antiSMASH left out or run
+antiSMASH's CASSIS did not delimit (an ICS–NRPS gene also given to standalone CASSIS, with antiSMASH left out or run
 without CASSIS) still goes through `cassis.pl` twice, once in each tool's directory.
 
 **Measured, base `2ce2d80` against this branch (2026-10-20, T260).** MEME 4.11.2 (the T257 scratch build of
@@ -324,6 +326,13 @@ was shared with another heavy job, so the wall times below are indicative.
 
 #### Reading SMIPS output (`consolidation/parsers/smips.py`)
 
+**Since decision 41 (T316) the consolidation reads no SMIPS output**: SMIPS is no BGC Mining tool, `ConsolidationEngine`
+has no SMIPS parser, and a `smips/` directory a standalone `funsuite smips` run left under the sample is not a mining
+tool's output (`base.NON_MINING_RESULT_DIRS`), so SMIPS adds no BGC. Its anchor calls on the BGC genes are BGC Annotate
+evidence (`miner_core_call`, `docs/bgc_annotate.md` §12), read with this module's `read_smips_anchor_genes` and
+`smips_method_label`. The rest of this section describes the files and how `SMIPSParser` reads them, for a standalone
+run:
+
 `smips.pl` (clone `cfbd7fc`) extends the name of its InterProScan TSV with two TAB-separated
 files written by `Text::CSV` (a field that contains a space is double-quoted):
 
@@ -349,9 +358,8 @@ reason and its method label reads `upstream:smips@unknown`.
 `score` stays `null` (SMIPS reports none) and `metadata.boundary_method` is `not_computed`:
 SMIPS predicts anchor genes, and the cluster around them is CASSIS's job. The wrapper also
 writes `<sample>_smips_anchors.txt`, the anchors of the types the upstream `smips2cassis.pl`
-hands to `cassis.pl`, which `funsuite cassis --anchors-from-smips` (`funsuite bgc-mining
---cassis-anchors-from-smips`, `cassis.anchors_from_smips`, the web launcher's "anchors SMIPS lists
-in this run") reads for the same sample. A directory with the tables
+hands to `cassis.pl`, which standalone `funsuite cassis --anchors-from-smips` reads for the same sample (BGC
+Mining, Snakemake and the web launcher no longer offer it: decision 41). A directory with the tables
 but no `annotation.tsv`, or an anchor missing from it, aborts consolidation instead of
 guessing a position. Verified against real `smips.pl` runs in `tests/fixtures/smips` (README
 there): *A. fumigatus* chromosome 6 (gliP, pyr2, fmqA, fmqC, fsqF, …) and a synthetic table
@@ -602,12 +610,40 @@ with GO terms and 108 with pathways; SignalP 6 called 8 signal-peptide rows, Dee
 memory needed is the deep-learning members' (`mem_high`, 8 GB each): the run gave the local executor 8 GB (`executor.memory`)
 so that two of them never ran together on a Docker Desktop VM of 8.3 GB; TMbed peaked at 5.8 GB.
 
-### 2.1.2 The genome-wide InterProScan run (T256)
+### 2.1.2 The InterProScan run: genome-wide in BGC Mining (T256), on the BGC proteins in BGC Annotate since decision 41 (T316)
 
-BGC Mining starts with **one InterProScan run per sample over every protein of the genome** (decision 32), which SMIPS reads
-(decision 35: SMIPS runs once, on this run) and BGC Annotate ingests (`interproscan_ingest`, T268; `docs/bgc_annotate.md` §12). Its paths: `funsuite interproscan` (alone), the
-`interproscan` tool of `funsuite bgc-mining` (the first tool: `base.STEP_TOOL_ORDER`), the Snakemake rule `interproscan`, and the
-first card of a web job. `interproscan` and `smips` are in the default tool lists (`config/config.yaml`, the web launcher).
+**What moved, and why (decision 41, the user, 2026-10-20: "InterProScan must be run only on BGC proteins (from all BGC mining
+tools).").** T256 made InterProScan the first tool of BGC Mining, once per sample over every protein of the genome (decision 32),
+with SMIPS reading that run and adding its anchor genes to the consolidation. Measured below, that run costs about 8 h for the
+1,248 proteins of Af293 chromosome 6 and two to three and a half days for a whole fungal genome on this host, two thirds of it in
+the deep-learning members, while every consumer of the run (BGC Annotate's `interproscan_ingest`, `localization` and
+`transcription_factors`) reads only the proteins of the consolidated BGCs (decision 38: no flanks). Since T316:
+
+- **BGC Mining runs no InterProScan and no SMIPS.** `interproscan` and `smips` left its tool lists (`base.STEP_TOOL_ORDER`, the
+  package registry, `funsuite bgc-mining --tools`, `tools.bgc_mining`, the web launcher's cards), the Snakemake rules
+  `interproscan` and `smips_mining` are gone, and each of those places refuses the two names, saying why. The consolidation has
+  no SMIPS parser any more, so SMIPS adds no SMIPS-only BGC; `cassis.anchors_from_smips` is `false` again (T260 had made SMIPS's
+  anchors standalone CASSIS's default) and `true` is refused: standalone CASSIS stays opt-in with the anchors you give. T260's
+  skip of the anchors antiSMASH's own CASSIS seeded is unchanged.
+- **BGC Annotate runs InterProScan on the proteins of the consolidated BGCs, as its annotator `interproscan_ingest`** (the union of
+  every BGC Mining tool's BGCs, BGC Annotate's scope, `docs/bgc_annotate.md` §1 and §12): one InterProScan run per chunk of the
+  runner, with every member the install holds (the deep-learning ones included), GO terms and pathways, cached per protein
+  (sequence key), so a re-run with nothing changed starts no InterProScan and a scope that gained proteins searches only those;
+  Chemical Structure, which runs beside BGC Annotate, is not delayed. SMIPS runs on each chunk's run (the rows of its five members,
+  `cassis.run_smips_on_interproscan_run`), and its anchor calls on the BGC genes are `miner_core_call` evidence. The run of the
+  scope is assembled in `bgc_annotate/interproscan/` (the record below, in the same layout), which `localization` and
+  `transcription_factors` read in the same step run. A container engine stays a requirement of a default run, now of BGC Annotate:
+  its pre-flight (`interproscan` and `smips` in `required_tools_for_step("bgc_annotate")`: the CLI, the `onstart` gate, a web job,
+  the launcher's BGC Annotate status) stops a run whose engine does not answer.
+- **`funsuite interproscan` stays** as the standalone command over the proteome of a genome (`results/<sample>/interproscan/`, this
+  section's run, `--skip-deep-learning` included), and `funsuite smips --interproscan-run` can read it; neither is part of a
+  pipeline run.
+
+The measurement of the run of the BGC proteins of Af293 chromosome 6 is `docs/bgc_annotate.md` §12.8. The rest of this section is
+T256's genome-wide run, which `funsuite interproscan` still makes; `run_interproscan_on_proteins` is the one run both use.
+
+T256's paths were `funsuite interproscan` (alone), the `interproscan` tool of `funsuite bgc-mining`, the Snakemake rule
+`interproscan` and the first card of a web job; only the first remains.
 
 - **Proteins.** One per gene identifier, the CDS's `locus_tag` (else `gene`, `ID`, `Name` or `protein_id`), from its `/translation`
   or the translation `genome_io.derive_cds_translation` gives, the longest isoform, a terminal `*` stripped: the proteome SMIPS has
@@ -625,15 +661,16 @@ first card of a web job. `interproscan` and `smips` are in the default tool list
   deep-learning member left out, not asked for, not run by FunSuite), the scheduling, the command and its times, and what the
   outputs hold (rows per analysis, rows with GO terms and pathways, task time and peak memory per member). A directory is reused
   when the record shows a finished run with the same members and options on the same proteome (the CPU count aside).
-- **Pre-flight** (`interproscan.prepare_interproscan`: `funsuite interproscan`, `funsuite bgc-mining`, the `onstart` gate, a web
-  job's `check_tool_health("interproscan")`): the install, the data and every image of the members asked for, the licensed
-  configuration, Nextflow, and **the container engine**, which must answer: a stopped Docker Desktop fails with `'docker info'
-  failed: ...` and `Start Docker Desktop (open -a Docker) ...`, before anything runs. A container engine is therefore a
-  requirement of the default pipeline (decision 32).
-- **`--skip-deep-learning`** (`interproscan.skip_deep_learning: true`, `funsuite bgc-mining --interproscan-skip-deep-learning`)
-  leaves out DeepTMHMM2, TMbed and SignalP 6; the record lists them as left out. The default runs them (decision 32); the web job
-  takes no option (decision 21) and runs them. Whether that default should stay is card T316 (a decision for the user).
-- **Nextflow** stays in `funsuite-smips` (`FUNSUITE_SMIPS_ENV`; the Snakemake rule runs in `workflow/envs/smips.yaml`): that env
+- **Pre-flight** (`interproscan.prepare_interproscan`: `funsuite interproscan`; since T316 also `funsuite bgc-annotate`, the
+  `onstart` gate and a web job through `check_tool_health("interproscan")`): the install, the data and every image of the members
+  asked for, the licensed configuration, Nextflow, and **the container engine**, which must answer: a stopped Docker Desktop fails
+  with `'docker info' failed: ...` and `Start Docker Desktop (open -a Docker) ...`, before anything runs. A container engine is
+  therefore a requirement of the default pipeline (decision 32; of BGC Annotate since decision 41).
+- **`--skip-deep-learning`** (`funsuite interproscan` only since T316; `interproscan.skip_deep_learning` and `funsuite bgc-mining
+  --interproscan-skip-deep-learning` went with the BGC Mining run) leaves out DeepTMHMM2, TMbed and SignalP 6; the record lists
+  them as left out. BGC Annotate's run of the BGC proteins always runs them (decision 41: every installed member).
+- **Nextflow** stays in `funsuite-smips` (`FUNSUITE_SMIPS_ENV`; BGC Annotate reaches it there, and so did T256's Snakemake rule
+  through `workflow/envs/smips.yaml`): that env
   already holds Nextflow 26.04.3 and Java 17, `smips` requires the `interproscan` setup step so the two are always installed
   together, and a separate env would make every host build one more environment for the same two packages.
 
@@ -681,14 +718,15 @@ at `--cpus 4`:
 
 A whole fungal genome therefore spends two to three and a half days in this run on this host before antiSMASH starts, two thirds
 of it in the deep-learning members, whose evidence only BGC Annotate's localization card reads, for the BGC genes only (T275,
-decision 38); its JSON reaches about 4 GB. The default was kept as decided and the question is card T316. Not measured: a native
+decision 38); its JSON reaches about 4 GB. That is why decision 41 (card T316, above) moved the run to the BGC proteins. Not measured: a native
 linux/amd64 host (no emulation), more CPUs per task, a GPU (`--use-gpu` is never passed).
 
 The extrapolation is linear in residues, which holds for the deep-learning members (TMbed 8.7 s and DeepTMHMM2 6.3 s per
 protein on chromosome 6, 9.4 s and 8.4 s on 37 proteins) and overestimates the HMM members, whose start-up does not scale
 (on 37 proteins FunFam and Gene3D took 11 min together, NCBIFAM 7 min).
 
-**The three paths, run for real** (2026-10-20, the branch's code against the installed InterProScan):
+**The three paths of T256, run for real** (2026-10-20, T256's code against the installed InterProScan; since T316 only
+`funsuite interproscan` and `funsuite smips --interproscan-run` remain):
 `funsuite interproscan` on the 37 proteins of a 120 kb slice of chromosome 6 around the gliotoxin cluster with every member
 (21, SignalP-Euk through `licensed.conf`): exit status 0 in 2,801 s, 497 matches on 35 proteins from 20 analyses, the record as
 §0d describes it, the task directories removed; `funsuite smips --interproscan-run` on it: 133 rows of its five members for 31
@@ -944,8 +982,9 @@ Query proteins are all the CDS of each raw, pre-merge BGC: from the region's own
 
 ## 6. Output Files Specification
 
-Every tool writes `results/<sample>/<tool>/`; the genome-wide InterProScan run writes `results/<sample>/interproscan/`
-(§2.1.2; files and record in `docs/data_dictionary.md` §0d). All BGC Mining consolidated outputs are saved in
+Every tool writes `results/<sample>/<tool>/`; BGC Mining writes no InterProScan run since decision 41 (BGC Annotate writes the
+run of the BGC proteins in `results/<sample>/bgc_annotate/interproscan/`, and only the standalone `funsuite interproscan` writes
+`results/<sample>/interproscan/`; §2.1.2, files and record in `docs/data_dictionary.md` §0d). All BGC Mining consolidated outputs are saved in
 `results/<sample>/consolidated/`:
 
 | File | Format | Purpose |
@@ -1003,9 +1042,10 @@ Every CPU-bound command takes `--cpus N` (`--threads` for `funsuite starfish`), 
 
 ```bash
 # Run an explicit set of mining tools on a genome folder (CoreFinder is optional, off by default).
-# `--tools all` includes `starfish`, which needs the egluckthaler::starfish toolkit env (FUNSUITE_STARFISH_ENV, T79), `smips`, which needs
-# InterProScan 6 (installed by `funsuite setup`, needs a container engine; or --smips-interproscan-tsv), and `cassis`, which needs
-# anchor genes (--cassis-anchor) and MEME 4.11.2 (FUNSUITE_MEME_DIR); a missing piece, or another MEME, fails at pre-flight.
+# `--tools all` includes `starfish`, which needs the egluckthaler::starfish toolkit env (FUNSUITE_STARFISH_ENV, T79), and `cassis`,
+# which needs anchor genes (--cassis-anchor) and MEME 4.11.2 (FUNSUITE_MEME_DIR); a missing piece, or another MEME, fails at
+# pre-flight. InterProScan and SMIPS are no BGC Mining tools (decision 41): `--tools interproscan` / `smips` is refused, and
+# `funsuite bgc-annotate` runs them on the proteins of the consolidated BGCs.
 # `icsbgc` delimits its PF05141 anchors with cassis.pl too (same MEME location, --cassis-meme-bin-dir);
 # --icsbgc-skip-cassis runs its anchor scan alone; --icsbgc-evalue is its PF05141 threshold (default 1e-4, as
 # `funsuite icsbgc --evalue`; T104).
@@ -1024,8 +1064,9 @@ funsuite icsbgc data/genomes/NC_007198.1 --output-dir results --cpus 8 --antisma
 # FUNSUITE_MEME_DIR (or --meme-bin-dir), both stored by `funsuite setup`.
 funsuite cassis data/genomes/NC_007199.1 --output-dir results --anchor AFUA_6G09660 --cpus 2
 
-# The genome-wide InterProScan run (T256, §2.1.2): every protein, every member the install holds, GO terms and
-# pathways, JSON + TSV in results/<sample>/interproscan/ (Nextflow 26.04.3 and Java 17 of funsuite-smips through
+# Standalone (no pipeline step runs them since decision 41, T316: BGC Annotate runs InterProScan and SMIPS on the BGC
+# proteins). InterProScan over a genome's proteome (T256, §2.1.2): every protein, every member the install holds, GO terms
+# and pathways, JSON + TSV in results/<sample>/interproscan/ (Nextflow 26.04.3 and Java 17 of funsuite-smips through
 # FUNSUITE_SMIPS_ENV; the container engine `funsuite setup` pulled the images with, which must answer).
 # --cpus is both --cpus and --max-workers; --skip-deep-learning leaves out DeepTMHMM2, TMbed and SignalP 6.
 funsuite interproscan data/genomes/NC_007199.1 --output-dir results --cpus 4
@@ -1037,16 +1078,15 @@ funsuite smips data/genomes/NC_007199.1 --output-dir results --interproscan-run
 funsuite smips data/genomes/NC_007199.1 --output-dir results --cpus 8
 # ... or smips.pl on an InterProScan TSV computed elsewhere for the same proteins (no InterProScan needed)
 funsuite smips data/genomes/NC_007199.1 --output-dir results --interproscan-tsv tests/fixtures/smips/NC_007199.1_interproscan.tsv
-# SMIPS anchors -> CASSIS: the wrapper lists the anchor genes smips2cassis.pl would forward
+# A standalone SMIPS run's anchors -> standalone CASSIS: the wrapper lists the anchor genes smips2cassis.pl would forward
 funsuite cassis data/genomes/NC_007199.1 --output-dir results --anchors-from-smips --cpus 8
 # ... minus the antiSMASH core genes antiSMASH's own CASSIS already delimited (T260; recorded in
 # results/NC_007199.1/cassis/NC_007199.1_cassis_runs.json, `skipped_anchors`)
 funsuite cassis data/genomes/NC_007199.1 --output-dir results --anchors-from-smips --cpus 8 \
     --antismash-dir results/NC_007199.1/antismash
-# ... or all of it in one run, from the root env (the two perl stacks cannot share an env): interproscan and
-# antiSMASH run first, smips reads the InterProScan run (smips without interproscan needs --smips-interproscan-tsv),
-# then cassis on the SMIPS anchors that are not antiSMASH core genes
-funsuite bgc-mining data/genomes/NC_007199.1 --tools interproscan,antismash,smips,cassis --cassis-anchors-from-smips --cpus 8
+# ... or in BGC Mining, from the root env (the two perl stacks cannot share an env): antiSMASH runs first, then cassis on
+# the anchors you give that are not antiSMASH core genes
+funsuite bgc-mining data/genomes/NC_007199.1 --tools antismash,cassis --cassis-anchor AFUA_6G07240 --cpus 8
 
 # starfish alone: candidate Starship captains, their family hmmsearch and sketch neighbourhoods in one
 # genome; no element boundaries. The egluckthaler::starfish 1.1.0 package lives in the helper env
@@ -1139,14 +1179,12 @@ funsuite server results/GCA_014839625.1 --port 8000
 
 The web launcher sets no threshold (decision 21, T126): a web job runs every tool on its documented default (`defaults.TOOL_DEFAULTS` and the constants each tool reads, as `funsuite bgc-mining` does when no flag is given) and records the values it ran with. They are logged once the pre-flight has passed (the `[parameters]` lines) and written into the dataset BGC Mining produces as `metadata.parameters` of `results/<sample>/consolidated/fungi_bgc_consolidated.json` (`docs/data_dictionary.md` §1.C), before Chemical Structure starts. For another value, run `funsuite bgc-mining ... --bigscape-cutoff 0.5 --mibig-evalue 1e-10` (or Snakemake) and open the results with `funsuite view results`.
 
-In the web launcher, SMIPS and CASSIS (T70) are selectable when the server's own pre-flight passes
-(`GET /api/tools/availability`: `check_tool_health("cassis")`; for SMIPS both routes, the server's
-InterProScan and `smips.pl` alone for an uploaded TSV), and start only with their inputs: SMIPS on the
-server's InterProScan or on an InterProScan TSV uploaded for the staged genome
-(`POST /api/upload/interproscan-tsv?sample=<staged sample>`, stored in `<upload dir>/.launcher_inputs/`,
-never in the genome folder; the TSV is streamed to disk and summarised line by line, T123), CASSIS on the anchors SMIPS lists in the same run or on typed anchor IDs.
-The job's BGC Mining pre-flight matches the CLI: `smips` on a TSV is verified by `prepare_smips` without
-InterProScan, and CASSIS without an anchor source fails before any tool runs. icsBGC (selected by
+In the web launcher, CASSIS (T70) is selectable when the server's own pre-flight passes (`GET /api/tools/availability`:
+`check_tool_health("cassis")`) and starts only with the anchor gene IDs you type; the job's BGC Mining pre-flight matches the
+CLI, and CASSIS without anchors fails before any tool runs. SMIPS and InterProScan have no card since decision 41 (T316): every
+job's BGC Annotate runs them on the proteins of the consolidated BGCs, and the launcher's BGC Annotate note says whether this
+server can (`GET /api/tools/availability`'s `bgc_annotate`: `check_tool_health("interproscan")` and `check_tool_health("smips")`),
+blocking the start when it cannot; `POST /api/upload/interproscan-tsv` (SMIPS on an uploaded TSV) went with SMIPS's card. icsBGC (selected by
 default) has an explicit **Anchor scan only (no cassis.pl)** toggle (T71), off by default and sent as
 the JSON boolean `icsbgc_skip_cassis`: with it the job verifies only the PF05141 assets
 (`prepare_icsbgc(skip_cassis=True)`, as `funsuite bgc-mining --icsbgc-skip-cassis`) and every locus keeps
@@ -1195,9 +1233,8 @@ explorer grid and the dashboard table add `Anchor gene only` under the coordinat
 tool is anchor-only, and the consensus badge says how many of its counted tools are. The icsBGC score
 (`anchor_score`) is `pyhmmer`'s `Hit.score`, the PF05141 anchor's HMM bit score: the matrix shows it as
 `318.6 bits` under that caption, never as a confidence.
-A web job's SMIPS reads the job's own genome-wide InterProScan run (`smips_input: interproscan`, the InterProScan tool
-selected: T256) or an uploaded TSV (`uploaded_tsv`); `smips_input: interproscan` without the InterProScan tool is refused
-with `400`. `POST /api/pipeline/start` refuses any field that names a tool location or a server path
+`POST /api/pipeline/start` refuses `interproscan` and `smips` among the BGC Mining `tools` (`400`, naming decision 41) and a
+`cassis_anchor_source` other than `ids`, and any field that names a tool location or a server path
 (`smips_interproscan`, `interproscan_tsv`, `cassis_anchors_file`, `cassis_meme_bin_dir`,
 `icsbgc_meme_bin_dir`, ...): InterProScan, MEME and the perl environments come only from the server's
 installation. Its `input_folder` must be a genome that `POST /api/upload` staged
@@ -1241,7 +1278,7 @@ The gate is `check_tool_health` (`src/funsuite_bgc_np/setup_tools.py`), shared b
 - Unknown names in the `tools:` lists of `config/config.yaml` abort the pre-flight.
 - Python packages come from the base `funsuite-bgc-np` package plus the extras declared in `pyproject.toml`: `ml` (f-BGM, BGC-MAC/MAP; only in `workflow/envs/fbgm.yaml` and `workflow/envs/bgc_mac_map.yaml`, never in the root environment), `bgcmac` (BGC-MAC/MAP, only in `workflow/envs/bgc_mac_map.yaml`, T85), `corefinder` (CoreFinder, pinned to the upstream transformers 4.41.2 freeze and installed only by `workflow/envs/corefinder.yaml`), `structure` (RAIChU / PIKAChU) and `web` (f-BGM plots). Each `workflow/envs/<tool>.yaml` installs `-e ../..` with the extra its rule needs, so `funsuite <tool>` resolves inside the rule's env (README, “Optional dependency groups”).
 - A BGC Mining tool module that fails to import is recorded as `tool_unavailable` (`funsuite_bgc_np.mining.TOOL_UNAVAILABLE`); `funsuite bgc-mining --tools all` and the web runner refuse to run a silently shorter list, and an explicit request for that tool fails with the recorded import error.
-- `mining.discover_bgcs` (`funsuite bgc-mining`, the web runner) hands one set of options to every BGC Mining tool; each tool picks the ones it names (`BaseTool.run_options`: the `_ICSBGC_KWARG_MAP` / `_CASSIS_KWARG_MAP` / `_SMIPS_KWARG_MAP` keys, `STARFISH_RUN_OPTIONS`, and the parameters of `run_antismash`, `run_fbgm` and `run_funbgcex`) and the consolidation the ones `consolidate_sample` names (`CONSOLIDATE_SAMPLE_OPTIONS`, T97). A key that none of them takes, or one `discover_bgcs` sets itself (`log_file`, `assembly_path`, ...), is a `TypeError` raised before any tool runs, naming the key and the closest valid option (T104). Every tool's set includes `timeout_min` (the icsbgc, CASSIS, SMIPS and starfish maps dropped it before T104); `funsuite bgc-mining --timeout-min N` (T117) passes N as that `timeout_min`, so each tool run and the consolidation get N minutes each (no value: each keeps its own `TOOL_TIMEOUTS_MIN` limit). `run_funbgcex` has no `auto_download` option since T117: it was accepted and never read, so `discover_bgcs(auto_download=True)` is a `TypeError` like any unknown option; downloads happen only in `funsuite setup`. The consolidation switches are resolved once: `run_<stage>` or `skip_<stage>` for `mibig_blast`, `bigscape` and `corefinder`, or both when they agree (contradicting values are a `ValueError`), so `consolidate_sample` receives each keyword once. Before T104, `funsuite bgc-mining` with consolidation failed with `consolidate_sample() got multiple values for keyword argument 'skip_corefinder'` (it passed both CoreFinder spellings and the T97 filter forwarded the second again).
+- `mining.discover_bgcs` (`funsuite bgc-mining`, the web runner) hands one set of options to every BGC Mining tool; each tool picks the ones it names (`BaseTool.run_options`: the `_ICSBGC_KWARG_MAP` / `_CASSIS_KWARG_MAP` keys (`_SMIPS_KWARG_MAP` went with SMIPS's place in BGC Mining, T316), `STARFISH_RUN_OPTIONS`, and the parameters of `run_antismash`, `run_fbgm` and `run_funbgcex`) and the consolidation the ones `consolidate_sample` names (`CONSOLIDATE_SAMPLE_OPTIONS`, T97). A key that none of them takes, or one `discover_bgcs` sets itself (`log_file`, `assembly_path`, ...), is a `TypeError` raised before any tool runs, naming the key and the closest valid option (T104). Every tool's set includes `timeout_min` (the icsbgc, CASSIS, SMIPS and starfish maps dropped it before T104); `funsuite bgc-mining --timeout-min N` (T117) passes N as that `timeout_min`, so each tool run and the consolidation get N minutes each (no value: each keeps its own `TOOL_TIMEOUTS_MIN` limit). `run_funbgcex` has no `auto_download` option since T117: it was accepted and never read, so `discover_bgcs(auto_download=True)` is a `TypeError` like any unknown option; downloads happen only in `funsuite setup`. The consolidation switches are resolved once: `run_<stage>` or `skip_<stage>` for `mibig_blast`, `bigscape` and `corefinder`, or both when they agree (contradicting values are a `ValueError`), so `consolidate_sample` receives each keyword once. Before T104, `funsuite bgc-mining` with consolidation failed with `consolidate_sample() got multiple values for keyword argument 'skip_corefinder'` (it passed both CoreFinder spellings and the T97 filter forwarded the second again).
 
 ```bash
 conda activate funsuite-bgc-np     # right after `funsuite setup` use: conda deactivate && conda activate funsuite-bgc-np

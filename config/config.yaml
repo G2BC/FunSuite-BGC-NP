@@ -43,9 +43,10 @@ dirs:
 #   apptainer build containers/starfish.sif      workflow/containers/starfish.def
 #
 # Only starfish has an image. `cassis` and `icsbgc` always run from their conda envs
-# (`funsuite-cassis`, `funsuite-icsbgc`, `funsuite-meme`), and `interproscan` and `smips` from
-# `funsuite-smips`: InterProScan 6 starts its member tools in their own containers (images pulled
-# by `funsuite setup`). A
+# (`funsuite-cassis`, `funsuite-icsbgc`, `funsuite-meme`), and the InterProScan and SMIPS runs of
+# the bgc_annotate rule (decision 41) take Nextflow and SMIPS's perl from `funsuite-smips`:
+# InterProScan 6 starts its member tools in their own containers (images pulled by `funsuite
+# setup`). A
 # `containers.cassis` or `containers.icsbgc` entry (the route was retired in T103) stops the
 # workflow when it is parsed: delete it.
 use_container: false
@@ -60,39 +61,34 @@ containers:
 # listed there is only verified by the pre-flight. BGC Annotate runs on every sample (T265):
 # `bgc_annotate` lists its annotators, and an empty list runs none and writes a report that says
 # no annotator ran. Built: `antismash_harvest` (T267: every annotation of the BGC Mining antiSMASH
-# run, no tool runs; it needs "antismash" in `bgc_mining`) and `interproscan_ingest` (T268: the
-# genome-wide InterProScan run and SMIPS's anchors, no tool runs; it needs "interproscan" in
-# `bgc_mining`) and `context_ingest` (T269: the CoreFinder labels, BiG-SCAPE families, MIBiG and
-# FunBGCs hits, miners' core genes and starfish captains the consolidated report records, no tool
-# runs; it needs no BGC Mining tool and ingests the sources the run had) and `localization` (T275:
-# the signal-peptide and topology members of the same InterProScan run, SignalP 6 when installed,
-# DeepTMHMM2, Phobius when installed; the PTS1/PTS2 rules; and DeepLoc 2.1 on the BGC genes when the
-# user's licensed copy is installed, else "not installed (licensed, optional)"; it needs
-# "interproscan" in `bgc_mining`) and `transcription_factors` (T276: the PI's TF domain list on the
-# same InterProScan run, the Zn(2)Cys(6) subtype rules, and DIAMOND against the known regulators
-# `funsuite setup --tools tf_known_regulators` installs; it needs "interproscan" in `bgc_mining`);
-# cards T270-T279 add the others.
+# run, no tool runs; it needs "antismash" in `bgc_mining`) and `interproscan_ingest` (T268, T316:
+# InterProScan 6.0.3.0 with every member `funsuite setup --tools interproscan` installed, the
+# deep-learning ones included, GO terms and pathways, then SMIPS on that run, over the proteins of
+# the consolidated BGCs only (decision 41: no genome-wide InterProScan run any more), cached per
+# protein so a re-run searches only new proteins; it needs a container engine that answers, which
+# the onstart gate verifies, and writes bgc_annotate/interproscan/) and `context_ingest` (T269: the
+# CoreFinder labels, BiG-SCAPE families, MIBiG and FunBGCs hits, miners' core genes and starfish
+# captains the consolidated report records, no tool runs; it needs no BGC Mining tool and ingests the
+# sources the run had) and `localization` (T275: the signal-peptide and topology members of
+# interproscan_ingest's run, SignalP 6 when installed, DeepTMHMM2, Phobius when installed; the
+# PTS1/PTS2 rules; and DeepLoc 2.1 on the BGC genes when the user's licensed copy is installed, else
+# "not installed (licensed, optional)"; it needs `interproscan_ingest` in this list) and
+# `transcription_factors` (T276: the PI's TF domain list on the same run, the Zn(2)Cys(6) subtype
+# rules, and DIAMOND against the known regulators `funsuite setup --tools tf_known_regulators`
+# installs; it needs `interproscan_ingest` in this list); cards T270-T279 add the others.
 tools:
   bgc_mining:
-    # "interproscan" (T256, decision 32): InterProScan 6.0.3.0 once per sample over every protein
-    # of the genome, with every member `funsuite setup --tools interproscan` installed, GO terms and
-    # pathways (`interproscan` below). It needs a container engine (Docker, Podman, Apptainer or
-    # SingularityCE) that answers, which the onstart gate verifies, and its deep-learning members
-    # take hours per thousand proteins on a CPU (`interproscan.skip_deep_learning`).
-    - "interproscan"
+    # InterProScan and SMIPS are no BGC Mining tools (decision 41, T316): `interproscan_ingest` of
+    # `bgc_annotate` runs them on the proteins of the consolidated BGCs, and SMIPS adds no BGC to the
+    # consolidation. Listing "interproscan" or "smips" here stops the workflow when it is parsed.
     - "antismash"
     - "fbgm"
     - "funbgcex"
     - "icsbgc"
-    # "smips" (the upstream smips.pl, T35) reads the genome-wide run of "interproscan" (decision
-    # 35: SMIPS runs once, on that run; smips without interproscan and without
-    # `smips.interproscan_tsv` stops the workflow when it is parsed). Its
-    # `<sample>_smips_anchors.txt` feeds `cassis.anchors_from_smips`.
-    - "smips"
     # "cassis" (the upstream cassis.pl, wrapped in T32; consolidation reads the clusters it
     # reports since T33) is not listed by default because it needs anchor gene IDs
-    # (`cassis.anchors` below); for SMIPS's anchors it stays opt-in (decision 35: about 40 min
-    # per anchor upstream).
+    # (`cassis.anchors` below): standalone CASSIS stays opt-in (decision 35: about 40 min per
+    # anchor upstream).
     # "starfish" (the upstream Gene Finder chain, wrapped in T30; `starfish` below) is not
     # listed by default: it needs the toolkit helper env (workflow/envs/starfish_toolkit.yaml,
     # starfish_toolkit_macos.yaml on macOS) and FUNSUITE_STARFISH_ENV, which `funsuite setup`
@@ -140,14 +136,16 @@ timeouts:
   funbgcex: 1440
   icsbgc: 2880 # every cassis.pl anchor of the sample together
   cassis: 2880 # every cassis.pl anchor of the sample together
-  interproscan: 10080 # the genome-wide run, deep-learning members included: 53-80 h on a whole genome measured here
+  # `interproscan` and `smips` bound the standalone `funsuite interproscan` / `funsuite smips` commands (no
+  # rule runs them since decision 41): in the workflow BGC Annotate's InterProScan run counts in `bgc_annotate`.
+  interproscan: 10080 # a genome-wide standalone run, deep-learning members included: 53-80 h on a whole genome here
   smips: 1440
   starfish: 1440
   corefinder: 1440
   mibig_blast: 1440
   bigscape: 1440
   consolidation: 2880
-  bgc_annotate: 1440 # every annotator run of `funsuite bgc-annotate` together (T265)
+  bgc_annotate: 1440 # every annotator run of `funsuite bgc-annotate` together (T265), InterProScan on the BGC proteins included (T316)
   chemical_structure: 1440
   chemical_classification: 1440
   bioactivity_properties: 1440
@@ -243,28 +241,18 @@ icsbgc:
   mem_mb: 8000
   time_min: 120
 
-# SMIPS: the upstream smips.pl (Wolf et al. 2016, doi:10.1093/bioinformatics/btv713) on
-# InterProScan 6 output (T35, T80, T256). In the workflow it reads the genome-wide run of the
-# interproscan rule (results/<sample>/interproscan/interproscan.tsv): the rows of its members
-# (`smips.applications`) for the genome's proteins, the run having been made on the same proteome
-# (its sha256 is compared), then `perl third_party/smips/smips.pl proteins.fasta.tsv`; it never
-# starts InterProScan itself. Anchor genes come only from the tables smips.pl writes, which the
-# consolidation parser reads into single-gene loci (`boundary_method: not_computed`). See
-# the `interproscan:` and `smips:` blocks below for the keys.
 # CASSIS: the upstream cassis.pl (Wolf et al. 2016, doi:10.1093/bioinformatics/btv713) run
 # once per anchor gene; cluster borders come only from its output, which the consolidation
 # parser reads (CLUSTER/<first>_to_<last>/ and the PROMOTERS table, T33) into
 # `cassis_boundaries`, a `CASSIS` evidence record and one entry of `cassis_boundary_evidence` (T259).
 # Standalone CASSIS stays opt-in (decision 35): "cassis" is not in the default tools.bgc_mining.
-# cassis.pl has no genome-wide mode: when "cassis" is listed its anchors are, by default
-# (`anchors_from_smips: true`, T260), the ones SMIPS (T35) lists per sample in
-# results/<sample>/smips/<sample>_smips_anchors.txt (needs "smips" in tools.bgc_mining; the
-# smips_mining rule then runs first); `anchors` and/or `anchors_file` (one ID per line) add
-# anchor gene IDs (locus tags of the genome annotation), and with `anchors_from_smips: false`
-# they are the only ones. An active cassis without any of them stops the workflow when it is
-# parsed. CASSIS runs once per anchor gene (T260): with "antismash" in tools.bgc_mining the rule
-# waits for antismash_mining, and every anchor that is an antiSMASH core gene (already delimited
-# by antiSMASH's own CASSIS, profile `full`) is skipped, recorded in <sample>_cassis_runs.json
+# cassis.pl has no genome-wide mode: when "cassis" is listed its anchors are `anchors` and/or
+# `anchors_file` (one ID per line; locus tags of the genome annotation). `anchors_from_smips` stays
+# false (decision 41, T316: SMIPS runs in BGC Annotate on the BGC proteins, so no SMIPS anchor
+# exists before cassis_mining; `true` stops the workflow when it is parsed). An active cassis
+# without anchors stops the workflow when it is parsed. CASSIS runs once per anchor gene (T260):
+# with "antismash" in tools.bgc_mining the rule waits for antismash_mining, and every anchor that
+# is an antiSMASH core gene (already delimited by antiSMASH's own CASSIS, profile `full`) is skipped, recorded in <sample>_cassis_runs.json
 # (`skipped_anchors`, reason `delimited_by_antismash_cassis`); explicit anchors are filtered the
 # same way. icsbgc runs cassis.pl on its own PF05141 anchors itself (T36) and does not use this
 # block. The cut-offs are the upstream defaults
@@ -276,7 +264,7 @@ icsbgc:
 cassis:
   anchors: []
   anchors_file: ""
-  anchors_from_smips: true
+  anchors_from_smips: false
   gap_length: 2
   frequency: 14
   meme_evalue: 1.0e+5
@@ -284,52 +272,6 @@ cassis:
   meme_bin_dir: ""
   mem_mb: 8000
   time_min: 120
-
-# The genome-wide InterProScan run (T256, decisions 32 and 35): `funsuite interproscan` once per
-# sample over every protein of the genome (the CDS translations, one per locus tag), offline
-# (`nextflow run <install>/pipeline/main.nf -profile <engine> --input proteins.fasta --datadir
-# <install>/data --interpro 110.0 --skip-interpro-version-check --applications <members> --formats
-# json,tsv --outprefix interproscan --goterms --pathways --cpus <rule threads> --max-workers <rule
-# threads> --no-matches-api`, plus the licensed members' licensed.conf and a FunSuite config that
-# starts every Docker/Podman container without a network, sizes the executor to the engine's memory
-# and writes a trace of every task). Output: results/<sample>/interproscan/ (interproscan.tsv,
-# interproscan.json, <sample>_interproscan_run.json: the members run and those left out, with why).
-# Nextflow comes from workflow/envs/smips.yaml (funsuite-smips); the container engine is the one
-# `funsuite setup` pulled the images with, and it must answer when the workflow starts.
-interproscan:
-  # InterProScan 6.0.3.0 install directory made by `funsuite setup --tools interproscan`
-  # (pipeline/, data/, funsuite_install.json). Leave empty to use FUNSUITE_INTERPROSCAN_DIR, else
-  # third_party/interproscan-6.0.3.0/. The onstart gate exports it as FUNSUITE_INTERPROSCAN_DIR.
-  install_dir: ""
-  # Members to run (--applications). Empty: every member setup installed (every free member of the
-  # release and SignalP 6 when your licensed copy is installed, decisions 39 and 40). A member the
-  # install lacks is refused by the onstart gate.
-  applications: []
-  # true leaves out the deep-learning members (DeepTMHMM2, TMbed, SignalP 6): on a CPU they take
-  # hours per thousand proteins (docs/bgc_mining.md 2.1.2). Default false: decision 32 runs them.
-  skip_deep_learning: false
-  # true re-enables InterProScan's online Matches API lookup of precalculated matches
-  # (default off: --no-matches-api, every analysis runs locally).
-  precalc_lookup: false
-  mem_mb: 16000
-  time_min: 10080
-
-smips:
-  # An InterProScan TSV computed elsewhere for this genome's proteins (IDs = locus tags of
-  # the annotation, e.g. from proteins.fasta of a previous run; InterProScan 5 and 6 TSVs
-  # both work): smips.pl then runs on that file instead of the genome-wide run, and
-  # "interproscan" need not be in tools.bgc_mining. Leave empty to read the genome-wide run.
-  # (`smips.interproscan` and `smips.precalc_lookup` moved to the `interproscan:` section in
-  # T256; the workflow refuses them.)
-  interproscan_tsv: ""
-  # The InterProScan members whose rows smips.pl reads (the run must have asked for them).
-  # Default: the set smips.pl uses (its line 305 names them PrositePatterns,SuperFamily,PfamA,
-  # SMART,TIGRFAM for InterProScan 5.19-5.33), in the InterProScan 6 spellings (NCBIFAM includes
-  # TIGRFAMs): the rows of the other members are left out, so smips.pl reads what its own
-  # InterProScan call would have written.
-  applications: ["PROSITE-patterns", "SUPERFAMILY", "Pfam", "SMART", "NCBIFAM"]
-  mem_mb: 4000
-  time_min: 60
 
 # starfish runs the single-genome Gene Finder chain of the upstream toolkit on the sample's
 # one genome: annotate -> consolidate -> sketch, plus the tutorial's captain-family hmmsearch.
@@ -417,7 +359,7 @@ consolidation:
 bgc_annotate:
   strategy: "ensemble"
   mem_mb: 12000 # DeepLoc 2.1's driver (localization, when your licensed copy is installed) peaks at 6-11 GB (T275)
-  time_min: 60
+  time_min: 1440 # InterProScan with every member on the BGC proteins takes hours on a CPU (T316)
 
 # ------------------------------------------------------------------------------
 # Step 3 — Chemical Structure

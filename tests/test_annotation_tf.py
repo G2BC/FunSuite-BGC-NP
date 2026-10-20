@@ -1,11 +1,15 @@
 """BGC Annotate: transcription factors from the PI's domain list (T276; ``docs/bgc_annotate.md`` §3, §4.1, §5, P12, §8,
 §9 and §15).
 
-The annotator ``transcription_factors`` reads the domain matches of BGC Mining's InterProScan run, applies the PI's list
+The annotator ``transcription_factors`` reads the domain matches of the InterProScan run of the BGC proteins that
+``interproscan_ingest`` makes earlier in the same BGC Annotate run (decision 41, T316), applies the PI's list
 (``resources/tf/tf_domains.tsv``, roles confirmed by board decision 39) and FunSuite's TF rules, and searches the known
-regulators with DIAMOND. These tests read a trimmed real run of InterProScan 6.0.3.0 on Af293 chromosome 6 and the real
-DIAMOND 2.2.8 table of the same twelve proteins (``tests/fixtures/annotation/transcription_factors/``, README there)
-inside a synthetic results tree; DIAMOND itself is a stand-in that answers with that table (the unit tier runs no tool).
+regulators with DIAMOND. These tests run ``interproscan_ingest`` before it with ``tests/annotation_interproscan_testkit.py`` standing
+in for InterProScan's and SMIPS's processes, which answer with a trimmed real run of InterProScan 6.0.3.0 on Af293
+chromosome 6, and read the real DIAMOND 2.2.8 table of the same twelve proteins
+(``tests/fixtures/annotation/transcription_factors/``, README there) inside a synthetic results tree; DIAMOND itself is a
+stand-in that answers with that table (the unit tier runs no tool). Three of the twelve proteins lie outside every BGC:
+since decision 41 InterProScan is never run on them, so the run's family counts are those of the BGC genes (T331).
 They check the resources (the list against the PI's workbook, the confirmed roles, the validation columns, the
 transposable-element families, the known regulators), every row type, the TE discount, the thresholds, the counts in the
 workbook's layout, the cache, the failures, the pre-flight of the known-regulator database and the wiring.
@@ -17,7 +21,6 @@ import csv
 import hashlib
 import json
 import re
-import shutil
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +29,7 @@ from Bio import SeqIO
 from Bio.Seq import Seq
 from Bio.SeqFeature import FeatureLocation, SeqFeature
 from Bio.SeqRecord import SeqRecord
+from annotation_interproscan_testkit import FakeInterProScan
 
 from funsuite_bgc_np import step_reports
 from funsuite_bgc_np import tf_known_regulators as known
@@ -39,6 +43,7 @@ from funsuite_bgc_np.bgc_annotate import (
     run_bgc_annotate,
 )
 from funsuite_bgc_np.bgc_annotate import tf
+from funsuite_bgc_np.bgc_annotate.interproscan_ingest import InterProScanIngest
 from funsuite_bgc_np.bgc_annotate.tf import (
     ANNOTATOR,
     CANDIDATE_METHOD,
@@ -59,7 +64,6 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = REPO_ROOT / "tests" / "fixtures" / "annotation" / "transcription_factors"
 RESOURCES = REPO_ROOT / "src" / "funsuite_bgc_np" / "resources" / "tf"
 SAMPLE = "NC_007199.1"
-RECORD = f"{SAMPLE}_interproscan_run.json"
 #: The consolidated BGCs of the test tree; the other three proteins of the fixture lie outside every BGC.
 BGCS: dict[str, list[str]] = {
     "BGC_A": ["AFUA_6G03430", "AFUA_6G07230", "AFUA_6G09630", "AFUA_6G12150"],
@@ -80,27 +84,12 @@ def _json() -> dict[str, Any]:
     return json.loads((FIXTURE / "interproscan" / "interproscan.json").read_text(encoding="utf-8"))
 
 
-def _record() -> dict[str, Any]:
-    return json.loads((FIXTURE / "interproscan" / RECORD).read_text(encoding="utf-8"))
-
-
-def _write_run(run_dir: Path, data: dict[str, Any]) -> None:
-    path = run_dir / "interproscan.json"
-    path.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
-    record = _record()
-    record["results"]["json_bytes"] = path.stat().st_size
-    (run_dir / RECORD).write_text(json.dumps(record, indent=2), encoding="utf-8")
-
-
-def _tree(root: Path, *, run: bool = True, data: dict[str, Any] | None = None, bgcs: dict[str, list[str]] | None = None) -> Path:
-    """A results tree: ``interproscan/`` (the fixture's, or ``data``) and a BGC Mining report and GenBank of ``bgcs``
-    (:data:`BGCS`); the genes sit at synthetic coordinates (the annotator finds a protein by its sequence key)."""
+def _tree(root: Path, *, bgcs: dict[str, list[str]] | None = None) -> Path:
+    """A BGC Mining report and GenBank of ``bgcs`` (:data:`BGCS`), and no InterProScan run: ``interproscan_ingest``
+    makes it in the same BGC Annotate run. The genes sit at synthetic coordinates (the annotator finds a protein by its
+    sequence key)."""
     sample = root / SAMPLE
     (sample / "consolidated").mkdir(parents=True, exist_ok=True)
-    if run:
-        shutil.copytree(FIXTURE / "interproscan", sample / "interproscan")
-        if data is not None:
-            _write_run(sample / "interproscan", data)
     bgcs = bgcs or BGCS
     proteins = _proteins()
     tags = sorted({tag for members in bgcs.values() for tag in members})
@@ -172,9 +161,17 @@ def fixture_search(monkeypatch: pytest.MonkeyPatch):
     return FixtureSearch
 
 
-def _run(sample: Path, cpus: int = 2) -> BgcAnnotateReport:
+def _fake(data: dict[str, Any] | None = None, **kwargs: Any) -> FakeInterProScan:
+    """InterProScan and SMIPS answering with the fixture's run (``data`` replaces its JSON)."""
+    return FakeInterProScan(FIXTURE / "interproscan", data=data, smips_table=None, **kwargs)
+
+
+def _run(sample: Path, cpus: int = 2, fake: FakeInterProScan | None = None, maker: bool = True) -> BgcAnnotateReport:
+    """``interproscan_ingest`` then the transcription-factor annotator (``maker`` ``False``: the annotator alone)."""
     scope = load_scope(sample / step_reports.BGC_MINING_REPORT)
-    return run_bgc_annotate(scope, sample / step_reports.BGC_ANNOTATE_REPORT, [TranscriptionFactors()], cpus=cpus)
+    annotators = [*([InterProScanIngest()] if maker else []), TranscriptionFactors()]
+    with (fake or _fake()).active():
+        return run_bgc_annotate(scope, sample / step_reports.BGC_ANNOTATE_REPORT, annotators, cpus=cpus)
 
 
 def _table(sample: Path) -> list[dict[str, Any]]:
@@ -369,8 +366,8 @@ class TestTheRows:
         data = _json()
         for result in data["results"]:
             result["matches"] = [m for m in result["matches"] if m["signature"]["accession"] != "PF03221"]
-        sample = _tree(tmp_path, data=data)
-        _run(sample)
+        sample = _tree(tmp_path)
+        _run(sample, fake=_fake(data))
         (candidate,) = _rows(sample, "AFUA_6G09940", "tf_candidate")
         assert candidate["feature_id"] == "tf" and "discounted_dbd_families" not in candidate["qualifiers"]
 
@@ -460,12 +457,20 @@ class TestTheRun:
             assert [(row[0], row[1], row[2]) for row in table[1:]] == [(w.sheet, w.accession, w.name) for w in workbook]
         bgc = {row[1]: int(row[3]) for row in _counts(sample, "bgc_genes")[1:]}
         run = {row[1]: int(row[3]) for row in _counts(sample, "interproscan_run")[1:]}
-        # the BGC genes: GliZ, AFUA_6G07230 and AFUA_6G03430 carry IPR001138; the run adds AFUA_6G07800 outside the BGCs
-        assert bgc["IPR001138"] == 3 and run["IPR001138"] == 4
-        assert bgc["PF00172"] == 2 and run["PF00172"] == 3
-        assert bgc["IPR000232"] == 0 and run["IPR000232"] == 1  # HSF of AFUA_6G12522, outside the BGCs
+        # the BGC genes: GliZ, AFUA_6G07230 and AFUA_6G03430 carry IPR001138
+        assert bgc["IPR001138"] == 3 and bgc["PF00172"] == 2
+        assert bgc["IPR000232"] == 0  # the HSF of AFUA_6G12522 lies outside the BGCs
         assert bgc["IPR007889"] == 1  # a discounted DBD still carries its entry
-        assert all(run[accession] >= count for accession, count in bgc.items())
+        # decision 41 (T316): InterProScan runs on the BGC proteins only, so the run's counts are the BGC genes' (the
+        # three proteins outside the BGCs, AFUA_6G07800's IPR001138 among them, are never searched; card T331)
+        assert run == bgc
+
+    def test_interproscan_is_run_on_the_bgc_proteins_only(self, tmp_path, fixture_search):
+        sample = _tree(tmp_path)
+        fake = _fake()
+        _run(sample, fake=fake)
+        assert sorted(fake.chunks[0]) == sorted(tag for tags in BGCS.values() for tag in tags)
+        assert not set(OUTSIDE) & set(fake.chunks[0])  # in the fixture's genome-wide run, never sent since decision 41
 
     def test_the_summary_says_what_was_called_and_found(self, annotated):
         _, report = annotated
@@ -473,7 +478,7 @@ class TestTheRun:
         assert summary["candidates"] == {"conditional_only": 2, "tf": 6}
         assert summary["known_regulators"]["found"] == {"GliZ": ["AFUA_6G09630"]}
         assert summary["te_discounted"] == ["AFUA_6G09940"]
-        assert summary["counts"]["interproscan_run"]["genes"] == 12 and summary["interproscan"]["interpro_version"] == "110.0"
+        assert summary["counts"]["interproscan_run"]["genes"] == 9 and summary["interproscan"]["interpro_version"] == "110.0"
         assert summary["rows_by_feature_type"]["tf_known_ortholog"] == {"gene_rows": 1, "genes": 1}
 
     def test_a_rerun_reads_the_cache_and_writes_the_same_bytes(self, tmp_path, fixture_search):
@@ -485,15 +490,17 @@ class TestTheRun:
             for path in (sample / directory).iterdir()
         }
         assert FixtureSearch.calls == [9]
-        report = _run(sample)
+        fake = _fake()
+        report = _run(sample, fake=fake)
         assert FixtureSearch.calls == [9]  # no DIAMOND run the second time
+        assert fake.chunks == [] and fake.smips_runs == 0  # nor any InterProScan task
         assert report.metadata["cache"][ANNOTATOR]["proteins_from_cache"] == 9
         again = {
             path.name: path.read_bytes()
             for directory in (step_reports.BGC_ANNOTATE_EVIDENCE_DIR, step_reports.BGC_ANNOTATE_TABLES_DIR)
             for path in (sample / directory).iterdir()
         }
-        assert again == written and len(written) == 3
+        assert again == written and len(written) == 4  # the two evidence tables (interproscan_ingest's too), two counts
         assert (sample / step_reports.BGC_ANNOTATE_RAW_DIR / ANNOTATOR).is_dir()
 
     def test_the_tables_go_when_the_annotator_is_not_run(self, tmp_path, fixture_search):
@@ -504,20 +511,20 @@ class TestTheRun:
         assert not list((sample / step_reports.BGC_ANNOTATE_TABLES_DIR).iterdir())
 
     def test_a_protein_the_run_lacks_fails_the_annotator(self, tmp_path, fixture_search):
-        data = _json()
-        data["results"] = [r for r in data["results"] if r["xref"][0]["id"] != "AFUA_6G12150"]
-        sample = _tree(tmp_path, data=data)
-        report = _run(sample)
-        assert {run.status for run in report.tool_runs if run.annotator == ANNOTATOR} == {"failed"}
-        assert "AFUA_6G12150" in report.tool_runs[-1].reason and "BGC Mining defect" in report.tool_runs[-1].reason
+        sample = _tree(tmp_path)
+        report = _run(sample, fake=_fake(drop=["AFUA_6G12150"]))
+        maker = next(run for run in report.tool_runs if run.annotator == "interproscan_ingest")
+        assert maker.status == "failed" and "AFUA_6G12150" in maker.reason
+        runs = [run for run in report.tool_runs if run.annotator == ANNOTATOR]
+        assert {run.status for run in runs} == {"failed"} and "did not make it in this run" in runs[0].reason
         assert not (sample / step_reports.bgc_annotate_evidence_table(ANNOTATOR)).exists()
         assert not (sample / step_reports.BGC_ANNOTATE_TABLES_DIR).exists() or not list((sample / step_reports.BGC_ANNOTATE_TABLES_DIR).iterdir())
 
     def test_no_interproscan_run(self, tmp_path, fixture_search):
-        sample = _tree(tmp_path, run=False)
-        report = _run(sample)
+        sample = _tree(tmp_path)
+        report = _run(sample, maker=False)
         (run,) = [run for run in report.tool_runs if run.annotator == ANNOTATOR]
-        assert run.status == "failed" and "no InterProScan run" in run.reason and "decision 32" in run.reason
+        assert run.status == "failed" and "interproscan_ingest makes earlier in the same BGC Annotate run (decision 41)" in run.reason
 
     def test_a_list_change_is_a_new_cache_key(self, tmp_path, fixture_search, monkeypatch):
         sample = _tree(tmp_path)
@@ -635,12 +642,12 @@ class TestTheDatabase:
 # Wiring
 
 
-def test_the_annotator_is_built_default_and_reads_interproscan():
+def test_the_annotator_is_built_default_and_reads_interproscan_ingests_run():
     assert ANNOTATORS[ANNOTATOR] is TranscriptionFactors
     assert ANNOTATOR in default_annotator_names()
-    assert TranscriptionFactors.reads_bgc_mining_tools == ("interproscan",)
-    assert annotators_for_bgc_mining(["antismash"]) == ["antismash_harvest", "context_ingest"]
-    assert ANNOTATOR in annotators_for_bgc_mining(["interproscan"])
+    assert TranscriptionFactors.reads_bgc_mining_tools == () and TranscriptionFactors.reads_runs == ("interproscan",)
+    assert annotators_for_bgc_mining(["antismash"]) == default_annotator_names()
+    assert annotators_for_bgc_mining([]) == [name for name in default_annotator_names() if name != "antismash_harvest"]
     assert "tf_known_regulators" in annotator_tools(None)
 
 

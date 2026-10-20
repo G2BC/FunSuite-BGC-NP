@@ -46,7 +46,6 @@ from funsuite_bgc_np.cassis import (
     CassisGene,
     CASSISTool,
     SmipsProtein,
-    SMIPSTool,
     bootstrap_cassis,
     build_cassis_command,
     build_smips_command,
@@ -77,7 +76,6 @@ from funsuite_bgc_np.cassis import (
     retired_cassis_dir_problem,
     run_cassis,
     run_smips,
-    smips_options_from_kwargs,
     smips_pl_compile_error,
     upstream_cassis_dir,
     upstream_cassis_meme_script,
@@ -1114,15 +1112,14 @@ def test_the_interproscan_pipeline_commit_has_its_own_reason(tmp_path: Path) -> 
 
 def test_tool_registry_registration(tmp_path: Path) -> None:
     cassis_tool = registry.get("cassis")
-    smips_tool = registry.get("smips")
     assert isinstance(cassis_tool, CASSISTool)
-    assert isinstance(smips_tool, SMIPSTool)
     assert (cassis_tool.step, cassis_tool.step_name) == ("bgc_mining", "BGC Identification")
-    assert (smips_tool.step, smips_tool.step_name) == ("bgc_mining", "BGC Identification")
     assert "cassis.pl" in cassis_tool.description and "T33" in cassis_tool.description
     assert "disabled" not in cassis_tool.description
-    assert "smips.pl" in smips_tool.description and "InterProScan" in smips_tool.description
-    assert "disabled" not in smips_tool.description
+    # SMIPS and InterProScan left BGC Mining (decision 41, T316): neither is a registered BGC Mining tool.
+    for name in ("smips", "interproscan"):
+        with pytest.raises(KeyError, match="is not registered"):
+            registry.get(name)
 
     with _ready_environment(tmp_path):
         assert cassis_tool.check_dependencies() is True
@@ -1315,13 +1312,10 @@ def test_cli_cassis_parser() -> None:
         parser.parse_args(["smips", "data/genomes/test", "--evalue", "1e-5"])
     with pytest.raises(SystemExit):
         parser.parse_args(["bgc-mining", "data/genomes/test", "--cassis-evalue", "1e-5"])
-    args_mine_smips = parser.parse_args(
-        ["bgc-mining", "data/genomes/test", "--tools", "smips", "--smips-interproscan-tsv", "elsewhere.tsv"]
-    )
-    assert args_mine_smips.smips_interproscan_tsv == "elsewhere.tsv"
-    # SMIPS starts no InterProScan in bgc-mining (T256): the install directory is the interproscan tool's.
-    assert not hasattr(args_mine_smips, "smips_interproscan")
-    assert args_mine_smips.interproscan_dir is None
+    # SMIPS and InterProScan left bgc-mining (decision 41, T316): none of their options remains there.
+    for option in ("--smips-interproscan-tsv", "--interproscan-dir", "--interproscan-applications"):
+        with pytest.raises(SystemExit):
+            parser.parse_args(["bgc-mining", "data/genomes/test", option, "x"])
 
     assert parser.parse_args(["bootstrap-cassis"]).command == "bootstrap-cassis"
     with pytest.raises(SystemExit):  # the "managed assets" directory it made (T131) nothing read
@@ -2234,7 +2228,7 @@ def test_run_smips_refuses_a_run_it_cannot_read(tmp_path: Path) -> None:
     genome = _smips_genome(tmp_path)
     perl = _fake_perl(tmp_path)
     run_dir = tmp_path / "results" / "sample" / "interproscan"
-    with _smips_run_environment(tmp_path, perl), pytest.raises(RuntimeError, match="No genome-wide InterProScan run"):
+    with _smips_run_environment(tmp_path, perl), pytest.raises(RuntimeError, match="No InterProScan run in"):
         run_smips(genome, output_dir=tmp_path / "results", interproscan_run=True)
     # made on another genome
     other = _smips_genome(tmp_path / "other", name="sample")
@@ -2261,51 +2255,64 @@ def test_run_smips_refuses_a_run_it_cannot_read(tmp_path: Path) -> None:
         run_smips(genome, output_dir=tmp_path / "results", interproscan_run=True, interproscan_tsv=tmp_path / "x.tsv")
 
 
-def test_smips_reads_the_run_of_the_bgc_mining_command() -> None:
-    from funsuite_bgc_np.cassis import smips_reads_interproscan_run
+def test_smips_on_an_interproscan_run_of_proteins_reads_its_five_members(tmp_path: Path) -> None:
+    """Decision 41 (T316): BGC Annotate's interproscan_ingest runs SMIPS on each chunk of its InterProScan run of the BGC
+    proteins: the rows of SMIPS's five members of every protein the run was given, smips.pl, no InterProScan started."""
+    from funsuite_bgc_np.cassis import run_smips_on_interproscan_run
+    from funsuite_bgc_np.reporting import TimeLimit
 
-    assert smips_reads_interproscan_run(["interproscan", "smips"]) is True
-    assert smips_reads_interproscan_run(["interproscan", "smips"], "x.tsv") is False
-    assert smips_reads_interproscan_run(["smips"], "x.tsv") is False
-    assert smips_reads_interproscan_run(["antismash", "interproscan"]) is False
-    with pytest.raises(ValueError, match="add 'interproscan' to the BGC Mining tools"):
-        smips_reads_interproscan_run(["antismash", "smips"])
+    genome = _smips_genome(tmp_path)
+    perl = _fake_perl(tmp_path)
+    run_dir = _genome_wide_run(tmp_path / "chunk", genome, GENOME_WIDE_ROWS)
+    (run_dir / "proteins.fasta").write_text(">G1\nMKSA\n>G3\nMQQQ\n>G6\nMWWW\n", encoding="utf-8")
+    lines: list[str] = []
+    with (
+        _smips_run_environment(tmp_path, perl),
+        patch("funsuite_bgc_np.cassis.find_interproscan") as finder,
+        patch("funsuite_bgc_np.cassis.build_interproscan_command") as command,
+    ):
+        manifest = run_smips_on_interproscan_run(
+            run_dir, run_dir / "smips", sample="sample", limit=TimeLimit.start("bgc_annotate", None), progress=lines.append
+        )
+    finder.assert_not_called()
+    command.assert_not_called()
+    rows = (run_dir / "smips" / SMIPS_INTERPROSCAN_TSV).read_text(encoding="utf-8").splitlines()
+    assert [(row.split("\t")[0], row.split("\t")[3]) for row in rows] == [("G1", "Pfam"), ("G3", "PROSITE patterns"), ("G6", "SUPERFAMILY")]
+    assert manifest["parameters"]["interproscan"]["mode"] == "run"
+    assert manifest["runs"][0]["rows_other_members"] == 2 and manifest["runs"][0]["rows_other_proteins"] == 0
+    assert manifest["runs"][1]["step"] == "smips" and manifest["runs"][1]["returncode"] == 0
+    assert manifest["results"] == {
+        "anchor_genes": 1,
+        "anchor_types": {"PKS": 1},
+        "cassis_anchors": 1,
+        "tables": [f"{SMIPS_INTERPROSCAN_TSV}.anchor_gene_domains.csv", f"{SMIPS_INTERPROSCAN_TSV}.anchor_genes.csv"],
+    }
+    assert load_smips_manifest(run_dir / "smips")["tool"] == "smips"
+    assert any("smips.pl on 3 rows" in line for line in lines)
+    # a run without SMIPS's members, or one that did not finish, is refused before smips.pl starts
+    _genome_wide_run(run_dir, genome, GENOME_WIDE_ROWS, applications=["Pfam", "CDD"])
+    with _smips_run_environment(tmp_path, perl), pytest.raises(RuntimeError, match="did not run PROSITE-patterns"):
+        run_smips_on_interproscan_run(run_dir, run_dir / "smips2", sample="sample", limit=TimeLimit.start("bgc_annotate", None))
+    assert not (run_dir / "smips2").exists()
 
 
-def test_discover_bgcs_gives_smips_the_run_and_refuses_smips_alone(tmp_path: Path) -> None:
+def test_bgc_mining_refuses_smips_and_interproscan(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Decision 41 (T316): SMIPS and InterProScan run in BGC Annotate on the BGC proteins, never in BGC Mining."""
+    from funsuite_bgc_np.cli import main
     from funsuite_bgc_np.mining import discover_bgcs
 
-    seen: dict[str, dict] = {}
-
-    def record(name):
-        def run(self, input_path, output_dir, **kwargs):
-            seen[name] = kwargs
-            Path(output_dir).mkdir(parents=True, exist_ok=True)
-            return Path(output_dir)
-
-        return run
-
-    with (
-        patch("funsuite_bgc_np.interproscan.InterProScanTool.run", record("interproscan")),
-        patch("funsuite_bgc_np.cassis.SMIPSTool.run", record("smips")),
-    ):
-        results = discover_bgcs([str(tmp_path / "S1")], output_dir=tmp_path / "results", tools="smips,interproscan", consolidate=False)
-        assert list(results) == ["interproscan", "smips"]  # the run first
-        assert seen["smips"]["smips_interproscan_run"] is True
-        seen.clear()
-        discover_bgcs([str(tmp_path / "S1")], output_dir=tmp_path / "results", tools="smips", consolidate=False, smips_interproscan_tsv="x.tsv")
-        assert "smips_interproscan_run" not in seen["smips"]
-        with pytest.raises(ValueError, match="add 'interproscan'"):
-            discover_bgcs([str(tmp_path / "S1")], output_dir=tmp_path / "results", tools="smips", consolidate=False)
-
-
-def test_bgc_mining_refuses_smips_without_the_interproscan_tool(capsys: pytest.CaptureFixture[str]) -> None:
-    from funsuite_bgc_np.cli import main
-
-    with pytest.raises(SystemExit) as stop:
-        main(["bgc-mining", "data/genomes/x", "--tools", "antismash,smips", "--no-consolidate"])
-    assert stop.value.code == 2
-    assert "add 'interproscan' to the BGC Mining tools" in capsys.readouterr().err
+    for tools in ("antismash,smips", "interproscan,antismash"):
+        with patch("funsuite_bgc_np.cli.ensure_tool_ready") as ready, pytest.raises(SystemExit) as stop:
+            main(["bgc-mining", "data/genomes/x", "--tools", tools, "--no-consolidate"])
+        assert stop.value.code == 2
+        assert "no longer run in BGC Mining (decision 41)" in capsys.readouterr().err
+        ready.assert_not_called()
+    with pytest.raises(KeyError, match="'smips' is not registered"):
+        discover_bgcs([str(tmp_path / "S1")], output_dir=tmp_path / "results", tools="smips", consolidate=False)
+    parser = build_parser()
+    for option in ("--smips-interproscan-tsv", "--interproscan-skip-deep-learning", "--cassis-anchors-from-smips"):
+        with pytest.raises(SystemExit):
+            parser.parse_args(["bgc-mining", "data/genomes/x", option])
 
 
 def test_run_smips_fails_loudly(tmp_path: Path) -> None:
@@ -2370,46 +2377,8 @@ def test_run_smips_preflight_failure_comes_first(tmp_path: Path) -> None:
     stale = tmp_path / "results" / "sample" / "smips"
     stale.mkdir(parents=True)
     (stale / "sample_smips_summary.tsv").write_text("sample\tgene_id\n", encoding="utf-8")
-    assert registry.get("smips").is_complete(stale) is False
+    assert is_smips_complete(stale) is False
     assert load_smips_manifest(stale) is None
-
-
-def test_smips_tool_forwards_only_its_options(tmp_path: Path) -> None:
-    kwargs = {
-        "smips_interproscan": "/opt/interproscan-6.0.2.2",
-        "smips_interproscan_tsv": None,
-        "cassis_anchors": ["X"],
-        "cpus": 2,
-        "applications": ["Pfam"],
-        "starfish_evalue": 1e-4,
-    }
-    assert smips_options_from_kwargs(kwargs) == {
-        "interproscan": "/opt/interproscan-6.0.2.2",
-        "applications": ["Pfam"],
-        "cpus": 2,
-    }
-    tool = registry.get("smips")
-    assert isinstance(tool, SMIPSTool)
-    with patch("funsuite_bgc_np.cassis.run_smips", return_value=tmp_path) as runner:
-        tool.run(tmp_path / "genome", output_dir=tmp_path / "results", **kwargs)
-    runner.assert_called_once_with(
-        input_path=tmp_path / "genome",
-        output_dir=tmp_path / "results",
-        reporter=None,
-        log_file=None,
-        tool_idx=1,
-        total_tools=1,
-        interproscan="/opt/interproscan-6.0.2.2",
-        applications=["Pfam"],
-        cpus=2,
-    )
-    with patch("funsuite_bgc_np.cassis.prepare_smips") as prep:
-        tool.prepare(None, smips_interproscan_tsv="x.tsv")
-    prep.assert_called_once_with(
-        reporter=None, interproscan=None, interproscan_tsv="x.tsv", applications=None, interproscan_run=None
-    )
-    # discover_bgcs's switch for the genome-wide run (T256) reaches SMIPS as its own option
-    assert smips_options_from_kwargs({"smips_interproscan_run": True}) == {"interproscan_run": True}
 
 
 # ------------------------------------------------------------------------------
@@ -2773,7 +2742,7 @@ def test_run_cassis_refuses_missing_smips_anchors_before_running(tmp_path: Path)
     with _ready_environment(tmp_path), patch(
         "funsuite_bgc_np.cassis.subprocess.run", side_effect=_fake_cassis_run(calls)
     ):
-        with pytest.raises(RuntimeError, match="run smips on this sample first"):
+        with pytest.raises(RuntimeError, match="run 'funsuite smips' on this sample first"):
             run_cassis(genome, output_dir=tmp_path / "results", anchors_from_smips=True)
         with pytest.raises(ValueError, match="work_dir"):
             run_cassis(genome, work_dir=tmp_path / "w", anchors=["G2"], anchors_from_smips=True)
@@ -2784,12 +2753,11 @@ def test_cli_cassis_anchor_sources(tmp_path: Path) -> None:
     from funsuite_bgc_np.cli import main
 
     parser = build_parser()
+    # standalone `funsuite cassis` still takes a standalone `funsuite smips` run's anchors; BGC Mining no longer can
     args = parser.parse_args(["cassis", "data/genomes/test", "--anchors-from-smips"])
     assert args.anchors_from_smips is True and args.anchors is None
-    args_mine = parser.parse_args(
-        ["bgc-mining", "data/genomes/test", "--tools", "smips,cassis", "--cassis-anchors-from-smips"]
-    )
-    assert args_mine.cassis_anchors_from_smips is True
+    with pytest.raises(SystemExit):
+        parser.parse_args(["bgc-mining", "data/genomes/test", "--tools", "cassis", "--cassis-anchors-from-smips"])
     # cassis without any anchor source is refused before any tool (or pre-flight) runs.
     with patch("funsuite_bgc_np.cli.ensure_tool_ready") as ready, pytest.raises(SystemExit):
         main(["bgc-mining", str(tmp_path), "--tools", "antismash,cassis", "--output-dir", str(tmp_path / "r")])

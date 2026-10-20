@@ -49,8 +49,13 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
    - `evidence/<annotator>.tsv`: one gene-evidence table per annotator (§3.1), `locus_tag` first, one row per feature.
    - `evidence/<annotator>.bgc.tsv`: one BGC-evidence table per annotator that has BGC-level rows (§3.2), `bgc_id` first.
    - `raw/<annotator>/`: the upstream tool's own output files, kept unchanged for provenance (the files a row was parsed from),
-     for an annotator that runs a tool. An ingest annotator (T267–T269) copies nothing: its tool-run record (§3.4) names the
-     Step 1 files it read.
+     for an annotator that runs a tool (`raw/interproscan_ingest/<chunk>/`: one InterProScan run and its SMIPS run per chunk,
+     T316). An ingest annotator (T267, T269) copies nothing: its tool-run record (§3.4) names the Step 1 files it read.
+   - `interproscan/`: the InterProScan run of the scope's proteins that `interproscan_ingest` assembles from its chunks (decision
+     41, T316; §12): InterProScan's own results of the scope's sequence keys (`interproscan.json`, `interproscan.tsv`), the
+     proteins sent (`proteins.fasta`) and the record (`<sample>_interproscan_run.json`, data dictionary §0d), rewritten on every
+     run (from the cache too) and removed when `interproscan_ingest` does not finish; `localization` and `transcription_factors`
+     read it in the same step run.
    - the step report `bgc_annotate.json` (decision 30's `<step>/<step>.json` pattern; T249's table names it if it differs):
      the per-gene and per-BGC summaries (§2.2), the tool runs (§3.4), the policy and vocabulary versions (§6.1) and the
      step's warnings (the list's name follows T249's table).
@@ -87,8 +92,9 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
    `docs/data_dictionary.md` (new §8 BGC Annotate) → `web/src/tests/dataIngestion.test.mjs` (T263).
 4. **Old reports need not load** (decisions 30, 31, 34). A reader that meets a report or results tree written before the
    five-step layout stops with a message saying it predates the five-step layout and must be re-run.
-5. **One-way data flow.** Step 2 reads Step 1's outputs read-only and never runs antiSMASH or InterProScan (decision 32: it
-   ingests the single Step 1 runs). Step 1 never reads Step 2. Step 3 runs in parallel with Step 2 and does not read it
+5. **One-way data flow.** Step 2 reads Step 1's outputs read-only and never runs antiSMASH (decision 35: it ingests the single
+   Step 1 run). It runs InterProScan itself, on the proteins of the consolidated BGCs only (decision 41, which amends decision
+   32's genome-wide run in Step 1; §12), and SMIPS on that run. Step 1 never reads Step 2. Step 3 runs in parallel with Step 2 and does not read it
    (decision 30); Steps 4 and 5 keep their inputs (decision 30). A consumer of Step 2 reads the summary blocks or T280's reader,
    never the evidence tables or raw outputs.
 6. **Determinism.** A re-run on the same inputs, tools and databases writes byte-identical evidence tables and summaries; the
@@ -420,7 +426,7 @@ report). Each annotator is wired on the three paths (CLI, Snakemake adapter +
 | Annotator | Card | What it does |
 |---|---|---|
 | `antismash_harvest` | T267 | harvests every annotation of the single Step 1 antiSMASH run (decision 35); runs no tool |
-| `interproscan_ingest` | T268 | ingests the single genome-wide InterProScan 6 run of Step 1 and the SMIPS anchors (decision 32); runs no tool |
+| `interproscan_ingest` | T268 | runs InterProScan 6 (every installed member, the deep-learning ones included, GO terms and pathways) and then SMIPS on the proteins of the consolidated BGCs, chunk by chunk through the runner's cache (decision 41, T316; it ran no tool and ingested Step 1's genome-wide run until then); its run of the scope is what `localization` and `transcription_factors` read |
 | `context_ingest` | T269 | ingests CoreFinder, BiG-SCAPE, the MIBiG hits, FunBGCeX and the starfish captains (decision 36); runs no tool |
 | `reference_homology` | T270 | DIAMOND against characterized references: MIBiG, MITE, Swiss-Prot Fungi, FunBGCs |
 | `eggnog_mapper` | T271 | orthology, KEGG, COG, GO and EC with the latest eggNOG-mapper and eggNOG database (decision 33) |
@@ -593,28 +599,44 @@ predictions) and has one reader per module for the rest.
    config, a config without `tools.bgc_annotate` and a web job run the default annotators whose BGC Mining input they
    have, and `funsuite bgc-annotate` on such a tree records the annotator as failed, saying why.
 
-## 12. The InterProScan ingest (`interproscan_ingest`, T268)
+## 12. The InterProScan run (`interproscan_ingest`, T268, T316)
 
 The annotator `interproscan_ingest` (`src/funsuite_bgc_np/bgc_annotate/interproscan_ingest.py`) is a default one (decision
-38) and runs no tool (decision 32: BGC Annotate never runs InterProScan). It reads the genome-wide InterProScan 6 run BGC
-Mining wrote (T256: `results/<sample>/interproscan/`, the record `<sample>_interproscan_run.json` beside InterProScan's
-`interproscan.json`) and SMIPS's anchor table (`results/<sample>/smips/`, decision 35: SMIPS runs once, on that run), and
-writes gene rows for the proteins of the consolidated BGCs (§1).
+38). Until T316 it ran no tool and ingested the genome-wide InterProScan run of BGC Mining (decision 32, T256). **Since
+decision 41 (the user, 2026-10-20: "InterProScan must be run only on BGC proteins (from all BGC mining tools).") it runs
+InterProScan 6 itself, on the proteins of the consolidated BGCs only** (the union of every BGC Mining tool's BGCs, §1; no
+flanks), and SMIPS on that run, and writes gene rows for them. It is the first of the step's annotators to touch InterProScan:
+its run is the one `localization` (§14) and `transcription_factors` (§15) read.
 
-1. **What it reads, and how a gene finds its result.** The record must describe a finished run with its JSON and TSV
-   there (`interproscan.interproscan_run_problems`), the JSON must be the size the record gives it (`results.json_bytes`)
-   and name the record's InterProScan and InterPro releases; anything else fails the annotator, saying what to re-run.
-   The JSON is read one result at a time (`interproscan.RunJsonStream`, the standard library's decoder on a read buffer):
-   a genome-wide JSON is about 4 GB (T256), which `json.load` would hold as about four times its size in memory (1.6 GB of
-   resident memory for the 384 MB JSON of Af293 chromosome 6, against 164 MB streamed). The TSV is not read: the JSON
-   has every value the TSV has, and the scores, E-values, model bounds, fragments, sites, entry types and pathway names
-   the TSV does not. InterProScan writes one result per distinct sequence, with every identifier that carries it
-   (`xref`), a protein with no match included (`"matches": []`); the ingest computes each result's sequence key (§1.5)
-   and gives a protein of the scope the rows of the result with its key, so its rows depend on its sequence only, are
-   computed once and are reported by the runner at every locus tag that carries the key (§1.5). **A protein of the scope
-   that the run lacks is a BGC Mining defect** (card T268, step 1): the annotator fails, naming its genes (and saying when
-   the run holds the same identifier with another sequence, e.g. another isoform), writes no table, and `funsuite
-   bgc-annotate` exits with an error; a re-run of BGC Mining's `interproscan` mends it.
+1. **How it runs, and how a gene finds its result.** Through the runner's per-key cache and chunks (§2.1, T265; at most 1,000
+   proteins a chunk, chunks one after the other with every CPU of the step): `describe` reads the install
+   (`funsuite_install.json`: the release, the member data releases, the image digests) and the members it holds
+   (`interproscan.expected_applications`: the 20 free members and SignalP-Euk when the user's licensed copy is installed;
+   the deep-learning ones, DeepTMHMM2, TMbed and SignalP 6, are always run), which with the SMIPS clone's commit, this module's
+   version and the FunSuite version make the cache key, so a re-run with nothing changed starts no InterProScan and a scope
+   that gained proteins runs InterProScan on the new ones alone. `annotate` verifies InterProScan again
+   (`interproscan.prepare_interproscan`: the container engine must answer), writes one FASTA record per locus tag of each
+   sequence key of its chunk (the normalized translation, §1.5) and runs `interproscan.run_interproscan_on_proteins` on it:
+   the command and record of `funsuite interproscan` (`build_interproscan_command` with every member, `--goterms --pathways
+   --formats json,tsv --no-matches-api`, `NXF_OFFLINE=true`, `--cpus N --max-workers N`, the licensed members'
+   `licensed.conf` and `funsuite_run.config`: the trace, `--network none` for Docker and Podman containers, the executor's
+   memory floored at the 8 GB of a deep-learning task; data dictionary §0d), bounded by the step's time limit
+   (`timeouts.bgc_annotate`). Then SMIPS on that run (`cassis.run_smips_on_interproscan_run`: the rows of its five members of
+   every protein of the run, `smips.pl`, its tables beside them in `smips/`). Both stay unchanged under
+   `bgc_annotate/raw/interproscan_ingest/<chunk>/`. The rows are made from the chunk's own JSON, read one result at a time
+   (`interproscan.RunJsonStream`, the standard library's decoder on a read buffer, never `json.load`); the TSV is not read here:
+   the JSON has every value the TSV has, and the scores, E-values, model bounds, fragments, sites, entry types and pathway names
+   the TSV does not. InterProScan writes one result per distinct sequence, with every identifier that carries it (`xref`), a
+   protein with no match included (`"matches": []`); the annotator computes each result's sequence key (§1.5) and gives a
+   protein the rows of the result with its key, so its rows depend on its sequence only, are computed once and are reported by
+   the runner at every locus tag that carries the key (§1.5). A protein InterProScan wrote no result for fails its chunk (the
+   next run searches it again). Once every chunk is done, `finish` assembles the run of the scope in `bgc_annotate/interproscan/`
+   (§2.1; `assemble_run`: the results of the scope's sequence keys from the chunks' JSON, unchanged, the chunks' TSV rows of
+   those proteins, the proteins sent and a record in the layout of `funsuite interproscan`'s, with every chunk's run and
+   `chunks`); the runner hands it to `localization` and `transcription_factors` only when `interproscan_ingest` finished in
+   the same step run (`Annotator.provides_run` / `reads_runs`, `AnnotatorContext.runs`: an annotator list that names one of
+   them without `interproscan_ingest` is refused, and a run left by an earlier step run is removed, never read). A cached chunk
+   whose raw files are gone is run again (the run is made from them).
 
    | Feature type | Level hint | Rows |
    |---|---|---|
@@ -641,17 +663,19 @@ writes gene rows for the proteins of the consolidated BGCs (§1).
    `database`, `interpro` and `signatures`. A `miner_core_call` row from SMIPS: `anchor_type`, `domain_arrangement`, the
    merged `domains` (name, type, start, stop, InterPro accessions and descriptions), `cassis_anchor_candidate`
    (`smips2cassis.pl` would pass it to `cassis.pl`), `smips_genes` and `source_file`.
-2. **The localization members (T275) and the deep-learning question (decision card T316).** SignalP 6, DeepTMHMM2,
+2. **The localization members (T275) and the deep-learning members (decision 41).** SignalP 6, DeepTMHMM2,
    TMbed, Phobius (and DeepTMHMM 1.0, SignalP-Prok, which FunSuite does not run) predict signal peptides and topology:
    those facts are the localization annotator's `signal_peptide` and `tm_topology` (§4.1, §8, §14: it writes the rows of
    SignalP 6, DeepTMHMM2 and Phobius, the sources §4.1 names, and counts TMbed's, card T329), with the evidence class of an
    ML prediction, and §5 rule 1 keeps them from raising a gene's level. The
    ingest writes no row from them: it counts their locations on the scope's proteins, per member, in its summary. The
-   record says which members the run had (`members.run`, `members.deep_learning`) and why each other did not run
-   (`members.not_run`, e.g. "deep-learning member left out (--skip-deep-learning ...)"), and the summary repeats it per
-   member, so a run with the deep-learning members and one without give the same rows and no localization row is ever
-   made up. Measured on T256's two product runs of the 37-protein gliotoxin slice of Af293 chromosome 6 (every member, and
-   the Snakemake rule's `--skip-deep-learning` run): byte-identical evidence tables (11,840 rows on 34 genes).
+   deep-learning members are always run (decision 41: there is no `--skip-deep-learning` in BGC Annotate; the standalone
+   `funsuite interproscan` keeps the option). The record says which members the run had (`members.run`,
+   `members.deep_learning`) and why each other did not run (`members.not_run`: a licensed member whose copy the user did not
+   install, a member FunSuite does not offer), and the summary repeats it per member; a member the run did not have gives
+   no row. Measured before decision 41 on T256's two product runs of the 37-protein gliotoxin slice of Af293 chromosome 6
+   (every member, and `--skip-deep-learning`): byte-identical evidence tables (11,840 rows on 34 genes), the localization
+   members giving no row here either way.
 3. **The architecture rule** (`funsuite-heuristic:domain-architecture`, `tool` `funsuite`): the Pfam locations first,
    then the NCBIfam locations that share no residue with a kept one; within a member the lowest E-value first (then the
    highest score, the start, the accession); a location that shares a residue with a kept one is left out (`left_out`),
@@ -662,29 +686,72 @@ writes gene rows for the proteins of the consolidated BGCs (§1).
    NCBIfam (40) locations of a protein overlap by less than half the shorter one: they are nested copies, not
    neighbours that touch.
 4. **Provenance.** `tool` `InterProScan`, `tool_version` the JSON's own `interproscan-version`, `method`
-   `upstream:InterProScan@<version>`; the tool run lists InterPro (the JSON's `interpro-version`) and every member's data
-   release from the record (`tool_version.member_data`), `version_source` `live`, and its `inputs` (the record, the JSON
-   and SMIPS's files). SMIPS's rows carry `tool` `SMIPS` and `upstream:smips@<clone commit>` from its record
+   `upstream:InterProScan@<version>`. Three tool runs (§3.4): `InterProScan` (the install's release, `version_source`
+   `live`; InterPro and every member's data release from the install record as `databases`; `command` the run's command
+   with `<chunk>` for each chunk's directory, every chunk's own command with its paths being in its record; `wall_time_s`
+   the InterProScan time of the chunks run now), `SMIPS` (the clone's commit, `perl smips.pl <chunk>/smips/proteins.fasta.tsv`)
+   and `funsuite` (the architecture rule). No `inputs`: the proteins are the scope's (§1), the runs are this annotator's own.
+   SMIPS's rows carry `tool` `SMIPS` and `upstream:smips@<clone commit>` from its record
    (`parsers.smips.smips_method_label`).
-5. **Coverage.** The report's `metadata.annotator_summaries.interproscan_ingest` gives the run (record, proteome size,
-   results and bytes of the JSON, the largest result, `skip_deep_learning`, the members and deep-learning members run),
-   every member with its status (`run`, or `not_run` and why), whether it is a deep-learning member, what became of its
-   matches and its locations and proteins on the scope, the scope (proteins, found in the run, with a match, with a row,
-   with no match, and the run's proteins outside the scope, which are not ingested, §1.2), the rows per feature type and
-   the `domain` rows per member as the table holds them, and SMIPS (`ingested` with its anchors, types, anchors of the
-   scope and the TSV it read, or `not_run`). A member the table does not know (a later release's) is ingested as `domain`
-   rows at E3 with a warning; SMIPS that read another TSV than the run's is ingested with a warning.
-6. **Re-ingest.** The cache key holds the JSON's sha256 (computed while it is streamed), the record's TSV and proteome
-   sha256 and members, SMIPS's tables and FASTA sha256, the ingest's version, the architecture rule and the FunSuite
-   version (the version of the rule's rows), so a re-run on an unchanged run reads the cache and writes the same bytes,
-   and a new run ingests every protein again; a change of the scope ingests only its new proteins.
-7. **No InterProScan in BGC Mining.** The annotator then has nothing to read (`reads_bgc_mining_tools`: `interproscan`):
-   Snakemake refuses `interproscan_ingest` in `tools.bgc_annotate` without `interproscan` in `tools.bgc_mining`, a config
-   without `tools.bgc_annotate` and a web job run it only when InterProScan is among their BGC Mining tools, and
-   `funsuite bgc-annotate` on such a tree records it as failed, saying why. SMIPS is optional: without its output, and
-   without a SMIPS run in the consolidated report, the summary says SMIPS did not run; a SMIPS run the report records
-   with no table fails the annotator.
-8. **Measured** (T268, Af293 chromosome 6, `NC_007199.1`: T256's measured run of every member on its 1,248 proteins, 384 MB
+5. **Coverage.** The report's `metadata.annotator_summaries.interproscan_ingest` gives the run of the scope (its
+   directory, `bgc_annotate/interproscan`; its scope; proteins and sequence keys; the chunks and the chunks run now; the
+   seconds of the chunks' InterProScan runs; results, bytes and largest result of the JSON; TSV rows; the members and
+   deep-learning members run), every member with its status (`run`, or `not_run` and why), whether it is a deep-learning
+   member, what became of its matches and its locations and proteins on the scope, the scope (proteins, found in the run,
+   with a match, with an InterProScan row, with no match), the rows per feature type and the `domain` rows per member as
+   the table holds them, and SMIPS (its method, what it read, its anchor genes, anchor types and the genes with a row). A
+   member the table does not know (a later release's) is ingested as `domain` rows at E3 with a warning.
+6. **Cache.** The cache key holds the install (InterProScan's release and commit, InterPro and every member's data
+   release, the image digests, the licensed members and their modes), the members asked for, GO terms and pathways, the
+   SMIPS clone's commit, this module's version, the architecture rule and the FunSuite version, so a re-run with nothing
+   changed runs no InterProScan task and no `smips.pl`, rebuilds `bgc_annotate/interproscan/` from the chunks' raw files
+   (the same bytes) and writes the same tables; a new release, member data or SMIPS commit runs InterProScan again on every
+   protein; a scope that gained proteins runs it on the new ones alone. The E-values of PIRSF and PIRSR (and CATH-Gene3D's
+   resolution near its threshold) scale with the number of proteins one InterProScan run is given, so a protein keeps those
+   of the chunk it was first run in (measured in item 8; card T332 decides what to do about it).
+7. **Wiring and the pre-flight.** The annotator reads no BGC Mining tool's output (`reads_bgc_mining_tools` is empty):
+   every run has it, a config without `tools.bgc_annotate` and a web job run it whatever their BGC Mining tools, and the
+   `bgc_annotate` rule declares no InterProScan input. Its `required_tools` are `interproscan` (the install, every
+   member's data and image, `licensed.conf`, Nextflow from `funsuite-smips` and the container engine, which must answer:
+   a stopped Docker Desktop is named before any work) and `smips` (the clone and its perl), verified by
+   `funsuite bgc-annotate`, the Snakemake `onstart` gate and the web runner's pre-flight; nothing is downloaded or
+   installed at run time. InterProScan and SMIPS are no BGC Mining tools any more: `funsuite bgc-mining`, the web launcher
+   and the Snakemake parse refuse them there (`docs/bgc_mining.md` §2.1.2), and `cassis.anchors_from_smips` is refused,
+   since no SMIPS anchor exists before BGC Mining's CASSIS. `funsuite interproscan` and `funsuite smips` stay standalone
+   commands on a genome.
+8. **Measured** (T316, 2026-10-20, the author's host: macOS/arm64, Docker Desktop VM of 8.3 GB and 10 CPUs, member images
+   linux/amd64 under emulation; Af293 chromosome 6, `NC_007199.1`, T276's tree: its 9 consolidated BGCs, 177 genes and 177
+   distinct proteins, 92,348 residues, 15 % of the chromosome's; `funsuite bgc-annotate` with the five built annotators on 10
+   CPUs, nothing cached). **InterProScan on the BGC proteins: one chunk, 21 members (the deep-learning ones and SignalP 6
+   included), exit status 0, 4,943 s (82 min) wall**, 61 tasks whose times add up to 83 min: TMbed 24 min, CATH (Gene3D and
+   FunFam) 19 min, DeepTMHMM2 16 min, PANTHER 6 min, NCBIFAM 4 min, Pfam 4 min, SignalP 6 3 min, the 13 other members and the input and output steps 7 min together;
+   the deep-learning members are 43 min, 52 % (68 % genome-wide). The largest task peak was TMbed's, 7.75 GB (DeepTMHMM2
+   6.99 GB, SignalP 6 3.19 GB), inside the 8.3 GB VM (the container samples, every 30 s, never passed 6.4 GiB); `smips.pl`
+   took 0.8 s on the chunk's 595 rows of its five members. The whole step took 5,292 s (88 min): InterProScan 82 min,
+   DeepLoc 2.1 5.6 min (`localization`), the other annotators seconds; the step's process peaked at 0.47 GB and its largest
+   child (DeepLoc's driver) at 5.5 GB. T256's genome-wide run of the same chromosome took 488 min of tasks, about 8.0 h wall,
+   for 1,248 proteins: the BGC proteins cost about a sixth of it here. Outputs: the chunk's own run (35 MB of InterProScan's
+   indented JSON, 4.8 MB TSV, 42 MB in `raw/interproscan_ingest/` with SMIPS's files) and the run of the scope in
+   `bgc_annotate/interproscan/` (18.5 MB compact JSON, the same TSV; 2,819 matches on 170 proteins, 420 with GO terms, 766
+   with pathways). **A cached re-run** started no InterProScan task and no `smips.pl` (0 chunks run, 177 proteins from the
+   cache, no container): 7.4 s, 0.67 GB, and every evidence table, derived table and file of `bgc_annotate/interproscan/`
+   byte-identical to the first run's. **The rows against T276's (genome-wide run, same 177 proteins):** the tables of
+   `antismash_harvest`, `context_ingest`, `localization` (SignalP 6, DeepTMHMM2, the PTS rules and DeepLoc 2.1) and
+   `transcription_factors` are byte-identical, and so are the `bgc_genes` family counts; `interproscan_ingest` has 58,735
+   rows against 58,722, every `domain_architecture`, `pathway` and SMIPS `miner_core_call` row and every row of Pfam, NCBIFAM,
+   PANTHER, CDD, SMART, SUPERFAMILY, PRINTS, PROSITE, HAMAP, SFLD, AntiFam, COILS, MobiDB-lite and CATH-FunFam identical,
+   and three members differing as their upstream searches make them: **PIRSF and PIRSR E-values** are 6.7 to 7.4 times
+   smaller on every one of their 241 shared rows (the ratio of the sequences searched, 1,248 / 177 = 7.05: those searches
+   take the query proteins as their target database, so an E-value scales with how many proteins one run is given), their
+   scores unchanged; 11 PIRSR locations (E-values 0.08 to 0.65) are new and 8 PIRSR rows keep the match-level
+   `match_evalue` / `match_score` of another location of the same match; and **CATH-Gene3D** resolves the domains of 2
+   proteins differently (AFUA_6G03440 and AFUA_6G12010: 6 rows replaced by 8), which adds one InterPro entry to the
+   qualifiers of 2 `go_term` rows of AFUA_6G12010. The same scaling holds between chunks of one run (at most 1,000 proteins
+   each) and between the run of a scope and the proteins a later run adds: card T332. **SMIPS:** the 10 anchor genes it calls
+   on the BGC proteins are exactly T256's genome-wide SMIPS anchors (all 10 of them lay in a BGC), with the same anchor type,
+   domain arrangement and domains; T256 called none outside the BGCs on this chromosome, and the consolidation without SMIPS
+   gives the same 9 BGCs and 177 genes (no BGC rested on SMIPS alone). The `interproscan_run` family-count table is now the
+   `bgc_genes` one byte for byte (8 entries carried, against 46 genome-wide: §15.5, card T331). Before decision 41 (T268, Af293 chromosome 6, `NC_007199.1`: T256's measured run of every member on its 1,248 proteins, 384 MB
    JSON, in the record `funsuite interproscan` writes; the 9 consolidated BGCs and 177 genes of T267's tree; SMIPS run on
    it by `funsuite smips --interproscan-run`: 10 anchors): every one of the 177 proteins was in the run; 58,722 rows on
    167 genes (1,979 `domain`, 139 `domain_architecture`, 285 `go_term`, 56,309 `pathway`, 10 `miner_core_call`), 27 MB
@@ -779,9 +846,11 @@ where a protein of the consolidated BGCs (§1) goes, never what it does: its row
 gene's level on their own (§5 rule 1, P3). It has three sources, and the report records one tool run for each tool
 (§3.4): `SignalP`, `DeepTMHMM2`, `Phobius`, `funsuite` (the rules) and `DeepLoc`.
 
-1. **The InterProScan run's localization members** (decision 32; read, never run again). The record and JSON of BGC
-   Mining's genome-wide run are read as `interproscan_ingest` reads them (§12.1: the same checks, the JSON streamed one
-   result at a time, a protein of the scope the run lacks failing the annotator as a BGC Mining defect). The sources are
+1. **The InterProScan run's localization members** (decision 41; read, never run again). The run is the one
+   `interproscan_ingest` makes of the scope's proteins earlier in the same BGC Annotate run (§12.1,
+   `bgc_annotate/interproscan/`), handed over by the runner (`AnnotatorContext.runs`): a run that did not finish, whose
+   JSON was changed after it or that lacks a protein of the scope fails the annotator, and so does `interproscan_ingest`
+   not having made it in this run (its own tool run says why). The JSON is streamed one result at a time. The sources are
    the members §4.1 names, each mapped by its signature accessions as InterProScan 6.0.3.0's own parsers write them
    (`modules/signalp`, `modules/deeptmhmm2`, `modules/phobius` of the pinned release):
 
@@ -800,9 +869,8 @@ gene's level on their own (§5 rule 1, P3). It has three sources, and the report
    of a source this table does not map (a later release's) gives no row and a warning naming it. **TMbed**, a
    deep-learning member of the default set, is not one of §4.1's sources: its matches are counted in the summary and give
    no row anywhere (`interproscan_ingest` says the same; card T329 asks whether TMbed should give rows or leave the default
-   set). **A member the run did not have** (the record's `members.not_run`: `--skip-deep-learning`, a licensed member not
-   installed) is a `not_requested` tool run whose reason is the record's, and gives no row: a run without the deep-learning
-   members (decision card T316) makes up nothing.
+   set). **A member the run did not have** (the record's `members.not_run`: a licensed member whose copy is not installed)
+   is a `not_requested` tool run whose reason is the record's, and gives no row: nothing is made up for it.
 2. **The peroxisomal-signal rules** (`tool` `funsuite`, `tool_version` the package's, level hint E4,
    `rule_based_inference`), on every protein of the scope. PTS1 (`funsuite-heuristic:pts1`): the C-terminal tripeptide
    `[SAC][KRH][LM]` (after the terminal `*` the sequence key removes), one row `PTS1:<tripeptide>` at its three residues.
@@ -830,27 +898,28 @@ gene's level on their own (§5 rule 1, P3). It has three sources, and the report
    **Not applicable on fungi:** fungal cells have no plastid. A `Plastid` call is kept as DeepLoc wrote it, with
    `fungal_applicability` saying so and level hint E5; a chloroplast or thylakoid transit-peptide signal stays in
    `signals` and is listed in `signals_not_applicable_on_fungi` (T293 saw both on AFUA_6G12670).
-4. **Cache and chunks.** The cache key (§2.1) holds the InterProScan JSON's sha256, the members the record says ran and
+4. **Cache and chunks.** The cache key (§2.1) holds the sha256 of the run's JSON (`bgc_annotate/interproscan/`, the
+   same bytes on a re-run with nothing changed, §12.6), the members the record says ran and
    did not, the releases, the rules, DeepLoc's state (not installed, or its version, the installed copy's manifest
    sha256, the ESM-1b files and the environment pins), this module's version and the FunSuite version. A re-run with
    nothing changed runs no DeepLoc and writes the same bytes; a failed chunk fails the annotator (every tool that was to
    run is `failed`, no table is written) and keeps the chunks that succeeded, so the next run predicts only the others.
    Installing DeepLoc, a new InterProScan run or another FunSuite version changes the key, and DeepLoc runs again on
    every protein.
-5. **Coverage.** `metadata.annotator_summaries.localization`: the run (`skip_deep_learning`, the members and deep-learning
-   members run), each source (run or not and why, deep learning, version, its locations and proteins on the scope, the
+5. **Coverage.** `metadata.annotator_summaries.localization`: the run (the members and deep-learning members run), each
+   source (run or not and why, deep learning, version, its locations and proteins on the scope, the
    genes with its rows), the other localization members (TMbed: counted, no row), the accessions not mapped, the PTS hits
    (genes, classical and extended rows), DeepLoc (status, or why not; version, manifest sha256, proteins predicted now
    and from the cache, driver runs, wall time, the calls per localization, membrane type and signal, the calls not
    applicable on fungi and the clipped genes), and the rows per feature type and per tool.
-6. **Wiring.** `reads_bgc_mining_tools` `interproscan`: Snakemake refuses `localization` in `tools.bgc_annotate` without
-   `interproscan` in `tools.bgc_mining` and the `bgc_annotate` rule declares `results/{sample}/interproscan` as an input; a
-   config without `tools.bgc_annotate` and a web job run it when InterProScan is among their BGC Mining tools.
+6. **Wiring.** `reads_runs` `interproscan` (T316): `funsuite bgc-annotate --annotators` and the Snakemake parse refuse
+   `localization` without `interproscan_ingest` in the same list; a config without `tools.bgc_annotate` and a web job run
+   both. The rule declares no InterProScan input (the run is made in the same job).
    `optional_licensed_tools` `deeploc2`: `required_tools_for_step("bgc_annotate")` lists it only when it is installed
    (the CLI, the Snakemake `onstart` gate and the web pre-flight verify it then), and the CLI and the web job's log say it
    is not installed otherwise. The rule runs in the root environment; the driver reaches `funsuite-deeploc2` through
    `FUNSUITE_DEEPLOC2_ENV`.
-7. **Measured** (T275, Af293 chromosome 6, `NC_007199.1`: T269's tree, its 177 BGC genes, the genome-wide run of T256
+7. **Measured** (T316 on the run of the BGC proteins: §12.8. Before decision 41, T275, Af293 chromosome 6, `NC_007199.1`: T269's tree, its 177 BGC genes, the genome-wide run of T256
    with every free member and SignalP 6; DeepLoc 2.1 from the user's copy, `funsuite bgc-annotate` with the four built
    annotators on 8 CPUs): 1,000 rows on all 177 genes, 538 `tm_topology` (46 genes), 416 `subcellular_location` (177),
    43 `signal_peptide` (24) and 3 `peroxisomal_signal`; by tool SignalP 21 rows on 21 proteins, DeepTMHMM2 560 on 66,
@@ -926,9 +995,10 @@ fungal regulators among them. It writes evidence, never the role: `regulation` i
 5. **The counts** (derived tables, §2.1). `tables/transcription_factors.family_counts.bgc_genes.tsv` counts, for every
    entry of the list, the genes of the consolidated BGCs whose `tf_dbd_family` rows name it;
    `tables/transcription_factors.family_counts.interproscan_run.tsv` counts the genes of the InterProScan run that carry
-   it (every identifier the run names for a result is a gene), **whatever the run covered**: the genome-wide run of
-   T256 today; a run on the BGC proteins only once decision card T316's choice is built, in which case the two tables
-   count the same genes. Both are in the layout of the PI's workbook: a row per entry in the workbook's order (`list`, the
+   it (every identifier the run names for a result is a gene), **whatever the run covered**. **Since decision 41 (T316)
+   the run covers the BGC proteins only, so the two tables count the same genes**: the `interproscan_run` table is no
+   genome-wide count any more (the PI's workbook counts every gene of a genome); card T331 asks whether a genome-wide count
+   is still wanted and how it would be made. Both are in the layout of the PI's workbook: a row per entry in the workbook's order (`list`, the
    workbook's sheet; `accession`; `name`, the PI's) and a column per genome, the sample's id, so the tables of several
    samples are joined by their rows. An entry carried by no gene is 0.
 6. **Coverage.** `metadata.annotator_summaries.transcription_factors`: the run read (versions, results, the genes it
@@ -942,11 +1012,12 @@ fungal regulators among them. It writes evidence, never the role: `regulation` i
 7. **Cache and wiring.** The cache key holds the InterProScan JSON's sha256 and InterPro release, the sha256 of
    `tf_domains.tsv` and `te_domains.tsv`, the known-regulator database (list and FASTA sha256), DIAMOND's version and
    options, the thresholds, the rules, this module's version and the FunSuite version; a re-run with nothing changed runs
-   no DIAMOND and writes the same bytes, tables included. `reads_bgc_mining_tools` `interproscan` (Snakemake refuses the
-   annotator without `interproscan` in `tools.bgc_mining`, the rule declares `results/{sample}/interproscan` as an input,
-   a web job runs it when InterProScan is among its BGC Mining tools); the web job records the thresholds
+   no DIAMOND and writes the same bytes, tables included. `reads_runs` `interproscan` (T316: it reads the run
+   `interproscan_ingest` makes in the same BGC Annotate run, handed over as for §14; `funsuite bgc-annotate` and the
+   Snakemake parse refuse the annotator without `interproscan_ingest` in the same list, a web job runs both); the web job
+   records the thresholds
    (`metadata.parameters.bgc_annotate.thresholds`).
-8. **Measured** (T276, Af293 chromosome 6, `NC_007199.1`: T275's tree, its 9 BGCs and 177 genes, the genome-wide run of
+8. **Measured** (T316 on the run of the BGC proteins: §12.8. Before decision 41, T276, Af293 chromosome 6, `NC_007199.1`: T275's tree, its 9 BGCs and 177 genes, the genome-wide run of
    T256 (1,248 proteins), `funsuite bgc-annotate` with the five built annotators on 8 CPUs, the other four from their
    caches): 39 rows on 13 genes, 17 `tf_dbd_family`, 13 `tf_candidate`, 8 `tf_subtype`, 1 `tf_known_ortholog`. Eleven
    genes are `tf` (eight Zn(2)Cys(6) proteins, four of them with a fungal-specific domain, PF04082; two with the

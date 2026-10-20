@@ -3,8 +3,9 @@
 
 The annotator ``transcription_factors`` reads two things and runs one tool:
 
-* **The InterProScan run of BGC Mining** (decision 32; read, never run again), streamed one result at a time and tied to
-  the proteins of the consolidated BGCs by sequence key, as ``interproscan_ingest`` and ``localization`` read it. Its
+* **The InterProScan run of the BGC proteins** that ``interproscan_ingest`` makes earlier in the same BGC Annotate run
+  (decision 41, T316; read, never run again: ``AnnotatorContext.runs``), streamed one result at a time and tied to the
+  proteins of the consolidated BGCs by sequence key, as ``localization`` reads it. Its
   member matches are compared with the PI's list (``resources/tf/tf_domains.tsv``: 80 InterPro entries of Shelest 2017,
   109 Pfam families of MycoCosm, with the roles ``dbd``, ``coregulator`` and ``conditional`` the PI proposed and board
   decision 39 confirmed): a Pfam entry matches its own signature, an InterPro entry any member signature integrated in
@@ -26,9 +27,10 @@ The annotator ``transcription_factors`` reads two things and runs one tool:
   (spec §5, P12).
 
 The annotator also counts the genes that carry each entry of the list, among the genes of the consolidated BGCs and
-among every protein of the InterProScan run (whatever the run covered: its record says how many proteins it read),
-and writes both counts in the layout of the PI's workbook (rows the list's entries, a column per genome) as derived
-tables (``bgc_annotate/tables/transcription_factors.family_counts.<scope>.tsv``).
+among every protein of the InterProScan run (whatever the run covered: since decision 41 the run covers the BGC
+proteins, so the two counts are of the same genes; card T331 asks whether genome-wide counts are still wanted), and
+writes both counts in the layout of the PI's workbook (rows the list's entries, a column per genome) as derived tables
+(``bgc_annotate/tables/transcription_factors.family_counts.<scope>.tsv``).
 """
 
 from __future__ import annotations
@@ -53,13 +55,9 @@ from ..annotation_contract import NoUsableTranslation, sequence_key, vocabulary
 from ..consolidation.models import AnnotationDatabase, heuristic_method, upstream_method
 from ..defaults import TOOL_DEFAULTS
 from ..interproscan import (
-    INTERPROSCAN_TOOL,
     RUN_JSON,
-    RUN_MANIFEST_SUFFIX,
     RunJsonError,
     RunJsonStream,
-    interproscan_run_problems,
-    load_interproscan_run,
 )
 from .. import tf_known_regulators as known
 from .annotator import (
@@ -73,8 +71,10 @@ from .annotator import (
     register_annotator,
 )
 from .interproscan_ingest import (
-    InterProScanRunMissing,
+    INTERPROSCAN_RUN,
     InterProScanRunUnusable,
+    missing_proteins_error,
+    readable_run,
     _clean,
     _float,
     _int,
@@ -89,7 +89,6 @@ TOOL = "funsuite"
 DIAMOND_TOOL = "DIAMOND"
 #: The version of this module's rules: it is in the cache key, so a change annotates every protein again.
 TF_VERSION = "1"
-INTERPROSCAN_DIR = INTERPROSCAN_TOOL
 
 # --------------------------------------------------------------------------------------------------------------------
 # The PI's list and the other resources (package data, ``resources/tf/``)
@@ -445,8 +444,7 @@ def read_run(run_dir: Path, record: Mapping[str, Any], scope: Mapping[str, Prote
     ):
         raise InterProScanRunUnusable(
             f"{json_file} was written by InterProScan {version or '?'} on InterPro {interpro or '?'}, but the run's record "
-            f"says {recorded.get('interproscan')} on {recorded.get('interpro')}: the JSON is not this run's. Re-run "
-            "interproscan (BGC Mining)."
+            f"says {recorded.get('interproscan')} on {recorded.get('interpro')}: the JSON is not this run's."
         )
     return _RunReading(
         hits_by_key=hits_by_key,
@@ -793,7 +791,7 @@ class TranscriptionFactors(Annotator):
     name = ANNOTATOR
     tool = TOOL
     required_tools = (known.TOOL,)  # DIAMOND and the database of known regulators (funsuite setup --tools tf_known_regulators)
-    reads_bgc_mining_tools = (INTERPROSCAN_TOOL,)
+    reads_runs = (INTERPROSCAN_RUN,)
     chunk_size = 1000
     cpus_per_chunk = None
     #: The DIAMOND search (a test replaces it).
@@ -813,36 +811,15 @@ class TranscriptionFactors(Annotator):
         self._diamond_command: tuple[str, ...] = ()
 
     def describe(self, context: AnnotatorContext) -> AnnotatorDescription:
-        run_dir = context.sample_dir / INTERPROSCAN_DIR
-        record = load_interproscan_run(run_dir)
-        if record is None:
-            raise InterProScanRunMissing(
-                f"BGC Mining wrote no InterProScan run for this sample ({run_dir} holds no *{RUN_MANIFEST_SUFFIX}): the "
-                "transcription-factor annotator reads its domain matches. Run BGC Mining with the interproscan tool, or "
-                "leave transcription_factors out of the annotators. BGC Annotate never runs InterProScan (decision 32)."
-            )
-        problems = interproscan_run_problems(run_dir)
-        if problems:
-            raise InterProScanRunUnusable(" ".join(problems))
+        run_dir, record = readable_run(context.runs.get(INTERPROSCAN_RUN), ANNOTATOR)
         json_file = run_dir / RUN_JSON
-        recorded_bytes = (record.get("results") or {}).get("json_bytes")
-        if isinstance(recorded_bytes, int) and json_file.stat().st_size != recorded_bytes:
-            raise InterProScanRunUnusable(
-                f"{json_file} holds {json_file.stat().st_size} bytes, the run's record {recorded_bytes}: the JSON was "
-                "changed after the run. Re-run interproscan (BGC Mining)."
-            )
         tf_list = load_tf_list()
         started = time.monotonic()
         reading = read_run(run_dir, record, context.proteins, tf_list)
         read_seconds = round(time.monotonic() - started, 3)
         missing = sorted(set(context.proteins) - reading.keys_found)
         if missing:
-            tags = sorted(tag for key in missing for tag in context.proteins[key].locus_tags)
-            raise InterProScanRunUnusable(
-                f"{len(tags)} gene(s) of the consolidated BGCs have no result in the InterProScan run "
-                f"{_tree_path(run_dir, context.sample_dir)}: {', '.join(tags[:30])}. This is a BGC Mining defect: re-run "
-                "interproscan on this sample. BGC Annotate never runs InterProScan (decision 32)."
-            )
+            raise missing_proteins_error(missing, context.proteins, run_dir, context.sample_dir, reading.results)
         search = self.search_class()
         version = search.version(context.limit)
         database = search.database_record()

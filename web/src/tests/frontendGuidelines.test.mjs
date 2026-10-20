@@ -619,7 +619,7 @@ describe('removed Pfam-window classifier', () => {
   });
 });
 
-describe('SMIPS and CASSIS in the launcher (T70)', () => {
+describe('CASSIS in the launcher (T70); SMIPS and InterProScan left BGC Mining (T316, decision 41)', () => {
   const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
   const toolBlock = (source, id) => {
     const start = source.indexOf(`id: '${id}'`);
@@ -627,12 +627,13 @@ describe('SMIPS and CASSIS in the launcher (T70)', () => {
     return source.slice(start, source.indexOf('}', start));
   };
 
-  it('offers SMIPS and CASSIS as two cards, gated by the server check, never hard-disabled', () => {
+  it('offers CASSIS as a card gated by the server check, never hard-disabled, and no SMIPS or InterProScan card', () => {
     const home = read('pages/HomePage.tsx');
-    for (const id of ['smips', 'cassis']) {
-      const block = toolBlock(home, id);
-      assert.match(block, /gated:\s*true/, `${id} must be gated by the server pre-flight`);
-      assert.doesNotMatch(block, /disabled:\s*true/, `${id} must be selectable when the server is ready`);
+    const block = toolBlock(home, 'cassis');
+    assert.match(block, /gated:\s*true/, 'cassis must be gated by the server pre-flight');
+    assert.doesNotMatch(block, /disabled:\s*true/, 'cassis must be selectable when the server is ready');
+    for (const id of ['smips', 'interproscan']) {
+      assert.ok(!home.includes(`id: '${id}'`), `${id} is no BGC Mining engine any more (decision 41)`);
     }
     assert.match(home, /fetchLauncherToolAvailability\(/, 'the cards must read /api/tools/availability');
     // The About page keeps one reference entry for the paper both tools come from.
@@ -644,31 +645,32 @@ describe('SMIPS and CASSIS in the launcher (T70)', () => {
     }
   });
 
-  it('never sends a tool location or a server path to the pipeline start', () => {
-    const forbidden = /\b(smips_interproscan|interproscan_tsv|interproscan_dir|anchors_file|meme_bin_dir|icsbgc_meme_bin_dir|meme_dir)\b/;
+  it('never sends a tool location or a server path to the pipeline start, nor a SMIPS input', () => {
+    const forbidden = /\b(smips_interproscan|interproscan_tsv|interproscan_dir|anchors_file|meme_bin_dir|icsbgc_meme_bin_dir|meme_dir|smips_input)\b/;
     for (const rel of ['pages/HomePage.tsx', 'services/api.ts']) {
       assert.doesNotMatch(read(rel), forbidden, `${rel} must name inputs by kind only`);
     }
     const api = read('services/api.ts');
-    assert.match(api, /smips_input\?: SmipsInput/);
     assert.match(api, /cassis_anchor_source\?: CassisAnchorSource/);
-    assert.match(api, /\/api\/upload\/interproscan-tsv\?sample=/);
+    assert.match(api, /export type CassisAnchorSource = 'ids';/);
+    assert.doesNotMatch(api, /\/api\/upload\/interproscan-tsv/, 'SMIPS reads no uploaded TSV in a web job any more');
   });
 
-  it('blocks the launch until SMIPS and CASSIS have their inputs', () => {
+  it('blocks the launch until CASSIS has its anchor gene IDs, and sends them as IDs', () => {
     const home = read('pages/HomePage.tsx');
     assert.match(home, /disabled=\{isLaunching \|\| anchorToolsBlocker !== null\}/);
     assert.match(home, /if \(!stagedInfo \|\| anchorToolsBlocker\) return;/);
-    assert.match(home, /cassisAnchorSource === 'smips' && !isSelected\('smips'\)/);
-    assert.match(home, /smipsInput === 'uploaded_tsv' && !tsvUpload/);
+    assert.match(home, /if \(isSelected\('cassis'\) && cassisAnchorIds\.length === 0\) \{/);
+    assert.match(home, /options\.cassis_anchor_source = 'ids';\n\s*options\.cassis_anchors = cassisAnchorIds;/);
+    assert.doesNotMatch(home, /cassisAnchorSource|smipsInput|tsvUpload/);
   });
 
-  it('tracks SMIPS and CASSIS as separate tools in the progress telemetry', () => {
-    // The progress page keeps no list of its own (T122): its cards are the server's, so the two
-    // tools are two entries of the server's list.
+  it('tracks CASSIS in the progress telemetry, and no SMIPS or InterProScan mining card', () => {
+    // The progress page keeps no list of its own (T122): its cards are the server's.
     const jobManager = fs.readFileSync(path.resolve(webDir, '..', 'src/funsuite_bgc_np/server/job_manager.py'), 'utf-8');
-    for (const id of ['smips', 'cassis']) {
-      assert.ok(jobManager.split('\n').some((l) => l.includes(`"id": "${id}"`)), `job_manager.py must list ${id}`);
+    assert.ok(jobManager.split('\n').some((l) => l.includes('"id": "cassis"')), 'job_manager.py must list cassis');
+    for (const id of ['smips', 'interproscan']) {
+      assert.ok(!jobManager.split('\n').some((l) => l.includes(`"id": "${id}"`)), `job_manager.py must not list ${id} (decision 41)`);
     }
     assert.doesNotMatch(read('pages/ProgressPage.tsx'), /id: 'smips'|id: 'cassis'/);
   });
@@ -973,7 +975,7 @@ describe('Deep-PK is opt-in everywhere: launcher box, stage card and Bioactivity
 
   it('untick it on Defaults and on a replaced genome, and send it only when ticked, as a boolean', () => {
     assert.match(home, /setSelectedTools\(DEFAULT_SELECTED_TOOLS\);\n\s*setIcsbgcAnchorScanOnly\(false\);\n\s*setDeeppk\(false\);/);
-    assert.match(home, /setTsvError\(null\);\n\s*setDeeppk\(false\);/);
+    assert.match(home, /setStagedInfo\(null\);\n\s*setDeeppk\(false\);/);
     assert.match(home, /if \(deeppk\) options\.deeppk = true;/);
     assert.match(api, /deeppk\?: boolean;/);
     // Select All picks mining engines only: it must never tick the external service.
@@ -1654,8 +1656,7 @@ describe('tool cards keep their own first sentence when the banner explains the 
     "Perl modules required by cassis.pl are missing: Bio::SeqIO, Roman. They are installed when workflow/envs/cassis.yaml is created; nothing is installed at run time. FUNSUITE_CASSIS_ENV is stored in this conda environment (/e/funsuite-bgc-np) but this process does not have it: run 'conda deactivate && conda activate funsuite-bgc-np'.";
   const availability = {
     cassis: { ready: false, errors: [long, 'second'] },
-    interproscan: { ready: false, errors: [long] },
-    smips: { interproscan_ready: false, interproscan_errors: [long], tsv_ready: false, tsv_errors: [long] },
+    bgc_annotate: { ready: false, errors: [long] },
     icsbgc: { delimit_ready: false, delimit_errors: [long], anchor_scan_ready: true, anchor_scan_errors: [] },
     deeppk: { ready: true, errors: [] },
     chamois: { ready: false, errors: [long] },
@@ -1671,8 +1672,7 @@ describe('tool cards keep their own first sentence when the banner explains the 
     assert.doesNotMatch(brief, /conda deactivate/, 'the remedy is stated once, in the banner');
     const out = briefAvailability(availability, 'the server warning');
     assert.deepStrictEqual(out.cassis.errors, [brief, briefReason('second')]);
-    assert.deepStrictEqual(out.smips.tsv_errors, [brief]);
-    assert.deepStrictEqual(out.interproscan.errors, [brief]);
+    assert.deepStrictEqual(out.bgc_annotate.errors, [brief]);
     assert.deepStrictEqual(out.icsbgc.delimit_errors, [brief]);
     assert.deepStrictEqual(out.chamois.errors, [brief]);
     assert.deepStrictEqual(out.paras.errors, [brief]);
@@ -1793,7 +1793,7 @@ describe('the launcher asks the server about its installation when the page open
     assert.equal(
       home.split('fetchLauncherToolAvailability()').length - 1,
       1,
-      'one request site: the cards, the SMIPS default and the error text all come from it'
+      'one request site: the cards, the BGC Annotate status and the error text all come from it'
     );
   });
 
@@ -1806,9 +1806,9 @@ describe('the launcher asks the server about its installation when the page open
     assert.match(retry.deps, /\[isConfiguring\]/);
   });
 
-  it('keeps the error text of a failed check and the SMIPS default from the server answer', () => {
-    assert.match(home, /Could not check this server's CASSIS\/SMIPS\/icsBGC installation\./);
-    assert.match(home, /setSmipsInput\(result\.smips\.interproscan_ready \? 'interproscan' : 'uploaded_tsv'\)/);
+  it('keeps the error text of a failed check and the answer as the server gave it', () => {
+    assert.match(home, /Could not check this server's tool installation\./);
+    assert.match(home, /if \(!cancelled\) setAvailability\(result\);/);
     assert.match(home, /Checking this server's installation…/, 'the card still says so while the request is in flight');
   });
 });
@@ -6547,9 +6547,9 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
         if (rel.startsWith('tests')) continue;
         scanAccents(fs.readFileSync(file, 'utf-8'), rel, seen).forEach((f) => found.push(f));
       }
-      // the launcher's seven checkboxes and its slider, and the explorer's slider
+      // the launcher's checkboxes and its slider, and the explorer's slider (T316 removed the SMIPS-input and CASSIS-source radios)
       const inputs = seen.filter((w) => !w.startsWith('dark:')).length;
-      assert.ok(inputs >= 9, `the launcher's checkboxes and sliders and the explorer's slider: ${inputs} inputs with an accent found`);
+      assert.ok(inputs >= 7, `the launcher's checkboxes and sliders and the explorer's slider: ${inputs} inputs with an accent found`);
       assert.deepStrictEqual(found.map((f) => `${f.file}:${f.line} ${f.token} ${f.ratio}/${f.need} on ${f.on}`), [], 'accent-cyan-500 is 2.43:1 on white: the pair is accent-cyan-700 dark:accent-cyan-500');
     });
 
@@ -10922,14 +10922,16 @@ describe('A step number is spelled in utils/steps.ts only; the stages and labels
     const home = read(path.join('pages', 'HomePage.tsx'));
     assert.match(home, /\{STEPS\.map\(\(st\) => \{\n\s+const \{ icon: Icon, color, desc \} = STEP_OVERVIEW\[st\.id\];/);
     assert.match(home, /\{stepBadge\(st\.id\)\}/);
-    // T266: the launcher says a job runs BGC Annotate beside Chemical Structure and that no annotator is built yet: the step is
-    // never presented as skipped, nor as producing annotations it does not produce
-    assert.match(home, /\[BGC_ANNOTATE\]: \{[\s\S]{0,300}beside \$\{stepTitle\(CHEMICAL_STRUCTURE\)\}\. No annotator is built yet: a job's report says that none ran\./);
+    // T266, T316: the launcher says a job runs BGC Annotate beside Chemical Structure and which annotators it has, InterProScan and
+    // SMIPS on the BGC proteins only (decision 41): the step is never presented as skipped
+    assert.match(home, /\[BGC_ANNOTATE\]: \{[\s\S]{0,300}beside \$\{stepTitle\(CHEMICAL_STRUCTURE\)\}: the antiSMASH and consolidation context, InterProScan 6 \(every member installed on this server, GO terms and pathways\) and SMIPS run on the BGC proteins only, localization and transcription factors\./);
     assert.doesNotMatch(home, /no runner for it|a job skips it/);
     const about = read(path.join('pages', 'AboutPipelinePage.tsx'));
-    // T266: the About page's BGC Annotate card says every job runs its runner and no annotator is built, and names its report
-    assert.match(about, /No annotator yet:<\/strong> every job runs its runner \(<code className="font-mono">funsuite bgc-annotate<\/code>, beside \{stepTitle\(CHEMICAL_STRUCTURE\)\}\), but no annotator is built in this version, so its report says that none ran/);
-    assert.match(about, /Outputs: bgc_annotate\.json \(no annotator yet\)/);
+    // T266, T316: the About page's BGC Annotate card says every job runs it, which annotators write evidence (InterProScan and
+    // SMIPS on the BGC proteins only, decision 41) and that no gene carries a role until reconciliation, and names its outputs
+    assert.match(about, /Annotators so far:<\/strong> every job runs <code className="font-mono">funsuite bgc-annotate<\/code> beside \{stepTitle\(CHEMICAL_STRUCTURE\)\}: the antiSMASH harvest, InterProScan 6 with every member installed \(GO terms and pathways\) and SMIPS on the proteins of the consolidated BGCs only \(no genome-wide run\)/);
+    assert.match(about, /so no gene carries a role/);
+    assert.match(about, /Outputs: bgc_annotate\.json, evidence\/\*\.tsv, interproscan\//);
     assert.doesNotMatch(about, /no runner for it|Outputs: none yet/);
     for (const id of ['BGC_MINING', 'BGC_ANNOTATE', 'CHEMICAL_STRUCTURE', 'CHEMICAL_CLASSIFICATION', 'BIOACTIVITY_PROPERTIES']) {
       assert.ok(about.includes(`{stepBadge(${id})}`) && about.includes(`{stepTitle(${id})}`), `the About page's ${id} card reads the catalogue`);
@@ -11095,29 +11097,35 @@ describe('A gene shows what the input file names it and no functional annotation
 });
 
 
-describe('the genome-wide InterProScan run is a default tool of the launcher and SMIPS reads it (T256, decisions 32 and 35)', () => {
+describe('BGC Annotate runs InterProScan and SMIPS on the BGC proteins in every job; the launcher says whether it can (T316, decision 41)', () => {
   const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
   const home = read('pages/HomePage.tsx');
 
-  it('selects InterProScan and SMIPS by default, both gated by the server pre-flight', () => {
+  it('selects no InterProScan or SMIPS mining engine: neither is a BGC Mining tool any more', () => {
     const defaults = home.match(/const DEFAULT_SELECTED_TOOLS: Record<string, boolean> = \{([^}]*)\};/);
     assert.ok(defaults, 'the launcher keeps its default selection in one constant');
-    assert.match(defaults[1], /interproscan: true,/);
-    assert.match(defaults[1], /smips: true,/);
-    assert.match(defaults[1], /cassis: false,/, 'standalone CASSIS for SMIPS anchors stays opt-in (decision 35)');
+    assert.doesNotMatch(defaults[1], /interproscan|smips/);
+    assert.match(defaults[1], /cassis: false,/, 'standalone CASSIS stays opt-in (decision 35)');
     assert.match(home, /useState<Record<string, boolean>>\(DEFAULT_SELECTED_TOOLS\)/);
-    const tool = home.match(/\{\s*id: 'interproscan',[\s\S]*?gated: true,\s*\}/);
-    assert.ok(tool, 'the InterProScan card is gated like SMIPS and CASSIS');
-    assert.match(home, /if \(id === 'interproscan'\) \{\n\s*return availability\.interproscan\.ready \? null : availability\.interproscan\.errors\[0\]/);
+    assert.doesNotMatch(home, /if \(id === 'interproscan'\)|if \(id === 'smips'\)/);
   });
 
-  it('blocks SMIPS on the job\'s run when InterProScan is not part of the job', () => {
-    assert.match(
-      home,
-      /smipsInput === 'interproscan' && !isSelected\('interproscan'\)\) \{\n\s*return 'SMIPS reads the InterProScan run of this job: select InterProScan too, or upload an InterProScan TSV for SMIPS\.';/,
-    );
-    assert.match(home, /Read the InterProScan run of this job/);
-    assert.doesNotMatch(home, /Run InterProScan 6 installed on this server/, 'SMIPS never starts InterProScan itself');
-    assert.match(read('services/api.ts'), /interproscan: \{ ready: boolean; errors: string\[\] \};/);
+  it('shows BGC Annotate\'s InterProScan readiness from the server in a labelled status, in both themes', () => {
+    assert.match(read('services/api.ts'), /bgc_annotate: \{ ready: boolean; errors: string\[\] \};/);
+    const section = home.slice(home.indexOf('aria-labelledby="bgc-annotate-interproscan-heading"'), home.indexOf('{/* Chemical Structure option (T243)'));
+    assert.match(section, /<h4 id="bgc-annotate-interproscan-heading" className="text-xs font-bold text-slate-900 dark:text-white">/);
+    assert.match(section, /id="bgc-annotate-interproscan-status" role="status"/);
+    for (const text of ['availability.bgc_annotate.ready', 'availability.bgc_annotate.errors[0]', 'on the proteins of the consolidated BGCs only']) {
+      assert.ok(section.includes(text), `the BGC Annotate status must mention ${text}`);
+    }
+    for (const pair of [/text-emerald-800 dark:text-emerald-300/, /text-rose-700 dark:text-rose-300/, /text-slate-600 dark:text-slate-400/, /bg-slate-50 dark:bg-dark-950\/60/]) {
+      assert.match(section, pair);
+    }
+  });
+
+  it('blocks the launch when the server cannot run BGC Annotate\'s InterProScan and SMIPS (the job would stop at its pre-flight)', () => {
+    assert.match(home, /if \(availability && !availability\.bgc_annotate\.ready\) \{\n\s*return `\$\{stepTitle\(BGC_ANNOTATE\)\}: InterProScan and SMIPS cannot run on this server:/);
+    assert.match(home, /run 'funsuite setup --tools interproscan,smips' on the server, or start its container engine\./);
   });
 });
+

@@ -212,10 +212,10 @@ def get_sample_metadata(wildcards):
 # linux-64). Without it `starfish_mining` runs on the conda env `funsuite setup` builds, on
 # Linux and on macOS (osx-64 under Rosetta 2 on Apple silicon). Every other rule
 # always runs on its conda env: CASSIS and icsbgc have no image (T103, board decision 18;
-# they run from `funsuite-cassis` / `funsuite-icsbgc` / `funsuite-meme`) and `smips` has
-# none (T80): InterProScan 6 is a Nextflow pipeline that starts every member tool in its
-# own container itself, so the rule runs on its conda env and drives the host's container
-# engine.
+# they run from `funsuite-cassis` / `funsuite-icsbgc` / `funsuite-meme`) and InterProScan
+# has none (T80): InterProScan 6 is a Nextflow pipeline that starts every member tool in its
+# own container itself, so the bgc_annotate rule that runs it (decision 41) drives the host's
+# container engine.
 #
 # `use_container: true` in the config attaches the image configured under `containers:`
 # to `starfish_mining`; the default (false) leaves every rule on its conda env alone and the
@@ -340,7 +340,6 @@ BGC_MINING_MINING_TOOLS = [
     "funbgcex",
     "icsbgc",
     "cassis",
-    "smips",
     "starfish",
 ]
 BGC_MINING_ANNOTATION_TOOLS = ["corefinder", "mibig_blast", "bigscape"]
@@ -372,8 +371,6 @@ CONFIG_TOP_LEVEL_KEYS = (
     "funbgcex",
     "icsbgc",
     "cassis",
-    "interproscan",
-    "smips",
     "starfish",
     "corefinder",
     "mibig_blast",
@@ -432,26 +429,42 @@ def _check_config_keys():
 _check_config_keys()
 
 
+def _check_bgc_mining_tools_moved():
+    """InterProScan and SMIPS are no BGC Mining tools since decision 41 (T316): the bgc_annotate rule
+    runs them on the proteins of the consolidated BGCs. Listing them in tools.bgc_mining stops the
+    workflow when it is parsed, instead of a list that silently runs neither."""
+    moved = sorted({"interproscan", "smips"} & set(_active_bgc_mining_tools()))
+    if moved:
+        raise WorkflowError(
+            f"tools.bgc_mining lists {', '.join(moved)}, which no longer run in BGC Mining (decision 41): "
+            "the bgc_annotate rule runs InterProScan and SMIPS on the proteins of the consolidated BGCs "
+            "(interproscan_ingest in tools.bgc_annotate). Remove them from tools.bgc_mining (config/README.md)."
+        )
+
+
+_check_bgc_mining_tools_moved()
+
+
 def _check_cassis_anchor_source():
     """cassis.pl runs once per anchor gene and has no genome-wide mode: an active cassis needs
-    `cassis.anchors`, `cassis.anchors_file` or `cassis.anchors_from_smips`, and the last one
-    needs smips listed too, so that the onstart gate verifies it. Checked when the workflow is
-    parsed, before any job runs (as `funsuite bgc-mining` refuses cassis without anchors).
+    `cassis.anchors` or `cassis.anchors_file`. `cassis.anchors_from_smips` stays false (decision 41,
+    T316: SMIPS no longer runs in BGC Mining, so no rule lists its anchors before cassis_mining).
+    Checked when the workflow is parsed, before any job runs (as `funsuite bgc-mining` refuses cassis
+    without anchors).
     """
-    if "cassis" not in _active_bgc_mining_tools():
-        return
     cfg = config.get("cassis") or {}
     if cfg.get("anchors_from_smips"):
-        if "smips" not in _active_bgc_mining_tools():
-            raise WorkflowError(
-                "cassis.anchors_from_smips reads results/<sample>/smips/<sample>_smips_anchors.txt: "
-                "add 'smips' to tools.bgc_mining (the onstart gate verifies only the listed tools), or set "
-                "cassis.anchors_from_smips: false and give cassis.anchors or cassis.anchors_file."
-            )
-    elif not (cfg.get("anchors") or cfg.get("anchors_file")):
         raise WorkflowError(
-            "'cassis' is in tools.bgc_mining but has no anchor genes: set cassis.anchors, "
-            "cassis.anchors_file or cassis.anchors_from_smips (with 'smips' in tools.bgc_mining)."
+            "cassis.anchors_from_smips: SMIPS no longer runs in BGC Mining (decision 41: it runs in "
+            "bgc_annotate on the BGC proteins), so no SMIPS anchor exists before cassis_mining. Set "
+            "cassis.anchors_from_smips: false and give cassis.anchors or cassis.anchors_file."
+        )
+    if "cassis" not in _active_bgc_mining_tools():
+        return
+    if not (cfg.get("anchors") or cfg.get("anchors_file")):
+        raise WorkflowError(
+            "'cassis' is in tools.bgc_mining but has no anchor genes: set cassis.anchors or "
+            "cassis.anchors_file."
         )
 
 
@@ -669,7 +682,10 @@ BGC_ANNOTATE_ANNOTATORS = (
 )
 #: The built annotators the specification runs by default (`bgc_annotate.default_annotator_names()`; a
 #: test keeps the two equal). A config without `tools.bgc_annotate` runs those whose BGC Mining input
-#: tools.bgc_mining makes (`_bgc_annotate_annotators`, as a web job does).
+#: tools.bgc_mining makes (`_bgc_annotate_annotators`, as a web job does). interproscan_ingest runs
+#: InterProScan and SMIPS on the BGC proteins (decision 41, T316) and needs no BGC Mining tool;
+#: localization and transcription_factors read its run, so a list that names one of them names it too
+#: (`resolve_annotators` refuses it otherwise, and so does `_check_bgc_annotate`).
 BGC_ANNOTATE_DEFAULT_ANNOTATORS = (
     "antismash_harvest",
     "interproscan_ingest",
@@ -678,15 +694,17 @@ BGC_ANNOTATE_DEFAULT_ANNOTATORS = (
     "transcription_factors",
 )
 #: The BGC Mining tools whose output an annotator reads (`Annotator.reads_bgc_mining_tools`, kept equal
-#: by a test): antismash_harvest reads results/<sample>/antismash (T267), interproscan_ingest the
-#: genome-wide run in results/<sample>/interproscan (T268; it also reads SMIPS's tables when smips ran,
-#: which the consolidated report the rule waits for already depends on). context_ingest (T269) reads the
-#: consolidated report alone, the rule's own input, so it has no entry: it needs no BGC Mining tool.
-#: localization (T275) reads the signal-peptide and topology members of the same run, and
-#: transcription_factors (T276) its domain matches.
+#: by a test): antismash_harvest reads results/<sample>/antismash (T267). context_ingest (T269) reads the
+#: consolidated report alone, the rule's own input, and interproscan_ingest, localization and
+#: transcription_factors read the InterProScan run interproscan_ingest makes in the same job (decision 41,
+#: T316): none has an entry.
 BGC_ANNOTATE_READS_BGC_MINING = {
     "antismash_harvest": ("antismash",),
-    "interproscan_ingest": ("interproscan",),
+}
+#: The annotator that makes a run other annotators of the same job read (`Annotator.provides_run`), and
+#: its readers (`Annotator.reads_runs`), kept equal by a test (T316).
+BGC_ANNOTATE_RUN_MAKERS = {"interproscan": "interproscan_ingest"}
+BGC_ANNOTATE_READS_RUNS = {
     "localization": ("interproscan",),
     "transcription_factors": ("interproscan",),
 }
@@ -755,6 +773,13 @@ def _check_bgc_annotate():
             f"'tools.bgc_annotate' names an annotator twice: {', '.join(map(str, annotators))}."
         )
     for name in annotators:
+        for run in BGC_ANNOTATE_READS_RUNS.get(name, ()):
+            maker = BGC_ANNOTATE_RUN_MAKERS[run]
+            if maker not in annotators:
+                raise WorkflowError(
+                    f"The BGC Annotate annotator {name} reads the {run} run that {maker} makes in the same "
+                    f"job (decision 41): add {maker} to tools.bgc_annotate or drop {name} (config/README.md)."
+                )
         missing = [
             tool
             for tool in BGC_ANNOTATE_READS_BGC_MINING.get(name, ())
@@ -848,77 +873,6 @@ def _check_timeouts():
 
 
 _check_timeouts()
-
-
-# ------------------------------------------------------------------------------
-# The genome-wide InterProScan run and SMIPS (T256, decisions 32 and 35)
-# ------------------------------------------------------------------------------
-#: `smips:` keys of the time when SMIPS ran InterProScan itself; the genome-wide run took them over.
-RETIRED_SMIPS_KEYS = {
-    "interproscan": "interproscan.install_dir",
-    "precalc_lookup": "interproscan.precalc_lookup",
-}
-
-
-def smips_reads_interproscan_run():
-    """True when smips_mining reads the genome-wide run of the interproscan rule: `smips` is a BGC
-    Mining tool and `smips.interproscan_tsv` names no TSV computed elsewhere."""
-    return "smips" in _active_bgc_mining_tools() and not (
-        config.get("smips") or {}
-    ).get("interproscan_tsv")
-
-
-def _check_smips_reads_interproscan():
-    """SMIPS runs once, on the one InterProScan run (decision 35): `smips` without `interproscan` in
-    tools.bgc_mining and without `smips.interproscan_tsv` stops the workflow when it is parsed, as
-    `funsuite bgc-mining` refuses it; so does a `smips:` key the genome-wide run took over.
-    """
-    smips_config = config.get("smips") or {}
-    retired = sorted(set(smips_config) & set(RETIRED_SMIPS_KEYS))
-    if retired:
-        raise WorkflowError(
-            "SMIPS no longer runs InterProScan in the workflow: it reads the genome-wide run of the "
-            "interproscan rule (T256). Move "
-            + ", ".join(f"smips.{key} to {RETIRED_SMIPS_KEYS[key]}" for key in retired)
-            + " (config/README.md)."
-        )
-    if (
-        smips_reads_interproscan_run()
-        and "interproscan" not in _active_bgc_mining_tools()
-    ):
-        raise WorkflowError(
-            "smips reads the genome-wide InterProScan run (decision 35): add 'interproscan' to "
-            "tools.bgc_mining, or set smips.interproscan_tsv to an InterProScan TSV computed "
-            "elsewhere for the sample's proteins (config/README.md)."
-        )
-
-
-_check_smips_reads_interproscan()
-
-
-def get_smips_interproscan_input(wildcards):
-    """The sample's genome-wide InterProScan run when SMIPS reads it (an input of smips_mining)."""
-    if smips_reads_interproscan_run():
-        return [f"results/{wildcards.sample}/interproscan"]
-    return []
-
-
-def get_smips_config(wildcards):
-    """The `smips:` section the adapter receives, plus `interproscan_run` (passed as
-    `funsuite smips --interproscan-run`) when SMIPS reads the genome-wide run."""
-    smips_config = dict(config.get("smips") or {})
-    if smips_reads_interproscan_run():
-        smips_config["interproscan_run"] = True
-    return smips_config
-
-
-def get_cassis_smips_input(wildcards):
-    """The sample's SMIPS output when `cassis.anchors_from_smips` is set: cassis_mining reads its
-    <sample>_smips_anchors.txt (`funsuite cassis --anchors-from-smips`), so smips runs first.
-    """
-    if (config.get("cassis") or {}).get("anchors_from_smips"):
-        return [f"results/{wildcards.sample}/smips"]
-    return []
 
 
 def get_antismash_cassis_input(wildcards):

@@ -17,12 +17,10 @@ export interface StagedUploadResult {
 }
 
 /**
- * SMIPS input: the genome-wide InterProScan run of the same job (the InterProScan tool must be selected; T256), or a TSV
- * uploaded for the staged genome.
+ * CASSIS anchor genes: IDs typed by the user. SMIPS lists no anchor in BGC Mining since decision 41 (T316): it runs in
+ * BGC Annotate on the proteins of the consolidated BGCs.
  */
-export type SmipsInput = 'interproscan' | 'uploaded_tsv';
-/** CASSIS anchor genes: those SMIPS lists in the same run, or IDs typed by the user. */
-export type CassisAnchorSource = 'smips' | 'ids';
+export type CassisAnchorSource = 'ids';
 
 export interface PipelineStartOptions {
   sample_name: string;
@@ -34,7 +32,6 @@ export interface PipelineStartOptions {
   skip_mibig_blast?: boolean;
   // The launcher names inputs by kind only: the server resolves every location itself and
   // refuses a request that names a tool installation or a path (T70).
-  smips_input?: SmipsInput;
   cassis_anchor_source?: CassisAnchorSource;
   cassis_anchors?: string[];
   // icsBGC's anchor scan alone (T71): true skips cassis.pl and leaves every locus with
@@ -56,15 +53,11 @@ export interface PipelineStartOptions {
 /** What the server can run for the tools whose inputs or modes the launcher collects (T70, T71). */
 export interface LauncherToolAvailability {
   cassis: { ready: boolean; errors: string[] };
-  /** The genome-wide InterProScan run (T256): the install with every member, its images in a container engine that answers, Nextflow. */
-  interproscan: { ready: boolean; errors: string[] };
-  /** SMIPS on the job's InterProScan run (`interproscan_*`: that run and smips.pl) or on an uploaded TSV (`tsv_*`: smips.pl alone). */
-  smips: {
-    interproscan_ready: boolean;
-    interproscan_errors: string[];
-    tsv_ready: boolean;
-    tsv_errors: string[];
-  };
+  /**
+   * BGC Annotate's InterProScan and SMIPS (decision 41, T316), which every job runs on the proteins of the consolidated BGCs:
+   * the install with every member, its images in a container engine that answers, Nextflow, and smips.pl.
+   */
+  bgc_annotate: { ready: boolean; errors: string[] };
   /** icsBGC's two modes: every anchor delimited by cassis.pl, or the PF05141 anchor scan alone. */
   icsbgc: {
     delimit_ready: boolean;
@@ -78,14 +71,6 @@ export interface LauncherToolAvailability {
   chamois: { ready: boolean; errors: string[] };
   /** PARAS's local checks (its helper environment, programs, packages and the pinned model files); nothing is sent anywhere. */
   paras: { ready: boolean; errors: string[] };
-}
-
-export interface InterproscanTsvUploadResult {
-  success: boolean;
-  sample_name: string;
-  filename: string;
-  rows: number;
-  proteins: number;
 }
 
 export interface PipelineStartResult {
@@ -302,35 +287,16 @@ export async function uploadGenomeFile(file: File): Promise<StagedUploadResult> 
 }
 
 /**
- * Readiness of CASSIS and SMIPS on the server, from the checks a job's pre-flight runs
+ * Readiness of the tools the launcher offers or every job needs (CASSIS, icsBGC, BGC Annotate's InterProScan and SMIPS,
+ * Deep-PK, CHAMOIS, PARAS) on the server, from the checks a job's pre-flight runs
  */
 export async function fetchLauncherToolAvailability(): Promise<LauncherToolAvailability> {
   const res = await fetch(`${BASE_URL}/api/tools/availability`);
   if (!res.ok) {
-    throw new Error(`Failed to check the server's CASSIS/SMIPS installation (HTTP ${res.status})`);
+    throw new Error(`Failed to check the server's tool installation (HTTP ${res.status})`);
   }
   const data = await res.json();
   return data.tools as LauncherToolAvailability;
-}
-
-/**
- * Upload an InterProScan TSV for a staged genome (SMIPS then skips InterProScan)
- */
-export async function uploadInterproscanTsv(
-  stagedSample: string,
-  file: File
-): Promise<InterproscanTsvUploadResult> {
-  const formData = new FormData();
-  formData.append('file', file, file.name);
-  const res = await fetch(
-    `${BASE_URL}/api/upload/interproscan-tsv?sample=${encodeURIComponent(stagedSample)}`,
-    { method: 'POST', body: formData }
-  );
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(data.error || `InterProScan TSV upload failed with status ${res.status}`);
-  }
-  return data as InterproscanTsvUploadResult;
 }
 
 /**

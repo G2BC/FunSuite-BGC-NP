@@ -213,22 +213,23 @@ class TestTheScope:
 class TestNoAnnotator:
     def test_the_built_annotators_are_the_defaults_and_what_they_verify(self):
         # T267 built antismash_harvest, T268 interproscan_ingest, T269 context_ingest, T275 localization and T276
-        # transcription_factors: default annotators (decision 38) that read BGC Mining's antiSMASH output, its genome-wide
-        # InterProScan run and its consolidated report; localization runs DeepLoc 2.1 only when the user's licensed copy is
-        # installed, which a fresh checkout has not (conftest); transcription_factors searches the known regulators with
-        # DIAMOND, the one tool a default run verifies (tf_known_regulators)
+        # transcription_factors: default annotators (decision 38). interproscan_ingest runs InterProScan and SMIPS on the BGC
+        # proteins (decision 41, T316), whose run localization and transcription_factors read; localization runs DeepLoc
+        # 2.1 only when the user's licensed copy is installed, which a fresh checkout has not (conftest);
+        # transcription_factors searches the known regulators with DIAMOND (tf_known_regulators)
         built = ["antismash_harvest", "interproscan_ingest", "context_ingest", "localization", "transcription_factors"]
         assert set(ANNOTATORS) == set(built) and default_annotator_names() == built
         assert [annotator.name for annotator in resolve_annotators(None)] == built
         assert resolve_annotators([]) == []
-        assert annotator_tools(None) == ["tf_known_regulators"] == required_tools_for_step(BGC_ANNOTATE)
+        assert annotator_tools(None) == ["interproscan", "smips", "tf_known_regulators"] == required_tools_for_step(BGC_ANNOTATE)
         assert required_tools_for_step(BGC_ANNOTATE, annotators=[]) == []
-        assert required_tools_for_step(BGC_ANNOTATE, annotators=built[:4]) == []
-        # context_ingest needs no BGC Mining tool: every run has its consolidated report
-        assert annotators_for_bgc_mining(["antismash", "fbgm"]) == ["antismash_harvest", "context_ingest"]
-        assert annotators_for_bgc_mining(["funbgcex"]) == ["context_ingest"]
-        assert annotators_for_bgc_mining(["ANTISMASH"]) == ["antismash_harvest", "context_ingest"]
-        assert annotators_for_bgc_mining(["interproscan", "smips"]) == [
+        assert required_tools_for_step(BGC_ANNOTATE, annotators=built[:4]) == ["interproscan", "smips"]
+        assert required_tools_for_step(BGC_ANNOTATE, annotators=["antismash_harvest", "context_ingest"]) == []
+        # context_ingest needs no BGC Mining tool (every run has its consolidated report), nor do the InterProScan annotators
+        # since decision 41 (T316): interproscan_ingest runs InterProScan itself
+        assert annotators_for_bgc_mining(["antismash", "fbgm"]) == built
+        assert annotators_for_bgc_mining(["ANTISMASH"]) == built
+        assert annotators_for_bgc_mining(["funbgcex"]) == [
             "interproscan_ingest",
             "context_ingest",
             "localization",
@@ -636,6 +637,112 @@ class TestAnAnnotatorOfSeveralTools:
         assert any(w.message == "counted" for w in second.bgc_annotate_warnings)
 
 
+class StandInMaker(Annotator):
+    """A stand-in maker of a run (``interproscan_ingest``'s id, in tests only): each chunk writes its keys to its raw
+    directory, and :meth:`finish` writes the run of the scope from the chunks it is given (T316)."""
+
+    name = "interproscan_ingest"
+    tool = "standin"
+    provides_run = "toyrun"
+    chunk_size = 2
+    write_run = True
+    chunk_dirs_seen: list[list[str]]
+    annotated: list[int]
+
+    def describe(self, context):
+        return AnnotatorDescription(tool_version="1.0", version_source="live")
+
+    def annotate(self, proteins, workdir, context):
+        type(self).annotated.append(len(proteins))
+        (workdir / "keys.txt").write_text("".join(f"{p.seq_key}\n" for p in proteins), encoding="utf-8")
+        return {}
+
+    def finish(self, description, rows, context):
+        type(self).chunk_dirs_seen.append([d.name for d in context.chunk_dirs])
+        if self.write_run:
+            target = context.step_dir / self.provides_run
+            target.mkdir(parents=True, exist_ok=True)
+            (target / "keys.txt").write_text("".join((d / "keys.txt").read_text(encoding="utf-8") for d in context.chunk_dirs))
+        return description
+
+
+class StandInReader(Annotator):
+    """A stand-in reader of the run (``localization``'s id, in tests only): it records the runs it was handed."""
+
+    name = "localization"
+    tool = "standin"
+    reads_runs = ("toyrun",)
+    handed: list[dict[str, Path]]
+
+    def describe(self, context):
+        type(self).handed.append(dict(context.runs))
+        if "toyrun" not in context.runs:
+            raise FileNotFoundError("the toy run was not made in this step run")
+        keys = (context.runs["toyrun"] / "keys.txt").read_text(encoding="utf-8").split()
+        return AnnotatorDescription(tool_version="1.0", version_source="live", parameters={"keys": len(keys)})
+
+    def annotate(self, proteins, workdir, context):
+        return {}
+
+
+class TestARunMadeForTheAnnotatorsAfterIt:
+    """T316: an annotator that makes a run (``provides_run``) for annotators after it (``reads_runs``), as
+    ``interproscan_ingest`` makes the InterProScan run of the BGC proteins that ``localization`` and
+    ``transcription_factors`` read (decision 41)."""
+
+    @staticmethod
+    def _pair(registry: dict, **maker: Any) -> tuple[StandInMaker, StandInReader]:
+        maker_cls = type("Maker", (StandInMaker,), {"chunk_dirs_seen": [], "annotated": [], **maker})
+        reader_cls = type("Reader", (StandInReader,), {"handed": []})
+        registry[maker_cls.name] = maker_cls
+        registry[reader_cls.name] = reader_cls
+        return maker_cls(), reader_cls()
+
+    def test_the_maker_runs_first_and_the_reader_is_handed_its_run(self, sample: Path, registry):
+        maker, reader = self._pair(registry)
+        report = _run(sample, [reader, maker])  # given in any order: the vocabulary's order runs the maker first
+        run_dir = sample / "bgc_annotate" / "toyrun"
+        assert type(reader).handed == [{"toyrun": run_dir}]
+        assert len((run_dir / "keys.txt").read_text().split()) == 3  # every key of the scope
+        assert [len(names) for names in type(maker).chunk_dirs_seen] == [2]  # two chunks (of 2 and 1), sorted
+        assert type(maker).chunk_dirs_seen[0] == sorted(type(maker).chunk_dirs_seen[0])
+        assert {run.annotator: run.status for run in report.tool_runs} == {"interproscan_ingest": "done", "localization": "done"}
+
+    def test_a_reader_without_its_maker_is_refused_and_alone_is_handed_nothing(self, sample: Path, registry):
+        maker, reader = self._pair(registry)
+        with pytest.raises(ValueError, match="list interproscan_ingest too"):
+            resolve_annotators(["localization"])
+        assert [a.name for a in resolve_annotators(["localization", "interproscan_ingest"])] == ["interproscan_ingest", "localization"]
+        (sample / "bgc_annotate" / "toyrun").mkdir(parents=True)  # an earlier step run's: never handed over
+        report = _run(sample, [reader])
+        assert type(reader).handed == [{}]
+        runs = {run.annotator: run for run in report.tool_runs}
+        assert runs["localization"].status == "failed" and "not made in this step run" in runs["localization"].reason
+        assert runs["interproscan_ingest"].status == "not_requested"
+        assert not (sample / "bgc_annotate" / "toyrun").exists()  # nothing stale stays to be read
+
+    def test_a_maker_that_writes_no_run_fails_and_its_reader_gets_none(self, sample: Path, registry):
+        maker, reader = self._pair(registry, write_run=False)
+        report = _run(sample, [maker, reader])
+        runs = {run.annotator: run for run in report.tool_runs}
+        assert runs["interproscan_ingest"].status == "failed" and "finished without writing its toyrun run" in runs["interproscan_ingest"].reason
+        assert type(reader).handed == [{}] and runs["localization"].status == "failed"
+
+    def test_a_cached_chunk_whose_raw_files_are_gone_runs_again(self, sample: Path, registry):
+        maker, reader = self._pair(registry)
+        _run(sample, [maker, reader])
+        assert type(maker).annotated == [2, 1]
+        second = _run(sample, [maker, reader])
+        assert type(maker).annotated == [2, 1] and second.metadata["cache"]["interproscan_ingest"]["chunks_reused"] == 2
+        raw = sample / step_reports.BGC_ANNOTATE_RAW_DIR / "interproscan_ingest"
+        gone = sorted(d for d in raw.iterdir() if d.is_dir())[0]
+        (gone / "keys.txt").unlink()
+        gone.rmdir()
+        third = _run(sample, [maker, reader])
+        assert len(type(maker).annotated) == 3 and third.metadata["cache"]["interproscan_ingest"]["chunks_run"] == 1
+        assert len((sample / "bgc_annotate" / "toyrun" / "keys.txt").read_text().split()) == 3
+
+
 class TestTheCommand:
     def test_the_step_command_exists_with_its_options(self):
         parser = build_parser()
@@ -715,10 +822,14 @@ class TestTheWorkflow:
     def test_the_snakefile_default_list_is_the_package_default(self):
         text = SNAKEFILE.read_text(encoding="utf-8")
         for config, expected in (
-            # the Snakefile's default BGC Mining list holds antiSMASH, no InterProScan; context_ingest needs no tool
-            ({}, ["antismash_harvest", "context_ingest"]),
-            ({"tools": {"bgc_mining": ["interproscan", "antismash", "consolidate"]}}, default_annotator_names()),
-            ({"tools": {"bgc_mining": ["funbgcex", "consolidate"]}}, ["context_ingest"]),  # no antiSMASH: no antismash_harvest
+            # the Snakefile's default BGC Mining list holds antiSMASH; the InterProScan annotators need no BGC Mining tool
+            # since decision 41 (T316), context_ingest none either
+            ({}, default_annotator_names()),
+            ({"tools": {"bgc_mining": ["antismash", "consolidate"]}}, default_annotator_names()),
+            (  # no antiSMASH: no antismash_harvest
+                {"tools": {"bgc_mining": ["funbgcex", "consolidate"]}},
+                ["interproscan_ingest", "context_ingest", "localization", "transcription_factors"],
+            ),
             ({"tools": {"bgc_mining": ["antismash"], "bgc_annotate": []}}, []),
         ):
             namespace = _parse_common(config)

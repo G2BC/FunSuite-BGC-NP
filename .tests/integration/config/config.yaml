@@ -21,14 +21,12 @@ containers:
 
 tools:
   bgc_mining:
-    # The genome-wide InterProScan run and SMIPS, which reads it (T256): default tools, so part of the
-    # dry run too (a real run needs the InterProScan install and a container engine).
-    - "interproscan"
+    # InterProScan and SMIPS run in the bgc_annotate job on the BGC proteins since decision 41 (T316):
+    # no BGC Mining job (a real run needs the InterProScan install and a container engine).
     - "antismash"
     - "fbgm"
     - "funbgcex"
     - "icsbgc"
-    - "smips"
     # "cassis" (needs anchor gene IDs) is wrapped (T32) but not part of the integration dry run.
     # "starfish" (T30) needs the egluckthaler::starfish toolkit env, reached through
     # FUNSUITE_STARFISH_ENV (T79); it is not part of the integration dry run.
@@ -73,14 +71,6 @@ icsbgc:
   time_min: 10
 
 cassis:
-  mem_mb: 2000
-  time_min: 10
-
-interproscan:
-  mem_mb: 2000
-  time_min: 10
-
-smips:
   mem_mb: 2000
   time_min: 10
 

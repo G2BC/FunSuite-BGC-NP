@@ -697,6 +697,15 @@ def test_deeppk_card_is_bypassed_as_not_requested_by_default(worker, monkeypatch
     assert not any("Deep-PK was requested" in line for line in job.logs)
 
 
+def _bgc_annotate_tools() -> list[str]:
+    """What a job's BGC Annotate pre-flight verifies: the tools of the default annotators (T316: InterProScan and SMIPS for
+    interproscan_ingest, decision 41; DIAMOND's known regulators for transcription_factors)."""
+    from funsuite_bgc_np.bgc_annotate import default_annotator_names
+    from funsuite_bgc_np.setup_tools import required_tools_for_step
+
+    return required_tools_for_step("bgc_annotate", annotators=default_annotator_names())
+
+
 def test_deeppk_ticked_runs_bioactivity_properties_with_it_and_reports_what_happened(worker, monkeypatch):
     report = SimpleNamespace(
         predictions=[],
@@ -719,9 +728,10 @@ def test_deeppk_ticked_runs_bioactivity_properties_with_it_and_reports_what_happ
 
     assert job.status == "completed", job.error_message
     assert constructed[4] == {"deeppk": True, "cpus": 1}
-    # Verified offline before BGC Mining starts (not after hours of mining), after BGC Annotate's annotators (none built,
-    # T266), and again with the tools of Bioactivity & Properties.
-    assert checked[0][0] == "bgc_mining" and checked[1] == ("bgc_annotate", []) and checked[2] == ("bioactivity_properties", ["deeppk"])
+    # Verified offline before BGC Mining starts (not after hours of mining), after BGC Annotate's annotators (InterProScan,
+    # SMIPS and the known regulators since T316), and again with the tools of Bioactivity & Properties.
+    assert _bgc_annotate_tools()[:2] == ["interproscan", "smips"]
+    assert checked[0][0] == "bgc_mining" and checked[1] == ("bgc_annotate", _bgc_annotate_tools()) and checked[2] == ("bioactivity_properties", ["deeppk"])
     assert ("bioactivity_properties", ["bioactivity_properties", "admet_ai", "deeppk"]) in checked
     assert any("Deep-PK was requested" in line and "University of Queensland" in line for line in job.logs)
     status, snippet, artifact = _deeppk_card(job)
@@ -833,9 +843,9 @@ def test_paras_ticked_is_verified_before_bgc_mining_passed_to_chemical_structure
     )
 
     assert job.status == "completed", job.error_message
-    # verified before BGC Mining runs (after BGC Annotate's annotators, none built: T266), with the interpreter Chemical
-    # Structure runs in, and again with the Chemical Structure tools
-    assert checked[0][0] == "bgc_mining" and checked[1] == ("bgc_annotate", [], None)
+    # verified before BGC Mining runs (after BGC Annotate's annotators' tools), with the interpreter Chemical Structure runs
+    # in, and again with the Chemical Structure tools
+    assert checked[0][0] == "bgc_mining" and checked[1] == ("bgc_annotate", _bgc_annotate_tools(), None)
     assert checked[2][:2] == ("chemical_structure", ["paras"]) and checked[2][2] == pipeline_runner.chemical_structure_python()
     assert any(step == "chemical_structure" and "paras" in tools and len(tools) > 1 for step, tools, _python in checked)
     assert any("PARAS was requested" in line and "nothing sent anywhere" in line for line in job.logs)
@@ -876,7 +886,6 @@ def _parameters_options(**overrides):
         "skip_bigscape": False,
         "skip_mibig_blast": False,
         "starfish_sketch_merge_bp": pipeline_runner.STARFISH_DEFAULT_SKETCH_MERGE_BP,
-        "smips_on_tsv": False,
         "icsbgc_skip_cassis": False,
         "deeppk": False,
         "chamois": False,
@@ -934,7 +943,7 @@ def test_chamois_ticked_runs_chemical_classification_with_it_and_reports_what_ha
     assert called[3]["chamois"] is True and constructed[3] == {"cpus": 1}
     # Verified before BGC Mining starts (not after hours of mining), after BGC Annotate's annotators (none built, T266), and
     # again with the tools of Chemical Classification.
-    assert checked[0][0] == "bgc_mining" and checked[1] == ("bgc_annotate", []) and checked[2] == ("chemical_classification", ["chamois"])
+    assert checked[0][0] == "bgc_mining" and checked[1] == ("bgc_annotate", _bgc_annotate_tools()) and checked[2] == ("chemical_classification", ["chamois"])
     assert ("chemical_classification", ["bgc_mac_map", "npclassifier", "classyfire", "chamois"]) in checked
     assert any("CHAMOIS was requested" in line and "nothing is sent anywhere" in line for line in job.logs)
     status, snippet, artifact = _chamois_card(job)
@@ -1379,8 +1388,10 @@ def test_cards_of_what_the_job_will_not_run_are_bypassed_before_bgc_mining_start
     monkeypatch.setattr(AntiSMASHTool, "run", look)
     run()  # the default launcher run: antiSMASH only, CoreFinder skipped, nothing opt-in
     assert seen["antismash"][0] == "running"
-    for tool in ("fbgm", "funbgcex", "smips", "cassis", "starfish", "icsbgc"):
+    for tool in ("fbgm", "funbgcex", "cassis", "starfish", "icsbgc"):
         assert seen[tool] == ("bypassed", f"{tool} not selected"), tool
+    # InterProScan and SMIPS have no BGC Mining card any more (decision 41, T316)
+    assert "smips" not in seen and "interproscan" not in seen
     assert seen["corefinder"] == ("bypassed", "CoreFinder skipped (optional tool)")
     assert seen["chamois"] == ("bypassed", pipeline_runner.CHAMOIS_NOT_REQUESTED)
     assert seen["deeppk"] == ("bypassed", pipeline_runner.DEEPPK_NOT_REQUESTED)
@@ -1861,7 +1872,7 @@ def test_the_job_runs_icsbgc_in_the_mode_asked_and_reports_its_loci(worker, monk
 # second copy of the numbers.
 # ---------------------------------------------------------------------------------------------
 
-ALL_MINING_TOOLS = ["antismash", "fbgm", "funbgcex", "smips", "cassis", "starfish", "icsbgc"]
+ALL_MINING_TOOLS = ["antismash", "fbgm", "funbgcex", "cassis", "starfish", "icsbgc"]
 
 
 def _parameters(**overrides):
@@ -1872,7 +1883,6 @@ def _parameters(**overrides):
         "skip_bigscape": False,
         "skip_mibig_blast": False,
         "starfish_sketch_merge_bp": pipeline_runner.STARFISH_DEFAULT_SKETCH_MERGE_BP,
-        "smips_on_tsv": False,
         "icsbgc_skip_cassis": False,
         "deeppk": False,
         "chamois": False,
@@ -2034,8 +2044,8 @@ def test_the_record_names_only_what_the_job_runs():
     # A stage the job skips carries no number: none is in force.
     assert record["mibig_blast"] == {"run": False} and record["bigscape"] == {"run": False}
     assert record["corefinder"] == {"run": True}
-    assert _parameters(smips_on_tsv=True)["bgc_mining"]["smips"] == {"interproscan_tsv_supplied": True, "applications": None}
-    assert _parameters()["bgc_mining"]["smips"]["applications"] == ["PROSITE-patterns", "SUPERFAMILY", "Pfam", "SMART", "NCBIFAM"]
+    # SMIPS and InterProScan left BGC Mining (decision 41, T316): its record names neither
+    assert "smips" not in _parameters()["bgc_mining"] and "interproscan" not in _parameters()["bgc_mining"]
     scan_only = _parameters(icsbgc_skip_cassis=True)["bgc_mining"]["icsbgc"]
     assert scan_only == {"evalue": 1.0e-4, "skip_cassis": True}
     with_cassis = _parameters()["bgc_mining"]["icsbgc"]
@@ -2705,14 +2715,25 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
     import sys
     import threading
 
-    both_running = threading.Barrier(2, timeout=10)  # broken unless the two subprocesses run at the same time
+    reporters: list[Any] = []
+    running: list[list[str]] = []
+
+    def while_both_wait():
+        # The barrier's action runs once both threads have arrived and before either goes on, so the stages are read
+        # while the two subprocesses are running (read after the barrier, a fast branch could already have moved on to
+        # Chemical Classification: a race of the test itself, seen under load on the base too).
+        job = reporters[0].job_manager.get_job(reporters[0].job_id)
+        running.append(list(job.running_stages))
+
+    # broken unless the two subprocesses run at the same time
+    both_running = threading.Barrier(2, action=while_both_wait, timeout=10)
     seen: dict[str, Any] = {}
 
     def meet(name):
         def at_the_barrier(reporter, command=None, **kwargs):
+            reporters.append(reporter)
             both_running.wait()
-            job = reporter.job_manager.get_job(reporter.job_id)
-            seen[name] = {"running": list(job.running_stages), "command": command, **kwargs}
+            seen[name] = {"running": running[0], "command": command, **kwargs}
 
         return at_the_barrier
 
@@ -2735,8 +2756,8 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
     assert seen["bgc_annotate"]["stop"] is seen["chemical_structure"]["stop"] is not None
     # `funsuite bgc-annotate` with this server's interpreter, the BGC Mining report this job wrote, the output-contract path,
     # the job's whole allocation, its own log directory and the annotators the record names (decision 21: the defaults
-    # whose BGC Mining input the job has; this job runs antiSMASH, so antismash_harvest, T267, and context_ingest, T269,
-    # which every job runs).
+    # whose BGC Mining input the job has; this job runs antiSMASH, so antismash_harvest, T267, and the four every job runs:
+    # interproscan_ingest, T268 and T316, context_ingest, T269, localization, T275, transcription_factors, T276).
     argv = seen["bgc_annotate"]["command"]
     log_dir = Path(argv[argv.index("--log-dir") + 1])
     assert argv == [
@@ -2744,7 +2765,7 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
         "--output", str(sample_dir / "bgc_annotate" / "bgc_annotate.json"),
         "--cpus", "1",
         "--log-dir", str(log_dir),
-        "--annotators=antismash_harvest,context_ingest",
+        "--annotators=antismash_harvest,interproscan_ingest,context_ingest,localization,transcription_factors",
     ]
     assert log_dir.name == "bgc_annotate"
     env = seen["bgc_annotate"]["env"]
@@ -2771,12 +2792,15 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
     )
     # The thresholds record names what BGC Annotate ran with (decision 21).
     record = json.loads((sample_dir / CONSOLIDATED).read_text())["metadata"]["parameters"]
-    assert record["bgc_annotate"] == {
-        "annotators": ["antismash_harvest", "context_ingest"],
+    assert {key: value for key, value in record["bgc_annotate"].items() if key not in ("interproscan", "smips")} == {
+        "annotators": ["antismash_harvest", "interproscan_ingest", "context_ingest", "localization", "transcription_factors"],
         "thresholds": {"tf_known_ortholog_min_identity": 0.40, "tf_known_ortholog_min_coverage": 0.60},
         "runs_beside": "chemical_structure",
         "cpus": 1,
     }
+    # decision 41 (T316): the run of the BGC proteins BGC Annotate makes, and SMIPS on it
+    assert record["bgc_annotate"]["interproscan"]["scope"] == "the proteins of the consolidated BGCs"
+    assert record["bgc_annotate"]["smips"] == {"applications": ["PROSITE-patterns", "SUPERFAMILY", "Pfam", "SMART", "NCBIFAM"]}
 
 
 def test_the_job_waits_for_bgc_annotate_when_it_ends_after_the_last_step(worker, monkeypatch):
@@ -2931,6 +2955,8 @@ def test_a_job_whose_annotators_are_not_installed_fails_at_the_preflight_before_
             raise AssertionError("never run")
 
     monkeypatch.setitem(ANNOTATORS, "dbcan", NeedsChamois)
+    for name in ("interproscan_ingest", "localization", "transcription_factors"):  # their tools are verified elsewhere
+        monkeypatch.delitem(ANNOTATORS, name)
     monkeypatch.setattr(
         pipeline_runner,
         "_preflight",
@@ -2967,6 +2993,8 @@ def test_a_licensed_tool_of_an_annotator_is_verified_when_installed_and_said_abs
             raise AssertionError("never run")
 
     monkeypatch.setitem(ANNOTATORS, "dbcan", NeedsChamoisMaybeDeepLoc)
+    for name in ("interproscan_ingest", "localization", "transcription_factors"):  # their tools are verified elsewhere
+        monkeypatch.delitem(ANNOTATORS, name)
     verified: list[list[str]] = []
 
     def preflight(jm, jid, rep, step, tools, **kw):
@@ -2990,8 +3018,8 @@ def test_a_licensed_tool_of_an_annotator_is_verified_when_installed_and_said_abs
 
 def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus(tmp_path):
     record = _parameters(cpus=3)["bgc_annotate"]
-    assert record == {
-        "annotators": ["antismash_harvest", "context_ingest"],
+    assert {key: record[key] for key in record if key not in ("interproscan", "smips")} == {
+        "annotators": ["antismash_harvest", "interproscan_ingest", "context_ingest", "localization", "transcription_factors"],
         "thresholds": {"tf_known_ortholog_min_identity": 0.40, "tf_known_ortholog_min_coverage": 0.60},
         "runs_beside": "chemical_structure",
         "cpus": 3,
@@ -3001,22 +3029,22 @@ def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus
 
     # the annotators' thresholds (T276), copied from the table, never retyped
     assert record["thresholds"] == TOOL_DEFAULTS["bgc_annotate"] and record["thresholds"] is not TOOL_DEFAULTS["bgc_annotate"]
-    # With InterProScan among its BGC Mining tools (the launcher's default, T256) a job runs every default annotator:
-    # interproscan_ingest reads the genome-wide run (T268), localization its signal-peptide and topology members (T275) and
-    # transcription_factors its domain matches (T276).
-    with_run = _parameters(mining_tools=["interproscan", *ALL_MINING_TOOLS])["bgc_annotate"]["annotators"]
+    # A job with antiSMASH among its BGC Mining tools runs every default annotator: interproscan_ingest runs InterProScan
+    # and SMIPS on the BGC proteins (T268, T316, decision 41), localization (T275) and transcription_factors (T276) read
+    # that run, context_ingest reads the consolidated report every job has (T269).
+    with_run = _parameters(mining_tools=ALL_MINING_TOOLS)["bgc_annotate"]["annotators"]
     assert with_run == default_annotator_names() == [
         "antismash_harvest", "interproscan_ingest", "context_ingest", "localization", "transcription_factors"
     ]
-    # A job whose BGC Mining runs no antiSMASH has nothing for antismash_harvest to read (T267), and one without
-    # InterProScan nothing for interproscan_ingest (T268); context_ingest reads the consolidated report every job has
-    # (T269).
-    assert _parameters(mining_tools=["funbgcex", "fbgm"])["bgc_annotate"]["annotators"] == ["context_ingest"]
-    assert _parameters(mining_tools=["interproscan", "smips"])["bgc_annotate"]["annotators"] == [
+    # A job whose BGC Mining runs no antiSMASH has nothing for antismash_harvest to read (T267); the InterProScan
+    # annotators need no BGC Mining tool since T316.
+    assert _parameters(mining_tools=["funbgcex", "fbgm"])["bgc_annotate"]["annotators"] == [
         "interproscan_ingest", "context_ingest", "localization", "transcription_factors"
     ]
     command = pipeline_runner.bgc_annotate_command(Path("python"), tmp_path / "c.json", tmp_path, tmp_path / "logs", 3, record["annotators"])
-    assert "--timeout-min" not in command and command[-1] == "--annotators=antismash_harvest,context_ingest"
+    assert "--timeout-min" not in command and command[-1] == (
+        "--annotators=antismash_harvest,interproscan_ingest,context_ingest,localization,transcription_factors"
+    )
     assert pipeline_runner.bgc_annotate_command(Path("python"), tmp_path / "c.json", tmp_path, tmp_path / "logs", 3)[-1] == "--annotators="
     from funsuite_bgc_np.cli import build_parser
 
@@ -3094,13 +3122,15 @@ def test_a_cancel_during_the_last_step_leaves_the_job_cancelled_and_merges_nothi
 # ---------------------------------------------------------------------------------------------
 
 
-def test_the_record_states_the_genome_wide_run_as_funsuite_interproscan_runs_it(monkeypatch):
+def test_the_record_states_bgc_annotates_interproscan_run_as_the_annotator_runs_it(monkeypatch):
+    """Decision 41 (T316): the run of the BGC proteins is BGC Annotate's; BGC Mining's record names no InterProScan."""
     from funsuite_bgc_np import interproscan
 
     monkeypatch.setattr(interproscan, "licensed_member_settings", lambda: {})
-    record = _parameters(mining_tools=["interproscan", *ALL_MINING_TOOLS])["bgc_mining"]
+    record = _parameters(mining_tools=ALL_MINING_TOOLS)["bgc_annotate"]
     run = _cli_commands()["interproscan"].parse_args(["sample"])
     assert record["interproscan"] == {
+        "scope": "the proteins of the consolidated BGCs",
         "release": interproscan.INTERPROSCAN_VERSION,
         "interpro": interproscan.INTERPRO_DATA_VERSION,
         "applications": list(interproscan.DEFAULT_APPLICATIONS),  # every member installed: the web leaves none out
@@ -3110,34 +3140,6 @@ def test_the_record_states_the_genome_wide_run_as_funsuite_interproscan_runs_it(
         "formats": ["json", "tsv"],
         "precalc_lookup": run.precalc_lookup,
     }
-    assert record["smips"] == {"interproscan_tsv_supplied": False, "applications": ["PROSITE-patterns", "SUPERFAMILY", "Pfam", "SMART", "NCBIFAM"]}
-    assert "interproscan" not in _parameters()["bgc_mining"]  # a job without the tool records no run
-
-
-def test_the_interproscan_card_says_what_the_run_recorded(tmp_path):
-    run_dir = tmp_path / "interproscan"
-    assert pipeline_runner.interproscan_card_status(run_dir) == (
-        "failed", f"InterProScan wrote no finished run in {run_dir}", ""
-    )
-    run_dir.mkdir()
-    (run_dir / "interproscan.tsv").write_text("row\n", encoding="utf-8")
-    manifest = {
-        "tool": "interproscan",
-        "proteome": {"proteins": 1248},
-        "members": {
-            "run": ["Pfam", "TMbed"],
-            "not_run": {
-                "SignalP-Euk": "SignalP-Euk: not installed (licensed, optional until T306): no copy",
-                "InterPro-N": "not run by FunSuite: listed as licensed software",
-            },
-        },
-        "runs": [{"returncode": 0}],
-        "results": {"tsv": "interproscan.tsv", "rows": 9, "proteins_with_matches": 7, "rows_with_go_terms": 3, "rows_with_pathways": 2},
-    }
-    (run_dir / "S1_interproscan_run.json").write_text(json.dumps(manifest), encoding="utf-8")
-    assert pipeline_runner.interproscan_card_status(run_dir) == (
-        "completed",
-        "9 matches on 7 of 1248 proteins (3 with GO terms, 2 with pathways); 2 members ran; not run: SignalP-Euk "
-        "(SignalP-Euk: not installed (licensed, optional until T306): no copy)",
-        str(run_dir / "interproscan.tsv"),
-    )
+    assert record["smips"] == {"applications": ["PROSITE-patterns", "SUPERFAMILY", "Pfam", "SMART", "NCBIFAM"]}
+    assert "interproscan" not in _parameters()["bgc_mining"]
+    assert not hasattr(pipeline_runner, "interproscan_card_status"), "BGC Mining has no InterProScan card any more"

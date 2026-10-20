@@ -161,7 +161,7 @@ class TestTheReportFieldsAreNamedByFunction:
     def test_a_web_job_records_its_parameters_by_step_id(self):
         record = pipeline_runner.job_parameters(
             mining_tools=["antismash"], cpus=1, skip_corefinder=True, skip_bigscape=True, skip_mibig_blast=True,
-            starfish_sketch_merge_bp=1, smips_on_tsv=False, icsbgc_skip_cassis=False, deeppk=False, chamois=False,
+            starfish_sketch_merge_bp=1, icsbgc_skip_cassis=False, deeppk=False, chamois=False,
         )
         assert set(record) == {"source", "basis", "cpus", *STEP_IDS}  # BGC Annotate's too since its web runner (T266)
         assert "routing" in record[CHEMICAL_STRUCTURE] and "paras" in record[CHEMICAL_STRUCTURE]

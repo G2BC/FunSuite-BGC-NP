@@ -1,4 +1,4 @@
-"""Adapter for CASSIS (upstream cassis.pl); the SMIPS adapter lives in ``smips.py`` (T35)."""
+"""Adapter for CASSIS (upstream cassis.pl); the standalone SMIPS adapter lives in ``smips.py`` (T35)."""
 
 from __future__ import annotations
 
@@ -12,7 +12,8 @@ class CassisAdapter(ToolAdapter):
     """Shell out to ``funsuite cassis``, which runs the upstream ``cassis.pl`` per anchor.
 
     Config keys (``config/config.yaml`` -> ``cassis:``): ``anchors`` (list of anchor gene
-    IDs), ``anchors_file`` and/or ``anchors_from_smips`` (the sample's SMIPS anchors); the
+    IDs) and/or ``anchors_file`` (``anchors_from_smips`` is refused when the workflow is parsed: SMIPS runs in BGC
+    Annotate since decision 41, T316); the
     upstream cut-offs ``gap_length`` (0-5), ``frequency``
     (integer percent, 1-99; the legacy fraction ``max_frequency`` is converted by the CLI),
     ``meme_evalue`` and ``fimo_pvalue``; ``meme_bin_dir`` when the MEME Suite lives in the
@@ -50,9 +51,6 @@ class CassisAdapter(ToolAdapter):
             cmd += ["--anchor", str(anchor)]
         if cfg.get("anchors_file"):
             cmd += ["--anchors-file", str(cfg["anchors_file"])]
-        if cfg.get("anchors_from_smips"):
-            # results/<sample>/smips/<sample>_smips_anchors.txt, an input of the rule
-            cmd.append("--anchors-from-smips")
 
         if cfg.get("gap_length") is not None:
             cmd += ["--gap-length", str(cfg["gap_length"])]

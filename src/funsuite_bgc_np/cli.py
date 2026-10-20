@@ -40,7 +40,6 @@ from .cassis import (
     prepare_smips,
     run_cassis,
     run_smips,
-    smips_reads_interproscan_run,
 )
 from .classyfire import (
     DEFAULT_ENDPOINT as CLASSYFIRE_DEFAULT_ENDPOINT,
@@ -725,7 +724,7 @@ def build_parser() -> argparse.ArgumentParser:
     # BGC Mining (decision 30: the step commands are named by function, T251)
     mine_parser = subparsers.add_parser(
         "bgc-mining",
-        help=f"{step_title(BGC_MINING)}: identify candidate BGCs across 8 mining tools and merge them by consensus consolidation.",
+        help=f"{step_title(BGC_MINING)}: identify candidate BGCs across 6 mining tools and merge them by consensus consolidation.",
     )
     mine_parser.add_argument(
         "genome_folder",
@@ -734,7 +733,7 @@ def build_parser() -> argparse.ArgumentParser:
     mine_parser.add_argument(
         "--tools",
         default="antismash",
-        help="Comma-separated BGC Mining tools to run ('interproscan', 'antismash', 'fbgm', 'funbgcex', 'smips', 'cassis', 'icsbgc', 'starfish', or 'all'). Default: antismash. 'interproscan' is the genome-wide InterProScan run (it runs first); 'smips' reads it, so it needs 'interproscan' too unless --smips-interproscan-tsv is given. Note: CoreFinder is an optional post-consolidation token classifier (enable via --run-corefinder or by including 'corefinder' in --tools).",
+        help="Comma-separated BGC Mining tools to run ('antismash', 'fbgm', 'funbgcex', 'cassis', 'icsbgc', 'starfish', or 'all'). Default: antismash. InterProScan and SMIPS are no BGC Mining tools (decision 41): BGC Annotate runs them on the proteins of the consolidated BGCs (funsuite bgc-annotate). Note: CoreFinder is an optional post-consolidation token classifier (enable via --run-corefinder or by including 'corefinder' in --tools).",
     )
     mine_parser.add_argument(
         "--output-dir", default="results", help="Root directory for the BGC Mining outputs."
@@ -817,11 +816,6 @@ def build_parser() -> argparse.ArgumentParser:
         help="Text file with one CASSIS anchor gene ID per line (first column of a TSV/CSV; '#' lines are comments).",
     )
     mine_parser.add_argument(
-        "--cassis-anchors-from-smips",
-        action="store_true",
-        help="CASSIS: also take the anchors SMIPS listed for the sample (<output-dir>/<sample>/smips/<sample>_smips_anchors.txt); with 'smips' in --tools it runs first.",
-    )
-    mine_parser.add_argument(
         "--cassis-gap-length",
         type=int,
         default=CASSIS_DEFAULT_GAP_LENGTH,
@@ -866,31 +860,6 @@ def build_parser() -> argparse.ArgumentParser:
         "--icsbgc-skip-cassis",
         action="store_true",
         help="icsbgc: do not run cassis.pl per PF05141 anchor; emit anchor-only loci with boundary_method=not_computed (perl, the CASSIS clone and MEME/FIMO are then not required).",
-    )
-    mine_parser.add_argument(
-        "--interproscan-dir",
-        default=None,
-        help="InterProScan 6 install directory made by 'funsuite setup' (holding pipeline/, data/ and funsuite_install.json) for the genome-wide interproscan tool. Default: $FUNSUITE_INTERPROSCAN_DIR, else third_party/interproscan-6.0.3.0.",
-    )
-    mine_parser.add_argument(
-        "--interproscan-applications",
-        default=None,
-        help="interproscan: comma-separated members of the genome-wide run (default: every member 'funsuite setup' installed).",
-    )
-    mine_parser.add_argument(
-        "--interproscan-skip-deep-learning",
-        action="store_true",
-        help="interproscan: leave out the deep-learning members (DeepTMHMM2, TMbed, SignalP 6), which take hours per thousand proteins on a CPU.",
-    )
-    mine_parser.add_argument(
-        "--interproscan-precalc-lookup",
-        action="store_true",
-        help="interproscan: allow the online Matches API lookup of precalculated matches (default: off, fully local).",
-    )
-    mine_parser.add_argument(
-        "--smips-interproscan-tsv",
-        default=None,
-        help="InterProScan TSV computed elsewhere for this genome's proteins (IDs = locus tags); SMIPS then runs smips.pl on it. Without it SMIPS reads the genome-wide run of the 'interproscan' tool, which --tools must then list.",
     )
     mine_parser.add_argument(
         "--starfish-sketch-merge-bp",
@@ -1267,7 +1236,7 @@ def build_parser() -> argparse.ArgumentParser:
     cassis_parser.add_argument(
         "--anchors-from-smips",
         action="store_true",
-        help="Also take the anchors 'funsuite smips' listed for this sample (<output-dir>/<sample>/smips/<sample>_smips_anchors.txt); run smips first.",
+        help="Also take the anchors a standalone 'funsuite smips' run listed for this sample (<output-dir>/<sample>/smips/<sample>_smips_anchors.txt); run it first. SMIPS is no BGC Mining tool (decision 41).",
     )
     cassis_parser.add_argument(
         "--gap-length",
@@ -1323,7 +1292,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     smips_parser = subparsers.add_parser(
         "smips",
-        help="Step 1: secondary metabolite anchor genes (PKS, NRPS, DMATS, hybrids) with the upstream smips.pl on InterProScan 6 output: the genome-wide run of 'funsuite interproscan' (--interproscan-run, what BGC Mining passes), a TSV computed elsewhere (--interproscan-tsv), or InterProScan run here on SMIPS's five members (funsuite-smips env: Nextflow + a container engine).",
+        help="Standalone: secondary metabolite anchor genes (PKS, NRPS, DMATS, hybrids) of a genome with the upstream smips.pl on InterProScan 6 output: the run of 'funsuite interproscan' on the genome (--interproscan-run), a TSV computed elsewhere (--interproscan-tsv), or InterProScan run here on SMIPS's five members (funsuite-smips env: Nextflow + a container engine). In the pipeline SMIPS runs in BGC Annotate on the InterProScan run of the BGC proteins (decision 41) and adds no BGC.",
     )
     smips_parser.add_argument(
         "genome_folder",
@@ -1345,7 +1314,7 @@ def build_parser() -> argparse.ArgumentParser:
     smips_parser.add_argument(
         "--interproscan-run",
         action="store_true",
-        help="Read the genome-wide InterProScan run of this sample (<output-dir>/<sample>/interproscan/, written by 'funsuite interproscan' for the same --output-dir; T256) instead of running InterProScan: the rows of the --applications members for this genome's proteins. The run must have finished on this genome's proteome with those members.",
+        help="Read the InterProScan run of this sample's genome (<output-dir>/<sample>/interproscan/, written by 'funsuite interproscan' for the same --output-dir; T256) instead of running InterProScan: the rows of the --applications members for this genome's proteins. The run must have finished on this genome's proteome with those members.",
     )
     smips_parser.add_argument(
         "--applications",
@@ -1362,7 +1331,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     interproscan_parser = subparsers.add_parser(
         "interproscan",
-        help="Step 1: InterProScan 6.0.3.0 once over every protein of a genome (T256, decision 32): the installed member set (every free member, plus SignalP 6 when your licensed copy is installed), GO terms and pathways, JSON and TSV in <output-dir>/<sample>/interproscan/; SMIPS reads it and BGC Annotate ingests it. Needs the install of 'funsuite setup --tools interproscan', Nextflow (funsuite-smips env) and the container engine it pulled the images with; nothing is downloaded.",
+        help="Standalone: InterProScan 6.0.3.0 once over every protein of a genome (T256): the installed member set (every free member, plus SignalP 6 when your licensed copy is installed), GO terms and pathways, JSON and TSV in <output-dir>/<sample>/interproscan/; 'funsuite smips --interproscan-run' can read it. In the pipeline BGC Annotate runs InterProScan on the proteins of the consolidated BGCs only (decision 41). Needs the install of 'funsuite setup --tools interproscan', Nextflow (funsuite-smips env) and the container engine it pulled the images with; nothing is downloaded.",
     )
     interproscan_parser.add_argument(
         "genome_folder",
@@ -1604,10 +1573,12 @@ def build_parser() -> argparse.ArgumentParser:
         "bgc-annotate",
         help=f"{step_title(BGC_ANNOTATE)}: annotate every gene of the consolidated BGCs with the evidence of each annotator, "
         "run once per distinct protein (sequence key) and cached. Writes bgc_annotate.json and, per annotator, "
-        "evidence/<annotator>.tsv. Built: antismash_harvest (every annotation of the BGC Mining antiSMASH run), "
-        "interproscan_ingest (the BGC Mining genome-wide InterProScan run and the SMIPS anchors), context_ingest (the "
-        "CoreFinder, BiG-SCAPE, MIBiG, FunBGCeX, miner core-gene and starfish captain context of the consolidated "
-        "report), which run no tool, localization (signal peptides and topology from the InterProScan run, the "
+        "evidence/<annotator>.tsv. Built: antismash_harvest (every annotation of the BGC Mining antiSMASH run) and "
+        "context_ingest (the CoreFinder, BiG-SCAPE, MIBiG, FunBGCeX, miner core-gene and starfish captain context of "
+        "the consolidated report), which run no tool, interproscan_ingest (InterProScan 6 with every installed member, "
+        "GO terms and pathways, then SMIPS, on the proteins of the consolidated BGCs, decision 41: needs a container "
+        "engine; its run is written to interproscan/ and read by the next two), localization (signal peptides and "
+        "topology from the InterProScan run, the "
         "PTS1/PTS2 rules and, when your licensed copy is installed, DeepLoc 2.1 on the BGC genes) and "
         "transcription_factors (the PI's TF domain list on the InterProScan run, the Zn2Cys6 subtype rules and DIAMOND "
         "against the known regulators; writes tables/transcription_factors.family_counts.*.tsv). "
@@ -2718,8 +2689,16 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.command == "bgc-mining":
-        reporter = _reporter(args)
         tool_names = [t.strip().lower() for t in args.tools.split(",") if t.strip()]
+        # InterProScan and SMIPS left BGC Mining (decision 41, T316): BGC Annotate runs them on the BGC proteins.
+        moved = sorted({"interproscan", "smips"} & set(tool_names))
+        if moved:
+            parser.error(
+                f"--tools: {', '.join(moved)} no longer run in BGC Mining (decision 41): BGC Annotate runs InterProScan "
+                "and SMIPS on the proteins of the consolidated BGCs (funsuite bgc-annotate); 'funsuite interproscan' "
+                "and 'funsuite smips' run them alone on a genome."
+            )
+        reporter = _reporter(args)
         if len(tool_names) == 1 and tool_names[0] == "all":
             tool_names = [t.name for t in registry.list_tools(step=BGC_MINING) if t.name != "corefinder"]
 
@@ -2729,38 +2708,17 @@ def main(argv: list[str] | None = None) -> int:
         tool_names = [t for t in tool_names if t != "corefinder"]
 
         _apply_meme_bin_dir(getattr(args, "cassis_meme_bin_dir", None))
-        smips_interproscan_tsv = getattr(args, "smips_interproscan_tsv", None)
-        _apply_interproscan(getattr(args, "interproscan_dir", None))
-        # SMIPS reads the genome-wide InterProScan run of this command (decision 35, T256): refused before any
-        # pre-flight when `smips` is listed without `interproscan` and without a TSV.
-        try:
-            smips_on_run = smips_reads_interproscan_run(tool_names, smips_interproscan_tsv)
-        except ValueError as exc:
-            parser.error(str(exc))
-
         icsbgc_skip_cassis = bool(getattr(args, "icsbgc_skip_cassis", False))
 
         # cassis.pl runs once per anchor gene and has no genome-wide mode: refuse before any
         # tool runs, instead of failing after the others (run_cassis still validates the IDs).
         if "cassis" in tool_names and not (
-            getattr(args, "cassis_anchors", None)
-            or getattr(args, "cassis_anchors_file", None)
-            or getattr(args, "cassis_anchors_from_smips", False)
+            getattr(args, "cassis_anchors", None) or getattr(args, "cassis_anchors_file", None)
         ):
-            parser.error(
-                "cassis needs anchor genes: --cassis-anchor, --cassis-anchors-file or "
-                "--cassis-anchors-from-smips (with 'smips' in --tools)."
-            )
+            parser.error("cassis needs anchor genes: --cassis-anchor or --cassis-anchors-file.")
 
         # Pre-flight check: ensure all requested tools are verified (no downloads during initialization)
         for t in tool_names:
-            if t == "smips":
-                # SMIPS starts no InterProScan here: it reads the genome-wide run or the TSV supplied, and
-                # prepare_smips below verifies smips.pl (and the TSV).
-                continue
-            if t == "interproscan":
-                # The members the run asks for, the container engine and Nextflow: prepare_interproscan below.
-                continue
             if t == "icsbgc" and icsbgc_skip_cassis:
                 # cassis.pl is not run: prepare_icsbgc below verifies the PF05141 assets alone.
                 continue
@@ -2804,18 +2762,6 @@ def main(argv: list[str] | None = None) -> int:
             prepare_icsbgc(reporter=reporter, skip_cassis=icsbgc_skip_cassis)
         if "cassis" in tool_names:
             prepare_cassis(reporter=reporter)
-        if "interproscan" in tool_names:
-            prepare_interproscan(
-                reporter,
-                args.interproscan_applications,
-                skip_deep_learning=args.interproscan_skip_deep_learning,
-            )
-        if "smips" in tool_names:
-            prepare_smips(
-                reporter=reporter,
-                interproscan_tsv=smips_interproscan_tsv,
-                interproscan_run=smips_on_run,
-            )
         if "starfish" in tool_names:
             prepare_starfish(reporter=reporter)
 
@@ -2833,7 +2779,6 @@ def main(argv: list[str] | None = None) -> int:
             model_dir=getattr(args, "corefinder_model_dir", None),
             cassis_anchors=getattr(args, "cassis_anchors", None),
             cassis_anchors_file=getattr(args, "cassis_anchors_file", None),
-            cassis_anchors_from_smips=bool(getattr(args, "cassis_anchors_from_smips", False)),
             cassis_gap_length=getattr(args, "cassis_gap_length", CASSIS_DEFAULT_GAP_LENGTH),
             cassis_frequency=getattr(args, "cassis_frequency", CASSIS_DEFAULT_FREQUENCY),
             cassis_max_frequency=getattr(args, "cassis_max_frequency", None),
@@ -2841,10 +2786,6 @@ def main(argv: list[str] | None = None) -> int:
             cassis_fimo_pvalue=getattr(args, "cassis_fimo_pvalue", CASSIS_DEFAULT_FIMO_PVALUE),
             icsbgc_evalue=args.icsbgc_evalue,
             icsbgc_skip_cassis=icsbgc_skip_cassis,
-            smips_interproscan_tsv=getattr(args, "smips_interproscan_tsv", None),
-            interproscan_applications=args.interproscan_applications,
-            interproscan_skip_deep_learning=args.interproscan_skip_deep_learning,
-            interproscan_precalc_lookup=args.interproscan_precalc_lookup,
             starfish_sketch_merge_bp=getattr(
                 args, "starfish_sketch_merge_bp", STARFISH_DEFAULT_SKETCH_MERGE_BP
             ),

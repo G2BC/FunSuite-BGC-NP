@@ -5,15 +5,16 @@ The annotator ``localization`` says where a protein of the consolidated BGCs goe
 never a role, and never raise a gene's level on their own (spec §5 rule 1, P3). It has three sources, each recorded as a
 tool run of its own (data dictionary §8.F):
 
-* **The genome-wide InterProScan run of BGC Mining** (decision 32, T256; read, never run again): the matches of the
-  localization members spec §4.1 names, SignalP 6 (``SignalP-Euk``, fast; only when the user's licensed copy is installed,
+* **The InterProScan run of the BGC proteins** that ``interproscan_ingest`` makes earlier in the same BGC Annotate run
+  (decision 41, T316; read, never run again: ``AnnotatorContext.runs``): the matches of the localization members spec
+  §4.1 names, SignalP 6 (``SignalP-Euk``, fast; only when the user's licensed copy is installed,
   decisions 39 and 40), DeepTMHMM2 (the default set, decision 40) and Phobius (only when installed, decision 39). One
   ``signal_peptide`` or ``tm_topology`` row per location, ``method`` the member's own (``upstream:signalp@6.0i`` ...),
   level hint E3. The JSON is streamed one result at a time (:class:`~funsuite_bgc_np.interproscan.RunJsonStream`), as
   ``interproscan_ingest`` reads it (T268). TMbed, a deep-learning member of the run, is not one of spec §4.1's sources:
   its matches are counted in the summary and give no row (card T329 asks whether they should). A member the run did not
-  have (``--skip-deep-learning``, a licensed member not installed: the run's record says why) is a ``not_requested``
-  tool run with that reason, and no row is made up for it (decision card T316).
+  have (a licensed member not installed: the run's record says why) is a ``not_requested`` tool run with that reason,
+  and no row is made up for it.
 * **FunSuite's peroxisomal-signal rules** (``tool`` ``funsuite``, ``funsuite-heuristic:pts1`` / ``pts2``, level hint
   E4): PTS1, the C-terminal tripeptide ``[SAC][KRH][LM]``, and PTS2, the nonapeptide ``[RK][LVI].{5}[HQ][LAF]`` within
   the first 30 residues (spec §9 cites the consensus each extends; a row says whether its motif is also the classical
@@ -60,14 +61,10 @@ from ..deeploc2 import (
     parse_results,
 )
 from ..interproscan import (
-    INTERPROSCAN_TOOL,
     RUN_JSON,
-    RUN_MANIFEST_SUFFIX,
     RunJsonError,
     RunJsonStream,
     _application_key,
-    interproscan_run_problems,
-    load_interproscan_run,
 )
 from ..licensed_tools import DEEPLOC2, NOT_INSTALLED, is_optional_absence, manifest_sha256, not_installed_note, package_version
 from .annotator import (
@@ -80,9 +77,11 @@ from .annotator import (
     register_annotator,
 )
 from .interproscan_ingest import (
+    INTERPROSCAN_RUN,
     NOT_A_LOCALIZATION_SOURCE,
-    InterProScanRunMissing,
     InterProScanRunUnusable,
+    missing_proteins_error,
+    readable_run,
     _clean,
     _float,
     _int,
@@ -98,8 +97,6 @@ ANNOTATOR = "localization"
 TOOL = "InterProScan"
 #: The version of this module's reading and rules: it is in the cache key, so a change annotates every protein again.
 LOCALIZATION_VERSION = "1"
-#: The InterProScan run's directory under the sample's results tree (T256).
-INTERPROSCAN_DIR = INTERPROSCAN_TOOL
 #: What the qualifiers of an InterProScan row say of where it comes from (the card's ``source: interproscan6``).
 INTERPROSCAN_SOURCE = "interproscan6"
 #: The level hints (spec §5 rule 1): the InterProScan members' rows E3 (the pack's A08 hints), the PTS rules and
@@ -117,7 +114,7 @@ NOT_APPLICABLE_LEVEL = "E5"
 class MemberSource:
     """One localization member of the InterProScan run that spec §4.1 names as a source: the run's member name (its
     record's ``members``), the library name of its matches in the JSON, the tool its rows name, the name of the image
-    whose tag gives its version when the JSON names none (no match genome-wide), and the feature type of each signature
+    whose tag gives its version when the JSON names none (no match in the whole run), and the feature type of each signature
     accession (InterProScan 6.0.3.0's own parsers: ``modules/signalp``, ``modules/deeptmhmm2``, ``modules/phobius``).
     ``accession_prefix`` maps every accession that starts with it (SignalP's ``SignalP-<type>``)."""
 
@@ -533,7 +530,7 @@ def read_run(run_dir: Path, record: Mapping[str, Any], scope: Mapping[str, Prote
     if recorded_version and version != recorded_version:
         raise InterProScanRunUnusable(
             f"{json_file} was written by InterProScan {version or '?'}, but the run's record says {recorded_version}: the "
-            "JSON is not this run's. Re-run interproscan (BGC Mining)."
+            "JSON is not this run's."
         )
     unknown: dict[str, set[str]] = {}
     rows_by_key: dict[str, list[dict[str, Any]]] = {}
@@ -579,9 +576,9 @@ class Localization(Annotator):
 
     name = ANNOTATOR
     tool = TOOL
-    required_tools = ()  # reads BGC Mining's run; DeepLoc 2.1 is verified only when installed (optional_licensed_tools)
+    required_tools = ()  # reads interproscan_ingest's run; DeepLoc 2.1 is verified only when installed (optional_licensed_tools)
     optional_licensed_tools = (DEEPLOC2.tool,)
-    reads_bgc_mining_tools = (INTERPROSCAN_TOOL,)
+    reads_runs = (INTERPROSCAN_RUN,)
     # One DeepLoc driver process per chunk (ESM-1b loads once per process): a chunk is also what a failed run keeps
     # (the chunks that succeeded are cached). Chunks run one after the other, each with every CPU of the run.
     chunk_size = 500
@@ -605,36 +602,14 @@ class Localization(Annotator):
     # ------------------------------------------------------------------ describe
 
     def describe(self, context: AnnotatorContext) -> AnnotatorDescription:
-        run_dir = context.sample_dir / INTERPROSCAN_DIR
-        record = load_interproscan_run(run_dir)
-        if record is None:
-            raise InterProScanRunMissing(
-                f"BGC Mining wrote no genome-wide InterProScan run for this sample ({run_dir} holds no "
-                f"*{RUN_MANIFEST_SUFFIX}): the localization annotator reads its signal-peptide and topology members. Run "
-                "BGC Mining with the interproscan tool, or leave localization out of the annotators. BGC Annotate never "
-                "runs InterProScan (decision 32)."
-            )
-        problems = interproscan_run_problems(run_dir)
-        if problems:
-            raise InterProScanRunUnusable(" ".join(problems))
+        run_dir, record = readable_run(context.runs.get(INTERPROSCAN_RUN), ANNOTATOR)
         json_file = run_dir / RUN_JSON
-        recorded_bytes = (record.get("results") or {}).get("json_bytes")
-        if isinstance(recorded_bytes, int) and json_file.stat().st_size != recorded_bytes:
-            raise InterProScanRunUnusable(
-                f"{json_file} holds {json_file.stat().st_size} bytes, the run's record {recorded_bytes}: the JSON was "
-                "changed after the run. Re-run interproscan (BGC Mining)."
-            )
         started = time.monotonic()
         reading = read_run(run_dir, record, context.proteins)
         read_seconds = round(time.monotonic() - started, 3)
         missing = sorted(set(context.proteins) - reading.keys_found)
         if missing:
-            tags = sorted(tag for key in missing for tag in context.proteins[key].locus_tags)
-            raise InterProScanRunUnusable(
-                f"{len(tags)} gene(s) of the consolidated BGCs have no result in the genome-wide InterProScan run "
-                f"{_tree_path(run_dir, context.sample_dir)}: {', '.join(tags[:30])}. This is a BGC Mining defect: re-run "
-                "interproscan on this sample's genome. BGC Annotate never runs InterProScan (decision 32)."
-            )
+            raise missing_proteins_error(missing, context.proteins, run_dir, context.sample_dir, reading.results)
         deeploc = deeploc_setup()
         with self._lock:
             self._rows = reading.rows_by_key

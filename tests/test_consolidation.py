@@ -3613,7 +3613,8 @@ class TestCorefinderRuleOutputIsNotACandidate:
             "bigscape",
             "mibig_blast",
             "corefinder",
-            "interproscan",  # the genome-wide run (T256): protein annotations, no BGC
+            "interproscan",  # a standalone `funsuite interproscan` run (T256): protein annotations, no BGC
+            "smips",  # a standalone `funsuite smips` run: SMIPS is no BGC Mining tool since decision 41 (T316)
             "logs",
             "bgc_annotate",
             "chemical_structure",
@@ -3627,7 +3628,9 @@ class TestCorefinderRuleOutputIsNotACandidate:
         # every directory the Step 1 annotation rules write is one of them, the mining rules' are not
         rules = _bgc_mining_rule_outputs()
         assert {"corefinder", "mibig_blast", "bigscape"} <= NON_MINING_RESULT_DIRS
-        assert not ({"antismash", "fbgm", "funbgcex", "icsbgc", "cassis", "smips", "starfish"} & NON_MINING_RESULT_DIRS)
+        assert not ({"antismash", "fbgm", "funbgcex", "icsbgc", "cassis", "starfish"} & NON_MINING_RESULT_DIRS)
+        # decision 41 (T316): SMIPS and InterProScan are no BGC Mining tools; a standalone run's directory is never read
+        assert {"smips", "interproscan"} <= NON_MINING_RESULT_DIRS
         assert {"antismash", "corefinder", "bigscape", "mibig_blast"} <= rules
 
     def test_extract_predictions_does_not_read_the_rule_output(self, env):

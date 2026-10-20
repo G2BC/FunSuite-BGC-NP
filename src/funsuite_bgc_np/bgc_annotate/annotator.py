@@ -6,9 +6,16 @@ registered with :func:`register_annotator` under its id of the vocabulary (``ann
 runner (:mod:`funsuite_bgc_np.bgc_annotate.runner`) does the rest for every annotator alike: the scope, the
 translations, one run per distinct sequence key and cache key, the chunks, the cache, the evidence tables and the
 tool-run record. The built annotators register themselves when :mod:`funsuite_bgc_np.bgc_annotate` is imported:
-``antismash_harvest`` (T267), ``interproscan_ingest`` (T268), ``context_ingest`` (T269), ``localization`` (T275) and
-``transcription_factors`` (T276). A run with none writes a report that says no annotator ran (status
+``antismash_harvest`` (T267), ``interproscan_ingest`` (T268, T316), ``context_ingest`` (T269), ``localization`` (T275)
+and ``transcription_factors`` (T276). A run with none writes a report that says no annotator ran (status
 ``no_annotator_run``), never placeholder evidence.
+
+**One annotator's run read by others (T316).** An annotator may make a run of an upstream tool that later annotators of
+the same step read (``Annotator.provides_run``: ``interproscan_ingest`` makes the InterProScan run of the BGC proteins,
+decision 41) and an annotator may read such runs (``Annotator.reads_runs``: ``localization``,
+``transcription_factors``). The vocabulary's order runs the maker first, :func:`resolve_annotators` refuses a list that
+names a reader without its maker, and the runner hands a reader the run only when its maker finished in the same step
+run (``AnnotatorContext.runs``), so a run left on disk by an earlier step run is never read.
 """
 
 from __future__ import annotations
@@ -142,7 +149,12 @@ class AnnotatorContext:
     the CPUs of its chunk, the step's time limit (every subprocess goes through ``reporting.run_process`` /
     ``run_command`` with it), ``log``, a line for the run's log, and the whole scope (``proteins`` by sequence key,
     ``bgcs``), which an ingest annotator reads to tie its BGC Mining file to the genes and to count what lies outside
-    them (T267)."""
+    them (T267).
+
+    ``step_dir`` is the step's directory (``bgc_annotate/``), where a maker of a run writes it
+    (``<step_dir>/<provides_run>/``); ``runs`` the runs made earlier in this step run, by name (``{"interproscan":
+    <step_dir>/interproscan}``), which a reader reads (``reads_runs``); ``chunk_dirs``, given to :meth:`Annotator.finish`
+    only, the raw directories of the annotator's chunks that hold the scope's proteins, in a fixed order (T316)."""
 
     sample_id: str
     sample_dir: Path
@@ -152,6 +164,9 @@ class AnnotatorContext:
     log: Callable[[str], None]
     proteins: Mapping[str, ProteinInput] = field(default_factory=dict)
     bgcs: tuple[BgcInput, ...] = ()
+    step_dir: Path | None = None
+    runs: Mapping[str, Path] = field(default_factory=dict)
+    chunk_dirs: tuple[Path, ...] = ()
 
 
 class Annotator(ABC):
@@ -165,12 +180,17 @@ class Annotator(ABC):
     ``cpus // cpus_per_chunk`` chunks run side by side (a single-threaded tool). ``bgc_rows`` says the annotator also
     writes BGC rows (spec §3.2, :meth:`annotate_bgcs`). ``reads_bgc_mining_tools`` are the BGC Mining tools whose
     output an ingest annotator reads (``antismash_harvest``: ``antismash``): a run whose BGC Mining did not run them
-    has nothing for it (:func:`annotators_for_bgc_mining`, the Snakemake parse-time check, the web job;
-    ``interproscan_ingest``: ``interproscan``). ``context_ingest`` reads the consolidated report alone and lists none:
-    every run has it. ``optional_licensed_tools`` are licensed tools the annotator runs only when the user installed
-    their own copy (decisions 39 and 40; ``localization``: ``deeploc2``): the pre-flight verifies one only when it is
-    installed (:func:`annotator_tools`) and says "not installed (licensed, optional)" of the others
-    (:func:`absent_optional_tools`); the annotator records the tool as not run, never a row in its place.
+    has nothing for it (:func:`annotators_for_bgc_mining`, the Snakemake parse-time check, the web job).
+    ``context_ingest`` reads the consolidated report alone and lists none: every run has it. ``optional_licensed_tools``
+    are licensed tools the annotator runs only when the user installed their own copy (decisions 39 and 40;
+    ``localization``: ``deeploc2``): the pre-flight verifies one only when it is installed (:func:`annotator_tools`) and
+    says "not installed (licensed, optional)" of the others (:func:`absent_optional_tools`); the annotator records the
+    tool as not run, never a row in its place. ``provides_run`` names the run of an upstream tool the annotator makes in
+    the step for the annotators after it, written by :meth:`finish` to ``<step_dir>/<provides_run>/`` from its chunks'
+    raw files (a cached chunk whose raw files are gone is run again); ``reads_runs`` names the runs it reads, which
+    :func:`resolve_annotators` requires the list to make and the runner hands over in ``AnnotatorContext.runs`` (T316:
+    ``interproscan_ingest`` makes ``interproscan``, the InterProScan run of the BGC proteins; ``localization`` and
+    ``transcription_factors`` read it).
     """
 
     name: ClassVar[str]
@@ -178,6 +198,8 @@ class Annotator(ABC):
     required_tools: ClassVar[tuple[str, ...]] = ()
     optional_licensed_tools: ClassVar[tuple[str, ...]] = ()
     reads_bgc_mining_tools: ClassVar[tuple[str, ...]] = ()
+    provides_run: ClassVar[str | None] = None
+    reads_runs: ClassVar[tuple[str, ...]] = ()
     chunk_size: ClassVar[int] = 1000
     cpus_per_chunk: ClassVar[int | None] = None
     bgc_rows: ClassVar[bool] = False
@@ -269,13 +291,32 @@ def resolve_annotators(names: Sequence[str] | None) -> list[Annotator]:
                 f"Built annotators: {built}."
             )
         raise ValueError(f"unknown annotator {name!r}. Built annotators: {built}.")
-    return [ANNOTATORS[name]() for name in _vocabulary_order(chosen)]
+    ordered = _vocabulary_order(chosen)
+    made: set[str] = set()
+    for name in ordered:
+        for run in ANNOTATORS[name].reads_runs:
+            if run not in made:
+                maker = run_maker(run)
+                raise ValueError(
+                    f"{name} reads the {run} run that {maker or 'no built annotator'} makes earlier in the same BGC Annotate "
+                    f"run: list {maker} too" + (" (decision 41: InterProScan runs on the BGC proteins in this step)" if maker else "")
+                    + "."
+                )
+        if ANNOTATORS[name].provides_run:
+            made.add(str(ANNOTATORS[name].provides_run))
+    return [ANNOTATORS[name]() for name in ordered]
+
+
+def run_maker(run: str) -> str | None:
+    """The built annotator that makes the run ``run`` (``Annotator.provides_run``), or ``None``."""
+    return next((name for name, cls in ANNOTATORS.items() if cls.provides_run == run), None)
 
 
 def annotators_for_bgc_mining(bgc_mining_tools: Iterable[str], names: Sequence[str] | None = None) -> list[str]:
     """The annotators named (``None``: the defaults) whose BGC Mining input the run has: those whose
     ``reads_bgc_mining_tools`` are all in ``bgc_mining_tools``. A web job runs these (T267: ``antismash_harvest`` only
-    when antiSMASH is among its BGC Mining tools); a name that is not a built annotator is a ``ValueError``."""
+    when antiSMASH is among its BGC Mining tools; since T316 the InterProScan annotators read no BGC Mining tool's output
+    and always run); a name that is not a built annotator is a ``ValueError``."""
     tools = {str(tool).strip().lower() for tool in bgc_mining_tools}
     return [
         annotator.name

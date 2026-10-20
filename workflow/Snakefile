@@ -26,9 +26,10 @@ include: "rules/bioactivity_properties.smk"
 # except BGC Annotate, which runs on every sample: its list names its annotators (T265), and an
 # empty list runs none and writes a report that says no annotator ran. The default list is the
 # annotators the specification runs by default that are built (antismash_harvest, T267;
-# interproscan_ingest, T268; context_ingest, T269, which needs no BGC Mining tool; localization,
-# T275, and transcription_factors, T276, which read the InterProScan run too), those whose
-# BGC Mining input tools.bgc_mining makes (`_bgc_annotate_annotators` of common.smk, the web job's rule).
+# interproscan_ingest, T268, which runs InterProScan and SMIPS on the BGC proteins since T316;
+# context_ingest, T269; localization, T275, and transcription_factors, T276, which read
+# interproscan_ingest's run), those whose BGC Mining input tools.bgc_mining makes
+# (`_bgc_annotate_annotators` of common.smk, the web job's rule: antismash_harvest needs antismash).
 ENABLED_TOOLS = config.get("tools", {})
 BGC_MINING_TOOLS = ENABLED_TOOLS.get("bgc_mining", ["antismash", "consolidate"])
 BGC_ANNOTATE_TOOLS = _bgc_annotate_annotators()
@@ -46,8 +47,6 @@ BIOACTIVITY_PROPERTIES_TOOLS = ENABLED_TOOLS.get(
 TARGETS = []
 if GENOMES:
     # BGC Mining
-    if "interproscan" in BGC_MINING_TOOLS:
-        TARGETS.extend(expand("results/{sample}/interproscan", sample=GENOMES))
     if "antismash" in BGC_MINING_TOOLS:
         TARGETS.extend(expand("results/{sample}/antismash", sample=GENOMES))
     if "corefinder" in BGC_MINING_TOOLS:
@@ -56,8 +55,6 @@ if GENOMES:
         TARGETS.extend(expand("results/{sample}/fbgm", sample=GENOMES))
     if "funbgcex" in BGC_MINING_TOOLS:
         TARGETS.extend(expand("results/{sample}/funbgcex", sample=GENOMES))
-    if "smips" in BGC_MINING_TOOLS:
-        TARGETS.extend(expand("results/{sample}/smips", sample=GENOMES))
     if "cassis" in BGC_MINING_TOOLS:
         TARGETS.extend(expand("results/{sample}/cassis", sample=GENOMES))
     if "icsbgc" in BGC_MINING_TOOLS:
@@ -156,16 +153,6 @@ onstart:
     )
     if meme_dir is not None:
         os.environ["FUNSUITE_MEME_DIR"] = str(meme_dir)
-    # `interproscan.install_dir` names the InterProScan 6 install directory for the gate, as
-    # `funsuite interproscan --install-dir` does; the adapter passes it to the rule itself (T256).
-    # SMIPS starts no InterProScan in the workflow: it reads the genome-wide run of the interproscan
-    # rule, or `smips.interproscan_tsv` (common.smk refused smips without either when it was parsed).
-    smips_config = config.get("smips") or {}
-    interproscan_config = config.get("interproscan") or {}
-    if interproscan_config.get("install_dir"):
-        os.environ["FUNSUITE_INTERPROSCAN_DIR"] = str(
-            Path(str(interproscan_config["install_dir"])).expanduser().resolve()
-        )
     # `mibig_blast.database_dir` names the KnownClusterBlast database for the gate, as
     # `funsuite mibig-blast --mibig-dir` does; the adapter passes it to the rule itself (T73),
     # and bgc_consolidation receives it as its `mibig_db_dir` param (T98).
@@ -197,32 +184,15 @@ onstart:
             )
             if t not in bgc_mining_gate
         )
-    # The genome-wide run (T256) is verified for the members it will ask for, as `funsuite
-    # interproscan` verifies them: the install, every image in the container engine `funsuite setup`
-    # pulled them with (which must answer: a stopped Docker Desktop is named here, before any job),
-    # the licensed configuration and Nextflow.
-    if "interproscan" in bgc_mining_gate:
-        from funsuite_bgc_np.interproscan import prepare_interproscan
-        from funsuite_bgc_np.setup_tools import interproscan_options_from_config
-
-        bgc_mining_gate.remove("interproscan")
-        prepare_interproscan(**interproscan_options_from_config(config))
-    if "smips" in bgc_mining_gate:
-        from funsuite_bgc_np.cassis import prepare_smips
-
-        bgc_mining_gate.remove("smips")
-        # Without a TSV SMIPS reads the genome-wide run (common.smk refused smips without interproscan
-        # then): only smips.pl is verified here, the run itself when the job starts.
-        prepare_smips(
-            interproscan_tsv=smips_config.get("interproscan_tsv") or None,
-            applications=smips_config.get("applications") or None,
-            interproscan_run=not smips_config.get("interproscan_tsv"),
-        )
     # The BGC Annotate gate (T265): the tools of the annotators `tools.bgc_annotate` lists, which the
     # bgc_annotate rule passes as `funsuite bgc-annotate --annotators`, read by the same function the
     # command asks (`required_tools_for_step("bgc_annotate", annotators=...)`). The annotators run in
     # this environment and reach their tools through their FUNSUITE_<TOOL>_ENV variables, so they are
-    # verified here with BGC Mining's. An empty list runs no annotator and verifies nothing.
+    # verified here with BGC Mining's. An empty list runs no annotator and verifies nothing. Since T316
+    # interproscan_ingest runs InterProScan and SMIPS (decision 41): `interproscan` (the install, every
+    # image in the container engine `funsuite setup` pulled them with, which must answer: a stopped
+    # Docker Desktop is named here, before any job, the licensed configuration and Nextflow) and `smips`
+    # are gated here.
     from funsuite_bgc_np.setup_tools import required_tools_for_step
 
     bgc_annotate_gate = required_tools_for_step(
