@@ -13,7 +13,7 @@ class SmipsAdapter(ToolAdapter):
 
     Config keys (``config/config.yaml`` -> ``smips:``): ``interproscan`` (the InterProScan 6
     install directory made by ``funsuite setup``, when it is neither ``FUNSUITE_INTERPROSCAN_DIR``
-    nor the default ``third_party/interproscan-6.0.2.2``), ``interproscan_tsv`` (an InterProScan
+    nor the default ``third_party/interproscan-6.0.3.0``), ``interproscan_tsv`` (an InterProScan
     TSV computed elsewhere for this genome's proteins; the InterProScan step is then skipped),
     ``applications`` (list or comma-separated string of InterProScan member databases; default:
     the set ``smips.pl`` uses) and ``precalc_lookup`` (``true`` re-enables InterProScan's online

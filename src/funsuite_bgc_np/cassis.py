@@ -47,7 +47,8 @@ host.
 ``proteins.fasta`` (one protein per gene ID: the CDS ``/translation``, or the translation
 derived from the sequence; the longest isoform; ``*`` stripped as ``smips.pl`` itself does,
 lines 933-958) and the CDS outer spans to the five-column ``annotation.tsv``, runs InterProScan 6
-(a Nextflow pipeline; Blum et al. 2026, Bioinform Adv 6(1):vbag141) on the proteome::
+(a Nextflow pipeline; Blum et al. 2026, Bioinform Adv 6(1):vbag141; :mod:`.interproscan`) on the
+proteome::
 
     NXF_OFFLINE=true nextflow -log interproscan_nextflow.log run <install>/pipeline/main.nf \\
         -profile <engine> -work-dir interproscan_work --input proteins.fasta \\
@@ -93,15 +94,16 @@ and ``third_party/smips`` (or ``FUNSUITE_CASSIS_CLONE_DIR`` / ``FUNSUITE_SMIPS_C
 from ``workflow/envs/cassis.yaml`` / ``workflow/envs/smips.yaml`` (plus their
 ``*.post-deploy.sh`` for the CPAN-only ones) and the MEME Suite from ``workflow/envs/meme.yaml``
 when those environments are created. InterProScan 6 downloads missing data itself at run time
-and has no offline or download-only option, so ``bootstrap_interproscan`` (``funsuite setup``,
-T80) prepares everything a run would otherwise fetch, in ``third_party/interproscan-6.0.2.2/``
-(or ``FUNSUITE_INTERPROSCAN_DIR``): the pipeline clone at tag 6.0.2.2, the InterPro 110.0 data
-of the five member databases SMIPS runs (six md5-pinned EBI archives, about 1.9 GB compressed)
-and the member-tool images, pulled with the host's container engine. Nextflow and the Java 17
-it runs on come from ``workflow/envs/smips.yaml``. The pre-flight (:func:`check_interproscan`)
-checks exactly what the pipeline would otherwise download: the pipeline release, each data
-directory ``FIND_DATABASES`` looks for, every image locally present, and Nextflow >= 25.10.4
-(whose launcher checks for Java 17-26).
+and has no offline or download-only option, so ``interproscan.bootstrap_interproscan`` (``funsuite
+setup --tools interproscan``, which ``smips`` requires; T80, T255) prepares everything a run would
+otherwise fetch, in ``third_party/interproscan-6.0.3.0/`` (or ``FUNSUITE_INTERPROSCAN_DIR``): the
+pipeline clone at tag 6.0.3.0, the InterPro 110.0 data of every free member database (SMIPS's five
+among them), the member-tool images and the licensed members the user installed. Nextflow and the
+Java 17 it runs on come from ``workflow/envs/smips.yaml``. The pre-flight
+(``interproscan.check_interproscan`` for SMIPS's applications) checks exactly what the pipeline
+would otherwise download: the pipeline release, each data directory ``FIND_DATABASES`` looks for,
+every image present at its pinned digest, and Nextflow >= 25.10.4 (whose launcher checks for Java
+17-26).
 
 Environments. Both wrappers only launch programs: ``perl`` with the modules of its spec and, for
 SMIPS, Nextflow on the spec's Java; the Python side (biopython) runs wherever FunSuite runs. The
@@ -115,15 +117,14 @@ both tools. Unset, the ``perl`` / ``nextflow`` on ``PATH`` is used, as inside th
 environment or its Snakemake rule environment.
 
 **Verified on the macOS/arm64 development host** with Docker Desktop (amd64 emulation),
-2026-09-24: the installer (8.2 GB of data on disk, four images), the pre-flight, and a full
-``funsuite smips`` run on the 1248 proteins of Af293 chromosome 6 (InterProScan 551-623 s, no
-download task, no network lookup; ``tests/fixtures/smips/interproscan6``). The Apptainer,
-Singularity and Podman routes are **unverified** (none is installed here).
+2026-09-24 on InterProScan 6.0.2.2: a full ``funsuite smips`` run on the 1248 proteins of Af293
+chromosome 6 (InterProScan 551-623 s, no download task, no network lookup;
+``tests/fixtures/smips/interproscan6``), re-measured on 6.0.3.0 by T255 (its Outcome). The
+Apptainer, Singularity and Podman routes are **unverified** (none is installed here).
 """
 
 from __future__ import annotations
 
-import hashlib
 import importlib.util
 import json
 import logging
@@ -132,8 +133,6 @@ import os
 import re
 import shutil
 import subprocess
-import sys
-import urllib.request
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -159,8 +158,24 @@ from .consolidation.parsers.smips import (
     read_smips_anchor_genes,
 )
 from .defaults import resolve_cpus
+from .interproscan import (
+    INTERPRO_DATA_VERSION,
+    INTERPROSCAN_CITATION,
+    INTERPROSCAN_DATA_DIR,
+    INTERPROSCAN_PIPELINE_DIR,
+    INTERPROSCAN_VERSION,
+    build_interproscan_command,
+    check_interproscan,
+    find_interproscan,
+    find_nextflow,
+    interproscan_install_record,
+    interproscan_pipeline_version,
+    interproscan_run_environment,
+    nextflow_version,
+    normalise_applications,
+)
 from .reporting import PipelineReporter, TimeLimit, ToolTimeoutError, run_installation, run_process
-from .tool_assets import asset_dir_variable, asset_root_hint, default_asset_root, tool_asset_root
+from .tool_assets import asset_dir_variable, asset_root_hint, tool_asset_root
 from .tool_envs import env_bin_dir, env_prefix, tool_subprocess_env, unset_variable_note
 
 logger = logging.getLogger(__name__)
@@ -298,102 +313,18 @@ SMIPS_PERL_MODULES: tuple[str, ...] = (
 #: 732, 754, 831-846, 871): the script compiles only with an older perl.
 SMIPS_PERL_MAX_VERSION = "5.24"
 
-#: InterProScan 6 (Blum M, Hobbs E, Florentino L, Bateman A. *InterProScan 6: a modern
-#: large-scale protein function annotation pipeline.* Bioinform Adv 2026;6(1):vbag141,
-#: DOI 10.1093/bioadv/vbag141; https://github.com/ebi-pf-team/interproscan6, Apache-2.0), a
-#: Nextflow pipeline. "InterProScan 5.78-109.0 is the final release of InterProScan 5. To annotate
-#: sequences with future InterPro releases, please upgrade to InterProScan 6."
-#: (https://interproscan-docs.readthedocs.io/en/v5/, read 2026-09-24). The release pinned here is
-#: 6.0.2.2 (2026-09-09), ``manifest.version`` of its ``nextflow.config``, at this commit.
-INTERPROSCAN_VERSION = "6.0.2.2"
-INTERPROSCAN_COMMIT = "d431542d5583393669fba1c32dcdf1eac00c9d73"
-INTERPROSCAN_REPO_URL = "https://github.com/ebi-pf-team/interproscan6.git"
-INTERPROSCAN_CITATION = (
-    "Blum M, Hobbs E, Florentino L, Bateman A. InterProScan 6: a modern large-scale protein "
-    "function annotation pipeline. Bioinform Adv. 2026;6(1):vbag141. doi:10.1093/bioadv/vbag141"
-)
-
-#: InterPro data release passed as ``--interpro``. The upstream README: "we strongly recommend
-#: pinning a specific version (e.g. ``--interpro 110.0``) to ensure reproducibility"; 110.0 is the
-#: last entry of ``6.0/versions.json`` (read 2026-09-24), i.e. what ``latest`` resolved to.
-INTERPRO_DATA_VERSION = "110.0"
-
-#: Where the pipeline's DOWNLOAD process fetches data (``FTP_URL`` of
-#: ``lib/uk/ac/ebi/interpro/InterProScan.groovy`` plus the release's major.minor):
-#: ``<url>/<archive>/<archive>-<version>.tar.gz`` and its ``.md5``, unpacked with
-#: ``tar -C <datadir> -zxf`` (``modules/download/main.nf``), plus the compatible data releases.
-INTERPROSCAN_DATA_URL = "https://ftp.ebi.ac.uk/pub/software/unix/iprscan/6/6.0"
-
-#: md5 and ``Content-Length`` (read 2026-09-24) of the archives the SMIPS member databases need
-#: under InterPro 110.0, keyed by (archive, version) as DOWNLOAD names them. Pinned so that a
-#: replaced archive is refused even when its published ``.md5`` changed with it.
-INTERPROSCAN_DATA_ARCHIVES: dict[tuple[str, str], tuple[str, int]] = {
-    ("interpro", INTERPRO_DATA_VERSION): ("2e68b544b93c88fac63d9a0fc0ddb401", 11_276_884),
-    ("pfam", "38.2"): ("fac570f0b7ec961e0f1fb9e7b7175ab1", 410_171_863),
-    ("ncbifam", "20.0"): ("9bf387e1765319519d65c29b3a0cdefc", 432_152_420),
-    ("superfamily", "1.75"): ("fb7fd0761f9943872dc7271c23707519", 992_928_467),
-    ("smart", "9.0"): ("d6398fe91c79d713e0025b9bc8a96378", 31_852_573),
-    ("prosite", "2026_01"): ("5cde09bd09072f9456f2debea5de8015", 7_833_644),
-}
-
 #: Member databases ``smips.pl`` runs InterProScan with (line 305: ``PrositePatterns,
 #: SuperFamily,PfamA,SMART,TIGRFAM``), spelled as the InterProScan 6 analyses table names them
 #: (NCBIFAM "including TIGRFAMs"). InterProScan 6 matches names case-insensitively, ignoring
 #: hyphens, underscores and spaces, so the InterProScan 5 spellings resolve to the same entries.
-INTERPROSCAN_APPLICATIONS: tuple[str, ...] = (
+#: InterProScan itself (release, data, images, the full member set) is :mod:`.interproscan`'s (T255).
+SMIPS_APPLICATIONS: tuple[str, ...] = (
     "PROSITE-patterns",
     "SUPERFAMILY",
     "Pfam",
     "SMART",
     "NCBIFAM",
 )
-
-#: For each application: its ``appsConfig`` key and data ``dir`` (``conf/applications.config``).
-#: The key is also the ``databases.json`` name after upstream normalisation, which gives the data
-#: version; the pipeline downloads the application's data unless ``<datadir>/<dir>/<version>/``
-#: is a directory (``FIND_DATABASES``, ``modules/download/main.nf``).
-INTERPROSCAN_APPLICATION_DATA: dict[str, tuple[str, str]] = {
-    "PROSITE-patterns": ("prositepatterns", "prosite"),
-    "SUPERFAMILY": ("superfamily", "superfamily"),
-    "Pfam": ("pfam", "pfam"),
-    "SMART": ("smart", "smart"),
-    "NCBIFAM": ("ncbifam", "ncbifam"),
-}
-
-#: Images the processes of each application run in (``container`` lines of
-#: ``modules/{pftools,superfamily,hmmer,smart}/main.nf``), and the image every run needs
-#: (``ADD_XREFS`` and ``REPRESENTATIVE_LOCATIONS``). ``interpro/download:1.0`` runs only when data
-#: is missing, which the pre-flight rules out. All are published for linux/amd64 only.
-INTERPROSCAN_APPLICATION_IMAGES: dict[str, tuple[str, ...]] = {
-    "PROSITE-patterns": ("interpro/pftools:3.2.12",),
-    "SUPERFAMILY": ("interpro/hmmer:3.3",),
-    "Pfam": ("interpro/hmmer:3.3",),
-    "SMART": ("interpro/smart:1.0",),
-    "NCBIFAM": ("interpro/hmmer:3.3",),
-}
-INTERPROSCAN_COMMON_IMAGES: tuple[str, ...] = ("interpro/groovy:4.0.27-1",)
-INTERPROSCAN_IMAGE_PLATFORM = "linux/amd64"
-
-#: Container engines the pipeline has a profile for, in the order ``funsuite setup`` picks the
-#: first usable one. InterProScan 6 can run "bare metal" with every member tool on PATH, which
-#: upstream discourages; FunSuite does not support it.
-INTERPROSCAN_CONTAINER_ENGINES: tuple[str, ...] = ("docker", "podman", "apptainer", "singularity")
-
-#: ``nextflowVersion = "!>=25.10.4"`` in the pipeline's ``nextflow.config``. Nextflow itself
-#: "requires Bash 3.2 (or later) and Java 17 (or later, up to 26)", which its launcher checks.
-NEXTFLOW_MIN_VERSION: tuple[int, int, int] = (25, 10, 4)
-
-#: The only InterProScan output ``smips.pl`` reads (line 259); the ``html`` of line 305 no
-#: longer exists and is optional per the upstream README.
-INTERPROSCAN_FORMAT = "tsv"
-
-#: Inside an install (:func:`interproscan_dir`): the pipeline clone, the ``--datadir``, the
-#: Apptainer/Singularity images (``NXF_<ENGINE>_LIBRARYDIR``) and the record ``funsuite setup``
-#: writes of what it installed (the container engine in particular).
-INTERPROSCAN_PIPELINE_DIR = "pipeline"
-INTERPROSCAN_DATA_DIR = "data"
-INTERPROSCAN_IMAGES_DIR = "containers"
-INTERPROSCAN_INSTALL_RECORD = "funsuite_install.json"
 
 #: File names inside ``results/<sample>/smips/``. ``smips.pl`` names the InterProScan TSV
 #: after the FASTA (line 309) and writes its two tables next to the TSV (lines 509, 790).
@@ -432,25 +363,13 @@ __all__ = [
     "CASSIS_REPO_URL",
     "FIMO_VERSION_RANGE",
     "GENOME_FILE_NAME",
-    "INTERPROSCAN_APPLICATIONS",
-    "INTERPROSCAN_APPLICATION_DATA",
-    "INTERPROSCAN_APPLICATION_IMAGES",
-    "INTERPROSCAN_CITATION",
-    "INTERPROSCAN_COMMIT",
-    "INTERPROSCAN_COMMON_IMAGES",
-    "INTERPROSCAN_CONTAINER_ENGINES",
-    "INTERPROSCAN_DATA_ARCHIVES",
-    "INTERPROSCAN_DATA_URL",
-    "INTERPROSCAN_FORMAT",
-    "INTERPROSCAN_REPO_URL",
-    "INTERPROSCAN_VERSION",
-    "INTERPRO_DATA_VERSION",
     "MEME_BINARIES",
     "MEME_SUPPORTED_VERSION",
     "MEME_VERSION_FLAGS",
-    "NEXTFLOW_MIN_VERSION",
     "RUNS_MANIFEST_SUFFIX",
     "SMIPS_ANCHORS_FILE_SUFFIX",
+    "SMIPS_APPLICATIONS",
+    "SMIPS_CLONE_DIR_VAR",
     "SMIPS_COMMIT",
     "SMIPS_INTERPROSCAN_TSV",
     "SMIPS_METHOD",
@@ -461,7 +380,6 @@ __all__ = [
     "SMIPS_PROTEINS_FILE",
     "SMIPS_REPO_URL",
     "SMIPS_RUNS_MANIFEST_SUFFIX",
-    "SMIPS_CLONE_DIR_VAR",
     "SMIPS_WORK_DIR",
     "UPSTREAM_CLONES",
     "CASSISTool",
@@ -471,48 +389,24 @@ __all__ = [
     "SmipsInputs",
     "SmipsProtein",
     "bootstrap_cassis",
-    "bootstrap_interproscan",
     "build_cassis_command",
-    "build_interproscan_command",
     "build_smips_command",
-    "canonical_interproscan_application",
     "cassis_manifest_path",
     "check_cassis_assets",
     "check_cassis_perl_modules",
-    "check_interproscan",
     "classify_smips_anchor",
-    "container_engine_problem",
-    "container_engine_problems",
-    "container_engine_remedy",
-    "detect_container_engine",
-    "find_interproscan",
     "find_meme_binaries",
     "format_fimo_pvalue",
     "format_meme_evalue",
     "frequency_cutoff_percent",
-    "interproscan_container_problems",
-    "interproscan_data_problems",
-    "interproscan_dir",
-    "interproscan_image_present",
-    "interproscan_images",
-    "interproscan_install_problems",
-    "interproscan_install_record",
-    "interproscan_no_engine_hint",
-    "interproscan_pipeline_version",
-    "interproscan_run_environment",
-    "interproscan_setup_hint",
     "interproscan_tsv_ids",
     "is_cassis_complete",
     "is_smips_complete",
     "load_cassis_manifest",
     "load_smips_manifest",
-    "managed_interproscan_dir",
     "meme_bin_dir",
     "meme_suite_version_problems",
     "meme_suite_versions",
-    "nextflow_image_file",
-    "nextflow_problem",
-    "nextflow_version",
     "normalise_interproscan_applications",
     "perl_executable",
     "prepare_cassis",
@@ -722,454 +616,6 @@ def smips_pl_compile_error(perl: str | None = None, script: Path | None = None) 
         if line.strip() and "is experimental" not in line
     ]
     return "; ".join(lines[-3:]) or f"perl -c exited with status {proc.returncode}"
-
-
-def managed_interproscan_dir() -> Path:
-    """Default InterProScan install of ``bootstrap_interproscan`` (``third_party/interproscan-<v>/``)."""
-    return default_asset_root("interproscan", relative=f"interproscan-{INTERPROSCAN_VERSION}")
-
-
-def interproscan_dir() -> Path:
-    """The InterProScan install: ``FUNSUITE_INTERPROSCAN_DIR``, else the install of
-    ``funsuite setup`` (:func:`managed_interproscan_dir`; :func:`tool_assets.tool_asset_root`).
-    ``funsuite setup`` installs into it."""
-    return tool_asset_root("interproscan", relative=f"interproscan-{INTERPROSCAN_VERSION}")
-
-
-def find_interproscan(explicit: str | Path | None = None) -> str | None:
-    """Resolve the InterProScan install: an explicit directory, else :func:`interproscan_dir`.
-
-    An install is a directory holding the pipeline clone (``pipeline/main.nf``), its data and the
-    record of ``funsuite setup``. InterProScan 6 has no executable of its own (Nextflow runs it),
-    so there is no PATH lookup. Nothing is installed here: :func:`bootstrap_interproscan` does it.
-    """
-    directory = Path(explicit).expanduser().resolve() if explicit else interproscan_dir()
-    if (directory / INTERPROSCAN_PIPELINE_DIR / "main.nf").is_file():
-        return str(directory)
-    return None
-
-
-def interproscan_install_record(install_dir: str | Path) -> dict[str, Any] | None:
-    """The ``funsuite_install.json`` ``funsuite setup`` wrote into an install, or ``None``."""
-    try:
-        data = json.loads(
-            (Path(install_dir) / INTERPROSCAN_INSTALL_RECORD).read_text(encoding="utf-8")
-        )
-    except (OSError, ValueError):
-        return None
-    return data if isinstance(data, dict) else None
-
-
-def interproscan_pipeline_version(install_dir: str | Path) -> str | None:
-    """``manifest.version`` of the clone's ``nextflow.config`` (e.g. ``6.0.2.2``), or ``None``."""
-    try:
-        text = (Path(install_dir) / INTERPROSCAN_PIPELINE_DIR / "nextflow.config").read_text(
-            encoding="utf-8", errors="replace"
-        )
-    except OSError:
-        return None
-    block = re.search(r"^manifest\s*\{(.*?)^\}", text, re.DOTALL | re.MULTILINE)
-    match = re.search(r'^\s*version\s*=\s*"([^"]+)"', block.group(1), re.MULTILINE) if block else None
-    return match.group(1) if match else None
-
-
-def _application_key(name: str) -> str:
-    """InterProScan 6's own normalisation of an ``--applications`` name (``InterProScan.groovy``:
-    lower case, hyphens, underscores and whitespace dropped)."""
-    return re.sub(r"[-_\s]", "", name.lower())
-
-
-def canonical_interproscan_application(name: str) -> str | None:
-    """The :data:`INTERPROSCAN_APPLICATIONS` entry ``name`` resolves to, or ``None``."""
-    key = _application_key(name)
-    for application, (config_key, _directory) in INTERPROSCAN_APPLICATION_DATA.items():
-        if config_key == key:
-            return application
-    return None
-
-
-def interproscan_setup_hint() -> str:
-    """The installation step that provides InterProScan (nothing is downloaded at run time)."""
-    where = asset_root_hint("interproscan") or " FUNSUITE_INTERPROSCAN_DIR can name another location."
-    return (
-        f"Run 'funsuite setup' during installation: it installs InterProScan {INTERPROSCAN_VERSION} "
-        f"into {interproscan_dir()} with the InterPro {INTERPRO_DATA_VERSION} data of the SMIPS "
-        "member databases (about 1.9 GB) and the member-tool images, which InterProScan 6 would "
-        "otherwise download at run time. A TSV computed elsewhere (--interproscan-tsv / "
-        f"smips.interproscan_tsv) needs no InterProScan.{where}"
-    )
-
-
-def interproscan_data_problems(
-    install_dir: str | Path, applications: Sequence[str] = INTERPROSCAN_APPLICATIONS
-) -> list[str]:
-    """What InterProScan would download for ``applications`` from the data of ``install_dir``.
-
-    Mirrors the pipeline (``subworkflows/init/databases`` and ``FIND_DATABASES``): the InterPro
-    release is present when ``interpro/<release>/databases.json`` exists, and an application when
-    ``<dir>/<version>/`` is a directory, ``<version>`` being its ``databases.json`` entry.
-    """
-    data_dir = Path(install_dir) / INTERPROSCAN_DATA_DIR
-    databases_json = data_dir / "interpro" / INTERPRO_DATA_VERSION / "databases.json"
-    unknown = [app for app in applications if canonical_interproscan_application(app) is None]
-    problems: list[str] = []
-    if unknown:
-        problems.append(
-            f"InterProScan application(s) {', '.join(unknown)} are not installed by 'funsuite "
-            f"setup', which provides the data and images of the SMIPS set only "
-            f"({','.join(INTERPROSCAN_APPLICATIONS)}); InterProScan 6 would download theirs at run "
-            "time. Remove them from smips.applications / --applications."
-        )
-    if not databases_json.is_file():
-        missing_release = (
-            f"InterPro {INTERPRO_DATA_VERSION} data missing ({databases_json}). "
-            f"{interproscan_setup_hint()}"
-        )
-        return [*problems, missing_release]
-    try:
-        raw = json.loads(databases_json.read_text(encoding="utf-8"))
-        versions = {re.sub(r"[\s\-]+", "", str(k)).lower(): str(v) for k, v in raw.items()}
-    except (OSError, ValueError, AttributeError) as exc:
-        return [*problems, f"Unreadable {databases_json}: {exc}. {interproscan_setup_hint()}"]
-    missing: list[str] = []
-    for application in applications:
-        canonical = canonical_interproscan_application(application)
-        if canonical is None:
-            continue
-        key, directory = INTERPROSCAN_APPLICATION_DATA[canonical]
-        version = versions.get(key)
-        if version is None:
-            missing.append(f"{canonical}: no entry in {databases_json.name}")
-        elif not (data_dir / directory / version).is_dir():
-            missing.append(f"{canonical}: {data_dir / directory / version}")
-    if missing:
-        problems.append(
-            f"InterProScan data incomplete in {data_dir}: {'; '.join(missing)}. "
-            f"{interproscan_setup_hint()}"
-        )
-    return problems
-
-
-def interproscan_images(applications: Sequence[str] = INTERPROSCAN_APPLICATIONS) -> list[str]:
-    """Container images a run of ``applications`` uses (unknown names contribute none)."""
-    images: dict[str, None] = {}
-    for application in applications:
-        canonical = canonical_interproscan_application(application)
-        for image in INTERPROSCAN_APPLICATION_IMAGES.get(canonical or "", ()):
-            images.setdefault(image, None)
-    for image in INTERPROSCAN_COMMON_IMAGES:
-        images.setdefault(image, None)
-    return list(images)
-
-
-def nextflow_image_file(image: str) -> str:
-    """File name Nextflow looks up in ``NXF_<ENGINE>_LIBRARYDIR`` for ``image``
-    (``SingularityCache.simpleName``, Nextflow 26.04.3: ``:`` and ``/`` become ``-``, plus ``.img``)."""
-    return image.replace(":", "-").replace("/", "-") + ".img"
-
-
-def _engine_image_reference(engine: str, image: str) -> str:
-    # The pipeline's podman profile sets `podman.registry = 'docker.io'`.
-    return f"docker.io/{image}" if engine == "podman" else image
-
-
-def container_engine_problem(engine: str) -> str | None:
-    """Why ``engine`` cannot run containers here, or ``None``. Docker and Podman must reach their
-    daemon/service (``<engine> info``); Apptainer and Singularity only need to run."""
-    executable = shutil.which(engine)
-    if executable is None:
-        return f"'{engine}' not found on PATH"
-    probe = [executable, "info"] if engine in ("docker", "podman") else [executable, "--version"]
-    try:
-        proc = subprocess.run(probe, capture_output=True, text=True, check=False, timeout=60)
-    except (OSError, subprocess.SubprocessError) as exc:
-        return f"'{engine} {probe[1]}' could not run: {exc}"
-    if proc.returncode != 0:
-        lines = [line.strip() for line in (proc.stderr or proc.stdout).splitlines() if line.strip()]
-        detail = lines[-1] if lines else f"exit status {proc.returncode}"
-        return f"'{engine} {probe[1]}' failed: {detail}"
-    return None
-
-
-def container_engine_problems() -> dict[str, str | None]:
-    """Every engine of :data:`INTERPROSCAN_CONTAINER_ENGINES` with its own
-    :func:`container_engine_problem` (``None``: usable), in preference order."""
-    return {engine: container_engine_problem(engine) for engine in INTERPROSCAN_CONTAINER_ENGINES}
-
-
-def detect_container_engine() -> str | None:
-    """The first usable engine of :data:`INTERPROSCAN_CONTAINER_ENGINES` (installation time)."""
-    for engine in INTERPROSCAN_CONTAINER_ENGINES:
-        if container_engine_problem(engine) is None:
-            return engine
-    return None
-
-
-def container_engine_remedy(engine: str) -> str:
-    """What makes ``engine`` usable again on this platform, as a sentence fragment.
-
-    It tells an engine that is not installed (not on this shell's ``PATH``) from one that is
-    installed but does not answer: Docker's daemon (Docker Desktop on macOS), Podman's machine
-    (macOS) or service (Linux). Apptainer and SingularityCE have no daemon: they only need to run.
-    """
-    if shutil.which(engine) is None:
-        return f"install {engine} or put it on the PATH of this shell"
-    if engine == "docker":
-        if sys.platform == "darwin":
-            start = "start Docker Desktop (`open -a Docker`)"
-        elif sys.platform.startswith("linux"):
-            start = "start the Docker daemon (`sudo systemctl start docker`)"
-        else:
-            start = "start the Docker daemon"
-        remedy = f"{start} and wait until `docker info` answers"
-        host = os.environ.get("DOCKER_HOST")
-        if host:
-            remedy += f" (this shell sets DOCKER_HOST={host}: unset it if that is not the daemon to use)"
-        return remedy
-    if engine == "podman":
-        if sys.platform == "darwin":
-            return "start the Podman machine (`podman machine start`) and wait until `podman info` answers"
-        return (
-            "start the Podman service and wait until `podman info` answers "
-            "(`systemctl --user start podman.socket` starts the rootless API socket)"
-        )
-    return f"fix {engine}: `{engine} --version` must run"
-
-
-def _interproscan_files_problems(install_dir: str | Path) -> list[str]:
-    """The part of :func:`interproscan_install_problems` that needs no engine: the pipeline clone
-    and its data directories (the images live in the engine and cannot be checked without it)."""
-    install = Path(install_dir)
-    if not (install / INTERPROSCAN_PIPELINE_DIR / "main.nf").is_file():
-        return [f"{install / INTERPROSCAN_PIPELINE_DIR / 'main.nf'} missing"]
-    problems: list[str] = []
-    version = interproscan_pipeline_version(install)
-    if version != INTERPROSCAN_VERSION:
-        problems.append(f"pipeline release {version}, not {INTERPROSCAN_VERSION}")
-    return problems + interproscan_data_problems(install)
-
-
-def _interproscan_install_state(install_dir: str | Path) -> str:
-    """One sentence on what is on disk when no engine answers (empty: no InterProScan clone yet)."""
-    install = Path(install_dir)
-    if not (install / INTERPROSCAN_PIPELINE_DIR / "main.nf").is_file():
-        return ""
-    problems = _interproscan_files_problems(install)
-    if problems:
-        return f"The InterProScan install in {install} is also incomplete: {' '.join(problems)} "
-    recorded = (interproscan_install_record(install) or {}).get("container_engine")
-    pulled = ""
-    if recorded in INTERPROSCAN_CONTAINER_ENGINES:
-        pulled = f"; 'funsuite setup' pulled its images with {recorded}"
-    return (
-        f"InterProScan {INTERPROSCAN_VERSION} is installed in {install} (its pipeline and data are "
-        f"intact{pulled}): only a working container engine is missing, and the images cannot be "
-        "checked until one answers. "
-    )
-
-
-def interproscan_no_engine_hint(
-    install_dir: str | Path | None = None, problems: Mapping[str, str | None] | None = None
-) -> str:
-    """What remains on a host without a usable container engine: nothing is downloaded there.
-
-    Every engine is named with its own reason (``problems``, else :func:`container_engine_problems`),
-    so "not on PATH" is told from "installed but not answering"; when ``install_dir`` holds an
-    InterProScan clone the message says whether it is intact, and the remedy of the engine
-    ``funsuite setup`` recorded (else of each installed one that does not answer) closes it.
-    """
-    found = dict(problems) if problems is not None else container_engine_problems()
-    reasons = "; ".join(f"{engine}: {problem or 'usable'}" for engine, problem in found.items())
-    record = interproscan_install_record(install_dir) if install_dir else None
-    recorded = (record or {}).get("container_engine")
-    failing = [engine for engine, problem in found.items() if problem]
-    candidates = [recorded] if recorded in failing else []
-    candidates += [engine for engine in failing if engine != recorded and shutil.which(engine)]
-    if candidates:
-        remedy = "; or ".join(container_engine_remedy(engine) for engine in candidates)
-    else:
-        remedy = "install Docker (Docker Desktop on macOS), Podman, Apptainer or SingularityCE"
-    state = _interproscan_install_state(install_dir) if install_dir else ""
-    return (
-        "InterProScan 6 runs its member tools in linux/amd64 containers and needs Docker, Podman, "
-        f"Apptainer or SingularityCE; none is usable here ({reasons}). {state}Nothing was "
-        f"downloaded. To fix it, {remedy}, then rerun 'funsuite setup'; or run SMIPS on an "
-        "InterProScan TSV computed elsewhere (smips.interproscan_tsv / --interproscan-tsv)."
-    )
-
-
-def interproscan_image_present(engine: str, image: str, install_dir: str | Path) -> bool:
-    """True when ``engine`` can start ``image`` without pulling it."""
-    if engine in ("apptainer", "singularity"):
-        return (Path(install_dir) / INTERPROSCAN_IMAGES_DIR / nextflow_image_file(image)).is_file()
-    try:
-        proc = subprocess.run(
-            [engine, "image", "inspect", _engine_image_reference(engine, image)],
-            capture_output=True,
-            check=False,
-            timeout=60,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return False
-    return proc.returncode == 0
-
-
-def interproscan_container_problems(
-    install_dir: str | Path, applications: Sequence[str] = INTERPROSCAN_APPLICATIONS
-) -> list[str]:
-    """Why the member-tool containers of ``applications`` cannot start offline, or ``[]``.
-
-    The engine is the one ``funsuite setup`` pulled the images with (its install record); an image
-    missing from it would be pulled by Nextflow at run time.
-    """
-    record = interproscan_install_record(install_dir) or {}
-    engine = record.get("container_engine")
-    if engine not in INTERPROSCAN_CONTAINER_ENGINES:
-        return [
-            (
-                f"No container engine recorded in {Path(install_dir) / INTERPROSCAN_INSTALL_RECORD}: "
-                f"the install was not completed by 'funsuite setup'. {interproscan_setup_hint()}"
-            )
-        ]
-    problem = container_engine_problem(engine)
-    if problem:
-        remedy = container_engine_remedy(engine)
-        return [
-            (
-                f"InterProScan runs its member tools in {engine} containers ('funsuite setup' "
-                f"pulled them with {engine}), but {problem}. "
-                f"{remedy[:1].upper()}{remedy[1:]}, or rerun 'funsuite setup' with another engine "
-                "available."
-            )
-        ]
-    missing = [
-        image
-        for image in interproscan_images(applications)
-        if not interproscan_image_present(engine, image, install_dir)
-    ]
-    if missing:
-        where = (
-            f"{Path(install_dir) / INTERPROSCAN_IMAGES_DIR}"
-            if engine in ("apptainer", "singularity")
-            else f"the local {engine} images"
-        )
-        return [
-            (
-                f"InterProScan images missing from {where}: {', '.join(missing)}. Nextflow would "
-                f"pull them at run time. {interproscan_setup_hint()}"
-            )
-        ]
-    return []
-
-
-def find_nextflow() -> str | None:
-    """``nextflow`` of the environment :data:`SMIPS_ENV_VAR` names (strict), else on PATH."""
-    return _env_program(SMIPS_ENV_VAR, "nextflow")
-
-
-def _nextflow_probe(nextflow: str) -> tuple[int, str]:
-    """Exit status and output of ``nextflow -version`` run offline (-1 when it cannot start),
-    in the environment of a run (:func:`perl_run_environment`: the SMIPS env's Java)."""
-    try:
-        proc = subprocess.run(
-            [nextflow, "-version"],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=300,
-            env={**perl_run_environment(SMIPS_ENV_VAR), "NXF_OFFLINE": "true"},
-        )
-    except (OSError, subprocess.SubprocessError) as exc:
-        return -1, str(exc)
-    return proc.returncode, proc.stdout + proc.stderr
-
-
-def nextflow_version(nextflow: str | None = None) -> str | None:
-    """Version of :func:`find_nextflow` as ``major.minor.patch``, or ``None``."""
-    nextflow = nextflow or find_nextflow()
-    if nextflow is None:
-        return None
-    returncode, output = _nextflow_probe(nextflow)
-    match = re.search(r"version (\d+\.\d+\.\d+)", output)
-    return match.group(1) if returncode == 0 and match else None
-
-
-def nextflow_problem() -> str | None:
-    """Why Nextflow cannot run the pipeline here, or ``None``.
-
-    Runs ``nextflow -version`` offline: the launcher resolves and checks Java itself (17 to 26),
-    so a missing or unsupported Java is reported in its own words. The pipeline requires
-    Nextflow >= 25.10.4 (``nextflowVersion = "!>=25.10.4"``).
-    """
-    provider = (
-        f"Nextflow and the Java 17 it runs on come from {SMIPS_ENV_FILE} (conda env "
-        f"'{SMIPS_ENV_NAME}', reached through {SMIPS_ENV_VAR}) when that environment is created; "
-        f"nothing is installed at run time.{unset_variable_note(SMIPS_ENV_VAR)}"
-    )
-    minimum = ".".join(map(str, NEXTFLOW_MIN_VERSION))
-    nextflow = find_nextflow()
-    if nextflow is None:
-        return (
-            f"Required binary 'nextflow' (>= {minimum}) not found on "
-            f"{_perl_location(SMIPS_ENV_VAR)}: InterProScan 6 is a Nextflow pipeline. {provider}"
-        )
-    returncode, output = _nextflow_probe(nextflow)
-    match = re.search(r"version (\d+)\.(\d+)\.(\d+)", output)
-    if returncode != 0 or match is None:
-        lines = [line.strip() for line in output.splitlines() if line.strip()]
-        return (
-            f"'{nextflow} -version' failed (exit status {returncode}): "
-            f"{'; '.join(lines[-4:]) or 'no output'}. Nextflow needs Java 17 to 26. {provider}"
-        )
-    if tuple(int(part) for part in match.groups()) < NEXTFLOW_MIN_VERSION:
-        return (
-            f"'{nextflow}' is Nextflow {'.'.join(match.groups())}; InterProScan "
-            f"{INTERPROSCAN_VERSION} requires >= {minimum}. {provider}"
-        )
-    return None
-
-
-def check_interproscan(
-    explicit: str | Path | None = None,
-    applications: Sequence[str] = INTERPROSCAN_APPLICATIONS,
-) -> dict[str, list[str]]:
-    """InterProScan pre-flight of SMIPS, one problem list per item (all empty: ready).
-
-    Items: ``interproscan_pipeline`` (the install of :func:`find_interproscan` holds the pinned
-    release), ``interproscan_data`` and ``interproscan_containers`` (everything the pipeline would
-    otherwise download for ``applications``: :func:`interproscan_data_problems`,
-    :func:`interproscan_container_problems`) and ``nextflow`` (:func:`nextflow_problem`). The data
-    and images of a missing install are not evaluated. Nothing is downloaded.
-    """
-    checks: dict[str, list[str]] = {
-        "interproscan_pipeline": [],
-        "interproscan_data": [],
-        "interproscan_containers": [],
-        "nextflow": [],
-    }
-    install = find_interproscan(explicit)
-    expected = Path(explicit).expanduser() if explicit else interproscan_dir()
-    if install is None:
-        checks["interproscan_pipeline"].append(
-            f"InterProScan {INTERPROSCAN_VERSION} not installed in {expected} (no "
-            f"{INTERPROSCAN_PIPELINE_DIR}/main.nf), so its data and images cannot be checked "
-            f"either. {interproscan_setup_hint()}"
-        )
-    else:
-        version = interproscan_pipeline_version(install)
-        if version != INTERPROSCAN_VERSION:
-            found = f"release {version}" if version else "no readable manifest.version"
-            checks["interproscan_pipeline"].append(
-                f"The InterProScan pipeline in {Path(install) / INTERPROSCAN_PIPELINE_DIR} has "
-                f"{found}; SMIPS requires {INTERPROSCAN_VERSION}, the release its application "
-                f"names, data layout and images are pinned to. {interproscan_setup_hint()}"
-            )
-        checks["interproscan_data"] = interproscan_data_problems(install, applications)
-        checks["interproscan_containers"] = interproscan_container_problems(install, applications)
-    nextflow = nextflow_problem()
-    if nextflow:
-        checks["nextflow"].append(nextflow)
-    return checks
 
 
 def meme_bin_dir(explicit: str | Path | None = None) -> Path | None:
@@ -1570,248 +1016,6 @@ def _announce(reporter: PipelineReporter | None, message: str) -> None:
         reporter.initialization(message)
     else:
         print(f"  ➜ {message}")
-
-
-def _file_md5(path: Path, chunk_size: int = 8 * 1024 * 1024) -> str:
-    digest = hashlib.md5()  # integrity against the published EBI md5, not security
-    with open(path, "rb") as handle:
-        for chunk in iter(lambda: handle.read(chunk_size), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
-def interproscan_install_problems(install_dir: str | Path) -> list[str]:
-    """Why the install in ``install_dir`` would still download something for the SMIPS set
-    (empty: complete). Nextflow is not part of the install: it comes with the rule env."""
-    install = Path(install_dir)
-    if not (install / INTERPROSCAN_PIPELINE_DIR / "main.nf").is_file():
-        return [f"{install / INTERPROSCAN_PIPELINE_DIR / 'main.nf'} missing"]
-    return _interproscan_files_problems(install) + interproscan_container_problems(install)
-
-
-def _download_verified(url: str, target: Path, md5: str) -> None:
-    """Fetch ``url`` through a ``.part`` file, refusing any md5 but the pinned one; the published
-    ``<url>.md5`` must name it too (the check ``modules/download`` makes with ``md5sum -c``)."""
-    manual = f"Download {url} (md5 {md5}) by hand into {target.parent} and rerun 'funsuite setup'."
-    headers = {"User-Agent": "FunSuite-BGC-NP"}
-    try:
-        request = urllib.request.Request(f"{url}.md5", headers=headers)
-        with urllib.request.urlopen(request, timeout=60) as response:
-            published = response.read().decode("utf-8", errors="replace").split()
-    except OSError as exc:
-        raise RuntimeError(f"Failed to fetch {url}.md5: {exc}. {manual}") from exc
-    if not published or published[0] != md5:
-        raise RuntimeError(
-            f"{url}.md5 publishes {published[:1]}, not the pinned md5 {md5}: the file changed "
-            "upstream, so nothing was downloaded. Review the pins in src/funsuite_bgc_np/cassis.py."
-        )
-    part = target.with_name(target.name + ".part")
-    try:
-        request = urllib.request.Request(url, headers=headers)
-        with urllib.request.urlopen(request, timeout=60) as response, part.open("wb") as out:
-            shutil.copyfileobj(response, out, length=8 * 1024 * 1024)
-    except OSError as exc:
-        part.unlink(missing_ok=True)
-        raise RuntimeError(f"Failed to download {url}: {exc}. {manual}") from exc
-    actual = _file_md5(part)
-    if actual != md5:
-        part.unlink()
-        raise RuntimeError(
-            f"{target.name} has md5 {actual}, expected {md5}; the download was deleted. {manual}"
-        )
-    os.replace(part, target)
-
-
-def _install_interproscan_pipeline(install_dir: Path, reporter: PipelineReporter | None) -> None:
-    """Clone the pipeline at its release tag and refuse any commit but the pinned one."""
-    pipeline = install_dir / INTERPROSCAN_PIPELINE_DIR
-    if not (pipeline / "main.nf").is_file():
-        if pipeline.exists():
-            raise RuntimeError(
-                f"{pipeline} exists but holds no main.nf; remove it and rerun 'funsuite setup'."
-            )
-        _announce(
-            reporter,
-            f"Cloning InterProScan {INTERPROSCAN_VERSION} from {INTERPROSCAN_REPO_URL} into {pipeline}",
-        )
-        run_installation(
-            [
-                "git",
-                "clone",
-                "--depth",
-                "1",
-                "--branch",
-                INTERPROSCAN_VERSION,
-                INTERPROSCAN_REPO_URL,
-                str(pipeline),
-            ],
-            what=f"The InterProScan {INTERPROSCAN_VERSION} clone",
-            check=True,
-            capture_output=True,
-            text=True,
-        )
-    commit, reason = _git_commit_or_reason(pipeline)
-    if commit != INTERPROSCAN_COMMIT:
-        found = f"is at commit {commit}" if commit else f"has no readable commit ({reason})"
-        raise RuntimeError(
-            f"{pipeline} {found}, not {INTERPROSCAN_COMMIT} (tag "
-            f"{INTERPROSCAN_VERSION}): the tag moved upstream or the clone was changed. Nothing "
-            "else was installed; remove the clone or review the pin in src/funsuite_bgc_np/cassis.py."
-        )
-
-
-def _check_interpro_data_release() -> None:
-    """Refuse a data release the pipeline does not list as compatible (``6.0/versions.json``,
-    the check ``--skip-interpro-version-check`` skips at run time because it needs the network)."""
-    url = f"{INTERPROSCAN_DATA_URL}/versions.json"
-    try:
-        request = urllib.request.Request(url, headers={"User-Agent": "FunSuite-BGC-NP"})
-        with urllib.request.urlopen(request, timeout=60) as response:
-            listed = [str(v) for v in json.loads(response.read().decode("utf-8"))["interpro"]]
-    except (OSError, ValueError, KeyError, TypeError) as exc:
-        raise RuntimeError(f"Failed to read {url}: {exc}. Rerun 'funsuite setup' later.") from exc
-    if INTERPRO_DATA_VERSION not in listed:
-        raise RuntimeError(
-            f"{url} lists InterPro {', '.join(listed)}, not the pinned {INTERPRO_DATA_VERSION}: "
-            f"InterProScan {INTERPROSCAN_VERSION} no longer supports it, so nothing was "
-            "downloaded. Review the pins in src/funsuite_bgc_np/cassis.py."
-        )
-
-
-def _install_data_archive(
-    data_dir: Path, archive: str, version: str, reporter: PipelineReporter | None
-) -> None:
-    """Download one pinned data archive and unpack it as ``DOWNLOAD`` does (``tar -C <datadir>``)."""
-    pinned = INTERPROSCAN_DATA_ARCHIVES.get((archive, version))
-    if pinned is None:
-        raise RuntimeError(
-            f"InterPro {INTERPRO_DATA_VERSION} lists {archive} {version}, which is not pinned in "
-            "INTERPROSCAN_DATA_ARCHIVES (src/funsuite_bgc_np/cassis.py): the data release changed "
-            "upstream, so it was not downloaded. Review the pins."
-        )
-    md5, size = pinned
-    name = f"{archive}-{version}.tar.gz"
-    url = f"{INTERPROSCAN_DATA_URL}/{archive}/{name}"
-    tarball = data_dir / name
-    if tarball.is_file() and _file_md5(tarball) == md5:
-        _announce(reporter, f"Reusing the verified {tarball}")
-    else:
-        _announce(reporter, f"Downloading {name} ({size / 1e6:,.0f} MB) from {url}")
-        _download_verified(url, tarball, md5)
-    run_installation(
-        ["tar", "-C", str(data_dir), "-zxf", str(tarball)], what=f"The extraction of {tarball.name}", check=True
-    )
-    tarball.unlink()
-
-
-def _pull_interproscan_image(
-    engine: str, image: str, install_dir: Path, reporter: PipelineReporter | None
-) -> None:
-    """Pull ``image`` where Nextflow will look for it without pulling at run time."""
-    if interproscan_image_present(engine, image, install_dir):
-        return
-    if engine in ("apptainer", "singularity"):
-        target = install_dir / INTERPROSCAN_IMAGES_DIR / nextflow_image_file(image)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        cmd = [engine, "pull", str(target), f"docker://{image}"]
-    else:
-        cmd = [
-            engine,
-            "pull",
-            "--platform",
-            INTERPROSCAN_IMAGE_PLATFORM,
-            _engine_image_reference(engine, image),
-        ]
-    _announce(reporter, f"Pulling {image} ({' '.join(cmd)})")
-    run_installation(cmd, what=f"The {engine} pull of {image}", check=True)
-
-
-def bootstrap_interproscan(reporter: PipelineReporter | None = None) -> Path | None:
-    """Install InterProScan :data:`INTERPROSCAN_VERSION` for SMIPS during installation.
-
-    InterProScan 6 fetches the pipeline, its data and its images itself on first use and has no
-    offline or download-only option (both removed in 6.0.0-beta), so everything a SMIPS run would
-    fetch is prepared here, into :func:`interproscan_dir`:
-
-    - ``pipeline/``: ``git clone --depth 1 --branch 6.0.2.2`` of ebi-pf-team/interproscan6,
-      refused unless at :data:`INTERPROSCAN_COMMIT`; runs use it as a local script, so Nextflow
-      never contacts GitHub;
-    - ``data/``: after checking that ``6.0/versions.json`` lists InterPro 110.0, the InterPro
-      archive and one archive per SMIPS member database at the version its ``databases.json``
-      names, each md5-checked against :data:`INTERPROSCAN_DATA_ARCHIVES` and the published
-      ``.md5``, then unpacked with ``tar -C data -zxf`` as the pipeline's ``DOWNLOAD`` does
-      (about 1.9 GB compressed). A directory already present is kept, as the pipeline keeps it;
-    - the images of :func:`interproscan_images`, pulled with the first usable engine of
-      :data:`INTERPROSCAN_CONTAINER_ENGINES` (Docker/Podman: ``pull --platform linux/amd64``;
-      Apptainer/Singularity: ``pull containers/<nextflow name>.img docker://<image>``);
-    - ``funsuite_install.json``: what was installed and the engine the runs must use.
-
-    Without a usable container engine nothing is downloaded, the routes that remain are reported
-    and ``None`` is returned. A complete install is left untouched. Other member databases are
-    not installed: :func:`interproscan_data_problems` refuses them rather than let the pipeline
-    download their data at run time.
-    """
-    target = interproscan_dir()
-    recorded = (interproscan_install_record(target) or {}).get("container_engine")
-    engine = (
-        recorded
-        if recorded in INTERPROSCAN_CONTAINER_ENGINES and container_engine_problem(recorded) is None
-        else detect_container_engine()
-    )
-    if engine is None:
-        _announce(reporter, interproscan_no_engine_hint(target))
-        return None
-    if not interproscan_install_problems(target):
-        _announce(reporter, f"InterProScan {INTERPROSCAN_VERSION} already installed in {target}")
-        return target
-
-    target.mkdir(parents=True, exist_ok=True)
-    _install_interproscan_pipeline(target, reporter)
-    _check_interpro_data_release()
-    data_dir = target / INTERPROSCAN_DATA_DIR
-    data_dir.mkdir(exist_ok=True)
-    databases_json = data_dir / "interpro" / INTERPRO_DATA_VERSION / "databases.json"
-    archives = [f"interpro-{INTERPRO_DATA_VERSION}"]
-    if not databases_json.is_file():
-        _install_data_archive(data_dir, "interpro", INTERPRO_DATA_VERSION, reporter)
-    raw = json.loads(databases_json.read_text(encoding="utf-8"))
-    versions = {re.sub(r"[\s\-]+", "", str(k)).lower(): str(v) for k, v in raw.items()}
-    for application in INTERPROSCAN_APPLICATIONS:
-        key, directory = INTERPROSCAN_APPLICATION_DATA[application]
-        if key not in versions:
-            raise RuntimeError(f"{databases_json} has no entry for {application}.")
-        archives.append(f"{directory}-{versions[key]}")
-        if not (data_dir / directory / versions[key]).is_dir():
-            _install_data_archive(data_dir, directory, versions[key], reporter)
-
-    images = interproscan_images()
-    for image in images:
-        _pull_interproscan_image(engine, image, target, reporter)
-    record = {
-        "interproscan": INTERPROSCAN_VERSION,
-        "commit": INTERPROSCAN_COMMIT,
-        "interpro": INTERPRO_DATA_VERSION,
-        "applications": list(INTERPROSCAN_APPLICATIONS),
-        "data_archives": archives,
-        "container_engine": engine,
-        "images": images,
-        "installed": datetime.now(UTC).isoformat(),
-        "citation": INTERPROSCAN_CITATION,
-    }
-    (target / INTERPROSCAN_INSTALL_RECORD).write_text(json.dumps(record, indent=2), encoding="utf-8")
-
-    problems = interproscan_install_problems(target)
-    if problems:
-        raise RuntimeError(
-            f"InterProScan install in {target} incomplete after setup: " + " ".join(problems)
-        )
-    size = sum(f.stat().st_size for f in data_dir.rglob("*") if f.is_file())
-    _announce(
-        reporter,
-        f"InterProScan {INTERPROSCAN_VERSION} installed in {target} (data {size / 1e9:.1f} GB on "
-        f"disk; {len(images)} images in {engine})",
-    )
-    return target
 
 
 # ==============================================================================
@@ -2912,89 +2116,10 @@ def run_cassis(
     return out_dir
 
 
-def interproscan_run_environment(
-    install_dir: str | Path, engine: str, base: dict[str, str] | None = None
-) -> dict[str, str]:
-    """Environment of a run (``base``, default the current one): ``NXF_OFFLINE`` stops Nextflow
-    from contacting remote repositories, and Apptainer/Singularity find the images ``funsuite
-    setup`` pulled in their library dir."""
-    env = {**(os.environ if base is None else base), "NXF_OFFLINE": "true"}
-    if engine in ("apptainer", "singularity"):
-        env[f"NXF_{engine.upper()}_LIBRARYDIR"] = str(Path(install_dir) / INTERPROSCAN_IMAGES_DIR)
-    return env
-
-
-def build_interproscan_command(
-    install_dir: str | Path,
-    proteins_fasta: str | Path,
-    output_dir: str | Path,
-    *,
-    engine: str,
-    cpus: int | None = None,
-    applications: Sequence[str] | str = INTERPROSCAN_APPLICATIONS,
-    work_dir: str | Path | None = None,
-    log_file: str | Path | None = None,
-    precalc_lookup: bool = False,
-    nextflow: str = "nextflow",
-) -> list[str]:
-    """InterProScan 6 command line of ``smips.pl`` line 305 (options of the InterProScan 6 docs).
-
-    The local clone runs as a script (no GitHub access); ``-profile <engine>`` starts each member
-    tool in its container; ``--interpro`` pins the data release and
-    ``--skip-interpro-version-check`` skips the compatibility download ``funsuite setup`` already
-    made; ``--formats tsv`` with ``--outprefix <fasta name>`` writes ``<output_dir>/<fasta>.tsv``,
-    the name ``smips.pl`` itself gives it; ``--max-workers`` bounds the parallel tasks (the
-    docs' mapping of InterProScan 5 ``-cpu``); ``--no-matches-api`` keeps every analysis local
-    unless ``precalc_lookup`` is set. There is no ``-iprlookup``: InterPro entries are always
-    attached from the data directory.
-    """
-    apps = normalise_interproscan_applications(applications)
-    cmd = [str(nextflow)]
-    if log_file is not None:
-        cmd += ["-log", str(log_file)]
-    cmd += [
-        "run",
-        str(Path(install_dir) / INTERPROSCAN_PIPELINE_DIR / "main.nf"),
-        "-profile",
-        engine,
-    ]
-    if work_dir is not None:
-        cmd += ["-work-dir", str(work_dir)]
-    cmd += [
-        "--input",
-        str(proteins_fasta),
-        "--datadir",
-        str(Path(install_dir) / INTERPROSCAN_DATA_DIR),
-        "--interpro",
-        INTERPRO_DATA_VERSION,
-        "--skip-interpro-version-check",
-        "--applications",
-        ",".join(apps),
-        "--formats",
-        INTERPROSCAN_FORMAT,
-        "--outdir",
-        str(output_dir),
-        "--outprefix",
-        Path(proteins_fasta).name,
-        "--max-workers",
-        str(resolve_cpus(cpus)),
-    ]
-    if not precalc_lookup:
-        cmd.append("--no-matches-api")
-    return cmd
-
-
 def normalise_interproscan_applications(applications: Sequence[str] | str | None) -> list[str]:
-    """Application names as a clean list (a comma-separated string is accepted), each known
-    name in its :data:`INTERPROSCAN_APPLICATIONS` spelling; unknown names are kept as given for
-    the pre-flight to refuse."""
-    if applications is None:
-        return list(INTERPROSCAN_APPLICATIONS)
-    items = applications.split(",") if isinstance(applications, str) else list(applications)
-    apps = [str(item).strip() for item in items if str(item).strip()]
-    if not apps:
-        raise ValueError("The InterProScan application list (--applications) must not be empty")
-    return list(dict.fromkeys(canonical_interproscan_application(app) or app for app in apps))
+    """SMIPS's InterProScan application names as a clean list (:func:`interproscan.normalise_applications`;
+    ``None`` is :data:`SMIPS_APPLICATIONS`)."""
+    return normalise_applications(applications, default=SMIPS_APPLICATIONS)
 
 
 def build_smips_command(

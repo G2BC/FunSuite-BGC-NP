@@ -34,7 +34,7 @@ from .cassis import (
     CASSIS_DEFAULT_FREQUENCY,
     CASSIS_DEFAULT_GAP_LENGTH,
     CASSIS_DEFAULT_MEME_EVALUE,
-    INTERPROSCAN_APPLICATIONS,
+    SMIPS_APPLICATIONS,
     bootstrap_cassis,
     prepare_cassis,
     prepare_smips,
@@ -861,7 +861,7 @@ def build_parser() -> argparse.ArgumentParser:
     mine_parser.add_argument(
         "--smips-interproscan",
         default=None,
-        help="InterProScan 6 install directory made by 'funsuite setup' (holding pipeline/, data/ and funsuite_install.json) for the SMIPS tool. Default: $FUNSUITE_INTERPROSCAN_DIR, else third_party/interproscan-6.0.2.2.",
+        help="InterProScan 6 install directory made by 'funsuite setup' (holding pipeline/, data/ and funsuite_install.json) for the SMIPS tool. Default: $FUNSUITE_INTERPROSCAN_DIR, else third_party/interproscan-6.0.3.0.",
     )
     mine_parser.add_argument(
         "--smips-interproscan-tsv",
@@ -1293,7 +1293,7 @@ def build_parser() -> argparse.ArgumentParser:
     smips_parser.add_argument(
         "--interproscan",
         default=None,
-        help="InterProScan 6 install directory made by 'funsuite setup' (holding pipeline/, data/ and funsuite_install.json). Default: $FUNSUITE_INTERPROSCAN_DIR, else third_party/interproscan-6.0.2.2.",
+        help="InterProScan 6 install directory made by 'funsuite setup' (holding pipeline/, data/ and funsuite_install.json). Default: $FUNSUITE_INTERPROSCAN_DIR, else third_party/interproscan-6.0.3.0.",
     )
     smips_parser.add_argument(
         "--interproscan-tsv",
@@ -1302,8 +1302,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     smips_parser.add_argument(
         "--applications",
-        default=",".join(INTERPROSCAN_APPLICATIONS),
-        help="Comma-separated InterProScan member databases (--applications; InterProScan 5 spellings are accepted). Only the smips.pl set is installed by 'funsuite setup': %(default)s.",
+        default=",".join(SMIPS_APPLICATIONS),
+        help="Comma-separated InterProScan member databases (--applications; InterProScan 5 spellings are accepted). Default: the smips.pl set, %(default)s; 'funsuite setup --tools interproscan' installs every free member (T255), and a member it did not install is refused.",
     )
     smips_parser.add_argument(
         "--precalc-lookup",

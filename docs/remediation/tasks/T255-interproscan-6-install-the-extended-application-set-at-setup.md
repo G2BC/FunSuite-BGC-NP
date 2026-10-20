@@ -1,6 +1,6 @@
 # T255 · InterProScan 6: install the extended application set at setup
 
-**Status:** todo
+**Status:** done (t255-interproscan-6-0-3-0-extended-set-at-setup, <this commit>; InterProScan 6.0.3.0 installed for real on the author's host into the main checkout's third_party/interproscan-6.0.3.0 by the branch's `bootstrap_interproscan` (20 free members + SignalP-Euk from the user's copy, 15 archives md5/sha256, 14 images at pinned digests, 68 min), `funsuite setup --check-only --tools interproscan,smips` ready offline, every installed member run offline on 50 proteins of NC_007199.1 with container networking off (exit 0, 513 matches, SignalP 6 and DeepTMHMM2 included), SMIPS re-measured on 6.0.3.0 with identical rows and tables; unverified: Podman/Apptainer/Singularity, Phobius (no copy, card T306), a genome-wide run (T256), the licences of seven data sets and five images)
 
 **Feature:** Step 1: one run per tool
 
@@ -58,7 +58,81 @@ Commit: `feat(interproscan): install and verify the extended InterProScan 6 appl
 
 ## Outcome
 
-(empty until the card is run)
+**What was done** (branch `t255-interproscan-6-0-3-0-extended-set-at-setup`).
+
+- `src/funsuite_bgc_np/interproscan.py` (new): InterProScan moved out of `cassis.py` and pinned to **6.0.3.0** (tag commit
+  `f3dd58b0`) on InterPro 110.0. The member table (`MEMBERS`, `LICENSED_MEMBERS`, `NOT_OFFERED`), the data archives
+  (md5 + size pinned for all 15), the image digests (all 15 images of the members, pinned from Docker Hub), the installer
+  (`bootstrap_interproscan`: staging extraction, sha256 recorded, digest-checked pulls, `licensed.conf` from T293's
+  `signalp6.interproscan_app_config()`, a format-2 `funsuite_install.json` with sizes and times), the pre-flight
+  (`check_interproscan`, `check_interproscan_health`, `licensed_config_problems`) and the command builder (`-c`,
+  `--goterms`, `--pathways`, `--formats`, `--outprefix`, `--cpus`/`--max-workers`).
+- `setup_tools.py`: `SetupStep("interproscan", after=("signalp6",), helpers=("smips",))`, `smips` now `requires` it,
+  `KNOWN_TOOLS`, `check_tool_health("interproscan")`, `bootstrap_tool("interproscan")`; setup and `--check-only` print a
+  ready tool's notes (the licensed members not installed). `cassis.py` keeps SMIPS (`SMIPS_APPLICATIONS`, its five members)
+  and imports InterProScan from the new module; `cli.py` and the SMIPS adapter docstring follow.
+- Tests: `tests/test_interproscan.py` (the moved T80/T144 tests rewritten for the full set, plus the member set, pinned
+  archives and digests, licensed configuration, health notes, full-set command, setup wiring; 57 tests) with
+  `tests/interproscan_testkit.py`; `test_cassis.py`, `test_tools.py`, `test_setup.py` adjusted.
+- Docs: `docs/bgc_mining.md` section 2.1.1 (members, measurements, verification), README (setup, asset table, pre-flight
+  table, SMIPS section), `CLAUDE.md` rows, `config/config.yaml` comments, `docs/third_party_licenses.md` section 3.4.1
+  (every member's data and image licence; the licensed ones and every unchecked or non-commercial term flagged for decision
+  13) and `NOTICE`; follow-up card **T306** (Phobius from the user's copy, then the licensed members required).
+
+**The member set of 6.0.3.0** (read from `docs/analyses.md`, `docs/licensed_applications.md`, `conf/applications.config`,
+`lib/uk/ac/ebi/interpro/InterProScan.groovy` and `modules/*/main.nf` at the tag). Every name the card expected exists:
+AntiFam, CDD, COILS, FunFam (`CATH-FunFam`), Gene3D (`CATH-Gene3D`), HAMAP, MobiDB-lite, NCBIFAM, PANTHER, Pfam, PIRSF,
+PIRSR, PRINTS, PROSITE-patterns, PROSITE-profiles, SFLD, SMART, SUPERFAMILY. The release also offers two free deep-learning
+members, **DeepTMHMM2** (decision 40) and **TMbed**, which run only when `--applications` names them; both are in the
+default set (20 members). Licensed (`LICENSED_SOFTWARE`): SignalP-Euk (wired: runs from T293's copy), Phobius (wired in
+the table and its image digest, but no installer: card T306), and three FunSuite does not run: SignalP-Prok (prokaryotic),
+DeepTMHMM 1.0 (decision 40), InterPro-N (absent from the analyses table, image not published). GO terms and pathways come
+from the InterPro archive. `--applications` cannot be combined with `--run-ml`; FunSuite always names the members.
+
+**Measured on this host** (Docker Desktop 29.7.2, macOS/arm64, EBI FTP about 2.3 MB/s; per-archive and per-image tables in
+`docs/bgc_mining.md` 2.1.1 and in the install's `funsuite_install.json`):
+
+- Data: 15 archives, **6.42 GB** compressed, **35.6 GB** unpacked (88,019 files), 2,830 s of download and 36 s of
+  extraction. CATH (Gene3D 4.9 GB + FunFam 14 GB from a 2.73 GB archive) and PANTHER (4.87 GB, 78,416 files) dominate, as
+  the card expected.
+- Images: 14, **15.5 GB** to pull, **44.6 GB** in Docker; DeepTMHMM2 (6.05 GB, 579 s) and TMbed (6.03 GB, 555 s) are 33 GB
+  of it on disk. Five were already present (four from the 6.0.2.2 install, `interpro/signalp:6.0i`).
+- Whole setup: **4,075 s** (68 min) from nothing; `funsuite setup --check-only --tools interproscan,smips` 4.1 s, both ready,
+  Phobius listed as "not installed (licensed, optional until T306)". The total stayed far under the card's limits (250 GB;
+  636 GiB free afterwards).
+
+**Verified offline**: every installed member (21, SignalP-Euk through `licensed.conf`) on the first 50 proteins of
+NC_007199.1 with `--goterms --pathways --no-matches-api`, `NXF_OFFLINE=true` and a verification-only Nextflow config
+giving every container `--network none`: no `DOWNLOAD` task, 25 container tasks exit 0, 2,923 s, 513 matches on 48
+proteins from 18 members (AntiFam, HAMAP and SFLD ran, no match), 77 rows with GO terms, 108 with pathways, SignalP 6: 8,
+DeepTMHMM2: 162, TMbed: 76.
+
+**SMIPS re-measured on 6.0.3.0** (decision 39): `funsuite smips data/genomes/NC_007199.1 --cpus 8` on the new install, 666 s
+of InterProScan. Same 4076 rows per member (Pfam 1718, SUPERFAMILY 1185, SMART 661, PROSITE patterns 341, NCBIFAM 171) in
+the same order (column 11, the run date, aside), byte-identical `smips.pl` tables, `annotation.tsv` and anchors list. The
+tracked manifest `tests/fixtures/smips/interproscan6/NC_007199.1_smips_runs.json` is this run's; the untracked files of
+the 6.0.2.2 run in the main checkout stay valid (the three fixture integration tests pass with them; the `smips.pl`
+reproduction one skips in a worktree without the clone).
+
+**Deviations from the card's older text, by decision.** Step 3 ("a missing licensed member is a pre-flight failure; state
+in README that a default run needs these licences") is superseded by decision 39: they are optional and reported until
+T306. Nextflow still comes from `funsuite-smips` (`FUNSUITE_SMIPS_ENV`): no env was created or changed (protocol);
+whether InterProScan gets its own env is T256's call. The pre-flight checks the recorded set, every data directory and
+every image digest at each run; archive hashes are checked at download (md5 against the pin and the published `.md5`)
+and recorded (sha256), not re-hashed at run time (35.6 GB). `third_party/interproscan-6.0.2.2/` is no longer read and was
+left untouched (it can be removed).
+
+**For T256** (not done here): the genome-wide run needs the deep-learning members' memory (`mem_high`, 8 GB each: on a
+Docker Desktop VM of 8.3 GB the verification gave the local executor `executor.memory = '8 GB'`, so two never ran
+together; TMbed peaked at 5.8 GB), and their CPU time under amd64 emulation is large: about 12 s per protein for TMbed and
+8 s for DeepTMHMM2 at `--cpus 2` here, so a whole fungal proteome (about 10,000 proteins) needs hours to a day on this
+host; measure it before choosing the defaults. A `docker.runOptions = '--network none'` config enforces "nothing downloads
+at run time" for Docker and worked for every member.
+
+**Unverified:** the Podman, Apptainer and Singularity routes (none installed; Apptainer pulls by digest into the files
+Nextflow looks up by tag); Phobius (no copy here; T306); a genome-wide run (T256); the licences of the AntiFam, CDD, HAMAP,
+NCBIfam, PANTHER, PIRSF and PIRSR data and of the CDD, COILS, PRINTS, SFLD and SMART images (not found in the archives,
+the InterPro documentation or the sources read; listed for decision 13's review).
 
 ## Reporting
 

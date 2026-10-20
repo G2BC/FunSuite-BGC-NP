@@ -97,6 +97,7 @@ THIRD_PARTY_TOOLS = (
     "cassis",
     "icsbgc",  # cassis.pl
     "smips",
+    "interproscan",
     "starfish",
     "raichu",
     "maspr",
@@ -676,8 +677,10 @@ def test_each_clone_is_installed_by_its_own_tool() -> None:
         bootstrap_tool("cassis")
         assert clone.call_args.kwargs["clones"] == ("cassis",)
         ips.assert_not_called()
-        bootstrap_tool("smips")
+        bootstrap_tool("smips")  # InterProScan is the `interproscan` step smips requires (T255)
         assert clone.call_args.kwargs["clones"] == ("smips",)
+        ips.assert_not_called()
+        bootstrap_tool("interproscan")
         ips.assert_called_once()
 
 

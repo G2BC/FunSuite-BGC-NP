@@ -685,18 +685,19 @@ def test_check_tool_health_cassis(tmp_path: Path) -> None:
 
 
 #: ``check_interproscan`` results for the SMIPS gate tests (the checks themselves are covered in
-#: tests/test_cassis.py).
+#: tests/test_interproscan.py).
 _IPR_READY: dict[str, list[str]] = {
     "interproscan_pipeline": [],
     "interproscan_data": [],
     "interproscan_containers": [],
+    "interproscan_licensed": [],
     "nextflow": [],
 }
 _IPR_MISSING: dict[str, list[str]] = {
     **_IPR_READY,
     "interproscan_pipeline": [
         (
-            "InterProScan 6.0.2.2 not installed in /repo/third_party/interproscan-6.0.2.2 ... "
+            "InterProScan 6.0.3.0 not installed in /repo/third_party/interproscan-6.0.3.0 ... "
             "(--interproscan-tsv)"
         )
     ],
@@ -725,7 +726,7 @@ def test_check_tool_health_smips_requires_perl_smips_pl_and_interproscan() -> No
     assert "interproscan_data" not in health["assets"]  # not evaluated without an install
     assert any("third_party/smips/smips.pl" in err for err in health["errors"])
     assert any("'perl'" in err and "smips.yaml" in err for err in health["errors"])
-    assert any("InterProScan 6.0.2.2 not installed" in err and "--interproscan-tsv" in err for err in health["errors"])
+    assert any("InterProScan 6.0.3.0 not installed" in err and "--interproscan-tsv" in err for err in health["errors"])
 
     # perl present but too new for smips.pl: the compile diagnostic is the error
     with (
@@ -1496,7 +1497,7 @@ ASSET_ROOTS = [
     ("FUNSUITE_COREFINDER_DIR", "corefinder:corefinder_assets_dir", "third_party", "corefinder"),
     ("FUNSUITE_FBGM_DIR", "fbgm:fbgm_assets_dir", "third_party", "fbgm"),
     ("FUNSUITE_ICSBGC_DIR", "icsbgc:icsbgc_assets_dir", "home", "icsbgc"),
-    ("FUNSUITE_INTERPROSCAN_DIR", "cassis:interproscan_dir", "third_party", "interproscan-6.0.2.2"),
+    ("FUNSUITE_INTERPROSCAN_DIR", "interproscan:interproscan_dir", "third_party", "interproscan-6.0.3.0"),
     ("FUNSUITE_MASPR_DIR", "maspr:maspr_root", "third_party", "maspr"),
     (
         "FUNSUITE_STACHELHAUS_NN_DIR",
@@ -1681,12 +1682,12 @@ def test_a_symlinked_default_base_gives_the_asset_root_of_its_real_path(
     """A default root is resolved like FUNSUITE_<TOOL>_DIR is (T138): InterProScan's Nextflow
     pipeline failed in its containers (exit 127) when it was reached through a link."""
     from funsuite_bgc_np import tool_assets
-    from funsuite_bgc_np.cassis import interproscan_dir, managed_interproscan_dir
+    from funsuite_bgc_np.interproscan import interproscan_dir, managed_interproscan_dir
     from funsuite_bgc_np.corefinder import corefinder_assets_dir
     from funsuite_bgc_np.mining import antismash_database_dir
 
     real = tmp_path / "bigger-disk" / "third_party"
-    (real / "interproscan-6.0.2.2" / "pipeline").mkdir(parents=True)
+    (real / "interproscan-6.0.3.0" / "pipeline").mkdir(parents=True)
     (real / "corefinder").mkdir()
     link = tmp_path / "checkout" / "third_party"
     link.parent.mkdir()
@@ -1700,8 +1701,8 @@ def test_a_symlinked_default_base_gives_the_asset_root_of_its_real_path(
     for variable in ("FUNSUITE_INTERPROSCAN_DIR", "FUNSUITE_COREFINDER_DIR", "FUNSUITE_ANTISMASH_DIR", "FUNSUITE_ICSBGC_DIR"):
         monkeypatch.delenv(variable, raising=False)
 
-    assert interproscan_dir() == real / "interproscan-6.0.2.2"
-    assert managed_interproscan_dir() == real / "interproscan-6.0.2.2"
+    assert interproscan_dir() == real / "interproscan-6.0.3.0"
+    assert managed_interproscan_dir() == real / "interproscan-6.0.3.0"
     assert (interproscan_dir() / "pipeline").is_dir()
     assert corefinder_assets_dir() == real / "corefinder"
     assert antismash_database_dir() == real / "antismash" / "databases"  # absent: still the real place
@@ -1770,6 +1771,7 @@ def test_starfish_dir_override_is_the_only_profile_directory(
         ("icsbgc", "icsbgc"),
         ("icsbgc", "cassis_clone"),  # cassis.pl delimits every ICS BGC anchor (T36)
         ("maspr", "maspr"),
+        ("interproscan", "interproscan"),
         ("smips", "interproscan"),
         ("smips", "smips_clone"),
         ("stachelhaus_nn", "stachelhaus_nn"),

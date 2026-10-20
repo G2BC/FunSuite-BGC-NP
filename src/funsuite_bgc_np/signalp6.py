@@ -13,7 +13,8 @@ code) and ``signalp-6-package/models/distilled_model_signalp6.pt`` (the fast, di
 ``<dir>/signalp-6-package/signalp`` and runs ``python -m signalp.predict ... --mode fast --model_dir
 <dir>/signalp-6-package/models`` (``modules/signalp/main.nf`` at tag 6.0.3.0). InterProScan is told where
 the copy is by a Nextflow file, ``params { appsConfig { signalp_euk { dir = "<dir>"; mode = "fast" } } }``
-(``docs/licensed_applications.md`` at 6.0.3.0), which card T255 writes from :func:`interproscan_app_config`.
+(``docs/licensed_applications.md`` at 6.0.3.0), which ``funsuite setup --tools interproscan`` writes from
+:func:`interproscan_app_config` into the install's ``licensed.conf`` (:mod:`funsuite_bgc_np.interproscan`, T255).
 The installed directory keeps the layout that file expects. Note: InterProScan labels its SignalP matches
 with the library release ``6.0i`` whatever version the copy states (``PARSE_SIGNALP`` at 6.0.3.0); the
 version of the copy is the one the manifest records.
@@ -50,7 +51,8 @@ def signalp6_dir() -> Path:
 
 def interproscan_app_config() -> dict[str, dict[str, str]]:
     """``{"signalp_euk": {"dir": <installed copy>, "mode": "fast"}}``: the ``params.appsConfig`` entry of
-    InterProScan's ``licensed.conf`` for this copy (T255 writes the file; nothing is written here)."""
+    InterProScan's ``licensed.conf`` for this copy (``interproscan.bootstrap_interproscan`` writes the file,
+    T255; nothing is written here)."""
     return {SIGNALP6_IPS_APPLICATION: {"dir": str(signalp6_dir()), "mode": SIGNALP6_MODE}}
 
 

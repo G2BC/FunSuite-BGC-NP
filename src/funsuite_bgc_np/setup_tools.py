@@ -35,11 +35,10 @@ from .cassis import (
     SMIPS_ENV_NAME,
     SMIPS_ENV_VAR,
     SMIPS_PERL_MAX_VERSION,
+    SMIPS_APPLICATIONS,
     SMIPS_PERL_MODULES,
     bootstrap_cassis,
-    bootstrap_interproscan,
     check_cassis_perl_modules,
-    check_interproscan,
     find_meme_binaries,
     meme_suite_version_problems,
     meme_suite_versions,
@@ -81,6 +80,7 @@ from .funbgcex import (
 )
 from .deeploc2 import bootstrap_deeploc2, check_deeploc2_health, esm1b_problems
 from .icsbgc import bootstrap_icsbgc, check_icsbgc_assets, icsbgc_assets_dir
+from .interproscan import bootstrap_interproscan, check_interproscan, check_interproscan_health
 from .licensed_tools import (
     LICENSED_TOOLS,
     NOT_INSTALLED,
@@ -253,7 +253,12 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
         helpers=("cassis", "meme"),
         rule_envs=("icsbgc.yaml",),
     ),
-    SetupStep("smips", helpers=("smips",), rule_envs=("smips.yaml",)),
+    # InterProScan 6.0.3.0 (T255): every free member's data and images, and the licensed members whose
+    # copy the user installed (SignalP 6 fast, T293: installed first when both are selected, so that
+    # licensed.conf names it). Nextflow and its Java come from funsuite-smips (FUNSUITE_SMIPS_ENV); the
+    # genome-wide run of Step 1 is T256's. SMIPS runs its five members on this install.
+    SetupStep("interproscan", after=("signalp6",), helpers=("smips",), rule_envs=("smips.yaml",)),
+    SetupStep("smips", requires=("interproscan",), helpers=("smips",), rule_envs=("smips.yaml",)),
     SetupStep("starfish", helpers=("starfish_toolkit",), rule_envs=("starfish.yaml",)),
     # Step 2 runs in the raichu rule env, Step 3 in bgc_mac_map.yaml. The web runner runs Step 2
     # in funsuite-raichu too, through FUNSUITE_RAICHU_ENV (T87), and checks all three Step 2 tools
@@ -293,8 +298,9 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # Licensed tools from the user's own copies (T293, decision 40): installed only when a copy is given
     # (`--licensed-package <tool>=<dir>` or FUNSUITE_<TOOL>_PACKAGE) or already installed, else reported
     # "not installed (licensed, optional)". SignalP 6 (fast) has no env: InterProScan 6.0.3.0 runs it in its
-    # own container (T255 wires it). DeepLoc 2.1 runs in funsuite-deeploc2 (FUNSUITE_DEEPLOC2_ENV) with
-    # ESM-1b in torch's hub cache; no Snakemake rule runs either yet (T275 wires DeepLoc 2.1).
+    # own container, from the licensed.conf the `interproscan` step writes (T255). DeepLoc 2.1 runs in
+    # funsuite-deeploc2 (FUNSUITE_DEEPLOC2_ENV) with ESM-1b in torch's hub cache; no Snakemake rule runs either
+    # yet (T275 wires DeepLoc 2.1).
     SetupStep("signalp6", licensed=True),
     SetupStep("deeploc2", helpers=("deeploc2",), licensed=True),
 )
@@ -324,6 +330,7 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "icsbgc",
         "cassis",
         "smips",
+        "interproscan",
         "starfish",
         "bigscape",
         "mibig_blast",
@@ -924,10 +931,10 @@ def check_tool_health(
         # The wrapper (T35) runs InterProScan on the proteome and the upstream smips.pl on its
         # TSV: ready only with biopython, the smips.pl clone, a perl that loads the modules
         # smips.pl imports and compiles it (perl < 5.24, workflow/envs/smips.yaml), and
-        # InterProScan 6 (T80): the install of FUNSUITE_INTERPROSCAN_DIR or funsuite setup at
-        # release 6.0.2.2, every data directory and image a run would otherwise download, and
-        # Nextflow >= 25.10.4 on a Java its launcher accepts. A TSV computed elsewhere
-        # (--interproscan-tsv) is verified by prepare_smips instead.
+        # InterProScan 6 (T80, T255): the install of FUNSUITE_INTERPROSCAN_DIR or funsuite setup at
+        # release 6.0.3.0, every data directory and image a run of SMIPS's five members would
+        # otherwise download, and Nextflow >= 25.10.4 on a Java its launcher accepts. A TSV computed
+        # elsewhere (--interproscan-tsv) is verified by prepare_smips instead.
         _check_packages(status, {"Bio": "biopython"})
 
         retired = retired_cassis_dir_problem()
@@ -981,11 +988,12 @@ def check_tool_health(
                         + perl_env_hint(SMIPS_ENV_VAR, SMIPS_ENV_NAME)
                     )
 
-        interproscan = check_interproscan()
+        interproscan = check_interproscan(applications=SMIPS_APPLICATIONS)
         status["binaries"]["nextflow"] = not interproscan["nextflow"]
         status["assets"]["interproscan_pipeline"] = not interproscan["interproscan_pipeline"]
         for key in ("interproscan_data", "interproscan_containers"):
-            # evaluated only when an install was found; a reported problem always counts
+            # evaluated only when an install was found; a reported problem always counts (SMIPS runs
+            # no licensed member, so the licensed configuration is the `interproscan` tool's check)
             if not interproscan["interproscan_pipeline"] or interproscan[key]:
                 status["assets"][key] = not interproscan[key]
         for problems in interproscan.values():
@@ -1104,6 +1112,11 @@ def check_tool_health(
         # versions (paras, scikit-learn), probed in its interpreter; nothing runs.
         return check_paras_health()
 
+    elif name == "interproscan":
+        # InterProScan 6.0.3.0 (T255): the release, every free member's data and images at their pinned
+        # digests, licensed.conf matching the licensed copies installed, and Nextflow. A licensed member
+        # that is not installed is a note, never a failure (decision 39).
+        return check_interproscan_health()
     elif name == "signalp6":
         # SignalP 6.0 fast from the user's licensed copy (T293): the installed copy's manifest, layout and
         # file sizes. Not installed: "not installed (licensed, optional)" (`optional` in the record).
@@ -1417,9 +1430,13 @@ def bootstrap_tool(
         bootstrap_cassis(reporter=reporter, clones=("cassis",))
         return True
     elif name == "smips":
-        # The smips.pl clone, then InterProScan 6 with its data and images (T80; needs a
-        # container engine, otherwise nothing is downloaded).
+        # The smips.pl clone; InterProScan 6 is the `interproscan` step, which SETUP_STEPS makes a
+        # requirement (T255).
         bootstrap_cassis(reporter=reporter, clones=("smips",))
+        return True
+    elif name == "interproscan":
+        # InterProScan 6.0.3.0 with every free member's data and images and the licensed members installed
+        # (T80, T255; needs a container engine, otherwise nothing is downloaded).
         bootstrap_interproscan(reporter=reporter)
         return True
     elif name == "starfish":
@@ -1828,6 +1845,9 @@ def _print_health(step: SetupStep, health: Mapping[str, Any]) -> None:
         programs = health.get("versions") or {}
         verified = f" ({', '.join(f'{name} {value}' for name, value in programs.items())})" if programs else ""
         print(f"  ✓ {step.tool}{version}: ready{verified}{where}")
+        for note in health.get("notes", []):
+            # what is optional and absent (a licensed InterProScan member, T255): never a failure
+            print(f"    - {note}")
         return
     if health.get("optional"):
         print(f"  - {step.tool}: {not_installed_note(step.tool)}")
@@ -1835,6 +1855,8 @@ def _print_health(step: SetupStep, health: Mapping[str, Any]) -> None:
     print(f"  ✗ {step.tool}: NOT ready{where}")
     for err in health.get("errors", []):
         print(f"    - {err}")
+    for note in health.get("notes", []):
+        print(f"    - {note}")
     if step.env is not None:
         spec = TOOL_ENVS[step.env]
         print(

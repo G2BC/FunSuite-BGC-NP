@@ -168,7 +168,7 @@ conda for the user and are not linked into FunSuite's code.
 | perl, BioPerl and CPAN modules (List::AllUtils 0.19, Roman 1.24, Sys::CpuAffinity 1.12, Text::Autoformat 1.75) | perl GPL-1.0-or-later OR Artistic-1.0-Perl; BioPerl `perl_5`; List::AllUtils Artistic-2.0; the others `perl_5` (MetaCPAN) | interpreters of the two scripts |
 | MEME Suite 4.11.2 (T257; 4.12.0 until then) | **UC custom licence: educational, research and non-profit use only**; commercial use needs a licence from UC San Diego (`info/licenses/COPYING` of bioconda `meme-4.11.2` build 9, "Copyright (c) 1994-2015 The Regents of the University of California", the same terms as 4.12.0's `info/LICENSE.txt`; conda `license: Custom`) | `meme` / `fimo` binaries called by `cassis.pl`, and by antiSMASH's CASSIS from T258 (one `bin/`, `FUNSUITE_MEME_DIR`) |
 | Nextflow 26.04.3, OpenJDK 17 | Apache-2.0; GPL-2.0-or-later WITH Classpath-exception-2.0 (conda) | InterProScan's runtime |
-| InterProScan 6.0.2.2 (`d431542`) | Apache-2.0 (`LICENSE` in the clone; docs `index.md`) | Nextflow pipeline; its member-tool images `interpro/pftools`, `interpro/hmmer`, `interpro/smart`, `interpro/groovy` run in containers |
+| InterProScan 6.0.3.0 (`f3dd58b`, T255) | Apache-2.0 (`LICENSE` in the clone; `manifest.license` of its `nextflow.config`; InterPro documentation, "License": "The included scanning tools and signature collections may be under different license terms") | Nextflow pipeline; every member tool runs in its own container image, pulled at setup at a pinned digest: the members, their data and their images are in section 3.4.1 |
 | starfish 1.1.0 toolkit (`egluckthaler::starfish`) | starfish AGPL-3.0-or-later; metaeuk GPL-3.0 (`LICENCE.md`); mmseqs2 GPLv3; mcl GPL3; circos GPLv2; eggnog-mapper AGPL-3.0-only (conda); prodigal GPL v3; bedtools MIT; HMMER 3.3.2 BSD; mummer4 Artistic-2.0; samtools MIT; minimap2 MIT; mafft BSD-3-Clause; blast public domain; sourmash BSD-3-Clause (conda metadata of `funsuite-starfish-toolkit`) | `starfish`, `metaeuk`, `hmmsearch`, `bedtools` binaries |
 | HMMER 3.4 | BSD-3-Clause (`LICENSE` of EddyRivasLab/hmmer; conda `BSD`) | `hmmsearch` / `hmmpress` binaries |
 | MASPR runtime (`maspr_server.py`, `aden_predict`, `maspr_model.pt`, `bf975f7`) | **no licence** (no LICENSE at `bf975f7`; GitHub API `license: null`) | since T190 a batch driver process in `funsuite-maspr` that imports upstream's `maspr_server.py` and calls its route function (a file of the package run by path, `maspr_driver.py`: no funsuite code is imported in that env, nothing of the upstream file is copied; before T190 the run mode was a local HTTP server, `uvicorn maspr_server:app`, queried over loopback) |
@@ -195,9 +195,45 @@ conda for the user and are not linked into FunSuite's code.
 | `pfam_biosynthetic.txt` (Fungal_ICSBGCs `dd5d13e`) | **no licence** |
 | antiSMASH databases (`download-antismash-databases`: Pfam 35.0, KnownClusterBlast 4.0, ClusterBlast, ClusterCompare, CompaRiPPson, MITE, NRPS/PKS models, Resfams, TIGRFAMs) | Pfam CC0 1.0 (InterPro documentation, "License"); KnownClusterBlast / ClusterCompare are built from MIBiG, CC BY 4.0; the others were not checked individually in T65 |
 | `PF05141.hmm` (from that Pfam, or the InterPro API) | CC0 1.0 |
-| InterPro 110.0 data for SMIPS (InterPro, Pfam, SUPERFAMILY 1.75, SMART 9.0, PROSITE 2026_01, NCBIfam) | InterPro, Pfam, PRINTS and SFLD CC0 1.0 (InterPro documentation); **PROSITE CC BY-NC-ND 4.0** (prosite.expasy.org licence page); **SMART data "free to academics, but not commercial users"** (SMART "Usage terms and conditions"); **SUPERFAMILY: own licence agreement**, free for academic and corporate users after registration (`data/superfamily/1.75/LICENSE` of the archive); NCBIfam not checked |
+| InterPro 110.0 data of every free InterProScan member (T255; SMIPS's five among them) | per member in section 3.4.1 |
 | ADMET-AI models | inside the MIT wheel |
 | CHAMOIS model and HMMs | inside the GPL-3.0-or-later conda package |
+
+### 3.4.1 InterProScan 6.0.3.0: every member, its data and its image (T255)
+
+`funsuite setup --tools interproscan` installs every free member of InterProScan 6.0.3.0 (decision 39): the InterPro 110.0
+data archives (md5-pinned, sha256 recorded in `funsuite_install.json`) and the member-tool images (digest-pinned in
+`src/funsuite_bgc_np/interproscan.py`). It ships, commits or repackages none of them; they are downloaded for the user, who
+runs them under the terms below. The licensed members run only from the user's own copy (section 3.8) and are **flagged for
+decision 13's AGPL review**, as is every data or tool licence with a non-commercial clause. "Not checked" means that no
+licence statement was found in the archive, the InterPro documentation or the source read on 2026-10-19: those rows are for
+the same review, not settled here.
+
+| Member | Data (InterPro 110.0 archive) and its terms (source) | Image and the licence of the tool in it (source) |
+| --- | --- | --- |
+| InterPro (entries, GO terms, pathways: `--goterms --pathways`) | `interpro-110.0`: **CC0 1.0** (InterPro documentation, "License") | `interpro/groovy:4.0.27-1` (Groovy, Apache-2.0; the image's other contents not checked) |
+| AntiFam | `antifam-8.0`: not checked (an Xfam resource; no licence file in the archive) | `interpro/hmmer:3.3` (HMMER, BSD-3-Clause) |
+| CATH-Gene3D, CATH-FunFam | `cath-4.3.0` (one archive for both): **CC BY 4.0** (cathdb.info: "licensed under a Creative Commons Attribution 4.0 International License") | `interpro/cath:0.16.10` (cath-tools, **GPL-3.0**, GitHub API) |
+| CDD | `cdd-3.21`: not checked (NCBI; CDD imports models from Pfam, SMART, COG and others, whose own terms then apply) | `interpro/cdd:1.0` (rpsblast/rpsbproc; not checked) |
+| COILS | none | `interpro/ncoils:2.2.1` (ncoils; not checked) |
+| DeepTMHMM2 (deep learning, default) | none (weights inside the image) | `interpro/deeptmhmm2:0.1.0-ffccb76`: **free for academic use** per the README, no LICENSE file (section 3.8) |
+| HAMAP | `hamap-2026_01`: not checked (SIB; Expasy's terms defer to each resource's own) | `interpro/pftools:3.2.12` (pftools, **GPL-2.0**, GitHub API `sib-swiss/pftools3`) |
+| MobiDB-lite | none | `interpro/idrpred:1.0.3` (idrpred / MobiDB-lite, **GPL-2.0**, GitHub API) |
+| NCBIFAM (incl. TIGRFAMs) | `ncbifam-20.0`: not checked | `interpro/hmmer:3.3` |
+| PANTHER | `panther-19.0`: not checked (pantherdb.org's terms page answered 403) | `interpro/panther:1.0` (TreeGrafter, **GPL-3.0**, GitHub API) |
+| Pfam | `pfam-38.2`: **CC0 1.0** (InterPro documentation) | `interpro/hmmer:3.3` |
+| PIRSF, PIRSR | `pirsf-3.10`, `pirsr-2025_05`: not checked | `interpro/hmmer:3.3` |
+| PRINTS | `prints-42.0`: **CC0 1.0** (InterPro documentation) | `interpro/fingerprintscan:3.597.ebiftp` (FingerPRINTScan; not checked) |
+| PROSITE-patterns, PROSITE-profiles | `prosite-2026_01`: **CC BY-NC-ND 4.0** (prosite.expasy.org licence page) | `interpro/pftools:3.2.12` (**GPL-2.0**) |
+| SFLD | `sfld-4`: **CC0 1.0** (InterPro documentation) | `interpro/sfld:ebiftp` (not checked) |
+| SMART | `smart-9.0`: **"free to academics, but not commercial users"** (smart.embl.de, "Usage terms and licensing") | `interpro/smart:1.0` (not checked) |
+| SUPERFAMILY | `superfamily-1.75`: **own licence agreement**, free for academic and corporate users after registration (`LICENSE` in the archive) | `interpro/hmmer:3.3` |
+| TMbed (deep learning, default) | none (models inside the image) | `interpro/tmbed:1.0.2` (TMbed, **Apache-2.0**, GitHub API `BernhoferM/TMbed`; its ProtT5 encoder: the ProtTrans repository is MIT, the Hugging Face model card states no licence) |
+| SignalP-Euk (licensed, run when installed) | the user's own SignalP 6 fast copy (section 3.8) | `interpro/signalp:6.0i` (the runtime only: the program comes from the user's copy, mounted at run time) |
+| Phobius (licensed, not installable yet: card T306) | the user's own Phobius 1.01 copy: **licensed by Stockholm University** (https://software.sbc.su.se/phobius.html) | `interpro/phobius:1.01` (digest pinned; not pulled until a copy is installed) |
+
+Not run (recorded in `interproscan.NOT_OFFERED`): SignalP-Prok (the prokaryotic model), DeepTMHMM 1.0 (decision 40) and
+InterPro-N (no catalogue entry, image not published).
 
 ### 3.5 Web services
 
@@ -236,14 +272,14 @@ the sdist or the wheel. Each user downloads them from DTU under their own licenc
 signalp6,deeploc2 --licensed-package signalp6=<dir> --licensed-package deeploc2=<dir>` copies that user's directory into
 `third_party/` (git-ignored) with a manifest (`src/funsuite_bgc_np/licensed_tools.py`). Without them the pre-flight reports
 "not installed (licensed, optional)" and every default run works (decision 39). All three below are flagged for decision
-13's AGPL review before a public release: an AGPL program that runs a licensee's copy of a program whose licence forbids
+13's AGPL review before a public release, and so is Phobius (section 3.4.1, card T306): an AGPL program that runs a licensee's copy of a program whose licence forbids
 "integrat[ing it] into other software" given to third parties is a question for that review, not settled here.
 
 | Tool | Licence (source, read 2026-10-19) | How FunSuite uses it |
 | --- | --- | --- |
-| SignalP 6.0, fast (distilled) model (DTU Health Tech; Teufel et al., *Nat. Biotechnol.* 2022, doi:10.1038/s41587-021-01156-3); the package states `__version__ = "6.0h"` | **DTU Health Tech academic software licence** (`signalp-6.0_license.txt` next to the user's package): free for academic, educational or research institutions, for internal research at one site; no giving the program to third parties or licensing software that includes it, alone or integrated, to third parties; no modification without DTU's written consent; no commercial use; copies only for internal use and back-up, with the notices kept. Commercial users need a licence from health-software@dtu.dk | copied by `funsuite setup` from the user's own extracted package into `third_party/signalp6` (`FUNSUITE_SIGNALP6_DIR`), unmodified; run by InterProScan 6.0.3.0 as its `signalp_euk` member in InterProScan's own container `interpro/signalp:6.0i` (T255 writes the `licensed.conf` that points at it). FunSuite never imports it |
+| SignalP 6.0, fast (distilled) model (DTU Health Tech; Teufel et al., *Nat. Biotechnol.* 2022, doi:10.1038/s41587-021-01156-3); the package states `__version__ = "6.0h"` | **DTU Health Tech academic software licence** (`signalp-6.0_license.txt` next to the user's package): free for academic, educational or research institutions, for internal research at one site; no giving the program to third parties or licensing software that includes it, alone or integrated, to third parties; no modification without DTU's written consent; no commercial use; copies only for internal use and back-up, with the notices kept. Commercial users need a licence from health-software@dtu.dk | copied by `funsuite setup` from the user's own extracted package into `third_party/signalp6` (`FUNSUITE_SIGNALP6_DIR`), unmodified; run by InterProScan 6.0.3.0 as its `signalp_euk` member in InterProScan's own container `interpro/signalp:6.0i`: `funsuite setup --tools interproscan` writes the install's `licensed.conf` that points at the copy and pulls that image only when the copy is installed (T255). FunSuite never imports it |
 | DeepLoc 2.1 (DTU Health Tech; Odum et al., *Nucleic Acids Res.* 2024, doi:10.1093/nar/gkae237), Fast model | **DTU Health Tech academic software licence** (`deeploc-2.1_license.txt` next to the user's package; the same text as SignalP's, the program name aside) | copied by `funsuite setup` from the user's own package into `third_party/deeploc2` (`FUNSUITE_DEEPLOC2_DIR`), unmodified and never pip-installed; a batch driver (`deeploc2_driver.py`, a file of FunSuite run by path) in the helper env `funsuite-deeploc2` puts that copy on `sys.path` and calls upstream's `DeepLoc2.deeploc2.main` in a separate process (`funsuite deeploc2`; BGC Annotate from T275). Its Accurate model (ProtT5) is refused: it would download at run time |
-| DeepTMHMM2 (`fteufel/DeepTMHMM2`; InterProScan 6.0.3.0 builds `interpro/deeptmhmm2:0.1.0-ffccb76` from the fork `matthiasblum/DeepTMHMM2`, checkpoints inside) | **no LICENSE file** (GitHub API `license: null`); README: "The downloadable version is free for academic use. Please inquire for commercial licensing."; `pyproject.toml` classifier "License :: OSI Approved :: MIT License"; InterProScan logs "DeepTMHMM2 is free for academic use. Commercial users should contact https://dtu.biolib.com/DeepTMHMM2 for licensing." The README and the classifier disagree; the README's academic-use statement is the one observed | run by InterProScan 6.0.3.0 from its own image, pulled at setup (T255); FunSuite installs nothing of it and never imports it. DeepTMHMM 1.0 (by email to licensing@biolib.com) is not used (decision 40) |
+| DeepTMHMM2 (`fteufel/DeepTMHMM2`; InterProScan 6.0.3.0 builds `interpro/deeptmhmm2:0.1.0-ffccb76` from the fork `matthiasblum/DeepTMHMM2`, checkpoints inside) | **no LICENSE file** (GitHub API `license: null`); README: "The downloadable version is free for academic use. Please inquire for commercial licensing."; `pyproject.toml` classifier "License :: OSI Approved :: MIT License"; InterProScan logs "DeepTMHMM2 is free for academic use. Commercial users should contact https://dtu.biolib.com/DeepTMHMM2 for licensing." The README and the classifier disagree; the README's academic-use statement is the one observed | run by InterProScan 6.0.3.0 from its own image, pulled at setup at a pinned digest as a member of the default set (T255); FunSuite installs nothing else of it and never imports it. DeepTMHMM 1.0 (by email to licensing@biolib.com) is not used (decision 40) |
 | ESM-1b `esm1b_t33_650M_UR50S` (`.pt` 7,828,576,466 bytes and its contact-regression head, from `dl.fbaipublicfiles.com/fair-esm/`, the files fair-esm 2.0.0 fetches; DeepLoc 2.1's Fast model) | fair-esm / `facebookresearch/esm`: **MIT** (GitHub API `license: mit`; the README states it for the source code and names no separate licence for the pre-trained weights) | downloaded by `funsuite setup --tools deeploc2` into torch's hub cache (size and sha256 pinned in `deeploc2.py`; the files' md5 matched the server's ETags on 2026-10-19), where fair-esm reads them; never shipped |
 
 ## 4. Obligations that apply whatever licence is chosen (now carried by `NOTICE`)
@@ -255,7 +291,7 @@ signalp6,deeploc2 --licensed-package signalp6=<dir> --licensed-package deeploc2=
   wherever their predictions are published.
 - **Non-commercial restrictions the user inherits** (FunSuite downloads or calls these, never
   redistributes them): MEME Suite 4.11.2 (used by CASSIS, ICS-BGC and antiSMASH's CASSIS), PROSITE and SMART data
-  (installed with InterProScan for SMIPS), SUPERFAMILY's licence agreement, and ClassyFire's
+  (installed with InterProScan, section 3.4.1, whose unchecked rows belong to the same review), SUPERFAMILY's licence agreement, and ClassyFire's
   commercial re-distribution clause for its classifications.
 - **Licensed by DTU Health Tech, installed only from each user's own copy** (section 3.8): SignalP 6.0 and DeepLoc 2.1
   (academic licences that forbid redistribution and modification); DeepTMHMM2 is free for academic use per its README.

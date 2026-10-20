@@ -4411,7 +4411,7 @@ class TestSMIPSParser:
 
     @pytest.mark.integration
     def test_reads_the_real_interproscan6_run(self, interproscan6_fixture):
-        """InterProScan 6.0.2.2 + smips.pl on the same chromosome (fixtures/smips/interproscan6, T80).
+        """InterProScan 6 + smips.pl on the same chromosome (fixtures/smips/interproscan6, T80; 6.0.3.0 since T255).
 
         The run's TSV and tables are not tracked (T121: PROSITE and SMART rows), so this runs on a
         host that has them; the tracked runs above are the unit-tier coverage of the parser."""
@@ -4429,9 +4429,9 @@ class TestSMIPSParser:
         assert glip.domains[0]["ipr"] == ["IPR000873", "IPR020845"]
         # The InterProScan release and data behind the anchor travel with every record.
         assert glip.metadata["interproscan"] == {
-            "mode": "run", "tsv": None, "release": "6.0.2.2", "interpro": "110.0",
+            "mode": "run", "tsv": None, "release": "6.0.3.0", "interpro": "110.0",
         }
-        assert glip.metadata["tool_version"]["interproscan"] == "6.0.2.2"
+        assert glip.metadata["tool_version"]["interproscan"] == "6.0.3.0"
         assert glip.metadata["tool_version"]["member_databases"]["SMART"] == "9.0"
         pyr2 = by_id["AFUA_6G13930"]
         assert (pyr2.raw_class, pyr2.metadata["domain_arrangement"]) == ("PKS", "KS-AT-DH-MT-KR-PP")

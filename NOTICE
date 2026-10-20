@@ -102,7 +102,8 @@ licences. FunSuite's licence does not change any of these terms.
   California licence (bioconda package meme-4.12.0, info/LICENSE.txt): educational, research and
   non-profit use without fee; anyone wanting commercial use should contact the Technology
   Transfer Office of UC San Diego.
-- PROSITE (part of the InterPro data InterProScan uses for SMIPS): copyrighted by the SIB Swiss
+- PROSITE (part of the InterPro data of InterProScan 6.0.3.0, which `funsuite setup --tools
+  interproscan` installs with every free member): copyrighted by the SIB Swiss
   Institute of Bioinformatics, CC BY-NC-ND 4.0 (prosite.expasy.org/prosite_license.html).
 - SMART (same data): the Hidden Markov Models, alignments and thresholds are "available via a
   license ... free to academics, but not commercial users" (smart.embl.de, "Usage terms and
@@ -120,8 +121,16 @@ licences. FunSuite's licence does not change any of these terms.
   nothing of them: `funsuite setup --licensed-package <tool>=<dir>` installs the copy each user
   downloaded from DTU under their own licence into third_party/ (git-ignored), and without it the
   tools are "not installed (licensed, optional)". DeepTMHMM2, run by InterProScan 6.0.3.0 from its
-  own image, is "free for academic use" per its README (no LICENSE file). See
-  docs/third_party_licenses.md, section 3.8.
+  own image as a member of the default set, is "free for academic use" per its README (no LICENSE
+  file). Phobius 1.01 (Stockholm University licence) is an InterProScan member FunSuite runs only
+  from a user's own copy, which it cannot install yet (card T306). See
+  docs/third_party_licenses.md, sections 3.4.1 and 3.8.
+- The other InterProScan 6.0.3.0 members (T255): InterPro, Pfam, PRINTS and SFLD data are CC0 1.0
+  and CATH's CC BY 4.0; the member tools in its images are GPL-2.0 (pftools, idrpred), GPL-3.0
+  (cath-tools, TreeGrafter), Apache-2.0 (TMbed) or BSD (HMMER); the terms of the AntiFam, CDD,
+  HAMAP, NCBIfam, PANTHER, PIRSF and PIRSR data and of five images were not found and are flagged,
+  with the licensed members, for the AGPL-3.0 public-release review (board decision 13).
+  docs/third_party_licenses.md, section 3.4.1, lists each one.
 
 The programs `funsuite setup` installs in their own environments keep their own licences; several
 are copyleft (antiSMASH, BiG-SCAPE, starfish and PARAS/PARASECT AGPL; DIAMOND, CASSIS, SMIPS,

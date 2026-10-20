@@ -204,7 +204,7 @@ icsbgc:
 
 # SMIPS: the upstream smips.pl (Wolf et al. 2016, doi:10.1093/bioinformatics/btv713) on
 # InterProScan 6 output (T35, T80). The wrapper writes the proteome and runs the
-# InterProScan 6.0.2.2 Nextflow pipeline that `funsuite setup` installed, offline
+# InterProScan 6.0.3.0 Nextflow pipeline that `funsuite setup` installed, offline
 # (`nextflow run <install>/pipeline/main.nf -profile <engine> --input proteins.fasta
 # --datadir <install>/data --interpro 110.0 --skip-interpro-version-check --applications
 # <applications> --formats tsv --outprefix proteins.fasta --max-workers <rule threads>
@@ -241,9 +241,9 @@ cassis:
   time_min: 120
 
 smips:
-  # InterProScan 6.0.2.2 install directory made by `funsuite setup` (pipeline/, data/,
-  # funsuite_install.json). Leave empty to use FUNSUITE_INTERPROSCAN_DIR, else
-  # third_party/interproscan-6.0.2.2/. The Snakemake pre-flight (onstart) exports it as
+  # InterProScan 6.0.3.0 install directory made by `funsuite setup --tools interproscan`
+  # (pipeline/, data/, funsuite_install.json). Leave empty to use FUNSUITE_INTERPROSCAN_DIR, else
+  # third_party/interproscan-6.0.3.0/. The Snakemake pre-flight (onstart) exports it as
   # FUNSUITE_INTERPROSCAN_DIR. InterProScan 6 needs a container engine (Docker, Podman,
   # Apptainer or SingularityCE) on the host; Nextflow comes from workflow/envs/smips.yaml.
   interproscan: ""
@@ -255,9 +255,10 @@ smips:
   interproscan_tsv: ""
   # InterProScan member databases (--applications). Default: the set smips.pl uses (its line
   # 305 names them PrositePatterns,SuperFamily,PfamA,SMART,TIGRFAM for InterProScan
-  # 5.19-5.33), in the InterProScan 6 spellings (NCBIFAM includes TIGRFAMs). `funsuite setup`
-  # installs the data and images of this set only; other databases are refused at pre-flight
-  # because InterProScan 6 would download their data at run time.
+  # 5.19-5.33), in the InterProScan 6 spellings (NCBIFAM includes TIGRFAMs). `funsuite setup
+  # --tools interproscan` installs every free member of InterProScan 6.0.3.0 (T255); a member it
+  # did not install (a licensed one without the user's copy) is refused at pre-flight, because
+  # InterProScan 6 would download its data at run time or cannot run it.
   applications: ["PROSITE-patterns", "SUPERFAMILY", "Pfam", "SMART", "NCBIFAM"]
   # true re-enables InterProScan's online Matches API lookup of precalculated matches
   # (default off: --no-matches-api, every analysis runs locally).

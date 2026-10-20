@@ -2,7 +2,8 @@
 
 The first SMIPS run in FunSuite where the InterProScan step was real (T80). The parent directory's
 TSV is a hand-assembled table in the InterProScan layout, because InterProScan 5 could not run on
-the development host. Here `funsuite smips` ran InterProScan 6.0.2.2 on the whole proteome, and then
+the development host. Here `funsuite smips` ran InterProScan 6 on the whole proteome (6.0.2.2 in T80; re-measured on
+6.0.3.0 in T255, see "Provenance"), and then
 the upstream `smips.pl` on its TSV. Every file is what the wrapper, InterProScan and `smips.pl`
 wrote, apart from the reduced TSV described under "Files".
 
@@ -29,7 +30,7 @@ The unit tier keeps `smips.pl`'s tables covered through the tracked parent fixtu
 `PROSITE patterns` and `NCBIFAM` names) and the parse of this run's anchors.
 
 To get the files back, regenerate the run with the command of the provenance table below, on a host
-where `funsuite setup --tools smips` is done (InterProScan 6.0.2.2, Docker or Apptainer, and the
+where `funsuite setup --tools smips` is done (InterProScan 6.0.3.0 through the `interproscan` step, Docker or Apptainer, and the
 `funsuite-smips` env), and copy its files here from the repository root. `proteins.fasta.tsv` is the
 run's TSV reduced to the rows of the proteins that `anchor_gene_domains.csv` lists, the property
 `test_real_interproscan6_output_is_the_layout_smips_pl_reads` checks:
@@ -53,11 +54,11 @@ have to be updated together with the two tracked files.
 
 | item | value |
 | --- | --- |
-| command | `funsuite smips data/genomes/NC_007199.1 --output-dir <scratch>/results --cpus 8`, inside an env built from `workflow/envs/smips.yaml` (osx-64 under Rosetta: perl 5.22.0, Nextflow 26.04.3, openjdk 17.0.18) |
+| command | `funsuite smips data/genomes/NC_007199.1 --output-dir <scratch>/results --cpus 8`, from the root env with `FUNSUITE_SMIPS_ENV` naming `funsuite-smips` (osx-64 under Rosetta: perl 5.22.0, Nextflow 26.04.3, openjdk 17); the first run (T80) ran inside that env |
 | genome | `data/genomes/NC_007199.1/NC_007199.1.gbk` (record `NC_007199.1` of `GCF_000002655.1`); 1248 CDS → 1248 proteins, `annotation.tsv` identical to the parent fixture's |
-| InterProScan | 6.0.2.2 (`ebi-pf-team/interproscan6` commit `d431542d`), InterPro data 110.0 (Pfam 38.2, NCBIFAM 20.0, SMART 9.0, SUPERFAMILY 1.75, PROSITE 2026_01), installed by `funsuite setup` (`bootstrap_interproscan`); `-profile docker`, Docker Desktop 29.7.2 on macOS/arm64 running the linux/amd64 member-tool images under emulation; `--applications PROSITE-patterns,SUPERFAMILY,Pfam,SMART,NCBIFAM --formats tsv --interpro 110.0 --skip-interpro-version-check --no-matches-api --max-workers 8`, `NXF_OFFLINE=true`. No `DOWNLOAD` task ran, and there was no network lookup |
+| InterProScan | **6.0.3.0** (`ebi-pf-team/interproscan6` commit `f3dd58b0`; T255), InterPro data 110.0 (Pfam 38.2, NCBIFAM 20.0, SMART 9.0, SUPERFAMILY 1.75, PROSITE 2026_01), installed by `funsuite setup --tools interproscan` (`interproscan.bootstrap_interproscan`, every free member installed, SMIPS's five run); the first run (T80) used 6.0.2.2 (`d431542d`) on the same data; `-profile docker`, Docker Desktop 29.7.2 on macOS/arm64 running the linux/amd64 member-tool images under emulation; `--applications PROSITE-patterns,SUPERFAMILY,Pfam,SMART,NCBIFAM --formats tsv --interpro 110.0 --skip-interpro-version-check --no-matches-api --max-workers 8`, `NXF_OFFLINE=true`. No `DOWNLOAD` task ran, and there was no network lookup |
 | `smips.pl` | clone `cfbd7fc` of https://github.com/lu-p-us/smips (`third_party/smips/`) |
-| run date / runtime | 2026-09-24; InterProScan 551 s, `smips.pl` 0.4 s. A first run (623 s for InterProScan) gave byte-identical `smips.pl` tables and the same InterProScan rows |
+| run date / runtime | 2026-10-20 on 6.0.3.0: InterProScan 666 s, the whole command 673 s. The tracked manifest is this run's. It gave the same 4076 InterProScan rows as the 6.0.2.2 runs of 2026-09-24 (551 s and 623 s) in the same order, the run date of column 11 aside (the 202 rows of the reduced TSV compared one by one), and byte-identical `smips.pl` tables, `annotation.tsv` and anchors list, so the untracked files of the 6.0.2.2 run still match the manifest |
 | result | 4076 InterProScan rows (Pfam 1718, SUPERFAMILY 1185, SMART 661, PROSITE patterns 341, NCBIFAM 171); 10 anchor genes: NRPS 4 (`AFUA_6G09610`, gliP `AFUA_6G09660`, fmqC `AFUA_6G12050`, fmqA `AFUA_6G12080`), NRPS-like* 2 (fsqF `AFUA_6G03480`, `AFUA_6G08560`), DMATS 2 (`AFUA_6G07240`, `AFUA_6G13980` of the pyripyropene cluster), PKS 1 (pyr2 `AFUA_6G13930`, `KS-AT-DH-MT-KR-PP`), trans-AT 1 (`AFUA_6G13820`) |
 
 What the TSV shows about the InterProScan 6 layout, which `smips.pl` accepts unchanged:
