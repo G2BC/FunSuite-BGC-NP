@@ -15,6 +15,7 @@ Written 2026-10-19 against base `f1f9320` (branch `t239-…`, 2026-10-16) of the
   - T271, if the eggNOG-mapper v3 beta fails;
   - T276, the TF roles.
 - **Stacking (decision 39, 2026-10-19).** Each card is based on the previous card's branch and pushed with a pull request whose base is that branch; a step 0 "check T<n> merged" means "T<n> is in the stack below". Order of the stack: board → T249 → T262 → decision 40 → T293 → T292 → T250 → T251 → T252 → T253 → T254 → T263 → T265 → T266 → then the rest of the default path. T292 (rename BGC-MAC/BGC-MAP's `bgc_annotation` names) was added on 2026-10-19.
+- **Decision 41 (2026-10-20).** InterProScan runs only on the consolidated BGCs' proteins, inside BGC Annotate; SMIPS reads that run and leaves BGC Mining; pathways keep MetaCyc and fungal Reactome only; TMbed or DeepTMHMM2 by measurement. Implemented by T316, T325 and T329, queued right after T276 (T316 first: T277 onwards read its run).
 - Two merge trains:
   - **Renumbering:** T250 → T251 → T252 → T253 → T254, merged together with T265 + T266, so `main` never shows five steps without Step 2. Steps 2 and 3 run in parallel after Step 1.
   - **antiSMASH/CASSIS:** T257 → T258 → T259 → T260. T258 re-takes the Steps 3–5 baselines and needs your acceptance of the differences.

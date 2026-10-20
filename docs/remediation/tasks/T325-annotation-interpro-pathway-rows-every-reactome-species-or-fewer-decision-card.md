@@ -1,6 +1,6 @@
 # T325 · Annotation: InterPro's pathway rows, every Reactome species or fewer? (decision card)
 
-**Status:** todo (decision needed: keep every pathway InterPro cross-references (today), keep MetaCyc and the Reactome events of fungal species only, or keep one row per Reactome event)
+**Status:** todo (decided 2026-10-20, decision 41: option B, keep MetaCyc and the Reactome events of fungal species only)
 
 **Feature:** BGC Annotate (Step 2)
 
@@ -9,6 +9,10 @@ BGC Annotate (Step 2) · effort S once decided · depends on: T268 (stacked belo
 **Order.** Before T279 (reconciliation reads every evidence row) and T280 (exports).
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, `docs/bgc_annotate.md` §12 and the files listed under **Files**.
+
+## Decided (the user, 2026-10-20, decision 41)
+
+- Option B: "keep only fungal reactome pathways plus MetaCyc." The `interproscan_ingest` annotator (T268) writes a `pathway` row only for a MetaCyc pathway or a Reactome event of a fungal species; the rule (how a Reactome event's species is read and what counts as fungal) is written in the spec (§12) with its source, and the other cross-references are counted in the run summary, not dropped silently.
 
 ## Why this card exists
 

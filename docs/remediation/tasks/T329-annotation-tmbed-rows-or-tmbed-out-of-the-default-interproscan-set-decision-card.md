@@ -1,6 +1,6 @@
 # T329 · Annotation: TMbed's predictions give no row anywhere: add TMbed as a localization source, or drop it from the default InterProScan set (decision card)
 
-**Status:** todo (decision needed: TMbed rows in the localization annotator, or TMbed out of the default set)
+**Status:** todo (decided 2026-10-20, decision 41: measure TMbed against DeepTMHMM2; keep both if complementary, else keep the one with the better cost-benefit)
 
 **Feature:** BGC Annotate (Step 2)
 
@@ -8,6 +8,11 @@ BGC Annotate (Step 2) · effort S · depends on: T275 (stacked below) · decisio
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, `docs/bgc_annotate.md` §4.1, §12.2 and §14, and
 the files listed under **Files**.
+
+## Decided (the user, 2026-10-20, decision 41)
+
+- "TMbed and DeepTMHMM2 are complementary or generate the same kind of output. If the output of both tools are complementary keep both, else keep just one and choose it by the best cost-benefit."
+- The card measures, on the BGC proteins of the host samples (after T316 the run covers BGC proteins only): what each outputs (TM helices, beta strands, signal peptides, re-entrant/interfacial segments, membrane type, topology orientation), agreement per protein and per segment, what one finds that the other does not, run time and peak memory per protein, and licence terms. Starting point, T275 on Af293 chromosome 6's 177 BGC genes: 35 proteins with a TM segment from both, 6 from DeepTMHMM2 only, 1 from TMbed only, the same 22 signal peptides; genome-wide on 1,248 proteins TMbed took 181 min and DeepTMHMM2 132 min (T256). It records the call (both, or the one kept and why) in this card's Outcome and implements it: either TMbed rows in the `localization` annotator, or TMbed out of the default InterProScan member set (T255's `MEMBERS`), docs and tests to match.
 
 ## Why this card exists
 

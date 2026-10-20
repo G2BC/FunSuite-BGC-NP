@@ -1,6 +1,6 @@
 # T316 · InterProScan genome-wide run: the deep-learning members by default? (decision card)
 
-**Status:** todo (decision needed: keep DeepTMHMM2, TMbed and SignalP 6 in the default genome-wide run, or make them opt-in / run them on the BGC proteins only)
+**Status:** todo (decided 2026-10-20, decision 41: InterProScan runs only on the consolidated BGCs' proteins, inside BGC Annotate as its first annotator; SMIPS reads that run and leaves BGC Mining; no genome-wide run)
 
 **Feature:** Step 1: one run per tool
 
@@ -9,6 +9,18 @@ Step 1: one run per tool · effort S once decided (M for option C) · depends on
 **Order.** Before T275 (localization ingests SignalP 6 and DeepTMHMM2 from the run) and before the default pipeline is run on whole genomes.
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, `docs/bgc_mining.md` section 2.1.2 and the files listed under **Files**.
+
+## Decided (the user, 2026-10-20, decision 41)
+
+- "InterProScan must be run only on BGC proteins (from all BGC mining tools)." Neither option A, B nor C of this card: no genome-wide run at all. One run, every installed member (deep-learning ones included), GO terms and pathways, over the proteins of the consolidated BGCs (BGC Annotate's scope).
+- Where: inside BGC Annotate (Step 2), as its first annotator, through the runner's per-key cache and chunks, so only new proteins are scanned on a re-run and Chemical Structure (which runs beside Step 2) is not delayed. Amends decision 32.
+- SMIPS reads that BGC-protein run: it leaves BGC Mining's tool list and its anchor calls on BGC genes become BGC Annotate evidence (`miner_core_call`); it adds no SMIPS-only BGC to consolidation any more. Standalone CASSIS can no longer take SMIPS anchors in Step 1: `cassis.anchors_from_smips` goes back to `false` (T260 had set it true), standalone CASSIS stays opt-in with explicit anchors.
+
+## Task card (decided)
+
+Rewrite what T256 built so that the run is BGC Annotate's: the `interproscan` tool and rule leave BGC Mining (CLI `funsuite bgc-mining`, Snakemake `bgc_mining.smk`, web job's first card, launcher defaults); `run_interproscan` takes the BGC proteins from the runner's scope (sequence keys), with the same member set, Nextflow config (`--network none`, executor memory), record and pre-flight (container engine); `interproscan_ingest` (T268) and `localization` (T275) read the Step 2 run instead of BGC Mining's (their row output must stay byte-identical on the same proteins); SMIPS runs on the BGC-protein run inside Step 2 (it reads only its five members' rows, as now) and its rows stay `miner_core_call`; `cassis.anchors_from_smips` default false and the parse-time checks follow; `funsuite interproscan` stays as a standalone command on a given proteome. Docs: decision 41 in `docs/bgc_mining.md` §2.1.2 (what moved and why), `docs/bgc_annotate.md` (§8, §12, §14), data dictionary §0d / §1.C, README, `config/README.md`, CLAUDE.md. Effort L; split into a reserved card if needed.
+
+Verify: unit tier, `snakemake -n` (the `interproscan` job is gone from BGC Mining; BGC Annotate takes no InterProScan input), a real `funsuite bgc-annotate` on the T269 tree measuring the run's time on its 177 BGC proteins with every member (T256 took ~8 h for 1,248 proteins genome-wide), SMIPS's anchors on BGC genes against T256's genome-wide SMIPS anchors that fall in BGCs, and the web launcher render.
 
 ## Why this card exists
 
