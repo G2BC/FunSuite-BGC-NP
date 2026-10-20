@@ -177,16 +177,16 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `antismash_bgc_prediction` (**BGC**) | T267 | imported_tool_output | polymer / product predictions |
 | `mibig_similarity` (**BGC**) | T267 | imported_tool_output | KnownClusterBlast and ClusterCompare MIBiG |
 | `antismash_clusterblast` (**BGC**) | T267 | imported_tool_output | ClusterBlast general and SubClusterBlast |
-| `miner_core_call` | T267, T268, T269 | imported_tool_output | a core gene named by a Step 1 miner: antiSMASH cores (T267), SMIPS anchors (T268), the core calls the consolidated report records per gene for the other miners (T269; which miners record them is *unverified*, measured by T269) |
+| `miner_core_call` | T267, T268, T269 | imported_tool_output | a core gene named by a Step 1 miner: antiSMASH cores (T267), SMIPS anchors (T268), the core calls the consolidated report records per gene for the other miners (T269, measured: f-BGM's `putative_core_enzyme` and icsbgc's PF05141 anchors; FunBGCeX's report entry holds its class label, not a gene, card T327; a CASSIS cluster's core gene is the anchor it was given; §13) |
 | `domain` | T268 | sequence_model_match | an InterProScan member match |
 | `domain_architecture` | T268 | sequence_model_match | ordered domains of the protein |
 | `go_term` | T268, T271 | sequence_model_match (T268), orthology_transfer (T271) | InterPro2GO, eggNOG GO |
 | `pathway` | T268, T271 | sequence_model_match (T268), orthology_transfer (T271) | InterProScan pathways, eggNOG KEGG pathways |
-| `corefinder_gene_role` | T269 | ml_prediction | CoreFinder gene role |
+| `corefinder_gene_role` | T269 | ml_prediction | CoreFinder gene role (§13) |
 | `corefinder_product_class` (**BGC**) | T269 | ml_prediction | CoreFinder product class |
 | `gcf_membership` (**BGC**) | T269 | imported_tool_output | BiG-SCAPE family |
-| `mibig_hit` (**BGC**) | T269 | imported_tool_output | consolidation's MIBiG KnownClusterBlast search (`mibig_top_hit`) |
-| `funbgcs_similar_bgc` (**BGC**) | T269 | imported_tool_output | FunBGCeX "Similar BGC" (`funbgcs_similar_bgc`) |
+| `mibig_hit` (**BGC**) | T269 | imported_tool_output | the BGC's top MIBiG hit as consolidation recorded it (`mibig_top_hit`: antiSMASH's KnownClusterBlast, or consolidation's MIBiG search); names only |
+| `funbgcs_similar_bgc` (**BGC**) | T269 | imported_tool_output | FunBGCeX "Similar BGC" (`funbgcs_similar_bgc`); names only |
 | `starship_captain` | T269 | imported_tool_output | the starfish candidate captain gene and its family (decision 36: the captain gene only) |
 | `captain_proximity` (**BGC**) | T269 | genomic_context | consolidation's `nearest_captain` (distance and strand relation; `boundary_method: not_computed`) |
 | `ref_hit` | T270 | sequence_similarity | DIAMOND hit to a characterized reference |
@@ -385,7 +385,7 @@ predictions of one property (a gene role, a product class) are separate votes, n
 | TIGRFAM domains, antiSMASH `--tigrfam` | InterProScan 6 NCBIfam, which holds the former TIGRFAMs (T268) | as above. Measured by T268 on NC_007199.1's 177 BGC genes: the accessions are the same `TIGRnnnnn` identifiers, and each of antiSMASH's 14 (gene, accession) pairs is an NCBIfam match of the same gene at overlapping coordinates; NCBIFAM 20.0 adds 7 (3 `TIGR`, 4 `NF` models) |
 | GO terms, antiSMASH `--pfam2go` | InterPro2GO (T268), eggNOG GO (T271) | one GO term is one item listing every source (T268 on NC_007199.1: 187 (gene, term) pairs shared, 5 only from Pfam2GO, 98 only from InterPro2GO) |
 | MITE labels, antiSMASH genefunctions (identity ≥ 60 %, region genes) | T270's MITE search (all BGC genes, sensitive settings, reaction metadata) | T270 stays the only E1 path; antiSMASH's label is confirmation |
-| BGC similarity to MIBiG, antiSMASH `--cb-knownclusters` / `--cc-mibig` (T267) | consolidation's MIBiG search and BiG-SCAPE families (T269); protein-level MIBiG hits (T270) | BGC context only; never a protein function |
+| BGC similarity to MIBiG, antiSMASH `--cb-knownclusters` / `--cc-mibig` (T267) | consolidation's MIBiG search and BiG-SCAPE families (T269); protein-level MIBiG hits (T270) | BGC context only; never a protein function. A `mibig_hit` row (T269) whose `method` is antiSMASH's is the KnownClusterBlast hit T267's `mibig_similarity` rows also hold for the BGC's region (same accession): one item (§13) |
 | ClusterBlast general, antiSMASH `--cb-general` | none (cblaster dropped) | BGC context only |
 | CASSIS borders, antiSMASH `--cassis` and `cassis.pl` (decision 35) | none in Step 2 | borders are Step 1's; Step 2 harvests only `cassis_motif` |
 | TF binding sites, antiSMASH `--tfbs` (bacterial PWMs) | T289 promoter motifs (opt-in) | antiSMASH TFBS is E5 and never fungal TF evidence (P15) |
@@ -467,7 +467,7 @@ also adds the tool to `docs/third_party_licenses.md` and `NOTICE`. Tools already
 | InterProScan 6 and its members | T268, T275 | taxon-agnostic models: primary; SignalP 6 in its eukaryotic mode, DeepTMHMM2, Phobius: secondary (localization: E3 hints, never a role, §5). T255 pins and installs 6.0.3.0, released upstream on 2026-10-15 (decision 39); T268 ingests its run (§12) | InterProScan Apache-2.0 (verified); member licences per decision 32. SignalP 6.0: DTU Health Tech academic licence (verified: the licence file of the user's package, read 2026-10-19), installed only from the user's own copy (decision 40, T293) and never redistributed; DeepTMHMM2: "The downloadable version is free for academic use. Please inquire for commercial licensing." (README of `fteufel/DeepTMHMM2`; no LICENSE file, GitHub API `license: null`; its pyproject classifier says MIT; verified 2026-10-19), run from InterProScan's own image; Phobius run only when installed (decision 39). All three are flagged for the AGPL review (decision 13) |
 | DeepLoc 2.1 (Fast model, ESM-1b) | T275 (install T293) | secondary: a eukaryotic localization predictor, localization evidence only (a hint, never a role, §5); its Fast model reads at most 1022 residues (the first and last 511 of a longer protein) | DTU Health Tech academic licence (verified: the licence file of the user's package, read 2026-10-19): use and copies for internal research at one site, no redistribution, no modification; installed only from the user's own copy (decision 40) and never redistributed; flagged for the AGPL review (decision 13). The ESM-1b weights it reads come from fair-esm (`facebookresearch/esm`, MIT), downloaded at setup |
 | SMIPS anchors | T268 | primary (made for fungal NRPS/PKS anchors) | as `docs/third_party_licenses.md` records |
-| CoreFinder, BiG-SCAPE, FunBGCeX, starfish (`find` + `classify`) | T269 | CoreFinder: ML, capped at E4 (P3); BiG-SCAPE families, FunBGCeX similar BGC: BGC context; starfish: the captain gene only (decision 36) | as `docs/third_party_licenses.md` records |
+| CoreFinder, BiG-SCAPE, FunBGCeX, starfish (`find` + `classify`), and the core genes f-BGM and icsbgc name | T269 | CoreFinder: ML, capped at E4 (P3); BiG-SCAPE families, FunBGCeX similar BGC: BGC context; starfish: the captain gene only (decision 36); f-BGM's core enzymes: its core-enzyme model, ML, E4; icsbgc's PF05141 anchors: a profile HMM, E3 (§13) | as `docs/third_party_licenses.md` records |
 | DIAMOND | T270 | primary (search engine; the latest release is v2.2.8, 2026-09-20; the repository already runs DIAMOND in `mibig_blast.yaml`) | GPL-3.0 (verified) |
 | MIBiG, MITE, Swiss-Prot Fungi, FunBGCs | T270 | reference (prefer fungal references; leakage-free: gold-set accessions and their ≥ 95 % identity neighbours are excluded from the benchmark searches, T282) | Swiss-Prot: CC BY 4.0 (verified: the `LICENSE` of the UniProt FTP site); MIBiG: CC BY 4.0 (verified by T264 on 2026-10-20: the metadata of Zenodo record 14835872, MIBiG 4.0.1, and the MIBiG site footer); MITE, FunBGCs: *unverified*, checked by T270 (it stops to ask about FunBGCs) |
 | eggNOG-mapper v3 with eggNOG 7 | T271 | primary (eukaryotic orthology); upstream's newest tag is `v3.0.0-beta6` (2026-08-13), a beta by name; v2.1.15 is the newest 2.x tag (decision 33's risks apply; T271 stops if the beta fails) | eggNOG-mapper AGPL-3.0 (verified); eggNOG 7 data *unverified*, T271 |
@@ -684,3 +684,79 @@ writes gene rows for the proteins of the consolidated BGCs (§1).
    The run assigned no PANTHER subfamily: TreeGrafter's three tasks ended with status 0 and an empty `epang.tsv` (EPA-ng:
    "The reference and query alignment files do not seem to have the same alignment width"), so `subfamily` is never
    set on this host (card T326; T278 reads PANTHER subfamilies).
+
+## 13. The context ingest (`context_ingest`, T269)
+
+The annotator `context_ingest` (`src/funsuite_bgc_np/bgc_annotate/context_ingest.py`) is a default one (decision 38) and
+runs no tool. It reads one file, BGC Mining's consolidated report (`consolidated/fungi_bgc_consolidated.json`), and never a
+tool's own output again: consolidation already read CoreFinder, BiG-SCAPE, the MIBiG search, FunBGCeX and starfish into
+it. It turns what the report records about the consolidated BGCs and their genes (§1) into evidence rows, each with the
+`method` its Step 1 source recorded (a value the report records without one gives no row and a warning, §3.3 rule 2).
+Input files give identity only (decision 34): no row is read from an input annotation, and the fields below are tool
+outputs consolidation recorded.
+
+1. **The rows.**
+
+   | Feature type | Level hint | From the consolidated report | Rows |
+   |---|---|---|---|
+   | `corefinder_gene_role` | E4 (ML, P3) | a gene's `origins` with `tool_name` `CoreFinder` and a `function` (the `corefinder_annotation` rule's run on the antiSMASH regions, read by consolidation as gene roles, T108), and `annotations.corefinder_function` (consolidation's own run of the BGC, `--run-corefinder`: `funsuite bgc-mining`, `consolidate --run-corefinder`, a web job) | one per gene and CoreFinder label (`biosynthetic`, `biosynthetic-additional`, `transport`, `regulatory`, `other`): `feature_id` the label; `sources` name the way (`via`), the BGC, CoreFinder's input (`corefinder_input`: the antiSMASH region, or the consolidated BGC) and its product class, and `is_core` / `is_tailoring` where recorded. The two ways' labels of one gene by one CoreFinder are one row naming both. `biosynthetic` is an independent core vote (P10), never a miner's core call |
+   | `corefinder_product_class` (**BGC**) | E4 | the `raw_class` of those CoreFinder records | one per BGC and product class, its `sources` naming each CoreFinder input and how many of the BGC's genes it labelled |
+   | `miner_core_call` | E4 (f-BGM), E3 (icsbgc) | the BGC's `tool_predictions`: f-BGM's `metadata.putative_core_enzyme` (gene → its core-enzyme labels; f-BGM's `CoreEnzymeIdentificationModel`, `src/model/fbgm/bgc_prediction.py` of the pinned clone), icsbgc's `metadata.core_genes` (the PF05141 anchor and its co-anchors) with the anchor scan's own `metadata.anchor_method` (`upstream:pyhmmer-PF05141@<version>`, not the record's `cassis.pl` method) | one per gene and label: `f-BGM:<label>` (`f-BGM:NRPS`), `icsbgc:Isocyanide`; `sources`: the tool prediction, f-BGM's labels, icsbgc's `anchor` flag and `anchor_evalue` |
+   | `starship_captain` | E3 | `starfish_captains` | one for a candidate captain that is a gene of a consolidated BGC: an `existing` captain (starfish renamed metaeuk's model to the input gene it overlaps) whose `gene_id` is that gene's locus tag on the BGC's scaffold. `feature_id` `captain:<family>` (`captain:no_family_hit` without a family hit), the family's full-sequence bit score and E-value from `YRsuperfams.p1-512.hmm` (`db_version` `starfish-<version>`, pinned); qualifiers: the captain gene, its coordinates and strand as starfish gave them, `gene_origin`, `scope`, `boundary_method` (`not_computed`) and the policy (P5). Decision 36: nothing about an element, its cargo, its naves or a position inside one; the `sketch` neighbourhood is not copied |
+   | `captain_proximity` (**BGC**) | E5 (P5: context, never a role) | `mobilome.nearest_captain` | one per BGC with a captain within the report's `captain_max_distance_bp`: `feature_id` `captain:<gene>`, every field of the record as consolidation wrote it (distance, side, the captain's and the first gene's strands, `strand_relation`), the threshold in force, `boundary_method` `not_computed`. Read, never recomputed; `tool` `funsuite` (the method is `funsuite-heuristic:captain-proximity`) |
+   | `gcf_membership` (**BGC**) | E4 | the BGC's `tool_predictions[].metadata.gcf_id` and `metadata.bigscape` | one per BiG-SCAPE family a record of the BGC was put in (`feature_id` the family, `FAM_00001`): the records in it (`<tool>_<scaffold>_<id>`, as staged), the other consolidated BGCs with a record in the family, whether it is the BGC's `gcf_id`, the run's below-cutoff edges that touch the records, and the run's label, cutoff, classify mode and `mix` |
+   | `mibig_hit` (**BGC**) | E4 | `mibig_top_hit` | one per BGC with a hit: `feature_id` `MIBiG:<accession>`, the hit's fields (description, compound, cluster type, similarity as the score, `kcb_similarity_percent`, hits, core-gene hits, scores, synteny genes), `db` MIBiG with the hit's `data_version`, `source` (antiSMASH's KnownClusterBlast of the region, or consolidation's MIBiG search, `upstream:antismash-kcb-algorithm@8.0.4`, by the method) and the tool predictions whose search ranked it first. Names only, never a structure (D4) |
+   | `funbgcs_similar_bgc` (**BGC**) | E4 | `funbgcs_similar_bgc` | one per BGC with FunBGCeX's "Similar BGC": `feature_id` `FunBGCs:<accession>`, the metabolite, the similarity score (`funbgcex_similarity_score`), `db` FunBGCs `funbgcex-<version>` (pinned: the database FunBGCeX's package ships). Names only |
+
+2. **The core calls, measured** (spec §4.1 `miner_core_call`). The report records a gene as a core gene of a tool
+   prediction in `tool_predictions[].metadata.core_genes` and in the gene's `origins` (`metadata.role` `core_enzyme`). Read
+   per tool: f-BGM and icsbgc name genes, and are this annotator's; antiSMASH's are `antismash_harvest`'s (T267, from its
+   JSON) and SMIPS's `interproscan_ingest`'s (T268, from its table); a `CASSIS` cluster's core gene is the anchor
+   `cassis.pl` was given (SMIPS's or the user's), not a call of CASSIS; CoreFinder's labels are `corefinder_gene_role`
+   rows; and **FunBGCeX's `core_genes` hold its "Core enzymes" class label, never a gene** (`NRPS, chimeric TS`): its
+   per-protein core calls are in its own `<genome>_analysis.csv`, which consolidation does not read (card T327). A tool
+   this table does not know whose prediction names a gene of the BGC as core is not ingested and is a warning, never a
+   guess. P10 names antiSMASH's and SMIPS's calls; how T279 counts f-BGM's (ML) and icsbgc's is T279's.
+3. **CoreFinder's method in the report (a Step 1 change of T269).** The `corefinder_annotation` rule's labels reach the
+   report as gene `origins`, which had no `method`; consolidation now copies each record's `method` onto the origins it
+   makes (`ConsensusMerger._consolidate_genes`), and CoreFinder's parser reads the JSON summary's
+   (`upstream:bgc-finder@<commit>`). A report written before carries none, and its CoreFinder labels give no row (the
+   summary names the genes).
+4. **A source the run did not have.** `reads_bgc_mining_tools` is empty: the consolidated report, which the `bgc_annotate`
+   rule already waits for, holds every source, so the annotator runs in every run and web job and ingests what the report
+   has. `metadata.annotator_summaries.context_ingest` says, per source (`corefinder`, `core_calls`, `bigscape`, `mibig`,
+   `funbgcs`, `starfish`), what the report records: `ingested` with its counts, `not_run` with why (no CoreFinder label, no
+   BiG-SCAPE run, no FunBGCeX or starfish run), a BiG-SCAPE run `skipped` with its reason, a CoreFinder run `skipped` or
+   `failed` (a warning, with its message), the captains on a gene of the scope, those metaeuk predicted (a gene model the
+   input does not have, so no gene of the scope) and those outside every BGC, and the BGCs with no family or no MIBiG hit
+   (the report records a BGC's top hit, not whether the search ran for it). It also counts the rows per feature type.
+5. **Provenance.** The tool run is `tool` `funsuite`, `tool_version` the package's (live), `inputs` the consolidated report,
+   and `databases` the ones the rows name (MIBiG, FunBGCs, the starfish family profiles). Each row's `tool` and
+   `tool_version` are its method's (`upstream:bgc-finder@<commit>`, `upstream:big-scape@2.0.3`, `upstream:f-bgm@<commit>`,
+   `upstream:funbgcex@<version>`, `upstream:starfish@<version>`, ...); a `funsuite-heuristic` row (the captain's proximity)
+   says the version is this FunSuite's, the report recording none of the consolidation that computed it.
+6. **Re-ingest.** The cache key holds the report's sha256, the ingest's version and the FunSuite version, so a run on an
+   unchanged report reads the cache and writes the same bytes, and a new consolidation ingests again.
+7. **Measured** (T269, Af293 chromosome 6, `NC_007199.1`: T268's tree, with CoreFinder run on its six antiSMASH regions
+   by `funsuite corefinder` (776 s, 10.8 GB peak resident memory), the demo's starfish output of the same genome (three
+   candidate captains) and `funsuite consolidate --run-corefinder --captain-max-distance-bp 100000` (826 s, CoreFinder
+   again on the nine consolidated clusters), so both ways of CoreFinder and two captains within reach; then
+   `funsuite bgc-annotate` with the three built annotators, 5.1 s and 664 MB of resident memory in all, `context_ingest`
+   0.02 s of it): 176 gene rows on 173 of the 177 genes and 27 BGC rows on the nine BGCs. `corefinder_gene_role` 173 (126
+   `other`, 32 `biosynthetic-additional`, 9 `biosynthetic`, 6 `transport`; the 164 genes both CoreFinder runs labelled,
+   one on the antiSMASH region and one on the consolidated cluster, got the same label from both, one row each);
+   `corefinder_product_class` 9 (NRP 4, Other 3, Polyketide 1, RiPP 1); `miner_core_call` 3 (f-BGM: AFUA_6G09660 NRPS,
+   AFUA_6G13930 PKS, AFUA_6G13950 TC; icsbgc found no anchor on this chromosome; the report's antiSMASH and SMIPS core
+   genes, 10 each, are the other two annotators', and FunBGCeX's name no gene); `gcf_membership` 7 on 6 BGCs (BiG-SCAPE
+   2.0.3, cutoff 0.3: every family holds the records of one consolidated BGC only, so on one genome a family says which
+   tools' records of a locus BiG-SCAPE grouped; BGC_007 has two, its `gcf_id` FAM_00005 and FAM_00004 with f-BGM's record;
+   3 BGCs have none); `mibig_hit` 4 (all antiSMASH's own KnownClusterBlast hits, which consolidation prefers by
+   similarity); `funbgcs_similar_bgc` 5; `captain_proximity` 2 (AFUA_6G09300 at 56,506 bp from BGC_007 and the
+   metaeuk-predicted `tyr1` at 95,650 bp from BGC_008, both opposite to the first gene; with the default 1,000 bp there is
+   none); `starship_captain` 0 (no captain is a gene of a BGC: AFUA_6G09300 and AFUA_6G10150 lie outside every BGC,
+   `tyr1` is no input gene). A re-run read the cache and wrote the same bytes. The A/B of the consolidation (the base
+   commit's code against this card's, on two copies of the tree, every run reused): the JSON reports differ only in the
+   372 gene `origins` that now carry a `method` (CoreFinder 328, SMIPS 10, f-BGM 14, FunBGCeX 20; antiSMASH's tool
+   predictions record no method, so neither do their origins), once the CoreFinder record's `core_genes` and
+   `tailoring_genes`, which consolidation writes in the order of a Python set (card T328), are compared as sets; the TSV,
+   GFF3 and GenBank exports are byte-identical.

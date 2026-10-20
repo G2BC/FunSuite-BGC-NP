@@ -6,8 +6,8 @@ registered with :func:`register_annotator` under its id of the vocabulary (``ann
 runner (:mod:`funsuite_bgc_np.bgc_annotate.runner`) does the rest for every annotator alike: the scope, the
 translations, one run per distinct sequence key and cache key, the chunks, the cache, the evidence tables and the
 tool-run record. The built annotators register themselves when :mod:`funsuite_bgc_np.bgc_annotate` is imported:
-``antismash_harvest`` (T267) and ``interproscan_ingest`` (T268). A run with none writes a report that says no annotator
-ran (status ``no_annotator_run``), never placeholder evidence.
+``antismash_harvest`` (T267), ``interproscan_ingest`` (T268) and ``context_ingest`` (T269). A run with none writes a
+report that says no annotator ran (status ``no_annotator_run``), never placeholder evidence.
 """
 
 from __future__ import annotations
@@ -136,7 +136,8 @@ class Annotator(ABC):
     writes BGC rows (spec §3.2, :meth:`annotate_bgcs`). ``reads_bgc_mining_tools`` are the BGC Mining tools whose
     output an ingest annotator reads (``antismash_harvest``: ``antismash``): a run whose BGC Mining did not run them
     has nothing for it (:func:`annotators_for_bgc_mining`, the Snakemake parse-time check, the web job;
-    ``interproscan_ingest``: ``interproscan``).
+    ``interproscan_ingest``: ``interproscan``). ``context_ingest`` reads the consolidated report alone and lists none:
+    every run has it.
     """
 
     name: ClassVar[str]

@@ -2735,7 +2735,8 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
     assert seen["bgc_annotate"]["stop"] is seen["chemical_structure"]["stop"] is not None
     # `funsuite bgc-annotate` with this server's interpreter, the BGC Mining report this job wrote, the output-contract path,
     # the job's whole allocation, its own log directory and the annotators the record names (decision 21: the defaults
-    # whose BGC Mining input the job has; this job runs antiSMASH, so antismash_harvest, T267).
+    # whose BGC Mining input the job has; this job runs antiSMASH, so antismash_harvest, T267, and context_ingest, T269,
+    # which every job runs).
     argv = seen["bgc_annotate"]["command"]
     log_dir = Path(argv[argv.index("--log-dir") + 1])
     assert argv == [
@@ -2743,7 +2744,7 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
         "--output", str(sample_dir / "bgc_annotate" / "bgc_annotate.json"),
         "--cpus", "1",
         "--log-dir", str(log_dir),
-        "--annotators=antismash_harvest",
+        "--annotators=antismash_harvest,context_ingest",
     ]
     assert log_dir.name == "bgc_annotate"
     env = seen["bgc_annotate"]["env"]
@@ -2770,7 +2771,9 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
     )
     # The thresholds record names what BGC Annotate ran with (decision 21).
     record = json.loads((sample_dir / CONSOLIDATED).read_text())["metadata"]["parameters"]
-    assert record["bgc_annotate"] == {"annotators": ["antismash_harvest"], "runs_beside": "chemical_structure", "cpus": 1}
+    assert record["bgc_annotate"] == {
+        "annotators": ["antismash_harvest", "context_ingest"], "runs_beside": "chemical_structure", "cpus": 1
+    }
 
 
 def test_the_job_waits_for_bgc_annotate_when_it_ends_after_the_last_step(worker, monkeypatch):
@@ -2940,25 +2943,28 @@ def test_a_job_whose_annotators_are_not_installed_fails_at_the_preflight_before_
     assert "chamois" in job.error_message and "funsuite setup" in job.error_message
     assert any("Pre-flight verification (Step 2/5): chamois" in line for line in job.logs)
     # The record and the command follow the annotators the specification runs by default (those whose BGC Mining input
-    # the job has: antiSMASH is among its tools, so antismash_harvest too).
-    assert _parameters()["bgc_annotate"]["annotators"] == ["antismash_harvest", "dbcan"]
+    # the job has: antiSMASH is among its tools, so antismash_harvest too, and context_ingest, which needs no tool).
+    assert _parameters()["bgc_annotate"]["annotators"] == ["antismash_harvest", "context_ingest", "dbcan"]
 
 
 def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus(tmp_path):
     record = _parameters(cpus=3)["bgc_annotate"]
-    assert record == {"annotators": ["antismash_harvest"], "runs_beside": "chemical_structure", "cpus": 3}
+    assert record == {"annotators": ["antismash_harvest", "context_ingest"], "runs_beside": "chemical_structure", "cpus": 3}
     from funsuite_bgc_np.bgc_annotate import default_annotator_names
 
     # With InterProScan among its BGC Mining tools (the launcher's default, T256) a job runs every default annotator:
     # interproscan_ingest reads the genome-wide run (T268).
     with_run = _parameters(mining_tools=["interproscan", *ALL_MINING_TOOLS])["bgc_annotate"]["annotators"]
-    assert with_run == default_annotator_names() == ["antismash_harvest", "interproscan_ingest"]
+    assert with_run == default_annotator_names() == ["antismash_harvest", "interproscan_ingest", "context_ingest"]
     # A job whose BGC Mining runs no antiSMASH has nothing for antismash_harvest to read (T267), and one without
-    # InterProScan nothing for interproscan_ingest (T268).
-    assert _parameters(mining_tools=["funbgcex", "fbgm"])["bgc_annotate"]["annotators"] == []
-    assert _parameters(mining_tools=["interproscan", "smips"])["bgc_annotate"]["annotators"] == ["interproscan_ingest"]
+    # InterProScan nothing for interproscan_ingest (T268); context_ingest reads the consolidated report every job has
+    # (T269).
+    assert _parameters(mining_tools=["funbgcex", "fbgm"])["bgc_annotate"]["annotators"] == ["context_ingest"]
+    assert _parameters(mining_tools=["interproscan", "smips"])["bgc_annotate"]["annotators"] == [
+        "interproscan_ingest", "context_ingest"
+    ]
     command = pipeline_runner.bgc_annotate_command(Path("python"), tmp_path / "c.json", tmp_path, tmp_path / "logs", 3, record["annotators"])
-    assert "--timeout-min" not in command and command[-1] == "--annotators=antismash_harvest"
+    assert "--timeout-min" not in command and command[-1] == "--annotators=antismash_harvest,context_ingest"
     assert pipeline_runner.bgc_annotate_command(Path("python"), tmp_path / "c.json", tmp_path, tmp_path / "logs", 3)[-1] == "--annotators="
     from funsuite_bgc_np.cli import build_parser
 

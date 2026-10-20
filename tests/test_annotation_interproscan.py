@@ -627,7 +627,7 @@ class TestTheWiring:
     def test_it_is_built_default_and_needs_interproscan_in_bgc_mining(self):
         assert ANNOTATORS[ANNOTATOR] is InterProScanIngest and ANNOTATOR in default_annotator_names()
         assert InterProScanIngest.required_tools == () and InterProScanIngest.reads_bgc_mining_tools == ("interproscan",)
-        assert annotators_for_bgc_mining(["interproscan", "smips"]) == [ANNOTATOR]
+        assert ANNOTATOR in annotators_for_bgc_mining(["interproscan", "smips"])
         assert ANNOTATOR not in annotators_for_bgc_mining(["antismash", "smips"])
 
     def test_listing_it_without_interproscan_stops_the_parse(self):

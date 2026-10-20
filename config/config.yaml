@@ -62,7 +62,10 @@ containers:
 # no annotator ran. Built: `antismash_harvest` (T267: every annotation of the BGC Mining antiSMASH
 # run, no tool runs; it needs "antismash" in `bgc_mining`) and `interproscan_ingest` (T268: the
 # genome-wide InterProScan run and SMIPS's anchors, no tool runs; it needs "interproscan" in
-# `bgc_mining`); cards T269-T279 add the others.
+# `bgc_mining`) and `context_ingest` (T269: the CoreFinder labels, BiG-SCAPE families, MIBiG and
+# FunBGCs hits, miners' core genes and starfish captains the consolidated report records, no tool
+# runs; it needs no BGC Mining tool and ingests the sources the run had); cards T270-T279 add the
+# others.
 tools:
   bgc_mining:
     # "interproscan" (T256, decision 32): InterProScan 6.0.3.0 once per sample over every protein
@@ -98,6 +101,7 @@ tools:
   bgc_annotate:
     - "antismash_harvest"
     - "interproscan_ingest"
+    - "context_ingest"
   chemical_structure:
     - "chemical_structure"
   chemical_classification:

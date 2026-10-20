@@ -79,6 +79,8 @@ class ConsensusMerger:
         summaries, T108): they are never candidates, so they add no BGC, tier or tool
         evidence, and only set the role of a gene that a consolidated BGC already holds. A
         record of ``raw_bgcs`` without a span (:attr:`RawBGC.has_span`) is set aside the same way.
+        Each gene's ``origins`` carry the ``method`` of the record they came from (T269: BGC
+        Annotate's ``context_ingest`` cites CoreFinder's labels by it).
         """
         if not raw_bgcs:
             return []
@@ -351,6 +353,7 @@ class ConsensusMerger:
                             start=gene_map[cg]["start"],
                             end=gene_map[cg]["end"],
                             score=p.score,
+                            method=p.method,
                             metadata={"role": "core_enzyme"},
                         )
                     )
@@ -366,6 +369,7 @@ class ConsensusMerger:
                                 start=gene_map[g]["start"],
                                 end=gene_map[g]["end"],
                                 score=p.score,
+                                method=p.method,
                                 metadata={"role": "cluster_member"},
                             )
                         )
@@ -393,6 +397,7 @@ class ConsensusMerger:
                                 start=gene_map[locus]["start"],
                                 end=gene_map[locus]["end"],
                                 score=p.score,
+                                method=p.method,
                                 metadata=ann,
                             )
                         )

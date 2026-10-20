@@ -1,0 +1,518 @@
+"""BGC Annotate: ingest the Step 1 context the consolidated report records (T269; ``docs/bgc_annotate.md`` §3, §4.1, §5,
+§7 and §13, "The context ingest").
+
+The annotator ``context_ingest`` runs no tool and reads the consolidated report alone. These tests read a trimmed real
+report of *A. fumigatus* Af293 chromosome 6 (``tests/fixtures/annotation/context_ingest/``, README there: CoreFinder
+labels from both ways the report records them, BiG-SCAPE families, MIBiG and FunBGCs hits, f-BGM's core enzymes and the
+starfish captains) inside a synthetic results tree, and check: one row per fact with the ``method`` its source recorded,
+CoreFinder's labels at E4, the miners' core calls of the miners no other annotator reads, the BiG-SCAPE families with
+their other BGCs and edges, MIBiG and FunBGCs names only, the starfish rows captain-only (decision 36), a source the run
+did not have said and not invented, a value without a method giving no row, a re-ingest that adds nothing, the Step 1
+fix that carries CoreFinder's method onto the gene origins, and the workflow and web wiring.
+"""
+
+from __future__ import annotations
+
+import copy
+import csv
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+from Bio import SeqIO
+from Bio.Seq import Seq
+from Bio.SeqFeature import FeatureLocation, SeqFeature
+from Bio.SeqRecord import SeqRecord
+
+from funsuite_bgc_np import step_reports
+from funsuite_bgc_np.annotation_contract import vocabulary
+from funsuite_bgc_np.bgc_annotate import ANNOTATORS, annotators_for_bgc_mining, default_annotator_names, load_scope, run_bgc_annotate
+from funsuite_bgc_np.bgc_annotate.context_ingest import (
+    ANNOTATOR,
+    CORE_CALLS_READ_ELSEWHERE,
+    LEVELS,
+    ContextIngest,
+    split_method,
+)
+from funsuite_bgc_np.consolidation.merger import ConsensusMerger
+from funsuite_bgc_np.consolidation.models import BgcAnnotateReport
+from funsuite_bgc_np.consolidation.parsers.base import RawBGC
+from funsuite_bgc_np.consolidation.parsers.corefinder import CoreFinderParser
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+FIXTURE = REPO_ROOT / "tests" / "fixtures" / "annotation" / "context_ingest"
+GENE_TYPES = {"corefinder_gene_role", "miner_core_call", "starship_captain"}
+BGC_TYPES = {"corefinder_product_class", "gcf_membership", "mibig_hit", "funbgcs_similar_bgc", "captain_proximity"}
+
+
+def _report() -> dict[str, Any]:
+    return json.loads((FIXTURE / "fungi_bgc_consolidated.json").read_text(encoding="utf-8"))
+
+
+def _proteins() -> dict[str, str]:
+    return {r.id: str(r.seq) for r in SeqIO.parse(str(FIXTURE / "proteins.fasta"), "fasta")}
+
+
+def _tree(root: Path, report: dict[str, Any] | None = None) -> Path:
+    """A results tree with the fixture's report (or ``report``) and a GenBank of its genes' translations. The genes are
+    moved to synthetic coordinates, in the report and the GenBank alike (``load_scope`` ties them by locus tag, scaffold
+    and position): the ingest reads no gene coordinate."""
+    report = copy.deepcopy(report if report is not None else _report())
+    sample = root / report["sample_id"]
+    (sample / "consolidated").mkdir(parents=True, exist_ok=True)
+    proteins = _proteins()
+    where: dict[str, tuple[int, int]] = {}
+    for number, tag in enumerate(sorted(proteins)):
+        where[tag] = (100 * number + 1, 100 * number + 30)
+    for bgc in report["bgcs"]:
+        for gene in bgc["genes"]:
+            if gene["locus_tag"] in where:
+                gene["start"], gene["end"] = where[gene["locus_tag"]]
+    features = [
+        SeqFeature(FeatureLocation(start - 1, end, strand=1), type="CDS", qualifiers={"locus_tag": [tag], "translation": [proteins[tag]]})
+        for tag, (start, end) in where.items()
+    ]
+    scaffold = report["bgcs"][0]["scaffold"]
+    record = SeqRecord(Seq("N" * (100 * len(where) + 50)), id=scaffold, name=scaffold.split(".")[0], description="test", features=features)
+    record.annotations["molecule_type"] = "DNA"
+    SeqIO.write([record], str(sample / step_reports.BGC_MINING_GENBANK), "genbank")
+    (sample / step_reports.BGC_MINING_REPORT).write_text(json.dumps(report), encoding="utf-8")
+    return sample
+
+
+def _run(sample: Path) -> BgcAnnotateReport:
+    scope = load_scope(sample / step_reports.BGC_MINING_REPORT)
+    return run_bgc_annotate(scope, sample / step_reports.BGC_ANNOTATE_REPORT, [ContextIngest()], cpus=2)
+
+
+def _table(sample: Path, bgc: bool = False) -> list[dict[str, Any]]:
+    path = sample / step_reports.bgc_annotate_evidence_table(ANNOTATOR, bgc=bgc)
+    with open(path, encoding="utf-8", newline="") as handle:
+        rows = list(csv.DictReader(handle, delimiter="\t"))
+    for row in rows:
+        row["qualifiers"] = json.loads(row["qualifiers"])
+    return rows
+
+
+def _summary(report: BgcAnnotateReport) -> dict[str, Any]:
+    return report.metadata["annotator_summaries"][ANNOTATOR]
+
+
+def _run_of(report: BgcAnnotateReport):
+    return next(run for run in report.tool_runs if run.annotator == ANNOTATOR)
+
+
+@pytest.fixture
+def fixture_run(tmp_path):
+    sample = _tree(tmp_path)
+    report = _run(sample)
+    assert _run_of(report).status == "done", _run_of(report).reason
+    return sample, report
+
+
+# --------------------------------------------------------------------------- the fixture is what the README says
+
+
+class TestTheFixture:
+    def test_it_holds_every_source(self):
+        report = _report()
+        origins = [o for b in report["bgcs"] for g in b["genes"] for o in g["origins"]]
+        assert any(o["tool_name"] == "CoreFinder" and "function" in o["metadata"] and o["method"] for o in origins)
+        assert any(p["tool_name"] == "CoreFinder" for b in report["bgcs"] for p in b["tool_predictions"])
+        assert any(g.get("annotations", {}).get("corefinder_function") for b in report["bgcs"] for g in b["genes"])
+        assert report["metadata"]["bigscape"]["status"] == "completed"
+        assert any(b["mibig_top_hit"] for b in report["bgcs"]) and any(b["funbgcs_similar_bgc"] for b in report["bgcs"])
+        assert any(b["mobilome"]["nearest_captain"] for b in report["bgcs"]) and report["starfish_captains"]
+        assert any(p["tool_name"] == "f-BGM" for b in report["bgcs"] for p in b["tool_predictions"])
+        # every gene of the kept BGCs has its translation
+        assert {g["locus_tag"] for b in report["bgcs"] for g in b["genes"]} == set(_proteins())
+
+
+# --------------------------------------------------------------------------- the rows
+
+
+class TestTheRows:
+    def test_every_row_is_a_valid_evidence_row_of_the_vocabulary(self, fixture_run):
+        sample, _report_ = fixture_run
+        genes, bgcs = _table(sample), _table(sample, bgc=True)
+        assert {row["feature_type"] for row in genes} <= GENE_TYPES
+        assert {row["feature_type"] for row in bgcs} <= BGC_TYPES
+        for row in genes + bgcs:
+            assert row["annotator"] == ANNOTATOR
+            assert row["evidence_class"] == next(
+                e.evidence_class for e in vocabulary().feature_types[row["feature_type"]].emitters if e.annotator == ANNOTATOR
+            )
+            parts = split_method(row["method"])
+            assert parts is not None and parts[1] == row["tool_version"] and parts[0] == row["tool"]
+
+    def test_every_source_gives_rows_with_the_method_the_report_records(self, fixture_run):
+        sample, _report_ = fixture_run
+        report = _report()
+        genes, bgcs = _table(sample), _table(sample, bgc=True)
+        by_type: dict[str, list[dict[str, Any]]] = {}
+        for row in genes + bgcs:
+            by_type.setdefault(row["feature_type"], []).append(row)
+        assert set(by_type) >= {"corefinder_gene_role", "miner_core_call", "corefinder_product_class", "gcf_membership",
+                                "mibig_hit", "funbgcs_similar_bgc", "captain_proximity"}
+        for bgc in report["bgcs"]:
+            hit = bgc["mibig_top_hit"]
+            rows = [r for r in by_type["mibig_hit"] if r["bgc_id"] == bgc["consolidated_id"]]
+            if hit:
+                assert [r["method"] for r in rows] == [hit["method"]] and rows[0]["feature_id"] == f"MIBiG:{hit['accession']}"
+                assert rows[0]["db_name"] == "MIBiG" and rows[0]["db_version"] == hit["data_version"]
+            else:
+                assert rows == []
+            entry = bgc["funbgcs_similar_bgc"]
+            rows = [r for r in by_type["funbgcs_similar_bgc"] if r["bgc_id"] == bgc["consolidated_id"]]
+            assert [r["method"] for r in rows] == ([entry["method"]] if entry else [])
+            captain = bgc["mobilome"]["nearest_captain"]
+            rows = [r for r in by_type["captain_proximity"] if r["bgc_id"] == bgc["consolidated_id"]]
+            assert [r["method"] for r in rows] == ([captain["method"]] if captain else [])
+        assert {r["method"] for r in by_type["gcf_membership"]} == {report["metadata"]["bigscape"]["method"]}
+        corefinder = {o["method"] for b in report["bgcs"] for g in b["genes"] for o in g["origins"] if o["tool_name"] == "CoreFinder"}
+        corefinder |= {p["method"] for b in report["bgcs"] for p in b["tool_predictions"] if p["tool_name"] == "CoreFinder"}
+        assert {r["method"] for r in by_type["corefinder_gene_role"]} <= corefinder
+        assert {r["method"] for r in by_type["corefinder_product_class"]} <= corefinder
+
+    def test_the_level_hints_follow_spec_section_5(self, fixture_run):
+        sample, _report_ = fixture_run
+        for row in _table(sample) + _table(sample, bgc=True):
+            kind = row["feature_type"]
+            key = f"{kind}:{row['feature_id'].split(':')[0]}" if kind == "miner_core_call" else kind
+            assert row["level_hint"] == LEVELS[key], row
+        assert LEVELS["corefinder_gene_role"] == "E4" and LEVELS["captain_proximity"] == "E5"
+
+    def test_a_hit_of_consolidations_mibig_search_keeps_its_method_and_names_its_records(self, tmp_path):
+        report = _report()
+        # In these tests only: the top hit of a BGC as consolidation's MIBiG search writes it (every top hit of the
+        # fixture is antiSMASH's own KnownClusterBlast), ranked first for one of its tool predictions.
+        bgc = next(b for b in report["bgcs"] if b["mibig_top_hit"])
+        hit = {**bgc["mibig_top_hit"], "method": "upstream:antismash-kcb-algorithm@8.0.4"}
+        bgc["mibig_top_hit"] = hit
+        prediction = next(p for p in bgc["tool_predictions"] if p["tool_name"] == "FunBGCeX")
+        prediction["metadata"]["mibig_hits"] = [hit]
+        sample = _tree(tmp_path, report)
+        result = _run(sample)
+        (row,) = [r for r in _table(sample, bgc=True) if r["feature_type"] == "mibig_hit" and r["bgc_id"] == bgc["consolidated_id"]]
+        assert (row["method"], row["tool"], row["tool_version"]) == (hit["method"], "antismash-kcb-algorithm", "8.0.4")
+        assert row["qualifiers"]["source"].startswith("consolidation's MIBiG search")
+        assert row["qualifiers"]["tool_predictions_ranked_first"] == [prediction["original_id"]]
+        assert any(source.startswith("consolidation's") for source in _summary(result)["sources"]["mibig"]["by_source"])
+
+    def test_no_row_names_a_structure(self, fixture_run):
+        sample, _report_ = fixture_run
+        text = (sample / step_reports.bgc_annotate_evidence_table(ANNOTATOR, bgc=True)).read_text(encoding="utf-8").lower()
+        assert "smiles" not in text  # MIBiG and FunBGCs hits are names only (D4)
+
+
+class TestCoreFinder:
+    def test_each_label_is_an_ml_row_on_the_gene_both_ways_merge(self, fixture_run):
+        sample, _report_ = fixture_run
+        report = _report()
+        rows = [r for r in _table(sample) if r["feature_type"] == "corefinder_gene_role"]
+        assert rows and all(r["evidence_class"] == "ml_prediction" and r["level_hint"] == "E4" for r in rows)
+        labels = {(r["locus_tag"], r["feature_id"]) for r in rows}
+        for bgc in report["bgcs"]:
+            for gene in bgc["genes"]:
+                for origin in gene["origins"]:
+                    if origin["tool_name"] == "CoreFinder" and "function" in origin["metadata"]:
+                        assert (gene["locus_tag"], origin["metadata"]["function"]) in labels
+                label = (gene.get("annotations") or {}).get("corefinder_function")
+                if label:
+                    assert (gene["locus_tag"], label) in labels
+        vias = {s["via"] for r in rows for s in r["qualifiers"]["sources"]}
+        assert vias == {"corefinder_annotation", "consolidation --run-corefinder"}
+        # a gene both runs labelled alike is one row naming both
+        assert any(len({s["via"] for s in r["qualifiers"]["sources"]}) == 2 for r in rows)
+
+    def test_the_product_class_is_a_bgc_row(self, fixture_run):
+        sample, _report_ = fixture_run
+        rows = [r for r in _table(sample, bgc=True) if r["feature_type"] == "corefinder_product_class"]
+        assert rows and all(r["level_hint"] == "E4" and r["evidence_class"] == "ml_prediction" for r in rows)
+        assert all(r["qualifiers"]["sources"] for r in rows)
+
+    def test_a_label_without_a_method_gives_no_row_and_a_warning(self, tmp_path):
+        report = _report()
+        stripped = None
+        for bgc in report["bgcs"]:
+            for gene in bgc["genes"]:
+                for origin in gene["origins"]:
+                    if origin["tool_name"] == "CoreFinder" and "function" in origin["metadata"] and stripped is None:
+                        origin["method"] = None
+                        gene["annotations"] = {}
+                        stripped = gene["locus_tag"]
+        sample = _tree(tmp_path, report)
+        result = _run(sample)
+        assert _run_of(result).status == "done"
+        assert stripped not in {r["locus_tag"] for r in _table(sample) if r["feature_type"] == "corefinder_gene_role"}
+        assert stripped in _summary(result)["sources"]["not_written_without_a_method"]["corefinder_gene_role"]
+        assert any("without a method" in w.message for w in result.bgc_annotate_warnings)
+
+
+class TestCoreCalls:
+    def test_f_bgm_core_enzymes_are_e4_core_calls_with_its_method(self, fixture_run):
+        sample, _report_ = fixture_run
+        report = _report()
+        rows = [r for r in _table(sample) if r["feature_type"] == "miner_core_call"]
+        expected = {
+            (gene, f"f-BGM:{label}", p["method"])
+            for b in report["bgcs"]
+            for p in b["tool_predictions"]
+            if p["tool_name"] == "f-BGM"
+            for gene, labels in p["metadata"]["putative_core_enzyme"].items()
+            for label in labels
+        }
+        assert {(r["locus_tag"], r["feature_id"], r["method"]) for r in rows} == expected
+        assert all(r["level_hint"] == "E4" for r in rows)
+
+    def test_the_other_miners_core_genes_are_said_not_written(self, fixture_run):
+        _sample, report = fixture_run
+        calls = _summary(report)["sources"]["core_calls"]
+        assert set(calls["read_by_another_annotator_or_not_a_call"]) <= set(CORE_CALLS_READ_ELSEWHERE)
+        assert "antiSMASH_8" in calls["read_by_another_annotator_or_not_a_call"]
+        # FunBGCeX records a class label in core_genes, never a gene (card T327)
+        funbgcex = calls["read_by_another_annotator_or_not_a_call"]["FunBGCeX"]
+        assert funbgcex["genes_on_the_scope"] == 0 and "T327" in funbgcex["why"]
+
+    def test_icsbgc_anchors_are_e3_with_the_anchor_scans_method(self, tmp_path):
+        report = _report()
+        bgc = report["bgcs"][0]
+        anchor, co_anchor = bgc["genes"][0]["locus_tag"], bgc["genes"][1]["locus_tag"]
+        bgc["tool_predictions"].append(
+            {
+                "tool_name": "icsbgc", "original_id": "ics_1", "raw_class": "Isocyanide", "start": 1, "end": 2,
+                "method": "upstream:cassis@abc1234", "metadata": {
+                    "core_genes": [anchor, co_anchor], "co_anchor_locus_tags": [co_anchor],
+                    "anchor_method": "upstream:pyhmmer-PF05141@0.11.1", "anchor_evalue": 1e-50,
+                },
+            }
+        )
+        sample = _tree(tmp_path, report)
+        _run(sample)
+        rows = [r for r in _table(sample) if r["feature_id"] == "icsbgc:Isocyanide"]
+        assert {r["locus_tag"] for r in rows} == {anchor, co_anchor}
+        assert {r["method"] for r in rows} == {"upstream:pyhmmer-PF05141@0.11.1"} and {r["level_hint"] for r in rows} == {"E3"}
+        by_tag = {r["locus_tag"]: r["qualifiers"]["sources"][0] for r in rows}
+        assert by_tag[anchor]["anchor"] is True and by_tag[co_anchor]["anchor"] is False
+
+    def test_an_unknown_miners_core_genes_are_a_warning_never_a_guess(self, tmp_path):
+        report = _report()
+        tag = report["bgcs"][0]["genes"][0]["locus_tag"]
+        report["bgcs"][0]["tool_predictions"].append(
+            {"tool_name": "NewMiner", "original_id": "n1", "raw_class": "NRPS", "start": 1, "end": 2,
+             "method": "upstream:newminer@1", "metadata": {"core_genes": [tag]}}
+        )
+        sample = _tree(tmp_path, report)
+        result = _run(sample)
+        assert not [r for r in _table(sample) if r["feature_id"].startswith("NewMiner")]
+        assert _summary(result)["sources"]["core_calls"]["not_read"] == {"NewMiner": [tag]}
+        assert any("NewMiner" in w.message for w in result.bgc_annotate_warnings)
+
+
+class TestBigscape:
+    def test_each_family_of_a_bgcs_records_is_a_row(self, fixture_run):
+        sample, _report_ = fixture_run
+        report = _report()
+        rows = [r for r in _table(sample, bgc=True) if r["feature_type"] == "gcf_membership"]
+        expected = {
+            (b["consolidated_id"], p["metadata"]["gcf_id"])
+            for b in report["bgcs"]
+            for p in b["tool_predictions"]
+            if p["metadata"].get("gcf_id")
+        }
+        assert {(r["bgc_id"], r["feature_id"]) for r in rows} == expected and rows
+        for row in rows:
+            q = row["qualifiers"]
+            assert q["cutoff"] == report["metadata"]["bigscape"]["cutoff"] and q["records"]
+            assert row["bgc_id"] not in q["family_bgcs"]
+            stems = {rec["record"] for rec in q["records"]}
+            assert all(e["source"] in stems or e["target"] in stems for e in q["edges_below_cutoff"])
+
+    def test_no_bigscape_run_is_said(self, tmp_path):
+        report = _report()
+        del report["metadata"]["bigscape"]
+        sample = _tree(tmp_path, report)
+        result = _run(sample)
+        assert not [r for r in _table(sample, bgc=True) if r["feature_type"] == "gcf_membership"]
+        assert _summary(result)["sources"]["bigscape"]["status"] == "not_run"
+
+    def test_a_skipped_run_says_why(self, tmp_path):
+        report = _report()
+        report["metadata"]["bigscape"] = {"status": "skipped", "reason": "no candidate BGCs to cluster"}
+        sample = _tree(tmp_path, report)
+        bigscape = _summary(_run(sample))["sources"]["bigscape"]
+        assert bigscape == {"status": "skipped", "why": "no candidate BGCs to cluster"}
+
+
+class TestStarfish:
+    def test_proximity_is_read_never_recomputed_and_never_a_role(self, fixture_run):
+        sample, _report_ = fixture_run
+        report = _report()
+        rows = {r["bgc_id"]: r for r in _table(sample, bgc=True) if r["feature_type"] == "captain_proximity"}
+        for bgc in report["bgcs"]:
+            captain = bgc["mobilome"]["nearest_captain"]
+            if captain is None:
+                assert bgc["consolidated_id"] not in rows
+                continue
+            q = rows[bgc["consolidated_id"]]["qualifiers"]
+            for key in ("distance_bp", "bgc_side", "captain_strand", "first_gene_id", "strand_relation"):
+                assert q[key] == captain[key]
+            assert q["boundary_method"] == "not_computed" and q["policy"].startswith("P5")
+            assert rows[bgc["consolidated_id"]]["level_hint"] == "E5"
+
+    def test_only_a_captain_that_is_a_gene_of_a_bgc_gets_a_row_and_nothing_of_an_element(self, tmp_path):
+        report = _report()
+        tag = report["bgcs"][0]["genes"][0]["locus_tag"]
+        captain = copy.deepcopy(next(c for c in report["starfish_captains"] if c["gene_origin"] == "existing"))
+        captain["gene_id"] = tag  # in these tests only: a captain that is a gene of a BGC
+        captain["contig"] = report["bgcs"][0]["scaffold"]
+        report["starfish_captains"].append(captain)
+        sample = _tree(tmp_path, report)
+        result = _run(sample)
+        rows = [r for r in _table(sample) if r["feature_type"] == "starship_captain"]
+        assert [r["locus_tag"] for r in rows] == [tag]
+        row = rows[0]
+        assert row["feature_id"] == f"captain:{captain['captain_family']}" and row["level_hint"] == "E3"
+        assert row["method"] == captain["method"] and row["db_name"] == "YRsuperfams.p1-512.hmm"
+        # decision 36: the captain gene and its family, and nothing of an element, its cargo or the sketch neighbourhood
+        assert set(row["qualifiers"]) == {
+            "captain_gene", "contig", "start", "end", "strand", "coord_source", "gene_origin", "captain_family", "scope",
+            "boundary_method", "policy", "locus_tags", "db_version_source",
+        }
+        assert row["qualifiers"]["boundary_method"] == "not_computed" and row["qualifiers"]["policy"].startswith("P5")
+        summary = _summary(result)["sources"]["starfish"]
+        assert summary["captains_on_scope_genes"] == [tag]
+        assert set(summary["captains_predicted_by_metaeuk"]) == {
+            c["gene_id"] for c in report["starfish_captains"] if c["gene_origin"] == "predicted"
+        }
+
+
+class TestAbsentSources:
+    def test_a_sample_without_these_tools_ingests_what_exists_and_says_what_was_absent(self, tmp_path):
+        report = _report()
+        report["starfish_captains"] = []
+        report["tools_detected"] = [t for t in report["tools_detected"] if t not in ("CoreFinder", "starfish", "FunBGCeX")]
+        report["metadata"].pop("bigscape", None)
+        report["metadata"].pop("corefinder", None)
+        report["metadata"]["tool_runs"] = {k: v for k, v in report["metadata"]["tool_runs"].items() if k not in ("starfish", "FunBGCeX")}
+        for bgc in report["bgcs"]:
+            bgc["mobilome"] = {"nearest_captain": None}
+            bgc["funbgcs_similar_bgc"] = None
+            bgc["tool_predictions"] = [p for p in bgc["tool_predictions"] if p["tool_name"] not in ("CoreFinder", "FunBGCeX")]
+            for gene in bgc["genes"]:
+                gene["origins"] = [o for o in gene["origins"] if o["tool_name"] != "CoreFinder"]
+                gene["annotations"] = {}
+        sample = _tree(tmp_path, report)
+        result = _run(sample)
+        assert _run_of(result).status == "done"
+        sources = _summary(result)["sources"]
+        for name in ("corefinder", "bigscape", "funbgcs", "starfish"):
+            assert sources[name]["status"] == "not_run" and sources[name]["why"], name
+        kinds = {r["feature_type"] for r in _table(sample) + _table(sample, bgc=True)}
+        assert kinds == {"miner_core_call", "mibig_hit"}
+
+    def test_an_empty_scope_writes_valid_empty_tables(self, tmp_path):
+        report = _report()
+        report["bgcs"] = report["bgcs"][:1]
+        report["bgcs"][0]["genes"] = []
+        sample = _tree(tmp_path, report)
+        assert _run_of(_run(sample)).status == "done"
+
+    def test_a_failed_corefinder_run_is_a_warning(self, tmp_path):
+        report = _report()
+        report["metadata"]["corefinder"] = {"status": "failed", "output_dir": "x", "error": "the driver crashed"}
+        sample = _tree(tmp_path, report)
+        result = _run(sample)
+        assert any("failed CoreFinder run: the driver crashed" in w.message for w in result.bgc_annotate_warnings)
+
+
+class TestTheRun:
+    def test_the_tool_run_names_the_report_and_this_funsuite(self, fixture_run):
+        _sample, report = fixture_run
+        run = _run_of(report)
+        assert run.tool == "funsuite" and run.version_source == "live" and run.command == []
+        assert run.inputs == ["consolidated/fungi_bgc_consolidated.json"]
+        names = {database.name for database in run.databases}
+        assert "MIBiG" in names and "FunBGCs" in names
+
+    def test_a_re_ingest_reads_the_cache_and_writes_the_same_bytes(self, tmp_path):
+        sample = _tree(tmp_path)
+        _run(sample)
+        tables = [sample / step_reports.bgc_annotate_evidence_table(ANNOTATOR, bgc=b) for b in (False, True)]
+        first = [t.read_bytes() for t in tables]
+        again = _run(sample)
+        assert [t.read_bytes() for t in tables] == first
+        assert again.metadata["cache"][ANNOTATOR]["chunks_run"] == 0
+
+    def test_a_changed_report_is_ingested_again(self, tmp_path):
+        sample = _tree(tmp_path)
+        first = _run(sample).metadata["cache"][ANNOTATOR]["cache_key"]
+        report = json.loads((sample / step_reports.BGC_MINING_REPORT).read_text())
+        next(b for b in report["bgcs"] if b["funbgcs_similar_bgc"])["funbgcs_similar_bgc"] = None
+        (sample / step_reports.BGC_MINING_REPORT).write_text(json.dumps(report))
+        assert _run(sample).metadata["cache"][ANNOTATOR]["cache_key"] != first
+
+
+# --------------------------------------------------------------------------- Step 1 carries CoreFinder's method
+
+
+class TestCoreFinderMethodInTheReport:
+    def test_the_json_summary_method_reaches_the_gene_origins(self, tmp_path):
+        method = "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4"
+        cf_dir = tmp_path / "corefinder"
+        cf_dir.mkdir()
+        (cf_dir / "s1_corefinder_summary.json").write_text(json.dumps({
+            "method": method,
+            "regions": {"s1.region001": {"product": "NRPS", "core_genes": ["G1"], "tailoring_genes": [],
+                                         "genes": [{"locus_tag": "G1", "gene_function": "biosynthetic", "is_core": True,
+                                                    "is_tailoring": False}]}},
+        }))
+        (record,) = CoreFinderParser().parse(cf_dir, "s1", {"s1"})
+        assert record.method == method
+        sequence = SeqRecord(Seq("a" * 2000), id="s1", name="s1")
+        sequence.annotations["molecule_type"] = "DNA"
+        sequence.features = [SeqFeature(FeatureLocation(99, 400, strand=1), type="CDS", qualifiers={"locus_tag": ["G1"]})]
+        placed = RawBGC(tool_name="antiSMASH_8", original_id="r1", scaffold="s1", start=1, end=1000, raw_class="NRPS",
+                        method="upstream:antiSMASH@8.0.4", core_genes=["G1"])
+        (bgc,) = ConsensusMerger().merge([placed], sequence, annotations=[record])
+        origins = {(o.tool_name, o.metadata.get("function") or o.metadata.get("role")): o.method for o in bgc.genes[0].origins}
+        assert origins[("CoreFinder", "biosynthetic")] == method
+        assert origins[("antiSMASH_8", "core_enzyme")] == "upstream:antiSMASH@8.0.4"
+
+    def test_a_label_outside_the_vocabulary_is_no_method(self, tmp_path):
+        cf_dir = tmp_path / "corefinder"
+        cf_dir.mkdir()
+        (cf_dir / "s1_corefinder_summary.json").write_text(json.dumps({"method": "bgc-finder", "regions": {"r": {"genes": []}}}))
+        (record,) = CoreFinderParser().parse(cf_dir, "s1", {"s1"})
+        assert record.method is None
+
+
+# --------------------------------------------------------------------------- wiring
+
+
+class TestTheWiring:
+    def test_it_is_built_default_and_needs_no_bgc_mining_tool(self):
+        assert ANNOTATORS[ANNOTATOR] is ContextIngest and ANNOTATOR in default_annotator_names()
+        assert ContextIngest.required_tools == () and ContextIngest.reads_bgc_mining_tools == () and ContextIngest.bgc_rows
+        for tools in ([], ["funbgcex"], ["antismash", "interproscan"]):
+            assert ANNOTATOR in annotators_for_bgc_mining(tools)
+
+    def test_common_smk_lists_it_and_declares_no_extra_input(self):
+        from types import SimpleNamespace
+
+        from test_annotation_runner import _parse_common
+
+        common = _parse_common({})
+        assert ANNOTATOR in common["BGC_ANNOTATE_ANNOTATORS"] and ANNOTATOR in common["BGC_ANNOTATE_DEFAULT_ANNOTATORS"]
+        assert ANNOTATOR not in common["BGC_ANNOTATE_READS_BGC_MINING"]
+        listed = _parse_common({"tools": {"bgc_mining": ["funbgcex", "consolidate"], "bgc_annotate": [ANNOTATOR]}})
+        assert listed["get_bgc_annotate_bgc_mining_inputs"](SimpleNamespace(sample="s1")) == []
+
+    def test_the_command_runs_it(self, tmp_path):
+        from funsuite_bgc_np.cli import main
+
+        sample = _tree(tmp_path)
+        assert main(["bgc-annotate", str(sample), "--annotators", ANNOTATOR, "--cpus", "1", "--log-dir", str(tmp_path / "logs")]) == 0
+        report = BgcAnnotateReport.model_validate_json((sample / step_reports.BGC_ANNOTATE_REPORT).read_text())
+        assert _run_of(report).status == "done"

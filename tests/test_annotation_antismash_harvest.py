@@ -473,7 +473,7 @@ class TestTheWiring:
     def test_it_is_built_default_and_needs_antismash_in_bgc_mining(self):
         assert ANNOTATORS[ANNOTATOR] is AntismashHarvest and ANNOTATOR in default_annotator_names()
         assert AntismashHarvest.required_tools == () and AntismashHarvest.reads_bgc_mining_tools == ("antismash",)
-        assert annotators_for_bgc_mining(["antismash"]) == [ANNOTATOR] and annotators_for_bgc_mining(["funbgcex"]) == []
+        assert ANNOTATOR in annotators_for_bgc_mining(["antismash"]) and ANNOTATOR not in annotators_for_bgc_mining(["funbgcex"])
 
     def test_common_smk_keeps_the_package_lists(self):
         from test_annotation_runner import _parse_common

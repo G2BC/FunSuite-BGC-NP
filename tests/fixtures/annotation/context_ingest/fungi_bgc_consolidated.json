@@ -1,0 +1,6151 @@
+{
+ "sample_id": "NC_007199.1",
+ "assembly_id": "NC_007199.1",
+ "organism": "Aspergillus fumigatus Af293",
+ "taxonomy": [
+  "Eukaryota",
+  "Fungi",
+  "Dikarya",
+  "Ascomycota",
+  "Pezizomycotina",
+  "Eurotiomycetes",
+  "Eurotiomycetidae",
+  "Eurotiales",
+  "Aspergillaceae",
+  "Aspergillus",
+  "Aspergillus subgen. Fumigati"
+ ],
+ "strain": "Af293",
+ "tax_id": "taxon:330879",
+ "created_at": "2026-10-20T13:21:59.988807+00:00",
+ "tools_detected": [
+  "CoreFinder",
+  "FunBGCeX",
+  "SMIPS",
+  "antiSMASH_8",
+  "f-BGM",
+  "icsbgc",
+  "starfish"
+ ],
+ "total_consolidated_bgcs": 3,
+ "tier_summary": {
+  "High": 1,
+  "Medium": 1,
+  "Low": 1
+ },
+ "class_summary": {
+  "RiPP": 1,
+  "NRPS": 2
+ },
+ "bgcs": [
+  {
+   "consolidated_id": "BGC_002_NC_007199.1",
+   "scaffold": "NC_007199.1",
+   "consensus_class": "RiPP",
+   "consensus_tier": "Low",
+   "max_start": 173570,
+   "max_end": 176207,
+   "organism": "Aspergillus fumigatus Af293",
+   "strain": "Af293",
+   "cassis_boundaries": null,
+   "cassis_boundary_evidence": [],
+   "genes": [
+    {
+     "locus_tag": "AFUA_6G00680",
+     "gene_name": null,
+     "product": "oxidase ustYa family protein",
+     "start": 173570,
+     "end": 174658,
+     "strand": -1,
+     "function": "biosynthetic",
+     "is_core": true,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_role": "biosynthetic",
+      "corefinder_function": "biosynthetic"
+     },
+     "origins": [
+      {
+       "tool_name": "FunBGCeX",
+       "original_id": "BGC2",
+       "raw_class": "RiPP PP",
+       "start": 173570,
+       "end": 174658,
+       "score": null,
+       "method": "upstream:funbgcex@1.0.1",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G00690",
+     "gene_name": null,
+     "product": "uncharacterized protein",
+     "start": 175566,
+     "end": 176207,
+     "strand": 1,
+     "function": "other",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "origins": [
+      {
+       "tool_name": "FunBGCeX",
+       "original_id": "BGC2",
+       "raw_class": "RiPP PP",
+       "start": 175566,
+       "end": 176207,
+       "score": null,
+       "method": "upstream:funbgcex@1.0.1",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      }
+     ],
+     "annotation": null
+    }
+   ],
+   "tool_predictions": [
+    {
+     "tool_name": "FunBGCeX",
+     "original_id": "BGC2",
+     "raw_class": "RiPP PP",
+     "start": 173570,
+     "end": 176207,
+     "score": null,
+     "method": "upstream:funbgcex@1.0.1",
+     "metadata": {
+      "similar_bgc": "-",
+      "metabolite": "-",
+      "similarity_score": "-",
+      "core_genes": [
+       "RiPP PP"
+      ],
+      "all_genes": [
+       "AFUA_6G00680",
+       "AFUA_6G00690"
+      ]
+     }
+    },
+    {
+     "tool_name": "CoreFinder",
+     "original_id": "BGC_002_NC_007199.1",
+     "raw_class": "RiPP",
+     "start": 173570,
+     "end": 176207,
+     "score": null,
+     "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+     "metadata": {
+      "core_genes": [
+       "AFUA_6G00680"
+      ],
+      "tailoring_genes": []
+     }
+    }
+   ],
+   "mobilome": {
+    "nearest_captain": null
+   },
+   "gcf_id": null,
+   "mibig_top_hit": null,
+   "funbgcs_similar_bgc": null,
+   "structure_prediction": null,
+   "chemical_classification": null,
+   "bioactivity_properties": null,
+   "annotation": null,
+   "method": "funsuite-heuristic:consensus-sweep",
+   "metadata": {
+    "tool_count": 1,
+    "tools": [
+     "FunBGCeX"
+    ]
+   }
+  },
+  {
+   "consolidated_id": "BGC_007_NC_007199.1",
+   "scaffold": "NC_007199.1",
+   "consensus_class": "NRPS",
+   "consensus_tier": "High",
+   "max_start": 2273973,
+   "max_end": 2410042,
+   "organism": "Aspergillus fumigatus Af293",
+   "strain": "Af293",
+   "cassis_boundaries": null,
+   "cassis_boundary_evidence": [
+    {
+     "anchor": "AFUA_6G09610",
+     "start": 2273973,
+     "end": 2361541,
+     "first_gene": "AFUA_6G09420",
+     "last_gene": "AFUA_6G09670",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region004",
+     "in_antismash_region": true,
+     "metadata": {
+      "location": "[<2273972:2361541](+)",
+      "aStool": "cassis",
+      "abundance": 10,
+      "abundance_left": 4,
+      "abundance_right": 6,
+      "contig_edge": "False",
+      "gene_left": "AFUA_6G09420",
+      "gene_right": "AFUA_6G09670",
+      "genes": 23,
+      "label": "AFUA_6G09610",
+      "motif_left": "+03_-02",
+      "motif_right": "+01_-02",
+      "motif_score": "7.3e+02",
+      "motif_score_left": "5.1e+02",
+      "motif_score_right": "2.2e+02",
+      "note": "best prediction (most abundant) for anchor gene AFUA_6G09610",
+      "promoter_left": "AFUA_6G09420+AFUA_6G09430",
+      "promoter_right": "AFUA_6G09660+AFUA_6G09670",
+      "promoters": 18,
+      "subregion_number": "4"
+     }
+    },
+    {
+     "anchor": "AFUA_6G09660",
+     "start": 2327495,
+     "end": 2367679,
+     "first_gene": "AFUA_6G09560",
+     "last_gene": "AFUA_6G09710",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region004",
+     "in_antismash_region": true,
+     "metadata": {
+      "location": "[<2327494:2367679](+)",
+      "aStool": "cassis",
+      "abundance": 66,
+      "abundance_left": 33,
+      "abundance_right": 33,
+      "contig_edge": "False",
+      "gene_left": "AFUA_6G09560",
+      "gene_right": "AFUA_6G09710",
+      "genes": 16,
+      "label": "AFUA_6G09660",
+      "motif_left": "+03_-04",
+      "motif_right": "+03_-04",
+      "motif_score": "1.2e+01",
+      "motif_score_left": "5.9e+00",
+      "motif_score_right": "5.9e+00",
+      "note": "best prediction (most abundant) for anchor gene AFUA_6G09660",
+      "promoter_left": "AFUA_6G09560",
+      "promoter_right": "AFUA_6G09710",
+      "promoters": 11,
+      "subregion_number": "5"
+     }
+    },
+    {
+     "anchor": "AFUA_6G09770",
+     "start": 2389601,
+     "end": 2406212,
+     "first_gene": "AFUA_6G09760",
+     "last_gene": "AFUA_6G09785",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region004",
+     "in_antismash_region": true,
+     "metadata": {
+      "location": "[<2389600:2406212](+)",
+      "aStool": "cassis",
+      "abundance": 52,
+      "abundance_left": 28,
+      "abundance_right": 24,
+      "contig_edge": "False",
+      "gene_left": "AFUA_6G09760",
+      "gene_right": "AFUA_6G09785",
+      "genes": 4,
+      "label": "AFUA_6G09770",
+      "motif_left": "+01_-02",
+      "motif_right": "+02_-01",
+      "motif_score": "1.7e-06",
+      "motif_score_left": "4.1e-07",
+      "motif_score_right": "1.3e-06",
+      "note": "best prediction (most abundant) for anchor gene AFUA_6G09770",
+      "promoter_left": "AFUA_6G09760+AFUA_6G09770",
+      "promoter_right": "AFUA_6G09785",
+      "promoters": 3,
+      "subregion_number": "6"
+     }
+    }
+   ],
+   "genes": [
+    {
+     "locus_tag": "AFUA_6G09420",
+     "gene_name": null,
+     "product": "uncharacterized protein",
+     "start": 2273973,
+     "end": 2274428,
+     "strand": -1,
+     "function": "other",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2273973,
+       "end": 2274428,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2273973,
+       "end": 2274428,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2273973,
+       "end": 2274428,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "other"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G09430",
+     "gene_name": null,
+     "product": "uncharacterized protein",
+     "start": 2275647,
+     "end": 2276801,
+     "strand": 1,
+     "function": "other",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2275647,
+       "end": 2276801,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2275647,
+       "end": 2276801,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2275647,
+       "end": 2276801,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "other"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G09440",
+     "gene_name": null,
+     "product": "putative tetrahydrofolylpolyglutamate synthase",
+     "start": 2279926,
+     "end": 2281603,
+     "strand": -1,
+     "function": "biosynthetic-additional",
+     "is_core": false,
+     "is_tailoring": true,
+     "annotations": {
+      "corefinder_role": "biosynthetic-additional",
+      "corefinder_function": "biosynthetic-additional"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2279926,
+       "end": 2281603,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2279926,
+       "end": 2281603,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2279926,
+       "end": 2281603,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": true,
+        "function": "biosynthetic-additional"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G09450",
+     "gene_name": null,
+     "product": "LipA and NB-ARC domain protein",
+     "start": 2281911,
+     "end": 2285581,
+     "strand": -1,
+     "function": "other",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2281911,
+       "end": 2285581,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2281911,
+       "end": 2285581,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2281911,
+       "end": 2285581,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "other"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G09470",
+     "gene_name": null,
+     "product": "uncharacterized protein",
+     "start": 2302433,
+     "end": 2306254,
+     "strand": -1,
+     "function": "other",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2302433,
+       "end": 2306254,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2302433,
+       "end": 2306254,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2302433,
+       "end": 2306254,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "other"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G09500",
+     "gene_name": null,
+     "product": "J domain-containing protein",
+     "start": 2313511,
+     "end": 2314304,
+     "strand": -1,
+     "function": "other",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2313511,
+       "end": 2314304,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2313511,
+       "end": 2314304,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2313511,
+       "end": 2314304,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "other"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G09505",
+     "gene_name": null,
+     "product": "SRPBCC family protein",
+     "start": 2315897,
+     "end": 2316476,
+     "strand": -1,
+     "function": "other",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2315897,
+       "end": 2316476,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2315897,
+       "end": 2316476,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2315897,
+       "end": 2316476,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "other"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G09520",
+     "gene_name": null,
+     "product": "uncharacterized protein",
+     "start": 2320066,
+     "end": 2322435,
+     "strand": 1,
+     "function": "biosynthetic-additional",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2320066,
+       "end": 2322435,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2320066,
+       "end": 2322435,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": true,
+        "function": "biosynthetic-additional"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2320066,
+       "end": 2322435,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2320066,
+       "end": 2322435,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "other"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G09530",
+     "gene_name": null,
+     "product": "uncharacterized protein",
+     "start": 2323510,
+     "end": 2323740,
+     "strand": 1,
+     "function": "other",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2323510,
+       "end": 2323740,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2323510,
+       "end": 2323740,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2323510,
+       "end": 2323740,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "other"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G09540",
+     "gene_name": null,
+     "product": "lignocellulolytic auxiliary activity family 9 protein",
+     "start": 2324256,
+     "end": 2325248,
+     "strand": 1,
+     "function": "other",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2324256,
+       "end": 2325248,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2324256,
+       "end": 2325248,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2324256,
+       "end": 2325248,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "other"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G09550",
+     "gene_name": null,
+     "product": "RTA1 domain-containing protein",
+     "start": 2326028,
+     "end": 2326998,
+     "strand": 1,
+     "function": "other",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2326028,
+       "end": 2326998,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2326028,
+       "end": 2326998,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2326028,
+       "end": 2326998,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "other"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G09560",
+     "gene_name": null,
+     "product": "glycoside hydrolase family 11 protein",
+     "start": 2327495,
+     "end": 2327800,
+     "strand": 1,
+     "function": "other",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2327495,
+       "end": 2327800,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2327495,
+       "end": 2327800,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2327495,
+       "end": 2327800,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "other"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G09570",
+     "gene_name": null,
+     "product": "uncharacterized protein",
+     "start": 2332535,
+     "end": 2333689,
+     "strand": -1,
+     "function": "other",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2332535,
+       "end": 2333689,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2332535,
+       "end": 2333689,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2332535,
+       "end": 2333689,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "other"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G09580",
+     "gene_name": null,
+     "product": "Zn(II)2Cys6 transcription factor domain-containing protein",
+     "start": 2334637,
+     "end": 2336198,
+     "strand": 1,
+     "function": "other",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2334637,
+       "end": 2336198,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "FunBGCeX",
+       "original_id": "BGC7",
+       "raw_class": "NRPS",
+       "start": 2334637,
+       "end": 2336198,
+       "score": null,
+       "method": "upstream:funbgcex@1.0.1",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2334637,
+       "end": 2336198,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2334637,
+       "end": 2336198,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "other"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G09590",
+     "gene_name": null,
+     "product": "NAD(P)-dependent alcohol dehydrogenase",
+     "start": 2336418,
+     "end": 2337431,
+     "strand": 1,
+     "function": "biosynthetic-additional",
+     "is_core": false,
+     "is_tailoring": true,
+     "annotations": {
+      "corefinder_role": "biosynthetic-additional",
+      "corefinder_function": "biosynthetic-additional"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2336418,
+       "end": 2337431,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2336418,
+       "end": 2337431,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": true,
+        "function": "biosynthetic-additional"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2336418,
+       "end": 2337431,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2336418,
+       "end": 2337431,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": true,
+        "function": "biosynthetic-additional"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G09600",
+     "gene_name": null,
+     "product": "putative zinc metallopeptidase",
+     "start": 2337515,
+     "end": 2338826,
+     "strand": -1,
+     "function": "biosynthetic-additional",
+     "is_core": false,
+     "is_tailoring": true,
+     "annotations": {
+      "corefinder_role": "biosynthetic-additional",
+      "corefinder_function": "biosynthetic-additional"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2337515,
+       "end": 2338826,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2337515,
+       "end": 2338826,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": true,
+        "function": "biosynthetic-additional"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2337515,
+       "end": 2338826,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2337515,
+       "end": 2338826,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": true,
+        "function": "biosynthetic-additional"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G09610",
+     "gene_name": "nrps9",
+     "product": "putative nonribosomal peptide synthase",
+     "start": 2339538,
+     "end": 2343356,
+     "strand": -1,
+     "function": "biosynthetic",
+     "is_core": true,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_role": "biosynthetic",
+      "corefinder_function": "biosynthetic"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2339538,
+       "end": 2343356,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "core_enzyme"
+       }
+      },
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2339538,
+       "end": 2343356,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "is_core": true,
+        "is_tailoring": false,
+        "function": "biosynthetic"
+       }
+      },
+      {
+       "tool_name": "SMIPS",
+       "original_id": "AFUA_6G09610",
+       "raw_class": "NRPS",
+       "start": 2339538,
+       "end": 2343356,
+       "score": null,
+       "method": "upstream:smips@cfbd7fc",
+       "metadata": {
+        "role": "core_enzyme"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2339538,
+       "end": 2343356,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "core_enzyme"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2339538,
+       "end": 2343356,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": true,
+        "is_tailoring": false,
+        "function": "biosynthetic"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G09620",
+     "gene_name": null,
+     "product": "uncharacterized protein",
+     "start": 2343397,
+     "end": 2344096,
+     "strand": 1,
+     "function": "biosynthetic-additional",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2343397,
+       "end": 2344096,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2343397,
+       "end": 2344096,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": true,
+        "function": "biosynthetic-additional"
+       }
+      },
+      {
+       "tool_name": "FunBGCeX",
+       "original_id": "BGC7",
+       "raw_class": "NRPS",
+       "start": 2343397,
+       "end": 2344096,
+       "score": null,
+       "method": "upstream:funbgcex@1.0.1",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2343397,
+       "end": 2344096,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2343397,
+       "end": 2344096,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "other"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G09630",
+     "gene_name": "gliZ",
+     "product": "Zn(II)2Cys6 domain-containing transcription factor gliZ",
+     "start": 2346986,
+     "end": 2348455,
+     "strand": 1,
+     "function": "other",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2346986,
+       "end": 2348455,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "FunBGCeX",
+       "original_id": "BGC8",
+       "raw_class": "NRPS, chimeric TS",
+       "start": 2346986,
+       "end": 2348455,
+       "score": null,
+       "method": "upstream:funbgcex@1.0.1",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2346986,
+       "end": 2348455,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2346986,
+       "end": 2348455,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "other"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G09640",
+     "gene_name": "gliI",
+     "product": "aminotransferase gliI",
+     "start": 2349175,
+     "end": 2350602,
+     "strand": -1,
+     "function": "biosynthetic-additional",
+     "is_core": false,
+     "is_tailoring": true,
+     "annotations": {
+      "corefinder_role": "biosynthetic-additional",
+      "corefinder_function": "biosynthetic-additional"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2349175,
+       "end": 2350602,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2349175,
+       "end": 2350602,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": true,
+        "function": "biosynthetic-additional"
+       }
+      },
+      {
+       "tool_name": "f-BGM",
+       "original_id": "BGC_1",
+       "raw_class": "NRPS",
+       "start": 2349175,
+       "end": 2350602,
+       "score": 0.9981,
+       "method": "upstream:f-bgm@1d5430b",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2349175,
+       "end": 2350602,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2349175,
+       "end": 2350602,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": true,
+        "function": "biosynthetic-additional"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G09650",
+     "gene_name": "gliJ",
+     "product": "dipeptidase gliJ",
+     "start": 2350945,
+     "end": 2352265,
+     "strand": 1,
+     "function": "other",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2350945,
+       "end": 2352265,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "f-BGM",
+       "original_id": "BGC_1",
+       "raw_class": "NRPS",
+       "start": 2350945,
+       "end": 2352265,
+       "score": 0.9981,
+       "method": "upstream:f-bgm@1d5430b",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2350945,
+       "end": 2352265,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2350945,
+       "end": 2352265,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "other"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G09660",
+     "gene_name": "gliP",
+     "product": "nonribosomal peptide synthetase gliP",
+     "start": 2352620,
+     "end": 2359124,
+     "strand": -1,
+     "function": "biosynthetic",
+     "is_core": true,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_role": "biosynthetic",
+      "corefinder_function": "biosynthetic"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2352620,
+       "end": 2359124,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "core_enzyme"
+       }
+      },
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2352620,
+       "end": 2359124,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "is_core": true,
+        "is_tailoring": false,
+        "function": "biosynthetic"
+       }
+      },
+      {
+       "tool_name": "f-BGM",
+       "original_id": "BGC_1",
+       "raw_class": "NRPS",
+       "start": 2352620,
+       "end": 2359124,
+       "score": 0.9981,
+       "method": "upstream:f-bgm@1d5430b",
+       "metadata": {
+        "role": "core_enzyme"
+       }
+      },
+      {
+       "tool_name": "SMIPS",
+       "original_id": "AFUA_6G09660",
+       "raw_class": "NRPS",
+       "start": 2352620,
+       "end": 2359124,
+       "score": null,
+       "method": "upstream:smips@cfbd7fc",
+       "metadata": {
+        "role": "core_enzyme"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2352620,
+       "end": 2359124,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "core_enzyme"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2352620,
+       "end": 2359124,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": true,
+        "is_tailoring": false,
+        "function": "biosynthetic"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G09670",
+     "gene_name": "gliC",
+     "product": "cytochrome P450 monooxygenase gliC",
+     "start": 2359727,
+     "end": 2361379,
+     "strand": 1,
+     "function": "biosynthetic-additional",
+     "is_core": false,
+     "is_tailoring": true,
+     "annotations": {
+      "corefinder_role": "biosynthetic-additional",
+      "corefinder_function": "biosynthetic-additional"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2359727,
+       "end": 2361379,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2359727,
+       "end": 2361379,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": true,
+        "function": "biosynthetic-additional"
+       }
+      },
+      {
+       "tool_name": "f-BGM",
+       "original_id": "BGC_1",
+       "raw_class": "NRPS",
+       "start": 2359727,
+       "end": 2361379,
+       "score": 0.9981,
+       "method": "upstream:f-bgm@1d5430b",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2359727,
+       "end": 2361379,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2359727,
+       "end": 2361379,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": true,
+        "function": "biosynthetic-additional"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G09680",
+     "gene_name": "gliM",
+     "product": "O-methyltransferase gliM",
+     "start": 2361663,
+     "end": 2363014,
+     "strand": -1,
+     "function": "biosynthetic-additional",
+     "is_core": false,
+     "is_tailoring": true,
+     "annotations": {
+      "corefinder_role": "biosynthetic-additional",
+      "corefinder_function": "biosynthetic-additional"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2361663,
+       "end": 2363014,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2361663,
+       "end": 2363014,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": true,
+        "function": "biosynthetic-additional"
+       }
+      },
+      {
+       "tool_name": "f-BGM",
+       "original_id": "BGC_1",
+       "raw_class": "NRPS",
+       "start": 2361663,
+       "end": 2363014,
+       "score": 0.9981,
+       "method": "upstream:f-bgm@1d5430b",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2361663,
+       "end": 2363014,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2361663,
+       "end": 2363014,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": true,
+        "function": "biosynthetic-additional"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G09690",
+     "gene_name": "gliG",
+     "product": "glutathione S-transferase gliG",
+     "start": 2363390,
+     "end": 2364218,
+     "strand": -1,
+     "function": "biosynthetic-additional",
+     "is_core": false,
+     "is_tailoring": true,
+     "annotations": {
+      "corefinder_role": "biosynthetic-additional",
+      "corefinder_function": "biosynthetic-additional"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2363390,
+       "end": 2364218,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2363390,
+       "end": 2364218,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": true,
+        "function": "biosynthetic-additional"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2363390,
+       "end": 2364218,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2363390,
+       "end": 2364218,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": true,
+        "function": "biosynthetic-additional"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G09700",
+     "gene_name": "gliK",
+     "product": "gamma-glutamyl cyclotransferase gliK",
+     "start": 2364470,
+     "end": 2365341,
+     "strand": 1,
+     "function": "other",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2364470,
+       "end": 2365341,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2364470,
+       "end": 2365341,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2364470,
+       "end": 2365341,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "other"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G09710",
+     "gene_name": "gliA",
+     "product": "MFS-type gliotoxin efflux transporter gliA",
+     "start": 2365930,
+     "end": 2367558,
+     "strand": 1,
+     "function": "transport",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "transport"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2365930,
+       "end": 2367558,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2365930,
+       "end": 2367558,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "transport"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2365930,
+       "end": 2367558,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2365930,
+       "end": 2367558,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "transport"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G09720",
+     "gene_name": "gliN",
+     "product": "N-methyltransferase gliN",
+     "start": 2367948,
+     "end": 2368912,
+     "strand": -1,
+     "function": "other",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2367948,
+       "end": 2368912,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "f-BGM",
+       "original_id": "BGC_2",
+       "raw_class": "Other",
+       "start": 2367948,
+       "end": 2368912,
+       "score": 0.9988,
+       "method": "upstream:f-bgm@1d5430b",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2367948,
+       "end": 2368912,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2367948,
+       "end": 2368912,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "other"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G09730",
+     "gene_name": "gliF",
+     "product": "cytochrome P450 monooxygenase gliF",
+     "start": 2369366,
+     "end": 2370937,
+     "strand": -1,
+     "function": "biosynthetic-additional",
+     "is_core": false,
+     "is_tailoring": true,
+     "annotations": {
+      "corefinder_role": "biosynthetic-additional",
+      "corefinder_function": "biosynthetic-additional"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2369366,
+       "end": 2370937,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2369366,
+       "end": 2370937,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": true,
+        "function": "biosynthetic-additional"
+       }
+      },
+      {
+       "tool_name": "f-BGM",
+       "original_id": "BGC_2",
+       "raw_class": "Other",
+       "start": 2369366,
+       "end": 2370937,
+       "score": 0.9988,
+       "method": "upstream:f-bgm@1d5430b",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2369366,
+       "end": 2370937,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2369366,
+       "end": 2370937,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": true,
+        "function": "biosynthetic-additional"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G09740",
+     "gene_name": "gliT",
+     "product": "thioredoxin reductase gliT",
+     "start": 2371240,
+     "end": 2372302,
+     "strand": 1,
+     "function": "biosynthetic-additional",
+     "is_core": false,
+     "is_tailoring": true,
+     "annotations": {
+      "corefinder_role": "biosynthetic-additional",
+      "corefinder_function": "biosynthetic-additional"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2371240,
+       "end": 2372302,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2371240,
+       "end": 2372302,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": true,
+        "function": "biosynthetic-additional"
+       }
+      },
+      {
+       "tool_name": "f-BGM",
+       "original_id": "BGC_2",
+       "raw_class": "Other",
+       "start": 2371240,
+       "end": 2372302,
+       "score": 0.9988,
+       "method": "upstream:f-bgm@1d5430b",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2371240,
+       "end": 2372302,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2371240,
+       "end": 2372302,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": true,
+        "function": "biosynthetic-additional"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G09745",
+     "gene_name": "gliH",
+     "product": "SRPBCC family protein",
+     "start": 2372634,
+     "end": 2373250,
+     "strand": 1,
+     "function": "other",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2372634,
+       "end": 2373250,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "f-BGM",
+       "original_id": "BGC_2",
+       "raw_class": "Other",
+       "start": 2372634,
+       "end": 2373250,
+       "score": 0.9988,
+       "method": "upstream:f-bgm@1d5430b",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2372634,
+       "end": 2373250,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2372634,
+       "end": 2373250,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "other"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G09760",
+     "gene_name": null,
+     "product": "cytochrome P450",
+     "start": 2389601,
+     "end": 2391226,
+     "strand": -1,
+     "function": "biosynthetic-additional",
+     "is_core": false,
+     "is_tailoring": true,
+     "annotations": {
+      "corefinder_role": "biosynthetic-additional",
+      "corefinder_function": "biosynthetic-additional"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2389601,
+       "end": 2391226,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2389601,
+       "end": 2391226,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": true,
+        "function": "biosynthetic-additional"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2389601,
+       "end": 2391226,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2389601,
+       "end": 2391226,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": true,
+        "function": "biosynthetic-additional"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G09770",
+     "gene_name": null,
+     "product": "polyprenyl synthetase family protein",
+     "start": 2392565,
+     "end": 2395042,
+     "strand": 1,
+     "function": "biosynthetic",
+     "is_core": true,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_role": "biosynthetic",
+      "corefinder_function": "biosynthetic"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2392565,
+       "end": 2395042,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "core_enzyme"
+       }
+      },
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2392565,
+       "end": 2395042,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "is_core": true,
+        "is_tailoring": false,
+        "function": "biosynthetic"
+       }
+      },
+      {
+       "tool_name": "FunBGCeX",
+       "original_id": "BGC8",
+       "raw_class": "NRPS, chimeric TS",
+       "start": 2392565,
+       "end": 2395042,
+       "score": null,
+       "method": "upstream:funbgcex@1.0.1",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2392565,
+       "end": 2395042,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "core_enzyme"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2392565,
+       "end": 2395042,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": true,
+        "is_tailoring": false,
+        "function": "biosynthetic"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G09780",
+     "gene_name": null,
+     "product": "chitinase",
+     "start": 2399374,
+     "end": 2402725,
+     "strand": -1,
+     "function": "other",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2399374,
+       "end": 2402725,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2399374,
+       "end": 2402725,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2399374,
+       "end": 2402725,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "other"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G09785",
+     "gene_name": null,
+     "product": "uncharacterized protein",
+     "start": 2405447,
+     "end": 2406097,
+     "strand": 1,
+     "function": "other",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2405447,
+       "end": 2406097,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2405447,
+       "end": 2406097,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2405447,
+       "end": 2406097,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "other"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G09790",
+     "gene_name": null,
+     "product": "uncharacterized protein",
+     "start": 2406652,
+     "end": 2407863,
+     "strand": 1,
+     "function": "other",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2406652,
+       "end": 2407863,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2406652,
+       "end": 2407863,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2406652,
+       "end": 2407863,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "other"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G09800",
+     "gene_name": null,
+     "product": "ankyrin repeat protein",
+     "start": 2408263,
+     "end": 2410006,
+     "strand": 1,
+     "function": "other",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "start": 2408263,
+       "end": 2410006,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2408263,
+       "end": 2410006,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region004",
+       "raw_class": "NRP",
+       "start": 2408263,
+       "end": 2410006,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "other"
+       }
+      }
+     ],
+     "annotation": null
+    }
+   ],
+   "tool_predictions": [
+    {
+     "tool_name": "antiSMASH_8",
+     "original_id": "region004",
+     "raw_class": "NRPS, terpene",
+     "start": 2273973,
+     "end": 2410042,
+     "score": null,
+     "method": null,
+     "metadata": {
+      "protoclusters_count": 2,
+      "products": [
+       "NRPS",
+       "terpene"
+      ],
+      "core_genes": [
+       "AFUA_6G09610",
+       "AFUA_6G09660",
+       "AFUA_6G09770"
+      ],
+      "all_genes": [
+       "AFUA_6G09420",
+       "AFUA_6G09430",
+       "AFUA_6G09440",
+       "AFUA_6G09450",
+       "AFUA_6G09470",
+       "AFUA_6G09500",
+       "AFUA_6G09505",
+       "AFUA_6G09520",
+       "AFUA_6G09530",
+       "AFUA_6G09540",
+       "AFUA_6G09550",
+       "AFUA_6G09560",
+       "AFUA_6G09570",
+       "AFUA_6G09580",
+       "AFUA_6G09590",
+       "AFUA_6G09600",
+       "AFUA_6G09610",
+       "AFUA_6G09620",
+       "AFUA_6G09630",
+       "AFUA_6G09640",
+       "AFUA_6G09650",
+       "AFUA_6G09660",
+       "AFUA_6G09670",
+       "AFUA_6G09680",
+       "AFUA_6G09690",
+       "AFUA_6G09700",
+       "AFUA_6G09710",
+       "AFUA_6G09720",
+       "AFUA_6G09730",
+       "AFUA_6G09740",
+       "AFUA_6G09745",
+       "AFUA_6G09760",
+       "AFUA_6G09770",
+       "AFUA_6G09780",
+       "AFUA_6G09785",
+       "AFUA_6G09790",
+       "AFUA_6G09800"
+      ]
+     }
+    },
+    {
+     "tool_name": "FunBGCeX",
+     "original_id": "BGC7",
+     "raw_class": "NRPS",
+     "start": 2334637,
+     "end": 2344096,
+     "score": null,
+     "method": "upstream:funbgcex@1.0.1",
+     "metadata": {
+      "similar_bgc": "FBGC00341",
+      "metabolite": "acetylaszonalenin",
+      "similarity_score": "25.6",
+      "mibig_hits": [
+       {
+        "accession": "BGC0002272.2",
+        "cluster_label": "c1",
+        "description": "asterrelenin/epi-aszonalenin A",
+        "compound": "asterrelenin/epi-aszonalenin A",
+        "cluster_type": "NRPS:Type I",
+        "similarity": 33,
+        "score": 3,
+        "hits": 2,
+        "core_gene_hits": 0,
+        "core_bonus": 0,
+        "synteny_score": 1,
+        "blast_score": 1803.0,
+        "synteny_genes": [
+         {
+          "source_locus": "AFUA_6G09610",
+          "target_locus": "ATEG_10305",
+          "identity": 63,
+          "target_start": 8188,
+          "target_end": 15255,
+          "target_strand": -1
+         },
+         {
+          "source_locus": "AFUA_6G09620",
+          "target_locus": "ATEG_10304",
+          "identity": 83,
+          "target_start": 5797,
+          "target_end": 7323,
+          "target_strand": 1
+         }
+        ],
+        "data_version": "4.0",
+        "method": "upstream:antismash-kcb-algorithm@8.0.4"
+       },
+       {
+        "accession": "BGC0000293.3",
+        "cluster_label": "c1",
+        "description": "acetylaszonalenin",
+        "compound": "acetylaszonalenin",
+        "cluster_type": "NRPS:Type I",
+        "similarity": 66,
+        "score": 2,
+        "hits": 2,
+        "core_gene_hits": 0,
+        "core_bonus": 0,
+        "synteny_score": 0,
+        "blast_score": 2175.0,
+        "synteny_genes": [
+         {
+          "source_locus": "AFUA_6G09610",
+          "target_locus": "NFIA_055290",
+          "identity": 77,
+          "target_start": 1,
+          "target_end": 7132,
+          "target_strand": -1
+         },
+         {
+          "source_locus": "AFUA_6G09620",
+          "target_locus": "NFIA_055310",
+          "identity": 92,
+          "target_start": 11236,
+          "target_end": 12765,
+          "target_strand": 1
+         }
+        ],
+        "data_version": "4.0",
+        "method": "upstream:antismash-kcb-algorithm@8.0.4"
+       }
+      ],
+      "gcf_id": "FAM_00005",
+      "bigscape_family": "FAM_00005",
+      "core_genes": [
+       "NRPS"
+      ],
+      "all_genes": [
+       "AFUA_6G09580",
+       "AFUA_6G09620"
+      ]
+     }
+    },
+    {
+     "tool_name": "SMIPS",
+     "original_id": "AFUA_6G09610",
+     "raw_class": "NRPS",
+     "start": 2339538,
+     "end": 2343356,
+     "score": null,
+     "method": "upstream:smips@cfbd7fc",
+     "metadata": {
+      "anchor": "AFUA_6G09610",
+      "anchor_type": "NRPS",
+      "domain_arrangement": "A-PP-C-C",
+      "strand": -1,
+      "domain_count": 4,
+      "domain_instances": [
+       {
+        "domain": "A",
+        "start": 161,
+        "stop": 487,
+        "ipr": "IPR000873",
+        "type": "NRPS",
+        "annotation": "AMP-dependent synthetase/ligase domain"
+       },
+       {
+        "domain": "A",
+        "start": 297,
+        "stop": 308,
+        "ipr": "IPR020845",
+        "type": "NRPS",
+        "annotation": "AMP-binding, conserved site"
+       },
+       {
+        "domain": "C",
+        "start": 747,
+        "stop": 878,
+        "ipr": "IPR001242",
+        "type": "NRPS",
+        "annotation": "Condensation domain"
+       },
+       {
+        "domain": "C",
+        "start": 960,
+        "stop": 1131,
+        "ipr": "IPR001242",
+        "type": "NRPS",
+        "annotation": "Condensation domain"
+       },
+       {
+        "domain": "PP",
+        "start": 680,
+        "stop": 742,
+        "ipr": "IPR009081",
+        "type": "PKS/NRPS",
+        "annotation": "Phosphopantetheine binding ACP domain"
+       },
+       {
+        "domain": "PP",
+        "start": 704,
+        "stop": 719,
+        "ipr": "IPR006162",
+        "type": "PKS/NRPS",
+        "annotation": "Phosphopantetheine attachment site"
+       }
+      ],
+      "boundary_method": "not_computed",
+      "cassis_anchor_candidate": true,
+      "source_file": "proteins.fasta.tsv.anchor_genes.csv",
+      "interproscan": {
+       "mode": "genome_wide_run",
+       "run": "<results>/NC_007199.1/interproscan",
+       "tsv_sha256": "96ac3d42da68f2a7a2ede9cf0669de2db182744993fd9ff98f2b7fa76f150faf",
+       "release": "6.0.3.0",
+       "interpro": "110.0"
+      },
+      "tool_version": {
+       "smips_script": "<path>/smips.pl",
+       "smips_commit": "cfbd7fce69faaf47ae291b3c2fe4d2e37b15f478",
+       "smips_commit_error": null,
+       "perl": "v5.22.0",
+       "interproscan_install": null,
+       "interproscan": null,
+       "interproscan_run": {
+        "interproscan": "6.0.3.0",
+        "interproscan_commit": "f3dd58b038afaccf6bbe7969f2c22ac10be592b4",
+        "interproscan_install": "<path>/interproscan-6.0.3.0",
+        "interpro": "110.0",
+        "member_data": {
+         "AntiFam": "8.0",
+         "CATH-Gene3D": "4.3.0",
+         "CATH-FunFam": "4.3.0",
+         "CDD": "3.21",
+         "HAMAP": "2026_01",
+         "NCBIFAM": "20.0",
+         "PANTHER": "19.0",
+         "Pfam": "38.2",
+         "PIRSF": "3.10",
+         "PIRSR": "2025_05",
+         "PRINTS": "42.0",
+         "PROSITE-patterns": "2026_01",
+         "PROSITE-profiles": "2026_01",
+         "SFLD": "4",
+         "SMART": "9.0",
+         "SUPERFAMILY": "1.75"
+        },
+        "licensed": {
+         "SignalP-Euk": {
+          "key": "signalp_euk",
+          "tool": "signalp6",
+          "dir": "<path>/signalp6",
+          "mode": "fast"
+         }
+        },
+        "container_engine": "docker",
+        "images": {
+         "interpro/hmmer:3.3": "sha256:666b5537cabbbecd59d970553411e7a4960239b8f7f8c10c07310ddfffee1ea0",
+         "interpro/cath:0.16.10": "sha256:30a6a9152b056d9a095065fe61b7cadb12eca40847db2beb7fb18c03214924ea",
+         "interpro/cdd:1.0": "sha256:f1f2ee3a5485c02bdcf33b6a9b1ea3388fbd9b9596d9f2e8143e13486ce7e2d9",
+         "interpro/ncoils:2.2.1": "sha256:d7b70cd1e1ad381c99d37faa27a704cd57c4c56a8f86c64b0e1f25de6b57ccd5",
+         "interpro/deeptmhmm2:0.1.0-ffccb76": "sha256:597eb21b598514a5c277c313e3df340581264f2a15b6fcf7a37c11d4096b1c70",
+         "interpro/pftools:3.2.12": "sha256:8b71d6c932e0e4ef99a5e4f608231452fb363dbd4d580dee825864cba04a9588",
+         "interpro/idrpred:1.0.3": "sha256:8616cecd6e1cabd652ca70928aa78cb10e6954e601856c1e092ca38a0e15f00e",
+         "interpro/panther:1.0": "sha256:a486b8bcbbc26979d379b1909b793d83aeb7c044c722674546009ad7ef673127",
+         "interpro/fingerprintscan:3.597.ebiftp": "sha256:b33442561fcdd3d4b0f3118a2ad7bc7f999f9fef9bc9d95a268f2cdef7b0fe35",
+         "interpro/sfld:ebiftp": "sha256:b21429397d3ed8d24645ad05fd946cd576ca9a616234b466e51e4aa59fd59d0c",
+         "interpro/smart:1.0": "sha256:766a97a03c556bc7cb42417ef033fb94d4768e6982169f98028b37c9b5f8c4a0",
+         "interpro/tmbed:1.0.2": "sha256:1031a299e650a8d32e3e2a3e4417d63d7e1ae5f752100688dde58283902f32b4",
+         "interpro/signalp:6.0i": "sha256:63398e8184ca2642d4c8114f8ba4c1b6db08a22b1b3725b29112c937d73c2d5f",
+         "interpro/groovy:4.0.27-1": "sha256:b10b3167199dffae6f22728557268af82ccd51624711332983a1e8d41d653c4c"
+        },
+        "nextflow": "26.04.3"
+       }
+      },
+      "citation": "Wolf T, Shelest V, Nath N, Shelest E. CASSIS and SMIPS: promoter-based prediction of secondary metabolite gene clusters in eukaryotic genomes. Bioinformatics. 2016;32(8):1138-1143. doi:10.1093/bioinformatics/btv713",
+      "gcf_id": "FAM_00005",
+      "bigscape_family": "FAM_00005",
+      "core_genes": [
+       "AFUA_6G09610"
+      ],
+      "all_genes": [
+       "AFUA_6G09610"
+      ]
+     }
+    },
+    {
+     "tool_name": "FunBGCeX",
+     "original_id": "BGC8",
+     "raw_class": "NRPS, chimeric TS",
+     "start": 2346986,
+     "end": 2395042,
+     "score": null,
+     "method": "upstream:funbgcex@1.0.1",
+     "metadata": {
+      "similar_bgc": "FBGC00058",
+      "metabolite": "gliotoxin",
+      "similarity_score": "98.8",
+      "mibig_hits": [
+       {
+        "accession": "BGC0001609.4",
+        "cluster_label": "c1",
+        "description": "gliovirin",
+        "compound": "gliovirin",
+        "cluster_type": "NRPS:Type I",
+        "similarity": 87,
+        "score": 7,
+        "hits": 7,
+        "core_gene_hits": 0,
+        "core_bonus": 0,
+        "synteny_score": 0,
+        "blast_score": 2807.0,
+        "synteny_genes": [
+         {
+          "source_locus": "AFUA_6G09640",
+          "target_locus": "TRIVIDRAFT_53497",
+          "identity": 52,
+          "target_start": 8720,
+          "target_end": 10228,
+          "target_strand": 1
+         },
+         {
+          "source_locus": "AFUA_6G09670",
+          "target_locus": "TRIVIDRAFT_216161",
+          "identity": 48,
+          "target_start": 18245,
+          "target_end": 20187,
+          "target_strand": -1
+         },
+         {
+          "source_locus": "AFUA_6G09680",
+          "target_locus": "TRIVIDRAFT_216154",
+          "identity": 56,
+          "target_start": 2100,
+          "target_end": 3461,
+          "target_strand": -1
+         },
+         {
+          "source_locus": "AFUA_6G09690",
+          "target_locus": "TRIVIDRAFT_216157",
+          "identity": 68,
+          "target_start": 7360,
+          "target_end": 8283,
+          "target_strand": -1
+         },
+         {
+          "source_locus": "AFUA_6G09700",
+          "target_locus": "TRIVIDRAFT_151379",
+          "identity": 47,
+          "target_start": 10861,
+          "target_end": 11666,
+          "target_strand": 1
+         },
+         {
+          "source_locus": "AFUA_6G09720",
+          "target_locus": "TRIVIDRAFT_91355",
+          "identity": 58,
+          "target_start": 14373,
+          "target_end": 15421,
+          "target_strand": -1
+         },
+         {
+          "source_locus": "AFUA_6G09730",
+          "target_locus": "TRIVIDRAFT_91346",
+          "identity": 65,
+          "target_start": 3940,
+          "target_end": 5507,
+          "target_strand": 1
+         }
+        ],
+        "data_version": "4.0",
+        "method": "upstream:antismash-kcb-algorithm@8.0.4"
+       },
+       {
+        "accession": "BGC0002162.3",
+        "cluster_label": "c1",
+        "description": "sesterfisherol/sesterfisheric acid/compound 6/compound 7a/compound 5/compound 8",
+        "compound": "sesterfisherol/sesterfisheric acid/compound 6/compound 7a/compound 5/compound 8",
+        "cluster_type": "terpene",
+        "similarity": 100,
+        "score": 3,
+        "hits": 2,
+        "core_gene_hits": 0,
+        "core_bonus": 0,
+        "synteny_score": 1,
+        "blast_score": 2059.0,
+        "synteny_genes": [
+         {
+          "source_locus": "AFUA_6G09760",
+          "target_locus": "NFIA_055490",
+          "identity": 76,
+          "target_start": 1,
+          "target_end": 1829,
+          "target_strand": -1
+         },
+         {
+          "source_locus": "AFUA_6G09770",
+          "target_locus": "NFIA_055500",
+          "identity": 87,
+          "target_start": 2989,
+          "target_end": 5465,
+          "target_strand": 1
+         }
+        ],
+        "data_version": "4.0",
+        "method": "upstream:antismash-kcb-algorithm@8.0.4"
+       }
+      ],
+      "gcf_id": "FAM_00004",
+      "bigscape_family": "FAM_00004",
+      "core_genes": [
+       "NRPS, chimeric TS"
+      ],
+      "all_genes": [
+       "AFUA_6G09630",
+       "AFUA_6G09770"
+      ]
+     }
+    },
+    {
+     "tool_name": "f-BGM",
+     "original_id": "BGC_1",
+     "raw_class": "NRPS",
+     "start": 2349175,
+     "end": 2363014,
+     "score": 0.9981,
+     "method": "upstream:f-bgm@1d5430b",
+     "metadata": {
+      "pep_count": 5,
+      "confidence_score_max": 0.9985,
+      "putative_core_enzyme": {
+       "AFUA_6G09660": [
+        "NRPS"
+       ]
+      },
+      "run_dir": "prediction_result/1790761151",
+      "mibig_hits": [
+       {
+        "accession": "BGC0001609.4",
+        "cluster_label": "c1",
+        "description": "gliovirin",
+        "compound": "gliovirin",
+        "cluster_type": "NRPS:Type I",
+        "similarity": 37,
+        "score": 3,
+        "hits": 3,
+        "core_gene_hits": 0,
+        "core_bonus": 0,
+        "synteny_score": 0,
+        "blast_score": 1321.0,
+        "synteny_genes": [
+         {
+          "source_locus": "AFUA_6G09640",
+          "target_locus": "TRIVIDRAFT_53497",
+          "identity": 52,
+          "target_start": 8720,
+          "target_end": 10228,
+          "target_strand": 1
+         },
+         {
+          "source_locus": "AFUA_6G09670",
+          "target_locus": "TRIVIDRAFT_216161",
+          "identity": 48,
+          "target_start": 18245,
+          "target_end": 20187,
+          "target_strand": -1
+         },
+         {
+          "source_locus": "AFUA_6G09680",
+          "target_locus": "TRIVIDRAFT_216154",
+          "identity": 56,
+          "target_start": 2100,
+          "target_end": 3461,
+          "target_strand": -1
+         }
+        ],
+        "data_version": "4.0",
+        "method": "upstream:antismash-kcb-algorithm@8.0.4"
+       },
+       {
+        "accession": "BGC0001820.3",
+        "cluster_label": "c1",
+        "description": "verticillin",
+        "compound": "verticillin",
+        "cluster_type": "NRPS:Type I",
+        "similarity": 15,
+        "score": 2,
+        "hits": 2,
+        "core_gene_hits": 0,
+        "core_bonus": 0,
+        "synteny_score": 0,
+        "blast_score": 672.0,
+        "synteny_genes": [
+         {
+          "source_locus": "AFUA_6G09650",
+          "target_locus": "AQZ42165.1",
+          "identity": 49,
+          "target_start": 17058,
+          "target_end": 18223,
+          "target_strand": 1
+         },
+         {
+          "source_locus": "AFUA_6G09680",
+          "target_locus": "AQZ42159.1",
+          "identity": 46,
+          "target_start": 32049,
+          "target_end": 33346,
+          "target_strand": -1
+         }
+        ],
+        "data_version": "4.0",
+        "method": "upstream:antismash-kcb-algorithm@8.0.4"
+       }
+      ],
+      "gcf_id": "FAM_00004",
+      "bigscape_family": "FAM_00004",
+      "core_genes": [
+       "AFUA_6G09660"
+      ],
+      "all_genes": [
+       "AFUA_6G09640",
+       "AFUA_6G09650",
+       "AFUA_6G09660",
+       "AFUA_6G09670",
+       "AFUA_6G09680"
+      ]
+     }
+    },
+    {
+     "tool_name": "SMIPS",
+     "original_id": "AFUA_6G09660",
+     "raw_class": "NRPS",
+     "start": 2352620,
+     "end": 2359124,
+     "score": null,
+     "method": "upstream:smips@cfbd7fc",
+     "metadata": {
+      "anchor": "AFUA_6G09660",
+      "anchor_type": "NRPS",
+      "domain_arrangement": "A-PP-C-A-PP-C-PP",
+      "strand": -1,
+      "domain_count": 7,
+      "domain_instances": [
+       {
+        "domain": "A",
+        "start": 13,
+        "stop": 359,
+        "ipr": "IPR000873",
+        "type": "NRPS",
+        "annotation": "AMP-dependent synthetase/ligase domain"
+       },
+       {
+        "domain": "A",
+        "start": 1059,
+        "stop": 1385,
+        "ipr": "IPR000873",
+        "type": "NRPS",
+        "annotation": "AMP-dependent synthetase/ligase domain"
+       },
+       {
+        "domain": "A",
+        "start": 1078,
+        "stop": 1459,
+        "ipr": "IPR010071",
+        "type": "NRPS",
+        "annotation": "Amino acid adenylation domain"
+       },
+       {
+        "domain": "A",
+        "start": 156,
+        "stop": 167,
+        "ipr": "IPR020845",
+        "type": "NRPS",
+        "annotation": "AMP-binding, conserved site"
+       },
+       {
+        "domain": "A",
+        "start": 1197,
+        "stop": 1208,
+        "ipr": "IPR020845",
+        "type": "NRPS",
+        "annotation": "AMP-binding, conserved site"
+       },
+       {
+        "domain": "C",
+        "start": 1641,
+        "stop": 2036,
+        "ipr": "IPR001242",
+        "type": "NRPS",
+        "annotation": "Condensation domain"
+       },
+       {
+        "domain": "C",
+        "start": 631,
+        "stop": 927,
+        "ipr": "IPR001242",
+        "type": "NRPS",
+        "annotation": "Condensation domain"
+       },
+       {
+        "domain": "PP",
+        "start": 1550,
+        "stop": 1618,
+        "ipr": "IPR009081",
+        "type": "PKS/NRPS",
+        "annotation": "Phosphopantetheine binding ACP domain"
+       },
+       {
+        "domain": "PP",
+        "start": 2067,
+        "stop": 2130,
+        "ipr": "IPR009081",
+        "type": "PKS/NRPS",
+        "annotation": "Phosphopantetheine binding ACP domain"
+       },
+       {
+        "domain": "PP",
+        "start": 525,
+        "stop": 586,
+        "ipr": "IPR009081",
+        "type": "PKS/NRPS",
+        "annotation": "Phosphopantetheine binding ACP domain"
+       },
+       {
+        "domain": "PP",
+        "start": 1577,
+        "stop": 1592,
+        "ipr": "IPR006162",
+        "type": "PKS/NRPS",
+        "annotation": "Phosphopantetheine attachment site"
+       },
+       {
+        "domain": "PP",
+        "start": 1551,
+        "stop": 1622,
+        "ipr": "IPR020806",
+        "type": "PKS/NRPS",
+        "annotation": "Polyketide synthase-like, phosphopantetheine-binding domain"
+       },
+       {
+        "domain": "PP",
+        "start": 2064,
+        "stop": 2134,
+        "ipr": "IPR020806",
+        "type": "PKS/NRPS",
+        "annotation": "Polyketide synthase-like, phosphopantetheine-binding domain"
+       }
+      ],
+      "boundary_method": "not_computed",
+      "cassis_anchor_candidate": true,
+      "source_file": "proteins.fasta.tsv.anchor_genes.csv",
+      "interproscan": {
+       "mode": "genome_wide_run",
+       "run": "<results>/NC_007199.1/interproscan",
+       "tsv_sha256": "96ac3d42da68f2a7a2ede9cf0669de2db182744993fd9ff98f2b7fa76f150faf",
+       "release": "6.0.3.0",
+       "interpro": "110.0"
+      },
+      "tool_version": {
+       "smips_script": "<path>/smips.pl",
+       "smips_commit": "cfbd7fce69faaf47ae291b3c2fe4d2e37b15f478",
+       "smips_commit_error": null,
+       "perl": "v5.22.0",
+       "interproscan_install": null,
+       "interproscan": null,
+       "interproscan_run": {
+        "interproscan": "6.0.3.0",
+        "interproscan_commit": "f3dd58b038afaccf6bbe7969f2c22ac10be592b4",
+        "interproscan_install": "<path>/interproscan-6.0.3.0",
+        "interpro": "110.0",
+        "member_data": {
+         "AntiFam": "8.0",
+         "CATH-Gene3D": "4.3.0",
+         "CATH-FunFam": "4.3.0",
+         "CDD": "3.21",
+         "HAMAP": "2026_01",
+         "NCBIFAM": "20.0",
+         "PANTHER": "19.0",
+         "Pfam": "38.2",
+         "PIRSF": "3.10",
+         "PIRSR": "2025_05",
+         "PRINTS": "42.0",
+         "PROSITE-patterns": "2026_01",
+         "PROSITE-profiles": "2026_01",
+         "SFLD": "4",
+         "SMART": "9.0",
+         "SUPERFAMILY": "1.75"
+        },
+        "licensed": {
+         "SignalP-Euk": {
+          "key": "signalp_euk",
+          "tool": "signalp6",
+          "dir": "<path>/signalp6",
+          "mode": "fast"
+         }
+        },
+        "container_engine": "docker",
+        "images": {
+         "interpro/hmmer:3.3": "sha256:666b5537cabbbecd59d970553411e7a4960239b8f7f8c10c07310ddfffee1ea0",
+         "interpro/cath:0.16.10": "sha256:30a6a9152b056d9a095065fe61b7cadb12eca40847db2beb7fb18c03214924ea",
+         "interpro/cdd:1.0": "sha256:f1f2ee3a5485c02bdcf33b6a9b1ea3388fbd9b9596d9f2e8143e13486ce7e2d9",
+         "interpro/ncoils:2.2.1": "sha256:d7b70cd1e1ad381c99d37faa27a704cd57c4c56a8f86c64b0e1f25de6b57ccd5",
+         "interpro/deeptmhmm2:0.1.0-ffccb76": "sha256:597eb21b598514a5c277c313e3df340581264f2a15b6fcf7a37c11d4096b1c70",
+         "interpro/pftools:3.2.12": "sha256:8b71d6c932e0e4ef99a5e4f608231452fb363dbd4d580dee825864cba04a9588",
+         "interpro/idrpred:1.0.3": "sha256:8616cecd6e1cabd652ca70928aa78cb10e6954e601856c1e092ca38a0e15f00e",
+         "interpro/panther:1.0": "sha256:a486b8bcbbc26979d379b1909b793d83aeb7c044c722674546009ad7ef673127",
+         "interpro/fingerprintscan:3.597.ebiftp": "sha256:b33442561fcdd3d4b0f3118a2ad7bc7f999f9fef9bc9d95a268f2cdef7b0fe35",
+         "interpro/sfld:ebiftp": "sha256:b21429397d3ed8d24645ad05fd946cd576ca9a616234b466e51e4aa59fd59d0c",
+         "interpro/smart:1.0": "sha256:766a97a03c556bc7cb42417ef033fb94d4768e6982169f98028b37c9b5f8c4a0",
+         "interpro/tmbed:1.0.2": "sha256:1031a299e650a8d32e3e2a3e4417d63d7e1ae5f752100688dde58283902f32b4",
+         "interpro/signalp:6.0i": "sha256:63398e8184ca2642d4c8114f8ba4c1b6db08a22b1b3725b29112c937d73c2d5f",
+         "interpro/groovy:4.0.27-1": "sha256:b10b3167199dffae6f22728557268af82ccd51624711332983a1e8d41d653c4c"
+        },
+        "nextflow": "26.04.3"
+       }
+      },
+      "citation": "Wolf T, Shelest V, Nath N, Shelest E. CASSIS and SMIPS: promoter-based prediction of secondary metabolite gene clusters in eukaryotic genomes. Bioinformatics. 2016;32(8):1138-1143. doi:10.1093/bioinformatics/btv713",
+      "gcf_id": "FAM_00004",
+      "bigscape_family": "FAM_00004",
+      "core_genes": [
+       "AFUA_6G09660"
+      ],
+      "all_genes": [
+       "AFUA_6G09660"
+      ]
+     }
+    },
+    {
+     "tool_name": "f-BGM",
+     "original_id": "BGC_2",
+     "raw_class": "Other",
+     "start": 2367948,
+     "end": 2373250,
+     "score": 0.9988,
+     "method": "upstream:f-bgm@1d5430b",
+     "metadata": {
+      "pep_count": 4,
+      "confidence_score_max": 0.9992,
+      "putative_core_enzyme": {},
+      "run_dir": "prediction_result/1790761151",
+      "mibig_hits": [
+       {
+        "accession": "BGC0001609.4",
+        "cluster_label": "c1",
+        "description": "gliovirin",
+        "compound": "gliovirin",
+        "cluster_type": "NRPS:Type I",
+        "similarity": 25,
+        "score": 2,
+        "hits": 2,
+        "core_gene_hits": 0,
+        "core_bonus": 0,
+        "synteny_score": 0,
+        "blast_score": 940.0,
+        "synteny_genes": [
+         {
+          "source_locus": "AFUA_6G09720",
+          "target_locus": "TRIVIDRAFT_91355",
+          "identity": 58,
+          "target_start": 14373,
+          "target_end": 15421,
+          "target_strand": -1
+         },
+         {
+          "source_locus": "AFUA_6G09730",
+          "target_locus": "TRIVIDRAFT_91346",
+          "identity": 65,
+          "target_start": 3940,
+          "target_end": 5507,
+          "target_strand": 1
+         }
+        ],
+        "data_version": "4.0",
+        "method": "upstream:antismash-kcb-algorithm@8.0.4"
+       }
+      ],
+      "all_genes": [
+       "AFUA_6G09720",
+       "AFUA_6G09730",
+       "AFUA_6G09740",
+       "AFUA_6G09745"
+      ]
+     }
+    },
+    {
+     "tool_name": "CoreFinder",
+     "original_id": "BGC_007_NC_007199.1",
+     "raw_class": "NRP",
+     "start": 2273973,
+     "end": 2410042,
+     "score": null,
+     "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+     "metadata": {
+      "core_genes": [
+       "AFUA_6G09610",
+       "AFUA_6G09770",
+       "AFUA_6G09660"
+      ],
+      "tailoring_genes": [
+       "AFUA_6G09730",
+       "AFUA_6G09690",
+       "AFUA_6G09740",
+       "AFUA_6G09640",
+       "AFUA_6G09760",
+       "AFUA_6G09670",
+       "AFUA_6G09600",
+       "AFUA_6G09440",
+       "AFUA_6G09680",
+       "AFUA_6G09590"
+      ]
+     }
+    }
+   ],
+   "mobilome": {
+    "nearest_captain": {
+     "gene_id": "AFUA_6G09300",
+     "captain_family": "prometheusFam",
+     "contig": "NC_007199.1",
+     "distance_bp": 56506,
+     "bgc_side": "3prime",
+     "captain_strand": 1,
+     "first_gene_id": "AFUA_6G09420",
+     "first_gene_strand": -1,
+     "strand_relation": "opposite",
+     "method": "funsuite-heuristic:captain-proximity"
+    }
+   },
+   "gcf_id": "FAM_00005",
+   "mibig_top_hit": {
+    "accession": "BGC0002162.3",
+    "cluster_label": "c1",
+    "description": "sesterfisherol/sesterfisheric acid/compound 6/compound 7a/compound 5/compound 8",
+    "compound": "sesterfisherol/sesterfisheric acid/compound 6/compound 7a/compound 5/compound 8",
+    "cluster_type": "terpene",
+    "similarity": 100,
+    "hits": 2,
+    "core_gene_hits": 1,
+    "core_bonus": 3,
+    "synteny_score": 2,
+    "blast_score": 2059.0,
+    "score": 8,
+    "synteny_genes": [
+     {
+      "source_locus": "AFUA_6G09760",
+      "target_locus": "NFIA_055490",
+      "identity": 76,
+      "target_start": 1,
+      "target_end": 1829,
+      "target_strand": -1
+     },
+     {
+      "source_locus": "AFUA_6G09770",
+      "target_locus": "NFIA_055500",
+      "identity": 87,
+      "target_start": 2989,
+      "target_end": 5465,
+      "target_strand": 1
+     }
+    ],
+    "data_version": "4.0",
+    "method": "upstream:antiSMASH@8.0.4"
+   },
+   "funbgcs_similar_bgc": {
+    "accession": "FBGC00058",
+    "description": "gliotoxin",
+    "similarity": 98.8,
+    "method": "upstream:funbgcex@1.0.1"
+   },
+   "structure_prediction": null,
+   "chemical_classification": null,
+   "bioactivity_properties": null,
+   "annotation": null,
+   "method": "funsuite-heuristic:consensus-sweep",
+   "metadata": {
+    "tool_count": 4,
+    "tools": [
+     "FunBGCeX",
+     "SMIPS",
+     "antiSMASH_8",
+     "f-BGM"
+    ],
+    "gcf_id": "FAM_00005"
+   }
+  },
+  {
+   "consolidated_id": "BGC_008_NC_007199.1",
+   "scaffold": "NC_007199.1",
+   "consensus_class": "NRPS",
+   "consensus_tier": "Medium",
+   "max_start": 2983593,
+   "max_end": 3065305,
+   "organism": "Aspergillus fumigatus Af293",
+   "strain": "Af293",
+   "cassis_boundaries": null,
+   "cassis_boundary_evidence": [
+    {
+     "anchor": "AFUA_6G12050",
+     "start": 3001362,
+     "end": 3056265,
+     "first_gene": "AFUA_6G12000",
+     "last_gene": "AFUA_6G12150",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region005",
+     "in_antismash_region": true,
+     "metadata": {
+      "location": "[3001361:>3056265](+)",
+      "aStool": "cassis",
+      "abundance": 21,
+      "abundance_left": 10,
+      "abundance_right": 11,
+      "contig_edge": "False",
+      "gene_left": "AFUA_6G12000",
+      "gene_right": "AFUA_6G12150",
+      "genes": 17,
+      "label": "AFUA_6G12050",
+      "motif_left": "+12_-03",
+      "motif_right": "+08_-00",
+      "motif_score": "4.2e+04",
+      "motif_score_left": "3.1e+04",
+      "motif_score_right": "1.1e+04",
+      "note": "best prediction (most abundant) for anchor gene AFUA_6G12050",
+      "promoter_left": "AFUA_6G12000",
+      "promoter_right": "AFUA_6G12145+AFUA_6G12150",
+      "promoters": 12,
+      "subregion_number": "8"
+     }
+    },
+    {
+     "anchor": "AFUA_6G12080",
+     "start": 3001362,
+     "end": 3056265,
+     "first_gene": "AFUA_6G12000",
+     "last_gene": "AFUA_6G12150",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region005",
+     "in_antismash_region": true,
+     "metadata": {
+      "location": "[3001361:>3056265](+)",
+      "aStool": "cassis",
+      "abundance": 34,
+      "abundance_left": 13,
+      "abundance_right": 21,
+      "contig_edge": "False",
+      "gene_left": "AFUA_6G12000",
+      "gene_right": "AFUA_6G12150",
+      "genes": 17,
+      "label": "AFUA_6G12080",
+      "motif_left": "+10_-05",
+      "motif_right": "+06_-00",
+      "motif_score": "3.2e+04",
+      "motif_score_left": "3.1e+04",
+      "motif_score_right": "1.1e+03",
+      "note": "best prediction (most abundant) for anchor gene AFUA_6G12080",
+      "promoter_left": "AFUA_6G12000",
+      "promoter_right": "AFUA_6G12145+AFUA_6G12150",
+      "promoters": 12,
+      "subregion_number": "7"
+     }
+    }
+   ],
+   "genes": [
+    {
+     "locus_tag": "AFUA_6G11920",
+     "gene_name": null,
+     "product": "uncharacterized protein",
+     "start": 2983439,
+     "end": 2985177,
+     "strand": -1,
+     "function": "other",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {},
+     "origins": [],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G11930",
+     "gene_name": null,
+     "product": "transcription factor domain-containing protein",
+     "start": 2985183,
+     "end": 2987742,
+     "strand": 1,
+     "function": "other",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region005",
+       "raw_class": "NRPS",
+       "start": 2985183,
+       "end": 2987742,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 2985183,
+       "end": 2987742,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 2985183,
+       "end": 2987742,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "other"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G11950",
+     "gene_name": null,
+     "product": "uncharacterized protein",
+     "start": 2988181,
+     "end": 2988832,
+     "strand": 1,
+     "function": "other",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region005",
+       "raw_class": "NRPS",
+       "start": 2988181,
+       "end": 2988832,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 2988181,
+       "end": 2988832,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 2988181,
+       "end": 2988832,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "other"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G11960",
+     "gene_name": null,
+     "product": "glycoside hydrolase family 128 protein",
+     "start": 2989707,
+     "end": 2990929,
+     "strand": -1,
+     "function": "other",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region005",
+       "raw_class": "NRPS",
+       "start": 2989707,
+       "end": 2990929,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 2989707,
+       "end": 2990929,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 2989707,
+       "end": 2990929,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "other"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G11970",
+     "gene_name": null,
+     "product": "DUF1996 and WSC domain-containing protein",
+     "start": 2991746,
+     "end": 2993296,
+     "strand": 1,
+     "function": "other",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region005",
+       "raw_class": "NRPS",
+       "start": 2991746,
+       "end": 2993296,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 2991746,
+       "end": 2993296,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 2991746,
+       "end": 2993296,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "other"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G11980",
+     "gene_name": "exg5",
+     "product": "glycoside hydrolase family 55 protein",
+     "start": 2994433,
+     "end": 2997349,
+     "strand": 1,
+     "function": "other",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region005",
+       "raw_class": "NRPS",
+       "start": 2994433,
+       "end": 2997349,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 2994433,
+       "end": 2997349,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 2994433,
+       "end": 2997349,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "other"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G11990",
+     "gene_name": null,
+     "product": "uncharacterized protein",
+     "start": 3000032,
+     "end": 3000532,
+     "strand": 1,
+     "function": "other",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region005",
+       "raw_class": "NRPS",
+       "start": 3000032,
+       "end": 3000532,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 3000032,
+       "end": 3000532,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 3000032,
+       "end": 3000532,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "other"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G12000",
+     "gene_name": null,
+     "product": "uncharacterized protein",
+     "start": 3001453,
+     "end": 3001787,
+     "strand": 1,
+     "function": "other",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region005",
+       "raw_class": "NRPS",
+       "start": 3001453,
+       "end": 3001787,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 3001453,
+       "end": 3001787,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 3001453,
+       "end": 3001787,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "other"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G12010",
+     "gene_name": null,
+     "product": "glycosyl hydrolase family protein",
+     "start": 3003518,
+     "end": 3004747,
+     "strand": -1,
+     "function": "other",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region005",
+       "raw_class": "NRPS",
+       "start": 3003518,
+       "end": 3004747,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 3003518,
+       "end": 3004747,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 3003518,
+       "end": 3004747,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "other"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G12020",
+     "gene_name": null,
+     "product": "uncharacterized protein",
+     "start": 3005476,
+     "end": 3007852,
+     "strand": 1,
+     "function": "other",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region005",
+       "raw_class": "NRPS",
+       "start": 3005476,
+       "end": 3007852,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 3005476,
+       "end": 3007852,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 3005476,
+       "end": 3007852,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "other"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G12030",
+     "gene_name": null,
+     "product": "putative rhamnosidase",
+     "start": 3009125,
+     "end": 3009823,
+     "strand": -1,
+     "function": "other",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region005",
+       "raw_class": "NRPS",
+       "start": 3009125,
+       "end": 3009823,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 3009125,
+       "end": 3009823,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 3009125,
+       "end": 3009823,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "other"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G12040",
+     "gene_name": "fmqE",
+     "product": "MFS-type transporter fmqE",
+     "start": 3010494,
+     "end": 3012341,
+     "strand": 1,
+     "function": "transport",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "transport"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region005",
+       "raw_class": "NRPS",
+       "start": 3010494,
+       "end": 3012341,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region005",
+       "raw_class": "NRPS",
+       "start": 3010494,
+       "end": 3012341,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "transport"
+       }
+      },
+      {
+       "tool_name": "FunBGCeX",
+       "original_id": "BGC9",
+       "raw_class": "NRPS, NRPS",
+       "start": 3010494,
+       "end": 3012341,
+       "score": null,
+       "method": "upstream:funbgcex@1.0.1",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 3010494,
+       "end": 3012341,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 3010494,
+       "end": 3012341,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "transport"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G12050",
+     "gene_name": "nrps11",
+     "product": "nonribosomal peptide synthetase fmqC",
+     "start": 3013593,
+     "end": 3017507,
+     "strand": 1,
+     "function": "biosynthetic",
+     "is_core": true,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_role": "biosynthetic",
+      "corefinder_function": "biosynthetic"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region005",
+       "raw_class": "NRPS",
+       "start": 3013593,
+       "end": 3017507,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "core_enzyme"
+       }
+      },
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region005",
+       "raw_class": "NRPS",
+       "start": 3013593,
+       "end": 3017507,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "is_core": true,
+        "is_tailoring": false,
+        "function": "biosynthetic"
+       }
+      },
+      {
+       "tool_name": "SMIPS",
+       "original_id": "AFUA_6G12050",
+       "raw_class": "NRPS",
+       "start": 3013593,
+       "end": 3017507,
+       "score": null,
+       "method": "upstream:smips@cfbd7fc",
+       "metadata": {
+        "role": "core_enzyme"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 3013593,
+       "end": 3017507,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "core_enzyme"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 3013593,
+       "end": 3017507,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": true,
+        "is_tailoring": false,
+        "function": "biosynthetic"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G12060",
+     "gene_name": "fqzB",
+     "product": "FAD-dependent monooxygenase fmqB",
+     "start": 3017908,
+     "end": 3019274,
+     "strand": -1,
+     "function": "other",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region005",
+       "raw_class": "NRPS",
+       "start": 3017908,
+       "end": 3019274,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region005",
+       "raw_class": "NRPS",
+       "start": 3017908,
+       "end": 3019274,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "other"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 3017908,
+       "end": 3019274,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 3017908,
+       "end": 3019274,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "other"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G12070",
+     "gene_name": "fmqD",
+     "product": "FAD-dependent monooxygenase fmqD",
+     "start": 3020103,
+     "end": 3021926,
+     "strand": 1,
+     "function": "biosynthetic-additional",
+     "is_core": false,
+     "is_tailoring": true,
+     "annotations": {
+      "corefinder_role": "biosynthetic-additional",
+      "corefinder_function": "biosynthetic-additional"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region005",
+       "raw_class": "NRPS",
+       "start": 3020103,
+       "end": 3021926,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region005",
+       "raw_class": "NRPS",
+       "start": 3020103,
+       "end": 3021926,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": true,
+        "function": "biosynthetic-additional"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 3020103,
+       "end": 3021926,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 3020103,
+       "end": 3021926,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": true,
+        "function": "biosynthetic-additional"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G12080",
+     "gene_name": "nrps12",
+     "product": "nonribosomal peptide synthetase fmqA",
+     "start": 3023316,
+     "end": 3035305,
+     "strand": -1,
+     "function": "biosynthetic",
+     "is_core": true,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_role": "biosynthetic",
+      "corefinder_function": "biosynthetic"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region005",
+       "raw_class": "NRPS",
+       "start": 3023316,
+       "end": 3035305,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "core_enzyme"
+       }
+      },
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region005",
+       "raw_class": "NRPS",
+       "start": 3023316,
+       "end": 3035305,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "is_core": true,
+        "is_tailoring": false,
+        "function": "biosynthetic"
+       }
+      },
+      {
+       "tool_name": "FunBGCeX",
+       "original_id": "BGC9",
+       "raw_class": "NRPS, NRPS",
+       "start": 3023316,
+       "end": 3035305,
+       "score": null,
+       "method": "upstream:funbgcex@1.0.1",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "SMIPS",
+       "original_id": "AFUA_6G12080",
+       "raw_class": "NRPS",
+       "start": 3023316,
+       "end": 3035305,
+       "score": null,
+       "method": "upstream:smips@cfbd7fc",
+       "metadata": {
+        "role": "core_enzyme"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 3023316,
+       "end": 3035305,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "core_enzyme"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 3023316,
+       "end": 3035305,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": true,
+        "is_tailoring": false,
+        "function": "biosynthetic"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G12090",
+     "gene_name": null,
+     "product": "HET domain-containing protein",
+     "start": 3038337,
+     "end": 3040193,
+     "strand": 1,
+     "function": "other",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region005",
+       "raw_class": "NRPS",
+       "start": 3038337,
+       "end": 3040193,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 3038337,
+       "end": 3040193,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 3038337,
+       "end": 3040193,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "other"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G12100",
+     "gene_name": null,
+     "product": "nitrilase family protein",
+     "start": 3042096,
+     "end": 3042951,
+     "strand": 1,
+     "function": "biosynthetic-additional",
+     "is_core": false,
+     "is_tailoring": true,
+     "annotations": {
+      "corefinder_role": "biosynthetic-additional",
+      "corefinder_function": "biosynthetic-additional"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region005",
+       "raw_class": "NRPS",
+       "start": 3042096,
+       "end": 3042951,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region005",
+       "raw_class": "NRPS",
+       "start": 3042096,
+       "end": 3042951,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": true,
+        "function": "biosynthetic-additional"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 3042096,
+       "end": 3042951,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 3042096,
+       "end": 3042951,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": true,
+        "function": "biosynthetic-additional"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G12110",
+     "gene_name": null,
+     "product": "putative salicylate synthetase",
+     "start": 3043561,
+     "end": 3044963,
+     "strand": 1,
+     "function": "biosynthetic-additional",
+     "is_core": false,
+     "is_tailoring": true,
+     "annotations": {
+      "corefinder_role": "biosynthetic-additional",
+      "corefinder_function": "biosynthetic-additional"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region005",
+       "raw_class": "NRPS",
+       "start": 3043561,
+       "end": 3044963,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region005",
+       "raw_class": "NRPS",
+       "start": 3043561,
+       "end": 3044963,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": true,
+        "function": "biosynthetic-additional"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 3043561,
+       "end": 3044963,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 3043561,
+       "end": 3044963,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": true,
+        "function": "biosynthetic-additional"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G12120",
+     "gene_name": null,
+     "product": "BNR/Asp-box repeat domain protein",
+     "start": 3045388,
+     "end": 3046594,
+     "strand": -1,
+     "function": "other",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region005",
+       "raw_class": "NRPS",
+       "start": 3045388,
+       "end": 3046594,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 3045388,
+       "end": 3046594,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 3045388,
+       "end": 3046594,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "other"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G12130",
+     "gene_name": null,
+     "product": "putative C6 transcription factor",
+     "start": 3048566,
+     "end": 3050736,
+     "strand": 1,
+     "function": "other",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region005",
+       "raw_class": "NRPS",
+       "start": 3048566,
+       "end": 3050736,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 3048566,
+       "end": 3050736,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 3048566,
+       "end": 3050736,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "other"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G12140",
+     "gene_name": null,
+     "product": "uncharacterized protein",
+     "start": 3050777,
+     "end": 3051699,
+     "strand": -1,
+     "function": "other",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region005",
+       "raw_class": "NRPS",
+       "start": 3050777,
+       "end": 3051699,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 3050777,
+       "end": 3051699,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 3050777,
+       "end": 3051699,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "other"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G12145",
+     "gene_name": null,
+     "product": "uncharacterized protein",
+     "start": 3053470,
+     "end": 3053730,
+     "strand": -1,
+     "function": "other",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region005",
+       "raw_class": "NRPS",
+       "start": 3053470,
+       "end": 3053730,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 3053470,
+       "end": 3053730,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 3053470,
+       "end": 3053730,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "other"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G12150",
+     "gene_name": "atfD",
+     "product": "bZIP transcription factor atfD",
+     "start": 3055708,
+     "end": 3056265,
+     "strand": 1,
+     "function": "other",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region005",
+       "raw_class": "NRPS",
+       "start": 3055708,
+       "end": 3056265,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 3055708,
+       "end": 3056265,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 3055708,
+       "end": 3056265,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "other"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G12160",
+     "gene_name": null,
+     "product": "putative C6 transcription factor",
+     "start": 3057570,
+     "end": 3059832,
+     "strand": 1,
+     "function": "other",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region005",
+       "raw_class": "NRPS",
+       "start": 3057570,
+       "end": 3059832,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 3057570,
+       "end": 3059832,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 3057570,
+       "end": 3059832,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "other"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G12170",
+     "gene_name": "fkbp1",
+     "product": "FKBP-type peptidyl-prolyl cis-trans isomerase",
+     "start": 3060448,
+     "end": 3061084,
+     "strand": 1,
+     "function": "other",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region005",
+       "raw_class": "NRPS",
+       "start": 3060448,
+       "end": 3061084,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 3060448,
+       "end": 3061084,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 3060448,
+       "end": 3061084,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "other"
+       }
+      }
+     ],
+     "annotation": null
+    },
+    {
+     "locus_tag": "AFUA_6G12180",
+     "gene_name": "dprB",
+     "product": "protein dprB",
+     "start": 3062324,
+     "end": 3063738,
+     "strand": 1,
+     "function": "other",
+     "is_core": false,
+     "is_tailoring": false,
+     "annotations": {
+      "corefinder_function": "other"
+     },
+     "origins": [
+      {
+       "tool_name": "antiSMASH_8",
+       "original_id": "region005",
+       "raw_class": "NRPS",
+       "start": 3062324,
+       "end": 3063738,
+       "score": null,
+       "method": null,
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 3062324,
+       "end": 3063738,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "role": "cluster_member"
+       }
+      },
+      {
+       "tool_name": "CoreFinder",
+       "original_id": "NC_007199.1_region005",
+       "raw_class": "NRP",
+       "start": 3062324,
+       "end": 3063738,
+       "score": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "metadata": {
+        "is_core": false,
+        "is_tailoring": false,
+        "function": "other"
+       }
+      }
+     ],
+     "annotation": null
+    }
+   ],
+   "tool_predictions": [
+    {
+     "tool_name": "antiSMASH_8",
+     "original_id": "region005",
+     "raw_class": "NRPS",
+     "start": 2983593,
+     "end": 3065305,
+     "score": null,
+     "method": null,
+     "metadata": {
+      "protoclusters_count": 1,
+      "products": [
+       "NRPS"
+      ],
+      "core_genes": [
+       "AFUA_6G12050",
+       "AFUA_6G12080"
+      ],
+      "all_genes": [
+       "AFUA_6G11930",
+       "AFUA_6G11950",
+       "AFUA_6G11960",
+       "AFUA_6G11970",
+       "AFUA_6G11980",
+       "AFUA_6G11990",
+       "AFUA_6G12000",
+       "AFUA_6G12010",
+       "AFUA_6G12020",
+       "AFUA_6G12030",
+       "AFUA_6G12040",
+       "AFUA_6G12050",
+       "AFUA_6G12060",
+       "AFUA_6G12070",
+       "AFUA_6G12080",
+       "AFUA_6G12090",
+       "AFUA_6G12100",
+       "AFUA_6G12110",
+       "AFUA_6G12120",
+       "AFUA_6G12130",
+       "AFUA_6G12140",
+       "AFUA_6G12145",
+       "AFUA_6G12150",
+       "AFUA_6G12160",
+       "AFUA_6G12170",
+       "AFUA_6G12180"
+      ]
+     }
+    },
+    {
+     "tool_name": "FunBGCeX",
+     "original_id": "BGC9",
+     "raw_class": "NRPS, NRPS",
+     "start": 3010494,
+     "end": 3035305,
+     "score": null,
+     "method": "upstream:funbgcex@1.0.1",
+     "metadata": {
+      "similar_bgc": "FBGC00343",
+      "metabolite": "fumiquinazoline C",
+      "similarity_score": "99.3",
+      "mibig_hits": [
+       {
+        "accession": "BGC0000355.5",
+        "cluster_label": "c1",
+        "description": "fumiquinazoline A/fumiquinazoline C/fumiquinazoline D",
+        "compound": "fumiquinazoline A/fumiquinazoline C/fumiquinazoline D",
+        "cluster_type": "NRPS:Type I",
+        "similarity": 100,
+        "score": 9,
+        "hits": 5,
+        "core_gene_hits": 0,
+        "core_bonus": 0,
+        "synteny_score": 4,
+        "blast_score": 13042.0,
+        "synteny_genes": [
+         {
+          "source_locus": "AFUA_6G12040",
+          "target_locus": "AFUA_6G12040",
+          "identity": 99,
+          "target_start": 1,
+          "target_end": 1848,
+          "target_strand": 1
+         },
+         {
+          "source_locus": "AFUA_6G12050",
+          "target_locus": "AFUA_6G12050",
+          "identity": 100,
+          "target_start": 3100,
+          "target_end": 7014,
+          "target_strand": 1
+         },
+         {
+          "source_locus": "AFUA_6G12060",
+          "target_locus": "AFUA_6G12060",
+          "identity": 96,
+          "target_start": 7415,
+          "target_end": 8781,
+          "target_strand": -1
+         },
+         {
+          "source_locus": "AFUA_6G12070",
+          "target_locus": "AFUA_6G12070",
+          "identity": 99,
+          "target_start": 9610,
+          "target_end": 11433,
+          "target_strand": 1
+         },
+         {
+          "source_locus": "AFUA_6G12080",
+          "target_locus": "AFUA_6G12080",
+          "identity": 100,
+          "target_start": 12823,
+          "target_end": 24812,
+          "target_strand": -1
+         }
+        ],
+        "data_version": "4.0",
+        "method": "upstream:antismash-kcb-algorithm@8.0.4"
+       },
+       {
+        "accession": "BGC0001142.4",
+        "cluster_label": "c1",
+        "description": "tryptoquialanine",
+        "compound": "tryptoquialanine",
+        "cluster_type": "NRPS:Type I",
+        "similarity": 18,
+        "score": 5,
+        "hits": 4,
+        "core_gene_hits": 0,
+        "core_bonus": 0,
+        "synteny_score": 1,
+        "blast_score": 6150.0,
+        "synteny_genes": [
+         {
+          "source_locus": "AFUA_6G12050",
+          "target_locus": "ADY16689.1",
+          "identity": 57,
+          "target_start": 12833,
+          "target_end": 16159,
+          "target_strand": 1
+         },
+         {
+          "source_locus": "AFUA_6G12060",
+          "target_locus": "ADY16696.1",
+          "identity": 58,
+          "target_start": 28030,
+          "target_end": 29574,
+          "target_strand": -1
+         },
+         {
+          "source_locus": "AFUA_6G12070",
+          "target_locus": "ADY16695.1",
+          "identity": 47,
+          "target_start": 25510,
+          "target_end": 27232,
+          "target_strand": -1
+         },
+         {
+          "source_locus": "AFUA_6G12080",
+          "target_locus": "ADY16697.1",
+          "identity": 53,
+          "target_start": 30584,
+          "target_end": 42893,
+          "target_strand": 1
+         }
+        ],
+        "data_version": "4.0",
+        "method": "upstream:antismash-kcb-algorithm@8.0.4"
+       }
+      ],
+      "gcf_id": "FAM_00009",
+      "bigscape_family": "FAM_00009",
+      "core_genes": [
+       "NRPS, NRPS"
+      ],
+      "all_genes": [
+       "AFUA_6G12040",
+       "AFUA_6G12080"
+      ]
+     }
+    },
+    {
+     "tool_name": "SMIPS",
+     "original_id": "AFUA_6G12050",
+     "raw_class": "NRPS",
+     "start": 3013593,
+     "end": 3017507,
+     "score": null,
+     "method": "upstream:smips@cfbd7fc",
+     "metadata": {
+      "anchor": "AFUA_6G12050",
+      "anchor_type": "NRPS",
+      "domain_arrangement": "A-PP-C",
+      "strand": 1,
+      "domain_count": 3,
+      "domain_instances": [
+       {
+        "domain": "A",
+        "start": 111,
+        "stop": 448,
+        "ipr": "IPR000873",
+        "type": "NRPS",
+        "annotation": "AMP-dependent synthetase/ligase domain"
+       },
+       {
+        "domain": "A",
+        "start": 132,
+        "stop": 521,
+        "ipr": "IPR010071",
+        "type": "NRPS",
+        "annotation": "Amino acid adenylation domain"
+       },
+       {
+        "domain": "C",
+        "start": 750,
+        "stop": 1079,
+        "ipr": "IPR001242",
+        "type": "NRPS",
+        "annotation": "Condensation domain"
+       },
+       {
+        "domain": "PP",
+        "start": 650,
+        "stop": 715,
+        "ipr": "IPR009081",
+        "type": "PKS/NRPS",
+        "annotation": "Phosphopantetheine binding ACP domain"
+       }
+      ],
+      "boundary_method": "not_computed",
+      "cassis_anchor_candidate": true,
+      "source_file": "proteins.fasta.tsv.anchor_genes.csv",
+      "interproscan": {
+       "mode": "genome_wide_run",
+       "run": "<results>/NC_007199.1/interproscan",
+       "tsv_sha256": "96ac3d42da68f2a7a2ede9cf0669de2db182744993fd9ff98f2b7fa76f150faf",
+       "release": "6.0.3.0",
+       "interpro": "110.0"
+      },
+      "tool_version": {
+       "smips_script": "<path>/smips.pl",
+       "smips_commit": "cfbd7fce69faaf47ae291b3c2fe4d2e37b15f478",
+       "smips_commit_error": null,
+       "perl": "v5.22.0",
+       "interproscan_install": null,
+       "interproscan": null,
+       "interproscan_run": {
+        "interproscan": "6.0.3.0",
+        "interproscan_commit": "f3dd58b038afaccf6bbe7969f2c22ac10be592b4",
+        "interproscan_install": "<path>/interproscan-6.0.3.0",
+        "interpro": "110.0",
+        "member_data": {
+         "AntiFam": "8.0",
+         "CATH-Gene3D": "4.3.0",
+         "CATH-FunFam": "4.3.0",
+         "CDD": "3.21",
+         "HAMAP": "2026_01",
+         "NCBIFAM": "20.0",
+         "PANTHER": "19.0",
+         "Pfam": "38.2",
+         "PIRSF": "3.10",
+         "PIRSR": "2025_05",
+         "PRINTS": "42.0",
+         "PROSITE-patterns": "2026_01",
+         "PROSITE-profiles": "2026_01",
+         "SFLD": "4",
+         "SMART": "9.0",
+         "SUPERFAMILY": "1.75"
+        },
+        "licensed": {
+         "SignalP-Euk": {
+          "key": "signalp_euk",
+          "tool": "signalp6",
+          "dir": "<path>/signalp6",
+          "mode": "fast"
+         }
+        },
+        "container_engine": "docker",
+        "images": {
+         "interpro/hmmer:3.3": "sha256:666b5537cabbbecd59d970553411e7a4960239b8f7f8c10c07310ddfffee1ea0",
+         "interpro/cath:0.16.10": "sha256:30a6a9152b056d9a095065fe61b7cadb12eca40847db2beb7fb18c03214924ea",
+         "interpro/cdd:1.0": "sha256:f1f2ee3a5485c02bdcf33b6a9b1ea3388fbd9b9596d9f2e8143e13486ce7e2d9",
+         "interpro/ncoils:2.2.1": "sha256:d7b70cd1e1ad381c99d37faa27a704cd57c4c56a8f86c64b0e1f25de6b57ccd5",
+         "interpro/deeptmhmm2:0.1.0-ffccb76": "sha256:597eb21b598514a5c277c313e3df340581264f2a15b6fcf7a37c11d4096b1c70",
+         "interpro/pftools:3.2.12": "sha256:8b71d6c932e0e4ef99a5e4f608231452fb363dbd4d580dee825864cba04a9588",
+         "interpro/idrpred:1.0.3": "sha256:8616cecd6e1cabd652ca70928aa78cb10e6954e601856c1e092ca38a0e15f00e",
+         "interpro/panther:1.0": "sha256:a486b8bcbbc26979d379b1909b793d83aeb7c044c722674546009ad7ef673127",
+         "interpro/fingerprintscan:3.597.ebiftp": "sha256:b33442561fcdd3d4b0f3118a2ad7bc7f999f9fef9bc9d95a268f2cdef7b0fe35",
+         "interpro/sfld:ebiftp": "sha256:b21429397d3ed8d24645ad05fd946cd576ca9a616234b466e51e4aa59fd59d0c",
+         "interpro/smart:1.0": "sha256:766a97a03c556bc7cb42417ef033fb94d4768e6982169f98028b37c9b5f8c4a0",
+         "interpro/tmbed:1.0.2": "sha256:1031a299e650a8d32e3e2a3e4417d63d7e1ae5f752100688dde58283902f32b4",
+         "interpro/signalp:6.0i": "sha256:63398e8184ca2642d4c8114f8ba4c1b6db08a22b1b3725b29112c937d73c2d5f",
+         "interpro/groovy:4.0.27-1": "sha256:b10b3167199dffae6f22728557268af82ccd51624711332983a1e8d41d653c4c"
+        },
+        "nextflow": "26.04.3"
+       }
+      },
+      "citation": "Wolf T, Shelest V, Nath N, Shelest E. CASSIS and SMIPS: promoter-based prediction of secondary metabolite gene clusters in eukaryotic genomes. Bioinformatics. 2016;32(8):1138-1143. doi:10.1093/bioinformatics/btv713",
+      "gcf_id": "FAM_00009",
+      "bigscape_family": "FAM_00009",
+      "core_genes": [
+       "AFUA_6G12050"
+      ],
+      "all_genes": [
+       "AFUA_6G12050"
+      ]
+     }
+    },
+    {
+     "tool_name": "SMIPS",
+     "original_id": "AFUA_6G12080",
+     "raw_class": "NRPS",
+     "start": 3023316,
+     "end": 3035305,
+     "score": null,
+     "method": "upstream:smips@cfbd7fc",
+     "metadata": {
+      "anchor": "AFUA_6G12080",
+      "anchor_type": "NRPS",
+      "domain_arrangement": "A-PP-C-A-PP-C-C-A-PP-C",
+      "strand": -1,
+      "domain_count": 10,
+      "domain_instances": [
+       {
+        "domain": "A",
+        "start": 1356,
+        "stop": 1693,
+        "ipr": "IPR000873",
+        "type": "NRPS",
+        "annotation": "AMP-dependent synthetase/ligase domain"
+       },
+       {
+        "domain": "A",
+        "start": 2886,
+        "stop": 3226,
+        "ipr": "IPR000873",
+        "type": "NRPS",
+        "annotation": "AMP-dependent synthetase/ligase domain"
+       },
+       {
+        "domain": "A",
+        "start": 274,
+        "stop": 612,
+        "ipr": "IPR000873",
+        "type": "NRPS",
+        "annotation": "AMP-dependent synthetase/ligase domain"
+       },
+       {
+        "domain": "A",
+        "start": 293,
+        "stop": 683,
+        "ipr": "IPR010071",
+        "type": "NRPS",
+        "annotation": "Amino acid adenylation domain"
+       },
+       {
+        "domain": "A",
+        "start": 1371,
+        "stop": 1766,
+        "ipr": "IPR010071",
+        "type": "NRPS",
+        "annotation": "Amino acid adenylation domain"
+       },
+       {
+        "domain": "A",
+        "start": 2906,
+        "stop": 3298,
+        "ipr": "IPR010071",
+        "type": "NRPS",
+        "annotation": "Amino acid adenylation domain"
+       },
+       {
+        "domain": "A",
+        "start": 1493,
+        "stop": 1504,
+        "ipr": "IPR020845",
+        "type": "NRPS",
+        "annotation": "AMP-binding, conserved site"
+       },
+       {
+        "domain": "A",
+        "start": 3029,
+        "stop": 3040,
+        "ipr": "IPR020845",
+        "type": "NRPS",
+        "annotation": "AMP-binding, conserved site"
+       },
+       {
+        "domain": "C",
+        "start": 916,
+        "stop": 1331,
+        "ipr": "IPR001242",
+        "type": "NRPS",
+        "annotation": "Condensation domain"
+       },
+       {
+        "domain": "C",
+        "start": 2437,
+        "stop": 2865,
+        "ipr": "IPR001242",
+        "type": "NRPS",
+        "annotation": "Condensation domain"
+       },
+       {
+        "domain": "C",
+        "start": 3556,
+        "stop": 3938,
+        "ipr": "IPR001242",
+        "type": "NRPS",
+        "annotation": "Condensation domain"
+       },
+       {
+        "domain": "C",
+        "start": 1971,
+        "stop": 2392,
+        "ipr": "IPR001242",
+        "type": "NRPS",
+        "annotation": "Condensation domain"
+       },
+       {
+        "domain": "PP",
+        "start": 3430,
+        "stop": 3492,
+        "ipr": "IPR009081",
+        "type": "PKS/NRPS",
+        "annotation": "Phosphopantetheine binding ACP domain"
+       },
+       {
+        "domain": "PP",
+        "start": 812,
+        "stop": 874,
+        "ipr": "IPR009081",
+        "type": "PKS/NRPS",
+        "annotation": "Phosphopantetheine binding ACP domain"
+       },
+       {
+        "domain": "PP",
+        "start": 1889,
+        "stop": 1949,
+        "ipr": "IPR009081",
+        "type": "PKS/NRPS",
+        "annotation": "Phosphopantetheine binding ACP domain"
+       },
+       {
+        "domain": "PP",
+        "start": 835,
+        "stop": 850,
+        "ipr": "IPR006162",
+        "type": "PKS/NRPS",
+        "annotation": "Phosphopantetheine attachment site"
+       },
+       {
+        "domain": "PP",
+        "start": 1912,
+        "stop": 1927,
+        "ipr": "IPR006162",
+        "type": "PKS/NRPS",
+        "annotation": "Phosphopantetheine attachment site"
+       },
+       {
+        "domain": "PP",
+        "start": 808,
+        "stop": 879,
+        "ipr": "IPR020806",
+        "type": "PKS/NRPS",
+        "annotation": "Polyketide synthase-like, phosphopantetheine-binding domain"
+       },
+       {
+        "domain": "PP",
+        "start": 1886,
+        "stop": 1956,
+        "ipr": "IPR020806",
+        "type": "PKS/NRPS",
+        "annotation": "Polyketide synthase-like, phosphopantetheine-binding domain"
+       },
+       {
+        "domain": "PP",
+        "start": 3428,
+        "stop": 3498,
+        "ipr": "IPR020806",
+        "type": "PKS/NRPS",
+        "annotation": "Polyketide synthase-like, phosphopantetheine-binding domain"
+       }
+      ],
+      "boundary_method": "not_computed",
+      "cassis_anchor_candidate": true,
+      "source_file": "proteins.fasta.tsv.anchor_genes.csv",
+      "interproscan": {
+       "mode": "genome_wide_run",
+       "run": "<results>/NC_007199.1/interproscan",
+       "tsv_sha256": "96ac3d42da68f2a7a2ede9cf0669de2db182744993fd9ff98f2b7fa76f150faf",
+       "release": "6.0.3.0",
+       "interpro": "110.0"
+      },
+      "tool_version": {
+       "smips_script": "<path>/smips.pl",
+       "smips_commit": "cfbd7fce69faaf47ae291b3c2fe4d2e37b15f478",
+       "smips_commit_error": null,
+       "perl": "v5.22.0",
+       "interproscan_install": null,
+       "interproscan": null,
+       "interproscan_run": {
+        "interproscan": "6.0.3.0",
+        "interproscan_commit": "f3dd58b038afaccf6bbe7969f2c22ac10be592b4",
+        "interproscan_install": "<path>/interproscan-6.0.3.0",
+        "interpro": "110.0",
+        "member_data": {
+         "AntiFam": "8.0",
+         "CATH-Gene3D": "4.3.0",
+         "CATH-FunFam": "4.3.0",
+         "CDD": "3.21",
+         "HAMAP": "2026_01",
+         "NCBIFAM": "20.0",
+         "PANTHER": "19.0",
+         "Pfam": "38.2",
+         "PIRSF": "3.10",
+         "PIRSR": "2025_05",
+         "PRINTS": "42.0",
+         "PROSITE-patterns": "2026_01",
+         "PROSITE-profiles": "2026_01",
+         "SFLD": "4",
+         "SMART": "9.0",
+         "SUPERFAMILY": "1.75"
+        },
+        "licensed": {
+         "SignalP-Euk": {
+          "key": "signalp_euk",
+          "tool": "signalp6",
+          "dir": "<path>/signalp6",
+          "mode": "fast"
+         }
+        },
+        "container_engine": "docker",
+        "images": {
+         "interpro/hmmer:3.3": "sha256:666b5537cabbbecd59d970553411e7a4960239b8f7f8c10c07310ddfffee1ea0",
+         "interpro/cath:0.16.10": "sha256:30a6a9152b056d9a095065fe61b7cadb12eca40847db2beb7fb18c03214924ea",
+         "interpro/cdd:1.0": "sha256:f1f2ee3a5485c02bdcf33b6a9b1ea3388fbd9b9596d9f2e8143e13486ce7e2d9",
+         "interpro/ncoils:2.2.1": "sha256:d7b70cd1e1ad381c99d37faa27a704cd57c4c56a8f86c64b0e1f25de6b57ccd5",
+         "interpro/deeptmhmm2:0.1.0-ffccb76": "sha256:597eb21b598514a5c277c313e3df340581264f2a15b6fcf7a37c11d4096b1c70",
+         "interpro/pftools:3.2.12": "sha256:8b71d6c932e0e4ef99a5e4f608231452fb363dbd4d580dee825864cba04a9588",
+         "interpro/idrpred:1.0.3": "sha256:8616cecd6e1cabd652ca70928aa78cb10e6954e601856c1e092ca38a0e15f00e",
+         "interpro/panther:1.0": "sha256:a486b8bcbbc26979d379b1909b793d83aeb7c044c722674546009ad7ef673127",
+         "interpro/fingerprintscan:3.597.ebiftp": "sha256:b33442561fcdd3d4b0f3118a2ad7bc7f999f9fef9bc9d95a268f2cdef7b0fe35",
+         "interpro/sfld:ebiftp": "sha256:b21429397d3ed8d24645ad05fd946cd576ca9a616234b466e51e4aa59fd59d0c",
+         "interpro/smart:1.0": "sha256:766a97a03c556bc7cb42417ef033fb94d4768e6982169f98028b37c9b5f8c4a0",
+         "interpro/tmbed:1.0.2": "sha256:1031a299e650a8d32e3e2a3e4417d63d7e1ae5f752100688dde58283902f32b4",
+         "interpro/signalp:6.0i": "sha256:63398e8184ca2642d4c8114f8ba4c1b6db08a22b1b3725b29112c937d73c2d5f",
+         "interpro/groovy:4.0.27-1": "sha256:b10b3167199dffae6f22728557268af82ccd51624711332983a1e8d41d653c4c"
+        },
+        "nextflow": "26.04.3"
+       }
+      },
+      "citation": "Wolf T, Shelest V, Nath N, Shelest E. CASSIS and SMIPS: promoter-based prediction of secondary metabolite gene clusters in eukaryotic genomes. Bioinformatics. 2016;32(8):1138-1143. doi:10.1093/bioinformatics/btv713",
+      "gcf_id": "FAM_00009",
+      "bigscape_family": "FAM_00009",
+      "core_genes": [
+       "AFUA_6G12080"
+      ],
+      "all_genes": [
+       "AFUA_6G12080"
+      ]
+     }
+    },
+    {
+     "tool_name": "CoreFinder",
+     "original_id": "BGC_008_NC_007199.1",
+     "raw_class": "NRP",
+     "start": 2983593,
+     "end": 3065305,
+     "score": null,
+     "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+     "metadata": {
+      "core_genes": [
+       "AFUA_6G12050",
+       "AFUA_6G12080"
+      ],
+      "tailoring_genes": [
+       "AFUA_6G12070",
+       "AFUA_6G12100",
+       "AFUA_6G12110"
+      ]
+     }
+    }
+   ],
+   "mobilome": {
+    "nearest_captain": {
+     "gene_id": "tyr1",
+     "captain_family": "galacticaFam",
+     "contig": "NC_007199.1",
+     "distance_bp": 95650,
+     "bgc_side": "3prime",
+     "captain_strand": 1,
+     "first_gene_id": "AFUA_6G11920",
+     "first_gene_strand": -1,
+     "strand_relation": "opposite",
+     "method": "funsuite-heuristic:captain-proximity"
+    }
+   },
+   "gcf_id": "FAM_00009",
+   "mibig_top_hit": {
+    "accession": "BGC0000355.5",
+    "cluster_label": "c1",
+    "description": "fumiquinazoline A/fumiquinazoline C/fumiquinazoline D",
+    "compound": "fumiquinazoline A/fumiquinazoline C/fumiquinazoline D",
+    "cluster_type": "NRPS:Type I",
+    "similarity": 100,
+    "hits": 5,
+    "core_gene_hits": 2,
+    "core_bonus": 3,
+    "synteny_score": 7,
+    "blast_score": 13042.0,
+    "score": 17,
+    "synteny_genes": [
+     {
+      "source_locus": "AFUA_6G12040",
+      "target_locus": "AFUA_6G12040",
+      "identity": 99,
+      "target_start": 1,
+      "target_end": 1848,
+      "target_strand": 1
+     },
+     {
+      "source_locus": "AFUA_6G12050",
+      "target_locus": "AFUA_6G12050",
+      "identity": 100,
+      "target_start": 3100,
+      "target_end": 7014,
+      "target_strand": 1
+     },
+     {
+      "source_locus": "AFUA_6G12060",
+      "target_locus": "AFUA_6G12060",
+      "identity": 96,
+      "target_start": 7415,
+      "target_end": 8781,
+      "target_strand": -1
+     },
+     {
+      "source_locus": "AFUA_6G12070",
+      "target_locus": "AFUA_6G12070",
+      "identity": 99,
+      "target_start": 9610,
+      "target_end": 11433,
+      "target_strand": 1
+     },
+     {
+      "source_locus": "AFUA_6G12080",
+      "target_locus": "AFUA_6G12080",
+      "identity": 100,
+      "target_start": 12823,
+      "target_end": 24812,
+      "target_strand": -1
+     }
+    ],
+    "data_version": "4.0",
+    "method": "upstream:antiSMASH@8.0.4"
+   },
+   "funbgcs_similar_bgc": {
+    "accession": "FBGC00343",
+    "description": "fumiquinazoline C",
+    "similarity": 99.3,
+    "method": "upstream:funbgcex@1.0.1"
+   },
+   "structure_prediction": null,
+   "chemical_classification": null,
+   "bioactivity_properties": null,
+   "annotation": null,
+   "method": "funsuite-heuristic:consensus-sweep",
+   "metadata": {
+    "tool_count": 3,
+    "tools": [
+     "FunBGCeX",
+     "SMIPS",
+     "antiSMASH_8"
+    ],
+    "gcf_id": "FAM_00009"
+   }
+  }
+ ],
+ "starfish_captains": [
+  {
+   "tool_name": "starfish",
+   "gene_id": "AFUA_6G09300",
+   "contig": "NC_007199.1",
+   "start": 2214924,
+   "end": 2217466,
+   "strand": 1,
+   "neighbourhood_id": "s00001",
+   "neighbourhood_start": 2214924,
+   "neighbourhood_end": 2217466,
+   "gene_origin": "existing",
+   "captain_family": "prometheusFam",
+   "family_evalue": 2.9e-99,
+   "family_bitscore": 320.2,
+   "method": "upstream:starfish@1.1.0",
+   "boundaries": null,
+   "boundary_method": "not_computed",
+   "scope": "single-genome"
+  },
+  {
+   "tool_name": "starfish",
+   "gene_id": "AFUA_6G10150",
+   "contig": "NC_007199.1",
+   "start": 2511934,
+   "end": 2512815,
+   "strand": 1,
+   "neighbourhood_id": "s00002",
+   "neighbourhood_start": 2511934,
+   "neighbourhood_end": 2512815,
+   "gene_origin": "existing",
+   "captain_family": "prometheusFam",
+   "family_evalue": 2e-44,
+   "family_bitscore": 139.6,
+   "method": "upstream:starfish@1.1.0",
+   "boundaries": null,
+   "boundary_method": "not_computed",
+   "scope": "single-genome"
+  },
+  {
+   "tool_name": "starfish",
+   "gene_id": "tyr1",
+   "contig": "NC_007199.1",
+   "start": 2885741,
+   "end": 2887942,
+   "strand": 1,
+   "neighbourhood_id": "s00003",
+   "neighbourhood_start": 2885741,
+   "neighbourhood_end": 2887942,
+   "gene_origin": "predicted",
+   "captain_family": "galacticaFam",
+   "family_evalue": 4.5e-43,
+   "family_bitscore": 135.5,
+   "method": "upstream:starfish@1.1.0",
+   "boundaries": null,
+   "boundary_method": "not_computed",
+   "scope": "single-genome"
+  }
+ ],
+ "metadata": {
+  "total_raw_predictions": 29,
+  "tool_runs": {
+   "antiSMASH_8": {
+    "predictions": 6,
+    "notes": []
+   },
+   "f-BGM": {
+    "predictions": 3,
+    "notes": []
+   },
+   "FunBGCeX": {
+    "predictions": 10,
+    "notes": []
+   },
+   "SMIPS": {
+    "predictions": 10,
+    "notes": []
+   },
+   "icsbgc": {
+    "predictions": 0,
+    "notes": [
+     "NC_007199.1_ics_summary.json holds no locus: the PF05141 anchor scan found no anchor gene, so cassis.pl had no locus to delimit"
+    ]
+   },
+   "starfish": {
+    "predictions": 0,
+    "notes": [
+     "3 candidate captain(s) read (a single-genome run delimits no Starship element and calls no BGC)"
+    ]
+   }
+  },
+  "captain_max_distance_bp": 100000,
+  "bigscape": {
+   "status": "completed",
+   "method": "upstream:big-scape@2.0.3",
+   "reused": false,
+   "output_dir": "consolidated/bigscape",
+   "run_label": "funsuite_candidates_2026-10-20_15-21-56",
+   "cutoff": 0.3,
+   "classify": "category",
+   "mix": false,
+   "records_staged": 29,
+   "cds_skipped": 0,
+   "records_in_gcfs": 18,
+   "gcf_count": 7,
+   "edges": [
+    {
+     "source": "f-BGM_NC_007199.1_BGC_1",
+     "target": "FunBGCeX_NC_007199.1_BGC8",
+     "distance": 0.0,
+     "jaccard": 1.0,
+     "adjacency": 1.0,
+     "dss": 1.0,
+     "bin": "Categoryless",
+     "source_bgc": "BGC_007_NC_007199.1",
+     "target_bgc": "BGC_007_NC_007199.1"
+    },
+    {
+     "source": "f-BGM_NC_007199.1_BGC_1",
+     "target": "SMIPS_NC_007199.1_AFUA_6G09660",
+     "distance": 0.0,
+     "jaccard": 1.0,
+     "adjacency": 1.0,
+     "dss": 1.0,
+     "bin": "Categoryless",
+     "source_bgc": "BGC_007_NC_007199.1",
+     "target_bgc": "BGC_007_NC_007199.1"
+    },
+    {
+     "source": "FunBGCeX_NC_007199.1_BGC7",
+     "target": "SMIPS_NC_007199.1_AFUA_6G09610",
+     "distance": 0.0,
+     "jaccard": 1.0,
+     "adjacency": 1.0,
+     "dss": 1.0,
+     "bin": "Categoryless",
+     "source_bgc": "BGC_007_NC_007199.1",
+     "target_bgc": "BGC_007_NC_007199.1"
+    },
+    {
+     "source": "SMIPS_NC_007199.1_AFUA_6G12050",
+     "target": "FunBGCeX_NC_007199.1_BGC9",
+     "distance": 0.0,
+     "jaccard": 1.0,
+     "adjacency": 1.0,
+     "dss": 1.0,
+     "bin": "Categoryless",
+     "source_bgc": "BGC_008_NC_007199.1",
+     "target_bgc": "BGC_008_NC_007199.1"
+    },
+    {
+     "source": "SMIPS_NC_007199.1_AFUA_6G12080",
+     "target": "FunBGCeX_NC_007199.1_BGC9",
+     "distance": 0.0,
+     "jaccard": 1.0,
+     "adjacency": 1.0,
+     "dss": 1.0,
+     "bin": "Categoryless",
+     "source_bgc": "BGC_008_NC_007199.1",
+     "target_bgc": "BGC_008_NC_007199.1"
+    },
+    {
+     "source": "SMIPS_NC_007199.1_AFUA_6G09660",
+     "target": "FunBGCeX_NC_007199.1_BGC8",
+     "distance": 0.0,
+     "jaccard": 1.0,
+     "adjacency": 1.0,
+     "dss": 1.0,
+     "bin": "Categoryless",
+     "source_bgc": "BGC_007_NC_007199.1",
+     "target_bgc": "BGC_007_NC_007199.1"
+    }
+   ]
+  },
+  "corefinder": {
+   "status": "completed",
+   "reused": false,
+   "reused_from": null,
+   "output_dir": "consolidated/corefinder",
+   "bgcs_enriched": 9
+  }
+ }
+}
