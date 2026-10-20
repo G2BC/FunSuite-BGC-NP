@@ -164,6 +164,177 @@ def _cassis_prediction(feature: Any) -> tuple[_CassisPrediction | None, str | No
     return _CassisPrediction(start_0, end_0, anchor, first_gene, last_gene, metadata), None
 
 
+# ------------------------------------------------------------------------------
+# antiSMASH's own CASSIS anchors (T260, decision 35)
+# ------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class AntismashCoreGene:
+    """A core gene of a record antiSMASH's CASSIS analysed: one of its anchors.
+
+    antiSMASH 8.0.4 seeds CASSIS with every CDS whose gene function is ``CORE`` (``get_anchor_gene_names`` of
+    ``antismash/detection/cassis/__init__.py``), which only the rule-based detection (``hmm_detection``, run in the
+    stage before CASSIS) sets; the CDS carries it in its ``gene_kind`` qualifier as ``biosynthetic``
+    (``GeneFunction.__str__``). ``name`` is the anchor's name in antiSMASH's output (``CDSFeature.get_name``: the
+    locus tag, else the gene name, else the protein id; the ``label`` of its CASSIS predictions), ``identifiers`` every
+    one of those three the CDS has.
+    """
+
+    name: str
+    record_id: str
+    identifiers: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class AntismashCassisPrediction:
+    """One prediction of antiSMASH's CASSIS, in 1-based inclusive coordinates (``start`` is antiSMASH's 0-based start
+    plus 1; its exclusive end is the inclusive end). ``in_antismash_region`` says whether an area of the record lists
+    it (antiSMASH keeps a prediction in a region unless a larger one of the same anchor contains it); ``metadata``
+    holds the location as written and every qualifier, the ``note`` ("best prediction (most abundant) ...",
+    "alternative prediction (n) ...") among them."""
+
+    record_id: str
+    anchor: str
+    start: int
+    end: int
+    first_gene: str
+    last_gene: str
+    in_antismash_region: bool
+    metadata: dict[str, Any]
+
+
+@dataclass
+class AntismashCassisAnchors:
+    """What an antiSMASH output says about its own CASSIS run (T260): which records CASSIS analysed, their core genes
+    (CASSIS's anchors, :class:`AntismashCoreGene`) and every prediction by anchor name, in antiSMASH's order (the best,
+    most abundant one first: ``create_subregions``). ``cassis_records`` is empty for a run without ``--cassis`` (the
+    module is then absent from every record). ``notes`` names what could not be read."""
+
+    reports: list[str]
+    version: str | None
+    method: str
+    cassis_records: list[str]
+    core_genes: list[AntismashCoreGene]
+    predictions: dict[str, list[AntismashCassisPrediction]]
+    notes: list[str]
+
+    @property
+    def cassis_ran(self) -> bool:
+        return bool(self.cassis_records)
+
+    def core_gene(self, gene_id: str) -> AntismashCoreGene | None:
+        """The core gene ``gene_id`` names (its locus tag, gene name or protein id), or ``None``."""
+        for gene in self.core_genes:
+            if gene_id in gene.identifiers:
+                return gene
+        return None
+
+
+def antismash_report_files(antismash_dir: Path) -> list[Path]:
+    """The antiSMASH run reports of an output directory: its ``*.json`` files, by name (antiSMASH writes one per run,
+    ``<input name>.json``; the region and ``regions.js`` files are not JSON reports)."""
+    return sorted(path for path in Path(antismash_dir).glob("*.json") if path.is_file())
+
+
+def read_antismash_cassis_anchors(antismash_dir: str | Path) -> AntismashCassisAnchors:
+    """Read antiSMASH's own CASSIS anchors and predictions from the JSON report(s) of an antiSMASH output directory.
+
+    Raises ``FileNotFoundError`` when the directory holds no ``*.json`` report and ``ValueError`` when a report cannot
+    be read or is not an antiSMASH result: the caller (``cassis.pl``'s anchor filter) cannot tell which anchors
+    antiSMASH delimited without it, and guessing either way would run CASSIS twice or not at all. A CASSIS prediction
+    that cannot be read is a note.
+    """
+    directory = Path(antismash_dir)
+    reports = antismash_report_files(directory) if directory.is_dir() else []
+    if not reports:
+        raise FileNotFoundError(
+            f"no antiSMASH JSON report in {directory}: the anchors antiSMASH's CASSIS delimited cannot be read "
+            "(run antiSMASH on this sample first, or leave the antiSMASH output out)"
+        )
+    anchors = AntismashCassisAnchors(
+        reports=[path.name for path in reports],
+        version=None,
+        method=upstream_method(ANTISMASH_CASSIS_TOOL, "unknown"),
+        cassis_records=[],
+        core_genes=[],
+        predictions={},
+        notes=[],
+    )
+    for path in reports:
+        data, problem = read_json_report(path)
+        if problem is None and not (isinstance(data, dict) and isinstance(data.get("records"), list)):
+            problem = "is not an antiSMASH result (no top-level 'records' list)"
+        if problem is not None:
+            raise ValueError(f"{path} {problem}: the anchors antiSMASH's CASSIS delimited cannot be read")
+        version = str(data.get("version") or "").strip() or None
+        if version and anchors.version is None:
+            anchors.version = version
+            anchors.method = upstream_method(ANTISMASH_CASSIS_TOOL, version)
+        for record in data["records"]:
+            if not isinstance(record, dict):
+                raise ValueError(f"{path} is not an antiSMASH result (a record is not an object)")
+            modules = record.get("modules")
+            module = modules.get(CASSIS_MODULE) if isinstance(modules, dict) else None
+            if not isinstance(module, dict):
+                continue  # antiSMASH ran no CASSIS on this record (a profile without --cassis, a skipped record)
+            record_id = str(record.get("id") or "")
+            anchors.cassis_records.append(record_id)
+            anchors.core_genes.extend(_record_core_genes(record_id, record.get("features")))
+            listed = _listed_subregions(record.get("areas"))
+            for number, feature in enumerate(module.get("subregions") or [], start=1):
+                prediction, why = _cassis_prediction(feature)
+                if prediction is None:
+                    anchors.notes.append(f"{path.name}: CASSIS prediction {number} of record {record_id} {why}")
+                    continue
+                key = (prediction.start_0, prediction.end_0, prediction.anchor)
+                anchors.predictions.setdefault(prediction.anchor, []).append(
+                    AntismashCassisPrediction(
+                        record_id=record_id,
+                        anchor=prediction.anchor,
+                        start=prediction.start_0 + 1,
+                        end=prediction.end_0,
+                        first_gene=prediction.first_gene,
+                        last_gene=prediction.last_gene,
+                        in_antismash_region=key in listed,
+                        metadata=prediction.metadata,
+                    )
+                )
+    return anchors
+
+
+def _record_core_genes(record_id: str, features: Any) -> list[AntismashCoreGene]:
+    """The CDS features of one record whose ``gene_kind`` is ``biosynthetic`` (antiSMASH's core genes)."""
+    genes: list[AntismashCoreGene] = []
+    for feature in features if isinstance(features, list) else []:
+        if not isinstance(feature, dict) or feature.get("type") != "CDS":
+            continue
+        qualifiers = feature.get("qualifiers") if isinstance(feature.get("qualifiers"), dict) else {}
+        if _qualifier_text(qualifiers, "gene_kind") != _CORE_GENE_KIND:
+            continue
+        identifiers = tuple(
+            dict.fromkeys(
+                text for key in ("locus_tag", "gene", "protein_id") if (text := _qualifier_text(qualifiers, key))
+            )
+        )
+        if identifiers:
+            genes.append(AntismashCoreGene(name=identifiers[0], record_id=record_id, identifiers=identifiers))
+    return genes
+
+
+def _listed_subregions(areas: Any) -> set[tuple[int, int, str]]:
+    """``(start, end, anchor)`` of every CASSIS subregion the areas of one record list (antiSMASH's kept ones)."""
+    listed: set[tuple[int, int, str]] = set()
+    for area in areas if isinstance(areas, list) else []:
+        for sub in (area.get("subregions") or []) if isinstance(area, dict) else []:
+            if isinstance(sub, dict) and sub.get("tool") == _CASSIS_AS_TOOL:
+                try:
+                    listed.add((int(sub["start"]), int(sub["end"]), str(sub["label"])))
+                except (KeyError, TypeError, ValueError):
+                    continue
+    return listed
+
+
 class AntiSMASHParser(BaseParser):
     """Parses antiSMASH 8.0 JSON reports and region GenBank records.
 

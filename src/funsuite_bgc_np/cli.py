@@ -1201,6 +1201,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_cpus_option(icsbgc_parser, "for cassis.pl --num-cpus: parallel MEME/FIMO processes per anchor")
     icsbgc_parser.add_argument(
+        "--antismash-dir",
+        default=None,
+        help=(
+            "The sample's antiSMASH output directory (<output-dir>/<sample>/antismash, with its JSON report). CASSIS runs once per anchor gene (decision 35): an anchor that is a core gene of an antiSMASH run with --cassis (profile 'full') was already delimited by antiSMASH's own CASSIS, so cassis.pl skips it and records why; its locus takes antiSMASH's CASSIS borders (boundary_method upstream:antismash-cassis@<version>), a recorded deviation from Fungal_ICSBGCs. Not read with --skip-cassis. 'funsuite bgc-mining', the Snakemake rule and a web job name it themselves when antiSMASH is part of the run. Default: none (cassis.pl delimits every anchor)."
+        ),
+    )
+    icsbgc_parser.add_argument(
         "--meme-bin-dir",
         default=None,
         help="Directory holding the MEME Suite binaries (bin/ of the funsuite-meme env, workflow/envs/meme.yaml) when meme/fimo are not on PATH. Default: $FUNSUITE_MEME_DIR.",
@@ -1278,6 +1285,11 @@ def build_parser() -> argparse.ArgumentParser:
     _add_cpus_option(
         cassis_parser,
         "for cassis.pl --num-cpus: parallel MEME/FIMO processes (about 40 min per anchor with 2 CPUs upstream)",
+    )
+    cassis_parser.add_argument(
+        "--antismash-dir",
+        default=None,
+        help="The sample's antiSMASH output directory (<output-dir>/<sample>/antismash, with its JSON report). CASSIS runs once per anchor gene (decision 35): an anchor that is a core gene of an antiSMASH run with --cassis (profile 'full') was already delimited by antiSMASH's own CASSIS, so cassis.pl skips it and records why in <sample>_cassis_runs.json (skipped_anchors). 'funsuite bgc-mining', the Snakemake rule and a web job name it themselves when antiSMASH is part of the run. Default: none (cassis.pl delimits every anchor).",
     )
     cassis_parser.add_argument(
         "--meme-bin-dir",
@@ -2891,6 +2903,7 @@ def main(argv: list[str] | None = None) -> int:
             cpus=args.cpus,
             meme_dir=args.meme_bin_dir,
             timeout_min=args.timeout_min,
+            antismash_dir=args.antismash_dir,
         )
         reporter.complete_step(BGC_MINING)
         reporter.close()
@@ -2923,6 +2936,7 @@ def main(argv: list[str] | None = None) -> int:
             cpus=args.cpus,
             reporter=reporter,
             timeout_min=args.timeout_min,
+            antismash_dir=args.antismash_dir,
         )
         reporter.complete_step(BGC_MINING)
         reporter.close()

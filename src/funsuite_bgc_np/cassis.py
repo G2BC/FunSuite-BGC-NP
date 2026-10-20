@@ -27,6 +27,17 @@ its results are the files it writes under ``<cluster>/`` (``CLUSTER/<anchor>_all
 Nothing in this module scores a motif, counts a binding site or delimits a cluster; the
 cluster ``cassis.pl`` reports is read by ``consolidation/parsers/cassis.py`` (T33).
 
+**CASSIS once per anchor gene (T260, decision 35).** antiSMASH ``--cassis`` (profile ``full``, T258)
+delimits every antiSMASH core gene: antiSMASH 8.0.4 seeds its CASSIS with every CDS whose gene function
+is ``CORE`` (``get_anchor_gene_names``, ``antismash/detection/cassis/__init__.py``), the ``gene_kind``
+``biosynthetic`` of its JSON report. Given the sample's antiSMASH output (``antismash_dir``, named by
+``funsuite bgc-mining``, the Snakemake rules and the web job when antiSMASH is part of the run),
+:func:`split_anchors_by_antismash`, the one filter of both ``cassis.pl`` callers (``funsuite cassis``
+and ``funsuite icsbgc``), keeps such an anchor away from ``cassis.pl``: it is listed under
+``skipped_anchors`` of ``<sample>_cassis_runs.json`` with reason ``delimited_by_antismash_cassis``,
+whether or not antiSMASH's CASSIS predicted anything for it. A run without ``--cassis``, or no antiSMASH
+output, skips nothing.
+
 **One MEME Suite: 4.11.2 (T257, decision 35).** Every CASSIS run uses the MEME Suite of
 ``workflow/envs/meme.yaml`` (conda env ``funsuite-meme``, reached through ``FUNSUITE_MEME_DIR``),
 pinned to 4.11.2 because antiSMASH 8.0.4's CASSIS accepts no other MEME (``check_prereqs`` of
@@ -152,6 +163,8 @@ from .consolidation.genome_io import (
     derive_cds_translation,
     feature_is_pseudo,
 )
+from .consolidation.parsers.antismash import AntismashCassisAnchors, read_antismash_cassis_anchors
+from .consolidation.parsers.cassis import SKIP_DELIMITED_BY_ANTISMASH, skipped_anchor_note
 from .consolidation.parsers.smips import (
     SMIPS_ANCHOR_DOMAINS_SUFFIX,
     SMIPS_ANCHOR_GENES_SUFFIX,
@@ -1602,6 +1615,74 @@ def resolve_anchors(
     return _validate_anchor_ids(unique, "Anchor gene ID(s)")
 
 
+# ==============================================================================
+# CASSIS once per anchor gene (T260, decision 35)
+# ==============================================================================
+
+
+def antismash_cassis_anchors(antismash_dir: str | Path | None) -> AntismashCassisAnchors | None:
+    """antiSMASH's own CASSIS anchors of the sample's antiSMASH output, or ``None`` when no output is named.
+
+    A named directory without a readable antiSMASH JSON report raises (:func:`read_antismash_cassis_anchors`): which
+    anchors antiSMASH delimited cannot be guessed.
+    """
+    if antismash_dir is None or str(antismash_dir) == "":
+        return None
+    return read_antismash_cassis_anchors(Path(antismash_dir).expanduser().resolve())
+
+
+def split_anchors_by_antismash(
+    anchors: Sequence[str], seeded: AntismashCassisAnchors | None
+) -> tuple[list[str], list[dict[str, Any]]]:
+    """``(anchors for cassis.pl, skipped anchors)``: decision 35's rule, the one filter of both ``cassis.pl`` callers.
+
+    antiSMASH ``--cassis`` delimits every antiSMASH core gene of the records it analyses, so an anchor that is one of
+    them (matched by its locus tag, gene name or protein id) is not given to ``cassis.pl``: a second run would be the
+    anchor's second CASSIS run. It is skipped with :data:`SKIP_DELIMITED_BY_ANTISMASH` whether or not antiSMASH's
+    CASSIS predicted anything for it, and the entry records which core gene, record and antiSMASH version, and how many
+    predictions antiSMASH made and kept. Without an antiSMASH output (``seeded`` ``None``), or from a run without
+    ``--cassis`` (no record holds CASSIS results), every anchor goes to ``cassis.pl``: nothing delimited them yet.
+    """
+    if seeded is None or not seeded.cassis_ran:
+        return list(anchors), []
+    to_run: list[str] = []
+    skipped: list[dict[str, Any]] = []
+    for anchor in anchors:
+        gene = seeded.core_gene(anchor)
+        if gene is None:
+            to_run.append(anchor)
+            continue
+        predictions = seeded.predictions.get(gene.name, [])
+        skipped.append(
+            {
+                "anchor": anchor,
+                "reason": SKIP_DELIMITED_BY_ANTISMASH,
+                "antismash_core_gene": gene.name,
+                "antismash_record": gene.record_id,
+                "antismash_method": seeded.method,
+                "antismash_predictions": len(predictions),
+                "antismash_predictions_kept": sum(p.in_antismash_region for p in predictions),
+            }
+        )
+    return to_run, skipped
+
+
+def antismash_cassis_record(seeded: AntismashCassisAnchors | None, antismash_dir: str | Path | None) -> dict[str, Any] | None:
+    """What a run manifest records about the antiSMASH output the anchor filter read (``None``: none was named)."""
+    if seeded is None:
+        return None
+    return {
+        "antismash_dir": str(Path(antismash_dir).expanduser().resolve()) if antismash_dir else None,
+        "reports": list(seeded.reports),
+        "version": seeded.version,
+        "method": seeded.method,
+        "cassis_ran": seeded.cassis_ran,
+        "cassis_records": len(seeded.cassis_records),
+        "core_genes": len(seeded.core_genes),
+        "notes": list(seeded.notes),
+    }
+
+
 def build_cassis_command(
     cassis_script: str | Path,
     anchor: str,
@@ -1690,22 +1771,32 @@ def is_cassis_complete(
     out_dir: str | Path,
     anchors: Iterable[str] | None = None,
     parameters: dict[str, Any] | None = None,
+    skipped: Iterable[str] | None = None,
 ) -> bool:
     """True when a manifest records a successful ``cassis.pl`` run for every anchor.
 
     Directories written by the removed heuristic engine (``<sample>_cassis_summary.tsv``)
     have no manifest and are never reused. With ``anchors`` / ``parameters`` the run is
-    complete only for those anchors and with identical upstream options.
+    complete only for those anchors and with identical upstream options. With ``skipped`` (T260)
+    it is complete only when it skipped exactly those anchors, as antiSMASH-delimited, and ran
+    ``cassis.pl`` on none of them: a run made before antiSMASH's CASSIS was consulted, or with
+    another antiSMASH output, is run again. A run that skipped every anchor has no ``runs``.
     """
     manifest = load_cassis_manifest(out_dir)
     if not manifest or manifest.get("tool") != CASSIS_METHOD:
         return False
     runs = manifest.get("runs") or []
-    if not runs or any(run.get("returncode") != 0 for run in runs):
+    recorded_skips = {
+        entry.get("anchor") for entry in manifest.get("skipped_anchors") or [] if isinstance(entry, dict)
+    }
+    if (not runs and not recorded_skips) or any(run.get("returncode") != 0 for run in runs):
         return False
-    if anchors is not None:
-        done = {run.get("anchor") for run in runs}
-        if not set(anchors) <= done:
+    done = {run.get("anchor") for run in runs}
+    if anchors is not None and not set(anchors) <= done:
+        return False
+    if skipped is not None:
+        wanted = set(skipped)
+        if recorded_skips != wanted or done & wanted:
             return False
     return parameters is None or _same_parameters(manifest.get("parameters"), parameters)
 
@@ -1918,9 +2009,18 @@ def run_cassis(
     work_dir: str | Path | None = None,
     timeout_min: float | None = None,
     time_limit: TimeLimit | None = None,
+    antismash_dir: str | Path | None = None,
+    antismash_anchors: AntismashCassisAnchors | None = None,
     **kwargs: Any,
 ) -> Path:
     """Run the upstream ``cassis.pl`` once per anchor gene and return the output directory.
+
+    CASSIS runs once per anchor gene (T260, decision 35): with ``antismash_dir`` (the sample's antiSMASH output; or
+    ``antismash_anchors``, the same already read) an anchor that is an antiSMASH core gene of a run with
+    ``--cassis`` is not given to ``cassis.pl`` (:func:`split_anchors_by_antismash`); the manifest records it under
+    ``skipped_anchors`` with reason :data:`SKIP_DELIMITED_BY_ANTISMASH`, and ``antismash_cassis`` says which output
+    was read. When every anchor is skipped ``cassis.pl`` does not run and the manifest has no ``runs``. Without an
+    antiSMASH output every anchor runs, as before.
 
     ``timeout_min`` (``--timeout-min``; default ``TOOL_TIMEOUTS_MIN["cassis"]``) bounds all the
     anchors' runs together; past it the running cassis.pl and its MEME/FIMO children are killed
@@ -1972,6 +2072,8 @@ def run_cassis(
                 "--tools, which runs it first)."
             )
     anchor_ids = resolve_anchors(anchors, anchors_file, smips_anchors)
+    seeded = antismash_anchors if antismash_anchors is not None else antismash_cassis_anchors(antismash_dir)
+    to_run, skipped = split_anchors_by_antismash(anchor_ids, seeded)
 
     own_tool_lifecycle = False
     if log_file is None and reporter is not None:
@@ -1984,8 +2086,20 @@ def run_cassis(
         else:
             logger.info(message)
 
-    if is_cassis_complete(out_dir, anchor_ids, parameters):
-        _progress(f"Reused completed CASSIS output for {len(anchor_ids)} anchor(s): {out_dir}")
+    if seeded is not None and not seeded.cassis_ran:
+        _progress(
+            f"antiSMASH output {', '.join(seeded.reports)} ran no CASSIS (a profile without --cassis): "
+            f"cassis.pl delimits every anchor"
+        )
+    for entry in skipped:
+        _progress(f"cassis.pl skips {skipped_anchor_note(entry)}")
+
+    if is_cassis_complete(out_dir, to_run, parameters, skipped=[entry["anchor"] for entry in skipped]):
+        _progress(
+            f"Reused completed CASSIS output for {len(to_run)} anchor(s)"
+            + (f" ({len(skipped)} delimited by antiSMASH's CASSIS)" if skipped else "")
+            + f": {out_dir}"
+        )
         if reporter and own_tool_lifecycle:
             reporter.complete_tool(BGC_MINING, tool_idx, total_tools, display_name, details=str(out_dir))
         return out_dir
@@ -1999,14 +2113,17 @@ def run_cassis(
             "against the gene column of the annotation (locus_tag / gene / ID)."
         )
 
-    annotation_file = write_cassis_annotation(inputs.genes, out_dir / ANNOTATION_FILE_NAME)
-    genome_file = write_cassis_genome(inputs.records, out_dir / GENOME_FILE_NAME)
-    _progress(
-        f"Wrote cassis.pl inputs: {len(inputs.genes)} {inputs.feature_type} features on "
-        f"{len(inputs.records)} contig(s) -> {annotation_file.name}, {genome_file.name}"
-    )
-    for note in inputs.notes:
-        _progress(f"Annotation note: {note}")
+    annotation_file: Path | None = None
+    genome_file: Path | None = None
+    if to_run:
+        annotation_file = write_cassis_annotation(inputs.genes, out_dir / ANNOTATION_FILE_NAME)
+        genome_file = write_cassis_genome(inputs.records, out_dir / GENOME_FILE_NAME)
+        _progress(
+            f"Wrote cassis.pl inputs: {len(inputs.genes)} {inputs.feature_type} features on "
+            f"{len(inputs.records)} contig(s) -> {annotation_file.name}, {genome_file.name}"
+        )
+        for note in inputs.notes:
+            _progress(f"Annotation note: {note}")
 
     perl = perl_executable(CASSIS_ENV_VAR)
     cassis_script = upstream_cassis_script()
@@ -2026,8 +2143,9 @@ def run_cassis(
         "tool_version": _tool_versions(perl, cassis_script, meme_binaries),
         "sample": sample,
         "input": str(genome_path),
-        "annotation_file": annotation_file.name,
-        "genome_file": genome_file.name,
+        # None when cassis.pl ran for no anchor (every one was delimited by antiSMASH's CASSIS, T260).
+        "annotation_file": annotation_file.name if annotation_file is not None else None,
+        "genome_file": genome_file.name if genome_file is not None else None,
         "annotation": {
             "feature_type": inputs.feature_type,
             "features": len(inputs.genes),
@@ -2040,12 +2158,25 @@ def run_cassis(
             "anchors_file": str(Path(anchors_file).resolve()) if anchors_file else None,
             "smips_anchors_file": str(smips_anchors) if smips_anchors is not None else None,
         },
+        # CASSIS once per anchor gene (T260, decision 35): the antiSMASH output read (None: none was named) and the
+        # anchors cassis.pl was not run for, each with its reason; `runs` holds the others.
+        "antismash_cassis": antismash_cassis_record(seeded, antismash_dir),
+        "skipped_anchors": skipped,
         "runs": [],
     }
     manifest_file = cassis_manifest_path(out_dir, sample)
     limit = time_limit or TimeLimit.start("cassis", timeout_min, tool=display_name)
+    if not to_run:
+        manifest_file.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+        _progress(
+            f"cassis.pl ran for no anchor: all {len(skipped)} were delimited by antiSMASH's CASSIS "
+            f"(recorded in {manifest_file.name})"
+        )
+        if reporter and own_tool_lifecycle:
+            reporter.complete_tool(BGC_MINING, tool_idx, total_tools, display_name, details=str(out_dir))
+        return out_dir
 
-    for index, anchor in enumerate(anchor_ids, start=1):
+    for index, anchor in enumerate(to_run, start=1):
         cluster_dir = out_dir / anchor
         cluster_dir.mkdir(parents=True, exist_ok=True)
         anchor_log = cluster_dir / "cassis.log"
@@ -2059,7 +2190,7 @@ def run_cassis(
             num_cpus=parameters["num_cpus"],
             perl=perl,
         )
-        _progress(f"cassis.pl anchor {index}/{len(anchor_ids)}: {anchor} (log: {anchor_log})")
+        _progress(f"cassis.pl anchor {index}/{len(to_run)}: {anchor} (log: {anchor_log})")
         started = datetime.now(UTC).isoformat()
         with open(anchor_log, "a", encoding="utf-8") as handle:
             handle.write(f"$ {' '.join(cmd)}\n")
@@ -2110,7 +2241,11 @@ def run_cassis(
             )
         )
 
-    _progress(f"CASSIS runs recorded in {manifest_file.name} ({len(anchor_ids)} anchor(s))")
+    _progress(
+        f"CASSIS runs recorded in {manifest_file.name} ({len(to_run)} anchor(s)"
+        + (f"; {len(skipped)} skipped, delimited by antiSMASH's CASSIS" if skipped else "")
+        + ")"
+    )
     if reporter and own_tool_lifecycle:
         reporter.complete_tool(BGC_MINING, tool_idx, total_tools, display_name, details=str(out_dir))
     return out_dir
@@ -2619,6 +2754,8 @@ _CASSIS_KWARG_MAP: dict[str, str] = {
     "cpus": "cpus",
     "sample_name": "sample_name",
     "timeout_min": "timeout_min",
+    # The sample's antiSMASH output (T260): `discover_bgcs` names it when antiSMASH is in the run.
+    "antismash_dir": "antismash_dir",
 }
 
 

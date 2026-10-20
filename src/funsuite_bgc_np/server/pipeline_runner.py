@@ -55,6 +55,7 @@ from ..consolidation.models import BgcAnnotateReport, ChemicalStructureReport
 from ..deeppk import DeepPKConfig, DeepPKError
 from ..defaults import TOOL_DEFAULTS, resolve_cpus, thread_environment
 from ..icsbgc import (
+    ANTISMASH_CASSIS_METHOD_PREFIX,
     BOUNDARY_NOT_COMPUTED,
     ICSBGC_CASSIS_PARAMETERS,
     load_icsbgc_manifest,
@@ -1679,9 +1680,10 @@ def icsbgc_card_status(icsbgc_dir: Path) -> tuple[str, str, str]:
     """``(status, snippet, artifact)`` of the icsBGC card, from what ``run_icsbgc`` wrote (T71).
 
     The loci of ``<sample>_ics_summary.json`` are counted per ``boundary_method``: delimited by
-    ``cassis.pl`` (``upstream:cassis@<commit>``) or the anchor gene alone (``not_computed``), and
-    the run manifest says whether the job asked for the anchor scan only. Nothing is assumed: a
-    missing or unreadable summary fails the card.
+    ``cassis.pl`` (``upstream:cassis@<commit>``), by antiSMASH's own CASSIS for an anchor that is an
+    antiSMASH core gene (``upstream:antismash-cassis@<version>``, T260: ``cassis.pl`` was not run on it)
+    or the anchor gene alone (``not_computed``), and the run manifest says whether the job asked for
+    the anchor scan only. Nothing is assumed: a missing or unreadable summary fails the card.
     """
     manifest = load_icsbgc_manifest(icsbgc_dir) or {}
     named = manifest.get("summary_json")
@@ -1700,12 +1702,15 @@ def icsbgc_card_status(icsbgc_dir: Path) -> tuple[str, str, str]:
     if not isinstance(rows, list):
         return "failed", f"Unreadable icsBGC summary {summary.name}", str(summary)
     methods = [str(row.get("boundary_method") or "") for row in rows if isinstance(row, dict)]
-    delimited = sum(method.startswith("upstream:") for method in methods)
+    by_antismash = sum(method.startswith(ANTISMASH_CASSIS_METHOD_PREFIX) for method in methods)
+    delimited = sum(method.startswith("upstream:") for method in methods) - by_antismash
     not_computed = sum(method == BOUNDARY_NOT_COMPUTED for method in methods)
-    unrecorded = len(methods) - delimited - not_computed
+    unrecorded = len(methods) - delimited - by_antismash - not_computed
     parts = []
     if delimited:
         parts.append(f"{delimited} delimited by cassis.pl")
+    if by_antismash:
+        parts.append(f"{by_antismash} delimited by antiSMASH's CASSIS (cassis.pl not run on an antiSMASH core gene)")
     if not_computed:
         parts.append(f"{not_computed} anchor gene only, boundaries not computed (boundary_method={BOUNDARY_NOT_COMPUTED})")
     if unrecorded:

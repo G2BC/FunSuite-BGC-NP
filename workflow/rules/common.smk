@@ -444,7 +444,8 @@ def _check_cassis_anchor_source():
         if "smips" not in _active_bgc_mining_tools():
             raise WorkflowError(
                 "cassis.anchors_from_smips reads results/<sample>/smips/<sample>_smips_anchors.txt: "
-                "add 'smips' to tools.bgc_mining (the onstart gate verifies only the listed tools)."
+                "add 'smips' to tools.bgc_mining (the onstart gate verifies only the listed tools), or set "
+                "cassis.anchors_from_smips: false and give cassis.anchors or cassis.anchors_file."
             )
     elif not (cfg.get("anchors") or cfg.get("anchors_file")):
         raise WorkflowError(
@@ -775,6 +776,17 @@ def get_cassis_smips_input(wildcards):
     """
     if (config.get("cassis") or {}).get("anchors_from_smips"):
         return [f"results/{wildcards.sample}/smips"]
+    return []
+
+
+def get_antismash_cassis_input(wildcards):
+    """The sample's antiSMASH output when antiSMASH is in tools.bgc_mining (T260, decision 35): icsbgc_mining and
+    cassis_mining read its JSON report (the adapter passes `--antismash-dir`) so that cassis.pl skips the anchors
+    antiSMASH's own CASSIS already delimited, its core genes. CASSIS then runs once per anchor gene, and the two rules
+    wait for antismash_mining.
+    """
+    if "antismash" in _active_bgc_mining_tools():
+        return [f"results/{wildcards.sample}/antismash"]
     return []
 
 

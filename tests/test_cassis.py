@@ -2661,3 +2661,236 @@ def test_a_perl_without_the_modules_points_at_the_unset_env_variable(
     with patch("funsuite_bgc_np.cassis.check_cassis_perl_modules", return_value=["Roman"]):
         # FUNSUITE_MEME_DIR is legitimately unset here, and its own message may say so.
         assert not any(f"{CASSIS_ENV_VAR} is not set" in p for p in verify_cassis_dependencies())
+
+
+# ------------------------------------------------------------------------------
+# CASSIS once per anchor gene (T260, decision 35)
+# ------------------------------------------------------------------------------
+
+
+def _synthetic_antismash(tmp_path: Path, *, cassis: bool = True, core: tuple[str, ...] = ("G3",)) -> Path:
+    """An antiSMASH output for :func:`_synthetic_genome`: ``core`` are its core genes (on ``ctg_B``); G3 has a best
+    prediction (G3..G4) and a contained alternative antiSMASH did not keep; ``cassis`` False is a run without
+    ``--cassis``."""
+    from antismash_cassis_testkit import antismash_report, cassis_record, cassis_subregion, cds_feature
+
+    features = [
+        cds_feature(tag, 0, 1, core=tag in core, protein_id=f"prot_{tag}") for tag in ("G5", "G3", "G4")
+    ]
+    subregions = [
+        cassis_subregion("G3", 2000, 6000, "G3", "G4"),
+        cassis_subregion("G3", 2000, 3000, "G3", "G3", best=False, number=1),
+    ]
+    record_b = cassis_record("ctg_B", features, subregions, kept=[(2000, 6000, "G3")], cassis=cassis)
+    record_a = cassis_record("ctg_A", [cds_feature("G2", 0, 1), cds_feature("G1", 0, 1)], cassis=cassis)
+    return antismash_report(tmp_path / "results" / "sample" / "antismash", [record_b, record_a])
+
+
+def test_the_anchors_antismash_seeded_are_its_core_genes_on_the_real_full_run(tmp_path: Path) -> None:
+    """antiSMASH 8.0.4 `full` on Af293 chromosome 6 (T258): ten core genes, eleven CASSIS predictions (T259), and
+    which of the demo's nine SMIPS anchors cassis.pl would still have to delimit."""
+    from antismash_cassis_testkit import CHR6_CORE_GENES, CHR6_SMIPS_ANCHORS, real_chr6_report
+
+    from funsuite_bgc_np.cassis import antismash_cassis_anchors, split_anchors_by_antismash
+    from funsuite_bgc_np.consolidation.parsers.cassis import SKIP_DELIMITED_BY_ANTISMASH
+
+    seeded = antismash_cassis_anchors(real_chr6_report(tmp_path / "antismash"))
+    assert seeded is not None and seeded.cassis_ran
+    assert (seeded.version, seeded.method) == ("8.0.4", "upstream:antismash-cassis@8.0.4")
+    assert seeded.cassis_records == ["NC_007199.1"] and seeded.notes == []
+    assert tuple(gene.name for gene in seeded.core_genes) == CHR6_CORE_GENES
+    # Every core gene seeded CASSIS, and every prediction is labelled with one of them.
+    assert set(seeded.predictions) == set(CHR6_CORE_GENES)
+    assert {anchor: len(found) for anchor, found in seeded.predictions.items()}["AFUA_6G03480"] == 2
+    assert sum(len(found) for found in seeded.predictions.values()) == 11
+    assert sum(p.in_antismash_region for found in seeded.predictions.values() for p in found) == 10
+    best, alternative = seeded.predictions["AFUA_6G03480"]
+    assert (best.start, best.end, best.in_antismash_region) == (748327, 753617, False)
+    assert best.metadata["note"].startswith("best prediction (most abundant)")
+    assert (alternative.start, alternative.end, alternative.in_antismash_region) == (748327, 761190, True)
+    gliotoxin = seeded.predictions["AFUA_6G09660"][0]
+    assert (gliotoxin.record_id, gliotoxin.start, gliotoxin.end) == ("NC_007199.1", 2327495, 2367679)
+    assert (gliotoxin.first_gene, gliotoxin.last_gene) == ("AFUA_6G09560", "AFUA_6G09710")
+
+    to_run, skipped = split_anchors_by_antismash(list(CHR6_SMIPS_ANCHORS), seeded)
+    assert to_run == ["AFUA_6G07240", "AFUA_6G13980"]  # not antiSMASH core genes (pyr6 is biosynthetic-additional)
+    assert [entry["anchor"] for entry in skipped] == [
+        "AFUA_6G03480", "AFUA_6G08560", "AFUA_6G09610", "AFUA_6G09660", "AFUA_6G12050", "AFUA_6G12080", "AFUA_6G13930"
+    ]
+    assert skipped[0] == {
+        "anchor": "AFUA_6G03480",
+        "reason": SKIP_DELIMITED_BY_ANTISMASH,
+        "antismash_core_gene": "AFUA_6G03480",
+        "antismash_record": "NC_007199.1",
+        "antismash_method": "upstream:antismash-cassis@8.0.4",
+        "antismash_predictions": 2,
+        "antismash_predictions_kept": 1,
+    }
+    # An anchor named by the core gene's gene name or protein id is the same anchor gene.
+    for name in ("gliP", "XP_750855.1"):
+        run, skip = split_anchors_by_antismash([name], seeded)
+        assert run == [] and skip[0]["antismash_core_gene"] == "AFUA_6G09660"
+
+
+def test_without_antismash_or_its_cassis_every_anchor_goes_to_cassis_pl(tmp_path: Path) -> None:
+    from funsuite_bgc_np.cassis import antismash_cassis_anchors, split_anchors_by_antismash
+
+    assert antismash_cassis_anchors(None) is None and antismash_cassis_anchors("") is None
+    assert split_anchors_by_antismash(["G3", "G2"], None) == (["G3", "G2"], [])
+    seeded = antismash_cassis_anchors(_synthetic_antismash(tmp_path, cassis=False))
+    assert seeded is not None and not seeded.cassis_ran
+    assert seeded.core_genes == [] and seeded.predictions == {}  # core genes are read only where CASSIS ran
+    assert split_anchors_by_antismash(["G3", "G2"], seeded) == (["G3", "G2"], [])
+
+
+def test_an_antismash_output_that_cannot_be_read_stops_the_filter(tmp_path: Path) -> None:
+    from funsuite_bgc_np.cassis import antismash_cassis_anchors
+
+    empty = tmp_path / "antismash"
+    empty.mkdir()
+    with pytest.raises(FileNotFoundError, match="no antiSMASH JSON report"):
+        antismash_cassis_anchors(empty)
+    with pytest.raises(FileNotFoundError, match="no antiSMASH JSON report"):
+        antismash_cassis_anchors(tmp_path / "missing")
+    (empty / "sample.json").write_text('{"records": [', encoding="utf-8")
+    with pytest.raises(ValueError, match="cannot be read"):
+        antismash_cassis_anchors(empty)
+    (empty / "sample.json").write_text('{"version": "8.0.4"}', encoding="utf-8")
+    with pytest.raises(ValueError, match="no top-level 'records' list"):
+        antismash_cassis_anchors(empty)
+
+
+def test_run_cassis_skips_the_anchors_antismash_cassis_delimited(tmp_path: Path) -> None:
+    from funsuite_bgc_np.consolidation.parsers.cassis import CASSISParser
+
+    genome = _synthetic_genome(tmp_path)
+    antismash_dir = _synthetic_antismash(tmp_path)
+    calls: list[dict] = []
+    reporter = PipelineReporter(tmp_path / "logs")
+    with _ready_environment(tmp_path), patch("funsuite_bgc_np.cassis.run_process", side_effect=_fake_cassis_run(calls)):
+        out = run_cassis(genome, output_dir=tmp_path / "results", anchors=["G2", "G3"], antismash_dir=antismash_dir, reporter=reporter)
+    reporter.close()
+    assert [c["cmd"][c["cmd"].index("--anchor") + 1] for c in calls] == ["G2"]
+    manifest = load_cassis_manifest(out)
+    assert [run["anchor"] for run in manifest["runs"]] == ["G2"]
+    assert manifest["skipped_anchors"] == [
+        {
+            "anchor": "G3",
+            "reason": "delimited_by_antismash_cassis",
+            "antismash_core_gene": "G3",
+            "antismash_record": "ctg_B",
+            "antismash_method": "upstream:antismash-cassis@8.0.4",
+            "antismash_predictions": 2,
+            "antismash_predictions_kept": 1,
+        }
+    ]
+    assert manifest["antismash_cassis"] == {
+        "antismash_dir": str(antismash_dir.resolve()),
+        "reports": ["sample.json"],
+        "version": "8.0.4",
+        "method": "upstream:antismash-cassis@8.0.4",
+        "cassis_ran": True,
+        "cassis_records": 2,
+        "core_genes": 1,
+        "notes": [],
+    }
+    log = "\n".join(path.read_text(encoding="utf-8") for path in (tmp_path / "logs").rglob("*.log"))
+    assert "cassis.pl skips anchor G3: cassis.pl not run (delimited_by_antismash_cassis)" in log
+
+    # The same request is reused; without the antiSMASH output (or with another) the skip set differs: rerun.
+    with _ready_environment(tmp_path), patch("funsuite_bgc_np.cassis.run_process", side_effect=_fake_cassis_run(calls)):
+        run_cassis(genome, output_dir=tmp_path / "results", anchors=["G2", "G3"], antismash_dir=antismash_dir)
+        assert len(calls) == 1
+        run_cassis(genome, output_dir=tmp_path / "results", anchors=["G2", "G3"])
+        assert [c["cmd"][c["cmd"].index("--anchor") + 1] for c in calls[1:]] == ["G2", "G3"]
+        # Back with the antiSMASH output: G3's earlier table stays on disk, but this run did not make it.
+        run_cassis(genome, output_dir=tmp_path / "results", anchors=["G2", "G3"], antismash_dir=antismash_dir)
+        assert [c["cmd"][c["cmd"].index("--anchor") + 1] for c in calls[3:]] == ["G2"]
+    assert (out / "G3" / "CLUSTER" / "G3_all_predictions.csv").is_file()
+    (out / "PROMOTERS").mkdir()  # what cassis.pl writes before any anchor (the fake driver does not)
+    (out / "PROMOTERS" / "all_promoter_positions.csv").write_text(
+        "#\tpromoter\tstart\tend\tlength\tcontig\n", encoding="utf-8"
+    )
+    parser = CASSISParser()
+    assert parser.parse(out, "sample") == []  # G2's table holds only its header
+    notes = parser.run_notes()
+    assert notes[0].startswith("anchor G3: cassis.pl not run (delimited_by_antismash_cassis): it is the antiSMASH core gene G3")
+    assert "made 2 prediction(s) for it, 1 kept in an antiSMASH region" in notes[0]
+    assert not any("anchor G3: no cluster prediction" in note for note in notes)
+    assert any("anchor G2" in note and "no cluster prediction" in note for note in notes)
+
+
+def test_run_cassis_with_every_anchor_delimited_by_antismash_runs_no_cassis_pl(tmp_path: Path) -> None:
+    from funsuite_bgc_np.consolidation.parsers.cassis import CASSISParser
+
+    genome = _synthetic_genome(tmp_path)
+    antismash_dir = _synthetic_antismash(tmp_path, core=("G3", "G4"))
+    calls: list[dict] = []
+    with _ready_environment(tmp_path), patch("funsuite_bgc_np.cassis.run_process", side_effect=_fake_cassis_run(calls)):
+        out = run_cassis(genome, output_dir=tmp_path / "results", anchors=["G3", "G4"], antismash_dir=antismash_dir)
+        assert calls == []
+        manifest = load_cassis_manifest(out)
+        assert manifest["runs"] == [] and [e["anchor"] for e in manifest["skipped_anchors"]] == ["G3", "G4"]
+        assert manifest["skipped_anchors"][1]["antismash_predictions"] == 0
+        assert (manifest["annotation_file"], manifest["genome_file"]) == (None, None)
+        assert not (out / ANNOTATION_FILE_NAME).exists()
+        assert is_cassis_complete(out) is True and registry.get("cassis").is_complete(out) is True
+        run_cassis(genome, output_dir=tmp_path / "results", anchors=["G3", "G4"], antismash_dir=antismash_dir)
+        assert calls == []  # reused
+    parser = CASSISParser()
+    assert parser.can_parse(out) is True  # the tool ran; its run says why it predicted nothing
+    assert parser.parse(out, "sample") == []
+    assert [note.split(":")[0] for note in parser.run_notes()] == ["anchor G3", "anchor G4"]
+    assert "which predicted no subregion for it" in parser.run_notes()[1]
+    # An unknown anchor is still refused before anything runs, skipped or not.
+    with _ready_environment(tmp_path), pytest.raises(ValueError, match="not found"):
+        run_cassis(genome, output_dir=tmp_path / "results", anchors=["G3", "G9"], antismash_dir=antismash_dir)
+
+
+def test_cli_cassis_and_icsbgc_take_the_antismash_dir(tmp_path: Path) -> None:
+    parser = build_parser()
+    args = parser.parse_args(["cassis", "g", "--anchor", "G1", "--antismash-dir", "results/s/antismash"])
+    assert args.antismash_dir == "results/s/antismash"
+    assert parser.parse_args(["cassis", "g", "--anchor", "G1"]).antismash_dir is None
+    assert parser.parse_args(["icsbgc", "g", "--antismash-dir", "a"]).antismash_dir == "a"
+    from funsuite_bgc_np.cli import main
+
+    with (
+        patch("funsuite_bgc_np.cli.ensure_tool_ready"),
+        patch("funsuite_bgc_np.cli.prepare_cassis"),
+        patch("funsuite_bgc_np.cli.run_cassis") as run,
+    ):
+        main(["cassis", str(tmp_path), "--anchor", "G1", "--antismash-dir", "x/antismash", "--log-dir", str(tmp_path / "l")])
+    assert run.call_args.kwargs["antismash_dir"] == "x/antismash"
+
+
+def test_discover_bgcs_names_the_antismash_output_to_cassis_and_icsbgc_only_after_antismash(tmp_path: Path) -> None:
+    """`funsuite bgc-mining` and the web job (T260): antiSMASH runs first, and the two cassis.pl callers get the
+    sample's antiSMASH output; without antiSMASH in the run they get none, and a caller cannot name one."""
+    from funsuite_bgc_np.mining import discover_bgcs
+
+    genome = tmp_path / "data" / "s1"
+    genome.mkdir(parents=True)
+    seen: dict[str, dict] = {}
+
+    def fake_run(name):
+        def run(input_path, output_dir=None, **kwargs):
+            seen[name] = kwargs
+            return Path(output_dir)
+
+        return run
+
+    tools = {name: registry.get(name) for name in ("antismash", "icsbgc", "cassis")}
+    with ExitStack() as stack:
+        for name, tool in tools.items():
+            stack.enter_context(patch.object(tool, "run", side_effect=fake_run(name)))
+        discover_bgcs([genome], output_dir=tmp_path / "results", tools="cassis,icsbgc,antismash", consolidate=False, anchors=["G1"])
+        root = (tmp_path / "results").resolve() / "s1"
+        assert seen["icsbgc"]["antismash_dir"] == root / "antismash"
+        assert seen["cassis"]["antismash_dir"] == root / "antismash"
+        assert "antismash_dir" not in seen["antismash"]
+        seen.clear()
+        discover_bgcs([genome], output_dir=tmp_path / "results", tools="icsbgc", consolidate=False)
+        assert "antismash_dir" not in seen["icsbgc"]
+        with pytest.raises(TypeError, match="sets antismash_dir itself"):
+            discover_bgcs([genome], output_dir=tmp_path / "results", tools="icsbgc", consolidate=False, antismash_dir="x")

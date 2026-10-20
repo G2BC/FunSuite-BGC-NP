@@ -3,8 +3,9 @@
 Based on Fungal_ICSBGCs (Nickles, Oestereicher, Keller & Drott, Nucleic Acids Research, 2023,
 51(14):7220-7235, DOI: 10.1093/nar/gkad573; https://github.com/gnick18/Fungal_ICSBGCs).
 Isocyanide synthases are a chemically distinct natural product family whose core enzyme carries
-the PF05141 domain (DIT1_PvcA / isocyanide synthase), which antiSMASH does not detect as a core
-rule.
+the PF05141 domain (DIT1_PvcA / isocyanide synthase). antiSMASH 8 detects only some of them as core
+genes (its ``isocyanide`` rule needs an ICS–TauD fusion, ``isocyanide-nrp`` an ICS beside NRPS
+domains), so the scan below finds every PF05141 anchor.
 
 What this module does
 ---------------------
@@ -36,12 +37,29 @@ What this module does
   accession present in the *input annotation* appears in upstream's ``pfam_biosynthetic.txt``
   (:func:`annotated_biosynthetic_pfams`); nothing is inferred from product names.
 
+* **Deviation from Fungal_ICSBGCs (T260, decision 35, the user's answer of 2026-10-19).** CASSIS runs
+  once per anchor gene. When the sample's antiSMASH output is given (``antismash_dir``; ``funsuite
+  bgc-mining``, the Snakemake rule and the web job give it when antiSMASH is part of the run) and antiSMASH
+  ran ``--cassis`` (profile ``full``), an anchor that is an antiSMASH core gene (antiSMASH's ``isocyanide``
+  rule anchors ICS–TauD fusions, ``isocyanide-nrp`` ICS–NRPS genes) was already delimited by antiSMASH's
+  own CASSIS, so ``cassis.pl`` is not run on it (``skipped_anchors`` of ``boundaries/<sample>_cassis_runs
+  .json`` and of the run manifest). Its locus takes antiSMASH's borders instead: the prediction for the
+  anchor in the CASSIS module of the antiSMASH JSON that antiSMASH kept in its region (the first kept in
+  its ranking; :func:`antismash_cassis_border`), with
+  ``boundary_method = upstream:antismash-cassis@<antiSMASH version>`` and a ``boundary_note`` that says the
+  borders come from antiSMASH and deviate from Fungal_ICSBGCs, which delimits every anchor with
+  ``cassis.pl`` and takes the first row of its table. antiSMASH's CASSIS ranks its predictions by border
+  abundance, not by motif score, and is antiSMASH's own Python implementation of CASSIS, so the borders
+  can differ from the ones ``cassis.pl`` would give (T258 observed it on gliotoxin's ``AFUA_6G09660``).
+
 What stays ``boundary_method = not_computed`` (the locus is then the anchor CDS alone and
 ``boundary_note`` says why): ``--skip-cassis`` (an explicit opt-out; otherwise ``cassis.pl``,
 perl and MEME/FIMO are a pre-flight requirement of this tool), an anchor that is not a gene ID
 of the ``cassis.pl`` annotation, an anchor for which ``cassis.pl`` wrote no prediction table or
 an empty one, and borders that lie on different contigs (upstream concatenates the contigs into
-one pseudo-contig, ``ContigsDontMatch``; FunSuite does not).
+one pseudo-contig, ``ContigsDontMatch``; FunSuite does not); since T260 also an antiSMASH core gene
+for which antiSMASH's CASSIS predicted nothing (``cassis.pl`` is not run a second time) or whose
+prediction lies on another record or does not hold the anchor CDS.
 
 Not reproduced: upstream step 4 (BiG-SCAPE with ``--anchorfile anchor_domainsNEW.txt``) is not
 wired, and the coordinate filtering of upstream's ``GffFilterer.py`` / ``FastaFilterer.py`` is
@@ -95,6 +113,7 @@ from .pipeline_steps import BGC_MINING
 from .cassis import (
     ANNOTATION_FILE_NAME,
     CASSIS_ENV_VAR,
+    antismash_cassis_anchors,
     find_meme_binaries,
     load_cassis_manifest,
     perl_executable,
@@ -103,6 +122,8 @@ from .cassis import (
     upstream_cassis_script,
     verify_cassis_dependencies,
 )
+from .consolidation.models import ANTISMASH_CASSIS_TOOL
+from .consolidation.parsers.antismash import AntismashCassisPrediction, antismash_report_files
 from .consolidation.parsers.cassis import (
     CASSIS_PREDICTIONS_SUFFIX,
     CassisAnnotationRow,
@@ -141,6 +162,10 @@ DEFAULT_EVALUE_THRESHOLD = TOOL_DEFAULTS["icsbgc"]["evalue"]
 
 #: Boundary provenance of a locus that cassis.pl did not delimit (``boundary_note`` says why).
 BOUNDARY_NOT_COMPUTED = "not_computed"
+
+#: The start of the ``boundary_method`` of a locus whose borders antiSMASH's own CASSIS predicted (T260):
+#: ``upstream:antismash-cassis@<antiSMASH version>``.
+ANTISMASH_CASSIS_METHOD_PREFIX = f"upstream:{ANTISMASH_CASSIS_TOOL}@"
 
 #: Working directory of cassis.pl under ``results/<sample>/icsbgc/``. Deliberately not named
 #: ``cassis``: consolidation would otherwise read it as a second, standalone CASSIS tool run.
@@ -501,12 +526,25 @@ class CassisBoundary:
     predictions_total: int
 
 
+@dataclass(frozen=True)
+class AntismashCassisBorder:
+    """The borders of an anchor antiSMASH's own CASSIS delimited (T260, decision 35): the prediction antiSMASH itself
+    kept in its region for the anchor (:func:`antismash_cassis_border`), one of ``predictions_total``; ``method`` is
+    ``upstream:antismash-cassis@<version>``."""
+
+    prediction: AntismashCassisPrediction
+    predictions_total: int
+    method: str
+
+
 @dataclass
 class CassisBoundaries:
     """What one ``cassis.pl`` run over the anchors of a genome yielded.
 
     ``annotation`` is the gene table ``cassis.pl`` read (1-based inclusive), ``boundaries``
-    the anchors with a prediction, ``notes`` the anchors without one and why.
+    the anchors with a prediction, ``notes`` the anchors without one and why. ``antismash`` (T260)
+    holds the anchors ``cassis.pl`` was not run for because antiSMASH's CASSIS had delimited them,
+    with antiSMASH's borders, and ``skipped`` the manifest's ``skipped_anchors`` entries.
     """
 
     work_dir: Path
@@ -514,6 +552,9 @@ class CassisBoundaries:
     annotation: dict[str, CassisAnnotationRow]
     boundaries: dict[str, CassisBoundary]
     notes: dict[str, str]
+    antismash: dict[str, AntismashCassisBorder] = field(default_factory=dict)
+    skipped: list[dict[str, Any]] = field(default_factory=list)
+    antismash_cassis: dict[str, Any] | None = None
 
 
 @dataclass
@@ -866,6 +907,7 @@ def delimit_anchors_with_cassis(
     reporter: PipelineReporter | None = None,
     log_file: Path | None = None,
     time_limit: TimeLimit | None = None,
+    antismash_dir: str | Path | None = None,
 ) -> CassisBoundaries:
     """Run the upstream ``cassis.pl`` for the anchors (T32 wrapper) and read upstream's borders.
 
@@ -875,6 +917,14 @@ def delimit_anchors_with_cassis(
     ``cassis.pl`` annotation (``gene`` features, or ``CDS`` when the input has none) are not
     run and get a note, as do anchors for which the driver wrote no prediction table or an
     empty one. A driver failure raises (the wrapper reports the exit code and log tail).
+
+    CASSIS runs once per anchor gene (T260, decision 35): with ``antismash_dir`` (the sample's antiSMASH
+    output) an anchor that is an antiSMASH core gene of a run with ``--cassis`` is not given to ``cassis.pl``
+    (the wrapper's filter, :func:`funsuite_bgc_np.cassis.split_anchors_by_antismash`, records it in the
+    manifest's ``skipped_anchors``) and takes antiSMASH's own CASSIS borders instead
+    (:func:`antismash_cassis_border`, the prediction antiSMASH kept in its region), or keeps the anchor-only locus with a note when
+    antiSMASH's CASSIS predicted nothing for it. Fungal_ICSBGCs delimits every anchor with ``cassis.pl``:
+    such a locus deviates from it, and says so (``boundary_method``, ``boundary_note``).
     """
     inputs = read_cassis_inputs(genome_path, sample_name=sample_name)
     notes: dict[str, str] = {
@@ -890,6 +940,7 @@ def delimit_anchors_with_cassis(
     if not known:
         return CassisBoundaries(work_dir, BOUNDARY_NOT_COMPUTED, {}, {}, notes)
 
+    seeded = antismash_cassis_anchors(antismash_dir)
     run_cassis(
         genome_path,
         reporter=reporter,
@@ -900,14 +951,31 @@ def delimit_anchors_with_cassis(
         sample_name=sample_name,
         work_dir=work_dir,
         time_limit=time_limit or TimeLimit.start("icsbgc", tool=f"icsBGC cassis.pl ({sample_name})"),
+        antismash_dir=antismash_dir,
+        antismash_anchors=seeded,
         **ICSBGC_CASSIS_PARAMETERS,
     )
     manifest = load_cassis_manifest(work_dir)
     if not manifest:
         raise RuntimeError(f"cassis.pl run manifest missing after the run: {work_dir}")
+    skipped = [entry for entry in manifest.get("skipped_anchors") or [] if isinstance(entry, dict)]
+    antismash: dict[str, AntismashCassisBorder] = {}
+    for entry in skipped:
+        anchor = str(entry.get("anchor"))
+        predictions = seeded.predictions.get(str(entry.get("antismash_core_gene")), []) if seeded else []
+        if predictions:
+            antismash[anchor] = antismash_cassis_border(predictions, str(entry.get("antismash_method")))
+        else:
+            notes[anchor] = (
+                f"antiSMASH's own CASSIS ({entry.get('antismash_method')}) analysed anchor {anchor}, an antiSMASH "
+                "core gene, and predicted no subregion for it; cassis.pl is not run on it a second time "
+                "(CASSIS once per anchor gene, decision 35), so the anchor-only locus is kept"
+            )
     runs = {run.get("anchor"): run for run in manifest.get("runs") or []}
     boundaries: dict[str, CassisBoundary] = {}
     for anchor in known:
+        if anchor in antismash or anchor in notes:
+            continue
         run = runs.get(anchor) or {}
         predictions_rel = run.get("predictions_csv")
         if not predictions_rel:
@@ -924,20 +992,103 @@ def delimit_anchors_with_cassis(
             )
         else:
             boundaries[anchor] = boundary
+    annotation_file = manifest.get("annotation_file")
     return CassisBoundaries(
         work_dir=work_dir,
-        method=cassis_method_label(manifest),
-        annotation=read_cassis_annotation(work_dir / ANNOTATION_FILE_NAME),
+        method=cassis_method_label(manifest) if runs else BOUNDARY_NOT_COMPUTED,
+        annotation=read_cassis_annotation(work_dir / str(annotation_file)) if annotation_file else {},
         boundaries=boundaries,
         notes=notes,
+        antismash=antismash,
+        skipped=skipped,
+        antismash_cassis=manifest.get("antismash_cassis"),
     )
+
+
+def antismash_cassis_border(predictions: Sequence[AntismashCassisPrediction], method: str) -> AntismashCassisBorder:
+    """antiSMASH's own borders for one anchor: the first of its predictions (in antiSMASH's ranking, most abundant
+    first) that antiSMASH kept in its region, else its first.
+
+    antiSMASH grows its region over the predictions it keeps, and keeps every one that no larger prediction of the same
+    anchor contains (``filter_subregions`` of ``antismash/detection/cassis/__init__.py``, largest first), so at least
+    one is kept. Its "best" (most abundant) prediction can be one it drops: on Af293 chromosome 5 the best one for the
+    xanthocillin anchor ``AFUA_5G02660`` is the two genes ``AFUA_5G02660``-``AFUA_5G02670``, which antiSMASH drops for
+    the alternative it keeps, ``AFUA_5G02610``-``AFUA_5G02670`` (T260).
+    """
+    chosen = next((prediction for prediction in predictions if prediction.in_antismash_region), predictions[0])
+    return AntismashCassisBorder(chosen, len(predictions), method)
+
+
+def antismash_border_note(border: AntismashCassisBorder) -> str:
+    """The ``boundary_note`` of a locus delimited by antiSMASH's CASSIS (T260): where its borders come from and why
+    this deviates from Fungal_ICSBGCs."""
+    which = (
+        "the prediction antiSMASH kept in its region"
+        if border.prediction.in_antismash_region
+        else "its first prediction (antiSMASH kept none in its region)"
+    )
+    return (
+        f"borders from antiSMASH's own CASSIS ({border.method}), {which}, one of {border.predictions_total} for this "
+        "antiSMASH core gene: CASSIS runs once per anchor gene and antiSMASH --cassis already delimited it, so "
+        "cassis.pl is not run on it (decision 35); Fungal_ICSBGCs delimits every anchor with cassis.pl, so these "
+        "borders deviate from it"
+    )
+
+
+def _optional_number(value: Any) -> float | None:
+    try:
+        return None if value in (None, "") else float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _apply_antismash_boundary(locus: PredictedCluster, genome_data: GenomeData, border: AntismashCassisBorder) -> None:
+    """Replace the anchor-only span of ``locus`` by antiSMASH's CASSIS borders (T260), as antiSMASH wrote them: the
+    span of its prediction (1-based inclusive), its left and right genes and its motif names and score."""
+    anchor_tag = locus.anchor.cds.locus_tag
+    prediction = border.prediction
+    locus.cassis_predictions = border.predictions_total
+    if prediction.record_id != locus.contig_id:
+        locus.boundary_note = (
+            f"antiSMASH's CASSIS borders of anchor {anchor_tag} lie on record {prediction.record_id}, not on "
+            f"{locus.contig_id}; cassis.pl is not run on it a second time (decision 35), so the anchor-only locus "
+            "is kept"
+        )
+        return
+    start0, end = prediction.start - 1, prediction.end
+    genes = [
+        cds
+        for cds in genome_data.cds_by_contig.get(locus.contig_id, [])
+        if cds.start >= start0 and cds.end <= end
+    ]
+    if not any(cds is locus.anchor.cds for cds in genes):
+        locus.boundary_note = (
+            f"antiSMASH's CASSIS prediction {prediction.start}-{prediction.end} of anchor {anchor_tag} does not hold "
+            f"its CDS ({locus.anchor.cds.start + 1}-{locus.anchor.cds.end}) in the input; cassis.pl is not run on it a "
+            "second time (decision 35), so the anchor-only locus is kept"
+        )
+        return
+    left = prediction.metadata.get("motif_left")
+    right = prediction.metadata.get("motif_right")
+    locus.cluster_start, locus.cluster_end = start0, end
+    locus.start_gene, locus.end_gene = prediction.first_gene, prediction.last_gene
+    locus.genes = genes
+    locus.boundary_method = border.method
+    locus.boundary_motif = (str(left) if left == right else f"{left}/{right}") if left or right else None
+    locus.boundary_motif_score = _optional_number(prediction.metadata.get("motif_score"))
+    locus.boundary_note = antismash_border_note(border)
 
 
 def _apply_cassis_boundary(
     locus: PredictedCluster, genome_data: GenomeData, cassis: CassisBoundaries
 ) -> None:
-    """Replace the anchor-only span of ``locus`` by upstream's borders, when it has some."""
+    """Replace the anchor-only span of ``locus`` by upstream's borders, when it has some: ``cassis.pl``'s, or for an
+    anchor antiSMASH's CASSIS delimited, antiSMASH's (T260)."""
     anchor_tag = locus.anchor.cds.locus_tag
+    seeded = cassis.antismash.get(anchor_tag)
+    if seeded is not None:
+        _apply_antismash_boundary(locus, genome_data, seeded)
+        return
     boundary = cassis.boundaries.get(anchor_tag)
     if boundary is None:
         locus.boundary_note = cassis.notes.get(anchor_tag, f"no CASSIS result for {anchor_tag}")
@@ -1251,17 +1402,39 @@ def export_cluster_artifacts(
     return generated_files
 
 
-def icsbgc_run_options(*, skip_cassis: bool, evalue_threshold: float) -> dict[str, Any]:
+def icsbgc_run_options(
+    *,
+    skip_cassis: bool,
+    evalue_threshold: float,
+    antismash_reports: dict[str, str] | None = None,
+) -> dict[str, Any]:
     """The options that decide which loci ``run_icsbgc`` writes, as its run manifest records them.
 
     ``skip_cassis`` is the mode (anchor scan only, or every anchor delimited by ``cassis.pl`` with
     :data:`ICSBGC_CASSIS_PARAMETERS`); ``evalue_threshold`` decides which genes are anchors.
+    ``antismash_reports`` (T260) names the antiSMASH output whose CASSIS decides which anchors ``cassis.pl``
+    skips, as ``{report name: sha256}`` (:func:`antismash_report_digests`), ``None`` when none was named: an
+    output made with another antiSMASH run, or without one, is not reused.
     """
     return {
         "skip_cassis": bool(skip_cassis),
         "evalue_threshold": float(evalue_threshold),
         "cassis_parameters": None if skip_cassis else dict(ICSBGC_CASSIS_PARAMETERS),
+        "antismash_cassis_reports": None if skip_cassis else antismash_reports,
     }
+
+
+def antismash_report_digests(antismash_dir: str | Path) -> dict[str, str]:
+    """``{report name: sha256}`` of the antiSMASH JSON reports of ``antismash_dir`` (T260); a directory without one
+    raises, because the anchors antiSMASH's CASSIS delimited could not be read from it."""
+    directory = Path(antismash_dir).expanduser().resolve()
+    reports = antismash_report_files(directory) if directory.is_dir() else []
+    if not reports:
+        raise FileNotFoundError(
+            f"no antiSMASH JSON report in {directory}: icsbgc reads it to skip, in cassis.pl, the anchors "
+            "antiSMASH's CASSIS already delimited (run antiSMASH on this sample first)"
+        )
+    return {path.name: _file_sha256(path) for path in reports}
 
 
 def load_icsbgc_manifest(output_dir: str | Path) -> dict[str, Any] | None:
@@ -1295,6 +1468,8 @@ def _describe_mode(options: dict[str, Any] | None) -> str:
     if not options:
         return "an unrecorded mode (written before the run manifest existed)"
     mode = "anchor scan only (--skip-cassis)" if options.get("skip_cassis") else "cassis.pl boundaries"
+    if not options.get("skip_cassis") and options.get("antismash_cassis_reports"):
+        mode += " except the anchors antiSMASH's CASSIS delimited (" + ", ".join(options["antismash_cassis_reports"]) + ")"
     return f"{mode}, PF05141 E <= {options.get('evalue_threshold')}"
 
 
@@ -1335,13 +1510,20 @@ def _write_run_manifest(
     options: dict[str, Any],
     clusters: Sequence[PredictedCluster],
     notes: Sequence[str] = (),
+    cassis: CassisBoundaries | None = None,
 ) -> Path:
     """Write :data:`ICSBGC_RUN_MANIFEST` last, once every other output of the run exists.
 
     ``notes`` is what the run left out of its input (:attr:`GenomeData.notes`, T183), one sentence
-    each; ``[]`` when it read every CDS feature.
+    each; ``[]`` when it read every CDS feature. With ``cassis`` (T260) the manifest also records the
+    antiSMASH output the anchor filter read (``antismash_cassis``, ``null`` when none was named) and
+    the anchors ``cassis.pl`` was not run for (``skipped_anchors``, as ``boundaries/`` records them),
+    and ``loci_by_boundary_method`` counts the loci per border producer.
     """
     delimited = sum(c.boundary_method != BOUNDARY_NOT_COMPUTED for c in clusters)
+    by_method: dict[str, int] = {}
+    for cluster in clusters:
+        by_method[cluster.boundary_method] = by_method.get(cluster.boundary_method, 0) + 1
     manifest = {
         "tool": "icsbgc",
         "options": options,
@@ -1351,6 +1533,9 @@ def _write_run_manifest(
         "loci": len(clusters),
         "loci_delimited": delimited,
         "loci_not_computed": len(clusters) - delimited,
+        "loci_by_boundary_method": dict(sorted(by_method.items())),
+        "antismash_cassis": cassis.antismash_cassis if cassis is not None else None,
+        "skipped_anchors": list(cassis.skipped) if cassis is not None else [],
         "notes": list(notes),
     }
     path = output_dir / ICSBGC_RUN_MANIFEST
@@ -1371,12 +1556,18 @@ def run_icsbgc(
     cpus: int | None = None,
     meme_dir: str | Path | None = None,
     timeout_min: float | None = None,
+    antismash_dir: str | Path | None = None,
     **kwargs: Any,
 ) -> Path:
     """Execute the ICS BGC mining pipeline on an input genome folder.
 
     ``timeout_min`` (``--timeout-min``; default ``TOOL_TIMEOUTS_MIN["icsbgc"]``) bounds all the
     cassis.pl runs of the sample together (T88).
+
+    ``antismash_dir`` (``--antismash-dir``; named by ``funsuite bgc-mining``, the Snakemake rule and the
+    web job when antiSMASH is part of the run, T260) is the sample's antiSMASH output: an anchor that is
+    an antiSMASH core gene of a run with ``--cassis`` is not given to ``cassis.pl`` and takes antiSMASH's
+    CASSIS borders (decision 35; :func:`delimit_anchors_with_cassis`). Not read with ``skip_cassis``.
 
     1. Reuses a complete earlier output only when its run manifest records the same mode and
        anchor cut-off (:func:`icsbgc_run_options`, T71); an output of the other mode is rerun.
@@ -1396,7 +1587,12 @@ def run_icsbgc(
     )
     sample_name = sample_out.parent.name
     display_name = f"ICS-BGC ({sample_name})"
-    options = icsbgc_run_options(skip_cassis=skip_cassis, evalue_threshold=evalue_threshold)
+    seeded_dir = Path(antismash_dir).expanduser().resolve() if antismash_dir and not skip_cassis else None
+    options = icsbgc_run_options(
+        skip_cassis=skip_cassis,
+        evalue_threshold=evalue_threshold,
+        antismash_reports=antismash_report_digests(seeded_dir) if seeded_dir is not None else None,
+    )
 
     own_tool_lifecycle = False
     if log_file is None and reporter is not None:
@@ -1504,7 +1700,12 @@ def run_icsbgc(
             flags = " ".join(f"{k}={v}" for k, v in ICSBGC_CASSIS_PARAMETERS.items())
             reporter.progress(
                 f"Detected {len(hits)} ICS anchor gene(s); delimiting each with the upstream "
-                f"cassis.pl ({flags}) in {CASSIS_WORK_DIR_NAME}/",
+                f"cassis.pl ({flags}) in {CASSIS_WORK_DIR_NAME}/"
+                + (
+                    f", except the antiSMASH core genes antiSMASH's CASSIS already delimited ({seeded_dir})"
+                    if seeded_dir is not None
+                    else ""
+                ),
                 log_file=log_file,
             )
         cassis = delimit_anchors_with_cassis(
@@ -1517,6 +1718,7 @@ def run_icsbgc(
             reporter=reporter,
             log_file=log_file,
             time_limit=TimeLimit.start("icsbgc", timeout_min, tool=f"icsBGC cassis.pl ({sample_name})"),
+            antismash_dir=seeded_dir,
         )
 
     clusters = predict_ics_clusters(genome_data, hits=hits, cassis=cassis, boundary_note=note)
@@ -1527,7 +1729,7 @@ def run_icsbgc(
         output_dir=sample_out,
         biosynthetic_pfams=biosyn_set,
     )
-    _write_run_manifest(sample_out, genome_data.sample_name, options, clusters, genome_data.notes)
+    _write_run_manifest(sample_out, genome_data.sample_name, options, clusters, genome_data.notes, cassis)
 
     if reporter and log_file:
         for c in clusters:
@@ -1539,9 +1741,10 @@ def run_icsbgc(
                 + (f", note={c.boundary_note}" if c.boundary_note else ""),
             )
         delimited = sum(c.boundary_method != BOUNDARY_NOT_COMPUTED for c in clusters)
+        by_antismash = sum(c.boundary_method.startswith(ANTISMASH_CASSIS_METHOD_PREFIX) for c in clusters)
         reporter.progress(
-            f"ICS-BGC: exported {len(clusters)} locus artifact(s): {delimited} delimited by "
-            f"cassis.pl, {len(clusters) - delimited} anchor-only "
+            f"ICS-BGC: exported {len(clusters)} locus artifact(s): {delimited - by_antismash} delimited by "
+            f"cassis.pl, {by_antismash} by antiSMASH's CASSIS, {len(clusters) - delimited} anchor-only "
             f"(boundary_method={BOUNDARY_NOT_COMPUTED})",
             log_file=log_file,
         )
@@ -1575,6 +1778,8 @@ _ICSBGC_KWARG_MAP: dict[str, str] = {
     "cpus": "cpus",
     "sample_name": "sample_name",
     "timeout_min": "timeout_min",
+    # The sample's antiSMASH output (T260): `discover_bgcs` names it when antiSMASH is in the run.
+    "antismash_dir": "antismash_dir",
 }
 
 

@@ -17,6 +17,12 @@ What the run itself left out of its input is named there too (T183): ``funsuite 
 with no single strand (a GenBank location whose parts lie on both strands, a GFF3 strand column that
 is not ``+`` / ``-``) instead of reading it as forward, and writes the count in the ``notes`` of its
 run manifest (:data:`ICSBGC_RUN_MANIFEST`), whose sentences :meth:`ICSBGCParser.run_notes` returns.
+
+CASSIS runs once per anchor gene (T260, decision 35): an anchor that is a core gene of the sample's
+antiSMASH run with ``--cassis`` is not given to ``cassis.pl``; its locus takes antiSMASH's own CASSIS
+borders (``boundary_method = upstream:antismash-cassis@<version>``, ``metadata.boundary_rule``
+:data:`BOUNDARY_RULE_ANTISMASH`, ``metadata.boundary_note`` saying it deviates from Fungal_ICSBGCs), and
+the run manifest's ``skipped_anchors`` become one note each (:func:`.cassis.skipped_anchor_note`).
 """
 
 from __future__ import annotations
@@ -25,9 +31,10 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from ..models import METHOD_LABEL_PATTERN
+from ..models import ANTISMASH_CASSIS_TOOL, METHOD_LABEL_PATTERN
 from ..ontology import standardize_scaffold_name
 from .base import BaseParser, RawBGC, integer_field, read_json_report, read_tabular_report
+from .cassis import skipped_anchor_note
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +48,19 @@ ICSBGC_RUN_MANIFEST = "funsuite_icsbgc_run.json"
 BOUNDARY_RULE = (
     "Fungal_ICSBGCs CassisToClusters.py: first row of <anchor>_all_predictions.csv (best "
     "motif score); 'A+B' promoter names reduced to the outer gene"
+)
+#: How ``funsuite icsbgc`` takes the borders of an anchor antiSMASH's own CASSIS delimited (T260, decision 35);
+#: recorded in ``metadata.boundary_rule`` of such loci instead of :data:`BOUNDARY_RULE`.
+BOUNDARY_RULE_ANTISMASH = (
+    "antiSMASH CASSIS: the anchor's prediction in the CASSIS module of the antiSMASH JSON that antiSMASH kept in "
+    "its region (the first kept in antiSMASH's ranking, most abundant first), because antiSMASH --cassis already "
+    "delimited this antiSMASH core gene and CASSIS runs once per anchor gene (decision 35); a deviation from "
+    "Fungal_ICSBGCs, which delimits every anchor with cassis.pl"
+)
+#: What ``boundary_motif_score`` is, by border producer.
+MOTIF_SCORE_TYPE = "MEME motif E-value (lower is better)"
+MOTIF_SCORE_TYPE_ANTISMASH = (
+    "antiSMASH CASSIS motif_score: the sum of the MEME E-values of the two border motifs (lower is better)"
 )
 
 
@@ -162,6 +182,10 @@ class ICSBGCParser(BaseParser):
         notes = manifest.get("notes") if isinstance(manifest, dict) else None
         if isinstance(notes, list):
             self._notes.extend(str(note) for note in notes if note)
+        # T260: the anchors cassis.pl was not run for, because antiSMASH's own CASSIS had delimited them.
+        skipped = manifest.get("skipped_anchors") if isinstance(manifest, dict) else None
+        if isinstance(skipped, list):
+            self._notes.extend(skipped_anchor_note(entry) for entry in skipped if isinstance(entry, dict))
 
     def _no_locus(self, summary: Path) -> None:
         """The scan ran and wrote a summary with no locus: no anchor gene, so nothing to delimit.
@@ -218,6 +242,7 @@ class ICSBGCParser(BaseParser):
             anchor_method = _method_label(rec.get("anchor_method"))
             boundary_method = _method_label(rec.get("boundary_method"))
             delimited = bool(boundary_method and boundary_method.startswith("upstream:"))
+            by_antismash = bool(boundary_method and boundary_method.startswith(f"upstream:{ANTISMASH_CASSIS_TOOL}@"))
             metadata: dict[str, Any] = {
                 "anchor_method": anchor_method,
                 "boundary_method": boundary_method,
@@ -226,10 +251,10 @@ class ICSBGCParser(BaseParser):
                 "boundary_end_gene": rec.get("boundary_end_gene") or None,
                 "boundary_motif": rec.get("boundary_motif") or None,
                 "boundary_motif_score": _optional_float(rec.get("boundary_motif_score")),
-                "boundary_motif_score_type": "MEME motif E-value (lower is better)",
+                "boundary_motif_score_type": MOTIF_SCORE_TYPE_ANTISMASH if by_antismash else MOTIF_SCORE_TYPE,
                 "cassis_predictions": _optional_int(rec.get("cassis_predictions")),
                 "boundary_note": rec.get("boundary_note") or None,
-                "boundary_rule": BOUNDARY_RULE if delimited else None,
+                "boundary_rule": (BOUNDARY_RULE_ANTISMASH if by_antismash else BOUNDARY_RULE) if delimited else None,
                 "co_anchor_locus_tags": co_anchors,
                 "gene_count": _optional_int(rec.get("gene_count")),
             }

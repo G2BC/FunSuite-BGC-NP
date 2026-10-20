@@ -196,6 +196,14 @@ funbgcex:
 # <anchor>_all_predictions.csv, as upstream's CassisToClusters.py takes them
 # (boundary_method = upstream:cassis@<commit>); an anchor cassis.pl could not delimit stays a
 # single-gene locus with boundary_method = not_computed and the reason in boundary_note.
+# CASSIS runs once per anchor gene (T260, decision 35): with "antismash" in tools.bgc_mining the
+# rule waits for antismash_mining and reads its JSON report, and an anchor that is an antiSMASH core
+# gene (antiSMASH's `isocyanide` / `isocyanide-nrp` rules anchor ICS-TauD fusions and ICS-NRPS genes)
+# is not given to cassis.pl: antiSMASH's own CASSIS (profile `full`) already delimited it, so the
+# locus takes antiSMASH's CASSIS borders (boundary_method = upstream:antismash-cassis@<version>,
+# a recorded deviation from Fungal_ICSBGCs) and boundaries/<sample>_cassis_runs.json lists the
+# anchor under `skipped_anchors` with reason `delimited_by_antismash_cassis`. With a profile
+# without CASSIS, or without antiSMASH, cassis.pl delimits every anchor as before.
 # `skip_cassis: true` emits anchor-only loci for every anchor and drops perl, the CASSIS clone
 # and MEME/FIMO from the pre-flight. `meme_bin_dir` is the bin/ of the funsuite-meme env
 # (workflow/envs/meme.yaml) when meme/fimo are not on PATH (same as FUNSUITE_MEME_DIR); the rule's
@@ -221,13 +229,19 @@ icsbgc:
 # once per anchor gene; cluster borders come only from its output, which the consolidation
 # parser reads (CLUSTER/<first>_to_<last>/ and the PROMOTERS table, T33) into
 # `cassis_boundaries`, a `CASSIS` evidence record and one entry of `cassis_boundary_evidence` (T259).
-# cassis.pl has no genome-wide mode: list the anchor gene IDs (locus tags of the genome
-# annotation) in `anchors` and/or `anchors_file` (one ID per line), or set
-# `anchors_from_smips: true` to take, per sample, the anchors SMIPS (T35) lists in
+# Standalone CASSIS stays opt-in (decision 35): "cassis" is not in the default tools.bgc_mining.
+# cassis.pl has no genome-wide mode: when "cassis" is listed its anchors are, by default
+# (`anchors_from_smips: true`, T260), the ones SMIPS (T35) lists per sample in
 # results/<sample>/smips/<sample>_smips_anchors.txt (needs "smips" in tools.bgc_mining; the
-# smips_mining rule then runs first). An active cassis without any of them stops the workflow
-# when it is parsed. icsbgc runs cassis.pl on its own PF05141 anchors
-# itself (T36) and does not use this block. The cut-offs are the upstream defaults
+# smips_mining rule then runs first); `anchors` and/or `anchors_file` (one ID per line) add
+# anchor gene IDs (locus tags of the genome annotation), and with `anchors_from_smips: false`
+# they are the only ones. An active cassis without any of them stops the workflow when it is
+# parsed. CASSIS runs once per anchor gene (T260): with "antismash" in tools.bgc_mining the rule
+# waits for antismash_mining, and every anchor that is an antiSMASH core gene (already delimited
+# by antiSMASH's own CASSIS, profile `full`) is skipped, recorded in <sample>_cassis_runs.json
+# (`skipped_anchors`, reason `delimited_by_antismash_cassis`); explicit anchors are filtered the
+# same way. icsbgc runs cassis.pl on its own PF05141 anchors itself (T36) and does not use this
+# block. The cut-offs are the upstream defaults
 # and are passed verbatim: --gap-length 0-5, --frequency as an integer percentage 1-99
 # (the former fraction `max_frequency` is still accepted and converted), --meme E-value,
 # --fimo p-value. `meme_bin_dir` names the bin/ of the funsuite-meme env (workflow/envs/
@@ -236,7 +250,7 @@ icsbgc:
 cassis:
   anchors: []
   anchors_file: ""
-  anchors_from_smips: false
+  anchors_from_smips: true
   gap_length: 2
   frequency: 14
   meme_evalue: 1.0e+5

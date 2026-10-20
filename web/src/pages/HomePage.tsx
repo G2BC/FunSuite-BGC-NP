@@ -143,7 +143,7 @@ const BGC_MINING_TOOL_DEFINITIONS: BgcMiningToolDef[] = [
     id: 'icsbgc',
     name: 'icsBGC',
     badge: 'Isocyanide Synthases',
-    desc: 'PF05141 anchor-gene scan for isocyanide synthases; each anchor is delimited by the upstream cassis.pl (MEME/FIMO required), or, if you ask for the anchor scan only, kept as the anchor gene alone with no boundaries.',
+    desc: "PF05141 anchor-gene scan for isocyanide synthases; each anchor is delimited by the upstream cassis.pl (MEME/FIMO required), except one antiSMASH's own CASSIS already delimited (an antiSMASH core gene, when antiSMASH runs), which keeps antiSMASH's borders; or, if you ask for the anchor scan only, each is kept as the anchor gene alone with no boundaries.",
   },
   {
     id: 'fbgm',
@@ -162,7 +162,7 @@ const BGC_MINING_TOOL_DEFINITIONS: BgcMiningToolDef[] = [
     id: 'cassis',
     name: 'CASSIS',
     badge: 'Cluster Borders',
-    desc: 'Upstream cassis.pl (MEME/FIMO promoter motifs) delimits the cluster around each anchor gene, one run per anchor. Needs anchor genes: those SMIPS lists, or IDs you give.',
+    desc: "Upstream cassis.pl (MEME/FIMO promoter motifs) delimits the cluster around each anchor gene, one run per anchor, except antiSMASH core genes antiSMASH's own CASSIS already delimited. Needs anchor genes: those SMIPS lists, or IDs you give.",
     gated: true,
   },
   {

@@ -3434,6 +3434,76 @@ class TestCassisWrapperWiring(unittest.TestCase):
             self.assertIn(module, cassis_script)
 
 
+
+class TestCassisOncePerAnchorWiring(unittest.TestCase):
+    """T260 (decision 35): icsbgc_mining and cassis_mining read the sample's antiSMASH output when antiSMASH is
+    in tools.bgc_mining, so that cassis.pl skips the anchors antiSMASH's own CASSIS already delimited."""
+
+    def _command(self, tool, config):
+        adapter = ToolAdapterFactory.get_adapter(tool)
+        captured = {}
+        with mock.patch.object(
+            adapter, "_execute_command", side_effect=lambda cmd, log_file=None, **kw: captured.update(cmd=cmd)
+        ):
+            adapter.run(Path("data/genomes/s1"), Path(f"results/s1/{tool}"), config=config, threads=2)
+        return captured["cmd"]
+
+    def test_the_adapters_pass_the_antismash_output_as_antismash_dir(self):
+        for tool, config in (("icsbgc", {}), ("cassis", {"anchors_from_smips": True})):
+            with self.subTest(tool=tool):
+                cmd = self._command(tool, {**config, "antismash_dir": "results/s1/antismash"})
+                self.assertEqual(cmd[cmd.index("--antismash-dir") + 1], "results/s1/antismash")
+                self.assertNotIn("--antismash-dir", self._command(tool, config))
+
+    def test_the_two_rules_declare_the_antismash_output_only_when_antismash_runs(self):
+        mining = (RULES_DIR / "bgc_mining.smk").read_text(encoding="utf-8")
+        for rule, following in (("icsbgc_mining", "cassis_mining"), ("cassis_mining", "smips_mining")):
+            body = mining[mining.index(f"rule {rule}:") : mining.index(f"rule {following}:")]
+            self.assertIn("antismash=get_antismash_cassis_input", body, rule)
+        for rule in ("antismash_mining", "fbgm_mining", "funbgcex_mining", "smips_mining", "starfish_mining"):
+            body = mining[mining.index(f"rule {rule}:") :].split("\nrule ", 1)[0]
+            self.assertNotIn("get_antismash_cassis_input", body, rule)
+        common = (RULES_DIR / "common.smk").read_text(encoding="utf-8")
+        function = common[common.index("def get_antismash_cassis_input") :].split("\ndef ", 1)[0]
+        self.assertIn('if "antismash" in _active_bgc_mining_tools():', function)
+        self.assertIn('return [f"results/{wildcards.sample}/antismash"]', function)
+
+    def _rule_script_config(self, inputs, names):
+        import run_mining_tool
+
+        try:
+            from snakemake.iocontainers import InputFiles
+        except ImportError:  # pragma: no cover - older Snakemake
+            from snakemake.io import InputFiles
+        files = InputFiles(inputs)
+        for name, (start, end) in names.items():
+            files._set_name(name, start, end)
+        smk = types.SimpleNamespace(
+            wildcards=types.SimpleNamespace(sample="s1"),
+            input=files,
+            output=["results/s1/icsbgc"],
+            log=["logs/s1/icsbgc.log"],
+            threads=2,
+            params={"tool_name": "icsbgc", "extra_config": {"evalue": 1e-4}},
+        )
+        adapter = ToolAdapterFactory.get_adapter("icsbgc")
+        with mock.patch.object(ToolAdapterFactory, "get_adapter", return_value=adapter), mock.patch.object(
+            adapter, "run"
+        ) as run:
+            run_mining_tool.main_snakemake(smk)
+        return run.call_args.kwargs
+
+    def test_the_rule_script_sets_antismash_dir_from_the_declared_input_only(self):
+        kwargs = self._rule_script_config(["data/genomes/s1", "results/s1/antismash"], {"antismash": (1, None)})
+        self.assertEqual(kwargs["input_path"], Path("data/genomes/s1"))
+        self.assertEqual(kwargs["config"], {"evalue": 1e-4, "antismash_dir": "results/s1/antismash"})
+        # antiSMASH not in tools.bgc_mining: the input function gave [] and nothing is added.
+        kwargs = self._rule_script_config(["data/genomes/s1"], {"antismash": (1, 1)})
+        self.assertEqual(kwargs["config"], {"evalue": 1e-4})
+        kwargs = self._rule_script_config(["data/genomes/s1"], {})
+        self.assertEqual(kwargs["config"], {"evalue": 1e-4})
+
+
 # Values unlike every default, one per TOOL_DEFAULTS key: forwarded, they must come back.
 _CUSTOM_THRESHOLDS = {
     "antismash": {"annotation_profile": "minimal"},

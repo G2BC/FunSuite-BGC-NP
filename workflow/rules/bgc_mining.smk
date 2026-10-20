@@ -66,6 +66,7 @@ rule funbgcex_mining:
 rule icsbgc_mining:
     input:
         get_genome_input,
+        antismash=get_antismash_cassis_input,
     output:
         directory("results/{sample}/icsbgc"),
     log:
@@ -87,6 +88,7 @@ rule cassis_mining:
     input:
         get_genome_input,
         smips=get_cassis_smips_input,
+        antismash=get_antismash_cassis_input,
     output:
         directory("results/{sample}/cassis"),
     log:

@@ -17,6 +17,7 @@ from Bio.SeqRecord import SeqRecord
 
 import funsuite_bgc_np.icsbgc as icsbgc_module
 from funsuite_bgc_np.base import registry
+from funsuite_bgc_np.cassis import load_cassis_manifest
 from funsuite_bgc_np.consolidation.models import METHOD_LABEL_PATTERN
 from funsuite_bgc_np.consolidation.parsers.cassis import CassisAnnotationRow
 from funsuite_bgc_np.consolidation.parsers.icsbgc import BOUNDARY_RULE, ICSBGCParser
@@ -1722,3 +1723,169 @@ def test_consolidation_parser_reads_a_cassis_delimited_locus(tmp_path: Path) -> 
         assert meta["boundary_note"] is None
         assert meta["co_anchor_locus_tags"] == ["gene3"] and meta["gene_count"] == 3
         assert meta["anchor_evalue"] == 1e-60
+
+
+# ------------------------------------------------------------------------------
+# CASSIS once per anchor gene (T260, decision 35)
+# ------------------------------------------------------------------------------
+
+
+def _five_gene_antismash(
+    tmp_path: Path, *, predictions: bool = True, record_id: str = "contig_1", best_is_dropped: bool = False
+) -> Path:
+    """antiSMASH (`full`) on :func:`_make_five_gene_record`: gene3 is a core gene (an ICS-TauD fusion, rule
+    `isocyanide`) and antiSMASH keeps its CASSIS prediction gene2..gene4 in its region. That is its best prediction
+    and an alternative is gene3 alone; or, with ``best_is_dropped`` (as for xanthocillin's AFUA_5G02660 on Af293
+    chromosome 5), the best one is gene3..gene4, which antiSMASH drops for the alternative that contains it."""
+    from antismash_cassis_testkit import antismash_report, cassis_record, cassis_subregion, cds_feature
+
+    features = [cds_feature(f"gene{index}", index * 2000, index * 2000 + 1000, core=index == 3) for index in range(1, 6)]
+    kept = cassis_subregion("gene3", 4000, 9000, "gene2", "gene4", motif_score="1.2e+01", best=not best_is_dropped)
+    other = (
+        cassis_subregion("gene3", 6000, 9000, "gene3", "gene4", motif_left="+07_-09", motif_score="7.3e+03")
+        if best_is_dropped
+        else cassis_subregion("gene3", 6000, 7000, "gene3", "gene3", best=False)
+    )
+    subregions = ([other, kept] if best_is_dropped else [kept, other]) if predictions else []
+    record = cassis_record(record_id, features, subregions, kept=[(4000, 9000, "gene3")] if predictions else None)
+    return antismash_report(tmp_path / "results" / "five" / "antismash", [record], name="five")
+
+
+def _ics_scan(*tags: str):
+    def fake_scan(genome_data: GenomeData, hmm_path: Path, evalue_threshold: float) -> list:
+        return [
+            ICSAnchorHit(cds=next(c for c in genome_data.all_cds if c.locus_tag == tag), score=300.0, evalue=1e-60)
+            for tag in tags
+        ]
+
+    return fake_scan
+
+
+@pytest.mark.parametrize("best_is_dropped", [False, True])
+def test_run_icsbgc_takes_antismash_cassis_borders_for_an_antismash_core_gene(tmp_path: Path, best_is_dropped: bool) -> None:
+    """Decision 35: the ICS anchor antiSMASH's CASSIS already delimited is not given to cassis.pl; its locus takes the
+    prediction antiSMASH kept in its region, even when antiSMASH ranks a smaller one it dropped first, a deviation
+    from Fungal_ICSBGCs it records. The other anchor runs as before."""
+    from funsuite_bgc_np.consolidation.parsers.icsbgc import BOUNDARY_RULE_ANTISMASH, MOTIF_SCORE_TYPE_ANTISMASH
+
+    genome_dir = _genome_dir(tmp_path, _make_five_gene_record(), "five")
+    antismash_dir = _five_gene_antismash(tmp_path, best_is_dropped=best_is_dropped)
+    calls: list[dict] = []
+    rows = {"gene5": ["+1_-0\t2.0e-002\t4\t5\tgene4\tgene5\t2\n"]}
+    reporter = PipelineReporter(tmp_path / "logs")
+    with (
+        _ready_cassis_environment(tmp_path),
+        patch("funsuite_bgc_np.cassis.run_process", side_effect=_fake_cassis_run(calls, rows)),
+        patch("funsuite_bgc_np.icsbgc.find_ics_anchors", side_effect=_ics_scan("gene3", "gene5")),
+    ):
+        res = run_icsbgc(genome_dir, output_dir=tmp_path / "results", antismash_dir=antismash_dir, reporter=reporter)
+    reporter.close()
+
+    assert [c["cmd"][c["cmd"].index("--anchor") + 1] for c in calls] == ["gene5"]
+    by_anchor = {row["anchor_locus_tag"]: row for row in _summary_rows(res, "five")}
+    ics = by_anchor["gene3"]
+    # antiSMASH's [4000:9000] is 4001-9000, gene2..gene4.
+    assert (ics["start"], ics["end"], ics["boundary_start_gene"], ics["boundary_end_gene"]) == ("4001", "9000", "gene2", "gene4")
+    assert ics["boundary_method"] == "upstream:antismash-cassis@8.0.4"
+    assert (ics["boundary_motif"], ics["boundary_motif_score"], ics["cassis_predictions"]) == ("+03_-04", "12.0", "2")
+    assert ics["boundary_note"].startswith(
+        "borders from antiSMASH's own CASSIS (upstream:antismash-cassis@8.0.4), the prediction antiSMASH kept in its "
+        "region, one of 2 for this antiSMASH core gene"
+    )
+    assert "deviate from it" in ics["boundary_note"] and "decision 35" in ics["boundary_note"]
+    assert ics["gene_locus_tags"] == "gene2,gene3,gene4"
+    assert by_anchor["gene5"]["boundary_method"] == "upstream:cassis@aacb854"
+    assert (by_anchor["gene5"]["boundary_start_gene"], by_anchor["gene5"]["boundary_end_gene"]) == ("gene4", "gene5")
+
+    work = load_cassis_manifest(res / CASSIS_WORK_DIR_NAME)
+    assert [run["anchor"] for run in work["runs"]] == ["gene5"]
+    assert [entry["anchor"] for entry in work["skipped_anchors"]] == ["gene3"]
+    manifest = load_icsbgc_manifest(res)
+    assert manifest["skipped_anchors"] == work["skipped_anchors"]
+    assert manifest["antismash_cassis"]["method"] == "upstream:antismash-cassis@8.0.4"
+    assert manifest["loci_by_boundary_method"] == {
+        "upstream:antismash-cassis@8.0.4": 1,
+        "upstream:cassis@aacb854": 1,
+    }
+    assert list(manifest["options"]["antismash_cassis_reports"]) == ["five.json"]
+    log = "\n".join(path.read_text(encoding="utf-8") for path in (tmp_path / "logs").rglob("*.log"))
+    assert "1 delimited by cassis.pl, 1 by antiSMASH's CASSIS, 0 anchor-only" in log
+
+    raw = {bgc.core_genes[0]: bgc for bgc in ICSBGCParser().parse(res, "five")}
+    assert raw["gene3"].method == "upstream:antismash-cassis@8.0.4"
+    assert (raw["gene3"].start, raw["gene3"].end) == (4001, 9000)
+    assert raw["gene3"].metadata["boundary_rule"] == BOUNDARY_RULE_ANTISMASH
+    assert raw["gene3"].metadata["boundary_motif_score_type"] == MOTIF_SCORE_TYPE_ANTISMASH
+    assert raw["gene5"].metadata["boundary_rule"] == BOUNDARY_RULE
+    parser = ICSBGCParser()
+    parser.parse(res, "five")
+    assert any(note.startswith("anchor gene3: cassis.pl not run (delimited_by_antismash_cassis)") for note in parser.run_notes())
+
+    # The same antiSMASH output: reused. Another antiSMASH report: the loci are made again.
+    with patch("funsuite_bgc_np.icsbgc.prepare_icsbgc") as prep:
+        run_icsbgc(genome_dir, output_dir=tmp_path / "results", antismash_dir=antismash_dir)
+    prep.assert_not_called()
+    (antismash_dir / "five.json").write_text(
+        (antismash_dir / "five.json").read_text(encoding="utf-8").replace("8.0.4", "8.0.5"), encoding="utf-8"
+    )
+    with patch("funsuite_bgc_np.icsbgc.prepare_icsbgc", side_effect=RuntimeError("rerun")), pytest.raises(RuntimeError, match="rerun"):
+        run_icsbgc(genome_dir, output_dir=tmp_path / "results", antismash_dir=antismash_dir)
+
+
+def test_an_antismash_core_gene_antismash_predicted_nothing_for_keeps_the_anchor_only_locus(tmp_path: Path) -> None:
+    genome_dir = _genome_dir(tmp_path, _make_five_gene_record(), "five")
+    antismash_dir = _five_gene_antismash(tmp_path, predictions=False)
+    calls: list[dict] = []
+    with (
+        _ready_cassis_environment(tmp_path),
+        patch("funsuite_bgc_np.cassis.run_process", side_effect=_fake_cassis_run(calls)),
+        patch("funsuite_bgc_np.icsbgc.find_ics_anchors", side_effect=_ics_scan("gene3")),
+    ):
+        res = run_icsbgc(genome_dir, output_dir=tmp_path / "results", antismash_dir=antismash_dir)
+    assert calls == []  # no second CASSIS run, even though the first predicted nothing
+    (row,) = _summary_rows(res, "five")
+    assert (row["boundary_method"], row["start"], row["end"]) == (BOUNDARY_NOT_COMPUTED, "6001", "7000")
+    assert "predicted no subregion for it; cassis.pl is not run on it a second time" in row["boundary_note"]
+    assert load_icsbgc_manifest(res)["skipped_anchors"][0]["antismash_predictions"] == 0
+
+
+@pytest.mark.parametrize(
+    ("record_id", "start0", "end0", "expected"),
+    [
+        ("contig_2", 4000, 9000, "lie on record contig_2, not on contig_1"),
+        ("contig_1", 8000, 11000, "does not hold its CDS (6001-7000)"),
+    ],
+)
+def test_antismash_borders_that_do_not_hold_the_anchor_keep_the_anchor_only_locus(
+    record_id: str, start0: int, end0: int, expected: str
+) -> None:
+    from funsuite_bgc_np.consolidation.parsers.antismash import AntismashCassisPrediction
+    from funsuite_bgc_np.icsbgc import AntismashCassisBorder
+
+    gdata = GenomeData("five", {"contig_1": _make_five_gene_record()}, {}, [])
+    for feature in _make_five_gene_record().features:
+        if feature.type == "CDS":
+            tag = feature.qualifiers["locus_tag"][0]
+            cds = _cds(tag, int(feature.location.start), int(feature.location.end))
+            gdata.all_cds.append(cds)
+            gdata.cds_by_contig.setdefault("contig_1", []).append(cds)
+    prediction = AntismashCassisPrediction(record_id, "gene3", start0 + 1, end0, "geneX", "geneY", True, {})
+    cassis = CassisBoundaries(
+        Path("boundaries"), BOUNDARY_NOT_COMPUTED, {}, {}, {},
+        antismash={"gene3": AntismashCassisBorder(prediction, 1, "upstream:antismash-cassis@8.0.4")},
+    )
+    (locus,) = predict_ics_clusters(gdata, [_hit(gdata, "gene3")], cassis=cassis)
+    assert locus.boundary_method == BOUNDARY_NOT_COMPUTED and expected in locus.boundary_note
+    assert (locus.cluster_start, locus.cluster_end, locus.cassis_predictions) == (6000, 7000, 1)
+
+
+def test_skip_cassis_reads_no_antismash_output_and_a_named_one_must_hold_a_report(tmp_path: Path) -> None:
+    genome_dir = _genome_dir(tmp_path, _make_five_gene_record(), "five")
+    with patch("funsuite_bgc_np.icsbgc.check_icsbgc_assets", return_value=True), patch(
+        "funsuite_bgc_np.icsbgc.find_ics_anchors", side_effect=_ics_scan("gene3")
+    ):
+        res = run_icsbgc(genome_dir, output_dir=tmp_path / "results", skip_cassis=True, antismash_dir=tmp_path / "nowhere")
+    assert load_icsbgc_manifest(res)["options"]["antismash_cassis_reports"] is None
+    (tmp_path / "empty").mkdir()
+    with pytest.raises(FileNotFoundError, match="no antiSMASH JSON report"):
+        run_icsbgc(genome_dir, output_dir=tmp_path / "results", antismash_dir=tmp_path / "empty")

@@ -924,6 +924,11 @@ BGC_MINING_TOOL_MODULES: tuple[str, ...] = (
     "starfish",
 )
 
+#: The Step 1 tools that run ``cassis.pl`` and read the sample's antiSMASH output to skip the anchors antiSMASH's own
+#: CASSIS already delimited (T260, decision 35). ``discover_bgcs`` names ``<sample>/antismash`` to them when antiSMASH
+#: is part of the run (``STEP_TOOL_ORDER`` runs it first); the Snakemake rules of the two declare it as an input.
+ANTISMASH_CASSIS_READERS: tuple[str, ...] = ("cassis", "icsbgc")
+
 #: ``tool_unavailable`` status: tool name -> why its module could not be imported.
 #: A tool listed here is never run; ``discover_bgcs`` refuses ``tools="all"`` and any
 #: explicit request for it instead of silently dropping it.
@@ -961,6 +966,10 @@ def _tool_unavailable_error(unavailable: dict[str, str]) -> RuntimeError:
 CONSOLIDATION_ARGUMENTS: frozenset[str] = frozenset(
     {"sample_dir", "output_dir", "assembly_path", "reporter", "log_file", "tools_before"}
 )
+#: The tool keywords ``discover_bgcs`` sets itself for each genome beyond ``TOOL_RUN_ARGUMENTS``: never an option.
+#: ``antismash_dir`` (T260) is the sample's own antiSMASH output, named to ``ANTISMASH_CASSIS_READERS`` when antiSMASH is
+#: part of the run; one directory given for every genome would be another sample's for all but one.
+DISCOVER_BGCS_TOOL_ARGUMENTS: frozenset[str] = frozenset({"antismash_dir"})
 
 def _consolidation_switch(options: dict[str, Any], stage: str, default: bool) -> bool:
     """Pop ``run_<stage>`` and ``skip_<stage>`` out of ``options``: whether the stage runs.
@@ -992,7 +1001,7 @@ def bgc_mining_option_names() -> frozenset[str]:
     for tool in registry.list_tools(step=BGC_MINING):
         if tool.name != "corefinder":
             accepted |= tool.run_options
-    return frozenset(accepted - TOOL_RUN_ARGUMENTS)
+    return frozenset(accepted - TOOL_RUN_ARGUMENTS - DISCOVER_BGCS_TOOL_ARGUMENTS)
 
 
 def check_bgc_mining_options(options: Mapping[str, Any]) -> None:
@@ -1002,7 +1011,7 @@ def check_bgc_mining_options(options: Mapping[str, Any]) -> None:
     picks its own (``BaseTool.run_options``), so a misspelt key would otherwise be dropped by
     all of them and the tool would run on its default. Raises ``TypeError`` naming the key.
     """
-    reserved = sorted(options.keys() & (TOOL_RUN_ARGUMENTS | CONSOLIDATION_ARGUMENTS))
+    reserved = sorted(options.keys() & (TOOL_RUN_ARGUMENTS | CONSOLIDATION_ARGUMENTS | DISCOVER_BGCS_TOOL_ARGUMENTS))
     if reserved:
         raise TypeError(
             f"discover_bgcs() sets {', '.join(reserved)} itself for each tool and genome; "
@@ -1155,6 +1164,11 @@ def discover_bgcs(
                     name=display_name,
                 )
 
+            tool_kwargs = dict(kwargs)
+            if tool.name in ANTISMASH_CASSIS_READERS and "antismash" in results:
+                # CASSIS once per anchor gene (T260, decision 35): antiSMASH ran first in this run, so cassis.pl
+                # skips the anchors its CASSIS already delimited (its core genes).
+                tool_kwargs["antismash_dir"] = sample_root / "antismash"
             result_dir = tool.run(
                 Path(genome).expanduser(),
                 output_dir=tool_out,
@@ -1163,7 +1177,7 @@ def discover_bgcs(
                 tool_idx=tool_counter,
                 total_tools=total_tools,
                 cpus=cpus,
-                **kwargs,
+                **tool_kwargs,
             )
             results[tool.name].append(result_dir)
 

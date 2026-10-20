@@ -56,8 +56,8 @@ These 7 tools identify candidate biosynthetic gene clusters directly from whole-
 | **f-BGM** | Upstream `f-bgm.py` (clone `1d5430b`, Figshare models md5-verified at setup): deep learning (f-DLC CNN & f-ESM2 transformer embeddings); `--cpus` (default: every available CPU, T100) feeds `--n_thread_hmmer` / `--n_thread_augustus` and torch's thread pools; only the newest `prediction_result/<unix time>/putative_BGC.csv` is read, with a strict header check (`method = upstream:f-bgm@<commit>` from `fbgm_manifest.json`); `fbgm/putative_BGC.csv` and `fbgm/putative_BGC_detail` are relative links to that run, so a copied or moved tree keeps them (T138) | Novel / atypical fungal BGCs beyond standard HMMs |
 | **FunBGCeX** | Curated fungal BGC database & tailored HMMs | Characterized fungal secondary metabolite clusters |
 | **SMIPS** | Upstream `smips.pl` on InterProScan 6 output: the wrapper writes the proteome, runs the InterProScan 6.0.3.0 Nextflow pipeline offline (its five members on the install of the `interproscan` setup step, T255) (`--applications PROSITE-patterns,SUPERFAMILY,Pfam,SMART,NCBIFAM --formats tsv --interpro 110.0 --skip-interpro-version-check --no-matches-api`, member tools in containers; or takes a TSV computed elsewhere) and then `perl third_party/smips/smips.pl proteins.fasta.tsv`; anchor genes and their types come only from the tables `smips.pl` writes (single-gene loci, `boundary_method = not_computed`; T35, T80). The former PyHMMER/Pfam substitute was removed | PKS, NRPS, DMATS and hybrid anchor genes (`PKS`, `NRPS`, `NRPS-PKS hybrid`, `DMATS`, `…-like`, `…-like*`, `KS-only`, `C-only`, `trans-AT`) |
-| **CASSIS** | Upstream `cassis.pl` (MEME/FIMO promoter-motif islands around an anchor gene), run once per anchor gene (given IDs, an anchors file, or the anchors a SMIPS run of the sample lists: `--anchors-from-smips`) from `results/<sample>/cassis/` with MEME Suite 4.11.2, the one MEME of every CASSIS run (T257, decision 35), and the perl of `funsuite-cassis` (`FUNSUITE_CASSIS_ENV`); borders come only from its output, read by the consolidation parser into `cassis_boundaries` and `cassis_boundary_evidence` (T33, T259); the former k-mer/substring heuristic was removed | Co-regulated promoter binding-site islands |
-| **icsbgc** | PyHMMER `PF05141` anchor-gene scan (upstream Fungal_ICSBGCs step 1), then the upstream `cassis.pl` once per anchor with upstream's cut-offs (`--meme 1.0e+005 --fimo 0.00006 --frequency 14 --gap-length 2`, steps 2–3, T36) in `results/<sample>/icsbgc/boundaries/`; the borders are the first row of each `<anchor>_all_predictions.csv`, as upstream's `CassisToClusters.py` reads them (`boundary_method = upstream:cassis@<commit>`). `--skip-cassis`, an anchor absent from the `cassis.pl` annotation, an empty prediction or borders on two contigs leave a single-gene locus with `boundary_method = not_computed` and the reason in `boundary_note`; the former MEME/FIMO re-implementation and synteny heuristic were removed (T19) | PF05141 isocyanide synthase clusters (xanthocillin-type ICS BGCs) |
+| **CASSIS** | Upstream `cassis.pl` (MEME/FIMO promoter-motif islands around an anchor gene), run once per anchor gene (given IDs, an anchors file, or the anchors a SMIPS run of the sample lists: `--anchors-from-smips`) from `results/<sample>/cassis/` with MEME Suite 4.11.2, the one MEME of every CASSIS run (T257, decision 35), and the perl of `funsuite-cassis` (`FUNSUITE_CASSIS_ENV`); borders come only from its output, read by the consolidation parser into `cassis_boundaries` and `cassis_boundary_evidence` (T33, T259); opt-in, its default anchors are SMIPS's (`cassis.anchors_from_smips: true`), and an anchor that is an antiSMASH core gene of a `--cassis` run is skipped, recorded with its reason (CASSIS once per anchor gene, T260, below); the former k-mer/substring heuristic was removed | Co-regulated promoter binding-site islands |
+| **icsbgc** | PyHMMER `PF05141` anchor-gene scan (upstream Fungal_ICSBGCs step 1), then the upstream `cassis.pl` once per anchor with upstream's cut-offs (`--meme 1.0e+005 --fimo 0.00006 --frequency 14 --gap-length 2`, steps 2–3, T36) in `results/<sample>/icsbgc/boundaries/`; the borders are the first row of each `<anchor>_all_predictions.csv`, as upstream's `CassisToClusters.py` reads them (`boundary_method = upstream:cassis@<commit>`). An anchor that is an antiSMASH core gene of the sample's `--cassis` run (antiSMASH's `isocyanide` / `isocyanide-nrp` rules anchor ICS–TauD fusions and ICS–NRPS genes) is not given to `cassis.pl` and takes antiSMASH's CASSIS borders (`boundary_method = upstream:antismash-cassis@<version>`), a recorded deviation from Fungal_ICSBGCs (T260, below). `--skip-cassis`, an anchor absent from the `cassis.pl` annotation, an empty prediction or borders on two contigs leave a single-gene locus with `boundary_method = not_computed` and the reason in `boundary_note`; the former MEME/FIMO re-implementation and synteny heuristic were removed (T19) | PF05141 isocyanide synthase clusters (xanthocillin-type ICS BGCs) |
 | **Starfish** | Upstream starfish toolkit (`egluckthaler::starfish` 1.1.0: the linux-64 package, or on macOS its recipe replayed on the same commit by `workflow/envs/starfish_toolkit_macos.yaml`), **single-genome scope** (T30): FunSuite formats the one genome (genomeID = sample name without non-alphanumerics, `_` separator, `mRNA` GFF3 of the gene models, ID maps in `input/`) and runs `starfish annotate → consolidate → sketch` plus the tutorial's captain-family `hmmsearch` from `results/<sample>/starfish/`, each with `check=True`; because `bin/starfish` drops its subcommands' exit status, every step must also print its `done` line and leave its outputs (the one exception: when MetaEuk predicts no YR-like gene at all, upstream `annotate` dies at its `hmmsearch` on the empty FASTA, which the wrapper records as `candidate_captains: 0` with a `warnings` entry, not as a failure). `funsuite_starfish_run.json` (written last) records `scope: single-genome`, every argv and the tool versions. `insert`/`flank`/`summarize` need other genomes and never run (§4.3). Run for real on Af293 in a linux/amd64 container (fixture `tests/fixtures/starfish/`). The toolkit lives in the helper env `workflow/envs/starfish_toolkit.yaml`, which `FUNSUITE_STARFISH_ENV` names for the CLI, the web runner and the `starfish_mining` rule (T79). The parser (T31) returns one candidate-captain record per `tyr` row of the `sketch` BED; consolidation copies them into the report's `starfish_captains` and gives each BGC its `nearest_captain` (§4.3, T77) | Candidate Starship captains (YR genes), their captain family and `sketch` neighbourhoods; **no element boundaries** |
 
 #### antiSMASH: the `full` profile, all 13 analysis toggles (T258, decision 35)
@@ -213,6 +213,114 @@ rebuilds `funsuite-meme` at 4.11.2 and stores the same `FUNSUITE_MEME_DIR`; unti
 `cassis` / `icsbgc` pre-flight refuses the 4.12.0 env. An env created by hand, without the
 fingerprint setup records, is reused as it is: remove it first (`conda env remove -n funsuite-meme`).
 
+#### CASSIS once per anchor gene (T260, decision 35)
+
+Three routes can delimit a cluster around an anchor gene with CASSIS: antiSMASH's own `--cassis` (the default
+profile `full`, T258), `funsuite icsbgc` (the upstream `cassis.pl` around every PF05141 anchor, T36) and the
+standalone `funsuite cassis` (`cassis.pl` around listed or SMIPS anchors, T32). Decision 35 runs each anchor gene
+through CASSIS once:
+
+- **antiSMASH `--cassis` delimits every antiSMASH core gene.** antiSMASH 8.0.4 seeds its CASSIS with every CDS
+  whose gene function is `CORE` (`get_anchor_gene_names` of `antismash/detection/cassis/__init__.py`), which only
+  the rule-based detection sets (`hmm_detection`, the stage before CASSIS), and writes it as `gene_kind`
+  `biosynthetic`. It runs whether or not CASSIS then predicts anything.
+- **`cassis.pl` runs only for anchors antiSMASH did not seed.** One filter, `cassis.split_anchors_by_antismash`,
+  serves both `cassis.pl` callers: it reads the sample's antiSMASH JSON
+  (`parsers/antismash.read_antismash_cassis_anchors`: the `gene_kind` `biosynthetic` CDS of the records whose
+  `modules` hold `antismash.detection.cassis`, matched by locus tag, gene name or protein id; antiSMASH's name
+  of the CDS is the `label` of its predictions) and keeps every such anchor away from `cassis.pl`, whether or
+  not antiSMASH's CASSIS predicted anything for it (a second run would be a second CASSIS run). A run without
+  `--cassis` (`comprehensive`, `standard`, `minimal`) has no CASSIS module, and no antiSMASH output means no
+  seed: every anchor then goes to `cassis.pl`, as before. A named antiSMASH directory without a readable JSON
+  report stops the tool (it cannot tell which anchors were delimited).
+- **A skipped anchor is recorded with its reason**: `skipped_anchors` of `<sample>_cassis_runs.json`
+  (`results/<sample>/cassis/`, or `icsbgc/boundaries/`), one entry per anchor: `reason`
+  `delimited_by_antismash_cassis`, `antismash_core_gene`, `antismash_record`, `antismash_method`
+  (`upstream:antismash-cassis@<version>`), `antismash_predictions` and `antismash_predictions_kept`; the
+  manifest's `antismash_cassis` names the antiSMASH output read (`null`: none). The consolidation turns each
+  entry into a `metadata.tool_runs["CASSIS"|"icsbgc"].notes` sentence (`anchor <id>: cassis.pl not run
+  (delimited_by_antismash_cassis): it is the antiSMASH core gene ...`), and a standalone CASSIS run whose every
+  anchor was skipped (no `cassis.pl` run, `runs: []`) is still listed, with 0 predictions and those notes. A
+  prediction table an earlier run left for an anchor this run skipped is not read.
+- **ICSBGC's deviation from Fungal_ICSBGCs** (the user's answer of 2026-10-19). antiSMASH 8.0.4's `isocyanide`
+  rule (`cds(TauD and DIT1_PvcA)`: an ICS–TauD fusion; its example is the xanthocillin cluster of `NC_007198.1`)
+  and `isocyanide-nrp` rule (`DIT1_PvcA and minimum(2, [AMP-binding, PP-binding, Transferase])` within 25 kb: an
+  ICS–NRPS cluster) make the PF05141 (`DIT1_PvcA`) gene a core gene (`cluster_rules/strict.txt`, so at every
+  strictness), and such an ICS anchor was already delimited by antiSMASH's CASSIS. Its locus takes antiSMASH's CASSIS borders instead of `cassis.pl`'s:
+  the prediction for it in the CASSIS module that antiSMASH kept in its region (`cassis_boundary_evidence`'s
+  `in_antismash_region`: antiSMASH grows its region over the predictions no larger one of the same anchor contains,
+  `filter_subregions`; the first kept in antiSMASH's ranking, most abundant first), the span (0-based start + 1), `gene_left` / `gene_right`, `motif_left` (`<left>/<right>` when they differ),
+  `motif_score` (the sum of the two border motifs' MEME E-values) and the number of predictions, with
+  `boundary_method = upstream:antismash-cassis@<version>` and a `boundary_note` saying the borders come from
+  antiSMASH and deviate from Fungal_ICSBGCs (which delimits every anchor with `cassis.pl` and takes the first
+  row, the best motif score, of its table). An antiSMASH core gene antiSMASH's CASSIS predicted nothing for, or
+  whose prediction lies on another record or misses the anchor CDS, stays an anchor-only locus with
+  `boundary_note` saying so; `cassis.pl` is not run on it a second time. `--skip-cassis` reads no antiSMASH
+  output.
+- **Standalone CASSIS stays opt-in** (decision 35 as amended: upstream quotes about 40 min per anchor on 2 CPUs).
+  `cassis` is not in the default `tools.bgc_mining`; when it is listed its default anchors are SMIPS's
+  (`cassis.anchors_from_smips: true`), and explicit `cassis.anchors` / `anchors_file` are filtered the same way.
+  With it off, SMIPS-only anchors stay single-gene loci (`boundary_method: not_computed`), as before.
+
+**Where the antiSMASH output comes from, on each path.** `funsuite icsbgc` / `funsuite cassis` take
+`--antismash-dir <sample's antiSMASH output>` (default: none). `discover_bgcs` (`funsuite bgc-mining` and a web
+job) runs antiSMASH first (`STEP_TOOL_ORDER`) and names `<sample>/antismash` to `cassis` and `icsbgc`
+(`mining.ANTISMASH_CASSIS_READERS`) when antiSMASH is part of the run; a caller cannot pass one of its own
+(one directory for several genomes would be another sample's). In Snakemake `icsbgc_mining` and `cassis_mining`
+take `results/{sample}/antismash` as their named input `antismash` when `antismash` is in `tools.bgc_mining`
+(`get_antismash_cassis_input`), and the rule script turns it into `--antismash-dir` (it is not a config key). The
+rule graph gains two edges (`snakemake --rulegraph --cores 4`, base `2ce2d80` against this branch):
+`antismash_mining -> icsbgc_mining` with the integration config (37 to 38 edges) and, with `smips` and `cassis`
+listed too, `antismash_mining -> cassis_mining` as well (48 to 50); `smips_mining -> cassis_mining` was already
+there. `icsbgc_mining` therefore no longer runs beside antiSMASH: it starts when antiSMASH ends.
+
+**Not covered** (card T321, a decision for the user): an anchor that both icsbgc and standalone CASSIS list and
+antiSMASH's CASSIS did not delimit (an ICS–NRPS gene SMIPS also calls an anchor, with antiSMASH left out or run
+without CASSIS) still goes through `cassis.pl` twice, once in each tool's directory.
+
+**Measured, base `2ce2d80` against this branch (2026-10-20, T260).** MEME 4.11.2 (the T257 scratch build of
+`meme.yaml`), the perl of `funsuite-cassis`, `cassis.pl` clone `aacb854`, antiSMASH 8.0.4 profile `full`; the host
+was shared with another heavy job, so the wall times below are indicative.
+
+- **Af293 chromosome 5 (`NC_007198.1`), icsbgc.** antiSMASH `full` (50.6 min at 4 CPUs) has 9 core genes, CASSIS
+  predictions for all 9, and calls the xanthocillin ICS `AFUA_5G02660` (`DIT1_PvcA` + `TauD`) a core gene of its
+  `isocyanide` region. Base: icsbgc runs `cassis.pl` on it (1,032 s at 2 CPUs; 673 s at 3 CPUs in T257). Branch:
+  `cassis.pl` runs on no anchor (1.6 s), the anchor is recorded as skipped, and the locus takes the prediction
+  antiSMASH kept: **the same borders** as base, 685,654-700,845, `AFUA_5G02610`-`AFUA_5G02670`, 8 genes; what
+  changes is `boundary_method` (`upstream:cassis@aacb854` to `upstream:antismash-cassis@8.0.4`), the motif
+  (`+0_-3`, `cassis.pl`'s spelling, to `+00_-03`, antiSMASH's), the score (0.36, the MEME E-value of the
+  first-row motif, to 0.86, antiSMASH's sum of the two border motifs' E-values), `cassis_predictions` (83 rows of
+  `cassis.pl`'s table to antiSMASH's 2 predictions) and the note. antiSMASH's *best* (most abundant) prediction
+  for this anchor is the two genes `AFUA_5G02660`-`AFUA_5G02670` (696,501-700,845), which antiSMASH drops for the
+  one it keeps: that is why the locus takes the kept prediction and not the best one. `funsuite bgc-mining
+  --tools antismash,icsbgc` (antiSMASH reused) wrote the same summary byte for byte as `funsuite icsbgc
+  --antismash-dir`. Consolidated (`funsuite consolidate --skip-mibig-blast --skip-bigscape`, antiSMASH +
+  icsbgc): 9 BGCs on both sides, the same spans, genes and tiers (1 Medium, 8 Low); `BGC_004`'s icsbgc
+  evidence has the new method and rule, and `tool_runs["icsbgc"].notes` names the skipped anchor.
+- **Af293 chromosome 6 (`NC_007199.1`), standalone CASSIS** on the demo's six SMIPS anchors (T258's `full`
+  antiSMASH output, which has 10 core genes). Base: six `cassis.pl` runs, 57 min 23 s at 3 CPUs (T257's real
+  MEME 4.11.2 runs). Branch: five anchors skipped (`AFUA_6G03480`, `AFUA_6G08560`, `AFUA_6G09610`,
+  `AFUA_6G09660`, `AFUA_6G12050`: antiSMASH core genes), one `cassis.pl` run (`AFUA_6G07240`, 11 min 8 s at 2
+  CPUs), whose prediction table, result directories, annotation and promoter table are byte-identical to the
+  base's. Consolidated with antiSMASH, f-BGM, FunBGCeX and icsbgc (T258's tree): **9 BGCs on both sides, the same
+  spans and genes**; the CASSIS tool goes from 8 raw predictions to 1, leaves `BGC_003`, `BGC_006`, `BGC_007` and
+  `BGC_008` (whose `cassis_boundaries`, the first `cassis.pl` span, becomes `null`) and stays in `BGC_005`
+  (`AFUA_6G07240`); `BGC_007` drops from High to Medium (the four-tool agreement it had with CASSIS; the tier
+  summary goes from 1 High, 6 Medium, 2 Low to 0, 7, 2); `cassis_boundary_evidence` goes from 19 records to 12
+  (antiSMASH's 11 and `AFUA_6G07240`'s `cassis.pl` cluster), so gliotoxin's `AFUA_6G09660` keeps antiSMASH's
+  borders only (`AFUA_6G09560`-`AFUA_6G09710`, 2,327,495-2,367,679) where base also listed `cassis.pl`'s
+  (`AFUA_6G09630`-`AFUA_6G09785`, the disagreement T258 observed). With the nine anchors SMIPS lists there, the
+  filter on the same real antiSMASH report keeps 2 for `cassis.pl` (`AFUA_6G07240` and `pyr6`, `AFUA_6G13980`,
+  which antiSMASH calls biosynthetic-additional) and skips 7 (a test pins it). No region and no BGC is lost
+  (decision 39).
+- **The other host samples** (antiSMASH runs older than the `full` profile, so without CASSIS: the branch skips
+  nothing on them as they are; their core genes are the anchors a `full` run would seed, because detection does
+  not depend on the analysis toggles): `GCF_000219625.1` 1 ICS anchor, a core gene (`MYCGRDRAFT_117820`), and 28 of
+  its 32 SMIPS anchors are core genes; `GCF_000585535.1` 2 ICS anchors, 1 a core gene (`A1O5_05364`, an ICS–NRPS
+  gene that SMIPS also lists, card T321), 12 of 16 SMIPS anchors core genes; `Rickiella_edulis` 1 ICS anchor, not a
+  core gene, no SMIPS run. Under the `full` profile `cassis.pl` would run 2 instead of 4 times for icsbgc and 8
+  instead of 48 times for standalone CASSIS on SMIPS's anchors across these three.
+
 #### Reading SMIPS output (`consolidation/parsers/smips.py`)
 
 `smips.pl` (clone `cfbd7fc`) extends the name of its InterProScan TSV with two TAB-separated
@@ -273,9 +381,10 @@ working directory in `boundaries/`:
 | `anchor_locus_tag`, `anchor_score`, `anchor_evalue`, `anchor_method` | the pyhmmer `PF05141` scan (`upstream:pyhmmer-PF05141@<version>`) | `core_genes` (plus `co_anchor_locus_tags`, anchors merged into the same locus), `score`, `metadata.anchor_method` |
 | `boundary_start_gene`, `boundary_end_gene`, `boundary_motif`, `boundary_motif_score`, `cassis_predictions`, `boundary_method` | the first row of `boundaries/<anchor>/CLUSTER/<anchor>_all_predictions.csv`, exactly as upstream's `CassisToClusters.py` reads it (`A+B` promoter names reduced to the outer gene), with coordinates from the gene table `cassis.pl` read (`boundaries/annotation.tsv`) | `start` / `end` of the record, `method = boundary_method = upstream:cassis@<clone commit>`, `metadata.boundary_*` and `metadata.boundary_rule` |
 | `gene_locus_tags`, `gene_count` | the CDS features of the input inside that span | `all_genes` |
-| `boundary_note` | why a locus was not delimited (`--skip-cassis`, anchor absent from the `cassis.pl` annotation, no prediction, borders on two contigs) | `metadata.boundary_note`; the record is then the anchor CDS alone, `boundary_method = not_computed`, and `method` is the anchor scan's label |
+| `boundary_note` | why a locus was not delimited (`--skip-cassis`, anchor absent from the `cassis.pl` annotation, no prediction, borders on two contigs; since T260 also an antiSMASH core gene antiSMASH's CASSIS predicted nothing for, or whose prediction lies on another record or misses the anchor CDS), or, for a locus delimited by antiSMASH's CASSIS, that its borders come from there and deviate from Fungal_ICSBGCs | `metadata.boundary_note`; a locus not delimited is the anchor CDS alone, `boundary_method = not_computed`, and `method` is the anchor scan's label |
+| the same columns for an anchor antiSMASH's CASSIS delimited (T260) | the prediction for the anchor in `modules["antismash.detection.cassis"].subregions` of its JSON that antiSMASH kept in its region (the first kept, in antiSMASH's ranking): the span (0-based start + 1), `gene_left` / `gene_right`, `motif_left` (or `<left>/<right>`), `motif_score` (the sum of the two border motifs' MEME E-values), the number of predictions | `method = boundary_method = upstream:antismash-cassis@<version>`, `metadata.boundary_rule` = `BOUNDARY_RULE_ANTISMASH`, `metadata.boundary_motif_score_type` saying the score is antiSMASH's sum |
 | `boundaries/<sample>_cassis_runs.json` | the T32 wrapper's manifest (clone commit `tool_version.cassis_commit` with `cassis_commit_error` beside it, the reason when that commit is `null`, see the SMIPS section; perl, MEME and FIMO versions (`tool_version.meme` / `fimo`, since T257 always 4.11.2: the pre-flight refuses any other), the exact command per anchor) | the clone commit of `boundary_method` |
-| `funsuite_icsbgc_run.json` | the icsbgc run manifest (T71), written last: `options` (`skip_cassis`, `evalue_threshold`, `cassis_parameters`), the summary names, loci per `boundary_method`, and since T183 `notes` (what the run left out of its input, `[]` when nothing: the CDS features with no single strand, below) | the `notes`, as the first sentences of `run_notes()` (T183); otherwise nothing (reuse only): `funsuite icsbgc`, `funsuite bgc-mining` and the web job reuse an output only when these options match the requested ones, so a rerun in the other mode never returns the previous mode's loci |
+| `funsuite_icsbgc_run.json` | the icsbgc run manifest (T71), written last: `options` (`skip_cassis`, `evalue_threshold`, `cassis_parameters`, and since T260 `antismash_cassis_reports`, `{<antiSMASH report>: <sha256>}` of the antiSMASH output whose CASSIS decided which anchors `cassis.pl` skipped, `null` when none was read), the summary names, loci per `boundary_method` (`loci_by_boundary_method` since T260), since T183 `notes` (what the run left out of its input, `[]` when nothing: the CDS features with no single strand, below) and since T260 `antismash_cassis` (the antiSMASH output read) and `skipped_anchors` (as `boundaries/` records them) | the `notes`, as the first sentences of `run_notes()` (T183), then one sentence per skipped anchor (T260); otherwise nothing (reuse only): `funsuite icsbgc`, `funsuite bgc-mining` and the web job reuse an output only when these options match the requested ones, so a rerun in the other mode never returns the previous mode's loci |
 
 **A summary the parser cannot read, and a record that is not a prediction, are named (T166).** Before T166 a truncated `<sample>_ics_summary.json` with no TSV gave `Parsed 0 prediction(s)`, which the report could not tell from the real run whose PF05141 scan found no anchor gene (whose note T141 added), and a record whose `start` was not an integer vanished. `ICSBGCParser.run_notes()` now returns one sentence for each, recorded in `metadata.tool_runs["icsbgc"].notes` (§4.5) and logged as `icsbgc: <sentence>` (the "holds no locus" sentence is a normal result and is not logged). The JSON is read first and, when it cannot be, the note is made before the TSV is tried:
 
@@ -794,6 +903,10 @@ funsuite bgc-mining data/genomes/GCA_014839625.1 --tools antismash,fbgm,funbgcex
 # icsbgc alone: PF05141 anchor scan, then the upstream cassis.pl around every anchor (funsuite-icsbgc env,
 # FUNSUITE_MEME_DIR or --meme-bin-dir pointing at the funsuite-meme bin/); --skip-cassis for the scan alone.
 funsuite icsbgc data/genomes/NC_007198.1 --output-dir results --cpus 8
+# ... after antiSMASH (profile `full`) on the same sample: cassis.pl skips the anchors antiSMASH's CASSIS
+# delimited (its core genes) and their loci take antiSMASH's borders (T260; `funsuite bgc-mining` with
+# antismash in --tools, the Snakemake rule and a web job name the antiSMASH output themselves)
+funsuite icsbgc data/genomes/NC_007198.1 --output-dir results --cpus 8 --antismash-dir results/NC_007198.1/antismash
 
 # CASSIS alone: the upstream cassis.pl around one or more anchor genes (locus tags of the annotation), 2 CPUs.
 # Runs from any funsuite env: the perl of funsuite-cassis through FUNSUITE_CASSIS_ENV and MEME 4.11.2 through
@@ -810,8 +923,13 @@ funsuite smips data/genomes/NC_007199.1 --output-dir results --cpus 8
 funsuite smips data/genomes/NC_007199.1 --output-dir results --interproscan-tsv tests/fixtures/smips/NC_007199.1_interproscan.tsv
 # SMIPS anchors -> CASSIS: the wrapper lists the anchor genes smips2cassis.pl would forward
 funsuite cassis data/genomes/NC_007199.1 --output-dir results --anchors-from-smips --cpus 8
-# ... or both in one run, from the root env (the two perl stacks cannot share an env): smips runs first
-funsuite bgc-mining data/genomes/NC_007199.1 --tools smips,cassis --cassis-anchors-from-smips --cpus 8
+# ... minus the antiSMASH core genes antiSMASH's own CASSIS already delimited (T260; recorded in
+# results/NC_007199.1/cassis/NC_007199.1_cassis_runs.json, `skipped_anchors`)
+funsuite cassis data/genomes/NC_007199.1 --output-dir results --anchors-from-smips --cpus 8 \
+    --antismash-dir results/NC_007199.1/antismash
+# ... or all of it in one run, from the root env (the two perl stacks cannot share an env): antiSMASH runs first,
+# then smips, then cassis on the SMIPS anchors that are not antiSMASH core genes
+funsuite bgc-mining data/genomes/NC_007199.1 --tools antismash,smips,cassis --cassis-anchors-from-smips --cpus 8
 
 # starfish alone: candidate Starship captains, their family hmmsearch and sketch neighbourhoods in one
 # genome; no element boundaries. The egluckthaler::starfish 1.1.0 package lives in the helper env
