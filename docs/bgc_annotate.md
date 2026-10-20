@@ -469,7 +469,7 @@ also adds the tool to `docs/third_party_licenses.md` and `NOTICE`. Tools already
 | SMIPS anchors | T268 | primary (made for fungal NRPS/PKS anchors) | as `docs/third_party_licenses.md` records |
 | CoreFinder, BiG-SCAPE, FunBGCeX, starfish (`find` + `classify`) | T269 | CoreFinder: ML, capped at E4 (P3); BiG-SCAPE families, FunBGCeX similar BGC: BGC context; starfish: the captain gene only (decision 36) | as `docs/third_party_licenses.md` records |
 | DIAMOND | T270 | primary (search engine; the latest release is v2.2.8, 2026-09-20; the repository already runs DIAMOND in `mibig_blast.yaml`) | GPL-3.0 (verified) |
-| MIBiG, MITE, Swiss-Prot Fungi, FunBGCs | T270 | reference (prefer fungal references; leakage-free: gold-set accessions and their ≥ 95 % identity neighbours are excluded from the benchmark searches, T282) | Swiss-Prot: CC BY 4.0 (verified: the `LICENSE` of the UniProt FTP site); MIBiG, MITE, FunBGCs: *unverified*, checked by T270 (it stops to ask about FunBGCs) |
+| MIBiG, MITE, Swiss-Prot Fungi, FunBGCs | T270 | reference (prefer fungal references; leakage-free: gold-set accessions and their ≥ 95 % identity neighbours are excluded from the benchmark searches, T282) | Swiss-Prot: CC BY 4.0 (verified: the `LICENSE` of the UniProt FTP site); MIBiG: CC BY 4.0 (verified by T264 on 2026-10-20: the metadata of Zenodo record 14835872, MIBiG 4.0.1, and the MIBiG site footer); MITE, FunBGCs: *unverified*, checked by T270 (it stops to ask about FunBGCs) |
 | eggNOG-mapper v3 with eggNOG 7 | T271 | primary (eukaryotic orthology); upstream's newest tag is `v3.0.0-beta6` (2026-08-13), a beta by name; v2.1.15 is the newest 2.x tag (decision 33's risks apply; T271 stops if the beta fails) | eggNOG-mapper AGPL-3.0 (verified); eggNOG 7 data *unverified*, T271 |
 | run_dbcan and its databases | T272 | secondary: taxon-agnostic CAZy models; AA1/AA3/AA7 overlap SM oxidoreductases (P8). The newest release is v5.2.9 (2026-05-27) | run_dbcan GPL-3.0 (verified); the CAZy-derived databases *unverified*, T272 |
 | MEROPS | T273 | secondary (all organisms); active sites belong to T277 | *unverified*, T273 |
@@ -479,3 +479,31 @@ also adds the tool to `docs/third_party_licenses.md` and `NOTICE`. Tools already
 | catalytic-site rules | T277 | `funsuite-heuristic:` rules on HMM alignments; residue definitions are cited per family by T277 (the pack's EnzymARC preprint is not quoted here: *unverified*, T277 reads it first) | FunSuite (AGPL-3.0) |
 | P450 grouping (PANTHER subfamilies of the InterProScan run; housekeeping CYP51/ERG11, CYP61/ERG5; P450–reductase fusion) | T278 | clades are groupings, not functions (P1); no CYP names, no reaction claims | PANTHER as decision 32 records |
 | opt-in tools T283–T291 | each card | measured by each card before it is wired | *unverified*, each card |
+
+## 10. Benchmark data (T264)
+
+The gold set and the tiny protein set are test fixtures in `tests/fixtures/annotation/`, whose README holds the sources,
+the pins, the rules, the counts and the licences. `make_gold_set.py` there writes them from pinned, checksummed files;
+nothing in the pipeline reads them or downloads anything for them.
+
+1. **Sources.** MIBiG 4.0, the newest release (2024-11-15; Zenodo 10.5281/zenodo.14835872, MIBiG 4.0.1, CC BY 4.0):
+   the JSON entries, the lineage of each GenBank record and the protein FASTA, each pinned by sha256. UniProtKB/Swiss-Prot
+   (CC BY 4.0): entries pinned by accession and entry version and read from UniSave, each with the query that chose it.
+2. **Gold labels** (`gold/gold_expected.tsv`). A gene is labelled when MIBiG records a function for it, and its expected
+   role is the one §4.3 maps the category to (read from `annotation_vocab.yaml`, never copied). The card's 13 compounds
+   give 5 labels: of their entries only viriditoxin's (BGC0001866) records gene functions; gliotoxin's only entry is
+   retired in MIBiG 4.0, and fumigermin and xanthocillin have none. The other 31 active fungal entries that record gene
+   functions give 146 labels, an extension the user reviews. Every label is `curation_status=auto` until that review, and
+   T282 publishes no metric on an `auto` label.
+3. **Controls.** Eight negative controls from Swiss-Prot (CYP51, CYP61, β-tubulin, actin, the primary HMG-CoA reductase
+   and IMP dehydrogenase, both fatty acid synthase subunits) carry no expected role: a biosynthetic role given to one is a
+   false positive. Eight class exemplars stand for tiny-set classes no labelled gene names; they carry no role either.
+4. **Leakage list** (`gold/leakage.tsv`): every protein of the gold table by sequence key and accession. §5 rule 5
+   removes them, and their ≥ 95 % identity neighbours, from every reference database searched in benchmark mode (T270,
+   T274).
+5. **Tiny protein set** (`tiny.faa`): 21 proteins, one per class the annotator cards need (P450, Zn2Cys6 and C2H2 TFs,
+   MFS, ABC-G, GST, S8 and S9 peptidases, DUF3328, Pyr4-family cyclase, NR-PKS, HR-PKS, NRPS, α/β-hydrolase, SDR,
+   O-methyltransferase, FAD monooxygenase, multicopper oxidase, PLP enzyme, CYP51, actin), named by sequence key (§1.5)
+   exactly as the runner writes an annotator's input; each is a row of the gold table (`tiny_class`).
+6. **Not covered.** No fungal gene of MIBiG 4.0 records `Resistance/immunity`, `Other`, `Maturation` or `Precursor`, so
+   `resistance_immunity` and `other_enzymatic` have no gold label and the two FunSuite mappings of §4.3 touch no gene.

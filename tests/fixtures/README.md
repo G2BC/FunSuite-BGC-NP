@@ -4,10 +4,14 @@ Real upstream output that the parser and wrapper tests are bound to. Every direc
 a wrapped tool actually wrote, never a hand-written approximation. Its own `README.md` records
 the provenance: tool version or clone commit, input, exact command, run date, and which files
 were left out and why. Synthetic inputs (mock BGCs, generated GenBank records) are built inside
-the tests themselves, not stored here.
+the tests themselves, not stored here. One directory holds reference data instead of a tool's
+output: `annotation/`, records selected from two databases (MIBiG 4.0, UniProtKB/Swiss-Prot) by
+its own script from pinned, checksummed files; its README gives the sources, the rules and the
+licences.
 
 | directory | upstream output | tests |
 | --- | --- | --- |
+| [`annotation/`](annotation/README.md) | the BGC Annotate gold set (T264): 151 fungal genes labelled by their MIBiG 4.0 gene-function category mapped to a role, 8 Swiss-Prot negative controls and 8 class exemplars (`gold/gold_expected.tsv`, `curation_status=auto` until the user's review), the leakage list of the benchmark, and `tiny.faa`, 21 proteins (one per class the annotators need) named by sequence key; written by `make_gold_set.py` | `test_annotation_fixtures.py` |
 | [`antismash/`](antismash/README.md) | antiSMASH 8.0.4 JSON slice and `region001.gbk` (*A. fumigatus* Af293, gliotoxin region) | `test_consolidation.py`, `test_consolidator.py`, `test_chemical_structure.py` |
 | [`antismash_cassis/`](antismash_cassis/README.md) | antiSMASH 8.0.4 `full`-profile run of *A. fumigatus* Af293 chromosome 6, trimmed: the run JSON (the six areas, the CASSIS module's 11 predictions, KnownClusterBlast top hits) and the six region GenBanks (CDS without translations, region and subregion features) | `test_consolidation.py` (T259) |
 | [`bgc_mac/`](bgc_mac/README.md) | an antiSMASH region and the BGC-MAC / BGC-MAP CSVs upstream `experiment/predict_new.py` wrote for it | `test_bgc_mac_map.py`, `test_bigscape.py` |

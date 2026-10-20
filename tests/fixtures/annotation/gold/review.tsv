@@ -1,0 +1,36 @@
+kind	mibig_accession	gene	protein_accession	seq_key	detail
+no_evidence_recorded	BGC0000154	tropF	EED18005.1	7e26240902e8573f4afc0524c3b2cb8ac5e45f7b182efcf24869771453a343e8	MIBiG records the function with an empty evidence list
+no_evidence_recorded	BGC0000676	PbTF	BAD29975.1	3f137707e57437558edc1c948e93348dffcf091aeb5e5fe9ac81ec3e80e9f5b4	MIBiG records the function with an empty evidence list
+no_evidence_recorded	BGC0000676	PbTP	BAD29973.1	8c1951c450b2803c34e43dd0535a8b1144e2c413ee5de20234686cd38f056d3b	MIBiG records the function with an empty evidence list
+no_evidence_recorded	BGC0000816	malA	AGA37261.1	b7c6c6dd3778d88bfec2cc796b4031bad3ab86873c930d83b67367f1ddffef57	MIBiG records the function with an empty evidence list
+no_evidence_recorded	BGC0000816	malB	AGA37262.1	a7bfed822de9636943e7390c05d483c07c2f537255c49c7f5b6c75bcd7e8548d	MIBiG records the function with an empty evidence list
+no_evidence_recorded	BGC0000816	malC	AGA37263.1	d263557230f1aadd99f860f7e4b53a091f16cb8b88c557d81ac62c9f164effd8	MIBiG records the function with an empty evidence list
+no_evidence_recorded	BGC0000816	malD	AGA37264.1	ebf748077bc2ef68c2cf14dc4d508cdf482dcb956be4e7d80de7a05797f80fef	MIBiG records the function with an empty evidence list
+no_evidence_recorded	BGC0000816	malE	AGA37265.1	fa8081ffe6038111d971ec951db179313c6d839cd0b8337aeeb704e1493e1838	MIBiG records the function with an empty evidence list
+no_evidence_recorded	BGC0000816	malF	AGA37266.1	0be01116f8e5e7fb2dc17d4a2d19002954fc54c42053d5f341d577e9cefa97fb	MIBiG records the function with an empty evidence list
+no_evidence_recorded	BGC0000816	malG	AGA37267.1	9751557199918bd6b2e8d908af9c573ceaf0839df030dabb8c4e8aefd03bb32b	MIBiG records the function with an empty evidence list
+no_evidence_recorded	BGC0001035	GLHtyA	EPE34345.1	ddcb596d8164e51db71ddcff74a6b63d5b5112477232a83eabe813fd565c099c	MIBiG records the function with an empty evidence list
+no_evidence_recorded	BGC0001035	GLHtyB	EPE34346.1	9f172d939dd9e682e3187066eb12d3e3b005fcb4f25cddebee0acc9cfe8cd141	MIBiG records the function with an empty evidence list
+no_evidence_recorded	BGC0001035	GLHtyC	EPE34344.1	105a2c1ec7a24ac77001f7dbf8cbccc0317a9294098e315b27f619c03fdb920d	MIBiG records the function with an empty evidence list
+no_evidence_recorded	BGC0001035	GLHtyD	EPE34343.1	67094407194f5636f5d6f778ab45ea883f91c8016201edffb5062cd1a7239b6a	MIBiG records the function with an empty evidence list
+no_evidence_recorded	BGC0001035	GLOXY3	EPE34348.1	8be3e80021945ab7648ea866086a53de678217f1ef1797956d0b8d513c88a511	MIBiG records the function with an empty evidence list
+no_evidence_recorded	BGC0001035	GLligase	EPE34349.1	110b1ab256fe8d82c915cc9374f87bfe5aeef36650a69327f8ed5c09310da67b	MIBiG records the function with an empty evidence list
+no_evidence_recorded	BGC0001166	HTS1	AGQ43600.1	54102be4bfd4eb8cc1499ecc0b61fe71dd06f935143495878bb7d9a1c8776409	MIBiG records the function with an empty evidence list
+no_evidence_recorded	BGC0001339	mfpks2	AMY15068.1	03ef9275cbec2813b3a1a2226863c4cf6bd4be7e5df99fb2f586dbc510b21f45	MIBiG records the function with an empty evidence list
+no_evidence_recorded	BGC0001340	bfL12	ANF07276.1	727a835e6a071c27ab2ef48fc7d98e665dd6c16bcec01e5571c5f26a4fc930ed	MIBiG records the function with an empty evidence list
+no_evidence_recorded	BGC0001340	bfL4	ANF07284.1	05abe80b7b02dd1956ae33f3c42a820f1e6709ce09972301e415d214ff7ca524	MIBiG records the function with an empty evidence list
+no_evidence_recorded	BGC0001340	bfL7	ANF07281.1	e21b6796da586c276d339ab9f1902dc76402200a1f18bae752d8ca7d41317631	MIBiG records the function with an empty evidence list
+no_evidence_recorded	BGC0001340	bfR2	ANF07290.1	f51c87c0cfa964fb289871b6644a17b203766d20c56e6ad9c51fe2221d271a78	MIBiG records the function with an empty evidence list
+no_evidence_recorded	BGC0001340	bfR4	ANF07292.1	5c4d0e2cfb18b9c8fe8663fe975b8ee4a173323745d66f63b8d40fe54394810a	MIBiG records the function with an empty evidence list
+no_evidence_recorded	BGC0001340	bfR5	ANF07293.1	1e66b8ff71735003afae7b60caf2f67d3b7260b6849c9041390218cfa095653b	MIBiG records the function with an empty evidence list
+no_evidence_recorded	BGC0001854	tlnJ	KKP00962.1	ef55ea085a36e727c0a9ddba612f9594041c8abdbb7a757cd9cfc0aed6b3c4ef	MIBiG records the function with an empty evidence list
+review_note	BGC0000355	fmqC	EAL89046.1	dde587186a8c1b937c918378d207cc1dd06db49d06298c9f0770c310272f2386	funsuite-heuristic:gold-review-note: the product name suggests scaffold_biosynthesis; MIBiG's category gives tailoring (product: nonribosomal peptide synthetase)
+review_note	BGC0001035	GLligase	EPE34349.1	110b1ab256fe8d82c915cc9374f87bfe5aeef36650a69327f8ed5c09310da67b	funsuite-heuristic:gold-review-note: MIBiG's category gives transport; the product name does not say so (product: acyl-AMP ligase)
+review_note	BGC0001118	encA	EAL84397.1	dd0ceb77395a62fc9cb0ea736061a6ac56d726f37bf8d2495dc59899ac188e20	funsuite-heuristic:gold-review-note: the product name suggests scaffold_biosynthesis; MIBiG's category gives precursor_biosynthesis (product: polyketide synthase)
+review_note	BGC0001445	EED49868.1	EED49868.1	247c88ee508ea65c70b2c96928ee910e9ce158977aca6997b7ae7187af50f0fd	funsuite-heuristic:gold-review-note: MIBiG's category gives regulation; the product name does not say so (product: conserved hypothetical protein)
+review_note	BGC0001446	EED57517.1	EED57517.1	ac83dd0b53b08333dbd6b4a9ce97ffccf5762fdca871df77e8d52254b55b8151	funsuite-heuristic:gold-review-note: MIBiG's category gives regulation; the product name does not say so (product: hypothetical protein)
+review_note	BGC0001854	tlnJ	KKP00962.1	ef55ea085a36e727c0a9ddba612f9594041c8abdbb7a757cd9cfc0aed6b3c4ef	funsuite-heuristic:gold-review-note: MIBiG's category gives transport; the product name does not say so (product: hypothetical protein)
+review_note	BGC0001865	elcA	XP_001798923.1	a80c9ab08a47ca169b17349dbdd36e33802d094620d66a8695f533120c522dc6	funsuite-heuristic:gold-review-note: the product name suggests scaffold_biosynthesis; MIBiG's category gives precursor_biosynthesis (product: polyketide synthase)
+review_note	BGC0001866	vdtA	XP_028481820.1	fa85fee311293c3e82b8e9b8eb0b9ada2cc464bd0f220b32c95fff8eec1e1bd5	funsuite-heuristic:gold-review-note: the product name suggests scaffold_biosynthesis; MIBiG's category gives precursor_biosynthesis (product: non-reducing polyketide synthase)
+review_note	BGC0002066	KKP04599.1	KKP04599.1	d8c05e683cbb208fdac628c2da7402cdd5b799503101abe102a0625a388005c1	funsuite-heuristic:gold-review-note: the product name suggests scaffold_biosynthesis; MIBiG's category gives precursor_biosynthesis (product: Non-ribosomal peptide synthetase - Polyketide synthase)
+review_note	BGC0002067	EPS34234.1	EPS34234.1	f717259efd835998a621e2a76708a62e5c8b57de6748d743f769592bbdb478b8	funsuite-heuristic:gold-review-note: the product name suggests scaffold_biosynthesis; MIBiG's category gives precursor_biosynthesis (product: nonribosomal peptide synthatase-polyketide synthase)

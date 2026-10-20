@@ -1,6 +1,6 @@
 # T264 · BGC Annotate: gold set and test fixtures
 
-**Status:** todo
+**Status:** done, awaiting the user's gold-label review (t264-bgc-annotate-gold-set-and-fixtures, <this commit>; the gold set, leakage list and tiny set built by `make_gold_set.py` from MIBiG 4.0 (Zenodo 14835872, sha256-pinned) and 16 Swiss-Prot entries pinned by UniSave version, rebuilt twice byte-identical; every label `curation_status=auto`; the card's compounds give 5 labels, so a 146-label extension tier waits for the user's decision (Outcome, review table); verified offline by `tests/test_annotation_fixtures.py` (22 tests) and the full gates; not verified: no annotator has run on `tiny.faa` yet, and the labels themselves are what the review checks)
 
 **Feature:** BGC Annotate (Step 2)
 
@@ -55,7 +55,53 @@ Commit: `test(annotation): add the gold set and the tiny protein fixtures from M
 
 ## Outcome
 
-(empty until the card is run)
+**Built** (`tests/fixtures/annotation/`, README there for every pin, rule, count and licence): `make_gold_set.py`
+downloads MIBiG 4.0 (the newest release, 2024-11-15; Zenodo record 14835872 = MIBiG 4.0.1, CC BY 4.0; JSON, GenBank and
+protein FASTA pinned by sha256, the md5s equal the record's) and 16 UniProtKB/Swiss-Prot entries (UniSave, pinned by
+accession + entry version, sequence checked against the pinned sequence key; the query that chose each one is in the
+script and `--requery` re-runs it), applies spec §4.3 through `annotation_vocab.yaml` (never a copied table), and writes
+`gold/gold_expected.tsv` (167 rows), `gold/leakage.tsv`, `gold/selection.tsv`, `gold/review.tsv`, `gold/summary.json`
+and `tiny.faa` (21 proteins, one per class the card lists, written with the runner's own `proteins_fasta`). Two runs gave
+the same bytes. Licences checked: MIBiG CC BY 4.0 (Zenodo metadata, site footer; `docs/bgc_annotate.md` §9 now says
+verified), UniProt CC BY 4.0 (its `LICENSE`, whose statement is reproduced in the README and `NOTICE`); committed: accessions,
+names, categories and 21 sequences (112 KB in all). The schema file T263 pinned was re-read: same sha256.
+
+**Finding that drives the review.** MIBiG 4.0 records gene functions for 32 active fungal entries (151 genes) and for
+5 genes of the card's 13 compounds: only viriditoxin (BGC0001866) has them; gliotoxin's only entry (BGC0000361) is
+retired; fumigermin has no entry in 3.1, 4.0 or 5.0rc1; xanthocillin's BGC0001990 (3.1) is gone from 4.0; the other nine
+chosen entries record no gene function (`gold/selection.tsv` gives every candidate and why). The builder therefore adds
+an **extension tier**: every other active fungal entry with gene functions (31 entries, 146 labels), marked
+`selection=extension`. MIBiG 5.0rc1 (2026-09-21, a release candidate, not used) keeps 141 of the 151 labels and drops the
+functions of patulin (BGC0000120) and burnettramic acid (BGC0001857).
+
+Counts (positives): `tailoring` 78, `scaffold_biosynthesis` 39, `precursor_biosynthesis` 13, `regulation` 12,
+`transport` 7, `activation_processing` 2; none for `resistance_immunity` or `other_enzymatic` (no fungal gene carries
+`Resistance/immunity`, `Other`, `Maturation` or `Precursor`). By MIBiG evidence: Knock-out 56, Other in vivo study 52,
+Activity assay 26, Heterologous expression 8, none recorded 25. Left out: 0 genes; conflicts: 0. Negative controls: 8
+(CYP51 E9QY26, CYP61 Q4WK25, β-tubulin Q4WA70, primary HMG-CoA reductase Q4WHZ1 and IMPDH Q4WHZ9 of Af293; actin
+P60010, FAS1 P07149, FAS2 P19097 of S288C). Class exemplars (no role): TRI6, patM, gliG, alp1, ophP, ustYa, paxB, ustD.
+
+**For the user to review** (every label stays `auto` until then; T282 waits):
+
+| # | What | Where | Recommendation |
+| --- | --- | --- | --- |
+| 1 | Keep the extension tier (146 of 151 labels) or restrict to the card's compounds (5 labels) | `selection` column; `gold/selection.tsv` | keep: the card tier alone cannot calibrate anything |
+| 2 | 10 review notes: 5 PKS / PKS–NRPS genes MIBiG files under `Precursor biosynthesis` (vdtA, encA, elcA, KKP04599.1, EPS34234.1), NRPS fmqC under `Tailoring`, GLligase and tlnJ under `Transport`, two regulators named "hypothetical protein" | `gold/review.tsv`, kind `review_note` | decide each: §4.3 calls a core PKS / NRPS `scaffold_biosynthesis`, MIBiG's curators did not for these five |
+| 3 | 25 labels whose MIBiG function has an empty evidence list (8 entries) | kind `no_evidence_recorded` | reject or confirm per entry |
+| 4 | Negative controls: no expected role (any biosynthetic role is a false positive), or `housekeeping_likely`; and the 8 entries chosen | README, negative-control table | no expected role |
+| 5 | The two FunSuite mappings of §4.3 (`Maturation`, `Precursor`) | none of the 151 genes uses them | approve as written |
+| 6 | No gold label for `resistance_immunity` / `other_enzymatic` or for the card's compounds besides viriditoxin | new card T324 (`todo (decision needed)`) | decide whether a second source is wanted |
+
+**Verify** (worktree, `PYTHONPATH=<worktree>/src`, root env): `python -m pytest tests/test_annotation_fixtures.py -q`
+22 passed; `python -m pytest -m "not integration" -q` 4275 passed, 64 deselected; `ruff check src workflow tests` 0;
+`uvx snakefmt==2.0.3 --check workflow Snakefile` 8 files unchanged; `snakemake -n --configfile
+.tests/integration/config/config.yaml` dry run OK; `npm --prefix web test` 1012 tests, 994 pass, 0 fail, 18 skipped;
+`npm --prefix web run build` built. Live: the builder ran twice against the real Zenodo and UniSave files (identical
+output) and `--requery` once (every query picks its pin).
+
+**Not verified:** no annotator has run on `tiny.faa` (the annotator cards measure what their tools say); the class of a
+MIBiG tiny protein rests on its MIBiG product name, of a Swiss-Prot one on the Pfam, zinc-finger or keyword record the
+builder checks; the correctness of MIBiG's labels is what the review is for.
 
 ## Reporting
 

@@ -116,6 +116,7 @@ copies the program. What they carry from third parties:
 
 | Fixture | Third-party content | Licence / terms | Note |
 | --- | --- | --- | --- |
+| `annotation/` | the BGC Annotate gold set (T264): MIBiG 4.0 accessions, names, products and gene-function categories of 32 entries; 16 UniProtKB/Swiss-Prot accessions, names and organisms; 21 protein sequences in `tiny.faa` (11 MIBiG translations, 10 Swiss-Prot sequences) | MIBiG: CC BY 4.0 (Zenodo 10.5281/zenodo.14835872, MIBiG 4.0.1); UniProt: CC BY 4.0 (`LICENSE` of the UniProt FTP site, which asks for its statement with each copy) | attribution required (section 4); the fixture's README and `NOTICE` reproduce UniProt's statement |
 | `antismash/` | antiSMASH 8.0.4 region GenBank and trimmed JSON of *A. fumigatus* Af293 (RefSeq `GCF_000002655.1`) | output of AGPL tool; KnownClusterBlast descriptions derived from MIBiG | MIBiG attribution (section 4) |
 | `mibig/` | 13 rows of antiSMASH's KnownClusterBlast `clusters.txt` (data version 4.0), antiSMASH's ranking, a DIAMOND tabular output | MIBiG: CC BY 4.0 (Zenodo 10.5281/zenodo.14835872, MIBiG 4.0.1) | attribution required (section 4) |
 | `bgc_mac/` | antiSMASH region of *P. destructans* (GenBank `GCA_001641265.1`), BGC-MAC/MAP CSVs | output of unlicensed code; the weights are CC BY 4.0 | numbers only |
@@ -287,8 +288,10 @@ signalp6,deeploc2 --licensed-package signalp6=<dir> --licensed-package deeploc2=
 - **Attribution, CC BY 4.0:** MIBiG ("MIBiG 4.0: advancing biosynthetic gene cluster curation
   through global collaboration", *Nucleic Acids Res.*, DOI 10.1093/nar/gkae1115; data repository
   Zenodo 10.5281/zenodo.14835872) for `tests/fixtures/mibig/clusters.txt` and the KnownClusterBlast
-  descriptions in the antiSMASH fixtures; BGC-MAC / BGC-MAP weights (Zenodo 10.5281/zenodo.20688675)
-  wherever their predictions are published.
+  descriptions in the antiSMASH fixtures, and for the BGC Annotate gold set `tests/fixtures/annotation/`; UniProt
+  ("UniProt: the Universal Protein Knowledgebase in 2025", *Nucleic Acids Res.*, DOI 10.1093/nar/gkae1010; its
+  statement reproduced with each copy) for the Swiss-Prot entries and sequences of that gold set; BGC-MAC / BGC-MAP
+  weights (Zenodo 10.5281/zenodo.20688675) wherever their predictions are published.
 - **Non-commercial restrictions the user inherits** (FunSuite downloads or calls these, never
   redistributes them): MEME Suite 4.11.2 (used by CASSIS, ICS-BGC and antiSMASH's CASSIS), PROSITE and SMART data
   (installed with InterProScan, section 3.4.1, whose unchecked rows belong to the same review), SUPERFAMILY's licence agreement, and ClassyFire's
