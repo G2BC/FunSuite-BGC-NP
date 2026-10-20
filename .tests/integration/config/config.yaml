@@ -41,6 +41,7 @@ tools:
     - "interproscan_ingest"
     - "context_ingest"
     - "localization"
+    - "transcription_factors"
   chemical_structure:
     - "chemical_structure"
   chemical_classification:

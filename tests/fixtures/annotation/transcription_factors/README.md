@@ -1,0 +1,53 @@
+# Real InterProScan 6.0.3.0 matches and DIAMOND hits for the transcription-factor annotator (T276)
+
+Genuine output, trimmed, not a hand-written approximation. It exists so that `transcription_factors`
+(`src/funsuite_bgc_np/bgc_annotate/tf.py`, spec `docs/bgc_annotate.md` §15) is tested against what InterProScan 6.0.3.0
+writes for the domains of the PI's list (`src/funsuite_bgc_np/resources/tf/tf_domains.tsv`) and what DIAMOND 2.2.8 answers
+against the known regulators `funsuite setup --tools tf_known_regulators` installs.
+
+## Provenance
+
+| item | value |
+| --- | --- |
+| input | `NC_007199.1` (*A. fumigatus* Af293 chromosome 6, RefSeq `GCF_000002655.1`): its 1,248 proteins |
+| InterProScan | 6.0.3.0 (`ebi-pf-team/interproscan6` commit `f3dd58b0`), InterPro 110.0, the 20 free members of the default set plus SignalP-Euk from the user's licensed copy; `--goterms --pathways --formats json,tsv` (card T256's run, used by the trees of T268, T269 and T275) |
+| DIAMOND | 2.2.8 (`funsuite-mibig-blast`), `blastp --very-sensitive --evalue 0.001 --max-target-seqs 0` against the 59 known regulators of `known_regulators.tsv` (UniProtKB, the entry versions it pins), run by `tf_known_regulators.KnownRegulatorSearch` on the twelve proteins below, each named by its sequence key |
+| trimmed by | `python tests/fixtures/annotation/transcription_factors/trim_tf_run.py <results>/NC_007199.1 tests/fixtures/annotation/transcription_factors <DIAMOND table>` (with the funsuite package importable; the same input gives the same bytes) |
+
+## What was kept and what was dropped
+
+Every value kept is the one InterProScan, the run's record or DIAMOND wrote.
+
+- Twelve proteins (`KEEP` in the script). The tests put the first nine in two consolidated BGCs of a synthetic tree and
+  leave the other three outside every BGC, where only the counts of the InterProScan run see them:
+  - `AFUA_6G09630`, GliZ of the gliotoxin cluster: a Zn(2)Cys(6) domain with canonical cysteine spacing and no
+    fungal-specific domain; DIAMOND finds it as itself (UniProt Q4WMK0, identity 1.0);
+  - `AFUA_6G07230`: a Zn(2)Cys(6) domain and a fungal-specific domain (PF04082);
+  - `AFUA_6G03430`: the Zn(2)Cys(6) entry IPR001138 through CDD and PROSITE only (no Pfam PF00172 match), cysteine
+    spacing not canonical;
+  - `AFUA_6G12150`: a bZIP protein, one family of the list (IPR004827 of Shelest 2017 and PF00170 of MycoCosm);
+  - `AFUA_6G00400`: the fungal-specific domain PF11951 alone;
+  - `AFUA_6G08450`: a Nab2-type zinc finger (PF14608), a `conditional` entry only;
+  - `AFUA_6G09530`: no match at all ("searched, no row");
+  - `AFUA_6G09940`: a Psq helix-turn-helix (IPR007889, a `te_confusable` DBD) on a protein that also matches the Tc5
+    transposase DNA-binding domain PF03221 of `te_domains.tsv`: the DBD does not count;
+  - `AFUA_6G05070`: the C2H2 family of the list (IPR007087's successors and PF12874, a `dbd` and a `conditional` entry);
+  - outside the BGCs: `AFUA_6G07800` (Zn(2)Cys(6)), `AFUA_6G02690` (C2H2, PF00096) and `AFUA_6G12522` (HSF and a
+    response-regulator receiver domain).
+- Of every kept result, only the matches the annotator reads: a signature or InterPro entry of the list
+  (`match_accessions`), a fungal-specific domain, a COILS coiled coil and a transposable-element Pfam family. SignalP 6's
+  predictions are dropped with the rest (the user's licensed copy, board decision 40). The GO and pathway
+  cross-references of a kept match (`goXRefs`, `pathwayXRefs`) are dropped: the annotator reads none.
+- `interproscan/interproscan.json`: InterProScan's JSON of the twelve results (re-serialised with one-space
+  indentation), its top-level release keys unchanged. `interproscan.tsv`: the rows of the same proteins and signatures,
+  unchanged. `proteins.fasta`: the twelve proteins as the run sent them.
+- `interproscan/NC_007199.1_interproscan_run.json`: the run's record, `proteome` and `results` recomputed for the trimmed
+  files with the product's own `interproscan.tsv_summary`; every absolute path is `<path>/<its last part>`.
+- `diamond_known_regulators.tsv`: DIAMOND's table for the twelve proteins, unchanged: GliZ against itself, and two hits
+  the thresholds refuse (CreA Q01981 at 45 % identity over 31 residues, Fum21 W7LKW1 at 35 %).
+
+## Licences
+
+Small analysis results of InterProScan (Apache-2.0) on the free members of its default set, and of DIAMOND (GPL-3.0)
+against UniProtKB entries (CC BY 4.0: the accessions and coordinates of the hits, no sequence of theirs). No member
+database, no model and no prediction of a licensed tool.

@@ -1,0 +1,190 @@
+accession	db	source	name_user	tf_role_proposed	tf_role	flags	rationale	curation_status	interpro_release	pfam_release	status	current_name	entry_type	integrated_in	pfam_clan	match_accessions	issues
+IPR000005	InterPro	Shelest2017	Helix-turn-helix, AraC type	dbd	dbd	bacterial_type	AraC-type HTH	confirmed	110.0		deleted					IPR018060;IPR018062;IPR020449	deleted
+IPR000007	InterPro	Shelest2017	Tubby, C-terminal	dbd	dbd		Tubby C-terminal DNA-binding	confirmed	110.0		current	Tubby, C-terminal	Domain			IPR000007	
+IPR000197	InterPro	Shelest2017	Zinc finger, TAZ-type	coregulator	coregulator		TAZ zinc finger: protein-interaction module of CBP/p300 co-activators	confirmed	110.0		current	Zinc finger, TAZ-type	Domain			IPR000197	
+IPR000232	InterPro	Shelest2017	Heat shock factor (HSF)-type, DNA-binding	dbd	dbd		HSF DNA-binding	confirmed	110.0		current	Heat shock factor (HSF)-type, DNA-binding	Domain			IPR000232	
+IPR000327	InterPro	Shelest2017	POU-specific	dbd	dbd		POU-specific	confirmed	110.0		current	POU-specific domain	Domain			IPR000327	name_differs
+IPR000418	InterPro	Shelest2017	Ets	dbd	dbd		Ets	confirmed	110.0		current	Ets domain	Domain			IPR000418	name_differs
+IPR000551	InterPro	Shelest2017	Bacterial regulatory protein, MerR	dbd	dbd	bacterial_type	MerR HTH	confirmed	110.0		current	MerR-type HTH domain	Domain			IPR000551	name_differs
+IPR000571	InterPro	Shelest2017	Zinc finger, CCCH-type	conditional	conditional	rna_binding	CCCH zinc fingers are mostly RNA-binding (TTP-like, splicing)	confirmed	110.0		current	Zinc finger, CCCH-type	Domain			IPR000571	
+IPR000679	InterPro	Shelest2017	Zinc finger, GATA-type	dbd	dbd		GATA zinc finger	confirmed	110.0		current	Zinc finger, GATA-type	Domain			IPR000679	
+IPR000792	InterPro	Shelest2017	Bacterial regulatory protein, LuxR	dbd	dbd	bacterial_type	LuxR HTH	confirmed	110.0		current	Transcription regulator LuxR-like, C-terminal	Domain			IPR000792	name_differs
+IPR000814	InterPro	Shelest2017	TATA-box binding	coregulator	coregulator	basal_machinery	TBP: basal machinery	confirmed	110.0		current	TATA-box binding protein	Family			IPR000814	name_differs
+IPR000818	InterPro	Shelest2017	TEA/ATTS	dbd	dbd		TEA/ATTS	confirmed	110.0		current	TEA/ATTS domain	Domain			IPR000818	name_differs
+IPR000835	InterPro	Shelest2017	Bacterial regulatory protein, MarR	dbd	dbd	bacterial_type	MarR HTH	confirmed	110.0		current	MarR-type HTH domain	Domain			IPR000835	name_differs
+IPR000843	InterPro	Shelest2017	Bacterial regulatory protein, LacI	dbd	dbd	bacterial_type	LacI HTH	confirmed	110.0		current	LacI-type HTH domain	Domain			IPR000843	name_differs
+IPR000944	InterPro	Shelest2017	Transcriptional regulator, Rrf2	dbd	dbd	bacterial_type	Rrf2 HTH	confirmed	110.0		current	Transcription regulator Rrf2	Family			IPR000944	name_differs
+IPR000967	InterPro	Shelest2017	Zinc finger, NF-X1-type	dbd	dbd		NF-X1 zinc finger	confirmed	110.0		current	Zinc finger, NF-X1-type	Domain			IPR000967	
+IPR001034	InterPro	Shelest2017	Bacterial regulatory protein, DeoR N-terminal	dbd	dbd	bacterial_type	DeoR HTH	confirmed	110.0		current	DeoR-type HTH domain	Domain			IPR001034	name_differs
+IPR001083	InterPro	Shelest2017	Copper fist DNA-binding	dbd	dbd		Copper fist (Ace1/Mac1)	confirmed	110.0		current	Copper fist DNA-binding domain	Domain			IPR001083	name_differs
+IPR001138	InterPro	Shelest2017	Zn_cluster	dbd	dbd		Zn(2)Cys(6) fungal-type DNA-binding	confirmed	110.0		current	Zn(2)Cys(6) fungal-type DNA-binding domain	Domain			IPR001138	name_differs
+IPR001275	InterPro	Shelest2017	DM DNA-binding	dbd	dbd		DM DNA-binding	confirmed	110.0		current	DM DNA-binding domain	Domain			IPR001275	name_differs
+IPR001289	InterPro	Shelest2017	CCAAT-binding transcription factor, subunit B	dbd	dbd		CCAAT-binding NF-YA/HapB	confirmed	110.0		current	Nuclear transcription factor Y subunit A	Family			IPR001289	name_differs
+IPR001356	InterPro	Shelest2017	Homeobox	dbd	dbd		Homeobox	confirmed	110.0		current	Homeodomain	Domain			IPR001356	name_differs
+IPR001387	InterPro	Shelest2017	Helix-turn-helix type 3	dbd	dbd		Cro/C1-type HTH	confirmed	110.0		current	Cro/C1-type, helix-turn-helix domain	Domain			IPR001387	name_differs
+IPR001471	InterPro	Shelest2017	Pathogenesis-related transcriptional factor and ERF, DNA-binding	dbd	dbd		AP2/ERF DNA-binding	confirmed	110.0		current	AP2/ERF domain	Domain			IPR001471	name_differs
+IPR001523	InterPro	Shelest2017	Paired box protein, N-terminal	dbd	dbd	te_confusable	Paired domain; related to Tc1/mariner transposase DNA-binding domains	confirmed	110.0		current	Paired domain	Domain			IPR001523	name_differs
+IPR001699	InterPro	Shelest2017	Transcription factor, T-box	dbd	dbd		T-box	confirmed	110.0		current	T-box transcription factor	Family			IPR001699	name_differs
+IPR001766	InterPro	Shelest2017	Fork head transcription factor	dbd	dbd		Forkhead	confirmed	110.0		current	Fork head domain	Domain			IPR001766	name_differs
+IPR001808	InterPro	Shelest2017	Bacterial regulatory protein, Crp	dbd	dbd	bacterial_type	Crp HTH	confirmed	110.0		deleted					IPR012318;IPR018335	deleted
+IPR001845	InterPro	Shelest2017	Bacterial regulatory protein, ArsR	dbd	dbd	bacterial_type	ArsR HTH	confirmed	110.0		current	HTH ArsR-type DNA-binding domain	Domain			IPR001845	name_differs
+IPR001878	InterPro	Shelest2017	Zinc finger, CCHC-type	conditional	conditional	rna_binding;te_confusable	CCHC zinc knuckles: mostly RNA-binding, also retrotransposon Gag	confirmed	110.0		current	Zinc finger, CCHC-type	Domain			IPR001878	
+IPR002059	InterPro	Shelest2017	Cold-shock protein, DNA-binding	conditional	conditional	rna_binding	Cold-shock domain: mostly RNA chaperones in fungi	confirmed	110.0		current	Cold-shock domain, DNA-binding	Domain			IPR002059	name_differs
+IPR002100	InterPro	Shelest2017	Transcription factor, MADS-box	dbd	dbd		MADS-box	confirmed	110.0		current	Transcription factor, MADS-box	Domain			IPR002100	
+IPR002197	InterPro	Shelest2017	Helix-turn-helix, Fis-type	dbd	dbd	bacterial_type	Fis HTH	confirmed	110.0		current	DNA binding HTH domain, Fis-type	Domain			IPR002197	name_differs
+IPR002653	InterPro	Shelest2017	Zinc finger, A20-type	conditional	conditional		A20 zinc finger: ubiquitin-related	confirmed	110.0		current	Zinc finger, A20-type	Domain			IPR002653	
+IPR003150	InterPro	Shelest2017	DNA-binding RFX	dbd	dbd		RFX DNA-binding	confirmed	110.0		current	DNA-binding RFX-type, winged-helix domain	Domain			IPR003150	name_differs
+IPR003163	InterPro	Shelest2017	APSES-type DNA-binding domain	dbd	dbd		APSES DNA-binding	confirmed	110.0		current	Transcription regulator HTH, APSES-type DNA-binding domain	Domain			IPR003163	name_differs
+IPR003316	InterPro	Shelest2017	Transcription factor E2F/dimerisation partner (TDP)	dbd	dbd		E2F/DP	confirmed	110.0		current	E2F/DP family, winged-helix DNA-binding domain	Domain			IPR003316	name_differs
+IPR003656	InterPro	Shelest2017	Zinc finger, BED-type predicted	dbd	dbd	te_confusable	BED zinc finger; also in hAT transposases	confirmed	110.0		current	Zinc finger, BED-type	Domain			IPR003656	name_differs
+IPR003657	InterPro	Shelest2017	DNA-binding WRKY	dbd	dbd		WRKY	confirmed	110.0		current	WRKY domain	Domain			IPR003657	name_differs
+IPR003902	InterPro	Shelest2017	Transcriptional regulator, GCM-like	dbd	dbd		GCM-like	confirmed	110.0		current	Transcription regulator GCM domain	Domain			IPR003902	name_differs
+IPR003958	InterPro	Shelest2017	Transcription factor CBF/NF-Y/archaeal histone	coregulator	coregulator		Histone-fold CBF/NF-Y subunits (DNA specificity comes from NF-YA/HapB)	confirmed	110.0		current	Transcription factor CBF/NF-Y/archaeal histone domain	Domain			IPR003958	name_differs
+IPR004022	InterPro	Shelest2017	DDT	coregulator	coregulator	chromatin	DDT: chromatin remodelling	confirmed	110.0		deleted					IPR018501	deleted
+IPR004181	InterPro	Shelest2017	Zinc finger, MIZ-type	coregulator	coregulator		MIZ zinc finger: SUMO ligase	confirmed	110.0		current	Zinc finger, MIZ-type	Domain			IPR004181	
+IPR004198	InterPro	Shelest2017	Zinc finger, C5HC2-type	coregulator	coregulator	chromatin	C5HC2 zinc finger: JARID histone demethylases	confirmed	110.0		current	Zinc finger, C5HC2-type	Domain			IPR004198	
+IPR004333	InterPro	Shelest2017	Transcription factor, SBP-box	dbd	dbd		SBP-box	confirmed	110.0		current	SBP domain	Domain			IPR004333	name_differs
+IPR004645	InterPro	Shelest2017	DNA-binding protein Tfx	dbd	dbd	bacterial_type	Tfx (archaeal)	confirmed	110.0		current	DNA-binding protein Tfx, archaea	Family			IPR004645	name_differs
+IPR004823	InterPro	Shelest2017	TATA box binding protein associated factor (TAF)	coregulator	coregulator	basal_machinery	TAF	confirmed	110.0		current	TATA box binding protein associated factor (TAF), histone-like fold domain	Domain			IPR004823	name_differs
+IPR004826	InterPro	Shelest2017	Maf transcription factor	dbd	dbd		Maf bZIP	confirmed	110.0		current	Basic leucine zipper domain, Maf-type	Domain			IPR004826	name_differs
+IPR004827	InterPro	Shelest2017	Basic-leucine zipper (bZIP) transcription factor	dbd	dbd		bZIP	confirmed	110.0		current	Basic-leucine zipper domain	Domain			IPR004827	name_differs
+IPR005011	InterPro	Shelest2017	SART-1 protein	conditional	conditional	splicing	SART-1: U4/U6.U5 tri-snRNP splicing factor	confirmed	110.0		current	SNU66/SART1 family	Family			IPR005011	name_differs
+IPR006780	InterPro	Shelest2017	YABBY protein	dbd	dbd		YABBY	confirmed	110.0		current	YABBY protein	Family			IPR006780	
+IPR006856	InterPro	Shelest2017	Mating-type protein MAT alpha 1	dbd	dbd		MAT alpha1 (mating-type HMG/alpha box)	confirmed	110.0		current	Mating-type protein MAT alpha 1, HMG-box	Domain			IPR006856	name_differs
+IPR007087	InterPro	Shelest2017	Zinc finger, C2H2-type	dbd	dbd		C2H2 zinc finger	confirmed	110.0		deleted					IPR013087;IPR041697;PF13465	deleted
+IPR007196	InterPro	Shelest2017	CCR4-Not complex component, Not1	coregulator	coregulator		CCR4-Not Not1	confirmed	110.0		current	CCR4-Not complex component, Not1, C-terminal	Domain			IPR007196	name_differs
+IPR007396	InterPro	Shelest2017	Negative transcriptional regulator	conditional	conditional	enzyme_fold	PaiB-like FMN-binding split barrel (verify name); fold shared with flavin enzymes	confirmed	110.0		current	Transcriptional regulator PAI 2-type	Family			IPR007396	name_differs
+IPR007604	InterPro	Shelest2017	CP2 transcription factor	dbd	dbd		CP2	confirmed	110.0		current	CP2 transcription factor	Domain			IPR007604	
+IPR007889	InterPro	Shelest2017	Helix-turn-helix, Psq	dbd	dbd	te_confusable	Psq HTH; also in pogo transposases	confirmed	110.0		current	DNA binding HTH domain, Psq-type	Domain			IPR007889	name_differs
+IPR008895	InterPro	Shelest2017	YL1 nuclear	coregulator	coregulator	chromatin	YL1 (SWR1 complex)	confirmed	110.0		deleted					IPR046757;PTHR13275	deleted
+IPR008917	InterPro	Shelest2017	Eukaryotic transcription factor, Skn-1-like, DNA-binding	dbd	dbd	superfamily_suspected	Skn-1-like DNA-binding (superfamily; verify type)	confirmed	110.0		current	Transcription factor, Skn-1-like, DNA-binding domain superfamily	Homologous_superfamily			IPR008917	name_differs;homologous_superfamily;superfamily_role_kept_dbd
+IPR008967	InterPro	Shelest2017	p53-like transcription factor, DNA-binding	dbd	dbd	superfamily_suspected	p53-like TF DNA-binding superfamily (includes NDT80/velvet-type folds; verify)	confirmed	110.0		current	p53-like transcription factor, DNA-binding domain superfamily	Homologous_superfamily			IPR008967	name_differs;homologous_superfamily;superfamily_role_kept_dbd
+IPR009044	InterPro	Shelest2017	ssDNA-binding transcriptional regulator	coregulator	coregulator	superfamily_suspected	PC4-like ssDNA-binding co-activator	confirmed	110.0		current	ssDNA-binding transcriptional regulator	Homologous_superfamily			IPR009044	homologous_superfamily;superfamily_role_kept_coregulator
+IPR009057	InterPro	Shelest2017	Homeodomain-like	conditional	conditional	superfamily_suspected;te_confusable	Homeodomain-like superfamily: includes Myb/SANT and transposase HTH domains	confirmed	110.0		current	Homeodomain-like superfamily	Homologous_superfamily			IPR009057	name_differs;homologous_superfamily
+IPR009061	InterPro	Shelest2017	Putative DNA binding	conditional	conditional	superfamily_suspected	Putative DNA-binding superfamily: broad	confirmed	110.0		current	Putative DNA-binding domain superfamily	Homologous_superfamily			IPR009061	name_differs;homologous_superfamily
+IPR009395	InterPro	Shelest2017	GCN5-like 1	conditional	conditional	name_confusable	GCN5-like 1 (BLOC-1 subunit), not a transcription regulator by function (verify)	confirmed	110.0		current	Biogenesis of lysosome-related organelles complex 1 subunit 1	Family			IPR009395	name_differs
+IPR010666	InterPro	Shelest2017	Zinc finger, GRF-type	conditional	conditional	enzyme_fold	GRF zinc finger: found in DNA repair enzymes (topoisomerase III, APE2)	confirmed	110.0		current	Zinc finger, GRF-type	Domain			IPR010666	
+IPR010770	InterPro	Shelest2017	SGT1	coregulator	coregulator		SGT1/ECD transcription regulator family	confirmed	110.0		current	Ecd family	Family			IPR010770	name_differs
+IPR010919	InterPro	Shelest2017	SAND-like	dbd	dbd	superfamily_suspected	SAND-like (verify type)	confirmed	110.0		current	SAND-like domain superfamily	Homologous_superfamily			IPR010919	name_differs;homologous_superfamily;superfamily_role_kept_dbd
+IPR010921	InterPro	Shelest2017	Trp repressor/replication initiator	conditional	conditional	superfamily_suspected	Trp repressor/replication initiator superfamily: broad	confirmed	110.0		current	Trp repressor/replication initiator	Homologous_superfamily			IPR010921	homologous_superfamily
+IPR010982	InterPro	Shelest2017	Lambda repressor-like, DNA-binding	conditional	conditional	superfamily_suspected	Lambda repressor-like superfamily: broad (includes MBF1 co-activator HTH)	confirmed	110.0		current	Lambda repressor-like, DNA-binding domain superfamily	Homologous_superfamily			IPR010982	name_differs;homologous_superfamily
+IPR010985	InterPro	Shelest2017	Ribbon-helix-helix	conditional	conditional	superfamily_suspected	Ribbon-helix-helix superfamily: broad	confirmed	110.0		current	Ribbon-helix-helix	Homologous_superfamily			IPR010985	homologous_superfamily
+IPR011598	InterPro	Shelest2017	Helix-loop-helix DNA-binding	dbd	dbd		bHLH	confirmed	110.0		current	Myc-type, basic helix-loop-helix (bHLH) domain	Domain			IPR011598	name_differs
+IPR012294	InterPro	Shelest2017	Transcription factor TFIID, C-terminal/DNA glycosylase, N-terminal	conditional	conditional	superfamily_suspected;enzyme_fold	Fold shared with DNA glycosylases (enzymes)	confirmed	110.0		deleted					SSF55945	deleted;no_successor_entry
+IPR013921	InterPro	Shelest2017	TATA-binding related factor	coregulator	coregulator	basal_machinery	TBP-related factor	confirmed	110.0		current	Mediator complex, subunit Med20	Family			IPR013921	name_differs
+IPR013932	InterPro	Shelest2017	TATA-binding protein interacting (TIP20)	coregulator	coregulator		TBP-interacting protein (TIP120/CAND1-related; verify)	confirmed	110.0		current	TATA-binding protein interacting (TIP20)	Domain			IPR013932	
+IPR015988	InterPro	Shelest2017	STAT transcription factor, coiled coil	coregulator	coregulator		STAT coiled coil (not the DNA-binding domain)	confirmed	110.0		current	STAT transcription factor, coiled coil	Homologous_superfamily			IPR015988	homologous_superfamily;superfamily_role_kept_coregulator
+IPR016032	InterPro	Shelest2017	Signal transduction response regulator, C-terminal effector	dbd	dbd	bacterial_type;superfamily_suspected	Response-regulator C-terminal effector (DNA-binding) superfamily	confirmed	110.0		current	Signal transduction response regulator, C-terminal effector	Homologous_superfamily			IPR016032	homologous_superfamily;superfamily_role_kept_dbd
+IPR016177	InterPro	Shelest2017	DNA-binding, integrase-type	conditional	conditional	superfamily_suspected;te_confusable	DNA-binding domain superfamily incl. integrase-type	confirmed	110.0		current	DNA-binding domain superfamily	Homologous_superfamily			IPR016177	name_differs;homologous_superfamily
+IPR024061	InterPro	Shelest2017	NDT80 DNA-binding domain	dbd	dbd		NDT80 DNA-binding	confirmed	110.0		current	NDT80, DNA-binding domain	Domain			IPR024061	name_differs
+IPR025659	InterPro	Shelest2017	Tubby C-terminal-like domain	dbd	dbd		Tubby C-terminal-like	confirmed	110.0		current	Tubby-like, C-terminal	Homologous_superfamily			IPR025659	name_differs;homologous_superfamily;superfamily_role_kept_dbd
+IPR012340	InterPro	Shelest2017	Nucleic acid-binding, OB-fold	conditional	conditional	superfamily_suspected;enzyme_fold	OB-fold superfamily: very broad (tRNA synthetases, RPA, exosome)	confirmed	110.0		current	Nucleic acid-binding, OB-fold	Homologous_superfamily			IPR012340	homologous_superfamily
+PF00010	Pfam	MycoCosm	Helix-loop-helix DNA-binding domain	dbd	dbd		bHLH	confirmed	110.0	38.2	current	Helix-loop-helix DNA-binding domain	Domain	IPR011598	CL0827	PF00010	
+PF00046	Pfam	MycoCosm	Homeodomain	dbd	dbd		Homeodomain	confirmed	110.0	38.2	current	Homeodomain	Domain	IPR001356	CL0123	PF00046	
+PF00072	Pfam	MycoCosm	Response regulator receiver domain	coregulator	coregulator	signalling	Response regulator receiver (two-component signalling)	confirmed	110.0	38.2	current	Response regulator receiver domain	Domain	IPR001789	CL0304	PF00072	
+PF00096	Pfam	MycoCosm	Zinc finger, C2H2 type	dbd	dbd		C2H2 zinc finger	confirmed	110.0	38.2	current	Zinc finger, C2H2 type	Domain	IPR013087	CL0361	PF00096	
+PF00097	Pfam	MycoCosm	Zinc finger, C3HC4 type (RING finger)	conditional	conditional		RING finger: E3 ubiquitin ligases	confirmed	110.0	38.2	current	Zinc finger, C3HC4 type (RING finger)	Domain	IPR018957	CL0229	PF00097	
+PF00170	Pfam	MycoCosm	bZIP transcription factor	dbd	dbd		bZIP	confirmed	110.0	38.2	current	bZIP transcription factor	Coiled_coil	IPR004827	CL0018	PF00170	
+PF00172	Pfam	MycoCosm	Fungal Zn(2)-Cys(6) binuclear cluster domain	dbd	dbd		Zn(2)Cys(6)	confirmed	110.0	38.2	current	Fungal Zn(2)-Cys(6) binuclear cluster domain	Domain	IPR001138	CL0914	PF00172	
+PF00176	Pfam	MycoCosm	SNF2-related domain	coregulator	coregulator	chromatin	SNF2 ATPase: chromatin remodelling	confirmed	110.0	38.2	current	SNF2-related domain	Domain	IPR000330	CL0023	PF00176	
+PF00249	Pfam	MycoCosm	Myb-like DNA-binding domain	dbd	dbd		Myb/SANT	confirmed	110.0	38.2	current	Myb-like DNA-binding domain	Domain	IPR001005	CL0123	PF00249	
+PF00250	Pfam	MycoCosm	Forkhead domain	dbd	dbd		Forkhead	confirmed	110.0	38.2	current	Forkhead domain	Domain	IPR001766	CL0123	PF00250	
+PF00313	Pfam	MycoCosm	'Cold-shock' DNA-binding domain	conditional	conditional	rna_binding	Cold-shock domain: mostly RNA chaperones in fungi	confirmed	110.0	38.2	current	'Cold-shock' DNA-binding domain	Domain	IPR002059	CL0021	PF00313	
+PF00319	Pfam	MycoCosm	SRF-type transcription factor (DNA-binding and dimerisation domain)	dbd	dbd		SRF/MADS	confirmed	110.0	38.2	current	SRF-type transcription factor (DNA-binding and dimerisation domain)	Domain	IPR002100		PF00319	
+PF00320	Pfam	MycoCosm	GATA zinc finger	dbd	dbd		GATA zinc finger	confirmed	110.0	38.2	current	GATA zinc finger	Domain	IPR000679	CL0839	PF00320	
+PF00352	Pfam	MycoCosm	Transcription factor TFIID (or TATA-binding protein, TBP)	coregulator	coregulator	basal_machinery	TBP	confirmed	110.0	38.2	current	Transcription factor TFIID (or TATA-binding protein, TBP)	Domain	IPR000814	CL0407	PF00352	
+PF00397	Pfam	MycoCosm	WW domain	conditional	conditional		WW: protein-interaction module in many proteins	confirmed	110.0	38.2	current	WW domain	Domain	IPR001202	CL0680	PF00397	
+PF00447	Pfam	MycoCosm	HSF-type DNA-binding	dbd	dbd		HSF DNA-binding	confirmed	110.0	38.2	current	HSF-type DNA-binding	Domain	IPR000232	CL0123	PF00447	
+PF00498	Pfam	MycoCosm	FHA domain	conditional	conditional		FHA: phosphopeptide binding, many proteins	confirmed	110.0	38.2	current	FHA domain	Family	IPR000253	CL0357	PF00498	
+PF00505	Pfam	MycoCosm	HMG (high mobility group) box	dbd	dbd		HMG box	confirmed	110.0	38.2	current	HMG (high mobility group) box	Domain	IPR009071	CL0114	PF00505	
+PF00569	Pfam	MycoCosm	Zinc finger, ZZ type	coregulator	coregulator		ZZ zinc finger (Ada2-type co-activators)	confirmed	110.0	38.2	current	Zinc finger, ZZ type	Domain	IPR000433	CL0229	PF00569	
+PF00583	Pfam	MycoCosm	Acetyltransferase (GNAT) family	conditional	conditional	sm_enzyme_confusable	GNAT acetyltransferase: frequent tailoring enzyme in BGCs	confirmed	110.0	38.2	current	Acetyltransferase (GNAT) family	Family	IPR000182	CL0257	PF00583	
+PF00628	Pfam	MycoCosm	PHD-finger	coregulator	coregulator	chromatin	PHD finger: chromatin reader	confirmed	110.0	38.2	current	PHD-finger	Domain	IPR019787	CL0229	PF00628	
+PF00642	Pfam	MycoCosm	Zinc finger C-x8-C-x5-C-x3-H type (and similar)	conditional	conditional	rna_binding	CCCH zinc finger: mostly RNA-binding	confirmed	110.0	38.2	current	Zinc finger C-x8-C-x5-C-x3-H type (and similar)	Family	IPR000571	CL0537	PF00642	
+PF00643	Pfam	MycoCosm	B-box zinc finger	conditional	conditional		B-box zinc finger	confirmed	110.0	38.2	current	B-box zinc finger	Domain	IPR000315	CL0782	PF00643	
+PF00649	Pfam	MycoCosm	Copper fist DNA binding domain	dbd	dbd		Copper fist	confirmed	110.0	38.2	current	Copper fist DNA binding domain	Domain	IPR001083		PF00649	
+PF00651	Pfam	MycoCosm	BTB/POZ domain	conditional	conditional		BTB/POZ: protein-interaction module	confirmed	110.0	38.2	current	BTB/POZ domain	Domain	IPR000210	CL0033	PF00651	
+PF00808	Pfam	MycoCosm	Histone-like transcription factor (CBF/NF-Y) and archaeal histone	coregulator	coregulator		Histone-fold CBF/NF-Y subunits	confirmed	110.0	38.2	current	Histone-like transcription factor (CBF/NF-Y) and archaeal histone	Domain	IPR003958	CL0012	PF00808	
+PF00856	Pfam	MycoCosm	SET domain	coregulator	coregulator	chromatin	SET: histone/protein lysine methyltransferase	confirmed	110.0	38.2	current	SET domain	Family	IPR001214	CL0489	PF00856	
+PF00989	Pfam	MycoCosm	PAS fold	conditional	conditional		PAS: sensor module in many proteins (bHLH-PAS TFs are caught by PF00010)	confirmed	110.0	38.2	current	PAS fold	Domain	IPR013767	CL0183	PF00989	
+PF01125	Pfam	MycoCosm	Pre-mRNA-splicing factor BUD31	conditional	conditional	splicing	BUD31: pre-mRNA splicing	confirmed	110.0	38.2	current	Pre-mRNA-splicing factor BUD31	Domain	IPR001748		PF01125	
+PF01285	Pfam	MycoCosm	TEA/ATTS domain	dbd	dbd		TEA/ATTS	confirmed	110.0	38.2	current	TEA/ATTS domain	Domain	IPR000818	CL0123	PF01285	
+PF01381	Pfam	MycoCosm	Helix-turn-helix	dbd	dbd		HTH_3 (Cro/C1-type)	confirmed	110.0	38.2	current	Helix-turn-helix	Domain	IPR001387	CL0123	PF01381	
+PF01388	Pfam	MycoCosm	ARID/BRIGHT DNA binding domain	dbd	dbd		ARID/BRIGHT	confirmed	110.0	38.2	current	ARID/BRIGHT DNA binding domain	Domain	IPR001606	CL0123	PF01388	
+PF01422	Pfam	MycoCosm	NF-X1 type zinc finger	dbd	dbd		NF-X1 zinc finger	confirmed	110.0	38.2	current	NF-X1 type zinc finger	Family	IPR000967		PF01422	
+PF01753	Pfam	MycoCosm	MYND finger	coregulator	coregulator		MYND zinc finger: protein interaction	confirmed	110.0	38.2	current	MYND finger	Domain	IPR002893	CL0175	PF01753	
+PF02002	Pfam	MycoCosm	TFIIE alpha subunit	coregulator	coregulator	basal_machinery	TFIIE alpha	confirmed	110.0	38.2	current	TFIIE alpha subunit	Domain	IPR024550	CL0123	PF02002	
+PF02045	Pfam	MycoCosm	CCAAT-binding transcription factor (CBF-B/NF-YA) subunit B	dbd	dbd		CCAAT-binding NF-YA/HapB	confirmed	110.0	38.2	current	CCAAT-binding transcription factor (CBF-B/NF-YA) subunit B	Domain	IPR001289		PF02045	
+PF02178	Pfam	MycoCosm	AT hook motif	coregulator	coregulator	chromatin	AT hook: non-specific minor-groove binding	confirmed	110.0	38.2	current	AT hook motif	Conserved_site	IPR017956		PF02178	
+PF02200	Pfam	MycoCosm	STE like transcription factor	dbd	dbd		STE-like (Ste12)	confirmed	110.0	38.2	current	STE like transcription factor	Domain	IPR003120		PF02200	
+PF02201	Pfam	MycoCosm	SWIB/MDM2 domain	coregulator	coregulator	chromatin	SWIB/MDM2	confirmed	110.0	38.2	current	SWIB/MDM2 domain	Domain	IPR003121	CL0906	PF02201	
+PF02229	Pfam	MycoCosm	Transcriptional Coactivator p15 (PC4)	coregulator	coregulator		PC4 co-activator	confirmed	110.0	38.2	current	Transcriptional Coactivator p15 (PC4)	Domain	IPR003173	CL0609	PF02229	
+PF02257	Pfam	MycoCosm	RFX DNA-binding domain	dbd	dbd		RFX	confirmed	110.0	38.2	current	RFX DNA-binding domain	Domain	IPR003150	CL0123	PF02257	
+PF02268	Pfam	MycoCosm	Transcription initiation factor IIA, gamma subunit, helical domain	coregulator	coregulator	basal_machinery	TFIIA gamma	confirmed	110.0	38.2	current	Transcription initiation factor IIA, gamma subunit, helical domain	Domain	IPR015872		PF02268	
+PF02373	Pfam	MycoCosm	JmjC domain, hydroxylase	conditional	conditional	sm_enzyme_confusable	JmjC: Fe(II)/2-oxoglutarate hydroxylase fold (tailoring-like chemistry)	confirmed	110.0	38.2	current	JmjC domain, hydroxylase	Domain	IPR003347	CL0029	PF02373	
+PF02671	Pfam	MycoCosm	Paired amphipathic helix repeat	coregulator	coregulator		PAH (Sin3 co-repressor)	confirmed	110.0	38.2	current	Paired amphipathic helix repeat	Repeat	IPR003822	CL0829	PF02671	
+PF02751	Pfam	MycoCosm	Transcription initiation factor IIA, gamma subunit	coregulator	coregulator	basal_machinery	TFIIA gamma	confirmed	110.0	38.2	current	Transcription initiation factor IIA, gamma subunit	Domain	IPR015871		PF02751	
+PF02791	Pfam	MycoCosm	DDT domain	coregulator	coregulator	chromatin	DDT	confirmed	110.0	38.2	current	DDT domain	Family	IPR018501		PF02791	
+PF02891	Pfam	MycoCosm	MIZ/SP-RING zinc finger	coregulator	coregulator		MIZ/SP-RING: SUMO ligase	confirmed	110.0	38.2	current	MIZ/SP-RING zinc finger	Domain	IPR004181	CL0229	PF02891	
+PF02928	Pfam	MycoCosm	C5HC2 zinc finger	coregulator	coregulator	chromatin	C5HC2 zinc finger (JARID)	confirmed	110.0	38.2	current	C5HC2 zinc finger	Domain	IPR004198		PF02928	
+PF03101	Pfam	MycoCosm	FAR1 DNA-binding domain	dbd	dbd	te_confusable	FAR1 DNA-binding; derived from MULE transposases	confirmed	110.0	38.2	current	FAR1 DNA-binding domain	Domain	IPR004330	CL0274	PF03101	
+PF03343	Pfam	MycoCosm	SART-1 family	conditional	conditional	splicing	SART-1: splicing factor	confirmed	110.0	38.2	current	SART-1 family	Family	IPR005011		PF03343	
+PF03615	Pfam	MycoCosm	GCM motif protein	dbd	dbd		GCM	confirmed	110.0	38.2	current	GCM motif protein	Domain	IPR003902	CL0274	PF03615	
+PF03660	Pfam	MycoCosm	PHF5-like protein	conditional	conditional	splicing	PHF5-like: splicing factor	confirmed	110.0	38.2	current	PHF5-like protein	Domain	IPR005345		PF03660	
+PF03847	Pfam	MycoCosm	Transcription initiation factor TFIID subunit A	coregulator	coregulator	basal_machinery	TFIID subunit	confirmed	110.0	38.2	current	Transcription initiation factor TFIID subunit A	Domain	IPR003228	CL0012	PF03847	
+PF03849	Pfam	MycoCosm	Transcription factor Tfb2	coregulator	coregulator	basal_machinery	TFIIH subunit Tfb2	confirmed	110.0	38.2	current	Transcription factor Tfb2	Family	IPR004598		PF03849	
+PF03909	Pfam	MycoCosm	BSD domain	coregulator	coregulator	basal_machinery	BSD (TFIIH p62-type)	confirmed	110.0	38.2	current	BSD domain	Domain	IPR005607		PF03909	
+PF03914	Pfam	MycoCosm	CBF/Mak21 family	conditional	conditional	name_confusable	CBF/Mak21: ribosome biogenesis (Noc family), not CCAAT-binding factor	confirmed	110.0	38.2	current	CBF/Mak21 family	Repeat	IPR005612	CL0020	PF03914	
+PF04054	Pfam	MycoCosm	CCR4-Not complex component, Not1	coregulator	coregulator		CCR4-Not Not1	confirmed	110.0	38.2	current	CCR4-Not complex component, Not1	Repeat	IPR007196	CL0020	PF04054	
+PF04078	Pfam	MycoCosm	Cell differentiation family, Rcd1-like	coregulator	coregulator		Rcd1/CNOT9	confirmed	110.0	38.2	current	Cell differentiation family, Rcd1-like	Repeat	IPR007216	CL0020	PF04078	
+PF04082	Pfam	MycoCosm	Fungal specific transcription factor domain	dbd	dbd	tf_specific_non_dbd	Fungal-specific TF middle homology region: not DNA-binding but TF-specific; counts as TF evidence	confirmed	110.0	38.2	current	Fungal specific transcription factor domain	Domain	IPR007219	CL0507	PF04082	
+PF04153	Pfam	MycoCosm	NOT2/NOT3/NOT5 C-terminal	coregulator	coregulator		NOT2/NOT3/NOT5	confirmed	110.0	38.2	current	NOT2/NOT3/NOT5 C-terminal	Domain	IPR007282	CL0010	PF04153	
+PF04218	Pfam	MycoCosm	CENP-B N-terminal DNA-binding domain	dbd	dbd	te_confusable	CENP-B N-terminal HTH; common in pogo/Tc1 transposases	confirmed	110.0	38.2	current	CENP-B N-terminal DNA-binding domain	Domain	IPR007889	CL0123	PF04218	
+PF04299	Pfam	MycoCosm	Putative FMN-binding domain	conditional	conditional	enzyme_fold	FMN-binding split barrel (PaiB-like); fold shared with flavin enzymes	confirmed	110.0	38.2	current	Putative FMN-binding domain	Family	IPR007396	CL0336	PF04299	
+PF04383	Pfam	MycoCosm	KilA-N domain	dbd	dbd		KilA-N/APSES	confirmed	110.0	38.2	current	KilA-N domain	Domain	IPR018004	CL0123	PF04383	
+PF04684	Pfam	MycoCosm	BAF1 / ABF1 chromatin reorganising factor	dbd	dbd		BAF1/ABF1 (general regulatory factor)	confirmed	110.0	38.2	current	BAF1 / ABF1 chromatin reorganising factor	Family	IPR006774		PF04684	
+PF04690	Pfam	MycoCosm	YABBY protein, C-terminal	dbd	dbd		YABBY C-terminal	confirmed	110.0	38.2	current	YABBY protein, C-terminal	Domain	IPR056775	CL0114	PF04690	
+PF04855	Pfam	MycoCosm	SNF5 / SMARCB1 / INI1	coregulator	coregulator	chromatin	SNF5 (SWI/SNF)	confirmed	110.0	38.2	current	SNF5 / SMARCB1 / INI1	Family	IPR006939		PF04855	
+PF04910	Pfam	MycoCosm	Transcriptional repressor TCF25	coregulator	coregulator		TCF25	confirmed	110.0	38.2	current	Transcriptional repressor TCF25	Repeat	IPR006994	CL0020	PF04910	
+PF05179	Pfam	MycoCosm	RNA pol II accessory factor, Cdc73 family, C-terminal	coregulator	coregulator		Cdc73 (PAF1 complex)	confirmed	110.0	38.2	current	RNA pol II accessory factor, Cdc73 family, C-terminal	Domain	IPR031336	CL0023	PF05179	
+PF05669	Pfam	MycoCosm	SOH1	coregulator	coregulator	basal_machinery	SOH1/Med31	confirmed	110.0	38.2	current	SOH1	Family	IPR008831		PF05669	
+PF05764	Pfam	MycoCosm	YL1 nuclear protein	coregulator	coregulator	chromatin	YL1	confirmed	110.0	38.2	current	YL1 nuclear protein	Family	IPR046757		PF05764	
+PF05920	Pfam	MycoCosm	Homeobox KN domain	dbd	dbd		Homeobox KN	confirmed	110.0	38.2	current	Homeobox KN domain	Family	IPR008422	CL0123	PF05920	
+PF05983	Pfam	MycoCosm	MED7 protein	coregulator	coregulator	basal_machinery	Mediator Med7	confirmed	110.0	38.2	current	MED7 protein	Family	IPR009244		PF05983	
+PF07093	Pfam	MycoCosm	SGT1 protein	coregulator	coregulator		SGT1/ECD	confirmed	110.0	38.2	current	SGT1 protein	Family	IPR010770		PF07093	
+PF07544	Pfam	MycoCosm	RNA polymerase II transcription mediator complex subunit 9	coregulator	coregulator	basal_machinery	Mediator Med9	confirmed	110.0	38.2	current	RNA polymerase II transcription mediator complex subunit 9	Family	IPR011425		PF07544	
+PF07691	Pfam	MycoCosm	PA14 domain	conditional	conditional		PA14: adhesins and glycosidases	confirmed	110.0	38.2	current	PA14 domain	Domain	IPR011658	CL0301	PF07691	
+PF07716	Pfam	MycoCosm	Basic region leucine zipper	dbd	dbd		bZIP (basic region leucine zipper)	confirmed	110.0	38.2	current	Basic region leucine zipper	Coiled_coil	IPR004827	CL0018	PF07716	
+PF07741	Pfam	MycoCosm	Brf1-like TBP-binding domain	coregulator	coregulator	basal_machinery	Brf1 TBP-binding	confirmed	110.0	38.2	current	Brf1-like TBP-binding domain	Domain	IPR011665		PF07741	
+PF07975	Pfam	MycoCosm	TFIIH C1-like domain	coregulator	coregulator	basal_machinery	TFIIH C1-like	confirmed	110.0	38.2	current	TFIIH C1-like domain	Domain	IPR004595	CL0229	PF07975	
+PF08164	Pfam	MycoCosm	Apoptosis-antagonizing transcription factor, C-terminal	coregulator	coregulator		AATF C-terminal	confirmed	110.0	38.2	current	Apoptosis-antagonizing transcription factor, C-terminal	Domain	IPR012617		PF08164	
+PF08295	Pfam	MycoCosm	Sin3 family co-repressor	coregulator	coregulator		Sin3 co-repressor	confirmed	110.0	38.2	current	Sin3 family co-repressor	Domain	IPR013194		PF08295	
+PF08445	Pfam	MycoCosm	FR47-like protein	conditional	conditional	sm_enzyme_confusable	FR47-like: GNAT-related acetyltransferase fold	confirmed	110.0	38.2	current	FR47-like protein	Family	IPR013653	CL0257	PF08445	
+PF08523	Pfam	MycoCosm	Multiprotein bridging factor 1	coregulator	coregulator		MBF1 co-activator	confirmed	110.0	38.2	current	Multiprotein bridging factor 1	Family	IPR013729		PF08523	
+PF08711	Pfam	MycoCosm	TFIIS helical bundle-like domain	coregulator	coregulator	basal_machinery	TFIIS/Med26 helical bundle	confirmed	110.0	38.2	current	TFIIS helical bundle-like domain	Domain	IPR017923		PF08711	
+PF09011	Pfam	MycoCosm	HMG-box domain	dbd	dbd		HMG box	confirmed	110.0	38.2	current	HMG-box domain	Domain	IPR009071	CL0114	PF09011	
+PF11831	Pfam	MycoCosm	pre-mRNA splicing factor component	conditional	conditional	splicing	Cef1 pre-mRNA splicing factor component	confirmed	110.0	38.2	current	pre-mRNA splicing factor component	Family	IPR021786		PF11831	
+PF11951	Pfam	MycoCosm	Fungal specific transcription factor domain	dbd	dbd	tf_specific_non_dbd	Fungal-specific TF domain: TF-specific, counts as TF evidence	confirmed	110.0	38.2	current	Fungal specific transcription factor domain	Family	IPR021858	CL0507	PF11951	
+PF12171	Pfam	MycoCosm	Zinc-finger double-stranded RNA-binding	conditional	conditional	rna_binding	dsRNA-binding zinc finger	confirmed	110.0	38.2	current	Zinc-finger double-stranded RNA-binding	Family	IPR022755	CL0361	PF12171	
+PF12550	Pfam	MycoCosm	Transcriptional activator of glycolytic enzymes	dbd	dbd		Gcr1-type transcriptional activator (verify DNA-binding)	confirmed	110.0	38.2	current	Transcriptional activator of glycolytic enzymes	Family	IPR022210		PF12550	
+PF12874	Pfam	MycoCosm	Zinc-finger of C2H2 type	conditional	conditional	rna_binding	U1-type (matrin) zinc finger: RNA-binding	confirmed	110.0	38.2	current	Zinc-finger of C2H2 type	Domain	IPR013087	CL0361	PF12874	
+PF13302	Pfam	MycoCosm	Acetyltransferase (GNAT) domain	conditional	conditional	sm_enzyme_confusable	GNAT acetyltransferase	confirmed	110.0	38.2	current	Acetyltransferase (GNAT) domain	Domain	IPR000182	CL0257	PF13302	
+PF13385	Pfam	MycoCosm	Concanavalin A-like lectin/glucanases superfamily	conditional	conditional	sm_enzyme_confusable	Concanavalin A-like lectin/glucanase fold (glycoside hydrolases)	confirmed	110.0	38.2	current	Concanavalin A-like lectin/glucanases superfamily	Domain		CL0004	PF13385	
+PF13445	Pfam	MycoCosm	RING-type zinc-finger	conditional	conditional		RING finger	confirmed	110.0	38.2	current	RING-type zinc-finger	Domain	IPR027370	CL0229	PF13445	
+PF13508	Pfam	MycoCosm	Acetyltransferase (GNAT) domain	conditional	conditional	sm_enzyme_confusable	GNAT acetyltransferase	confirmed	110.0	38.2	current	Acetyltransferase (GNAT) domain	Domain	IPR000182	CL0257	PF13508	
+PF13523	Pfam	MycoCosm	Acetyltransferase (GNAT) domain	conditional	conditional	sm_enzyme_confusable	GNAT acetyltransferase	confirmed	110.0	38.2	current	Acetyltransferase (GNAT) domain	Domain		CL0257	PF13523	
+PF13527	Pfam	MycoCosm	Acetyltransferase (GNAT) domain	conditional	conditional	sm_enzyme_confusable	GNAT acetyltransferase	confirmed	110.0	38.2	current	Acetyltransferase (GNAT) domain	Domain		CL0257	PF13527	
+PF13560	Pfam	MycoCosm	Helix-turn-helix domain	dbd	dbd		HTH	confirmed	110.0	38.2	current	Helix-turn-helix domain	Domain		CL0123	PF13560	
+PF13639	Pfam	MycoCosm	Ring finger domain	conditional	conditional		RING finger	confirmed	110.0	38.2	current	Ring finger domain	Domain	IPR001841	CL0229	PF13639	
+PF13673	Pfam	MycoCosm	Acetyltransferase (GNAT) domain	conditional	conditional	sm_enzyme_confusable	GNAT acetyltransferase	confirmed	110.0	38.2	current	Acetyltransferase (GNAT) domain	Domain	IPR000182	CL0257	PF13673	
+PF13771	Pfam	MycoCosm	PHD-like zinc-binding domain	coregulator	coregulator	chromatin	PHD-like zinc finger	confirmed	110.0	38.2	current	PHD-like zinc-binding domain	Domain		CL0229	PF13771	
+PF13831	Pfam	MycoCosm	PHD-finger	coregulator	coregulator	chromatin	PHD finger	confirmed	110.0	38.2	current	PHD-finger	Family	IPR019787	CL0229	PF13831	
+PF13832	Pfam	MycoCosm	PHD-zinc-finger like domain	coregulator	coregulator	chromatin	PHD-like zinc finger	confirmed	110.0	38.2	current	PHD-zinc-finger like domain	Domain		CL0229	PF13832	
+PF13837	Pfam	MycoCosm	Myb/SANT-like DNA-binding domain	dbd	dbd		Myb/SANT-like	confirmed	110.0	38.2	current	Myb/SANT-like DNA-binding domain	Domain	IPR044822	CL0123	PF13837	
+PF13894	Pfam	MycoCosm	C2H2-type zinc finger	dbd	dbd		C2H2 zinc finger	confirmed	110.0	38.2	current	C2H2-type zinc finger	Domain	IPR013087	CL0361	PF13894	
+PF13912	Pfam	MycoCosm	C2H2-type zinc finger	dbd	dbd		C2H2 zinc finger	confirmed	110.0	38.2	current	C2H2-type zinc finger	Domain	IPR013087	CL0361	PF13912	
+PF13920	Pfam	MycoCosm	Zinc finger, C3HC4 type (RING finger)	conditional	conditional		RING finger	confirmed	110.0	38.2	current	Zinc finger, C3HC4 type (RING finger)	Domain		CL0229	PF13920	
+PF13921	Pfam	MycoCosm	Myb-like DNA-binding domain	dbd	dbd		Myb-like	confirmed	110.0	38.2	current	Myb-like DNA-binding domain	Domain		CL0123	PF13921	
+PF13923	Pfam	MycoCosm	Zinc finger, C3HC4 type (RING finger)	conditional	conditional		RING finger	confirmed	110.0	38.2	current	Zinc finger, C3HC4 type (RING finger)	Domain	IPR001841	CL0229	PF13923	
+PF14608	Pfam	MycoCosm	RNA-binding, Nab2-type zinc finger	conditional	conditional	rna_binding	Nab2-type zinc finger: RNA-binding	confirmed	110.0	38.2	current	RNA-binding, Nab2-type zinc finger	Domain		CL0537	PF14608	
+PF14634	Pfam	MycoCosm	zinc-RING finger domain	conditional	conditional		RING finger	confirmed	110.0	38.2	current	zinc-RING finger domain	Domain	IPR001841	CL0229	PF14634	

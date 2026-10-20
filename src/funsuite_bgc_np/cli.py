@@ -1607,8 +1607,10 @@ def build_parser() -> argparse.ArgumentParser:
         "evidence/<annotator>.tsv. Built: antismash_harvest (every annotation of the BGC Mining antiSMASH run), "
         "interproscan_ingest (the BGC Mining genome-wide InterProScan run and the SMIPS anchors), context_ingest (the "
         "CoreFinder, BiG-SCAPE, MIBiG, FunBGCeX, miner core-gene and starfish captain context of the consolidated "
-        "report), which run no tool, and localization (signal peptides and topology from the InterProScan run, the "
-        "PTS1/PTS2 rules and, when your licensed copy is installed, DeepLoc 2.1 on the BGC genes). "
+        "report), which run no tool, localization (signal peptides and topology from the InterProScan run, the "
+        "PTS1/PTS2 rules and, when your licensed copy is installed, DeepLoc 2.1 on the BGC genes) and "
+        "transcription_factors (the PI's TF domain list on the InterProScan run, the Zn2Cys6 subtype rules and DIAMOND "
+        "against the known regulators; writes tables/transcription_factors.family_counts.*.tsv). "
         "With no annotator the report says that none ran.",
     )
     annotate_parser.add_argument(
@@ -1638,7 +1640,7 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="NAME[,NAME...]",
         help="Comma-separated annotators to run (tools.bgc_annotate in config/config.yaml); an empty value runs none. "
         "Default: the built annotators the specification runs by default (antismash_harvest, interproscan_ingest, "
-        "context_ingest, localization; cards T270-T279 add the others).",
+        "context_ingest, localization, transcription_factors; cards T270-T279 add the others).",
     )
     _add_log_dir_option(annotate_parser, LOGS_BESIDE_REPORT)
 

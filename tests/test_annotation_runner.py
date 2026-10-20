@@ -211,22 +211,29 @@ class TestTheScope:
 
 
 class TestNoAnnotator:
-    def test_the_built_annotators_are_the_defaults_they_run_no_tool_to_verify(self):
-        # T267 built antismash_harvest, T268 interproscan_ingest, T269 context_ingest and T275 localization: default
-        # annotators (decision 38) that read BGC Mining's antiSMASH output, its genome-wide InterProScan run and its
-        # consolidated report; localization runs DeepLoc 2.1 only when the user's licensed copy is installed, which a
-        # fresh checkout has not (conftest), so nothing is verified here either
-        built = ["antismash_harvest", "interproscan_ingest", "context_ingest", "localization"]
+    def test_the_built_annotators_are_the_defaults_and_what_they_verify(self):
+        # T267 built antismash_harvest, T268 interproscan_ingest, T269 context_ingest, T275 localization and T276
+        # transcription_factors: default annotators (decision 38) that read BGC Mining's antiSMASH output, its genome-wide
+        # InterProScan run and its consolidated report; localization runs DeepLoc 2.1 only when the user's licensed copy is
+        # installed, which a fresh checkout has not (conftest); transcription_factors searches the known regulators with
+        # DIAMOND, the one tool a default run verifies (tf_known_regulators)
+        built = ["antismash_harvest", "interproscan_ingest", "context_ingest", "localization", "transcription_factors"]
         assert set(ANNOTATORS) == set(built) and default_annotator_names() == built
         assert [annotator.name for annotator in resolve_annotators(None)] == built
         assert resolve_annotators([]) == []
-        assert annotator_tools(None) == [] and required_tools_for_step(BGC_ANNOTATE) == []
+        assert annotator_tools(None) == ["tf_known_regulators"] == required_tools_for_step(BGC_ANNOTATE)
         assert required_tools_for_step(BGC_ANNOTATE, annotators=[]) == []
+        assert required_tools_for_step(BGC_ANNOTATE, annotators=built[:4]) == []
         # context_ingest needs no BGC Mining tool: every run has its consolidated report
         assert annotators_for_bgc_mining(["antismash", "fbgm"]) == ["antismash_harvest", "context_ingest"]
         assert annotators_for_bgc_mining(["funbgcex"]) == ["context_ingest"]
         assert annotators_for_bgc_mining(["ANTISMASH"]) == ["antismash_harvest", "context_ingest"]
-        assert annotators_for_bgc_mining(["interproscan", "smips"]) == ["interproscan_ingest", "context_ingest", "localization"]
+        assert annotators_for_bgc_mining(["interproscan", "smips"]) == [
+            "interproscan_ingest",
+            "context_ingest",
+            "localization",
+            "transcription_factors",
+        ]
         assert annotators_for_bgc_mining(["interproscan", "antismash"]) == built
 
     def test_with_none_built_the_defaults_are_empty(self, registry):
@@ -772,7 +779,13 @@ class TestTheWorkflow:
         for path in (REPO_ROOT / "config" / "config.yaml", REPO_ROOT / ".tests" / "integration" / "config" / "config.yaml"):
             config = yaml.safe_load(path.read_text(encoding="utf-8"))
             _parse_common(config)
-            assert config["tools"]["bgc_annotate"] == ["antismash_harvest", "interproscan_ingest", "context_ingest", "localization"]
+            assert config["tools"]["bgc_annotate"] == [
+                "antismash_harvest",
+                "interproscan_ingest",
+                "context_ingest",
+                "localization",
+                "transcription_factors",
+            ]
             assert config["bgc_annotate"]["strategy"] == "ensemble"
         assert yaml.safe_load((REPO_ROOT / "config" / "config.yaml").read_text())["timeouts"]["bgc_annotate"] == TOOL_TIMEOUTS_MIN[BGC_ANNOTATE]
         assert "bgc_annotate" in _tuple_of(COMMON_SMK.read_text(encoding="utf-8"), "TIMEOUT_CONFIG_KEYS")

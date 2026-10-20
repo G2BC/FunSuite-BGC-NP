@@ -97,7 +97,8 @@ def test_the_reporter_numbers_a_step_from_the_catalogue(tmp_path: Path, capsys: 
 
 def test_the_preflight_lists_are_asked_by_step_id() -> None:
     assert required_tools_for_step(CHEMICAL_STRUCTURE) == ["stachelhaus_nn", "raichu", "bgc_mac_map"]
-    assert required_tools_for_step(BGC_ANNOTATE) == []  # no annotator is built yet (T265)
+    # the default annotators: transcription_factors's known-regulator search (T276) is the one tool they verify
+    assert required_tools_for_step(BGC_ANNOTATE) == ["tf_known_regulators"]
     for bad in (2, 3, 4, BGC_MINING):
         with pytest.raises(ValueError):
             required_tools_for_step(bad)  # type: ignore[arg-type]

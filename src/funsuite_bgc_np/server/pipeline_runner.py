@@ -1092,8 +1092,8 @@ def bgc_annotate_command(
     It names its ``annotators`` (``--annotators=``, empty for none): the ones :func:`job_parameters` records, the built
     annotators the specification runs by default whose BGC Mining input the job has (decision 21: the web job chooses
     none; T267: ``antismash_harvest`` only when antiSMASH is among the job's BGC Mining tools, T268: ``interproscan_ingest``
-    only when InterProScan is, T269: ``context_ingest`` always, T275: ``localization`` when InterProScan is,
-    ``annotators_for_bgc_mining``). It runs on the BGC Mining report this job wrote, writing the output-contract path the
+    only when InterProScan is, T269: ``context_ingest`` always, T275: ``localization`` and T276: ``transcription_factors``
+    when InterProScan is, ``annotators_for_bgc_mining``). It runs on the BGC Mining report this job wrote, writing the output-contract path the
     Snakemake rule declares (``bgc_annotate/bgc_annotate.json``). Its own run logs go under ``log_dir``. ``--cpus`` is the
     job's whole allocation (``None``: every available CPU, T100), as Chemical Structure's beside it (decision 39,
     ``docs/pipeline_five_steps.md`` §7 Q4). No ``--timeout-min``: the command bounds its annotators by
@@ -1242,9 +1242,12 @@ def job_parameters(
             # The annotators `funsuite bgc-annotate` runs: the built ones the specification runs by default whose BGC Mining
             # input this job has (T267: antismash_harvest when antiSMASH is among its tools; T268: interproscan_ingest when
             # InterProScan is; T269: context_ingest always, it reads the consolidated report alone; T275: localization when
-            # InterProScan is, with DeepLoc 2.1 when the user's licensed copy is installed). An annotator card adds its own
-            # thresholds.
+            # InterProScan is, with DeepLoc 2.1 when the user's licensed copy is installed; T276: transcription_factors when
+            # InterProScan is). An annotator card adds its own thresholds.
             "annotators": annotators_for_bgc_mining(mining_tools),
+            # The annotators' thresholds (constants of the code until T282 calibrates them, spec §5 rule 4), copied from the
+            # table: T276's known-ortholog identity and coverage.
+            "thresholds": defaults("bgc_annotate"),
             # It runs at the same time as Chemical Structure, and each of the two gets the job's whole allocation, not a
             # share of it (decision 39, docs/pipeline_five_steps.md §7 Q4).
             "runs_beside": CHEMICAL_STRUCTURE,

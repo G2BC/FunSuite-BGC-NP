@@ -21,8 +21,8 @@ The evidence tables (§3.1, §3.2) are written from the cache, one row per featu
 protein's key, sorted as §2.6 says, and the report ``bgc_annotate.json`` (``BgcAnnotateReport``) records the tool
 runs (one per annotator, or one per tool of an annotator that runs several, T275), with each annotator's notes as
 warnings and its own summary of the run (``metadata.annotator_summaries``), which the annotator may make once its rows
-are known (``Annotator.finish``).
-Reconciliation (§6, T279) is not built: the report carries no gene or BGC summary. With no annotator the report says so
+are known (``Annotator.finish``), and the derived tables it made then go to ``bgc_annotate/tables/`` (T276: the
+transcription-factor family counts). Reconciliation (§6, T279) is not built: the report carries no gene or BGC summary. With no annotator the report says so
 (status ``no_annotator_run``) and nothing else: no placeholder evidence. Nothing downloads, and the
 consolidated report is never written (Chemical Structure reads it while this step runs).
 """
@@ -32,12 +32,13 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -67,6 +68,7 @@ from ..step_reports import (
     BGC_ANNOTATE_CACHE_DIR,
     BGC_ANNOTATE_EVIDENCE_DIR,
     BGC_ANNOTATE_RAW_DIR,
+    BGC_ANNOTATE_TABLES_DIR,
     BGC_MINING_GENBANK,
     ReportInputError,
     read_report,
@@ -89,6 +91,7 @@ from .annotator import (
 CACHE_DIR_NAME = BGC_ANNOTATE_CACHE_DIR.name
 RAW_DIR_NAME = BGC_ANNOTATE_RAW_DIR.name
 EVIDENCE_DIR_NAME = BGC_ANNOTATE_EVIDENCE_DIR.name
+TABLES_DIR_NAME = BGC_ANNOTATE_TABLES_DIR.name
 #: The one chunk of an annotator's BGC rows (spec §3.2), beside its protein chunks.
 BGC_CHUNK = "bgc"
 #: Why a built annotator that is not in a run's list records no row (spec §3.4).
@@ -337,7 +340,7 @@ def _remove(path: Path) -> None:
 @dataclass
 class _Outcome:
     """One annotator's run: its tool runs (one, or one per tool of an annotator that runs several), its rows, its
-    cache record, notes and summary; ``failure`` is why it failed (``None`` when it did not)."""
+    cache record, notes, summary and derived tables; ``failure`` is why it failed (``None`` when it did not)."""
 
     runs: list[AnnotationToolRun]
     gene_rows: list[AnnotationEvidence]
@@ -346,6 +349,7 @@ class _Outcome:
     notes: tuple[str, ...] = ()
     summary: Mapping[str, Any] | None = None
     failure: str | None = None
+    tables: Mapping[str, str] = field(default_factory=dict)
 
 
 class _AnnotatorRun:
@@ -565,12 +569,25 @@ class _AnnotatorRun:
             # summary and its tool runs; the cache key was taken before any chunk.
             finished = self.annotator.finish(description, self._rows_by_key(chunks), self.context)
             runs = self._tool_runs(finished, gene_rows, started)
+            tables = self._tables(finished)
         except Exception as exc:  # recorded in the annotator's tool run, as a chunk's failure is
             return self._failed(description, f"its run could not be summarised: {type(exc).__name__}: {exc}", started, cache)
         notes, summary = finished.notes, dict(finished.summary) or None
         if notes:
             self.context.log(f"{self.name}: {len(notes)} note(s): " + " | ".join(notes[:5]))
-        return _Outcome(runs, gene_rows, bgc_rows, cache, notes, summary)
+        return _Outcome(runs, gene_rows, bgc_rows, cache, notes, summary, tables=tables)
+
+    def _tables(self, description: AnnotatorDescription) -> dict[str, str]:
+        """The derived tables of a finished run, checked: each is named ``<annotator>.<table>.tsv`` and is text whose
+        lines end with a line break."""
+        tables: dict[str, str] = {}
+        for name, text in sorted(description.tables.items()):
+            if not re.fullmatch(rf"{re.escape(self.name)}\.[A-Za-z0-9_.-]+\.tsv", name) or ".." in name:
+                raise ValueError(f"{self.name} names a derived table {name!r}, not {self.name}.<table>.tsv")
+            if not isinstance(text, str) or (text and not text.endswith("\n")):
+                raise ValueError(f"{self.name}'s derived table {name} is not text ending with a line break")
+            tables[name] = text
+        return tables
 
     def _rows_by_key(self, chunks: Mapping[str, _Chunk]) -> dict[str, list[dict[str, Any]]]:
         """The rows of every protein of the scope by sequence key, as the chunks hold them (``[]``: searched, no row)."""
@@ -804,7 +821,9 @@ def run_bgc_annotate(
     caches: dict[str, Any] = {}
     summaries: dict[str, Any] = {}
     tables: set[Path] = set()
+    derived: set[Path] = set()
     evidence_dir = output_dir / EVIDENCE_DIR_NAME
+    tables_dir = output_dir / TABLES_DIR_NAME
     for annotator in sorted(annotators, key=lambda a: order[a.name]):
         outcome = _AnnotatorRun(annotator, scope, output_dir, context).run(cpus)
         runs.extend(outcome.runs)
@@ -822,6 +841,9 @@ def run_bgc_annotate(
             table = evidence_dir / f"{annotator.name}.bgc.tsv"
             _write_table(table, outcome.bgc_rows, BGC_EVIDENCE_COLUMNS)
             tables.add(table)
+        for name, text in outcome.tables.items():
+            _write_text_atomic(tables_dir / name, text)
+            derived.add(tables_dir / name)
     ran = {annotator.name for annotator in annotators}
     for name in sorted(set(ANNOTATORS) - ran, key=order.__getitem__):
         runs.append(AnnotationToolRun(annotator=name, tool=ANNOTATORS[name].tool, status="not_requested", reason=NOT_REQUESTED_REASON))
@@ -829,6 +851,10 @@ def run_bgc_annotate(
     if evidence_dir.is_dir():
         for stale in evidence_dir.iterdir():
             if stale not in tables:
+                _remove(stale)
+    if tables_dir.is_dir():
+        for stale in tables_dir.iterdir():
+            if stale not in derived:
                 _remove(stale)
 
     done = any(run.status == "done" for run in runs)

@@ -6,8 +6,9 @@ registered with :func:`register_annotator` under its id of the vocabulary (``ann
 runner (:mod:`funsuite_bgc_np.bgc_annotate.runner`) does the rest for every annotator alike: the scope, the
 translations, one run per distinct sequence key and cache key, the chunks, the cache, the evidence tables and the
 tool-run record. The built annotators register themselves when :mod:`funsuite_bgc_np.bgc_annotate` is imported:
-``antismash_harvest`` (T267), ``interproscan_ingest`` (T268), ``context_ingest`` (T269) and ``localization`` (T275). A
-run with none writes a report that says no annotator ran (status ``no_annotator_run``), never placeholder evidence.
+``antismash_harvest`` (T267), ``interproscan_ingest`` (T268), ``context_ingest`` (T269), ``localization`` (T275) and
+``transcription_factors`` (T276). A run with none writes a report that says no annotator ran (status
+``no_annotator_run``), never placeholder evidence.
 """
 
 from __future__ import annotations
@@ -117,7 +118,10 @@ class AnnotatorDescription:
     the cache too. ``tool_runs``: an annotator that runs several tools (``localization``, T275: the InterProScan members
     it reads, DeepLoc 2.1, FunSuite's rules) names each, and the report records one tool run per tool instead of one
     under the annotator's ``tool`` (:class:`ToolRunDescription`); not in the cache key either (``parameters`` holds
-    what the rows depend on).
+    what the rows depend on). ``tables``: derived tables the annotator writes beside its evidence, by file name
+    (``<annotator>.<table>.tsv``, written under ``bgc_annotate/tables/``; ``transcription_factors``, T276: the family
+    counts in the PI's workbook layout), made by :meth:`Annotator.finish` on every run, from the cache too; not in the
+    cache key either.
     """
 
     tool_version: str
@@ -129,6 +133,7 @@ class AnnotatorDescription:
     notes: tuple[str, ...] = ()
     summary: Mapping[str, Any] = field(default_factory=dict)
     tool_runs: tuple[ToolRunDescription, ...] = ()
+    tables: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -200,8 +205,8 @@ class Annotator(ABC):
         """What to record of a run whose chunks all succeeded, once its rows are known.
 
         ``rows`` are the gene rows of every protein of the scope by sequence key, from this run's chunks and from the
-        cache alike (:data:`ROW_FIELDS` only). Only ``notes``, ``summary`` and ``tool_runs`` of the description
-        returned are read: the cache key was taken from ``description`` before any chunk. The default returns
+        cache alike (:data:`ROW_FIELDS` only). Only ``notes``, ``summary``, ``tool_runs`` and ``tables`` of the
+        description returned are read: the cache key was taken from ``description`` before any chunk. The default returns
         ``description``; an annotator whose summary counts its rows (``localization``, T275, whose tool runs some
         chunks only when they are not cached) overrides it. An exception fails the annotator's run.
         """

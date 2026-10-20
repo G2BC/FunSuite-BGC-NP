@@ -64,6 +64,9 @@ BGC_ANNOTATE_RAW_DIR = BGC_ANNOTATE_DIR / "raw"
 #: The runner's cache (T265), one directory per annotator: ``manifest.json`` (the tool's version, the databases and
 #: the parameters the cache was made with) and ``chunks/`` (the rows of every protein each chunk searched).
 BGC_ANNOTATE_CACHE_DIR = BGC_ANNOTATE_DIR / "cache"
+#: The derived tables an annotator writes beside its evidence (spec §2.1), named ``<annotator>.<table>.tsv``: T276's
+#: transcription-factor family counts in the PI's workbook layout (``transcription_factors.family_counts.<scope>.tsv``).
+BGC_ANNOTATE_TABLES_DIR = BGC_ANNOTATE_DIR / "tables"
 
 
 def bgc_annotate_evidence_table(annotator: str, *, bgc: bool = False) -> Path:

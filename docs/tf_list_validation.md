@@ -1,0 +1,312 @@
+# The PI's transcription-factor list: validation (T276)
+
+Written by `src/funsuite_bgc_np/resources/tf/build_tf_resources.py` (card T276; board decision 39 asks for every
+validation issue to be written here). It checks the PI's list (`TFs_user_list_20260928.xlsx`, 189 accessions with
+the proposed roles of the annotation pack's `tf_domains.tsv`) against the InterPro and Pfam releases the genome-wide
+InterProScan run of BGC Mining reads (InterPro 110.0, Pfam 38.2: InterProScan 6.0.3.0's
+`entries.json` and `pfam_a.dat`). **Nothing was dropped**: every accession is in
+`src/funsuite_bgc_np/resources/tf/tf_domains.tsv` with the columns this page summarises. The transcription-factor
+annotator and `docs/bgc_annotate.md` §15 say how the list is used.
+
+## Roles
+
+The roles are the PI's proposed ones, **confirmed as proposed** (board decision 39, the user's answer of 2026-10-19): `tf_role` equals
+`tf_role_proposed` on every row and `curation_status` is `confirmed`.
+
+| | `dbd` | `coregulator` | `conditional` | all |
+|---|---|---|---|---|
+| Shelest2017 | 50 | 14 | 16 | 80 |
+| MycoCosm | 36 | 41 | 32 | 109 |
+| all | 86 | 55 | 48 | 189 |
+
+Every `conditional` entry (it never makes a protein a transcription factor on its own):
+
+| accession | list | name (the list's) | flags |
+|---|---|---|---|
+| IPR000571 | Shelest2017 | Zinc finger, CCCH-type | rna_binding |
+| IPR001878 | Shelest2017 | Zinc finger, CCHC-type | rna_binding;te_confusable |
+| IPR002059 | Shelest2017 | Cold-shock protein, DNA-binding | rna_binding |
+| IPR002653 | Shelest2017 | Zinc finger, A20-type | - |
+| IPR005011 | Shelest2017 | SART-1 protein | splicing |
+| IPR007396 | Shelest2017 | Negative transcriptional regulator | enzyme_fold |
+| IPR009057 | Shelest2017 | Homeodomain-like | superfamily_suspected;te_confusable |
+| IPR009061 | Shelest2017 | Putative DNA binding | superfamily_suspected |
+| IPR009395 | Shelest2017 | GCN5-like 1 | name_confusable |
+| IPR010666 | Shelest2017 | Zinc finger, GRF-type | enzyme_fold |
+| IPR010921 | Shelest2017 | Trp repressor/replication initiator | superfamily_suspected |
+| IPR010982 | Shelest2017 | Lambda repressor-like, DNA-binding | superfamily_suspected |
+| IPR010985 | Shelest2017 | Ribbon-helix-helix | superfamily_suspected |
+| IPR012294 | Shelest2017 | Transcription factor TFIID, C-terminal/DNA glycosylase, N-terminal | superfamily_suspected;enzyme_fold |
+| IPR016177 | Shelest2017 | DNA-binding, integrase-type | superfamily_suspected;te_confusable |
+| IPR012340 | Shelest2017 | Nucleic acid-binding, OB-fold | superfamily_suspected;enzyme_fold |
+| PF00097 | MycoCosm | Zinc finger, C3HC4 type (RING finger) | - |
+| PF00313 | MycoCosm | 'Cold-shock' DNA-binding domain | rna_binding |
+| PF00397 | MycoCosm | WW domain | - |
+| PF00498 | MycoCosm | FHA domain | - |
+| PF00583 | MycoCosm | Acetyltransferase (GNAT) family | sm_enzyme_confusable |
+| PF00642 | MycoCosm | Zinc finger C-x8-C-x5-C-x3-H type (and similar) | rna_binding |
+| PF00643 | MycoCosm | B-box zinc finger | - |
+| PF00651 | MycoCosm | BTB/POZ domain | - |
+| PF00989 | MycoCosm | PAS fold | - |
+| PF01125 | MycoCosm | Pre-mRNA-splicing factor BUD31 | splicing |
+| PF02373 | MycoCosm | JmjC domain, hydroxylase | sm_enzyme_confusable |
+| PF03343 | MycoCosm | SART-1 family | splicing |
+| PF03660 | MycoCosm | PHF5-like protein | splicing |
+| PF03914 | MycoCosm | CBF/Mak21 family | name_confusable |
+| PF04299 | MycoCosm | Putative FMN-binding domain | enzyme_fold |
+| PF07691 | MycoCosm | PA14 domain | - |
+| PF08445 | MycoCosm | FR47-like protein | sm_enzyme_confusable |
+| PF11831 | MycoCosm | pre-mRNA splicing factor component | splicing |
+| PF12171 | MycoCosm | Zinc-finger double-stranded RNA-binding | rna_binding |
+| PF12874 | MycoCosm | Zinc-finger of C2H2 type | rna_binding |
+| PF13302 | MycoCosm | Acetyltransferase (GNAT) domain | sm_enzyme_confusable |
+| PF13385 | MycoCosm | Concanavalin A-like lectin/glucanases superfamily | sm_enzyme_confusable |
+| PF13445 | MycoCosm | RING-type zinc-finger | - |
+| PF13508 | MycoCosm | Acetyltransferase (GNAT) domain | sm_enzyme_confusable |
+| PF13523 | MycoCosm | Acetyltransferase (GNAT) domain | sm_enzyme_confusable |
+| PF13527 | MycoCosm | Acetyltransferase (GNAT) domain | sm_enzyme_confusable |
+| PF13639 | MycoCosm | Ring finger domain | - |
+| PF13673 | MycoCosm | Acetyltransferase (GNAT) domain | sm_enzyme_confusable |
+| PF13920 | MycoCosm | Zinc finger, C3HC4 type (RING finger) | - |
+| PF13923 | MycoCosm | Zinc finger, C3HC4 type (RING finger) | - |
+| PF14608 | MycoCosm | RNA-binding, Nab2-type zinc finger | rna_binding |
+| PF14634 | MycoCosm | zinc-RING finger domain | - |
+
+## Accessions InterPro 110.0 no longer holds (6)
+
+Each was looked up in InterPro's own history (never from memory). A deleted entry matches through the
+InterPro 110.0 entries that now integrate the member signatures it had, and through any of
+those signatures that no entry integrates (`match_accessions`); its role is the list's.
+
+| accession | the list's name | what happened | former signatures | matched through (`match_accessions`) | source |
+|---|---|---|---|---|---|
+| IPR000005 | Helix-turn-helix, AraC type | deleted 2010-10-28 | PF00165, PR00032, PS01124, PS00041, SM00342 | IPR018060, IPR018062, IPR020449 | InterPro API, HTTP 410 (deletion_date 2010-10-28, history.signatures) |
+| IPR001808 | Bacterial regulatory protein, Crp | deleted 2015-07-01 | PR00034, PS00042, PF00325, SM00419 | IPR012318, IPR018335 | InterPro API, HTTP 410 (deletion_date 2015-07-01, history.signatures) |
+| IPR004022 | DDT | merged into IPR018501 in InterPro 57.0 | PF02791 | IPR018501 | InterPro API, HTTP 204 (no record); InterPro 56.0 interpro.xml: IPR004022 with member PF02791, and IPR018501 holding IPR004022 as a secondary accession (sec_ac); entry.list of 56.0 lists IPR004022, that of 57.0 does not |
+| IPR007087 | Zinc finger, C2H2-type | deleted 2017-02-23 | SM00355, PS00028, PS50157, PF00096, PF16622, PF13465, PF13912 | IPR013087, IPR041697, PF13465 | InterPro API, HTTP 410 (deletion_date 2017-02-23, history.signatures) |
+| IPR008895 | YL1 nuclear | deleted 2024-08-20 | PF05764, PTHR13275 | IPR046757, PTHR13275 | InterPro API, HTTP 410 (deletion_date 2024-08-20, history.signatures) |
+| IPR012294 | Transcription factor TFIID, C-terminal/DNA glycosylase, N-terminal | deleted in InterPro 35.0 | SSF55945 | SSF55945 | InterPro API, HTTP 204 (no record); InterPro 34.0 interpro.xml: IPR012294 with its only member SSF55945; InterPro 35.0 interpro.xml lists it under deleted_entries (del_ref) and no entry integrates SSF55945 |
+
+**No successor entry:** IPR012294. No InterPro 110.0 entry integrates its
+former signature, so the list entry matches that signature itself (a SUPERFAMILY model). This is the one
+reading of the list that is not an InterPro entry's; it is flagged here for the PI.
+
+## Homologous superfamilies (14)
+
+The card makes a homologous-superfamily entry `conditional` by default; decision 39 confirmed the proposed roles,
+so each keeps its role. Those whose confirmed role is not `conditional` are flagged for the PI.
+
+| accession | current name | confirmed role | flags |
+|---|---|---|---|
+| IPR008917 | Transcription factor, Skn-1-like, DNA-binding domain superfamily | dbd (flagged) | superfamily_suspected |
+| IPR008967 | p53-like transcription factor, DNA-binding domain superfamily | dbd (flagged) | superfamily_suspected |
+| IPR009044 | ssDNA-binding transcriptional regulator | coregulator (flagged) | superfamily_suspected |
+| IPR009057 | Homeodomain-like superfamily | conditional | superfamily_suspected;te_confusable |
+| IPR009061 | Putative DNA-binding domain superfamily | conditional | superfamily_suspected |
+| IPR010919 | SAND-like domain superfamily | dbd (flagged) | superfamily_suspected |
+| IPR010921 | Trp repressor/replication initiator | conditional | superfamily_suspected |
+| IPR010982 | Lambda repressor-like, DNA-binding domain superfamily | conditional | superfamily_suspected |
+| IPR010985 | Ribbon-helix-helix | conditional | superfamily_suspected |
+| IPR015988 | STAT transcription factor, coiled coil | coregulator (flagged) | - |
+| IPR016032 | Signal transduction response regulator, C-terminal effector | dbd (flagged) | bacterial_type;superfamily_suspected |
+| IPR016177 | DNA-binding domain superfamily | conditional | superfamily_suspected;te_confusable |
+| IPR025659 | Tubby-like, C-terminal | dbd (flagged) | - |
+| IPR012340 | Nucleic acid-binding, OB-fold | conditional | superfamily_suspected;enzyme_fold |
+
+## Names that differ from the current release (53)
+
+The list's name (`name_user`, kept verbatim) and the release's (`current_name`). A difference of case or of
+a trailing `*` is not one. The accession is what is matched; the names are for reading.
+
+| accession | the list's name | current name |
+|---|---|---|
+| IPR000327 | POU-specific | POU-specific domain |
+| IPR000418 | Ets | Ets domain |
+| IPR000551 | Bacterial regulatory protein, MerR | MerR-type HTH domain |
+| IPR000792 | Bacterial regulatory protein, LuxR | Transcription regulator LuxR-like, C-terminal |
+| IPR000814 | TATA-box binding | TATA-box binding protein |
+| IPR000818 | TEA/ATTS | TEA/ATTS domain |
+| IPR000835 | Bacterial regulatory protein, MarR | MarR-type HTH domain |
+| IPR000843 | Bacterial regulatory protein, LacI | LacI-type HTH domain |
+| IPR000944 | Transcriptional regulator, Rrf2 | Transcription regulator Rrf2 |
+| IPR001034 | Bacterial regulatory protein, DeoR N-terminal | DeoR-type HTH domain |
+| IPR001083 | Copper fist DNA-binding | Copper fist DNA-binding domain |
+| IPR001138 | Zn_cluster | Zn(2)Cys(6) fungal-type DNA-binding domain |
+| IPR001275 | DM DNA-binding | DM DNA-binding domain |
+| IPR001289 | CCAAT-binding transcription factor, subunit B | Nuclear transcription factor Y subunit A |
+| IPR001356 | Homeobox | Homeodomain |
+| IPR001387 | Helix-turn-helix type 3 | Cro/C1-type, helix-turn-helix domain |
+| IPR001471 | Pathogenesis-related transcriptional factor and ERF, DNA-binding | AP2/ERF domain |
+| IPR001523 | Paired box protein, N-terminal | Paired domain |
+| IPR001699 | Transcription factor, T-box | T-box transcription factor |
+| IPR001766 | Fork head transcription factor | Fork head domain |
+| IPR001845 | Bacterial regulatory protein, ArsR | HTH ArsR-type DNA-binding domain |
+| IPR002059 | Cold-shock protein, DNA-binding | Cold-shock domain, DNA-binding |
+| IPR002197 | Helix-turn-helix, Fis-type | DNA binding HTH domain, Fis-type |
+| IPR003150 | DNA-binding RFX | DNA-binding RFX-type, winged-helix domain |
+| IPR003163 | APSES-type DNA-binding domain | Transcription regulator HTH, APSES-type DNA-binding domain |
+| IPR003316 | Transcription factor E2F/dimerisation partner (TDP) | E2F/DP family, winged-helix DNA-binding domain |
+| IPR003656 | Zinc finger, BED-type predicted | Zinc finger, BED-type |
+| IPR003657 | DNA-binding WRKY | WRKY domain |
+| IPR003902 | Transcriptional regulator, GCM-like | Transcription regulator GCM domain |
+| IPR003958 | Transcription factor CBF/NF-Y/archaeal histone | Transcription factor CBF/NF-Y/archaeal histone domain |
+| IPR004333 | Transcription factor, SBP-box | SBP domain |
+| IPR004645 | DNA-binding protein Tfx | DNA-binding protein Tfx, archaea |
+| IPR004823 | TATA box binding protein associated factor (TAF) | TATA box binding protein associated factor (TAF), histone-like fold domain |
+| IPR004826 | Maf transcription factor | Basic leucine zipper domain, Maf-type |
+| IPR004827 | Basic-leucine zipper (bZIP) transcription factor | Basic-leucine zipper domain |
+| IPR005011 | SART-1 protein | SNU66/SART1 family |
+| IPR006856 | Mating-type protein MAT alpha 1 | Mating-type protein MAT alpha 1, HMG-box |
+| IPR007196 | CCR4-Not complex component, Not1 | CCR4-Not complex component, Not1, C-terminal |
+| IPR007396 | Negative transcriptional regulator | Transcriptional regulator PAI 2-type |
+| IPR007889 | Helix-turn-helix, Psq | DNA binding HTH domain, Psq-type |
+| IPR008917 | Eukaryotic transcription factor, Skn-1-like, DNA-binding | Transcription factor, Skn-1-like, DNA-binding domain superfamily |
+| IPR008967 | p53-like transcription factor, DNA-binding | p53-like transcription factor, DNA-binding domain superfamily |
+| IPR009057 | Homeodomain-like | Homeodomain-like superfamily |
+| IPR009061 | Putative DNA binding | Putative DNA-binding domain superfamily |
+| IPR009395 | GCN5-like 1 | Biogenesis of lysosome-related organelles complex 1 subunit 1 |
+| IPR010770 | SGT1 | Ecd family |
+| IPR010919 | SAND-like | SAND-like domain superfamily |
+| IPR010982 | Lambda repressor-like, DNA-binding | Lambda repressor-like, DNA-binding domain superfamily |
+| IPR011598 | Helix-loop-helix DNA-binding | Myc-type, basic helix-loop-helix (bHLH) domain |
+| IPR013921 | TATA-binding related factor | Mediator complex, subunit Med20 |
+| IPR016177 | DNA-binding, integrase-type | DNA-binding domain superfamily |
+| IPR024061 | NDT80 DNA-binding domain | NDT80, DNA-binding domain |
+| IPR025659 | Tubby C-terminal-like domain | Tubby-like, C-terminal |
+
+## Entry types and Pfam clans
+
+| database | type | entries |
+|---|---|---|
+| InterPro | Domain | 49 |
+| InterPro | Family | 11 |
+| InterPro | Homologous_superfamily | 14 |
+| Pfam | Coiled_coil | 2 |
+| Pfam | Conserved_site | 1 |
+| Pfam | Domain | 77 |
+| Pfam | Family | 24 |
+| Pfam | Repeat | 5 |
+
+All 109 Pfam accessions are Pfam 38.2 families; the description of 109
+is the list's name (case aside); 80 belong to a clan (`pfam_clan`, the clan accession of `pfam_a.dat`: the clan names
+are not in the install). 27 are integrated in an InterPro entry of the list (`integrated_in`):
+the annotator counts such a pair as one family on a protein and lists both entries.
+
+## One family, several roles (1)
+
+List entries the release ties into one family (a Pfam family integrated in a listed InterPro entry, or in the
+successor of a deleted one) whose roles differ. On a protein the family's role is the strongest role among the
+entries that matched it (`dbd`, then `coregulator`, then `conditional`); each entry keeps its own count.
+
+| family | entries (role) |
+|---|---|
+| IPR007087 | IPR007087 (dbd), PF00096 (dbd), PF12874 (conditional), PF13894 (dbd), PF13912 (dbd) |
+
+## The list and its sources
+
+Shelest 2017 (Front. Genet. 8:53, doi:10.3389/fgene.2017.00053, PMID 28523015, CC BY), Table 1 "TF-type
+DNA-binding domains typically found in fungal species": 79 accessions; the list's Shelest2017
+sheet holds 80, in the table's order.
+
+- In the list and not in Table 1: IPR012340 (IPR012340: the paper's full text does not name it; its Table S9, "List of DNA-binding domains used for the definition of TFs", could not be fetched here, so the source of this entry is not verified)
+- In Table 1 and not in the list: none
+- Names the PI expanded or shortened (13): IPR000571 "Zinc finger CCCH-type" -> "Zinc finger, CCCH-type"; IPR001083 "Copper fist DNA-binding*" -> "Copper fist DNA-binding"; IPR001138 "Zn2 Cys6 Zn_cluster*" -> "Zn_cluster"; IPR001289 "CCAAT-binding TF, subunit B" -> "CCAAT-binding transcription factor, subunit B"; IPR001471 "Pathogenesis-related TF and ERF, DBD" -> "Pathogenesis-related transcriptional factor and ERF, DNA-binding"; IPR003163 "APSES-type DNA-binding domain*" -> "APSES-type DNA-binding domain"; IPR003316 "E2F/dimerisation partner (TDP)" -> "Transcription factor E2F/dimerisation partner (TDP)"; IPR003958 "TF CBF/NF-Y/archaeal histone" -> "Transcription factor CBF/NF-Y/archaeal histone"; IPR004827 "Basic-leucine zipper (bZIP) TF" -> "Basic-leucine zipper (bZIP) transcription factor"; IPR006856 "Mating-type protein MAT alpha 1*" -> "Mating-type protein MAT alpha 1"; IPR008917 "Eukaryotic transcription factor, Skn-1-like" -> "Eukaryotic transcription factor, Skn-1-like, DNA-binding"; IPR012294 "Transcription factor TFIID, C-terminal" -> "Transcription factor TFIID, C-terminal/DNA glycosylase, N-terminal"; IPR016032 "Signal transduction response regulator, C-term. effector" -> "Signal transduction response regulator, C-terminal effector"
+- MycoCosm sheet: 109 Pfam families of MycoCosm's "Transcription Factors" view (JGI). The page the PI read was
+  not reached here (MycoCosm needs a login); every name is Pfam's own description, and Pfam is CC0.
+
+## Transposable-element families (`te_domains.tsv`)
+
+A `te_confusable` DBD does not make a protein a transcription factor when the protein also matches one of these
+families. They are chosen by a recorded query, not by hand: Pfam 38.2 families (pfam_a.dat) whose description (DE) or identifier (ID) matches /transpos\|integrase\|reverse transcriptase/i, less those whose description matches /telomerase/i (telomerase reverse transcriptase: a host enzyme, not a transposable element); /regulator of ty1 transposition/i (a host protein that regulates Ty1 transposition (RTT105, RTT107), not a transposable element); /conjugative\|conjugal/i (an accessory protein of bacterial conjugative transposons (conjugation machinery, no transposase or integrase)); /retro-transposon transporting motif/i (a nucleoporin motif named after the retrotransposon it binds, not a transposable-element domain).
+147 families are kept; `curation_status` is `proposed` (the PI reviews the list). Left out by the
+query's exclusions (15):
+
+| accession | description | why |
+|---|---|---|
+| PF06122 | Conjugative relaxosome accessory transposon protein | an accessory protein of bacterial conjugative transposons (conjugation machinery, no transposase or integrase) |
+| PF07863 | Homologues of TraJ from Bacteroides conjugative transposon | an accessory protein of bacterial conjugative transposons (conjugation machinery, no transposase or integrase) |
+| PF10599 | Retro-transposon transporting motif | a nucleoporin motif named after the retrotransposon it binds, not a transposable-element domain |
+| PF10626 | Conjugative transposon protein TraO | an accessory protein of bacterial conjugative transposons (conjugation machinery, no transposase or integrase) |
+| PF11474 | Telomerase reverse transcriptase, TEN domain | telomerase reverse transcriptase: a host enzyme, not a transposable element |
+| PF12508 | Conjugative transposon, TraM | an accessory protein of bacterial conjugative transposons (conjugation machinery, no transposase or integrase) |
+| PF12642 | Conjugative transposon protein TcpC | an accessory protein of bacterial conjugative transposons (conjugation machinery, no transposase or integrase) |
+| PF12988 | TraQ conjugal transfer protein | an accessory protein of bacterial conjugative transposons (conjugation machinery, no transposase or integrase) |
+| PF13150 | Conjugative transposon protein TraL | an accessory protein of bacterial conjugative transposons (conjugation machinery, no transposase or integrase) |
+| PF16770 | Regulator of Ty1 transposition protein 107 BRCT domain | a host protein that regulates Ty1 transposition (RTT105, RTT107), not a transposable element |
+| PF16771 | Regulator of Ty1 transposition protein 107 BRCT domain | a host protein that regulates Ty1 transposition (RTT105, RTT107), not a transposable element |
+| PF17984 | Telomerase reverse transcriptase thumb DNA binding domain | telomerase reverse transcriptase: a host enzyme, not a transposable element |
+| PF21399 | Telomerase reverse transcriptase, C-terminal extension | telomerase reverse transcriptase: a host enzyme, not a transposable element |
+| PF23119 | Telomerase reverse transcriptase, CTE domain | telomerase reverse transcriptase: a host enzyme, not a transposable element |
+| PF29694 | Regulator of Ty1 transposition protein 105 | a host protein that regulates Ty1 transposition (RTT105, RTT107), not a transposable element |
+
+## Known regulators (`known_regulators.tsv`)
+
+From the pack's seed names (card B02, lines 19-24), by a recorded rule: reviewed UniProtKB/Swiss-Prot entries of Fungi (taxon 4751) whose gene names hold the seed's name exactly, kept when their FUNCTION comment carries experimental evidence (ECO:0000269) and says what a regulator does (/regulat\|transcription\|coactivator\|activator\|repressor/i); the citation is the PubMed ids of that experimental evidence. Each kept entry is
+pinned by accession, entry version, sequence version and sequence key (UniSave at that entry version);
+`funsuite setup --tools tf_known_regulators` downloads exactly those sequences and builds the DIAMOND database.
+
+| seed | class | kept | left out |
+|---|---|---|---|
+| AflR | pathway_specific | 4 (M2YIY2, P41765, P52957, Q6UEG8) | 1 |
+| AflS/AflJ | coactivator | 3 (A0A7U2QXY7, O42716, M2YJ20) | 1 |
+| GliZ | pathway_specific | 1 (Q4WMK0) | 0 |
+| LovE | pathway_specific | 0 (-) | 2 |
+| Tri6 | pathway_specific | 2 (G0KYB3, Q00856) | 0 |
+| Tri10 | pathway_specific | 1 (Q9C1B5) | 1 |
+| Fum21 | pathway_specific | 1 (W7LKW1) | 0 |
+| LaeA | global | 14 (A0A0H4LJX8, A0A0J9UBD6, A0A194W185, A0A437A6S9, A2SUH3, B6H9U8, B8N406, C8VQG9, G3XRG4, I1RAW4, Q2HDL4, Q2ULA2, Q4WRY5, Q6TLK5) | 0 |
+| VeA | global | 14 (A0A086T5L8, A0A0D2Y4S0, B8NIF0, C8VTV4, E9RCK4, G0RL42, G3YHA8, G4N5X8, I1S537, N1PZ58, Q2GNT4, Q2UNT7, Q69B22, W7MRI4) | 0 |
+| VelB | global | 9 (A0A0J9U3L6, B6HU70, B8MYL0, C8VTS4, G4MUB2, I1RCN9, L0PQJ9, Q2GSH7, W7LFK5) | 3 |
+| CreA | global | 2 (A7EX74, Q01981) | 12 |
+| PacC | global | 6 (Q00202, Q01864, Q4WY67, Q6H8R9, Q870A3, Q96X49) | 10 |
+| AreA | global | 2 (O13415, P17429) | 4 |
+
+**Not sourced by the rule:** LovE. No reviewed entry carries experimental evidence in its FUNCTION comment: UniProt describes the protein as a regulator from other evidence. It is left out rather than added by hand; the PI may add it with a citation.
+
+Left out, with the reason:
+
+| seed | accession | organism | reason |
+|---|---|---|---|
+| AflR | P43651 | Aspergillus parasiticus | its FUNCTION comment carries no experimental evidence (ECO:0000269) |
+| AflS/AflJ | Q6UEG5 | Aspergillus parasiticus (strain ATCC 56775 / NRRL 5862 / SRRC 143 / SU-1) | its FUNCTION comment does not describe a regulator: Versiconal hemiacetal acetate esterase; part of the gene cluster that mediates the biosynthesis of aflatoxins, a group o |
+| LovE | Q0C8L8 | Aspergillus terreus (strain NIH 2624 / FGSC A1156) | its FUNCTION comment carries no experimental evidence (ECO:0000269) |
+| LovE | Q9Y7D3 | Aspergillus terreus | its FUNCTION comment carries no experimental evidence (ECO:0000269) |
+| Tri10 | G0KYB0 | Trichoderma arundinaceum | its FUNCTION comment carries no experimental evidence (ECO:0000269) |
+| VelB | A8NYG2 | Coprinopsis cinerea (strain Okayama-7 / 130 / ATCC MYA-4618 / FGSC 9003) | its FUNCTION comment carries no experimental evidence (ECO:0000269) |
+| VelB | B0CXQ2 | Laccaria bicolor (strain S238N-H82 / ATCC MYA-4686) | its FUNCTION comment carries no experimental evidence (ECO:0000269) |
+| VelB | D8PJU0 | Schizophyllum commune (strain H4-8 / FGSC 9210) | its FUNCTION comment carries no experimental evidence (ECO:0000269) |
+| CreA | A1C6L9 | Aspergillus clavatus (strain ATCC 1007 / CBS 513.65 / DSM 816 / NCTC 3887 / NRRL 1 / QM 1276 / 107) | its FUNCTION comment carries no experimental evidence (ECO:0000269) |
+| CreA | A1DH89 | Aspergillus fischeri (strain ATCC 1020 / DSM 3700 / CBS 544.65 / FGSC A1164 / JCM 1740 / NRRL 181 / WB 181) | its FUNCTION comment carries no experimental evidence (ECO:0000269) |
+| CreA | A2QCJ9 | Aspergillus niger (strain ATCC MYA-4892 / CBS 513.88 / FGSC A1513) | its FUNCTION comment carries no experimental evidence (ECO:0000269) |
+| CreA | B0XSK6 | Aspergillus fumigatus (strain CBS 144.89 / FGSC A1163 / CEA10) | its FUNCTION comment carries no experimental evidence (ECO:0000269) |
+| CreA | B8NGC8 | Aspergillus flavus (strain ATCC 200026 / FGSC A1120 / IAM 13836 / NRRL 3357 / JCM 12722 / SRRC 167) | its FUNCTION comment carries no experimental evidence (ECO:0000269) |
+| CreA | O94130 | Botrytis cinerea | its FUNCTION comment carries no experimental evidence (ECO:0000269) |
+| CreA | O94131 | Fusarium fujikuroi | its FUNCTION comment carries no experimental evidence (ECO:0000269) |
+| CreA | O94166 | Aspergillus aculeatus | its FUNCTION comment carries no experimental evidence (ECO:0000269) |
+| CreA | Q05620 | Aspergillus niger | its FUNCTION comment carries no experimental evidence (ECO:0000269) |
+| CreA | Q4X0Z3 | Aspergillus fumigatus (strain ATCC MYA-4609 / CBS 101355 / FGSC A1100 / Af293) | its FUNCTION comment carries no experimental evidence (ECO:0000269) |
+| CreA | Q9HFS2 | Cochliobolus carbonum | its FUNCTION comment carries no experimental evidence (ECO:0000269) |
+| CreA | Q9P889 | Aspergillus oryzae (strain ATCC 42149 / RIB 40) | its FUNCTION comment carries no experimental evidence (ECO:0000269) |
+| PacC | Q00203 | Aspergillus niger | its FUNCTION comment carries no experimental evidence (ECO:0000269) |
+| PacC | Q5XL24 | Aspergillus giganteus | its FUNCTION comment carries no experimental evidence (ECO:0000269) |
+| PacC | Q874A5 | Penicillium expansum | its FUNCTION comment carries no experimental evidence (ECO:0000269) |
+| PacC | Q8J1U9 | Fusarium fujikuroi | its FUNCTION comment carries no experimental evidence (ECO:0000269) |
+| PacC | Q8J256 | Penicillium echinulatum | its FUNCTION comment carries no experimental evidence (ECO:0000269) |
+| PacC | Q8J257 | Paracoccidioides brasiliensis | its FUNCTION comment carries no experimental evidence (ECO:0000269) |
+| PacC | Q96UW0 | Aspergillus parasiticus | its FUNCTION comment carries no experimental evidence (ECO:0000269) |
+| PacC | Q9C1A4 | Trichophyton rubrum | its FUNCTION comment carries no experimental evidence (ECO:0000269) |
+| PacC | Q9HFB3 | Aspergillus oryzae (strain ATCC 42149 / RIB 40) | its FUNCTION comment carries no experimental evidence (ECO:0000269) |
+| PacC | Q9P8G9 | Colletotrichum sublineola | its FUNCTION comment carries no experimental evidence (ECO:0000269) |
+| AreA | O13412 | Aspergillus niger | its FUNCTION comment carries no experimental evidence (ECO:0000269) |
+| AreA | O13508 | Penicillium roqueforti | its FUNCTION comment carries no experimental evidence (ECO:0000269) |
+| AreA | P78688 | Fusarium fujikuroi | its FUNCTION comment carries no experimental evidence (ECO:0000269) |
+| AreA | Q01582 | Penicillium chrysogenum | its FUNCTION comment carries no experimental evidence (ECO:0000269) |
+
+## Licences
+
+Shelest 2017 is CC BY (Europe PMC's licence field of PMC5415576 and the article's licence statement). Pfam is
+CC0 (Pfam 38.0 release notes). InterPro's names and types are copied under InterPro's terms ("This manual and
+the accompanying database may be copied and redistributed freely, without advance permission, provided that
+this Copyright statement is reproduced with each copy", InterPro 110.0 release notes; the statement is in the
+resources' README). UniProtKB is CC BY 4.0; only accessions, versions, names and sequence keys are committed,
+never a sequence. The PI's workbook is project data.

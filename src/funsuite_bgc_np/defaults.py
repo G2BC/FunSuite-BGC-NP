@@ -65,13 +65,18 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # predictors disagree about a substrate, the top (headline) assembly included (T234): up to it every combination of
     # the options is assembled; above it none is, the top assembly stands and the record says so.
     "structure_routing": {"min_at_modules": 2, "assembly_cap": 8},
+    # BGC Annotate (spec docs/bgc_annotate.md §5 rule 4): the thresholds of the annotators, constants of the code (see
+    # FIXED_SECTIONS) until T282 calibrates them on the gold set. A known-ortholog TF match (T276, `tf_known_ortholog`):
+    # the DIAMOND identity and the query and target coverage a match to a known regulator needs (the annotation pack's
+    # card B02; spec §5: such a match is E3, never E2).
+    "bgc_annotate": {"tf_known_ortholog_min_identity": 0.40, "tf_known_ortholog_min_coverage": 0.60},
 }
 
 #: The sections of ``TOOL_DEFAULTS`` that are constants of the code: no ``config/config.yaml`` key, no ``funsuite``
 #: flag and no adapter option reads them (nothing to set, by decision), so the tests that tie every section to a
 #: config key and a flag leave them out. They are still recorded: in the Step 2 report (``routing``) and, for a web
 #: job, in ``metadata["parameters"]`` (T235).
-FIXED_SECTIONS: frozenset[str] = frozenset({"structure_routing"})
+FIXED_SECTIONS: frozenset[str] = frozenset({"structure_routing", "bgc_annotate"})
 
 # Wall-clock limit of one run of a tool or step on one sample, in minutes (T88). It flows the
 # same way: `timeouts:` in config/config.yaml states these values, the rule scripts pass a set

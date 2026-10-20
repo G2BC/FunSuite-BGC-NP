@@ -1,6 +1,6 @@
 # T276 · Annotation: transcription factors from the PI's domain list
 
-**Status:** todo
+**Status:** done (t276-annotation-transcription-factors, this commit; the PI's list validated against InterPro 110.0 / Pfam 38.2 with every issue in `docs/tf_list_validation.md` and the roles confirmed (decision 39); `transcription_factors` built and wired, 41 unit tests and 17 of 17 mutants caught, a real `funsuite bgc-annotate` with the five annotators on Af293 chromosome 6 (GliZ found, fresh and cached runs byte-identical, the four other annotators' tables unchanged), the known-regulator database built by the setup code into a scratch root (not into `third_party/`); not verified: a live Snakemake job and a live web job, the PI's review (card T331))
 
 **Feature:** BGC Annotate (Step 2)
 
@@ -55,7 +55,72 @@ Commit: `feat(annotation): classify transcription factors with the PI's domain l
 
 ## Outcome
 
-(empty until the card is run)
+**Built** (`src/funsuite_bgc_np/bgc_annotate/tf.py`, `src/funsuite_bgc_np/tf_known_regulators.py`, spec
+`docs/bgc_annotate.md` §15): the default annotator `transcription_factors`, which reads `interproscan` like T268/T275
+(`reads_bgc_mining_tools`, parse-time check, rule input, web `--annotators` only with InterProScan) and finds every
+protein of the scope by its sequence key (it never assumes the run covers proteins outside the BGCs, the user's T316
+decision of 2026-10-20). Rows: `tf_dbd_family` (one per family of the list, a Pfam family integrated in a listed
+InterPro entry being one row naming both; E3 `dbd`, E4 otherwise), `tf_candidate` (`tf` / `tf_coregulator` /
+`conditional_only`, a `te_confusable` DBD discounted beside a transposable-element family), `tf_subtype` (Zn(2)Cys(6):
+cysteine spacing, fungal-specific domain, N/C-terminal, coiled coils), all `funsuite-heuristic:`; `tf_known_ortholog`
+from DIAMOND (`upstream:diamond@2.2.8`, identity >= 0.40, coverages >= 0.60, E3, never E2). Counts per list entry,
+BGC genes and every protein of the InterProScan run, in the workbook's layout, as derived tables
+`bgc_annotate/tables/transcription_factors.family_counts.{bgc_genes,interproscan_run}.tsv` (a small runner extension:
+`AnnotatorDescription.tables`, written on every run, swept when the annotator does not run).
+
+**Resources** (`src/funsuite_bgc_np/resources/tf/`, README there; written by `build_tf_resources.py`, reproducible):
+
+- `tf_domains.tsv`: the PI's 189 accessions (checked equal to the workbook, kept beside it), roles confirmed as proposed
+  (86 `dbd`, 55 `coregulator`, 48 `conditional`), validation columns. Issues (all in `docs/tf_list_validation.md`): 6
+  InterPro entries no longer in InterPro, each resolved from InterPro's own history (the API's 410 answers, and the
+  release files of InterPro 34.0/35.0/56.0/57.0 for the two the API has no record of): IPR000005, IPR001808,
+  IPR007087, IPR008895 deleted; IPR004022 merged into IPR018501 (57.0); IPR012294 deleted in 35.0, its only signature
+  SSF55945 integrated nowhere, so matched through it; 14 homologous superfamilies (7 kept non-`conditional`, flagged); 53
+  names that differ from the release; one family with mixed roles (IPR007087's C2H2 family: PF12874 is `conditional`).
+- Sources and licences: Shelest 2017 is CC BY (Europe PMC, PMC5415576) and 79 of the 80 InterPro entries are its
+  Table 1; **IPR012340 is not, and its source is not verified** (Table S9 could not be fetched); the MycoCosm names are
+  Pfam's own descriptions (Pfam CC0; the MycoCosm page needs a login and was not reached). InterPro's copyright
+  statement is reproduced with the copied names (README, `NOTICE`).
+- `te_domains.tsv`: 147 Pfam 38.2 families of a recorded query (transposon / integrase / reverse transcriptase, less
+  telomerase, host Ty1 regulators, conjugative-transposon accessories, a nucleoporin motif), `proposed`.
+- `known_regulators.tsv`: the pack's 13 seed names (its card B02, lines 19-24; the pack has no `known_regulators.tsv` or
+  `te_domains.tsv`) turned into UniProtKB entries by a recorded rule (reviewed, Fungi, exact gene name, FUNCTION with
+  experimental evidence ECO:0000269 that describes a regulator; citation = those PubMed ids): 59 kept, pinned by
+  accession, entry and sequence version (UniSave) and sequence key; 34 left out with the reason. **LovE could not be
+  sourced** (no experimental evidence in UniProt); the esterase Q6UEG5 also named aflJ is excluded. No sequence is
+  committed: `funsuite setup --tools tf_known_regulators` (new `SetupStep`, helper `mibig_blast`, `KNOWN_TOOLS`, asset
+  root `FUNSUITE_TF_KNOWN_REGULATORS_DIR`, default `third_party/tf_known_regulators`) downloads them, refuses a wrong
+  sequence key and builds the DIAMOND database; the pre-flight verifies DIAMOND, the manifest and the pinned keys.
+
+**Decisions taken here.** The TF annotator reads InterProScan's matches only (spec §7 makes it the domain source;
+antiSMASH's Pfam is confirmation and its TFBS bacterial, P15). The known-ortholog thresholds are `TOOL_DEFAULTS
+["bgc_annotate"]`, a `FIXED_SECTIONS` constant (spec §5 rule 4: calibrated by T282, no option), recorded in the web job's
+`metadata.parameters.bgc_annotate.thresholds`. DIAMOND `--very-sensitive --max-target-seqs 0` (DIAMOND's wiki; `-k 0`
+measured to report every target). A discounted `te_confusable` DBD counts as `conditional`. No contract change: the four
+feature types were in the vocabulary since T263.
+
+**Measured** (spec §15.8; T275's tree of Af293 chromosome 6, 9 BGCs, 177 genes, the genome-wide run of T256, five
+annotators, 8 CPUs): 39 rows on 13 genes; 11 `tf`, 2 `conditional_only`; 8 Zn(2)Cys(6) subtypes (4 with PF04082, 1
+non-canonical spacing); **GliZ found** (AFUA_6G09630 = Q4WMK0, identity 1.0), DIAMOND's 7 other hits under the
+thresholds; counts 8 entries among the BGC genes, 46 among the run's 1,248 genes. 6.8 s for the step (1.3 s reading the
+384 MB JSON, 0.05 s DIAMOND), 0.77 GB maximum resident memory. Fresh and cached runs wrote the same bytes (evidence,
+both count tables, DIAMOND's table); the other four annotators' tables are byte-identical to T275's.
+`funsuite setup --check-only --tools tf_known_regulators` reports it ready with the scratch database.
+
+**Fixture.** `tests/fixtures/annotation/transcription_factors/`: the real run trimmed to twelve proteins (nine in the
+tests' BGCs: GliZ, Zn(2)Cys(6) with and without the fungal-specific domain or canonical spacing, bZIP, PF11951 alone,
+conditional only, no match, a real `te_confusable` Psq DBD beside a Tc5 transposase domain, the mixed-role C2H2 family;
+three outside) and DIAMOND's real table for them (`trim_tf_run.py`, reproducible).
+
+**Not verified.** A live Snakemake job of the `bgc_annotate` rule (`snakemake -n` only) and a live web job (unit tests
+of the record and the annotator list). The database was built by the setup code into a scratch root, never into the
+main checkout's `third_party/`: the user runs `funsuite setup --tools tf_known_regulators` once, and until then the
+pre-flight of every default `funsuite bgc-annotate`, Snakemake run and web job stops at `tf_known_regulators`. A
+built wheel carries the three TSVs (checked with `uv build`; hatch includes them although `.gitignore` lists `*.tsv`).
+
+**New card.** T331 (decision for the PI: IPR012294's matching, IPR012340's source, the superfamilies kept as `dbd` /
+`coregulator`, the TE families, LovE and the known-regulator set, and whether genome-wide counts are still wanted once
+T316 limits InterProScan to the BGC proteins).
 
 ## Reporting
 

@@ -309,6 +309,11 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # yet (T275 wires DeepLoc 2.1).
     SetupStep("signalp6", licensed=True),
     SetupStep("deeploc2", helpers=("deeploc2",), licensed=True),
+    # BGC Annotate's transcription-factor annotator (T276): the known regulators of the PI's pack, pinned UniProtKB entries
+    # downloaded from UniSave and made into a DIAMOND database with the DIAMOND of funsuite-mibig-blast
+    # (FUNSUITE_MIBIG_BLAST_ENV, its helper), in third_party/tf_known_regulators (FUNSUITE_TF_KNOWN_REGULATORS_DIR). The
+    # bgc_annotate rule runs in the root environment and reaches DIAMOND the same way.
+    SetupStep("tf_known_regulators", helpers=("mibig_blast",)),
 )
 SETUP_STEP_BY_TOOL: dict[str, SetupStep] = {step.tool: step for step in SETUP_STEPS}
 
@@ -359,6 +364,7 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "deeppk",
         "signalp6",
         "deeploc2",
+        "tf_known_regulators",
     }
 )
 
@@ -1183,6 +1189,13 @@ def check_tool_health(
         # pinned versions (probed in its interpreter) and the ESM-1b files in torch's hub cache (sizes).
         return check_deeploc2_health()
 
+    elif name == "tf_known_regulators":
+        # The known regulators of the transcription-factor annotator (T276): DIAMOND (funsuite-mibig-blast) and the database
+        # built from the package's pinned list (its manifest, the pinned sequence keys); nothing runs.
+        from .tf_known_regulators import check_tf_known_regulators_health
+
+        return check_tf_known_regulators_health()
+
     elif name == "stachelhaus_nn":
         # The FunSuite Stachelhaus-NN matcher: its only asset is the A-domain reference table
         # `funsuite setup` downloads from MASPR (T72; no packages, no weights). It must carry
@@ -1544,6 +1557,11 @@ def bootstrap_tool(
         return True
     elif name == "stachelhaus_nn":
         bootstrap_stachelhaus_nn(reporter=reporter)
+        return True
+    elif name == "tf_known_regulators":
+        from .tf_known_regulators import bootstrap_tf_known_regulators
+
+        bootstrap_tf_known_regulators(reporter=reporter)
         return True
     elif name == "raichu":
         bootstrap_raichu(reporter=reporter)

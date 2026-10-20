@@ -1,0 +1,673 @@
+"""BGC Annotate: transcription factors from the PI's domain list (T276; ``docs/bgc_annotate.md`` §3, §4.1, §5, P12, §8,
+§9 and §15).
+
+The annotator ``transcription_factors`` reads the domain matches of BGC Mining's InterProScan run, applies the PI's list
+(``resources/tf/tf_domains.tsv``, roles confirmed by board decision 39) and FunSuite's TF rules, and searches the known
+regulators with DIAMOND. These tests read a trimmed real run of InterProScan 6.0.3.0 on Af293 chromosome 6 and the real
+DIAMOND 2.2.8 table of the same twelve proteins (``tests/fixtures/annotation/transcription_factors/``, README there)
+inside a synthetic results tree; DIAMOND itself is a stand-in that answers with that table (the unit tier runs no tool).
+They check the resources (the list against the PI's workbook, the confirmed roles, the validation columns, the
+transposable-element families, the known regulators), every row type, the TE discount, the thresholds, the counts in the
+workbook's layout, the cache, the failures, the pre-flight of the known-regulator database and the wiring.
+"""
+
+from __future__ import annotations
+
+import csv
+import hashlib
+import json
+import re
+import shutil
+from pathlib import Path
+from typing import Any
+
+import pytest
+from Bio import SeqIO
+from Bio.Seq import Seq
+from Bio.SeqFeature import FeatureLocation, SeqFeature
+from Bio.SeqRecord import SeqRecord
+
+from funsuite_bgc_np import step_reports
+from funsuite_bgc_np import tf_known_regulators as known
+from funsuite_bgc_np.annotation_contract import sequence_key
+from funsuite_bgc_np.bgc_annotate import (
+    ANNOTATORS,
+    annotator_tools,
+    annotators_for_bgc_mining,
+    default_annotator_names,
+    load_scope,
+    run_bgc_annotate,
+)
+from funsuite_bgc_np.bgc_annotate import tf
+from funsuite_bgc_np.bgc_annotate.tf import (
+    ANNOTATOR,
+    CANDIDATE_METHOD,
+    FAMILY_METHOD,
+    SUBTYPE_METHOD,
+    TF_DOMAIN_COLUMNS,
+    TranscriptionFactors,
+    load_te_domains,
+    load_tf_list,
+    read_workbook,
+    tf_families,
+)
+from funsuite_bgc_np.consolidation.models import BgcAnnotateReport
+from funsuite_bgc_np.defaults import FIXED_SECTIONS, TOOL_DEFAULTS
+from funsuite_bgc_np.reporting import TimeLimit
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+FIXTURE = REPO_ROOT / "tests" / "fixtures" / "annotation" / "transcription_factors"
+RESOURCES = REPO_ROOT / "src" / "funsuite_bgc_np" / "resources" / "tf"
+SAMPLE = "NC_007199.1"
+RECORD = f"{SAMPLE}_interproscan_run.json"
+#: The consolidated BGCs of the test tree; the other three proteins of the fixture lie outside every BGC.
+BGCS: dict[str, list[str]] = {
+    "BGC_A": ["AFUA_6G03430", "AFUA_6G07230", "AFUA_6G09630", "AFUA_6G12150"],
+    "BGC_B": ["AFUA_6G00400", "AFUA_6G05070", "AFUA_6G08450", "AFUA_6G09530", "AFUA_6G09940"],
+}
+OUTSIDE = ["AFUA_6G02690", "AFUA_6G07800", "AFUA_6G12522"]
+
+
+def _proteins() -> dict[str, str]:
+    return {r.id: str(r.seq) for r in SeqIO.parse(str(FIXTURE / "interproscan" / "proteins.fasta"), "fasta")}
+
+
+def _key(tag: str) -> str:
+    return sequence_key(_proteins()[tag])
+
+
+def _json() -> dict[str, Any]:
+    return json.loads((FIXTURE / "interproscan" / "interproscan.json").read_text(encoding="utf-8"))
+
+
+def _record() -> dict[str, Any]:
+    return json.loads((FIXTURE / "interproscan" / RECORD).read_text(encoding="utf-8"))
+
+
+def _write_run(run_dir: Path, data: dict[str, Any]) -> None:
+    path = run_dir / "interproscan.json"
+    path.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
+    record = _record()
+    record["results"]["json_bytes"] = path.stat().st_size
+    (run_dir / RECORD).write_text(json.dumps(record, indent=2), encoding="utf-8")
+
+
+def _tree(root: Path, *, run: bool = True, data: dict[str, Any] | None = None, bgcs: dict[str, list[str]] | None = None) -> Path:
+    """A results tree: ``interproscan/`` (the fixture's, or ``data``) and a BGC Mining report and GenBank of ``bgcs``
+    (:data:`BGCS`); the genes sit at synthetic coordinates (the annotator finds a protein by its sequence key)."""
+    sample = root / SAMPLE
+    (sample / "consolidated").mkdir(parents=True, exist_ok=True)
+    if run:
+        shutil.copytree(FIXTURE / "interproscan", sample / "interproscan")
+        if data is not None:
+            _write_run(sample / "interproscan", data)
+    bgcs = bgcs or BGCS
+    proteins = _proteins()
+    tags = sorted({tag for members in bgcs.values() for tag in members})
+    where: dict[str, tuple[int, int]] = {}
+    features = []
+    for number, tag in enumerate(tags):
+        start = 100 * number
+        where[tag] = (start + 1, start + 30)
+        features.append(
+            SeqFeature(FeatureLocation(start, start + 30, strand=1), type="CDS", qualifiers={"locus_tag": [tag], "translation": [proteins[tag]]})
+        )
+    record = SeqRecord(Seq("N" * (100 * len(tags) + 50)), id=SAMPLE, name=SAMPLE, description="test", features=features)
+    record.annotations["molecule_type"] = "DNA"
+    SeqIO.write([record], str(sample / step_reports.BGC_MINING_GENBANK), "genbank")
+    report = {
+        "sample_id": SAMPLE,
+        "created_at": "2026-10-20T00:00:00Z",
+        "bgcs": [
+            {
+                "consolidated_id": bgc_id,
+                "scaffold": SAMPLE,
+                "consensus_class": "NRPS",
+                "consensus_tier": "Low",
+                "max_start": min(where[tag][0] for tag in members),
+                "max_end": max(where[tag][1] for tag in members),
+                "genes": [{"locus_tag": tag, "start": where[tag][0], "end": where[tag][1], "strand": 1} for tag in members],
+                "tool_predictions": [{"tool_name": "FunBGCeX", "original_id": "BGC1", "raw_class": "NRPS", "start": 1, "end": 2}],
+                "mobilome": {},
+            }
+            for bgc_id, members in bgcs.items()
+        ],
+        "metadata": {"tool_runs": {}},
+    }
+    (sample / step_reports.BGC_MINING_REPORT).write_text(json.dumps(report), encoding="utf-8")
+    return sample
+
+
+class FixtureSearch:
+    """A stand-in for :class:`~funsuite_bgc_np.tf_known_regulators.KnownRegulatorSearch`: it answers with the real
+    DIAMOND 2.2.8 table of the fixture (the rows of the chunk's queries), keeps it in the chunk's directory as the real
+    search does, and counts its calls."""
+
+    calls: list[int] = []
+    table = FIXTURE / "diamond_known_regulators.tsv"
+
+    def version(self, limit: TimeLimit) -> str:
+        return "2.2.8"
+
+    def database_record(self) -> dict[str, Any]:
+        return {
+            "name": known.DATABASE_NAME,
+            "list_sha256": known.list_sha256(),
+            "fasta_sha256": hashlib.sha256(b"fixture").hexdigest(),
+            "entries": len(known.load_known_regulators()),
+        }
+
+    def search(self, query: Path, workdir: Path, threads: int, limit: TimeLimit) -> tuple[list[dict[str, Any]], list[str]]:
+        keys = {line[1:].strip() for line in query.read_text(encoding="utf-8").splitlines() if line.startswith(">")}
+        lines = [line for line in self.table.read_text(encoding="utf-8").splitlines(keepends=True) if line.split("\t")[0] in keys]
+        (workdir / "diamond_known_regulators.tsv").write_text("".join(lines), encoding="utf-8")
+        type(self).calls.append(len(keys))
+        return known.parse_hits("".join(lines)), ["diamond", "blastp", "--query", str(query)]
+
+
+@pytest.fixture
+def fixture_search(monkeypatch: pytest.MonkeyPatch):
+    FixtureSearch.calls = []
+    monkeypatch.setattr(TranscriptionFactors, "search_class", FixtureSearch)
+    return FixtureSearch
+
+
+def _run(sample: Path, cpus: int = 2) -> BgcAnnotateReport:
+    scope = load_scope(sample / step_reports.BGC_MINING_REPORT)
+    return run_bgc_annotate(scope, sample / step_reports.BGC_ANNOTATE_REPORT, [TranscriptionFactors()], cpus=cpus)
+
+
+def _table(sample: Path) -> list[dict[str, Any]]:
+    with open(sample / step_reports.bgc_annotate_evidence_table(ANNOTATOR), encoding="utf-8", newline="") as handle:
+        return [{**row, "qualifiers": json.loads(row["qualifiers"])} for row in csv.DictReader(handle, delimiter="\t")]
+
+
+def _rows(sample: Path, locus_tag: str, feature_type: str | None = None) -> list[dict[str, Any]]:
+    return [r for r in _table(sample) if r["locus_tag"] == locus_tag and (feature_type is None or r["feature_type"] == feature_type)]
+
+
+def _summary(report: BgcAnnotateReport) -> dict[str, Any]:
+    return report.metadata["annotator_summaries"][ANNOTATOR]
+
+
+def _counts(sample: Path, scope: str) -> list[list[str]]:
+    path = sample / step_reports.BGC_ANNOTATE_TABLES_DIR / f"{ANNOTATOR}.family_counts.{scope}.tsv"
+    return [line.split("\t") for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+@pytest.fixture
+def annotated(tmp_path: Path, fixture_search) -> tuple[Path, BgcAnnotateReport]:
+    sample = _tree(tmp_path)
+    return sample, _run(sample)
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# The resources
+
+
+class TestTheList:
+    def test_the_list_is_the_pis_workbook_with_its_roles_confirmed(self):
+        entries = load_tf_list()
+        workbook = read_workbook(RESOURCES / tf.WORKBOOK_FILE)
+        assert [(w.accession, w.name) for w in workbook] == [(e.accession, e.name_user) for e in entries]
+        assert [w.sheet for w in workbook] == [tf.SHEETS[e.source] for e in entries]
+        assert len(entries) == 189 and sum(e.source == "Shelest2017" for e in entries) == 80
+        with open(RESOURCES / tf.TF_DOMAINS_FILE, encoding="utf-8", newline="") as handle:
+            rows = list(csv.DictReader(handle, delimiter="\t"))
+        assert tuple(rows[0]) == TF_DOMAIN_COLUMNS
+        # decision 39: the PI's proposed roles, confirmed as proposed
+        assert all(row["tf_role"] == row["tf_role_proposed"] and row["curation_status"] == "confirmed" for row in rows)
+        assert {role: sum(row["tf_role"] == role for row in rows) for role in tf.ROLES} == {"dbd": 86, "coregulator": 55, "conditional": 48}
+
+    def test_every_accession_was_validated_and_nothing_was_dropped(self):
+        with open(RESOURCES / tf.TF_DOMAINS_FILE, encoding="utf-8", newline="") as handle:
+            rows = {row["accession"]: row for row in csv.DictReader(handle, delimiter="\t")}
+        assert {row["interpro_release"] for row in rows.values()} == {"110.0"}
+        deleted = {a for a, row in rows.items() if row["status"] == "deleted"}
+        assert deleted == {"IPR000005", "IPR001808", "IPR004022", "IPR007087", "IPR008895", "IPR012294"}
+        # a deleted entry matches through what its former signatures are now
+        assert rows["IPR004022"]["match_accessions"] == "IPR018501"
+        assert rows["IPR007087"]["match_accessions"].split(";") == ["IPR013087", "IPR041697", "PF13465"]
+        assert rows["IPR012294"]["match_accessions"] == "SSF55945" and "no_successor_entry" in rows["IPR012294"]["issues"]
+        for accession, row in rows.items():
+            assert row["match_accessions"], accession
+            if row["status"] == "current":
+                assert row["match_accessions"] == accession and row["current_name"] and row["entry_type"], accession
+        superfamilies = {a for a, row in rows.items() if row["entry_type"] == "Homologous_superfamily"}
+        assert len(superfamilies) == 14 and all("homologous_superfamily" in rows[a]["issues"] for a in superfamilies)
+        assert rows["PF00172"]["integrated_in"] == "IPR001138" and rows["PF00172"]["pfam_release"] == "38.2"
+
+    def test_the_validation_document_names_every_issue(self):
+        text = (REPO_ROOT / "docs" / "tf_list_validation.md").read_text(encoding="utf-8")
+        with open(RESOURCES / tf.TF_DOMAINS_FILE, encoding="utf-8", newline="") as handle:
+            rows = list(csv.DictReader(handle, delimiter="\t"))
+        for row in rows:
+            if row["issues"] or row["tf_role"] == "conditional":
+                assert row["accession"] in text, row["accession"]
+        assert "IPR012340" in text and "not verified" in text  # not in Shelest 2017's Table 1
+        assert "LovE" in text  # the known regulator the rule could not source
+
+    def test_families_join_the_two_lists(self):
+        families = {family[0].accession: [e.accession for e in family] for family in tf_families(load_tf_list())}
+        assert families["IPR001138"] == ["IPR001138", "PF00172"]
+        assert families["IPR004827"] == ["IPR004827", "PF00170", "PF07716"]
+        assert families["IPR007087"] == ["IPR007087", "PF00096", "PF12874", "PF13894", "PF13912"]
+        assert sum(len(f) for f in families.values()) == 189
+
+    def test_the_transposable_element_families_come_from_the_recorded_query(self):
+        with open(RESOURCES / tf.TE_DOMAINS_FILE, encoding="utf-8", newline="") as handle:
+            rows = list(csv.DictReader(handle, delimiter="\t"))
+        assert len(rows) == len(load_te_domains()) == 147
+        assert all(re.fullmatch(r"PF\d{5}", row["accession"]) and row["curation_status"] == "proposed" for row in rows)
+        assert all(re.search(r"transpos|integrase|reverse transcriptase", row["description"] + " " + row["pfam_id"], re.I) for row in rows)
+        assert not any(re.search(r"telomerase|conjugative", row["description"], re.I) for row in rows)
+        assert "PF03221" in load_te_domains()  # Tc5 transposase DNA-binding domain
+
+    def test_the_known_regulators_are_pinned_and_cited(self):
+        with open(RESOURCES / known.REGULATORS_FILE, encoding="utf-8", newline="") as handle:
+            rows = list(csv.DictReader(handle, delimiter="\t"))
+        assert tuple(rows[0]) == known.KNOWN_REGULATOR_COLUMNS
+        included = [row for row in rows if row["selection"] == "included"]
+        assert len(included) == len(known.load_known_regulators()) == 59
+        for row in included:
+            assert re.fullmatch(r"[0-9a-f]{64}", row["seq_key"]) and row["citation"].startswith("PMID:"), row["uniprot_acc"]
+            assert row["entry_version"].isdigit() and row["sequence_version"].isdigit()
+        seeds = {row["seed"] for row in included}
+        assert seeds == {"AflR", "AflS/AflJ", "GliZ", "Tri6", "Tri10", "Fum21", "LaeA", "VeA", "VelB", "CreA", "PacC", "AreA"}
+        assert not [row for row in included if row["seed"] == "LovE"]  # no experimental FUNCTION evidence (validation doc)
+        gliz = next(row for row in included if row["seed"] == "GliZ")
+        assert gliz["uniprot_acc"] == "Q4WMK0" and gliz["seq_key"] == _key("AFUA_6G09630")  # Af293's own GliZ
+        # an esterase also named aflJ is not the coactivator
+        assert next(row for row in rows if row["uniprot_acc"] == "Q6UEG5")["selection"] == "excluded"
+
+    def test_the_thresholds_are_fixed_defaults(self):
+        assert TOOL_DEFAULTS["bgc_annotate"] == {"tf_known_ortholog_min_identity": 0.40, "tf_known_ortholog_min_coverage": 0.60}
+        assert "bgc_annotate" in FIXED_SECTIONS
+        assert tf.ortholog_thresholds() == {"min_identity": 0.4, "min_coverage": 0.6}
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# The rows
+
+
+class TestTheRows:
+    def test_gliz_is_a_tf_with_its_zn2cys6_subtype_and_its_known_ortholog(self, annotated):
+        sample, report = annotated
+        rows = {r["feature_type"]: r for r in _rows(sample, "AFUA_6G09630")}
+        assert set(rows) == {"tf_dbd_family", "tf_candidate", "tf_subtype", "tf_known_ortholog"}
+        family = rows["tf_dbd_family"]
+        assert family["feature_id"] == "IPR001138" and family["level_hint"] == "E3" and family["method"] == FAMILY_METHOD
+        assert family["tool"] == "funsuite" and family["evidence_class"] == "rule_based_inference"
+        assert [e["accession"] for e in family["qualifiers"]["list_entries"]] == ["IPR001138", "PF00172"]
+        assert {e["list"] for e in family["qualifiers"]["list_entries"]} == {"Shelest2017", "MycoCosm"}
+        assert "Pfam:PF00172" in family["qualifiers"]["member_signatures"]
+        candidate = rows["tf_candidate"]
+        assert candidate["feature_id"] == "tf" and candidate["level_hint"] == "E3" and candidate["method"] == CANDIDATE_METHOD
+        assert candidate["qualifiers"]["dbd_families"] == ["IPR001138"]
+        subtype = rows["tf_subtype"]
+        assert subtype["feature_id"] == "Zn2Cys6:N-terminal:no_fungal_specific_domain" and subtype["method"] == SUBTYPE_METHOD
+        spacing = subtype["qualifiers"]["cysteine_spacing"]
+        assert spacing["canonical"] is True and spacing["motifs"][0]["motif"] == "CDACHRSKTRCSGGNPCTRCHEYMSPC"
+        assert (spacing["motifs"][0]["start"], spacing["motifs"][0]["end"]) == (47, 73)
+        assert _proteins()["AFUA_6G09630"][46:73] == spacing["motifs"][0]["motif"]  # 1-based inclusive on the protein
+        ortholog = rows["tf_known_ortholog"]
+        assert ortholog["feature_id"] == "UniProt:Q4WMK0" and ortholog["level_hint"] == "E3"
+        assert ortholog["tool"] == "DIAMOND" and ortholog["method"] == "upstream:diamond@2.2.8"
+        assert float(ortholog["identity"]) == 1.0 and float(ortholog["q_coverage"]) == float(ortholog["t_coverage"]) == 1.0
+        assert ortholog["evidence_class"] == "sequence_similarity" and ortholog["db_name"] == known.DATABASE_NAME
+        assert ortholog["qualifiers"]["seed"] == "GliZ" and ortholog["qualifiers"]["citation"].startswith("PMID:")
+
+    def test_zn2cys6_with_a_fungal_specific_domain_and_one_whose_spacing_is_not_canonical(self, annotated):
+        sample, _ = annotated
+        (with_fsd,) = _rows(sample, "AFUA_6G07230", "tf_subtype")
+        assert with_fsd["feature_id"] == "Zn2Cys6:N-terminal:fungal_specific_domain"
+        assert [d["signature"] for d in with_fsd["qualifiers"]["fungal_specific_domain"]] == ["Pfam:PF04082"]
+        (odd,) = _rows(sample, "AFUA_6G03430", "tf_subtype")
+        assert odd["qualifiers"]["cysteine_spacing"] == {"pattern": tf.ZN2CYS6_SPACING_TEXT, "canonical": False, "motifs": []}
+        assert "not canonical" in odd["feature_label"]
+        # IPR001138 through CDD and PROSITE only: the Shelest entry matches, the MycoCosm Pfam family does not
+        (family,) = _rows(sample, "AFUA_6G03430", "tf_dbd_family")
+        assert [e["accession"] for e in family["qualifiers"]["list_entries"]] == ["IPR001138"]
+        assert not any(s.startswith("Pfam:") for s in family["qualifiers"]["member_signatures"])
+
+    def test_one_family_from_both_lists_is_one_row(self, annotated):
+        sample, _ = annotated
+        (family,) = _rows(sample, "AFUA_6G12150", "tf_dbd_family")
+        assert family["feature_id"] == "IPR004827"
+        assert [e["accession"] for e in family["qualifiers"]["list_entries"]] == ["IPR004827", "PF00170"]
+
+    def test_a_family_takes_its_strongest_role(self, annotated):
+        sample, _ = annotated
+        (family,) = _rows(sample, "AFUA_6G05070", "tf_dbd_family")
+        roles = {e["accession"]: e["tf_role"] for e in family["qualifiers"]["list_entries"]}
+        assert roles == {"IPR007087": "dbd", "PF12874": "conditional"}
+        assert family["qualifiers"]["tf_role"] == "dbd" and family["level_hint"] == "E3"
+        assert next(e for e in family["qualifiers"]["list_entries"] if e["accession"] == "IPR007087")["status"] == "deleted"
+
+    def test_a_fungal_specific_domain_alone_is_a_dbd_entry_of_the_list(self, annotated):
+        sample, _ = annotated
+        assert [r["feature_id"] for r in _rows(sample, "AFUA_6G00400", "tf_candidate")] == ["tf"]
+        assert not _rows(sample, "AFUA_6G00400", "tf_subtype")
+
+    def test_conditional_entries_alone_are_no_tf_call(self, annotated):
+        sample, _ = annotated
+        (candidate,) = _rows(sample, "AFUA_6G08450", "tf_candidate")
+        assert candidate["feature_id"] == "conditional_only" and candidate["level_hint"] == "E4"
+        (family,) = _rows(sample, "AFUA_6G08450", "tf_dbd_family")
+        assert family["feature_id"] == "PF14608" and family["level_hint"] == "E4"
+
+    def test_a_te_confusable_dbd_with_a_transposon_domain_does_not_count(self, annotated):
+        sample, _ = annotated
+        (candidate,) = _rows(sample, "AFUA_6G09940", "tf_candidate")
+        assert candidate["feature_id"] == "conditional_only"
+        assert candidate["qualifiers"]["discounted_dbd_families"] == ["IPR007889"]
+        assert candidate["qualifiers"]["te_domains"] == ["Pfam:PF03221"]
+        family = next(r for r in _rows(sample, "AFUA_6G09940", "tf_dbd_family") if r["feature_id"] == "IPR007889")
+        assert family["level_hint"] == "E4" and "discounted" in family["qualifiers"]
+
+    def test_the_same_dbd_without_the_transposon_domain_counts(self, tmp_path, fixture_search):
+        data = _json()
+        for result in data["results"]:
+            result["matches"] = [m for m in result["matches"] if m["signature"]["accession"] != "PF03221"]
+        sample = _tree(tmp_path, data=data)
+        _run(sample)
+        (candidate,) = _rows(sample, "AFUA_6G09940", "tf_candidate")
+        assert candidate["feature_id"] == "tf" and "discounted_dbd_families" not in candidate["qualifiers"]
+
+    def test_a_protein_with_no_match_has_no_row_and_was_searched(self, annotated):
+        sample, report = annotated
+        assert not _rows(sample, "AFUA_6G09530")
+        runs = {run.tool: run for run in report.tool_runs if run.annotator == ANNOTATOR}
+        assert runs["funsuite"].keys_searched == 9 and runs["funsuite"].keys_with_rows == 8
+        assert runs["DIAMOND"].keys_with_rows == 1 and runs["DIAMOND"].status == "done"
+
+    def test_hits_under_the_thresholds_give_no_row(self, annotated):
+        sample, _ = annotated
+        table = (FIXTURE / "diamond_known_regulators.tsv").read_text(encoding="utf-8")
+        assert "Q01981" in table and "W7LKW1" in table  # CreA over 31 residues, Fum21 at 35 % identity
+        assert [r["locus_tag"] for r in _table(sample) if r["feature_type"] == "tf_known_ortholog"] == ["AFUA_6G09630"]
+
+    @pytest.mark.parametrize(
+        ("pident", "qspan", "sspan", "row"),
+        [
+            (40.0, (1, 60), (1, 60), True),  # identity 0.40, both coverages 0.60: at the thresholds
+            (39.9, (1, 100), (1, 100), False),  # identity under 0.40
+            (90.0, (1, 59), (1, 100), False),  # query coverage under 0.60
+            (90.0, (1, 100), (42, 100), False),  # target coverage 0.59
+        ],
+    )
+    def test_the_known_ortholog_thresholds(self, pident, qspan, sspan, row):
+        regulators = known.regulators_by_accession()
+        hit = {
+            "qseqid": "k" * 64, "sseqid": "Q4WMK0", "pident": pident, "length": 60, "qlen": 100, "slen": 100,
+            "qstart": qspan[0], "qend": qspan[1], "sstart": sspan[0], "send": sspan[1], "evalue": 1e-20, "bitscore": 80.0,
+        }
+        rows = tf.ortholog_rows([hit], regulators, "2.2.8", "x" * 16, tf.ortholog_thresholds())
+        assert bool(rows) is row
+
+    def test_the_best_entry_of_a_seed_is_one_row_and_the_others_are_listed(self):
+        regulators = known.regulators_by_accession()
+        laea = [r.accession for r in regulators.values() if r.seed == "LaeA"][:3]
+        base = {"qseqid": "k" * 64, "pident": 50.0, "length": 300, "qlen": 300, "slen": 300, "qstart": 1, "qend": 300,
+                "sstart": 1, "send": 300, "evalue": 1e-50}
+        hits = [{**base, "sseqid": acc, "bitscore": score} for acc, score in zip(laea, (100.0, 300.0, 200.0), strict=True)]
+        (row,) = tf.ortholog_rows(hits, regulators, "2.2.8", "x" * 16, tf.ortholog_thresholds())["k" * 64]
+        assert row["feature_id"] == f"UniProt:{laea[1]}" and row["score"] == 300.0
+        assert [e["uniprot_acc"] for e in row["qualifiers"]["other_entries"]] == [laea[2], laea[0]]
+        with pytest.raises(ValueError, match="not a known regulator"):
+            tf.ortholog_rows([{**base, "sseqid": "P99999", "bitscore": 1.0}], regulators, "2.2.8", "x" * 16, tf.ortholog_thresholds())
+
+    def test_bacterial_type_dbds_are_flagged_for_review(self):
+        entries = {e.accession: e for e in load_tf_list()}
+        families = tf_families(load_tf_list())
+        hits = tf._ProteinHits(length=300, entries={list(entries).index("IPR000835"): [tf._Location("Pfam", "PF01047", "IPR000835", 10, 70, 1e-10)]})
+        rows = tf.rule_rows(hits, "M" * 300, load_tf_list(), families)
+        family = next(r for r in rows if r["feature_type"] == "tf_dbd_family")
+        assert family["qualifiers"]["review"] == tf.BACTERIAL_REVIEW
+        candidate = next(r for r in rows if r["feature_type"] == "tf_candidate")
+        assert candidate["feature_id"] == "tf" and candidate["qualifiers"]["bacterial_type_families"] == ["IPR000835"]
+
+    def test_a_coregulator_without_dbd(self):
+        entries = list(load_tf_list())
+        position = next(i for i, e in enumerate(entries) if e.accession == "PF00176")
+        hits = tf._ProteinHits(length=900, entries={position: [tf._Location("Pfam", "PF00176", "IPR000330", 100, 400, None)]})
+        rows = tf.rule_rows(hits, "M" * 900, entries, tf_families(entries))
+        candidate = next(r for r in rows if r["feature_type"] == "tf_candidate")
+        assert candidate["feature_id"] == "tf_coregulator" and candidate["level_hint"] == "E4"
+
+    def test_a_c_terminal_zn2cys6_domain(self):
+        entries = list(load_tf_list())
+        position = next(i for i, e in enumerate(entries) if e.accession == "PF00172")
+        motif = "CDACHRSKTRCSGGNPCTRCHEYMSPC"
+        sequence = "A" * 400 + motif + "A" * 20
+        hits = tf._ProteinHits(length=len(sequence), entries={position: [tf._Location("Pfam", "PF00172", "IPR001138", 398, 430, None)]})
+        subtype = next(r for r in tf.rule_rows(hits, sequence, entries, tf_families(entries)) if r["feature_type"] == "tf_subtype")
+        assert subtype["feature_id"] == "Zn2Cys6:C-terminal:no_fungal_specific_domain"
+        assert subtype["qualifiers"]["cysteine_spacing"]["motifs"] == [{"motif": motif, "start": 401, "end": 427}]
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# Counts, tool runs, cache, failures
+
+
+class TestTheRun:
+    def test_the_counts_are_in_the_workbooks_layout(self, annotated):
+        sample, _ = annotated
+        workbook = read_workbook(RESOURCES / tf.WORKBOOK_FILE)
+        for scope in ("bgc_genes", "interproscan_run"):
+            table = _counts(sample, scope)
+            assert table[0] == ["list", "accession", "name", SAMPLE]
+            assert [(row[0], row[1], row[2]) for row in table[1:]] == [(w.sheet, w.accession, w.name) for w in workbook]
+        bgc = {row[1]: int(row[3]) for row in _counts(sample, "bgc_genes")[1:]}
+        run = {row[1]: int(row[3]) for row in _counts(sample, "interproscan_run")[1:]}
+        # the BGC genes: GliZ, AFUA_6G07230 and AFUA_6G03430 carry IPR001138; the run adds AFUA_6G07800 outside the BGCs
+        assert bgc["IPR001138"] == 3 and run["IPR001138"] == 4
+        assert bgc["PF00172"] == 2 and run["PF00172"] == 3
+        assert bgc["IPR000232"] == 0 and run["IPR000232"] == 1  # HSF of AFUA_6G12522, outside the BGCs
+        assert bgc["IPR007889"] == 1  # a discounted DBD still carries its entry
+        assert all(run[accession] >= count for accession, count in bgc.items())
+
+    def test_the_summary_says_what_was_called_and_found(self, annotated):
+        _, report = annotated
+        summary = _summary(report)
+        assert summary["candidates"] == {"conditional_only": 2, "tf": 6}
+        assert summary["known_regulators"]["found"] == {"GliZ": ["AFUA_6G09630"]}
+        assert summary["te_discounted"] == ["AFUA_6G09940"]
+        assert summary["counts"]["interproscan_run"]["genes"] == 12 and summary["interproscan"]["interpro_version"] == "110.0"
+        assert summary["rows_by_feature_type"]["tf_known_ortholog"] == {"gene_rows": 1, "genes": 1}
+
+    def test_a_rerun_reads_the_cache_and_writes_the_same_bytes(self, tmp_path, fixture_search):
+        sample = _tree(tmp_path)
+        _run(sample)
+        written = {
+            path.name: path.read_bytes()
+            for directory in (step_reports.BGC_ANNOTATE_EVIDENCE_DIR, step_reports.BGC_ANNOTATE_TABLES_DIR)
+            for path in (sample / directory).iterdir()
+        }
+        assert FixtureSearch.calls == [9]
+        report = _run(sample)
+        assert FixtureSearch.calls == [9]  # no DIAMOND run the second time
+        assert report.metadata["cache"][ANNOTATOR]["proteins_from_cache"] == 9
+        again = {
+            path.name: path.read_bytes()
+            for directory in (step_reports.BGC_ANNOTATE_EVIDENCE_DIR, step_reports.BGC_ANNOTATE_TABLES_DIR)
+            for path in (sample / directory).iterdir()
+        }
+        assert again == written and len(written) == 3
+        assert (sample / step_reports.BGC_ANNOTATE_RAW_DIR / ANNOTATOR).is_dir()
+
+    def test_the_tables_go_when_the_annotator_is_not_run(self, tmp_path, fixture_search):
+        sample = _tree(tmp_path)
+        _run(sample)
+        scope = load_scope(sample / step_reports.BGC_MINING_REPORT)
+        run_bgc_annotate(scope, sample / step_reports.BGC_ANNOTATE_REPORT, [], cpus=1)
+        assert not list((sample / step_reports.BGC_ANNOTATE_TABLES_DIR).iterdir())
+
+    def test_a_protein_the_run_lacks_fails_the_annotator(self, tmp_path, fixture_search):
+        data = _json()
+        data["results"] = [r for r in data["results"] if r["xref"][0]["id"] != "AFUA_6G12150"]
+        sample = _tree(tmp_path, data=data)
+        report = _run(sample)
+        assert {run.status for run in report.tool_runs if run.annotator == ANNOTATOR} == {"failed"}
+        assert "AFUA_6G12150" in report.tool_runs[-1].reason and "BGC Mining defect" in report.tool_runs[-1].reason
+        assert not (sample / step_reports.bgc_annotate_evidence_table(ANNOTATOR)).exists()
+        assert not (sample / step_reports.BGC_ANNOTATE_TABLES_DIR).exists() or not list((sample / step_reports.BGC_ANNOTATE_TABLES_DIR).iterdir())
+
+    def test_no_interproscan_run(self, tmp_path, fixture_search):
+        sample = _tree(tmp_path, run=False)
+        report = _run(sample)
+        (run,) = [run for run in report.tool_runs if run.annotator == ANNOTATOR]
+        assert run.status == "failed" and "no InterProScan run" in run.reason and "decision 32" in run.reason
+
+    def test_a_list_change_is_a_new_cache_key(self, tmp_path, fixture_search, monkeypatch):
+        sample = _tree(tmp_path)
+        first = _run(sample).metadata["cache"][ANNOTATOR]["cache_key"]
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "tf_known_ortholog_min_identity", 0.5)
+        second = _run(sample).metadata["cache"][ANNOTATOR]["cache_key"]
+        assert first != second
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# The known-regulator database
+
+
+def _install(root: Path, monkeypatch: pytest.MonkeyPatch, *, sequences: dict[str, str] | None = None) -> None:
+    """A synthetic installation of the database: the manifest, a FASTA of ``sequences`` (default: made-up sequences
+    whose keys are written into a patched list) and a stand-in .dmnd file."""
+    monkeypatch.setenv("FUNSUITE_TF_KNOWN_REGULATORS_DIR", str(root))
+    root.mkdir(parents=True, exist_ok=True)
+    regulators = known.load_known_regulators()
+    sequences = sequences or {r.accession: f"M{'A' * (10 + i)}K" for i, r in enumerate(regulators)}
+    patched = tuple(
+        known.KnownRegulator(**{**r.__dict__, "seq_key": sequence_key(sequences[r.accession])}) for r in regulators
+    )
+    monkeypatch.setattr(known, "load_known_regulators", lambda: patched)
+    fasta = root / known.FASTA_FILE
+    fasta.write_text("".join(f">{acc}\n{seq}\n" for acc, seq in sequences.items()), encoding="utf-8")
+    (root / known.DATABASE_FILE).write_bytes(b"stand-in")
+    manifest = {
+        "list_sha256": known.list_sha256(),
+        "fasta_sha256": hashlib.sha256(fasta.read_bytes()).hexdigest(),
+        "database_sha256": hashlib.sha256(b"stand-in").hexdigest(),
+        "entries": len(regulators),
+        "diamond_version": "2.2.8",
+    }
+    (root / known.MANIFEST_FILE).write_text(json.dumps(manifest), encoding="utf-8")
+
+
+class TestTheDatabase:
+    def test_not_installed_says_what_to_run(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("FUNSUITE_TF_KNOWN_REGULATORS_DIR", str(tmp_path / "none"))
+        monkeypatch.setattr(known, "diamond_problem", lambda: None)
+        health = known.check_tf_known_regulators_health()
+        assert health["ready"] is False and "funsuite setup --tools tf_known_regulators" in health["errors"][0]
+        assert "FUNSUITE_TF_KNOWN_REGULATORS_DIR names this directory" in health["errors"][0]
+
+    def test_an_installation_of_this_list_is_ready(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(known, "diamond_problem", lambda: None)
+        _install(tmp_path / "db", monkeypatch)
+        health = known.check_tf_known_regulators_health()
+        assert health["ready"] is True and health["errors"] == [] and health["entries"] == 59
+
+    def test_a_changed_file_or_another_list_is_refused(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(known, "diamond_problem", lambda: None)
+        _install(tmp_path / "db", monkeypatch)
+        fasta = tmp_path / "db" / known.FASTA_FILE
+        fasta.write_text(fasta.read_text() + ">EXTRA\nMKV\n", encoding="utf-8")
+        assert "is not the file its manifest records" in known.check_tf_known_regulators_health()["errors"][0]
+        _install(tmp_path / "db2", monkeypatch)
+        manifest = json.loads((tmp_path / "db2" / known.MANIFEST_FILE).read_text())
+        manifest["list_sha256"] = "0" * 64
+        (tmp_path / "db2" / known.MANIFEST_FILE).write_text(json.dumps(manifest))
+        assert "another list of known regulators" in known.check_tf_known_regulators_health()["errors"][0]
+
+    def test_a_fasta_that_holds_other_sequences_than_the_pinned_ones_is_refused(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(known, "diamond_problem", lambda: None)
+        _install(tmp_path / "db", monkeypatch)  # the manifest agrees with the files ...
+        pinned = known.load_known_regulators()
+        other = tuple(known.KnownRegulator(**{**r.__dict__, "seq_key": "0" * 64}) for r in pinned)
+        monkeypatch.setattr(known, "load_known_regulators", lambda: other)  # ... but the list pins other sequences
+        errors = known.check_tf_known_regulators_health()["errors"]
+        assert "does not hold exactly the 59 pinned sequences" in errors[0]
+
+    def test_no_diamond_is_a_preflight_failure(self, tmp_path, monkeypatch):
+        _install(tmp_path / "db", monkeypatch)
+        monkeypatch.delenv("FUNSUITE_MIBIG_BLAST_ENV", raising=False)
+        monkeypatch.setattr(known, "resolve_binary", lambda name: None)
+        health = known.check_tf_known_regulators_health()
+        assert health["ready"] is False and "FUNSUITE_MIBIG_BLAST_ENV" in health["errors"][0]
+
+    def test_a_download_whose_sequence_is_not_the_pinned_one_is_refused(self, monkeypatch):
+        regulator = known.load_known_regulators()[0]
+
+        class Answer:
+            def __init__(self, text: str) -> None:
+                self.text = text
+
+            def read(self) -> bytes:
+                return self.text.encode()
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        monkeypatch.setattr(known.urllib.request, "urlopen", lambda request, timeout: Answer(f">sp|{regulator.accession}|X\nMKVLAAG\n"))
+        with pytest.raises(RuntimeError, match="sequence key .* the list pins"):
+            known._download_entry(regulator)
+        monkeypatch.setattr(known.urllib.request, "urlopen", lambda request, timeout: Answer(">sp|P00000|X\nMKV\n"))
+        with pytest.raises(RuntimeError, match="did not answer with the FASTA"):
+            known._download_entry(regulator)
+
+    def test_the_diamond_command_and_its_table(self, tmp_path):
+        command = known.blastp_command("diamond", tmp_path / "db.dmnd", tmp_path / "q.faa", tmp_path / "out.tsv", tmp_path, 3)
+        assert command[:2] == ["diamond", "blastp"] and "--very-sensitive" in command
+        assert command[command.index("--max-target-seqs") + 1] == "0" and command[command.index("--threads") + 1] == "3"
+        assert command[command.index("--outfmt") + 1 : command.index("--outfmt") + 2 + len(known.DIAMOND_COLUMNS)] == ["6", *known.DIAMOND_COLUMNS]
+        hits = known.parse_hits((FIXTURE / "diamond_known_regulators.tsv").read_text(encoding="utf-8"))
+        assert len(hits) == 3 and {h["sseqid"] for h in hits} == {"Q4WMK0", "Q01981", "W7LKW1"}
+        with pytest.raises(ValueError, match="columns"):
+            known.parse_hits("a\tb\n")
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# Wiring
+
+
+def test_the_annotator_is_built_default_and_reads_interproscan():
+    assert ANNOTATORS[ANNOTATOR] is TranscriptionFactors
+    assert ANNOTATOR in default_annotator_names()
+    assert TranscriptionFactors.reads_bgc_mining_tools == ("interproscan",)
+    assert annotators_for_bgc_mining(["antismash"]) == ["antismash_harvest", "context_ingest"]
+    assert ANNOTATOR in annotators_for_bgc_mining(["interproscan"])
+    assert "tf_known_regulators" in annotator_tools(None)
+
+
+def test_the_workflow_lists_the_annotator():
+    common = (REPO_ROOT / "workflow" / "rules" / "common.smk").read_text(encoding="utf-8")
+    assert '"transcription_factors": ("interproscan",),' in common
+    for config in ("config/config.yaml", ".tests/integration/config/config.yaml"):
+        assert '- "transcription_factors"' in (REPO_ROOT / config).read_text(encoding="utf-8"), config
+
+
+def test_setup_installs_and_verifies_the_known_regulators():
+    from funsuite_bgc_np.setup_tools import KNOWN_TOOLS, SETUP_STEP_BY_TOOL
+
+    assert "tf_known_regulators" in KNOWN_TOOLS
+    assert SETUP_STEP_BY_TOOL["tf_known_regulators"].helpers == ("mibig_blast",)
+
+
+@pytest.mark.integration
+def test_the_real_database_answers_like_the_fixture(tmp_path):
+    """With the database installed (``funsuite setup --tools tf_known_regulators``) and DIAMOND reachable, the real
+    search of the fixture's proteins gives the fixture's table."""
+    health = known.check_tf_known_regulators_health()
+    if not health["ready"]:
+        pytest.skip("the known-regulator database is not installed: " + "; ".join(health["errors"]))
+    query = tmp_path / "query.faa"
+    query.write_text("".join(f">{sequence_key(seq)}\n{seq}\n" for seq in _proteins().values()), encoding="utf-8")
+    hits, _ = known.KnownRegulatorSearch().search(query, tmp_path, 2, TimeLimit.fixed("diamond", 300, "test"))
+    expected = known.parse_hits((FIXTURE / "diamond_known_regulators.tsv").read_text(encoding="utf-8"))
+    key = lambda h: (h["qseqid"], h["sseqid"])  # noqa: E731
+    assert sorted(hits, key=key) == sorted(expected, key=key)
