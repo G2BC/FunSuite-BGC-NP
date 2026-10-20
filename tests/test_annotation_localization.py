@@ -1,0 +1,698 @@
+"""BGC Annotate: localization and topology (T275; ``docs/bgc_annotate.md`` §3, §4.1, §5, §8, §9 and §14).
+
+The annotator ``localization`` reads the localization members of BGC Mining's genome-wide InterProScan run (SignalP 6,
+DeepTMHMM2, Phobius; never runs them), applies FunSuite's PTS1/PTS2 rules and, when the user's licensed copy is
+installed, runs DeepLoc 2.1 on the proteins of the scope. These tests read a trimmed real run of InterProScan 6.0.3.0 on
+Af293 chromosome 6 (DeepTMHMM2's and TMbed's matches of seven BGC genes, ``tests/fixtures/annotation/localization/``,
+README there) inside a synthetic results tree, and check the rows of each source, the tool runs (one per tool, a tool
+that did not run is ``not_requested`` with its reason and gives no row), TMbed counted without a row, a run without the
+deep-learning members, DeepLoc 2.1 not installed, and DeepLoc 2.1 installed through a stand-in driver whose table is
+synthetic (DeepLoc's academic licence forbids redistributing its output, README there), its chunks and its cache, the
+pre-flight and the wiring. SignalP 6's and Phobius's matches are synthetic too (licensed; Phobius is not installed on any
+host that wrote a fixture): each is built here and says so.
+"""
+
+from __future__ import annotations
+
+import copy
+import csv
+import json
+import shutil
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+from Bio import SeqIO
+from Bio.Seq import Seq
+from Bio.SeqFeature import FeatureLocation, SeqFeature
+from Bio.SeqRecord import SeqRecord
+
+from funsuite_bgc_np import cli, deeploc2, interproscan, step_reports
+from funsuite_bgc_np.annotation_contract import sequence_key, vocabulary
+from funsuite_bgc_np.bgc_annotate import (
+    ANNOTATORS,
+    absent_optional_tools,
+    annotator_tools,
+    annotators_for_bgc_mining,
+    default_annotator_names,
+    load_scope,
+    run_bgc_annotate,
+)
+from funsuite_bgc_np.bgc_annotate import annotator as annotator_module
+from funsuite_bgc_np.bgc_annotate import localization
+from funsuite_bgc_np.bgc_annotate.interproscan_ingest import LOCALIZATION_SOURCE_MEMBERS, NOT_A_LOCALIZATION_SOURCE
+from funsuite_bgc_np.bgc_annotate.localization import (
+    ANNOTATOR,
+    MEMBER_SOURCES,
+    NOT_APPLICABLE_NOTE,
+    PTS1_METHOD,
+    PTS2_METHOD,
+    DeepLocSetup,
+    Localization,
+    peroxisomal_signal_rows,
+)
+from funsuite_bgc_np.consolidation.models import AnnotationEvidence, BgcAnnotateReport
+from funsuite_bgc_np.licensed_tools import NOT_INSTALLED
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+FIXTURE = REPO_ROOT / "tests" / "fixtures" / "annotation" / "localization"
+SAMPLE = "NC_007199.1"
+RECORD = f"{SAMPLE}_interproscan_run.json"
+#: The consolidated BGCs of the test tree and their genes (every protein of the fixture).
+BGCS: dict[str, list[str]] = {
+    "BGC_A": ["AFUA_6G00360", "AFUA_6G03480", "AFUA_6G03540", "AFUA_6G08480"],
+    "BGC_B": ["AFUA_6G09530", "AFUA_6G13780", "AFUA_6G14060"],
+}
+DEEP_LEARNING = ["DeepTMHMM2", "TMbed", "SignalP-Euk"]
+SKIPPED = "deep-learning member left out (--skip-deep-learning / interproscan.skip_deep_learning)"
+
+
+def _json() -> dict[str, Any]:
+    return json.loads((FIXTURE / "interproscan" / "interproscan.json").read_text(encoding="utf-8"))
+
+
+def _record() -> dict[str, Any]:
+    return json.loads((FIXTURE / "interproscan" / RECORD).read_text(encoding="utf-8"))
+
+
+def _proteins() -> dict[str, str]:
+    return {r.id: str(r.seq) for r in SeqIO.parse(str(FIXTURE / "interproscan" / "proteins.fasta"), "fasta")}
+
+
+def _key(tag: str) -> str:
+    return sequence_key(_proteins()[tag])
+
+
+def _write_run(run_dir: Path, data: dict[str, Any], record: dict[str, Any]) -> None:
+    """The run's JSON and its record, the record's ``json_bytes`` kept equal to the file (as the run writes them)."""
+    run_dir.mkdir(parents=True, exist_ok=True)
+    path = run_dir / "interproscan.json"
+    path.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
+    record = copy.deepcopy(record)
+    record["results"]["json_bytes"] = path.stat().st_size
+    (run_dir / RECORD).write_text(json.dumps(record, indent=2), encoding="utf-8")
+
+
+def _tree(root: Path, *, run: bool = True, data: dict[str, Any] | None = None, record: dict[str, Any] | None = None,
+          extra_genes: dict[str, str] | None = None) -> Path:
+    """A results tree: ``interproscan/`` (the fixture's, or ``data`` / ``record``) and the BGC Mining report and GenBank
+    of :data:`BGCS`; ``extra_genes`` adds genes to BGC_B. The genes sit at synthetic coordinates: the annotator finds a
+    protein by its sequence key, never by position."""
+    sample = root / SAMPLE
+    (sample / "consolidated").mkdir(parents=True, exist_ok=True)
+    if run:
+        shutil.copytree(FIXTURE / "interproscan", sample / "interproscan")
+        if data is not None or record is not None:
+            _write_run(sample / "interproscan", data if data is not None else _json(), record if record is not None else _record())
+    proteins = {**_proteins(), **(extra_genes or {})}
+    bgcs = {name: list(tags) for name, tags in BGCS.items()}
+    bgcs["BGC_B"].extend(extra_genes or {})
+    where: dict[str, tuple[int, int]] = {}
+    features = []
+    for number, tag in enumerate(sorted(proteins)):
+        start = 100 * number
+        where[tag] = (start + 1, start + 30)
+        features.append(
+            SeqFeature(FeatureLocation(start, start + 30, strand=1), type="CDS", qualifiers={"locus_tag": [tag], "translation": [proteins[tag]]})
+        )
+    seq_record = SeqRecord(Seq("N" * (100 * len(where) + 50)), id=SAMPLE, name=SAMPLE, description="test", features=features)
+    seq_record.annotations["molecule_type"] = "DNA"
+    SeqIO.write([seq_record], str(sample / step_reports.BGC_MINING_GENBANK), "genbank")
+    report = {
+        "sample_id": SAMPLE,
+        "created_at": "2026-10-20T00:00:00Z",
+        "bgcs": [
+            {
+                "consolidated_id": bgc_id,
+                "scaffold": SAMPLE,
+                "consensus_class": "NRPS",
+                "consensus_tier": "Low",
+                "max_start": min(where[tag][0] for tag in tags),
+                "max_end": max(where[tag][1] for tag in tags),
+                "genes": [{"locus_tag": tag, "start": where[tag][0], "end": where[tag][1], "strand": 1} for tag in tags],
+                "tool_predictions": [{"tool_name": "FunBGCeX", "original_id": "BGC1", "raw_class": "NRPS", "start": 1, "end": 2}],
+                "mobilome": {},
+            }
+            for bgc_id, tags in bgcs.items()
+        ],
+        "metadata": {"tool_runs": {}},
+    }
+    (sample / step_reports.BGC_MINING_REPORT).write_text(json.dumps(report), encoding="utf-8")
+    return sample
+
+
+def _run(sample: Path, annotator: Localization | None = None, cpus: int = 2) -> BgcAnnotateReport:
+    scope = load_scope(sample / step_reports.BGC_MINING_REPORT)
+    return run_bgc_annotate(scope, sample / step_reports.BGC_ANNOTATE_REPORT, [annotator or Localization()], cpus=cpus)
+
+
+def _table(sample: Path) -> list[dict[str, Any]]:
+    with open(sample / step_reports.bgc_annotate_evidence_table(ANNOTATOR), encoding="utf-8", newline="") as handle:
+        return [{**row, "qualifiers": json.loads(row["qualifiers"])} for row in csv.DictReader(handle, delimiter="\t")]
+
+
+def _rows(sample: Path, locus_tag: str | None = None, feature_type: str | None = None, tool: str | None = None) -> list[dict[str, Any]]:
+    return [
+        row
+        for row in _table(sample)
+        if (locus_tag is None or row["locus_tag"] == locus_tag)
+        and (feature_type is None or row["feature_type"] == feature_type)
+        and (tool is None or row["tool"] == tool)
+    ]
+
+
+def _runs(report: BgcAnnotateReport) -> dict[str, Any]:
+    return {run.tool: run for run in report.tool_runs if run.annotator == ANNOTATOR}
+
+
+def _summary(report: BgcAnnotateReport) -> dict[str, Any]:
+    return report.metadata["annotator_summaries"][ANNOTATOR]
+
+
+def _synthetic_match(library: str, version: str, accession: str, name: str | None, model: str,
+                     locations: list[tuple[int, int, float | None]]) -> dict[str, Any]:
+    """A SYNTHETIC InterProScan match, in the shape of InterProScan 6.0.3.0's PARSE_SIGNALP / PARSE_PHOBIUS output (no
+    licensed tool's prediction is redistributed in the fixture)."""
+    return {
+        "signature": {
+            "accession": accession,
+            "name": name,
+            "description": None,
+            "type": "Region",
+            "signatureLibraryRelease": {"library": library, "version": version},
+            "entry": None,
+        },
+        "model-ac": model,
+        "source": library,
+        "locations": [
+            {"start": start, "end": end, "representative": False, **({"score": score} if score is not None else {}),
+             "location-fragments": [{"start": start, "end": end, "dc-status": "CONTINUOUS"}]}
+            for start, end, score in locations
+        ],
+    }
+
+
+def _with_matches(extra: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
+    data = _json()
+    for result in data["results"]:
+        result["matches"].extend(extra.get(result["xref"][0]["id"], []))
+    return data
+
+
+def _skip_deep_learning() -> tuple[dict[str, Any], dict[str, Any]]:
+    """The same run as ``--skip-deep-learning`` writes it: no deep-learning member's match, and the record says why."""
+    data = _json()
+    for result in data["results"]:
+        result["matches"] = [m for m in result["matches"] if m["signature"]["signatureLibraryRelease"]["library"] not in {"DeepTMHMM2", "TMbed", "SignalP"}]
+    record = _record()
+    record["parameters"]["skip_deep_learning"] = True
+    record["members"]["run"] = [a for a in record["members"]["run"] if a not in DEEP_LEARNING]
+    record["members"]["deep_learning"] = []
+    for name in DEEP_LEARNING:
+        record["members"]["not_run"][name] = SKIPPED
+    return data, record
+
+
+@pytest.fixture(scope="module")
+def annotated(tmp_path_factory) -> tuple[Path, BgcAnnotateReport]:
+    """The fixture's run, DeepLoc 2.1 not installed (as on a fresh checkout: conftest hides the host's copy)."""
+    sample = _tree(tmp_path_factory.mktemp("localization"))
+    return sample, _run(sample)
+
+
+# --------------------------------------------------------------------------- the vocabulary and the sources
+
+
+class TestTheContract:
+    def test_it_owns_the_four_localization_types_of_the_vocabulary(self):
+        vocab = vocabulary()
+        owned = {
+            name: emitter.evidence_class
+            for name, entry in vocab.feature_types.items()
+            for emitter in entry.emitters
+            if emitter.annotator == ANNOTATOR
+        }
+        assert owned == {
+            "signal_peptide": "ml_prediction",
+            "tm_topology": "ml_prediction",
+            "subcellular_location": "ml_prediction",
+            "peroxisomal_signal": "rule_based_inference",
+        }
+        assert vocab.annotators[ANNOTATOR]["default"] is True and vocab.annotators[ANNOTATOR]["card"] == "T275"
+
+    def test_the_sources_are_spec_4_1s_and_the_ingest_agrees(self):
+        assert tuple(source.member for source in MEMBER_SOURCES) == LOCALIZATION_SOURCE_MEMBERS == ("SignalP-Euk", "DeepTMHMM2", "Phobius")
+        assert localization.NOT_A_SOURCE == NOT_A_LOCALIZATION_SOURCE
+        # every segment InterProScan 6.0.3.0's parsers write for the three (modules/{signalp,deeptmhmm2,phobius}/main.nf)
+        deeptmhmm2, phobius = MEMBER_SOURCES[1], MEMBER_SOURCES[2]
+        assert {a for a, t in deeptmhmm2.feature_types.items() if t == "signal_peptide"} == {"SIGNAL_PEPTIDE"}
+        assert set(deeptmhmm2.feature_types) == {
+            "SIGNAL_PEPTIDE", "TRANSIT_PEPTIDE", "TM_HELIX", "TM_BETA", "REENTRANT", "INTERFACIAL", "INSIDE", "OUTSIDE"
+        }
+        assert {a for a, t in phobius.feature_types.items() if t == "tm_topology"} == {
+            "TRANSMEMBRANE", "CYTOPLASMIC_DOMAIN", "NON_CYTOPLASMIC_DOMAIN"
+        }
+        for accession in ("SignalP-Sec-SPI", "SignalP-Sec-SPII", "SignalP-Tat-SPI", "SignalP-Tat-SPII", "SignalP-Sec-SPIII"):
+            assert MEMBER_SOURCES[0].feature_type(accession) == "signal_peptide"
+        assert MEMBER_SOURCES[0].feature_type("TM_HELIX") is None
+
+    def test_the_fixture_is_the_run_its_record_describes(self):
+        record = _record()
+        assert interproscan.interproscan_run_problems(FIXTURE / "interproscan") == []
+        assert record["results"]["json_bytes"] == (FIXTURE / "interproscan" / "interproscan.json").stat().st_size
+        assert record["members"]["deep_learning"] == DEEP_LEARNING and "SignalP-Euk" in record["members"]["run"]
+        libraries = {m["signature"]["signatureLibraryRelease"]["library"] for r in _json()["results"] for m in r["matches"]}
+        assert libraries == {"DeepTMHMM2", "TMbed"}  # SignalP 6's predictions are not redistributed (README)
+        assert set(_proteins()) == {tag for tags in BGCS.values() for tag in tags}
+
+
+# --------------------------------------------------------------------------- the peroxisomal-signal rules
+
+
+class TestThePeroxisomalSignalRules:
+    @pytest.mark.parametrize(
+        ("sequence", "expected"),
+        [
+            ("MAAAAASKL", [("PTS1:SKL", 7, 9, True)]),
+            ("MAAAAACRL", [("PTS1:CRL", 7, 9, True)]),
+            ("MAAAAAAHM", [("PTS1:AHM", 7, 9, False)]),  # Met: the rule's extension of Gould et al.'s consensus
+            ("MAAAASKLA", []),  # not C-terminal
+            ("MAAAAATKL", []),  # Thr at -3: Gould et al. (1989) found it inactive
+            ("MAAAAASKI", []),  # Ile at -1: inactive in the same paper
+        ],
+    )
+    def test_pts1_is_the_c_terminal_tripeptide(self, sequence, expected):
+        rows = peroxisomal_signal_rows(sequence)
+        assert [(r["feature_id"], r["q_start"], r["q_end"], r["qualifiers"]["classical_consensus"]) for r in rows] == expected
+        for row in rows:
+            assert (row["tool"], row["method"], row["evidence_class"], row["level_hint"]) == ("funsuite", PTS1_METHOD, "rule_based_inference", "E4")
+
+    def test_pts2_lies_wholly_within_the_first_30_residues(self):
+        motif = "RLQVVLGHL"  # rat thiolase B's PTS2 (Swinkels et al. 1991)
+        inside = "M" * 21 + motif + "A" * 20  # residues 22-30
+        outside = "M" * 22 + motif + "A" * 20  # residues 23-31: past the window
+        [row] = peroxisomal_signal_rows(inside)
+        assert (row["feature_id"], row["q_start"], row["q_end"], row["method"]) == (f"PTS2:{motif}", 22, 30, PTS2_METHOD)
+        assert row["qualifiers"]["classical_consensus"] is True and row["qualifiers"]["window"] == 30
+        assert peroxisomal_signal_rows(outside) == []
+        [extended] = peroxisomal_signal_rows("M" + "KIAAAAAQF" + "A" * 30)  # Phe last: beyond the canonical (L/A)
+        assert extended["qualifiers"]["classical_consensus"] is False
+        assert len(peroxisomal_signal_rows("RLAAAAAHLRLAAAAAHL" + "A" * 30)) == 2  # two motifs, two rows
+
+    def test_the_real_genes_with_a_signal(self, annotated):
+        sample, _report = annotated
+        [pts1] = _rows(sample, "AFUA_6G03540", "peroxisomal_signal")
+        assert pts1["feature_id"] == "PTS1:SKL" and pts1["qualifiers"]["classical_consensus"] is True
+        [pts2] = _rows(sample, "AFUA_6G03480", "peroxisomal_signal")
+        assert pts2["feature_id"].startswith("PTS2:") and int(pts2["q_end"]) <= 30
+        assert {row["locus_tag"] for row in _rows(sample, feature_type="peroxisomal_signal")} == {"AFUA_6G03540", "AFUA_6G03480"}
+
+
+# --------------------------------------------------------------------------- the InterProScan members
+
+
+class TestTheInterProScanMembers:
+    def test_one_row_per_deeptmhmm2_location_by_its_segment(self, annotated):
+        sample, _report = annotated
+        data = _json()
+        expected = 0
+        for result in data["results"]:
+            for match in result["matches"]:
+                if match["signature"]["signatureLibraryRelease"]["library"] == "DeepTMHMM2":
+                    expected += len(match["locations"])
+        rows = _rows(sample, tool="DeepTMHMM2")
+        assert len(rows) == expected
+        for row in rows:
+            assert row["feature_id"].startswith("DeepTMHMM2:")
+            assert (row["tool_version"], row["method"], row["level_hint"], row["evidence_class"]) == (
+                "0.1.0", "upstream:deeptmhmm2@0.1.0", "E3", "ml_prediction"
+            )
+            assert row["qualifiers"]["source"] == "interproscan6" and row["qualifiers"]["interproscan_version"] == "6.0.3.0"
+            assert row["qualifiers"]["member"] == "DeepTMHMM2"
+        helices = _rows(sample, "AFUA_6G13780", "tm_topology")
+        assert sum(r["feature_id"] == "DeepTMHMM2:TM_HELIX" for r in helices) >= 6
+        assert {r["feature_id"] for r in helices} >= {"DeepTMHMM2:INSIDE", "DeepTMHMM2:OUTSIDE", "DeepTMHMM2:INTERFACIAL"}
+        assert any(r["feature_id"] == "DeepTMHMM2:REENTRANT" for r in _rows(sample, "AFUA_6G08480", "tm_topology"))
+        [signal] = _rows(sample, "AFUA_6G14060", "signal_peptide")
+        assert signal["feature_id"] == "DeepTMHMM2:SIGNAL_PEPTIDE" and signal["q_start"] == "1"
+        # a transit peptide is a segment of DeepTMHMM2's topology (its README names no organelle)
+        [transit] = _rows(sample, "AFUA_6G00360")
+        assert (transit["feature_type"], transit["feature_id"]) == ("tm_topology", "DeepTMHMM2:TRANSIT_PEPTIDE")
+
+    def test_tmbed_is_counted_and_gives_no_row(self, annotated):
+        sample, report = annotated
+        assert not any(row["tool"] == "TMbed" for row in _table(sample))
+        tmbed = _summary(report)["other_localization_members"]["TMbed"]
+        assert tmbed["rows"] == NOT_A_LOCALIZATION_SOURCE and tmbed["status"] == "run" and tmbed["deep_learning"] is True
+        assert tmbed["locations_on_scope_proteins"] > 0 and tmbed["scope_proteins_matched"] >= 2
+
+    def test_one_tool_run_per_tool(self, annotated):
+        _sample, report = annotated
+        runs = _runs(report)
+        assert list(runs) == ["SignalP", "DeepTMHMM2", "Phobius", "funsuite", "DeepLoc"]
+        assert (runs["DeepTMHMM2"].status, runs["DeepTMHMM2"].tool_version, runs["DeepTMHMM2"].version_source) == ("done", "0.1.0", "live")
+        assert runs["DeepTMHMM2"].keys_searched == 7 and runs["DeepTMHMM2"].keys_with_rows == 4
+        assert runs["DeepTMHMM2"].inputs == [f"interproscan/{RECORD}", "interproscan/interproscan.json"]
+        # SignalP-Euk ran (the record says so) and its predictions are not in the fixture: searched, no hit; its
+        # version comes from the image the record pinned
+        assert (runs["SignalP"].status, runs["SignalP"].keys_with_rows) == ("done", 0)
+        assert (runs["SignalP"].tool_version, runs["SignalP"].version_source) == ("6.0i", "pinned")
+        assert runs["Phobius"].status == "not_requested" and "not installed" in runs["Phobius"].reason
+        assert runs["Phobius"].reason.startswith("Phobius was not part of the InterProScan run: Phobius: not installed")
+        assert (runs["funsuite"].status, runs["funsuite"].keys_with_rows) == ("done", 2)
+        assert runs["DeepLoc"].status == "not_requested" and runs["DeepLoc"].reason.startswith(NOT_INSTALLED)
+        assert report.status == "annotated" and BgcAnnotateReport.model_validate(report.model_dump())
+
+    def test_every_row_is_a_valid_evidence_row_and_the_summary_counts_them(self, annotated):
+        sample, report = annotated
+        table = _table(sample)
+        for row in table:
+            AnnotationEvidence.create(
+                **{k: (None if v == "" else v) for k, v in row.items() if k not in ("evidence_id", "bgc_ids", "qualifiers")},
+                bgc_ids=row["bgc_ids"].split(";"),
+                qualifiers=row["qualifiers"],
+            )
+        summary = _summary(report)
+        assert summary["rows"]["gene_rows"] == len(table)
+        assert sum(entry["gene_rows"] for entry in summary["rows_by_tool"].values()) == len(table)
+        assert summary["sources"]["DeepTMHMM2"]["status"] == "run" and summary["sources"]["Phobius"]["status"] == "not_run"
+        assert summary["deeploc"] == {"status": NOT_INSTALLED, "why": summary["deeploc"]["why"]}
+        assert "funsuite setup --tools deeploc2 --licensed-package" in summary["deeploc"]["why"]
+        assert summary["scope"] == {"proteins": 7, "with_a_row": 6}  # AFUA_6G09530: searched, no row
+
+    def test_signalp_6_rows_carry_its_probability(self, tmp_path):
+        # SYNTHETIC SignalP-Euk match (the user's licensed copy is not redistributed), as PARSE_SIGNALP writes one
+        match = _synthetic_match("SignalP", "6.0i", "SignalP-Sec-SPI", "Sec/SPI", "SignalP_fast_eukarya", [(1, 18, 0.9997)])
+        sample = _tree(tmp_path, data=_with_matches({"AFUA_6G14060": [match]}))
+        report = _run(sample)
+        [row] = _rows(sample, "AFUA_6G14060", "signal_peptide", tool="SignalP")
+        assert (row["feature_id"], row["score"], row["score_kind"], row["method"]) == (
+            "SignalP:SignalP-Sec-SPI", "0.9997", "probability", "upstream:signalp@6.0i"
+        )
+        assert row["qualifiers"]["model"] == "SignalP_fast_eukarya" and row["qualifiers"]["member"] == "SignalP-Euk"
+        signalp = _runs(report)["SignalP"]
+        assert (signalp.keys_with_rows, signalp.tool_version, signalp.version_source) == (1, "6.0i", "live")
+
+    def test_phobius_rows_when_the_run_had_it(self, tmp_path):
+        # SYNTHETIC Phobius matches (no host that wrote a fixture has Phobius), as PARSE_PHOBIUS writes them
+        matches = [
+            _synthetic_match("Phobius", "1.01", "SIGNAL_PEPTIDE", "Signal Peptide", "SIGNAL_PEPTIDE", [(1, 20, None)]),
+            _synthetic_match("Phobius", "1.01", "SIGNAL_PEPTIDE_H_REGION", "Signal peptide H-region", "SIGNAL_PEPTIDE_H_REGION", [(6, 14, None)]),
+            _synthetic_match("Phobius", "1.01", "TRANSMEMBRANE", "Transmembrane region", "TRANSMEMBRANE", [(40, 60, None)]),
+        ]
+        record = _record()
+        record["members"]["run"].append("Phobius")
+        del record["members"]["not_run"]["Phobius"]
+        sample = _tree(tmp_path, data=_with_matches({"AFUA_6G14060": matches}), record=record)
+        report = _run(sample)
+        rows = _rows(sample, "AFUA_6G14060", tool="Phobius")
+        assert [(r["feature_type"], r["feature_id"]) for r in rows] == [
+            ("signal_peptide", "Phobius:SIGNAL_PEPTIDE"),
+            ("signal_peptide", "Phobius:SIGNAL_PEPTIDE_H_REGION"),
+            ("tm_topology", "Phobius:TRANSMEMBRANE"),
+        ]
+        assert all(r["method"] == "upstream:phobius@1.01" for r in rows)
+        assert (_runs(report)["Phobius"].status, _runs(report)["Phobius"].keys_with_rows) == ("done", 1)
+
+    def test_an_accession_the_table_does_not_map_gives_no_row_and_a_warning(self, tmp_path):
+        match = _synthetic_match("DeepTMHMM2", "0.1.0", "NEW_SEGMENT", "New", "NEW_SEGMENT", [(5, 9, None)])
+        sample = _tree(tmp_path, data=_with_matches({"AFUA_6G09530": [match]}))
+        report = _run(sample)
+        assert _rows(sample, "AFUA_6G09530") == []
+        assert _summary(report)["unknown_accessions"] == {"DeepTMHMM2": ["NEW_SEGMENT"]}
+        assert any("NEW_SEGMENT" in w.message for w in report.bgc_annotate_warnings)
+
+    def test_a_run_without_the_deep_learning_members_invents_no_row(self, tmp_path, annotated):
+        data, record = _skip_deep_learning()
+        sample = _tree(tmp_path, data=data, record=record)
+        report = _run(sample)
+        table = _table(sample)
+        assert {row["tool"] for row in table} == {"funsuite"}  # the PTS rules only: nothing from the left-out members
+        runs = _runs(report)
+        for tool in ("SignalP", "DeepTMHMM2"):
+            assert runs[tool].status == "not_requested"
+            assert runs[tool].reason.endswith(SKIPPED) and runs[tool].keys_searched is None
+        assert _summary(report)["interproscan"]["skip_deep_learning"] is True
+        assert _summary(report)["other_localization_members"] == {}
+        full, _ = annotated
+        assert [r for r in _table(full) if r["tool"] == "funsuite"] == [r for r in table if r["tool"] == "funsuite"]
+
+
+class TestTheInput:
+    def test_no_run_fails_the_annotator_saying_what_to_do(self, tmp_path):
+        report = _run(_tree(tmp_path, run=False))
+        [run] = [r for r in report.tool_runs if r.annotator == ANNOTATOR]
+        assert run.status == "failed" and "no genome-wide InterProScan run" in run.reason and "decision 32" in run.reason
+        assert not (tmp_path / SAMPLE / step_reports.bgc_annotate_evidence_table(ANNOTATOR)).exists()
+
+    def test_a_gene_the_run_lacks_is_a_bgc_mining_defect(self, tmp_path):
+        report = _run(_tree(tmp_path, extra_genes={"AFUA_NEW": "MKVLAAGIVLLLSAA"}))
+        # the run could not be described: one failed tool run, under the annotator's own tool (the run it reads)
+        [failed] = [r for r in report.tool_runs if r.annotator == ANNOTATOR]
+        assert (failed.tool, failed.status) == ("InterProScan", "failed")
+        assert "AFUA_NEW" in failed.reason and "BGC Mining defect" in failed.reason
+
+
+# --------------------------------------------------------------------------- DeepLoc 2.1
+
+
+def _deeploc_answer(sequence: str) -> tuple[list[str], list[str], list[str]]:
+    """The SYNTHETIC calls the stand-in DeepLoc gives a sequence (made-up, never DeepLoc's: README)."""
+    if sequence.endswith("SKL"):
+        return ["Peroxisome"], ["Peroxisomal targeting signal"], ["Soluble"]
+    if sequence == _proteins()["AFUA_6G00360"]:
+        return ["Plastid", "Mitochondrion"], ["Chloroplast transit peptide"], ["Soluble"]
+    if sequence == _proteins()["AFUA_6G13780"]:
+        return ["Cell membrane"], ["Transmembrane domain"], ["Transmembrane"]
+    return ["Cytoplasm"], [], ["Soluble"]
+
+
+def _deeploc_table(proteins: list[tuple[str, str]]) -> str:
+    lines = [",".join(deeploc2.UPSTREAM_HEADER)]
+    for name, sequence in proteins:
+        locs, signals, mems = _deeploc_answer(sequence)
+        numbers = [0.9 if label in locs else 0.1 for label in deeploc2.LOCALIZATIONS]
+        numbers += [0.8 if label in mems else 0.2 for label in deeploc2.MEMBRANE_TYPES]
+        lines.append(",".join([name, "|".join(locs), "|".join(signals), "|".join(mems), *map(str, numbers)]))
+    return "\n".join(lines) + "\n"
+
+
+class FakeDriver:
+    """Stands in for :class:`deeploc2.DeepLoc2Driver`: answers a synthetic table and records every call."""
+
+    calls: list[list[str]] = []
+    fail_on: str | None = None
+
+    def __init__(self, root=None, threads=None, time_limit=None, on_line=None, **_kwargs) -> None:
+        self.threads, self.time_limit, self.runs, self.answer = threads, time_limit, 0, {}
+
+    def predict(self, proteins: deeploc2.DeepLoc2Input) -> str:
+        names = [name for name, _ in proteins.proteins]
+        type(self).calls.append(names)
+        if type(self).fail_on is not None and type(self).fail_on in names:
+            raise deeploc2.DeepLoc2DriverError("stand-in crash")
+        self.runs += 1
+        self.answer = {"versions": {"torch": "2.5.1"}}
+        return _deeploc_table(proteins.proteins)
+
+
+@pytest.fixture
+def installed(monkeypatch, tmp_path) -> type[FakeDriver]:
+    """DeepLoc 2.1 'installed': the setup says so and the driver is the stand-in."""
+    monkeypatch.setattr(
+        localization,
+        "deeploc_setup",
+        lambda: DeepLocSetup(installed=True, root=tmp_path / "copy", version="2.1", manifest_sha256="a" * 64),
+    )
+    FakeDriver.calls, FakeDriver.fail_on = [], None
+    monkeypatch.setattr(Localization, "driver_class", FakeDriver)
+    return FakeDriver
+
+
+class TestDeepLoc:
+    def test_one_row_per_localization_and_membrane_type_upstream_called(self, tmp_path, installed):
+        sample = _tree(tmp_path)
+        report = _run(sample)
+        assert len(installed.calls) == 1 and len(installed.calls[0]) == 7  # one driver process for the chunk
+        [peroxisome, soluble] = _rows(sample, "AFUA_6G03540", "subcellular_location")
+        assert (peroxisome["feature_id"], peroxisome["feature_label"], peroxisome["score"], peroxisome["level_hint"]) == (
+            "DeepLoc:Peroxisome", "Peroxisome", "0.9", "E4"
+        )
+        assert (peroxisome["tool"], peroxisome["tool_version"], peroxisome["method"]) == ("DeepLoc", "2.1", "upstream:deeploc@2.1")
+        assert peroxisome["qualifiers"]["signals"] == ["Peroxisomal targeting signal"] and peroxisome["qualifiers"]["call"] == "localization"
+        assert set(peroxisome["qualifiers"]["localization_probabilities"]) == set(deeploc2.LOCALIZATIONS)
+        assert (soluble["feature_id"], soluble["feature_label"], soluble["qualifiers"]["call"]) == (
+            "DeepLoc:membrane_type:Soluble", "membrane type: Soluble", "membrane_type"
+        )
+        runs = _runs(report)
+        assert (runs["DeepLoc"].status, runs["DeepLoc"].tool_version, runs["DeepLoc"].version_source) == ("done", "2.1", "pinned")
+        assert runs["DeepLoc"].keys_with_rows == 7 and runs["DeepLoc"].wall_time_s is not None
+        summary = _summary(report)["deeploc"]
+        assert summary["status"] == "run" and summary["proteins_predicted_now"] == 7 and summary["driver_runs"] == 1
+        assert summary["localization_calls"]["Cytoplasm"] == 4 and summary["membrane_type_calls"]["Soluble"] == 6
+
+    def test_a_plastid_is_kept_as_called_and_marked_not_applicable_on_fungi(self, tmp_path, installed):
+        sample = _tree(tmp_path)
+        report = _run(sample)
+        rows = {r["feature_id"]: r for r in _rows(sample, "AFUA_6G00360", "subcellular_location")}
+        assert rows["DeepLoc:Plastid"]["level_hint"] == "E5"
+        assert rows["DeepLoc:Plastid"]["qualifiers"]["fungal_applicability"] == NOT_APPLICABLE_NOTE
+        assert rows["DeepLoc:Mitochondrion"]["level_hint"] == "E4" and "fungal_applicability" not in rows["DeepLoc:Mitochondrion"]["qualifiers"]
+        assert rows["DeepLoc:Plastid"]["qualifiers"]["signals_not_applicable_on_fungi"] == ["Chloroplast transit peptide"]
+        assert _summary(report)["deeploc"]["not_applicable_on_fungi"] == {
+            "Chloroplast transit peptide": ["AFUA_6G00360"], "Plastid": ["AFUA_6G00360"]
+        }
+
+    def test_a_long_protein_says_the_fast_model_read_its_ends(self, tmp_path, installed):
+        sample = _tree(tmp_path)
+        _run(sample)
+        [row, _membrane] = _rows(sample, "AFUA_6G03480", "subcellular_location")
+        assert row["qualifiers"]["sequence_length"] == 1675 and row["qualifiers"]["residues_read"] == 1022
+        assert "first and last 511" in row["qualifiers"]["clipped"]
+        [short, _] = _rows(sample, "AFUA_6G03540", "subcellular_location")
+        assert "clipped" not in short["qualifiers"]
+
+    def test_upstreams_table_is_kept_unchanged_beside_its_chunk(self, tmp_path, installed):
+        sample = _tree(tmp_path)
+        _run(sample)
+        [table] = list((sample / step_reports.BGC_ANNOTATE_RAW_DIR / ANNOTATOR).glob("*/deeploc2_results.csv"))
+        scope = load_scope(sample / step_reports.BGC_MINING_REPORT)
+        assert table.read_text() == _deeploc_table([(p.seq_key, p.translation) for p in scope.proteins.values()])
+
+    def test_a_rerun_reads_the_cache_and_writes_the_same_bytes(self, tmp_path, installed):
+        sample = _tree(tmp_path)
+        _run(sample)
+        first = (sample / step_reports.bgc_annotate_evidence_table(ANNOTATOR)).read_bytes()
+        report = _run(sample)
+        assert len(installed.calls) == 1  # no second driver process
+        assert (sample / step_reports.bgc_annotate_evidence_table(ANNOTATOR)).read_bytes() == first
+        summary = _summary(report)["deeploc"]
+        assert (summary["proteins_predicted_now"], summary["proteins_from_cache"], summary["driver_runs"]) == (0, 7, 0)
+        assert _runs(report)["DeepLoc"].keys_with_rows == 7
+
+    def test_a_failed_chunk_keeps_the_others_and_the_next_run_redoes_it(self, tmp_path, installed, monkeypatch):
+        monkeypatch.setattr(Localization, "chunk_size", 3)
+        sample = _tree(tmp_path)
+        installed.fail_on = _key("AFUA_6G13780")
+        report = _run(sample)
+        failed = [r for r in report.tool_runs if r.annotator == ANNOTATOR and r.status == "failed"]
+        assert {r.tool for r in failed} == {"SignalP", "DeepTMHMM2", "funsuite", "DeepLoc"} and "stand-in crash" in failed[0].reason
+        assert _runs(report)["Phobius"].status == "not_requested"
+        assert not (sample / step_reports.bgc_annotate_evidence_table(ANNOTATOR)).exists()
+        assert len(installed.calls) == 3
+        installed.fail_on, installed.calls = None, []
+        report = _run(sample)
+        assert len(installed.calls) == 1 and _key("AFUA_6G13780") in installed.calls[0]  # only the chunk that failed
+        assert _runs(report)["DeepLoc"].status == "done" and _summary(report)["deeploc"]["proteins_from_cache"] == 4
+
+    def test_installing_deeploc_changes_the_cache_key(self, tmp_path, installed, monkeypatch):
+        sample = _tree(tmp_path)
+        with_deeploc = json.loads((_run(sample) and (sample / "bgc_annotate" / "bgc_annotate.json")).read_text())
+        monkeypatch.setattr(localization, "deeploc_setup", lambda: DeepLocSetup(installed=False, note=f"{NOT_INSTALLED}: x"))
+        without = json.loads((_run(sample) and (sample / "bgc_annotate" / "bgc_annotate.json")).read_text())
+        assert with_deeploc["metadata"]["cache"][ANNOTATOR]["cache_key"] != without["metadata"]["cache"][ANNOTATOR]["cache_key"]
+        assert not any(row["tool"] == "DeepLoc" for row in _table(sample))
+
+    def test_an_installed_copy_that_is_not_ready_fails_loudly(self, monkeypatch):
+        monkeypatch.setattr(localization, "is_optional_absence", lambda tool: False)
+        monkeypatch.setattr(localization, "check_deeploc2_health", lambda: {"ready": False, "errors": ["ESM-1b file missing"]})
+        with pytest.raises(RuntimeError, match="installed but not ready: ESM-1b file missing"):
+            localization.deeploc_setup()
+        monkeypatch.setattr(localization, "is_optional_absence", lambda tool: True)
+        assert localization.deeploc_setup().installed is False and localization.deeploc_setup().note.startswith(NOT_INSTALLED)
+
+
+FAKE_DRIVER_SCRIPT = r'''
+import json, os, sys
+from pathlib import Path
+
+request = json.loads(Path(sys.argv[1]).read_text())
+Path(os.environ["T275_PROBE"]).write_text(json.dumps({"threads": request["threads"], "model": request["model"],
+                                                       "fasta": Path(request["fasta"]).read_text()}))
+out = Path(request["output_dir"])
+out.mkdir(parents=True)
+(out / "results_20260101-000000.csv").write_text(Path(os.environ["T275_TABLE"]).read_text())
+Path(sys.argv[2]).write_text(json.dumps({"version": 1, "model": "Fast", "results_csv": "results_20260101-000000.csv",
+                                         "versions": {"torch": "2.5.1"}, "torch_threads": request["threads"]}))
+'''
+
+
+def test_the_real_driver_class_runs_a_stand_in_driver_process(tmp_path, monkeypatch):
+    """The annotator through :class:`deeploc2.DeepLoc2Driver` itself: a process of the helper environment's interpreter
+    (here a stand-in driver script, synthetic table), the run's CPUs, its time limit, upstream's table kept."""
+    sample = _tree(tmp_path / "tree")
+    scope = load_scope(sample / step_reports.BGC_MINING_REPORT)
+    table = tmp_path / "table.csv"
+    table.write_text(_deeploc_table([(p.seq_key, p.translation) for p in scope.proteins.values()]))
+    script = tmp_path / "fake_driver.py"
+    script.write_text(FAKE_DRIVER_SCRIPT)
+    prefix = tmp_path / "envs" / "funsuite-deeploc2"
+    (prefix / "bin").mkdir(parents=True)
+    (prefix / "bin" / "python").symlink_to(sys.executable)
+    monkeypatch.setenv(deeploc2.DEEPLOC2_ENV_VAR, str(prefix))
+    monkeypatch.setenv("T275_TABLE", str(table))
+    monkeypatch.setenv("T275_PROBE", str(tmp_path / "probe.json"))
+    monkeypatch.setattr(deeploc2, "DEEPLOC2_DRIVER_SCRIPT", script)
+    monkeypatch.setattr(
+        localization, "deeploc_setup", lambda: DeepLocSetup(installed=True, root=tmp_path / "copy", version="2.1")
+    )
+    report = _run(sample, cpus=3)
+    probe = json.loads((tmp_path / "probe.json").read_text())
+    assert probe["threads"] == 3 and probe["model"] == "Fast" and probe["fasta"].count(">") == 7
+    assert _runs(report)["DeepLoc"].status == "done" and _runs(report)["DeepLoc"].keys_with_rows == 7
+    [kept] = list((sample / step_reports.BGC_ANNOTATE_RAW_DIR / ANNOTATOR).glob("*/deeploc2_results.csv"))
+    assert kept.read_text() == table.read_text()
+
+
+# --------------------------------------------------------------------------- pre-flight and wiring
+
+
+class TestThePreflightAndTheWiring:
+    def test_it_is_built_default_and_needs_interproscan_in_bgc_mining(self):
+        assert ANNOTATORS[ANNOTATOR] is Localization and ANNOTATOR in default_annotator_names()
+        assert Localization.required_tools == () and Localization.reads_bgc_mining_tools == ("interproscan",)
+        assert Localization.optional_licensed_tools == ("deeploc2",)
+        assert ANNOTATOR in annotators_for_bgc_mining(["interproscan"]) and ANNOTATOR not in annotators_for_bgc_mining(["antismash"])
+
+    def test_deeploc_is_verified_only_when_installed(self, monkeypatch):
+        # a fresh checkout (conftest hides the host's licensed copies): nothing to verify, said "not installed"
+        assert annotator_tools([ANNOTATOR]) == [] and absent_optional_tools([ANNOTATOR]) == ["deeploc2"]
+        assert absent_optional_tools(["context_ingest"]) == []
+        monkeypatch.setattr(annotator_module, "is_optional_absence", lambda tool: False)
+        assert annotator_tools([ANNOTATOR]) == ["deeploc2"] and absent_optional_tools([ANNOTATOR]) == []
+
+    def test_the_cli_says_deeploc_is_not_installed_and_runs_without_it(self, tmp_path, capsys):
+        sample = _tree(tmp_path)
+        assert cli.main(["bgc-annotate", str(sample), "--annotators", ANNOTATOR, "--cpus", "1"]) in (None, 0)
+        out = capsys.readouterr().out
+        assert "deeploc2: not installed (licensed, optional)" in out
+        assert "localization (DeepLoc): not run: not installed (licensed, optional)" in out
+        assert "localization (DeepTMHMM2 0.1.0): 4 of 7 protein(s) with at least one row." in out
+
+    def test_listing_it_without_interproscan_stops_the_parse(self):
+        from test_annotation_runner import _WorkflowError, _parse_common
+
+        with pytest.raises(_WorkflowError, match="localization reads the output of interproscan"):
+            _parse_common({"tools": {"bgc_mining": ["antismash", "consolidate"], "bgc_annotate": [ANNOTATOR]}})
+
+    def test_the_rule_declares_the_run_it_reads(self):
+        from types import SimpleNamespace
+
+        from test_annotation_runner import _parse_common
+
+        listed = _parse_common({"tools": {"bgc_mining": ["interproscan", "consolidate"], "bgc_annotate": [ANNOTATOR]}})
+        assert listed["get_bgc_annotate_bgc_mining_inputs"](SimpleNamespace(sample="s1")) == ["results/s1/interproscan"]
+        common = _parse_common({})
+        assert ANNOTATOR in common["BGC_ANNOTATE_ANNOTATORS"] and ANNOTATOR in common["BGC_ANNOTATE_DEFAULT_ANNOTATORS"]
+        assert common["BGC_ANNOTATE_READS_BGC_MINING"][ANNOTATOR] == ("interproscan",)
+
+    def test_the_web_card_names_each_tool_of_the_annotator(self, annotated):
+        from funsuite_bgc_np.server.pipeline_runner import bgc_annotate_card
+
+        _sample, report = annotated
+        line = bgc_annotate_card(report)
+        assert line.startswith(
+            "1 annotator(s) ran (localization: SignalP 0 of 7, DeepTMHMM2 4 of 7, Phobius not run (Phobius was not part of "
+            "the InterProScan run), funsuite 2 of 7, DeepLoc not run (not installed (licensed, optional)) protein(s) with a row)"
+        ), line

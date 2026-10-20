@@ -1,0 +1,966 @@
+"""BGC Annotate (Step 2): localization and topology (T275; spec ``docs/bgc_annotate.md`` §3, §4.1, §5, §8, §9 and §14,
+"The localization annotator").
+
+The annotator ``localization`` says where a protein of the consolidated BGCs goes, never what it does: its rows are hints,
+never a role, and never raise a gene's level on their own (spec §5 rule 1, P3). It has three sources, each recorded as a
+tool run of its own (data dictionary §8.F):
+
+* **The genome-wide InterProScan run of BGC Mining** (decision 32, T256; read, never run again): the matches of the
+  localization members spec §4.1 names, SignalP 6 (``SignalP-Euk``, fast; only when the user's licensed copy is installed,
+  decisions 39 and 40), DeepTMHMM2 (the default set, decision 40) and Phobius (only when installed, decision 39). One
+  ``signal_peptide`` or ``tm_topology`` row per location, ``method`` the member's own (``upstream:signalp@6.0i`` ...),
+  level hint E3. The JSON is streamed one result at a time (:class:`~funsuite_bgc_np.interproscan.RunJsonStream`), as
+  ``interproscan_ingest`` reads it (T268). TMbed, a deep-learning member of the run, is not one of spec §4.1's sources:
+  its matches are counted in the summary and give no row (card T329 asks whether they should). A member the run did not
+  have (``--skip-deep-learning``, a licensed member not installed: the run's record says why) is a ``not_requested``
+  tool run with that reason, and no row is made up for it (decision card T316).
+* **FunSuite's peroxisomal-signal rules** (``tool`` ``funsuite``, ``funsuite-heuristic:pts1`` / ``pts2``, level hint
+  E4): PTS1, the C-terminal tripeptide ``[SAC][KRH][LM]``, and PTS2, the nonapeptide ``[RK][LVI].{5}[HQ][LAF]`` within
+  the first 30 residues (spec §9 cites the consensus each extends; a row says whether its motif is also the classical
+  one).
+* **DeepLoc 2.1** (Fast model, ESM-1b), from the user's licensed copy when it is installed (decision 40, T293): run on
+  the proteins of the scope through :class:`~funsuite_bgc_np.deeploc2.DeepLoc2Driver` (one driver process per chunk of
+  the runner, bounded by the step's time limit, ``timeouts.bgc_annotate``), upstream's own table kept unchanged under
+  ``bgc_annotate/raw/localization/<chunk>/``. One ``subcellular_location`` row per localization and per membrane type
+  upstream called, with its probability, every probability and the sorting signals upstream called in the qualifiers,
+  level hint E4 (ML only, spec §5). DeepLoc is a eukaryotic predictor: a "Plastid" call is kept as upstream wrote it,
+  marked not applicable on fungi, level hint E5 (it never informs anything), and so are its chloroplast and thylakoid
+  transit-peptide signals. Not installed: the tool run says "not installed (licensed, optional)" and no row is made.
+
+The runner caches every protein's rows under one cache key (the InterProScan JSON's sha256, the members, the rules,
+DeepLoc's installed copy and the FunSuite version), so a re-run with nothing changed runs no DeepLoc.
+"""
+
+from __future__ import annotations
+
+import re
+import threading
+import time
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+from typing import Any
+
+from .. import __version__ as FUNSUITE_VERSION
+from ..annotation_contract import NoUsableTranslation, sequence_key, vocabulary
+from ..consolidation.models import heuristic_method, upstream_method
+from ..deeploc2 import (
+    DEEPLOC2_DRIVER_NAME,
+    DEEPLOC2_ESM_MODEL,
+    DEEPLOC2_METHOD,
+    DEEPLOC2_MODEL,
+    DEEPLOC2_PINS,
+    DEEPLOC2_VERSION,
+    ESM1B_FILES,
+    FAST_MAX_RESIDUES,
+    DeepLoc2Driver,
+    DeepLoc2Input,
+    check_deeploc2_health,
+    deeploc2_root,
+    parse_results,
+)
+from ..interproscan import (
+    INTERPROSCAN_TOOL,
+    RUN_JSON,
+    RUN_MANIFEST_SUFFIX,
+    RunJsonError,
+    RunJsonStream,
+    _application_key,
+    interproscan_run_problems,
+    load_interproscan_run,
+)
+from ..licensed_tools import DEEPLOC2, NOT_INSTALLED, is_optional_absence, manifest_sha256, not_installed_note, package_version
+from .annotator import (
+    Annotator,
+    AnnotatorContext,
+    AnnotatorDescription,
+    ProteinInput,
+    RowsBySubject,
+    ToolRunDescription,
+    register_annotator,
+)
+from .interproscan_ingest import (
+    NOT_A_LOCALIZATION_SOURCE,
+    InterProScanRunMissing,
+    InterProScanRunUnusable,
+    _clean,
+    _float,
+    _int,
+    _jsonable,
+    _record_path,
+    _tree_path,
+    UNKNOWN_MEMBER_USE as UNKNOWN_USE,
+    member_use,
+)
+
+#: The annotator's id (spec §8) and the tool its not-requested record names: the run it reads first.
+ANNOTATOR = "localization"
+TOOL = "InterProScan"
+#: The version of this module's reading and rules: it is in the cache key, so a change annotates every protein again.
+LOCALIZATION_VERSION = "1"
+#: The InterProScan run's directory under the sample's results tree (T256).
+INTERPROSCAN_DIR = INTERPROSCAN_TOOL
+#: What the qualifiers of an InterProScan row say of where it comes from (the card's ``source: interproscan6``).
+INTERPROSCAN_SOURCE = "interproscan6"
+#: The level hints (spec §5 rule 1): the InterProScan members' rows E3 (the pack's A08 hints), the PTS rules and
+#: DeepLoc 2.1 E4 (a heuristic; an ML predictor alone), a call that does not apply to a fungus E5.
+MEMBER_LEVEL = "E3"
+PTS_LEVEL = "E4"
+DEEPLOC_LEVEL = "E4"
+NOT_APPLICABLE_LEVEL = "E5"
+
+
+# --------------------------------------------------------------------------- the InterProScan members
+
+
+@dataclass(frozen=True)
+class MemberSource:
+    """One localization member of the InterProScan run that spec §4.1 names as a source: the run's member name (its
+    record's ``members``), the library name of its matches in the JSON, the tool its rows name, the name of the image
+    whose tag gives its version when the JSON names none (no match genome-wide), and the feature type of each signature
+    accession (InterProScan 6.0.3.0's own parsers: ``modules/signalp``, ``modules/deeptmhmm2``, ``modules/phobius``).
+    ``accession_prefix`` maps every accession that starts with it (SignalP's ``SignalP-<type>``)."""
+
+    member: str
+    library: str
+    tool: str
+    image: str
+    feature_types: Mapping[str, str] = field(default_factory=dict)
+    accession_prefix: tuple[str, str] | None = None
+
+    def feature_type(self, accession: str) -> str | None:
+        if accession in self.feature_types:
+            return self.feature_types[accession]
+        if self.accession_prefix and accession.startswith(self.accession_prefix[0]):
+            return self.accession_prefix[1]
+        return None
+
+
+SIGNAL_PEPTIDE = "signal_peptide"
+TM_TOPOLOGY = "tm_topology"
+SUBCELLULAR_LOCATION = "subcellular_location"
+PEROXISOMAL_SIGNAL = "peroxisomal_signal"
+
+#: Spec §4.1's three sources, in the order of their tool runs. SignalP 6 writes one signature per signal-peptide type
+#: (``SignalP-Sec-SPI`` ... : PARSE_SIGNALP). DeepTMHMM2 writes one per segment kind (PARSE_DEEPTMHMM2, ``--simplify-io``):
+#: its signal peptide is a ``signal_peptide`` row, every other segment (helices, beta strands, re-entrant and
+#: interfacial regions, the inside and outside regions of a membrane protein, and its transit peptide, whose organelle
+#: its README does not name) a ``tm_topology`` row. Phobius (PARSE_PHOBIUS) writes its signal peptide and the peptide's
+#: N-, H- and C-regions (``signal_peptide``), its helices and its cytoplasmic and non-cytoplasmic domains
+#: (``tm_topology``).
+MEMBER_SOURCES: tuple[MemberSource, ...] = (
+    MemberSource("SignalP-Euk", "SignalP", "SignalP", "interpro/signalp", accession_prefix=("SignalP-", SIGNAL_PEPTIDE)),
+    MemberSource(
+        "DeepTMHMM2",
+        "DeepTMHMM2",
+        "DeepTMHMM2",
+        "interpro/deeptmhmm2",
+        {
+            "SIGNAL_PEPTIDE": SIGNAL_PEPTIDE,
+            "TRANSIT_PEPTIDE": TM_TOPOLOGY,
+            "TM_HELIX": TM_TOPOLOGY,
+            "TM_BETA": TM_TOPOLOGY,
+            "REENTRANT": TM_TOPOLOGY,
+            "INTERFACIAL": TM_TOPOLOGY,
+            "INSIDE": TM_TOPOLOGY,
+            "OUTSIDE": TM_TOPOLOGY,
+        },
+    ),
+    MemberSource(
+        "Phobius",
+        "Phobius",
+        "Phobius",
+        "interpro/phobius",
+        {
+            "SIGNAL_PEPTIDE": SIGNAL_PEPTIDE,
+            "SIGNAL_PEPTIDE_N_REGION": SIGNAL_PEPTIDE,
+            "SIGNAL_PEPTIDE_H_REGION": SIGNAL_PEPTIDE,
+            "SIGNAL_PEPTIDE_C_REGION": SIGNAL_PEPTIDE,
+            "TRANSMEMBRANE": TM_TOPOLOGY,
+            "CYTOPLASMIC_DOMAIN": TM_TOPOLOGY,
+            "NON_CYTOPLASMIC_DOMAIN": TM_TOPOLOGY,
+        },
+    ),
+)
+_SOURCE_BY_LIBRARY = {_application_key(source.library): source for source in MEMBER_SOURCES}
+_SOURCE_NAMES = {_application_key(name) for source in MEMBER_SOURCES for name in (source.library, source.member)}
+
+
+def _is_source(name: str) -> bool:
+    """A library name of the JSON (``SignalP``) or a member name of the record (``SignalP-Euk``) of a source member."""
+    return _application_key(name) in _SOURCE_NAMES
+#: Why a localization member of the run that spec §4.1 does not name gives no row (TMbed; DeepTMHMM 1.0 and
+#: SignalP-Prok, which FunSuite never runs): one sentence with the InterProScan ingest's summary.
+NOT_A_SOURCE = NOT_A_LOCALIZATION_SOURCE
+
+
+# --------------------------------------------------------------------------- the peroxisomal-signal rules
+
+#: PTS1: the C-terminal tripeptide (Gould et al. 1989, J. Cell Biol. 108:1657, read for T275: the consensus they state is
+#: Ser/Ala/Cys, Lys/His/Arg, Leu; Met at the last position is the card's extension, whose source T275 did not verify:
+#: spec §9 and §14, card T330).
+PTS1_RULE = re.compile(r"[SAC][KRH][LM]$")
+PTS1_CLASSICAL = re.compile(r"^[SAC][KRH]L$")
+PTS1_RULE_TEXT = "C-terminal tripeptide [SAC][KRH][LM]"
+PTS1_METHOD = heuristic_method("pts1")
+#: PTS2: the canonical nonapeptide (R/K)(L/V/I)X5(H/Q)(L/A) (Glover et al. 1994, as Kunze et al. 2011 cite it; the signal
+#: Swinkels et al. 1991 found in rat thiolase) with Phe at the last position as in Petriv et al. 2004's consensus: the
+#: motif Kechasov et al. 2020 screened genomes with, wholly within the first 30 residues (spec §9 and §14, card T330).
+PTS2_RULE = re.compile(r"(?=([RK][LVI].{5}[HQ][LAF]))")
+PTS2_CLASSICAL = re.compile(r"^[RK][LVI].{5}[HQ][LA]$")
+PTS2_WINDOW = 30
+PTS2_RULE_TEXT = "nonapeptide [RK][LVI].{5}[HQ][LAF] wholly within the first 30 residues"
+PTS2_METHOD = heuristic_method("pts2")
+PTS_CONSENSUS_NOTE = {
+    "PTS1": (
+        "Gould et al. 1989 (J. Cell Biol. 108:1657, PMID 2654139) state the consensus Ser/Ala/Cys, Lys/His/Arg, Leu; "
+        "Met at the last position extends it, source not verified (spec §9, card T330)"
+    ),
+    "PTS2": (
+        "the canonical consensus (R/K)(L/V/I)X5(H/Q)(L/A) (Glover et al. 1994, J. Biol. Chem. 269:7558, as Kunze et "
+        "al. 2011, J. Biol. Chem. 286:45048, cite it; the rat thiolase signal of Swinkels et al. 1991, EMBO J. "
+        "10:3255); Phe at the last position as in Petriv et al. 2004 (J. Mol. Biol. 341:119); the motif as Kechasov "
+        "et al. 2020 (Front. Cell Dev. Biol. 8:593922) screened genomes with it (spec §9)"
+    ),
+}
+
+
+def peroxisomal_signal_rows(translation: str) -> list[dict[str, Any]]:
+    """The ``peroxisomal_signal`` rows of one protein: one for a PTS1 tripeptide at its C terminus and one per PTS2
+    nonapeptide wholly within its first 30 residues (positions 1-based inclusive on the protein)."""
+    rows: list[dict[str, Any]] = []
+    sequence = translation.upper()
+    found = PTS1_RULE.search(sequence)
+    if found:
+        motif = found.group(0)
+        rows.append(
+            _rule_row(
+                "PTS1",
+                motif,
+                len(sequence) - 2,
+                len(sequence),
+                PTS1_METHOD,
+                {
+                    "rule": PTS1_RULE_TEXT,
+                    "motif": motif,
+                    "classical_consensus": bool(PTS1_CLASSICAL.match(motif)),
+                    "consensus": PTS_CONSENSUS_NOTE["PTS1"],
+                },
+            )
+        )
+    # The search runs on the first 30 residues only, so a motif found lies wholly within them; the lookahead finds
+    # overlapping motifs too.
+    for match in PTS2_RULE.finditer(sequence[:PTS2_WINDOW]):
+        motif = match.group(1)
+        start = match.start() + 1
+        rows.append(
+            _rule_row(
+                "PTS2",
+                motif,
+                start,
+                start + len(motif) - 1,
+                PTS2_METHOD,
+                {
+                    "rule": PTS2_RULE_TEXT,
+                    "motif": motif,
+                    "window": PTS2_WINDOW,
+                    "classical_consensus": bool(PTS2_CLASSICAL.match(motif)),
+                    "consensus": PTS_CONSENSUS_NOTE["PTS2"],
+                },
+            )
+        )
+    return rows
+
+
+def _rule_row(kind: str, motif: str, start: int, end: int, method: str, qualifiers: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "tool": "funsuite",
+        "tool_version": FUNSUITE_VERSION,
+        "method": method,
+        "db_name": None,
+        "db_version": None,
+        "feature_type": PEROXISOMAL_SIGNAL,
+        "feature_id": f"{kind}:{motif}",
+        "feature_label": f"peroxisomal targeting signal type {kind[-1]} ({motif})",
+        "q_start": start,
+        "q_end": end,
+        "score": None,
+        "score_kind": None,
+        "evalue": None,
+        "identity": None,
+        "q_coverage": None,
+        "t_coverage": None,
+        "evidence_class": _evidence_class(PEROXISOMAL_SIGNAL),
+        "level_hint": PTS_LEVEL,
+        "qualifiers": _jsonable(qualifiers),
+    }
+
+
+# --------------------------------------------------------------------------- DeepLoc 2.1
+
+#: What DeepLoc 2.1 can call that does not exist in a fungal cell: the plastid and the chloroplast and thylakoid transit
+#: peptides (spec §9, §14). Kept as upstream wrote them, marked, and hinted E5.
+NOT_FUNGAL_LOCALIZATIONS = frozenset({"Plastid"})
+NOT_FUNGAL_SIGNALS = frozenset({"Chloroplast transit peptide", "Thylakoid luminal transit peptide"})
+NOT_APPLICABLE_NOTE = "not applicable on fungi: fungal cells have no plastid (spec §14); recorded as DeepLoc 2.1 called it"
+DEEPLOC_TOOL = "DeepLoc"
+
+
+def _label_id(label: str) -> str:
+    """A DeepLoc label as an identifier: its words joined by ``_`` (``Cell membrane`` -> ``Cell_membrane``)."""
+    return "_".join(label.split())
+
+
+def deeploc_rows(record: Mapping[str, Any], version: str) -> list[dict[str, Any]]:
+    """The ``subcellular_location`` rows of one protein from DeepLoc 2.1's answer (:func:`deeploc2.parse_results`): one
+    per localization and one per membrane type upstream called (upstream's own thresholds, and its fallback to the
+    label with the largest margin when none passes), each with its probability; every probability, the sorting signals
+    upstream called and how much of the protein the Fast model read in the qualifiers."""
+    length = int(record["sequence_length"])
+    signals = list(record.get("signals") or [])
+    common: dict[str, Any] = {
+        "model": DEEPLOC2_MODEL,
+        "embedding": DEEPLOC2_ESM_MODEL,
+        "localizations_called": list(record.get("localizations") or []),
+        "membrane_types_called": list(record.get("membrane_types") or []),
+        "signals": signals,
+        "localization_probabilities": dict(record["localization_probabilities"]),
+        "membrane_type_probabilities": dict(record["membrane_type_probabilities"]),
+        "sequence_length": length,
+        "residues_read": min(length, FAST_MAX_RESIDUES),
+    }
+    if length > FAST_MAX_RESIDUES:
+        common["clipped"] = f"the Fast model read the first and last {FAST_MAX_RESIDUES // 2} residues (upstream's clip_middle)"
+    not_fungal = [signal for signal in signals if signal in NOT_FUNGAL_SIGNALS]
+    if not_fungal:
+        common["signals_not_applicable_on_fungi"] = not_fungal
+    rows = []
+    for call, labels, probabilities, prefix in (
+        ("localization", record.get("localizations") or [], record["localization_probabilities"], "DeepLoc:"),
+        ("membrane_type", record.get("membrane_types") or [], record["membrane_type_probabilities"], "DeepLoc:membrane_type:"),
+    ):
+        for label in labels:
+            not_applicable = call == "localization" and label in NOT_FUNGAL_LOCALIZATIONS
+            qualifiers = {**common, "call": call}
+            if not_applicable:
+                qualifiers["fungal_applicability"] = NOT_APPLICABLE_NOTE
+            probability = probabilities.get(label)
+            rows.append(
+                {
+                    "tool": DEEPLOC_TOOL,
+                    "tool_version": version,
+                    "method": upstream_method("deeploc", version),
+                    "db_name": None,
+                    "db_version": None,
+                    "feature_type": SUBCELLULAR_LOCATION,
+                    "feature_id": f"{prefix}{_label_id(label)}",
+                    "feature_label": label if call == "localization" else f"membrane type: {label}",
+                    "q_start": None,
+                    "q_end": None,
+                    "score": probability,
+                    "score_kind": "probability" if probability is not None else None,
+                    "evalue": None,
+                    "identity": None,
+                    "q_coverage": None,
+                    "t_coverage": None,
+                    "evidence_class": _evidence_class(SUBCELLULAR_LOCATION),
+                    "level_hint": NOT_APPLICABLE_LEVEL if not_applicable else DEEPLOC_LEVEL,
+                    "qualifiers": _jsonable(qualifiers),
+                }
+            )
+    return rows
+
+
+@dataclass
+class DeepLocSetup:
+    """DeepLoc 2.1 on this host: installed or not ("not installed (licensed, optional)", decision 39), and when installed
+    its copy, version and the answer of every driver process this run started."""
+
+    installed: bool
+    note: str | None = None
+    root: Path | None = None
+    version: str | None = None
+    manifest_sha256: str | None = None
+    python: str | None = None
+
+
+def deeploc_setup() -> DeepLocSetup:
+    """Whether DeepLoc 2.1 runs in this sample: not installed (an optional absence) gives a setup that says why; an
+    installed copy that is not ready is a ``RuntimeError`` naming what is wrong (the pre-flight stops before this)."""
+    if is_optional_absence(DEEPLOC2.tool):
+        return DeepLocSetup(installed=False, note=not_installed_note(DEEPLOC2.tool))
+    health = check_deeploc2_health()
+    if not health.get("ready"):
+        raise RuntimeError(
+            "DeepLoc 2.1 is installed but not ready: " + "; ".join(health.get("errors") or ["no detail"])
+            + ". Run 'funsuite setup --tools deeploc2' (nothing is installed at run time)."
+        )
+    root = deeploc2_root()
+    return DeepLocSetup(
+        installed=True,
+        root=root,
+        version=package_version(DEEPLOC2.tool, root) or DEEPLOC2_VERSION,
+        manifest_sha256=manifest_sha256(DEEPLOC2.tool, root),
+    )
+
+
+# --------------------------------------------------------------------------- reading the InterProScan run
+
+
+def _evidence_class(feature_type: str) -> str:
+    """The evidence class the vocabulary gives ``feature_type`` from this annotator (spec §4.1)."""
+    return next(e.evidence_class for e in vocabulary().feature_types[feature_type].emitters if e.annotator == ANNOTATOR)
+
+
+@dataclass
+class _RunReading:
+    """What one pass over the run's JSON gave: the rows of the scope's proteins, the release of every localization
+    library met anywhere in the run, what each localization library matched on the scope, and the accessions of a
+    source this module does not map."""
+
+    rows_by_key: dict[str, list[dict[str, Any]]]
+    version: str
+    releases: dict[str, str]
+    locations_on_scope: dict[str, int]
+    proteins_on_scope: dict[str, set[str]]
+    unknown_accessions: dict[str, set[str]]
+    keys_found: set[str]
+    json_sha256: str
+    json_bytes: int
+    results: int
+
+
+def _member_rows(
+    source: MemberSource, match: Mapping[str, Any], release: str, version: str, unknown: dict[str, set[str]]
+) -> list[dict[str, Any]]:
+    """The rows of one match of a source member: one per location, keyed by its signature's feature type."""
+    signature = match.get("signature") or {}
+    accession = _clean(signature.get("accession"))
+    feature_type = source.feature_type(accession)
+    if feature_type is None:
+        unknown.setdefault(source.member, set()).add(accession or "?")
+        return []
+    rows = []
+    for location in match.get("locations") or []:
+        start, end = _int(location.get("start")), _int(location.get("end"))
+        if start is None or end is None or start < 1 or end < start:
+            continue
+        score = _float(location.get("score"))
+        qualifiers: dict[str, Any] = {
+            "source": INTERPROSCAN_SOURCE,
+            "interproscan_version": version,
+            "member": source.member,
+            "library": source.library,
+            "signature_name": signature.get("name"),
+            "signature_description": signature.get("description"),
+            "model": match.get("model-ac"),
+        }
+        if score is not None and source.library != "SignalP":
+            qualifiers["score"] = score  # a score this module does not name: kept, never given a kind
+            score = None
+        fragments = location.get("location-fragments") or []
+        if len(fragments) > 1:
+            qualifiers["fragments"] = [
+                {"start": f.get("start"), "end": f.get("end"), "dc_status": f.get("dc-status")} for f in fragments
+            ]
+        rows.append(
+            {
+                "tool": source.tool,
+                "tool_version": release,
+                "method": upstream_method(source.tool.lower(), release),
+                "db_name": None,
+                "db_version": None,
+                "feature_type": feature_type,
+                "feature_id": f"{source.tool}:{accession}",
+                "feature_label": _clean(signature.get("name") or signature.get("description")) or None,
+                "q_start": start,
+                "q_end": end,
+                # SignalP 6 writes the probability of the signal peptide it predicts (its GFF3 score column, which
+                # InterProScan's PARSE_SIGNALP keeps as the location's score).
+                "score": score,
+                "score_kind": "probability" if score is not None else None,
+                "evalue": None,
+                "identity": None,
+                "q_coverage": None,
+                "t_coverage": None,
+                "evidence_class": _evidence_class(feature_type),
+                "level_hint": MEMBER_LEVEL,
+                "qualifiers": _jsonable({k: v for k, v in qualifiers.items() if v is not None}),
+            }
+        )
+    return rows
+
+
+def read_run(run_dir: Path, record: Mapping[str, Any], scope: Mapping[str, ProteinInput]) -> _RunReading:
+    """Stream the run's JSON once: its sha256, every identifier's sequence key, the release of every localization
+    library, and the localization rows of the scope's proteins."""
+    json_file = run_dir / RUN_JSON
+    stream = RunJsonStream(json_file)
+    recorded_version = str((record.get("tool_version") or {}).get("interproscan") or "")
+    pending: dict[str, list[tuple[MemberSource, Mapping[str, Any], str]]] = {}
+    releases: dict[str, str] = {}
+    locations: dict[str, int] = {}
+    proteins: dict[str, set[str]] = {}
+    found: set[str] = set()
+    try:
+        for result in stream:
+            try:
+                key = sequence_key(str(result.get("sequence") or ""))
+            except NoUsableTranslation:
+                continue
+            in_scope = key in scope
+            if in_scope:
+                found.add(key)
+            for match in result.get("matches") or []:
+                signature = match.get("signature") or {}
+                release = signature.get("signatureLibraryRelease") or {}
+                library = str(release.get("library") or match.get("source") or "")
+                use = member_use(library)
+                if use is None or use.kind != "localization":
+                    continue
+                if release.get("version"):
+                    releases.setdefault(library, str(release["version"]))
+                if not in_scope:
+                    continue
+                locations[library] = locations.get(library, 0) + len(match.get("locations") or [])
+                proteins.setdefault(library, set()).add(key)
+                source = _SOURCE_BY_LIBRARY.get(_application_key(library))
+                if source is not None:
+                    pending.setdefault(key, []).append((source, match, library))
+    except (OSError, RunJsonError) as exc:
+        raise InterProScanRunUnusable(f"The run's JSON {json_file} cannot be read: {exc}") from exc
+    version = stream.header.get("interproscan-version") or recorded_version
+    if recorded_version and version != recorded_version:
+        raise InterProScanRunUnusable(
+            f"{json_file} was written by InterProScan {version or '?'}, but the run's record says {recorded_version}: the "
+            "JSON is not this run's. Re-run interproscan (BGC Mining)."
+        )
+    unknown: dict[str, set[str]] = {}
+    rows_by_key: dict[str, list[dict[str, Any]]] = {}
+    for key, matches in pending.items():
+        rows: dict[tuple[str, int, int], dict[str, Any]] = {}
+        for source, match, library in matches:
+            release = releases.get(library) or _image_version(record, source) or "unknown"
+            for row in _member_rows(source, match, release, version, unknown):
+                rows.setdefault((row["feature_id"], row["q_start"], row["q_end"]), row)
+        rows_by_key[key] = [rows[k] for k in sorted(rows, key=lambda k: (k[1], k[2], k[0]))]
+    return _RunReading(
+        rows_by_key=rows_by_key,
+        version=version,
+        releases=releases,
+        locations_on_scope=locations,
+        proteins_on_scope=proteins,
+        unknown_accessions=unknown,
+        keys_found=found,
+        json_sha256=stream.sha256 or "",
+        json_bytes=stream.bytes,
+        results=stream.results,
+    )
+
+
+def _image_version(record: Mapping[str, Any], source: MemberSource) -> str | None:
+    """The version in the tag of the member's image the run's record pinned (``interpro/signalp:6.0i`` -> ``6.0i``)."""
+    for image in (record.get("tool_version") or {}).get("images") or {}:
+        name, _, tag = str(image).partition(":")
+        if name == source.image and tag:
+            return tag.split("-", 1)[0]  # interpro/deeptmhmm2:0.1.0-ffccb76: the release before the build
+    return None
+
+
+# --------------------------------------------------------------------------- the annotator
+
+
+@register_annotator
+class Localization(Annotator):
+    """``localization`` (T275, spec §8 and §14): signal peptides and topology from the InterProScan run, FunSuite's
+    peroxisomal-signal rules and, when the user's licensed copy is installed, DeepLoc 2.1. :meth:`describe` streams the
+    run's JSON once and reads DeepLoc's installation; :meth:`annotate` adds the rule rows and runs DeepLoc on its chunk;
+    :meth:`finish` counts what the rows say."""
+
+    name = ANNOTATOR
+    tool = TOOL
+    required_tools = ()  # reads BGC Mining's run; DeepLoc 2.1 is verified only when installed (optional_licensed_tools)
+    optional_licensed_tools = (DEEPLOC2.tool,)
+    reads_bgc_mining_tools = (INTERPROSCAN_TOOL,)
+    # One DeepLoc driver process per chunk (ESM-1b loads once per process): a chunk is also what a failed run keeps
+    # (the chunks that succeeded are cached). Chunks run one after the other, each with every CPU of the run.
+    chunk_size = 500
+    cpus_per_chunk = None
+    #: The driver class (a test replaces it).
+    driver_class = DeepLoc2Driver
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._rows: dict[str, list[dict[str, Any]]] = {}
+        self._deeploc = DeepLocSetup(installed=False)
+        self._reading: _RunReading | None = None
+        self._record: Mapping[str, Any] = {}
+        self._run_dir: Path | None = None
+        self._deeploc_seconds = 0.0
+        self._deeploc_proteins = 0
+        self._deeploc_runs = 0
+        self._deeploc_answers: list[dict[str, Any]] = []
+        self._rule_seconds = 0.0
+
+    # ------------------------------------------------------------------ describe
+
+    def describe(self, context: AnnotatorContext) -> AnnotatorDescription:
+        run_dir = context.sample_dir / INTERPROSCAN_DIR
+        record = load_interproscan_run(run_dir)
+        if record is None:
+            raise InterProScanRunMissing(
+                f"BGC Mining wrote no genome-wide InterProScan run for this sample ({run_dir} holds no "
+                f"*{RUN_MANIFEST_SUFFIX}): the localization annotator reads its signal-peptide and topology members. Run "
+                "BGC Mining with the interproscan tool, or leave localization out of the annotators. BGC Annotate never "
+                "runs InterProScan (decision 32)."
+            )
+        problems = interproscan_run_problems(run_dir)
+        if problems:
+            raise InterProScanRunUnusable(" ".join(problems))
+        json_file = run_dir / RUN_JSON
+        recorded_bytes = (record.get("results") or {}).get("json_bytes")
+        if isinstance(recorded_bytes, int) and json_file.stat().st_size != recorded_bytes:
+            raise InterProScanRunUnusable(
+                f"{json_file} holds {json_file.stat().st_size} bytes, the run's record {recorded_bytes}: the JSON was "
+                "changed after the run. Re-run interproscan (BGC Mining)."
+            )
+        started = time.monotonic()
+        reading = read_run(run_dir, record, context.proteins)
+        read_seconds = round(time.monotonic() - started, 3)
+        missing = sorted(set(context.proteins) - reading.keys_found)
+        if missing:
+            tags = sorted(tag for key in missing for tag in context.proteins[key].locus_tags)
+            raise InterProScanRunUnusable(
+                f"{len(tags)} gene(s) of the consolidated BGCs have no result in the genome-wide InterProScan run "
+                f"{_tree_path(run_dir, context.sample_dir)}: {', '.join(tags[:30])}. This is a BGC Mining defect: re-run "
+                "interproscan on this sample's genome. BGC Annotate never runs InterProScan (decision 32)."
+            )
+        deeploc = deeploc_setup()
+        with self._lock:
+            self._rows = reading.rows_by_key
+            self._reading = reading
+            self._record = record
+            self._run_dir = run_dir
+            self._deeploc = deeploc
+            self._deeploc_seconds, self._deeploc_proteins, self._deeploc_runs = 0.0, 0, 0
+            self._deeploc_answers = []
+            self._rule_seconds = 0.0
+        members = record.get("members") or {}
+        record_file = _record_path(run_dir)
+        inputs = (
+            *([_tree_path(record_file, context.sample_dir)] if record_file else []),
+            _tree_path(json_file, context.sample_dir),
+        )
+        tool_runs = [
+            self._member_run(source, record, reading, inputs, read_seconds) for source in MEMBER_SOURCES
+        ]
+        tool_runs.append(
+            ToolRunDescription(tool="funsuite", tool_version=FUNSUITE_VERSION, version_source="live")
+        )
+        tool_runs.append(self._deeploc_run(deeploc))
+        context.log(
+            f"{ANNOTATOR}: InterProScan {reading.version} run of {reading.results} sequence(s), localization member(s) "
+            + ", ".join(
+                f"{source.member} {'run' if source.member in (members.get('run') or []) else 'not run'}"
+                for source in MEMBER_SOURCES
+            )
+            + "; PTS1/PTS2 rules; "
+            + (
+                f"DeepLoc {deeploc.version} (Fast model) on every protein not in the cache"
+                if deeploc.installed
+                else f"DeepLoc 2.1 {NOT_INSTALLED}"
+            )
+        )
+        return AnnotatorDescription(
+            tool_version=reading.version,
+            version_source="live",
+            parameters={
+                "interproscan_json_sha256": reading.json_sha256,
+                "members": {
+                    "run": list(members.get("run") or []),
+                    "not_run": sorted(members.get("not_run") or {}),
+                    "deep_learning": list(members.get("deep_learning") or []),
+                },
+                "releases": dict(sorted(reading.releases.items())),
+                "sources": [source.member for source in MEMBER_SOURCES],
+                "pts_rules": {"PTS1": PTS1_RULE_TEXT, "PTS2": PTS2_RULE_TEXT},
+                "deeploc": self._deeploc_parameters(deeploc),
+                "localization_version": LOCALIZATION_VERSION,
+                "funsuite_version": FUNSUITE_VERSION,
+            },
+            command=(),
+            inputs=inputs,
+            tool_runs=tuple(tool_runs),
+        )
+
+    @staticmethod
+    def _member_run(
+        source: MemberSource, record: Mapping[str, Any], reading: _RunReading, inputs: tuple[str, ...], seconds: float
+    ) -> ToolRunDescription:
+        """The tool run of one InterProScan member: done when the run had it (version from its matches, else from its
+        pinned image), else not requested with the reason the run's record gives."""
+        members = record.get("members") or {}
+        version = reading.releases.get(source.library)
+        source_of_version = "live"
+        if version is None:
+            version, source_of_version = _image_version(record, source), "pinned"
+        if source.member in (members.get("run") or []):
+            return ToolRunDescription(
+                tool=source.tool,
+                tool_version=version or "unknown",
+                version_source=source_of_version if version else "pinned",
+                inputs=inputs,
+                wall_time_s=seconds,
+            )
+        why = (members.get("not_run") or {}).get(source.member) or (
+            f"the InterProScan run's record names no {source.member} among its members"
+        )
+        return ToolRunDescription(
+            tool=source.tool,
+            tool_version=version,
+            version_source=source_of_version if version else None,
+            inputs=inputs,
+            not_run_reason=f"{source.member} was not part of the InterProScan run: {why}",
+        )
+
+    @staticmethod
+    def _deeploc_run(deeploc: DeepLocSetup) -> ToolRunDescription:
+        if not deeploc.installed:
+            return ToolRunDescription(tool=DEEPLOC_TOOL, not_run_reason=deeploc.note or NOT_INSTALLED)
+        return ToolRunDescription(
+            tool=DEEPLOC_TOOL,
+            # DeepLoc 2.1 prints no version: the one its installed copy states (README.md), which setup checked.
+            tool_version=deeploc.version,
+            version_source="pinned",
+            command=("<funsuite-deeploc2>/bin/python", "-I", "-B", DEEPLOC2_DRIVER_NAME, "<request.json>", "<response.json>"),
+        )
+
+    @staticmethod
+    def _deeploc_parameters(deeploc: DeepLocSetup) -> dict[str, Any]:
+        if not deeploc.installed:
+            return {"status": NOT_INSTALLED}
+        return {
+            "status": "installed",
+            "version": deeploc.version,
+            "method": DEEPLOC2_METHOD,
+            "model": DEEPLOC2_MODEL,
+            "embedding": DEEPLOC2_ESM_MODEL,
+            "package_manifest_sha256": deeploc.manifest_sha256,
+            "esm1b_files": {name: list(pin) for name, pin in sorted(ESM1B_FILES.items())},
+            "environment_pins": dict(sorted(DEEPLOC2_PINS.items())),
+        }
+
+    # ------------------------------------------------------------------ annotate
+
+    def annotate(self, proteins: Sequence[ProteinInput], workdir: Path, context: AnnotatorContext) -> RowsBySubject:
+        with self._lock:
+            rows = {protein.seq_key: list(self._rows.get(protein.seq_key, [])) for protein in proteins}
+            deeploc = self._deeploc
+        started = time.monotonic()
+        for protein in proteins:
+            rows[protein.seq_key].extend(peroxisomal_signal_rows(protein.translation))
+        with self._lock:
+            self._rule_seconds += time.monotonic() - started
+        if deeploc.installed and proteins:
+            request = DeepLoc2Input(proteins=[(protein.seq_key, protein.translation) for protein in proteins])
+            driver = self.driver_class(
+                root=deeploc.root,
+                threads=context.cpus,
+                time_limit=context.limit,
+                on_line=lambda line: context.log(f"{ANNOTATOR}: [deeploc2 driver] {line}"),
+            )
+            started = time.monotonic()
+            table = driver.predict(request)
+            elapsed = time.monotonic() - started
+            # Upstream's own table, unchanged, beside the chunk (spec §2.1: raw/<annotator>/<chunk>/).
+            (workdir / "deeploc2_results.csv").write_text(table, encoding="utf-8")
+            for record in parse_results(table, request):
+                rows[record["protein"]].extend(deeploc_rows(record, deeploc.version or DEEPLOC2_VERSION))
+            with self._lock:
+                self._deeploc_seconds += elapsed
+                self._deeploc_proteins += len(proteins)
+                self._deeploc_runs += driver.runs
+                self._deeploc_answers.append(dict(driver.answer))
+        return rows
+
+    # ------------------------------------------------------------------ finish
+
+    def finish(
+        self, description: AnnotatorDescription, rows: Mapping[str, Sequence[Mapping[str, Any]]], context: AnnotatorContext
+    ) -> AnnotatorDescription:
+        with self._lock:
+            reading, record, deeploc = self._reading, self._record, self._deeploc
+            seconds, searched, runs, answers, rule_seconds = (
+                self._deeploc_seconds,
+                self._deeploc_proteins,
+                self._deeploc_runs,
+                list(self._deeploc_answers),
+                self._rule_seconds,
+            )
+        assert reading is not None, "finish() before describe()"
+        # This run's own time of each tool: DeepLoc's driver processes and the rules (0 when every chunk came from the
+        # cache); the InterProScan members' runs carry the time of reading the run (describe).
+        own = {DEEPLOC_TOOL: seconds, "funsuite": rule_seconds}
+        tool_runs = tuple(
+            replace(entry, wall_time_s=round(own[entry.tool], 3))
+            if entry.tool in own and entry.not_run_reason is None
+            else entry
+            for entry in description.tool_runs
+        )
+        summary = self._summary(record, reading, deeploc, rows, context, seconds, searched, runs, answers)
+        notes = []
+        for member, accessions in sorted(reading.unknown_accessions.items()):
+            notes.append(
+                f"{member} matches with signature(s) {', '.join(sorted(accessions))}, which FunSuite's table of InterProScan "
+                "6.0.3.0's localization members does not map, give no row"
+            )
+        context.log(
+            f"{ANNOTATOR}: "
+            + ", ".join(f"{name} {entry['gene_rows']}" for name, entry in summary["rows_by_feature_type"].items())
+            + f" gene row(s) on {summary['rows']['genes']} gene(s); DeepLoc 2.1 {summary['deeploc']['status']}"
+        )
+        return replace(description, tool_runs=tool_runs, summary=summary, notes=tuple(notes))
+
+    def _summary(
+        self,
+        record: Mapping[str, Any],
+        reading: _RunReading,
+        deeploc: DeepLocSetup,
+        rows: Mapping[str, Sequence[Mapping[str, Any]]],
+        context: AnnotatorContext,
+        seconds: float,
+        searched: int,
+        runs: int,
+        answers: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        """``metadata.annotator_summaries.localization``: per source what the run had and what became rows, the rules'
+        hits, DeepLoc 2.1's calls (or why it did not run), and the rows per feature type and tool as the table holds them
+        (once per locus tag that carries the protein)."""
+        members = record.get("members") or {}
+        ran = list(members.get("run") or [])
+        not_run = dict(members.get("not_run") or {})
+        deep = set(members.get("deep_learning") or [])
+        by_type: dict[str, dict[str, Any]] = {}
+        by_tool: dict[str, dict[str, Any]] = {}
+        genes_by_type: dict[str, set[str]] = {}
+        genes_by_tool: dict[str, set[str]] = {}
+        pts: dict[str, dict[str, Any]] = {"PTS1": {"genes": set(), "classical": 0, "extended": 0}, "PTS2": {"genes": set(), "classical": 0, "extended": 0}}
+        calls: dict[str, dict[str, set[str]]] = {"localization": {}, "membrane_type": {}, "signal": {}}
+        not_fungal: dict[str, set[str]] = {}
+        clipped: set[str] = set()
+        for key, protein_rows in rows.items():
+            tags = context.proteins[key].locus_tags if key in context.proteins else ()
+            signals_seen = False
+            for row in protein_rows:
+                feature_type, tool = row["feature_type"], row["tool"]
+                by_type.setdefault(feature_type, {"gene_rows": 0, "genes": 0})["gene_rows"] += len(tags)
+                by_tool.setdefault(tool, {"gene_rows": 0, "genes": 0})["gene_rows"] += len(tags)
+                genes_by_type.setdefault(feature_type, set()).update(tags)
+                genes_by_tool.setdefault(tool, set()).update(tags)
+                qualifiers = row.get("qualifiers") or {}
+                if feature_type == PEROXISOMAL_SIGNAL:
+                    kind = str(row["feature_id"]).split(":", 1)[0]
+                    pts[kind]["genes"].update(tags)
+                    pts[kind]["classical" if qualifiers.get("classical_consensus") else "extended"] += len(tags)
+                elif feature_type == SUBCELLULAR_LOCATION:
+                    label = row["feature_label"] if qualifiers.get("call") == "localization" else str(row["feature_label"]).split(": ", 1)[-1]
+                    calls[str(qualifiers.get("call"))].setdefault(label, set()).update(tags)
+                    if qualifiers.get("fungal_applicability"):
+                        not_fungal.setdefault(label, set()).update(tags)
+                    if qualifiers.get("clipped"):
+                        clipped.update(tags)
+                    if not signals_seen:
+                        for signal in qualifiers.get("signals") or []:
+                            calls["signal"].setdefault(signal, set()).update(tags)
+                            if signal in NOT_FUNGAL_SIGNALS:
+                                not_fungal.setdefault(signal, set()).update(tags)
+                        signals_seen = True
+        for feature_type, tags in genes_by_type.items():
+            by_type[feature_type]["genes"] = len(tags)
+        for tool, tags in genes_by_tool.items():
+            by_tool[tool]["genes"] = len(tags)
+        sources: dict[str, Any] = {}
+        for source in MEMBER_SOURCES:
+            entry: dict[str, Any] = {
+                "tool": source.tool,
+                "status": "run" if source.member in ran else "not_run",
+                "deep_learning": source.member in deep,
+            }
+            if source.member not in ran:
+                entry["why"] = not_run.get(source.member) or "the run's record names no such member"
+            entry["version"] = reading.releases.get(source.library) or _image_version(record, source)
+            entry["locations_on_scope_proteins"] = reading.locations_on_scope.get(source.library, 0)
+            entry["scope_proteins_matched"] = len(reading.proteins_on_scope.get(source.library, ()))
+            entry["genes_with_rows"] = len(genes_by_tool.get(source.tool, ()))
+            sources[source.member] = entry
+        others: dict[str, Any] = {}
+        localization_members = {name for name in ran if (member_use(name) or UNKNOWN_USE).kind == "localization"}
+        for library in sorted(set(reading.locations_on_scope) | localization_members):
+            if _is_source(library):
+                continue
+            others[library] = {
+                "status": "run" if library in ran else "in the JSON",
+                "deep_learning": library in deep,
+                "locations_on_scope_proteins": reading.locations_on_scope.get(library, 0),
+                "scope_proteins_matched": len(reading.proteins_on_scope.get(library, ())),
+                "rows": NOT_A_SOURCE,
+            }
+        parameters = record.get("parameters") or {}
+        deeploc_summary: dict[str, Any] = {"status": "run" if deeploc.installed else NOT_INSTALLED}
+        if not deeploc.installed:
+            deeploc_summary["why"] = deeploc.note
+        else:
+            versions = next((answer.get("versions") for answer in answers if answer.get("versions")), None)
+            deeploc_summary.update(
+                {
+                    "version": deeploc.version,
+                    "method": upstream_method("deeploc", deeploc.version or DEEPLOC2_VERSION),
+                    "model": DEEPLOC2_MODEL,
+                    "embedding": DEEPLOC2_ESM_MODEL,
+                    "package_manifest_sha256": deeploc.manifest_sha256,
+                    "proteins_predicted_now": searched,
+                    "proteins_from_cache": len(context.proteins) - searched,
+                    "driver_runs": runs,
+                    "wall_time_s": round(seconds, 3),
+                    "versions": versions,
+                    "localization_calls": {label: len(tags) for label, tags in sorted(calls["localization"].items())},
+                    "membrane_type_calls": {label: len(tags) for label, tags in sorted(calls["membrane_type"].items())},
+                    "signal_calls": {label: len(tags) for label, tags in sorted(calls["signal"].items())},
+                    "not_applicable_on_fungi": {label: sorted(tags) for label, tags in sorted(not_fungal.items())},
+                    "clipped_genes": len(clipped),
+                }
+            )
+        return {
+            "interproscan": {
+                "version": reading.version,
+                "run_dir": _tree_path(self._run_dir, context.sample_dir) if self._run_dir else None,
+                "json_results": reading.results,
+                "json_bytes": reading.json_bytes,
+                "read": "interproscan.json, streamed one result at a time (the TSV is not read)",
+                "skip_deep_learning": bool(parameters.get("skip_deep_learning")),
+                "members_run": ran,
+                "deep_learning_members_run": sorted(deep),
+            },
+            "sources": sources,
+            "other_localization_members": others,
+            "unknown_accessions": {member: sorted(acc) for member, acc in sorted(reading.unknown_accessions.items())},
+            "peroxisomal_signals": {
+                "rules": {"PTS1": PTS1_RULE_TEXT, "PTS2": PTS2_RULE_TEXT},
+                "consensus": PTS_CONSENSUS_NOTE,
+                **{
+                    kind: {"genes": sorted(entry["genes"]), "classical_rows": entry["classical"], "extended_rows": entry["extended"]}
+                    for kind, entry in pts.items()
+                },
+            },
+            "deeploc": deeploc_summary,
+            "scope": {
+                "proteins": len(context.proteins),
+                "with_a_row": sum(1 for key in rows if rows[key]),
+            },
+            "rows_by_feature_type": dict(sorted(by_type.items())),
+            "rows_by_tool": dict(sorted(by_tool.items())),
+            "rows": {
+                "gene_rows": sum(entry["gene_rows"] for entry in by_type.values()),
+                "genes": len({tag for tags in genes_by_type.values() for tag in tags}),
+            },
+        }

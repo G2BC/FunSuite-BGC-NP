@@ -14,6 +14,8 @@ from .annotator import (
     AnnotatorDescription,
     BgcInput,
     ProteinInput,
+    ToolRunDescription,
+    absent_optional_tools,
     annotator_tools,
     annotators_for_bgc_mining,
     default_annotator_names,
@@ -27,6 +29,7 @@ from .runner import AnnotationScope, GeneInScope, cache_key_of, load_scope, run_
 from . import antismash_harvest  # noqa: E402,F401  (T267)
 from . import interproscan_ingest  # noqa: E402,F401  (T268)
 from . import context_ingest  # noqa: E402,F401  (T269)
+from . import localization  # noqa: E402,F401  (T275)
 
 __all__ = [
     "ANNOTATORS",
@@ -37,6 +40,8 @@ __all__ = [
     "BgcInput",
     "GeneInScope",
     "ProteinInput",
+    "ToolRunDescription",
+    "absent_optional_tools",
     "annotator_tools",
     "annotators_for_bgc_mining",
     "cache_key_of",

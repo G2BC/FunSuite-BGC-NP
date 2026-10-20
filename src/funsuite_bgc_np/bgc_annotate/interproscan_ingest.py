@@ -19,7 +19,8 @@ module reads both for the proteins of the consolidated BGCs (spec §1) and write
   table through ``consolidation.parsers.smips``.
 
 The localization and topology members (SignalP, DeepTMHMM2, TMbed, Phobius) are the localization annotator's (T275,
-spec §4.1 ``signal_peptide`` / ``tm_topology``): their matches are counted here, per member, and written as no row, so a
+spec §4.1 ``signal_peptide`` / ``tm_topology``; it writes the rows of SignalP, DeepTMHMM2 and Phobius, the sources spec
+§4.1 names, and counts TMbed's): their matches are counted here, per member, and written as no row, so a
 run without them (``--skip-deep-learning``, the user's choice of decision card T316) and a run with them give the same
 rows here and no localization row is ever made up. Which members the run had, and why the others did not run, is the
 record's (``members``), repeated in the run's summary.
@@ -101,6 +102,13 @@ ARCHITECTURE_RULE_TEXT = (
 ARCHITECTURE_MEMBERS = ("Pfam", "NCBIFAM")
 #: The localization annotator owns these members' facts (spec §4.1, §8: ``signal_peptide``, ``tm_topology``).
 LOCALIZATION_CARD = "T275"
+#: The localization members spec §4.1 names as the sources of those facts; the localization annotator writes their rows.
+#: Another localization member of the run (TMbed) gives no row there either: it is counted (card T329).
+LOCALIZATION_SOURCE_MEMBERS = ("SignalP-Euk", "DeepTMHMM2", "Phobius")
+NOT_A_LOCALIZATION_SOURCE = (
+    "none: not a localization source of spec §4.1 (SignalP 6, DeepTMHMM2 and Phobius); the localization annotator "
+    f"({LOCALIZATION_CARD}) counts it and writes no row (card T329)"
+)
 
 
 @dataclass(frozen=True)
@@ -918,7 +926,11 @@ def _members(record: Mapping[str, Any], ingest: _Ingest) -> dict[str, Any]:
         if name not in ran:
             entry["rows"] = "none: the run did not have this member"
         elif use.kind == _LOCALIZATION:
-            entry["rows"] = f"none here: left to the localization annotator ({LOCALIZATION_CARD})"
+            entry["rows"] = (
+                f"none here: left to the localization annotator ({LOCALIZATION_CARD})"
+                if _application_key(name) in {_application_key(m) for m in LOCALIZATION_SOURCE_MEMBERS}
+                else NOT_A_LOCALIZATION_SOURCE
+            )
         else:
             entry["rows"] = f"domain rows at {use.level_hint}"
             if _application_key(name) in {_application_key(m) for m in ARCHITECTURE_MEMBERS}:

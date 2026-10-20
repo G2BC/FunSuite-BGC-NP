@@ -14,6 +14,7 @@ import re
 import sys
 import threading
 import time
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +32,7 @@ from funsuite_bgc_np.bgc_annotate import (
     AnnotatorContext,
     AnnotatorDescription,
     BgcInput,
+    ToolRunDescription,
     annotator_tools,
     annotators_for_bgc_mining,
     default_annotator_names,
@@ -210,9 +212,11 @@ class TestTheScope:
 
 class TestNoAnnotator:
     def test_the_built_annotators_are_the_defaults_they_run_no_tool_to_verify(self):
-        # T267 built antismash_harvest, T268 interproscan_ingest and T269 context_ingest: default annotators (decision
-        # 38) that read BGC Mining's antiSMASH output, its genome-wide InterProScan run and its consolidated report
-        built = ["antismash_harvest", "interproscan_ingest", "context_ingest"]
+        # T267 built antismash_harvest, T268 interproscan_ingest, T269 context_ingest and T275 localization: default
+        # annotators (decision 38) that read BGC Mining's antiSMASH output, its genome-wide InterProScan run and its
+        # consolidated report; localization runs DeepLoc 2.1 only when the user's licensed copy is installed, which a
+        # fresh checkout has not (conftest), so nothing is verified here either
+        built = ["antismash_harvest", "interproscan_ingest", "context_ingest", "localization"]
         assert set(ANNOTATORS) == set(built) and default_annotator_names() == built
         assert [annotator.name for annotator in resolve_annotators(None)] == built
         assert resolve_annotators([]) == []
@@ -222,7 +226,7 @@ class TestNoAnnotator:
         assert annotators_for_bgc_mining(["antismash", "fbgm"]) == ["antismash_harvest", "context_ingest"]
         assert annotators_for_bgc_mining(["funbgcex"]) == ["context_ingest"]
         assert annotators_for_bgc_mining(["ANTISMASH"]) == ["antismash_harvest", "context_ingest"]
-        assert annotators_for_bgc_mining(["interproscan", "smips"]) == ["interproscan_ingest", "context_ingest"]
+        assert annotators_for_bgc_mining(["interproscan", "smips"]) == ["interproscan_ingest", "context_ingest", "localization"]
         assert annotators_for_bgc_mining(["interproscan", "antismash"]) == built
 
     def test_with_none_built_the_defaults_are_empty(self, registry):
@@ -557,6 +561,74 @@ class TestTheRunner:
 # --------------------------------------------------------------------------- the command
 
 
+class TestAnAnnotatorOfSeveralTools:
+    """T275: an annotator that runs several tools records one tool run per tool, each counting the proteins with a row
+    that names it; a tool that did not run in the sample is ``not_requested`` with its reason (data dictionary §8.F)."""
+
+    @staticmethod
+    def _several(registry: dict, tmp_path: Path, tool_runs, finish=None) -> StandInSearch:
+        entries = tuple(tool_runs)
+
+        def describe(self, context):
+            return AnnotatorDescription(tool_version="1.0", version_source="live", parameters={"min_w": 1}, tool_runs=entries)
+
+        attributes: dict[str, Any] = {"describe": describe}
+        if finish is not None:
+            attributes["finish"] = finish
+        return _search(registry, tmp_path, **attributes)
+
+    def test_one_tool_run_per_tool_and_a_licensed_tool_not_installed(self, sample: Path, tmp_path: Path, registry):
+        search = self._several(
+            registry,
+            tmp_path,
+            [
+                ToolRunDescription(tool="standin", tool_version="1.0", version_source="live", wall_time_s=0.5),
+                ToolRunDescription(tool="licensed", not_run_reason="not installed (licensed, optional)"),
+            ],
+        )
+        report = _run(sample, [search])
+        assert [(run.tool, run.status) for run in report.tool_runs] == [("standin", "done"), ("licensed", "not_requested")]
+        done, absent = report.tool_runs
+        assert (done.keys_searched, done.keys_with_rows, done.wall_time_s) == (3, 2, 0.5)
+        assert absent.reason == "not installed (licensed, optional)" and absent.keys_searched is None
+        assert report.status == "annotated" and BgcAnnotateReport.model_validate(report.model_dump())
+
+    @pytest.mark.parametrize(
+        ("tool_runs", "says"),
+        [
+            ([ToolRunDescription(tool="other", tool_version="1.0", version_source="live")], "wrote rows of standin"),
+            ([ToolRunDescription(tool="standin", not_run_reason="left out")], "standin did not run, yet"),
+            (
+                [ToolRunDescription(tool="standin", tool_version="1.0", version_source="live")] * 2,
+                "names a tool twice",
+            ),
+        ],
+    )
+    def test_rows_that_no_tool_run_explains_fail_the_annotator(self, sample: Path, tmp_path: Path, registry, tool_runs, says):
+        report = _run(sample, [self._several(registry, tmp_path, tool_runs)])
+        assert {run.status for run in report.tool_runs} <= {"failed", "not_requested"}
+        assert any(run.status == "failed" and says in (run.reason or "") for run in report.tool_runs)
+        assert report.status == "no_annotator_run"
+        assert not (sample / step_reports.bgc_annotate_evidence_table("reference_homology")).exists()
+
+    def test_finish_sees_every_row_from_the_run_and_the_cache(self, sample: Path, tmp_path: Path, registry):
+        seen: list[int] = []
+
+        def finish(self, description, rows, context):
+            seen.append(sum(len(r) for r in rows.values()))
+            assert set(rows) == set(context.proteins)  # every protein of the scope, "no hit" ones as []
+            return replace(description, summary={"rows": seen[-1]}, notes=("counted",))
+
+        search = self._several(
+            registry, tmp_path, [ToolRunDescription(tool="standin", tool_version="1.0", version_source="live")], finish
+        )
+        first = _run(sample, [search])
+        second = _run(sample, [search])
+        assert seen == [2, 2] and _runs(tmp_path) == 3  # the second run read the cache: no tool ran, finish saw its rows
+        assert first.metadata["annotator_summaries"]["reference_homology"] == {"rows": 2} == second.metadata["annotator_summaries"]["reference_homology"]
+        assert any(w.message == "counted" for w in second.bgc_annotate_warnings)
+
+
 class TestTheCommand:
     def test_the_step_command_exists_with_its_options(self):
         parser = build_parser()
@@ -700,7 +772,7 @@ class TestTheWorkflow:
         for path in (REPO_ROOT / "config" / "config.yaml", REPO_ROOT / ".tests" / "integration" / "config" / "config.yaml"):
             config = yaml.safe_load(path.read_text(encoding="utf-8"))
             _parse_common(config)
-            assert config["tools"]["bgc_annotate"] == ["antismash_harvest", "interproscan_ingest", "context_ingest"]
+            assert config["tools"]["bgc_annotate"] == ["antismash_harvest", "interproscan_ingest", "context_ingest", "localization"]
             assert config["bgc_annotate"]["strategy"] == "ensemble"
         assert yaml.safe_load((REPO_ROOT / "config" / "config.yaml").read_text())["timeouts"]["bgc_annotate"] == TOOL_TIMEOUTS_MIN[BGC_ANNOTATE]
         assert "bgc_annotate" in _tuple_of(COMMON_SMK.read_text(encoding="utf-8"), "TIMEOUT_CONFIG_KEYS")

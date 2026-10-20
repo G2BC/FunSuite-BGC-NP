@@ -27,7 +27,7 @@ from .bgc_mac_map import (
     run_bgc_mac_map_batch,
 )
 from .bgc_annotate import load_scope, resolve_annotators, run_bgc_annotate
-from .bgc_annotate.annotator import ANNOTATORS, default_annotator_names
+from .bgc_annotate.annotator import ANNOTATORS, absent_optional_tools, default_annotator_names
 from .bigscape import run_bigscape, stage_sample_inputs
 from .cassis import (
     CASSIS_DEFAULT_FIMO_PVALUE,
@@ -95,7 +95,7 @@ from .deeploc2 import (
     read_proteins,
     run_deeploc2,
 )
-from .licensed_tools import LICENSED_TOOLS
+from .licensed_tools import LICENSED_TOOLS, not_installed_note
 from .mining import ANTISMASH_PROFILES, discover_bgcs, prepare_antismash
 from .npclassifier import (
     RETIRED_REST_MESSAGE,
@@ -1605,9 +1605,10 @@ def build_parser() -> argparse.ArgumentParser:
         help=f"{step_title(BGC_ANNOTATE)}: annotate every gene of the consolidated BGCs with the evidence of each annotator, "
         "run once per distinct protein (sequence key) and cached. Writes bgc_annotate.json and, per annotator, "
         "evidence/<annotator>.tsv. Built: antismash_harvest (every annotation of the BGC Mining antiSMASH run), "
-        "interproscan_ingest (the BGC Mining genome-wide InterProScan run and the SMIPS anchors) and context_ingest (the "
+        "interproscan_ingest (the BGC Mining genome-wide InterProScan run and the SMIPS anchors), context_ingest (the "
         "CoreFinder, BiG-SCAPE, MIBiG, FunBGCeX, miner core-gene and starfish captain context of the consolidated "
-        "report); none runs a tool. "
+        "report), which run no tool, and localization (signal peptides and topology from the InterProScan run, the "
+        "PTS1/PTS2 rules and, when your licensed copy is installed, DeepLoc 2.1 on the BGC genes). "
         "With no annotator the report says that none ran.",
     )
     annotate_parser.add_argument(
@@ -1637,7 +1638,7 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="NAME[,NAME...]",
         help="Comma-separated annotators to run (tools.bgc_annotate in config/config.yaml); an empty value runs none. "
         "Default: the built annotators the specification runs by default (antismash_harvest, interproscan_ingest, "
-        "context_ingest; cards T270-T279 add the others).",
+        "context_ingest, localization; cards T270-T279 add the others).",
     )
     _add_log_dir_option(annotate_parser, LOGS_BESIDE_REPORT)
 
@@ -3324,9 +3325,13 @@ def main(argv: list[str] | None = None) -> int:
             parser.error(str(exc))
         reporter = _reporter(args)
         # Pre-flight: the tools of every annotator this run will use are verified before any work starts (no
-        # downloads during initialization). None while no annotator is built.
-        for tool in required_tools_for_step(BGC_ANNOTATE, annotators=[annotator.name for annotator in annotators]):
+        # downloads during initialization), an optional licensed tool only when it is installed (T275: DeepLoc 2.1);
+        # one that is not installed is said so, and the run goes on without it (decision 39).
+        annotator_names = [annotator.name for annotator in annotators]
+        for tool in required_tools_for_step(BGC_ANNOTATE, annotators=annotator_names):
             ensure_tool_ready(tool, reporter=reporter, auto_download=False)
+        for tool in absent_optional_tools(annotator_names):
+            reporter.initialization(f"{tool}: {not_installed_note(tool)}")
         reporter.complete_initialization()
         label = (
             f"Annotation runner ({', '.join(annotator.name for annotator in annotators)})"
@@ -3355,6 +3360,8 @@ def main(argv: list[str] | None = None) -> int:
             timeout_min=args.timeout_min,
             log=lambda line: reporter.progress(line, log_file=log),
         )
+        ran = {annotator.name for annotator in annotators}
+        reasons: dict[str, str] = {}
         for run in report.tool_runs:
             if run.status == "done":
                 reporter.progress(
@@ -3363,9 +3370,15 @@ def main(argv: list[str] | None = None) -> int:
                     log_file=log,
                 )
             elif run.status == "failed":
-                reporter.warn(f"{run.annotator} failed: {run.reason}", log_file=log)
+                reasons.setdefault(run.annotator, run.reason or "failed")
+            elif run.annotator in ran:
+                # a tool of an annotator this run used that did not run here (a licensed tool not installed, a member
+                # the InterProScan run left out, T275): said, never replaced by a row
+                reporter.progress(f"{run.annotator} ({run.tool}): not run: {run.reason}", log_file=log)
+        for name, reason in reasons.items():
+            reporter.warn(f"{name} failed: {reason}", log_file=log)
         reporter.progress(f"BGC Annotate report: {out_p} (status {report.status}).", log_file=log)
-        failed = [run.annotator for run in report.tool_runs if run.status == "failed"]
+        failed = list(reasons)
         if failed:
             reporter.warn(
                 f"{len(failed)} annotator(s) failed ({', '.join(failed)}): their chunks that succeeded are cached, so a "

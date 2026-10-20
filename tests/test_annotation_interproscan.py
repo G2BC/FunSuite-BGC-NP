@@ -33,6 +33,7 @@ from funsuite_bgc_np.bgc_annotate.interproscan_ingest import (
     ANNOTATOR,
     ARCHITECTURE_METHOD,
     MEMBER_USES,
+    NOT_A_LOCALIZATION_SOURCE,
     InterProScanIngest,
     member_use,
 )
@@ -371,8 +372,10 @@ class TestTheMembers:
         members = _summary(report)["members"]
         for name in ("DeepTMHMM2", "TMbed"):
             assert members[name]["status"] == "run" and members[name]["deep_learning"] is True
-            assert members[name]["rows"] == "none here: left to the localization annotator (T275)"
             assert members[name]["locations_on_scope_proteins"] == 1  # AFUA_6G09540's signal peptide
+        # DeepTMHMM2 is a source of the localization annotator (spec §4.1); TMbed is not and gives no row there either
+        assert members["DeepTMHMM2"]["rows"] == "none here: left to the localization annotator (T275)"
+        assert members["TMbed"]["rows"] == NOT_A_LOCALIZATION_SOURCE and "card T329" in NOT_A_LOCALIZATION_SOURCE
         # the fixture holds no SignalP 6 prediction (the user's licensed copy, README): it ran and matched nothing here
         assert members["SignalP-Euk"]["status"] == "run" and members["SignalP-Euk"]["locations_on_scope_proteins"] == 0
         assert members["Phobius"]["status"] == "not_run" and "not installed" in members["Phobius"]["why"]

@@ -64,8 +64,11 @@ containers:
 # genome-wide InterProScan run and SMIPS's anchors, no tool runs; it needs "interproscan" in
 # `bgc_mining`) and `context_ingest` (T269: the CoreFinder labels, BiG-SCAPE families, MIBiG and
 # FunBGCs hits, miners' core genes and starfish captains the consolidated report records, no tool
-# runs; it needs no BGC Mining tool and ingests the sources the run had); cards T270-T279 add the
-# others.
+# runs; it needs no BGC Mining tool and ingests the sources the run had) and `localization` (T275:
+# the signal-peptide and topology members of the same InterProScan run, SignalP 6 when installed,
+# DeepTMHMM2, Phobius when installed; the PTS1/PTS2 rules; and DeepLoc 2.1 on the BGC genes when the
+# user's licensed copy is installed, else "not installed (licensed, optional)"; it needs
+# "interproscan" in `bgc_mining`); cards T270-T279 add the others.
 tools:
   bgc_mining:
     # "interproscan" (T256, decision 32): InterProScan 6.0.3.0 once per sample over every protein
@@ -102,6 +105,7 @@ tools:
     - "antismash_harvest"
     - "interproscan_ingest"
     - "context_ingest"
+    - "localization"
   chemical_structure:
     - "chemical_structure"
   chemical_classification:
@@ -149,7 +153,7 @@ timeouts:
   maspr: 1440 # standalone `funsuite maspr` (MASPR driver); `funsuite chemical-structure --engine maspr` runs under chemical_structure
   npclassifier: 1440 # standalone `funsuite npclassifier` (NP-Classifier driver); inside `funsuite chemical-classification` it runs under chemical_classification
   paras: 1440 # standalone `funsuite paras` (PARAS / PARASECT driver); no Chemical Structure run calls it yet (T243)
-  deeploc2: 1440 # standalone `funsuite deeploc2` (DeepLoc 2.1 driver, licensed, T293); no step calls it yet (T275)
+  deeploc2: 1440 # standalone `funsuite deeploc2` (DeepLoc 2.1 driver, licensed, T293); inside `funsuite bgc-annotate` (the localization annotator, T275) it runs under bgc_annotate
 
 # ------------------------------------------------------------------------------
 # Threads (T100, board decision 17): every available core by default
@@ -408,7 +412,7 @@ consolidation:
 # rerun with nothing changed runs no tool.
 bgc_annotate:
   strategy: "ensemble"
-  mem_mb: 8000
+  mem_mb: 12000 # DeepLoc 2.1's driver (localization, when your licensed copy is installed) peaks at 6-11 GB (T275)
   time_min: 60
 
 # ------------------------------------------------------------------------------

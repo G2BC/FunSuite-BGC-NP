@@ -36,7 +36,7 @@ with contextlib.suppress(ImportError, ValueError):
     matplotlib.use("Agg", force=True)
 
 from ..base import extract_sample_name
-from ..bgc_annotate.annotator import ANNOTATORS, annotators_for_bgc_mining
+from ..bgc_annotate.annotator import ANNOTATORS, absent_optional_tools, annotators_for_bgc_mining
 from ..bgc_mac_map import esm_working_set_limit
 from ..bigscape import BIGSCAPE_HASH_SEED, BIGSCAPE_NUMPY_SEED
 from ..cassis import (
@@ -63,6 +63,7 @@ from ..interproscan import (
     load_interproscan_run,
     run_applications,
 )
+from ..licensed_tools import not_installed_note
 from ..icsbgc import (
     ANTISMASH_CASSIS_METHOD_PREFIX,
     BOUNDARY_NOT_COMPUTED,
@@ -1091,7 +1092,8 @@ def bgc_annotate_command(
     It names its ``annotators`` (``--annotators=``, empty for none): the ones :func:`job_parameters` records, the built
     annotators the specification runs by default whose BGC Mining input the job has (decision 21: the web job chooses
     none; T267: ``antismash_harvest`` only when antiSMASH is among the job's BGC Mining tools, T268: ``interproscan_ingest``
-    only when InterProScan is, T269: ``context_ingest`` always, ``annotators_for_bgc_mining``). It runs on the BGC Mining report this job wrote, writing the output-contract path the
+    only when InterProScan is, T269: ``context_ingest`` always, T275: ``localization`` when InterProScan is,
+    ``annotators_for_bgc_mining``). It runs on the BGC Mining report this job wrote, writing the output-contract path the
     Snakemake rule declares (``bgc_annotate/bgc_annotate.json``). Its own run logs go under ``log_dir``. ``--cpus`` is the
     job's whole allocation (``None``: every available CPU, T100), as Chemical Structure's beside it (decision 39,
     ``docs/pipeline_five_steps.md`` §7 Q4). No ``--timeout-min``: the command bounds its annotators by
@@ -1239,8 +1241,9 @@ def job_parameters(
         BGC_ANNOTATE: {
             # The annotators `funsuite bgc-annotate` runs: the built ones the specification runs by default whose BGC Mining
             # input this job has (T267: antismash_harvest when antiSMASH is among its tools; T268: interproscan_ingest when
-            # InterProScan is; T269: context_ingest always, it reads the consolidated report alone). An annotator card adds
-            # its own thresholds.
+            # InterProScan is; T269: context_ingest always, it reads the consolidated report alone; T275: localization when
+            # InterProScan is, with DeepLoc 2.1 when the user's licensed copy is installed). An annotator card adds its own
+            # thresholds.
             "annotators": annotators_for_bgc_mining(mining_tools),
             # It runs at the same time as Chemical Structure, and each of the two gets the job's whole allocation, not a
             # share of it (decision 39, docs/pipeline_five_steps.md §7 Q4).
@@ -1491,20 +1494,39 @@ def _report_chemical_structure_status(
 
 def bgc_annotate_card(report: BgcAnnotateReport) -> str:
     """The line of BGC Annotate's card (T266), from its report and nothing else: which annotators ran and on how many
-    proteins they found a row, or that none ran (and why, when none is built), and the scope the report records."""
+    proteins they found a row (per tool for an annotator that runs several, T275, with the tools that did not run in
+    this sample and why), or that none ran (and why, when none is built), and the scope the report records."""
     done = [run for run in report.tool_runs if run.status == "done"]
-    failed = [run for run in report.tool_runs if run.status == "failed"]
+    failed: dict[str, str] = {}
+    for run in report.tool_runs:
+        if run.status == "failed":
+            failed.setdefault(run.annotator, run.reason or "failed")
+    per_annotator: dict[str, list[Any]] = {}
+    for run in report.tool_runs:
+        per_annotator.setdefault(run.annotator, []).append(run)
     if done:
-        ran = "; ".join(
-            f"{run.annotator}: {run.keys_with_rows or 0} of {run.keys_searched or 0} protein(s) with a row" for run in done
-        )
-        line = f"{len(done)} annotator(s) ran ({ran})"
+        annotators_done = list(dict.fromkeys(run.annotator for run in done))
+        parts = []
+        for name in annotators_done:
+            runs = per_annotator[name]
+            if len(runs) == 1:
+                run = runs[0]
+                parts.append(f"{name}: {run.keys_with_rows or 0} of {run.keys_searched or 0} protein(s) with a row")
+                continue
+            tools = [
+                f"{run.tool} {run.keys_with_rows or 0} of {run.keys_searched or 0}"
+                if run.status == "done"
+                else f"{run.tool} not run ({(run.reason or '').split(':', 1)[0]})"
+                for run in runs
+            ]
+            parts.append(f"{name}: " + ", ".join(tools) + " protein(s) with a row")
+        line = f"{len(annotators_done)} annotator(s) ran ({'; '.join(parts)})"
     elif not ANNOTATORS:
         line = f"No annotator ran: none is built; the report says so (status {report.status})"
     else:
         line = f"No annotator ran (status {report.status})"
     if failed:
-        line += f"; {len(failed)} failed (" + "; ".join(f"{run.annotator}: {run.reason}" for run in failed) + ")"
+        line += f"; {len(failed)} failed (" + "; ".join(f"{name}: {reason}" for name, reason in failed.items()) + ")"
     scope = report.metadata.get("scope")
     if isinstance(scope, dict):
         line += (
@@ -2259,6 +2281,10 @@ def run_pipeline_worker(
         _preflight(job_manager, job_id, reporter, BGC_MINING, bgc_mining_required)
         # BGC Annotate's annotators (the defaults whose BGC Mining input the job has: decision 21, T267) are verified now
         # too, before BGC Mining runs for hours; the command checks them again when it starts.
+        # An optional licensed tool of those annotators that is not installed (T275: DeepLoc 2.1) is said, and the job
+        # runs without it (decision 39); one that is installed is verified with the others.
+        for tool in absent_optional_tools(parameters[BGC_ANNOTATE]["annotators"]):
+            job_manager.append_log(job_id, f"Pre-flight verification ({step_position(BGC_ANNOTATE)}): {tool}: {not_installed_note(tool)}")
         _preflight(
             job_manager,
             job_id,

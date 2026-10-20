@@ -142,7 +142,10 @@ in place of `seq_key`.
 
 Each annotator records one tool-run entry per sample in the report: annotator, tool, `tool_version`, databases with
 `db_version` and the sha256 that `funsuite setup` pinned, command line, number of distinct sequence keys searched, number with
-at least one row, wall time, and the status (`done`, `failed`, `not_requested` for an opt-in tool left off). Versions are
+at least one row, wall time, and the status (`done`, `failed`, `not_requested` for an opt-in tool left off). An annotator that
+runs several tools records one entry per tool, its keys with rows counted from the rows that name the tool, and a tool that
+did not run in the sample (a licensed tool not installed, a member the InterProScan run left out) is `not_requested` with the
+reason (T275, §14: `AnnotatorDescription.tool_runs`). Versions are
 **captured live**: `tool_version` from the running tool's own version output; `db_version` from the database's own release
 file as installed by `funsuite setup`. Where a tool or database exposes no version, the version pinned at setup is recorded
 with the qualifier `"version_source": "pinned"`. Nothing is downloaded or configured at run time (AGENTS.md Mandatory Rule); a
@@ -198,9 +201,9 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `peptidase_family` | T273 | sequence_similarity | MEROPS |
 | `transporter_tc` | T274, T285 | sequence_similarity (T274), ml_prediction (T285) | TCDB family/subfamily |
 | `transporter_substrate` | T274, T285 | sequence_similarity (T274), ml_prediction (T285) | substrate transfer |
-| `signal_peptide`, `tm_topology` | T275 | ml_prediction | the InterProScan run's SignalP 6 (fast, eukaryotic; the user's licensed copy, installed by `funsuite setup --licensed-package`, decisions 39 and 40, T293), DeepTMHMM2 (InterProScan 6.0.3.0's own image, decision 40) and Phobius (run only when the user's licensed archive is installed, decision 39) |
-| `subcellular_location` | T275 | ml_prediction | DeepLoc 2.1, Fast model (ESM-1b), run standalone from the user's licensed copy when it is installed (`funsuite deeploc2`, decision 40, T293): its localizations, sorting signals and membrane types with their probabilities, `method` `upstream:deeploc@2.1` |
-| `peroxisomal_signal` | T275 | rule_based_inference | PTS1 / PTS2 rules (§9) |
+| `signal_peptide`, `tm_topology` | T275 | ml_prediction | the InterProScan run's SignalP 6 (fast, eukaryotic; the user's licensed copy, installed by `funsuite setup --licensed-package`, decisions 39 and 40, T293), DeepTMHMM2 (InterProScan 6.0.3.0's own image, decision 40) and Phobius (run only when the user's licensed archive is installed, decision 39). TMbed, a deep-learning member of the same run, is not one of these sources: its matches are counted and give no row (§14, card T329) |
+| `subcellular_location` | T275 | ml_prediction | DeepLoc 2.1, Fast model (ESM-1b), run on the BGC genes in Step 2 from the user's licensed copy when it is installed (decision 40, T293; `funsuite deeploc2` runs it alone): one row per localization and per membrane type it called, with the probability, every probability and the sorting signals it called in the qualifiers (§14), `method` `upstream:deeploc@2.1` |
+| `peroxisomal_signal` | T275 | rule_based_inference | PTS1 / PTS2 rules (§9, §14) |
 | `tf_dbd_family`, `tf_subtype`, `tf_candidate` | T276 | rule_based_inference | TF rules on the PI's domain list |
 | `tf_known_ortholog` | T276 | sequence_similarity | DIAMOND to known regulators |
 | `catalytic_site`, `integrity_status` | T277 | rule_based_inference | residue checks on HMM alignments |
@@ -215,7 +218,8 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 Dropped from the pack: `starship_machinery` / `starship_context` element calls (decision 36), `bgc_mac_class_scores` (BGC-MAC
 stays in Chemical Classification), `cluster_homology` (cblaster dropped: one genome per sample), `cupp_group` (no offline
 licensed CUPP; T272 may add it as a contract change), `transit_peptide` (no standalone transit-peptide tool has a card;
-DeepLoc 2.1 reports the sorting signals behind its call, and T275 decides how its `subcellular_location` rows record them),
+DeepLoc 2.1 reports the sorting signals behind its call; T275 records them in the qualifiers of its `subcellular_location`
+rows, §14),
 `a_domain_specificity` (Step 3's). `subcellular_location` came back with decision 40 (DeepLoc 2.1 from the user's own copy).
 
 ### 4.2 Evidence classes
@@ -297,8 +301,8 @@ Rules:
 
 1. Localization rows (T275) say where a protein goes, not what it does: SignalP 6, DeepTMHMM2 and Phobius rows are hinted E3
    and the PTS rules E4 (the pack's A08 hints), and none of them sets a role or raises a gene's level on its own. DeepLoc 2.1's
-   `subcellular_location` rows (decision 40) are localization rows under the same rule: a hint, never a role; T275 sets
-   their hint level.
+   `subcellular_location` rows (decision 40) are localization rows under the same rule: a hint, never a role; T275 hints
+   them E4 (an ML predictor alone), and E5 a call that does not apply to a fungal cell (a plastid, §14).
 2. A gene's level is the strongest level its evidence reaches after every cap of §6 (P2, P3, P11, P15).
 3. An EC number alone never raises a level: EC numbers are supporting evidence only.
 4. The identity and coverage numbers above are starting values in `TOOL_DEFAULTS["bgc_annotate"]` (one place, read through
@@ -429,7 +433,8 @@ report). Each annotator is wired on the three paths (CLI, Snakemake adapter +
 (`funsuite setup --tools signalp6,deeploc2 --licensed-package signalp6=<dir> --licensed-package deeploc2=<dir>`, T293) and
 run only when installed; without them the pre-flight reports "not installed (licensed, optional)" and `localization` records
 no row from them. SignalP 6 runs inside the InterProScan run (its `signalp_euk` member, T255); DeepLoc 2.1 runs standalone in
-its own environment `funsuite-deeploc2` (T275 ingests it; `funsuite deeploc2` runs it alone). DeepTMHMM2 replaces DeepTMHMM
+its own environment `funsuite-deeploc2`: `localization` runs it on the BGC genes in Step 2 (T275, §14; `funsuite deeploc2`
+runs it alone). DeepTMHMM2 replaces DeepTMHMM
 1.0: InterProScan 6.0.3.0 runs it from its own image `interpro/deeptmhmm2:0.1.0-ffccb76` (weights inside), so it needs no
 licensed archive and is in the default set (decision 40).
 
@@ -465,7 +470,7 @@ also adds the tool to `docs/third_party_licenses.md` and `NOTICE`. Tools already
 |---|---|---|---|
 | antiSMASH 8.0.4 (`--taxon fungi`) | T267 | rule detections, Pfam/TIGRFAM, GO, CASSIS motifs: primary/secondary; NRPS/PKS specificity, KR stereochemistry, T2PKS, RRE, Resfams, smCOG: capped (E4); TFBS (bacterial PWMs) and TTA codons: capped (E5, never a role). Measured by T267 on two 13-toggle runs of A. fumigatus Af293 (chromosomes 5 and 6): the RiPP modules (lanthi-, lasso-, sacti-, thiopeptides), RRE, T2PKS, TTA (antiSMASH skips it below a GC content of 0.65; Af293 is 0.49) and the halogenase, MITE and extra-profile gene functions emit nothing; every other module does (§11) | AGPL-3.0 (verified) |
 | InterProScan 6 and its members | T268, T275 | taxon-agnostic models: primary; SignalP 6 in its eukaryotic mode, DeepTMHMM2, Phobius: secondary (localization: E3 hints, never a role, §5). T255 pins and installs 6.0.3.0, released upstream on 2026-10-15 (decision 39); T268 ingests its run (§12) | InterProScan Apache-2.0 (verified); member licences per decision 32. SignalP 6.0: DTU Health Tech academic licence (verified: the licence file of the user's package, read 2026-10-19), installed only from the user's own copy (decision 40, T293) and never redistributed; DeepTMHMM2: "The downloadable version is free for academic use. Please inquire for commercial licensing." (README of `fteufel/DeepTMHMM2`; no LICENSE file, GitHub API `license: null`; its pyproject classifier says MIT; verified 2026-10-19), run from InterProScan's own image; Phobius run only when installed (decision 39). All three are flagged for the AGPL review (decision 13) |
-| DeepLoc 2.1 (Fast model, ESM-1b) | T275 (install T293) | secondary: a eukaryotic localization predictor, localization evidence only (a hint, never a role, §5); its Fast model reads at most 1022 residues (the first and last 511 of a longer protein) | DTU Health Tech academic licence (verified: the licence file of the user's package, read 2026-10-19): use and copies for internal research at one site, no redistribution, no modification; installed only from the user's own copy (decision 40) and never redistributed; flagged for the AGPL review (decision 13). The ESM-1b weights it reads come from fair-esm (`facebookresearch/esm`, MIT), downloaded at setup |
+| DeepLoc 2.1 (Fast model, ESM-1b) | T275 (install T293) | secondary: a eukaryotic localization predictor, localization evidence only (a hint, never a role, §5); its Fast model reads at most 1022 residues (the first and last 511 of a longer protein). Fungal cells have no plastid: a "Plastid" call and the chloroplast and thylakoid transit-peptide signals are kept as DeepLoc wrote them, marked not applicable on fungi and hinted E5 (§14) | DTU Health Tech academic licence (verified: the licence file of the user's package, read 2026-10-19): use and copies for internal research at one site, no redistribution, no modification; installed only from the user's own copy (decision 40) and never redistributed; flagged for the AGPL review (decision 13). The ESM-1b weights it reads come from fair-esm (`facebookresearch/esm`, MIT), downloaded at setup |
 | SMIPS anchors | T268 | primary (made for fungal NRPS/PKS anchors) | as `docs/third_party_licenses.md` records |
 | CoreFinder, BiG-SCAPE, FunBGCeX, starfish (`find` + `classify`), and the core genes f-BGM and icsbgc name | T269 | CoreFinder: ML, capped at E4 (P3); BiG-SCAPE families, FunBGCeX similar BGC: BGC context; starfish: the captain gene only (decision 36); f-BGM's core enzymes: its core-enzyme model, ML, E4; icsbgc's PF05141 anchors: a profile HMM, E3 (§13) | as `docs/third_party_licenses.md` records |
 | DIAMOND | T270 | primary (search engine; the latest release is v2.2.8, 2026-09-20; the repository already runs DIAMOND in `mibig_blast.yaml`) | GPL-3.0 (verified) |
@@ -474,7 +479,7 @@ also adds the tool to `docs/third_party_licenses.md` and `NOTICE`. Tools already
 | run_dbcan and its databases | T272 | secondary: taxon-agnostic CAZy models; AA1/AA3/AA7 overlap SM oxidoreductases (P8). The newest release is v5.2.9 (2026-05-27) | run_dbcan GPL-3.0 (verified); the CAZy-derived databases *unverified*, T272 |
 | MEROPS | T273 | secondary (all organisms); active sites belong to T277 | *unverified*, T273 |
 | TCDB | T274 | secondary: family and subfamily E3; substrate transfer E4 (pack thresholds: family identity ≥ 0.25 and query coverage ≥ 0.60; subfamily identity ≥ 0.40 and both coverages ≥ 0.70; substrate identity ≥ 0.60 and both coverages ≥ 0.80; calibrated by T282) | the tcdb.org home page puts its website text under CC BY-SA 3.0 Unported; the licence of the downloadable sequences and TC assignments is *unverified*, T274 |
-| PTS1 / PTS2 rules | T275 | `funsuite-heuristic:pts1` / `pts2`, E4. PTS1 = C-terminal `[SAC][KRH][LM]$` (Gould et al. 1989, J. Cell Biol. 108:1657–1664, PMID 2654139, doi:10.1083/jcb.108.5.1657); PTS2 = `[RK][LVI].{5}[HQ][LAF]` in the first 30 residues (Swinkels et al. 1991, EMBO J. 10:3255–3262, PMID 1680677, doi:10.1002/j.1460-2075.1991.tb04889.x). The references were checked in Europe PMC on 2026-10-19; that each pattern, letter for letter, is the one the paper states (the PTS2 consensus was generalised in later work) is *unverified*, T275 reads the papers before it codes them | FunSuite (AGPL-3.0) |
+| PTS1 / PTS2 rules | T275 | `funsuite-heuristic:pts1` / `pts2`, E4. PTS1 = C-terminal `[SAC][KRH][LM]$`; PTS2 = `[RK][LVI].{5}[HQ][LAF]` wholly within the first 30 residues. **Read by T275 (2026-10-20), the patterns are not letter for letter the papers'**: Gould et al. 1989 (J. Cell Biol. 108:1657–1664, PMID 2654139, doi:10.1083/jcb.108.5.1657; the scanned paper, PMC2115556) state the PTS1 consensus Ser/Ala/Cys, Lys/His/Arg, **Leu** (Met was not tested; Ile, Val, Ser, Glu, Lys and Phe at the last position abolished import), so Met is the rule's extension, whose source T275 did not find; Swinkels et al. 1991 (EMBO J. 10:3255–3262, PMID 1680677, doi:10.1002/j.1460-2075.1991.tb04889.x) found the amino-terminal signal of rat thiolase (its full text was not reachable here, only its abstract), the canonical PTS2 consensus (R/K)(L/V/I)X5(H/Q)(L/A) is Glover et al. 1994 (J. Biol. Chem. 269:7558–7563) as Kunze et al. 2011 (J. Biol. Chem. 286:45048–45062, PMID 22057399) cite it, Phe at the last position comes from Petriv et al. 2004's wider consensus (J. Mol. Biol. 341:119–134, PMID 15312767), and the motif `[RK]-[LVI]-x5-[HQ][LAF]` itself is the genome screen of Kechasov et al. 2020 (Front. Cell Dev. Biol. 8:593922, PMID 33330478). Every row says whether its motif is also the classical consensus (`classical_consensus`); card T330 asks whether to keep the two extensions | FunSuite (AGPL-3.0) |
 | PI's TF domain list (Shelest 2017, Front. Genet. 8:53, PMID 28523015, 80 InterPro entries; MycoCosm, 109 Pfam families; 189 accessions: 86 `dbd`, 55 `coregulator`, 48 `conditional`) | T276 | primary for `dbd` (E3); `coregulator` / `conditional` capped (E4, P12); a `bacterial_type` DBD hit inside a BGC is flagged for HGT or contamination review | project data from the PI; the publication's licence *unverified*, T276 |
 | catalytic-site rules | T277 | `funsuite-heuristic:` rules on HMM alignments; residue definitions are cited per family by T277 (the pack's EnzymARC preprint is not quoted here: *unverified*, T277 reads it first) | FunSuite (AGPL-3.0) |
 | P450 grouping (PANTHER subfamilies of the InterProScan run; housekeeping CYP51/ERG11, CYP61/ERG5; P450–reductase fusion) | T278 | clades are groupings, not functions (P1); no CYP names, no reaction claims | PANTHER as decision 32 records |
@@ -633,8 +638,9 @@ writes gene rows for the proteins of the consolidated BGCs (§1).
    (`smips2cassis.pl` would pass it to `cassis.pl`), `smips_genes` and `source_file`.
 2. **The localization members (T275) and the deep-learning question (decision card T316).** SignalP 6, DeepTMHMM2,
    TMbed, Phobius (and DeepTMHMM 1.0, SignalP-Prok, which FunSuite does not run) predict signal peptides and topology:
-   those facts are the localization annotator's `signal_peptide` and `tm_topology` (§4.1, §8, card T275, which reads the
-   same run), with the evidence class of an ML prediction, and §5 rule 1 keeps them from raising a gene's level. The
+   those facts are the localization annotator's `signal_peptide` and `tm_topology` (§4.1, §8, §14: it writes the rows of
+   SignalP 6, DeepTMHMM2 and Phobius, the sources §4.1 names, and counts TMbed's, card T329), with the evidence class of an
+   ML prediction, and §5 rule 1 keeps them from raising a gene's level. The
    ingest writes no row from them: it counts their locations on the scope's proteins, per member, in its summary. The
    record says which members the run had (`members.run`, `members.deep_learning`) and why each other did not run
    (`members.not_run`, e.g. "deep-learning member left out (--skip-deep-learning ...)"), and the summary repeats it per
@@ -760,3 +766,101 @@ outputs consolidation recorded.
    predictions record no method, so neither do their origins), once the CoreFinder record's `core_genes` and
    `tailoring_genes`, which consolidation writes in the order of a Python set (card T328), are compared as sets; the TSV,
    GFF3 and GenBank exports are byte-identical.
+
+## 14. The localization annotator (`localization`, T275)
+
+The annotator `localization` (`src/funsuite_bgc_np/bgc_annotate/localization.py`) is a default one (decision 38). It says
+where a protein of the consolidated BGCs (§1) goes, never what it does: its rows are hints, never a role, and never raise a
+gene's level on their own (§5 rule 1, P3). It has three sources, and the report records one tool run for each tool
+(§3.4): `SignalP`, `DeepTMHMM2`, `Phobius`, `funsuite` (the rules) and `DeepLoc`.
+
+1. **The InterProScan run's localization members** (decision 32; read, never run again). The record and JSON of BGC
+   Mining's genome-wide run are read as `interproscan_ingest` reads them (§12.1: the same checks, the JSON streamed one
+   result at a time, a protein of the scope the run lacks failing the annotator as a BGC Mining defect). The sources are
+   the members §4.1 names, each mapped by its signature accessions as InterProScan 6.0.3.0's own parsers write them
+   (`modules/signalp`, `modules/deeptmhmm2`, `modules/phobius` of the pinned release):
+
+   | Member (tool) | `signal_peptide` | `tm_topology` |
+   |---|---|---|
+   | SignalP-Euk (`SignalP`, fast; only with the user's licensed copy, decisions 39 and 40) | every `SignalP-<type>` (`SignalP-Sec-SPI` ...), `score` the probability SignalP 6 gives the signal peptide (its GFF3 score, which InterProScan keeps), `score_kind` `probability` | none |
+   | DeepTMHMM2 (`DeepTMHMM2`, the default set, decision 40) | `SIGNAL_PEPTIDE` | `TM_HELIX`, `TM_BETA`, `REENTRANT`, `INTERFACIAL`, `INSIDE`, `OUTSIDE` (written by InterProScan for a membrane protein only) and `TRANSIT_PEPTIDE` (a segment of its topology; DeepTMHMM2's README names no organelle for it) |
+   | Phobius (`Phobius`; only when installed, decision 39, card T306) | `SIGNAL_PEPTIDE` and its `SIGNAL_PEPTIDE_N_REGION`, `_H_REGION`, `_C_REGION` | `TRANSMEMBRANE`, `CYTOPLASMIC_DOMAIN`, `NON_CYTOPLASMIC_DOMAIN` |
+
+   One row per location: `feature_id` `<tool>:<accession>` (`DeepTMHMM2:TM_HELIX`), `q_start`/`q_end` the location,
+   `tool` the member's tool and `tool_version` its release as the JSON gives it (`signatureLibraryRelease`; the tag of
+   the image the run's record pinned when the member matched nothing in the whole run, `version_source` `pinned`),
+   `method` `upstream:<tool>@<release>` (`upstream:deeptmhmm2@0.1.0`), level hint E3 (§5 rule 1), and the qualifiers
+   `source` `interproscan6`, `interproscan_version`, `member`, `library`, `signature_name`, `signature_description`,
+   `model` (InterProScan's `model-ac`, `SignalP_fast_eukarya`) and `fragments` of a discontinuous location. An accession
+   of a source this table does not map (a later release's) gives no row and a warning naming it. **TMbed**, a
+   deep-learning member of the default set, is not one of §4.1's sources: its matches are counted in the summary and give
+   no row anywhere (`interproscan_ingest` says the same; card T329 asks whether TMbed should give rows or leave the default
+   set). **A member the run did not have** (the record's `members.not_run`: `--skip-deep-learning`, a licensed member not
+   installed) is a `not_requested` tool run whose reason is the record's, and gives no row: a run without the deep-learning
+   members (decision card T316) makes up nothing.
+2. **The peroxisomal-signal rules** (`tool` `funsuite`, `tool_version` the package's, level hint E4,
+   `rule_based_inference`), on every protein of the scope. PTS1 (`funsuite-heuristic:pts1`): the C-terminal tripeptide
+   `[SAC][KRH][LM]` (after the terminal `*` the sequence key removes), one row `PTS1:<tripeptide>` at its three residues.
+   PTS2 (`funsuite-heuristic:pts2`): every nonapeptide `[RK][LVI].{5}[HQ][LAF]` lying wholly within residues 1-30, one row
+   `PTS2:<nonapeptide>` each. The qualifiers give the rule, the motif, the window and `classical_consensus`: whether the
+   motif is also the consensus the literature states without the rule's extension (PTS1 `[SAC][KRH]L`, Gould et al. 1989;
+   PTS2 `[RK][LVI].{5}[HQ][LA]`, the canonical consensus), with the citation (§9, card T330).
+3. **DeepLoc 2.1** (decision 40; the user's licensed copy, T293). Not installed (no copy in `third_party/deeploc2` and no
+   `FUNSUITE_DEEPLOC2_DIR`): the pre-flight says `deeploc2: not installed (licensed, optional) ...` and the run goes on;
+   the `DeepLoc` tool run is `not_requested` with that reason and no row is made. Installed: the pre-flight verifies it
+   (`check_deeploc2_health`, an installed copy that is not ready stops the run, nothing is downloaded), and the annotator
+   runs upstream's Fast model through `deeploc2.DeepLoc2Driver` (T293: one process of the `funsuite-deeploc2`
+   environment calling upstream's own `DeepLoc2.deeploc2.main`, ESM-1b loaded once, no network) on the
+   proteins of each chunk of the runner (500 proteins a chunk; chunks run one after the other with every CPU of the run;
+   the step's time limit, `timeouts.bgc_annotate`, bounds the driver), each protein named by its sequence key. Upstream's
+   own table is kept unchanged as `raw/localization/<chunk>/deeploc2_results.csv` (§2.1). Rows: one per localization and
+   one per membrane type upstream called (its own thresholds, and its fallback to the label with the largest margin when
+   none passes: every protein has at least one of each), `feature_id` `DeepLoc:<label>` (`DeepLoc:Cell_membrane`) and
+   `DeepLoc:membrane_type:<label>`, `score` its probability (`probability`), `tool` `DeepLoc`, `tool_version` the version
+   the installed copy states (`2.1`, `version_source` `pinned`: DeepLoc prints none), `method` `upstream:deeploc@2.1`,
+   level hint E4; the qualifiers hold `call` (`localization` or `membrane_type`), every localization and membrane-type
+   probability, the localizations, membrane types and **sorting signals** upstream called (the signals are recorded
+   here, not as rows: they carry no probability), the model, the embedding, the sequence length, the residues the Fast
+   model read and, for a protein longer than 1022 residues, `clipped` (upstream's `clip_middle`: its first and last 511).
+   **Not applicable on fungi:** fungal cells have no plastid. A `Plastid` call is kept as DeepLoc wrote it, with
+   `fungal_applicability` saying so and level hint E5; a chloroplast or thylakoid transit-peptide signal stays in
+   `signals` and is listed in `signals_not_applicable_on_fungi` (T293 saw both on AFUA_6G12670).
+4. **Cache and chunks.** The cache key (§2.1) holds the InterProScan JSON's sha256, the members the record says ran and
+   did not, the releases, the rules, DeepLoc's state (not installed, or its version, the installed copy's manifest
+   sha256, the ESM-1b files and the environment pins), this module's version and the FunSuite version. A re-run with
+   nothing changed runs no DeepLoc and writes the same bytes; a failed chunk fails the annotator (every tool that was to
+   run is `failed`, no table is written) and keeps the chunks that succeeded, so the next run predicts only the others.
+   Installing DeepLoc, a new InterProScan run or another FunSuite version changes the key, and DeepLoc runs again on
+   every protein.
+5. **Coverage.** `metadata.annotator_summaries.localization`: the run (`skip_deep_learning`, the members and deep-learning
+   members run), each source (run or not and why, deep learning, version, its locations and proteins on the scope, the
+   genes with its rows), the other localization members (TMbed: counted, no row), the accessions not mapped, the PTS hits
+   (genes, classical and extended rows), DeepLoc (status, or why not; version, manifest sha256, proteins predicted now
+   and from the cache, driver runs, wall time, the calls per localization, membrane type and signal, the calls not
+   applicable on fungi and the clipped genes), and the rows per feature type and per tool.
+6. **Wiring.** `reads_bgc_mining_tools` `interproscan`: Snakemake refuses `localization` in `tools.bgc_annotate` without
+   `interproscan` in `tools.bgc_mining` and the `bgc_annotate` rule declares `results/{sample}/interproscan` as an input; a
+   config without `tools.bgc_annotate` and a web job run it when InterProScan is among their BGC Mining tools.
+   `optional_licensed_tools` `deeploc2`: `required_tools_for_step("bgc_annotate")` lists it only when it is installed
+   (the CLI, the Snakemake `onstart` gate and the web pre-flight verify it then), and the CLI and the web job's log say it
+   is not installed otherwise. The rule runs in the root environment; the driver reaches `funsuite-deeploc2` through
+   `FUNSUITE_DEEPLOC2_ENV`.
+7. **Measured** (T275, Af293 chromosome 6, `NC_007199.1`: T269's tree, its 177 BGC genes, the genome-wide run of T256
+   with every free member and SignalP 6; DeepLoc 2.1 from the user's copy, `funsuite bgc-annotate` with the four built
+   annotators on 8 CPUs): 1,000 rows on all 177 genes, 538 `tm_topology` (46 genes), 416 `subcellular_location` (177),
+   43 `signal_peptide` (24) and 3 `peroxisomal_signal`; by tool SignalP 21 rows on 21 proteins, DeepTMHMM2 560 on 66,
+   DeepLoc 416 on 177, the rules 3 (PTS1 SKL of AFUA_6G03540, PTS2 of AFUA_6G03480 and AFUA_6G11980, all three the
+   classical consensus); Phobius `not_requested` (not installed, card T306); TMbed's 243 locations on 56 proteins counted
+   and given no row. DeepLoc 2.1's calls: Cytoplasm 97, Nucleus 42, Extracellular 27, Endoplasmic reticulum 18, Cell
+   membrane 14, Lysosome/Vacuole 10, Mitochondrion 9, Golgi apparatus 4, Peroxisome 3 genes; membrane types Soluble
+   129, Transmembrane 41, Peripheral 19, Lipid anchor 3; no Plastid call (AFUA_6G12670, whose Plastid call T293 saw, is
+   no BGC gene); 16 proteins longer than 1,022 residues. The step took 332 s, 325 s of them DeepLoc's one driver process
+   (ESM-1b loaded once; T293 measured 55 s on 20 proteins), whose maximum resident set was 6.3 GB (the runner's own
+   process 0.8 GB); the 177 answers are those of `funsuite deeploc2` on the same proteins. A re-run read every cache and
+   wrote the same bytes (evidence tables and DeepLoc's table) in 5.3 s; the three other annotators' tables are
+   byte-identical to T269's. On T256's two real runs of the 37-protein gliotoxin slice (every member, and
+   `--skip-deep-learning`): 72 s each, DeepLoc's maximum resident set 9.8 and 10.6 GB (more than on the 177 proteins:
+   the driver's peak varied from run to run, not with the number of proteins); without the deep-learning members SignalP and DeepTMHMM2 are
+   `not_requested` with the record's reason and give no row, and the DeepLoc rows are byte-identical to the full run's;
+   with DeepLoc not installed the pre-flight says so, its tool run is `not_requested` and the other rows are the full
+   run's.

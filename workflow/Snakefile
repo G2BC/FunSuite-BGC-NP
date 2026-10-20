@@ -26,7 +26,8 @@ include: "rules/bioactivity_properties.smk"
 # except BGC Annotate, which runs on every sample: its list names its annotators (T265), and an
 # empty list runs none and writes a report that says no annotator ran. The default list is the
 # annotators the specification runs by default that are built (antismash_harvest, T267;
-# interproscan_ingest, T268; context_ingest, T269, which needs no BGC Mining tool), those whose
+# interproscan_ingest, T268; context_ingest, T269, which needs no BGC Mining tool; localization,
+# T275, which reads the InterProScan run too), those whose
 # BGC Mining input tools.bgc_mining makes (`_bgc_annotate_annotators` of common.smk, the web job's rule).
 ENABLED_TOOLS = config.get("tools", {})
 BGC_MINING_TOOLS = ENABLED_TOOLS.get("bgc_mining", ["antismash", "consolidate"])

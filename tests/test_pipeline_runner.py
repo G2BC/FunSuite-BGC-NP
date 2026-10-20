@@ -2947,21 +2947,59 @@ def test_a_job_whose_annotators_are_not_installed_fails_at_the_preflight_before_
     assert _parameters()["bgc_annotate"]["annotators"] == ["antismash_harvest", "context_ingest", "dbcan"]
 
 
+@pytest.mark.parametrize("installed", [False, True])
+def test_a_licensed_tool_of_an_annotator_is_verified_when_installed_and_said_absent_otherwise(worker, monkeypatch, installed):
+    """T275: an annotator's optional licensed tool (DeepLoc 2.1 of localization) is not verified when the user has not
+    installed it, and the job's log says "not installed (licensed, optional)"; installed, it is verified with the others."""
+    from funsuite_bgc_np.bgc_annotate import ANNOTATORS, Annotator
+    from funsuite_bgc_np.bgc_annotate import annotator as annotator_module
+
+    class NeedsChamoisMaybeDeepLoc(_NeedsChamois, Annotator):
+        optional_licensed_tools = ("deeploc2",)
+
+        def describe(self, context):
+            raise AssertionError("never described: the pre-flight stops the job first")
+
+        def annotate(self, proteins, workdir, context):
+            raise AssertionError("never run")
+
+    monkeypatch.setitem(ANNOTATORS, "dbcan", NeedsChamoisMaybeDeepLoc)
+    verified: list[list[str]] = []
+
+    def preflight(jm, jid, rep, step, tools, **kw):
+        if step == "bgc_annotate":
+            verified.append(list(tools))
+            return REAL_PREFLIGHT(jm, jid, rep, step, tools, **kw)
+
+    monkeypatch.setattr(pipeline_runner, "_preflight", preflight)
+    monkeypatch.setattr(AntiSMASHTool, "run", lambda self, *a, **k: None)
+    if installed:
+        monkeypatch.setattr(annotator_module, "is_optional_absence", lambda tool: False)
+    run, _results = worker
+    job = run()
+    absent = "Pre-flight verification (Step 2/5): deeploc2: not installed (licensed, optional)"
+    assert job.status == "failed" and "chamois" in job.error_message  # the stand-in's required tool stops the job
+    if installed:
+        assert verified == [["chamois", "deeploc2"]] and not any(absent in line for line in job.logs)
+    else:
+        assert verified == [["chamois"]] and any(absent in line for line in job.logs)
+
+
 def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus(tmp_path):
     record = _parameters(cpus=3)["bgc_annotate"]
     assert record == {"annotators": ["antismash_harvest", "context_ingest"], "runs_beside": "chemical_structure", "cpus": 3}
     from funsuite_bgc_np.bgc_annotate import default_annotator_names
 
     # With InterProScan among its BGC Mining tools (the launcher's default, T256) a job runs every default annotator:
-    # interproscan_ingest reads the genome-wide run (T268).
+    # interproscan_ingest reads the genome-wide run (T268), localization its signal-peptide and topology members (T275).
     with_run = _parameters(mining_tools=["interproscan", *ALL_MINING_TOOLS])["bgc_annotate"]["annotators"]
-    assert with_run == default_annotator_names() == ["antismash_harvest", "interproscan_ingest", "context_ingest"]
+    assert with_run == default_annotator_names() == ["antismash_harvest", "interproscan_ingest", "context_ingest", "localization"]
     # A job whose BGC Mining runs no antiSMASH has nothing for antismash_harvest to read (T267), and one without
     # InterProScan nothing for interproscan_ingest (T268); context_ingest reads the consolidated report every job has
     # (T269).
     assert _parameters(mining_tools=["funbgcex", "fbgm"])["bgc_annotate"]["annotators"] == ["context_ingest"]
     assert _parameters(mining_tools=["interproscan", "smips"])["bgc_annotate"]["annotators"] == [
-        "interproscan_ingest", "context_ingest"
+        "interproscan_ingest", "context_ingest", "localization"
     ]
     command = pipeline_runner.bgc_annotate_command(Path("python"), tmp_path / "c.json", tmp_path, tmp_path / "logs", 3, record["annotators"])
     assert "--timeout-min" not in command and command[-1] == "--annotators=antismash_harvest,context_ingest"

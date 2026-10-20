@@ -1,0 +1,363 @@
+{
+  "tool": "interproscan",
+  "method": "upstream:interproscan@6.0.3.0",
+  "citation": "Blum M, Hobbs E, Florentino L, Bateman A. InterProScan 6: a modern large-scale protein function annotation pipeline. Bioinform Adv. 2026;6(1):vbag141. doi:10.1093/bioadv/vbag141",
+  "tool_version": {
+    "interproscan": "6.0.3.0",
+    "interproscan_commit": "f3dd58b038afaccf6bbe7969f2c22ac10be592b4",
+    "interproscan_install": "<path>/interproscan-6.0.3.0",
+    "interpro": "110.0",
+    "member_data": {
+      "AntiFam": "8.0",
+      "CATH-Gene3D": "4.3.0",
+      "CATH-FunFam": "4.3.0",
+      "CDD": "3.21",
+      "HAMAP": "2026_01",
+      "NCBIFAM": "20.0",
+      "PANTHER": "19.0",
+      "Pfam": "38.2",
+      "PIRSF": "3.10",
+      "PIRSR": "2025_05",
+      "PRINTS": "42.0",
+      "PROSITE-patterns": "2026_01",
+      "PROSITE-profiles": "2026_01",
+      "SFLD": "4",
+      "SMART": "9.0",
+      "SUPERFAMILY": "1.75"
+    },
+    "licensed": {
+      "SignalP-Euk": {
+        "key": "signalp_euk",
+        "tool": "signalp6",
+        "dir": "<path>/signalp6",
+        "mode": "fast"
+      }
+    },
+    "container_engine": "docker",
+    "images": {
+      "interpro/hmmer:3.3": "sha256:666b5537cabbbecd59d970553411e7a4960239b8f7f8c10c07310ddfffee1ea0",
+      "interpro/cath:0.16.10": "sha256:30a6a9152b056d9a095065fe61b7cadb12eca40847db2beb7fb18c03214924ea",
+      "interpro/cdd:1.0": "sha256:f1f2ee3a5485c02bdcf33b6a9b1ea3388fbd9b9596d9f2e8143e13486ce7e2d9",
+      "interpro/ncoils:2.2.1": "sha256:d7b70cd1e1ad381c99d37faa27a704cd57c4c56a8f86c64b0e1f25de6b57ccd5",
+      "interpro/deeptmhmm2:0.1.0-ffccb76": "sha256:597eb21b598514a5c277c313e3df340581264f2a15b6fcf7a37c11d4096b1c70",
+      "interpro/pftools:3.2.12": "sha256:8b71d6c932e0e4ef99a5e4f608231452fb363dbd4d580dee825864cba04a9588",
+      "interpro/idrpred:1.0.3": "sha256:8616cecd6e1cabd652ca70928aa78cb10e6954e601856c1e092ca38a0e15f00e",
+      "interpro/panther:1.0": "sha256:a486b8bcbbc26979d379b1909b793d83aeb7c044c722674546009ad7ef673127",
+      "interpro/fingerprintscan:3.597.ebiftp": "sha256:b33442561fcdd3d4b0f3118a2ad7bc7f999f9fef9bc9d95a268f2cdef7b0fe35",
+      "interpro/sfld:ebiftp": "sha256:b21429397d3ed8d24645ad05fd946cd576ca9a616234b466e51e4aa59fd59d0c",
+      "interpro/smart:1.0": "sha256:766a97a03c556bc7cb42417ef033fb94d4768e6982169f98028b37c9b5f8c4a0",
+      "interpro/tmbed:1.0.2": "sha256:1031a299e650a8d32e3e2a3e4417d63d7e1ae5f752100688dde58283902f32b4",
+      "interpro/signalp:6.0i": "sha256:63398e8184ca2642d4c8114f8ba4c1b6db08a22b1b3725b29112c937d73c2d5f",
+      "interpro/groovy:4.0.27-1": "sha256:b10b3167199dffae6f22728557268af82ccd51624711332983a1e8d41d653c4c"
+    },
+    "nextflow": "26.04.3"
+  },
+  "sample": "NC_007199.1",
+  "input": "<path>/NC_007199.1",
+  "proteome": {
+    "file": "proteins.fasta",
+    "proteins": 7,
+    "residues": 3913,
+    "contigs": 1,
+    "identifiers": "the CDS's locus_tag, else its gene, ID, Name or protein_id qualifier (the rule of SMIPS and CASSIS); the longest translation per identifier; a terminal '*' stripped",
+    "sha256": "4e4b644e1ee0222e2deb26f13cc3802b21fe5d4bd2c6db10c43e90472ce50326",
+    "notes": [
+      "proteins: GenBank CDS features of NC_007199.1.gbk"
+    ]
+  },
+  "parameters": {
+    "applications": [
+      "AntiFam",
+      "CATH-Gene3D",
+      "CATH-FunFam",
+      "CDD",
+      "COILS",
+      "DeepTMHMM2",
+      "HAMAP",
+      "MobiDB-lite",
+      "NCBIFAM",
+      "PANTHER",
+      "Pfam",
+      "PIRSF",
+      "PIRSR",
+      "PRINTS",
+      "PROSITE-patterns",
+      "PROSITE-profiles",
+      "SFLD",
+      "SMART",
+      "SUPERFAMILY",
+      "TMbed",
+      "SignalP-Euk"
+    ],
+    "skip_deep_learning": false,
+    "goterms": true,
+    "pathways": true,
+    "formats": [
+      "json",
+      "tsv"
+    ],
+    "precalc_lookup": false,
+    "cpus": 4,
+    "max_workers": 4
+  },
+  "members": {
+    "run": [
+      "AntiFam",
+      "CATH-Gene3D",
+      "CATH-FunFam",
+      "CDD",
+      "COILS",
+      "DeepTMHMM2",
+      "HAMAP",
+      "MobiDB-lite",
+      "NCBIFAM",
+      "PANTHER",
+      "Pfam",
+      "PIRSF",
+      "PIRSR",
+      "PRINTS",
+      "PROSITE-patterns",
+      "PROSITE-profiles",
+      "SFLD",
+      "SMART",
+      "SUPERFAMILY",
+      "TMbed",
+      "SignalP-Euk"
+    ],
+    "deep_learning": [
+      "DeepTMHMM2",
+      "TMbed",
+      "SignalP-Euk"
+    ],
+    "not_run": {
+      "Phobius": "Phobius: not installed (licensed, optional until T306): Phobius 1.01 is licensed by Stockholm University (https://software.sbc.su.se/phobius.html) and FunSuite has no installer for your copy yet (card T306); InterProScan runs without it.",
+      "SignalP-Prok": "not run by FunSuite: SignalP 6's prokaryotic model; FunSuite annotates fungal genomes, which SignalP-Euk covers (upstream: run only the model that matches the dataset)",
+      "DeepTMHMM": "not run by FunSuite: DeepTMHMM 1.0, obtained by email from BioLib; DeepTMHMM2 replaces it (decision 40)",
+      "InterPro-N": "not run by FunSuite: listed by the pipeline as licensed software (``LICENSED_SOFTWARE``) with an empty ``dir``, absent from the 6.0.3.0 analyses table, and its image interpro/interpro-n:1.0 is not published on Docker Hub"
+    }
+  },
+  "scheduling": {
+    "engine_memory_bytes": 8319504384,
+    "executor_memory_mb": 8192,
+    "container_network": "none",
+    "config": "funsuite_run.config"
+  },
+  "runs": [
+    {
+      "command": [
+        "<path>/nextflow",
+        "-log",
+        "<path>/nextflow.log",
+        "run",
+        "<path>/main.nf",
+        "-with-trace",
+        "<path>/trace.txt",
+        "-profile",
+        "docker",
+        "-c",
+        "<path>/licensed.conf",
+        "-c",
+        "<path>/run.config",
+        "-work-dir",
+        "<path>/work",
+        "--input",
+        "<path>/proteins.faa",
+        "--datadir",
+        "<path>/data",
+        "--interpro",
+        "110.0",
+        "--skip-interpro-version-check",
+        "--applications",
+        "AntiFam,CATH-Gene3D,CATH-FunFam,CDD,COILS,DeepTMHMM2,HAMAP,MobiDB-lite,NCBIFAM,PANTHER,Pfam,PIRSF,PIRSR,PRINTS,PROSITE-patterns,PROSITE-profiles,SFLD,SMART,SUPERFAMILY,TMbed,SignalP-Euk",
+        "--formats",
+        "json,tsv",
+        "--outdir",
+        "<path>/ips",
+        "--outprefix",
+        "proteins",
+        "--goterms",
+        "--pathways",
+        "--cpus",
+        "4",
+        "--max-workers",
+        "4",
+        "--no-matches-api"
+      ],
+      "returncode": 0,
+      "started": null,
+      "finished": null,
+      "seconds": 29109.6,
+      "log": "interproscan.log",
+      "nextflow_log": "interproscan_nextflow.log",
+      "trace": "interproscan_trace.txt"
+    }
+  ],
+  "results": {
+    "tsv": "interproscan.tsv",
+    "json": "interproscan.json",
+    "tsv_sha256": "d2c31a706ac25130c4f7f1175e44d587efd8b32051536349373eb038c6b90f05",
+    "tsv_bytes": 10965,
+    "json_bytes": 28758,
+    "rows": 70,
+    "proteins_with_matches": 4,
+    "rows_by_analysis": {
+      "DeepTMHMM2": 49,
+      "TMbed": 21
+    },
+    "rows_with_go_terms": 0,
+    "rows_with_pathways": 0,
+    "tasks_by_label": {
+      "ANTIFAM": {
+        "tasks": 2,
+        "completed": 2,
+        "realtime_s": 0.0,
+        "peak_rss_bytes": null
+      },
+      "CATH": {
+        "tasks": 12,
+        "completed": 12,
+        "realtime_s": 0.0,
+        "peak_rss_bytes": null
+      },
+      "CDD": {
+        "tasks": 2,
+        "completed": 2,
+        "realtime_s": 0.0,
+        "peak_rss_bytes": null
+      },
+      "COILS": {
+        "tasks": 2,
+        "completed": 2,
+        "realtime_s": 0.0,
+        "peak_rss_bytes": null
+      },
+      "COMBINE": {
+        "tasks": 3,
+        "completed": 3,
+        "realtime_s": 0.0,
+        "peak_rss_bytes": null
+      },
+      "DEEPTMHMM2": {
+        "tasks": 26,
+        "completed": 26,
+        "realtime_s": 0.0,
+        "peak_rss_bytes": null
+      },
+      "HAMAP": {
+        "tasks": 2,
+        "completed": 2,
+        "realtime_s": 0.0,
+        "peak_rss_bytes": null
+      },
+      "INIT_DATABASES": {
+        "tasks": 1,
+        "completed": 1,
+        "realtime_s": 0.0,
+        "peak_rss_bytes": null
+      },
+      "INIT_SEQUENCES": {
+        "tasks": 3,
+        "completed": 3,
+        "realtime_s": 0.0,
+        "peak_rss_bytes": null
+      },
+      "MOBIDBLITE": {
+        "tasks": 6,
+        "completed": 6,
+        "realtime_s": 0.0,
+        "peak_rss_bytes": null
+      },
+      "NCBIFAM": {
+        "tasks": 2,
+        "completed": 2,
+        "realtime_s": 0.0,
+        "peak_rss_bytes": null
+      },
+      "OUTPUT": {
+        "tasks": 2,
+        "completed": 2,
+        "realtime_s": 0.0,
+        "peak_rss_bytes": null
+      },
+      "PANTHER": {
+        "tasks": 12,
+        "completed": 12,
+        "realtime_s": 0.0,
+        "peak_rss_bytes": null
+      },
+      "PFAM": {
+        "tasks": 2,
+        "completed": 2,
+        "realtime_s": 0.0,
+        "peak_rss_bytes": null
+      },
+      "PIRSF": {
+        "tasks": 2,
+        "completed": 2,
+        "realtime_s": 0.0,
+        "peak_rss_bytes": null
+      },
+      "PIRSR": {
+        "tasks": 2,
+        "completed": 2,
+        "realtime_s": 0.0,
+        "peak_rss_bytes": null
+      },
+      "PRINTS": {
+        "tasks": 6,
+        "completed": 6,
+        "realtime_s": 0.0,
+        "peak_rss_bytes": null
+      },
+      "PROSITE_PATTERNS": {
+        "tasks": 2,
+        "completed": 2,
+        "realtime_s": 0.0,
+        "peak_rss_bytes": null
+      },
+      "PROSITE_PROFILES": {
+        "tasks": 2,
+        "completed": 2,
+        "realtime_s": 0.0,
+        "peak_rss_bytes": null
+      },
+      "SCAN_SEQUENCES": {
+        "tasks": 1,
+        "completed": 1,
+        "realtime_s": 0.0,
+        "peak_rss_bytes": null
+      },
+      "SFLD": {
+        "tasks": 2,
+        "completed": 2,
+        "realtime_s": 0.0,
+        "peak_rss_bytes": null
+      },
+      "SIGNALP": {
+        "tasks": 2,
+        "completed": 2,
+        "realtime_s": 0.0,
+        "peak_rss_bytes": null
+      },
+      "SMART": {
+        "tasks": 4,
+        "completed": 4,
+        "realtime_s": 0.0,
+        "peak_rss_bytes": null
+      },
+      "SUPERFAMILY": {
+        "tasks": 6,
+        "completed": 6,
+        "realtime_s": 0.0,
+        "peak_rss_bytes": null
+      },
+      "TMBED": {
+        "tasks": 27,
+        "completed": 27,
+        "realtime_s": 0.0,
+        "peak_rss_bytes": null
+      }
+    }
+  },
+  "built_by": "T268 (scratch): the product layout of T256's measurement run of NC_007199.1 (measure_full.py). InterProScan's outputs are the measurement's files, unchanged; this record was written with the product's functions; the command, exit status and seconds are the measurement's (its --outprefix was 'proteins', its trace -with-trace)."
+}

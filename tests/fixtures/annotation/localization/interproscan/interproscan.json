@@ -1,0 +1,1250 @@
+{
+ "interproscan-version": "6.0.3.0",
+ "interpro-version": "110.0",
+ "results": [
+  {
+   "sequence": "MSASHDSHPQFNVSQELGLSDGEKQEAPDGTAAHSPASQSRACHGEERQKEEGADGAADGRTDGKVELKENDCYDKLGFSYPSWKKWTILTVVVMVQISMNFNASFYASGITPIAKHFHIAKQAARVGQMDFLIAYGFGSEFWAPWSEEYGRWPVMQLSLFFVNIWQIPCALAPNFGTIVVCRALGGLSSAGGSVTLGMVADMWEPDRQQYAVAYIVFASVAGSVVAPIVGGFVTTFLSWHWNFWLQLILGGFVQAVHFFVPETRCSILVTREARKRRKQGEEVYSGDELKGKRVDLKYFATLWARPFVMFVREPIVLWLSLLSGFSDALIFTFLQSYEPVYKQWNFNTITIGLAFIPIMIGYFLAWFSFLPWIHRHCRVLERDPDALQPEVRLYWLLWVAPLLTIGLFGFAWTSLGPQHNVHWIAPMIFSTCIAIANYSIYMATIDYMIASYGPYSASATGGNALARDFLAGIAAMYSVPMYKYMSKSLPLEWPSTLLGFLSIIFITPIYIFYWNGPKIRERSKFAQILASDRKKAGRRVSQCGSGDAGPEEYYFDP",
+   "md5": "01255B05CA2E059A446C36CB02113B9F",
+   "matches": [
+    {
+     "signature": {
+      "accession": "INSIDE",
+      "name": "Inside",
+      "description": "Non-membrane region on the side opposite to the signal peptide (e.g. cytoplasmic for plasma membrane proteins)",
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "DeepTMHMM2",
+       "version": "0.1.0"
+      },
+      "entry": null
+     },
+     "model-ac": "INSIDE",
+     "source": "DeepTMHMM2",
+     "locations": [
+      {
+       "start": 1,
+       "end": 90,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 1,
+         "end": 90,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 147,
+       "end": 154,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 147,
+         "end": 154,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 198,
+       "end": 213,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 198,
+         "end": 213,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 261,
+       "end": 296,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 261,
+         "end": 296,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 312,
+       "end": 317,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 312,
+         "end": 317,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 375,
+       "end": 393,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 375,
+         "end": 393,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 449,
+       "end": 462,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 449,
+         "end": 462,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 514,
+       "end": 558,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 514,
+         "end": 558,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "TM_HELIX",
+      "name": "Transmembrane alpha helix",
+      "description": null,
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "DeepTMHMM2",
+       "version": "0.1.0"
+      },
+      "entry": null
+     },
+     "model-ac": "TM_HELIX",
+     "source": "DeepTMHMM2",
+     "locations": [
+      {
+       "start": 91,
+       "end": 111,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 91,
+         "end": 111,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 126,
+       "end": 146,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 126,
+         "end": 146,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 155,
+       "end": 172,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 155,
+         "end": 172,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 179,
+       "end": 197,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 179,
+         "end": 197,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 214,
+       "end": 234,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 214,
+         "end": 234,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 242,
+       "end": 260,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 242,
+         "end": 260,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 318,
+       "end": 338,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 318,
+         "end": 338,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 352,
+       "end": 374,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 352,
+         "end": 374,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 394,
+       "end": 411,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 394,
+         "end": 411,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 426,
+       "end": 448,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 426,
+         "end": 448,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 463,
+       "end": 483,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 463,
+         "end": 483,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 495,
+       "end": 513,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 495,
+         "end": 513,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "OUTSIDE",
+      "name": "Outside",
+      "description": "Non-membrane region on the side of the signal peptide (e.g. extracellular or lumenal)",
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "DeepTMHMM2",
+       "version": "0.1.0"
+      },
+      "entry": null
+     },
+     "model-ac": "OUTSIDE",
+     "source": "DeepTMHMM2",
+     "locations": [
+      {
+       "start": 112,
+       "end": 125,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 112,
+         "end": 125,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 173,
+       "end": 178,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 173,
+         "end": 178,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 235,
+       "end": 241,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 235,
+         "end": 241,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 339,
+       "end": 351,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 339,
+         "end": 351,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 412,
+       "end": 425,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 412,
+         "end": 425,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 484,
+       "end": 494,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 484,
+         "end": 494,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "INTERFACIAL",
+      "name": "Interfacial helix",
+      "description": null,
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "DeepTMHMM2",
+       "version": "0.1.0"
+      },
+      "entry": null
+     },
+     "model-ac": "INTERFACIAL",
+     "source": "DeepTMHMM2",
+     "locations": [
+      {
+       "start": 297,
+       "end": 311,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 297,
+         "end": 311,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "TMhelix_in-to-out",
+      "name": null,
+      "description": "Transmembrane alpha helix (in-to-out)",
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "TMbed",
+       "version": "1.0.2"
+      },
+      "entry": null
+     },
+     "model-ac": "TMhelix_in-to-out",
+     "source": "TMbed",
+     "locations": [
+      {
+       "start": 87,
+       "end": 109,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 87,
+         "end": 109,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 153,
+       "end": 172,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 153,
+         "end": 172,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 212,
+       "end": 235,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 212,
+         "end": 235,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 317,
+       "end": 339,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 317,
+         "end": 339,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 395,
+       "end": 414,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 395,
+         "end": 414,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 461,
+       "end": 481,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 461,
+         "end": 481,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "TMhelix_out-to-in",
+      "name": null,
+      "description": "Transmembrane alpha helix (out-to-in)",
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "TMbed",
+       "version": "1.0.2"
+      },
+      "entry": null
+     },
+     "model-ac": "TMhelix_out-to-in",
+     "source": "TMbed",
+     "locations": [
+      {
+       "start": 125,
+       "end": 147,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 125,
+         "end": 147,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 177,
+       "end": 197,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 177,
+         "end": 197,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 241,
+       "end": 260,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 241,
+         "end": 260,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 350,
+       "end": 373,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 350,
+         "end": 373,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 424,
+       "end": 446,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 424,
+         "end": 446,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 493,
+       "end": 514,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 493,
+         "end": 514,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "AFUA_6G13780",
+     "id": "AFUA_6G13780"
+    }
+   ]
+  },
+  {
+   "sequence": "MSQIEVQLKDVAILGAVNNEHRKILTKEACAFLAILHRTFNPTRKALLQRRIDRQAEIDKGHLPDFLPETKHIRENDAWKGAPPAPGLVDRRVEITGPTDRKMVVNALNADVWTYMADFEDSSAPTWANMINGQVNLYDAIRRQIDFKQGNKEYKLRTDRALPTLIARARGWHLDEKHFTVDGEPISGSLFDFGLYFFHNAKELVARGHGPYFYLPKMESHLEARLWNDVFNLAQDYIGMPRGTIRATVLIETITAAFEMDEIIYELRDHSSGLNCGRWDYIFSFIKKFRKHPNFVLPDRSDVTMTVPFMDAYVKLLIKTCHRRGVHAMGGMAAQIPIKDDPVANDKAMESVRADKLREVRAGHDGTWVAHPALASIASEVFNKYMPTPNQLFVRRQDVNITANDLLNTNVPGKITEEGIRKNLNIGLSYMEGWLRGVGCIPINYLMEDAATAEVSRSQLWQWVHHQVTSSEGKKIDKAYALRLLQEQADSLAAKSPKGNKFQLAARYFAGQVTGEDYADFLTSLLYNEISTPGTASKL",
+   "md5": "028CB723C263849CD49EB77ABD9CBE39",
+   "matches": [],
+   "xref": [
+    {
+     "name": "AFUA_6G03540",
+     "id": "AFUA_6G03540"
+    }
+   ]
+  },
+  {
+   "sequence": "MEFPLMSHQGPRPITQLVIFAELAADGAIPDNIPDLTGPPCRQHNDHGQIRLWSTTLIAEINLTMRLVEGRESGCG",
+   "md5": "096188C72F99AC5D9D68103C584BBA22",
+   "matches": [],
+   "xref": [
+    {
+     "name": "AFUA_6G09530",
+     "id": "AFUA_6G09530"
+    }
+   ]
+  },
+  {
+   "sequence": "MLLQDVHHREQLDDDVENAFSKINGTARQASPFADEPSIDVPSTHLPVVTPRSKTANDRTGLAKSLPYASLGASRSTIDEQDVLIQTWAILLHQYAVSDTVAFAIIGKSDPSGYSGRRASTQVVVSQWSTTPTAFAPGSGPRLQYVTYDPLQHGRRLNTALDFTAVYHPNNDFSYVLHWSEEGAGDLRLYTQQSSVPPKFASALWTTLLEINTRVRTADPLLYQRPISKADQRAIGSFITAPLFEERKCLPHLFLDSARATPHAPAVHGWDGRLTYAELDQLSNSVARQLLRRGVRKGQFVPFSFEKSIWMVVAIIGILRAGGVVASIDPSQPQSRAREIIQETGATVIVASTAQASVFAGLVDTVVPIADDTVHPAANDTGLHPSLPPVHPEDPAVVIFTSGSTGKPKGIVIQHGAVTTRMVAEGRAFQYHGARTLQFAASTWDIFMTDIFTTLAFNGCVCIPSEEDRRFNLARFCAEYDVSLALITPSLANLLEPTGFPTLKTLIFGGEALKEEVTRKWEAVDGISLHQGYGPAETGPCVAGRLAERPEILGYALDNSVCVLVDPSNPNRLVPLGAVGELVVGGPSLLREYINDPRKTEAAVIENPPWALDLMTPVRRFYRTGDLLRYSVDTLDGRLEFVGRTDDQVKYHGQRIELGEIEHHLSRLPGVEACVVVLAKAGFFKDRLVAVVQAGKSSGGSSYGTQLSLRSDPNITITHMRRFLSSRLPEFMIPNELLVVQELPHNNSMKLDRGRVAKWVADMQSQPSEAVPKPHTRGNELLAHESTARTIAREYARIVAGDSVARRREYEDRDFNLQEGGIDSIQIMSLSMFLTEHFGFQVPMADILSSRATVRSIASLIDANSSPGRGQPLNTQETARLPLRSNGPAPSQQALERNGSRVFLTGASGFLGIEILRQLLARPKTHVYALVRGSSESQARERLVQKAISAGWWQDAYRTRLHVWHGDLTQPQLGLSQLQWQMLQGKASPSIDAIIHNGAKVHYSQDYETLKKTNVSPTVELLKAVHDREEPLHSFVFVSGGQQLSFDDREDEKNAAKSLKGSGYARSKAVSEQIVRRFANQKGSKARHVRIVKPGFIIGDAERGLANQSDFIWRLIAACVELGFYNGDEADSWLFISDITRVAQVILHSVFEDDSQPVTKVLDGLRFKTLWALLQDKFGFELQPLSRREWLARLKHSVATKKEKHVLFPLLYLLEADEEPIGVFQGPLDPTTGVEAALHANITHLVHSRFLVGADPVLTPVTSVASPAPVTDAIDVQSLREQFPALHHGVVPFNNAAGTVVHREAAESTHRYMTSFPYELGRDDPASAAKTQRLQDRFAELAAFMNADPDEIAFGQSTTFLLRSLGQALKPLLNSDCEIIVSILCHEGSAAAWVALAKDLGIAIKWWAPPPGDDPVLSLDTLRPLLTPKTRLVACNHVSNVVGTIHPIRQVADLVHRIPGAVLVVDGVAWAPHRPIDVKALDVDFYCFSWYKVFGPHVAQLYGRRSAQKRALAGISHFFLSEMPGLDWRLRLGANSFELEEALVPITRYLKRVGWDNIIAQETVLQDVFLAYLRRRPRVFRIFGEQSSDPAKRVPVITFEVIGHSSTVVANKVNQRGRFRVVSGNCWAPRPTHDVLGLGADGLIRVSFVHYNTVAEVQEFCTELDSVLETLNAGI",
+   "md5": "1BECFF1DF51F057F9007216F6D87EF24",
+   "matches": [],
+   "xref": [
+    {
+     "name": "AFUA_6G03480",
+     "id": "AFUA_6G03480"
+    }
+   ]
+  },
+  {
+   "sequence": "MLLRFLSLAGLCLGRGVAALTPQHHGLPSDIPTSDIQHARHFYKIDIPCSHCAFSDAECSQSPESKSHVTINFSADNGTLYANHESVFPPSLPLQFTAVKHSASGDQSVRVAYSLDARPLAAQPGALLGEKFLLKLRLFDLHGRPVTPDLIAVAVSRRADGFLSINKVERSPFHRHGHMMSPLRLLESHLRPYIDHLAGVASPGGPRHHRRPLHADIYRFRDPASHYHNTMPWSSRDRSFMRLVRPVILPALLGVAAGLCACLVGFMVGKVMISLCRCWYVRSRSGYREVPAITVDSVEVEEHVLSEKESLSRSSRWLDV",
+   "md5": "677369FDB8A924CC4C153A66596B2C88",
+   "matches": [
+    {
+     "signature": {
+      "accession": "SIGNAL_PEPTIDE",
+      "name": null,
+      "description": "Signal Peptide",
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "DeepTMHMM2",
+       "version": "0.1.0"
+      },
+      "entry": null
+     },
+     "model-ac": "SIGNAL_PEPTIDE",
+     "source": "DeepTMHMM2",
+     "locations": [
+      {
+       "start": 1,
+       "end": 19,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 1,
+         "end": 19,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "OUTSIDE",
+      "name": "Outside",
+      "description": "Non-membrane region on the side of the signal peptide (e.g. extracellular or lumenal)",
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "DeepTMHMM2",
+       "version": "0.1.0"
+      },
+      "entry": null
+     },
+     "model-ac": "OUTSIDE",
+     "source": "DeepTMHMM2",
+     "locations": [
+      {
+       "start": 20,
+       "end": 247,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 20,
+         "end": 247,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "TM_HELIX",
+      "name": "Transmembrane alpha helix",
+      "description": null,
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "DeepTMHMM2",
+       "version": "0.1.0"
+      },
+      "entry": null
+     },
+     "model-ac": "TM_HELIX",
+     "source": "DeepTMHMM2",
+     "locations": [
+      {
+       "start": 248,
+       "end": 260,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 248,
+         "end": 260,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "INSIDE",
+      "name": "Inside",
+      "description": "Non-membrane region on the side opposite to the signal peptide (e.g. cytoplasmic for plasma membrane proteins)",
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "DeepTMHMM2",
+       "version": "0.1.0"
+      },
+      "entry": null
+     },
+     "model-ac": "INSIDE",
+     "source": "DeepTMHMM2",
+     "locations": [
+      {
+       "start": 261,
+       "end": 320,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 261,
+         "end": 320,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "Signal_peptide",
+      "name": null,
+      "description": "Signal peptide",
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "TMbed",
+       "version": "1.0.2"
+      },
+      "entry": null
+     },
+     "model-ac": "Signal_peptide",
+     "source": "TMbed",
+     "locations": [
+      {
+       "start": 1,
+       "end": 18,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 1,
+         "end": 18,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "TMhelix_out-to-in",
+      "name": null,
+      "description": "Transmembrane alpha helix (out-to-in)",
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "TMbed",
+       "version": "1.0.2"
+      },
+      "entry": null
+     },
+     "model-ac": "TMhelix_out-to-in",
+     "source": "TMbed",
+     "locations": [
+      {
+       "start": 259,
+       "end": 270,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 259,
+         "end": 270,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "AFUA_6G14060",
+     "id": "AFUA_6G14060"
+    }
+   ]
+  },
+  {
+   "sequence": "MTILKQTLDNAEIQESAIVTMTAGNKSGASMLENAFGSQGAQVMLPEPAWSKVRTYCRDAFSEFFGTMILILFGDGVVAQVTLSKGEKGDYQSISWGWGIGVMLGVYASGISGAHINPAVTFANCVFRKFPWRKFPVYAIAQILGAMCGAAIVYGNYRSAIDQFEGGAHIRTVPGYSPTATAGIFCTYPAEFMTRTGQFFSEFIASSILMFLIFALKDDGNIGAGPLTPLALFFVIFGIGACFGWETGYAINLARDFGPRLVSYMIGYGPEVWKAGNYYFWIPMVAPFIGCTFGGWIYDMFLYTGTDSPVNTPYAGLRRLFQPGEKKSIDSQSQV",
+   "md5": "6EB0616229F3D2C77A5BE712CB504E4A",
+   "matches": [
+    {
+     "signature": {
+      "accession": "INSIDE",
+      "name": "Inside",
+      "description": "Non-membrane region on the side opposite to the signal peptide (e.g. cytoplasmic for plasma membrane proteins)",
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "DeepTMHMM2",
+       "version": "0.1.0"
+      },
+      "entry": null
+     },
+     "model-ac": "INSIDE",
+     "source": "DeepTMHMM2",
+     "locations": [
+      {
+       "start": 1,
+       "end": 60,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 1,
+         "end": 60,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 110,
+       "end": 113,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 110,
+         "end": 113,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 127,
+       "end": 135,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 127,
+         "end": 135,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 216,
+       "end": 227,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 216,
+         "end": 227,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 299,
+       "end": 335,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 299,
+         "end": 335,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "TM_HELIX",
+      "name": "Transmembrane alpha helix",
+      "description": null,
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "DeepTMHMM2",
+       "version": "0.1.0"
+      },
+      "entry": null
+     },
+     "model-ac": "TM_HELIX",
+     "source": "DeepTMHMM2",
+     "locations": [
+      {
+       "start": 61,
+       "end": 79,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 61,
+         "end": 79,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 92,
+       "end": 109,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 92,
+         "end": 109,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 136,
+       "end": 154,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 136,
+         "end": 154,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 197,
+       "end": 215,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 197,
+         "end": 215,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 228,
+       "end": 245,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 228,
+         "end": 245,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 280,
+       "end": 298,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 280,
+         "end": 298,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "OUTSIDE",
+      "name": "Outside",
+      "description": "Non-membrane region on the side of the signal peptide (e.g. extracellular or lumenal)",
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "DeepTMHMM2",
+       "version": "0.1.0"
+      },
+      "entry": null
+     },
+     "model-ac": "OUTSIDE",
+     "source": "DeepTMHMM2",
+     "locations": [
+      {
+       "start": 80,
+       "end": 91,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 80,
+         "end": 91,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 155,
+       "end": 196,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 155,
+         "end": 196,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 246,
+       "end": 247,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 246,
+         "end": 247,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 264,
+       "end": 279,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 264,
+         "end": 279,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "REENTRANT",
+      "name": "Re-entrant region",
+      "description": null,
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "DeepTMHMM2",
+       "version": "0.1.0"
+      },
+      "entry": null
+     },
+     "model-ac": "REENTRANT",
+     "source": "DeepTMHMM2",
+     "locations": [
+      {
+       "start": 114,
+       "end": 126,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 114,
+         "end": 126,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 248,
+       "end": 263,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 248,
+         "end": 263,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "TMhelix_in-to-out",
+      "name": null,
+      "description": "Transmembrane alpha helix (in-to-out)",
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "TMbed",
+       "version": "1.0.2"
+      },
+      "entry": null
+     },
+     "model-ac": "TMhelix_in-to-out",
+     "source": "TMbed",
+     "locations": [
+      {
+       "start": 57,
+       "end": 79,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 57,
+         "end": 79,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 134,
+       "end": 156,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 134,
+         "end": 156,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 226,
+       "end": 245,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 226,
+         "end": 245,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 252,
+       "end": 261,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 252,
+         "end": 261,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "TMhelix_out-to-in",
+      "name": null,
+      "description": "Transmembrane alpha helix (out-to-in)",
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "TMbed",
+       "version": "1.0.2"
+      },
+      "entry": null
+     },
+     "model-ac": "TMhelix_out-to-in",
+     "source": "TMbed",
+     "locations": [
+      {
+       "start": 91,
+       "end": 109,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 91,
+         "end": 109,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 196,
+       "end": 216,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 196,
+         "end": 216,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 280,
+       "end": 300,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 280,
+         "end": 300,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "AFUA_6G08480",
+     "id": "AFUA_6G08480"
+    }
+   ]
+  },
+  {
+   "sequence": "MMVSRPLRWLLHPSPLRSQNVRVHRQFISSTAPFSKKQNSIPAAYYRGGTSRAIFFRKEDLPSEQQQWDDIFRGTIGSPDPYGRQLDGMGGGISSLSKVCVVSKSDRPDADVEYTFVSLGVKNMDVDYSSNCGNMISAVGPYAVDTGLFPVADDADVVSVRIFNTNTGKIIRSTFPVVDGEAAAAGGFAIDGVASTGARIRLDFIDPAGSRTGKLLPTGKSVDCFDDIPASCVDVGNPCVFVRASDLGVPGNLAPDKIDAHPTLLSQLDSIRRQAGVKMGLAGTTKEVPGSVPKICLVSSPSDAYTSGMMQTPKDVDLVVRALSVGQPHKAVPITVALALATAARVSGTVVADVVSDKPVDPAGITLGHASGKLLVGADFDPTGHVSCATVYRTARRIMEGRVFWKGVST",
+   "md5": "CA01BD16D74939E61568FF1C163E5D32",
+   "matches": [
+    {
+     "signature": {
+      "accession": "TRANSIT_PEPTIDE",
+      "name": "Transit peptide",
+      "description": null,
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "DeepTMHMM2",
+       "version": "0.1.0"
+      },
+      "entry": null
+     },
+     "model-ac": "TRANSIT_PEPTIDE",
+     "source": "DeepTMHMM2",
+     "locations": [
+      {
+       "start": 1,
+       "end": 28,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 1,
+         "end": 28,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "AFUA_6G00360",
+     "id": "AFUA_6G00360"
+    }
+   ]
+  }
+ ]
+}

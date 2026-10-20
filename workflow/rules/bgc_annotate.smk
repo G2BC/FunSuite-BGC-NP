@@ -25,7 +25,9 @@ rule bgc_annotate:
         "funsuite-bgc-np"
     threads: rule_cpus("bgc_annotate")
     resources:
-        mem_mb=config.get("bgc_annotate", {}).get("mem_mb", 8000),
+        # DeepLoc 2.1's driver (the localization annotator, when the user's licensed copy is installed) peaks at 6-11 GB
+        # (T275); the runner itself stays under 1 GB on a chromosome.
+        mem_mb=config.get("bgc_annotate", {}).get("mem_mb", 12000),
         time_min=config.get("bgc_annotate", {}).get("time_min", 60),
     params:
         # `bgc_annotate.strategy`: the strategy StrategyFactory resolves (common.smk refuses an unknown name

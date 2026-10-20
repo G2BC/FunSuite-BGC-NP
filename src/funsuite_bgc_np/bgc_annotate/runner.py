@@ -19,7 +19,9 @@ and gives each translation its sequence key (§1.5). Every annotator then runs o
 
 The evidence tables (§3.1, §3.2) are written from the cache, one row per feature and per locus tag that carries the
 protein's key, sorted as §2.6 says, and the report ``bgc_annotate.json`` (``BgcAnnotateReport``) records the tool
-runs, with each annotator's notes as warnings and its own summary of the run (``metadata.annotator_summaries``).
+runs (one per annotator, or one per tool of an annotator that runs several, T275), with each annotator's notes as
+warnings and its own summary of the run (``metadata.annotator_summaries``), which the annotator may make once its rows
+are known (``Annotator.finish``).
 Reconciliation (§6, T279) is not built: the report carries no gene or BGC summary. With no annotator the report says so
 (status ``no_annotator_run``) and nothing else: no placeholder evidence. Nothing downloads, and the
 consolidated report is never written (Chemical Structure reads it while this step runs).
@@ -79,6 +81,7 @@ from .annotator import (
     AnnotatorDescription,
     BgcInput,
     ProteinInput,
+    ToolRunDescription,
 )
 
 #: Under the report's directory (``bgc_annotate/``): the runner's cache (one directory per annotator), the tools' own
@@ -333,12 +336,16 @@ def _remove(path: Path) -> None:
 
 @dataclass
 class _Outcome:
-    run: AnnotationToolRun
+    """One annotator's run: its tool runs (one, or one per tool of an annotator that runs several), its rows, its
+    cache record, notes and summary; ``failure`` is why it failed (``None`` when it did not)."""
+
+    runs: list[AnnotationToolRun]
     gene_rows: list[AnnotationEvidence]
     bgc_rows: list[AnnotationEvidence] | None
     cache: dict[str, Any]
     notes: tuple[str, ...] = ()
     summary: Mapping[str, Any] | None = None
+    failure: str | None = None
 
 
 class _AnnotatorRun:
@@ -547,30 +554,99 @@ class _AnnotatorRun:
                 f"in the cache and the next run searches only the others. First failure: {errors[0]}"
             )
             return self._failed(description, reason, started, cache)
-        notes, summary = description.notes, dict(description.summary) or None
         try:
             gene_rows = self._expand(chunks)
             bgc_rows = self._expand_bgcs(bgc_chunk) if self.annotator.bgc_rows else None
         except ValueError as exc:  # a cache file that no longer validates: removed, searched again next run
             shutil.rmtree(self.cache_dir, ignore_errors=True)
             return self._failed(description, f"its cache held a row that breaks the contract and was removed: {exc}", started, cache)
+        try:
+            # The annotator's account of the run, now that every row is known (``Annotator.finish``): its notes, its
+            # summary and its tool runs; the cache key was taken before any chunk.
+            finished = self.annotator.finish(description, self._rows_by_key(chunks), self.context)
+            runs = self._tool_runs(finished, gene_rows, started)
+        except Exception as exc:  # recorded in the annotator's tool run, as a chunk's failure is
+            return self._failed(description, f"its run could not be summarised: {type(exc).__name__}: {exc}", started, cache)
+        notes, summary = finished.notes, dict(finished.summary) or None
         if notes:
             self.context.log(f"{self.name}: {len(notes)} note(s): " + " | ".join(notes[:5]))
-        with_rows = {row.seq_key for row in gene_rows}
-        run = AnnotationToolRun(
+        return _Outcome(runs, gene_rows, bgc_rows, cache, notes, summary)
+
+    def _rows_by_key(self, chunks: Mapping[str, _Chunk]) -> dict[str, list[dict[str, Any]]]:
+        """The rows of every protein of the scope by sequence key, as the chunks hold them (``[]``: searched, no row)."""
+        rows: dict[str, list[dict[str, Any]]] = {}
+        for chunk in chunks.values():
+            for key in chunk.subjects:
+                if key in self.scope.proteins:
+                    rows[key] = [dict(row) for row in chunk.rows.get(key) or []]
+        return {key: rows.get(key, []) for key in self.scope.proteins}
+
+    def _tool_runs(
+        self, description: AnnotatorDescription, gene_rows: Sequence[AnnotationEvidence], started: float
+    ) -> list[AnnotationToolRun]:
+        """The tool runs of an annotator that is done: one under its ``tool`` (the description's versions), or one per
+        tool it names (``tool_runs``), each counting the proteins with a row of that tool and ``not_requested`` with its
+        reason when the tool did not run in this sample (spec §3.4, data dictionary §8.F)."""
+        elapsed = round(time.monotonic() - started, 3)
+        if not description.tool_runs:
+            return [
+                AnnotationToolRun(
+                    annotator=self.name,
+                    tool=self.annotator.tool,
+                    tool_version=description.tool_version,
+                    version_source=description.version_source,
+                    databases=list(description.databases),
+                    command=list(description.command),
+                    inputs=list(description.inputs),
+                    keys_searched=len(self.scope.proteins),
+                    keys_with_rows=len({row.seq_key for row in gene_rows}),
+                    wall_time_s=elapsed,
+                    status="done",
+                )
+            ]
+        tools = [entry.tool for entry in description.tool_runs]
+        if len(tools) != len(set(tools)):
+            raise ValueError(f"{self.name} names a tool twice in its tool runs: {', '.join(tools)}")
+        foreign = sorted({row.tool for row in gene_rows} - set(tools))
+        if foreign:
+            raise ValueError(f"{self.name} wrote rows of {', '.join(foreign)}, which none of its tool runs names")
+        runs = []
+        for entry in description.tool_runs:
+            if entry.not_run_reason:
+                rowed = sorted({row.locus_tag or "" for row in gene_rows if row.tool == entry.tool})
+                if rowed:
+                    raise ValueError(f"{self.name}: {entry.tool} did not run, yet {len(rowed)} gene(s) have its rows")
+                runs.append(self._not_run(entry))
+                continue
+            runs.append(
+                AnnotationToolRun(
+                    annotator=self.name,
+                    tool=entry.tool,
+                    tool_version=entry.tool_version,
+                    version_source=entry.version_source,
+                    databases=list(entry.databases),
+                    command=list(entry.command),
+                    inputs=list(entry.inputs),
+                    keys_searched=len(self.scope.proteins),
+                    keys_with_rows=len({row.seq_key for row in gene_rows if row.tool == entry.tool}),
+                    wall_time_s=entry.wall_time_s,
+                    status="done",
+                )
+            )
+        return runs
+
+    def _not_run(self, entry: ToolRunDescription) -> AnnotationToolRun:
+        """A tool of the annotator that did not run in this sample (``not_requested``, with its reason)."""
+        return AnnotationToolRun(
             annotator=self.name,
-            tool=self.annotator.tool,
-            tool_version=description.tool_version,
-            version_source=description.version_source,
-            databases=list(description.databases),
-            command=list(description.command),
-            inputs=list(description.inputs),
-            keys_searched=len(self.scope.proteins),
-            keys_with_rows=len(with_rows),
-            wall_time_s=round(time.monotonic() - started, 3),
-            status="done",
+            tool=entry.tool,
+            tool_version=entry.tool_version if entry.version_source else None,
+            version_source=entry.version_source if entry.tool_version else None,
+            databases=list(entry.databases),
+            inputs=list(entry.inputs),
+            status="not_requested",
+            reason=entry.not_run_reason,
         )
-        return _Outcome(run, gene_rows, bgc_rows, cache, notes, summary)
 
     def _expand(self, chunks: Mapping[str, _Chunk]) -> list[AnnotationEvidence]:
         """One row per feature and per locus tag that carries the protein's key (spec §1.5, §3.1)."""
@@ -631,20 +707,45 @@ class _AnnotatorRun:
     def _failed(
         self, description: AnnotatorDescription | None, reason: str, started: float, cache: dict[str, Any]
     ) -> _Outcome:
+        """A failed run: one ``failed`` tool run, or, for an annotator that names its tools, one per tool that was to
+        run (a tool that did not run in this sample stays ``not_requested`` with its reason). With no tool that was to
+        run, or a tool named twice, the one ``failed`` run is the annotator's own ``tool``."""
         self.context.log(f"{self.name} failed: {reason}")
-        run = AnnotationToolRun(
-            annotator=self.name,
-            tool=self.annotator.tool,
-            tool_version=description.tool_version if description else None,
-            version_source=description.version_source if description else None,
-            databases=list(description.databases) if description else [],
-            command=list(description.command) if description else [],
-            inputs=list(description.inputs) if description else [],
-            wall_time_s=round(time.monotonic() - started, 3),
-            status="failed",
-            reason=reason,
-        )
-        return _Outcome(run, [], None, cache)
+        elapsed = round(time.monotonic() - started, 3)
+        entries = list(description.tool_runs) if description else []
+        to_run = [entry for entry in entries if not entry.not_run_reason]
+        if not to_run or len({entry.tool for entry in entries}) != len(entries):
+            run = AnnotationToolRun(
+                annotator=self.name,
+                tool=self.annotator.tool,
+                tool_version=description.tool_version if description else None,
+                version_source=description.version_source if description else None,
+                databases=list(description.databases) if description else [],
+                command=list(description.command) if description else [],
+                inputs=list(description.inputs) if description else [],
+                wall_time_s=elapsed,
+                status="failed",
+                reason=reason,
+            )
+            return _Outcome([run], [], None, cache, failure=reason)
+        runs = [
+            self._not_run(entry)
+            if entry.not_run_reason
+            else AnnotationToolRun(
+                annotator=self.name,
+                tool=entry.tool,
+                tool_version=entry.tool_version,
+                version_source=entry.version_source,
+                databases=list(entry.databases),
+                command=list(entry.command),
+                inputs=list(entry.inputs),
+                wall_time_s=elapsed,
+                status="failed",
+                reason=reason,
+            )
+            for entry in entries
+        ]
+        return _Outcome(runs, [], None, cache, failure=reason)
 
 
 # --------------------------------------------------------------------------- the step
@@ -706,13 +807,13 @@ def run_bgc_annotate(
     evidence_dir = output_dir / EVIDENCE_DIR_NAME
     for annotator in sorted(annotators, key=lambda a: order[a.name]):
         outcome = _AnnotatorRun(annotator, scope, output_dir, context).run(cpus)
-        runs.append(outcome.run)
+        runs.extend(outcome.runs)
         caches[annotator.name] = outcome.cache
         warnings.extend(AnnotationWarning(annotator=annotator.name, message=note) for note in outcome.notes)
         if outcome.summary:
             summaries[annotator.name] = json.loads(json.dumps(outcome.summary, default=str))
-        if outcome.run.status != "done":
-            warnings.append(AnnotationWarning(annotator=annotator.name, message=outcome.run.reason or "failed"))
+        if outcome.failure is not None:
+            warnings.append(AnnotationWarning(annotator=annotator.name, message=outcome.failure))
             continue
         table = evidence_dir / f"{annotator.name}.tsv"
         _write_table(table, outcome.gene_rows, GENE_EVIDENCE_COLUMNS)
@@ -724,7 +825,7 @@ def run_bgc_annotate(
     ran = {annotator.name for annotator in annotators}
     for name in sorted(set(ANNOTATORS) - ran, key=order.__getitem__):
         runs.append(AnnotationToolRun(annotator=name, tool=ANNOTATORS[name].tool, status="not_requested", reason=NOT_REQUESTED_REASON))
-    runs.sort(key=lambda run: order[run.annotator])
+    runs.sort(key=lambda run: order[run.annotator])  # stable: an annotator's tool runs keep its own order
     if evidence_dir.is_dir():
         for stale in evidence_dir.iterdir():
             if stale not in tables:
