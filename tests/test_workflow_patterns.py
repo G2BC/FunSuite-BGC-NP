@@ -4749,7 +4749,7 @@ class TestInterProScanRunsInBgcAnnotate(unittest.TestCase):
             out = adapter.run(
                 Path("data/genomes/s1"),
                 Path("results/s1/interproscan"),
-                config={"applications": ["Pfam", "TMbed"], "skip_deep_learning": "true", "install_dir": "/ips", "precalc_lookup": "false"},
+                config={"applications": ["Pfam", "DeepTMHMM2"], "skip_deep_learning": "true", "install_dir": "/ips", "precalc_lookup": "false"},
                 threads=4,
                 log_file=Path("logs/s1/interproscan.log"),
             )
@@ -4758,7 +4758,7 @@ class TestInterProScanRunsInBgcAnnotate(unittest.TestCase):
             captured["cmd"],
             [
                 "funsuite", "interproscan", "data/genomes/s1", "--output-dir", "results/s1", "--cpus", "4",
-                "--install-dir", "/ips", "--applications", "Pfam,TMbed", "--skip-deep-learning",
+                "--install-dir", "/ips", "--applications", "Pfam,DeepTMHMM2", "--skip-deep-learning",
                 "--timeout-min", "600", "--log-dir", "logs/s1",
             ],
         )

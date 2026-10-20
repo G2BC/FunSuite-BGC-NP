@@ -24,17 +24,18 @@ download-only mode:
 - ``funsuite_install.json``: the applications, every archive (md5, sha256, size, unpacked size, setup
   time), every image (digest, size, pull time), the licensed members and the container engine.
 
-**The member set (decisions 32, 39 and 40).** The default set is every free member the release offers
-(:data:`DEFAULT_APPLICATIONS`): the 18 database and sequence-feature members InterProScan runs by
-default, plus its two free deep-learning members, DeepTMHMM2 (``interpro/deeptmhmm2:0.1.0-ffccb76``,
-free for academic use, decision 40) and TMbed, which InterProScan runs only when ``--applications``
-names them. GO terms and pathways come from the InterPro archive (``--goterms --pathways``). The
-licensed members (:data:`LICENSED_MEMBERS`) run only when the user's own copy is installed: SignalP 6
-(eukaryotic, ``fast``) through T293's copy; Phobius has no installer yet (card T306, which also makes
-the licensed members required once the user has the archives). Not used (:data:`NOT_OFFERED`):
-SignalP-Prok (the prokaryotic model; FunSuite annotates fungi), DeepTMHMM 1.0 (decision 40) and
-InterPro-N (listed by the pipeline as licensed software, absent from its analyses table, image not
-published).
+**The member set (decisions 32, 39, 40 and 41).** The default set is every free member the release offers
+but TMbed (:data:`DEFAULT_APPLICATIONS`): the 18 database and sequence-feature members InterProScan runs by
+default, plus its free deep-learning member DeepTMHMM2 (``interpro/deeptmhmm2:0.1.0-ffccb76``, free for
+academic use, decision 40), which InterProScan runs only when ``--applications`` names it. GO terms and
+pathways come from the InterPro archive (``--goterms --pathways``). The licensed members
+(:data:`LICENSED_MEMBERS`) run only when the user's own copy is installed: SignalP 6 (eukaryotic,
+``fast``) through T293's copy; Phobius has no installer yet (card T306, which also makes the licensed
+members required once the user has the archives). Not used (:data:`NOT_OFFERED`): SignalP-Prok (the
+prokaryotic model; FunSuite annotates fungi), DeepTMHMM 1.0 (decision 40), TMbed (decision 41, card
+T329: measured against DeepTMHMM2 on Af293 chromosome 6, its output is a near subset of DeepTMHMM2's at
+1.4 to 1.5 times the run time, so DeepTMHMM2 is kept; ``docs/bgc_annotate.md`` §14.8) and InterPro-N
+(listed by the pipeline as licensed software, absent from its analyses table, image not published).
 
 **What a run checks** (:func:`check_interproscan`, nothing downloaded): the pipeline release; for each
 application asked for, that ``funsuite setup`` installed it, its data directory as ``FIND_DATABASES``
@@ -132,8 +133,9 @@ INTERPROSCAN_DATA_ARCHIVES: dict[tuple[str, str], tuple[str, int]] = {
 #: 6.0.3.0) and the digest of each on Docker Hub (read 2026-10-19; each is published for linux/amd64
 #: only, as a single manifest, so the digest is also what ``docker image inspect`` reports). A pull
 #: whose digest differs is refused: the tag moved upstream. ``interpro/download:1.0`` (DOWNLOAD,
-#: only when data is missing, which the pre-flight rules out) and ``interpro/esl-translate:0.46``
-#: (``--nucleic`` only) are not installed.
+#: only when data is missing, which the pre-flight rules out), ``interpro/esl-translate:0.46``
+#: (``--nucleic`` only) and ``interpro/tmbed:1.0.2`` (TMbed, not run since card T329: :data:`NOT_OFFERED`;
+#: an image a host pulled before stays where it is, nothing deletes it) are not installed.
 INTERPROSCAN_IMAGE_DIGESTS: dict[str, str] = {
     "interpro/groovy:4.0.27-1": "sha256:b10b3167199dffae6f22728557268af82ccd51624711332983a1e8d41d653c4c",
     "interpro/hmmer:3.3": "sha256:666b5537cabbbecd59d970553411e7a4960239b8f7f8c10c07310ddfffee1ea0",
@@ -147,7 +149,6 @@ INTERPROSCAN_IMAGE_DIGESTS: dict[str, str] = {
     "interpro/sfld:ebiftp": "sha256:b21429397d3ed8d24645ad05fd946cd576ca9a616234b466e51e4aa59fd59d0c",
     "interpro/smart:1.0": "sha256:766a97a03c556bc7cb42417ef033fb94d4768e6982169f98028b37c9b5f8c4a0",
     "interpro/deeptmhmm2:0.1.0-ffccb76": "sha256:597eb21b598514a5c277c313e3df340581264f2a15b6fcf7a37c11d4096b1c70",
-    "interpro/tmbed:1.0.2": "sha256:1031a299e650a8d32e3e2a3e4417d63d7e1ae5f752100688dde58283902f32b4",
     "interpro/signalp:6.0i": "sha256:63398e8184ca2642d4c8114f8ba4c1b6db08a22b1b3725b29112c937d73c2d5f",
     "interpro/phobius:1.01": "sha256:968adcf1ed3848cf9193e323150fcc9b059f4bd68cffcbf5ece35a38c51914ee",
 }
@@ -227,7 +228,8 @@ _HMMER = "interpro/hmmer:3.3"
 _PFTOOLS = "interpro/pftools:3.2.12"
 _CATH = "interpro/cath:0.16.10"
 
-#: Every free member of the release, in the order of its analyses table: the default set.
+#: Every free member of the release FunSuite runs, in the order of its analyses table: the default set. TMbed, the
+#: release's other free deep-learning member, is not one (:data:`NOT_OFFERED`, decision 41, card T329).
 MEMBERS: tuple[Member, ...] = (
     Member("AntiFam", "antifam", "antifam", (_HMMER,)),
     Member("CATH-Gene3D", "cathgene3d", "cath/gene3d", (_CATH,), aliases=("gene3d",)),
@@ -248,7 +250,6 @@ MEMBERS: tuple[Member, ...] = (
     Member("SFLD", "sfld", "sfld", ("interpro/sfld:ebiftp",)),
     Member("SMART", "smart", "smart", ("interpro/smart:1.0",)),
     Member("SUPERFAMILY", "superfamily", "superfamily", (_HMMER,)),
-    Member("TMbed", "tmbed", None, ("interpro/tmbed:1.0.2",), ml=True),
 )
 
 #: The licensed members (``LICENSED_SOFTWARE`` of ``InterProScan.groovy``) FunSuite wires: they run
@@ -273,6 +274,12 @@ NOT_OFFERED: dict[str, str] = {
         "(upstream: run only the model that matches the dataset)"
     ),
     "DeepTMHMM": "DeepTMHMM 1.0, obtained by email from BioLib; DeepTMHMM2 replaces it (decision 40)",
+    "TMbed": (
+        "TMbed 1.0.2 predicts the same kinds of segments as DeepTMHMM2 (helices and beta strands with their orientation, "
+        "signal peptides) and, measured on Af293 chromosome 6 (card T329, decision 41), adds nothing material to "
+        "DeepTMHMM2's predictions (2 of 1,245 proteins with a transmembrane segment DeepTMHMM2 does not call, neither "
+        "supported by DeepLoc 2.1) for 1.4 to 1.5 times its run time, so DeepTMHMM2 is kept and TMbed is not run"
+    ),
     "InterPro-N": (
         "listed by the pipeline as licensed software (``LICENSED_SOFTWARE``) with an empty ``dir``, "
         "absent from the 6.0.3.0 analyses table, and its image interpro/interpro-n:1.0 is not "
@@ -530,7 +537,14 @@ def interproscan_data_problems(
     ``<archive>/<version>/<subdir>`` is a directory, ``<version>`` being its ``databases.json`` entry.
     """
     problems: list[str] = []
-    unknown = [app for app in applications if member(app) is None]
+    not_offered = {_application_key(name): name for name in NOT_OFFERED}
+    for app in applications:
+        if member(app) is None and (name := not_offered.get(_application_key(app))) is not None:
+            problems.append(
+                f"{name}: an application of InterProScan {INTERPROSCAN_VERSION} that FunSuite does not run: "
+                f"{NOT_OFFERED[name]}. Remove it from --applications / smips.applications."
+            )
+    unknown = [app for app in applications if member(app) is None and _application_key(app) not in not_offered]
     if unknown:
         problems.append(
             f"{', '.join(unknown)}: not an application of InterProScan {INTERPROSCAN_VERSION} (its analyses: "
@@ -1520,8 +1534,8 @@ RUN_IDENTIFIERS = (
 )
 
 #: The largest memory one task of the members FunSuite runs asks Nextflow for: the ``mem_high`` label
-#: (8 GB) of TMbed's and DeepTMHMM2's ``RUN_*_CPU`` processes (``conf/profiles/base.config`` and
-#: ``modules/{tmbed,deeptmhmm2}/main.nf`` at 6.0.3.0). The local executor never starts a task larger
+#: (8 GB) of DeepTMHMM2's ``RUN_DEEPTMHMM2_CPU`` process (``conf/profiles/base.config`` and
+#: ``modules/deeptmhmm2/main.nf`` at 6.0.3.0). The local executor never starts a task larger
 #: than its own ``memory``, so that is the floor of :func:`executor_memory_mb`.
 LARGEST_TASK_MEMORY_MB = 8 * 1024
 #: Engines that run each container through a daemon or service whose memory is the limit, and whose
@@ -1530,8 +1544,8 @@ _NETWORKED_ENGINES = ("docker", "podman")
 
 
 def deep_learning_members() -> list[str]:
-    """The deep-learning members of the release FunSuite runs (``Member.ml``: DeepTMHMM2, TMbed and,
-    when installed, SignalP-Euk), the ones ``--skip-deep-learning`` leaves out."""
+    """The deep-learning members of the release FunSuite runs (``Member.ml``: DeepTMHMM2 and, when
+    installed, SignalP-Euk), the ones ``--skip-deep-learning`` leaves out."""
     return [m.name for m in _ALL_MEMBERS if m.ml]
 
 
@@ -1601,10 +1615,10 @@ def executor_memory_mb(engine_memory: int | None) -> int | None:
 
     Nextflow schedules tasks against the host's memory by default and passes each task's memory to the
     container as a limit (``--memory``), not a reservation, so on Docker Desktop (a VM of 8.3 GB on the
-    author's host, against 32 GB of host memory) it would start TMbed, DeepTMHMM2 and SignalP at once and
-    the VM would kill them. The executor is therefore given the engine's memory, but never less than the
-    largest task asks (:data:`LARGEST_TASK_MEMORY_MB`), which it could not start otherwise (TMbed peaked at
-    7.2 GB in its 8 GB, T256's run). ``None`` (memory not known): Nextflow's own default.
+    author's host, against 32 GB of host memory) it would start DeepTMHMM2 and SignalP at once and the VM
+    would kill them. The executor is therefore given the engine's memory, but never less than the largest
+    task asks (:data:`LARGEST_TASK_MEMORY_MB`), which it could not start otherwise (DeepTMHMM2 peaked at
+    7.4 GB in its 8 GB, T256's run). ``None`` (memory not known): Nextflow's own default.
     """
     if engine_memory is None:
         return None

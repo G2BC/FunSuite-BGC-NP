@@ -118,7 +118,7 @@ copies the program. What they carry from third parties:
 | --- | --- | --- | --- |
 | `annotation/` | the BGC Annotate gold set (T264): MIBiG 4.0 accessions, names, products and gene-function categories of 32 entries; 16 UniProtKB/Swiss-Prot accessions, names and organisms; 21 protein sequences in `tiny.faa` (11 MIBiG translations, 10 Swiss-Prot sequences) | MIBiG: CC BY 4.0 (Zenodo 10.5281/zenodo.14835872, MIBiG 4.0.1); UniProt: CC BY 4.0 (`LICENSE` of the UniProt FTP site, which asks for its statement with each copy) | attribution required (section 4); the fixture's README and `NOTICE` reproduce UniProt's statement |
 | `annotation/interproscan_ingest/` | a real InterProScan 6.0.3.0 run (JSON, TSV, the run's record) and the SMIPS run on it, trimmed to five *A. fumigatus* Af293 proteins (T268; since T316 the tests' stand-in InterProScan and `smips.pl` processes answer from it, `tests/annotation_interproscan_testkit.py`): match locations, scores and accessions of CATH-Gene3D, CATH-FunFam, CDD, COILS, MobiDB-lite, NCBIFAM, PANTHER, Pfam, PIRSF, PIRSR, SFLD, SUPERFAMILY, DeepTMHMM2 and TMbed, with the InterPro entries, GO terms and MetaCyc / Reactome pathway names InterPro cross-references; SMIPS's anchor table; five RefSeq protein sequences | output of Apache-2.0 / GPL tools; InterPro, Pfam, PRINTS, SFLD CC0 1.0; CATH CC BY 4.0; GO CC BY 4.0; the other members' terms as section 3.4.1 records | small analysis results, not the member databases; **the PROSITE (CC BY-NC-ND 4.0) and SMART (academic use only) matches are left out, as for `smips/interproscan6/` (T121, decision 20), and so are the predictions of the user's licensed SignalP 6 copy (decision 40)**; CATH and GO attribution (section 4) |
-| `annotation/localization/` | a real InterProScan 6.0.3.0 run of *A. fumigatus* Af293 chromosome 6 (T275), trimmed to seven BGC genes and to DeepTMHMM2's and TMbed's matches (segment accessions and locations), the run's record, seven RefSeq protein sequences | output of InterProScan (Apache-2.0) and its DeepTMHMM2 (free for academic use, README) and TMbed (Apache-2.0) members | small analysis results; **SignalP 6's predictions are left out (decision 40) and no DeepLoc 2.1 output is committed** (DTU academic licences); the tests' SignalP, Phobius and DeepLoc answers are synthetic |
+| `annotation/localization/` | a real InterProScan 6.0.3.0 run of *A. fumigatus* Af293 chromosome 6 (T275, made before card T329 took TMbed out of the set), trimmed to seven BGC genes and to DeepTMHMM2's and TMbed's matches (segment accessions and locations), the run's record, seven RefSeq protein sequences | output of InterProScan (Apache-2.0) and its DeepTMHMM2 (free for academic use, README) and TMbed (Apache-2.0) members | small analysis results; **SignalP 6's predictions are left out (decision 40) and no DeepLoc 2.1 output is committed** (DTU academic licences); the tests' SignalP, Phobius and DeepLoc answers are synthetic |
 | `annotation/transcription_factors/` | a real InterProScan 6.0.3.0 run of *A. fumigatus* Af293 chromosome 6 (T276), trimmed to twelve proteins and to the matches the transcription-factor annotator reads (the PI's list's signatures and entries, fungal-specific domains, COILS, transposable-element Pfam families), and DIAMOND 2.2.8's table of those proteins against the known regulators (UniProtKB accessions and alignment coordinates, no sequence of theirs) | InterProScan Apache-2.0; member data as for `annotation/interproscan_ingest/`; DIAMOND GPL-3.0 (its output); UniProt CC BY 4.0 | the fixture's README; no licensed member's prediction |
 | `annotation/context_ingest/` | a real consolidated report of *A. fumigatus* Af293 chromosome 6 (T269), trimmed to three BGCs: CoreFinder's gene labels and product classes, BiG-SCAPE 2.0.3 families and edges, antiSMASH's KnownClusterBlast top hits (MIBiG accessions, compound names, gene pairings), FunBGCeX's FunBGCs entries (accessions, metabolite names), f-BGM's core-enzyme labels, SMIPS's records, three starfish captains; 66 RefSeq protein sequences | output of tools with the licences section 3.3 records (CoreFinder's code declares none, its weights MIT; FunBGCeX MIT; f-BGM MIT; BiG-SCAPE and starfish AGPL-3.0; SMIPS GPL); MIBiG CC BY 4.0 | small analysis results, no tool code; MIBiG attribution (section 4) |
 | `antismash/` | antiSMASH 8.0.4 region GenBank and trimmed JSON of *A. fumigatus* Af293 (RefSeq `GCF_000002655.1`) | output of AGPL tool; KnownClusterBlast descriptions derived from MIBiG | MIBiG attribution (section 4) |
@@ -206,7 +206,8 @@ conda for the user and are not linked into FunSuite's code.
 
 ### 3.4.1 InterProScan 6.0.3.0: every member, its data and its image (T255)
 
-`funsuite setup --tools interproscan` installs every free member of InterProScan 6.0.3.0 (decision 39): the InterPro 110.0
+`funsuite setup --tools interproscan` installs every free member of InterProScan 6.0.3.0 but TMbed (decision 39; TMbed left the
+set in card T329, decision 41, and is listed below with the members FunSuite does not run): the InterPro 110.0
 data archives (md5-pinned, sha256 recorded in `funsuite_install.json`) and the member-tool images (digest-pinned in
 `src/funsuite_bgc_np/interproscan.py`). It ships, commits or repackages none of them; they are downloaded for the user, who
 runs them under the terms below. The licensed members run only from the user's own copy (section 3.8) and are **flagged for
@@ -233,12 +234,16 @@ the same review, not settled here.
 | SFLD | `sfld-4`: **CC0 1.0** (InterPro documentation) | `interpro/sfld:ebiftp` (not checked) |
 | SMART | `smart-9.0`: **"free to academics, but not commercial users"** (smart.embl.de, "Usage terms and licensing") | `interpro/smart:1.0` (not checked) |
 | SUPERFAMILY | `superfamily-1.75`: **own licence agreement**, free for academic and corporate users after registration (`LICENSE` in the archive) | `interpro/hmmer:3.3` |
-| TMbed (deep learning, default) | none (models inside the image) | `interpro/tmbed:1.0.2` (TMbed, **Apache-2.0**, GitHub API `BernhoferM/TMbed`; its ProtT5 encoder: the ProtTrans repository is MIT, the Hugging Face model card states no licence) |
 | SignalP-Euk (licensed, run when installed) | the user's own SignalP 6 fast copy (section 3.8) | `interpro/signalp:6.0i` (the runtime only: the program comes from the user's copy, mounted at run time) |
 | Phobius (licensed, not installable yet: card T306) | the user's own Phobius 1.01 copy: **licensed by Stockholm University** (https://software.sbc.su.se/phobius.html) | `interpro/phobius:1.01` (digest pinned; not pulled until a copy is installed) |
 
-Not run (recorded in `interproscan.NOT_OFFERED`): SignalP-Prok (the prokaryotic model), DeepTMHMM 1.0 (decision 40) and
-InterPro-N (no catalogue entry, image not published).
+Not run (recorded in `interproscan.NOT_OFFERED`): SignalP-Prok (the prokaryotic model), DeepTMHMM 1.0 (decision 40),
+TMbed (decision 41, card T329: measured against DeepTMHMM2 on Af293 chromosome 6, its output was a near subset of
+DeepTMHMM2's for 1.4 to 1.5 times the run time; `docs/bgc_annotate.md` §14.8) and InterPro-N (no catalogue entry, image
+not published). TMbed's licence, recorded for that decision: TMbed 1.0.2 is **Apache-2.0** (GitHub API
+`BernhoferM/TMbed`, `spdx_id` `Apache-2.0`, read 2026-10-20), its ProtT5 encoder's ProtTrans repository MIT (the Hugging
+Face model card states no licence); its image `interpro/tmbed:1.0.2` is no longer pinned or pulled, and one a host pulled
+before T329 is left where it is.
 
 ### 3.5 Web services
 

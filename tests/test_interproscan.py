@@ -96,21 +96,26 @@ def _no_licensed_copy(monkeypatch: pytest.MonkeyPatch) -> None:
 # ------------------------------------------------------------------------------
 
 
-def test_the_default_set_is_every_free_member_of_the_release() -> None:
-    # docs/analyses.md at 6.0.3.0: every analysis without a separately licensed application
+def test_the_default_set_is_every_free_member_of_the_release_but_tmbed() -> None:
+    # docs/analyses.md at 6.0.3.0: every analysis without a separately licensed application, TMbed aside (card T329)
     assert DEFAULT_APPLICATIONS == (
         "AntiFam", "CATH-Gene3D", "CATH-FunFam", "CDD", "COILS", "DeepTMHMM2", "HAMAP", "MobiDB-lite",
         "NCBIFAM", "PANTHER", "Pfam", "PIRSF", "PIRSR", "PRINTS", "PROSITE-patterns", "PROSITE-profiles",
-        "SFLD", "SMART", "SUPERFAMILY", "TMbed",
+        "SFLD", "SMART", "SUPERFAMILY",
     )
-    # FunFam and PANTHER included (decision 32); the two free deep-learning members too
-    assert {"CATH-FunFam", "PANTHER", "DeepTMHMM2", "TMbed"} <= set(DEFAULT_APPLICATIONS)
-    assert {m.name for m in MEMBERS if m.ml} == {"DeepTMHMM2", "TMbed"}
+    # FunFam and PANTHER included (decision 32); DeepTMHMM2, the free deep-learning member FunSuite runs, too
+    assert {"CATH-FunFam", "PANTHER", "DeepTMHMM2"} <= set(DEFAULT_APPLICATIONS)
+    assert {m.name for m in MEMBERS if m.ml} == {"DeepTMHMM2"}
+    # TMbed is not run (decision 41, card T329: a near subset of DeepTMHMM2's output at 1.4-1.5 times its run time):
+    # no member, no image pinned or pulled, and the record of a run or an install says why
+    assert interproscan.member("TMbed") is None and canonical_interproscan_application("tmbed") is None
+    assert "TMbed" not in DEFAULT_APPLICATIONS and "TMbed" in NOT_OFFERED and "card T329" in NOT_OFFERED["TMbed"]
+    assert not any("tmbed" in image for image in INTERPROSCAN_IMAGE_DIGESTS)
     # the licensed members are wired, never in the default set
     assert [m.name for m in LICENSED_MEMBERS] == ["SignalP-Euk", "Phobius"]
     assert all(m.licensed and m.name not in DEFAULT_APPLICATIONS for m in LICENSED_MEMBERS)
     assert [m.licensed_tool for m in LICENSED_MEMBERS] == ["signalp6", None]  # Phobius: card T306
-    assert set(NOT_OFFERED) == {"SignalP-Prok", "DeepTMHMM", "InterPro-N"}
+    assert set(NOT_OFFERED) == {"SignalP-Prok", "DeepTMHMM", "TMbed", "InterPro-N"}
     # DeepTMHMM2 is InterProScan's own image (decision 40), not DeepTMHMM 1.0
     deeptmhmm2 = next(m for m in MEMBERS if m.name == "DeepTMHMM2")
     assert deeptmhmm2.images == ("interpro/deeptmhmm2:0.1.0-ffccb76",) and deeptmhmm2.data is None
@@ -222,7 +227,11 @@ def test_interproscan_pipeline_version_reads_the_manifest(tmp_path: Path) -> Non
 def test_interproscan_data_problems_mirror_find_databases(tmp_path: Path) -> None:
     install = fake_interproscan_install(tmp_path)
     assert interproscan_data_problems(install) == []
-    assert interproscan_data_problems(install, ["pfam", "NCBIfam", "COILS", "TMbed"]) == []
+    assert interproscan_data_problems(install, ["pfam", "NCBIfam", "COILS", "DeepTMHMM2"]) == []
+    # TMbed is no member FunSuite runs (card T329): asked for by name, it is refused, saying so
+    [refused] = interproscan_data_problems(install, ["Pfam", "tmbed"])
+    assert refused.startswith("TMbed: an application of InterProScan 6.0.3.0 that FunSuite does not run: TMbed 1.0.2")
+    assert "card T329" in refused and refused.endswith("Remove it from --applications / smips.applications.")
 
     # a missing database directory is named with its member, CATH's at its subdirectory
     (install / "data" / "pfam" / "38.2").rmdir()
@@ -273,7 +282,6 @@ def test_interproscan_images_and_nextflow_image_names() -> None:
         "interpro/fingerprintscan:3.597.ebiftp",
         "interpro/sfld:ebiftp",
         "interpro/smart:1.0",
-        "interpro/tmbed:1.0.2",
         "interpro/groovy:4.0.27-1",
     ]
     assert interproscan_images(["Pfam", "ncbifam"]) == ["interpro/hmmer:3.3", "interpro/groovy:4.0.27-1"]
@@ -313,7 +321,8 @@ def test_interproscan_container_problems(monkeypatch: pytest.MonkeyPatch, tmp_pa
     install = fake_interproscan_install(tmp_path)
     [problem] = interproscan_container_problems(install)
     assert "interpro/cath:0.16.10 (not in the local docker images)" in problem
-    assert "interpro/tmbed:1.0.2 (not in the local docker images)" in problem
+    assert "interpro/deeptmhmm2:0.1.0-ffccb76 (not in the local docker images)" in problem
+    assert "tmbed" not in problem  # TMbed is not run (card T329): its image is never expected
     assert "interpro/hmmer:3.3" not in problem and "Nextflow would pull them" in problem
     assert interproscan_container_problems(install, ["Pfam", "NCBIFAM"]) == []
     fake_docker(bin_dir, interproscan_images())
@@ -735,7 +744,7 @@ def test_bootstrap_interproscan_installs_pipeline_data_and_images(
         assert all(i["digest"] == INTERPROSCAN_IMAGE_DIGESTS[i["image"]] and i["bytes"] == 123456 for i in record["images"])
         assert not (install / LICENSED_CONFIG).exists()
         assert interproscan_install_problems(install) == []
-        assert "20 members" in capsys.readouterr().out
+        assert "19 members" in capsys.readouterr().out
 
         # idempotent: a complete install is left alone, nothing is fetched, cloned or pulled
         ebi.calls.clear()
@@ -1147,8 +1156,28 @@ def test_a_working_engine_is_never_reported_as_a_problem(
         _no_install_actions(stack)
         assert bootstrap_interproscan() == install
     out = capsys.readouterr().out
-    assert f"InterProScan {INTERPROSCAN_VERSION} already installed in {install} (20 members)" in out
+    assert f"InterProScan {INTERPROSCAN_VERSION} already installed in {install} (19 members)" in out
     assert "none is usable" not in out and "To fix it" not in out
+
+
+def test_an_install_set_up_before_t329_passes_the_pre_flight_and_setup_rewrites_its_record(
+    monkeypatch: pytest.MonkeyPatch, engine_host: Path, tmp_path: Path
+) -> None:
+    # Card T329: an install set up while TMbed was a member records it among its applications and holds its image.
+    # A run never asks for TMbed, so the pre-flight of a run has nothing to say; the record no longer matches the set
+    # setup installs, so the next 'funsuite setup --tools interproscan' writes it again (nothing deletes the image).
+    old_tmbed = ("interpro/tmbed:1.0.2", "sha256:1031a299e650a8d32e3e2a3e4417d63d7e1ae5f752100688dde58283902f32b4")
+    install = fake_interproscan_install(tmp_path / "third_party", engine="docker")
+    record = json.loads((install / "funsuite_install.json").read_text(encoding="utf-8"))
+    record["applications"].append("TMbed")
+    record["images"].append({"image": old_tmbed[0], "digest": old_tmbed[1]})
+    (install / "funsuite_install.json").write_text(json.dumps(record), encoding="utf-8")
+    fake_docker(engine_host, [*interproscan_images(), old_tmbed[0]], digests={old_tmbed[0]: old_tmbed[1]})
+    assert expected_applications({}) == list(DEFAULT_APPLICATIONS) and "TMbed" not in expected_applications({})
+    assert interproscan_data_problems(install) == []
+    assert interproscan_container_problems(install) == []
+    [stale] = interproscan_install_problems(install, {})
+    assert stale.startswith("funsuite_install.json records the applications") and "'TMbed'" in stale
 
 
 
@@ -1242,7 +1271,7 @@ def _fake_run_nextflow(tmp_path: Path, returncode: int = 0) -> Path:
         'while [ $# -gt 0 ]; do case "$1" in --outdir) out="$2";; --outprefix) prefix="$2";; -work-dir) work="$2";; esac; shift; done\n'
         'mkdir -p "$work/ab/cdef12"; echo task > "$work/ab/cdef12/.command.sh"\n'
         f"printf '{trace}' > \"$out/interproscan_trace.txt\"\n"
-        f"if [ {returncode} -ne 0 ]; then echo \"ERROR ~ Error executing process > 'RUN_TMBED_CPU'\" >&2; exit {returncode}; fi\n"
+        f"if [ {returncode} -ne 0 ]; then echo \"ERROR ~ Error executing process > 'RUN_DEEPTMHMM2_CPU'\" >&2; exit {returncode}; fi\n"
         f"printf '{RUN_ROWS}' > \"$out/$prefix.tsv\"\n"
         "printf '{\"results\": []}' > \"$out/$prefix.json\"\n",
     )
@@ -1261,17 +1290,20 @@ def run_host(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict:
 
 
 def test_the_members_of_a_run_and_the_ones_left_out(monkeypatch: pytest.MonkeyPatch) -> None:
-    assert interproscan.deep_learning_members() == ["DeepTMHMM2", "TMbed", "SignalP-Euk"]
+    assert interproscan.deep_learning_members() == ["DeepTMHMM2", "SignalP-Euk"]
     assert interproscan.run_applications(None, licensed={}) == list(DEFAULT_APPLICATIONS)
     assert interproscan.run_applications(None, licensed=SIGNALP) == [*DEFAULT_APPLICATIONS, "SignalP-Euk"]
     free_of_ml = interproscan.run_applications(None, skip_deep_learning=True, licensed=SIGNALP)
-    assert free_of_ml == [app for app in DEFAULT_APPLICATIONS if app not in ("DeepTMHMM2", "TMbed")]
-    assert interproscan.run_applications("pfam,tmbed", skip_deep_learning=True) == ["Pfam"]
+    assert free_of_ml == [app for app in DEFAULT_APPLICATIONS if app != "DeepTMHMM2"]
+    assert interproscan.run_applications("pfam,deeptmhmm2", skip_deep_learning=True) == ["Pfam"]
     with pytest.raises(ValueError, match="leaves no InterProScan member"):
-        interproscan.run_applications("TMbed", skip_deep_learning=True)
+        interproscan.run_applications("DeepTMHMM2", skip_deep_learning=True)
 
     left = interproscan.members_not_run(free_of_ml, skip_deep_learning=True, licensed={})
-    assert left["TMbed"].startswith("deep-learning member left out") and left["DeepTMHMM2"] == left["TMbed"]
+    assert left["DeepTMHMM2"].startswith("deep-learning member left out")
+    # TMbed is never run, whatever the run asks (card T329): the record says why
+    assert left["TMbed"].startswith("not run by FunSuite: TMbed 1.0.2 predicts the same kinds of segments as DeepTMHMM2")
+    assert interproscan.members_not_run(list(DEFAULT_APPLICATIONS), licensed={})["TMbed"] == left["TMbed"]
     assert "SignalP-Euk" in left and "until T306" in left["Phobius"]  # licensed copies not installed, with why
     assert set(NOT_OFFERED) <= set(left) and all(left[name].startswith("not run by FunSuite") for name in NOT_OFFERED)
     only_pfam = interproscan.members_not_run(["Pfam"], licensed={})
@@ -1279,7 +1311,7 @@ def test_the_members_of_a_run_and_the_ones_left_out(monkeypatch: pytest.MonkeyPa
 
 
 def test_the_run_config_sizes_the_executor_and_cuts_the_network(tmp_path: Path) -> None:
-    # Docker Desktop's VM of the author's host is 8.3 GB: never less than the 8 GB a TMbed or DeepTMHMM2 task asks
+    # Docker Desktop's VM of the author's host is 8.3 GB: never less than the 8 GB a DeepTMHMM2 task asks
     assert interproscan.executor_memory_mb(8_319_504_384) == 8192
     assert interproscan.executor_memory_mb(64 * 1024**3) == 65536
     assert interproscan.executor_memory_mb(None) is None
@@ -1346,8 +1378,9 @@ def test_run_interproscan_runs_every_installed_member_once_and_records_it(run_ho
     assert manifest["proteome"]["sha256"] == interproscan.proteome_sha256(proteome.proteins)
     assert [line[1:] for line in (out / "proteins.fasta").read_text().splitlines() if line.startswith(">")] == ["G1", "G2", "G3"]
     assert manifest["members"]["run"] == list(DEFAULT_APPLICATIONS)
-    assert manifest["members"]["deep_learning"] == ["DeepTMHMM2", "TMbed"]
+    assert manifest["members"]["deep_learning"] == ["DeepTMHMM2"]
     assert "SignalP-Euk" in manifest["members"]["not_run"] and "Phobius" in manifest["members"]["not_run"]
+    assert manifest["members"]["not_run"]["TMbed"].startswith("not run by FunSuite")  # card T329
     assert manifest["scheduling"] == {
         "engine_memory_bytes": 8_319_504_384,
         "executor_memory_mb": 8192,
@@ -1368,17 +1401,17 @@ def test_run_interproscan_runs_every_installed_member_once_and_records_it(run_ho
     assert len((run_host["nextflow"].parent / "nextflow_calls.txt").read_text().splitlines()) == 1
     interproscan.run_interproscan(run_host["genome"], output_dir=run_host["tmp"] / "results", skip_deep_learning=True)
     calls = (run_host["nextflow"].parent / "nextflow_calls.txt").read_text().splitlines()
-    assert len(calls) == 2 and "TMbed" not in calls[1] and "DeepTMHMM2" not in calls[1]
+    assert len(calls) == 2 and "DeepTMHMM2" not in calls[1] and "TMbed" not in calls[0] + calls[1]
     manifest = interproscan.load_interproscan_run(out)
     assert manifest["parameters"]["skip_deep_learning"] is True
-    assert manifest["members"]["not_run"]["TMbed"].startswith("deep-learning member left out")
+    assert manifest["members"]["not_run"]["DeepTMHMM2"].startswith("deep-learning member left out")
 
 
 def test_run_interproscan_fails_loudly_and_keeps_the_task_directories(run_host: dict) -> None:
     _fake_run_nextflow(run_host["tmp"] / "env", returncode=1)
     with pytest.raises(RuntimeError, match=r"InterProScan failed \(exit code 1; interproscan.tsv missing") as failure:
         interproscan.run_interproscan(run_host["genome"], output_dir=run_host["tmp"] / "results", cpus=1)
-    assert "RUN_TMBED_CPU" in str(failure.value)  # the log tail
+    assert "RUN_DEEPTMHMM2_CPU" in str(failure.value)  # the log tail
     out = run_host["tmp"] / "results" / "S1" / "interproscan"
     assert (out / "interproscan_work" / "ab" / "cdef12").is_dir()
     manifest = interproscan.load_interproscan_run(out)
@@ -1455,7 +1488,7 @@ def test_interproscan_is_no_bgc_mining_tool_and_runs_on_a_list_of_proteins(run_h
     assert record["proteome"]["proteins"] == 3 and record["proteome"]["contigs"] is None
     assert record["proteome"]["identifiers"] == "the locus tags of the BGC genes"
     assert record["proteome"]["sha256"] == interproscan.proteome_sha256(proteins)
-    assert record["members"]["deep_learning"] == ["DeepTMHMM2", "TMbed"]
+    assert record["members"]["deep_learning"] == ["DeepTMHMM2"]
     assert interproscan.interproscan_run_problems(out) == []
     assert not (out / "interproscan_work").exists() and any("InterProScan wrote 6 matches" in line for line in lines)
     # a record that sent no protein (an empty scope) needs no run to be readable

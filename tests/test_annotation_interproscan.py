@@ -65,7 +65,11 @@ BGCS: dict[str, list[str]] = {
 }
 #: InterProScan's library names of the localization and topology members (T275's, spec §4.1).
 LOCALIZATION_LIBRARIES = {"SignalP", "DeepTMHMM2", "TMbed", "Phobius", "DeepTMHMM"}
-DEEP_LEARNING = ["DeepTMHMM2", "TMbed", "SignalP-Euk"]
+#: The deep-learning members a run asks for: DeepTMHMM2 and SignalP 6 (TMbed is not run since card T329).
+DEEP_LEARNING = ["DeepTMHMM2", "SignalP-Euk"]
+#: The source run of the fixture was made before card T329, with TMbed: its record and JSON hold it. The stand-in
+#: InterProScan answers only for the members a run asks for, as InterProScan does, so TMbed's matches reach no run.
+FIXTURE_DEEP_LEARNING = ["DeepTMHMM2", "TMbed", "SignalP-Euk"]
 EVIDENCE = step_reports.bgc_annotate_evidence_table(ANNOTATOR)
 #: The oracle of the pathway rule (card T325), written by hand from Reactome's species list (release 97) and NCBI
 #: Taxonomy: the Reactome species whose lineage holds Fungi (taxid 4751).
@@ -204,8 +208,8 @@ class TestTheFixtureAndTheMembers:
         record = _record()
         assert interproscan.interproscan_run_problems(FIXTURE / "interproscan") == []
         assert record["results"]["json_bytes"] == (FIXTURE / "interproscan" / "interproscan.json").stat().st_size
-        assert record["members"]["run"] == [*interproscan.DEFAULT_APPLICATIONS, "SignalP-Euk"]
-        assert record["members"]["deep_learning"] == DEEP_LEARNING
+        assert record["members"]["run"] == [*interproscan.DEFAULT_APPLICATIONS, "TMbed", "SignalP-Euk"]  # before T329
+        assert record["members"]["deep_learning"] == FIXTURE_DEEP_LEARNING
         assert {r.id for r in SeqIO.parse(str(FIXTURE / "interproscan" / "proteins.fasta"), "fasta")} == {t for tags in BGCS.values() for t in tags}
 
     def test_every_analysis_of_the_release_has_a_use_and_the_deep_learning_ones_are_localization(self):
@@ -254,8 +258,10 @@ class TestTheRows:
     def test_every_installed_member_is_asked_for_the_deep_learning_ones_included(self, ingested):
         _sample, _report, fake = ingested
         (asked,) = fake.applications
-        assert asked == interproscan.expected_applications(fake.licensed()) == fake.record["parameters"]["applications"]
-        assert set(DEEP_LEARNING) <= set(asked)
+        assert asked == interproscan.expected_applications(fake.licensed())
+        # the source run's members (made before card T329) but TMbed
+        assert asked == [app for app in fake.record["parameters"]["applications"] if app != "TMbed"]
+        assert set(DEEP_LEARNING) <= set(asked) and "TMbed" not in asked  # card T329: TMbed is never asked for
 
     def test_the_run_of_the_scope_is_assembled_for_the_annotators_after_it(self, ingested):
         sample, report, _fake = ingested
@@ -264,14 +270,18 @@ class TestTheRows:
         record = interproscan.load_interproscan_run(run_dir)
         assert record["scope"] == {"proteins": "the proteins of the consolidated BGCs (BGC Annotate's scope, decision 41)", "annotator": ANNOTATOR}
         assert (record["proteome"]["proteins"], record["proteome"]["sequence_keys"], record["results"]["json_results"]) == (5, 5, 5)
-        assert record["members"]["run"] == _record()["members"]["run"] and record["members"]["deep_learning"] == DEEP_LEARNING
+        assert record["members"]["run"] == [*interproscan.DEFAULT_APPLICATIONS, "SignalP-Euk"]
+        assert record["members"]["deep_learning"] == DEEP_LEARNING
+        assert record["members"]["not_run"]["TMbed"].startswith("not run by FunSuite: TMbed 1.0.2")  # card T329
         (chunk,) = chunk_dirs(sample)
         assert record["chunks"] == [{"chunk": chunk.name, "results_taken": 5}] and [r["chunk"] for r in record["runs"]] == [chunk.name]
         assert record["results"]["json_bytes"] == (run_dir / "interproscan.json").stat().st_size
-        # InterProScan's own result objects, unchanged: the source run's for the five sequences
+        # InterProScan's own result objects, unchanged: the source run's for the five sequences, the matches of the
+        # members the run asked for (the source run's TMbed match, made before card T329, is not among them)
         assembled = {sequence_key(r["sequence"]): r for r in RunJsonStream(run_dir / "interproscan.json")}
         for result in _json()["results"]:
-            assert assembled[sequence_key(result["sequence"])]["matches"] == result["matches"]
+            asked = [m for m in result["matches"] if m["signature"]["signatureLibraryRelease"]["library"] != "TMbed"]
+            assert assembled[sequence_key(result["sequence"])]["matches"] == asked
         assert _summary(report)["run"]["dir"] == "bgc_annotate/interproscan"
         assert (_summary(report)["run"]["chunks"], _summary(report)["run"]["chunks_run_now"]) == (1, 1)
 
@@ -527,12 +537,17 @@ class TestTheMembers:
     def test_the_localization_members_are_counted_and_left_to_t275(self, ingested):
         _sample, report, _fake = ingested
         members = _summary(report)["members"]
-        for name in ("DeepTMHMM2", "TMbed"):
-            assert members[name]["status"] == "run" and members[name]["deep_learning"] is True
-            assert members[name]["locations_on_scope_proteins"] == 1  # AFUA_6G09540's signal peptide
-        # DeepTMHMM2 is a source of the localization annotator (spec §4.1); TMbed is not and gives no row there either
+        assert members["DeepTMHMM2"]["status"] == "run" and members["DeepTMHMM2"]["deep_learning"] is True
+        assert members["DeepTMHMM2"]["locations_on_scope_proteins"] == 1  # AFUA_6G09540's signal peptide
+        # DeepTMHMM2 is a source of the localization annotator (spec §4.1)
         assert members["DeepTMHMM2"]["rows"] == "none here: left to the localization annotator (T275)"
-        assert members["TMbed"]["rows"] == NOT_A_LOCALIZATION_SOURCE and "card T329" in NOT_A_LOCALIZATION_SOURCE
+        # TMbed is not run (decision 41, card T329): the summary says why, and nothing of it reaches the run
+        tmbed = members["TMbed"]
+        assert tmbed["status"] == "not_run" and tmbed["why"].startswith("not run by FunSuite: TMbed 1.0.2")
+        assert tmbed["locations_on_scope_proteins"] == 0
+        # a localization member found in a JSON that spec §4.1 does not name is counted, never a row (FunSuite runs none)
+        assert NOT_A_LOCALIZATION_SOURCE.startswith("none: not a localization source of spec §4.1")
+        assert "interproscan.NOT_OFFERED" in NOT_A_LOCALIZATION_SOURCE
         # the fixture holds no SignalP 6 prediction (the user's licensed copy, README): it ran and matched nothing here
         assert members["SignalP-Euk"]["status"] == "run" and members["SignalP-Euk"]["locations_on_scope_proteins"] == 0
         assert members["Phobius"]["status"] == "not_run" and "not installed" in members["Phobius"]["why"]
@@ -551,7 +566,7 @@ class TestTheMembers:
         assert (sample / EVIDENCE).read_bytes() == (full_sample / EVIDENCE).read_bytes()  # no localization row either way
         signalp = _summary(report)["members"]["SignalP-Euk"]
         assert signalp["status"] == "not_run" and signalp["rows"] == "none: the run did not have this member" and signalp["why"]
-        assert _summary(report)["run"]["deep_learning_members_run"] == ["DeepTMHMM2", "TMbed"]
+        assert _summary(report)["run"]["deep_learning_members_run"] == ["DeepTMHMM2"]
 
     def test_a_member_the_table_does_not_know_is_ingested_at_e3_with_a_warning(self, tmp_path):
         data = _json()
@@ -585,7 +600,8 @@ class TestTheMembers:
             },
         ]
         sample = _tree(tmp_path)
-        _run(sample, FakeInterProScan(data=data))
+        # InterPro-N is no member FunSuite runs: the stand-in serves its match anyway, as a run's JSON that holds it
+        _run(sample, FakeInterProScan(data=data, serve_unasked=True))
         rows = {r["db_name"]: r for r in _rows(sample, "AFUA_6G09770", "domain")}
         assert rows["InterPro-N"]["level_hint"] == "E4"
         assert (rows["PROSITE profiles"]["score"], rows["PROSITE profiles"]["score_kind"]) == ("14.25", "normalized_score")
@@ -717,6 +733,32 @@ class TestSequencesAndTheCache:
         report = _run(sample, fake)
         assert len(fake.chunks) == 1 and _tool_run(report).status == "done"
         assert report.metadata["cache"][ANNOTATOR]["chunks_run"] == 1
+
+    def test_a_chunk_made_while_tmbed_was_a_member_is_never_served(self, tmp_path, monkeypatch):
+        # Card T329: the members asked for, and their images, are in the cache key, so a chunk a run made while TMbed
+        # was in the set (its JSON holding TMbed's matches) is never read by a run without it: InterProScan runs again.
+        sample = _tree(tmp_path)
+        with_tmbed = [*interproscan.DEFAULT_APPLICATIONS, "TMbed"]
+        monkeypatch.setattr(interproscan_ingest, "expected_applications", lambda licensed=None: [*with_tmbed, *sorted(licensed or {})])
+        old = FakeInterProScan(serve_unasked=True)
+        first = _run(sample, old)
+        old_key = first.metadata["cache"][ANNOTATOR]["cache_key"]
+
+        def tmbed_matches() -> int:
+            return sum(
+                m["signature"]["signatureLibraryRelease"]["library"] == "TMbed"
+                for r in RunJsonStream(_assembled(sample) / "interproscan.json")
+                for m in r["matches"]
+            )
+
+        assert "TMbed" in old.applications[0] and tmbed_matches() == 1  # the source run's TMbed match (AFUA_6G09540)
+        monkeypatch.undo()
+        fake = FakeInterProScan()
+        second = _run(sample, fake)
+        cache = second.metadata["cache"][ANNOTATOR]
+        assert cache["cache_key"] != old_key and cache["chunks_run"] == 1 and len(fake.chunks) == 1
+        assert "TMbed" not in fake.applications[0] and tmbed_matches() == 0
+        assert _summary(second)["members"]["TMbed"]["status"] == "not_run"
 
     def test_another_install_changes_the_cache_key(self, tmp_path):
         sample = _tree(tmp_path)

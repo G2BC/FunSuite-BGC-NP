@@ -33,11 +33,12 @@ Once every chunk is done, :meth:`InterProScanIngest.finish` assembles the run of
 runner hands to the annotators that read it in the same step run (``Annotator.reads_runs``: ``localization``,
 ``transcription_factors``).
 
-The localization and topology members (SignalP, DeepTMHMM2, TMbed, Phobius) are the localization annotator's (T275,
-spec §4.1 ``signal_peptide`` / ``tm_topology``; it writes the rows of SignalP, DeepTMHMM2 and Phobius, the sources spec
-§4.1 names, and counts TMbed's): their matches are counted here, per member, and written as no row, so no localization
-row is ever made up. Which members the run had, and why the others did not run, is the record's (``members``), repeated
-in the run's summary.
+The localization and topology members (SignalP, DeepTMHMM2, Phobius) are the localization annotator's (T275, spec
+§4.1 ``signal_peptide`` / ``tm_topology``; it writes their rows): their matches are counted here, per member, and
+written as no row, so no localization row is ever made up. TMbed, InterProScan's other topology member, is not run
+(decision 41, card T329: ``interproscan.NOT_OFFERED``); a TMbed match in a run's JSON would be counted, never a row.
+Which members the run had, and why the others did not run, is the record's (``members``), repeated in the run's
+summary.
 
 A protein of the scope is tied to its result by its sequence key (spec §1.5), computed from the sequence InterProScan
 read: one set of rows per sequence, reported by the runner at every locus tag that carries it. A protein InterProScan
@@ -149,11 +150,12 @@ ARCHITECTURE_MEMBERS = ("Pfam", "NCBIFAM")
 #: The localization annotator owns these members' facts (spec §4.1, §8: ``signal_peptide``, ``tm_topology``).
 LOCALIZATION_CARD = "T275"
 #: The localization members spec §4.1 names as the sources of those facts; the localization annotator writes their rows.
-#: Another localization member of the run (TMbed) gives no row there either: it is counted (card T329).
+#: Any other localization member found in a run's JSON (TMbed, DeepTMHMM 1.0, SignalP-Prok: FunSuite runs none of them,
+#: ``interproscan.NOT_OFFERED``; TMbed since card T329) gives no row there either: it is counted.
 LOCALIZATION_SOURCE_MEMBERS = ("SignalP-Euk", "DeepTMHMM2", "Phobius")
 NOT_A_LOCALIZATION_SOURCE = (
     "none: not a localization source of spec §4.1 (SignalP 6, DeepTMHMM2 and Phobius); the localization annotator "
-    f"({LOCALIZATION_CARD}) counts it and writes no row (card T329)"
+    f"({LOCALIZATION_CARD}) counts it and writes no row (FunSuite does not run it: interproscan.NOT_OFFERED)"
 )
 
 
@@ -292,6 +294,7 @@ MEMBER_USES: dict[str, MemberUse] = {
     "signalpprok": MemberUse(_LOCALIZATION, None, None),
     "deeptmhmm": MemberUse(_LOCALIZATION, None, None),
     "deeptmhmm2": MemberUse(_LOCALIZATION, None, None),
+    # TMbed: not run since card T329 (interproscan.NOT_OFFERED); kept here so a TMbed match is never a domain row.
     "tmbed": MemberUse(_LOCALIZATION, None, None),
     "phobius": MemberUse(_LOCALIZATION, None, None),
 }

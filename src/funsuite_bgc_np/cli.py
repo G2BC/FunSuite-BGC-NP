@@ -1348,7 +1348,7 @@ def build_parser() -> argparse.ArgumentParser:
     interproscan_parser.add_argument(
         "--skip-deep-learning",
         action="store_true",
-        help="Leave out the deep-learning members (DeepTMHMM2, TMbed and SignalP 6), which take hours per thousand proteins on a CPU (docs/bgc_mining.md 2.1.2). The run records them as not run.",
+        help="Leave out the deep-learning members (DeepTMHMM2 and SignalP 6; FunSuite does not run TMbed, card T329), which take hours per thousand proteins on a CPU (docs/bgc_mining.md 2.1.2). The run records them as not run.",
     )
     interproscan_parser.add_argument(
         "--precalc-lookup",

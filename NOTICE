@@ -157,9 +157,10 @@ licences. FunSuite's licence does not change any of these terms.
   docs/third_party_licenses.md, sections 3.4.1 and 3.8.
 - The other InterProScan 6.0.3.0 members (T255): InterPro, Pfam, PRINTS and SFLD data are CC0 1.0
   and CATH's CC BY 4.0; the member tools in its images are GPL-2.0 (pftools, idrpred), GPL-3.0
-  (cath-tools, TreeGrafter), Apache-2.0 (TMbed) or BSD (HMMER); the terms of the AntiFam, CDD,
-  HAMAP, NCBIfam, PANTHER, PIRSF and PIRSR data and of five images were not found and are flagged,
-  with the licensed members, for the AGPL-3.0 public-release review (board decision 13).
+  (cath-tools, TreeGrafter) or BSD (HMMER) (TMbed, Apache-2.0, is not installed or run since card
+  T329); the terms of the AntiFam, CDD, HAMAP, NCBIfam, PANTHER, PIRSF and PIRSR data and of five
+  images were not found and are flagged, with the licensed members, for the AGPL-3.0 public-release
+  review (board decision 13).
   docs/third_party_licenses.md, section 3.4.1, lists each one.
 
 The programs `funsuite setup` installs in their own environments keep their own licences; several

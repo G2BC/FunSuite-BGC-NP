@@ -5,7 +5,9 @@ chromosome 6, trimmed, not a hand-written approximation. It exists so that `loca
 (`src/funsuite_bgc_np/bgc_annotate/localization.py`, spec `docs/bgc_annotate.md` §14) is tested against what InterProScan
 6.0.3.0 writes for its localization members: DeepTMHMM2's segments (signal peptide, helices, re-entrant and interfacial
 regions, the inside and outside regions of a membrane protein, a transit peptide) and TMbed's, which the annotator counts
-and does not turn into rows.
+and does not turn into rows. The run was made before card T329 took TMbed out of the member set (decision 41): the tests'
+stand-in InterProScan (`tests/annotation_interproscan_testkit.py`) serves only the members a run asks for, so TMbed's
+matches reach only the test of a JSON that holds a member the run did not ask for (`serve_unasked`).
 
 ## Provenance
 

@@ -11,10 +11,10 @@ tool run of its own (data dictionary §8.F):
   decisions 39 and 40), DeepTMHMM2 (the default set, decision 40) and Phobius (only when installed, decision 39). One
   ``signal_peptide`` or ``tm_topology`` row per location, ``method`` the member's own (``upstream:signalp@6.0i`` ...),
   level hint E3. The JSON is streamed one result at a time (:class:`~funsuite_bgc_np.interproscan.RunJsonStream`), as
-  ``interproscan_ingest`` reads it (T268). TMbed, a deep-learning member of the run, is not one of spec §4.1's sources:
-  its matches are counted in the summary and give no row (card T329 asks whether they should). A member the run did not
-  have (a licensed member not installed: the run's record says why) is a ``not_requested`` tool run with that reason,
-  and no row is made up for it.
+  ``interproscan_ingest`` reads it (T268). TMbed, InterProScan's other topology member, is not run (decision 41, card
+  T329: measured against DeepTMHMM2, it added nothing material; spec §14.8); a TMbed match in a run's JSON would be
+  counted in the summary and give no row. A member the run did not have (a licensed member not installed: the run's
+  record says why) is a ``not_requested`` tool run with that reason, and no row is made up for it.
 * **FunSuite's peroxisomal-signal rules** (``tool`` ``funsuite``, ``funsuite-heuristic:pts1`` / ``pts2``, level hint
   E4): PTS1, the C-terminal tripeptide ``[SAC][KRH][LM]``, and PTS2, the nonapeptide ``[RK][LVI].{5}[HQ][LAF]`` within
   the first 30 residues (spec §9 cites the consensus each extends; a row says whether its motif is also the classical
@@ -186,8 +186,8 @@ _SOURCE_NAMES = {_application_key(name) for source in MEMBER_SOURCES for name in
 def _is_source(name: str) -> bool:
     """A library name of the JSON (``SignalP``) or a member name of the record (``SignalP-Euk``) of a source member."""
     return _application_key(name) in _SOURCE_NAMES
-#: Why a localization member of the run that spec §4.1 does not name gives no row (TMbed; DeepTMHMM 1.0 and
-#: SignalP-Prok, which FunSuite never runs): one sentence with the InterProScan ingest's summary.
+#: Why a localization member found in the run that spec §4.1 does not name gives no row (TMbed, DeepTMHMM 1.0 and
+#: SignalP-Prok, which FunSuite never runs: TMbed since card T329): one sentence with the InterProScan ingest's summary.
 NOT_A_SOURCE = NOT_A_LOCALIZATION_SOURCE
 
 

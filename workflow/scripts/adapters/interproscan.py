@@ -24,8 +24,8 @@ class InterProScanAdapter(ToolAdapter):
     Config keys (a standalone adapter's mapping; the workflow has no ``interproscan:`` section since T316):
     ``install_dir`` (the InterProScan 6 install made by ``funsuite setup``, when it is neither
     ``FUNSUITE_INTERPROSCAN_DIR`` nor the default ``third_party/interproscan-6.0.3.0``), ``applications`` (list or comma-separated string of members;
-    empty: every member setup installed), ``skip_deep_learning`` (``true`` leaves out DeepTMHMM2, TMbed and
-    SignalP 6) and ``precalc_lookup`` (``true`` re-enables the online Matches API lookup, off by default
+    empty: every member setup installed), ``skip_deep_learning`` (``true`` leaves out DeepTMHMM2 and SignalP 6;
+    TMbed is not run, card T329) and ``precalc_lookup`` (``true`` re-enables the online Matches API lookup, off by default
     so a run stays local). ``threads`` becomes ``--cpus``. The run writes
     ``<output dir>/interproscan/``, which ``funsuite smips --interproscan-run`` can read. The adapter never
     imports the package: validation happens in the CLI.

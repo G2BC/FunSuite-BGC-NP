@@ -6,8 +6,10 @@ InterProScan run of the BGC proteins that ``interproscan_ingest`` makes earlier 
 proteins of the scope. These tests run ``interproscan_ingest`` before it with ``tests/annotation_interproscan_testkit.py`` standing
 in for InterProScan's and SMIPS's processes, which answer with a trimmed real run of InterProScan 6.0.3.0 on Af293
 chromosome 6 (DeepTMHMM2's and TMbed's matches of seven BGC genes, ``tests/fixtures/annotation/localization/``, README
-there) inside a synthetic results tree, and check the rows of each source, the tool runs (one per tool, a tool that did
-not run is ``not_requested`` with its reason and gives no row), TMbed counted without a row, a licensed member not
+there; made before card T329, which took TMbed out of the run: the stand-in serves only the members a run asks for)
+inside a synthetic results tree, and check the rows of each source, the tool runs (one per tool, a tool that did
+not run is ``not_requested`` with its reason and gives no row), TMbed not run (and, in a JSON that holds it, counted
+without a row), a licensed member not
 installed, no run to read, DeepLoc 2.1 not installed, and DeepLoc 2.1 installed through a stand-in driver whose table is
 synthetic (DeepLoc's academic licence forbids redistributing its output, README there), its chunks and its cache, the
 pre-flight and the wiring. SignalP 6's and Phobius's matches are synthetic too (licensed; Phobius is not installed on any
@@ -65,7 +67,10 @@ BGCS: dict[str, list[str]] = {
     "BGC_A": ["AFUA_6G00360", "AFUA_6G03480", "AFUA_6G03540", "AFUA_6G08480"],
     "BGC_B": ["AFUA_6G09530", "AFUA_6G13780", "AFUA_6G14060"],
 }
-DEEP_LEARNING = ["DeepTMHMM2", "TMbed", "SignalP-Euk"]
+#: The deep-learning members a run asks for (TMbed is not run since card T329) and those of the fixture's source run,
+#: made before it.
+DEEP_LEARNING = ["DeepTMHMM2", "SignalP-Euk"]
+FIXTURE_DEEP_LEARNING = ["DeepTMHMM2", "TMbed", "SignalP-Euk"]
 #: The run of the BGC proteins, as the readers are handed it (T316).
 RUN_DIR = "bgc_annotate/interproscan"
 
@@ -243,7 +248,7 @@ class TestTheContract:
         record = _record()
         assert interproscan.interproscan_run_problems(FIXTURE / "interproscan") == []
         assert record["results"]["json_bytes"] == (FIXTURE / "interproscan" / "interproscan.json").stat().st_size
-        assert record["members"]["deep_learning"] == DEEP_LEARNING and "SignalP-Euk" in record["members"]["run"]
+        assert record["members"]["deep_learning"] == FIXTURE_DEEP_LEARNING and "SignalP-Euk" in record["members"]["run"]
         libraries = {m["signature"]["signatureLibraryRelease"]["library"] for r in _json()["results"] for m in r["matches"]}
         assert libraries == {"DeepTMHMM2", "TMbed"}  # SignalP 6's predictions are not redistributed (README)
         assert set(_proteins()) == {tag for tags in BGCS.values() for tag in tags}
@@ -322,12 +327,27 @@ class TestTheInterProScanMembers:
         [transit] = _rows(sample, "AFUA_6G00360")
         assert (transit["feature_type"], transit["feature_id"]) == ("tm_topology", "DeepTMHMM2:TRANSIT_PEPTIDE")
 
-    def test_tmbed_is_counted_and_gives_no_row(self, annotated):
+    def test_tmbed_is_not_run(self, annotated):
+        # Decision 41, card T329: TMbed's output is a near subset of DeepTMHMM2's (spec §14.8), so the run never asks
+        # for it: no row, nothing counted, and the run's record says why
         sample, report = annotated
         assert not any(row["tool"] == "TMbed" for row in _table(sample))
+        assert _summary(report)["other_localization_members"] == {}
+        assert "TMbed" not in _summary(report)["interproscan"]["members_run"]
+        assert _summary(report)["interproscan"]["deep_learning_members_run"] == ["DeepTMHMM2", "SignalP-Euk"]
+        record = interproscan.load_interproscan_run(sample / RUN_DIR)
+        assert record["members"]["not_run"]["TMbed"].startswith("not run by FunSuite: TMbed 1.0.2")
+
+    def test_a_tmbed_match_in_the_json_is_counted_and_gives_no_row(self, tmp_path, annotated):
+        # A run's JSON that holds TMbed's matches (InterProScan asked for it, as before card T329): counted, never a row
+        sample = _tree(tmp_path)
+        report = _run(sample, fake=_fake(serve_unasked=True))
+        assert not any(row["tool"] == "TMbed" for row in _table(sample))
         tmbed = _summary(report)["other_localization_members"]["TMbed"]
-        assert tmbed["rows"] == NOT_A_LOCALIZATION_SOURCE and tmbed["status"] == "run" and tmbed["deep_learning"] is True
+        assert tmbed["rows"] == NOT_A_LOCALIZATION_SOURCE and tmbed["status"] == "in the JSON"
         assert tmbed["locations_on_scope_proteins"] > 0 and tmbed["scope_proteins_matched"] >= 2
+        full, _ = annotated
+        assert _table(full) == _table(sample)  # the same rows with or without TMbed's matches
 
     def test_one_tool_run_per_tool(self, annotated):
         _sample, report = annotated
@@ -413,6 +433,7 @@ class TestTheInterProScanMembers:
         fake = _fake(record=record)
         report = _run(sample, fake=fake)
         assert "SignalP-Euk" not in fake.applications[0] and set(DEEP_LEARNING) - {"SignalP-Euk"} <= set(fake.applications[0])
+        assert "TMbed" not in fake.applications[0]
         runs = _runs(report)
         assert runs["SignalP"].status == "not_requested" and runs["SignalP"].keys_searched is None
         assert runs["SignalP"].reason.startswith("SignalP-Euk was not part of the InterProScan run: ")

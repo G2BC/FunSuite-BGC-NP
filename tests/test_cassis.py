@@ -2171,12 +2171,12 @@ def _genome_wide_run(run_dir: Path, genome: Path, rows: str, applications=None, 
     return run_dir
 
 
-#: The genome-wide run's rows: SMIPS's members (Pfam, SUPERFAMILY, PROSITE patterns) and others (CDD, TMbed).
+#: The genome-wide run's rows: SMIPS's members (Pfam, SUPERFAMILY, PROSITE patterns) and others (CDD, DeepTMHMM2).
 GENOME_WIDE_ROWS = (
     "G1\tmd5\t37\tCDD\tcd00833\tPKS\t10\t30\t1.0E-9\tCDD\t20-10-2026\t-\t-\t-\t-\n"
     "G1\tmd5\t37\tPfam\tPF00109\tKS\t10\t30\t1.0E-9\tPfam\t20-10-2026\tIPR014030\tKS\tGO:0016746(InterPro)\t-\n"
     "G3\tmd5\t99\tPROSITE patterns\tPS00606\tKS\t5\t20\t-\tPROSITE patterns\t20-10-2026\tIPR018201\tKS AS\t-\t-\n"
-    "G3\tmd5\t99\tTMbed\tTMhelix\tTM\t40\t60\t-\tTMbed\t20-10-2026\t-\t-\t-\t-\n"
+    "G3\tmd5\t99\tDeepTMHMM2\tTM_HELIX\tTransmembrane alpha helix\t40\t60\t-\tDeepTMHMM2\t20-10-2026\t-\t-\t-\t-\n"
     "G6\tmd5\t21\tSUPERFAMILY\tSSF53901\tThiolase\t2\t20\t1.0E-9\tSUPERFAMILY\t20-10-2026\tIPR016039\tThiolase\t-\t-\n"
 )
 

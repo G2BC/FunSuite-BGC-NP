@@ -8,7 +8,9 @@ The unit tier runs no tool, so :class:`FakeInterProScan` stands in for the two p
 of a **source run** (a trimmed real run of InterProScan 6.0.3.0, ``tests/fixtures/annotation/*/interproscan/``):
 InterProScan's own result objects for those sequences, each named by every identifier the chunk gave its sequence (as
 InterProScan 6 names one sequence sent under two identifiers), and the source TSV's rows of those sequences under the
-chunk's identifiers. ``smips.pl``'s process answers with the rows of a source anchor table (``smips.pl``'s own output
+chunk's identifiers, keeping, as InterProScan does, only the matches of the members the run asked for: the source runs
+were made before card T329 and hold TMbed's matches, a member FunSuite no longer runs (``serve_unasked`` serves every
+match, for a test of a run's JSON that holds a member it did not ask for). ``smips.pl``'s process answers with the rows of a source anchor table (``smips.pl``'s own output
 on the source run) whose gene the chunk sent: ``smips.pl`` classifies each gene from that gene's rows alone, so this is
 what it writes for the chunk. The install is the source run's release, member data and licensed members.
 
@@ -31,6 +33,7 @@ from unittest import mock
 from Bio import SeqIO
 
 from funsuite_bgc_np.consolidation.parsers.smips import SMIPS_ANCHOR_DOMAINS_HEADER
+from funsuite_bgc_np.interproscan import NOT_OFFERED, _application_key, member
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 INGEST_FIXTURE = REPO_ROOT / "tests" / "fixtures" / "annotation" / "interproscan_ingest"
@@ -55,9 +58,10 @@ class FakeInterProScan:
     ``data`` replaces the source run's JSON (a test edits a result), ``record`` its record (the release and member data
     of the install are read from it), ``smips_table`` the anchor table ``smips.pl`` answers from (``None``: no anchor).
     ``fail`` makes Nextflow exit 1 and write nothing; ``smips_fail`` makes ``smips.pl`` exit 2; ``drop`` names
-    identifiers InterProScan returns no result for; ``installed`` ``False`` is no install at all. ``chunks`` lists the
-    identifiers each InterProScan run was sent, ``smips_runs`` counts ``smips.pl``'s runs and ``applications`` the
-    members each run asked for."""
+    identifiers InterProScan returns no result for; ``installed`` ``False`` is no install at all; ``serve_unasked``
+    keeps the matches of members the run did not ask for (by default they are dropped, as InterProScan never reports
+    a member it did not run). ``chunks`` lists the identifiers each InterProScan run was sent, ``smips_runs`` counts
+    ``smips.pl``'s runs and ``applications`` the members each run asked for."""
 
     def __init__(
         self,
@@ -70,6 +74,7 @@ class FakeInterProScan:
         smips_fail: bool = False,
         drop: Sequence[str] = (),
         installed: bool = True,
+        serve_unasked: bool = False,
     ) -> None:
         self.source_dir = Path(source_dir)
         records = sorted(self.source_dir.glob("*_interproscan_run.json"))
@@ -84,6 +89,7 @@ class FakeInterProScan:
         self.smips_fail = smips_fail
         self.drop = set(drop)
         self.installed = installed
+        self.serve_unasked = serve_unasked
         self.chunks: list[list[str]] = []
         self.applications: list[list[str]] = []
         self.smips_runs = 0
@@ -112,12 +118,24 @@ class FakeInterProScan:
 
     # ------------------------------------------------------------------ the two processes
 
+    def _asked(self, library: str, applications: Sequence[str]) -> bool:
+        """Whether InterProScan reports a match of ``library`` (the JSON's library name) in a run of ``applications``: a
+        member it knows only when asked for, a member FunSuite does not run (``NOT_OFFERED``: TMbed ...) never, any other
+        library (``SignalP``, the JSON's name of SignalP-Euk; a later release's member) as the source run has it."""
+        if self.serve_unasked:
+            return True
+        known = member(library)
+        if known is not None:
+            return known.name in applications
+        return _application_key(library) not in {_application_key(name) for name in NOT_OFFERED}
+
     def _interproscan_process(self, cmd: Sequence[str], **_kwargs: Any) -> SimpleNamespace:
         fasta, out_dir = Path(_value(cmd, "--input")), Path(_value(cmd, "--outdir"))
         prefix = _value(cmd, "--outprefix")
         sent = [(record.id, _normal(str(record.seq))) for record in SeqIO.parse(str(fasta), "fasta")]
         self.chunks.append([identifier for identifier, _ in sent])
-        self.applications.append(_value(cmd, "--applications").split(","))
+        asked = _value(cmd, "--applications").split(",")
+        self.applications.append(asked)
         if self.fail:
             return SimpleNamespace(returncode=1)
         names: dict[str, list[str]] = {}
@@ -130,6 +148,11 @@ class FakeInterProScan:
             if identifiers:
                 result = copy.deepcopy(result)
                 result["xref"] = [{"name": identifier, "id": identifier} for identifier in identifiers]
+                result["matches"] = [
+                    match
+                    for match in result.get("matches") or []
+                    if self._asked(str(((match.get("signature") or {}).get("signatureLibraryRelease") or {}).get("library")), asked)
+                ]
                 results.append(result)
         document = {key: value for key, value in self.data.items() if key != "results"}
         document["results"] = results
@@ -137,6 +160,8 @@ class FakeInterProScan:
         with open(out_dir / f"{prefix}.tsv", "w", encoding="utf-8") as handle:
             for line in self.tsv_lines:
                 cells = line.split("\t")
+                if len(cells) > 3 and not self._asked(cells[3], asked):
+                    continue
                 for identifier in names.get(self._source_ids.get(cells[0], ""), []):
                     handle.write("\t".join([identifier, *cells[1:]]))
         (out_dir / "interproscan_trace.txt").write_text(

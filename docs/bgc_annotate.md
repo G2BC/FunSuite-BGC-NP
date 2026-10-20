@@ -211,7 +211,7 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `peptidase_family` | T273 | sequence_similarity | MEROPS |
 | `transporter_tc` | T274, T285 | sequence_similarity (T274), ml_prediction (T285) | TCDB family/subfamily |
 | `transporter_substrate` | T274, T285 | sequence_similarity (T274), ml_prediction (T285) | substrate transfer |
-| `signal_peptide`, `tm_topology` | T275 | ml_prediction | the InterProScan run's SignalP 6 (fast, eukaryotic; the user's licensed copy, installed by `funsuite setup --licensed-package`, decisions 39 and 40, T293), DeepTMHMM2 (InterProScan 6.0.3.0's own image, decision 40) and Phobius (run only when the user's licensed archive is installed, decision 39). TMbed, a deep-learning member of the same run, is not one of these sources: its matches are counted and give no row (§14, card T329) |
+| `signal_peptide`, `tm_topology` | T275 | ml_prediction | the InterProScan run's SignalP 6 (fast, eukaryotic; the user's licensed copy, installed by `funsuite setup --licensed-package`, decisions 39 and 40, T293), DeepTMHMM2 (InterProScan 6.0.3.0's own image, decision 40) and Phobius (run only when the user's licensed archive is installed, decision 39). TMbed, InterProScan's other topology predictor, is not run (decision 41, card T329: its output was a near subset of DeepTMHMM2's, §14.8) |
 | `subcellular_location` | T275 | ml_prediction | DeepLoc 2.1, Fast model (ESM-1b), run on the BGC genes in Step 2 from the user's licensed copy when it is installed (decision 40, T293; `funsuite deeploc2` runs it alone): one row per localization and per membrane type it called, with the probability, every probability and the sorting signals it called in the qualifiers (§14), `method` `upstream:deeploc@2.1` |
 | `peroxisomal_signal` | T275 | rule_based_inference | PTS1 / PTS2 rules (§9, §14) |
 | `tf_dbd_family`, `tf_subtype`, `tf_candidate` | T276 | rule_based_inference | TF rules on the PI's domain list |
@@ -479,7 +479,7 @@ also adds the tool to `docs/third_party_licenses.md` and `NOTICE`. Tools already
 | Tool / data | Card | Applicability on fungi | Licence |
 |---|---|---|---|
 | antiSMASH 8.0.4 (`--taxon fungi`) | T267 | rule detections, Pfam/TIGRFAM, GO, CASSIS motifs: primary/secondary; NRPS/PKS specificity, KR stereochemistry, T2PKS, RRE, Resfams, smCOG: capped (E4); TFBS (bacterial PWMs) and TTA codons: capped (E5, never a role). Measured by T267 on two 13-toggle runs of A. fumigatus Af293 (chromosomes 5 and 6): the RiPP modules (lanthi-, lasso-, sacti-, thiopeptides), RRE, T2PKS, TTA (antiSMASH skips it below a GC content of 0.65; Af293 is 0.49) and the halogenase, MITE and extra-profile gene functions emit nothing; every other module does (§11) | AGPL-3.0 (verified) |
-| InterProScan 6 and its members | T268, T275 | taxon-agnostic models: primary; SignalP 6 in its eukaryotic mode, DeepTMHMM2, Phobius: secondary (localization: E3 hints, never a role, §5). T255 pins and installs 6.0.3.0, released upstream on 2026-10-15 (decision 39); T268 ingests its run (§12) | InterProScan Apache-2.0 (verified); member licences per decision 32. SignalP 6.0: DTU Health Tech academic licence (verified: the licence file of the user's package, read 2026-10-19), installed only from the user's own copy (decision 40, T293) and never redistributed; DeepTMHMM2: "The downloadable version is free for academic use. Please inquire for commercial licensing." (README of `fteufel/DeepTMHMM2`; no LICENSE file, GitHub API `license: null`; its pyproject classifier says MIT; verified 2026-10-19), run from InterProScan's own image; Phobius run only when installed (decision 39). All three are flagged for the AGPL review (decision 13) |
+| InterProScan 6 and its members | T268, T275 | taxon-agnostic models: primary; SignalP 6 in its eukaryotic mode, DeepTMHMM2, Phobius: secondary (localization: E3 hints, never a role, §5). T255 pins and installs 6.0.3.0, released upstream on 2026-10-15 (decision 39); T268 ingests its run (§12) | InterProScan Apache-2.0 (verified); member licences per decision 32. SignalP 6.0: DTU Health Tech academic licence (verified: the licence file of the user's package, read 2026-10-19), installed only from the user's own copy (decision 40, T293) and never redistributed; DeepTMHMM2: "The downloadable version is free for academic use. Please inquire for commercial licensing." (README of `fteufel/DeepTMHMM2`; no LICENSE file, GitHub API `license: null`; its pyproject classifier says MIT; verified 2026-10-19), run from InterProScan's own image; Phobius run only when installed (decision 39). All three are flagged for the AGPL review (decision 13). TMbed (Apache-2.0, GitHub API `spdx_id`, read 2026-10-20) is not run (decision 41, card T329, §14.8) |
 | DeepLoc 2.1 (Fast model, ESM-1b) | T275 (install T293) | secondary: a eukaryotic localization predictor, localization evidence only (a hint, never a role, §5); its Fast model reads at most 1022 residues (the first and last 511 of a longer protein). Fungal cells have no plastid: a "Plastid" call and the chloroplast and thylakoid transit-peptide signals are kept as DeepLoc wrote them, marked not applicable on fungi and hinted E5 (§14) | DTU Health Tech academic licence (verified: the licence file of the user's package, read 2026-10-19): use and copies for internal research at one site, no redistribution, no modification; installed only from the user's own copy (decision 40) and never redistributed; flagged for the AGPL review (decision 13). The ESM-1b weights it reads come from fair-esm (`facebookresearch/esm`, MIT), downloaded at setup |
 | SMIPS anchors | T268 | primary (made for fungal NRPS/PKS anchors) | as `docs/third_party_licenses.md` records |
 | CoreFinder, BiG-SCAPE, FunBGCeX, starfish (`find` + `classify`), and the core genes f-BGM and icsbgc name | T269 | CoreFinder: ML, capped at E4 (P3); BiG-SCAPE families, FunBGCeX similar BGC: BGC context; starfish: the captain gene only (decision 36); f-BGM's core enzymes: its core-enzyme model, ML, E4; icsbgc's PF05141 anchors: a profile HMM, E3 (§13) | as `docs/third_party_licenses.md` records |
@@ -611,10 +611,10 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
 1. **How it runs, and how a gene finds its result.** Through the runner's per-key cache and chunks (§2.1, T265; at most 1,000
    proteins a chunk, chunks one after the other with every CPU of the step): `describe` reads the install
    (`funsuite_install.json`: the release, the member data releases, the image digests) and the members it holds
-   (`interproscan.expected_applications`: the 20 free members and SignalP-Euk when the user's licensed copy is installed;
-   the deep-learning ones, DeepTMHMM2, TMbed and SignalP 6, are always run), which with the SMIPS clone's commit, this module's
-   version, its architecture and pathway rules (item 3) and the FunSuite version make the cache key, so a re-run with
-   nothing changed starts no InterProScan and a scope that gained proteins runs InterProScan on the new ones alone. `annotate` verifies InterProScan again
+   (`interproscan.expected_applications`: the 19 free members FunSuite runs and SignalP-Euk when the user's licensed copy is
+   installed; the deep-learning ones, DeepTMHMM2 and SignalP 6, are always run; TMbed is not run, decision 41, card T329,
+   §14.8), which with the SMIPS clone's commit, this module's version, its architecture and pathway rules (item 3) and
+   the FunSuite version make the cache key, so a re-run with nothing changed starts no InterProScan and a scope that gained proteins runs InterProScan on the new ones alone. `annotate` verifies InterProScan again
    (`interproscan.prepare_interproscan`: the container engine must answer), writes one FASTA record per locus tag of each
    sequence key of its chunk (the normalized translation, §1.5) and runs `interproscan.run_interproscan_on_proteins` on it:
    the command and record of `funsuite interproscan` (`build_interproscan_command` with every member, `--goterms --pathways
@@ -665,9 +665,9 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
    `miner_core_call` row from SMIPS: `anchor_type`, `domain_arrangement`, the merged `domains` (name, type, start, stop, InterPro accessions and descriptions), `cassis_anchor_candidate`
    (`smips2cassis.pl` would pass it to `cassis.pl`), `smips_genes` and `source_file`.
 2. **The localization members (T275) and the deep-learning members (decision 41).** SignalP 6, DeepTMHMM2,
-   TMbed, Phobius (and DeepTMHMM 1.0, SignalP-Prok, which FunSuite does not run) predict signal peptides and topology:
-   those facts are the localization annotator's `signal_peptide` and `tm_topology` (§4.1, §8, §14: it writes the rows of
-   SignalP 6, DeepTMHMM2 and Phobius, the sources §4.1 names, and counts TMbed's, card T329), with the evidence class of an
+   Phobius (and DeepTMHMM 1.0, SignalP-Prok and, since card T329, TMbed, which FunSuite does not run) predict signal
+   peptides and topology: those facts are the localization annotator's `signal_peptide` and `tm_topology` (§4.1, §8,
+   §14: it writes the rows of SignalP 6, DeepTMHMM2 and Phobius, the sources §4.1 names), with the evidence class of an
    ML prediction, and §5 rule 1 keeps them from raising a gene's level. The
    ingest writes no row from them: it counts their locations on the scope's proteins, per member, in its summary. The
    deep-learning members are always run (decision 41: there is no `--skip-deep-learning` in BGC Annotate; the standalone
@@ -757,7 +757,10 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
    fungal codes) changes the key, so rows made by another reading are never served, and the chunks run InterProScan and
    SMIPS again although the tool run would be the same. T325 changed the reading (version 3): a tree annotated before it
    runs InterProScan once more on every protein (82 min on Af293 chromosome 6's 177 BGC proteins, item 8); card T333
-   proposes re-reading the chunks' kept raw files instead when only the reading changed.
+   proposes re-reading the chunks' kept raw files instead when only the reading changed. Card T329 took TMbed out of the
+   members asked for: the members and their images are in the key, so a chunk made with TMbed (its JSON holding TMbed's
+   matches) is never served, and a tree annotated before T329 runs InterProScan once more on every protein, without
+   TMbed (about 59 min of tasks on those 177 proteins: item 8's 83 min less TMbed's 24).
 7. **Wiring and the pre-flight.** The annotator reads no BGC Mining tool's output (`reads_bgc_mining_tools` is empty):
    every run has it, a config without `tools.bgc_annotate` and a web job run it whatever their BGC Mining tools, and the
    `bgc_annotate` rule declares no InterProScan input. Its `required_tools` are `interproscan` (the install, every
@@ -774,7 +777,8 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
    CPUs, nothing cached). **InterProScan on the BGC proteins: one chunk, 21 members (the deep-learning ones and SignalP 6
    included), exit status 0, 4,943 s (82 min) wall**, 61 tasks whose times add up to 83 min: TMbed 24 min, CATH (Gene3D and
    FunFam) 19 min, DeepTMHMM2 16 min, PANTHER 6 min, NCBIFAM 4 min, Pfam 4 min, SignalP 6 3 min, the 13 other members and the input and output steps 7 min together;
-   the deep-learning members are 43 min, 52 % (68 % genome-wide). The largest task peak was TMbed's, 7.75 GB (DeepTMHMM2
+   the deep-learning members are 43 min, 52 % (68 % genome-wide; since card T329 TMbed is not run, §14.8, and the same
+   run would be about 59 min of tasks, the deep-learning members 19 min). The largest task peak was TMbed's, 7.75 GB (DeepTMHMM2
    6.99 GB, SignalP 6 3.19 GB), inside the 8.3 GB VM (the container samples, every 30 s, never passed 6.4 GiB); `smips.pl`
    took 0.8 s on the chunk's 595 rows of its five members. The whole step took 5,292 s (88 min): InterProScan 82 min,
    DeepLoc 2.1 5.6 min (`localization`), the other annotators seconds; the step's process peaked at 0.47 GB and its largest
@@ -932,11 +936,12 @@ gene's level on their own (§5 rule 1, P3). It has three sources, and the report
    `method` `upstream:<tool>@<release>` (`upstream:deeptmhmm2@0.1.0`), level hint E3 (§5 rule 1), and the qualifiers
    `source` `interproscan6`, `interproscan_version`, `member`, `library`, `signature_name`, `signature_description`,
    `model` (InterProScan's `model-ac`, `SignalP_fast_eukarya`) and `fragments` of a discontinuous location. An accession
-   of a source this table does not map (a later release's) gives no row and a warning naming it. **TMbed**, a
-   deep-learning member of the default set, is not one of §4.1's sources: its matches are counted in the summary and give
-   no row anywhere (`interproscan_ingest` says the same; card T329 asks whether TMbed should give rows or leave the default
-   set). **A member the run did not have** (the record's `members.not_run`: a licensed member whose copy is not installed)
-   is a `not_requested` tool run whose reason is the record's, and gives no row: nothing is made up for it.
+   of a source this table does not map (a later release's) gives no row and a warning naming it. **TMbed**, InterProScan's
+   other topology predictor, is not run (decision 41, card T329: item 8; `interproscan.NOT_OFFERED`, so the run's record
+   lists it among the members not run, with why); a TMbed match found in a run's JSON would be counted in the summary
+   (`other_localization_members`) and give no row anywhere, like DeepTMHMM 1.0's or SignalP-Prok's. **A member the run
+   did not have** (the record's `members.not_run`: a licensed member whose copy is not installed) is a `not_requested`
+   tool run whose reason is the record's, and gives no row: nothing is made up for it.
 2. **The peroxisomal-signal rules** (`tool` `funsuite`, `tool_version` the package's, level hint E4,
    `rule_based_inference`), on every protein of the scope. PTS1 (`funsuite-heuristic:pts1`): the C-terminal tripeptide
    `[SAC][KRH][LM]` (after the terminal `*` the sequence key removes), one row `PTS1:<tripeptide>` at its three residues.
@@ -974,7 +979,8 @@ gene's level on their own (§5 rule 1, P3). It has three sources, and the report
    every protein.
 5. **Coverage.** `metadata.annotator_summaries.localization`: the run (the members and deep-learning members run), each
    source (run or not and why, deep learning, version, its locations and proteins on the scope, the
-   genes with its rows), the other localization members (TMbed: counted, no row), the accessions not mapped, the PTS hits
+   genes with its rows), the other localization members found in the JSON (counted, no row; none in a run since card
+   T329, which stopped running TMbed), the accessions not mapped, the PTS hits
    (genes, classical and extended rows), DeepLoc (status, or why not; version, manifest sha256, proteins predicted now
    and from the cache, driver runs, wall time, the calls per localization, membrane type and signal, the calls not
    applicable on fungi and the clipped genes), and the rows per feature type and per tool.
@@ -991,8 +997,8 @@ gene's level on their own (§5 rule 1, P3). It has three sources, and the report
    43 `signal_peptide` (24) and 3 `peroxisomal_signal`; by tool SignalP 21 rows on 21 proteins, DeepTMHMM2 560 on 66,
    DeepLoc 416 on 177, the rules 3 (PTS1 SKL of AFUA_6G03540, PTS2 of AFUA_6G03480 and AFUA_6G11980, all three the
    classical consensus); Phobius `not_requested` (not installed, card T306); TMbed's 243 locations on 56 proteins counted
-   and given no row. DeepLoc 2.1's calls: Cytoplasm 97, Nucleus 42, Extracellular 27, Endoplasmic reticulum 18, Cell
-   membrane 14, Lysosome/Vacuole 10, Mitochondrion 9, Golgi apparatus 4, Peroxisome 3 genes; membrane types Soluble
+   and given no row (TMbed still ran then: card T329, item 8). DeepLoc 2.1's calls: Cytoplasm 97, Nucleus 42,
+   Extracellular 27, Endoplasmic reticulum 18, Cell membrane 14, Lysosome/Vacuole 10, Mitochondrion 9, Golgi apparatus 4, Peroxisome 3 genes; membrane types Soluble
    129, Transmembrane 41, Peripheral 19, Lipid anchor 3; no Plastid call (AFUA_6G12670, whose Plastid call T293 saw, is
    no BGC gene); 16 proteins longer than 1,022 residues. The step took 332 s, 325 s of them DeepLoc's one driver process
    (ESM-1b loaded once; T293 measured 55 s on 20 proteins), whose maximum resident set was 6.3 GB (the runner's own
@@ -1004,6 +1010,49 @@ gene's level on their own (§5 rule 1, P3). It has three sources, and the report
    `not_requested` with the record's reason and give no row, and the DeepLoc rows are byte-identical to the full run's;
    with DeepLoc not installed the pre-flight says so, its tool run is `not_requested` and the other rows are the full
    run's.
+8. **TMbed against DeepTMHMM2: DeepTMHMM2 is kept, TMbed is not run** (decision 41, the user, 2026-10-20: "TMbed and
+   DeepTMHMM2 are complementary or generate the same kind of output. If the output of both tools are complementary keep
+   both, else keep just one and choose it by the best cost-benefit."; card T329, whose Outcome holds every number).
+   Measured on both tools' own outputs as InterProScan 6.0.3.0 reports them (TMbed 1.0.2, DeepTMHMM2 0.1.0), Af293
+   chromosome 6 (`NC_007199.1`): T256's genome-wide run (1,248 proteins, 1,245 distinct sequences) and T316's run of the
+   177 BGC proteins; each tool's predictions of those 177 proteins are identical in the two runs, so every difference
+   below is between the tools, not run-to-run noise.
+   - *Complementary* was defined before the call: a tool complements the other when it reports a kind of output the
+     other has no equivalent for, or when its own calls that the other lacks (proteins with a transmembrane segment,
+     segments, signal peptides) reach 5 % of its calls of that kind and most of them are supported by an independent
+     predictor (DeepLoc 2.1's membrane type, SignalP 6). Under 5 % a tool's own calls change at most one or two of the
+     36 to 41 transmembrane proteins of a 177-protein scope, and these rows are E3 hints that never decide a role (§5
+     rule 1).
+   - *Kinds of output.* TMbed writes five: `Signal_peptide` and transmembrane helices and beta strands, each with its
+     orientation (`TMhelix_in-to-out`, `TMhelix_out-to-in`, `TMbeta_*`). DeepTMHMM2 writes those (`SIGNAL_PEPTIDE`,
+     `TM_HELIX`, `TM_BETA`; the orientation is its `INSIDE` / `OUTSIDE` regions) and three TMbed has none of:
+     `REENTRANT`, `INTERFACIAL` and `TRANSIT_PEPTIDE`. Neither membrane type reaches FunSuite (DeepTMHMM2 predicts one,
+     InterProScan's parser drops it; TMbed predicts none), nor a score.
+   - *Agreement.* Genome-wide: a transmembrane segment on 223 proteins by both, 42 by DeepTMHMM2 only, 2 by TMbed only
+     (the 177 BGC proteins: 35, 6, 1); the same number of segments on 182 of the 223 (82 %); 1,450 of TMbed's 1,473
+     segments overlap one of DeepTMHMM2's 1,551 (98.4 %), with the same orientation on 1,409 (97.2 %) and a median
+     boundary difference of 1 to 2 residues; the one beta barrel (AFUA_6G05110, Tom40/porin) has the same 19 strands in
+     both. Signal peptides: 100 by both, 4 by TMbed only, none by DeepTMHMM2 only (BGC proteins: the same 22).
+   - *What one finds that the other does not.* TMbed's own calls: 2 transmembrane proteins (0.9 % of its 225), neither
+     supported by DeepLoc 2.1 (AFUA_6G00480, a 12-residue helix at the N terminus of a 107-residue protein; AFUA_6G04470,
+     two lone 5- and 6-residue beta strands; both Soluble), 23 segments (1.6 %) and 4 signal peptides (3.8 %), three of
+     them residues 1-5 before a helix and one (AFUA_6G00570) that SignalP 6 also calls. DeepTMHMM2's own: 42
+     transmembrane proteins (15.8 % of its 265), 32 of them DeepLoc 2.1 "Transmembrane" (76 %; the BGC proteins: 5 of
+     6), mostly single anchors near a terminus that TMbed misses (the ER-anchored cytochromes P450 AFUA_6G03090,
+     AFUA_6G08460 and AFUA_6G14360, FAD monooxygenases, type II glycosyltransferases and mannosidases, Alg14), and 101
+     segments (6.5 %), including helices it splits in two around one residue (39 such pairs). Under the definition
+     DeepTMHMM2 complements TMbed and TMbed does not complement DeepTMHMM2: the outputs are not complementary.
+   - *Cost* (Docker Desktop, linux/amd64 images under emulation): genome-wide TMbed 181 min and DeepTMHMM2 132 min of
+     task time (8.7 and 6.3 s per protein; 699 and 501 CPU-minutes; peaks 7.7 and 7.4 GB); on the 177 BGC proteins 24
+     and 16 min (8.1 and 5.4 s per protein; 219 and 122 CPU-minutes; peaks 7.75 and 6.99 GB); images 16.5 and 16.7 GB
+     on disk. Licences: TMbed Apache-2.0; DeepTMHMM2 free for academic use (decision 40, flagged for decision 13's
+     review), the one point in TMbed's favour.
+   - *The call.* Keep DeepTMHMM2: cheaper (TMbed takes 1.4 to 1.5 times its time and 1.4 to 1.8 times its CPU), and
+     richer (every kind TMbed reports plus three, and the extra calls an independent predictor supports). TMbed leaves
+     the member set (`interproscan.NOT_OFFERED`, so a run's record says why); setup no longer pulls its image (one
+     already pulled stays); BGC Annotate's InterProScan run is about 59 instead of 83 min of tasks on these 177
+     proteins. Should decision 13's review exclude an academic-only member from the default set, TMbed is the licence-
+     clean replacement, and these numbers are what it would lose.
 
 ## 15. The transcription-factor annotator (`transcription_factors`, T276)
 

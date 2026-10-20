@@ -517,7 +517,9 @@ To see it: `jq '.metadata.tool_runs.antiSMASH_8' results/<sample>/consolidated/f
 `funsuite setup --tools interproscan` (`src/funsuite_bgc_np/interproscan.py`; `smips` requires the step) installs
 InterProScan **6.0.3.0** (tag commit `f3dd58b`, board decision 39) on the InterPro **110.0** data into
 `third_party/interproscan-6.0.3.0/` (or `FUNSUITE_INTERPROSCAN_DIR`), with **every free member** the release offers
-(decision 32 as amended by 39) and the licensed members whose copy you installed. Nothing downloads at run time: InterProScan
+(decision 32 as amended by 39) **but TMbed** (decision 41, card T329: measured against DeepTMHMM2 on Af293 chromosome 6, its
+output was a near subset of DeepTMHMM2's for 1.4 to 1.5 times the run time, `docs/bgc_annotate.md` §14.8) and the licensed
+members whose copy you installed. Nothing downloads at run time: InterProScan
 6 would fetch missing data (its `DOWNLOAD` process) and Nextflow would pull missing images, so setup does both, pinned:
 
 - the pipeline clone at the tag, refused at another commit;
@@ -554,7 +556,7 @@ Nextflow. GO terms and pathways come from the InterPro archive (`goterms*.json`,
 | SFLD | `sfld-4` | `interpro/sfld:ebiftp` | yes |
 | SMART | `smart-9.0` | `interpro/smart:1.0` | yes |
 | SUPERFAMILY | `superfamily-1.75` | `interpro/hmmer:3.3` | yes |
-| TMbed (deep learning) | none (models in the image) | `interpro/tmbed:1.0.2` | yes |
+| TMbed (deep learning) | none (models in the image) | `interpro/tmbed:1.0.2` (not pinned or pulled since T329) | **no: not run** (decision 41, card T329; `interproscan.NOT_OFFERED`) |
 | SignalP-Euk (licensed) | your SignalP 6 fast copy (`third_party/signalp6`), `mode = 'fast'` | `interpro/signalp:6.0i` | when your copy is installed |
 | Phobius (licensed) | your Phobius 1.01 copy | `interpro/phobius:1.01` (digest pinned, not pulled) | not installable yet (card T306) |
 
@@ -596,8 +598,11 @@ present.
 | `interpro/cath:0.16.10`, `interpro/sfld:ebiftp`, `interpro/fingerprintscan:3.597.ebiftp`, `interpro/ncoils:2.2.1`, `interpro/idrpred:1.0.3`, `interpro/cdd:1.0` | 0.75 GB | 2.94 GB | 3–14 s each |
 | **14 images** | **15.5 GB** | **44.6 GB** | |
 
-So a complete install needs about **36 GB** under `third_party/` and **45 GB** in the container engine; FunFam (14 GB) and
-the two deep-learning images (33 GB on disk) dominate, as expected. The pre-flight of the complete install takes about 4 s.
+So a complete install needed about **36 GB** under `third_party/` and **45 GB** in the container engine; FunFam (14 GB) and
+the two deep-learning images (33 GB on disk) dominated, as expected. Since card T329 TMbed's image is not pulled: 13 images,
+about 9.5 GB to pull and 28 GB in the engine (an `interpro/tmbed:1.0.2` a host pulled before is left where it is; a
+`funsuite_install.json` written before lists TMbed, which no run asks for, and the next `funsuite setup --tools
+interproscan` rewrites it without downloading or pulling anything). The pre-flight of the complete install takes about 4 s.
 
 **Verified offline** on the first 50 proteins of NC_007199.1 (18,099 residues; Af293 chromosome 6), 2026-10-20: every
 installed member (the 20 free ones and SignalP-Euk from the user's copy, through `licensed.conf`), `--goterms --pathways`,
@@ -648,14 +653,14 @@ T256's paths were `funsuite interproscan` (alone), the `interproscan` tool of `f
 - **Proteins.** One per gene identifier, the CDS's `locus_tag` (else `gene`, `ID`, `Name` or `protein_id`), from its `/translation`
   or the translation `genome_io.derive_cds_translation` gives, the longest isoform, a terminal `*` stripped: the proteome SMIPS has
   always sent, written to `results/<sample>/interproscan/proteins.fasta`; its sha256 (of `>id\nsequence\n` per protein) is recorded.
-- **Command.** `build_interproscan_command` with every member the install holds (`interproscan.expected_applications`: the 20 free
-  members, plus SignalP-Euk when your licensed copy is installed, through `licensed.conf`), `--goterms --pathways`,
+- **Command.** `build_interproscan_command` with every member the install holds (`interproscan.expected_applications`: the 19 free
+  members FunSuite runs, TMbed not among them since T329, plus SignalP-Euk when your licensed copy is installed, through `licensed.conf`), `--goterms --pathways`,
   `--formats json,tsv`, `--outprefix interproscan`, `--cpus N --max-workers N` (N the CPU count: each multithreaded task gets them
   all, one at a time), `--no-matches-api`, `NXF_OFFLINE=true`, and a Nextflow config FunSuite writes beside the outputs
   (`funsuite_run.config`): a raw trace of every task, `docker.runOptions` / `podman.runOptions` = `--network none` (a task that
   tried to download would fail; nothing does), and `executor.memory` = the engine's memory (`docker info`'s `MemTotal`), never less
-  than the 8 GB that TMbed's and DeepTMHMM2's tasks ask (`mem_high`), so the VM of Docker Desktop (8.3 GB here) never gets two of
-  them at once.
+  than the 8 GB that DeepTMHMM2's tasks ask (`mem_high`; TMbed's asked the same before T329), so the VM of Docker Desktop (8.3 GB
+  here) never gets two of them at once.
 - **Record.** `<sample>_interproscan_run.json` (`docs/data_dictionary.md` §0d): the release, data and image digests, the engine
   and Nextflow, the proteome, the parameters, the members that ran and every other one with why (a licensed copy not installed, a
   deep-learning member left out, not asked for, not run by FunSuite), the scheduling, the command and its times, and what the
@@ -667,8 +672,8 @@ T256's paths were `funsuite interproscan` (alone), the `interproscan` tool of `f
   with `'docker info' failed: ...` and `Start Docker Desktop (open -a Docker) ...`, before anything runs. A container engine is
   therefore a requirement of the default pipeline (decision 32; of BGC Annotate since decision 41).
 - **`--skip-deep-learning`** (`funsuite interproscan` only since T316; `interproscan.skip_deep_learning` and `funsuite bgc-mining
-  --interproscan-skip-deep-learning` went with the BGC Mining run) leaves out DeepTMHMM2, TMbed and SignalP 6; the record lists
-  them as left out. BGC Annotate's run of the BGC proteins always runs them (decision 41: every installed member).
+  --interproscan-skip-deep-learning` went with the BGC Mining run) leaves out DeepTMHMM2 and SignalP 6 (TMbed, run until T329,
+  is not run at all now); the record lists them as left out. BGC Annotate's run of the BGC proteins always runs them (decision 41: every installed member).
 - **Nextflow** stays in `funsuite-smips` (`FUNSUITE_SMIPS_ENV`; BGC Annotate reaches it there, and so did T256's Snakemake rule
   through `workflow/envs/smips.yaml`): that env
   already holds Nextflow 26.04.3 and Java 17, `smips` requires the `interproscan` setup step so the two are always installed
@@ -724,6 +729,10 @@ linux/amd64 host (no emulation), more CPUs per task, a GPU (`--use-gpu` is never
 The extrapolation is linear in residues, which holds for the deep-learning members (TMbed 8.7 s and DeepTMHMM2 6.3 s per
 protein on chromosome 6, 9.4 s and 8.4 s on 37 proteins) and overestimates the HMM members, whose start-up does not scale
 (on 37 proteins FunFam and Gene3D took 11 min together, NCBIFAM 7 min).
+
+**Since card T329 (decision 41) TMbed is not run.** The run above, without TMbed's 181 min, is 307 min (5.1 h) of tasks, the
+deep-learning members 150 min (49 %); the "Every member" column above shrinks by the same share, to about 63 % (NC_007199.1 about
+5 h, the nine about 300 h). Why TMbed left, measured on this run's predictions: `docs/bgc_annotate.md` §14.8.
 
 **The three paths of T256, run for real** (2026-10-20, T256's code against the installed InterProScan; since T316 only
 `funsuite interproscan` and `funsuite smips --interproscan-run` remain):
@@ -1068,7 +1077,7 @@ funsuite cassis data/genomes/NC_007199.1 --output-dir results --anchor AFUA_6G09
 # proteins). InterProScan over a genome's proteome (T256, §2.1.2): every protein, every member the install holds, GO terms
 # and pathways, JSON + TSV in results/<sample>/interproscan/ (Nextflow 26.04.3 and Java 17 of funsuite-smips through
 # FUNSUITE_SMIPS_ENV; the container engine `funsuite setup` pulled the images with, which must answer).
-# --cpus is both --cpus and --max-workers; --skip-deep-learning leaves out DeepTMHMM2, TMbed and SignalP 6.
+# --cpus is both --cpus and --max-workers; --skip-deep-learning leaves out DeepTMHMM2 and SignalP 6 (TMbed is not run: T329).
 funsuite interproscan data/genomes/NC_007199.1 --output-dir results --cpus 4
 # SMIPS on that run (the rows of its five members; no InterProScan starts)
 funsuite smips data/genomes/NC_007199.1 --output-dir results --interproscan-run
@@ -1258,7 +1267,7 @@ The gate is `check_tool_health` (`src/funsuite_bgc_np/setup_tools.py`), shared b
 | `starfish` | `starfish`, `metaeuk`, `hmmsearch` and `bedtools` (what `starfish annotate` checks for, `main/annotate:85`; all from the `egluckthaler::starfish` 1.1.0 package on linux-64, or from its recipe replayed on macOS) in the helper env named by `FUNSUITE_STARFISH_ENV` (`workflow/envs/starfish_toolkit.yaml`, `starfish_toolkit_macos.yaml` on macOS; all four must be there, `PATH` is not searched and a missing one names the variable), else on `PATH` + `YRsuperfams.p1-512.hmm` and `YRsuperfamRefs.faa` + `biopython`. `cnef` (only `flank`) and `blastn` (only `insert`/`extend`) are not checked: those commands are out of the single-genome scope |
 | `cassis` | `perl` loading every module `cassis.pl` / `cassis_meme.pl` import (`workflow/envs/cassis.yaml` + `cassis.post-deploy.sh`; the perl of the env `FUNSUITE_CASSIS_ENV` names when set, strictly, else the one on `PATH`) + the clone with both scripts (`third_party/cassis/`, or the directory `FUNSUITE_CASSIS_CLONE_DIR` names, strictly; a set `FUNSUITE_CASSIS_DIR`, removed in T131, is refused) + `meme` and `fimo` (MEME Suite 4.11.2, `workflow/envs/meme.yaml`, on `PATH` or in `FUNSUITE_MEME_DIR`; since T257 `meme -version` must print exactly 4.11.2, antiSMASH 8.0.4's rule, and `fimo --version` a version from 4.11.2 up to, not including, 5, whose `fimo.txt` `cassis.pl` reads; any other is refused with the remedy, and `funsuite setup --check-only` prints the versions it verified) + `biopython` |
 | `smips` | `perl` < 5.24 loading every module `smips.pl` imports and compiling it (`perl -c`; `workflow/envs/smips.yaml` + `smips.post-deploy.sh`; with `nextflow`, from the env `FUNSUITE_SMIPS_ENV` names when set, strictly, else from `PATH`) + the clone `third_party/smips/smips.pl` (or in the directory `FUNSUITE_SMIPS_CLONE_DIR` names, strictly) + `biopython` + InterProScan 6 (T80, T255): the install (`--interproscan` / `smips.interproscan`, then `FUNSUITE_INTERPROSCAN_DIR`, then `third_party/interproscan-6.0.3.0/`) at pipeline release **6.0.3.0**, every data directory the pipeline would otherwise download for the requested member databases (`data/interpro/110.0/databases.json`, then `<db>/<version>/` of PROSITE-patterns, SUPERFAMILY, Pfam, SMART, NCBIFAM), every member-tool image present at its pinned digest in the container engine `funsuite setup` used, and `nextflow` >= 25.10.4 whose launcher accepts the Java on the host (Nextflow 26.04.3 + openjdk 17 in `workflow/envs/smips.yaml`). A member database outside the installed set is refused. Without a usable container engine `funsuite setup` downloads nothing and reports it (T144): every engine of Docker, Podman, Apptainer and SingularityCE with its own reason (`'docker' not found on PATH` for one that is not installed, `'docker info' failed: <daemon error>` for one that does not answer), whether the pipeline and data of an existing install are intact, and the remedy of the platform (macOS `open -a Docker`, Linux `sudo systemctl start docker`, `podman machine start` for Podman on macOS); the pre-flight of an install whose recorded engine is down gives the same remedy. The pipeline and data are checked without the engine, the images only with it. `funsuite smips --interproscan-tsv <file>` (or `smips.interproscan_tsv`) needs no InterProScan, Nextflow or container engine: its pre-flight verifies perl, the clone and the TSV instead. In `funsuite bgc-mining`, Snakemake and a web job SMIPS reads the genome-wide run of the `interproscan` tool (`--interproscan-run`, T256), so its pre-flight is perl and the clone alone; the run is checked when SMIPS starts (finished, made on this genome's proteome, with SMIPS's members) |
-| `interproscan` | the InterProScan 6.0.3.0 install (T255; section "InterProScan 6.0.3.0: the member set installed at setup"): `FUNSUITE_INTERPROSCAN_DIR`, else `third_party/interproscan-6.0.3.0/`, at pipeline release 6.0.3.0, with a `funsuite_install.json` that records exactly the pinned set (applications, archives, image digests), every `FIND_DATABASES` directory of the 20 free members, every member image at its pinned digest in the recorded engine, a `licensed.conf` that matches the licensed copies installed (SignalP 6 through `signalp6`), and Nextflow >= 25.10.4. A licensed member without the user's copy is a note ("not installed (licensed, optional until T306)"), never a failure (decision 39) |
+| `interproscan` | the InterProScan 6.0.3.0 install (T255; section "InterProScan 6.0.3.0: the member set installed at setup"): `FUNSUITE_INTERPROSCAN_DIR`, else `third_party/interproscan-6.0.3.0/`, at pipeline release 6.0.3.0, with a `funsuite_install.json` that records exactly the pinned set (applications, archives, image digests), every `FIND_DATABASES` directory of the 19 free members FunSuite runs (TMbed is not one since T329), every member image at its pinned digest in the recorded engine, a `licensed.conf` that matches the licensed copies installed (SignalP 6 through `signalp6`), and Nextflow >= 25.10.4. A licensed member without the user's copy is a note ("not installed (licensed, optional until T306)"), never a failure (decision 39) |
 | `icsbgc` | setup assets (`PF05141.hmm`, `pfam_biosynthetic.txt` downloaded at a pinned commit and sha256-checked, T65) + packages (`pyhmmer`, `biopython`, `pandas`, `numpy`) + the CASSIS stack of the `cassis` row (`workflow/envs/icsbgc.yaml` + `icsbgc.post-deploy.sh`; `meme`/`fimo` via `FUNSUITE_MEME_DIR` / `--meme-bin-dir`), because `cassis.pl` delimits every anchor (T36); `hmmpress` is reported, not required. `funsuite icsbgc --skip-cassis` (`icsbgc.skip_cassis: true`, honoured by the `onstart` gate) needs only the assets and packages and leaves `boundary_method = not_computed` |
 | `funbgcex` | `diamond`, `hmmscan`, `hmmfetch`, `hmmpress` in the `bin/` of the env `FUNSUITE_FUNBGCEX_ENV` names (`funsuite-funbgcex`, `workflow/envs/funbgcex.yaml`; strictly, else on `PATH`) + probed in that env's interpreter: `funbgcex` exactly 1.0.1 with every requirement it declares met, `biopython`, `pandas`, `natsort`, `tensorflow`, the funsuite package (its launcher) and the wheel's `funbgcex/data` files (T86) |
 | `corefinder` | probed in the interpreter of the env `FUNSUITE_COREFINDER_ENV` names (`funsuite-corefinder`, `workflow/envs/corefinder.yaml`; else the running one): `torch`, `transformers` < 5, `huggingface_hub`, `tqdm`, `biopython`, `pandas`, `setuptools<81` and the funsuite package (its driver) (T86) + the clone `third_party/corefinder/source/main.py`, the classifier checkpoint and the ESM-2 snapshot |
