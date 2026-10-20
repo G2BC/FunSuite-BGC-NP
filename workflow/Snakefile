@@ -318,7 +318,10 @@ onstart:
     # checked, not the package default. Only the ones listed in the Chemical Classification and
     # Bioactivity & Properties gates above are checked: a disabled service is not. NP-Classifier
     # runs locally (T191), reads no setting and is verified in the Chemical Classification gate
-    # like BGC-MAC: clone, models and funsuite-npclassifier.
+    # like BGC-MAC: clone, models and funsuite-npclassifier. antiSMASH is verified for the
+    # `antismash.annotation_profile` its rule passes (T258): the default `full` runs antiSMASH's
+    # CASSIS, so the MEME Suite 4.11.2 of FUNSUITE_MEME_DIR is verified too; the other profiles
+    # do not need it.
     preflight_check_tools(
         tools={
             "bgc_mining": bgc_mining_gate,
@@ -327,6 +330,9 @@ onstart:
             "bioactivity_properties": bioactivity_properties_gate,
         },
         tool_settings=rest_settings_from_config(config),
+        antismash_annotation_profile=(config.get("antismash") or {}).get(
+            "annotation_profile"
+        ),
         auto_download=False,
         container_images=container_images,
         apptainer_args=workflow.deployment_settings.apptainer_args,

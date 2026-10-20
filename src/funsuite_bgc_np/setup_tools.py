@@ -98,7 +98,11 @@ from .mining import (
     REQUIRED_ANTISMASH_DATABASES,
     antismash_binaries_problem,
     antismash_database_dir,
+    antismash_meme_binaries,
+    antismash_meme_problems,
+    antismash_profile,
     antismash_python,
+    antismash_runs_cassis,
     check_antismash_databases,
     check_nrpys_import,
     find_antismash_binaries,
@@ -225,7 +229,9 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # MIBiG data that the next tools read, into the database root outside every environment.
     # antiSMASH, DIAMOND, BiG-SCAPE and f-BGM each live in their own environment, which the
     # wrappers reach through its FUNSUITE_<TOOL>_ENV variable from any funsuite environment.
-    SetupStep("antismash", helpers=("antismash",), rule_envs=("antismash.yaml",)),
+    # Its default profile (`full`, T258) runs antiSMASH's CASSIS with the one MEME Suite 4.11.2
+    # (T257), given through --executable-paths: the MEME env is one of its helpers.
+    SetupStep("antismash", helpers=("antismash", "meme"), rule_envs=("antismash.yaml",)),
     SetupStep(
         "mibig_blast",
         requires=("antismash",),
@@ -732,7 +738,11 @@ def _rest_health(
 
 
 def check_tool_health(
-    tool_name: str, *, host_only: bool = False, settings: Mapping[str, Any] | None = None
+    tool_name: str,
+    *,
+    host_only: bool = False,
+    settings: Mapping[str, Any] | None = None,
+    annotation_profile: str | None = None,
 ) -> dict[str, Any]:
     """Inspect dependencies, binaries, and asset files for a given tool.
 
@@ -745,6 +755,12 @@ def check_tool_health(
     config section the run will use, so the endpoint, the parameters and the cache directory that
     are verified are the run's own. Without it their defaults are checked, which is what
     ``funsuite setup`` and the web launcher (no such options yet) run with.
+
+    ``annotation_profile`` (T258) applies to antiSMASH only: the profile the run will use
+    (``--annotation-profile``, ``antismash.annotation_profile``; ``None``: ``TOOL_DEFAULTS``,
+    ``full``, which ``funsuite setup``, ``--check-only`` and a web job run). A profile that runs
+    antiSMASH's CASSIS (``full``) needs the MEME Suite 4.11.2 too, which is then verified
+    (:func:`mining.antismash_meme_problems`) and its versions recorded.
     """
     name = tool_name.lower().strip()
     status = _new_status(name)
@@ -757,6 +773,11 @@ def check_tool_health(
         raise ValueError(
             f"check_tool_health: '{tool_name}' reads no settings, so settings does not apply "
             f"(REST services: {', '.join(REST_SETTINGS_TOOLS)})"
+        )
+    if annotation_profile is not None and name != "antismash":
+        raise ValueError(
+            f"check_tool_health: '{tool_name}' has no annotation profile, so annotation_profile does not "
+            "apply (antismash only)"
         )
 
     if name == "antismash":
@@ -787,6 +808,24 @@ def check_tool_health(
                 "them, or point FUNSUITE_ANTISMASH_DIR at an existing antiSMASH database root."
                 + asset_root_hint("antismash")
             )
+
+        # The default profile (`full`, T258) runs antiSMASH's CASSIS with the one MEME Suite 4.11.2
+        # (T257), given to antiSMASH through --executable-paths: verified, and its versions recorded.
+        try:
+            runs_cassis = antismash_runs_cassis(antismash_profile(annotation_profile))
+        except ValueError as exc:
+            status["ready"] = False
+            status["errors"].append(str(exc))
+            runs_cassis = False
+        if runs_cassis:
+            meme = antismash_meme_binaries()
+            status["binaries"].update({binary: path is not None for binary, path in meme.items()})
+            versions = meme_suite_versions(meme)
+            status["versions"] = {binary: version for binary, version in versions.items() if version}
+            meme_problems = antismash_meme_problems(meme, versions)
+            if meme_problems:
+                status["ready"] = False
+                status["errors"].extend(meme_problems)
 
     elif name == "corefinder":
         # The driver's runtime, probed in the interpreter of FUNSUITE_COREFINDER_ENV (the
@@ -1280,9 +1319,17 @@ def _run_setup_instruction() -> str:
     return "Please run 'funsuite setup' during installation before starting the pipeline."
 
 
-def _health_for(tool_name: str, settings: Mapping[str, Any] | None) -> dict[str, Any]:
-    """``check_tool_health`` of ``tool_name``, given ``settings`` only when there are some (T119)."""
-    return check_tool_health(tool_name) if settings is None else check_tool_health(tool_name, settings=settings)
+def _health_for(
+    tool_name: str, settings: Mapping[str, Any] | None, annotation_profile: str | None = None
+) -> dict[str, Any]:
+    """``check_tool_health`` of ``tool_name``, given ``settings`` (T119) and antiSMASH's
+    ``annotation_profile`` (T258) only when there are some."""
+    options: dict[str, Any] = {}
+    if settings is not None:
+        options["settings"] = settings
+    if annotation_profile is not None:
+        options["annotation_profile"] = annotation_profile
+    return check_tool_health(tool_name, **options)
 
 
 def ensure_tool_ready(
@@ -1290,6 +1337,7 @@ def ensure_tool_ready(
     reporter: PipelineReporter | None = None,
     auto_download: bool = False,
     settings: Mapping[str, Any] | None = None,
+    annotation_profile: str | None = None,
 ) -> None:
     """Pre-flight check: guarantee that a tool's dependencies and assets are 100% set.
 
@@ -1299,8 +1347,11 @@ def ensure_tool_ready(
 
     ``settings`` (T119, the REST services only) are the workflow config section the run will use;
     the failure then also says that a value of that section may be the cause.
+
+    ``annotation_profile`` (T258, antiSMASH only) is the profile the run will use: the MEME Suite of
+    antiSMASH's CASSIS is verified only for one that runs it (``None``: the default, ``full``).
     """
-    health = _health_for(tool_name, settings)
+    health = _health_for(tool_name, settings, annotation_profile)
     if not health["ready"]:
         errors_str = "\n  - ".join(health["errors"])
         if auto_download:
@@ -1312,7 +1363,7 @@ def ensure_tool_ready(
             )
             for tool in order:
                 bootstrap_tool(tool, reporter=reporter)
-            health_after = _health_for(tool_name, settings)
+            health_after = _health_for(tool_name, settings, annotation_profile)
             if not health_after["ready"]:
                 err_after = "\n  - ".join(health_after["errors"])
                 raise RuntimeError(f"Tool '{tool_name}' setup failed:\n  - {err_after}")
@@ -2438,6 +2489,7 @@ def preflight_check_tools(
     container_images: Mapping[str, str] | None = None,
     apptainer_args: str = "",
     tool_settings: Mapping[str, Mapping[str, Any]] | None = None,
+    antismash_annotation_profile: str | None = None,
 ) -> None:
     """Validate all tools requested by the pipeline before any job execution.
 
@@ -2458,6 +2510,10 @@ def preflight_check_tools(
     must be a local file, which is checked before any probe runs; the image of a tool ``tools``
     does not list is not probed. Every other tool is verified by :func:`ensure_tool_ready`, as
     without it.
+
+    ``antismash_annotation_profile`` (T258: the gate, from ``antismash.annotation_profile``) is the
+    profile the antiSMASH rule will run; antiSMASH, when ``tools`` lists it, is verified for it
+    (the MEME Suite of its CASSIS only for ``full``). ``None``: the default profile.
     """
     tool_set: set[str] = set()
     if tools:
@@ -2503,5 +2559,12 @@ def preflight_check_tools(
             ensure_containerized_tool_ready(name, images[name], apptainer_args)
         elif name in settings:
             ensure_tool_ready(name, reporter=reporter, auto_download=auto_download, settings=settings[name])
+        elif name == "antismash":
+            ensure_tool_ready(
+                name,
+                reporter=reporter,
+                auto_download=auto_download,
+                annotation_profile=antismash_annotation_profile,
+            )
         else:
             ensure_tool_ready(name, reporter=reporter, auto_download=auto_download)

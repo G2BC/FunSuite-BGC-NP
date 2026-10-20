@@ -2099,6 +2099,24 @@ def test_the_cpus_and_the_esm_limit_are_what_the_steps_use(monkeypatch):
     assert record["chemical_classification"]["bgc_mac"] == {"esm_working_set_mb": 6000}
 
 
+def test_the_record_states_what_the_default_antismash_profile_passes():
+    """T258: a web job runs the default profile, `full`, and the record says what that is: the 13 analysis toggles of
+    antiSMASH 8.0.4 in command order (read from the function that writes them into the command, never retyped) and
+    the HMM detection strictness written explicitly."""
+    from funsuite_bgc_np import mining
+
+    record = _parameters()["bgc_mining"]["antismash"]
+    assert record == {
+        "annotation_profile": "full",
+        "analysis_toggles": list(mining.ANTISMASH_ANALYSIS_TOGGLES),
+        "hmmdetection_strictness": "relaxed",
+    }
+    assert len(record["analysis_toggles"]) == 13 and record["analysis_toggles"][-1] == "--cassis"
+    assert "antismash" not in _parameters(mining_tools=["fbgm"])["bgc_mining"]
+    lines = pipeline_runner.describe_job_parameters(_parameters())
+    assert any(line.startswith('bgc_mining antismash: annotation_profile="full", analysis_toggles=') for line in lines)
+
+
 def test_the_data_dictionary_documents_every_key_of_the_record():
     """§1.C of docs/data_dictionary.md names each key a job writes (the three places of the data
     contract are kept in step for the keys the web reads; this one the dictionary alone)."""

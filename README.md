@@ -386,7 +386,7 @@ The installation plan is the dependency graph `SETUP_STEPS` in `src/funsuite_bgc
 
 | Conda env | Spec | Runs | Notes |
 |---|---|---|---|
-| `funsuite-meme` | `meme.yaml` | MEME 4.11.2, the one MEME Suite of every CASSIS run: `cassis` and `icsbgc` (`cassis.pl`), and antiSMASH's `--cassis` from T258 | helper env, no funsuite package; linux-64 or osx-64 (**Rosetta 2** on Apple silicon); build 9 (Python 3.11 / Perl 5.32), no ICU pin (T257) |
+| `funsuite-meme` | `meme.yaml` | MEME 4.11.2, the one MEME Suite of every CASSIS run: `cassis` and `icsbgc` (`cassis.pl`), and antiSMASH's `--cassis` (default profile `full`, T258, through `--executable-paths`) | helper env, no funsuite package; linux-64 or osx-64 (**Rosetta 2** on Apple silicon); build 9 (Python 3.11 / Perl 5.32), no ICU pin (T257) |
 | `funsuite-maspr` | `maspr.yaml` | the upstream `maspr_server.py` module, imported by `maspr_driver.py` (no server) | helper env; `aden_predict` is x86-64 (Rosetta on Apple silicon) |
 | `funsuite-npclassifier` | `npclassifier.yaml` | upstream NP-Classifier's `app.py` and Keras models, called by `npclassifier_driver.py` (T191; no server, no network) | helper env, no funsuite package; python 3.9, **RDKit 2021.03.5** (the models need the fingerprints of RDKit 2019.09 to 2021.09.1; the later releases tested, 2021.09.5, 2022.03.5 and 2024.03.6, make them answer wrongly) and TensorFlow 2.10 CPU, all native on osx-arm64 (no Rosetta), solved for linux-64 and osx-64 (1.9 GB) |
 | `funsuite-paras` | `paras.yaml` + `paras.post-deploy.sh` | upstream PARAS / PARASECT (`parasect.api`), called by `paras_driver.py` (T232; no network, no re-training) | helper env, no funsuite package; python 3.12.15 and **scikit-learn 1.8.0** (the version the published models were pickled with: scikit-learn 1.8.0 needs Python >= 3.11, so upstream's documented Python 3.9 cannot hold it), hmmer 3.4, hmmer2 2.3.2 and muscle 3.8.1551, all native on osx-arm64 (no Rosetta), solved for linux-64 and osx-64 (764 MB) |
@@ -526,7 +526,7 @@ image, needs no licensed archive (free for academic use per its README). The lic
 | `smips` | `perl` < 5.24 loading every module `smips.pl` imports and compiling it (`perl -c`; `workflow/envs/smips.yaml` + `smips.post-deploy.sh`) + the clone `third_party/smips/smips.pl` (or in `FUNSUITE_SMIPS_CLONE_DIR`, which is then the only place looked at) + `biopython` + InterProScan 6 (T80, T255): the install (`--interproscan` / `smips.interproscan`, then `FUNSUITE_INTERPROSCAN_DIR`, then `third_party/interproscan-6.0.3.0/`) at pipeline release **6.0.3.0** (`manifest.version` of its `nextflow.config`); every data directory the pipeline's `FIND_DATABASES` would otherwise download for the requested member databases (`data/interpro/110.0/databases.json`, then `<db>/<version>/` for PROSITE-patterns, SUPERFAMILY, Pfam, SMART, NCBIFAM); every member-tool image present at its pinned digest in the engine recorded at setup (so Nextflow pulls nothing; an engine that is not on the `PATH` or whose daemon does not answer is reported with its own error and the remedy, T144); and `nextflow` >= 25.10.4, probed with `nextflow -version`, whose launcher also checks for Java 17–26 (Nextflow 26.04.3 + openjdk 17 in `workflow/envs/smips.yaml`). A member database outside the installed set is refused. `funsuite smips --interproscan-tsv <file>` (or `smips.interproscan_tsv`) needs no InterProScan, Nextflow or container engine: its pre-flight verifies perl, the clone and the TSV instead |
 | `interproscan` | the install of `FUNSUITE_INTERPROSCAN_DIR`, else `third_party/interproscan-6.0.3.0/` (T255): pipeline release **6.0.3.0**; `funsuite_install.json` recording exactly the pinned set (the 20 free members, plus SignalP-Euk when your SignalP 6 copy is installed), every archive and every image digest; every data directory `FIND_DATABASES` looks for (`<archive>/<version>/<subdir>`, e.g. `cath/4.3.0/funfam`); every member image present at its pinned digest in the engine recorded at setup; `licensed.conf` equal to what the installed licensed copies need (none: no file); and `nextflow` >= 25.10.4 from `FUNSUITE_SMIPS_ENV`. A licensed member without your copy (SignalP-Euk, Phobius) is a note, "not installed (licensed, optional until T306)", never a failure (decision 39) |
 | `icsbgc` | setup assets (`PF05141.hmm`, `pfam_biosynthetic.txt` in `~/.funsuite/icsbgc`) + packages (`pyhmmer`, `biopython`, `pandas`, `numpy`) + the CASSIS stack of the `cassis` row (`workflow/envs/icsbgc.yaml` + `icsbgc.post-deploy.sh` ship the same Perl modules; `meme`/`fimo` from `workflow/envs/meme.yaml` via `FUNSUITE_MEME_DIR` / `--meme-bin-dir`), because `cassis.pl` delimits every anchor (T36); `hmmpress` is reported, not required. `funsuite icsbgc --skip-cassis` needs only the assets and packages and leaves `boundary_method = not_computed` |
-| `antismash` | `antismash` and `download-antismash-databases` in the env named by `FUNSUITE_ANTISMASH_ENV` (`funsuite-antismash`; only there once it is set, else in the running env) + `nrpys` importable by that env's interpreter + the `pfam`, `knownclusterblast`, `clusterblast`, `tigrfam` and `nrps_pks` databases in `third_party/antismash/databases` (or `FUNSUITE_ANTISMASH_DIR`) |
+| `antismash` | `antismash` and `download-antismash-databases` in the env named by `FUNSUITE_ANTISMASH_ENV` (`funsuite-antismash`; only there once it is set, else in the running env) + `nrpys` importable by that env's interpreter + the `pfam`, `knownclusterblast`, `clusterblast`, `tigrfam` and `nrps_pks` databases in `third_party/antismash/databases` (or `FUNSUITE_ANTISMASH_DIR`) + for the profile the run uses when it runs CASSIS (`full`, the default; T258), `meme` and `fimo` of the MEME Suite 4.11.2 as in the `cassis` row (`FUNSUITE_MEME_DIR`, versions verified and printed); `comprehensive`, `standard` and `minimal` need no MEME (the CLI, the Snakemake gate and a web job verify the profile they run) |
 | `fbgm` | the f-BGM packages (`torch`, `biopython`, `pandas`, `numpy`, `pygustus`, `pyhmmer`, `fair-esm`, `bokeh`, `plotly`) importable by the interpreter of `FUNSUITE_FBGM_ENV` (`funsuite-fbgm`, else the running env) + the clone at `1d5430b` with its edits, the Figshare files and the AUGUSTUS config of that env |
 | `mibig_blast` | `diamond` binary (in `FUNSUITE_MIBIG_BLAST_ENV`, `funsuite-mibig-blast`, else the running env) + `proteins.dmnd` / `clusters.txt` (`blastp` is reported, not sufficient) |
 | `funbgcex` | `diamond`, `hmmscan`, `hmmfetch`, `hmmpress` in the `bin/` of the env `FUNSUITE_FUNBGCEX_ENV` names (`funsuite-funbgcex`, `workflow/envs/funbgcex.yaml`; strictly, else on `PATH`) + probed in that env's interpreter: `funbgcex` exactly 1.0.1 with every requirement it declares met, `biopython`, `pandas`, `natsort`, `tensorflow`, the funsuite package (its launcher) and the wheel's `funbgcex/data` files (T86) |
@@ -1190,31 +1190,35 @@ antiSMASH 8 (Blin et al., *Nucleic Acids Research*, 2025, 53(W1): W32–W38, DOI
 - **Inputs**: Annotated GenBank files (`.gbff`, `.gbk`, `.genbank`) or FASTA (`.fna`, `.fasta`, `.fa`) + GFF3 (`.gff3`, `.gff`) pairs.
 - **Outputs**: Complete antiSMASH interactive HTML reports, GenBank region files (`.region*.gbk`) with rich Pfam, smCOG, GO, and MIBiG annotations in `results/antismash/<sample>/`.
 - **Environment**: antiSMASH 8.0.4 lives only in `workflow/envs/antismash.yaml` (conda env `funsuite-antismash`); the root environment does not carry it. The wrapper runs that env's `antismash` binary, with its `bin/` first on `PATH`, from any funsuite environment through `FUNSUITE_ANTISMASH_ENV` (stored by `funsuite setup`), and passes `--databases third_party/antismash/databases` (or `FUNSUITE_ANTISMASH_DIR`). The pre-flight probes `nrpys` (the NRPS/PKS predictor) with that env's interpreter. The spec pins python 3.11 because bioconda builds `nrpys` natively only up to 3.11; its python 3.12 builds are noarch packages wrapping the Linux x86-64 wheel. There is no osx-arm64 build, so on Apple silicon `funsuite setup` creates the env for osx-64 and antiSMASH runs under Rosetta 2 (bioconda's osx-64 `nrpys` loads there).
-- **Automated Annotation Profiles**:
-  - `comprehensive` (**default**): Activates full automated annotation suite:
-    - `--clusterhmmer`: HMMER3 Pfam domain annotation of every CDS feature in every detected BGC.
-    - `--asf`: Active Site Finder for PKS/NRPS catalytic residues, catalytic triads (KS, AT, TE), and phosphopantetheine binding sites.
-    - `--cb-knownclusters`: KnownClusterBlast comparison against the MIBiG database of characterized BGCs.
-    - `--cb-subclusters`: SubClusterBlast for precursor and tailoring subclusters.
-    - `--cb-general`: General ClusterBlast against antiSMASH database of predicted clusters.
-    - `--pfam2go`: Mapping detected Pfam domains to Gene Ontology (GO) terms.
-    - `--smcog-trees`: Secondary Metabolism COG classification and FastTree phylogenetic tree inference.
-    - `--tigrfam`: TIGRFAM profile search across all cluster genes.
+- **Automated Annotation Profiles** (every profile passes `--hmmdetection-strictness relaxed`, antiSMASH's own default, written explicitly; T258):
+  - `full` (**default**, decision 35): all 13 analysis toggles of antiSMASH 8.0.4, each verified against `antismash --help-showall` of the locked release:
+    - `--cb-general`, `--cb-subclusters`, `--cb-knownclusters`: general ClusterBlast against the antiSMASH database of predicted clusters, SubClusterBlast for precursor and tailoring subclusters, KnownClusterBlast against MIBiG.
     - `--cc-mibig`: ClusterCompare against MIBiG reference clusters.
-  - `standard`: Runs all above annotations except general ClusterBlast (`--cb-general`), saving runtime by skipping the 4.7 GB database search while retaining complete gene, domain, active site, and MIBiG annotations.
+    - `--asf`: Active Site Finder for PKS/NRPS catalytic residues, catalytic triads (KS, AT, TE), and phosphopantetheine binding sites.
+    - `--clusterhmmer` and `--fullhmmer`: HMMER3 Pfam annotation of every CDS in every region and of every CDS of the genome (accepted together; each writes its own results).
+    - `--tigrfam`, `--pfam2go`: TIGRFAM profiles across the cluster genes; Pfam domains mapped to Gene Ontology terms.
+    - `--rre`: RREFinder (RiPP recognition elements) on the RiPP regions.
+    - `--smcog-trees`: Secondary Metabolism COG classification and FastTree phylogenetic tree inference.
+    - `--tfbs`: the transcription factor binding site finder on every region.
+    - `--cassis`: antiSMASH's own CASSIS, which delimits a cluster around every antiSMASH core gene by promoter motifs (MEME/FIMO; its subregions can widen a region). It runs the one MEME Suite 4.11.2 of `FUNSUITE_MEME_DIR` (`workflow/envs/meme.yaml`, T257), given to antiSMASH as `--executable-paths meme=<bin>/meme,fimo=<bin>/fimo`; the pre-flight refuses any other MEME (antiSMASH 8.0.4 accepts no other). antiSMASH runs as the leader of its own process group (its CASSIS calls `os.setpgid(0, 0)`, which a session leader may not).
+  - `comprehensive`: the 9 toggles FunSuite ran by default before T258 (no `--fullhmmer`, `--rre`, `--tfbs` or `--cassis`; `--fullhmmer` in place of `--clusterhmmer` with `--fullhmmer`). Needs no MEME.
+  - `standard`: `comprehensive` without general ClusterBlast (`--cb-general`), saving runtime by skipping the 4.7 GB database search while retaining complete gene, domain, active site, and MIBiG annotations.
   - `minimal`: Bare cluster detection only without automated annotation flags.
 - **CLI Options**:
   ```bash
-  # Run antiSMASH with default comprehensive annotation. This single-tool command runs
-  # antiSMASH only: no consensus merge, and therefore no MIBiG BLAST or BiG-SCAPE either.
-  # Use `funsuite bgc-mining` or `funsuite consolidate` for those.
+  # Run antiSMASH with the default `full` profile (13 toggles, CASSIS with the MEME Suite 4.11.2 of
+  # FUNSUITE_MEME_DIR). This single-tool command runs antiSMASH only: no consensus merge, and therefore
+  # no MIBiG BLAST or BiG-SCAPE either. Use `funsuite bgc-mining` or `funsuite consolidate` for those.
   funsuite antismash data/genomes/NC_007194.1 --output-dir results --cpus 8
+
+  # Run the 9-toggle profile FunSuite ran before T258 (no CASSIS, no MEME needed)
+  funsuite antismash data/genomes/NC_007194.1 --annotation-profile comprehensive
 
   # Run with standard profile (faster, full gene/domain/MIBiG annotations, skips general blast)
   funsuite antismash data/genomes/NC_007194.1 --annotation-profile standard
 
-  # Run whole-genome Pfam scanning
-  funsuite antismash data/genomes/NC_007194.1 --fullhmmer
+  # Leave the general ClusterBlast out of the default profile (a switch subtracts its toggle)
+  funsuite antismash data/genomes/NC_007194.1 --no-clusterblast
   ```
 
 ### CoreFinder / BGC-Finder

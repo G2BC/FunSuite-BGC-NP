@@ -118,7 +118,8 @@ def test_every_third_party_tool_is_installed_in_a_dedicated_env() -> None:
         "antismash", "mibig_blast", "bigscape", "fbgm", "funbgcex", "corefinder", "admet_ai", "bgc_mac_map",
     ):
         step = SETUP_STEP_BY_TOOL[tool]
-        assert step.env is None and step.helpers == (tool,)
+        # antiSMASH's default profile runs its CASSIS with the one MEME Suite (T258): the MEME env is its helper too.
+        assert step.env is None and step.helpers == ((tool, "meme") if tool == "antismash" else (tool,))
         assert Path(TOOL_ENVS[tool].file).name in step.rule_envs
 
 
@@ -377,12 +378,13 @@ def test_paras_creates_its_helper_env_and_stores_its_variable(phases) -> None:
 def test_bigscape_creates_its_own_env_and_the_antismash_env_it_requires(phases) -> None:
     calls, mocks = phases
     assert setup_all_tools(tools=["bigscape"]).ok
-    assert [t for k, t in calls if k == "env"] == ["antismash", "bigscape"]
+    # antiSMASH's helpers include the MEME env its CASSIS runs (T258), created with it.
+    assert sorted(t for k, t in calls if k == "env") == ["antismash", "bigscape", "meme"]
     assert [t for k, t in calls if k == "install"] == ["antismash", "bigscape"]
-    assert mocks.store.call_args.args[0] == {
-        "FUNSUITE_ANTISMASH_ENV": "/envs/funsuite-antismash",
-        "FUNSUITE_BIGSCAPE_ENV": "/envs/funsuite-bigscape",
-    }
+    stored = mocks.store.call_args.args[0]
+    assert stored["FUNSUITE_ANTISMASH_ENV"] == "/envs/funsuite-antismash"
+    assert stored["FUNSUITE_BIGSCAPE_ENV"] == "/envs/funsuite-bigscape"
+    assert set(stored) == {"FUNSUITE_ANTISMASH_ENV", "FUNSUITE_BIGSCAPE_ENV", "FUNSUITE_MEME_DIR"}
 
 
 def test_check_only_installs_nothing_and_verifies_every_tool(phases, capsys) -> None:

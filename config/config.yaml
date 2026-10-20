@@ -151,8 +151,13 @@ timeouts:
 # mibig_blast.evalue, bigscape.cutoff/classify, consolidation.min_overlap_*) state the defaults
 # of src/funsuite_bgc_np/defaults.py (TOOL_DEFAULTS), the one table the `funsuite` flags read;
 # a test keeps both equal. A key left out is not passed, so the same default applies (T62).
+# annotation_profile (T258, decision 35): `full` runs antiSMASH 8.0.4's 13 analysis toggles
+# (--cb-general --cb-subclusters --cb-knownclusters --cc-mibig --asf --clusterhmmer --fullhmmer
+# --tigrfam --pfam2go --rre --smcog-trees --tfbs --cassis), CASSIS with the MEME Suite 4.11.2 of
+# FUNSUITE_MEME_DIR; `comprehensive` (9 of them), `standard` (comprehensive without --cb-general)
+# and `minimal` (detection only) stay selectable. Every profile runs --hmmdetection-strictness relaxed.
 antismash:
-  annotation_profile: "comprehensive" # Options: comprehensive, standard, minimal
+  annotation_profile: "full" # Options: full, comprehensive, standard, minimal
   extra_args: ""
   mem_mb: 12000
   time_min: 240

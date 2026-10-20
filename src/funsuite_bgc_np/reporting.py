@@ -5,6 +5,12 @@ Every external command a FunSuite step runs goes through :func:`run_process` or
 own process group, and when the limit expires the whole group is terminated and
 :class:`ToolTimeoutError` names the tool, the limit and how to raise it.
 
+A command runs in a session of its own, which makes it the leader of its process group; a
+command started with ``new_session=False`` (antiSMASH, T258) is the leader of its own process
+group inside this session instead (:func:`process_group_options`), because it calls
+``os.setpgid(0, 0)`` itself, which a session leader may not do. Either way the group it leads is
+what a time limit or a stop terminates.
+
 Both start the command with a closed standard input (``stdin=subprocess.DEVNULL``, T117): no
 wrapped tool is meant to read the terminal, and one that asks a question there (FunBGCeX's "Do
 you want to check the available protein family names? y/n") would otherwise wait for an answer
@@ -126,6 +132,25 @@ class ToolTimeoutError(RuntimeError):
 _LIVE_PROCESSES: set[subprocess.Popen[Any]] = set()
 
 
+def process_group_options(new_session: bool = True) -> dict[str, Any]:
+    """The ``subprocess.Popen`` keywords that make a command the leader of a process group of its own.
+
+    ``new_session`` (the default): a session of its own (``start_new_session=True``), as every
+    command has run since T88. ``False`` (T258): a process group of its own inside this session
+    (``process_group=0``; ``preexec_fn=os.setpgrp`` before Python 3.11). antiSMASH 8.0.4 needs it:
+    its CASSIS starts MEME and FIMO through ``parallel_execute``
+    (``antismash/common/subprocessing/base.py``), which first calls ``os.setpgid(0, 0)``, and
+    ``setpgid`` refuses a session leader (``PermissionError: [Errno 1] Operation not permitted``,
+    seen on the first ``--cassis`` run). A group leader that is not a session leader may make that
+    call (it already leads its group), and :func:`terminate_process_group` kills the group the same way.
+    """
+    if new_session:
+        return {"start_new_session": True}
+    if sys.version_info >= (3, 11):
+        return {"process_group": 0}
+    return {"preexec_fn": os.setpgrp}  # Python 3.10 has no process_group; FunSuite's envs run 3.11 or later
+
+
 def terminate_process_group(proc: subprocess.Popen[Any], grace_s: float = TERMINATE_GRACE_S) -> None:
     """SIGTERM the process group led by ``proc``; SIGKILL what is left after ``grace_s``."""
     try:
@@ -221,7 +246,7 @@ class ProcessStop:
 
     @contextmanager
     def guard(self, proc: subprocess.Popen[Any]) -> Iterator[None]:
-        """Keep ``proc`` (started with ``start_new_session=True``) under this switch while the block runs; a switch that
+        """Keep ``proc`` (the leader of its own process group) under this switch while the block runs; a switch that
         was already thrown terminates it at once."""
         with self._lock:
             self._live.add(proc)
@@ -237,7 +262,7 @@ class ProcessStop:
 
 @contextmanager
 def guard_process(proc: subprocess.Popen[Any], limit: TimeLimit, command: Sequence[str]) -> Iterator[None]:
-    """Bound the wait for ``proc`` (started with ``start_new_session=True``) by ``limit``.
+    """Bound the wait for ``proc`` (the leader of its own process group) by ``limit``.
 
     When the limit expires the process group is terminated, the wait inside the block returns,
     and ``ToolTimeoutError`` is raised on leaving the block. An exception inside the block
@@ -278,6 +303,7 @@ def run_process(
     check: bool = False,
     capture_output: bool = False,
     stdin: int | IO[Any] | None = subprocess.DEVNULL,
+    new_session: bool = True,
     **popen_kwargs: Any,
 ) -> subprocess.CompletedProcess[Any]:
     """``subprocess.run`` bounded by ``limit`` (T88), with a closed standard input (T117).
@@ -287,12 +313,14 @@ def run_process(
     is ``/dev/null`` unless the caller passes another value (``None`` inherits this process's
     input): a program that reads it gets end-of-file instead of waiting for a terminal. ``check``,
     ``capture_output`` and the other keyword arguments (``cwd``, ``env``, ``stdout``,
-    ``stderr``, ``text``) behave as for ``subprocess.run``.
+    ``stderr``, ``text``) behave as for ``subprocess.run``. ``new_session=False`` starts the
+    command in a process group of its own instead of a session of its own
+    (:func:`process_group_options`, T258).
     """
     args = [str(part) for part in command]
     if capture_output:
         popen_kwargs["stdout"] = popen_kwargs["stderr"] = subprocess.PIPE
-    with subprocess.Popen(args, start_new_session=True, stdin=stdin, **popen_kwargs) as proc:
+    with subprocess.Popen(args, stdin=stdin, **process_group_options(new_session), **popen_kwargs) as proc:
         with guard_process(proc, limit, args):
             stdout, stderr = proc.communicate()
     result = subprocess.CompletedProcess(args, proc.returncode, stdout, stderr)
@@ -564,6 +592,7 @@ class PipelineReporter:
         on_line: Callable[[str], None] | None = None,
         stdin: int | IO[Any] | None = subprocess.DEVNULL,
         stop: ProcessStop | None = None,
+        new_session: bool = True,
     ) -> None:
         """Run a tool, recording merged stdout/stderr to its dedicated log.
 
@@ -574,6 +603,8 @@ class PipelineReporter:
         is captured, so a question the tool asked on the terminal would never be seen. With
         ``stop`` (T266) the command runs under that :class:`ProcessStop`: thrown, it terminates the
         command's process group, and a command it ended raises :class:`CommandStopped`.
+        ``new_session=False`` starts the command in a process group of its own instead of a session
+        of its own (:func:`process_group_options`, T258: antiSMASH).
         """
         command = [str(part) for part in command]
         self.record(log_file, "$ " + " ".join(command))
@@ -588,7 +619,7 @@ class PipelineReporter:
                 stderr=subprocess.STDOUT,
                 text=True,
                 bufsize=1,
-                start_new_session=True,
+                **process_group_options(new_session),
             ) as process:
                 assert process.stdout is not None
                 try:

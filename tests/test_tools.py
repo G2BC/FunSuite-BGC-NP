@@ -315,6 +315,8 @@ def test_tool_runs_are_bounded_by_their_time_limit(
     (genome / setup).write_text("LOCUS       g 10 bp DNA linear\n//\n")
     if module == "mining":
         monkeypatch.setattr(mod, "find_antismash_binaries", lambda: {"antismash": "/env/bin/antismash"})
+        # The default profile (`full`, T258) gives antiSMASH's CASSIS the MEME Suite of FUNSUITE_MEME_DIR.
+        monkeypatch.setattr(mod, "antismash_meme_binaries", lambda: {"meme": "/meme/bin/meme", "fimo": "/meme/bin/fimo"})
     elif module == "fbgm":
         monkeypatch.setattr(mod, "find_fbgm_script", lambda script=None: tmp_path / "f-bgm.py")
         monkeypatch.setattr(mod, "fbgm_python", lambda: Path("/env/bin/python"))
@@ -340,9 +342,21 @@ _ANTISMASH_FOUND = {
 }
 
 
-def test_check_tool_health_antismash() -> None:
+def _fake_meme_bin(root: Path, meme: str = "4.11.2", fimo: str = "4.11.2") -> Path:
+    """A MEME Suite bin/ whose programs print ``meme`` / ``fimo`` as their version (T257, T258)."""
+    bin_dir = root / "funsuite-meme" / "bin"
+    bin_dir.mkdir(parents=True)
+    for name, version in (("meme", meme), ("fimo", fimo)):
+        (bin_dir / name).write_text(f"#!/bin/sh\necho {version}\n")
+        (bin_dir / name).chmod(0o755)
+    return bin_dir
+
+
+def test_check_tool_health_antismash(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from funsuite_bgc_np.setup_tools import check_tool_health
 
+    # The default profile (`full`, T258) runs antiSMASH's CASSIS: its MEME Suite is part of antiSMASH's health.
+    monkeypatch.setenv("FUNSUITE_MEME_DIR", str(_fake_meme_bin(tmp_path)))
     with (
         patch("funsuite_bgc_np.setup_tools.find_antismash_binaries", return_value=_ANTISMASH_FOUND),
         patch("funsuite_bgc_np.setup_tools.antismash_binaries_problem", return_value=None),
@@ -357,6 +371,8 @@ def test_check_tool_health_antismash() -> None:
         assert health["binaries"]["antismash"] is True
         assert health["assets"]["databases"] is True
         assert health["packages"]["nrpys"] is True
+        assert health["binaries"]["meme"] is True and health["binaries"]["fimo"] is True
+        assert health["versions"] == {"meme": "4.11.2", "fimo": "4.11.2"}
         # nrpys is probed in antiSMASH's own interpreter, not in this environment.
         nrpys.assert_called_once_with(Path("/envs/funsuite-antismash/bin/python"))
 
@@ -374,6 +390,43 @@ def test_check_tool_health_antismash() -> None:
         assert any("funsuite-antismash" in err for err in health["errors"])
         assert health["binaries"]["antismash"] is False
         nrpys.assert_not_called()  # nothing to probe without antiSMASH
+
+
+@pytest.mark.parametrize("meme", [None, "4.12.0"])
+def test_check_tool_health_antismash_verifies_the_meme_of_its_cassis_for_the_profile_that_runs_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, meme: str | None
+) -> None:
+    """T258: `full` (the default, also of setup, --check-only and a web job) needs the MEME Suite 4.11.2 of
+    FUNSUITE_MEME_DIR; comprehensive, standard and minimal run no CASSIS and do not; an unknown profile is not ready."""
+    from funsuite_bgc_np.setup_tools import check_tool_health, ensure_tool_ready
+
+    if meme is None:
+        monkeypatch.setenv("PATH", str(tmp_path / "nothing-here"))
+    else:
+        monkeypatch.setenv("FUNSUITE_MEME_DIR", str(_fake_meme_bin(tmp_path, meme=meme)))
+    with (
+        patch("funsuite_bgc_np.setup_tools.find_antismash_binaries", return_value=_ANTISMASH_FOUND),
+        patch("funsuite_bgc_np.setup_tools.antismash_binaries_problem", return_value=None),
+        patch("funsuite_bgc_np.setup_tools.antismash_python", return_value=Path("/envs/funsuite-antismash/bin/python")),
+        patch("funsuite_bgc_np.setup_tools.check_antismash_databases", return_value=True),
+        patch("funsuite_bgc_np.setup_tools.check_nrpys_import", return_value=None),
+    ):
+        for profile in (None, "full"):
+            health = check_tool_health("antismash", annotation_profile=profile)
+            assert health["ready"] is False
+            expected = "not on PATH or in FUNSUITE_MEME_DIR" if meme is None else "is MEME 4.12.0"
+            assert any(expected in error for error in health["errors"]), health["errors"]
+        with pytest.raises(RuntimeError, match="Tool 'antismash' failed pre-flight verification"):
+            ensure_tool_ready("antismash")
+        for profile in ("comprehensive", "standard", "minimal"):
+            health = check_tool_health("antismash", annotation_profile=profile)
+            assert health["ready"] is True, health["errors"]
+            assert "meme" not in health["binaries"] and "versions" not in health
+            ensure_tool_ready("antismash", annotation_profile=profile)
+        unknown = check_tool_health("antismash", annotation_profile="everything")
+        assert unknown["ready"] is False and any("Unknown antiSMASH annotation profile" in e for e in unknown["errors"])
+    with pytest.raises(ValueError, match="annotation_profile does not apply"):
+        check_tool_health("fbgm", annotation_profile="full")
 
 
 def test_check_tool_health_antismash_reports_broken_nrpys_without_installing() -> None:
@@ -1387,7 +1440,8 @@ def test_preflight_check_tools_verifies_enabled() -> None:
             auto_download=False,
         )
         assert mock_ensure.call_count == 6
-        mock_ensure.assert_any_call("antismash", reporter=None, auto_download=False)
+        # antiSMASH is verified for the profile its rule runs (T258): None, the default, here.
+        mock_ensure.assert_any_call("antismash", reporter=None, auto_download=False, annotation_profile=None)
         mock_ensure.assert_any_call("fbgm", reporter=None, auto_download=False)
         mock_ensure.assert_any_call("funbgcex", reporter=None, auto_download=False)
         mock_ensure.assert_any_call("icsbgc", reporter=None, auto_download=False)

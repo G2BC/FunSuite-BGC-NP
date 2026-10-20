@@ -68,7 +68,12 @@ from ..mibig_blast import (
     MIN_QUERY_PROTEIN_LENGTH,
     mibig_summary_paths,
 )
-from ..mining import discover_bgcs
+from ..mining import (
+    ANTISMASH_ANALYSIS_TOGGLES,
+    ANTISMASH_HMMDETECTION_STRICTNESS,
+    antismash_profile_flags,
+    discover_bgcs,
+)
 from ..npclassifier import NPCLASSIFIER_MODEL_RECORD, NPCLASSIFIER_MODELS, NPCLASSIFIER_PINNED_SHA
 from ..paras import (
     PARAS_DEFAULT_MODEL,
@@ -1148,6 +1153,12 @@ def job_parameters(
     for tool in ("antismash", "fbgm", "funbgcex"):
         if tool in mining_tools:
             bgc_mining[tool] = defaults(tool)
+    if "antismash" in mining_tools:
+        # What the profile runs (T258): its analysis toggles and the HMM detection strictness, as
+        # mining.antismash_profile_flags writes them into the command.
+        flags = antismash_profile_flags(bgc_mining["antismash"]["annotation_profile"])
+        bgc_mining["antismash"]["analysis_toggles"] = [flag for flag in flags if flag in ANTISMASH_ANALYSIS_TOGGLES]
+        bgc_mining["antismash"]["hmmdetection_strictness"] = ANTISMASH_HMMDETECTION_STRICTNESS
     if "icsbgc" in mining_tools:
         bgc_mining["icsbgc"] = {**defaults("icsbgc"), "skip_cassis": bool(icsbgc_skip_cassis)}
         if not icsbgc_skip_cassis:

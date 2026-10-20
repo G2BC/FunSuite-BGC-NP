@@ -94,7 +94,7 @@ from .deeploc2 import (
     run_deeploc2,
 )
 from .licensed_tools import LICENSED_TOOLS
-from .mining import discover_bgcs, prepare_antismash
+from .mining import ANTISMASH_PROFILES, discover_bgcs, prepare_antismash
 from .npclassifier import (
     RETIRED_REST_MESSAGE,
     NPClassifierDriver,
@@ -778,21 +778,28 @@ def build_parser() -> argparse.ArgumentParser:
     )
     mine_parser.add_argument(
         "--antismash-annotation-profile",
-        choices=["comprehensive", "standard", "minimal"],
+        choices=list(ANTISMASH_PROFILES),
         default=TOOL_DEFAULTS["antismash"]["annotation_profile"],
-        help="Automated annotation profile for antiSMASH ('comprehensive', 'standard', 'minimal'). Default: %(default)s.",
+        help=(
+            "Automated annotation profile for antiSMASH: 'full' (the 13 analysis toggles of antiSMASH 8.0.4, "
+            "CASSIS included with the MEME Suite 4.11.2 of $FUNSUITE_MEME_DIR), 'comprehensive', 'standard' or "
+            "'minimal'; every profile runs --hmmdetection-strictness relaxed. Default: %(default)s."
+        ),
     )
     mine_parser.add_argument(
         "--antismash-fullhmmer",
         action="store_true",
         default=False,
-        help="Run whole-genome Pfam HMMER scanning instead of cluster-limited scanning.",
+        help=(
+            "Run whole-genome Pfam HMMER scanning instead of cluster-limited scanning (comprehensive, "
+            "standard, minimal; 'full' runs both)."
+        ),
     )
     mine_parser.add_argument(
         "--antismash-no-clusterblast",
         action="store_true",
         default=False,
-        help="Disable general ClusterBlast against antiSMASH database in antiSMASH.",
+        help="Leave out antiSMASH's general ClusterBlast (--cb-general) from the profile.",
     )
     mine_parser.add_argument(
         "--cassis-anchor",
@@ -845,7 +852,7 @@ def build_parser() -> argparse.ArgumentParser:
     mine_parser.add_argument(
         "--cassis-meme-bin-dir",
         default=None,
-        help="Directory holding the MEME Suite binaries (bin/ of the funsuite-meme env, workflow/envs/meme.yaml) when meme/fimo are not on PATH; used by cassis and by the icsbgc boundary calling. Default: $FUNSUITE_MEME_DIR.",
+        help="Directory holding the MEME Suite binaries (bin/ of the funsuite-meme env, workflow/envs/meme.yaml) when meme/fimo are not on PATH; used by cassis, by the icsbgc boundary calling and by antiSMASH's CASSIS (profile 'full'). Default: $FUNSUITE_MEME_DIR.",
     )
     mine_parser.add_argument(
         "--icsbgc-evalue",
@@ -988,33 +995,39 @@ def build_parser() -> argparse.ArgumentParser:
     _add_cpus_option(antismash_parser, "passed to antiSMASH (--cpus)")
     antismash_parser.add_argument(
         "--annotation-profile",
-        choices=["comprehensive", "standard", "minimal"],
+        choices=list(ANTISMASH_PROFILES),
         default=TOOL_DEFAULTS["antismash"]["annotation_profile"],
         help=(
-            "Automated annotation depth: 'comprehensive' (all gene, domain, active site, and comparative "
-            "annotations), 'standard' (all annotations except general 4.7 GB clusterblast), or 'minimal' "
-            "(detection only). Default: %(default)s."
+            "Automated annotation depth: 'full' (the 13 analysis toggles of antiSMASH 8.0.4: --cb-general "
+            "--cb-subclusters --cb-knownclusters --cc-mibig --asf --clusterhmmer --fullhmmer --tigrfam --pfam2go "
+            "--rre --smcog-trees --tfbs --cassis, CASSIS with the MEME Suite 4.11.2 of $FUNSUITE_MEME_DIR), "
+            "'comprehensive' (9 of them: no --fullhmmer, --rre, --tfbs or --cassis), 'standard' "
+            "(comprehensive without the general 4.7 GB clusterblast), or 'minimal' (detection only). Every "
+            "profile runs --hmmdetection-strictness relaxed. Default: %(default)s."
         ),
     )
     antismash_parser.add_argument(
         "--fullhmmer",
         action="store_true",
         default=False,
-        help="Run whole-genome Pfam HMMER scanning instead of cluster-limited scanning.",
+        help=(
+            "Run whole-genome Pfam HMMER scanning instead of cluster-limited scanning (comprehensive, "
+            "standard, minimal; 'full' runs both)."
+        ),
     )
     antismash_parser.add_argument(
         "--no-clusterblast",
         dest="clusterblast",
         action="store_false",
         default=True,
-        help="Disable general ClusterBlast against the 4.7 GB antiSMASH database.",
+        help="Leave out the general ClusterBlast against the 4.7 GB antiSMASH database (--cb-general).",
     )
     antismash_parser.add_argument(
         "--no-smcog-trees",
         dest="smcog_trees",
         action="store_false",
         default=True,
-        help="Disable smCOG phylogenetic tree inference.",
+        help="Leave out smCOG phylogenetic tree inference (--smcog-trees).",
     )
     _add_log_dir_option(antismash_parser, LOGS_BESIDE_MINING)
 
@@ -2666,6 +2679,15 @@ def main(argv: list[str] | None = None) -> int:
             if t == "icsbgc" and icsbgc_skip_cassis:
                 # cassis.pl is not run: prepare_icsbgc below verifies the PF05141 assets alone.
                 continue
+            if t == "antismash":
+                # The MEME Suite of antiSMASH's CASSIS is verified only for a profile that runs it.
+                ensure_tool_ready(
+                    t,
+                    reporter=reporter,
+                    auto_download=False,
+                    annotation_profile=args.antismash_annotation_profile,
+                )
+                continue
             ensure_tool_ready(t, reporter=reporter, auto_download=False)
         if not args.no_consolidate:
             # The searches the consolidation makes after the mining tools (MIBiG DIAMOND,
@@ -2678,7 +2700,7 @@ def main(argv: list[str] | None = None) -> int:
                 ensure_tool_ready(t, reporter=reporter, auto_download=False)
 
         if "antismash" in tool_names:
-            prepare_antismash(reporter=reporter)
+            prepare_antismash(reporter=reporter, annotation_profile=args.antismash_annotation_profile)
         if not args.no_consolidate and run_cf:
             prepare_corefinder(reporter=reporter)
         if "fbgm" in tool_names:
@@ -2771,8 +2793,10 @@ def main(argv: list[str] | None = None) -> int:
 
     elif args.command == "antismash":
         reporter = _reporter(args)
-        ensure_tool_ready("antismash", reporter=reporter, auto_download=False)
-        prepare_antismash(reporter=reporter)
+        ensure_tool_ready(
+            "antismash", reporter=reporter, auto_download=False, annotation_profile=args.annotation_profile
+        )
+        prepare_antismash(reporter=reporter, annotation_profile=args.annotation_profile)
         reporter.complete_initialization()
         # Single-tool command: run antiSMASH only. Consensus merging across tools is
         # what `funsuite bgc-mining` / `funsuite consolidate` are for, and running it here

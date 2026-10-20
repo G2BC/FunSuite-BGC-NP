@@ -60,10 +60,107 @@ These 7 tools identify candidate biosynthetic gene clusters directly from whole-
 | **icsbgc** | PyHMMER `PF05141` anchor-gene scan (upstream Fungal_ICSBGCs step 1), then the upstream `cassis.pl` once per anchor with upstream's cut-offs (`--meme 1.0e+005 --fimo 0.00006 --frequency 14 --gap-length 2`, steps 2–3, T36) in `results/<sample>/icsbgc/boundaries/`; the borders are the first row of each `<anchor>_all_predictions.csv`, as upstream's `CassisToClusters.py` reads them (`boundary_method = upstream:cassis@<commit>`). `--skip-cassis`, an anchor absent from the `cassis.pl` annotation, an empty prediction or borders on two contigs leave a single-gene locus with `boundary_method = not_computed` and the reason in `boundary_note`; the former MEME/FIMO re-implementation and synteny heuristic were removed (T19) | PF05141 isocyanide synthase clusters (xanthocillin-type ICS BGCs) |
 | **Starfish** | Upstream starfish toolkit (`egluckthaler::starfish` 1.1.0: the linux-64 package, or on macOS its recipe replayed on the same commit by `workflow/envs/starfish_toolkit_macos.yaml`), **single-genome scope** (T30): FunSuite formats the one genome (genomeID = sample name without non-alphanumerics, `_` separator, `mRNA` GFF3 of the gene models, ID maps in `input/`) and runs `starfish annotate → consolidate → sketch` plus the tutorial's captain-family `hmmsearch` from `results/<sample>/starfish/`, each with `check=True`; because `bin/starfish` drops its subcommands' exit status, every step must also print its `done` line and leave its outputs (the one exception: when MetaEuk predicts no YR-like gene at all, upstream `annotate` dies at its `hmmsearch` on the empty FASTA, which the wrapper records as `candidate_captains: 0` with a `warnings` entry, not as a failure). `funsuite_starfish_run.json` (written last) records `scope: single-genome`, every argv and the tool versions. `insert`/`flank`/`summarize` need other genomes and never run (§4.3). Run for real on Af293 in a linux/amd64 container (fixture `tests/fixtures/starfish/`). The toolkit lives in the helper env `workflow/envs/starfish_toolkit.yaml`, which `FUNSUITE_STARFISH_ENV` names for the CLI, the web runner and the `starfish_mining` rule (T79). The parser (T31) returns one candidate-captain record per `tyr` row of the `sketch` BED; consolidation copies them into the report's `starfish_captains` and gives each BGC its `nearest_captain` (§4.3, T77) | Candidate Starship captains (YR genes), their captain family and `sketch` neighbourhoods; **no element boundaries** |
 
+#### antiSMASH: the `full` profile, all 13 analysis toggles (T258, decision 35)
+
+`funsuite antismash`, `funsuite bgc-mining`, the Snakemake rule `antismash_mining` and a web job run
+antiSMASH 8.0.4 with the annotation profile `full` by default (`TOOL_DEFAULTS["antismash"]`,
+`antismash.annotation_profile`, `--annotation-profile` / `--antismash-annotation-profile`): every
+analysis toggle antiSMASH 8.0.4 has, each one verified against `antismash --help-showall` of the
+locked release, written in the order of decision 35 (`mining.ANTISMASH_ANALYSIS_TOGGLES`,
+`mining.antismash_profile_flags`):
+
+```
+--cb-general --cb-subclusters --cb-knownclusters --cc-mibig --asf --clusterhmmer --fullhmmer
+--tigrfam --pfam2go --rre --smcog-trees --tfbs --cassis --hmmdetection-strictness relaxed
+--executable-paths meme=<FUNSUITE_MEME_DIR>/meme,fimo=<FUNSUITE_MEME_DIR>/fimo
+```
+
+| Profile | Toggles | MEME needed |
+| --- | --- | --- |
+| `full` (default) | the 13 above | yes: MEME 4.11.2 for `--cassis` |
+| `comprehensive` | `--clusterhmmer` (`--fullhmmer` in its place with `--fullhmmer`), `--asf`, `--cb-knownclusters`, `--cb-subclusters`, `--cb-general`, `--pfam2go`, `--smcog-trees`, `--tigrfam`, `--cc-mibig` (the default before T258) | no |
+| `standard` | `comprehensive` without `--cb-general` | no |
+| `minimal` | none (`--fullhmmer` with `--fullhmmer`) | no |
+
+- **Strictness.** Every profile passes `--hmmdetection-strictness relaxed`, antiSMASH's own default,
+  written explicitly so that the command and the run log say it; detection is the one a run without
+  the option makes.
+- **`--clusterhmmer` with `--fullhmmer`.** antiSMASH 8.0.4 accepts both (it has no check against the
+  pair, and the measured run below completed with both, `cluster_hmmer` and `full_hmmer` each in the
+  JSON): the cluster-limited and the whole-genome Pfam scan each write their own results, so a region
+  GenBank carries about twice the `PFAM_domain` features. The switches of the older profiles still subtract their toggle from
+  `full` (`--no-clusterblast` leaves out `--cb-general`, `--no-smcog-trees` `--smcog-trees`);
+  `--fullhmmer` changes nothing in `full`. `--rre`, `--tfbs` and `--cassis` have no switch.
+- **MEME.** antiSMASH's CASSIS runs the one MEME Suite 4.11.2 (T257, the section below), passed as
+  `--executable-paths meme=<bin>/meme,fimo=<bin>/fimo` with the `bin/` of `FUNSUITE_MEME_DIR` (else
+  the `meme` / `fimo` on `PATH`; `funsuite bgc-mining --cassis-meme-bin-dir` sets it for the run).
+  antiSMASH reads the option as `<name>=<path>` pairs separated by commas
+  (`antismash/config/executables.py`, `get_executable_paths`), merges them into its own executable
+  table and starts every `meme` and `fimo` of its CASSIS through that table
+  (`antismash/common/subprocessing/base.py`, `execute`); every other program stays the one on the
+  antiSMASH env's `PATH`. A path holding `,` or `=` cannot be written that way and is refused.
+- **Pre-flight.** `check_tool_health("antismash", annotation_profile=...)` verifies the MEME Suite with
+  the rule `cassis.pl` is held to (`cassis.meme_suite_version_problems`: `meme -version` exactly
+  4.11.2, FIMO in [4.11.2, 5)) for a profile that runs CASSIS, and records and prints the versions
+  (`✓ antismash: ready (meme 4.11.2, fimo 4.11.2)`); `comprehensive`, `standard` and `minimal` need no
+  MEME. `funsuite antismash` / `bgc-mining` check the profile of their flag, the Snakemake `onstart`
+  gate the `antismash.annotation_profile` of the config, `funsuite setup` (and `--check-only`) and a
+  web job the default. `funsuite setup` creates `funsuite-meme` with antiSMASH (`SetupStep.helpers`),
+  and its `antismash --check-prereqs` (T137, installation only) runs with the options of a default
+  run (`mining.antismash_check_prereqs_options`): `--taxon fungi`, the 13 toggles, the strictness and
+  the `--executable-paths` of the MEME Suite, so antiSMASH checks MEME for its CASSIS as well as every
+  database. A MEME that FunSuite's own check refuses is left out of that call (`--cassis` dropped):
+  the database downloader cannot repair it, and the health check reports it. Measured on this host
+  (writes into the database tree denied by `sandbox-exec`): the full option set with MEME 4.11.2
+  answers "All prerequisites satisfied" on the user's database tree (no toggle needs a database
+  that is not there), and with the 4.12.0 env "Incompatible MEME version, expected 4.11.2 but found
+  4.12.0".
+- **Process group.** antiSMASH runs as the leader of its own process group inside the caller's
+  session (`run_process` / `run_command` with `new_session=False`, `reporting.process_group_options`),
+  not as the leader of a session of its own as every other tool does: its CASSIS starts MEME and FIMO
+  through `parallel_execute` (`antismash/common/subprocessing/base.py`), which first calls
+  `os.setpgid(0, 0)`, and `setpgid` refuses a session leader. The first `--cassis` run under
+  `start_new_session=True` died with `PermissionError: [Errno 1] Operation not permitted` when CASSIS
+  started its first MEME. A time limit or a stop still terminates the whole group.
+- **Web jobs** record the profile and what it passes in `metadata.parameters.bgc_mining.antismash`:
+  `annotation_profile`, `analysis_toggles`, `hmmdetection_strictness` (data dictionary §1.C).
+
+**`comprehensive` against `full`, measured (2026-10-20, T258).** Af293 chromosome 6
+(`NC_007199.1`, the demo genome), antiSMASH 8.0.4 of `funsuite-antismash` with the user's database
+tree, `--cpus 4`, under Rosetta 2, once with the base code (`comprehensive`) and once with this
+code (`full`, MEME 4.11.2 from a scratch build of `meme.yaml`), on a host shared with an InterProScan
+run; then `funsuite consolidate`, `chemical-structure`, `chemical-classification --skip-classyfire`
+and `bioactivity-properties` on each, the same f-BGM, FunBGCeX and icsbgc outputs in both trees:
+
+- **Regions.** 6 and 6, the same products, protoclusters (category, product, core and extent) and
+  candidate clusters. CASSIS widens three of them to the left: region 1 (terpene, anchor
+  `AFUA_6G00460`) 102,859-133,698 to 75,194-133,698 (+16 CDS), region 3 (NRPS-like, `AFUA_6G08560`)
+  1,993,279-2,056,507 to 1,971,541-2,056,507 (+7 CDS) and region 4 (NRPS + terpene, the gliotoxin
+  locus, `AFUA_6G09610`) 2,309,538-2,410,042 to 2,273,973-2,410,042 (+5 CDS); the other three keep
+  their borders, their CASSIS predictions lying inside them. No region and no BGC is lost.
+- **Per CDS.** Every CDS of the base regions keeps its `gene_kind`, `sec_met_domain` and `NRPS_PKS`
+  qualifiers; six core genes list the same `gene_functions` in another order. New in the region
+  GenBanks: `subregion` (CASSIS), `promoter` (CASSIS's promoter sequences), `misc_feature` (TFBS
+  finder hits, e.g. "TFBS match to CatR, H2O2-responsive repressor": antiSMASH's TFBS finder ships
+  bacterial regulator PWMs), and twice the `PFAM_domain` features (`--fullhmmer`). No RiPP region,
+  so `--rre` found nothing to scan. New JSON modules: `antismash.detection.cassis`, `full_hmmer`,
+  `modules.rrefinder`, `modules.tfbs_finder`.
+- **Cost.** 172 s and 5.3 GB peak (process tree) for `comprehensive`; 4,365 s (73 min) and 5.8 GB
+  for `full`, of which CASSIS took 3,989 s for its 10 anchor genes (about 6.6 min each with 4 CPUs,
+  MEME under Rosetta 2, part of it beside a second job) and the whole-genome Pfam scan 204 s; the
+  output grows from 53 to 77 MB.
+- **Downstream.** 9 and 9 consolidated BGCs with the same ids, classes, tiers and GCFs; the three
+  BGCs over the widened regions (`BGC_001`, `BGC_006`, `BGC_007`) take the new start and 15, 6 and 5
+  more genes. Chemical Structure: the same route of every BGC (1 `A_ASSEMBLE`, 3 `A_PARTIAL`,
+  4 `B_CLASS`, 1 `REVIEW`), the same SMILES, monomers, hints and analog hits. Chemical
+  Classification: the same BGC-MAC call, rule-based, MIBiG and NP-Classifier classes for every BGC;
+  only BGC-MAC's class probabilities of the three widened BGCs change (e.g. `BGC_001` Terpene 0.318
+  to 0.114, the call staying `Other`). Bioactivity & Properties: the same 9 rows and values.
+
 #### One MEME Suite for every CASSIS run: 4.11.2 (T257, decision 35)
 
-`cassis.pl` (standalone `cassis`, and `icsbgc` around every PF05141 anchor) and, from T258,
-antiSMASH's own `--cassis` run the MEME Suite of one environment, `workflow/envs/meme.yaml`
+`cassis.pl` (standalone `cassis`, and `icsbgc` around every PF05141 anchor) and antiSMASH's own
+`--cassis` (the default profile `full`, T258, above) run the MEME Suite of one environment, `workflow/envs/meme.yaml`
 (`funsuite-meme`), whose `bin/` is `FUNSUITE_MEME_DIR` (`cassis.meme_bin_dir` /
 `icsbgc.meme_bin_dir`, `--meme-bin-dir`). It pins **MEME 4.11.2** (bioconda build 9: Python 3.11,
 Perl 5.32, the libxml2 2.13 of conda-forge; osx-64 `py311pl5321he8cd670_9`, linux-64
@@ -75,7 +172,7 @@ Perl 5.32, the libxml2 2.13 of conda-forge; osx-64 `py311pl5321he8cd670_9`, linu
 - `cassis.pl` reads FIMO's `fimo.txt`, which only FIMO < 5 writes, in the 4.11 header
   (`#pattern name ...`) as well as the 4.12 one (`# motif_id ...`, lines 1527-1544).
 
-The pre-flight of `cassis` and `icsbgc` (`check_tool_health`, `funsuite setup --check-only`, every
+The pre-flight of `cassis`, `icsbgc` and, for a profile that runs CASSIS, `antismash` (`check_tool_health`, `funsuite setup --check-only`, every
 command, the Snakemake `onstart` gate, the web runner) runs both version commands
 (`cassis.meme_suite_versions`) and refuses anything but MEME exactly 4.11.2 with FIMO in
 [4.11.2, 5) (`cassis.meme_suite_version_problems`), naming the binary, the version it printed and
@@ -690,7 +787,11 @@ funsuite bgc-mining data/genomes/GCA_014839625.1 --tools antismash,fbgm,funbgcex
 
 # Run antiSMASH on its own. This single-tool command runs the tool only: it does not
 # consolidate, and therefore does not run MIBiG BLAST or BiG-SCAPE either. Use
-# `funsuite bgc-mining` or `funsuite consolidate` for the consensus merge.
+# `funsuite bgc-mining` or `funsuite consolidate` for the consensus merge. The default profile,
+# `full` (T258), runs the 13 analysis toggles of antiSMASH 8.0.4 with --hmmdetection-strictness
+# relaxed and CASSIS on the MEME Suite 4.11.2 of FUNSUITE_MEME_DIR (the run log shows the command).
+funsuite antismash data/genomes/GCA_014839625.1 --output-dir results --cpus 8
+# ... or one of the older profiles, which run no CASSIS and need no MEME
 funsuite antismash data/genomes/GCA_014839625.1 \
   --output-dir results --cpus 8 --annotation-profile comprehensive
 

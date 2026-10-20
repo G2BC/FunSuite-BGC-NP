@@ -23,8 +23,9 @@ from pathlib import Path
 from typing import Any
 
 TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
-    # `funsuite antismash --annotation-profile` (comprehensive, standard or minimal).
-    "antismash": {"annotation_profile": "comprehensive"},
+    # `funsuite antismash --annotation-profile` (full, comprehensive, standard or minimal; T258,
+    # decision 35): `full` runs antiSMASH 8.0.4's 13 analysis toggles, CASSIS included.
+    "antismash": {"annotation_profile": "full"},
     # f-BGM (`f-bgm.py` at 1d5430b): upstream sets no default for either score option, so
     # FunSuite picks the top-ratio rule; a threshold, when given, takes precedence over it.
     # `n_submodel` 16 is upstream's default.

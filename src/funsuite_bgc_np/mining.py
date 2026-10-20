@@ -67,6 +67,34 @@ _ANTISMASH_ENV_HINT = (
     f"antismash=8.0.4): 'funsuite setup' creates it and stores {ANTISMASH_ENV_VAR} in the funsuite "
     "environments"
 )
+#: antiSMASH 8.0.4's thirteen analysis toggles (every ``add_analysis_toggle`` of its modules),
+#: in the order of decision 35, each verified against ``antismash --help-showall`` of the
+#: locked 8.0.4 (T258). The ``full`` profile passes all of them; ``--clusterhmmer`` and
+#: ``--fullhmmer`` are accepted together (a cluster-limited and a whole-genome Pfam scan, each
+#: with its own results), as a real run of 8.0.4 showed.
+ANTISMASH_ANALYSIS_TOGGLES: tuple[str, ...] = (
+    "--cb-general",
+    "--cb-subclusters",
+    "--cb-knownclusters",
+    "--cc-mibig",
+    "--asf",
+    "--clusterhmmer",
+    "--fullhmmer",
+    "--tigrfam",
+    "--pfam2go",
+    "--rre",
+    "--smcog-trees",
+    "--tfbs",
+    "--cassis",
+)
+#: The annotation profiles FunSuite runs antiSMASH with (``--annotation-profile``,
+#: ``antismash.annotation_profile``): ``full`` (decision 35, the default: the 13 toggles) and the
+#: three older ones, which stay selectable.
+ANTISMASH_PROFILES: tuple[str, ...] = ("full", "comprehensive", "standard", "minimal")
+#: ``--hmmdetection-strictness`` of every run. ``relaxed`` is antiSMASH 8.0.4's own default
+#: (``antismash --help-showall``), written explicitly so that the run log and the command say it
+#: (decision 35); the detection is the one an antiSMASH run without the option makes.
+ANTISMASH_HMMDETECTION_STRICTNESS = "relaxed"
 #: What ``antismash --check-prereqs`` prints on standard output, with exit status 0, when every
 #: module's prerequisites (binaries, databases) are met (``antismash/main.py``,
 #: ``_run_antismash``, antiSMASH 8.0.4). Its failure is status 1 with "Some module prerequisites
@@ -212,6 +240,171 @@ def check_nrpys_import(python: Path | None = None) -> str | None:
     return None
 
 
+def antismash_profile(profile: str | None = None) -> str:
+    """``profile`` normalised (``None`` or empty: ``TOOL_DEFAULTS``); an unknown one is a ``ValueError``."""
+    name = (profile or TOOL_DEFAULTS["antismash"]["annotation_profile"]).lower().strip()
+    if name not in ANTISMASH_PROFILES:
+        raise ValueError(
+            f"Unknown antiSMASH annotation profile: {profile}. Choose from: "
+            + ", ".join(f"'{choice}'" for choice in ANTISMASH_PROFILES)
+            + "."
+        )
+    return name
+
+
+def antismash_profile_flags(
+    profile: str | None = None,
+    *,
+    fullhmmer: bool = False,
+    clusterblast: bool = True,
+    subclusters: bool = True,
+    knownclusters: bool = True,
+    smcog_trees: bool = True,
+    asf: bool = True,
+    tigrfam: bool = True,
+    pfam2go: bool = True,
+    cc_mibig: bool = True,
+) -> list[str]:
+    """The antiSMASH options of an annotation ``profile``, ``--hmmdetection-strictness`` included.
+
+    - ``full`` (the default, decision 35): the 13 analysis toggles of
+      :data:`ANTISMASH_ANALYSIS_TOGGLES`, ``--cassis`` included, whose MEME Suite the caller adds
+      (:func:`antismash_executable_paths`).
+    - ``comprehensive``: ``--clusterhmmer`` (``--fullhmmer`` in its place with ``fullhmmer``),
+      ``--asf``, ``--cb-knownclusters``, ``--cb-subclusters``, ``--cb-general``, ``--pfam2go``,
+      ``--smcog-trees``, ``--tigrfam``, ``--cc-mibig``.
+    - ``standard``: ``comprehensive`` without ``--cb-general`` (the 4.7 GB ClusterBlast search).
+    - ``minimal``: detection only (``--fullhmmer`` with ``fullhmmer``).
+
+    A switch set to ``False`` leaves its toggle out of ``full``, ``comprehensive`` and
+    ``standard`` alike (``clusterblast`` is ``--cb-general``); ``fullhmmer`` changes nothing in
+    ``full``, which runs both HMMer modes. Every profile ends with
+    ``--hmmdetection-strictness relaxed`` (:data:`ANTISMASH_HMMDETECTION_STRICTNESS`).
+    """
+    name = antismash_profile(profile)
+    switched_off = {
+        "--cb-general": not clusterblast,
+        "--cb-subclusters": not subclusters,
+        "--cb-knownclusters": not knownclusters,
+        "--smcog-trees": not smcog_trees,
+        "--asf": not asf,
+        "--tigrfam": not tigrfam,
+        "--pfam2go": not pfam2go,
+        "--cc-mibig": not cc_mibig,
+    }
+    flags: list[str] = []
+    if name == "full":
+        flags = [toggle for toggle in ANTISMASH_ANALYSIS_TOGGLES if not switched_off.get(toggle, False)]
+    elif name in ("comprehensive", "standard"):
+        flags.append("--fullhmmer" if fullhmmer else "--clusterhmmer")
+        for toggle in (
+            "--asf",
+            "--cb-knownclusters",
+            "--cb-subclusters",
+            "--cb-general",
+            "--pfam2go",
+            "--smcog-trees",
+            "--tigrfam",
+            "--cc-mibig",
+        ):
+            if toggle == "--cb-general" and name == "standard":
+                continue
+            if not switched_off[toggle]:
+                flags.append(toggle)
+    elif fullhmmer:
+        flags.append("--fullhmmer")
+    return [*flags, "--hmmdetection-strictness", ANTISMASH_HMMDETECTION_STRICTNESS]
+
+
+def antismash_runs_cassis(profile: str | None = None) -> bool:
+    """Whether a run with ``profile`` runs antiSMASH's CASSIS (``--cassis``), so needs MEME 4.11.2."""
+    return "--cassis" in antismash_profile_flags(profile)
+
+
+def antismash_meme_binaries() -> dict[str, str | None]:
+    """The ``meme`` and ``fimo`` antiSMASH's CASSIS is given: the one MEME Suite of every CASSIS
+    run (T257), ``FUNSUITE_MEME_DIR`` first, then ``PATH`` (:func:`cassis.find_meme_binaries`)."""
+    from .cassis import find_meme_binaries
+
+    return find_meme_binaries()
+
+
+def antismash_meme_problems(
+    binaries: Mapping[str, str | None] | None = None,
+    versions: Mapping[str, str | None] | None = None,
+) -> list[str]:
+    """Why antiSMASH's CASSIS cannot run with the MEME Suite found, or ``[]`` (T258).
+
+    The same rule ``cassis.pl`` is held to (T257: :func:`cassis.meme_suite_version_problems`,
+    which is antiSMASH 8.0.4's own: ``meme -version`` exactly 4.11.2, FIMO 4.11.2 or later, and
+    before 5 for ``cassis.pl``), on the binaries :func:`antismash_meme_binaries` finds and the
+    versions they print (``versions``, probed here when not given). Verification only: nothing is
+    installed. A path that ``--executable-paths`` cannot carry (a ``,`` or ``=`` in it,
+    antiSMASH's separators) is refused too.
+    """
+    from .cassis import (
+        MEME_DIR_VAR,
+        MEME_ENV_FILE,
+        MEME_ENV_NAME,
+        MEME_SUPPORTED_VERSION,
+        meme_suite_version_problems,
+        meme_suite_versions,
+    )
+
+    found = dict(antismash_meme_binaries() if binaries is None else binaries)
+    problems: list[str] = []
+    for binary, path in found.items():
+        if path is None:
+            problems.append(
+                f"antiSMASH's CASSIS (--cassis, annotation profile 'full') needs '{binary}' of the MEME "
+                f"Suite {MEME_SUPPORTED_VERSION}, which is not on PATH or in {MEME_DIR_VAR}: 'funsuite setup' "
+                f"creates {MEME_ENV_FILE} (conda env '{MEME_ENV_NAME}'; osx-64 under Rosetta 2 on Apple "
+                f"silicon) and stores {MEME_DIR_VAR}, its bin/; or point {MEME_DIR_VAR} at the bin/ of a "
+                f"MEME Suite {MEME_SUPPORTED_VERSION}. The profiles comprehensive, standard and minimal "
+                "do not run CASSIS."
+                + unset_variable_note(MEME_DIR_VAR)
+            )
+        elif "," in path or "=" in path:
+            problems.append(
+                f"antiSMASH is given MEME through --executable-paths <name>=<path>,..., which cannot "
+                f"carry the path {path!r} (it holds ',' or '='): put the MEME Suite "
+                f"{MEME_SUPPORTED_VERSION} in a directory whose path has neither and point "
+                f"{MEME_DIR_VAR} at its bin/."
+            )
+    printed = meme_suite_versions(found) if versions is None else versions
+    problems.extend(meme_suite_version_problems(found, printed))
+    return problems
+
+
+def antismash_executable_paths(binaries: Mapping[str, str | None] | None = None) -> list[str]:
+    """``--executable-paths meme=<bin>/meme,fimo=<bin>/fimo``: the MEME Suite antiSMASH's CASSIS
+    runs (T258), the ``bin/`` ``cassis.pl`` uses too.
+
+    antiSMASH reads the option as ``<name>=<path>`` pairs separated by commas
+    (``antismash/config/executables.py``, ``get_executable_paths``, 8.0.4) and runs these two
+    paths for its MEME and FIMO version check and for every ``meme`` / ``fimo`` it starts
+    (``antismash/common/subprocessing/base.py``, ``execute``); every other program stays the
+    one on antiSMASH's own ``PATH``. Raises ``RuntimeError`` when a binary is not found or its
+    path cannot be written that way (the pre-flight, :func:`antismash_meme_problems`, says so first).
+    """
+    found = dict(antismash_meme_binaries() if binaries is None else binaries)
+    unusable = [
+        f"{binary}: {path}" if path else f"{binary}: not found"
+        for binary, path in found.items()
+        if not path or "," in path or "=" in path
+    ]
+    if unusable:
+        raise RuntimeError(
+            "antiSMASH's CASSIS (--cassis) cannot be given the MEME Suite ("
+            + "; ".join(unusable)
+            + "). Run 'funsuite setup' (it creates workflow/envs/meme.yaml and stores "
+            "FUNSUITE_MEME_DIR) or choose an annotation profile without CASSIS "
+            "(comprehensive, standard, minimal). Nothing is installed at run time."
+        )
+    pairs = ",".join(f"{binary}={found[binary]}" for binary in ("meme", "fimo"))
+    return ["--executable-paths", pairs]
+
+
 def check_antismash_databases(required_dbs: tuple[str, ...] | None = None) -> bool:
     """True when :func:`antismash_database_dir` holds every required database directory."""
     db_dir = antismash_database_dir()
@@ -244,13 +437,42 @@ def _last_lines(text: str | None, count: int) -> list[str]:
     return [line.strip()[:300] for line in (text or "").splitlines() if line.strip()][-count:]
 
 
+def antismash_check_prereqs_options() -> tuple[list[str], str]:
+    """The options setup's ``antismash --check-prereqs`` runs with (T258), and what they cover.
+
+    The options of a default run (``--taxon fungi`` and :func:`antismash_profile_flags` of the
+    default profile, ``full``: the 13 toggles and ``--hmmdetection-strictness relaxed``) with the
+    MEME Suite of its CASSIS (:func:`antismash_executable_paths`), so that antiSMASH checks every
+    module a default run starts. Every module but CASSIS checks its binaries and databases whatever
+    the toggles (``check_prereqs`` of each module, 8.0.4); CASSIS checks MEME and FIMO only with
+    ``--cassis``. When FunSuite's own check finds the MEME Suite unusable
+    (:func:`antismash_meme_problems`), ``--cassis`` is left out, so that a wrong MEME never sends
+    setup to the database downloader, which cannot repair it: the antiSMASH health check reports it.
+    """
+    flags = antismash_profile_flags()
+    note = "the options of a default run"
+    if "--cassis" in flags:
+        meme = antismash_meme_binaries()
+        if antismash_meme_problems(meme):
+            flags = [flag for flag in flags if flag != "--cassis"]
+            note = (
+                "the options of a default run without --cassis: its MEME Suite is not usable here, which the "
+                "antiSMASH health check reports"
+            )
+        else:
+            flags.extend(antismash_executable_paths(meme))
+            note = "the options of a default run, CASSIS with MEME " + str(meme["meme"])
+    return ["--taxon", "fungi", *flags], note
+
+
 def antismash_databases_complete(found: dict[str, str | None]) -> tuple[bool, str]:
     """Whether antiSMASH itself accepts the databases in :func:`antismash_database_dir` (T137).
 
     Installation only. It asks upstream, it does not look at the directory layout: the completeness
     test is ``antismash --check-prereqs --databases <dir>`` (``antismash/main.py``,
-    ``_run_antismash``, antiSMASH 8.0.4), which checks every module's binaries and database
-    files, so that one of them missing, or a download interrupted before the last of them,
+    ``_run_antismash``, antiSMASH 8.0.4) with the options of a default run
+    (:func:`antismash_check_prereqs_options`, T258), which checks every module's binaries and
+    database files, so that one of them missing, or a download interrupted before the last of them,
     fails it. Complete means exit status 0 with "All prerequisites satisfied", and
     ``antismash.js`` found by upstream's own lookup, which ``--check-prereqs`` does not check
     (:data:`_ANTISMASH_JS_PROBE`).
@@ -277,7 +499,8 @@ def antismash_databases_complete(found: dict[str, str | None]) -> tuple[bool, st
         return False, f"no antiSMASH database in {db_dir}"
     antismash_path = str(found["antismash"])
     env = tool_subprocess_env(Path(antismash_path).parent)
-    command = [antismash_path, "--check-prereqs", "--databases", str(db_dir)]
+    options, covered = antismash_check_prereqs_options()
+    command = [antismash_path, "--check-prereqs", "--databases", str(db_dir), *options]
     limit = TimeLimit.installation("the antiSMASH database check (antismash --check-prereqs)")
     try:
         result = run_process(
@@ -287,7 +510,7 @@ def antismash_databases_complete(found: dict[str, str | None]) -> tuple[bool, st
         return False, f"'antismash --check-prereqs' could not be started: {exc}"
     if result.returncode != 0 or _ANTISMASH_PREREQS_OK not in (result.stdout or ""):
         lines = [*_last_lines(result.stderr, 3), *_last_lines(result.stdout, 1)]
-        return False, f"'antismash --check-prereqs' exited {result.returncode}" + (
+        return False, f"'antismash --check-prereqs' ({covered}) exited {result.returncode}" + (
             f": {' | '.join(lines)}" if lines else ""
         )
     python = antismash_python(found)
@@ -311,7 +534,7 @@ def antismash_databases_complete(found: dict[str, str | None]) -> tuple[bool, st
             f"'antismash --check-prereqs' passed, but antiSMASH's own lookup finds no antismash.js "
             f"under {db_dir}/as-js{status}"
         )
-    return True, f"antismash --check-prereqs: {_ANTISMASH_PREREQS_OK}; antismash.js present"
+    return True, f"antismash --check-prereqs ({covered}): {_ANTISMASH_PREREQS_OK}; antismash.js present"
 
 
 def setup_antismash(reporter: PipelineReporter | None = None, force: bool = False) -> None:
@@ -365,8 +588,10 @@ def setup_antismash(reporter: PipelineReporter | None = None, force: bool = Fals
 def prepare_antismash(
     reporter: PipelineReporter | None = None,
     download_databases: bool = False,
+    annotation_profile: str = TOOL_DEFAULTS["antismash"]["annotation_profile"],
 ) -> None:
-    """Verify antiSMASH and its databases before analysis.
+    """Verify antiSMASH and its databases before analysis, and the MEME Suite of its CASSIS
+    when ``annotation_profile`` (default ``TOOL_DEFAULTS``: ``full``) runs it (T258).
 
     All downloads and configurations must occur during installation and not during initialization.
     During initialization, this function only verifies that antiSMASH and its databases exist.
@@ -383,10 +608,31 @@ def prepare_antismash(
     if not check_antismash_databases():
         raise RuntimeError(_missing_databases_error())
 
+    meme: dict[str, str | None] = {}
+    versions: dict[str, str | None] = {}
+    if antismash_runs_cassis(annotation_profile):
+        from .cassis import meme_suite_versions
+
+        meme = antismash_meme_binaries()
+        versions = meme_suite_versions(meme)
+        meme_problems = antismash_meme_problems(meme, versions)
+        if meme_problems:
+            raise RuntimeError(
+                "antiSMASH failed pre-flight verification:\n  - "
+                + "\n  - ".join(meme_problems)
+                + "\n\nRule: All downloads and configurations must occur during installation and NOT "
+                "during initialization."
+            )
+
     if reporter:
         antismash_path = str(found["antismash"])
         reporter.initialization(f"antiSMASH: {antismash_path} (databases: {antismash_database_dir()})")
         reporter.version("antiSMASH", [antismash_path, "--version"])
+        if meme:
+            reporter.initialization(
+                f"antiSMASH CASSIS: MEME {versions.get('meme')} ({meme['meme']}), FIMO {versions.get('fimo')} "
+                f"({meme['fimo']}), given as --executable-paths"
+            )
 
 
 @dataclass(frozen=True)
@@ -479,9 +725,14 @@ def run_antismash(
     databases from :func:`antismash_database_dir` (``--databases``). The input folder contains
     either a GenBank-family file or a FASTA/FNA plus GFF/GFF3 pair.
 
-    Annotation profiles:
-    - comprehensive (default): activates --clusterhmmer, --asf, --cb-knownclusters,
-      --cb-subclusters, --cb-general, --pfam2go, --smcog-trees, --tigrfam, --cc-mibig.
+    Annotation profiles (:func:`antismash_profile_flags`; every one with
+    ``--hmmdetection-strictness relaxed``):
+    - full (default, decision 35): the 13 analysis toggles of antiSMASH 8.0.4 (``--cb-general
+      --cb-subclusters --cb-knownclusters --cc-mibig --asf --clusterhmmer --fullhmmer --tigrfam
+      --pfam2go --rre --smcog-trees --tfbs --cassis``), CASSIS with the MEME Suite 4.11.2 of
+      ``FUNSUITE_MEME_DIR`` (``--executable-paths``, :func:`antismash_executable_paths`).
+    - comprehensive: --clusterhmmer, --asf, --cb-knownclusters, --cb-subclusters, --cb-general,
+      --pfam2go, --smcog-trees, --tigrfam, --cc-mibig.
     - standard: same as comprehensive but omits --cb-general (skips 4.7 GB clusterblast
       search while retaining all gene-level, domain-level, and MIBiG annotations).
     - minimal: basic cluster detection only without automated annotation flags.
@@ -527,6 +778,26 @@ def run_antismash(
     if not antismash_path:
         raise RuntimeError(f"antiSMASH is required: {_ANTISMASH_ENV_HINT}.")
 
+    # The analysis toggles of the profile and --hmmdetection-strictness (antismash_profile_flags),
+    # and the MEME Suite of its CASSIS: resolved before antiSMASH runs, so a profile or a MEME
+    # that cannot run writes nothing (the empty directory above does not stop a later run).
+    profile = antismash_profile(annotation_profile)
+    profile_flags = antismash_profile_flags(
+        profile,
+        fullhmmer=fullhmmer,
+        clusterblast=clusterblast,
+        subclusters=subclusters,
+        knownclusters=knownclusters,
+        smcog_trees=smcog_trees,
+        asf=asf,
+        tigrfam=tigrfam,
+        pfam2go=pfam2go,
+        cc_mibig=cc_mibig,
+    )
+    if "--cassis" in profile_flags:
+        # antiSMASH's CASSIS runs the one MEME Suite 4.11.2 cassis.pl runs too (T257, T258).
+        profile_flags.extend(antismash_executable_paths())
+
     sample_output.mkdir(parents=True, exist_ok=True)
     command = [
         antismash_path,
@@ -540,40 +811,8 @@ def run_antismash(
         # The databases live outside every environment (antismash_database_dir).
         "--databases",
         str(antismash_database_dir()),
+        *profile_flags,
     ]
-
-    # Automated annotation flags based on profile
-    profile = (annotation_profile or TOOL_DEFAULTS["antismash"]["annotation_profile"]).lower().strip()
-    if profile in ("comprehensive", "standard"):
-        if fullhmmer:
-            command.append("--fullhmmer")
-        else:
-            command.append("--clusterhmmer")
-
-        if asf:
-            command.append("--asf")
-        if knownclusters:
-            command.append("--cb-knownclusters")
-        if subclusters:
-            command.append("--cb-subclusters")
-        if profile == "comprehensive" and clusterblast:
-            command.append("--cb-general")
-        if pfam2go:
-            command.append("--pfam2go")
-        if smcog_trees:
-            command.append("--smcog-trees")
-        if tigrfam:
-            command.append("--tigrfam")
-        if cc_mibig:
-            command.append("--cc-mibig")
-    elif profile == "minimal":
-        if fullhmmer:
-            command.append("--fullhmmer")
-    else:
-        raise ValueError(
-            f"Unknown antiSMASH annotation profile: {annotation_profile}. "
-            "Choose from: 'comprehensive', 'standard', 'minimal'."
-        )
 
     if extra_args:
         command.extend(extra_args)
@@ -585,16 +824,20 @@ def run_antismash(
         # Keep FASTA and GFF3 separate; antiSMASH reads the native GFF3 annotations directly.
         command.extend(["--genefinding-gff3", str(annotation_file)])
 
-    # antiSMASH calls hmmscan, diamond, prodigal, ... from its own environment's bin/.
+    # antiSMASH calls hmmscan, diamond, prodigal, ... from its own environment's bin/. It runs as
+    # the leader of its own process group, not of its own session (new_session=False, T258): its
+    # CASSIS calls os.setpgid(0, 0) before it starts MEME and FIMO, which a session leader may not do.
     env = tool_subprocess_env(Path(antismash_path).parent)
     limit = TimeLimit.start("antismash", timeout_min, tool=f"antiSMASH ({sample_name})")
 
     if reporter and log_file:
         reporter.progress(
-            f"Profile: {profile} | Input: {genome_file.name}",
+            f"Profile: {profile} ({len(set(profile_flags) & set(ANTISMASH_ANALYSIS_TOGGLES))} of "
+            f"{len(ANTISMASH_ANALYSIS_TOGGLES)} analysis toggles, --hmmdetection-strictness "
+            f"{ANTISMASH_HMMDETECTION_STRICTNESS}) | Input: {genome_file.name}",
             log_file=log_file,
         )
-        reporter.run_command(command, log_file=log_file, env=env, limit=limit)
+        reporter.run_command(command, log_file=log_file, env=env, limit=limit, new_session=False)
 
         region_files = sorted(sample_output.glob("*.region*.gbk"))
         reporter.progress(
@@ -610,7 +853,7 @@ def run_antismash(
                 details=str(sample_output),
             )
     else:
-        run_process(command, env=env, check=True, limit=limit)
+        run_process(command, env=env, check=True, limit=limit, new_session=False)
     return sample_output
 
 
@@ -630,6 +873,10 @@ class AntiSMASHTool(BaseTool):
             raise RuntimeError(problem)
         if not check_antismash_databases():
             raise RuntimeError(_missing_databases_error())
+        # The default profile (``full``) runs CASSIS, which needs the MEME Suite 4.11.2 (T258).
+        meme_problems = antismash_meme_problems() if antismash_runs_cassis() else []
+        if meme_problems:
+            raise RuntimeError("\n".join(meme_problems))
         return True
 
     def bootstrap(self, reporter: PipelineReporter | None = None) -> None:

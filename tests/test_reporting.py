@@ -19,6 +19,7 @@ from funsuite_bgc_np.reporting import (
     TimeLimit,
     ToolTimeoutError,
     configure_step_logger,
+    process_group_options,
     run_installation,
     run_process,
 )
@@ -341,6 +342,41 @@ def test_run_process_past_its_limit_kills_the_whole_process_group(tmp_path: Path
         run_process(_worker_tool(pid_file), limit=limit, capture_output=True, text=True)
     assert "raise the toy setting" in str(excinfo.value)
     assert excinfo.value.command[:2] == ["/bin/sh", "-c"]
+    assert _gone(_worker_pid(pid_file))
+
+
+#: What antiSMASH 8.0.4's `parallel_execute` (`antismash/common/subprocessing/base.py`) does before its CASSIS starts
+#: MEME and FIMO: make itself the leader of a process group. A session leader may not (EPERM).
+_SETPGID = "import os; os.setpgid(0, 0); print(os.getpgid(0) == os.getpid(), os.getsid(0) == os.getpid())"
+
+
+def test_new_session_false_lets_the_command_lead_its_own_group_inside_this_session(tmp_path: Path) -> None:
+    """T258: a command started with new_session=False is the leader of its own process group but not of a session, so
+    it may call os.setpgid(0, 0) as antiSMASH's CASSIS does; the default (a session of its own) may not."""
+    limit = TimeLimit.start("antismash")
+    led = run_process([sys.executable, "-c", _SETPGID], limit=limit, capture_output=True, text=True, new_session=False)
+    assert (led.returncode, led.stdout) == (0, "True False\n")
+    refused = run_process([sys.executable, "-c", _SETPGID], limit=limit, capture_output=True, text=True)
+    assert refused.returncode == 1 and "PermissionError" in refused.stderr
+    reporter = PipelineReporter(tmp_path / "logs")
+    log = reporter.start_tool("bgc_mining", 1, 1, "toy")
+    reporter.run_command([sys.executable, "-c", _SETPGID], log_file=log, limit=limit, new_session=False)
+    assert "True False" in log.read_text()
+    assert process_group_options() == {"start_new_session": True}
+    assert process_group_options(False) == ({"process_group": 0} if sys.version_info >= (3, 11) else {"preexec_fn": os.setpgrp})
+
+
+@pytest.mark.parametrize("via", ["run_process", "run_command"])
+def test_a_command_in_its_own_group_is_killed_whole_past_its_limit(tmp_path: Path, via: str) -> None:
+    pid_file = tmp_path / "worker.pid"
+    limit = TimeLimit.fixed("toy tool", 1.0, "the toy setting")
+    with pytest.raises(ToolTimeoutError, match="toy tool did not finish within its time limit of 1 s"):
+        if via == "run_process":
+            run_process(_worker_tool(pid_file), limit=limit, capture_output=True, text=True, new_session=False)
+        else:
+            reporter = PipelineReporter(tmp_path / "logs")
+            log = reporter.start_tool("bgc_mining", 1, 1, "toy")
+            reporter.run_command(_worker_tool(pid_file), log_file=log, limit=limit, new_session=False)
     assert _gone(_worker_pid(pid_file))
 
 

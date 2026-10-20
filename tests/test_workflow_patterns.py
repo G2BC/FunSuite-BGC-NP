@@ -2494,6 +2494,7 @@ def _gate(
     def record(**kwargs):
         seen["tools"] = {step: list(tools) for step, tools in kwargs["tools"].items()}
         seen["tool_settings"] = kwargs.get("tool_settings")
+        seen["antismash_annotation_profile"] = kwargs.get("antismash_annotation_profile")
         seen["env"] = {variable: os.environ.get(variable) for variable in variables}
         seen["probe"] = probe() if probe is not None else None
 
@@ -2539,6 +2540,31 @@ class TestOnstartBgcAnnotateGate(unittest.TestCase):
             seen = _gate({"tools": _no_bgc_mining(bgc_annotate=["reference_homology"])})
         tools_of.assert_called_once_with(["reference_homology"])
         self.assertEqual(seen["tools"]["bgc_annotate"], ["diamond"])
+
+
+class TestOnstartAntismashProfile(unittest.TestCase):
+    """T258: the gate verifies antiSMASH for the `antismash.annotation_profile` its rule passes, so the MEME Suite of
+    antiSMASH's CASSIS is verified for `full` (the default) and not for a profile that runs no CASSIS."""
+
+    def test_the_configured_profile_is_handed_to_the_gate(self):
+        tools = _no_bgc_mining(bgc_mining=["antismash"])
+        self.assertIsNone(_gate({"tools": tools})["antismash_annotation_profile"])
+        for profile in ("full", "comprehensive", "standard", "minimal"):
+            seen = _gate({"tools": tools, "antismash": {"annotation_profile": profile}})
+            self.assertEqual(seen["antismash_annotation_profile"], profile)
+
+    def test_the_shipped_config_runs_the_full_profile(self):
+        config = yaml.safe_load((REPO_ROOT / "config" / "config.yaml").read_text(encoding="utf-8"))
+        self.assertEqual(config["antismash"]["annotation_profile"], "full")
+        self.assertEqual(_gate({"tools": _no_bgc_mining(bgc_mining=["antismash"]), "antismash": config["antismash"]})["antismash_annotation_profile"], "full")
+
+    def test_preflight_check_tools_verifies_antismash_for_that_profile(self):
+        from funsuite_bgc_np.setup_tools import preflight_check_tools
+
+        with mock.patch("funsuite_bgc_np.setup_tools.ensure_tool_ready") as ensure:
+            preflight_check_tools(tools={"bgc_mining": ["antismash", "fbgm"]}, antismash_annotation_profile="comprehensive")
+        ensure.assert_any_call("antismash", reporter=None, auto_download=False, annotation_profile="comprehensive")
+        ensure.assert_any_call("fbgm", reporter=None, auto_download=False)
 
 
 class TestOnstartConsolidationSearches(unittest.TestCase):
@@ -3492,6 +3518,7 @@ _THRESHOLD_PARAMETER_NAMES = {
 # "<module>.<qualname>:<parameter>" (or "<module>.<constant>") -> the TOOL_DEFAULTS key it reads
 _LIBRARY_DEFAULT_READS = {
     "mining.run_antismash:annotation_profile": "antismash.annotation_profile",
+    "mining.prepare_antismash:annotation_profile": "antismash.annotation_profile",
     **{f"fbgm.run_fbgm:{key}": f"fbgm.{key}" for key in _CUSTOM_THRESHOLDS["fbgm"]},
     **{f"funbgcex.run_funbgcex:{key}": f"funbgcex.{key}" for key in _CUSTOM_THRESHOLDS["funbgcex"]},
     "icsbgc.DEFAULT_EVALUE_THRESHOLD": "icsbgc.evalue",
