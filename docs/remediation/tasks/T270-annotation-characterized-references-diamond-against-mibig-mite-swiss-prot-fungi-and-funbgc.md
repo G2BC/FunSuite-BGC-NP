@@ -1,6 +1,6 @@
 # T270 · Annotation: characterized references — DIAMOND against MIBiG, MITE, Swiss-Prot Fungi and FunBGCs
 
-**Status:** todo
+**Status:** done (t270-annotation-characterized-references, <this commit>; the four sources included, FunBGCs under its repositories' MIT licence with decision card T336 for the user to confirm; setup built and verified into a scratch asset root, the annotator and `funsuite refhits` run live on NC_007199.1 with real DIAMOND, benchmark databases checked against the leakage proteins; not run: `funsuite setup --tools refhits` into the main checkout, a live Snakemake job, a live web job, the Swiss-Prot archive URL of 2026_03, which UniProt has not published yet)
 
 **Feature:** BGC Annotate (Step 2)
 
@@ -57,7 +57,59 @@ Commit: `feat(annotation): search characterized references with DIAMOND for the 
 
 ## Outcome
 
-(empty until the card is run)
+Built on `t277-annotation-catalytic-integrity` (9bd0bf0), 2026-10-20.
+
+**Licences, checked from each source (the card's stop).** MIBiG 4.0: CC BY 4.0 (T264's pins). MITE 1.32: **CC0 1.0**
+(Zenodo record 23469341's metadata, the `LICENSE` and README of `mite-standard/mite_data`). Swiss-Prot: CC BY 4.0.
+**FunBGCs: MIT**, the `LICENSE` of `ydmatsd/funbgcex` (whose `funbgcex/data/proteins.csv` is the FunBGCs protein table
+FunBGCeX itself searches, also shipped in the MIT PyPI package) and of the data repository `ydmatsd/funbgcex-data`; the
+FunBGCs site and its Zenodo deposit (10.5281/zenodo.8126803, `other-open`) state no licence of their own. An explicit
+licence from the curator covers the file used, so FunBGCs is included; decision card **T336** asks the user to confirm
+(option B, removing it, is described there). Recorded in spec §9, `docs/third_party_licenses.md` and `NOTICE`.
+
+**What was built.** `src/funsuite_bgc_np/refhits_db.py` (setup tool `refhits`, `FUNSUITE_REFHITS_DIR`, default
+`third_party/refhits`): the four sources pinned by size and sha256 (MIBiG's three Zenodo files; MITE's release zip;
+Swiss-Prot 2026_03's fungal division; FunBGCs' `proteins.csv` and `LICENSE` at commit `654b43f`), parsed into one DIAMOND
+database each (`<db>.faa`, `<db>.refs.tsv` with every reference's metadata, `<db>.dmnd`) and a benchmark copy without the
+gold set's leakage proteins (`resources/refhits/leakage.tsv`, a test keeps it equal to the fixture) and their >= 95 %
+neighbours (`benchmark_excluded.tsv`), staged and moved in only when all is built, the downloads deleted, `manifest.json`;
+the pre-flight checks DIAMOND, the manifest's pins, builder version, leakage sha256 and every file's size. Swiss-Prot's
+division file moves at the next UniProt release, so a pin mismatch falls back to streaming the release's
+`previous_releases` archive (first member only), accepted only if the database it gives has the pinned sha256 of the
+division-built one. `src/funsuite_bgc_np/bgc_annotate/refhits.py`: the default annotator `reference_homology` (DIAMOND
+`blastp --ultra-sensitive --evalue 1e-5 --max-target-seqs 25 --max-hsps 1 --query-cover 50 --subject-cover 50`, every flag
+verified on 2.2.8; 500 proteins a chunk with every CPU; DIAMOND's tables kept in `raw/`), one `ref_hit` row per hit with
+the reference's database, name, function, EC, MIBiG accession and category, MITE reactions, `taxon_is_fungal` and
+`experimental`; level hints E1 candidate / E3 / E4 from `TOOL_DEFAULTS["bgc_annotate"]` (0.50 and 0.80; 0.30);
+`ReferenceHomology.benchmark` for T282. Standalone `funsuite refhits` (sample or `--fasta`, `--benchmark`), adapter
+`refhits` in `ToolAdapterFactory`, `timeouts.refhits`. Wired as the T267-T277 annotators: registration, default lists
+(`common.smk`, both configs, Snakefile comment), CLI help, web job record and thresholds, launcher and About texts. No
+contract change: `ref_hit` was in the vocabulary since T263.
+
+**Decisions taken here.** (1) `experimental`: MIBiG, a gene function recorded with evidence (all four methods of the
+pinned schema are experiments; 25 gold genes have functions with an empty evidence list: not experimental); MITE, an
+evidence code other than "Inference from genomic data and chemical structure"; Swiss-Prot, `ECO:0000269` on FUNCTION, an
+EC number or a catalytic activity; FunBGCs, never (no per-protein evidence), so FunBGCs hits are at most E3. (2) MIBiG
+keeps the active entries only (the protein FASTA also holds 199 pending entries). (3) A benchmark neighbour is a
+reference DIAMOND aligns to a leakage sequence at >= 95 % identity with the search's own options and every target. (4)
+The leakage list is package data (setup reads no test fixture). (5) Card step 5: the consolidation's MIBiG search is
+antiSMASH's KnownClusterBlast scoring of whole BGCs (BGC context, §7), not a protein-level annotation, so its retirement is
+not proposed (spec §17.8).
+
+**Measured** (spec §17.9): setup downloads 195 MB and builds 85,402 reference proteins in 102 s at 0.71 GB (260 MB
+installed); all 167 leakage proteins found, the benchmark databases leave out 161 + 7 + 147 + 147 references, and the 166
+leakage sequences have 0 hits at >= 95 % against them (467 against the full ones). The archive route, run on the current
+release's full `uniprot_sprot.dat.gz`, gives the division's database exactly. On NC_007199.1 (T277's tree, 177 BGC
+proteins): 4,185 rows on 118 genes, 104 with an experimental reference, 45 with an E1 candidate; gliotoxin (gliZ...gliT),
+fumisoquin (fsqA-G), fumiquinazoline (fmqA-D to MIBiG BGC0000355) and pyripyropene (pyr1-9) find themselves at identity
+1.0 or close. `funsuite refhits` 11.4 s at 0.51 GB; seven default annotators 15.5 s; cached re-run 4.7 s with the same
+bytes; a fresh run at 2 CPUs the same bytes; the other six annotators' tables byte-identical to T277's.
+
+**Not verified.** `funsuite setup --tools refhits` into the main checkout (the user runs it), a live Snakemake job and a
+live web job of the step (unit tests of the wiring, `snakemake -n`), and the 2026_03 archive URL itself (not published
+until UniProt's next release; the route was run on the same release's full file).
+
+**New card.** T336 (decision: keep FunBGCs under its repositories' MIT licence, or take it out).
 
 ## Reporting
 

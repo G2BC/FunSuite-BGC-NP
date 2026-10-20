@@ -51,7 +51,7 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
    - `raw/<annotator>/`: the upstream tool's own output files, kept unchanged for provenance (the files a row was parsed from),
      for an annotator that runs a tool (`raw/interproscan_ingest/<chunk>/`: one InterProScan run and its SMIPS run per chunk,
      T316; `raw/catalytic_integrity/<chunk>/alignments.sto`: HMMER's `hmmalign` alignments of the chunk's domains, T277,
-     §16). An ingest annotator (T267, T269) copies nothing: its tool-run record (§3.4) names the Step 1 files it read.
+     §16; `raw/reference_homology/<chunk>/diamond_<db>.tsv`: DIAMOND's tables of the four reference databases, T270, §17). An ingest annotator (T267, T269) copies nothing: its tool-run record (§3.4) names the Step 1 files it read.
    - `interproscan/`: the InterProScan run of the scope's proteins that `interproscan_ingest` assembles from its chunks (decision
      41, T316; §12): InterProScan's own results of the scope's sequence keys (`interproscan.json`, `interproscan.tsv`), the
      proteins sent (`proteins.fasta`) and the record (`<sample>_interproscan_run.json`, data dictionary §0d), rewritten on every
@@ -439,7 +439,7 @@ report). Each annotator is wired on the three paths (CLI, Snakemake adapter +
 | `antismash_harvest` | T267 | harvests every annotation of the single Step 1 antiSMASH run (decision 35); runs no tool |
 | `interproscan_ingest` | T268 | runs InterProScan 6 (every installed member, the deep-learning ones included, GO terms and pathways) and then SMIPS on the proteins of the consolidated BGCs, chunk by chunk through the runner's cache (decision 41, T316; it ran no tool and ingested Step 1's genome-wide run until then); its run of the scope is what `localization` and `transcription_factors` read |
 | `context_ingest` | T269 | ingests CoreFinder, BiG-SCAPE, the MIBiG hits, FunBGCeX and the starfish captains (decision 36); runs no tool |
-| `reference_homology` | T270 | DIAMOND against characterized references: MIBiG, MITE, Swiss-Prot Fungi, FunBGCs |
+| `reference_homology` | T270 | DIAMOND against characterized references: MIBiG 4.0, MITE 1.32, Swiss-Prot Fungi 2026_03 and FunBGCs, one database each, on the BGC proteins; the E1 path (§17; setup tool `refhits`) |
 | `eggnog_mapper` | T271 | orthology, KEGG, COG, GO and EC with the latest eggNOG-mapper and eggNOG database (decision 33) |
 | `dbcan` | T272 | CAZymes with run_dbcan |
 | `merops` | T273 | peptidases with MEROPS |
@@ -495,7 +495,7 @@ also adds the tool to `docs/third_party_licenses.md` and `NOTICE`. Tools already
 | SMIPS anchors | T268 | primary (made for fungal NRPS/PKS anchors) | as `docs/third_party_licenses.md` records |
 | CoreFinder, BiG-SCAPE, FunBGCeX, starfish (`find` + `classify`), and the core genes f-BGM and icsbgc name | T269 | CoreFinder: ML, capped at E4 (P3); BiG-SCAPE families, FunBGCeX similar BGC: BGC context; starfish: the captain gene only (decision 36); f-BGM's core enzymes: its core-enzyme model, ML, E4; icsbgc's PF05141 anchors: a profile HMM, E3 (§13) | as `docs/third_party_licenses.md` records |
 | DIAMOND | T270 | primary (search engine; the latest release is v2.2.8, 2026-09-20; the repository already runs DIAMOND in `mibig_blast.yaml`) | GPL-3.0 (verified) |
-| MIBiG, MITE, Swiss-Prot Fungi, FunBGCs | T270 | reference (prefer fungal references; leakage-free: gold-set accessions and their ≥ 95 % identity neighbours are excluded from the benchmark searches, T282) | Swiss-Prot: CC BY 4.0 (verified: the `LICENSE` of the UniProt FTP site); MIBiG: CC BY 4.0 (verified by T264 on 2026-10-20: the metadata of Zenodo record 14835872, MIBiG 4.0.1, and the MIBiG site footer); MITE, FunBGCs: *unverified*, checked by T270 (it stops to ask about FunBGCs) |
+| MIBiG, MITE, Swiss-Prot Fungi, FunBGCs | T270 | reference (`taxon_is_fungal` on every row; leakage-free: gold-set accessions and their ≥ 95 % identity neighbours are excluded from the benchmark databases, §17.3) | Swiss-Prot: CC BY 4.0 (verified: the `LICENSE` of the UniProt FTP site); MIBiG: CC BY 4.0 (verified by T264 on 2026-10-20: the metadata of Zenodo record 14835872, MIBiG 4.0.1, and the MIBiG site footer); MITE: CC0 1.0 (verified by T270 on 2026-10-20: Zenodo record 23469341's metadata, the `LICENSE` and README of `mite-standard/mite_data`); FunBGCs: MIT (verified by T270 on 2026-10-20: the `LICENSE` of `ydmatsd/funbgcex`, whose `funbgcex/data/proteins.csv` is the table used, and of the data repository `ydmatsd/funbgcex-data`; the FunBGCs site and its Zenodo deposit state no licence of their own; card T336 asks the user to confirm) |
 | eggNOG-mapper v3 with eggNOG 7 | T271 | primary (eukaryotic orthology); upstream's newest tag is `v3.0.0-beta6` (2026-08-13), a beta by name; v2.1.15 is the newest 2.x tag (decision 33's risks apply; T271 stops if the beta fails) | eggNOG-mapper AGPL-3.0 (verified); eggNOG 7 data *unverified*, T271 |
 | run_dbcan and its databases | T272 | secondary: taxon-agnostic CAZy models; AA1/AA3/AA7 overlap SM oxidoreductases (P8). The newest release is v5.2.9 (2026-05-27) | run_dbcan GPL-3.0 (verified); the CAZy-derived databases *unverified*, T272 |
 | MEROPS | T273 | secondary (all organisms); active sites belong to T277 | *unverified*, T273 |
@@ -1276,3 +1276,106 @@ role or a level (§3.3): reconciliation reads the labels (P9, P16; E2 needs inte
    maximum resident memory, and a cached re-run aligned nothing and wrote the same evidence table, byte for byte.
    antiSMASH's own `--asf` P450 check on AFUA_6G08460 says "active site cysteine inconclusive"; this rule finds its heme
    cysteine on state 411 (`competent`): the declared overlap of §7.
+
+## 17. The characterized-reference annotator (`reference_homology`, T270)
+
+The annotator `reference_homology` (`src/funsuite_bgc_np/bgc_annotate/refhits.py`) is a default one (decision 38) and
+the only E1 path (§5): a reaction-level claim needs a characterized reference. It searches every protein of the
+consolidated BGCs (§1; decision 41's scope, the BGC proteins of every BGC Mining tool) with DIAMOND against four
+reference databases, one per source (clean provenance: a derived subset is never a database of its own), and writes one
+`ref_hit` row per hit. It writes evidence, never a role or a level (§3.3): its level hint marks an **E1 candidate**, which
+reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277) confirm or not.
+
+1. **The sources** (`src/funsuite_bgc_np/refhits_db.py`; every file pinned by size and sha256, downloaded only by
+   `funsuite setup --tools refhits`; licences read on 2026-10-20):
+
+   | Database (`db_name`) | Release (`db_version`) | Files | Licence | What a reference carries; `experimental` when |
+   |---|---|---|---|---|
+   | `mibig` | `4.0` (Zenodo record 14835872, version 4.0.1; T264's pins) | `mibig_json_4.0.tar.gz`, `mibig_gbk_4.0.tar.gz` (the `ORGANISM` lineage only), `mibig_prot_seqs_4.0.fasta` | CC BY 4.0 (the record's metadata, the MIBiG site footer) | the proteins of the **active** entries (`<entry>:<protein id>`; the FASTA also holds the 199 pending entries, which MIBiG has not reviewed: left out), the product, the gene-function categories and details of the entry's gene annotation (`mibig_category`), the organism and whether its lineage holds Fungi; experimental when the gene's function carries evidence (the four methods of the pinned schema `gene/function.json` are all experiments: Activity assay, Heterologous expression, Knock-out, Other in vivo study) |
+   | `mite` | `1.32` (Zenodo record 23469341, 2026-10-19) | `mite_data-1.32.zip` (`mite_data/data/*.json`, `fasta/`, `metadata/summary.csv`) | CC0 1.0 (the record's metadata; `LICENSE` and README of `mite-standard/mite_data`) | the protein of every **active** entry (`MITE#######`), the enzyme name and description, the MIBiG accession, the reactions (`tailoring` terms, description, evidence codes) and the organism's kingdom (`Not found`: `taxon_is_fungal` unknown); experimental when a reaction has an evidence code other than `Inference from genomic data and chemical structure` (`mite_schema` 1.8.5's codes: In vitro assay, Heterologous expression, Knock-out studies, Site-directed mutagenesis, Chemical probe, Isothermal titration calorimetry, Surface plasmon resonance) |
+   | `swissprot_fungi` | `2026_03` (02-Sep-2026) | `uniprot_sprot_fungi.dat.gz`, UniProt's fungal taxonomic division of the current release | CC BY 4.0 (UniProt's `LICENSE`; each entry's copyright lines) | every reviewed fungal entry (primary accession; secondary accessions, entry and sequence version, gene names kept), the recommended name, the `FUNCTION` text (evidence tags removed), the EC numbers of the description and the catalytic activities; experimental when the `FUNCTION`, an EC number or a `CATALYTIC ACTIVITY` carries `ECO:0000269` (experimental evidence), its PubMed ids kept |
+   | `funbgcs` | `2026-10-02+654b43f` | `funbgcex/data/proteins.csv` of `ydmatsd/funbgcex` at commit `654b43f`, and its `LICENSE` | MIT (the repository's `LICENSE`, Copyright (c) 2025 Yudai Matsuda; the data repository `ydmatsd/funbgcex-data` is MIT too; the FunBGCs site and its Zenodo deposit, 10.5281/zenodo.8126803, state no licence of their own: "other-open") | the protein (`PROT######`), its curated name, organism, FBGC/FPROT entry and metabolite; **never experimental**: FunBGCs records the BGC's metabolite and a curated name, no per-protein evidence |
+
+   Swiss-Prot's division file is replaced at every UniProt release, so its pin holds until 2026_04. After that, setup
+   reads the same release from `previous_releases/release-2026_03/knowledgebase/uniprot_sprot-only2026_03.tar.gz`,
+   streamed (only its first member, `uniprot_sprot.dat.gz`, is read; checked on release 2026_02's archive), keeps the
+   entries whose lineage holds Fungi, and refuses the result unless the database it gives has the sha256 the division
+   file's gives (`ReferenceSource.built_sha256`). Measured on the current release's full `uniprot_sprot.dat.gz`: 38,451
+   fungal entries, the same two sha256 as the division file (the 2026_03 archive itself is not published yet).
+2. **The build** (`bootstrap_refhits`, the setup tool `refhits`, `KNOWN_TOOLS`, helper `mibig_blast`). Each source becomes
+   `<db>.faa` (normalized sequences named by reference id), `<db>.refs.tsv` (`<ref id>\t<json>`, the keys below) and
+   `<db>.dmnd` (`diamond makedb`, the DIAMOND of `funsuite-mibig-blast`), in `third_party/refhits`
+   (`FUNSUITE_REFHITS_DIR`). A protein with no usable sequence (§1.5) is left out and counted; a repeated record of one
+   protein is kept once; two records of one id with two sequences fail the build. Everything is built in a staging
+   directory and lands only once all of it is built; the downloads are then deleted. `manifest.json` records the builder
+   version, DIAMOND's version, each source's pins, route, parse counts, entries, fungal and experimental counts, the
+   sha256 of its FASTA and metadata, and every file's size. The pre-flight (`refhits`, the annotator's
+   `required_tools`) verifies DIAMOND and that the manifest names this builder, these pins and the package's leakage list
+   and that every file has the recorded size; nothing runs.
+3. **Benchmark mode** (§5 rule 5, §10). Setup also builds `<db>_benchmark.faa` / `.dmnd` for each source without the
+   leakage proteins (`src/funsuite_bgc_np/resources/refhits/leakage.tsv`, package data, a copy of
+   `tests/fixtures/annotation/gold/leakage.tsv` that a test keeps equal; the benchmark databases are rebuilt when it
+   changes) and their neighbours: a reference is a leakage protein when it has the sequence key of one, or one of its
+   accessions (protein or UniProt, compared without the version); the leakage proteins' sequences (from those references)
+   are searched against each database with the search's options and every target (`--max-target-seqs 0`), and a target
+   at >= 95 % identity is a neighbour. `benchmark_excluded.tsv` names each reference left out and why; the metadata is
+   shared. The benchmark databases are searched by `funsuite refhits --benchmark` and by the annotator when
+   `ReferenceHomology.benchmark` is set (T282 drives it; the step itself never sets it), whose cache key and database
+   names (`<db>_benchmark`) differ.
+4. **The search** (DIAMOND's options, each verified in DIAMOND 2.2.8's `diamond help` and its wiki): `diamond blastp
+   --ultra-sensitive --evalue 1e-5 --max-target-seqs 25 --max-hsps 1 --query-cover 50 --subject-cover 50 --outfmt 6
+   qseqid sseqid pident length qlen slen qstart qend sstart send evalue bitscore qcovhsp scovhsp --threads <CPUs>`, once
+   per database, on chunks of 500 proteins named by sequence key, each chunk with every CPU (like DeepLoc's in
+   `localization`), under the step's time limit; DIAMOND's four tables are kept in
+   `raw/reference_homology/<chunk>/diamond_<db>.tsv`.
+5. **Rows** (`ref_hit`, `sequence_similarity`, `tool` `DIAMOND`, `method` `upstream:diamond@<version>`): one per hit,
+   database by database in the order above, best first (bit score, E-value, reference id). `feature_id`
+   `<db>:<reference id>`, `feature_label` the reference's name and organism, `q_start`/`q_end`, `score` the bit score,
+   `evalue`, `identity` (`pident`/100), `q_coverage` and `t_coverage` (DIAMOND's `qcovhsp` and `scovhsp`/100). The
+   qualifiers carry the reference's metadata, the same keys for every source (`null` / `[]` where it records nothing):
+   `database`, `release`, `reference_id`, `accession`, `name`, `function`, `ec`, `organism`, `taxon_id`,
+   `taxon_is_fungal`, `experimental`, `experimental_basis`, `mibig_accession`, `mibig_category`, `mite_accession`,
+   `mite_reaction`, `source_details` (per source: MIBiG's entry version, gene id and name, compounds and whether a
+   function was recorded without evidence; MITE's UniProt and GenPept ids, references and evidence codes; Swiss-Prot's
+   entry name, secondary accessions, versions, gene names and the PubMed ids of its experimental evidence; FunBGCs' entry,
+   metadata and why it is not experimental), plus `rank` (in its database), `s_start`, `s_end`, `q_length`, `s_length`,
+   `alignment_length`, `e1_candidate`, `level_rule` and `level_note`. **Level hint**
+   (`TOOL_DEFAULTS["bgc_annotate"]`, a `FIXED_SECTIONS` constant until T282 calibrates it; the web job records it):
+   `E1` for an experimental reference at identity >= `ref_hit_e1_min_identity` (0.50) with both coverages >=
+   `ref_hit_e1_min_coverage` (0.80), the pack's A03 thresholds; `E3` at identity >= `ref_hit_e3_min_identity` (0.30);
+   `E4` below. P1's P450 identity (0.70) is reconciliation's: the annotator does not class the protein.
+6. **Coverage.** `metadata.annotator_summaries.reference_homology`: per database its title, release, entries, gene rows,
+   genes with a hit and genes with an experimental hit; the genes in scope, with a hit, with a fungal hit, with an
+   experimental hit and with an E1 candidate (and which); gene rows per level hint; the thresholds; the rows; DIAMOND's
+   version, options, proteins searched now and from the cache, hits now and wall time; `benchmark`. One tool run,
+   `DIAMOND`, with the four databases (release and the sha256 of the FASTA searched).
+7. **Cache and wiring.** The cache key holds DIAMOND's version, the options, each database's release and FASTA and
+   metadata sha256, the builder version, the thresholds, `benchmark` and this module's rows version; a re-run with nothing
+   changed runs no DIAMOND and writes the same bytes, and the rows do not depend on the CPU count. No BGC Mining tool and
+   no run of another annotator is read, so every Snakemake run, CLI run and web job has it (`annotators_for_bgc_mining`);
+   `refhits` is pre-flighted before BGC Mining in a web job. The standalone `funsuite refhits` (Snakemake adapter
+   `refhits`, `timeouts.refhits`) searches a sample's BGC proteins, writing `<sample>/refhits/` (`refhits.tsv`: one line
+   per hit with the query, its locus tags and BGCs, the reference's metadata and the level hint; `refhits.json`; DIAMOND's
+   tables in `raw/`), or the proteins of `--fasta` into `--output`, `--benchmark` on the benchmark databases.
+8. **The legacy MIBiG search** (card step 5). Consolidation's MIBiG search (`mibig_blast`) also runs DIAMOND against
+   MIBiG proteins, but it is antiSMASH's KnownClusterBlast scoring of a whole BGC against antiSMASH's MIBiG data: it ranks
+   MIBiG clusters (`mibig_top_hit`, read by Chemical Classification, Chemical Structure's analog hit and
+   `context_ingest`), never a protein's function, and §7 keeps it BGC context. It does not overlap this annotator at the
+   protein level, so its retirement is not proposed.
+9. **Measured** (2026-10-20, this host, DIAMOND 2.2.8, 10 CPUs). *Build*: 195 MB downloaded and 85,402 reference
+   proteins in 102 s at 0.71 GB of maximum resident memory, 260 MB installed: MIBiG 40,007 proteins of the 2,437 active
+   entries (6,978 records of pending entries and 2 repeated records left out; 4,033 fungal, 908 experimental), MITE 519
+   (17 retired entries left out; 160 fungal, 493 experimental), Swiss-Prot Fungi 38,451 (12,724 experimental), FunBGCs
+   6,425 (2 proteins with an internal stop left out; none experimental). *Benchmark*: the 167 leakage proteins (166
+   sequences) were all found; left out: MIBiG 158 + 3 neighbours, MITE 7 + 0, Swiss-Prot 130 + 17, FunBGCs 121 + 26;
+   the 166 sequences searched with `funsuite refhits --benchmark` have 0 hits at >= 95 % identity (467 against the full
+   databases, 426 of them identical). *Search*, on Af293 chromosome 6 (`NC_007199.1`, T277's tree, 9 BGCs, 177 proteins):
+   4,185 rows on 118 genes (MIBiG 1,255 rows on 88 genes, MITE 171 on 30, Swiss-Prot 1,611 on 112, FunBGCs 1,148 on 74);
+   104 genes with a hit to an experimental reference, 115 with a fungal reference, 45 with an E1 candidate (80 rows
+   `E1`, 2,232 `E3`, 1,873 `E4`). The known clusters find themselves: gliotoxin (BGC_007: gliZ, gliI, gliJ, gliP, gliC,
+   gliM, gliG, gliK, gliA, gliN, gliF and gliT at identity 1.0 to their Swiss-Prot entries with experimental evidence),
+   fumisoquin (BGC_003: fsqA-fsqG), fumiquinazoline (BGC_008: fmqA-fmqD to MIBiG BGC0000355, fmqE to Swiss-Prot) and
+   pyripyropene (BGC_009: pyr1-pyr9), and AFUA_6G09760/09770 to the sesterfisheric acid and sesterfisherol synthases of
+   *A. fischeri* (identity 0.76 and 0.87). Fumagillin and pseurotin lie on chromosome 8, outside this sample. 11.4 s and
+   0.51 GB for `funsuite refhits` on the sample; in a run of the seven default annotators (the others from their caches)
+   15.5 s; a cached re-run 4.7 s and the same bytes; a fresh run at 2 CPUs (26.6 s of DIAMOND) the same bytes.

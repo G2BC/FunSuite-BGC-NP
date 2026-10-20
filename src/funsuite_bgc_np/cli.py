@@ -28,6 +28,7 @@ from .bgc_mac_map import (
 )
 from .bgc_annotate import load_scope, resolve_annotators, run_bgc_annotate
 from .bgc_annotate.annotator import ANNOTATORS, absent_optional_tools, default_annotator_names
+from .bgc_annotate.refhits import read_query_fasta, run_refhits
 from .bigscape import run_bigscape, stage_sample_inputs
 from .cassis import (
     CASSIS_DEFAULT_FIMO_PVALUE,
@@ -103,6 +104,8 @@ from .npclassifier import (
     run_npclassifier,
     smiles_from_input,
 )
+from .refhits_db import REFHITS_DIR
+from .refhits_db import SOURCES as REFHITS_SOURCES
 from .paras import (
     PARAS_DEFAULT_MODEL,
     PARAS_DEFAULT_TOP_N,
@@ -387,6 +390,21 @@ LOGS_BESIDE_PARAS_INPUT = LogHome(
 LOGS_BESIDE_OUTPUT_FILE = LogHome(
     "logs/ beside the -o file (else the --workdir; with neither, logs/ in the current directory)",
     _beside_output_file,
+)
+
+
+def _beside_refhits_input(args: argparse.Namespace) -> Path | None:
+    """``refhits``: the sample of a sample directory or its consolidated report, else the ``--output`` directory of
+    a FASTA search."""
+    if getattr(args, "sample_dir_or_json", None):
+        return _beside_report(args)
+    output = getattr(args, "output_dir", None)
+    return Path(output).expanduser().resolve() if output else None
+
+
+LOGS_BESIDE_REFHITS_INPUT = LogHome(
+    "<sample>/logs for a sample directory or its consolidated report, else <output-dir>/logs",
+    _beside_refhits_input,
 )
 
 
@@ -1575,7 +1593,9 @@ def build_parser() -> argparse.ArgumentParser:
         "run once per distinct protein (sequence key) and cached. Writes bgc_annotate.json and, per annotator, "
         "evidence/<annotator>.tsv. Built: antismash_harvest (every annotation of the BGC Mining antiSMASH run) and "
         "context_ingest (the CoreFinder, BiG-SCAPE, MIBiG, FunBGCeX, miner core-gene and starfish captain context of "
-        "the consolidated report), which run no tool, interproscan_ingest (InterProScan 6 with every installed member, "
+        "the consolidated report), which run no tool, reference_homology (DIAMOND against the characterized references "
+        "MIBiG, MITE, Swiss-Prot Fungi and FunBGCs, the E1 path; needs 'funsuite setup --tools refhits'), "
+        "interproscan_ingest (InterProScan 6 with every installed member, "
         "GO terms and pathways, then SMIPS, on the proteins of the consolidated BGCs, decision 41: needs a container "
         "engine; its run is written to interproscan/ and read by the next three), localization (signal peptides and "
         "topology from the InterProScan run, the "
@@ -1613,7 +1633,8 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="NAME[,NAME...]",
         help="Comma-separated annotators to run (tools.bgc_annotate in config/config.yaml); an empty value runs none. "
         "Default: the built annotators the specification runs by default (antismash_harvest, interproscan_ingest, "
-        "context_ingest, localization, transcription_factors, catalytic_integrity; cards T270-T279 add the others).",
+        "context_ingest, reference_homology, localization, transcription_factors, catalytic_integrity; cards T271-T279 "
+        "add the others).",
     )
     _add_log_dir_option(annotate_parser, LOGS_BESIDE_REPORT)
 
@@ -1889,6 +1910,46 @@ def build_parser() -> argparse.ArgumentParser:
         "its weights would download at run time.",
     )
     _add_log_dir_option(deeploc2_parser, LOGS_BESIDE_OUTPUT_DIR)
+
+    # Characterized references (T270): DIAMOND against MIBiG, MITE, Swiss-Prot Fungi and FunBGCs, standalone; BGC Annotate's
+    # reference_homology annotator runs the same search on every protein of the consolidated BGCs.
+    refhits_parser = subparsers.add_parser(
+        "refhits",
+        help="Search proteins against the characterized-reference databases `funsuite setup --tools refhits` installs "
+        "(MIBiG 4.0, MITE 1.32, Swiss-Prot Fungi 2026_03, FunBGCs; one DIAMOND database each): diamond blastp "
+        "--ultra-sensitive --evalue 1e-5 --max-target-seqs 25 --max-hsps 1 --query-cover 50 --subject-cover 50. Given a "
+        "sample directory (or its fungi_bgc_consolidated.json) it searches the proteins of the consolidated BGCs, as "
+        "BGC Annotate's reference_homology annotator does, and writes refhits/ in the sample; given --fasta, the "
+        "proteins of the FASTA. Writes refhits.tsv (one line per hit with the reference's name, function, EC, MIBiG "
+        "accession and category, MITE reactions, taxon_is_fungal, experimental and the level hint), refhits.json and "
+        "DIAMOND's own tables (raw/).",
+    )
+    refhits_parser.add_argument(
+        "sample_dir_or_json",
+        nargs="?",
+        default=None,
+        help="A sample results directory (e.g. results/NC_007199.1) or its consolidated JSON: its BGC proteins are searched.",
+    )
+    refhits_parser.add_argument(
+        "--fasta",
+        "-f",
+        default=None,
+        help="A protein FASTA to search instead of a sample (the first word of each header is the identifier); needs --output.",
+    )
+    refhits_parser.add_argument(
+        "--output",
+        "-o",
+        dest="output_dir",
+        default=None,
+        help=f"Output directory (created). Default for a sample: <sample>/{REFHITS_DIR}/.",
+    )
+    refhits_parser.add_argument(
+        "--benchmark",
+        action="store_true",
+        help="Search the benchmark databases (each without the gold set's leakage proteins and their >= 95 %% identity "
+        "neighbours, spec docs/bgc_annotate.md §5 rule 5) instead of the full ones.",
+    )
+    _add_log_dir_option(refhits_parser, LOGS_BESIDE_REFHITS_INPUT)
 
     bootstrap_paras_parser = subparsers.add_parser(
         "bootstrap-paras",
@@ -2522,6 +2583,7 @@ def build_parser() -> argparse.ArgumentParser:
         (np_parser, "npclassifier", "the NP-Classifier driver run"),
         (paras_parser, "paras", "the PARAS driver run"),
         (deeploc2_parser, "deeploc2", "the DeepLoc 2.1 driver run"),
+        (refhits_parser, "refhits", "the DIAMOND searches"),
     ):
         _add_timeout_option(command_parser, key, what)
 
@@ -2546,6 +2608,7 @@ def build_parser() -> argparse.ArgumentParser:
         (maspr_parser, "for the MASPR driver's torch pools"),
         (np_parser, "for the NP-Classifier driver's TensorFlow pools"),
         (paras_parser, "for the PARAS driver's BLAS pools (the forests run on one thread and a fixed seed)"),
+        (refhits_parser, "for DIAMOND's --threads"),
     ):
         _add_cpus_option(command_parser, what)
     _add_cpus_option(deeploc2_parser, "for the DeepLoc 2.1 driver's torch pools", "--threads", "--cpus", dest="threads")
@@ -4127,6 +4190,62 @@ def main(argv: list[str] | None = None) -> int:
             print(f"DeepLoc 2.1: skipped {skipped}", file=sys.stderr)
         reporter.progress(f"Saved DeepLoc 2.1 results to: {out_dir}", log_file=log)
         reporter.complete_tool(BGC_MINING, 1, 1, name, details=f"{len(payload['proteins'])} protein(s), 1 driver run")
+        reporter.close()
+
+    elif args.command == "refhits":
+        if bool(args.sample_dir_or_json) == bool(args.fasta):
+            parser.error("give a sample directory (or its fungi_bgc_consolidated.json) or --fasta, one of the two")
+        identities: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] | None = None
+        skipped: list[str] = []
+        if args.fasta:
+            if not args.output_dir:
+                parser.error("--fasta needs --output (the directory the results are written to)")
+            try:
+                proteins, skipped = read_query_fasta(Path(args.fasta).expanduser().resolve())
+            except (OSError, ValueError) as exc:
+                parser.error(str(exc))
+            out_dir = Path(args.output_dir).expanduser().resolve()
+            what = f"{len(proteins)} protein(s) of {args.fasta}"
+        else:
+            consolidated_json, refhits_dir = _resolve_consolidated_input(parser, args.sample_dir_or_json, Path(REFHITS_DIR))
+            try:
+                scope = load_scope(consolidated_json)
+            except ReportInputError as exc:
+                parser.error(str(exc))
+            proteins = [(key, protein.translation) for key, protein in scope.proteins.items()]
+            identities = {
+                key: (
+                    protein.locus_tags,
+                    tuple(sorted({bgc for tag in protein.locus_tags for bgc in scope.genes[tag].bgc_ids})),
+                )
+                for key, protein in scope.proteins.items()
+            }
+            out_dir = Path(args.output_dir).expanduser().resolve() if args.output_dir else refhits_dir
+            what = f"{len(proteins)} distinct protein(s) of the {len(scope.bgcs)} consolidated BGC(s) of {scope.sample_id}"
+        reporter = _reporter(args)
+        ensure_tool_ready("refhits", reporter=reporter, auto_download=False)
+        reporter.complete_initialization()
+        name = "Characterized references (DIAMOND: " + ", ".join(source.title for source in REFHITS_SOURCES) + ")"
+        log = reporter.start_tool(BGC_ANNOTATE, 1, 1, name)
+        reporter.progress(
+            f"Searching {what} against the {'benchmark ' if args.benchmark else ''}reference databases...", log_file=log
+        )
+        for line in skipped:
+            reporter.progress(f"Skipped {line}", log_file=log)
+        record = run_refhits(
+            proteins,
+            out_dir,
+            threads=args.cpus,
+            limit=TimeLimit.start("refhits", args.timeout_min, tool="DIAMOND (funsuite refhits)"),
+            benchmark=args.benchmark,
+            identities=identities,
+        )
+        print(
+            f"refhits: {record['hits']} hit(s) on {record['queries_with_hit']} of {record['queries']} protein(s) "
+            f"(DIAMOND {record['tool_version']}; level hints {record['level_hints']})"
+        )
+        reporter.progress(f"Saved the characterized-reference hits to: {out_dir}", log_file=log)
+        reporter.complete_tool(BGC_ANNOTATE, 1, 1, name, details=f"{record['hits']} hit(s), {record['wall_time_s']} s")
         reporter.close()
 
     elif args.command == "bootstrap-paras":

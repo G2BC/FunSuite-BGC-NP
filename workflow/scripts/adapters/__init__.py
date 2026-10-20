@@ -21,6 +21,7 @@ from .maspr import MasprAdapter
 from .mibig_blast import MibigBlastAdapter
 from .npclassifier import NPClassifierAdapter
 from .paras import ParasAdapter
+from .refhits import RefHitsAdapter
 from .smips import SmipsAdapter
 from .starfish import StarfishAdapter
 
@@ -45,6 +46,7 @@ __all__ = [
     "MibigBlastAdapter",
     "NPClassifierAdapter",
     "ParasAdapter",
+    "RefHitsAdapter",
     "StarfishAdapter",
 ]
 

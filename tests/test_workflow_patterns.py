@@ -2557,7 +2557,14 @@ class TestOnstartBgcAnnotateGate(unittest.TestCase):
         from funsuite_bgc_np.setup_tools import required_tools_for_step
 
         seen = _gate({"tools": {"bgc_mining": []}})["tools"]["bgc_annotate"]
-        defaults = ["interproscan_ingest", "context_ingest", "localization", "transcription_factors", "catalytic_integrity"]
+        defaults = [
+            "interproscan_ingest",
+            "context_ingest",
+            "reference_homology",
+            "localization",
+            "transcription_factors",
+            "catalytic_integrity",
+        ]
         self.assertEqual(seen, required_tools_for_step("bgc_annotate", annotators=defaults))
         self.assertIn("interproscan", seen)
         self.assertIn("smips", seen)
@@ -4048,6 +4055,7 @@ _TIMEOUT_COMMANDS = {
     "npclassifier": "npclassifier",
     "paras": "paras",
     "deeploc2": "deeploc2",
+    "refhits": "refhits",
 }
 
 # Adapter -> (config its run needs, funsuite subcommand it runs); its name is its timeouts key.
@@ -4070,6 +4078,7 @@ _TIMEOUT_ADAPTERS = {
     "npclassifier": ({}, "npclassifier"),
     "paras": ({}, "paras"),
     "deeploc2": ({}, "deeploc2"),
+    "refhits": ({}, "refhits"),
 }
 
 

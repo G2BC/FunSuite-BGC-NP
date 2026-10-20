@@ -66,7 +66,12 @@ General Public License, as section 13 of the AGPL-3.0 provides.
   `funsuite setup` downloads; FunSuite does not redistribute it. The BGC Annotate gold set,
   tests/fixtures/annotation/, copies MIBiG 4.0 accessions, compound and gene names, products and
   gene-function categories of 32 entries, and 11 of its protein translations in tiny.faa
-  (selected, mapped to FunSuite roles and keyed by sequence).
+  (selected, mapped to FunSuite roles and keyed by sequence). `funsuite setup --tools refhits` (T270) downloads the
+  MIBiG 4.0 JSON, GenBank and protein FASTA files of that Zenodo record and builds a DIAMOND
+  database of the active entries' proteins in third_party/refhits; FunSuite does not
+  redistribute it. tests/fixtures/annotation/reference_homology/ copies three MIBiG 4.0 entries
+  (JSON, GenBank header, protein FASTA records) and the metadata of the MIBiG proteins DIAMOND
+  matched to nine Af293 proteins.
 
 - UniProt, licensed CC BY 4.0. The UniProt Consortium, "UniProt: the Universal Protein
   Knowledgebase in 2025", Nucleic Acids Research 2025, 53(D1): D609-D617, DOI
@@ -76,7 +81,11 @@ General Public License, as section 13 of the AGPL-3.0 provides.
   versions, gene and protein names, organisms and PubMed citations of 93 Swiss-Prot entries (the
   known regulators of the transcription-factor annotator, T276), and sequence keys (sha256) of
   the 59 it keeps; `funsuite setup --tools tf_known_regulators` downloads their sequences, which
-  FunSuite does not redistribute. src/funsuite_bgc_np/resources/catalytic_rules.yaml (T277) copies
+  FunSuite does not redistribute. `funsuite setup --tools refhits` (T270) downloads the fungal
+  division of UniProtKB/Swiss-Prot release 2026_03 and builds a DIAMOND database of it in
+  third_party/refhits, not redistributed; tests/fixtures/annotation/reference_homology/ copies
+  three Swiss-Prot entries whole and the metadata (names, functions, EC numbers, evidence) of the
+  Swiss-Prot entries DIAMOND matched to nine Af293 proteins. src/funsuite_bgc_np/resources/catalytic_rules.yaml (T277) copies
   the accessions, entry and sequence versions, entry names, organisms, sequence keys, cited
   residues and feature evidence of 43 UniProtKB entries (the references of the catalytic-site
   rules), and tests/fixtures/annotation/catalytic_integrity/references.faa their 43 sequences.
@@ -86,6 +95,24 @@ General Public License, as section 13 of the AGPL-3.0 provides.
   All databases and documents in the UniProt FTP directory may be copied and redistributed
   freely, without advance permission, provided that this copyright statement is reproduced with
   each copy."
+
+- MITE (Minimum Information about a Tailoring Enzyme), release 1.32, Zenodo 10.5281/zenodo.23469341,
+  dedicated to the public domain under CC0 1.0 (no attribution required; cited as Zdouc et al.,
+  Nucleic Acids Research 2025, DOI 10.1093/nar/gkaf969). `funsuite setup --tools refhits` (T270)
+  downloads it; tests/fixtures/annotation/reference_homology/ copies four of its entries.
+
+- FunBGCs (the Matsuda group's manually curated fungal BGCs; Tang and Matsuda, Nature
+  Communications 2024, 15: 4312, DOI 10.1038/s41467-024-48771-7), as the protein table
+  funbgcex/data/proteins.csv of github.com/ydmatsd/funbgcex (commit 654b43f), MIT licensed:
+  "Copyright (c) 2025 Yudai Matsuda. Permission is hereby granted, free of charge, to any person
+  obtaining a copy of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights to use, copy,
+  modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to
+  permit persons to whom the Software is furnished to do so, subject to the following conditions:
+  The above copyright notice and this permission notice shall be included in all copies or
+  substantial portions of the Software." (the full text, warranty disclaimer included, is
+  tests/fixtures/annotation/reference_homology/sources/LICENSE). `funsuite setup --tools refhits`
+  (T270) downloads it; the fixture copies five of its rows.
 
 - The PI's transcription-factor domain list (src/funsuite_bgc_np/resources/tf/, T276): 80 InterPro
   entries of Shelest E., "Transcription Factors in Fungi: TFome Dynamics, Three Major Families,

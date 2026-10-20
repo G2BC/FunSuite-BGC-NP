@@ -2756,9 +2756,9 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
     assert seen["bgc_annotate"]["stop"] is seen["chemical_structure"]["stop"] is not None
     # `funsuite bgc-annotate` with this server's interpreter, the BGC Mining report this job wrote, the output-contract path,
     # the job's whole allocation, its own log directory and the annotators the record names (decision 21: the defaults
-    # whose BGC Mining input the job has; this job runs antiSMASH, so antismash_harvest, T267, and the four every job runs:
-    # interproscan_ingest, T268 and T316, context_ingest, T269, localization, T275, transcription_factors, T276,
-    # catalytic_integrity, T277).
+    # whose BGC Mining input the job has; this job runs antiSMASH, so antismash_harvest, T267, and the ones every job runs:
+    # interproscan_ingest, T268 and T316, context_ingest, T269, reference_homology, T270, localization, T275,
+    # transcription_factors, T276, catalytic_integrity, T277).
     argv = seen["bgc_annotate"]["command"]
     log_dir = Path(argv[argv.index("--log-dir") + 1])
     assert argv == [
@@ -2766,7 +2766,7 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
         "--output", str(sample_dir / "bgc_annotate" / "bgc_annotate.json"),
         "--cpus", "1",
         "--log-dir", str(log_dir),
-        "--annotators=antismash_harvest,interproscan_ingest,context_ingest,localization,transcription_factors,catalytic_integrity",
+        "--annotators=antismash_harvest,interproscan_ingest,context_ingest,reference_homology,localization,transcription_factors,catalytic_integrity",
     ]
     assert log_dir.name == "bgc_annotate"
     env = seen["bgc_annotate"]["env"]
@@ -2798,6 +2798,7 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
             "antismash_harvest",
             "interproscan_ingest",
             "context_ingest",
+            "reference_homology",
             "localization",
             "transcription_factors",
             "catalytic_integrity",
@@ -2806,6 +2807,9 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
             "tf_known_ortholog_min_identity": 0.40,
             "tf_known_ortholog_min_coverage": 0.60,
             "integrity_min_model_coverage": 0.70,
+            "ref_hit_e1_min_identity": 0.50,
+            "ref_hit_e1_min_coverage": 0.80,
+            "ref_hit_e3_min_identity": 0.30,
         },
         "runs_beside": "chemical_structure",
         "cpus": 1,
@@ -2967,7 +2971,7 @@ def test_a_job_whose_annotators_are_not_installed_fails_at_the_preflight_before_
             raise AssertionError("never run")
 
     monkeypatch.setitem(ANNOTATORS, "dbcan", NeedsChamois)
-    for name in ("interproscan_ingest", "localization", "transcription_factors", "catalytic_integrity"):  # verified elsewhere
+    for name in ("interproscan_ingest", "reference_homology", "localization", "transcription_factors", "catalytic_integrity"):  # verified elsewhere
         monkeypatch.delitem(ANNOTATORS, name)
     monkeypatch.setattr(
         pipeline_runner,
@@ -3005,7 +3009,7 @@ def test_a_licensed_tool_of_an_annotator_is_verified_when_installed_and_said_abs
             raise AssertionError("never run")
 
     monkeypatch.setitem(ANNOTATORS, "dbcan", NeedsChamoisMaybeDeepLoc)
-    for name in ("interproscan_ingest", "localization", "transcription_factors", "catalytic_integrity"):  # verified elsewhere
+    for name in ("interproscan_ingest", "reference_homology", "localization", "transcription_factors", "catalytic_integrity"):  # verified elsewhere
         monkeypatch.delitem(ANNOTATORS, name)
     verified: list[list[str]] = []
 
@@ -3035,6 +3039,7 @@ def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus
             "antismash_harvest",
             "interproscan_ingest",
             "context_ingest",
+            "reference_homology",
             "localization",
             "transcription_factors",
             "catalytic_integrity",
@@ -3043,6 +3048,9 @@ def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus
             "tf_known_ortholog_min_identity": 0.40,
             "tf_known_ortholog_min_coverage": 0.60,
             "integrity_min_model_coverage": 0.70,
+            "ref_hit_e1_min_identity": 0.50,
+            "ref_hit_e1_min_coverage": 0.80,
+            "ref_hit_e3_min_identity": 0.30,
         },
         "runs_beside": "chemical_structure",
         "cpus": 3,
@@ -3054,19 +3062,31 @@ def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus
     assert record["thresholds"] == TOOL_DEFAULTS["bgc_annotate"] and record["thresholds"] is not TOOL_DEFAULTS["bgc_annotate"]
     # A job with antiSMASH among its BGC Mining tools runs every default annotator: interproscan_ingest runs InterProScan
     # and SMIPS on the BGC proteins (T268, T316, decision 41), localization (T275), transcription_factors (T276) and
-    # catalytic_integrity (T277) read that run, context_ingest reads the consolidated report every job has (T269).
+    # catalytic_integrity (T277) read that run, context_ingest reads the consolidated report every job has (T269), and
+    # reference_homology (T270) searches the BGC proteins of that report.
     with_run = _parameters(mining_tools=ALL_MINING_TOOLS)["bgc_annotate"]["annotators"]
     assert with_run == default_annotator_names() == [
-        "antismash_harvest", "interproscan_ingest", "context_ingest", "localization", "transcription_factors", "catalytic_integrity"
+        "antismash_harvest",
+        "interproscan_ingest",
+        "context_ingest",
+        "reference_homology",
+        "localization",
+        "transcription_factors",
+        "catalytic_integrity",
     ]
     # A job whose BGC Mining runs no antiSMASH has nothing for antismash_harvest to read (T267); the InterProScan
     # annotators need no BGC Mining tool since T316.
     assert _parameters(mining_tools=["funbgcex", "fbgm"])["bgc_annotate"]["annotators"] == [
-        "interproscan_ingest", "context_ingest", "localization", "transcription_factors", "catalytic_integrity"
+        "interproscan_ingest",
+        "context_ingest",
+        "reference_homology",
+        "localization",
+        "transcription_factors",
+        "catalytic_integrity",
     ]
     command = pipeline_runner.bgc_annotate_command(Path("python"), tmp_path / "c.json", tmp_path, tmp_path / "logs", 3, record["annotators"])
     assert "--timeout-min" not in command and command[-1] == (
-        "--annotators=antismash_harvest,interproscan_ingest,context_ingest,localization,transcription_factors,catalytic_integrity"
+        "--annotators=antismash_harvest,interproscan_ingest,context_ingest,reference_homology,localization,transcription_factors,catalytic_integrity"
     )
     assert pipeline_runner.bgc_annotate_command(Path("python"), tmp_path / "c.json", tmp_path, tmp_path / "logs", 3)[-1] == "--annotators="
     from funsuite_bgc_np.cli import build_parser

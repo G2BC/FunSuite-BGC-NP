@@ -38,6 +38,7 @@ tools:
     - "antismash_harvest"
     - "interproscan_ingest"
     - "context_ingest"
+    - "reference_homology"
     - "localization"
     - "transcription_factors"
     - "catalytic_integrity"

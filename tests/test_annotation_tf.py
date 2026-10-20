@@ -282,6 +282,9 @@ class TestTheList:
             "tf_known_ortholog_min_identity": 0.40,
             "tf_known_ortholog_min_coverage": 0.60,
             "integrity_min_model_coverage": 0.70,  # T277
+            "ref_hit_e1_min_identity": 0.50,  # T270
+            "ref_hit_e1_min_coverage": 0.80,
+            "ref_hit_e3_min_identity": 0.30,
         }
         assert "bgc_annotate" in FIXED_SECTIONS
         assert tf.ortholog_thresholds() == {"min_identity": 0.4, "min_coverage": 0.6}

@@ -315,6 +315,11 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # (FUNSUITE_MIBIG_BLAST_ENV, its helper), in third_party/tf_known_regulators (FUNSUITE_TF_KNOWN_REGULATORS_DIR). The
     # bgc_annotate rule runs in the root environment and reaches DIAMOND the same way.
     SetupStep("tf_known_regulators", helpers=("mibig_blast",)),
+    # BGC Annotate's characterized-reference annotator (T270): MIBiG 4.0, MITE 1.32, Swiss-Prot Fungi 2026_03 and FunBGCs,
+    # each pinned by sha256, downloaded and made into one DIAMOND database per source (and a benchmark copy without the
+    # gold set's leakage proteins and their >= 95 % neighbours) with the DIAMOND of funsuite-mibig-blast
+    # (FUNSUITE_MIBIG_BLAST_ENV, its helper), in third_party/refhits (FUNSUITE_REFHITS_DIR).
+    SetupStep("refhits", helpers=("mibig_blast",)),
     # BGC Annotate's catalytic-integrity annotator (T277): the Pfam models its cited residue rules are written on
     # (resources/catalytic_rules.yaml), copied byte for byte from the installed InterProScan's Pfam release
     # (data/pfam/<release>/pfam_a.hmm; nothing is downloaded) and checked against the pinned sha256 of each model, into
@@ -373,6 +378,7 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "deeploc2",
         "tf_known_regulators",
         "catalytic_integrity",
+        "refhits",
     }
 )
 
@@ -1187,6 +1193,14 @@ def check_tool_health(
 
         return check_catalytic_integrity_health()
 
+    elif name == "refhits":
+        # The characterized references of BGC Annotate's reference_homology annotator (T270): DIAMOND (funsuite-mibig-blast)
+        # and the four databases and their benchmark copies built from the pinned sources (the manifest's pins, every file
+        # at its recorded size); nothing runs.
+        from .refhits_db import check_refhits_health
+
+        return check_refhits_health()
+
     elif name == "tf_known_regulators":
         # The known regulators of the transcription-factor annotator (T276): DIAMOND (funsuite-mibig-blast) and the database
         # built from the package's pinned list (its manifest, the pinned sequence keys); nothing runs.
@@ -1560,6 +1574,11 @@ def bootstrap_tool(
         from .tf_known_regulators import bootstrap_tf_known_regulators
 
         bootstrap_tf_known_regulators(reporter=reporter)
+        return True
+    elif name == "refhits":
+        from .refhits_db import bootstrap_refhits
+
+        bootstrap_refhits(reporter=reporter)
         return True
     elif name == "catalytic_integrity":
         from .catalytic_rules import bootstrap_catalytic_integrity

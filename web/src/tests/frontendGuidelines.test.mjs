@@ -10924,14 +10924,14 @@ describe('A step number is spelled in utils/steps.ts only; the stages and labels
     assert.match(home, /\{stepBadge\(st\.id\)\}/);
     // T266, T316: the launcher says a job runs BGC Annotate beside Chemical Structure and which annotators it has, InterProScan and
     // SMIPS on the BGC proteins only (decision 41): the step is never presented as skipped
-    assert.match(home, /\[BGC_ANNOTATE\]: \{[\s\S]{0,300}beside \$\{stepTitle\(CHEMICAL_STRUCTURE\)\}: the antiSMASH and consolidation context, InterProScan 6 \(every member installed on this server, GO terms and pathways\) and SMIPS run on the BGC proteins only, localization, transcription factors and the integrity of catalytic sites\./);
+    assert.match(home, /\[BGC_ANNOTATE\]: \{[\s\S]{0,300}beside \$\{stepTitle\(CHEMICAL_STRUCTURE\)\}: the antiSMASH and consolidation context, InterProScan 6 \(every member installed on this server, GO terms and pathways\) and SMIPS run on the BGC proteins only, characterized references \(DIAMOND against MIBiG, MITE, Swiss-Prot Fungi and FunBGCs\), localization, transcription factors and the integrity of catalytic sites\./);
     assert.doesNotMatch(home, /no runner for it|a job skips it/);
     const about = read(path.join('pages', 'AboutPipelinePage.tsx'));
     // T266, T316: the About page's BGC Annotate card says every job runs it, which annotators write evidence (InterProScan and
     // SMIPS on the BGC proteins only, decision 41) and that no gene carries a role until reconciliation, and names its outputs
     assert.match(about, /Annotators so far:<\/strong> every job runs <code className="font-mono">funsuite bgc-annotate<\/code> beside \{stepTitle\(CHEMICAL_STRUCTURE\)\}: the antiSMASH harvest, InterProScan 6 with every member installed \(GO terms and pathways\) and SMIPS on the proteins of the consolidated BGCs only \(no genome-wide run\)/);
-    // T277: the catalytic-integrity annotator is among them
-    assert.match(about, /the consolidation context, localization, transcription factors and the integrity of catalytic sites \(cited residue rules on HMM alignments\) write evidence tables;/);
+    // T277: the catalytic-integrity annotator is among them; T270: the characterized-reference search too
+    assert.match(about, /the consolidation context, characterized references \(DIAMOND against MIBiG, MITE, Swiss-Prot Fungi and FunBGCs\), localization, transcription factors and the integrity of catalytic sites \(cited residue rules on HMM alignments\) write evidence tables;/);
     assert.match(about, /so no gene carries a role/);
     assert.match(about, /Outputs: bgc_annotate\.json, evidence\/\*\.tsv, interproscan\//);
     assert.doesNotMatch(about, /no runner for it|Outputs: none yet/);

@@ -122,13 +122,14 @@ class TestShippedConfigs(unittest.TestCase):
             with self.subTest(config=str(path.relative_to(REPO_ROOT))):
                 config = _shipped(path)
                 self.assertEqual(tuple(config["tools"]), STEP_IDS)
-                # the built annotators the specification runs by default (T267, T268, T269, T275, T276, T277)
+                # the built annotators the specification runs by default (T267, T268, T269, T270, T275, T276, T277)
                 self.assertEqual(
                     config["tools"]["bgc_annotate"],
                     [
                         "antismash_harvest",
                         "interproscan_ingest",
                         "context_ingest",
+                        "reference_homology",
                         "localization",
                         "transcription_factors",
                         "catalytic_integrity",

@@ -31,6 +31,7 @@ try:
         MibigBlastAdapter,
         NPClassifierAdapter,
         ParasAdapter,
+        RefHitsAdapter,
         SmipsAdapter,
         StarfishAdapter,
         ToolAdapter,
@@ -69,6 +70,7 @@ except (ImportError, ValueError):
         MibigBlastAdapter,
         NPClassifierAdapter,
         ParasAdapter,
+        RefHitsAdapter,
         SmipsAdapter,
         StarfishAdapter,
         ToolAdapter,
@@ -151,6 +153,10 @@ class ToolAdapterFactory:
         # driver in the funsuite-deeploc2 helper env (Fast model, ESM-1b; no network). Licensed and optional:
         # standalone for now, no rule runs it (T275 wires it into BGC Annotate).
         "deeploc2": DeepLoc2Adapter,
+        # Characterized references (T270): `funsuite refhits`, DIAMOND (funsuite-mibig-blast) against the MIBiG, MITE,
+        # Swiss-Prot Fungi and FunBGCs databases `funsuite setup --tools refhits` builds, on a sample's BGC proteins or a
+        # protein FASTA. Standalone: the bgc_annotate rule runs the same search as its reference_homology annotator.
+        "refhits": RefHitsAdapter,
         # No "raichu" adapter: Step 2 is a pipeline stage, not an external CLI tool, so
         # it is a Strategy (``_structure_strategies`` below) that shells out to
         # ``funsuite chemical-structure``. A second, never-instantiated adapter duplicating it

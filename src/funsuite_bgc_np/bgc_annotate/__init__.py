@@ -29,6 +29,7 @@ from .runner import AnnotationScope, GeneInScope, cache_key_of, load_scope, run_
 from . import antismash_harvest  # noqa: E402,F401  (T267)
 from . import interproscan_ingest  # noqa: E402,F401  (T268)
 from . import context_ingest  # noqa: E402,F401  (T269)
+from . import refhits  # noqa: E402,F401  (T270)
 from . import localization  # noqa: E402,F401  (T275)
 from . import tf  # noqa: E402,F401  (T276)
 from . import catalytic  # noqa: E402,F401  (T277)
