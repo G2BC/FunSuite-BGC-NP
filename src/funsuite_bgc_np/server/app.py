@@ -1000,6 +1000,14 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             self.send_error_json(f"paras must be true or false, not {paras!r}", status=400)
             return
 
+        # CUPP (T339, decision 42; decision 38's opt-in pattern): an explicit JSON boolean, off unless sent. True adds BGC
+        # Annotate's cupp annotator (CUPP 4.0.0 with its 2023.1 library, run locally: nothing is sent anywhere); anything
+        # but true or false is refused, never coerced. The web job always runs BGC Annotate, so it always applies.
+        cupp = data.get("cupp", False)
+        if not isinstance(cupp, bool):
+            self.send_error_json(f"cupp must be true or false, not {cupp!r}", status=400)
+            return
+
         job_id = launch_pipeline_async(
             sample_name=sample_name,
             input_folder=input_path,
@@ -1014,6 +1022,7 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             deeppk=deeppk,
             chamois=chamois,
             paras=paras,
+            cupp=cupp,
             job_manager=self.job_manager,
         )
         if cpus < requested_cpus:

@@ -2167,7 +2167,7 @@ def test_the_data_dictionary_documents_every_key_of_the_record():
     dictionary = (Path(__file__).resolve().parents[1] / "docs" / "data_dictionary.md").read_text(encoding="utf-8")
     start = dictionary.index("### C. Sub-Entity: `JobParameters`")
     section = dictionary[start : dictionary.index("\n---\n", start)]
-    record = {**_parameters(deeppk=True, chamois=True, paras=True, skip_corefinder=False), "tool_methods": {}}
+    record = {**_parameters(deeppk=True, chamois=True, paras=True, cupp=True, skip_corefinder=False), "tool_methods": {}}
 
     def keys(value):
         for key, inner in value.items():
@@ -2887,7 +2887,7 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
     )
     # The thresholds record names what BGC Annotate ran with (decision 21).
     record = json.loads((sample_dir / CONSOLIDATED).read_text())["metadata"]["parameters"]
-    assert {key: value for key, value in record["bgc_annotate"].items() if key not in ("interproscan", "smips", "eggnog_mapper", "dbcan", "merops", "tcdb", "p450")} == {
+    assert {key: value for key, value in record["bgc_annotate"].items() if key not in ("interproscan", "smips", "eggnog_mapper", "dbcan", "cupp", "merops", "tcdb", "p450")} == {
         "annotators": [
             "antismash_harvest",
             "interproscan_ingest",
@@ -3327,9 +3327,30 @@ def test_a_licensed_tool_of_an_annotator_is_verified_when_installed_and_said_abs
         assert verified == [["chamois"]] and any(absent in line for line in job.logs)
 
 
+def test_a_job_that_asks_for_cupp_runs_the_opt_in_annotator_and_records_what_it_runs_with():
+    """T339 (decision 42; decision 38's opt-in pattern): the job's cupp option adds the cupp annotator to the defaults, in
+    the vocabulary's order, and the record names CUPP's pinned release, library and options (a copy of the table)."""
+    from funsuite_bgc_np.cupp import ARCHIVE
+    from funsuite_bgc_np.defaults import TOOL_DEFAULTS
+
+    record = _parameters(cupp=True, cpus=3)["bgc_annotate"]
+    assert record["annotators"][record["annotators"].index("dbcan") + 1] == "cupp"
+    assert record["cupp"] == {
+        "requested": True,
+        "version": "4.0.0",
+        "library_version": "2023.1",
+        "zenodo_record": "23248714",
+        "archive_sha256": ARCHIVE[2],
+        "options": TOOL_DEFAULTS["cupp"],
+    }
+    assert record["cupp"]["options"] is not TOOL_DEFAULTS["cupp"]
+    command = pipeline_runner.bgc_annotate_command(Path("/py"), Path("/c.json"), Path("/s"), Path("/l"), 3, record["annotators"])
+    assert ",dbcan,cupp,merops," in command[-1]
+
+
 def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus(tmp_path):
     record = _parameters(cpus=3)["bgc_annotate"]
-    assert {key: record[key] for key in record if key not in ("interproscan", "smips", "eggnog_mapper", "dbcan", "merops", "tcdb", "p450")} == {
+    assert {key: record[key] for key in record if key not in ("interproscan", "smips", "eggnog_mapper", "dbcan", "cupp", "merops", "tcdb", "p450")} == {
         "annotators": [
             "antismash_harvest",
             "interproscan_ingest",
@@ -3393,6 +3414,8 @@ def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus
         "options": TOOL_DEFAULTS["dbcan"],
     }
     assert record["dbcan"]["options"] is not TOOL_DEFAULTS["dbcan"]
+    # T339: CUPP is opt-in: a job that did not ask for it says so and records no number of it
+    assert record["cupp"] == {"requested": False} and "cupp" not in record["annotators"]
     # T278: the pinned MMseqs2 of the P450 project groups and the housekeeping classes the p450 annotator reads
     from funsuite_bgc_np.bgc_annotate.p450 import housekeeping_sha256
 

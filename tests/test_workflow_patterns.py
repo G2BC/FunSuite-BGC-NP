@@ -4107,6 +4107,7 @@ _TIMEOUT_COMMANDS = {
     "refhits": "refhits",
     "eggnog": "eggnog",
     "cazy": "cazy",
+    "cupp": "cupp",
     "merops": "merops",
     "tcdb": "tcdb",
 }
@@ -4134,6 +4135,7 @@ _TIMEOUT_ADAPTERS = {
     "refhits": ({}, "refhits"),
     "eggnog": ({}, "eggnog"),
     "cazy": ({}, "cazy"),
+    "cupp": ({}, "cupp"),
     "merops": ({}, "merops"),
     "tcdb": ({}, "tcdb"),
 }

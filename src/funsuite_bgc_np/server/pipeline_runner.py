@@ -36,7 +36,7 @@ with contextlib.suppress(ImportError, ValueError):
     matplotlib.use("Agg", force=True)
 
 from ..base import extract_sample_name
-from ..bgc_annotate.annotator import ANNOTATORS, absent_optional_tools, annotators_for_bgc_mining
+from ..bgc_annotate.annotator import ANNOTATORS, absent_optional_tools, annotators_for_bgc_mining, with_opt_in
 from ..bgc_annotate.p450 import housekeeping_release as p450_housekeeping_release
 from ..bgc_annotate.p450 import housekeeping_sha256 as p450_housekeeping_sha256
 from ..bgc_annotate.reconcile import RECONCILE_ANNOTATOR, reconciliation_line
@@ -56,6 +56,8 @@ from ..consolidation.models import BgcAnnotateReport, ChemicalStructureReport
 from ..deeppk import DeepPKConfig, DeepPKError
 from ..dbcan import DATABASE_RELEASE as DBCAN_DATABASE_RELEASE
 from ..dbcan import DBCAN_COMMIT, DBCAN_VERSION
+from ..cupp import ARCHIVE as CUPP_ARCHIVE
+from ..cupp import CUPP_VERSION, LIBRARY_VERSION as CUPP_LIBRARY_VERSION, ZENODO_RECORD as CUPP_ZENODO_RECORD
 from ..eggnog import DATA_RELEASE as EGGNOG_DATA_RELEASE
 from ..mmseqs2 import MMSEQS2_VERSION
 from ..eggnog import EGGNOG_DB_VERSION, EMAPPER_COMMIT, EMAPPER_VERSION
@@ -1171,6 +1173,7 @@ def job_parameters(
     deeppk: bool,
     chamois: bool,
     paras: bool = False,
+    cupp: bool = False,
 ) -> dict[str, Any]:
     """The thresholds and switches a web job runs with, the record stored as
     ``metadata["parameters"]`` of its report (T126).
@@ -1225,7 +1228,8 @@ def job_parameters(
         bgc_mining["bigscape"].update(defaults("bigscape"), hash_seed=BIGSCAPE_HASH_SEED, numpy_seed=BIGSCAPE_NUMPY_SEED)
     bgc_mining["corefinder"] = {"run": not skip_corefinder}
 
-    annotators = annotators_for_bgc_mining(mining_tools)
+    # ``cupp`` (the job's opt-in CUPP option, T339; decision 38's opt-in pattern) adds the cupp annotator to the defaults.
+    annotators = annotators_for_bgc_mining(mining_tools, with_opt_in(None, ["cupp"] if cupp else []))
     bgc_annotate: dict[str, Any] = {
         # The annotators `funsuite bgc-annotate` runs: the built ones the specification runs by default whose BGC Mining
         # input this job has (T267: antismash_harvest when antiSMASH is among its tools; interproscan_ingest, T268 and
@@ -1278,6 +1282,22 @@ def job_parameters(
             "database_release": DBCAN_DATABASE_RELEASE,
             "options": defaults("dbcan"),
         }
+    # CUPP (opt-in, T339): asked or not and, asked, the pinned release, its library and the options of every run (a constant
+    # of the code, copied from the table: upstream's defaults written out).
+    bgc_annotate["cupp"] = {
+        "requested": "cupp" in annotators,
+        **(
+            {
+                "version": CUPP_VERSION,
+                "library_version": CUPP_LIBRARY_VERSION,
+                "zenodo_record": CUPP_ZENODO_RECORD,
+                "archive_sha256": CUPP_ARCHIVE[2],
+                "options": defaults("cupp"),
+            }
+            if "cupp" in annotators
+            else {}
+        ),
+    }
     if "merops" in annotators:
         # MEROPS (T273): the release and the pinned library searched, and the DIAMOND options of every search (a constant of
         # the code, copied from the table: the card's --sensitive --evalue 1e-5 --max-target-seqs 5 --max-hsps 1).
@@ -2219,6 +2239,7 @@ def run_pipeline_worker(
     deeppk: bool = False,
     chamois: bool = False,
     paras: bool = False,
+    cupp: bool = False,
     job_manager: JobManager = global_job_manager,
 ) -> None:
     """The runner of a web job, in a background thread: BGC Mining, then BGC Annotate (``funsuite bgc-annotate``, in a
@@ -2241,7 +2262,9 @@ def run_pipeline_worker(
     starts; without it no CHAMOIS run happens and its card is ``bypassed``. ``paras`` (the launcher's PARAS box, off by
     default; T243) adds PARAS's standard model as a fourth A-domain predictor of Step 2 (``--paras``, in the
     ``funsuite-paras`` env, nothing sent anywhere), verified with the Step 2 interpreter before Step 1 starts; without it
-    its card is ``bypassed``.
+    its card is ``bypassed``. ``cupp`` (the job's opt-in CUPP option, off by default; T339) adds BGC Annotate's cupp annotator
+    (CUPP 4.0.0 with its 2023.1 library, local), verified with the other annotators' tools before BGC Mining starts; without
+    it the report records cupp ``not_requested``.
 
     The job sets no threshold (decision 21): every tool runs on its documented default. The values
     in force are logged once the pre-flight has passed and written into the dataset Step 1
@@ -2310,6 +2333,7 @@ def run_pipeline_worker(
             deeppk=deeppk,
             chamois=chamois,
             paras=paras,
+            cupp=cupp,
         )
         bgc_mining_required = [
             *(
@@ -2697,6 +2721,7 @@ def launch_pipeline_async(
     deeppk: bool = False,
     chamois: bool = False,
     paras: bool = False,
+    cupp: bool = False,
     job_manager: JobManager = global_job_manager,
 ) -> str:
     """Creates a new Job and spawns background worker thread.
@@ -2734,6 +2759,7 @@ def launch_pipeline_async(
             "deeppk": deeppk,
             "chamois": chamois,
             "paras": paras,
+            "cupp": cupp,
             "job_manager": job_manager,
         },
         daemon=True,

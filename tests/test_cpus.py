@@ -170,6 +170,7 @@ CPU_COMMANDS = {
     "refhits": "cpus",
     "eggnog": "cpus",
     "cazy": "cpus",
+    "cupp": "cpus",
     "merops": "cpus",
     "tcdb": "cpus",
 }
@@ -415,6 +416,7 @@ class TestAdaptersAndStrategies:
         "refhits": ({}, "--cpus"),
         "eggnog": ({}, "--cpus"),
         "cazy": ({}, "--cpus"),
+        "cupp": ({}, "--cpus"),
         "merops": ({}, "--cpus"),
         "tcdb": ({}, "--cpus"),
     }

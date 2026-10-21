@@ -208,7 +208,8 @@ const REAL = [
     assert.deepStrictEqual(s.integrity, { state: 'fraction', fraction: 1, parts: { competent: 1, assessed: 1 } });
     assert.deepStrictEqual(s.unknown, { fraction: 1 / 3, unknown: 1, genes: 3 });
     assert.deepStrictEqual(s.annotatorsRun, ALL_ANNOTATORS);
-    assert.deepStrictEqual(s.annotatorsNotRun, []);
+    // T339: the opt-in cupp was not asked for in the run the records come from, so the cluster says it did not run
+    assert.deepStrictEqual(s.annotatorsNotRun, ['cupp']);
     assert.strictEqual(s.method, 'funsuite-heuristic:annotation-reconcile');
     assert.strictEqual(s.contextRows.state, 'rows');
     assert.strictEqual(s.contextRows.total, 3);
@@ -272,7 +273,7 @@ const REAL = [
     assert.deepStrictEqual(g.integrity, { state: 'value', value: { status: 'competent', word: 'competent', meaning: 'every essential residue present', assessed: true, degraded: false } });
     assert.deepStrictEqual(g.localization, { state: 'value', value: 'Endoplasmic reticulum' });
     assert.deepStrictEqual(g.tmCount, { state: 'value', value: 0 });
-    assert.deepStrictEqual([g.flags, g.conflicts, g.evidenceIds.length, g.searched, g.notSearched, g.notRun], [[], [], 6, ALL_ANNOTATORS, [], []]);
+    assert.deepStrictEqual([g.flags, g.conflicts, g.evidenceIds.length, g.searched, g.notSearched, g.notRun], [[], [], 6, ALL_ANNOTATORS, [], ['cupp']]);
     assert.strictEqual(g.proteinId, geneOf(b1, 'AFUA_6G00300').annotation.protein_id);
 
     const e5 = m.geneAnnotation(geneOf(b1, 'AFUA_6G00380'), b1).gene;
@@ -348,7 +349,7 @@ const EDGES = [
     assert.deepStrictEqual(s.tfFamilies, { state: 'not_run', annotator: 'transcription_factors' });
     assert.deepStrictEqual(s.tcFamilies, { state: 'not_run', annotator: 'tcdb' });
     assert.deepStrictEqual(s.integrity, { state: 'not_run' });
-    assert.deepStrictEqual(s.annotatorsNotRun, ['tcdb', 'transcription_factors', 'catalytic_integrity']);
+    assert.deepStrictEqual(s.annotatorsNotRun, ['cupp', 'tcdb', 'transcription_factors', 'catalytic_integrity']);
     const assessed = bgcOf('BGC_005_NC_007199.1');
     assessed.annotation.integrity_fraction = null;
     assert.deepStrictEqual(m.bgcAnnotation(assessed).summary.integrity, { state: 'none_assessed' });
@@ -382,7 +383,7 @@ const EDGES = [
     assert.deepStrictEqual(g.localization, { state: 'not_run', annotator: 'localization' });
     assert.deepStrictEqual(g.tmCount, { state: 'not_run', annotator: 'localization' });
     assert.deepStrictEqual(g.notSearched, ['catalytic_integrity', 'localization']);
-    assert.deepStrictEqual(g.notRun, []);
+    assert.deepStrictEqual(g.notRun, ['cupp']);
   }],
   ['a gene with no usable translation says why no annotator searched it', (m) => {
     const bgc = bgcOf('BGC_002_NC_007199.1');

@@ -19,9 +19,11 @@ from .annotator import (
     annotator_tools,
     annotators_for_bgc_mining,
     default_annotator_names,
+    opt_in_annotator_names,
     proteins_fasta,
     register_annotator,
     resolve_annotators,
+    with_opt_in,
 )
 from .runner import AnnotationScope, GeneInScope, cache_key_of, load_scope, reading_key_of, run_bgc_annotate
 
@@ -32,6 +34,7 @@ from . import context_ingest  # noqa: E402,F401  (T269)
 from . import refhits  # noqa: E402,F401  (T270)
 from . import eggnog  # noqa: E402,F401  (T271)
 from . import cazy  # noqa: E402,F401  (T272)
+from . import cupp_groups  # noqa: E402,F401  (T339, opt-in)
 from . import merops  # noqa: E402,F401  (T273)
 from . import tcdb  # noqa: E402,F401  (T274)
 from . import localization  # noqa: E402,F401  (T275)
@@ -55,9 +58,11 @@ __all__ = [
     "cache_key_of",
     "default_annotator_names",
     "load_scope",
+    "opt_in_annotator_names",
     "proteins_fasta",
     "reading_key_of",
     "register_annotator",
     "resolve_annotators",
     "run_bgc_annotate",
+    "with_opt_in",
 ]

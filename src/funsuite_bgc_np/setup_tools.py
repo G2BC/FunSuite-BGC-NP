@@ -332,6 +332,12 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # `run_dbcan database --aws_s3 --no-cgc` fetches into third_party/dbcan (FUNSUITE_DBCAN_DIR), each file checked against
     # its pinned size and sha256. The bgc_annotate rule runs in the root environment and reaches it through the variable.
     SetupStep("dbcan", helpers=("dbcan",)),
+    # BGC Annotate's opt-in CUPP annotator (T339, decision 42): the CUPP 2023 release of Zenodo record 23248714 (CC BY 4.0;
+    # its archive pinned by size, Zenodo's md5 and sha256), whose two Unix binaries (x86_64: macOS, run under Rosetta 2 on
+    # Apple silicon, and Linux), library and meta files (2023.1, about 1.8 GB) are installed into third_party/cupp
+    # (FUNSUITE_CUPP_DIR), each checked against its pinned size and sha256. No environment: the binary is self-contained.
+    # Opt-in governs running, never installing, as for Deep-PK and PARAS.
+    SetupStep("cupp"),
     # BGC Annotate's MEROPS annotator (T273): MEROPS 12.5's peptidase and inhibitor units (meropsscan.lib) and its family
     # table (family.sql), each pinned by size and sha256 (about 2 MB), made into one DIAMOND database with the DIAMOND of
     # funsuite-mibig-blast (FUNSUITE_MIBIG_BLAST_ENV, its helper), in third_party/merops (FUNSUITE_MEROPS_DIR).
@@ -408,6 +414,7 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "refhits",
         "eggnog",
         "dbcan",
+        "cupp",
         "merops",
         "tcdb",
     }
@@ -1262,6 +1269,14 @@ def check_tool_health(
 
         return check_dbcan_health()
 
+    elif name == "cupp":
+        # CUPP 4.0.0 of BGC Annotate's opt-in cupp annotator (T339): the installation's pins, every file at its pinned size
+        # (the sha256 are checked by setup) and this platform's binary, which must state the pinned version; nothing is
+        # downloaded.
+        from .cupp import check_cupp_health
+
+        return check_cupp_health()
+
     elif name == "merops":
         # The MEROPS peptidase units of BGC Annotate's merops annotator (T273): DIAMOND (funsuite-mibig-blast) and the
         # database built from the pinned library and family table (the manifest's pins, every file at its recorded size);
@@ -1666,6 +1681,11 @@ def bootstrap_tool(
         from .dbcan import bootstrap_dbcan
 
         bootstrap_dbcan(reporter=reporter)
+        return True
+    elif name == "cupp":
+        from .cupp import bootstrap_cupp
+
+        bootstrap_cupp(reporter=reporter)
         return True
     elif name == "merops":
         from .merops_db import bootstrap_merops

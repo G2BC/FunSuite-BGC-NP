@@ -10,6 +10,7 @@ from .bigscape import BigScapeAdapter
 from .cassis import CassisAdapter
 from .chamois import ChamoisAdapter
 from .cazy import CazyAdapter
+from .cupp import CuppAdapter
 from .classyfire import ClassyFireAdapter
 from .corefinder import CoreFinderAdapter
 from .deeploc2 import DeepLoc2Adapter
@@ -40,6 +41,7 @@ __all__ = [
     "SmipsAdapter",
     "ClassyFireAdapter",
     "CazyAdapter",
+    "CuppAdapter",
     "CoreFinderAdapter",
     "DeepLoc2Adapter",
     "DeepPKAdapter",

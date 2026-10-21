@@ -21,6 +21,7 @@ try:
         ChamoisAdapter,
         ClassyFireAdapter,
         CazyAdapter,
+        CuppAdapter,
         CoreFinderAdapter,
         DeepLoc2Adapter,
         DeepPKAdapter,
@@ -64,6 +65,7 @@ except (ImportError, ValueError):
         ChamoisAdapter,
         ClassyFireAdapter,
         CazyAdapter,
+        CuppAdapter,
         CoreFinderAdapter,
         DeepLoc2Adapter,
         DeepPKAdapter,
@@ -173,6 +175,10 @@ class ToolAdapterFactory:
         # dbcan` installs, on a sample's BGC proteins or a protein FASTA. Standalone: the bgc_annotate rule runs the same
         # search as its dbcan annotator.
         "cazy": CazyAdapter,
+        # CUPP (T339): `funsuite cupp`, CUPP 4.0.0 with its 2023.1 library (the CUPP 2023 release `funsuite setup --tools cupp`
+        # installs), on a sample's BGC proteins or a protein FASTA. Standalone: the bgc_annotate rule runs the same search as
+        # its opt-in cupp annotator when bgc_annotate.cupp.enabled is true.
+        "cupp": CuppAdapter,
         # MEROPS (T273): `funsuite merops`, DIAMOND (funsuite-mibig-blast) against the MEROPS peptidase and inhibitor units
         # `funsuite setup --tools merops` builds, on a sample's BGC proteins or a protein FASTA. Standalone: the bgc_annotate
         # rule runs the same search as its merops annotator.
