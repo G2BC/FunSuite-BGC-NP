@@ -243,6 +243,8 @@ const REAL = [
   }],
   ['BGC_001\'s rows on the genome say where they are, with the score\'s kind', (m) => {
     const s = m.bgcAnnotation(bgcOf('BGC_001_NC_007199.1')).summary;
+    // The records predate T370, which stopped writing antiSMASH's TFBS hits (decision 42: every PWM is bacterial; the
+    // vocabulary keeps `antismash_tfbs` retired): a report written before still carries the rows and they render as recorded.
     const tfbs = s.contextRows.groups.find((g) => g.featureType === 'antismash_tfbs');
     const dasr = tfbs.rows.find((r) => r.featureId === 'DasR(+)');
     assert.strictEqual(dasr.position, '131,871–131,886 on the genome');

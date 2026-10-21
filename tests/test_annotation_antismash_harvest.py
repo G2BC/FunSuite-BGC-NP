@@ -4,8 +4,9 @@ The annotator ``antismash_harvest`` turns every module output of the BGC Mining 
 runs no tool. These tests read a trimmed real 13-toggle antiSMASH 8.0.4 JSON
 (``tests/fixtures/annotation/antismash_harvest/``, README there) inside a synthetic results tree whose consolidated
 BGCs hold its genes, and check: every module key of the fixture is mapped (coverage 100 %), the rows and their levels
-follow spec §5 and P15, genome-wide results on other genes are counted and not ingested, content the map does not know
-is kept as ``antismash_other``, a re-harvest adds nothing, and the workflow and web wiring.
+follow spec §5 and P15, genome-wide results on other genes are counted and not ingested, the TFBS finder's hits are
+counted and never a row (T370, decision 42: every PWM is bacterial), content the map does not know is kept as
+``antismash_other``, a re-harvest adds nothing, and the workflow and web wiring.
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ from funsuite_bgc_np.annotation_contract import BGC_EVIDENCE_COLUMNS, GENE_EVIDE
 from funsuite_bgc_np.bgc_annotate import ANNOTATORS, annotators_for_bgc_mining, default_annotator_names, load_scope, run_bgc_annotate
 from funsuite_bgc_np.bgc_annotate.antismash_harvest import (
     ANNOTATOR,
+    HARVEST_VERSION,
     SNIPPET_CHARS,
     AntismashHarvest,
     harvest_map,
@@ -75,6 +77,8 @@ FIXTURE_MODULES = {
 #: Every module antiSMASH 8.0.4 has (``antismash/detection`` and ``antismash/modules`` of the release, read in the
 #: ``funsuite-antismash`` env on 2026-10-20): the fixture's and the sideloader, which FunSuite never runs.
 ANTISMASH_804_MODULES = FIXTURE_MODULES | {"antismash.detection.sideloader"}
+#: The module read and not ingested (T370, decision 42): antiSMASH 8.0.4's TFBS finder, whose PWMs are all bacterial.
+TFBS = "antismash.modules.tfbs_finder"
 
 
 def _fixture() -> dict[str, Any]:
@@ -178,8 +182,15 @@ class TestTheMap:
         mapped |= {tool["feature_type"] for tool in harvest_map().genefunction_tools.values()}
         mapped |= {spec["feature_type"] for spec in harvest_map().cds_qualifiers.values() if spec.get("feature_type")}
         mapped |= {"antismash_other"}  # the fallback of every key the map does not know
-        owned = {name for name, entry in vocabulary().feature_types.items() if any(e.annotator == ANNOTATOR for e in entry.emitters)}
+        owned = {
+            name
+            for name, entry in vocabulary().feature_types.items()
+            if any(e.annotator == ANNOTATOR for e in entry.emitters) and not entry.retired
+        }
         assert mapped == owned
+        # the one feature type of the harvest that is retired: no part of the map names it (T370)
+        assert {name for name, entry in vocabulary().feature_types.items() if entry.retired} == {"antismash_tfbs"}
+        assert "antismash_tfbs" not in mapped
 
     def test_the_levels_follow_spec_section_5_and_p15(self):
         hmap = harvest_map()
@@ -201,10 +212,13 @@ class TestTheMap:
         ]:
             assert hmap.part(module, part)[1] == "E4", (module, part)
         assert hmap.genefunction_tools["smcogs"]["level_hint"] == hmap.genefunction_tools["resist"]["level_hint"] == "E4"
-        # TFBS and TTA are E5 and never a role (P15)
-        assert hmap.part("antismash.modules.tfbs_finder", "binding_site") == ("antismash_tfbs", "E5")
+        # TTA is E5 and never a role (P15)
         assert hmap.part("antismash.modules.tta", "tta_codon") == ("antismash_tta", "E5")
-        assert vocabulary().feature_types["antismash_tfbs"].scopes == ("bgc",)  # a hit lies between genes (1.1.0)
+        # TFBS is read and not ingested (T370, decision 42): no part, a reason that says the PWMs are bacterial
+        tfbs = hmap.modules[TFBS]
+        assert tfbs["status"] == "not_ingested" and "parts" not in tfbs and "bacterial" in tfbs["reason"]
+        assert vocabulary().feature_types["antismash_tfbs"].retired == "T370"
+        assert HARVEST_VERSION == "2" and hmap.map_version == "1.1.0"
 
     @pytest.mark.parametrize(
         ("mutate", "says"),
@@ -213,6 +227,9 @@ class TestTheMap:
             (lambda raw: raw["modules"]["antismash.modules.tta"]["parts"]["tta_codon"].update(level_hint="T5"), "not one of E1-E5"),
             (lambda raw: raw["genefunction_tools"]["smcogs"].update(feature_type="ref_hit"), "does not emit"),
             (lambda raw: raw["modules"]["antismash.modules.tta"].update(status="maybe"), "status"),
+            (lambda raw: raw["modules"]["antismash.modules.tta"]["parts"]["tta_codon"].update(feature_type="antismash_tfbs"), "T370 retired"),
+            (lambda raw: raw["modules"][TFBS].pop("reason"), "states its reason"),
+            (lambda raw: raw["modules"][TFBS].update(parts={"binding_site": {"feature_type": "antismash_other", "level_hint": "E5"}}), "maps no part"),
         ],
     )
     def test_a_broken_map_is_refused(self, mutate, says: str):
@@ -223,6 +240,28 @@ class TestTheMap:
         mutate(raw)
         with pytest.raises(ValueError, match=says):
             parse_harvest_map(raw, "0" * 64)
+
+
+@pytest.mark.integration
+def test_every_pwm_of_the_installed_tfbs_finder_is_bacterial_as_the_map_says():
+    """T370: the map's reason, against antiSMASH 8.0.4's own matrix file in the env ``FUNSUITE_ANTISMASH_ENV`` names (read,
+    never imported: antiSMASH cannot be imported inside pytest). Its TFBS finder reads this one file (``PWM_PATH``,
+    ``run_on_record`` passes no taxon); its 50 matrices carry 24 species strings, every one a bacterium's."""
+    import os
+
+    raw = os.environ.get("FUNSUITE_ANTISMASH_ENV")
+    if not raw:
+        pytest.skip("FUNSUITE_ANTISMASH_ENV is not set (a funsuite setup environment is needed)")
+    prefix = Path(raw).expanduser()
+    prefix = prefix.parent if prefix.name == "bin" else prefix
+    files = sorted(prefix.glob("lib/python3*/site-packages/antismash/modules/tfbs_finder/data/PWMs.json"))
+    if not files:
+        pytest.skip(f"no antismash/modules/tfbs_finder/data/PWMs.json below {prefix}")
+    species = {entry["species"] for entry in json.loads(files[0].read_text(encoding="utf-8")).values()}
+    bacteria = ("Streptomyces", "Escherichia", "Pseudomonas", "Mycobacterium", "Caulobacter", "Geobacter", "Bacillus",
+                "Streptococcus", "Corynebacterium", "Lactococcus", "Shewanella", "Vibrio", "Listeria", "Salmonella")
+    assert len(json.loads(files[0].read_text(encoding="utf-8"))) == 50
+    assert all(name.startswith(bacteria) for name in species), sorted(species)
 
 
 # --------------------------------------------------------------------------- the harvest of the real fixture
@@ -246,13 +285,17 @@ class TestTheHarvest:
         summary = _summary(report)
         assert summary["coverage"] == {
             "module_keys": 22,
-            "harvested": 22,
+            "harvested": 21,
+            "not_ingested": 1,
             "antismash_other": 0,
             "modules_kept_as_other": [],
+            "modules_not_ingested": [TFBS],
             "percent": 100.0,
         }
         keys = summary["keys"]
-        assert {name for name, entry in keys["modules"].items() if entry["status"] == "harvested"} == FIXTURE_MODULES
+        assert {name for name, entry in keys["modules"].items() if entry["status"] == "harvested"} == FIXTURE_MODULES - {TFBS}
+        assert keys["modules"][TFBS]["status"] == "not_ingested" and keys["modules"][TFBS]["feature_types"] == []
+        assert keys["modules"][TFBS]["reason"].startswith("every position weight matrix of antiSMASH 8.0.4's TFBS finder")
         assert keys["modules"]["antismash.detection.sideloader"]["status"] == "absent"
         allowed = {"harvested", "projection", "identity", "input", "step1", "run_metadata", "antismash_created_cds"}
         for section in ("cds_qualifiers", "feature_types", "record_keys", "top_level_keys"):
@@ -298,9 +341,25 @@ class TestTheHarvest:
         kinds = {r["locus_tag"]: r["level_hint"] for r in genes if r["feature_type"] == "antismash_gene_kind"}
         assert kinds["AFUA_6G00460"] == "E3"  # biosynthetic: a rule-based core
         assert kinds["AFUA_6G00290"] == "E4"  # biosynthetic-additional from its smCOG only
-        tfbs = [r for r in bgcs if r["feature_type"] == "antismash_tfbs"]
-        assert tfbs and {r["level_hint"] for r in tfbs} == {"E5"}
-        assert all(json.loads(r["qualifiers"])["coord_system"] == "genome" and "P15" in json.loads(r["qualifiers"])["policy"] for r in tfbs)
+        # the TFBS finder gives no row (T370)
+        assert not [r for r in genes + bgcs if r["feature_type"] == "antismash_tfbs" or r["feature_id"].startswith(TFBS)]
+
+    def test_the_tfbs_hits_are_counted_and_not_ingested(self, harvested):
+        """T370 (decision 42): the fixture's nine TFBS hits (three in each of regions 1, 4 and 6, the three regions the
+        test BGCs hold) were nine BGC rows before; now the summary counts them and says why, and no table holds one."""
+        sample, report = harvested
+        assert _summary(report)["modules"][TFBS] == {"gene_rows": 0, "outside_scope": 0, "bgc_rows": 0, "unlinked": 0, "not_ingested": 9}
+        assert "antismash_tfbs" not in _summary(report)["rows_by_feature_type"]
+        assert not any("tfbs" in w.message.lower() for w in report.bgc_annotate_warnings)
+
+    def test_tfbs_hits_of_an_unknown_shape_are_a_warning_and_no_row(self, tmp_path):
+        data = _fixture()
+        data["records"][0]["modules"][TFBS]["hits_by_region"] = [{"name": "DasR"}]
+        sample = _tree(tmp_path, data)
+        report = _run(sample)
+        assert _summary(report)["modules"][TFBS]["not_ingested"] == 0
+        assert any("TFBS hits of an unknown shape" in w.message for w in report.bgc_annotate_warnings)
+        assert not [r for r in _table(sample, bgc=True) if r["feature_type"] in ("antismash_tfbs", "antismash_other")]
 
     def test_genome_wide_results_on_other_genes_are_counted_not_ingested(self, harvested):
         sample, report = harvested
@@ -363,8 +422,8 @@ def _typed(row: dict[str, str]) -> dict[str, Any]:
 
 #: The rows of the fixture per feature type: (gene rows, genes, BGC rows, BGCs). The BGC rows: two ranked references per
 #: region and search (ClusterBlast 3 x 2; KnownClusterBlast 2 + 2, region 1 has none; ClusterCompare 3 regions x 2 modes
-#: x 2), three TFBS hits per region, the CASSIS predictions of the kept anchors, the NRPS/PKS candidate-cluster
-#: predictions (regions 4 and 6) and the terpene products (GFPP, cyclic_polyketide_sesquiterpenoid).
+#: x 2), the CASSIS predictions of the kept anchors, the NRPS/PKS candidate-cluster predictions (regions 4 and 6) and the
+#: terpene products (GFPP, cyclic_polyketide_sesquiterpenoid). The three TFBS hits per region give no row (T370).
 EXPECTED_ROWS: dict[str, tuple[int, int, int, int]] = {
     "antismash_active_site": (5, 2, 0, 0),
     "antismash_bgc_prediction": (0, 0, 5, 2),
@@ -377,7 +436,6 @@ EXPECTED_ROWS: dict[str, tuple[int, int, int, int]] = {
     "antismash_pfam": (23, 8, 0, 0),
     "antismash_smcog": (6, 6, 0, 0),
     "antismash_terpene_domain": (3, 3, 0, 0),
-    "antismash_tfbs": (0, 0, 9, 3),
     "antismash_tigrfam": (1, 1, 0, 0),
     "cassis_motif": (0, 0, 5, 3),
     "mibig_similarity": (0, 0, 16, 3),

@@ -32,7 +32,7 @@ Every value kept is the one antiSMASH wrote. The JSON went from 14.6 MB to 183 K
 - Modules: all 22 the run wrote, each cut to the kept genes, domains and protoclusters (`hmm_detection`,
   `nrps_pks_domains`, `nrps_pks` domain predictions, `genefunctions` tools, `smcog_trees`, the three hmmer modules without
   hit translations, `pfam2go` to the kept accessions, `active_site_finder`, `terpene`); `nrps_pks` region predictions,
-  `tfbs_finder` (three hits each), `clusterblast` (two ranked references per search, protein lists emptied) and
+  `tfbs_finder` (three hits each: read and counted, not ingested since T370), `clusterblast` (two ranked references per search, protein lists emptied) and
   `cluster_compare` (two references per mode) cut to regions 1, 4 and 6; `cassis` cut to the kept anchors, its
   `promoters` to `AFUA_6G00460`'s (60 bases); the RiPP modules' CompaRiPPson database descriptions cut to name and
   version. `rrefinder`, `t2pks` and `tta` are as written: they emit nothing for this genome (TTA codons are looked for

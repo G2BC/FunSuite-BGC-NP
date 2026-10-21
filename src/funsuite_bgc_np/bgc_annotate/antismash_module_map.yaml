@@ -3,9 +3,10 @@
 # One entry per key of the antiSMASH JSON the annotator `antismash_harvest` meets: the run's top-level keys, each
 # record's keys, the module names of `records[].modules`, the feature types of `records[].features` and the qualifiers
 # of their CDS features. Every key is either harvested into a feature type of `annotation_vocab.yaml` (the level hint
-# of its rows is written here, spec §5), declared as something that is not evidence (the input's own data, Step 1's
-# catalogue, a projection of a module harvested elsewhere, run metadata), or, when the map does not know it, kept as
-# `antismash_other` rows with the raw path and a snippet of at most 2 KB, and a warning. Nothing is dropped.
+# of its rows is written here, spec §5), read and not ingested with the reason written here (its entries are counted in
+# the run's summary), declared as something that is not evidence (the input's own data, Step 1's catalogue, a
+# projection of a module harvested elsewhere, run metadata), or, when the map does not know it, kept as
+# `antismash_other` rows with the raw path and a snippet of at most 2 KB, and a warning. Nothing is dropped unseen.
 #
 # Written from the pack's `resources/antismash/antismash_module_map.yaml` (the user's card pack v1.4.1, decision 37)
 # and checked by T267 on 2026-10-20 against two real 13-toggle runs of antiSMASH 8.0.4 (`--taxon fungi`, profile
@@ -14,11 +15,12 @@
 # summary says so.
 
 antismash_version: "8.0.4"
-map_version: "1.0.0"
+map_version: "1.1.0"  # 1.1.0: tfbs_finder is read and not ingested (T370, decision 42)
 
 # `records[].modules`, by module name (the Python module of antiSMASH 8.0.4 that wrote it). `parts` are the rows a
 # module gives: each with its feature type and the level hint spec §5 sets for it. `status: harvested` is read by
-# the harvest; `status: other` is a module the harvest has no reader for (kept as `antismash_other`).
+# the harvest; `status: not_ingested` is read and gives no row: its `reason` says why and the run's summary counts its
+# entries (`not_ingested`); `status: other` is a module the harvest has no reader for (kept as `antismash_other`).
 modules:
   antismash.detection.hmm_detection:
     option: always (--hmmdetection-strictness relaxed)
@@ -117,13 +119,15 @@ modules:
       precursor: {feature_type: antismash_ripp_precursor, level_hint: E4}
   antismash.modules.tfbs_finder:
     option: --tfbs
-    status: harvested
-    # antiSMASH 8.0.4's TFBS finder holds 50 position weight matrices (modules/tfbs_finder/data/PWMs.json), every one
-    # of a bacterial regulator (Streptomyces, E. coli, Bacillus, Pseudomonas ...): on a fungus a hit is a match of a
-    # bacterial model, E5 and never a role or a level (spec §5, P15). A hit lies between genes, so its rows are BGC
-    # rows with genome coordinates.
-    parts:
-      binding_site: {feature_type: antismash_tfbs, level_hint: E5}
+    # Read and not ingested since T370 (decision 42, the user's "remove TFBS hits, is bacterial"): antiSMASH 8.0.4's
+    # TFBS finder reads one matrix file, modules/tfbs_finder/data/PWMs.json, whose 50 position weight matrices are all
+    # bacterial regulators' (16 of Streptomyces coelicolor, 6 of E. coli K-12, the rest of other bacteria; its
+    # run_on_record passes no taxon and --tfbs takes no other file). Its hits are counted, never written as rows; the
+    # vocabulary keeps the retired feature type antismash_tfbs so a report written before still loads.
+    status: not_ingested
+    reason: >-
+      every position weight matrix of antiSMASH 8.0.4's TFBS finder (modules/tfbs_finder/data/PWMs.json, 50 matrices)
+      is a bacterial regulator's, so a hit on a fungal genome is evidence of nothing (decision 42, T370)
   antismash.modules.tta:
     option: always (only when the record's GC content reaches the TTA threshold, 0.65)
     status: harvested
@@ -205,8 +209,8 @@ feature_types:
   cand_cluster: {status: step1}
   region: {status: step1}
   subregion: {status: projection, of: [antismash.detection.cassis]}
-  # an input misc_feature is the input's; one antiSMASH made marks a TFBS hit or a TTA codon (the JSON of 8.0.4 holds
-  # none: those modules add them only to the GenBank output)
+  # an input misc_feature is the input's; one antiSMASH made marks a TFBS hit (not ingested, above) or a TTA codon (the
+  # JSON of 8.0.4 holds none: those modules add them only to the GenBank output)
   misc_feature: {status: input, antismash_created: {status: projection, of: [antismash.modules.tfbs_finder, antismash.modules.tta]}}
   CDS: {status: identity}
   source: {status: input}

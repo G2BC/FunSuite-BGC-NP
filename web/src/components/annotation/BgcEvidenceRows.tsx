@@ -5,10 +5,11 @@ import { EvidenceRowsTable } from './EvidenceRowsTable';
 
 /**
  * The BGC-level evidence rows of one BGC (T281, spec §3.2, data dictionary §8.E `context_rows`): what an annotator found about
- * the cluster as a whole (antiSMASH's ClusterBlast, KnownClusterBlast and ClusterCompare hits, CASSIS motifs and TFBS, the
- * BiG-SCAPE family, the MIBiG and FunBGCs hits, CoreFinder's product class, the captain proximity), grouped by annotator and
- * feature type, each group behind a button: a cluster carries up to a few hundred such rows. When the dataset does not carry
- * the rows (card T350 may serve them per BGC) or the run recorded none, the section says which.
+ * the cluster as a whole (antiSMASH's ClusterBlast, KnownClusterBlast and ClusterCompare hits, CASSIS motifs, the BiG-SCAPE
+ * family, the MIBiG and FunBGCs hits, CoreFinder's product class, the captain proximity), grouped by annotator and feature
+ * type, each group behind a button: a cluster carries up to a few hundred such rows. antiSMASH's TFBS hits are not rows since
+ * T370 (bacterial PWMs); a report written before still carries them, and they are shown as recorded. When the dataset does
+ * not carry the rows (card T350 may serve them per BGC) or the run recorded none, the section says which.
  */
 export const BgcEvidenceRows: React.FC<{ rows: ContextRowsView }> = ({ rows }) => {
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
