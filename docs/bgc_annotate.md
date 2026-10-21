@@ -272,8 +272,9 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `kegg_ko` | T271 | orthology_transfer | KEGG ortholog |
 | `cog_category` | T271 | orthology_transfer | COG functional category |
 | `ec_number` | T271, T286 | orthology_transfer (T271), ml_prediction (T286) | EC number (supporting evidence only, §5) |
+| `orthology_cazy` | T271 | orthology_transfer | eggNOG-mapper's `CAZy` column (T395, decision 45; vocabulary 1.5.0): a CAZy family transferred from the seed ortholog's orthologs, E3 as every eggNOG-mapper row (§5: "eggNOG orthology"), one vote of reconciliation's CAZy consensus and **never a class alone** (§6.2 P8, §18.5) |
 | `cazy_family`, `cazy_subfamily` | T272 | sequence_model_match | run_dbcan |
-| `cupp_group` | T339 | sequence_model_match | CUPP 4.0.0 with its 2023.1 library (opt-in, decision 42): a CUPP group CUPP marks significant on a domain, with its CAZy family, subfamily and EC numbers (§24; vocabulary 1.4.0) |
+| `cupp_group` | T339 | sequence_model_match | CUPP 4.0.0 with its 2023.1 library (opt-in, decision 42): a CUPP group CUPP marks significant on a domain, with its CAZy family, subfamily and EC numbers (§24; vocabulary 1.4.0); its family is a vote of the CAZy consensus (§6.2 P8) |
 | `peptidase_family` | T273 | sequence_similarity | MEROPS 12.5: DIAMOND's best hit to a peptidase or inhibitor unit (§20) |
 | `transporter_tc` | T274, T285 | sequence_similarity (T274), ml_prediction (T285) | TCDB family/subfamily: DIAMOND's best hit to a TCDB protein, each TC level at its own thresholds (§21) |
 | `transporter_substrate` | T274, T285 | sequence_similarity (T274), ml_prediction (T285) | substrate transfer: a ChEBI substrate TCDB gives the best hit's system (§21) |
@@ -401,6 +402,11 @@ Rules:
    (a DIAMOND self-search of the reference set) are removed from every reference database searched, so no gene is scored
    against itself; CoreFinder's core labels are compared with antiSMASH's on that set only, because the published fungal
    benchmark may include CoreFinder's training clusters.
+6. **CAZy families** (decision 45, card T395). dbCAN's `cazy_family` and CUPP's `cupp_group` rows are E3 (a family from a
+   specialized classifier without a verified site) and eggNOG-mapper's `orthology_cazy` row is E3 (orthology). None is
+   E2: no rule of `resources/catalytic_rules.yaml` covers a CAZy family. A family gives its class by dbCAN's own row or
+   by the consensus of at least two of the three (§6.2 P8); the level of the class is the strongest of the rows that
+   name the family, so it is E3 either way.
 
 ## 6. Policies
 
@@ -548,7 +554,29 @@ ingested at all since T370).
   annotator from its cache, `origin/main` against T347): the one protein of the nine BGCs with a `3.A.1` subfamily,
   FsqE (`AFUA_6G03470`, `3.A.1.201`, PF00664 at 55 before PF00005 at 396), is `TMD-NBD` as its subfamily: no conflict
   raised or cleared, no gene record changed; no BGC of any tree read holds an ABC-G with Pfam rows (§23.10).
-- **P8 CAZy labels never override SM oxidoreductase classes** (AA1, AA3, AA7).
+- **P8 CAZy labels never override SM oxidoreductase classes** (AA1, AA3, AA7). *As built (T395, decision 45, the user's
+  choice of 2026-10-22: "consensus between dbcan, cupp and eggnog mapper"):* a CAZy family gives the gene its CAZy class
+  (`glycosyltransferase` for GT, role `tailoring`; `carbohydrate_active_enzyme` for GH, CE and PL and
+  `cazy_auxiliary_activity` for AA, role `other_enzymatic`) when **at least two of dbCAN, CUPP and eggNOG-mapper name the
+  same family**: dbCAN's `cazy_family` row (its own two-of-three-methods rule, §19.5), CUPP's `cupp_group` row (the
+  family of its `family` qualifier: `GT31` of `GT31:36.1`) and eggNOG-mapper's `orthology_cazy` row (its `CAZy` column,
+  §18.5). Families compare at the family level (`GH5_7` is `GH5`: the class map tells its classes apart by the letters
+  GT, GH, CE, PL and AA and nothing finer), an annotator votes once whatever its number of rows (CUPP's two domains of
+  one family are one vote), and a family that opens no class of the map (a CBM) gives none. **dbCAN alone still gives the
+  class, as before** (its `cazy_family` row keeps its `feature` identifier in the class map): the consensus only adds
+  classes and never takes one dbCAN gives away; where it would add a class of another kind than the one dbCAN's own
+  family gives (dbCAN names GH16, CUPP and eggNOG-mapper GT31) the class dbCAN's family gives stands and the
+  disagreement is a P8 conflict naming the rows. A family that only CUPP or only eggNOG-mapper names gives no class
+  (neither `cupp_group` nor `orthology_cazy` is named by a `feature` identifier of the class map: the `cazy_consensus`
+  identifier is their only way to a class), so the consensus adds a class only where dbCAN's rule kept no row for the
+  family: a run without `--cupp` has two voters, dbCAN and eggNOG-mapper, and wherever they agree dbCAN's row already
+  gave the class, so there it changes a summary and the class's evidence and no class. The class's evidence is the rows
+  of the annotators that agreed and its summary names them (`CAZy family GT31 is named by CUPP and eggNOG-mapper (at
+  least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class glycosyltransferase`); the subclass of a CAZy
+  class takes the consensus family where no dbCAN row names it. An AA1, AA3 or AA7 label, from dbCAN's row or from the
+  consensus, is P8's: the SM oxidoreductase class stands and the label is a P8 conflict. The data: `consensus` of P8 in
+  `annotation_policies.yaml` (`min_annotators` 2, the three `sources`) and the `cazy_consensus` identifier of the three
+  CAZy classes in `annotation_class_map.yaml`; §23.11.
 - **P9 Dirigent-like partners.** A `degraded` α/β-hydrolase in a BGC that also holds a multicopper oxidase is flagged
   `dirigent_like_candidate` (a non-catalytic role is possible).
 - **P10 Core calls.** A `miner_core_call` from antiSMASH or SMIPS makes the gene `scaffold_biosynthesis` unless other evidence
@@ -580,7 +608,9 @@ ingested at all since T370).
   `membership_support_weak`: a flag, never a change of the BGC.
   T290 is not built, so no gene has co-evolution support yet.
 - **P14 Declared overlaps are counted once** (§7). The same fact from antiSMASH and another annotator (same accession or GO term
-  and overlapping coordinates) is one support item that lists both sources, never counted twice for a level or a role.
+  and overlapping coordinates) is one support item that lists both sources, never counted twice for a level or a role. The
+  same CAZy family named by two annotators (dbCAN's `cazy_family`, CUPP's `cupp_group`, eggNOG-mapper's `orthology_cazy`)
+  is one item (T395), however many of them name it: the consensus of P8 rests on one fact reported by several sources.
 - **P15 Bacterial-only outputs never set a role (fixed).** antiSMASH TTA rows are E5 and never set a role or a level;
   antiSMASH's bacterial-trained predictions (A-domain and AT specificity, KR stereochemistry, T2PKS, RRE, Resfams, smCOG) are
   ≤ E4 and never set a role alone. antiSMASH's TFBS hits are not ingested (T370, decision 42: every PWM of its finder is a
@@ -1907,18 +1937,34 @@ its `kegg_ko` rows.
    - `ec_number`: each EC number of `EC` (eggNOG-mapper writes `ec:2.5.1.18`), `feature_id` `EC:2.5.1.18`, supporting
      evidence only (§5 rule 3: `supporting_only`);
    - `pathway`: each KEGG pathway of `KEGG_Pathway` (eggNOG-mapper writes the bare map number, `00480`), `feature_id`
-     `map00480` (`kegg_ids`, `database` `KEGG`).
+     `map00480` (`kegg_ids`, `database` `KEGG`);
+   - `orthology_cazy` (T395, decision 45; vocabulary 1.5.0; rows version 2, so the cache of an earlier run is searched
+     again): each CAZy family of `CAZy`, which eggNOG-mapper writes as `<family>|<description>` joined with commas
+     (`CBM14|Carbohydrate-Binding Module Family 14.,GH18|Glycoside Hydrolase Family 18.`): `feature_id` the family
+     (`GH18`), `feature_label` its description as written, qualifiers `family` (at the family level: the part before the
+     first `_`), `value` (the column's own text), `confidence` (eggNOG-mapper's own cascade tier of the field, `high`,
+     `medium` or `low`; recorded, never a threshold of the consensus), `vote_only` (what the row is for) and, on an AA1,
+     AA3 or AA7 family, `sm_overlap` and `sm_overlap_policy` as dbCAN's rows carry them (P8). The value is a transfer
+     from the orthologs of the seed ortholog (eggnog.db's own `prots.kegg_cazy` column, which only 5,649 proteins of its
+     `prots` table carry, read on 2026-10-22: its 239 distinct values are all `<family>|<description>` of GH, GT, CBM, PL
+     or AA families, none a subfamily), so the row is **orthology evidence** (`orthology_transfer`, ECO:0000265)
+     and **E3**: §5 names "eggNOG orthology" as an E3 family assignment, as it does every other eggNOG-mapper row; not E2
+     (that needs a specialized classifier or curated model with its catalytic site verified: eggNOG's is neither), not E4
+     (not an ML, structural or heuristic call). A value that is not `<family>|<description>` fails the chunk, naming it.
+     The row is **one vote of reconciliation's CAZy consensus** (§6.2 P8, §23.11) and **gives no class alone**: the class
+     map names no `orthology_cazy` feature, so a family only eggNOG-mapper names changes no gene's class or role (the
+     protein's other eggNOG rows already hold it at E3);
 
    Every row of a protein carries the seed ortholog's DIAMOND alignment (`.emapper.seed_orthologs`) as its evidence:
    `q_start`/`q_end`, `score` (bit score), `evalue`, `identity` (`pident`/100), `q_coverage` and `t_coverage` (`qcov`,
    `scov`/100), with `seed_ortholog`, `tax_ceiling` and `basis` `seed_ortholog_alignment` in the qualifiers, and the
-   field's confidence (`high`, `medium`, `low`) where eggNOG-mapper gives one. Not turned into rows: `CAZy` (dbCAN, T272)
-   and `PFAMs` (InterProScan, T268), and `KEGG_Module`, `KEGG_Reaction`, `KEGG_rclass`, `BRITE`, `KEGG_TC`,
+   field's confidence (`high`, `medium`, `low`) where eggNOG-mapper gives one. Not turned into rows: `PFAMs`
+   (InterProScan, T268), and `KEGG_Module`, `KEGG_Reaction`, `KEGG_rclass`, `BRITE`, `KEGG_TC`,
    `BiGG_Reaction` (no feature type of §4.1 holds them; adding one is a contract change): they stay in the raw table. A
    protein with no seed ortholog, or whose seed gave no annotation (`.emapper.dropped` says why), has no row.
 6. **Coverage.** `metadata.annotator_summaries.eggnog_mapper`: the genes in scope, with a seed ortholog, with a row and
    dropped (per reason); per feature type the gene rows and the genes; genes per taxid of the primary group; genes per
-   COG letter; the level hint; the columns not turned into rows; and `eggnog_mapper` (version, commit, data and database
+   CAZy family (`cazy_families`, T395); genes per COG letter; the level hint; the columns not turned into rows; and `eggnog_mapper` (version, commit, data and database
    release, DIAMOND's version, the options, proteins searched now and from the cache, wall time). One tool run,
    `eggNOG-mapper`, with two databases (`eggNOG`, its live release and the pinned sha256 of `eggnog.db`; the DIAMOND
    database, its pinned release and sha256).
@@ -1929,7 +1975,7 @@ its `kegg_ko` rows.
    release, data release and options. The standalone `funsuite eggnog` (Snakemake adapter `eggnog`, `timeouts.eggnog`)
    runs it on a sample's BGC proteins, writing `<sample>/eggnog/` (`eggnog.tsv`: one line per protein with its locus tags
    and BGCs, the seed ortholog and its alignment, the narrowest and every group, the tax ceiling, the preferred name, the
-   COG category, the KEGG orthologs, EC numbers, GO terms and KEGG pathways, and why it was dropped; `eggnog.json`;
+   COG category, the KEGG orthologs, EC numbers, GO terms, KEGG pathways and CAZy families (T395), and why it was dropped; `eggnog.json`;
    eggNOG-mapper's own files in `raw/`), or on the proteins of `--fasta` into `--output`.
 8. **Licences.** eggNOG-mapper: AGPL-3.0 (`LICENSE.txt` of the tag and the GitHub API; its `setup.cfg` says `GPLv3` and
    the `LICENSE` string of `eggnogmapper/common.py` "GPL v2 terms": the licence file is taken). eggNOG 7 data: **no
@@ -1969,6 +2015,12 @@ its `kegg_ko` rows.
    GliM carries GO "glutathione transferase activity", the MFS transporter GliA the EC 6.3.5.3 (low confidence), the
    GGPP-synthase-terpene-synthase AFUA_6G09770 animal terms ("oogenesis", "Z disc", "embryonic heart tube development")
    at high confidence, and 16 proteins a number as `Preferred_name` (`20340736`), all as eggNOG-mapper wrote them.
+   *The `CAZy` column* (T395, decision 45; the same 177 proteins, the rows made again from the kept
+   `.emapper.annotations`, no new search): 7 `orthology_cazy` rows on 5 genes, all `low` confidence and E3: GH3 (bglE,
+   AFUA_6G03570), GH16 (AFUA_6G08510), GH55 (EXG1, AFUA_6G11980), AA9 and CBM1 (the LPMO AFUA_6G09540), CBM14 and GH18
+   (the chitinase AFUA_6G09780); dbCAN names the same family on all five genes and eggNOG-mapper adds CBM1 and CBM14
+   (no class of the map). eggnog.db's `prots.kegg_cazy` is set for only 5,649 proteins, so the column is a sparse source:
+   the consensus (§23.11) hears from eggNOG-mapper only where an ortholog of the seed carries a value.
 
 ## 19. The dbCAN annotator (`dbcan`, T272)
 
@@ -2096,14 +2148,16 @@ standalone dbCAN3. It writes evidence, never a role or a level (§3.3); P8 (T279
    tables and the same DIAMOND rows in another order (DIAMOND writes in its own order; the rows read them by protein), so
    a protein's rows do not depend on its chunk; a cached re-run took 0.7 s and wrote the same bytes; the nine default
    annotators (the others from their caches) took 7.2 s and left the other ten evidence tables and the two TF tables
-   byte-identical to T271's. *eggNOG-mapper's CAZy column* (T271, not turned into rows, §7): 7 (gene, family) pairs on 5
+   byte-identical to T271's. *eggNOG-mapper's CAZy column* (T271; rows since T395, `orthology_cazy`, §18.5, the consensus of §6.2 P8): 7 (gene, family) pairs on 5
    genes, 5 shared with `dbcan`'s rows; eggNOG alone gives CBM1 to the AA9 LPMO AFUA_6G09540 (DIAMOND alone names it in
    dbCAN) and CBM14 to the GH18 chitinase AFUA_6G09780 (no dbCAN method; DIAMOND and dbCAN-sub's composition say CBM18);
    `dbcan` alone gives 7 (GH75, CBM50, GH128, AA7 twice, GH93, GT32).
 9. **CUPP.** The card asked for CUPP only if an offline licensed standalone exists. One does since 2026-10-08 (two Zenodo
    records of the CUPP authors, CC BY 4.0). T272 left it to card T339, which the user decided on 2026-10-21 (decision 42,
    option A: an opt-in annotator; decision 38's default list is unchanged): §24, with its comparison with this
-   annotator's families on NC_007199.1 (§24.6).
+   annotator's families on NC_007199.1 (§24.6). Since decision 45 (card T395) CUPP's and eggNOG-mapper's CAZy families
+   vote with dbCAN's in reconciliation: a family at least two of the three name gives its class, and dbCAN's own row
+   still gives it alone (§6.2 P8, §23.11).
 
 ## 20. The MEROPS annotator (`merops`, T273)
 
@@ -2585,7 +2639,8 @@ is a `failed` tool run with the reason and a warning, and the report then has no
    TCDB entry holds (Pyr1, a 4-coumarate-CoA ligase of `4.C.1`; AFUA_6G09760, a P450 of a fusion entry) keeps its enzyme
    class. A TC family TCDB places in the MFS, ABC or P-type ATPase superfamilies joins that class. The `subclass` is the
    most specific feature id of the class's `subclass_from` type (a P450's PANTHER family, a transporter's TC subfamily, a
-   TF's DNA-binding family, a peptidase's MEROPS family, a CAZyme's family).
+   TF's DNA-binding family, a peptidase's MEROPS family, a CAZyme's family). The three CAZy classes also match a family
+   that at least two of dbCAN, CUPP and eggNOG-mapper name (`cazy_consensus`, item 11).
 3. **Integrity** (§4.4): the most severe label of the gene's `integrity_status` rows (`degraded`, `truncated_model`,
    `not_assessed`, `competent`); without a row, `not_applicable` for a class that is no enzyme family (transporters,
    transcription factors) and `not_assessed` otherwise; `null` when `catalytic_integrity` did not run.
@@ -2755,6 +2810,91 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     (the gene and BGC tables, the GFF3, and the GenBank files of BGC_001, BGC_003, BGC_006 and BGC_007) change, and a
     re-run wrote the same gene and BGC records and version.
 
+11. **The CAZy consensus** (decision 45, card T395, the user's choice of 2026-10-22 of none of the card's options: "consensus
+    between dbcan, cupp and eggnog mapper", made precise as: a CAZy family gives the gene its CAZy class when at least two
+    of the three name the same family; dbCAN alone still gives it as before; the consensus only adds classes). It is
+    data and one function: P8's `consensus` block of `annotation_policies.yaml` (`min_annotators` 2; the three sources:
+    dbCAN's `cazy_family` rows by feature id, CUPP's `cupp_group` rows by their `family` qualifier, eggNOG-mapper's
+    `orthology_cazy` rows by feature id) and the `cazy_consensus` identifier of the three CAZy classes in
+    `annotation_class_map.yaml` (GT; GH, CE, PL; AA), read by `reconcile.cazy_consensus`: the families, at the family
+    level (the part before the first `_`), that at least two *annotators* name among the gene's informing rows (the rows
+    of an ignored or unfinished annotator are not there: the switch of T338 and an annotator the run did not finish
+    give no vote); each with the annotators that named it, in the order P8 lists them, and their rows. Those rows match
+    the class like any row (the class's evidence names the tools that agreed, and its summary says it: "CAZy family
+    GT31 is named by CUPP and eggNOG-mapper (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class
+    glycosyltransferase (P8, decision 45, card T395)."); the class keeps the level of its strongest row (E3: every
+    voter's hint is E3, §5 rule 6). **No class alone**: dbCAN's own `cazy_family` row keeps its `feature` identifier in
+    the class map (the dbCAN-alone rule of before, untouched), and no `feature` identifier names `cupp_group` or
+    `orthology_cazy` (`tests/test_annotation_reconcile.py` checks it), so CUPP alone and eggNOG-mapper alone, or two
+    families of two annotators, give none. **Adds, never removes**: a class the consensus would add while dbCAN's own
+    family already gives the gene a CAZy class of another kind (dbCAN GH16; CUPP and eggNOG-mapper GT31, where GT
+    precedes GH in the map) is held back, the class dbCAN's family gives stands and the disagreement is a P8 conflict
+    naming the rows; a CBM family (no class of the map) gives none. An AA1, AA3 or AA7 family of the consensus is a P8
+    label like dbCAN's own: an SM oxidoreductase class stands and the label is a P8 conflict whose evidence lists the
+    agreeing rows. The `subclass` of a CAZy class (`subclass_from` `cazy_family`) takes the consensus family where no dbCAN
+    row names it (a glycosyltransferase has no subclass in the map). P14 counts the same CAZy family from two annotators
+    as one support item (`same_cazy_family_from`). `metadata.reconciliation.cazy_consensus` says what it found
+    (`genes_with_consensus`, `genes_by_family`, `families_by_annotators`, `classes_added`: the genes whose class the
+    consensus gave beyond the rows' own). **With P4's class vote** (decision 44, card T392; this card was rebased onto it): the
+    class a consensus gives is a class that gives its role at E3, so `ProteinCall.class_vote` is built from the class chosen
+    *after* the consensus (`call_protein` replaces the matches with the consensus's before it chooses the class), and P4 keeps
+    that role at a BGC edge with a listed ortholog and only flags; a family one annotator names gives no class, so P4 still
+    gives `housekeeping_likely`; a class the consensus holds back leaves dbCAN's class as the vote
+    (`tests/test_annotation_reconcile.py::TestP8CazyConsensus::test_p4_keeps_the_role_a_consensus_class_gives_at_a_bgc_edge`).
+    The class map is 1.1.0, the policies 1.4.0 (1.3.0 is T392's `class_role_kept`; both cards' rules are in it), the
+    vocabulary 1.5.0.
+    *Measured* (2026-10-22, this host, 10 CPUs; T339's NC_007199.1 tree, 9 BGCs and 177 genes, every annotator from its
+    cache; the base is T339's tip `78bd3a5e` and the branch this card, eggNOG-mapper's rows re-made by the new code from the
+    `.emapper.*` files its 2,220 s run kept (the rows version changed, so a cache would search again; nothing else of it
+    is touched), CUPP run again for real (10.9 GB: its rows version changed too); the whole run takes 6 s without `--cupp`
+    and 30 s with it). **Class, role, level, subclass, integrity and flags: identical on all 177 genes, with `--cupp` and without; the
+    consensus added no class** (`classes_added` empty): every family two annotators name is one dbCAN names too. The
+    genes that change are those whose family two or three annotators name: with `--cupp`, 10 (GH75, GH3, GH16, AA9, GH18,
+    GH128, GH55, AA7, GH93, GT32: dbCAN with CUPP on 5, with CUPP and eggNOG-mapper on the other 5) gain the sentence and
+    the voters' rows in the class's `evidence_ids`; FmqD's (AFUA_6G12070) P8 conflict, an AA7 label beside the VAO/BBE
+    class that stands, lists CUPP's AA7 row too; without `--cupp`, the 5 genes whose family eggNOG-mapper names beside
+    dbCAN (GH3, GH16, AA9, GH18, GH55) change the same way. The informative rows of a gene grow by its eggNOG-mapper
+    CAZy values (7 rows on 5 genes) and its CUPP row (11), and its support items (P14: a family two or three annotators
+    name is one) by none of those that another annotator names too, so with `--cupp` every gene has the support items
+    of the default run but AFUA_6G00520 (CUPP's GT31, one more) and AFUA_6G09540 and AFUA_6G09780, one more each (CBM1 and
+    CBM14, which only eggNOG-mapper names); T339's tip counted a CUPP row as one more item. No BGC summary changes; the
+    report's counts by role, level, class, flag and conflict are equal. The three tools, gene by gene (every gene with a
+    family from any of them; eggNOG-mapper's seven values are all `low` confidence, its own cascade tier, which no rule
+    reads):
+
+    | gene | dbCAN | CUPP | eggNOG-mapper | consensus |
+    |---|---|---|---|---|
+    | AFUA_6G00500 | GH75 | GH75 | - | GH75 (dbCAN, CUPP) |
+    | AFUA_6G00520 | - | GT31 | - | none: CUPP alone |
+    | AFUA_6G03570 | GH3 | GH3 | GH3 | GH3 (all three) |
+    | AFUA_6G08510 | GH16 | GH16 | GH16 | GH16 (all three) |
+    | AFUA_6G09540 | AA9 | AA9 | AA9, CBM1 | AA9 (all three); CBM1 only eggNOG-mapper, no class |
+    | AFUA_6G09780 | GH18 | GH18 | GH18, CBM14 | GH18 (all three); CBM14 only eggNOG-mapper, no class |
+    | AFUA_6G09790 | CBM50 | - | - | none: dbCAN alone, no class for a CBM |
+    | AFUA_6G11960 | GH128 | GH128 | - | GH128 (dbCAN, CUPP) |
+    | AFUA_6G11980 | GH55 | GH55 | GH55 | GH55 (all three) |
+    | AFUA_6G12070 | AA7 | AA7 | - | AA7 (dbCAN, CUPP): a P8 label, the VAO/BBE class stands |
+    | AFUA_6G12120 | GH93 | GH93 | - | GH93 (dbCAN, CUPP) |
+    | AFUA_6G14040 | GT32 | GT32 | - | GT32 (dbCAN, CUPP) |
+    | AFUA_6G14050 | AA7 | (marked `!`) | - | none: dbCAN alone, a P8 label as before |
+
+    No gene has the tools name different families that give different classes. **AFUA_6G00520**, the gene T339 and this
+    card's question were about (CUPP GT31, 197.9; dbCAN's dbCAN-sub GT31 and DIAMOND GT0, so no dbCAN row), **stays
+    `unknown_conserved` at E3**: eggNOG-mapper has no CAZy value for it (a Fungi-level group of no known family,
+    `UNK.G5X4@4751|H-4`, COG category `S`, no KEGG ortholog; InterPro calls it a β1,3-galactosyltransferase, PANTHER
+    PTHR23033, which the class map does not read), and dbCAN's single-method family name is no `cazy_family` row, so no
+    two annotators name GT31. Whether a dbCAN method's own family name should be a vote is card T399's question.
+    *Re-measured after the rebase onto T392 and T339's merge* (2026-10-21, the same two trees, `--cupp` and without, the
+    reconciliation alone: the annotators' kept evidence tables, 16,801 and 16,812 gene rows, read back into the merged
+    `reconcile`, because T343 put the TreeGrafter script's sha256 in InterProScan's cache key and the CLI would have run
+    InterProScan again, 82 min; the harness reproduces T392's own report on T392's tree for all 177 genes, summary, evidence
+    ids and conflicts included). Against this card's report the 15 genes P4 flags differ and nothing else (T346's list, T392's
+    rule: AFUA_6G00510 `tailoring`, AFUA_6G09470 `te_derived`, AFUA_6G08440 `tailoring`, AFUA_6G00300 `other_enzymatic`,
+    `housekeeping_likely` on 5 genes); against T392's report class, role, level, subclass, integrity and flags are identical
+    on all 177 genes, with and without `--cupp`, and only the consensus's own changes remain (5 genes without `--cupp`,
+    10 with it and the AA7 conflict's CUPP row; every summary with `--cupp` counts one annotator more). The consensus added
+    no class (`classes_added` empty), so P4's class vote met no consensus class on this chromosome: the unit test above does.
+
 ## 24. The CUPP annotator (`cupp`, T339)
 
 The annotator `cupp` (`src/funsuite_bgc_np/bgc_annotate/cupp_groups.py`; the release, setup, pre-flight and run in
@@ -2833,9 +2973,13 @@ doi:10.1093/nar/gkaa375). It writes evidence, never a role or a level (§3.3).
    which needs T277 integrity `competent` for the family and no rule of `resources/catalytic_rules.yaml` covers a CAZy
    family; not E4, which is for ML predictors, structural similarity and heuristics. EC numbers stay qualifiers
    (`ec_number` is not this annotator's, §4.1; an EC alone never raises a level, §5 rule 3). Reconciliation's class map
-   names no `cupp_group` class: a CUPP row is family evidence at E3, so a gene CUPP alone annotates is `unknown_conserved`
-   (§6.1 rule 3) and a gene with a dbCAN family keeps its CAZy class from that family. Whether `cupp_group` should feed the
-   CAZy classes of the class map (and P8's `sm_overlap`) is card T395's question for the user.
+   names no `cupp_group` feature (decision 45, card T395, the user's choice of 2026-10-22: none of the card's options, "consensus
+   between dbcan, cupp and eggnog mapper"): the CAZy family of a CUPP row, its `family` qualifier (`GT31` of `GT31:36.1`), is
+   one vote of the CAZy consensus (§6.2 P8, §23.11), so a CUPP row gives its gene a CAZy class only where dbCAN or
+   eggNOG-mapper names the same family, and alone it is family evidence at E3: a gene CUPP alone annotates is
+   `unknown_conserved` (§6.1 rule 3), as T339 measured, and a gene with a dbCAN family keeps its CAZy class from that
+   family. A row of AA1, AA3 or AA7 carries `sm_overlap` and `sm_overlap_policy` as dbCAN's does (rows version 2, so a
+   cached CUPP run is searched again once).
 5. **Coverage and wiring.** `metadata.annotator_summaries.cupp`: the genes in scope and with a row, rows per feature type,
    genes per family, group and best subfamily, CUPP's annotations `significant` and `not_significant` (per gene),
    `not_significant_by_family`, the significance rule, the level hint, `dbcan_comparison` (when `dbcan` finished in the
@@ -2876,7 +3020,9 @@ doi:10.1093/nar/gkaa375). It writes evidence, never a role or a level (§3.3).
    AFUA_6G09790 (CUPP has no line for it) and AA7 to AFUA_6G14050, the pyripyropene cluster's FAD-binding oxidoreductase,
    which CUPP marks `!` (score 0.411); both name GH16_18 on AFUA_6G08510. *Reconciliation*: no gene's role, level, class,
    integrity or evidence ids changed; every gene's `tools_run` and summary name 13 annotators instead of 12, and the 11
-   genes with a CUPP row count one more support item and informative row. *The default run* (A/B on the same tree:
+   genes with a CUPP row count one more support item and informative row (since T395 a family dbCAN and CUPP both name is
+   one support item, P14: the count of such a gene is the default run's, and the CAZy consensus of §23.11 adds a sentence
+   and the CUPP row to the class's evidence). *The default run* (A/B on the same tree:
    `origin/main` 9815f9a6 against this card, no `--cupp`): every evidence table, the tables and every export are
    byte-identical; `bgc_annotate.json` differs in `vocabulary_version` (1.3.0 to 1.4.0), the vocabulary part of
    `reconciliation_version` (and `metadata.reconciliation.version`) and one more tool run, `cupp` `not_requested` with the

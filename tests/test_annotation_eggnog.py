@@ -5,7 +5,7 @@
 3.0.0-beta6 from its hash-checked source archive, DIAMOND 2.1.24) and runs upstream's own ``download_eggnog_data.py``, then
 checks every file of the eggNOG 7 data against its pinned size and sha256; the annotator ``eggnog_mapper``
 (:mod:`funsuite_bgc_np.bgc_annotate.eggnog`) runs ``emapper.py`` on every protein of the consolidated BGCs and writes one row
-per orthologous group, KEGG ortholog, COG category, GO term, EC number and KEGG pathway eggNOG-mapper transfers.
+per orthologous group, KEGG ortholog, COG category, GO term, EC number, KEGG pathway and (T395) CAZy family eggNOG-mapper transfers.
 
 These tests read real data (``tests/fixtures/annotation/eggnog_mapper/``, README there): eggNOG-mapper 3.0.0-beta6's own
 output files for a few BGC proteins of A. fumigatus Af293 chromosome 6 (NC_007199.1) against the installed eggNOG 7 data,
@@ -466,7 +466,7 @@ def test_go_terms_are_read_with_their_alternative_ids(tmp_path):
 # eggNOG-mapper's tables and the rows
 
 
-GLIZ, GLIP, GLIG, GLIA, NRPS9, NO_SEED, DROPPED = (
+GLIZ, GLIP, GLIG, GLIA, NRPS9, NO_SEED, DROPPED, BGLE, LPMO, CHITINASE = (
     "AFUA_6G09630",
     "AFUA_6G09660",
     "AFUA_6G09690",
@@ -474,13 +474,16 @@ GLIZ, GLIP, GLIG, GLIA, NRPS9, NO_SEED, DROPPED = (
     "AFUA_6G09610",
     "AFUA_6G00380",
     "AFUA_6G09530",
+    "AFUA_6G03570",  # a GH3 beta-glucosidase (bglE): one CAZy family
+    "AFUA_6G09540",  # an AA9 LPMO: an auxiliary-activity family and a carbohydrate-binding module
+    "AFUA_6G09780",  # a GH18 chitinase: a carbohydrate-binding module and a glycoside hydrolase, in one value
 )
 
 
 class TestTheTables:
     def test_the_annotations_are_read_with_their_confidence_from_the_files_own_legend(self):
         found = eg.read_annotations(FIXTURE / f"{eg.OUTPUT_PREFIX}{eg.ANNOTATIONS_SUFFIX}")
-        assert len(found) == 8 and _key(NO_SEED) not in found and _key(DROPPED) not in found
+        assert len(found) == 11 and _key(NO_SEED) not in found and _key(DROPPED) not in found
         glig = found[_key(GLIG)]
         assert glig.values["Preferred_name"] == "gliG" and glig.values["COG_category"] == "COG0625"
         assert glig.items("EC") == ["ec:2.5.1.18"] and glig.items("KEGG_ko") == ["K22119"]
@@ -506,7 +509,7 @@ class TestTheTables:
 
     def test_the_seeds_and_the_dropped_queries(self):
         seeds = eg.read_seed_orthologs(FIXTURE / f"{eg.OUTPUT_PREFIX}{eg.SEED_ORTHOLOGS_SUFFIX}")
-        assert len(seeds) == 9 and _key(NO_SEED) not in seeds and _key(DROPPED) in seeds
+        assert len(seeds) == 12 and _key(NO_SEED) not in seeds and _key(DROPPED) in seeds
         assert (seeds[_key(GLIZ)]["qstart"], seeds[_key(GLIZ)]["qend"], seeds[_key(GLIZ)]["pident"]) == (1, 489, 100.0)
         assert eg.read_dropped(FIXTURE / f"{eg.OUTPUT_PREFIX}{eg.DROPPED_SUFFIX}") == {_key(DROPPED): "no_donor_orthologs"}
 
@@ -583,42 +586,94 @@ class TestTheRows:
         ]
         assert sorted(r["qualifiers"]["kegg_ids"] for r in _rows(sample, GLIG, "pathway")) == [["00480"], ["01100"]]
 
+    def test_the_cazy_column_is_one_row_per_family_a_vote_and_never_a_class(self, annotated):
+        """T395 (decision 45): eggNOG-mapper's ``CAZy`` column, as the real run wrote it for three BGC proteins, is one
+        ``orthology_cazy`` row per family, orthology evidence at E3 that rests on the seed ortholog's alignment, and
+        reconciliation takes no class from it alone: with eggNOG-mapper the only annotator, a GH3 protein stays at the
+        E3 its orthology rows give, with no class."""
+        sample, report = annotated
+        genes = {gene.locus_tag: gene for gene in report.genes}
+        for tag in (BGLE, LPMO, CHITINASE):
+            assert (genes[tag].protein_class, genes[tag].role, genes[tag].level) == (None, "unknown_conserved", "E3"), tag
+            assert "CAZy family" not in genes[tag].summary
+        (gh3,) = _rows(sample, BGLE, "orthology_cazy")
+        assert (gh3["feature_id"], gh3["feature_label"]) == ("GH3", "Glycoside Hydrolase Family 3.")
+        assert (gh3["evidence_class"], gh3["level_hint"], gh3["method"]) == ("orthology_transfer", "E3", "upstream:eggnog-mapper@3.0.0-beta6")
+        assert gh3["qualifiers"]["value"] == "GH3|Glycoside Hydrolase Family 3." and gh3["qualifiers"]["family"] == "GH3"
+        assert gh3["qualifiers"]["confidence"] == "low" and gh3["qualifiers"]["basis"] == "seed_ortholog_alignment"
+        assert "no class alone" in gh3["qualifiers"]["vote_only"] and "sm_overlap" not in gh3["qualifiers"]
+        assert (gh3["q_start"], gh3["q_end"]) != ("", "") and float(gh3["identity"]) > 0  # the seed alignment, as every row
+        # one value of two families is two rows; the carbohydrate-binding modules are families too
+        assert {r["feature_id"]: r["feature_label"] for r in _rows(sample, CHITINASE, "orthology_cazy")} == {
+            "CBM14": "Carbohydrate-Binding Module Family 14.",
+            "GH18": "Glycoside Hydrolase Family 18.",
+        }
+        lpmo = {r["feature_id"]: r for r in _rows(sample, LPMO, "orthology_cazy")}
+        assert sorted(lpmo) == ["AA9", "CBM1"]
+        assert "sm_overlap" not in lpmo["AA9"]["qualifiers"]  # AA9 is no SM-oxidoreductase overlap (P8: AA1, AA3, AA7)
+        # a protein whose CAZy column is "-" has no such row
+        assert _rows(sample, GLIP, "orthology_cazy") == [] and _rows(sample, GLIZ, "orthology_cazy") == []
+
+    def test_a_cazy_value_is_read_as_family_and_description_and_anything_else_is_an_error(self):
+        def annotation(value: str) -> eg.Annotation:
+            return eg.Annotation(query="q", values={"CAZy": value})
+
+        assert annotator.cazy_values(annotation("-")) == [] and annotator.cazy_values(annotation("")) == []
+        assert annotator.cazy_values(annotation("GT31|Glycosyltransferase Family 31.,GT31|Glycosyltransferase Family 31.")) == [
+            ("GT31", "Glycosyltransferase Family 31.", "GT31|Glycosyltransferase Family 31.")
+        ]
+        assert [f for f, _, _ in annotator.cazy_values(annotation("AA7|Auxiliary Activities 7.,GH5_7|Glycoside Hydrolase Family 5."))] == ["AA7", "GH5_7"]
+        for bad in ("GH3", "Glycoside Hydrolase|GH3", "|GH3"):
+            with pytest.raises(eg.EggnogError, match="is not '<family>\\|<description>'"):
+                annotator.cazy_values(annotation(bad))
+
+    def test_an_aa1_aa3_or_aa7_family_carries_the_sm_overlap_of_p8_and_a_subfamily_name_is_read_at_the_family_level(self):
+        seed = {"bitscore": 10.0, "evalue": 1e-5, "qstart": 1, "qend": 9, "pident": 50.0, "qcov": 90.0, "scov": 80.0, "sstart": 1, "send": 9}
+        values = {"seed_ortholog": "1.x", "tax_ceiling": "Fungi", "CAZy": "AA7|Auxiliary Activities 7.,GH5_7|Glycoside Hydrolase Family 5."}
+        rows = annotator.protein_rows(eg.Annotation(query="q", values=values, confidence={"CAZy": "high"}), seed, {}, "3.0.0-beta6", "7.0.0")
+        by_id = {r["feature_id"]: r for r in rows if r["feature_type"] == "orthology_cazy"}
+        assert by_id["AA7"]["qualifiers"]["sm_overlap"] is True and by_id["AA7"]["qualifiers"]["sm_overlap_policy"].startswith("P8")
+        assert by_id["GH5_7"]["qualifiers"]["family"] == "GH5" and "sm_overlap" not in by_id["GH5_7"]["qualifiers"]
+        assert by_id["AA7"]["qualifiers"]["confidence"] == "high"
+
     def test_a_protein_with_no_seed_or_no_donor_is_searched_and_has_no_row(self, annotated):
         sample, report = annotated
         assert _rows(sample, NO_SEED) == [] and _rows(sample, DROPPED) == []
         summary = report.metadata["annotator_summaries"][ANNOTATOR]
-        assert summary["genes"] == 10 and summary["genes_with_seed_ortholog"] == 9 and summary["genes_with_row"] == 8
+        assert summary["genes"] == 13 and summary["genes_with_seed_ortholog"] == 12 and summary["genes_with_row"] == 11
         assert summary["genes_dropped"] == {"no_donor_orthologs": 1}
         run = next(r for r in report.tool_runs if r.annotator == ANNOTATOR)
-        assert (run.keys_searched, run.keys_with_rows) == (10, 8)
+        assert (run.keys_searched, run.keys_with_rows) == (13, 11)
 
     def test_the_summary_counts_the_rows_and_genes_of_each_feature_type(self, annotated):
         sample, report = annotated
         summary = report.metadata["annotator_summaries"][ANNOTATOR]
         table = _table(sample)
         assert summary["rows"]["gene_rows"] == len(table) == sum(summary["rows_by_feature_type"].values())
-        assert summary["genes_with"]["kegg_ko"] == 8 and summary["genes_with"]["ec_number"] == 5
-        assert summary["genes_with_cog_category_from"] == {"eggnog_category": 5, "ncbi_cog_definition": 3}
-        assert summary["narrowest_group_level"]["4751 Fungi"] == 2
+        assert summary["genes_with"]["kegg_ko"] == 11 and summary["genes_with"]["ec_number"] == 8
+        assert summary["genes_with"]["orthology_cazy"] == 3
+        assert summary["cazy_families"] == {"AA9": 1, "CBM1": 1, "CBM14": 1, "GH18": 1, "GH3": 1}
+        assert summary["genes_with_cog_category_from"] == {"eggnog_category": 8, "ncbi_cog_definition": 3}
+        assert summary["narrowest_group_level"]["4751 Fungi"] == 7
         assert summary["eggnog_mapper"]["version"] == "3.0.0-beta6" and summary["eggnog_mapper"]["options"] == TOOL_DEFAULTS["eggnog_mapper"]
-        assert set(summary["columns_not_rows"]) == {"CAZy", "PFAMs", "KEGG_Module", "KEGG_Reaction", "KEGG_rclass", "BRITE", "KEGG_TC", "BiGG_Reaction"}
+        assert set(summary["columns_not_rows"]) == {"PFAMs", "KEGG_Module", "KEGG_Reaction", "KEGG_rclass", "BRITE", "KEGG_TC", "BiGG_Reaction"}
 
     def test_a_rerun_reads_the_cache_and_writes_the_same_bytes(self, annotated, fixture_run):
         sample, _ = annotated
         table = sample / step_reports.bgc_annotate_evidence_table(ANNOTATOR)
         before = table.read_bytes()
-        assert fixture_run.calls == [10]
+        assert fixture_run.calls == [13]
         report = _run(sample, cpus=1)
-        assert table.read_bytes() == before and fixture_run.calls == [10]
+        assert table.read_bytes() == before and fixture_run.calls == [13]
         assert report.metadata["cache"][ANNOTATOR]["chunks_reused"] == 1
         # the counts that read eggNOG-mapper's own files come from the kept raw files of the cached chunk
-        assert report.metadata["annotator_summaries"][ANNOTATOR]["genes_with_seed_ortholog"] == 9
+        assert report.metadata["annotator_summaries"][ANNOTATOR]["genes_with_seed_ortholog"] == 12
 
     def test_another_option_runs_every_protein_again(self, annotated, fixture_run, monkeypatch):
         sample, _ = annotated
         monkeypatch.setitem(TOOL_DEFAULTS, "eggnog_mapper", {**TOOL_DEFAULTS["eggnog_mapper"], "dmnd_block_size": 4.0})
         report = _run(sample)
-        assert fixture_run.calls == [10, 10] and report.metadata["cache"][ANNOTATOR]["chunks_run"] == 1
+        assert fixture_run.calls == [13, 13] and report.metadata["cache"][ANNOTATOR]["chunks_run"] == 1
 
 
 def test_funsuite_eggnog_writes_its_table_and_record(tmp_path, fixture_run):
@@ -628,11 +683,11 @@ def test_funsuite_eggnog_writes_its_table_and_record(tmp_path, fixture_run):
 
     proteins, skipped = read_query_fasta(query)
     record = run_eggnog(proteins, tmp_path / "out", 2, LIMIT)
-    assert (record["queries"], record["queries_with_seed_ortholog"], record["queries_annotated"]) == (10, 9, 8)
+    assert (record["queries"], record["queries_with_seed_ortholog"], record["queries_annotated"]) == (13, 12, 11)
     assert record["queries_dropped"] == {"no_donor_orthologs": 1} and record["method"] == "upstream:eggnog-mapper@3.0.0-beta6"
     assert record["database_release"] == "7.0.0" and record["diamond_version"] == eg.DIAMOND_VERSION
     rows = list(csv.DictReader((tmp_path / "out" / annotator.STANDALONE_TABLE).open(), delimiter="\t"))
-    assert len(rows) == 10 and list(rows[0]) == list(annotator.STANDALONE_COLUMNS)
+    assert len(rows) == 13 and list(rows[0]) == list(annotator.STANDALONE_COLUMNS)
     glip = next(r for r in rows if r["query"] == _key(GLIP))
     assert glip["kegg_ko"] == "K22118" and glip["cog_category"] == "Q" and "GO:2001310" in glip["go_terms"].split(";")
     assert glip["narrowest_og"] == "Condensation@131567|CV-10" and glip["preferred_name"] == "gliP"
@@ -654,7 +709,7 @@ def test_funsuite_eggnog_on_a_sample_names_the_locus_tags_and_bgcs(tmp_path, fix
     rows = list(csv.DictReader((sample / eg.EGGNOG_DIR / annotator.STANDALONE_TABLE).open(), delimiter="\t"))
     gliz = next(r for r in rows if r["query"] == _key(GLIZ))
     assert gliz["locus_tags"] == GLIZ and gliz["bgc_ids"] == "BGC_007_NC_007199.1"
-    assert "8 of 10 protein(s) annotated" in capsys.readouterr().out
+    assert "11 of 13 protein(s) annotated" in capsys.readouterr().out
 
 
 # --------------------------------------------------------------------------------------------------------------------

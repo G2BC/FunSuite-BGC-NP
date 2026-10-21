@@ -22,13 +22,20 @@ from orthology):
 * ``ec_number``: one row per EC number of ``EC`` (``feature_id`` ``EC:<number>``, eggNOG-mapper's ``ec:`` prefix dropped;
   supporting evidence only, spec §5 rule 3);
 * ``pathway``: one row per KEGG pathway of ``KEGG_Pathway`` (``feature_id`` ``map<number>``; eggNOG-mapper writes the
-  bare map number, kept as ``value``).
+  bare map number, kept as ``value``);
+* ``orthology_cazy`` (T395, decision 45): one row per CAZy family of ``CAZy`` (``feature_id`` the family as eggNOG-mapper
+  writes it, ``GH3``; ``feature_label`` its description, ``Glycoside Hydrolase Family 3.``). eggNOG-mapper's ``CAZy``
+  value is a transfer from the orthologs of the seed ortholog (eggNOG's own ``prots.kegg_cazy`` column, which only 5,649
+  proteins of its ``prots`` table carry), so the row is orthology evidence (``orthology_transfer``, E3, spec §5), not a model
+  match: it is a vote of reconciliation's CAZy consensus (spec §6.2 P8: a family named by at least two of dbCAN, CUPP
+  and eggNOG-mapper gives its class) and **gives no class alone**, which the class map says by naming no
+  ``orthology_cazy`` identifier.
 
 The seed ortholog's DIAMOND alignment (``.emapper.seed_orthologs``: positions, E-value, bit score, identity, query and
-subject coverage) is the evidence of every row of the protein. The ``CAZy`` and ``PFAMs`` columns are not turned into
-rows (dbCAN, T272, and InterProScan, T268, own those facts), nor are ``KEGG_Module``, ``KEGG_Reaction``,
-``KEGG_rclass``, ``BRITE``, ``KEGG_TC`` and ``BiGG_Reaction`` (no feature type of the vocabulary holds them): they stay
-in eggNOG-mapper's own table under ``raw/eggnog_mapper/<chunk>/``. A protein with no seed ortholog, or whose seed gave
+subject coverage) is the evidence of every row of the protein. The ``PFAMs`` column is not turned into rows
+(InterProScan, T268, owns Pfam domains), nor are ``KEGG_Module``, ``KEGG_Reaction``, ``KEGG_rclass``, ``BRITE``,
+``KEGG_TC`` and ``BiGG_Reaction`` (no feature type of the vocabulary holds them): they stay in eggNOG-mapper's own table
+under ``raw/eggnog_mapper/<chunk>/``. A protein with no seed ortholog, or whose seed gave
 no annotation (``.emapper.dropped`` says why), has no row. The chunks run through the runner's per-key cache (2,000
 proteins a chunk, each with every CPU: one DIAMOND search of the 23 GB eggNOG database per chunk).
 """
@@ -56,13 +63,15 @@ from .annotator import (
     RowsBySubject,
     register_annotator,
 )
+from .cazy_families import family_of, sm_overlap_qualifiers
 
 #: The annotator's id (spec §8).
 ANNOTATOR = "eggnog_mapper"
 #: The feature types it writes, in the order of the rows of one protein.
-FEATURE_TYPES: tuple[str, ...] = ("orthology_og", "kegg_ko", "cog_category", "go_term", "ec_number", "pathway")
-#: The version of the row rules below: in the cache key, so a change annotates every protein again.
-ROWS_VERSION = "1"
+FEATURE_TYPES: tuple[str, ...] = ("orthology_og", "kegg_ko", "cog_category", "go_term", "ec_number", "pathway", "orthology_cazy")
+#: The version of the row rules below: in the cache key, so a change annotates every protein again (2: the ``CAZy``
+#: column became rows, T395).
+ROWS_VERSION = "2"
 LEVEL_HINT = "E3"
 DB_NAME = "eggNOG"
 #: Which group is the narrowest: the one whose taxonomic level lies deepest in eggNOG's NCBI taxonomy. eggNOG-mapper's
@@ -72,11 +81,13 @@ NARROWEST_RULE = "deepest taxonomic level in eggnog.taxa.db (lineage length); ev
 #: Where a ``cog_category`` letter comes from: the letter eggNOG-mapper writes, or NCBI's categories of the COG it names.
 COG_FROM_EGGNOG = "eggnog_category"
 COG_FROM_NCBI = "ncbi_cog_definition"
+#: What an ``orthology_cazy`` row is for (its qualifier ``vote_only``): reconciliation reads it as one vote of the CAZy
+#: consensus and never as a class of its own (spec §6.2 P8).
+CAZY_VOTE_ONLY = "a vote of the CAZy consensus (at least two of dbCAN, CUPP and eggNOG-mapper name the family); it gives no class alone (spec §6.2 P8)"
 #: What the alignment numbers of every row are: the seed ortholog's DIAMOND alignment (``.emapper.seed_orthologs``).
 SEED_EVIDENCE = "seed_ortholog_alignment"
 #: The ``.emapper.annotations`` columns not turned into rows, and why.
 COLUMNS_NOT_ROWS: dict[str, str] = {
-    "CAZy": "dbCAN owns CAZy families (T272)",
     "PFAMs": "InterProScan owns Pfam domains (T268)",
     "KEGG_Module": "no feature type of the vocabulary",
     "KEGG_Reaction": "no feature type of the vocabulary",
@@ -135,6 +146,23 @@ def _pathway_groups(values: Sequence[str]) -> dict[str, list[str]]:
         if value not in groups[key]:
             groups[key].append(value)
     return groups
+
+
+_CAZY_VALUE = re.compile(r"^(?P<family>[A-Za-z]+[0-9]+(?:_[0-9A-Za-z]+)?)\|(?P<label>.+)$")
+
+
+def cazy_values(annotation: eg.Annotation) -> list[tuple[str, str, str]]:
+    """``(family, label, value)`` of each CAZy family of a protein's ``CAZy`` column, which eggNOG-mapper writes as
+    ``<family>|<description>`` joined with commas (``CBM14|Carbohydrate-Binding Module Family 14.,GH18|Glycoside
+    Hydrolase Family 18.``: the 239 distinct values of ``eggnog.db``'s ``prots.kegg_cazy`` all read so, 2026-10-22). A
+    value of another form is an error naming it, never skipped; a family listed twice gives one row."""
+    found: dict[str, tuple[str, str, str]] = {}
+    for value in annotation.items("CAZy"):
+        parts = _CAZY_VALUE.match(value)
+        if parts is None:
+            raise eg.EggnogError(f"eggNOG-mapper's CAZy value {value!r} of {annotation.query} is not '<family>|<description>'")
+        found.setdefault(parts["family"], (parts["family"], parts["label"], value))
+    return list(found.values())
 
 
 def protein_rows(
@@ -241,6 +269,14 @@ def protein_rows(
         )
     for pathway, values in _pathway_groups(annotation.items("KEGG_Pathway")).items():
         rows.append(row("pathway", pathway, None, {"database": "KEGG", "kegg_ids": values, "confidence": annotation.confidence.get("KEGG_Pathway")}))
+    for family, label, value in cazy_values(annotation):
+        qualifiers: dict[str, Any] = {
+            "family": family_of(family),
+            "value": value,
+            "confidence": annotation.confidence.get("CAZy"),
+            "vote_only": CAZY_VOTE_ONLY,
+        }
+        rows.append(row("orthology_cazy", family, label, {**qualifiers, **sm_overlap_qualifiers(family)}))
     return rows
 
 
@@ -376,7 +412,8 @@ class EggnogMapper(Annotator):
         context.log(
             f"{ANNOTATOR}: {summary['rows']['gene_rows']} row(s) on {summary['genes_with_row']} of {summary['genes']} gene(s); "
             f"{summary['genes_with']['kegg_ko']} with a KEGG ortholog, {summary['genes_with']['cog_category']} with a COG "
-            f"category, {summary['genes_with']['ec_number']} with an EC number, {summary['genes_with']['go_term']} with a GO term"
+            f"category, {summary['genes_with']['ec_number']} with an EC number, {summary['genes_with']['go_term']} with a GO term, "
+            f"{summary['genes_with']['orthology_cazy']} with a CAZy family"
         )
         return replace(description, summary=summary, notes=description.notes + notes)
 
@@ -415,6 +452,7 @@ def summarize(
     per_type: dict[str, dict[str, Any]] = {ft: {"gene_rows": 0, "genes": set()} for ft in FEATURE_TYPES}
     genes_with_row: set[str] = set()
     narrowest: dict[str, int] = {}
+    cazy: dict[str, set[str]] = {}
     cog: dict[str, int] = {}
     cog_from: dict[str, set[str]] = {COG_FROM_EGGNOG: set(), COG_FROM_NCBI: set()}
     gene_rows = 0
@@ -429,6 +467,8 @@ def summarize(
             if row["feature_type"] == "orthology_og" and qualifiers.get("primary"):
                 level = f"{qualifiers.get('taxid')} {qualifiers.get('level_name')}"
                 narrowest[level] = narrowest.get(level, 0) + len(tags(key))
+            if row["feature_type"] == "orthology_cazy":
+                cazy.setdefault(row["feature_id"], set()).update(tags(key))
             if row["feature_type"] == "cog_category":
                 cog[row["feature_id"]] = cog.get(row["feature_id"], 0) + len(tags(key))
                 cog_from.setdefault(str(qualifiers.get("from")), set()).update(tags(key))
@@ -443,6 +483,7 @@ def summarize(
         "rows_by_feature_type": {ft: per_type[ft]["gene_rows"] for ft in FEATURE_TYPES},
         "genes_with": {ft: len(per_type[ft]["genes"]) for ft in FEATURE_TYPES},
         "narrowest_group_level": dict(sorted(narrowest.items(), key=lambda item: (-item[1], item[0]))),
+        "cazy_families": {family: len(genes) for family, genes in sorted(cazy.items())},
         "cog_categories": dict(sorted(cog.items())),
         "genes_with_cog_category_from": {source: len(genes) for source, genes in sorted(cog_from.items())},
         "level_hint": LEVEL_HINT,
@@ -475,6 +516,7 @@ STANDALONE_COLUMNS: tuple[str, ...] = (
     "ec",
     "go_terms",
     "kegg_pathways",
+    "cazy",
     "dropped",
 )
 
@@ -550,6 +592,7 @@ def run_eggnog(
             "ec": [i.removeprefix("EC:") for i in ids("ec_number")],
             "go_terms": ids("go_term"),
             "kegg_pathways": ids("pathway"),
+            "cazy": ids("orthology_cazy"),
             "dropped": run.dropped.get(query),
         }
         lines.append("\t".join(_cell(values[column]) for column in STANDALONE_COLUMNS))

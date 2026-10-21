@@ -23,7 +23,9 @@ How one gene is decided (§6.1):
    antiSMASH TTA codons, P450 project groups, CoreFinder's and antiSMASH's "other") is evidence of nothing for the level;
    antiSMASH's TFBS hits are not rows at all (T370: every PWM of its finder is bacterial).
 2. **Class.** The class map's classes the rows match; the gene's class is the first in precedence order among those at
-   the strongest level (§6.1 rule 3).
+   the strongest level (§6.1 rule 3). The three CAZy classes also match a family at least two of dbCAN, CUPP and
+   eggNOG-mapper name (P8's consensus, decision 45, card T395; dbCAN's own family row still gives its class alone, and the
+   consensus never takes a class away).
 3. **Integrity** (§4.4): the most severe label of its ``integrity_status`` rows; without a row, ``not_applicable`` for a
    class that is no enzyme family, else ``not_assessed``; ``None`` when ``catalytic_integrity`` did not run.
 4. **Level** (§5, P16): the strongest level an informing row reaches; a characterized reference is E1 only when it is
@@ -164,8 +166,14 @@ class Matcher:
     interpro: frozenset[str] = frozenset()
     antismash: frozenset[str] = frozenset()
     features: tuple[FeatureMatch, ...] = ()
+    #: Prefixes of CAZy families (T395): a row matches when its family is in the gene's CAZy consensus (``consensus``).
+    cazy_consensus: tuple[str, ...] = ()
 
-    def matches(self, row: Row, ignored_members: frozenset[str]) -> bool:
+    def matches(self, row: Row, ignored_members: frozenset[str], consensus: Mapping[str, str] | None = None) -> bool:
+        if self.cazy_consensus and consensus is not None:
+            family = consensus.get(row.evidence_id)
+            if family is not None and family.startswith(self.cazy_consensus):
+                return True
         if row.feature_type == "domain":
             member = str(row.qualifiers.get("member") or "")
             if member in ignored_members:
@@ -182,7 +190,7 @@ class Matcher:
 
     @property
     def empty(self) -> bool:
-        return not (self.pfam or self.interpro or self.antismash or self.features)
+        return not (self.pfam or self.interpro or self.antismash or self.features or self.cazy_consensus)
 
 
 @dataclass(frozen=True)
@@ -205,6 +213,49 @@ class ProteinClass:
 
 
 @dataclass(frozen=True)
+class CazySource:
+    """One source of the CAZy consensus (P8, T395): the rows of ``feature_type`` an ``annotator`` writes, the CAZy family
+    standing in the row's ``family_qualifier`` or, without one, in its feature id."""
+
+    annotator: str
+    label: str
+    feature_type: str
+    family_qualifier: str | None = None
+
+
+@dataclass(frozen=True)
+class CazyRule:
+    """P8's consensus: a CAZy family is named when at least ``min_annotators`` annotators of ``sources`` name it."""
+
+    min_annotators: int
+    sources: tuple[CazySource, ...]
+    family_rule: str
+
+    def source_of(self, row: Row) -> CazySource | None:
+        return next((s for s in self.sources if s.annotator == row.annotator and s.feature_type == row.feature_type), None)
+
+    def family_of(self, row: Row) -> str | None:
+        """The CAZy family a row of a source names, at the family level (the part before the first ``_``), else ``None``."""
+        source = self.source_of(row)
+        if source is None:
+            return None
+        raw = row.qualifiers.get(source.family_qualifier) if source.family_qualifier else row.feature_id
+        return str(raw).split("_")[0] if isinstance(raw, str) and raw else None
+
+    def label(self, annotator: str) -> str:
+        return next((s.label for s in self.sources if s.annotator == annotator), annotator)
+
+
+@dataclass(frozen=True)
+class CazyConsensus:
+    """A CAZy family named by the required number of annotators of P8's sources, with the rows that name it."""
+
+    family: str
+    annotators: tuple[str, ...]
+    rows: tuple[Row, ...]
+
+
+@dataclass(frozen=True)
 class Resources:
     """The parsed resources and their checksums."""
 
@@ -219,6 +270,7 @@ class Resources:
     versions: Mapping[str, str]
     #: The KEGG maps of the KO list that list each KO (``maps[].kos``), sorted: what P4's flag names (card T392).
     ko_maps: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+    cazy: CazyRule | None = None
 
     def klass(self, class_id: str) -> ProteinClass:
         return next(entry for entry in self.classes if entry.id == class_id)
@@ -229,8 +281,13 @@ class Resources:
 
 def _matcher(raw: Any, where: str, pfam_tables: Mapping[str, frozenset[str]]) -> Matcher:
     _require(isinstance(raw, Mapping), f"{where}: expected a mapping of identifiers")
-    unknown = set(raw) - {"pfam", "interpro", "antismash", "feature", "pfam_table"}
+    unknown = set(raw) - {"pfam", "interpro", "antismash", "feature", "pfam_table", "cazy_consensus"}
     _require(not unknown, f"{where}: unknown identifier kind {sorted(unknown)}")
+    consensus = raw.get("cazy_consensus") or []
+    _require(
+        isinstance(consensus, list) and all(isinstance(prefix, str) and prefix.isalpha() and prefix.isupper() for prefix in consensus),
+        f"{where}: cazy_consensus lists the letters that open a CAZy family name (GT, GH ...), not {consensus!r}",
+    )
     pfam = set(raw.get("pfam") or ())
     if raw.get("pfam_table"):
         table = str(raw["pfam_table"])
@@ -258,6 +315,7 @@ def _matcher(raw: Any, where: str, pfam_tables: Mapping[str, frozenset[str]]) ->
         interpro=frozenset(raw.get("interpro") or ()),
         antismash=frozenset(raw.get("antismash") or ()),
         features=tuple(features),
+        cazy_consensus=tuple(consensus),
     )
 
 
@@ -275,6 +333,41 @@ def _te_table(text: str) -> frozenset[str]:
     lines = [line.split("\t") for line in text.splitlines() if line.strip()]
     _require(bool(lines) and lines[0][0] == "accession", "tf/te_domains.tsv: expected an accession column first")
     return frozenset(cells[0] for cells in lines[1:] if cells[0].startswith("PF"))
+
+
+def _cazy_rule(p8: Mapping[str, Any], vocab: Any) -> CazyRule | None:
+    """P8's consensus block (T395, decision 45), checked against the vocabulary: each source is an annotator that emits
+    its feature type, at least two annotators vote and no annotator is listed twice; ``None`` when P8 states none."""
+    raw = p8.get("consensus")
+    if raw is None:
+        return None
+    _require(isinstance(raw, Mapping), f"P8 consensus is a table, not {raw!r}")
+    listed = raw.get("sources")
+    _require(isinstance(listed, list) and bool(listed), "P8 consensus lists its sources (an annotator and a feature type each)")
+    sources: list[CazySource] = []
+    for entry in listed:
+        _require(isinstance(entry, Mapping), f"P8 consensus source {entry!r} is a table")
+        annotator, feature_type, qualifier = entry.get("annotator"), entry.get("feature_type"), entry.get("family_qualifier")
+        label = entry.get("label") or annotator
+        _require(
+            isinstance(annotator, str) and annotator in vocab.annotators and isinstance(feature_type, str) and feature_type in vocab.feature_types,
+            f"P8 consensus source {entry!r}: an annotator and a feature type of the vocabulary",
+        )
+        _require(
+            any(emitter.annotator == annotator for emitter in vocab.feature_types[feature_type].emitters),
+            f"P8 consensus source {annotator}: {feature_type} is not a feature type {annotator} emits",
+        )
+        _require(qualifier is None or (isinstance(qualifier, str) and bool(qualifier)), f"P8 consensus source {annotator}: family_qualifier is a qualifier name")
+        _require(isinstance(label, str) and bool(label), f"P8 consensus source {annotator}: a label")
+        sources.append(CazySource(annotator, label, feature_type, qualifier))
+    annotators = [source.annotator for source in sources]
+    _require(len(set(annotators)) == len(annotators), "P8 consensus: an annotator is a source once (each votes once)")
+    minimum = raw.get("min_annotators")
+    _require(
+        isinstance(minimum, int) and not isinstance(minimum, bool) and 2 <= minimum <= len(annotators),
+        f"P8 consensus min_annotators is at least 2 (one annotator is no consensus) and at most the {len(annotators)} sources, not {minimum!r}",
+    )
+    return CazyRule(minimum, tuple(sources), str(raw.get("family_rule") or ""))
 
 
 def parse_resources(
@@ -317,6 +410,12 @@ def parse_resources(
             _is_abc_subfamily(subfamily) and order in ABC_DOMAIN_ORDERS,
             f"P7 abc_domain_order {subfamily!r}: {order!r} (a TC subfamily of 3.A.1, then one of {', '.join(ABC_DOMAIN_ORDERS)})",
         )
+
+    cazy = _cazy_rule(policies["policies"]["P8"], vocab)
+    _require(
+        policies["policies"]["P14"].get("same_cazy_family_from") in (None, "P8"),
+        "P14 same_cazy_family_from names P8's consensus sources, or is absent",
+    )
 
     _require(isinstance(class_map, Mapping) and class_map.get("classes"), f"{CLASS_MAP_FILE}: no class")
     roles = set(vocab.roles)
@@ -392,6 +491,10 @@ def parse_resources(
     # only flags it; the switch is data so a reader of the policies sees the rule, and a test flips it (T346's rule).
     _require(isinstance(policies["policies"]["P4"].get("class_role_kept"), bool), "P4 class_role_kept is true or false (card T392)")
 
+    _require(
+        cazy is not None or not any(c.any.cazy_consensus or any(g.cazy_consensus for g in c.all) for c in classes),
+        f"{CLASS_MAP_FILE}: a class names cazy_consensus but P8 states no consensus",
+    )
     _require(isinstance(kos_document, Mapping) and isinstance(kos_document.get("kos"), list), f"{KO_FILE}: kos is a list")
     kos = frozenset(str(ko) for ko in kos_document["kos"])
     _require(all(ko.startswith("K") and ko[1:].isdigit() for ko in kos), f"{KO_FILE}: a KO is K followed by digits")
@@ -415,6 +518,7 @@ def parse_resources(
             "primary_metabolism_kos": str(kos_document.get("version")),
         },
         ko_maps={ko: tuple(sorted(maps)) for ko, maps in sorted(ko_maps.items())},
+        cazy=cazy,
     )
 
 
@@ -633,27 +737,68 @@ class ProteinCall:
     #: The role the gene's own class gives at role_giving_max_level (E3) or stronger, as the class votes it (§6.1 rule 3),
     #: or None when its class gives no role at that level: P4 keeps such a role and only flags (decision 44, card T392).
     class_vote: Vote | None = None
+    #: The CAZy families at least P8's ``min_annotators`` annotators name (T395), by family, and the ids of the classes
+    #: that consensus adds to the ones the rows give without it.
+    cazy_consensus: dict[str, CazyConsensus] = field(default_factory=dict)
+    cazy_added_classes: list[str] = field(default_factory=list)
 
 
-def _rows_matching(rows: Sequence[Row], matcher: Matcher, ignored_members: frozenset[str]) -> list[Row]:
-    return [row for row in rows if matcher.matches(row, ignored_members)]
+def cazy_consensus(rows: Sequence[Row], res: Resources) -> dict[str, CazyConsensus]:
+    """The CAZy families that at least P8's ``min_annotators`` annotators name on one protein (decision 45, card T395),
+    by family, each with the annotators that name it and their rows. A family is read at the family level (GH5_7 is
+    GH5); an annotator votes once whatever number of rows it has (CUPP's two domains of one family are one vote)."""
+    rule = res.cazy
+    if rule is None:
+        return {}
+    named: dict[str, dict[str, list[Row]]] = {}
+    for row in rows:
+        family = rule.family_of(row)
+        if family:
+            named.setdefault(family, {}).setdefault(row.annotator, []).append(row)
+    order = [source.annotator for source in rule.sources]  # the order P8 lists the sources in, not the alphabet's
+    return {
+        family: CazyConsensus(
+            family,
+            tuple(annotator for annotator in order if annotator in by_annotator),
+            tuple(sorted((row for group in by_annotator.values() for row in group), key=lambda r: r.evidence_id)),
+        )
+        for family, by_annotator in sorted(named.items())
+        if len(by_annotator) >= rule.min_annotators
+    }
+
+
+def cazy_class_of(family: str, res: Resources) -> ProteinClass | None:
+    """The class a consensus on ``family`` gives: the first class of the class map (precedence order) whose
+    ``cazy_consensus`` prefixes open the family's name."""
+    return next((klass for klass in res.classes if klass.any.cazy_consensus and family.startswith(klass.any.cazy_consensus)), None)
+
+
+def _rows_matching(
+    rows: Sequence[Row], matcher: Matcher, ignored_members: frozenset[str], consensus: Mapping[str, str] | None = None
+) -> list[Row]:
+    return [row for row in rows if matcher.matches(row, ignored_members, consensus)]
 
 
 def class_matches(
-    rows_with_levels: Sequence[tuple[Row, str]], res: Resources, ignored_members: frozenset[str]
+    rows_with_levels: Sequence[tuple[Row, str]],
+    res: Resources,
+    ignored_members: frozenset[str],
+    consensus: Mapping[str, str] | None = None,
 ) -> list[ClassMatch]:
     """Every class of the class map the rows match (rows at E4 or better), with the level it reaches, in precedence
-    order: the strongest level of its matching rows, or for an ``all`` class the weakest of its groups' strongest."""
+    order: the strongest level of its matching rows, or for an ``all`` class the weakest of its groups' strongest.
+    ``consensus`` maps the evidence id of a row of the CAZy consensus to its family (T395); without it no
+    ``cazy_consensus`` identifier matches."""
     usable = [(row, level) for row, level in rows_with_levels if _rank(level) <= _rank("E4")]
     rows = [row for row, _ in usable]
     level_of = {row.evidence_id: level for row, level in usable}
     matches: list[ClassMatch] = []
     for klass in res.classes:
-        if klass.none is not None and _rows_matching(rows, klass.none, ignored_members):
+        if klass.none is not None and _rows_matching(rows, klass.none, ignored_members, consensus):
             continue
-        matched = _rows_matching(rows, klass.any, ignored_members) if not klass.any.empty else []
+        matched = _rows_matching(rows, klass.any, ignored_members, consensus) if not klass.any.empty else []
         if klass.all:
-            groups = [_rows_matching(rows, group, ignored_members) for group in klass.all]
+            groups = [_rows_matching(rows, group, ignored_members, consensus) for group in klass.all]
             if not all(groups):
                 continue
             level = max((_stronger(*(level_of[r.evidence_id] for r in group)) for group in groups), key=_rank)
@@ -775,13 +920,17 @@ def support_items(rows: Sequence[Row], res: Resources) -> int:
 
     accession_types = set(policy.get("same_accession_feature_types") or ())
     term_types = set(policy.get("same_term_feature_types") or ())
+    cazy = res.cazy if policy.get("same_cazy_family_from") else None
     by_accession: dict[str, list[Row]] = {}
     by_term: dict[str, list[Row]] = {}
+    by_family: dict[str, list[Row]] = {}
     for row in rows:
         if row.feature_type in accession_types:
             by_accession.setdefault(row.feature_id.split(":", 1)[0], []).append(row)
         elif row.feature_type in term_types:
             by_term.setdefault(row.feature_id, []).append(row)
+        elif cazy is not None and (family := cazy.family_of(row)):
+            by_family.setdefault(family, []).append(row)
     for group in by_accession.values():
         for i, a in enumerate(group):
             for b in group[i + 1 :]:
@@ -792,6 +941,11 @@ def support_items(rows: Sequence[Row], res: Resources) -> int:
         for a in group[1:]:
             if a.annotator != group[0].annotator:
                 union(group[0].evidence_id, a.evidence_id)
+    for group in by_family.values():  # the same CAZy family from two annotators: one fact (T395)
+        for i, a in enumerate(group):
+            for b in group[i + 1 :]:
+                if a.annotator != b.annotator:
+                    union(a.evidence_id, b.evidence_id)
     for feature_type, key in (policy.get("supports_qualifier") or {}).items():
         for row in rows:
             if row.feature_type != feature_type:
@@ -801,6 +955,11 @@ def support_items(rows: Sequence[Row], res: Resources) -> int:
                 if isinstance(support_id, str) and support_id in parent:
                     union(row.evidence_id, support_id)
     return len({find(row.evidence_id) for row in rows})
+
+
+def _and(words: Sequence[str]) -> str:
+    """``a``, ``a and b``, ``a, b and c``."""
+    return words[0] if len(words) == 1 else f"{', '.join(words[:-1])} and {words[-1]}"
 
 
 def _flag(name: str, rows: Iterable[Row], reason: str | None = None) -> AnnotationFlag:
@@ -850,7 +1009,35 @@ def call_protein(
                 f"of its MEROPS unit, under the floor of {float(values['reconcile_merops_min_unit_coverage']):g} (card T340)."
             )
 
-    matches = class_matches([(row, levels[row.evidence_id]) for row in informing], res, ignored_members)
+    leveled_informing = [(row, levels[row.evidence_id]) for row in informing]
+    matches = class_matches(leveled_informing, res, ignored_members)
+    # The CAZy consensus (P8, decision 45, card T395): a family at least two of dbCAN, CUPP and eggNOG-mapper name gives
+    # its class. It adds classes and removes none (dbCAN's own row still matches by its feature identifier), and a class
+    # it would add while dbCAN's own family already gives the gene a CAZy class of another kind is held back: the class
+    # dbCAN's family gives stands, and the disagreement is a P8 conflict (nothing is overridden silently, §4.5).
+    consensus = cazy_consensus([row for row, level in leveled_informing if _rank(level) <= _rank("E4")], res)
+    cazy_added: list[str] = []
+    cazy_held_back: set[str] = set()
+    if consensus:
+        by_row = {row.evidence_id: found.family for found in consensus.values() for row in found.rows}
+        without = {match.klass.id for match in matches}
+        with_consensus = class_matches(leveled_informing, res, ignored_members, by_row)
+        added = [match for match in with_consensus if match.klass.id not in without]
+        given = [match for match in matches if match.klass.any.cazy_consensus]
+        if added and given:
+            cazy_held_back = {match.klass.id for match in added}
+            for match in added:
+                conflicts.append(
+                    _conflict(
+                        "P8",
+                        [*match.rows, *given[0].rows],
+                        f"the CAZy consensus {', '.join(sorted({found.family for found in consensus.values() if cazy_class_of(found.family, res) is match.klass}))} "
+                        f"would give the class {match.klass.label}; dbCAN's own family gives the class {given[0].klass.label}, which stands "
+                        "(the consensus adds classes and takes none away, decision 45)",
+                    )
+                )
+        matches = [match for match in with_consensus if match.klass.id not in cazy_held_back]
+        cazy_added = [match.klass.id for match in matches if match.klass.id not in without]
 
     # P7: the TC rows, the TM count and the ABC domain order. With T342's switch (on since decision 42) family rows are
     # checked too, and a class that the mismatched TC rows alone name is dropped (so a TCDB family gives no transport role
@@ -1095,18 +1282,34 @@ def call_protein(
     if rule_core and corefinder_core:
         notes.append("CoreFinder's biosynthetic label agrees with the core call (P10 support).")
 
-    # P8: CAZy AA1/AA3/AA7 never override an SM oxidoreductase class.
+    # P8: CAZy AA1/AA3/AA7 never override an SM oxidoreductase class. A label is dbCAN's own row or a family of the
+    # consensus (decision 45, card T395), which names the annotators that agreed.
     p8 = set(res.policy("P8")["cazy_families"])
-    aa_rows = [row for row in rows if row.feature_type == "cazy_family" and row.feature_id in p8]
+    aa_rows = {row.evidence_id: row for row in rows if row.feature_type == "cazy_family" and row.feature_id in p8}
+    aa_families = {row.feature_id for row in aa_rows.values()}
+    for family, found in consensus.items():
+        if family in p8:
+            aa_families.add(family)
+            aa_rows.update({row.evidence_id: row for row in found.rows})
     sm_classes = [match for match in matches if match.klass.sm_oxidoreductase]
     if aa_rows and sm_classes:
         conflicts.append(
             _conflict(
                 "P8",
-                [*aa_rows, *sm_classes[0].rows],
-                f"the CAZy label {', '.join(sorted(r.feature_id for r in aa_rows))} does not override the class {sm_classes[0].klass.label}",
+                [*aa_rows.values(), *sm_classes[0].rows],
+                f"the CAZy label {', '.join(sorted(aa_families))} does not override the class {sm_classes[0].klass.label}",
             )
         )
+    rule = res.cazy
+    for family, found in consensus.items():
+        gives = cazy_class_of(family, res)
+        if gives is not None and gives.id not in cazy_held_back and rule is not None:
+            notes.append(
+                f"CAZy family {family} is named by {_and([rule.label(annotator) for annotator in found.annotators])} "
+                f"(at least {rule.min_annotators} of {', '.join(source.label for source in rule.sources)} agree), which gives "
+                f"the class {gives.label} (P8, decision 45, card T395)."
+            )
+            evidence.update(row.evidence_id for row in found.rows)
 
     # The values the summary carries.
     reaction_class = None
@@ -1118,7 +1321,7 @@ def call_protein(
     ec_rows = [row for row in rows if row.feature_type == "ec_number"]
     loc_value, loc_rows = _localization(rows, res, levels)
     evidence.update(row.evidence_id for row in [*ec_rows, *loc_rows, *tm_rows, *e2_rows])
-    subclass = _subclass(rows, klass)
+    subclass = _subclass(rows, klass, consensus)
     if chosen is not None:
         evidence.update(row.evidence_id for row in chosen.rows)
     deciding = _deciding_rows(level_rows, chosen, e1_reference, e2_rows)
@@ -1154,6 +1357,8 @@ def call_protein(
         e1_reference=e1_reference,
         biosynthetic=biosynthetic,
         class_vote=class_vote,
+        cazy_consensus=consensus,
+        cazy_added_classes=cazy_added,
     )
 
 
@@ -1222,11 +1427,16 @@ def _abc_order(rows: Sequence[Row], p7: Mapping[str, Any]) -> tuple[str | None, 
     return ("NBD-TMD" if nbd.q_start < tmd.q_start else "TMD-NBD"), [nbd, tmd]
 
 
-def _subclass(rows: Sequence[Row], klass: ProteinClass | None) -> str | None:
-    """The most specific feature id of the class's ``subclass_from`` type (the longest, then the first in order)."""
+def _subclass(rows: Sequence[Row], klass: ProteinClass | None, consensus: Mapping[str, CazyConsensus] | None = None) -> str | None:
+    """The most specific feature id of the class's ``subclass_from`` type (the longest, then the first in order). A CAZy
+    class (``subclass_from`` ``cazy_family``) also takes the families of the CAZy consensus that give it (T395): a class
+    that CUPP and eggNOG-mapper gave has no dbCAN row to read its family from."""
     if klass is None or not klass.subclass_from:
         return None
-    ids = sorted({row.feature_id for row in rows if row.feature_type == klass.subclass_from}, key=lambda value: (-len(value), value))
+    found = {row.feature_id for row in rows if row.feature_type == klass.subclass_from}
+    if klass.subclass_from == "cazy_family" and klass.any.cazy_consensus:
+        found |= {family for family in consensus or () if family.startswith(klass.any.cazy_consensus)}
+    ids = sorted(found, key=lambda value: (-len(value), value))
     return ids[0] if ids else None
 
 
@@ -1542,16 +1752,62 @@ def reconcile(
             )
         )
 
-    summary = _run_summary(gene_summaries, res, values, version)
+    summary = _run_summary(gene_summaries, res, values, version, [(gene, call_of(gene.locus_tag)) for gene in genes])
     keys = {gene.seq_key for gene in genes if gene.seq_key is not None}
     with_evidence = {by_tag[s.locus_tag].seq_key for s in gene_summaries if s.evidence_ids}
     return ReconcileResult(gene_summaries, bgc_summaries, version, summary, len(keys), len(with_evidence - {None}))
 
 
-def _run_summary(genes: Sequence[GeneAnnotation], res: Resources, values: Mapping[str, Any], version: str) -> dict[str, Any]:
+def _cazy_summary(res: Resources, calls: Sequence[tuple[GeneInput, ProteinCall | None]]) -> dict[str, Any]:
+    """``metadata.reconciliation.cazy_consensus`` (card T395): P8's consensus rule as applied, and what it found: the
+    genes with a family at least ``min_annotators`` annotators name, per family and per combination of the annotators
+    that agreed, and the classes it added to the ones the rows give without it (the genes it changed)."""
+    rule = res.cazy
+    if rule is None:
+        return {"status": "not_stated", "note": "P8 states no CAZy consensus"}
+    by_family: dict[str, int] = {}
+    by_annotators: dict[str, int] = {}
+    added: dict[str, int] = {}
+    with_consensus = 0
+    for _gene, call in calls:
+        if call is None or not call.cazy_consensus:
+            continue
+        with_consensus += 1
+        for family, found in call.cazy_consensus.items():
+            by_family[family] = by_family.get(family, 0) + 1
+            combination = "+".join(found.annotators)
+            by_annotators[combination] = by_annotators.get(combination, 0) + 1
+        for class_id in call.cazy_added_classes:
+            added[class_id] = added.get(class_id, 0) + 1
+    return {
+        "min_annotators": rule.min_annotators,
+        "sources": [
+            {"annotator": s.annotator, "label": s.label, "feature_type": s.feature_type, "family_qualifier": s.family_qualifier}
+            for s in rule.sources
+        ],
+        "family_rule": rule.family_rule,
+        "genes_with_consensus": with_consensus,
+        "genes_by_family": dict(sorted(by_family.items())),
+        "families_by_annotators": dict(sorted(by_annotators.items())),
+        "classes_added": dict(sorted(added.items())),
+        "note": (
+            "a CAZy family at least "
+            f"{rule.min_annotators} of {', '.join(source.label for source in rule.sources)} name gives its class; dbCAN's own "
+            "family row still gives it alone; a family only CUPP or only eggNOG-mapper names gives none (decision 45, card T395)"
+        ),
+    }
+
+
+def _run_summary(
+    genes: Sequence[GeneAnnotation],
+    res: Resources,
+    values: Mapping[str, Any],
+    version: str,
+    calls: Sequence[tuple[GeneInput, ProteinCall | None]] = (),
+) -> dict[str, Any]:
     """``metadata.reconciliation`` of the report: the version, the resources, the switches in force, the counts, P4's KO
-    list (its size, maps and KEGG release, card T346; said plainly when it is empty) and P7's ABC domain order table
-    (card T347)."""
+    list (its size, maps and KEGG release, card T346; said plainly when it is empty), P7's ABC domain order table
+    (card T347) and P8's CAZy consensus (card T395)."""
     vocab = vocabulary()
     flags = {name: sum(1 for gene in genes if name in gene.flag_names) for name in vocab.flags}
     conflicts: dict[str, int] = {}
@@ -1596,6 +1852,7 @@ def _run_summary(genes: Sequence[GeneAnnotation], res: Resources, values: Mappin
                 + (f" ({kegg_release})" if kegg_release else "")
             ),
         },
+        "cazy_consensus": _cazy_summary(res, calls),
         "p7_abc_domain_order": {
             "subfamilies_recorded": len(p7_table),
             "orders": dict(sorted(p7_table.items())),

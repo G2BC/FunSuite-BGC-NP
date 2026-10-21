@@ -461,6 +461,14 @@ class TestTheRows:
         gh16 = next(r for r in rows if r["locus_tag"] == GH16)
         assert gh16["qualifiers"]["subfamily_best"] == ["GH16_18"] and gh16["qualifiers"]["ec_best"] == []
 
+    def test_an_aa1_aa3_or_aa7_group_carries_the_sm_overlap_of_p8_as_dbcans_row_does(self, annotated):
+        """Decision 45 (card T395): P8's label reaches the consensus through the rows; an AA7 group is one it concerns."""
+        sample, _report = annotated
+        by_tag = {r["locus_tag"]: r for r in _table(sample)}
+        assert by_tag[AA7_FMQ]["qualifiers"]["sm_overlap"] is True
+        assert by_tag[AA7_FMQ]["qualifiers"]["sm_overlap_policy"].startswith("P8: CAZy labels never override")
+        assert all("sm_overlap" not in by_tag[tag]["qualifiers"] for tag in (GH75, GT31, GH3, GH16, AA9, GH18))  # AA9 is no overlap
+
     def test_an_annotation_cupp_marks_not_significant_gives_no_row_and_is_counted(self, annotated):
         sample, report = annotated
         assert not [r for r in _table(sample) if r["locus_tag"] == AA7]
@@ -486,9 +494,11 @@ class TestTheRows:
         [call] = _calls(tmp_path)
         assert "--cuppconfidence 5 --subfamilyconfidence 3 --output TABS --nproc 2" in call
 
-    def test_a_cupp_row_is_family_evidence_at_e3_and_names_no_class(self, annotated):
-        """Reconciliation's class map names no ``cupp_group`` class (card T395): a gene CUPP alone annotates is
-        ``unknown_conserved`` at E3, a gene with only annotations CUPP marked not significant has no row and stays E5."""
+    def test_a_cupp_row_is_family_evidence_at_e3_and_gives_no_class_alone(self, annotated):
+        """Reconciliation's class map names no ``cupp_group`` feature (decision 45, card T395): CUPP's family gives a
+        class only in the CAZy consensus, with dbCAN or eggNOG-mapper naming the same family. A gene CUPP alone
+        annotates is ``unknown_conserved`` at E3, a gene with only annotations CUPP marked not significant has no row and
+        stays E5."""
         _sample, report = annotated
         genes = {gene.locus_tag: gene for gene in report.genes}
         assert (genes[GT31].role, genes[GT31].level, genes[GT31].protein_class) == ("unknown_conserved", "E3", None)

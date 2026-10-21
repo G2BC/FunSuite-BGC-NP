@@ -53,6 +53,7 @@ from .annotator import (
     RowsBySubject,
     register_annotator,
 )
+from .cazy_families import SM_OVERLAP_FAMILIES, SM_OVERLAP_POLICY, family_of
 
 #: The annotator's id (spec §8).
 ANNOTATOR = "dbcan"
@@ -65,9 +66,6 @@ LEVEL_HINT = "E3"
 DB_NAME = "dbCAN"
 #: The three methods in the order a family row takes its position from (module docstring).
 METHOD_ORDER: tuple[str, ...] = ("hmm", "dbcan_sub", "diamond")
-#: P8 (spec §6.2): the AA families that overlap SM oxidoreductase classes.
-SM_OVERLAP_FAMILIES: frozenset[str] = frozenset({"AA1", "AA3", "AA7"})
-SM_OVERLAP_POLICY = "P8: CAZy labels never override SM oxidoreductase classes (AA1, AA3, AA7)"
 AGREEMENT_RULE = (
     "a family is kept when at least min_methods_agree of run_dbcan's three methods (CAZy DIAMOND, dbCAN HMM, dbCAN-sub "
     "HMM) name it on the protein: dbCAN's own recommendation of two tools, applied per family"
@@ -83,12 +81,6 @@ def min_methods_agree() -> int:
 
 def _evidence_class(feature_type: str) -> str:
     return next(e.evidence_class for e in vocabulary().feature_types[feature_type].emitters if e.annotator == ANNOTATOR)
-
-
-def family_of(name: str) -> str:
-    """The CAZy family a model or CAZy name names: the part before its first ``_`` (run_dbcan's own rule in
-    ``process_dbcan_sub.get_substrates``): ``GH5_7`` -> ``GH5``, ``GH5_e12`` -> ``GH5``, ``CBM1`` -> ``CBM1``."""
-    return name.split("_")[0]
 
 
 def diamond_names(overview: Mapping[str, str] | None) -> list[str]:
