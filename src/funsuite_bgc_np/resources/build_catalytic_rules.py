@@ -1,4 +1,4 @@
-"""Build the catalytic-site rules of BGC Annotate (T277) from their cited sources. A maintainer script: nothing imports
+"""Build the catalytic-site rules of BGC Annotate (T277, T334) from their cited sources. A maintainer script: nothing imports
 it and no run reads anything it reads; ``funsuite`` never runs it.
 
 Usage (from the repository root, with the funsuite package importable and the network reachable)::
@@ -10,12 +10,13 @@ It reads, and never changes:
 
 * the curation below (:data:`CURATION`): per rule, the family, the Pfam models, the sites, and the cited reference
   proteins with the residue each cites at each site and the source of that residue (an M-CSA entry, a UniProtKB
-  feature with its evidence code, a paper by PubMed id), read on 2026-10-20;
+  feature with its evidence code, a paper by PubMed id), read on 2026-10-20 (T277) and 2026-10-21 (T334);
 * the Pfam models of the installed InterProScan (``data/pfam/<release>/pfam_a.hmm``; default:
   ``interproscan.interproscan_dir()``), the release of the InterProScan run BGC Annotate reads;
 * UniProtKB: each reference's entry from UniSave at the pinned entry version (its flat-file text: entry name, organism,
   sequence version and sequence), and the entry's JSON (UniProtKB REST) to check that a cited UniProtKB feature is at the cited position;
-* PubMed (E-utilities ``esummary``, no e-mail or tool parameter) for the title, journal and year of every cited PubMed id.
+* PubMed (E-utilities ``esummary``, no e-mail or tool parameter) for the title, journal and year of every PubMed id the
+  curation names (a source, a citation, an exception or a ``left_out`` entry).
 
 For each model it aligns each reference with HMMER's ``hmmalign`` (pyhmmer, :func:`~funsuite_bgc_np.bgc_annotate.
 catalytic.align_to_model`, the annotator's own function), takes the match state each cited residue lands on, and
@@ -61,28 +62,30 @@ REPOSITORY = HERE.parents[2]
 OUTPUT = HERE / cr.RULES_FILE
 FIXTURE = REPOSITORY / "tests" / "fixtures" / "annotation" / "catalytic_integrity"
 PFAM_RELEASE = "38.2"
-RULES_VERSION = "1"
+RULES_VERSION = "2"
+#: When a source was read: T277's on 2026-10-20, T334's (the items T277 left out, and three new families) on 2026-10-21.
 READ_ON = "2026-10-20"
+READ_T334 = "2026-10-21"
 UNISAVE_TEXT = "https://rest.uniprot.org/unisave/{accession}?format=txt&versions={version}"
 UNIPROT_JSON = "https://rest.uniprot.org/uniprotkb/{accession}.json"
 ESUMMARY = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=pubmed&retmode=json&id={ids}"
 MCSA_ENTRY = "https://www.ebi.ac.uk/thornton-srv/m-csa/entry/{number}/"
 
 
-def _mcsa(number: int, says: str) -> dict[str, Any]:
-    return {"db": "M-CSA", "id": f"M{number:04d}", "url": MCSA_ENTRY.format(number=number), "says": says, "read": READ_ON}
+def _mcsa(number: int, says: str, read: str = READ_ON) -> dict[str, Any]:
+    return {"db": "M-CSA", "id": f"M{number:04d}", "url": MCSA_ENTRY.format(number=number), "says": says, "read": read}
 
 
-def _uniprot(feature: str, position: int, says: str, evidence: str) -> dict[str, Any]:
-    return {"db": "UniProtKB", "feature": feature, "position": position, "says": says, "evidence": evidence, "read": READ_ON}
+def _uniprot(feature: str, position: int, says: str, evidence: str, read: str = READ_ON) -> dict[str, Any]:
+    return {"db": "UniProtKB", "feature": feature, "position": position, "says": says, "evidence": evidence, "read": read}
 
 
-def _paper(pubmed: str, says: str, **extra: str) -> dict[str, Any]:
-    return {"db": "PubMed", "id": pubmed, "says": says, **extra, "read": READ_ON}
+def _paper(pubmed: str, says: str, read: str = READ_ON, **extra: str) -> dict[str, Any]:
+    return {"db": "PubMed", "id": pubmed, "says": says, **extra, "read": read}
 
 
-#: The curation: every residue a rule checks, with its source (read on 2026-10-20). ``sites``: per model, ``(id, label,
-#: essential)``; ``extra_residues``: per ``(model, site)``, residues allowed besides those of the references, each with
+#: The curation: every residue a rule checks, with its source (read on 2026-10-20 and 2026-10-21). ``sites``: per
+#: model, ``(id, label, essential)``; ``extra_residues``: per ``(model, site)``, residues allowed besides those of the references, each with
 #: its source. A reference's ``residues`` are the cited residues (``C352``), checked against its sequence.
 CURATION: list[dict[str, Any]] = [
     {
@@ -179,6 +182,27 @@ CURATION: list[dict[str, Any]] = [
                 "residues": {"nucleophile": "S111", "histidine": "H264", "acid": "D236"},
                 "sources": [_mcsa(437, "Ser111, Asp236, His264 (2,6-dioxo-6-phenylhexa-3-enoate hydrolase)")],
             },
+            {
+                # T334: the cysteine nucleophile T277 left out (class III PHA synthase PhaC, an alpha/beta-hydrolase-fold
+                # enzyme of PF00561). Its acid is not cited: the paper makes Asp302 a general base of the second step,
+                # not the acid of a triad, and the acid site is supporting.
+                "uniprot": "P45370",
+                "entry_version": 103,
+                "model": "PF00561",
+                "residues": {"nucleophile": "C149", "histidine": "H331"},
+                "sources": [
+                    _uniprot("Active site", 149, "the cysteine of the active site", "ECO:0000269 PubMed:9888824", read=READ_T334),
+                    _uniprot("Mutagenesis", 149, "C->A: No PHA synthase activity", "ECO:0000269 PubMed:9888824", read=READ_T334),
+                    _paper(
+                        "19711985",
+                        "PhaEC of Allochromatium vinosum: \"the polymerization reaction catalyzed by PhaEC involves covalent "
+                        "catalysis using a catalytic dyad: histidine (H331) and cysteine (C149). H331 activates C149 for "
+                        "nucleophilic attack on HBCoA to form an acylated thiol ester intermediate\" (full text, PMC2777943, a "
+                        "PMC author manuscript).",
+                        read=READ_T334,
+                    ),
+                ],
+            },
         ],
         "citations": [
             _paper(
@@ -190,7 +214,11 @@ CURATION: list[dict[str, Any]] = [
                   "PF00561 match state 101, not to the state of the other references' acid"),
         ],
         "exceptions": [
-            "A cysteine nucleophile is not allowed: no reference of the three models has one.",
+            "A cysteine nucleophile is allowed on PF00561 only, where a reference has one (PhaC of Allochromatium vinosum, "
+            "Cys149); no reference of PF07859 or PF12697 has one, so a cysteine there reads degraded.",
+            "The polyketide transferase GrgF of Penicillium sp. (UniProtKB A0A6F8RQ06; Cys115, Asp240, His269, ECO:0000269 "
+            "PubMed:32275405) is no reference: Pfam matches it to PF00561 over residues 33-144 only, and its alignment to "
+            "PF00561 spans match states 1-106, 43 % of the model (measured), so it reads truncated_model.",
         ],
     },
     {
@@ -273,8 +301,9 @@ CURATION: list[dict[str, Any]] = [
         "id": "fad_class_a_monooxygenase",
         "family": "class A flavoprotein monooxygenase (FAD-dependent)",
         "kind": "cofactor_binding_motif",
-        "rationale": "The three glycines of the GxGxxG pyrophosphate-binding motif and the conserved Asp-Gly pair, which bind "
-        "and hold the FAD of a class A flavoprotein monooxygenase.",
+        "rationale": "The three FAD-binding motifs of a class A flavoprotein monooxygenase: the three glycines of the GxGxxG "
+        "pyrophosphate-binding motif, the conserved Asp-Gly pair, and the Gly-Asp of the GD motif (FxxGD), whose aspartate "
+        "holds the ribityl of the FAD.",
         "models": {
             "PF01494": [
                 ("gxgxxg_gly1", "first glycine of the GxGxxG FAD-pyrophosphate motif", True),
@@ -282,6 +311,8 @@ CURATION: list[dict[str, Any]] = [
                 ("gxgxxg_gly3", "third glycine of the GxGxxG FAD-pyrophosphate motif", True),
                 ("dg_asp", "aspartate of the conserved DG pair", True),
                 ("dg_gly", "glycine of the conserved DG pair", True),
+                ("gd_gly", "glycine of the GD motif (FxxGD), the third FAD-binding motif", True),
+                ("gd_asp", "aspartate of the GD motif, hydrogen-bonded to O3' of the FAD's ribityl", True),
             ]
         },
         "references": [
@@ -289,7 +320,15 @@ CURATION: list[dict[str, Any]] = [
                 "uniprot": "P20586",
                 "entry_version": 161,
                 "model": "PF01494",
-                "residues": {"gxgxxg_gly1": "G9", "gxgxxg_gly2": "G11", "gxgxxg_gly3": "G14", "dg_asp": "D159", "dg_gly": "G160"},
+                "residues": {
+                    "gxgxxg_gly1": "G9",
+                    "gxgxxg_gly2": "G11",
+                    "gxgxxg_gly3": "G14",
+                    "dg_asp": "D159",
+                    "dg_gly": "G160",
+                    "gd_gly": "G285",
+                    "gd_asp": "D286",
+                },
                 "sources": [
                     _paper(
                         "23443084",
@@ -298,13 +337,31 @@ CURATION: list[dict[str, Any]] = [
                         "involved in FAD and NAD(P)H pyrophosphate binding\" (full text, PMC3546652, CC BY 3.0).",
                     ),
                     _uniprot("Binding site", 13, "FAD (the S of GAGPSG)", "ECO:0000269 PubMed:11805318, 15924424, 31639299, 7939628"),
+                    _paper(
+                        "23443084",
+                        "The GD motif, numbered as in PHBH of Pseudomonas aeruginosa: \"A third conserved motif characteristic of the "
+                        "FAD binding domain is the FxxGD sequence from 282 to 286 ... where the conserved aspartate residue hydrogen "
+                        "bonds to O3' of the uncyclized ribityl and appears to retain this interaction during catalytic "
+                        "conformational changes\"; \"three FAD binding motifs: N-terminal tail GxGxxG, DG, and GD\" (full text, "
+                        "PMC3546652, CC BY 3.0).",
+                        read=READ_T334,
+                    ),
+                    _uniprot("Binding site", 286, "FAD", "ECO:0000269 PubMed:15924424, 31639299, 7939628, 8312276, 8555229", read=READ_T334),
                 ],
             },
             {
                 "uniprot": "P00438",
                 "entry_version": 140,
                 "model": "PF01494",
-                "residues": {"gxgxxg_gly1": "G9", "gxgxxg_gly2": "G11", "gxgxxg_gly3": "G14", "dg_asp": "D159", "dg_gly": "G160"},
+                "residues": {
+                    "gxgxxg_gly1": "G9",
+                    "gxgxxg_gly2": "G11",
+                    "gxgxxg_gly3": "G14",
+                    "dg_asp": "D159",
+                    "dg_gly": "G160",
+                    "gd_gly": "G285",
+                    "gd_asp": "D286",
+                },
                 "sources": [
                     _paper(
                         "9385648",
@@ -312,6 +369,13 @@ CURATION: list[dict[str, Any]] = [
                         "maintaining the structure\" (abstract).",
                     ),
                     _uniprot("Binding site", 13, "FAD (the S of GAGPSG)", "ECO:0000269 PubMed:10025942, 10493859, 2553983, 2819062"),
+                    _paper(
+                        "23443084",
+                        "The GD motif \"FxxGD sequence from 282 to 286\" of PHBH (full text, PMC3546652, CC BY 3.0): PHBH of "
+                        "Pseudomonas fluorescens reads FLAGD at 282-286 as that of P. aeruginosa does (the two sequences, measured).",
+                        read=READ_T334,
+                    ),
+                    _uniprot("Binding site", 286, "FAD", "ECO:0000269 PubMed:10025942, 10493859, 2553983, 2819062", read=READ_T334),
                 ],
             },
         ],
@@ -585,7 +649,32 @@ CURATION: list[dict[str, Any]] = [
                     _uniprot("Active site", 328, "Charge relay system", "ECO:0000269 PubMed:5249818"),
                     _mcsa(723, "Asp139, His171, Ser328, Asn262 (subtilisin)"),
                 ],
-            }
+            },
+            {
+                # T334: proteinase K, the fungal subtilase T277 left out (its UniProtKB active sites are rule-based only).
+                "uniprot": "P06873",
+                "entry_version": 181,
+                "model": "PF00082",
+                "residues": {"aspartate": "D144", "histidine": "H174", "serine": "S329"},
+                "sources": [
+                    _paper(
+                        "28361898",
+                        "Proteinase K, residues numbered from the mature chain: \"It is a subtilisin-like serine protease possessing a "
+                        "catalytic triad (Ser-His-Asp)\"; \"Ser224, which is a member of the catalytic triad\"; \"the distance between "
+                        "Nδ1 of His69 and Oδ1 of Asp39 was 2.70 Å\", under Figure 2, \"Electron density maps around catalytic "
+                        "triad\" (full text, PMC5374539, CC BY 4.0). Asp39, His69 and Ser224 of the mature chain are residues 144, "
+                        "174 and 329 of the precursor, whose mature chain is residues 106-384.",
+                        read=READ_T334,
+                    ),
+                    _uniprot(
+                        "Propeptide",
+                        16,
+                        "propeptide 16-105, removed in the mature form: the mature chain starts at residue 106",
+                        "ECO:0000269 Reference:Ref.2, Ref.3",
+                        read=READ_T334,
+                    ),
+                ],
+            },
         ],
         "citations": [],
         "exceptions": [
@@ -672,6 +761,153 @@ CURATION: list[dict[str, Any]] = [
             "truncated_model.",
         ],
     },
+    # ---- T334: families the BGC proteins of Af293 chromosome 6 carry without a rule, with a sourced mechanism ----
+    {
+        "id": "serine_carboxypeptidase_triad",
+        "family": "serine carboxypeptidase (peptidase S10)",
+        "kind": "catalytic",
+        "rationale": "The Ser-Asp-His catalytic triad of the serine carboxypeptidases; the serine is the nucleophile.",
+        "models": {
+            "PF00450": [
+                ("serine", "serine nucleophile of the catalytic triad", True),
+                ("aspartate", "aspartate of the catalytic triad", True),
+                ("histidine", "histidine of the catalytic triad", True),
+            ]
+        },
+        "references": [
+            {
+                "uniprot": "P08819",
+                "entry_version": 148,
+                "model": "PF00450",
+                "residues": {"serine": "S158", "aspartate": "D361", "histidine": "H413"},
+                "sources": [
+                    _uniprot("Active site", 158, "catalytic triad residue", "ECO:0000269 PubMed:8636973; PDB:1BCR", read=READ_T334),
+                    _uniprot("Active site", 361, "catalytic triad residue", "ECO:0000269 PubMed:8636973; PDB:1BCR", read=READ_T334),
+                    _uniprot("Active site", 413, "catalytic triad residue", "ECO:0000269 PubMed:8636973; PDB:1BCR", read=READ_T334),
+                    _mcsa(5, "Ser158 (nucleophile), Asp361, His413, Gly62, Tyr159 (serine carboxypeptidase II of wheat; M-CSA's "
+                          "name: carboxypeptidase D)", read=READ_T334),
+                ],
+            }
+        ],
+        "citations": [],
+        "exceptions": [
+            "Carboxypeptidase Y of Saccharomyces cerevisiae (UniProtKB P00729) is no reference: its Asp449 is an active site "
+            "by curator inference only (ECO:0000305) and the abstract of its structure (PubMed:7727362) names Ser146 and His397 "
+            "but not the aspartate. Measured, its Ser257, Asp449 and His508 lie on the three sites' match states: it reads "
+            "competent.",
+        ],
+    },
+    {
+        "id": "beta_lactamase_fold_ser_lys_tyr",
+        "family": "serine beta-lactamase-fold hydrolase and acyltransferase (PBP/beta-lactamase fold)",
+        "kind": "catalytic",
+        "rationale": "The serine nucleophile and the lysine of the SxxK motif and the tyrosine general base of the "
+        "beta-lactamase-fold serine enzymes: every reference cites the three, and replacing any of them abolished the "
+        "activity where it was tested (EstB Ser75, D-aminopeptidase Ser62 and Lys65, LovD Ser76, Lys79 and Tyr188).",
+        "models": {
+            "PF00144": [
+                ("serine", "serine nucleophile of the SxxK motif", True),
+                ("lysine", "lysine of the SxxK motif", True),
+                ("tyrosine", "tyrosine general base", True),
+            ]
+        },
+        "references": [
+            {
+                "uniprot": "P05364",
+                "entry_version": 133,
+                "model": "PF00144",
+                "residues": {"serine": "S84", "lysine": "K87", "tyrosine": "Y170"},
+                "sources": [_mcsa(257, "Ser84 (nucleophile), Lys87, Tyr170 (proton acceptor/donor), Lys335, Ser338, Glu292 "
+                                  "(class C beta-lactamase of Enterobacter cloacae)", read=READ_T334)],
+            },
+            {
+                "uniprot": "Q9KX40",
+                "entry_version": 88,
+                "model": "PF00144",
+                "residues": {"serine": "S75", "lysine": "K78", "tyrosine": "Y181"},
+                "sources": [
+                    _mcsa(466, "Ser75 (covalent catalysis), Lys78, Tyr181 (general acid/base) (esterase EstB of Burkholderia "
+                          "gladioli; M-CSA's name: fusarinine-C ornithinesterase)", read=READ_T334),
+                    _uniprot("Mutagenesis", 75, "S->A: Complete loss of esterase activity", "ECO:0000269 PubMed:11472796", read=READ_T334),
+                ],
+            },
+            {
+                "uniprot": "Q9ZBA9",
+                "entry_version": 89,
+                "model": "PF00144",
+                "residues": {"serine": "S62", "lysine": "K65", "tyrosine": "Y153"},
+                "sources": [
+                    _mcsa(782, "Ser62 (covalently attached), Lys65, Tyr153 (general acid/base) (D-aminopeptidase of Brucella "
+                          "anthropi)", read=READ_T334),
+                    _uniprot("Mutagenesis", 62, "S->G: Abolishes enzymatic activity", "ECO:0000269 PubMed:1540587", read=READ_T334),
+                    _uniprot("Mutagenesis", 65, "K->N: Abolishes enzymatic activity", "ECO:0000269 PubMed:1540587", read=READ_T334),
+                ],
+            },
+            {
+                "uniprot": "Q9Y7D1",
+                "entry_version": 88,
+                "model": "PF00144",
+                "residues": {"serine": "S76", "lysine": "K79", "tyrosine": "Y188"},
+                "sources": [
+                    _uniprot("Active site", 76, "Acyl-ester intermediate", "ECO:0000269 PubMed:17113998, 19875080", read=READ_T334),
+                    _uniprot("Mutagenesis", 76, "S->A,N: Abolishes enzyme activity", "ECO:0000269 PubMed:17113998", read=READ_T334),
+                    _paper(
+                        "19875080",
+                        "LovD of Aspergillus terreus (the lovastatin acyltransferase): \"the spatial arrangement of the LovD catalytic "
+                        "triad Ser76-Lys79-Tyr188 was captured\"; \"Site-directed mutation of either Tyr188 or Lys79 to alanine "
+                        "resulted in complete loss of activity\" (full text, PMC2798062, a PMC author manuscript).",
+                        read=READ_T334,
+                    ),
+                ],
+            },
+        ],
+        "citations": [],
+        "exceptions": [],
+    },
+    {
+        "id": "methyltransf_2_catalytic_histidine",
+        "family": "O-methyltransferase of the Methyltransf_2 family (class II OMT)",
+        "kind": "catalytic",
+        "rationale": "The histidine that takes the proton from the hydroxyl the enzyme methylates (the general base); "
+        "replacing it in MpaG' of Penicillium brevicompactum abolished the methylation.",
+        "models": {"PF00891": [("histidine", "catalytic histidine (general base)", True)]},
+        "references": [
+            {
+                "uniprot": "P28002",
+                "entry_version": 110,
+                "model": "PF00891",
+                "residues": {"histidine": "H269"},
+                "sources": [_mcsa(621, "His269 (proton acceptor, proton donor), Asp270, Glu297, Glu329 (caffeate "
+                                  "O-methyltransferase of Medicago sativa)", read=READ_T334)],
+            },
+            {
+                "uniprot": "P93324",
+                "entry_version": 113,
+                "model": "PF00891",
+                "residues": {"histidine": "H278"},
+                "sources": [_uniprot("Active site", 278, "Proton acceptor", "ECO:0000269 PubMed:11224575", read=READ_T334)],
+            },
+            {
+                "uniprot": "A0A0B5L781",
+                "entry_version": 41,
+                "model": "PF00891",
+                "residues": {"histidine": "H306"},
+                "sources": [
+                    _uniprot("Active site", 306, "Proton acceptor", "ECO:0000269 PubMed:39150221", read=READ_T334),
+                    _uniprot("Mutagenesis", 306, "H->A: Completely abolishes the methyltransferase activity", "ECO:0000269 PubMed:39150221", read=READ_T334),
+                ],
+            },
+        ],
+        "citations": [],
+        "exceptions": [
+            "Carminomycin 4-O-methyltransferase DnrK (UniProtKB Q06528) and aclacinomycin 10-hydroxylase RdmB (Q54527) of "
+            "Streptomyces, both of this family, carry a leucine on the histidine's match state (Leu256 and Leu259, measured): "
+            "such a protein reads degraded.",
+            "GedA of Aspergillus terreus (UniProtKB Q0CCY5; His373 an active site, ECO:0000269 PubMed:35475366) is no "
+            "reference: it aligns to match states 65-209, 69 % of the model's extent (measured), so it reads truncated_model, "
+            "its His373 on the histidine's state.",
+        ],
+    },
 ]
 
 #: The databases the rules cite, and how to cite them (read on 2026-10-20). FunSuite copies from them only entry ids, the
@@ -687,28 +923,62 @@ CITED_DATABASES: dict[str, str] = {
     "Pfam": "Pfam 38.2, the release of InterProScan 6.0.3.0's data (InterPro 110.0); CC0 1.0",
 }
 
-#: What the card asked for and the build did not write as a rule, and why (the YAML's ``left_out``).
+#: What the cards (T277, T334) asked for and the build did not write as a rule, and why (the YAML's ``left_out``). T334
+#: resolved two of T277's five (proteinase K is a reference of subtilase_triad; the GD motif is checked by
+#: fad_class_a_monooxygenase) and half of a third (a cysteine nucleophile is allowed on PF00561).
 LEFT_OUT: list[dict[str, str]] = [
     {
         "what": "the Walker B aspartate of ABC nucleotide-binding domains",
-        "why": "no source naming the residue was read here (Walker et al. 1982, PubMed:6329717, was read as its abstract, "
-        "which does not state it); the catalytic glutamate next to it is checked (abc_nbd_atpase)",
+        "why": "sourced in two ABC proteins that cannot be references: PotA (UniProtKB P69874, Asp172; D->N 'Loss of ATPase "
+        "activity and transport', ECO:0000269 PubMed:11976340, whose abstract places Asp172 in 'the active center of "
+        "ATPase') and MalK (P68187, Asp158; D->N 'Loss of maltose transport', ECO:0000269 PubMed:2007546) have no "
+        "experimental source for their Walker A lysine and catalytic glutamate, and the rule's two references, BmrA "
+        "(O06967, Asp503) and HisP (P02915, Asp178), have none for their aspartate (BmrA's paper, PubMed:12968023, is CC BY "
+        "but its publisher's site refused the download here; HisP's, PubMed:9872322, is not open access); the four "
+        "aspartates all align to PF00005 match state 133 (measured). Walker et al. 1982 (PubMed:6329717) was read as its "
+        "abstract, which does not name the residue. The catalytic glutamate next to it is checked (abc_nbd_atpase)",
     },
     {
-        "what": "a cysteine nucleophile in the alpha/beta-hydrolase models",
-        "why": "no reference of PF00561, PF07859 or PF12697 has one",
-    },
-    {
-        "what": "proteinase K (UniProtKB P06873, a fungal subtilase) as a reference of subtilase_triad",
-        "why": "its UniProtKB active sites carry rule-based evidence only (ECO:0000255) and it has no M-CSA entry",
+        "what": "a cysteine nucleophile in PF07859 and PF12697 (alpha/beta-hydrolase models)",
+        "why": "no reference of the two models has one: of the reviewed UniProtKB entries of PF07859 (141) and PF12697 (101), "
+        "none has a cysteine active site with experimental evidence (the ten of PF07859 are ketosynthase cysteines of "
+        "polyketide synthases, rule-based; searched 2026-10-21). PF00561 allows one (PhaC Cys149)",
     },
     {
         "what": "the catalytic arginine of Baeyer-Villiger monooxygenases (PAMO Arg337)",
-        "why": "BVMO-specific: the FMOs PF00743 also models do not share it; the shared FxGxxxH histidine is checked",
+        "why": "sourced (UniProtKB Q47PU3, site 337 'Transition state stabilizer', ECO:0000269 PubMed:15328411, 21697090), but "
+        "it lies on no match state of PF00743: PAMO aligns to match states 4-216 of the 532 and Arg337 comes after them "
+        "(measured); and it is BVMO-specific, while PF00743 also models the FMOs. The shared FxGxxxH histidine is checked",
     },
     {
-        "what": "the third FAD motif (GD) of class A flavoprotein monooxygenases",
-        "why": "named by PubMed:23443084 but its residues were not read here at the level of a position",
+        "what": "PF01565 FAD_binding_4 (vanillyl-alcohol oxidase family)",
+        "why": "no residue of the model is shared by the family's M-CSA entries (measured on the model): vanillyl-alcohol "
+        "oxidase's Asp170 (M-CSA M0103) and cytokinin dehydrogenase's Asp169 (M0115) lie on match state 94, where MurB "
+        "(P08373, M0353) and cholesterol oxidase (Q7SID9, M0822) have an alanine, berberine bridge enzyme (P30986) a "
+        "tryptophan and both Af293 proteins of the model (AFUA_6G12070, AFUA_6G14050) an arginine; the covalent FAD "
+        "histidine of cytokinin dehydrogenase and cholesterol oxidase (state 34) is not vanillyl-alcohol oxidase's, whose "
+        "own His422 lies outside the model. One model takes one rule, so a subfamily residue cannot be checked on it",
+    },
+    {
+        "what": "PF01593 Amino_oxidase (flavin amine oxidase family)",
+        "why": "the lysine of match state 286 is sourced (L-amino-acid oxidase Lys344, M-CSA M0555; maize polyamine oxidase "
+        "Lys328, K->M 'Abolishes enzymatic activity', UniProtKB O64411, ECO:0000269 PubMed:16331971), but phytoene "
+        "desaturase CrtI (P21685, M-CSA M0969), an active enzyme of the same model, has a valine there, as AFUA_6G08440 "
+        "has (measured): not a residue of the whole model",
+    },
+    {
+        "what": "PF09445 Methyltransf_15 (RNA cap guanine-N2 methyltransferase, Tgs1) and PF10017 Methyltransf_33",
+        "why": "no M-CSA entry is modelled by either. PF09445: yeast and human Tgs1 carry UniProtKB mutagenesis features "
+        "with experimental evidence (yeast Asp103 and Trp178, human Asp696, Asp719 and Trp766: loss of catalytic "
+        "activity), but their papers were not read here for what each residue does (card T365). PF10017: no reviewed "
+        "UniProtKB entry of the model has an active site or a mutagenesis feature with experimental evidence (searched "
+        "2026-10-21)",
+    },
+    {
+        "what": "PF07993 NAD_binding_4 (the thioester reductase domain)",
+        "why": "no M-CSA entry is modelled by it, and on Af293 chromosome 6 its one domain is the reductase (R) domain of "
+        "the NRPS-like A-T-R protein AFUA_6G08560: the rules stay off NRPS and PKS domains (docs/bgc_annotate.md §7 and "
+        "§16), so whether an R domain gets a rule is the user's call (card T365)",
     },
 ]
 
@@ -803,6 +1073,17 @@ def _hmm(text: bytes) -> Any:
         return next(iter(handle))
 
 
+def _strings(value: Any) -> list[str]:
+    """Every string inside ``value`` (dict values, list and tuple items), depth first."""
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        return [text for item in value.values() for text in _strings(item)]
+    if isinstance(value, (list, tuple)):
+        return [text for item in value for text in _strings(item)]
+    return []
+
+
 def build(install: Path, cache: Path, fixture: Path) -> None:
     accessions = {model for rule in CURATION for model in rule["models"]}
     texts = load_pfam_models(install, accessions)
@@ -813,12 +1094,10 @@ def build(install: Path, cache: Path, fixture: Path) -> None:
         for source in [*rule["citations"], *(s for ref in rule["references"] for s in ref["sources"])]
         if source.get("db") == "PubMed"
     }
-    for rule in CURATION:
-        for ref in rule["references"]:
-            for source in ref["sources"]:
-                text = str(source.get("evidence", "")) + " " + str(source.get("says", ""))
-                for group in re.findall(r"PubMed:([\d, ]+)", text):
-                    cited |= {number.strip() for number in group.split(",") if number.strip()}
+    # every "PubMed:<id>[, <id>...]" the curation or left_out names (an evidence, a quote, an exception, a reason)
+    for text in _strings([CURATION, LEFT_OUT]):
+        for group in re.findall(r"PubMed:([\d, ]+)", text):
+            cited |= {number.strip() for number in group.split(",") if number.strip()}
     titles = pubmed_titles(cited, cache)
     sequences: dict[str, str] = {}
     rules_out = []
@@ -932,7 +1211,7 @@ def build(install: Path, cache: Path, fixture: Path) -> None:
                 if result.status != DEGRADED:
                     raise SystemExit(f"{rule.id}: {ref.uniprot} with {site.id} mutated reads {result.status}: {result.reason}")
     header = (
-        "# The catalytic-site rules of BGC Annotate (T277; docs/bgc_annotate.md §4.4 and §16). Written by\n"
+        "# The catalytic-site rules of BGC Annotate (T277, T334; docs/bgc_annotate.md §4.4 and §16). Written by\n"
         "# src/funsuite_bgc_np/resources/build_catalytic_rules.py from its cited curation: edit the script, not this file.\n"
         "# A site's match_state was not typed: the build aligned each reference (UniProtKB, pinned by entry and sequence\n"
         "# version and sequence key) to the pinned Pfam model with hmmalign and took the state the cited residue lands on;\n"

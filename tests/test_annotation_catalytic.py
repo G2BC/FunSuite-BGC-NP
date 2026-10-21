@@ -1,5 +1,5 @@
-"""BGC Annotate: catalytic-site and integrity checks on HMM alignments (T277; ``docs/bgc_annotate.md`` §4.4, §5, §7, §8,
-§9 and §16).
+"""BGC Annotate: catalytic-site and integrity checks on HMM alignments (T277, T334; ``docs/bgc_annotate.md`` §4.4, §5, §7,
+§8, §9 and §16).
 
 The annotator ``catalytic_integrity`` aligns the Pfam domains of the InterProScan run of the BGC proteins (made earlier in
 the same BGC Annotate run by ``interproscan_ingest``, decision 41) to the pinned Pfam models of its rules with HMMER's
@@ -11,12 +11,12 @@ the same BGC Annotate run by ``interproscan_ingest``, decision 41) to the pinned
   on an NRPS or PKS domain (antiSMASH ``--asf`` checks those, §7);
 * the asset: ``funsuite setup --tools catalytic_integrity`` copies the pinned models from an InterProScan install and
   refuses any other, and the pre-flight names the setup command;
-* the annotator on a trimmed real InterProScan 6.0.3.0 run of fourteen BGC proteins of Af293 chromosome 6
+* the annotator on a trimmed real InterProScan 6.0.3.0 run of seventeen BGC proteins of Af293 chromosome 6
   (``tests/fixtures/annotation/catalytic_integrity/``, README there), with ``tests/annotation_interproscan_testkit.py``
   standing in for InterProScan's and SMIPS's processes only: its rows, its labels, its summary, the cache and the
   failures; and the wiring.
 
-The models are the rules' 22 Pfam 38.2 models (``pfam_rules.hmm.gz``, Pfam is CC0) and the references their pinned
+The models are the rules' 25 Pfam 38.2 models (``pfam_rules.hmm.gz``, Pfam is CC0) and the references their pinned
 UniProtKB sequences (``references.faa``); nothing here needs ``funsuite setup`` or the network.
 """
 
@@ -79,12 +79,12 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = REPO_ROOT / "tests" / "fixtures" / "annotation" / "catalytic_integrity"
 RULES = REPO_ROOT / "src" / "funsuite_bgc_np" / "resources" / cr.RULES_FILE
 SAMPLE = "NC_007199.1"
-#: The consolidated BGCs of the test tree (the fixture's fourteen proteins; the BGCs of the real tree they come from).
+#: The consolidated BGCs of the test tree (the fixture's seventeen proteins; the BGCs of the real tree they come from).
 BGCS: dict[str, list[str]] = {
-    "BGC_001": ["AFUA_6G00290"],
+    "BGC_001": ["AFUA_6G00290", "AFUA_6G00310"],
     "BGC_002": ["AFUA_6G00680"],
-    "BGC_003": ["AFUA_6G03470", "AFUA_6G03490", "AFUA_6G03520"],
-    "BGC_007": ["AFUA_6G09520", "AFUA_6G09610", "AFUA_6G09630", "AFUA_6G09670", "AFUA_6G09730", "AFUA_6G09770"],
+    "BGC_003": ["AFUA_6G03375", "AFUA_6G03470", "AFUA_6G03490", "AFUA_6G03520"],
+    "BGC_007": ["AFUA_6G09520", "AFUA_6G09610", "AFUA_6G09630", "AFUA_6G09670", "AFUA_6G09680", "AFUA_6G09730", "AFUA_6G09770"],
     "BGC_008": ["AFUA_6G12060"],
     "BGC_009": ["AFUA_6G13790", "AFUA_6G13970"],
 }
@@ -273,9 +273,12 @@ class TestTheRules:
             "subtilase_triad",
             "prolyl_oligopeptidase_triad",
             "plp_schiff_base_lysine",
+            "serine_carboxypeptidase_triad",
+            "beta_lactamase_fold_ser_lys_tyr",
+            "methyltransf_2_catalytic_histidine",
         ]
         assert RULE_SET.pfam_release == "38.2" and RULE_SET.interproscan == "6.0.3.0"
-        assert len(RULE_SET.by_model) == 22
+        assert len(RULE_SET.by_model) == 25
         data = yaml.safe_load(RULES.read_text(encoding="utf-8"))
         resolved = data["pubmed_ids_resolved"]
         for rule in RULE_SET.rules:
@@ -284,7 +287,8 @@ class TestTheRules:
                 assert re.fullmatch(r"[0-9a-f]{64}", ref.seq_key) and ref.entry_version > 0 and ref.sequence_version > 0
                 assert ref.sources, ref.uniprot
                 for source in ref.sources:
-                    assert source["db"] in {"M-CSA", "UniProtKB", "PubMed", "motif"} and source["read"] == "2026-10-20"
+                    # read for T277 (2026-10-20) or T334 (2026-10-21)
+                    assert source["db"] in {"M-CSA", "UniProtKB", "PubMed", "motif"} and source["read"] in {"2026-10-20", "2026-10-21"}
                     if source["db"] == "M-CSA":
                         assert re.fullmatch(r"M\d{4}", source["id"]) and source["url"].endswith(f"/entry/{int(source['id'][1:])}/")
                     if source["db"] == "PubMed":
@@ -303,6 +307,32 @@ class TestTheRules:
         left = {entry["what"]: entry["why"] for entry in RULE_SET.left_out}
         assert any("Walker B aspartate" in what for what in left)
         assert all(why for why in left.values())
+        # T334 surveyed the families the Af293 chromosome 6 BGC proteins carry without a rule: each is a rule or left out
+        written = set(RULE_SET.by_model)
+        for family in ("PF01565", "PF01593", "PF09445", "PF10017", "PF07993"):
+            assert family not in written and any(family in what for what in left), family
+        assert {"PF00450", "PF00144", "PF00891"} <= written
+
+    def test_the_items_t277_left_out_that_t334_sourced(self):
+        """Proteinase K is a reference of the subtilase triad (Masuda et al. 2017, mature numbering + 105), the GD motif of
+        class A FAD monooxygenases is checked (Crozier-Reabe and Moran 2012), and PF00561 allows a cysteine nucleophile
+        (PhaC Cys149); none of them is left out any more."""
+        whats = " ".join(entry["what"] for entry in RULE_SET.left_out)
+        assert "proteinase K" not in whats and "GD" not in whats
+        subtilase = _rule("subtilase_triad")
+        proteinase_k = next(ref for ref in subtilase.references if ref.uniprot == "P06873")
+        assert proteinase_k.residues == {"aspartate": "D144", "histidine": "H174", "serine": "S329"}
+        assert any(source["db"] == "PubMed" and source["id"] == "28361898" for source in proteinase_k.sources)
+        fad = _rule("fad_class_a_monooxygenase").models[0]
+        assert [(s.id, s.match_state, s.residues, s.essential) for s in fad.sites[-2:]] == [
+            ("gd_gly", 290, ("G",), True),
+            ("gd_asp", 291, ("D",), True),
+        ]
+        hydrolase = _rule("alpha_beta_hydrolase_triad")
+        nucleophiles = {m.accession: m.site("nucleophile").residues for m in hydrolase.models}
+        assert nucleophiles == {"PF00561": ("C", "D", "S"), "PF07859": ("S",), "PF12697": ("S",)}
+        phac = next(ref for ref in hydrolase.references if ref.uniprot == "P45370")
+        assert phac.residues == {"nucleophile": "C149", "histidine": "H331"}  # its Asp302 is no triad acid (the paper)
 
     def test_no_rule_checks_an_nrps_or_pks_domain(self):
         """antiSMASH --asf checks the NRPS/PKS active sites (harvested by T267, §7): no rule repeats them."""
@@ -380,9 +410,13 @@ class TestTheRules:
         # an aspartate nucleophile in PF00561 (haloalkane dehalogenase and epoxide hydrolase references, M-CSA)
         hydrolase = _rule("alpha_beta_hydrolase_triad")
         abh1 = next(m for m in hydrolase.models if m.accession == "PF00561")
-        assert abh1.site("nucleophile").residues == ("D", "S")
+        assert abh1.site("nucleophile").residues == ("C", "D", "S")
         assert _assess(abh1, mutated(REFERENCES["P52279"], 110, "D")).status == COMPETENT
-        assert _assess(abh1, mutated(REFERENCES["P52279"], 110, "C")).status == DEGRADED  # no reference has a Cys
+        # a cysteine nucleophile on PF00561 (PhaC of Allochromatium vinosum, T334), not on PF07859 (no reference has one)
+        assert _assess(abh1, mutated(REFERENCES["P52279"], 110, "C")).status == COMPETENT
+        assert _assess(abh1, mutated(REFERENCES["P45370"], 149, "S")).status == COMPETENT
+        abh3 = next(m for m in hydrolase.models if m.accession == "PF07859")
+        assert _assess(abh3, mutated(REFERENCES["O68884"], 202, "C")).status == DEGRADED
         # the acid is recorded, never decisive (Ollis et al. 1992; LinB's acid sits elsewhere, M-CSA M0467)
         assert not abh1.site("acid").essential
 
@@ -464,9 +498,9 @@ class TestTheRules:
 class TestTheModels:
     def test_setup_copies_the_pinned_models_from_the_interproscan_install(self, installed):
         health = cr.check_catalytic_integrity_health()
-        assert health["ready"] and health["rules"] == {"active": 12, "draft": 0} and health["pfam_release"] == "38.2"
+        assert health["ready"] and health["rules"] == {"active": 15, "draft": 0} and health["pfam_release"] == "38.2"
         manifest = json.loads((installed / cr.MANIFEST_FILE).read_text(encoding="utf-8"))
-        assert manifest["pfam_release"] == "38.2" and len(manifest["models"]) == 22 and manifest["licence"] == "CC0 1.0"
+        assert manifest["pfam_release"] == "38.2" and len(manifest["models"]) == 25 and manifest["licence"] == "CC0 1.0"
         assert sorted(cr.load_models(installed)) == sorted(RULE_SET.by_model)
         before = (installed / cr.MODELS_FILE).stat().st_mtime_ns
         cr.bootstrap_catalytic_integrity()  # complete: kept
@@ -526,7 +560,9 @@ class TestTheRows:
         labels = sorted((r["locus_tag"], r["feature_id"]) for r in _table(sample) if r["feature_type"] == "integrity_status")
         assert labels == [
             ("AFUA_6G00290", "PF00155:competent"),
+            ("AFUA_6G00310", "PF00450:competent"),
             ("AFUA_6G00680", "PF11807:competent"),
+            ("AFUA_6G03375", "PF00144:truncated_model"),
             ("AFUA_6G03470", "PF00005:competent"),
             ("AFUA_6G03470", "PF00005:competent"),
             ("AFUA_6G03490", "PF01494:competent"),
@@ -534,6 +570,7 @@ class TestTheRows:
             ("AFUA_6G09520", "PF07859:truncated_model"),
             ("AFUA_6G09630", "PF00172:competent"),
             ("AFUA_6G09670", "PF00067:competent"),
+            ("AFUA_6G09680", "PF00891:competent"),
             ("AFUA_6G09730", "PF00067:truncated_model"),
             ("AFUA_6G09770", "PF19086:truncated_model"),
             ("AFUA_6G12060", "PF01494:truncated_model"),
@@ -601,6 +638,35 @@ class TestTheRows:
         (cys,) = _rows(sample, "AFUA_6G09730", "catalytic_site")
         assert cys["qualifiers"]["state"] == PRESENT and cys["qualifiers"]["observed"] == "C"
 
+    def test_the_rules_t334_added_on_real_domains(self, annotated):
+        """The three families T334 gave a rule, on their real Af293 domains, and the GD motif of the FAD monooxygenases."""
+        sample, _ = annotated
+
+        def sites(locus_tag: str) -> dict[str, tuple[int, str, str]]:
+            return {
+                r["feature_id"]: (int(r["q_start"]), r["qualifiers"]["observed"], r["qualifiers"]["state"])
+                for r in _rows(sample, locus_tag, "catalytic_site")
+            }
+
+        # a serine carboxypeptidase (BGC_001): its Ser-Asp-His triad on the states wheat CPD-WII's cited residues align to
+        assert sites("AFUA_6G00310") == {
+            "serine_carboxypeptidase_triad:serine": (205, "S", PRESENT),
+            "serine_carboxypeptidase_triad:aspartate": (410, "D", PRESENT),
+            "serine_carboxypeptidase_triad:histidine": (489, "H", PRESENT),
+        }
+        # GliM's catalytic histidine (BGC_007, the gliotoxin O-methyltransferase)
+        assert sites("AFUA_6G09680") == {"methyltransf_2_catalytic_histidine:histidine": (338, "H", PRESENT)}
+        # a 107-residue fragment of a beta-lactamase-fold domain: 23 % of the model's extent
+        (fragment,) = _rows(sample, "AFUA_6G03375", "integrity_status")
+        assert fragment["qualifiers"]["status"] == TRUNCATED_MODEL and fragment["qualifiers"]["coverage"] < 0.25
+        # the GD motif (FxxGD) of the degraded FAD monooxygenase is there: only its GxGxxG lost a glycine
+        assert {k: v for k, v in sites("AFUA_6G13970").items() if ":gd_" in k} == {
+            "fad_class_a_monooxygenase:gd_gly": (305, "G", PRESENT),
+            "fad_class_a_monooxygenase:gd_asp": (306, "D", PRESENT),
+        }
+        (status,) = _rows(sample, "AFUA_6G13970", "integrity_status")
+        assert status["qualifiers"]["lost_essential_sites"] == ["gxgxxg_gly2"]
+
     def test_the_fmo_like_extent(self, annotated):
         sample, _ = annotated
         (fmo,) = _rows(sample, "AFUA_6G13790", "integrity_status")
@@ -618,9 +684,9 @@ class TestTheRows:
     def test_the_summary(self, annotated):
         _, report = annotated
         summary = _summary(report)
-        assert summary["domains"]["by_status"] == {DEGRADED: 1, TRUNCATED_MODEL: 4, NOT_ASSESSED: 0, COMPETENT: 9}
-        assert summary["genes"]["by_most_severe_label"] == {DEGRADED: 1, TRUNCATED_MODEL: 4, NOT_ASSESSED: 0, COMPETENT: 8}
-        assert summary["genes"]["in_scope"] == 14 and summary["genes"]["without_a_rule_domain"] == 1
+        assert summary["domains"]["by_status"] == {DEGRADED: 1, TRUNCATED_MODEL: 5, NOT_ASSESSED: 0, COMPETENT: 11}
+        assert summary["genes"]["by_most_severe_label"] == {DEGRADED: 1, TRUNCATED_MODEL: 5, NOT_ASSESSED: 0, COMPETENT: 10}
+        assert summary["genes"]["in_scope"] == 17 and summary["genes"]["without_a_rule_domain"] == 1
         assert summary["flagged"][DEGRADED] == [
             {
                 "locus_tag": "AFUA_6G13970",
@@ -630,7 +696,7 @@ class TestTheRows:
                 "reason": "essential residue(s) lost: gxgxxg_gly2 (G expected, S at 9)",
             }
         ]
-        assert summary["rules"]["sha256"] == cr.rules_sha256() and len(summary["rules"]["active"]) == 12
+        assert summary["rules"]["sha256"] == cr.rules_sha256() and len(summary["rules"]["active"]) == 15
         assert summary["min_model_coverage"] == 0.70 and summary["interproscan"]["pfam_releases"] == ["38.2"]
         (run,) = [r for r in report.tool_runs if r.annotator == ANNOTATOR]
         assert run.status == "done" and run.tool == "funsuite"
@@ -640,7 +706,7 @@ class TestTheRows:
         sample, _ = annotated
         (chunk,) = [p for p in (sample / step_reports.BGC_ANNOTATE_RAW_DIR / ANNOTATOR).iterdir() if p.is_dir()]
         text = (chunk / "alignments.sto").read_text(encoding="utf-8")
-        assert text.count("# STOCKHOLM 1.0") == 14 and "#=GF ID PF01494.26" in text and "#=GF DE fad_class_a_monooxygenase" in text
+        assert text.count("# STOCKHOLM 1.0") == 17 and "#=GF ID PF01494.26" in text and "#=GF DE fad_class_a_monooxygenase" in text
 
 
 class TestTheRun:
@@ -651,8 +717,8 @@ class TestTheRun:
         fake = _fake()
         second = _run(sample, fake=fake)
         assert fake.chunks == []  # no InterProScan task the second time
-        assert second.metadata["cache"][ANNOTATOR]["proteins_from_cache"] == 14
-        assert _summary(second)["domains"]["aligned_now"] == 0 and _summary(first)["domains"]["aligned_now"] == 14
+        assert second.metadata["cache"][ANNOTATOR]["proteins_from_cache"] == 17
+        assert _summary(second)["domains"]["aligned_now"] == 0 and _summary(first)["domains"]["aligned_now"] == 17
         assert (sample / step_reports.bgc_annotate_evidence_table(ANNOTATOR)).read_bytes() == table
 
     def test_it_reads_the_run_interproscan_ingest_makes(self, tmp_path, installed):
@@ -688,7 +754,7 @@ class TestTheRun:
         _run(sample)
         monkeypatch.setattr(catalytic, "CATALYTIC_VERSION", "test")
         again = _run(sample)
-        assert _summary(again)["domains"]["aligned_now"] == 14
+        assert _summary(again)["domains"]["aligned_now"] == 17
 
 
 # --------------------------------------------------------------------------------------------------------------------
