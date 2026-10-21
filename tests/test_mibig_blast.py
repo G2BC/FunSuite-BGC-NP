@@ -18,6 +18,7 @@ import os
 import shutil
 import subprocess
 import sys
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict
 from pathlib import Path
 from unittest.mock import patch
@@ -78,6 +79,58 @@ def _hit(query: str, subject: str, pident: float, length: int, bitscore: float =
         "evalue": 1e-30,
         "bitscore": bitscore,
     }
+
+
+PROTEIN = "MTESTPROTEINSEQUENCELONG12345"
+#: The length of each synthetic CDS that :func:`_assembly` lays on its scaffold.
+GENE_BP = 90
+
+
+def _assembly(
+    *runs: tuple[int, Sequence[str]], proteins: Mapping[str, str | None] | None = None, scaffold: str = "scaffold_1"
+) -> dict[str, SeqRecord]:
+    """A one-record assembly whose CDS carry their proteins as a genome GenBank does (T366).
+
+    It is where ``collect_bgc_cds_proteins`` reads the proteins of a BGC that has no region GenBank
+    of its own (every tool but antiSMASH): a parser's ``RawBGC.gene_annotations`` carry gene roles,
+    never a protein. Each run is ``(start, genes)``: one CDS of :data:`GENE_BP` per gene, end to end
+    from the 1-based ``start``, named by ``/locus_tag`` and carrying ``/translation`` ``PROTEIN + gene``
+    or ``proteins[gene]`` (``""`` writes an empty ``/translation``, ``None`` none). The sequence holds
+    stop codons only, so a CDS without a ``/translation`` has none to derive either.
+    """
+    chosen = proteins or {}
+    features: list[SeqFeature] = []
+    last = 0
+    for start, genes in runs:
+        for offset, gene in enumerate(genes):
+            first = start - 1 + offset * GENE_BP
+            protein = chosen.get(gene, PROTEIN + gene)
+            qualifiers = {"locus_tag": [gene], **({"translation": [protein]} if protein is not None else {})}
+            features.append(SeqFeature(FeatureLocation(first, first + GENE_BP, strand=1), type="CDS", qualifiers=qualifiers))
+            last = max(last, first + GENE_BP)
+    record = SeqRecord(Seq("TAA" * (last // 3 + 1)), id=scaffold)
+    record.features = features
+    return {scaffold: record}
+
+
+def _assembly_of(bgcs: Iterable[RawBGC], proteins: Mapping[str, str | None] | None = None) -> dict[str, SeqRecord]:
+    """:func:`_assembly` holding the CDS of each BGC's ``all_genes``, laid from its ``start``."""
+    return _assembly(*((bgc.start, bgc.all_genes) for bgc in bgcs if bgc.all_genes), proteins=proteins)
+
+
+def _region_genbank(path: Path, *genes: str) -> Path:
+    """A region GenBank as antiSMASH writes one per region: one CDS per gene with its ``/translation``."""
+    record = SeqRecord(Seq("TAA" * (len(genes) * GENE_BP // 3)), id="region", name="region", annotations={"molecule_type": "DNA"})
+    record.features = [
+        SeqFeature(
+            FeatureLocation(i * GENE_BP, (i + 1) * GENE_BP, strand=1),
+            type="CDS",
+            qualifiers={"locus_tag": [gene], "translation": [PROTEIN + gene]},
+        )
+        for i, gene in enumerate(genes)
+    ]
+    SeqIO.write(record, path, "genbank")
+    return path
 
 
 @pytest.fixture(scope="module")
@@ -597,10 +650,11 @@ class TestAnnotation:
             end=5000,
             raw_class="PKS",
             core_genes=["GENE_001"],
-            gene_annotations={
-                "GENE_001": {"translation": "MTESTPROTEINSEQUENCELONG12345"},
-                "GENE_002": {"translation": "MTESTPROTEINSEQUENCELONG67890"},
-            },
+        )
+        # A FunBGCeX BGC has no region GenBank: its proteins are the CDS of the assembly in its span.
+        assembly = _assembly(
+            (1000, ["GENE_001", "GENE_002"]),
+            proteins={"GENE_001": "MTESTPROTEINSEQUENCELONG12345", "GENE_002": "MTESTPROTEINSEQUENCELONG67890"},
         )
         key = bgc_query_key(raw_bgc, 0, {})
         mock_search.return_value = [
@@ -611,7 +665,7 @@ class TestAnnotation:
         out_dir = tmp_path / "mibig_out"
         count = annotate_raw_bgcs_with_mibig(
             raw_bgcs=[raw_bgc],
-            assembly_records=None,
+            assembly_records=assembly,
             output_dir=out_dir,
             sample_name="sample_test",
         )
@@ -663,9 +717,7 @@ class TestAnnotation:
             start=1000,
             end=5000,
             raw_class="PKS",
-            gene_annotations={
-                "GENE_001": {"translation": "MTESTPROTEINSEQUENCELONG12345"}
-            },
+            gbk_path=_region_genbank(tmp_path / "region01.gbk", "GENE_001"),
         )
 
         annotate_raw_bgcs_with_mibig(
@@ -1271,25 +1323,36 @@ class TestQueryProteinCounts:
     """T109: the proteins that are not queried are counted by reason, and the source is named."""
 
     def test_dropped_proteins_are_counted_by_reason(self):
-        bgc = RawBGC(
-            tool_name="funbgcex",
-            original_id="B1",
+        genes = ("OK_1", "SHORT", "NONE", "ABSENT")
+        assembly = _assembly(
+            (1, genes),
+            proteins={"OK_1": PROTEIN, "SHORT": "MSHORT", "NONE": "", "ABSENT": None},  # MSHORT: 6 aa < 10
             scaffold="s1",
-            start=1,
-            end=9,
-            raw_class="PKS",
-            gene_annotations={
-                "OK_1": {"translation": "MTESTPROTEINSEQUENCELONG12345"},
-                "SHORT": {"translation": "MSHORT"},  # 6 aa < 10
-                "NONE": {"translation": ""},
-                "ABSENT": {},
-            },
         )
-        found = collect_bgc_cds_proteins("k", bgc)
-        assert found.proteins == [("k___OK_1", "MTESTPROTEINSEQUENCELONG12345")]
-        assert found.source == "gene_annotations"
+        bgc = RawBGC(tool_name="funbgcex", original_id="B1", scaffold="s1", start=1, end=len(genes) * GENE_BP, raw_class="PKS")
+        found = collect_bgc_cds_proteins("k", bgc, assembly)
+        assert found.proteins == [("k___OK_1", PROTEIN)]
+        assert found.source == "assembly"
         assert (found.dropped_too_short, found.dropped_no_translation, found.dropped_duplicate_name) == (1, 2, 0)
-        assert extract_bgc_cds_proteins("k", bgc) == found.proteins
+        assert {item["cds"]: item["source"] for item in found.untranslatable} == {"NONE": "assembly", "ABSENT": "assembly"}
+        assert all(item["reason"].endswith("have a stop codon first") for item in found.untranslatable)
+        assert extract_bgc_cds_proteins("k", bgc, assembly) == found.proteins
+
+    def test_the_parsers_gene_annotations_are_no_protein_source(self, tmp_path: Path):
+        """T366: ``RawBGC.gene_annotations`` hold the gene roles antiSMASH and CoreFinder parse, never a
+        protein, so a BGC with no region GenBank and no assembly CDS in its span has no query protein,
+        and its genes are not counted as CDS without a translation."""
+        region = AntiSMASHParser().parse(FIXTURES / "antismash", "fixture")[0]
+        assert region.gene_annotations
+        assert {key for ann in region.gene_annotations.values() for key in ann} == {"is_core", "is_tailoring", "function"}
+        region.gbk_path = tmp_path / "gone.gbk"
+        region.gene_annotations["STRAY"] = {"translation": PROTEIN}  # no parser writes it; nothing reads it
+
+        found = collect_bgc_cds_proteins("k", region)
+
+        assert (found.proteins, found.source) == ([], None)
+        assert (found.untranslatable, found.dropped_no_translation) == ([], 0)
+        assert "FileNotFoundError" in (found.region_gbk_problem or "")
 
     def test_a_name_seen_twice_is_kept_once_and_counted(self):
         seq = Seq("ATG" * 30)
@@ -1437,15 +1500,14 @@ class TestQueryProteinCounts:
             end=9,
             raw_class="PKS",
             gbk_path=region,
-            gene_annotations={"FALLBACK": {"translation": "MTESTPROTEINSEQUENCELONG12345"}},
         )
 
-        found = collect_bgc_cds_proteins("k", bgc)
+        found = collect_bgc_cds_proteins("k", bgc, _assembly((1, ["FALLBACK"]), proteins={"FALLBACK": PROTEIN}, scaffold="s1"))
 
         assert found.region_gbk_problem is not None
         assert found.region_gbk_problem.startswith(f"{region}: ") and expected in found.region_gbk_problem
-        assert found.source == "gene_annotations"
-        assert found.proteins == [("k___FALLBACK", "MTESTPROTEINSEQUENCELONG12345")]
+        assert found.source == "assembly"
+        assert found.proteins == [("k___FALLBACK", PROTEIN)]
         assert found.untranslatable == []
 
     def test_an_unreadable_region_genbank_with_no_other_source_leaves_no_protein(self, tmp_path: Path):
@@ -1463,18 +1525,17 @@ class TestQueryProteinCounts:
         assert "FileNotFoundError" in (found.region_gbk_problem or "")
 
 
-PROTEIN = "MTESTPROTEINSEQUENCELONG12345"
-
-
-def _diagnosed_bgc(original_id: str, *genes: str, hit: str | None = None) -> RawBGC:
+def _diagnosed_bgc(original_id: str, *genes: str, hit: str | None = None, start: int = 1) -> RawBGC:
+    """A FunBGCeX-like BGC whose span holds one :data:`GENE_BP` CDS per gene of the assembly that
+    :func:`_assembly_of` builds (``1..9`` without genes)."""
     bgc = RawBGC(
         tool_name="funbgcex",
         original_id=original_id,
         scaffold="scaffold_1",
-        start=1,
-        end=9,
+        start=start,
+        end=start - 1 + len(genes) * GENE_BP if genes else start + 8,
         raw_class="PKS",
-        gene_annotations={gene: {"translation": PROTEIN + gene} for gene in genes},
+        all_genes=list(genes),
     )
     if hit:
         bgc.mibig_top_hit = {"accession": hit, "method": "upstream:antiSMASH@8.0.4"}
@@ -1495,7 +1556,11 @@ class TestSearchDiagnostics:
         return _kcb_database(tmp_path / "gliotoxin-databases")
 
     def _search(self, bgcs, tmp_path: Path, database: Path, rows, **kwargs):
-        """Annotate ``bgcs`` with DIAMOND replaced by ``rows``: (block written to the summary, out-param)."""
+        """Annotate ``bgcs`` with DIAMOND replaced by ``rows``: (block written to the summary, out-param).
+
+        The proteins come from the assembly of :func:`_assembly_of` unless ``assembly_records`` is given.
+        """
+        kwargs.setdefault("assembly_records", _assembly_of(bgcs))
         out_param: dict = {}
         replacement = {"side_effect": rows} if isinstance(rows, BaseException) else {"return_value": rows}
         with patch("funsuite_bgc_np.mibig_blast.run_diamond_search", **replacement):
@@ -1507,11 +1572,11 @@ class TestSearchDiagnostics:
         return summary["search"]["diagnostics"]
 
     def test_the_block_tells_skipped_empty_and_searched_bgcs_apart(self, tmp_path: Path, database: Path):
-        own = _diagnosed_bgc("region001", "G1", hit="BGC0000361.5")
+        own = _diagnosed_bgc("region001", hit="BGC0000361.5")
         empty = RawBGC(tool_name="smips", original_id="a1", scaffold="scaffold_1", start=1, end=9, raw_class="x")
-        searched = _diagnosed_bgc("BGC_1", "G1", "G2")
-        searched.gene_annotations["SHORT"] = {"translation": "MSHORT"}
-        block = self._search([own, empty, searched], tmp_path, database, [])
+        searched = _diagnosed_bgc("BGC_1", "G1", "G2", "SHORT", start=101)  # no CDS of it in the span of `empty`
+        bgcs = [own, empty, searched]
+        block = self._search(bgcs, tmp_path, database, [], assembly_records=_assembly_of(bgcs, {"SHORT": "MSHORT"}))
 
         key = bgc_query_key(searched, 2, {})
         assert block["bgcs"] == {
@@ -1543,7 +1608,7 @@ class TestSearchDiagnostics:
         assert by_status["skipped_parser_hit"]["diamond"] is None
         assert by_status["skipped_parser_hit"]["query_proteins"] is None
         assert by_status["no_query_proteins"]["protein_source"] is None and by_status["no_query_proteins"]["diamond"] is None
-        assert (by_status["searched"]["bgc_key"], by_status["searched"]["protein_source"]) == (key, "gene_annotations")
+        assert (by_status["searched"]["bgc_key"], by_status["searched"]["protein_source"]) == (key, "assembly")
         assert by_status["searched"]["query_proteins"] == 2
         assert by_status["searched"]["diamond"] == asdict(KcbBgcCounts())
 
@@ -1555,31 +1620,35 @@ class TestSearchDiagnostics:
         real = (FIXTURES / "antismash" / "NC_007199.1.region001.gbk").read_text(encoding="utf-8")
         truncated = tmp_path / "region001.gbk"
         truncated.write_text(real[: len(real) // 3], encoding="utf-8")
-        broken = _diagnosed_bgc("BGC_1", "G1", "G2")
+        untranslatable = [f"NOTR{n}" for n in range(5)]
+        broken = _diagnosed_bgc("BGC_1", "G1", "G2", *untranslatable)
         broken.gbk_path = truncated
-        broken.gene_annotations.update({f"NOTR{n}": {} for n in range(5)})
-        lonely = _diagnosed_bgc("BGC_2")
+        lonely = _diagnosed_bgc("BGC_2", start=5001)  # no CDS of the assembly in its span
         lonely.gbk_path = tmp_path / "gone.gbk"
         broken_key, lonely_key = bgc_query_key(broken, 0, {}), "funbgcex_scaffold_1_BGC_2"
+        assembly = _assembly_of([broken], dict.fromkeys(untranslatable))  # no /translation, stop codons only
 
         with caplog.at_level("WARNING", logger="funsuite_bgc_np.mibig_blast"):
-            block = self._search([broken, lonely], tmp_path, database, [])
+            block = self._search([broken, lonely], tmp_path, database, [], assembly_records=assembly)
 
         messages = [record.getMessage() for record in caplog.records]
         about_broken = [m for m in messages if m.startswith(f"{broken_key}: ")]
         assert len(about_broken) == 2  # once for the file, once for the CDS
         assert f"its region GenBank cannot be used ({truncated}: ValueError: " in about_broken[0]
-        assert "the query proteins come from the gene annotations of its parser instead" in about_broken[0]
-        assert "5 CDS without a derivable translation not searched: NOTR0 (no translation in the parser's gene annotation); " in about_broken[1]
+        assert "the query proteins come from the CDS of the assembly that overlap its span instead" in about_broken[0]
+        assert (
+            "5 CDS without a derivable translation not searched: "
+            "NOTR0 (no /translation and its nucleotides have a stop codon first); "
+        ) in about_broken[1]
         assert "; and 2 more (all listed in the summary" in about_broken[1]
         (about_lonely,) = [m for m in messages if m.startswith(f"{lonely_key}: ")]
         assert "no other source gave a protein, so nothing is searched for it" in about_lonely
 
         rows = {row["bgc_key"]: row for row in block["per_bgc"]}
         assert rows[broken_key]["region_gbk_problem"].startswith(f"{truncated}: ValueError: ")
-        assert rows[broken_key]["protein_source"] == "gene_annotations" and rows[broken_key]["query_proteins"] == 2
-        assert [item["cds"] for item in rows[broken_key]["untranslatable_cds"]] == [f"NOTR{n}" for n in range(5)]
-        assert {item["source"] for item in rows[broken_key]["untranslatable_cds"]} == {"gene_annotations"}
+        assert rows[broken_key]["protein_source"] == "assembly" and rows[broken_key]["query_proteins"] == 2
+        assert [item["cds"] for item in rows[broken_key]["untranslatable_cds"]] == untranslatable
+        assert {item["source"] for item in rows[broken_key]["untranslatable_cds"]} == {"assembly"}
         assert rows[lonely_key]["status"] == "no_query_proteins" and "FileNotFoundError" in rows[lonely_key]["region_gbk_problem"]
         assert block["bgcs"]["region_gbk_unreadable"] == {"count": 2, "ids": [broken_key, lonely_key]}
         assert block["query_proteins"]["dropped_no_translation"] == 5
@@ -1596,16 +1665,15 @@ class TestSearchDiagnostics:
             ",Fungus,BGC no.,Scaffold,Start position,End position,Locus tag start,Locus tag end,"
             "Number of genes,Core enzymes,Duplicated fungal proteins,Duplicated human homologues,"
             "Similar BGC,Similarity score,Metabolite from similar BGC,Pfam domains\n"
-            '0,Aspergillus fumigatus Af293,1,scaffold_1,1,9,G1,G2,2,PKS,none,none,FBGC00287,80,'
+            '0,Aspergillus fumigatus Af293,1,scaffold_1,1,180,G1,G2,2,PKS,none,none,FBGC00287,80,'
             'fumagillin/pseurotin,"[G1: KAsynt]"\n',
             encoding="utf-8",
         )
         (allbgcs / "funbgcex_manifest.json").write_text('{"version": "1.0.1"}', encoding="utf-8")
         funbgcex = FunBGCeXParser().parse(allbgcs, "s")[0]
-        assert funbgcex.mibig_top_hit is None
-        funbgcex.gene_annotations = {gene: {"translation": PROTEIN + gene} for gene in ("G1", "G2")}
+        assert funbgcex.mibig_top_hit is None and funbgcex.all_genes == ["G1", "G2"]  # its proteins: the assembly's CDS
         entry = funbgcex.funbgcs_similar_bgc.model_copy()
-        own = _diagnosed_bgc("region001", "G1", hit="BGC0000361.5")  # antiSMASH-like: a MIBiG hit already
+        own = _diagnosed_bgc("region001", hit="BGC0000361.5")  # antiSMASH-like: a MIBiG hit already
 
         key = bgc_query_key(funbgcex, 1, {})
         lengths = len(PROTEIN) + 2
@@ -1625,7 +1693,7 @@ class TestSearchDiagnostics:
         assert own.mibig_top_hit["accession"] == "BGC0000361.5"
 
     def test_nothing_queried_is_not_diamond_returning_nothing(self, tmp_path: Path, database: Path):
-        own = _diagnosed_bgc("region001", "G1", hit="BGC0000361.5")
+        own = _diagnosed_bgc("region001", hit="BGC0000361.5")
         empty = RawBGC(tool_name="smips", original_id="a1", scaffold="scaffold_1", start=1, end=9, raw_class="x")
         nothing = self._search([own, empty], tmp_path, database, AssertionError("nothing to search"))
         assert nothing["outcome"] == "nothing_queried"
@@ -1673,15 +1741,16 @@ class TestSearchDiagnostics:
         assert (diamond["raw_rows"], diamond["rows_kept"], diamond["references_ranked"]) == (2680, 30, 10)
         assert out_param["bgcs"]["ranked"] == 1 and len(region.metadata["mibig_hits"]) == 10
         assert out_param["query_proteins"]["queried"] == out_param["per_bgc"][0]["query_proteins"] == 32
-        assert out_param["per_bgc"][0]["protein_source"] in {"region_gbk", "assembly", "gene_annotations"}
+        assert out_param["per_bgc"][0]["protein_source"] == "region_gbk"
 
     def test_a_reused_search_keeps_the_counts_of_the_summary_it_reuses(self, tmp_path: Path, database: Path):
         bgcs = [_diagnosed_bgc("BGC_1", "G1", "G2")]
         key = bgc_query_key(bgcs[0], 0, {})
         rule = tmp_path / "rule"
         rows = [_hit(f"{key}___G1", "BGC0000001.5|c1|1-9|+|protA|a|P1.1", 30, len(PROTEIN) + 2)]
+        assembly = _assembly_of(bgcs)
         with patch("funsuite_bgc_np.mibig_blast.run_diamond_search", return_value=rows):
-            annotate_raw_bgcs_with_mibig(bgcs, output_dir=rule, sample_name="s", custom_db_dir=database)
+            annotate_raw_bgcs_with_mibig(bgcs, assembly, output_dir=rule, sample_name="s", custom_db_dir=database)
         rule_json = rule / "s_mibig_blast.json"
         recorded = json.loads(rule_json.read_text(encoding="utf-8"))["search"]["diagnostics"]
         assert recorded["diamond"]["removed_by_identity"] == 1
@@ -1689,7 +1758,7 @@ class TestSearchDiagnostics:
         out_param: dict = {}
         with patch("funsuite_bgc_np.mibig_blast.run_diamond_search", side_effect=AssertionError("searched again")):
             annotate_raw_bgcs_with_mibig(
-                bgcs, output_dir=tmp_path / "out", sample_name="s", custom_db_dir=database, reuse_summary=rule_json, diagnostics=out_param
+                bgcs, assembly, output_dir=tmp_path / "out", sample_name="s", custom_db_dir=database, reuse_summary=rule_json, diagnostics=out_param
             )
         assert out_param == recorded
         assert json.loads((tmp_path / "out" / "s_mibig_blast.json").read_text(encoding="utf-8"))["reused_from"] == str(rule_json)
@@ -1703,8 +1772,9 @@ class TestSearchDiagnostics:
             _hit(f"{key}___G2", "BGC0000001.5|c1|1-9|+|protB|a|P2.1", 90, len(PROTEIN) + 2),
         ]
         rule = tmp_path / "rule"
+        assembly = _assembly_of(bgcs)
         with patch("funsuite_bgc_np.mibig_blast.run_diamond_search", return_value=rows):
-            annotate_raw_bgcs_with_mibig(bgcs, output_dir=rule, sample_name="s", custom_db_dir=database)
+            annotate_raw_bgcs_with_mibig(bgcs, assembly, output_dir=rule, sample_name="s", custom_db_dir=database)
         rule_json = rule / "s_mibig_blast.json"
         legacy = json.loads(rule_json.read_text(encoding="utf-8"))
         del legacy["search"]["diagnostics"]  # what T98 wrote
@@ -1714,7 +1784,7 @@ class TestSearchDiagnostics:
         out_param: dict = {}
         with patch("funsuite_bgc_np.mibig_blast.run_diamond_search", side_effect=AssertionError("searched again")):
             count = annotate_raw_bgcs_with_mibig(
-                fresh, output_dir=tmp_path / "out", sample_name="s", custom_db_dir=database, reuse_summary=rule_json, diagnostics=out_param
+                fresh, assembly, output_dir=tmp_path / "out", sample_name="s", custom_db_dir=database, reuse_summary=rule_json, diagnostics=out_param
             )
         assert count == 1 and fresh[0].mibig_top_hit["accession"] == "BGC0000001.5"  # the rankings were reused
         assert out_param["outcome"] == "not_recorded" and out_param["diamond"] == {"status": "not_recorded"}
@@ -1729,7 +1799,7 @@ class TestSearchDiagnostics:
         assert "diagnostics" not in MIBIG_REUSE_FIELDS and "diagnostics" not in record
 
     def test_the_log_sentence_says_what_the_numbers_count(self, tmp_path: Path, database: Path):
-        bgcs = [_diagnosed_bgc("region001", "G1", hit="BGC0000361.5"), _diagnosed_bgc("BGC_1", "G1", "G2")]
+        bgcs = [_diagnosed_bgc("region001", hit="BGC0000361.5"), _diagnosed_bgc("BGC_1", "G1", "G2")]
         key = bgc_query_key(bgcs[1], 1, {})
         rows = [_hit(f"{key}___G1", "BGC0000001.5|c1|1-9|+|protA|a|P1.1", 30, len(PROTEIN) + 2)]
         sentence = describe_mibig_search(self._search(bgcs, tmp_path, database, rows))
