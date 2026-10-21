@@ -262,6 +262,19 @@ def _read_corefinder_pickles(directory: Path) -> dict[str, dict[str, Any]]:
     return regions
 
 
+def _in_bgc_gene_order(tags: Iterable[str], bgc: ConsolidatedBGC) -> list[str]:
+    """Each of ``tags`` once, in the order of ``bgc.genes``, then any the BGC does not hold, sorted (T328).
+
+    ``bgc.genes`` is in genome order (by start coordinate, as :class:`ConsensusMerger` builds it), so a list written
+    this way reads along the cluster, beside its ``genes``; a tag that names no gene of the BGC has no coordinate here
+    and goes after them, by locus tag. The result depends on the tags and the BGC only, never on the order of a set or
+    of the source, so two consolidations of the same inputs write the same bytes.
+    """
+    wanted = set(tags)
+    ordered = list(dict.fromkeys(gene.locus_tag for gene in bgc.genes if gene.locus_tag in wanted))
+    return ordered + sorted(wanted.difference(ordered), key=str)
+
+
 def _record_corefinder_failure(
     report: ConsolidatedSampleReport,
     cf_dir: Path,
@@ -1521,6 +1534,10 @@ class ConsolidationEngine:
                 cf_product = cf_match.get("product", "Other")
                 cf_core = set(cf_match.get("core_genes", []))
                 cf_tailoring = set(cf_match.get("tailoring_genes", []))
+                # Written in genome order, never in set order (T328: the order of a set of strings follows the
+                # process's hash seed, so two runs on the same inputs wrote different bytes).
+                core_genes = _in_bgc_gene_order(cf_core, bgc)
+                tailoring_genes = _in_bgc_gene_order(cf_tailoring, bgc)
                 gene_func_map = {
                     g.get("locus_tag"): g.get("gene_function", "")
                     for g in cf_match.get("genes", [])
@@ -1533,8 +1550,8 @@ class ConsolidationEngine:
                 )
                 if existing_ev:
                     existing_ev.raw_class = cf_product
-                    existing_ev.metadata["core_genes"] = list(cf_core)
-                    existing_ev.metadata["tailoring_genes"] = list(cf_tailoring)
+                    existing_ev.metadata["core_genes"] = core_genes
+                    existing_ev.metadata["tailoring_genes"] = tailoring_genes
                     if method_label:
                         existing_ev.method = method_label
                 else:
@@ -1550,8 +1567,8 @@ class ConsolidationEngine:
                             score=None,
                             method=method_label,
                             metadata={
-                                "core_genes": list(cf_core),
-                                "tailoring_genes": list(cf_tailoring),
+                                "core_genes": core_genes,
+                                "tailoring_genes": tailoring_genes,
                             },
                         )
                     )
