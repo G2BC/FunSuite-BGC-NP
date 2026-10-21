@@ -1,6 +1,6 @@
 # T349 · Annotation: a DAG edge before the steps that would read the annotation (decision card)
 
-**Status:** todo (decision needed: keep Chemical Classification and Bioactivity & Properties on their inputs, or add an edge from BGC Annotate before a step that reads its summaries)
+**Status:** done (decided 2026-10-21, decision 42: option A, keep as built; nothing to change)
 
 **Feature:** BGC Annotate (Step 2)
 
@@ -8,6 +8,14 @@ BGC Annotate (Step 2) · effort S to M (the option chosen) · depends on: T280 (
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, `docs/pipeline_five_steps.md` §5 and
 `docs/data_dictionary.md` §8.K.
+
+## Decided (the user, 2026-10-21, decision 42)
+
+- Option A: Chemical Classification and Bioactivity & Properties keep their inputs (decision 30 stands); the summaries reach
+  the user through the merged dataset, the exports and the report, and `load_annotation_features` stays the documented reader
+  for the day a consumer is specified (then C or B by a new decision, as the card's recommendation says).
+- Card T368 (C223, decision 42) brings BGC Annotate's results into every output the user named (the web interface, the JSON, the
+  dashboards, the ZIP download); with this answer it does not make Steps 4 and 5 read them.
 
 ## Why this card exists
 

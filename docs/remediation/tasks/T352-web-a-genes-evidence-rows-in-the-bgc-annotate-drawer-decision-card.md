@@ -1,6 +1,6 @@
 # T352 · Web: a gene's evidence rows in the BGC Annotate drawer (decision card)
 
-**Status:** todo (decision needed: serve a gene's evidence rows to the web, or keep the drawer to the ids and the file name)
+**Status:** todo (decided 2026-10-21, decision 42: option B, serve one BGC's gene evidence rows through an endpoint, with T350)
 
 **Feature:** BGC Annotate (Step 2)
 
@@ -8,6 +8,15 @@ BGC Annotate (Step 2) · effort S (A) to M (B, C) · depends on: T281 (stacked b
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, `docs/bgc_annotate.md` §2.2, §2.5, §2.7 and §3.1, and
 `docs/data_dictionary.md` §8.A, §8.B and §8.E.
+
+## Decided (the user, 2026-10-21, decision 42)
+
+- The sheet's answer A, "Decide with T350": T350 is decided B, so this card's option B applies (its recommendation):
+  `GET /api/results/annotation-evidence?sample=<s>&bgc=<id>` reads the gene evidence tables of the sample's
+  `bgc_annotate/evidence/` (the server's rules: `plain_name`, paths resolved inside the results tree, the body caps, no CORS)
+  and returns the rows whose `bgc_ids` hold the BGC; the drawer fetches them when a gene opens and shows the rows behind its
+  `evidence_ids` with tool, version, method, level hint and qualifiers (`evidenceRowsOf`, `EvidenceRowsTable`). Spec §2.5's
+  "never the evidence tables" gains the server as a reader: a spec change. One endpoint pattern with T350's.
 
 ## Why this card exists (written by T281 on 2026-10-21)
 

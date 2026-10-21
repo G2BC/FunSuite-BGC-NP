@@ -1,6 +1,6 @@
 # T331 · Annotation: the PI reviews the TF list's validation issues, the transposable-element families and the known regulators (decision card)
 
-**Status:** todo (decision needed: the PI's answers to the six questions below)
+**Status:** todo (decided 2026-10-21, decision 42: accept the six recommendations, not wait for the PI; question 6 has no written recommendation)
 
 **Feature:** BGC Annotate (Step 2)
 
@@ -8,6 +8,26 @@ BGC Annotate (Step 2) · effort S · depends on: T276 (stacked below) · decisio
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, `docs/bgc_annotate.md` §5, P12 and §15,
 `docs/tf_list_validation.md` and the files listed under **Files**.
+
+## Decided (the user, 2026-10-21, decision 42)
+
+- The sheet's answer A, "Accept the six recommendations", not B, "Wait for the PI". The sheet named the six as "IPR012294
+  through SSF55945; IPR012340 as the PI's own addition; roles of 14 superfamilies; the TE family query; adding LovE (Q9Y7D3);
+  genome-wide counts after InterProScan moved to BGC proteins." Read against the questions below:
+  1. Keep matching IPR012294 through SSF55945 (`conditional`), as T276 built it.
+  2. Keep IPR012340, with source "PI" (the PI's own addition).
+  3. and 4. The 14 homologous-superfamily entries keep the roles decision 39 confirmed (the seven non-`conditional` ones of
+     question 3 included), and `te_domains.tsv` stays as its recorded query built it: the sheet names both without a change, and
+     no other recommendation is written for them in this card, the sheet or T276's pull request (#239).
+  5. Add LovE, Q9Y7D3 (*A. terreus*), to `known_regulators.tsv`, with a citation (the card suggests the lovastatin cluster
+     paper; the sheet names none). The rest of question 5 (every characterized ortholog or one organism per seed, the optional
+     `funregulation` list) has no recommendation written and stays as built.
+  6. **No recommendation is written** for the genome-wide counts (the card, the sheet and #239 name the question only). The
+     answer does not decide it: the agent that runs this card asks before building a genome-wide count (or dropping the
+     `interproscan_run` table); until then the BGC-gene table is what exists.
+- Whether `te_domains.tsv` (`proposed`) and `known_regulators.tsv` (`auto`) become `confirmed` is not said by the sheet: the
+  agent asks it with question 6. Once LovE is added, `funsuite setup --tools tf_known_regulators` rebuilds the database (the
+  list's sha256 changes).
 
 ## Why this card exists
 

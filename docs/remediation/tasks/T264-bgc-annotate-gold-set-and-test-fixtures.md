@@ -1,6 +1,6 @@
 # T264 · BGC Annotate: gold set and test fixtures
 
-**Status:** done, awaiting the user's gold-label review (t264-bgc-annotate-gold-set-and-fixtures, <this commit>; the gold set, leakage list and tiny set built by `make_gold_set.py` from MIBiG 4.0 (Zenodo 14835872, sha256-pinned) and 16 Swiss-Prot entries pinned by UniSave version, rebuilt twice byte-identical; every label `curation_status=auto`; the card's compounds give 5 labels, so a 146-label extension tier waits for the user's decision (Outcome, review table); verified offline by `tests/test_annotation_fixtures.py` (22 tests) and the full gates; not verified: no annotator has run on `tiny.faa` yet, and the labels themselves are what the review checks)
+**Status:** done (gold-label review answered 2026-10-21, decision 42: extension tier kept, no expected role for the negative controls, the two §4.3 mappings approved, the review notes and the labels without evidence accepted as they are for now, a second source (T324) as future work; t264-bgc-annotate-gold-set-and-fixtures, b9c829f; the gold set, leakage list and tiny set built by `make_gold_set.py` from MIBiG 4.0 (Zenodo 14835872, sha256-pinned) and 16 Swiss-Prot entries pinned by UniSave version, rebuilt twice byte-identical; every label still `curation_status=auto` in the files until the answers are applied there; the card's compounds give 5 labels, the 146-label extension tier is kept; verified offline by `tests/test_annotation_fixtures.py` (22 tests) and the full gates; not verified: no annotator has run on `tiny.faa` yet)
 
 **Feature:** BGC Annotate (Step 2)
 
@@ -9,6 +9,25 @@ BGC Annotate (Step 2), phase 1 · effort M · depends on: T263 · spec: `docs/bg
 **Order.** After T263; annotator cards use its `tiny` protein set; T282 uses the gold set.
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, the spec named above and the files listed under **Files**.
+
+## Decided (the user, 2026-10-21, decision 42)
+
+The gold-label review of this card's Outcome (items 1 to 6) is answered:
+
+- **Item 1** (G1): A, keep the extension tier (146 of the 151 labels).
+- **Items 2 and 3** (G4): B, accept the 10 review notes of `gold/review.tsv` and the 25 labels whose MIBiG function records no
+  evidence as they are; the option's words are "Accept them as they are for now".
+- **Item 4** (G2): A, the negative controls have no expected role: any biosynthetic role given to one is a false positive
+  (`housekeeping_likely` is not expected). The eight controls stay as chosen.
+- **Item 5** (G3): A, approve the two FunSuite mappings of spec §4.3: `Maturation` becomes `activation_processing`, `Precursor`
+  becomes `scaffold_biosynthesis`.
+- **Item 6** (card T324): its option 1, a second source curated by the user, with the user's note "future work": T324 is not run
+  now.
+
+So T282 is unblocked; T348 (decided A the same day) confirms the class map with the PI before T282 calibrates. Not done by the
+board change that records this: the answers are not yet in `gold/gold_expected.tsv`, where every label is still
+`curation_status=auto` (the fixture README says the review changes it to `confirmed`, or to `rejected` with the reason; no label
+was rejected), and T282 publishes no metric on an `auto` label (its step 5).
 
 ## Decided (the user, 2026-10-19)
 

@@ -1,12 +1,24 @@
 # T346 · Annotation: where P4's primary-metabolism KEGG ortholog list comes from (decision card)
 
-**Status:** todo (decision needed: commit a KO list drawn from named KEGG maps, build it at setup, change P4's source, or keep P4 inactive)
+**Status:** todo (decided 2026-10-21, decision 42: option A, commit a KO list drawn from named KEGG maps)
 
 **Feature:** BGC Annotate (Step 2)
 
 BGC Annotate (Step 2) · effort S (M for option B) · depends on: T279 (stacked below) · helps: T282
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md` and `docs/bgc_annotate.md` §6.2 (P4) and §23.
+
+## Decided (the user, 2026-10-21, decision 42)
+
+- Option A (the sheet's B, "Commit a list drawn from named KEGG maps now"; the card recommended D then A). Build the list once
+  with a maintainer script beside it (like `build_housekeeping.py`) from named KEGG "Metabolism" maps (central carbon,
+  amino-acid, nucleotide, lipid, cofactor and energy metabolism; 01110 and the 009xx secondary-metabolite maps left out),
+  recording the maps, their KEGG release and every query; accept the terms' silence and flag the file for decision 13's review,
+  as T278's six KEGG ids are. The Task (A) applies: `primary_metabolism_kos.yaml` filled and its `version` raised, spec §6.2 P4
+  and §23, `NOTICE`, `docs/third_party_licenses.md`, and the test that pins the empty list (`tests/test_annotation_reconcile.py`);
+  the reconciliation version changes with the file, and P4 then flags genes.
+- The script queries KEGG's REST API ("made available only for academic use by academic users") once, run by the maintainer;
+  nothing queries KEGG at setup or at run time.
 
 ## Why this card exists
 

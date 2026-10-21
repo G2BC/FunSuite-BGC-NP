@@ -1,6 +1,6 @@
 # T341 · Annotation: TCDB's pins break setup whenever TCDB changes (decision card)
 
-**Status:** todo (decision needed: keep the pins and renew them by a card each time TCDB changes, as T274 built it, or keep a pinned snapshot that does not move, or accept the snapshot of the day of setup with its sha256 recorded)
+**Status:** done (decided 2026-10-21, decision 42: option A, keep as built; nothing to change)
 
 **Feature:** BGC Annotate (Step 2)
 
@@ -8,6 +8,13 @@ BGC Annotate (Step 2) · effort S (A, C) to M (B) · depends on: T274 (stacked b
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md` and `docs/bgc_annotate.md` §21 items 1, 2
 and 7.
+
+## Decided (the user, 2026-10-21, decision 42)
+
+- Option A (the card recommended B): keep the four pins as T274 built them (sizes, sha256 and the snapshot date 2026-10-21).
+  When `funsuite setup --tools tcdb` fails because TCDB changed, a new card downloads the new snapshot, renews the four pins and
+  the date, re-measures the fixture's rows and records what changed. B (a deposit of the snapshot) and C (the snapshot of the
+  day) are not taken.
 
 ## Why this card exists
 

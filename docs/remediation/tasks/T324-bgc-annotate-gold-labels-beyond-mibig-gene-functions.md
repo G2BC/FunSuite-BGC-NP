@@ -1,11 +1,18 @@
 # T324 · BGC Annotate: gold labels beyond MIBiG's gene functions
 
-**Status:** todo (decision needed: whether to add gold labels from a second source; T264's review item 6)
+**Status:** todo (decided 2026-10-21, decision 42: option 1, a second source curated by the user, as future work)
 
 **Feature:** BGC Annotate (Step 2)
 
 BGC Annotate (Step 2), phase 1 · effort M · depends on: T264 (and the user's review of its gold labels) · spec:
 `docs/bgc_annotate.md` §4.3, §5 rule 5, §10
+
+## Decided (the user, 2026-10-21, decision 42)
+
+- Option 1 (the sheet's A, "Add a second source, curated by you"), with the user's note: "future work". The card is not run
+  now: T282, unblocked by T264's answered review, runs on the MIBiG gold set, in which `resistance_immunity` and
+  `other_enzymatic` have no gold label. When it is run, its Task card applies as written (each role assigned or confirmed by the
+  user, never by keyword).
 
 ## Why this card exists (T264, 2026-10-20)
 

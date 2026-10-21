@@ -1,12 +1,21 @@
 # T303 · Web: the navigation strip no longer fits at 1366 and 1440 px with the five-step labels
 
-**Status:** todo (decision needed: accept the scroll, or which compact form of the step tabs)
+**Status:** todo (decided 2026-10-21, decision 42: option B, compact step tabs: no icons on the four step tabs and `px-2` padding)
 
 **Feature:** Five steps (found while running T253)
 
 Web · effort S · depends on: T253 (its branch) · spec: `docs/pipeline_five_steps.md` §3.8 (Navbar labels are badge + display
 title from the catalogue), CLAUDE.md "Pages must fit 390 and 320 px" (T124: a change to the Navbar is compared with the base at
 1280, 1024 and 768 px, where it must not move a pixel), T161/T180 (a strip of tabs scrolls sideways and reveals a focused tab)
+
+## Decided (the user, 2026-10-21, decision 42)
+
+- Option B, "Compact step tabs": the four step tabs lose their icons (the badge names the step) and every tab's padding goes
+  from `px-3` to `px-2`; the labels stay the catalogue's (§3.8). The Task card applies as written: the strip measured at 1440,
+  1366, 1280, 1024, 768, 390 and 320 px, light and dark, against the base, with the header's height unmoved at 1280, 1024 and
+  768 px.
+- T351 (the BGC Annotate step page) adds a fifth step tab to the same strip: whichever of the two cards runs second measures the
+  strip with five tabs in this compact form.
 
 ## Why this card exists (measured on 2026-10-19, branch `t253-five-steps-web-stages-and-labels-from-one-catalogue`)
 

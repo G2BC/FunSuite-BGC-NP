@@ -1,12 +1,20 @@
 # T333 · Annotation runner: re-read the kept raw files when only an annotator's reading changed? (decision card)
 
-**Status:** todo (decision needed: may the runner make an annotator's rows again from its kept raw files, without running the tool, when only the reading changed)
+**Status:** todo (decided 2026-10-21, decision 42: option B, a reading key beside the cache key, `interproscan_ingest` first)
 
 **Feature:** BGC Annotate (Step 2)
 
 BGC Annotate (Step 2) · effort M once decided · depends on: T265 (the runner), T316 (raw files kept per chunk), T325 · decisions 31, 41 · spec `docs/bgc_annotate.md` §2.1, §12.6
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, `docs/bgc_annotate.md` §2.1 and §12, and the files listed under **Files**.
+
+## Decided (the user, 2026-10-21, decision 42)
+
+- Option B, limited to `interproscan_ingest` first (the card's recommendation): `AnnotatorDescription` splits `parameters` into
+  the tool run's and the reading's (`reading_parameters`); the runner keys chunks and raw files by the tool key, records the
+  reading key in each chunk, and calls a new optional `Annotator.reread(proteins, raw_dir, context)` for a chunk whose reading
+  key differs; an annotator without it runs again as today. Spec §2.1 and the manifest change, with the tests option B names.
+- T332 (decided A the same day) is such a change of reading: run first, this card spares it a full InterProScan run per tree.
 
 ## Why this card exists
 

@@ -1,6 +1,6 @@
 # T338 · Annotation: the dbCAN databases, which state no licence (decision card)
 
-**Status:** todo (decision needed: keep downloading the dbCAN databases at setup for the user's own use, as T272 built it, or ask the authors first and take `dbcan` out of the default list until they answer)
+**Status:** done (decided 2026-10-21, decision 42: option A, keep as built; nothing to change)
 
 **Feature:** BGC Annotate (Step 2)
 
@@ -8,6 +8,12 @@ BGC Annotate (Step 2) · effort S · depends on: T272 (stacked below) · helps: 
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md` and `docs/bgc_annotate.md` §9 (the run_dbcan
 row) and §19 items 3 and 7.
+
+## Decided (the user, 2026-10-21, decision 42)
+
+- Option A: keep the dbCAN databases, downloaded at setup by upstream's own command for the user's own use, never
+  redistributed, cited (dbCAN3, CAZy), and re-checked in decision 13's public-release review. No requests are drafted (B is not
+  taken), and `dbcan` stays in the default list (C is not taken); `reconcile_ignored_annotators` stays `[]`.
 
 ## Why this card exists
 

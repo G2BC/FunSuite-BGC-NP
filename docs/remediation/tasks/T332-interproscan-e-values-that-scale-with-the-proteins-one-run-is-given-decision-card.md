@@ -1,6 +1,6 @@
 # T332 · InterProScan: E-values that scale with the number of proteins one run is given (decision card)
 
-**Status:** todo (decision needed: one of the options below)
+**Status:** todo (decided 2026-10-21, decision 42: option A, record the search size in each PIRSF and PIRSR row)
 
 **Feature:** BGC Annotate (Step 2)
 
@@ -8,6 +8,16 @@ BGC Annotate (Step 2) · effort S to M once decided · depends on: T316 (stacked
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, `docs/bgc_annotate.md` §12 (items 1, 6 and 8)
 and the files listed under **Files**.
+
+## Decided (the user, 2026-10-21, decision 42)
+
+- Option A: the rows stay as InterProScan writes them, each row of these members carries the chunk's protein count in its
+  qualifiers (`search_proteins`), and spec §12 says that PIRSF / PIRSR E-values (and CATH-Gene3D's resolution near its
+  threshold) depend on the number of proteins in the chunk. The Task card applies. Options B, C and D are not taken: the card's
+  recommendation also suggested D as a request to upstream, and the sheet offered D as a separate option the user did not choose.
+- T333 (decided B the same day) names this card among the changes of reading; with its reading key in place first, this change
+  re-reads the kept raw files instead of running InterProScan again on every tree (about 82 min on Af293 chromosome 6's 177 BGC
+  proteins, T316).
 
 ## Why this card exists
 

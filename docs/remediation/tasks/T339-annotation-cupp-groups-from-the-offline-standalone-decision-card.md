@@ -1,6 +1,6 @@
 # T339 · Annotation: CUPP groups from the offline CUPP standalone (decision card)
 
-**Status:** todo (decision needed: add CUPP to BGC Annotate, opt-in or default, or leave it out)
+**Status:** todo (decided 2026-10-21, decision 42: option A, CUPP as an opt-in annotator)
 
 **Feature:** BGC Annotate (Step 2)
 
@@ -8,6 +8,14 @@ BGC Annotate (Step 2) · effort M · depends on: T272 (stacked below) · helps: 
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md` and `docs/bgc_annotate.md` §4.1 (the dropped
 terms paragraph), §8 and §19 item 9.
+
+## Decided (the user, 2026-10-21, decision 42)
+
+- Option A: add CUPP as an opt-in annotator (`cupp`, off by default on the three paths, decision 15's pattern): a helper env,
+  `funsuite setup --tools cupp` downloading the pinned Zenodo archive(s) with their md5 and a pinned sha256, a `cupp_group`
+  feature type (E3, `sequence_model_match`) through the contract's four places, the standalone command, the adapter, the web
+  record and a measured comparison with `dbcan` on NC_007199.1. One card, effort M, as the Task says; decision 38's default list
+  is unchanged (B is not taken).
 
 ## Why this card exists
 

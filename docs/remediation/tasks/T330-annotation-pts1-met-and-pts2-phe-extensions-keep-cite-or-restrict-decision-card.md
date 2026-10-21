@@ -1,6 +1,6 @@
 # T330 · Annotation: the PTS1 Met and PTS2 Phe extensions are not in the papers the spec cited: keep them with a source, or restrict the rules to the classical consensus (decision card)
 
-**Status:** todo (decision needed: keep `[SAC][KRH][LM]` / `[RK][LVI].{5}[HQ][LAF]` with a verified source, or restrict to the classical consensus)
+**Status:** todo (decided 2026-10-21, decision 42: option C, keep both rules as built until T282's benchmark, then A or B)
 
 **Feature:** BGC Annotate (Step 2)
 
@@ -8,6 +8,14 @@ BGC Annotate (Step 2) · effort S · depends on: T275 (stacked below) · helps: 
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, `docs/bgc_annotate.md` §9 (the PTS row) and
 §14 item 2, and the files listed under **Files**.
+
+## Decided (the user, 2026-10-21, decision 42)
+
+- Option C (the sheet's "Keep them until the T282 benchmark"): the extended rules stay as T275 built them, every row says
+  whether it is classical (`classical_consensus`), and nothing changes now. T282's benchmark measures whether the extended rows
+  (`classical_consensus: false`) carry signal; then A (keep them with a verified source, e.g. Petriv et al. 2004 / Kechasov et
+  al. 2020) or B (restrict to the classical consensus) follows from it, as the card's recommendation says. A note under T282's
+  status names this measurement.
 
 ## Why this card exists
 

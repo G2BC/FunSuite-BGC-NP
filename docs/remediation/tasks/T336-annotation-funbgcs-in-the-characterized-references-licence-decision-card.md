@@ -1,6 +1,6 @@
 # T336 · Annotation: FunBGCs in the characterized references under its repositories' MIT licence (decision card)
 
-**Status:** todo (decision needed: keep FunBGCs, as T270 built it, or take it out)
+**Status:** done (decided 2026-10-21, decision 42: option A, keep as built; nothing to change)
 
 **Feature:** BGC Annotate (Step 2)
 
@@ -8,6 +8,12 @@ BGC Annotate (Step 2) · effort S · depends on: T270 (stacked below) · helps: 
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md` and `docs/bgc_annotate.md` §9 (the FunBGCs row)
 and §17 item 1.
+
+## Decided (the user, 2026-10-21, decision 42)
+
+- Option A: keep FunBGCs in the characterized references under its repositories' MIT licence, cited as Tang and Matsuda 2024,
+  as T270 built it. `TOOL_DEFAULTS["bgc_annotate"]["reconcile_ignored_reference_databases"]` stays `[]`; option B (and its setup
+  change) is not taken.
 
 ## Why this card exists
 

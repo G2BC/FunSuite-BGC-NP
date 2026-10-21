@@ -1,6 +1,6 @@
 # T301 · Five steps: the default domain `source` value `Step1_Domain` (decision card)
 
-**Status:** todo (decision needed: the new value of `Step1_Domain`, or keep it)
+**Status:** todo (decided 2026-10-21, decision 42: option 1, rename `Step1_Domain` to `BgcMining_Domain`)
 
 **Feature:** Five steps
 
@@ -8,6 +8,15 @@ Five steps, phase 1 · effort S · depends on: T252 (its branch) · spec: `docs/
 
 **Order.** After T252, before the renumbering train merges (T250-T254, T265, T266), so a report never changes this
 value twice.
+
+## Decided (the user, 2026-10-21, decision 42)
+
+- Option 1, "Rename it by the §3.1 rule": `Step1_Domain` becomes `BgcMining_Domain` (the CamelCase spelling the sheet named,
+  not the plainer `bgc_mining_domain`). The Task card applies as written: the default in `chemical_structure.py`,
+  `docs/data_dictionary.md` §7.A, the §3.6 row of `docs/pipeline_five_steps.md`, the old value in `OLD_NAMES` of
+  `tests/test_report_names.py`, and a test of the default.
+- The card's Order (before the renumbering train merges) can no longer be met: the train is on `main`, so the value changes in
+  the reports written from now on.
 
 ## Why this card exists (state on 2026-10-19, branch `t252-five-steps-persisted-names-by-function`)
 

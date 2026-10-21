@@ -1,10 +1,18 @@
 # T337 · Annotation: eggNOG-mapper's search time on the default path (decision card)
 
-**Status:** todo (decision needed: keep upstream's sensitive iterative search, or a faster one, see Options)
+**Status:** todo (decided 2026-10-21, decision 42: option A, keep upstream's sensitive search until T282 measures option B)
 
 **Feature:** BGC Annotate (Step 2)
 
 BGC Annotate (Step 2) · effort S (once decided) · depends on: T271 · spec: `docs/bgc_annotate.md` §18
+
+## Decided (the user, 2026-10-21, decision 42)
+
+- Option A until T282 measures option B on the gold set (the card's recommendation; the sheet's "Keep the sensitive search
+  until T282 measures a faster one"): `TOOL_DEFAULTS["eggnog_mapper"]` keeps `--dmnd_sensmode sensitive --dmnd_iterate yes`, and
+  a sample's BGC Annotate keeps its eggNOG-mapper run of about 37 min at 10 CPUs. C and D are not taken. Once T282 has measured
+  B (the time saved and the annotations lost on the gold set), A or B is chosen again with those numbers. A note under T282's
+  status names this measurement.
 
 ## Why this card exists (T271, measured 2026-10-20)
 

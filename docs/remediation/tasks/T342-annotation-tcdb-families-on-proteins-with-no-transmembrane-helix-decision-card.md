@@ -1,6 +1,6 @@
 # T342 · Annotation: TCDB families on proteins with no transmembrane helix (decision card)
 
-**Status:** todo (decision needed: keep every TC family the card's thresholds reach, as T274 built it, and leave the topology check to reconciliation's P7, or mark or cap in the annotator the TC families TCDB holds that are not membrane transporters)
+**Status:** todo (decided 2026-10-21, decision 42: option A, P7 at the family level through `reconcile_p7_family_level = true`)
 
 **Feature:** BGC Annotate (Step 2)
 
@@ -8,6 +8,16 @@ BGC Annotate (Step 2) · effort S · depends on: T274 (stacked below), T275 · h
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md` and `docs/bgc_annotate.md` §5, §6.2 (P7), §7
 (the TCDB row) and §21 items 4, 8 and 9.
+
+## Decided (the user, 2026-10-21, decision 42)
+
+- Option A: the TCDB rows stay as built, and P7 is widened to the family level by T279's switch, as the sheet worded it: set
+  `TOOL_DEFAULTS["bgc_annotate"]["reconcile_p7_family_level"]` to `True`. A TC family row on a protein with no transmembrane
+  segment is then a P7 conflict and gives no `transport` role. No annotator change.
+- The Task's "note it in T279's card and spec §6.2 P7" becomes: flip the switch; update spec §6.2 P7 and §23 item 9 and
+  `docs/data_dictionary.md` §1.C; update the tests that pin it at `False` (`tests/test_annotation_reconcile.py`,
+  `tests/test_annotation_tf.py`, `tests/test_pipeline_runner.py`); the reconciliation version changes with it. The measured case
+  is the 6 of 19 chromosome 6 genes with a TC family and no helix (two SDRs, a GRASP, an FKBP, an acyl-CoA ligase, a P450).
 
 ## Why this card exists
 

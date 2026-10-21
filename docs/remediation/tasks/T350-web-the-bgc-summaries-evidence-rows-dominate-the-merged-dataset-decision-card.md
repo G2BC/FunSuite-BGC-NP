@@ -1,6 +1,6 @@
 # T350 · Web: the BGC summaries' evidence rows dominate the merged dataset (decision card)
 
-**Status:** todo (decision needed: keep `context_rows` in the dataset the web loads, or serve them per BGC; measure on a whole genome first)
+**Status:** todo (decided 2026-10-21, decision 42: option B, serve `context_rows` per BGC through an endpoint)
 
 **Feature:** BGC Annotate (Step 2)
 
@@ -8,6 +8,17 @@ BGC Annotate (Step 2) · effort S (A, C) to M (B) · depends on: T280 (stacked b
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, `docs/data_dictionary.md` §8.E and §8.K and
 `docs/bgc_annotate.md` §2.2.
+
+## Decided (the user, 2026-10-21, decision 42)
+
+- Option B (the card recommended C, measure a whole genome first): the dataset `GET /api/results` serves leaves
+  `context_rows` out, and `GET /api/results/annotation-context?sample=<s>&bgc=<id>` returns one BGC's rows from the report (the
+  server's security rules: `plain_name`, the report path inside the results tree, no CORS). A contract change:
+  `ConsolidatedBGC.annotation.context_rows` is absent from the dataset (`bgc.ts`, the dictionary, `dataIngestion.test.mjs`), and
+  T281's tab fetches the rows when a BGC is opened (one helper for a BGC's rows). The Task (B) applies.
+- T352 is decided with it (its option B): one endpoint pattern for both. Whether a web job's write of the merged dataset into
+  `consolidated/fungi_bgc_consolidated.json` (`enrich_consolidated_json`) keeps `context_rows` is part of this change; card T368
+  (C223) lists what each output carries.
 
 ## Why this card exists
 

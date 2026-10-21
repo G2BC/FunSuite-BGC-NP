@@ -1,12 +1,21 @@
 # T318 · Web: show a BGC's CASSIS boundary evidence (antiSMASH's own CASSIS and cassis.pl)
 
-**Status:** todo
+**Status:** todo (decided 2026-10-21, decision 42: show the CASSIS boundary evidence; where and how are still proposed by step 1)
 
 **Feature:** Step 1: one run per tool (follow-up of T259)
 
 Web (BGC page) · effort M · depends on: T259 (and T260 for the policy it writes) · spec: decision 35 (`docs/remediation/README.md`), `docs/data_dictionary.md` §2.A (written by T259), `docs/bgc_mining.md` §2.1 "Reading antiSMASH 8 output"
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, the decision and sections named above and the files listed under **Files**.
+
+## Decided (the user, 2026-10-21, decision 42)
+
+- The sheet's answer A, "Show them" (not "Not now"). The sheet asked the user to say where and how in its note, and the note
+  was left empty, so choices 1 to 3 of this card are not decided: the Task card applies as written, step 1 included (propose the
+  display with screenshots and stop for the user's answer), then steps 2 and 3.
+- Choice 3 says not to suggest that one prediction is right "unless T260 recorded such a policy": card T369 (C231, decision 42)
+  records one, the consolidation keeps the prediction with the most genes. A display drafted after T369 says which prediction
+  the consolidation kept, in the record's words.
 
 ## Why this card exists (found while running T259, 2026-10-20, base `t258-…` 3d31f7a)
 
