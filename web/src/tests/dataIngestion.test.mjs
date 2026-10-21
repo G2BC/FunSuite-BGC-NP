@@ -873,6 +873,36 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.match(dictionarySection(dictionary, 'ConsolidatedBGC'), /\| `cassis_boundary_evidence` \| `list\[CassisBoundaryEvidence\]` \|/);
   });
 
+  // T280: BGC Annotate's exports carry a gene's summary under the same names in the GFF3 and the GenBank, and a BGC's
+  // summary in columns appended after the consolidation's 22 (17 + the captain's five): a reader that takes the BGC
+  // table's columns by position does not shift. The names and the reader's columns are documented in §8.K.
+  it('should document the names of the annotation exports and append the BGC columns after the captain ones (T280)', () => {
+    const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+    const etl = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'etl.py'), 'utf-8');
+    const exporter = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'bgc_annotate', 'export.py'), 'utf-8');
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+    const section = dictionarySection(dictionary, 'load_annotation_features');
+    const gene = models.match(/GENE_ANNOTATION_EXPORT_FIELDS = \(([^)]*)\)/);
+    assert.ok(gene, 'models.py must define GENE_ANNOTATION_EXPORT_FIELDS');
+    const names = [...gene[1].matchAll(/"(\w+)"/g)].map((m) => m[1]);
+    assert.deepStrictEqual(names, ['fs_role', 'fs_class', 'fs_subclass', 'fs_level', 'fs_integrity', 'fs_method']);
+    for (const name of names) {
+      assert.ok(section.includes(`| \`${name}\` |`), `data dictionary 8.K must document ${name}`);
+    }
+    const columns = exporter.match(/ANNOTATION_FEATURE_COLUMNS: tuple\[str, \.\.\.\] = \(([^)]*)\)/);
+    assert.ok(columns, 'export.py must define ANNOTATION_FEATURE_COLUMNS');
+    const reader = [...columns[1].matchAll(/"(\w+)"/g)].map((m) => m[1]);
+    assert.deepStrictEqual(reader.slice(0, 4), ['sample_id', 'bgc_id', 'locus_tag', 'protein_id']);
+    for (const name of reader) {
+      assert.ok(section.includes(`| \`${name}\` |`), `data dictionary 8.K must document the reader's column ${name}`);
+    }
+    // the consolidation's 17 + the captain's five, then the annotation's, and only when the report carries summaries
+    assert.match(etl, /"funbgcs_similar_bgc",\n\s+\*CAPTAIN_EXPORT_FIELDS,\n\s+\]\n\s+if annotated:\n\s+headers\.extend\(BGC_ANNOTATION_EXPORT_FIELDS\)/);
+    for (const name of ['annotation_role_<role>', 'annotation_level_<level>', 'annotation_integrity_fraction', 'annotation_unknown_fraction', 'annotation_tailoring_profile', 'annotation_tf_families', 'annotation_tc_families', 'annotation_method']) {
+      assert.ok(section.includes(`\`${name}\``), `data dictionary 8.K must name the BGC column ${name}`);
+    }
+  });
+
   // T263: the BGC Annotate contract (docs/bgc_annotate.md §2-§5, decisions 31 and 38). The entities that reach the
   // dataset (the evidence row, a gene's and a BGC's summary, their flags and conflicts) are typed in bgc.ts exactly as
   // models.py declares them and documented in the dictionary's §8; the report-level entities (the tool runs, the

@@ -23,7 +23,7 @@ from __future__ import annotations
 import copy
 import math
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -34,7 +34,14 @@ from Bio.Seq import Seq, UndefinedSequenceError
 from Bio.SeqFeature import CompoundLocation, FeatureLocation, SeqFeature
 from Bio.SeqRecord import SeqRecord
 
-from .models import ConsolidatedBGC, ConsolidatedSampleReport, captain_export_facts
+from .models import (
+    ConsolidatedBGC,
+    ConsolidatedSampleReport,
+    GeneAnnotation,
+    captain_export_facts,
+    gene_annotation_export_facts,
+    gene_annotation_note,
+)
 from .ontology import scaffold_version_stem
 
 GENBANK_EXTS = (".gbk", ".gbff", ".genbank")
@@ -663,6 +670,8 @@ def export_consolidated_genbank(
       one lies within the threshold, the nearest candidate captain (``captain_export_facts``, T195).
     - type="cand_cluster": Individual tool prediction intervals with detection class and score.
     - Enriches CDS features inside clusters with /core_gene="true", /gene_kind="biosynthetic", /cluster.
+    - A report that carries BGC Annotate's summaries (T280) also gets each gene's on its CDS
+      (:func:`annotate_cds_features`); the report the consolidation writes carries none.
 
     The input's gene models are copied with their identity only (decision 34, T261:
     :func:`keep_identity_qualifiers`): their functional notes are not exported.
@@ -764,6 +773,13 @@ def export_consolidated_genbank(
                     if g_obj.origins:
                         tool_names = sorted({ev.tool_name for ev in g_obj.origins})
                         feat.qualifiers["tool_evidence"] = [", ".join(tool_names)]
+
+    # BGC Annotate's summary of each gene, when the report carries it (T280: never the report the consolidation
+    # writes, so its GenBank keeps its bytes), on its CDS by /locus_tag
+    annotations = {g.locus_tag: g.annotation for b in report.bgcs for g in b.genes if g.annotation is not None}
+    if annotations:
+        for rec in distinct_records:
+            annotate_cds_features(rec.features, annotations)
 
     # 2. Sort features and serialize to GenBank
     output_file.parent.mkdir(parents=True, exist_ok=True)
@@ -970,6 +986,117 @@ def _write_genbank(record: SeqRecord, out_file: Path) -> None:
         # Biopython rejects LOCUS names it cannot format (too long or with blanks).
         record.name = re.sub(r"[^A-Za-z0-9_.]", "_", record.name)[:16] or "BGC"
         SeqIO.write([record], str(out_file), "genbank")
+
+
+#: The directory of BGC Annotate's GenBank exports (T280) under ``bgc_annotate/exports/``: one file per consolidated BGC.
+ANNOTATED_CLUSTERS_DIR = "clusters"
+
+
+def add_gene_annotation_qualifiers(feature: SeqFeature, annotation: GeneAnnotation) -> None:
+    """Write a gene's BGC Annotate summary on its CDS ``feature`` (T280): each of ``GENE_ANNOTATION_EXPORT_FIELDS``
+    the summary holds as one qualifier (``/fs_role``, ``/fs_class``, ``/fs_subclass``, ``/fs_level``,
+    ``/fs_integrity``, ``/fs_method``) and its template summary as one more ``/note``. The qualifiers the feature
+    carried stay as they were (a ``/note`` it had keeps its place, first). Every value is a new list: a feature cut
+    from a record (``record[start:end]``) shares its qualifier lists with the record's feature, so appending to one
+    would write the note into the record, and into the next BGC cut from it, again."""
+    for name, value in gene_annotation_export_facts(annotation).items():
+        feature.qualifiers[name] = [value]
+    feature.qualifiers["note"] = [*feature.qualifiers.get("note", []), gene_annotation_note(annotation)]
+
+
+def annotate_cds_features(features: Iterable[SeqFeature], annotations: Mapping[str, GeneAnnotation]) -> list[str]:
+    """Put each gene's BGC Annotate summary on its CDS, matched by ``/locus_tag``, never by position (T280).
+
+    ``annotations`` holds the summaries by locus tag. A CDS whose ``/protein_id`` and the summary's ``protein_id`` are
+    both recorded and differ is another protein of that locus tag (an isoform the annotation was not computed on) and
+    is left as it is; a CDS with no summary is left as it is. Returns the locus tags of the CDS annotated, in order.
+    """
+    annotated: list[str] = []
+    for feature in features:
+        if feature.type != "CDS":
+            continue
+        tag = _first_qualifier(feature.qualifiers, "locus_tag")
+        annotation = annotations.get(tag) if tag else None
+        if annotation is None:
+            continue
+        protein_id = _first_qualifier(feature.qualifiers, "protein_id")
+        if protein_id and annotation.protein_id and protein_id != annotation.protein_id:
+            continue
+        add_gene_annotation_qualifiers(feature, annotation)
+        annotated.append(tag)
+    return annotated
+
+
+def annotated_slice_description(bgc: ConsolidatedBGC, start: int, end: int) -> str:
+    """The DEFINITION of a BGC's GenBank in BGC Annotate's exports: the BGC (its id, scaffold, span, class and tier,
+    as :func:`cluster_record_description` words them) and the stretch of the scaffold the record holds, 1-based
+    inclusive, which may be wider than the span: it holds every gene of the BGC whole."""
+    return (
+        f"BGC Annotate export of {cluster_record_description(bgc)}; "
+        f"the record is {bgc.scaffold}:{start}-{end}, with every gene of the BGC whole"
+    )
+
+
+@dataclass
+class AnnotatedSliceResult:
+    """Outcome of :func:`export_annotated_bgc_genbanks`: the files written, by BGC id, and each BGC that has none
+    with the reason (its scaffold is not in the GenBank, or the record carries no nucleotide sequence)."""
+
+    written: dict[str, Path] = field(default_factory=dict)
+    not_written: dict[str, str] = field(default_factory=dict)
+    cds_annotated: int = 0
+
+
+def export_annotated_bgc_genbanks(
+    genbank: Path,
+    bgcs: Sequence[ConsolidatedBGC],
+    annotations: Mapping[str, GeneAnnotation],
+    output_dir: Path,
+) -> AnnotatedSliceResult:
+    """One GenBank per consolidated BGC with BGC Annotate's summaries on its CDS, for clinker and BiG-SCAPE (T280).
+
+    Each file is cut from the GenBank the consolidation wrote (``genbank``: the input's records with their identity
+    qualifiers only and the consolidated ``region`` / ``cand_cluster`` features, decision 34), so every qualifier is the
+    consolidation's, and the summaries are added by ``/locus_tag`` (:func:`annotate_cds_features`). The record covers
+    the BGC's span widened to its genes, so a gene that overlaps the span only in part is in the file whole (a slice
+    keeps only the features wholly inside it); its DEFINITION says both (:func:`annotated_slice_description`). A BGC is
+    matched to its record as the scope of BGC Annotate matched its genes (the record id, else the same scaffold without
+    the version). The records are read one at a time, so a genome is never held whole. The files are
+    ``<output_dir>/<consolidated_id>.gbk``.
+    """
+    output_dir.mkdir(parents=True, exist_ok=True)
+    result = AnnotatedSliceResult()
+    pending = list(bgcs)
+    for record in SeqIO.parse(str(genbank), "genbank"):
+        mine = [bgc for bgc in pending if bgc.scaffold == record.id]
+        mine += [
+            bgc
+            for bgc in pending
+            if bgc not in mine and scaffold_version_stem(bgc.scaffold) == scaffold_version_stem(record.id)
+        ]
+        for bgc in mine:
+            pending.remove(bgc)
+            if not _sequence_is_defined(record.seq):
+                result.not_written[bgc.consolidated_id] = f"the record {record.id} carries no nucleotide sequence"
+                continue
+            start = min([bgc.max_start, *(g.start for g in bgc.genes)])
+            end = max([bgc.max_end, *(g.end for g in bgc.genes)])
+            start_0, end_0 = max(0, start - 1), min(len(record.seq), end)
+            piece = record[start_0:end_0]
+            piece.id = bgc.consolidated_id
+            piece.name = bgc.consolidated_id[:16]
+            piece.description = annotated_slice_description(bgc, start_0 + 1, end_0)
+            piece.annotations["molecule_type"] = record.annotations.get("molecule_type", "DNA")
+            for key in ("organism", "source", "taxonomy"):
+                if key in record.annotations:
+                    piece.annotations[key] = copy.deepcopy(record.annotations[key])
+            result.cds_annotated += len(annotate_cds_features(piece.features, annotations))
+            out_file = output_dir / f"{bgc.consolidated_id}.gbk"
+            _write_genbank(piece, out_file)
+            result.written[bgc.consolidated_id] = out_file
+    for bgc in pending:
+        result.not_written[bgc.consolidated_id] = f"its scaffold {bgc.scaffold} is not a record of {genbank.name}"
+    return result
 
 
 def export_cluster_genbanks(

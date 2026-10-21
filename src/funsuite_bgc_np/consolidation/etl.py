@@ -36,13 +36,17 @@ from .genome_io import (
 )
 from .merger import ConsensusMerger
 from .models import (
+    BGC_ANNOTATION_EXPORT_FIELDS,
     CAPTAIN_EXPORT_FIELDS,
     BigscapeMetadata,
     ConsolidatedBGC,
     ConsolidatedSampleReport,
     StarfishCaptain,
     ToolEvidence,
+    bgc_annotation_export_facts,
     captain_export_facts,
+    gene_annotation_export_facts,
+    gene_annotation_note,
 )
 from .ontology import standardize_scaffold_name
 from .parsers import (
@@ -289,6 +293,155 @@ def link_bigscape_edges(bgcs: list[ConsolidatedBGC], edges: list[dict[str, Any]]
     for edge in edges:
         edge["source_bgc"] = owner.get(edge["source"])
         edge["target_bgc"] = owner.get(edge["target"])
+
+
+def report_has_annotation(report: ConsolidatedSampleReport) -> bool:
+    """Whether any BGC or gene of ``report`` carries BGC Annotate's summary (T280): only then do the exports write it."""
+    return any(b.annotation is not None or any(g.annotation is not None for g in b.genes) for b in report.bgcs)
+
+
+def write_consolidated_tsv(report: ConsolidatedSampleReport, output_file: Path) -> None:
+    """Write tabular summary of consolidated BGCs.
+
+    The first 17 columns are the original ones, in their order; the nearest candidate captain's
+    facts (``CAPTAIN_EXPORT_FIELDS``, T195) follow them, so a reader that takes columns by position
+    does not shift. A BGC with no captain within the threshold has empty cells there, never ``0``.
+
+    A report that carries BGC Annotate's summaries (T280: the merged report BGC Annotate exports, never the one the
+    consolidation writes) has ``BGC_ANNOTATION_EXPORT_FIELDS`` after those, the cells of each BGC's summary
+    (``bgc_annotation_export_facts``; empty for a BGC with none). A report without them writes the same bytes as before.
+    """
+    annotated = report_has_annotation(report)
+    headers = [
+        "consolidated_id",
+        "organism",
+        "strain",
+        "scaffold",
+        "start",
+        "end",
+        "length_bp",
+        "consensus_class",
+        "consensus_tier",
+        "gcf_id",
+        "tool_count",
+        "tools",
+        "gene_count",
+        "core_genes",
+        "cassis_refined_bounds",
+        "top_mibig_hit",
+        "funbgcs_similar_bgc",
+        *CAPTAIN_EXPORT_FIELDS,
+    ]
+    if annotated:
+        headers.extend(BGC_ANNOTATION_EXPORT_FIELDS)
+    with open(output_file, "w", newline="", encoding="utf-8") as fh:
+        writer = csv.writer(fh, delimiter="\t")
+        writer.writerow(headers)
+        for b in report.bgcs:
+            tools = sorted({ev.tool_name for ev in b.tool_predictions})
+            core_genes = [g.locus_tag for g in b.genes if g.is_core]
+            cassis_str = f"{b.cassis_boundaries[0]}-{b.cassis_boundaries[1]}" if b.cassis_boundaries else "None"
+            mibig_desc = (
+                f"{b.mibig_top_hit.get('accession')}: {b.mibig_top_hit.get('description')}"
+                if b.mibig_top_hit
+                else "None"
+            )
+            # FunBGCeX's own FunBGCs entry, apart from the MIBiG hit (T134)
+            funbgcs_desc = (
+                f"{b.funbgcs_similar_bgc.accession}: {b.funbgcs_similar_bgc.description}"
+                if b.funbgcs_similar_bgc
+                else "None"
+            )
+            captain = captain_export_facts(b.mobilome.nearest_captain)
+            annotation = bgc_annotation_export_facts(b.annotation)
+            writer.writerow(
+                [
+                    b.consolidated_id,
+                    b.organism or report.organism or "None",
+                    b.strain or report.strain or "None",
+                    b.scaffold,
+                    b.max_start,
+                    b.max_end,
+                    b.max_end - b.max_start + 1,
+                    b.consensus_class,
+                    b.consensus_tier,
+                    b.gcf_id or "None",
+                    len(tools),
+                    ",".join(tools),
+                    len(b.genes),
+                    ",".join(core_genes) if core_genes else "None",
+                    cassis_str,
+                    mibig_desc,
+                    funbgcs_desc,
+                    *(captain.get(name, "") for name in CAPTAIN_EXPORT_FIELDS),
+                    *((annotation.get(name, "") for name in BGC_ANNOTATION_EXPORT_FIELDS) if annotated else ()),
+                ]
+            )
+
+
+def write_consolidated_gff3(report: ConsolidatedSampleReport, output_file: Path) -> None:
+    """Write GFF3 feature track for genome browsers.
+
+    A gene that carries BGC Annotate's summary (T280: the merged report BGC Annotate exports) has, on its ``CDS``
+    line, its input ``protein_id``, the ``GENE_ANNOTATION_EXPORT_FIELDS`` it holds and its template summary as ``Note``,
+    each value percent-escaped (:func:`gff3_attribute_value`); a gene without one writes the same bytes as before.
+    """
+    with open(output_file, "w", encoding="utf-8") as fh:
+        fh.write("##gff-version 3\n")
+        if report.organism:
+            fh.write(f"##species {report.organism}\n")
+        if report.strain:
+            fh.write(f"# strain: {report.strain}\n")
+        for b in report.bgcs:
+            tools_str = ",".join(sorted({ev.tool_name for ev in b.tool_predictions}))
+            attrs = [
+                f"ID={b.consolidated_id}",
+                f"Name={b.consolidated_id}",
+                f"consensus_class={b.consensus_class}",
+                f"consensus_tier={b.consensus_tier}",
+                f"tools={tools_str}",
+            ]
+            if b.organism or report.organism:
+                attrs.append(f"organism={b.organism or report.organism}")
+            if b.strain or report.strain:
+                attrs.append(f"strain={b.strain or report.strain}")
+            if b.gcf_id:
+                attrs.append(f"gcf_id={b.gcf_id}")
+            if b.mibig_top_hit:
+                attrs.append(f"mibig_hit={b.mibig_top_hit.get('accession', '')}")
+            if b.funbgcs_similar_bgc:
+                attrs.append(f"funbgcs_similar_bgc={b.funbgcs_similar_bgc.accession}")
+            # the nearest candidate captain's recorded facts, only when there is one (T195)
+            attrs.extend(
+                f"{name}={gff3_attribute_value(value)}"
+                for name, value in captain_export_facts(b.mobilome.nearest_captain).items()
+            )
+            fh.write(
+                f"{b.scaffold}\tFungiBGC-Consolidate\tgene_cluster\t{b.max_start}\t{b.max_end}\t.\t+\t.\t{';'.join(attrs)}\n"
+            )
+            for g in b.genes:
+                # GFF3's "." (not stranded) for a strand the report does not record (0), never "+" (T176)
+                g_strand = {1: "+", -1: "-"}.get(g.strand, ".")
+                g_attrs = [
+                    f"ID={b.consolidated_id}_{g.locus_tag}",
+                    f"Parent={b.consolidated_id}",
+                    f"locus_tag={g.locus_tag}",
+                    f"function={g.function}",
+                    f"is_core={g.is_core}",
+                ]
+                # Identity and the consolidation's own role only: no functional annotation of the input file
+                # is exported (decision 34, T261); BGC Annotate's summary when the report carries it (T280)
+                if g.annotation is not None:
+                    if g.annotation.protein_id:
+                        g_attrs.append(f"protein_id={gff3_attribute_value(g.annotation.protein_id)}")
+                    g_attrs.extend(
+                        f"{name}={gff3_attribute_value(value)}"
+                        for name, value in gene_annotation_export_facts(g.annotation).items()
+                    )
+                    g_attrs.append(f"Note={gff3_attribute_value(gene_annotation_note(g.annotation))}")
+                fh.write(
+                    f"{b.scaffold}\tFungiBGC-Consolidate\tCDS\t{g.start}\t{g.end}\t.\t{g_strand}\t.\t{';'.join(g_attrs)}\n"
+                )
 
 
 class ConsolidationEngine:
@@ -968,124 +1121,12 @@ class ConsolidationEngine:
             fh.write(report.model_dump_json(indent=2))
 
     def _export_tsv(self, report: ConsolidatedSampleReport, output_file: Path) -> None:
-        """Write tabular summary of consolidated BGCs.
-
-        The first 17 columns are the original ones, in their order; the nearest candidate captain's
-        facts (``CAPTAIN_EXPORT_FIELDS``, T195) follow them, so a reader that takes columns by position
-        does not shift. A BGC with no captain within the threshold has empty cells there, never ``0``.
-        """
-        headers = [
-            "consolidated_id",
-            "organism",
-            "strain",
-            "scaffold",
-            "start",
-            "end",
-            "length_bp",
-            "consensus_class",
-            "consensus_tier",
-            "gcf_id",
-            "tool_count",
-            "tools",
-            "gene_count",
-            "core_genes",
-            "cassis_refined_bounds",
-            "top_mibig_hit",
-            "funbgcs_similar_bgc",
-            *CAPTAIN_EXPORT_FIELDS,
-        ]
-        with open(output_file, "w", newline="", encoding="utf-8") as fh:
-            writer = csv.writer(fh, delimiter="\t")
-            writer.writerow(headers)
-            for b in report.bgcs:
-                tools = sorted({ev.tool_name for ev in b.tool_predictions})
-                core_genes = [g.locus_tag for g in b.genes if g.is_core]
-                cassis_str = f"{b.cassis_boundaries[0]}-{b.cassis_boundaries[1]}" if b.cassis_boundaries else "None"
-                mibig_desc = (
-                    f"{b.mibig_top_hit.get('accession')}: {b.mibig_top_hit.get('description')}"
-                    if b.mibig_top_hit
-                    else "None"
-                )
-                # FunBGCeX's own FunBGCs entry, apart from the MIBiG hit (T134)
-                funbgcs_desc = (
-                    f"{b.funbgcs_similar_bgc.accession}: {b.funbgcs_similar_bgc.description}"
-                    if b.funbgcs_similar_bgc
-                    else "None"
-                )
-                captain = captain_export_facts(b.mobilome.nearest_captain)
-                writer.writerow(
-                    [
-                        b.consolidated_id,
-                        b.organism or report.organism or "None",
-                        b.strain or report.strain or "None",
-                        b.scaffold,
-                        b.max_start,
-                        b.max_end,
-                        b.max_end - b.max_start + 1,
-                        b.consensus_class,
-                        b.consensus_tier,
-                        b.gcf_id or "None",
-                        len(tools),
-                        ",".join(tools),
-                        len(b.genes),
-                        ",".join(core_genes) if core_genes else "None",
-                        cassis_str,
-                        mibig_desc,
-                        funbgcs_desc,
-                        *(captain.get(name, "") for name in CAPTAIN_EXPORT_FIELDS),
-                    ]
-                )
+        """Write tabular summary of consolidated BGCs (:func:`write_consolidated_tsv`)."""
+        write_consolidated_tsv(report, output_file)
 
     def _export_gff3(self, report: ConsolidatedSampleReport, output_file: Path) -> None:
-        """Write GFF3 feature track for genome browsers."""
-        with open(output_file, "w", encoding="utf-8") as fh:
-            fh.write("##gff-version 3\n")
-            if report.organism:
-                fh.write(f"##species {report.organism}\n")
-            if report.strain:
-                fh.write(f"# strain: {report.strain}\n")
-            for b in report.bgcs:
-                tools_str = ",".join(sorted({ev.tool_name for ev in b.tool_predictions}))
-                attrs = [
-                    f"ID={b.consolidated_id}",
-                    f"Name={b.consolidated_id}",
-                    f"consensus_class={b.consensus_class}",
-                    f"consensus_tier={b.consensus_tier}",
-                    f"tools={tools_str}",
-                ]
-                if b.organism or report.organism:
-                    attrs.append(f"organism={b.organism or report.organism}")
-                if b.strain or report.strain:
-                    attrs.append(f"strain={b.strain or report.strain}")
-                if b.gcf_id:
-                    attrs.append(f"gcf_id={b.gcf_id}")
-                if b.mibig_top_hit:
-                    attrs.append(f"mibig_hit={b.mibig_top_hit.get('accession', '')}")
-                if b.funbgcs_similar_bgc:
-                    attrs.append(f"funbgcs_similar_bgc={b.funbgcs_similar_bgc.accession}")
-                # the nearest candidate captain's recorded facts, only when there is one (T195)
-                attrs.extend(
-                    f"{name}={gff3_attribute_value(value)}"
-                    for name, value in captain_export_facts(b.mobilome.nearest_captain).items()
-                )
-                fh.write(
-                    f"{b.scaffold}\tFungiBGC-Consolidate\tgene_cluster\t{b.max_start}\t{b.max_end}\t.\t+\t.\t{';'.join(attrs)}\n"
-                )
-                for g in b.genes:
-                    # GFF3's "." (not stranded) for a strand the report does not record (0), never "+" (T176)
-                    g_strand = {1: "+", -1: "-"}.get(g.strand, ".")
-                    g_attrs = [
-                        f"ID={b.consolidated_id}_{g.locus_tag}",
-                        f"Parent={b.consolidated_id}",
-                        f"locus_tag={g.locus_tag}",
-                        f"function={g.function}",
-                        f"is_core={g.is_core}",
-                    ]
-                    # Identity and the consolidation's own role only: no functional annotation of the input file
-                    # is exported (decision 34, T261)
-                    fh.write(
-                        f"{b.scaffold}\tFungiBGC-Consolidate\tCDS\t{g.start}\t{g.end}\t.\t{g_strand}\t.\t{';'.join(g_attrs)}\n"
-                    )
+        """Write GFF3 feature track for genome browsers (:func:`write_consolidated_gff3`)."""
+        write_consolidated_gff3(report, output_file)
 
     def run_and_integrate_bigscape(
         self,

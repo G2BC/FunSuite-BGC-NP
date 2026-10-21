@@ -3,8 +3,8 @@
 Runs the strategy named by ``bgc_annotate.strategy`` (``ensemble``: ``funsuite bgc-annotate``) with the annotators of
 ``tools.bgc_annotate``, passed even when the list is empty, so the job runs exactly the configured annotators (none:
 the report says no annotator ran). The rule's ``threads`` become ``--cpus`` and ``timeouts.bgc_annotate`` of the
-workflow config ``--timeout-min`` (T88). The evidence tables, the tools' own files and the runner's cache are written
-beside the report the rule declares.
+workflow config ``--timeout-min`` (T88). The evidence tables, the tools' own files, the runner's cache and the exports
+(``exports/``, T280) are written beside the report the rule declares.
 """
 
 import argparse

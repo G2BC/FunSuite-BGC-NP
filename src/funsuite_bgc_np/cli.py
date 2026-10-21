@@ -164,6 +164,7 @@ from .chemical_classification import ChemicalClassifier
 from .bioactivity_properties import BioactivityPropertiesPredictor, read_bioactivity_properties_input
 from .step_reports import (
     BGC_ANNOTATE_DIR,
+    BGC_ANNOTATE_EXPORTS_DIR,
     BGC_ANNOTATE_REPORT,
     BGC_MINING_DIR,
     BGC_MINING_REPORT,
@@ -1637,6 +1638,9 @@ def build_parser() -> argparse.ArgumentParser:
         "sample's P450s by MMseqs2 at 40 and 55 percent identity, with stable ids; the CYP51/CYP61 housekeeping classes "
         "and the secondary-metabolite clusters from the rows of reference_homology and eggnog_mapper; P450-reductase "
         "fusions; writes tables/p450.candidates.tsv; needs 'funsuite setup --tools mmseqs2'). "
+        "Reconciliation then gives each gene one role, level and summary, and the exports carry them: "
+        "exports/fungi_bgc_annotated.tsv (the BGC table), .gff3, fungi_bgc_annotated_genes.tsv (the gene table) and "
+        "one GenBank per BGC in exports/clusters/ (for clinker and BiG-SCAPE). "
         "With no annotator the report says that none ran.",
     )
     annotate_parser.add_argument(
@@ -1658,7 +1662,8 @@ def build_parser() -> argparse.ArgumentParser:
         dest="output_path",
         default=None,
         help="Output path for bgc_annotate.json (defaults to <sample_dir>/bgc_annotate/bgc_annotate.json). The evidence "
-        "tables (evidence/), the tools' own files (raw/) and the runner's cache (cache/) are written beside it.",
+        "tables (evidence/), the tools' own files (raw/), the runner's cache (cache/) and the exports (exports/) are "
+        "written beside it.",
     )
     annotate_parser.add_argument(
         "--annotators",
@@ -3576,6 +3581,17 @@ def main(argv: list[str] | None = None) -> int:
         for name, reason in reasons.items():
             reporter.warn(f"{name} failed: {reason}", log_file=log)
         reporter.progress(f"BGC Annotate report: {out_p} (status {report.status}).", log_file=log)
+        # T280: the exports of the summaries (bgc_annotate/exports/), or why there are none
+        exports = report.metadata.get("exports") or {}
+        exports_dir = out_p.parent / BGC_ANNOTATE_EXPORTS_DIR.name
+        if exports.get("status") == "written":
+            reporter.progress(
+                f"Exports: {exports_dir} (BGC table, GFF3 and gene table; {exports.get('genbank_files', 0)} GenBank "
+                f"file(s) in {exports_dir.name}/clusters/, {exports.get('gene_rows', 0)} gene row(s)).",
+                log_file=log,
+            )
+        elif exports.get("status") == "failed":
+            reporter.warn(str(exports.get("reason")), log_file=log)
         failed = list(reasons)
         if failed:
             reporter.warn(
@@ -3583,6 +3599,9 @@ def main(argv: list[str] | None = None) -> int:
                 "re-run searches only the others.",
                 log_file=log,
             )
+            reporter.close(ok=False)
+            return 1
+        if exports.get("status") == "failed":
             reporter.close(ok=False)
             return 1
         reporter.complete_tool(BGC_ANNOTATE, 1, 1, label, details=out_p.name)

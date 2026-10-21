@@ -70,10 +70,22 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
      re-run with nothing changed runs no tool, and a re-run after a failure searches only the proteins no chunk holds.
      One annotator keeps a state of its own there: `cache/p450/project_groups.json`, the representative table that keeps
      the ids of the P450 project groups stable from run to run (T278, §22.3).
+   - `exports/` (T280, data dictionary §8.K): the summaries in the flat formats, written by the runner last in every
+     run (from the cache too) from the report and the BGC Mining report only, and removed when the run has no summary:
+     `fungi_bgc_annotated.tsv` (the consolidation's BGC table with each BGC's counts, fractions, tailoring profile, TF
+     and TC families after its columns), `fungi_bgc_annotated.gff3` (the consolidation's GFF3 with each gene's
+     `protein_id`, `fs_role`, `fs_class`, `fs_subclass`, `fs_level`, `fs_integrity`, `fs_method` and `Note` on its
+     `CDS` line), `fungi_bgc_annotated_genes.tsv` (the gene table) and `clusters/<consolidated_id>.gbk` (one GenBank
+     per BGC, cut from the consolidation's GenBank over the span widened to the BGC's genes, the same qualifiers and a
+     `/note` on each gene's CDS, matched by `/locus_tag`, for clinker and BiG-SCAPE). The consolidation's own exports
+     (`consolidated/`) are never rewritten, and the summaries' BGC-level evidence rows are in no export (they are the
+     evidence tables). No whole-genome GenBank is exported (a third copy of the genome, 67 to 105 MB on the host's
+     genomes); the GFF3 carries the summaries at genome coordinates.
    - `logs/` as for every command (`reporting.resolve_log_root`).
-   Exports (TSV/GFF3/GBK columns) are T280's; the web tab is T281's. Every consumer-facing table (the exports) leads with the
-   sample id, `locus_tag` and `protein_id` (and `bgc_id` where relevant); the evidence tables are written per sample, so they
-   lead with `locus_tag` (decision 31). The sequence key is never a consumer's join key.
+   The web tab is T281's. Every consumer-facing table (the exports) leads with the sample id, `locus_tag` and `protein_id`
+   (and `bgc_id` where relevant; the BGC table is the consolidation's, which leads with the consolidated id); the
+   evidence tables are written per sample, so they lead with `locus_tag` (decision 31). The sequence key is never a
+   consumer's join key.
 2. **The summary blocks in the consolidated report** (decision 31). Each `GeneFeature` gets an `annotation` block and each
    `ConsolidatedBGC` an `annotation` block (T263 names the models: `GeneAnnotation`, `BgcAnnotationSummary`, the report
    `BgcAnnotateReport`, the row `AnnotationEvidence`). They hold only what reconciliation (§6) decides:
@@ -99,7 +111,12 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
    Step 1 run). It runs InterProScan itself, on the proteins of the consolidated BGCs only (decision 41, which amends decision
    32's genome-wide run in Step 1; §12), and SMIPS on that run. Step 1 never reads Step 2. Step 3 runs in parallel with Step 2 and does not read it
    (decision 30); Steps 4 and 5 keep their inputs (decision 30). A consumer of Step 2 reads the summary blocks or T280's reader,
-   never the evidence tables or raw outputs.
+   never the evidence tables or raw outputs. The reader is `load_annotation_features(sample_dir)`
+   (`bgc_annotate/export.py`, data dictionary §8.K): typed rows with the gene table's columns, read once and at once,
+   never waiting for Step 2 and never guessing: `not_available` (no report yet: Step 2 runs beside Step 3, so it may
+   still be running), `no_summary` and `stale` (a report written for another BGC Mining result) each say why and give
+   no row. No step calls it yet: Step 3 must not, and Steps 4 and 5 have no DAG edge to Step 2, so a call there would
+   depend on the order the jobs ran in (card T349 asks the user for the edge).
 6. **Determinism.** A re-run on the same inputs, tools and databases writes byte-identical evidence tables and summaries; the
    run's date is recorded once, in the report's metadata, never in a row. Rows are sorted by `locus_tag`, `annotator`,
    `feature_type`, `feature_id`, `q_start`; BGC rows by `bgc_id` then the same keys.
