@@ -81,13 +81,32 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "ref_hit_e1_min_coverage": 0.80,
         "ref_hit_e3_min_identity": 0.30,
     },
+    # BGC Annotate's eggNOG-mapper annotator (T271, decision 33, spec docs/bgc_annotate.md §18): the options of every
+    # `emapper.py` run, a constant of the code (see FIXED_SECTIONS). Each is eggNOG-mapper 3.0.0-beta6's own default
+    # (its `emapper.py` argument parser), written out so the record names it, except DIAMOND's block size and index
+    # chunks: upstream picks those from the host's memory (4 and 2 from 32 GB, 8 and 1 from 96 GB), so they are DIAMOND's
+    # own defaults here (2 and 4, upstream's choice below 32 GB) and a run does not depend on the host.
+    "eggnog_mapper": {
+        "mode": "diamond",
+        "itype": "proteins",
+        "tax_scope": "auto",
+        "target_orthologs": "all",
+        "donor_pool": "closest",
+        "evalue": 0.001,
+        "annot_evalue": 0.001,
+        "dmnd_sensmode": "sensitive",
+        "dmnd_iterate": "yes",
+        "dmnd_algo": "auto",
+        "dmnd_block_size": 2.0,
+        "dmnd_index_chunks": 4,
+    },
 }
 
 #: The sections of ``TOOL_DEFAULTS`` that are constants of the code: no ``config/config.yaml`` key, no ``funsuite``
 #: flag and no adapter option reads them (nothing to set, by decision), so the tests that tie every section to a
 #: config key and a flag leave them out. They are still recorded: in the Step 2 report (``routing``) and, for a web
 #: job, in ``metadata["parameters"]`` (T235).
-FIXED_SECTIONS: frozenset[str] = frozenset({"structure_routing", "bgc_annotate"})
+FIXED_SECTIONS: frozenset[str] = frozenset({"structure_routing", "bgc_annotate", "eggnog_mapper"})
 
 # Wall-clock limit of one run of a tool or step on one sample, in minutes (T88). It flows the
 # same way: `timeouts:` in config/config.yaml states these values, the rule scripts pass a set
@@ -138,6 +157,9 @@ TOOL_TIMEOUTS_MIN: dict[str, int] = {
     "paras": 1440,
     "deeploc2": 1440,
     "refhits": 1440,
+    # `funsuite eggnog` (T271): eggNOG-mapper on a sample's BGC proteins or a FASTA; inside `funsuite bgc-annotate` (the
+    # eggnog_mapper annotator) it runs under bgc_annotate.
+    "eggnog": 1440,
 }
 
 # Short probes (a `--version`, a module lookup in another interpreter, `conda env list`), health

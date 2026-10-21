@@ -1,0 +1,41 @@
+# Helper environment of the eggNOG-mapper wrapper (T271, decision 33): eggNOG-mapper v3.0.0-beta6
+# (https://github.com/eggnogdb/eggnog-mapper, tag v3.0.0-beta6 = commit b3757a6, the newest tag on
+# 2026-10-20; AGPL-3.0 per its LICENSE.txt) with the eggNOG 7 data of its `emapper-3.0` release.
+# Upstream calls v3 a pre-release (its README points production users to 2.1.15 with eggNOG 5);
+# the user chose the latest version (decision 33). v3 is on neither PyPI nor bioconda: the tag's
+# source archive is installed, hash-checked, by eggnog.post-deploy.sh.
+# Not a rule environment and a spec WITHOUT the funsuite package: `funsuite eggnog` and BGC
+# Annotate's `eggnog` annotator run in a funsuite environment and start this environment's
+# `emapper.py` with its interpreter, `bin/` first on PATH (upstream finds `diamond` with
+# shutil.which). `funsuite setup --tools eggnog` creates it, stores FUNSUITE_EGGNOG_ENV (its prefix)
+# in the funsuite environments and downloads the eggNOG 7 data with upstream's own
+# download_eggnog_data.py into third_party/eggnog (FUNSUITE_EGGNOG_DIR), checked against pinned sizes
+# and sha256. Nothing is downloaded at run time. By hand:
+#   conda env create -f workflow/envs/eggnog.yaml
+#   sh workflow/envs/eggnog.post-deploy.sh      # inside the activated environment
+#   export FUNSUITE_EGGNOG_ENV="$(conda env list | awk '$1=="funsuite-eggnog"{print $NF}')"
+#
+# Why these pins (2026-10-20):
+# - python 3.12.15 and diamond 2.1.24: the interpreter and the DIAMOND of upstream's own Apptainer
+#   image for 3.0.0-beta6 (apptainer/eggnog-mapper.def: python:3.12-slim, DIAMOND_VERSION=2.1.24);
+#   bioconda builds diamond 2.1.24 for osx-arm64, linux-64 and osx-64, so no Rosetta.
+# - biopython, psutil, xlsxwriter: the three install_requires of setup.cfg.
+# - setuptools and wheel: the package is built without build isolation (nothing is fetched at
+#   build time). Cython is left out on purpose: setup.py then builds no extension and upstream's
+#   codec picks its pure-Python implementation, which upstream documents as byte-identical
+#   (setup.py docstring, eggnogmapper/annotator/codec.py), so no C compiler is needed.
+# - MMseqs2, HMMER and Prodigal are not installed: FunSuite runs DIAMOND mode on proteins only.
+# Platforms: solved for osx-arm64 (built and run), linux-64 and osx-64.
+name: funsuite-eggnog
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - python=3.12.15
+  - diamond=2.1.24
+  - biopython=1.88
+  - psutil=7.2.2
+  - xlsxwriter=3.2.9
+  - setuptools=80.9.0
+  - wheel=0.45.1
+  - pip

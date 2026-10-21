@@ -1,0 +1,276 @@
+format-version: 1.2
+data-version: releases/2026-03-25
+subsetdef: chebi_ph7_3 "Rhea list of ChEBI terms representing the major species at pH 7.3."
+subsetdef: gocheck_do_not_annotate "Term not to be used for direct annotation"
+subsetdef: gocheck_obsoletion_candidate "Terms planned for obsoletion"
+subsetdef: goslim_agr "AGR slim"
+subsetdef: goslim_aspergillus "Aspergillus GO slim"
+subsetdef: goslim_candida "Candida GO slim"
+subsetdef: goslim_chembl "ChEMBL protein targets summary"
+subsetdef: goslim_drosophila "Drosophila GO slim"
+subsetdef: goslim_euk_cellular_processes_ribbon "GO ribbon for eukaroytic cellular processes"
+subsetdef: goslim_flybase_ribbon "Insecta GO ribbon slim"
+subsetdef: goslim_generic "Generic GO slim"
+subsetdef: goslim_metagenomics "Metagenomics GO slim"
+subsetdef: goslim_mouse "Mouse GO slim"
+subsetdef: goslim_pir "PIR GO slim"
+subsetdef: goslim_plant "Plant GO slim"
+subsetdef: goslim_plant_ribbon "Plant GO ribbon"
+subsetdef: goslim_pombe "Fission yeast GO slim"
+subsetdef: goslim_prokaryote "GO subset for prokaryotes"
+subsetdef: goslim_prokaryote_ribbon "Prokaryote GO ribbon slim"
+subsetdef: goslim_synapse "synapse GO slim"
+subsetdef: goslim_virus "GO subset for viruses"
+subsetdef: goslim_yeast "Yeast GO slim"
+synonymtypedef: syngo_official_label "label approved by the SynGO project"
+synonymtypedef: systematic_synonym "Systematic synonym" EXACT
+default-namespace: gene_ontology
+idspace: EC http://purl.uniprot.org/enzyme/ 
+idspace: KEGG_REACTION http://www.kegg.jp/entry/ 
+idspace: MetaCyc http://identifiers.org/metacyc.reaction/ 
+idspace: oboInOwl http://www.geneontology.org/formats/oboInOwl# 
+idspace: Reactome http://identifiers.org/reactome/ 
+idspace: RHEA http://rdf.rhea-db.org/ 
+idspace: skos http://www.w3.org/2004/02/skos/core# 
+idspace: TC http://identifiers.org/tcdb/ 
+idspace: terms http://purl.org/dc/terms/ 
+idspace: UM-BBD_pathwayID http://identifiers.org/umbbd.pathway/ 
+idspace: UM-BBD_reactionID http://identifiers.org/umbbd.reaction/ 
+idspace: VZ https://viralzone.expasy.org/ 
+ontology: go
+property_value: has_ontology_root_term GO:0003674
+property_value: has_ontology_root_term GO:0005575
+property_value: has_ontology_root_term GO:0008150
+property_value: http://purl.org/dc/elements/1.1/description "The Gene Ontology (GO) provides a framework and set of concepts for describing the functions of gene products from all organisms." xsd:string
+property_value: http://purl.org/dc/elements/1.1/title "Gene Ontology" xsd:string
+property_value: owl:versionInfo "2026-03-25" xsd:string
+property_value: terms:license http://creativecommons.org/licenses/by/4.0/
+
+[Term]
+id: GO:0000329
+name: fungal-type vacuole membrane
+namespace: cellular_component
+
+[Term]
+id: GO:0004311
+name: geranylgeranyl diphosphate synthase activity
+namespace: molecular_function
+
+[Term]
+id: GO:0004364
+name: glutathione transferase activity
+namespace: molecular_function
+
+[Term]
+id: GO:0004497
+name: monooxygenase activity
+namespace: molecular_function
+
+[Term]
+id: GO:0005506
+name: iron ion binding
+namespace: molecular_function
+
+[Term]
+id: GO:0005575
+name: cellular_component
+namespace: cellular_component
+alt_id: GO:0008372
+
+[Term]
+id: GO:0005634
+name: nucleus
+namespace: cellular_component
+
+[Term]
+id: GO:0005654
+name: nucleoplasm
+namespace: cellular_component
+
+[Term]
+id: GO:0005737
+name: cytoplasm
+namespace: cellular_component
+
+[Term]
+id: GO:0005739
+name: mitochondrion
+namespace: cellular_component
+
+[Term]
+id: GO:0005783
+name: endoplasmic reticulum
+namespace: cellular_component
+
+[Term]
+id: GO:0005789
+name: endoplasmic reticulum membrane
+namespace: cellular_component
+
+[Term]
+id: GO:0005829
+name: cytosol
+namespace: cellular_component
+
+[Term]
+id: GO:0005886
+name: plasma membrane
+namespace: cellular_component
+alt_id: GO:0005887
+alt_id: GO:0005904
+
+[Term]
+id: GO:0006720
+name: isoprenoid metabolic process
+namespace: biological_process
+alt_id: GO:0016096
+
+[Term]
+id: GO:0006744
+name: ubiquinone biosynthetic process
+namespace: biological_process
+
+[Term]
+id: GO:0008270
+name: zinc ion binding
+namespace: molecular_function
+
+[Term]
+id: GO:0015802
+name: basic amino acid transport
+namespace: biological_process
+
+[Term]
+id: GO:0016114
+name: terpenoid biosynthetic process
+namespace: biological_process
+
+[Term]
+id: GO:0016117
+name: carotenoid biosynthetic process
+namespace: biological_process
+
+[Term]
+id: GO:0019184
+name: nonribosomal peptide biosynthetic process
+namespace: biological_process
+
+[Term]
+id: GO:0019534
+name: toxin transmembrane transporter activity
+namespace: molecular_function
+
+[Term]
+id: GO:0019748
+name: secondary metabolic process
+namespace: biological_process
+
+[Term]
+id: GO:0020037
+name: heme binding
+namespace: molecular_function
+
+[Term]
+id: GO:0030018
+name: Z disc
+namespace: cellular_component
+
+[Term]
+id: GO:0031410
+name: cytoplasmic vesicle
+namespace: cellular_component
+alt_id: GO:0016023
+
+[Term]
+id: GO:0033386
+name: geranylgeranyl diphosphate biosynthetic process
+namespace: biological_process
+
+[Term]
+id: GO:0035050
+name: embryonic heart tube development
+namespace: biological_process
+
+[Term]
+id: GO:0043386
+name: mycotoxin biosynthetic process
+namespace: biological_process
+
+[Term]
+id: GO:0044687
+name: geranylfarnesyl diphosphate synthase activity
+namespace: molecular_function
+
+[Term]
+id: GO:0045117
+name: azole transmembrane transport
+namespace: biological_process
+
+[Term]
+id: GO:0048471
+name: perinuclear region of cytoplasm
+namespace: cellular_component
+
+[Term]
+id: GO:0048477
+name: oogenesis
+namespace: biological_process
+alt_id: GO:0009993
+alt_id: GO:0048157
+
+[Term]
+id: GO:0052562
+name: symbiont-mediated suppression of host immune response
+namespace: biological_process
+alt_id: GO:0052561
+
+[Term]
+id: GO:0055085
+name: transmembrane transport
+namespace: biological_process
+alt_id: GO:0090662
+
+[Term]
+id: GO:0071944
+name: cell periphery
+namespace: cellular_component
+
+[Term]
+id: GO:0140879
+name: conidiogenone biosynthetic process
+namespace: biological_process
+
+[Term]
+id: GO:1900376
+name: regulation of secondary metabolite biosynthetic process
+namespace: biological_process
+
+[Term]
+id: GO:1900691
+name: positive regulation of gliotoxin biosynthetic process
+namespace: biological_process
+
+[Term]
+id: GO:1902181
+name: verruculogen biosynthetic process
+namespace: biological_process
+
+[Term]
+id: GO:1903826
+name: L-arginine transmembrane transport
+namespace: biological_process
+alt_id: GO:0015809
+alt_id: GO:0043091
+alt_id: GO:1902023
+alt_id: GO:1903400
+
+[Term]
+id: GO:1904091
+name: non-ribosomal peptide synthetase activity
+namespace: molecular_function
+
+[Term]
+id: GO:2001310
+name: gliotoxin biosynthetic process
+namespace: biological_process
+

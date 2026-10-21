@@ -51,7 +51,7 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
    - `raw/<annotator>/`: the upstream tool's own output files, kept unchanged for provenance (the files a row was parsed from),
      for an annotator that runs a tool (`raw/interproscan_ingest/<chunk>/`: one InterProScan run and its SMIPS run per chunk,
      T316; `raw/catalytic_integrity/<chunk>/alignments.sto`: HMMER's `hmmalign` alignments of the chunk's domains, T277,
-     §16; `raw/reference_homology/<chunk>/diamond_<db>.tsv`: DIAMOND's tables of the four reference databases, T270, §17). An ingest annotator (T267, T269) copies nothing: its tool-run record (§3.4) names the Step 1 files it read.
+     §16; `raw/reference_homology/<chunk>/diamond_<db>.tsv`: DIAMOND's tables of the four reference databases, T270, §17; `raw/eggnog_mapper/<chunk>/emapper.emapper.*`: eggNOG-mapper's annotations, seed orthologs, hits and dropped queries, T271, §18). An ingest annotator (T267, T269) copies nothing: its tool-run record (§3.4) names the Step 1 files it read.
    - `interproscan/`: the InterProScan run of the scope's proteins that `interproscan_ingest` assembles from its chunks (decision
      41, T316; §12): InterProScan's own results of the scope's sequence keys (`interproscan.json`, `interproscan.tsv`), the
      proteins sent (`proteins.fasta`) and the record (`<sample>_interproscan_run.json`, data dictionary §0d), rewritten on every
@@ -407,7 +407,7 @@ predictions of one property (a gene role, a product class) are separate votes, n
 |---|---|---|
 | Pfam domains, antiSMASH `--fullhmmer` / `--clusterhmmer` | InterProScan 6 Pfam (T268) | T268 is the domain source; `antismash_pfam` is confirmation; same accession + overlapping coordinates = one item (measured by T268 on NC_007199.1's 177 BGC genes: 182 (gene, accession) pairs shared, every one with overlapping coordinates; 6 only in antiSMASH's Pfam 35.0, 33 only in InterProScan's Pfam 38.2) |
 | TIGRFAM domains, antiSMASH `--tigrfam` | InterProScan 6 NCBIfam, which holds the former TIGRFAMs (T268) | as above. Measured by T268 on NC_007199.1's 177 BGC genes: the accessions are the same `TIGRnnnnn` identifiers, and each of antiSMASH's 14 (gene, accession) pairs is an NCBIfam match of the same gene at overlapping coordinates; NCBIFAM 20.0 adds 7 (3 `TIGR`, 4 `NF` models) |
-| GO terms, antiSMASH `--pfam2go` | InterPro2GO (T268), eggNOG GO (T271) | one GO term is one item listing every source (T268 on NC_007199.1: 187 (gene, term) pairs shared, 5 only from Pfam2GO, 98 only from InterPro2GO) |
+| GO terms, antiSMASH `--pfam2go` | InterPro2GO (T268), eggNOG GO (T271) | one GO term is one item listing every source (T268 on NC_007199.1: 187 (gene, term) pairs shared, 5 only from Pfam2GO, 98 only from InterPro2GO; T271 on the same 177 genes: eggNOG-mapper's 1,196 (gene, term) pairs on 99 genes share 81 with InterPro2GO's 285 (1,115 only from eggNOG, 204 only from InterPro2GO) and 56 with Pfam2GO's 192) |
 | MITE labels, antiSMASH genefunctions (identity ≥ 60 %, region genes) | T270's MITE search (all BGC genes, sensitive settings, reaction metadata) | T270 stays the only E1 path; antiSMASH's label is confirmation |
 | BGC similarity to MIBiG, antiSMASH `--cb-knownclusters` / `--cc-mibig` (T267) | consolidation's MIBiG search and BiG-SCAPE families (T269); protein-level MIBiG hits (T270) | BGC context only; never a protein function. A `mibig_hit` row (T269) whose `method` is antiSMASH's is the KnownClusterBlast hit T267's `mibig_similarity` rows also hold for the BGC's region (same accession): one item (§13) |
 | ClusterBlast general, antiSMASH `--cb-general` | none (cblaster dropped) | BGC context only |
@@ -440,7 +440,7 @@ report). Each annotator is wired on the three paths (CLI, Snakemake adapter +
 | `interproscan_ingest` | T268 | runs InterProScan 6 (every installed member, the deep-learning ones included, GO terms and pathways) and then SMIPS on the proteins of the consolidated BGCs, chunk by chunk through the runner's cache (decision 41, T316; it ran no tool and ingested Step 1's genome-wide run until then); its run of the scope is what `localization` and `transcription_factors` read |
 | `context_ingest` | T269 | ingests CoreFinder, BiG-SCAPE, the MIBiG hits, FunBGCeX and the starfish captains (decision 36); runs no tool |
 | `reference_homology` | T270 | DIAMOND against characterized references: MIBiG 4.0, MITE 1.32, Swiss-Prot Fungi 2026_03 and FunBGCs, one database each, on the BGC proteins; the E1 path (§17; setup tool `refhits`) |
-| `eggnog_mapper` | T271 | orthology, KEGG, COG, GO and EC with the latest eggNOG-mapper and eggNOG database (decision 33) |
+| `eggnog_mapper` | T271 | orthology, KEGG, COG, GO and EC with the latest eggNOG-mapper and eggNOG database (decision 33): eggNOG-mapper 3.0.0-beta6 with the eggNOG 7 data on the BGC proteins (§18; setup tool `eggnog`) |
 | `dbcan` | T272 | CAZymes with run_dbcan |
 | `merops` | T273 | peptidases with MEROPS |
 | `tcdb` | T274 | transporters with TCDB |
@@ -496,7 +496,7 @@ also adds the tool to `docs/third_party_licenses.md` and `NOTICE`. Tools already
 | CoreFinder, BiG-SCAPE, FunBGCeX, starfish (`find` + `classify`), and the core genes f-BGM and icsbgc name | T269 | CoreFinder: ML, capped at E4 (P3); BiG-SCAPE families, FunBGCeX similar BGC: BGC context; starfish: the captain gene only (decision 36); f-BGM's core enzymes: its core-enzyme model, ML, E4; icsbgc's PF05141 anchors: a profile HMM, E3 (§13) | as `docs/third_party_licenses.md` records |
 | DIAMOND | T270 | primary (search engine; the latest release is v2.2.8, 2026-09-20; the repository already runs DIAMOND in `mibig_blast.yaml`) | GPL-3.0 (verified) |
 | MIBiG, MITE, Swiss-Prot Fungi, FunBGCs | T270 | reference (`taxon_is_fungal` on every row; leakage-free: gold-set accessions and their ≥ 95 % identity neighbours are excluded from the benchmark databases, §17.3) | Swiss-Prot: CC BY 4.0 (verified: the `LICENSE` of the UniProt FTP site); MIBiG: CC BY 4.0 (verified by T264 on 2026-10-20: the metadata of Zenodo record 14835872, MIBiG 4.0.1, and the MIBiG site footer); MITE: CC0 1.0 (verified by T270 on 2026-10-20: Zenodo record 23469341's metadata, the `LICENSE` and README of `mite-standard/mite_data`); FunBGCs: MIT (verified by T270 on 2026-10-20: the `LICENSE` of `ydmatsd/funbgcex`, whose `funbgcex/data/proteins.csv` is the table used, and of the data repository `ydmatsd/funbgcex-data`; the FunBGCs site and its Zenodo deposit state no licence of their own; card T336 asks the user to confirm) |
-| eggNOG-mapper v3 with eggNOG 7 | T271 | primary (eukaryotic orthology); upstream's newest tag is `v3.0.0-beta6` (2026-08-13), a beta by name; v2.1.15 is the newest 2.x tag (decision 33's risks apply; T271 stops if the beta fails) | eggNOG-mapper AGPL-3.0 (verified); eggNOG 7 data *unverified*, T271 |
+| eggNOG-mapper v3 with eggNOG 7 | T271 | primary (eukaryotic orthology; `--tax_scope auto` caps a fungal seed's transfer at Eukaryota, curated-only donors); the pinned tag is `v3.0.0-beta6` (2026-08-13, the newest on 2026-10-20), a beta by name; v2.1.15 is the newest 2.x tag (decision 33's risks apply, §18) | eggNOG-mapper AGPL-3.0 (verified: `LICENSE.txt` of the tag and the GitHub API; its `setup.cfg` says GPLv3 and a string of its `common.py` GPL v2, §18.8); eggNOG 7 data: **no licence stated** anywhere upstream (checked by T271 on 2026-10-20: eggnogdb.org, the data server, the eggNOG 7 paper's data-availability statement; the eggNOG 5 data were CC BY-NC 4.0), downloaded at setup, never redistributed, flagged for the AGPL review (decision 13) |
 | run_dbcan and its databases | T272 | secondary: taxon-agnostic CAZy models; AA1/AA3/AA7 overlap SM oxidoreductases (P8). The newest release is v5.2.9 (2026-05-27) | run_dbcan GPL-3.0 (verified); the CAZy-derived databases *unverified*, T272 |
 | MEROPS | T273 | secondary (all organisms); active sites belong to T277 | *unverified*, T273 |
 | TCDB | T274 | secondary: family and subfamily E3; substrate transfer E4 (pack thresholds: family identity ≥ 0.25 and query coverage ≥ 0.60; subfamily identity ≥ 0.40 and both coverages ≥ 0.70; substrate identity ≥ 0.60 and both coverages ≥ 0.80; calibrated by T282) | the tcdb.org home page puts its website text under CC BY-SA 3.0 Unported; the licence of the downloadable sequences and TC assignments is *unverified*, T274 |
@@ -1379,3 +1379,163 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
    *A. fischeri* (identity 0.76 and 0.87). Fumagillin and pseurotin lie on chromosome 8, outside this sample. 11.4 s and
    0.51 GB for `funsuite refhits` on the sample; in a run of the seven default annotators (the others from their caches)
    15.5 s; a cached re-run 4.7 s and the same bytes; a fresh run at 2 CPUs (26.6 s of DIAMOND) the same bytes.
+
+## 18. The eggNOG-mapper annotator (`eggnog_mapper`, T271)
+
+The annotator `eggnog_mapper` (`src/funsuite_bgc_np/bgc_annotate/eggnog.py`) is a default one (decision 38): it transfers
+orthologous groups, KEGG orthologs and pathways, COG categories, GO terms and EC numbers to every protein of the
+consolidated BGCs (§1; decision 41's scope) with eggNOG-mapper and the eggNOG database. Decision 33 asks for the latest
+of both, pinned with checksums when the card runs. It writes evidence, never a role or a level (§3.3); P4 (T279) reads
+its `kegg_ko` rows.
+
+1. **The release** (read on 2026-10-20 from the GitHub API, the tag's sources and the data server). The newest tag of
+   `eggnogdb/eggnog-mapper` is `v3.0.0-beta6` (2026-08-13, commit `b3757a6`, the head of `main`; the GitHub release is
+   not marked a pre-release, its notes call it a beta "For testing"); the newest 2.x tag is `v2.1.15` (eggNOG 5). Its
+   `eggnogmapper/version.py` says `__VERSION__ = '3.0.0-beta6'`, `__DB_VERSION__ = '7.0.0'`: it reads only the eggNOG 7
+   data of data release `emapper-3.0` (every 3.0.x reuses them) on `https://data.cgmlab.org/eggnog-mapper/emapper-3.0/data/`.
+   Neither PyPI (2.1.13) nor bioconda (2.1.15) carries v3. Upstream's README still says v3 "has not been officially
+   released"; the user chose the latest version, accepting it (decision 33). **The 404 the card names** (issue #604,
+   2026-05-25) came from an earlier beta's downloader, which fetched `https://downloads.eggnogdb.org/emapper/emapperdb-7.0.0/`
+   and stopped on a missing `manifest.json`; beta6's downloader fetches the data server above, which answers every file
+   (its `manifest.json` still answers 404, which beta6's downloader handles: it warns that the downloads "will NOT be
+   checksum-verified" and goes on). Measured below: the download succeeded.
+2. **The environment** (`workflow/envs/eggnog.yaml`, conda env `funsuite-eggnog`, `FUNSUITE_EGGNOG_ENV`, a helper env
+   without the funsuite package): Python 3.12.15 and DIAMOND 2.1.24, the interpreter and the DIAMOND of upstream's own
+   Apptainer image for the tag (`apptainer/eggnog-mapper.def`), plus biopython, psutil and xlsxwriter (`setup.cfg`'s
+   `install_requires`), setuptools and wheel; `eggnog.post-deploy.sh` installs the tag's source archive
+   (`archive/refs/tags/v3.0.0-beta6.tar.gz`, sha256 `dd01913f...`) with `pip install --no-deps --no-build-isolation
+   --require-hashes`, then `pip check`. Cython is left out on purpose: upstream's `setup.py` then builds no extension and
+   its codec uses the pure-Python implementation it documents as byte-identical (`eggnogmapper/annotator/codec.py`), so
+   no C compiler is needed. MMseqs2, HMMER and Prodigal are not installed (DIAMOND mode on proteins only). One upstream
+   packaging bug is worked around without touching its code: the pip-installed `download_eggnog_data.py` sets its default
+   data directory, `data/` beside the installed package, before it reads `--data_dir`, and stops when that directory does
+   not exist (`TypeError: not a valid directory ".../site-packages/data"`, measured; in the source checkout upstream's
+   README uses, `data/` exists); the post-deploy script creates the empty directory. Native on osx-arm64.
+3. **The data** (setup tool `eggnog`, `eggnog.bootstrap_eggnog`, `FUNSUITE_EGGNOG_DIR`, default `third_party/eggnog`):
+   upstream's own `download_eggnog_data.py -y --data_dir <root>`, run in the helper env, fetches its default set; every
+   file is then checked against the size and sha256 pinned in `eggnog.DATA_FILES` (the server's `Content-Length` and the
+   sha256 of the files downloaded on 2026-10-20; the server publishes no checksum); a file that does not match is deleted
+   and setup fails, a file left short by an interrupted download is deleted before the downloader runs (it skips any file
+   that exists). Setup then downloads NCBI's two COG 2024 tables into `ncbi_cog/` (5.), each checked against NCBI's own md5
+   (`checksums.md5` of the directory) and a pinned sha256, and writes `funsuite_eggnog_manifest.json` last:
+
+   | File | Bytes | sha256 (first 12) | What |
+   |---|---|---|---|
+   | `eggnog.db` | 22,862,725,120 | `a7e9a76c0239` | the annotation database (SQLite; its `version` table says `7.0.0`) |
+   | `eggnog.db.taxids.bin` | 237,556,580 | `5ffff76e71cd` | prebuilt taxid cache |
+   | `eggnog.db.fieldpresence.bin` | 118,621,114 | `b3e885c1b51b` | prebuilt field-presence mask |
+   | `go-basic.obo` | 32,126,692 | `a77e356737da` | the Gene Ontology, `data-version: releases/2026-03-25` |
+   | `eggnog.taxa.db` | 3,989,504 | `bbbcfe175f13` | eggNOG's NCBI taxonomy (ete `taxa.sqlite`) |
+   | `eggnog.taxa.db.traverse.pkl` | 86,222 | `25f06909caf7` | its traversal cache |
+   | `eggnog_proteins.dmnd` | 23,174,399,623 | `2e3c3f855b94` | the DIAMOND database: 59,310,557 proteins, 21,584,125,582 letters (`diamond dbinfo`) |
+   | `ncbi_cog/cog-24.def.tab` | 409,510 | `f4f0007b356e` | NCBI COG 2024 definitions (md5 `1df3d05b...`, NCBI's) |
+   | `ncbi_cog/cog-24.fun.tab` | 1,284 | `26416055f827` | NCBI COG 2024 categories (md5 `47e95258...`, NCBI's) |
+
+   The release the annotation database states (`SELECT * FROM version`, the query of upstream's `get_db_version`, read
+   without writing, `immutable`) is `7.0.0`; it is the rows' `db_version`. The pre-flight (`eggnog`, the
+   annotator's `required_tools`) checks the env (`python`, `emapper.py`, `download_eggnog_data.py`, `diamond`, the packages,
+   eggnog-mapper `3.0.0b6`, DIAMOND `2.1.24`) and that the manifest records these pins with every file at its pinned size;
+   the sha256 are checked by setup only (46 GB).
+4. **The run** (`eggnog.run_emapper`): `emapper.py -i <query>.faa -m diamond --itype proteins --tax_scope auto
+   --target_orthologs all --donor_pool closest --evalue 0.001 --annot_evalue 0.001 --dmnd_sensmode sensitive
+   --dmnd_iterate yes --dmnd_algo auto --dmnd_block_size 2 --dmnd_index_chunks 4 --report_dropped --data_dir <root>
+   --output_dir <chunk> --temp_dir <tmp> -o emapper --cpu <CPUs> --override`, every flag of the pinned `emapper.py`
+   argument parser (`TOOL_DEFAULTS["eggnog_mapper"]`, a `FIXED_SECTIONS` constant: upstream's defaults written out, and
+   DIAMOND's own block size and index chunks, which upstream would otherwise pick from the host's memory, 4 and 2 from
+   32 GB, so a run does not depend on the host). The process gets the env's `bin/` first on `PATH` (upstream finds
+   `diamond` with `shutil.which`) and none of upstream's `EGGNOG_DATA_DIR`, `EGGNOG_DATA_ROOT`, `EGGNOG_SELFTEST_URL`.
+   Proteins are named by sequence key, 2,000 a chunk, each with every CPU (one search of the eggNOG DIAMOND database per
+   chunk), under the step's time limit; eggNOG-mapper's own `emapper.emapper.annotations`, `.seed_orthologs`, `.hits` and
+   `.dropped` are kept in `raw/eggnog_mapper/<chunk>/`. Offline: eggNOG-mapper's only network code is `--selftest`, never
+   called. Measured: the runs below ran under `sandbox-exec` with every network access and every write into the data
+   directory denied, and the data directory's files kept their modification times.
+5. **Rows** (all `orthology_transfer`, `tool` `eggNOG-mapper`, `method` `upstream:eggnog-mapper@3.0.0-beta6`, `db_name`
+   `eggNOG`, `db_version` the database's release, level hint **E3**, §5): for each protein with a row in
+   `.emapper.annotations` (22 columns, checked against the header line; the per-field `annotation_confidence` is decoded
+   with the order the file's own legend line gives), one row per value:
+   - `orthology_og`: each group of `eggNOG_OGs`, `feature_id` as eggNOG-mapper writes it: `<cluster>@<taxid>|<clade>`,
+     where eggNOG 7 ends 180,552 group names with `!` and 112,875 with `*` (of 3,182,553 in `eggnog.db`; their meaning is
+     documented nowhere upstream, so the mark is kept as `mark` and never read), or `<cluster>|<subfamily>@<taxid>` (a
+     form `eggnog.db`'s `ogs` table does not list); qualifiers `cluster`, `taxid`, `clade`, `mark`, `position`,
+     `groups`, and the level's `level_name` (also the `feature_label`), `level_rank` and `level_depth` from eggNOG's own
+     taxonomy (`eggnog.taxa.db`, its lineage). The **narrowest** group, flagged `primary` (with `preferred_name`, its
+     confidence and `farthest_donor_lineage`), is the one whose level lies deepest in that taxonomy, every group at that
+     depth when several families tie (the NRPS GliP: three families, each at cellular organisms). eggNOG-mapper's own order
+     is not used: its code assumes the deepest level comes last ("deepest level appears last",
+     `eggnogmapper/annotator/e7/annotate.py`), but a protein with domains of two families lists each family's groups in
+     turn (`ATPgrasp_N@131567, ATPgrasp_N@4751, ATP-grasp_4@4751, ATP-grasp_4@131567` for FsqD), and GliG lists its
+     deepest group first;
+   - `kegg_ko`: each KEGG ortholog of `KEGG_ko`, `feature_id` `K#####` as written (`value`);
+   - `cog_category`: one row per COG functional category, labelled with NCBI's COG 2024 description (`cog-24.fun.tab`).
+     eggNOG-mapper writes the category of the narrowest group it holds a description for (`og_info`), and in eggNOG 7 that
+     value is either `S` or a COG accession: of the 3,182,553 groups of `eggnog.db`, 3,056,542 say `S` and 126,011 a COG
+     accession (`COG0439`), no other letter occurs (measured, `SELECT cog_cat FROM ogs`). So a letter is kept as written
+     (`from` `eggnog_category`: `S` says only that eggNOG mapped the group to no COG), and a COG accession gives the
+     categories NCBI's COG 2024 definition of that COG lists (`cog-24.def.tab`, in its order of importance, `rank`; `from`
+     `ncbi_cog_definition`, with `cog_name` and `cog_gene`); an accession NCBI does not define gives no row. `value`
+     keeps eggNOG-mapper's value;
+   - `go_term`: each term of `GOs`, labelled with its name and `namespace` from the release's own `go-basic.obo`;
+   - `ec_number`: each EC number of `EC` (eggNOG-mapper writes `ec:2.5.1.18`), `feature_id` `EC:2.5.1.18`, supporting
+     evidence only (§5 rule 3: `supporting_only`);
+   - `pathway`: each KEGG pathway of `KEGG_Pathway` (eggNOG-mapper writes the bare map number, `00480`), `feature_id`
+     `map00480` (`kegg_ids`, `database` `KEGG`).
+
+   Every row of a protein carries the seed ortholog's DIAMOND alignment (`.emapper.seed_orthologs`) as its evidence:
+   `q_start`/`q_end`, `score` (bit score), `evalue`, `identity` (`pident`/100), `q_coverage` and `t_coverage` (`qcov`,
+   `scov`/100), with `seed_ortholog`, `tax_ceiling` and `basis` `seed_ortholog_alignment` in the qualifiers, and the
+   field's confidence (`high`, `medium`, `low`) where eggNOG-mapper gives one. Not turned into rows: `CAZy` (dbCAN, T272)
+   and `PFAMs` (InterProScan, T268), and `KEGG_Module`, `KEGG_Reaction`, `KEGG_rclass`, `BRITE`, `KEGG_TC`,
+   `BiGG_Reaction` (no feature type of §4.1 holds them; adding one is a contract change): they stay in the raw table. A
+   protein with no seed ortholog, or whose seed gave no annotation (`.emapper.dropped` says why), has no row.
+6. **Coverage.** `metadata.annotator_summaries.eggnog_mapper`: the genes in scope, with a seed ortholog, with a row and
+   dropped (per reason); per feature type the gene rows and the genes; genes per taxid of the primary group; genes per
+   COG letter; the level hint; the columns not turned into rows; and `eggnog_mapper` (version, commit, data and database
+   release, DIAMOND's version, the options, proteins searched now and from the cache, wall time). One tool run,
+   `eggNOG-mapper`, with two databases (`eggNOG`, its live release and the pinned sha256 of `eggnog.db`; the DIAMOND
+   database, its pinned release and sha256).
+7. **Cache and wiring.** The cache key holds the version, the options, DIAMOND's version, the data release, every data
+   file's sha256, the commit and this module's rows version. No BGC Mining tool and no other annotator's run is read, so
+   every Snakemake run, CLI run and web job has it (`annotators_for_bgc_mining`); `eggnog` is pre-flighted before BGC
+   Mining in a web job, whose `metadata.parameters.bgc_annotate.eggnog_mapper` records the version, commit, eggNOG
+   release, data release and options. The standalone `funsuite eggnog` (Snakemake adapter `eggnog`, `timeouts.eggnog`)
+   runs it on a sample's BGC proteins, writing `<sample>/eggnog/` (`eggnog.tsv`: one line per protein with its locus tags
+   and BGCs, the seed ortholog and its alignment, the narrowest and every group, the tax ceiling, the preferred name, the
+   COG category, the KEGG orthologs, EC numbers, GO terms and KEGG pathways, and why it was dropped; `eggnog.json`;
+   eggNOG-mapper's own files in `raw/`), or on the proteins of `--fasta` into `--output`.
+8. **Licences.** eggNOG-mapper: AGPL-3.0 (`LICENSE.txt` of the tag and the GitHub API; its `setup.cfg` says `GPLv3` and
+   the `LICENSE` string of `eggnogmapper/common.py` "GPL v2 terms": the licence file is taken). eggNOG 7 data: **no
+   licence is stated** (eggnogdb.org, its downloads and documentation pages, the data server, and the eggNOG 7 paper,
+   Hernández-Plaza et al. 2026, Nucleic Acids Res. 54:D402, PMC12807745, whose data-availability statement says only "All
+   data are available through web queries and as bulk downloads at https://eggnogdb.org"); the eggNOG 5 data were
+   CC BY-NC 4.0 (that same string of `common.py`), and eggNOG 7 integrates KEGG (July 2024), UniProt, COG (2024) and BiGG
+   cross-references (the paper's Methods). KEGG's legal page (updated 2024-10-01) lets academic users use the website freely,
+   asks an academic service provider licence of those who provide services with it and a commercial licence of
+   non-academic users, and says nothing of identifiers or lists; whether T279 may commit its primary-metabolism KO list
+   stays T279's question (P4). The data are downloaded at setup and never redistributed; flagged for decision 13's review.
+9. **Measured** (2026-10-20, this host: Apple M5, 10 CPUs, 32 GB). *Setup*: the env builds in 9 s from conda's package cache plus the pip build of the
+   source archive; upstream's downloader fetched the 46,429,504,855 bytes of the seven files in 3,970 s (66 min, 11.7 MB/s on this
+   connection, 59 MB of resident memory; its log: "No manifest.json on the server; downloads will NOT be checksum-verified"),
+   and the checks of every sha256 and NCBI's two tables took 20 s; 43 GiB installed. *Run*, on Af293 chromosome 6
+   (`NC_007199.1`, T270's tree, 9 BGCs, 177 proteins, one chunk): 2,220 s at 10 CPUs (19,642 CPU-s, nearly all of it
+   DIAMOND's iterative search of the 21.6 G letters; eggNOG-mapper's annotation itself took 5.6 s), 6.1 GB of maximum
+   resident memory (DIAMOND's; block size 2, 4 index chunks); a second run of the annotator and `funsuite eggnog` side by
+   side at 5 CPUs each took 4,254 s and 4,245 s (19,638 and 19,560 CPU-s, 5.9 and 6.0 GB each). *Rows*: 176 proteins
+   have a seed ortholog, 172 an annotation, 4 were dropped (`no_donor_orthologs`) and 1 (AFUA_6G00380) has no seed; 2,257
+   rows on 172 genes: `orthology_og` 501 (172 genes), `kegg_ko` 120 (100 genes), `cog_category` 171 (167 genes: 112
+   `S` as eggNOG wrote it, 55 from the COG accession NCBI defines), `go_term` 1,196 (99 genes; 383 `high`, 813 `low`),
+   `ec_number` 83 (65 genes), `pathway` 186 (64 genes). The primary group's level: Fungi 63 genes, cellular organisms 30,
+   Eukaryota 25, leotiomyceta 25, Eurotiales 20, Aspergillus 8, Aspergillaceae, Pezizomycotina and Eurotiomycetidae 6 each,
+   Dikarya 4, Eurotiomycetes 2, Ascomycota 1; 157 proteins have one primary group, 10 two, 4 three, 1 seven.
+   *Determinism*: the three runs (10 CPUs; 5 CPUs as the annotator; 5 CPUs as `funsuite eggnog`) wrote the same data lines
+   in all four of eggNOG-mapper's files, and the fixture's ten proteins searched alone (the integration test, 4 CPUs, 3,552 s) gave the same annotations and seed orthologs as in the sample's chunk, so a protein's rows do not depend on the chunk it is searched in; a cached re-run took 0.9 s and wrote the same bytes; the eight default annotators
+   (the others from their caches) took 7.2 s and left the other seven evidence tables byte-identical to T270's. *Known
+   clusters*: every gene of the gliotoxin cluster (BGC_007; MIBiG 4.0 retired its entry, so the reference is the
+   literature) has its own name as `Preferred_name` and a gli-specific KEGG ortholog (gliZ K21546, gliI K22121, gliJ
+   K01273, gliP K22118, gliC K21294, gliM K23323, gliG K22119, gliK K22120, gliA K22134, gliN K22123, gliF K22122, gliT
+   K22124), 10 of the 12 a GO "gliotoxin biosynthetic process" or "mycotoxin biosynthetic process" (not gliC and gliA),
+   gliP the category `Q` (COG1020); the fumiquinazoline genes (BGC_008, MIBiG BGC0000355) fmqA-fmqD have K23665-K23668
+   and GO "fumiquinazoline C biosynthetic process"; the pyripyropene P450 Pyr9 has K17826 and the terpene cyclase Pyr4
+   K18387. Transfers to read with care (the evidence of reconciliation, T279, never a role by itself): the O-methyltransferase
+   GliM carries GO "glutathione transferase activity", the MFS transporter GliA the EC 6.3.5.3 (low confidence), the
+   GGPP-synthase-terpene-synthase AFUA_6G09770 animal terms ("oogenesis", "Z disc", "embryonic heart tube development")
+   at high confidence, and 16 proteins a number as `Preferred_name` (`20340736`), all as eggNOG-mapper wrote them.

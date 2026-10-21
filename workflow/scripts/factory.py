@@ -23,6 +23,7 @@ try:
         CoreFinderAdapter,
         DeepLoc2Adapter,
         DeepPKAdapter,
+        EggnogAdapter,
         FbgmAdapter,
         FunBgcExAdapter,
         IcsBgcAdapter,
@@ -62,6 +63,7 @@ except (ImportError, ValueError):
         CoreFinderAdapter,
         DeepLoc2Adapter,
         DeepPKAdapter,
+        EggnogAdapter,
         FbgmAdapter,
         FunBgcExAdapter,
         IcsBgcAdapter,
@@ -157,6 +159,10 @@ class ToolAdapterFactory:
         # Swiss-Prot Fungi and FunBGCs databases `funsuite setup --tools refhits` builds, on a sample's BGC proteins or a
         # protein FASTA. Standalone: the bgc_annotate rule runs the same search as its reference_homology annotator.
         "refhits": RefHitsAdapter,
+        # eggNOG-mapper (T271, decision 33): `funsuite eggnog`, eggNOG-mapper 3.0.0-beta6 (funsuite-eggnog) with the eggNOG 7
+        # data `funsuite setup --tools eggnog` installs, on a sample's BGC proteins or a protein FASTA. Standalone: the
+        # bgc_annotate rule runs the same search as its eggnog_mapper annotator.
+        "eggnog": EggnogAdapter,
         # No "raichu" adapter: Step 2 is a pipeline stage, not an external CLI tool, so
         # it is a Strategy (``_structure_strategies`` below) that shells out to
         # ``funsuite chemical-structure``. A second, never-instantiated adapter duplicating it

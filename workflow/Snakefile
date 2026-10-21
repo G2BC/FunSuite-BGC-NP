@@ -28,6 +28,7 @@ include: "rules/bioactivity_properties.smk"
 # annotators the specification runs by default that are built (antismash_harvest, T267;
 # interproscan_ingest, T268, which runs InterProScan and SMIPS on the BGC proteins since T316;
 # context_ingest, T269; reference_homology, T270, DIAMOND against the characterized references;
+# eggnog_mapper, T271, eggNOG-mapper v3 with the eggNOG 7 data;
 # localization, T275, transcription_factors, T276, and catalytic_integrity, T277, which read
 # interproscan_ingest's run), those whose BGC Mining input tools.bgc_mining makes
 # (`_bgc_annotate_annotators` of common.smk, the web job's rule: antismash_harvest needs antismash).

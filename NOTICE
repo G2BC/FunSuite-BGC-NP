@@ -192,9 +192,19 @@ licences. FunSuite's licence does not change any of these terms.
   images were not found and are flagged, with the licensed members, for the AGPL-3.0 public-release
   review (board decision 13).
   docs/third_party_licenses.md, section 3.4.1, lists each one.
+- eggNOG 7 data (T271), which `funsuite setup --tools eggnog` downloads into third_party/eggnog with
+  eggNOG-mapper's own download_eggnog_data.py (release emapper-3.0, data.cgmlab.org): no licence is
+  stated for them (eggnogdb.org, the data server and the eggNOG 7 paper, Hernandez-Plaza et al.,
+  Nucleic Acids Research 2026, 54(D1): D402-D408, DOI 10.1093/nar/gkaf1249, checked 2026-10-20);
+  the eggNOG 5 data were CC BY-NC 4.0, and eggNOG 7 integrates KEGG, UniProt, COG and BiGG
+  cross-references, KEGG's terms restricting the redistribution of KEGG data. FunSuite never
+  redistributes them; they are flagged for the AGPL-3.0 public-release review (board decision 13).
+  tests/fixtures/annotation/eggnog_mapper/ holds eggNOG-mapper's output rows for a few A. fumigatus
+  proteins (orthologous group names, KEGG, COG, GO, EC and pathway identifiers the data transfer)
+  and the Gene Ontology terms they name (go-basic.obo, CC BY 4.0, geneontology.org).
 
 The programs `funsuite setup` installs in their own environments keep their own licences; several
-are copyleft (antiSMASH, BiG-SCAPE, starfish and PARAS/PARASECT AGPL; DIAMOND, CASSIS, SMIPS,
+are copyleft (antiSMASH, BiG-SCAPE, starfish, PARAS/PARASECT and eggNOG-mapper AGPL; DIAMOND, CASSIS, SMIPS,
 CHAMOIS, metaeuk, hmmer2 and muscle GPL). They run as separate programs and are not part of this package. If you redistribute a conda
 environment or a container image built from workflow/envs/ or workflow/containers/, keep the
 notices and licence texts of what is inside. The web bundle (web/dist, built with `npm run

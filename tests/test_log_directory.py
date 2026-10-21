@@ -78,6 +78,7 @@ ROWS: dict[str, Row] = {
     "chamois": (["{tmp}/r.gbk", "-o", "{tmp}/out/chamois.json"], _under("out")),
     "deeploc2": (["--fasta", "{tmp}/in.faa", "--output", "{tmp}/out"], _under("out")),
     "refhits": (["{tmp}/results/S1"], _under("results", "S1")),
+    "eggnog": (["{tmp}/results/S1"], _under("results", "S1")),
     # nothing to be beside: the current directory (setup, bootstrap-*) or each web job's own sample (view)
     "bootstrap-fbgm": ([], lambda tmp: None),
     "bootstrap-icsbgc": ([], lambda tmp: None),
