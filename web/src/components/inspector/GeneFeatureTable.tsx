@@ -3,6 +3,7 @@ import { Table, Search, Dna, ClipboardList } from 'lucide-react';
 import { ConsolidatedBGC, GeneFeature } from '../../types/bgc';
 import { getGeneRoleColor } from '../../utils/colorScales';
 import { strandClause, strandMark } from '../../utils/geneStrand';
+import { NO_PRODUCT_RECORDED } from '../../utils/geneProduct';
 import { useHeightVariable } from '../../utils/useHeightVariable';
 import { bgcAnnotation, geneAnnotation } from '../../utils/annotationRecord';
 import { AnnotationRoleChip, EvidenceLevelBadge } from '../annotation/AnnotationBadges';
@@ -116,7 +117,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                     key={gene.locus_tag}
                     role="row"
                     tabIndex={0}
-                    aria-label={`Inspect gene ${gene.gene_name || gene.locus_tag}, ${gene.product || 'Uncharacterized'}`}
+                    aria-label={`Inspect gene ${gene.gene_name || gene.locus_tag}, ${gene.product || NO_PRODUCT_RECORDED}`}
                     onClick={() => onSelectGene(gene)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
@@ -169,9 +170,9 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                       {gene.start.toLocaleString()} – {gene.end.toLocaleString()} ({strandMark(gene.strand)})
                     </td>
 
-                    {/* Product */}
-                    <td className="py-3 text-slate-800 dark:text-slate-200 max-w-xs truncate text-xs" title={gene.product || ''}>
-                      {gene.product || 'Uncharacterized protein'}
+                    {/* Product: the input file's label, or the words that say it gave none (T310), never a product nobody recorded */}
+                    <td className="py-3 text-slate-800 dark:text-slate-200 max-w-xs truncate text-xs" title={gene.product || NO_PRODUCT_RECORDED}>
+                      {gene.product || NO_PRODUCT_RECORDED}
                     </td>
                   </tr>
                 );
@@ -205,7 +206,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                   </span>
                 </h4>
                 <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5 [overflow-wrap:anywhere]">
-                  {selectedGene.product || 'Uncharacterized protein'} • Coordinates: {selectedGene.start.toLocaleString()} - {selectedGene.end.toLocaleString()} ({strandClause(selectedGene.strand)}, {(selectedGene.end - selectedGene.start + 1).toLocaleString()} bp)
+                  {selectedGene.product || NO_PRODUCT_RECORDED} • Coordinates: {selectedGene.start.toLocaleString()} - {selectedGene.end.toLocaleString()} ({strandClause(selectedGene.strand)}, {(selectedGene.end - selectedGene.start + 1).toLocaleString()} bp)
                 </p>
               </div>
             </div>

@@ -2635,6 +2635,42 @@ class TestPostConsolidationCoreFinder:
         assert export.usable == [] and list(export.excluded.values()) == ["no CDS feature with a derivable translation"]
         assert export.dropped_cds == {"TEST_SAMPLE_BGC001": ["bad: internal stop codon"]}
 
+    def test_a_rebuilt_cds_carries_the_gene_s_own_product_or_none(self, tmp_path):
+        # T310: a window with no CDS annotation is rebuilt from the consolidated genes; a gene the input gave no product
+        # gets no /product (it was "hypothetical protein", a label no input recorded), a labelled gene keeps its label
+        clean = "ATG" + "GCC" * 98 + "TAA"  # 300 nt, translates cleanly in frame 1
+        seq = clean + _random_dna(100, seed=5) + clean + _random_dna(100, seed=6)
+        rec = SeqRecord(Seq(seq), id="scaffold_1", name="scaffold_1")
+        rec.annotations["molecule_type"] = "DNA"
+        genes = [
+            GeneFeature(locus_tag="labelled", start=1, end=300, strand=1, product="polyketide synthase"),
+            GeneFeature(locus_tag="unlabelled", start=401, end=700, strand=1),
+            GeneFeature(locus_tag="empty", start=401, end=700, strand=1, product=""),
+        ]
+        export = export_cluster_genbanks({"scaffold_1": rec}, [self._bgc(genes=genes)], tmp_path)
+        (path,) = export.usable
+        text = path.read_text()
+        assert "hypothetical" not in text
+        written = {f.qualifiers["locus_tag"][0]: f for f in SeqIO.read(str(path), "genbank").features if f.type == "CDS"}
+        assert set(written) == {"labelled", "unlabelled", "empty"}
+        assert written["labelled"].qualifiers["product"] == ["polyketide synthase"]
+        for tag in ("unlabelled", "empty"):
+            assert "product" not in written[tag].qualifiers, tag
+        for feature in written.values():  # nothing else about the rebuilt CDS changes
+            assert feature.qualifiers["codon_start"] == ["1"]
+            assert "exon structure and phase unknown" in feature.qualifiers["note"][0]
+            assert feature.qualifiers["translation"] == [str(Seq(clean).translate()).rstrip("*")]
+        # the labelled gene's qualifiers keep their order, so its lines read as before
+        assert list(written["labelled"].qualifiers)[:4] == ["locus_tag", "product", "codon_start", "note"]
+
+        # the all-N stand-in of a scaffold the assembly does not hold rebuilds its CDS the same way
+        export = export_cluster_genbanks({}, [self._bgc(scaffold="absent", genes=genes)], tmp_path / "placeholder")
+        (placeholder,) = export.excluded
+        assert "hypothetical" not in placeholder.read_text()
+        cds = {f.qualifiers["locus_tag"][0]: f for f in SeqIO.read(str(placeholder), "genbank").features if f.type == "CDS"}
+        assert cds["labelled"].qualifiers["product"] == ["polyketide synthase"]
+        assert "product" not in cds["unlabelled"].qualifiers and "product" not in cds["empty"].qualifiers
+
     def test_integrate_corefinder_results(self):
         engine = ConsolidationEngine()
         bgc = ConsolidatedBGC(

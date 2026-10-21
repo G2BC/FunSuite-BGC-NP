@@ -49,6 +49,7 @@ import {
   zoomView,
 } from '../../utils/trackLayout';
 import { GENE_HEAD_MAX, geneArrowShape, strandPhrase, strandWords } from '../../utils/geneStrand';
+import { NO_PRODUCT_RECORDED } from '../../utils/geneProduct';
 import {
   CAPTAIN_SIDE_SENTENCE,
   CAPTAIN_SIDE_SHORT,
@@ -209,7 +210,7 @@ const GeneArrow: React.FC<GeneArrowProps> = React.memo(
     const { path: pathData } = geneArrowAt(gene, bpToX, trackY);
 
     const name = gene.gene_name || gene.locus_tag;
-    const label = `${name}, ${roleCol.label}, ${gene.product || 'uncharacterized protein'}, ${gene.start.toLocaleString()} to ${gene.end.toLocaleString()} bp, ${strandWords(gene.strand)}`;
+    const label = `${name}, ${roleCol.label}, ${gene.product || NO_PRODUCT_RECORDED}, ${gene.start.toLocaleString()} to ${gene.end.toLocaleString()} bp, ${strandWords(gene.strand)}`;
 
     return (
       <g
@@ -1626,7 +1627,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
               <div>
                 <span className="text-slate-500 dark:text-slate-400 font-medium">Product: </span>
                 <span className="text-slate-800 dark:text-slate-200 font-medium">
-                  {hoveredGene.product || 'Uncharacterized protein'}
+                  {hoveredGene.product || NO_PRODUCT_RECORDED}
                 </span>
               </div>
               <div className="font-mono text-slate-700 dark:text-slate-300">

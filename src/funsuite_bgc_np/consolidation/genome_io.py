@@ -912,7 +912,10 @@ def _cds_features_from_genes(bgc: ConsolidatedBGC, seq_len: int) -> list[SeqFeat
     Used only when the sliced assembly record carries no CDS annotation of its own. Exon
     structure and phase are unknown, so every feature says so in ``/note`` and gets
     ``/codon_start=1``; the translation step keeps it only when the interval translates cleanly
-    in that frame, otherwise it is flagged and excluded.
+    in that frame, otherwise it is flagged and excluded. ``/product`` is the gene's own label and
+    is left off a gene the input gave none (T310): no "hypothetical protein" is written for it.
+    The tools that read these files take ``/locus_tag`` and ``/translation`` from a CDS and never its
+    ``/product`` (CoreFinder's ``annotate.py``, CHAMOIS's ``CDSFinder``, BGC-MAC's ``Bgc.parse_gbk``).
     """
     feats: list[SeqFeature] = []
     for g in bgc.genes:
@@ -921,21 +924,14 @@ def _cds_features_from_genes(bgc: ConsolidatedBGC, seq_len: int) -> list[SeqFeat
         if g_end <= g_start:
             continue
         strand = g.strand if g.strand in (1, -1) else None
-        feat = SeqFeature(
-            FeatureLocation(g_start, g_end, strand=strand),
-            type="CDS",
-            qualifiers={
-                "locus_tag": [g.locus_tag],
-                "product": [g.product or "hypothetical protein"],
-                "codon_start": ["1"],
-                "note": [
-                    (
-                        "single-interval CDS rebuilt from consolidated gene coordinates; "
-                        "exon structure and phase unknown"
-                    )
-                ],
-            },
-        )
+        qualifiers: dict[str, list[str]] = {"locus_tag": [g.locus_tag]}
+        if g.product:
+            qualifiers["product"] = [g.product]
+        qualifiers["codon_start"] = ["1"]
+        qualifiers["note"] = [
+            "single-interval CDS rebuilt from consolidated gene coordinates; exon structure and phase unknown"
+        ]
+        feat = SeqFeature(FeatureLocation(g_start, g_end, strand=strand), type="CDS", qualifiers=qualifiers)
         if strand is None:
             mark_translation_unavailable(feat, "strand unknown")
         feats.append(feat)

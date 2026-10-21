@@ -9889,7 +9889,8 @@ describe('A gene whose arrow has no room for its locus tag has none, selected, h
     const arrowAt = track.indexOf('const GeneArrow');
     const arrow = track.slice(arrowAt, track.indexOf('GeneArrow.displayName', arrowAt));
     if (!/const name = gene\.gene_name \|\| gene\.locus_tag;/.test(arrow)) found.push('the arrow\'s accessible name starts with the gene name, or the locus tag when it has none');
-    if (!/const label = `\$\{name\}, \$\{roleCol\.label\}, \$\{gene\.product \|\| 'uncharacterized protein'\}, \$\{gene\.start\.toLocaleString\(\)\} to \$\{gene\.end\.toLocaleString\(\)\} bp, \$\{strandWords\(gene\.strand\)\}`;/.test(arrow)) {
+    // T310: a gene the input gave no product says so in the helper's words, never "uncharacterized protein"
+    if (!/const label = `\$\{name\}, \$\{roleCol\.label\}, \$\{gene\.product \|\| NO_PRODUCT_RECORDED\}, \$\{gene\.start\.toLocaleString\(\)\} to \$\{gene\.end\.toLocaleString\(\)\} bp, \$\{strandWords\(gene\.strand\)\}`;/.test(arrow)) {
       found.push('the arrow\'s accessible name is the name, role, product, coordinates and strand');
     }
     if (!/role="button"\s+tabIndex=\{tabIndex\}\s+aria-label=\{label\}\s+aria-current=\{isSelected \? 'true' : undefined\}/.test(arrow)) found.push('the arrow is a role="button" with that aria-label and aria-current while it is the selected one');
@@ -11113,7 +11114,7 @@ describe('A gene shows what the input file names it and no functional annotation
 });
 
 
-describe('No view reads a gene\'s identity labels for a decision; the BGC Mining role is the BGC Mining tools\' own (T353, decisions 34 and 38)', () => {
+describe('No view reads a gene\'s identity labels for a decision or shows a product nobody recorded; the BGC Mining role is the BGC Mining tools\' own (T353, T310, decisions 34 and 38)', () => {
   // Spec §1.4 of docs/bgc_annotate.md (decision 38): `gene` and `product` are identity labels, "shown as the names the submitter
   // gave, are never evidence, never set a role, a class or a level, and are not parsed for keywords". Until T353 `getGeneRoleColor`
   // (the BGC Mining role of the gene table, the gene panel, the MIBiG Synteny tab and the track's BGC Mining colouring) read the
@@ -11127,6 +11128,14 @@ describe('No view reads a gene\'s identity labels for a decision; the BGC Mining
   // (`<label>.toLowerCase().includes(<identifier>)`, guarded by `<label> &&`), or be the presence guard of what a JSX child shows
   // (`{gene.gene_name && (...)}`). Anything else (a keyword test, a comparison, a key into a table, a switch, a class, a colour, a
   // destructured label) is a decision and fails with file:line.
+  //
+  // T310: a gene the input file gives no product has `product: null`, and the views printed "Uncharacterized protein" there (the
+  // gene table's cell and row name, the gene panel, the track's popover and arrow name), a UniProt naming convention no input said.
+  // The same scan follows every shown `product` read to the page: each way it reaches the page ends in a fallback, and every fallback
+  // is `NO_PRODUCT_RECORDED`, imported by that name from `utils/geneProduct` (or another product read, whose own fallback is checked);
+  // a product shown only when given (`{gene.product && ...}`), shown with no fallback, or with any other one (a literal, `''`, an
+  // alias, a local constant) fails, and so does a placeholder product spelled anywhere in the running app ("uncharacterized",
+  // "hypothetical", "unknown / unnamed / predicted / putative protein").
   const ts = createRequire(import.meta.url)('typescript');
   const os = createRequire(import.meta.url)('node:os');
   const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
@@ -11142,21 +11151,30 @@ describe('No view reads a gene\'s identity labels for a decision; the BGC Mining
     return out;
   };
 
+  // T310: a placeholder product spelled in the running app, in a string, a template or JSX text
+  const PLACEHOLDER_PRODUCT = /\b(?:un|non-?)characteri[sz]ed\b|\bhypothetical\b|\b(?:unknown|unnamed|predicted|putative) protein\b/i;
+
   function labelReads(files) {
     const found = [];
     const reads = [];
+    const missing = [];
     for (const [rel, code] of files) {
       const sf = ts.createSourceFile(rel, code, ts.ScriptTarget.Latest, true, rel.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
       const at = (node) => `${rel}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1}: ${node.getText(sf).replace(/\s+/g, ' ')}`;
       const isFallback = (p) => ts.isBinaryExpression(p) && [ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken].includes(p.operatorToken.kind);
-      // climb through what keeps the value the label's text
-      const up = (node) => {
+      // climb through what keeps the value the label's text; `alts` collects what stands in for it when it is missing (T310)
+      const up = (node, alts = null) => {
         let n = node;
         for (;;) {
           const p = n.parent;
-          if (ts.isParenthesizedExpression(p) || ts.isNonNullExpression(p) || isFallback(p)) n = p;
-          else if (ts.isConditionalExpression(p) && p.condition !== n) n = p;
-          else if (ts.isTemplateSpan(p)) n = p.parent;
+          if (ts.isParenthesizedExpression(p) || ts.isNonNullExpression(p)) n = p;
+          else if (isFallback(p)) {
+            if (alts && p.left === n) alts.push(p.right);
+            n = p;
+          } else if (ts.isConditionalExpression(p) && p.condition !== n) {
+            if (alts) alts.push(p.whenTrue === n ? p.whenFalse : p.whenTrue);
+            n = p;
+          } else if (ts.isTemplateSpan(p)) n = p.parent;
           else return n;
         }
       };
@@ -11167,6 +11185,19 @@ describe('No view reads a gene\'s identity labels for a decision; the BGC Mining
         if (ts.isJsxAttribute(p) || ts.isBindingElement(p) || (ts.isVariableDeclaration(p) && p.name === id) || ts.isParameter(p)) return false;
         return true;
       };
+      // the uses of a local in its block
+      const usesOf = (decl) => {
+        const name = decl.name.text;
+        let scope = decl;
+        while (!ts.isBlock(scope) && !ts.isSourceFile(scope)) scope = scope.parent;
+        const uses = [];
+        const collect = (node) => {
+          if (ts.isIdentifier(node) && node.text === name && isUse(node)) uses.push(node);
+          ts.forEachChild(node, collect);
+        };
+        collect(scope);
+        return uses;
+      };
       const shown = (n, depth) => {
         const p = n.parent;
         if (ts.isJsxExpression(p)) {
@@ -11176,18 +11207,38 @@ describe('No view reads a gene\'s identity labels for a decision; the BGC Mining
         }
         if (ts.isVariableDeclaration(p) && p.initializer === n && ts.isIdentifier(p.name) && depth < 3) {
           // a local that holds the text: every use of it in its block is shown
-          const name = p.name.text;
-          let scope = p;
-          while (!ts.isBlock(scope) && !ts.isSourceFile(scope)) scope = scope.parent;
-          const uses = [];
-          const collect = (node) => {
-            if (ts.isIdentifier(node) && node.text === name && isUse(node)) uses.push(node);
-            ts.forEachChild(node, collect);
-          };
-          collect(scope);
+          const uses = usesOf(p);
           return uses.length > 0 && uses.every((use) => shown(up(use), depth + 1));
         }
         return false;
+      };
+      // T310: the fallbacks of each way a shown read reaches the page (one list per way: a local's every use is a way)
+      const ways = (node, depth = 0, before = []) => {
+        const alts = [...before];
+        const top = up(node, alts);
+        const p = top.parent;
+        if (ts.isVariableDeclaration(p) && p.initializer === top && ts.isIdentifier(p.name) && depth < 3) {
+          return usesOf(p).flatMap((use) => ways(use, depth + 1, alts));
+        }
+        return [alts];
+      };
+      // the helper's words: `NO_PRODUCT_RECORDED` imported by that name from utils/geneProduct and declared nowhere in the file
+      const importsWords = sf.statements.some((s) => ts.isImportDeclaration(s) && /(^|\/)utils\/geneProduct(\.ts)?$/.test(s.moduleSpecifier.text) &&
+        s.importClause?.namedBindings && ts.isNamedImports(s.importClause.namedBindings) &&
+        s.importClause.namedBindings.elements.some((e) => e.name.text === 'NO_PRODUCT_RECORDED' && !e.propertyName));
+      let declaresWords = false;
+      const findDeclarations = (node) => {
+        if ((ts.isVariableDeclaration(node) || ts.isParameter(node) || ts.isBindingElement(node) || ts.isFunctionDeclaration(node)) &&
+          node.name && ts.isIdentifier(node.name) && node.name.text === 'NO_PRODUCT_RECORDED') declaresWords = true;
+        ts.forEachChild(node, findDeclarations);
+      };
+      findDeclarations(sf);
+      const isProductRead = (e) => (ts.isPropertyAccessExpression(e) && e.name.text === 'product') ||
+        (ts.isElementAccessExpression(e) && ts.isStringLiteralLike(e.argumentExpression) && e.argumentExpression.text === 'product');
+      const isNoProductWords = (alt) => {
+        let e = alt;
+        while (ts.isParenthesizedExpression(e)) e = e.expression;
+        return (ts.isIdentifier(e) && e.text === 'NO_PRODUCT_RECORDED' && importsWords && !declaresWords) || isProductRead(e);
       };
       const literalNames = new Set();
       const collectLiterals = (node) => {
@@ -11229,6 +11280,19 @@ describe('No view reads a gene\'s identity labels for a decision; the BGC Mining
           const kind = classify(node);
           reads.push({ rel, label, kind });
           if (kind === null) found.push(`a ${label} read for a decision: ${at(node)}`);
+          // T310: a shown product says a missing one in the helper's words, on every way it reaches the page
+          if (label === 'product' && kind === 'shown if given') missing.push(`a product shown only when the input gives one: show it with \`|| NO_PRODUCT_RECORDED\`, ${at(node)}`);
+          if (label === 'product' && kind === 'shown') {
+            for (const alts of ways(node)) {
+              if (alts.length === 0) missing.push(`a product shown as nothing when the input gives none: add \`|| NO_PRODUCT_RECORDED\`, ${at(node)}`);
+              for (const alt of alts) {
+                if (!isNoProductWords(alt)) missing.push(`a product nobody recorded in place of a missing one (${alt.getText(sf)}): use NO_PRODUCT_RECORDED from utils/geneProduct, ${at(node)}`);
+              }
+            }
+          }
+        } else if ((ts.isStringLiteralLike(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node) || ts.isJsxText(node)) &&
+          PLACEHOLDER_PRODUCT.test(node.text)) {
+          missing.push(`a placeholder product spelled in the running app: ${at(node)}`);
         } else if (ts.isBindingElement(node) && LABELS.has((node.propertyName ?? node.name).getText(sf))) {
           found.push(`a destructured ${(node.propertyName ?? node.name).getText(sf)}: read it where it is shown, ${at(node)}`);
         }
@@ -11236,7 +11300,7 @@ describe('No view reads a gene\'s identity labels for a decision; the BGC Mining
       };
       visit(sf);
     }
-    return { found, reads };
+    return { found, reads, missing };
   }
 
   // Real genes of the host's reports (consolidated by the BGC Mining tools; NC_007199.1 and NC_007198.1 of Af293, Rickiella edulis),
@@ -11389,7 +11453,7 @@ describe('No view reads a gene\'s identity labels for a decision; the BGC Mining
     ];
     for (const [name, run] of mutants) assert.ok(run().length > 0, `the scan must catch: ${name}`);
     // the shown reads stay shown: a mutant the scan must let pass, so it does not catch everything
-    assert.deepStrictEqual(scan('x.tsx', "const c = <td title={gene.product || ''}>{gene.product || 'Uncharacterized protein'}{gene.gene_name && <i>{gene.gene_name}</i>}</td>;"), []);
+    assert.deepStrictEqual(scan('x.tsx', "import { NO_PRODUCT_RECORDED } from '../../utils/geneProduct';\nconst c = <td title={gene.product || NO_PRODUCT_RECORDED}>{gene.product || NO_PRODUCT_RECORDED}{gene.gene_name && <i>{gene.gene_name}</i>}</td>;"), []);
 
     // and the oracle notices a getGeneRoleColor that reads a label, matches the kind loosely or forgets is_core
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'funsuite-t353-'));
@@ -11412,6 +11476,81 @@ describe('No view reads a gene\'s identity labels for a decision; the BGC Mining
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it('says a missing product in one set of words wherever a product is shown, and spells no placeholder product (T310)', async () => {
+    const { missing, reads } = labelReads(sources());
+    assert.deepStrictEqual(missing, []);
+    const { NO_PRODUCT_RECORDED } = await import('../utils/geneProduct.ts');
+    assert.strictEqual(NO_PRODUCT_RECORDED, 'No product recorded');
+    // the places the card names: the table's cell (and its title) and row name, the gene panel, the track's popover and arrow name
+    const tableRel = path.join('components', 'inspector', 'GeneFeatureTable.tsx');
+    const trackRel = path.join('components', 'visualizer', 'GenomicTrackCanvas.tsx');
+    const shownProducts = (rel) => reads.filter((r) => r.rel === rel && r.label === 'product' && r.kind === 'shown').length;
+    assert.strictEqual(shownProducts(tableRel), 4, 'the gene table shows the product in its cell, the cell\'s title, the row name and the panel');
+    assert.strictEqual(shownProducts(trackRel), 2, 'the track shows it in the arrow\'s name and the popover');
+    const table = read('components/inspector/GeneFeatureTable.tsx');
+    const track = read('components/visualizer/GenomicTrackCanvas.tsx');
+    assert.match(table, /<td className="py-3 text-slate-800 dark:text-slate-200 max-w-xs truncate text-xs" title=\{gene\.product \|\| NO_PRODUCT_RECORDED\}>\s*\{gene\.product \|\| NO_PRODUCT_RECORDED\}\s*<\/td>/);
+    // a gene with no name is still named by its locus tag (T207, T193), then by its product or these words
+    assert.match(table, /aria-label=\{`Inspect gene \$\{gene\.gene_name \|\| gene\.locus_tag\}, \$\{gene\.product \|\| NO_PRODUCT_RECORDED\}`\}/);
+    assert.match(table, /\{selectedGene\.product \|\| NO_PRODUCT_RECORDED\} • Coordinates:/);
+    assert.match(track, /const label = `\$\{name\}, \$\{roleCol\.label\}, \$\{gene\.product \|\| NO_PRODUCT_RECORDED\}, /);
+    assert.match(track, /font-medium">Product: <\/span>\s*<span className="text-slate-800 dark:text-slate-200 font-medium">\s*\{hoveredGene\.product \|\| NO_PRODUCT_RECORDED\}\s*<\/span>/);
+    // the data dictionary says it in the same words, and the GenBank a CDS is rebuilt in carries no placeholder product either
+    const repo = path.resolve(webDir, '..');
+    assert.match(fs.readFileSync(path.join(repo, 'docs', 'data_dictionary.md'), 'utf-8'), /"No product recorded"/);
+    const genomeIo = fs.readFileSync(path.join(repo, 'src', 'funsuite_bgc_np', 'consolidation', 'genome_io.py'), 'utf-8');
+    const rebuilt = genomeIo.slice(genomeIo.indexOf('def _cds_features_from_genes'), genomeIo.indexOf('def _placeholder_cluster_record'));
+    assert.ok(rebuilt.length > 200, 'genome_io.py rebuilds CDS in _cds_features_from_genes');
+    assert.doesNotMatch(rebuilt.replace(/"""[\s\S]*?"""/g, ''), /hypothetical|uncharacteri/i);
+    assert.match(rebuilt, /if g\.product:\s*qualifiers\["product"\] = \[g\.product\]/);
+  });
+
+  it('catches a placeholder product, a product shown as nothing, and words that are not the helper\'s (T310 mutants)', () => {
+    const files = sources();
+    const tableRel = path.join('components', 'inspector', 'GeneFeatureTable.tsx');
+    const trackRel = path.join('components', 'visualizer', 'GenomicTrackCanvas.tsx');
+    const IMPORT = "import { NO_PRODUCT_RECORDED } from '../../utils/geneProduct';\n";
+    const missingIn = (rel, code) => labelReads(new Map([[rel, code]])).missing;
+    const mutate = (rel, from, to) => {
+      const code = files.get(rel);
+      assert.strictEqual(code.split(from).length, 2, `the mutant applies once: ${from}`);
+      return missingIn(rel, code.replace(from, to));
+    };
+    const mutants = [
+      ['the cell back to its placeholder', () => mutate(tableRel, '{gene.product || NO_PRODUCT_RECORDED}\n', "{gene.product || 'Uncharacterized protein'}\n")],
+      ['the cell\'s title as nothing', () => mutate(tableRel, 'title={gene.product || NO_PRODUCT_RECORDED}', "title={gene.product || ''}")],
+      ['the row name back', () => mutate(tableRel, '${gene.product || NO_PRODUCT_RECORDED}`', "${gene.product || 'Uncharacterized'}`")],
+      ['the panel back', () => mutate(tableRel, '{selectedGene.product || NO_PRODUCT_RECORDED}', "{selectedGene.product || 'Uncharacterized protein'}")],
+      ['the helper not imported', () => mutate(tableRel, "import { NO_PRODUCT_RECORDED } from '../../utils/geneProduct';\n", '')],
+      ['the arrow name back', () => mutate(trackRel, '${gene.product || NO_PRODUCT_RECORDED}', "${gene.product || 'uncharacterized protein'}")],
+      ['the popover back', () => mutate(trackRel, '{hoveredGene.product || NO_PRODUCT_RECORDED}', "{hoveredGene.product || 'Uncharacterized protein'}")],
+      ['the popover with no fallback', () => mutate(trackRel, '{hoveredGene.product || NO_PRODUCT_RECORDED}', '{hoveredGene.product}')],
+      ['a constant of the same name in the file', () => missingIn('x.tsx', "const NO_PRODUCT_RECORDED = 'Hypothetical protein';\nconst c = <b>{gene.product || NO_PRODUCT_RECORDED}</b>;")],
+      ['a local that shadows the helper\'s words', () => missingIn('x.tsx', `${IMPORT}const f = (NO_PRODUCT_RECORDED: string) => <b>{gene.product || NO_PRODUCT_RECORDED}</b>;`)],
+      ['an aliased import', () => missingIn('x.tsx', "import { NO_PRODUCT_RECORDED as NONE } from '../../utils/geneProduct';\nconst c = <b>{gene.product || NONE}</b>;")],
+      ['the words of another module', () => missingIn('x.tsx', "import { NO_PRODUCT_RECORDED } from '../../utils/other';\nconst c = <b>{gene.product || NO_PRODUCT_RECORDED}</b>;")],
+      ['a nullish fallback to a label', () => missingIn('x.tsx', `${IMPORT}const c = <b>{gene.product ?? 'Unknown'}</b>;`)],
+      ['a conditional placeholder', () => missingIn('x.tsx', `${IMPORT}const c = <b>{open ? gene.product : NO_PRODUCT_RECORDED_TEXT}</b>;`)],
+      ['a template fallback', () => missingIn('x.tsx', `${IMPORT}const c = <b title={\`\${gene.product || 'n/a'}\`}>x</b>;`)],
+      ['an empty fallback', () => missingIn('x.tsx', `${IMPORT}const c = <b>{gene.product || ''}</b>;`)],
+      ['a local shown with no fallback', () => missingIn('x.tsx', `${IMPORT}const f = () => { const p = gene.product; return <b>{p}</b>; };`)],
+      ['a local with the words on one use only', () => missingIn('x.tsx', `${IMPORT}const f = () => { const p = gene.product; return <b>{p || NO_PRODUCT_RECORDED}{p}</b>; };`)],
+      ['a product shown only when given', () => missingIn('x.tsx', `${IMPORT}const c = <b>{gene.product && <i>{gene.product || NO_PRODUCT_RECORDED}</i>}</b>;`)],
+      ['a placeholder spelled in a constant', () => missingIn('x.ts', "export const FALLBACK = 'Uncharacterized protein';")],
+      ['a placeholder spelled in JSX text', () => missingIn('x.tsx', 'const c = <i>Hypothetical protein</i>;')],
+      ['a placeholder in a template', () => missingIn('x.ts', 'const t = `${tag}: unknown protein`;')],
+    ];
+    for (const [name, run] of mutants) assert.ok(run().length > 0, `the scan must catch: ${name}`);
+    // what it must let pass: the helper's words directly, through a local, and a search that shows nothing
+    assert.deepStrictEqual(missingIn('x.tsx', `${IMPORT}const c = <td title={gene.product || NO_PRODUCT_RECORDED}>{gene.product || NO_PRODUCT_RECORDED}{gene.gene_name && <i>{gene.gene_name}</i>}</td>;`), []);
+    assert.deepStrictEqual(missingIn('x.tsx', `${IMPORT}const f = () => { const label = gene.product || NO_PRODUCT_RECORDED; return <b title={label}>{label}</b>; };`), []);
+    assert.deepStrictEqual(missingIn('x.tsx', `${IMPORT}const c = <b aria-label={\`\${gene.locus_tag}, \${gene.product || NO_PRODUCT_RECORDED}\`}>{(gene.product || NO_PRODUCT_RECORDED)}</b>;`), []);
+    assert.deepStrictEqual(missingIn('x.ts', 'const hit = g.product && g.product.toLowerCase().includes(term);'), []);
+    // and the running app as it is passes, so the mutants above fail for what they change
+    assert.deepStrictEqual(missingIn(tableRel, files.get(tableRel)), []);
+    assert.deepStrictEqual(missingIn(trackRel, files.get(trackRel)), []);
   });
 });
 
