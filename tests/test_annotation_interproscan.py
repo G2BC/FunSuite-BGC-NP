@@ -39,6 +39,7 @@ from funsuite_bgc_np.bgc_annotate.interproscan_ingest import (
     ANNOTATOR,
     ARCHITECTURE_METHOD,
     FUNGAL_REACTOME_CODES,
+    INTERPROSCAN_BATCH_SIZE,
     MEMBER_USES,
     NOT_A_FUNGUS,
     NOT_A_KEPT_DATABASE,
@@ -47,6 +48,7 @@ from funsuite_bgc_np.bgc_annotate.interproscan_ingest import (
     NOT_IN_THE_SPECIES_TABLE,
     PATHWAY_RULE_METHOD,
     REACTOME_SPECIES,
+    SEARCH_SIZE_MEMBERS,
     InterProScanIngest,
     member_use,
     pathway_choice,
@@ -202,6 +204,29 @@ def _rows(sample: Path, locus_tag: str, feature_type: str) -> list[dict[str, Any
 
 def _assembled(sample: Path) -> Path:
     return sample / "bgc_annotate" / "interproscan"
+
+
+def _sized_rows(sample: Path) -> list[dict[str, Any]]:
+    """The rows of the table that record a search size (card T332), qualifiers parsed."""
+    rows = [{**row, "qualifiers": json.loads(row["qualifiers"])} for row in _table(sample)]
+    return [row for row in rows if "search_proteins" in row["qualifiers"]]
+
+
+def _without_search_size(rows: list[dict[str, str]]) -> list[dict[str, Any]]:
+    """The table's rows with ``search_proteins`` taken out of their qualifiers: the one value that depends on the
+    chunk a protein was searched in (card T332)."""
+    stripped = []
+    for row in rows:
+        qualifiers = json.loads(row["qualifiers"])
+        qualifiers.pop("search_proteins", None)
+        stripped.append({**row, "qualifiers": qualifiers})
+    return stripped
+
+
+def _search_sizes(fake: FakeInterProScan, proteins: dict[str, str]) -> dict[str, int]:
+    """Per locus tag, the distinct sequences of the InterProScan run it was sent in: the test's own count, from the
+    identifiers each run of the stand-in received (``proteins``: locus tag -> translation)."""
+    return {tag: len({sequence_key(proteins[sent]) for sent in chunk}) for chunk in fake.chunks for tag in chunk}
 
 
 @pytest.fixture(scope="module")
@@ -529,7 +554,7 @@ class TestThePathwayRule:
         manifest = json.loads((sample / "bgc_annotate" / "cache" / ANNOTATOR / "manifest.json").read_text())
         assert manifest["parameters"]["pathway_rule"] == interproscan_ingest.PATHWAY_RULE_TEXT
         assert manifest["parameters"]["fungal_reactome_codes"] == list(FUNGAL_REACTOME_CODES)
-        assert manifest["parameters"]["ingest_version"] == "3"
+        assert manifest["parameters"]["ingest_version"] == "4"
         # the same tool run, read by another rule (here: human events kept too): another cache key, the run again
         species = {**REACTOME_SPECIES, "HSA": REACTOME_SPECIES["HSA"]._replace(fungal=True)}
         monkeypatch.setattr(interproscan_ingest, "REACTOME_SPECIES", species)
@@ -821,6 +846,11 @@ class TestSequencesAndTheCache:
         assert sorted(x["id"] for x in result["xref"]) == ["AFUA_6G09600", "AFUA_6G09600_COPY"]
         proteome = interproscan.load_interproscan_run(_assembled(sample))["proteome"]
         assert (proteome["proteins"], proteome["sequence_keys"]) == (6, 5)
+        # InterProScan searched 5 sequences, not the 6 records it was sent (card T332)
+        assert {(r["locus_tag"], r["qualifiers"]["search_proteins"]) for r in _sized_rows(sample) if r["db_name"] == "PIRSF"} == {
+            ("AFUA_6G09600", 5),
+            ("AFUA_6G09600_COPY", 5),
+        }
 
     def test_a_cached_re_run_runs_nothing_and_writes_the_same_bytes(self, tmp_path):
         sample = _tree(tmp_path)
@@ -888,8 +918,8 @@ class TestSequencesAndTheCache:
 
     def test_chunks_assemble_into_the_run_one_chunk_gives(self, tmp_path, ingested):
         """Three chunks of two, two and one protein: three InterProScan and SMIPS runs, one run of the scope, the same
-        rows byte for byte as one chunk (InterProScan's result for a sequence is its own; spec §12.8 explains the
-        E-values of a real run, which a batch can change)."""
+        rows as one chunk (the stand-in's result for a sequence is its own; spec §12.8 explains the E-values of a real
+        run, which a batch can change) but the size of the search each PIRSF and PIRSR row records (card T332)."""
         full_sample, full_report, _fake = ingested
 
         class SmallChunks(InterProScanIngest):
@@ -899,13 +929,127 @@ class TestSequencesAndTheCache:
         fake = FakeInterProScan()
         report = _run(sample, fake, SmallChunks())
         assert sorted(len(chunk) for chunk in fake.chunks) == [1, 2, 2] and fake.smips_runs == 3
-        assert (sample / EVIDENCE).read_bytes() == (full_sample / EVIDENCE).read_bytes()
+        assert _without_search_size(_table(sample)) == _without_search_size(_table(full_sample))
+        sizes = _search_sizes(fake, _proteins())
+        assert {(r["locus_tag"], r["qualifiers"]["search_proteins"]) for r in _sized_rows(sample)} == {
+            (tag, sizes[tag]) for tag in ("AFUA_6G09600", "AFUA_6G09610")
+        }
         record = interproscan.load_interproscan_run(_assembled(sample))
         assert len(record["chunks"]) == 3 and sum(c["results_taken"] for c in record["chunks"]) == 5
         assert record["proteome"]["proteins"] == 5 and len(record["runs"]) == 3
         assert interproscan.interproscan_run_problems(_assembled(sample)) == []
         assert _summary(report)["smips"] == _summary(full_report)["smips"]
         assert _summary(report)["scope"] == _summary(full_report)["scope"]
+
+
+# --------------------------------------------------------------------------- the size of the search (card T332)
+
+
+class TestTheSearchSize:
+    """Card T332 (decision 42, option A): PIRSF's and PIRSR's E-values scale with the sequences one InterProScan run
+    searches, so each of their rows records that number (``search_proteins``) and the rows stay as InterProScan wrote
+    them."""
+
+    def test_every_pirsf_and_pirsr_row_and_no_other_records_the_sequences_its_run_searched(self, ingested):
+        sample, _report, fake = ingested
+        proteins = {sequence_key(seq): tag for tag, seq in _proteins().items()}
+        expected = {
+            (proteins[sequence_key(result["sequence"])], match["signature"]["signatureLibraryRelease"]["library"], match["signature"]["accession"], location["start"], location["end"])
+            for result in _json()["results"]
+            for match in result["matches"]
+            if match["signature"]["signatureLibraryRelease"]["library"] in ("PIRSF", "PIRSR")
+            for location in match["locations"]
+        }
+        sized = _sized_rows(sample)
+        assert {(r["locus_tag"], r["db_name"], r["feature_id"], int(r["q_start"]), int(r["q_end"])) for r in sized} == expected
+        assert len(sized) == len(expected) and {r["db_name"] for r in sized} == {"PIRSF", "PIRSR"}  # the fixture has both
+        assert {r["feature_type"] for r in sized} == {"domain"}
+        assert [r["db_name"] for r in _table(sample) if r["db_name"] in ("PIRSF", "PIRSR")] == [r["db_name"] for r in sized]
+        (chunk,) = fake.chunks
+        assert {r["qualifiers"]["search_proteins"] for r in sized} == {len({sequence_key(_proteins()[tag]) for tag in chunk})} == {5}
+        assert all(type(r["qualifiers"]["search_proteins"]) is int for r in sized)
+        assert sorted(SEARCH_SIZE_MEMBERS) == sorted(_application_key(name) for name in ("PIRSF", "PIRSR"))
+
+    def test_two_chunks_of_different_sizes_each_record_their_own(self, tmp_path, ingested):
+        """Runs of three and two sequences: a PIRSF or PIRSR row records the sequences of the run that searched its
+        protein, and every other value of every row is the one-chunk run's."""
+        full_sample, _report, _fake = ingested
+
+        class ThreeAChunk(InterProScanIngest):
+            chunk_size = 3
+
+        sample = _tree(tmp_path)
+        fake = FakeInterProScan()
+        report = _run(sample, fake, ThreeAChunk())
+        assert _tool_run(report).status == "done" and sorted(len(chunk) for chunk in fake.chunks) == [2, 3]
+        sizes = _search_sizes(fake, _proteins())
+        sized = {(r["locus_tag"], r["db_name"], r["feature_id"], r["qualifiers"]["search_proteins"]) for r in _sized_rows(sample)}
+        assert all(size == sizes[tag] for tag, _db, _id, size in sized)
+        # the two members' proteins fell in the two chunks (the runner orders proteins by sequence key)
+        assert {(tag, size) for tag, _db, _id, size in sized} == {("AFUA_6G09600", 3), ("AFUA_6G09610", 2)}
+        assert _without_search_size(_table(sample)) == _without_search_size(_table(full_sample))
+        assert {r["qualifiers"]["search_proteins"] for r in _sized_rows(full_sample)} == {5}
+
+    def test_a_cached_chunk_without_the_search_size_is_never_served(self, tmp_path, monkeypatch):
+        """A chunk made before card T332 (another reading version, rows without ``search_proteins``) belongs to another
+        cache key: InterProScan runs again and no row is served without its size."""
+        sample = _tree(tmp_path)
+        monkeypatch.setattr(interproscan_ingest, "INGEST_VERSION", "3")
+        first = _run(sample)
+        monkeypatch.undo()
+        for path in (sample / "bgc_annotate" / "cache" / ANNOTATOR / "chunks").glob("*.json"):
+            chunk = json.loads(path.read_text(encoding="utf-8"))
+            for rows in chunk["rows"].values():
+                for row in rows:
+                    row["qualifiers"].pop("search_proteins", None)
+            path.write_text(json.dumps(chunk), encoding="utf-8")
+        fake = FakeInterProScan()
+        second = _run(sample, fake)
+        cache = second.metadata["cache"][ANNOTATOR]
+        assert cache["cache_key"] != first.metadata["cache"][ANNOTATOR]["cache_key"]
+        assert (cache["chunks_run"], cache["chunks_reused"], len(fake.chunks)) == (1, 0, 1)
+        assert len(_sized_rows(sample)) == 3 and {r["qualifiers"]["search_proteins"] for r in _sized_rows(sample)} == {5}
+
+    def test_a_chunk_is_one_interproscan_search(self):
+        # InterProScan 6.0.3.0 searches its distinct sequences in batches of params.batchSize (5000; checked against the
+        # install by the integration test below): a chunk of at most chunk_size sequences is one PIRSF/PIRSR search.
+        assert InterProScanIngest.chunk_size <= INTERPROSCAN_BATCH_SIZE == 5000
+
+    def test_a_run_of_more_sequences_than_one_batch_is_refused_not_given_a_wrong_size(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(interproscan_ingest, "INTERPROSCAN_BATCH_SIZE", 4)
+        sample = _tree(tmp_path)
+        report = _run(sample)
+        run = _tool_run(report)
+        assert run.status == "failed" and "holds 5 distinct sequences, more than the 4 InterProScan searches together" in run.reason
+        assert "card T332" in run.reason and not (sample / EVIDENCE).exists()
+
+
+@pytest.mark.integration
+def test_the_installed_release_searches_pirsf_and_pirsr_against_the_runs_own_sequences():
+    """What the search size rests on (card T332), read from the installed InterProScan's own pipeline: a batch holds
+    :data:`INTERPROSCAN_BATCH_SIZE` distinct sequences, PIRSF's and PIRSR's ``hmmsearch`` fix no database size, and
+    Pfam's, NCBIfam's, PANTHER's, CATH-Gene3D's and SFLD's do (``-Z``)."""
+    install = interproscan.find_interproscan()
+    if install is None:
+        pytest.skip("InterProScan is not installed (funsuite setup --tools interproscan)")
+    pipeline = Path(install) / "pipeline"
+    config = (pipeline / "nextflow.config").read_text(encoding="utf-8")
+    assert re.search(r"^\s*batchSize\s*=\s*(\d+)\s*$", config, re.MULTILINE).group(1) == str(INTERPROSCAN_BATCH_SIZE)
+    pirsf = (pipeline / "modules" / "pirsf" / "main.nf").read_text(encoding="utf-8")
+    search_pirsf = pirsf.split("process SEARCH_PIRSF", 1)[1].split("process ", 1)[0]
+    assert "hmmsearch" in search_pirsf and "-Z" not in search_pirsf
+    pirsr = (pipeline / "subworkflows" / "pirsr" / "main.nf").read_text(encoding="utf-8")
+    assert "RUN_HMMER as SEARCH_PIRSR" in pirsr and '"-E 0.01 --acc"' in pirsr and "-Z" not in pirsr
+    hmmer = (pipeline / "modules" / "hmmer" / "main.nf").read_text(encoding="utf-8")
+    assert "hmmsearch \\\n        ${options} \\" in hmmer  # RUN_HMMER adds nothing to the options it is given
+    fixed = {
+        "subworkflows/pfam/main.nf": "-Z 61295632",
+        "subworkflows/ncbifam/main.nf": "-Z 61295632",
+        "modules/panther/main.nf": "-Z 65000000",
+        "modules/cath/main.nf": "-Z 65245",
+        "modules/sfld/main.nf": "-Z 378",
+    }
+    assert all(flag in (pipeline / path).read_text(encoding="utf-8") for path, flag in fixed.items())
 
 
 # --------------------------------------------------------------------------- the JSON, one result at a time

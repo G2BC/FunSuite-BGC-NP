@@ -1,6 +1,6 @@
 # T332 · InterProScan: E-values that scale with the number of proteins one run is given (decision card)
 
-**Status:** todo (decided 2026-10-21, decision 42: option A, record the search size in each PIRSF and PIRSR row)
+**Status:** done (t332-pirsf-rows-record-their-search-size, this commit; option A built: every PIRSF/PIRSR `domain` row carries `search_proteins`, the distinct sequences of its chunk's InterProScan run, `INGEST_VERSION` 4; verified by 6 new/updated unit tests with 6 mutants caught, 1 integration test against the installed 6.0.3.0 pipeline, the full unit suite (5127 passed) and a cached base/branch replay on a copy of T280's NC_007199.1 tree (252 rows sized 177, 89/94 files byte-identical, the rest cache bookkeeping); unverified: a real InterProScan run of more than one chunk, the web (no web change))
 
 **Feature:** BGC Annotate (Step 2)
 
@@ -76,4 +76,29 @@ moves, so the cache runs every protein again), `docs/bgc_annotate.md` §12 (item
 
 ## Outcome
 
-(empty until the card is run)
+Built on `t332-pirsf-rows-record-their-search-size` (off `origin/main` b1bac33a).
+
+- **Code** (`bgc_annotate/interproscan_ingest.py`): `SEARCH_SIZE_MEMBERS` (`pirsf`, `pirsr`); `search_size(run_dir)`
+  counts the distinct sequences of a chunk's own `proteins.fasta` (InterProScan searches each distinct sequence once;
+  a locus tag sharing another's sequence adds none) and refuses more than `INTERPROSCAN_BATCH_SIZE` (5,000,
+  InterProScan's `params.batchSize`: more would be split into searches of their own, so a wrong size is never written);
+  `annotate` passes it to `ingest_run(..., search_proteins=)`, and `_RowMaker._domain_row` writes it on every PIRSF and
+  PIRSR row. Verified in the installed release: `SEARCH_PIRSF` and PIRSR's `RUN_HMMER` run `hmmsearch -E 0.01 --acc`
+  with no `-Z` on the batch FASTA, Pfam/NCBIfam/PANTHER/CATH-Gene3D/SFLD pass `-Z`; with `--no-matches-api` the whole
+  batch is scanned. CATH-Gene3D gets no size (fixed `-Z 65245`, sub-batches of 500).
+- **Cached rows written before**: `INGEST_VERSION` 3 -> 4, so a chunk without the size belongs to another cache key and
+  is never served (no row is read without its size); a tree annotated before runs InterProScan again on every protein
+  (about 59 min on NC_007199.1's 177 proteins) unless T333's reading key lands first and re-reads the kept raw files
+  (the size is read from the chunk's `proteins.fasta`, so a re-reading gives it). Decision 39: old trees need not load.
+- **Contract**: `qualifiers` is a free JSON object (`models.py` `dict[str, Any]`, `bgc.ts` `JsonObject`), so no field of
+  `models.py` / `bgc.ts` / `dataIngestion.test.mjs` changes; the key is documented in `docs/bgc_annotate.md` §12 items 1,
+  6 and 8 and `docs/data_dictionary.md` §8. `evidence_id` does not hash qualifiers: no id changes.
+- **Tests** (`tests/test_annotation_interproscan.py`): every PIRSF/PIRSR row and no other carries the size (5 on the
+  fixture); two chunks of 3 and 2 sequences record 3 and 2, every other value equal to the one-chunk run; a twin locus tag
+  adds no sequence; a chunk cached without the size is never served; `chunk_size <= 5000`; a run above the batch is
+  refused; integration: the installed pipeline's `batchSize` and `-Z` flags. Mutants caught 6/6.
+- **Live** (replay, as T325): base (origin/main code) and branch on copies of T280's tree primed with the full default
+  set; the branch replayed the cached chunk (no InterProScan task). Evidence table: 8,149 rows both sides, the 252
+  PIRSF/PIRSR rows (44 genes) gain `search_proteins` 177 and nothing else; 89 of 94 files byte-identical; the other 4
+  differ only by the cache key, chunk name, `chunks_run` and timings. No other annotator re-ran.
+- Not run (quota): a real InterProScan run, the web gates (no web file changed), snakemake/snakefmt (no workflow file).
