@@ -1,0 +1,748 @@
+"""T279: BGC Annotate's reconciliation, one role, level and summary per gene and per BGC (``docs/bgc_annotate.md`` §5, §6, §7).
+
+Every policy of §6.2 is data (``resources/annotation_policies.yaml``) and has a test here on synthetic evidence rows, built
+through the contract's own model (``AnnotationEvidence.create``), so a row a test uses is a row an annotator could write.
+Two policies whose sources are not built yet (P2's structure hits, T287; P11's fungal SM library, T283) have no annotator a
+row could name: their tests hand reconciliation its own ``Row`` directly. The switches of the open decision cards (T336, T338,
+T340, T342, T332) are flipped one by one. Nothing here runs a tool or reads a results tree.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import random
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from funsuite_bgc_np.annotation_contract import vocabulary
+from funsuite_bgc_np.bgc_annotate import reconcile as rc
+from funsuite_bgc_np.bgc_annotate.reconcile import BgcContext, GeneInput, Row, reconcile
+from funsuite_bgc_np.consolidation.models import (
+    ANNOTATION_RECONCILE_METHOD,
+    AnnotationEvidence,
+    AnnotationToolRun,
+    BgcAnnotateReport,
+    CaptainProximity,
+)
+from funsuite_bgc_np.defaults import TOOL_DEFAULTS
+
+REPO = Path(__file__).resolve().parents[1]
+RESOURCES = REPO / "src" / "funsuite_bgc_np" / "resources"
+BGC = "BGC_001_NC_TEST.1"
+
+
+def key(name: str) -> str:
+    return hashlib.sha256(name.encode()).hexdigest()
+
+
+def _evidence_class(annotator: str, feature_type: str) -> str:
+    entry = vocabulary().feature_types[feature_type]
+    return next(e.evidence_class for e in entry.emitters if e.annotator == annotator)
+
+
+def ev(
+    annotator: str,
+    feature_type: str,
+    feature_id: str,
+    gene: str = "G1",
+    *,
+    level_hint: str = "E3",
+    qualifiers: dict[str, Any] | None = None,
+    heuristic: bool = False,
+    bgc: str = BGC,
+    tool: str = "tool",
+    bgc_id: str | None = None,
+    **fields: Any,
+) -> AnnotationEvidence:
+    """One evidence row of ``gene`` as ``annotator`` would write it (the contract validates it); with ``bgc_id``, a BGC
+    row of that BGC (spec §3.2)."""
+    tool, method = ("funsuite", "funsuite-heuristic:test") if heuristic else (tool, f"upstream:{tool}@1")
+    identity = {"bgc_id": bgc_id, "bgc_ids": [bgc_id]} if bgc_id else {"locus_tag": gene, "bgc_ids": [bgc], "seq_key": key(gene)}
+    return AnnotationEvidence.create(
+        **identity,
+        annotator=annotator,
+        tool=tool,
+        tool_version="1",
+        method=method,
+        feature_type=feature_type,
+        feature_id=feature_id,
+        evidence_class=_evidence_class(annotator, feature_type),
+        level_hint=level_hint,
+        qualifiers=qualifiers or {},
+        **fields,
+    )
+
+
+def pfam(accession: str, gene: str = "G1", start: int = 10, end: int = 200, **qualifiers: Any) -> AnnotationEvidence:
+    return ev("interproscan_ingest", "domain", accession, gene, q_start=start, q_end=end, qualifiers={"member": "Pfam", **qualifiers})
+
+
+def integrity(pfam_accession: str, status: str, gene: str = "G1") -> AnnotationEvidence:
+    return ev("catalytic_integrity", "integrity_status", f"{pfam_accession}:{status}", gene, heuristic=True)
+
+
+def ref(
+    gene: str = "G1",
+    *,
+    database: str = "Swiss-Prot Fungi",
+    accession: str = "P00001",
+    identity: float = 0.95,
+    coverage: float = 0.95,
+    e1: bool = True,
+    experimental: bool = True,
+    ec: list[str] | None = None,
+    category: list[str] | None = None,
+    mite_reaction: list[dict[str, Any]] | None = None,
+) -> AnnotationEvidence:
+    """A ``ref_hit`` row as T270 writes it: hint E1 for an E1 candidate, E3 at identity >= 0.30, else E4."""
+    hint = "E1" if e1 else ("E3" if identity >= 0.30 else "E4")
+    return ev(
+        "reference_homology",
+        "ref_hit",
+        f"{database}:{accession}",
+        gene,
+        level_hint=hint,
+        identity=identity,
+        q_coverage=coverage,
+        t_coverage=coverage,
+        db_name=database,
+        db_version="1",
+        qualifiers={
+            "database": database,
+            "name": f"reference {accession}",
+            "e1_candidate": e1,
+            "experimental": experimental,
+            "ec": ec or [],
+            "mibig_category": category or [],
+            "mite_reaction": mite_reaction or [],
+        },
+    )
+
+
+def core(miner: str, gene: str = "G1") -> AnnotationEvidence:
+    annotator = {"antiSMASH": "antismash_harvest", "SMIPS": "interproscan_ingest"}.get(miner, "context_ingest")
+    return ev(annotator, "miner_core_call", f"{miner}:core", gene, level_hint="E4" if miner == "f-BGM" else "E3")
+
+
+def corefinder(label: str, gene: str = "G1") -> AnnotationEvidence:
+    return ev("context_ingest", "corefinder_gene_role", label, gene, level_hint="E4")
+
+
+def tm(gene: str = "G1", n: int = 1) -> list[AnnotationEvidence]:
+    return [
+        ev("localization", "tm_topology", "DeepTMHMM2:TM_HELIX", gene, q_start=10 + 30 * i, q_end=30 + 30 * i)
+        for i in range(n)
+    ]
+
+
+def tc(feature_id: str, gene: str = "G1", *, level: str = "family", tc_class: str = "2", family: str | None = None) -> AnnotationEvidence:
+    return ev(
+        "tcdb",
+        "transporter_tc",
+        feature_id,
+        gene,
+        identity=0.5,
+        q_coverage=0.9,
+        t_coverage=0.9,
+        qualifiers={"tc_level": level, "tc_class": tc_class, "tc_family": family or feature_id},
+    )
+
+
+def done(annotator: str, tool: str = "tool") -> AnnotationToolRun:
+    return AnnotationToolRun(
+        annotator=annotator, tool=tool, tool_version="1", version_source="live", keys_searched=1, keys_with_rows=1, status="done"
+    )
+
+
+ALL_DONE = [
+    done(name)
+    for name in (
+        "antismash_harvest",
+        "interproscan_ingest",
+        "context_ingest",
+        "reference_homology",
+        "eggnog_mapper",
+        "dbcan",
+        "merops",
+        "tcdb",
+        "transcription_factors",
+        "catalytic_integrity",
+        "p450",
+    )
+] + [done("localization", "DeepTMHMM2"), done("localization", "DeepLoc"), done("localization", "funsuite")]
+
+
+def run(
+    rows: list[AnnotationEvidence],
+    genes: list[str] | None = None,
+    *,
+    tool_runs: list[AnnotationToolRun] | None = None,
+    bgcs: dict[str, list[str]] | None = None,
+    bgc_rows: dict[str, list[AnnotationEvidence]] | None = None,
+    res: rc.Resources | None = None,
+    captain: CaptainProximity | None = None,
+):
+    """Reconcile ``rows`` for ``genes`` (default: the genes the rows name, in one BGC, in that order)."""
+    genes = genes or list(dict.fromkeys(row.locus_tag for row in rows)) or ["G1"]
+    bgcs = bgcs or {BGC: genes}
+    member_of: dict[str, list[str]] = {}
+    for bgc_id, tags in bgcs.items():
+        for tag in tags:
+            member_of.setdefault(tag, []).append(bgc_id)
+    by_key: dict[str, list[AnnotationEvidence]] = {}
+    for row in rows:
+        by_key.setdefault(str(row.seq_key), []).append(row)
+    result = reconcile(
+        [GeneInput(tag, None, tuple(sorted(member_of[tag])), key(tag), None) for tag in genes],
+        [BgcContext(bgc_id, tuple(tags), captain) for bgc_id, tags in bgcs.items()],
+        by_key,
+        bgc_rows or {},
+        ALL_DONE if tool_runs is None else tool_runs,
+        bgc_searchers={"antismash_harvest", "context_ingest"},
+        res=res,
+    )
+    return result
+
+
+def gene_of(result, tag: str = "G1"):
+    return next(gene for gene in result.genes if gene.locus_tag == tag)
+
+
+def resources_with(policies: str | None = None, class_map: str | None = None, kos: str | None = None) -> rc.Resources:
+    """The package's resources with one file's text replaced (a test of a policy that needs other data)."""
+    return rc.parse_resources(
+        policies if policies is not None else (RESOURCES / rc.POLICIES_FILE).read_text(),
+        class_map if class_map is not None else (RESOURCES / rc.CLASS_MAP_FILE).read_text(),
+        kos if kos is not None else (RESOURCES / rc.KO_FILE).read_text(),
+        (RESOURCES / "tf" / "te_domains.tsv").read_text(),
+    )
+
+
+@pytest.fixture(autouse=True)
+def _defaults(monkeypatch):
+    """Each test starts from the switches at the spec's behaviour (a test that flips one does it with monkeypatch)."""
+    for name, value in (
+        ("reconcile_merops_min_unit_coverage", None),
+        ("reconcile_p7_family_level", False),
+        ("reconcile_ignored_reference_databases", []),
+        ("reconcile_ignored_annotators", []),
+        ("reconcile_ignored_interproscan_members", []),
+    ):
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], name, value)
+
+
+# --------------------------------------------------------------------------- the resources (§6.1 rule 2)
+
+
+class TestTheResources:
+    def test_every_policy_is_data_and_every_class_names_a_role_of_the_spec(self):
+        res = rc.load_resources()
+        assert set(res.policies["policies"]) == {f"P{n}" for n in range(1, 17)}
+        assert all(entry["rule"] for entry in res.policies["policies"].values())
+        roles = set(vocabulary().roles)
+        assert set(rc.ROLE_WORDS) == roles  # every role has its words in a summary
+        assert {klass.role for klass in res.classes} <= roles | {None}
+        assert not {klass.role for klass in res.classes} & {"unknown", "unknown_conserved", "housekeeping_likely"}
+        # P12 and P5: only one class gives regulation, only one starship_machinery
+        assert [k.id for k in res.classes if k.role == "regulation"] == ["transcription_factor"]
+        assert [k.id for k in res.classes if k.role == "starship_machinery"] == ["starship_captain"]
+        # the scaffold classes come first, the TCDB-only classes last (§6.1 rule 3: precedence)
+        ids = [k.id for k in res.classes]
+        assert ids.index("polyketide_synthase") < ids.index("short_chain_dehydrogenase")
+        assert ids[-2:] == ["tcdb_transport_system", "tcdb_accessory_factor"]
+        # the TE families are the TF annotator's table, read, never copied
+        te = rc._te_table((RESOURCES / "tf" / "te_domains.tsv").read_text())
+        assert res.klass("transposable_element").any.pfam == te and "PF00078" in te
+
+    def test_every_pfam_accession_of_the_class_map_is_one_and_every_antismash_name_is_antismash_s(self):
+        res = rc.load_resources()
+        for klass in res.classes:
+            for matcher in (klass.any, *klass.all, *( [klass.none] if klass.none else [])):
+                assert all(a.startswith("PF") and a[2:].isdigit() and len(a) == 7 for a in matcher.pfam), klass.id
+                assert all(i.startswith("IPR") for i in matcher.interpro), klass.id
+
+    def test_the_primary_metabolism_list_is_empty_and_says_why(self):
+        res = rc.load_resources()
+        text = (RESOURCES / rc.KO_FILE).read_text()
+        assert res.kos == frozenset() and res.ko_document["status"] == "empty_pending_decision"
+        assert res.ko_document["decision_card"] == "T346"
+        assert "https://www.kegg.jp/kegg/legal.html" in text and "Non-academic use of KEGG requires a commercial license" in text
+
+    def test_the_version_is_policies_class_map_and_vocabulary_and_moves_with_each(self, monkeypatch):
+        res = rc.load_resources()
+        version = rc.reconciliation_version(res, rc.thresholds())
+        policies_sha, class_map_sha, vocab_version = version.split("-", 2)
+        assert len(policies_sha) == len(class_map_sha) == 64 and vocab_version == vocabulary().version
+        # a threshold the policies read is part of the policies as applied
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "p450_reference_min_identity", 0.8)
+        assert rc.reconciliation_version(res, rc.thresholds()).split("-")[0] != policies_sha
+        # the class map and the KO list too
+        edited = (RESOURCES / rc.CLASS_MAP_FILE).read_text().replace('version: "1.0.0"', 'version: "1.0.1"')
+        assert resources_with(class_map=edited).class_map_sha256 != res.class_map_sha256
+        kos = (RESOURCES / rc.KO_FILE).read_text().replace("kos: []", "kos: [K00001]")
+        assert rc.reconciliation_version(resources_with(kos=kos), rc.thresholds()).split("-")[0] != policies_sha
+
+    @pytest.mark.parametrize(
+        "edit, says",
+        [
+            (("  P16:\n", "  P17:\n"), "every policy P1-P16"),
+            (("role_giving_max_level: E3", "role_giving_max_level: E9"), "role_giving_max_level"),
+            (("family_level_switch: reconcile_p7_family_level", "family_level_switch: nothing"), "P7 names no switch"),
+        ],
+    )
+    def test_a_policies_file_that_breaks_its_rules_is_refused(self, edit, says):
+        text = (RESOURCES / rc.POLICIES_FILE).read_text()
+        assert edit[0] in text
+        with pytest.raises(rc.ReconciliationResourceError, match=says):
+            resources_with(policies=text.replace(*edit))
+
+    def test_a_class_map_that_gives_regulation_beside_the_tf_class_is_refused(self):
+        text = (RESOURCES / rc.CLASS_MAP_FILE).read_text().replace("  - id: halogenase\n    label: flavin-dependent halogenase\n    role: tailoring", "  - id: halogenase\n    label: flavin-dependent halogenase\n    role: regulation")
+        with pytest.raises(rc.ReconciliationResourceError, match="P12"):
+            resources_with(class_map=text)
+
+
+# --------------------------------------------------------------------------- §5 and the level rules
+
+
+class TestLevels:
+    def test_a_gene_with_no_row_or_only_rows_that_inform_nothing_is_e5_unknown(self):
+        rows = [
+            ev("localization", "subcellular_location", "DeepLoc:Cytoplasm", "G1", level_hint="E4", tool="DeepLoc", feature_label="Cytoplasm", score=0.9, score_kind="probability", qualifiers={"call": "localization"}),
+            *tm("G1", 2),
+            ev("eggnog_mapper", "ec_number", "EC:1.1.1.1", "G1"),
+            corefinder("other", "G1"),
+        ]
+        result = run(rows, ["G1", "G2"])
+        for tag in ("G1", "G2"):
+            gene = gene_of(result, tag)
+            assert (gene.role, gene.level) == ("unknown", "E5")
+        assert gene_of(result).localization == "Cytoplasm" and gene_of(result).tm_count == 2  # said, never a level (§5 rule 1)
+        assert gene_of(result).ec == ["EC:1.1.1.1"]  # supporting evidence only (§5 rule 3)
+        assert gene_of(result, "G2").tm_count == 0 and gene_of(result, "G2").localization is None
+
+    def test_family_evidence_with_no_role_giving_class_is_unknown_conserved(self):
+        result = run([pfam("PF04082"), ev("eggnog_mapper", "orthology_og", "OG1@4751|x")])
+        gene = gene_of(result)
+        assert (gene.role, gene.level, gene.protein_class) == ("unknown_conserved", "E3", None)
+
+    def test_only_a_reference_reaches_e1_and_any_other_hint_counts_at_most_e3(self):
+        row = Row(evidence_id="a" * 20, annotator="x", tool="t", feature_type="domain", feature_id="PF00067", feature_label=None, evidence_class="sequence_model_match", level_hint="E1")
+        assert rc.row_level(row, rc.load_resources(), rc.thresholds())[0] == "E3"
+
+    def test_levels_are_only_e1_to_e5_and_e1_needs_integrity(self):
+        result = run([pfam("PF00891"), ref(ec=["2.1.1.-"])])
+        assert gene_of(result).level == "E3" and gene_of(result).integrity == "not_assessed"
+        assert "not E1: integrity not_assessed (P16)" in gene_of(result).summary
+        result = run([pfam("PF00891"), ref(ec=["2.1.1.-"]), integrity("PF00891", "competent")])
+        assert gene_of(result).level == "E1" and gene_of(result).reaction_class == "EC 2.1.1.-"
+
+
+# --------------------------------------------------------------------------- the policies, one by one
+
+
+class TestP1References:
+    def test_a_characterized_reference_of_another_class_is_family_evidence_and_a_conflict(self):
+        result = run([pfam("PF00891"), integrity("PF00891", "competent"), ref(ec=["3.1.1.1"])])
+        gene = gene_of(result)
+        assert gene.level == "E3" and gene.reaction_class is None
+        (conflict,) = gene.conflicts
+        assert conflict.policy == "P1" and "EC 3.1.1.1" in conflict.note
+
+    def test_a_p450_reference_needs_the_p450_identity(self):
+        rows = [pfam("PF00067"), integrity("PF00067", "competent")]
+        assert gene_of(run([*rows, ref(identity=0.6, ec=["1.14.14.1"])])).level == "E3"
+        assert gene_of(run([*rows, ref(identity=0.75, ec=["1.14.14.1"])])).level == "E1"
+
+    def test_the_reaction_class_comes_only_from_an_e1_reference(self):
+        mite = [{"description": "x", "evidence": ["Knock-out studies"], "tailoring": ["Methylation"]}]
+        result = run([pfam("PF00891"), integrity("PF00891", "competent"), ref(database="MITE", accession="MITE0000001", mite_reaction=mite)])
+        assert gene_of(result).reaction_class == "Methylation" and gene_of(result).level == "E1"
+        result = run([pfam("PF00891"), ref(database="MITE", accession="MITE0000001", mite_reaction=mite)])
+        assert gene_of(result).reaction_class is None and gene_of(result).level == "E3"
+
+    def test_a_characterized_mibig_gene_s_own_category_decides_over_a_core_call_and_its_class(self):
+        # fmqC (MIBiG BGC0000355): an NRPS MIBiG curates as Tailoring; antiSMASH and SMIPS call it a core gene
+        rows = [pfam("PF00668"), pfam("PF00501", start=300, end=700), core("antiSMASH"), core("SMIPS"), ref(database="MIBiG", accession="BGC0000355:X", category=["Tailoring"])]
+        gene = gene_of(run(rows))
+        assert gene.role == "tailoring" and gene.level == "E3" and gene.protein_class == "nonribosomal_peptide_synthetase"
+        assert [c.policy for c in gene.conflicts] == ["P1", "P10"]
+
+    def test_a_weaker_reference_or_one_without_experiment_gives_no_role(self):
+        weak = ref(database="MIBiG", accession="BGC1:X", identity=0.4, e1=False, category=["Tailoring"])
+        not_experimental = ref(database="MIBiG", accession="BGC1:Y", experimental=False, category=["Tailoring"])
+        for row in (weak, not_experimental):
+            gene = gene_of(run([pfam("PF00668"), row]))
+            assert gene.role == "scaffold_biosynthesis" and not gene.conflicts
+
+    def test_mibig_other_or_two_categories_give_no_role(self):
+        for category in (["Other"], ["Tailoring", "Transport"]):
+            gene = gene_of(run([pfam("PF04082"), ref(database="MIBiG", accession="BGC1:Z", category=category)]))
+            assert gene.role == "unknown_conserved"
+
+
+class TestP2StructuralHits:
+    def test_a_structure_hit_counts_at_most_e4_and_sets_no_role(self):
+        res = rc.load_resources()
+        row = Row(evidence_id="b" * 20, annotator="structure", tool="foldseek", feature_type="structure_hit", feature_id="AF-P1", feature_label="x", evidence_class="structural_similarity", level_hint="E3", score=0.95)
+        assert rc.row_level(row, res, rc.thresholds()) == ("E4", ["P2"])
+        call = rc.call_protein([row], res, rc.thresholds(), frozenset({"x"}), frozenset())
+        assert (call.level, call.role, call.klass) == ("E4", "unknown_conserved", None)
+
+
+class TestP3MachineLearning:
+    def test_a_corefinder_label_alone_is_e4_and_never_a_role(self):
+        gene = gene_of(run([corefinder("biosynthetic")]))
+        assert (gene.role, gene.level) == ("unknown_conserved", "E4")
+        assert [flag.flag for flag in gene.flags] == ["core_ml_only"]
+
+    def test_an_ml_row_is_capped_at_e4_whatever_its_hint(self):
+        row = Row(evidence_id="c" * 20, annotator="x", tool="t", feature_type="ec_number", feature_id="EC:1", feature_label=None, evidence_class="ml_prediction", level_hint="E3")
+        assert rc.row_level(row, rc.load_resources(), rc.thresholds()) == ("E4", ["P3"])
+
+
+class TestP4Housekeeping:
+    KOS = (RESOURCES / rc.KO_FILE).read_text().replace("kos: []", "kos: [K00001]")
+
+    def test_with_the_empty_list_no_gene_is_a_candidate_and_the_summary_says_why(self):
+        result = run([ev("eggnog_mapper", "kegg_ko", "K00001", "G1"), pfam("PF00891", "G2")])
+        assert not gene_of(result).flags and result.summary["p4"]["kos"] == 0
+        assert "flags no gene" in result.summary["p4"]["note"] and result.summary["p4"]["decision_card"] == "T346"
+
+    def test_a_listed_ko_at_an_edge_is_housekeeping_likely_and_in_the_middle_only_a_candidate(self):
+        res = resources_with(kos=self.KOS)
+        ko = lambda tag: ev("eggnog_mapper", "kegg_ko", "K00001", tag)  # noqa: E731
+        rows = [ko("G1"), pfam("PF00668", "G2"), ko("G3"), pfam("PF00067", "G4"), ko("G5")]
+        result = run(rows, ["G1", "G2", "G3", "G4", "G5"], res=res)
+        assert gene_of(result, "G1").role == "housekeeping_likely" and gene_of(result, "G5").role == "housekeeping_likely"
+        middle = gene_of(result, "G3")
+        assert middle.role == "unknown_conserved" and middle.flag_names == {"housekeeping_candidate"}
+        assert "membership_support_weak" in gene_of(result, "G1").flag_names  # P13: housekeeping_likely at an edge
+
+    def test_a_core_gene_is_never_a_candidate(self):
+        res = resources_with(kos=self.KOS)
+        gene = gene_of(run([ev("eggnog_mapper", "kegg_ko", "K00001"), pfam("PF00668"), core("antiSMASH")], res=res))
+        assert gene.role == "scaffold_biosynthesis" and not gene.flags
+
+
+class TestP5Captain:
+    def test_the_captain_takes_precedence_over_any_class_and_says_so(self):
+        captain = ev("context_ingest", "starship_captain", "captain:YR1")
+        gene = gene_of(run([captain, pfam("PF00067")]))
+        assert gene.role == "starship_machinery" and gene.protein_class == "starship_captain"
+        (conflict,) = gene.conflicts
+        assert conflict.policy == "P5" and "tailoring" in conflict.note
+
+    def test_captain_proximity_is_context_never_a_role(self):
+        proximity = CaptainProximity(gene_id="CAP1", contig="NC_TEST.1", distance_bp=10, bgc_side="5prime", method="funsuite-heuristic:captain-proximity")
+        context = ev("context_ingest", "captain_proximity", "captain:CAP1", bgc_id=BGC, level_hint="E5", heuristic=True)
+        result = run([pfam("PF00067")], bgc_rows={"context_ingest": [context]}, captain=proximity)
+        assert gene_of(result).role == "tailoring"
+        (bgc,) = result.bgcs
+        assert bgc.nearest_captain == proximity and list(bgc.context_rows) == [context.evidence_id]
+
+
+class TestP6Resistance:
+    def test_resistance_only_from_a_confirmed_e1_reference(self):
+        resistance = ref(database="MIBiG", accession="BGC1:R", category=["Resistance/immunity"])
+        not_confirmed = gene_of(run([pfam("PF00891"), resistance]))  # an enzyme with no integrity rule: not_assessed
+        assert not_confirmed.role == "tailoring" and "(P6)" in not_confirmed.summary
+        confirmed = gene_of(run([pfam("PF07690"), resistance]))  # a transporter: integrity not_applicable, so E1
+        assert confirmed.role == "resistance_immunity" and confirmed.level == "E1"
+
+
+class TestP7Transporters:
+    def test_a_tc_subfamily_on_a_protein_with_no_transmembrane_segment_is_a_conflict(self):
+        gene = gene_of(run([tc("2.A.1.3", level="subfamily", family="2.A.1"), pfam("PF07690")]))
+        assert [c.policy for c in gene.conflicts] == ["P7"] and gene.tm_count == 0
+        gene = gene_of(run([tc("2.A.1.3", level="subfamily", family="2.A.1"), pfam("PF07690"), *tm(n=12)]))
+        assert not gene.conflicts and gene.tm_count == 12 and gene.subclass == "2.A.1.3"
+
+    def test_no_tm_source_no_check(self):
+        runs = [r for r in ALL_DONE if r.tool != "DeepTMHMM2"]
+        gene = gene_of(run([tc("2.A.1.3", level="subfamily")], tool_runs=runs))
+        assert not gene.conflicts and gene.tm_count is None
+
+    def test_a_tc_family_alone_is_checked_only_with_card_t342_s_switch(self, monkeypatch):
+        gene = gene_of(run([tc("1.A.115", tc_class="1")]))
+        assert gene.role == "transport" and not gene.conflicts  # spec P7: the subfamily level only
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "reconcile_p7_family_level", True)
+        gene = gene_of(run([tc("1.A.115", tc_class="1")]))
+        assert gene.role == "unknown_conserved" and [c.policy for c in gene.conflicts] == ["P7"]
+        assert "card T342" in gene.summary
+
+    def test_an_abc_domain_order_the_subfamily_does_not_have_is_a_conflict_once_recorded(self):
+        rows = [tc("3.A.1.205", level="subfamily", tc_class="3", family="3.A.1"), pfam("PF00664", start=50, end=300), pfam("PF00005", start=400, end=550), *tm(n=6)]
+        assert not gene_of(run(rows)).conflicts  # no order recorded (card T347)
+        policies = (RESOURCES / rc.POLICIES_FILE).read_text().replace("abc_domain_order: {}", 'abc_domain_order: {"3.A.1.205": NBD-TMD}')
+        gene = gene_of(run(rows, res=resources_with(policies=policies)))
+        assert [c.policy for c in gene.conflicts] == ["P7"] and "NBD-TMD" in gene.conflicts[0].note
+
+
+class TestP8Cazy:
+    def test_an_aa_label_never_overrides_an_sm_oxidoreductase(self):
+        gene = gene_of(run([ev("dbcan", "cazy_family", "AA3"), pfam("PF00732")]))
+        assert gene.protein_class == "gmc_oxidoreductase" and gene.role == "tailoring"
+        assert [c.policy for c in gene.conflicts] == ["P8"]
+        alone = gene_of(run([ev("dbcan", "cazy_family", "AA3")]))
+        assert alone.protein_class == "cazy_auxiliary_activity" and not alone.conflicts
+
+
+class TestP9Dirigent:
+    def test_a_degraded_hydrolase_beside_a_multicopper_oxidase_is_flagged(self):
+        rows = [pfam("PF12697", "G1"), integrity("PF12697", "degraded", "G1"), pfam("PF00394", "G2")]
+        assert gene_of(run(rows), "G1").flag_names == {"dirigent_like_candidate"}
+        assert not gene_of(run(rows[:2] + [pfam("PF00067", "G2")]), "G1").flags
+        assert not gene_of(run([pfam("PF12697", "G1"), integrity("PF12697", "competent", "G1"), pfam("PF00394", "G2")]), "G1").flags
+
+
+class TestP10CoreCalls:
+    def test_a_rule_based_core_call_makes_scaffold_biosynthesis(self):
+        for miner in ("antiSMASH", "SMIPS", "icsbgc"):
+            gene = gene_of(run([core(miner)]))
+            assert gene.role == "scaffold_biosynthesis" and not gene.flags and not gene.conflicts
+
+    def test_a_class_of_another_role_contradicts_it_and_nothing_is_overridden_silently(self):
+        gene = gene_of(run([core("SMIPS"), pfam("PF00067")]))
+        assert gene.role == "tailoring" and [c.policy for c in gene.conflicts] == ["P10"]
+
+    def test_a_core_compatible_class_does_not(self):
+        gene = gene_of(run([core("SMIPS"), pfam("PF01040")]))  # a UbiA prenyltransferase SMIPS anchors as DMATS
+        assert gene.role == "scaffold_biosynthesis" and gene.protein_class == "ubia_prenyltransferase" and not gene.conflicts
+
+    def test_corefinder_and_f_bgm_are_votes(self):
+        assert gene_of(run([core("antiSMASH"), corefinder("other")])).flag_names == {"core_disagreement"}
+        agree = gene_of(run([core("antiSMASH"), corefinder("biosynthetic")]))
+        assert not agree.flags and "agrees with the core call" in agree.summary
+        assert gene_of(run([core("f-BGM"), pfam("PF00668")])).flag_names == {"core_ml_only"}
+
+
+class TestP11Unconfirmed:
+    def test_the_unconfirmed_library_counts_at_most_e4(self):
+        row = Row(evidence_id="d" * 20, annotator="fsm", tool="hmmer", feature_type="fsm_family", feature_id="FSM1", feature_label=None, evidence_class="sequence_model_match", level_hint="E3")
+        assert rc.row_level(row, rc.load_resources(), rc.thresholds()) == ("E4", ["P11"])
+
+
+class TestP12TranscriptionFactors:
+    def test_regulation_needs_a_tf_call_or_a_known_ortholog_and_is_never_e2(self):
+        tf = ev("transcription_factors", "tf_candidate", "tf", heuristic=True)
+        family = ev("transcription_factors", "tf_dbd_family", "IPR001138", heuristic=True)
+        gene = gene_of(run([tf, family, pfam("PF00172")]))
+        assert (gene.role, gene.level, gene.protein_class, gene.subclass) == ("regulation", "E3", "transcription_factor", "IPR001138")
+        ortholog = ev("transcription_factors", "tf_known_ortholog", "UniProt:Q4WMK0", identity=1.0, q_coverage=1.0, t_coverage=1.0)
+        assert gene_of(run([ortholog])).role == "regulation" and gene_of(run([ortholog])).level == "E3"
+        coregulator = ev("transcription_factors", "tf_candidate", "tf_coregulator", level_hint="E4", heuristic=True)
+        assert gene_of(run([coregulator])).role == "unknown_conserved"
+
+    def test_a_reference_s_regulation_category_alone_is_no_regulation(self):
+        gene = gene_of(run([pfam("PF04082"), ref(database="MIBiG", accession="BGC1:T", category=["Regulation"])]))
+        assert gene.role == "unknown_conserved" and "(P12)" in gene.summary
+
+
+class TestP13Membership:
+    def test_an_edge_gene_corefinder_calls_other_is_weak_and_an_inner_one_is_not(self):
+        rows = [corefinder("other", "G1"), pfam("PF00668", "G2"), corefinder("other", "G3"), pfam("PF00067", "G4"), corefinder("other", "G5")]
+        result = run(rows, ["G1", "G2", "G3", "G4", "G5"])
+        assert gene_of(result, "G1").flag_names == {"membership_support_weak"}
+        assert gene_of(result, "G5").flag_names == {"membership_support_weak"}
+        assert not gene_of(result, "G3").flags
+
+    def test_a_core_gene_is_never_an_edge_gene(self):
+        result = run([core("antiSMASH", "G1"), corefinder("other", "G1"), pfam("PF00067", "G2")], ["G1", "G2"])
+        assert gene_of(result, "G1").flag_names == {"core_disagreement"}
+
+
+class TestP14Overlaps:
+    def test_a_fact_two_sources_report_is_one_support_item(self):
+        res = rc.load_resources()
+        rows = [
+            Row.of(pfam("PF00067", start=10, end=400)),
+            Row.of(ev("antismash_harvest", "antismash_pfam", "PF00067", q_start=12, q_end=398)),
+            Row.of(ev("interproscan_ingest", "go_term", "GO:0004497")),
+            Row.of(ev("eggnog_mapper", "go_term", "GO:0004497")),
+            Row.of(ev("antismash_harvest", "antismash_go", "GO:0004497")),
+        ]
+        assert rc.support_items(rows, res) == 2
+        apart = Row.of(ev("antismash_harvest", "antismash_pfam", "PF00067", q_start=500, q_end=600))
+        assert rc.support_items([rows[0], apart], res) == 2  # same accession, no overlap: two facts
+
+    def test_a_housekeeping_class_and_the_rows_it_names_are_one_item(self):
+        ko = ev("eggnog_mapper", "kegg_ko", "K05917")
+        house = ev("p450", "cyp_housekeeping", "CYP51", heuristic=True, qualifiers={"supports": [{"evidence_id": ko.evidence_id}]})
+        assert rc.support_items([Row.of(ko), Row.of(house)], rc.load_resources()) == 1
+
+
+class TestP15Bacterial:
+    def test_bacterial_only_outputs_never_set_a_role_or_a_level(self):
+        tta = ev("antismash_harvest", "antismash_tta", "TTA:1", level_hint="E3")
+        assert gene_of(run([tta])).level == "E5"
+        smcog = ev("antismash_harvest", "antismash_smcog", "SMCOG1001", level_hint="E3")
+        consensus = ev("antismash_harvest", "antismash_nrps_pks_domain", "consensus:Ala", level_hint="E3")
+        resist = ev("antismash_harvest", "antismash_gene_function", "ABC_efflux", level_hint="E3", qualifiers={"genefunctions_tool": "resist"})
+        for row in (smcog, consensus, resist):
+            gene = gene_of(run([row]))
+            assert (gene.role, gene.level) == ("unknown_conserved", "E4"), row.feature_type
+
+
+class TestP16E2:
+    def test_a_specialized_family_with_its_site_verified_is_e2(self):
+        clade = ev("p450", "cyp_clade", "PTHR24287", q_start=30, q_end=500)
+        verified = [clade, pfam("PF00067"), integrity("PF00067", "competent")]
+        gene = gene_of(run(verified))
+        assert gene.level == "E2" and gene.subclass == "PTHR24287" and gene.integrity == "competent"
+        assert gene_of(run([clade, pfam("PF00067")])).level == "E3"
+        assert gene_of(run([clade, pfam("PF00067"), integrity("PF00067", "degraded")])).level == "E3"
+        # the gene competent through another family's domain: not that family's verified site
+        other = gene_of(run([clade, pfam("PF00067"), pfam("PF00891", start=600, end=800), integrity("PF00891", "competent")]))
+        assert other.integrity == "competent" and other.level == "E3"
+
+    def test_merops_s09_with_its_triad_is_e2_and_a_family_without_a_rule_is_not(self):
+        s09 = ev("merops", "peptidase_family", "S09", identity=0.6, q_coverage=0.9, t_coverage=0.9, qualifiers={"inhibitor": False})
+        gene = gene_of(run([s09, pfam("PF00326"), integrity("PF00326", "competent")]))
+        assert gene.level == "E2" and gene.protein_class == "peptidase"
+        s10 = ev("merops", "peptidase_family", "S10", qualifiers={"inhibitor": False})
+        assert gene_of(run([s10, integrity("PF00326", "competent")])).level == "E3"
+
+
+# --------------------------------------------------------------------------- the switches of the decision cards
+
+
+class TestSwitches:
+    def test_t340_a_merops_floor_caps_a_partial_hit(self, monkeypatch):
+        partial = ev("merops", "peptidase_family", "S09", identity=0.37, q_coverage=0.07, t_coverage=0.23, qualifiers={"inhibitor": False})
+        assert gene_of(run([partial])).level == "E3"
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "reconcile_merops_min_unit_coverage", 0.5)
+        gene = gene_of(run([partial]))
+        assert (gene.level, gene.role) == ("E4", "unknown_conserved")
+
+    def test_t336_and_t338_ignored_sources_are_not_read(self, monkeypatch):
+        funbgcs = ref(database="FunBGCs", accession="PROT1", identity=0.9, e1=False, experimental=False)
+        gh = ev("dbcan", "cazy_family", "GH3")
+        assert gene_of(run([funbgcs])).level == "E3" and gene_of(run([gh])).protein_class == "carbohydrate_active_enzyme"
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "reconcile_ignored_reference_databases", ["FunBGCs"])
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "reconcile_ignored_annotators", ["dbcan"])
+        assert gene_of(run([funbgcs])).level == "E5" and gene_of(run([gh])).level == "E5"
+
+    def test_t332_an_ignored_member_feeds_no_class(self, monkeypatch):
+        pirsf = ev("interproscan_ingest", "domain", "PIRSF000001", qualifiers={"member": "PIRSF", "interpro": "IPR001128"})
+        assert gene_of(run([pirsf])).protein_class == "cytochrome_p450"
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "reconcile_ignored_interproscan_members", ["PIRSF"])
+        gene = gene_of(run([pirsf]))
+        assert gene.protein_class is None and gene.level == "E3"  # still a family match, no longer a class
+
+
+# --------------------------------------------------------------------------- the summaries and their properties
+
+
+class TestTheSummaries:
+    def test_integrity_is_the_most_severe_label_not_applicable_for_a_non_enzyme_and_none_without_its_annotator(self):
+        rows = [pfam("PF00067"), integrity("PF00067", "competent"), pfam("PF00106", start=300, end=500), integrity("PF00106", "truncated_model")]
+        assert gene_of(run(rows)).integrity == "truncated_model"
+        assert gene_of(run([pfam("PF07690")])).integrity == "not_applicable"
+        assert gene_of(run([pfam("PF04082")])).integrity == "not_assessed"
+        runs = [r for r in ALL_DONE if r.annotator != "catalytic_integrity"]
+        assert gene_of(run([pfam("PF07690")], tool_runs=runs)).integrity is None
+
+    def test_a_gene_without_a_usable_translation(self):
+        result = reconcile(
+            [GeneInput("G1", None, (BGC,), None, "the translation holds an internal stop (*) at residue 4")],
+            [BgcContext(BGC, ("G1",))],
+            {},
+            {},
+            ALL_DONE,
+        )
+        gene = gene_of(result)
+        assert (gene.role, gene.level, gene.tools_run, gene.evidence_ids) == ("unknown", "E5", [], [])
+        assert gene.flags[0].flag == "no_usable_translation" and "internal stop" in gene.flags[0].reason
+        assert "no usable translation" in gene.summary
+
+    def test_the_bgc_summary_counts_its_genes(self):
+        rows = [
+            pfam("PF00109", "G1"),
+            core("antiSMASH", "G1"),
+            pfam("PF00067", "G2"),
+            integrity("PF00067", "competent", "G2"),
+            pfam("PF00891", "G3"),
+            integrity("PF00891", "degraded", "G3"),
+            ev("transcription_factors", "tf_candidate", "tf", "G4", heuristic=True),
+            ev("transcription_factors", "tf_dbd_family", "IPR001138", "G4", heuristic=True),
+            tc("2.A.1", "G5"),
+            pfam("PF07690", "G5"),
+        ]
+        result = run(rows, ["G1", "G2", "G3", "G4", "G5", "G6"])
+        (bgc,) = result.bgcs
+        assert bgc.locus_tags == ["G1", "G2", "G3", "G4", "G5", "G6"]
+        assert {k: v for k, v in bgc.role_counts.items() if v} == {"scaffold_biosynthesis": 1, "tailoring": 2, "regulation": 1, "transport": 1, "unknown": 1}
+        assert bgc.tailoring_profile == {"cytochrome_p450": 1, "methyltransferase": 1}
+        assert bgc.tf_families == ["IPR001138"] and bgc.tc_families == ["2.A.1"]
+        assert bgc.integrity_fraction == 0.5 and bgc.unknown_fraction == pytest.approx(1 / 6)
+        assert bgc.method == ANNOTATION_RECONCILE_METHOD and "catalytic_integrity" in bgc.tools_run
+
+    def test_every_value_rests_on_evidence_ids_of_the_gene_and_the_summary_is_template_text(self):
+        rows = [pfam("PF00067"), integrity("PF00067", "competent"), ref(identity=0.9, ec=["1.14.14.1"])]
+        gene = gene_of(run(rows))
+        ids = {row.evidence_id for row in rows}
+        assert set(gene.evidence_ids) <= ids and {rows[1].evidence_id, rows[2].evidence_id} <= set(gene.evidence_ids)
+        assert gene.summary.startswith("Tailoring (E1). Class: cytochrome P450.") and "Reaction class EC 1.14.14.1." in gene.summary
+        assert gene.method == "funsuite-heuristic:annotation-reconcile"
+
+
+#: Every row a synthetic gene may carry (the property tests draw from it).
+POOL = [
+    lambda g: pfam("PF00109", g),
+    lambda g: pfam("PF00668", g),
+    lambda g: pfam("PF00067", g),
+    lambda g: pfam("PF00891", g),
+    lambda g: pfam("PF07690", g),
+    lambda g: pfam("PF00078", g),
+    lambda g: pfam("PF04082", g),
+    lambda g: core("antiSMASH", g),
+    lambda g: core("f-BGM", g),
+    lambda g: corefinder("other", g),
+    lambda g: corefinder("biosynthetic", g),
+    lambda g: integrity("PF00067", "competent", g),
+    lambda g: integrity("PF00891", "degraded", g),
+    lambda g: ref(g, ec=["1.14.14.1"]),
+    lambda g: ref(g, database="MIBiG", accession="B1:X", category=["Transport"]),
+    lambda g: ev("context_ingest", "starship_captain", "captain:YR1", g),
+    lambda g: ev("transcription_factors", "tf_candidate", "tf", g, heuristic=True),
+    lambda g: ev("p450", "cyp_clade", "PTHR1", g),
+    lambda g: ev("dbcan", "cazy_family", "AA7", g),
+    lambda g: tc("2.A.1.3", g, level="subfamily", family="2.A.1"),
+    lambda g: ev("eggnog_mapper", "orthology_og", "OG@1|x", g),
+    lambda g: ev("antismash_harvest", "antismash_tta", "TTA:1", g, level_hint="E5"),
+]
+
+
+class TestProperties:
+    @pytest.mark.parametrize("seed", range(25))
+    def test_one_valid_annotation_per_gene_levels_e1_to_e5_and_reruns_byte_identical(self, seed: int):
+        rng = random.Random(seed)
+        genes = [f"G{n}" for n in range(1, rng.randint(2, 12))]
+        rows = [factory(tag) for tag in genes for factory in rng.sample(POOL, rng.randint(0, 6))]
+        split = rng.randint(1, len(genes))
+        bgcs = {BGC: genes[:split], "BGC_002_NC_TEST.1": genes[max(0, split - 1) :]}  # one gene may sit in both
+        first = run(rows, genes, bgcs=bgcs)
+        again = run(list(reversed(rows)), genes, bgcs=bgcs)
+        assert [gene.locus_tag for gene in first.genes] == sorted(genes)  # exactly one annotation per gene
+        assert {gene.level for gene in first.genes} <= {"E1", "E2", "E3", "E4", "E5"}
+        dump = lambda r: json.dumps([g.model_dump(mode="json") for g in r.genes] + [b.model_dump(mode="json") for b in r.bgcs], sort_keys=True)  # noqa: E731
+        assert dump(first) == dump(again)  # the rows' order changes nothing
+        # the report validates: counts, BGC membership, tools_run, the version
+        BgcAnnotateReport(
+            sample_id="NC_TEST.1",
+            created_at="2026-10-21T00:00:00Z",
+            status="annotated",
+            vocabulary_version=vocabulary().version,
+            reconciliation_version=first.version,
+            tool_runs=ALL_DONE,
+            genes=first.genes,
+            bgcs=first.bgcs,
+        )
+        for gene in first.genes:
+            assert gene.summary and gene.method == ANNOTATION_RECONCILE_METHOD
+            assert (gene.level == "E5") == (gene.role == "unknown")
+            assert gene.role != "starship_machinery" or "captain:YR1" in str([r.feature_id for r in rows if r.locus_tag == gene.locus_tag])

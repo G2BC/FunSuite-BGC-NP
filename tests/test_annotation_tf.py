@@ -295,6 +295,11 @@ class TestTheList:
             "p450_reference_min_coverage": 0.80,
             "p450_project_group_identities": [0.40, 0.55],
             "p450_project_group_min_coverage": 0.80,
+            "reconcile_merops_min_unit_coverage": None,  # T279: the decision cards' switches, at the spec's behaviour
+            "reconcile_p7_family_level": False,
+            "reconcile_ignored_reference_databases": [],
+            "reconcile_ignored_annotators": [],
+            "reconcile_ignored_interproscan_members": [],
         }
         assert "bgc_annotate" in FIXED_SECTIONS
         assert tf.ortholog_thresholds() == {"min_identity": 0.4, "min_coverage": 0.6}

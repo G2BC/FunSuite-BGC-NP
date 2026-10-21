@@ -10928,12 +10928,14 @@ describe('A step number is spelled in utils/steps.ts only; the stages and labels
     assert.doesNotMatch(home, /no runner for it|a job skips it/);
     const about = read(path.join('pages', 'AboutPipelinePage.tsx'));
     // T266, T316: the About page's BGC Annotate card says every job runs it, which annotators write evidence (InterProScan and
-    // SMIPS on the BGC proteins only, decision 41) and that no gene carries a role until reconciliation, and names its outputs
+    // SMIPS on the BGC proteins only, decision 41) and that reconciliation gives each gene a role (T279), and names its outputs
     assert.match(about, /Annotators so far:<\/strong> every job runs <code className="font-mono">funsuite bgc-annotate<\/code> beside \{stepTitle\(CHEMICAL_STRUCTURE\)\}: the antiSMASH harvest, InterProScan 6 with every member installed \(GO terms and pathways\) and SMIPS on the proteins of the consolidated BGCs only \(no genome-wide run\)/);
     // T277: the catalytic-integrity annotator is among them; T270: the characterized-reference search too; T271: eggNOG-mapper;
     // T272: run_dbcan; T273: MEROPS; T274: TCDB; T278: the P450 annotator
     assert.match(about, /the consolidation context, characterized references \(DIAMOND against MIBiG, MITE, Swiss-Prot Fungi and FunBGCs\), orthology, KEGG, COG, GO and EC \(eggNOG-mapper v3 with eggNOG 7\), CAZyme families and subfamilies \(run_dbcan, a family when two of its three methods agree\), peptidase families \(DIAMOND against MEROPS\), transporter classes and substrates \(DIAMOND against TCDB\), localization, transcription factors, the integrity of catalytic sites \(cited residue rules on HMM alignments\) and cytochrome P450 groups \(PANTHER families, project groups by MMseqs2, CYP51\/CYP61 housekeeping classes, P450-reductase fusions\) write evidence tables;/);
-    assert.match(about, /so no gene carries a role/);
+    // T279: reconciliation is built: the card says it gives each gene one role and level, and no longer that none has one
+    assert.match(about, /then reconciliation turns that evidence into one role, one evidence level \(E1 to E5\) and a template summary per gene, and counts per role and level per BGC, written in bgc_annotate\.json\./);
+    assert.doesNotMatch(about, /so no gene carries a role|reconciliation that gives each gene one role and level is not built/);
     assert.match(about, /Outputs: bgc_annotate\.json, evidence\/\*\.tsv, interproscan\//);
     assert.doesNotMatch(about, /no runner for it|Outputs: none yet/);
     for (const id of ['BGC_MINING', 'BGC_ANNOTATE', 'CHEMICAL_STRUCTURE', 'CHEMICAL_CLASSIFICATION', 'BIOACTIVITY_PROPERTIES']) {

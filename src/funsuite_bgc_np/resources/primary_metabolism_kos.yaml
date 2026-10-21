@@ -1,0 +1,22 @@
+# The primary-metabolism KEGG orthologs of P4 (docs/bgc_annotate.md §6.2; T279): a gene whose eggNOG KEGG ortholog
+# (eggnog_mapper's kegg_ko rows) is listed here, and that no miner calls a core gene, is a housekeeping_candidate.
+#
+# THE LIST IS EMPTY, ON PURPOSE, until card T346 is decided. P4 says the list is built from named KEGG primary-metabolism
+# maps and leaves it to T279 to check whether KEGG's terms allow committing it. Read on 2026-10-21:
+#   - https://www.kegg.jp/kegg/legal.html: "KEGG is an original database product, copyright Kanehisa Laboratories";
+#     academic users may use the website freely, "Non-academic use of KEGG requires a commercial license"; the page says
+#     nothing about copying or redistributing KEGG data or its identifiers.
+#   - https://www.kegg.jp/kegg/rest/: "KEGG API at rest.kegg.jp is made available only for academic use by academic users."
+# Committing a list of KO identifiers drawn from KEGG maps into an AGPL-3.0 package that anyone may redistribute is not
+# clearly allowed by those terms, and building it at setup through KEGG's API would make every user of FunSuite call an
+# API that is for academic users only. So P4 runs with no KO: it flags no gene, and every report says so
+# (metadata.reconciliation.p4). Card T346 asks the user to choose the source.
+#
+# The sha256 of this file is part of the reconciliation version (§6.1 rule 2), so filling it gives a new version.
+
+version: "0"
+status: empty_pending_decision
+decision_card: T346
+release: null
+maps: []
+kos: []

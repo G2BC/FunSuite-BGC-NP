@@ -143,6 +143,12 @@ def _report(sample: Path) -> BgcAnnotateReport:
     return BgcAnnotateReport.model_validate_json((sample / step_reports.BGC_ANNOTATE_REPORT).read_text(encoding="utf-8"))
 
 
+def _searched(report: BgcAnnotateReport) -> list:
+    """The tool runs of the annotators that write evidence: every report also records reconciliation's own tool run
+    (``annotation_reconcile``, T279), which searches nothing."""
+    return [run for run in report.tool_runs if run.annotator != "annotation_reconcile"]
+
+
 def _run(sample: Path, annotators: list[Annotator], cpus: int = 2) -> BgcAnnotateReport:
     scope = load_scope(sample / step_reports.BGC_MINING_REPORT)
     return run_bgc_annotate(scope, sample / step_reports.BGC_ANNOTATE_REPORT, annotators, cpus=cpus)
@@ -296,8 +302,18 @@ class TestNoAnnotator:
 
     def test_the_report_says_no_annotator_ran_and_holds_no_placeholder(self, sample: Path, registry):
         report = _run(sample, [])
-        assert report.status == "no_annotator_run" and report.tool_runs == []
-        assert report.genes == [] and report.bgcs == [] and report.reconciliation_version is None
+        assert report.status == "no_annotator_run"
+        # T279: reconciliation runs on every run; with no annotator every gene is E5 / unknown with no annotator run
+        # on it (the gene with no usable translation says why), never a placeholder role
+        assert [(run.annotator, run.status) for run in report.tool_runs] == [("annotation_reconcile", "done")]
+        assert report.reconciliation_version is not None and report.reconciliation_version.endswith("-1.2.0")
+        assert {(gene.role, gene.level, tuple(gene.tools_run), tuple(gene.evidence_ids)) for gene in report.genes} == {
+            ("unknown", "E5", (), ())
+        }
+        assert {gene.locus_tag for gene in report.genes} == {"TST_0001", "TST_0002", "TST_0003", "TST_0004", "TST_0005"}
+        no_key = next(gene for gene in report.genes if gene.locus_tag == "TST_0004")
+        assert [flag.flag for flag in no_key.flags] == ["no_usable_translation"] and no_key.flags[0].reason
+        assert [bgc.bgc_id for bgc in report.bgcs] == [BGC_1, BGC_2] and all(bgc.tools_run == [] for bgc in report.bgcs)
         assert report.bgc_annotate_warnings == []
         assert report.metadata["annotators"] == [] and report.metadata["scope"]["distinct_sequence_keys"] == 3
         assert report.metadata["consolidated_report"] == step_reports.BGC_MINING_REPORT.as_posix()
@@ -310,7 +326,9 @@ class TestNoAnnotator:
         before = consolidated.read_bytes()
         enrichment = pipeline_runner.load_merged_dataset(consolidated)
         assert enrichment.failures == [] and enrichment.warnings == []
-        assert all("annotation" not in bgc for bgc in enrichment.data["bgcs"])  # no summary: nothing to attach
+        # T279: the E5 summaries of a run with no annotator are attached like any other, on every gene of every BGC
+        assert all(bgc["annotation"]["role_counts"]["unknown"] == len(bgc["genes"]) for bgc in enrichment.data["bgcs"])
+        assert all(gene["annotation"]["level"] == "E5" for bgc in enrichment.data["bgcs"] for gene in bgc["genes"])
         assert consolidated.read_bytes() == before
 
 
@@ -425,7 +443,7 @@ class TestTheRunner:
         report = _run(sample, [search])
         assert _runs(tmp_path) == 3  # three distinct keys in chunks of one: TST_0001 and TST_0003 share one run
         assert report.status == "annotated"
-        (run,) = report.tool_runs
+        (run,) = _searched(report)
         assert (run.annotator, run.status, run.tool_version, run.version_source) == ("reference_homology", "done", "1.0", "live")
         assert (run.keys_searched, run.keys_with_rows) == (3, 2)  # MAW and MWWH hit; MKLP was searched, no hit
         table = (sample / step_reports.bgc_annotate_evidence_table("reference_homology")).read_text(encoding="utf-8")
@@ -493,7 +511,7 @@ class TestTheRunner:
     def test_a_failed_chunk_leaves_nothing_and_the_rerun_retries_only_it(self, sample: Path, tmp_path: Path, registry):
         failing = _search(registry, tmp_path, fail_on=sequence_key("MWWH"))
         report = _run(sample, [failing], cpus=1)
-        (run,) = report.tool_runs
+        (run,) = _searched(report)
         assert run.status == "failed" and "the stand-in tool crashed" in run.reason
         assert run.keys_searched is None
         assert report.status == "no_annotator_run"  # no annotator that writes evidence is done
@@ -514,7 +532,7 @@ class TestTheRunner:
         report = _run(sample, [])
         assert not (sample / step_reports.bgc_annotate_evidence_table("reference_homology")).exists()
         # a built annotator left out is "not requested", never silently absent (§3.4)
-        (run,) = report.tool_runs
+        (run,) = _searched(report)
         assert run.status == "not_requested" and "tools.bgc_annotate" in run.reason
         assert report.status == "no_annotator_run"
         # its cache stays for a later run that lists it again
@@ -608,6 +626,55 @@ class TestTheRunner:
 # --------------------------------------------------------------------------- the command
 
 
+class TestReconciliationInTheRunner:
+    """T279: the runner reconciles the rows of the annotators that finished, last, and writes the summaries in the
+    report with reconciliation's own tool run; a reconciliation that fails leaves the report without summaries."""
+
+    def test_every_gene_and_bgc_gets_its_summary_and_a_rerun_writes_the_same(self, sample: Path, tmp_path: Path, registry):
+        search = _search(registry, tmp_path)
+        context = type("Context", (StandInContext,), {"calls": []})
+        registry[context.name] = context
+        report = _run(sample, [search, context()])
+        genes = {gene.locus_tag: gene for gene in report.genes}
+        assert sorted(genes) == ["TST_0001", "TST_0002", "TST_0003", "TST_0004", "TST_0005"]
+        # E4 references (identity under the E3 threshold) give a level, never a role; a searched protein with no row is E5
+        assert (genes["TST_0002"].level, genes["TST_0002"].role) == ("E4", "unknown_conserved")
+        assert (genes["TST_0001"].level, genes["TST_0001"].role) == ("E5", "unknown")
+        assert genes["TST_0001"].tools_run == ["context_ingest", "reference_homology"]
+        assert genes["TST_0004"].tools_run == [] and genes["TST_0004"].flags[0].flag == "no_usable_translation"
+        bgc = next(b for b in report.bgcs if b.bgc_id == BGC_1)
+        assert [row.feature_type for row in bgc.context_rows.values()] == ["gcf_membership"]
+        (reconcile_run,) = [run for run in report.tool_runs if run.annotator == "annotation_reconcile"]
+        assert reconcile_run.status == "done" and reconcile_run.tool == "funsuite"
+        assert [db.name for db in reconcile_run.databases] == [
+            "annotation_policies.yaml",
+            "annotation_class_map.yaml",
+            "primary_metabolism_kos.yaml",
+        ]
+        assert report.reconciliation_version == report.metadata["reconciliation"]["version"]
+        assert report.metadata["reconciliation"]["p4"]["kos"] == 0
+        again = _run(sample, [search, context()])
+        assert [g.model_dump() for g in again.genes] == [g.model_dump() for g in report.genes]
+        assert [b.model_dump() for b in again.bgcs] == [b.model_dump() for b in report.bgcs]
+
+    def test_a_reconciliation_that_fails_is_a_failed_run_and_no_summary(self, sample: Path, tmp_path: Path, registry, monkeypatch):
+        from funsuite_bgc_np.bgc_annotate import runner
+
+        def broken(*args, **kwargs):
+            raise ValueError("a class map that breaks its rules")
+
+        monkeypatch.setattr(runner, "reconcile", broken)
+        report = _run(sample, [_search(registry, tmp_path)])
+        assert report.genes == [] and report.bgcs == [] and report.reconciliation_version is None
+        (failed,) = [run for run in report.tool_runs if run.annotator == "annotation_reconcile"]
+        assert failed.status == "failed" and "a class map that breaks its rules" in failed.reason
+        assert any(w.annotator == "annotation_reconcile" for w in report.bgc_annotate_warnings)
+        assert report.status == "annotated" and _report(sample) == report  # the annotators' work stands
+        assert pipeline_runner.bgc_annotate_card(report).endswith(
+            "reconciliation failed, no gene or BGC summary (reconciliation failed: ValueError: a class map that breaks its rules)"
+        )
+
+
 class TestAnAnnotatorOfSeveralTools:
     """T275: an annotator that runs several tools records one tool run per tool, each counting the proteins with a row
     that names it; a tool that did not run in the sample is ``not_requested`` with its reason (data dictionary §8.F)."""
@@ -634,8 +701,8 @@ class TestAnAnnotatorOfSeveralTools:
             ],
         )
         report = _run(sample, [search])
-        assert [(run.tool, run.status) for run in report.tool_runs] == [("standin", "done"), ("licensed", "not_requested")]
-        done, absent = report.tool_runs
+        assert [(run.tool, run.status) for run in _searched(report)] == [("standin", "done"), ("licensed", "not_requested")]
+        done, absent = _searched(report)
         assert (done.keys_searched, done.keys_with_rows, done.wall_time_s) == (3, 2, 0.5)
         assert absent.reason == "not installed (licensed, optional)" and absent.keys_searched is None
         assert report.status == "annotated" and BgcAnnotateReport.model_validate(report.model_dump())
@@ -653,8 +720,8 @@ class TestAnAnnotatorOfSeveralTools:
     )
     def test_rows_that_no_tool_run_explains_fail_the_annotator(self, sample: Path, tmp_path: Path, registry, tool_runs, says):
         report = _run(sample, [self._several(registry, tmp_path, tool_runs)])
-        assert {run.status for run in report.tool_runs} <= {"failed", "not_requested"}
-        assert any(run.status == "failed" and says in (run.reason or "") for run in report.tool_runs)
+        assert {run.status for run in _searched(report)} <= {"failed", "not_requested"}
+        assert any(run.status == "failed" and says in (run.reason or "") for run in _searched(report))
         assert report.status == "no_annotator_run"
         assert not (sample / step_reports.bgc_annotate_evidence_table("reference_homology")).exists()
 
@@ -745,7 +812,7 @@ class TestARunMadeForTheAnnotatorsAfterIt:
         assert len((run_dir / "keys.txt").read_text().split()) == 3  # every key of the scope
         assert [len(names) for names in type(maker).chunk_dirs_seen] == [2]  # two chunks (of 2 and 1), sorted
         assert type(maker).chunk_dirs_seen[0] == sorted(type(maker).chunk_dirs_seen[0])
-        assert {run.annotator: run.status for run in report.tool_runs} == {"interproscan_ingest": "done", "localization": "done"}
+        assert {run.annotator: run.status for run in _searched(report)} == {"interproscan_ingest": "done", "localization": "done"}
 
     def test_a_reader_without_its_maker_is_refused_and_alone_is_handed_nothing(self, sample: Path, registry):
         maker, reader = self._pair(registry)

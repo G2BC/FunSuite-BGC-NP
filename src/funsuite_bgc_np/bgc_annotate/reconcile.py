@@ -1,0 +1,1482 @@
+"""BGC Annotate (Step 2): reconciliation, one role, level and summary per gene and per BGC (T279).
+
+``docs/bgc_annotate.md`` §5 (levels), §6 (policies P1-P16), §7 (declared overlaps) and §2.2 (the summary blocks) are the
+specification. Every annotator emits evidence rows and never a role or a final level (§3.3); this module is the one place
+a gene's ``role``, ``level``, ``integrity``, ``flags``, ``conflicts`` and ``summary`` are decided, and a BGC's counts
+(``method`` ``funsuite-heuristic:annotation-reconcile``). It runs no tool and reads no file but three package resources:
+
+- ``resources/annotation_policies.yaml``: the policies as data (§6.1 rule 2), the thresholds and switches named there read
+  from ``TOOL_DEFAULTS["bgc_annotate"]``;
+- ``resources/annotation_class_map.yaml``: a domain or family of the rows -> a protein class -> its default role, in
+  precedence order (``curation_status: proposed``, T282 calibrates);
+- ``resources/primary_metabolism_kos.yaml``: P4's KEGG orthologs, **empty** until card T346 is decided (KEGG's terms,
+  read 2026-10-21, do not clearly allow committing the list): P4 then flags no gene, and the report says so.
+
+How one gene is decided (§6.1):
+
+1. **Rows.** The gene rows of every annotator that finished in this step run, at its sequence key (§1.5), less the
+   sources a switch ignores (cards T336, T338, T332). Each row counts at the level its hint gives, capped by the policies
+   (P2, P3, P11, P15; T340's MEROPS floor); only a ``ref_hit`` can be E1 and only a specialized family with a verified
+   site E2 (§5), so every other hint counts at most E3. A row that never informs a level (localization, EC numbers,
+   antiSMASH TFBS/TTA, P450 project groups, CoreFinder's and antiSMASH's "other") is evidence of nothing for the level.
+2. **Class.** The class map's classes the rows match; the gene's class is the first in precedence order among those at
+   the strongest level (§6.1 rule 3).
+3. **Integrity** (§4.4): the most severe label of its ``integrity_status`` rows; without a row, ``not_applicable`` for a
+   class that is no enzyme family, else ``not_assessed``; ``None`` when ``catalytic_integrity`` did not run.
+4. **Level** (§5, P16): the strongest level an informing row reaches; a characterized reference is E1 only when it is
+   class-consistent, reaches P1's P450 identity on a P450 and the integrity is competent or not_applicable; a specialized
+   family (``cyp_clade``, a MEROPS S08/S09 family, an ABC TC subfamily) is E2 only with its domain and the gene competent.
+5. **Role**: a captain row first (P5); else the strongest of the role votes at E3 or better (a reference's own role, P1,
+   with P6 and P12 applied; a rule-based miner's core call, P10, unless contradicted; the class's role), a reference
+   before a core call before a class at the same level; else ``unknown_conserved`` (family or orthology evidence, no
+   role-giving class) or ``unknown`` (E5). Then, with the BGCs that list the gene, P4, P9 and P13.
+
+Every value lists the evidence ids it rests on (``evidence_ids``), a conflict names the rows that disagree and nothing is
+overridden silently (§4.5); the summary is template text (§6.1 rule 4). The result depends on the rows only, so a re-run on
+the same rows gives the same bytes.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+from functools import cache
+from importlib import resources
+from typing import Any
+
+from ..annotation_contract import vocabulary
+from ..consolidation.models import (
+    ANNOTATION_RECONCILE_METHOD,
+    INTEGRITY_ANNOTATOR,
+    LOCALIZATION_ANNOTATOR,
+    AnnotationConflict,
+    AnnotationDatabase,
+    AnnotationEvidence,
+    AnnotationFlag,
+    AnnotationToolRun,
+    BgcAnnotationSummary,
+    CaptainProximity,
+    GeneAnnotation,
+)
+from ..defaults import TOOL_DEFAULTS
+
+#: The annotator id of reconciliation in the vocabulary (§8): it writes the summaries and no evidence row.
+RECONCILE_ANNOTATOR = "annotation_reconcile"
+#: The package resources this module reads (``src/funsuite_bgc_np/resources/``).
+POLICIES_FILE = "annotation_policies.yaml"
+CLASS_MAP_FILE = "annotation_class_map.yaml"
+KO_FILE = "primary_metabolism_kos.yaml"
+#: The switches and thresholds of ``TOOL_DEFAULTS["bgc_annotate"]`` this module reads (they enter the version).
+THRESHOLD_KEYS = (
+    "ref_hit_e3_min_identity",
+    "p450_reference_min_identity",
+    "p450_reference_min_coverage",
+    "reconcile_merops_min_unit_coverage",
+    "reconcile_p7_family_level",
+    "reconcile_ignored_reference_databases",
+    "reconcile_ignored_annotators",
+    "reconcile_ignored_interproscan_members",
+)
+#: The decision card behind each switch (the report's summary names them, so a reader knows what flips each one).
+SWITCH_CARDS = {
+    "reconcile_merops_min_unit_coverage": "T340",
+    "reconcile_p7_family_level": "T342",
+    "reconcile_ignored_reference_databases": "T336",
+    "reconcile_ignored_annotators": "T338",
+    "reconcile_ignored_interproscan_members": "T332",
+}
+#: antiSMASH's feature types whose feature id is a profile or domain name (the class map's ``antismash`` identifiers).
+ANTISMASH_NAMED_TYPES = frozenset({"antismash_domain", "antismash_nrps_pks_domain", "antismash_terpene_domain"})
+#: How a role is said in a summary.
+ROLE_WORDS = {
+    "scaffold_biosynthesis": "Scaffold biosynthesis",
+    "tailoring": "Tailoring",
+    "precursor_biosynthesis": "Precursor biosynthesis",
+    "activation_processing": "Activation / processing",
+    "transport": "Transport",
+    "regulation": "Regulation",
+    "resistance_immunity": "Resistance / immunity",
+    "other_enzymatic": "Other enzymatic",
+    "starship_machinery": "Starship machinery (candidate captain)",
+    "te_derived": "Transposable-element-derived",
+    "housekeeping_likely": "Housekeeping (likely)",
+    "unknown_conserved": "Unknown, conserved",
+    "unknown": "Unknown",
+}
+
+
+class ReconciliationResourceError(ValueError):
+    """A resource of reconciliation breaks its own rules (a programming error of the card that edited it)."""
+
+
+# --------------------------------------------------------------------------- the resources
+
+
+def _resource_bytes(*parts: str) -> bytes:
+    return resources.files("funsuite_bgc_np").joinpath("resources", *parts).read_bytes()
+
+
+def _sha256(data: bytes | str) -> str:
+    return hashlib.sha256(data if isinstance(data, bytes) else data.encode("utf-8")).hexdigest()
+
+
+def _canonical(value: Any) -> str:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str)
+
+
+def _require(condition: bool, message: str) -> None:
+    if not condition:
+        raise ReconciliationResourceError(message)
+
+
+@dataclass(frozen=True)
+class FeatureMatch:
+    """A ``feature`` identifier of the class map: an evidence row of ``type`` (its ``ids``, ``prefixes``, ``qualifier``)."""
+
+    type: str
+    ids: frozenset[str] | None = None
+    prefixes: tuple[str, ...] = ()
+    qualifier: tuple[tuple[str, tuple[Any, ...]], ...] = ()
+
+    def matches(self, row: Row) -> bool:
+        if row.feature_type != self.type:
+            return False
+        if self.ids is not None and row.feature_id not in self.ids:
+            return False
+        if self.prefixes and not row.feature_id.startswith(self.prefixes):
+            return False
+        return all(row.qualifiers.get(key) in values for key, values in self.qualifier)
+
+
+@dataclass(frozen=True)
+class Matcher:
+    """A set of identifiers a row may carry (spec §6.1: the class map's ``any``, a group of ``all``, ``none``)."""
+
+    pfam: frozenset[str] = frozenset()
+    interpro: frozenset[str] = frozenset()
+    antismash: frozenset[str] = frozenset()
+    features: tuple[FeatureMatch, ...] = ()
+
+    def matches(self, row: Row, ignored_members: frozenset[str]) -> bool:
+        if row.feature_type == "domain":
+            member = str(row.qualifiers.get("member") or "")
+            if member in ignored_members:
+                return False
+            if member == "Pfam" and row.feature_id in self.pfam:
+                return True
+            if row.qualifiers.get("interpro") in self.interpro:
+                return True
+        elif row.feature_type == "antismash_pfam" and row.feature_id in self.pfam:
+            return True
+        elif row.feature_type in ANTISMASH_NAMED_TYPES and row.feature_id in self.antismash:
+            return True
+        return any(feature.matches(row) for feature in self.features)
+
+    @property
+    def empty(self) -> bool:
+        return not (self.pfam or self.interpro or self.antismash or self.features)
+
+
+@dataclass(frozen=True)
+class ProteinClass:
+    """A class of the class map (its fields are the YAML's, documented there)."""
+
+    id: str
+    label: str
+    role: str | None
+    enzyme: bool
+    ec_prefixes: tuple[str, ...]
+    core_compatible: bool
+    sm_oxidoreductase: bool
+    cazy_auxiliary_activity: bool
+    subclass_from: str | None
+    any: Matcher
+    all: tuple[Matcher, ...]
+    none: Matcher | None
+    precedence: int
+
+
+@dataclass(frozen=True)
+class Resources:
+    """The parsed resources and their checksums."""
+
+    policies: Mapping[str, Any]
+    classes: tuple[ProteinClass, ...]
+    kos: frozenset[str]
+    ko_document: Mapping[str, Any]
+    policies_sha256: str
+    class_map_sha256: str
+    ko_sha256: str
+    te_table_sha256: str
+    versions: Mapping[str, str]
+
+    def klass(self, class_id: str) -> ProteinClass:
+        return next(entry for entry in self.classes if entry.id == class_id)
+
+    def policy(self, name: str) -> Mapping[str, Any]:
+        return self.policies["policies"][name]
+
+
+def _matcher(raw: Any, where: str, pfam_tables: Mapping[str, frozenset[str]]) -> Matcher:
+    _require(isinstance(raw, Mapping), f"{where}: expected a mapping of identifiers")
+    unknown = set(raw) - {"pfam", "interpro", "antismash", "feature", "pfam_table"}
+    _require(not unknown, f"{where}: unknown identifier kind {sorted(unknown)}")
+    pfam = set(raw.get("pfam") or ())
+    if raw.get("pfam_table"):
+        table = str(raw["pfam_table"])
+        _require(table in pfam_tables, f"{where}: unknown pfam_table {table}")
+        pfam |= pfam_tables[table]
+    features = []
+    for entry in raw.get("feature") or ():
+        _require(isinstance(entry, Mapping) and entry.get("type"), f"{where}: a feature identifier names its type")
+        qualifier = tuple(
+            (str(key), tuple(values)) for key, values in sorted((entry.get("qualifier") or {}).items())
+        )
+        features.append(
+            FeatureMatch(
+                type=str(entry["type"]),
+                ids=frozenset(str(value) for value in entry["ids"]) if entry.get("ids") is not None else None,
+                prefixes=tuple(str(value) for value in entry.get("prefixes") or ()),
+                qualifier=qualifier,
+            )
+        )
+    vocab = vocabulary()
+    for feature in features:
+        _require(feature.type in vocab.feature_types, f"{where}: {feature.type} is no feature type of the vocabulary")
+    return Matcher(
+        pfam=frozenset(pfam),
+        interpro=frozenset(raw.get("interpro") or ()),
+        antismash=frozenset(raw.get("antismash") or ()),
+        features=tuple(features),
+    )
+
+
+def _te_table(text: str) -> frozenset[str]:
+    lines = [line.split("\t") for line in text.splitlines() if line.strip()]
+    _require(bool(lines) and lines[0][0] == "accession", "tf/te_domains.tsv: expected an accession column first")
+    return frozenset(cells[0] for cells in lines[1:] if cells[0].startswith("PF"))
+
+
+def parse_resources(
+    policies_text: str | bytes, class_map_text: str | bytes, kos_text: str | bytes, te_table_text: str | bytes
+) -> Resources:
+    """The three resources (and the TE table the class map names), checked against the vocabulary and each other."""
+    import yaml  # PyYAML is a base dependency; imported here so importing the module reads nothing
+
+    def text(value: str | bytes) -> str:
+        return value.decode("utf-8") if isinstance(value, bytes) else value
+
+    vocab = vocabulary()
+    policies = yaml.safe_load(text(policies_text))
+    class_map = yaml.safe_load(text(class_map_text))
+    kos_document = yaml.safe_load(text(kos_text))
+    te = _te_table(text(te_table_text))
+    _require(isinstance(policies, Mapping) and isinstance(policies.get("policies"), Mapping), f"{POLICIES_FILE}: no policies")
+    _require(tuple(policies.get("levels") or ()) == vocab.levels, f"{POLICIES_FILE}: levels must be the vocabulary's")
+    named = set(policies["policies"])
+    _require(named == {f"P{n}" for n in range(1, 17)}, f"{POLICIES_FILE}: every policy P1-P16 is data, once ({sorted(named)})")
+    for name, entry in policies["policies"].items():
+        _require(isinstance(entry, Mapping) and bool(entry.get("rule")), f"{POLICIES_FILE}: {name} states its rule")
+    _require(policies.get("role_giving_max_level") in vocab.levels, f"{POLICIES_FILE}: role_giving_max_level")
+    for cap in policies.get("caps") or ():
+        _require(cap.get("max") in vocab.levels and str(cap.get("policy", "")).startswith("P"), f"{POLICIES_FILE}: bad cap {cap}")
+    never = policies.get("never_informs_level") or {}
+    for feature_type in [*(never.get("feature_types") or ()), *(never.get("feature_ids") or {})]:
+        _require(feature_type in vocab.feature_types, f"{POLICIES_FILE}: {feature_type} is no feature type")
+    _require(list(policies.get("flags") or ()) == list(vocab.flags), f"{POLICIES_FILE}: flags must be the vocabulary's")
+    for key in ("p450_min_identity", "p450_min_coverage", "e3_min_identity"):
+        _require(policies["policies"]["P1"].get(key) in TOOL_DEFAULTS["bgc_annotate"], f"P1 {key} names no threshold")
+    _require(
+        policies["policies"]["P7"].get("family_level_switch") in TOOL_DEFAULTS["bgc_annotate"], "P7 names no switch"
+    )
+
+    _require(isinstance(class_map, Mapping) and class_map.get("classes"), f"{CLASS_MAP_FILE}: no class")
+    roles = set(vocab.roles)
+    classes: list[ProteinClass] = []
+    for index, raw in enumerate(class_map["classes"]):
+        class_id = str(raw.get("id") or "")
+        where = f"{CLASS_MAP_FILE}: class {class_id or index}"
+        _require(bool(class_id) and bool(raw.get("label")), f"{where}: id and label are required")
+        _require(raw.get("role") is None or raw["role"] in roles, f"{where}: role {raw.get('role')!r} is not of §4.3")
+        _require(raw.get("role") not in ("unknown", "unknown_conserved", "housekeeping_likely"), f"{where}: a class never gives {raw.get('role')} (§6.1)")
+        match = raw.get("match") or {}
+        any_matcher = _matcher(match.get("any") or {}, where, {"tf/te_domains.tsv": te})
+        all_matchers = tuple(
+            _matcher(group, f"{where} all[{n}]", {"tf/te_domains.tsv": te}) for n, group in enumerate(match.get("all") or ())
+        )
+        none_matcher = _matcher(match["none"], f"{where} none", {"tf/te_domains.tsv": te}) if match.get("none") else None
+        _require(not any_matcher.empty or bool(all_matchers), f"{where}: matches nothing")
+        subclass_from = raw.get("subclass_from")
+        _require(subclass_from is None or subclass_from in vocab.feature_types, f"{where}: subclass_from {subclass_from}")
+        classes.append(
+            ProteinClass(
+                id=class_id,
+                label=str(raw["label"]),
+                role=raw.get("role"),
+                enzyme=bool(raw.get("enzyme", True)),
+                ec_prefixes=tuple(str(prefix) for prefix in raw.get("ec_prefixes") or ()),
+                core_compatible=bool(raw.get("core_compatible", False)),
+                sm_oxidoreductase=bool(raw.get("sm_oxidoreductase", False)),
+                cazy_auxiliary_activity=bool(raw.get("cazy_auxiliary_activity", False)),
+                subclass_from=subclass_from,
+                any=any_matcher,
+                all=all_matchers,
+                none=none_matcher,
+                precedence=index,
+            )
+        )
+    ids = [entry.id for entry in classes]
+    _require(len(ids) == len(set(ids)), f"{CLASS_MAP_FILE}: a class id is listed twice")
+    p12 = policies["policies"]["P12"]
+    _require(p12.get("class") in ids, "P12 names the transcription-factor class of the class map")
+    _require(
+        [entry.id for entry in classes if entry.role == "regulation"] == [p12["class"]],
+        "P12: only the transcription-factor class gives regulation",
+    )
+    _require([entry.id for entry in classes if entry.role == "starship_machinery"] == ["starship_captain"], "P5: one captain class")
+    _require(policies["policies"]["P1"].get("p450_class") in ids, "P1 names the P450 class")
+    for key in ("hydrolase_class", "partner_class"):
+        _require(policies["policies"]["P9"].get(key) in ids, f"P9 {key} names a class")
+
+    _require(isinstance(kos_document, Mapping) and isinstance(kos_document.get("kos"), list), f"{KO_FILE}: kos is a list")
+    kos = frozenset(str(ko) for ko in kos_document["kos"])
+    _require(all(ko.startswith("K") and ko[1:].isdigit() for ko in kos), f"{KO_FILE}: a KO is K followed by digits")
+    return Resources(
+        policies=policies,
+        classes=tuple(classes),
+        kos=kos,
+        ko_document=kos_document,
+        policies_sha256=_sha256(text(policies_text)),
+        class_map_sha256=_sha256(_canonical({"class_map": _sha256(text(class_map_text)), "te_domains": _sha256(text(te_table_text))})),
+        ko_sha256=_sha256(text(kos_text)),
+        te_table_sha256=_sha256(text(te_table_text)),
+        versions={
+            "policies": str(policies.get("version")),
+            "class_map": str(class_map.get("version")),
+            "primary_metabolism_kos": str(kos_document.get("version")),
+        },
+    )
+
+
+@cache
+def load_resources() -> Resources:
+    """The package's resources, read and checked once."""
+    return parse_resources(
+        _resource_bytes(POLICIES_FILE),
+        _resource_bytes(CLASS_MAP_FILE),
+        _resource_bytes(KO_FILE),
+        _resource_bytes("tf", "te_domains.tsv"),
+    )
+
+
+def thresholds() -> dict[str, Any]:
+    """The values of ``TOOL_DEFAULTS["bgc_annotate"]`` reconciliation reads (read at each call, so a test may set one)."""
+    section = TOOL_DEFAULTS["bgc_annotate"]
+    return {key: section[key] for key in THRESHOLD_KEYS}
+
+
+def policies_sha256(res: Resources, values: Mapping[str, Any]) -> str:
+    """The first part of the reconciliation version: the policies as applied (the file, the values it reads, the KO
+    list), §6.1 rule 2."""
+    return _sha256(_canonical({"policies": res.policies_sha256, "thresholds": dict(values), "kos": res.ko_sha256}))
+
+
+def reconciliation_version(res: Resources, values: Mapping[str, Any]) -> str:
+    """``<sha256 of policies>-<sha256 of class map>-<vocabulary version>`` (§6.1 rule 2)."""
+    return f"{policies_sha256(res, values)}-{res.class_map_sha256}-{vocabulary().version}"
+
+
+def resource_databases(res: Resources) -> list[AnnotationDatabase]:
+    """The three resources as the databases of reconciliation's tool run (their own ``version`` and sha256)."""
+    return [
+        AnnotationDatabase(name=POLICIES_FILE, version=res.versions["policies"], sha256=res.policies_sha256, version_source="live"),
+        AnnotationDatabase(name=CLASS_MAP_FILE, version=res.versions["class_map"], sha256=res.class_map_sha256, version_source="live"),
+        AnnotationDatabase(
+            name=KO_FILE, version=res.versions["primary_metabolism_kos"], sha256=res.ko_sha256, version_source="live"
+        ),
+    ]
+
+
+# --------------------------------------------------------------------------- the rows
+
+
+_LEVELS = ("E1", "E2", "E3", "E4", "E5")
+
+
+def _rank(level: str) -> int:
+    return _LEVELS.index(level)
+
+
+def _weaker(level: str, cap: str) -> str:
+    """The weaker of two levels (the cap a row cannot rise above)."""
+    return level if _rank(level) >= _rank(cap) else cap
+
+
+def _stronger(*levels: str) -> str:
+    return min(levels, key=_rank) if levels else "E5"
+
+
+@dataclass(frozen=True)
+class Row:
+    """One evidence row as reconciliation reads it (the fields of spec §3.1 it uses)."""
+
+    evidence_id: str
+    annotator: str
+    tool: str
+    feature_type: str
+    feature_id: str
+    feature_label: str | None
+    evidence_class: str
+    level_hint: str
+    qualifiers: Mapping[str, Any] = field(default_factory=dict)
+    q_start: int | None = None
+    q_end: int | None = None
+    score: float | None = None
+    identity: float | None = None
+    q_coverage: float | None = None
+    t_coverage: float | None = None
+    db_name: str | None = None
+
+    @classmethod
+    def of(cls, evidence: AnnotationEvidence) -> Row:
+        return cls(
+            evidence_id=evidence.evidence_id,
+            annotator=evidence.annotator,
+            tool=evidence.tool,
+            feature_type=evidence.feature_type,
+            feature_id=evidence.feature_id,
+            feature_label=evidence.feature_label,
+            evidence_class=evidence.evidence_class,
+            level_hint=evidence.level_hint,
+            qualifiers=evidence.qualifiers,
+            q_start=evidence.q_start,
+            q_end=evidence.q_end,
+            score=evidence.score,
+            identity=evidence.identity,
+            q_coverage=evidence.q_coverage,
+            t_coverage=evidence.t_coverage,
+            db_name=evidence.db_name,
+        )
+
+
+def _qualifier_matches(row: Row, wanted: Mapping[str, Sequence[Any]] | None) -> bool:
+    return all(row.qualifiers.get(key) in tuple(values) for key, values in (wanted or {}).items())
+
+
+def row_level(row: Row, res: Resources, values: Mapping[str, Any]) -> tuple[str, list[str]]:
+    """The level a row counts for before the gene-level confirmations (E1, E2), and the policies that capped it.
+
+    Only a ``ref_hit`` can reach E1 (once P1 and P16 confirm it) and only a specialized family with a verified site E2
+    (P16), so any other hint counts at most E3 here; a ``ref_hit`` E1 candidate counts as E3 until confirmed (its identity
+    reaches the E3 threshold by construction). The caps of the policies, and T340's MEROPS floor, then apply."""
+    level = _weaker(row.level_hint, "E3")
+    p1 = res.policy("P1")
+    if row.feature_type == p1["feature_type"]:
+        # §5: a reference that misses E1 is E3 at the E3 identity, E4 below it (the same threshold T270 hints with)
+        level = "E3" if (row.identity or 0.0) >= float(values[p1["e3_min_identity"]]) else "E4"
+    capped: list[str] = []
+    for cap in res.policies.get("caps") or ():
+        if cap.get("evidence_class") and row.evidence_class != cap["evidence_class"]:
+            continue
+        if cap.get("feature_type") and row.feature_type != cap["feature_type"]:
+            continue
+        if cap.get("feature_id_prefixes") and not row.feature_id.startswith(tuple(cap["feature_id_prefixes"])):
+            continue
+        if not _qualifier_matches(row, cap.get("qualifier")):
+            continue
+        if _rank(cap["max"]) > _rank(level):
+            level = cap["max"]
+            capped.append(str(cap["policy"]))
+    floor = values.get("reconcile_merops_min_unit_coverage")
+    if (
+        floor is not None
+        and row.feature_type == "peptidase_family"
+        and row.t_coverage is not None
+        and row.t_coverage < float(floor)
+        and _rank(level) < _rank("E4")
+    ):
+        level = "E4"
+        capped.append("T340")
+    return level, capped
+
+
+def informs_level(row: Row, level: str, res: Resources) -> bool:
+    """Whether a row can raise a gene's level (§5 rule 1, rule 3, E5's definition)."""
+    never = res.policies.get("never_informs_level") or {}
+    if row.feature_type in set(never.get("feature_types") or ()):
+        return False
+    if row.feature_id in set((never.get("feature_ids") or {}).get(row.feature_type) or ()):
+        return False
+    return _rank(level) <= _rank("E4")
+
+
+# --------------------------------------------------------------------------- one protein
+
+
+@dataclass
+class ClassMatch:
+    klass: ProteinClass
+    level: str
+    rows: list[Row]
+
+
+@dataclass
+class Vote:
+    """A role vote: who gives it (``kind``), the role, the level it counts at and its rows."""
+
+    kind: str  # captain, reference, core_call, class
+    role: str
+    level: str
+    rows: list[Row]
+    what: str
+
+
+@dataclass
+class ProteinCall:
+    """What reconciliation decides from one protein's rows, before the BGC-level policies (P4, P9, P13)."""
+
+    level: str
+    role: str
+    role_source: str
+    klass: ProteinClass | None
+    subclass: str | None
+    other_classes: list[str]
+    integrity: str | None
+    integrity_by_pfam: dict[str, str]
+    reaction_class: str | None
+    ec: list[str]
+    localization: str | None
+    tm_count: int | None
+    flags: dict[str, AnnotationFlag]
+    conflicts: list[AnnotationConflict]
+    evidence_ids: set[str]
+    level_rows: list[Row]
+    notes: list[str]
+    support_items: int
+    informing_rows: int
+    core_rows: list[Row]
+    class_matches: list[ClassMatch]
+    e1_reference: Row | None
+    biosynthetic: bool = False
+
+
+def _rows_matching(rows: Sequence[Row], matcher: Matcher, ignored_members: frozenset[str]) -> list[Row]:
+    return [row for row in rows if matcher.matches(row, ignored_members)]
+
+
+def class_matches(
+    rows_with_levels: Sequence[tuple[Row, str]], res: Resources, ignored_members: frozenset[str]
+) -> list[ClassMatch]:
+    """Every class of the class map the rows match (rows at E4 or better), with the level it reaches, in precedence
+    order: the strongest level of its matching rows, or for an ``all`` class the weakest of its groups' strongest."""
+    usable = [(row, level) for row, level in rows_with_levels if _rank(level) <= _rank("E4")]
+    rows = [row for row, _ in usable]
+    level_of = {row.evidence_id: level for row, level in usable}
+    matches: list[ClassMatch] = []
+    for klass in res.classes:
+        if klass.none is not None and _rows_matching(rows, klass.none, ignored_members):
+            continue
+        matched = _rows_matching(rows, klass.any, ignored_members) if not klass.any.empty else []
+        if klass.all:
+            groups = [_rows_matching(rows, group, ignored_members) for group in klass.all]
+            if not all(groups):
+                continue
+            level = max((_stronger(*(level_of[r.evidence_id] for r in group)) for group in groups), key=_rank)
+            matched = sorted({r.evidence_id: r for group in groups for r in group}.values(), key=lambda r: r.evidence_id)
+        elif not matched:
+            continue
+        else:
+            level = _stronger(*(level_of[r.evidence_id] for r in matched))
+        matches.append(ClassMatch(klass, level, sorted(matched, key=lambda r: r.evidence_id)))
+    return matches
+
+
+def _choose_class(matches: Sequence[ClassMatch]) -> ClassMatch | None:
+    """The gene's class: the strongest level first, then the class map's precedence (§6.1 rule 3)."""
+    return min(matches, key=lambda m: (_rank(m.level), m.klass.precedence)) if matches else None
+
+
+def _integrity(rows: Sequence[Row], res: Resources) -> tuple[str | None, dict[str, str], list[Row]]:
+    """The most severe integrity label of the gene's rows, the label per Pfam, and the rows (§4.4)."""
+    severity = list(res.policies["integrity"]["severity"])
+    by_pfam: dict[str, str] = {}
+    used: list[Row] = []
+    for row in rows:
+        if row.feature_type != res.policies["integrity"]["feature_type"] or ":" not in row.feature_id:
+            continue
+        pfam, status = row.feature_id.split(":", 1)
+        if status not in severity:
+            continue
+        used.append(row)
+        if pfam not in by_pfam or severity.index(status) < severity.index(by_pfam[pfam]):
+            by_pfam[pfam] = status
+    if not by_pfam:
+        return None, {}, []
+    return min(by_pfam.values(), key=severity.index), by_pfam, used
+
+
+def _ecs(row: Row) -> list[str]:
+    return [str(value) for value in row.qualifiers.get("ec") or () if value]
+
+
+def _consistent(reference: Row, klass: ProteinClass | None) -> tuple[bool, str | None]:
+    """P1/§5 "class-consistent": a characterized reference whose EC numbers do not begin as the gene's class allows is
+    not; one that states none, or a gene whose class states no EC, has nothing to contradict it."""
+    ecs = _ecs(reference)
+    if klass is None or not ecs or (not klass.ec_prefixes and klass.enzyme):
+        return True, None
+    if klass.ec_prefixes and any(ec.startswith(klass.ec_prefixes) for ec in ecs):
+        return True, None
+    allowed = f"EC {', '.join(klass.ec_prefixes)}" if klass.ec_prefixes else "no EC number: it is no enzyme family"
+    return False, (
+        f"the characterized reference {reference.qualifiers.get('name') or reference.feature_id} states EC "
+        f"{', '.join(sorted(ecs))}; the class {klass.label} allows {allowed}"
+    )
+
+
+def _reference_role(row: Row, res: Resources) -> tuple[str | None, str | None]:
+    """The role a reference states of itself (P1): a MIBiG entry's gene-function category through the vocabulary's role
+    table (§4.3; MIBiG ``Other`` gives none, several roles give none), a MITE entry's tailoring reaction."""
+    policy = res.policy("P1")
+    database = str(row.qualifiers.get("database") or "")
+    rule = (policy.get("reference_roles") or {}).get(database)
+    if not rule:
+        return None, None
+    if policy.get("require_experimental_for_role") and row.qualifiers.get("experimental") is not True:
+        return None, None
+    if rule.get("from_qualifier"):
+        categories = [str(value) for value in row.qualifiers.get(rule["from_qualifier"]) or ()]
+        roles = {
+            role
+            for category in categories
+            for role, mapped in vocabulary().roles.items()
+            if category in mapped and role != "other_enzymatic"
+        }
+        if len(roles) == 1:
+            return roles.pop(), f"{database} category {', '.join(sorted(categories))}"
+        return None, None
+    reactions = row.qualifiers.get(rule.get("when_qualifier")) or []
+    kinds = sorted({str(kind) for reaction in reactions if isinstance(reaction, Mapping) for kind in reaction.get(rule["reaction_key"]) or ()})
+    if kinds:
+        return str(rule["role"]), f"{database} tailoring reaction {', '.join(kinds)}"
+    return None, None
+
+
+def _reaction_class(row: Row, res: Resources) -> str | None:
+    """The reaction class of a confirmed E1 reference (P1): its EC numbers (Swiss-Prot), its tailoring reaction (MITE)."""
+    rule = (res.policy("P1").get("reaction_class") or {}).get(str(row.qualifiers.get("database") or ""))
+    if not rule:
+        return None
+    values = row.qualifiers.get(rule["qualifier"]) or []
+    if rule.get("reaction_key"):
+        kinds = sorted({str(k) for reaction in values if isinstance(reaction, Mapping) for k in reaction.get(rule["reaction_key"]) or ()})
+        return ", ".join(kinds) or None
+    ecs = sorted(str(value) for value in values if value)
+    return f"{rule.get('prefix', '')}{', '.join(ecs)}" if ecs else None
+
+
+def _overlap(a: Row, b: Row) -> bool:
+    if a.q_start is None or b.q_start is None or a.q_end is None or b.q_end is None:
+        return True
+    return min(a.q_end, b.q_end) - max(a.q_start, b.q_start) + 1 > 0
+
+
+def support_items(rows: Sequence[Row], res: Resources) -> int:
+    """P14: the facts the rows hold, a fact two sources report counted once (same accession at overlapping positions,
+    the same GO term, a P450 housekeeping class with the rows it names as support)."""
+    policy = res.policy("P14")
+    parent = {row.evidence_id: row.evidence_id for row in rows}
+
+    def find(key: str) -> str:
+        while parent[key] != key:
+            parent[key] = parent[parent[key]]
+            key = parent[key]
+        return key
+
+    def union(a: str, b: str) -> None:
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            parent[max(ra, rb)] = min(ra, rb)
+
+    accession_types = set(policy.get("same_accession_feature_types") or ())
+    term_types = set(policy.get("same_term_feature_types") or ())
+    by_accession: dict[str, list[Row]] = {}
+    by_term: dict[str, list[Row]] = {}
+    for row in rows:
+        if row.feature_type in accession_types:
+            by_accession.setdefault(row.feature_id.split(":", 1)[0], []).append(row)
+        elif row.feature_type in term_types:
+            by_term.setdefault(row.feature_id, []).append(row)
+    for group in by_accession.values():
+        for i, a in enumerate(group):
+            for b in group[i + 1 :]:
+                if a.annotator != b.annotator or a.feature_type != b.feature_type:
+                    if _overlap(a, b):
+                        union(a.evidence_id, b.evidence_id)
+    for group in by_term.values():
+        for a in group[1:]:
+            if a.annotator != group[0].annotator:
+                union(group[0].evidence_id, a.evidence_id)
+    for feature_type, key in (policy.get("supports_qualifier") or {}).items():
+        for row in rows:
+            if row.feature_type != feature_type:
+                continue
+            for support in row.qualifiers.get(key) or ():
+                support_id = support.get("evidence_id") if isinstance(support, Mapping) else support
+                if isinstance(support_id, str) and support_id in parent:
+                    union(row.evidence_id, support_id)
+    return len({find(row.evidence_id) for row in rows})
+
+
+def _flag(name: str, rows: Iterable[Row], reason: str | None = None) -> AnnotationFlag:
+    return AnnotationFlag(flag=name, reason=reason, evidence_ids=sorted({row.evidence_id for row in rows}))
+
+
+def _conflict(policy: str, rows: Iterable[Row], note: str) -> AnnotationConflict:
+    return AnnotationConflict(policy=policy, evidence_ids=sorted({row.evidence_id for row in rows}), note=note)
+
+
+def _row_name(row: Row) -> str:
+    name = row.qualifiers.get("name") if isinstance(row.qualifiers.get("name"), str) else None
+    return f"{row.feature_id}" + (f" ({name})" if name else "")
+
+
+def call_protein(
+    rows: Sequence[Row],
+    res: Resources,
+    values: Mapping[str, Any],
+    tools_done: frozenset[str],
+    tool_runs_done: frozenset[tuple[str, str]],
+) -> ProteinCall:
+    """Decide what one protein's rows say (spec §5, §6.2 except the BGC-level P4, P9 and P13)."""
+    ignored_annotators = set(values.get("reconcile_ignored_annotators") or ())
+    ignored_databases = set(values.get("reconcile_ignored_reference_databases") or ())
+    ignored_members = frozenset(values.get("reconcile_ignored_interproscan_members") or ())
+    rows = [
+        row
+        for row in rows
+        if row.annotator not in ignored_annotators
+        and not (row.feature_type == "ref_hit" and row.qualifiers.get("database") in ignored_databases)
+    ]
+    rows = sorted(rows, key=lambda r: r.evidence_id)
+    leveled = [(row, *row_level(row, res, values)) for row in rows]
+    levels = {row.evidence_id: level for row, level, _ in leveled}
+    informing = [row for row, level, _ in leveled if informs_level(row, level, res)]
+    notes: list[str] = []
+    flags: dict[str, AnnotationFlag] = {}
+    conflicts: list[AnnotationConflict] = []
+    evidence: set[str] = set()
+
+    matches = class_matches([(row, levels[row.evidence_id]) for row in informing], res, ignored_members)
+
+    # P7: the TC rows, the TM count and the ABC domain order. With T342's switch, a TC row of a membrane class on a
+    # protein with no transmembrane segment gives no class (so no transport role); the conflict is recorded either way.
+    tm_count, tm_rows = _tm_count(rows, res, tool_runs_done)
+    p7 = res.policy("P7")
+    family_switch = bool(values.get(p7["family_level_switch"]))
+    tc_levels = set(p7.get("levels_checked") or ()) | ({"family"} if family_switch else set())
+    tc_rows = [row for row in rows if row.feature_type == p7["feature_type"] and row.qualifiers.get("tc_level") in tc_levels]
+    membrane = set(p7.get("membrane_tc_classes") or ())
+    mismatched = [row for row in tc_rows if tm_count == 0 and str(row.qualifiers.get("tc_class")) in membrane]
+    for row in mismatched:
+        conflicts.append(
+            _conflict(
+                "P7",
+                [row],
+                f"TC {row.qualifiers.get('tc_level')} {row.feature_id} (class {row.qualifiers.get('tc_class')}) is a "
+                "membrane transport system; the protein has no transmembrane segment",
+            )
+        )
+    order = _abc_order(rows, p7)
+    for row in tc_rows:
+        expected = (p7.get("abc_domain_order") or {}).get(row.feature_id)
+        if expected and order and expected != order:
+            conflicts.append(_conflict("P7", [row], f"TC subfamily {row.feature_id} has the domain order {expected}; the protein's is {order}"))
+    if family_switch and mismatched:
+        dropped = {row.evidence_id for row in mismatched}
+        matches = [m for m in matches if not all(r.evidence_id in dropped for r in m.rows)]
+        notes.append("Its TC family gives no transport role: the protein has no transmembrane segment (P7, card T342).")
+
+    chosen = _choose_class(matches)
+    klass = chosen.klass if chosen else None
+
+    # Integrity (§4.4): None when catalytic_integrity did not run on the gene.
+    integrity, by_pfam, integrity_rows = _integrity(rows, res)
+    if INTEGRITY_ANNOTATOR not in tools_done:
+        integrity, by_pfam, integrity_rows = None, {}, []
+    elif integrity is None:
+        integrity = "not_applicable" if klass is not None and not klass.enzyme else "not_assessed"
+    evidence.update(row.evidence_id for row in integrity_rows)
+
+    # E1 (P1, P16): a characterized reference, class-consistent, at the P450 identity on a P450, integrity allowing it.
+    p1 = res.policy("P1")
+    is_p450 = any(match.klass.id == p1["p450_class"] for match in matches)
+    e1_rows: list[Row] = []
+    not_e1: dict[str, list[str]] = {}
+    for row in rows:
+        if row.feature_type != p1["feature_type"] or row.level_hint != "E1" or row.qualifiers.get(p1["e1_candidate_qualifier"]) is not True:
+            continue
+        reasons = []
+        if is_p450 and (
+            (row.identity or 0.0) < float(values[p1["p450_min_identity"]])
+            or (row.q_coverage or 0.0) < float(values[p1["p450_min_coverage"]])
+            or (row.t_coverage or 0.0) < float(values[p1["p450_min_coverage"]])
+        ):
+            reasons.append(f"a P450 reference needs identity >= {values[p1['p450_min_identity']]:g} (P1)")
+        consistent, why = _consistent(row, klass)
+        if not consistent:
+            reasons.append(why or "class-inconsistent")
+            conflicts.append(_conflict("P1", [row, *(chosen.rows if chosen else [])], f"{why}: it counts as family evidence, not E1"))
+        if integrity not in tuple(res.policy("P16")["e1_integrity"]):
+            reasons.append(f"integrity {integrity or 'not recorded (catalytic_integrity did not run)'} (P16)")
+        if reasons:
+            not_e1.setdefault("; ".join(reasons), []).append(_row_name(row))
+        else:
+            e1_rows.append(row)
+            levels[row.evidence_id] = "E1"
+
+    for reason, names in sorted(not_e1.items()):
+        shown = ", ".join(sorted(names)[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
+        notes.append(f"Characterized reference{'s' if len(names) > 1 else ''} {shown} not E1: {reason}.")
+
+    # E2 (§5, P16): a specialized classifier's family whose domain, and the gene, are competent.
+    e2_rows: list[Row] = []
+    sources = res.policy("P16").get("e2_sources") or {}
+    if integrity in tuple(res.policy("P16")["e2_integrity"]):
+        for row in informing:
+            rule = sources.get(row.feature_type)
+            if rule is None or levels[row.evidence_id] != "E3":
+                continue
+            pfams: Sequence[str] = rule.get("integrity_pfams") or ()
+            if rule.get("by_feature_id"):
+                pfams = rule["by_feature_id"].get(row.feature_id) or ()
+            if rule.get("tc_level"):
+                if row.qualifiers.get("tc_level") != rule["tc_level"]:
+                    continue
+                pfams = next((p for prefix, p in (rule.get("by_prefix") or {}).items() if row.feature_id.startswith(prefix + ".")), ())
+            if any(by_pfam.get(pfam) == "competent" for pfam in pfams):
+                levels[row.evidence_id] = "E2"
+                e2_rows.append(row)
+                evidence.update(r.evidence_id for r in integrity_rows if r.feature_id.split(":", 1)[0] in pfams)
+
+    level = _stronger(*(levels[row.evidence_id] for row in informing)) if informing else "E5"
+    level_rows = [row for row in informing if levels[row.evidence_id] == level] if informing else []
+    # A class's level may have risen (E2): read the matches' levels again from the rows' confirmed levels. An ``all``
+    # class keeps the weakest of its groups (no E2 source is a multi-domain class, so its level cannot rise).
+    for match in matches:
+        if not match.klass.all:
+            match.level = _stronger(*(levels[r.evidence_id] for r in match.rows))
+    chosen = _choose_class(matches)
+    klass = chosen.klass if chosen else None
+
+    # Role votes (§6.1 rule 3, P1, P5, P6, P10, P12).
+    role_max = res.policies["role_giving_max_level"]
+    votes: list[Vote] = []
+    p5 = res.policy("P5")
+    captain_rows = [row for row in informing if row.feature_type == p5["feature_type"]]
+    reference_votes: list[Vote] = []
+    for row in informing:
+        if row.feature_type != p1["feature_type"] or _rank(levels[row.evidence_id]) > _rank(role_max):
+            continue
+        if p1.get("role_only_from_e1_candidates") and not (
+            row.level_hint == "E1" and row.qualifiers.get(p1["e1_candidate_qualifier"]) is True
+        ):
+            continue
+        role, what = _reference_role(row, res)
+        if role is None:
+            continue
+        if role == res.policy("P6")["role"] and row not in e1_rows:
+            notes.append(f"Reference {_row_name(row)} names {role}, which only a confirmed E1 reference gives (P6).")
+            continue
+        if role == res.policy("P12")["role"] and not any(m.klass.id == res.policy("P12")["class"] for m in matches):
+            notes.append(f"Reference {_row_name(row)} names regulation, which only a transcription-factor call gives (P12).")
+            continue
+        reference_votes.append(Vote("reference", role, levels[row.evidence_id], [row], f"the characterized reference {_row_name(row)} ({what})"))
+    if reference_votes:
+        votes.append(
+            min(
+                reference_votes,
+                key=lambda v: (_rank(v.level), -(v.rows[0].identity or 0.0), -(v.rows[0].score or 0.0), v.rows[0].evidence_id),
+            )
+        )
+    p10 = res.policy("P10")
+    core_rows = [row for row in rows if row.feature_type == p10["feature_type"]]
+    rule_core = [row for row in core_rows if row.feature_id.split(":", 1)[0] in set(p10["rule_based_miners"])]
+    ml_core = [row for row in core_rows if row.feature_id.split(":", 1)[0] in set(p10["ml_miners"])]
+    corefinder = [row for row in rows if row.feature_type == p10["corefinder_feature_type"]]
+    corefinder_core = [row for row in corefinder if row.feature_id == p10["corefinder_core_label"]]
+    corefinder_other = [row for row in corefinder if row.feature_id != p10["corefinder_core_label"]]
+    core_level = _stronger(*(levels[row.evidence_id] for row in rule_core)) if rule_core else "E5"
+    if rule_core and _rank(core_level) <= _rank(role_max):
+        votes.append(Vote("core_call", p10["role"], core_level, rule_core, f"the core call {', '.join(sorted(r.feature_id for r in rule_core))}"))
+    if chosen and chosen.klass.role and _rank(chosen.level) <= _rank(role_max):
+        votes.append(Vote("class", chosen.klass.role, chosen.level, chosen.rows, f"the class {chosen.klass.label}"))
+    kind_order = {"reference": 0, "core_call": 1, "class": 2}
+
+    role_source: str
+    if captain_rows:
+        role = str(p5["role"])
+        role_source = f"the Starship captain row {captain_rows[0].feature_id} (P5)"
+        # every role-giving vote of another role it takes precedence over: references, core calls and classes
+        overridden = [vote for vote in votes if vote.role != role and vote.kind != "class"] + [
+            Vote("class", match.klass.role, match.level, match.rows, f"the class {match.klass.label}")
+            for match in matches
+            if match.klass.role and match.klass.role != role and _rank(match.level) <= _rank(role_max)
+        ]
+        evidence.update(row.evidence_id for row in captain_rows)
+        if overridden:
+            conflicts.append(
+                _conflict(
+                    "P5",
+                    [*captain_rows, *(r for vote in overridden for r in vote.rows)],
+                    "the candidate captain's role starship_machinery takes precedence over "
+                    + ", ".join(f"{vote.role} from {vote.what}" for vote in overridden),
+                )
+            )
+    else:
+        # P10: a rule-based core call is contradicted by a reference or a class (not core_compatible) of another role
+        # at the same or a stronger level; then it does not set the role, and the conflict is recorded.
+        core_vote = next((vote for vote in votes if vote.kind == "core_call"), None)
+        if core_vote is not None:
+            contradicting = [
+                vote
+                for vote in votes
+                if vote.kind != "core_call"
+                and vote.role != core_vote.role
+                and _rank(vote.level) <= _rank(core_vote.level)
+                and not (vote.kind == "class" and chosen is not None and chosen.klass.core_compatible)
+            ]
+            if contradicting:
+                votes = [vote for vote in votes if vote is not core_vote]
+                conflicts.append(
+                    _conflict(
+                        "P10",
+                        [*core_vote.rows, *(r for vote in contradicting for r in vote.rows)],
+                        f"{core_vote.what} would make the gene scaffold_biosynthesis; "
+                        + ", ".join(f"{vote.what} gives {vote.role}" for vote in contradicting),
+                    )
+                )
+        if votes:
+            winner = min(votes, key=lambda v: (_rank(v.level), kind_order[v.kind]))
+            role, role_source = winner.role, winner.what
+            evidence.update(row.evidence_id for row in winner.rows)
+            reference = next((vote for vote in votes if vote.kind == "reference"), None)
+            class_vote = next((vote for vote in votes if vote.kind == "class"), None)
+            if reference is not None and class_vote is not None and reference.role != class_vote.role:
+                conflicts.append(
+                    _conflict(
+                        "P1",
+                        [*reference.rows, *class_vote.rows],
+                        f"{reference.what} gives {reference.role}; {class_vote.what} gives {class_vote.role}; "
+                        f"{'the reference' if winner is reference else 'the class'} decides at {winner.level}",
+                    )
+                )
+        elif level != "E5":
+            role = "unknown_conserved"
+            role_source = (
+                "no role-giving class: "
+                + (f"the class {klass.label} gives no role" if klass is not None and klass.role is None else "family, orthology or support evidence only")
+            )
+        else:
+            role = "unknown"
+            role_source = "no informative evidence"
+
+    # P10 flags: an ML core vote with no rule-based call; a rule-based core CoreFinder labels otherwise.
+    if (ml_core or corefinder_core) and not rule_core:
+        flags["core_ml_only"] = _flag("core_ml_only", [*ml_core, *corefinder_core], "a core gene called by an ML predictor only (P10, P3)")
+    if rule_core and corefinder_other:
+        flags["core_disagreement"] = _flag(
+            "core_disagreement",
+            [*rule_core, *corefinder_other],
+            f"CoreFinder labels the core gene {', '.join(sorted({r.feature_id for r in corefinder_other}))} (P10)",
+        )
+    if rule_core and corefinder_core:
+        notes.append("CoreFinder's biosynthetic label agrees with the core call (P10 support).")
+
+    # P8: CAZy AA1/AA3/AA7 never override an SM oxidoreductase class.
+    p8 = set(res.policy("P8")["cazy_families"])
+    aa_rows = [row for row in rows if row.feature_type == "cazy_family" and row.feature_id in p8]
+    sm_classes = [match for match in matches if match.klass.sm_oxidoreductase]
+    if aa_rows and sm_classes:
+        conflicts.append(
+            _conflict(
+                "P8",
+                [*aa_rows, *sm_classes[0].rows],
+                f"the CAZy label {', '.join(sorted(r.feature_id for r in aa_rows))} does not override the class {sm_classes[0].klass.label}",
+            )
+        )
+
+    # The values the summary carries.
+    reaction_class = None
+    e1_reference = None
+    if level == "E1" and e1_rows:
+        e1_reference = max(e1_rows, key=lambda r: (r.identity or 0.0, r.score or 0.0, r.evidence_id))
+        reaction_class = _reaction_class(e1_reference, res)
+        evidence.add(e1_reference.evidence_id)
+    ec_rows = [row for row in rows if row.feature_type == "ec_number"]
+    loc_value, loc_rows = _localization(rows, res, levels)
+    evidence.update(row.evidence_id for row in [*ec_rows, *loc_rows, *tm_rows, *e2_rows])
+    subclass = _subclass(rows, klass)
+    if chosen is not None:
+        evidence.update(row.evidence_id for row in chosen.rows)
+    deciding = _deciding_rows(level_rows, chosen, e1_reference, e2_rows)
+    evidence.update(row.evidence_id for row in deciding)
+    for flag in flags.values():
+        evidence.update(flag.evidence_ids)
+    for conflict in conflicts:
+        evidence.update(conflict.evidence_ids)
+    other = sorted({m.klass.label for m in matches if klass is not None and m.klass.id != klass.id and m.klass.role is not None})
+    biosynthetic = role in set(res.policy("P4")["biosynthetic_roles"]) and _rank(level) <= _rank(res.policy("P4")["biosynthetic_max_level"])
+    return ProteinCall(
+        level=level,
+        role=role,
+        role_source=role_source,
+        klass=klass,
+        subclass=subclass,
+        other_classes=other,
+        integrity=integrity,
+        integrity_by_pfam=by_pfam,
+        reaction_class=reaction_class,
+        ec=sorted({row.feature_id for row in ec_rows}),
+        localization=loc_value,
+        tm_count=tm_count,
+        flags=flags,
+        conflicts=conflicts,
+        evidence_ids=evidence,
+        level_rows=deciding,
+        notes=notes,
+        support_items=support_items(informing, res),
+        informing_rows=len(informing),
+        core_rows=core_rows,
+        class_matches=matches,
+        e1_reference=e1_reference,
+        biosynthetic=biosynthetic,
+    )
+
+
+def _deciding_rows(level_rows: Sequence[Row], chosen: ClassMatch | None, e1: Row | None, e2: Sequence[Row]) -> list[Row]:
+    """The rows that reach the gene's level: the confirmed reference (E1), the verified family (E2), else the class's rows
+    at that level, else the rows at that level of one feature type (the first in order), so the list stays short."""
+    if e1 is not None:
+        return [e1]
+    if e2:
+        return list(e2)
+    if not level_rows:
+        return []
+    level_ids = {row.evidence_id for row in level_rows}
+    if chosen is not None:
+        rows = [row for row in chosen.rows if row.evidence_id in level_ids]
+        if rows:
+            return rows
+    first = min(level_rows, key=lambda r: (r.feature_type, r.evidence_id)).feature_type
+    return [row for row in level_rows if row.feature_type == first]
+
+
+def _tm_count(rows: Sequence[Row], res: Resources, tool_runs_done: frozenset[tuple[str, str]]) -> tuple[int | None, list[Row]]:
+    """The transmembrane segments of the first TM source whose tool run is done (T275), ``None`` when none is."""
+    for source in res.policies.get("tm_count_sources") or ():
+        if (LOCALIZATION_ANNOTATOR, source["tool"]) not in tool_runs_done:
+            continue
+        found = [row for row in rows if row.feature_type == "tm_topology" and row.feature_id in set(source["feature_ids"])]
+        return len(found), found
+    return None, []
+
+
+def _localization(rows: Sequence[Row], res: Resources, levels: Mapping[str, str]) -> tuple[str | None, list[Row]]:
+    """DeepLoc 2.1's called localizations that apply to a fungal cell (its rows at the level ``localization.max_level``
+    or better; a Plastid call is hinted E5), joined by ``; `` in order of probability."""
+    rule = res.policies["localization"]
+    called = [
+        row
+        for row in rows
+        if row.feature_type == rule["feature_type"]
+        and row.tool == rule["tool"]
+        and row.qualifiers.get(rule["call_qualifier"]) == rule["call_value"]
+        and _rank(row.level_hint) <= _rank(rule["max_level"])
+    ]
+    if not called:
+        return None, []
+    ordered = sorted(called, key=lambda r: (-(r.score or 0.0), r.feature_label or r.feature_id))
+    return "; ".join(row.feature_label or row.feature_id.split(":", 1)[-1] for row in ordered), called
+
+
+def _abc_order(rows: Sequence[Row], p7: Mapping[str, Any]) -> str | None:
+    """The protein's ABC domain order (``NBD-TMD`` or ``TMD-NBD``), from its first NBD and first TMD Pfam match."""
+    nbd = [row.q_start for row in rows if row.feature_type == "domain" and row.qualifiers.get("member") == "Pfam" and row.feature_id in set(p7["abc_nbd_pfam"]) and row.q_start]
+    tmd = [row.q_start for row in rows if row.feature_type == "domain" and row.qualifiers.get("member") == "Pfam" and row.feature_id in set(p7["abc_tmd_pfam"]) and row.q_start]
+    if not nbd or not tmd:
+        return None
+    return "NBD-TMD" if min(nbd) < min(tmd) else "TMD-NBD"
+
+
+def _subclass(rows: Sequence[Row], klass: ProteinClass | None) -> str | None:
+    """The most specific feature id of the class's ``subclass_from`` type (the longest, then the first in order)."""
+    if klass is None or not klass.subclass_from:
+        return None
+    ids = sorted({row.feature_id for row in rows if row.feature_type == klass.subclass_from}, key=lambda value: (-len(value), value))
+    return ids[0] if ids else None
+
+
+# --------------------------------------------------------------------------- the step
+
+
+@dataclass(frozen=True)
+class GeneInput:
+    """A gene of the scope as reconciliation needs it: its identity, its BGCs, its sequence key or why it has none."""
+
+    locus_tag: str
+    protein_id: str | None
+    bgc_ids: tuple[str, ...]
+    seq_key: str | None
+    no_key_reason: str | None
+
+
+@dataclass(frozen=True)
+class BgcContext:
+    """A BGC of the scope: its genes in their order and the captain proximity consolidation recorded."""
+
+    bgc_id: str
+    locus_tags: tuple[str, ...]
+    nearest_captain: CaptainProximity | None = None
+
+
+@dataclass
+class ReconcileResult:
+    genes: list[GeneAnnotation]
+    bgcs: list[BgcAnnotationSummary]
+    version: str
+    summary: dict[str, Any]
+    keys_summarised: int
+    keys_with_evidence: int
+
+
+def _edge(tag: str, bgc: BgcContext, anchored: set[str]) -> bool:
+    """P4's edge: no gene with a core call or an E1-E3 biosynthetic role lies between ``tag`` and one end of the BGC."""
+    order = list(bgc.locus_tags)
+    index = order.index(tag)
+    before = any(other in anchored for other in order[:index])
+    after = any(other in anchored for other in order[index + 1 :])
+    return not before or not after
+
+
+def _summary_text(
+    call: ProteinCall | None, gene: GeneInput, role: str, flags: Sequence[AnnotationFlag], conflicts: Sequence[AnnotationConflict], tools_run: Sequence[str]
+) -> str:
+    """The template text of one gene (§6.1 rule 4): the decided values, in words, never generated."""
+    if call is None:
+        if gene.seq_key is None:
+            return f"{ROLE_WORDS['unknown']} (E5): no usable translation ({gene.no_key_reason}), so no annotator ran on it (§1.5)."
+        return f"{ROLE_WORDS['unknown']} (E5): no annotator ran on this gene."
+    if role == "unknown":
+        return (
+            f"{ROLE_WORDS['unknown']} (E5): no row of the {len(tools_run)} annotator(s) that ran informs a role or a level"
+            + (f"; {len(flags)} flag(s): {', '.join(flag.flag for flag in flags)}" if flags else "")
+            + "."
+        )
+    words = [f"{ROLE_WORDS[role]} ({call.level})."]
+    if call.klass is not None:
+        words.append(f"Class: {call.klass.label}" + (f" ({call.subclass})" if call.subclass else "") + ".")
+    if role == "housekeeping_likely":
+        words.append("Role from P4: a primary-metabolism KEGG ortholog at a BGC edge.")
+    else:
+        words.append(f"Role from {call.role_source}.")
+    if call.e1_reference is not None:
+        ref = call.e1_reference
+        words.append(
+            f"Level E1 from the characterized reference {_row_name(ref)} ({ref.qualifiers.get('database')}, identity {ref.identity:.2f})."
+        )
+    words.append(f"{call.support_items} support item(s) in {call.informing_rows} informative row(s) from {len(tools_run)} annotator(s).")
+    if call.integrity is not None:
+        words.append(f"Integrity {call.integrity}.")
+    if call.reaction_class:
+        words.append(f"Reaction class {call.reaction_class}.")
+    if call.other_classes:
+        words.append(f"Other classes in its evidence: {', '.join(call.other_classes)}.")
+    words.extend(call.notes)
+    if flags:
+        words.append(f"Flags: {', '.join(flag.flag for flag in flags)}.")
+    if conflicts:
+        words.append(f"Conflicts: {', '.join(conflict.policy for conflict in conflicts)}.")
+    return " ".join(words)
+
+
+def reconcile(
+    genes: Sequence[GeneInput],
+    bgcs: Sequence[BgcContext],
+    gene_rows: Mapping[str, Sequence[AnnotationEvidence]],
+    bgc_rows: Mapping[str, Sequence[AnnotationEvidence]],
+    tool_runs: Sequence[AnnotationToolRun],
+    *,
+    bgc_searchers: Iterable[str] = (),
+    res: Resources | None = None,
+) -> ReconcileResult:
+    """Every gene's and every BGC's summary (spec §2.2, §5, §6) from the rows of the annotators that are done.
+
+    ``gene_rows`` are the gene rows by sequence key (one locus tag stands for every tag of the key), ``bgc_rows`` the BGC
+    rows by ``bgc_id``; ``tool_runs`` the step's tool runs (an annotator is done when one of its runs is); ``bgc_searchers``
+    the done annotators that search BGCs (their BGC rows). Raises nothing for a gene: a gene with no row is E5/unknown."""
+    res = res or load_resources()
+    values = thresholds()
+    version = reconciliation_version(res, values)
+    vocab = vocabulary()
+    reconciliation = vocab.reconciliation_annotators
+    done_runs = [run for run in tool_runs if run.status == "done" and run.annotator not in reconciliation]
+    tools_done = frozenset(run.annotator for run in done_runs)
+    tool_runs_done = frozenset((run.annotator, run.tool) for run in done_runs)
+    tools_run = sorted(tools_done)
+
+    calls: dict[str, ProteinCall] = {}
+    for key in sorted({gene.seq_key for gene in genes if gene.seq_key is not None}):
+        rows = [Row.of(evidence) for evidence in gene_rows.get(key, ()) if evidence.annotator in tools_done]
+        calls[key] = call_protein(rows, res, values, tools_done, tool_runs_done)
+
+    by_tag = {gene.locus_tag: gene for gene in genes}
+    bgc_of = {bgc.bgc_id: bgc for bgc in bgcs}
+
+    def call_of(tag: str) -> ProteinCall | None:
+        gene = by_tag.get(tag)
+        if gene is None or gene.seq_key is None or not tools_done:
+            return None
+        return calls[gene.seq_key]
+
+    # P4, P9, P13: the BGC-level policies, on the roles decided above.
+    p4 = res.policy("P4")
+    anchored = {
+        tag
+        for tag in by_tag
+        if (call := call_of(tag)) is not None and (call.core_rows or call.biosynthetic)
+    }
+    kos = res.kos
+    gene_summaries: list[GeneAnnotation] = []
+    role_of: dict[str, str] = {}
+    level_of: dict[str, str] = {}
+    integrity_of: dict[str, str | None] = {}
+    class_of: dict[str, str | None] = {}
+    for gene in sorted(genes, key=lambda g: g.locus_tag):
+        call = call_of(gene.locus_tag)
+        if call is None:
+            reason = gene.no_key_reason if gene.seq_key is None else None
+            flags = [AnnotationFlag(flag="no_usable_translation", reason=reason)] if gene.seq_key is None else []
+            summary = GeneAnnotation(
+                locus_tag=gene.locus_tag,
+                protein_id=gene.protein_id,
+                bgc_ids=sorted(gene.bgc_ids),
+                role="unknown",
+                level="E5",
+                flags=flags,
+                tools_run=[] if gene.seq_key is None else tools_run,
+                summary=_summary_text(None, gene, "unknown", flags, [], []),
+                method=ANNOTATION_RECONCILE_METHOD,
+                integrity=None,
+            )
+            gene_summaries.append(summary)
+            role_of[gene.locus_tag], level_of[gene.locus_tag] = "unknown", "E5"
+            integrity_of[gene.locus_tag], class_of[gene.locus_tag] = None, None
+            continue
+        flags = dict(call.flags)
+        role = call.role
+        gene_bgcs = [bgc_of[b] for b in gene.bgc_ids if b in bgc_of]
+        # P4's edge, in every BGC that lists the gene; a gene a miner calls a core gene anchors its BGC and is no edge gene
+        is_edge = (
+            bool(gene_bgcs)
+            and not call.core_rows
+            and all(_edge(gene.locus_tag, bgc, anchored - {gene.locus_tag}) for bgc in gene_bgcs)
+        )
+        rows = [Row.of(evidence) for evidence in gene_rows.get(gene.seq_key or "", ()) if evidence.annotator in tools_done]
+        ko_rows = [row for row in rows if row.feature_type == p4["feature_type"] and row.feature_id in kos]
+        if ko_rows and not call.core_rows:
+            flags["housekeeping_candidate"] = _flag("housekeeping_candidate", ko_rows, "a primary-metabolism KEGG ortholog (P4)")
+            if is_edge and role not in ("starship_machinery",):
+                role = "housekeeping_likely"
+        if is_edge:
+            p13 = res.policy("P13")
+            weak = [row for row in rows if row.feature_type == res.policy("P10")["corefinder_feature_type"] and row.feature_id == p13["corefinder_label"]]
+            coevolution = [row for row in rows if row.feature_type == p13["coevolution_feature_type"]]
+            if (role == "housekeeping_likely" or weak) and not coevolution:
+                flags["membership_support_weak"] = _flag(
+                    "membership_support_weak",
+                    [*weak, *ko_rows],
+                    "an edge gene that is housekeeping_likely or that CoreFinder calls other, with no co-evolution support (P13)",
+                )
+        p9 = res.policy("P9")
+        if call.klass is not None and any(m.klass.id == p9["hydrolase_class"] for m in call.class_matches):
+            degraded = [pfam for pfam in p9["hydrolase_integrity_pfams"] if call.integrity_by_pfam.get(pfam) == "degraded"]
+            partners = [
+                (other, match)
+                for bgc in gene_bgcs
+                for other in bgc.locus_tags
+                if other != gene.locus_tag and (other_call := call_of(other)) is not None
+                for match in other_call.class_matches
+                if match.klass.id == p9["partner_class"]
+            ]
+            if degraded and partners:
+                hydrolase_rows = [row for row in rows if row.feature_type == "integrity_status" and row.feature_id.split(":", 1)[0] in degraded]
+                flags["dirigent_like_candidate"] = _flag(
+                    "dirigent_like_candidate",
+                    [*hydrolase_rows, *partners[0][1].rows],
+                    f"a degraded alpha/beta-hydrolase in a BGC with the multicopper oxidase {partners[0][0]} (P9)",
+                )
+        flag_list = [flags[name] for name in res.policies["flags"] if name in flags]
+        evidence_ids = set(call.evidence_ids)
+        for flag in flag_list:
+            evidence_ids.update(flag.evidence_ids)
+        summary = GeneAnnotation(
+            locus_tag=gene.locus_tag,
+            protein_id=gene.protein_id,
+            bgc_ids=sorted(gene.bgc_ids),
+            role=role,
+            protein_class=call.klass.id if call.klass else None,
+            subclass=call.subclass if call.klass else None,
+            reaction_class=call.reaction_class,
+            ec=call.ec,
+            level=call.level,
+            integrity=call.integrity,
+            localization=call.localization if LOCALIZATION_ANNOTATOR in tools_done else None,
+            tm_count=call.tm_count if LOCALIZATION_ANNOTATOR in tools_done else None,
+            flags=flag_list,
+            conflicts=sorted(call.conflicts, key=lambda c: (int(c.policy[1:]), c.evidence_ids, c.note)),
+            evidence_ids=sorted(evidence_ids),
+            tools_run=tools_run,
+            summary=_summary_text(call, gene, role, flag_list, call.conflicts, tools_run),
+            method=ANNOTATION_RECONCILE_METHOD,
+        )
+        gene_summaries.append(summary)
+        role_of[gene.locus_tag], level_of[gene.locus_tag] = role, call.level
+        integrity_of[gene.locus_tag] = call.integrity
+        class_of[gene.locus_tag] = call.klass.id if call.klass else None
+
+    # Per BGC (§2.2).
+    searchers = sorted(set(bgc_searchers) & tools_done)
+    bgc_summaries: list[BgcAnnotationSummary] = []
+    for bgc in sorted(bgcs, key=lambda b: b.bgc_id):
+        tags = list(dict.fromkeys(bgc.locus_tags))
+        roles = [role_of[tag] for tag in tags]
+        levels = [level_of[tag] for tag in tags]
+        tailoring: dict[str, int] = {}
+        for tag in tags:
+            if role_of[tag] == "tailoring" and class_of[tag]:
+                tailoring[class_of[tag]] = tailoring.get(class_of[tag], 0) + 1  # type: ignore[index]
+        tf_families: set[str] = set()
+        tc_families: set[str] = set()
+        for tag in tags:
+            gene = by_tag[tag]
+            for evidence in gene_rows.get(gene.seq_key or "", ()):
+                if evidence.annotator not in tools_done:
+                    continue
+                if role_of[tag] == "regulation" and evidence.feature_type == "tf_dbd_family" and evidence.level_hint == "E3":
+                    tf_families.add(evidence.feature_id)
+                if role_of[tag] == "transport" and evidence.feature_type == "transporter_tc" and evidence.qualifiers.get("tc_family"):
+                    tc_families.add(str(evidence.qualifiers["tc_family"]))
+        assessed = [integrity_of[tag] for tag in tags if integrity_of[tag] in ("competent", "degraded", "truncated_model")]
+        context = {
+            row.evidence_id: row
+            for annotator, rows in sorted(bgc_rows.items())
+            if annotator in tools_done
+            for row in rows
+            if row.bgc_id == bgc.bgc_id
+        }
+        ran = set(searchers)
+        for tag in tags:
+            gene = by_tag[tag]
+            if gene.seq_key is not None:
+                ran.update(tools_run)
+        bgc_summaries.append(
+            BgcAnnotationSummary(
+                bgc_id=bgc.bgc_id,
+                locus_tags=tags,
+                role_counts={role: roles.count(role) for role in vocab.roles},
+                level_counts={level: levels.count(level) for level in vocab.levels},
+                tailoring_profile=dict(sorted(tailoring.items())),
+                tf_families=sorted(tf_families),
+                tc_families=sorted(tc_families),
+                integrity_fraction=(assessed.count("competent") / len(assessed)) if assessed else None,
+                unknown_fraction=((roles.count("unknown") + roles.count("unknown_conserved")) / len(tags)) if tags else None,
+                context_rows=dict(sorted(context.items())),
+                nearest_captain=bgc.nearest_captain,
+                tools_run=sorted(ran),
+                method=ANNOTATION_RECONCILE_METHOD,
+            )
+        )
+
+    summary = _run_summary(gene_summaries, res, values, version)
+    keys = {gene.seq_key for gene in genes if gene.seq_key is not None}
+    with_evidence = {by_tag[s.locus_tag].seq_key for s in gene_summaries if s.evidence_ids}
+    return ReconcileResult(gene_summaries, bgc_summaries, version, summary, len(keys), len(with_evidence - {None}))
+
+
+def _run_summary(genes: Sequence[GeneAnnotation], res: Resources, values: Mapping[str, Any], version: str) -> dict[str, Any]:
+    """``metadata.reconciliation`` of the report: the version, the resources, the switches in force, the counts, and
+    what a rule could not do (P4's empty KO list, P7's empty ABC order table), said plainly."""
+    vocab = vocabulary()
+    flags = {name: sum(1 for gene in genes if name in gene.flag_names) for name in vocab.flags}
+    conflicts: dict[str, int] = {}
+    for gene in genes:
+        for conflict in gene.conflicts:
+            conflicts[conflict.policy] = conflicts.get(conflict.policy, 0) + 1
+    classes: dict[str, int] = {}
+    for gene in genes:
+        if gene.protein_class:
+            classes[gene.protein_class] = classes.get(gene.protein_class, 0) + 1
+    p7_table = res.policy("P7").get("abc_domain_order") or {}
+    return {
+        "version": version,
+        "method": ANNOTATION_RECONCILE_METHOD,
+        "resources": {
+            POLICIES_FILE: {"version": res.versions["policies"], "sha256": res.policies_sha256},
+            CLASS_MAP_FILE: {"version": res.versions["class_map"], "sha256": res.class_map_sha256, "curation_status": "proposed"},
+            KO_FILE: {"version": res.versions["primary_metabolism_kos"], "sha256": res.ko_sha256},
+        },
+        "thresholds": dict(values),
+        "switches": {key: {"value": values[key], "card": card} for key, card in SWITCH_CARDS.items()},
+        "genes": len(genes),
+        "by_role": {role: sum(1 for gene in genes if gene.role == role) for role in vocab.roles},
+        "by_level": {level: sum(1 for gene in genes if gene.level == level) for level in vocab.levels},
+        "by_class": dict(sorted(classes.items())),
+        "flags": flags,
+        "conflicts": dict(sorted(conflicts.items(), key=lambda item: int(item[0][1:]))),
+        "with_reaction_class": sum(1 for gene in genes if gene.reaction_class),
+        "p4": {
+            "kos": len(res.kos),
+            "status": res.ko_document.get("status") or ("listed" if res.kos else "empty"),
+            "decision_card": res.ko_document.get("decision_card"),
+            "note": (
+                "the primary-metabolism KO list is empty until its decision card is answered: P4 flags no gene"
+                if not res.kos
+                else f"{len(res.kos)} KEGG ortholog(s)"
+            ),
+        },
+        "p7_abc_domain_order": {
+            "subfamilies_recorded": len(p7_table),
+            "note": "no TC subfamily's ABC domain order is recorded yet (card T347): P7 compares the TM count only"
+            if not p7_table
+            else f"{len(p7_table)} TC subfamily order(s)",
+        },
+    }
+
+
+def reconciliation_line(report: Any) -> str:
+    """One line of what reconciliation decided in a ``BgcAnnotateReport`` (the CLI's log and the web job's card): the genes
+    and BGCs summarised, the genes per level and per role, the flags and conflicts, and P4's KO list when it is empty."""
+    summary = (report.metadata or {}).get("reconciliation") or {}
+    if not report.genes and not report.bgcs:
+        return f"Reconciliation: no summary ({summary.get('reason') or 'reconciliation did not run'})."
+    levels = summary.get("by_level") or {}
+    roles = {role: count for role, count in (summary.get("by_role") or {}).items() if count}
+    flags = {flag: count for flag, count in (summary.get("flags") or {}).items() if count}
+    conflicts = summary.get("conflicts") or {}
+    line = (
+        f"Reconciliation: {len(report.genes)} gene(s) and {len(report.bgcs)} BGC(s) summarised; levels "
+        + ", ".join(f"{level} {count}" for level, count in levels.items())
+        + "; roles "
+        + ", ".join(f"{role} {count}" for role, count in roles.items())
+    )
+    if flags:
+        line += "; flags " + ", ".join(f"{flag} {count}" for flag, count in flags.items())
+    if conflicts:
+        line += "; conflicts " + ", ".join(f"{policy} {count}" for policy, count in conflicts.items())
+    p4 = summary.get("p4") or {}
+    if not p4.get("kos"):
+        line += f"; P4: {p4.get('note', 'no primary-metabolism KO list')} (card {p4.get('decision_card') or 'T346'})"
+    return line + "."

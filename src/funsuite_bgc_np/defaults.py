@@ -99,6 +99,21 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "p450_reference_min_coverage": 0.80,
         "p450_project_group_identities": [0.40, 0.55],
         "p450_project_group_min_coverage": 0.80,
+        # Reconciliation (T279, spec §6.2): the switches of the open decision cards, each set to the spec's current
+        # behaviour; flipping one is the card's recommendation, applied by reconciliation alone (the rows are unchanged).
+        # T340: a MEROPS family from a hit whose unit coverage (t_coverage) is below this counts at most E4 (None: no
+        # floor, every best hit is a family at E3, as T273 built it; the card recommends 0.5).
+        "reconcile_merops_min_unit_coverage": None,
+        # T342: P7 checks the TM count of TC rows at the subfamily level only (spec P7 as written); True also checks family
+        # rows, and a TC family on a protein with no transmembrane segment then gives no transport role (option A).
+        "reconcile_p7_family_level": False,
+        # T336 / T338: sources reconciliation reads (empty: every reference database and annotator, as built). Option B
+        # of T336 would ignore the FunBGCs references ("FunBGCs"), of T338 the dbcan annotator ("dbcan").
+        "reconcile_ignored_reference_databases": [],
+        "reconcile_ignored_annotators": [],
+        # T332: InterProScan members whose matches the class map does not read (empty: every member, spec §5 E3); option
+        # C of the card would leave out PIRSF and PIRSR. No reconciliation rule reads an E-value.
+        "reconcile_ignored_interproscan_members": [],
     },
     # BGC Annotate's eggNOG-mapper annotator (T271, decision 33, spec docs/bgc_annotate.md §18): the options of every
     # `emapper.py` run, a constant of the code (see FIXED_SECTIONS). Each is eggNOG-mapper 3.0.0-beta6's own default
